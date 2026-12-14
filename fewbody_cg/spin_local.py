@@ -15,6 +15,50 @@ INTERNAL = np.array([[0,0,1,1],[1,1,0,0],[-1,1,0,0],[0,0,-1,1]])/np.sqrt(2)
 MATRIX_KEYS = ('S','T','rho2','central','spin')
 
 
+def inverse_determinant(matrix):
+    """Return the inverse and determinant of a batch of 2x2 or 3x3 matrices.
+
+    Cofactor formulas avoid the per-matrix LAPACK call overhead of
+    numpy.linalg in the assembly loop. The last two axes are the matrix.
+    """
+    d = matrix.shape[-1]
+    if d == 2:
+        a,b,c,e = matrix[...,0,0],matrix[...,0,1],matrix[...,1,0],matrix[...,1,1]
+        det = a*e-b*c
+        inv = np.empty_like(matrix)
+        inv[...,0,0] = e/det
+        inv[...,0,1] = -b/det
+        inv[...,1,0] = -c/det
+        inv[...,1,1] = a/det
+        return inv,det
+    if d == 3:
+        a,b,c = matrix[...,0,0],matrix[...,0,1],matrix[...,0,2]
+        p,q,r = matrix[...,1,0],matrix[...,1,1],matrix[...,1,2]
+        s,t,u = matrix[...,2,0],matrix[...,2,1],matrix[...,2,2]
+        c00 = q*u-r*t
+        c01 = r*s-p*u
+        c02 = p*t-q*s
+        c10 = c*t-b*u
+        c11 = a*u-c*s
+        c12 = b*s-a*t
+        c20 = b*r-c*q
+        c21 = c*p-a*r
+        c22 = a*q-b*p
+        det = a*c00+b*c01+c*c02
+        inv = np.empty_like(matrix)
+        inv[...,0,0] = c00/det
+        inv[...,0,1] = c10/det
+        inv[...,0,2] = c20/det
+        inv[...,1,0] = c01/det
+        inv[...,1,1] = c11/det
+        inv[...,1,2] = c21/det
+        inv[...,2,0] = c02/det
+        inv[...,2,1] = c12/det
+        inv[...,2,2] = c22/det
+        return inv,det
+    raise ValueError("inverse_determinant supports 2x2 and 3x3 matrices")
+
+
 def trial_shapes(A, force, count, seed):
     """Nested deterministic Sobol samples, plus exact reference and radial/pair shapes."""
     d = A-1
@@ -104,8 +148,8 @@ def build_matrices(A, shapes, chunk=1800):
         blocks = {key:np.zeros((len(i),16)) for key in keys}
         for rotated, P, spinP, protonP in kernels:
             total = left_shapes+rotated[j]
-            inv = np.linalg.inv(total)
-            ov = pref/np.linalg.det(total)**1.5
+            inv,det = inverse_determinant(total)
+            ov = pref/det**1.5
             trinv = np.trace(inv,axis1=1,axis2=2)
             mom = 1.5*(traces[i]-np.einsum('nij,nji->n',squares[i],inv))
             # Local pair factor from the determinant lemma for B_i+B_j+2*d_ij*d_ij.T.

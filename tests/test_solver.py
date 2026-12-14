@@ -9,6 +9,7 @@ from fewbody_cg import Interaction, solve_a6, solve_nucleus, solve_nalpha
 from fewbody_cg.model import K, geometry
 from fewbody_cg.observables import one_body_charge_radius
 from fewbody_cg.solver import spatial_matrices
+from fewbody_cg.spin_local import inverse_determinant
 from fewbody_cg.symmetry import spatial_permutations
 
 
@@ -122,6 +123,15 @@ class GaussianChecks(unittest.TestCase):
         for row,expect in zip(rows,(.43252,.49747,.91563,.70929),strict=True):
             self.assertAlmostEqual(row.relative_energy_mev,expect,delta=.007)
             self.assertAlmostEqual(row.energy_mev-row.alpha_energy_mev,row.relative_energy_mev)
+
+    def test_spin_local_inverse(self):
+        rng = np.random.default_rng(11)
+        for d in (2,3):
+            m = rng.standard_normal((50,d,d))
+            m = m@m.swapaxes(1,2)+np.eye(d)
+            inv,det = inverse_determinant(m)
+            np.testing.assert_allclose(inv,np.linalg.inv(m),rtol=1e-12,atol=1e-13)
+            np.testing.assert_allclose(det,np.linalg.det(m),rtol=1e-12)
 
     def test_local_spin_benchmarks(self):
         for a,expected in ((3,-8.92153),(4,-31.41982)):

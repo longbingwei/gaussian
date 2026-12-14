@@ -15,10 +15,12 @@ Use Python 3.10 or newer and a C++17 compiler. From this directory run
 
 You can also run **python -m fewbody_cg** from this directory if NumPy,
 SciPy and threadpoolctl are already installed. The first SU(4) run compiles
-the C++ kernel in the user cache. On Linux the build uses OpenMP by default.
-Set **FEWBODY_CG_OPENMP=0** for a serial build or set **CXX** to select a
-compiler. On macOS the build defaults to serial. The spin-dependent solver
-uses NumPy and SciPy. Linux was used for validation.
+the C++ kernel in the user cache. On Linux, and on macOS when libomp is
+found (MacPorts or Homebrew), the build uses OpenMP by default. Set
+**FEWBODY_CG_OPENMP=0** for a serial build or set **CXX** to select a
+compiler. On macOS without libomp the build falls back to serial; a GCC
+compiler selected through **CXX** also enables OpenMP. The spin-dependent
+solver uses NumPy and SciPy. Linux was used for validation.
 
 ## Run
 
