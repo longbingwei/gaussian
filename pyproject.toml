@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fewbody-cg"
+version = "0.2.2"
+description = "Intrinsic correlated-Gaussian diagonalization for light nuclei and trapped A=5,6"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "scipy>=1.10", "threadpoolctl>=3.1"]
+
+[project.scripts]
+fewbody-cg = "fewbody_cg.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["fewbody_cg*"]
+
+[tool.setuptools.package-data]
+fewbody_cg = ["kernels.cpp"]

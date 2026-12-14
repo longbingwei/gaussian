@@ -1,0 +1,611 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm,booktabs}
+\usepackage{xcolor}
+\usepackage[colorlinks,linkcolor=teal,citecolor=teal,urlcolor=teal]{hyperref}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\RR}{\mathbb R}
+\newcommand{\vc}[1]{\bm{#1}}
+\newcommand{\Ealpha}{E_{4,\alpha}}
+\title{Correlated-Gaussian diagonalization for\\ light nuclei and trapped \(A=5,6\) systems}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This note describes the formulas implemented in the \texttt{fewbody-cg}
+package. Spatial and spin--isospin permutation projections give the
+nonorthogonal trial basis. The Gaussian kinetic, trap and two-body
+matrix elements are evaluated analytically. A Rayleigh--Ritz
+diagonalization yields intrinsic levels and rms matter radii.
+For the triton and alpha particle we also compute one-body charge radii.
+The five-body calculation gives trapped \(S\)- and \(P\)-wave energies, and
+the six-body calculation selects the SU(4) \(L^\pi=0^+\), spatial
+\([42]\) sector. Both give the energy difference from the alpha ground
+state in the same trap. Section~\ref{sec:alpha-basis} follows the alpha
+basis from its oscillator reference to the sampled Gaussian widths.
+Appendix~\ref{sec:implementation} maps the formulas to the source.
+\end{abstract}
+
+\section{Hamiltonian and units}
+
+Let \(A\) be the particle number, \(d=A-1\), and let \(X\) be the
+\(d\times3\) matrix with rows \(\vc{x}_k^T\). The mass-scaled Jacobi
+coordinates and the intrinsic Hamiltonian are
+\begin{align}
+ \vc{x}_k&=\frac{\sum_{i=1}^k\vc r_i-k\vc r_{k+1}}{\sqrt{k(k+1)}}\,,
+ &\rho^2&=\tr(X^TX),\\
+ H(h_0)&=T_{\rm int}+\sum_{i<j}V_{ij}+\frac{h_0^2}{2K}\rho^2\,,
+ &T_{\rm int}&=-\frac K2\sum_{k=1}^d\nabla_{\vc x_k}^2.
+ \label{eq:H}
+\end{align}
+Here \(K=\hbar^2/m_N=41.4710733\ {\rm MeV\,fm^2}\) and \(h_0=\hbar\omega_0\)
+is the retained trap energy in MeV. If \(J\) is the Jacobi
+transformation, define the pair unit vector
+\(n_{ij}=J(e_i-e_j)/\sqrt2\). The physical pair separation is
+\(\vc r_{ij}=\sqrt2 X^Tn_{ij}\).
+
+The code implements the multiplicative Gaussian
+\begin{equation}
+ V_{ij}=\big(V_c+V_\sigma\vc{\sigma}_i\cdot\vc{\sigma}_j\big)
+                      e^{-r_{ij}^2/R^2}
+\end{equation}
+and the SU(4) separable force \(V_{ij}=g\,\widehat P_{ij,R}\).
+The latter projects onto the normalized relative form factor
+\(\varphi_R(\vc r)=(2/\pi R^2)^{3/4}e^{-r^2/R^2}\) while leaving
+the spectator coordinates fixed. The parameter \(g\) is an
+energy. The defaults are \(R=1.77479439\) fm and \(g=-16.95832788\)
+MeV for the separable interaction. The local defaults take
+\(R=2.06472\) fm with either \(V_c=-33.801424\) MeV and
+\(V_\sigma=0\), or \(V_c=-38.814608\) MeV and
+\(V_\sigma=-5.013184\) MeV.
+
+\section{Gaussian matrix elements}
+
+For each positive-definite width matrix \(B\) in \({\rm fm}^{-2}\)
+the scalar primitive is
+\[
+ G_B(X)=\exp[-\tfrac12\tr(X^TBX)].
+\]
+The \(M=0\), \(L=1\) primitive is \(v^T X_z\,G_B(X)\), where \(v\)
+is a vector in Jacobi index space and \(X_z\) is one Cartesian
+column of \(X\). Rotational invariance makes the other magnetic
+components degenerate. For scalar widths \(B_i,B_j\) put
+\(C=(B_i+B_j)^{-1}\). Gaussian integration gives
+\begin{align}
+ N&=(2\pi)^{3d/2}\det(B_i+B_j)^{-3/2}\,,\\
+ \frac{\langle G_i|T_{\rm int}|G_j\rangle}{K N}
+   &= t=\frac32\tr(B_i C B_j)\,,&
+ \frac{\langle G_i|\rho^2|G_j\rangle}{N}
+   &= s=3\tr C .
+ \label{eq:scalar}
+\end{align}
+The common factor \((2\pi)^{3d/2}\) can be removed from all
+matrix elements. For linear polynomials, put \(q=v_i^TCv_j\).
+Contracting the linear factors and applying the derivatives gives
+\begin{align}
+ N_{L=1}&=Nq\,,\qquad
+ \frac{\langle g_i|\rho^2|g_j\rangle}{N}
+ = s q+2v_i^TC^2v_j\,,\notag\\
+ \frac{\langle g_i|T_{\rm int}|g_j\rangle}{K N}
+ &=t q+(B_j C v_i)^T(B_i C v_j).
+ \label{eq:linear}
+\end{align}
+
+\paragraph{Local Gaussian.}
+The pair multiplier inserts \(4n_{ij}n_{ij}^T/R^2\) into the
+overlap width \(B_i+B_j\). The same shifted inverse enters the
+linear overlap \(v_i^TCv_j\). The implementation evaluates this
+rank-one update by the determinant lemma and the rank-one inverse formula.
+
+\paragraph{Separable Gaussian.}
+Write \(n=n_{ij}\), \(D=I-nn^T\), and \(\kappa=4/R^2\).
+In the Jacobi pair coordinate \(\vc s=X^Tn=\vc r_{ij}/\sqrt2\) the
+normalized form factor has exponent \(-\kappa|\vc s|^2/2\).
+Completing the square for \(\vc s\) in the incoming integration gives
+\begin{align}
+ a&=\kappa+n^TBn,\qquad w=DBn,\notag\\
+ B'&=DBD+\kappa nn^T-\frac{ww^T}{a},&
+ A_B&=(2\kappa/a)^{3/2},\\
+ v'&=Dv-\frac{(n^Tv)w}{a}.
+ \label{eq:pair}
+\end{align}
+The projected primitive is \(A_B G_{B'}\), with \(v'\) replacing
+\(v\) in its linear polynomial. Since \(\widehat P^\dagger\widehat
+P=\widehat P\), the two-body matrix element is the overlap of the
+two pair-projected primitives times \(g\).
+In the C++ evaluation the common normalized pair factor integrates
+to unity and the overlap is computed in the \(d-1\) spectator rows.
+Equation~\eqref{eq:pair} also provides deformed widths for some of the
+five- and six-body basis vectors.
+
+\section{Building the scalar SU(4) alpha basis}
+\label{sec:alpha-basis}
+
+\subsection{One primitive per width matrix}
+
+For the alpha, \(d=3\), so each shape is specified by a positive-definite
+\(3\times3\) matrix \(B^{(m)}\). Write it in terms of the six particle-pair
+directions as
+\begin{align}
+ B^{(m)} &= a_m I+\sum_{i<j} w_{ij}^{(m)} n_{ij}n_{ij}^T,\notag\\
+ G_m(X) &= e^{-a_m\rho^2/2}
+  \prod_{i<j}\exp\!\left[-\tfrac14 w_{ij}^{(m)}r_{ij}^2\right].
+ \label{eq:alpha-pair-product}
+\end{align}
+The six factors multiply to give one primitive \(G_m\), the Gaussian
+before permutation projection. Unequal pair weights can introduce
+off-diagonal entries of \(B^{(m)}\) that couple the Jacobi coordinates.
+For equal weights \(w\), the alpha satisfies
+\(\sum_{i<j}n_{ij}n_{ij}^T=2I\), so \(B^{(m)}=(a_m+2w)I\) is a
+single-width hyperradial Gaussian.
+
+The spin--isospin state of the SU(4) alpha is fully antisymmetric,
+so its spatial basis is symmetric. At fixed \(\vc r_1,\ldots,\vc r_4\)
+the symmetrizer evaluates the whole Gaussian at all 24 relabelings
+and averages the amplitudes:
+\begin{equation}
+ \Phi_m(\vc r_1,\ldots,\vc r_4)=\frac{1}{24}
+  \sum_{\pi\in S_4}G_m(\vc r_{\pi(1)},\ldots,\vc r_{\pi(4)}).
+ \label{eq:alpha-basis-function}
+\end{equation}
+For example, interchanging labels \(2\) and \(3\) attaches the
+weight \(w_{12}^{(m)}\) to \(r_{13}^2\) in that term and relabels all
+other pair factors together. Each \(\Phi_m\) contributes one
+coefficient to the Ritz expansion.
+
+\subsection{Reference Gaussian and prescribed pair deformations}
+
+The first shape is the spherical reference \(B_0=b^{-2}I\), with
+\(b^{-2}=h_{\rm ref}/K\). For the default alpha forces, \(h_{\rm ref}\)
+comes from minimizing the free-space energy of the spherical Gaussian.
+The next eight shapes deform one pair width while fixing the spectator
+widths:
+\begin{equation}
+ B(f)=B_0+f\left(\frac{4}{R^2}-b^{-2}\right)n_{12}n_{12}^T,
+ \qquad f\in\operatorname{geomspace}(0.03,1,8).
+ \label{eq:alpha-pair-deformation}
+\end{equation}
+The code uses pair \(12\) as the representative of all six pair
+choices in Eq.~\eqref{eq:alpha-basis-function}. At \(f=1\),
+the separable pair projection in Eq.~\eqref{eq:pair} gives this
+shape up to its overall amplitude. The pair--spectator cross term
+vanishes for the spherical reference and the outgoing pair factor
+is \(e^{-r_{12}^2/R^2}\).
+
+The local-force preset uses the same width interpolation as a
+basis prescription. Applying the local multiplier exactly to the
+spherical reference would give \(B_0+(4/R^2)n_{12}n_{12}^T\).
+Its spatial symmetrization is proportional to
+\(\sum_{i<j} e^{-r_{ij}^2/R^2}G_0\), the response \(VG_0\) for
+the scalar local interaction.
+
+\subsection{Sampling and enlarging the basis}
+
+Following the nine prescribed widths, \path{compact_basis} appends
+sampled matrices of the form in Eq.~\eqref{eq:alpha-pair-product}.
+The widths in the table are given as numerical values in
+\({\rm fm}^{-2}\). Conditional on the active pair set, each active
+pair gets an independent draw of \(u\). The factor of two converts
+the code's pair vectors of norm \(\sqrt2\) to unit \(n_{ij}\).
+
+\begin{center}
+\begin{tabular}{lcc}
+ \toprule
+ Active pairs & \(w_{ij}^{(m)}=2e^u\), uniform \(u\) & \(a_m\)\\
+ \midrule
+ All six & \([-5.5,-0.45]\) & \(0\)\\
+ Random subset of two to six & \([-4.5,-0.75]\)
+   & uniform on \([0.10,0.67]\)\\
+ \bottomrule
+\end{tabular}
+\end{center}
+
+The first sampled matrix and every third one thereafter use all
+six pairs. The others draw a subset of distinct pairs and set the
+inactive weights to zero. The isotropic baseline keeps the subset
+matrices positive definite. The six active directions together span
+the Jacobi space in the first family.
+The default 620-shape alpha basis has 611 sampled widths.
+
+The seed \texttt{817} is the initial integer for the pseudorandom
+number generator in the SU(4) alpha calculation. Holding the force
+and seed fixed and increasing the shape count appends to the same
+ordered sequence of primitives. The shape count measures the trial
+widths supplied to the solver. The retained overlap rank measures
+the dimension after canonical orthogonalization. The README gives
+a fixed-seed convergence example.
+
+\subsection{Connection to oscillator shells}
+
+Use \(G_0\) as the vacuum of the intrinsic oscillator with width
+\(B_0\). A deformed primitive can be written as
+\begin{equation}
+ G_{B_0+\Delta B}=G_0 e^{-Q(X)},\qquad
+ Q(X)=\tfrac12\tr(X^T\Delta B X).
+\end{equation}
+The expansion about \(\Delta B=0\) organizes the HO content by
+powers of \(Q\). \(QG_0\) has components in the \(N=0,2\)
+shells, \(Q^2G_0\) can also reach \(N=4\), and higher powers reach
+higher even shells. A finite deformation generally has components
+in infinitely many even shells. Adding a CG shape therefore adds
+a new mixture of HO shells. In a calculation organized directly
+by oscillator shells, the corresponding basis-size control is
+the maximum total intrinsic excitation \(N_{\max}\).
+
+\section{Permutation symmetry and the Ritz problem}
+
+For a particle permutation \(\pi\) with matrix \(P_\pi\) in particle
+space, the Jacobi rotation is \(O_\pi=JP_\pi J^T\). Acting on a
+primitive transforms \(B\) to \(O_\pi B O_\pi^T\) and \(v\) to
+\(O_\pi v\). Since the Hamiltonian preserves the specified symmetry,
+one relative permutation sum suffices in each matrix element
+between projected states~\cite{varga}.
+
+\paragraph{Scalar SU(4) forces.}
+The three- and four-body calculations use the spatially symmetric
+sectors \([3]\) and \([4]\), conjugate to their completely
+antisymmetric internal states. For five particles in the
+alpha-plus-neutron SU(4) sector the internal Young diagram is
+\([2111]\) and its spatial conjugate is \([41]\).
+Writing \(\mathcal S_k\) for the normalized spatial symmetrizer on
+the first \(k\) particles, \(\mathcal S_4-\mathcal S_5\) selects
+the component of \([41]\) invariant under the core permutations.
+The corresponding weights in the permutation sum are
+\((5\,\mathbf 1_{\pi(5)=5}-1)/120\).
+A fully symmetric five-body Gaussian is Pauli forbidden in this
+sector. The pair \(S\)-wave projector permits total \(L=1\) because
+orbital angular momentum can reside in the spectator coordinates.
+
+\paragraph{Spin-dependent local force.}
+For the triton use \(S=T=1/2\), and for the alpha use \(S=T=0\),
+with \(L=0\) in both cases. The internal basis couples pair 12 in
+its singlet and triplet to the remaining particles. Combining
+the two spin couplings with the two isospin couplings gives four
+internal components for each width. The full antisymmetrizer is
+\begin{equation}
+ \mathcal A=\frac1{A!}\sum_\pi {\rm sgn}(\pi)
+  \,U_\pi^{(x)}\otimes U_\pi^{(\sigma)}\otimes U_\pi^{(\tau)} .
+\end{equation}
+The spin operator uses
+\(\vc\sigma_i\cdot\vc\sigma_j=2P_{ij}^{(\sigma)}-I\).
+The spin-dependent implementation uses dimensionless widths
+acting on \(X/R\), so its kinetic and radius matrices acquire
+\(K/R^2\) and \(R^2\), respectively, when restoring units.
+
+\paragraph{Variational equation and generator coordinates.}
+Expand the state as \(\Psi=\sum_m c_m\Phi_m\) in the projected
+Gaussians. With \(H_{mn}=\langle\Phi_m|H|\Phi_n\rangle\)
+and \(N_{mn}=\langle\Phi_m|\Phi_n\rangle\), the stationarity of
+the normalized expectation value gives
+\begin{equation}
+ {\cal E}[c]=\frac{c^\dagger Hc}{c^\dagger Nc},
+ \qquad Hc=ENc .
+ \label{eq:generalized-ritz}
+\end{equation}
+The lowest eigenvalue minimizes \({\cal E}[c]\) at fixed widths.
+This is the discrete Hill--Wheeler equation of the generator
+coordinate method. A typical nuclear GCM labels projected
+mean-field states by collective parameters such as quadrupole
+deformation. Here the generator coordinates are the parameters
+of the projected Gaussian shapes. The independent widths of
+cluster products label configurations for the Ritz mixing in
+the same way.
+
+\paragraph{Canonical orthogonalization and dense diagonalization.}
+Discard nearly null projected primitives, then normalize the
+remaining functions with \(D_{ii}=1/\sqrt{N_{ii}}\). Diagonalize
+\(DND=U\Lambda U^T\) and retain eigenvalues above
+\(\epsilon\lambda_{\max}\), with \(\epsilon=10^{-11}\) by default.
+The canonical transform
+\(C_N=D U_{\rm keep}\Lambda_{\rm keep}^{-1/2}\) gives
+\(C_N^T N C_N=I\). The code uses a dense symmetric eigensolver
+on the transformed Hamiltonian for the requested lowest levels:
+\begin{equation}
+ C_N^T H C_N z=E z,\qquad z^Tz=1.
+ \label{eq:ritz}
+\end{equation}
+The original coefficients are \(c=C_N z\). The local spin
+implementation discards projected norms below \(2\times10^{-8}\)
+before scaling because near-Pauli-null norms amplify roundoff.
+The kinetic, interaction and \(\rho^2\) matrices are transformed
+once for the trap scan. The point-matter radius is
+\(\sqrt{\langle\rho^2\rangle/A}\) in the normalized Ritz state.
+
+\section{Point-proton and charge radii}
+
+For the triton and alpha, let \(Z\) and \(N_n=A-Z\) denote the proton and
+neutron counts. The intrinsic mean-square point-proton radius is
+\begin{equation}
+ r_{\rm pp}^2=\frac{1}{Z}\left\langle
+ \sum_{i=1}^A \widehat p_i\,|\vc r_i-\vc R_{\rm cm}|^2
+ \right\rangle,\qquad
+ \widehat p_i=\frac{1+\tau_{z,i}}2
+ \label{eq:point-proton}
+\end{equation}
+in the convention \(\tau_z=+1\) for a proton. For two scalar
+Gaussians, the spatial insertion for particle \(i\) is
+\(3(Je_i)^TC(Je_i)\) times their overlap. In the spin-local triton
+it is contracted with the explicit proton projector in the isospin
+basis of the antisymmetrized state. Spatial symmetry gives
+\(r_{\rm pp}=r_{\rm m}\) for the SU(4) cases. The equality also holds
+for the spin-local alpha since \(T=0\) makes the isovector radius
+matrix element vanish.
+
+The one-body charge mean square includes the finite single-nucleon
+sizes and the Darwin--Foldy term~\cite{gandolfi2020},
+\begin{equation}
+ r_{\rm ch}^2=r_{\rm pp}^2+R_p^2+\frac{N_n}{Z}\langle R_n^2\rangle
+             +\frac{3(\hbar c)^2}{4(m_pc^2)^2}.
+ \label{eq:charge}
+\end{equation}
+The defaults use \(R_p=0.84075\) fm and \(m_pc^2=938.27208943\)
+MeV from CODATA~\cite{codata2022}, and
+\(\langle R_n^2\rangle=-0.1155\ {\rm fm}^2\) from the PDG~\cite{pdg2024}.
+The Darwin--Foldy term is \(0.03317\ {\rm fm}^2\).
+The spin--orbit charge-radius correction has zero expectation in
+these \(L=0\) spaces, since its spatial factor is an orbital vector.
+Two-body charge operators are outside the one-body approximation.
+
+\section{Trapped neutron--alpha spectrum}
+
+Write \(\vc r=\vc r_n-\vc R_\alpha\), with \(\vc R_\alpha\) the
+center of mass of the first four particles. Then
+\(\vc x_4=-\sqrt{4/5}\,\vc r\) and
+\(\rho_5^2=\rho_4^2+(4/5)r^2\).
+A cluster primitive uses a block-diagonal width
+\(\operatorname{diag}(B_{\alpha,i},h_j/K)\), where \(i\)
+labels a core shape and \(j\) indexes the relative-width grid.
+In the physical separation, the relative factor is
+\(r^L Y_{LM}(\hat{\vc r})e^{-r^2/(2b_j^2)}\), with
+\(b_j=\sqrt{(5/4)K/h_j}\), up to a normalization.
+Apply the five-body spatial projector to the entire product.
+Writing \(h_{\min}\) and \(h_{\max}\) for the smallest and largest
+retained trap energies on the scan, the \(h_j\) grid is logarithmic
+from \(\min(0.005\,{\rm MeV},h_{\min}/5)\) to
+\(\max(60\,{\rm MeV},2 h_{\max})\).
+The \(h_j\) values set trial widths, while \(h_0\) sets the
+physical confinement in Eq.~\eqref{eq:H}.
+To include both the tail and the interaction region, the basis
+combines cluster products, their pair-deformed shapes, and compact
+correlated Gaussians. The alpha widths for these products are
+selected from the four-body trial set by their variational energy
+gains. Each product has an independent Ritz coefficient.
+The default five-body space contains \(28\times26\) cluster products,
+72 pair-deformed shapes, and 800 compact shapes. Equation~\eqref{eq:ritz}
+is solved for the full assembled Hamiltonian in each orbital sector.
+
+The relative level subtracts the alpha ground energy at the same trap
+strength,
+\begin{equation}
+ \epsilon_{L,n}(h_0)=E_{5,L,n}(h_0)-\Ealpha(h_0).
+\end{equation}
+A free relative oscillator would give \((2n+L+3/2)h_0\). The optional
+trap inversion reports the leading weak-confinement estimate~\cite{zhang}
+\begin{equation}
+ k^{2L+1}\cot\delta_L \simeq
+ (-1)^{L+1}\left(\frac{2}{b_{\rm rel}}\right)^{2L+1}
+ \frac{\Gamma(\tfrac34+\tfrac L2-\epsilon_{L,n}/(2h_0))}
+      {\Gamma(\tfrac14-\tfrac L2-\epsilon_{L,n}/(2h_0))},
+ \qquad
+ b_{\rm rel}=\sqrt{\frac{(5/4)K}{h_0}},\quad
+ k^2=\frac{2\epsilon_{L,n}}{(5/4)K}.
+\end{equation}
+It is evaluated at positive relative energies. The raw values
+depend on confinement for finite-range interactions. A free-space
+extraction uses multiple levels at matched energies to control
+finite-trap effects.
+
+\section{\texorpdfstring{Trapped \(A=6\) with spatial symmetry \([42]\)}{Trapped A=6 with spatial symmetry [42]}}
+\label{sec:a6}
+
+The alpha core is an SU(4) singlet. Two valence nucleons in the
+antisymmetric spin--isospin irrep \(\mathbf 6\) of SU(4) give the
+\((S,T)=(0,1)\) and \((1,0)\) partners. The corresponding
+six-particle internal Young diagram is \([2211]\) and its spatial
+conjugate is \([42]\). We use \(L^\pi=0^+\) scalar Gaussians.
+The same spectrum then applies to the \(^{6}\mathrm{He}\)- and
+\(^{6}\mathrm{Li}\)-like members in the SU(4) Hamiltonian.
+
+\paragraph{Spatial projector.}
+Under \(S_4\times S_2\), the core labels and the valence labels
+are symmetric separately. Inducing the symmetric representation
+to \(S_6\) gives the permutation representation on the
+15 unordered valence pairs, with components
+\([6]\oplus[51]\oplus[42]\). Let \(M_{b i}\) be 1 if particle
+\(i\) belongs to the valence pair \(b\), and 0 otherwise.
+The six-dimensional image of \(M\) is \([6]\oplus[51]\), and
+\(M^T M=4I_6+\bm 1\bm 1^T\). Removing that image gives
+\begin{equation}
+ \Pi_{b b'}=\left[I_{15}-M(M^TM)^{-1}M^T\right]_{b b'}
+           =\delta_{b b'}-\tfrac14|b\cap b'|+\tfrac1{10}.
+ \label{eq:pair-incidence}
+\end{equation}
+For \(b_0=\{5,6\}\), the group-algebra projector onto the
+\(S_4\times S_2\)-invariant line in \([42]\) has coefficients
+ \(w_\pi=15\,\Pi_{b_0,\pi(b_0)}/720\) multiplying \(U_\pi^{(x)}\).
+Equivalently, for intersection sizes \(2,1,0\) the weights are
+\(9/720,\,(-9/4)/720,\,(3/2)/720\), respectively.
+The factor 15 follows by normalizing the invariant line to unit
+norm, with \(\Pi_{b_0 b_0}=9/15\), and multiplying by the irrep
+dimension 9 in the relative permutation sum.
+
+\paragraph{Intrinsic trap and basis.}
+Writing \(\vc r_{56}=\vc r_5-\vc r_6\) and
+\(\vc R_{56}=(\vc r_5+\vc r_6)/2\), the squared hyperradius is
+\begin{equation}
+ \rho_6^2=\rho_4^2+\tfrac12 r_{56}^2+
+                     \tfrac43|\vc R_{56}-\vc R_\alpha|^2 .
+ \label{eq:six-trap}
+\end{equation}
+The mass-scaled forms of the last two coordinates in
+Eq.~\eqref{eq:six-trap} are orthogonal Jacobi directions. The
+cluster part of the basis combines selected alpha Gaussians with
+independent widths along both directions. The solver adds
+pair-deformed and general compact Gaussians and diagonalizes
+Eq.~\eqref{eq:ritz} after spatial projection. The reported
+\(\epsilon_6(h_0)=E_6(h_0)-E_{4,\alpha}(h_0)\) uses the same trap
+in both systems. For an alpha-plus-dimer threshold one would
+also subtract the trapped dimer energy.
+
+\paragraph{Noninteracting shell benchmark.}
+Set the pair strength to zero at fixed \(h_0=\hbar\omega_0>0\).
+In the full single-particle trap the lowest Pauli-allowed
+configuration is \(0s^4\,0p^2\). Here \(0\) denotes the radial
+quantum number, and \(s,p\) label \(\ell=0,1\) orbitals centered at
+the trap origin. Four spin--isospin states fill \(0s\). The remaining
+two nucleons contribute one oscillator quantum each and their
+orbital angular momenta can couple to \(L=0\) in the \([42]\) sector.
+A common harmonic trap separates into a center-of-mass oscillator
+and the intrinsic Hamiltonian in Eq.~\eqref{eq:H}, with total
+quanta \(N_{\rm lab}=N_{\rm cm}+N_{\rm int}\). The minimum
+\(N_{\rm lab}=2\) has \(N_{\rm cm}=0\), since an intrinsic state
+with fewer quanta could be combined with a center-of-mass
+vacuum, below the Pauli minimum.
+The \(N_{\rm int}=2\) shell counts excitations collectively across
+the five Jacobi coordinates. Their zero-point energy gives
+\begin{equation}
+ E_6 = \bigl(\tfrac{15}{2}+2\bigr)h_0,\qquad
+ \Ealpha = \tfrac92 h_0,\qquad
+ \epsilon_6 = 5h_0 .
+ \label{eq:six-free}
+\end{equation}
+The spherical Gaussian of width \(B=(h_0/K)I\) has spatial
+symmetry \([6]\) and the \([42]\) projection annihilates it.
+A derivative with respect to the valence-pair width multiplies
+the vacuum by a scalar quadratic in the corresponding Jacobi
+coordinate. Projecting this derivative supplies a trial state in
+the \(N_{\rm int}=2\) shell. The two nearby widths in
+\path{a6_basis} approximate this derivative, which makes
+Eq.~\eqref{eq:six-free} a small-basis test of the projection,
+coordinates and trap coefficient together.
+
+\section{Numerical checks}
+
+The package reproduces the following energies with the default
+shape counts. The first table contains untrapped intrinsic ground-state
+energies. The second contains the lowest relative energies for the
+separable force. All energies are in MeV.
+
+\begin{center}
+\begin{tabular}{lrr}
+ \toprule
+ Force & \(E(^{3}{\rm H})\) & \(E(^{4}{\rm He})\)\\
+ \midrule
+ Separable SU(4) & \(-8.17451\) & \(-28.84003\)\\
+ Local SU(4) & \(-8.45491\) & \(-31.01451\)\\
+ Local spin dependent & \(-8.92153\) & \(-31.41982\)\\
+ \bottomrule
+\end{tabular}
+\qquad
+\begin{tabular}{rrr}
+ \toprule
+ \(h_0\) & \(\epsilon_{S,0}\) & \(\epsilon_{P,0}\)\\
+ \midrule
+ 0.25 & 0.43252 & 0.49747\\
+ 0.50 & 0.91563 & 0.70929\\
+ 1.00 & 1.97760 & 1.03480\\
+ \bottomrule
+\end{tabular}
+\end{center}
+
+The calculated free-space one-body charge radii in fm are
+\begin{center}
+\begin{tabular}{lrrrr}
+ \toprule
+ &\multicolumn{2}{c}{\(^{3}\mathrm H\)} &\multicolumn{2}{c}{\(^{4}\mathrm{He}\)}\\
+ \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ Force & \(r_{\rm pp}\) & \(r_{\rm ch}\) & \(r_{\rm pp}\) & \(r_{\rm ch}\)\\
+ \midrule
+ Separable SU(4) & 1.80535 & 1.94121 & 1.55303 & 1.74254\\
+ Local spin dependent & 1.66827 & 1.81443 & 1.44743 & 1.64912\\
+ \bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\begin{minipage}{\linewidth}
+For the separable \(A=6\) ground level, a scan at six trap strengths
+gives the following relative energies in MeV. The default space uses
+412 shapes. The two larger spaces use ten core widths and seven widths
+per relative coordinate, with 400 and 600 compact shapes, respectively.
+\begin{center}
+\begin{tabular}{rrrrr}
+ \toprule
+ \(h_0\) & \(\epsilon_6\) (412) & \(\epsilon_6\) (902)
+         & \(\epsilon_6\) (1102) & \(E_6\) (1102)\\
+ \midrule
+ 0.25 & -3.563 & -3.651 & -3.658 & -32.491\\
+ 0.50 & -3.505 & -3.592 & -3.600 & -32.411\\
+ 1.00 & -3.280 & -3.363 & -3.370 & -32.094\\
+ 2.00 & -2.436 & -2.505 & -2.512 & -30.889\\
+ 4.00 &  0.521 &  0.472 &  0.467 & -26.555\\
+ 8.00 &  9.842 &  9.814 &  9.812 & -12.135\\
+ \bottomrule
+\end{tabular}
+\end{center}
+\end{minipage}
+\par\smallskip
+The enlargement from 902 to 1102 shapes moves the ground level by
+at most \(7.6\) keV and the first excited level by at most \(49\) keV
+on this scan. Raising the relative overlap cutoff from \(10^{-11}\)
+to \(10^{-9}\) in the 1102-shape space changes either level by less
+than \(0.8\) keV. These comparisons describe the sensitivity to
+the tested spaces and cutoffs. The tables show finite-basis Ritz estimates.
+For untrapped calculations, eigenvalues in the continuum are
+basis pseudostates.
+
+\appendix
+\section{Reading the implementation}
+\label{sec:implementation}
+
+\paragraph{Geometry and assembly.}
+Start with the three public solvers in \path{fewbody_cg/solver.py}.
+On the SU(4) path, \path{basis.py} generates the widths and the
+linear directions. \path{spatial_matrices} rotates the kets and sends
+them with the weights from \path{symmetry.py} to \path{kernels.cpp}.
+Each pair frame ends in \(n_{ij}^T\), with the preceding rows spanning
+the spectators in Eq.~\eqref{eq:pair}. The output holds the overlap
+and matrix elements of \(T/K\), \(V/g\) and \(\rho^2\) for \(L=0\)
+and a second set for \(L=1\) at \(A=5\). Here \(g=V_c\) in the
+local kernel.
+
+\paragraph{Internal operators and the Ritz transform.}
+\path{spin_local.py} contracts the integrals in \(X/R\) with the signed
+permutations of \path{internal.py} and adds the triton insertion in
+Eq.~\eqref{eq:point-proton}. Both paths use \path{canonical_matrices}
+to transform the physical operators as in Eq.~\eqref{eq:ritz}.
+\path{level_grid} varies the coefficient of \(\rho^2\) and uses the
+orthonormal Ritz vectors for radius expectations.
+
+\paragraph{Alpha reference and checks.}
+\path{cluster_core} uses a larger alpha basis for the reference energy
+and selects a subset of widths for the cluster products. Those products
+have independent coefficients in the larger system's Ritz solve.
+\path{tests/test_solver.py} checks pair kernels, Pauli projection and
+interacting benchmarks. The README gives a short run for
+Eq.~\eqref{eq:six-free}.
+
+\begin{thebibliography}{9}
+\setlength{\itemsep}{2pt}
+\bibitem{varga}
+K.~Varga and Y.~Suzuki, Phys.\ Rev.\ C \textbf{52}, 2885 (1995).
+\href{https://doi.org/10.1103/PhysRevC.52.2885}{DOI}.
+\bibitem{zhang}
+X.~Zhang, Phys.\ Rev.\ C \textbf{101}, 051602 (2020).
+\href{https://doi.org/10.1103/PhysRevC.101.051602}{DOI}.
+\bibitem{gandolfi2020}
+S.~Gandolfi, D.~Lonardoni, A.~Lovato, and M.~Piarulli,
+Front.\ Phys.\ \textbf{8}, 117 (2020), Eq.~(74).
+\href{https://doi.org/10.3389/fphy.2020.00117}{DOI}.
+\bibitem{codata2022}
+NIST, 2022 CODATA recommended values.
+\href{https://physics.nist.gov/cgi-bin/cuu/Value?rp}{Proton rms radius}
+and \href{https://physics.nist.gov/cgi-bin/cuu/Value?mpc2mev}{proton mass}.
+\bibitem{pdg2024}
+S.~Navas et al.\ (Particle Data Group), Phys.\ Rev.\ D \textbf{110},
+030001 (2024).
+\href{https://pdg.lbl.gov/2024/listings/rpp2024-list-n.pdf}{Neutron listing}.
+\end{thebibliography}
+\end{document}

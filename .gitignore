@@ -1,0 +1,45 @@
+.DS_Store
+*.xlsx
+*.xls
+*.o
+*.exe
+*.out
+*.pdf
+*.gz
+# Large imported/generated numerical tables and atomic-write intermediates.
+*.bin
+*.bin.tmp.*
+*.h5
+*.npz
+*.bbl
+*.blg
+saved/
+bin/
+obj/
+jobs/
+__pycache__/
+compile_commands.json
+src/scatter
+.vscode/
+*_origin.cpp
+*_origin.h
+*_copy.cpp
+*copy*
+*sublime*
+*.BAK
+*code-workspace
+
+tag
+
+# Site-local build overrides (LAPACK_INC/LAPACK_LIBS/EIGEN_INC, ...)
+local.makefile
+
+# Python packaging
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# README links to the compiled mathematical note.
+!docs/CG_FewBody.pdf
