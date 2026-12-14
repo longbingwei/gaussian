@@ -14,7 +14,8 @@ def compact_basis(particles, n, seed, force):
 
     The scalar alpha starts with one isotropic width and eight prescribed
     pair deformations. Larger counts with the same force and seed extend
-    the sequence of primitive width matrices.
+    the sequence of primitive width matrices. For the two-body deuteron
+    the sampled shapes are isotropic log-uniform widths.
     """
     jacobi, pairs = geometry(particles)
     # edges are the physical pair vectors in Jacobi index space. They
@@ -61,7 +62,7 @@ def compact_basis(particles, n, seed, force):
             w = np.exp(rng.uniform(-6., -1., 6))
             core_edges = edges[[0, 1, 2, 4, 5, 7]]
             add(core + rel + core_edges.T@(w[:, None]*core_edges))
-        elif i % 3 == 0:
+        elif i % 3 == 0 or particles == 2:
             # All pairs contribute, with independent log-uniform weights.
             w = np.exp(rng.uniform(-5.5, -.45, len(edges)))
             add(edges.T@(w[:,None]*edges))

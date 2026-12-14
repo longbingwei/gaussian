@@ -139,9 +139,9 @@ def level_grid(operators,system,channel,particles,traps,count,shapes):
         p2 = np.sum(c*(operators[3]@c),axis=0) if len(operators)==4 else r2
         for i,(energy,radius_squared) in enumerate(zip(e,r2)):
             proton_radius = charge_radius = None
-            if particles in (3,4):
+            if particles in (2,3,4):
                 proton_radius = math.sqrt(max(0.,float(p2[i])))
-                protons = 1 if particles==3 else 2
+                protons = 1 if particles in (2,3) else 2
                 charge_radius = one_body_charge_radius(proton_radius,protons,particles-protons)
             yield Level(system,channel,h0,i,shapes,rank,float(energy),
                         math.sqrt(max(0.,float(radius_squared))),
@@ -160,21 +160,39 @@ def validate(traps, levels, cutoff):
 @threadpool_limits.wrap(limits=1,user_api="blas")
 def solve_nucleus(particles, traps=(0.,), force=Interaction(), shapes=None,
                   levels=1, cutoff=CUTOFF, seed=None):
-    """Return intrinsic L=0 levels for 3H (particles=3) or 4He (particles=4).
+    """Return intrinsic L=0 levels for 2H, 3H, or 4He.
 
     Trap arguments are hbar*omega0 values in MeV. Zero gives the
-    free-space Hamiltonian. Both point-proton and charge radii are returned.
+    free-space Hamiltonian. Point-proton and charge radii are returned.
+    For particles=2 the SU(4) forces give one channel "0" degenerate in
+    (S,T). The spin-local force gives one row per triplet and singlet
+    channel, "3S1" and "1S0", from its central V_c+V_sigma and
+    V_c-3*V_sigma combinations on the symmetric spatial path.
     """
-    if particles not in (3,4):
-        raise ValueError("The nucleus solver supports 3H and 4He")
+    if particles not in (2,3,4):
+        raise ValueError("The nucleus solver supports 2H, 3H and 4He")
     traps = validate(traps,levels,cutoff)
     spin = force.kind=="spin-local"
     if shapes is None:
-        shapes = 320 if particles==3 else (420 if spin else 620)
+        shapes = 160 if particles==2 else (320 if particles==3 else (420 if spin else 620))
     if seed is None:
-        seed = 38603 if spin else (513 if particles==3 else 817)
+        seed = 233 if particles==2 else (38603 if spin else (513 if particles==3 else 817))
     if shapes<1:
         raise ValueError("Use a positive shape count")
+    if particles==2:
+        if spin:
+            channels=(("3S1",force.strength_mev+force.spin_mev),
+                      ("1S0",force.strength_mev-3*force.spin_mev))
+            result=[]
+            for channel,strength in channels:
+                central=replace(force,kind="local",strength_mev=strength,spin_mev=0.)
+                basis=compact_basis(2,shapes,seed,central)
+                ops=spatial_operators(spatial_matrices(2,basis,central),0,central,cutoff)
+                result.extend(level_grid(ops,"deuteron",channel,2,traps,levels,shapes))
+            return sorted(result,key=lambda x:(x.h0_mev,x.channel!="3S1",x.index))
+        basis=compact_basis(2,shapes,seed,force)
+        ops=spatial_operators(spatial_matrices(2,basis,force),0,force,cutoff)
+        return list(level_grid(ops,"deuteron","0",2,traps,levels,shapes))
     if spin:
         ops=spin_operators(particles,force,shapes,seed,cutoff)
     else:

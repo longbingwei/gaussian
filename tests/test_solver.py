@@ -3,6 +3,7 @@ import unittest
 from itertools import combinations
 
 import numpy as np
+from scipy.linalg import eigh_tridiagonal
 
 from fewbody_cg import Interaction, solve_a6, solve_nucleus, solve_nalpha
 from fewbody_cg.model import K, geometry
@@ -11,11 +12,29 @@ from fewbody_cg.solver import spatial_matrices
 from fewbody_cg.symmetry import spatial_permutations
 
 
+def radial_ground(strength, range_fm):
+    """Independent s-wave finite-difference reference for a two-body Gaussian well.
+
+    Solves -K/2 u'' - strength exp(-2x^2/R^2) u = E u on (0,60) fm and
+    extrapolates the lowest energy and point-proton radius from two grids.
+    """
+    def solve(dx):
+        x = np.arange(dx,60.,dx)
+        potential = -strength*np.exp(-2*x*x/range_fm**2)
+        e,u = eigh_tridiagonal(K/dx**2+potential,np.full(len(x)-1,-K/(2*dx**2)),
+                               select="i",select_range=(0,0))
+        weights = u[:,0]**2
+        return e[0],math.sqrt(np.sum(weights*x*x)/np.sum(weights)/2)
+    e1,r1 = solve(.005)
+    e2,r2 = solve(.0025)
+    return (4*e2-e1)/3,(4*r2-r1)/3
+
+
 class GaussianChecks(unittest.TestCase):
     def test_vacuum_gaussian_pairs(self):
         # A common oscillator vacuum has a known overlap and mean pair energy.
         b = 1.41
-        for a in (3,4):
+        for a in (2,3,4):
             j,_ = geometry(a)
             basis=(np.eye(a-1)[None]/b**2,j[-1,None])
             for kind in ("local","separable"):
@@ -30,7 +49,7 @@ class GaussianChecks(unittest.TestCase):
 
     def test_free_trap_gaussian(self):
         h=12.
-        for a in (3,4):
+        for a in (2,3,4):
             row=solve_nucleus(a,(h,),Interaction(strength_mev=0.),shapes=100)[0]
             self.assertAlmostEqual(row.energy_mev,1.5*(a-1)*h,delta=.02)
             self.assertAlmostEqual(row.matter_radius_fm,math.sqrt(1.5*(a-1)*K/(a*h)),delta=.015)
@@ -45,6 +64,57 @@ class GaussianChecks(unittest.TestCase):
         self.assertLess(abs(result[0])/norm,1e-12)
         self.assertAlmostEqual(kinetic/norm,7/(2*b*b),places=11)
         self.assertAlmostEqual(rho/norm,7*b*b,places=11)
+
+    def test_two_body_kernels(self):
+        # For d=1 the pair coordinate is the whole space and every slot has
+        # a closed form in the primitive widths a and b.
+        rng = np.random.default_rng(7)
+        widths = np.exp(rng.uniform(-2.,1.,(4,1,1)))
+        basis = (widths,np.ones((4,1)))
+        for kind in ("local","separable"):
+            force = Interaction(kind)
+            data = spatial_matrices(2,basis,force)
+            a,b = widths[:,0,0][:,None],widths[:,0,0][None,:]
+            norm = (a+b)**-1.5
+            np.testing.assert_allclose(data[0],norm,rtol=1e-12)
+            np.testing.assert_allclose(data[1],norm*1.5*a*b/(a+b),rtol=1e-11)
+            np.testing.assert_allclose(data[3],norm*3/(a+b),rtol=1e-12)
+            kappa = 4/force.range_fm**2
+            expected = ((a+b+kappa)**-1.5 if kind=="local" else
+                        (2*kappa)**1.5/((a+kappa)*(b+kappa))**1.5)
+            np.testing.assert_allclose(data[2],expected,rtol=1e-11)
+
+    def test_deuteron_benchmarks(self):
+        force = Interaction("local")
+        energy,radius = radial_ground(-force.strength_mev,force.range_fm)
+        row = solve_nucleus(2,force=force)[0]
+        self.assertEqual((row.system,row.channel),("deuteron","0"))
+        self.assertAlmostEqual(row.energy_mev,energy,delta=2e-6)
+        self.assertAlmostEqual(row.point_proton_radius_fm,radius,delta=1e-3)
+        self.assertAlmostEqual(row.matter_radius_fm,row.point_proton_radius_fm)
+        self.assertAlmostEqual(row.charge_radius_fm,
+                               one_body_charge_radius(row.point_proton_radius_fm,1,1),
+                               places=7)
+        # The default separable force gives a weakly bound state; compare
+        # the exact rank-one resolvent root 1/g = <phi|(E-T)^-1|phi>.
+        separable = solve_nucleus(2)[0]
+        self.assertAlmostEqual(separable.energy_mev,-0.57649933,delta=1e-5)
+        self.assertAlmostEqual(separable.point_proton_radius_fm,3.548088,delta=1e-3)
+
+    def test_deuteron_spin_channels(self):
+        force = Interaction("spin-local")
+        rows = solve_nucleus(2,force=force)
+        self.assertEqual([row.channel for row in rows],["3S1","1S0"])
+        triplet,singlet = rows
+        energy,radius = radial_ground(-(force.strength_mev+force.spin_mev),force.range_fm)
+        self.assertAlmostEqual(triplet.energy_mev,energy,delta=3e-6)
+        self.assertAlmostEqual(triplet.point_proton_radius_fm,radius,delta=1e-3)
+        # The triplet row is the central V_c+V_sigma force on the symmetric path.
+        central = Interaction("local",force.range_fm,force.strength_mev+force.spin_mev)
+        self.assertAlmostEqual(triplet.energy_mev,
+                               solve_nucleus(2,force=central)[0].energy_mev,places=12)
+        # The singlet V_c-3*V_sigma well has no bound state.
+        self.assertGreater(singlet.energy_mev,0.)
 
     def test_nalpha_levels(self):
         rows=solve_nalpha((.25,.5),alpha_shapes=250,core_shapes=16,compact_shapes=250,
@@ -69,6 +139,11 @@ class GaussianChecks(unittest.TestCase):
         self.assertAlmostEqual(row.point_proton_radius_fm,1.66827026,places=5)
         self.assertAlmostEqual(row.charge_radius_fm,1.81443065,places=5)
         self.assertGreater(row.matter_radius_fm,row.point_proton_radius_fm)
+        for row in solve_nucleus(2,force=Interaction("spin-local")):
+            self.assertAlmostEqual(row.point_proton_radius_fm,row.matter_radius_fm)
+            self.assertAlmostEqual(row.charge_radius_fm,
+                                   one_body_charge_radius(row.point_proton_radius_fm,1,1),
+                                   places=7)
 
     def test_six_body_projector(self):
         # On the unordered pair permutation representation the projector
@@ -132,6 +207,8 @@ class GaussianChecks(unittest.TestCase):
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):
             Interaction(range_fm=-1.)
+        with self.assertRaises(ValueError):
+            solve_nucleus(5)
         with self.assertRaises(ValueError):
             solve_nalpha((0.,))
         with self.assertRaises(ValueError):

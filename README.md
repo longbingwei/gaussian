@@ -1,6 +1,6 @@
 # Few-Body Correlated Gaussians
 
-Full Rayleigh–Ritz diagonalization for intrinsic ³H and ⁴He,
+Full Rayleigh–Ritz diagonalization for intrinsic ²H, ³H and ⁴He,
 trapped neutron–alpha \(S\) and \(P\) levels, and trapped \(A=6\)
 \(L^\pi=0^+\) levels in the spatial \([42]\) sector.
 The matrix elements are evaluated analytically in mass-scaled Jacobi
@@ -22,6 +22,8 @@ uses NumPy and SciPy. Linux was used for validation.
 
 ## Run
 
+    fewbody-cg deuteron
+    fewbody-cg deuteron --force spin-local
     fewbody-cg triton
     fewbody-cg alpha --omega0 0 0.5 2 --levels 2
     fewbody-cg triton --force spin-local
@@ -40,13 +42,52 @@ gives the point-matter rms radius, basis size and retained overlap rank.
 For untrapped calculations, Ritz levels above a breakup threshold may
 represent discretized continuum states.
 
-### Charge radii for ³H and ⁴He
+### Deuteron
 
-Both nucleus commands include **point_proton_radius_fm** and **charge_radius_fm**
-for every computed level. The first column uses proton coordinates relative
-to the nuclear center of mass. The spin-local triton uses the explicit
-proton isospin projector. For the spatially symmetric SU(4) states and the
-isospin-singlet alpha, the point-proton and matter radii coincide.
+The **deuteron** command solves the two-body \(L=0\) problem, where the
+single Jacobi coordinate is the relative separation. At \(A=2\) the
+spin-local force splits into two central channels reported as separate rows:
+`3S1` with \(V_c+V_\sigma\) and `1S0` with \(V_c-3V_\sigma\). The SU(4)
+forces give one row `0` that is degenerate in \((S,T)\). The point-proton
+radius (proton relative to the center of mass) equals the matter radius,
+and the charge radius adds the one-body terms with one proton and one
+neutron.
+
+The packaged forces are tuned for \(A=3,4\), so their two-body predictions
+are not the physical deuteron:
+
+| Force | Channel | Energy (MeV) | \(r_{pp}\) (fm) |
+|---|---|---:|---:|
+| **separable** | 0 | −0.5765 | 3.548 |
+| **local** | 0 | −0.5773 | 3.550 |
+| **spin-local** | 3S1 | −2.6102 | 1.972 |
+| **spin-local** | 1S0 | +0.0551 | 14.891 |
+
+The `1S0` row is a discretized continuum state above threshold. A central
+Gaussian fitted to the deuteron binding energy \(E_d=-2.224566\) MeV at the
+local range,
+
+    fewbody-cg deuteron --force local --range 2.06472 --strength -42.28376
+
+gives \(E=-2.224565\) MeV and \(r_{pp}=2.089\) fm. Fitting also the charge
+radius \(r_{\rm ch}\approx2.128\) fm gives
+
+    fewbody-cg deuteron --force local --range 1.6537 --strength -60.35
+
+with \(E=-2.224587\) MeV and \(r_{\rm ch}=2.1278\) fm. Only a central
+two-body force is included: tensor coupling, the \(D\)-state admixture and
+the quadrupole moment are not modelled. Trap values work as for the other
+nuclei. Reference rows for all six runs are in
+[`examples/deuteron.csv`](examples/deuteron.csv).
+
+### Charge radii for ²H, ³H and ⁴He
+
+All three nucleus commands include **point_proton_radius_fm** and
+**charge_radius_fm** for every computed level. The first column uses proton
+coordinates relative to the nuclear center of mass. The spin-local triton
+uses the explicit proton isospin projector. For the deuteron, the spatially
+symmetric SU(4) states and the isospin-singlet alpha, the point-proton and
+matter radii coincide.
 
 The second column adds the signed one-body finite-nucleon-size and Darwin–Foldy
 contributions to the mean-square point-proton radius. The input proton rms
@@ -67,16 +108,20 @@ The calculation includes the one-body charge operator and omits two-body current
 
 Use **--range**, **--strength**, and, for the spin-local force,
 **--spin-strength** to supply parameters directly. Both SU(4) forces work in
-all four solvers. The spin-local force supports the \(L=0\) triton and
-alpha, where the internal spin–isospin basis is explicit. The n-alpha
-calculation selects the SU(4) fundamental five-nucleon sector. Its \(P\)
-energy applies to both \(J=1/2\) and \(J=3/2\).
+all five solvers. The spin-local force supports the \(L=0\) triton and
+alpha, where the internal spin–isospin basis is explicit, and the deuteron,
+where its \(V_c+V_\sigma\) and \(V_c-3V_\sigma\) combinations act on the
+symmetric spatial path. The n-alpha calculation selects the SU(4)
+fundamental five-nucleon sector. Its \(P\) energy applies to both \(J=1/2\)
+and \(J=3/2\).
 
 ### Basis and convergence
 
-For ³H and ⁴He, **--shapes**, **--seed** and **--cutoff** control the shapes
-and overlap truncation. The defaults are 320 (³H) and 620 (⁴He) shapes for
-the SU(4) solver, and 320 and 420 for the spin-local solver.
+For ²H, ³H and ⁴He, **--shapes**, **--seed** and **--cutoff** control the
+shapes and overlap truncation. The defaults are 160 (²H), 320 (³H) and 620
+(⁴He) shapes for the SU(4) solver, and 320 and 420 for the spin-local ³H and
+⁴He. The deuteron's spin-local channels use the same 160 shapes and seed
+233, each with the width scale of its own central strength.
 
 #### From one Gaussian to an alpha basis
 
@@ -180,6 +225,8 @@ connection to the projected Gaussian basis.
 
     from fewbody_cg import Interaction, solve_nucleus, solve_nalpha, solve_a6
 
+    deuteron = solve_nucleus(2)
+    channels = solve_nucleus(2, force=Interaction("spin-local"))
     triton = solve_nucleus(3)
     alpha = solve_nucleus(4, traps=(0.5,), force=Interaction("local"))
     spectrum = solve_nalpha(traps=(0.25, 0.5), channel="P", levels=3)
@@ -192,7 +239,9 @@ Each function returns a list of immutable `Level` records. See
 
 1. **Entry point.** `cli.main` builds an `Interaction` and calls one
    of `solve_nucleus`, `solve_nalpha`, and `solve_a6` in `solver.py`.
-   The Python interface exposes the same solvers.
+   The Python interface exposes the same solvers. `solve_nucleus` handles
+   ²H, ³H and ⁴He; its spin-local deuteron channels are the two central
+   combinations evaluated on the SU(4) spatial path.
 2. **Geometry and basis.** In `model.geometry`, the \(A\) particle
    positions give \(d=A-1\) orthonormal Jacobi rows \(X=Jr\), in fm.
    The function returns `J.T` and pair unit vectors \(n_{ij}\) with
@@ -210,9 +259,10 @@ Each function returns a list of immutable `Level` records. See
    weights come from `symmetry.spatial_permutations`. The eight
    output slots are two groups of \((N,T/K,V/g,\rho^2)\) matrices.
    The first holds \(L=0\) and the second holds \(L=1\) for \(A=5\).
-   Each slot includes the Gaussian overlap. On the spin-local path,
-   `spin_local.build_matrices` uses dimensionless \(X/R\) and
-   a four-component spin–isospin basis per width. Its matrices
+   Each slot includes the Gaussian overlap. For ²H the single width is
+   scalar (\(d=1\)) and every slot has a closed form. On the spin-local
+   path for ³H and ⁴He, `spin_local.build_matrices` uses dimensionless
+   \(X/R\) and a four-component spin–isospin basis per width. Its matrices
    are indexed by `(width, internal component)` on both sides.
 4. **Orthonormalization and trap scan.** `spatial_operators` or
    `spin_operators` restore the operator units. `canonical_matrices`
@@ -239,9 +289,9 @@ Each function returns a list of immutable `Level` records. See
 
 | Area | Source to start with | Validation in `tests/test_solver.py` |
 |---|---|---|
-| Force ranges, strengths, or pair integrals | [`model.py`](fewbody_cg/model.py), [`kernels.cpp`](fewbody_cg/kernels.cpp) | `test_vacuum_gaussian_pairs`, `test_six_body_pair_kernels` |
-| Spatial or internal symmetry | [`symmetry.py`](fewbody_cg/symmetry.py), [`internal.py`](fewbody_cg/internal.py) | `test_five_body_pauli_projection`, `test_six_body_projector`, `test_local_spin_benchmarks` |
-| Cluster widths, trap energies, or overlap cutoff | [`basis.py`](fewbody_cg/basis.py), [`solver.py`](fewbody_cg/solver.py) | `test_nalpha_levels`, `test_free_trap_gaussian`, `test_six_body_oscillator` |
+| Force ranges, strengths, or pair integrals | [`model.py`](fewbody_cg/model.py), [`kernels.cpp`](fewbody_cg/kernels.cpp) | `test_vacuum_gaussian_pairs`, `test_two_body_kernels`, `test_six_body_pair_kernels` |
+| Spatial or internal symmetry | [`symmetry.py`](fewbody_cg/symmetry.py), [`internal.py`](fewbody_cg/internal.py) | `test_five_body_pauli_projection`, `test_six_body_projector`, `test_local_spin_benchmarks`, `test_deuteron_spin_channels` |
+| Cluster widths, trap energies, or overlap cutoff | [`basis.py`](fewbody_cg/basis.py), [`solver.py`](fewbody_cg/solver.py) | `test_nalpha_levels`, `test_free_trap_gaussian`, `test_six_body_oscillator`, `test_deuteron_benchmarks` |
 | Radius operators | [`spin_local.py`](fewbody_cg/spin_local.py), [`observables.py`](fewbody_cg/observables.py) | `test_charge_radii` |
 
 ### Run the reference checks
@@ -253,6 +303,7 @@ From the package root, run the tests and the six-body oscillator benchmark.
 
 The benchmark should give `energy_mev` ≈ 19, `alpha_energy_mev` ≈ 9,
 and `relative_energy_mev` ≈ 10. For interacting reference data, see
+[`examples/deuteron.csv`](examples/deuteron.csv),
 [`examples/charge_radii.csv`](examples/charge_radii.csv) and
 [`examples/a6_convergence.csv`](examples/a6_convergence.csv).
 

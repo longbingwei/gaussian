@@ -11,12 +11,13 @@ def spatial_permutations(particles):
     """Return the permutation labels and weights in the group-algebra projector.
 
     The first row of labels is the identity and all labels are zero-based.
-    The A=3,4 weights symmetrize space to pair with the antisymmetric
-    internal state. At A=5 and 6, retain the core-symmetric line of [41]
-    and the S4 x S2 invariant line of [42], respectively.
+    The A=2,3,4 weights symmetrize space to pair with the antisymmetric
+    internal state; at A=2 this pairs the symmetric space with the
+    (S,T)=(1,0) and (0,1) states. At A=5 and 6, retain the core-symmetric
+    line of [41] and the S4 x S2 invariant line of [42], respectively.
     """
-    if particles not in (3,4,5,6):
-        raise ValueError("The spatial solver supports A=3,4,5,6")
+    if particles not in (2,3,4,5,6):
+        raise ValueError("The spatial solver supports A=2,3,4,5,6")
     labels = np.array(list(permutations(range(particles))))
     if particles == 5:
         # S_4 - S_5 selects [41] from the space symmetric on the alpha core.

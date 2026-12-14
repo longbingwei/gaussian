@@ -41,5 +41,12 @@ build/
 dist/
 .pytest_cache/
 
+# LaTeX build intermediates
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.toc
+
 # README links to the compiled mathematical note.
 !docs/CG_FewBody.pdf

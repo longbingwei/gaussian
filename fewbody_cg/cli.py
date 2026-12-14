@@ -37,7 +37,7 @@ def arguments():
                         help="OpenMP threads for matrix assembly")
     common.add_argument("--csv",type=Path,metavar="PATH",help="Write results to PATH instead of stdout")
     subcommands=parser.add_subparsers(dest="system",required=True)
-    for name,description in (("triton","3H, L=0"),("alpha","4He, L=0")):
+    for name,description in (("deuteron","2H, L=0"),("triton","3H, L=0"),("alpha","4He, L=0")):
         command=subcommands.add_parser(name,parents=[common],help=description)
         command.add_argument("--shapes",type=int,help="Number of Gaussian widths")
     command=subcommands.add_parser("n-alpha",parents=[common],help="Trapped n+alpha in S and P waves")
@@ -87,7 +87,8 @@ def main():
                           args.alpha_shapes,args.core_shapes,args.compact_shapes,
                           args.relative_widths,1669 if args.seed is None else args.seed)
         else:
-            rows=solve_nucleus(3 if args.system=="triton" else 4,args.omega0 or (0.,),
+            particles={"deuteron":2,"triton":3,"alpha":4}[args.system]
+            rows=solve_nucleus(particles,args.omega0 or (0.,),
                                force,args.shapes,args.levels,args.cutoff,args.seed)
         if args.csv:
             with args.csv.open("w",newline="") as stream:

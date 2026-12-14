@@ -20,7 +20,7 @@ package. Spatial and spin--isospin permutation projections give the
 nonorthogonal trial basis. The Gaussian kinetic, trap and two-body
 matrix elements are evaluated analytically. A Rayleigh--Ritz
 diagonalization yields intrinsic levels and rms matter radii.
-For the triton and alpha particle we also compute one-body charge radii.
+For the deuteron, triton and alpha particle we also compute one-body charge radii.
 The five-body calculation gives trapped \(S\)- and \(P\)-wave energies, and
 the six-body calculation selects the SU(4) \(L^\pi=0^+\), spatial
 \([42]\) sector. Both give the energy difference from the alpha ground
@@ -120,6 +120,39 @@ In the C++ evaluation the common normalized pair factor integrates
 to unity and the overlap is computed in the \(d-1\) spectator rows.
 Equation~\eqref{eq:pair} also provides deformed widths for some of the
 five- and six-body basis vectors.
+
+\section{The two-body case}
+\label{sec:two-body}
+
+For the deuteron \(A=2\) and \(d=1\). Up to sign the single Jacobi
+coordinate is \(\vc x=J\vc r=(\vc r_1-\vc r_2)/\sqrt2\), and the only
+pair direction has \(|n_{12}|=1\). Each scalar width is a positive
+number \(B\). Dropping the common \((2\pi)^{3/2}\) overlap factor,
+Eq.~\eqref{eq:scalar} and the pair kernels reduce to
+\begin{align}
+ N&=(B_i+B_j)^{-3/2},\qquad
+ t=\frac{3B_iB_j}{2(B_i+B_j)},\qquad
+ s=\frac{3}{B_i+B_j},\notag\\
+ \frac{\langle G_i|V_{\rm loc}|G_j\rangle}{g}
+   &=(B_i+B_j+\kappa)^{-3/2},\qquad
+ \frac{\langle G_i|\widehat P_R|G_j\rangle}{g}
+   =\frac{(2\kappa)^{3/2}}{[(B_i+\kappa)(B_j+\kappa)]^{3/2}},
+ \label{eq:two-body-kernels}
+\end{align}
+with \(\kappa=4/R^2\). The separable result follows from
+Eq.~\eqref{eq:pair} in an empty spectator space: the normalized pair
+projection carries the whole overlap and the spectator determinant is one.
+
+The spatial symmetrizer is \((I+P_{12})/2\), which acts trivially on the
+scalar Gaussians and pairs them with the antisymmetric internal states
+\((S,T)=(1,0)\) and \((0,1)\). These are degenerate for the SU(4)
+forces. The spin-local force splits them because
+\(\vc\sigma_1\cdot\vc\sigma_2=+1\) in the triplet and \(-3\) in the
+singlet; on the symmetric spatial path they are central Gaussians with
+strengths \(V_c+V_\sigma\) (3S1) and \(V_c-3V_\sigma\) (1S0).
+For equal masses the proton is at distance \(|\vc x|/\sqrt2\) from the
+center of mass, so \(r_{\rm pp}^2=\langle\rho^2\rangle/2=r_{\rm m}^2\),
+and Eq.~\eqref{eq:charge} applies with \(Z=1\) and \(N_n=1\).
 
 \section{Building the scalar SU(4) alpha basis}
 \label{sec:alpha-basis}
@@ -525,6 +558,30 @@ The calculated free-space one-body charge radii in fm are
 \end{tabular}
 \end{center}
 
+For the deuteron the 160-shape space gives the following free-space
+levels and point-proton radii. The first four rows are the packaged
+forces; the last row is a central Gaussian fitted to the binding energy
+and charge radius. The 1S0 level is a basis pseudostate in the
+continuum.
+\begin{center}
+\begin{tabular}{lrrr}
+ \toprule
+ Force & Channel & \(E\) (MeV) & \(r_{\rm pp}\) (fm)\\
+ \midrule
+ Separable SU(4) & 0 & \(-0.57650\) & 3.548\\
+ Local SU(4) & 0 & \(-0.57732\) & 3.550\\
+ Local spin dependent & 3S1 & \(-2.61018\) & 1.972\\
+ Local spin dependent & 1S0 & \(0.05510\) & 14.891\\
+ Local, \(R=1.6537\), \(V_c=-60.35\) & 0 & \(-2.22459\) & 1.976\\
+ \bottomrule
+\end{tabular}
+\end{center}
+The two-body levels have independent references in
+Sec.~\ref{sec:two-body}: the \(s\)-wave radial equation
+\(-Ku''/2-V_0e^{-2x^2/R^2}u=Eu\), and for the separable rank-one force
+the resolvent condition
+\(1/g=\langle\phi|(E-T_{\rm int})^{-1}|\phi\rangle\).
+
 \noindent\begin{minipage}{\linewidth}
 For the separable \(A=6\) ground level, a scan at six trap strengths
 gives the following relative energies in MeV. The default space uses
@@ -565,6 +622,8 @@ Start with the three public solvers in \path{fewbody_cg/solver.py}.
 On the SU(4) path, \path{basis.py} generates the widths and the
 linear directions. \path{spatial_matrices} rotates the kets and sends
 them with the weights from \path{symmetry.py} to \path{kernels.cpp}.
+The same assembly covers the two-body \(d=1\) case of
+Sec.~\ref{sec:two-body}.
 Each pair frame ends in \(n_{ij}^T\), with the preceding rows spanning
 the spectators in Eq.~\eqref{eq:pair}. The output holds the overlap
 and matrix elements of \(T/K\), \(V/g\) and \(\rho^2\) for \(L=0\)

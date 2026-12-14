@@ -112,39 +112,44 @@ static SpectatorGaussian<d> project_pair(
 template<int d>
 static void add_pair(const SpectatorGaussian<d>& a, const SpectatorGaussian<d>& b,
                      double weight, double& scalar, double& linear) {
-    const double m00 = a.width[0][0]+b.width[0][0];
-    double determinant = m00;
-    if constexpr (d==3 || d==4) {
-        const double m11 = a.width[1][1]+b.width[1][1];
-        const double m01 = a.width[0][1]+b.width[0][1];
-        determinant = m00*m11 - m01*m01;
-    }
+    // For d=1 the pair coordinate is the whole space and the normalized
+    // pair projection already carries the full overlap.
+    double determinant = 1.0;
     double numerator = 0.0;
-    if constexpr (d==4) {
-        const double m11 = a.width[1][1]+b.width[1][1];
-        const double m01 = a.width[0][1]+b.width[0][1];
-        const double m02 = a.width[0][2]+b.width[0][2];
-        const double m12 = a.width[1][2]+b.width[1][2];
-        const double m22 = a.width[2][2]+b.width[2][2];
-        const double cof00 = m11*m22-m12*m12;
-        const double cof01 = m02*m12-m01*m22;
-        const double cof02 = m01*m12-m02*m11;
-        const double cof11 = m00*m22-m02*m02;
-        const double cof12 = m01*m02-m00*m12;
-        const double cof22 = determinant;
-        determinant = m00*cof00 + m01*cof01 + m02*cof02;
-        const auto& u = a.direction;
-        const auto& v = b.direction;
-        numerator = u[0]*(cof00*v[0] + cof01*v[1] + cof02*v[2])
-                  + u[1]*(cof01*v[0] + cof11*v[1] + cof12*v[2])
-                  + u[2]*(cof02*v[0] + cof12*v[1] + cof22*v[2]);
-    }
-    if constexpr (d==5) {
-        Matrix<4> sum{};
-        for (int i=0; i<4; ++i)
-            for (int j=0; j<=i; ++j)
-                sum[i][j] = a.width[i][j]+b.width[i][j];
-        determinant = positive_determinant<4>(sum);
+    if constexpr (d>1) {
+        const double m00 = a.width[0][0]+b.width[0][0];
+        determinant = m00;
+        if constexpr (d==3 || d==4) {
+            const double m11 = a.width[1][1]+b.width[1][1];
+            const double m01 = a.width[0][1]+b.width[0][1];
+            determinant = m00*m11 - m01*m01;
+        }
+        if constexpr (d==4) {
+            const double m11 = a.width[1][1]+b.width[1][1];
+            const double m01 = a.width[0][1]+b.width[0][1];
+            const double m02 = a.width[0][2]+b.width[0][2];
+            const double m12 = a.width[1][2]+b.width[1][2];
+            const double m22 = a.width[2][2]+b.width[2][2];
+            const double cof00 = m11*m22-m12*m12;
+            const double cof01 = m02*m12-m01*m22;
+            const double cof02 = m01*m12-m02*m11;
+            const double cof11 = m00*m22-m02*m02;
+            const double cof12 = m01*m02-m00*m12;
+            const double cof22 = determinant;
+            determinant = m00*cof00 + m01*cof01 + m02*cof02;
+            const auto& u = a.direction;
+            const auto& v = b.direction;
+            numerator = u[0]*(cof00*v[0] + cof01*v[1] + cof02*v[2])
+                      + u[1]*(cof01*v[0] + cof11*v[1] + cof12*v[2])
+                      + u[2]*(cof02*v[0] + cof12*v[1] + cof22*v[2]);
+        }
+        if constexpr (d==5) {
+            Matrix<4> sum{};
+            for (int i=0; i<4; ++i)
+                for (int j=0; j<=i; ++j)
+                    sum[i][j] = a.width[i][j]+b.width[i][j];
+            determinant = positive_determinant<4>(sum);
+        }
     }
     const double overlap = weight * a.prefactor*b.prefactor /
                            (determinant*std::sqrt(determinant));
@@ -239,13 +244,14 @@ static void compute(int count, int nperm, const double* shapes, const double* gl
     }
 }
 
-// ctypes interface using row-major float64 buffers. d=A-1 and count is n.
-// Widths and vectors have shape [n,nperm,d,d] and [n,nperm,d], with the
+// ctypes interface using row-major float64 buffers. d=A-1 (A=2..6) and count
+// is n. Widths and vectors have shape [n,nperm,d,d] and [n,nperm,d], with the
 // identity permutation first. pair_frames has shape [A*(A-1)/2,d,d], with
 // the pair direction in the last row of each frame. out is [n,n,8].
 extern "C" void make_matrices(int d, int count, int nperm, const double* widths,
                               const double* vectors, const double* weights,
                               const double* pair_frames, double range, int separable, double* out) {
+    if (d == 1) compute<1>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
     if (d == 2) compute<2>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
     if (d == 3) compute<3>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
     if (d == 4) compute<4>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
