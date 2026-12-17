@@ -5,7 +5,7 @@ The rules below distil the faddeev/fdv2 style guide
 largely adopted from
 https://rat.readthedocs.io/en/latest/programmer_style.html
 
-## C++ (`fewbody_cg/kernels.cpp`)
+## C++ (`fewbody_cg/kernels.cpp`, `cpp/`)
 
 - Indentation uses 2 spaces (no tabs). Braces attach; the column limit
   is 80. `../.clang-format` (the fdv2 configuration) is authoritative
@@ -18,7 +18,8 @@ https://rat.readthedocs.io/en/latest/programmer_style.html
   `pairFrames`); physics notation (`w`, `q`, `cov`, `det`, `overlap`)
   and counts (`d`, `npair`, `count`, `nperm`) stay as formulas need.
 - Plain-data struct fields are lowerCamelCase (`width`, `direction`,
-  `prefactor`).
+  `prefactor`); constants use a `k` prefix (`kK`, `kHbarC`) and class
+  data members an `f` prefix (`fParticles`), as in fdv2.
 - Exemptions: the `extern "C"` entry point keeps its symbol name
   `make_matrices` (read by `backend.py`), and the source keeps the
   lowercase name `kernels.cpp` because it is package data loaded by
@@ -54,13 +55,14 @@ never invent a duplicate definition. Formulas from an external
 reference are cited by source and equation number.
 
 The appendix of the note carries the label -> code index; every
-`\label{eq:...}` is cited at least once in `fewbody_cg/` or `tests/`.
-Re-run the cross-check from the package root after editing either side:
+`\label{eq:...}` is cited at least once in `fewbody_cg/`, `tests/` or
+`cpp/`. Re-run the cross-check from the package root after editing
+either side:
 
-    for l in $(grep -rhoE '\[eq:[A-Za-z0-9-]+\]' fewbody_cg tests | sort -u | tr -d '[]'); do
+    for l in $(grep -rhoE '\[eq:[A-Za-z0-9-]+\]' fewbody_cg tests cpp | sort -u | tr -d '[]'); do
       grep -q "\\\\label{$l}" docs/CG_FewBody.tex || echo "MISSING $l"; done
     for l in $(grep -oE '\\label\{eq:[A-Za-z0-9-]+\}' docs/CG_FewBody.tex | sed 's/\\label{\(.*\)}/\1/' | sort -u); do
-      grep -rq "\[$l\]" fewbody_cg tests || echo "uncited: $l"; done
+      grep -rq "\[$l\]" fewbody_cg tests cpp || echo "uncited: $l"; done
 
 Buffers and matrix storage are documented next to the data layout they
 describe: the `kernels.cpp` header (input buffers, eight slots,

@@ -33,12 +33,12 @@ the end.
 
 Phases P0–P10 of the audited plan. Read the plan and its audit
 (`docs/archive/`) before starting any item; every audit finding in
-"Findings that affect results" is a gate for its phase.
+"Findings that affect results" is a gate for its phase. P0 is closed
+(R09, R10).
 
 | id | item | status | details |
 |---|---|---|---|
-| O15 | P0: baseline capture (tests OpenMP on/off, environment record, frozen basis inputs) and close O01 | active | `archive/CG_CPP_Plan.md` sec. 3 P0; `archive/audit.md` |
-| O16 | P1: native dense C++ core and CLI (geometry, basis, symmetry, metric map C = F S D U, state, observables, CSV) | open | plan sec. 3 P1; keep `make_matrices` ABI during coexistence |
+| O16 | P1: native dense C++ core and CLI (geometry, basis, symmetry, metric map C = F S D U, state, observables, CSV). P1a landed and audited (2026-12-18): CMake tree `cpp/`, A=2 replay library + `gausscode deuteron --basis`, fixture exporter (default, calibrated, edge cases), 6 CTest tests, replay acceptance in `docs/testing.md` (bound levels 1e-6 MeV/fm, positive pseudostates 1e-5 MeV and 1e-6 relative radius; separable row 4e-14 MeV). Next P1b: A=3–6 SU(4) ([41]/[42] weights, valence-exchange lists, F = det(2B)^{3/4}, cluster replay, parity with charge_radii/a6 rows), then P1c: spin-local A=3,4 | active | plan sec. 3 P1; `cpp/include/gausscode/`; `docs/testing.md` "Native build and tests" |
 | O17 | P2: iterative solves (restarted Lanczos), streamed/rectangular blocks, memory budget and overflow-guarded indices | open | plan sec. 4 |
 | O18 | P3: Gaussian 2NF/3NF/4NF separable projectors for b=2,3,4 (normalization per audit finding 3) | open | plan sec. 5; audit finding 3 |
 | O19 | P4a: generic NN partial-wave adapter and angular quadrature; producer fdv2/nn2b (plan sec. 13) | open | plan sec. 6 P4a + sec. 13; audit finding 4 |
@@ -63,10 +63,11 @@ Phases P0–P10 of the audited plan. Read the plan and its audit
 | R07 | kernels.cpp walkthrough memo (O10–O14): `docs/kernels.md` framework, scalar block, separable/local pair branches, L=1 block, OpenMP layout and memory | working tree, 2026-12-17 |
 | R08 | `docs/archive/` created (O08): `README.md` index, `CG_CPP_Plan.md` (P0–P10 plan + nn2b producer note), `audit.md` (Markdown conversion of the RTF audit) | working tree, 2026-12-17 |
 | R09 | P0: `scripts/check_examples.py` reference-data check tool (closes O01) and macOS baseline capture | working tree, 2026-12-17 |
+| R10 | P0/P1a: A=2 replay fixtures (`scripts/export_basis.py`, in-tree small fixtures, generated default/calibrated/edge cases), Python/native profiling baseline, native CMake library/CLI and 6 CTest tests with the testing.md replay rule (audit follow-up 2026-12-18); O15 closed, A=3–6 fixtures stay in O16 | working tree, 2026-12-17/18 |
 
 ## Planned order
 
-1. O15 P0 baseline (remaining: frozen basis inputs), O16 P1 native dense core and CLI.
+1. O16 P1: P1b A=3–6 SU(4) parity, then P1c spin-local A=3,4.
 2. O18 P3 projectors, O19 P4a NN adapter, O20 P4b internal space, O21 P5 operators,
    O22 P6 PT engine, O24 P8 SVM, O26 P10 calibration (audit gates apply first).
 3. O09 A=5 seed factors, O02 kernel remaining ideas.

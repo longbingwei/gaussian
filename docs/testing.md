@@ -43,6 +43,75 @@ benchmarks at 1e-5 MeV. Isolated checks:
 The oscillator command should give `energy_mev` ≈ 19,
 `alpha_energy_mev` ≈ 9, and `relative_energy_mev` ≈ 10.
 
+## Native build and tests (P1a)
+
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+          -DPython3_EXECUTABLE=/path/to/python-with-deps
+    cmake --build build --parallel
+    ctest --test-dir build --output-on-failure
+
+CTest runs:
+
+- `TestKernel` — analytic kernel checks for A = 2..4 (vacuum Gaussian
+  pair ratios and closed-form d=1 slots), including the `Geometry` pair
+  frames at d = 2, 3.
+- `TestMetricMap` — `C^T N C = I`, transformed operators, the primitive
+  scaling F, the overlap spectrum, the diagonal floor (with a deleted row
+  in the middle) and the cutoff.
+- `TestRadialReference` — the finite-difference radial equation and the
+  separable resolvent root; with the generated fixtures it also compares
+  the native deuteron levels with those references.
+- `TestDeuteronParity` — replay of every fixture in `cpp/tests/fixtures`
+  and `build/fixtures` (expected rows written by the Python path), the
+  permutation weights and the primitive-space round trip `c = C z`.
+- `TestCli` — the binary on a fixture; with the generated fixtures it
+  compares all six rows of `examples/deuteron.csv` and checks error exits.
+- `ExportFixtures` — `scripts/export_basis.py --large`, a CTest fixture
+  setup that runs only when the Python package dependencies are
+  importable. It writes the default 160-shape deuteron cases (separable,
+  local, local trap scan, spin-local 3S1 and 1S0), the two calibrated local
+  forces of `examples/deuteron.csv` and seeded edge cases (rank-deficient
+  40-width basis, duplicate widths, single shape, free trap, near-dependent
+  widths) into `build/fixtures`. Without it the replay tests still run on
+  the in-tree small fixtures.
+
+`gausscode deuteron --basis FILE --profile` prints read/assembly/operators/
+metric map/Ritz/write timings and peak RSS on stderr.
+
+### Native replay acceptance
+
+The Python and native paths share `fewbody_cg/kernels.cpp` but use
+different BLAS/LAPACK builds (NumPy/SciPy wheels against the system or
+MacPorts libraries). Eigenvectors of overlap directions near the 1e-11
+relative cutoff are only determined to about eps/s, so radii of diffuse
+Ritz pseudostates are limited by conditioning and by the cutoff itself:
+the default 1S0 pseudostate radius is 14.89 fm at cutoff 1e-11, 14.46 fm
+at 1e-10 and 13.05 fm at 1e-8, and rounding-level noise of 1e-16 in the
+overlap eigensolve moves it by up to 4e-7 fm. The acceptance rule
+therefore depends on the level energy:
+
+- bound levels (E < 0): |dE| <= 1e-6 MeV and |dr| <= 1e-6 fm;
+- positive-energy pseudostates: |dE| <= 1e-5 MeV and
+  |dr| <= 1e-6 max(1, r).
+
+Measured native minus Python on the generated fixtures (25 rows):
+
+| rows | max abs dE (MeV) | max abs dr (fm) |
+|---|---:|---:|
+| 21 rows: 8 bound, 13 positive compact | 9.3e-9 | 2.2e-7 |
+| `deuteron_edge_rank_deficient` level 1 (r_m = 8.0 fm, rank 17 of 40) | 6.3e-7 | 1.9e-6 |
+| `deuteron_edge_rank_deficient` level 2 (r_m = 7.6 fm) | 2.1e-6 | 1.8e-6 |
+| `deuteron_local_trap` level 1 at h0 = 0 (r_m = 19.5 fm) | 4.9e-8 | 3.2e-6 |
+| `deuteron_spin_1S0` (r_m = 14.9 fm) | 1.6e-8 | 2.8e-6 |
+
+The separable row agrees to 4e-14 MeV and 3e-11 fm, the local default row
+to 1.3e-12 MeV and 7.6e-10 fm (both well inside the bound gate). The
+native solve takes about 10 ms (assembly 3.5 ms, metric map 6 ms, Ritz
+0.08 ms, peak RSS ~10 MB). The Python phases of the same default
+separable case on this machine (best of 5, BLAS threads 1) are reported
+next to it in the performance section (`solver.md`): basis generation,
+`spatial_matrices` (rotation and kernel), canonical transform and Ritz.
+
 ## Reference data
 
 The committed files are `examples/deuteron.csv`,
@@ -103,6 +172,8 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17; Python 3.14, NumPy
 | `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
 | `scripts/check_examples.py` (14 CLI runs + comparison) | 44 s (deuteron 5 s, charge radii 9 s, a6 30 s) |
+| native CTest suite (6 tests incl. fixture export) | 2–5 s |
+| native deuteron replay (160 shapes) | 10 ms (peak RSS ~10 MB) |
 | reference-data regeneration, all three files | ≈ 55 s (deuteron ≈ 5 s; charge radii ≈ 10 s; a6 412/902/1102 scans ≈ 5/12/20 s) |
 
 Numbers fluctuate by ~15% between runs on this laptop. The separable

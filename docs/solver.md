@@ -98,6 +98,12 @@ two-body nuclear force.
 | `cli.py` | argparse CLI, `write_levels` CSV output |
 | `tests/test_solver.py` | 15 reference tests (`testing.md`) |
 
+The native replay tree `cpp/` ports the A=2 path (plan phases P0/P1;
+`../README.md` "Native build (P1a)"). It calls `kernels.cpp` through
+`cpp/src/Kernel.cpp`, so the buffer layout at the top of `kernels.cpp` has
+two consumers during coexistence: `backend.py` with
+`solver.spatial_matrices`, and `gausscode::spatialMatrices`.
+
 ## 4. The calculation pipeline
 
 1. **Entry point.** `cli.main` builds an `Interaction` and calls one
@@ -216,6 +222,7 @@ connection).
 | area | source to start with | validation in `tests/test_solver.py` |
 |---|---|---|
 | Force ranges, strengths, or pair integrals | `model.py`, `kernels.cpp` | `test_vacuum_gaussian_pairs`, `test_two_body_kernels`, `test_six_body_pair_kernels` |
+| Kernel buffer layout / `make_matrices` ABI | `kernels.cpp` header, `backend.py`, `cpp/src/Kernel.cpp`, `cpp/src/Solver.cpp` | `test_two_body_kernels`, `test_six_body_pair_kernels`, `TestKernel`, `TestDeuteronParity` |
 | Spatial or internal symmetry | `symmetry.py`, `internal.py` | `test_five_body_pauli_projection`, `test_six_body_projector`, `test_local_spin_benchmarks`, `test_deuteron_spin_channels` |
 | Cluster widths, trap energies, or overlap cutoff | `basis.py`, `solver.py` | `test_nalpha_levels`, `test_free_trap_gaussian`, `test_six_body_oscillator`, `test_deuteron_benchmarks` |
 | Radius operators | `spin_local.py`, `observables.py` | `test_charge_radii` |
@@ -264,6 +271,19 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17, OpenMP kernel (8 threads):
 | a6 default, 4 traps | 2.9 s (kernel 2.6 s; native 2.2 s) |
 | a6 scan, 1102 shapes, 6 traps | 20 s (was 63 s) |
 | test suite (15 tests) | 6–8 s (14–15 s serial) |
+
+Deuteron default separable case (160 shapes, h0 = 0), phase baseline on
+the same machine (best of 5; Python with BLAS threads 1, native from
+`gausscode deuteron --basis ... --profile`):
+
+| phase | Python | native |
+|---|---:|---:|
+| basis generation / fixture read | 1.1 ms (`compact_basis`) | 0.2 ms (`readFixture`) |
+| rotation and kernel | 0.9 ms (`spatial_matrices`) | 3.5 ms first call, 1.5 ms warm |
+| units and canonical transform | 3.8 ms (`spatial_operators`) | 0.5 ms + 6.0 ms |
+| Ritz solve | 0.2 ms (`level_grid`) | 0.08 ms |
+| total | 6.0 ms | ~10 ms |
+| peak RSS | ~100 MB (with NumPy/SciPy) | ~10 MB |
 
 - The C++ kernel still dominates the SU(4) runs (cost n^2 A! d^2);
   serial macOS kernel times were n-alpha 36.6 s and a6 23.8 s before

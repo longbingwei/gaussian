@@ -1,0 +1,127 @@
+cmake_minimum_required(VERSION 3.20)
+project(gausscode VERSION 0.3.1 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+option(GAUSSCODE_OPENMP "Enable OpenMP in the kernel" ON)
+option(GAUSSCODE_NATIVE "Build for the host CPU (-march=native)" OFF)
+
+if(APPLE AND EXISTS "/opt/local")
+  list(APPEND CMAKE_PREFIX_PATH "/opt/local" "/opt/local/lib/lapack")
+endif()
+
+if(APPLE AND EXISTS "/opt/local/lib/lapack/liblapack.dylib")
+  # MacPorts lapack/openblas set, as in fdv2's common.makefile. Use the
+  # headers that belong with those libraries: a default find_path picks the
+  # Xcode SDK vecLib headers on macOS.
+  set(BLAS_LIBRARIES "/opt/local/lib/lapack/libcblas.dylib")
+  set(LAPACK_LIBRARIES "/opt/local/lib/lapack/liblapack.dylib")
+  find_path(LAPACKE_INCLUDE_DIR NAMES lapacke.h
+            PATHS /opt/local/include NO_DEFAULT_PATH)
+  find_path(CBLAS_INCLUDE_DIR NAMES cblas.h
+            PATHS /opt/local/include/lapack NO_DEFAULT_PATH)
+  find_library(LAPACKE_LIBRARY NAMES lapacke
+               PATHS /opt/local/lib/lapack NO_DEFAULT_PATH)
+else()
+  find_package(BLAS REQUIRED)
+  find_package(LAPACK REQUIRED)
+  find_path(LAPACKE_INCLUDE_DIR NAMES lapacke.h)
+  find_path(CBLAS_INCLUDE_DIR NAMES cblas.h PATH_SUFFIXES lapack openblas)
+  find_library(LAPACKE_LIBRARY NAMES lapacke
+               HINTS ${LAPACK_LIBRARY_DIRS} ${CMAKE_PREFIX_PATH})
+endif()
+if(NOT LAPACKE_INCLUDE_DIR OR NOT CBLAS_INCLUDE_DIR OR NOT LAPACKE_LIBRARY)
+  message(FATAL_ERROR "LAPACKE/CBLAS not found: install liblapacke-dev libopenblas-dev on Linux or `sudo port install lapack +openblas` on macOS, or pass -DLAPACKE_INCLUDE_DIR=... -DCBLAS_INCLUDE_DIR=... -DLAPACKE_LIBRARY=...")
+endif()
+
+set(GAUSSCODE_COMPILE_FLAGS "")
+set(GAUSSCODE_LINK_LIBS ${LAPACK_LIBRARIES} ${BLAS_LIBRARIES} ${LAPACKE_LIBRARY})
+if(GAUSSCODE_NATIVE)
+  list(APPEND GAUSSCODE_COMPILE_FLAGS "-march=native")
+endif()
+if(GAUSSCODE_OPENMP)
+  if(APPLE)
+    find_library(GAUSSCODE_OMP_LIB omp
+                 HINTS /opt/local/lib/libomp /opt/homebrew/opt/libomp/lib /usr/local/opt/libomp/lib)
+    find_path(GAUSSCODE_OMP_INC omp.h
+              HINTS /opt/local/include/libomp /opt/homebrew/opt/libomp/include /usr/local/opt/libomp/include)
+    if(GAUSSCODE_OMP_LIB AND GAUSSCODE_OMP_INC)
+      list(APPEND GAUSSCODE_COMPILE_FLAGS "-Xpreprocessor" "-fopenmp" "-I${GAUSSCODE_OMP_INC}")
+      list(APPEND GAUSSCODE_LINK_LIBS ${GAUSSCODE_OMP_LIB})
+      message(STATUS "OpenMP: libomp at ${GAUSSCODE_OMP_LIB}")
+    else()
+      message(STATUS "OpenMP: libomp not found, serial build")
+    endif()
+  else()
+    find_package(OpenMP)
+    if(OpenMP_CXX_FOUND)
+      list(APPEND GAUSSCODE_LINK_LIBS OpenMP::OpenMP_CXX)
+    endif()
+  endif()
+endif()
+
+add_library(gausscode_core STATIC
+  cpp/src/Interaction.cpp
+  cpp/src/Geometry.cpp
+  cpp/src/Symmetry.cpp
+  cpp/src/Kernel.cpp
+  cpp/src/MetricMap.cpp
+  cpp/src/Solver.cpp
+  cpp/src/Fixture.cpp
+  cpp/src/Csv.cpp
+  fewbody_cg/kernels.cpp)
+target_include_directories(gausscode_core PUBLIC
+  cpp/include ${LAPACKE_INCLUDE_DIR} ${CBLAS_INCLUDE_DIR})
+target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
+
+add_executable(gausscode cpp/app/Gausscode.cpp)
+target_link_libraries(gausscode PRIVATE gausscode_core)
+
+enable_testing()
+
+function(gausscode_add_test name)
+  add_executable(${name} cpp/tests/${name}.cpp)
+  target_link_libraries(${name} PRIVATE gausscode_core)
+  target_compile_options(${name} PRIVATE -Wall -Wextra)
+  target_compile_definitions(${name} PRIVATE
+    GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
+    GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>")
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+gausscode_add_test(TestKernel)
+gausscode_add_test(TestMetricMap)
+gausscode_add_test(TestRadialReference)
+gausscode_add_test(TestDeuteronParity)
+gausscode_add_test(TestCli)
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  execute_process(
+    COMMAND ${Python3_EXECUTABLE} -c "import numpy, scipy, threadpoolctl"
+    RESULT_VARIABLE GAUSSCODE_PY_OK OUTPUT_QUIET ERROR_QUIET)
+  if(GAUSSCODE_PY_OK EQUAL 0)
+    add_test(NAME ExportFixtures
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/export_basis.py
+              --large --out ${CMAKE_BINARY_DIR}/fixtures)
+    set_tests_properties(ExportFixtures PROPERTIES FIXTURES_SETUP deuteron_fixtures)
+    set_tests_properties(TestDeuteronParity PROPERTIES
+      FIXTURES_REQUIRED deuteron_fixtures
+      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+    set_tests_properties(TestRadialReference PROPERTIES
+      FIXTURES_REQUIRED deuteron_fixtures
+      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+    set_tests_properties(TestCli PROPERTIES
+      FIXTURES_REQUIRED deuteron_fixtures
+      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+  else()
+    message(STATUS "Python package deps missing: large fixture generation test skipped")
+  endif()
+endif()
