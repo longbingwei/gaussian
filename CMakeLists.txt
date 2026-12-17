@@ -72,6 +72,7 @@ add_library(gausscode_core STATIC
   cpp/src/SpinLocal.cpp
   cpp/src/Symmetry.cpp
   cpp/src/Kernel.cpp
+  cpp/src/Memory.cpp
   cpp/src/MetricMap.cpp
   cpp/src/Solver.cpp
   cpp/src/Fixture.cpp
@@ -102,6 +103,7 @@ gausscode_add_test(TestKernel)
 gausscode_add_test(TestMetricMap)
 gausscode_add_test(TestSymmetry)
 gausscode_add_test(TestSpinLocal)
+gausscode_add_test(TestIterative)
 gausscode_add_test(TestRadialReference)
 gausscode_add_test(TestReplayParity)
 gausscode_add_test(TestCli)
@@ -120,6 +122,9 @@ if(Python3_Interpreter_FOUND)
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
     set_tests_properties(TestRadialReference PROPERTIES
+      FIXTURES_REQUIRED deuteron_fixtures
+      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+    set_tests_properties(TestIterative PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
     set_tests_properties(TestCli PROPERTIES

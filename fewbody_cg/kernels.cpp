@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 template <int d> using Vector = std::array<double, d>;
@@ -310,9 +311,13 @@ static void compute(int count, const int *offsets, const double *shapes,
             }
           }
         }
+        // Size_t indexing: (i*count + j)*8 overflows 32-bit int for
+        // count >= 16385 (plan sec. 4 P2).
+        const std::size_t ij = (static_cast<std::size_t>(i) * count + j) * 8;
+        const std::size_t ji = (static_cast<std::size_t>(j) * count + i) * 8;
         for (int k = 0; k < 8; ++k) {
-          out[(i * count + j) * 8 + k] = sums[k];
-          out[(j * count + i) * 8 + k] = sums[k];
+          out[ij + k] = sums[k];
+          out[ji + k] = sums[k];
         }
       }
     }

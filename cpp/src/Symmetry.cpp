@@ -31,6 +31,79 @@ int permutationCode(const int *perm) {
   return code;
 }
 
+// Valence-exchange data of A=6: the exchange transform
+// transforms[tau] for tau=(5 6) and the transversal (preimages of 4
+// before 5, identity first).
+struct ExchangeData {
+  const SpatialWeights *sw{nullptr};
+  std::vector<double> transforms;
+  const double *E{nullptr};
+  std::vector<int> reps;
+  std::vector<int> partners;
+};
+
+ExchangeData exchangeData(const SpatialWeights &sw) {
+  const int np = (int)sw.labels.size();
+  const int d = 5;
+  ExchangeData ex;
+  ex.sw = &sw;
+  const Geometry geo(6);
+  ex.transforms = permutationTransforms(geo, sw.labels);
+  std::vector<int> index(46656, -1);
+  for (int p = 0; p < np; ++p)
+    index[permutationCode(sw.labels[p].data())] = p;
+  int tau[6] = {0, 1, 2, 3, 5, 4};
+  ex.E = &ex.transforms[(size_t)index[permutationCode(tau)] * d * d];
+  for (int p = 0; p < np; ++p) {
+    int inverse[6];
+    for (int i = 0; i < 6; ++i)
+      inverse[sw.labels[p][i]] = i;
+    if (inverse[4] < inverse[5])
+      ex.reps.push_back(p);
+  }
+  for (int rep : ex.reps) {
+    const auto &label = sw.labels[rep];
+    int q[6];
+    for (int i = 0; i < 6; ++i)
+      q[i] = tau[label[i]];
+    ex.partners.push_back(index[permutationCode(q)]);
+  }
+  return ex;
+}
+
+// Whether E B E^T = B within 1e-12 max|B| ([eq:valence-exchange]).
+bool invariantWidth(const double *B, const double *E, int d) {
+  double scale = 0.0;
+  for (int a = 0; a < d * d; ++a)
+    scale = std::max(scale, std::fabs(B[a]));
+  scale = std::max(scale, 1e-300);
+  double EB[25] = {0}, R[25] = {0};
+  for (int a = 0; a < d; ++a)
+    for (int b = 0; b < d; ++b) {
+      double s = 0.0;
+      for (int c = 0; c < d; ++c)
+        s += E[a * d + c] * B[c * d + b];
+      EB[a * d + b] = s;
+    }
+  for (int a = 0; a < d; ++a)
+    for (int b = 0; b < d; ++b) {
+      double s = 0.0;
+      for (int c = 0; c < d; ++c)
+        s += EB[a * d + c] * E[b * d + c];
+      R[a * d + b] = s;
+    }
+  for (int a = 0; a < d * d; ++a)
+    if (std::fabs(R[a] - B[a]) > 1e-12 * scale)
+      return false;
+  return true;
+}
+
+void requireShapeWidths(int shapes, const std::vector<double> &widths, int d,
+                        const char *who) {
+  if (shapes < 1 || (int)widths.size() != shapes * d * d)
+    throw std::invalid_argument(std::string(who) + " needs shapes*d*d widths");
+}
+
 } // namespace
 
 SpatialWeights spatialWeights(int particles) {
@@ -81,93 +154,65 @@ permutationTransforms(const Geometry &geo,
   return out;
 }
 
+int ketEntryCount(int particles, int shapes,
+                  const std::vector<double> &widths) {
+  const SpatialWeights sw = spatialWeights(particles);
+  const int np = (int)sw.labels.size();
+  if (particles != 6)
+    return shapes * np;
+  const int d = 5;
+  requireShapeWidths(shapes, widths, d, "ketEntryCount");
+  const ExchangeData ex = exchangeData(sw);
+  const int nreps = (int)ex.reps.size();
+  int entries = 0;
+  bool any = false;
+  for (int j = 0; j < shapes; ++j) {
+    if (invariantWidth(&widths[(size_t)j * d * d], ex.E, d)) {
+      entries += nreps;
+      any = true;
+    } else {
+      entries += np;
+    }
+  }
+  return any ? entries : shapes * np;
+}
+
 KetLists ketLists(int particles, int shapes,
                   const std::vector<double> &widths) {
   const SpatialWeights sw = spatialWeights(particles);
   if (particles != 6)
     return fullKetLists(sw, shapes);
-  const int d = particles - 1;
-  if ((int)widths.size() != shapes * d * d)
-    throw std::invalid_argument("ketLists needs shapes*d*d widths");
+  const int d = 5;
+  requireShapeWidths(shapes, widths, d, "ketLists");
   const int np = (int)sw.labels.size();
-  const Geometry geo(particles);
-  const auto transforms = permutationTransforms(geo, sw.labels);
-  std::vector<int> index(46656, -1);
-  for (int p = 0; p < np; ++p)
-    index[permutationCode(sw.labels[p].data())] = p;
-  // tau swaps the valence pair (5 6): tau = [0,1,2,3,5,4].
-  int tau[6] = {0, 1, 2, 3, 5, 4};
-  // A transversal orders the preimages of 4 and 5, identity first.
-  std::vector<int> reps;
-  for (int p = 0; p < np; ++p) {
-    int inverse[6];
-    for (int i = 0; i < 6; ++i)
-      inverse[sw.labels[p][i]] = i;
-    if (inverse[4] < inverse[5])
-      reps.push_back(p);
-  }
-  const size_t nreps = reps.size();
-  std::vector<int> partners(nreps);
-  for (size_t r = 0; r < nreps; ++r) {
-    const auto &label = sw.labels[reps[r]];
-    int q[6];
-    for (int i = 0; i < 6; ++i)
-      q[i] = tau[label[i]];
-    partners[r] = index[permutationCode(q)];
-  }
-  const double *E = &transforms[(size_t)index[permutationCode(tau)] * d * d];
+  ExchangeData ex = exchangeData(sw);
   std::vector<bool> invariant(shapes, false);
   bool any = false;
   for (int j = 0; j < shapes; ++j) {
-    const double *B = &widths[(size_t)j * d * d];
-    double scale = 0.0;
-    for (int a = 0; a < d * d; ++a)
-      scale = std::max(scale, std::fabs(B[a]));
-    scale = std::max(scale, 1e-300);
-    double EB[25] = {0}, R[25] = {0};
-    for (int a = 0; a < d; ++a)
-      for (int b = 0; b < d; ++b) {
-        double s = 0.0;
-        for (int c = 0; c < d; ++c)
-          s += E[a * d + c] * B[c * d + b];
-        EB[a * d + b] = s;
-      }
-    for (int a = 0; a < d; ++a)
-      for (int b = 0; b < d; ++b) {
-        double s = 0.0;
-        for (int c = 0; c < d; ++c)
-          s += EB[a * d + c] * E[b * d + c];
-        R[a * d + b] = s;
-      }
-    bool same = true;
-    for (int a = 0; a < d * d && same; ++a)
-      if (std::fabs(R[a] - B[a]) > 1e-12 * scale)
-        same = false;
-    invariant[j] = same;
-    any = any || same;
+    invariant[j] = invariantWidth(&widths[(size_t)j * d * d], ex.E, d);
+    any = any || invariant[j];
   }
   if (!any)
     return fullKetLists(sw, shapes);
-
+  const size_t nreps = ex.reps.size();
   std::vector<double> repWeights(nreps);
   for (size_t r = 0; r < nreps; ++r)
-    repWeights[r] = sw.weights[reps[r]] + sw.weights[partners[r]];
+    repWeights[r] = sw.weights[ex.reps[r]] + sw.weights[ex.partners[r]];
   KetLists k;
   k.offsets.push_back(0);
   for (int j = 0; j < shapes; ++j) {
     if (invariant[j]) {
       for (size_t r = 0; r < nreps; ++r) {
-        k.entries.push_back(j * np + reps[r]);
+        k.entries.push_back(j * np + ex.reps[r]);
         k.weights.push_back(repWeights[r]);
       }
-      k.offsets.push_back((int)k.entries.size());
     } else {
       for (int p = 0; p < np; ++p) {
         k.entries.push_back(j * np + p);
         k.weights.push_back(sw.weights[p]);
       }
-      k.offsets.push_back((int)k.entries.size());
     }
+    k.offsets.push_back((int)k.entries.size());
   }
   return k;
 }

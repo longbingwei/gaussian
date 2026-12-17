@@ -1,3 +1,35 @@
+# 2026-12-18: P2 iterative solves and memory (O17 resolved)
+
+- kernels.cpp: size_t output index (removes the 32-bit overflow at
+  n >= 16385; reference rows bitwise identical). `runKernel` checks
+  buffer sizes against offsets (checked overflows).
+- `Memory.h/.cpp`: peak-memory estimate (basis buffers, kernel projected
+  spectators via ketEntryCount, slot buffers, operators, dsyevd workspace
+  queried through the Fortran `dsyevd_`), default cap 75% of physical RAM,
+  refusal with breakdown, estimate printed with `--profile`; CLI flag
+  `--max-memory-gb`.
+- Solver: streamed `applyRetained(z) = T z + V z + c rho z`;
+  `RetainedState` splits the residual into retained C^T(Hc - E N c) and
+  discarded-space parts; dense retained solver uses `LAPACKE_dsyevr`
+  range 'I' (a6 default Ritz 2.20 s -> 64 ms; alpha grounds lowest only);
+  thick-restart Lanczos with double Gram-Schmidt reorthogonalization on
+  the streamed product, options `--eigen dense|lanczos`, `--lanczos-tol`,
+  `--lanczos-restarts`, diagnostics (products, restarts, ms/product,
+  worst residual, dense fallback).
+- Tests: new `TestIterative` (overflow/size boundary at n = 16385/20000
+  without large allocation; memory estimate for a synthetic 20,000-shape
+  a6 basis > 100 GB and budget refusal; streamed vs assembled product and
+  adjoint identity at 1e-10; Lanczos vs dense on small/triton/alpha/a6
+  default within 1e-8, residuals <= 2e-10, orthogonality, deliberate
+  nonconvergence fallback); TestReplayParity checks the retained/discarded
+  residual split (triton spin-local: retained 5.5e-11, discarded 6.5e-11).
+- Results: a6 default Lanczos 782 products, 43 restarts, 0.28 ms/product,
+  max residual 3.7e-11; memory estimate 690.5 MB vs 791 MB peak RSS.
+- Validation: default CTest 9/9 (37.5 s), heavy replay/CLI pass, Python
+  suite 15/15, reference-data check OK (deuteron byte-identical; 51.5 s).
+- Docs: README flags, testing.md P2 paragraph/run times, solver.md,
+  open-items (R13, O17 resolved; P3 next).
+
 # 2026-12-18: P1c spin-local A=3,4 (P1 complete)
 
 - `Internal.h/.cpp`: coupled spin/isospin basis of [eq:internal-basis],

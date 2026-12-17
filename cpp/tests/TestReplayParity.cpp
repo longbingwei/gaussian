@@ -199,6 +199,10 @@ void checkState(const Fixture &fx, const SolveResult &res,
   const double residual = scale > 0.0 ? std::sqrt(res2) / scale : 0.0;
   CHECK(residual <= 1e-10);
   CHECK_CLOSE(st.residual, residual, 1e-12);
+  CHECK(st.retainedResidual <= 1e-10);
+  CHECK(st.discardedResidual >= 0.0);
+  if (st.map.selected == r)
+    CHECK(st.discardedResidual <= 1e-10);
 }
 
 } // namespace
@@ -305,6 +309,9 @@ int main() {
         // both ranks are accepted only through the cutoff neighborhood.
         if (!states.empty()) {
           const MetricMap &map = states[0].map;
+          CHECK(states[0].retainedResidual <= 1e-10);
+          std::printf("  triton_spin_local retained %.2e, discarded %.2e\n",
+                      states[0].retainedResidual, states[0].discardedResidual);
           const int m = (int)map.spectrum.size();
           CHECK(cutoffNeighbourhood(map, 368, row.rank));
           CHECK(cutoffNeighbourhood(map, 370, row.rank));

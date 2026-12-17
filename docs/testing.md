@@ -67,6 +67,12 @@ CTest runs:
   orthogonal, Σ σ_i·σ_j = −3/−6, orthogonal permutation actions), the
   closed-form inverse/determinant against Cholesky, and the single-shape
   trapped ground state (rank 1, E = 1.5 (A−1) h0 exactly).
+- `TestIterative` — overflow-checked size arithmetic and memory estimates
+  (including a synthetic 20,000-shape A=6 basis without allocation), the
+  streamed retained product against the assembled Hamiltonian and the
+  adjoint identity ⟨Cz, H_prim C z′⟩ = ⟨z, H_canon z′⟩, and thick-restart
+  Lanczos against the dense subset solver (roots, residuals,
+  orthogonality, deliberate nonconvergence and dense fallback).
 - `TestRadialReference` — the finite-difference radial equation and the
   separable resolvent root; with the generated fixtures it also compares
   the native deuteron levels with those references.
@@ -98,6 +104,22 @@ CTest runs:
 
 `gausscode <system> --basis FILE --profile` prints read/assembly/operators/
 metric map/alpha reference/ritz/write timings and peak RSS on stderr.
+
+Memory and iterative solve (P2): the preflight (`cpp/src/Memory.cpp`)
+estimates the peak bytes of a solve (basis rotation buffers, kernel
+projected spectators, slot buffers, operators, LAPACK workspace queried
+from `dsyevd`) before any large allocation, refuses a request above
+`--max-memory-gb` (default 75% of physical RAM, `0` disables) with the
+breakdown, and prints the estimate with `--profile` (a6 default basis:
+690.5 MB estimated against 791 MB peak RSS). `--eigen lanczos` (with
+`--lanczos-tol`, `--lanczos-restarts`) runs thick-restart Lanczos with
+double Gram-Schmidt reorthogonalization on the streamed product
+`T z + V z + c h0^2 rho z`, prints products, restarts, ms/product and the
+worst relative residual, and falls back to the dense subset solver
+(`dsyevr`, as Python's subset `eigh`) after reporting nonconvergence. On
+the a6 default basis dense Ritz takes 64 ms (was 2.20 s with full-spectrum
+`dsyevd`); Lanczos takes 782 products over 43 restarts (0.28 ms/product,
+max residual 3.7e-11, 221 ms).
 
 ### Native replay acceptance
 
@@ -222,7 +244,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17; Python 3.14, NumPy
 | `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
 | `scripts/check_examples.py` (14 CLI runs + comparison) | 44 s (deuteron 5 s, charge radii 9 s, a6 30 s) |
-| native CTest default set (`-LE heavy`, 8 tests) | ~40 s (fixture export 14 s, replay 10 s, CLI 13 s) |
+| native CTest default set (`-LE heavy`, 9 tests) | ~37 s (fixture export 12 s, replay 8 s, CLI 9 s, iterative 6 s) |
 | native CTest heavy label (`-L heavy`, 3 tests + setup) | ~2.5 min (export 50 s, replay 50 s, CLI 40 s) |
 | native replay: deuteron 10 ms; triton 46 ms; alpha 0.25 s; reduced n-alpha 2.4 s; a6 default 3.0 s; triton spin-local 0.7 s; alpha spin-local 2.3 s | peak RSS 10 / 26 / 123 / 367 / 785 / 331 / 450 MB |
 | reference-data regeneration, all three files | ≈ 55 s (deuteron ≈ 5 s; charge radii ≈ 10 s; a6 412/902/1102 scans ≈ 5/12/20 s) |

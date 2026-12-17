@@ -66,8 +66,10 @@ struct SolveTimings {
 };
 
 // One retained Ritz state in the primitive basis: c = C z with the map C
-// of [eq:canonical-transform]; residual is the relative generalized
-// residual ||H c - E N c|| / (||H c|| + |E| ||N c||) of [eq:ritz].
+// of [eq:canonical-transform]. residual is the full generalized residual
+// ||H c - E N c|| / (||H c|| + |E| ||N c||); retainedResidual is its
+// projection C^T (H c - E N c) and discardedResidual the part outside the
+// retained range, reported separately (plan sec. 4 P2).
 struct RetainedState {
   std::string system;
   std::string channel;
@@ -75,9 +77,42 @@ struct RetainedState {
   int index{0};
   double energyMev{0.0};
   double residual{0.0};
+  double retainedResidual{0.0};
+  double discardedResidual{0.0};
   MetricMap map;
   std::vector<double> z; // retained eigenvector (rank)
   std::vector<double> c; // physical coefficients (input shapes)
+};
+
+// Streamed product of the retained Hamiltonian on a vector: out = T z +
+// V z + cTrap rho z without forming the combined matrix (plan sec. 4 P2).
+void applyRetained(const std::vector<double> &kinetic,
+                   const std::vector<double> &potential,
+                   const std::vector<double> &rho, double cTrap,
+                   const std::vector<double> &z, std::vector<double> &out);
+
+enum class EigenSolver { Dense, Lanczos };
+
+// Retained-space eigensolver options (plan sec. 4 P2).
+struct EigenOptions {
+  EigenSolver solver{EigenSolver::Dense};
+  double tolerance{1e-10}; // relative Lanczos residual
+  int maxRestarts{20};
+  int restartDimension{0}; // 0: automatic
+  int maxProducts{0};      // 0: automatic
+};
+
+// Diagnostics of the retained-space eigensolve across traps/channels.
+struct EigensolveInfo {
+  int products{0};
+  int restarts{0};
+  bool converged{true};
+  bool fellBackToDense{false};
+  double totalMs{0.0};           // Lanczos wall time
+  std::vector<double> residuals; // worst relative residual per root
+  double msPerProduct() const {
+    return products > 0 ? totalMs / products : 0.0;
+  }
 };
 
 // Dense nucleus solver A=2..4 (deuteron, triton, alpha; L=0).
@@ -92,7 +127,9 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          double diagonalFloor = 0.0,
                          const std::vector<double> *primitiveScale = nullptr,
                          SolveTimings *timings = nullptr,
-                         std::vector<RetainedState> *states = nullptr);
+                         std::vector<RetainedState> *states = nullptr,
+                         const EigenOptions &eigen = EigenOptions{},
+                         EigensolveInfo *info = nullptr);
 
 // Trapped n-alpha S/P levels (A=5 SU(4), slots of L=0 or L=1),
 // referenced to the alpha ground of the same trap from alphaBasis
@@ -103,7 +140,9 @@ SolveResult solveNalpha(const std::vector<double> &traps,
                         const Basis &alphaBasis, int levels, double cutoff,
                         const std::string &channel = "both",
                         SolveTimings *timings = nullptr,
-                        std::vector<RetainedState> *states = nullptr);
+                        std::vector<RetainedState> *states = nullptr,
+                        const EigenOptions &eigen = EigenOptions{},
+                        EigensolveInfo *info = nullptr);
 
 // Trapped A=6 L=0 [42] levels, positive traps only, referenced to the
 // alpha ground from alphaBasis with trap-matched widths h0/K I appended
@@ -112,7 +151,9 @@ SolveResult solveNalpha(const std::vector<double> &traps,
 SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     const Basis &basis, const Basis &alphaBasis, int levels,
                     double cutoff, SolveTimings *timings = nullptr,
-                    std::vector<RetainedState> *states = nullptr);
+                    std::vector<RetainedState> *states = nullptr,
+                    const EigenOptions &eigen = EigenOptions{},
+                    EigensolveInfo *info = nullptr);
 
 } // namespace gausscode
 

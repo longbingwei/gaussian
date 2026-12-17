@@ -26,6 +26,10 @@ std::vector<double>
 permutationTransforms(const Geometry &geo,
                       const std::vector<std::vector<int>> &labels);
 
+// Number of stored ket entries of ketLists without materialising the
+// lists (used by the memory estimate).
+int ketEntryCount(int particles, int shapes, const std::vector<double> &widths);
+
 // Ket permutation lists of the kernel (solver.permutation_lists):
 // offsets[j]..offsets[j+1]-1 are the stored entries of ket shape j;
 // entries[t] = j*nperm + p indexes the full (shape, permutation) arrays;

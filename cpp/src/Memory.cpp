@@ -1,0 +1,166 @@
+#include "gausscode/Memory.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#else
+#include <unistd.h>
+#endif
+
+#include "gausscode/Symmetry.h"
+
+// Fortran LAPACK entry point for the workspace query of dsyevd (the
+// MacPorts lapacke.h exposes only the high-level LAPACKE_* wrappers).
+extern "C" void dsyevd_(const char *jobz, const char *uplo, const int *n,
+                        double *a, const int *lda, double *w, double *work,
+                        const int *lwork, int *iwork, const int *liwork,
+                        int *info, std::size_t jobzLen, std::size_t uploLen);
+
+namespace gausscode {
+
+namespace {
+
+std::size_t factorial(int n) {
+  std::size_t f = 1;
+  for (int i = 2; i <= n; ++i)
+    f *= (std::size_t)i;
+  return f;
+}
+
+double toMb(std::size_t bytes) {
+  return static_cast<double>(bytes) / (1024.0 * 1024.0);
+}
+
+} // namespace
+
+std::size_t checkedProduct3(std::size_t a, std::size_t b, std::size_t c,
+                            const char *what) {
+  const std::size_t max = std::numeric_limits<std::size_t>::max();
+  if (a != 0 && b > max / a)
+    throw std::overflow_error(std::string("size overflow in ") + what);
+  const std::size_t ab = a * b;
+  if (c != 0 && ab > max / c)
+    throw std::overflow_error(std::string("size overflow in ") + what);
+  return ab * c;
+}
+
+std::size_t symEigenWorkspaceBytes(int n) {
+  if (n <= 0)
+    return 0;
+  char jobz = 'V', uplo = 'L';
+  int nn = n, lda = std::max(1, n), lwork = -1, liwork = -1, info = 0;
+  double work[1] = {0.0}, a[1] = {0.0}, w[1] = {0.0};
+  int iwork[1] = {0};
+  dsyevd_(&jobz, &uplo, &nn, a, &lda, w, work, &lwork, iwork, &liwork, &info, 1,
+          1);
+  if (info != 0 || !(work[0] >= 1.0) || iwork[0] < 1)
+    throw std::runtime_error("LAPACK dsyevd workspace query failed");
+  const std::size_t lworkOpt = static_cast<std::size_t>(work[0]);
+  const std::size_t liworkOpt = static_cast<std::size_t>(iwork[0]);
+  return checkedProduct3(lworkOpt, 8, 1, "dsyevd work") +
+         checkedProduct3(liworkOpt, 4, 1, "dsyevd iwork");
+}
+
+MemoryEstimate estimateMemory(int particles, const Basis &basis,
+                              const Interaction &force) {
+  if (particles < 2 || particles > 6)
+    throw std::invalid_argument("estimateMemory supports A=2..6");
+  if (basis.particles != particles || basis.dim != particles - 1 ||
+      basis.shapes < 1)
+    throw std::invalid_argument("estimateMemory: basis dimensions do not "
+                                "match particles");
+  MemoryEstimate e;
+  const std::size_t n = static_cast<std::size_t>(basis.shapes);
+  if (force.kind == "spin-local") {
+    if (particles != 3 && particles != 4)
+      throw std::invalid_argument(
+          "The spin-local memory estimate supports A=3,4");
+    const std::size_t N = 4 * n;
+    const std::size_t sq = checkedProduct3(N, N, 8, "spin-local matrices");
+    const std::size_t keys = particles == 3 ? 6 : 5;   // SpinMatrices
+    const std::size_t ops = particles == 3 ? 5 : 4;    // norm + 3 (+ proton)
+    const std::size_t copies = particles == 3 ? 5 : 4; // canonicalize copies
+    // Canonical outputs (3 + proton), map C and the Ritz Hamiltonian.
+    e.operatorBytes = (keys + ops + copies + 4 + 2) * sq;
+    e.workspaceBytes = symEigenWorkspaceBytes((int)N);
+    return e;
+  }
+  const int d = particles - 1;
+  const std::size_t np = factorial(particles);
+  const std::size_t entries = static_cast<std::size_t>(
+      ketEntryCount(particles, basis.shapes, basis.widths));
+  const std::size_t ud = static_cast<std::size_t>(d);
+  // Rotated and compact ket buffers (doubles) and the ket lists
+  // (entries as int and double).
+  e.basisBytes = checkedProduct3(n, np, ud * ud, "rotated widths") * 8 +
+                 checkedProduct3(n, np, ud, "rotated directions") * 8 +
+                 checkedProduct3(entries, ud * ud, 1, "compact widths") * 8 +
+                 checkedProduct3(entries, ud, 1, "compact directions") * 8 +
+                 checkedProduct3(entries, 1, 1, "ket lists") * 12;
+  const std::size_t npair = ud * (ud + 1) / 2;
+  const std::size_t spectatorDoubles = ud * ud - ud + 1;
+  if (force.kind == "separable")
+    e.kernelBytes = checkedProduct3(
+        checkedProduct3(entries, npair, 1, "kernel projected pairs"),
+        spectatorDoubles, 8, "kernel projected spectators");
+  const std::size_t sq = checkedProduct3(n, n, 8, "square matrix");
+  e.slotBytes = 2 * 8 * sq; // raw and typed 8-slot buffers
+  // Primitive operators (4), canonicalize copies (4), canonical outputs
+  // (3), map C (1) and the assembled Ritz Hamiltonian (1).
+  e.operatorBytes = 13 * sq;
+  e.workspaceBytes = symEigenWorkspaceBytes((int)n);
+  return e;
+}
+
+std::size_t physicalMemoryBytes() {
+#ifdef __APPLE__
+  std::uint64_t bytes = 0;
+  std::size_t len = sizeof(bytes);
+  if (sysctlbyname("hw.memsize", &bytes, &len, nullptr, 0) != 0 || bytes == 0)
+    return 0;
+  return static_cast<std::size_t>(bytes);
+#else
+  const long pages = sysconf(_SC_PHYS_PAGES);
+  const long page = sysconf(_SC_PAGE_SIZE);
+  if (pages <= 0 || page <= 0)
+    return 0;
+  return static_cast<std::size_t>(pages) * static_cast<std::size_t>(page);
+#endif
+}
+
+std::size_t defaultMemoryLimitBytes() {
+  const std::size_t physical = physicalMemoryBytes();
+  return physical == 0 ? 0 : (physical / 4) * 3;
+}
+
+std::string MemoryEstimate::describe() const {
+  std::ostringstream out;
+  out.setf(std::ios::fixed);
+  out.precision(1);
+  out << "memory estimate " << toMb(total()) << " MB (basis "
+      << toMb(basisBytes) << " MB, kernel " << toMb(kernelBytes)
+      << " MB, slots " << toMb(slotBytes) << " MB, operators "
+      << toMb(operatorBytes) << " MB, workspace " << toMb(workspaceBytes)
+      << " MB)";
+  return out.str();
+}
+
+void enforceMemoryBudget(const MemoryEstimate &estimate,
+                         std::size_t limitBytes) {
+  if (limitBytes == 0 || estimate.total() <= limitBytes)
+    return;
+  std::ostringstream out;
+  out.setf(std::ios::fixed);
+  out.precision(1);
+  out << estimate.describe() << " exceeds the limit " << toMb(limitBytes)
+      << " MB; raise --max-memory-gb or reduce the basis";
+  throw std::runtime_error(out.str());
+}
+
+} // namespace gausscode

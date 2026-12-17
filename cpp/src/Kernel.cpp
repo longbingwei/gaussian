@@ -2,6 +2,8 @@
 
 #include <stdexcept>
 
+#include "gausscode/Memory.h"
+
 extern "C" void make_matrices(int d, int count, const int *offsets,
                               const double *widths, const double *vectors,
                               const double *weights, const double *pairFrames,
@@ -15,11 +17,27 @@ Slots runKernel(int dim, int shapes, const std::vector<int> &offsets,
                 const std::vector<double> &weights,
                 const std::vector<double> &frames, double rangeFm,
                 bool separable) {
+  if (dim < 1 || dim > 5)
+    throw std::invalid_argument("unsupported intrinsic dimension");
+  if (shapes < 1)
+    throw std::invalid_argument("shapes must be positive");
   if ((int)offsets.size() != shapes + 1)
     throw std::invalid_argument("offsets must have shapes+1 entries");
+  const int entries = offsets[shapes];
+  if (entries < 0 || offsets[0] != 0)
+    throw std::invalid_argument("invalid ket entry offsets");
+  for (int j = 0; j < shapes; ++j)
+    if (offsets[j + 1] < offsets[j])
+      throw std::invalid_argument("invalid ket entry offsets");
+  if ((int)widths.size() != entries * dim * dim ||
+      (int)vectors.size() != entries * dim || (int)weights.size() != entries ||
+      (int)frames.size() != dim * (dim + 1) / 2 * dim * dim)
+    throw std::invalid_argument("kernel buffers do not match offsets");
   Slots slots;
   slots.shapes = shapes;
-  std::vector<double> raw((size_t)shapes * shapes * 8, 0.0);
+  // Size_t slot count: 8 * shapes^2 doubles (checked against overflow).
+  std::vector<double> raw(
+      checkedProduct3((size_t)shapes, (size_t)shapes, 8, "kernel slots"), 0.0);
   make_matrices(dim, shapes, offsets.data(), widths.data(), vectors.data(),
                 weights.data(), frames.data(), rangeFm, separable ? 1 : 0,
                 raw.data());

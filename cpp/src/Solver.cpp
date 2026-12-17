@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <numeric>
 #include <stdexcept>
 
@@ -135,12 +136,12 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
                     double cutoff, double diagonalFloor, bool keepPrimitive,
                     SolveTimings &tm) {
   const auto t0 = Clock::now();
-  const SpinMatrices m = buildSpinMatrices(particles, basis);
+  SpinMatrices m = buildSpinMatrices(particles, basis);
   const auto t1 = Clock::now();
   const double r2 = force.rangeFm * force.rangeFm;
   const size_t size = m.overlap.size();
   PrimitiveOperators ops;
-  ops.norm = m.overlap;
+  ops.norm = std::move(m.overlap);
   ops.kinetic.resize(size);
   ops.potential.resize(size);
   ops.rho.resize(size);
@@ -163,13 +164,283 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
                           cutoff, diagonalFloor, nullptr, keepPrimitive, tm);
 }
 
-// Solve the retained Hamiltonian T + V + h0^2 rho^2/(2K) for each trap
-// ([eq:H], [eq:ritz]) and append its levels (and retained states).
+// Column-major retained Hamiltonian T + V + cTrap*rho (rank x rank).
+std::vector<double> assembleHamiltonian(const Problem &p, double cTrap) {
+  const int r = p.map.rank;
+  const double *T = p.kinetic.data(), *V = p.potential.data();
+  const double *R = p.rho.data();
+  std::vector<double> H((size_t)r * r);
+  for (int c = 0; c < r; ++c)
+    for (int row = 0; row < r; ++row)
+      H[(size_t)c * r + row] = T[(size_t)row * r + c] + V[(size_t)row * r + c] +
+                               cTrap * R[(size_t)row * r + c];
+  return H;
+}
+
+// Lowest `count` eigenpairs of the symmetric column-major Hamiltonian H
+// with LAPACKE_dsyevr range 'I' (as Python's eigh(subset_by_index)).
+// values[k] and vectors[k*rank + i] (component i of eigenvector k).
+void denseLowest(const std::vector<double> &Hcol, int rank, int count,
+                 std::vector<double> &values, std::vector<double> &vectors) {
+  if (count < 1 || count > rank)
+    throw std::invalid_argument("invalid eigenvalue count");
+  std::vector<double> A = Hcol;
+  values.assign(count, 0.0);
+  vectors.assign((size_t)rank * count, 0.0);
+  std::vector<lapack_int> isuppz((size_t)2 * rank);
+  lapack_int m = 0;
+  const lapack_int info = LAPACKE_dsyevr(
+      LAPACK_COL_MAJOR, 'V', 'I', 'L', rank, A.data(), rank, 0.0, 0.0, 1, count,
+      0.0, &m, values.data(), vectors.data(), rank, isuppz.data());
+  if (info != 0 || m != count)
+    throw std::runtime_error("LAPACKE_dsyevr failed in the retained solve");
+}
+
+double lowestEigenvalue(const std::vector<double> &Hcol, int rank) {
+  std::vector<double> A = Hcol;
+  double w[1] = {0.0}, z[1] = {0.0};
+  lapack_int m = 0;
+  std::vector<lapack_int> isuppz((size_t)2 * rank);
+  const lapack_int info =
+      LAPACKE_dsyevr(LAPACK_COL_MAJOR, 'N', 'I', 'L', rank, A.data(), rank, 0.0,
+                     0.0, 1, 1, 0.0, &m, w, z, 1, isuppz.data());
+  if (info != 0 || m != 1)
+    throw std::runtime_error("LAPACKE_dsyevr failed in alphaGrounds");
+  return w[0];
+}
+
+void applyCanonical(const double *T, const double *V, const double *R, int rank,
+                    double cTrap, const std::vector<double> &z,
+                    std::vector<double> &out) {
+  out.assign(rank, 0.0);
+  for (int i = 0; i < rank; ++i) {
+    double s = 0.0;
+    const size_t row = (size_t)i * rank;
+    for (int j = 0; j < rank; ++j)
+      s += (T[row + j] + V[row + j] + cTrap * R[row + j]) * z[j];
+    out[i] = s;
+  }
+}
+
+struct LanczosResult {
+  std::vector<double> values;
+  std::vector<double> vectors; // count x rank row-major
+  std::vector<double> residuals;
+  bool converged{false};
+  int products{0};
+  int restarts{0};
+};
+
+// Thick-restart Lanczos with explicit double Gram-Schmidt
+// reorthogonalization on the streamed product T + V + cTrap*rho (plan
+// sec. 4 P2): lowest `count` roots, relative residual tolerance.
+LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
+                            int rank, double cTrap, int count,
+                            const EigenOptions &opt) {
+  if (count < 1 || count > rank)
+    throw std::invalid_argument("invalid eigenvalue count");
+  if (!(opt.tolerance > 0.0))
+    throw std::invalid_argument("lanczos tolerance must be positive");
+  LanczosResult out;
+  int maxDim = opt.restartDimension > 0 ? opt.restartDimension
+                                        : std::max(count + 8, 2 * count + 24);
+  maxDim = std::min(rank, std::max(count + 1, maxDim));
+  const long long maxProducts = opt.maxProducts > 0
+                                    ? opt.maxProducts
+                                    : std::max<long long>(500, 40LL * rank);
+
+  auto normalize = [](std::vector<double> &z) {
+    double s = 0.0;
+    for (double v : z)
+      s += v * v;
+    s = std::sqrt(s);
+    if (s > 0.0)
+      for (double &v : z)
+        v /= s;
+    return s;
+  };
+  auto orthogonalize = [&](std::vector<double> &w,
+                           const std::vector<std::vector<double>> &basis) {
+    for (int pass = 0; pass < 2; ++pass)
+      for (const auto &vi : basis) {
+        double d = 0.0;
+        for (size_t a = 0; a < w.size(); ++a)
+          d += vi[a] * w[a];
+        for (size_t a = 0; a < w.size(); ++a)
+          w[a] -= d * vi[a];
+      }
+  };
+  std::uint64_t state = 0x9E3779B97F4A7C15ULL;
+  auto fillRandom = [&](std::vector<double> &z) {
+    for (double &v : z) {
+      state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+      v = (double)((state >> 11) & 0xfffff) / 1048576.0 - 0.5;
+    }
+  };
+
+  const int hdim = maxDim + 1;
+  std::vector<std::vector<double>> bases;
+  bases.reserve(maxDim + 1);
+  std::vector<double> H((size_t)hdim * hdim, 0.0);
+  std::vector<double> v0(rank);
+  fillRandom(v0);
+  normalize(v0);
+  bases.push_back(v0);
+  int dim = 1;
+  int restarts = 0;
+  int products = 0;
+  std::vector<double> theta, eigvec;
+  double lastBeta = 0.0;
+  bool deflated = false;
+  bool converged = false;
+  std::vector<double> nextVector;
+
+  while (true) {
+    // Expand the basis to maxDim (or until an invariant subspace).
+    deflated = false;
+    while (true) {
+      std::vector<double> w(rank);
+      applyCanonical(T, V, R, rank, cTrap, bases[dim - 1], w);
+      ++products;
+      std::vector<double> c(dim, 0.0);
+      for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < dim; ++i) {
+          double d = 0.0;
+          const auto &vi = bases[i];
+          for (int a = 0; a < rank; ++a)
+            d += vi[a] * w[a];
+          c[i] += d;
+          for (int a = 0; a < rank; ++a)
+            w[a] -= d * vi[a];
+        }
+      for (int i = 0; i < dim; ++i)
+        H[(size_t)i * hdim + (dim - 1)] = H[(size_t)(dim - 1) * hdim + i] =
+            c[i];
+      double beta2 = 0.0;
+      for (double x : w)
+        beta2 += x * x;
+      const double beta = std::sqrt(beta2);
+      lastBeta = beta;
+      const double tiny = 1e-12 * (1.0 + std::fabs(c[dim - 1]));
+      if (beta > tiny) {
+        for (double &x : w)
+          x /= beta;
+        nextVector = w;
+        if (dim < maxDim) {
+          bases.push_back(w);
+          ++dim;
+          continue;
+        }
+        break; // basis full; w is the next residual direction
+      }
+      deflated = true;
+      break;
+    }
+    // Diagonalize the projected matrix (size dim, symmetric).
+    {
+      std::vector<double> Acol((size_t)dim * dim);
+      for (int c = 0; c < dim; ++c)
+        for (int r = 0; r < dim; ++r)
+          Acol[(size_t)c * dim + r] = H[(size_t)r * hdim + c];
+      theta.assign(dim, 0.0);
+      if (LAPACKE_dsyevd(LAPACK_COL_MAJOR, 'V', 'L', dim, Acol.data(), dim,
+                         theta.data()) != 0)
+        throw std::runtime_error("LAPACKE_dsyevd failed in lanczosLowest");
+      eigvec = std::move(Acol); // Y(i,k) = eigvec[k*dim + i]
+    }
+    auto Y = [&](int i, int k) { return eigvec[(size_t)k * dim + i]; };
+    converged = true;
+    for (int k = 0; k < count; ++k) {
+      const double est = std::fabs(lastBeta * Y(dim - 1, k));
+      if (est > opt.tolerance * std::max(1.0, std::fabs(theta[k])))
+        converged = false;
+    }
+    if (converged || restarts >= opt.maxRestarts || products >= maxProducts)
+      break;
+    // Thick restart: keep Ritz vectors 0..keep-1 and the residual direction.
+    int keep = std::min(dim - 1, std::max(count + 4, dim / 2));
+    keep = std::max(keep, std::min(count, dim - 1));
+    std::vector<std::vector<double>> kept;
+    kept.reserve(keep);
+    for (int k = 0; k < keep; ++k) {
+      std::vector<double> u(rank, 0.0);
+      for (int i = 0; i < dim; ++i) {
+        const double y = Y(i, k);
+        for (int a = 0; a < rank; ++a)
+          u[a] += bases[i][a] * y;
+      }
+      normalize(u);
+      kept.push_back(std::move(u));
+    }
+    std::fill(H.begin(), H.end(), 0.0);
+    for (int k = 0; k < keep; ++k)
+      H[(size_t)k * hdim + k] = theta[k];
+    std::vector<double> start;
+    if (!deflated && !nextVector.empty()) {
+      start = nextVector;
+      orthogonalize(start, kept);
+      if (normalize(start) <= 1e-12) {
+        start.assign(rank, 0.0);
+        fillRandom(start);
+        orthogonalize(start, kept);
+        normalize(start);
+      }
+    } else {
+      start.assign(rank, 0.0);
+      fillRandom(start);
+      orthogonalize(start, kept);
+      normalize(start);
+    }
+    bases = std::move(kept);
+    bases.push_back(std::move(start));
+    dim = keep + 1;
+    ++restarts;
+  }
+
+  // Ritz vectors of the requested roots and their actual residuals.
+  out.values.assign(theta.begin(), theta.begin() + count);
+  out.vectors.assign((size_t)rank * count, 0.0);
+  out.residuals.assign(count, 0.0);
+  for (int k = 0; k < count; ++k) {
+    std::vector<double> u(rank, 0.0);
+    for (int i = 0; i < dim; ++i) {
+      const double y = eigvec[(size_t)k * dim + i];
+      for (int a = 0; a < rank; ++a)
+        u[a] += bases[i][a] * y;
+    }
+    normalize(u);
+    for (int a = 0; a < rank; ++a)
+      out.vectors[(size_t)k * rank + a] = u[a];
+    std::vector<double> w(rank);
+    applyCanonical(T, V, R, rank, cTrap, u, w);
+    ++products;
+    double r2 = 0.0, w2 = 0.0, u2 = 0.0;
+    for (int a = 0; a < rank; ++a) {
+      const double d = w[a] - theta[k] * u[a];
+      r2 += d * d;
+      w2 += w[a] * w[a];
+      u2 += u[a] * u[a];
+    }
+    const double scale = std::sqrt(w2) + std::fabs(theta[k]) * std::sqrt(u2);
+    out.residuals[k] = scale > 0.0 ? std::sqrt(r2) / scale : 0.0;
+  }
+  out.converged = converged;
+  out.products = products;
+  out.restarts = restarts;
+  return out;
+}
+
+// Solve the retained Hamiltonian at each trap and append its levels (and
+// retained states). The dense path uses dsyevr on the lowest `levels`
+// roots; the Lanczos path streams T z + V z + cTrap*rho z without forming
+// the Hamiltonian and falls back to dense after reporting nonconvergence.
 void projectProblem(const Problem &p, const std::string &system,
                     const std::string &channel, const Basis &basis,
                     const std::vector<double> &traps, int levels,
                     const std::vector<double> *grounds, SolveResult &result,
-                    std::vector<RetainedState> *states, SolveTimings &tm) {
+                    std::vector<RetainedState> *states,
+                    const EigenOptions &eigen, EigensolveInfo *info,
+                    SolveTimings &tm) {
   const auto t0 = Clock::now();
   const int A = p.particles, rank = p.map.rank;
   const double *T = p.kinetic.data(), *V = p.potential.data();
@@ -177,19 +448,36 @@ void projectProblem(const Problem &p, const std::string &system,
   for (size_t t = 0; t < traps.size(); ++t) {
     const double h0 = traps[t];
     const double cTrap = h0 * h0 / (2.0 * kK);
-    std::vector<double> H((size_t)rank * rank);
-    for (int r = 0; r < rank; ++r)
-      for (int c = 0; c < rank; ++c)
-        H[(size_t)c * rank + r] = T[(size_t)r * rank + c] +
-                                  V[(size_t)r * rank + c] +
-                                  cTrap * R[(size_t)r * rank + c];
-    std::vector<double> w(rank);
-    const lapack_int info = LAPACKE_dsyevd(LAPACK_COL_MAJOR, 'V', 'L', rank,
-                                           H.data(), rank, w.data());
-    if (info != 0)
-      throw std::runtime_error("LAPACKE_dsyevd failed in solve");
+    std::vector<double> values, vectors;
+    if (eigen.solver == EigenSolver::Lanczos) {
+      const auto l0 = Clock::now();
+      const LanczosResult lr =
+          lanczosLowest(T, V, R, rank, cTrap, levels, eigen);
+      const auto l1 = Clock::now();
+      if (info) {
+        info->products += lr.products;
+        info->restarts += lr.restarts;
+        info->totalMs += elapsedMs(l0, l1);
+        if ((int)info->residuals.size() < levels)
+          info->residuals.resize(levels, 0.0);
+        for (int k = 0; k < levels; ++k)
+          info->residuals[k] = std::max(info->residuals[k], lr.residuals[k]);
+        info->converged = info->converged && lr.converged;
+      }
+      values = lr.values;
+      vectors = lr.vectors;
+      if (!lr.converged) {
+        const std::vector<double> Hcol = assembleHamiltonian(p, cTrap);
+        denseLowest(Hcol, rank, levels, values, vectors);
+        if (info)
+          info->fellBackToDense = true;
+      }
+    } else {
+      const std::vector<double> Hcol = assembleHamiltonian(p, cTrap);
+      denseLowest(Hcol, rank, levels, values, vectors);
+    }
     for (int i = 0; i < levels; ++i) {
-      const double *z = &H[(size_t)i * rank]; // eigenvector i (column i)
+      const double *z = &vectors[(size_t)i * rank];
       double r2 = 0.0;
       for (int a = 0; a < rank; ++a) {
         double s = 0.0;
@@ -216,7 +504,7 @@ void projectProblem(const Problem &p, const std::string &system,
       row.index = i;
       row.shapes = basis.shapes;
       row.rank = rank;
-      row.energyMev = w[i];
+      row.energyMev = values[i];
       row.matterRadiusFm = std::sqrt(std::max(0.0, r2));
       if (A <= 4) {
         const int protons = A == 4 ? 2 : 1;
@@ -226,7 +514,7 @@ void projectProblem(const Problem &p, const std::string &system,
       }
       if (grounds) {
         row.alphaEnergyMev = (*grounds)[t];
-        row.relativeEnergyMev = w[i] - (*grounds)[t];
+        row.relativeEnergyMev = values[i] - (*grounds)[t];
       }
       result.levels.push_back(row);
       if (states) {
@@ -235,7 +523,7 @@ void projectProblem(const Problem &p, const std::string &system,
         st.channel = channel;
         st.h0Mev = h0;
         st.index = i;
-        st.energyMev = w[i];
+        st.energyMev = values[i];
         st.map = p.map;
         st.z.assign(z, z + rank);
         const int n = p.map.inputShapes;
@@ -243,25 +531,62 @@ void projectProblem(const Problem &p, const std::string &system,
         for (int a = 0; a < n; ++a)
           for (int k = 0; k < rank; ++k)
             st.c[a] += p.map.C[(size_t)a * rank + k] * z[k];
-        // Generalized residual with the primitive metric and Hamiltonian.
+        // Generalized residual with the primitive metric and Hamiltonian,
+        // split into the retained projection C^T (H c - E N c) and its
+        // discarded-space remainder r - N C (C^T r).
         const PrimitiveOperators &ops = p.primitive;
-        double hc2 = 0.0, nc2 = 0.0, res2 = 0.0;
+        std::vector<double> hc(n), nc(n);
+        double hc2 = 0.0, nc2 = 0.0;
         for (int a = 0; a < n; ++a) {
-          double hc = 0.0, nc = 0.0;
+          double hval = 0.0, nval = 0.0;
           for (int b = 0; b < n; ++b) {
-            hc += (ops.kinetic[(size_t)a * n + b] +
-                   ops.potential[(size_t)a * n + b] +
-                   cTrap * ops.rho[(size_t)a * n + b]) *
-                  st.c[b];
-            nc += ops.norm[(size_t)a * n + b] * st.c[b];
+            hval += (ops.kinetic[(size_t)a * n + b] +
+                     ops.potential[(size_t)a * n + b] +
+                     cTrap * ops.rho[(size_t)a * n + b]) *
+                    st.c[b];
+            nval += ops.norm[(size_t)a * n + b] * st.c[b];
           }
-          hc2 += hc * hc;
-          nc2 += nc * nc;
-          const double r = hc - w[i] * nc;
-          res2 += r * r;
+          hc[a] = hval;
+          nc[a] = nval;
+          hc2 += hval * hval;
+          nc2 += nval * nval;
         }
-        const double scale = std::sqrt(hc2) + std::fabs(w[i]) * std::sqrt(nc2);
+        const double scale =
+            std::sqrt(hc2) + std::fabs(values[i]) * std::sqrt(nc2);
+        double res2 = 0.0;
+        std::vector<double> svec(rank, 0.0);
+        std::vector<double> chc(rank, 0.0);
+        for (int a = 0; a < n; ++a) {
+          const double r = hc[a] - values[i] * nc[a];
+          res2 += r * r;
+          for (int k = 0; k < rank; ++k) {
+            svec[k] += p.map.C[(size_t)a * rank + k] * r;
+            chc[k] += p.map.C[(size_t)a * rank + k] * hc[a];
+          }
+        }
         st.residual = scale > 0.0 ? std::sqrt(res2) / scale : 0.0;
+        double s2 = 0.0, chc2 = 0.0, z2 = 0.0;
+        for (int k = 0; k < rank; ++k) {
+          s2 += svec[k] * svec[k];
+          chc2 += chc[k] * chc[k];
+          z2 += z[k] * z[k];
+        }
+        const double rscale =
+            std::sqrt(chc2) + std::fabs(values[i]) * std::sqrt(z2);
+        st.retainedResidual = rscale > 0.0 ? std::sqrt(s2) / rscale : 0.0;
+        std::vector<double> Cs(n, 0.0);
+        for (int a = 0; a < n; ++a)
+          for (int k = 0; k < rank; ++k)
+            Cs[a] += p.map.C[(size_t)a * rank + k] * svec[k];
+        double disc2 = 0.0;
+        for (int a = 0; a < n; ++a) {
+          double ncs = 0.0;
+          for (int b = 0; b < n; ++b)
+            ncs += ops.norm[(size_t)a * n + b] * Cs[b];
+          const double d = (hc[a] - values[i] * nc[a]) - ncs;
+          disc2 += d * d;
+        }
+        st.discardedResidual = scale > 0.0 ? std::sqrt(disc2) / scale : 0.0;
         states->push_back(std::move(st));
       }
     }
@@ -300,17 +625,8 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
   grounds.reserve(traps.size());
   for (double h0 : traps) {
     const double cTrap = h0 * h0 / (2.0 * kK);
-    std::vector<double> A((size_t)rank * rank);
-    for (int r = 0; r < rank; ++r)
-      for (int c = 0; c < rank; ++c)
-        A[(size_t)c * rank + r] = p.kinetic[(size_t)r * rank + c] +
-                                  p.potential[(size_t)r * rank + c] +
-                                  cTrap * p.rho[(size_t)r * rank + c];
-    std::vector<double> w(rank);
-    if (LAPACKE_dsyevd(LAPACK_COL_MAJOR, 'N', 'L', rank, A.data(), rank,
-                       w.data()) != 0)
-      throw std::runtime_error("LAPACKE_dsyevd failed in alphaGrounds");
-    grounds.push_back(w[0]);
+    const std::vector<double> Hcol = assembleHamiltonian(p, cTrap);
+    grounds.push_back(lowestEigenvalue(Hcol, rank));
   }
   tm.alphaMs += elapsedMs(t0, Clock::now());
   return grounds;
@@ -333,6 +649,19 @@ double primitiveNormalization(const double *B, int d) {
 }
 
 } // namespace
+
+void applyRetained(const std::vector<double> &kinetic,
+                   const std::vector<double> &potential,
+                   const std::vector<double> &rho, double cTrap,
+                   const std::vector<double> &z, std::vector<double> &out) {
+  const int rank = (int)z.size();
+  const size_t sq = (size_t)rank * rank;
+  if (kinetic.size() != sq || potential.size() != sq || rho.size() != sq)
+    throw std::invalid_argument(
+        "applyRetained: operator size does not match z");
+  applyCanonical(kinetic.data(), potential.data(), rho.data(), rank, cTrap, z,
+                 out);
+}
 
 Slots spatialMatrices(int particles, const Basis &basis,
                       const Interaction &force, bool reducePermutations) {
@@ -436,7 +765,8 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          double diagonalFloor,
                          const std::vector<double> *primitiveScale,
                          SolveTimings *timings,
-                         std::vector<RetainedState> *states) {
+                         std::vector<RetainedState> *states,
+                         const EigenOptions &eigen, EigensolveInfo *info) {
   if (particles < 2 || particles > 4)
     throw std::invalid_argument(
         "solveNucleus supports A=2..4 (use solveNalpha or solveA6)");
@@ -462,7 +792,7 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
   SolveResult result;
   result.rank = p.map.rank;
   projectProblem(p, systemName(particles), channel, basis, traps, levels,
-                 nullptr, result, states, tm);
+                 nullptr, result, states, eigen, info, tm);
   return result;
 }
 
@@ -470,7 +800,8 @@ SolveResult solveNalpha(const std::vector<double> &traps,
                         const Interaction &force, const Basis &basis,
                         const Basis &alphaBasis, int levels, double cutoff,
                         const std::string &channel, SolveTimings *timings,
-                        std::vector<RetainedState> *states) {
+                        std::vector<RetainedState> *states,
+                        const EigenOptions &eigen, EigensolveInfo *info) {
   validateTraps(traps, levels, cutoff);
   requirePositiveTraps(traps,
                        "The n-alpha spectrum requires a positive trap energy");
@@ -501,7 +832,7 @@ SolveResult solveNalpha(const std::vector<double> &traps,
     SolveResult part;
     std::vector<RetainedState> partStates;
     projectProblem(p, "n-alpha", name, basis, traps, levels, &grounds, part,
-                   states ? &partStates : nullptr, tm);
+                   states ? &partStates : nullptr, eigen, info, tm);
     rows.insert(rows.end(), part.levels.begin(), part.levels.end());
     if (states)
       stateRows.insert(stateRows.end(), partStates.begin(), partStates.end());
@@ -528,7 +859,8 @@ SolveResult solveNalpha(const std::vector<double> &traps,
 SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     const Basis &basis, const Basis &alphaBasis, int levels,
                     double cutoff, SolveTimings *timings,
-                    std::vector<RetainedState> *states) {
+                    std::vector<RetainedState> *states,
+                    const EigenOptions &eigen, EigensolveInfo *info) {
   validateTraps(traps, levels, cutoff);
   requirePositiveTraps(
       traps, "The A=6 trapped solver requires positive trap energies");
@@ -552,7 +884,7 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
   SolveResult result;
   result.rank = p.map.rank;
   projectProblem(p, "a6", "0+ [42]", basis, traps, levels, &grounds, result,
-                 states, tm);
+                 states, eigen, info, tm);
   return result;
 }
 
