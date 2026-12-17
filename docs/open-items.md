@@ -11,7 +11,7 @@ the end.
 
 | id | item | status | details |
 |---|---|---|---|
-| O01 | Reference-data check tool: a small script that regenerates `examples/*.csv` into a temporary directory and compares them with the acceptance bounds of `testing.md`, replacing the manual commands in `examples/README.md` | open | `testing.md` (reproduction note: deuteron byte-identical; charge-radii rank 368 vs 370 on the triton spin-local row at the overlap cutoff; a6 ≤ 2e-9 MeV); keep test-only tooling outside the package (`AGENTS.md`) |
+| O01 | Reference-data check tool (closed by R09: `scripts/check_examples.py`) | done | `testing.md`; `examples/README.md` |
 
 ## Solver and kernel
 
@@ -27,8 +27,28 @@ the end.
 
 | id | item | status | details |
 |---|---|---|---|
-| O08 | `docs/archive/`: create with the first historical record (moved-out history, resolved register text) | open | `codestyle.md` ("Memos and documents") |
 | O09 | A=5 seed pair factors in `model.seed_frequency` (`5/8+3q^2/16`, `3/4` separable; `1-q/2+5q^2/16`, `1-q/4` local) are configuration estimates, not exact projected expectations (measured single spherical P state: 0.606 separable vs 0.608 estimate; 0.371 local vs 0.370) | open | derive or replace with the exact `[41]` pair factors; the note (`eq:spherical-energy`) flags them as estimates |
+
+## C++ migration and EFT plan (archive/CG_CPP_Plan.md, audit.md)
+
+Phases P0–P10 of the audited plan. Read the plan and its audit
+(`docs/archive/`) before starting any item; every audit finding in
+"Findings that affect results" is a gate for its phase.
+
+| id | item | status | details |
+|---|---|---|---|
+| O15 | P0: baseline capture (tests OpenMP on/off, environment record, frozen basis inputs) and close O01 | active | `archive/CG_CPP_Plan.md` sec. 3 P0; `archive/audit.md` |
+| O16 | P1: native dense C++ core and CLI (geometry, basis, symmetry, metric map C = F S D U, state, observables, CSV) | open | plan sec. 3 P1; keep `make_matrices` ABI during coexistence |
+| O17 | P2: iterative solves (restarted Lanczos), streamed/rectangular blocks, memory budget and overflow-guarded indices | open | plan sec. 4 |
+| O18 | P3: Gaussian 2NF/3NF/4NF separable projectors for b=2,3,4 (normalization per audit finding 3) | open | plan sec. 5; audit finding 3 |
+| O19 | P4a: generic NN partial-wave adapter and angular quadrature; producer fdv2/nn2b (plan sec. 13) | open | plan sec. 6 P4a + sec. 13; audit finding 4 |
+| O20 | P4b: orbital, spin and isospin coupling space (J, parity, T; pair channels; D sectors) | open | plan sec. 6 P4b |
+| O21 | P5: EFT operators — OPE, derivative contacts, S–D couplings with the Lyu et al. sign convention | open | plan sec. 7; audit finding 1 |
+| O22 | P6: perturbation-theory engine (LO W1/W2, response space, Hylleraas checks, observables) | open | plan sec. 8; audit finding 5 |
+| O23 | P7: optional acceleration (low-rank/polynomial Gaussian representation) | parked | plan sec. 9; after P6 timing |
+| O24 | P8: stochastic variational selection for reference and response states | open | plan sec. 10 |
+| O25 | P9: scaling and larger systems (A=7,8 pilot, symmetry sectors) | parked | plan sec. 11 |
+| O26 | P10: calibration and applications (NN producer parameters, order counting, fits) | open | plan sec. 11 |
 
 ## Resolved
 
@@ -41,9 +61,13 @@ the end.
 | R05 | In-line comments: matrix storage documentation and equation-label citations; 19 labels added to the note (34 total, all cited) | working tree, 2026-12-17; O07 closed |
 | R06 | Kernel optimizations: blocked ket-row sweeps (bitwise identical), A=6 valence-exchange ket lists ([eq:valence-exchange], `test_six_body_valence_exchange`), opt-in `FEWBODY_CG_NATIVE=1` / `FEWBODY_CG_FLAGS`; a6 default 5.9 → 2.9 s, 1102-shape scan 63 → 20 s, n-alpha kernel 5.2 s (native 4.1 s) | working tree, 2026-12-17 |
 | R07 | kernels.cpp walkthrough memo (O10–O14): `docs/kernels.md` framework, scalar block, separable/local pair branches, L=1 block, OpenMP layout and memory | working tree, 2026-12-17 |
+| R08 | `docs/archive/` created (O08): `README.md` index, `CG_CPP_Plan.md` (P0–P10 plan + nn2b producer note), `audit.md` (Markdown conversion of the RTF audit) | working tree, 2026-12-17 |
+| R09 | P0: `scripts/check_examples.py` reference-data check tool (closes O01) and macOS baseline capture | working tree, 2026-12-17 |
 
 ## Planned order
 
-1. O01 reference-data check tool, O09 A=5 seed factors, O08 archive.
-2. O02 kernel remaining ideas (S4×S2 seeds, spectator triangle storage).
-3. O03–O06 parked items last.
+1. O15 P0 baseline (remaining: frozen basis inputs), O16 P1 native dense core and CLI.
+2. O18 P3 projectors, O19 P4a NN adapter, O20 P4b internal space, O21 P5 operators,
+   O22 P6 PT engine, O24 P8 SVM, O26 P10 calibration (audit gates apply first).
+3. O09 A=5 seed factors, O02 kernel remaining ideas.
+4. O03–O06, O23, O25 parked items last.

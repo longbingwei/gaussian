@@ -125,8 +125,9 @@ With `n = frame[d-1]`, `frame` an orthonormal row basis ending in `n`
 
     an    = A n                          (multiply)
     q     = n^T an + kappa               (a = kappa + n^T A n)
-    scale = sqrt(2 kappa) / q            (sqrt of the amplitude factor)
-    prefactor = scale * sqrt(scale)      = A_B^(1/2),  A_B = (2 kappa/q)^(3/2)
+    scale = sqrt(2 kappa) / q
+    prefactor = scale * sqrt(scale)      = scale^(3/2)
+              = A_B / (2 kappa)^(3/4),   A_B = (2 kappa/q)^(3/2)
 
 For each spectator row `e_i` (`i < d-1`):
 
@@ -136,15 +137,20 @@ For each spectator row `e_i` (`i < d-1`):
 
 (each `e_j` loop runs `j <= i` and mirrors `width[j][i]`). The stored
 state is a `SpectatorGaussian<d>`: `(d-1)×(d-1)` width `B'`, vector
-`v'`, and `A_B^(1/2)` — half of the amplitude factor, so that two
-projected primitives multiply to `A_B`. The pair factor itself
+`v'`, and the per-side reduced-overlap factor `prefactor = scale^(3/2)
+= A_B/(2 kappa)^(3/4)`. It is **not** the square root of the projected
+amplitude: in the reduced overlap convention (common `(2 pi)^(3d/2)`
+dropped) it absorbs the internal-space determinant
+(`docs/archive/audit.md` finding 3). For a general b-body projector
+with `r = b-1` spectators the exponent of `2 kappa` is `3r/4`
+(`f = A_B/(2 kappa)^(3r/4)`, plan P3). The pair factor itself
 integrates to unity and does not appear.
 
 ### Two-sided element — `addPair`
 
 Called for every pair `k` inside the ket-entry loop with the bra's and
 ket's preprojected spectators. The matrix element is the overlap of
-the two spectator Gaussians times `A_B^(1/2) A_C^(1/2)`:
+the two spectator Gaussians times the per-side factors `f = A_B/(2 kappa)^(3/4)`:
 
     M = B'_a + B'_b
     overlap = weight * pref_a * pref_b / (det(M) * sqrt(det(M)))

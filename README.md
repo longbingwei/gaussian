@@ -151,6 +151,7 @@ Each function returns a list of immutable `Level` records. See
     fewbody_cg/   solver package: Python modules and the C++17 kernel
     tests/        unittest reference checks
     examples/     committed reference CSV rows and their commands
+    scripts/      check_examples.py reference-data check tool
     docs/         documentation index, memos, style guide and theory note
 
 ## Documentation

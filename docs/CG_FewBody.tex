@@ -28,7 +28,7 @@ the six-body calculation selects the SU(4) \(L^\pi=0^+\), spatial
 \([42]\) sector. Both give the energy difference from the alpha ground
 state in the same trap. Section~\ref{sec:alpha-basis} follows the alpha
 basis from its oscillator reference to the sampled Gaussian widths.
-Appendix~\ref{sec:implementation} maps the formulas to the source.
+Sections~\ref{sec:many-body-separable} and~\ref{sec:ope-contacts} describe proposed interactions and implementation extensions. Appendix~\ref{sec:implementation} maps the implemented formulas to the source.
 \end{abstract}
 
 \section{Hamiltonian and units}
@@ -330,7 +330,7 @@ Eq.~\eqref{eq:scalar} and the pair kernels reduce to
  s=\frac{3}{B_k+B_l},\notag\\
  \frac{\langle G_k|V_{\rm loc}|G_l\rangle}{g}
    &=(B_k+B_l+\kappa)^{-3/2},\qquad
- \frac{\langle G_k|\widehat P_R|G_l\rangle}{g}
+ \langle G_k|\widehat P_R|G_l\rangle
    =\frac{(2\kappa)^{3/2}}{[(B_k+\kappa)(B_l+\kappa)]^{3/2}},
  \label{eq:two-body-kernels}
 \end{align}
@@ -597,6 +597,232 @@ before scaling because near-Pauli-null norms amplify roundoff.
 The kinetic, interaction and \(\rho^2\) matrices are transformed
 once for the trap scan. The point-matter radius is
 \(\sqrt{\langle\rho^2\rangle/A}\) in the normalized Ritz state.
+
+\section{Separable Gaussian three- and four-nucleon forces}
+\label{sec:many-body-separable}
+This section specifies an extension to the implementation described in
+Appendix~\ref{sec:implementation}. The forces and kernels below are proposed
+and have not yet been implemented or benchmarked in that code.
+
+\subsection{Definition and geometry}
+For a subset $I$ of $b=3$ or $4$ particles choose a $d\times(b-1)$
+matrix $U_I$ with orthonormal columns spanning its internal Jacobi
+subspace. Define $Y_I=U_I^T X$ and $D_I=I-U_IU_I^T$. The choice of
+orthonormal axes inside the subspace is arbitrary, and
+\begin{equation}
+ \tr(Y_I^TY_I)=\frac1b\sum_{i<j\in I}r_{ij}^2.
+\end{equation}
+A normalized isotropic Gaussian in these coordinates and a rank-one
+interaction are
+\begin{align}
+ \phi_b(Y)&=\left(\frac{\kappa_b}{\pi}\right)^{3(b-1)/4}
+ e^{-\kappa_b\tr(Y^TY)/2},\\
+ V_b&=g_b\sum_{|I|=b}\widehat P_I,\qquad
+ \widehat P_I=|\phi_b\rangle\langle\phi_b|\otimes I_{\rm spec}.
+ \label{eq:multi-sep-force}
+\end{align}
+The spectator coordinates are held fixed, the $g_b$ have units of energy,
+and the widths $\kappa_b>0$ have units of inverse length squared. These
+operators are spin and isospin independent and hence SU(4) invariant.
+For $b=2$, $U_I=n_{ij}$ and $\kappa_2=4/R^2$, recovering
+Eq.~\eqref{eq:separable-force}. The Gaussian is separable in the full
+internal coordinate space of the subset.
+
+\subsection{Projection of a primitive}
+The derivation is the matrix analogue of Eq.~\eqref{eq:pair}. Write
+$U=U_I$, $D=D_I$, $r=b-1$, and
+\begin{align}
+ M&=\kappa_b I_r+U^TBU,& W&=DBU,\\
+ B'&=DBD+\kappa_b UU^T-WM^{-1}W^T,&
+ A_B&=\left[\frac{(2\kappa_b)^r}{\det M}\right]^{3/2}.
+ \label{eq:multi-project}
+\end{align}
+Completing the square in the $r$ internal rows gives
+\begin{equation}
+ \widehat P_I G_B=A_B G_{B'},\qquad
+ \widehat P_I[(v^TX_z)G_B]=A_B(v'^TX_z)G_{B'},\quad
+ v'=Dv-WM^{-1}U^Tv.
+ \label{eq:multi-project-linear}
+\end{equation}
+The second formula follows because the conditional mean of $Y$ is
+$-M^{-1}U^TB DX$. Rotating $U$ by any orthogonal matrix leaves the
+result unchanged. When $b=A$, the spectator space is empty and $v'=0$.
+
+For a fixed subset, idempotency and Hermiticity give
+\begin{equation}
+ \langle G_{B_k}|g_b\widehat P_I|G_{B_l}\rangle
+ =g_b A_{B_k}A_{B_l}\langle G_{B'_k}|G_{B'_l}\rangle.
+ \label{eq:multi-element}
+\end{equation}
+Use the overlap of Eq.~\eqref{eq:scalar}; for two linear primitives,
+use Eq.~\eqref{eq:linear} with their transformed vectors. The normalized
+$\phi_b$ factors integrate to one, so one may instead form the determinant
+in the $d-b+1$ spectator directions. Sum each of the $\binom Ab$ subsets
+once, and contract with the same permutation weights and internal states
+used in Section~\ref{sec:ritz}. Keep the code's common overlap normalization
+consistent on both sides of the generalized eigenvalue problem.
+
+\subsection{Implementation and checks}
+A generalized projection kernel can accept $U$ and $\kappa_b$, factor
+$M$ by Cholesky decomposition, and use solves in place of its inverse.
+Return separate unit-strength matrices for each $b$ and range, so $g_b$
+can be varied without rebuilding them. In addition to recovering the
+existing pair kernel, test Hermiticity, positivity for $g_b>0$, invariance
+under $U\to UO$, and $b=A$ against a direct form-factor overlap. Compare
+$A=3,4$ integrals with independent quadrature, and verify that the free
+and trapped energies approach the old results as $g_3,g_4\to0$.
+
+\section{OPE and two-derivative contacts in a CG basis}
+\label{sec:ope-contacts}
+The operators and algorithms here are also proposed extensions. Existing
+results elsewhere in this note do not contain them. We use wave numbers
+$\vc p=(\vc k_i-\vc k_j)/2$ in $\mathrm{fm}^{-1}$, with
+$\vc q=\vc p'-\vc p$. Thus $\hbar c\,p$ is the corresponding momentum
+in MeV. The Gaussian leg regulator is
+\begin{equation}
+ f_\Lambda(p)=e^{-p^2/\Lambda^2},\qquad
+ V_\Lambda(\vc p',\vc p)=f_\Lambda(p')V(\vc p',\vc p)f_\Lambda(p).
+ \label{eq:gaussian-leg-regulator}
+\end{equation}
+Here $\Lambda$ is in $\mathrm{fm}^{-1}$. In the existing normalized pair
+form factor $\Lambda=2/R$. The coupling constants depend on the regulator
+and must be refitted when it is changed. Lyu et al.~\cite{lyu2025} use
+$e^{-p^4/\Lambda^4}$ on each leg. We use Eq.~\eqref{eq:gaussian-leg-regulator}
+for Gaussian integrations and do not transfer their fitted constants.
+
+\subsection{Contacts and spin-angular channels}
+Suppressing the common factors $f_\Lambda(p')f_\Lambda(p)$, write the
+reduced partial-wave kernels
+\begin{align}
+ V_{\mathrm{ct}}({}^{1}S_0)&=C_{2,s}(p'^2+p^2),&
+ V_{\mathrm{ct}}({}^{3}P_0)&=C_{P0}p'p,\\
+ V_{\mathrm{ct}}({}^{3}S_1\! -{}^{3}D_1)&=
+ \begin{pmatrix} C_{2,t}(p'^2+p^2)&C_{SD}p^2\\
+ C_{SD}p'^2&0\end{pmatrix}.
+ \label{eq:derivative-contacts}
+\end{align}
+Rows and columns are ordered $S,D$, and $p'$ belongs to the bra.
+The spin-isospin channels are $(S,T)=(0,1)$, $(1,0)$ and $(1,1)$
+for ${}^{1}S_0$, the coupled triplet channel, and ${}^{3}P_0$,
+respectively. The numerical values of the coefficients include the chosen
+partial-wave and Fourier normalization. The $S$--$D$ term is the
+lowest-derivative mixing contact used by Lyu et al.~\cite{lyu2025}.
+These four operators are a selected set, not a complete list of all
+possible two-derivative partial-wave contacts.
+
+Let $|\ell S;jm,T\rangle$ denote normalized pair spin-angular states.
+Define $|u_{\ell jm}\rangle=p^\ell f_\Lambda(p)
+|\ell S;jm,T\rangle$, with the radial integration convention stated
+when implementing the operators. Then, for example,
+\begin{equation}
+ V_{SD}=C_{SD}\sum_{m=-1}^{1}
+ (|u_{2,1m}\rangle\langle u_{0,1m}|
+ +|u_{0,1m}\rangle\langle u_{2,1m}|),
+ \label{eq:sd-separable}
+\end{equation}
+where both states have $S=1,T=0$. Overall radial normalization is
+absorbed into $C_{SD}$. The $P$-wave contact is likewise a sum of
+separable $\ell=1,S=1,j=0,T=1$ projectors. For an $S$-wave contact,
+$u_2=p^2 f_\Lambda$ may be generated from
+$-\partial f_\Lambda/\partial(\Lambda^{-2})$. The resulting matrix
+elements reduce to Gaussian moments. Derivatives of a generating
+function or Wick contractions generate the vector and rank-two tensor
+moments. Pair $\ell$ must be distinguished from total many-body $L$.
+
+\subsection{One-pion exchange}
+With $p,q,m_\pi$ all measured as inverse lengths and appropriate unit
+factors restored in the coupling, the static interaction is
+\begin{equation}
+ V_\pi(\vc p',\vc p)=-\frac{g_A^2}{4f_\pi^2}
+ \vc\tau_i\cdot\vc\tau_j\,
+ \frac{(\vc\sigma_i\cdot\vc q)(\vc\sigma_j\cdot\vc q)}
+ {q^2+m_\pi^2}.
+ \label{eq:ope-momentum}
+\end{equation}
+All dimensional constants are to be converted consistently to one unit
+system in code. The leg regulator of Eq.~\eqref{eq:gaussian-leg-regulator}
+makes the regulated OPE nonlocal. The numerator is decomposed into
+central spin-spin and traceless rank-two tensor parts. Its short-distance
+spin-spin contribution is retained as defined by Eq.~\eqref{eq:ope-momentum};
+any subtraction must be accompanied by a corresponding contact convention.
+
+Use the Schwinger representation
+\begin{equation}
+ (q^2+m_\pi^2)^{-1}=\int_0^\infty dt\,
+ e^{-t(q^2+m_\pi^2)}.
+ \label{eq:ope-schwinger}
+\end{equation}
+For each $t$, insert the incoming and outgoing Fourier-transformed CG
+primitives and integrate over pair momenta and common spectators. All
+integrals are Gaussian, including the leg regulators and $e^{-tq^2}$.
+An explicit construction is useful for checking the implementation.
+Choose an orthogonal Jacobi frame $(s,z)$ with $s=X^Tn_{ij}$, and write
+$B=\left(\begin{smallmatrix}a&b^T\\b&C\end{smallmatrix}\right)$. Under the unitary
+Fourier transform in $s$,
+\begin{equation}
+ \widetilde G_B(k,z)=a^{-3/2}
+ \exp\!\left[-\frac{k^2}{2a}+\frac{i}{a}\vc k\cdot(b^Tz)
+ -\frac12\tr\!\left(z^T(C-bb^T/a)z\right)\right],
+ \qquad \vc k=\sqrt2\,\vc p.
+ \label{eq:partial-fourier}
+\end{equation}
+Combine the two transforms, the two regulators and the Schwinger factor
+in a quadratic form in $(k',k,z)$. Introduce a three-vector source
+$\vc J$ coupled to $\vc q$. If $\mathcal Z(t,\vc J)$ denotes the
+resulting Gaussian integral, the numerator in Eq.~\eqref{eq:ope-momentum}
+is generated by
+\begin{equation}
+ (\vc\sigma_i\cdot\nabla_J)(\vc\sigma_j\cdot\nabla_J)
+ \mathcal Z(t,\vc J)\big|_{\vc J=0}.
+ \label{eq:ope-source}
+\end{equation}
+The Gaussian integral has the standard determinant and inverse form.
+Polynomial CG factors are generated by additional sources. Integrate the
+result over $t$ numerically, with a converged quadrature. This leaves one
+real integral per primitive matrix element and pair after the analytical
+Gaussian integrations. Compare it with independent two-body radial or
+momentum-space quadrature and check its cutoff dependence.
+
+\subsection{Basis and perturbation theory}
+OPE and these contacts require explicit spin and isospin states and,
+for tensor transitions, an enlarged orbital basis. Schematically,
+\begin{equation}
+ \Phi_m=\mathcal A\{[\mathcal Y_L(u^TX)\chi_S]_{JM}
+ \eta_T G_{B_m}\},
+ \label{eq:ope-global-vector}
+\end{equation}
+with suitable spin-isospin couplings and additional global vectors where
+needed for completeness. The existing scalar and linear spatial kernels
+are a starting point, but do not by themselves implement the full
+spin-angular recoupling or a general $L=2$ basis. For a $J=0$ alpha
+reference with $L=S=0$, a tensor insertion connects to $L=S=2$ states.
+The pair angular momentum in a many-body configuration need not equal
+its total orbital angular momentum.
+
+For a normalized nondegenerate reference state of $H_0$, define
+$Q=1-|0\rangle\langle0|$ and
+$R_0=Q(E_0-H_0)^{-1}Q$. For
+$W=V_\pi+V_{\rm ct}^{(2)}$,
+\begin{equation}
+ E^{(1)}=\langle0|W|0\rangle,\qquad
+ E^{(2)}=\langle0|WR_0W|0\rangle.
+ \label{eq:cg-perturbation}
+\end{equation}
+In a finite, nonorthogonal CG basis, remove dependent overlap eigenvectors,
+transform to an orthonormal representation, project out the reference,
+and solve $(H_0-E_0)|\psi^{(1)}\rangle=-QW|0\rangle$ in the
+response space. Then $E^{(2)}=\langle0|W|\psi^{(1)}\rangle$.
+The response basis must include the allowed spin and orbital channels,
+including tensor-induced components. For an $L=0$ reference, the tensor
+energy starts at second order. For $W_T=V_{\pi,T}+V_{SD}$, retain the
+$\pi\pi$, interference and $SD\,SD$ contributions separately.
+
+Implementation gates should include channel isolation and Hermiticity in
+$A=2$, deuteron $S$--$D$ mixing and comparison of PT energies with direct
+diagonalization at small coupling. Vary response and reference bases
+independently, and test regulator dependence after fitting the couplings.
+A finite basis and a fixed regulator do not establish EFT convergence by
+themselves.
 
 \section{Point-proton and charge radii}
 
@@ -1032,5 +1258,9 @@ and \href{https://physics.nist.gov/cgi-bin/cuu/Value?mpc2mev}{proton mass}.
 S.~Navas et al.\ (Particle Data Group), Phys.\ Rev.\ D \textbf{110},
 030001 (2024).
 \href{https://pdg.lbl.gov/2024/listings/rpp2024-list-n.pdf}{Neutron listing}.
+\bibitem{lyu2025}
+S.~Lyu, L.~Zuo, R.~Peng, S.~König, and B.~Long,
+\emph{Simplification of chiral nuclear forces near the unitarity limit},
+\href{https://arxiv.org/abs/2511.12522}{arXiv:2511.12522} (2025).
 \end{thebibliography}
 \end{document}

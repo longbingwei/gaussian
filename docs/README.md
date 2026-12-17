@@ -15,8 +15,9 @@ run, Python interface); the reference-data guide is
 | `CG_FewBody.pdf` | compiled note, linked from `../README.md` | reference |
 | `codestyle.md` | coding style: C++ kernel naming/format, Python conventions, equation references, memo policy, commit gates; enforcement via `../.clang-format` | current |
 | `testing.md` | change gates, test-suite inventory, reference-data protocol, measured run times | current |
-| `open-items.md` | living register of open work (O01..) with pointers; resolved records are indexed | current |
+| `open-items.md` | living register of open work (O01.., O15–O26 for the C++/EFT plan) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
+| `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note) and `audit.md` (audit of that plan, 2026-12-17); historical records, not current documentation | archive |
 | `../examples/deuteron.csv` | 2H rows: three default forces and two calibrated local Gaussians | reference |
 | `../examples/charge_radii.csv` | free-space 3H and 4He rows for the three default forces | reference |
 | `../examples/a6_convergence.csv` | trapped A=6 scan at 412, 902 and 1102 shapes | reference |
@@ -47,6 +48,6 @@ of committed reference data.
 - The theory note's `eq:` labels are API: comments cite them as
   `CG_FewBody [eq:label]: description` (see `codestyle.md`).
 - Memo policy: living memos stay <= ~300 lines; status lives in
-  `open-items.md` only; history goes to `docs/archive/` (create it
-  with the first historical record); reference data stay next to
+  `open-items.md` only; history goes to `docs/archive/` (see
+  `archive/README.md`); reference data stay next to
   `examples/README.md`.

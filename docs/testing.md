@@ -50,7 +50,10 @@ The committed files are `examples/deuteron.csv`,
 row contents and the generating commands are in
 `../examples/README.md`.
 
-Protocol:
+Protocol (implemented by `scripts/check_examples.py`, O01):
+
+    python scripts/check_examples.py            # check against examples/
+    python scripts/check_examples.py --update   # re-baseline (review the diff)
 
 - regenerate each file into a temporary directory with the
   `examples/README.md` commands (`python -m fewbody_cg ... --csv`);
@@ -60,8 +63,12 @@ Protocol:
   message, then re-run the comparison;
 - do not hand-edit the CSV files; the CLI writes CRLF line endings.
 
-Reproduction note (measured 2026-12-17, Intel i9-9980HK macOS, Apple
-clang + libomp kernel, Python 3.14 with NumPy 2.5.3 and SciPy 1.18.1):
+Reproduction note (measured 2026-12-17 with `scripts/check_examples.py`,
+Intel i9-9980HK macOS 26.7.1, Apple clang + libomp kernel, Python 3.14.7,
+NumPy 2.5.3, SciPy 1.18.1, threadpoolctl 3.8.0, OpenMP 4 threads,
+OPENBLAS_NUM_THREADS=1; total 44 s. The Linux audit baseline on 0.3.1
+reports the same picture: deuteron 1.7e-9 MeV / 2.9e-7 fm, charge radii
+2.1e-14 / 8.0e-14, a6 1.2e-8 / 1.8e-9, same rank crossing):
 
 - `deuteron.csv`: byte-identical (it was generated on this platform).
 - `charge_radii.csv`: all six rows reproduce; max |ΔE| = 7.1e-14 MeV,
@@ -95,6 +102,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17; Python 3.14, NumPy
 | `fewbody-cg n-alpha` (default, 1600 shapes) | 8.3 s (kernel 5.2 s; 4.1 s with `FEWBODY_CG_NATIVE=1`) |
 | `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
+| `scripts/check_examples.py` (14 CLI runs + comparison) | 44 s (deuteron 5 s, charge radii 9 s, a6 30 s) |
 | reference-data regeneration, all three files | ≈ 55 s (deuteron ≈ 5 s; charge radii ≈ 10 s; a6 412/902/1102 scans ≈ 5/12/20 s) |
 
 Numbers fluctuate by ~15% between runs on this laptop. The separable

@@ -121,14 +121,17 @@ static SpectatorGaussian<d> projectPair(const Matrix<d> &a, const Vector<d> &u,
   // CG_FewBody [eq:pair]: Schur complement after integrating the last
   // coordinate against the normalized pair form factor. Its conditional
   // mean shifts the linear factor. The returned spectator width and
-  // direction are B' and v' of [eq:pair] in frame rows 0..d-2, and
-  // prefactor is A_B^(1/2) so that two projected primitives multiply
-  // to A_B.
+  // direction are B' and v' of [eq:pair] in frame rows 0..d-2.
+  // prefactor is the per-side reduced-overlap factor
+  // A_B / (2 kappa)^(3/4) = (sqrt(2 kappa)/q)^(3/2); it absorbs the
+  // internal-space determinant and the dropped (2*pi) factors. For a
+  // general b-body projector with r = b-1 spectators the exponent of
+  // (2 kappa) is 3r/4 (docs/archive/audit.md finding 3).
   const auto &normal = frame[d - 1];
   const auto an = multiply<d>(a, normal);
   const double q = dot<d>(normal, an) + formWidth;
   const double component = dot<d>(u, normal);
-  // Each side carries half the common normalization removed from the overlap.
+  // Per-side factor: scale = sqrt(2 kappa)/q, prefactor = scale^(3/2).
   const double scale = std::sqrt(2 * formWidth) / q;
   SpectatorGaussian<d> result;
   result.prefactor = scale * std::sqrt(scale);
@@ -147,8 +150,10 @@ static SpectatorGaussian<d> projectPair(const Matrix<d> &a, const Vector<d> &u,
 
 // CG_FewBody [eq:pair]: because the separable operator is a projector, its
 // matrix element is the overlap of the two pair-projected Gaussians,
-//   weight * A_B^(1/2) A_C^(1/2) det(B'+C')^(-3/2)
-// over the d-1 spectator rows. The pair factor integrates to unity. The
+//   weight * pref_a * pref_b / det(B'+C')^(3/2)
+// over the d-1 spectator rows, with per-side reduced-overlap factors
+// pref = A_B/(2 kappa)^(3/4) from projectPair. The pair factor integrates
+// to unity. The
 // P-wave term (entering scalar sums[6] only at d=4) contracts the two
 // linear factors with the inverse spectator width as in [eq:linear],
 // q = v'^T C' v''. Cofactors cover d=3,4, an LDL^T determinant d=5, and

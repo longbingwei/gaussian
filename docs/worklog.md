@@ -79,6 +79,32 @@ the local working tree, unstaged.
   cites the reference equations. Cross-check: all 34 `eq:` labels
   exist and every one is cited.
 
+## Housekeeping, producer note and P0 baseline (2026-12-17, later)
+
+- Filed the C++/EFT plan and audit: `docs/archive/CG_CPP_Plan.md`
+  (P0–P10 plan; header filing note; new Sec. 13 "Producer note:
+  fdv2/nn2b" recording the nn2b interface, presets, conventions
+  bridge, table manifest, S–D sign reference and first P4a/P5 checks)
+  and `docs/archive/audit.md` (converted from the RTF `audit.md` to
+  Markdown with its links and tables; the old RTF file removed);
+  `docs/archive/README.md` index; `docs/README.md` updated; O08
+  resolved (R08).
+- `docs/open-items.md`: plan phases registered as O15–O26 (P0 active,
+  P7/P9 parked), planned order refreshed.
+- Audit finding 3 wording fixed in `kernels.cpp` comments and
+  `docs/kernels.md` (per-side factor A_B/(2 kappa)^(3/4), not the
+  square root of the amplitude; arithmetic unchanged).
+- `examples/README.md`: all three recipes rewritten to write separate
+  run files and concatenate under the first header (the deuteron recipe
+  no longer reads and appends to the same file); `scripts/check_examples.py`
+  added (O01 closed, R09): 14 CLI runs in a temp dir, schema and
+  acceptance checks (1e-6 MeV/fm; rank crossing only for the
+  documented triton spin-local row), `--update` re-baseline mode.
+- P0 baseline on this Mac: `check_examples.py` passes in 44 s
+  (deuteron identical, charge radii 7.1e-14 MeV, a6 1.0e-8 MeV, rank
+  crossing noted); environment recorded in `testing.md`. Remaining P0
+  work under O15: frozen basis-input fixtures for the parity tests.
+
 ## Correlated-Gaussian introduction in the note (2026-12-17)
 
 - `CG_FewBody.tex`: the Terminology table replaced by Sec. "Correlated
