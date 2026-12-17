@@ -67,6 +67,8 @@ def permutation_lists(particles,widths):
     valence exchange tau=(5 6) give the same rotated ket for p and tau p
     with equal weights; one representative is kept with the summed
     weight. All other shapes keep every permutation.
+    Index letters follow the kernel: j is a ket shape, p a permutation
+    of spatial_permutations, t a stored entry.
     """
     labels, weights = spatial_permutations(particles)
     count, nperm = len(widths), len(labels)
@@ -115,8 +117,9 @@ def spatial_matrices(particles,basis,force,*,reduce_permutations=True):
     Returns data[k] for k = 4*ell + slot:
       0 overlap N, 1 T/K, 2 V/g, 3 rho^2   (L=0)
       4 overlap N, 5 T/K, 6 V/g, 7 rho^2   (L=1, A=5 only)
-    Entry [k, i, j] sums the permutation weights of the rotated ket
-    (j, p) against the unpermuted bra i; every slot includes the overlap
+    Entry data[k, i, j] (k = slot, i = bra shape, j = ket shape) sums
+    the permutation weights of the rotated ket (j, p) against the
+    unpermuted bra i; every slot includes the overlap
     N, T/K and V/g are factored as in [eq:scalar] and [eq:linear], and
     rho^2 is [eq:H]. The (2*pi)^(3d/2) prefactor is dropped; physical
     units are restored in spatial_operators. g is the scalar pair
@@ -162,8 +165,9 @@ def canonical_matrices(norm, operands, cutoff, *, diagonal_floor=0.):
     unit-diagonal overlap D @ norm @ D with D_ii = 1/sqrt(N_ii), keep
     its eigenvalues s > cutoff*s_max, and return transform.T @ m @
     transform for every operand with
-    C_N = D @ U[:, keep] @ diag(1/sqrt(s[keep])). The outputs are
-    (rank, rank) real symmetric operators in the orthonormal basis.
+    C_N = D @ U[:, keep] @ diag(1/sqrt(s[keep])). Operands are indexed
+    by shape; the outputs are (rank, rank) real symmetric operators
+    indexed by the retained state.
     """
     diag = np.diag(norm)
     ids = np.flatnonzero(diag>max(diagonal_floor,np.max(diag)*1e-15))

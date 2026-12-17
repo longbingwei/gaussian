@@ -7,20 +7,6 @@ Status: `open` (not started) | `active` (being worked) | `parked`
 (waiting on a decision or consumer). Resolved records are indexed at
 the end.
 
-## Highest priority: kernels.cpp walkthrough (resume after the docs pass)
-
-The framework outline is done (session 2026-12-17). Remaining sections
-follow the loop nest; each becomes a walkthrough section in the
-documentation (candidate: `docs/kernels.md`).
-
-| id | item | status | details |
-|---|---|---|---|
-| O10 | Scalar block: how `invert<d>` (LDL^T) gives C and det, and N = w_p det^-3/2, t = 3/2 tr(B_i C B_j), s = 3 tr C ([eq:scalar]) | open | `kernels.cpp` `compute`, after `invert<d>(sum, cov)` |
-| O11 | Separable branch: `projectPair` Schur complement ([eq:pair]) and `addPair` spectator overlap with prefactor A_B^(1/2); cofactor, LDL^T and empty-spectator cases | open | `kernels.cpp` `projectPair`, `addPair`, `positiveDeterminant` |
-| O12 | Local rank-one update: determinant lemma (1 + kappa n^T C n)^-3/2 and the shifted inverse ([eq:local-pair]) | open | `kernels.cpp` local branch of the pair loop |
-| O13 | L=1 block at A=5 (d=4): Wick contractions q = u^T C v and the T and rho^2 contractions ([eq:linear]) | open | `kernels.cpp` `if constexpr (d == 4)` blocks in `compute` and `addPair` |
-| O14 | OpenMP layout and memory: spectator precompute, row-parallel triangular loop now inside blocked ket-row sweeps (R06) with per-shape offset lists, cache behaviour, cost n^2 A! d^2 | open | `kernels.cpp` `compute`; `solver.md` sec. 8; loop nest changed by R06 |
-
 ## Reference data and testing
 
 | id | item | status | details |
@@ -54,10 +40,10 @@ documentation (candidate: `docs/kernels.md`).
 | R04 | Documentation restructure and fdv2 style adoption | working tree, 2026-12-17; see `worklog.md` |
 | R05 | In-line comments: matrix storage documentation and equation-label citations; 19 labels added to the note (34 total, all cited) | working tree, 2026-12-17; O07 closed |
 | R06 | Kernel optimizations: blocked ket-row sweeps (bitwise identical), A=6 valence-exchange ket lists ([eq:valence-exchange], `test_six_body_valence_exchange`), opt-in `FEWBODY_CG_NATIVE=1` / `FEWBODY_CG_FLAGS`; a6 default 5.9 → 2.9 s, 1102-shape scan 63 → 20 s, n-alpha kernel 5.2 s (native 4.1 s) | working tree, 2026-12-17 |
+| R07 | kernels.cpp walkthrough memo (O10–O14): `docs/kernels.md` framework, scalar block, separable/local pair branches, L=1 block, OpenMP layout and memory | working tree, 2026-12-17 |
 
 ## Planned order
 
-1. O10–O14: kernels.cpp walkthrough (highest priority, after the docs
-   pass).
-2. O01 reference-data check tool, O09 A=5 seed factors, O08 archive.
-3. O02 kernel A=6 cost; O03–O06 parked items last.
+1. O01 reference-data check tool, O09 A=5 seed factors, O08 archive.
+2. O02 kernel remaining ideas (S4×S2 seeds, spectator triangle storage).
+3. O03–O06 parked items last.

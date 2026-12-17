@@ -140,9 +140,10 @@ two-body nuclear force.
 
 ## 5. Basis construction
 
-The note's Terminology section (`CG_FewBody.tex` Sec. terminology) is
-the glossary of shape, primitive, compact/cluster/pair-deformed shapes
-and the trap; this section describes the construction.
+The note's introduction (`CG_FewBody.tex` Sec. cg) defines shape,
+primitive and projected basis function; the implementation terms
+(compact, cluster and pair-deformed shapes) are in the note's appendix
+and in the paragraphs below.
 
 ### Scalar alpha basis
 

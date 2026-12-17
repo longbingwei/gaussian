@@ -69,6 +69,21 @@ bra/ket permutation convention, dropped prefactors), `solver.py`
 `spin_local.build_matrices` (4n indexing) and `basis.py` (width and
 direction shapes).
 
+## Index conventions
+
+The note and the code use different index letters; both state their
+convention in place (the note's notation table and appendix, the
+`kernels.cpp` header, the Python docstrings).
+
+| concept | note | code |
+|---|---|---|
+| particles | `i, j` | `i, j` (`geometry`, `n_ij`, `labels[p, i]`) |
+| primitives (shapes) | `k, l` | `i` bra shape, `j` ket shape in `kernels.cpp`; `i, j` in `spin_local`; first array axis |
+| permutations | `\pi` | `p` (stored ket entry; label row `p` in `symmetry`) |
+| pairs | `ij` (`i < j`) | `k` (`npair` loops and frames) |
+| slots | — | `k` in `data[k, i, j]`, `sums[k]` |
+| projected basis functions | `m, n` | retained-state index after `canonical_matrices` |
+
 ## Memos and documents
 
 Living documents (`README.md`, `solver.md`, `codestyle.md`,

@@ -29,6 +29,12 @@
 // The L=1 group is filled only at d=4 (A=5). Every slot includes the
 // overlap N. T/K carries K = hbar^2/m_N; V/g has the pair strength g
 // factored out (g = V_c for the local force); rho^2 is [eq:H].
+//
+// Index letters in this file: i = bra shape, j = ket shape, p = stored
+// ket permutation entry, k = pair index (npair loops) or, locally, a
+// matrix-element or slot index; projectPair's i, j are spectator rows.
+// The note uses k, l for primitive (shape) indices and i, j for
+// particles; its appendix maps the conventions.
 #include <algorithm>
 #include <array>
 #include <cmath>

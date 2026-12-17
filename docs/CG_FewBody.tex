@@ -16,8 +16,10 @@
 
 \begin{abstract}
 This note describes the formulas implemented in the \texttt{fewbody-cg}
-package. Spatial and spin--isospin permutation projections give the
-nonorthogonal trial basis. The Gaussian kinetic, trap and two-body
+package. Section~\ref{sec:cg} introduces correlated Gaussians and the
+terms shape, primitive and projected basis function. Spatial and
+spin--isospin permutation projections give the nonorthogonal trial
+basis. The Gaussian kinetic, trap and two-body
 matrix elements are evaluated analytically. A Rayleigh--Ritz
 diagonalization yields intrinsic levels and rms matter radii.
 For the deuteron, triton and alpha particle we also compute one-body charge radii.
@@ -72,89 +74,51 @@ MeV for the separable interaction. The local defaults take
 \(V_\sigma=0\), or \(V_c=-38.814608\) MeV and
 \(V_\sigma=-5.013184\) MeV.
 
-\section{Terminology}
+\section{Correlated Gaussians: an introduction}
+\label{sec:cg}
 \label{sec:terminology}
 
-The note and the code use the following vocabulary. A term is
-introduced here once so that the physics sections can use it without
-repetition.
+This section introduces the correlated-Gaussian (CG) trial basis for
+readers who have not worked with Gaussian bases before. It fixes the
+vocabulary (shape, primitive, projected basis function) and motivates
+the objects whose matrix elements the rest of the note evaluates.
 
-{\small\begin{center}
-\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
- \toprule
- term & meaning \\
- \midrule
- Jacobi coordinates & the \(d=A-1\) orthonormal, mass-scaled
-   coordinates \(\vc x_k\), rows of \(X=J\vc r\),
-   Eq.~\eqref{eq:H}; lengths in fm. \\
- hyperradius & \(\rho\) with \(\rho^2=\tr(X^TX)=\sum_k|\vc x_k|^2\);
-   the intrinsic rms matter radius is \(\sqrt{\langle\rho^2\rangle/A}\). \\
- width (matrix) & the positive-definite matrix \(B\), in fm\(^{-2}\),
-   that fixes the Gaussian \(G_B\), Eq.~\eqref{eq:primitive}; a larger
-   \(B\) means a narrower Gaussian. \\
- direction & a vector \(v\) in Jacobi index space selecting the
-   \(L=1\) polynomial \(v^TX_z\); it accompanies a width in the
-   five-body calculation and is ignored by the scalar (\(L=0\)) kernels. \\
- primitive & one Gaussian \(G_B\) or \(g_{B,v}\) before any
-   permutation projection, Eq.~\eqref{eq:primitive}: the elementary
-   trial function. \\
- shape & the parameter set of one primitive, a width matrix \(B\) and
-   a direction \(v\) where needed. A basis of \(n\) shapes is \(n\)
-   primitives; ``shape count'' is the number of trial primitives. \\
- projected basis function & the (anti)symmetrized primitive, for
-   example \(\Phi_m\) in Eq.~\eqref{eq:alpha-basis-function}; each
-   carries one Ritz coefficient. \\
- spatial projector & the group-algebra sum \(\sum_\pi w_\pi
-   U_\pi^{(x)}\) over particle permutations with weights \(w_\pi\)
-   (the symmetrizer for the fully symmetric diagrams). A primitive is
-   \emph{Pauli forbidden} when its projection vanishes. \\
- pair coordinate, spectators & for a pair \(ij\), the pair coordinate
-   is \(\vc s_{ij}=X^Tn_{ij}=\vc r_{ij}/\sqrt2\) and the \(d-1\)
-   Jacobi components orthogonal to it are the spectator coordinates,
-   which a pair force leaves untouched. \\
- form factor, pair-projected primitive & the separable force projects
-   onto \(\varphi_R\), Eq.~\eqref{eq:separable-force}; applying it on
-   one side of a primitive gives \(A_BG_{B'}\),
-   Eq.~\eqref{eq:pair}. \\
- core shape, cluster product & in the five- and six-body bases a
-   \emph{core shape} is an alpha width selected from the four-body
-   trial set; a \emph{cluster product} combines it with a relative
-   Gaussian in the remaining Jacobi coordinates,
-   Eq.~\eqref{eq:cluster-primitive}. \\
- relative width & the trial parameter \(h_j\) in MeV of the relative
-   Gaussian of a cluster product, entering as the width \(h_j/K\) in
-   Eq.~\eqref{eq:cluster-primitive}; not a physical trap energy. \\
- pair-deformed shape & a width obtained by applying one pair
-   projection or local pair multiplier, Eq.~\eqref{eq:pair}, to a
-   reference or cluster primitive. \\
- compact shape & one general Gaussian width that correlates all \(A\)
-   particles, as opposed to a core--relative product; the sampled
-   widths of Sec.~\ref{sec:alpha-basis} are compact shapes. \\
- trap, retained trap & \(h_0=\hbar\omega_0\) of the harmonic trap
-   \(h_0^2\rho^2/(2K)\), Eq.~\eqref{eq:H}, the physical confinement. A
-   scan retains one \(h_0\) per row while the basis stays fixed; the
-   basis width parameter \(h\), or \(h_j\), in MeV is unrelated and
-   only sets trial widths through \(b^2=K/h\). \\
- Ritz level, pseudostate & one eigenvalue of the projected problem,
-   Eq.~\eqref{eq:ritz}, with its rms radius. Above a breakup threshold
-   the eigenvalues are continuum pseudostates: square-integrable basis
-   states that discretize the continuum. \\
- retained overlap rank & the dimension kept after canonical
-   orthogonalization, Eq.~\eqref{eq:canonical-transform}; at most the
-   shape count, and smaller when primitives are nearly linearly
-   dependent. \\
- kernel slots & the eight arrays of the C++ kernel per shape pair: the
-   overlap \(N\), \(T/K\), \(V/g\) and \(\rho^2\) for \(L=0\), and the
-   same four for \(L=1\) at \(A=5\). \\
- \bottomrule
-\end{tabular}
-\end{center}}
+\subsection{The trial state}
 
-\section{Gaussian matrix elements}
+The calculations use the Rayleigh--Ritz ansatz
+\begin{equation}
+ \Psi=\sum_{m=1}^{n_{\rm sh}} c_m\,\Phi_m,\qquad
+ \Phi_m=\mathcal A\bigl[\,G_m(X)\,\chi\,\bigr].
+\end{equation}
+with \(n_{\rm sh}\) projected basis functions \(\Phi_m\), linear
+coefficients \(c_m\), one correlated Gaussian \(G_m\) per term and a
+spin--isospin function \(\chi\); for \(L=1\) the Gaussian carries an
+additional
+linear polynomial. Here \(L\) and \(M\) are the total orbital angular
+momentum of the intrinsic motion and its projection on the \(z\)
+axis, and \(\pi\) is the parity. The primitives used in this note are
+scalar (\(L=0\), even parity) or carry one linear factor (\(L=1\),
+odd parity). The
+width matrices of the Gaussians are nonlinear parameters: they are
+chosen before the calculation, while the linear coefficients follow
+from the generalized eigenvalue problem, so every matrix element is a
+Gaussian integral. Three properties make the choice convenient: the
+matrix elements of the kinetic energy, the pair forces and \(\rho^2\)
+are analytic (Sec.~\ref{sec:matrix}); a permutation of particles maps
+a Gaussian onto another Gaussian, so antisymmetrization is a finite
+sum; and the Gaussians with arbitrary positive-definite width matrices
+are complete in the space of square-integrable functions, so the
+expansion converges as the basis grows. Choosing the widths randomly
+is the stochastic variational method~\cite{suzuki-varga-book}; for
+nuclear applications see Refs.~\cite{varga,hiyama}. In the literature
+the width is often written as a \(3d\times3d\) matrix with
+\(3\times3\) blocks; this package uses the scalar type, where every
+block is a multiple of the \(3\times3\) unit matrix, so the width is
+the \(d\times d\) matrix \(B\) below.
 
-A primitive is one trial Gaussian before permutation projection and a
-shape is its parameter set (Sec.~\ref{sec:terminology}). For each
-positive-definite width matrix \(B\) in \({\rm fm}^{-2}\)
+\subsection{One correlated Gaussian and its width matrix}
+
+For each positive-definite width matrix \(B\) in \({\rm fm}^{-2}\)
 the scalar primitive and its \(M=0\), \(L=1\) partner are
 \begin{equation}
  G_B(X)=\exp[-\tfrac12\tr(X^TBX)],\qquad
@@ -163,13 +127,134 @@ the scalar primitive and its \(M=0\), \(L=1\) partner are
 \end{equation}
 where \(v\) is a vector in Jacobi index space and \(X_z\) is one
 Cartesian column of \(X\). Rotational invariance makes the other
-magnetic components degenerate. For scalar widths \(B_i,B_j\) put
-\(C=(B_i+B_j)^{-1}\). Gaussian integration gives
+magnetic components degenerate. The matrix \(B\) sets the extent of
+the Gaussian along every direction of the \(3d\)-dimensional intrinsic
+space; its eigenvalues are inverse squared principal widths, so a
+larger \(B\) means a narrower Gaussian. Three cases build intuition:
+\(B=b^{-2}I\) is the intrinsic harmonic-oscillator vacuum of width
+\(b\) (frequency \(h=K/b^2\)); a diagonal \(B\) with unequal entries
+gives each Jacobi coordinate its own width; and an anisotropic \(B\)
+couples different Jacobi coordinates. Writing \(B\) in the basis of
+the pair directions exposes the pair content:
+\begin{equation}
+ B^{(m)}=a_m I+\sum_{i<j} w_{ij}^{(m)}n_{ij}n_{ij}^T,\qquad
+ G_{B^{(m)}}(X)=e^{-a_m\rho^2/2}
+  \prod_{i<j}\exp\!\left[-\tfrac14 w_{ij}^{(m)}r_{ij}^2\right].
+ \label{eq:alpha-pair-product}
+\end{equation}
+The Gaussian factorizes into a hyperradial part and one Gaussian pair
+factor per particle pair, i.e.\ a Jastrow product with Gaussian
+correlation factors. Positive pair weights concentrate a pair;
+positive definiteness of \(B\) ties the weights to the baseline
+\(a_m\). Unequal weights produce the off-diagonal entries of \(B\)
+that couple the Jacobi coordinates: this pair correlation is what
+``correlated Gaussian'' refers to. For equal weights \(w\), the alpha
+satisfies \(\sum_{i<j}n_{ij}n_{ij}^T=2I\), so
+\(B=(a_m+2w)I\) is isotropic. A single deformed Gaussian is already a
+coherent mixture over infinitely many oscillator shells
+(Sec.~\ref{sec:alpha-basis}); the variational freedom comes from
+combining Gaussians of different shapes. Orbital angular momentum is
+carried by polynomial prefactors (``global vectors''), here only the
+\(L=1\) factor \(v^TX_z\).
+
+\subsection{Primitive, shape and projected basis function}
+
+The three names follow the three stages in the life of one term of
+the trial state above. The parameter set that specifies a
+Gaussian, the width matrix \(B\) and, for \(L=1\), the direction \(v\),
+is called a \emph{shape}; it is the point in the space of nonlinear
+parameters that one basis element samples. The Gaussian it defines,
+\(G_B\) or \(g_{B,v}\), before any symmetry projection is a
+\emph{primitive}. Acting with the antisymmetrizer on the primitive
+times the spin--isospin function gives a \emph{projected basis
+function} \(\Phi_m\), the object that carries the Ritz coefficient
+\(c_m\). A trial basis of \(n_{\rm sh}\) shapes contains \(n_{\rm sh}\)
+primitives and yields at most \(n_{\rm sh}\) linearly independent
+projected basis functions; the number of shapes supplied is the
+``shape count'' of the output, and the number that survives
+orthogonalization is the ``retained overlap rank''
+(Sec.~\ref{sec:ritz}).
+
+\subsection{From primitives to projected basis functions}
+
+Permuting the particles is an orthogonal transformation of the Jacobi
+coordinates, \(X\to O_\pi X\) with \(O_\pi=JP_\pi J^T\). A Gaussian is
+precisely a function that is mapped onto another Gaussian,
+\(B\to O_\pi BO_\pi^T\) and \(v\to O_\pi v\)
+(Eq.~\eqref{eq:permutation-action}). The symmetrizer or antisymmetrizer
+is a sum over particle permutations with weights \(w_\pi\),
+\(\mathcal P_{(x)}=\sum_\pi w_\pi U_\pi^{(x)}\), so it turns one
+primitive into a finite sum of Gaussians; for the alpha this is
+Eq.~\eqref{eq:alpha-basis-function}. ``Projected'' in this note always
+means permutation projection, not angular-momentum projection. Because
+nucleons are fermions, the spin--isospin part fixes the permutational
+symmetry of the spatial part: with the completely antisymmetric
+internal state the space is completely symmetric, while for \(A=5,6\)
+the spatial Young diagram is the conjugate of the internal one,
+\([41]\) or \([42]\). A primitive whose projection vanishes is
+\emph{Pauli forbidden}, for example a fully symmetric five-body
+Gaussian in the \([41]\) sector. Either SU(4)-symmetric forces act on
+the spatial projector and the \((S,T)\) supermultiplets follow
+(Sec.~\ref{sec:ritz}), or explicit spin--isospin states are
+antisymmetrized with the signed sum of Eq.~\eqref{eq:antisymmetrizer}.
+
+\subsection{The nonorthogonal basis and the choice of shapes}
+
+Primitives of different shapes overlap, so the projected basis is not
+orthogonal: the overlap matrix \(N\) replaces the unit matrix and the
+coefficients solve the generalized eigenvalue problem \(Hc=ENc\)
+(Eq.~\eqref{eq:generalized-ritz}). Large shape sets are nearly
+linearly dependent; canonical orthogonalization
+(Eq.~\eqref{eq:canonical-transform}) discards combinations below a
+relative overlap cutoff and reduces the shape count to the retained
+rank. The widths are therefore not varied during the minimization:
+they are fixed in advance and the linear coefficients do the
+variational work. The basis mixes physically motivated shapes with
+sampled ones: a variational spherical reference, pair-deformed widths
+that emulate the action of the pair force, seeded pseudorandom widths
+that explore generically correlated shapes, and for \(A=5,6\) cluster
+products, pair-deformed and compact shapes
+(Secs.~\ref{sec:alpha-basis}--\ref{sec:a6}). The basis width parameter
+\(h\), or \(h_j\), in MeV is unrelated to the physical trap energy
+\(h_0=\hbar\omega_0\) of Eq.~\eqref{eq:H}.
+
+\subsection{Notation}
+
+{\small\begin{center}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}
+                  >{\raggedright\arraybackslash}p{0.76\linewidth}@{}}
+ \toprule
+ symbol & meaning \\
+ \midrule
+ \(A,d\) & particle number and number of intrinsic coordinates, \(d=A-1\) \\
+ \(X,\vc x_k\) & intrinsic Jacobi coordinates, Eq.~\eqref{eq:H} \\
+ \(J,n_{ij}\) & Jacobi transformation and pair unit vectors, Eq.~\eqref{eq:pair-direction} \\
+ \(\rho\) & hyperradius with \(\rho^2=\tr(X^TX)\); \(r_{\rm m}=\sqrt{\langle\rho^2\rangle/A}\) \\
+ \(K\) & \(\hbar^2/m_N=41.4710733\) MeV fm\(^2\) \\
+ \(L,M,\pi\) & total orbital angular momentum of the intrinsic motion, its \(z\) projection and parity \\
+ \(k,l\) & primitive (shape) indices; \(m,n\) projected basis functions; \(i,j\) particles; \(\pi\) permutations; \(n_{\rm sh}\) shapes \\
+ \(B,v\) & width matrix (fm\(^{-2}\)) and \(L=1\) direction, Eq.~\eqref{eq:primitive} \\
+ \(a_m,w_{ij}\) & hyperradial and pair weights of a width matrix, Eq.~\eqref{eq:alpha-pair-product} \\
+ \(h_0=\hbar\omega_0\) & physical trap energy in the Hamiltonian, Eq.~\eqref{eq:H} \\
+ \(h,h_j,b\) & basis width parameters (MeV) and length \(b=\sqrt{K/h}\) \\
+ \(g,V_c,V_\sigma,R\) & force strengths and range, Sec.~\ref{sec:matrix} \\
+ \(w_\pi\) & permutation weight of the spatial projector \\
+ \(\epsilon\) & relative overlap cutoff of Eq.~\eqref{eq:canonical-transform} \\
+ \bottomrule
+\end{tabular}
+\end{center}}
+
+\section{Gaussian matrix elements}
+\label{sec:matrix}
+
+For two scalar primitives \(G_k=G_{B_k}\) and \(G_l=G_{B_l}\) of
+Eq.~\eqref{eq:primitive}, put \(C=(B_k+B_l)^{-1}\). Gaussian
+integration gives
 \begin{align}
- N&=(2\pi)^{3d/2}\det(B_i+B_j)^{-3/2}\,,\\
- \frac{\langle G_i|T_{\rm int}|G_j\rangle}{K N}
-   &= t=\frac32\tr(B_i C B_j)\,,&
- \frac{\langle G_i|\rho^2|G_j\rangle}{N}
+ N&=(2\pi)^{3d/2}\det(B_k+B_l)^{-3/2}\,,\\
+ \frac{\langle G_k|T_{\rm int}|G_l\rangle}{K N}
+   &= t=\frac32\tr(B_k C B_l)\,,&
+ \frac{\langle G_k|\rho^2|G_l\rangle}{N}
    &= s=3\tr C .
  \label{eq:scalar}
 \end{align}
@@ -182,31 +267,33 @@ rescaling are
  \label{eq:primitive-norm}
 \end{equation}
 so unit norms multiply both bra and ket by \(\det(2B)^{3/4}\).
-For linear polynomials, put \(q=v_i^TCv_j\).
+For linear polynomials, write \(g_k=g_{B_k,v_k}\) and
+\(g_l=g_{B_l,v_l}\) for the \(L=1\) primitives of shapes \(k\) and
+\(l\), Eq.~\eqref{eq:primitive}, and put \(q=v_k^TCv_l\).
 Contracting the linear factors and applying the derivatives gives
 \begin{align}
- N_{L=1}&=Nq\,,\qquad
- \frac{\langle g_i|\rho^2|g_j\rangle}{N}
- = s q+2v_i^TC^2v_j\,,\notag\\
- \frac{\langle g_i|T_{\rm int}|g_j\rangle}{K N}
- &=t q+(B_j C v_i)^T(B_i C v_j).
+ N_{L=1}&=\langle g_k|g_l\rangle=Nq\,,\qquad
+ \frac{\langle g_k|\rho^2|g_l\rangle}{N}
+ = s q+2v_k^TC^2v_l\,,\notag\\
+ \frac{\langle g_k|T_{\rm int}|g_l\rangle}{K N}
+ &=t q+(B_l C v_k)^T(B_k C v_l).
  \label{eq:linear}
 \end{align}
 
 \paragraph{Local Gaussian.}
 The pair multiplier inserts \(4n_{ij}n_{ij}^T/R^2\) into the
-overlap width \(B_i+B_j\). With \(\kappa=4/R^2\), \(n=n_{ij}\) and
-\(C=(B_i+B_j)^{-1}\), the determinant lemma
+overlap width \(B_k+B_l\). With \(\kappa=4/R^2\), \(n=n_{ij}\) and
+\(C=(B_k+B_l)^{-1}\), the determinant lemma
 \(\det(M+uv^T)=\det M\,(1+v^TM^{-1}u)\) and the rank-one inverse
 formula give
 \begin{equation}
- \frac{\langle G_i|e^{-r_{ij}^2/R^2}|G_j\rangle}{N}
+ \frac{\langle G_k|e^{-r_{ij}^2/R^2}|G_l\rangle}{N}
    =\left(1+\kappa\,n^TCn\right)^{-3/2},\qquad
  C'=C-\frac{\kappa\,Cnn^TC}{1+\kappa\,n^TCn},
  \label{eq:local-pair}
 \end{equation}
 and the same shifted inverse \(C'\) enters the linear overlap
-\(q=v_i^TC'v_j\) of Eq.~\eqref{eq:linear}.
+\(q=v_k^TC'v_l\) of Eq.~\eqref{eq:linear}.
 
 \paragraph{Separable Gaussian.}
 Write \(n=n_{ij}\), \(D=I-nn^T\), and \(\kappa=4/R^2\).
@@ -238,13 +325,13 @@ pair direction has \(|n_{12}|=1\). Each scalar width is a positive
 number \(B\). Dropping the common \((2\pi)^{3/2}\) overlap factor,
 Eq.~\eqref{eq:scalar} and the pair kernels reduce to
 \begin{align}
- N&=(B_i+B_j)^{-3/2},\qquad
- t=\frac{3B_iB_j}{2(B_i+B_j)},\qquad
- s=\frac{3}{B_i+B_j},\notag\\
- \frac{\langle G_i|V_{\rm loc}|G_j\rangle}{g}
-   &=(B_i+B_j+\kappa)^{-3/2},\qquad
- \frac{\langle G_i|\widehat P_R|G_j\rangle}{g}
-   =\frac{(2\kappa)^{3/2}}{[(B_i+\kappa)(B_j+\kappa)]^{3/2}},
+ N&=(B_k+B_l)^{-3/2},\qquad
+ t=\frac{3B_kB_l}{2(B_k+B_l)},\qquad
+ s=\frac{3}{B_k+B_l},\notag\\
+ \frac{\langle G_k|V_{\rm loc}|G_l\rangle}{g}
+   &=(B_k+B_l+\kappa)^{-3/2},\qquad
+ \frac{\langle G_k|\widehat P_R|G_l\rangle}{g}
+   =\frac{(2\kappa)^{3/2}}{[(B_k+\kappa)(B_l+\kappa)]^{3/2}},
  \label{eq:two-body-kernels}
 \end{align}
 with \(\kappa=4/R^2\). The separable result follows from
@@ -265,23 +352,15 @@ and Eq.~\eqref{eq:charge} applies with \(Z=1\) and \(N_n=1\).
 \section{Building the scalar SU(4) alpha basis}
 \label{sec:alpha-basis}
 
-\subsection{One primitive per width matrix}
+\subsection{Width matrices of the alpha}
 
 For the alpha, \(d=3\), so each shape is specified by a positive-definite
-\(3\times3\) matrix \(B^{(m)}\). Write it in terms of the six particle-pair
-directions as
-\begin{align}
- B^{(m)} &= a_m I+\sum_{i<j} w_{ij}^{(m)} n_{ij}n_{ij}^T,\notag\\
- G_m(X) &= e^{-a_m\rho^2/2}
-  \prod_{i<j}\exp\!\left[-\tfrac14 w_{ij}^{(m)}r_{ij}^2\right].
- \label{eq:alpha-pair-product}
-\end{align}
-The six factors multiply to give one primitive \(G_m\), the Gaussian
-before permutation projection. Unequal pair weights can introduce
-off-diagonal entries of \(B^{(m)}\) that couple the Jacobi coordinates.
-For equal weights \(w\), the alpha satisfies
-\(\sum_{i<j}n_{ij}n_{ij}^T=2I\), so \(B^{(m)}=(a_m+2w)I\) is a
-single-width hyperradial Gaussian.
+\(3\times3\) matrix \(B^{(m)}\) and a direction. The pair form
+Eq.~\eqref{eq:alpha-pair-product} writes \(B^{(m)}\) through the six
+pair weights \(w_{ij}^{(m)}\) and the baseline \(a_m\); the six pair
+factors multiply to give one primitive \(G_m\), the Gaussian before
+permutation projection. These weights are the parameters of the
+prescribed and sampled shapes below.
 
 The spin--isospin state of the SU(4) alpha is fully antisymmetric,
 so its spatial basis is symmetric. At fixed \(\vc r_1,\ldots,\vc r_4\)
@@ -343,7 +422,7 @@ The widths in the table are given as numerical values in
 \({\rm fm}^{-2}\). Conditional on the active pair set, each active
 pair gets an independent draw of \(u\). The factor of two converts
 the code's pair vectors of norm \(\sqrt2\) to unit \(n_{ij}\).
-A sampled matrix is a compact shape (Sec.~\ref{sec:terminology}).
+A sampled matrix is a compact shape (Sec.~\ref{sec:implementation}).
 
 \begin{center}
 \begin{tabular}{lcc}
@@ -555,6 +634,7 @@ these \(L=0\) spaces, since its spatial factor is an orbital vector.
 Two-body charge operators are outside the one-body approximation.
 
 \section{Trapped neutron--alpha spectrum}
+\label{sec:nalpha}
 
 Write \(\vc r=\vc r_n-\vc R_\alpha\), with \(\vc R_\alpha\) the
 center of mass of the first four particles. The cluster coordinates
@@ -578,7 +658,7 @@ from \(\min(0.005\,{\rm MeV},h_{\min}/5)\) to
 The \(h_j\) values set trial widths, while \(h_0\) sets the
 physical confinement in Eq.~\eqref{eq:H}.
 To include both the tail and the interaction region, the basis
-combines three families (Sec.~\ref{sec:terminology}): cluster
+combines three families (Sec.~\ref{sec:implementation}): cluster
 products, a core shape \(B_{\alpha,i}\) times a relative Gaussian
 \(h_j/K\); pair-deformed shapes, widths obtained by applying one pair
 projection or local multiplier, Eq.~\eqref{eq:pair}, to a reference or
@@ -660,10 +740,10 @@ depends on the valence pair only through \(\vc r_{56}^2\) and
 \(w_{\tau\pi}=w_\pi\). The permutation sum keeps one representative of
 each pair with the summed weight,
 \begin{equation}
- \sum_\pi w_\pi\,\langle G_i|O|G_{j,\pi}\rangle
+ \sum_\pi w_\pi\,\langle G_k|O|G_{l,\pi}\rangle
  = \sum_{[\pi]} \left(w_\pi+w_{\tau\pi}\right)
-   \langle G_i|O|G_{j,\pi}\rangle ,
- \qquad O_\tau^TB_jO_\tau=B_j .
+   \langle G_k|O|G_{l,\pi}\rangle ,
+ \qquad O_\tau^TB_lO_\tau=B_l .
  \label{eq:valence-exchange}
 \end{equation}
 The kernel stores one permutation list per ket shape and uses
@@ -823,8 +903,8 @@ to \(10^{-9}\) in the 1102-shape space changes either level by less
 than \(0.8\) keV. These comparisons describe the sensitivity to
 the tested spaces and cutoffs. The tables show finite-basis Ritz estimates.
 For untrapped calculations, Ritz eigenvalues above a breakup
-threshold are continuum pseudostates (Sec.~\ref{sec:terminology}):
-square-integrable basis states discretizing the continuum.
+threshold are continuum pseudostates: square-integrable basis states
+discretizing the continuum.
 
 \appendix
 \section{Reading the implementation}
@@ -866,6 +946,24 @@ Source comments cite this note by its \texttt{eq:} labels, for example
 not be renamed. The citation format and the coding conventions are in
 \path{docs/codestyle.md}; \path{docs/solver.md} maps the modules and
 checks to this note.
+
+\paragraph{Implementation terms.}
+A \emph{shape} is stored as one width matrix and direction in the
+\path{(widths, directions)} arrays; \path{Level.shapes} reports the
+shape count and \path{Level.rank} the retained overlap rank. The
+\emph{core shape}, \emph{relative width}, \emph{cluster product},
+\emph{pair-deformed shape} and \emph{compact shape} name the basis
+families of Secs.~\ref{sec:nalpha} and~\ref{sec:a6}. A Ritz
+eigenvalue above a breakup threshold is a continuum
+\emph{pseudostate}. The \emph{kernel slots} are the eight arrays
+returned by \path{kernels.cpp} (overlap, \(T/K\), \(V/g\),
+\(\rho^2\) for \(L=0\) and for \(L=1\)); \path{docs/kernels.md} walks
+through the kernel. Index letters differ between the note and the
+kernel: the note uses \(i,j\) for particles, \(k,l\) for primitives
+(shapes), \(\pi\) for permutations and \(m,n\) for projected basis
+functions; \path{kernels.cpp} uses \(i\) for the bra shape, \(j\) for
+the ket shape, \(p\) for a stored ket permutation entry and \(k\) for
+a pair index.
 
 {\footnotesize\begin{center}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.40\linewidth}
@@ -910,6 +1008,15 @@ E.~P. Wigner, Phys.\ Rev.\ \textbf{51}, 106 (1937).
 \bibitem{varga}
 K.~Varga and Y.~Suzuki, Phys.\ Rev.\ C \textbf{52}, 2885 (1995).
 \href{https://doi.org/10.1103/PhysRevC.52.2885}{DOI}.
+\bibitem{suzuki-varga-book}
+Y.~Suzuki and K.~Varga, \emph{Stochastic Variational Approach to
+Quantum-Mechanical Few-Body Problems}, Lecture Notes in Physics
+\textbf{54} (Springer, Berlin, 1998).
+\href{https://doi.org/10.1007/BFb0107240}{DOI}.
+\bibitem{hiyama}
+E.~Hiyama, Y.~Kino, and M.~Kamimura,
+Prog.\ Part.\ Nucl.\ Phys.\ \textbf{51}, 223 (2003).
+\href{https://doi.org/10.1016/S0146-6410(03)90015-7}{DOI}.
 \bibitem{zhang}
 X.~Zhang, Phys.\ Rev.\ C \textbf{101}, 051602 (2020).
 \href{https://doi.org/10.1103/PhysRevC.101.051602}{DOI}.

@@ -7,7 +7,9 @@ direction v defines the L=1 polynomial v.T @ X_z (CG_FewBody
 ignored for L=0. Pair vectors from model.geometry have norm sqrt(2)
 (edges = pairs*sqrt(2) below), so a pair weight w in the unit-vector
 convention n_ij = edge/sqrt(2) enters as 2*w*n_ij n_ij^T
-([eq:alpha-pair-product]).
+([eq:alpha-pair-product]). Axis conventions: the first axis indexes
+shapes; pair-projector arrays carry the npair pairs on one axis;
+particles enter only through the pair directions n_ij.
 """
 from itertools import combinations
 import numpy as np

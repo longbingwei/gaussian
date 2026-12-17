@@ -79,6 +79,33 @@ the local working tree, unstaged.
   cites the reference equations. Cross-check: all 34 `eq:` labels
   exist and every one is cited.
 
+## Correlated-Gaussian introduction in the note (2026-12-17)
+
+- `CG_FewBody.tex`: the Terminology table replaced by Sec. "Correlated
+  Gaussians: an introduction" (labels `sec:cg` + alias
+  `sec:terminology`): trial state, width matrix with
+  `eq:primitive` and pair/Jastrow form `eq:alpha-pair-product` moved
+  here, primitive/shape/projected basis function, permutation
+  projection and Pauli forbidden, nonorthogonal basis and shape choice,
+  symbol/notation table. New references Suzuki-Varga book and Hiyama
+  et al.; appendix gains an "Implementation terms" paragraph
+  (compact/cluster/pair-deformed shapes, kernel slots, pseudostate),
+  `sec:matrix` and `sec:nalpha` labels added; abstract sentence.
+  PDF recompiled (13 pages, no warnings), all labels unique/resolving.
+  L, M and pi defined at their first use (Sec. 2.1: total orbital
+  angular momentum of the intrinsic motion, its z projection, parity)
+  and added to the notation table. Notation pass: particles i, j;
+  primitives (shapes) k, l in Secs. 3-4 and the valence-exchange
+  equation; projected basis functions m, n; shape count n_sh; index
+  row in the notation table; appendix maps the note letters to the
+  kernel letters (i bra shape, j ket shape, p entry, k pair).
+  Index-convention comments added in the kernels.cpp header and the
+  solver/spin_local/basis docstrings; `codestyle.md` gains the
+  note-vs-code index table; `kernels.md` notes the mapping. The L=1
+  shorthand g_k = g_{B_k,v_k} is now defined at first use and
+  N_{L=1} = <g_k|g_l> in Eq. (12).
+- `solver.md` pointer and `docs/README.md` index wording updated.
+
 ## Kernel optimization pass (2026-12-17)
 
 - `kernels.cpp`: blocked ket-row sweeps (target ~15 MB spectators, same
@@ -118,13 +145,16 @@ the local working tree, unstaged.
   basis-family definitions); `sec:ritz` label; PDF recompiled (13
   pages, no warnings).
 
-## kernels.cpp walkthrough
+## kernels.cpp walkthrough (O10–O14, closed)
 
-Framework outline given in session (purpose, eight-slot table, layer
-skeleton, helpers, bra/ket and pair-frame conventions, cost). The five
-remaining sections (scalar block, separable branch, local rank-one
-update, L=1 block, OpenMP/memory) are logged as O10–O14 in
-`open-items.md`, highest priority, to resume after the docs pass.
+Framework outline given in session; then the full walkthrough written
+as `docs/kernels.md` (233 lines): framework with the eight-slot table
+and layer skeleton, scalar block (`invert<d>`, N/t/s), separable
+branch (`projectPair`, `addPair`, spectator determinant cases), local
+rank-one branch, L=1 block at d=4, OpenMP layout and memory after R06
+(blocked sweeps, offset lists, spectator sizes, measured numbers).
+The loop structure described is the post-R06 code. O10–O14 resolved as
+R07; `docs/README.md` index and reading order updated.
 
 ## Handoff notes
 

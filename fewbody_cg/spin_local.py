@@ -132,6 +132,9 @@ def build_matrices(A, shapes, chunk=1800):
     sigma_i.sigma_j ([eq:local-force]); 'proton2' for the triton is the
     proton radius insertion of [eq:point-proton]. The pair factors follow
     [eq:local-pair] for the identity widths edges = roots outer roots.
+    Index letters: i, j are shapes (pairs from np.tril_indices); each
+    permutation contributes a (4, 4) internal block; the pair axis of
+    edges, f and spinP runs over the npair pairs.
     """
     d = A-1
     jacobi, _, roots, _ = geometry(A)

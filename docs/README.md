@@ -10,7 +10,8 @@ run, Python interface); the reference-data guide is
 | document | scope | status |
 |---|---|---|
 | `solver.md` | solver memo: ground rules, physics conventions, module map, calculation pipeline, basis construction, validation status, performance, where to make a change, decisions index | current |
-| `CG_FewBody.tex` | theory note: terminology glossary, Hamiltonian, Gaussian matrix elements, building the scalar alpha basis, permutation symmetry (SU(4) supermultiplets) and the Ritz problem, point-proton and charge radii, trapped n-alpha and A=6; code comments cite its `eq:` labels (compile with `pdflatex` twice) | current |
+| `kernels.md` | `kernels.cpp` walkthrough in loop order: framework and the eight kernel slots, scalar block, separable and local pair branches, L=1 block, OpenMP layout and memory (O10–O14) | current |
+| `CG_FewBody.tex` | theory note: introduction to correlated Gaussians (trial state, width matrix, shape/primitive/projected basis function, notation), Hamiltonian, Gaussian matrix elements, building the scalar alpha basis, permutation symmetry (SU(4) supermultiplets) and the Ritz problem, point-proton and charge radii, trapped n-alpha and A=6; code comments cite its `eq:` labels (compile with `pdflatex` twice) | current |
 | `CG_FewBody.pdf` | compiled note, linked from `../README.md` | reference |
 | `codestyle.md` | coding style: C++ kernel naming/format, Python conventions, equation references, memo policy, commit gates; enforcement via `../.clang-format` | current |
 | `testing.md` | change gates, test-suite inventory, reference-data protocol, measured run times | current |
@@ -29,6 +30,9 @@ of committed reference data.
   conventions), sec. 3 (module map), sec. 6 (where to make a change),
   then the formulas in `CG_FewBody.tex` through the `[eq:...]` labels
   cited in the code.
+- Reading the kernel: `kernels.md` (walkthrough in loop order) together
+  with the `kernels.cpp` header comments and the `[eq:...]` labels in
+  `CG_FewBody.tex`.
 - Changing a force, basis or observable: the memo's module map plus
   `testing.md` for the gate and reference-data check.
 - Running and validating a change: `codestyle.md` (style and gates)
