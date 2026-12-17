@@ -282,6 +282,35 @@ int main() {
       checkReferenceRows(heavyDir / "a6_1102.txt", a6, 25, 12, "a6_1102");
     }
 
+    // Many-body projector terms (P3): --term changes the force label and
+    // the energy; malformed terms and spin-local fixtures are rejected.
+    {
+      const fs::path sepFixture = defaultDir / "triton_separable.txt";
+      if (fs::exists(sepFixture)) {
+        const fs::path csv = tempCsv("term");
+        const int ok = runCli("triton --basis \"" + sepFixture.string() +
+                                  "\" --term 3,2.0,-1.0",
+                              csv);
+        CHECK(ok == 0);
+        const auto got = readCsv(csv);
+        fs::remove(csv);
+        if (ok == 0 && got.size() == 2 && got[1].size() == 16) {
+          CHECK(got[1][12] == "separable+3b");
+          CHECK(std::stod(got[1][6]) < -8.0);
+        }
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" triton --basis \"" + sepFixture.string() +
+                           "\" --term 9,1,1" + quiet)
+                              .c_str()) != 0);
+      }
+      const fs::path spinFixture = defaultDir / "triton_spin_local.txt";
+      if (fs::exists(spinFixture))
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" triton --basis \"" + spinFixture.string() +
+                           "\" --term 3,2.0,-1.0" + quiet)
+                              .c_str()) != 0);
+    }
+
     // n-alpha channels through the CLI (no committed reference rows); the
     // a6 default rows are already covered by the a6_convergence reference
     // comparison above.

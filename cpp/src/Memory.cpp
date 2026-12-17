@@ -81,6 +81,8 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
     if (particles != 3 && particles != 4)
       throw std::invalid_argument(
           "The spin-local memory estimate supports A=3,4");
+    if (!force.terms.empty())
+      throw std::invalid_argument("many-body terms require the SU(4) force");
     const std::size_t N = 4 * n;
     const std::size_t sq = checkedProduct3(N, N, 8, "spin-local matrices");
     const std::size_t keys = particles == 3 ? 6 : 5;   // SpinMatrices
@@ -112,8 +114,10 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
   const std::size_t sq = checkedProduct3(n, n, 8, "square matrix");
   e.slotBytes = 2 * 8 * sq; // raw and typed 8-slot buffers
   // Primitive operators (4), canonicalize copies (4), canonical outputs
-  // (3), map C (1) and the assembled Ritz Hamiltonian (1).
-  e.operatorBytes = 13 * sq;
+  // (3), map C (1), the assembled Ritz Hamiltonian (1) and two n x n
+  // blocks per many-body term.
+  e.operatorBytes =
+      (13 + 2 * static_cast<std::size_t>(force.terms.size())) * sq;
   e.workspaceBytes = symEigenWorkspaceBytes((int)n);
   return e;
 }

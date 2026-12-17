@@ -74,6 +74,8 @@ add_library(gausscode_core STATIC
   cpp/src/Kernel.cpp
   cpp/src/Memory.cpp
   cpp/src/MetricMap.cpp
+  cpp/src/Projector.cpp
+  cpp/src/MultiForce.cpp
   cpp/src/Solver.cpp
   cpp/src/Fixture.cpp
   cpp/src/Csv.cpp
@@ -104,6 +106,7 @@ gausscode_add_test(TestMetricMap)
 gausscode_add_test(TestSymmetry)
 gausscode_add_test(TestSpinLocal)
 gausscode_add_test(TestIterative)
+gausscode_add_test(TestProjector)
 gausscode_add_test(TestRadialReference)
 gausscode_add_test(TestReplayParity)
 gausscode_add_test(TestCli)

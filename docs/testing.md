@@ -73,6 +73,13 @@ CTest runs:
   adjoint identity ⟨Cz, H_prim C z′⟩ = ⟨z, H_canon z′⟩, and thick-restart
   Lanczos against the dense subset solver (roots, residuals,
   orthogonality, deliberate nonconvergence and dense fallback).
+- `TestProjector` — Gaussian many-body separable projectors b = 2,3,4
+  (plan sec. 5 P3): subset frames, the reduced overlap form against the
+  independent J_* integration (scalar and linear, mixed internal–spectator
+  blocks, rotated frames, b=A), b=2 against the legacy pair kernel (L=0 and
+  the A=5 L=1 block), positive semidefiniteness, one-sided versus explicit
+  two-sided permutation sums (A=3,5,6), and the b=A one-shape analytic
+  shift E(g) = E(0) + g.
 - `TestRadialReference` — the finite-difference radial equation and the
   separable resolvent root; with the generated fixtures it also compares
   the native deuteron levels with those references.
@@ -120,6 +127,20 @@ worst relative residual, and falls back to the dense subset solver
 the a6 default basis dense Ritz takes 64 ms (was 2.20 s with full-spectrum
 `dsyevd`); Lanczos takes 782 products over 43 restarts (0.28 ms/product,
 max residual 3.7e-11, 221 ms).
+
+Many-body separable projectors (P3): `cpp/src/Projector.cpp` implements
+the normalized Gaussian subset projectors of [eq:multi-sep-force] for
+b = 2,3,4 (C(A,b) subsets, internal Jacobi frame U and spectator frame L,
+projected primitives [eq:multi-project], reduced overlap elements
+[eq:multi-element], and the linear contraction for the A=5 L=1 block);
+`cpp/src/MultiForce.cpp` sums the subsets over the stored ket permutations
+like the pair kernel. Terms are configured with repeatable
+`--term b,kappa,g[,order]` flags or fixture `term` lines; the CSV `force`
+column records the active body ranks (e.g. `separable+3b`), and terms flow
+into the alpha reference solve. There is no Python reference for many-body
+forces, so `TestProjector` validates against the independent integration
+formula and analytic anchors; b=2 reproduces the legacy pair kernel and
+b=A with B = κI shifts a one-shape level by exactly g.
 
 ### Native replay acceptance
 
@@ -244,7 +265,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17; Python 3.14, NumPy
 | `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
 | `scripts/check_examples.py` (14 CLI runs + comparison) | 44 s (deuteron 5 s, charge radii 9 s, a6 30 s) |
-| native CTest default set (`-LE heavy`, 9 tests) | ~37 s (fixture export 12 s, replay 8 s, CLI 9 s, iterative 6 s) |
+| native CTest default set (`-LE heavy`, 10 tests) | ~42 s (fixture export 11 s, replay 8 s, CLI 11 s, iterative 6 s, projector 3 s) |
 | native CTest heavy label (`-L heavy`, 3 tests + setup) | ~2.5 min (export 50 s, replay 50 s, CLI 40 s) |
 | native replay: deuteron 10 ms; triton 46 ms; alpha 0.25 s; reduced n-alpha 2.4 s; a6 default 3.0 s; triton spin-local 0.7 s; alpha spin-local 2.3 s | peak RSS 10 / 26 / 123 / 367 / 785 / 331 / 450 MB |
 | reference-data regeneration, all three files | ≈ 55 s (deuteron ≈ 5 s; charge radii ≈ 10 s; a6 412/902/1102 scans ≈ 5/12/20 s) |

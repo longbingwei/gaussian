@@ -33,12 +33,11 @@ the end.
 
 Phases P0–P10 of the audited plan. Read the plan and its audit
 (`docs/archive/`) before starting any item; every audit finding in
-"Findings that affect results" is a gate for its phase. P0, P1 and P2 are
-closed (R09, R10, R12, R13).
+"Findings that affect results" is a gate for its phase. P0, P1, P2 and P3
+are closed (R09, R10, R12, R13, R14).
 
 | id | item | status | details |
 |---|---|---|---|
-| O18 | P3: Gaussian 2NF/3NF/4NF separable projectors for b=2,3,4 (normalization per audit finding 3) | open | plan sec. 5; audit finding 3 |
 | O19 | P4a: generic NN partial-wave adapter and angular quadrature; producer fdv2/nn2b (plan sec. 13) | open | plan sec. 6 P4a + sec. 13; audit finding 4 |
 | O20 | P4b: orbital, spin and isospin coupling space (J, parity, T; pair channels; D sectors) | open | plan sec. 6 P4b |
 | O21 | P5: EFT operators — OPE, derivative contacts, S–D couplings with the Lyu et al. sign convention | open | plan sec. 7; audit finding 1 |
@@ -65,11 +64,12 @@ closed (R09, R10, R12, R13).
 | R11 | P1b: A=3–6 SU(4) native replay — Symmetry [41]/[42] weights and A=6 valence-exchange reduction, `solveNucleus` A=2..4, `solveNalpha`/`solveA6` with alpha reference grounds, `RetainedState` export, fixture schema v2, default 48 rows within rule (triton 2.8e-13 MeV, alpha 1.2e-11, n-alpha 6.0e-11, a6 3.5e-9 MeV), heavy a6 902/1102 and default n-alpha under CTest label `heavy` | working tree, 2026-12-18 |
 | R12 | P1c and P1 complete: spin-local A=3,4 native replay — coupled spin/isospin algebra and `buildSpinMatrices`, triton proton insertion, X/R trial shapes replayed from fixtures, `TestSpinLocal` (algebra, inverse, single-shape trap exact), spin-local replay to ≤ 5e-13 (triton rank 368 here / 370 committed through the 10%-of-cutoff rule), all six `charge_radii.csv` rows in `TestCli`; five CLI commands and the P1 exit tests done (O16 resolved) | working tree, 2026-12-18 |
 | R13 | P2 (O17 resolved): `size_t` kernel output index (no 32-bit overflow at n ≥ 16385, reference rows bitwise identical), checked sizes and kernel buffer guards, memory estimate and `--max-memory-gb` preflight (a6 default 690.5 MB estimated vs 791 MB RSS), streamed retained product with retained/discarded residual split, `dsyevr` subset dense solver (a6 default Ritz 2.20 s → 64 ms), thick-restart Lanczos with double reorthogonalization (782 products, 43 restarts, max residual 3.7e-11, dense fallback tested), `TestIterative`; spectator tiling and rectangular blocks stay in O02 / P4b | working tree, 2026-12-18 |
+| R14 | P3 (O18 resolved): Gaussian many-body separable projectors b = 2,3,4 — `Projector.cpp` (subset frames U/L, [eq:multi-project], reduced overlap [eq:multi-element] with linear contraction, independent J_* form), `MultiForce.cpp` (subset sum over stored ket permutations for L=0 and A=5 L=1), `ForceTerm` configuration with `--term` / fixture `term` lines and CSV force-rank label, terms included in alpha grounds; `TestProjector` (reduced vs J_* at 1e-11, b=2 vs legacy pair kernel, PSD, two-sided sums A=3/5/6, b=A analytic shift g) | working tree, 2026-12-18 |
 
 ## Planned order
 
-1. O18 P3 Gaussian 2NF/3NF/4NF separable projectors (audit finding 3).
-2. O19 P4a NN adapter, O20 P4b internal space, O21 P5 operators,
-   O22 P6 PT engine, O24 P8 SVM, O26 P10 calibration (audit gates apply first).
+1. O19 P4a generic NN partial-wave adapter and quadrature (fdv2/nn2b).
+2. O20 P4b internal space, O21 P5 operators, O22 P6 PT engine,
+   O24 P8 SVM, O26 P10 calibration (audit gates apply first).
 3. O09 A=5 seed factors, O02 kernel remaining ideas (spectator tiling).
 4. O03–O06, O23, O25 parked items last.

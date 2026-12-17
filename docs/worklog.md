@@ -1,3 +1,33 @@
+# 2026-12-18: P3 Gaussian 2NF/3NF/4NF separable projectors (O18 resolved)
+
+- `Projector.h/.cpp`: subset frames for b = 2..4 (C(A,b) subsets, internal
+  Jacobi frame U and spectator frame L), one-primitive projection of
+  [eq:multi-project] (D, M_B, W_B, B', v', A_B), reduced overlap elements
+  of [eq:multi-element] (S = L^T B' L, f = A/(2 kappa)^(3r/4), linear
+  contraction at s > 0), and the independent J_* block-integration form
+  for the tests.
+- `MultiForce.h/.cpp`: n x n V/g matrices for each term and L block (L=0
+  and the A=5 L=1 block), summed over the stored ket permutations like the
+  pair kernel; b > A contributes zero.
+- Configuration: `ForceTerm { bodyRank, kappa, strengthMev, order }` on
+  `Interaction` (validated; SU(4) only); repeatable CLI
+  `--term b,kappa,g[,order]` and fixture `term` lines; CSV `force` column
+  records active body ranks (e.g. `separable+3b`); terms flow into the
+  alpha reference solve and the memory estimate.
+- Tests: new `TestProjector` (frames; b=A limits; reduced vs J_* scalar
+  and linear at 1e-11 over A=3..6 b=2..4 with mixed blocks; b=2 equal to
+  the legacy pair kernel for A=2..6 including the A=5 L=1 linear slot;
+  PSD for [A]/[41]/[42] weights; one-sided vs explicit two-sided
+  permutation sums at A=3,5,6; b=A one-shape analytic shift E(g) = E(0)+g
+  free and trapped, b>A zero, g=0 limit, spin-local rejection); TestCli
+  covers `--term` label/energy, malformed terms and spin-local rejection.
+- Results: all TestProjector checks pass (0 failures); default CTest
+  10/10; Python suite 15/15 (no kernels.cpp or Python changes, so no
+  reference-data rerun needed).
+- Docs: README `--term`, testing.md P3 paragraph, solver.md, open-items
+  (R14, O18 resolved; P4a next), note appendix native sites (PDF
+  recompiled).
+
 # 2026-12-18: P2 iterative solves and memory (O17 resolved)
 
 - kernels.cpp: size_t output index (removes the 32-bit overflow at

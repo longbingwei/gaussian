@@ -106,7 +106,9 @@ spin-isospin assembly with the triton proton insertion
 (`cpp/src/Internal.cpp`, `cpp/src/SpinLocal.cpp`). The P2 layer adds the
 checked size arithmetic and memory estimate (`cpp/src/Memory.cpp`), the
 streamed retained product and thick-restart Lanczos with dense subset
-fallback (`cpp/src/Solver.cpp`). It calls `kernels.cpp` through
+fallback (`cpp/src/Solver.cpp`), and the Gaussian many-body separable
+projectors of [eq:multi-sep-force] for b=2..4 (`cpp/src/Projector.cpp`,
+`cpp/src/MultiForce.cpp`). It calls `kernels.cpp` through
 `cpp/src/Kernel.cpp`, so the buffer layout at the top of `kernels.cpp` has
 two consumers during coexistence: `backend.py` with
 `solver.spatial_matrices`, and `gausscode::spatialMatrices`.

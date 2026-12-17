@@ -10,6 +10,7 @@
 #include <lapacke.h>
 
 #include "gausscode/Geometry.h"
+#include "gausscode/MultiForce.h"
 #include "gausscode/Observables.h"
 #include "gausscode/SpinLocal.h"
 #include "gausscode/Symmetry.h"
@@ -121,7 +122,18 @@ Problem buildProblem(int particles, const Basis &basis,
   const auto t0 = Clock::now();
   const Slots slots = spatialMatrices(particles, basis, force);
   const auto t1 = Clock::now();
-  const PrimitiveOperators ops = spatialOperators(slots, force, ell);
+  PrimitiveOperators ops = spatialOperators(slots, force, ell);
+  if (!force.terms.empty()) {
+    // Many-body Gaussian separable projectors (plan sec. 5 P3):
+    // V = g_pair V_2/g + sum_t g_t V_b(t)/g_t ([eq:multi-sep-force]).
+    const MultiForceSlots multi = multiForceMatrices(particles, basis, force);
+    for (size_t ti = 0; ti < force.terms.size(); ++ti) {
+      const auto &M = multi.matrices[ti][ell == 0 ? 0 : 1];
+      const double g = force.terms[ti].strengthMev;
+      for (size_t k = 0; k < ops.potential.size(); ++k)
+        ops.potential[k] += g * M[k];
+    }
+  }
   const auto t2 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
@@ -779,6 +791,8 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
       throw std::invalid_argument(
           "The spin-local solver supports A=3,4; the deuteron uses the "
           "central combinations");
+    if (!force.terms.empty())
+      throw std::invalid_argument("many-body terms require the SU(4) force");
     p = spinProblem(particles, basis, force, cutoff, diagonalFloor,
                     states != nullptr, tm);
   } else {

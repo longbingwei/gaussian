@@ -22,7 +22,8 @@ namespace {
 void usage(std::ostream &os) {
   os << "usage: gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
         "                 [--omega0 MW ...] [--levels N] [--channel S|P|both]\n"
-        "                 [--cutoff C] [--eigen dense|lanczos]\n"
+        "                 [--cutoff C] [--term b,kappa,g[,order]]...\n"
+        "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--profile]\n"
         "Native dense solver on a saved basis fixture written by\n"
@@ -45,6 +46,21 @@ int parseInt(const std::string &token, const std::string &option) {
     throw std::runtime_error(option + " expects an integer, got '" + token +
                              "'");
   return value;
+}
+
+std::vector<std::string> splitComma(const std::string &s) {
+  std::vector<std::string> parts;
+  std::string current;
+  for (char c : s) {
+    if (c == ',') {
+      parts.push_back(current);
+      current.clear();
+    } else {
+      current.push_back(c);
+    }
+  }
+  parts.push_back(current);
+  return parts;
 }
 
 double peakRssMb() {
@@ -82,6 +98,7 @@ int main(int argc, char **argv) {
   int levels = 0;
   double cutoff = 0.0;
   EigenOptions eigen;
+  std::vector<ForceTerm> cliTerms;
   double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
   for (size_t i = 1; i < args.size(); ++i) {
     const std::string &a = args[i];
@@ -110,6 +127,17 @@ int main(int argc, char **argv) {
           throw std::runtime_error("--omega0 needs at least one value");
       } else if (a == "--channel" && command == "n-alpha") {
         channelArg = value();
+      } else if (a == "--term") {
+        const auto parts = splitComma(value());
+        if (parts.size() != 3 && parts.size() != 4)
+          throw std::runtime_error("--term expects b,kappa,g[,order]");
+        ForceTerm term;
+        term.bodyRank = parseInt(parts[0], a);
+        term.kappa = parseDouble(parts[1], a);
+        term.strengthMev = parseDouble(parts[2], a);
+        term.order = parts.size() == 4 ? parseInt(parts[3], a) : 1;
+        validateForceTerm(term);
+        cliTerms.push_back(term);
       } else if (a == "--eigen") {
         const std::string choice = value();
         if (choice == "dense")
@@ -165,6 +193,22 @@ int main(int argc, char **argv) {
     if (lev < 1 || !(cut > 0.0 && cut < 1.0))
       throw std::invalid_argument(
           "Use a positive level count and a cutoff between zero and one");
+    // Many-body projector terms: fixture terms followed by --term flags.
+    Interaction solveForce = fx.kernelForce;
+    solveForce.terms.insert(solveForce.terms.end(), cliTerms.begin(),
+                            cliTerms.end());
+    Interaction displayForce = fx.force;
+    if (!solveForce.terms.empty()) {
+      std::vector<int> ranks;
+      for (const ForceTerm &t : solveForce.terms)
+        ranks.push_back(t.bodyRank);
+      std::sort(ranks.begin(), ranks.end());
+      ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
+      std::string label = fx.force.kind;
+      for (int b : ranks)
+        label += "+" + std::to_string(b) + "b";
+      displayForce.kind = label;
+    }
 
     // Memory preflight (plan sec. 4 P2): estimate and enforce the budget
     // before any large allocation.
@@ -174,7 +218,7 @@ int main(int argc, char **argv) {
         throw std::runtime_error("fixture has no alpha reference basis");
       const int particles = command == "n-alpha" ? 5 : 6;
       const MemoryEstimate main =
-          estimateMemory(particles, fx.basis, fx.kernelForce);
+          estimateMemory(particles, fx.basis, solveForce);
       Basis alpha = fx.alphaBasis;
       if (command == "a6") {
         std::vector<double> unique = traps;
@@ -182,10 +226,10 @@ int main(int argc, char **argv) {
         unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
         alpha.shapes += (int)unique.size(); // trap-matched widths appended
       }
-      const MemoryEstimate alphaEst = estimateMemory(4, alpha, fx.kernelForce);
+      const MemoryEstimate alphaEst = estimateMemory(4, alpha, solveForce);
       estimate = main.total() >= alphaEst.total() ? main : alphaEst;
     } else {
-      estimate = estimateMemory(fx.particles, fx.basis, fx.kernelForce);
+      estimate = estimateMemory(fx.particles, fx.basis, solveForce);
     }
     const std::size_t limit =
         maxMemoryGb < 0.0 ? defaultMemoryLimitBytes()
@@ -202,15 +246,15 @@ int main(int argc, char **argv) {
     SolveResult result;
     if (command == "n-alpha") {
       const std::string channel = channelArg ? *channelArg : fx.channel;
-      result = solveNalpha(traps, fx.kernelForce, fx.basis, fx.alphaBasis, lev,
-                           cut, channel, &timings, nullptr, eigen, infoPtr);
+      result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
+                           channel, &timings, nullptr, eigen, infoPtr);
     } else if (command == "a6") {
-      result = solveA6(traps, fx.kernelForce, fx.basis, fx.alphaBasis, lev, cut,
+      result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
                        &timings, nullptr, eigen, infoPtr);
     } else {
-      result = solveNucleus(fx.particles, traps, fx.kernelForce, fx.basis, lev,
-                            cut, fx.channel, fx.diagonalFloor, nullptr,
-                            &timings, nullptr, eigen, infoPtr);
+      result = solveNucleus(fx.particles, traps, solveForce, fx.basis, lev, cut,
+                            fx.channel, fx.diagonalFloor, nullptr, &timings,
+                            nullptr, eigen, infoPtr);
     }
     const auto t2 = clock::now();
     std::ostream *out = &std::cout;
@@ -221,7 +265,7 @@ int main(int argc, char **argv) {
         throw std::runtime_error("cannot write " + *csvPath);
       out = &file;
     }
-    writeLevels(*out, result.levels, fx.force);
+    writeLevels(*out, result.levels, displayForce);
     const auto t3 = clock::now();
     if (profile) {
       auto ms = [](auto a, auto b) {

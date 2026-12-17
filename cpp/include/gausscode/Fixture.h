@@ -38,6 +38,7 @@ struct ExpectedRow {
 //   cutoff <cutoff>          diagonal_floor <floor>
 //   traps <h0 ...>           levels <count>          shapes <n>
 //   perm_weights <w_0 ...>   (checked in TestReplayParity)
+//   term <b> <kappa> <g> [order]   (repeated; many-body projector terms)
 //   expected <count>
 //   <h0> <index> <rank> <shapes> <energy> <matter> <ppr> <charge>
 //       <alpha> <relative> <channel>   (nan for unset optional fields)
@@ -63,6 +64,7 @@ struct Fixture {
   std::vector<double> traps;
   int levels{1};
   std::vector<double> permWeights;
+  std::vector<ForceTerm> terms; // many-body projector terms (P3)
   Basis basis;
   bool hasAlphaBasis{false};
   Basis alphaBasis; // A=4 alpha reference basis of n-alpha and a6

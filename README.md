@@ -163,13 +163,14 @@ compiles `fewbody_cg/kernels.cpp` unchanged.
 
 Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
 `--channel S|P|both`) and `a6`; options `--basis FILE`, `--omega0 MW ...`,
-`--levels N`, `--cutoff C`, `--csv PATH`, `--profile`. The solve checks a
-memory preflight (`--max-memory-gb`, default 75% of RAM) and optionally
-uses restarted Lanczos (`--eigen lanczos`, with `--lanczos-tol` and
-`--lanczos-restarts`; the dense `dsyevr` subset solve is the default). The
-default CTest set takes about 40 s; the heavy scan fixtures (A=6 at 902
-and 1102 shapes, default n-alpha) run under the CTest label `heavy`
-(~2.5 min).
+`--levels N`, `--cutoff C`, `--term b,kappa,g[,order]` (repeatable
+many-body Gaussian separable projector terms for the SU(4) path),
+`--csv PATH`, `--profile`. The solve checks a memory preflight
+(`--max-memory-gb`, default 75% of RAM) and optionally uses restarted
+Lanczos (`--eigen lanczos`, with `--lanczos-tol` and `--lanczos-restarts`;
+the dense `dsyevr` subset solve is the default). The default CTest set
+takes about 40 s; the heavy scan fixtures (A=6 at 902 and 1102 shapes,
+default n-alpha) run under the CTest label `heavy` (~2.5 min).
 
 Options: `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; libomp on macOS) and
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`). Native basis generation is
