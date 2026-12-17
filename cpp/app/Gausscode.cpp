@@ -18,10 +18,10 @@ using namespace gausscode;
 namespace {
 
 void usage(std::ostream &os) {
-  os << "usage: gausscode deuteron --basis FILE [--omega0 MW ...] [--levels "
-        "N]\n"
+  os << "usage: gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
+        "                 [--omega0 MW ...] [--levels N] [--channel S|P|both]\n"
         "                 [--cutoff C] [--csv PATH] [--profile]\n"
-        "P1a native dense solver: A=2 on a saved basis fixture written by\n"
+        "Native dense solver on a saved basis fixture written by\n"
         "scripts/export_basis.py. Native basis generation is deferred (P8).\n";
 }
 
@@ -65,11 +65,14 @@ int main(int argc, char **argv) {
     usage(std::cout);
     return 0;
   }
-  if (args[0] != "deuteron") {
-    std::cerr << "gausscode: only 'deuteron' is implemented in P1a\n";
+  const std::string command = args[0];
+  if (command != "deuteron" && command != "triton" && command != "alpha" &&
+      command != "n-alpha" && command != "a6") {
+    std::cerr << "gausscode: unknown system '" << command
+              << "' (use deuteron, triton, alpha, n-alpha or a6)\n";
     return 2;
   }
-  std::optional<std::string> basisPath, csvPath;
+  std::optional<std::string> basisPath, csvPath, channelArg;
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasCutoff = false, profile = false;
   int levels = 0;
@@ -99,15 +102,17 @@ int main(int argc, char **argv) {
           omega.push_back(parseDouble(args[++i], a));
         if (omega.empty())
           throw std::runtime_error("--omega0 needs at least one value");
+      } else if (a == "--channel" && command == "n-alpha") {
+        channelArg = value();
       } else if (a == "--profile") {
         profile = true;
       } else if (a == "--help" || a == "-h") {
         usage(std::cout);
         return 0;
       } else {
-        std::cerr
-            << "gausscode: unrecognized or unsupported option '" << a
-            << "' (P1a takes --basis; force and shape flags are deferred)\n";
+        std::cerr << "gausscode: unrecognized or unsupported option '" << a
+                  << "' (the basis is replayed from --basis; force and shape "
+                     "flags are deferred to P8)\n";
         return 2;
       }
     } catch (const std::exception &e) {
@@ -116,8 +121,8 @@ int main(int argc, char **argv) {
     }
   }
   if (!basisPath) {
-    std::cerr << "gausscode: --basis FILE is required in P1a "
-                 "(native basis generation is deferred to P8)\n";
+    std::cerr << "gausscode: --basis FILE is required (native basis "
+                 "generation is deferred to P8)\n";
     return 2;
   }
   try {
@@ -125,13 +130,30 @@ int main(int argc, char **argv) {
     const auto t0 = clock::now();
     const Fixture fx = readFixture(*basisPath);
     const auto t1 = clock::now();
+    if (fx.system != command)
+      throw std::runtime_error("fixture system '" + fx.system +
+                               "' does not match command '" + command + "'");
     const std::vector<double> &traps = hasOmega ? omega : fx.traps;
     const int lev = hasLevels ? levels : fx.levels;
     const double cut = hasCutoff ? cutoff : fx.cutoff;
     SolveTimings timings;
-    const SolveResult result =
-        solveNucleus(fx.particles, traps, fx.kernelForce, fx.basis, lev, cut,
-                     fx.channel, fx.diagonalFloor, nullptr, &timings);
+    SolveResult result;
+    if (command == "n-alpha") {
+      if (!fx.hasAlphaBasis)
+        throw std::runtime_error("fixture has no alpha reference basis");
+      const std::string channel = channelArg ? *channelArg : fx.channel;
+      result = solveNalpha(traps, fx.kernelForce, fx.basis, fx.alphaBasis, lev,
+                           cut, channel, &timings);
+    } else if (command == "a6") {
+      if (!fx.hasAlphaBasis)
+        throw std::runtime_error("fixture has no alpha reference basis");
+      result = solveA6(traps, fx.kernelForce, fx.basis, fx.alphaBasis, lev, cut,
+                       &timings);
+    } else {
+      result =
+          solveNucleus(fx.particles, traps, fx.kernelForce, fx.basis, lev, cut,
+                       fx.channel, fx.diagonalFloor, nullptr, &timings);
+    }
     const auto t2 = clock::now();
     std::ostream *out = &std::cout;
     std::ofstream file;
@@ -150,8 +172,9 @@ int main(int argc, char **argv) {
       std::cerr << "profile: read " << ms(t0, t1) << " ms, assembly "
                 << timings.assemblyMs << " ms, operators "
                 << timings.operatorsMs << " ms, metric map " << timings.metricMs
-                << " ms, ritz " << timings.solveMs << " ms, write "
-                << ms(t2, t3) << " ms, peak RSS " << peakRssMb() << " MB\n";
+                << " ms, alpha " << timings.alphaMs << " ms, ritz "
+                << timings.solveMs << " ms, write " << ms(t2, t3)
+                << " ms, peak RSS " << peakRssMb() << " MB\n";
     }
   } catch (const std::exception &e) {
     std::cerr << "gausscode: " << e.what() << "\n";

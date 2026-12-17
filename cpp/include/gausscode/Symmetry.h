@@ -3,11 +3,16 @@
 
 #include <vector>
 
+#include "Geometry.h"
+
 namespace gausscode {
 
 // Spatial permutation projector (symmetry.spatial_permutations): the
-// lexicographic permutations of A particles and their weights. P1a
-// implements the uniform 1/A! symmetrizer for A = 2..4.
+// lexicographic permutations of A particles and their weights in the
+// group-algebra projector. A=2..4 use the uniform 1/A! symmetrizer
+// ([eq:alpha-basis-function]); A=5 the core-symmetric line of [41]
+// ([eq:projector-41]); A=6 the S4 x S2 invariant line of [42]
+// ([eq:projector-42], [eq:pair-incidence]).
 struct SpatialWeights {
   std::vector<std::vector<int>> labels; // label[p][i] = image of particle i
   std::vector<double> weights;          // one weight per permutation
@@ -15,18 +20,27 @@ struct SpatialWeights {
 
 SpatialWeights spatialWeights(int particles);
 
+// Row-major nperm x d x d permutation rotations
+// transforms[p] = J^T P_p J (CG_FewBody [eq:permutation-action]).
+std::vector<double>
+permutationTransforms(const Geometry &geo,
+                      const std::vector<std::vector<int>> &labels);
+
 // Ket permutation lists of the kernel (solver.permutation_lists):
 // offsets[j]..offsets[j+1]-1 are the stored entries of ket shape j;
 // entries[t] = j*nperm + p indexes the full (shape, permutation) arrays;
-// weights[t] is the stored weight. For A = 2..4 every shape keeps every
-// permutation (identity first).
+// weights[t] is the stored weight.
 struct KetLists {
   std::vector<int> offsets; // shapes + 1 entries
   std::vector<int> entries;
   std::vector<double> weights;
 };
 
-KetLists ketLists(int particles, int shapes);
+// For A=2..5 every shape keeps every
+// permutation (identity first). At A=6 shapes invariant under the
+// valence exchange tau=(5 6) keep one representative of each pair
+// {p, tau p} with the combined weight (CG_FewBody [eq:valence-exchange]).
+KetLists ketLists(int particles, int shapes, const std::vector<double> &widths);
 
 } // namespace gausscode
 

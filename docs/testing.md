@@ -43,40 +43,54 @@ benchmarks at 1e-5 MeV. Isolated checks:
 The oscillator command should give `energy_mev` ≈ 19,
 `alpha_energy_mev` ≈ 9, and `relative_energy_mev` ≈ 10.
 
-## Native build and tests (P1a)
+## Native build and tests (P1b)
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
           -DPython3_EXECUTABLE=/path/to/python-with-deps
     cmake --build build --parallel
-    ctest --test-dir build --output-on-failure
+    ctest --test-dir build --output-on-failure -LE heavy
+    ctest --test-dir build -L heavy --output-on-failure   # scans, ~2.5 min
 
 CTest runs:
 
-- `TestKernel` — analytic kernel checks for A = 2..4 (vacuum Gaussian
-  pair ratios and closed-form d=1 slots), including the `Geometry` pair
-  frames at d = 2, 3.
+- `TestKernel` — analytic kernel checks: A = 2..4 vacuum Gaussian pair
+  ratios, closed-form d=1 slots, the A=5 Pauli-null projection and the A=6
+  pair kernels against the joint Gaussian integral (both forces), with the
+  `Geometry` pair frames at d = 2..5.
 - `TestMetricMap` — `C^T N C = I`, transformed operators, the primitive
   scaling F, the overlap spectrum, the diagonal floor (with a deleted row
   in the middle) and the cutoff.
+- `TestSymmetry` — [41]/[42] weights, the [42] rank-one projector on the
+  15 pairs and its incidence annihilation, the A=6 valence-exchange ket
+  lists (360 vs 720 entries) and reduced versus full slots.
 - `TestRadialReference` — the finite-difference radial equation and the
   separable resolvent root; with the generated fixtures it also compares
   the native deuteron levels with those references.
-- `TestDeuteronParity` — replay of every fixture in `cpp/tests/fixtures`
-  and `build/fixtures` (expected rows written by the Python path), the
-  permutation weights and the primitive-space round trip `c = C z`.
-- `TestCli` — the binary on a fixture; with the generated fixtures it
-  compares all six rows of `examples/deuteron.csv` and checks error exits.
+- `TestReplayParity` — replay of every fixture in `cpp/tests/fixtures`
+  and `build/fixtures` for deuteron, triton, alpha, n-alpha and a6
+  (expected rows written by the Python path), the permutation weights,
+  the primitive-space round trip `c = C z` and the validation errors.
+- `TestCli` — the binary on fixtures; with the generated fixtures it
+  compares all six rows of `examples/deuteron.csv`, the four SU(4) rows of
+  `charge_radii.csv`, the 12 default-basis rows of `a6_convergence.csv`
+  (rows 13–36 under the heavy label), the n-alpha channels and the error
+  exits.
 - `ExportFixtures` — `scripts/export_basis.py --large`, a CTest fixture
   setup that runs only when the Python package dependencies are
-  importable. It writes the default 160-shape deuteron cases (separable,
-  local, local trap scan, spin-local 3S1 and 1S0), the two calibrated local
-  forces of `examples/deuteron.csv` and seeded edge cases (rank-deficient
-  40-width basis, duplicate widths, single shape, free trap, near-dependent
-  widths) into `build/fixtures`. Without it the replay tests still run on
-  the in-tree small fixtures.
+  importable. It writes the default set into `build/fixtures`: the
+  deuteron cases (default forces, trap scan, spin-local 3S1/1S0,
+  calibrated local forces, seeded edge cases), triton/alpha SU(4)
+  defaults, free trapped triton/alpha, the reduced n-alpha configuration,
+  the default A=6 basis and the free A=6 oscillator case. Without it the
+  replay tests still run on the in-tree small fixtures.
+- Label `heavy`: `ExportHeavyFixtures` writes the A=6 902/1102-shape scans
+  and the default n-alpha basis into `build/fixtures/heavy`;
+  `TestReplayHeavy` and `TestCliHeavy` replay them. Plain `ctest` runs all
+  ten tests; `-LE heavy` selects the fast default set and `-L heavy` the
+  three heavy tests (plus their fixture setup).
 
-`gausscode deuteron --basis FILE --profile` prints read/assembly/operators/
-metric map/Ritz/write timings and peak RSS on stderr.
+`gausscode <system> --basis FILE --profile` prints read/assembly/operators/
+metric map/alpha reference/ritz/write timings and peak RSS on stderr.
 
 ### Native replay acceptance
 
@@ -92,25 +106,42 @@ therefore depends on the level energy:
 
 - bound levels (E < 0): |dE| <= 1e-6 MeV and |dr| <= 1e-6 fm;
 - positive-energy pseudostates: |dE| <= 1e-5 MeV and
-  |dr| <= 1e-6 max(1, r).
+  |dr| <= 1e-6 max(1, r);
+- `alpha_energy_mev` uses the same rule keyed on its own value and
+  `relative_energy_mev` on the sign of the relative energy;
+- near-degenerate rows (same trap and channel, energies within 1e-7
+  relative) are compared by the invariant subspace sums of E and r^2.
 
-Measured native minus Python on the generated fixtures (25 rows):
+Measured native minus Python on the default fixtures (48 rows):
 
-| rows | max abs dE (MeV) | max abs dr (fm) |
-|---|---:|---:|
-| 21 rows: 8 bound, 13 positive compact | 9.3e-9 | 2.2e-7 |
-| `deuteron_edge_rank_deficient` level 1 (r_m = 8.0 fm, rank 17 of 40) | 6.3e-7 | 1.9e-6 |
-| `deuteron_edge_rank_deficient` level 2 (r_m = 7.6 fm) | 2.1e-6 | 1.8e-6 |
-| `deuteron_local_trap` level 1 at h0 = 0 (r_m = 19.5 fm) | 4.9e-8 | 3.2e-6 |
-| `deuteron_spin_1S0` (r_m = 14.9 fm) | 1.6e-8 | 2.8e-6 |
+| rows | max abs dE (MeV) | max abs dr (fm) | other (MeV) |
+|---|---:|---:|---|
+| 21 deuteron rows: 8 bound, 13 positive compact | 9.3e-9 | 2.2e-7 | |
+| `deuteron_edge_rank_deficient` level 1 (r_m = 8.0 fm, rank 17 of 40) | 6.3e-7 | 1.9e-6 | |
+| `deuteron_edge_rank_deficient` level 2 (r_m = 7.6 fm) | 2.1e-6 | 1.8e-6 | |
+| `deuteron_local_trap` level 1 at h0 = 0 (r_m = 19.5 fm) | 4.9e-8 | 3.2e-6 | |
+| `deuteron_spin_1S0` (r_m = 14.9 fm) | 1.6e-8 | 2.8e-6 | |
+| triton local/separable, alpha local/separable (4 rows) | 1.2e-11 | 4.9e-12 | |
+| n-alpha reduced (4 rows) | 6.0e-11 | 4.6e-10 | alpha 2.0e-13, relative 6.0e-11 |
+| a6 default basis (12 rows, six traps) | 3.5e-9 | 5.4e-10 | alpha 9.9e-13, relative 3.5e-9 |
 
-The separable row agrees to 4e-14 MeV and 3e-11 fm, the local default row
-to 1.3e-12 MeV and 7.6e-10 fm (both well inside the bound gate). The
-native solve takes about 10 ms (assembly 3.5 ms, metric map 6 ms, Ritz
-0.08 ms, peak RSS ~10 MB). The Python phases of the same default
-separable case on this machine (best of 5, BLAS threads 1) are reported
-next to it in the performance section (`solver.md`): basis generation,
-`spatial_matrices` (rotation and kernel), canonical transform and Ritz.
+Free-trapped cases: triton 36.0000001 MeV, alpha 54.0000018 MeV; the free
+A=6 oscillator at h0 = 2 MeV gives 19.0000009, 9.0000000 and relative
+10.0000009 MeV; the reduced n-alpha relative levels are 0.43284, 0.49792,
+0.91593 and 0.70989 MeV (Python benchmark values 0.43252, 0.49747,
+0.91563, 0.70929 within 0.007).
+
+The deuteron separable row agrees to 4e-14 MeV and 3e-11 fm, the local
+default row to 1.3e-12 MeV and 7.6e-10 fm (both well inside the bound
+gate). The native deuteron solve takes about 10 ms (assembly 3.5 ms,
+metric map 6 ms, Ritz 0.08 ms, peak RSS ~10 MB). Native replay timings:
+triton 15 ms assembly + 27 ms metric, alpha 89 + 136 ms, reduced n-alpha
+2.1 s assembly (peak RSS ~370 MB), a6 default basis 2.7 s assembly
+(peak RSS ~785 MB; the kernel's projected-array precomputation dominates
+the memory). The Python phases of the default separable deuteron case on
+this machine (best of 5, BLAS threads 1) are reported next to the
+platform table in `solver.md`. Heavy-set rows (A=6 902/1102 shapes) were
+verified with `ctest -L heavy`.
 
 ## Reference data
 
@@ -172,8 +203,9 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17; Python 3.14, NumPy
 | `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
 | `scripts/check_examples.py` (14 CLI runs + comparison) | 44 s (deuteron 5 s, charge radii 9 s, a6 30 s) |
-| native CTest suite (6 tests incl. fixture export) | 2–5 s |
-| native deuteron replay (160 shapes) | 10 ms (peak RSS ~10 MB) |
+| native CTest default set (`-LE heavy`, 7 tests) | ~30 s (fixture export 9 s, replay 7 s, CLI 10 s) |
+| native CTest heavy label (`-L heavy`, 3 tests + setup) | ~2.5 min (export 50 s, replay 50 s, CLI 40 s) |
+| native replay: deuteron 10 ms; triton 46 ms; alpha 0.25 s; reduced n-alpha 2.4 s; a6 default 3.0 s | peak RSS 10 / 26 / 123 / 367 / 785 MB |
 | reference-data regeneration, all three files | ≈ 55 s (deuteron ≈ 5 s; charge radii ≈ 10 s; a6 412/902/1102 scans ≈ 5/12/20 s) |
 
 Numbers fluctuate by ~15% between runs on this laptop. The separable

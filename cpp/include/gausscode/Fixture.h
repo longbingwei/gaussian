@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_FIXTURE_H
 #define GAUSSCODE_FIXTURE_H
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -9,7 +10,8 @@
 
 namespace gausscode {
 
-// Expected Level row stored in a replay fixture.
+// Expected Level row stored in a replay fixture; unset optional fields
+// are written as "nan" by scripts/export_basis.py.
 struct ExpectedRow {
   double h0Mev{0.0};
   int index{0};
@@ -17,27 +19,39 @@ struct ExpectedRow {
   int shapes{0};
   double energyMev{0.0};
   double matterRadiusFm{0.0};
-  double pointProtonRadiusFm{0.0};
-  double chargeRadiusFm{0.0};
+  std::optional<double> pointProtonRadiusFm;
+  std::optional<double> chargeRadiusFm;
+  std::optional<double> alphaEnergyMev;
+  std::optional<double> relativeEnergyMev;
+  std::string channel{"0"};
 };
 
-// Basis replay fixture (scripts/export_basis.py writes the format;
-// schema v1 text, 17-significant-digit floats):
+// Basis replay fixture v2 (scripts/export_basis.py writes the format;
+// text, shortest round-trip floats):
 //
+//   # fewbody-cg basis fixture v2
+//   system <deuteron|triton|alpha|n-alpha|a6>
 //   A <particles>
-//   channel <name>
+//   channel <0|S|P|both|0+ [42]>
 //   force <kind> <range_fm> <strength_mev> <spin_mev>          (CSV values)
 //   kernel_force <kind> <range_fm> <strength_mev> <spin_mev>   (assembly)
 //   cutoff <cutoff>          diagonal_floor <floor>
 //   traps <h0 ...>           levels <count>          shapes <n>
-//   perm_weights <w_0 ...>   (checked in TestDeuteronParity)
+//   perm_weights <w_0 ...>   (checked in TestReplayParity)
 //   expected <count>
-//   <h0> <index> <rank> <shapes> <energy> <matter> <point_proton> <charge>
+//   <h0> <index> <rank> <shapes> <energy> <matter> <ppr> <charge>
+//       <alpha> <relative> <channel>   (nan for unset optional fields)
 //   widths
 //   <shapes lines of d*d numbers>
 //   directions
 //   <shapes lines of d numbers>
+//   alpha_shapes <m>          (A=4 reference basis for n-alpha and a6)
+//   alpha_widths
+//   <m lines of 9 numbers>
+//   alpha_directions
+//   <m lines of 3 numbers>
 struct Fixture {
+  std::string system;
   int particles{0};
   int dim{0};
   int shapes{0};
@@ -50,6 +64,8 @@ struct Fixture {
   int levels{1};
   std::vector<double> permWeights;
   Basis basis;
+  bool hasAlphaBasis{false};
+  Basis alphaBasis; // A=4 alpha reference basis of n-alpha and a6
   std::vector<ExpectedRow> expected;
 };
 

@@ -1226,13 +1226,17 @@ a pair index.
 \end{tabular}
 \end{center}}
 
-The native replay tree \path{cpp/} (P1a, A=2) cites the same labels:
-\path{cpp/src/Kernel.cpp} and \path{cpp/src/Solver.cpp} for the kernel
-slots (\texttt{eq:scalar}, \texttt{eq:linear}, \texttt{eq:local-pair},
-\texttt{eq:pair}, \texttt{eq:two-body-kernels}),
+The native replay tree \path{cpp/} (P1a/P1b, A=2..6) cites the same
+labels: \path{cpp/src/Kernel.cpp} and \path{cpp/src/Solver.cpp} for the
+kernel slots (\texttt{eq:scalar}, \texttt{eq:linear},
+\texttt{eq:local-pair}, \texttt{eq:pair}, \texttt{eq:two-body-kernels}),
 \path{cpp/src/MetricMap.cpp} for \texttt{eq:canonical-transform} and
 \texttt{eq:ritz}, \path{cpp/src/Geometry.cpp} for
-\texttt{eq:pair-direction}, and the headers in
+\texttt{eq:pair-direction}, \path{cpp/src/Symmetry.cpp} for
+\texttt{eq:projector-41}, \texttt{eq:projector-42},
+\texttt{eq:pair-incidence} and \texttt{eq:valence-exchange},
+\path{cpp/src/Solver.cpp} for \texttt{eq:primitive-norm},
+\texttt{eq:six-trap} and \texttt{eq:relative-level}, and the headers in
 \path{cpp/include/gausscode/} for \texttt{eq:charge}, \texttt{eq:H} and
 \texttt{eq:primitive}.
 

@@ -1,13 +1,15 @@
 // CLI test: run the gausscode binary on replay fixtures and compare the CSV
-// output with the fixture rows; when the generated fixtures exist, compare
-// all six rows of examples/deuteron.csv with their generated fixtures and
-// check the error paths.
+// output with the fixture rows and the committed reference data
+// (examples/deuteron.csv, the SU(4) rows of charge_radii.csv and the
+// a6_convergence.csv rows; the 902/1102-shape scans when the heavy fixtures
+// are present). Error paths check the exit codes.
 #include "TestHarness.h"
 
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -48,37 +50,150 @@ int runCli(const std::string &arguments, const fs::path &csvOut) {
   return std::system(command.c_str());
 }
 
+void compareOptional(const std::string &got, const std::string &want,
+                     const std::function<double(double)> &tolOf,
+                     const char *what) {
+  CHECK(got.empty() == want.empty());
+  if (got.empty() || want.empty())
+    return;
+  const double w = std::stod(want);
+  const double tol = tolOf(w);
+  CHECK_CLOSE(std::stod(got), w, tol);
+  if (std::fabs(std::stod(got) - w) > tol)
+    std::printf("  %s: %.12g vs %.12g\n", what, std::stod(got), w);
+}
+
+// Compare two CSV data rows (got against a committed reference row).
 void compareRow(const std::vector<std::string> &got,
                 const std::vector<std::string> &ref, const char *what) {
   if (got.size() != 16 || ref.size() != 16) {
     CHECK(got.size() == 16 && ref.size() == 16);
     return;
   }
-  const double refEnergy = std::stod(ref[6]);
-  const double tolE = gausscode_test::energyTolerance(refEnergy);
   CHECK(got[0] == ref[0]);
   CHECK(got[1] == ref[1]);
   CHECK_CLOSE(std::stod(got[2]), std::stod(ref[2]), 1e-12);
   CHECK(std::stoi(got[3]) == std::stoi(ref[3]));
   CHECK(std::stoi(got[4]) == std::stoi(ref[4]));
   CHECK(std::stoi(got[5]) == std::stoi(ref[5]));
-  const double refMatter = std::stod(ref[7]);
-  CHECK_CLOSE(std::stod(got[6]), refEnergy, tolE);
-  CHECK_CLOSE(std::stod(got[7]), refMatter,
-              gausscode_test::radiusTolerance(refEnergy, refMatter));
-  CHECK(got[8].empty() && got[9].empty());
-  const double refProton = std::stod(ref[10]);
-  const double refCharge = std::stod(ref[11]);
-  CHECK_CLOSE(std::stod(got[10]), refProton,
-              gausscode_test::radiusTolerance(refEnergy, refProton));
-  CHECK_CLOSE(std::stod(got[11]), refCharge,
-              gausscode_test::radiusTolerance(refEnergy, refCharge));
-  CHECK(got[12] == ref[12]);
-  CHECK(got[13] == ref[13]);
-  CHECK(got[14] == ref[14]);
-  CHECK(got[15] == ref[15]);
-  if (std::fabs(std::stod(got[6]) - refEnergy) > tolE)
-    std::printf("  %s: E %.12g vs %.12g\n", what, std::stod(got[6]), refEnergy);
+  const double refE = std::stod(ref[6]);
+  const double tolE = gausscode_test::energyTolerance(refE);
+  CHECK_CLOSE(std::stod(got[6]), refE, tolE);
+  const double refM = std::stod(ref[7]);
+  CHECK_CLOSE(std::stod(got[7]), refM,
+              gausscode_test::radiusTolerance(refE, refM));
+  compareOptional(
+      got[8], ref[8],
+      [](double v) { return gausscode_test::energyTolerance(v); }, "alpha");
+  compareOptional(
+      got[9], ref[9],
+      [](double v) { return gausscode_test::energyTolerance(v); }, "relative");
+  compareOptional(
+      got[10], ref[10],
+      [&](double v) { return gausscode_test::radiusTolerance(refE, v); },
+      "ppr");
+  compareOptional(
+      got[11], ref[11],
+      [&](double v) { return gausscode_test::radiusTolerance(refE, v); },
+      "charge");
+  for (int c = 12; c < 16; ++c)
+    CHECK(got[c] == ref[c]);
+  if (std::fabs(std::stod(got[6]) - refE) > tolE)
+    std::printf("  %s %s: E %.12g vs %.12g\n", what, ref[1].c_str(),
+                std::stod(got[6]), refE);
+}
+
+void compareExpectedRow(const std::vector<std::string> &r,
+                        const ExpectedRow &want, const Fixture &fx) {
+  CHECK(r.size() == 16);
+  if (r.size() != 16)
+    return;
+  CHECK(r[0] == fx.system);
+  CHECK(r[1] == want.channel);
+  CHECK(r[2] == formatDouble(want.h0Mev));
+  CHECK(std::stoi(r[3]) == want.index);
+  CHECK(std::stoi(r[4]) == want.shapes);
+  CHECK(std::stoi(r[5]) == want.rank);
+  const double tolE = gausscode_test::energyTolerance(want.energyMev);
+  CHECK_CLOSE(std::stod(r[6]), want.energyMev, tolE);
+  CHECK_CLOSE(
+      std::stod(r[7]), want.matterRadiusFm,
+      gausscode_test::radiusTolerance(want.energyMev, want.matterRadiusFm));
+  auto checkOptional = [](const std::string &field,
+                          const std::optional<double> &value, double tol) {
+    CHECK(field.empty() == !value.has_value());
+    if (!field.empty() && value)
+      CHECK_CLOSE(std::stod(field), *value, tol);
+  };
+  auto energyTol = [](const std::optional<double> &v) {
+    return v ? gausscode_test::energyTolerance(*v) : 0.0;
+  };
+  auto radiusTol = [&](const std::optional<double> &v) {
+    return v ? gausscode_test::radiusTolerance(want.energyMev, *v) : 0.0;
+  };
+  checkOptional(r[8], want.alphaEnergyMev, energyTol(want.alphaEnergyMev));
+  checkOptional(r[9], want.relativeEnergyMev,
+                energyTol(want.relativeEnergyMev));
+  checkOptional(r[10], want.pointProtonRadiusFm,
+                radiusTol(want.pointProtonRadiusFm));
+  checkOptional(r[11], want.chargeRadiusFm, radiusTol(want.chargeRadiusFm));
+  CHECK(r[12] == fx.force.kind);
+  CHECK(r[13] == formatDouble(fx.force.rangeFm));
+  CHECK(r[14] == formatDouble(fx.force.strengthMev));
+  CHECK(r[15] == formatDouble(fx.force.spinMev));
+}
+
+// Run the binary on a fixture and compare its CSV with the fixture rows;
+// channelFilter restricts the expected rows (and passes --channel).
+void checkFixtureRows(const fs::path &path, const std::string &channelFilter,
+                      const std::string &tag) {
+  const Fixture fx = readFixture(path.string());
+  std::string args = fx.system + " --basis \"" + path.string() + "\"";
+  if (!channelFilter.empty())
+    args += " --channel " + channelFilter;
+  const fs::path csv = tempCsv(tag);
+  const int rc = runCli(args, csv);
+  CHECK(rc == 0);
+  if (rc != 0)
+    return;
+  const auto rows = readCsv(csv);
+  fs::remove(csv);
+  std::vector<const ExpectedRow *> want;
+  for (const auto &e : fx.expected)
+    if (channelFilter.empty() || e.channel == channelFilter)
+      want.push_back(&e);
+  CHECK(rows.size() == want.size() + 1);
+  if (rows.empty() || rows[0].size() != 16)
+    return;
+  for (size_t i = 0; i < rows.size() - 1 && i < want.size(); ++i)
+    compareExpectedRow(rows[i + 1], *want[i], fx);
+}
+
+// Run the binary on a fixture and compare its rows with reference rows
+// [first, last) of a committed CSV (data rows, 1-based after the header).
+void checkReferenceRows(const fs::path &fixture,
+                        const std::vector<std::vector<std::string>> &reference,
+                        int firstRow, int rowsPerFixture, const char *what) {
+  if (!fs::exists(fixture)) {
+    CHECK(false);
+    return;
+  }
+  const Fixture fx = readFixture(fixture.string());
+  const fs::path csv = tempCsv("ref");
+  const int rc =
+      runCli(fx.system + " --basis \"" + fixture.string() + "\"", csv);
+  CHECK(rc == 0);
+  if (rc != 0)
+    return;
+  const auto got = readCsv(csv);
+  fs::remove(csv);
+  CHECK((int)got.size() == rowsPerFixture + 1);
+  for (int k = 0; k < rowsPerFixture; ++k) {
+    const int refRow = firstRow + k;
+    CHECK(refRow < (int)reference.size());
+    if (refRow < (int)reference.size() && k + 1 < (int)got.size())
+      compareRow(got[k + 1], reference[refRow], what);
+  }
 }
 
 } // namespace
@@ -86,94 +201,17 @@ void compareRow(const std::vector<std::string> &got,
 int main() {
   fs::path fixture =
       fs::path(GAUSSCODE_FIXTURE_DIR) / "deuteron_small_separable.txt";
+  fs::path defaultDir;
   bool large = false;
-  fs::path generatedDir;
   if (const char *env = std::getenv("GAUSSCODE_FIXTURES")) {
     const fs::path generated = fs::path(env) / "deuteron_separable.txt";
     if (fs::exists(generated)) {
       fixture = generated;
       large = true;
-      generatedDir = env;
+      defaultDir = env;
     }
   }
-  const Fixture fx = readFixture(fixture.string());
-  const fs::path out = tempCsv("small");
-  const int rc = runCli("deuteron --basis \"" + fixture.string() + "\"", out);
-  CHECK(rc == 0);
-  if (rc != 0)
-    return gausscode_test::finish("TestCli");
-
-  const auto rows = readCsv(out);
-  CHECK(!rows.empty());
-  if (!rows.empty()) {
-    CHECK(rows[0].size() == 16);
-    std::vector<std::string> header;
-    {
-      std::stringstream ss(csvHeader());
-      std::string field;
-      while (std::getline(ss, field, ','))
-        header.push_back(field);
-    }
-    CHECK(rows[0] == header);
-  }
-  CHECK((int)rows.size() - 1 == (int)fx.expected.size());
-  for (size_t i = 1; i < rows.size() && i - 1 < fx.expected.size(); ++i) {
-    const auto &r = rows[i];
-    const ExpectedRow &want = fx.expected[i - 1];
-    CHECK(r.size() == 16);
-    if (r.size() != 16)
-      continue;
-    CHECK(r[0] == "deuteron");
-    CHECK(r[1] == fx.channel);
-    CHECK(r[2] == formatDouble(want.h0Mev));
-    CHECK(std::stoi(r[3]) == want.index);
-    CHECK(std::stoi(r[4]) == want.shapes);
-    CHECK(std::stoi(r[5]) == want.rank);
-    const double tolE = gausscode_test::energyTolerance(want.energyMev);
-    CHECK_CLOSE(std::stod(r[6]), want.energyMev, tolE);
-    CHECK_CLOSE(
-        std::stod(r[7]), want.matterRadiusFm,
-        gausscode_test::radiusTolerance(want.energyMev, want.matterRadiusFm));
-    CHECK(r[8].empty() && r[9].empty());
-    CHECK_CLOSE(std::stod(r[10]), want.pointProtonRadiusFm,
-                gausscode_test::radiusTolerance(want.energyMev,
-                                                want.pointProtonRadiusFm));
-    CHECK_CLOSE(
-        std::stod(r[11]), want.chargeRadiusFm,
-        gausscode_test::radiusTolerance(want.energyMev, want.chargeRadiusFm));
-    CHECK(r[12] == fx.force.kind);
-    CHECK(r[13] == formatDouble(fx.force.rangeFm));
-    CHECK(r[14] == formatDouble(fx.force.strengthMev));
-    CHECK(r[15] == formatDouble(fx.force.spinMev));
-  }
-  fs::remove(out);
-
-  if (large) {
-    // All six rows of examples/deuteron.csv, one generated fixture each.
-    const auto reference =
-        readCsv(fs::path(GAUSSCODE_SOURCE_DIR) / "examples" / "deuteron.csv");
-    const std::pair<const char *, int> cases[] = {
-        {"deuteron_separable.txt", 1},    {"deuteron_local.txt", 2},
-        {"deuteron_spin_3S1.txt", 3},     {"deuteron_spin_1S0.txt", 4},
-        {"deuteron_calibrated_1.txt", 5}, {"deuteron_calibrated_2.txt", 6},
-    };
-    CHECK(reference.size() == 7);
-    for (const auto &[name, row] : cases) {
-      const fs::path path = generatedDir / name;
-      CHECK(fs::exists(path));
-      if (!fs::exists(path) || (size_t)row >= reference.size())
-        continue;
-      const fs::path csv = tempCsv("row");
-      const int ok = runCli("deuteron --basis \"" + path.string() + "\"", csv);
-      CHECK(ok == 0);
-      const auto got = readCsv(csv);
-      fs::remove(csv);
-      CHECK(got.size() == 2);
-      if (ok == 0 && got.size() == 2)
-        compareRow(got[1], reference[row], name);
-    }
-  }
-
+  checkFixtureRows(fixture, "", "small");
   // Error paths: no --basis, too many levels and a malformed number must
   // fail; --help succeeds.
   const std::string quiet = " 2>/dev/null";
@@ -188,7 +226,69 @@ int main() {
                      "\" deuteron --basis \"" + fixture.string() +
                      "\" --levels 3x" + quiet)
                         .c_str()) != 0);
+  CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                     "\" triton --basis \"" + fixture.string() + "\"" + quiet)
+                        .c_str()) != 0);
   CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY + "\" --help" + quiet)
                         .c_str()) == 0);
+
+  if (large) {
+    // All six rows of examples/deuteron.csv.
+    const auto deuteron =
+        readCsv(fs::path(GAUSSCODE_SOURCE_DIR) / "examples" / "deuteron.csv");
+    CHECK(deuteron.size() == 7);
+    const std::pair<const char *, int> deuteronCases[] = {
+        {"deuteron_separable.txt", 1},    {"deuteron_local.txt", 2},
+        {"deuteron_spin_3S1.txt", 3},     {"deuteron_spin_1S0.txt", 4},
+        {"deuteron_calibrated_1.txt", 5}, {"deuteron_calibrated_2.txt", 6},
+    };
+    for (const auto &[name, row] : deuteronCases)
+      checkReferenceRows(defaultDir / name, deuteron, row, 1, name);
+
+    // The four SU(4) rows of examples/charge_radii.csv.
+    const auto radii = readCsv(fs::path(GAUSSCODE_SOURCE_DIR) / "examples" /
+                               "charge_radii.csv");
+    CHECK(radii.size() == 7);
+    const std::pair<const char *, int> radiiCases[] = {
+        {"triton_separable.txt", 1},
+        {"alpha_separable.txt", 2},
+        {"triton_local.txt", 3},
+        {"alpha_local.txt", 4},
+    };
+    for (const auto &[name, row] : radiiCases)
+      checkReferenceRows(defaultDir / name, radii, row, 1, name);
+
+    // a6_convergence.csv: the default basis and (with the heavy fixtures)
+    // the 902 and 1102 shape scans.
+    const auto a6 = readCsv(fs::path(GAUSSCODE_SOURCE_DIR) / "examples" /
+                            "a6_convergence.csv");
+    CHECK(a6.size() == 37);
+    checkReferenceRows(defaultDir / "a6_default.txt", a6, 1, 12, "a6_default");
+    if (const char *heavy = std::getenv("GAUSSCODE_HEAVY_FIXTURES")) {
+      const fs::path heavyDir(heavy);
+      checkReferenceRows(heavyDir / "a6_902.txt", a6, 13, 12, "a6_902");
+      checkReferenceRows(heavyDir / "a6_1102.txt", a6, 25, 12, "a6_1102");
+    }
+
+    // n-alpha channels through the CLI (no committed reference rows); the
+    // a6 default rows are already covered by the a6_convergence reference
+    // comparison above.
+    const fs::path nalpha = defaultDir / "nalpha_reduced.txt";
+    if (fs::exists(nalpha)) {
+      checkFixtureRows(nalpha, "", "nalpha");
+      checkFixtureRows(nalpha, "P", "nalpha_p");
+      CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                         "\" n-alpha --basis \"" + nalpha.string() +
+                         "\" --omega0 0" + quiet)
+                            .c_str()) != 0);
+    }
+    const fs::path a6Default = defaultDir / "a6_default.txt";
+    if (fs::exists(a6Default)) {
+      CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                         "\" a6 --basis \"" + a6Default.string() +
+                         "\" --omega0 0" + quiet)
+                            .c_str()) != 0);
+    }
+  }
   return gausscode_test::finish("TestCli");
 }

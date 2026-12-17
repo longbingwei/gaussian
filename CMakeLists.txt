@@ -98,8 +98,9 @@ endfunction()
 
 gausscode_add_test(TestKernel)
 gausscode_add_test(TestMetricMap)
+gausscode_add_test(TestSymmetry)
 gausscode_add_test(TestRadialReference)
-gausscode_add_test(TestDeuteronParity)
+gausscode_add_test(TestReplayParity)
 gausscode_add_test(TestCli)
 
 find_package(Python3 COMPONENTS Interpreter)
@@ -112,7 +113,7 @@ if(Python3_Interpreter_FOUND)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/export_basis.py
               --large --out ${CMAKE_BINARY_DIR}/fixtures)
     set_tests_properties(ExportFixtures PROPERTIES FIXTURES_SETUP deuteron_fixtures)
-    set_tests_properties(TestDeuteronParity PROPERTIES
+    set_tests_properties(TestReplayParity PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
     set_tests_properties(TestRadialReference PROPERTIES
@@ -121,6 +122,24 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(TestCli PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+    # Heavy scan fixtures (A=6 at 902/1102 shapes, default n-alpha) run
+    # only under the label `heavy`: ctest -L heavy. The default suite keeps
+    # the small, default-basis and reduced n-alpha fixtures.
+    add_test(NAME ExportHeavyFixtures
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/export_basis.py
+              --heavy --out ${CMAKE_BINARY_DIR}/fixtures/heavy)
+    set_tests_properties(ExportHeavyFixtures PROPERTIES
+      FIXTURES_SETUP heavy_fixtures LABELS heavy)
+    add_test(NAME TestReplayHeavy COMMAND TestReplayParity)
+    set_tests_properties(TestReplayHeavy PROPERTIES
+      FIXTURES_REQUIRED heavy_fixtures
+      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures/heavy;GAUSSCODE_FIXTURES_ONLY=1"
+      LABELS heavy)
+    add_test(NAME TestCliHeavy COMMAND TestCli)
+    set_tests_properties(TestCliHeavy PROPERTIES
+      FIXTURES_REQUIRED "deuteron_fixtures;heavy_fixtures"
+      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures;GAUSSCODE_HEAVY_FIXTURES=${CMAKE_BINARY_DIR}/fixtures/heavy"
+      LABELS heavy)
   else()
     message(STATUS "Python package deps missing: large fixture generation test skipped")
   endif()

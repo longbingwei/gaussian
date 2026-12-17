@@ -1,3 +1,43 @@
+# 2026-12-18: P1b A=3–6 SU(4) replay
+
+- Symmetry: `spatialWeights` for [41] (A=5) and [42] (A=6) with the
+  shared `permutationTransforms`; `ketLists` with the A=6 valence-exchange
+  reduction (transversal over preimages of 4 and 5; invariant shapes keep
+  360 entries with summed weights); `spatialMatrices(..., reducePermutations)`
+  unreduced path.
+- Solver: `solveNucleus` for A=2..4; `spatialOperators(..., ell)` for the
+  L=1 (P) slots; `solveNalpha` (S/P/both, positive traps, rows sorted by
+  trap then S before P) and `solveA6` (F = det(2B)^(3/4) via Cholesky,
+  1e-8 floor) with alpha ground energies from the stored alpha basis
+  (trap-matched h0/K I widths appended for a6); `RetainedState` output
+  (map, z, c = C z, relative generalized residual).
+- Fixture schema v2: header check, `system`, 10-field expected rows (nan
+  optionals) plus the row channel, optional alpha reference basis; the
+  two committed small fixtures regenerated. Exporter sets: default
+  (deuteron, triton/alpha SU(4) defaults, free trapped triton/alpha,
+  reduced n-alpha, a6 default and free) and `--heavy` (a6 902/1102 scans,
+  default n-alpha).
+- CLI: deuteron, triton, alpha, n-alpha (`--channel S|P|both`), a6;
+  profile reports the alpha reference phase.
+- Tests: `TestKernel` adds the A=5 Pauli-null projection and A=6 pair
+  kernels; new `TestSymmetry` ([42] pair projector, weights, reduced vs
+  full ket lists); `TestDeuteronParity` renamed `TestReplayParity` (all
+  five systems, multiplet sums, row channels, validation errors, states);
+  `TestCli` covers the SU(4) rows of charge_radii.csv, a6_convergence
+  rows 1–12 and (heavy) 13–36, n-alpha channels and error exits; heavy
+  label `ExportHeavyFixtures`/`TestReplayHeavy`/`TestCliHeavy`.
+- Results (default 48 rows): all within the testing.md rule; triton
+  2.8e-13 MeV, alpha 1.2e-11, n-alpha reduced 6.0e-11, a6 default
+  3.5e-9 MeV / 5.4e-10 fm; free traps 36/54 MeV and A=6 19/9/10 MeV;
+  reduced n-alpha relative 0.43284/0.49792/0.91593/0.70989 (Python
+  benchmark within 0.007).
+- Docs: README native section, testing.md native section and run times,
+  solver.md module map and performance, open-items R11/O16, note
+  appendix native sites (PDF recompiled).
+- Validation: default CTest set 7/7 (~30 s) and heavy label 4/4 (a6
+  902/1102 rows 13–36 against a6_convergence.csv within the rule); Python
+  suite 15/15; clang-format clean; all cited labels resolve.
+
 # 2026-12-18: P1a audit follow-up
 
 Audit of the unstaged P1a tree (read-only; port algebra verified, 14

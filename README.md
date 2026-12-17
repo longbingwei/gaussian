@@ -146,32 +146,40 @@ trapped \(A=6\) basis and the convergence studies are described in
 Each function returns a list of immutable `Level` records. See
 [`Level`](fewbody_cg/solver.py) for the result schema used by the Python and CSV interfaces.
 
-## Native build (P1a)
+## Native build (P1b)
 
 A C++17 library and CLI (plan `docs/archive/CG_CPP_Plan.md`, phases P0/P1)
-reproduce the dense A=2 calculation on a saved basis fixture. It links
-LAPACKE/CBLAS (MacPorts `lapack +openblas` on macOS, `-llapacke -lopenblas`
-on Linux) and compiles `fewbody_cg/kernels.cpp` unchanged.
+reproduce the dense deuteron, triton, alpha, n-alpha and a6 calculations on
+saved basis fixtures. It links LAPACKE/CBLAS (MacPorts `lapack +openblas`
+on macOS, `-llapacke -lopenblas` on Linux) and compiles
+`fewbody_cg/kernels.cpp` unchanged.
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --parallel
-    ctest --test-dir build --output-on-failure
+    ctest --test-dir build --output-on-failure -LE heavy
+    ctest --test-dir build -L heavy --output-on-failure
     build/gausscode deuteron --basis build/fixtures/deuteron_separable.txt --profile
+    build/gausscode a6 --basis build/fixtures/a6_default.txt --profile
+
+Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
+`--channel S|P|both`) and `a6`; options `--basis FILE`, `--omega0 MW ...`,
+`--levels N`, `--cutoff C`, `--csv PATH`, `--profile`. The default CTest
+set takes about 30 s; the heavy scan fixtures (A=6 at 902 and 1102 shapes,
+default n-alpha) run under the CTest label `heavy` (~2.5 min).
 
 Options: `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; libomp on macOS) and
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`). Native basis generation is
 deferred (P8): bases are replayed from text fixtures written by
-`scripts/export_basis.py` (schema in `cpp/include/gausscode/Fixture.h`).
-The CTest `ExportFixtures` test generates the deuteron fixtures (default
-160-shape cases, the calibrated local forces of `examples/deuteron.csv` and
-seeded edge cases) with the Python package (needs NumPy, SciPy and
-threadpoolctl; pass `-DPython3_EXECUTABLE=...` when they live in a virtual
-environment).
+`scripts/export_basis.py` (schema v2 in `cpp/include/gausscode/Fixture.h`).
+The CTest `ExportFixtures` test generates the default fixture set (deuteron,
+triton/alpha SU(4), reduced n-alpha, a6 default and free) with the Python
+package (needs NumPy, SciPy and threadpoolctl; pass
+`-DPython3_EXECUTABLE=...` when they live in a virtual environment).
 
 ## Layout
 
     fewbody_cg/   solver package: Python modules and the C++17 kernel
-    cpp/          native C++17 library, CLI and tests (P1a: A=2 replay)
+    cpp/          native C++17 library, CLI and tests (P1b: A=2..6 replay)
     tests/        unittest reference checks
     examples/     committed reference CSV rows and their commands
     scripts/      check_examples.py and export_basis.py (test-only tools)

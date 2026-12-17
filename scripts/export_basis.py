@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Write replay fixtures for the native dense solver (P1a, R10; P1b is O16).
+"""Write replay fixtures for the native dense solver (P1a/P1b, R10, O16).
 
 Run from the repository root with the package importable:
 
-  python scripts/export_basis.py --out cpp/tests/fixtures           # small cases
-  python scripts/export_basis.py --out build/fixtures --large       # + generated cases
+  python scripts/export_basis.py --out cpp/tests/fixtures    # small cases
+  python scripts/export_basis.py --large --out build/fixtures # + default set
+  python scripts/export_basis.py --heavy --out build/fixtures/heavy # scans
 
-The small hand-checkable cases are committed; --large adds the default
-160-shape deuteron cases (separable, local, trap scan, spin-local 3S1 and
-1S0), the two calibrated local forces of examples/deuteron.csv and seeded
-edge cases (rank-deficient, duplicates, single shape, free trap,
-near-dependent widths). The text format (schema v1) is documented in
-cpp/include/gausscode/Fixture.h: header keys and 17-significant-digit
-floats; the expected rows come from the Python reference path
-(spatial_matrices -> spatial_operators -> level_grid).
+The small hand-checkable cases are committed. --large adds the deuteron
+cases (default forces, trap scan, spin-local 3S1/1S0, calibrated local
+forces and seeded edge cases), triton/alpha SU(4) defaults, free trapped
+triton/alpha, the reduced n-alpha configuration, the default A=6 basis
+and the free A=6 oscillator case. --heavy writes the A=6 902/1102-shape
+scans and the default n-alpha basis. The text format (schema v2) is
+documented in cpp/include/gausscode/Fixture.h: header keys and
+shortest-round-trip floats; the expected rows come from the Python
+reference path (solve_nucleus, solve_nalpha, solve_a6).
 """
 import argparse
 from dataclasses import replace
@@ -26,26 +28,50 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from fewbody_cg import Interaction, solve_nucleus  # noqa: E402
-from fewbody_cg.basis import compact_basis  # noqa: E402
+from fewbody_cg import Interaction, solve_a6, solve_nalpha, solve_nucleus  # noqa: E402
+from fewbody_cg.basis import (  # noqa: E402
+    a6_basis, cluster_basis, cluster_pair_sources, compact_basis)
 from fewbody_cg.model import geometry  # noqa: E402
 from fewbody_cg.solver import (  # noqa: E402
-    CUTOFF, level_grid, spatial_matrices, spatial_operators)
+    CUTOFF, cluster_core, level_grid, spatial_matrices, spatial_operators)
 from fewbody_cg.symmetry import spatial_permutations  # noqa: E402
+
+DEFORMED_GRID = (.1, .35, .9, 1.8, 3.5, 7., 14., 26., 48.)
 
 
 def fmt(value):
     return repr(float(value))
 
 
-def write_fixture(path, *, particles, channel, force, kernel_force, basis,
-                  traps, levels, cutoff, diagonal_floor, expected_rows,
-                  perm_weights):
+def fmt_optional(value):
+    return "nan" if value is None else repr(float(value))
+
+
+def row_dict(level):
+    return dict(h0=level.h0_mev, index=level.index, rank=level.rank,
+                shapes=level.shapes, energy=level.energy_mev,
+                matter=level.matter_radius_fm,
+                ppr=level.point_proton_radius_fm,
+                charge=level.charge_radius_fm,
+                alpha=level.alpha_energy_mev,
+                relative=level.relative_energy_mev,
+                channel=level.channel)
+
+
+def perm_weights(particles):
+    _, weights = spatial_permutations(particles)
+    return weights
+
+
+def write_fixture(path, *, system, particles, channel, force, kernel_force,
+                  basis, traps, levels, cutoff, diagonal_floor, expected_rows,
+                  perm_weights, alpha_basis=None):
     widths, directions = basis
     widths = np.asarray(widths, dtype=float)
     directions = np.asarray(directions, dtype=float)
     n, d, _ = widths.shape
-    lines = ["# fewbody-cg basis fixture v1"]
+    lines = ["# fewbody-cg basis fixture v2"]
+    lines.append(f"system {system}")
     lines.append(f"A {particles}")
     lines.append(f"channel {channel}")
     lines.append(f"force {force.kind} {fmt(force.range_fm)} "
@@ -62,13 +88,26 @@ def write_fixture(path, *, particles, channel, force, kernel_force, basis,
     for r in expected_rows:
         lines.append(" ".join([
             fmt(r["h0"]), str(r["index"]), str(r["rank"]), str(r["shapes"]),
-            fmt(r["energy"]), fmt(r["matter"]), fmt(r["ppr"]), fmt(r["charge"])]))
+            fmt(r["energy"]), fmt(r["matter"]),
+            fmt_optional(r.get("ppr")), fmt_optional(r.get("charge")),
+            fmt_optional(r.get("alpha")), fmt_optional(r.get("relative")),
+            r.get("channel", channel)]))
     lines.append("widths")
     for m in range(n):
         lines.append(" ".join(fmt(v) for v in widths[m].ravel()))
     lines.append("directions")
     for m in range(n):
         lines.append(" ".join(fmt(v) for v in directions[m].ravel()))
+    if alpha_basis is not None:
+        alpha_widths = np.asarray(alpha_basis[0], dtype=float)
+        alpha_directions = np.asarray(alpha_basis[1], dtype=float)
+        lines.append(f"alpha_shapes {len(alpha_widths)}")
+        lines.append("alpha_widths")
+        for m in range(len(alpha_widths)):
+            lines.append(" ".join(fmt(v) for v in alpha_widths[m].ravel()))
+        lines.append("alpha_directions")
+        for m in range(len(alpha_directions)):
+            lines.append(" ".join(fmt(v) for v in alpha_directions[m].ravel()))
     path.write_text("\n".join(lines) + "\n")
 
 
@@ -78,18 +117,7 @@ def expected_from_basis(basis, kernel_force, channel, traps, levels, cutoff,
     ops = spatial_operators(data, 0, kernel_force, cutoff)
     rows = level_grid(ops, "deuteron", channel, particles, traps, levels,
                       len(basis[0]))
-    return [dict(h0=r.h0_mev, index=r.index, rank=r.rank, shapes=r.shapes,
-                 energy=r.energy_mev, matter=r.matter_radius_fm,
-                 ppr=r.point_proton_radius_fm, charge=r.charge_radius_fm)
-            for r in rows]
-
-
-def row_dict(level):
-    return dict(h0=level.h0_mev, index=level.index, rank=level.rank,
-                shapes=level.shapes, energy=level.energy_mev,
-                matter=level.matter_radius_fm,
-                ppr=level.point_proton_radius_fm,
-                charge=level.charge_radius_fm)
+    return [row_dict(r) for r in rows]
 
 
 def small_cases(out):
@@ -98,27 +126,30 @@ def small_cases(out):
     widths = np.array([0.35, 0.6, 1.1, 0.2, 0.9]).reshape(-1, 1, 1)
     directions = np.repeat(direction[None], len(widths), axis=0)
     basis = (widths, directions)
-    _, weights = spatial_permutations(2)
+    weights = perm_weights(2)
     for name, kind, traps, levels in (
             ("deuteron_small_separable.txt", "separable", (0.0,), 1),
             ("deuteron_small_local_trap.txt", "local", (0.0, 0.5, 2.0), 2)):
         force = Interaction(kind)
         rows = expected_from_basis(basis, force, "0", traps, levels, CUTOFF)
-        write_fixture(out / name, particles=2, channel="0", force=force,
-                      kernel_force=force, basis=basis, traps=traps,
+        write_fixture(out / name, system="deuteron", particles=2, channel="0",
+                      force=force, kernel_force=force, basis=basis, traps=traps,
                       levels=levels, cutoff=CUTOFF, diagonal_floor=0.0,
                       expected_rows=rows, perm_weights=weights)
         print(f"wrote {out / name} ({len(rows)} rows)")
 
 
-def large_cases(out):
-    _, weights = spatial_permutations(2)
+def deuteron_cases(out):
+    jacobi, _ = geometry(2)
+    direction = jacobi[-1]
+    weights = perm_weights(2)
 
     def emit(name, force, kernel_force, channel, basis, traps, levels, rows):
-        write_fixture(out / name, particles=2, channel=channel, force=force,
-                      kernel_force=kernel_force, basis=basis, traps=traps,
-                      levels=levels, cutoff=CUTOFF, diagonal_floor=0.0,
-                      expected_rows=rows, perm_weights=weights)
+        write_fixture(out / name, system="deuteron", particles=2,
+                      channel=channel, force=force, kernel_force=kernel_force,
+                      basis=basis, traps=traps, levels=levels, cutoff=CUTOFF,
+                      diagonal_floor=0.0, expected_rows=rows,
+                      perm_weights=weights)
         print(f"wrote {out / name} ({len(rows)} rows)")
 
     shapes, seed = 160, 233
@@ -147,30 +178,18 @@ def large_cases(out):
         basis = compact_basis(2, shapes, seed, kernel_force)
         emit(name, force, kernel_force, channel, basis, (0.0,), 1, [row_dict(row)])
 
-
-def calibrated_cases(out):
-    _, weights = spatial_permutations(2)
     for name, range_fm, strength in (
             ("deuteron_calibrated_1.txt", 2.06472, -42.28376),
             ("deuteron_calibrated_2.txt", 1.6537, -60.35)):
         force = Interaction("local", range_fm, strength)
-        basis = compact_basis(2, 160, 233, force)
+        basis = compact_basis(2, shapes, seed, force)
         rows = expected_from_basis(basis, force, "0", (0.0,), 1, CUTOFF)
-        write_fixture(out / name, particles=2, channel="0", force=force,
-                      kernel_force=force, basis=basis, traps=(0.0,), levels=1,
-                      cutoff=CUTOFF, diagonal_floor=0.0, expected_rows=rows,
-                      perm_weights=weights)
-        print(f"wrote {out / name} ({len(rows)} rows)")
+        emit(name, force, force, "0", basis, (0.0,), 1, rows)
 
-
-def edge_cases(out):
-    _, weights = spatial_permutations(2)
-    jacobi, _ = geometry(2)
-    direction = jacobi[-1]
-    # Widths of the audited rank-deficient case (rank 17 of 40, a kept
-    # overlap direction at 4e-11 of the largest and positive-energy levels
-    # that move by 2e-6 MeV between LAPACK builds): the stream after the
-    # 1, 2, 3 and 7 width draws of the same generator.
+    # Seeded edge cases: rank-deficient 40-width basis (rank 17, a kept
+    # overlap direction at 4e-11 of the largest and positive levels that
+    # move by 2e-6 MeV between LAPACK builds), duplicate widths, single
+    # shape, a free trap and near-dependent widths.
     rng = np.random.default_rng(2026)
     for count in (1, 2, 3, 7, 40):
         rng.uniform(-3.0, 2.0, count)
@@ -182,40 +201,135 @@ def edge_cases(out):
         return (values.reshape(-1, 1, 1),
                 np.repeat(direction[None], len(values), axis=0))
 
-    cases = (
-        ("deuteron_edge_rank_deficient.txt", random40, Interaction("local"),
-         (0.0,), 3),
-        ("deuteron_edge_duplicates.txt", [0.5, 0.5, 0.5, 1.3, 1.3],
-         Interaction("local"), (0.0, 1.0), 2),
-        ("deuteron_edge_single.txt", [np.exp(0.5)], Interaction("local"),
-         (0.0, 12.0), 1),
-        ("deuteron_edge_free_trap.txt", free,
-         Interaction("separable", strength_mev=0.0), (12.0,), 2),
-        ("deuteron_edge_neardependent.txt", [0.4, 0.4 * (1 + 1e-13), 0.9, 2.0],
-         Interaction("local"), (0.0,), 2),
-    )
-    for name, widths, force, traps, levels in cases:
+    for name, widths, force, traps, levels in (
+            ("deuteron_edge_rank_deficient.txt", random40, Interaction("local"),
+             (0.0,), 3),
+            ("deuteron_edge_duplicates.txt", [0.5, 0.5, 0.5, 1.3, 1.3],
+             Interaction("local"), (0.0, 1.0), 2),
+            ("deuteron_edge_single.txt", [np.exp(0.5)], Interaction("local"),
+             (0.0, 12.0), 1),
+            ("deuteron_edge_free_trap.txt", free,
+             Interaction("separable", strength_mev=0.0), (12.0,), 2),
+            ("deuteron_edge_neardependent.txt",
+             [0.4, 0.4 * (1 + 1e-13), 0.9, 2.0], Interaction("local"),
+             (0.0,), 2)):
         basis = basis_of(widths)
         rows = expected_from_basis(basis, force, "0", traps, levels, CUTOFF)
-        write_fixture(out / name, particles=2, channel="0", force=force,
-                      kernel_force=force, basis=basis, traps=traps,
-                      levels=levels, cutoff=CUTOFF, diagonal_floor=0.0,
-                      expected_rows=rows, perm_weights=weights)
+        emit(name, force, force, "0", basis, traps, levels, rows)
+
+
+def nucleus_cases(out):
+    for name, particles, kind in (
+            ("triton_separable.txt", 3, "separable"),
+            ("alpha_separable.txt", 4, "separable"),
+            ("triton_local.txt", 3, "local"),
+            ("alpha_local.txt", 4, "local")):
+        force = Interaction(kind)
+        shapes = 320 if particles == 3 else 620
+        seed = 513 if particles == 3 else 817
+        system = "triton" if particles == 3 else "alpha"
+        basis = compact_basis(particles, shapes, seed, force)
+        rows = [row_dict(r) for r in solve_nucleus(particles, force=force)]
+        write_fixture(out / name, system=system, particles=particles,
+                      channel="0", force=force, kernel_force=force, basis=basis,
+                      traps=(0.0,), levels=1, cutoff=CUTOFF,
+                      diagonal_floor=0.0, expected_rows=rows,
+                      perm_weights=perm_weights(particles))
         print(f"wrote {out / name} ({len(rows)} rows)")
+    # Noninteracting trapped triton and alpha (test_free_trap_gaussian).
+    for name, particles in (("triton_free.txt", 3), ("alpha_free.txt", 4)):
+        force = Interaction("separable", strength_mev=0.0)
+        shapes = 100
+        seed = 513 if particles == 3 else 817
+        system = "triton" if particles == 3 else "alpha"
+        basis = compact_basis(particles, shapes, seed, force)
+        rows = [row_dict(r) for r in solve_nucleus(particles, (12.0,), force,
+                                                   shapes=shapes)]
+        write_fixture(out / name, system=system, particles=particles,
+                      channel="0", force=force, kernel_force=force, basis=basis,
+                      traps=(12.0,), levels=1, cutoff=CUTOFF,
+                      diagonal_floor=0.0, expected_rows=rows,
+                      perm_weights=perm_weights(particles))
+        print(f"wrote {out / name} ({len(rows)} rows)")
+
+
+def nalpha_cases(out, name, traps, alpha_shapes, core_shapes, compact_shapes,
+                 relative_widths):
+    force = Interaction("separable")
+    seed = 991
+    core, _ = cluster_core(traps, force, alpha_shapes, core_shapes, CUTOFF)
+    relative = cluster_basis(core, np.geomspace(
+        min(.005, min(traps) / 5), max(60., 2 * max(traps)), relative_widths))
+    deformed = cluster_pair_sources(core[:8], DEFORMED_GRID, force)
+    compact = compact_basis(5, compact_shapes, seed, force)
+    basis = tuple(np.concatenate(part) for part in zip(relative, deformed, compact))
+    rows = [row_dict(r) for r in solve_nalpha(
+        traps, force, "both", 1, CUTOFF, alpha_shapes, core_shapes,
+        compact_shapes, relative_widths, seed)]
+    alpha = compact_basis(4, alpha_shapes, 817, force)
+    write_fixture(out / name, system="n-alpha", particles=5, channel="both",
+                  force=force, kernel_force=force, basis=basis, traps=traps,
+                  levels=1, cutoff=CUTOFF, diagonal_floor=0.0,
+                  expected_rows=rows, perm_weights=perm_weights(5),
+                  alpha_basis=alpha)
+    print(f"wrote {out / name} ({len(rows)} rows)")
+
+
+def a6_cases(out, name, force, traps, levels, alpha_shapes, core_shapes,
+             compact_shapes, relative_widths):
+    seed = 1669
+    core, _ = cluster_core(traps, force, alpha_shapes, core_shapes, CUTOFF,
+                           include_trap_widths=True)
+    basis = a6_basis(core, traps, relative_widths, compact_shapes, seed, force)
+    rows = [row_dict(r) for r in solve_a6(
+        traps, force, levels, CUTOFF, alpha_shapes, core_shapes,
+        compact_shapes, relative_widths, seed)]
+    alpha = compact_basis(4, alpha_shapes, 817, force)
+    write_fixture(out / name, system="a6", particles=6, channel="0+ [42]",
+                  force=force, kernel_force=force, basis=basis, traps=traps,
+                  levels=levels, cutoff=CUTOFF, diagonal_floor=0.0,
+                  expected_rows=rows, perm_weights=perm_weights(6),
+                  alpha_basis=alpha)
+    print(f"wrote {out / name} ({len(rows)} rows)")
+
+
+def large_cases(out):
+    deuteron_cases(out)
+    nucleus_cases(out)
+    nalpha_cases(out, "nalpha_reduced.txt", (0.25, 0.5), 250, 16, 250, 22)
+    a6_scan = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0)
+    a6_cases(out, "a6_default.txt", Interaction("separable"), a6_scan, 2, 620,
+             8, 200, 5)
+    a6_cases(out, "a6_free.txt", Interaction("separable", strength_mev=0.0),
+             (2.0,), 1, 40, 2, 0, 3)
+
+
+def heavy_cases(out):
+    a6_scan = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0)
+    a6_cases(out, "a6_902.txt", Interaction("separable"), a6_scan, 2, 620, 10,
+             400, 7)
+    a6_cases(out, "a6_1102.txt", Interaction("separable"), a6_scan, 2, 620, 10,
+             600, 7)
+    nalpha_cases(out, "nalpha_default.txt", (0.25, 0.35, 0.5, 1.0), 620, 28,
+                 800, 26)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--large", action="store_true",
-                        help="also write the default 160-shape deuteron cases")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--large", action="store_true",
+                      help="write the small and default fixture sets")
+    mode.add_argument("--heavy", action="store_true",
+                      help="write the heavy scan fixtures (A=6 902/1102, default n-alpha)")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.heavy:
+        heavy_cases(args.out)
+        return 0
     small_cases(args.out)
     if args.large:
         large_cases(args.out)
-        calibrated_cases(args.out)
-        edge_cases(args.out)
     return 0
 
 

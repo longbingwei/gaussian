@@ -1,5 +1,6 @@
 #include "gausscode/Fixture.h"
 
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -8,6 +9,8 @@ namespace gausscode {
 
 namespace {
 
+constexpr const char *kHeader = "# fewbody-cg basis fixture v2";
+
 std::vector<std::string> tokens(const std::string &line) {
   std::istringstream in(line);
   std::vector<std::string> out;
@@ -15,6 +18,14 @@ std::vector<std::string> tokens(const std::string &line) {
   while (in >> t)
     out.push_back(t);
   return out;
+}
+
+std::string trim(const std::string &s) {
+  const size_t begin = s.find_first_not_of(" \t\r\n");
+  if (begin == std::string::npos)
+    return std::string();
+  const size_t end = s.find_last_not_of(" \t\r\n");
+  return s.substr(begin, end - begin + 1);
 }
 
 double toDouble(const std::string &s) {
@@ -28,6 +39,12 @@ double toDouble(const std::string &s) {
   if (used != s.size())
     throw std::runtime_error("bad number in fixture: " + s);
   return v;
+}
+
+std::optional<double> toOptionalDouble(const std::string &s) {
+  if (s == "nan")
+    return std::nullopt;
+  return toDouble(s);
 }
 
 int toInt(const std::string &s) {
@@ -58,28 +75,46 @@ Fixture readFixture(const std::string &path) {
   std::ifstream in(path);
   if (!in)
     throw std::runtime_error("cannot open fixture: " + path);
-  Fixture fx;
   std::string line;
+  if (!std::getline(in, line))
+    throw std::runtime_error("empty fixture: " + path);
+  if (line.back() == '\r')
+    line.pop_back();
+  if (line != kHeader)
+    throw std::runtime_error("unsupported fixture schema '" + line +
+                             "' (expected '" + kHeader + "'): " + path);
+  Fixture fx;
   bool haveWidths = false, haveDirections = false;
+  bool haveForce = false, haveKernelForce = false, haveSystem = false;
+  bool haveAlphaWidths = false, haveAlphaDirections = false;
   auto next = [&](const std::string &what) {
     if (!std::getline(in, line))
       throw std::runtime_error("unexpected end of fixture (" + what +
                                "): " + path);
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
   };
   while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
     const auto t = tokens(line);
     if (t.empty() || t[0][0] == '#')
       continue;
     const std::string &key = t[0];
-    if (key == "A") {
+    if (key == "system") {
+      fx.system = t.at(1);
+      haveSystem = true;
+    } else if (key == "A") {
       fx.particles = toInt(t.at(1));
       fx.dim = fx.particles - 1;
     } else if (key == "channel") {
-      fx.channel = t.at(1);
+      fx.channel = trim(line.substr(line.find("channel") + 7));
     } else if (key == "force") {
       fx.force = readForce(t);
+      haveForce = true;
     } else if (key == "kernel_force") {
       fx.kernelForce = readForce(t);
+      haveKernelForce = true;
     } else if (key == "cutoff") {
       fx.cutoff = toDouble(t.at(1));
     } else if (key == "diagonal_floor") {
@@ -101,19 +136,30 @@ Fixture readFixture(const std::string &path) {
       fx.expected.clear();
       for (int r = 0; r < count; ++r) {
         next("expected row");
-        const auto e = tokens(line);
-        if (e.size() != 8)
-          throw std::runtime_error("expected row needs 8 fields: " + path);
-        ExpectedRow row;
-        row.h0Mev = toDouble(e[0]);
-        row.index = toInt(e[1]);
-        row.rank = toInt(e[2]);
-        row.shapes = toInt(e[3]);
-        row.energyMev = toDouble(e[4]);
-        row.matterRadiusFm = toDouble(e[5]);
-        row.pointProtonRadiusFm = toDouble(e[6]);
-        row.chargeRadiusFm = toDouble(e[7]);
-        fx.expected.push_back(row);
+        std::istringstream row(line);
+        std::vector<std::string> e;
+        std::string tok;
+        for (int k = 0; k < 10; ++k) {
+          if (!(row >> tok))
+            throw std::runtime_error(
+                "expected row needs 10 numbers and a channel: " + path);
+          e.push_back(tok);
+        }
+        std::string channel;
+        std::getline(row, channel);
+        ExpectedRow er;
+        er.h0Mev = toDouble(e[0]);
+        er.index = toInt(e[1]);
+        er.rank = toInt(e[2]);
+        er.shapes = toInt(e[3]);
+        er.energyMev = toDouble(e[4]);
+        er.matterRadiusFm = toDouble(e[5]);
+        er.pointProtonRadiusFm = toOptionalDouble(e[6]);
+        er.chargeRadiusFm = toOptionalDouble(e[7]);
+        er.alphaEnergyMev = toOptionalDouble(e[8]);
+        er.relativeEnergyMev = toOptionalDouble(e[9]);
+        er.channel = trim(channel);
+        fx.expected.push_back(er);
       }
     } else if (key == "widths") {
       if (fx.shapes < 1 || fx.dim < 1)
@@ -142,12 +188,48 @@ Fixture readFixture(const std::string &path) {
           fx.basis.directions.push_back(toDouble(v));
       }
       haveDirections = true;
+    } else if (key == "alpha_shapes") {
+      fx.hasAlphaBasis = true;
+      fx.alphaBasis.particles = 4;
+      fx.alphaBasis.dim = 3;
+      fx.alphaBasis.shapes = toInt(t.at(1));
+    } else if (key == "alpha_widths") {
+      if (!fx.hasAlphaBasis || fx.alphaBasis.shapes < 1)
+        throw std::runtime_error("alpha_widths before alpha_shapes: " + path);
+      fx.alphaBasis.widths.clear();
+      for (int i = 0; i < fx.alphaBasis.shapes; ++i) {
+        next("alpha width row");
+        const auto row = tokens(line);
+        if ((int)row.size() != 9)
+          throw std::runtime_error("alpha width row size mismatch: " + path);
+        for (const auto &v : row)
+          fx.alphaBasis.widths.push_back(toDouble(v));
+      }
+      haveAlphaWidths = true;
+    } else if (key == "alpha_directions") {
+      if (!fx.hasAlphaBasis || fx.alphaBasis.shapes < 1)
+        throw std::runtime_error("alpha_directions before alpha_shapes: " +
+                                 path);
+      fx.alphaBasis.directions.clear();
+      for (int i = 0; i < fx.alphaBasis.shapes; ++i) {
+        next("alpha direction row");
+        const auto row = tokens(line);
+        if ((int)row.size() != 3)
+          throw std::runtime_error("alpha direction row size mismatch: " +
+                                   path);
+        for (const auto &v : row)
+          fx.alphaBasis.directions.push_back(toDouble(v));
+      }
+      haveAlphaDirections = true;
     } else {
       throw std::runtime_error("unknown fixture key '" + key + "': " + path);
     }
   }
-  if (fx.particles < 2 || fx.shapes < 1 || !haveWidths || !haveDirections)
+  if (!haveSystem || !haveForce || !haveKernelForce || fx.particles < 2 ||
+      fx.shapes < 1 || !haveWidths || !haveDirections)
     throw std::runtime_error("incomplete fixture: " + path);
+  if (fx.hasAlphaBasis && (!haveAlphaWidths || !haveAlphaDirections))
+    throw std::runtime_error("incomplete alpha basis: " + path);
   return fx;
 }
 
