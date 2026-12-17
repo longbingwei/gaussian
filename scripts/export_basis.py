@@ -10,11 +10,12 @@ Run from the repository root with the package importable:
 The small hand-checkable cases are committed. --large adds the deuteron
 cases (default forces, trap scan, spin-local 3S1/1S0, calibrated local
 forces and seeded edge cases), triton/alpha SU(4) defaults, free trapped
-triton/alpha, the reduced n-alpha configuration, the default A=6 basis
-and the free A=6 oscillator case. --heavy writes the A=6 902/1102-shape
-scans and the default n-alpha basis. The text format (schema v2) is
-documented in cpp/include/gausscode/Fixture.h: header keys and
-shortest-round-trip floats; the expected rows come from the Python
+triton/alpha, the spin-local triton/alpha (X/R widths of trial_shapes)
+and their free cases, the reduced n-alpha configuration, the default A=6
+basis and the free A=6 oscillator case. --heavy writes the A=6
+902/1102-shape scans and the default n-alpha basis. The text format
+(schema v2) is documented in cpp/include/gausscode/Fixture.h: header keys
+and shortest-round-trip floats; the expected rows come from the Python
 reference path (solve_nucleus, solve_nalpha, solve_a6).
 """
 import argparse
@@ -34,6 +35,7 @@ from fewbody_cg.basis import (  # noqa: E402
 from fewbody_cg.model import geometry  # noqa: E402
 from fewbody_cg.solver import (  # noqa: E402
     CUTOFF, cluster_core, level_grid, spatial_matrices, spatial_operators)
+from fewbody_cg.spin_local import trial_shapes  # noqa: E402
 from fewbody_cg.symmetry import spatial_permutations  # noqa: E402
 
 DEFORMED_GRID = (.1, .35, .9, 1.8, 3.5, 7., 14., 26., 48.)
@@ -253,6 +255,30 @@ def nucleus_cases(out):
         print(f"wrote {out / name} ({len(rows)} rows)")
 
 
+def spin_cases(out):
+    """Spin-local A=3,4 fixtures: widths are the X/R trial shapes of
+    spin_local.trial_shapes (replayed; the Sobol stream stays Python)."""
+    def emit(name, particles, force, shapes, traps):
+        widths = trial_shapes(particles, force, shapes, 38603)
+        rows = [row_dict(r) for r in solve_nucleus(
+            particles, traps, force, shapes=shapes)]
+        basis = (widths, np.zeros((shapes, particles - 1)))
+        system = "triton" if particles == 3 else "alpha"
+        write_fixture(out / name, system=system, particles=particles,
+                      channel="0", force=force, kernel_force=force, basis=basis,
+                      traps=traps, levels=1, cutoff=CUTOFF,
+                      diagonal_floor=2e-8, expected_rows=rows,
+                      perm_weights=perm_weights(particles))
+        print(f"wrote {out / name} ({len(rows)} rows)")
+
+    force = Interaction("spin-local")
+    emit("triton_spin_local.txt", 3, force, 320, (0.0,))
+    emit("alpha_spin_local.txt", 4, force, 420, (0.0,))
+    free = Interaction("spin-local", strength_mev=0.0, spin_mev=0.0)
+    emit("triton_spin_free.txt", 3, free, 100, (12.0,))
+    emit("alpha_spin_free.txt", 4, free, 100, (12.0,))
+
+
 def nalpha_cases(out, name, traps, alpha_shapes, core_shapes, compact_shapes,
                  relative_widths):
     force = Interaction("separable")
@@ -296,6 +322,7 @@ def a6_cases(out, name, force, traps, levels, alpha_shapes, core_shapes,
 def large_cases(out):
     deuteron_cases(out)
     nucleus_cases(out)
+    spin_cases(out)
     nalpha_cases(out, "nalpha_reduced.txt", (0.25, 0.5), 250, 16, 250, 22)
     a6_scan = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0)
     a6_cases(out, "a6_default.txt", Interaction("separable"), a6_scan, 2, 620,

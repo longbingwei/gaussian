@@ -98,12 +98,14 @@ two-body nuclear force.
 | `cli.py` | argparse CLI, `write_levels` CSV output |
 | `tests/test_solver.py` | 15 reference tests (`testing.md`) |
 
-The native replay tree `cpp/` ports the SU(4) path for A=2..6 (plan
-phases P0/P1; `../README.md` "Native build (P1b)"), including the [41] and
-[42] weights and the A=6 valence-exchange reduction (`cpp/src/Symmetry.cpp`)
-and the A=5 L=1 (P) channel. It calls `kernels.cpp` through
-`cpp/src/Kernel.cpp`, so the buffer layout at the top of `kernels.cpp` has
-two consumers during coexistence: `backend.py` with
+The native replay tree `cpp/` ports the SU(4) path for A=2..6 and the
+spin-local A=3,4 path (plan phases P0/P1; `../README.md` "Native build
+(P1)"), including the [41] and [42] weights and the A=6 valence-exchange
+reduction (`cpp/src/Symmetry.cpp`), the A=5 L=1 (P) channel, and the
+spin-isospin assembly with the triton proton insertion
+(`cpp/src/Internal.cpp`, `cpp/src/SpinLocal.cpp`). It calls `kernels.cpp`
+through `cpp/src/Kernel.cpp`, so the buffer layout at the top of
+`kernels.cpp` has two consumers during coexistence: `backend.py` with
 `solver.spatial_matrices`, and `gausscode::spatialMatrices`.
 
 ## 4. The calculation pipeline
@@ -287,10 +289,11 @@ the same machine (best of 5; Python with BLAS threads 1, native from
 | total | 6.0 ms | ~10 ms |
 | peak RSS | ~100 MB (with NumPy/SciPy) | ~10 MB |
 
-Native replay (P1b, 2026-12-18): triton 15 ms assembly + 27 ms metric
+Native replay (P1, 2026-12-18): triton 15 ms assembly + 27 ms metric
 (peak RSS 26 MB); alpha 89 + 136 ms (123 MB); reduced n-alpha 2.1 s
 assembly (367 MB); a6 default basis 2.7 s assembly (785 MB, dominated by
-the kernel's precomputed projected spectators).
+the kernel's precomputed projected spectators); triton spin-local 0.22 s
++ 0.45 s (331 MB); alpha spin-local 1.1 s + 1.0 s (450 MB).
 
 - The C++ kernel still dominates the SU(4) runs (cost n^2 A! d^2);
   serial macOS kernel times were n-alpha 36.6 s and a6 23.8 s before

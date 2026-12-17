@@ -43,7 +43,7 @@ benchmarks at 1e-5 MeV. Isolated checks:
 The oscillator command should give `energy_mev` ≈ 19,
 `alpha_energy_mev` ≈ 9, and `relative_energy_mev` ≈ 10.
 
-## Native build and tests (P1b)
+## Native build and tests (P1)
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
           -DPython3_EXECUTABLE=/path/to/python-with-deps
@@ -63,26 +63,33 @@ CTest runs:
 - `TestSymmetry` — [41]/[42] weights, the [42] rank-one projector on the
   15 pairs and its incidence annihilation, the A=6 valence-exchange ket
   lists (360 vs 720 entries) and reduced versus full slots.
+- `TestSpinLocal` — the coupled spin/isospin algebra (`INTERNAL`
+  orthogonal, Σ σ_i·σ_j = −3/−6, orthogonal permutation actions), the
+  closed-form inverse/determinant against Cholesky, and the single-shape
+  trapped ground state (rank 1, E = 1.5 (A−1) h0 exactly).
 - `TestRadialReference` — the finite-difference radial equation and the
   separable resolvent root; with the generated fixtures it also compares
   the native deuteron levels with those references.
 - `TestReplayParity` — replay of every fixture in `cpp/tests/fixtures`
-  and `build/fixtures` for deuteron, triton, alpha, n-alpha and a6
-  (expected rows written by the Python path), the permutation weights,
-  the primitive-space round trip `c = C z` and the validation errors.
+  and `build/fixtures` for deuteron, triton, alpha, n-alpha and a6,
+  including the spin-local triton/alpha (expected rows written by the
+  Python path), the permutation weights, the primitive-space round trip
+  `c = C z`, the spin-local benchmarks and the validation errors.
 - `TestCli` — the binary on fixtures; with the generated fixtures it
-  compares all six rows of `examples/deuteron.csv`, the four SU(4) rows of
-  `charge_radii.csv`, the 12 default-basis rows of `a6_convergence.csv`
-  (rows 13–36 under the heavy label), the n-alpha channels and the error
-  exits.
+  compares all six rows of `examples/deuteron.csv`, all six rows of
+  `charge_radii.csv` (SU(4) and spin-local), the 12 default-basis rows of
+  `a6_convergence.csv` (rows 13–36 under the heavy label), the n-alpha
+  channels and the error exits.
 - `ExportFixtures` — `scripts/export_basis.py --large`, a CTest fixture
   setup that runs only when the Python package dependencies are
   importable. It writes the default set into `build/fixtures`: the
   deuteron cases (default forces, trap scan, spin-local 3S1/1S0,
   calibrated local forces, seeded edge cases), triton/alpha SU(4)
-  defaults, free trapped triton/alpha, the reduced n-alpha configuration,
-  the default A=6 basis and the free A=6 oscillator case. Without it the
-  replay tests still run on the in-tree small fixtures.
+  defaults, free trapped triton/alpha, the spin-local triton/alpha
+  (320/420 trial shapes with the Python Sobol widths) and their free
+  cases, the reduced n-alpha configuration, the default A=6 basis and the
+  free A=6 oscillator case. Without it the replay tests still run on the
+  in-tree small fixtures.
 - Label `heavy`: `ExportHeavyFixtures` writes the A=6 902/1102-shape scans
   and the default n-alpha basis into `build/fixtures/heavy`;
   `TestReplayHeavy` and `TestCliHeavy` replay them. Plain `ctest` runs all
@@ -110,9 +117,14 @@ therefore depends on the level energy:
 - `alpha_energy_mev` uses the same rule keyed on its own value and
   `relative_energy_mev` on the sign of the relative energy;
 - near-degenerate rows (same trap and channel, energies within 1e-7
-  relative) are compared by the invariant subspace sums of E and r^2.
+  relative) are compared by the invariant subspace sums of E and r^2;
+- a rank difference is accepted only when every disputed normalized
+  overlap eigenvalue lies within 10% of the cutoff, and is printed. The
+  triton spin-local row sits on the cutoff (eigenvalues 0.953, 0.964 and
+  1.063 times the cutoff): rank 368 with this build, 370 in the committed
+  `charge_radii.csv`; energies and radii agree to 5e-13 either way.
 
-Measured native minus Python on the default fixtures (48 rows):
+Measured native minus Python on the default fixtures (52 rows):
 
 | rows | max abs dE (MeV) | max abs dr (fm) | other (MeV) |
 |---|---:|---:|---|
@@ -124,12 +136,16 @@ Measured native minus Python on the default fixtures (48 rows):
 | triton local/separable, alpha local/separable (4 rows) | 1.2e-11 | 4.9e-12 | |
 | n-alpha reduced (4 rows) | 6.0e-11 | 4.6e-10 | alpha 2.0e-13, relative 6.0e-11 |
 | a6 default basis (12 rows, six traps) | 3.5e-9 | 5.4e-10 | alpha 9.9e-13, relative 3.5e-9 |
+| triton spin-local (320 X/R shapes) | 0.0 | 4.7e-13 | rank 368 |
+| alpha spin-local (420 X/R shapes) | 2.0e-13 | 2.6e-14 | rank 985 |
 
 Free-trapped cases: triton 36.0000001 MeV, alpha 54.0000018 MeV; the free
 A=6 oscillator at h0 = 2 MeV gives 19.0000009, 9.0000000 and relative
 10.0000009 MeV; the reduced n-alpha relative levels are 0.43284, 0.49792,
 0.91593 and 0.70989 MeV (Python benchmark values 0.43252, 0.49747,
-0.91563, 0.70929 within 0.007).
+0.91563, 0.70929 within 0.007). Spin-local benchmarks: triton −8.921535
+MeV, r_pp 1.668270, r_ch 1.814431; alpha −31.419818 MeV; free spin-local
+triton/alpha 36.0000000 / 54.0000000 MeV.
 
 The deuteron separable row agrees to 4e-14 MeV and 3e-11 fm, the local
 default row to 1.3e-12 MeV and 7.6e-10 fm (both well inside the bound
@@ -138,10 +154,13 @@ metric map 6 ms, Ritz 0.08 ms, peak RSS ~10 MB). Native replay timings:
 triton 15 ms assembly + 27 ms metric, alpha 89 + 136 ms, reduced n-alpha
 2.1 s assembly (peak RSS ~370 MB), a6 default basis 2.7 s assembly
 (peak RSS ~785 MB; the kernel's projected-array precomputation dominates
-the memory). The Python phases of the default separable deuteron case on
-this machine (best of 5, BLAS threads 1) are reported next to the
-platform table in `solver.md`. Heavy-set rows (A=6 902/1102 shapes) were
-verified with `ctest -L heavy`.
+the memory), triton spin-local 0.22 s + 0.45 s (331 MB), alpha spin-local
+1.1 s + 1.0 s (450 MB). The Python phases of the default separable
+deuteron case on this machine (best of 5, BLAS threads 1) are reported
+next to the platform table in `solver.md`. Heavy-set rows (A=6
+902/1102 shapes) were verified with `ctest -L heavy`.
+
+
 
 ## Reference data
 
@@ -203,9 +222,9 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17; Python 3.14, NumPy
 | `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
 | `scripts/check_examples.py` (14 CLI runs + comparison) | 44 s (deuteron 5 s, charge radii 9 s, a6 30 s) |
-| native CTest default set (`-LE heavy`, 7 tests) | ~30 s (fixture export 9 s, replay 7 s, CLI 10 s) |
+| native CTest default set (`-LE heavy`, 8 tests) | ~40 s (fixture export 14 s, replay 10 s, CLI 13 s) |
 | native CTest heavy label (`-L heavy`, 3 tests + setup) | ~2.5 min (export 50 s, replay 50 s, CLI 40 s) |
-| native replay: deuteron 10 ms; triton 46 ms; alpha 0.25 s; reduced n-alpha 2.4 s; a6 default 3.0 s | peak RSS 10 / 26 / 123 / 367 / 785 MB |
+| native replay: deuteron 10 ms; triton 46 ms; alpha 0.25 s; reduced n-alpha 2.4 s; a6 default 3.0 s; triton spin-local 0.7 s; alpha spin-local 2.3 s | peak RSS 10 / 26 / 123 / 367 / 785 / 331 / 450 MB |
 | reference-data regeneration, all three files | ≈ 55 s (deuteron ≈ 5 s; charge radii ≈ 10 s; a6 412/902/1102 scans ≈ 5/12/20 s) |
 
 Numbers fluctuate by ~15% between runs on this laptop. The separable

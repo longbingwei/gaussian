@@ -33,12 +33,11 @@ the end.
 
 Phases P0–P10 of the audited plan. Read the plan and its audit
 (`docs/archive/`) before starting any item; every audit finding in
-"Findings that affect results" is a gate for its phase. P0 is closed
-(R09, R10).
+"Findings that affect results" is a gate for its phase. P0 and P1 are
+closed (R09, R10, R12).
 
 | id | item | status | details |
 |---|---|---|---|
-| O16 | P1: native dense C++ core and CLI (geometry, basis, symmetry, metric map C = F S D U, state, observables, CSV). P1a (A=2) and P1b (A=3–6 SU(4) replay) landed and audited: CMake tree `cpp/`, `gausscode deuteron|triton|alpha|n-alpha|a6 --basis`, [41]/[42] weights and valence-exchange ket lists, L=1 P channel, A=6 primitive scaling, cluster alpha reference, fixture schema v2 with default and heavy fixture sets, 7 default CTest targets + heavy label; replay acceptance in `docs/testing.md`. Next P1c: spin-local A=3,4 (internal space, signed permutations, trial shapes, Sobol inputs, proton insertion) | active | plan sec. 3 P1; `cpp/include/gausscode/`; `docs/testing.md` "Native build and tests" |
 | O17 | P2: iterative solves (restarted Lanczos), streamed/rectangular blocks, memory budget and overflow-guarded indices | open | plan sec. 4 |
 | O18 | P3: Gaussian 2NF/3NF/4NF separable projectors for b=2,3,4 (normalization per audit finding 3) | open | plan sec. 5; audit finding 3 |
 | O19 | P4a: generic NN partial-wave adapter and angular quadrature; producer fdv2/nn2b (plan sec. 13) | open | plan sec. 6 P4a + sec. 13; audit finding 4 |
@@ -65,11 +64,12 @@ Phases P0–P10 of the audited plan. Read the plan and its audit
 | R09 | P0: `scripts/check_examples.py` reference-data check tool (closes O01) and macOS baseline capture | working tree, 2026-12-17 |
 | R10 | P0/P1a: A=2 replay fixtures (`scripts/export_basis.py`, in-tree small fixtures, generated default/calibrated/edge cases), Python/native profiling baseline, native CMake library/CLI and 6 CTest tests with the testing.md replay rule (audit follow-up 2026-12-18); O15 closed, A=3–6 fixtures stay in O16 | working tree, 2026-12-17/18 |
 | R11 | P1b: A=3–6 SU(4) native replay — Symmetry [41]/[42] weights and A=6 valence-exchange reduction, `solveNucleus` A=2..4, `solveNalpha`/`solveA6` with alpha reference grounds, `RetainedState` export, fixture schema v2, default 48 rows within rule (triton 2.8e-13 MeV, alpha 1.2e-11, n-alpha 6.0e-11, a6 3.5e-9 MeV), heavy a6 902/1102 and default n-alpha under CTest label `heavy` | working tree, 2026-12-18 |
+| R12 | P1c and P1 complete: spin-local A=3,4 native replay — coupled spin/isospin algebra and `buildSpinMatrices`, triton proton insertion, X/R trial shapes replayed from fixtures, `TestSpinLocal` (algebra, inverse, single-shape trap exact), spin-local replay to ≤ 5e-13 (triton rank 368 here / 370 committed through the 10%-of-cutoff rule), all six `charge_radii.csv` rows in `TestCli`; five CLI commands and the P1 exit tests done (O16 resolved) | working tree, 2026-12-18 |
 
 ## Planned order
 
-1. O16 P1: P1c spin-local A=3,4, then P2 iterative solves.
-2. O18 P3 projectors, O19 P4a NN adapter, O20 P4b internal space, O21 P5 operators,
+1. O17 P2 iterative solves and memory, then O18 P3 projectors.
+2. O19 P4a NN adapter, O20 P4b internal space, O21 P5 operators,
    O22 P6 PT engine, O24 P8 SVM, O26 P10 calibration (audit gates apply first).
 3. O09 A=5 seed factors, O02 kernel remaining ideas.
 4. O03–O06, O23, O25 parked items last.

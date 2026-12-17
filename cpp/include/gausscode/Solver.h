@@ -80,8 +80,11 @@ struct RetainedState {
   std::vector<double> c; // physical coefficients (input shapes)
 };
 
-// Dense nucleus solver A=2..4 (deuteron, triton, alpha; L=0 SU(4)).
-// Traps are hbar*omega0 values in MeV; channel labels the rows.
+// Dense nucleus solver A=2..4 (deuteron, triton, alpha; L=0).
+// Traps are hbar*omega0 values in MeV; channel labels the rows. A=3,4
+// with a spin-local force select the spin-isospin assembly of
+// spin_local.build_matrices (X/R widths); the deuteron spin-local
+// channels use the central combinations as local forces.
 SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          const Interaction &force, const Basis &basis,
                          int levels, double cutoff,

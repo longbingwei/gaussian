@@ -68,6 +68,8 @@ endif()
 add_library(gausscode_core STATIC
   cpp/src/Interaction.cpp
   cpp/src/Geometry.cpp
+  cpp/src/Internal.cpp
+  cpp/src/SpinLocal.cpp
   cpp/src/Symmetry.cpp
   cpp/src/Kernel.cpp
   cpp/src/MetricMap.cpp
@@ -99,6 +101,7 @@ endfunction()
 gausscode_add_test(TestKernel)
 gausscode_add_test(TestMetricMap)
 gausscode_add_test(TestSymmetry)
+gausscode_add_test(TestSpinLocal)
 gausscode_add_test(TestRadialReference)
 gausscode_add_test(TestReplayParity)
 gausscode_add_test(TestCli)

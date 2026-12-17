@@ -146,13 +146,13 @@ trapped \(A=6\) basis and the convergence studies are described in
 Each function returns a list of immutable `Level` records. See
 [`Level`](fewbody_cg/solver.py) for the result schema used by the Python and CSV interfaces.
 
-## Native build (P1b)
+## Native build (P1)
 
 A C++17 library and CLI (plan `docs/archive/CG_CPP_Plan.md`, phases P0/P1)
-reproduce the dense deuteron, triton, alpha, n-alpha and a6 calculations on
-saved basis fixtures. It links LAPACKE/CBLAS (MacPorts `lapack +openblas`
-on macOS, `-llapacke -lopenblas` on Linux) and compiles
-`fewbody_cg/kernels.cpp` unchanged.
+reproduce the dense deuteron, triton, alpha (SU(4) and spin-local), n-alpha
+and a6 calculations on saved basis fixtures. It links LAPACKE/CBLAS
+(MacPorts `lapack +openblas` on macOS, `-llapacke -lopenblas` on Linux) and
+compiles `fewbody_cg/kernels.cpp` unchanged.
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --parallel
@@ -164,7 +164,7 @@ on macOS, `-llapacke -lopenblas` on Linux) and compiles
 Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
 `--channel S|P|both`) and `a6`; options `--basis FILE`, `--omega0 MW ...`,
 `--levels N`, `--cutoff C`, `--csv PATH`, `--profile`. The default CTest
-set takes about 30 s; the heavy scan fixtures (A=6 at 902 and 1102 shapes,
+set takes about 40 s; the heavy scan fixtures (A=6 at 902 and 1102 shapes,
 default n-alpha) run under the CTest label `heavy` (~2.5 min).
 
 Options: `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; libomp on macOS) and
@@ -179,7 +179,7 @@ package (needs NumPy, SciPy and threadpoolctl; pass
 ## Layout
 
     fewbody_cg/   solver package: Python modules and the C++17 kernel
-    cpp/          native C++17 library, CLI and tests (P1b: A=2..6 replay)
+    cpp/          native C++17 library, CLI and tests (P1: replay A=2..6, spin-local)
     tests/        unittest reference checks
     examples/     committed reference CSV rows and their commands
     scripts/      check_examples.py and export_basis.py (test-only tools)

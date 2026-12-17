@@ -10,6 +10,7 @@
 
 #include "gausscode/Geometry.h"
 #include "gausscode/Observables.h"
+#include "gausscode/SpinLocal.h"
 #include "gausscode/Symmetry.h"
 
 namespace gausscode {
@@ -76,8 +77,40 @@ struct Problem {
   int ell{0};
   MetricMap map;
   std::vector<double> kinetic, potential, rho; // canonical rank x rank
-  PrimitiveOperators primitive;                // kept when states requested
+  std::vector<double> proton; // canonical proton insertion (A=3 spin-local)
+  bool hasProton{false};
+  PrimitiveOperators primitive; // kept when states requested
 };
+
+Problem canonicalProblem(int particles, const PrimitiveOperators &ops,
+                         const std::vector<double> *proton, int ell,
+                         double cutoff, double diagonalFloor,
+                         const std::vector<double> *primitiveScale,
+                         bool keepPrimitive, SolveTimings &tm) {
+  const auto t2 = Clock::now();
+  std::vector<std::vector<double>> operands = {ops.kinetic, ops.potential,
+                                               ops.rho};
+  if (proton)
+    operands.push_back(*proton);
+  CanonicalResult can =
+      canonicalize(ops.norm, operands, cutoff, diagonalFloor, primitiveScale);
+  const auto t3 = Clock::now();
+  tm.metricMs += elapsedMs(t2, t3);
+  Problem p;
+  p.particles = particles;
+  p.ell = ell;
+  p.map = std::move(can.map);
+  p.kinetic = std::move(can.operators[0]);
+  p.potential = std::move(can.operators[1]);
+  p.rho = std::move(can.operators[2]);
+  if (proton) {
+    p.proton = std::move(can.operators[3]);
+    p.hasProton = true;
+  }
+  if (keepPrimitive)
+    p.primitive = ops;
+  return p;
+}
 
 Problem buildProblem(int particles, const Basis &basis,
                      const Interaction &force, int ell, double cutoff,
@@ -89,23 +122,45 @@ Problem buildProblem(int particles, const Basis &basis,
   const auto t1 = Clock::now();
   const PrimitiveOperators ops = spatialOperators(slots, force, ell);
   const auto t2 = Clock::now();
-  CanonicalResult can =
-      canonicalize(ops.norm, {ops.kinetic, ops.potential, ops.rho}, cutoff,
-                   diagonalFloor, primitiveScale);
-  const auto t3 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
-  tm.metricMs += elapsedMs(t2, t3);
-  Problem p;
-  p.particles = particles;
-  p.ell = ell;
-  p.map = std::move(can.map);
-  p.kinetic = std::move(can.operators[0]);
-  p.potential = std::move(can.operators[1]);
-  p.rho = std::move(can.operators[2]);
-  if (keepPrimitive)
-    p.primitive = ops;
-  return p;
+  return canonicalProblem(particles, ops, nullptr, ell, cutoff, diagonalFloor,
+                          primitiveScale, keepPrimitive, tm);
+}
+
+// Spin-local A=3,4 path (spin_local.build_matrices and
+// solver.spin_operators): X/R units are restored with K/R^2 for T and R^2
+// for rho^2 and the triton proton insertion ([eq:spin-units]).
+Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
+                    double cutoff, double diagonalFloor, bool keepPrimitive,
+                    SolveTimings &tm) {
+  const auto t0 = Clock::now();
+  const SpinMatrices m = buildSpinMatrices(particles, basis);
+  const auto t1 = Clock::now();
+  const double r2 = force.rangeFm * force.rangeFm;
+  const size_t size = m.overlap.size();
+  PrimitiveOperators ops;
+  ops.norm = m.overlap;
+  ops.kinetic.resize(size);
+  ops.potential.resize(size);
+  ops.rho.resize(size);
+  for (size_t k = 0; k < size; ++k) {
+    ops.kinetic[k] = kK / r2 * m.kinetic[k];
+    ops.rho[k] = r2 * m.rho[k];
+    ops.potential[k] =
+        force.strengthMev * m.central[k] + force.spinMev * m.spin[k];
+  }
+  std::vector<double> proton;
+  if (particles == 3) {
+    proton.resize(size);
+    for (size_t k = 0; k < size; ++k)
+      proton[k] = r2 * m.proton[k];
+  }
+  const auto t2 = Clock::now();
+  tm.assemblyMs += elapsedMs(t0, t1);
+  tm.operatorsMs += elapsedMs(t1, t2);
+  return canonicalProblem(particles, ops, particles == 3 ? &proton : nullptr, 0,
+                          cutoff, diagonalFloor, nullptr, keepPrimitive, tm);
 }
 
 // Solve the retained Hamiltonian T + V + h0^2 rho^2/(2K) for each trap
@@ -143,6 +198,17 @@ void projectProblem(const Problem &p, const std::string &system,
         r2 += z[a] * s;
       }
       r2 /= A;
+      double p2 = r2;
+      if (p.hasProton) {
+        double val = 0.0;
+        for (int a = 0; a < rank; ++a) {
+          double s = 0.0;
+          for (int b = 0; b < rank; ++b)
+            s += p.proton[(size_t)a * rank + b] * z[b];
+          val += z[a] * s;
+        }
+        p2 = val;
+      }
       LevelRow row;
       row.system = system;
       row.channel = channel;
@@ -154,7 +220,7 @@ void projectProblem(const Problem &p, const std::string &system,
       row.matterRadiusFm = std::sqrt(std::max(0.0, r2));
       if (A <= 4) {
         const int protons = A == 4 ? 2 : 1;
-        const double pp = std::sqrt(std::max(0.0, r2));
+        const double pp = std::sqrt(std::max(0.0, p2));
         row.pointProtonRadiusFm = pp;
         row.chargeRadiusFm = oneBodyChargeRadius(pp, protons, A - protons);
       }
@@ -377,9 +443,18 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
   validateTraps(traps, levels, cutoff);
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
-  const Problem p =
-      buildProblem(particles, basis, force, 0, cutoff, diagonalFloor,
-                   primitiveScale, states != nullptr, tm);
+  Problem p;
+  if (force.kind == "spin-local") {
+    if (particles < 3)
+      throw std::invalid_argument(
+          "The spin-local solver supports A=3,4; the deuteron uses the "
+          "central combinations");
+    p = spinProblem(particles, basis, force, cutoff, diagonalFloor,
+                    states != nullptr, tm);
+  } else {
+    p = buildProblem(particles, basis, force, 0, cutoff, diagonalFloor,
+                     primitiveScale, states != nullptr, tm);
+  }
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +
                                 " levels requested but the retained rank is " +

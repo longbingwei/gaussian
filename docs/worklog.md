@@ -1,3 +1,35 @@
+# 2026-12-18: P1c spin-local A=3,4 (P1 complete)
+
+- `Internal.h/.cpp`: coupled spin/isospin basis of [eq:internal-basis],
+  permutation actions U_p, sigma_i.sigma_j = 2P_ij - I, signed 4x4 actions
+  sgn(p) kron(U_p,U_p) and the INTERNAL change of basis.
+- `SpinLocal.h/.cpp`: `buildSpinMatrices(A, basis)` port of
+  `spin_local.build_matrices` (X/R widths, 4n x 4n overlap, kinetic, rho,
+  central, spin and the triton proton insertion) and the closed-form
+  2x2/3x3 `inverseDeterminant`.
+- `Solver.cpp`: `solveNucleus` dispatches on `force.kind == "spin-local"`
+  for A=3,4 (K/R^2, R^2 units, floor from the fixture); the proton
+  insertion is the fourth canonical operand and supplies the triton
+  point-proton radius.
+- Fixtures (schema v2): `widths` hold the X/R trial shapes of
+  `trial_shapes` (Sobol stays Python, replay decision); new default
+  fixtures `triton_spin_local` (320), `alpha_spin_local` (420),
+  `triton_spin_free`/`alpha_spin_free` (100, zero force).
+- Tests: new `TestSpinLocal` (INTERNAL orthogonal, sum sigma_p = -3/-6,
+  orthogonal permutation actions, inverse/determinant vs Cholesky,
+  single-shape free trap rank 1 with E = 1.5(A-1)h0 exactly, A=2
+  spin-local rejected); `TestReplayParity` adds the spin fixtures with
+  the cutoff-neighbourhood rank rule (10% of cutoff), benchmarks
+  (-8.92153 / -31.41982 MeV; triton r_pp 1.66827026, r_ch 1.81443065) and
+  the free-trap levels; `TestCli` compares all six charge_radii.csv rows
+  (rank crossing allowed on the triton spin-local row only).
+- Results: spin-local parity <= 4.7e-13 MeV/fm (triton E -8.9215347755,
+  rank 368 here vs 370 committed; alpha E -31.4198183037, rank 985);
+  cutoff neighborhood 0.953/0.964/1.063 x cutoff, matching audit.md.
+- Docs: README "Native build (P1)", testing.md native acceptance/tables,
+  solver.md, open-items (O16 resolved as R12; P2 next), note appendix
+  native sites (PDF recompiled).
+
 # 2026-12-18: P1b A=3–6 SU(4) replay
 
 - Symmetry: `spatialWeights` for [41] (A=5) and [42] (A=6) with the
