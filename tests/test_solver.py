@@ -6,9 +6,10 @@ import numpy as np
 from scipy.linalg import eigh_tridiagonal
 
 from fewbody_cg import Interaction, solve_a6, solve_nucleus, solve_nalpha
+from fewbody_cg.basis import a6_basis
 from fewbody_cg.model import K, geometry
 from fewbody_cg.observables import one_body_charge_radius
-from fewbody_cg.solver import spatial_matrices
+from fewbody_cg.solver import permutation_lists, spatial_matrices
 from fewbody_cg.spin_local import inverse_determinant
 from fewbody_cg.symmetry import spatial_permutations
 
@@ -231,6 +232,26 @@ class GaussianChecks(unittest.TestCase):
                 expected += weights @ (amplitude*np.linalg.det(matrix)**-1.5)
             actual = spatial_matrices(6,basis,force)[2,0,0]
             self.assertAlmostEqual(actual,expected,places=10)
+
+    def test_six_body_valence_exchange(self):
+        # CG_FewBody [eq:valence-exchange]: reduced permutation lists for
+        # A=6 shapes invariant under the valence exchange match the full sum.
+        core = np.array([.3*np.eye(3),np.diag([.35,.25,.3])])
+        basis = a6_basis(core,(.5,1.),2,4,1669,Interaction())
+        offsets, entries, _ = permutation_lists(6,basis[0])
+        counts = np.diff(offsets)
+        # 4 oscillator seeds + 2*2^2 cluster products are invariant (360);
+        # the 4 general compact shapes keep all 720 permutations.
+        self.assertEqual(int(np.sum(counts==360)),12)
+        self.assertEqual(int(np.sum(counts==720)),4)
+        self.assertEqual(len(entries),int(offsets[-1]))
+        for force in (Interaction(),Interaction("local")):
+            full = spatial_matrices(6,basis,force,reduce_permutations=False)
+            reduced = spatial_matrices(6,basis,force)
+            # Doubled weights vs. paired terms differ by summation-order
+            # rounding only (measured <= 4e-11 relative).
+            for a,b in zip(full,reduced,strict=True):
+                np.testing.assert_allclose(b,a,rtol=1e-9,atol=1e-12)
 
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):

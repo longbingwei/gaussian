@@ -1,17 +1,24 @@
 // SU(4) Gaussian matrix elements in orthonormal Jacobi coordinates.
 // Formulas: docs/CG_FewBody.tex [eq:scalar], [eq:linear], [eq:pair],
-// [eq:local-pair] and [eq:two-body-kernels].
+// [eq:local-pair], [eq:valence-exchange] and [eq:two-body-kernels].
 //
 // Storage contract (row-major buffers from solver.spatial_matrices):
-//   shapes[n][nperm][d][d]   ket widths O_p^T B O_p (p=0 is identity)
-//   vectors[n][nperm][d]     ket directions O_p^T v
-//   weights[nperm]           w_p multiplies <bra i | O | ket (j, p)>
+//   offsets[n+1]             ket j owns entries offsets[j]..offsets[j+1]-1;
+//                            the first entry of every list is the identity
+//                            (the unpermuted bra)
+//   shapes[offsets[n]][d][d] ket widths O_p^T B O_p per stored entry
+//   vectors[offsets[n]][d]   ket directions O_p^T v per stored entry
+//   weights[offsets[n]]      weight per stored entry (already summed over
+//                            identified permutations, [eq:valence-exchange])
 //   pairFrames[npair][d][d]  row d-1 is n_ij^T; rows 0..d-2 span the
 //                            spectators of [eq:pair]
 // We sum one relative permutation because the operators commute with the
 // spatial projector [eq:permutation-action]. The bra i is always the
 // unpermuted primitive; only the ket (j, p) is rotated. The weights are
 // invariant under p -> p^-1, so O_p and its transpose give the same sum.
+// At A=6 shapes symmetric under the valence exchange tau=(5 6) store one
+// representative of each pair {p, tau p} with the combined weight
+// [eq:valence-exchange].
 //
 // Output out[n][n][8] holds eight symmetric (n, n) matrices, written in
 // both triangles. Entry k of out[i][j] is
@@ -193,7 +200,7 @@ static void addPair(const SpectatorGaussian<d> &a,
 }
 
 template <int d>
-static void compute(int count, int nperm, const double *shapes,
+static void compute(int count, const int *offsets, const double *shapes,
                     const double *global, const double *weights,
                     const double *pairFrames, double range, bool separable,
                     double *out) {
@@ -202,90 +209,100 @@ static void compute(int count, int nperm, const double *shapes,
   const auto *widths = reinterpret_cast<const Matrix<d> *>(shapes);
   const auto *vectors = reinterpret_cast<const Vector<d> *>(global);
   const auto *frames = reinterpret_cast<const Matrix<d> *>(pairFrames);
+  const int entries = offsets[count];
   std::vector<std::array<SpectatorGaussian<d>, npair>> projected;
   if (separable) {
-    // Precompute a projected primitive for each width, permutation and pair.
+    // Precompute a projected primitive for each stored width entry and pair.
     // The triangular bra-ket loop reuses these single-primitive results.
-    projected.resize(count * nperm);
+    projected.resize(entries);
 #pragma omp parallel for
-    for (int j = 0; j < count * nperm; ++j)
+    for (int j = 0; j < entries; ++j)
       for (int k = 0; k < npair; ++k)
         projected[j][k] =
             projectPair<d>(widths[j], vectors[j], frames[k], formWidth);
   }
 
-// Each worker owns a triangular row and mirrors its matrix elements.
+  // Sweep blocks of ket rows so the spectators of one block stay in cache
+  // while every bra row i >= j0 visits them. The visit order of the (i, j)
+  // pairs changes; each pair's arithmetic does not.
+  const double perKet = (entries / static_cast<double>(count)) * npair *
+                        static_cast<double>(sizeof(SpectatorGaussian<d>));
+  const int blockRows = std::max(1, static_cast<int>(15e6 / perKet));
+  for (int j0 = 0; j0 < count; j0 += blockRows) {
+    const int j1 = std::min(count, j0 + blockRows);
+    // Each worker owns a triangular row and mirrors its matrix elements.
 #pragma omp parallel for schedule(dynamic, 1)
-  for (int i = 0; i < count; ++i) {
-    const auto &a = widths[i * nperm];
-    const auto &u = vectors[i * nperm];
-    for (int j = 0; j <= i; ++j) {
-      // sums[0..3] collect L=0 and sums[4..7] L=1 (d=4 only), as
-      // (overlap, T/K, V/g, rho^2). The interaction slot sums all pairs,
-      // with g denoting the scalar strength.
-      // CG_FewBody [eq:scalar]: N = w_p / det(B_i+B_{j,p})^(3/2),
-      // t = T/(K N) = 3/2 tr(B_i C B_{j,p}), s = rho^2/N = 3 tr(C).
-      std::array<double, 8> sums{};
-      for (int p = 0; p < nperm; ++p) {
-        if (weights[p] == 0.0)
-          continue;
-        const int ketIndex = j * nperm + p;
-        const auto &b = widths[ketIndex];
-        const auto &v = vectors[ketIndex];
-        Matrix<d> sum, cov;
-        for (int k = 0; k < d; ++k)
-          for (int l = 0; l < d; ++l)
-            sum[k][l] = a[k][l] + b[k][l];
-        const double det = invert<d>(sum, cov);
-        const double overlap = weights[p] / (det * std::sqrt(det));
-        double trace = 0, kinetic = 0;
-        for (int k = 0; k < d; ++k) {
-          trace += cov[k][k];
-          kinetic += dot<d>(a[k], multiply<d>(cov, b[k]));
-        }
-        trace *= 3;
-        kinetic *= 1.5;
-        sums[0] += overlap;
-        sums[1] += overlap * kinetic;
-        sums[3] += overlap * trace;
-        Vector<d> cu{}, cv{};
-        double inner = 0.;
-        if constexpr (d == 4) {
-          // CG_FewBody [eq:linear]: Wick contractions of the L=1
-          // factors u.T X_z and v.T X_z.
-          cu = multiply<d>(cov, u);
-          cv = multiply<d>(cov, v);
-          inner = dot<d>(u, cv);
-          sums[4] += overlap * inner;
-          sums[5] += overlap * (kinetic * inner +
-                                dot<d>(multiply<d>(b, cu), multiply<d>(a, cv)));
-          sums[7] += overlap * (trace * inner + 2 * dot<d>(cu, cv));
-        }
-        for (int k = 0; k < npair; ++k) {
-          if (separable) {
-            addPair<d>(projected[i * nperm][k], projected[ketIndex][k],
-                       weights[p], sums[2], sums[6]);
-          } else {
-            // CG_FewBody [eq:local-pair]: the local Gaussian adds
-            // formWidth*n*n.T to the sum width. The determinant lemma
-            // gives the overlap ratio (1 + kappa n^T C n)^(-3/2), and
-            // the rank-one inverse update gives the P contraction in
-            // sums[6] (d=4 only).
-            const auto &n = frames[k][d - 1];
-            const double update =
-                formWidth / (1. + formWidth * dot<d>(n, multiply<d>(cov, n)));
-            const double ratio = update / formWidth;
-            const double norm = overlap * ratio * std::sqrt(ratio);
-            sums[2] += norm;
-            if constexpr (d == 4)
-              sums[6] +=
-                  norm * (inner - update * dot<d>(cu, n) * dot<d>(cv, n));
+    for (int i = j0; i < count; ++i) {
+      const auto &a = widths[offsets[i]];
+      const auto &u = vectors[offsets[i]];
+      for (int j = j0; j <= std::min(i, j1 - 1); ++j) {
+        // sums[0..3] collect L=0 and sums[4..7] L=1 (d=4 only), as
+        // (overlap, T/K, V/g, rho^2). The interaction slot sums all pairs,
+        // with g denoting the scalar strength.
+        // CG_FewBody [eq:scalar]: N = w_p / det(B_i+B_{j,p})^(3/2),
+        // t = T/(K N) = 3/2 tr(B_i C B_{j,p}), s = rho^2/N = 3 tr(C).
+        std::array<double, 8> sums{};
+        for (int p = offsets[j]; p < offsets[j + 1]; ++p) {
+          const double weight = weights[p];
+          if (weight == 0.0)
+            continue;
+          const auto &b = widths[p];
+          const auto &v = vectors[p];
+          Matrix<d> sum, cov;
+          for (int k = 0; k < d; ++k)
+            for (int l = 0; l < d; ++l)
+              sum[k][l] = a[k][l] + b[k][l];
+          const double det = invert<d>(sum, cov);
+          const double overlap = weight / (det * std::sqrt(det));
+          double trace = 0, kinetic = 0;
+          for (int k = 0; k < d; ++k) {
+            trace += cov[k][k];
+            kinetic += dot<d>(a[k], multiply<d>(cov, b[k]));
+          }
+          trace *= 3;
+          kinetic *= 1.5;
+          sums[0] += overlap;
+          sums[1] += overlap * kinetic;
+          sums[3] += overlap * trace;
+          Vector<d> cu{}, cv{};
+          double inner = 0.;
+          if constexpr (d == 4) {
+            // CG_FewBody [eq:linear]: Wick contractions of the L=1
+            // factors u.T X_z and v.T X_z.
+            cu = multiply<d>(cov, u);
+            cv = multiply<d>(cov, v);
+            inner = dot<d>(u, cv);
+            sums[4] += overlap * inner;
+            sums[5] += overlap * (kinetic * inner + dot<d>(multiply<d>(b, cu),
+                                                           multiply<d>(a, cv)));
+            sums[7] += overlap * (trace * inner + 2 * dot<d>(cu, cv));
+          }
+          for (int k = 0; k < npair; ++k) {
+            if (separable) {
+              addPair<d>(projected[offsets[i]][k], projected[p][k], weight,
+                         sums[2], sums[6]);
+            } else {
+              // CG_FewBody [eq:local-pair]: the local Gaussian adds
+              // formWidth*n*n.T to the sum width. The determinant lemma
+              // gives the overlap ratio (1 + kappa n^T C n)^(-3/2), and
+              // the rank-one inverse update gives the P contraction in
+              // sums[6] (d=4 only).
+              const auto &n = frames[k][d - 1];
+              const double update =
+                  formWidth / (1. + formWidth * dot<d>(n, multiply<d>(cov, n)));
+              const double ratio = update / formWidth;
+              const double norm = overlap * ratio * std::sqrt(ratio);
+              sums[2] += norm;
+              if constexpr (d == 4)
+                sums[6] +=
+                    norm * (inner - update * dot<d>(cu, n) * dot<d>(cv, n));
+            }
           }
         }
-      }
-      for (int k = 0; k < 8; ++k) {
-        out[(i * count + j) * 8 + k] = sums[k];
-        out[(j * count + i) * 8 + k] = sums[k];
+        for (int k = 0; k < 8; ++k) {
+          out[(i * count + j) * 8 + k] = sums[k];
+          out[(j * count + i) * 8 + k] = sums[k];
+        }
       }
     }
   }
@@ -295,23 +312,23 @@ static void compute(int count, int nperm, const double *shapes,
 // top of this file. d = A-1 (1..5), count = n, range = R in fm, and
 // separable selects the SU(4) rank-one projector force
 // ([eq:separable-force]) over the local Gaussian ([eq:local-force]).
-extern "C" void make_matrices(int d, int count, int nperm, const double *widths,
-                              const double *vectors, const double *weights,
-                              const double *pairFrames, double range,
-                              int separable, double *out) {
+extern "C" void make_matrices(int d, int count, const int *offsets,
+                              const double *widths, const double *vectors,
+                              const double *weights, const double *pairFrames,
+                              double range, int separable, double *out) {
   if (d == 1)
-    compute<1>(count, nperm, widths, vectors, weights, pairFrames, range,
+    compute<1>(count, offsets, widths, vectors, weights, pairFrames, range,
                separable, out);
   if (d == 2)
-    compute<2>(count, nperm, widths, vectors, weights, pairFrames, range,
+    compute<2>(count, offsets, widths, vectors, weights, pairFrames, range,
                separable, out);
   if (d == 3)
-    compute<3>(count, nperm, widths, vectors, weights, pairFrames, range,
+    compute<3>(count, offsets, widths, vectors, weights, pairFrames, range,
                separable, out);
   if (d == 4)
-    compute<4>(count, nperm, widths, vectors, weights, pairFrames, range,
+    compute<4>(count, offsets, widths, vectors, weights, pairFrames, range,
                separable, out);
   if (d == 5)
-    compute<5>(count, nperm, widths, vectors, weights, pairFrames, range,
+    compute<5>(count, offsets, widths, vectors, weights, pairFrames, range,
                separable, out);
 }

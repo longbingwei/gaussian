@@ -79,6 +79,45 @@ the local working tree, unstaged.
   cites the reference equations. Cross-check: all 34 `eq:` labels
   exist and every one is cited.
 
+## Kernel optimization pass (2026-12-17)
+
+- `kernels.cpp`: blocked ket-row sweeps (target ~15 MB spectators, same
+  per-pair arithmetic; measured 2.3× separable A=6, 1.5× A=5 in the
+  scratch build); per-shape ket permutation lists via `offsets[n+1]`
+  and entry weights; `make_matrices` signature takes `offsets`
+  (int32) instead of `nperm`.
+- `solver.py`: `permutation_lists` detects A=6 shapes invariant under
+  the valence exchange tau=(5 6) (O_tau^T B O_tau = B; 208 of 408
+  default shapes) and keeps one representative per pair with summed
+  weight; transversal uses inverse-permutation order (preimages of 4
+  and 5 — the naive pi(4)<pi(5) criterion collided, fixed). New
+  `reduce_permutations` keyword; `test_six_body_valence_exchange`
+  (reduced vs full <= 4e-11 relative).
+- `backend.py`: `FEWBODY_CG_FLAGS`, `FEWBODY_CG_NATIVE=1` (adds
+  `-march=native`), both in the cache key; ctypes argtypes updated.
+- Note: `eq:valence-exchange` paragraph in sec. a6 + label index row;
+  PDF recompiled (13 pages, no warnings).
+- Docs: README install flags, solver.md sec. 8/9, testing.md run times
+  and reproduction note (a6 spread now 1.0e-8 MeV), register R06,
+  O02 rewritten to remaining ideas.
+- Validation: 15 tests OK (6–8 s OpenMP, 14–15 s serial); clang-format
+  clean; reference CSVs: deuteron byte-identical, charge radii same as
+  before, a6 max |ΔE| 1.0e-8 MeV (ranks identical); regen 55 s.
+
+## Terminology pass on the note (2026-12-17)
+
+- `CG_FewBody.tex`: new Sec. Terminology (glossary table: Jacobi
+  coordinates, hyperradius, width, direction, primitive, shape,
+  projected basis function, spatial projector/Pauli forbidden, pair
+  coordinate/spectators, form factor/pair-projected primitive, core
+  shape/cluster product, relative width, pair-deformed/compact shape,
+  trap/retained trap, Ritz level/pseudostate, retained overlap rank,
+  kernel slots); SU(4)/Young-diagram primer paragraph with Wigner
+  citation; first-use fixes (primitive, spectator, hyperradius,
+  determinant lemma, pseudostate, canonical-orthogonalization \ref,
+  basis-family definitions); `sec:ritz` label; PDF recompiled (13
+  pages, no warnings).
+
 ## kernels.cpp walkthrough
 
 Framework outline given in session (purpose, eight-slot table, layer

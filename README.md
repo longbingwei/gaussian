@@ -19,7 +19,10 @@ the C++ kernel in the user cache. On Linux, and on macOS when libomp is
 found (MacPorts or Homebrew), the build uses OpenMP by default. Set
 **FEWBODY_CG_OPENMP=0** for a serial build or set **CXX** to select a
 compiler. On macOS without libomp the build falls back to serial; a GCC
-compiler selected through **CXX** also enables OpenMP. The spin-dependent
+compiler selected through **CXX** also enables OpenMP. Set
+**FEWBODY_CG_FLAGS** (or **FEWBODY_CG_NATIVE=1** to pass `-march=native`)
+to give the compiler host-CPU instructions; such builds differ from the
+portable default at rounding level. The spin-dependent
 solver uses NumPy and SciPy. Linux was used for validation.
 
 ## Run

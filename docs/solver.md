@@ -93,10 +93,10 @@ two-body nuclear force.
 | `spin_local.py` | `trial_shapes`, `inverse_determinant` (closed-form 2×2/3×3), `build_matrices` |
 | `backend.py` | `libomp_dirs`, `openmp_flags`, `load_kernel` (compile, cache, ctypes) |
 | `kernels.cpp` | templated d=1..5 analytic matrix elements; 8 slots (L=0, L=1 groups) |
-| `solver.py` | `Level`, `spatial_matrices`, `canonical_matrices`, `spatial_operators`, `spin_operators`, `level_grid`, `solve_nucleus`, `cluster_core`, `with_alpha_threshold`, `solve_nalpha`, `solve_a6` |
+| `solver.py` | `Level`, `permutation_lists`, `spatial_matrices`, `canonical_matrices`, `spatial_operators`, `spin_operators`, `level_grid`, `solve_nucleus`, `cluster_core`, `with_alpha_threshold`, `solve_nalpha`, `solve_a6` |
 | `observables.py` | `one_body_charge_radius`, `trap_function` |
 | `cli.py` | argparse CLI, `write_levels` CSV output |
-| `tests/test_solver.py` | 14 reference tests (`testing.md`) |
+| `tests/test_solver.py` | 15 reference tests (`testing.md`) |
 
 ## 4. The calculation pipeline
 
@@ -140,6 +140,10 @@ two-body nuclear force.
 
 ## 5. Basis construction
 
+The note's Terminology section (`CG_FewBody.tex` Sec. terminology) is
+the glossary of shape, primitive, compact/cluster/pair-deformed shapes
+and the trap; this section describes the construction.
+
 ### Scalar alpha basis
 
 A **shape** is one complete width matrix \(B^{(m)}\) for the SU(4)
@@ -149,17 +153,12 @@ averages the whole product over the 24 relabelings, and the resulting
 basis function carries one Ritz coefficient.
 
 The default alpha basis starts with a variational single-width Gaussian
-and eight prescribed pair deformations interpolating toward the
-separable form-factor width; the other 611 shapes sample the pair
-weights independently for the active pairs in each matrix (default
-seed 817). Keeping the force and seed fixed while increasing
-`--shapes` appends primitives to the same sequence: 200/400/620 shapes
-gave ranks 131/203/262 and lowered the ground energy by
-\(1.31\times10^{-6}\) MeV from 200 to 620. Each general Gaussian has
-components in multiple even HO shells; adding a shape adds a new
-mixture of those shells. The note (Sec. alpha-basis) gives the
-sampling ranges, the pair-deformation formula and its connection to the
-action of the force.
+and eight prescribed pair deformations toward the separable form-factor
+width; the other 611 shapes sample pair weights independently (seed
+817; appending with `--shapes`: 200/400/620 gave ranks 131/203/262 and
+\(\Delta E=-1.31\times10^{-6}\) MeV from 200 to 620). Each general
+Gaussian mixes even HO shells; the note (Sec. alpha-basis) gives the
+sampling ranges and the deformation formula.
 
 ### Relative widths for neutron–alpha
 
@@ -174,15 +173,13 @@ relative factor. With 72 pair-deformed and 800 compact shapes the
 default five-body space has 1600 shapes; each projected trial function
 gets its own Ritz coefficient.
 
-A smaller check calculation is `fewbody-cg n-alpha --omega0 0.25 0.5 1
+A smaller check is `fewbody-cg n-alpha --omega0 0.25 0.5 1
 --alpha-shapes 380 --core-shapes 21 --relative-widths 26
---compact-shapes 580`. Check relative-level stability against alpha and
-five-body basis sizes and the overlap cutoff; very shallow traps need
-diffuse relative Gaussians. **--trap-function** adds the raw
-harmonic-trap estimate of \(k^{2L+1}\cot\delta_L\) in
-\(\mathrm{fm}^{-(2L+1)}\); for free-space extraction at a fixed
-scattering energy compare levels at multiple trap strengths and control
-finite-trap corrections (see the note for the formula).
+--compact-shapes 580`. Check level stability against alpha and
+five-body basis sizes and the cutoff; shallow traps need diffuse
+relative Gaussians. **--trap-function** adds the weak-trap estimate of
+\(k^{2L+1}\cot\delta_L\); for free-space extraction compare levels at
+several trap strengths and control finite-trap corrections.
 
 ### Trapped A=6
 
@@ -197,21 +194,21 @@ shapes, **--relative-widths** 5 along each of the two relative Jacobi
 coordinates, **--compact-shapes** 200 pair-deformed and general shapes,
 plus two oscillator seed shapes per distinct trap energy. The alpha
 threshold adds one oscillator-matched shape per distinct trap energy to
-the requested **--alpha-shapes**. The assembly uses all 720 relative
-permutations. The 902-shape scan (`--core-shapes 10 --relative-widths 7
+the requested **--alpha-shapes**. The assembly uses up to 720 relative
+permutations per shape; valence-exchange shapes store 360 with the
+summed weight ([eq:valence-exchange]). The 902-shape scan
+(`--core-shapes 10 --relative-widths 7
 --compact-shapes 400`, traps 0.25 0.5 1 2 4 8 MeV, `--levels 2`) and
 its 1102-shape enlargement (`--compact-shapes 600`) are in
 `examples/a6_convergence.csv`: the enlargement shifts the ground
 levels by at most 7.6 keV and the first excited levels by at most
 49 keV.
 
-Noninteracting benchmark: with zero pair strength the lowest
-configuration in trap-centered orbitals is \(0s^4\,0p^2\) (four
-spin–isospin states in \(0s\), two particles in \(0p\)); the CM is in
-its ground state at this minimum, so the five relative Jacobi
+Noninteracting benchmark: the trap's lowest configuration is
+\(0s^4\,0p^2\), with the CM in its ground state, so the five relative
 oscillators give \(E_6=(15/2+2)\hbar\omega_0\) and
-\(E_\alpha=(9/2)\hbar\omega_0\). The note derives the connection to the
-projected Gaussian basis.
+\(E_\alpha=(9/2)\hbar\omega_0\) (the note derives the basis
+connection).
 
 ## 6. Where to make a change
 
@@ -256,30 +253,35 @@ Richardson extrapolated) and the separable resolvent condition
 
 ## 8. Performance
 
-Measured on Intel i9-9980HK (16 threads), macOS, 2026-12-17, default
-environment (OpenMP kernel, 8 threads):
+Intel i9-9980HK (16 threads), macOS, 2026-12-17, OpenMP kernel (8 threads):
 
 | run | real |
 |---|---:|
-| triton SU(4), 320 shapes | 0.03 s |
-| alpha SU(4), 620 shapes | 0.14 s |
-| triton spin-local, 320 shapes | 0.60 s |
-| alpha spin-local, 420 shapes | 2.2 s |
-| n-alpha default, 1600 shapes | 9.0 s |
-| a6 default, 4 traps | 5.9 s |
-| test suite (14 tests) | 7.5 s (12.5 s serial kernel) |
+| triton / alpha SU(4) | 0.03 s / 0.14 s |
+| triton / alpha spin-local | 0.60 s / 2.2 s |
+| n-alpha default, 1600 shapes | 8.3 s (kernel 5.2 s; native 4.1 s) |
+| a6 default, 4 traps | 2.9 s (kernel 2.6 s; native 2.2 s) |
+| a6 scan, 1102 shapes, 6 traps | 20 s (was 63 s) |
+| test suite (15 tests) | 6–8 s (14–15 s serial) |
 
-- The C++ kernel dominates the SU(4) runs (69–98% of the time); the
-  n-alpha and a6 times scale as \(n^2 A! d^2\). Serial macOS kernel
-  times without OpenMP: n-alpha 36.6 s, a6 23.8 s. Linux already
-  defaults to OpenMP.
-- `backend.py` enables OpenMP by default on macOS when libomp
-  (MacPorts or Homebrew) is found; Apple clang gets
-  `-Xpreprocessor -fopenmp` with the libomp paths. `FEWBODY_CG_OPENMP=0`
-  forces serial; a GCC-like `CXX` gets plain `-fopenmp`.
-- Spin-local assembly is NumPy; closed-form 2×2/3×3 cofactors
-  (`spin_local.inverse_determinant`) are ~12× faster than `numpy.linalg`.
-  `threadpool_limits(limits=1)` is kept: extra BLAS threads gave no gain.
+- The C++ kernel still dominates the SU(4) runs (cost n^2 A! d^2);
+  serial macOS kernel times were n-alpha 36.6 s and a6 23.8 s before
+  the optimizations. Linux defaults to OpenMP; macOS uses libomp when
+  found (`backend.py`), `FEWBODY_CG_OPENMP=0` forces serial and a
+  GCC-like `CXX` gets plain `-fopenmp`.
+- Kernel optimizations (O02, 2026-12-17): (i) blocked ket-row sweeps
+  sized to ~15 MB of spectators keep them in cache for all bra rows
+  `i >= j0` (memory-bound separable branch; bitwise identical);
+  (ii) at A=6, `permutation_lists` reduces the ket lists of shapes
+  with O_tau^T B O_tau = B for tau=(5 6) (208 of 408 default shapes)
+  to one representative per pair with summed weight
+  ([eq:valence-exchange]); (iii) `FEWBODY_CG_NATIVE=1` or
+  `FEWBODY_CG_FLAGS` enable host-specific flags such as
+  `-march=native` (~1.2–1.3× on the kernels, rounding-level changes).
+- Spin-local assembly (NumPy): closed-form 2×2/3×3 cofactors
+  (`spin_local.inverse_determinant`) are ~12× faster than
+  `numpy.linalg`; `threadpool_limits(limits=1)` stays (extra BLAS
+  threads gave no gain).
 
 ## 9. Decisions index (avoid relitigating)
 
@@ -299,3 +301,7 @@ environment (OpenMP kernel, 8 threads):
    against `numpy.linalg`.
 7. `Level.system`: `deuteron`, `triton`, `alpha`, `n-alpha`, `a6`;
    channels `0`, `3S1`, `1S0`, `S`, `P`, `0+ [42]`.
+8. Kernel scheduling: blocked ket-row sweeps and, at A=6,
+   valence-exchange ket lists tau=(5 6) (reduced vs full sums agree
+   at rounding, ≤ 4e-11; `test_six_body_valence_exchange`); native
+   flags stay opt-in (host-specific, rounding).

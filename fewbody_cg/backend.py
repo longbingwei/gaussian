@@ -63,9 +63,12 @@ def load_kernel():
     """Return the ctypes matrix assembler, compiling it on first use if needed.
 
     The cache key covers the source, compiler command and build flags.
-    Select CXX and FEWBODY_CG_OPENMP before the first load in a process.
-    OpenMP is enabled by default on Linux and on macOS when libomp or a
-    GCC-like compiler is available.
+    Select CXX, FEWBODY_CG_OPENMP, FEWBODY_CG_FLAGS and FEWBODY_CG_NATIVE
+    before the first load in a process. OpenMP is enabled by default on
+    Linux and on macOS when libomp or a GCC-like compiler is available.
+    FEWBODY_CG_FLAGS appends compiler flags (for example
+    -march=native); FEWBODY_CG_NATIVE=1 adds -march=native itself. Both
+    change only rounding-level results and are off by default.
     """
     compiler = shlex.split(os.environ.get("CXX","c++"))
     if not compiler:
@@ -81,6 +84,9 @@ def load_kernel():
     flags = ["-O3","-std=c++17","-fPIC","-dynamiclib" if suffix==".dylib" else "-shared"]
     if requested=="1":
         flags.extend(openmp_flags(compiler))
+    flags.extend(shlex.split(os.environ.get("FEWBODY_CG_FLAGS","")))
+    if os.environ.get("FEWBODY_CG_NATIVE")=="1":
+        flags.append("-march=native")
     key_material = repr((compiler,flags,sys.platform,os.uname().machine)).encode()
     key = hashlib.sha256(source.read_bytes()+key_material).hexdigest()[:20]
     cache_dir = Path(os.environ.get("XDG_CACHE_HOME",str(Path.home()/".cache")))/"fewbody_cg"
@@ -100,14 +106,15 @@ def load_kernel():
     os.environ.setdefault("OMP_NUM_THREADS",str(min(os.cpu_count() or 1,8)))
     handle = ctypes.CDLL(str(library))
     function = handle.make_matrices
-    # Argument contract (C-contiguous float64 buffers; layout in the
-    # kernels.cpp header): d=A-1, count=n, nperm permutations, ket widths
-    # [n,nperm,d,d], ket directions [n,nperm,d], weights [nperm], pair
-    # frames [npair,d,d], range R in fm, separable flag, and out [n,n,8]
-    # (the three-dimensional buffer spatial_matrices fills).
+    # Argument contract (C-contiguous buffers; layout in the kernels.cpp
+    # header): d=A-1, count=n, offsets [n+1] (int32; entries of ket j),
+    # ket widths [entries,d,d] and directions [entries,d] (float64),
+    # entry weights [entries], pair frames [npair,d,d], range R in fm,
+    # separable flag, and out [n,n,8] (the buffer spatial_matrices fills).
     array = ndpointer(dtype=np.float64,flags="C_CONTIGUOUS")
+    integers = ndpointer(dtype=np.intc,flags="C_CONTIGUOUS")
     integer = ctypes.c_int
-    function.argtypes = [integer,integer,integer,array,array,array,array,
+    function.argtypes = [integer,integer,integers,array,array,array,array,
                          ctypes.c_double,integer,array]
     function.restype = None
     return function

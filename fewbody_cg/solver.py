@@ -56,7 +56,58 @@ class Level:
     charge_radius_fm: float | None = None
 
 
-def spatial_matrices(particles,basis,force):
+def permutation_lists(particles,widths):
+    """Return the ket permutation lists and entry weights of the SU(4) kernel.
+
+    Ket shape j owns the entries offsets[j]..offsets[j+1]-1 of the kernel
+    buffers; entries[t] is the flattened index j*nperm + p into the
+    rotated (shape, permutation) arrays and ket_weights[t] is the weight
+    of that entry (identity permutation first: the unrotated bra).
+    CG_FewBody [eq:valence-exchange]: at A=6 shapes invariant under the
+    valence exchange tau=(5 6) give the same rotated ket for p and tau p
+    with equal weights; one representative is kept with the summed
+    weight. All other shapes keep every permutation.
+    """
+    labels, weights = spatial_permutations(particles)
+    count, nperm = len(widths), len(labels)
+    offsets = np.arange(count+1)*nperm
+    entries = np.arange(count*nperm)
+    ket_weights = np.tile(weights, count)
+    if particles != 6:
+        return offsets.astype(np.intc), entries, ket_weights
+    jacobi, _ = geometry(particles)
+    transforms = jacobi.T @ jacobi[labels]
+    index = {tuple(row): p for p, row in enumerate(labels)}
+    tau = np.arange(6)
+    tau[[4,5]] = tau[[5,4]]
+    # Pair p with tau*p (left composition, images swapped). A transversal
+    # orders the preimages of 4 and 5, so the identity stays first.
+    inverse = np.argsort(labels,axis=1)
+    reps = np.flatnonzero(inverse[:,4] < inverse[:,5])
+    partners = np.array([index[tuple(tau[labels[p]])] for p in reps])
+    exchange = transforms[index[tuple(tau)]]
+    scale = np.maximum(np.abs(widths).max(axis=(1,2)), 1e-300)
+    invariant = np.all(
+        np.abs(exchange[None] @ widths @ exchange.T[None] - widths)
+        <= 1e-12*scale[:,None,None], axis=(1,2))
+    if not invariant.any():
+        return offsets.astype(np.intc), entries, ket_weights
+    counts = np.where(invariant, len(reps), nperm)
+    take = np.arange(nperm)[None,:] < counts[:,None]
+    reps_padded = np.concatenate((reps, partners))
+    rep_weights = np.concatenate((weights[reps]+weights[partners],
+                                  np.zeros(nperm-len(reps))))
+    lists = np.where(invariant[:,None], reps_padded[None,:],
+                     np.arange(nperm)[None,:])
+    shape_ids = np.repeat(np.arange(count), nperm)[take.ravel()]
+    entries = shape_ids*nperm + lists[take]
+    roster = np.where(invariant[:,None], rep_weights[None,:], weights[None,:])
+    ket_weights = roster[take]
+    offsets = np.concatenate(([0], np.cumsum(counts)))
+    return offsets.astype(np.intc), entries, ket_weights
+
+
+def spatial_matrices(particles,basis,force,*,reduce_permutations=True):
     """Return the eight (n, n) kernel slots of the SU(4) path.
 
     basis is (widths[n,d,d], directions[n,d]) with d=A-1, widths B in
@@ -70,25 +121,35 @@ def spatial_matrices(particles,basis,force):
     rho^2 is [eq:H]. The (2*pi)^(3d/2) prefactor is dropped; physical
     units are restored in spatial_operators. g is the scalar pair
     strength for either force ([eq:local-force], [eq:separable-force]).
+    With reduce_permutations (A=6) the ket permutation lists of
+    permutation_lists are passed to the kernel ([eq:valence-exchange]).
     """
     jacobi, pairs = geometry(particles)
     widths, directions = basis
     labels, weights = spatial_permutations(particles)
     transforms = jacobi.T @ jacobi[labels]
-    # transforms[p] = J P_p^T J^T = O_p^T of [eq:permutation-action]. The
-    # C++ reads a contiguous [shape, permutation, d, d] buffer: p=0 is
-    # the identity (the unrotated bra in every sum) and rotated holds the
-    # ket rotations O_p^T B O_p with the directions O_p^T v.
+    # transforms[p] = J P_p^T J^T = O_p^T of [eq:permutation-action]:
+    # rotated holds the ket rotations O_p^T B O_p with directions O_p^T v.
     rotated = transforms[None] @ widths[:,None] @ transforms.swapaxes(1,2)[None]
     vectors = (transforms[None] @ directions[:,None,:,None])[...,0]
+    count, d = len(widths), particles-1
+    if reduce_permutations:
+        offsets, entries, ket_weights = permutation_lists(particles, widths)
+    else:
+        offsets = (np.arange(count+1)*len(labels)).astype(np.intc)
+        entries = np.arange(count*len(labels))
+        ket_weights = np.tile(weights, count)
+    rotated = rotated.reshape(count*len(labels), d, d)[entries]
+    vectors = vectors.reshape(count*len(labels), d)[entries]
     # Each frame is a d x d matrix whose last row is n_ij^T; the earlier
     # rows span its orthogonal complement for the projection in [eq:pair].
     frames = np.stack([np.concatenate((null_space(n[None]).T,n[None])) for n in pairs])
-    count = len(widths)
     result = np.empty((count,count,8))
-    load_kernel()(particles-1,count,len(labels),np.ascontiguousarray(rotated),
-                  np.ascontiguousarray(vectors),weights,np.ascontiguousarray(frames),
-                  force.range_fm,int(force.kind=="separable"),result)
+    # Ket entry weights are already summed over identified permutations.
+    load_kernel()(d,count,offsets,np.ascontiguousarray(rotated),
+                  np.ascontiguousarray(vectors),np.ascontiguousarray(ket_weights),
+                  np.ascontiguousarray(frames),force.range_fm,
+                  int(force.kind=="separable"),result)
     return np.moveaxis(result,-1,0)
 
 

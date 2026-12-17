@@ -10,7 +10,7 @@ run, Python interface); the reference-data guide is
 | document | scope | status |
 |---|---|---|
 | `solver.md` | solver memo: ground rules, physics conventions, module map, calculation pipeline, basis construction, validation status, performance, where to make a change, decisions index | current |
-| `CG_FewBody.tex` | theory note: Hamiltonian, Gaussian matrix elements, building the scalar alpha basis, permutation symmetry and the Ritz problem, point-proton and charge radii, trapped n-alpha and A=6; code comments cite its `eq:` labels (compile with `pdflatex` twice) | current |
+| `CG_FewBody.tex` | theory note: terminology glossary, Hamiltonian, Gaussian matrix elements, building the scalar alpha basis, permutation symmetry (SU(4) supermultiplets) and the Ritz problem, point-proton and charge radii, trapped n-alpha and A=6; code comments cite its `eq:` labels (compile with `pdflatex` twice) | current |
 | `CG_FewBody.pdf` | compiled note, linked from `../README.md` | reference |
 | `codestyle.md` | coding style: C++ kernel naming/format, Python conventions, equation references, memo policy, commit gates; enforcement via `../.clang-format` | current |
 | `testing.md` | change gates, test-suite inventory, reference-data protocol, measured run times | current |

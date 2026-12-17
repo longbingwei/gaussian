@@ -19,7 +19,7 @@ rows and their generating commands are in `../examples/README.md`.
 ## Suites
 
 Entry point: `python -m unittest discover -s tests` from the package
-root (14 tests in `tests/test_solver.py`). Requirements: NumPy, SciPy,
+root (15 tests in `tests/test_solver.py`). Requirements: NumPy, SciPy,
 threadpoolctl and a C++17 compiler; the first run compiles the kernel
 into `~/.cache/fewbody_cg` (override with `XDG_CACHE_HOME`). The
 suite passes identically with an OpenMP kernel and with
@@ -28,7 +28,7 @@ suite passes identically with an OpenMP kernel and with
 | group | tests | covers |
 |---|---|---|
 | pair kernels | `test_vacuum_gaussian_pairs`, `test_two_body_kernels`, `test_six_body_pair_kernels` | oscillator-vacuum pair ratios, closed-form d=1 slots, six-body separable and local pair kernels |
-| symmetry | `test_five_body_pauli_projection`, `test_six_body_projector`, `test_deuteron_spin_channels` | [41] Pauli null state, [42] rank-one projector, spin-local 3S1/1S0 channels |
+| symmetry | `test_five_body_pauli_projection`, `test_six_body_projector`, `test_deuteron_spin_channels`, `test_six_body_valence_exchange` | [41] Pauli null state, [42] rank-one projector, spin-local 3S1/1S0 channels, reduced vs full A=6 permutation sums |
 | benchmarks | `test_free_trap_gaussian`, `test_nalpha_levels`, `test_local_spin_benchmarks`, `test_six_body_oscillator`, `test_charge_radii`, `test_deuteron_benchmarks` | noninteracting traps, interacting n-alpha levels, spin-local energies, oscillator A=6, radii, deuteron radial/resolvent references |
 | internals | `test_spin_local_inverse`, `test_invalid_inputs` | closed-form 2×2/3×3 inverse against `numpy.linalg`; rejected inputs |
 
@@ -70,8 +70,11 @@ clang + libomp kernel, Python 3.14 with NumPy 2.5.3 and SciPy 1.18.1):
   of the 1e-11 relative cutoff and flip with the LAPACK/BLAS
   implementation, without moving the energy or radii beyond the values
   above.
-- `a6_convergence.csv`: all 36 rows reproduce; max |ΔE| = 2.0e-9 MeV,
-  max |Δr| = 2.3e-10 fm; ranks and text columns identical.
+- `a6_convergence.csv`: all 36 rows reproduce; max |ΔE| = 1.0e-8 MeV,
+  max |Δr| = 1.6e-9 fm; ranks and text columns identical. (The
+  valence-exchange permutation reduction and the blocked sweep change
+  summation order, hence rounding-level moves of this size; before
+  them the spread was 2.0e-9 MeV.)
 
 Acceptance: text columns identical; |ΔE| ≤ 1e-6 MeV and |Δr| ≤ 1e-6 fm
 against the committed rows; `rank` identical except where a spin-local
@@ -86,15 +89,17 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17; Python 3.14, NumPy
 
 | gate | real |
 |---|---:|
-| `python -m unittest discover -s tests` | 7.5 s |
-| same with `FEWBODY_CG_OPENMP=0` | 12.5 s |
-| suite including kernel rebuild | 14.9 s |
+| `python -m unittest discover -s tests` | 6–8 s |
+| same with `FEWBODY_CG_OPENMP=0` | 14–15 s |
 | `fewbody-cg triton` / `alpha` / `deuteron` (defaults) | < 0.2 s each |
-| `fewbody-cg n-alpha` (default, 1600 shapes) | 9.0 s |
-| `fewbody-cg a6` (default, 4 traps) | 5.9 s |
-| reference-data regeneration, all three files | ≈ 2.5 min (a6 412/902/1102 scans: ~8/46/63 s; deuteron ≈ 8 s; charge radii ≈ 22 s) |
+| `fewbody-cg n-alpha` (default, 1600 shapes) | 8.3 s (kernel 5.2 s; 4.1 s with `FEWBODY_CG_NATIVE=1`) |
+| `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
+| `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
+| reference-data regeneration, all three files | ≈ 55 s (deuteron ≈ 5 s; charge radii ≈ 10 s; a6 412/902/1102 scans ≈ 5/12/20 s) |
 
-The serial macOS kernel is 4–6× slower on the heavy runs (n-alpha
-36.6 s, a6 23.8 s); Linux builds default to OpenMP. Re-measure after
+Numbers fluctuate by ~15% between runs on this laptop. The separable
+kernel branch is memory-bound (blocking, A=6 valence exchange); the
+local and L=1 branches are compute-bound and gain ~1.2–1.3× from the
+opt-in native flags. Linux builds default to OpenMP. Re-measure after
 changes that alter the suite mix or the kernel and update this table
 with the machine and date.
