@@ -1,259 +1,317 @@
 // SU(4) Gaussian matrix elements in orthonormal Jacobi coordinates.
-// See the scalar, linear and pair-projection formulas in docs/CG_FewBody.tex.
+// Formulas: docs/CG_FewBody.tex [eq:scalar], [eq:linear], [eq:pair],
+// [eq:local-pair] and [eq:two-body-kernels].
+//
+// Storage contract (row-major buffers from solver.spatial_matrices):
+//   shapes[n][nperm][d][d]   ket widths O_p^T B O_p (p=0 is identity)
+//   vectors[n][nperm][d]     ket directions O_p^T v
+//   weights[nperm]           w_p multiplies <bra i | O | ket (j, p)>
+//   pairFrames[npair][d][d]  row d-1 is n_ij^T; rows 0..d-2 span the
+//                            spectators of [eq:pair]
 // We sum one relative permutation because the operators commute with the
-// spatial projector. Python supplies the rotated kets and their weights.
-// All matrices omit the same (2*pi)^(3d/2) overlap prefactor.
+// spatial projector [eq:permutation-action]. The bra i is always the
+// unpermuted primitive; only the ket (j, p) is rotated. The weights are
+// invariant under p -> p^-1, so O_p and its transpose give the same sum.
+//
+// Output out[n][n][8] holds eight symmetric (n, n) matrices, written in
+// both triangles. Entry k of out[i][j] is
+//   sum_p w_p <G_i | O_k | G_{j,p}>  with the common (2*pi)^(3d/2)
+//   prefactor of [eq:scalar] dropped:
+//   0: L=0 overlap N     1: L=0 T/K     2: L=0 V/g   3: L=0 rho^2
+//   4: L=1 overlap N     5: L=1 T/K     6: L=1 V/g   7: L=1 rho^2
+// The L=1 group is filled only at d=4 (A=5). Every slot includes the
+// overlap N. T/K carries K = hbar^2/m_N; V/g has the pair strength g
+// factored out (g = V_c for the local force); rho^2 is [eq:H].
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <vector>
 
-template<int d> using Vector = std::array<double, d>;
-template<int d> using Matrix = std::array<Vector<d>, d>;
+template <int d> using Vector = std::array<double, d>;
+template <int d> using Matrix = std::array<Vector<d>, d>;
 
-template<int d>
-static Vector<d> multiply(const Matrix<d>& a, const Vector<d>& v) {
-    Vector<d> y{};
-    for (int i=0; i<d; ++i)
-        for (int j=0; j<d; ++j)
-            y[i] += a[i][j] * v[j];
-    return y;
+template <int d>
+static Vector<d> multiply(const Matrix<d> &a, const Vector<d> &v) {
+  Vector<d> y{};
+  for (int i = 0; i < d; ++i)
+    for (int j = 0; j < d; ++j)
+      y[i] += a[i][j] * v[j];
+  return y;
 }
 
-template<int d>
-static double dot(const Vector<d>& x, const Vector<d>& y) {
-    double value = 0;
-    for (int i=0; i<d; ++i) value += x[i]*y[i];
-    return value;
+template <int d> static double dot(const Vector<d> &x, const Vector<d> &y) {
+  double value = 0;
+  for (int i = 0; i < d; ++i)
+    value += x[i] * y[i];
+  return value;
 }
 
 // LDL^T on a positive definite matrix. The product of diagonal pivots is det.
-template<int d>
-static double invert(Matrix<d> m, Matrix<d>& inv) {
-    Vector<d> reciprocal{};
-    double det = 1;
-    for (int k=0; k<d; ++k) {
-        det *= m[k][k];
-        reciprocal[k] = 1 / m[k][k];
-        for (int i=k+1; i<d; ++i) {
-            m[i][k] *= reciprocal[k];
-            for (int j=k+1; j<d; ++j) m[i][j] -= m[i][k]*m[k][j];
-        }
+// CG_FewBody [eq:scalar]: C = (B_i+B_j)^-1 in inv and det(B_i+B_j) as return.
+template <int d> static double invert(Matrix<d> m, Matrix<d> &inv) {
+  Vector<d> reciprocal{};
+  double det = 1;
+  for (int k = 0; k < d; ++k) {
+    det *= m[k][k];
+    reciprocal[k] = 1 / m[k][k];
+    for (int i = k + 1; i < d; ++i) {
+      m[i][k] *= reciprocal[k];
+      for (int j = k + 1; j < d; ++j)
+        m[i][j] -= m[i][k] * m[k][j];
     }
-    for (int col=0; col<d; ++col) {
-        Vector<d> v{};
-        v[col] = 1;
-        for (int i=col+1; i<d; ++i)
-            for (int k=col; k<i; ++k) v[i] -= m[i][k]*v[k];
-        for (int i=d-1; i>=0; --i) {
-            v[i] *= reciprocal[i];
-            for (int j=i+1; j<d; ++j) v[i] -= m[j][i]*v[j];
-            inv[i][col] = v[i];
-        }
+  }
+  for (int col = 0; col < d; ++col) {
+    Vector<d> v{};
+    v[col] = 1;
+    for (int i = col + 1; i < d; ++i)
+      for (int k = col; k < i; ++k)
+        v[i] -= m[i][k] * v[k];
+    for (int i = d - 1; i >= 0; --i) {
+      v[i] *= reciprocal[i];
+      for (int j = i + 1; j < d; ++j)
+        v[i] -= m[j][i] * v[j];
+      inv[i][col] = v[i];
     }
-    return det;
+  }
+  return det;
 }
 
-template<int d>
-static double positive_determinant(Matrix<d> m) {
-    double det = 1.;
-    for (int k=0; k<d; ++k) {
-        const double pivot = m[k][k];
-        det *= pivot;
-        const double reciprocal = 1./pivot;
-        for (int i=k+1; i<d; ++i) {
-            const double scale = m[i][k]*reciprocal;
-            for (int j=k+1; j<=i; ++j) m[i][j] -= scale*m[j][k];
-        }
+// Determinant of the (d-1)x(d-1) spectator width sum used by addPair at
+// d=5 (A=6), where no closed cofactor form is kept.
+template <int d> static double positiveDeterminant(Matrix<d> m) {
+  double det = 1.;
+  for (int k = 0; k < d; ++k) {
+    const double pivot = m[k][k];
+    det *= pivot;
+    const double reciprocal = 1. / pivot;
+    for (int i = k + 1; i < d; ++i) {
+      const double scale = m[i][k] * reciprocal;
+      for (int j = k + 1; j <= i; ++j)
+        m[i][j] -= scale * m[j][k];
     }
-    return det;
+  }
+  return det;
 }
 
 // For a pair-adapted Gaussian, the normalized pair function has already
 // been factored out. Only spectator coordinates enter the overlap.
-template<int d>
-struct SpectatorGaussian {
-    Matrix<d-1> width{};
-    Vector<d-1> direction{};
-    double prefactor{};
+template <int d> struct SpectatorGaussian {
+  Matrix<d - 1> width{};
+  Vector<d - 1> direction{};
+  double prefactor{};
 };
 
-template<int d>
-static SpectatorGaussian<d> project_pair(
-    const Matrix<d>& a, const Vector<d>& u, const Matrix<d>& frame,
-    double form_width) {
-    // Schur complement after integrating the last coordinate against the
-    // normalized pair form factor. Its conditional mean shifts the linear factor.
-    const auto& normal = frame[d-1];
-    const auto an = multiply<d>(a, normal);
-    const double q = dot<d>(normal, an) + form_width;
-    const double component = dot<d>(u, normal);
-    // Each side carries half the common normalization removed from the overlap.
-    const double scale = std::sqrt(2 * form_width) / q;
-    SpectatorGaussian<d> result;
-    result.prefactor = scale * std::sqrt(scale);
-    for (int i=0; i<d-1; ++i) {
-        const auto& e = frame[i];
-        const double mixed = dot<d>(e, an);
-        result.direction[i] = dot<d>(e, u) - component*mixed/q;
-        for (int j=0; j<=i; ++j) {
-            const double w = dot<d>(e, multiply<d>(a, frame[j]))
-                           - mixed*dot<d>(frame[j], an)/q;
-            result.width[i][j] = result.width[j][i] = w;
-        }
+template <int d>
+static SpectatorGaussian<d> projectPair(const Matrix<d> &a, const Vector<d> &u,
+                                        const Matrix<d> &frame,
+                                        double formWidth) {
+  // CG_FewBody [eq:pair]: Schur complement after integrating the last
+  // coordinate against the normalized pair form factor. Its conditional
+  // mean shifts the linear factor. The returned spectator width and
+  // direction are B' and v' of [eq:pair] in frame rows 0..d-2, and
+  // prefactor is A_B^(1/2) so that two projected primitives multiply
+  // to A_B.
+  const auto &normal = frame[d - 1];
+  const auto an = multiply<d>(a, normal);
+  const double q = dot<d>(normal, an) + formWidth;
+  const double component = dot<d>(u, normal);
+  // Each side carries half the common normalization removed from the overlap.
+  const double scale = std::sqrt(2 * formWidth) / q;
+  SpectatorGaussian<d> result;
+  result.prefactor = scale * std::sqrt(scale);
+  for (int i = 0; i < d - 1; ++i) {
+    const auto &e = frame[i];
+    const double mixed = dot<d>(e, an);
+    result.direction[i] = dot<d>(e, u) - component * mixed / q;
+    for (int j = 0; j <= i; ++j) {
+      const double w = dot<d>(e, multiply<d>(a, frame[j])) -
+                       mixed * dot<d>(frame[j], an) / q;
+      result.width[i][j] = result.width[j][i] = w;
     }
-    return result;
+  }
+  return result;
 }
 
-// Because the separable operator is a projector, its matrix element is the
-// overlap of the two pair-projected Gaussians. The pair factor integrates to
-// unity. The P-wave term contracts the two linear factors with the inverse
-// spectator width, evaluated with cofactors in the three-spectator case.
-template<int d>
-static void add_pair(const SpectatorGaussian<d>& a, const SpectatorGaussian<d>& b,
-                     double weight, double& scalar, double& linear) {
-    // For d=1 the pair coordinate is the whole space and the normalized
-    // pair projection already carries the full overlap.
-    double determinant = 1.0;
-    double numerator = 0.0;
-    if constexpr (d>1) {
-        const double m00 = a.width[0][0]+b.width[0][0];
-        determinant = m00;
-        if constexpr (d==3 || d==4) {
-            const double m11 = a.width[1][1]+b.width[1][1];
-            const double m01 = a.width[0][1]+b.width[0][1];
-            determinant = m00*m11 - m01*m01;
-        }
-        if constexpr (d==4) {
-            const double m11 = a.width[1][1]+b.width[1][1];
-            const double m01 = a.width[0][1]+b.width[0][1];
-            const double m02 = a.width[0][2]+b.width[0][2];
-            const double m12 = a.width[1][2]+b.width[1][2];
-            const double m22 = a.width[2][2]+b.width[2][2];
-            const double cof00 = m11*m22-m12*m12;
-            const double cof01 = m02*m12-m01*m22;
-            const double cof02 = m01*m12-m02*m11;
-            const double cof11 = m00*m22-m02*m02;
-            const double cof12 = m01*m02-m00*m12;
-            const double cof22 = determinant;
-            determinant = m00*cof00 + m01*cof01 + m02*cof02;
-            const auto& u = a.direction;
-            const auto& v = b.direction;
-            numerator = u[0]*(cof00*v[0] + cof01*v[1] + cof02*v[2])
-                      + u[1]*(cof01*v[0] + cof11*v[1] + cof12*v[2])
-                      + u[2]*(cof02*v[0] + cof12*v[1] + cof22*v[2]);
-        }
-        if constexpr (d==5) {
-            Matrix<4> sum{};
-            for (int i=0; i<4; ++i)
-                for (int j=0; j<=i; ++j)
-                    sum[i][j] = a.width[i][j]+b.width[i][j];
-            determinant = positive_determinant<4>(sum);
-        }
+// CG_FewBody [eq:pair]: because the separable operator is a projector, its
+// matrix element is the overlap of the two pair-projected Gaussians,
+//   weight * A_B^(1/2) A_C^(1/2) det(B'+C')^(-3/2)
+// over the d-1 spectator rows. The pair factor integrates to unity. The
+// P-wave term (entering scalar sums[6] only at d=4) contracts the two
+// linear factors with the inverse spectator width as in [eq:linear],
+// q = v'^T C' v''. Cofactors cover d=3,4, an LDL^T determinant d=5, and
+// a 1x1 determinant d=2. At d=1 the spectator space is empty, the
+// determinant is one, and the projection carries the whole overlap as in
+// [eq:two-body-kernels].
+template <int d>
+static void addPair(const SpectatorGaussian<d> &a,
+                    const SpectatorGaussian<d> &b, double weight,
+                    double &scalar, double &linear) {
+  // For d=1 the pair coordinate is the whole space and the normalized
+  // pair projection already carries the full overlap.
+  double determinant = 1.0;
+  double numerator = 0.0;
+  if constexpr (d > 1) {
+    const double m00 = a.width[0][0] + b.width[0][0];
+    determinant = m00;
+    if constexpr (d == 3 || d == 4) {
+      const double m11 = a.width[1][1] + b.width[1][1];
+      const double m01 = a.width[0][1] + b.width[0][1];
+      determinant = m00 * m11 - m01 * m01;
     }
-    const double overlap = weight * a.prefactor*b.prefactor /
-                           (determinant*std::sqrt(determinant));
-    scalar += overlap;
-    if constexpr (d==4) linear += overlap*numerator/determinant;
+    if constexpr (d == 4) {
+      const double m11 = a.width[1][1] + b.width[1][1];
+      const double m01 = a.width[0][1] + b.width[0][1];
+      const double m02 = a.width[0][2] + b.width[0][2];
+      const double m12 = a.width[1][2] + b.width[1][2];
+      const double m22 = a.width[2][2] + b.width[2][2];
+      const double cof00 = m11 * m22 - m12 * m12;
+      const double cof01 = m02 * m12 - m01 * m22;
+      const double cof02 = m01 * m12 - m02 * m11;
+      const double cof11 = m00 * m22 - m02 * m02;
+      const double cof12 = m01 * m02 - m00 * m12;
+      const double cof22 = determinant;
+      determinant = m00 * cof00 + m01 * cof01 + m02 * cof02;
+      const auto &u = a.direction;
+      const auto &v = b.direction;
+      numerator = u[0] * (cof00 * v[0] + cof01 * v[1] + cof02 * v[2]) +
+                  u[1] * (cof01 * v[0] + cof11 * v[1] + cof12 * v[2]) +
+                  u[2] * (cof02 * v[0] + cof12 * v[1] + cof22 * v[2]);
+    }
+    if constexpr (d == 5) {
+      Matrix<4> sum{};
+      for (int i = 0; i < 4; ++i)
+        for (int j = 0; j <= i; ++j)
+          sum[i][j] = a.width[i][j] + b.width[i][j];
+      determinant = positiveDeterminant<4>(sum);
+    }
+  }
+  const double overlap = weight * a.prefactor * b.prefactor /
+                         (determinant * std::sqrt(determinant));
+  scalar += overlap;
+  if constexpr (d == 4)
+    linear += overlap * numerator / determinant;
 }
 
-template<int d>
-static void compute(int count, int nperm, const double* shapes, const double* global,
-                    const double* weights, const double* pair_frames, double range,
-                    bool separable, double* out) {
-    constexpr int npair = d*(d+1)/2;
-    const double form_width = 4 / (range*range);
-    const auto* widths = reinterpret_cast<const Matrix<d>*>(shapes);
-    const auto* vectors = reinterpret_cast<const Vector<d>*>(global);
-    const auto* frames = reinterpret_cast<const Matrix<d>*>(pair_frames);
-    std::vector<std::array<SpectatorGaussian<d>,npair>> projected;
-    if (separable) {
-        // Precompute a projected primitive for each width, permutation and pair.
-        // The triangular bra-ket loop reuses these single-primitive results.
-        projected.resize(count*nperm);
-        #pragma omp parallel for
-        for (int j=0; j<count*nperm; ++j)
-            for (int k=0; k<npair; ++k)
-                projected[j][k] = project_pair<d>(widths[j],vectors[j],frames[k],form_width);
-    }
+template <int d>
+static void compute(int count, int nperm, const double *shapes,
+                    const double *global, const double *weights,
+                    const double *pairFrames, double range, bool separable,
+                    double *out) {
+  constexpr int npair = d * (d + 1) / 2;
+  const double formWidth = 4 / (range * range);
+  const auto *widths = reinterpret_cast<const Matrix<d> *>(shapes);
+  const auto *vectors = reinterpret_cast<const Vector<d> *>(global);
+  const auto *frames = reinterpret_cast<const Matrix<d> *>(pairFrames);
+  std::vector<std::array<SpectatorGaussian<d>, npair>> projected;
+  if (separable) {
+    // Precompute a projected primitive for each width, permutation and pair.
+    // The triangular bra-ket loop reuses these single-primitive results.
+    projected.resize(count * nperm);
+#pragma omp parallel for
+    for (int j = 0; j < count * nperm; ++j)
+      for (int k = 0; k < npair; ++k)
+        projected[j][k] =
+            projectPair<d>(widths[j], vectors[j], frames[k], formWidth);
+  }
 
-    // Each worker owns a triangular row and mirrors its matrix elements.
-    #pragma omp parallel for schedule(dynamic, 1)
-    for (int i=0; i<count; ++i) {
-        const auto& a = widths[i*nperm];
-        const auto& u = vectors[i*nperm];
-        for (int j=0; j<=i; ++j) {
-            // Each L block stores (overlap, T/K, V/g, rho^2). The interaction
-            // slot sums all pairs, with g denoting the scalar strength.
-            std::array<double,8> sums{};
-            for (int p=0; p<nperm; ++p) {
-                if (weights[p] == 0.0) continue;
-                const int ket_index = j*nperm+p;
-                const auto& b = widths[ket_index];
-                const auto& v = vectors[ket_index];
-                Matrix<d> sum, cov;
-                for (int k=0; k<d; ++k)
-                    for (int l=0; l<d; ++l) sum[k][l] = a[k][l]+b[k][l];
-                const double det = invert<d>(sum, cov);
-                const double overlap = weights[p] / (det * std::sqrt(det));
-                double trace = 0, kinetic = 0;
-                for (int k=0; k<d; ++k) {
-                    trace += cov[k][k];
-                    kinetic += dot<d>(a[k], multiply<d>(cov,b[k]));
-                }
-                trace *= 3;
-                kinetic *= 1.5;
-                sums[0] += overlap;
-                sums[1] += overlap*kinetic;
-                sums[3] += overlap*trace;
-                Vector<d> cu{}, cv{};
-                double inner = 0.;
-                if constexpr(d==4) {
-                    // Wick contractions of the L=1 factors u.T X_z and v.T X_z.
-                    cu = multiply<d>(cov,u);
-                    cv = multiply<d>(cov,v);
-                    inner = dot<d>(u,cv);
-                    sums[4] += overlap*inner;
-                    sums[5] += overlap*(kinetic*inner +
-                        dot<d>(multiply<d>(b,cu),multiply<d>(a,cv)));
-                    sums[7] += overlap*(trace*inner + 2*dot<d>(cu,cv));
-                }
-                for (int k=0; k<npair; ++k) {
-                    if (separable) {
-                        add_pair<d>(projected[i*nperm][k], projected[ket_index][k],
-                                    weights[p], sums[2], sums[6]);
-                    } else {
-                        // Local multiplication adds form_width*n*n.T to the sum
-                        // width. The determinant lemma gives the overlap ratio.
-                        // A rank-one inverse update gives the new P contraction.
-                        const auto& n = frames[k][d-1];
-                        const double update = form_width/(1. + form_width*dot<d>(n,multiply<d>(cov,n)));
-                        const double ratio = update/form_width;
-                        const double norm = overlap*ratio*std::sqrt(ratio);
-                        sums[2] += norm;
-                        if constexpr(d==4)
-                            sums[6] += norm*(inner-update*dot<d>(cu,n)*dot<d>(cv,n));
-                    }
-                }
-            }
-            for (int k=0; k<8; ++k) {
-                out[(i*count+j)*8+k] = sums[k];
-                out[(j*count+i)*8+k] = sums[k];
-            }
+// Each worker owns a triangular row and mirrors its matrix elements.
+#pragma omp parallel for schedule(dynamic, 1)
+  for (int i = 0; i < count; ++i) {
+    const auto &a = widths[i * nperm];
+    const auto &u = vectors[i * nperm];
+    for (int j = 0; j <= i; ++j) {
+      // sums[0..3] collect L=0 and sums[4..7] L=1 (d=4 only), as
+      // (overlap, T/K, V/g, rho^2). The interaction slot sums all pairs,
+      // with g denoting the scalar strength.
+      // CG_FewBody [eq:scalar]: N = w_p / det(B_i+B_{j,p})^(3/2),
+      // t = T/(K N) = 3/2 tr(B_i C B_{j,p}), s = rho^2/N = 3 tr(C).
+      std::array<double, 8> sums{};
+      for (int p = 0; p < nperm; ++p) {
+        if (weights[p] == 0.0)
+          continue;
+        const int ketIndex = j * nperm + p;
+        const auto &b = widths[ketIndex];
+        const auto &v = vectors[ketIndex];
+        Matrix<d> sum, cov;
+        for (int k = 0; k < d; ++k)
+          for (int l = 0; l < d; ++l)
+            sum[k][l] = a[k][l] + b[k][l];
+        const double det = invert<d>(sum, cov);
+        const double overlap = weights[p] / (det * std::sqrt(det));
+        double trace = 0, kinetic = 0;
+        for (int k = 0; k < d; ++k) {
+          trace += cov[k][k];
+          kinetic += dot<d>(a[k], multiply<d>(cov, b[k]));
         }
+        trace *= 3;
+        kinetic *= 1.5;
+        sums[0] += overlap;
+        sums[1] += overlap * kinetic;
+        sums[3] += overlap * trace;
+        Vector<d> cu{}, cv{};
+        double inner = 0.;
+        if constexpr (d == 4) {
+          // CG_FewBody [eq:linear]: Wick contractions of the L=1
+          // factors u.T X_z and v.T X_z.
+          cu = multiply<d>(cov, u);
+          cv = multiply<d>(cov, v);
+          inner = dot<d>(u, cv);
+          sums[4] += overlap * inner;
+          sums[5] += overlap * (kinetic * inner +
+                                dot<d>(multiply<d>(b, cu), multiply<d>(a, cv)));
+          sums[7] += overlap * (trace * inner + 2 * dot<d>(cu, cv));
+        }
+        for (int k = 0; k < npair; ++k) {
+          if (separable) {
+            addPair<d>(projected[i * nperm][k], projected[ketIndex][k],
+                       weights[p], sums[2], sums[6]);
+          } else {
+            // CG_FewBody [eq:local-pair]: the local Gaussian adds
+            // formWidth*n*n.T to the sum width. The determinant lemma
+            // gives the overlap ratio (1 + kappa n^T C n)^(-3/2), and
+            // the rank-one inverse update gives the P contraction in
+            // sums[6] (d=4 only).
+            const auto &n = frames[k][d - 1];
+            const double update =
+                formWidth / (1. + formWidth * dot<d>(n, multiply<d>(cov, n)));
+            const double ratio = update / formWidth;
+            const double norm = overlap * ratio * std::sqrt(ratio);
+            sums[2] += norm;
+            if constexpr (d == 4)
+              sums[6] +=
+                  norm * (inner - update * dot<d>(cu, n) * dot<d>(cv, n));
+          }
+        }
+      }
+      for (int k = 0; k < 8; ++k) {
+        out[(i * count + j) * 8 + k] = sums[k];
+        out[(j * count + i) * 8 + k] = sums[k];
+      }
     }
+  }
 }
 
-// ctypes interface using row-major float64 buffers. d=A-1 (A=2..6) and count
-// is n. Widths and vectors have shape [n,nperm,d,d] and [n,nperm,d], with the
-// identity permutation first. pair_frames has shape [A*(A-1)/2,d,d], with
-// the pair direction in the last row of each frame. out is [n,n,8].
-extern "C" void make_matrices(int d, int count, int nperm, const double* widths,
-                              const double* vectors, const double* weights,
-                              const double* pair_frames, double range, int separable, double* out) {
-    if (d == 1) compute<1>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
-    if (d == 2) compute<2>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
-    if (d == 3) compute<3>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
-    if (d == 4) compute<4>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
-    if (d == 5) compute<5>(count,nperm,widths,vectors,weights,pair_frames,range,separable,out);
+// ctypes interface; the buffer layout and slot map are documented at the
+// top of this file. d = A-1 (1..5), count = n, range = R in fm, and
+// separable selects the SU(4) rank-one projector force
+// ([eq:separable-force]) over the local Gaussian ([eq:local-force]).
+extern "C" void make_matrices(int d, int count, int nperm, const double *widths,
+                              const double *vectors, const double *weights,
+                              const double *pairFrames, double range,
+                              int separable, double *out) {
+  if (d == 1)
+    compute<1>(count, nperm, widths, vectors, weights, pairFrames, range,
+               separable, out);
+  if (d == 2)
+    compute<2>(count, nperm, widths, vectors, weights, pairFrames, range,
+               separable, out);
+  if (d == 3)
+    compute<3>(count, nperm, widths, vectors, weights, pairFrames, range,
+               separable, out);
+  if (d == 4)
+    compute<4>(count, nperm, widths, vectors, weights, pairFrames, range,
+               separable, out);
+  if (d == 5)
+    compute<5>(count, nperm, widths, vectors, weights, pairFrames, range,
+               separable, out);
 }

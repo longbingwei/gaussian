@@ -51,7 +51,13 @@ def arguments():
 
 
 def write_levels(stream, levels, force, include_trap_function):
-    """Write one CSV row per Level with the force parameters and optional trap inversion."""
+    """Write one CSV row per Level with the force parameters and optional trap inversion.
+
+    Columns are the Level fields in declaration order, then force kind,
+    range_fm, strength_mev, spin_mev ([eq:local-force],
+    [eq:separable-force]), and, with include_trap_function, the weak-trap
+    estimate k_power_cot_delta ([eq:trap-function]).
+    """
     rows=[]
     for level in levels:
         row=asdict(level)

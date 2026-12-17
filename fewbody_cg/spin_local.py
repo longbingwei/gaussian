@@ -1,7 +1,11 @@
 """Local spin-dependent CG matrices from the four-internal-component solver.
 
-Width matrices use dimensionless X/R in this module. The antisymmetrizer
-acts on both the spatial Gaussian and the spin-isospin product basis.
+Width matrices use dimensionless X/R in this module (CG_FewBody
+[eq:spin-units]). The antisymmetrizer [eq:antisymmetrizer] acts on both
+the spatial Gaussian and the four-component spin-isospin basis
+[eq:internal-basis]. Matrix storage: each build_matrices result is a
+(4n, 4n) array indexed by 4*width + internal component, the internal
+component running over the columns of INTERNAL.
 """
 from math import factorial
 import numpy as np
@@ -11,6 +15,10 @@ from .model import K,seed_frequency
 
 # Orthogonal change from the coupled spin ⊗ isospin basis to the internal
 # combinations used by each Gaussian. Keep operator factors in this order.
+# Rows of the product basis are 2*spin + isospin with spin and isospin
+# columns [singlet, triplet] = [s, t]: |ss>, |st>, |ts>, |tt>. Column 0 is
+# (|st> - |ts>)/sqrt(2), the antisymmetric internal state of
+# CG_FewBody [eq:internal-basis]; columns 1..3 span its complement.
 INTERNAL = np.array([[0,0,1,1],[1,1,0,0],[-1,1,0,0],[0,0,-1,1]])/np.sqrt(2)
 MATRIX_KEYS = ('S','T','rho2','central','spin')
 
@@ -60,7 +68,15 @@ def inverse_determinant(matrix):
 
 
 def trial_shapes(A, force, count, seed):
-    """Nested deterministic Sobol samples, plus exact reference and radial/pair shapes."""
+    """Nested deterministic Sobol samples, plus exact reference and radial/pair shapes.
+
+    Widths are dimensionless X/R matrices (CG_FewBody [eq:spin-units]);
+    the reference scale is q_ref = R^2 h_ref/K with h_ref from
+    [eq:spherical-energy]. Prescribed shapes: 8 isotropic scalings and 24
+    pair-deformed shapes (fac, rel) that span the radial pair response;
+    the Sobol families add isotropic or tree-rotated widths, two pair
+    directions, or general pair sums.
+    """
     d = A-1
     _, pairs, roots, _ = geometry(A)
     unit = roots/np.sqrt(2)
@@ -106,10 +122,16 @@ def trial_shapes(A, force, count, seed):
 def build_matrices(A, shapes, chunk=1800):
     """Return projected (4*n,4*n) matrices for n Gaussian widths.
 
-    Row and column indices run over (width, internal component).
-    T and rho2 are in X/R units. Central and spin contain the sums over
-    pairs with the strength factored out. The triton also returns proton2,
-    the intrinsic squared radius of its single proton in X/R units.
+    Storage: row and column indices run over 4*width + internal component,
+    the component ordering the columns of INTERNAL. Entries are
+    dimensionless integrals in X/R units (CG_FewBody [eq:spin-units]).
+    Keys: 'S' overlap (normalized primitives, [eq:primitive-norm], times
+    the antisymmetrizer [eq:antisymmetrizer]); 'T' = T/K; 'rho2' = rho^2
+    (both [eq:scalar] in X/R units); 'central' = sum over pairs of the
+    local factor exp(-r_ij^2/R^2); 'spin' = the same factor times
+    sigma_i.sigma_j ([eq:local-force]); 'proton2' for the triton is the
+    proton radius insertion of [eq:point-proton]. The pair factors follow
+    [eq:local-pair] for the identity widths edges = roots outer roots.
     """
     d = A-1
     jacobi, _, roots, _ = geometry(A)
@@ -142,8 +164,10 @@ def build_matrices(A, shapes, chunk=1800):
     for start in range(0,len(left),chunk):
         i,j = left[start:start+chunk],right[start:start+chunk]
         left_shapes = shapes[i]
-        # Normalized primitive overlap. The factorial divides the signed
-        # permutation sum. Chunking bounds the temporary bra-ket arrays.
+        # CG_FewBody [eq:primitive-norm], [eq:antisymmetrizer]: normalized
+        # primitive overlap det(2B_i)^(3/4) det(2B_j)^(3/4) divided by A!,
+        # the factorial dividing the signed permutation sum. Chunking
+        # bounds the temporary bra-ket arrays of the (width, component) blocks.
         pref = (2**d*np.sqrt(dets[i]*dets[j]))**1.5/factorial(A)
         blocks = {key:np.zeros((len(i),16)) for key in keys}
         for rotated, P, spinP, protonP in kernels:
@@ -151,8 +175,11 @@ def build_matrices(A, shapes, chunk=1800):
             inv,det = inverse_determinant(total)
             ov = pref/det**1.5
             trinv = np.trace(inv,axis1=1,axis2=2)
+            # CG_FewBody [eq:scalar] in X/R units: t = 3/2 tr(B_i C B_j).
             mom = 1.5*(traces[i]-np.einsum('nij,nji->n',squares[i],inv))
-            # Local pair factor from the determinant lemma for B_i+B_j+2*d_ij*d_ij.T.
+            # CG_FewBody [eq:local-pair]: determinant lemma for the pair
+            # multiplier B_i + B_j + 4 n n^T/R^2, with 2*edges = 4 n n^T/R^2
+            # in the roots = sqrt(2) n convention.
             f = ov[:,None]*(1+2*inv.reshape(-1,d*d)@edges.T)**(-1.5)
             blocks['S'] += ov[:,None]*P
             blocks['T'] += (ov*mom)[:,None]*P
@@ -160,11 +187,13 @@ def build_matrices(A, shapes, chunk=1800):
             blocks['central'] += f.sum(axis=1)[:,None]*P
             blocks['spin'] += f@spinP
             if triton:
+                # CG_FewBody [eq:point-proton]: 3 (J e_i)^T C (J e_i).
                 distances = 3*inv.reshape(-1,d*d)@proton_weights.T
                 blocks['proton2'] += (ov[:,None]*distances)@protonP
         for key in keys:
             b = blocks[key].reshape(-1,4,4)
             mats[key][i,:,j,:] = b
             mats[key][j,:,i,:] = b.transpose(0,2,1)
+    # Average the mirrored off-diagonal blocks and reshape to (4n, 4n).
     return {key:0.5*(v.reshape(4*n,4*n)+v.reshape(4*n,4*n).T) for key,v in mats.items()}
 

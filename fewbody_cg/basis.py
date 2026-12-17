@@ -1,8 +1,13 @@
 """Unprojected trial Gaussians for the SU(4) solver.
 
-Builders return (widths, directions) with shapes (n,d,d) and (n,d).
-Widths B are in fm^-2 in exp[-tr(X.T @ B @ X)/2]. The direction
-v defines the L=1 polynomial v.T @ X_z. Scalar kernels use only B.
+Builders return (widths, directions) with shapes (n,d,d) and (n,d),
+d=A-1: widths B are in fm^-2 in exp[-tr(X.T @ B @ X)/2] and the
+direction v defines the L=1 polynomial v.T @ X_z (CG_FewBody
+[eq:primitive]). Scalar kernels use only B; rows of directions are
+ignored for L=0. Pair vectors from model.geometry have norm sqrt(2)
+(edges = pairs*sqrt(2) below), so a pair weight w in the unit-vector
+convention n_ij = edge/sqrt(2) enters as 2*w*n_ij n_ij^T
+([eq:alpha-pair-product]).
 """
 from itertools import combinations
 import numpy as np
@@ -16,6 +21,11 @@ def compact_basis(particles, n, seed, force):
     pair deformations. Larger counts with the same force and seed extend
     the sequence of primitive width matrices. For the two-body deuteron
     the sampled shapes are isotropic log-uniform widths.
+    CG_FewBody [eq:spherical-energy]: reference width of the first shape;
+    [eq:alpha-pair-deformation]: the eight pair deformations;
+    [eq:alpha-pair-product]: sampled pair weights (table in
+    Sec. alpha-basis; A=2 isotropic 2*e^u on [-5.5,-0.45]);
+    [eq:alpha-basis-function]: projected primitive per shape.
     """
     jacobi, pairs = geometry(particles)
     # edges are the physical pair vectors in Jacobi index space. They
@@ -80,8 +90,10 @@ def compact_basis(particles, n, seed, force):
 def cluster_basis(alpha_widths, h_grid):
     """Form the product of alpha widths and last-Jacobi widths h_grid/K.
 
-    The last Jacobi coordinate is sqrt(4/5) times R_alpha-r_n.
-    The h_grid values parameterize widths in MeV.
+    Block-diagonal widths diag(B_alpha, h_j/K) and directions along x_4
+    (CG_FewBody [eq:cluster-primitive]); x_4 = -sqrt(4/5)(R_alpha-r_n) is
+    the last Jacobi row. The h_grid values are trial-width parameters in
+    MeV, independent of the retained trap h0.
     """
     jacobi, _ = geometry(5)
     basis = np.zeros((len(alpha_widths)*len(h_grid),4,4))
@@ -91,7 +103,13 @@ def cluster_basis(alpha_widths, h_grid):
 
 
 def cluster_pair_sources(alpha_widths, h_grid, force):
-    """Widths induced by one pair interaction between the core and the neutron."""
+    """Widths induced by one pair interaction between the core and the neutron.
+
+    Applies the pair projection of [eq:pair] to the cluster products:
+    the local force shifts the width by (4/R^2) n n^T, the separable force
+    returns the spectator Schur complement B' and shifted direction v'
+    with the pair normal n between the core and the neutron.
+    """
     widths, directions = cluster_basis(alpha_widths, h_grid)
     jacobi, _ = geometry(5)
     normal = (jacobi[0]-jacobi[-1])/np.sqrt(2)
@@ -118,7 +136,9 @@ def alpha_subset(data, n, force, h_samples=(0., 6., 12.)):
 
     Each candidate is orthogonalized to the selected span. Score it by
     how far it lowers the current ground state in a two-state Ritz solve,
-    summing gains across h_samples.
+    summing gains across h_samples. H(h) = K T + g V + h^2 rho^2/(2K) is
+    CG_FewBody [eq:H] in the primitive basis; the two-state gain is
+    (splitting - gap)/2 with splitting = hypot(gap, 2|coupling|).
     """
     norm, kinetic, potential, rho = data[:4]
     scale = 1/np.sqrt(np.diag(norm))
@@ -158,10 +178,18 @@ def alpha_subset(data, n, force, h_samples=(0., 6., 12.)):
 
 
 def a6_basis(alpha_widths, traps, relative_widths, compact_shapes, seed, force):
-    """L=0 CG shapes for alpha+NN, including exchange- and pair-deformed widths."""
+    """L=0 CG shapes for alpha+NN, including exchange- and pair-deformed widths.
+
+    Widths are block-diagonal in the core and the two relative
+    coordinates of CG_FewBody [eq:six-trap]; the two oscillator seed
+    shapes per trap approximate the width derivative of [eq:six-free];
+    family 0 compact shapes apply the pair projection of [eq:pair].
+    Directions are unused for L=0 (returned as zeros).
+    """
     jacobi, pairs = geometry(6)
-    # Unit directions for (r_5-r_6)/sqrt(2) and sqrt(4/3)*(R_56-R_alpha).
-    # They are orthogonal to each other and to the three core Jacobi rows.
+    # CG_FewBody [eq:six-trap]: unit directions for (r_5-r_6)/sqrt(2) and
+    # sqrt(4/3)*(R_56-R_alpha), orthogonal to each other and to the three
+    # core Jacobi rows.
     nv = (jacobi[4]-jacobi[5])/np.sqrt(2)
     nc = np.sqrt(4/3)*(jacobi[4:].mean(axis=0)-jacobi[:4].mean(axis=0))
     valence_pair = np.outer(nv,nv)

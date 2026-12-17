@@ -3,6 +3,11 @@
 The SU(4) route projects the spatial basis in C++. The spin-local route
 uses explicit spin and isospin in Python. Both convert to orthonormal
 kinetic, interaction and hyperradius matrices before scanning the trap.
+Storage: SU(4) matrices are (n, n) arrays in the primitive basis (the
+eight kernel slots of spatial_matrices); spin-local matrices are
+(4n, 4n) arrays indexed by 4*width + internal component
+(spin_local.build_matrices). canonical_matrices returns them as
+(rank, rank) orthonormal operators [eq:ritz].
 """
 from dataclasses import dataclass, replace
 import math
@@ -18,16 +23,23 @@ from .observables import one_body_charge_radius
 from .symmetry import spatial_permutations
 from . import spin_local
 
-CUTOFF = 1e-11
+CUTOFF = 1e-11  # relative overlap eigenvalue cutoff of [eq:canonical-transform]
 
 
 @dataclass(frozen=True)
 class Level:
     """One intrinsic Ritz level in MeV and fm.
 
-    The index is zero-based within each trap and channel. Shapes counts
-    Gaussian widths and rank counts retained orthonormal states. Each width
-    in the spin-local solver has four internal components.
+    Fields: system (deuteron, triton, alpha, n-alpha, a6); channel
+    (0, 3S1, 1S0, S, P, 0+ [42]); h0_mev = hbar*omega0 in MeV; index
+    (zero-based within each trap and channel); shapes (Gaussian widths
+    supplied, each spin-local width carrying four internal components);
+    rank (retained orthonormal states); energy_mev (Ritz level of
+    CG_FewBody [eq:H]); matter_radius_fm (sqrt(<rho^2>/A)). The n-alpha
+    and a6 rows add alpha_energy_mev (the trapped E_{4,alpha}) and
+    relative_energy_mev ([eq:relative-level]). The nucleus solves set
+    point_proton_radius_fm ([eq:point-proton]) and charge_radius_fm
+    ([eq:charge]).
     """
 
     system: str
@@ -45,23 +57,32 @@ class Level:
 
 
 def spatial_matrices(particles,basis,force):
-    """Return eight arrays of shape (n, n) from the SU(4) kernel.
+    """Return the eight (n, n) kernel slots of the SU(4) path.
 
-    The basis is (widths[n,d,d], directions[n,d]) with d=A-1. Slot
-    groups are L=0 and L=1, with (overlap, T/K, V/g, rho^2) in each.
-    Every slot includes the overlap factor. The L=1 group is filled
-    only for A=5. Here g is the scalar pair strength for either force.
+    basis is (widths[n,d,d], directions[n,d]) with d=A-1, widths B in
+    fm^-2 and directions v of the L=1 primitive v^T X_z ([eq:primitive]).
+    Returns data[k] for k = 4*ell + slot:
+      0 overlap N, 1 T/K, 2 V/g, 3 rho^2   (L=0)
+      4 overlap N, 5 T/K, 6 V/g, 7 rho^2   (L=1, A=5 only)
+    Entry [k, i, j] sums the permutation weights of the rotated ket
+    (j, p) against the unpermuted bra i; every slot includes the overlap
+    N, T/K and V/g are factored as in [eq:scalar] and [eq:linear], and
+    rho^2 is [eq:H]. The (2*pi)^(3d/2) prefactor is dropped; physical
+    units are restored in spatial_operators. g is the scalar pair
+    strength for either force ([eq:local-force], [eq:separable-force]).
     """
     jacobi, pairs = geometry(particles)
     widths, directions = basis
     labels, weights = spatial_permutations(particles)
     transforms = jacobi.T @ jacobi[labels]
-    # C++ reads a contiguous [shape, permutation, ...] buffer. The first
-    # permutation is the identity, used for the unrotated bra in every sum.
+    # transforms[p] = J P_p^T J^T = O_p^T of [eq:permutation-action]. The
+    # C++ reads a contiguous [shape, permutation, d, d] buffer: p=0 is
+    # the identity (the unrotated bra in every sum) and rotated holds the
+    # ket rotations O_p^T B O_p with the directions O_p^T v.
     rotated = transforms[None] @ widths[:,None] @ transforms.swapaxes(1,2)[None]
     vectors = (transforms[None] @ directions[:,None,:,None])[...,0]
-    # Each frame ends with the unit pair coordinate. Earlier rows are its
-    # orthogonal complement for integrating the separable force.
+    # Each frame is a d x d matrix whose last row is n_ij^T; the earlier
+    # rows span its orthogonal complement for the projection in [eq:pair].
     frames = np.stack([np.concatenate((null_space(n[None]).T,n[None])) for n in pairs])
     count = len(widths)
     result = np.empty((count,count,8))
@@ -74,10 +95,14 @@ def spatial_matrices(particles,basis,force):
 def canonical_matrices(norm, operands, cutoff, *, diagonal_floor=0.):
     """Transform every operand by C_N, with C_N.T @ norm @ C_N = I.
 
-    Filter near-zero projected norms before rescaling. The relative cutoff
-    then removes linear dependencies in the unit-diagonal overlap matrix
-    D @ norm @ D. If that matrix has eigenvectors U and eigenvalues s,
-    C_N = D @ U[:, keep] @ diag(1/sqrt(s[keep])).
+    CG_FewBody [eq:generalized-ritz], [eq:canonical-transform],
+    [eq:ritz]: drop near-zero projected norms
+    (diag <= max(diagonal_floor, 1e-15*max(diag))), form the
+    unit-diagonal overlap D @ norm @ D with D_ii = 1/sqrt(N_ii), keep
+    its eigenvalues s > cutoff*s_max, and return transform.T @ m @
+    transform for every operand with
+    C_N = D @ U[:, keep] @ diag(1/sqrt(s[keep])). The outputs are
+    (rank, rank) real symmetric operators in the orthonormal basis.
     """
     diag = np.diag(norm)
     ids = np.flatnonzero(diag>max(diagonal_floor,np.max(diag)*1e-15))
@@ -94,7 +119,15 @@ def canonical_matrices(norm, operands, cutoff, *, diagonal_floor=0.):
 
 
 def spatial_operators(data,ell,force,cutoff,*,primitive_widths=None):
-    """Restore physical units and orthogonalize the selected L block."""
+    """Restore physical units and orthogonalize the selected L block.
+
+    Selects slots 4*ell..4*ell+3 of spatial_matrices and restores the
+    units of [eq:H]: T = K*(T/K) and V = strength*(V/g). With
+    primitive_widths (A=6), the raw kernel norms are rescaled to unit
+    primitive norms by det(2B)^(3/4) on each side
+    (CG_FewBody [eq:primitive-norm]) before the 1e-8 diagonal floor
+    discards Pauli-null projected states.
+    """
     norm,kinetic,interaction,rho = data[4*ell:4*ell+4]
     operands = (K*kinetic,force.strength_mev*interaction,rho)
     floor = 0.
@@ -109,7 +142,15 @@ def spatial_operators(data,ell,force,cutoff,*,primitive_widths=None):
 
 
 def spin_operators(particles,force,shapes,seed,cutoff):
-    """Orthogonalize the spin-local operators, with proton r^2 for the triton."""
+    """Orthogonalize the spin-local operators, with proton r^2 for the triton.
+
+    The spin-local matrices are (4n, 4n), indexed by 4*width + internal
+    component (spin_local.build_matrices). Units in X/R are restored
+    with K/R^2 for T and R^2 for rho^2 and proton2 (CG_FewBody
+    [eq:spin-units]); central and spin carry V_c and V_sigma of
+    [eq:local-force]; proton2 is the triton insertion of
+    [eq:point-proton].
+    """
     widths = spin_local.trial_shapes(particles,force,shapes,seed)
     m = spin_local.build_matrices(particles,widths)
     r2 = force.range_fm**2
@@ -123,7 +164,14 @@ def spin_operators(particles,force,shapes,seed,cutoff):
 
 
 def level_grid(operators,system,channel,particles,traps,count,shapes):
-    """Yield levels from fixed orthonormal operators at each requested hbar*omega0."""
+    """Yield levels from fixed orthonormal operators at each requested hbar*omega0.
+
+    The Hamiltonian is T + V + h0^2/(2K) rho^2 (CG_FewBody [eq:H]); eigh
+    gives the lowest count levels and eigenvectors c ([eq:ritz]). The
+    matter radius is sqrt(<rho^2>/A). For the spin-local triton,
+    operators[3] supplies the proton expectation ([eq:point-proton]);
+    elsewhere p2 = r2 by symmetry; charge_radius_fm uses [eq:charge].
+    """
     kinetic,potential,rho = operators[:3]
     rank = len(kinetic)
     if count>rank:
@@ -133,16 +181,17 @@ def level_grid(operators,system,channel,particles,traps,count,shapes):
         h = kinetic+potential+h0*h0/(2*K)*rho
         # Solve the assembled dense Hamiltonian for the requested bottom levels.
         e,c = eigh(h,subset_by_index=(0,count-1))
-        r2 = np.sum(c*(rho@c),axis=0)/particles
+        r2 = np.sum(c*(rho@c),axis=0)/particles  # <rho^2>/A [eq:H]
         # Spatial permutation symmetry (SU(4)), or T=0 (spin-local alpha),
-        # equates the point-proton and matter mean squares.
+        # equates the point-proton and matter mean squares; only the
+        # spin-local triton carries the explicit insertion [eq:point-proton].
         p2 = np.sum(c*(operators[3]@c),axis=0) if len(operators)==4 else r2
         for i,(energy,radius_squared) in enumerate(zip(e,r2)):
             proton_radius = charge_radius = None
             if particles in (2,3,4):
                 proton_radius = math.sqrt(max(0.,float(p2[i])))
                 protons = 1 if particles in (2,3) else 2
-                charge_radius = one_body_charge_radius(proton_radius,protons,particles-protons)
+                charge_radius = one_body_charge_radius(proton_radius,protons,particles-protons)  # [eq:charge]
             yield Level(system,channel,h0,i,shapes,rank,float(energy),
                         math.sqrt(max(0.,float(radius_squared))),
                         point_proton_radius_fm=proton_radius,charge_radius_fm=charge_radius)
@@ -203,7 +252,15 @@ def solve_nucleus(particles, traps=(0.,), force=Interaction(), shapes=None,
 
 
 def cluster_core(traps,force,alpha_shapes,core_shapes,cutoff,*,include_trap_widths=False):
-    """Select alpha widths for cluster products and solve alpha on the larger basis."""
+    """Select alpha widths for cluster products and solve alpha on the larger basis.
+
+    The alpha reference is the ground level E_{4,alpha}(h0) of the full
+    alpha basis in the same trap ([eq:relative-level]). With
+    include_trap_widths (A=6), oscillator-matched alpha shapes
+    B = (h0/K) I are appended for each distinct trap ([eq:six-free]);
+    the returned widths are the alpha_subset selected by variational
+    energy gain.
+    """
     alpha_basis = compact_basis(4,alpha_shapes,817,force)
     if include_trap_widths:
         widths, directions = alpha_basis
@@ -219,7 +276,10 @@ def cluster_core(traps,force,alpha_shapes,core_shapes,cutoff,*,include_trap_widt
 
 
 def with_alpha_threshold(level, alpha_ground):
-    """Use the alpha ground energy at the same hbar*omega0 as this level."""
+    """Use the alpha ground energy at the same hbar*omega0 as this level.
+
+    CG_FewBody [eq:relative-level]: E_6 or E_5 minus E_{4,alpha}(h0).
+    """
     threshold = alpha_ground[level.h0_mev]
     return replace(level,alpha_energy_mev=threshold,relative_energy_mev=level.energy_mev-threshold)
 
@@ -231,8 +291,13 @@ def solve_nalpha(traps=(.25,.35,.5,1.), force=Interaction(), channel="both", lev
     """Return SU(4) S/P levels for positive hbar*omega0 values in MeV.
 
     The relative energy subtracts the four-body alpha ground energy in
-    the same trap. Its spectrum uses a larger basis than the alpha shapes
-    selected for the five-body cluster products.
+    the same trap ([eq:relative-level]); its spectrum uses a larger
+    alpha basis than the core shapes selected for the cluster products.
+    The five-body basis concatenates block-diagonal cluster products
+    diag(B_alpha, h_j/K) with directions along x_4 ([eq:cluster-primitive],
+    h_j grid from the trap range), pair-deformed sources from [eq:pair],
+    and compact shapes. Channels S and P select the L=0 and L=1 slot
+    groups of spatial_matrices.
     """
     traps = validate(traps,levels,cutoff)
     if any(h==0 for h in traps):
@@ -244,8 +309,12 @@ def solve_nalpha(traps=(.25,.35,.5,1.), force=Interaction(), channel="both", lev
     if min(alpha_shapes,core_shapes,compact_shapes,relative_widths)<1 or core_shapes>alpha_shapes:
         raise ValueError("Use positive shape counts and core_shapes <= alpha_shapes")
     core, alpha_ground = cluster_core(traps,force,alpha_shapes,core_shapes,cutoff)
+    # h_j grid of [eq:cluster-primitive] (trial widths h_j/K, not the trap):
+    # cluster products diag(B_alpha, h_j/K) with directions along x_4.
     relative=cluster_basis(core,np.geomspace(min(.005,min(traps)/5),max(60.,2*max(traps)),
                                              relative_widths))
+    # Pair-deformed sources from [eq:pair] (separable Schur complement or
+    # local width shift by 4/R^2), then compact correlated Gaussians.
     deformed=cluster_pair_sources(core[:8],(.1,.35,.9,1.8,3.5,7.,14.,26.,48.),force)
     compact=compact_basis(5,compact_shapes,seed,force)
     basis=tuple(np.concatenate(part) for part in zip(relative,deformed,compact))
@@ -267,6 +336,12 @@ def solve_a6(traps=(.5,1.,2.,4.), force=Interaction(), levels=1, cutoff=CUTOFF,
     Both SU(4) forces give common levels for the (S,T)=(0,1) and (1,0)
     partners. Trap arguments are hbar*omega0 values in MeV. The
     relative_widths count applies to each of the two cluster coordinates.
+    The spatial projector uses the [42] weights of [eq:projector-42]
+    and [eq:pair-incidence]; the basis combines selected alpha cores
+    with valence-pair and alpha-valence relative widths ([eq:six-trap]),
+    oscillator width-derivative seeds ([eq:six-free]) and compact
+    shapes. primitive_widths sets unit primitive norms
+    ([eq:primitive-norm]) before the Pauli-null diagonal floor.
     """
     traps = validate(traps,levels,cutoff)
     if any(h==0 for h in traps):
@@ -279,6 +354,8 @@ def solve_a6(traps=(.5,1.,2.,4.), force=Interaction(), levels=1, cutoff=CUTOFF,
                                      include_trap_widths=True)
     basis = a6_basis(core,traps,relative_widths,compact_shapes,seed,force)
     data = spatial_matrices(6,basis,force)
+    # [42] projection [eq:projector-42]; unit primitive norms for the
+    # Pauli-null floor use basis[0] = widths B ([eq:primitive-norm]).
     ops = spatial_operators(data,0,force,cutoff,primitive_widths=basis[0])
     return [with_alpha_threshold(x,alpha_ground) for x in
             level_grid(ops,"a6","0+ [42]",6,traps,levels,len(basis[0]))]

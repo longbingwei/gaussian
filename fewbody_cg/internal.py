@@ -10,7 +10,13 @@ import numpy as np
 
 @lru_cache(None)
 def geometry(A):
-    """Return J, pair labels, pair vectors of norm sqrt(2), and their Gram matrix / 2."""
+    """Return J, pair labels, pair vectors of norm sqrt(2), and their Gram matrix / 2.
+
+    J is the (A-1, A) Helmert Jacobi transformation; pairs are
+    combinations(range(A), 2) in lexicographic order; roots @ J.T has
+    rows J(e_i - e_j) = sqrt(2) n_ij (CG_FewBody [eq:pair-direction]),
+    and (roots @ roots.T) / 2 is their Gram matrix in Jacobi index space.
+    """
     J = np.zeros((A-1,A))
     for k in range(1,A):
         J[k-1,:k] = 1/sqrt(k*(k+1))
@@ -22,7 +28,13 @@ def geometry(A):
 
 @lru_cache(None)
 def spin_basis(A):
-    """Columns are the pair-12 singlet and triplet coupled to S=1/2 or 0."""
+    """Columns are the pair-12 singlet and triplet coupled to S=1/2 or 0.
+
+    CG_FewBody [eq:internal-basis]: the two columns are the pair-12
+    singlet |s> and triplet |t> coupled to the remaining particles
+    (S=1/2 for A=3, S=0 for A=4); the same table serves as the isospin
+    basis. bits holds the (A-bit) words with 1 = spin up.
+    """
     bits = list(product((0,1), repeat=A))  # 1 = spin up
     basis = np.zeros((len(bits),2))
     for n, word in enumerate(bits):
@@ -48,7 +60,11 @@ def spin_permutation(A, p):
 
 @lru_cache(None)
 def sigmas(A):
-    """Return each sigma_i dot sigma_j matrix via 2*P_ij^spin - I."""
+    """Return each sigma_i dot sigma_j matrix via 2*P_ij^spin - I.
+
+    CG_FewBody [eq:antisymmetrizer]: sigma_i.sigma_j = 2 P_ij^(sigma) - I,
+    in the two-column coupled basis of spin_basis.
+    """
     matrices = []
     for i,j in geometry(A)[1]:
         p = list(range(A))
@@ -62,7 +78,12 @@ def parity(p):
 
 
 def all_permutations(A):
-    """Yield the Jacobi rotation and the signed spin-isospin action for each permutation."""
+    """Yield the Jacobi rotation and the signed spin-isospin action for each permutation.
+
+    CG_FewBody [eq:antisymmetrizer], [eq:permutation-action]: each item
+    is (J P_p J^T, sgn(p) kron(U_sigma, U_tau)), with J@perm@J.T the
+    Jacobi rotation O_p and the parity keeping the antisymmetrizer sign.
+    """
     J = geometry(A)[0]
     for p in permutations(range(A)):
         perm = np.eye(A)[:,p]  # perm maps old coordinate i to new p[i]

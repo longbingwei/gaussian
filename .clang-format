@@ -1,0 +1,17 @@
+# fewbody-cg code style (C++ kernel): 2-space indent, column limit 80;
+# see docs/codestyle.md. Same rules as faddeev/fdv2/.clang-format.
+BasedOnStyle: LLVM
+IndentWidth: 2
+TabWidth: 2
+UseTab: Never
+ColumnLimit: 80
+AccessModifierOffset: -1
+SortIncludes: false
+AlignAfterOpenBracket: Align
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+PointerAlignment: Right
+NamespaceIndentation: None
+BreakConstructorInitializers: BeforeColon

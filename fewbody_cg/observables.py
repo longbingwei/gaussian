@@ -13,6 +13,7 @@ def one_body_charge_radius(point_proton_fm, protons, neutrons):
 
     The finite nucleon sizes and Darwin–Foldy term add to the mean square.
     The neutron contribution is signed and weighted by N/Z.
+    CG_FewBody [eq:charge]: one-body charge mean square.
     """
     if not math.isfinite(point_proton_fm) or point_proton_fm < 0:
         raise ValueError("The point-proton radius must be finite and nonnegative")
@@ -28,8 +29,10 @@ def one_body_charge_radius(point_proton_fm, protons, neutrons):
 def trap_function(relative_energy_mev, h0_mev, ell):
     """Evaluate the leading weak-trap k^(2 ell+1) cot(delta_ell) in fm^-(2 ell+1).
 
-    For n-alpha use E_5-E_alpha at the same h0, with equal nucleon masses
-    and reduced mass 4*m_N/5. The CLI evaluates positive relative energies.
+    CG_FewBody [eq:trap-function]: b_rel = sqrt((5/4)K/h0) and
+    k^2 = 2 epsilon/((5/4)K). For n-alpha use E_5-E_alpha at the same h0
+    ([eq:relative-level]), with equal nucleon masses and reduced mass
+    4*m_N/5. The CLI evaluates positive relative energies.
     """
     if h0_mev <= 0 or ell not in (0,1):
         raise ValueError("Use a positive trap energy and ell=0 or 1")

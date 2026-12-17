@@ -1,0 +1,48 @@
+# fewbody-cg documentation
+
+Design, conventions and validation records for the fewbody-cg package
+(`fewbody_cg/`). The code-side entry point is `../README.md` (install,
+run, Python interface); the reference-data guide is
+`../examples/README.md`.
+
+## Index
+
+| document | scope | status |
+|---|---|---|
+| `solver.md` | solver memo: ground rules, physics conventions, module map, calculation pipeline, basis construction, validation status, performance, where to make a change, decisions index | current |
+| `CG_FewBody.tex` | theory note: Hamiltonian, Gaussian matrix elements, building the scalar alpha basis, permutation symmetry and the Ritz problem, point-proton and charge radii, trapped n-alpha and A=6; code comments cite its `eq:` labels (compile with `pdflatex` twice) | current |
+| `CG_FewBody.pdf` | compiled note, linked from `../README.md` | reference |
+| `codestyle.md` | coding style: C++ kernel naming/format, Python conventions, equation references, memo policy, commit gates; enforcement via `../.clang-format` | current |
+| `testing.md` | change gates, test-suite inventory, reference-data protocol, measured run times | current |
+| `open-items.md` | living register of open work (O01..) with pointers; resolved records are indexed | current |
+| `worklog.md` | dated session handoff records | current |
+| `../examples/deuteron.csv` | 2H rows: three default forces and two calibrated local Gaussians | reference |
+| `../examples/charge_radii.csv` | free-space 3H and 4He rows for the three default forces | reference |
+| `../examples/a6_convergence.csv` | trapped A=6 scan at 412, 902 and 1102 shapes | reference |
+
+`current` = describes the code as it stands; `reference` = provenance
+of committed reference data.
+
+## Reading order
+
+- Extending the solvers: `solver.md` sec. 1–2 (ground rules,
+  conventions), sec. 3 (module map), sec. 6 (where to make a change),
+  then the formulas in `CG_FewBody.tex` through the `[eq:...]` labels
+  cited in the code.
+- Changing a force, basis or observable: the memo's module map plus
+  `testing.md` for the gate and reference-data check.
+- Running and validating a change: `codestyle.md` (style and gates)
+  and `testing.md` (suites, commands, run times).
+- Open work: `open-items.md`; session history: `worklog.md`.
+
+## Conventions
+
+- Paths here are relative to the repository root unless noted.
+- Code comments are canonical for interfaces; the memo indexes them, it
+  does not duplicate member-level detail.
+- The theory note's `eq:` labels are API: comments cite them as
+  `CG_FewBody [eq:label]: description` (see `codestyle.md`).
+- Memo policy: living memos stay <= ~300 lines; status lives in
+  `open-items.md` only; history goes to `docs/archive/` (create it
+  with the first historical record); reference data stay next to
+  `examples/README.md`.

@@ -100,7 +100,11 @@ def load_kernel():
     os.environ.setdefault("OMP_NUM_THREADS",str(min(os.cpu_count() or 1,8)))
     handle = ctypes.CDLL(str(library))
     function = handle.make_matrices
-    # The C++ entry point and spatial_matrices document the buffer layout.
+    # Argument contract (C-contiguous float64 buffers; layout in the
+    # kernels.cpp header): d=A-1, count=n, nperm permutations, ket widths
+    # [n,nperm,d,d], ket directions [n,nperm,d], weights [nperm], pair
+    # frames [npair,d,d], range R in fm, separable flag, and out [n,n,8]
+    # (the three-dimensional buffer spatial_matrices fills).
     array = ndpointer(dtype=np.float64,flags="C_CONTIGUOUS")
     integer = ctypes.c_int
     function.argtypes = [integer,integer,integer,array,array,array,array,

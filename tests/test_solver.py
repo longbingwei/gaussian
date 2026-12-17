@@ -16,8 +16,9 @@ from fewbody_cg.symmetry import spatial_permutations
 def radial_ground(strength, range_fm):
     """Independent s-wave finite-difference reference for a two-body Gaussian well.
 
-    Solves -K/2 u'' - strength exp(-2x^2/R^2) u = E u on (0,60) fm and
-    extrapolates the lowest energy and point-proton radius from two grids.
+    CG_FewBody [eq:two-body-radial]: solves -K/2 u'' - strength
+    exp(-2x^2/R^2) u = E u on (0,60) fm and extrapolates the lowest
+    energy and point-proton radius from two grids.
     """
     def solve(dx):
         x = np.arange(dx,60.,dx)
@@ -33,7 +34,9 @@ def radial_ground(strength, range_fm):
 
 class GaussianChecks(unittest.TestCase):
     def test_vacuum_gaussian_pairs(self):
-        # A common oscillator vacuum has a known overlap and mean pair energy.
+        # A common oscillator vacuum has a known overlap and mean pair
+        # energy: CG_FewBody [eq:scalar], [eq:local-pair],
+        # [eq:separable-force]. The pair ratio is A-independent.
         b = 1.41
         for a in (2,3,4):
             j,_ = geometry(a)
@@ -49,6 +52,8 @@ class GaussianChecks(unittest.TestCase):
                 self.assertAlmostEqual(rho/norm,3*(a-1)*b*b/2,places=11)
 
     def test_free_trap_gaussian(self):
+        # CG_FewBody [eq:H]: a free spherical Gaussian in the trap has
+        # E = 1.5*(A-1)*h0 and r_m = sqrt(1.5*(A-1)*K/(A*h0)).
         h=12.
         for a in (2,3,4):
             row=solve_nucleus(a,(h,),Interaction(strength_mev=0.),shapes=100)[0]
@@ -56,6 +61,8 @@ class GaussianChecks(unittest.TestCase):
             self.assertAlmostEqual(row.matter_radius_fm,math.sqrt(1.5*(a-1)*K/(a*h)),delta=.015)
 
     def test_five_body_pauli_projection(self):
+        # CG_FewBody [eq:projector-41]: the symmetric L=0 Gaussian is Pauli
+        # null; the L=1 projected primitive has the [eq:scalar] ratios.
         b = 1.3
         j,_ = geometry(5)
         basis = (np.eye(4)[None]/b**2,j[-1,None])
@@ -67,8 +74,8 @@ class GaussianChecks(unittest.TestCase):
         self.assertAlmostEqual(rho/norm,7*b*b,places=11)
 
     def test_two_body_kernels(self):
-        # For d=1 the pair coordinate is the whole space and every slot has
-        # a closed form in the primitive widths a and b.
+        # CG_FewBody [eq:two-body-kernels]: for d=1 the pair coordinate is
+        # the whole space and every slot has a closed form in the widths a,b.
         rng = np.random.default_rng(7)
         widths = np.exp(rng.uniform(-2.,1.,(4,1,1)))
         basis = (widths,np.ones((4,1)))
@@ -86,6 +93,9 @@ class GaussianChecks(unittest.TestCase):
             np.testing.assert_allclose(data[2],expected,rtol=1e-11)
 
     def test_deuteron_benchmarks(self):
+        # Local Gaussian versus [eq:two-body-radial] and d=1 slots
+        # [eq:two-body-kernels]; separable rank-one versus the resolvent
+        # condition [eq:separable-resolvent].
         force = Interaction("local")
         energy,radius = radial_ground(-force.strength_mev,force.range_fm)
         row = solve_nucleus(2,force=force)[0]
@@ -103,6 +113,8 @@ class GaussianChecks(unittest.TestCase):
         self.assertAlmostEqual(separable.point_proton_radius_fm,3.548088,delta=1e-3)
 
     def test_deuteron_spin_channels(self):
+        # CG_FewBody sec. two-body: 3S1 is V_c+V_sigma, 1S0 is V_c-3*V_sigma
+        # on the symmetric spatial path ([eq:two-body-kernels] slots).
         force = Interaction("spin-local")
         rows = solve_nucleus(2,force=force)
         self.assertEqual([row.channel for row in rows],["3S1","1S0"])
@@ -118,6 +130,8 @@ class GaussianChecks(unittest.TestCase):
         self.assertGreater(singlet.energy_mev,0.)
 
     def test_nalpha_levels(self):
+        # Trapped relative levels [eq:relative-level] with the cluster
+        # primitive of [eq:cluster-primitive] and all three basis sources.
         rows=solve_nalpha((.25,.5),alpha_shapes=250,core_shapes=16,compact_shapes=250,
                           relative_widths=22)
         for row,expect in zip(rows,(.43252,.49747,.91563,.70929),strict=True):
@@ -139,6 +153,7 @@ class GaussianChecks(unittest.TestCase):
             self.assertAlmostEqual(e,expected,delta=.0001)
 
     def test_charge_radii(self):
+        # CG_FewBody [eq:point-proton] and [eq:charge] for the nucleus rows.
         for a,rp in ((3,1.80534835),(4,1.55302914)):
             row = solve_nucleus(a)[0]
             self.assertAlmostEqual(row.point_proton_radius_fm,rp,places=6)
@@ -156,8 +171,9 @@ class GaussianChecks(unittest.TestCase):
                                    places=7)
 
     def test_six_body_projector(self):
-        # On the unordered pair permutation representation the projector
-        # is the rank-one projector onto the [42] line fixed by S4 x S2.
+        # CG_FewBody [eq:pair-incidence], [eq:projector-42]: on the
+        # unordered pair permutation representation the projector is the
+        # rank-one projector onto the [42] line fixed by S4 x S2.
         pairs = list(combinations(range(6),2))
         indices = {pair:i for i,pair in enumerate(pairs)}
         projector = np.zeros((15,15))
@@ -171,6 +187,7 @@ class GaussianChecks(unittest.TestCase):
         self.assertAlmostEqual(np.trace(projector),1.)
 
     def test_six_body_oscillator(self):
+        # CG_FewBody [eq:six-free]: E_6 = 19, E_alpha = 9, relative 10 MeV.
         row = solve_a6((2.,),Interaction(strength_mev=0.),alpha_shapes=40,
                        core_shapes=2,compact_shapes=0,relative_widths=3)[0]
         self.assertAlmostEqual(row.energy_mev,19.,delta=1e-5)
@@ -179,8 +196,9 @@ class GaussianChecks(unittest.TestCase):
         self.assertAlmostEqual(row.matter_radius_fm,math.sqrt(9.5*K/(6*2.)),delta=1e-4)
 
     def test_six_body_pair_kernels(self):
-        # Recover the C++ spectator matrix element by integrating in all five
-        # Jacobi coordinates after doing the separable insertion on both sides.
+        # CG_FewBody [eq:pair]: recover the C++ spectator matrix element by
+        # integrating in all five Jacobi coordinates after doing the
+        # separable insertion on both sides.
         j,pairs = geometry(6)
         labels,weights = spatial_permutations(6)
         b = np.diag([.2,.24,.31,.5,.7])

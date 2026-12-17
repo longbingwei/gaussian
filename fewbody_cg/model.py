@@ -8,7 +8,10 @@ import numpy as np
 from scipy.linalg import helmert
 from scipy.optimize import minimize_scalar
 
-K = 41.4710733  # hbar^2/m_N in MeV fm^2
+K = 41.4710733  # hbar^2/m_N in MeV fm^2; CG_FewBody [eq:H]
+# kind: (range_fm, strength_mev, spin_mev). separable: g in
+# [eq:separable-force]; local: V_c in [eq:local-force]; spin-local:
+# (V_c, V_sigma) in [eq:local-force] with sigma_i dot sigma_j.
 DEFAULT_FORCES = {
     "separable": (1.77479439, -16.95832788, 0.0),
     "local": (2.06472, -33.801424, 0.0),
@@ -23,6 +26,9 @@ class Interaction:
     Strengths are in MeV. The separable strength multiplies a normalized
     rank-one projector. For the local force, the strengths multiply
     exp(-r_ij^2/R^2) and its sigma_i dot sigma_j term.
+    CG_FewBody [eq:separable-force] (separable), [eq:local-force]
+    (local, spin-local: V_c = strength_mev, V_sigma = spin_mev);
+    r_ij with the pair direction n_ij is in [eq:pair-direction].
     """
     kind: str = "separable"
     range_fm: float | None = None
@@ -51,9 +57,12 @@ class Interaction:
 def geometry(particles):
     """Return J.T with shape (A,d) and one unit direction per unordered pair.
 
-    For particle coordinates R with shape (A,3), X=J@R is the intrinsic
-    coordinate array with shape (d,3). For a unit pair vector n_ij,
-    r_i-r_j is sqrt(2)*X.T@n_ij. Pairs are in lexicographic order.
+    Rows of the (A,d) array J.T are the d=A-1 Jacobi vectors: particle
+    coordinates R (A,3) give the intrinsic coordinate array X=J@R (d,3).
+    Each row of the (A(A-1)/2, d) directions array is the unit pair vector
+    n_ij = J(e_i-e_j)/sqrt(2), in itertools.combinations lexicographic
+    pair order, so that r_i-r_j = sqrt(2)*X.T@n_ij (CG_FewBody
+    [eq:pair-direction]).
     """
     jacobi = helmert(particles).T
     directions = np.array([(jacobi[i] - jacobi[j]) / math.sqrt(2)
@@ -69,6 +78,12 @@ def seed_frequency(particles, ell, force):
 
     Dividing by K gives the inverse squared Jacobi oscillator length.
     This auxiliary frequency is independent of the retained hbar*omega0.
+    It minimizes the spherical-Gaussian energy of CG_FewBody
+    [eq:spherical-energy]: kinetic (3d/4 + N_L/2) h plus the pair energy
+    with the vacuum factor f(q), exact for A=2,3,4. For A=5 the factors
+    f(q) are configuration estimates with N_L=2 (S) and 1 (P), not exact
+    projected expectations. The spin-local kind uses g = V_c - V_sigma
+    as its width scale.
     """
     d = particles-1
     pairs = particles*d/2

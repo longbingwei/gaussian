@@ -1,0 +1,95 @@
+# 2026-12-17: Documentation restructure and style adoption
+
+Recorded by the AI assistant working with the maintainer in this
+session (plan discussion followed by implementation).
+
+State snapshot: 2026-12-17. Repository `/Users/bingwei/research/gausscode`
+(renamed from `gaussian`; the GitHub remote stays
+`https://github.com/longbingwei/gaussian.git`). Changes are left in
+the local working tree, unstaged.
+
+## Read first in a new window
+
+1. Root `AGENTS.md`: current collaboration rules.
+2. `docs/README.md`: documentation index and conventions.
+3. `docs/codestyle.md`: project conventions and applicable checks.
+4. `docs/open-items.md`: the current register, which this log does not
+   replace.
+
+## Session history
+
+- 2026-12-14: initial import `b54596e` (README, package, kernel,
+  tests, theory note, reference rows); deuteron (A=2) solver and
+  `examples/deuteron.csv` in `a95cefa` (pushed by the maintainer).
+- 2026-12-15: macOS OpenMP default in `backend.py` and closed-form
+  2×2/3×3 inverse in `spin_local.py`, `58e16f4` (pushed).
+- 2026-12-17: folder renamed `gaussian` -> `gausscode`; documentation
+  restructure and style adoption (this entry).
+
+## What changed on 2026-12-17
+
+- Adopted the faddeev/fdv2 documentation system: `docs/README.md`
+  (index, reading order, conventions), `docs/solver.md` (design memo
+  moved out of the root README), `docs/codestyle.md` (distilled style
+  guide, equation references, memo policy, commit gates),
+  `docs/testing.md`, `docs/open-items.md`, `docs/worklog.md`,
+  `examples/README.md`, root `AGENTS.md`, `.clang-format`.
+- Root `README.md` trimmed to install/run/usage/layout/documentation;
+  design and validation narrative moved to `docs/solver.md`.
+- `fewbody_cg/kernels.cpp` restyled with the fdv2 `.clang-format`
+  (2-space indent, 80 columns), helpers renamed to lowerCamelCase
+  (`projectPair`, `addPair`, `positiveDeterminant`, `formWidth`,
+  `ketIndex`, `pairFrames`), and `CG_FewBody [eq:...]` citations added.
+  `extern "C" make_matrices` kept (Python-facing symbol).
+- Python docstring one-line `CG_FewBody [eq:...]` citations added in
+  `solver.py`, `observables.py`, `spin_local.py`, `basis.py`,
+  `symmetry.py`.
+- `docs/CG_FewBody.tex`: appendix paragraphs on equation labels and
+  docs pointers; PDF recompiled (9 pages, no warnings).
+
+## Validation (2026-12-17, macOS i9-9980HK, venv with threadpoolctl)
+
+- `xcrun clang-format --dry-run -Werror fewbody_cg/kernels.cpp`: clean.
+- `python -m unittest discover -s tests`: 14 tests OK.
+- Reference data regenerated with the `examples/README.md` commands
+  and compared with the committed `examples/*.csv`: `deuteron.csv`
+  byte-identical; `charge_radii.csv` and `a6_convergence.csv` agree
+  to ≤ 2e-9 MeV and ≤ 2.3e-10 fm (triton spin-local rank 368 vs 370
+  at the 1e-11 cutoff). Details and acceptance bounds in
+  `docs/testing.md`.
+
+## In-line comment pass (2026-12-17, later in the day)
+
+- `docs/CG_FewBody.tex`: 19 labels added to prose-only or unlabeled
+  formulas (`eq:local-force`, `eq:separable-force`, `eq:pair-direction`,
+  `eq:primitive`, `eq:primitive-norm`, `eq:local-pair`,
+  `eq:spherical-energy`, `eq:permutation-action`, `eq:projector-41`,
+  `eq:projector-42`, `eq:internal-basis`, `eq:antisymmetrizer`,
+  `eq:spin-units`, `eq:canonical-transform`, `eq:cluster-primitive`,
+  `eq:relative-level`, `eq:trap-function`, `eq:two-body-radial`,
+  `eq:separable-resolvent`); existing labels untouched; appendix gains
+  a label -> code index; PDF recompiled (11 pages, no warnings). The
+  A=5 seed factors are documented as estimates (O09).
+- `kernels.cpp`: header documents the input buffer shapes, the
+  bra/ket permutation convention and the eight-slot output map; each
+  function cites its labels; clang-format clean.
+- Python: docstrings document storage (`(n, n)` SU(4) slots, `(4n, 4n)`
+  spin-local index 4*width + component, `(widths, directions)` basis,
+  pair-frame layout) and cite the note labels; `tests/test_solver.py`
+  cites the reference equations. Cross-check: all 34 `eq:` labels
+  exist and every one is cited.
+
+## kernels.cpp walkthrough
+
+Framework outline given in session (purpose, eight-slot table, layer
+skeleton, helpers, bra/ket and pair-frame conventions, cost). The five
+remaining sections (scalar block, separable branch, local rank-one
+update, L=1 block, OpenMP/memory) are logged as O10–O14 in
+`open-items.md`, highest priority, to resume after the docs pass.
+
+## Handoff notes
+
+- The folder rename affects local paths only; the remote is unchanged.
+- `docs/archive/` does not exist yet; create it with the first
+  historical record.
+- Open work is tracked in `docs/open-items.md`.
