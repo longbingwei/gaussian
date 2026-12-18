@@ -47,9 +47,12 @@ struct PerturbativeSectorSpec {
 };
 
 // Assembled retained system of one sector: the enlarged block-diagonal
-// space (reference L=0 block followed by all rank-2 L=2 channels), the
-// embedded reference, the retained response complement, the W1 sources and
-// the direct W2 expectation (<0|W2|0>, from reference-block pieces only).
+// space (reference L=0 block followed by one shared set of rank-2 L=2
+// channels), the embedded reference, the retained response complement, the
+// W1 sources and the direct W2 expectation (<0|W2|0>, from reference-block
+// pair terms only). W2 tensor terms have no second-order direct piece (they
+// couple the reference to L=2 states only) and enter at third order; they
+// are validated and counted in w2DeferredTerms instead of adding blocks.
 struct PerturbativeSystem {
   int particles{0};
   int twoS{0};
@@ -70,6 +73,7 @@ struct PerturbativeSystem {
   int responseKets{0};
   SourceSet w1;
   std::optional<double> w2Direct;
+  int w2DeferredTerms{0};
   PerturbationOptions ptOptions{};
 };
 
@@ -85,6 +89,7 @@ struct PerturbativeLevel {
   double e2{0.0};
   double cumulative{0.0};
   bool hasW2{false};
+  int w2DeferredTerms{0};
   double referenceResidual{0.0};
   int responseDimension{0};
   double solveResidual{0.0};

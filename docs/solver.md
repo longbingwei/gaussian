@@ -322,15 +322,17 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   60.677795/-18.056981 MeV and alpha 81.975689/-42.352588 MeV.
 - R38: numerical Taylor expansion gates ([eq:taylor-projection]);
   `TestTaylor` (engine on analytic functions and the pole radius scan;
-  toy E2/psi1/observable; triton E1-path E0/E1/E2, psi1, rho and proton
-  insertions and first-order radii against 2<0|O|psi1>, max error
-  7.3e-11, psi1 agreement 1.1e-15).
+  roundoff-floor settling of the M ladder; toy E2/psi1/observable; triton
+  E1-path E0/E1/E2, psi1, rho and proton insertions and first-order radii
+  against 2<0|O|psi1>, max error 7.3e-11, psi1 agreement 1.1e-15).
 - P6c-1: explicit-sector perturbation driver and first-order observables
   ([eq:pt-expansion], [eq:point-proton], [eq:charge]);
   `TestPerturbativeLevels` (SU4 sector degeneracy and native SU(4) parity,
-  illustrative triton/alpha table with OPE + contacts in W1 and trap 0,
-  Taylor-gated E/psi1/radius coefficients, +-lambda radii, pair-density
-  insertion, basis/tolerance/response variation report).
+  trap-0 regression table with OPE + contacts in W1, weak-W1 rows (x0.1)
+  with the model iterate E(1) against E0+E1+E2, shared L=2 channel blocks
+  (split tensor groups) and W2 tensor deferral, Taylor-gated E/psi1/radius
+  coefficients, +-lambda radii, pair-density insertion, nested 2->5 shape
+  trend, tolerance and response keep report).
 
 ### Sources and conjugate-gradient solver (P6b)
 
@@ -460,10 +462,14 @@ P6c); `Perturbation.h` gains the observable helpers:
   sector basis; tensor terms are `ExplicitTensorTerm` transitions on one
   table. Terms of a group sum into one source name; every piece keeps its
   own strength. `buildPerturbativeSystem(spec)` builds the retained space
-  (L=0 reference block plus every allowed rank-2 L=2 channel
-  `|2S - 4| <= 2S' <= 2S + 4` over M', c), the embedded reference, the
-  full retained response complement, the W1 sources and the direct W2
-  expectation; it validates tables, bases and the spin-local force and
+  (L=0 reference block plus one shared set of allowed rank-2 L=2 channels
+  `|2S - 4| <= 2S' <= 2S + 4` over M', c, to which every W1 tensor group
+  attaches its sources so multiple tensor groups interfere correctly), the
+  embedded reference, the full retained response complement, the W1
+  sources and the direct W2 expectation (reference-block pair terms only).
+  W2 tensor terms have no second-order direct piece: they are validated
+  and counted in `w2DeferredTerms` (entering at third order) without
+  adding blocks. It validates tables, bases and the spin-local force and
   requires the reference to be the lowest retained state.
 - `solvePerturbativeSystem(system)` runs `perturbSecondOrder` (the
   certified `RetainedSpace` overload) and adds the radii: r_m =
@@ -472,31 +478,50 @@ P6c); `Perturbation.h` gains the observable helpers:
   `oneBodyChargeRadius` with the linearized correction
   `delta r_ch = (r_pp / r_ch) delta r_pp`; field amplitudes are X/R units
   scaled by `rangeFm^2`. `perturbSector(spec)` is build + solve.
-- Illustrative table (`TestPerturbativeLevels`, 28th default test, ~3 s),
-  couplings labelled as unfitted demonstration: W1 = static OPE
-  (Lambda 600 MeV, power 2) + two-derivative contacts with C2s = C2t =
-  -0.5, C2SD = +0.3 MeV fm^5; no W2 (flagged iteration of W1); trap 0.
-  Rows: triton SU4 E0 -5.137711, E1 3.577105, E2 -54.735776 MeV, r_m
-  2.14446 (+0.013336), r_pp 2.14446 (+0.013336), r_ch 2.26003 (+0.012654)
-  fm; triton spin-local -5.557705/3.594767/-66.002121, r_m 2.16265
-  (+0.011188), r_pp 2.01965 (+0.012110), r_ch 2.14196 (+0.011418) fm;
-  alpha SU4 -16.611703/7.177907/-94.336840, r_m = r_pp 2.26656
+- Regression table (`TestPerturbativeLevels`, 28th default test, ~8 s):
+  trap-0 two-shape rows with unfitted demonstration couplings; these are
+  regression pins only, not converged physics numbers. Full-strength W1 =
+  static OPE (Lambda 600 MeV, power 2) + two-derivative contacts with
+  C2s = C2t = -0.5, C2SD = +0.3 MeV fm^5; no W2 (flagged iteration of
+  W1). Rows: triton SU4 E0 -5.137711, E1 3.577105, E2 -54.735776 MeV,
+  r_m 2.14446 (+0.013336), r_pp 2.14446 (+0.013336), r_ch 2.26003
+  (+0.012654) fm; triton spin-local -5.557705/3.594767/-66.002121, r_m
+  2.16265 (+0.011188), r_pp 2.01965 (+0.012110), r_ch 2.14196 (+0.011418)
+  fm; alpha SU4 -16.611703/7.177907/-94.336840, r_m = r_pp 2.26656
   (+0.013855), r_ch 2.40038 (+0.013083) fm; alpha spin-local
   -17.138828/7.182577/-122.478984, r_m = r_pp 2.27867 (+0.012288), r_ch
-  2.41182 (+0.011609) fm. SU4 check: spin-off (S,T) partners degenerate
-  ([21] triton 10.353009628 for (3/2,1/2)/(1/2,3/2), in the (1/2,1/2)
-  spectrum too; alpha (2,0)/(0,2) spectra equal to 2.8e-9) and the SU4
-  triton matches the native SU(4) path (-5.137711208 MeV).
+  2.41182 (+0.011609) fm. Non-perturbative: |E2| ~ 10|E0|, E2/E1 ~ -15;
+  the E(x) series settles only below radius ~0.3 (nearest exceptional
+  point). Weak-W1 rows (all term strengths x0.1; E1 x0.1, E2 x0.01,
+  delta r x0.1): triton SU4 0.357710/-0.547358 sum -5.327358 vs model
+  E(1) -5.323263 (4.1 keV); triton spin-local 0.359477/-0.660021 sum
+  -5.858249 vs -5.849757 (8.5 keV); alpha SU4 0.717791/-0.943368 sum
+  -16.837281 vs -16.831385 (5.9 keV); alpha spin-local 0.718258/-1.224790
+  sum -17.645361 vs -17.625105 (20.3 keV); Taylor scans of the weak SU4
+  rows accept radius 1.5 (M 64, max error 4.0e-13/1.8e-11) and match
+  E0/E1/E2. E(x=1) is the iterate of the reference-column model, exact
+  through O(x^2), not the lowest eigenvalue of H0 + W1. SU4 check:
+  spin-off (S,T) partners degenerate ([21] triton 10.353009628 for
+  (3/2,1/2)/(1/2,3/2), in the (1/2,1/2) spectrum too; alpha (2,0)/(0,2)
+  spectra equal to 2.8e-9) and the SU4 triton matches the native SU(4)
+  path (-5.137711208 MeV).
 - Gates in `TestPerturbativeLevels`: Taylor expansion of the triton and
-  alpha SU(4) rows (radius 0.125, M 64, max error 3.7e-13/3.6e-12; E0/E1/E2,
-  psi1 and rho/proton coefficients match the first-order radii); +-lambda
-  h = 0.01 rho derivative 0.040005 vs direct 0.040252 and proton 0.013335
-  vs 0.013417; pair-density insertion through the general path (delta O
-  -0.008149) and O1 shift; basis-variation report: 2 shapes vs 3 shapes
-  E0 -5.137711 -> -6.152070, E2 -54.735776 -> -64.166737, delta r_m
-  0.013336 -> 0.082558; tolerance 1e-10 identical; response keep
-  21/43/87 of 87 E2 -15.399884/-24.152010/-54.735776 MeV with delta r_m
-  0/0/0.013336 fm.
+  alpha SU(4) full-strength rows (radius 0.125, M 64, max error
+  1.0e-12/3.6e-12; E0/E1/E2, psi1 and rho/proton coefficients match the
+  first-order radii) and of the weak SU4 rows (radius 1.5, above);
+  +-lambda h = 0.01 rho derivative 0.040005 vs direct 0.040252 and proton
+  0.013335 vs 0.013417; pair-density insertion through the general path
+  (delta O -0.008149) and O1 shift; split tensor groups (two half-strength
+  tensorA/tensorB groups reproduce E2 -54.735776 at 21 blocks/dim 88 with
+  cross source-split entries -13.668548 each); W2 tensor group:
+  w2DeferredTerms 3, blocks/dim unchanged, e2Direct 0; W2 central group:
+  e2Direct = E1 3.577105 and e2 = e2Direct + e2Iter; nested shape trend
+  (triton SU4, trap 0) shapes 2..5: E0 -5.137711/-5.408707/-6.490312/
+  -6.492309, E1 3.577105/4.434513/5.488797/5.478279, E2 -54.735776/
+  -57.789678/-52.452130/-65.251781 MeV, delta r_m 0.013336/0.203121/
+  0.280627/0.284474 fm (not converged); tolerance 1e-10 identical;
+  response keep 21/43/87 of 87 E2 -15.399884/-24.152010/-54.735776 MeV
+  with delta r_m 0/0/0.013336 fm.
 
 ### Radii
 
@@ -539,7 +564,7 @@ P6c); `Perturbation.h` gains the observable helpers:
 | `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
-| `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1 explicit-sector perturbation driver: operator groups, retained space and sources, first-order radii and corrections |
+| `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1 explicit-sector perturbation driver: operator groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
@@ -764,7 +789,7 @@ kernel; see `testing.md` for the full host/settings table:
 | a6 default dense Ritz (`dsyevr` subset) | 64 ms (was 2.20 s) |
 | a6 default Lanczos (retuned) | 726 products, 27 restarts, 222 ms (slower than dense) |
 | one b=3 many-body term on a6 default | ~8 s (was 50 s, tiled OpenMP) |
-| native default CTest (28 tests with fdv2) | ~65 s |
+| native default CTest (28 tests with fdv2) | ~63 s |
 | native replay peak RSS deuteron/triton/alpha/n-alpha/a6/spin-local | 9 / 30 / 116 / 319 / 774 / 291–425 MB |
 
 The default a6 memory estimate is 690.5 MB against 791 MB peak RSS.
@@ -817,14 +842,30 @@ reduction are described in `kernels.md`.
     value as an upper gap estimate; explicit-sector X/R widths convert
     to physical `B / R^2` for momentum-space pair operators.
 14. R38: Taylor coefficients come from Cauchy-circle samples of the
-    complex model Hamiltonian `H(x)` (M ladder plus radius scan with a
-    `c_0 = f(0)` guard and cross-radius check); the branch is normalized
-    `<0|psi(x)> = 1`; observables use the bilinear form without
-    conjugation, exact for real x. This is the primary E/psi/observable
-    gate for P6c-1; central differences remain the coarse cross-check.
-15. P6c-1: the illustrative table uses unfitted demonstration couplings
-    (OPE Lambda 600 MeV power 2; C2s = C2t = -0.5, C2SD = +0.3 MeV fm^5),
-    W1 = OPE + contacts (no W2, flagged), trap 0; the SU(4)-study H0 is
-    the legacy local force parameters in the spin-local matrices with
-    spinMev = 0; radii/charge formulas follow the note and report
-    point-proton/charge only for physical isospin content.
+    reference-column model Hamiltonian `H(x) = H0 + x(|0><v| + |v><0| -
+    E1|0><0|) + x^2 E2d|0><0|` with `v = W1|0>`, exact through O(x^2)
+    (other W1 elements enter at O(x^3), so `E(x=1)` is a model iterate);
+    the branch is normalized `<0|psi(x)> = 1`; observables use the
+    bilinear form without conjugation, exact for real x. The M ladder
+    settles when every coefficient's rung difference is within the
+    tolerance on the global scale or its roundoff floor
+    `(sqrt(M) + k + 1) eps max|f|/r^k`;
+    the radius scan's `c_0 = f(0)` guard and cross-radius check are
+    necessary, not sufficient (poles with cancelling residues in `f/x`
+    pass both; energy branches of a matrix family are algebraic, and the
+    physics gates cross-validate against the direct solve). This is the
+    primary E/psi/observable gate for P6c-1; central differences remain
+    the coarse cross-check.
+15. P6c-1: the trap-0 table uses unfitted demonstration couplings (OPE
+    Lambda 600 MeV power 2; C2s = C2t = -0.5, C2SD = +0.3 MeV fm^5), W1 =
+    OPE + contacts (no W2, flagged); its two-shape rows are regression
+    pins, not basis-converged physics (nested 2->5 shapes change E0 by
+    21% and delta r_m by x20), and W1 is not perturbative (|E2| ~ 10|E0|;
+    series radius ~0.3). The weak-W1 rows (strengths x0.1) demonstrate
+    the perturbative regime (model E(1) within 4-20 keV of E0+E1+E2,
+    Taylor radius 1.5). The SU(4)-study H0 is the legacy local force
+    parameters in the spin-local matrices with spinMev = 0; radii/charge
+    formulas follow the note and report point-proton/charge only for
+    physical isospin content. All W1 tensor groups share one set of L=2
+    channel blocks; W2 tensor terms are deferred to third order
+    (`w2DeferredTerms`).

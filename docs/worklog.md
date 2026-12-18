@@ -1,3 +1,49 @@
+# 2026-12-19: Audit R38-R39 fixes (R40)
+
+- `PerturbativeSector`: one shared set of rank-2 L=2 channel blocks for
+  every W1 tensor group (previously each tensor group pushed its own 20
+  blocks, so two half-strength tensor groups gave E2 -27.398680 instead
+  of -54.735776 and a W2 tensor group doubled the space to 41 blocks/168
+  dim). W2 tensor terms are validated and counted in the new
+  `w2DeferredTerms` (system and level) without adding blocks or sources
+  (no second-order direct piece; entering at third order); a pair-less W2
+  still sets `hasW2` with `w2Direct = 0`. W2 pair terms unchanged.
+- `Taylor`: per-coefficient settling rule `|c(M) - c(M/2)| <= max(
+  tolerance * max|c|, floor)` with the floor made realistic:
+  `(sqrt(M) + k + 1) eps max|f| / r^k` (GCC settled exp order 4 at
+  r = 0.01 one rung earlier than clang and exposed the old plain floor
+  under-covering the DFT roundoff by ~15%). `Taylor.h` guarantee corrected
+  to necessary-not-sufficient with the `1 + 2z/(1 - z^2)` pole
+  counterexample recorded.
+- `TestTaylor`: roundoff-floor case (exp order 4, r = 0.01: settled, bars
+  cover, max error 2.0e-7).
+- `TestPerturbativeLevels`:
+  - split tensor groups: two half-strength groups reproduce E2
+    -54.735776 at 21 blocks/dim 88, cross source-split entries -13.668548
+    each; W2 tensor group: w2DeferredTerms 3, blocks/dim/response
+    unchanged, e2Direct 0; W2 central: e2Direct = E1 3.577105.
+  - weak-W1 rows (all strengths x0.1): E1 x0.1, E2 x0.01, delta r x0.1;
+    model E(1) vs E0+E1+E2: triton SU4 -5.327358 vs -5.323263 (4.1 keV),
+    spin-local -5.858249 vs -5.849757 (8.5), alpha SU4 -16.837281 vs
+    -16.831385 (5.9), spin-local -17.645361 vs -17.625105 (20.3 keV);
+    weak Taylor scans accept radius 1.5 (M 64, errors 4.0e-13/1.8e-11).
+  - trap-0 rows relabelled regression pins in docs; nested shape trend
+    2..5 shapes: E0 -5.137711/-5.408707/-6.490312/-6.492309, E1
+    3.577105/4.434513/5.488797/5.478279, E2 -54.735776/-57.789678/
+    -52.452130/-65.251781 MeV, delta r_m 0.013336/0.203121/0.280627/
+    0.284474 fm; strong Taylor max error 1.0e-12/3.6e-12.
+- Docs: solver.md (P6c-1 section labels/rows/weak rows/trend/shared
+  blocks/W2 deferral, decisions 14-15, timings ~63 s), testing.md,
+  README, open-items (O22, O34, O36 new, R40), worklog; note
+  `eq:taylor-projection` paragraph (roundoff floor, guard wording,
+  reference-column model with H(x) and O(x^2) precision) rebuilt
+  (24 pages).
+- Gates: default CTest 28/28 (62.9 s, TestPerturbativeLevels 7.75 s,
+  TestTaylor 1.07 s), heavy passed (112.2 s), legacy 23/23 (45.7 s),
+  check_examples OK (50.1 s), GCC/OpenMP-off build + TestTaylor/
+  TestPerturbativeLevels/TestPerturbation pass, clang-format clean,
+  git diff --check clean. Changes left unstaged on HEAD 6a138ff.
+
 # 2026-12-19: P6c-1 perturbation driver and first-order observables (R39)
 
 - `Perturbation`: `radiusCorrection(r2, delta r2)` (= sqrt and delta r =

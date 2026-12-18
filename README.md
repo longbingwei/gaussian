@@ -43,7 +43,7 @@ Useful CMake options:
 - `-DPython3_EXECUTABLE=/path/to/python` selects the interpreter used
   for the legacy fixture generator.
 
-The default CTest set takes about 65 s; the heavy scan fixtures (A=6 at
+The default CTest set takes about 63 s; the heavy scan fixtures (A=6 at
 902/1102 shapes, default n-alpha) run under the CTest label `heavy`
 (~2.5 min). See [`docs/testing.md`](docs/testing.md) for the full test
 inventory, fixture protocol and validation notes.
@@ -155,10 +155,12 @@ the same whitened response system. The numerical Taylor expansion engine
 with an M ladder and radius scan) extracts E1/E2, psi1 and observables
 from complex-coupling solves of the retained model; `TestTaylor` gates it
 against the perturbation solves. `PerturbativeSector.h` is the
-explicit-sector perturbation driver: retained L=0/L=2 space, operator
-groups, first-order matter/proton/charge radii with corrections, gated by
-Taylor expansion and direct diagonalization in `TestPerturbativeLevels`
-(illustrative unfitted couplings).
+explicit-sector perturbation driver: retained L=0/L=2 space (one shared set
+of rank-2 L=2 channels for all W1 tensor groups; W2 tensor terms deferred
+to third order), operator groups, first-order matter/proton/charge radii
+with corrections, gated by Taylor expansion and direct diagonalization in
+`TestPerturbativeLevels` (trap-0 two-shape regression table with unfitted
+couplings and weak-W1 rows demonstrating the perturbative regime).
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

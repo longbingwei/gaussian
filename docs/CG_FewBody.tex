@@ -1311,13 +1311,21 @@ function \(f\) of the bookkeeping coupling, samples on the circle
 \end{equation}
 exact for polynomials of degree \(<M\) and spectrally accurate inside the
 circle's analyticity disk, with aliasing dominated by \(|c_M|r^M\). In
-practice \(M\) is increased until two successive projections agree, and
-the radius is scanned: a circle that encloses a singularity fails the
-\(c_0=f(0)\) check or disagrees with a smaller radius. Applied to the
-retained model Hamiltonian \(H(x)\) of \(H_0+\lambda W_1+\lambda^2W_2\)
-continued to complex \(x\) on the branch \(\langle0|\psi(x)\rangle=1\),
-the coefficients \(c_1,c_2\) of the eigenvalue are \(E^{(1)},E^{(2)}\) and
-the first coefficient of \(\psi(x)\) is \(\psi_1\). For an observable
+practice \(M\) is increased until two successive projections agree within
+the tolerance (on the global coefficient scale) or the roundoff floor
+\((\sqrt{M}+k+1)\epsilon\max|f|/r^k\) of each coefficient, and the radius is scanned: a
+circle that encloses a singularity normally fails the \(c_0=f(0)\) check
+or disagrees with a smaller radius, though these checks are necessary,
+not sufficient (poles whose residues in \(f/x\) cancel pass both). Applied
+to the retained reference-column model
+\(H(x)=H_0+x(|0\rangle\langle v|+|v\rangle\langle0|-E_1|0\rangle\langle0|)
++x^2\langle0|W_2|0\rangle\,|0\rangle\langle0|\) with \(v=W_1|0\rangle\),
+whose eigenvalue agrees with that of \(H_0+xW_1+x^2W_2\) through \(O(x^2)\)
+(only \(W_1|0\rangle\) and the direct shift enter at this order; other
+\(W_1\) elements enter at \(O(x^3)\)), continued to complex \(x\) on the
+branch \(\langle0|\psi(x)\rangle=1\), the coefficients \(c_1,c_2\) of the
+eigenvalue are \(E^{(1)},E^{(2)}\) and the first coefficient of \(\psi(x)\)
+is \(\psi_1\). For an observable
 \(O\), the bilinear form
 \(\psi(x)^TO\psi(x)/\psi(x)^T\psi(x)\) (no conjugation) has \(\delta O\)
 as its first coefficient and reduces to the physical expectation value for

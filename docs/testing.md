@@ -228,7 +228,9 @@ CTest targets:
   ([eq:taylor-projection]): Cauchy-circle projection engine on `exp(a x)`
   and `1/(1-x)` (order-4 coefficients to 1e-10, rung error bars, pole
   radius scan picks r=0.4, single-rung unsettled, ladder/radii validation
-  and no-settled-pair error); toy model E2 -1.25, psi1 difference
+  and no-settled-pair error, roundoff-floor settling: exp order 4 at
+  r = 0.01 settles at the floor with error > 1e-8 covering the true
+  coefficients); toy model E2 -1.25, psi1 difference
   2.7e-16, observable delta O -1; triton E1-path space (spin-local H0 +
   central OPE + tensor OPE + S-D contact): E0/E1/E2
   60.677795/3.900978/-18.069435 MeV, psi1 max difference 1.1e-15,
@@ -241,14 +243,21 @@ CTest targets:
   symmetry of the spin-off H0 (triton [21] degeneracy 10.353009628 MeV in
   (3/2,1/2)/(1/2,3/2) and in the (1/2,1/2) spectrum, alpha (2,0)/(0,2)
   spectra equal to 2.8e-9, triton -5.137711208 MeV equal to the native
-  SU(4) path); illustrative table (W1 = OPE + contacts, unfitted
-  couplings, trap 0) for triton and alpha with SU4 and spin-local H0
+  SU(4) path); trap-0 two-shape regression table (W1 = OPE + contacts,
+  unfitted couplings) for triton and alpha with SU4 and spin-local H0
   (pinned E0/E1/E2 and r_m/r_pp/r_ch with corrections; alpha r_pp = r_m);
-  Taylor gates on triton/alpha E, psi1 and rho/proton coefficients
-  (radius 0.125, M 64, max error 3.7e-13/3.6e-12); +-lambda h=0.01
-  radius derivatives; pair-density insertion and O1 shift; basis
-  variation 2 -> 3 shapes, tolerance 1e-10 and response keep
-  21/43/87.
+  weak-W1 rows (strengths x0.1: exact 0.1/0.01 energy scaling and delta r
+  scaling; model iterate E(1) vs E0+E1+E2 within 4.1/8.5/5.9/20.3 keV) and
+  weak Taylor scans (radius 1.5, M 64, max error 4.0e-13/1.8e-11); shared
+  L=2 channel blocks (two half-strength tensor groups reproduce E2
+  -54.735776 at 21 blocks/dim 88 with cross split -13.668548 each; W2
+  tensor group: w2DeferredTerms 3, no block growth, e2Direct 0; W2
+  central: e2Direct = E1 3.577105); Taylor gates on triton/alpha E, psi1
+  and rho/proton coefficients (radius 0.125, M 64, max error
+  1.0e-12/3.6e-12); +-lambda h=0.01 radius derivatives; pair-density
+  insertion and O1 shift; nested shape trend 2..5 shapes (E0 -5.137711/
+  -5.408707/-6.490312/-6.492309, delta r_m 0.013336/0.203121/0.280627/
+  0.284474 fm), tolerance 1e-10 and response keep 21/43/87.
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
@@ -477,7 +486,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 28 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~65 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~3 s, taylor ~1.2 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 28 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~63 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~8 s, taylor ~1.2 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

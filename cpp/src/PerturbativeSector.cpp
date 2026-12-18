@@ -166,49 +166,85 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     v /= R2;
   const int rowsL0 = l0Space.dim * spec.basis0.shapes;
 
-  // Tensor kernels per group (built once when L=2 channels are needed).
-  std::vector<int> allowedSpins = allowedRank2Spins(A, spec.twoS);
-  std::vector<ExplicitSectorStates> ketStates;
-  auto addGroupTerms = [&](const std::vector<SectorOperatorGroup> &groups,
-                           std::vector<SourceTerm> &terms, const char *what) {
-    for (size_t g = 0; g < groups.size(); ++g) {
-      const SectorOperatorGroup &group = groups[g];
+  // Validate every group of W1 and W2 up front; W2 tensor terms are counted
+  // and deferred (no direct second-order piece, third-order contribution).
+  auto validateGroups = [&](const std::vector<SectorOperatorGroup> &groups,
+                            const char *what) {
+    for (const SectorOperatorGroup &group : groups) {
       if (group.name.empty())
         throw std::invalid_argument(std::string(what) +
                                     ": operator group needs a name");
       validatePairTerms(group.pairTerms, what);
       validateTensorTerms(group.tensorTerms, what);
-      if (!group.pairTerms.empty()) {
-        const NNTable &table = *group.pairTerms.front().table;
-        const PrimitiveApply op =
-            explicitPairApply(A, basis0Phys, l0Space, table, group.pairTerms);
-        terms.push_back(
-            {group.name, 0, 0, op, group.operatorId, hBasis0, hBasis0});
-      }
     }
   };
-  std::vector<SourceTerm> w1Terms, w2Terms;
+  validateGroups(spec.w1, "buildPerturbativeSystem W1");
+  validateGroups(spec.w2, "buildPerturbativeSystem W2");
+  for (const SectorOperatorGroup &group : spec.w2)
+    out.w2DeferredTerms += (int)group.tensorTerms.size();
+
+  // One shared set of rank-2 L=2 channel blocks: every W1 tensor group
+  // attaches its sources to these blocks so groups interfere.
   bool needTensor = false;
-  for (const auto *groups : {&spec.w1, &spec.w2})
-    for (const SectorOperatorGroup &group : *groups)
-      if (!group.tensorTerms.empty())
-        needTensor = true;
+  for (const SectorOperatorGroup &group : spec.w1)
+    if (!group.tensorTerms.empty())
+      needTensor = true;
+  std::vector<int> allowedSpins = allowedRank2Spins(A, spec.twoS);
+  struct L2Channel {
+    int twoSp;
+    int twoMSp;
+    int c;
+    int block;
+    int colsL2;
+  };
+  std::vector<L2Channel> channels;
   if (needTensor) {
     if (allowedSpins.empty())
       throw std::invalid_argument(
           "buildPerturbativeSystem: reference spin has no rank-2 partner");
+    std::vector<ExplicitSectorStates> ketStates;
     for (int twoSp : allowedSpins)
       ketStates.push_back(explicitSectorStates(A, spec.basis2, spec.force,
                                                twoSp, spec.twoT, spec.h0Mev,
                                                spec.overlapTolerance, pc, 2));
+    for (size_t si = 0; si < allowedSpins.size(); ++si) {
+      const int twoSp = allowedSpins[si];
+      const ExplicitSectorStates &st = ketStates[si];
+      for (int twoMSp = -twoSp; twoMSp <= twoSp; twoMSp += 2) {
+        const SpinIsospinSpace ketSpace =
+            spinIsospinSpace(A, twoSp, spec.twoT, twoMSp, spec.twoT);
+        const int colsL2 = ketSpace.dim * spec.basis2.shapes;
+        for (int c = 0; c < 5; ++c) {
+          RetainedBlock blk;
+          blk.label = "L=2,S'=" + std::to_string(twoSp) +
+                      "/2,M'=" + std::to_string(twoMSp) +
+                      "/2,c=" + std::to_string(c);
+          blk.map = st.map;
+          blk.h0 = st.h0;
+          blocks.push_back(blk);
+          channels.push_back(
+              {twoSp, twoMSp, c, (int)blocks.size() - 1, colsL2});
+        }
+      }
+    }
   }
-  auto buildTensorPart = [&](const std::vector<SectorOperatorGroup> &groups,
-                             std::vector<SourceTerm> &terms, const char *what) {
-    for (size_t g = 0; g < groups.size(); ++g) {
-      const SectorOperatorGroup &group = groups[g];
-      if (group.name.empty())
-        throw std::invalid_argument(std::string(what) +
-                                    ": operator group needs a name");
+
+  std::vector<SourceTerm> w1Terms, w2Terms;
+  auto addPairTerms = [&](const std::vector<SectorOperatorGroup> &groups,
+                          std::vector<SourceTerm> &terms) {
+    for (const SectorOperatorGroup &group : groups) {
+      if (group.pairTerms.empty())
+        continue;
+      const NNTable &table = *group.pairTerms.front().table;
+      const PrimitiveApply op =
+          explicitPairApply(A, basis0Phys, l0Space, table, group.pairTerms);
+      terms.push_back(
+          {group.name, 0, 0, op, group.operatorId, hBasis0, hBasis0});
+    }
+  };
+  auto addTensorTerms = [&](const std::vector<SectorOperatorGroup> &groups,
+                            std::vector<SourceTerm> &terms) {
+    for (const SectorOperatorGroup &group : groups) {
       if (group.tensorTerms.empty())
         continue;
       const NNTable &table = *group.tensorTerms.front().table;
@@ -216,36 +252,20 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
           A, spec.basis0, spec.basis2, table, group.tensorTerms);
       // The kernel/apply transition is oriented L=0 bra <- L=2 ket; the
       // source builder needs ket=L=0 -> bra=L=2, hence the transpose.
-      for (size_t si = 0; si < allowedSpins.size(); ++si) {
-        const int twoSp = allowedSpins[si];
-        const ExplicitSectorStates &st = ketStates[si];
-        for (int twoMSp = -twoSp; twoMSp <= twoSp; twoMSp += 2) {
-          const SpinIsospinSpace ketSpace =
-              spinIsospinSpace(A, twoSp, spec.twoT, twoMSp, spec.twoT);
-          const int colsL2 = ketSpace.dim * spec.basis2.shapes;
-          for (int c = 0; c < 5; ++c) {
-            RetainedBlock blk;
-            blk.label = "L=2,S'=" + std::to_string(twoSp) +
-                        "/2,M'=" + std::to_string(twoMSp) +
-                        "/2,c=" + std::to_string(c);
-            blk.map = st.map;
-            blk.h0 = st.h0;
-            blocks.push_back(blk);
-            const int b = (int)blocks.size() - 1;
-            const PrimitiveApply apply = explicitTensorApply(
-                kernel, spec.basis0, l0Space, spec.basis2, ketSpace, c);
-            terms.push_back({group.name, b, 0,
-                             transposedPrimitiveApply(apply, rowsL0, colsL2),
-                             group.operatorId, hBasis2, hBasis0});
-          }
-        }
+      for (const L2Channel &ch : channels) {
+        const SpinIsospinSpace ketSpace =
+            spinIsospinSpace(A, ch.twoSp, spec.twoT, ch.twoMSp, spec.twoT);
+        const PrimitiveApply apply = explicitTensorApply(
+            kernel, spec.basis0, l0Space, spec.basis2, ketSpace, ch.c);
+        terms.push_back({group.name, ch.block, 0,
+                         transposedPrimitiveApply(apply, rowsL0, ch.colsL2),
+                         group.operatorId, hBasis2, hBasis0});
       }
     }
   };
-  addGroupTerms(spec.w1, w1Terms, "buildPerturbativeSystem W1");
-  addGroupTerms(spec.w2, w2Terms, "buildPerturbativeSystem W2");
-  buildTensorPart(spec.w1, w1Terms, "buildPerturbativeSystem W1");
-  buildTensorPart(spec.w2, w2Terms, "buildPerturbativeSystem W2");
+  addPairTerms(spec.w1, w1Terms);
+  addPairTerms(spec.w2, w2Terms);
+  addTensorTerms(spec.w1, w1Terms);
 
   out.space = directSumRetained(blocks);
   const int dim = out.space.dim;
@@ -274,6 +294,9 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     for (const PerturbationSource &src : w2.sources)
       direct += dotProd(out.reference, src.values);
     out.w2Direct = direct;
+  } else if (!spec.w2.empty()) {
+    // Pair-less W2 (tensor terms only, deferred to third order).
+    out.w2Direct = 0.0;
   }
   return out;
 }
@@ -298,6 +321,7 @@ PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system) {
   lv.e2 = pt.e2;
   lv.cumulative = pt.cumulative;
   lv.hasW2 = pt.hasW2;
+  lv.w2DeferredTerms = system.w2DeferredTerms;
   lv.referenceResidual = pt.referenceResidual;
   lv.responseDimension = pt.responseDimension;
   lv.solveResidual = pt.solveResidual;

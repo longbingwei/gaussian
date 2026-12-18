@@ -53,6 +53,18 @@ Basis makeBasis(int A, const std::vector<std::vector<double>> &widths,
   return b;
 }
 
+void scaleGroup(SectorOperatorGroup &group, double factor) {
+  for (ExplicitPairTerm &term : group.pairTerms)
+    term.strength *= factor;
+  for (ExplicitTensorTerm &term : group.tensorTerms)
+    term.strength *= factor;
+}
+
+void scaleGroups(std::vector<SectorOperatorGroup> &groups, double factor) {
+  for (SectorOperatorGroup &group : groups)
+    scaleGroup(group, factor);
+}
+
 // Bilinear form v^T M w on a rank x rank retained matrix.
 Complex bilinear(const std::vector<double> &m, int n,
                  const std::vector<Complex> &a, const std::vector<Complex> &b) {
@@ -123,10 +135,6 @@ int main() {
                                                {0.7, -0.25, -0.25, 1.3}};
   const Basis tri0 = makeBasis(3, W3, {0, 0, 0, 0});
   const Basis tri2 = makeBasis(3, W3, {1.0, 0.0, 0.6, 0.8});
-  const std::vector<std::vector<double>> W3b = {
-      {1.1, 0.4, 0.4, 0.9}, {0.7, -0.25, -0.25, 1.3}, {1.5, 0.1, 0.1, 0.6}};
-  const Basis tri0b = makeBasis(3, W3b, {0, 0, 0, 0, 0, 0});
-  const Basis tri2b = makeBasis(3, W3b, {1.0, 0.0, 0.6, 0.8, 0.2, 1.0});
   const std::vector<std::vector<double>> W4 = {
       {0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8},
       {0.6, -0.15, 0.05, -0.15, 1.3, 0.1, 0.05, 0.1, 1.0}};
@@ -253,6 +261,111 @@ int main() {
                 rows[2].level.matterRadius.delta, 1e-12);
   }
 
+  // 2b. Weak-W1 rows (every term strength scaled by 0.1): E1 scales by 0.1,
+  // E2 by 0.01 (no W2), the radius corrections by 0.1, and the model iterate
+  // at x = 1 tracks the second-order sum to within 0.025 MeV.
+  PerturbativeSectorSpec weakSpec[4];
+  PerturbativeLevel weak[4];
+  for (int r = 0; r < 4; ++r) {
+    weakSpec[r] = rows[r].spec;
+    scaleGroups(weakSpec[r].w1, 0.1);
+    weak[r] = perturbSector(weakSpec[r]);
+    const PerturbativeLevel &lv = weak[r];
+    const PerturbativeLevel &strong = rows[r].level;
+    CHECK(!lv.hasW2 && lv.w2DeferredTerms == 0);
+    CHECK_CLOSE(lv.e0, strong.e0, 1e-10 * std::max(1.0, std::fabs(lv.e0)));
+    CHECK_CLOSE(lv.e1, 0.1 * strong.e1, 1e-9 * std::max(1.0, std::fabs(lv.e1)));
+    CHECK_CLOSE(lv.e2, 0.01 * strong.e2,
+                1e-9 * std::max(1.0, std::fabs(lv.e2)));
+    CHECK(lv.matterRadius.r > 0.0 && lv.pointProtonRadius && lv.chargeRadius);
+    CHECK(std::fabs(lv.matterRadius.r - strong.matterRadius.r) < 0.02);
+    CHECK(std::fabs(lv.matterRadius.delta / (0.1 * strong.matterRadius.delta) -
+                    1.0) < 0.02);
+    CHECK(
+        std::fabs(lv.chargeRadius->delta / (0.1 * strong.chargeRadius->delta) -
+                  1.0) < 0.02);
+    const PerturbativeSystem sysW = buildPerturbativeSystem(weakSpec[r]);
+    const RetainedSample rs =
+        retainedModelSample(sysW.space.h0, sysW.space.dim, sysW.reference,
+                            sysW.w1.sources, sysW.w2Direct, 1.0);
+    CHECK(std::fabs(rs.energy.imag()) < 1e-9);
+    CHECK_CLOSE(rs.energy.real(), lv.cumulative, 0.025);
+    std::printf("  weak %s %s: E0 %.6f E1 %.6f E2 %.6f sum %.6f MeV | "
+                "model E(1) %.6f (diff %+.2e) | dr_m %+.6f fm\n",
+                r < 2 ? "triton" : "alpha", (r % 2 == 0) ? "SU4" : "spin-local",
+                lv.e0, lv.e1, lv.e2, lv.cumulative, rs.energy.real(),
+                rs.energy.real() - lv.cumulative, lv.matterRadius.delta);
+  }
+
+  // 2c. Shared L=2 channel blocks: splitting the tensor group into two
+  // half-strength groups must reproduce the single-group E2 (the cross
+  // group interference lives in the off-diagonal source-split entries), and
+  // W2 tensor terms are deferred to third order without adding blocks.
+  {
+    const PerturbativeSectorSpec &base = rows[0].spec;
+    const PerturbativeLevel &lvBase = rows[0].level;
+    PerturbativeSectorSpec split = base;
+    SectorOperatorGroup a = base.w1[1];
+    SectorOperatorGroup b = base.w1[1];
+    a.name = "tensorA";
+    a.operatorId = "tensorA|ope600+contacts|illustrative";
+    b.name = "tensorB";
+    b.operatorId = "tensorB|ope600+contacts|illustrative";
+    scaleGroup(a, 0.5);
+    scaleGroup(b, 0.5);
+    split.w1 = {base.w1[0], a, b};
+    const PerturbativeSystem sysSplit = buildPerturbativeSystem(split);
+    CHECK(sysSplit.space.blockCount == 21 && sysSplit.space.dim == 88);
+    CHECK(sysSplit.w2DeferredTerms == 0);
+    const PerturbativeLevel lvSplit = solvePerturbativeSystem(sysSplit);
+    CHECK_CLOSE(lvSplit.e2, lvBase.e2,
+                1e-9 * std::max(1.0, std::fabs(lvBase.e2)));
+    CHECK(lvSplit.sourceSplit.size() == 9);
+    double splitSum9 = 0.0;
+    for (double v : lvSplit.sourceSplit)
+      splitSum9 += v;
+    CHECK_CLOSE(splitSum9, lvSplit.e2,
+                1e-9 * std::max(1.0, std::fabs(lvSplit.e2)));
+    const double crossAB = lvSplit.sourceSplit[5];
+    const double crossBA = lvSplit.sourceSplit[7];
+    CHECK_CLOSE(crossAB, crossBA, 1e-10 * std::max(1.0, std::fabs(crossAB)));
+    CHECK(std::fabs(crossAB) > 1.0);
+    std::printf("  split tensor groups: E2 %.6f (base %.6f, cross %.6f each, "
+                "blocks %d dim %d)\n",
+                lvSplit.e2, lvBase.e2, crossAB, sysSplit.space.blockCount,
+                sysSplit.space.dim);
+
+    PerturbativeSectorSpec w2t = base;
+    w2t.w2 = {base.w1[1]};
+    const PerturbativeSystem sysW2 = buildPerturbativeSystem(w2t);
+    CHECK(sysW2.space.blockCount == 21 && sysW2.space.dim == 88);
+    CHECK(sysW2.w2DeferredTerms == 3);
+    const PerturbativeLevel lvW2 = solvePerturbativeSystem(sysW2);
+    CHECK(lvW2.hasW2 && lvW2.w2DeferredTerms == 3);
+    CHECK_CLOSE(lvW2.e2Direct, 0.0, 1e-12);
+    CHECK_CLOSE(lvW2.e2Iter, lvBase.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(lvBase.e2Iter)));
+    CHECK(lvW2.responseDimension == lvBase.responseDimension);
+    std::printf("  W2 tensor group: deferred %d, blocks %d dim %d, e2Direct "
+                "%.1e, e2Iter %.6f\n",
+                lvW2.w2DeferredTerms, sysW2.space.blockCount, sysW2.space.dim,
+                lvW2.e2Direct, lvW2.e2Iter);
+
+    PerturbativeSectorSpec w2c = base;
+    w2c.w2 = {base.w1[0]};
+    const PerturbativeSystem sysW2c = buildPerturbativeSystem(w2c);
+    CHECK(sysW2c.w2DeferredTerms == 0 && sysW2c.space.dim == 88);
+    CHECK(sysW2c.w2Direct.has_value());
+    const PerturbativeLevel lvW2c = solvePerturbativeSystem(sysW2c);
+    CHECK(lvW2c.hasW2 && lvW2c.w2DeferredTerms == 0);
+    CHECK_CLOSE(lvW2c.e2Direct, lvW2c.e1,
+                1e-9 * std::max(1.0, std::fabs(lvW2c.e1)));
+    CHECK_CLOSE(lvW2c.e2, lvW2c.e2Direct + lvW2c.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(lvW2c.e2)));
+    CHECK_CLOSE(*sysW2c.w2Direct, lvW2c.e2Direct,
+                1e-9 * std::max(1.0, std::fabs(lvW2c.e2Direct)));
+  }
+
   // 3. Taylor-expansion gates for the triton and alpha SU(4) rows:
   // E1/E2, psi1, rho and proton insertion coefficients.
   for (int r : {0, 2}) {
@@ -319,6 +432,33 @@ int main() {
       CHECK_CLOSE(p.coefficients[1][2].real(), prot1Expected,
                   1e-6 * std::max(1.0, std::fabs(prot1Expected)));
     }
+  }
+
+  // 3b. Weak-W1 Taylor scans: with the coupling reduced by 0.1 the
+  // convergence radius grows, so the scan accepts radii >= 1.5 (the
+  // full-strength rows settle only below ~0.3) and still matches E0/E1/E2.
+  for (int r : {0, 2}) {
+    const PerturbativeSystem sys = buildPerturbativeSystem(weakSpec[r]);
+    const int dim = sys.space.dim;
+    auto energyOnly = [&](Complex x) {
+      const RetainedSample rs = retainedModelSample(
+          sys.space.h0, dim, sys.reference, sys.w1.sources, sys.w2Direct, x);
+      return std::vector<Complex>{rs.energy};
+    };
+    TaylorScanOptions scan;
+    scan.order = 2;
+    scan.radii = {1.5, 1.0};
+    const TaylorProjection p = taylorScan(energyOnly, scan);
+    CHECK(p.settled && p.radius >= 1.5);
+    const PerturbativeLevel &lv = weak[r];
+    CHECK_CLOSE(p.coefficients[0][0].real(), lv.e0,
+                1e-6 * std::max(1.0, std::fabs(lv.e0)));
+    CHECK_CLOSE(p.coefficients[1][0].real(), lv.e1,
+                1e-6 * std::max(1.0, std::fabs(lv.e1)));
+    CHECK_CLOSE(p.coefficients[2][0].real(), lv.e2Iter,
+                1e-5 * std::max(1.0, std::fabs(lv.e2Iter)));
+    std::printf("  Taylor weak %s: radius %.3g M %d max error %.2e\n",
+                r == 0 ? "triton" : "alpha", p.radius, p.samples, p.maxError());
   }
 
   // 4. +-lambda diagonalization check of the triton radii (coarse) and the
@@ -440,23 +580,40 @@ int main() {
     CHECK(threw);
   }
 
-  // 5. Basis-variation report (O34): reference basis 2 -> 3 shapes,
-  // response dimension and overlap tolerance.
+  // 5. Basis-variation report (O34): nested shape basis 2 -> 5 shapes,
+  // response dimension and overlap tolerance. The trap-0 rows are a
+  // regression table, not basis-converged numbers.
   {
     const PerturbativeLevel base = rows[0].level;
-    const PerturbativeSectorSpec spec3 =
-        makeSpec(3, tri0b, tri2b, su4, 0.0, 1, 1);
-    const PerturbativeLevel lv3 = perturbSector(spec3);
+    std::printf("  shape trend (triton SU4, trap 0): shapes 2 E0 %.6f E1 "
+                "%.6f E2 %.6f dr_m %+.6f\n",
+                base.e0, base.e1, base.e2, base.matterRadius.delta);
+    std::vector<std::vector<double>> Wt = W3;
+    std::vector<double> dirs = {1.0, 0.0, 0.6, 0.8};
+    double e0Last = base.e0;
+    for (int shapes = 3; shapes <= 5; ++shapes) {
+      const int seed = shapes - 1;
+      Wt.push_back(
+          {0.45 + 0.1 * seed, 0.03 * seed, 0.03 * seed, 0.5 + 0.05 * seed});
+      dirs.insert(dirs.end(), {0.3 + 0.1 * seed, 0.2 + 0.1 * seed});
+      const PerturbativeSectorSpec st = makeSpec(
+          3, makeBasis(3, Wt, std::vector<double>((size_t)shapes * 2, 0.0)),
+          makeBasis(3, Wt, dirs), su4, 0.0, 1, 1);
+      const PerturbativeLevel lv = perturbSector(st);
+      std::printf("  shape trend: shapes %d E0 %.6f E1 %.6f E2 %.6f dr_m "
+                  "%+.6f (resp %d)\n",
+                  shapes, lv.e0, lv.e1, lv.e2, lv.matterRadius.delta,
+                  lv.responseDimension);
+      CHECK(std::isfinite(lv.e1) && std::isfinite(lv.e2));
+      e0Last = lv.e0;
+    }
+    // Loose regression pin on the 5-shape point of the nested sequence.
+    CHECK_CLOSE(e0Last, -6.492309, 1e-4 * 6.492309);
     PerturbativeSectorSpec specT = rows[0].spec;
     specT.overlapTolerance = 1e-10;
     const PerturbativeLevel lvT = perturbSector(specT);
-    std::printf("  variation (triton SU4): 2 shapes E0 %.6f E1 %.6f E2 %.6f "
-                "dr_m %+.6f | 3 shapes E0 %.6f E1 %.6f E2 %.6f dr_m %+.6f\n",
-                base.e0, base.e1, base.e2, base.matterRadius.delta, lv3.e0,
-                lv3.e1, lv3.e2, lv3.matterRadius.delta);
     std::printf("    tolerance 1e-10: E1 %.6f E2 %.6f dr_m %+.6f\n", lvT.e1,
                 lvT.e2, lvT.matterRadius.delta);
-    CHECK(std::isfinite(lv3.e1) && std::isfinite(lv3.e2));
     // Cutoff variation must be tiny compared with the basis change.
     CHECK(std::fabs(lvT.e1 - base.e1) < 1e-6);
     CHECK(std::fabs(lvT.e2 - base.e2) <

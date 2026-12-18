@@ -103,28 +103,36 @@ TaylorProjection taylorProject(const TaylorSample &f, int order, double radius,
       for (int c = 0; c < components; ++c)
         coeffs[(size_t)k][(size_t)c] /= (double)m;
 
-    // Roundoff floor per coefficient: eps * max|f| / r^k.
+    // Roundoff floor per coefficient: (sqrt(M) + k + 1) eps max|f| / r^k,
+    // covering the statistical DFT roundoff over M samples and the k
+    // multiplications in x^-k.
     std::vector<std::vector<double>> floorErr(
         (size_t)order + 1, std::vector<double>((size_t)components, 0.0));
     double rPower = 1.0;
     for (int k = 0; k <= order; ++k) {
-      const double floor = kEps * maxY / rPower;
+      const double floor =
+          kEps * maxY * (std::sqrt((double)m) + (double)k + 1.0) / rPower;
       for (int c = 0; c < components; ++c)
         floorErr[(size_t)k][(size_t)c] = floor;
       rPower *= radius;
     }
 
-    double diff = 0.0;
     double scale = 0.0;
     for (int k = 0; k <= order; ++k)
-      for (int c = 0; c < components; ++c) {
+      for (int c = 0; c < components; ++c)
         scale = std::max(scale, std::abs(coeffs[(size_t)k][(size_t)c]));
-        if (havePrev)
-          diff = std::max(diff, std::abs(coeffs[(size_t)k][(size_t)c] -
-                                         prev[(size_t)k][(size_t)c]));
+    // A rung settles when every coefficient's rung difference is within the
+    // tolerance on the global coefficient scale or that coefficient's own
+    // roundoff floor (below the floor further rungs cannot improve it).
+    const double tolScale = tolerance * std::max(scale, 1e-300);
+    bool settled = havePrev;
+    for (int k = 0; k <= order && settled; ++k)
+      for (int c = 0; c < components && settled; ++c) {
+        const double d =
+            std::abs(coeffs[(size_t)k][(size_t)c] - prev[(size_t)k][(size_t)c]);
+        if (d > std::max(tolScale, floorErr[(size_t)k][(size_t)c]))
+          settled = false;
       }
-    const bool settled =
-        havePrev && diff <= tolerance * std::max(scale, 1e-300);
     if (settled || rung + 1 == ladder.size()) {
       out.samples = m;
       out.settled = settled;

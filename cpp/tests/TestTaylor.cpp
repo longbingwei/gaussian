@@ -88,6 +88,30 @@ int main() {
     const TaylorProjection one = taylorProject(f, 2, 0.25, {8}, 1e-10);
     CHECK(!one.settled && one.samples == 8);
     CHECK_CLOSE(one.coefficients[0][0].real(), 1.0, 1e-10);
+    // Roundoff-floor settling: at small radius the higher-order coefficients
+    // are limited by the floor (sqrt(M) + k + 1) eps max|f| / r^k, below
+    // which further rungs cannot improve them; order 4 at r = 0.01 settles
+    // at the floor (compiler-dependent rung, bars cover the true error).
+    auto ex = [&](Complex x) { return std::vector<Complex>{std::exp(a * x)}; };
+    const TaylorProjection floorCase =
+        taylorProject(ex, 4, 0.01, {8, 16, 32, 64}, 1e-10);
+    CHECK(floorCase.settled && floorCase.samples > 8 &&
+          floorCase.samples <= 64);
+    CHECK(floorCase.error[4][0] > 1e-8);
+    double factF = 1.0;
+    bool floorCovers = true;
+    for (int k = 0; k <= 4; ++k) {
+      if (k > 0)
+        factF *= k;
+      const Complex want = std::pow(a, k) / factF;
+      if (std::abs(floorCase.coefficients[(size_t)k][0] - want) >
+          floorCase.error[(size_t)k][0])
+        floorCovers = false;
+    }
+    CHECK(floorCovers);
+    std::printf("  floor: exp r=0.01 order 4 settled at M %d, max error "
+                "%.2e\n",
+                floorCase.samples, floorCase.maxError());
     // Validation and the no-settled-pair error.
     bool threw = false;
     try {

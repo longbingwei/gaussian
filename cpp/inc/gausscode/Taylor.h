@@ -17,8 +17,10 @@ namespace gausscode {
 // which is exact for polynomials of degree < M and spectrally accurate for
 // analytic f inside the circle's analyticity disk (aliasing dominated by
 // |c_M| r^M). The sample count M is laddered until two successive
-// projections agree; the estimate for each coefficient is the larger of
-// the last difference and the roundoff floor eps max|f| / r^k.
+// projections agree: every coefficient's rung difference is within
+// tolerance * max|c| or that coefficient's roundoff floor
+// (sqrt(M) + k + 1) eps max|f| / r^k. The estimate for each coefficient is
+// the larger of the last difference and the roundoff floor.
 using TaylorSample =
     std::function<std::vector<std::complex<double>>(std::complex<double>)>;
 
@@ -38,9 +40,11 @@ struct TaylorProjection {
 
 // Projection at one fixed radius. ladder must strictly increase and every
 // sample count must exceed order. Returns the first rung whose projection
-// agrees with the previous rung within tolerance * max|c|; at the last rung
-// the result is returned with settled = false. The first rung always
-// samples; with a single-rung ladder the error is the roundoff floor only.
+// agrees with the previous rung within tolerance * max|c| on the global
+// coefficient scale or within each coefficient's own roundoff floor; at the
+// last rung the result is returned with settled = false. The first rung
+// always samples; with a single-rung ladder the error is the roundoff floor
+// only.
 TaylorProjection taylorProject(const TaylorSample &f, int order, double radius,
                                const std::vector<int> &ladder = {8, 16, 32, 64},
                                double tolerance = 1e-10);
@@ -54,7 +58,13 @@ double relativeMaxError(const TaylorProjection &projection);
 // downward, and the largest radius whose coefficients agree with the next
 // smaller radius within the cross-radius tolerance is returned with the
 // combined error bars. A circle that encloses a singularity (outside the
-// analyticity disk) fails the f(0) test or disagrees with the inner radius.
+// analyticity disk) usually fails the f(0) test or disagrees with the inner
+// radius. These checks are necessary, not sufficient: a circle enclosing
+// poles whose residues in f/z cancel passes both with wrong higher
+// coefficients (1 + 2z/(1 - z^2) at radii > 1 returns c = (1, 0, 0, ...)
+// with error bars at roundoff). Energy branches of a matrix family are
+// algebraic (branch points only) and their contamination depends on the
+// radius, and the physics gates cross-validate against the direct solve.
 // Throws std::runtime_error when no pair of radii agrees.
 struct TaylorScanOptions {
   int order{2};
