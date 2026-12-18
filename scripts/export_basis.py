@@ -20,6 +20,7 @@ reference path (solve_nucleus, solve_nalpha, solve_a6).
 """
 import argparse
 from dataclasses import replace
+import hashlib
 from pathlib import Path
 import sys
 
@@ -65,14 +66,41 @@ def perm_weights(particles):
     return weights
 
 
+def basis_hash(widths, directions):
+    """SHA-256 of the widths then directions arrays as little-endian f8."""
+    payload = (np.ascontiguousarray(widths, dtype="<f8").tobytes() +
+               np.ascontiguousarray(directions, dtype="<f8").tobytes())
+    return hashlib.sha256(payload).hexdigest()
+
+
+def slot_samples(data, n):
+    """Fixed raw kernel-slot samples (slots 0..3) for replay checks."""
+    pairs = [(0, 0), (n - 1, n - 1)]
+    if n > 1:
+        pairs.append((0, n - 1))
+    return [(slot, i, j, float(data[slot, i, j]))
+            for slot in range(4) for i, j in pairs]
+
+
+def core_indices(alpha_widths, core):
+    """Indices of the alpha_subset-selected core widths."""
+    indices = []
+    for row in core:
+        match = np.flatnonzero(np.all(alpha_widths == row[None], axis=(1, 2)))
+        indices.append(int(match[0]))
+    return indices
+
+
 def write_fixture(path, *, system, particles, channel, force, kernel_force,
                   basis, traps, levels, cutoff, diagonal_floor, expected_rows,
-                  perm_weights, alpha_basis=None):
+                  perm_weights, alpha_basis=None, samples=None, comments=()):
     widths, directions = basis
     widths = np.asarray(widths, dtype=float)
     directions = np.asarray(directions, dtype=float)
     n, d, _ = widths.shape
     lines = ["# fewbody-cg basis fixture v2"]
+    for comment in comments:
+        lines.append(f"# {comment}")
     lines.append(f"system {system}")
     lines.append(f"A {particles}")
     lines.append(f"channel {channel}")
@@ -86,6 +114,7 @@ def write_fixture(path, *, system, particles, channel, force, kernel_force,
     lines.append(f"levels {levels}")
     lines.append(f"shapes {n}")
     lines.append("perm_weights " + " ".join(fmt(w) for w in perm_weights))
+    lines.append(f"basis_hash {basis_hash(widths, directions)}")
     lines.append(f"expected {len(expected_rows)}")
     for r in expected_rows:
         lines.append(" ".join([
@@ -100,6 +129,10 @@ def write_fixture(path, *, system, particles, channel, force, kernel_force,
     lines.append("directions")
     for m in range(n):
         lines.append(" ".join(fmt(v) for v in directions[m].ravel()))
+    if samples is not None:
+        lines.append(f"checks {len(samples)}")
+        for slot, i, j, value in samples:
+            lines.append(f"{slot} {i} {j} {fmt(value)}")
     if alpha_basis is not None:
         alpha_widths = np.asarray(alpha_basis[0], dtype=float)
         alpha_directions = np.asarray(alpha_basis[1], dtype=float)
@@ -134,10 +167,12 @@ def small_cases(out):
             ("deuteron_small_local_trap.txt", "local", (0.0, 0.5, 2.0), 2)):
         force = Interaction(kind)
         rows = expected_from_basis(basis, force, "0", traps, levels, CUTOFF)
+        data = spatial_matrices(2, basis, force)
         write_fixture(out / name, system="deuteron", particles=2, channel="0",
                       force=force, kernel_force=force, basis=basis, traps=traps,
                       levels=levels, cutoff=CUTOFF, diagonal_floor=0.0,
-                      expected_rows=rows, perm_weights=weights)
+                      expected_rows=rows, perm_weights=weights,
+                      samples=slot_samples(data, len(widths)))
         print(f"wrote {out / name} ({len(rows)} rows)")
 
 
@@ -147,11 +182,13 @@ def deuteron_cases(out):
     weights = perm_weights(2)
 
     def emit(name, force, kernel_force, channel, basis, traps, levels, rows):
+        data = spatial_matrices(2, basis, kernel_force)
         write_fixture(out / name, system="deuteron", particles=2,
                       channel=channel, force=force, kernel_force=kernel_force,
                       basis=basis, traps=traps, levels=levels, cutoff=CUTOFF,
                       diagonal_floor=0.0, expected_rows=rows,
-                      perm_weights=weights)
+                      perm_weights=weights,
+                      samples=slot_samples(data, len(basis[0])))
         print(f"wrote {out / name} ({len(rows)} rows)")
 
     shapes, seed = 160, 233
@@ -232,11 +269,13 @@ def nucleus_cases(out):
         system = "triton" if particles == 3 else "alpha"
         basis = compact_basis(particles, shapes, seed, force)
         rows = [row_dict(r) for r in solve_nucleus(particles, force=force)]
+        data = spatial_matrices(particles, basis, force)
         write_fixture(out / name, system=system, particles=particles,
                       channel="0", force=force, kernel_force=force, basis=basis,
                       traps=(0.0,), levels=1, cutoff=CUTOFF,
                       diagonal_floor=0.0, expected_rows=rows,
-                      perm_weights=perm_weights(particles))
+                      perm_weights=perm_weights(particles),
+                      samples=slot_samples(data, shapes))
         print(f"wrote {out / name} ({len(rows)} rows)")
     # Noninteracting trapped triton and alpha (test_free_trap_gaussian).
     for name, particles in (("triton_free.txt", 3), ("alpha_free.txt", 4)):
@@ -247,11 +286,13 @@ def nucleus_cases(out):
         basis = compact_basis(particles, shapes, seed, force)
         rows = [row_dict(r) for r in solve_nucleus(particles, (12.0,), force,
                                                    shapes=shapes)]
+        data = spatial_matrices(particles, basis, force)
         write_fixture(out / name, system=system, particles=particles,
                       channel="0", force=force, kernel_force=force, basis=basis,
                       traps=(12.0,), levels=1, cutoff=CUTOFF,
                       diagonal_floor=0.0, expected_rows=rows,
-                      perm_weights=perm_weights(particles))
+                      perm_weights=perm_weights(particles),
+                      samples=slot_samples(data, shapes))
         print(f"wrote {out / name} ({len(rows)} rows)")
 
 
@@ -293,11 +334,13 @@ def nalpha_cases(out, name, traps, alpha_shapes, core_shapes, compact_shapes,
         traps, force, "both", 1, CUTOFF, alpha_shapes, core_shapes,
         compact_shapes, relative_widths, seed)]
     alpha = compact_basis(4, alpha_shapes, 817, force)
+    indices = core_indices(alpha[0], core)
     write_fixture(out / name, system="n-alpha", particles=5, channel="both",
                   force=force, kernel_force=force, basis=basis, traps=traps,
                   levels=1, cutoff=CUTOFF, diagonal_floor=0.0,
                   expected_rows=rows, perm_weights=perm_weights(5),
-                  alpha_basis=alpha)
+                  alpha_basis=alpha,
+                  comments=[f"core_indices {' '.join(map(str, indices))}"])
     print(f"wrote {out / name} ({len(rows)} rows)")
 
 
@@ -311,11 +354,13 @@ def a6_cases(out, name, force, traps, levels, alpha_shapes, core_shapes,
         traps, force, levels, CUTOFF, alpha_shapes, core_shapes,
         compact_shapes, relative_widths, seed)]
     alpha = compact_basis(4, alpha_shapes, 817, force)
+    indices = core_indices(alpha[0], core)
     write_fixture(out / name, system="a6", particles=6, channel="0+ [42]",
                   force=force, kernel_force=force, basis=basis, traps=traps,
                   levels=levels, cutoff=CUTOFF, diagonal_floor=0.0,
                   expected_rows=rows, perm_weights=perm_weights(6),
-                  alpha_basis=alpha)
+                  alpha_basis=alpha,
+                  comments=[f"core_indices {' '.join(map(str, indices))}"])
     print(f"wrote {out / name} ({len(rows)} rows)")
 
 

@@ -110,7 +110,24 @@ CTest runs:
   three heavy tests (plus their fixture setup).
 
 `gausscode <system> --basis FILE --profile` prints read/assembly/operators/
-metric map/alpha reference/ritz/write timings and peak RSS on stderr.
+metric map/alpha reference/ritz/write timings, peak RSS, the memory
+estimate, the Lanczos diagnostics and the run record (`record:
+basis_sha256=... basis_hash=... force_sha256=... force=... traps=...
+levels=... cutoff=... diagonal_floor=... solver=... status=ok`) on
+stderr. `--record PATH` writes the same line to a file (`status=error` on
+failure).
+
+Fixture manifest (v2, `cpp/include/gausscode/Fixture.h`): the basis
+arrays are stored as shortest round-trip floats with a `basis_hash`
+(sha256 of widths then directions as little-endian doubles, checked in
+`TestReplayParity`); fixtures for SU(4) bases carry fixed raw kernel-slot
+samples (`checks`, slots 0..3 at fixed index pairs) which the replay test
+recomputes; n-alpha and a6 fixtures record the selected alpha core
+indices as a `# core_indices ...` metadata comment. Legs with null states
+(deleted indices under the primitive floor) and the reduced/full A=6
+permutation comparison are covered by synthetic unit tests
+(`TestMetricMap` scaling-plus-deleted-row case, `TestSymmetry`) rather
+than fixtures.
 
 Memory and iterative solve (P2): the preflight (`cpp/src/Memory.cpp`)
 estimates the peak bytes of a solve (basis rotation buffers, kernel
@@ -125,8 +142,14 @@ double Gram-Schmidt reorthogonalization on the streamed product
 worst relative residual, and falls back to the dense subset solver
 (`dsyevr`, as Python's subset `eigh`) after reporting nonconvergence. On
 the a6 default basis dense Ritz takes 64 ms (was 2.20 s with full-spectrum
-`dsyevd`); Lanczos takes 782 products over 43 restarts (0.28 ms/product,
-max residual 3.7e-11, 221 ms).
+`dsyevd`); the retuned Lanczos (automatic restart dimension 4n+48, keep
+3/4) takes 726 products over 27 restarts (0.30 ms/product, max residual
+3.4e-11, 222 ms). The dense subset solver is faster at every rank tested
+so far: at rank 1102 (a6 1102 shapes) 466 ms vs 1871 ms (1020 products,
+48 restarts), at rank ~1600 (n-alpha default) 703 ms vs 3001 ms (1412
+products, 76 restarts), with energies agreeing to 2.7e-13 MeV. Lanczos
+stays opt-in for the larger ranks that need the streamed product, and
+its tuning is tracked under O02.
 
 Many-body separable projectors (P3): `cpp/src/Projector.cpp` implements
 the normalized Gaussian subset projectors of [eq:multi-sep-force] for
@@ -140,7 +163,12 @@ column records the active body ranks (e.g. `separable+3b`), and terms flow
 into the alpha reference solve. There is no Python reference for many-body
 forces, so `TestProjector` validates against the independent integration
 formula and analytic anchors; b=2 reproduces the legacy pair kernel and
-b=A with B = κI shifts a one-shape level by exactly g.
+b=A with B = κI shifts a one-shape level by exactly g. The term kernel
+tiles the ket entries, runs OpenMP over bra rows, uses closed-form
+determinants/solves and sqrt forms; a b=3 term costs about 8 s on the a6
+default basis (was 50 s; pair kernel 1.9 s) and 3.5 s on reduced n-alpha,
+with the memory estimate including the rotated-ket temporaries; further
+tuning is tracked under O02.
 
 ### Native replay acceptance
 
@@ -265,7 +293,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-17; Python 3.14, NumPy
 | `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
 | `scripts/check_examples.py` (14 CLI runs + comparison) | 44 s (deuteron 5 s, charge radii 9 s, a6 30 s) |
-| native CTest default set (`-LE heavy`, 10 tests) | ~42 s (fixture export 11 s, replay 8 s, CLI 11 s, iterative 6 s, projector 3 s) |
+| native CTest default set (`-LE heavy`, 10 tests) | ~33 s (fixture export 9 s, replay 6 s, CLI 9 s, iterative 5 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, 3 tests + setup) | ~2.5 min (export 50 s, replay 50 s, CLI 40 s) |
 | native replay: deuteron 10 ms; triton 46 ms; alpha 0.25 s; reduced n-alpha 2.4 s; a6 default 3.0 s; triton spin-local 0.7 s; alpha spin-local 2.3 s | peak RSS 10 / 26 / 123 / 367 / 785 / 331 / 450 MB |
 | reference-data regeneration, all three files | ≈ 55 s (deuteron ≈ 5 s; charge radii ≈ 10 s; a6 412/902/1102 scans ≈ 5/12/20 s) |

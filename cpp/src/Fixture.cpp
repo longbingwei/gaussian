@@ -142,6 +142,23 @@ Fixture readFixture(const std::string &path) {
       term.order = t.size() == 5 ? toInt(t[4]) : 1;
       validateForceTerm(term);
       fx.terms.push_back(term);
+    } else if (key == "basis_hash") {
+      fx.basisHash = t.at(1);
+    } else if (key == "checks") {
+      const int count = toInt(t.at(1));
+      fx.checks.clear();
+      for (int r = 0; r < count; ++r) {
+        next("check row");
+        const auto e = tokens(line);
+        if (e.size() != 4)
+          throw std::runtime_error("check row needs slot i j value: " + path);
+        SlotSample s;
+        s.slot = toInt(e[0]);
+        s.i = toInt(e[1]);
+        s.j = toInt(e[2]);
+        s.value = toDouble(e[3]);
+        fx.checks.push_back(s);
+      }
     } else if (key == "expected") {
       const int count = toInt(t.at(1));
       fx.expected.clear();

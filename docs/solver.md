@@ -106,9 +106,10 @@ spin-isospin assembly with the triton proton insertion
 (`cpp/src/Internal.cpp`, `cpp/src/SpinLocal.cpp`). The P2 layer adds the
 checked size arithmetic and memory estimate (`cpp/src/Memory.cpp`), the
 streamed retained product and thick-restart Lanczos with dense subset
-fallback (`cpp/src/Solver.cpp`), and the Gaussian many-body separable
+fallback (`cpp/src/Solver.cpp`), the Gaussian many-body separable
 projectors of [eq:multi-sep-force] for b=2..4 (`cpp/src/Projector.cpp`,
-`cpp/src/MultiForce.cpp`). It calls `kernels.cpp` through
+`cpp/src/MultiForce.cpp`), and SHA-256 fixture/force hashes for the run
+record (`cpp/src/Hash.cpp`). It calls `kernels.cpp` through
 `cpp/src/Kernel.cpp`, so the buffer layout at the top of `kernels.cpp` has
 two consumers during coexistence: `backend.py` with
 `solver.spatial_matrices`, and `gausscode::spatialMatrices`.
@@ -300,9 +301,11 @@ assembly (367 MB); a6 default basis 2.7 s assembly (785 MB, dominated by
 the kernel's precomputed projected spectators); triton spin-local 0.22 s
 + 0.45 s (331 MB); alpha spin-local 1.1 s + 1.0 s (450 MB). P2 (P2a/b):
 the dense retained solve uses the `dsyevr` subset (a6 default Ritz
-2.20 s → 64 ms); Lanczos on the same basis takes 782 products over 43
-restarts (0.28 ms/product, 221 ms); the memory estimate for a6 default is
-690.5 MB against 791 MB peak RSS.
+2.20 s → 64 ms); the retuned Lanczos on the same basis takes 726 products
+over 27 restarts (0.30 ms/product, 222 ms) and remains slower than dense
+at every rank tested; the memory estimate for a6 default is 690.5 MB
+against 791 MB peak RSS; one b=3 many-body term costs about 8 s on that
+basis (tiled OpenMP kernel, was 50 s).
 
 - The C++ kernel still dominates the SU(4) runs (cost n^2 A! d^2);
   serial macOS kernel times were n-alpha 36.6 s and a6 23.8 s before

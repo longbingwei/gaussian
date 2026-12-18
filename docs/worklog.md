@@ -1,3 +1,37 @@
+# 2026-12-18: Audit P0–P3 follow-up (findings 1–5)
+
+- Finding 1 (P0.3): fixture schema v2 adds `basis_hash` (sha256 over the
+  little-endian widths and directions, checked in TestReplayParity),
+  fixed raw kernel-slot samples (`checks`, slots 0..3 at fixed pairs,
+  recomputed by the replay test) for the deuteron and nucleus fixtures,
+  and `# core_indices ...` metadata comments for n-alpha/a6; committed
+  small fixtures regenerated. Null states and the reduced/full A=6 pair
+  stay as synthetic unit tests, now stated in testing.md.
+- Finding 2 (register): O03 marked done (native spin-local assembly);
+  O02 extended with primitive-space streamed products, ket tiles/cached
+  bras, spectator tiling and multi-force tuning; O20 notes the deferred
+  rectangular blocks; O24 notes the deferred native basis generation
+  (compact_basis, alpha_subset, a6_basis, Sobol trial shapes).
+- Finding 3 (Lanczos): automatic restart dimension 4n+48 with keep 3/4
+  (a6 default 782→726 products, 43→27 restarts, 222 ms; a6 1102 1076→1020
+  products, 64→48 restarts, 1871 ms vs dense 466 ms; n-alpha default
+  1568→1412 products, 104→76 restarts, 3001 ms vs dense 703 ms; energies
+  agree to 2.7e-13 MeV); dense remains faster at every tested rank and
+  docs now say so; tuning tracked under O02.
+- Finding 4 (P3 kernel): MultiForce tiles ket entries, runs OpenMP over
+  bra rows, uses closed-form determinants/solves for s<=3 and sqrt forms;
+  a b=3 term on the a6 default basis drops 50 s → ~8 s (b=4 33 s → ~6 s;
+  reduced n-alpha 50 s → 3.5 s; pair kernel 1.9 s); memory estimate adds
+  the rotated-ket temporaries.
+- Finding 5 (run record): `Hash.h/.cpp` (SHA-256, test vectors in
+  TestIterative); `--record PATH` writes and `--profile` prints `record:
+  basis_sha256=... basis_hash=... force_sha256=... force=... traps=...
+  levels=... cutoff=... diagonal_floor=... solver=... lanczos_...=...
+  memory_limit_mb=... status=ok` (status=error on failure).
+- Also: CSV force-rank label lists only active ranks (b <= A).
+- Validation: default CTest 10/10 (~33 s), Python suite 15/15,
+  clang-format clean, labels resolve, heavy replay/CLI pass.
+
 # 2026-12-18: P3 Gaussian 2NF/3NF/4NF separable projectors (O18 resolved)
 
 - `Projector.h/.cpp`: subset frames for b = 2..4 (C(A,b) subsets, internal

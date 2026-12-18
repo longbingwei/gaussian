@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 
 #include "gausscode/Csv.h"
 #include "gausscode/Fixture.h"
+#include "gausscode/Hash.h"
 #include "gausscode/Memory.h"
 #include "gausscode/Solver.h"
 
@@ -25,7 +27,8 @@ void usage(std::ostream &os) {
         "                 [--cutoff C] [--term b,kappa,g[,order]]...\n"
         "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
-        "                 [--max-memory-gb X] [--csv PATH] [--profile]\n"
+        "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
+        "                 [--profile]\n"
         "Native dense solver on a saved basis fixture written by\n"
         "scripts/export_basis.py. Native basis generation is deferred (P8).\n";
 }
@@ -92,7 +95,7 @@ int main(int argc, char **argv) {
               << "' (use deuteron, triton, alpha, n-alpha or a6)\n";
     return 2;
   }
-  std::optional<std::string> basisPath, csvPath, channelArg;
+  std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasCutoff = false, profile = false;
   int levels = 0;
@@ -112,6 +115,8 @@ int main(int argc, char **argv) {
         basisPath = value();
       } else if (a == "--csv") {
         csvPath = value();
+      } else if (a == "--record") {
+        recordPath = value();
       } else if (a == "--levels") {
         levels = parseInt(value(), a);
         hasLevels = true;
@@ -201,7 +206,8 @@ int main(int argc, char **argv) {
     if (!solveForce.terms.empty()) {
       std::vector<int> ranks;
       for (const ForceTerm &t : solveForce.terms)
-        ranks.push_back(t.bodyRank);
+        if (t.bodyRank <= fx.particles) // b > A contributes zero
+          ranks.push_back(t.bodyRank);
       std::sort(ranks.begin(), ranks.end());
       ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
       std::string label = fx.force.kind;
@@ -267,6 +273,40 @@ int main(int argc, char **argv) {
     }
     writeLevels(*out, result.levels, displayForce);
     const auto t3 = clock::now();
+    // Run record (plan sec. 2): force and basis hashes, trap grid, solver,
+    // requested roots, cutoffs, memory limit and status.
+    std::ostringstream record;
+    record << "record: basis_sha256=" << sha256File(*basisPath)
+           << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash);
+    std::string forceText =
+        "kind=" + solveForce.kind +
+        ";range=" + formatDouble(solveForce.rangeFm) +
+        ";strength=" + formatDouble(solveForce.strengthMev) +
+        ";spin=" + formatDouble(solveForce.spinMev);
+    for (const ForceTerm &t : solveForce.terms)
+      forceText += ";term=" + std::to_string(t.bodyRank) + ":" +
+                   formatDouble(t.kappa) + ":" + formatDouble(t.strengthMev) +
+                   ":" + std::to_string(t.order);
+    record << " force_sha256=" << sha256Hex(forceText)
+           << " force=" << displayForce.kind << " traps=";
+    for (size_t k = 0; k < traps.size(); ++k) {
+      if (k > 0)
+        record << ',';
+      record << formatDouble(traps[k]);
+    }
+    record << " levels=" << lev << " cutoff=" << formatDouble(cut)
+           << " diagonal_floor=" << formatDouble(fx.diagonalFloor) << " solver="
+           << (eigen.solver == EigenSolver::Lanczos ? "lanczos" : "dense")
+           << " lanczos_tol=" << formatDouble(eigen.tolerance)
+           << " lanczos_restarts=" << eigen.maxRestarts
+           << " memory_limit_mb=" << formatDouble(limit / (1024.0 * 1024.0))
+           << " status=ok";
+    if (recordPath) {
+      std::ofstream rec(*recordPath);
+      if (!rec)
+        throw std::runtime_error("cannot write " + *recordPath);
+      rec << record.str() << "\n";
+    }
     if (profile) {
       auto ms = [](auto a, auto b) {
         return std::chrono::duration<double, std::milli>(b - a).count();
@@ -278,6 +318,7 @@ int main(int argc, char **argv) {
                 << timings.solveMs << " ms, write " << ms(t2, t3)
                 << " ms, peak RSS " << peakRssMb() << " MB\n";
       std::cerr << estimate.describe() << "\n";
+      std::cerr << record.str() << "\n";
       if (infoPtr) {
         double maxResidual = 0.0;
         for (double r : info.residuals)
@@ -292,6 +333,11 @@ int main(int argc, char **argv) {
       }
     }
   } catch (const std::exception &e) {
+    if (recordPath) {
+      std::ofstream rec(*recordPath);
+      if (rec)
+        rec << "status=error\n";
+    }
     std::cerr << "gausscode: " << e.what() << "\n";
     return 2;
   }

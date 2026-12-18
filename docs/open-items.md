@@ -17,8 +17,8 @@ the end.
 
 | id | item | status | details |
 |---|---|---|---|
-| O02 | Kernel remaining ideas after R06: S4×S2 coset reduction for isotropic-core oscillator seeds (48 -> 15 entries, 8–12 shapes), upper-triangle spectator storage (-29% traffic), explicit SIMD/vectorized invert | open | `solver.md` sec. 8; blocking and the A=6 valence-exchange reduction landed in R06 |
-| O03 | Spin-local assembly in C++ (optional): `spin_local.build_matrices` is NumPy; closed-form inverse gave 1.9× (3.38 s → 1.75 s), a native port is estimated at 10–20× | parked | only worth it for large spin-local scans; `backend.py`/`kernels.cpp` can host the kernel |
+| O02 | Kernel remaining ideas after R06: S4×S2 coset reduction for isotropic-core oscillator seeds (48 -> 15 entries, 8–12 shapes), upper-triangle spectator storage (-29% traffic), explicit SIMD/vectorized invert; deferred from P2/P3: primitive-space streamed products z ↦ C†H(Cz) with ket tiles and cached bras, kernel projected-spectator tiling, multi-force kernel tuning (currently ~8 s per b=3 term on the a6 default basis vs 1.9 s for the pair kernel) | open | `solver.md` sec. 8; blocking and the A=6 valence-exchange reduction landed in R06 |
+| O03 | Spin-local assembly in C++: `spin_local.build_matrices` ported natively (`buildSpinMatrices`, `Internal.cpp`, `SpinLocal.cpp`) | done | closed by R12; faster than the NumPy path in the native solver |
 | O04 | Tensor force, D-state and quadrupole moment for the deuteron: out of scope for the central pair forces | parked | `README.md` Deuteron; needs new operator kernels |
 | O05 | Deuterons as clusters (d+alpha for 6Li, d+d, d+t): new cluster bases and projectors for A=5,6 | parked | declined 2026-12-15; the [42] sector already carries the SU(4) 6Li-like partner |
 | O06 | Deuterons default force: packaged forces give −0.58 to −2.61 MeV two-body states; calibration uses `--force local --range ... --strength ...` | parked | no dedicated force kind (declined 2026-12-15); `README.md` Deuteron |
@@ -34,16 +34,16 @@ the end.
 Phases P0–P10 of the audited plan. Read the plan and its audit
 (`docs/archive/`) before starting any item; every audit finding in
 "Findings that affect results" is a gate for its phase. P0, P1, P2 and P3
-are closed (R09, R10, R12, R13, R14).
+are closed (R09, R10, R12, R13, R14; audit follow-up R15).
 
 | id | item | status | details |
 |---|---|---|---|
 | O19 | P4a: generic NN partial-wave adapter and angular quadrature; producer fdv2/nn2b (plan sec. 13) | open | plan sec. 6 P4a + sec. 13; audit finding 4 |
-| O20 | P4b: orbital, spin and isospin coupling space (J, parity, T; pair channels; D sectors) | open | plan sec. 6 P4b |
+| O20 | P4b: orbital, spin and isospin coupling space (J, parity, T; pair channels; D sectors); includes the deferred rectangular bra×ket blocks (`block`/`apply` convention of plan sec. 2) | open | plan sec. 6 P4b |
 | O21 | P5: EFT operators — OPE, derivative contacts, S–D couplings with the Lyu et al. sign convention | open | plan sec. 7; audit finding 1 |
 | O22 | P6: perturbation-theory engine (LO W1/W2, response space, Hylleraas checks, observables) | open | plan sec. 8; audit finding 5 |
 | O23 | P7: optional acceleration (low-rank/polynomial Gaussian representation) | parked | plan sec. 9; after P6 timing |
-| O24 | P8: stochastic variational selection for reference and response states | open | plan sec. 10 |
+| O24 | P8: stochastic variational selection for reference and response states; includes the deferred native basis generation (compact_basis, cluster_core/alpha_subset, a6_basis, trial_shapes scrambled Sobol, seed_frequency, currently replayed from Python fixtures) | open | plan sec. 10; plan sec. 3 P1 |
 | O25 | P9: scaling and larger systems (A=7,8 pilot, symmetry sectors) | parked | plan sec. 11 |
 | O26 | P10: calibration and applications (NN producer parameters, order counting, fits) | open | plan sec. 11 |
 
@@ -65,11 +65,14 @@ are closed (R09, R10, R12, R13, R14).
 | R12 | P1c and P1 complete: spin-local A=3,4 native replay — coupled spin/isospin algebra and `buildSpinMatrices`, triton proton insertion, X/R trial shapes replayed from fixtures, `TestSpinLocal` (algebra, inverse, single-shape trap exact), spin-local replay to ≤ 5e-13 (triton rank 368 here / 370 committed through the 10%-of-cutoff rule), all six `charge_radii.csv` rows in `TestCli`; five CLI commands and the P1 exit tests done (O16 resolved) | working tree, 2026-12-18 |
 | R13 | P2 (O17 resolved): `size_t` kernel output index (no 32-bit overflow at n ≥ 16385, reference rows bitwise identical), checked sizes and kernel buffer guards, memory estimate and `--max-memory-gb` preflight (a6 default 690.5 MB estimated vs 791 MB RSS), streamed retained product with retained/discarded residual split, `dsyevr` subset dense solver (a6 default Ritz 2.20 s → 64 ms), thick-restart Lanczos with double reorthogonalization (782 products, 43 restarts, max residual 3.7e-11, dense fallback tested), `TestIterative`; spectator tiling and rectangular blocks stay in O02 / P4b | working tree, 2026-12-18 |
 | R14 | P3 (O18 resolved): Gaussian many-body separable projectors b = 2,3,4 — `Projector.cpp` (subset frames U/L, [eq:multi-project], reduced overlap [eq:multi-element] with linear contraction, independent J_* form), `MultiForce.cpp` (subset sum over stored ket permutations for L=0 and A=5 L=1), `ForceTerm` configuration with `--term` / fixture `term` lines and CSV force-rank label, terms included in alpha grounds; `TestProjector` (reduced vs J_* at 1e-11, b=2 vs legacy pair kernel, PSD, two-sided sums A=3/5/6, b=A analytic shift g) | working tree, 2026-12-18 |
+| R15 | Audit P0–P3 follow-up: fixture manifest v2 gains `basis_hash` (sha256, validated), fixed raw slot samples (`checks`), and `# core_indices` provenance comments; P0.3 closed with the synthetic-unit-test note; register cleanups (O03 closed, streamed products/spectator tiling in O02, rectangular blocks in O20, native basis generation in O24); SHA-256 `Hash.cpp` and run record (`--record PATH`, `record:` line with basis/force hashes, traps, levels, cutoffs, solver, limits, status); MultiForce tiled/OpenMP with closed-form det/solve and sqrt forms (50 s → ~8 s per b=3 term on a6 default; memory estimate includes rotated kets); Lanczos retuned (auto dimension 4n+48, keep 3/4; a6 default 782→726 products, 43→27 restarts), dense documented as faster at current ranks; active-only force-rank label | working tree, 2026-12-18 |
 
 ## Planned order
 
 1. O19 P4a generic NN partial-wave adapter and quadrature (fdv2/nn2b).
 2. O20 P4b internal space, O21 P5 operators, O22 P6 PT engine,
-   O24 P8 SVM, O26 P10 calibration (audit gates apply first).
-3. O09 A=5 seed factors, O02 kernel remaining ideas (spectator tiling).
-4. O03–O06, O23, O25 parked items last.
+   O24 P8 SVM and native basis generation, O26 P10 calibration (audit
+   gates apply first).
+3. O09 A=5 seed factors, O02 kernel remaining ideas (streamed products,
+   spectator tiling, multi-force tuning).
+4. O04–O06, O23, O25 parked items last.

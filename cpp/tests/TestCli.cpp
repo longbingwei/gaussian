@@ -239,6 +239,29 @@ int main() {
   CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY + "\" --help" + quiet)
                         .c_str()) == 0);
 
+  // Run record file: status=ok with the hashes, status=error on failure.
+  {
+    const fs::path rec = tempCsv("record");
+    const std::string okCmd = std::string("\"") + GAUSSCODE_BINARY +
+                              "\" deuteron --basis \"" + fixture.string() +
+                              "\" --record \"" + rec.string() + "\"" + quiet;
+    CHECK(std::system(okCmd.c_str()) == 0);
+    std::ifstream in(rec);
+    std::string line;
+    std::getline(in, line);
+    CHECK(line.find("record: basis_sha256=") == 0);
+    CHECK(line.find("status=ok") != std::string::npos);
+    const std::string badCmd = std::string("\"") + GAUSSCODE_BINARY +
+                               "\" deuteron --basis \"" + fixture.string() +
+                               "\" --max-memory-gb 0.000001 --record \"" +
+                               rec.string() + "\"" + quiet;
+    CHECK(std::system(badCmd.c_str()) != 0);
+    std::ifstream in2(rec);
+    std::getline(in2, line);
+    CHECK(line == "status=error");
+    fs::remove(rec);
+  }
+
   if (large) {
     // All six rows of examples/deuteron.csv.
     const auto deuteron =

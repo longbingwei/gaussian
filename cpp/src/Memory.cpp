@@ -114,10 +114,14 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
   const std::size_t sq = checkedProduct3(n, n, 8, "square matrix");
   e.slotBytes = 2 * 8 * sq; // raw and typed 8-slot buffers
   // Primitive operators (4), canonicalize copies (4), canonical outputs
-  // (3), map C (1), the assembled Ritz Hamiltonian (1) and two n x n
-  // blocks per many-body term.
+  // (3), map C (1), the assembled Ritz Hamiltonian (1), two n x n blocks
+  // per many-body term and the rotated-ket temporaries of the term kernel.
   e.operatorBytes =
       (13 + 2 * static_cast<std::size_t>(force.terms.size())) * sq;
+  if (!force.terms.empty())
+    e.operatorBytes +=
+        checkedProduct3(entries, ud * ud + ud, 1, "multi-force rotated kets") *
+        8;
   e.workspaceBytes = symEigenWorkspaceBytes((int)n);
   return e;
 }

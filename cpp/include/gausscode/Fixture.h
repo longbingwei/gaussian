@@ -39,6 +39,7 @@ struct ExpectedRow {
 //   traps <h0 ...>           levels <count>          shapes <n>
 //   perm_weights <w_0 ...>   (checked in TestReplayParity)
 //   term <b> <kappa> <g> [order]   (repeated; many-body projector terms)
+//   basis_hash <hex>         (sha256 of widths then directions, LE doubles)
 //   expected <count>
 //   <h0> <index> <rank> <shapes> <energy> <matter> <ppr> <charge>
 //       <alpha> <relative> <channel>   (nan for unset optional fields)
@@ -46,11 +47,25 @@ struct ExpectedRow {
 //   <shapes lines of d*d numbers>
 //   directions
 //   <shapes lines of d numbers>
+//   checks <count>            (optional fixed raw kernel-slot samples)
+//   <slot> <i> <j> <value>    (slots 0..3, checked in TestReplayParity)
 //   alpha_shapes <m>          (A=4 reference basis for n-alpha and a6)
 //   alpha_widths
 //   <m lines of 9 numbers>
 //   alpha_directions
 //   <m lines of 3 numbers>
+//
+// Other '#' lines (for example '# core_indices ...' written by the
+// exporter for n-alpha and a6 alpha_selection provenance) are metadata.
+
+// Fixed raw kernel-slot sample stored in a fixture.
+struct SlotSample {
+  int slot{0};
+  int i{0};
+  int j{0};
+  double value{0.0};
+};
+
 struct Fixture {
   std::string system;
   int particles{0};
@@ -65,10 +80,12 @@ struct Fixture {
   int levels{1};
   std::vector<double> permWeights;
   std::vector<ForceTerm> terms; // many-body projector terms (P3)
+  std::string basisHash;        // sha256 of widths then directions (LE doubles)
   Basis basis;
   bool hasAlphaBasis{false};
   Basis alphaBasis; // A=4 alpha reference basis of n-alpha and a6
   std::vector<ExpectedRow> expected;
+  std::vector<SlotSample> checks; // fixed raw kernel-slot samples
 };
 
 Fixture readFixture(const std::string &path);

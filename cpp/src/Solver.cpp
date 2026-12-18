@@ -255,7 +255,7 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
     throw std::invalid_argument("lanczos tolerance must be positive");
   LanczosResult out;
   int maxDim = opt.restartDimension > 0 ? opt.restartDimension
-                                        : std::max(count + 8, 2 * count + 24);
+                                        : std::max(count + 16, 4 * count + 48);
   maxDim = std::min(rank, std::max(count + 1, maxDim));
   const long long maxProducts = opt.maxProducts > 0
                                     ? opt.maxProducts
@@ -370,7 +370,7 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
     if (converged || restarts >= opt.maxRestarts || products >= maxProducts)
       break;
     // Thick restart: keep Ritz vectors 0..keep-1 and the residual direction.
-    int keep = std::min(dim - 1, std::max(count + 4, dim / 2));
+    int keep = std::min(dim - 1, std::max(count + 8, (3 * dim) / 4));
     keep = std::max(keep, std::min(count, dim - 1));
     std::vector<std::vector<double>> kept;
     kept.reserve(keep);

@@ -68,6 +68,7 @@ endif()
 add_library(gausscode_core STATIC
   cpp/src/Interaction.cpp
   cpp/src/Geometry.cpp
+  cpp/src/Hash.cpp
   cpp/src/Internal.cpp
   cpp/src/SpinLocal.cpp
   cpp/src/Symmetry.cpp

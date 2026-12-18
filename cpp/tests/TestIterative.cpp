@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "gausscode/Fixture.h"
+#include "gausscode/Hash.h"
 #include "gausscode/Memory.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Observables.h"
@@ -59,6 +60,14 @@ SolveResult solveFixture(const Fixture &fx, const EigenOptions &eigen,
 } // namespace
 
 int main() {
+  // 0. SHA-256 test vectors (FIPS 180-4).
+  CHECK(sha256Hex("") ==
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  CHECK(sha256Hex("abc") ==
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  CHECK(sha256Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+
   // 1. Overflow-checked sizes and memory estimates (no large allocation).
   CHECK(checkedProduct3(20000, 20000, 8, "slots") == 3200000000ULL);
   CHECK(checkedProduct3(16385, 16385, 8, "slots") == 2147745800ULL);

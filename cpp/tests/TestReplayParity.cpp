@@ -6,13 +6,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "gausscode/Fixture.h"
+#include "gausscode/Hash.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Observables.h"
 #include "gausscode/Solver.h"
@@ -240,6 +243,30 @@ int main() {
     CHECK(fx.permWeights.size() == sw.weights.size());
     for (size_t p = 0; p < fx.permWeights.size() && p < sw.weights.size(); ++p)
       CHECK_CLOSE(fx.permWeights[p], sw.weights[p], 1e-15);
+    // Manifest hash of the basis arrays (little-endian doubles) and fixed
+    // raw kernel-slot samples ([eq:scalar], [eq:linear]).
+    if (!fx.basisHash.empty()) {
+      std::string payload;
+      auto append = [&](const std::vector<double> &values) {
+        for (double value : values) {
+          std::uint64_t bits = 0;
+          std::memcpy(&bits, &value, 8);
+          for (int byte = 0; byte < 8; ++byte)
+            payload.push_back(static_cast<char>((bits >> (8 * byte)) & 0xff));
+        }
+      };
+      append(fx.basis.widths);
+      append(fx.basis.directions);
+      CHECK(sha256Hex(payload) == fx.basisHash);
+    }
+    if (!fx.checks.empty()) {
+      const Slots slots =
+          spatialMatrices(fx.particles, fx.basis, fx.kernelForce);
+      for (const SlotSample &c : fx.checks) {
+        const double value = slots.at(c.slot, c.i, c.j);
+        CHECK_CLOSE(value, c.value, 1e-11 * (std::fabs(c.value) + 1e-12));
+      }
+    }
 
     const bool keepState = checked == 0 && fx.basis.shapes <= 640;
     const bool spinLocal = fx.kernelForce.kind == "spin-local";

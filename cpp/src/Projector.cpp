@@ -55,10 +55,28 @@ void ldlSolve(const double *L, const double *d, int n, const double *b,
   }
 }
 
+// base^(3r/4) without the generic pow: (base^(3r))^(1/4).
+double quarterPow(double base, int r) {
+  double v = 1.0;
+  for (int i = 0; i < r; ++i)
+    v *= base;
+  v = v * v * v;
+  return std::sqrt(std::sqrt(v));
+}
+
+// x^(3/2) = x sqrt(x).
+double threeHalves(double x) { return x * std::sqrt(x); }
+
+// 1 / (det sqrt(det)) = det^(-3/2).
+double inverseThreeHalves(double det) {
+  const double inv = 1.0 / det;
+  return inv * std::sqrt(inv);
+}
+
 void invertSpd(const double *A, int n, double *inverse, double &det) {
-  double L[64] = {}, d[8] = {};
+  double L[64], d[8];
   det = ldlFactor(A, n, L, d);
-  double e[16] = {}, col[16] = {};
+  double e[16], col[16];
   for (int c = 0; c < n; ++c) {
     for (int i = 0; i < n; ++i)
       e[i] = (i == c) ? 1.0 : 0.0;
@@ -73,6 +91,15 @@ void invertSpd(const double *A, int n, double *inverse, double &det) {
 double symmetricDeterminant(const double *A, int s) {
   if (s <= 0)
     return 1.0;
+  if (s == 1)
+    return A[0];
+  if (s == 2)
+    return A[0] * A[3] - A[1] * A[2];
+  if (s == 3) {
+    const double a = A[0], b = A[1], c = A[2];
+    const double q = A[4], r = A[5], w = A[8];
+    return a * (q * w - r * r) - b * (b * w - c * r) + c * (b * r - c * q);
+  }
   double L[64] = {}, d[8] = {};
   return ldlFactor(A, s, L, d);
 }
@@ -80,6 +107,32 @@ double symmetricDeterminant(const double *A, int s) {
 void solveSymmetric(const double *A, int s, const double *b, double *x) {
   if (s <= 0)
     return;
+  if (s <= 3) {
+    // Closed forms on the symmetric matrix (fast path of the multi-force
+    // kernel); s >= 4 falls back to LDL^T.
+    const double det = symmetricDeterminant(A, s);
+    if (s == 1) {
+      x[0] = b[0] / A[0];
+      return;
+    }
+    if (s == 2) {
+      x[0] = (A[3] * b[0] - A[1] * b[1]) / det;
+      x[1] = (-A[2] * b[0] + A[0] * b[1]) / det;
+      return;
+    }
+    const double a = A[0], b0 = A[1], c = A[2];
+    const double q = A[4], r = A[5], w = A[8];
+    const double C00 = q * w - r * r;
+    const double C01 = c * r - b0 * w;
+    const double C02 = b0 * r - c * q;
+    const double C11 = a * w - c * c;
+    const double C12 = b0 * c - a * r;
+    const double C22 = a * q - b0 * b0;
+    x[0] = (C00 * b[0] + C01 * b[1] + C02 * b[2]) / det;
+    x[1] = (C01 * b[0] + C11 * b[1] + C12 * b[2]) / det;
+    x[2] = (C02 * b[0] + C12 * b[1] + C22 * b[2]) / det;
+    return;
+  }
   double L[64] = {}, d[8] = {};
   ldlFactor(A, s, L, d);
   ldlSolve(L, d, s, b, x);
@@ -181,7 +234,7 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
   out.internal = r;
   const int s = d - r;
   // BU = B U (d x r), UtBU = U^T B U (r x r).
-  double BU[25] = {}, UtBU[9] = {};
+  double BU[25], UtBU[9];
   for (int a = 0; a < d; ++a)
     for (int m = 0; m < r; ++m) {
       double sum = 0.0;
@@ -196,16 +249,19 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
         sum += U[a * r + m] * BU[a * r + n];
       UtBU[m * r + n] = sum;
     }
-  double M[9] = {};
+  double M[9];
   for (int m = 0; m < r; ++m)
     for (int n = 0; n < r; ++n)
       M[m * r + n] = UtBU[m * r + n] + (m == n ? kappa : 0.0);
-  double Minv[9] = {};
+  double Minv[9];
   double detM = 1.0;
   invertSpd(M, r, Minv, detM);
-  out.amplitude = std::pow(std::pow(2.0 * kappa, r) / detM, 1.5);
+  double twoKappaPower = 1.0;
+  for (int i = 0; i < r; ++i)
+    twoKappaPower *= 2.0 * kappa;
+  out.amplitude = threeHalves(twoKappaPower / detM);
   // W = D B U = BU - U UtBU (d x r).
-  double W[25] = {};
+  double W[25];
   for (int a = 0; a < d; ++a)
     for (int m = 0; m < r; ++m) {
       double sum = BU[a * r + m];
@@ -214,7 +270,7 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
       W[a * r + m] = sum;
     }
   // DBD = B - U U^T B - W U^T.
-  double DBD[25] = {};
+  double DBD[25];
   for (int a = 0; a < d; ++a)
     for (int x = 0; x < d; ++x) {
       double sum = B[a * d + x];
@@ -272,7 +328,7 @@ ReducedSubset reduceSubset(const ProjectedSubset &p, int d, const double *L,
   ReducedSubset out;
   out.S.assign((size_t)s * s, 0.0);
   out.w.assign(s, 0.0);
-  out.f = p.amplitude / std::pow(2.0 * kappa, 0.75 * r);
+  out.f = p.amplitude / quarterPow(2.0 * kappa, r);
   std::vector<double> BL((size_t)d * s, 0.0);
   for (int a = 0; a < d; ++a)
     for (int c = 0; c < s; ++c) {
@@ -301,11 +357,11 @@ SubsetElement reducedElement(const ReducedSubset &k, const ReducedSubset &l,
                              int spectatorDim, bool withLinear) {
   SubsetElement out;
   const int s = spectatorDim;
-  double sum[25] = {};
+  double sum[16];
   for (int i = 0; i < s * s; ++i)
     sum[i] = k.S[i] + l.S[i];
   const double det = s > 0 ? symmetricDeterminant(sum, s) : 1.0;
-  out.scalar = k.f * l.f * std::pow(det, -1.5);
+  out.scalar = k.f * l.f * (s > 0 ? inverseThreeHalves(det) : 1.0);
   if (withLinear && s > 0) {
     // CG_FewBody [eq:multi-project-linear]: spectator contraction
     // (L^T v'_k)^T (S_k + S_l)^-1 (L^T v'_l).
@@ -397,7 +453,10 @@ SubsetElement directElement(const double *Bk, const double *vk,
       at(2 * r + c, 2 * r + e) = Gk[c * s + e] + Gl[c * s + e];
   const double detJ = symmetricDeterminant(J, n);
   SubsetElement out;
-  out.scalar = std::pow(std::pow(2.0 * kappa, r) / detJ, 1.5);
+  double twoKappaPower = 1.0;
+  for (int i = 0; i < r; ++i)
+    twoKappaPower *= 2.0 * kappa;
+  out.scalar = threeHalves(twoKappaPower / detJ);
   if (withLinear && s > 0) {
     auto embed = [&](const double *v, int slot, double *a) {
       for (int i = 0; i < n; ++i)

@@ -107,48 +107,74 @@ MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
           braW[base * s + q] = red.w[q];
         braF[base] = red.f;
       }
-    // Ket loop: project each stored entry once, then all bras i >= j.
-    std::vector<double> ketS((size_t)ns * s * s, 0.0);
-    std::vector<double> ketW((size_t)ns * s, 0.0);
-    std::vector<double> ketF(ns, 0.0);
-    for (int t = 0; t < entries; ++t) {
-      const int idx = kl.entries[t];
-      const int j = idx / np;
-      const double weight = kl.weights[t];
-      for (int ss = 0; ss < ns; ++ss) {
-        const ReducedSubset red =
-            reducePrimitive(&rotW[(size_t)t * d * d], &rotV[(size_t)t * d], d,
-                            frames, ss, term.kappa);
-        for (int q = 0; q < s * s; ++q)
-          ketS[(size_t)ss * s * s + q] = red.S[q];
-        for (int q = 0; q < s; ++q)
-          ketW[(size_t)ss * s + q] = red.w[q];
-        ketF[ss] = red.f;
-      }
-      for (int i = j; i < n; ++i) {
-        double total0 = 0.0, total1 = 0.0;
+    // Ket tiles: project a tile of stored entries once, then accumulate
+    // every bra row i >= j in parallel (rows are exclusive per thread; the
+    // tile order keeps the element summation order deterministic).
+    const int kTile = 512;
+    std::vector<double> ketS((size_t)kTile * ns * s * s, 0.0);
+    std::vector<double> ketW((size_t)kTile * ns * s, 0.0);
+    std::vector<double> ketF((size_t)kTile * ns, 0.0);
+    std::vector<int> ketJ(kTile, 0);
+    std::vector<double> ketWeight(kTile, 0.0);
+    for (int tileStart = 0; tileStart < entries; tileStart += kTile) {
+      const int tileCount = std::min(kTile, entries - tileStart);
+      for (int u = 0; u < tileCount; ++u) {
+        const int t = tileStart + u;
+        const int idx = kl.entries[t];
+        ketJ[u] = idx / np;
+        ketWeight[u] = kl.weights[t];
         for (int ss = 0; ss < ns; ++ss) {
-          const double *Sbra = &braS[((size_t)i * ns + ss) * s * s];
-          const double *Sket = &ketS[(size_t)ss * s * s];
-          double sum[25] = {};
+          const ReducedSubset red =
+              reducePrimitive(&rotW[(size_t)t * d * d], &rotV[(size_t)t * d], d,
+                              frames, ss, term.kappa);
+          const size_t base = (size_t)u * ns + ss;
           for (int q = 0; q < s * s; ++q)
-            sum[q] = Sbra[q] + Sket[q];
-          const double det = s > 0 ? symmetricDeterminant(sum, s) : 1.0;
-          const double P =
-              ketF[ss] * braF[(size_t)i * ns + ss] * std::pow(det, -1.5);
-          total0 += P;
-          if (withLinear && s > 0) {
-            double x[16] = {};
-            solveSymmetric(sum, s, &braW[((size_t)i * ns + ss) * s], x);
-            double contraction = 0.0;
-            for (int q = 0; q < s; ++q)
-              contraction += ketW[(size_t)ss * s + q] * x[q];
-            total1 += P * contraction;
-          }
+            ketS[base * s * s + q] = red.S[q];
+          for (int q = 0; q < s; ++q)
+            ketW[base * s + q] = red.w[q];
+          ketF[base] = red.f;
         }
-        out.matrices[ti][0][(size_t)i * n + j] += weight * total0;
-        if (withLinear)
-          out.matrices[ti][1][(size_t)i * n + j] += weight * total1;
+      }
+#pragma omp parallel for schedule(dynamic, 4)
+      for (int i = 0; i < n; ++i) {
+        double *row0 = &out.matrices[ti][0][(size_t)i * n];
+        double *row1 =
+            withLinear ? &out.matrices[ti][1][(size_t)i * n] : nullptr;
+        for (int u = 0; u < tileCount; ++u) {
+          const int j = ketJ[u];
+          if (j > i)
+            continue;
+          const double weight = ketWeight[u];
+          double total0 = 0.0, total1 = 0.0;
+          for (int ss = 0; ss < ns; ++ss) {
+            const double *Sbra =
+                s > 0 ? &braS[((size_t)i * ns + ss) * s * s] : nullptr;
+            const size_t kbase = (size_t)u * ns + ss;
+            const double *Sket = s > 0 ? &ketS[kbase * s * s] : nullptr;
+            double sum[16];
+            for (int q = 0; q < s * s; ++q)
+              sum[q] = Sbra[q] + Sket[q];
+            double weightFactor = 1.0;
+            if (s > 0) {
+              const double inv = 1.0 / symmetricDeterminant(sum, s);
+              weightFactor = inv * std::sqrt(inv);
+            }
+            const double P =
+                ketF[kbase] * braF[(size_t)i * ns + ss] * weightFactor;
+            total0 += P;
+            if (withLinear && s > 0) {
+              double x[16] = {};
+              solveSymmetric(sum, s, &braW[((size_t)i * ns + ss) * s], x);
+              double contraction = 0.0;
+              for (int q = 0; q < s; ++q)
+                contraction += ketW[kbase * s + q] * x[q];
+              total1 += P * contraction;
+            }
+          }
+          row0[j] += weight * total0;
+          if (withLinear)
+            row1[j] += weight * total1;
+        }
       }
     }
     // Mirror the lower triangle (the summed operator commutes with the
