@@ -85,9 +85,9 @@ add_library(gausscode_core STATIC
   cpp/src/Solver.cpp
   cpp/src/Fixture.cpp
   cpp/src/Csv.cpp
-  fewbody_cg/kernels.cpp)
+  cpp/src/GaussianKernel.cpp)
 target_include_directories(gausscode_core PUBLIC
-  cpp/include ${LAPACKE_INCLUDE_DIR} ${CBLAS_INCLUDE_DIR})
+  cpp/inc ${LAPACKE_INCLUDE_DIR} ${CBLAS_INCLUDE_DIR})
 target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 
@@ -126,7 +126,7 @@ if(Python3_Interpreter_FOUND)
     RESULT_VARIABLE GAUSSCODE_PY_OK OUTPUT_QUIET ERROR_QUIET)
   if(GAUSSCODE_PY_OK EQUAL 0)
     add_test(NAME ExportFixtures
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/export_basis.py
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/legacy/scripts/export_basis.py
               --large --out ${CMAKE_BINARY_DIR}/fixtures)
     set_tests_properties(ExportFixtures PROPERTIES FIXTURES_SETUP deuteron_fixtures)
     set_tests_properties(TestReplayParity PROPERTIES
@@ -148,7 +148,7 @@ if(Python3_Interpreter_FOUND)
     # only under the label `heavy`: ctest -L heavy. The default suite keeps
     # the small, default-basis and reduced n-alpha fixtures.
     add_test(NAME ExportHeavyFixtures
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/export_basis.py
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/legacy/scripts/export_basis.py
               --heavy --out ${CMAKE_BINARY_DIR}/fixtures/heavy)
     set_tests_properties(ExportHeavyFixtures PROPERTIES
       FIXTURES_SETUP heavy_fixtures LABELS heavy)
@@ -163,7 +163,7 @@ if(Python3_Interpreter_FOUND)
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures;GAUSSCODE_HEAVY_FIXTURES=${CMAKE_BINARY_DIR}/fixtures/heavy"
       LABELS heavy)
   else()
-    message(STATUS "Python package deps missing: large fixture generation test skipped")
+    message(STATUS "legacy reference Python deps missing: fixture generation tests skipped")
   endif()
 endif()
 
@@ -187,7 +187,7 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
     add_custom_command(
       OUTPUT ${GAUSSCODE_FDV2_TEST}
       COMMAND ${GAUSSCODE_FDV2_CXX} -std=c++17 -O2 -Wall -Wextra
-              -I${CMAKE_SOURCE_DIR}/cpp/include
+              -I${CMAKE_SOURCE_DIR}/cpp/inc
               -I${CMAKE_SOURCE_DIR}/cpp/tests
               -I${GAUSSCODE_NN2B_DIR}
               -I${GAUSSCODE_NN2B_DIR}/nn2b/inc
@@ -231,7 +231,7 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
     add_custom_command(
       OUTPUT ${GAUSSCODE_EXPORT_NN}
       COMMAND ${GAUSSCODE_FDV2_CXX} -std=c++17 -O2 -Wall -Wextra
-              -I${CMAKE_SOURCE_DIR}/cpp/include
+              -I${CMAKE_SOURCE_DIR}/cpp/inc
               -I${GAUSSCODE_NN2B_DIR}
               -I${GAUSSCODE_NN2B_DIR}/nn2b/inc
               -I${GAUSSCODE_NN2B_DIR}/inc

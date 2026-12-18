@@ -1,4 +1,4 @@
-# fewbody-cg open items
+# gausscode open items
 
 Living register of open work. Details stay in the linked documents;
 this file is the index. Reference items by ID in commits and notes.
@@ -11,7 +11,7 @@ the end.
 
 | id | item | status | details |
 |---|---|---|---|
-| O01 | Reference-data check tool (closed by R09: `scripts/check_examples.py`) | done | `testing.md`; `examples/README.md` |
+| O01 | Reference-data check tool (closed by R09: `legacy/scripts/check_examples.py`) | done | `testing.md`; `examples/README.md` |
 
 ## Solver and kernel
 
@@ -30,15 +30,17 @@ the end.
 
 | id | item | status | details |
 |---|---|---|---|
-| O09 | A=5 seed pair factors in `model.seed_frequency` (`5/8+3q^2/16`, `3/4` separable; `1-q/2+5q^2/16`, `1-q/4` local) are configuration estimates, not exact projected expectations (measured single spherical P state: 0.606 separable vs 0.608 estimate; 0.371 local vs 0.370) | open | derive or replace with the exact `[41]` pair factors; the note (`eq:spherical-energy`) flags them as estimates |
+| O09 | A=5 seed pair factors in `legacy/fewbody_cg/model.seed_frequency` (`5/8+3q^2/16`, `3/4` separable; `1-q/2+5q^2/16`, `1-q/4` local) are configuration estimates, not exact projected expectations (measured single spherical P state: 0.606 separable vs 0.608 estimate; 0.371 local vs 0.370) | open | derive or replace with the exact `[41]` pair factors; the note (`eq:spherical-energy`) flags them as estimates |
 
 ## C++ migration and EFT plan (archive/CG_CPP_Plan.md, audit.md)
 
 Phases P0–P10 of the audited plan. Read the plan and its audit
 (`docs/archive/`) before starting any item; every audit finding in
 "Findings that affect results" is a gate for its phase. P0–P4a are closed
-(R09, R10, R12, R13, R14, R15, R16, R17). Next: P4b (O20), then P5; P4a
-prerequisites (overlap tolerance, fdv2 constants, job files) are R16.
+(R09, R10, R12, R13, R14, R15, R16, R17); the repository split and
+C++-first documentation rewrite are R18. Next: P4b (O20), then P5. New
+development is in `cpp/` (headers `cpp/inc/gausscode/`); `legacy/` is
+the frozen Python reference.
 
 | id | item | status | details |
 |---|---|---|---|
@@ -71,6 +73,7 @@ prerequisites (overlap tolerance, fdv2 constants, job files) are R16.
 | R14 | P3 (O18 resolved): Gaussian many-body separable projectors b = 2,3,4 — `Projector.cpp` (subset frames U/L, [eq:multi-project], reduced overlap [eq:multi-element] with linear contraction, independent J_* form), `MultiForce.cpp` (subset sum over stored ket permutations for L=0 and A=5 L=1), `ForceTerm` configuration with `--term` / fixture `term` lines and CSV force-rank label, terms included in alpha grounds; `TestProjector` (reduced vs J_* at 1e-11, b=2 vs legacy pair kernel, PSD, two-sided sums A=3/5/6, b=A analytic shift g) | working tree, 2026-12-18 |
 | R15 | Audit P0–P3 follow-up: fixture manifest v2 gains `basis_hash` (sha256, validated), fixed raw slot samples (`checks`), and `# core_indices` provenance comments; P0.3 closed with the synthetic-unit-test note; register cleanups (O03 closed, streamed products/spectator tiling in O02, rectangular blocks in O20, native basis generation in O24); SHA-256 `Hash.cpp` and run record (`--record PATH`, `record:` line with basis/force hashes, traps, levels, cutoffs, solver, limits, status); MultiForce tiled/OpenMP with closed-form det/solve and sqrt forms (50 s → ~8 s per b=3 term on a6 default; memory estimate includes rotated kets); Lanczos retuned (auto dimension 4n+48, keep 3/4; a6 default 782→726 products, 43→27 restarts), dense documented as faster at current ranks; active-only force-rank label | working tree, 2026-12-18 |
 | R17 | P4a (O19 resolved): generic NN partial-wave adapter `Momentum.h/.cpp` — spectral kernel of pair-projected primitives after spectator elimination (normalized and SU(4) conventions), scaled modified spherical Bessel angular reduction, `glTailGrid`, `NNTable` (`gausscode-nn-table v1`, body SHA-256, manifest), manufactured separable/local Gaussian tables, `interpolateTable`; solver wiring for L=0 S-wave blocks (SU(4): 3S1 S-S; spin-local: 1S0 + 3S1 S-S with spin-isospin projectors; S-D/D-D imported and validated, mixing deferred to P4b), CLI `--nn-table` / job key `nn_table` with force label `+nn` and record `nn_table_sha256`/`nn_preset`/`nn_order`; standalone `ExportNN` built with the fdv2 compiler (`GAUSSCODE_FDV2_CXX`, provenance fdv2 commit + `nn2b/inc` header hash, conversion `V_Y = (2 pi)^3/m_N V_nn2b`, `p_fm = p_MeV/hbarC`), committed 24-node `mmwly_600` LO/NLO/N2LO and OPE-only LO tables; `TestMomentum` (manufactured A=2/A=3 to 1e-15, l-cutoff and mesh refinement, Parseval/free kinetic, table I/O/tamper, deuteron NN parity, spin-local vs SU(4) triton), `TestNNProducer` (Hermiticity, signed S-D reference `SD = -2.231e-4`, adjoint and transposed value, regeneration to 1e-12, withheld interpolation point 3–6e-3, truncation rejection), `TestCli` NN smoke; note subsection + label index; PDF 18 pages; GCC/OpenMP-off portable build | working tree, 2026-12-18 |
+| R18 | Repository split and C++-first docs: legacy Python reference moved under `legacy/` (`fewbody_cg`, `tests`, `scripts`, `pyproject.toml`; `examples/` stays shared at root), headers moved `cpp/include/` -> `cpp/inc/gausscode/` (fdv2 convention), shared kernel moved to `cpp/src/GaussianKernel.cpp` with legacy `backend.py` resolving it in-tree, CMake fixture bridge calls `legacy/scripts/export_basis.py`, path updates in CLI/Fixture/tests/AGENTS/examples README; new root `README.md`, rewritten C++-first `docs/README.md`, `docs/solver.md`, `docs/testing.md`, `docs/kernels.md`, `docs/codestyle.md`, theory-note label index and PDF, legacy docs under `legacy/docs/`; `docs/build_note.sh` clean note build + label check | working tree, 2026-12-18 |
 | R16 | Overlap tolerance, fdv2 constants and job files (P4a prerequisites): `cutoff` renamed `overlap_tolerance`, default 1e-8 (fixture schema v3, noise-floor rationale from the no-op width-rescaling response, `test_overlap_tolerance_above_noise_floor`, rank differences no longer tolerated); `PhysConst` with the fdv2 baseline (`mN = 939.0`, `K = hbarC^2/mN = 41.4674518` derived, `massP`/charge radii gausscode-only), passed explicitly in both front-ends and recorded; `JobFile` and `job FILE [key=value ...]` subcommands on both front-ends with fdv2 semantics and constant keys (`mN`/`massN`, `mpi`/`massPi`); fixture `physconst` line checked against the native defaults; `TestJobFile`, `tests/test_jobfile.py`, opt-in `TestPhysConstFdv2`; reference rows and fixtures re-baselined for tolerance and mass; version 0.4.0 | working tree, 2026-12-18 |
 
 ## Planned order

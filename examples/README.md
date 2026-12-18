@@ -1,11 +1,15 @@
 # Reference data
 
-Committed reference rows produced by the CLI (`python -m fewbody_cg`).
-Rows use the package defaults unless a flag is shown. Do not hand-edit
-the CSV files; check or regenerate them with `scripts/check_examples.py`
-(see `../docs/testing.md`). Every run writes its own file; the data rows
-are concatenated afterwards in the listed order under the first header,
-so no command reads and appends to the same file.
+Committed reference rows produced by the legacy Python CLI
+(`python -m fewbody_cg`, run from `legacy/` or with `PYTHONPATH=legacy`).
+Rows use the package defaults unless a flag is shown. They are shared
+reference data: the legacy checker compares them with the legacy CLI and
+the native `TestCli` compares the native solver with them. Do not
+hand-edit the CSV files; check or regenerate them with
+`../legacy/scripts/check_examples.py` (see `../docs/testing.md`). Every
+run writes its own file; the data rows are concatenated afterwards in the
+listed order under the first header, so no command reads and appends to
+the same file.
 
 ## Files
 
@@ -16,6 +20,9 @@ so no command reads and appends to the same file.
 | `a6_convergence.csv` | 36 | trapped A=6 at 412, 902 and 1102 shapes, 6 traps, 2 levels |
 
 ## Commands
+
+Commands below assume they are run from `legacy/` (or with
+`PYTHONPATH=legacy` from elsewhere) and write temporary run files.
 
 Deuteron (`deuteron.csv`): five runs, combined in order.
 
@@ -48,6 +55,6 @@ basis), 902 and 1102 shapes over the same six traps, combined in order.
     tail -q -n +2 a6_convergence_1.csv a6_convergence_2.csv a6_convergence_3.csv >> a6_convergence.csv
 
 Each `--csv` run writes the full header; keep the first header and drop
-the repeated headers when concatenating. `scripts/check_examples.py`
+the repeated headers when concatenating. `legacy/scripts/check_examples.py`
 runs all fourteen commands into a temporary directory and compares the
 result with the committed files.

@@ -80,6 +80,9 @@ def load_kernel():
                          and (libomp_dirs() is not None or not apple_clang(compiler))))
         requested = "1" if available else "0"
     source = Path(__file__).with_name("kernels.cpp")
+    if not source.is_file():
+        source = (Path(__file__).resolve().parents[2] / "cpp" / "src" /
+                  "GaussianKernel.cpp")
     suffix = ".dylib" if sys.platform=="darwin" else ".so"
     flags = ["-O3","-std=c++17","-fPIC","-dynamiclib" if suffix==".dylib" else "-shared"]
     if requested=="1":
@@ -106,7 +109,7 @@ def load_kernel():
     os.environ.setdefault("OMP_NUM_THREADS",str(min(os.cpu_count() or 1,8)))
     handle = ctypes.CDLL(str(library))
     function = handle.make_matrices
-    # Argument contract (C-contiguous buffers; layout in the kernels.cpp
+    # Argument contract (C-contiguous buffers; layout in the GaussianKernel.cpp
     # header): d=A-1, count=n, offsets [n+1] (int32; entries of ket j),
     # ket widths [entries,d,d] and directions [entries,d] (float64),
     # entry weights [entries], pair frames [npair,d,d], range R in fm,

@@ -1,13 +1,14 @@
-# MEMO — kernels.cpp: the SU(4) Gaussian matrix-element kernel
+# MEMO — GaussianKernel.cpp: the SU(4) Gaussian matrix-element kernel
 
-`fewbody_cg/kernels.cpp` is a single translation unit with one `extern
-"C"` entry point, `make_matrices`, called through `ctypes` by
-`solver.spatial_matrices`. It fills one `n × n × 8` array: for each
-pair of Gaussian shapes `(i, j)` and each particle permutation `p` of
-the ket, the weighted bilinear forms of the eight kernel slots.
-Formulas are in `CG_FewBody.tex` and cited by `[eq:...]` label; the
-buffer contract is repeated at the top of the file. Sections follow
-the loop nest.
+`cpp/src/GaussianKernel.cpp` is a single translation unit with one
+`extern "C"` entry point, `make_matrices`, called by `runKernel`
+(`cpp/src/Kernel.cpp`) in the native solver and through `ctypes` by
+`legacy/fewbody_cg/solver.py` (`legacy/fewbody_cg/backend.py`) in the
+frozen Python reference. It fills one `n × n × 8` array: for each pair
+of Gaussian shapes `(i, j)` and each particle permutation `p` of the
+ket, the weighted bilinear forms of the eight kernel slots. Formulas are
+in `CG_FewBody.tex` and cited by `[eq:...]` label; the buffer contract
+is repeated at the top of the file. Sections follow the loop nest.
 
 ## 1. Framework (O10–O14 overview)
 
@@ -24,7 +25,7 @@ one relative permutation sum is used because the operators commute
 with the spatial projector; the weights are inversion-symmetric, so
 `O_p` and `O_p^T` give the same sum.
 
-| slot | block | `O_k` | stored value | restored in Python |
+| slot | block | `O_k` | stored value | restored by caller |
 |---:|---|---|---|---|
 | 0 | L=0 | `1` | `N` = overlap | norm matrix |
 | 1 | L=0 | `T_int/K` | `N t` | `K * slot` |
@@ -230,7 +231,7 @@ symmetry for `(C u)·(C v)`. `kinetic` and `trace` are the scalar
   exchange `tau = (5 6)` (`O_tau^T B O_tau = B`, 208 of 408 default
   shapes) store one representative per pair with summed weight
   ([eq:valence-exchange]); general shapes keep all permutations.
-  `solver.permutation_lists` builds the lists; entry 0 is the identity.
+  `legacy/fewbody_cg/solver.py` and `cpp/src/Symmetry.cpp` build the lists; entry 0 is the identity.
 - **Memory vs compute**: the separable branch streams the projected
   spectators (memory-bound before blocking); the local and L=1
   branches are compute-bound and benefit from FMA/AVX2 through the
@@ -238,7 +239,7 @@ symmetry for `(C u)·(C v)`. `kinetic` and `trace` are the scalar
   defaults (i9-9980HK, 2026-12-17): n-alpha kernel 5.2 s (4.1 s
   native); a6 kernel 2.6 s (2.2 s native); serial times before
   blocking 36.6 s and 23.8 s.
-- **Threads**: `backend.load_kernel` sets `OMP_NUM_THREADS` to
+- **Threads**: the legacy `backend.load_kernel` sets `OMP_NUM_THREADS` to
   `min(cpu, 8)` unless set; the CLI `--threads` writes it before the
   solve. `spatial_operators` runs under `threadpool_limits(limits=1)`
   (BLAS single-threaded for determinism; no measured eigh gain here).

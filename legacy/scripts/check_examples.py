@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Regenerate examples/*.csv with the CLI and compare with the committed rows.
+"""Regenerate examples/*.csv with the legacy CLI and compare with the
+committed rows.
 
 Standalone implementation of the reference-data protocol in docs/testing.md
 (open item O01, plan P0):
 
-  python scripts/check_examples.py            # check
-  python scripts/check_examples.py --update   # re-baseline (review git diff)
+  python legacy/scripts/check_examples.py            # check
+  python legacy/scripts/check_examples.py --update   # re-baseline
 
 Each of the fourteen CLI runs writes its own CSV in a temporary directory;
 the data rows are concatenated in the documented order under the first
@@ -26,7 +27,7 @@ from importlib import metadata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "examples"
+EXAMPLES = ROOT.parent / "examples"
 
 A6 = ("a6", "--omega0", "0.25", "0.5", "1", "2", "4", "8", "--levels", "2")
 

@@ -313,7 +313,7 @@ int main() {
     }
     if (keepState && !states.empty() && !res.levels.empty())
       checkState(fx, res, states[0]);
-    // Spin-local benchmarks (tests/test_solver.py) and the analytic
+    // Spin-local benchmarks (legacy/tests/test_solver.py) and the analytic
     // free-trap levels E = 1.5 (A-1) h0.
     const std::string fname = path.filename().string();
     if (!res.levels.empty()) {

@@ -54,7 +54,7 @@ RadialResult radialGround(double strength, double rangeFm, double dx,
   return {w[0], std::sqrt(num / den / 2.0)};
 }
 
-// Richardson extrapolation of the two grids of tests/test_solver.py
+// Richardson extrapolation of the two grids of legacy/tests/test_solver.py
 // (dx = 0.005 and 0.0025 fm on (0, 60) fm).
 RadialResult radialReference(double strength, double rangeFm) {
   const RadialResult a = radialGround(strength, rangeFm, 0.005, 60.0);

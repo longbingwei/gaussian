@@ -17,5 +17,3 @@ fewbody-cg = "fewbody_cg.cli:main"
 where = ["."]
 include = ["fewbody_cg*"]
 
-[tool.setuptools.package-data]
-fewbody_cg = ["kernels.cpp"]

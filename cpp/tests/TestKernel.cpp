@@ -1,6 +1,6 @@
 // Analytic kernel checks (ports of test_vacuum_gaussian_pairs,
 // test_two_body_kernels, test_five_body_pauli_projection and
-// test_six_body_pair_kernels of tests/test_solver.py). The A=3,4 vacuum
+// test_six_body_pair_kernels of legacy/tests/test_solver.py). The A=3,4 vacuum
 // ratios and A=6 pair kernels exercise the Geometry pair frames at
 // d=2..5, the [41]/[42] weights and both pair branches.
 #include "TestHarness.h"

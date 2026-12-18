@@ -12,7 +12,7 @@
 namespace gausscode {
 
 // Expected Level row stored in a replay fixture; unset optional fields
-// are written as "nan" by scripts/export_basis.py.
+// are written as "nan" by legacy/scripts/export_basis.py.
 struct ExpectedRow {
   double h0Mev{0.0};
   int index{0};
@@ -27,7 +27,7 @@ struct ExpectedRow {
   std::string channel{"0"};
 };
 
-// Basis replay fixture v3 (scripts/export_basis.py writes the format;
+// Basis replay fixture v3 (legacy/scripts/export_basis.py writes it;
 // text, shortest round-trip floats):
 //
 //   # fewbody-cg basis fixture v3

@@ -3,9 +3,9 @@
 
 Run from the repository root with the package importable:
 
-  python scripts/export_basis.py --out cpp/tests/fixtures    # small cases
-  python scripts/export_basis.py --large --out build/fixtures # + default set
-  python scripts/export_basis.py --heavy --out build/fixtures/heavy # scans
+  python legacy/scripts/export_basis.py --out cpp/tests/fixtures
+  python legacy/scripts/export_basis.py --large --out build/fixtures
+  python legacy/scripts/export_basis.py --heavy --out build/fixtures/heavy
 
 The small hand-checkable cases are committed. --large adds the deuteron
 cases (default forces, trap scan, spin-local 3S1/1S0, calibrated local
@@ -14,7 +14,7 @@ triton/alpha, the spin-local triton/alpha (X/R widths of trial_shapes)
 and their free cases, the reduced n-alpha configuration, the default A=6
 basis and the free A=6 oscillator case. --heavy writes the A=6
 902/1102-shape scans and the default n-alpha basis. The text format
-(schema v3) is documented in cpp/include/gausscode/Fixture.h: header keys
+(schema v3) is documented in cpp/inc/gausscode/Fixture.h: header keys
 and shortest-round-trip floats; the expected rows come from the Python
 reference path (solve_nucleus, solve_nalpha, solve_a6).
 """

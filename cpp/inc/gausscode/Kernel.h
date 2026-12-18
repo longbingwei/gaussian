@@ -21,7 +21,8 @@ struct Slots {
   }
 };
 
-// Typed view of the C++17 kernel kernels.cpp (extern "C" make_matrices).
+// Typed view of the C++17 kernel GaussianKernel.cpp (extern "C"
+// make_matrices).
 Slots runKernel(int dim, int shapes, const std::vector<int> &offsets,
                 const std::vector<double> &widths,
                 const std::vector<double> &vectors,

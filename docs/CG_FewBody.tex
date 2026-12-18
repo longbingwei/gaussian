@@ -1200,59 +1200,71 @@ discretizing the continuum.
 \label{sec:implementation}
 
 \paragraph{Geometry and assembly.}
-Start with the three public solvers in \path{fewbody_cg/solver.py}.
-On the SU(4) path, \path{basis.py} generates the widths and the
-linear directions. \path{spatial_matrices} rotates the kets and sends
-them with the weights from \path{symmetry.py} to \path{kernels.cpp}.
+New development is the C++17 tree \path{cpp/}: public headers in
+\path{cpp/inc/gausscode/}, implementations in \path{cpp/src/}, the CLI in
+\path{cpp/app/}, and tests in \path{cpp/tests/}. Start with
+\path{cpp/src/Solver.cpp} (\path{buildProblem}, \path{spinProblem}) and
+\path{cpp/app/Gausscode.cpp}. On the SU(4) path, the fixture widths and
+linear directions enter \path{spatialMatrices}; \path{ketBuffers}
+rotates the kets and sends them with the weights from
+\path{cpp/src/Symmetry.cpp} to the shared kernel
+\path{cpp/src/GaussianKernel.cpp} through \path{cpp/src/Kernel.cpp}.
 The same assembly covers the two-body \(d=1\) case of
-Sec.~\ref{sec:two-body}.
-Each pair frame ends in \(n_{ij}^T\), with the preceding rows spanning
-the spectators in Eq.~\eqref{eq:pair}. The output holds the overlap
-and matrix elements of \(T/K\), \(V/g\) and \(\rho^2\) for \(L=0\)
-and a second set for \(L=1\) at \(A=5\). Here \(g=V_c\) in the
-local kernel.
+Sec.~\ref{sec:two-body}. Each pair frame ends in \(n_{ij}^T\), with the
+preceding rows spanning the spectators in Eq.~\eqref{eq:pair}. The
+output holds the overlap and matrix elements of \(T/K\), \(V/g\) and
+\(\rho^2\) for \(L=0\) and a second set for \(L=1\) at \(A=5\). Here
+\(g=V_c\) in the local kernel. The frozen Python reference under
+\path{legacy/fewbody_cg/} mirrors the same analytic formulas and uses
+its own \path{solver.py} and \path{backend.py} over the same kernel
+source.
 
 \paragraph{Internal operators and the Ritz transform.}
-\path{spin_local.py} contracts the integrals in \(X/R\) with the signed
-permutations of \path{internal.py} and adds the triton insertion in
-Eq.~\eqref{eq:point-proton}. Both paths use \path{canonical_matrices}
-to transform the physical operators as in Eq.~\eqref{eq:ritz}.
-\path{level_grid} varies the coefficient of \(\rho^2\) and uses the
-orthonormal Ritz vectors for radius expectations.
+\path{cpp/src/SpinLocal.cpp} and \path{cpp/src/Internal.cpp} implement
+the \(X/R\) integrals, the signed permutations and the triton
+insertion of Eq.~\eqref{eq:point-proton}; \path{cpp/src/MetricMap.cpp}
+implements \path{canonicalize} with the map \(C\) of
+Eq.~\eqref{eq:canonical-transform} and \path{cpp/src/Solver.cpp}
+performs the Ritz solve and radius expectations (\path{level_grid} in
+the legacy \path{legacy/fewbody_cg/solver.py}). The momentum-space NN
+adapter lives in \path{cpp/src/Momentum.cpp} and the fdv2 producer in
+\path{cpp/tools/ExportNN.cpp}; see Sec.~\ref{sec:momentum-pair}.
 
 \paragraph{Alpha reference and checks.}
-\path{cluster_core} uses a larger alpha basis for the reference energy
-and selects a subset of widths for the cluster products. Those products
-have independent coefficients in the larger system's Ritz solve.
-\path{tests/test_solver.py} checks pair kernels, Pauli projection and
-interacting benchmarks. The testing guide \path{docs/testing.md} gives
-the short run for Eq.~\eqref{eq:six-free} and the reference-data check.
+\path{cpp/src/Solver.cpp} solves the trapped alpha reference and cluster
+products for n-alpha and A=6, with the many-body separable projectors of
+\path{cpp/src/Projector.cpp} and \path{cpp/src/MultiForce.cpp}. The
+native tests \path{cpp/tests/} check pair kernels, Pauli projection,
+projectors, momentum tables and interacting benchmarks; the legacy
+\path{legacy/tests/test_solver.py} checks the Python reference path.
+The testing guide \path{docs/testing.md} gives the short run for
+Eq.~\eqref{eq:six-free}, the native CTest inventory and the
+reference-data check.
 
 \paragraph{Equation labels.}
 Source comments cite this note by its \texttt{eq:} labels, for example
-\path{kernels.cpp} uses \texttt{[eq:scalar]}, \texttt{[eq:linear]} and
-\texttt{[eq:pair]}. Labels cited from code are API: once used they must
-not be renamed. The citation format and the coding conventions are in
-\path{docs/codestyle.md}; \path{docs/solver.md} maps the modules and
-checks to this note.
+\path{cpp/src/GaussianKernel.cpp} uses \texttt{[eq:scalar]},
+\texttt{[eq:linear]} and \texttt{[eq:pair]}. Labels cited from code are
+API: once used they must not be renamed. The citation format and the
+coding conventions are in \path{docs/codestyle.md}; \path{docs/solver.md}
+maps the native modules and checks to this note.
 
 \paragraph{Implementation terms.}
 A \emph{shape} is stored as one width matrix and direction in the
-\path{(widths, directions)} arrays; \path{Level.shapes} reports the
-shape count and \path{Level.rank} the retained overlap rank. The
-\emph{core shape}, \emph{relative width}, \emph{cluster product},
-\emph{pair-deformed shape} and \emph{compact shape} name the basis
-families of Secs.~\ref{sec:nalpha} and~\ref{sec:a6}. A Ritz
-eigenvalue above a breakup threshold is a continuum
-\emph{pseudostate}. The \emph{kernel slots} are the eight arrays
-returned by \path{kernels.cpp} (overlap, \(T/K\), \(V/g\),
-\(\rho^2\) for \(L=0\) and for \(L=1\)); \path{docs/kernels.md} walks
-through the kernel. Index letters differ between the note and the
-kernel: the note uses \(i,j\) for particles, \(k,l\) for primitives
-(shapes), \(\pi\) for permutations and \(m,n\) for projected basis
-functions; \path{kernels.cpp} uses \(i\) for the bra shape, \(j\) for
-the ket shape, \(p\) for a stored ket permutation entry and \(k\) for
-a pair index.
+\path{(widths, directions)} arrays; the solver's retained-level output
+reports the shape count and retained overlap rank. The \emph{core
+shape}, \emph{relative width}, \emph{cluster product}, \emph{pair-deformed
+shape} and \emph{compact shape} name the basis families of
+Secs.~\ref{sec:nalpha} and~\ref{sec:a6}. A Ritz eigenvalue above a
+breakup threshold is a continuum \emph{pseudostate}. The \emph{kernel
+slots} are the eight arrays returned by \path{cpp/src/GaussianKernel.cpp}
+(overlap, \(T/K\), \(V/g\), \(\rho^2\) for \(L=0\) and for \(L=1\));
+\path{docs/kernels.md} walks through the kernel. Index letters differ
+between the note and the kernel: the note uses \(i,j\) for particles,
+\(k,l\) for primitives (shapes), \(\pi\) for permutations and \(m,n\)
+for projected basis functions; the kernel uses \(i\) for the bra shape,
+\(j\) for the ket shape, \(p\) for a stored ket permutation entry and
+\(k\) for a pair index.
 
 {\footnotesize\begin{center}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.40\linewidth}
@@ -1264,56 +1276,59 @@ a pair index.
  \texttt{eq:local-force}, \texttt{eq:separable-force} & \path{model.Interaction}, \path{solver.spatial_matrices} \\
  \texttt{eq:pair-direction} & \path{model.geometry} \\
  \texttt{eq:primitive} & \path{basis.compact_basis}; \path{spin_local.trial_shapes} \\
- \texttt{eq:scalar}, \texttt{eq:linear} & \path{kernels.cpp} \path{compute}; \path{spin_local.build_matrices} \\
+ \texttt{eq:scalar}, \texttt{eq:linear} & \path{GaussianKernel.cpp} \path{compute}; \path{spin_local.build_matrices} \\
  \texttt{eq:primitive-norm} & \path{solver.spatial_operators} \\
- \texttt{eq:local-pair} & \path{kernels.cpp} local branch; \path{spin_local.build_matrices} \\
- \texttt{eq:pair} & \path{kernels.cpp} \path{projectPair}, \path{addPair}; \path{basis.cluster_pair_sources} \\
- \texttt{eq:two-body-kernels} & \path{kernels.cpp} \path{addPair} at $d=1$ \\
+ \texttt{eq:local-pair} & \path{GaussianKernel.cpp} local branch; \path{spin_local.build_matrices} \\
+ \texttt{eq:pair} & \path{GaussianKernel.cpp} \path{projectPair}, \path{addPair}; \path{basis.cluster_pair_sources} \\
+ \texttt{eq:two-body-kernels} & \path{GaussianKernel.cpp} \path{addPair} at $d=1$ \\
  \texttt{eq:alpha-pair-product}, \texttt{eq:alpha-pair-deformation} & \path{basis.compact_basis} \\
  \texttt{eq:alpha-basis-function} & \path{solver.spatial_matrices}; \path{symmetry.spatial_permutations} \\
  \texttt{eq:spherical-energy} & \path{model.seed_frequency} \\
- \texttt{eq:permutation-action} & \path{solver.spatial_matrices} \\
- \texttt{eq:projector-41} & \path{symmetry.spatial_permutations} ($A=2..5$) \\
- \texttt{eq:projector-42}, \texttt{eq:pair-incidence} & \path{symmetry.spatial_permutations} ($A=6$) \\
- \texttt{eq:valence-exchange} & \path{solver.permutation_lists} \\
- \texttt{eq:internal-basis} & \path{spin_local.INTERNAL}, \path{internal.spin_basis} \\
- \texttt{eq:antisymmetrizer} & \path{internal.all_permutations}, \path{spin_local.build_matrices} \\
- \texttt{eq:spin-units} & \path{solver.spin_operators}, \path{spin_local} \\
- \texttt{eq:canonical-transform}, \texttt{eq:ritz} & \path{solver.canonical_matrices}, \path{solver.level_grid} \\
- \texttt{eq:point-proton}, \texttt{eq:charge} & \path{solver.level_grid}, \path{observables.one_body_charge_radius} \\
+ \texttt{eq:permutation-action} & \path{cpp/src/Symmetry.cpp}, \path{solver.spatial_matrices} \\
+ \texttt{eq:projector-41} & \path{cpp/src/Symmetry.cpp}, \path{symmetry.spatial_permutations} ($A=2..5$) \\
+ \texttt{eq:projector-42}, \texttt{eq:pair-incidence} & \path{cpp/src/Symmetry.cpp}, \path{symmetry.spatial_permutations} ($A=6$) \\
+ \texttt{eq:valence-exchange} & \path{cpp/src/Symmetry.cpp}, \path{solver.permutation_lists} \\
+ \texttt{eq:internal-basis} & \path{cpp/src/Internal.cpp}, \path{spin_local.INTERNAL}, \path{internal.spin_basis} \\
+ \texttt{eq:antisymmetrizer} & \path{cpp/src/Internal.cpp}, \path{cpp/src/SpinLocal.cpp}, \path{internal.all_permutations} \\
+ \texttt{eq:spin-units} & \path{cpp/src/SpinLocal.cpp}, \path{solver.spin_operators}, \path{spin_local} \\
+ \texttt{eq:canonical-transform}, \texttt{eq:ritz} & \path{cpp/src/MetricMap.cpp}, \path{cpp/src/Solver.cpp}, \path{solver.canonical_matrices} \\
+ \texttt{eq:point-proton}, \texttt{eq:charge} & \path{cpp/src/Solver.cpp}, \path{cpp/inc/gausscode/Observables.h}, \path{solver.level_grid}, \path{observables.one_body_charge_radius} \\
  \texttt{eq:cluster-primitive} & \path{basis.cluster_basis}, \path{solver.cluster_core} \\
  \texttt{eq:relative-level}, \texttt{eq:trap-function} & \path{solver.with_alpha_threshold}, \path{observables.trap_function} \\
- \texttt{eq:six-trap}, \texttt{eq:six-free} & \path{basis.a6_basis}, \path{solver.solve_a6} \\
- \texttt{eq:two-body-radial}, \texttt{eq:separable-resolvent} & \path{tests/test_solver.py} \\
- \texttt{eq:momentum-contraction}, \texttt{eq:spectral-kernel} & \path{Momentum.cpp} \path{pairSpectralKernel}, \path{contractPairTerms} \\
- \texttt{eq:spectral-angular} & \path{Momentum.cpp} \path{spectralKernelValue} \\
- \texttt{eq:nn2b-adapter} & \path{ExportNN.cpp}, \path{Momentum.h} \path{NNTable} \\
+ \texttt{eq:six-trap}, \texttt{eq:six-free} & \path{basis.a6_basis}, \path{solver.solve_a6}, \path{cpp/src/Solver.cpp} \\
+ \texttt{eq:two-body-radial}, \texttt{eq:separable-resolvent} & \path{legacy/tests/test_solver.py} \\
+ \texttt{eq:momentum-contraction}, \texttt{eq:spectral-kernel} & \path{cpp/src/Momentum.cpp} \path{pairSpectralKernel}, \path{contractPairTerms} \\
+ \texttt{eq:spectral-angular} & \path{cpp/src/Momentum.cpp} \path{spectralKernelValue} \\
+ \texttt{eq:nn2b-adapter} & \path{cpp/tools/ExportNN.cpp}, \path{cpp/inc/gausscode/Momentum.h} \path{NNTable} \\
  \bottomrule
 \end{tabular}
 \end{center}}
 
-The native replay tree \path{cpp/} (P1a/P1b, A=2..6) cites the same
-labels: \path{cpp/src/Kernel.cpp} and \path{cpp/src/Solver.cpp} for the
-kernel slots (\texttt{eq:scalar}, \texttt{eq:linear},
-\texttt{eq:local-pair}, \texttt{eq:pair}, \texttt{eq:two-body-kernels}),
-\path{cpp/src/MetricMap.cpp} for \texttt{eq:canonical-transform} and
-\texttt{eq:ritz}, \path{cpp/src/Geometry.cpp} for
-\texttt{eq:pair-direction}, \path{cpp/src/Symmetry.cpp} for
-\texttt{eq:projector-41}, \texttt{eq:projector-42},
-\texttt{eq:pair-incidence} and \texttt{eq:valence-exchange},
-\path{cpp/src/Solver.cpp} for \texttt{eq:primitive-norm},
-\texttt{eq:six-trap} and \texttt{eq:relative-level},
-\path{cpp/src/Internal.cpp} and \path{cpp/src/SpinLocal.cpp} for
-\texttt{eq:internal-basis}, \texttt{eq:antisymmetrizer},
-\texttt{eq:spin-units} and \texttt{eq:point-proton},
-\path{cpp/src/Momentum.cpp} and \path{cpp/tools/ExportNN.cpp} for
-\texttt{eq:momentum-contraction}, \texttt{eq:spectral-kernel},
-\texttt{eq:spectral-angular} and \texttt{eq:nn2b-adapter},
-\path{cpp/src/Projector.cpp} and \path{cpp/src/MultiForce.cpp} for
-\texttt{eq:multi-sep-force}, \texttt{eq:multi-project},
-\texttt{eq:multi-project-linear} and \texttt{eq:multi-element}, and the
-headers in \path{cpp/include/gausscode/} for \texttt{eq:charge},
-\texttt{eq:H} and \texttt{eq:primitive}.
+In the table, Python symbols refer to the frozen reference package
+\path{legacy/fewbody_cg/} (noted exceptions give their path); C++ paths
+are repository-relative. The native replay tree \path{cpp/} (P0--P4a)
+cites the same labels: \path{cpp/src/Kernel.cpp} and
+\path{cpp/src/Solver.cpp} for the kernel slots (\texttt{eq:scalar},
+\texttt{eq:linear}, \texttt{eq:local-pair}, \texttt{eq:pair},
+\texttt{eq:two-body-kernels}), \path{cpp/src/MetricMap.cpp} for
+\texttt{eq:canonical-transform} and \texttt{eq:ritz},
+\path{cpp/src/Geometry.cpp} for \texttt{eq:pair-direction},
+\path{cpp/src/Symmetry.cpp} for \texttt{eq:projector-41},
+\texttt{eq:projector-42}, \texttt{eq:pair-incidence} and
+\texttt{eq:valence-exchange}, \path{cpp/src/Solver.cpp} for
+\texttt{eq:primitive-norm}, \texttt{eq:six-trap} and
+\texttt{eq:relative-level}, \path{cpp/src/Internal.cpp} and
+\path{cpp/src/SpinLocal.cpp} for \texttt{eq:internal-basis},
+\texttt{eq:antisymmetrizer}, \texttt{eq:spin-units} and
+\texttt{eq:point-proton}, \path{cpp/src/Momentum.cpp} and
+\path{cpp/tools/ExportNN.cpp} for \texttt{eq:momentum-contraction},
+\texttt{eq:spectral-kernel}, \texttt{eq:spectral-angular} and
+\texttt{eq:nn2b-adapter}, \path{cpp/src/Projector.cpp} and
+\path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
+\texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and
+\texttt{eq:multi-element}, and the headers in
+\path{cpp/inc/gausscode/} for \texttt{eq:charge}, \texttt{eq:H} and
+\texttt{eq:primitive}.
 
 \begin{thebibliography}{9}
 \setlength{\itemsep}{2pt}

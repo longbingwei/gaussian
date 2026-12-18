@@ -1,3 +1,62 @@
+# 2026-12-18: Repository split and C++-first docs (R18)
+
+- Split the frozen Python reference from the new C++ dev tree: moved
+  `fewbody_cg/`, `tests/`, `scripts/`, `pyproject.toml` under `legacy/`
+  (`legacy/fewbody_cg`, `legacy/tests`, `legacy/scripts`,
+  `legacy/pyproject.toml`) and the old Python solver memo to
+  `legacy/docs/solver.md`; added `legacy/README.md` and
+  `legacy/docs/testing.md`. `examples/` stays at the repository root as
+  shared reference data (produced by the legacy CLI, checked by both
+  suites).
+- Headers renamed `cpp/include/` -> `cpp/inc/` with the fdv2 `inc/`
+  convention (`cpp/inc/gausscode/` keeps the include prefix and avoids
+  collisions with fdv2's `JobFile.h`/`PhysConst.h` in `ExportNN` and
+  `TestPhysConstFdv2`); CMake/test/tool include paths and comments
+  updated.
+- Shared Gaussian kernel moved to `cpp/src/GaussianKernel.cpp`;
+  `legacy/fewbody_cg/backend.py` resolves it in-tree from
+  `../../cpp/src/GaussianKernel.cpp` (legacy is in-tree reference only;
+  `pyproject.toml` no longer lists `kernels.cpp` package data). The new
+  core build no longer references any file inside `legacy/fewbody_cg/`.
+- Legacy fixture bridge kept explicit: CMake `ExportFixtures` /
+  `ExportHeavyFixtures` invoke `legacy/scripts/export_basis.py`
+  (optional Python3/NumPy/SciPy/threadpoolctl check; native build/tests
+  without generated fixtures still work). `check_examples.py` now reads
+  root `examples/` (`ROOT.parent / "examples"`); CLI/Fixture comments and
+  `TestCli`/replay test comments point to `legacy/scripts` and
+  `legacy/tests`. `AGENTS.md` and `examples/README.md` updated for the
+  new layout and frozen-legacy rule.
+- Documentation rewritten C++-first: new root `README.md` (build/options,
+  CLI, fixtures, job files/constants, NN tables, legacy pointer, layout,
+  docs index); `docs/README.md` index; new native `docs/solver.md`
+  (module map incl. `cpp/inc/gausscode/`, pipeline, data formats,
+  validation, performance, change map, decisions); `docs/testing.md`
+  native CTest inventory + reference/legacy sections; `docs/kernels.md`
+  paths and both callers; `docs/codestyle.md` paths, label-scan dirs and
+  gates; theory-note appendix path/label index updated and rebuilt
+  (19 pages). Added `docs/build_note.sh`: label cross-check over `cpp`,
+  `legacy/fewbody_cg`, `legacy/tests` (fails on dangling `[eq:...]`,
+  reports 8 note-only future-phase labels), compiles the note twice in a
+  temporary directory, rejects undefined refs/LaTeX errors, updates
+  `docs/CG_FewBody.pdf`; no LaTeX intermediates in the tree.
+- New docs cross-check: local Markdown links all resolve. Path sweep:
+  no stale `cpp/include`, `fewbody_cg/kernels.cpp`, root `scripts/`/
+  `tests/` references in current code/docs outside historical archive/
+  worklog/R-entries/BAK file.
+- Validation: native default CTest 14/14 passed (62.8 s, second run
+  while legacy checks ran concurrently), heavy label 4/4 passed
+  (158.1 s), rebuilt `TestCli` 18.1 s; legacy Python suite 23/23 passed
+  from `legacy/` (29.3 s alone; 48.8 s alongside CTest);
+  `legacy/scripts/check_examples.py` OK with max |dE| 0.00e+00,
+  max |dr| 0.00e+00 (77.8–95.1 s under concurrent load); GCC/OpenMP-off
+  build (`g++-mp-15`, fdv2 dir set) compiled `gausscode`/`ExportNN`/tests
+  clean (only ignored `#pragma omp` warnings), GCC `TestMomentum` and
+  `TestNNProducer` pass; clang-format dry-run clean on all `cpp/`
+  sources after reformatting the lengthened CLI usage string;
+  `docs/build_note.sh` label check OK and PDF 19 pages. Changes left
+  unstaged; commit boundaries if requested: (1) repository separation,
+  (2) documentation rewrite.
+
 # 2026-12-18: P4a generic NN partial-wave adapter and fdv2/nn2b producer (O19 resolved, R17)
 
 - P4a-1 `Momentum.h/.cpp`: `RadialGrid`/`glTailGrid(n, nTail,

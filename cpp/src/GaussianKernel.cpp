@@ -2,6 +2,9 @@
 // Formulas: docs/CG_FewBody.tex [eq:scalar], [eq:linear], [eq:pair],
 // [eq:local-pair], [eq:valence-exchange] and [eq:two-body-kernels].
 //
+// Callers: gausscode::runKernel (cpp/src/Kernel.cpp) and the legacy
+// Python reference (legacy/fewbody_cg/backend.py).
+//
 // Storage contract (row-major buffers from solver.spatial_matrices):
 //   offsets[n+1]             ket j owns entries offsets[j]..offsets[j+1]-1;
 //                            the first entry of every list is the identity

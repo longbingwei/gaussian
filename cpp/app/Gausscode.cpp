@@ -35,7 +35,8 @@ void usage(std::ostream &os) {
         "                 [--nn-table PATH] [--profile]\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a saved basis fixture written by\n"
-        "scripts/export_basis.py. Native basis generation is deferred (P8).\n";
+        "legacy/scripts/export_basis.py. Native basis generation is deferred "
+        "(P8).\n";
 }
 
 // Parse the whole token: trailing characters are an error, as in argparse.

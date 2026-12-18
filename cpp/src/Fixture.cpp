@@ -122,7 +122,7 @@ Fixture readFixture(const std::string &path) {
       throw std::runtime_error(
           "`cutoff` was renamed `overlap_tolerance` in fixture schema v3 "
           "('cutoff' is reserved for physics cutoffs); regenerate with "
-          "scripts/export_basis.py: " +
+          "legacy/scripts/export_basis.py: " +
           path);
     } else if (key == "diagonal_floor") {
       fx.diagonalFloor = toDouble(t.at(1));
