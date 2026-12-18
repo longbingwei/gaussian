@@ -1,3 +1,61 @@
+# 2026-12-19: P6c-2b PPI-inspired H0 and tensor width fix (R42)
+
+- New `ExplicitMomentum::momentumExplicitQuadraticPairOperator`: L=2
+  diagonal explicit-sector matrix elements of l=0 (S-wave) momentum-table
+  blocks. The quadratic partial-Fourier pair kernel is averaged over the
+  two momentum directions analytically: quadratic-in-w averages in terms
+  of scaled i_0, i_0', i_0'' and the w^2 Wick cross term
+  -4 Cov (u_i^T w^2 u_j) (tr(w^2)/3 times i_0 and i_0'); A=2 L=2 vanishes;
+  l>0 rejected.
+- New `ExplicitSpin`: `SeparablePairForce {singletMev, singletRangeFm,
+  tripletMev, tripletRangeFm}`, `explicitSectorHamiltonian` and an
+  `explicitSectorStates` overload: analytic separable singlet (P^01) and
+  triplet (P^10) Gaussian pair projectors (kappa = 4 (R/R_sep)^2) for
+  L=0 and L=2, plus scalar separable 2..4-body projectors from
+  `force.terms` (L=0 via Projector.h reducedElement, L=2 via the subset
+  formula [eq:quadratic-pair-element]; zero for body rank = A with
+  traceless w). `explicitSectorStates` now includes force.terms.
+- `PerturbativeSector`: `PerturbativeSectorSpec::separableH0` optional;
+  reference and L=2 channel H0 built with the separable force and
+  force.terms. `TestPpiH0` (30th default test, 1.58 s): momentum-table
+  L=0/L=2 kernels match analytic separable matrices for independent
+  singlet/triplet strengths and ranges (L0 8e-16, L2 7e-10 on
+  glTailGrid(64,32,8); A=4 L2 2e-10; A=2 zero; l>0 rejected); equal
+  singlet/triplet (SU(4)) limits vs solveNucleus: triton -6.654347842
+  (+3NF -7.130167537), alpha -21.848213356 (+3NF -23.793359005); 3NF L2
+  zero for A=3 and generalized eigenvalues [-0.80, 0] for A=4.
+- `OperatorInventory::sectorSpecFromInventory`: PPI-inspired accepted
+  (zero-strength spin-local basis-scale force required; NNSinglet/NNTriplet
+  strengths/ranges -> separableH0; Scalar3NF/Model4NF H0 entries matched
+  against spec.force.terms by body rank 3/4, kappa, strength, order+1;
+  FittedShift of NNSinglet/NNTriplet -> W1/W2 pair group on the shift's
+  unit separable table; perturbative model 4NF, many-body shifts and 3P0
+  still rejected). PPI driver rows: triton E0 -1.498567, E1 5.599964, E2
+  -1.606509 MeV, r_m 1.86052 (+0.019945), r_pp 1.93765 (+0.025285), r_ch
+  2.06483 (+0.023727) fm; alpha E0 -12.178106, E1 10.873217, E2 -3.353718
+  MeV, r_m 1.96591 (+0.027699), r_ch 2.11881 (+0.025701) fm.
+- Tensor width-convention fix (found while validating the L=2 kernels):
+  `PerturbativeSector`, `TestTaylor` and `TestPerturbation` (E1 path and
+  4-shape test) built the tensor transition kernels with the
+  dimensionless X/R bases instead of physical B/R^2, giving wrong tensor
+  E2 (E1 and radii unchanged). Corrected numbers: R39/R40 table E2 triton
+  SU4 -54.735776 -> -0.970023, spin-local -1.196266, alpha SU4 -2.150025,
+  spin-local -2.726461; TestPerturbation E1 path E2 -18.069435 ->
+  -0.321656 (split central -0.012454, OPE tensor -0.320989, SD -0.000112,
+  cross 0.011900), width discriminator -18.498880 vs -0.321656; 4-shape
+  alpha E2 -0.840815; TestTaylor E2 -0.321656, radius 0.5 M 16 error
+  7.0e-10, psi1 diff 6.1e-16; weak rows E(1) vs E0+E1+E2 0.12-0.60 keV;
+  E(x) series settles out to radius 0.8. Note label
+  [eq:quadratic-pair-element] + paragraph (25 pages).
+- Docs: solver.md (P6c-2b section, validation bullet, where row, decision
+  17, tensor fix numbers/timings 30 tests ~65 s), testing.md, README,
+  open-items (O22, O33, R42), worklog, plan.
+- Gates: default CTest 30/30 (60.8 s, TestPpiH0 1.58 s,
+  TestPerturbativeLevels 4.29 s), heavy 119.2 s, legacy 23/23 (35.3 s),
+  check_examples OK (42.8 s), GCC/OpenMP-off build + TestPpiH0/TestTaylor/
+  TestPerturbation/TestPerturbativeLevels/TestOperatorInventory pass,
+  clang-format clean, git diff --check clean. Committed on request.
+
 # 2026-12-19: P6c-2a operator inventory and ordering prescription (R41)
 
 - New `OperatorInventory.h/.cpp` (O33 data model, plan sec. 7):

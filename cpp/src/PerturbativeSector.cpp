@@ -128,8 +128,13 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
 
   // Reference L=0 sector and its insertion matrices.
   out.referenceStates =
-      explicitSectorStates(A, spec.basis0, spec.force, spec.twoS, spec.twoT,
-                           spec.h0Mev, spec.overlapTolerance, pc, 0);
+      spec.separableH0
+          ? explicitSectorStates(A, spec.basis0, spec.force, *spec.separableH0,
+                                 spec.twoS, spec.twoT, spec.h0Mev,
+                                 spec.overlapTolerance, pc, 0)
+          : explicitSectorStates(A, spec.basis0, spec.force, spec.twoS,
+                                 spec.twoT, spec.h0Mev, spec.overlapTolerance,
+                                 pc, 0);
   const int rank0 = out.referenceStates.rank;
   {
     const ExplicitSectorMatrices m0 =
@@ -162,7 +167,10 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   // Physical widths for the momentum-space pair operators: explicit-sector
   // matrices use X/R widths B, so B_phys = B / R^2.
   Basis basis0Phys = spec.basis0;
+  Basis basis2Phys = spec.basis2;
   for (double &v : basis0Phys.widths)
+    v /= R2;
+  for (double &v : basis2Phys.widths)
     v /= R2;
   const int rowsL0 = l0Space.dim * spec.basis0.shapes;
 
@@ -204,9 +212,14 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
           "buildPerturbativeSystem: reference spin has no rank-2 partner");
     std::vector<ExplicitSectorStates> ketStates;
     for (int twoSp : allowedSpins)
-      ketStates.push_back(explicitSectorStates(A, spec.basis2, spec.force,
-                                               twoSp, spec.twoT, spec.h0Mev,
-                                               spec.overlapTolerance, pc, 2));
+      ketStates.push_back(
+          spec.separableH0
+              ? explicitSectorStates(A, spec.basis2, spec.force,
+                                     *spec.separableH0, twoSp, spec.twoT,
+                                     spec.h0Mev, spec.overlapTolerance, pc, 2)
+              : explicitSectorStates(A, spec.basis2, spec.force, twoSp,
+                                     spec.twoT, spec.h0Mev,
+                                     spec.overlapTolerance, pc, 2));
     for (size_t si = 0; si < allowedSpins.size(); ++si) {
       const int twoSp = allowedSpins[si];
       const ExplicitSectorStates &st = ketStates[si];
@@ -249,14 +262,14 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
         continue;
       const NNTable &table = *group.tensorTerms.front().table;
       const ExplicitTensorKernel kernel = buildExplicitTensorKernel(
-          A, spec.basis0, spec.basis2, table, group.tensorTerms);
+          A, basis0Phys, basis2Phys, table, group.tensorTerms);
       // The kernel/apply transition is oriented L=0 bra <- L=2 ket; the
       // source builder needs ket=L=0 -> bra=L=2, hence the transpose.
       for (const L2Channel &ch : channels) {
         const SpinIsospinSpace ketSpace =
             spinIsospinSpace(A, ch.twoSp, spec.twoT, ch.twoMSp, spec.twoT);
         const PrimitiveApply apply = explicitTensorApply(
-            kernel, spec.basis0, l0Space, spec.basis2, ketSpace, ch.c);
+            kernel, basis0Phys, l0Space, basis2Phys, ketSpace, ch.c);
         terms.push_back({group.name, ch.block, 0,
                          transposedPrimitiveApply(apply, rowsL0, ch.colsL2),
                          group.operatorId, hBasis2, hBasis0});

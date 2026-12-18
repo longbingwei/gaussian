@@ -213,7 +213,7 @@ CTest targets:
   respects the eta/gap bound, symmetry-zero zero iterations, iteration
   cap and negative curvature rejected), E1 path with central OPE +
   tensor OPE + S-D contact on the triton (E0 60.677795, E1 3.900978, E2
-  -18.069435 MeV; pi/SD split, zero central-tensor cross terms, grouped
+  -0.321656 MeV; pi/SD split, zero central-tensor cross terms, grouped
   split, direct W2 expectation 1.950489 MeV, W1 on psi1), tracked-state
   block, and an A=4 4-shape response timing print (dim 216, dense ~44 ms
   vs CG ~13 ms). R37 audit fixes: `MetricMap::basisHash`/
@@ -223,7 +223,8 @@ CTest targets:
   `perturbSecondOrder(space, ...)` certified overload (`certifiedGap`
   lower bound, excited reference rejected for CG too); orientation check
   on nonzero channel M'=-1/2, c=1; pinned E1-path/A=4 numbers; X/R vs
-  B/R^2 convention discriminator (> 1 MeV).
+  B/R^2 convention discriminator (> 1 MeV, extended in R42 to the tensor
+  kernels: X/R-width tensor kernels give E2 -18.498880 vs -0.321656 MeV).
 - `TestTaylor` — R38 numerical Taylor expansion gates
   ([eq:taylor-projection]): Cauchy-circle projection engine on `exp(a x)`
   and `1/(1-x)` (order-4 coefficients to 1e-10, rung error bars, pole
@@ -233,8 +234,8 @@ CTest targets:
   coefficients); toy model E2 -1.25, psi1 difference
   2.7e-16, observable delta O -1; triton E1-path space (spin-local H0 +
   central OPE + tensor OPE + S-D contact): E0/E1/E2
-  60.677795/3.900978/-18.069435 MeV, psi1 max difference 1.1e-15,
-  radius 0.5 M 64 max error 7.3e-11; rho and proton insertion
+  60.677795/3.900978/-0.321656 MeV, psi1 max difference 6.1e-16 (max
+  |psi1| 0.021), radius 0.5 M 16 max error 7.0e-10; rho and proton insertion
   coefficients match 2<0|O|psi1> (delta 0.001782/0.000552) and give
   first-order radii r_m 2.133783 -> +0.000593 fm, r_pp 2.094839 ->
   +0.000562 fm.
@@ -247,17 +248,19 @@ CTest targets:
   unfitted couplings) for triton and alpha with SU4 and spin-local H0
   (pinned E0/E1/E2 and r_m/r_pp/r_ch with corrections; alpha r_pp = r_m);
   weak-W1 rows (strengths x0.1: exact 0.1/0.01 energy scaling and delta r
-  scaling; model iterate E(1) vs E0+E1+E2 within 4.1/8.5/5.9/20.3 keV) and
-  weak Taylor scans (radius 1.5, M 64, max error 4.0e-13/1.8e-11); shared
-  L=2 channel blocks (two half-strength tensor groups reproduce E2
-  -54.735776 at 21 blocks/dim 88 with cross split -13.668548 each; W2
-  tensor group: w2DeferredTerms 3, no block growth, e2Direct 0; W2
-  central: e2Direct = E1 3.577105); Taylor gates on triton/alpha E, psi1
-  and rho/proton coefficients (radius 0.125, M 64, max error
-  1.0e-12/3.6e-12); +-lambda h=0.01 radius derivatives; pair-density
-  insertion and O1 shift; nested shape trend 2..5 shapes (E0 -5.137711/
-  -5.408707/-6.490312/-6.492309, delta r_m 0.013336/0.203121/0.280627/
-  0.284474 fm), tolerance 1e-10 and response keep 21/43/87.
+  scaling; model iterate E(1) vs E0+E1+E2 within 0.12/0.17/0.42/0.60 keV;
+  E2 -0.970023/-1.196266/-2.150025/-2.726461 MeV) and weak Taylor scans
+  (radius 1.5, M 16, max error 8.0e-11/1.0e-9); shared L=2 channel blocks
+  (two half-strength tensor groups reproduce E2 -0.970023 at 21 blocks/dim
+  88 with cross split -0.227110 each; W2 tensor group: w2DeferredTerms 3,
+  no block growth, e2Direct 0; W2 central: e2Direct = E1 3.577105);
+  Taylor gates on triton/alpha E, psi1 and rho/proton coefficients
+  (radius 0.125, M 16, max error 1.9e-11/2.4e-10); +-lambda h=0.01 radius
+  derivatives; pair-density insertion and O1 shift; nested shape trend
+  2..5 shapes (E0 -5.137711/-5.408707/-6.490312/-6.492309, E2 -0.970023/
+  -1.708877/-2.093762/-2.459762 MeV, delta r_m 0.013336/0.203121/0.280627/
+  0.284474 fm), tolerance 1e-10 and response keep 21/43/87 (E2
+  -0.147565/-0.262324/-0.970023 MeV).
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
@@ -266,8 +269,8 @@ CTest targets:
   `prescription=su4-study; iterated=nn-common(LO);
   w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); w2=none;
   4nf=none; iteration=W1-only`) reproduces the triton (E0 -5.137711, E1
-  3.577105, E2 -54.735776 MeV and radii) and alpha (-16.611703/7.177907/
-  -94.336840) regression rows through `sectorSpecFromInventory` (5 groups;
+  3.577105, E2 -0.970023 MeV and radii) and alpha (-16.611703/7.177907/
+  -2.150025) regression rows through `sectorSpecFromInventory` (5 groups;
   equal to the direct two-group spec); validation rejections (missing/
   duplicate/misplaced NNCommon, double counting, order/channel/provenance,
   force mismatch); 3NF/4NF H0 record and driver rejection, 4NF placement
@@ -276,6 +279,26 @@ CTest targets:
   loses its quadratic-form share); PPI-inspired ordering/record (independent
   singlet/triplet, 3NF, shifts, 4NF at W1; equal strengths valid) and
   driver rejection.
+- `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
+  diagonal pair kernels with independent singlet/triplet strengths and
+  ranges against the analytic separable-projector explicit-sector matrices
+  (L0 8e-16, L2 7e-10 on a 64/32-node grid; A=4 L2 2e-10; A=2 L2 zero;
+  l>0 terms rejected); equal-strength SU(4) limits of the explicit-sector
+  separable singlet/triplet H0 against the SU(4) solver path for triton
+  (-6.654347842 MeV; with scalar 3NF -7.130167537) and alpha
+  (-21.848213356; with 3NF -23.793359005); 3NF L=2 diagonal zero for A=3
+  and generalized eigenvalues in [-0.80, 0] for A=4; PPI-inspired
+  inventory through `sectorSpecFromInventory` (separableH0 -17/-9 MeV,
+  3NF and iterated 4NF in H0, 6 W1 groups including the singlet shift
+  pair term; record `prescription=ppi-inspired; iterated=3nf(LO),
+  4nf(NLO),nn-lo-singlet(LO),nn-lo-triplet(LO); w1=c2s(NLO),c2sd(NLO),
+  c2t(NLO),ope-central(LO),ope-tensor(LO),shift-singlet(NLO); w2=none;
+  4nf=H0; iteration=W1-only`): triton E0 -1.498567, E1 5.599964, E2
+  -1.606509 MeV, r_m 1.86052 (+0.019945), r_pp 1.93765 (+0.025285), r_ch
+  2.06483 (+0.023727) fm; alpha E0 -12.178106, E1 10.873217, E2 -3.353718
+  MeV, r_m 1.96591 (+0.027699), r_ch 2.11881 (+0.025701) fm; rejections
+  for missing many-body force terms, nonzero basis force strength and
+  perturbative model 4NF.
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
@@ -504,7 +527,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 29 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~70 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~8 s, operator-inventory ~1.5 s, taylor ~1.2 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 30 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~65 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~6 s, operator-inventory ~1.3 s, ppi-h0 ~1.6 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

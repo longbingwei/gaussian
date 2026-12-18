@@ -163,13 +163,24 @@ double projectorFromContact(double contactMevFm3, double rangeFm);
 //    sd and ds tensor terms; "3P0" is rejected (needs L=1 channels);
 //  - FittedShift: same mapping as its base OPE/DerivativeContact term on
 //    the shift's own table and strength.
-// The SU(4)-study H0 entry is checked against spec.force (NNCommon
-// strength and range, spinMev = 0, no many-body terms). Rejected with
-// std::invalid_argument: PPI-inspired inventories and separable
-// singlet/triplet NN kinds (need the separable pair path and L=2 diagonal
-// LO blocks, O33), H0 3NF/4NF terms and perturbative model 4NF (need the
-// SU(4) many-body path / a many-body source), OPE/contact shifts of
-// non-table kinds and OPE/contact terms without an attached table.
+// H0 checks:
+//  - SU(4) study: NNCommon strength and range against spec.force (spinMev =
+//    0); Scalar3NF/Model4NF H0 entries against spec.force.terms (body rank
+//    3/4, kappa = kappaFm2, strength = strengthMeV, order = order + 1); the
+//    spec must not carry separableH0.
+//  - PPI-inspired (P6c-2b): spec.force must be the zero-strength spin-local
+//    basis-scale force (strengthMev = spinMev = 0); the independent
+//    singlet/triplet separable NN terms become spec.separableH0 (strengths
+//    in MeV and ranges in fm); Scalar3NF/Model4NF H0 entries are checked
+//    against spec.force.terms as above.
+// Non-H0 terms become W1/W2 operator groups: OPE, derivative contacts,
+// FittedShift of those, and FittedShift of NNSinglet/NNTriplet (a pair
+// term on the shift's attached unit separable table in the s1s0/s3s1
+// block). Rejected with std::invalid_argument: H0 separable NN kinds in
+// the SU(4) study (validation), perturbative model 4NF and FittedShift of
+// 3NF/4NF/LO kinds (need a many-body perturbation source, O33), 3P0
+// contacts (need L=1 channels), OPE/contact terms without an attached
+// table, and H0 many-body terms missing from spec.force.terms.
 PerturbativeSectorSpec
 sectorSpecFromInventory(const OperatorInventory &inventory,
                         PerturbativeSectorSpec spec);

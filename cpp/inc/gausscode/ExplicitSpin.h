@@ -54,6 +54,39 @@ MetricMap explicitSectorMap(int particles, const Basis &basis, int twoS,
                             int twoT, double overlapTolerance, int orbitalL = 0,
                             double diagonalFloor = 0.0);
 
+// P6c-2b: PPI-inspired LO separable NN pair force in the explicit sector:
+// normalized Gaussian projectors |phi_R><phi_R| with
+// phi_R(r) = (2/(pi R^2))^{3/4} exp(-r^2/R^2) in the pair separation
+// r_ij ([eq:separable-force]), with independent strengths (MeV) and ranges
+// (fm) in the singlet (P^{0,1}) and triplet (P^{1,0}) pair spin-isospin
+// channels; a zero strength disables the channel. The equal-strength,
+// equal-range case g_s = g_t = g, R_s = R_t = R recovers the SU(4)
+// common-strength separable force on the SU(4)-singlet spatial band.
+struct SeparablePairForce {
+  double singletMev{0.0};
+  double singletRangeFm{0.0};
+  double tripletMev{0.0};
+  double tripletRangeFm{0.0};
+};
+
+// P6c-2b: primitive H0 matrix (dim*shapes)^2 in MeV of an explicit (S,T)
+// sector, orbitalL 0 or 2, with the spin-local convention (dimensionless
+// X/R widths, R = force.rangeFm):
+//   K/R^2 * T/K + V_c central + V_sigma spin + h0^2/(2K) R^2 rho^2
+//   + separable singlet/triplet NN pair force (when separable != nullptr;
+//     evaluated analytically in position space with no momentum grid and
+//     with the pair separable form factors of range R_s and R_t)
+//   + scalar separable many-body projectors force.terms, body rank 2..4
+//     (kappa dimensionless = kappa_fm2 * R^2, [eq:multi-sep-force]).
+// The separable channels use [eq:separable-force]; the L=2 quadratic
+// primitives use the solid harmonic w = solidHarmonicWeight(0) and the
+// Wick-moment evaluation of [eq:wick-moment]. Terms with body rank > A
+// contribute zero.
+std::vector<double> explicitSectorHamiltonian(
+    int particles, const Basis &basis, const Interaction &force,
+    const SeparablePairForce *separable, int twoS, int twoT, double h0Mev,
+    const PhysConst &pc, int orbitalL);
+
 // Retained states of one explicit (S,T) sector for the perturbation engine
 // (P6a): the canonical map C of the overlap, the retained H0 in MeV
 // (row-major rank x rank) and its eigenpairs ascending (vectors[k] is the
@@ -75,6 +108,15 @@ struct ExplicitSectorStates {
 ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
                                           const Interaction &force, int twoS,
                                           int twoT, double h0Mev,
+                                          double overlapTolerance,
+                                          const PhysConst &pc = PhysConst{},
+                                          int orbitalL = 0);
+// Same with a separable singlet/triplet NN pair force added to H0
+// (P6c-2b).
+ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
+                                          const Interaction &force,
+                                          const SeparablePairForce &separable,
+                                          int twoS, int twoT, double h0Mev,
                                           double overlapTolerance,
                                           const PhysConst &pc = PhysConst{},
                                           int orbitalL = 0);

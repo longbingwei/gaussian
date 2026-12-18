@@ -416,46 +416,106 @@ PerturbativeSectorSpec
 sectorSpecFromInventory(const OperatorInventory &inventory,
                         PerturbativeSectorSpec spec) {
   validateInventory(inventory);
-  if (inventory.prescription == OrderingPrescription::PPIInspired)
-    throw std::invalid_argument(
-        "sectorSpecFromInventory: PPI-inspired counting needs independent "
-        "singlet/triplet separable NN strengths, a scalar 3NF and L=2 "
-        "diagonal LO blocks; the explicit-sector driver supports the SU(4) "
-        "study only (O33)");
 
-  // H0: only the common NN strength is representable in the explicit
-  // sector driver; the inventory must agree with the supplied force.
+  // Scalar separable many-body H0 terms of the inventory (Scalar3NF body
+  // rank 3, Model4NF body rank 4) must match spec.force.terms (1-based
+  // ForceTerm order label).
+  std::vector<ForceTerm> expected;
   for (const InventoryTerm &term : inventory.terms) {
     if (!isIterated(term))
       continue;
-    if (term.kind == InventoryKind::NNCommon)
-      continue;
-    throw std::invalid_argument(
-        "sectorSpecFromInventory: H0 term '" + term.label + "' (" +
-        kindName(term.kind) +
-        ") needs the SU(4) many-body force path; the explicit-sector driver "
-        "supports only the common NN strength in H0 (O33)");
+    if (term.kind == InventoryKind::Scalar3NF)
+      expected.push_back({3, term.kappaFm2, term.strength, term.order + 1});
+    else if (term.kind == InventoryKind::Model4NF)
+      expected.push_back({4, term.kappaFm2, term.strength, term.order + 1});
   }
-  const InventoryTerm *nn = nullptr;
-  for (const InventoryTerm &term : inventory.terms)
-    if (term.kind == InventoryKind::NNCommon)
-      nn = &term;
-  if (nn == nullptr)
-    throw std::logic_error("sectorSpecFromInventory: missing NNCommon term");
-  if (!spec.force.terms.empty())
+  auto sameForceTerm = [](const ForceTerm &a, const ForceTerm &b) {
+    return a.bodyRank == b.bodyRank && a.order == b.order &&
+           near(a.kappa, b.kappa) && near(a.strengthMev, b.strengthMev);
+  };
+  bool manyBodyOk = spec.force.terms.size() == expected.size();
+  if (manyBodyOk) {
+    std::vector<bool> used(expected.size(), false);
+    for (const ForceTerm &ft : spec.force.terms) {
+      bool found = false;
+      for (size_t i = 0; i < expected.size(); ++i)
+        if (!used[i] && sameForceTerm(ft, expected[i])) {
+          used[i] = true;
+          found = true;
+          break;
+        }
+      if (!found) {
+        manyBodyOk = false;
+        break;
+      }
+    }
+  }
+  if (!manyBodyOk)
     throw std::invalid_argument(
-        "sectorSpecFromInventory: spec.force carries many-body terms that "
-        "are not in the inventory");
-  if (spec.force.spinMev != 0.0)
-    throw std::invalid_argument(
-        "sectorSpecFromInventory: the SU(4) study H0 needs spinMev = 0 "
-        "(common NN strength)");
-  if (!near(spec.force.strengthMev, nn->strength) ||
-      !near(spec.force.rangeFm, nn->rangeFm))
-    throw std::invalid_argument(
-        "sectorSpecFromInventory: H0 force strength/range does not match "
-        "inventory term '" +
-        nn->label + "'");
+        "sectorSpecFromInventory: spec.force.terms does not match the H0 "
+        "many-body terms of the inventory");
+
+  if (inventory.prescription == OrderingPrescription::SU4Study) {
+    if (spec.separableH0)
+      throw std::invalid_argument(
+          "sectorSpecFromInventory: the SU(4) study inventory does not use "
+          "the separable singlet/triplet H0 (separableH0)");
+    const InventoryTerm *nn = nullptr;
+    for (const InventoryTerm &term : inventory.terms) {
+      if (!isIterated(term))
+        continue;
+      if (term.kind == InventoryKind::NNCommon) {
+        nn = &term;
+        continue;
+      }
+      if (term.kind == InventoryKind::Scalar3NF ||
+          term.kind == InventoryKind::Model4NF)
+        continue; // matched against spec.force.terms above
+      throw std::invalid_argument("sectorSpecFromInventory: H0 term '" +
+                                  term.label + "' (" + kindName(term.kind) +
+                                  ") is not supported in the SU(4)-study H0");
+    }
+    if (nn == nullptr)
+      throw std::logic_error("sectorSpecFromInventory: missing NNCommon term");
+    if (spec.force.spinMev != 0.0)
+      throw std::invalid_argument(
+          "sectorSpecFromInventory: the SU(4) study H0 needs spinMev = 0 "
+          "(common NN strength)");
+    if (!near(spec.force.strengthMev, nn->strength) ||
+        !near(spec.force.rangeFm, nn->rangeFm))
+      throw std::invalid_argument(
+          "sectorSpecFromInventory: H0 force strength/range does not match "
+          "inventory term '" +
+          nn->label + "'");
+  } else {
+    if (spec.force.strengthMev != 0.0 || spec.force.spinMev != 0.0)
+      throw std::invalid_argument(
+          "sectorSpecFromInventory: the PPI-inspired H0 needs the "
+          "zero-strength spin-local basis-scale force (strengthMev = "
+          "spinMev = 0); the NN force comes from the separable H0 terms");
+    const InventoryTerm *singlet = nullptr;
+    const InventoryTerm *triplet = nullptr;
+    for (const InventoryTerm &term : inventory.terms) {
+      if (term.kind == InventoryKind::NNSinglet)
+        singlet = &term;
+      else if (term.kind == InventoryKind::NNTriplet)
+        triplet = &term;
+      else if (isIterated(term) && term.kind != InventoryKind::Scalar3NF &&
+               term.kind != InventoryKind::Model4NF)
+        throw std::invalid_argument("sectorSpecFromInventory: H0 term '" +
+                                    term.label + "' (" + kindName(term.kind) +
+                                    ") is not part of the PPI-inspired H0");
+    }
+    if (singlet == nullptr || triplet == nullptr)
+      throw std::logic_error(
+          "sectorSpecFromInventory: missing separable NN H0 terms");
+    SeparablePairForce sep;
+    sep.singletMev = singlet->strength;
+    sep.singletRangeFm = singlet->rangeFm;
+    sep.tripletMev = triplet->strength;
+    sep.tripletRangeFm = triplet->rangeFm;
+    spec.separableH0 = sep;
+  }
 
   std::vector<SectorOperatorGroup> w1, w2;
   for (const InventoryTerm &term : inventory.terms) {
@@ -473,14 +533,33 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
       const InventoryTerm *base = findTerm(inventory, term.shifts);
       baseKind = base->kind;
     }
-    if (baseKind != InventoryKind::OPE &&
-        baseKind != InventoryKind::DerivativeContact)
+    SectorOperatorGroup group;
+    if (baseKind == InventoryKind::OPE ||
+        baseKind == InventoryKind::DerivativeContact) {
+      group = makeGroup(term, baseKind);
+    } else if (baseKind == InventoryKind::NNSinglet ||
+               baseKind == InventoryKind::NNTriplet) {
+      // Order-specific fitted shift of the LO separable NN coupling: a pair
+      // term on the shift's attached unit separable table in the matching
+      // (1S0 or 3S1) block.
+      if (!term.table)
+        throw std::invalid_argument(
+            "sectorSpecFromInventory: separable NN shift '" + term.label +
+            "' needs an attached unit NNTable");
+      const NNTable &table = *term.table;
+      group.name = term.label;
+      group.operatorId = operatorId(term);
+      if (baseKind == InventoryKind::NNSinglet)
+        group.pairTerms = {{&table.s1s0, 0, 0, 1, term.strength, &table}};
+      else
+        group.pairTerms = {{&table.s3s1, 0, 1, 0, term.strength, &table}};
+    } else {
       throw std::invalid_argument(
           "sectorSpecFromInventory: term '" + term.label + "' (" +
           kindName(term.kind) + " of " + kindName(baseKind) +
-          ") cannot be represented as a pair-table operator group in the "
-          "explicit-sector driver (O33)");
-    SectorOperatorGroup group = makeGroup(term, baseKind);
+          ") needs a many-body / separable perturbation source that is not "
+          "available in the explicit-sector driver (O33)");
+    }
     if (*term.placement == InventoryPlacement::W1)
       w1.push_back(std::move(group));
     else

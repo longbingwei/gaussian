@@ -223,6 +223,7 @@ int main() {
       for (double &v : w)
         v /= (R * R);
     const Basis tri0Phys = makeBasis(3, W3phys, {0, 0, 0, 0});
+    const Basis tri2Phys = makeBasis(3, W3phys, {1.0, 0.0, 0.6, 0.8});
     const ExplicitSectorStates refStates =
         explicitSectorStates(3, tri0, spinLocal, twoS, twoT, trap, tol, pc, 0);
     const ExplicitSectorStates ketStates =
@@ -234,12 +235,12 @@ int main() {
     std::vector<RetainedBlock> blocks = {refBlock};
     const SpinIsospinSpace braSpace = spinIsospinSpace(3, twoS, twoT);
     const ExplicitTensorKernel kOpe =
-        buildExplicitTensorKernel(3, tri0, tri2, ope,
+        buildExplicitTensorKernel(3, tri0Phys, tri2Phys, ope,
                                   {{&ope.sd, 0, 2, 1, 1, 0, 1.0, &ope},
                                    {&ope.ds, 2, 0, 1, 1, 0, 1.0, &ope},
                                    {&ope.d3d1, 2, 2, 1, 1, 0, 1.0, &ope}});
     const ExplicitTensorKernel kSd = buildExplicitTensorKernel(
-        3, tri0, tri2, contact,
+        3, tri0Phys, tri2Phys, contact,
         {{&contact.sd, 0, 2, 1, 1, 0, 1.0, &contact},
          {&contact.ds, 2, 0, 1, 1, 0, 1.0, &contact}});
     const std::uint64_t hTri0 = basisFingerprint(tri0);
@@ -263,10 +264,10 @@ int main() {
         blk.h0 = ketStates.h0;
         blocks.push_back(blk);
         const int b = (int)blocks.size() - 1;
-        const PrimitiveApply aOpe =
-            explicitTensorApply(kOpe, tri0, braSpace, tri2, ketSpace, c);
+        const PrimitiveApply aOpe = explicitTensorApply(
+            kOpe, tri0Phys, braSpace, tri2Phys, ketSpace, c);
         const PrimitiveApply aSd =
-            explicitTensorApply(kSd, tri0, braSpace, tri2, ketSpace, c);
+            explicitTensorApply(kSd, tri0Phys, braSpace, tri2Phys, ketSpace, c);
         terms.push_back({"tensor_ope", b, 0,
                          transposedPrimitiveApply(aOpe, rowsL0, colsL2),
                          "tensor_ope|ope|1", hTri2, hTri0});

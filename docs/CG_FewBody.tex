@@ -1124,6 +1124,36 @@ scalar primitives is nonzero and would be wrong: the ${}^3D_1$ projector
 contains an orbital-scalar piece that cancels only against the
 ${}^3D_2$ and ${}^3D_3$ blocks of the complete tensor operator.
 
+Total-\(L=2\) quadratic global-vector primitives
+(Eq.~\eqref{eq:quadratic-primitive}) enter the diagonal \(S\)-wave pair and
+scalar many-body operators through the same permutation sums; the
+separable-projector matrices are analytic in position space. With a
+\(b\)-body separable projector of Eq.~\eqref{eq:multi-sep-force} and, for
+each side, the internal and spectator frames \((U,L)\) of
+Eqs.~\eqref{eq:multi-project}--\eqref{eq:multi-element} (\(r=b-1\) internal
+rows, \(s=d-r\) spectator rows), write
+\begin{equation}
+ \begin{aligned}
+  Q&=U^TBU+\kappa I_r, & C_r&=L^TBL-(U^TBL)^TQ^{-1}(U^TBL),\\
+  v&=L^Tu-(Q^{-1}U^TBL)^Tu, &
+  N&=C_{r,a}+C_{r,b},
+ \end{aligned}
+\end{equation}
+for each side \(a,b\). Then the spatial element of the normalized-primitive
+matrix (prefactors \(\det(2B_a)^{3/4}\det(2B_b)^{3/4}\), shape scale and
+\(1/A!\) removed; the \(L=0\) case is Eq.~\eqref{eq:multi-element}) is
+\begin{equation}
+ S_{ab}=(2\kappa)^{3r/2}\det(Q_a)^{-3/2}\det(Q_b)^{-3/2}
+ \det(N)^{-3/2}\,2\tr(w^2)\,(v_a^TN^{-1}v_b)^2,
+ \label{eq:quadratic-pair-element}
+\end{equation}
+which vanishes for traceless \(w\) when \(s=0\) (projectors covering all
+particles). For \(r=1\) and \(\kappa=4(R/R_{\rm sep})^2\) it equals the
+\(l=0\) angular average of the quadratic-primitive momentum-space kernel
+of Eq.~\eqref{eq:sector-momentum}, expressed with \(i_0\), \(i_0'\) and
+\(i_0''\) (including the \(w^2\) Wick cross term); both evaluations
+agree on a converged momentum grid.
+
 For the tensor and $S$--$D$ sources the pair spin tensor enters. With the
 spin-$\tfrac12$ operators $\vc s_i$ of the pair and the five real
 traceless Cartesian weights $w^c$ of the normalized real harmonics
@@ -1795,6 +1825,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:cg-perturbation}, \texttt{eq:pt-expansion}, \texttt{eq:pt-spectral}, \texttt{eq:response-reduction}, \texttt{eq:response-solve}, \texttt{eq:pt-hylleraas}, \texttt{eq:pt-finite-difference} & \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
  \texttt{eq:taylor-projection} & \path{cpp/src/Taylor.cpp}, \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestTaylor.cpp} \\
  \texttt{eq:projector-contact} & \path{cpp/src/OperatorInventory.cpp}, \path{cpp/inc/gausscode/OperatorInventory.h}, \path{cpp/tests/TestOperatorInventory.cpp} \\
+ \texttt{eq:quadratic-pair-element} & \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestPpiH0.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}

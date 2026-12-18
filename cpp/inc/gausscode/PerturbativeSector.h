@@ -36,6 +36,11 @@ struct PerturbativeSectorSpec {
   Basis basis0;      // L=0 scalar primitives (spin-local X/R widths)
   Basis basis2;      // L=2 quadratic primitives with global directions
   Interaction force; // spin-local convention H0 force (spinMev = 0 for SU(4))
+  // P6c-2b: optional PPI-inspired separable singlet/triplet NN pair force in
+  // H0 (explicit-sector separable projectors, L=0 reference and L=2
+  // channels). force.terms are scalar separable many-body projectors
+  // (body rank 2..4, kappa in fm^-2) iterated in H0.
+  std::optional<SeparablePairForce> separableH0;
   double h0Mev{0.0}; // trap hbar omega0 in MeV (0 = free)
   int twoS{1};       // reference (S,T) sector, doubled
   int twoT{1};

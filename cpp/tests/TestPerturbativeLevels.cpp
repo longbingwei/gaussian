@@ -200,7 +200,7 @@ int main() {
   // Pinned illustrative values (E0, E1, E2 in MeV; radii in fm).
   const double pinE0[4] = {-5.137711, -5.557705, -16.611703, -17.138828};
   const double pinE1[4] = {3.577105, 3.594767, 7.177907, 7.182577};
-  const double pinE2[4] = {-54.735776, -66.002121, -94.336840, -122.478984};
+  const double pinE2[4] = {-0.970023, -1.196266, -2.150025, -2.726461};
   const double pinRm[4] = {2.14446, 2.16265, 2.26656, 2.27867};
   const double pinDRm[4] = {0.013336, 0.011188, 0.013855, 0.012288};
   const double pinRpp[4] = {2.14446, 2.01965, 2.26656, 2.27867};
@@ -263,7 +263,7 @@ int main() {
 
   // 2b. Weak-W1 rows (every term strength scaled by 0.1): E1 scales by 0.1,
   // E2 by 0.01 (no W2), the radius corrections by 0.1, and the model iterate
-  // at x = 1 tracks the second-order sum to within 0.025 MeV.
+  // at x = 1 tracks the second-order sum to within 0.002 MeV.
   PerturbativeSectorSpec weakSpec[4];
   PerturbativeLevel weak[4];
   for (int r = 0; r < 4; ++r) {
@@ -289,7 +289,7 @@ int main() {
         retainedModelSample(sysW.space.h0, sysW.space.dim, sysW.reference,
                             sysW.w1.sources, sysW.w2Direct, 1.0);
     CHECK(std::fabs(rs.energy.imag()) < 1e-9);
-    CHECK_CLOSE(rs.energy.real(), lv.cumulative, 0.025);
+    CHECK_CLOSE(rs.energy.real(), lv.cumulative, 0.002);
     std::printf("  weak %s %s: E0 %.6f E1 %.6f E2 %.6f sum %.6f MeV | "
                 "model E(1) %.6f (diff %+.2e) | dr_m %+.6f fm\n",
                 r < 2 ? "triton" : "alpha", (r % 2 == 0) ? "SU4" : "spin-local",
@@ -329,7 +329,7 @@ int main() {
     const double crossAB = lvSplit.sourceSplit[5];
     const double crossBA = lvSplit.sourceSplit[7];
     CHECK_CLOSE(crossAB, crossBA, 1e-10 * std::max(1.0, std::fabs(crossAB)));
-    CHECK(std::fabs(crossAB) > 1.0);
+    CHECK(std::fabs(crossAB) > 0.1);
     std::printf("  split tensor groups: E2 %.6f (base %.6f, cross %.6f each, "
                 "blocks %d dim %d)\n",
                 lvSplit.e2, lvBase.e2, crossAB, sysSplit.space.blockCount,

@@ -324,7 +324,8 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   `TestTaylor` (engine on analytic functions and the pole radius scan;
   roundoff-floor settling of the M ladder; toy E2/psi1/observable; triton
   E1-path E0/E1/E2, psi1, rho and proton insertions and first-order radii
-  against 2<0|O|psi1>, max error 7.3e-11, psi1 agreement 1.1e-15).
+  against 2<0|O|psi1>, max error 7.0e-10 at radius 0.5 M 16, psi1
+  agreement 6.1e-16).
 - P6c-1: explicit-sector perturbation driver and first-order observables
   ([eq:pt-expansion], [eq:point-proton], [eq:charge]);
   `TestPerturbativeLevels` (SU4 sector degeneracy and native SU(4) parity,
@@ -342,6 +343,16 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   SU(4)-study inventory reproducing the R39/R40 triton/alpha regression
   rows through the driver, validation rejections, PPI-inspired record and
   driver rejection).
+- P6c-2b: PPI-inspired H0: `SeparablePairForce` explicit-sector separable
+  singlet/triplet NN pair force (analytic L=0 and L=2 matrices, same-range
+  equal-strength SU(4) limits against the SU(4) solver path), scalar
+  separable 2..4-body projectors in H0 (L=0 and L=2,
+  [eq:quadratic-pair-element]), `momentumExplicitQuadraticPairOperator`
+  (L=2 diagonal kernel for l=0 momentum-table blocks),
+  `PerturbativeSectorSpec::separableH0`, `sectorSpecFromInventory` PPI
+  path; `TestPpiH0`. R42 also fixed the tensor transition width convention
+  (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
+  tests; width discriminator added).
 
 ### Sources and conjugate-gradient solver (P6b)
 
@@ -394,7 +405,10 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 - Conventions: explicit-sector matrices use X/R widths `B`; the
   momentum-space pair operators take physical widths `B / R^2` for the
   spin-local range `R` (the normalized-primitive overlap is invariant
-  under the uniform scaling; checked to <1e-12).
+  under the uniform scaling; checked to <1e-12); the explicit tensor
+  transition kernels use those physical bases too (R42 fix: the tensor
+  kernels had been built with the dimensionless X/R widths, which gave a
+  different tensor E2).
 - Tests in `TestPerturbation`: provider evaluations 41 = 1 central + 2 x
   20 tensor channels, cache hits (0 evaluations), a different registry
   key recomputes, a changed `operatorId` gets a new entry (1 evaluation,
@@ -404,11 +418,13 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   the P6a blockMatrix transpose source (<1e-12) on a nonzero channel
   (M'=-1/2, c=1; source > 1e-6); E1 path (triton, spin-local H0 + central
   OPE + tensor OPE + S-D contact): E0 60.677795, E1 3.900978, E2
-  -18.069435 MeV, split central -0.012454, OPE tensor -20.203287, SD
-  -0.062042, 2 x cross 2.208349 MeV (pinned), central-tensor cross terms
+  -0.321656 MeV, split central -0.012454, OPE tensor -0.320989, SD
+  -0.000112, 2 x cross 0.011900 MeV (pinned), central-tensor cross terms
   zero by L selection, spectral sum = projected solve, tensor-only and
   combined solves match the split; the same central OPE built with the
-  X/R widths gives a different E1 (> 1 MeV contrast, 39.73 vs 3.90 MeV);
+  X/R widths gives a different E1 (> 1 MeV contrast, 39.73 vs 3.90 MeV),
+  and the tensor kernels built with X/R widths instead of physical B/R^2
+  give a different E2 (-18.498880 vs -0.321656 MeV, width discriminator);
   direct W2 expectation 1.950489 MeV (= 0.5 E1) and W1 on psi1 (41
   provider calls, central slice equals applyBlock); certificate tests
   (diag(0,2,4) gap 2, two-block gaps 1 and rejection below E0, certified
@@ -443,15 +459,16 @@ and applies it to the retained model Hamiltonian ([eq:taylor-projection]):
   solves with `LAPACKE_zgeev`, picks the branch with the largest
   `|<0|psi>|` and normalizes `<0|psi(x)> = 1`; `energy` is the eigenvalue
   and `psi` the intermediate-normalized eigenvector.
-- `TestTaylor` (27th default test, ~1.8 s): engine on `exp(a x)` and
+- `TestTaylor` (27th default test, ~1 s): engine on `exp(a x)` and
   `1/(1-x)` (coefficients to 1e-10, pole radius scan picks r=0.4,
-  single-rung unsettled, validation and no-settled-pair error); toy model
-  E2 -1.25, psi1 difference 2.7e-16, observable delta O -1; triton
-  E1-path space: E0/E1/E2 = 60.677795/3.900978/-18.069435 MeV, psi1
-  max difference 1.1e-15, radius 0.5 M 64, max error 7.3e-11; rho and
-  proton insertion coefficients match 2<0|O|psi1> (delta rho 0.001782,
-  delta proton 0.000552) and give first-order radii r_m 2.133783 ->
-  +0.000593 fm and r_pp 2.094839 -> +0.000562 fm (triton E1-path basis).
+  single-rung unsettled, roundoff-floor settling, validation and
+  no-settled-pair error); toy model E2 -1.25, psi1 difference 2.7e-16,
+  observable delta O -1; triton E1-path space: E0/E1/E2 =
+  60.677795/3.900978/-0.321656 MeV, psi1 max difference 6.1e-16 (max
+  |psi1| 0.021), radius 0.5 M 16, max error 7.0e-10; rho and proton
+  insertion coefficients match 2<0|O|psi1> (delta rho 0.001782, delta
+  proton 0.000552) and give first-order radii r_m 2.133783 -> +0.000593
+  fm and r_pp 2.094839 -> +0.000562 fm (triton E1-path basis).
 
 ### Perturbation driver and first-order observables (P6c-1)
 
@@ -487,49 +504,51 @@ P6c); `Perturbation.h` gains the observable helpers:
   `oneBodyChargeRadius` with the linearized correction
   `delta r_ch = (r_pp / r_ch) delta r_pp`; field amplitudes are X/R units
   scaled by `rangeFm^2`. `perturbSector(spec)` is build + solve.
-- Regression table (`TestPerturbativeLevels`, 28th default test, ~8 s):
+- Regression table (`TestPerturbativeLevels`, 28th default test, ~6 s):
   trap-0 two-shape rows with unfitted demonstration couplings; these are
   regression pins only, not converged physics numbers. Full-strength W1 =
   static OPE (Lambda 600 MeV, power 2) + two-derivative contacts with
   C2s = C2t = -0.5, C2SD = +0.3 MeV fm^5; no W2 (flagged iteration of
-  W1). Rows: triton SU4 E0 -5.137711, E1 3.577105, E2 -54.735776 MeV,
+  W1). Rows: triton SU4 E0 -5.137711, E1 3.577105, E2 -0.970023 MeV,
   r_m 2.14446 (+0.013336), r_pp 2.14446 (+0.013336), r_ch 2.26003
-  (+0.012654) fm; triton spin-local -5.557705/3.594767/-66.002121, r_m
+  (+0.012654) fm; triton spin-local -5.557705/3.594767/-1.196266, r_m
   2.16265 (+0.011188), r_pp 2.01965 (+0.012110), r_ch 2.14196 (+0.011418)
-  fm; alpha SU4 -16.611703/7.177907/-94.336840, r_m = r_pp 2.26656
+  fm; alpha SU4 -16.611703/7.177907/-2.150025, r_m = r_pp 2.26656
   (+0.013855), r_ch 2.40038 (+0.013083) fm; alpha spin-local
-  -17.138828/7.182577/-122.478984, r_m = r_pp 2.27867 (+0.012288), r_ch
-  2.41182 (+0.011609) fm. Non-perturbative: |E2| ~ 10|E0|, E2/E1 ~ -15;
-  the E(x) series settles only below radius ~0.3 (nearest exceptional
-  point). Weak-W1 rows (all term strengths x0.1; E1 x0.1, E2 x0.01,
-  delta r x0.1): triton SU4 0.357710/-0.547358 sum -5.327358 vs model
-  E(1) -5.323263 (4.1 keV); triton spin-local 0.359477/-0.660021 sum
-  -5.858249 vs -5.849757 (8.5 keV); alpha SU4 0.717791/-0.943368 sum
-  -16.837281 vs -16.831385 (5.9 keV); alpha spin-local 0.718258/-1.224790
-  sum -17.645361 vs -17.625105 (20.3 keV); Taylor scans of the weak SU4
-  rows accept radius 1.5 (M 64, max error 4.0e-13/1.8e-11) and match
-  E0/E1/E2. E(x=1) is the iterate of the reference-column model, exact
-  through O(x^2), not the lowest eigenvalue of H0 + W1. SU4 check:
+  -17.138828/7.182577/-2.726461, r_m = r_pp 2.27867 (+0.012288), r_ch
+  2.41182 (+0.011609) fm. Weakly perturbative with the physical-width
+  tensor kernels (R42): |E2| ~ 0.2|E0|, E2/E1 ~ -0.27, and the E(x)
+  Taylor series settles out to radius 0.8 (the R39/R40 values -54.7 MeV
+  etc. came from tensor kernels built with the dimensionless X/R widths).
+  Weak-W1 rows (all term strengths x0.1; E1 x0.1, E2 x0.01, delta r
+  x0.1): triton SU4 0.357710/-0.009700 sum -4.789701 vs model E(1)
+  -4.789825 (0.12 keV); triton spin-local 0.359477/-0.011963 sum -5.210191
+  vs -5.210356 (0.17 keV); alpha SU4 0.717791/-0.021500 sum -15.915413
+  vs -15.915829 (0.42 keV); alpha spin-local 0.718258/-0.027265 sum
+  -16.447835 vs -16.448438 (0.60 keV); Taylor scans of the weak SU4 rows
+  accept radius 1.5 (M 16, max error 8.0e-11/1.0e-9) and match E0/E1/E2.
+  E(x=1) is the iterate of the reference-column model, exact through
+  O(x^2), not the lowest eigenvalue of H0 + W1. SU4 check:
   spin-off (S,T) partners degenerate ([21] triton 10.353009628 for
   (3/2,1/2)/(1/2,3/2), in the (1/2,1/2) spectrum too; alpha (2,0)/(0,2)
   spectra equal to 2.8e-9) and the SU4 triton matches the native SU(4)
   path (-5.137711208 MeV).
 - Gates in `TestPerturbativeLevels`: Taylor expansion of the triton and
-  alpha SU(4) full-strength rows (radius 0.125, M 64, max error
-  1.0e-12/3.6e-12; E0/E1/E2, psi1 and rho/proton coefficients match the
+  alpha SU(4) full-strength rows (radius 0.125, M 16, max error
+  1.9e-11/2.4e-10; E0/E1/E2, psi1 and rho/proton coefficients match the
   first-order radii) and of the weak SU4 rows (radius 1.5, above);
-  +-lambda h = 0.01 rho derivative 0.040005 vs direct 0.040252 and proton
-  0.013335 vs 0.013417; pair-density insertion through the general path
+  +-lambda h = 0.01 rho derivative 0.040249 vs direct 0.040252 and proton
+  0.013416 vs 0.013417; pair-density insertion through the general path
   (delta O -0.008149) and O1 shift; split tensor groups (two half-strength
-  tensorA/tensorB groups reproduce E2 -54.735776 at 21 blocks/dim 88 with
-  cross source-split entries -13.668548 each); W2 tensor group:
+  tensorA/tensorB groups reproduce E2 -0.970023 at 21 blocks/dim 88 with
+  cross source-split entries -0.227110 each); W2 tensor group:
   w2DeferredTerms 3, blocks/dim unchanged, e2Direct 0; W2 central group:
   e2Direct = E1 3.577105 and e2 = e2Direct + e2Iter; nested shape trend
   (triton SU4, trap 0) shapes 2..5: E0 -5.137711/-5.408707/-6.490312/
-  -6.492309, E1 3.577105/4.434513/5.488797/5.478279, E2 -54.735776/
-  -57.789678/-52.452130/-65.251781 MeV, delta r_m 0.013336/0.203121/
-  0.280627/0.284474 fm (not converged); tolerance 1e-10 identical;
-  response keep 21/43/87 of 87 E2 -15.399884/-24.152010/-54.735776 MeV
+  -6.492309, E1 3.577105/4.434513/5.488797/5.478279, E2 -0.970023/
+  -1.708877/-2.093762/-2.459762 MeV, delta r_m 0.013336/0.203121/
+  0.280627/0.284474 fm (still not converged); tolerance 1e-10 identical;
+  response keep 21/43/87 of 87 E2 -0.147565/-0.262324/-0.970023 MeV
   with delta r_m 0/0/0.013336 fm.
 
 ### Operator inventory and ordering prescription (P6c-2a)
@@ -602,6 +621,63 @@ ordering data model (O33):
   (e2Direct = the term's E1 expectation, e2Iter = base minus its
   quadratic-form share); PPI-inspired ordering/record (equal singlet/
   triplet strengths valid) and driver rejection.
+
+### PPI-inspired H0 and explicit-sector separable projectors (P6c-2b)
+
+- `ExplicitMomentum::momentumExplicitQuadraticPairOperator(A, basis,
+  space, table, terms)` computes the L=2 diagonal explicit-sector matrix
+  elements of l=0 pair table blocks (basis widths physical fm^-2,
+  directions global vectors, same normalized-primitive layout as
+  `buildExplicitSectorMatrices` with orbitalL=2). The pair momentum-space
+  kernel of two quadratic primitives (partial Fourier transforms in the
+  pair frame, [eq:quadratic-primitive], [eq:wick-moment]) is averaged over
+  the two momentum directions; the Wick polynomial has a quadratic part in
+  w (averages A, B, C, D built from i_0, i_0', i_0'') and the w^2 cross
+  term -4 Cov (u_i^T w^2 u_j) whose averages use tr(w^2)/3 times i_0 and
+  i_0' (scaled modified spherical Bessel series/closed forms); A=2 gives
+  zero (rotational orthogonality), l>0 blocks are rejected.
+- `ExplicitSpin`: `SeparablePairForce {singletMev, singletRangeFm,
+  tripletMev, tripletRangeFm}` and `explicitSectorHamiltonian(A, basis,
+  force, separable, twoS, twoT, h0Mev, pc, orbitalL)` (with
+  `explicitSectorStates` overload) add analytic separable singlet (P^01)
+  and triplet (P^10) Gaussian pair projectors (phi_R(r) =
+  (2/(pi R^2))^{3/4} exp(-r^2/R^2), kappa = 4 (R/R_sep)^2 in X/R units)
+  plus scalar separable many-body projectors from `force.terms` (body rank
+  2..4, kappa_dimless = kappa_fm2 R^2): L=0 uses Projector.h
+  `reducedElement`, L=2 the subset formula [eq:quadratic-pair-element]
+  (zero for body rank = A with traceless w; generalized eigenvalues of the
+  A=4 3NF L=2 matrix in [-0.80, 0] for g = -5 MeV).
+- `PerturbativeSectorSpec::separableH0` selects the PPI-inspired H0; the
+  reference L=0 and L=2 channel states are built with the separable pair
+  force and `force.terms`; `sectorSpecFromInventory` accepts PPI-inspired
+  inventories (zero-strength spin-local basis-scale force required;
+  NNSinglet/NNTriplet strengths/ranges become `separableH0`; Scalar3NF and
+  Model4NF H0 entries are matched against `spec.force.terms` by body rank
+  3/4, kappa, strength and order+1; FittedShift of NNSinglet/NNTriplet
+  becomes a W1/W2 pair group on the shift's attached unit separable table;
+  perturbative model 4NF, many-body shifts and 3P0 remain rejected).
+- `TestPpiH0` (30th default test, ~1.6 s): momentum-table L=0/L=2 kernels
+  against the analytic separable matrices for independent singlet/triplet
+  strengths and ranges (L0 8e-16, L2 7e-10 on glTailGrid(64,32,8); A=4 L2
+  2e-10; A=2 L2 zero; l>0 reject); equal-strength SU(4) limits vs
+  `solveNucleus` for triton (-6.654347842 MeV; +3NF -7.130167537) and
+  alpha (-21.848213356; +3NF -23.793359005); 3NF L2 zero for A=3 and
+  generalized eigenvalues in [-0.80, 0] for A=4; PPI-inspired triton
+  through the driver (inventory with nn-lo-singlet -17 MeV, nn-lo-triplet
+  -9 MeV, 3nf -5 MeV kappa 2 fm^-2, iterated 4nf, W1 OPE + contacts +
+  singlet shift): E0 -1.498567, E1 5.599964, E2 -1.606509 MeV, r_m 1.86052
+  (+0.019945), r_pp 1.93765 (+0.025285), r_ch 2.06483 (+0.023727) fm;
+  alpha: E0 -12.178106, E1 10.873217, E2 -3.353718 MeV, r_m 1.96591
+  (+0.027699), r_ch 2.11881 (+0.025701) fm; record and rejections (missing
+  many-body force terms, nonzero basis force, perturbative 4NF).
+- Tensor width convention (R42): `PerturbativeSector`, `TestTaylor` and
+  `TestPerturbation` now build the tensor transition kernels with the
+  physical bases B/R^2 (previously the dimensionless X/R bases, which gave
+  wrong tensor E2: triton SU4 table -54.735776 -> -0.970023 MeV, E1 and
+  radii unchanged; TestPerturbation E1-path -18.069435 -> -0.321656 MeV,
+  split tensor_ope -0.320989, SD -0.000112, cross 0.011900; discriminator
+  -18.498880 vs -0.321656). With the fix the full-strength rows are weakly
+  perturbative and the E(x) series settles out to radius 0.8.
 
 ### Radii
 
@@ -871,7 +947,7 @@ kernel; see `testing.md` for the full host/settings table:
 | a6 default dense Ritz (`dsyevr` subset) | 64 ms (was 2.20 s) |
 | a6 default Lanczos (retuned) | 726 products, 27 restarts, 222 ms (slower than dense) |
 | one b=3 many-body term on a6 default | ~8 s (was 50 s, tiled OpenMP) |
-| native default CTest (29 tests with fdv2) | ~70 s |
+| native default CTest (30 tests with fdv2) | ~65 s |
 | native replay peak RSS deuteron/triton/alpha/n-alpha/a6/spin-local | 9 / 30 / 116 / 319 / 774 / 291–425 MB |
 
 The default a6 memory estimate is 690.5 MB against 791 MB peak RSS.

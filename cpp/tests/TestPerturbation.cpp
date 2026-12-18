@@ -1215,6 +1215,7 @@ int main() {
       for (double &v : w)
         v /= (R * R);
     const Basis tri0Phys = makeBasis(3, W3phys, {0, 0, 0, 0});
+    const Basis tri2Phys = makeBasis(3, W3phys, {1.0, 0.0, 0.6, 0.8});
     const ExplicitSectorMatrices mXR =
         buildExplicitSectorMatrices(3, tri0, twoS, twoT, 0);
     const ExplicitSectorMatrices mPhys =
@@ -1236,12 +1237,12 @@ int main() {
     blocks.push_back(refBlock);
     const SpinIsospinSpace braSpace = spinIsospinSpace(3, twoS, twoT);
     const ExplicitTensorKernel kOpe =
-        buildExplicitTensorKernel(3, tri0, tri2, ope,
+        buildExplicitTensorKernel(3, tri0Phys, tri2Phys, ope,
                                   {{&ope.sd, 0, 2, 1, 1, 0, 1.0, &ope},
                                    {&ope.ds, 2, 0, 1, 1, 0, 1.0, &ope},
                                    {&ope.d3d1, 2, 2, 1, 1, 0, 1.0, &ope}});
     const ExplicitTensorKernel kSd = buildExplicitTensorKernel(
-        3, tri0, tri2, contact,
+        3, tri0Phys, tri2Phys, contact,
         {{&contact.sd, 0, 2, 1, 1, 0, 1.0, &contact},
          {&contact.ds, 2, 0, 1, 1, 0, 1.0, &contact}});
     const std::uint64_t hTri0 = basisFingerprint(tri0);
@@ -1267,10 +1268,10 @@ int main() {
         blk.h0 = ketStates.h0;
         blocks.push_back(blk);
         const int b = (int)blocks.size() - 1;
-        const PrimitiveApply aOpe =
-            explicitTensorApply(kOpe, tri0, braSpace, tri2, ketSpace, c);
+        const PrimitiveApply aOpe = explicitTensorApply(
+            kOpe, tri0Phys, braSpace, tri2Phys, ketSpace, c);
         const PrimitiveApply aSd =
-            explicitTensorApply(kSd, tri0, braSpace, tri2, ketSpace, c);
+            explicitTensorApply(kSd, tri0Phys, braSpace, tri2Phys, ketSpace, c);
         terms.push_back({"tensor_ope", b, 0,
                          transposedPrimitiveApply(aOpe, rowsL0, colsL2),
                          "tensor_ope|ope|1", hTri2, hTri0});
@@ -1353,7 +1354,7 @@ int main() {
     {
       const SpinIsospinSpace ketSpace = spinIsospinSpace(3, 3, twoT, -1, twoT);
       const PrimitiveApply aOpe =
-          explicitTensorApply(kOpe, tri0, braSpace, tri2, ketSpace, 1);
+          explicitTensorApply(kOpe, tri0Phys, braSpace, tri2Phys, ketSpace, 1);
       const BlockMatrix block = blockMatrix(refBlock.map, ketStates.map, aOpe);
       double diff = 0.0, maxSource = 0.0;
       for (int n = 0; n < block.cols; ++n) {
@@ -1390,7 +1391,7 @@ int main() {
     CHECK(std::fabs(dense.e1) > 1e-3);
     CHECK_CLOSE(dense.e0, 60.677795, 1e-5);
     CHECK_CLOSE(dense.e1, 3.900978, 1e-5);
-    CHECK_CLOSE(dense.e2Iter, -18.069435, 2e-5 * 18.069435);
+    CHECK_CLOSE(dense.e2Iter, -0.321656, 1e-5);
     CHECK_CLOSE(dense.e1Split[0], dense.e1, 1e-12);
     CHECK(std::fabs(dense.e1Split[1]) < 1e-12);
     CHECK(std::fabs(dense.e1Split[2]) < 1e-12);
@@ -1437,9 +1438,9 @@ int main() {
     const double tCross = dense.sourceSplit[(size_t)1 * nsrc + 2];
     CHECK_CLOSE(grouped.values[3], tOpe + tSd + 2.0 * tCross, 1e-10);
     CHECK_CLOSE(grouped.values[0], -0.012454, 1e-5);
-    CHECK_CLOSE(tOpe, -20.203287, 2e-5 * 20.203287);
-    CHECK_CLOSE(tSd, -0.062042, 1e-5);
-    CHECK_CLOSE(2.0 * tCross, 2.208349, 2e-5 * 2.208349);
+    CHECK_CLOSE(tOpe, -0.320989, 1e-5);
+    CHECK_CLOSE(tSd, -0.000112, 1e-6);
+    CHECK_CLOSE(2.0 * tCross, 0.011900, 1e-5);
     // Width convention discriminator: the same central OPE operator built
     // with the X/R widths instead of physical B/R^2 gives a different E1.
     {
@@ -1452,6 +1453,54 @@ int main() {
           {{"central", 0, 0, centralWrong, "central|wrong", hTri0, hTri0}});
       const double e1wrong = dotv(refVec, swrong.sources[0].values);
       CHECK(std::fabs(e1wrong - dense.e1) > 1.0);
+    }
+    // Width convention discriminator for the tensor operator: building the
+    // tensor kernels with the dimensionless X/R widths instead of physical
+    // B/R^2 changes the tensor E2 substantially.
+    {
+      const ExplicitTensorKernel kWrongOpe =
+          buildExplicitTensorKernel(3, tri0, tri2, ope,
+                                    {{&ope.sd, 0, 2, 1, 1, 0, 1.0, &ope},
+                                     {&ope.ds, 2, 0, 1, 1, 0, 1.0, &ope},
+                                     {&ope.d3d1, 2, 2, 1, 1, 0, 1.0, &ope}});
+      const ExplicitTensorKernel kWrongSd = buildExplicitTensorKernel(
+          3, tri0, tri2, contact,
+          {{&contact.sd, 0, 2, 1, 1, 0, 1.0, &contact},
+           {&contact.ds, 2, 0, 1, 1, 0, 1.0, &contact}});
+      std::vector<SourceTerm> wrongTerms;
+      const PrimitiveApply centralWrong =
+          explicitPairApply(3, tri0, braSpace, opeCentral,
+                            {{&opeCentral.s1s0, 0, 0, 1, 1.0, &opeCentral},
+                             {&opeCentral.s3s1, 0, 1, 0, 1.0, &opeCentral}});
+      wrongTerms.push_back(
+          {"central", 0, 0, centralWrong, "central|wrong", hTri0, hTri0});
+      for (int twoMSp = -3; twoMSp <= 3; twoMSp += 2) {
+        const SpinIsospinSpace ketSpace =
+            spinIsospinSpace(3, 3, twoT, twoMSp, twoT);
+        const int colsL2 = ketSpace.dim * tri2.shapes;
+        for (int c = 0; c < 5; ++c) {
+          const int b = 1 + ((twoMSp + 3) / 2) * 5 + c;
+          const PrimitiveApply aOpe =
+              explicitTensorApply(kWrongOpe, tri0, braSpace, tri2, ketSpace, c);
+          const PrimitiveApply aSd =
+              explicitTensorApply(kWrongSd, tri0, braSpace, tri2, ketSpace, c);
+          wrongTerms.push_back({"tensor_ope", b, 0,
+                                transposedPrimitiveApply(aOpe, rowsL0, colsL2),
+                                "tensor_ope|wrong", hTri2, hTri0});
+          wrongTerms.push_back({"tensor_sd", b, 0,
+                                transposedPrimitiveApply(aSd, rowsL0, colsL2),
+                                "tensor_sd|wrong", hTri2, hTri0});
+        }
+      }
+      const SourceSet swrongTensor =
+          buildSources(space, refVec, wrongTerms, "triton|wrong-width");
+      const PerturbationResult ptWrong =
+          perturbSecondOrder(space.h0, dim, refVec, swrongTensor.sources, resp,
+                             dim - 1, std::nullopt, opts);
+      CHECK(std::fabs(ptWrong.e2Iter - dense.e2Iter) > 0.1);
+      std::printf("    tensor width discriminator: wrong-width E2 %.6f vs "
+                  "physical %.6f MeV\n",
+                  ptWrong.e2Iter, dense.e2Iter);
     }
     // Separate solves equal the split: tensor-only and single combined
     // source.
@@ -1553,13 +1602,19 @@ int main() {
       const Basis b4 = makeBasis(4, W4, std::vector<double>(12, 0.0));
       const Basis k4 =
           makeBasis(4, W4, {1, 0, 0, 0, 1, 0, 0.6, 0.8, 0, 0.3, 0, 0.95});
+      const double R4 = spinLocal.rangeFm * spinLocal.rangeFm;
+      Basis b4Phys = b4, k4Phys = k4;
+      for (double &v : b4Phys.widths)
+        v /= R4;
+      for (double &v : k4Phys.widths)
+        v /= R4;
       const ExplicitSectorStates rb4 =
           explicitSectorStates(4, b4, spinLocal, 0, 0, trap, tol, pc, 0);
       const ExplicitSectorStates kb4 =
           explicitSectorStates(4, k4, spinLocal, 4, 0, trap, tol, pc, 2);
       const SpinIsospinSpace bra4 = spinIsospinSpace(4, 0, 0);
       const ExplicitTensorKernel kern4 =
-          buildExplicitTensorKernel(4, b4, k4, ope,
+          buildExplicitTensorKernel(4, b4Phys, k4Phys, ope,
                                     {{&ope.sd, 0, 2, 1, 1, 0, 1.0, &ope},
                                      {&ope.ds, 2, 0, 1, 1, 0, 1.0, &ope},
                                      {&ope.d3d1, 2, 2, 1, 1, 0, 1.0, &ope}});
@@ -1583,7 +1638,7 @@ int main() {
           blk.h0 = kb4.h0;
           b4blocks.push_back(blk);
           const PrimitiveApply ap =
-              explicitTensorApply(kern4, b4, bra4, k4, ks, c);
+              explicitTensorApply(kern4, b4Phys, bra4, k4Phys, ks, c);
           t4.push_back({"tensor", (int)b4blocks.size() - 1, 0,
                         transposedPrimitiveApply(ap, rows4, cols4),
                         "tensor|ope|1", hK4, hB4});
@@ -1614,7 +1669,7 @@ int main() {
       CHECK(c4.solveResidual <= 1e-10);
       CHECK_CLOSE(c4.e2Iter, d4.e2Iter,
                   1e-8 * std::max(1.0, std::fabs(d4.e2Iter)));
-      CHECK_CLOSE(d4.e2Iter, -38.760622, 2e-5 * 38.760622);
+      CHECK_CLOSE(d4.e2Iter, -0.840815, 2e-5);
       std::printf("    A=4 4-shape response (dim %d, response %d): dense "
                   "%.1f ms, CG %.1f ms (%d iterations), E2 %.6f MeV\n",
                   sp4.dim, sp4.dim - 1, denseMs, cgMs, c4.iterations,

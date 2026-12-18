@@ -146,6 +146,7 @@ gausscode_add_test(TestExplicitTensor)
 gausscode_add_test(TestPerturbation)
 gausscode_add_test(TestPerturbativeLevels)
 gausscode_add_test(TestOperatorInventory)
+gausscode_add_test(TestPpiH0)
 gausscode_add_test(TestTaylor)
 
 find_package(Python3 COMPONENTS Interpreter)

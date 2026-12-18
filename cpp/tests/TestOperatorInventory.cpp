@@ -274,7 +274,7 @@ int main() {
     // R39/R40 triton SU(4) regression numbers.
     CHECK_CLOSE(lv.e0, -5.137711, 2e-5 * 5.137711);
     CHECK_CLOSE(lv.e1, 3.577105, 2e-5 * 3.577105);
-    CHECK_CLOSE(lv.e2, -54.735776, 2e-5 * 54.735776);
+    CHECK_CLOSE(lv.e2, -0.970023, 2e-5 * 0.970023);
     CHECK_CLOSE(lv.matterRadius.r, 2.14446, 2e-5 * 2.14446);
     CHECK_CLOSE(lv.matterRadius.delta, 0.013336, 2e-5);
     CHECK_CLOSE(lv.pointProtonRadius->r, 2.14446, 2e-5 * 2.14446);
@@ -338,7 +338,7 @@ int main() {
         perturbSector(sectorSpecFromInventory(inv, alpSpec));
     CHECK_CLOSE(lvA.e0, -16.611703, 2e-5 * 16.611703);
     CHECK_CLOSE(lvA.e1, 7.177907, 2e-5 * 7.177907);
-    CHECK_CLOSE(lvA.e2, -94.336840, 2e-5 * 94.336840);
+    CHECK_CLOSE(lvA.e2, -2.150025, 2e-5 * 2.150025);
     CHECK_CLOSE(lvA.matterRadius.r, 2.26656, 2e-5 * 2.26656);
     CHECK_CLOSE(lvA.matterRadius.delta, 0.013855, 2e-5);
     CHECK_CLOSE(lvA.chargeRadius->r, 2.40038, 2e-5 * 2.40038);
@@ -446,7 +446,7 @@ int main() {
       PerturbativeSectorSpec bad = triSpec;
       bad.force.terms.push_back({3, 2.0, -5.0, 1});
       expectInvalid([&] { (void)sectorSpecFromInventory(inv, bad); },
-                    "not in the inventory");
+                    "does not match the H0 many-body terms");
     }
 
     // Scalar 3NF / model 4NF in H0: valid inventory and record, rejected by
@@ -730,7 +730,8 @@ int main() {
         "iteration=W1-only";
     CHECK(record == want);
     std::printf("  record: %s\n", record.c_str());
-    // Driver rejects PPI-inspired counting with a clear error.
+    // Driver requires the PPI-inspired many-body H0 terms (the inventory's
+    // Scalar3NF) in spec.force.terms; triSpec has none.
     {
       bool caught = false;
       std::string message;
@@ -741,7 +742,7 @@ int main() {
         message = e.what();
       }
       CHECK(caught);
-      CHECK(message.find("PPI-inspired") != std::string::npos);
+      CHECK(message.find("many-body") != std::string::npos);
     }
     // Equal singlet and triplet strengths stay valid (SU(4) limit).
     {

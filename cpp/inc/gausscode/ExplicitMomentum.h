@@ -57,6 +57,25 @@ PrimitiveApply explicitPairApply(int particles, const Basis &basis,
                                  const NNTable &table,
                                  const std::vector<ExplicitPairTerm> &terms);
 
+// P6c-2b: L=2 diagonal many-body matrix elements of S-wave (l = 0) pair
+// blocks of a momentum-space NNTable in the explicit (S,T) L=2 quadratic
+// global-vector sectors (CG_FewBody [eq:quadratic-primitive],
+// [eq:sector-momentum], [eq:quadratic-pair-element]): the Y-projected
+// l = 0 kernel of the quadratic primitives is the double angular average
+// of the quadratic Wick-moment kernel, reduced to modified-spherical-Bessel
+// combinations (including the w^2 Wick cross term). The basis
+// widths are physical fm^-2 widths and directions are the global vectors u
+// of the quadratic primitives (layout and normalized-primitive convention
+// as buildExplicitSectorMatrices with orbitalL = 2 and
+// momentumExplicitPairOperator); the quadratic weight is
+// w = solidHarmonicWeight(0). Terms must have l = 0 (S-wave table blocks,
+// e.g. separableTable s1s0/s3s1, OPE central, derivative contacts); l > 0
+// blocks are rejected. A = 2..4 (the A=2 L=2 diagonal element of an S-wave
+// pair force vanishes by rotational orthogonality).
+std::vector<double> momentumExplicitQuadraticPairOperator(
+    int particles, const Basis &basis, const SpinIsospinSpace &space,
+    const NNTable &table, const std::vector<ExplicitPairTerm> &terms);
+
 } // namespace gausscode
 
 #endif
