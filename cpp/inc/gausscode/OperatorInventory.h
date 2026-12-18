@@ -118,13 +118,52 @@ void validateInventory(const OperatorInventory &inventory);
 // True for terms iterated in the reference Hamiltonian (placement H0).
 bool isIterated(const InventoryTerm &term);
 
-// Canonical one-line ordering record: prescription, iterated (H0) terms,
-// W1 and W2 terms (labels with order names, sorted by label), model 4NF
-// placement and the iteration marker ("W1-only" when W2 is empty).
-// Example: "prescription=su4-study; iterated=nn-common(LO);
+// Canonical ordering summary fields (for the run record and CSV):
+// prescription, iterated (H0) terms, W1 and W2 terms (labels with order
+// names, sorted by label), model 4NF placement ("none" when absent) and
+// the iteration marker ("W1-only" when W2 is empty, else "W1+W2").
+struct OrderingSummary {
+  std::string prescription;
+  std::string iterated;
+  std::string w1;
+  std::string w2;
+  std::string fourNf;
+  std::string iteration;
+  // Canonical one-line ordering record:
+  //   "prescription=...; iterated=...; w1=...; w2=...; 4nf=...;
+  //    iteration=..."
+  std::string str() const;
+  // Token-safe form of str() with ';' separators and no spaces, for the
+  // run record's `ordering=` field.
+  std::string compact() const;
+};
+
+// Build the ordering summary of a validated and ordered inventory. Example:
+// "prescription=su4-study; iterated=nn-common(LO);
 // w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); w2=none;
 // 4nf=none; iteration=W1-only".
+OrderingSummary orderingSummary(const OperatorInventory &inventory);
 std::string orderingRecord(const OperatorInventory &inventory);
+
+// P6c-3 inventory text file reader (`gausscode operator inventory v1`).
+// Format (one item per line, '#' starts a comment; blank lines ignored):
+//
+//   gausscode operator inventory v1
+//   prescription = su4-study | ppi-inspired
+//   term label=LABEL kind=KIND [channel=CHANNEL] [order=0|1|2]
+//        [placement=auto|H0|W1|W2] [fitted=yes|no] [strength=MEV]
+//        [range_fm=FM] [kappa_fm2=FM^-2] [regulator=TEXT] [source=TEXT]
+//        [shifts=LABEL] [table=PATH]
+//
+// KIND is one of NNCommon, NNSinglet, NNTriplet, Scalar3NF, Model4NF, OPE,
+// DerivativeContact, FittedShift (lowercase kebab aliases are also
+// accepted); placement=auto or an omitted placement leaves the default for
+// applyOrdering. Table paths are resolved relative to the inventory file
+// directory and read with readNNTable (the inventory term keeps the unit
+// table scaled by its strength). The reader applies ordering defaults and
+// validates the inventory before returning; unknown fields, duplicate
+// fields or missing files throw.
+OperatorInventory readOperatorInventory(const std::string &path);
 
 // Spin decomposition of a spin-dependent LO separable/contact strength in
 // the paper's convention (plan sec. 7):

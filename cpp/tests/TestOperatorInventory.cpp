@@ -225,6 +225,17 @@ int main() {
         "w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); "
         "w2=none; 4nf=none; iteration=W1-only";
     CHECK(record == want);
+    const OrderingSummary summary = orderingSummary(ordered);
+    CHECK(summary.prescription == "su4-study");
+    CHECK(summary.iterated == "nn-common(LO)");
+    CHECK(summary.w1 == "c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
+                        "ope-tensor(LO)");
+    CHECK(summary.w2 == "none" && summary.fourNf == "none");
+    CHECK(summary.iteration == "W1-only" && summary.str() == want);
+    CHECK(summary.compact() ==
+          "prescription=su4-study;iterated=nn-common(LO);"
+          "w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO);"
+          "w2=none;4nf=none;iteration=W1-only");
     CHECK(prescriptionName(OrderingPrescription::SU4Study) == "su4-study");
     CHECK(prescriptionName(OrderingPrescription::PPIInspired) ==
           "ppi-inspired");

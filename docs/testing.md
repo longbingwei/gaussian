@@ -93,7 +93,20 @@ CTest targets:
   (`examples/charge_radii.csv`), the 12 default-basis rows of
   `examples/a6_convergence.csv` (rows 13–36 under the heavy label),
   n-alpha channels, NN-table smoke (`separable+nn`, record fields) and
-  error exits.
+  error exits. P6c-3 adds temporary explicit fixtures, analytic unit NN
+  tables and inventory files: SU4-study inventory through a job file with
+  `pt_solver=cg`, `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`
+  reproduces the triton and alpha pins and checks all 25 perturbative CSV
+  columns plus record ordering fields (`mode=perturbative`,
+  `inventory_sha256`, `prescription`, `iterated`, `w1`, `w2`, `4nf`,
+  `iteration`, `ordering=` compact record); explicit W2 placement gives
+  `W1+W2`, `has_w2=true`,
+  `e2 = e2_direct + e2_iter` and `w2=c2s(NLO)` in the record;
+  PPI-inspired inventory (separable H0 -17/-9 MeV, 3NF -5 MeV, iterated
+  4NF, W1 OPE + contacts + singlet shift, fixture spin-local strength
+  ignored) reproduces the R42 triton pins and record; error exits cover
+  non-L=0/missing sectors, wrong system, levels > 1, `--nn-table` with
+  `--inventory` and malformed inventory text.
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields.
@@ -268,7 +281,8 @@ CTest targets:
   SU(4)-study inventory of the R39/R40 table (record
   `prescription=su4-study; iterated=nn-common(LO);
   w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); w2=none;
-  4nf=none; iteration=W1-only`) reproduces the triton (E0 -5.137711, E1
+  4nf=none; iteration=W1-only`; `orderingSummary` fields checked against
+  the record) reproduces the triton (E0 -5.137711, E1
   3.577105, E2 -0.970023 MeV and radii) and alpha (-16.611703/7.177907/
   -2.150025) regression rows through `sectorSpecFromInventory` (5 groups;
   equal to the direct two-group spec); validation rejections (missing/
@@ -527,7 +541,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 30 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~65 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~6 s, operator-inventory ~1.3 s, ppi-h0 ~1.6 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 30 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~60 s (fixture export 12 s, replay 6.6 s, CLI 9.5 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~5 s, operator-inventory ~1.2 s, ppi-h0 ~1.8 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

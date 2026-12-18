@@ -23,6 +23,8 @@
 #include "gausscode/Hash.h"
 #include "gausscode/JobFile.h"
 #include "gausscode/Memory.h"
+#include "gausscode/OperatorInventory.h"
+#include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
 #include "gausscode/Solver.h"
 
@@ -43,6 +45,10 @@ void usage(std::ostream &os) {
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
         "                 [--nn-table PATH] [--profile]\n"
+        "                 [--inventory FILE] [--pt-solver dense|cg]\n"
+        "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
+        "                 --inventory FILE selects the explicit-sector\n"
+        "                 perturbative driver (triton/alpha, L=0 sector)\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a saved basis fixture written by\n"
         "legacy/scripts/export_basis.py. Native basis generation is deferred "
@@ -151,6 +157,17 @@ EigenSolver parseSolver(const std::string &choice, const std::string &what) {
   throw std::runtime_error(what + " expects dense or lanczos");
 }
 
+// Perturbative reduced-solve solver names accepted by --pt-solver and the
+// job key pt_solver.
+PerturbationSolver parsePerturbationSolver(const std::string &choice,
+                                           const std::string &what) {
+  if (choice == "dense")
+    return PerturbationSolver::Dense;
+  if (choice == "cg")
+    return PerturbationSolver::ConjugateGradient;
+  throw std::runtime_error(what + " expects dense or cg");
+}
+
 // Parsed CLI/job options. Optional fields track whether the user supplied a
 // value; fixture values fill the rest later in main. maxMemoryGb is -1 for
 // the default policy (75% of physical RAM), 0 for no cap, positive in GiB.
@@ -158,7 +175,7 @@ EigenSolver parseSolver(const std::string &choice, const std::string &what) {
 // flag mode.
 struct Options {
   std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
-  std::optional<std::string> nnTablePath;
+  std::optional<std::string> nnTablePath, inventoryPath;
   std::optional<Sector> sectorArg;
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
@@ -166,6 +183,7 @@ struct Options {
   int levels = 0;
   double overlapTolerance = 0.0;
   EigenOptions eigen;
+  PerturbationOptions ptOptions;
   std::vector<ForceTerm> cliTerms;
   double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
   PhysConst physConst;
@@ -191,6 +209,18 @@ void parseFlags(const std::string &command,
       opt.nnTablePath = value();
     } else if (a == "--record") {
       opt.recordPath = value();
+    } else if (a == "--inventory") {
+      opt.inventoryPath = value();
+    } else if (a == "--pt-solver") {
+      opt.ptOptions.solver = parsePerturbationSolver(value(), a);
+    } else if (a == "--pt-cg-tol") {
+      opt.ptOptions.cgTolerance = parseDouble(value(), a);
+      if (!(opt.ptOptions.cgTolerance > 0.0))
+        throw std::runtime_error("--pt-cg-tol must be positive");
+    } else if (a == "--pt-cg-max-iterations") {
+      opt.ptOptions.cgMaxIterations = parseInt(value(), a);
+      if (opt.ptOptions.cgMaxIterations < 0)
+        throw std::runtime_error("--pt-cg-max-iterations must be nonnegative");
     } else if (a == "--levels") {
       opt.levels = parseInt(value(), a);
       opt.hasLevels = true;
@@ -268,7 +298,9 @@ std::string parseJob(const JobFile &job, Options &opt) {
                                      "lanczos_tol",   "lanczos_restarts",
                                      "max_memory_gb", "csv",
                                      "record",        "profile",
-                                     "nn_table",      "sector"};
+                                     "nn_table",      "sector",
+                                     "inventory",     "pt_solver",
+                                     "pt_cg_tol",     "pt_cg_max_iterations"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -345,8 +377,25 @@ std::string parseJob(const JobFile &job, Options &opt) {
     opt.csvPath = job.get("csv", "");
   if (job.has("nn_table"))
     opt.nnTablePath = job.get("nn_table", "");
+  if (job.has("inventory"))
+    opt.inventoryPath = job.get("inventory", "");
   if (job.has("record"))
     opt.recordPath = job.get("record", "");
+  if (job.has("pt_solver"))
+    opt.ptOptions.solver =
+        parsePerturbationSolver(job.get("pt_solver", ""), "pt_solver");
+  if (job.has("pt_cg_tol")) {
+    opt.ptOptions.cgTolerance =
+        job.getDouble("pt_cg_tol", opt.ptOptions.cgTolerance);
+    if (!(opt.ptOptions.cgTolerance > 0.0))
+      throw std::runtime_error("pt_cg_tol must be positive");
+  }
+  if (job.has("pt_cg_max_iterations")) {
+    opt.ptOptions.cgMaxIterations =
+        job.getInt("pt_cg_max_iterations", opt.ptOptions.cgMaxIterations);
+    if (opt.ptOptions.cgMaxIterations < 0)
+      throw std::runtime_error("pt_cg_max_iterations must be nonnegative");
+  }
   if (job.has("sector"))
     opt.sectorArg =
         parseSector(job.get("sector", ""), particleCount(system), "sector");
@@ -431,6 +480,10 @@ int main(int argc, char **argv) {
       throw std::invalid_argument(
           "Use a positive level count and an overlap tolerance between zero "
           "and one");
+    const bool perturbative = opt.inventoryPath.has_value();
+    if (perturbative && command != "triton" && command != "alpha")
+      throw std::invalid_argument(
+          "perturbative runs support triton and alpha only (--inventory)");
     // Build the assembly force: fixture terms followed by --term/job terms
     // (all validated earlier); attach the optional momentum-space NN table.
     Interaction solveForce = fx.kernelForce;
@@ -438,6 +491,10 @@ int main(int argc, char **argv) {
                             opt.cliTerms.end());
     std::shared_ptr<const NNTable> nn;
     if (opt.nnTablePath) {
+      if (perturbative)
+        throw std::invalid_argument(
+            "perturbative runs take their operator tables from --inventory; "
+            "--nn-table is not used");
       nn = std::make_shared<NNTable>(readNNTable(*opt.nnTablePath));
       solveForce.nn = nn;
     }
@@ -453,7 +510,9 @@ int main(int argc, char **argv) {
       if (sector->particles != fx.particles)
         throw std::runtime_error(
             "sector particle count does not match fixture A");
-      if (clusterSectorMode) {
+      if (perturbative) {
+        // Validated by the explicit-sector perturbation dispatch below.
+      } else if (clusterSectorMode) {
         if (!isClusterSector(*sector))
           throw std::runtime_error(
               "sector is not an allowed A=5 [41] or A=6 [42] cluster "
@@ -479,32 +538,41 @@ int main(int argc, char **argv) {
     // Build the CSV/record display label without changing the underlying
     // force kind: append sorted active body ranks (+2b, +3b, ...) and +nn.
     Interaction displayForce = fx.force;
-    if (!solveForce.terms.empty()) {
-      std::vector<int> ranks;
-      for (const ForceTerm &t : solveForce.terms)
-        if (t.bodyRank <= fx.particles) // b > A contributes zero
-          ranks.push_back(t.bodyRank);
-      std::sort(ranks.begin(), ranks.end());
-      ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
-      std::string label = fx.force.kind;
-      for (int b : ranks)
-        label += "+" + std::to_string(b) + "b";
-      displayForce.kind = label;
+    if (!perturbative) {
+      if (!solveForce.terms.empty()) {
+        std::vector<int> ranks;
+        for (const ForceTerm &t : solveForce.terms)
+          if (t.bodyRank <= fx.particles) // b > A contributes zero
+            ranks.push_back(t.bodyRank);
+        std::sort(ranks.begin(), ranks.end());
+        ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
+        std::string label = fx.force.kind;
+        for (int b : ranks)
+          label += "+" + std::to_string(b) + "b";
+        displayForce.kind = label;
+      }
+      if (nn)
+        displayForce.kind += "+nn";
     }
-    if (nn)
-      displayForce.kind += "+nn";
 
     // Memory preflight (plan sec. 4 P2): estimate and enforce the budget
     // before any large allocation. n-alpha and a6 also solve an alpha
     // reference basis; take the larger of the two estimates. For a6 the
     // trap-matched alpha widths appended by solveA6 are included in shapes.
     MemoryEstimate estimate;
+    // The perturbative explicit-sector driver supports many-body terms on
+    // the spin-local basis, while the standard SU(4) memory estimator
+    // rejects terms for spin-local forces; estimate its basis allocation
+    // without the term list.
+    Interaction estimateForce = solveForce;
+    if (perturbative)
+      estimateForce.terms.clear();
     if (command == "n-alpha" || command == "a6") {
       if (!fx.hasAlphaBasis)
         throw std::runtime_error("fixture has no alpha reference basis");
       const int particles = command == "n-alpha" ? 5 : 6;
       const MemoryEstimate main =
-          estimateMemory(particles, fx.basis, solveForce);
+          estimateMemory(particles, fx.basis, estimateForce);
       Basis alpha = fx.alphaBasis;
       if (command == "a6") {
         std::vector<double> unique = traps;
@@ -512,10 +580,10 @@ int main(int argc, char **argv) {
         unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
         alpha.shapes += (int)unique.size(); // trap-matched widths appended
       }
-      const MemoryEstimate alphaEst = estimateMemory(4, alpha, solveForce);
+      const MemoryEstimate alphaEst = estimateMemory(4, alpha, estimateForce);
       estimate = main.total() >= alphaEst.total() ? main : alphaEst;
     } else {
-      estimate = estimateMemory(fx.particles, fx.basis, solveForce);
+      estimate = estimateMemory(fx.particles, fx.basis, estimateForce);
     }
     // Convert the GiB option to bytes: negative means default (75% of RAM),
     // exactly zero disables the cap, positive is an explicit budget.
@@ -535,7 +603,97 @@ int main(int argc, char **argv) {
     EigensolveInfo *infoPtr =
         opt.eigen.solver == EigenSolver::Lanczos ? &info : nullptr;
     SolveResult result;
-    if (clusterSectorMode) {
+    std::optional<OrderingSummary> ordering;
+    std::vector<PerturbativeRow> ptRows;
+    if (perturbative) {
+      if (fx.particles != 3 && fx.particles != 4)
+        throw std::invalid_argument(
+            "perturbative runs support A=3,4 explicit sectors");
+      if (!sector)
+        throw std::invalid_argument(
+            "perturbative runs require an explicit L=0 sector (--sector "
+            "L,twoS,twoJ,twoT,parity or fixture sector)");
+      if (sector->L != 0)
+        throw std::invalid_argument(
+            "perturbative runs use the L=0 reference sector (--sector)");
+      if (lev != 1)
+        throw std::invalid_argument(
+            "perturbative runs compute the ground-state level only (levels "
+            "must be 1)");
+      if (fx.kernelForce.kind != "spin-local")
+        throw std::invalid_argument(
+            "perturbative runs require a spin-local basis fixture");
+      if (opt.eigen.solver == EigenSolver::Lanczos)
+        throw std::invalid_argument(
+            "perturbative runs use the perturbation driver, not the Lanczos "
+            "eigensolver");
+      const OperatorInventory inventory =
+          readOperatorInventory(*opt.inventoryPath);
+      ordering = orderingSummary(inventory);
+      if (inventory.prescription == OrderingPrescription::PPIInspired) {
+        // The PPI H0 NN force comes from the separable inventory terms; the
+        // fixture supplies only the basis scale R (X/R widths) and any
+        // explicit many-body force terms.
+        Interaction basisForce = makeInteraction(
+            "spin-local", fx.kernelForce.rangeFm, 0.0, 0.0, true, true, true);
+        basisForce.terms = solveForce.terms;
+        solveForce = basisForce;
+      }
+      displayForce = fx.force;
+      displayForce.kind = "perturbative:" + ordering->prescription;
+      const auto ptStart = clock::now();
+      for (double trap : traps) {
+        PerturbativeSectorSpec spec;
+        spec.particles = fx.particles;
+        spec.basis0 = fx.basis;
+        spec.basis2 = fx.basis;
+        spec.force = solveForce;
+        spec.twoS = sector->twoS;
+        spec.twoT = sector->twoT;
+        spec.h0Mev = trap;
+        spec.overlapTolerance = cut;
+        spec.physConst = opt.physConst;
+        spec.ptOptions = opt.ptOptions;
+        spec.ptOptions.overlapTolerance = cut;
+        const PerturbativeSystem system =
+            buildPerturbativeSystem(sectorSpecFromInventory(inventory, spec));
+        const PerturbativeLevel lv = solvePerturbativeSystem(system);
+        PerturbativeRow row;
+        row.system = command;
+        row.channel = sectorLabel(*sector);
+        row.h0Mev = trap;
+        row.index = 0;
+        row.shapes = fx.basis.shapes;
+        row.referenceRank = system.referenceStates.rank;
+        row.totalRank = system.space.dim;
+        row.responseDimension = lv.responseDimension;
+        row.e0Mev = lv.e0;
+        row.e1Mev = lv.e1;
+        row.e2DirectMev = lv.e2Direct;
+        row.e2IterMev = lv.e2Iter;
+        row.e2Mev = lv.e2;
+        row.cumulativeMev = lv.cumulative;
+        row.matterRadiusFm = lv.matterRadius.r;
+        row.deltaMatterRadiusFm = lv.matterRadius.delta;
+        if (lv.pointProtonRadius) {
+          row.pointProtonRadiusFm = lv.pointProtonRadius->r;
+          row.deltaPointProtonRadiusFm = lv.pointProtonRadius->delta;
+        }
+        if (lv.chargeRadius) {
+          row.chargeRadiusFm = lv.chargeRadius->r;
+          row.deltaChargeRadiusFm = lv.chargeRadius->delta;
+        }
+        row.hasW2 = lv.hasW2;
+        row.w2DeferredTerms = lv.w2DeferredTerms;
+        row.prescription = ordering->prescription;
+        row.fourNf = ordering->fourNf;
+        row.iteration = ordering->iteration;
+        ptRows.push_back(std::move(row));
+      }
+      timings.solveMs =
+          std::chrono::duration<double, std::milli>(clock::now() - ptStart)
+              .count();
+    } else if (clusterSectorMode) {
       if (command == "n-alpha") {
         const std::string name = sector->L == 0 ? "S" : "P";
         result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev,
@@ -566,7 +724,7 @@ int main(int argc, char **argv) {
                             nullptr, opt.eigen, infoPtr, opt.physConst);
     }
     // CSV goes to stdout unless --csv PATH was given (binary mode keeps the
-    // CRLF line endings emitted by writeLevels).
+    // CRLF line endings emitted by writeLevels/writePerturbativeLevels).
     const auto t2 = clock::now();
     std::ostream *out = &std::cout;
     std::ofstream file;
@@ -576,7 +734,10 @@ int main(int argc, char **argv) {
         throw std::runtime_error("cannot write " + *opt.csvPath);
       out = &file;
     }
-    writeLevels(*out, result.levels, displayForce);
+    if (perturbative)
+      writePerturbativeLevels(*out, ptRows);
+    else
+      writeLevels(*out, result.levels, displayForce);
     const auto t3 = clock::now();
     // Run record (plan sec. 2): force and basis hashes, trap grid, solver,
     // requested roots, overlap tolerance, constants, job source, memory
@@ -609,11 +770,27 @@ int main(int argc, char **argv) {
       record << " sector=" << sector->L << ',' << sector->twoS << ','
              << sector->twoJ << ',' << sector->twoT << ',' << sector->parity;
     record << " overlap_tolerance=" << formatDouble(cut)
-           << " diagonal_floor=" << formatDouble(fx.diagonalFloor) << " solver="
-           << (opt.eigen.solver == EigenSolver::Lanczos ? "lanczos" : "dense")
-           << " lanczos_tol=" << formatDouble(opt.eigen.tolerance)
-           << " lanczos_restarts=" << opt.eigen.maxRestarts
-           << " memory_limit_mb=" << formatDouble(limit / (1024.0 * 1024.0))
+           << " diagonal_floor=" << formatDouble(fx.diagonalFloor);
+    if (perturbative) {
+      record << " mode=perturbative inventory_sha256="
+             << sha256File(*opt.inventoryPath)
+             << " prescription=" << ordering->prescription
+             << " iterated=" << ordering->iterated << " w1=" << ordering->w1
+             << " w2=" << ordering->w2 << " 4nf=" << ordering->fourNf
+             << " iteration=" << ordering->iteration
+             << " ordering=" << ordering->compact() << " pt_solver="
+             << (opt.ptOptions.solver == PerturbationSolver::ConjugateGradient
+                     ? "cg"
+                     : "dense")
+             << " pt_cg_tol=" << formatDouble(opt.ptOptions.cgTolerance)
+             << " pt_cg_max_iterations=" << opt.ptOptions.cgMaxIterations;
+    } else {
+      record << " solver="
+             << (opt.eigen.solver == EigenSolver::Lanczos ? "lanczos" : "dense")
+             << " lanczos_tol=" << formatDouble(opt.eigen.tolerance)
+             << " lanczos_restarts=" << opt.eigen.maxRestarts;
+    }
+    record << " memory_limit_mb=" << formatDouble(limit / (1024.0 * 1024.0))
            << " nn_table_sha256=" << (nn ? nn->sha256 : "-")
            << " nn_preset=" << (nn && !nn->preset.empty() ? nn->preset : "-")
            << " nn_order=" << (nn ? nn->order : 0) << " physconst=";

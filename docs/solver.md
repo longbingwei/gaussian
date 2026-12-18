@@ -353,6 +353,19 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   path; `TestPpiH0`. R42 also fixed the tensor transition width convention
   (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
   tests; width discriminator added).
+- P6c-3: perturbative CLI/CSV/record (O33): `readOperatorInventory`
+  (`gausscode operator inventory v1` text format, relative NN-table paths
+  read with `readNNTable`, ordering defaults and validation),
+  `OrderingSummary`/`orderingSummary` (record/CSV ordering fields),
+  `PerturbativeRow`/`perturbativeCsvHeader`/`writePerturbativeLevels`
+  (25-column CSV with E0/E1/W2/direct/iterated/cumulative and radius
+  corrections), CLI `--inventory` and job key `inventory` triggering the
+  explicit-sector driver, `--pt-solver dense|cg`, `--pt-cg-tol`,
+  `--pt-cg-max-iterations` (job keys `pt_solver`, `pt_cg_tol`,
+  `pt_cg_max_iterations`), and run-record fields `mode=perturbative`,
+  `inventory_sha256`, `prescription`, `iterated`, `w1`, `w2`, `4nf`,
+  `iteration`; `TestCli` P6c-3 coverage (SU4 job+CG triton/alpha pins,
+  W2 placement, PPI triton pins, errors).
 
 ### Sources and conjugate-gradient solver (P6b)
 
@@ -504,7 +517,7 @@ P6c); `Perturbation.h` gains the observable helpers:
   `oneBodyChargeRadius` with the linearized correction
   `delta r_ch = (r_pp / r_ch) delta r_pp`; field amplitudes are X/R units
   scaled by `rangeFm^2`. `perturbSector(spec)` is build + solve.
-- Regression table (`TestPerturbativeLevels`, 28th default test, ~6 s):
+- Regression table (`TestPerturbativeLevels`, 28th default test, ~5 s):
   trap-0 two-shape rows with unfitted demonstration couplings; these are
   regression pins only, not converged physics numbers. Full-strength W1 =
   static OPE (Lambda 600 MeV, power 2) + two-derivative contacts with
@@ -609,7 +622,7 @@ ordering data model (O33):
   LO blocks), H0 3NF/4NF and perturbative model 4NF (need the SU(4)
   many-body path / a many-body source), 3P0 contacts (need L=1), and terms
   without an attached table.
-- Gates in `TestOperatorInventory` (29th default test, ~1.5 s):
+- Gates in `TestOperatorInventory` (29th default test, ~1.2 s):
   conversions including the numerical separable-table/contact anchor; the
   SU(4)-study inventory reproduces the R39/R40 triton and alpha regression
   rows through `sectorSpecFromInventory` (5 groups; E0/E1/E2 and radii
@@ -656,7 +669,7 @@ ordering data model (O33):
   3/4, kappa, strength and order+1; FittedShift of NNSinglet/NNTriplet
   becomes a W1/W2 pair group on the shift's attached unit separable table;
   perturbative model 4NF, many-body shifts and 3P0 remain rejected).
-- `TestPpiH0` (30th default test, ~1.6 s): momentum-table L=0/L=2 kernels
+- `TestPpiH0` (30th default test, ~1.8 s): momentum-table L=0/L=2 kernels
   against the analytic separable matrices for independent singlet/triplet
   strengths and ranges (L0 8e-16, L2 7e-10 on glTailGrid(64,32,8); A=4 L2
   2e-10; A=2 L2 zero; l>0 reject); equal-strength SU(4) limits vs
@@ -678,6 +691,77 @@ ordering data model (O33):
   split tensor_ope -0.320989, SD -0.000112, cross 0.011900; discriminator
   -18.498880 vs -0.321656). With the fix the full-strength rows are weakly
   perturbative and the E(x) series settles out to radius 0.8.
+
+### Perturbative CLI, CSV and run record (P6c-3)
+
+- `OperatorInventory::readOperatorInventory(path)` reads the text
+  inventory format documented in `OperatorInventory.h`:
+  `gausscode operator inventory v1` header; one
+  `prescription = su4-study|ppi-inspired` line; one `term` line per
+  operator with whitespace-separated `key=value` fields (`label`, `kind`,
+  `channel`, `order`, `placement=auto|H0|W1|W2`, `fitted`, `strength`,
+  `range_fm`, `kappa_fm2`, `regulator`, `source`, `shifts`, `table`).
+  Kind names are the enum names (or lowercase kebab aliases); table paths
+  are resolved relative to the inventory file and loaded with
+  `readNNTable`; duplicate fields, unknown keys and malformed values
+  throw; the reader applies ordering defaults and validates the
+  inventory. `OrderingSummary` / `orderingSummary` expose the canonical
+  record fields separately (`prescription`, `iterated`, `w1`, `w2`,
+  `fourNf`, `iteration`) for the run record and CSV; `str()` returns the
+  semicolon-separated canonical line (`orderingRecord` uses it) and
+  `compact()` the token-safe no-space form for the record's `ordering=`
+  field.
+- CLI: `--inventory FILE` (job key `inventory`) selects the
+  explicit-sector perturbation driver on `triton`/`alpha`. The fixture
+  supplies the spin-local X/R basis, its `directions` block (L=2) and an
+  explicit L=0 sector via `--sector` or the fixture `sector` line;
+  `--levels` must be 1; `--nn-table` and the Lanczos eigensolver are
+  rejected; every trap in `--omega0` (or fixture traps) produces one row.
+  For SU(4)-study the fixture spin-local force strength/range and terms
+  must match the inventory; for PPI-inspired the CLI builds the
+  zero-strength spin-local basis-scale force from the fixture range and
+  its many-body terms, taking the NN force from the separable
+  `NNSinglet`/`NNTriplet` terms. `sectorSpecFromInventory` errors
+  (perturbative model 4NF, 3P0, table-less terms, many-body mismatches)
+  remain fatal. Reduced-solver flags/job keys: `--pt-solver dense|cg`
+  (`pt_solver`), `--pt-cg-tol T` (`pt_cg_tol`), and
+  `--pt-cg-max-iterations N` (`pt_cg_max_iterations`); the driver
+  overlap tolerance is also the perturbation `ptOptions.overlapTolerance`.
+- CSV (`Csv.h/.cpp`): `PerturbativeRow`, `perturbativeCsvHeader()` and
+  `writePerturbativeLevels()` write 25 CRLF columns:
+  `system,channel,h0_mev,index,shapes,reference_rank,total_rank,
+  response_dimension,e0_mev,e1_mev,e2_direct_mev,e2_iter_mev,e2_mev,
+  cumulative_mev,matter_radius_fm,delta_matter_radius_fm,
+  point_proton_radius_fm,delta_point_proton_radius_fm,charge_radius_fm,
+  delta_charge_radius_fm,has_w2,w2_deferred_terms,prescription,four_nf,
+  iteration`. Optional proton/charge fields are empty when the sector has
+  no physical proton content; energies are separate through E2.
+- Run record: `mode=perturbative inventory_sha256=<sha256 of the
+  inventory file> prescription=... iterated=... w1=... w2=... 4nf=...
+  iteration=... ordering=<OrderingSummary::compact()> pt_solver=...
+  pt_cg_tol=... pt_cg_max_iterations=...` plus the standard
+  basis/force hashes, traps, levels, sector, tolerance, constants, memory
+  limit, job source and status. `ordering=` is the full canonical record
+  string in token-safe form (semicolon separators, no spaces), while the
+  separate ordering fields identify every iterated H0 term and the 4NF
+  placement directly; an iterated 4NF appears in `iterated=` and
+  `4nf=H0`, while a W2 term makes `iteration=W1+W2`.
+- `TestCli` P6c-3 coverage (temporary fixtures/inventories/tables,
+  cleaned up): SU4-study inventory through a job file (`pt_solver=cg`,
+  `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`) reproduces the triton
+  pins (-5.137711/3.577105/-0.970023 MeV and radii) and alpha pins
+  (-16.611703/7.177907/-2.150025 MeV and radii) with all 25 columns and
+  record ordering fields (including `ordering=`); explicit W2 placement
+  of `c2s` gives
+  `W1+W2`, `has_w2=true` and `e2 = e2_direct + e2_iter`; PPI-inspired
+  inventory (separable H0 -17/-9 MeV, 3NF -5 MeV, iterated 4NF, W1 OPE +
+  contacts + singlet shift, fixture spin-local strength ignored for PPI)
+  reproduces the R42 triton pins (-1.498567/5.599964/-1.606509 MeV,
+  r_m 1.86052 +0.019945, r_pp 1.93765 +0.025285, r_ch 2.06483 +0.023727
+  fm) and PPI record (`iterated=3nf(LO),4nf(NLO),nn-lo-singlet(LO),
+  nn-lo-triplet(LO)`, `4nf=H0`, W1 six terms); error paths cover
+  non-L=0/missing sectors, wrong system, levels > 1, `--nn-table` with
+  `--inventory`, and malformed inventory text.
 
 ### Radii
 
@@ -721,14 +805,14 @@ ordering data model (O33):
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
 | `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1 explicit-sector perturbation driver: operator groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
-| `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a operator inventory: ordering defaults/validation, record, C0/projector conversions, driver spec translation |
+| `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
 | `inc/gausscode/Hash.h`, `src/Hash.cpp` | SHA-256 strings/files |
-| `inc/gausscode/Csv.h`, `src/Csv.cpp` | level CSV formatting (same columns as legacy CLI, CRLF) |
+| `inc/gausscode/Csv.h`, `src/Csv.cpp` | level CSV and P6c-3 perturbative CSV formatting (CRLF) |
 | `inc/gausscode/Observables.h` | one-body charge radius conversion |
-| `app/Gausscode.cpp` | CLI parsing/flags/job mode, dispatch, record/CSV/profile |
+| `app/Gausscode.cpp` | CLI parsing/flags/job mode, perturbative inventory dispatch, record/CSV/profile |
 | `tools/ExportNN.cpp` | standalone fdv2/nn2b table exporter (built with fdv2 compiler) |
 
 The kernel source moved to the new tree at `cpp/src/GaussianKernel.cpp`;
@@ -760,7 +844,12 @@ its two callers are `gausscode::runKernel` and the legacy Python
    (with trapped alpha reference and S/P channels), `solveA6` ([42]
    sector) fill `LevelRow`s; `writeLevels` writes the CSV and the run
    record carries basis/force hashes, traps, constants, solver settings,
-   NN provenance and status.
+   NN provenance and status. With `--inventory` (job key `inventory`) the
+   triton/alpha path reads the operator inventory, builds
+   `PerturbativeSectorSpec` through `sectorSpecFromInventory`, solves
+   `buildPerturbativeSystem`/`solvePerturbativeSystem` per trap, writes
+   `PerturbativeRow`s through `writePerturbativeLevels` and records the
+   `mode=perturbative` ordering fields.
 
 ## 5. Basis and fixtures
 
@@ -798,6 +887,7 @@ theory note; the native solver replays their frozen arrays.
 | Numerical Taylor expansion gates (R38) | `Taylor.*`, `Perturbation.*` (`retainedModelSample`) | `TestTaylor` |
 | Explicit-sector perturbation driver / first-order radii (P6c-1) | `PerturbativeSector.*`, `Perturbation.*` (`firstOrderObservable`), `ExplicitSpin.*`, `ExplicitMomentum.*`, `ExplicitTensor.*` | `TestPerturbativeLevels` |
 | Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
+| Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/Gausscode.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -807,7 +897,7 @@ theory note; the native solver replays their frozen arrays.
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
 reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 26/26
+the default/heavy a6 scan rows). The default CTest set passes 30/30
 (with fdv2 options) and the heavy label passes; details, fixture
 protocol and test-by-test coverage are in `testing.md`.
 
@@ -947,7 +1037,7 @@ kernel; see `testing.md` for the full host/settings table:
 | a6 default dense Ritz (`dsyevr` subset) | 64 ms (was 2.20 s) |
 | a6 default Lanczos (retuned) | 726 products, 27 restarts, 222 ms (slower than dense) |
 | one b=3 many-body term on a6 default | ~8 s (was 50 s, tiled OpenMP) |
-| native default CTest (30 tests with fdv2) | ~65 s |
+| native default CTest (30 tests with fdv2) | ~60 s |
 | native replay peak RSS deuteron/triton/alpha/n-alpha/a6/spin-local | 9 / 30 / 116 / 319 / 774 / 291–425 MB |
 
 The default a6 memory estimate is 690.5 MB against 791 MB peak RSS.
@@ -1041,3 +1131,19 @@ reduction are described in `kernels.md`.
     H0 and OPE/contact terms in W1/W2; PPI-inspired counting, many-body
     H0/4NF terms and 3P0 contacts are rejected until P6c-2b provides the
     separable pair path, L=2 diagonal LO blocks and many-body sources.
+18. P6c-3: perturbative runs are selected by `--inventory FILE` (job key
+    `inventory`) on triton/alpha with an explicit L=0 sector and
+    `levels = 1`; the inventory file is `gausscode operator inventory v1`
+    (relative table paths resolve against the inventory directory,
+    ordering defaults and validation run on read). PPI runs take the X/R
+    basis scale and many-body terms from the spin-local fixture and
+    replace its strength/spin by the separable H0 terms; SU4 runs require
+    the fixture force to match `NNCommon`. `--pt-solver dense|cg`,
+    `--pt-cg-tol`, `--pt-cg-max-iterations` select the reduced solver.
+    The 25-column perturbative CSV reports separate E0/E1/E2 direct/
+    iterated/cumulative energies and radius corrections; the run record
+    adds `mode=perturbative`, `inventory_sha256`, `prescription`,
+    `iterated`, `w1`, `w2`, `4nf`, `iteration`, the compact canonical
+    `ordering=` string and reduced-solver settings so iterated terms
+    (including an iterated 4NF) are identified. Model 4NF in W1/W2, 3P0 contacts and many-body shifts
+    remain rejected (O33).

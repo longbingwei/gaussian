@@ -57,4 +57,36 @@ void writeLevels(std::ostream &stream, const std::vector<LevelRow> &levels,
   }
 }
 
+std::string perturbativeCsvHeader() {
+  return "system,channel,h0_mev,index,shapes,reference_rank,total_rank,"
+         "response_dimension,e0_mev,e1_mev,e2_direct_mev,e2_iter_mev,e2_mev,"
+         "cumulative_mev,matter_radius_fm,delta_matter_radius_fm,"
+         "point_proton_radius_fm,delta_point_proton_radius_fm,"
+         "charge_radius_fm,delta_charge_radius_fm,has_w2,w2_deferred_terms,"
+         "prescription,four_nf,iteration";
+}
+
+void writePerturbativeLevels(std::ostream &stream,
+                             const std::vector<PerturbativeRow> &rows) {
+  stream << perturbativeCsvHeader() << "\r\n";
+  for (const PerturbativeRow &row : rows) {
+    stream << row.system << ',' << row.channel << ',' << formatDouble(row.h0Mev)
+           << ',' << row.index << ',' << row.shapes << ',' << row.referenceRank
+           << ',' << row.totalRank << ',' << row.responseDimension << ','
+           << formatDouble(row.e0Mev) << ',' << formatDouble(row.e1Mev) << ','
+           << formatDouble(row.e2DirectMev) << ','
+           << formatDouble(row.e2IterMev) << ',' << formatDouble(row.e2Mev)
+           << ',' << formatDouble(row.cumulativeMev) << ','
+           << formatDouble(row.matterRadiusFm) << ','
+           << formatDouble(row.deltaMatterRadiusFm) << ','
+           << optionalDouble(row.pointProtonRadiusFm) << ','
+           << optionalDouble(row.deltaPointProtonRadiusFm) << ','
+           << optionalDouble(row.chargeRadiusFm) << ','
+           << optionalDouble(row.deltaChargeRadiusFm) << ','
+           << (row.hasW2 ? "true" : "false") << ',' << row.w2DeferredTerms
+           << ',' << row.prescription << ',' << row.fourNf << ','
+           << row.iteration << "\r\n";
+  }
+}
+
 } // namespace gausscode

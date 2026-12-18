@@ -4,7 +4,11 @@
 #include "gausscode/OperatorInventory.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -347,7 +351,19 @@ bool isIterated(const InventoryTerm &term) {
   return term.placement && *term.placement == InventoryPlacement::H0;
 }
 
-std::string orderingRecord(const OperatorInventory &inventory) {
+std::string OrderingSummary::str() const {
+  return "prescription=" + prescription + "; iterated=" + iterated +
+         "; w1=" + w1 + "; w2=" + w2 + "; 4nf=" + fourNf +
+         "; iteration=" + iteration;
+}
+
+std::string OrderingSummary::compact() const {
+  return "prescription=" + prescription + ";iterated=" + iterated +
+         ";w1=" + w1 + ";w2=" + w2 + ";4nf=" + fourNf +
+         ";iteration=" + iteration;
+}
+
+OrderingSummary orderingSummary(const OperatorInventory &inventory) {
   validateInventory(inventory);
   auto list = [&](InventoryPlacement placement) {
     std::vector<std::string> entries;
@@ -362,19 +378,253 @@ std::string orderingRecord(const OperatorInventory &inventory) {
       text += "," + entries[i];
     return text;
   };
-  std::string four = "none";
+  OrderingSummary out;
+  out.prescription = prescriptionName(inventory.prescription);
+  out.iterated = list(InventoryPlacement::H0);
+  out.w1 = list(InventoryPlacement::W1);
+  out.w2 = list(InventoryPlacement::W2);
+  out.fourNf = "none";
   bool haveW2 = false;
   for (const InventoryTerm &term : inventory.terms) {
     if (term.kind == InventoryKind::Model4NF)
-      four = placementName(*term.placement);
+      out.fourNf = placementName(*term.placement);
     if (term.placement == InventoryPlacement::W2)
       haveW2 = true;
   }
-  return "prescription=" + prescriptionName(inventory.prescription) +
-         "; iterated=" + list(InventoryPlacement::H0) +
-         "; w1=" + list(InventoryPlacement::W1) +
-         "; w2=" + list(InventoryPlacement::W2) + "; 4nf=" + four +
-         "; iteration=" + (haveW2 ? "W1+W2" : "W1-only");
+  out.iteration = haveW2 ? "W1+W2" : "W1-only";
+  return out;
+}
+
+std::string orderingRecord(const OperatorInventory &inventory) {
+  return orderingSummary(inventory).str();
+}
+
+namespace {
+
+constexpr const char *kInventoryHeader = "gausscode operator inventory v1";
+
+std::string trim(const std::string &s) {
+  size_t b = 0, e = s.size();
+  while (b < e && std::isspace(static_cast<unsigned char>(s[b])))
+    ++b;
+  while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1])))
+    --e;
+  return s.substr(b, e - b);
+}
+
+std::vector<std::string> splitWords(const std::string &s) {
+  std::istringstream in(s);
+  std::vector<std::string> out;
+  std::string word;
+  while (in >> word)
+    out.push_back(word);
+  return out;
+}
+
+int parseStrictInt(const std::string &s, const std::string &where) {
+  size_t used = 0;
+  int v = 0;
+  try {
+    v = std::stoi(s, &used);
+  } catch (const std::exception &) {
+    throw std::runtime_error(where + ": expected an integer, got '" + s + "'");
+  }
+  if (used != s.size())
+    throw std::runtime_error(where + ": expected an integer, got '" + s + "'");
+  return v;
+}
+
+double parseStrictDouble(const std::string &s, const std::string &where) {
+  size_t used = 0;
+  double v = 0.0;
+  try {
+    v = std::stod(s, &used);
+  } catch (const std::exception &) {
+    throw std::runtime_error(where + ": expected a number, got '" + s + "'");
+  }
+  if (used != s.size())
+    throw std::runtime_error(where + ": expected a number, got '" + s + "'");
+  return v;
+}
+
+InventoryKind parseInventoryKind(const std::string &s,
+                                 const std::string &where) {
+  if (s == "NNCommon" || s == "nn-common")
+    return InventoryKind::NNCommon;
+  if (s == "NNSinglet" || s == "nn-singlet")
+    return InventoryKind::NNSinglet;
+  if (s == "NNTriplet" || s == "nn-triplet")
+    return InventoryKind::NNTriplet;
+  if (s == "Scalar3NF" || s == "scalar-3nf")
+    return InventoryKind::Scalar3NF;
+  if (s == "Model4NF" || s == "model-4nf")
+    return InventoryKind::Model4NF;
+  if (s == "OPE" || s == "ope")
+    return InventoryKind::OPE;
+  if (s == "DerivativeContact" || s == "derivative-contact")
+    return InventoryKind::DerivativeContact;
+  if (s == "FittedShift" || s == "fitted-shift")
+    return InventoryKind::FittedShift;
+  throw std::runtime_error(where + ": unknown inventory kind '" + s + "'");
+}
+
+std::optional<InventoryPlacement> parsePlacement(const std::string &s,
+                                                 const std::string &where) {
+  if (s == "auto")
+    return std::nullopt;
+  std::string upper = s;
+  std::transform(upper.begin(), upper.end(), upper.begin(),
+                 [](unsigned char c) { return (char)std::toupper(c); });
+  if (upper == "H0")
+    return InventoryPlacement::H0;
+  if (upper == "W1")
+    return InventoryPlacement::W1;
+  if (upper == "W2")
+    return InventoryPlacement::W2;
+  throw std::runtime_error(where + ": unknown placement '" + s +
+                           "' (use auto, H0, W1 or W2)");
+}
+
+bool parseBool(const std::string &s, const std::string &where) {
+  std::string lower = s;
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return (char)std::tolower(c); });
+  if (lower == "true" || lower == "yes" || lower == "on" || lower == "1")
+    return true;
+  if (lower == "false" || lower == "no" || lower == "off" || lower == "0")
+    return false;
+  throw std::runtime_error(where + ": expected a boolean, got '" + s + "'");
+}
+
+OrderingPrescription parsePrescription(const std::string &s,
+                                       const std::string &where) {
+  if (s == "su4-study" || s == "SU4Study")
+    return OrderingPrescription::SU4Study;
+  if (s == "ppi-inspired" || s == "PPIInspired")
+    return OrderingPrescription::PPIInspired;
+  throw std::runtime_error(where + ": unknown prescription '" + s +
+                           "' (use su4-study or ppi-inspired)");
+}
+
+} // namespace
+
+OperatorInventory readOperatorInventory(const std::string &path) {
+  std::ifstream in(path);
+  if (!in)
+    throw std::runtime_error("readOperatorInventory: cannot open inventory '" +
+                             path + "'");
+  const std::filesystem::path base = std::filesystem::path(path).parent_path();
+  OperatorInventory inv;
+  bool haveHeader = false, havePrescription = false;
+  int lineNo = 0;
+  std::string line;
+  while (std::getline(in, line)) {
+    ++lineNo;
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    const size_t hash = line.find('#');
+    if (hash != std::string::npos)
+      line.erase(hash);
+    line = trim(line);
+    if (line.empty())
+      continue;
+    const std::string where =
+        "readOperatorInventory: " + path + ":" + std::to_string(lineNo);
+    if (!haveHeader) {
+      if (line != kInventoryHeader)
+        throw std::runtime_error(where + ": expected header '" +
+                                 kInventoryHeader + "', got '" + line + "'");
+      haveHeader = true;
+      continue;
+    }
+    const std::vector<std::string> words = splitWords(line);
+    if (!words.empty() && words[0] == "term") {
+      InventoryTerm term;
+      bool haveLabel = false, haveKind = false;
+      std::vector<std::string> seenKeys;
+      for (size_t i = 1; i < words.size(); ++i) {
+        const std::string &token = words[i];
+        const size_t eq = token.find('=');
+        if (eq == std::string::npos || eq == 0 || eq + 1 >= token.size())
+          throw std::runtime_error(where +
+                                   ": term field expects key=value, "
+                                   "got '" +
+                                   token + "'");
+        const std::string key = token.substr(0, eq);
+        const std::string val = token.substr(eq + 1);
+        if (std::find(seenKeys.begin(), seenKeys.end(), key) != seenKeys.end())
+          throw std::runtime_error(where + ": duplicate term field '" + key +
+                                   "'");
+        seenKeys.push_back(key);
+        if (key == "label") {
+          term.label = val;
+          haveLabel = true;
+        } else if (key == "kind") {
+          term.kind = parseInventoryKind(val, where);
+          haveKind = true;
+        } else if (key == "channel") {
+          term.channel = val == "-" ? std::string() : val;
+        } else if (key == "order") {
+          term.order = parseStrictInt(val, where);
+        } else if (key == "placement") {
+          term.placement = parsePlacement(val, where);
+        } else if (key == "fitted") {
+          term.fitted = parseBool(val, where);
+        } else if (key == "strength") {
+          term.strength = parseStrictDouble(val, where);
+        } else if (key == "range_fm") {
+          term.rangeFm = parseStrictDouble(val, where);
+        } else if (key == "kappa_fm2") {
+          term.kappaFm2 = parseStrictDouble(val, where);
+        } else if (key == "regulator") {
+          term.regulator = val;
+        } else if (key == "source") {
+          term.source = val;
+        } else if (key == "shifts") {
+          term.shifts = val == "-" ? std::string() : val;
+        } else if (key == "table") {
+          const std::filesystem::path tablePath =
+              std::filesystem::path(val).is_absolute()
+                  ? std::filesystem::path(val)
+                  : base / val;
+          auto table =
+              std::make_shared<NNTable>(readNNTable(tablePath.string()));
+          term.table = std::move(table);
+        } else {
+          throw std::runtime_error(where + ": unknown term field '" + key +
+                                   "'");
+        }
+      }
+      if (!haveLabel || !haveKind)
+        throw std::runtime_error(where +
+                                 ": term needs label=... and kind=... fields");
+      inv.terms.push_back(std::move(term));
+    } else {
+      const size_t eq = line.find('=');
+      if (eq == std::string::npos)
+        throw std::runtime_error(where + ": expected key = value or term line");
+      const std::string key = trim(line.substr(0, eq));
+      const std::string val = trim(line.substr(eq + 1));
+      if (key == "prescription") {
+        if (havePrescription)
+          throw std::runtime_error(where + ": duplicate prescription line");
+        inv.prescription = parsePrescription(val, where);
+        havePrescription = true;
+      } else {
+        throw std::runtime_error(where + ": unknown inventory key '" + key +
+                                 "'");
+      }
+    }
+  }
+  if (!haveHeader)
+    throw std::runtime_error("readOperatorInventory: missing header '" +
+                             std::string(kInventoryHeader) + "' in " + path);
+  if (!havePrescription)
+    throw std::runtime_error("readOperatorInventory: missing prescription in " +
+                             path);
+  applyOrdering(inv);
+  validateInventory(inv);
+  return inv;
 }
 
 SingletTripletStrengths singletTripletFromSpin(double cSpinIndependent,

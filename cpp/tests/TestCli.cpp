@@ -15,8 +15,13 @@
 #include <utility>
 #include <vector>
 
+#include <unistd.h>
+
 #include "gausscode/Csv.h"
+#include "gausscode/EftOperators.h"
 #include "gausscode/Fixture.h"
+#include "gausscode/Momentum.h"
+#include "gausscode/OperatorInventory.h"
 
 using namespace gausscode;
 namespace fs = std::filesystem;
@@ -198,6 +203,102 @@ void checkReferenceRows(const fs::path &fixture,
   }
 }
 
+std::string readFirstLine(const fs::path &path) {
+  std::ifstream in(path);
+  std::string line;
+  std::getline(in, line);
+  return line;
+}
+
+void writeFile(const fs::path &path, const std::string &text) {
+  std::ofstream out(path);
+  out << text;
+}
+
+void writeTritonExplicitFixture(const fs::path &path, double rangeFm,
+                                double strengthMev, double spinMev,
+                                bool withManyBodyTerms) {
+  std::ostringstream out;
+  out << "# fewbody-cg basis fixture v4\n"
+      << "system triton\n"
+      << "A 3\n"
+      << "channel 0\n"
+      << "sector 0 1 1 1 1\n"
+      << "force spin-local " << formatDouble(rangeFm) << " "
+      << formatDouble(strengthMev) << " " << formatDouble(spinMev) << "\n"
+      << "kernel_force spin-local " << formatDouble(rangeFm) << " "
+      << formatDouble(strengthMev) << " " << formatDouble(spinMev) << "\n"
+      << "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+         "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+         "r2_neutron=-0.1155\n"
+      << "overlap_tolerance 1e-8\ndiagonal_floor 0.0\n"
+      << "traps 0.0\nlevels 1\nshapes 2\n"
+      << "widths\n"
+      << "1.1 0.4 0.4 0.9\n"
+      << "0.7 -0.25 -0.25 1.3\n"
+      << "directions\n"
+      << "1.0 0.0\n"
+      << "0.6 0.8\n";
+  if (withManyBodyTerms)
+    out << "term 3 2.0 -5.0 1\n"
+        << "term 4 1.5 2.0 2\n";
+  writeFile(path, out.str());
+}
+
+void writeAlphaExplicitFixture(const fs::path &path, double rangeFm,
+                               double strengthMev) {
+  std::ostringstream out;
+  out << "# fewbody-cg basis fixture v4\n"
+      << "system alpha\n"
+      << "A 4\n"
+      << "channel 0\n"
+      << "sector 0 0 0 0 1\n"
+      << "force spin-local " << formatDouble(rangeFm) << " "
+      << formatDouble(strengthMev) << " 0.0\n"
+      << "kernel_force spin-local " << formatDouble(rangeFm) << " "
+      << formatDouble(strengthMev) << " 0.0\n"
+      << "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+         "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+         "r2_neutron=-0.1155\n"
+      << "overlap_tolerance 1e-8\ndiagonal_floor 0.0\n"
+      << "traps 0.0\nlevels 1\nshapes 2\n"
+      << "widths\n"
+      << "0.9 0.25 0.1 0.25 1.1 0.15 0.1 0.15 0.8\n"
+      << "0.6 -0.15 0.05 -0.15 1.3 0.1 0.05 0.1 1.0\n"
+      << "directions\n"
+      << "1.0 0.0 0.0\n"
+      << "0.0 1.0 0.0\n";
+  writeFile(path, out.str());
+}
+
+void writeAnalyticTables(const fs::path &dir, int n, int nTail) {
+  const EftRegulator reg{600.0, 2, 197.3269804};
+  const RadialGrid grid = glTailGrid(n, nTail, reg.lambdaFm());
+  // The inventory OPE-central operator uses only 1S0/3S1; clear the
+  // SD/DS/D3D1 projection blocks so the table file carries only the
+  // required Hermitian blocks.
+  NNTable opeCentral =
+      eftOpeTable(grid, EftOpeConstants{}, reg, EftOpePart::Central, 12);
+  opeCentral.sd.clear();
+  opeCentral.ds.clear();
+  opeCentral.d3d1.clear();
+  writeNNTable((dir / "ope_central.txt").string(), opeCentral);
+  writeNNTable(
+      (dir / "ope_tensor.txt").string(),
+      eftOpeTable(grid, EftOpeConstants{}, reg, EftOpePart::Tensor, 12));
+  const EftContactCoefficients unitS{1.0, 0.0, 0.0, 0.0};
+  const EftContactCoefficients unitT{0.0, 1.0, 0.0, 0.0};
+  const EftContactCoefficients unitSD{0.0, 0.0, 0.0, 1.0};
+  writeNNTable((dir / "unit_s.txt").string(),
+               eftContactTable(grid, unitS, reg));
+  writeNNTable((dir / "unit_t.txt").string(),
+               eftContactTable(grid, unitT, reg));
+  writeNNTable((dir / "unit_sd.txt").string(),
+               eftContactTable(grid, unitSD, reg));
+  writeNNTable((dir / "separable_unit.txt").string(),
+               separableTable(grid, 1.0, 1.77479439));
+}
+
 } // namespace
 
 int main() {
@@ -281,6 +382,362 @@ int main() {
       CHECK(line.find(" nn_preset=mmwly_600 nn_order=0 ") != std::string::npos);
       fs::remove(rec);
     }
+  }
+
+  // P6c-3 perturbative CLI: inventory file, perturbative CSV columns and
+  // ordering/iterated-term record fields. The SU(4)-study inventory uses
+  // the R39/R42 regression fixtures and pins; the PPI-inspired inventory
+  // (with iterated 4NF and a singlet separable shift in W1) reproduces the
+  // TestPpiH0 driver numbers. The SU(4) run goes through a job file with
+  // the conjugate-gradient reduced solver; an explicit W2 placement checks
+  // the W1+W2 record and CSV fields.
+  {
+    const fs::path dir =
+        fs::temp_directory_path() /
+        ("gausscode_cli_perturbative_" + std::to_string((long long)getpid()));
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const std::string gaussReg = "gaussian2:Lambda=600MeV";
+    const std::string physconstFoo = "# fewbody-cg basis fixture v4\n";
+
+    // --- SU(4)-study inventory with OPE + derivative contacts in W1 ---
+    writeAnalyticTables(dir, 16, 8);
+    const fs::path su4Fixture = dir / "triton_su4.txt";
+    writeTritonExplicitFixture(su4Fixture, 2.06472, -33.801424, 0.0, false);
+    const std::string su4Inv =
+        std::string("gausscode operator inventory v1\n") +
+        "prescription = su4-study\n" +
+        "term label=nn-common kind=NNCommon order=0 strength=-33.801424 "
+        "range_fm=2.06472 fitted=yes regulator=none source=default-local\n" +
+        "term label=ope-central kind=OPE channel=central order=0 strength=1.0 "
+        "regulator=" +
+        gaussReg +
+        " source=analytic-ope "
+        "table=ope_central.txt\n" +
+        "term label=ope-tensor kind=OPE channel=tensor order=0 strength=1.0 "
+        "regulator=" +
+        gaussReg +
+        " source=analytic-ope "
+        "table=ope_tensor.txt\n" +
+        "term label=c2s kind=DerivativeContact channel=1S0 order=1 "
+        "strength=-0.5 regulator=" +
+        gaussReg +
+        " source=analytic-contacts "
+        "table=unit_s.txt\n" +
+        "term label=c2t kind=DerivativeContact channel=3S1 order=1 "
+        "strength=-0.5 regulator=" +
+        gaussReg +
+        " source=analytic-contacts "
+        "table=unit_t.txt\n" +
+        "term label=c2sd kind=DerivativeContact channel=SD order=1 "
+        "strength=0.3 regulator=" +
+        gaussReg +
+        " source=analytic-contacts "
+        "table=unit_sd.txt\n";
+    const fs::path su4Inventory = dir / "su4.inv";
+    writeFile(su4Inventory, su4Inv);
+    {
+      const fs::path job = dir / "su4.job";
+      const fs::path csv = dir / "su4.csv";
+      const fs::path rec = dir / "su4.record";
+      std::ostringstream jt;
+      jt << "system = triton\n"
+         << "basis = " << su4Fixture.string() << "\n"
+         << "inventory = " << su4Inventory.string() << "\n"
+         << "sector = 0,1,1,1,1\n"
+         << "omega0 = 0.0\n"
+         << "csv = " << csv.string() << "\n"
+         << "record = " << rec.string() << "\n"
+         << "pt_solver = cg\n"
+         << "pt_cg_tol = 1e-11\n"
+         << "pt_cg_max_iterations = 200\n";
+      writeFile(job, jt.str());
+      const std::string cmd = std::string("\"") + GAUSSCODE_BINARY +
+                              "\" job \"" + job.string() + "\" " + quiet;
+      CHECK(std::system(cmd.c_str()) == 0);
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2);
+      if (rows.size() == 2) {
+        CHECK(rows[0].size() == 25);
+        CHECK(rows[0][0] == "system" && rows[0][4 + 1] == "reference_rank" &&
+              rows[0][12] == "e2_mev" && rows[0][22] == "prescription" &&
+              rows[0][24] == "iteration");
+        if (rows[0].size() == 25 && rows[1].size() == 25) {
+          const auto &r = rows[1];
+          CHECK(r[0] == "triton");
+          CHECK(r[1].find("A=3 L=0") != std::string::npos);
+          CHECK_CLOSE(std::stod(r[2]), 0.0, 1e-14);
+          CHECK(std::stoi(r[3]) == 0);
+          CHECK(std::stoi(r[4]) == 2);
+          CHECK(std::stoi(r[5]) > 0);
+          CHECK(std::stoi(r[6]) >= std::stoi(r[5]));
+          CHECK(std::stoi(r[7]) == std::stoi(r[6]) - 1);
+          CHECK_CLOSE(std::stod(r[8]), -5.137711, 2e-5 * 5.137711);
+          CHECK_CLOSE(std::stod(r[9]), 3.577105, 2e-5 * 3.577105);
+          CHECK_CLOSE(std::stod(r[10]), 0.0, 1e-10);
+          CHECK_CLOSE(std::stod(r[11]), -0.970023, 2e-5 * 0.970023);
+          CHECK_CLOSE(std::stod(r[12]), -0.970023, 2e-5 * 0.970023);
+          CHECK_CLOSE(std::stod(r[13]), -5.137711 + 3.577105 - 0.970023,
+                      2e-5 * 5.137711);
+          CHECK_CLOSE(std::stod(r[14]), 2.14446, 2e-5 * 2.14446);
+          CHECK_CLOSE(std::stod(r[15]), 0.013336, 2e-5);
+          CHECK_CLOSE(std::stod(r[16]), 2.14446, 2e-5 * 2.14446);
+          CHECK_CLOSE(std::stod(r[17]), 0.013336, 2e-5);
+          CHECK_CLOSE(std::stod(r[18]), 2.26003, 2e-5 * 2.26003);
+          CHECK_CLOSE(std::stod(r[19]), 0.012654, 2e-5);
+          CHECK(r[20] == "false");
+          CHECK(std::stoi(r[21]) == 0);
+          CHECK(r[22] == "su4-study");
+          CHECK(r[23] == "none");
+          CHECK(r[24] == "W1-only");
+        }
+      }
+      const std::string rline = readFirstLine(rec);
+      CHECK(rline.find(" mode=perturbative ") != std::string::npos);
+      CHECK(rline.find(" inventory_sha256=") != std::string::npos);
+      CHECK(rline.find(" prescription=su4-study ") != std::string::npos);
+      CHECK(rline.find(" iterated=nn-common(LO) ") != std::string::npos);
+      CHECK(rline.find(" w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
+                       "ope-tensor(LO) ") != std::string::npos);
+      CHECK(rline.find(" w2=none ") != std::string::npos);
+      CHECK(rline.find(" 4nf=none ") != std::string::npos);
+      CHECK(rline.find(" iteration=W1-only ") != std::string::npos);
+      CHECK(
+          rline.find(" ordering=prescription=su4-study;iterated=nn-common(LO);"
+                     "w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
+                     "ope-tensor(LO);w2=none;4nf=none;iteration=W1-only ") !=
+          std::string::npos);
+      CHECK(rline.find(" pt_solver=cg ") != std::string::npos);
+      CHECK(rline.find(" pt_cg_tol=1e-11 ") != std::string::npos);
+      CHECK(rline.find(" pt_cg_max_iterations=200 ") != std::string::npos);
+      CHECK(rline.find(" status=ok") != std::string::npos);
+    }
+    // Explicit W2 placement of c2s: W1+W2 record, direct W2 in CSV.
+    {
+      const std::string needle =
+          "term label=c2s kind=DerivativeContact channel=1S0 order=1 "
+          "strength=-0.5 regulator=" +
+          gaussReg + " source=analytic-contacts table=unit_s.txt";
+      const std::string shifted = needle + " placement=W2";
+      CHECK(su4Inv.find(needle) != std::string::npos);
+      std::string w2Inv = su4Inv;
+      w2Inv.replace(w2Inv.find(needle), needle.size(), shifted);
+      const fs::path inv = dir / "su4_w2.inv";
+      writeFile(inv, w2Inv);
+      const fs::path csv = dir / "su4_w2.csv";
+      const fs::path rec = dir / "su4_w2.record";
+      const int rc = runCli("triton --basis \"" + su4Fixture.string() +
+                                "\" --inventory \"" + inv.string() +
+                                "\" --record \"" + rec.string() + "\"",
+                            csv);
+      CHECK(rc == 0);
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2 && rows[1].size() == 25);
+      if (rows.size() == 2 && rows[1].size() == 25) {
+        const auto &r = rows[1];
+        CHECK(r[20] == "true");
+        CHECK(std::fabs(std::stod(r[10])) > 1e-4);
+        CHECK_CLOSE(std::stod(r[12]), std::stod(r[10]) + std::stod(r[11]),
+                    1e-10 * std::max(1.0, std::fabs(std::stod(r[12]))));
+        CHECK(r[24] == "W1+W2");
+      }
+      const std::string rline = readFirstLine(rec);
+      CHECK(rline.find(" w2=c2s(NLO) ") != std::string::npos);
+      CHECK(rline.find(" iteration=W1+W2 ") != std::string::npos);
+      CHECK(rline.find(" pt_solver=dense ") != std::string::npos);
+    }
+
+    // Alpha through the same SU(4) inventory (L=0 S=0,T=0; L=2 S'=2
+    // channel from the fixture directions); alpha point-proton equals
+    // matter radius and the charge radius carries the one-body correction.
+    {
+      const fs::path alphaFixture = dir / "alpha_su4.txt";
+      writeAlphaExplicitFixture(alphaFixture, 2.06472, -33.801424);
+      const fs::path csv = dir / "alpha_su4.csv";
+      const int rc =
+          runCli("alpha --basis \"" + alphaFixture.string() +
+                     "\" --inventory \"" + su4Inventory.string() + "\"",
+                 csv);
+      CHECK(rc == 0);
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2 && rows[1].size() == 25);
+      if (rows.size() == 2 && rows[1].size() == 25) {
+        const auto &r = rows[1];
+        CHECK(r[0] == "alpha");
+        CHECK(r[1].find("A=4 L=0") != std::string::npos);
+        CHECK_CLOSE(std::stod(r[8]), -16.611703, 2e-5 * 16.611703);
+        CHECK_CLOSE(std::stod(r[9]), 7.177907, 2e-5 * 7.177907);
+        CHECK_CLOSE(std::stod(r[12]), -2.150025, 2e-5 * 2.150025);
+        CHECK_CLOSE(std::stod(r[14]), 2.26656, 2e-5 * 2.26656);
+        CHECK_CLOSE(std::stod(r[15]), 0.013855, 2e-5);
+        CHECK_CLOSE(std::stod(r[16]), 2.26656, 2e-5 * 2.26656);
+        CHECK_CLOSE(std::stod(r[17]), 0.013855, 2e-5);
+        CHECK_CLOSE(std::stod(r[18]), 2.40038, 2e-5 * 2.40038);
+        CHECK_CLOSE(std::stod(r[19]), 0.013083, 2e-5);
+        CHECK(r[22] == "su4-study");
+        CHECK(r[24] == "W1-only");
+      }
+    }
+
+    // --- PPI-inspired inventory (R42 PPI driver row) ---
+    writeAnalyticTables(dir, 24, 8);
+    const double Rppi = 1.77479439;
+    const fs::path ppiFixture = dir / "triton_ppi.txt";
+    writeTritonExplicitFixture(ppiFixture, Rppi, -12.0, 0.0, true);
+    const std::string ppiInv =
+        std::string("gausscode operator inventory v1\n") +
+        "# PPI-inspired counting with iterated 4NF and a singlet shift\n" +
+        "prescription = ppi-inspired\n" +
+        "term label=nn-lo-singlet kind=NNSinglet order=0 strength=-17.0 "
+        "range_fm=1.77479439 fitted=yes regulator=separable "
+        "source=separable-table\n" +
+        "term label=nn-lo-triplet kind=NNTriplet order=0 strength=-9.0 "
+        "range_fm=1.77479439 fitted=yes regulator=separable "
+        "source=separable-table\n" +
+        "term label=3nf kind=Scalar3NF order=0 strength=-5.0 kappa_fm2=2.0 "
+        "fitted=yes regulator=none source=model\n" +
+        "term label=ope-central kind=OPE channel=central order=0 strength=1.0 "
+        "fitted=yes regulator=" +
+        gaussReg +
+        " source=analytic-ope "
+        "table=ope_central.txt\n" +
+        "term label=ope-tensor kind=OPE channel=tensor order=0 strength=1.0 "
+        "fitted=yes regulator=" +
+        gaussReg +
+        " source=analytic-ope "
+        "table=ope_tensor.txt\n" +
+        "term label=c2s kind=DerivativeContact channel=1S0 order=1 "
+        "strength=-0.4 fitted=yes regulator=" +
+        gaussReg + " source=analytic-contacts table=unit_s.txt\n" +
+        "term label=c2t kind=DerivativeContact channel=3S1 order=1 "
+        "strength=-0.4 fitted=yes regulator=" +
+        gaussReg + " source=analytic-contacts table=unit_t.txt\n" +
+        "term label=c2sd kind=DerivativeContact channel=SD order=1 "
+        "strength=0.25 fitted=yes regulator=" +
+        gaussReg + " source=analytic-contacts table=unit_sd.txt\n" +
+        "term label=shift-singlet kind=FittedShift order=1 strength=-0.5 "
+        "fitted=yes shifts=nn-lo-singlet regulator=separable source=fit "
+        "table=separable_unit.txt\n" +
+        "term label=4nf kind=Model4NF order=1 strength=2.0 kappa_fm2=1.5 "
+        "placement=H0 regulator=none source=model\n";
+    const fs::path ppiInventory = dir / "ppi.inv";
+    writeFile(ppiInventory, ppiInv);
+    {
+      const fs::path csv = dir / "ppi.csv";
+      const fs::path rec = dir / "ppi.record";
+      const int rc = runCli("triton --basis \"" + ppiFixture.string() +
+                                "\" --inventory \"" + ppiInventory.string() +
+                                "\" --record \"" + rec.string() + "\"",
+                            csv);
+      CHECK(rc == 0);
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2 && rows[1].size() == 25);
+      if (rows.size() == 2 && rows[1].size() == 25) {
+        const auto &r = rows[1];
+        CHECK_CLOSE(std::stod(r[8]), -1.498567, 2e-5 * 1.498567);
+        CHECK_CLOSE(std::stod(r[9]), 5.599964, 2e-5 * 5.599964);
+        CHECK_CLOSE(std::stod(r[10]), 0.0, 1e-10);
+        CHECK_CLOSE(std::stod(r[11]), -1.606509, 2e-5 * 1.606509);
+        CHECK_CLOSE(std::stod(r[12]), -1.606509, 2e-5 * 1.606509);
+        CHECK_CLOSE(std::stod(r[14]), 1.86052, 2e-5 * 1.86052);
+        CHECK_CLOSE(std::stod(r[15]), 0.019945, 2e-5);
+        CHECK_CLOSE(std::stod(r[16]), 1.93765, 2e-5 * 1.93765);
+        CHECK_CLOSE(std::stod(r[17]), 0.025285, 2e-5);
+        CHECK_CLOSE(std::stod(r[18]), 2.06483, 2e-5 * 2.06483);
+        CHECK_CLOSE(std::stod(r[19]), 0.023727, 2e-5);
+        CHECK(r[20] == "false");
+        CHECK(std::stoi(r[21]) == 0);
+        CHECK(r[22] == "ppi-inspired");
+        CHECK(r[23] == "H0");
+        CHECK(r[24] == "W1-only");
+      }
+      const std::string rline = readFirstLine(rec);
+      CHECK(rline.find(" prescription=ppi-inspired ") != std::string::npos);
+      CHECK(rline.find(" iterated=3nf(LO),4nf(NLO),nn-lo-singlet(LO),"
+                       "nn-lo-triplet(LO) ") != std::string::npos);
+      CHECK(rline.find(" w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
+                       "ope-tensor(LO),shift-singlet(NLO) ") !=
+            std::string::npos);
+      CHECK(rline.find(" w2=none ") != std::string::npos);
+      CHECK(rline.find(" 4nf=H0 ") != std::string::npos);
+      CHECK(rline.find(" iteration=W1-only ") != std::string::npos);
+      CHECK(rline.find(" ordering=prescription=ppi-inspired;iterated=3nf(LO),"
+                       "4nf(NLO),nn-lo-singlet(LO),nn-lo-triplet(LO);"
+                       "w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
+                       "ope-tensor(LO),shift-singlet(NLO);w2=none;4nf=H0;"
+                       "iteration=W1-only ") != std::string::npos);
+      CHECK(rline.find(" status=ok") != std::string::npos);
+    }
+
+    // --- error paths ---
+    {
+      // Missing sector, non-L=0 sector, levels > 1, wrong system,
+      // --nn-table combined with --inventory and a malformed inventory.
+      const fs::path rec = dir / "err.record";
+      const std::string base = "triton --basis \"" + ppiFixture.string() +
+                               "\" --inventory \"" + ppiInventory.string() +
+                               "\" --record \"" + rec.string() + "\" " + quiet;
+      CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY + "\" " + base +
+                         " --sector 2,1,1,1,1")
+                            .c_str()) != 0);
+      CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                         "\" deuteron --basis \"" + fixture.string() +
+                         "\" --inventory \"" + su4Inventory.string() + "\" " +
+                         quiet)
+                            .c_str()) != 0);
+      CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY + "\" " + base +
+                         " --levels 2")
+                            .c_str()) != 0);
+      CHECK(
+          std::system((std::string("\"") + GAUSSCODE_BINARY + "\" triton" +
+                       " --basis \"" + ppiFixture.string() + "\" --sector " +
+                       "0,1,1,1,1 --inventory \"" + ppiInventory.string() +
+                       "\" --nn-table cpp/tests/fixtures/nn/mmwly_600_lo.txt " +
+                       quiet)
+                          .c_str()) != 0);
+      CHECK(readFirstLine(rec) == "status=error");
+      // Missing sector on a fixture without a sector line: write a v3
+      // fixture (no sector) and check the explicit error.
+      const fs::path noSector = dir / "triton_v3.txt";
+      writeTritonExplicitFixture(noSector, 2.06472, -33.801424, 0.0, false);
+      {
+        std::ifstream in(noSector);
+        std::ostringstream text;
+        text << in.rdbuf();
+        std::string t = text.str();
+        t.replace(t.find("v4"), 2, "v3");
+        const std::string sectorLine = "sector 0 1 1 1 1\n";
+        const size_t pos = t.find(sectorLine);
+        if (pos != std::string::npos)
+          t.erase(pos, sectorLine.size());
+        writeFile(noSector, t);
+      }
+      CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                         "\" triton --basis \"" + noSector.string() +
+                         "\" --inventory \"" + su4Inventory.string() + "\" " +
+                         quiet)
+                            .c_str()) != 0);
+      const fs::path badInv = dir / "bad.inv";
+      writeFile(badInv, "gausscode operator inventory v1\n"
+                        "prescription = su4-study\n"
+                        "term label=x kind=NoSuchKind order=0 strength=1\n");
+      CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                         "\" triton --basis \"" + su4Fixture.string() +
+                         "\" --sector 0,1,1,1,1 --inventory \"" +
+                         badInv.string() + "\" " + quiet)
+                            .c_str()) != 0);
+      const fs::path dupInv = dir / "dup.inv";
+      writeFile(dupInv, "gausscode operator inventory v1\n"
+                        "prescription = su4-study\n"
+                        "term label=x kind=NNCommon order=0 strength=1 "
+                        "strength=2 range_fm=1.0 regulator=none source=none\n");
+      CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                         "\" triton --basis \"" + su4Fixture.string() +
+                         "\" --sector 0,1,1,1,1 --inventory \"" +
+                         dupInv.string() + "\" " + quiet)
+                            .c_str()) != 0);
+    }
+    fs::remove_all(dir);
   }
 
   if (large) {

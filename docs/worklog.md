@@ -1,3 +1,70 @@
+# 2026-12-19: P6c-3 perturbative CLI, inventory file, CSV and run record (R43)
+
+- `OperatorInventory.h/.cpp`: added `OrderingSummary`/`orderingSummary`
+  (prescription, iterated, w1, w2, fourNf, iteration; `str()` is the
+  canonical semicolon record, `compact()` the no-space token-safe form
+  for the run record) and `readOperatorInventory(path)` for
+  `gausscode operator inventory v1` text files (header, one
+  `prescription = su4-study|ppi-inspired` line, `term` key=value lines
+  with label/kind/channel/order/placement/fitted/strength/range_fm/
+  kappa_fm2/regulator/source/shifts/table; table paths resolve relative
+  to the inventory directory and load through `readNNTable`; duplicate
+  fields, unknown keys and malformed values throw; ordering defaults and
+  validation run on read).
+- `Csv.h/.cpp`: `PerturbativeRow`, `perturbativeCsvHeader()` and
+  `writePerturbativeLevels()` (25 CRLF columns: system, channel, h0_mev,
+  index, shapes, reference_rank, total_rank, response_dimension, e0_mev,
+  e1_mev, e2_direct_mev, e2_iter_mev, e2_mev, cumulative_mev,
+  matter_radius_fm, delta_matter_radius_fm, point_proton_radius_fm,
+  delta_point_proton_radius_fm, charge_radius_fm,
+  delta_charge_radius_fm, has_w2, w2_deferred_terms, prescription,
+  four_nf, iteration; optional proton/charge fields empty when unset).
+- CLI `app/Gausscode.cpp`: `--inventory FILE` and job key `inventory`
+  select the explicit-sector perturbation driver for triton/alpha
+  (requires an L=0 sector from `--sector` or fixture, levels=1,
+  spin-local fixture; rejects `--nn-table` and Lanczos; SU4 fixture force
+  must match the inventory; PPI uses the fixture range plus its terms in
+  a zero-strength spin-local basis force and takes the NN H0 from the
+  separable inventory). Each trap builds and solves
+  `buildPerturbativeSystem`/`solvePerturbativeSystem`. Added
+  `--pt-solver dense|cg`, `--pt-cg-tol`, `--pt-cg-max-iterations` and
+  job keys `pt_solver`, `pt_cg_tol`, `pt_cg_max_iterations`; the driver
+  overlap tolerance feeds `ptOptions.overlapTolerance`. The record adds
+  `mode=perturbative`, `inventory_sha256`, `prescription`, `iterated`,
+  `w1`, `w2`, `4nf`, `iteration`, `ordering=<compact canonical record>`,
+  `pt_solver`, `pt_cg_tol`, `pt_cg_max_iterations`; normal runs keep
+  their record format and the 16-column CSV.
+- Tests: `TestCli` P6c-3 block (temporary explicit fixtures, analytic
+  unit NN tables and inventory files in a PID-suffixed temp directory
+  removed afterwards): SU4-study inventory through a job file
+  (`pt_solver=cg`, `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`)
+  reproduces triton (-5.137711/3.577105/-0.970023 MeV and radii) and
+  alpha (-16.611703/7.177907/-2.150025 MeV and radii) pins with all 25
+  columns and ordering record fields (including `ordering=`); explicit
+  W2 placement of `c2s` gives `W1+W2`, `has_w2=true`,
+  `e2=e2_direct+e2_iter`, `w2=c2s(NLO)`; PPI-inspired inventory
+  (separable H0 -17/-9 MeV, 3NF -5 MeV, iterated 4NF, W1 OPE + contacts
+  + singlet shift; fixture spin-local strength ignored) reproduces the
+  R42 triton pins (-1.498567/5.599964/-1.606509 MeV, r_m 1.86052
+  +0.019945, r_pp 1.93765 +0.025285, r_ch 2.06483 +0.023727 fm) and
+  record (`iterated=3nf(LO),4nf(NLO),nn-lo-singlet(LO),
+  nn-lo-triplet(LO)`, `4nf=H0`, six W1 terms); error exits cover
+  non-L=0/missing sectors, wrong system, levels > 1, `--nn-table` with
+  `--inventory`, malformed inventory text and duplicate term fields.
+  `TestOperatorInventory` checks `orderingSummary` fields and
+  `compact()`. TestCli ~9.5 s in default CTest (P6c-3 cases ~2 s).
+- Docs: README (P6c-3 perturbative runs, inventory format, CSV/record,
+  job keys, timings ~60 s), solver.md (P6c-3 section, validation bullet,
+  module/pipeline/where rows, decision 18), testing.md (TestCli P6c-3
+  coverage, timings), open-items (O22 done, O33/O36 updates, R43),
+  worklog, plan. Theory note unchanged (label check OK).
+- Gates on final tree: default CTest 30/30 (57.54 s; TestCli 9.48 s,
+  TestPerturbativeLevels 4.38 s, TestOperatorInventory 0.98 s, TestPpiH0
+  1.89 s), heavy 103.35 s, legacy 23/23 (34.65 s), check_examples OK
+  (42.67 s), GCC/OpenMP-off build + TestCli/TestOperatorInventory/
+  TestPpiH0/TestPerturbativeLevels/TestTaylor pass, clang-format clean,
+  git diff --check clean, label check OK. Committed on request.
+
 # 2026-12-19: P6c-2b PPI-inspired H0 and tensor width fix (R42)
 
 - New `ExplicitMomentum::momentumExplicitQuadraticPairOperator`: L=2

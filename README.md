@@ -43,7 +43,7 @@ Useful CMake options:
 - `-DPython3_EXECUTABLE=/path/to/python` selects the interpreter used
   for the legacy fixture generator.
 
-The default CTest set takes about 65 s; the heavy scan fixtures (A=6 at
+The default CTest set takes about 60 s; the heavy scan fixtures (A=6 at
 902/1102 shapes, default n-alpha) run under the CTest label `heavy`
 (~2.5 min). See [`docs/testing.md`](docs/testing.md) for the full test
 inventory, fixture protocol and validation notes.
@@ -62,10 +62,11 @@ file or stdin. Main options: `--basis FILE` (required), `--omega0 MW ...`,
 (repeatable many-body Gaussian separable projector terms for the SU(4)
 path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--lanczos-restarts N`, `--max-memory-gb X`, `--csv PATH`,
-`--record PATH`, `--nn-table PATH`, `--profile`. The solve checks a
-memory preflight (default 75% of RAM) and optionally uses restarted
-Lanczos; the dense `dsyevr` subset solve is the default and faster at
-current ranks.
+`--record PATH`, `--nn-table PATH`, `--inventory FILE`,
+`--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
+`--profile`. The solve checks a memory preflight (default 75% of RAM)
+and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
+is the default and faster at current ranks.
 
 ### Basis fixtures
 
@@ -99,7 +100,9 @@ Precedence: command line, job file, fixture (`traps`, `levels`,
 `system`, `basis` (required), `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
-`nn_table`; shared constant keys are `hbarC`, `mN` (alias `massN`),
+`nn_table`, `inventory`, `pt_solver`, `pt_cg_tol`,
+`pt_cg_max_iterations`; shared constant keys are `hbarC`, `mN` (alias
+`massN`),
 `mpi` (alias `massPi`), `gA`, `fpi`, `massP`, `r_proton`, `r2_neutron`.
 Python-only keys belong to the legacy CLI (`force`, `range`, `strength`,
 `spin_strength`, `shapes`, `seed`, `alpha_shapes`, `core_shapes`,
@@ -115,6 +118,62 @@ proton/neutron charge radii are gausscode-only inputs of the one-body
 charge radius. With `-DGAUSSCODE_NN2B_DIR` the CTest
 `TestPhysConstFdv2` checks the baselines and job parsing against fdv2's
 `PhysConst` and `JobFile`.
+
+### Perturbative runs (P6c-3)
+
+`--inventory FILE` (job key `inventory`) selects the explicit-sector
+perturbation driver for `triton` or `alpha`:
+
+    build/gausscode triton --basis triton.txt --inventory su4.inv \
+        --sector 0,1,1,1,1 --pt-solver cg --csv levels.csv --record run.record
+
+The fixture must use the `spin-local` basis convention (its widths are
+X/R), carry a `directions` block for the L=2 channels, and supply an L=0
+sector through `--sector` or its schema-v4 `sector` line. The run
+computes the ground-state level (`levels` must be 1) for every trap in
+`--omega0` (or the fixture traps). `--nn-table` and the Lanczos
+eigensolver are rejected in this mode; the reduced response solve
+accepts `--pt-solver dense|cg`, `--pt-cg-tol T` and
+`--pt-cg-max-iterations N` (job keys `pt_solver`, `pt_cg_tol`,
+`pt_cg_max_iterations`).
+
+The inventory file is text (`gausscode operator inventory v1`, parsed by
+`readOperatorInventory`; full field list in
+`cpp/inc/gausscode/OperatorInventory.h`):
+
+    gausscode operator inventory v1
+    prescription = su4-study
+    term label=nn-common kind=NNCommon order=0 strength=-33.801424 \
+         range_fm=2.06472 fitted=yes regulator=none source=default-local
+    term label=ope-central kind=OPE channel=central order=0 strength=1.0 \
+         regulator=gaussian2:Lambda=600MeV source=analytic-ope \
+         table=ope_central.txt
+
+Each `term` line carries key=value fields (`label`, `kind`, optional
+`channel`, `order`, `placement=auto|H0|W1|W2`, `fitted`, `strength`,
+`range_fm`, `kappa_fm2`, `regulator`, `source`, `shifts`, and a `table`
+path relative to the inventory file; tables use the
+`gausscode-nn-table v1` format). Ordering defaults are applied and the
+inventory is validated on read. For SU(4)-study the fixture's
+`spin-local` strength/range must match the `NNCommon` term; for
+PPI-inspired the fixture supplies only the X/R basis scale
+(`spin-local` range) and any `term` many-body H0 terms, while the NN H0
+force is built from the independent `NNSinglet`/`NNTriplet` separable
+terms.
+
+Perturbative CSV output has its own 25-column header
+(`Csv.h`/`perturbativeCsvHeader`): system, channel, h0_mev, index,
+shapes, reference_rank, total_rank, response_dimension, e0_mev, e1_mev,
+e2_direct_mev, e2_iter_mev, e2_mev, cumulative_mev, matter_radius_fm,
+delta_matter_radius_fm, point_proton_radius_fm,
+delta_point_proton_radius_fm, charge_radius_fm, delta_charge_radius_fm,
+has_w2, w2_deferred_terms, prescription, four_nf, iteration. The run
+record adds `mode=perturbative`, `inventory_sha256`, the ordering fields
+`prescription`, `iterated`, `w1`, `w2`, `4nf`, `iteration`, the
+token-safe canonical `ordering=prescription=...;iterated=...;...` string
+(no spaces; `OrderingSummary::compact`), and the reduced-solver settings
+`pt_solver`, `pt_cg_tol`, `pt_cg_max_iterations`; an iterated 4NF is
+thus identified by both `iterated=...4nf(...)` and `4nf=H0`.
 
 ### Momentum-space NN partial-wave tables (P4a)
 
@@ -171,7 +230,10 @@ the PPI-inspired H0: independent singlet/triplet separable NN projectors
 projectors in H0, the L=2 diagonal momentum-table pair kernel
 (`momentumExplicitQuadraticPairOperator`) and the PPI-inspired inventory
 in the driver (`TestPpiH0`); 3P0 contacts and perturbative model 4NF are
-still rejected (O33).
+still rejected (O33). P6c-3 adds the inventory text reader, the
+perturbative CLI/CSV/record path (`--inventory`, reduced-solver flags,
+25-column perturbative CSV and ordering fields in the run record) and
+`TestCli` coverage of SU(4)-study and PPI-inspired runs.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>
