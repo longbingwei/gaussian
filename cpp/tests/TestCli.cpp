@@ -257,6 +257,32 @@ int main() {
     fs::remove(rec);
   }
 
+  // NN table (P4a): --nn-table attaches a momentum-space pair potential;
+  // the CSV force label and the record carry the table provenance.
+  {
+    const fs::path table = fs::path(GAUSSCODE_SOURCE_DIR) /
+                           "cpp/tests/fixtures/nn/mmwly_600_lo.txt";
+    if (fs::exists(table)) {
+      const fs::path csv = tempCsv("nn");
+      const fs::path rec = tempCsv("nnrec");
+      const int rc =
+          runCli("deuteron --basis \"" + fixture.string() + "\" --nn-table \"" +
+                     table.string() + "\" --record \"" + rec.string() + "\"",
+                 csv);
+      CHECK(rc == 0);
+      const auto rows = readCsv(csv);
+      fs::remove(csv);
+      if (rc == 0 && rows.size() == 2 && rows[1].size() == 16)
+        CHECK(rows[1][12] == "separable+nn");
+      std::ifstream in(rec);
+      std::string line;
+      std::getline(in, line);
+      CHECK(line.find(" nn_table_sha256=") != std::string::npos);
+      CHECK(line.find(" nn_preset=mmwly_600 nn_order=0 ") != std::string::npos);
+      fs::remove(rec);
+    }
+  }
+
   if (large) {
     // All six rows of examples/deuteron.csv.
     const auto deuteron =

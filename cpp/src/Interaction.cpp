@@ -6,13 +6,24 @@
 namespace gausscode {
 
 Interaction defaultInteraction(const std::string &kind) {
-  if (kind == "separable")
-    return Interaction{kind, 1.77479439, -16.95832788, 0.0, {}};
-  if (kind == "local")
-    return Interaction{kind, 2.06472, -33.801424, 0.0, {}};
-  if (kind == "spin-local")
-    return Interaction{kind, 2.06472, -38.814608, -5.013184, {}};
-  throw std::invalid_argument("Unknown force: " + kind);
+  Interaction f;
+  f.kind = kind;
+  if (kind == "separable") {
+    f.rangeFm = 1.77479439;
+    f.strengthMev = -16.95832788;
+    f.spinMev = 0.0;
+  } else if (kind == "local") {
+    f.rangeFm = 2.06472;
+    f.strengthMev = -33.801424;
+    f.spinMev = 0.0;
+  } else if (kind == "spin-local") {
+    f.rangeFm = 2.06472;
+    f.strengthMev = -38.814608;
+    f.spinMev = -5.013184;
+  } else {
+    throw std::invalid_argument("Unknown force: " + kind);
+  }
+  return f;
 }
 
 Interaction makeInteraction(const std::string &kind, double rangeFm,

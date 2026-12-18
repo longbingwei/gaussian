@@ -349,6 +349,68 @@ For equal masses the proton is at distance \(|\vc x|/\sqrt2\) from the
 center of mass, so \(r_{\rm pp}^2=\langle\rho^2\rangle/2=r_{\rm m}^2\),
 and Eq.~\eqref{eq:charge} applies with \(Z=1\) and \(N_n=1\).
 
+\subsection{Momentum-space pair kernels}
+\label{sec:momentum-pair}
+
+A generic energy-independent two-body potential is given by its
+partial-wave kernels \(V_{l'l}(p',p)\) in the pair relative momentum
+\(\vc p\) conjugate to \(\vc r_{ij}=\sqrt2\,\vc s\), \(s=X^Tn_{ij}\).
+With radial states normalized to \(\delta(p'-p)/p^2\), the measure
+\(p^2dp\), unit-normalized spin-angular harmonics and \(p\) in
+fm\(^{-1}\), \(V\) has units MeV\,fm\(^3\), and the matrix element
+between CG primitives is
+\begin{equation}
+ \langle \phi_k|V|\phi_l\rangle
+ =\sum_{\alpha'\alpha}\sum_{i,j} d_i d_j\,
+   K^{\alpha'\alpha}_{kl}(p_i,p_j)\,
+   V_{\alpha'\alpha}(p_i,p_j),\qquad d_i=w_i p_i^2,
+ \label{eq:momentum-contraction}
+\end{equation}
+where \(K\) is the spectral kernel of the pair-projected primitives.
+The wave function in the physical \(p\) measure carries the
+\(2^{3/4}\) factor of Eq.~\eqref{eq:partial-fourier} per transformed
+side, \(F_B(p,Z)=2^{3/4}\widetilde G_B(\sqrt2\,p,Z)\); with it the norm
+is preserved, \(\int d^3p\,dZ\,|F_B|^2=\int d^3s\,dZ\,|G_B|^2\).
+Transforming all Jacobi coordinates, \(\widetilde\psi_B(K)\propto
+\det(B)^{-3/2}e^{-\frac12\tr K^TB^{-1}K}\), integrating the \(d-1\)
+spectator momenta and writing the blocks of \(QB^{-1}Q^T\) in the pair
+frame as \((C,b,a)\) gives
+\begin{equation}
+ K(p',p)=\mathcal N\,e^{-a'p'^2-bp^2+c\,\vc p'\cdot\vc p},
+ \label{eq:spectral-kernel}
+\end{equation}
+with \(N=C'+C\), \(\tilde a'=a'-b'^TN^{-1}b'\),
+\(\tilde b=b^TN^{-1}b\), \(c=2b'^TN^{-1}b\),
+\(\mathcal N=2^{3/2}(2\pi)^{-3/2}(\det B'\det B\det N)^{-3/2}\)
+(times \(\det(2B')^{3/4}\det(2B)^{3/4}\) for normalized primitives,
+the spin-local path). Projecting the pair directions on angular
+momentum \(l\) uses modified spherical Bessel functions,
+\begin{equation}
+ K^{(l)}(p',p)
+ =\mathcal N\,e^{-a'p'^2-bp^2}\,4\pi\,i_l(c\,p'p),
+ \label{eq:spectral-angular}
+\end{equation}
+with \(i_l(-x)=(-1)^li_l(x)\), \(i_0(0)=1\) and \(i_l(0)=0\) for
+\(l>0\); for a spin-independent potential the contraction sums
+\((2l+1)K^{(l)}V_{ll}\) over \(l\). For the manufactured S-wave blocks
+the separable force~\eqref{eq:separable-force} gives
+\(V(p',p)=g\,u_0(p')u_0(p)\) with
+\(u_0(p)=\sqrt{4\pi}(2/\pi\Lambda^2)^{3/4}e^{-p^2/\Lambda^2}\),
+\(\Lambda=2/R\), and the local Gaussian~\eqref{eq:local-force} gives
+\(V_{ll}(p',p)\propto e^{-(p'-p)^2/\Lambda^2}s_l(2p'p/\Lambda^2)\) with
+\(s_l(x)=e^{-x}i_l(x)\). Tables from fdv2/nn2b (plan sec.~13) are
+converted once at the adapter boundary,
+\begin{equation}
+ p_{\mathrm{fm}^{-1}}=\frac{p_{\mathrm{MeV}}}{\hbar c},\qquad
+ V_Y(p',p)=\frac{(2\pi)^3}{m_N}\,V_{\rm nn2b}(p'_{\rm MeV},p_{\rm MeV}),
+ \label{eq:nn2b-adapter}
+\end{equation}
+with \(\hbar c=197.3269804\) MeV\,fm and the table's \(m_N=939\) MeV;
+the regulator is included per leg by the producer and is never
+reapplied, and the raw tables do not contain the \(2^{3/4}\) leg factor.
+The 1S0 and 3S1--3D1 blocks (S-S, S-D, D-S, D-D) are stored with a
+manifest (preset, EFT order, regulator, producer hash, grid, SHA-256).
+
 \section{Building the scalar SU(4) alpha basis}
 \label{sec:alpha-basis}
 
@@ -1223,6 +1285,9 @@ a pair index.
  \texttt{eq:relative-level}, \texttt{eq:trap-function} & \path{solver.with_alpha_threshold}, \path{observables.trap_function} \\
  \texttt{eq:six-trap}, \texttt{eq:six-free} & \path{basis.a6_basis}, \path{solver.solve_a6} \\
  \texttt{eq:two-body-radial}, \texttt{eq:separable-resolvent} & \path{tests/test_solver.py} \\
+ \texttt{eq:momentum-contraction}, \texttt{eq:spectral-kernel} & \path{Momentum.cpp} \path{pairSpectralKernel}, \path{contractPairTerms} \\
+ \texttt{eq:spectral-angular} & \path{Momentum.cpp} \path{spectralKernelValue} \\
+ \texttt{eq:nn2b-adapter} & \path{ExportNN.cpp}, \path{Momentum.h} \path{NNTable} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1241,6 +1306,9 @@ kernel slots (\texttt{eq:scalar}, \texttt{eq:linear},
 \path{cpp/src/Internal.cpp} and \path{cpp/src/SpinLocal.cpp} for
 \texttt{eq:internal-basis}, \texttt{eq:antisymmetrizer},
 \texttt{eq:spin-units} and \texttt{eq:point-proton},
+\path{cpp/src/Momentum.cpp} and \path{cpp/tools/ExportNN.cpp} for
+\texttt{eq:momentum-contraction}, \texttt{eq:spectral-kernel},
+\texttt{eq:spectral-angular} and \texttt{eq:nn2b-adapter},
 \path{cpp/src/Projector.cpp} and \path{cpp/src/MultiForce.cpp} for
 \texttt{eq:multi-sep-force}, \texttt{eq:multi-project},
 \texttt{eq:multi-project-linear} and \texttt{eq:multi-element}, and the

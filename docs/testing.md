@@ -96,6 +96,31 @@ CTest runs:
   `charge_radii.csv` (SU(4) and spin-local), the 12 default-basis rows of
   `a6_convergence.csv` (rows 13–36 under the heavy label), the n-alpha
   channels and the error exits.
+- `TestMomentum` — momentum-space pair kernels (P4a): grid integrals
+  and modified spherical Bessel functions (closed forms, parity, zero
+  limits, angular quadrature), Parseval and free kinetic energy with the
+  2^(3/4) leg factor (normalized and SU(4) conventions, d = 1..3),
+  the spectral kernel against the position-space pair kernels for
+  manufactured separable and local Gaussian tables (A=2; A=3 with
+  anisotropic spectator correlations; errors 2e-15 / 1e-15), the scalar
+  partial-wave cutoff refinement (l <= 4 gives 2e-9, l <= 8 1e-14), grid
+  refinement (n = 16 -> 48: 1e-4 -> 2e-15), table I/O round trip, hash
+  tamper rejection, and solver-level checks: SU(4) deuteron with a
+  separable NN table equals the separable force, and spin-local A=3
+  (single isotropic shape) with a separable NN table equals the SU(4)
+  path for equal 1S0/3S1 blocks and for the spin-split (1S0 only, SU(4)
+  weight 1/2) case.
+- `TestNNProducer` — opt-in (needs `-DGAUSSCODE_NN2B_DIR` and
+  `ExportNN`): reads the committed tables in `cpp/tests/fixtures/nn/`
+  (manifest, grid, SHA-256, Hermiticity V_DS(p',p) = V_SD(p,p'), symmetric
+  diagonal blocks), prints the signed 3S1-3D1 S-D element at unequal
+  momenta with its adjoint (mmwly_600 N2LO: SD = -2.23128879e-4,
+  DS adjoint identical, transposed SD = -1.39685211e-4 at
+  p' = 1.948, p = 2.669 fm^-1; max |SD(p',p) - SD(p,p')| = 1.78e-4),
+  regenerates the N2LO and OPE-only LO tables with `ExportNN` (blocks
+  agree to 1e-12) and compares a withheld point (p' = 137.5, p = 249.7
+  MeV) against bilinear interpolation (relative errors 3.3e-3, 5.5e-3,
+  5.8e-3 for 1S0, 3S1, SD), plus a truncated-table rejection.
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, malformed lines, aliases and validation of the constant keys,
   `PhysConst::dump` text), `gausscode job` byte-identical to the flag
@@ -123,9 +148,10 @@ CTest runs:
 - Label `heavy`: `ExportHeavyFixtures` writes the A=6 902/1102-shape scans
   and the default n-alpha basis into `build/fixtures/heavy`;
   `TestReplayHeavy` and `TestCliHeavy` replay them. Plain `ctest` runs the
-  default set (eleven tests, plus `TestPhysConstFdv2` when configured);
-  `-LE heavy` selects the fast default set and `-L heavy` the three heavy
-  tests (plus their fixture setup).
+  default set (twelve tests, plus `TestPhysConstFdv2` and
+  `TestNNProducer` when `-DGAUSSCODE_NN2B_DIR` is configured); `-LE heavy`
+  selects the fast default set and `-L heavy` the three heavy tests (plus
+  their fixture setup).
 
 `gausscode <system> --basis FILE --profile` prints read/assembly/operators/
 metric map/alpha reference/ritz/write timings, peak RSS, the memory
@@ -237,6 +263,49 @@ determinants/solves and sqrt forms; a b=3 term costs about 8 s on the a6
 default basis (was 50 s; pair kernel 1.9 s) and 3.5 s on reduced n-alpha,
 with the memory estimate including the rotated-ket temporaries; further
 tuning is tracked under O02.
+
+### NN partial-wave tables (P4a)
+
+The momentum-space path (`Momentum.h/.cpp`, plan sec. 6 P4a and
+sec. 13) contracts an energy-independent partial-wave kernel
+V(p',p) [MeV fm^3] with the pair-projected primitives:
+`sum d_i d_j K(p_i,p_j) V(p_i,p_j)`, `d_i = w_i p_i^2`, on a radial
+grid `glTailGrid(n, nTail, lambda)` (Gauss-Legendre on [0, lambda] plus
+the tangent tail). Conventions: Y-projected kernel in the pair relative
+momentum (states delta(p'-p)/p^2, no 2/pi), the 2^(3/4) leg factor per
+transformed side belongs to the primitives, the spectral kernel
+`norm exp(-a p'^2 - b p^2 + c p'.p)` comes from the inverse-width blocks
+in the pair frame, and its angular reduction is `4 pi i_l(c p' p)` with
+scaled modified spherical Bessel functions (a scalar potential sums
+`(2l+1)` over l). The manufactured separable and local Gaussian tables
+reproduce the position-space pair kernels of the same basis to 1e-15
+including A=3 spectator correlations.
+
+fdv2 tables: `ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>
+<out> [key=value ...]` (built with the fdv2 compiler when
+`-DGAUSSCODE_NN2B_DIR` is set) writes the `gausscode-nn-table v1` text
+format: header (`schema`, `preset`, `order`, `producer`
+`fdv2@<commit>[+dirty];headers=<hash>`, `regulator`, `physconst`
+`hbarC`/`mN`, `mesh`, `p` in fm^-1, `w` in fm, `sha256` of the block
+body) and `block <token>` sections (`1S0`, `3S1`, `SD`, `DS`, `D3D1`,
+`scalar:<l>`). Conversion at the boundary: `p_fm = p_MeV/hbarC`,
+`w_fm = w_MeV/hbarC`, `V_Y = (2 pi)^3/m_N V_nn2b`; the regulator is
+already included per leg by the producer and the leg factor is not in
+the table. The imported blocks satisfy Hermiticity
+`V_DS(p',p) = V_SD(p,p')`; the signed `V_SD(p',p)` at unequal momenta
+from `mmwly_600` N2LO is the independently signed reference for P5.
+`readNNTable` rejects unknown keys, bad grids, truncated blocks and
+hash mismatches; `interpolateTable` gives bilinear values between nodes
+(withheld-point check in `TestNNProducer`). Committed reference tables:
+`cpp/tests/fixtures/nn/mmwly_600_{lo,nlo,n2lo}.txt` and
+`mmwly_600_ope_lo.txt` (mmwly_600 with the contact `*_paras` zeroed),
+24 nodes (n = 16, nTail = 8, Lambda_mesh = 600 MeV). The native CLI
+attaches a table with `--nn-table PATH` / job key `nn_table`; the CSV
+force label gains `+nn` and the record carries `nn_table_sha256=`,
+`nn_preset=` and `nn_order=`. Only the pair S-wave block (l = 0) enters
+an L=0 solve (SU(4): 3S1 S-S; spin-local: 1S0 and 3S1 S-S with the
+projectors `P^{s=0}P^{t=1}` and `P^{s=1}P^{t=0}`); S-D/D-D mixing is
+deferred to P4b.
 
 ### Native replay acceptance
 
@@ -370,7 +439,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 | `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
 | `scripts/check_examples.py` (14 CLI runs + comparison) | 42 s (deuteron 5 s, charge radii 8 s, a6 29 s) |
-| native CTest default set (`-LE heavy`, 12 tests) | ~40 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 14 tests with fdv2: + TestMomentum, TestNNProducer) | ~43 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, momentum ~1 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, 4 tests + setup) | ~2 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | reference-data regeneration, all three files | 42 s (deuteron 5 s; charge radii 8 s; a6 29 s) |

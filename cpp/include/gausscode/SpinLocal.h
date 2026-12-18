@@ -27,6 +27,20 @@ struct SpinMatrices {
 
 SpinMatrices buildSpinMatrices(int particles, const Basis &basis);
 
+struct NNTable;
+
+// Momentum-space NN potential in the spin-local basis (P4a): the pair
+// S-wave blocks only,
+//   V_ij = V_1S0(p',p) P^{s=0}_{ij} P^{t=1}_{ij}
+//        + V_3S1(p',p) P^{s=1}_{ij} P^{t=0}_{ij},
+// with the widths of the spin-local basis (X/R units) scaled by rangeFm.
+// Returns the (4n x 4n) matrix in MeV (row-major, index 4*shape + internal
+// component) for the table's s1s0 and s3s1 blocks (l = 0 pair channel).
+std::vector<double> momentumSpinLocalPotential(int particles,
+                                               const Basis &basis,
+                                               const NNTable &table,
+                                               double rangeFm);
+
 // Closed-form inverse and determinant of a d x d matrix (d = 2, 3;
 // spin_local.inverse_determinant). The matrix and inverse are row-major.
 double inverseDeterminant(const double *matrix, int d, double *inverse);

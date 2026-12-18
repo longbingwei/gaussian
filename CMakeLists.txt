@@ -79,6 +79,7 @@ add_library(gausscode_core STATIC
   cpp/src/Kernel.cpp
   cpp/src/Memory.cpp
   cpp/src/MetricMap.cpp
+  cpp/src/Momentum.cpp
   cpp/src/Projector.cpp
   cpp/src/MultiForce.cpp
   cpp/src/Solver.cpp
@@ -116,6 +117,7 @@ gausscode_add_test(TestRadialReference)
 gausscode_add_test(TestReplayParity)
 gausscode_add_test(TestCli)
 gausscode_add_test(TestJobFile)
+gausscode_add_test(TestMomentum)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
@@ -204,9 +206,60 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
     add_custom_target(TestPhysConstFdv2Build ALL
                       DEPENDS ${GAUSSCODE_FDV2_TEST})
     add_test(NAME TestPhysConstFdv2 COMMAND ${GAUSSCODE_FDV2_TEST})
+
+    # Producer provenance: fdv2 commit (+dirty) and a hash of nn2b/inc.
+    execute_process(COMMAND git -C "${GAUSSCODE_NN2B_DIR}" rev-parse
+                            --short=8 HEAD
+                    OUTPUT_VARIABLE NN2B_COMMIT
+                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    execute_process(COMMAND git -C "${GAUSSCODE_NN2B_DIR}" status --porcelain
+                    OUTPUT_VARIABLE NN2B_STATUS ERROR_QUIET)
+    if(NN2B_STATUS)
+      string(APPEND NN2B_COMMIT "+dirty")
+    endif()
+    file(GLOB NN2B_HEADERS "${GAUSSCODE_NN2B_DIR}/nn2b/inc/*.h")
+    list(SORT NN2B_HEADERS)
+    set(NN2B_HEADER_TEXT "")
+    foreach(h ${NN2B_HEADERS})
+      file(READ "${h}" content)
+      string(APPEND NN2B_HEADER_TEXT "${content}")
+    endforeach()
+    string(SHA256 NN2B_HEADER_HASH "${NN2B_HEADER_TEXT}")
+
+    # ExportNN: standalone NN table exporter (P4a, plan sec. 13).
+    set(GAUSSCODE_EXPORT_NN ${CMAKE_BINARY_DIR}/ExportNN)
+    add_custom_command(
+      OUTPUT ${GAUSSCODE_EXPORT_NN}
+      COMMAND ${GAUSSCODE_FDV2_CXX} -std=c++17 -O2 -Wall -Wextra
+              -I${CMAKE_SOURCE_DIR}/cpp/include
+              -I${GAUSSCODE_NN2B_DIR}
+              -I${GAUSSCODE_NN2B_DIR}/nn2b/inc
+              -I${GAUSSCODE_NN2B_DIR}/inc
+              "-DGAUSSCODE_FDV2_COMMIT=\"${NN2B_COMMIT}\""
+              "-DGAUSSCODE_FDV2_HEADER_HASH=\"${NN2B_HEADER_HASH}\""
+              ${CMAKE_SOURCE_DIR}/cpp/tools/ExportNN.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/Hash.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/PhysConst.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/JobFile.cpp
+              ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a
+              -o ${GAUSSCODE_EXPORT_NN}
+      DEPENDS ${CMAKE_SOURCE_DIR}/cpp/tools/ExportNN.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/Hash.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/PhysConst.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/JobFile.cpp
+              ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a
+      VERBATIM)
+    add_custom_target(ExportNNBuild ALL DEPENDS ${GAUSSCODE_EXPORT_NN})
+
+    # Producer-table test: committed tables against a fresh ExportNN run,
+    # signed S-D reference, withheld interpolation point.
+    gausscode_add_test(TestNNProducer)
+    target_compile_definitions(TestNNProducer PRIVATE
+      GAUSSCODE_EXPORT_NN_BIN="${GAUSSCODE_EXPORT_NN}")
+    add_dependencies(TestNNProducer ExportNNBuild)
   else()
-    message(STATUS "no MacPorts g++ found: TestPhysConstFdv2 skipped")
+    message(STATUS "no MacPorts g++ found: TestPhysConstFdv2/ExportNN skipped")
   endif()
 elseif(GAUSSCODE_NN2B_DIR)
-  message(STATUS "GAUSSCODE_NN2B_DIR is set but ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a is missing: TestPhysConstFdv2 skipped")
+  message(STATUS "GAUSSCODE_NN2B_DIR is set but ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a is missing: TestPhysConstFdv2/ExportNN skipped")
 endif()

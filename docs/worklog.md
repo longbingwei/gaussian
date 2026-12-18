@@ -1,3 +1,82 @@
+# 2026-12-18: P4a generic NN partial-wave adapter and fdv2/nn2b producer (O19 resolved, R17)
+
+- P4a-1 `Momentum.h/.cpp`: `RadialGrid`/`glTailGrid(n, nTail,
+  lambda)` (Gauss-Legendre on [0, lambda] plus tangent tail),
+  `modifiedSphericalBessel`/`scaledModifiedSphericalBessel` (series for
+  x < 1 or x <= l+3 with exp(-|x|) scaling, closed forms + recurrence
+  above; parity and zero limits), `angularFactor` (Y-projected
+  4 pi i_l(c p' p)), `pairSpectralKernel` in normalized (spin-local)
+  and unnormalized (SU(4)) conventions from the pair-frame blocks of
+  Q B^-1 Q^T (`N = C' + C`, `a = a' - b'^T N^-1 b'`, `b = a - b^T N^-1
+  b`, `c = 2 b'^T N^-1 b`), `spectralKernelValue` (overflow-safe scaled
+  form), `NNTable`, `separableTable`, `localGaussianTable` (all l blocks),
+  `writeNNTable`/`readNNTable` (schema `gausscode-nn-table v1`, header
+  manifest, body SHA-256; `strtod` parsing so subnormal tails load),
+  `interpolateTable` (bilinear, range-checked), `momentumPairOperator`
+  (SU(4) L=0 S-S blocks only; D-wave throws until P4b),
+  `momentumScalarOperator` (sums (2l+1) over scalar l blocks).
+- Solver wiring: `Interaction.nn`/`nnTable`, `ketBuffers()` factored
+  from `spatialMatrices`, `buildProblem` adds `momentumPairOperator`
+  (3S1 S-S) for the SU(4) L=0 path, `spinProblem` uses
+  `momentumSpinLocalPotential` (`SpinLocal.cpp`: rotated physical ket
+  widths B/R^2, pair spin-isospin projectors P1S0/P3S1 via sigma
+  pairs and internal block, 1/A! sum over stored ket permutations and
+  pairs, normalized spectral kernel). A sign/mismatch in the initial
+  spin-local vs SU(4) triton check was traced to the ket width missing
+  the 1/R^2 scaling; fixed, then both agree exactly.
+- CLI: `--nn-table PATH` / job key `nn_table`; CSV force label gains
+  `+nn`; run record adds `nn_table_sha256=`, `nn_preset=`, `nn_order=`.
+  Deuteron smoke with the separable fixture and `mmwly_600` LO table:
+  E = -0.1112712206 MeV, label `separable+nn`, record carries
+  `nn_preset=mmwly_600 nn_order=0`.
+- P4a-2 producer: standalone `cpp/tools/ExportNN.cpp` built by CMake
+  with the fdv2 compiler (`GAUSSCODE_FDV2_CXX`, MacPorts g++ for
+  libstdc++ ABI) against `libnn2b.a`; `ExportNN <preset> <order>
+  <Lambda_mesh_MeV> <n> <nTail> <out> [key=value ...]` and `--eval`
+  at single momenta. Conversion at the boundary: `p_fm = p_MeV/hbarC`,
+  `w_fm = w_MeV/hbarC`, `V_Y = (2 pi)^3/m_N V_nn2b`; raw unweighted
+  blocks, regulator included per leg by the producer, no 2^(3/4) leg
+  factor in the table. Manifest `producer fdv2@<commit>[+dirty];
+  headers=<sha256 of sorted nn2b/inc/*.h>`.
+- Committed reference tables `cpp/tests/fixtures/nn/`:
+  `mmwly_600_{lo,nlo,n2lo}.txt` and `mmwly_600_ope_lo.txt` (contacts
+  zeroed via `1s0_paras`/`3s1_paras`), 24 nodes (n = 16, nTail = 8,
+  Lambda_mesh = 600 MeV); regenerated blocks match via `ExportNN` to
+  < 1e-12. Hermiticity `V_DS(p',p) = V_SD(p,p')` and symmetric diagonal
+  blocks hold to roundoff. Signed S-D reference (mmwly_600 N2LO,
+  p' = 1.948, p = 2.669 fm^-1): `SD = -2.23128879e-4`, transposed
+  `SD = -1.39685211e-4`, `DS` adjoint identical, max |SD - SD^T| =
+  1.78e-4 (preserved for P5/audit finding 1). Withheld point
+  (p' = 137.5, p = 249.7 MeV) vs bilinear interpolation: relative
+  errors 3.31e-3 (1S0), 5.54e-3 (3S1), 5.78e-3 (SD). Truncated table
+  rejected by the hash check.
+- Tests: `TestMomentum` (grid, Bessel closed forms/parity/limits,
+  angular quadrature, Parseval d = 1..3 with 2^(3/4) leg factor, free
+  kinetic energy, separable A=2 2.3e-15 / A=3 2.8e-16, local Gaussian
+  A=2 1.3e-15 / A=3 1.2e-15 with anisotropic spectators, scalar
+  l-cutoff lmax 0..12: 4.6e-4, 4.6e-4, 9.2e-7, 2.1e-9, 1.2e-14, 2.2e-16,
+  mesh n = 16/24/32/48: 1.3e-4, 1.7e-6, 3.9e-10, 1.8e-15, table I/O
+  round trip + tamper, deuteron SU(4) separable NN equals plain solve
+  at -0.039735626, triton spin-local vs SU(4) both 6.164619345 for
+  split (1,1) and 9.648126938 for split (1,0)); `TestNNProducer`
+  (opt-in with `-DGAUSSCODE_NN2B_DIR`: manifest/Hermiticity, signed
+  S-D + adjoint, regeneration, withheld interpolation, truncated-table
+  rejection); `TestCli` NN smoke.
+- Docs: README NN tables/ExportNN; testing.md P4a section, test
+  entries, counts/timings; solver.md momentum-space section;
+  CG_FewBody.tex new subsection `sec:momentum-pair` (contraction,
+  spectral kernel, leg factor, angular factor, manufactured tables,
+  fdv2 adapter) and label-index rows; label cross-check clean; PDF
+  recompiled (18 pages, no warnings). Plan file updated.
+- Validation: Python 23/23 (24.7 s), default CTest 14/14 (44 s incl.
+  TestMomentum + TestNNProducer), heavy (147 s, 0 failures),
+  check_examples OK (48 s, max |dE| 0), clang-format dry-run clean on
+  all changed/new C++ files (Apple 21), GCC build
+  (`/opt/local/bin/g++-mp-15`, OpenMP OFF, fdv2 dir set) compiled
+  `gausscode`/`ExportNN`/tests and ran both P4a tests to 0 failures
+  (only the expected ignored-`#pragma omp` warnings). Commits not made
+  (user manages); P4a-1 and P4a-2 are separable commit boundaries.
+
 # 2026-12-18: Overlap tolerance, fdv2 constants and job files (R16; P4a prerequisites)
 
 - Renamed the linear-dependence threshold `cutoff` -> `overlap_tolerance`

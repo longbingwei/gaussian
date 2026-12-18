@@ -276,7 +276,47 @@ Richardson extrapolated) and the separable resolvent condition
 \(1/g=\langle\phi|(E-T_{\rm int})^{-1}|\phi\rangle\)
 (`test_deuteron_benchmarks`, `test_deuteron_spin_channels`).
 
+### Momentum-space NN potentials (P4a)
+
+`Momentum.h/.cpp` implements the generic pair-kernel adapter: the
+spectral kernel of two primitives after spectator elimination,
+`K(p',p) = norm exp(-a p'^2 - b p^2 + c p'.p)` (from the inverse-width
+blocks in the pair frame of `Geometry`), its angular reduction with
+scaled modified spherical Bessel functions (`4 pi i_l(c p' p)`), the
+radial grid `glTailGrid(n, nTail, lambda)` (Gauss-Legendre on
+[0, lambda] plus a tangent tail), and the contraction
+`sum d_i d_j K V` with `d_i = w_i p_i^2` for an `NNTable`
+(text schema `gausscode-nn-table v1` with a body SHA-256 and the
+producer manifest). Convention: Y-projected kernel in
+MeV fm^3, p in fm^-1, no 2/pi; the 2^(3/4) leg factor belongs to the
+primitives. The fdv2 conversion is `V_Y = (2 pi)^3/m_N V_nn2b`,
+`p_fm = p_MeV/197.3269804`, `w_fm = w_MeV/197.3269804`; the table's
+regulator is already included.
+
+Solver wiring: `Interaction.nn` (or `Interaction.nnTable`, a path)
+adds the potential. The SU(4) L=0 path contracts the 3S1 S-S block
+over all pairs and stored ket permutations (`momentumPairOperator`);
+the spin-local path contracts the 1S0 and 3S1 blocks with the pair
+spin-isospin projectors `P^{s=0}P^{t=1}` and `P^{s=1}P^{t=0}`
+(`momentumSpinLocalPotential`). Only the pair S-wave (l = 0) channel
+enters an L=0 solve; the S-D/D-S/D-D blocks are imported and
+validated but need the P4b orbital space. Manufactured tests
+(`TestMomentum`) reproduce the position-space separable and local
+Gaussian pair kernels for A=2 and A=3 with spectator correlations to
+1e-15, including the l-cutoff convergence (l <= 4 gives 2e-9, l <= 8
+1e-14) and the grid refinement (n = 16 -> 48: 1.3e-4 -> 1.8e-15).
+The producer tables live in `cpp/tests/fixtures/nn/` (mmwly_600
+LO/NLO/N2LO and an OPE-only LO table, 24 nodes); `ExportNN` (built
+with the fdv2 compiler when `-DGAUSSCODE_NN2B_DIR` is set) regenerates
+them and `TestNNProducer` checks the blocks, Hermiticity, the signed
+S-D element and interpolation at a withheld point (relative error
+3e-3 to 6e-3 on the 24-node mesh). The native CLI takes
+`--nn-table PATH` / job key `nn_table`; the CSV force label gains
+`+nn` and the record carries `nn_table_sha256`, `nn_preset`,
+`nn_order`.
+
 ## 8. Performance
+
 
 Intel i9-9980HK (16 threads), macOS, 2026-12-17, OpenMP kernel (8 threads):
 

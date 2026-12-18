@@ -1,8 +1,11 @@
 #ifndef GAUSSCODE_INTERACTION_H
 #define GAUSSCODE_INTERACTION_H
 
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "Momentum.h"
 
 namespace gausscode {
 
@@ -26,6 +29,12 @@ struct Interaction {
   double strengthMev{-16.95832788};
   double spinMev{0.0};
   std::vector<ForceTerm> terms;
+  // Optional momentum-space NN partial-wave table (P4a): a file path
+  // (loaded by the solver) or an in-memory table attached directly. Only
+  // the pair S-wave (l = 0) channel blocks enter an L=0 solve; D-wave
+  // mixing is deferred to P4b.
+  std::string nnTable;
+  std::shared_ptr<const NNTable> nn;
 };
 
 // Default parameters of the three built-in kinds (model.DEFAULT_FORCES).

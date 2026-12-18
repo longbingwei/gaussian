@@ -32,7 +32,7 @@ void usage(std::ostream &os) {
         "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
-        "                 [--profile]\n"
+        "                 [--nn-table PATH] [--profile]\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a saved basis fixture written by\n"
         "scripts/export_basis.py. Native basis generation is deferred (P8).\n";
@@ -103,6 +103,7 @@ EigenSolver parseSolver(const std::string &choice, const std::string &what) {
 
 struct Options {
   std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
+  std::optional<std::string> nnTablePath;
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
   bool profile = false;
@@ -128,6 +129,8 @@ void parseFlags(const std::string &command,
       opt.basisPath = value();
     } else if (a == "--csv") {
       opt.csvPath = value();
+    } else if (a == "--nn-table") {
+      opt.nnTablePath = value();
     } else if (a == "--record") {
       opt.recordPath = value();
     } else if (a == "--levels") {
@@ -195,7 +198,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
                                      "term",          "eigensolver",
                                      "lanczos_tol",   "lanczos_restarts",
                                      "max_memory_gb", "csv",
-                                     "record",        "profile"};
+                                     "record",        "profile",
+                                     "nn_table"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -265,6 +269,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
   }
   if (job.has("csv"))
     opt.csvPath = job.get("csv", "");
+  if (job.has("nn_table"))
+    opt.nnTablePath = job.get("nn_table", "");
   if (job.has("record"))
     opt.recordPath = job.get("record", "");
   opt.profile = job.flag("profile", false);
@@ -342,6 +348,11 @@ int main(int argc, char **argv) {
     Interaction solveForce = fx.kernelForce;
     solveForce.terms.insert(solveForce.terms.end(), opt.cliTerms.begin(),
                             opt.cliTerms.end());
+    std::shared_ptr<const NNTable> nn;
+    if (opt.nnTablePath) {
+      nn = std::make_shared<NNTable>(readNNTable(*opt.nnTablePath));
+      solveForce.nn = nn;
+    }
     Interaction displayForce = fx.force;
     if (!solveForce.terms.empty()) {
       std::vector<int> ranks;
@@ -355,6 +366,8 @@ int main(int argc, char **argv) {
         label += "+" + std::to_string(b) + "b";
       displayForce.kind = label;
     }
+    if (nn)
+      displayForce.kind += "+nn";
 
     // Memory preflight (plan sec. 4 P2): estimate and enforce the budget
     // before any large allocation.
@@ -443,7 +456,9 @@ int main(int argc, char **argv) {
            << " lanczos_tol=" << formatDouble(opt.eigen.tolerance)
            << " lanczos_restarts=" << opt.eigen.maxRestarts
            << " memory_limit_mb=" << formatDouble(limit / (1024.0 * 1024.0))
-           << " physconst=";
+           << " nn_table_sha256=" << (nn ? nn->sha256 : "-")
+           << " nn_preset=" << (nn && !nn->preset.empty() ? nn->preset : "-")
+           << " nn_order=" << (nn ? nn->order : 0) << " physconst=";
     opt.physConst.dump(record);
     record << " job=" << opt.jobSource << " status=ok";
     if (opt.recordPath) {

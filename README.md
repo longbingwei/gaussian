@@ -210,6 +210,21 @@ against fdv2's `PhysConst` and `JobFile` (built with the system `g++` on
 Linux, the MacPorts `g++` on macOS, or `-DGAUSSCODE_FDV2_CXX=...`, since
 fdv2's `libnn2b.a` uses libstdc++).
 
+Native NN partial-wave potentials (P4a): `--nn-table PATH` (job key
+`nn_table`) attaches an fdv2/nn2b table in the `gausscode-nn-table v1`
+format (raw Y-projected pair kernel in MeV fm^3 with p in fm^-1; the
+adapter applies `p_fm = p_MeV/197.3269804`, `V = (2 pi)^3/m_N V_nn2b`
+and never reapplies the regulator). The SU(4) L=0 path contracts the
+3S1 S-S block, the spin-local path the 1S0 and 3S1 S-S blocks with the
+pair spin-isospin projectors; S-D and D-D mixing is imported and
+validated but needs the P4b orbital space. With
+`-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build also produces
+`ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>
+<out>`, or `--eval` at single momenta) and the producer test
+`TestNNProducer`; committed reference tables are in
+`cpp/tests/fixtures/nn/` (mmwly_600 LO/NLO/N2LO and an OPE-only LO
+table on 24 nodes).
+
 Options: `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; libomp on macOS) and
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`). Native basis generation is
 deferred (P8): bases are replayed from text fixtures written by

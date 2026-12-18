@@ -43,6 +43,19 @@ struct SolveResult {
 Slots spatialMatrices(int particles, const Basis &basis,
                       const Interaction &force, bool reducePermutations = true);
 
+// Rotated ket widths and stored permutation weights of the SU(4) assembly
+// (the buffers handed to the kernel); P4a reuses them for the momentum
+// pair kernel. offsets[j]..offsets[j+1]-1 are the stored entries of ket j.
+struct KetBuffers {
+  int particles{0}, shapes{0}, dim{0};
+  std::vector<int> offsets;
+  std::vector<double> widths;     // entries x d x d, row-major
+  std::vector<double> directions; // entries x d
+  std::vector<double> weights;    // entries
+};
+KetBuffers ketBuffers(int particles, const Basis &basis,
+                      bool reducePermutations = true);
+
 // Restore physical units of the L=ell block (solver.spatial_operators):
 // slots 4*ell..4*ell+3; returns (norm N, kinetic K*(T/K),
 // potential g*(V/g), rho^2).

@@ -10,6 +10,7 @@
 #include <lapacke.h>
 
 #include "gausscode/Geometry.h"
+#include "gausscode/Momentum.h"
 #include "gausscode/MultiForce.h"
 #include "gausscode/Observables.h"
 #include "gausscode/SpinLocal.h"
@@ -135,6 +136,20 @@ Problem buildProblem(int particles, const Basis &basis,
         ops.potential[k] += g * M[k];
     }
   }
+  if (force.nn || !force.nnTable.empty()) {
+    if (ell != 0)
+      throw std::invalid_argument(
+          "the NN table potential enters the L=0 pair channel only (P4a)");
+    std::shared_ptr<const NNTable> nn = force.nn;
+    if (!nn)
+      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
+    // SU(4) L=0 basis: the symmetric spin-isospin pair is (s,t)=(1,0),
+    // so the pair S-wave block is the 3S1 S-S component.
+    const std::vector<double> vNN =
+        momentumPairOperator(particles, basis, *nn, NNBlock::S3S1);
+    for (size_t k = 0; k < ops.potential.size(); ++k)
+      ops.potential[k] += vNN[k];
+  }
   const auto t2 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
@@ -164,6 +179,15 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
     ops.rho[k] = r2 * m.rho[k];
     ops.potential[k] =
         force.strengthMev * m.central[k] + force.spinMev * m.spin[k];
+  }
+  if (force.nn || !force.nnTable.empty()) {
+    std::shared_ptr<const NNTable> nn = force.nn;
+    if (!nn)
+      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
+    const std::vector<double> vNN =
+        momentumSpinLocalPotential(particles, basis, *nn, force.rangeFm);
+    for (size_t k = 0; k < size; ++k)
+      ops.potential[k] += vNN[k];
   }
   std::vector<double> proton;
   if (particles == 3) {
@@ -680,8 +704,8 @@ void applyRetained(const std::vector<double> &kinetic,
                  out);
 }
 
-Slots spatialMatrices(int particles, const Basis &basis,
-                      const Interaction &force, bool reducePermutations) {
+KetBuffers ketBuffers(int particles, const Basis &basis,
+                      bool reducePermutations) {
   if (basis.particles != particles || basis.dim != particles - 1)
     throw std::invalid_argument("basis dimensions do not match particles");
   const int A = particles, d = basis.dim, n = basis.shapes;
@@ -742,16 +766,29 @@ Slots spatialMatrices(int particles, const Basis &basis,
         kl.weights[(size_t)j * np + p] = sw.weights[p];
   }
   const int entries = (int)kl.entries.size();
-  std::vector<double> compactRot((size_t)entries * d * d);
-  std::vector<double> compactVec((size_t)entries * d);
+  KetBuffers out;
+  out.particles = A;
+  out.shapes = n;
+  out.dim = d;
+  out.offsets = kl.offsets;
+  out.widths.resize((size_t)entries * d * d);
+  out.directions.resize((size_t)entries * d);
+  out.weights = kl.weights;
   for (int t = 0; t < entries; ++t) {
     const int idx = kl.entries[t];
     std::copy_n(&rotated[(size_t)idx * d * d], d * d,
-                &compactRot[(size_t)t * d * d]);
-    std::copy_n(&vectors[(size_t)idx * d], d, &compactVec[(size_t)t * d]);
+                &out.widths[(size_t)t * d * d]);
+    std::copy_n(&vectors[(size_t)idx * d], d, &out.directions[(size_t)t * d]);
   }
-  return runKernel(d, n, kl.offsets, compactRot, compactVec, kl.weights,
-                   geo.frames(), force.rangeFm, isSeparable(force));
+  return out;
+}
+
+Slots spatialMatrices(int particles, const Basis &basis,
+                      const Interaction &force, bool reducePermutations) {
+  const KetBuffers kb = ketBuffers(particles, basis, reducePermutations);
+  const Geometry geo(particles);
+  return runKernel(kb.dim, kb.shapes, kb.offsets, kb.widths, kb.directions,
+                   kb.weights, geo.frames(), force.rangeFm, isSeparable(force));
 }
 
 PrimitiveOperators spatialOperators(const Slots &slots,
