@@ -128,7 +128,7 @@ NNTable convention ([eq:gaussian-leg-regulator],
   `f(p) = exp(-(p/Lambda)^power)`, `Lambda = lambdaMev/hbarC` in fm⁻¹
   (power 2 is the standard Gaussian; power 4 matches fdv2 `gaussian4`).
 - `eftContactTable`: 1S0 `C2s (p'^2+p^2)`, 3S1 `C2t (p'^2+p^2)`,
-  3P0 `CP0 p' p`, SD `-C2SD p^2`, DS `-C2SD p'^2` (Lyu signs;
+  3P0 `CP0 p' p` (CP0 in MeV fm^5), SD `-C2SD p^2`, DS `-C2SD p'^2` (Lyu signs;
   `C_SD^note = -C2SD`) times `f(p') f(p)`; blocks 1S0, 3S1, 3P0, SD, DS
   and zero D3D1, manifest `preset=analytic-contacts`, `lambda_reg`.
 - `eftOpeTable`: static OPE in the Y-projected convention, `EftOpePart`
@@ -168,8 +168,10 @@ NNTable convention ([eq:gaussian-leg-regulator],
 - `NNTable` schema (P4a-4): generic blocks `pw:<lp>,<l>,<s>,<j>,<t>`
   in `NNTable::pw` (`PWBlock`), optional `channels` manifest line,
   `NNTable::findBlock(lp,l,s,j,t)` (named S/P members first, `nullptr`
-  when absent); the reader validates the generic quantum numbers,
-  triangles and duplicates.
+  when absent); reader and writer validate generic quantum numbers,
+  triangles, pair antisymmetry parity, duplicates, adjoint Hermiticity
+  across `SD`/`DS` and generic partners and symmetric diagonal blocks
+  (including `scalar:<l>`); the writer also rejects negative orbital l.
 
 ### Explicit-sector momentum pair operators (P5-2)
 
@@ -203,15 +205,19 @@ momentum-space pair operators in the explicit A=2..4 (S,T) sectors
 from the total-L=0 scalar-Gaussian sectors to the total-L=2 quadratic
 global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 
-- `ExplicitTensorTerm {block, lp, l, s, j, t, strength}`: one
+- `ExplicitTensorTerm {block, lp, l, s, j, t, strength, table}`: one
   Y-projected pair partial-wave block `V^{sjt}_{lp,l}` (bra pair lp, ket
   pair l); arbitrary s=1 channels with `|lp-l|<=2` and the triangle/parity
   rules (3S1-3D1, P waves, 3D2/3D3/3D3-3G3, ...), including both isospin
-  channels t=0,1; s=0 and scalar l=lp=0 terms vanish.
+  channels t=0,1; s=0 and scalar l=lp=0 terms vanish. `table` names the
+  grid source of the block and must match the table grid passed to the
+  operator (`ExplicitMomentum::ExplicitPairTerm` has the same guard), so
+  blocks from different meshes cannot be mixed silently.
 - `buildExplicitTensorKernel(A, braBasis, ketBasis, table, terms,
   spinComponent=0, ketComponent=0)`: precomputes the independent orbital
   factors per (t, permutation q, pair k, bra shape i, ket shape j)
-  (normalized physical fm^-2 widths). The quadratic ket source gives
+  (normalized physical fm^-2 widths) and stores the basis widths and ket
+  directions. The quadratic ket source gives
   `-2 w^c : (alpha_b p' + alpha_k p)^2`; the pair-angle spin-angular
   trace reduces to single-sphere Gaunt projections and the scalar
   spectral angular factors `4π i_L(c p' p)`, L<=max(lp,l)+2; the spin
@@ -222,30 +228,38 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   ketSpace, component)`: (braSpace.dim*braBasis.shapes) x
   (ketSpace.dim*ketBasis.shapes) real primitive matrix (index
   dim*shape+internal), normalized `(1/A!) sum_q sum_k` with signed
-  permutation, `S^c_k P^t_k` and pair isospin projectors. The real L=2
-  components c=2,4 (yz, xy) carry a phase i so the matrices are real;
-  the L=2 overlap/H0 matrices are unchanged. `explicitTensorApply(...)`
-  is the `PrimitiveApply` adapter for `blockMatrix`/`applyBlock` with
-  `explicitSectorMap` maps (L=0 bra, L=2 ket; the five components share
-  the L=2 map); `explicitTensorTransition(...)` builds the kernel and
-  returns the adapter.
+  permutation, `S^c_k P^t_k` and pair isospin projectors. The basis
+  widths/directions and kernel orbital size are validated against the
+  stored kernel; a mismatched same-shape basis or malformed kernel throws.
+  The real L=2 components c=2,4 (yz, xy) carry a phase i so the matrices
+  are real; the L=2 overlap/H0 matrices are unchanged.
+  `explicitTensorApply(...)` is the `PrimitiveApply` adapter for
+  `blockMatrix`/`applyBlock` with `explicitSectorMap` maps (L=0 bra, L=2
+  ket; the five components share the L=2 map); `explicitTensorTransition(...)`
+  builds the kernel and returns the adapter.
 - References in `TestExplicitTensor`: A=2 reduction to
   `pairOrbitalOperators` (exact ratio `-CG(2 0 1 1|1 1)=-1/sqrt(10)` for
   the product M_S=1 state with m_l=0; normalization otherwise unity),
   independent position-space separable SD+DS reference evaluated by
   product Gauss-Hermite quadrature over the pair/spectator roles
-  (A=2,3 worst 2e-11), one-sided vs explicit (A!)^2 two-sided
-  permutation sum (A=3 separable, 0 discrepancy to quadrature), Blocks
-  adapter/transpose, selection rules (s=0, 3S1 S-S zero; 3P0/3P1/3D3-3G3
-  nonzero), rotational component diagnostics `T_{cc'}~delta`, and
-  M_S/M_T independence of the summed strength.
+  (A=2,3 all q/k and an A=4 selected q/k, worst ~2e-11), independent
+  single-sphere angular reference for P/F/G channels with t=1 and
+  c=0..4 (3P0, 3P2-3F2, 3D3-3G3, 3F2; ~2e-15), one-sided vs explicit
+  (A!)^2 two-sided permutation sum (A=3 separable, 0 discrepancy to
+  quadrature), Blocks adapter/transpose, selection rules (s=0, 3S1 S-S
+  zero; 3P0/3P1/3D3-3G3 nonzero), rotational component diagnostics
+  `T_{cc'}~delta`, M_S/M_T independence of the summed strength, and
+  kernel basis/size/term-grid rejection.
 - Physics exit (analytic power-2 Lambda=600 MeV OPE tensor + S-D contact,
   trapped kinetic H0, trap 20 MeV): triton E0=72.888030 MeV,
   E2=-17.611780 MeV; alpha E0=106.196515 MeV, E2=-31.907528 MeV;
   triton S'=1/2 and alpha S'=0 forbidden channel contributions <1e-32.
-  Direct diagonalization of the coupled L=0/L=2 matrix at lambda=0.02
-  and 0.01 gives E2 errors 1.35e-3/3.38e-4 (triton) and
-  3.52e-3/8.81e-4 (alpha), decreasing by 4 with lambda -> 0. The
+  Direct diagonalization of the coupled L=0/L=2 **off-diagonal** block
+  at lambda=0.02 and 0.01 gives E2 errors 1.35e-3/3.38e-4 (triton) and
+  3.52e-3/8.81e-4 (alpha), decreasing by 4 with lambda -> 0. The L=2
+  diagonal block of W_T is not built by `ExplicitTensor` and first enters
+  at O(lambda^3), so this is a check of the second-order off-diagonal
+  coupling rather than full `H0 + lambda W_T` diagonalization. The
   MMWLY N2LO producer smoke gives triton E2=-0.688318 MeV and alpha
   E2=-1.510190 MeV.
 
@@ -447,22 +461,25 @@ protocol and test-by-test coverage are in `testing.md`.
   projection (1.4e-8); `TestMomentum` covers generic block I/O and
   rejections. Also fixed the P5-1 part split above.
 - P5-3a: spin rank-2 pair tensors and all-M spaces
-  ([eq:pair-tensor]); `TestSpinTensor` (all-M spaces and orthonormality;
-  Hermiticity/Cartesian symmetry/scalar `P^{s=1}-3/4`/singlet
-  annihilation 1e-16; all-M sum rule `25/(32 pi) P^{s=1}` 1e-16;
-  cross-sector Hermiticity and same-space consistency; triton pair
-  strength `25/(64 pi)` for S'=3/2 and zero for S'=1/2 with M_S and M_T
-  independence; alpha `25/(64 pi)` for S'=2 and zero for S'=0,1; pair
-  sum annihilates the singlet; all-M L=0/L=2 sector matrices equal the
-  highest-weight ones to 3e-15).
+  ([eq:pair-tensor]); `TestSpinTensor` (all-M spaces, orthonormality and
+  S^2/T^2/S_z/T_z eigenstate checks; Hermiticity/Cartesian symmetry/scalar
+  `P^{s=1}-3/4`/singlet annihilation 1e-16; all-M sum rule
+  `25/(32 pi) P^{s=1}` 1e-16; cross-sector Hermiticity and same-space
+  consistency; triton pair strength `25/(64 pi)` for S'=3/2 and zero for
+  S'=1/2 with M_S and M_T independence; alpha `25/(64 pi)` for S'=2 and
+  zero for S'=0,1; pair sum annihilates the triton and alpha singlets;
+  all-M L=0/L=2 sector matrices equal the highest-weight ones to 3e-15).
 - P5-3b: spin rank-2 tensor / S-D transitions ([eq:tensor-transition],
   [eq:tensor-source]); `TestExplicitTensor` (A=2 reduction 1e-15,
   component diagnostics off-diagonal 6e-17, all-five component norms and
   M_S/M_T strength invariance 2e-15, position-space separable reference
-  A=2 6e-14/A=3 2e-11, one-sided vs two-sided permutation sum,
-  Blocks/transpose, selection rules 3P0/3P1/3D3-3G3 nonzero, analytic
-  P5 triton/alpha E2 -17.611780/-31.907528 MeV with forbidden channels
-  <1e-32, direct diagonalization lambda^2 scaling and MMWLY N2LO smoke).
+  A=2/A=3 and A=4 selected q/k ~2e-11, generic single-sphere angular
+  reference P/F/G with t=1 and c=0..4 ~1e-15, one-sided vs two-sided
+  permutation sum, Blocks/transpose, selection rules 3P0/3P1/3D3-3G3
+  nonzero, kernel basis/size/term-grid rejections, analytic P5
+  triton/alpha E2 -17.611780/-31.907528 MeV with forbidden channels
+  <1e-32, off-diagonal direct diagonalization lambda^2 scaling and MMWLY
+  N2LO smoke).
 - P5-2: many-body L=0 matrix elements in the explicit (S,T) sectors
   (`ExplicitMomentum.h/.cpp`, [eq:sector-momentum],
   [eq:singlet-pair-weights]); `TestExplicitMomentum` (A=2 reduction to

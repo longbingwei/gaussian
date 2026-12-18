@@ -345,7 +345,7 @@ NNTable eftContactTable(const RadialGrid &grid,
   validateGrid(grid);
   validateRegulator(regulator);
   for (double c :
-       {coeff.c2sMevFm5, coeff.c2tMevFm5, coeff.cp0MevFm4, coeff.c2sdMevFm5})
+       {coeff.c2sMevFm5, coeff.c2tMevFm5, coeff.cp0MevFm5, coeff.c2sdMevFm5})
     if (!std::isfinite(c))
       throw std::invalid_argument("EFT contacts: non-finite coefficient");
   const int np = (int)grid.p.size();
@@ -370,7 +370,7 @@ NNTable eftContactTable(const RadialGrid &grid,
       const size_t ij = (size_t)i * np + j;
       table.s1s0[ij] = coeff.c2sMevFm5 * (pp * pp + p * p) * ff;
       table.s3s1[ij] = coeff.c2tMevFm5 * (pp * pp + p * p) * ff;
-      table.p30[ij] = coeff.cp0MevFm4 * pp * p * ff;
+      table.p30[ij] = coeff.cp0MevFm5 * pp * p * ff;
       // Lyu et al. signs: 3S1 <- 3D1 carries -C2SD p^2 (ket momentum),
       // 3D1 <- 3S1 carries -C2SD p'^2 (bra momentum).
       table.sd[ij] = -coeff.c2sdMevFm5 * p * p * ff;

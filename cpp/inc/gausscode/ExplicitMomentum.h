@@ -33,6 +33,9 @@ struct ExplicitPairTerm {
   int s{0}; // pair spin s in {0,1}
   int t{0}; // pair isospin t in {0,1}
   double strength{1.0};
+  // Grid source of block; must match the table grid passed to the operator
+  // (guards against mixing blocks from different meshes).
+  const NNTable *table{nullptr};
 };
 
 // Primitive matrix (dim*shapes)^2, row-major with index

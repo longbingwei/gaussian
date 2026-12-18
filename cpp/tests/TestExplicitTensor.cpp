@@ -178,80 +178,63 @@ struct SepConstants {
 // degree-4 polynomial times the Gaussian.
 struct GhNodes {
   int nr{0};
-  std::vector<std::array<std::array<double, 3>, 3>> y;
+  std::vector<std::array<std::array<double, 3>, 4>> y;
   std::vector<double> w;
 };
 
+GhNodes makeGhNodes(int nr) {
+  const double x[3] = {-std::sqrt(1.5), 0.0, std::sqrt(1.5)};
+  const double gw[3] = {0.29540897515091935, 1.1816359006036774,
+                        0.29540897515091935};
+  const double ww[3] = {gw[0] / std::sqrt(kPi), gw[1] / std::sqrt(kPi),
+                        gw[2] / std::sqrt(kPi)};
+  GhNodes out;
+  out.nr = nr;
+  const int dims = 3 * nr;
+  int total = 1;
+  for (int k = 0; k < dims; ++k)
+    total *= 3;
+  out.y.resize((size_t)total);
+  out.w.resize((size_t)total);
+  for (int idx = 0; idx < total; ++idx) {
+    int t = idx;
+    double weight = 1.0;
+    std::array<std::array<double, 3>, 4> y{};
+    for (int role = 0; role < nr; ++role)
+      for (int al = 0; al < 3; ++al) {
+        const int nd = t % 3;
+        t /= 3;
+        y[(size_t)role][(size_t)al] = std::sqrt(2.0) * x[nd];
+        weight *= ww[nd];
+      }
+    out.y[(size_t)idx] = y;
+    out.w[(size_t)idx] = weight;
+  }
+  return out;
+}
+
 const GhNodes &ghNodes(int nr) {
-  static const GhNodes n2 = [] {
-    GhNodes out;
-    out.nr = 2;
-    const double x[3] = {-std::sqrt(1.5), 0.0, std::sqrt(1.5)};
-    const double gw[3] = {0.29540897515091935, 1.1816359006036774,
-                          0.29540897515091935};
-    const double ww[3] = {gw[0] / std::sqrt(kPi), gw[1] / std::sqrt(kPi),
-                          gw[2] / std::sqrt(kPi)};
-    const int dims = 3 * 2;
-    int total = 1;
-    for (int k = 0; k < dims; ++k)
-      total *= 3;
-    out.y.resize((size_t)total);
-    out.w.resize((size_t)total);
-    for (int idx = 0; idx < total; ++idx) {
-      int t = idx;
-      double weight = 1.0;
-      std::array<std::array<double, 3>, 3> y{};
-      for (int role = 0; role < 2; ++role)
-        for (int al = 0; al < 3; ++al) {
-          const int nd = t % 3;
-          t /= 3;
-          y[(size_t)role][(size_t)al] = std::sqrt(2.0) * x[nd];
-          weight *= ww[nd];
-        }
-      out.y[(size_t)idx] = y;
-      out.w[(size_t)idx] = weight;
-    }
-    return out;
-  }();
-  static const GhNodes n3 = [] {
-    GhNodes out;
-    out.nr = 3;
-    const double x[3] = {-std::sqrt(1.5), 0.0, std::sqrt(1.5)};
-    const double gw[3] = {0.29540897515091935, 1.1816359006036774,
-                          0.29540897515091935};
-    const double ww[3] = {gw[0] / std::sqrt(kPi), gw[1] / std::sqrt(kPi),
-                          gw[2] / std::sqrt(kPi)};
-    const int dims = 3 * 3;
-    int total = 1;
-    for (int k = 0; k < dims; ++k)
-      total *= 3;
-    out.y.resize((size_t)total);
-    out.w.resize((size_t)total);
-    for (int idx = 0; idx < total; ++idx) {
-      int t = idx;
-      double weight = 1.0;
-      std::array<std::array<double, 3>, 3> y{};
-      for (int role = 0; role < 3; ++role)
-        for (int al = 0; al < 3; ++al) {
-          const int nd = t % 3;
-          t /= 3;
-          y[(size_t)role][(size_t)al] = std::sqrt(2.0) * x[nd];
-          weight *= ww[nd];
-        }
-      out.y[(size_t)idx] = y;
-      out.w[(size_t)idx] = weight;
-    }
-    return out;
-  }();
-  return nr == 2 ? n2 : n3;
+  if (nr == 2) {
+    static const GhNodes n = makeGhNodes(2);
+    return n;
+  }
+  if (nr == 3) {
+    static const GhNodes n = makeGhNodes(3);
+    return n;
+  }
+  if (nr == 4) {
+    static const GhNodes n = makeGhNodes(4);
+    return n;
+  }
+  throw std::invalid_argument("ghNodes: unsupported role count");
 }
 
 // Spatial orbital coefficient (excluding the 1/A! permutation weight) of
 // the separable SD+DS pair operator for widths Bbra, Bket, ket direction
-// uket and pair index pair. Valid for A=2,3.
+// uket and pair index pair. Valid for A=2,3,4.
 double sepOrbital(int A, const double *Bbra, const double *Bket,
                   const double *uket, int pair, const SepConstants &sc) {
-  const int d = A - 1, m = d - 1, nr = (m == 0 ? 2 : 3);
+  const int d = A - 1, m = d - 1, nr = m + 2;
   const Geometry geo(A);
   const auto &F = geo.frames();
   const double *Fk = &F[(size_t)pair * d * d];
@@ -281,7 +264,7 @@ double sepOrbital(int A, const double *Bbra, const double *Bket,
       qshape += 0.5 * up[a] * invB[a * d + b] * up[b];
   const double shapeScale = std::sqrt(4.0 * kPi / 15.0) / qshape;
 
-  double M[9] = {};
+  double M[16] = {};
   M[0 * nr + 0] = Bpb[m * d + m] + sc.lam;
   M[1 * nr + 1] = Bpk[m * d + m] + sc.lam;
   for (int a = 0; a < m; ++a)
@@ -293,7 +276,7 @@ double sepOrbital(int A, const double *Bbra, const double *Bket,
     M[1 * nr + (2 + a)] = Bpk[m * d + a];
     M[(2 + a) * nr + 1] = M[1 * nr + (2 + a)];
   }
-  double L[9] = {}, Linv[9] = {};
+  double L[16] = {}, Linv[16] = {};
   for (int a = 0; a < nr; ++a)
     for (int b = 0; b <= a; ++b) {
       double s = M[a * nr + b];
@@ -320,7 +303,7 @@ double sepOrbital(int A, const double *Bbra, const double *Bket,
       Linv[a * nr + b] = -s / L[a * nr + a];
     }
   // x = L^{-T} y (Bx[a][b] = Linv[b][a]).
-  double Bx[9] = {};
+  double Bx[16] = {};
   for (int a = 0; a < nr; ++a)
     for (int b = 0; b < nr; ++b)
       Bx[a * nr + b] = Linv[b * nr + a];
@@ -329,7 +312,7 @@ double sepOrbital(int A, const double *Bbra, const double *Bket,
   double sum = 0.0;
   for (size_t in = 0; in < nodes.w.size(); ++in) {
     const auto &y = nodes.y[in];
-    double x[3][3] = {};
+    double x[4][3] = {};
     for (int role = 0; role < nr; ++role)
       for (int al = 0; al < 3; ++al) {
         double s = 0.0;
@@ -363,6 +346,294 @@ double sepOrbital(int A, const double *Bbra, const double *Bket,
       shapeScale;
   const double qfac = std::pow(2.0 * kPi, 1.5 * nr) / (detL * detL * detL);
   return pref * qfac * sum;
+}
+
+// Independent single-sphere projection of the tensor angular coefficients
+// for arbitrary channels/components. Used by the direct-reference test in
+// section 4b (A=3, q=k=0).
+Complex testSphericalHarmonic(int l, int m, const double *u) {
+  if (l == 0)
+    return Complex(1.0 / std::sqrt(4.0 * kPi), 0.0);
+  const Complex up(u[0], u[1]), um(u[0], -u[1]);
+  if (l == 1) {
+    if (m == 0)
+      return Complex(std::sqrt(3.0 / (4.0 * kPi)) * u[2], 0.0);
+    if (m == 1)
+      return -std::sqrt(3.0 / (8.0 * kPi)) * up;
+    return std::sqrt(3.0 / (8.0 * kPi)) * um;
+  }
+  if (l == 2) {
+    if (m == 0)
+      return Complex(std::sqrt(5.0 / (16.0 * kPi)) * (3.0 * u[2] * u[2] - 1.0),
+                     0.0);
+    if (m == 1)
+      return -std::sqrt(15.0 / (8.0 * kPi)) * u[2] * up;
+    if (m == -1)
+      return std::sqrt(15.0 / (8.0 * kPi)) * u[2] * um;
+    if (m == 2)
+      return std::sqrt(15.0 / (32.0 * kPi)) * up * up;
+    return std::sqrt(15.0 / (32.0 * kPi)) * um * um;
+  }
+  const double z = std::max(-1.0, std::min(1.0, u[2]));
+  const double st = std::sqrt(std::max(0.0, 1.0 - z * z));
+  const int am = std::abs(m);
+  double pmm = 1.0;
+  for (int k = 1; k <= am; ++k)
+    pmm *= -(2.0 * k - 1.0) * st;
+  double plm = 0.0;
+  if (l == am) {
+    plm = pmm;
+  } else {
+    double prev = pmm;
+    double cur = z * (2.0 * am + 1.0) * pmm;
+    for (int ll = am + 2; ll <= l; ++ll) {
+      const double next =
+          ((2.0 * ll - 1.0) * z * cur - (ll + am - 1.0) * prev) /
+          (double)(ll - am);
+      prev = cur;
+      cur = next;
+    }
+    plm = cur;
+  }
+  double fact = 1.0;
+  for (int k = l - am + 1; k <= l + am; ++k)
+    fact /= (double)k;
+  const double norm = std::sqrt((2.0 * l + 1.0) / (4.0 * kPi) * fact);
+  const double amp = norm * plm;
+  const double phi = std::atan2(u[1], u[0]);
+  const Complex val(amp * std::cos((double)m * phi),
+                    amp * std::sin((double)m * phi));
+  return m < 0 ? (am % 2 ? -std::conj(val) : std::conj(val)) : val;
+}
+
+void testGaussLegendre(int n, std::vector<double> &x, std::vector<double> &w) {
+  x.resize(n);
+  w.resize(n);
+  for (int i = 0; i < n; ++i) {
+    double z = std::cos(kPi * (i + 0.75) / (n + 0.5));
+    for (int it = 0; it < 100; ++it) {
+      double p1 = 1.0, p2 = 0.0;
+      for (int j = 1; j <= n; ++j) {
+        const double p3 = p2;
+        p2 = p1;
+        p1 = ((2.0 * j - 1.0) * z * p2 - (j - 1.0) * p3) / j;
+      }
+      const double dp = n * (z * p1 - p2) / (z * z - 1.0);
+      const double zn = z - p1 / dp;
+      if (std::fabs(zn - z) < 1e-15) {
+        z = zn;
+        break;
+      }
+      z = zn;
+    }
+    double p1 = 1.0, p2 = 0.0;
+    for (int j = 1; j <= n; ++j) {
+      const double p3 = p2;
+      p2 = p1;
+      p1 = ((2.0 * j - 1.0) * z * p2 - (j - 1.0) * p3) / j;
+    }
+    const double dp = n * (z * p1 - p2) / (z * z - 1.0);
+    x[i] = z;
+    w[i] = 2.0 / ((1.0 - z * z) * dp * dp);
+  }
+}
+
+struct TestSphereProjection {
+  static constexpr int lmax = 4;
+  static constexpr int bigL = 6;
+  static constexpr int lmWidth = 2 * lmax + 1;
+  static constexpr int LmWidth = 2 * bigL + 1;
+  std::vector<Complex> a0, av[3], az[5];
+
+  size_t idx(int l, int m, int L, int M) const {
+    return (((size_t)l * lmWidth + (m + lmax)) * (bigL + 1) + L) * LmWidth +
+           (M + bigL);
+  }
+
+  TestSphereProjection() {
+    const int nCos = 24, nPhi = 40;
+    std::vector<double> x, w;
+    testGaussLegendre(nCos, x, w);
+    struct Node {
+      double u[3];
+      double w;
+      double z[5];
+    };
+    std::vector<Node> nodes;
+    for (int i = 0; i < nCos; ++i) {
+      const double st = std::sqrt(std::max(0.0, 1.0 - x[i] * x[i]));
+      for (int j = 0; j < nPhi; ++j) {
+        const double phi = 2.0 * kPi * j / nPhi;
+        Node nd;
+        nd.u[0] = st * std::cos(phi);
+        nd.u[1] = st * std::sin(phi);
+        nd.u[2] = x[i];
+        nd.w = w[i] * (2.0 * kPi / nPhi);
+        for (int c = 0; c < 5; ++c) {
+          const CartesianWeight wt = solidHarmonicWeight(c);
+          double z = 0.0;
+          for (int a = 0; a < 3; ++a)
+            for (int b = 0; b < 3; ++b)
+              z += wt[a * 3 + b] * nd.u[a] * nd.u[b];
+          nd.z[c] = z;
+        }
+        nodes.push_back(nd);
+      }
+    }
+    const size_t total = (size_t)(lmax + 1) * lmWidth * (bigL + 1) * LmWidth;
+    a0.assign(total, Complex(0.0, 0.0));
+    for (int a = 0; a < 3; ++a)
+      av[a].assign(total, Complex(0.0, 0.0));
+    for (int c = 0; c < 5; ++c)
+      az[c].assign(total, Complex(0.0, 0.0));
+    for (int l = 0; l <= lmax; ++l)
+      for (int m = -l; m <= l; ++m)
+        for (const Node &nd : nodes) {
+          const Complex y1 = testSphericalHarmonic(l, m, nd.u);
+          const int Lend = std::min(bigL, l + 2);
+          for (int L = 0; L <= Lend; ++L)
+            for (int M = -L; M <= L; ++M) {
+              const Complex base =
+                  nd.w * y1 * testSphericalHarmonic(L, M, nd.u);
+              const size_t z = idx(l, m, L, M);
+              a0[z] += base;
+              for (int a = 0; a < 3; ++a)
+                av[a][z] += base * nd.u[a];
+              for (int c = 0; c < 5; ++c)
+                az[c][z] += base * nd.z[c];
+            }
+        }
+  }
+};
+
+const std::array<Complex, 9> &testSpinTensor3(int component) {
+  static const std::array<std::array<Complex, 9>, 5> cache = [] {
+    std::array<std::array<Complex, 9>, 5> out{};
+    const int mv[3] = {1, 0, -1};
+    for (int c = 0; c < 5; ++c)
+      for (int ia = 0; ia < 3; ++ia)
+        for (int ib = 0; ib < 3; ++ib) {
+          const SpinIsospinSpace bra = spinIsospinSpace(2, 2, 0, 2 * mv[ia], 0);
+          const SpinIsospinSpace ket = spinIsospinSpace(2, 2, 0, 2 * mv[ib], 0);
+          out[c][ia * 3 + ib] = spinIsospinPairTensor(bra, ket, 0, c)[0];
+        }
+    return out;
+  }();
+  return cache[component];
+}
+
+std::array<std::vector<Complex>, 3>
+directAngularCoeffs(const TestSphereProjection &proj, int lp, int l, int j,
+                    int cSpin, int cKet) {
+  const int lmaxL = std::max(lp, l) + 2;
+  std::array<std::vector<Complex>, 3> out;
+  for (int k = 0; k < 3; ++k)
+    out[k].assign((size_t)lmaxL + 1, Complex(0.0, 0.0));
+  const auto &S3 = testSpinTensor3(cSpin);
+  const CartesianWeight wk = solidHarmonicWeight(cKet);
+  const int mv[3] = {1, 0, -1};
+  for (int ai = 0; ai < 3; ++ai)
+    for (int bi = 0; bi < 3; ++bi) {
+      const int ma = mv[ai], mb = mv[bi];
+      const Complex sFactor = S3[(size_t)bi * 3 + ai];
+      if (std::abs(sFactor) < 1e-16)
+        continue;
+      for (int mlp = -lp; mlp <= lp; ++mlp) {
+        const int m = mlp + ma;
+        if (std::abs(m) > j)
+          continue;
+        for (int ml = -l; ml <= l; ++ml) {
+          if (ml + mb != m)
+            continue;
+          const double cg1 =
+              clebschGordan(2 * lp, 2, 2 * mlp, 2 * ma, 2 * j, 2 * m);
+          if (cg1 == 0.0)
+            continue;
+          const double cg2 =
+              clebschGordan(2 * l, 2, 2 * ml, 2 * mb, 2 * j, 2 * m);
+          if (cg2 == 0.0)
+            continue;
+          const Complex fac = sFactor * cg1 * cg2;
+          for (int L = 0; L <= lmaxL; ++L)
+            for (int M = -L; M <= L; ++M) {
+              const size_t ib = proj.idx(lp, mlp, L, M);
+              const size_t ik = proj.idx(l, ml, L, M);
+              out[0][(size_t)L] +=
+                  fac * proj.az[cKet][ib] * std::conj(proj.a0[ik]);
+              Complex mix(0.0, 0.0);
+              for (int a = 0; a < 3; ++a)
+                for (int b = 0; b < 3; ++b)
+                  if (wk[a * 3 + b] != 0.0)
+                    mix += wk[a * 3 + b] * proj.av[a][ib] *
+                           std::conj(proj.av[b][ik]);
+              out[1][(size_t)L] += fac * mix;
+              out[2][(size_t)L] +=
+                  fac * proj.a0[ib] * std::conj(proj.az[cKet][ik]);
+            }
+        }
+      }
+    }
+  return out;
+}
+
+double directOrbitalCoefficient(const Basis &bra, const Basis &ket,
+                                const NNTable &table,
+                                const std::vector<double> &block, int lp, int l,
+                                int j, int t, int component,
+                                const TestSphereProjection &proj) {
+  const int d = 2;
+  const Geometry geo(3);
+  const SpatialWeights sw = spatialWeights(3);
+  const double *F = &geo.frames()[0];
+  double Bpbra[9] = {}, Bpket[9] = {}, up[5] = {};
+  rotateWidth(F, bra.widths.data(), d, Bpbra);
+  rotateWidth(F, ket.widths.data(), d, Bpket);
+  rotateVector(F, ket.directions.data(), d, up);
+  double invBpk[9];
+  invertSmall(Bpket, d, invBpk);
+  double qshape = 0.0;
+  for (int a = 0; a < d; ++a)
+    for (int b = 0; b < d; ++b)
+      qshape += 0.5 * up[a] * invBpk[a * d + b] * up[b];
+  const double shapeScale = std::sqrt(4.0 * kPi / 15.0) / qshape;
+
+  double invBbra[9], invBket[9], qBra[9], qKet[9], w[5] = {};
+  invertSmall(bra.widths.data(), d, invBbra);
+  invertSmall(ket.widths.data(), d, invBket);
+  rotateWidth(F, invBbra, d, qBra);
+  rotateWidth(F, invBket, d, qKet);
+  double invu[3] = {};
+  for (int a = 0; a < d; ++a)
+    for (int b = 0; b < d; ++b)
+      invu[a] += invBket[a * d + b] * ket.directions[b];
+  rotateVector(F, invu, d, w);
+  const double N = qBra[0] + qKet[0];
+  const double alphaBra = -w[0] * qBra[1] / N;
+  const double alphaKet = w[1] - w[0] * qKet[1] / N;
+  const SpectralKernel sk =
+      pairSpectralKernel(bra.widths.data(), ket.widths.data(), d, F, true);
+  const auto C = directAngularCoeffs(proj, lp, l, j, component, component);
+  const double ab2 = alphaBra * alphaBra, ak2 = alphaKet * alphaKet;
+  const double cross = 2.0 * alphaBra * alphaKet;
+  Complex sum(0.0, 0.0);
+  const int np = table.size();
+  for (int ia = 0; ia < np; ++ia)
+    for (int ib = 0; ib < np; ++ib) {
+      const double pa = table.p[ia], pb = table.p[ib];
+      const double wd = table.w[ia] * pa * pa * table.w[ib] * pb * pb;
+      const double vb = block[(size_t)ia * np + ib];
+      if (vb == 0.0)
+        continue;
+      for (int L = 0; L <= (int)C[0].size() - 1; ++L) {
+        const Complex poly = ab2 * pa * pa * C[0][(size_t)L] +
+                             cross * pa * pb * C[1][(size_t)L] +
+                             ak2 * pb * pb * C[2][(size_t)L];
+        sum += wd * vb * spectralKernelValue(sk, L, pa, pb) * poly;
+      }
+    }
+  (void)t;
+  return sw.weights[0] * shapeScale * (-2.0) * sum.real() /
+         (15.0 / (32.0 * kPi));
 }
 
 // ------------------------------------------------------- physics helpers
@@ -490,6 +761,10 @@ PhysicsResult computePhysicsE2(int A, const Basis &braBasis,
   return out;
 }
 
+// Direct diagonalization of the coupled L=0/L=2 off-diagonal block of
+// H0 + lambda W_T. The L=2<->L=2 diagonal tensor block of W_T is not built
+// by ExplicitTensor; it first contributes at O(lambda^3), so this checks
+// the O(lambda^2) off-diagonal coupling.
 double directLowest(const PhysicsResult &res, double lambda) {
   const int nr = res.refRank;
   const int nresp = (int)res.response.size();
@@ -527,7 +802,7 @@ int main() {
     table.ds.assign(nn, 1.0);
     table.s3s1.assign(nn, 1.0);
     const std::vector<ExplicitTensorTerm> terms = {
-        {&table.sd, 0, 2, 1, 1, 0, 1.0}};
+        {&table.sd, 0, 2, 1, 1, 0, 1.0, &table}};
     auto throws = [](auto fn) {
       bool threw = false;
       try {
@@ -553,44 +828,44 @@ int main() {
     }));
     CHECK(throws([&] {
       (void)buildExplicitTensorKernel(3, bra, ket, table,
-                                      {{nullptr, 0, 2, 1, 1, 0, 1.0}});
+                                      {{nullptr, 0, 2, 1, 1, 0, 1.0, &table}});
     }));
     {
       std::vector<double> shortBlock(4, 1.0);
       CHECK(throws([&] {
-        (void)buildExplicitTensorKernel(3, bra, ket, table,
-                                        {{&shortBlock, 0, 2, 1, 1, 0, 1.0}});
+        (void)buildExplicitTensorKernel(
+            3, bra, ket, table, {{&shortBlock, 0, 2, 1, 1, 0, 1.0, &table}});
       }));
     }
     {
       std::vector<double> nanBlock = table.sd;
       nanBlock[3] = std::numeric_limits<double>::quiet_NaN();
       CHECK(throws([&] {
-        (void)buildExplicitTensorKernel(3, bra, ket, table,
-                                        {{&nanBlock, 0, 2, 1, 1, 0, 0.0}});
+        (void)buildExplicitTensorKernel(
+            3, bra, ket, table, {{&nanBlock, 0, 2, 1, 1, 0, 0.0, &table}});
       }));
     }
     CHECK(throws([&] {
-      (void)buildExplicitTensorKernel(3, bra, ket, table,
-                                      {{&table.sd, -1, 2, 1, 1, 0, 1.0}});
+      (void)buildExplicitTensorKernel(
+          3, bra, ket, table, {{&table.sd, -1, 2, 1, 1, 0, 1.0, &table}});
     }));
     CHECK(throws([&] {
-      (void)buildExplicitTensorKernel(3, bra, ket, table,
-                                      {{&table.sd, 0, 2, 2, 1, 0, 1.0}});
+      (void)buildExplicitTensorKernel(
+          3, bra, ket, table, {{&table.sd, 0, 2, 2, 1, 0, 1.0, &table}});
     }));
     CHECK(throws([&] {
-      (void)buildExplicitTensorKernel(3, bra, ket, table,
-                                      {{&table.sd, 0, 2, 1, 1, 2, 1.0}});
+      (void)buildExplicitTensorKernel(
+          3, bra, ket, table, {{&table.sd, 0, 2, 1, 1, 2, 1.0, &table}});
     }));
     CHECK(throws([&] {
-      (void)buildExplicitTensorKernel(3, bra, ket, table,
-                                      {{&table.sd, 0, 2, 1, 0, 0, 1.0}});
+      (void)buildExplicitTensorKernel(
+          3, bra, ket, table, {{&table.sd, 0, 2, 1, 0, 0, 1.0, &table}});
     }));
     CHECK(throws([&] {
       (void)buildExplicitTensorKernel(
           3, bra, ket, table,
-          {{&table.sd, 0, 2, 1, 1, 0,
-            std::numeric_limits<double>::quiet_NaN()}});
+          {{&table.sd, 0, 2, 1, 1, 0, std::numeric_limits<double>::quiet_NaN(),
+            &table}});
     }));
     {
       NNTable bad = table;
@@ -624,6 +899,38 @@ int main() {
     CHECK(z.size() == (size_t)(braSpace.dim * bra.shapes) *
                           (size_t)(ketSpace.dim * ket.shapes));
     CHECK(maxAbsD(z) == 0.0);
+    // Term block grid sources and kernel basis metadata are validated.
+    CHECK(throws([&] {
+      (void)buildExplicitTensorKernel(
+          3, bra, ket, table, {{&table.sd, 0, 2, 1, 1, 0, 1.0, nullptr}});
+    }));
+    {
+      NNTable other = table;
+      other.p[0] += 0.25;
+      CHECK(throws([&] {
+        (void)buildExplicitTensorKernel(
+            3, bra, ket, table, {{&other.sd, 0, 2, 1, 1, 0, 1.0, &other}});
+      }));
+    }
+    {
+      const ExplicitTensorKernel k =
+          buildExplicitTensorKernel(3, bra, ket, table, terms);
+      Basis alt = bra;
+      alt.widths[0] += 0.1;
+      CHECK(throws([&] {
+        (void)explicitTensorPrimitive(k, alt, braSpace, ket, ketSpace, 0);
+      }));
+      Basis altK = ket;
+      altK.directions[0] += 0.1;
+      CHECK(throws([&] {
+        (void)explicitTensorPrimitive(k, bra, braSpace, altK, ketSpace, 0);
+      }));
+      ExplicitTensorKernel badK = k;
+      badK.orbital.pop_back();
+      CHECK(throws([&] {
+        (void)explicitTensorPrimitive(badK, bra, braSpace, ket, ketSpace, 0);
+      }));
+    }
     std::printf("  validation and zero kernels: ok\n");
   }
 
@@ -657,7 +964,7 @@ int main() {
     ket.widths = {1.1, 0.7};
     ket.directions = {1.0, 1.0};
     const std::vector<ExplicitTensorTerm> terms = {
-        {&table.sd, 0, 2, 1, 1, 0, 1.0}};
+        {&table.sd, 0, 2, 1, 1, 0, 1.0, &table}};
     const ExplicitTensorKernel kernel =
         buildExplicitTensorKernel(2, bra, ket, table, terms);
     const SpinIsospinSpace sp = spinIsospinSpace(2, 2, 0);
@@ -692,7 +999,7 @@ int main() {
     }
     // DS alone has no bra l=2 component in the A=2 scalar primitive.
     const std::vector<ExplicitTensorTerm> dsTerms = {
-        {&table.ds, 2, 0, 1, 1, 0, 1.0}};
+        {&table.ds, 2, 0, 1, 1, 0, 1.0, &table}};
     const ExplicitTensorKernel kds =
         buildExplicitTensorKernel(2, bra, ket, table, dsTerms);
     const auto Mds = explicitTensorPrimitive(kds, bra, sp, ket, sp, 0);
@@ -738,7 +1045,8 @@ int main() {
     const Basis bra = makeBasis(3, {{1.1, 0.4, 0.4, 0.9}}, {0.0, 0.0});
     const Basis ket = makeBasis(3, {{0.9, 0.25, 0.25, 1.1}}, {0.8, -0.3});
     const std::vector<ExplicitTensorTerm> terms = {
-        {&table.sd, 0, 2, 1, 1, 0, 1.0}, {&table.ds, 2, 0, 1, 1, 0, 1.0}};
+        {&table.sd, 0, 2, 1, 1, 0, 1.0, &table},
+        {&table.ds, 2, 0, 1, 1, 0, 1.0, &table}};
     std::vector<double> diag;
     for (int c = 0; c < 5; ++c) {
       const ExplicitTensorKernel kc =
@@ -823,7 +1131,8 @@ int main() {
             radialOrbitalValue(lam, 0, gRef.p[b]);
       }
     const std::vector<ExplicitTensorTerm> terms = {
-        {&table.sd, 0, 2, 1, 1, 0, 1.0}, {&table.ds, 2, 0, 1, 1, 0, 1.0}};
+        {&table.sd, 0, 2, 1, 1, 0, 1.0, &table},
+        {&table.ds, 2, 0, 1, 1, 0, 1.0, &table}};
     for (int A : {2, 3}) {
       const int d = A - 1;
       Basis bra, ket;
@@ -863,6 +1172,88 @@ int main() {
                   A, worst);
       CHECK(worst < 1e-8);
     }
+    // A=4 coordinate reference on selected permutation/pair combinations.
+    {
+      const Basis bra4 =
+          makeBasis(4, {{0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8}},
+                    {0.0, 0.0, 0.0});
+      const Basis ket4 =
+          makeBasis(4, {{0.7, -0.1, 0.05, -0.1, 1.2, 0.08, 0.05, 0.08, 0.9}},
+                    {0.8, 0.4, 0.2});
+      const ExplicitTensorKernel kernel =
+          buildExplicitTensorKernel(4, bra4, ket4, table, terms);
+      const Geometry geo(4);
+      const SpatialWeights sw = spatialWeights(4);
+      const auto &jac = geo.jacobiT();
+      const int nperm = kernel.nperm, npair = kernel.npair;
+      double worst = 0.0;
+      for (const auto &qk : std::vector<std::pair<int, int>>{{0, 0}, {5, 3}}) {
+        const int q = qk.first, k = qk.second;
+        double O[9] = {};
+        permutationRotation(jac, sw.labels[(size_t)q], 4, 3, O);
+        double Brot[9] = {}, urot[5] = {};
+        rotateWidth(O, ket4.widths.data(), 3, Brot);
+        rotateVector(O, ket4.directions.data(), 3, urot);
+        const double ref = sw.weights[(size_t)q] *
+                           sepOrbital(4, bra4.widths.data(), Brot, urot, k, sc);
+        const size_t z = (((0 * nperm + q) * npair + k) * 1 + 0) * 1 + 0;
+        const double got = kernel.orbital[z];
+        worst = std::max(worst, std::fabs(got - ref) /
+                                    std::max(std::fabs(ref), 1e-30));
+      }
+      std::printf("  A=4 position-space separable reference: worst rel %.3e\n",
+                  worst);
+      CHECK(worst < 1e-8);
+    }
+  }
+
+  // 4b. Independent single-sphere angular coefficient reference for generic
+  //     channels/components (P/F/G, t=1, c=0..4), A=3 q=k=0.
+  {
+    static const TestSphereProjection proj;
+    const RadialGrid gd = glTailGrid(4, 2, 1.0);
+    const int npd = (int)gd.p.size();
+    NNTable table;
+    table.p = gd.p;
+    table.w = gd.w;
+    std::vector<double> block((size_t)npd * npd);
+    for (int a = 0; a < npd; ++a)
+      for (int b = 0; b < npd; ++b)
+        block[(size_t)a * npd + b] =
+            std::exp(-0.15 * (gd.p[a] * gd.p[a] + gd.p[b] * gd.p[b])) *
+            (1.0 + 0.2 * gd.p[a] * gd.p[b]);
+    const Basis bra = makeBasis(3, {{1.1, 0.35, 0.35, 0.85}}, {0.0, 0.0});
+    const Basis ket = makeBasis(3, {{0.95, 0.2, 0.2, 1.15}}, {0.7, -0.2});
+    struct Ch {
+      int lp, l, j, t;
+      const char *name;
+    };
+    const Ch chans[] = {{1, 1, 0, 1, "3P0"},
+                        {1, 3, 2, 1, "3P2-3F2"},
+                        {2, 4, 3, 0, "3D3-3G3"},
+                        {3, 3, 2, 1, "3F2"}};
+    double worst = 0.0;
+    for (const Ch &ch : chans) {
+      const std::vector<ExplicitTensorTerm> terms = {
+          {&block, ch.lp, ch.l, 1, ch.j, ch.t, 1.0, &table}};
+      double gotC[5] = {}, refC[5] = {}, scale = 0.0;
+      for (int c = 0; c < 5; ++c) {
+        const ExplicitTensorKernel kernel =
+            buildExplicitTensorKernel(3, bra, ket, table, terms, c, c);
+        const size_t z = (size_t)((ch.t * kernel.nperm + 0) * kernel.npair + 0);
+        gotC[c] = kernel.orbital[z];
+        refC[c] = directOrbitalCoefficient(bra, ket, table, block, ch.lp, ch.l,
+                                           ch.j, ch.t, c, proj);
+        scale = std::max(scale, std::fabs(refC[c]));
+      }
+      for (int c = 0; c < 5; ++c)
+        worst = std::max(worst,
+                         std::fabs(gotC[c] - refC[c]) / std::max(scale, 1e-30));
+    }
+    std::printf("  generic angular reference (P/F/G, t=1, c=0..4): worst rel "
+                "%.3e\n",
+                worst);
+    CHECK(worst < 1e-9);
   }
 
   // 5. One-sided (pair-summed) assembly equals the explicit (A!)^2
@@ -889,7 +1280,8 @@ int main() {
     const Basis bra = makeBasis(3, {{0.9, 0.25, 0.25, 1.1}}, {0.0, 0.0});
     const Basis ket = makeBasis(3, {{1.2, -0.15, -0.15, 0.7}}, {0.8, 0.4});
     const std::vector<ExplicitTensorTerm> terms = {
-        {&table.sd, 0, 2, 1, 1, 0, 1.0}, {&table.ds, 2, 0, 1, 1, 0, 1.0}};
+        {&table.sd, 0, 2, 1, 1, 0, 1.0, &table},
+        {&table.ds, 2, 0, 1, 1, 0, 1.0, &table}};
     const ExplicitTensorKernel kernel =
         buildExplicitTensorKernel(3, bra, ket, table, terms);
     const SpinIsospinSpace braSpace = spinIsospinSpace(3, 1, 1);
@@ -1001,7 +1393,7 @@ int main() {
         makeBasis(3, {{0.9, 0.25, 0.25, 1.1}, {1.2, -0.15, -0.15, 0.7}},
                   {1.0, 0.0, 0.6, 0.8});
     const std::vector<ExplicitTensorTerm> terms = {
-        {&table.sd, 0, 2, 1, 1, 0, 1.0}};
+        {&table.sd, 0, 2, 1, 1, 0, 1.0, &table}};
     const ExplicitTensorKernel kernel =
         buildExplicitTensorKernel(3, bra, ket, table, terms);
     const SpinIsospinSpace braSpace = spinIsospinSpace(3, 1, 1);
@@ -1066,15 +1458,15 @@ int main() {
     const Basis bra = makeBasis(3, {{0.9, 0.25, 0.25, 1.1}}, {0.0, 0.0});
     const Basis ket = makeBasis(3, {{1.2, -0.15, -0.15, 0.7}}, {0.8, 0.4});
     const ExplicitTensorKernel kS0 = buildExplicitTensorKernel(
-        3, bra, ket, table, {{&table.s1s0, 0, 0, 0, 0, 1, 1.0}});
+        3, bra, ket, table, {{&table.s1s0, 0, 0, 0, 0, 1, 1.0, &table}});
     const ExplicitTensorKernel kSS = buildExplicitTensorKernel(
-        3, bra, ket, table, {{&table.s3s1, 0, 0, 1, 1, 0, 1.0}});
+        3, bra, ket, table, {{&table.s3s1, 0, 0, 1, 1, 0, 1.0, &table}});
     const ExplicitTensorKernel kP1 = buildExplicitTensorKernel(
-        3, bra, ket, table, {{&pwBlock, 1, 1, 1, 1, 1, 1.0}});
+        3, bra, ket, table, {{&pwBlock, 1, 1, 1, 1, 1, 1.0, &table}});
     const ExplicitTensorKernel kP0 = buildExplicitTensorKernel(
-        3, bra, ket, table, {{&pwBlock, 1, 1, 1, 0, 1, 1.0}});
+        3, bra, ket, table, {{&pwBlock, 1, 1, 1, 0, 1, 1.0, &table}});
     const ExplicitTensorKernel kG3 = buildExplicitTensorKernel(
-        3, bra, ket, table, {{&pwBlock, 2, 4, 1, 3, 0, 1.0}});
+        3, bra, ket, table, {{&pwBlock, 2, 4, 1, 3, 0, 1.0, &table}});
     std::printf("  selection: |SS| %.2e |P0| %.2e |P1| %.2e |D3G3| %.2e\n",
                 maxAbsD(kSS.orbital), maxAbsD(kP0.orbital),
                 maxAbsD(kP1.orbital), maxAbsD(kG3.orbital));
@@ -1098,11 +1490,11 @@ int main() {
     cc.c2sdMevFm5 = 0.5;
     const NNTable contact = eftContactTable(grid, cc, reg);
     const std::vector<ExplicitTensorTerm> analyticTerms = {
-        {&ope.sd, 0, 2, 1, 1, 0, 1.0},
-        {&ope.ds, 2, 0, 1, 1, 0, 1.0},
-        {&ope.d3d1, 2, 2, 1, 1, 0, 1.0},
-        {&contact.sd, 0, 2, 1, 1, 0, 1.0},
-        {&contact.ds, 2, 0, 1, 1, 0, 1.0}};
+        {&ope.sd, 0, 2, 1, 1, 0, 1.0, &ope},
+        {&ope.ds, 2, 0, 1, 1, 0, 1.0, &ope},
+        {&ope.d3d1, 2, 2, 1, 1, 0, 1.0, &ope},
+        {&contact.sd, 0, 2, 1, 1, 0, 1.0, &contact},
+        {&contact.ds, 2, 0, 1, 1, 0, 1.0, &contact}};
     const std::vector<std::vector<double>> W3 = {{1.1, 0.4, 0.4, 0.9},
                                                  {0.7, -0.25, -0.25, 1.3}};
     const std::vector<std::vector<double>> W4 = {
@@ -1149,9 +1541,9 @@ int main() {
                                  .string();
     const NNTable n2lo = readNNTable(path);
     const std::vector<ExplicitTensorTerm> n2loTerms = {
-        {&n2lo.sd, 0, 2, 1, 1, 0, 1.0},
-        {&n2lo.ds, 2, 0, 1, 1, 0, 1.0},
-        {&n2lo.d3d1, 2, 2, 1, 1, 0, 1.0}};
+        {&n2lo.sd, 0, 2, 1, 1, 0, 1.0, &n2lo},
+        {&n2lo.ds, 2, 0, 1, 1, 0, 1.0, &n2lo},
+        {&n2lo.d3d1, 2, 2, 1, 1, 0, 1.0, &n2lo}};
     const PhysicsResult triN =
         computePhysicsE2(3, tri0, tri2, n2lo, n2loTerms, trap, tol);
     const PhysicsResult alpN =

@@ -145,6 +145,63 @@ int main() {
               orth = std::max(orth, std::fabs(d - (a == b ? 1.0 : 0.0)));
             }
           CHECK(orth < 1e-12);
+          // Total S^2 and T^2 are diagonal in the arbitrary-M basis:
+          // S^2 = 3A/4 I + 2 sum_k (P^{s=1}_k - 3/4 I), and analogously
+          // for T^2; S_z/T_z have the fixed labels twoMS/twoMT.
+          const int dim = sp.dim;
+          const int npair = cs.A * (cs.A - 1) / 2;
+          const double sVal = 0.25 * cs.twoS * (cs.twoS + 2);
+          const double tVal = 0.25 * cs.twoT * (cs.twoT + 2);
+          const double diagCoef = 0.75 * cs.A - 1.5 * npair;
+          std::vector<double> S2((size_t)dim * dim, 0.0);
+          std::vector<double> T2((size_t)dim * dim, 0.0);
+          for (int r = 0; r < dim; ++r) {
+            S2[(size_t)r * dim + r] = diagCoef;
+            T2[(size_t)r * dim + r] = diagCoef;
+          }
+          for (int k = 0; k < npair; ++k) {
+            for (int t = 0; t < 2; ++t) {
+              const auto p = sp.pairProjector(k, 1, t);
+              for (size_t z = 0; z < p.size(); ++z)
+                S2[z] += 2.0 * p[z];
+            }
+            for (int s = 0; s < 2; ++s) {
+              const auto p = sp.pairProjector(k, s, 1);
+              for (size_t z = 0; z < p.size(); ++z)
+                T2[z] += 2.0 * p[z];
+            }
+          }
+          double eigErr = 0.0, zErr = 0.0;
+          for (int r = 0; r < dim; ++r)
+            for (int c = 0; c < dim; ++c) {
+              eigErr = std::max(eigErr, std::fabs(S2[(size_t)r * dim + c] -
+                                                  (r == c ? sVal : 0.0)));
+              eigErr = std::max(eigErr, std::fabs(T2[(size_t)r * dim + c] -
+                                                  (r == c ? tVal : 0.0)));
+            }
+          for (int col = 0; col < dim; ++col) {
+            double sz = 0.0, tz = 0.0, norm2 = 0.0;
+            for (int sw = 0; sw < sp.wordCount; ++sw)
+              for (int iw = 0; iw < sp.wordCount; ++iw) {
+                const double amp =
+                    sp.basis[(size_t)col][(size_t)sw * sp.wordCount + iw];
+                const double a2 = amp * amp;
+                norm2 += a2;
+                int sup = 0, iup = 0;
+                for (int e = 0; e < cs.A; ++e) {
+                  if (((sw >> e) & 1) == 0)
+                    ++sup;
+                  if (((iw >> e) & 1) == 0)
+                    ++iup;
+                }
+                sz += a2 * (sup - (cs.A - sup)) * 0.5;
+                tz += a2 * (iup - (cs.A - iup)) * 0.5;
+              }
+            zErr = std::max(zErr, std::fabs(sz / norm2 - 0.5 * twoMS));
+            zErr = std::max(zErr, std::fabs(tz / norm2 - 0.5 * twoMT));
+          }
+          CHECK(eigErr < 1e-12);
+          CHECK(zErr < 1e-12);
           ++spaces;
         }
       CHECK(spaces == (cs.twoS + 1) * (cs.twoT + 1));
@@ -338,8 +395,8 @@ int main() {
               x[(size_t)r] += sum;
             }
           }
-          summed += std::norm(x[0]) + std::norm(x[1]) + std::norm(x[2]) +
-                    std::norm(x[3]);
+          for (int r = 0; r < ground.dim; ++r)
+            summed += std::norm(x[(size_t)r]);
         }
         CHECK(summed < 1e-22);
       }
@@ -360,8 +417,35 @@ int main() {
         const double want = twoSPrime == 4 ? exact : 0.0;
         CHECK_CLOSE(y, want, std::max(1e-11 * exact, 1e-12));
       }
+      // Pair-summed internal tensor annihilates the alpha SU(4) singlet.
+      double summed = 0.0;
+      for (int c = 0; c < 5; ++c) {
+        std::vector<Complex> x((size_t)ground.dim, Complex(0.0, 0.0));
+        for (int pair = 0; pair < 6; ++pair) {
+          std::vector<Complex> w0((size_t)ground.dim, Complex(0.0, 0.0));
+          for (int s = 0; s < 2; ++s) {
+            const std::vector<double> p = ground.pairProjector(pair, s, 0);
+            for (int r = 0; r < ground.dim; ++r) {
+              double sum = 0.0;
+              for (int col = 0; col < ground.dim; ++col)
+                sum += p[(size_t)r * ground.dim + col] * e0[(size_t)col];
+              w0[(size_t)r] += Complex(sum, 0.0);
+            }
+          }
+          const std::vector<Complex> sTensor = ground.pairTensor(pair, c);
+          for (int r = 0; r < ground.dim; ++r) {
+            Complex sum(0.0, 0.0);
+            for (int col = 0; col < ground.dim; ++col)
+              sum += sTensor[(size_t)r * ground.dim + col] * w0[(size_t)col];
+            x[(size_t)r] += sum;
+          }
+        }
+        for (int r = 0; r < ground.dim; ++r)
+          summed += std::norm(x[(size_t)r]);
+      }
+      CHECK(summed < 1e-22);
       std::printf("  alpha pair strength Y(0->2) = 25/(64 pi), "
-                  "Y(0->0) = Y(0->1) = 0\n");
+                  "Y(0->0) = Y(0->1) = 0, pair sum annihilates singlet\n");
     }
 
     // Cross-sector Hermiticity and same-space consistency.

@@ -88,6 +88,11 @@ std::vector<double> momentumExplicitPairOperator(
     if (!std::isfinite(term.strength))
       throw std::invalid_argument(
           "momentumExplicitPairOperator: non-finite strength");
+    if (!term.table || (int)term.table->p.size() != np ||
+        (int)term.table->w.size() != np || term.table->p != table.p ||
+        term.table->w != table.w)
+      throw std::invalid_argument(
+          "momentumExplicitPairOperator: term block grid does not match table");
     if (!term.block || term.block->empty() ||
         (int)term.block->size() != np * np)
       throw std::invalid_argument(

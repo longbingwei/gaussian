@@ -508,6 +508,11 @@ buildExplicitTensorKernel(int particles, const Basis &braBasis,
     if (!std::isfinite(term.strength))
       throw std::invalid_argument(
           "explicitTensorTransition: non-finite strength");
+    if (!term.table || (int)term.table->p.size() != np ||
+        (int)term.table->w.size() != np || term.table->p != table.p ||
+        term.table->w != table.w)
+      throw std::invalid_argument(
+          "explicitTensorTransition: term block grid does not match table");
     if (!term.block || term.block->empty() ||
         (int)term.block->size() != np * np)
       throw std::invalid_argument(
@@ -540,6 +545,9 @@ buildExplicitTensorKernel(int particles, const Basis &braBasis,
   const int npair = geo.nPairs();
   kernel.nperm = nperm;
   kernel.npair = npair;
+  kernel.braWidths = braBasis.widths;
+  kernel.ketWidths = ketBasis.widths;
+  kernel.ketDirections = ketBasis.directions;
   kernel.orbital.assign((size_t)2 * nperm * npair * nB * nK, 0.0);
   if (active.empty())
     return kernel;
@@ -722,6 +730,11 @@ std::vector<double> explicitTensorPrimitive(const ExplicitTensorKernel &kernel,
       ketBasis.shapes != kernel.ketShapes)
     throw std::invalid_argument(
         "explicitTensorPrimitive: basis does not match kernel");
+  if (braBasis.widths != kernel.braWidths ||
+      ketBasis.widths != kernel.ketWidths ||
+      ketBasis.directions != kernel.ketDirections)
+    throw std::invalid_argument(
+        "explicitTensorPrimitive: basis data does not match kernel");
   if (braSpace.particles != A || ketSpace.particles != A ||
       braSpace.wordCount != ketSpace.wordCount)
     throw std::invalid_argument(
@@ -731,9 +744,13 @@ std::vector<double> explicitTensorPrimitive(const ExplicitTensorKernel &kernel,
   const int nperm = kernel.nperm, npair = kernel.npair;
   const int rows = dimB * nB, cols = dimK * nK;
   const SpatialWeights sw = spatialWeights(A);
-  if ((int)sw.labels.size() != nperm || npair != A * (A - 1) / 2)
+  if (nB < 1 || nK < 1 || nperm < 1 || npair < 1 ||
+      (int)sw.labels.size() != nperm || npair != A * (A - 1) / 2)
     throw std::invalid_argument(
         "explicitTensorPrimitive: kernel geometry mismatch");
+  if (kernel.orbital.size() != (size_t)2 * nperm * npair * nB * nK)
+    throw std::invalid_argument(
+        "explicitTensorPrimitive: kernel orbital array size mismatch");
   auto orbIndex = [&](int t, int q, int k, int i, int j) {
     return (size_t)((((t * nperm + q) * npair + k) * nB + i) * nK + j);
   };

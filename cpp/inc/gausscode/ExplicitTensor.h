@@ -30,6 +30,9 @@ struct ExplicitTensorTerm {
   int j{1};  // pair total angular momentum
   int t{0};  // pair isospin; selects the pair isospin projector P^t
   double strength{1.0};
+  // Grid source of block; must match the table grid passed to the builder
+  // (guards against mixing blocks from different meshes).
+  const NNTable *table{nullptr};
 };
 
 // Precomputed orbital transition factors of the pair/permutation sum,
@@ -51,6 +54,9 @@ struct ExplicitTensorKernel {
   int ketShapes{0};
   int nperm{0};
   int npair{0};
+  // Basis data used to build the kernel; explicitTensorPrimitive validates
+  // that the caller passes the same bra widths and ket widths/directions.
+  std::vector<double> braWidths, ketWidths, ketDirections;
   // (2 * nperm * npair * braShapes * ketShapes), row-major with index
   // ((((t * nperm + q) * npair + k) * braShapes + i) * ketShapes + j).
   std::vector<double> orbital;

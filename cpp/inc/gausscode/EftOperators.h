@@ -25,8 +25,8 @@ struct EftRegulator {
 double eftRegulatorFactor(double pFm, const EftRegulator &regulator);
 
 // Derivative-contact coefficients in the Y-projected kernel convention
-// (MeV fm^n with momenta in fm^-1) and the Lyu et al. coefficient signs
-// (plan sec. 7):
+// (MeV fm^5: each entry carries two momentum powers, momenta in fm^-1)
+// and the Lyu et al. coefficient signs (plan sec. 7):
 //   1S0 <- 1S0: C2s (p'^2 + p^2),
 //   3S1 <- 3S1: C2t (p'^2 + p^2),
 //   3P0 <- 3P0: CP0 p' p,
@@ -37,7 +37,7 @@ double eftRegulatorFactor(double pFm, const EftRegulator &regulator);
 struct EftContactCoefficients {
   double c2sMevFm5{0.0};
   double c2tMevFm5{0.0};
-  double cp0MevFm4{0.0};
+  double cp0MevFm5{0.0};
   double c2sdMevFm5{0.0};
 };
 

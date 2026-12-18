@@ -162,7 +162,7 @@ int main() {
             eftRegulatorFactor(pp, reg2) * eftRegulatorFactor(p, reg2);
         const double s1 = contacts.c2sMevFm5 * (pp * pp + p * p) * ff;
         const double s3 = contacts.c2tMevFm5 * (pp * pp + p * p) * ff;
-        const double p3 = contacts.cp0MevFm4 * pp * p * ff;
+        const double p3 = contacts.cp0MevFm5 * pp * p * ff;
         const double sd = -contacts.c2sdMevFm5 * p * p * ff;
         const double ds = -contacts.c2sdMevFm5 * pp * pp * ff;
         const size_t ij = (size_t)i * np + j;

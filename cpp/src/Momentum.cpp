@@ -621,6 +621,122 @@ const std::vector<double> *NNTable::findBlock(int lp, int l, int s, int j,
   return nullptr;
 }
 
+namespace {
+
+bool standardChannel(int lp, int l, int s, int j, int t) {
+  return (lp == 0 && l == 0 && s == 0 && j == 0 && t == 1) ||
+         (lp == 0 && l == 0 && s == 1 && j == 1 && t == 0) ||
+         (lp == 0 && l == 2 && s == 1 && j == 1 && t == 0) ||
+         (lp == 2 && l == 0 && s == 1 && j == 1 && t == 0) ||
+         (lp == 2 && l == 2 && s == 1 && j == 1 && t == 0) ||
+         (lp == 1 && l == 1 && s == 1 && j == 0 && t == 1);
+}
+
+std::string checkSymmetricBlock(const std::vector<double> &block, int np,
+                                const std::string &name) {
+  if (block.empty())
+    return {};
+  if ((int)block.size() != np * np)
+    return name + " has wrong size";
+  double scale = 0.0;
+  for (double v : block)
+    scale = std::max(scale, std::fabs(v));
+  const double tol = 1e-10 * std::max(scale, 1e-30);
+  for (int i = 0; i < np; ++i)
+    for (int j = i + 1; j < np; ++j)
+      if (std::fabs(block[(size_t)i * np + j] - block[(size_t)j * np + i]) >
+          tol)
+        return name + " block is not symmetric";
+  return {};
+}
+
+std::string checkAdjointBlocks(const std::vector<double> &a,
+                               const std::vector<double> &b, int np,
+                               const std::string &name) {
+  if ((int)a.size() != np * np || (int)b.size() != np * np)
+    return name + " adjoint blocks have wrong size";
+  double scale = 0.0;
+  for (double v : a)
+    scale = std::max(scale, std::fabs(v));
+  for (double v : b)
+    scale = std::max(scale, std::fabs(v));
+  const double tol = 1e-10 * std::max(scale, 1e-30);
+  for (int i = 0; i < np; ++i)
+    for (int j = 0; j < np; ++j)
+      if (std::fabs(a[(size_t)i * np + j] - b[(size_t)j * np + i]) > tol)
+        return name + " adjoint blocks are not Hermitian";
+  return {};
+}
+
+// Validate Hermiticity, pair antisymmetry parity and generic block
+// semantics before serialising or after parsing a table.
+std::string validateNNTableBlocks(const NNTable &table) {
+  const int np = table.size();
+  for (const auto &named :
+       std::vector<std::pair<const std::vector<double> *, std::string>>{
+           {&table.s1s0, "1S0"},
+           {&table.s3s1, "3S1"},
+           {&table.d3d1, "D3D1"},
+           {&table.p30, "3P0"}}) {
+    const std::string err = checkSymmetricBlock(*named.first, np, named.second);
+    if (!err.empty())
+      return err;
+  }
+  if (table.sd.empty() != table.ds.empty())
+    return "SD/DS adjoint block is missing";
+  if (!table.sd.empty()) {
+    const std::string err = checkAdjointBlocks(table.sd, table.ds, np, "SD/DS");
+    if (!err.empty())
+      return err;
+  }
+  for (size_t l = 0; l < table.scalar.size(); ++l) {
+    const std::string err =
+        checkSymmetricBlock(table.scalar[l], np, "scalar:" + std::to_string(l));
+    if (!err.empty())
+      return err;
+  }
+  for (size_t bi = 0; bi < table.pw.size(); ++bi) {
+    const PWBlock &b = table.pw[bi];
+    if (b.values.empty())
+      continue;
+    const std::string name = "pw:" + std::to_string(b.lp) + "," +
+                             std::to_string(b.l) + "," + std::to_string(b.s) +
+                             "," + std::to_string(b.j) + "," +
+                             std::to_string(b.t);
+    if (b.lp < 0 || b.l < 0 || b.lp > 64 || b.l > 64 || b.s < 0 || b.s > 1 ||
+        b.j < 0 || b.t < 0 || b.t > 1)
+      return name + " has invalid quantum numbers";
+    if (b.j < std::abs(b.lp - b.s) || b.j > b.lp + b.s ||
+        b.j < std::abs(b.l - b.s) || b.j > b.l + b.s)
+      return name + " violates the triangle rule";
+    if (((b.lp + b.s + b.t) % 2) != 1 || ((b.l + b.s + b.t) % 2) != 1)
+      return name + " violates pair antisymmetry parity";
+    if (standardChannel(b.lp, b.l, b.s, b.j, b.t))
+      return name + " duplicates a named block";
+    for (size_t prev = 0; prev < bi; ++prev) {
+      const PWBlock &q = table.pw[prev];
+      if (q.lp == b.lp && q.l == b.l && q.s == b.s && q.j == b.j && q.t == b.t)
+        return name + " is a duplicate block";
+    }
+    if (b.lp == b.l) {
+      const std::string err = checkSymmetricBlock(b.values, np, name);
+      if (!err.empty())
+        return err;
+    } else {
+      const std::vector<double> *adj =
+          table.findBlock(b.l, b.lp, b.s, b.j, b.t);
+      if (!adj || adj->empty())
+        return name + " adjoint block is missing";
+      const std::string err = checkAdjointBlocks(b.values, *adj, np, name);
+      if (!err.empty())
+        return err;
+    }
+  }
+  return {};
+}
+
+} // namespace
+
 // Write the gausscode-nn-table v1 text file. The body (block sections) is
 // serialized first so its SHA-256 can be placed in the header before writing;
 // empty optional blocks are omitted (readNNTable leaves them empty, and
@@ -629,6 +745,9 @@ void writeNNTable(const std::string &path, const NNTable &table) {
   const int np = table.size();
   if (np < 1 || (int)table.w.size() != np)
     throw std::invalid_argument("writeNNTable: inconsistent grid");
+  const std::string validation = validateNNTableBlocks(table);
+  if (!validation.empty())
+    throw std::invalid_argument("writeNNTable: " + validation);
   std::ostringstream body;
   auto writeBlock = [&](const std::string &token,
                         const std::vector<double> &block) {
@@ -660,8 +779,8 @@ void writeNNTable(const std::string &path, const NNTable &table) {
   for (const PWBlock &b : table.pw) {
     if (b.values.empty())
       continue;
-    if (b.lp < 0 || b.l > 64 || b.lp > 64 || b.s < 0 || b.s > 1 || b.j < 0 ||
-        b.t < 0 || b.t > 1)
+    if (b.lp < 0 || b.l < 0 || b.l > 64 || b.lp > 64 || b.s < 0 || b.s > 1 ||
+        b.j < 0 || b.t < 0 || b.t > 1)
       throw std::invalid_argument("writeNNTable: invalid partial-wave block");
     writeBlock("pw:" + std::to_string(b.lp) + "," + std::to_string(b.l) + "," +
                    std::to_string(b.s) + "," + std::to_string(b.j) + "," +
@@ -951,6 +1070,9 @@ NNTable readNNTable(const std::string &path) {
     }
     ++lineIndex;
   }
+  const std::string validation = validateNNTableBlocks(table);
+  if (!validation.empty())
+    throw std::runtime_error("NN table: " + validation + ": " + path);
   table.sha256 = sha;
   return table;
 }

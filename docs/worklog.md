@@ -1,3 +1,42 @@
+# 2026-12-18: Audit R28–R32 high/medium fixes (R33)
+
+- High findings:
+  - `EftContactCoefficients::cp0MevFm4` renamed `cp0MevFm5` with the
+    two-momentum-power unit comment (MeV fm^5; table block MeV fm^3);
+    references in `EftOperators.cpp`/`TestEftOperators` updated.
+  - `NNTable` schema: writer and reader now validate pair antisymmetry
+    parity for generic blocks, adjoint Hermiticity (`SD`/`DS` and generic
+    `pw` partners), symmetric diagonal and scalar blocks, duplicates and
+    negative l. `TestMomentum` adds writer/reader rejections for parity
+    violations, non-symmetric/non-Hermitian blocks, negative l and
+    duplicate blocks (reader duplicate via a rehashed duplicated body).
+- Medium findings:
+  - `ExplicitPairTerm` and `ExplicitTensorTerm` gain a trailing
+    `const NNTable *table` grid source; `momentumExplicitPairOperator`
+    and `buildExplicitTensorKernel` validate it against the passed table
+    grid. `ExplicitTensorKernel` stores basis widths/ket directions and
+    `explicitTensorPrimitive` validates basis data and orbital-array size
+    (tests for null/mismatched grid, changed same-shape widths/directions
+    and truncated orbital arrays).
+  - Direct-diagonalization check and docs now state explicitly that
+    `directLowest` diagonalizes only the coupled L=0/L=2 off-diagonal
+    block; the L=2 diagonal block of W_T is not built and first enters at
+    O(lambda^3). The lambda^2 scaling check is therefore of the
+    second-order off-diagonal coupling, not full H0+lambda W_T.
+  - Reference coverage: `TestExplicitTensor` adds an independent
+    single-sphere angular coefficient reference for P/F/G channels with
+    t=1 and c=0..4 (3P0, 3P2-3F2, 3D3-3G3, 3F2; worst 1.5e-15) and an A=4
+    position-space separable reference on selected q/k (1.6e-11).
+    `TestSpinTensor` adds S^2/T^2 diagonal and S_z/T_z checks on all-M
+    bases and alpha pair-summed singlet annihilation.
+- Low findings filed as O32 in `docs/open-items.md`.
+- Gates: default CTest 25/25 (56.3 s), heavy passed (118.3 s), legacy
+  23/23 (22.5 s), check_examples OK (42.8 s), GCC/OpenMP-off build +
+  TestExplicitTensor/TestSpinTensor/TestMomentum/TestNNProducer/
+  TestEftOperators pass, clang-format clean, docs/build_note.sh clean
+  build/label check OK (note source unchanged), git diff --check clean.
+  Changes left unstaged.
+
 # 2026-12-18: P5-3b spin rank-2 / S-D L=0<->L=2 transitions (R32)
 
 - New `ExplicitTensor.h/.cpp` (`ExplicitTensorTerm {block, lp, l, s, j, t,

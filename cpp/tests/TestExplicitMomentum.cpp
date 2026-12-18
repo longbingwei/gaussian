@@ -362,49 +362,50 @@ int main() {
     };
     CHECK(throws([&] {
       (void)momentumExplicitPairOperator(5, basis, space, table,
-                                         {{&table.s1s0, 0, 0, 1, 1.0}});
+                                         {{&table.s1s0, 0, 0, 1, 1.0, &table}});
     }));
     {
       Basis bad = basis;
       bad.dim = 3;
       CHECK(throws([&] {
-        (void)momentumExplicitPairOperator(3, bad, space, table,
-                                           {{&table.s1s0, 0, 0, 1, 1.0}});
+        (void)momentumExplicitPairOperator(
+            3, bad, space, table, {{&table.s1s0, 0, 0, 1, 1.0, &table}});
       }));
     }
     {
       const SpinIsospinSpace other = spinIsospinSpace(4, 0, 0);
       CHECK(throws([&] {
-        (void)momentumExplicitPairOperator(3, basis, other, table,
-                                           {{&table.s1s0, 0, 0, 1, 1.0}});
+        (void)momentumExplicitPairOperator(
+            3, basis, other, table, {{&table.s1s0, 0, 0, 1, 1.0, &table}});
       }));
     }
     CHECK(throws([&] {
       (void)momentumExplicitPairOperator(3, basis, space, table,
-                                         {{&table.s1s0, 0, 2, 1, 1.0}});
+                                         {{&table.s1s0, 0, 2, 1, 1.0, &table}});
     }));
     CHECK(throws([&] {
-      (void)momentumExplicitPairOperator(3, basis, space, table,
-                                         {{&table.s1s0, -1, 1, 0, 1.0}});
+      (void)momentumExplicitPairOperator(
+          3, basis, space, table, {{&table.s1s0, -1, 1, 0, 1.0, &table}});
     }));
     CHECK(throws([&] {
-      (void)momentumExplicitPairOperator(3, basis, space, table,
-                                         {{&table.s1s0, -1, 0, 1, 1.0}});
+      (void)momentumExplicitPairOperator(
+          3, basis, space, table, {{&table.s1s0, -1, 0, 1, 1.0, &table}});
     }));
     CHECK(throws([&] {
       (void)momentumExplicitPairOperator(
           3, basis, space, table,
-          {{&table.s1s0, 0, 0, 1, std::numeric_limits<double>::quiet_NaN()}});
+          {{&table.s1s0, 0, 0, 1, std::numeric_limits<double>::quiet_NaN(),
+            &table}});
     }));
     CHECK(throws([&] {
       (void)momentumExplicitPairOperator(3, basis, space, table,
-                                         {{nullptr, 0, 0, 1, 1.0}});
+                                         {{nullptr, 0, 0, 1, 1.0, &table}});
     }));
     {
       const std::vector<double> shortBlock(4, 1.0);
       CHECK(throws([&] {
-        (void)momentumExplicitPairOperator(3, basis, space, table,
-                                           {{&shortBlock, 0, 0, 1, 1.0}});
+        (void)momentumExplicitPairOperator(
+            3, basis, space, table, {{&shortBlock, 0, 0, 1, 1.0, &table}});
       }));
     }
     {
@@ -412,11 +413,11 @@ int main() {
       nanBlock[3] = std::numeric_limits<double>::quiet_NaN();
       CHECK(throws([&] {
         (void)momentumExplicitPairOperator(3, basis, space, table,
-                                           {{&nanBlock, 0, 0, 1, 1.0}});
+                                           {{&nanBlock, 0, 0, 1, 1.0, &table}});
       }));
       CHECK(throws([&] {
         (void)momentumExplicitPairOperator(3, basis, space, table,
-                                           {{&nanBlock, 0, 0, 1, 0.0}});
+                                           {{&nanBlock, 0, 0, 1, 0.0, &table}});
       }));
     }
     {
@@ -424,13 +425,26 @@ int main() {
       bad.p[0] = 0.0;
       CHECK(throws([&] {
         (void)momentumExplicitPairOperator(3, basis, space, bad,
-                                           {{&bad.s1s0, 0, 0, 1, 1.0}});
+                                           {{&bad.s1s0, 0, 0, 1, 1.0, &bad}});
       }));
       NNTable badW = table;
       badW.w[2] = -1.0;
       CHECK(throws([&] {
         (void)momentumExplicitPairOperator(3, basis, space, badW,
-                                           {{&badW.s1s0, 0, 0, 1, 1.0}});
+                                           {{&badW.s1s0, 0, 0, 1, 1.0, &badW}});
+      }));
+    }
+    // Term block grid sources are validated.
+    CHECK(throws([&] {
+      (void)momentumExplicitPairOperator(
+          3, basis, space, table, {{&table.s1s0, 0, 0, 1, 1.0, nullptr}});
+    }));
+    {
+      NNTable other = table;
+      other.p[0] += 0.25;
+      CHECK(throws([&] {
+        (void)momentumExplicitPairOperator(
+            3, basis, space, table, {{&other.s1s0, 0, 0, 1, 1.0, &other}});
       }));
     }
     // Empty term list gives the zero matrix.
@@ -464,7 +478,7 @@ int main() {
       const SpinIsospinSpace space =
           spinIsospinSpace(2, channels[c][0], channels[c][2]);
       const std::vector<double> op = momentumExplicitPairOperator(
-          2, basis, space, table, {{blocks[c], 0, ss[c], tt[c], 1.0}});
+          2, basis, space, table, {{blocks[c], 0, ss[c], tt[c], 1.0, &table}});
       const PairOrbitalOperators ref = pairOrbitalOperators(
           states, table, channels[c][0], channels[c][1], channels[c][2]);
       const int n = (int)widths.size();
@@ -512,10 +526,12 @@ int main() {
                     particles, what, err, scale);
         CHECK(err <= 1e-10 * std::max(scale, 1e-30));
       };
-      const std::vector<double> v1 = momentumExplicitPairOperator(
-          particles, basis, space, table, {{&table.s1s0, 0, 0, 1, 1.0}});
-      const std::vector<double> v3 = momentumExplicitPairOperator(
-          particles, basis, space, table, {{&table.s3s1, 0, 1, 0, 1.0}});
+      const std::vector<double> v1 =
+          momentumExplicitPairOperator(particles, basis, space, table,
+                                       {{&table.s1s0, 0, 0, 1, 1.0, &table}});
+      const std::vector<double> v3 =
+          momentumExplicitPairOperator(particles, basis, space, table,
+                                       {{&table.s3s1, 0, 1, 0, 1.0, &table}});
       checkProj(v1,
                 momentumPairOperator(particles, basis, table, NNBlock::S1S0),
                 0.5, "1S0");
@@ -543,9 +559,10 @@ int main() {
       CHECK(partner > 1e-3);
       // Equal-strength reduction: V(1S0) + V(3S1) with equal blocks equals
       // the SU(4) contraction F_i F_j C_SU4 on the singlet.
-      const std::vector<double> veq = momentumExplicitPairOperator(
-          particles, basis, space, equal,
-          {{&equal.s1s0, 0, 0, 1, 1.0}, {&equal.s3s1, 0, 1, 0, 1.0}});
+      const std::vector<double> veq =
+          momentumExplicitPairOperator(particles, basis, space, equal,
+                                       {{&equal.s1s0, 0, 0, 1, 1.0, &equal},
+                                        {&equal.s3s1, 0, 1, 0, 1.0, &equal}});
       checkProj(veq,
                 momentumPairOperator(particles, basis, equal, NNBlock::S3S1),
                 1.0, "equal-strength");
@@ -579,8 +596,10 @@ int main() {
     std::vector<ExplicitPairTerm> idTerms, sigmaTerms;
     for (int l = 0; l <= lmax; ++l) {
       for (const ChannelWeight &c : channels) {
-        idTerms.push_back({&local.scalar[(size_t)l], l, c.s, c.t, c.identity});
-        sigmaTerms.push_back({&local.scalar[(size_t)l], l, c.s, c.t, c.sigma});
+        idTerms.push_back(
+            {&local.scalar[(size_t)l], l, c.s, c.t, c.identity, &local});
+        sigmaTerms.push_back(
+            {&local.scalar[(size_t)l], l, c.s, c.t, c.sigma, &local});
       }
     }
     const std::vector<double> vid =
@@ -608,8 +627,9 @@ int main() {
       const Basis basis = makeBasis(
           particles, particles == 3 ? kTritonWidths : kAlphaWidths, shapes);
       const SpinIsospinSpace space = spinIsospinSpace(particles, twoS, twoT);
-      const std::vector<ExplicitPairTerm> terms = {{&table.s1s0, 0, 0, 1, 1.0},
-                                                   {&table.s3s1, 0, 1, 0, 0.6}};
+      const std::vector<ExplicitPairTerm> terms = {
+          {&table.s1s0, 0, 0, 1, 1.0, &table},
+          {&table.s3s1, 0, 1, 0, 0.6, &table}};
       const std::vector<double> one =
           momentumExplicitPairOperator(particles, basis, space, table, terms);
       const std::vector<double> two =
@@ -626,8 +646,9 @@ int main() {
     const NNTable table = manufacturedTable(gSmall, -4.0, -2.5);
     const Basis basis = makeBasis(3, kTritonWidths, 2);
     const SpinIsospinSpace space = spinIsospinSpace(3, 1, 1);
-    const std::vector<ExplicitPairTerm> terms = {{&table.s1s0, 0, 0, 1, 1.0},
-                                                 {&table.s3s1, 0, 1, 0, 1.0}};
+    const std::vector<ExplicitPairTerm> terms = {
+        {&table.s1s0, 0, 0, 1, 1.0, &table},
+        {&table.s3s1, 0, 1, 0, 1.0, &table}};
     const std::vector<double> M =
         momentumExplicitPairOperator(3, basis, space, table, terms);
     const int N = space.dim * basis.shapes;
@@ -684,9 +705,10 @@ int main() {
       const int dim = space.dim, n = basis.shapes;
       const ExplicitSectorMatrices m =
           buildExplicitSectorMatrices(particles, basis, twoS, twoT, 0);
-      const std::vector<double> veq = momentumExplicitPairOperator(
-          particles, basis, space, table,
-          {{&table.s1s0, 0, 0, 1, 1.0}, {&table.s3s1, 0, 1, 0, 1.0}});
+      const std::vector<double> veq =
+          momentumExplicitPairOperator(particles, basis, space, table,
+                                       {{&table.s1s0, 0, 0, 1, 1.0, &table},
+                                        {&table.s3s1, 0, 1, 0, 1.0, &table}});
       const std::vector<double> h = explicitHamiltonian(m, veq, 0.0, pc);
       const std::vector<double> e = singletVector(particles, twoS, twoT);
       const std::vector<double> n00 = restrictToSinglet(m.overlap, e, dim, n);
@@ -728,9 +750,10 @@ int main() {
       const SpinIsospinSpace space = spinIsospinSpace(particles, twoS, twoT);
       const ExplicitSectorMatrices m =
           buildExplicitSectorMatrices(particles, phys, twoS, twoT, 0);
-      const std::vector<double> v = momentumExplicitPairOperator(
-          particles, phys, space, table,
-          {{&table.s1s0, 0, 0, 1, 1.0}, {&table.s3s1, 0, 1, 0, 1.0}});
+      const std::vector<double> v =
+          momentumExplicitPairOperator(particles, phys, space, table,
+                                       {{&table.s1s0, 0, 0, 1, 1.0, &table},
+                                        {&table.s3s1, 0, 1, 0, 1.0, &table}});
       using std::make_shared;
       Interaction force = spinBase;
       force.strengthMev = 0.0;
@@ -819,9 +842,10 @@ int main() {
         const SpinIsospinSpace space = spinIsospinSpace(particles, twoS, twoT);
         const ExplicitSectorMatrices m =
             buildExplicitSectorMatrices(particles, basis, twoS, twoT, 0);
-        const std::vector<double> v = momentumExplicitPairOperator(
-            particles, basis, space, table,
-            {{&table.s1s0, 0, 0, 1, 1.0}, {&table.s3s1, 0, 1, 0, 1.0}});
+        const std::vector<double> v =
+            momentumExplicitPairOperator(particles, basis, space, table,
+                                         {{&table.s1s0, 0, 0, 1, 1.0, &table},
+                                          {&table.s3s1, 0, 1, 0, 1.0, &table}});
         const std::vector<double> h = explicitHamiltonian(m, v, 0.0, pc);
         const DenseSolution ex =
             denseSolve(m.overlap, h, m.internalDim * m.shapes, 1e-8);

@@ -599,6 +599,55 @@ int main() {
         writeThrew = true;
       }
       CHECK(writeThrew);
+      NNTable badL = table;
+      badL.pw[0].l = -1;
+      CHECK([&] {
+        try {
+          writeNNTable(path.string(), badL);
+        } catch (const std::invalid_argument &) {
+          return true;
+        }
+        return false;
+      }());
+      NNTable badParity = table;
+      badParity.pw[0].lp = 0;
+      badParity.pw[0].l = 0;
+      badParity.pw[0].s = 0;
+      badParity.pw[0].j = 0;
+      badParity.pw[0].t = 0;
+      CHECK([&] {
+        try {
+          writeNNTable(path.string(), badParity);
+        } catch (const std::invalid_argument &) {
+          return true;
+        }
+        return false;
+      }());
+      NNTable badSym = table;
+      badSym.s1s0.assign((size_t)np * np, 0.0);
+      badSym.s1s0[0] = 1.0;
+      badSym.s1s0[1] = 2.0;
+      CHECK([&] {
+        try {
+          writeNNTable(path.string(), badSym);
+        } catch (const std::invalid_argument &) {
+          return true;
+        }
+        return false;
+      }());
+      NNTable badAdj = table;
+      badAdj.sd.assign((size_t)np * np, 0.0);
+      badAdj.ds.assign((size_t)np * np, 0.0);
+      badAdj.sd[0] = 1.0;
+      badAdj.ds[0] = 2.0;
+      CHECK([&] {
+        try {
+          writeNNTable(path.string(), badAdj);
+        } catch (const std::invalid_argument &) {
+          return true;
+        }
+        return false;
+      }());
     }
     // Reader rejections: patch the token in the body, recompute the hash.
     auto rewriteToken = [&](const std::string &from, const std::string &to) {
@@ -626,6 +675,7 @@ int main() {
         {token, "block pw:2,2,3,2,0"},   // s out of range
         {token, "block pw:2,2,1,5,0"},   // triangle violation
         {token, "block pw:0,0,0,0,1"},   // duplicates a named block
+        {token, "block pw:0,0,0,0,0"},   // parity violation
         {token, "block pw:2,2,1"},       // malformed
         {token, "block pw:2,2,1,2,0.5"}, // non-integer field
     };
@@ -640,11 +690,74 @@ int main() {
       }
       CHECK(threw);
     }
-    // Duplicate pw block.
+    // Duplicate pw block: writer rejects; reader rejects a duplicated body.
     {
       NNTable dup = table;
       dup.pw.push_back(blk);
-      writeNNTable(path.string(), dup);
+      CHECK([&] {
+        try {
+          writeNNTable(path.string(), dup);
+        } catch (const std::invalid_argument &) {
+          return true;
+        }
+        return false;
+      }());
+      NNTable one;
+      one.p = table.p;
+      one.w = table.w;
+      one.pw.push_back(blk);
+      writeNNTable(path.string(), one);
+      std::ifstream in(path.string(), std::ios::binary);
+      std::ostringstream ss;
+      ss << in.rdbuf();
+      std::string text = ss.str();
+      const size_t bodyPos = text.find("block ");
+      std::string header = text.substr(0, bodyPos);
+      std::string body = text.substr(bodyPos);
+      body += body;
+      const size_t shaPos = header.find("sha256 ");
+      const size_t shaEnd = header.find('\n', shaPos);
+      header = header.substr(0, shaPos) + "sha256 " + sha256Hex(body) +
+               header.substr(shaEnd);
+      {
+        std::ofstream out(path.string(), std::ios::binary);
+        out << header << body;
+      }
+      bool threw = false;
+      try {
+        (void)readNNTable(path.string());
+      } catch (const std::runtime_error &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+    // Reader rejects a non-symmetric diagonal block (valid hash).
+    {
+      writeNNTable(path.string(), table);
+      std::ifstream in(path.string(), std::ios::binary);
+      std::ostringstream ss;
+      ss << in.rdbuf();
+      std::string text = ss.str();
+      const size_t bodyPos = text.find("block ");
+      std::string header = text.substr(0, bodyPos);
+      std::string body = text.substr(bodyPos);
+      const std::string hdr = "block 3S1\n";
+      const size_t bpos = body.find(hdr);
+      CHECK(bpos != std::string::npos);
+      if (bpos != std::string::npos) {
+        const size_t rowStart = bpos + hdr.size();
+        const size_t sp1 = body.find(' ', rowStart);
+        const size_t numEnd = body.find(' ', sp1 + 1);
+        body.replace(sp1 + 1, numEnd - (sp1 + 1), "12345.0");
+      }
+      const size_t shaPos = header.find("sha256 ");
+      const size_t shaEnd = header.find('\n', shaPos);
+      header = header.substr(0, shaPos) + "sha256 " + sha256Hex(body) +
+               header.substr(shaEnd);
+      {
+        std::ofstream out(path.string(), std::ios::binary);
+        out << header << body;
+      }
       bool threw = false;
       try {
         (void)readNNTable(path.string());
