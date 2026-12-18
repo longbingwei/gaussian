@@ -228,7 +228,7 @@ theory note; the native solver replays their frozen arrays.
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
 reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 19/19
+the default/heavy a6 scan rows). The default CTest set passes 21/21
 (with fdv2 options) and the heavy label passes; details, fixture
 protocol and test-by-test coverage are in `testing.md`.
 

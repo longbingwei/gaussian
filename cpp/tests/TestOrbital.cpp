@@ -158,7 +158,9 @@ int main() {
     for (int v = 0; v < vars; ++v)
       total *= 8;
     double qOverlap = 0.0, qKinetic = 0.0, qRho = 0.0, qTransition = 0.0;
+    double qLineRho = 0.0;
     const double l1a[2] = {0.6, 0.8}, l2a[2] = {-0.5, 0.4};
+    const double lineA[2] = {0.3, -0.7};
     const LinearForm l1 = makeLinearForm(l1a, 2, d);
     const LinearForm l2 = makeLinearForm(l2a, 2, d);
     for (long long index = 0; index < total; ++index) {
@@ -210,6 +212,12 @@ int main() {
       const double L1 = l1a[0] * X[0][2] + l1a[1] * X[1][2];
       const double L2 = l2a[0] * X[0][2] + l2a[1] * X[1][2];
       qTransition += weight * L1 * L2 * QK;
+      double line2 = 0.0;
+      for (int col = 0; col < 3; ++col) {
+        const double v = lineA[0] * X[0][col] + lineA[1] * X[1][col];
+        line2 += v * v;
+      }
+      qLineRho += weight * QB * QK * line2;
     }
     const double eOverlap =
         quadraticOverlap(ubra, w.data(), uket, w.data(), C, d);
@@ -218,11 +226,15 @@ int main() {
     const double eRho = quadraticRho(ubra, w.data(), uket, w.data(), C, d);
     const double eTransition =
         scalarQuadraticTransition(l1, l2, uket, w.data(), C, d);
+    const double eLineRho =
+        quadraticLineRho(ubra, w.data(), uket, w.data(), lineA, C, d);
     CHECK_CLOSE(qOverlap, eOverlap, 1e-11 * std::fabs(eOverlap));
     CHECK_CLOSE(qKinetic, eKinetic, 1e-10 * std::fabs(eKinetic));
     CHECK_CLOSE(qRho, eRho, 1e-10 * std::fabs(eRho));
     CHECK(std::fabs(eTransition) > 1e-3);
     CHECK_CLOSE(qTransition, eTransition, 1e-10 * std::fabs(eTransition));
+    CHECK(std::fabs(eLineRho) > 1e-3);
+    CHECK_CLOSE(qLineRho, eLineRho, 1e-10 * std::fabs(eLineRho));
     std::printf("  quadrature vs Wick: N %.9g/%.9g T %.9g/%.9g rho %.9g/%.9g\n",
                 qOverlap, eOverlap, qKinetic, eKinetic, qRho, eRho);
   }

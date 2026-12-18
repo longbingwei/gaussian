@@ -195,15 +195,20 @@ permutationTransforms(const Geometry &geo,
 // Count ket entries without materializing the lists (memory estimator):
 // A=2..5 store shapes*A!; A=6 reduces only shapes invariant under E, else
 // falls back to full lists.
-int ketEntryCount(int particles, int shapes,
-                  const std::vector<double> &widths) {
+int ketEntryCount(int particles, int shapes, const std::vector<double> &widths,
+                  const std::vector<double> *weights) {
   const SpatialWeights sw = spatialWeights(particles);
   const int np = (int)sw.labels.size();
+  if (weights && (int)weights->size() != np)
+    throw std::invalid_argument(
+        "ketEntryCount: weight override must match the permutation count");
   if (particles != 6)
     return shapes * np;
   const int d = 5;
   requireShapeWidths(shapes, widths, d, "ketEntryCount");
   const ExchangeData ex = exchangeData(sw);
+  if (weights && !exchangeInvariantWeights(ex, *weights))
+    return shapes * np;
   const int nreps = (int)ex.reps.size();
   int entries = 0;
   bool any = false;

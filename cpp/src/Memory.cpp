@@ -83,7 +83,8 @@ std::size_t symEigenWorkspaceBytes(int n) {
 // typed 8-slot outputs, operator copies/map/Ritz H, many-body term blocks and
 // rotated ket temporaries, plus the dense eigensolver workspace.
 MemoryEstimate estimateMemory(int particles, const Basis &basis,
-                              const Interaction &force) {
+                              const Interaction &force,
+                              const std::vector<double> *ketWeights) {
   if (particles < 2 || particles > 6)
     throw std::invalid_argument("estimateMemory supports A=2..6");
   if (basis.particles != particles || basis.dim != particles - 1 ||
@@ -114,7 +115,7 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
   const int d = particles - 1;
   const std::size_t np = factorial(particles);
   const std::size_t entries = static_cast<std::size_t>(
-      ketEntryCount(particles, basis.shapes, basis.widths));
+      ketEntryCount(particles, basis.shapes, basis.widths, ketWeights));
   const std::size_t ud = static_cast<std::size_t>(d);
   // Rotated and compact ket buffers (doubles) and the ket lists (entry index
   // int + weight double, 12 bytes per entry).

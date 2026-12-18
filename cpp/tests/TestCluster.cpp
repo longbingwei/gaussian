@@ -381,7 +381,25 @@ int main() {
     std::printf("  explicit-weight kernel slots match SU(4) (1/4, 1/9)\n");
   }
 
-  // 5. Spectrum parity on truncated generated fixtures.
+  // 5. Memory estimate: the entry count follows ketLists, keeping the
+  //    valence-exchange reduction for tau-invariant overrides and the full
+  //    lists for non-invariant ones.
+  {
+    const SpatialWeights sw = spatialWeights(6);
+    const Basis b = smallBasis(6, 2);
+    const auto w6 = explicitClusterWeights(6, 0);
+    const int reduced = ketEntryCount(6, b.shapes, b.widths);
+    CHECK(ketEntryCount(6, b.shapes, b.widths, &w6) == reduced);
+    std::vector<double> broken = w6;
+    broken[0] += 1e-3;
+    CHECK(ketEntryCount(6, b.shapes, b.widths, &broken) ==
+          b.shapes * (int)sw.labels.size());
+    // Same entry count as the materialised lists.
+    const KetLists kl = ketLists(6, b.shapes, b.widths, &broken);
+    CHECK((int)kl.weights.size() == b.shapes * (int)sw.labels.size());
+  }
+
+  // 6. Spectrum parity on truncated generated fixtures.
   const fs::path dir = fixtureDirectory();
   const fs::path nalphaPath = dir / "nalpha_reduced.txt";
   const fs::path a6Path = dir / "a6_free.txt";
@@ -425,7 +443,7 @@ int main() {
     std::printf("  a6_free.txt missing: parity test skipped\n");
   }
 
-  // 6. CLI sector labels for n-alpha and a6 (v4 fixture sector line and
+  // 7. CLI sector labels for n-alpha and a6 (v4 fixture sector line and
   //    --sector; invalid partners rejected).
   {
     const fs::path tmp =

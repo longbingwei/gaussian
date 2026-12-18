@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -311,6 +312,60 @@ int main() {
     CHECK(!r02.levels.at(0).chargeRadiusFm.has_value());
     CHECK(r02.levels.at(0).matterRadiusFm > 0.0);
   }
+  // Input validation: non-finite force values and non-positive-definite or
+  // asymmetric L=2 widths are rejected.
+  {
+    Basis tri;
+    tri.particles = 3;
+    tri.dim = 2;
+    tri.shapes = 1;
+    tri.widths = {1.0, 0.2, 0.2, 0.8};
+    tri.directions = {1.0, 0.0};
+    Interaction bad = defaultInteraction("spin-local");
+    bad.strengthMev = std::numeric_limits<double>::quiet_NaN();
+    bool threw = false;
+    try {
+      (void)solveExplicitSpinSector(3, tri, bad, 1, 1, 0.0, 1, 1e-8);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    bad = defaultInteraction("spin-local");
+    bad.spinMev = std::numeric_limits<double>::infinity();
+    threw = false;
+    try {
+      (void)solveExplicitSpinSector(3, tri, bad, 1, 1, 0.0, 1, 1e-8);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    Basis nonspd;
+    nonspd.particles = 3;
+    nonspd.dim = 2;
+    nonspd.shapes = 1;
+    nonspd.widths = {1.0, 0.0, 0.0, -0.5};
+    nonspd.directions = {1.0, 0.0};
+    threw = false;
+    try {
+      (void)buildExplicitSectorMatrices(3, nonspd, 1, 1, 2);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    Basis asym;
+    asym.particles = 3;
+    asym.dim = 2;
+    asym.shapes = 1;
+    asym.widths = {1.0, 0.3, 0.1, 0.8};
+    asym.directions = {1.0, 0.0};
+    threw = false;
+    try {
+      (void)buildExplicitSectorMatrices(3, asym, 1, 1, 2);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
   // Pauli-null and rank counting at one isotropic width with all six
   // independent global-vector directions u_a u_b (Sym^2(std_A)):
   //   A=3 spatial [3] + [21], A=4 spatial [4] + [31] + [22];
@@ -538,6 +593,117 @@ int main() {
                 maxAbsDifference(oneSided, twoSided) / scale);
     CHECK(maxAbsDifference(oneSided, twoSided) < 1e-10 * scale);
 
+    // Pair-local kappa > 0 check: the invariant sum over all three pairs of
+    // exp(-r_ij^2/R^2) s_z^2 (s = sqrt2 X^T n_ij) must match the explicit
+    // double sum; a zero pair direction with kappa > 0 is rejected.
+    const Geometry geoK(3);
+    const int npairs = geoK.nPairs();
+    const auto &pairDirs = geoK.directions();
+    std::vector<double> oneSidedK((size_t)rows * cols, 0.0);
+    for (int pair = 0; pair < npairs; ++pair) {
+      const double *n = &pairDirs[(size_t)pair * d];
+      double a[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+      for (int k = 0; k < d; ++k)
+        a[k] = std::sqrt(2.0) * n[k];
+      OrbitalQuadraticInsertion ins;
+      ins.first = makeLinearForm(a, 2, d);
+      ins.second = makeLinearForm(a, 2, d);
+      ins.kappa = 4.0;
+      for (int k = 0; k < d; ++k)
+        ins.pairDirection[k] = n[k];
+      ins.weight = w;
+      const auto part =
+          explicitOrbitalTransition(3, bra, braSpace, ket, ketSpace, ins);
+      for (size_t m = 0; m < part.size(); ++m)
+        oneSidedK[m] += part[m];
+    }
+    double scaleK = 0.0;
+    for (double v : oneSidedK)
+      scaleK = std::max(scaleK, std::fabs(v));
+    CHECK(scaleK > 1e-8);
+    std::vector<double> twoSidedK((size_t)rows * cols, 0.0);
+    for (int qa = 0; qa < nperm; ++qa) {
+      const std::vector<int> labA(perms.begin() + qa * 3,
+                                  perms.begin() + (qa + 1) * 3);
+      double OA[9];
+      rotation(labA, OA);
+      std::vector<int> invA(3);
+      for (int i = 0; i < 3; ++i)
+        invA[labA[i]] = i;
+      const int signA = permutationSign(labA);
+      for (int qb = 0; qb < nperm; ++qb) {
+        const std::vector<int> labB(perms.begin() + qb * 3,
+                                    perms.begin() + (qb + 1) * 3);
+        double OB[9];
+        rotation(labB, OB);
+        const int signB = permutationSign(labB);
+        std::vector<int> sigma(3);
+        for (int i = 0; i < 3; ++i)
+          sigma[i] = invA[labB[i]];
+        const auto internal =
+            spinIsospinPermutation(braSpace, ketSpace, sigma, false);
+        for (int ka = 0; ka < bra.shapes; ++ka) {
+          double BA[9];
+          rotateWidth(&bra.widths[(size_t)ka * 4], OA, BA);
+          for (int kb = 0; kb < ket.shapes; ++kb) {
+            double BK[9], uK[5] = {};
+            rotateWidth(&ket.widths[(size_t)kb * 4], OB, BK);
+            const double *uk = &ket.directions[(size_t)kb * 2];
+            for (int a = 0; a < d; ++a)
+              for (int b = 0; b < d; ++b)
+                uK[a] += OB[a * d + b] * uk[b];
+            double total[9], C[9];
+            for (int m = 0; m < d * d; ++m)
+              total[m] = BA[m] + BK[m];
+            const double det = inverseDeterminant(total, d, C);
+            const double pref =
+                std::pow(std::pow(2.0, d) * std::sqrt(detBra[ka] * detKet[kb]),
+                         1.5) /
+                (A * A * (A - 1) * (A - 1)) * normK[kb];
+            for (int pair = 0; pair < npairs; ++pair) {
+              const double *n = &pairDirs[(size_t)pair * d];
+              double cPrime[9];
+              const double ratio = shiftPairInverse(C, n, 4.0, d, cPrime);
+              double a[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+              for (int k = 0; k < d; ++k)
+                a[k] = std::sqrt(2.0) * n[k];
+              const double spatial =
+                  pref / std::pow(det, 1.5) * ratio *
+                  scalarQuadraticTransition(makeLinearForm(a, 2, d),
+                                            makeLinearForm(a, 2, d), uK,
+                                            w.data(), cPrime, d);
+              const double coeff = (double)(signA * signB) * spatial;
+              for (int a2 = 0; a2 < braSpace.dim; ++a2)
+                for (int b2 = 0; b2 < ketSpace.dim; ++b2)
+                  twoSidedK[(size_t)(braSpace.dim * ka + a2) * cols +
+                            (ketSpace.dim * kb + b2)] +=
+                      coeff * internal[(size_t)a2 * ketSpace.dim + b2];
+            }
+          }
+        }
+      }
+    }
+    std::printf("  kappa>0 pair-local transition double sum %.3e\n",
+                maxAbsDifference(oneSidedK, twoSidedK) / scaleK);
+    CHECK(maxAbsDifference(oneSidedK, twoSidedK) < 1e-10 * scaleK);
+    {
+      OrbitalQuadraticInsertion badIns;
+      double e[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+      e[0] = 1.0;
+      badIns.first = makeLinearForm(e, 2, d);
+      badIns.second = makeLinearForm(e, 2, d);
+      badIns.kappa = 4.0;
+      badIns.weight = w;
+      bool badThrew = false;
+      try {
+        (void)explicitOrbitalTransition(3, bra, braSpace, ket, ketSpace,
+                                        badIns);
+      } catch (const std::invalid_argument &) {
+        badThrew = true;
+      }
+      CHECK(badThrew);
+    }
+
     // Blocks API: normalized rectangular block and reverse adjoint.
     const MetricMap map0 = explicitSectorMap(3, bra, 1, 1, 1e-8, 0);
     const MetricMap map2 = explicitSectorMap(3, ket, 1, 1, 1e-8, 2);
@@ -603,9 +769,11 @@ int main() {
     CHECK(fx.hasSector);
     CHECK(fx.sector.particles == 3 && fx.sector.L == 0 && fx.sector.twoS == 1 &&
           fx.sector.twoJ == 1 && fx.sector.twoT == 1 && fx.sector.parity == 1);
+    const std::filesystem::path rec = dir / "run.record";
     const std::string command =
         std::string("\"") + GAUSSCODE_BINARY + "\" triton --basis \"" +
-        fixture.string() + "\" --csv \"" + csv.string() + "\"> /dev/null 2>&1";
+        fixture.string() + "\" --csv \"" + csv.string() + "\" --record \"" +
+        rec.string() + "\"> /dev/null 2>&1";
     CHECK(std::system(command.c_str()) == 0);
     std::ifstream in(csv);
     std::string header, row;
@@ -613,17 +781,29 @@ int main() {
     std::getline(in, row);
     CHECK(header.find("energy_mev") != std::string::npos);
     CHECK(row.find("A=3 L=0") != std::string::npos);
+    {
+      std::ifstream recIn(rec);
+      std::string line;
+      std::getline(recIn, line);
+      CHECK(line.rfind("record:", 0) == 0);
+      CHECK(line.find(" sector=0,1,1,1,1 ") != std::string::npos);
+    }
 
     // L=2 sector fixture: nonzero directions required, CLI row label.
     auto writeFixture = [&](const std::string &name, const std::string &dirs,
-                            const std::string &sectorLine) {
+                            const std::string &sectorLine,
+                            const std::string &header =
+                                "# fewbody-cg basis fixture v4",
+                            bool duplicateSector = false) {
       std::ofstream out(dir / name);
-      out << "# fewbody-cg basis fixture v4\n"
+      out << header << "\n"
           << "system triton\n"
           << "A 3\n"
           << "channel 0\n"
-          << "sector " << sectorLine << "\n"
-          << "force spin-local 2.06472 -38.814608 -5.013184\n"
+          << "sector " << sectorLine << "\n";
+      if (duplicateSector)
+        out << "sector " << sectorLine << "\n";
+      out << "force spin-local 2.06472 -38.814608 -5.013184\n"
           << "kernel_force spin-local 2.06472 -38.814608 -5.013184\n"
           << "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
              "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
@@ -668,6 +848,25 @@ int main() {
     threw = false;
     try {
       readFixture((dir / "triton_l2_parity.txt").string());
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    // The sector line requires the v4 header and may appear only once.
+    writeFixture("triton_v3_sector.txt", "0 0\n0 0\n", "0 1 1 1 1",
+                 "# fewbody-cg basis fixture v3");
+    threw = false;
+    try {
+      readFixture((dir / "triton_v3_sector.txt").string());
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    writeFixture("triton_dup_sector.txt", "0 0\n0 0\n", "0 1 1 1 1",
+                 "# fewbody-cg basis fixture v4", true);
+    threw = false;
+    try {
+      readFixture((dir / "triton_dup_sector.txt").string());
     } catch (const std::exception &) {
       threw = true;
     }

@@ -37,9 +37,11 @@ struct MemoryEstimate {
 std::size_t symEigenWorkspaceBytes(int n);
 
 // Peak memory of solving on this basis (SU(4) spatial path for A=2..6 or
-// spin-local A=3,4 path).
+// spin-local A=3,4 path); optional ketWeights mirrors the spatialMatrices
+// weight override (A=6 non-tau-invariant overrides keep every permutation).
 MemoryEstimate estimateMemory(int particles, const Basis &basis,
-                              const Interaction &force);
+                              const Interaction &force,
+                              const std::vector<double> *ketWeights = nullptr);
 
 // Physical memory and the default budget (75% of it).
 std::size_t physicalMemoryBytes();

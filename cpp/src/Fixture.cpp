@@ -103,6 +103,7 @@ Fixture readFixture(const std::string &path) {
     throw std::runtime_error("unsupported fixture schema '" + line +
                              "' (expected '" + kHeader + "' or '" + kHeaderV4 +
                              "'): " + path);
+  const bool schemaV4 = (line == kHeaderV4);
   Fixture fx;
   // Presence flags distinguish missing mandatory sections from empty values.
   bool haveWidths = false, haveDirections = false;
@@ -137,6 +138,11 @@ Fixture readFixture(const std::string &path) {
     } else if (key == "sector") {
       // Optional v4 explicit spin-isospin sector:
       // sector <L> <twoS> <twoJ> <twoT> <parity>.
+      if (!schemaV4)
+        throw std::runtime_error("sector line requires fixture schema v4: " +
+                                 path);
+      if (fx.hasSector)
+        throw std::runtime_error("duplicate sector line: " + path);
       if (t.size() != 6)
         throw std::runtime_error("sector line needs L twoS twoJ twoT parity: " +
                                  path);

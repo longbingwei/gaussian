@@ -27,8 +27,11 @@ permutationTransforms(const Geometry &geo,
                       const std::vector<std::vector<int>> &labels);
 
 // Number of stored ket entries of ketLists without materialising the
-// lists (used by the memory estimate).
-int ketEntryCount(int particles, int shapes, const std::vector<double> &widths);
+// lists (used by the memory estimate); an optional weights override is
+// treated like ketLists (a non-tau-invariant override keeps every
+// permutation).
+int ketEntryCount(int particles, int shapes, const std::vector<double> &widths,
+                  const std::vector<double> *weights = nullptr);
 
 // Ket permutation lists of the kernel (solver.permutation_lists):
 // offsets[j]..offsets[j+1]-1 are the stored entries of ket shape j;

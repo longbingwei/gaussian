@@ -604,7 +604,11 @@ int main(int argc, char **argv) {
         record << ',';
       record << formatDouble(traps[k]);
     }
-    record << " levels=" << lev << " overlap_tolerance=" << formatDouble(cut)
+    record << " levels=" << lev;
+    if (sector)
+      record << " sector=" << sector->L << ',' << sector->twoS << ','
+             << sector->twoJ << ',' << sector->twoT << ',' << sector->parity;
+    record << " overlap_tolerance=" << formatDouble(cut)
            << " diagonal_floor=" << formatDouble(fx.diagonalFloor) << " solver="
            << (opt.eigen.solver == EigenSolver::Lanczos ? "lanczos" : "dense")
            << " lanczos_tol=" << formatDouble(opt.eigen.tolerance)

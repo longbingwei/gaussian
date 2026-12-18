@@ -118,9 +118,13 @@ CTest targets:
   API with unequal basis sizes and reverse adjoint; L=2 radii are checked
   (physical triton T=1/2 proton/charge radii differ from the matter
   radius; T=0 alpha has r_pp = r_m; T=3/2 and T=2 test sectors report no
-  proton/charge radius); fixture v4 `sector` metadata,
-  nonzero-direction validation and CLI `--sector` dispatch run the triton
-  L=0 and L=2 explicit sectors.
+  proton/charge radius); the kappa>0 pair-local transition matches the
+  explicit double sum (1e-15) and rejects a zero pair direction; non-finite
+  forces and non-SPD/asymmetric L=2 widths are rejected; fixture v4
+  `sector` metadata (duplicate and v3-header sector lines rejected),
+  nonzero-direction validation, CLI `--sector` dispatch and the record
+  `sector=L,twoS,twoJ,twoT,parity` token run the triton L=0 and L=2
+  explicit sectors.
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
   (orthonormal, S^2/T^2 eigenstates), explicit antisymmetrizer weights
   equal to the [41]/[42] projector weights divided by 4/9 over all
@@ -130,14 +134,15 @@ CTest targets:
   explicit vs SU(4) weights (A=5 separable/local, A=6 with the
   valence-exchange reduction and non-tau-invariant fallback), spectrum
   parity of `solveNalpha` S/P and `solveA6` on truncated generated
-  fixtures, and CLI `--sector`/v4 fixture labels for n-alpha and a6
-  (invalid partners and channel conflicts rejected).
+  fixtures, the ketEntryCount entry count for tau-invariant and
+  non-invariant weight overrides, and CLI `--sector`/v4 fixture labels for
+  n-alpha and a6 (invalid partners and channel conflicts rejected).
 - `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
   harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
   covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)
   reduction 9ab+6c^2, an independent product Gauss-Hermite quadrature
-  check (d=2) of overlap/kinetic/rho/transition, the transition kernel
-  tracelessness and 2 w_ab (Cu)_k (Cu)_l factorization, and the
+  check (d=2) of overlap/kinetic/rho/line-rho/transition, the transition
+  kernel tracelessness and 2 w_ab (Cu)_k (Cu)_l factorization, and the
   pair-local shifted inverse/determinant ratio.
 - `TestDWave` — P4b-2 A=2 radial orbital Gaussians: analytic
   overlap/kinetic/trap moments against quadrature, S-wave consistency

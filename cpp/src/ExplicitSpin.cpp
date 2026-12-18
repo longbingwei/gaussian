@@ -150,6 +150,32 @@ std::vector<double> l2ShapeNormalization(const Basis &basis, int d, int n) {
   for (int k = 0; k < n; ++k) {
     const double *B = &basis.widths[(size_t)k * d * d];
     const double *u = &basis.directions[(size_t)k * d];
+    // Validate a finite symmetric positive-definite width by Sylvester's
+    // criterion (leading principal minors) before inverting it.
+    double scaleB = 0.0;
+    for (int idx = 0; idx < d * d; ++idx) {
+      if (!std::isfinite(B[idx]))
+        throw std::invalid_argument(
+            "L=2 explicit sector requires finite widths");
+      scaleB = std::max(scaleB, std::fabs(B[idx]));
+    }
+    for (int a = 0; a < d; ++a)
+      for (int b = a + 1; b < d; ++b)
+        if (std::fabs(B[a * d + b] - B[b * d + a]) > 1e-12 * scaleB)
+          throw std::invalid_argument(
+              "L=2 explicit sector requires symmetric widths");
+    bool spd = B[0] > 0.0;
+    if (d >= 2)
+      spd = spd && (B[0] * B[d + 1] - B[1] * B[d]) > 0.0;
+    if (d >= 3) {
+      const double det3 = B[0] * (B[4] * B[8] - B[5] * B[7]) -
+                          B[1] * (B[3] * B[8] - B[5] * B[6]) +
+                          B[2] * (B[3] * B[7] - B[4] * B[6]);
+      spd = spd && det3 > 0.0;
+    }
+    if (!spd)
+      throw std::invalid_argument(
+          "L=2 explicit sector requires positive-definite widths");
     double invB[9];
     inverseDeterminant(B, d, invB);
     double q = 0.0;
@@ -469,8 +495,9 @@ solveExplicitSpinSector(int particles, const Basis &basis,
     throw std::invalid_argument("solveExplicitSpinSector: invalid trap");
   if (levels < 1 || !(overlapTolerance > 0.0 && overlapTolerance < 1.0))
     throw std::invalid_argument("solveExplicitSpinSector: invalid options");
-  if (!(force.rangeFm > 0.0))
-    throw std::invalid_argument("solveExplicitSpinSector: invalid range");
+  if (!std::isfinite(force.rangeFm) || !(force.rangeFm > 0.0) ||
+      !std::isfinite(force.strengthMev) || !std::isfinite(force.spinMev))
+    throw std::invalid_argument("solveExplicitSpinSector: invalid force");
   const ExplicitSectorMatrices m =
       buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL);
   const int N = m.internalDim * m.shapes;
@@ -665,6 +692,19 @@ std::vector<double> explicitOrbitalTransition(
     throw std::invalid_argument("transition insertion has invalid component");
   if (!(insertion.kappa >= 0.0) || !std::isfinite(insertion.kappa))
     throw std::invalid_argument("transition insertion has invalid kappa");
+  if (insertion.kappa > 0.0) {
+    double norm2 = 0.0;
+    for (int k = 0; k < d; ++k) {
+      if (!std::isfinite(insertion.pairDirection[k]))
+        throw std::invalid_argument(
+            "transition insertion has non-finite pair direction");
+      norm2 += insertion.pairDirection[k] * insertion.pairDirection[k];
+    }
+    if (!(norm2 > 0.0))
+      throw std::invalid_argument(
+          "transition insertion requires a nonzero pair direction when "
+          "kappa > 0");
+  }
 
   const Geometry geo(A);
   const auto &jac = geo.jacobiT();

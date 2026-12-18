@@ -1,3 +1,26 @@
+# 2026-12-18: Audit R20–R25 follow-up — low findings (R27)
+
+- Test coverage: `TestOrbital` Gauss-Hermite quadrature check now also
+  covers `quadraticLineRho`; `TestExplicitSector` adds the kappa > 0
+  pair-local transition against the explicit 6x6 double sum (1.1e-15)
+  and rejects zero `pairDirection`; `TestCluster` checks `ketEntryCount`
+  for tau-invariant and non-invariant overrides.
+- Validation: `explicitOrbitalTransition` requires a finite nonzero
+  `pairDirection` when kappa > 0; `solveExplicitSpinSector` rejects
+  non-finite strength/spin/range; L=2 widths are checked symmetric
+  positive definite (finite entries, symmetry, leading principal
+  minors).
+- Fixture schema: `sector` line now requires the v4 header (v3 rejects
+  it) and duplicate `sector` lines are rejected.
+- Provenance: run record gains `sector=L,twoS,twoJ,twoT,parity` when a
+  sector is selected; `ketEntryCount` and `estimateMemory` accept the
+  ket weight override (A=6 non-tau-invariant override keeps all A!
+  permutations).
+- Docs: `docs/solver.md` test count corrected to 21/21; `testing.md`
+  updated for the new checks.
+- Validation: default CTest, heavy, legacy suite, check_examples, GCC/
+  OpenMP-off build, clang-format, docs/build_note.sh and git diff --check.
+
 # 2026-12-18: Audit R20–R25 follow-up — medium finding (R26)
 
 - Corrected the `ExplicitSpin` point-proton insertion: the product basis
