@@ -216,7 +216,14 @@ CTest targets:
   -18.069435 MeV; pi/SD split, zero central-tensor cross terms, grouped
   split, direct W2 expectation 1.950489 MeV, W1 on psi1), tracked-state
   block, and an A=4 4-shape response timing print (dim 216, dense ~44 ms
-  vs CG ~13 ms).
+  vs CG ~13 ms). R37 audit fixes: `MetricMap::basisHash`/
+  `basisFingerprint` and `SourceTerm` basis hashes validated in
+  `buildSources`; `operatorId` in the cache key (changed operator misses,
+  empty id with cache rejected); `certifyGroundState` block certificate +
+  `perturbSecondOrder(space, ...)` certified overload (`certifiedGap`
+  lower bound, excited reference rejected for CG too); orientation check
+  on nonzero channel M'=-1/2, c=1; pinned E1-path/A=4 numbers; X/R vs
+  B/R^2 convention discriminator (> 1 MeV).
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights

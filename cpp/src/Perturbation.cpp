@@ -244,6 +244,19 @@ SourceSet buildSources(const RetainedSpace &space,
     if (term.braBlock < 0 || term.braBlock >= space.blockCount ||
         term.ketBlock < 0 || term.ketBlock >= space.blockCount)
       throw std::invalid_argument("buildSources: invalid source block");
+    if (cache && term.operatorId.empty())
+      throw std::invalid_argument(
+          "buildSources: operatorId is required with a source cache");
+    const MetricMap &braMap = space.maps[(size_t)term.braBlock];
+    const MetricMap &ketMap = space.maps[(size_t)term.ketBlock];
+    if (braMap.basisHash != 0 && term.braBasisHash != braMap.basisHash)
+      throw std::invalid_argument(
+          "buildSources: source term bra basis does not match the retained "
+          "block");
+    if (ketMap.basisHash != 0 && term.ketBasisHash != ketMap.basisHash)
+      throw std::invalid_argument(
+          "buildSources: source term ket basis does not match the retained "
+          "block");
     int idx = -1;
     for (int k = 0; k < (int)names.size(); ++k)
       if (names[(size_t)k] == term.name) {
@@ -261,8 +274,16 @@ SourceSet buildSources(const RetainedSpace &space,
   SourceSet out;
   out.sources.reserve(names.size());
   for (size_t g = 0; g < names.size(); ++g) {
+    // Group signature: operator identity and block routing of every term,
+    // so a changed operator cannot reuse a stale cached entry.
+    std::string signature;
+    for (int ti : perName[g]) {
+      const SourceTerm &term = terms[(size_t)ti];
+      signature += term.operatorId + "@" + std::to_string(term.braBlock) +
+                   "->" + std::to_string(term.ketBlock) + ";";
+    }
     const std::string key =
-        cacheKey.empty() ? names[g] : cacheKey + "/" + names[g];
+        (cacheKey.empty() ? "" : cacheKey + "/") + names[g] + "#" + signature;
     if (cache) {
       if (const std::vector<double> *hit = cache->find(key, hash)) {
         out.sources.push_back({names[g], *hit});
@@ -365,13 +386,16 @@ GroupedSplit aggregateSourceSplit(const PerturbationResult &result,
   return out;
 }
 
+namespace {
+
 PerturbationResult
-perturbSecondOrder(const std::vector<double> &h0, int dim,
-                   const std::vector<double> &reference,
-                   const std::vector<PerturbationSource> &sources,
-                   const std::vector<double> &response, int responseKets,
-                   std::optional<double> directW2,
-                   const PerturbationOptions &options) {
+perturbSecondOrderCore(const std::vector<double> &h0, int dim,
+                       const std::vector<double> &reference,
+                       const std::vector<PerturbationSource> &sources,
+                       const std::vector<double> &response, int responseKets,
+                       std::optional<double> directW2,
+                       const PerturbationOptions &options,
+                       double certifiedGap) {
   if (dim < 1 || h0.size() != (size_t)dim * dim)
     throw std::invalid_argument(
         "perturbation: H0 size does not match the retained space");
@@ -749,7 +773,9 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
       const double ctNorm = norm(ct);
       const double eta = std::sqrt(res2);
       out.solveResidual = ctNorm > 0.0 ? eta / ctNorm : eta;
-      out.solutionErrorBound = out.minGap > 0.0 ? eta / out.minGap : 0.0;
+      out.certifiedGap = certifiedGap;
+      const double gapForBound = certifiedGap > 0.0 ? certifiedGap : out.minGap;
+      out.solutionErrorBound = gapForBound > 0.0 ? eta / gapForBound : 0.0;
 
       // x = C_Q y; psi1 = Q R x = R x - |0> d^T x.
       std::vector<double> x((size_t)m, 0.0);
@@ -797,6 +823,156 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
   out.e0PlusE1 = out.e0 + out.e1;
   out.cumulative = out.e0PlusE1 + out.e2;
   return out;
+}
+
+} // namespace
+
+double certifyGroundState(const RetainedSpace &space,
+                          const std::vector<double> &reference) {
+  if (space.dim < 1 || (int)reference.size() != space.dim ||
+      (int)space.offsets.size() != space.blockCount + 1)
+    throw std::invalid_argument(
+        "certifyGroundState: invalid retained space/state");
+  requireFinite(reference, "reference");
+  if (std::fabs(dot(reference, reference) - 1.0) > 1e-8)
+    throw std::invalid_argument(
+        "certifyGroundState: reference is not normalized");
+
+  // The reference must live in exactly one retained block.
+  int refBlock = -1;
+  for (int b = 0; b < space.blockCount; ++b) {
+    double w = 0.0;
+    for (int i = space.offsets[(size_t)b]; i < space.offsets[(size_t)b + 1];
+         ++i)
+      w += reference[(size_t)i] * reference[(size_t)i];
+    if (w > 1e-10) {
+      if (refBlock >= 0 || w < 1.0 - 1e-8)
+        throw std::runtime_error(
+            "certifyGroundState: reference must lie in one retained block");
+      refBlock = b;
+    }
+  }
+  if (refBlock < 0)
+    throw std::runtime_error("certifyGroundState: empty reference");
+  const double e0 = dot(reference, matVec(space.h0, space.dim, reference));
+
+  auto blockMatrix = [&](int b) {
+    const int begin = space.offsets[(size_t)b];
+    const int rank = space.offsets[(size_t)b + 1] - begin;
+    std::vector<double> h((size_t)rank * rank, 0.0);
+    for (int i = 0; i < rank; ++i)
+      for (int j = 0; j < rank; ++j)
+        h[(size_t)i * rank + j] =
+            space.h0[(size_t)(begin + i) * space.dim + (size_t)(begin + j)];
+    return h;
+  };
+  double maxAbsH = 0.0;
+  for (double v : space.h0)
+    maxAbsH = std::max(maxAbsH, std::fabs(v));
+  const double tol = 1e-8 * std::max(1.0, maxAbsH);
+
+  // The reference block: stationary, lowest, nondegenerate eigenstate.
+  double minGap = std::numeric_limits<double>::infinity();
+  const int refBegin = space.offsets[(size_t)refBlock];
+  const int refRank = space.offsets[(size_t)refBlock + 1] - refBegin;
+  {
+    const std::vector<double> h = blockMatrix(refBlock);
+    std::vector<double> z((size_t)refRank, 0.0);
+    for (int i = 0; i < refRank; ++i)
+      z[(size_t)i] = reference[(size_t)(refBegin + i)];
+    const std::vector<double> hz = matVec(h, refRank, z);
+    const double e0b = dot(z, hz);
+    double r2 = 0.0;
+    for (int i = 0; i < refRank; ++i) {
+      const double r = hz[(size_t)i] - e0b * z[(size_t)i];
+      r2 += r * r;
+    }
+    if (std::sqrt(r2) > 1e-8 * std::max(1.0, norm(hz)))
+      throw std::runtime_error(
+          "certifyGroundState: reference is not an eigenstate of its block");
+    std::vector<double> vals;
+    std::vector<std::vector<double>> vecs;
+    symmetricEigen(h, refRank, vals, vecs);
+    if (e0b - vals[0] > tol)
+      throw std::runtime_error(
+          "certifyGroundState: reference is not the lowest state of its "
+          "block");
+    if (refRank > 1) {
+      const double gap = vals[1] - e0b;
+      if (gap <= tol)
+        throw std::runtime_error(
+            "certifyGroundState: degenerate reference in its block");
+      minGap = std::min(minGap, gap);
+    }
+  }
+
+  // Every distinct response block must lie above the reference. Blocks
+  // repeat across channels (identical H0 matrices), so diagonalize once.
+  std::vector<std::vector<double>> distinctH;
+  std::vector<double> distinctMin;
+  const std::vector<double> refH = blockMatrix(refBlock);
+  distinctH.push_back(refH);
+  {
+    std::vector<double> vals;
+    std::vector<std::vector<double>> vecs;
+    symmetricEigen(refH, refRank, vals, vecs);
+    distinctMin.push_back(vals[0]);
+  }
+  for (int b = 0; b < space.blockCount; ++b) {
+    if (b == refBlock)
+      continue;
+    const std::vector<double> h = blockMatrix(b);
+    int k = -1;
+    for (int m = 0; m < (int)distinctH.size(); ++m)
+      if (distinctH[(size_t)m] == h) {
+        k = m;
+        break;
+      }
+    if (k < 0) {
+      const int rank = space.offsets[(size_t)b + 1] - space.offsets[(size_t)b];
+      std::vector<double> vals;
+      std::vector<std::vector<double>> vecs;
+      symmetricEigen(h, rank, vals, vecs);
+      distinctH.push_back(h);
+      distinctMin.push_back(vals[0]);
+      k = (int)distinctH.size() - 1;
+    }
+    const double gap = distinctMin[(size_t)k] - e0;
+    if (gap <= tol)
+      throw std::runtime_error(
+          "certifyGroundState: a response block lies at or below the "
+          "reference energy");
+    minGap = std::min(minGap, gap);
+  }
+  if (!std::isfinite(minGap))
+    throw std::runtime_error(
+        "certifyGroundState: no response block above the reference");
+  return minGap;
+}
+
+PerturbationResult
+perturbSecondOrder(const std::vector<double> &h0, int dim,
+                   const std::vector<double> &reference,
+                   const std::vector<PerturbationSource> &sources,
+                   const std::vector<double> &response, int responseKets,
+                   std::optional<double> directW2,
+                   const PerturbationOptions &options) {
+  return perturbSecondOrderCore(h0, dim, reference, sources, response,
+                                responseKets, directW2, options, 0.0);
+}
+
+PerturbationResult perturbSecondOrder(
+    const RetainedSpace &space, const std::vector<double> &reference,
+    const std::vector<PerturbationSource> &sources,
+    const std::vector<double> &response, int responseKets,
+    std::optional<double> directW2, const PerturbationOptions &options) {
+  validateOptions(options);
+  double certifiedGap = 0.0;
+  if (options.solver == PerturbationSolver::ConjugateGradient)
+    certifiedGap = certifyGroundState(space, reference);
+  return perturbSecondOrderCore(space.h0, space.dim, reference, sources,
+                                response, responseKets, directW2, options,
+                                certifiedGap);
 }
 
 PerturbationResult perturbSecondOrderGeneralized(

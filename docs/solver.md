@@ -326,11 +326,17 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 `Perturbation.h/.cpp` P6b adds reusable sources and the iterative solve
 (plan sec. 8 P6b):
 
-- `SourceTerm {name, braBlock, ketBlock, op}` follows the Blocks
-  convention (`op` maps ket-block primitive coefficients to bra-block
-  matrix elements; `Blocks::transposedPrimitiveApply` gives the reverse
-  orientation for a transition stored as bra<-ket). On the bra block the
-  source is `C_bra^T op(C_ket z_ket)`.
+- `SourceTerm {name, braBlock, ketBlock, op, operatorId, braBasisHash,
+  ketBasisHash}` follows the Blocks convention (`op` maps ket-block
+  primitive coefficients to bra-block matrix elements;
+  `Blocks::transposedPrimitiveApply` gives the reverse orientation for a
+  transition stored as bra<-ket). On the bra block the source is
+  `C_bra^T op(C_ket z_ket)`. A zero `SourceTerm` basis hash is accepted
+  only when the block map has no registered basis; otherwise the term
+  hashes must equal the block's `MetricMap::basisHash`
+  (`basisFingerprint(Basis)` in `MetricMap`), so an operator built for a
+  different primitive basis is rejected. `operatorId` identifies the
+  operator including strength, regulator and table parameters.
 - `buildSources(space, state, terms, cacheKey, cache)`: `state` is an
   embedded retained vector (the reference for E1 and the direct W2
   expectation, `psi1` for W1 on a corrected state); terms sharing a name
@@ -338,18 +344,28 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   vanishing ket slice is skipped without a provider call. `SourceSet`
   reports the sources, the provider evaluation count and cache hits.
   `SourceCache` keys entries by the caller's registry string (basis,
-  state, regulator, quadrature IDs) plus the name, and refuses a key
-  reused for a different state through an FNV-1a fingerprint of the state
-  vector and space layout.
+  state, regulator, quadrature IDs), the source name and the per-term
+  `(operatorId, braBlock, ketBlock)` signature; a cache requires a
+  non-empty `operatorId`, and entries store an FNV-1a fingerprint of the
+  state vector and space layout that refuses a key reused for a different
+  state (single-threaded, unbounded; clear it when changing parameter
+  sets).
 - `PerturbationOptions.solver {Dense, ConjugateGradient}` (`cgTolerance`
   1e-12, `cgMaxIterations` 0 = `4 mr + 32`): CG applies the whitened
   operator `C_Q^T A_Q C_Q` through `R`, `H0` and `C_Q` without forming
   `A_Q` or `A'`; it rejects non-positive `p^T A' p`, and reports
   `iterations`, the true whitened residual, `minGap` (the smallest Ritz
   value of the final Krylov tridiagonal, an upper estimate of the true
-  gap) and `solutionErrorBound = eta / minGap` (a bound with the dense
-  gap, an estimate with the Ritz gap). The dense path is unchanged and
-  exact for curvature diagnostics.
+  gap). `certifyGroundState(space, reference)` adds a block-wise
+  ground-state certificate (the reference is the lowest, nondegenerate
+  eigenstate of its single supporting block and every distinct response
+  block's lowest eigenvalue lies above E0; cost `sum rank^3` per distinct
+  block). The `perturbSecondOrder(space, ...)` overload runs that
+  certificate for CG (closing the Krylov-subspace blind spot), reports
+  its lower bound as `certifiedGap`, and `solutionErrorBound = eta / gap`
+  uses the certified gap when present (rigorous), the dense `minGap` in
+  the dense path, or the CG Ritz estimate in the raw core overload. The
+  dense path is unchanged and exact for curvature diagnostics.
 - `aggregateSourceSplit(result, groups)` sums `T_ab` into group blocks
   (e.g. the pi/SD 2x2); `trackedBlock(space, state)` returns the block
   carrying the largest weight.
@@ -359,22 +375,31 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   under the uniform scaling; checked to <1e-12).
 - Tests in `TestPerturbation`: provider evaluations 41 = 1 central + 2 x
   20 tensor channels, cache hits (0 evaluations), a different registry
-  key recomputes and a key/state mismatch is refused; the transposed
-  tensor provider equals the P6a blockMatrix transpose source (<1e-12);
-  E1 path (triton, spin-local H0 + central OPE + tensor OPE + S-D
-  contact): E0 60.677795, E1 3.900978, E2 -18.069435 MeV, split central
-  -0.012454, OPE tensor -20.203287, SD -0.062042, 2 x cross 2.208349
-  MeV, central-tensor cross terms zero by L selection, spectral sum =
-  projected solve, tensor-only and combined solves match the split;
+  key recomputes, a changed `operatorId` gets a new entry (1 evaluation,
+  2 hits, E1 doubles), empty `operatorId` with a cache, basis-hash
+  mismatch and zero hash against a registered block are refused, and a
+  key/state mismatch is refused; the transposed tensor provider equals
+  the P6a blockMatrix transpose source (<1e-12) on a nonzero channel
+  (M'=-1/2, c=1; source > 1e-6); E1 path (triton, spin-local H0 + central
+  OPE + tensor OPE + S-D contact): E0 60.677795, E1 3.900978, E2
+  -18.069435 MeV, split central -0.012454, OPE tensor -20.203287, SD
+  -0.062042, 2 x cross 2.208349 MeV (pinned), central-tensor cross terms
+  zero by L selection, spectral sum = projected solve, tensor-only and
+  combined solves match the split; the same central OPE built with the
+  X/R widths gives a different E1 (> 1 MeV contrast, 39.73 vs 3.90 MeV);
   direct W2 expectation 1.950489 MeV (= 0.5 E1) and W1 on psi1 (41
-  provider calls, central slice equals applyBlock); CG on toys (2
-  iterations, Ritz gap 2, iteration-cap and negative-curvature
-  rejection, symmetry-zero zero iterations), on the A=3,4 benchmarks
-  (4 iterations, E2 matches dense, loose tolerance respects the eta/gap
-  bound) and the E1 path (11 iterations, 8 loose, |dE2| 5.6e-12 <=
-  1.2e-5); the tracked +/-lambda state stays in block 0 (weight > 0.99);
-  A=4 4-shape response (dim 216, response 215): dense 44 ms vs CG 13 ms
-  (8 iterations), E2 -38.760622 MeV.
+  provider calls, central slice equals applyBlock); certificate tests
+  (diag(0,2,4) gap 2, two-block gaps 1 and rejection below E0, certified
+  CG/dense agreement and excited-reference rejection for both solvers);
+  CG on toys (2 iterations, Ritz gap 2, iteration-cap and
+  negative-curvature rejection, symmetry-zero zero iterations), on the
+  A=3,4 benchmarks through the certified overload (4 iterations, E2
+  matches dense, certified gap equals the dense gap for complete
+  responses, loose tolerance respects the eta/certified-gap bound) and
+  the E1 path (11 iterations, 8 loose, |dE2| 5.6e-12 <= 1.2e-5); the
+  tracked +/-lambda state stays in block 0 (weight > 0.99); A=4 4-shape
+  response (dim 216, response 215): dense 44 ms vs CG 13 ms (8
+  iterations), E2 -38.760622 MeV (pinned).
 
 ### Radii
 

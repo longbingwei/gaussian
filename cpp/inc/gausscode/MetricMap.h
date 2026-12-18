@@ -1,7 +1,10 @@
 #ifndef GAUSSCODE_METRICMAP_H
 #define GAUSSCODE_METRICMAP_H
 
+#include <cstdint>
 #include <vector>
+
+#include "Basis.h"
 
 namespace gausscode {
 
@@ -29,7 +32,17 @@ struct MetricMap {
       0.0};                  // relative tolerance of [eq:canonical-transform]
   double diagonalFloor{0.0}; // absolute diagonal floor
   std::vector<double> C;     // inputShapes x rank, row-major (c = C z)
+  // FNV-1a fingerprint of the Basis the map was built from (explicit
+  // sectors; 0 when the map has no registered basis). Paired with
+  // SourceTerm basis hashes so a primitive operator cannot be silently
+  // combined with a map of a different basis.
+  std::uint64_t basisHash{0};
 };
+
+// FNV-1a fingerprint of a Basis (particles, dim, shapes, widths and
+// directions); scale sensitive, so uniformly rescaled widths give a
+// different fingerprint.
+std::uint64_t basisFingerprint(const Basis &basis);
 
 struct CanonicalResult {
   MetricMap map;

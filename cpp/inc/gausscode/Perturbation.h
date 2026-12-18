@@ -104,13 +104,27 @@ struct SourceTerm {
   int braBlock{0};
   int ketBlock{0};
   PrimitiveApply op;
+  // Identity of the operator including all parameters that change it
+  // (strength, regulator, table, basis convention); required non-empty
+  // when a cache is supplied so a changed operator cannot reuse a stale
+  // entry. Cache keys combine the registry key, name and the per-term
+  // (operatorId, braBlock, ketBlock) signature.
+  std::string operatorId;
+  // Basis fingerprints (MetricMap::basisHash / basisFingerprint) of the
+  // primitive basis the operator was built on. When the corresponding
+  // block map carries a nonzero basisHash the term hash must match it;
+  // zeros are accepted only for blocks without a registered basis.
+  std::uint64_t braBasisHash{0};
+  std::uint64_t ketBasisHash{0};
 };
 
 // In-memory cache of built sources for fixed states and parameters.
 // Keys combine the caller's registry string (basis, state, regulator and
-// quadrature IDs) with the source name; every entry stores a fingerprint
-// of the state vector and space layout, and reusing a key for a different
-// state throws std::invalid_argument.
+// quadrature IDs), the source name and the operator/block signature of
+// the terms in that source; every entry stores a fingerprint of the state
+// vector and space layout, and reusing a key for a different state
+// throws std::invalid_argument. The cache is single-threaded and
+// unbounded (callers clear it when changing parameter sets).
 class SourceCache {
  public:
   // Returns the cached vector or nullptr when the key is absent; throws
@@ -143,11 +157,13 @@ struct SourceSet {
 // every source term: state is an embedded vector in the RetainedSpace
 // coordinates; each term contributes C_bra^T op(C_ket z_ket) embedded on
 // its bra block, and terms sharing a name are summed. A term whose ket
-// slice vanishes is skipped without calling op. cacheKey identifies the
-// basis, state, regulator and quadrature settings in the caller's
-// registry; with a cache, complete names are returned from it without
-// provider calls. state may be the reference (E1, direct W2 expectation)
-// or a corrected state such as psi1.
+// slice vanishes is skipped without calling op. Term basis hashes are
+// validated against the block maps (mismatch throws std::invalid_argument),
+// and a cache requires a non-empty operatorId on every term. cacheKey
+// identifies the basis, state, regulator and quadrature settings in the
+// caller's registry; with a cache, complete names are returned from it
+// without provider calls. state may be the reference (E1, direct W2
+// expectation) or a corrected state such as psi1.
 SourceSet buildSources(const RetainedSpace &space,
                        const std::vector<double> &state,
                        const std::vector<SourceTerm> &terms,
@@ -208,8 +224,12 @@ struct PerturbationResult {
   double minGap{0.0};             // smallest eigenvalue of C_Q^T A_Q C_Q (MeV);
                                   // for CG the smallest Ritz value (estimate)
   int iterations{0};              // CG iterations (0 for the dense solve)
-  double solutionErrorBound{0.0}; // eta / minGap: ||y - y*|| bound with the
-                                  // dense gap; an estimate with a CG Ritz gap
+  double certifiedGap{0.0};       // block-certificate lower bound on the
+                                  // gap (CG via the RetainedSpace overload,
+                                  // 0 when uncertified)
+  double solutionErrorBound{0.0}; // eta / gap: rigorous with the dense
+                                  // minGap or certifiedGap, an estimate with
+                                  // an uncertified CG Ritz gap
   double sourceNorm2{0.0};        // ||Q W1 |0>||^2
   double capturedNorm2{0.0};      // ||C_Q^T s||^2 (source weight in span(QR))
   double missedNorm2{0.0};        // sourceNorm2 - capturedNorm2 (>= 0)
@@ -247,6 +267,29 @@ GroupedSplit aggregateSourceSplit(const PerturbationResult &result,
 // positive definite (negative or near-zero curvature).
 PerturbationResult
 perturbSecondOrder(const std::vector<double> &h0, int dim,
+                   const std::vector<double> &reference,
+                   const std::vector<PerturbationSource> &sources,
+                   const std::vector<double> &response, int responseKets,
+                   std::optional<double> directW2,
+                   const PerturbationOptions &options = PerturbationOptions{});
+
+// Block-wise ground-state certificate for a block-diagonal RetainedSpace:
+// the reference must lie in one block and be its lowest, nondegenerate
+// eigenstate, and every other distinct block's lowest eigenvalue must lie
+// above E0. Returns the smallest gap (minimum H0 - E0 over the orthogonal
+// complement of the reference), a lower bound on the smallest eigenvalue
+// of the whitened response operator; throws std::runtime_error otherwise.
+// Cheap: only the distinct blocks are diagonalized (O(sum rank^3)).
+double certifyGroundState(const RetainedSpace &space,
+                          const std::vector<double> &reference);
+
+// Retained-space entry point: for conjugate gradients it first runs
+// certifyGroundState (independent of the Krylov subspace, closing the
+// solver-dependent positivity check) and reports the certified gap;
+// solutionErrorBound then uses that lower bound. The dense solve is
+// unchanged (its full reduced eigen-decomposition is the exact check).
+PerturbationResult
+perturbSecondOrder(const RetainedSpace &space,
                    const std::vector<double> &reference,
                    const std::vector<PerturbationSource> &sources,
                    const std::vector<double> &response, int responseKets,

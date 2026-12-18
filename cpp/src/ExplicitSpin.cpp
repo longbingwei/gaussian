@@ -533,7 +533,10 @@ MetricMap explicitSectorMap(int particles, const Basis &basis, int twoS,
     throw std::invalid_argument("explicitSectorMap: invalid tolerance");
   const ExplicitSectorMatrices m =
       buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL);
-  return canonicalize(m.overlap, {}, overlapTolerance, diagonalFloor).map;
+  MetricMap map =
+      canonicalize(m.overlap, {}, overlapTolerance, diagonalFloor).map;
+  map.basisHash = basisFingerprint(basis);
+  return map;
 }
 
 ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
@@ -549,6 +552,7 @@ ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
       canonicalize(prim.m.overlap, {prim.h}, overlapTolerance, 0.0);
   ExplicitSectorStates out;
   out.map = can.map;
+  out.map.basisHash = basisFingerprint(basis);
   out.rank = can.map.rank;
   out.h0 = can.operators[0];
   // Column-major mirror for dsyevd (ascending eigenvalues, column k is the

@@ -1,3 +1,57 @@
+# 2026-12-19: Audit R35–R36 follow-up (R37)
+
+- Audit R35–R36 (commits 9108654, 69af387, read-only, probes in the
+  approved temp dir removed): R35 fixes correct; R36 provider equals the
+  blockMatrix construction on all nonzero channels (5.7e-14) and direct
+  canonicalization (1.2e-14); no high findings; four medium: solver-
+  dependent positivity check (CG accepted an excited reference with E2
+  -0.5 that dense rejected), cache key ignored operator identity
+  (strength 1 vs 2 same key both returned E1 36.762628), no map-operator
+  basis check in the provider (basis A operator in a basis B space
+  accepted, |source|^2 230.4), orientation test used a zero-coupling
+  channel (M'=-3/2, c=0; 13 of 20 channels vanish); cheaper lows listed
+  in O35.
+- Fixed:
+  - `MetricMap::basisHash` + `basisFingerprint(const Basis&)` (FNV-1a
+    over particles/dim/shapes/widths/directions); set by
+    `explicitSectorMap` and `explicitSectorStates`; `SourceTerm` gains
+    `operatorId`, `braBasisHash`, `ketBasisHash`; `buildSources` validates
+    term hashes against block maps (registered blocks require matching
+    hashes; zero blocks unchecked; zeros on registered blocks rejected)
+    and includes the per-term `(operatorId, braBlock, ketBlock)`
+    signature in the cache key; cache requires a non-empty `operatorId`;
+    changed operator gets a new entry; unbounded/single-threaded note.
+  - `certifyGroundState(space, reference)`: block-wise certificate
+    (reference lowest nondegenerate eigenstate of its single supporting
+    block; every distinct response block's lowest eigenvalue above E0;
+    O(sum rank^3) per distinct block). `perturbSecondOrder(space, ...)`
+    overload runs it for CG, reports `certifiedGap`, and
+    `solutionErrorBound = eta / gap` uses the certified lower bound when
+    present; raw-core CG limitation documented.
+  - Tests (`TestPerturbation`): orientation check on nonzero channel
+    M'=-1/2, c=1 (block 7; max source 11.3 > 1e-6, provider vs
+    blockMatrix diff < 1e-12); changed-operator cache miss (1 evaluation,
+    2 hits, E1 doubles), empty operatorId with cache and basis-hash
+    mismatch/zero hash rejected; certificate tests (gap 2 on
+    diag(0,2,4), two-block gaps 1 and rejection below E0, certified
+    CG/dense agreement and excited-reference rejection for both solvers);
+    E1-path numbers pinned (E0 60.677795, E1 3.900978, E2 -18.069435,
+    split -0.012454/-20.203287/-0.062042/2.208349, W2 1.950489, A=4
+    4-shape -38.760622); width-convention discriminator (X/R widths give
+    E1 39.73 vs 3.90 MeV); benchmarks use the certified overload
+    (certified gap equals the dense gap for complete responses; eta bound
+    with certified gap).
+  - Fixed the stray "OpenMP/" token in the R36 register row; remaining
+    lows filed as O35.
+- Docs: solver.md P6b section (SourceTerm fields/cache key, certificate,
+  certifiedGap, tests), testing.md TestPerturbation, open-items (O22,
+  O35 new, R37); worklog; plan. README unchanged; no note change.
+- Gates: default CTest 26/26 (57.1 s, TestPerturbation 1.88 s), heavy
+  passed (127.9 s), legacy 23/23 (37.8 s), check_examples OK (46.9 s),
+  GCC/OpenMP-off build + TestPerturbation/TestExplicitSector/TestBlocks
+  pass, clang-format clean, git diff --check clean. Changes left
+  unstaged on HEAD 69af387.
+
 # 2026-12-19: P6b sources and conjugate-gradient solver (R36)
 
 - `Blocks`: `transposedPrimitiveApply(op, rows, cols)` builds the reverse

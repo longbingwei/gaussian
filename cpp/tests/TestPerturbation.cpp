@@ -364,30 +364,32 @@ BenchmarkCheck checkTensorBenchmark(const char *name, const TensorBenchmark &bm,
   // tolerance the E2 difference respects the eta/gap bound.
   PerturbationOptions cgOpts;
   cgOpts.solver = PerturbationSolver::ConjugateGradient;
-  const PerturbationResult cg =
-      perturbSecondOrder(bm.space.h0, dim, bm.refVec, bm.sources, respFull,
-                         mFull, std::nullopt, cgOpts);
+  const PerturbationResult cg = perturbSecondOrder(
+      bm.space, bm.refVec, bm.sources, respFull, mFull, std::nullopt, cgOpts);
   CHECK(cg.iterations > 0 && cg.iterations <= 4 * mFull + 32);
   CHECK(cg.solveResidual <= 1e-10);
   CHECK_CLOSE(cg.e2Iter, full.e2Iter,
               1e-8 * std::max(1.0, std::fabs(full.e2Iter)));
   CHECK(cg.minGap > 0.0);
   // The smallest Ritz value of the Krylov subspace is an upper estimate of
-  // the true minimum gap.
+  // the true minimum gap; the block certificate is a lower bound.
   CHECK(cg.minGap >= full.minGap * (1.0 - 1e-6) - 1e-9);
+  CHECK(cg.certifiedGap > 0.0);
+  CHECK(cg.certifiedGap <= full.minGap * (1.0 + 1e-6) + 1e-9);
   CHECK(cg.solutionErrorBound > 0.0);
   PerturbationOptions loose = cgOpts;
   loose.cgTolerance = 1e-6;
-  const PerturbationResult cgl =
-      perturbSecondOrder(bm.space.h0, dim, bm.refVec, bm.sources, respFull,
-                         mFull, std::nullopt, loose);
+  const PerturbationResult cgl = perturbSecondOrder(
+      bm.space, bm.refVec, bm.sources, respFull, mFull, std::nullopt, loose);
   CHECK(cgl.iterations <= cg.iterations);
-  const double etaBound = full.capturedNorm2 * cgl.solveResidual / full.minGap;
+  CHECK(cgl.certifiedGap > 0.0);
+  const double etaBound =
+      full.capturedNorm2 * cgl.solveResidual / cgl.certifiedGap;
   CHECK(std::fabs(cgl.e2Iter - full.e2Iter) <= etaBound * (1.0 + 1e-6) + 1e-12);
-  std::printf("    CG: %d iterations (dense gap %.6f, Ritz %.6f MeV), loose "
-              "%d iterations, |dE2| %.2e <= bound %.2e\n",
-              cg.iterations, full.minGap, cg.minGap, cgl.iterations,
-              std::fabs(cgl.e2Iter - full.e2Iter), etaBound);
+  std::printf("    CG: %d iterations (dense gap %.6f, Ritz %.6f, certified "
+              "%.6f MeV), loose %d iterations, |dE2| %.2e <= bound %.2e\n",
+              cg.iterations, full.minGap, cg.minGap, cg.certifiedGap,
+              cgl.iterations, std::fabs(cgl.e2Iter - full.e2Iter), etaBound);
 
   // Independent response spaces: truncating each L=2 channel to its lowest
   // keep eigenvectors gives a Galerkin estimate, monotone toward the full
@@ -767,9 +769,96 @@ int main() {
       CHECK_CLOSE(y[1], 10.0, 1e-12);
       CHECK_CLOSE(y[2], 10.0, 1e-12);
     }
+    // Block-wise ground-state certificate and the RetainedSpace overload:
+    // CG positivity no longer depends on the Krylov subspace.
+    {
+      MetricMap toyMap;
+      toyMap.inputShapes = 3;
+      toyMap.selected = 3;
+      toyMap.rank = 3;
+      toyMap.ids = {0, 1, 2};
+      toyMap.scale = {1.0, 1.0, 1.0};
+      toyMap.spectrum = {1.0, 1.0, 1.0};
+      toyMap.overlapTolerance = 1e-8;
+      toyMap.C = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+      RetainedBlock blk;
+      blk.label = "block";
+      blk.map = toyMap;
+      blk.h0 = h0;
+      const RetainedSpace toySpace = directSumRetained({blk});
+      const std::vector<double> e0v = {1.0, 0.0, 0.0};
+      const std::vector<double> e1v = {0.0, 1.0, 0.0};
+      CHECK_CLOSE(certifyGroundState(toySpace, e0v), 2.0, 1e-12);
+      threw = false;
+      try {
+        (void)certifyGroundState(toySpace, e1v);
+      } catch (const std::runtime_error &) {
+        threw = true;
+      }
+      CHECK(threw);
+      // Two blocks: response block below the reference is rejected; above
+      // it sets the certified gap.
+      MetricMap map2;
+      map2.inputShapes = 2;
+      map2.rank = 2;
+      map2.C = {1, 0, 0, 1};
+      MetricMap map1;
+      map1.inputShapes = 1;
+      map1.rank = 1;
+      map1.C = {1.0};
+      RetainedBlock rb0;
+      rb0.label = "two-ref";
+      rb0.map = map2;
+      rb0.h0 = {0.0, 0.0, 0.0, 2.0};
+      RetainedBlock rb1;
+      rb1.label = "two-resp";
+      rb1.map = map1;
+      rb1.h0 = {1.0};
+      const RetainedSpace two = directSumRetained({rb0, rb1});
+      CHECK_CLOSE(certifyGroundState(two, {1.0, 0.0, 0.0}), 1.0, 1e-12);
+      rb1.h0 = {-1.0};
+      const RetainedSpace twoBad = directSumRetained({rb0, rb1});
+      threw = false;
+      try {
+        (void)certifyGroundState(twoBad, {1.0, 0.0, 0.0});
+      } catch (const std::runtime_error &) {
+        threw = true;
+      }
+      CHECK(threw);
+      // Certified CG overload: agrees with the dense answer and rejects the
+      // excited reference (both solvers).
+      PerturbationOptions cgCert = cgOpts;
+      const PerturbationResult rcert =
+          perturbSecondOrder(toySpace, e0v, {src1}, respToy, 2, 0.25, cgCert);
+      CHECK_CLOSE(rcert.e2, -1.25, 1e-10);
+      CHECK_CLOSE(rcert.certifiedGap, 2.0, 1e-12);
+      CHECK(rcert.solutionErrorBound >= 0.0 &&
+            rcert.solutionErrorBound < 1e-10);
+      const PerturbationResult rcertDense = perturbSecondOrder(
+          toySpace, e0v, {src1}, respToy, 2, 0.25, PerturbationOptions{});
+      CHECK_CLOSE(rcertDense.e2, -1.25, 1e-12);
+      threw = false;
+      try {
+        (void)perturbSecondOrder(toySpace, e1v, {{"W1", {0.0, 1.0, 1.0}}},
+                                 {1.0, 0.0, 0.0, 0.0, 0.0, 1.0}, 2,
+                                 std::nullopt, cgCert);
+      } catch (const std::runtime_error &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        (void)perturbSecondOrder(toySpace, e1v, {{"W1", {0.0, 1.0, 1.0}}},
+                                 {1.0, 0.0, 0.0, 0.0, 0.0, 1.0}, 2,
+                                 std::nullopt, PerturbationOptions{});
+      } catch (const std::runtime_error &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
 
-    // Congruence transformation: N = B^T B, operators B^T M B, vectors B^-1
-    // v; the generalized entry must give identical energies.
+    // Congruence transformation: N = B^T M B, vectors B^-1 v; the generalized
+    // entry must give identical energies.
     const Congruence cong(3, {1.0, 0.3, -0.2, 0.1, 1.4, 0.25, -0.15, 0.4, 0.9});
     const std::vector<double> refPrim = cong.vectorT({1.0, 0.0, 0.0});
     std::vector<std::vector<double>> respPrim;
@@ -1155,12 +1244,15 @@ int main() {
         3, tri0, tri2, contact,
         {{&contact.sd, 0, 2, 1, 1, 0, 1.0, &contact},
          {&contact.ds, 2, 0, 1, 1, 0, 1.0, &contact}});
+    const std::uint64_t hTri0 = basisFingerprint(tri0);
+    const std::uint64_t hTri2 = basisFingerprint(tri2);
     std::vector<SourceTerm> terms;
     const PrimitiveApply centralOp =
         explicitPairApply(3, tri0Phys, braSpace, opeCentral,
                           {{&opeCentral.s1s0, 0, 0, 1, 1.0, &opeCentral},
                            {&opeCentral.s3s1, 0, 1, 0, 1.0, &opeCentral}});
-    terms.push_back({"central", 0, 0, centralOp});
+    terms.push_back(
+        {"central", 0, 0, centralOp, "central|opeCentral|1", hTri0, hTri0});
     const int rowsL0 = braSpace.dim * tri0.shapes;
     int channelCount = 0;
     for (int twoMSp = -3; twoMSp <= 3; twoMSp += 2) {
@@ -1180,9 +1272,11 @@ int main() {
         const PrimitiveApply aSd =
             explicitTensorApply(kSd, tri0, braSpace, tri2, ketSpace, c);
         terms.push_back({"tensor_ope", b, 0,
-                         transposedPrimitiveApply(aOpe, rowsL0, colsL2)});
-        terms.push_back(
-            {"tensor_sd", b, 0, transposedPrimitiveApply(aSd, rowsL0, colsL2)});
+                         transposedPrimitiveApply(aOpe, rowsL0, colsL2),
+                         "tensor_ope|ope|1", hTri2, hTri0});
+        terms.push_back({"tensor_sd", b, 0,
+                         transposedPrimitiveApply(aSd, rowsL0, colsL2),
+                         "tensor_sd|contact|1", hTri2, hTri0});
         ++channelCount;
       }
     }
@@ -1213,21 +1307,64 @@ int main() {
       threw = true;
     }
     CHECK(threw);
+    // A changed operator gets a new cache entry (operatorId is part of the
+    // key); a cache without operatorId is rejected.
+    const PrimitiveApply centralOp2 =
+        explicitPairApply(3, tri0Phys, braSpace, opeCentral,
+                          {{&opeCentral.s1s0, 0, 0, 1, 2.0, &opeCentral},
+                           {&opeCentral.s3s1, 0, 1, 0, 2.0, &opeCentral}});
+    std::vector<SourceTerm> terms2 = terms;
+    terms2[0] = {"central", 0,    0, centralOp2, "central|opeCentral|2",
+                 hTri0,     hTri0};
+    const SourceSet s1new = buildSources(space, refVec, terms2, key, &cache);
+    CHECK(s1new.evaluations == 1 && s1new.cacheHits == 2);
+    CHECK_CLOSE(dotv(refVec, s1new.sources[0].values),
+                2.0 * dotv(refVec, s1.sources[0].values), 1e-10);
+    threw = false;
+    try {
+      (void)buildSources(space, refVec,
+                         {{"nocache", 0, 0, centralOp, "", hTri0, hTri0}}, key,
+                         &cache);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    // Source term basis hashes must match the block maps.
+    threw = false;
+    try {
+      (void)buildSources(
+          space, refVec,
+          {{"badbasis", 0, 0, centralOp, "x", hTri0 ^ 1ULL, hTri0}}, key,
+          &cache);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    threw = false;
+    try {
+      (void)buildSources(space, refVec,
+                         {{"nohash", 0, 0, centralOp, "x", 0, 0}}, key, &cache);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
     // The transposed tensor provider equals the P6a blockMatrix transpose
-    // source on the first channel block.
+    // source on a nonzero channel (M'=-1/2, c=1, block 7 of the space).
     {
-      const SpinIsospinSpace ketSpace = spinIsospinSpace(3, 3, twoT, -3, twoT);
+      const SpinIsospinSpace ketSpace = spinIsospinSpace(3, 3, twoT, -1, twoT);
       const PrimitiveApply aOpe =
-          explicitTensorApply(kOpe, tri0, braSpace, tri2, ketSpace, 0);
+          explicitTensorApply(kOpe, tri0, braSpace, tri2, ketSpace, 1);
       const BlockMatrix block = blockMatrix(refBlock.map, ketStates.map, aOpe);
-      double diff = 0.0;
+      double diff = 0.0, maxSource = 0.0;
       for (int n = 0; n < block.cols; ++n) {
         double acc = 0.0;
         for (int a = 0; a < block.rows; ++a)
           acc += block.at(a, n) * refStates.vectors[0][(size_t)a];
-        const double got = s1.sources[1].values[(size_t)(space.offsets[1] + n)];
+        const double got = s1.sources[1].values[(size_t)(space.offsets[7] + n)];
         diff = std::max(diff, std::fabs(acc - got));
+        maxSource = std::max(maxSource, std::fabs(acc));
       }
+      CHECK(maxSource > 1e-6);
       CHECK(diff < 1e-12);
     }
 
@@ -1251,6 +1388,9 @@ int main() {
                 dense.e0, dense.e1, dense.e2Iter);
     CHECK(dense.stationary && dense.referenceResidual < 1e-8);
     CHECK(std::fabs(dense.e1) > 1e-3);
+    CHECK_CLOSE(dense.e0, 60.677795, 1e-5);
+    CHECK_CLOSE(dense.e1, 3.900978, 1e-5);
+    CHECK_CLOSE(dense.e2Iter, -18.069435, 2e-5 * 18.069435);
     CHECK_CLOSE(dense.e1Split[0], dense.e1, 1e-12);
     CHECK(std::fabs(dense.e1Split[1]) < 1e-12);
     CHECK(std::fabs(dense.e1Split[2]) < 1e-12);
@@ -1296,6 +1436,23 @@ int main() {
     const double tSd = dense.sourceSplit[(size_t)2 * nsrc + 2];
     const double tCross = dense.sourceSplit[(size_t)1 * nsrc + 2];
     CHECK_CLOSE(grouped.values[3], tOpe + tSd + 2.0 * tCross, 1e-10);
+    CHECK_CLOSE(grouped.values[0], -0.012454, 1e-5);
+    CHECK_CLOSE(tOpe, -20.203287, 2e-5 * 20.203287);
+    CHECK_CLOSE(tSd, -0.062042, 1e-5);
+    CHECK_CLOSE(2.0 * tCross, 2.208349, 2e-5 * 2.208349);
+    // Width convention discriminator: the same central OPE operator built
+    // with the X/R widths instead of physical B/R^2 gives a different E1.
+    {
+      const PrimitiveApply centralWrong =
+          explicitPairApply(3, tri0, braSpace, opeCentral,
+                            {{&opeCentral.s1s0, 0, 0, 1, 1.0, &opeCentral},
+                             {&opeCentral.s3s1, 0, 1, 0, 1.0, &opeCentral}});
+      const SourceSet swrong = buildSources(
+          space, refVec,
+          {{"central", 0, 0, centralWrong, "central|wrong", hTri0, hTri0}});
+      const double e1wrong = dotv(refVec, swrong.sources[0].values);
+      CHECK(std::fabs(e1wrong - dense.e1) > 1.0);
+    }
     // Separate solves equal the split: tensor-only and single combined
     // source.
     const PerturbationResult tensorOnly = perturbSecondOrder(
@@ -1319,26 +1476,29 @@ int main() {
     PerturbationOptions cgOpts;
     cgOpts.solver = PerturbationSolver::ConjugateGradient;
     const PerturbationResult cg = perturbSecondOrder(
-        space.h0, dim, refVec, s1.sources, resp, dim - 1, std::nullopt, cgOpts);
+        space, refVec, s1.sources, resp, dim - 1, std::nullopt, cgOpts);
     CHECK(cg.iterations > 0 && cg.iterations <= 4 * (dim - 1) + 32);
     CHECK(cg.solveResidual <= 1e-10);
     CHECK_CLOSE(cg.e2Iter, dense.e2Iter,
                 1e-8 * std::max(1.0, std::fabs(dense.e2Iter)));
     CHECK(cg.minGap > 0.0);
     CHECK(cg.minGap >= dense.minGap * (1.0 - 1e-6) - 1e-9);
+    CHECK(cg.certifiedGap > 0.0);
+    CHECK(cg.certifiedGap <= dense.minGap * (1.0 + 1e-6) + 1e-9);
     PerturbationOptions loose = cgOpts;
     loose.cgTolerance = 1e-6;
     const PerturbationResult cgl = perturbSecondOrder(
-        space.h0, dim, refVec, s1.sources, resp, dim - 1, std::nullopt, loose);
+        space, refVec, s1.sources, resp, dim - 1, std::nullopt, loose);
     CHECK(cgl.iterations <= cg.iterations);
+    CHECK(cgl.certifiedGap > 0.0);
     const double etaBound =
-        dense.capturedNorm2 * cgl.solveResidual / dense.minGap;
+        dense.capturedNorm2 * cgl.solveResidual / cgl.certifiedGap;
     CHECK(std::fabs(cgl.e2Iter - dense.e2Iter) <=
           etaBound * (1.0 + 1e-6) + 1e-12);
-    std::printf("    CG: %d iterations (dense gap %.6f, Ritz %.6f MeV), loose "
-                "%d iterations, |dE2| %.2e <= bound %.2e\n",
-                cg.iterations, dense.minGap, cg.minGap, cgl.iterations,
-                std::fabs(cgl.e2Iter - dense.e2Iter), etaBound);
+    std::printf("    CG: %d iterations (dense gap %.6f, Ritz %.6f, certified "
+                "%.6f MeV), loose %d iterations, |dE2| %.2e <= bound %.2e\n",
+                cg.iterations, dense.minGap, cg.minGap, cg.certifiedGap,
+                cgl.iterations, std::fabs(cgl.e2Iter - dense.e2Iter), etaBound);
     // Provider count fixed as the linear iteration count changes: sources
     // are built once (and cached), the CG solves add no provider calls.
     const SourceSet again = buildSources(space, refVec, terms, key, &cache);
@@ -1347,9 +1507,12 @@ int main() {
     // Direct W2 expectation via the same provider and W1 on psi1.
     {
       const SourceSet w2set = buildSources(
-          space, refVec, {{"W2", 0, 0, centralOp}}, "triton|w2-central");
+          space, refVec,
+          {{"W2", 0, 0, centralOp, "central|opeCentral|1", hTri0, hTri0}},
+          "triton|w2-central");
       const double e2d = dotv(refVec, w2set.sources[0].values);
       CHECK(std::fabs(e2d - dense.e1) < 1e-12); // same central operator
+      CHECK_CLOSE(0.5 * e2d, 1.950489, 1e-5);
       const PerturbationResult withW2 = perturbSecondOrder(
           space.h0, dim, refVec, s1.sources, resp, dim - 1, 0.5 * e2d, opts);
       CHECK(withW2.hasW2);
@@ -1406,6 +1569,8 @@ int main() {
       r4.map = rb4.map;
       r4.h0 = rb4.h0;
       b4blocks.push_back(r4);
+      const std::uint64_t hB4 = basisFingerprint(b4);
+      const std::uint64_t hK4 = basisFingerprint(k4);
       std::vector<SourceTerm> t4;
       const int rows4 = bra4.dim * b4.shapes;
       for (int twoMSp = -4; twoMSp <= 4; twoMSp += 2) {
@@ -1420,7 +1585,8 @@ int main() {
           const PrimitiveApply ap =
               explicitTensorApply(kern4, b4, bra4, k4, ks, c);
           t4.push_back({"tensor", (int)b4blocks.size() - 1, 0,
-                        transposedPrimitiveApply(ap, rows4, cols4)});
+                        transposedPrimitiveApply(ap, rows4, cols4),
+                        "tensor|ope|1", hK4, hB4});
         }
       }
       const RetainedSpace sp4 = directSumRetained(b4blocks);
@@ -1448,6 +1614,7 @@ int main() {
       CHECK(c4.solveResidual <= 1e-10);
       CHECK_CLOSE(c4.e2Iter, d4.e2Iter,
                   1e-8 * std::max(1.0, std::fabs(d4.e2Iter)));
+      CHECK_CLOSE(d4.e2Iter, -38.760622, 2e-5 * 38.760622);
       std::printf("    A=4 4-shape response (dim %d, response %d): dense "
                   "%.1f ms, CG %.1f ms (%d iterations), E2 %.6f MeV\n",
                   sp4.dim, sp4.dim - 1, denseMs, cgMs, c4.iterations,

@@ -4,12 +4,37 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <stdexcept>
 
 #include <cblas.h>
 #include <lapacke.h>
 
 namespace gausscode {
+
+std::uint64_t basisFingerprint(const Basis &basis) {
+  std::uint64_t h = 1469598103934665603ULL;
+  auto mix = [&](std::uint64_t v) {
+    for (int k = 0; k < 8; ++k) {
+      h ^= (v >> (8 * k)) & 0xffULL;
+      h *= 1099511628211ULL;
+    }
+  };
+  mix((std::uint64_t)basis.particles);
+  mix((std::uint64_t)basis.dim);
+  mix((std::uint64_t)basis.shapes);
+  auto mixValues = [&](const std::vector<double> &v) {
+    mix((std::uint64_t)v.size());
+    for (double x : v) {
+      std::uint64_t bits = 0;
+      std::memcpy(&bits, &x, sizeof(bits));
+      mix(bits);
+    }
+  };
+  mixValues(basis.widths);
+  mixValues(basis.directions);
+  return h;
+}
 
 CanonicalResult canonicalize(const std::vector<double> &normIn,
                              const std::vector<std::vector<double>> &operandsIn,
