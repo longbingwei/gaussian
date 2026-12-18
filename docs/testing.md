@@ -125,6 +125,28 @@ CTest targets:
   nonzero-direction validation, CLI `--sector` dispatch and the record
   `sector=L,twoS,twoJ,twoT,parity` token run the triton L=0 and L=2
   explicit sectors.
+- `TestEftOperators` — P5-1 pair-level EFT operators: regulator factor
+  (power 2/4), exact derivative-contact blocks (1S0, 3S1, 3P0, SD/DS
+  asymmetry and transposes, Lyu signs), closed-form 1S0 OPE and the
+  central/tensor split (tensor has zero 1S0 and 3S1–3S1 diagonal, nonzero
+  SD/D3D1; Hermiticity), angular quadrature convergence (order 8 vs 16
+  1.8e-6, 16 vs 20 3.5e-9), the committed `mmwly_600` OPE-only table at
+  power 4 (rel 5e-9–3e-8), MMWLY LO deuteron binding −2.2325 MeV in a
+  Gaussian 3S1–3D1 basis, A=2 1S0/3P0 contact levels and 3S1–3D1 mixing
+  with explicit `tan(theta) = c_D/c_S` and the derivative slope check,
+  the signed two-state PT2 interference (audit finding 1: −1.125 and
+  −0.125 MeV), and table round trip with `3P0` and `lambda_reg`.
+- `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
+  operators: validation (A, channels, blocks, strength, grid); A=2
+  reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
+  `e^T V e = 1/2 F_iF_j C_SU4` (1e-14) and nonzero singlet-partner
+  weights; equal-strength SU(4) reduction; local-Gaussian position-space
+  reference for the identity (`central`) and sigma.sigma (`spin`) slots
+  (2e-15); one-sided vs explicit (A!)² two-sided permutation sum (1e-14);
+  Blocks adapter `C^T M C`; SU(4)-path singlet-band and spin-local
+  momentum-path energy parity (1e-9); printed S-wave smoke of
+  `mmwly_600_lo` (S-wave LO unbound, as without the 3S1-3D1 tensor) and
+  analytic power-2 OPE (repulsive).
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
   (orthonormal, S^2/T^2 eigenstates), explicit antisymmetrizer weights
   equal to the [41]/[42] projector weights divided by 4/9 over all
@@ -174,13 +196,16 @@ CTest targets:
   tables in `cpp/tests/fixtures/nn/` (manifest, grid, SHA-256,
   Hermiticity `V_DS(p',p) = V_SD(p,p')`, symmetric diagonal blocks),
   prints the signed 3S1–3D1 S-D element at unequal momenta with its
-  adjoint (`mmwly_600` N2LO: `SD = -2.23128879e-4`, transposed
-  `SD = -1.39685211e-4`, `DS` adjoint identical at p' = 1.948,
-  p = 2.669 fm⁻¹; max |SD(p',p) − SD(p,p')| = 1.78e-4), regenerates
-  N2LO and OPE-only LO tables with `ExportNN` (blocks agree to 1e-12),
-  compares a withheld point (p' = 137.5, p = 249.7 MeV) against
-  bilinear interpolation (relative errors 3.3e-3, 5.5e-3, 5.8e-3 for
-  1S0, 3S1, SD), checks the absolute conversion against analytic
+  adjoint (`mmwly_600` N2LO, after the R28 conversion fix:
+  `SD = -6.91155215`, transposed `SD = -4.32683399`, `DS` adjoint
+  identical at p' = 1.948, p = 2.669 fm⁻¹; max |SD(p',p) − SD(p,p')| =
+  5.520), regenerates N2LO and OPE-only LO tables with `ExportNN`
+  (blocks agree to 1e-12), compares a withheld point (p' = 137.5,
+  p = 249.7 MeV) against bilinear interpolation (relative errors
+  3.3e-3, 5.5e-3, 5.8e-3 for 1S0, 3S1, SD), checks the analytic OPE
+  (P5-1) at power 4 against the committed OPE-only table (3e-8) and at
+  power 2 against a fresh `gaussian_power=2` producer table (1e-9),
+  checks the absolute conversion against analytic
   `pionlessQ` contacts with `regulator=none` (LO constants and NLO
   c + d(p'^2+p^2), relative error 0), checks producer provenance
   equality for regenerated tables, and rejects a truncated table.
@@ -210,9 +235,11 @@ format: header (`schema`, `preset`, `order`, `producer`
 `hbarC`/`mN`, `mesh`, `p` in fm⁻¹, `w` in fm, `sha256` of block body)
 and `block <token>` sections (`1S0`, `3S1`, `SD`, `DS`, `D3D1`,
 `scalar:<l>`). Conversion at the boundary: `p_fm = p_MeV/hbarC`,
-`w_fm = w_MeV/hbarC`, `V_Y = (2π)³/m_N V_nn2b`; the regulator is
-already included per leg by the producer and the leg factor is not in
-the table. Imported blocks satisfy Hermiticity
+`w_fm = w_MeV/hbarC`, `V_Y = (ħc)³/m_N V_nn2b` (fdv2 LS-convention
+kernels carry `m_N/(2π)³` relative to the `<r|p> = e^{i p r}` plane-wave
+kernel; corrected in R28 from `(2π)³/m_N`); the regulator is already
+included per leg by the producer and the leg factor is not in the
+table. Imported blocks satisfy Hermiticity
 `V_DS(p',p) = V_SD(p,p')`; the signed `V_SD(p',p)` at unequal momenta
 from `mmwly_600` N2LO is the signed reference for P5. `readNNTable`
 rejects unknown keys, bad grids, truncated blocks and hash mismatches;
@@ -317,7 +344,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 21 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestExplicitSector, TestOrbital, TestSector, TestMomentum, TestNNProducer) | ~46 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, dwave ~0.3 s, momentum ~2 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 23 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestOrbital, TestSector, TestMomentum, TestNNProducer) | ~57 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, explicit-momentum ~2.5 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

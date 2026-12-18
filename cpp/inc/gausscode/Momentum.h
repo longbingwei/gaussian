@@ -86,6 +86,7 @@ struct NNTable {
   // Provenance (P4a-2 importer; manufactured tables leave them empty).
   std::string schema, preset, producer, regulator, sha256;
   int order{0};
+  double lambdaRegMev{0.0}; // cutoff Lambda in MeV (0 = not recorded)
   double massN{939.0};
   double hbarC{197.3269804};
   int size() const { return (int)p.size(); }

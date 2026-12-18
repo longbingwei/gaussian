@@ -72,6 +72,8 @@ add_library(gausscode_core STATIC
   cpp/src/Cluster.cpp
   cpp/src/Blocks.cpp
   cpp/src/DWave.cpp
+  cpp/src/EftOperators.cpp
+  cpp/src/ExplicitMomentum.cpp
   cpp/src/ExplicitSpin.cpp
   cpp/src/Interaction.cpp
   cpp/src/Geometry.cpp
@@ -126,7 +128,9 @@ gausscode_add_test(TestCli)
 gausscode_add_test(TestAngular)
 gausscode_add_test(TestBlocks)
 gausscode_add_test(TestDWave)
+gausscode_add_test(TestEftOperators)
 gausscode_add_test(TestExplicitSector)
+gausscode_add_test(TestExplicitMomentum)
 gausscode_add_test(TestJobFile)
 gausscode_add_test(TestMomentum)
 gausscode_add_test(TestOrbital)

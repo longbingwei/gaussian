@@ -644,6 +644,8 @@ void writeNNTable(const std::string &path, const NNTable &table) {
   out << "producer " << (table.producer.empty() ? "-" : table.producer) << "\n";
   out << "regulator " << (table.regulator.empty() ? "-" : table.regulator)
       << "\n";
+  if (table.lambdaRegMev > 0.0)
+    out << "lambda_reg " << fmtNumber(table.lambdaRegMev) << "\n";
   out << "physconst hbarC=" << fmtNumber(table.hbarC)
       << " mN=" << fmtNumber(table.massN) << "\n";
   out << "mesh scheme=gl_tail n=" << np << "\n";
@@ -721,6 +723,12 @@ NNTable readNNTable(const std::string &path) {
     } else if (t[0] == "regulator") {
       for (size_t j = 1; j < t.size(); ++j)
         table.regulator += (j > 1 ? " " : "") + t[j];
+    } else if (t[0] == "lambda_reg") {
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad lambda_reg line: " + path);
+      table.lambdaRegMev = parseTableNumber(t[1], path);
+      if (!(table.lambdaRegMev >= 0.0))
+        throw std::runtime_error("NN table: negative lambda_reg: " + path);
     } else if (t[0] == "physconst") {
       bool haveH = false, haveM = false;
       for (size_t j = 1; j < t.size(); ++j) {

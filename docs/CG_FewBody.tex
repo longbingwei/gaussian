@@ -403,14 +403,30 @@ the separable force~\eqref{eq:separable-force} gives
 converted once at the adapter boundary,
 \begin{equation}
  p_{\mathrm{fm}^{-1}}=\frac{p_{\mathrm{MeV}}}{\hbar c},\qquad
- V_Y(p',p)=\frac{(2\pi)^3}{m_N}\,V_{\rm nn2b}(p'_{\rm MeV},p_{\rm MeV}),
+ V_Y(p',p)=\frac{(\hbar c)^3}{m_N}\,V_{\rm nn2b}(p'_{\rm MeV},p_{\rm MeV}),
  \label{eq:nn2b-adapter}
 \end{equation}
-with \(\hbar c=197.3269804\) MeV\,fm and the table's \(m_N=939\) MeV;
-the regulator is included per leg by the producer and is never
-reapplied, and the raw tables do not contain the \(2^{3/4}\) leg factor.
+with \(\hbar c=197.3269804\) MeV\,fm and the table's \(m_N=939\) MeV.
+fdv2's partial-wave kernels carry the Lippmann--Schwinger normalization
+\(m_N/(2\pi)^3\) relative to the
+\(\langle\vc r|\vc p\rangle=e^{i\vc p\cdot\vc r}\) plane-wave
+kernel, so \((\hbar c)^3/m_N\) converts them to the Y-projected kernel
+of Eq.~\eqref{eq:momentum-contraction} with
+\(\langle\vc r|\vc p\rangle=(2\pi)^{-3/2}e^{i\vc p\cdot\vc r}\)
+and units MeV\,fm\(^3\) (an earlier \((2\pi)^3/m_N\) conversion was
+corrected in R28 against the analytic OPE table and the deuteron
+binding energy). The regulator is included per leg by the producer and
+is never reapplied, and the raw tables do not contain the
+\(2^{3/4}\) leg factor.
 The 1S0 and 3S1--3D1 blocks (S-S, S-D, D-S, D-D) are stored with a
 manifest (preset, EFT order, regulator, producer hash, grid, SHA-256).
+The $SU(4)$ path of Eq.~\eqref{eq:momentum-contraction} contracts the
+${}^3S_1$ S--S block as the common-strength representative of a
+spin-isospin-independent pair force; the explicit $(S,T)$ sectors
+resolve the pair spin-isospin channels, with equal singlet and triplet
+weights $1/2$ on the $SU(4)$-singlet state
+(Eq.~\eqref{eq:singlet-pair-weights}), so a table with distinct singlet
+and triplet blocks enters them as their average.
 
 \subsection{Radial orbital Gaussians and D-wave blocks}
 \label{sec:radial-orbital}
@@ -888,8 +904,15 @@ and trapped energies approach the old results as $g_3,g_4\to0$.
 
 \section{OPE and two-derivative contacts in a CG basis}
 \label{sec:ope-contacts}
-The operators and algorithms here are also proposed extensions. Existing
-results elsewhere in this note do not contain them. We use wave numbers
+The pair-level kernels of this section are implemented in
+\path{cpp/src/EftOperators.cpp} (P5-1): the four derivative contacts and
+the static OPE partial-wave blocks in the NNTable convention, with the
+leg-regulator power selectable (standard Gaussian by default). Their
+many-body $L=0$ matrix elements in the explicit $(S,T)$ sectors are
+implemented in \path{cpp/src/ExplicitMomentum.cpp} (P5-2,
+Eqs.~\eqref{eq:sector-momentum} and~\eqref{eq:singlet-pair-weights}).
+The Schwinger construction and the tensor/$S$--$D$ sources below remain
+the P5-3 extension. We use wave numbers
 $\vc p=(\vc k_i-\vc k_j)/2$ in $\mathrm{fm}^{-1}$, with
 $\vc q=\vc p'-\vc p$. Thus $\hbar c\,p$ is the corresponding momentum
 in MeV. The Gaussian leg regulator is
@@ -922,7 +945,11 @@ respectively. The numerical values of the coefficients include the chosen
 partial-wave and Fourier normalization. The $S$--$D$ term is the
 lowest-derivative mixing contact used by Lyu et al.~\cite{lyu2025}.
 These four operators are a selected set, not a complete list of all
-possible two-derivative partial-wave contacts.
+possible two-derivative partial-wave contacts. In the paper's coefficient
+signs \(V_{DS}=-C_2^{SD}p'^2\) and \(V_{SD}=-C_2^{SD}p^2\);
+Eq.~\eqref{eq:derivative-contacts} and Eq.~\eqref{eq:sd-separable} use
+\(C_{SD}^{\rm note}=-C_2^{SD}\) in otherwise identical conventions,
+and a supplied matrix element already contains its sign.
 
 Let $|\ell S;jm,T\rangle$ denote normalized pair spin-angular states.
 Define $|u_{\ell jm}\rangle=p^\ell f_\Lambda(p)
@@ -935,7 +962,9 @@ when implementing the operators. Then, for example,
  \label{eq:sd-separable}
 \end{equation}
 where both states have $S=1,T=0$. Overall radial normalization is
-absorbed into $C_{SD}$. The $P$-wave contact is likewise a sum of
+absorbed into $C_{SD}$ ($C_{SD}^{\rm note}=-C_2^{SD}$ in the paper's
+sign convention, as beside Eq.~\eqref{eq:derivative-contacts}). The
+$P$-wave contact is likewise a sum of
 separable $\ell=1,S=1,j=0,T=1$ projectors. For an $S$-wave contact,
 $u_2=p^2 f_\Lambda$ may be generated from
 $-\partial f_\Lambda/\partial(\Lambda^{-2})$. The resulting matrix
@@ -997,6 +1026,66 @@ real integral per primitive matrix element and pair after the analytical
 Gaussian integrations. Compare it with independent two-body radial or
 momentum-space quadrature and check its cutoff dependence.
 
+\subsection{Many-body $L=0$ pair kernels in explicit sectors}
+\label{sec:sector-momentum}
+Take the total-$L=0$ scalar-Gaussian primitives of the explicit $(S,T)$
+sectors, $\Phi_{i\alpha}=\mathcal A\{G_{B_i}^{\rm norm}\chi_\alpha\}$,
+with $G_{B_i}^{\rm norm}=\det(2B_i)^{3/4}G_{B_i}$ and normalized
+spin-isospin states $\chi_\alpha$ of fixed $(S,T)$. For a pair operator
+that is a sum over pairs, $V=\sum_k(2l+1)K^{(l)}V_l\otimes P^s_kP^t_k$,
+the complete antisymmetrization reduces to one permutation sum of the
+signed action $\mathsf U_\pi=\operatorname{sgn}(\pi)U_\pi$:
+\begin{equation}
+\begin{aligned}
+ \langle\Phi_{i\alpha}|V|\Phi_{j\beta}\rangle
+ &=\frac1{A!}\sum_\pi\sum_k K_\pi(i,j;k)\,
+   \langle\chi_\alpha|P^s_kP^t_k\mathsf U_\pi|\chi_\beta\rangle ,\\
+ K_\pi(i,j;k)
+ &=\sum_{a,b}w_ap_a^2w_bp_b^2\,
+   \mathcal N e^{-a'p_a^2-bp_b^2}\,4\pi i_l(c\,p_ap_b)\,
+   V_l(p_a,p_b),
+\end{aligned}
+\label{eq:sector-momentum}
+\end{equation}
+where $(a',b,c,\mathcal N)$ and the normalized-primitive factor
+$\det(2B_i)^{3/4}\det(2B_j)^{3/4}$ are those of
+Eqs.~\eqref{eq:spectral-kernel} and~\eqref{eq:spectral-angular} with the
+bra width $B_i$, the rotated ket width $O_\pi B_jO_\pi^T$
+($O_\pi=JP_\pi J^T$, Eq.~\eqref{eq:permutation-action}) and the pair
+frame $k$. The $l=0$ blocks are the derivative contacts and the central
+OPE of the $(s,t)$ channel; spin-independent central blocks use the
+full $(2l+1)K^{(l)}V_l$ sum. The one-sided sum is exact because the
+operator is summed over pairs; an individual labelled pair would
+require the two-sided permutation sum.
+
+In the total-$L=0$ scalar-Gaussian space a spatially symmetric width is
+paired only with the $SU(4)$-singlet internal state: the non-null
+triton $(S,T)=(1/2,1/2)$ and alpha $(0,0)$ sectors contain that band,
+and anisotropic widths also carry the mixed-symmetry partners
+($[21]\times[21]$ and $[22]\times[22]$). On the singlet state every pair
+satisfies
+\begin{equation}
+ \langle P^{0,1}_{ij}\rangle=\langle P^{1,0}_{ij}\rangle=\frac12,\quad
+ \langle P^{0,0}_{ij}\rangle=\langle P^{1,1}_{ij}\rangle=0,\quad
+ \langle\vc\sigma_i\cdot\vc\sigma_j\rangle=
+ \langle\vc\tau_i\cdot\vc\tau_j\rangle=-1,
+ \label{eq:singlet-pair-weights}
+\end{equation}
+and $\operatorname{sgn}(\pi)\langle\chi|U_\pi P^{st}_k|\chi\rangle=1/2$
+for $(s,t)\in\{(0,1),(1,0)\}$. Hence the $S$-wave operator on the
+singlet reduces to half the singlet plus half the triplet contraction,
+$V=\frac12C[V_{{}^{1}S_0}]+\frac12C[V_{{}^{3}S_1}]$, where $C$ is the
+$SU(4)$ contraction of Eq.~\eqref{eq:momentum-contraction}; the
+equal-strength limit $V_{{}^{1}S_0}=V_{{}^{3}S_1}$ recovers the $SU(4)$
+result. The ${}^3P_0$ contact (orbital rank one times spin rank one) and
+the tensor and $S$--$D$ mixing kernels (rank two times rank two) have
+zero diagonal in the total-$L=0$ space by rank selection; they need the
+$L=1$ and $J$-coupled $L=2$ orbital spaces (P5-3 for the tensor and
+$S$--$D$ sources). A naive $l=2$ contraction of the ${}^3D_1$ block with
+scalar primitives is nonzero and would be wrong: the ${}^3D_1$ projector
+contains an orbital-scalar piece that cancels only against the
+${}^3D_2$ and ${}^3D_3$ blocks of the complete tensor operator.
+
 \subsection{Basis and perturbation theory}
 OPE and these contacts require explicit spin and isospin states and,
 for tensor transitions, an enlarged orbital basis. Schematically,
@@ -1009,8 +1098,10 @@ with suitable spin-isospin couplings and additional global vectors where
 needed for completeness. The quadratic global-vector primitives and
 rectangular transition kernels of Sec.~\ref{sec:quadratic-orbital}
 provide the single-vector $L=2$ orbital basis for the triton and alpha
-response channels (P4b); the full $J$-coupled multi-$M_L$ combination
-and the spin rank-2 transition operators are added with the P5 sources.
+response channels (P4b); the total-$L=0$ pair kernels of the explicit
+$(S,T)$ sectors are given by Eq.~\eqref{eq:sector-momentum} (P5-2),
+while the full $J$-coupled multi-$M_L$ combination and the spin rank-2
+transition operators are added with the P5-3 sources.
 For a $J=0$ alpha reference with $L=S=0$, a tensor insertion connects to
 $L=S=2$ states. The pair angular momentum in a many-body configuration
 need not equal its total orbital angular momentum.
@@ -1466,6 +1557,8 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:radial-orbital} & \path{cpp/src/DWave.cpp} \path{radialOrbitalNorm}, \path{radialTrap} \\
  \texttt{eq:radial-block} & \path{cpp/src/DWave.cpp} \path{pairOrbitalOperators} \\
  \texttt{eq:quadratic-primitive}, \texttt{eq:wick-moment}, \texttt{eq:quadratic-ops}, \texttt{eq:quadratic-cross} & \path{cpp/src/Orbital.cpp}, \path{cpp/src/ExplicitSpin.cpp} \\
+ \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts}, \texttt{eq:sd-separable}, \texttt{eq:ope-momentum} & \path{cpp/src/EftOperators.cpp}, \path{cpp/tests/TestEftOperators.cpp} \\
+ \texttt{eq:sector-momentum}, \texttt{eq:singlet-pair-weights} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1496,6 +1589,12 @@ cites the same labels: \path{cpp/src/Kernel.cpp} and
 \path{cpp/src/Orbital.cpp} and \path{cpp/src/ExplicitSpin.cpp} for
 \texttt{eq:quadratic-primitive}, \texttt{eq:wick-moment},
 \texttt{eq:quadratic-ops} and \texttt{eq:quadratic-cross},
+\path{cpp/src/EftOperators.cpp} and \path{cpp/tests/TestEftOperators.cpp}
+for \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts},
+\texttt{eq:sd-separable} and \texttt{eq:ope-momentum},
+\path{cpp/src/ExplicitMomentum.cpp} and
+\path{cpp/tests/TestExplicitMomentum.cpp} for
+\texttt{eq:sector-momentum} and \texttt{eq:singlet-pair-weights},
 \path{cpp/src/Projector.cpp} and
 \path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
 \texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and

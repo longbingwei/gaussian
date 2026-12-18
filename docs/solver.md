@@ -108,12 +108,64 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
   `sha256` of block body; `block <token>` sections). `ExportNN`
   (`cpp/tools/ExportNN.cpp`) converts fdv2/nn2b tables:
   `p_fm = p_MeV/hbarC`, `w_fm = w_MeV/hbarC`,
-  `V_Y = (2 pi)^3/m_N V_nn2b`.
+  `V_Y = (hbar c)^3/m_N V_nn2b` (fdv2's LS-convention partial-wave
+  kernels carry `m_N/(2 pi)^3` relative to the
+  `<r|p> = e^{i p r}` plane-wave kernel; the R17–R27 conversion used
+  `(2 pi)^3/m_N` and was corrected in R28).
 - Solver wiring: `Interaction.nn`/`nnTable`; SU(4) L=0 contracts 3S1
   S-S (`momentumPairOperator`), spin-local contracts 1S0 and 3S1 S-S
   (`momentumSpinLocalPotential`). D-wave blocks are imported/validated
   but need the P4b orbital space. `interpolateTable` provides bilinear
   values on the grid.
+
+### Pair-level EFT operators (P5-1)
+
+`EftOperators.h/.cpp` implements the pair-level P5 operators in the same
+NNTable convention ([eq:gaussian-leg-regulator],
+[eq:derivative-contacts], [eq:sd-separable], [eq:ope-momentum]):
+
+- `EftRegulator {lambdaMev, power=2, hbarC}`: separable leg regulator
+  `f(p) = exp(-(p/Lambda)^power)`, `Lambda = lambdaMev/hbarC` in fm⁻¹
+  (power 2 is the standard Gaussian; power 4 matches fdv2 `gaussian4`).
+- `eftContactTable`: 1S0 `C2s (p'^2+p^2)`, 3S1 `C2t (p'^2+p^2)`,
+  3P0 `CP0 p' p`, SD `-C2SD p^2`, DS `-C2SD p'^2` (Lyu signs;
+  `C_SD^note = -C2SD`) times `f(p') f(p)`; blocks 1S0, 3S1, 3P0, SD, DS
+  and zero D3D1, manifest `preset=analytic-contacts`, `lambda_reg`.
+- `eftOpeTable`: static OPE in the Y-projected convention, `EftOpePart`
+  `Both|Central|Tensor`, projected by direct angular quadrature
+  (`angularOrder` GL nodes in cos(theta) and 3*order in the relative
+  angle, trapezoid in the relative azimuth); blocks 1S0, 3S1, SD, DS,
+  D3D1 (3S1–3D1 coupled at j=1). The singlet 1S0 (and the triplet
+  central) block is the closed form
+  `+|pref| 2 pi f f [2 - mu^2/(2 p' p) ln(...)]`.
+- `NNTable` gains the optional manifest key `lambda_reg` (cutoff in MeV,
+  0 when unrecorded), written and read backward compatibly.
+
+### Explicit-sector momentum pair operators (P5-2)
+
+`ExplicitMomentum.h/.cpp` gives the many-body L=0 matrix elements of
+momentum-space pair operators in the explicit A=2..4 (S,T) sectors
+([eq:sector-momentum], [eq:singlet-pair-weights]):
+
+- `ExplicitPairTerm {block, l, s, t, strength}`: one pair-summed term
+  `(2l+1) K^{(l)} V_block(p', p) P^s_k P^t_k`; l=0 for the S-wave blocks
+  (`table.s1s0` with (0,1), `table.s3s1` with (1,0)); l>0 only for
+  spin-independent central blocks (`scalar[l]` summed over the complete
+  projector set).
+- `momentumExplicitPairOperator(A, basis, space, table, terms)`:
+  `(dim*shapes)^2` primitive matrix (row-major index `dim*shape +
+  internal`, the `ExplicitSectorMatrices` layout), normalized-primitive
+  convention `det(2B)^(3/4)` per side, MeV:
+  `(1/A!) sum_q sum_k K^{(0)} * (P^s_k sgn(q) U_q)`, symmetric output;
+  A=2,3,4; physical fm⁻² widths (not the X/R scaling).
+- `explicitPairApply(...)`: `PrimitiveApply` adapter for `blockMatrix` /
+  `applyBlock` with `explicitSectorMap`.
+- On the SU(4)-singlet internal state the S-wave operator equals
+  `half C[1S0] + half C[3S1]` (C = the SU(4) l=0 contraction); equal
+  blocks recover the SU(4) result. 3P0 and the tensor/S-D blocks vanish
+  in total L=0 by rank selection (P5-3 adds the J-coupled L=2
+  transition); the SU(4) path keeps the 3S1 block as the common-strength
+  representative.
 
 ### Radii
 
@@ -148,6 +200,8 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
 | `inc/gausscode/MultiForce.h`, `src/MultiForce.cpp` | many-body separable projector slots and contraction |
 | `inc/gausscode/Momentum.h`, `src/Momentum.cpp` | spectral kernel, grids/Bessel, NN table I/O/contractions |
 | `inc/gausscode/DWave.h`, `src/DWave.cpp` | A=2 radial orbital Gaussians, D/P-wave NN blocks, two-channel solve |
+| `inc/gausscode/EftOperators.h`, `src/EftOperators.cpp` | P5-1 pair-level EFT operators: derivative contacts, static OPE partial waves, leg regulator |
+| `inc/gausscode/ExplicitMomentum.h`, `src/ExplicitMomentum.cpp` | P5-2 explicit-sector L=0 momentum pair operators: pair spin-isospin projectors, normalized spectral kernel, Blocks adapter |
 | `inc/gausscode/Orbital.h`, `src/Orbital.cpp` | L=2 quadratic global-vector Wick moments: overlap/kinetic/rho/pair and transition kernels |
 | `inc/gausscode/Cluster.h`, `src/Cluster.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster sector partners |
 | `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, spin-isospin blocks, rectangular L=0<->L=2 transition |
@@ -218,6 +272,8 @@ theory note; the native solver replays their frozen arrays.
 | Many-body projectors | `Projector.*`, `MultiForce.*` | `TestProjector` |
 | Momentum NN adapter / tables | `Momentum.*`, `SpinLocal.*`, `Solver.*` | `TestMomentum`, `TestNNProducer`, `TestCli` |
 | A=2 D/P-wave radial orbitals | `DWave.*` | `TestDWave` |
+| Pair-level EFT operators (contacts, OPE) | `EftOperators.*` | `TestEftOperators`, `TestNNProducer` |
+| Explicit-sector momentum pair operators (P5-2) | `ExplicitMomentum.*` | `TestExplicitMomentum` |
 | Explicit A=3,4 S,T sectors (L=0/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
@@ -228,7 +284,7 @@ theory note; the native solver replays their frozen arrays.
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
 reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 21/21
+the default/heavy a6 scan rows). The default CTest set passes 23/23
 (with fdv2 options) and the heavy label passes; details, fixture
 protocol and test-by-test coverage are in `testing.md`.
 
@@ -278,10 +334,31 @@ protocol and test-by-test coverage are in `testing.md`.
   plain solve (−0.039735626 MeV); spin-local vs SU(4) triton matches
   for equal and spin-split blocks; `TestNNProducer` checks the
   committed `mmwly_600` LO/NLO/N2LO and OPE-only tables (Hermiticity,
-  signed S-D reference `SD = -2.23128879e-4` at p' = 1.948,
-  p = 2.669 fm⁻¹, adjoint `DS = -2.23128879e-4`, transposed
-  `SD = -1.39685211e-4`; regeneration to <1e-12; withheld
-  interpolation point 3–6e-3; truncation rejection).
+  signed S-D reference `SD = -6.91155215` at p' = 1.948,
+  p = 2.669 fm⁻¹, adjoint `DS = -6.91155215`, transposed
+  `SD = -4.32683399`; regeneration to <1e-12; withheld
+  interpolation point 3–6e-3; truncation rejection; the P5-1 analytic
+  OPE at power 4 against the OPE-only table and at power 2 against a
+  fresh `gaussian_power=2` producer table).
+- P5-1: pair-level derivative contacts and static OPE in
+  `EftOperators.h/.cpp` with the standard Gaussian leg regulator
+  ([eq:gaussian-leg-regulator], [eq:derivative-contacts],
+  [eq:sd-separable], [eq:ope-momentum]); `TestEftOperators` (closed-form
+  1S0 OPE, central/tensor split, angular convergence, committed OPE-only
+  table at power 4 to 3e-8, MMWLY LO deuteron binding −2.2325 MeV,
+  A=2 contacts/mixing, signed two-state PT2 interference). R28 corrected
+  the producer-table conversion to `(hbar c)^3/m_N` (the committed R17
+  tables were small by `(2 pi)^3/(hbar c)^3 = 30975.6`) and regenerated
+  the four committed tables.
+- P5-2: many-body L=0 matrix elements in the explicit (S,T) sectors
+  (`ExplicitMomentum.h/.cpp`, [eq:sector-momentum],
+  [eq:singlet-pair-weights]); `TestExplicitMomentum` (A=2 reduction to
+  DWave 1e-15, singlet pair weights 1e-14, equal-strength SU(4)
+  reduction, position-space local-Gaussian central/spin reference 2e-15,
+  one-sided vs two-sided permutation sum 1e-14, Blocks adapter,
+  SU(4)-path singlet-band and spin-local momentum-path energy parity
+  1e-9, S-wave smoke of `mmwly_600_lo` and analytic power-2 OPE).
+  P5-3 (tensor/S-D L=0<->L=2 sources) remains.
 
 ## 8. Performance
 

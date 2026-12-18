@@ -13,6 +13,7 @@
 
 #include <unistd.h>
 
+#include "gausscode/EftOperators.h"
 #include "gausscode/Momentum.h"
 
 using namespace gausscode;
@@ -226,6 +227,35 @@ int main() {
     } else {
       CHECK(false);
     }
+    // P5-1: the analytic OPE with the standard Gaussian (power 2) against
+    // a fresh producer OPE-only table at gaussian_power=2 (same mesh).
+    if (run("mmwly_600 0 600 16 8 \"" + tmp.string() +
+            "\" \"1s0_paras=0 0 0 0 0 0\" \"3s1_paras=0 0 0 0\" "
+            "\"gaussian_power=2\" \"nz=64\"") == 0) {
+      const NNTable prod = readNNTable(tmp.string());
+      RadialGrid grid;
+      grid.p = prod.p;
+      grid.w = prod.w;
+      const EftRegulator reg{600.0, 2, prod.hbarC};
+      const EftOpeConstants constants;
+      const NNTable analytic =
+          eftOpeTable(grid, constants, reg, EftOpePart::Both, 16);
+      const double e1 = relDiff(analytic.s1s0, prod.s1s0);
+      const double e3 = relDiff(analytic.s3s1, prod.s3s1);
+      const double esd = relDiff(analytic.sd, prod.sd);
+      const double eds = relDiff(analytic.ds, prod.ds);
+      const double ed3 = relDiff(analytic.d3d1, prod.d3d1);
+      std::printf("  producer OPE-only gaussian_power=2 vs analytic power 2: "
+                  "rel 1S0 %.3e 3S1 %.3e SD %.3e DS %.3e D3D1 %.3e\n",
+                  e1, e3, esd, eds, ed3);
+      CHECK(e1 < 1e-3);
+      CHECK(e3 < 1e-3);
+      CHECK(esd < 1e-3);
+      CHECK(eds < 1e-3);
+      CHECK(ed3 < 1e-3);
+    } else {
+      CHECK(false);
+    }
   }
   // 4. Withheld interpolation point: a point not on the mesh, compared with
   //    the producer evaluated directly there.
@@ -251,11 +281,11 @@ int main() {
   }
   // 5. Independent analytic conversion check: pionlessQ with regulator=none
   //    is an exact contact V_nn2b, so ExportNN must produce
-  //    V_Y = (2 pi)^3/m_N V_nn2b with momenta passed in MeV
+  //    V_Y = (hbar c)^3/m_N V_nn2b with momenta passed in MeV
   //    (CG_FewBody [eq:nn2b-adapter]).
   {
     const double ppMev = 137.5, pMev = 249.7;
-    const double conv = std::pow(2.0 * M_PI, 3) / 939.0;
+    const double conv = std::pow(197.3269804, 3) / 939.0;
     const Eval lo = evalProducer(tmp, "pionlessQ", 0, ppMev, pMev,
                                  "\"1s0_paras=7 0 0\" \"3s1_paras=11 0 0\" "
                                  "\"regulator=none\" \"mN=939.0\"");

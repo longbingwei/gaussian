@@ -121,12 +121,17 @@ charge radius. With `-DGAUSSCODE_NN2B_DIR` the CTest
 `--nn-table PATH` (job key `nn_table`) attaches an fdv2/nn2b table in
 the `gausscode-nn-table v1` format: raw Y-projected pair kernel in
 MeV fm³ with p in fm⁻¹. The adapter convention is `p_fm = p_MeV /
-197.3269804`, `V_Y = (2 pi)^3/m_N V_nn2b`; the table's regulator is
+197.3269804`, `V_Y = (hbar c)^3/m_N V_nn2b`; the table's regulator is
 already included per leg and is never reapplied. The SU(4) L=0 path
-contracts the 3S1 S-S block; the spin-local path contracts the 1S0 and
-3S1 S-S blocks with the pair spin-isospin projectors. S-D/D-S/D-D
-blocks are imported and validated but need the P4b orbital space for
-contraction.
+contracts the 3S1 S-S block as the common-strength representative; the
+spin-local path contracts the 1S0 and 3S1 S-S blocks with the pair
+spin-isospin projectors, and the explicit A=3,4 (S,T) sectors contract
+them through `ExplicitMomentum.h` (P5-2, singlet and triplet pair
+weights 1/2 each on the SU(4)-singlet state). S-D/D-S/D-D blocks are
+imported and validated but need the J-coupled L=2 space for contraction.
+The analytic pair-level EFT kernels (P5-1, `EftOperators.h`) use the same
+`NNTable` convention: derivative contacts and static OPE with the
+standard Gaussian leg regulator.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

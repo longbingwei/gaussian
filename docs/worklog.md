@@ -1,3 +1,122 @@
+# 2026-12-18: P5-2 explicit-sector L=0 momentum pair operators (R29)
+
+- Added `ExplicitMomentum.h/.cpp` (P5-2) for the many-body L=0 matrix
+  elements of momentum-space pair operators in the explicit A=2..4 (S,T)
+  sectors:
+  - `ExplicitPairTerm {block, l, s, t, strength}`: pair-summed term
+    `(2l+1) K^{(l)} V_block P^s_k P^t_k`; l=0 for the S-wave blocks
+    (1S0 with (0,1), 3S1 with (1,0)); l>0 only for spin-independent
+    central blocks (the local-Gaussian l-sum reference).
+  - `momentumExplicitPairOperator`: `(dim*shapes)^2` primitive matrix in
+    the `ExplicitSectorMatrices` layout, normalized-primitive convention,
+    `(1/A!) sum_q sum_k K^{(0)} (B_i, O_q B_j O_q^T; k) *
+    (P^s_k sgn(q) U_q)`, symmetric output; `explicitPairApply` provides
+    the plan sec. 2 `PrimitiveApply` adapter for the Blocks API.
+  - Note labels `eq:sector-momentum` (one-sided permutation sum and the
+    l-th spectral kernel) and `eq:singlet-pair-weights` (SU(4)-singlet
+    pair weights and rank selection rules).
+- Exact identities derived with MMA (exact rational arithmetic, script
+  `p52_identities.wls` kept in the approved temp dir, not in the repo;
+  cross-checked in numpy): on the SU(4)-singlet internal state every
+  pair has `<P01> = <P10> = 1/2`, `<P00> = <P11> = 0`,
+  `<sigma.sigma> = <tau.tau> = -1`, and per permutation
+  `sgn(q) <v|U_q P^st_k|v> = 1/2` for (s,t) = (0,1),(1,0). Hence the
+  S-wave operator on the singlet is `1/2 C[1S0] + 1/2 C[3S1]` (C = the
+  SU(4) l=0 contraction); equal blocks recover the SU(4) result (the
+  SU(4) path keeps the 3S1 block as the common-strength representative,
+  now documented in the note and solver.md; no CLI change).
+  Selection rules in total L=0: 3P0 (rank 1x1) and the tensor/S-D
+  blocks (rank 2x2) have zero diagonal; a naive l=2 contraction of D3D1
+  is nonzero and wrong (the 3D1 projector's orbital-scalar piece cancels
+  against the 3D2/3D3 blocks of the complete tensor) -> P5-3 heads-up
+  recorded as O31.
+- A=2 normalization: 4 pi norm(B',B) = N_B' N_B exactly (normalized
+  primitive amplitude F_B/u_{B,0} = (pi/2)^{1/4}), so the explicit A=2
+  operator equals `pairOrbitalOperators().potential` for l=0 states
+  (ratio 1).
+- Tests: `TestExplicitMomentum` (new, ~2 s): validation; A=2 reduction
+  1.5e-15/1.2e-15; singlet projection 5e-15..2e-14 with nonzero
+  singlet-partner weights 0.10 (triton) / 0.056 (alpha); equal-strength
+  SU(4) reduction 1e-14; local-Gaussian position-space reference
+  (lmax=8) identity 1.1e-15 and sigma.sigma 2.0e-15; one-sided vs
+  explicit (A!)^2 two-sided sum 1.4e-15/1.3e-14; Blocks adapter C^T M C
+  2.6e-10 (scale 6); SU(4)-path singlet-band energies identical to 1e-9
+  and spin-local momentum-path energies identical to 1e-8 (A=3,4;
+  h0=0,5; rank 8/8); smoke: `mmwly_600_lo` S-wave-only deuteron
+  1S0 +0.1246 / 3S1 +0.2101 MeV (unbound without the 3S1-3D1 tensor),
+  triton +0.8617, alpha +1.2270 MeV; analytic power-2 OPE triton
+  +0.9866, alpha +1.4888 MeV (repulsive).
+- Docs: note new subsection `sec:sector-momentum` (Eqs.
+  `eq:sector-momentum`, `eq:singlet-pair-weights`), SU(4)-adapter
+  convention sentence in `sec:momentum-pair`, `sec:ope-contacts` intro,
+  `Basis and perturbation theory` sentence, label index; solver.md
+  (P5-2 section, module row, test 23/23, validation bullet), testing.md
+  (`TestExplicitMomentum`, CTest row 23 tests), README NN paragraph,
+  open-items (O21, O31, R29), worklog; PDF rebuilt.
+- Producer provenance refresh: fdv2 advanced during the session
+  (fdv2@43505aa6+dirty, headers=836ff520...), so `TestNNProducer`'s
+  provenance equality failed while all blocks still matched. The four
+  committed `mmwly_600` tables were regenerated with `ExportNN`; only the
+  `producer` manifest line changed (bodies byte-identical).
+- Validation: default CTest 23/23, heavy, legacy 23/23, check_examples,
+  clang-format, GCC/OpenMP-off build + TestExplicitMomentum, docs
+  label check, git diff --check. Changes left unstaged.
+
+# 2026-12-18: P5-1 pair-level EFT operators and producer conversion fix (R28)
+
+- Added `EftOperators.h/.cpp` (P5-1) in the NNTable Y-projected
+  convention:
+  - `EftRegulator {lambdaMev, power=2, hbarC}`: separable leg regulator
+    `f(p) = exp(-(p/Lambda)^power)`, power 2 (standard Gaussian) default,
+    power 4 matches fdv2 gaussian4; `eftRegulatorFactor`.
+  - `eftContactTable`: 1S0 `C2s(p'^2+p^2)`, 3S1 `C2t(p'^2+p^2)`, 3P0
+    `CP0 p'p`, SD `-C2SD p^2`, DS `-C2SD p'^2` (Lyu signs; note identity
+    `C_SD^note = -C2SD` documented beside `[eq:derivative-contacts]` and
+    `[eq:sd-separable]`), times `f(p')f(p)`; blocks 1S0, 3S1, 3P0, SD,
+    DS, zero D3D1.
+  - `eftOpeTable`: static OPE (`[eq:ope-momentum]`) Y-projected to
+    1S0, 3S1, SD, DS, D3D1 (`EftOpePart` Both/Central/Tensor) by direct
+    angular quadrature (GL in cos(theta) and relative angle, trapezoid in
+    the relative azimuth); the singlet/central block is the closed form
+    `+|pref| 2 pi f f [2 - mu^2/(2p'p) ln(...)]`.
+  - `NNTable` manifest gains optional `lambda_reg` (MeV, backward
+    compatible I/O).
+- Producer conversion bug found and fixed: comparing the analytic OPE
+  with the committed fdv2 OPE-only table showed the producer tables were
+  small by `(2 pi)^3/(hbar c)^3 = 30975.6056`. Derivation: fdv2's
+  partial-wave kernels carry the LS-convention factor `m_N/(2 pi)^3`
+  relative to the `<r|p>=e^{i p r}` plane-wave kernel; the gausscode
+  table uses `<r|p>=(2 pi)^{-3/2} e^{i p r}` and MeV fm^3, so
+  `V_Y = (hbar c)^3/m_N V_nn2b` (was `(2 pi)^3/m_N` in
+  `[eq:nn2b-adapter]`/`ExportNN`). Verified physically: the committed
+  `mmwly_600_lo` table only binds the deuteron after the rescaling
+  (-2.2325 MeV in a Gaussian 3S1-3D1 basis; raw gives no bound state).
+  `ExportNN` conv updated; the four committed `mmwly_600` tables
+  regenerated (all blocks scaled by 30975.6056 to 3.5e-16 relative; p/w
+  and regulator unchanged); signed SD reference now -6.91155215
+  (transposed -4.32683399, DS adjoint identical) at p'=1.948,
+  p=2.669 fm^-1; note, solver/testing docs and the pionlessQ conversion
+  check (`conv = (hbar c)^3/m_N`, LO 1S0 57278.5, 3S1 90009.1) updated.
+- Tests: `TestEftOperators` (new, ~6 s): regulator factor, exact contact
+  blocks, closed-form 1S0 OPE exact and central/tensor split (tensor
+  1S0 and 3S1-3S1 diagonal zero, SD/D3D1 nonzero), Hermiticity,
+  angular convergence (order 8 vs 16 1.8e-6, 16 vs 20 3.5e-9), committed
+  OPE-only power-4 table (rel 5e-9..3e-8), MMWLY LO deuteron binding
+  -2.2325 MeV, A=2 1S0/3P0 contact levels, 3S1-3D1 mixing angle
+  `tan(theta)=c_D/c_S` with derivative slope check, signed two-state
+  PT2 interference (audit finding 1: -1.125/-0.125 MeV), table round
+  trip with 3P0 and lambda_reg. `TestNNProducer` adds the P5-1
+  power-2 OPE comparison against a fresh `gaussian_power=2` OPE-only
+  producer table (rel 4e-12..2e-9) and the corrected conversion.
+- Docs: note `sec:ope-contacts` intro (pair-level kernels implemented),
+  identity beside `[eq:derivative-contacts]`/`[eq:sd-separable]`, label
+  index rows, `[eq:nn2b-adapter]` corrected; build_note allowlist now
+  four note-only labels; solver/testing/README/codestyle/open-items
+  updated; PDF rebuilt (21 pages).
+- Validation: default CTest 22/22, heavy, legacy 23/23, check_examples
+  OK, GCC/OpenMP-off build + new tests, clang-format, docs/build_note.sh
+  label check, git diff --check. Changes left unstaged.
+
 # 2026-12-18: Audit R20–R25 follow-up — low findings (R27)
 
 - Test coverage: `TestOrbital` Gauss-Hermite quadrature check now also

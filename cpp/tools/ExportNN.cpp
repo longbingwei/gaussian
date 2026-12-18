@@ -7,12 +7,16 @@
 //
 // The table is the Y-projected Hamiltonian kernel of Momentum.h and
 // CG_FewBody [eq:nn2b-adapter]:
-//   V_Y(p',p) [MeV fm^3] = (2 pi)^3 / m_N * V_nn2b(p'_MeV, p_MeV),
+//   V_Y(p',p) [MeV fm^3] = (hbar c)^3 / m_N * V_nn2b(p'_MeV, p_MeV),
 // p_fm = p_MeV / hbarC, weights w_fm = w_MeV / hbarC (glTailMesh on
 // [0, Lambda_mesh] + tangent tail), raw and unweighted, no 2^(3/4) leg
 // factor (it belongs to the gausscode primitives), regulator included
 // per leg by the fdv2 preset. Blocks: 1S0 (l=0) and the 3S1-3D1 coupled
 // 2x2 blocks 3S1 (S-S), SD (bra l=0, ket l=2), DS, D3D1.
+// (fdv2's partial-wave kernels carry the LS-convention factor
+// m_N/(2 pi)^3 relative to the <r|p> = e^{i p r} plane-wave kernel; the
+// gausscode table uses <r|p> = (2 pi)^(-3/2) e^{i p r} and MeV fm^3, so
+// the conversion is (hbar c)^3/m_N, CG_FewBody [eq:nn2b-adapter].)
 //
 // Built with the fdv2 compiler (libstdc++) against libnn2b.a; compiled
 // as a standalone executable by the gausscode CMake build.
@@ -110,8 +114,11 @@ Blocks evaluate(const std::string &preset, int order,
   const auto pot1 = nn2b::makePot<double>(inst, pc, ch1s0);
   const auto pot3 = nn2b::makePot<double>(inst, pc, ch3s1);
   // Unit conversion at the adapter boundary (CG_FewBody [eq:nn2b-adapter]);
-  // momenta passed to fdv2 stay in MeV and are converted to fm^-1 on output.
-  const double conv = std::pow(2.0 * M_PI, 3) / pc.massN;
+  // fdv2's LS-convention kernel has m_N/(2 pi)^3 relative to the
+  // <r|p> = e^{i p r} plane-wave kernel and the gausscode table uses
+  // <r|p> = (2 pi)^(-3/2) e^{i p r}: V_Y [MeV fm^3] = (hbar c)^3/m_N V.
+  // Momenta passed to fdv2 stay in MeV and are converted to fm^-1 on output.
+  const double conv = std::pow(pc.hbarC, 3) / pc.massN;
   const int np = (int)rho.size();
   Blocks b;
   b.np = np;
