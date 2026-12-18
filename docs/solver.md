@@ -321,6 +321,61 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   flagged symmetry zero; the spin-local H0 variant gives triton
   60.677795/-18.056981 MeV and alpha 81.975689/-42.352588 MeV.
 
+### Sources and conjugate-gradient solver (P6b)
+
+`Perturbation.h/.cpp` P6b adds reusable sources and the iterative solve
+(plan sec. 8 P6b):
+
+- `SourceTerm {name, braBlock, ketBlock, op}` follows the Blocks
+  convention (`op` maps ket-block primitive coefficients to bra-block
+  matrix elements; `Blocks::transposedPrimitiveApply` gives the reverse
+  orientation for a transition stored as bra<-ket). On the bra block the
+  source is `C_bra^T op(C_ket z_ket)`.
+- `buildSources(space, state, terms, cacheKey, cache)`: `state` is an
+  embedded retained vector (the reference for E1 and the direct W2
+  expectation, `psi1` for W1 on a corrected state); terms sharing a name
+  are summed into one source (all channels of a total operator), and a
+  vanishing ket slice is skipped without a provider call. `SourceSet`
+  reports the sources, the provider evaluation count and cache hits.
+  `SourceCache` keys entries by the caller's registry string (basis,
+  state, regulator, quadrature IDs) plus the name, and refuses a key
+  reused for a different state through an FNV-1a fingerprint of the state
+  vector and space layout.
+- `PerturbationOptions.solver {Dense, ConjugateGradient}` (`cgTolerance`
+  1e-12, `cgMaxIterations` 0 = `4 mr + 32`): CG applies the whitened
+  operator `C_Q^T A_Q C_Q` through `R`, `H0` and `C_Q` without forming
+  `A_Q` or `A'`; it rejects non-positive `p^T A' p`, and reports
+  `iterations`, the true whitened residual, `minGap` (the smallest Ritz
+  value of the final Krylov tridiagonal, an upper estimate of the true
+  gap) and `solutionErrorBound = eta / minGap` (a bound with the dense
+  gap, an estimate with the Ritz gap). The dense path is unchanged and
+  exact for curvature diagnostics.
+- `aggregateSourceSplit(result, groups)` sums `T_ab` into group blocks
+  (e.g. the pi/SD 2x2); `trackedBlock(space, state)` returns the block
+  carrying the largest weight.
+- Conventions: explicit-sector matrices use X/R widths `B`; the
+  momentum-space pair operators take physical widths `B / R^2` for the
+  spin-local range `R` (the normalized-primitive overlap is invariant
+  under the uniform scaling; checked to <1e-12).
+- Tests in `TestPerturbation`: provider evaluations 41 = 1 central + 2 x
+  20 tensor channels, cache hits (0 evaluations), a different registry
+  key recomputes and a key/state mismatch is refused; the transposed
+  tensor provider equals the P6a blockMatrix transpose source (<1e-12);
+  E1 path (triton, spin-local H0 + central OPE + tensor OPE + S-D
+  contact): E0 60.677795, E1 3.900978, E2 -18.069435 MeV, split central
+  -0.012454, OPE tensor -20.203287, SD -0.062042, 2 x cross 2.208349
+  MeV, central-tensor cross terms zero by L selection, spectral sum =
+  projected solve, tensor-only and combined solves match the split;
+  direct W2 expectation 1.950489 MeV (= 0.5 E1) and W1 on psi1 (41
+  provider calls, central slice equals applyBlock); CG on toys (2
+  iterations, Ritz gap 2, iteration-cap and negative-curvature
+  rejection, symmetry-zero zero iterations), on the A=3,4 benchmarks
+  (4 iterations, E2 matches dense, loose tolerance respects the eta/gap
+  bound) and the E1 path (11 iterations, 8 loose, |dE2| 5.6e-12 <=
+  1.2e-5); the tracked +/-lambda state stays in block 0 (weight > 0.99);
+  A=4 4-shape response (dim 216, response 215): dense 44 ms vs CG 13 ms
+  (8 iterations), E2 -38.760622 MeV.
+
 ### Radii
 
 - \(r_{\rm pp}\): proton coordinates relative to the CM
@@ -342,7 +397,7 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 | `inc/gausscode/Basis.h` | widths/directions arrays, particles/dim/shapes |
 | `inc/gausscode/Angular.h`, `src/Angular.cpp` | pair channels `(l,s,j,t)`, validation, CG/recoupling |
 | `inc/gausscode/Sector.h`, `src/Sector.cpp` | total `J/parity/T` sectors and explicit spin-isospin bases |
-| `inc/gausscode/Blocks.h`, `src/Blocks.cpp` | rectangular `block`/`apply` retained-space API |
+| `inc/gausscode/Blocks.h`, `src/Blocks.cpp` | rectangular `block`/`apply` retained-space API, `transposedPrimitiveApply` |
 | `inc/gausscode/Interaction.h`, `src/Interaction.cpp` | force defaults/overrides, `ForceTerm`, `nn`/`nnTable` |
 | `inc/gausscode/Symmetry.h`, `src/Symmetry.cpp` | spatial weights, permutation transforms, ket lists/valence reduction |
 | `inc/gausscode/Internal.h`, `src/Internal.cpp` | spin/isospin algebra and permutation actions |
@@ -360,7 +415,7 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 | `inc/gausscode/Cluster.h`, `src/Cluster.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster sector partners |
 | `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, retained sector states, spin-isospin blocks, rectangular L=0<->L=2 transition |
 | `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
-| `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a perturbation core: response reduction, dependent-direction removal, dense retained solve, diagnostics, +/-lambda model |
+| `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
@@ -433,7 +488,7 @@ theory note; the native solver replays their frozen arrays.
 | Explicit A=3,4 S,T sectors (L=0/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
 | Pair spin rank-2 tensors / all-M spin-isospin spaces (P5-3a) | `Sector.*`, `ExplicitSpin.*` | `TestSpinTensor` |
 | L=0<->L=2 spin rank-2 tensor transitions (P5-3b) | `ExplicitTensor.*`, `ExplicitSpin.*` | `TestExplicitTensor` |
-| Perturbation theory engine (P6a) | `Perturbation.*`, `ExplicitSpin.*` | `TestPerturbation` |
+| Perturbation theory engine (P6a/P6b) | `Perturbation.*`, `Blocks.*`, `ExplicitSpin.*` | `TestPerturbation`, `TestBlocks` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -553,6 +608,11 @@ protocol and test-by-test coverage are in `testing.md`.
   audit fixes: response-ket normalization before the reduction (scaling
   invariance), nested-space partial sums, actual forbidden source,
   generalized response-range check, wording.
+- P6b: source providers (`SourceTerm`, `buildSources`, `SourceCache`
+  with state fingerprint, call counting), `transposedPrimitiveApply`,
+  conjugate-gradient solve vs dense with the eta/gap bound, grouped
+  source split, `trackedBlock` and the E1/W2/W1-on-psi1 path;
+  `TestPerturbation` extensions (see the P6b section for numbers).
 - P5-2: many-body L=0 matrix elements in the explicit (S,T) sectors
   (`ExplicitMomentum.h/.cpp`, [eq:sector-momentum],
   [eq:singlet-pair-weights]); `TestExplicitMomentum` (A=2 reduction to
@@ -624,3 +684,9 @@ reduction are described in `kernels.md`.
     algebra, the +/-lambda model carries the reference couplings (the
     response-response blocks of W1 enter at O(lambda^3)), and the
     operator inventory/ordering prescription (O33) is the P6c gate.
+13. P6b: sources follow the Blocks ket-to-bra convention
+    (`transposedPrimitiveApply` for the reverse orientation) and are
+    cached by caller registry ID plus a state/space fingerprint; CG
+    solves the whitened operator and reports the smallest Krylov Ritz
+    value as an upper gap estimate; explicit-sector X/R widths convert
+    to physical `B / R^2` for momentum-space pair operators.

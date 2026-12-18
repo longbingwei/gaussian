@@ -1,10 +1,13 @@
 #ifndef GAUSSCODE_PERTURBATION_H
 #define GAUSSCODE_PERTURBATION_H
 
+#include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "Blocks.h"
 #include "MetricMap.h"
 
 namespace gausscode {
@@ -90,12 +93,91 @@ struct PerturbationSource {
   std::vector<double> values;
 };
 
+// One operator piece for the source builder (plan sec. 8 P6b): op maps
+// ket-block primitive coefficients to bra-block primitive matrix elements
+// (the Blocks convention; use transposedPrimitiveApply for the reverse
+// orientation). The source on the bra block is C_bra^T op(C_ket z_ket).
+// Pieces with the same name are summed across blocks and operators, so a
+// source can collect all channels of a total operator.
+struct SourceTerm {
+  std::string name;
+  int braBlock{0};
+  int ketBlock{0};
+  PrimitiveApply op;
+};
+
+// In-memory cache of built sources for fixed states and parameters.
+// Keys combine the caller's registry string (basis, state, regulator and
+// quadrature IDs) with the source name; every entry stores a fingerprint
+// of the state vector and space layout, and reusing a key for a different
+// state throws std::invalid_argument.
+class SourceCache {
+ public:
+  // Returns the cached vector or nullptr when the key is absent; throws
+  // when the key exists but the state fingerprint differs.
+  const std::vector<double> *find(const std::string &key,
+                                  std::uint64_t stateHash) const;
+  void store(const std::string &key, std::uint64_t stateHash,
+             std::vector<double> values);
+  void clear();
+  int size() const;
+
+ private:
+  struct Entry {
+    std::uint64_t stateHash{0};
+    std::vector<double> values;
+  };
+  std::map<std::string, Entry> entries_;
+};
+
+// Result of buildSources: one embedded source vector per distinct term
+// name (in order of first appearance), the number of PrimitiveApply calls
+// performed (zero for fully cached builds) and the number of cache hits.
+struct SourceSet {
+  std::vector<PerturbationSource> sources;
+  long long evaluations{0};
+  int cacheHits{0};
+};
+
+// Build the retained source vectors W_k |state> in the enlarged space for
+// every source term: state is an embedded vector in the RetainedSpace
+// coordinates; each term contributes C_bra^T op(C_ket z_ket) embedded on
+// its bra block, and terms sharing a name are summed. A term whose ket
+// slice vanishes is skipped without calling op. cacheKey identifies the
+// basis, state, regulator and quadrature settings in the caller's
+// registry; with a cache, complete names are returned from it without
+// provider calls. state may be the reference (E1, direct W2 expectation)
+// or a corrected state such as psi1.
+SourceSet buildSources(const RetainedSpace &space,
+                       const std::vector<double> &state,
+                       const std::vector<SourceTerm> &terms,
+                       const std::string &cacheKey = {},
+                       SourceCache *cache = nullptr);
+
+// Block whose retained coordinates carry the largest weight of a state
+// vector (for tracking the state as lambda varies; ties resolve to the
+// lowest block index). Returns the block index; blockWeight optionally
+// receives that block's squared norm.
+int trackedBlock(const RetainedSpace &space, const std::vector<double> &state,
+                 double *blockWeight = nullptr);
+
+// Reduced response solve: the dense reference diagonalizes the whitened
+// operator C_Q^T A_Q C_Q; conjugate gradients applies it through R, H0
+// and C_Q without forming A_Q or A' (the final Krylov tridiagonal yields
+// the smallest Ritz value reported as minGap, an upper estimate of the
+// true gap, and non-positive curvature met in the Krylov subspace is
+// rejected).
+enum class PerturbationSolver { Dense, ConjugateGradient };
+
 struct PerturbationOptions {
   double overlapTolerance{1e-8};      // dependent N_Q directions
   double stationarityTolerance{1e-8}; // relative reference residual
   double zeroTolerance{1e-10};  // source norm zero scale (relative to max(1,
                                 // ||W1|0>||)) and relative curvature scale
   bool requireStationary{true}; // throw on a nonstationary reference
+  PerturbationSolver solver{PerturbationSolver::Dense};
+  double cgTolerance{1e-12}; // relative whitened residual target
+  int cgMaxIterations{0};    // 0 = automatic (4 * response dimension + 32)
 };
 
 // Second-order result. E0, E1, the direct W2 term and the iterated W1 term
@@ -122,19 +204,37 @@ struct PerturbationResult {
   std::vector<double> psi1;         // dim: Q R x
   double referenceSubtraction{0.0}; // d^T x
 
-  double solveResidual{0.0};     // whitened residual relative to ||C_Q^T s||
-  double minGap{0.0};            // smallest eigenvalue of C_Q^T A_Q C_Q (MeV)
-  double sourceNorm2{0.0};       // ||Q W1 |0>||^2
-  double capturedNorm2{0.0};     // ||C_Q^T s||^2 (source weight in span(QR))
-  double missedNorm2{0.0};       // sourceNorm2 - capturedNorm2 (>= 0)
-  bool symmetryZero{false};      // Q W1 |0> vanishes in the retained space
-  bool insufficientBasis{false}; // source weight, but no retained response
-                                 // direction captures it
+  double solveResidual{0.0};      // whitened residual relative to ||C_Q^T s||
+  double minGap{0.0};             // smallest eigenvalue of C_Q^T A_Q C_Q (MeV);
+                                  // for CG the smallest Ritz value (estimate)
+  int iterations{0};              // CG iterations (0 for the dense solve)
+  double solutionErrorBound{0.0}; // eta / minGap: ||y - y*|| bound with the
+                                  // dense gap; an estimate with a CG Ritz gap
+  double sourceNorm2{0.0};        // ||Q W1 |0>||^2
+  double capturedNorm2{0.0};      // ||C_Q^T s||^2 (source weight in span(QR))
+  double missedNorm2{0.0};        // sourceNorm2 - capturedNorm2 (>= 0)
+  bool symmetryZero{false};       // Q W1 |0> vanishes in the retained space
+  bool insufficientBasis{false};  // source weight, but no retained response
+                                  // direction captures it
 
   std::vector<std::string> sourceNames;
   std::vector<double> e1Split;     // <0|W_k|0>, length sources
   std::vector<double> sourceSplit; // nsrc x nsrc, T_ab = s_a^T x_b
 };
+
+// Group-level source split: groups[k] is the group label of source k
+// (length result.sourceNames). values holds the sums
+// T_group(A,B) = sum_{a in A, b in B} T_ab over the unique groups in
+// order of first appearance, row-major; the off-diagonal pair appears in
+// both (A,B) and (B,A). total is the sum of all entries (= E2,iter).
+struct GroupedSplit {
+  std::vector<std::string> groups;
+  std::vector<double> values;
+  double total{0.0};
+};
+
+GroupedSplit aggregateSourceSplit(const PerturbationResult &result,
+                                  const std::vector<std::string> &groups);
 
 // Second-order solve in the orthonormal retained coordinates of the
 // enlarged space: h0 (dim x dim symmetric, row-major, MeV), unit reference

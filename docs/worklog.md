@@ -1,3 +1,63 @@
+# 2026-12-19: P6b sources and conjugate-gradient solver (R36)
+
+- `Blocks`: `transposedPrimitiveApply(op, rows, cols)` builds the reverse
+  primitive action from cols unit-vector applications (used to feed a
+  transition stored as L=0<-L=2 into the source builder's ket->bra
+  convention).
+- `Perturbation`:
+  - `SourceTerm {name, braBlock, ketBlock, op}` and
+    `buildSources(space, state, terms, cacheKey, cache)`: slices `state`
+    (reference or psi1) per ket block, applies the Blocks-convention op
+    through the metric maps (`C_bra^T op(C_ket z_ket)`), aggregates terms
+    with the same name, skips vanishing ket slices, embeds into the
+    enlarged space, counts provider evaluations and cache hits.
+  - `SourceCache`: entries keyed by caller registry string (basis,
+    state, regulator, quadrature IDs) + name, validated by an FNV-1a
+    fingerprint of the state vector and space layout; mismatched key
+    reuse throws.
+  - `PerturbationOptions.solver {Dense, ConjugateGradient}` (cgTolerance
+    1e-12, cgMaxIterations 0 = 4 mr + 32). CG applies the whitened
+    operator C_Q^T A_Q C_Q through R, H0 and C_Q via an on-the-fly
+    `applyAq` (dense path refactored onto the same helper, results
+    unchanged), rejects p^T A' p <= 0, and reports iterations, the true
+    whitened residual, `minGap` (smallest Ritz value of the final Krylov
+    tridiagonal, an upper estimate of the true gap) and
+    `solutionErrorBound = eta / minGap`.
+  - `aggregateSourceSplit(result, groups)` group-level T_ab sums and
+    `trackedBlock(space, state, blockWeight)`.
+- Conventions: explicit-sector matrices use X/R widths B; momentum-space
+  pair operators take physical widths B/R^2; checked that the
+  normalized-primitive overlap matrices agree to <1e-12.
+- `TestPerturbation` extensions (~1.9 s):
+  - CG on toys (2 iterations, Ritz gap 2, iteration-cap and negative
+    curvature rejection, symmetry-zero zero iterations) and on the A=3,4
+    benchmarks (4 iterations, E2 matches dense, loose tolerance obeys
+    the eta/gap bound, Ritz gap >= dense gap); E1 path CG 11 iterations
+    (8 loose), |dE2| 5.6e-12 <= bound 1.2e-5.
+  - Provider/cache: 41 evaluations (1 central + 2 x 20 tensor channels),
+    3 cache hits (0 evaluations), miss on a different registry key,
+    refusal of a key/state mismatch; transposed tensor provider equals
+    the P6a blockMatrix transpose source (<1e-12).
+  - E1 path on the triton (spin-local H0 + central OPE via
+    ExplicitMomentum + tensor OPE + S-D contact): E0 60.677795, E1
+    3.900978, E2 -18.069435 MeV; split central -0.012454, tensor_ope
+    -20.203287, tensor_sd -0.062042, 2 x cross 2.208349 MeV;
+    central-tensor cross terms zero by L selection; spectral sum =
+    projected solve = separate tensor-only and combined solves; direct
+    W2 expectation 1.950489 MeV (= 0.5 E1); W1 on psi1 (41 provider
+    calls, central slice equals applyBlock); tracked +/-lambda state
+    stays in block 0 (weight > 0.99).
+  - A=4 4-shape response (dim 216, response 215): dense ~44 ms vs CG
+    ~13 ms (8 iterations), E2 -38.760622 MeV.
+- Docs: solver.md P6b subsection/module/whence rows/validation/decision
+  13/timing; testing.md TestPerturbation + timing row (26 tests, ~57 s);
+  README; open-items (O22 P6b done, O34 note, R36); worklog; plan. No
+  note change (no PDF rebuild).
+- Gates: default CTest 26/26 (57.0 s, TestPerturbation 1.88 s), heavy
+  passed (124.2 s), legacy 23/23 (39.7 s), check_examples OK (47.9 s),
+  GCC/OpenMP-off build + TestPerturbation/TestBlocks pass, clang-format
+  clean, git diff --check clean. Changes left unstaged on HEAD 9108654.
+
 # 2026-12-19: Audit R34 follow-up and perturbation theory in the note (R35)
 
 - Audit R34 (commit de1267a, read-only): no high-severity defects; two

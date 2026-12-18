@@ -81,6 +81,40 @@ std::vector<double> applyBlockMatrix(const BlockMatrix &block,
   return out;
 }
 
+PrimitiveApply transposedPrimitiveApply(const PrimitiveApply &op, int rows,
+                                        int cols) {
+  if (!op)
+    throw std::invalid_argument("block: missing primitive operator");
+  if (rows < 1 || cols < 1)
+    throw std::invalid_argument("block: invalid primitive dimensions");
+  // M(row, col) = op(e_col)[row]; the returned action maps a vector of
+  // length rows to the dual vector of length cols (M^T c).
+  std::vector<double> M((size_t)rows * cols, 0.0);
+  for (int c = 0; c < cols; ++c) {
+    std::vector<double> unit((size_t)cols, 0.0);
+    unit[(size_t)c] = 1.0;
+    const std::vector<double> colv = op(unit);
+    if ((int)colv.size() != rows)
+      throw std::invalid_argument("block: primitive output size mismatch");
+    for (int r = 0; r < rows; ++r)
+      M[(size_t)r * cols + c] = colv[(size_t)r];
+  }
+  return [M = std::move(M), rows, cols](const std::vector<double> &c) {
+    if ((int)c.size() != rows)
+      throw std::invalid_argument(
+          "block: transposed primitive coefficient size mismatch");
+    std::vector<double> out((size_t)cols, 0.0);
+    for (int r = 0; r < rows; ++r) {
+      const double cr = c[(size_t)r];
+      if (cr == 0.0)
+        continue;
+      for (int col = 0; col < cols; ++col)
+        out[(size_t)col] += M[(size_t)r * cols + col] * cr;
+    }
+    return out;
+  };
+}
+
 BlockMatrix transposeBlock(const BlockMatrix &block) {
   if (block.rows < 0 || block.cols < 0 ||
       (int)block.data.size() != block.rows * block.cols)

@@ -1,13 +1,16 @@
-// P6a perturbation-theory core (plan sec. 8, CG_FewBody
+// P6a/P6b perturbation-theory core (plan sec. 8, CG_FewBody
 // [eq:cg-perturbation], [eq:response-reduction], [eq:response-solve],
 // [eq:pt-finite-difference]): the four plan test vectors in orthonormal
 // and nonorthogonally transformed bases, finite-difference checks,
-// response-space edge cases, the analytic A=2 3S1-3D1 perturbation and the
-// first benchmark on explicit A=3,4 sectors with the P5 tensor operator.
+// response-space edge cases, the analytic A=2 3S1-3D1 perturbation, the
+// first benchmark on explicit A=3,4 sectors with the P5 tensor operator,
+// and the P6b source providers, cache, pi/SD split, E1 path and
+// conjugate-gradient solver.
 #include "TestHarness.h"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -18,6 +21,7 @@
 #include "gausscode/Blocks.h"
 #include "gausscode/DWave.h"
 #include "gausscode/EftOperators.h"
+#include "gausscode/ExplicitMomentum.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/ExplicitTensor.h"
 #include "gausscode/MetricMap.h"
@@ -349,6 +353,41 @@ BenchmarkCheck checkTensorBenchmark(const char *name, const TensorBenchmark &bm,
   CHECK(err2 < 5e-3 * std::fabs(full.e2Iter) + 1e-8);
   CHECK(err2 < 0.5 * err1 + 1e-9);
   CHECK(ov1 > 0.99 && ov2 > 0.99);
+  // Tracked state block: the +/-lambda ground state remains in the
+  // reference block.
+  double trackedWeight = 0.0;
+  CHECK(trackedBlock(bm.space, psi1, &trackedWeight) == 0);
+  CHECK(trackedWeight > 0.99);
+  CHECK(trackedBlock(bm.space, bm.refVec) == 0);
+
+  // P6b: conjugate gradients reproduce the dense solve; at a loose
+  // tolerance the E2 difference respects the eta/gap bound.
+  PerturbationOptions cgOpts;
+  cgOpts.solver = PerturbationSolver::ConjugateGradient;
+  const PerturbationResult cg =
+      perturbSecondOrder(bm.space.h0, dim, bm.refVec, bm.sources, respFull,
+                         mFull, std::nullopt, cgOpts);
+  CHECK(cg.iterations > 0 && cg.iterations <= 4 * mFull + 32);
+  CHECK(cg.solveResidual <= 1e-10);
+  CHECK_CLOSE(cg.e2Iter, full.e2Iter,
+              1e-8 * std::max(1.0, std::fabs(full.e2Iter)));
+  CHECK(cg.minGap > 0.0);
+  // The smallest Ritz value of the Krylov subspace is an upper estimate of
+  // the true minimum gap.
+  CHECK(cg.minGap >= full.minGap * (1.0 - 1e-6) - 1e-9);
+  CHECK(cg.solutionErrorBound > 0.0);
+  PerturbationOptions loose = cgOpts;
+  loose.cgTolerance = 1e-6;
+  const PerturbationResult cgl =
+      perturbSecondOrder(bm.space.h0, dim, bm.refVec, bm.sources, respFull,
+                         mFull, std::nullopt, loose);
+  CHECK(cgl.iterations <= cg.iterations);
+  const double etaBound = full.capturedNorm2 * cgl.solveResidual / full.minGap;
+  CHECK(std::fabs(cgl.e2Iter - full.e2Iter) <= etaBound * (1.0 + 1e-6) + 1e-12);
+  std::printf("    CG: %d iterations (dense gap %.6f, Ritz %.6f MeV), loose "
+              "%d iterations, |dE2| %.2e <= bound %.2e\n",
+              cg.iterations, full.minGap, cg.minGap, cgl.iterations,
+              std::fabs(cgl.e2Iter - full.e2Iter), etaBound);
 
   // Independent response spaces: truncating each L=2 channel to its lowest
   // keep eigenvectors gives a Galerkin estimate, monotone toward the full
@@ -673,6 +712,61 @@ int main() {
     CHECK_CLOSE(model, energy(0.02), 1e-12);
     std::printf("  finite differences: best |E1| %.2e, best |E2 err| %.2e\n",
                 bestE1, bestE2);
+
+    // P6b: conjugate gradients on the toy vector, iteration cap, negative
+    // curvature and symmetry-zero source.
+    PerturbationOptions cgOpts;
+    cgOpts.solver = PerturbationSolver::ConjugateGradient;
+    const std::vector<double> respToy = {0.0, 0.0, 1.0, 0.0, 0.0, 1.0};
+    const PerturbationResult rcg =
+        perturbSecondOrder(diag3(0.0, 2.0, 4.0), 3, {1.0, 0.0, 0.0}, {src1},
+                           respToy, 2, 0.25, cgOpts);
+    CHECK(rcg.iterations == 2);
+    CHECK_CLOSE(rcg.e2Iter, -1.5, 1e-10);
+    CHECK_CLOSE(rcg.e2, -1.25, 1e-10);
+    CHECK(rcg.solveResidual < 1e-10);
+    CHECK_CLOSE(rcg.minGap, 2.0, 1e-8);
+    CHECK(rcg.solutionErrorBound >= 0.0 && rcg.solutionErrorBound < 1e-10);
+    PerturbationOptions cgOne = cgOpts;
+    cgOne.cgMaxIterations = 1;
+    cgOne.cgTolerance = 1e-14;
+    threw = false;
+    try {
+      (void)perturbSecondOrder(diag3(0.0, 2.0, 4.0), 3, {1.0, 0.0, 0.0}, {src1},
+                               respToy, 2, 0.25, cgOne);
+    } catch (const std::runtime_error &) {
+      threw = true;
+    }
+    CHECK(threw);
+    threw = false;
+    try {
+      (void)perturbSecondOrder(
+          diag3(0.0, 2.0, 4.0), 3, {0.0, 1.0, 0.0}, {{"W1", {1.0, 1.0, 0.2}}},
+          {1.0, 0.0, 0.0, 0.0, 0.0, 1.0}, 2, std::nullopt, cgOpts);
+    } catch (const std::runtime_error &) {
+      threw = true;
+    }
+    CHECK(threw);
+    {
+      const PerturbationSource src0{"W0", {3.0, 0.0, 0.0}};
+      const PerturbationResult rzc =
+          perturbSecondOrder(diag3(0.0, 2.0, 4.0), 3, {1.0, 0.0, 0.0}, {src0},
+                             respToy, 2, std::nullopt, cgOpts);
+      CHECK(rzc.symmetryZero && rzc.iterations == 0);
+      CHECK(rzc.solveResidual == 0.0 && rzc.e2Iter == 0.0);
+    }
+    // transposedPrimitiveApply: reverse-adjoint primitive action.
+    {
+      const PrimitiveApply m = [](const std::vector<double> &c) {
+        return std::vector<double>{c[0] + 2.0 * c[1],
+                                   3.0 * c[0] + 4.0 * c[1] + 5.0 * c[2]};
+      };
+      const PrimitiveApply mt = transposedPrimitiveApply(m, 2, 3);
+      const std::vector<double> y = mt({1.0, 2.0});
+      CHECK_CLOSE(y[0], 7.0, 1e-12);
+      CHECK_CLOSE(y[1], 10.0, 1e-12);
+      CHECK_CLOSE(y[2], 10.0, 1e-12);
+    }
 
     // Congruence transformation: N = B^T B, operators B^T M B, vectors B^-1
     // v; the generalized entry must give identical energies.
@@ -1002,6 +1096,363 @@ int main() {
     CHECK(alpICheck.full.e0 != alpCheck.full.e0);
     std::printf("  interacting H0: triton E2 %.6f MeV, alpha E2 %.6f MeV\n",
                 triICheck.full.e2Iter, alpICheck.full.e2Iter);
+  }
+  // 6. P6b: source providers, cache, instrumentation, pi/SD split, E1 path
+  //    and conjugate-gradient diagnostics.
+  {
+    const double trap = 20.0, tol = 1e-8;
+    const PhysConst pc;
+    const EftRegulator reg{600.0, 2, 197.3269804};
+    const RadialGrid grid = glTailGrid(16, 8, reg.lambdaFm());
+    const NNTable ope =
+        eftOpeTable(grid, EftOpeConstants{}, reg, EftOpePart::Tensor, 12);
+    const NNTable opeCentral =
+        eftOpeTable(grid, EftOpeConstants{}, reg, EftOpePart::Central, 12);
+    EftContactCoefficients cc;
+    cc.c2sdMevFm5 = 0.5;
+    const NNTable contact = eftContactTable(grid, cc, reg);
+    const Interaction spinLocal = defaultInteraction("spin-local");
+    const std::vector<std::vector<double>> W3 = {{1.1, 0.4, 0.4, 0.9},
+                                                 {0.7, -0.25, -0.25, 1.3}};
+    const Basis tri0 = makeBasis(3, W3, {0, 0, 0, 0});
+    const Basis tri2 = makeBasis(3, W3, {1.0, 0.0, 0.6, 0.8});
+    const int twoS = 1, twoT = 1;
+    // Explicit-sector matrices use X/R widths B; the momentum-space pair
+    // operators take physical widths B/R^2. Normalized-primitive overlaps
+    // are scale invariant, so both bases give the same retained map.
+    const double R = spinLocal.rangeFm;
+    std::vector<std::vector<double>> W3phys = W3;
+    for (auto &w : W3phys)
+      for (double &v : w)
+        v /= (R * R);
+    const Basis tri0Phys = makeBasis(3, W3phys, {0, 0, 0, 0});
+    const ExplicitSectorMatrices mXR =
+        buildExplicitSectorMatrices(3, tri0, twoS, twoT, 0);
+    const ExplicitSectorMatrices mPhys =
+        buildExplicitSectorMatrices(3, tri0Phys, twoS, twoT, 0);
+    double ovDiff = 0.0;
+    for (size_t k = 0; k < mXR.overlap.size(); ++k)
+      ovDiff = std::max(ovDiff, std::fabs(mXR.overlap[k] - mPhys.overlap[k]));
+    CHECK(ovDiff < 1e-12);
+
+    const ExplicitSectorStates refStates =
+        explicitSectorStates(3, tri0, spinLocal, twoS, twoT, trap, tol, pc, 0);
+    const ExplicitSectorStates ketStates =
+        explicitSectorStates(3, tri2, spinLocal, 3, twoT, trap, tol, pc, 2);
+    std::vector<RetainedBlock> blocks;
+    RetainedBlock refBlock;
+    refBlock.label = "L=0";
+    refBlock.map = refStates.map;
+    refBlock.h0 = refStates.h0;
+    blocks.push_back(refBlock);
+    const SpinIsospinSpace braSpace = spinIsospinSpace(3, twoS, twoT);
+    const ExplicitTensorKernel kOpe =
+        buildExplicitTensorKernel(3, tri0, tri2, ope,
+                                  {{&ope.sd, 0, 2, 1, 1, 0, 1.0, &ope},
+                                   {&ope.ds, 2, 0, 1, 1, 0, 1.0, &ope},
+                                   {&ope.d3d1, 2, 2, 1, 1, 0, 1.0, &ope}});
+    const ExplicitTensorKernel kSd = buildExplicitTensorKernel(
+        3, tri0, tri2, contact,
+        {{&contact.sd, 0, 2, 1, 1, 0, 1.0, &contact},
+         {&contact.ds, 2, 0, 1, 1, 0, 1.0, &contact}});
+    std::vector<SourceTerm> terms;
+    const PrimitiveApply centralOp =
+        explicitPairApply(3, tri0Phys, braSpace, opeCentral,
+                          {{&opeCentral.s1s0, 0, 0, 1, 1.0, &opeCentral},
+                           {&opeCentral.s3s1, 0, 1, 0, 1.0, &opeCentral}});
+    terms.push_back({"central", 0, 0, centralOp});
+    const int rowsL0 = braSpace.dim * tri0.shapes;
+    int channelCount = 0;
+    for (int twoMSp = -3; twoMSp <= 3; twoMSp += 2) {
+      const SpinIsospinSpace ketSpace =
+          spinIsospinSpace(3, 3, twoT, twoMSp, twoT);
+      const int colsL2 = ketSpace.dim * tri2.shapes;
+      for (int c = 0; c < 5; ++c) {
+        RetainedBlock blk;
+        blk.label = "L=2,S'=3/2,M'=" + std::to_string(twoMSp) +
+                    "/2,c=" + std::to_string(c);
+        blk.map = ketStates.map;
+        blk.h0 = ketStates.h0;
+        blocks.push_back(blk);
+        const int b = (int)blocks.size() - 1;
+        const PrimitiveApply aOpe =
+            explicitTensorApply(kOpe, tri0, braSpace, tri2, ketSpace, c);
+        const PrimitiveApply aSd =
+            explicitTensorApply(kSd, tri0, braSpace, tri2, ketSpace, c);
+        terms.push_back({"tensor_ope", b, 0,
+                         transposedPrimitiveApply(aOpe, rowsL0, colsL2)});
+        terms.push_back(
+            {"tensor_sd", b, 0, transposedPrimitiveApply(aSd, rowsL0, colsL2)});
+        ++channelCount;
+      }
+    }
+    const RetainedSpace space = directSumRetained(blocks);
+    const int dim = space.dim;
+    const std::vector<double> refVec = space.embed(0, refStates.vectors[0]);
+
+    // Providers: one call per (term, nonzero ket slice); names aggregate.
+    SourceCache cache;
+    const std::string key = "triton|spinlocal|ope600|central+tensor";
+    const SourceSet s1 = buildSources(space, refVec, terms, key, &cache);
+    CHECK((int)s1.sources.size() == 3);
+    CHECK(s1.sources[0].name == "central");
+    CHECK(s1.sources[1].name == "tensor_ope");
+    CHECK(s1.sources[2].name == "tensor_sd");
+    CHECK(s1.evaluations == 1 + 2 * channelCount);
+    CHECK(s1.cacheHits == 0 && cache.size() == 3);
+    const SourceSet s1hit = buildSources(space, refVec, terms, key, &cache);
+    CHECK(s1hit.evaluations == 0 && s1hit.cacheHits == 3);
+    const SourceSet s1miss = buildSources(
+        space, refVec, terms, "triton|spinlocal|ope600|q16", &cache);
+    CHECK(s1miss.evaluations == 1 + 2 * channelCount && s1miss.cacheHits == 0);
+    bool threw = false;
+    try {
+      (void)buildSources(space, space.embed(0, refStates.vectors[1]), terms,
+                         key, &cache);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    // The transposed tensor provider equals the P6a blockMatrix transpose
+    // source on the first channel block.
+    {
+      const SpinIsospinSpace ketSpace = spinIsospinSpace(3, 3, twoT, -3, twoT);
+      const PrimitiveApply aOpe =
+          explicitTensorApply(kOpe, tri0, braSpace, tri2, ketSpace, 0);
+      const BlockMatrix block = blockMatrix(refBlock.map, ketStates.map, aOpe);
+      double diff = 0.0;
+      for (int n = 0; n < block.cols; ++n) {
+        double acc = 0.0;
+        for (int a = 0; a < block.rows; ++a)
+          acc += block.at(a, n) * refStates.vectors[0][(size_t)a];
+        const double got = s1.sources[1].values[(size_t)(space.offsets[1] + n)];
+        diff = std::max(diff, std::fabs(acc - got));
+      }
+      CHECK(diff < 1e-12);
+    }
+
+    // Solve in the full retained orthogonal complement (L=0 excited states
+    // and all L=2 channels).
+    const RetainedEigenSystem eig = retainedEigenSystem(space.h0, dim);
+    double refOv = 0.0;
+    for (int i = 0; i < dim; ++i)
+      refOv += eig.vectors[0][(size_t)i] * refVec[(size_t)i];
+    CHECK(std::fabs(std::fabs(refOv) - 1.0) < 1e-10);
+    std::vector<double> resp((size_t)dim * (dim - 1), 0.0);
+    for (int k = 1; k < dim; ++k)
+      for (int i = 0; i < dim; ++i)
+        resp[(size_t)i * (dim - 1) + (size_t)(k - 1)] =
+            eig.vectors[(size_t)k][(size_t)i];
+    const PerturbationOptions opts;
+    const PerturbationResult dense = perturbSecondOrder(
+        space.h0, dim, refVec, s1.sources, resp, dim - 1, std::nullopt, opts);
+    std::printf("  E1 path (triton, spin-local H0): E0 %.6f MeV, E1 %.6f MeV, "
+                "E2 %.6f MeV\n",
+                dense.e0, dense.e1, dense.e2Iter);
+    CHECK(dense.stationary && dense.referenceResidual < 1e-8);
+    CHECK(std::fabs(dense.e1) > 1e-3);
+    CHECK_CLOSE(dense.e1Split[0], dense.e1, 1e-12);
+    CHECK(std::fabs(dense.e1Split[1]) < 1e-12);
+    CHECK(std::fabs(dense.e1Split[2]) < 1e-12);
+    CHECK_CLOSE(dense.e1, dotv(refVec, s1.sources[0].values), 1e-12);
+    CHECK(dense.solveResidual < 1e-10);
+    // Spectral sum equals the projected solve; central-tensor cross terms
+    // vanish by L selection.
+    std::vector<double> combined((size_t)dim, 0.0);
+    for (const PerturbationSource &src : s1.sources)
+      for (int i = 0; i < dim; ++i)
+        combined[(size_t)i] += src.values[(size_t)i];
+    double spectral = 0.0;
+    for (int k = 1; k < dim; ++k) {
+      const double amp = dotv(eig.vectors[(size_t)k], combined);
+      spectral += amp * amp / (dense.e0 - eig.values[(size_t)k]);
+    }
+    CHECK_CLOSE(dense.e2Iter, spectral,
+                1e-8 * std::max(1.0, std::fabs(spectral)));
+    const int nsrc = (int)s1.sources.size();
+    double splitMax = 0.0;
+    for (double v : dense.sourceSplit)
+      splitMax = std::max(splitMax, std::fabs(v));
+    CHECK(splitMax > 0.0);
+    for (int k = 1; k < nsrc; ++k) {
+      CHECK(std::fabs(dense.sourceSplit[(size_t)0 * nsrc + k]) <
+            1e-10 * splitMax);
+      CHECK(std::fabs(dense.sourceSplit[(size_t)k * nsrc + 0]) <
+            1e-10 * splitMax);
+    }
+    for (int a = 0; a < nsrc; ++a)
+      for (int b = 0; b < nsrc; ++b)
+        CHECK_CLOSE(dense.sourceSplit[(size_t)a * nsrc + b],
+                    dense.sourceSplit[(size_t)b * nsrc + a], 1e-9 * splitMax);
+    // Grouped split: central (L=0) and tensor (L=2); off-diagonal zero.
+    const GroupedSplit grouped =
+        aggregateSourceSplit(dense, {"central", "tensor", "tensor"});
+    CHECK(grouped.groups.size() == 2);
+    CHECK_CLOSE(grouped.total, dense.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(dense.e2Iter)));
+    CHECK(std::fabs(grouped.values[1]) < 1e-10 * splitMax);
+    CHECK(std::fabs(grouped.values[2]) < 1e-10 * splitMax);
+    const double tOpe = dense.sourceSplit[(size_t)1 * nsrc + 1];
+    const double tSd = dense.sourceSplit[(size_t)2 * nsrc + 2];
+    const double tCross = dense.sourceSplit[(size_t)1 * nsrc + 2];
+    CHECK_CLOSE(grouped.values[3], tOpe + tSd + 2.0 * tCross, 1e-10);
+    // Separate solves equal the split: tensor-only and single combined
+    // source.
+    const PerturbationResult tensorOnly = perturbSecondOrder(
+        space.h0, dim, refVec, {s1.sources[1], s1.sources[2]}, resp, dim - 1,
+        std::nullopt, opts);
+    CHECK_CLOSE(tensorOnly.e2Iter, grouped.values[3],
+                1e-9 * std::max(1.0, std::fabs(grouped.values[3])));
+    CHECK(std::fabs(tensorOnly.e1) < 1e-12);
+    const PerturbationResult combinedRes =
+        perturbSecondOrder(space.h0, dim, refVec, {{"combined", combined}},
+                           resp, dim - 1, std::nullopt, opts);
+    CHECK_CLOSE(combinedRes.e2Iter, dense.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(dense.e2Iter)));
+    CHECK_CLOSE(combinedRes.e1, dense.e1, 1e-12);
+    std::printf("    split: central %.6f, tensor_ope %.6f, tensor_sd %.6f, "
+                "cross %.6f MeV\n",
+                grouped.values[0], tOpe, tSd, 2.0 * tCross);
+
+    // Conjugate gradients reproduce the dense solve; loose tolerance obeys
+    // the eta/gap bound; provider counts stay fixed across CG settings.
+    PerturbationOptions cgOpts;
+    cgOpts.solver = PerturbationSolver::ConjugateGradient;
+    const PerturbationResult cg = perturbSecondOrder(
+        space.h0, dim, refVec, s1.sources, resp, dim - 1, std::nullopt, cgOpts);
+    CHECK(cg.iterations > 0 && cg.iterations <= 4 * (dim - 1) + 32);
+    CHECK(cg.solveResidual <= 1e-10);
+    CHECK_CLOSE(cg.e2Iter, dense.e2Iter,
+                1e-8 * std::max(1.0, std::fabs(dense.e2Iter)));
+    CHECK(cg.minGap > 0.0);
+    CHECK(cg.minGap >= dense.minGap * (1.0 - 1e-6) - 1e-9);
+    PerturbationOptions loose = cgOpts;
+    loose.cgTolerance = 1e-6;
+    const PerturbationResult cgl = perturbSecondOrder(
+        space.h0, dim, refVec, s1.sources, resp, dim - 1, std::nullopt, loose);
+    CHECK(cgl.iterations <= cg.iterations);
+    const double etaBound =
+        dense.capturedNorm2 * cgl.solveResidual / dense.minGap;
+    CHECK(std::fabs(cgl.e2Iter - dense.e2Iter) <=
+          etaBound * (1.0 + 1e-6) + 1e-12);
+    std::printf("    CG: %d iterations (dense gap %.6f, Ritz %.6f MeV), loose "
+                "%d iterations, |dE2| %.2e <= bound %.2e\n",
+                cg.iterations, dense.minGap, cg.minGap, cgl.iterations,
+                std::fabs(cgl.e2Iter - dense.e2Iter), etaBound);
+    // Provider count fixed as the linear iteration count changes: sources
+    // are built once (and cached), the CG solves add no provider calls.
+    const SourceSet again = buildSources(space, refVec, terms, key, &cache);
+    CHECK(again.evaluations == 0 && again.cacheHits == 3);
+
+    // Direct W2 expectation via the same provider and W1 on psi1.
+    {
+      const SourceSet w2set = buildSources(
+          space, refVec, {{"W2", 0, 0, centralOp}}, "triton|w2-central");
+      const double e2d = dotv(refVec, w2set.sources[0].values);
+      CHECK(std::fabs(e2d - dense.e1) < 1e-12); // same central operator
+      const PerturbationResult withW2 = perturbSecondOrder(
+          space.h0, dim, refVec, s1.sources, resp, dim - 1, 0.5 * e2d, opts);
+      CHECK(withW2.hasW2);
+      CHECK_CLOSE(withW2.e2Direct, 0.5 * e2d, 1e-14);
+      CHECK_CLOSE(withW2.e2, dense.e2Iter + 0.5 * e2d, 1e-12);
+      CHECK_CLOSE(withW2.cumulative, withW2.e0 + withW2.e1 + withW2.e2, 1e-12);
+      const SourceSet onPsi =
+          buildSources(space, dense.psi1, terms, "triton|psi1");
+      CHECK(onPsi.evaluations == 1 + 2 * channelCount);
+      // <0|W1|psi1> = e2Iter from the combined source W1|0>.
+      CHECK_CLOSE(dotv(combined, dense.psi1), dense.e2Iter,
+                  1e-9 * std::max(1.0, std::fabs(dense.e2Iter)));
+      // Central source on the corrected state equals a direct applyBlock.
+      std::vector<double> psiSlice((size_t)refStates.rank, 0.0);
+      for (int i = 0; i < refStates.rank; ++i)
+        psiSlice[(size_t)i] = dense.psi1[(size_t)i];
+      const std::vector<double> direct =
+          applyBlock(refStates.map, refStates.map, centralOp, psiSlice);
+      double diff = 0.0;
+      for (int r = 0; r < refStates.rank; ++r)
+        diff = std::max(diff, std::fabs(direct[(size_t)r] -
+                                        onPsi.sources[0].values[(size_t)r]));
+      CHECK(diff < 1e-12);
+      double w0 = 0.0;
+      CHECK(trackedBlock(space, refVec, &w0) == 0);
+      CHECK_CLOSE(w0, 1.0, 1e-12);
+      std::printf("    W2 direct %.6f MeV, W1 on psi1: %lld provider calls\n",
+                  0.5 * e2d, (long long)onPsi.evaluations);
+    }
+
+    // Larger response space (4 shapes): dense vs CG timing print.
+    {
+      const std::vector<std::vector<double>> W4 = {
+          {0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8},
+          {0.6, -0.15, 0.05, -0.15, 1.3, 0.1, 0.05, 0.1, 1.0},
+          {1.5, 0.1, 0.1, 0.1, 0.7, -0.05, 0.1, -0.05, 0.9},
+          {0.5, 0.2, 0.2, 0.2, 1.6, 0.05, 0.2, 0.05, 0.7}};
+      const Basis b4 = makeBasis(4, W4, std::vector<double>(12, 0.0));
+      const Basis k4 =
+          makeBasis(4, W4, {1, 0, 0, 0, 1, 0, 0.6, 0.8, 0, 0.3, 0, 0.95});
+      const ExplicitSectorStates rb4 =
+          explicitSectorStates(4, b4, spinLocal, 0, 0, trap, tol, pc, 0);
+      const ExplicitSectorStates kb4 =
+          explicitSectorStates(4, k4, spinLocal, 4, 0, trap, tol, pc, 2);
+      const SpinIsospinSpace bra4 = spinIsospinSpace(4, 0, 0);
+      const ExplicitTensorKernel kern4 =
+          buildExplicitTensorKernel(4, b4, k4, ope,
+                                    {{&ope.sd, 0, 2, 1, 1, 0, 1.0, &ope},
+                                     {&ope.ds, 2, 0, 1, 1, 0, 1.0, &ope},
+                                     {&ope.d3d1, 2, 2, 1, 1, 0, 1.0, &ope}});
+      std::vector<RetainedBlock> b4blocks;
+      RetainedBlock r4;
+      r4.label = "L=0";
+      r4.map = rb4.map;
+      r4.h0 = rb4.h0;
+      b4blocks.push_back(r4);
+      std::vector<SourceTerm> t4;
+      const int rows4 = bra4.dim * b4.shapes;
+      for (int twoMSp = -4; twoMSp <= 4; twoMSp += 2) {
+        const SpinIsospinSpace ks = spinIsospinSpace(4, 4, 0, twoMSp, 0);
+        const int cols4 = ks.dim * k4.shapes;
+        for (int c = 0; c < 5; ++c) {
+          RetainedBlock blk;
+          blk.label = "L=2";
+          blk.map = kb4.map;
+          blk.h0 = kb4.h0;
+          b4blocks.push_back(blk);
+          const PrimitiveApply ap =
+              explicitTensorApply(kern4, b4, bra4, k4, ks, c);
+          t4.push_back({"tensor", (int)b4blocks.size() - 1, 0,
+                        transposedPrimitiveApply(ap, rows4, cols4)});
+        }
+      }
+      const RetainedSpace sp4 = directSumRetained(b4blocks);
+      const std::vector<double> ref4 = sp4.embed(0, rb4.vectors[0]);
+      const SourceSet s4 = buildSources(sp4, ref4, t4, "alpha4");
+      const RetainedEigenSystem e4 = retainedEigenSystem(sp4.h0, sp4.dim);
+      std::vector<double> resp4((size_t)sp4.dim * (sp4.dim - 1), 0.0);
+      for (int k = 1; k < sp4.dim; ++k)
+        for (int i = 0; i < sp4.dim; ++i)
+          resp4[(size_t)i * (sp4.dim - 1) + (size_t)(k - 1)] =
+              e4.vectors[(size_t)k][(size_t)i];
+      const auto t0 = std::chrono::steady_clock::now();
+      const PerturbationResult d4 =
+          perturbSecondOrder(sp4.h0, sp4.dim, ref4, s4.sources, resp4,
+                             sp4.dim - 1, std::nullopt, opts);
+      const auto t1 = std::chrono::steady_clock::now();
+      const PerturbationResult c4 =
+          perturbSecondOrder(sp4.h0, sp4.dim, ref4, s4.sources, resp4,
+                             sp4.dim - 1, std::nullopt, cgOpts);
+      const auto t2 = std::chrono::steady_clock::now();
+      const double denseMs =
+          std::chrono::duration<double, std::milli>(t1 - t0).count();
+      const double cgMs =
+          std::chrono::duration<double, std::milli>(t2 - t1).count();
+      CHECK(c4.solveResidual <= 1e-10);
+      CHECK_CLOSE(c4.e2Iter, d4.e2Iter,
+                  1e-8 * std::max(1.0, std::fabs(d4.e2Iter)));
+      std::printf("    A=4 4-shape response (dim %d, response %d): dense "
+                  "%.1f ms, CG %.1f ms (%d iterations), E2 %.6f MeV\n",
+                  sp4.dim, sp4.dim - 1, denseMs, cgMs, c4.iterations,
+                  d4.e2Iter);
+    }
   }
   return gausscode_test::finish("TestPerturbation");
 }

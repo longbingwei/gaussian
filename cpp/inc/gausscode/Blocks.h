@@ -47,6 +47,15 @@ std::vector<double> applyBlockMatrix(const BlockMatrix &block,
 // with bra and ket spaces exchanged and the transposed primitive action.
 BlockMatrix transposeBlock(const BlockMatrix &block);
 
+// Transposed primitive action: op maps ket primitive coefficients (length
+// cols) to bra matrix elements (length rows). Returns the action of the
+// transposed primitive matrix (bra coefficients of length rows to ket
+// dual vectors of length cols), formed by applying op to the cols unit
+// vectors. Used to feed the source builder's ket -> bra convention with a
+// transition operator stored in the opposite orientation.
+PrimitiveApply transposedPrimitiveApply(const PrimitiveApply &op, int rows,
+                                        int cols);
+
 } // namespace gausscode
 
 #endif

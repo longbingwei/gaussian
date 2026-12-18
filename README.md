@@ -43,7 +43,7 @@ Useful CMake options:
 - `-DPython3_EXECUTABLE=/path/to/python` selects the interpreter used
   for the legacy fixture generator.
 
-The default CTest set takes about 59 s; the heavy scan fixtures (A=6 at
+The default CTest set takes about 57 s; the heavy scan fixtures (A=6 at
 902/1102 shapes, default n-alpha) run under the CTest label `heavy`
 (~2.5 min). See [`docs/testing.md`](docs/testing.md) for the full test
 inventory, fixture protocol and validation notes.
@@ -147,7 +147,10 @@ response-space reduction of plan sec. 8 with dependent-direction removal,
 a dense projected solve, source cross-term diagnostics and the
 `+/-lambda` model used for finite-difference checks; `TestPerturbation`
 covers the plan test vectors and the first A=3,4 explicit-sector
-benchmarks.
+benchmarks. P6b adds Blocks-convention source providers with a
+state-fingerprinted cache (`buildSources`, `SourceCache`) and a
+conjugate-gradient solve (`PerturbationSolver::ConjugateGradient`) for
+the same whitened response system.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -94,6 +95,33 @@ void validateOptions(const PerturbationOptions &options) {
     throw std::invalid_argument("perturbation: invalid overlap tolerance");
   if (!(options.stationarityTolerance >= 0.0) || !(options.zeroTolerance > 0.0))
     throw std::invalid_argument("perturbation: invalid tolerances");
+  if (!(options.cgTolerance > 0.0 && options.cgTolerance < 1.0))
+    throw std::invalid_argument("perturbation: invalid CG tolerance");
+  if (options.cgMaxIterations < 0)
+    throw std::invalid_argument("perturbation: invalid CG iteration cap");
+}
+
+// FNV-1a fingerprint of the retained space layout and a state vector; used
+// to refuse a source-cache key reused for a different state.
+std::uint64_t stateFingerprint(const RetainedSpace &space,
+                               const std::vector<double> &state) {
+  std::uint64_t h = 1469598103934665603ULL;
+  auto mix = [&](std::uint64_t v) {
+    for (int k = 0; k < 8; ++k) {
+      h ^= (v >> (8 * k)) & 0xffULL;
+      h *= 1099511628211ULL;
+    }
+  };
+  mix((std::uint64_t)space.dim);
+  mix((std::uint64_t)space.blockCount);
+  for (int b = 0; b <= space.blockCount; ++b)
+    mix((std::uint64_t)space.offsets[(size_t)b]);
+  for (double x : state) {
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &x, sizeof(bits));
+    mix(bits);
+  }
+  return h;
 }
 
 } // namespace
@@ -172,6 +200,169 @@ double generalizedLowestEigenvalue(const std::vector<double> &overlap,
   std::vector<std::vector<double>> vectors;
   symmetricEigen(can.operators[0], can.map.rank, values, vectors);
   return values[0];
+}
+
+const std::vector<double> *SourceCache::find(const std::string &key,
+                                             std::uint64_t stateHash) const {
+  const auto it = entries_.find(key);
+  if (it == entries_.end())
+    return nullptr;
+  if (it->second.stateHash != stateHash)
+    throw std::invalid_argument(
+        "SourceCache: key reused for a different state vector");
+  return &it->second.values;
+}
+
+void SourceCache::store(const std::string &key, std::uint64_t stateHash,
+                        std::vector<double> values) {
+  const auto it = entries_.find(key);
+  if (it != entries_.end() && it->second.stateHash != stateHash)
+    throw std::invalid_argument(
+        "SourceCache: key reused for a different state vector");
+  entries_[key] = Entry{stateHash, std::move(values)};
+}
+
+void SourceCache::clear() { entries_.clear(); }
+
+int SourceCache::size() const { return (int)entries_.size(); }
+
+SourceSet buildSources(const RetainedSpace &space,
+                       const std::vector<double> &state,
+                       const std::vector<SourceTerm> &terms,
+                       const std::string &cacheKey, SourceCache *cache) {
+  if (space.dim < 1 || (int)state.size() != space.dim ||
+      (int)space.offsets.size() != space.blockCount + 1 ||
+      (int)space.maps.size() != space.blockCount)
+    throw std::invalid_argument("buildSources: invalid retained space/state");
+  requireFinite(state, "state");
+  std::vector<std::string> names;
+  std::vector<std::vector<int>> perName;
+  for (int t = 0; t < (int)terms.size(); ++t) {
+    const SourceTerm &term = terms[(size_t)t];
+    if (!term.op)
+      throw std::invalid_argument("buildSources: missing source operator");
+    if (term.braBlock < 0 || term.braBlock >= space.blockCount ||
+        term.ketBlock < 0 || term.ketBlock >= space.blockCount)
+      throw std::invalid_argument("buildSources: invalid source block");
+    int idx = -1;
+    for (int k = 0; k < (int)names.size(); ++k)
+      if (names[(size_t)k] == term.name) {
+        idx = k;
+        break;
+      }
+    if (idx < 0) {
+      names.push_back(term.name);
+      perName.push_back({});
+      idx = (int)names.size() - 1;
+    }
+    perName[(size_t)idx].push_back(t);
+  }
+  const std::uint64_t hash = stateFingerprint(space, state);
+  SourceSet out;
+  out.sources.reserve(names.size());
+  for (size_t g = 0; g < names.size(); ++g) {
+    const std::string key =
+        cacheKey.empty() ? names[g] : cacheKey + "/" + names[g];
+    if (cache) {
+      if (const std::vector<double> *hit = cache->find(key, hash)) {
+        out.sources.push_back({names[g], *hit});
+        ++out.cacheHits;
+        continue;
+      }
+    }
+    std::vector<double> total((size_t)space.dim, 0.0);
+    for (int ti : perName[g]) {
+      const SourceTerm &term = terms[(size_t)ti];
+      const MetricMap &bra = space.maps[(size_t)term.braBlock];
+      const MetricMap &ket = space.maps[(size_t)term.ketBlock];
+      const int kBegin = space.offsets[(size_t)term.ketBlock];
+      const int kRank = space.offsets[(size_t)term.ketBlock + 1] - kBegin;
+      double z2 = 0.0;
+      for (int k = 0; k < kRank; ++k)
+        z2 += state[(size_t)(kBegin + k)] * state[(size_t)(kBegin + k)];
+      if (z2 == 0.0)
+        continue; // vanishing ket slice: no provider call
+      std::vector<double> cPrim((size_t)ket.inputShapes, 0.0);
+      for (int a = 0; a < ket.inputShapes; ++a) {
+        double acc = 0.0;
+        for (int k = 0; k < ket.rank; ++k)
+          acc += ket.C[(size_t)a * ket.rank + k] * state[(size_t)(kBegin + k)];
+        cPrim[(size_t)a] = acc;
+      }
+      const std::vector<double> outc = term.op(cPrim);
+      ++out.evaluations;
+      if ((int)outc.size() != bra.inputShapes)
+        throw std::invalid_argument(
+            "buildSources: primitive output size mismatch");
+      const int bBegin = space.offsets[(size_t)term.braBlock];
+      for (int r = 0; r < bra.rank; ++r) {
+        double acc = 0.0;
+        for (int a = 0; a < bra.inputShapes; ++a)
+          acc += bra.C[(size_t)a * bra.rank + r] * outc[(size_t)a];
+        total[(size_t)(bBegin + r)] += acc;
+      }
+    }
+    if (cache)
+      cache->store(key, hash, total);
+    out.sources.push_back({names[g], std::move(total)});
+  }
+  return out;
+}
+
+int trackedBlock(const RetainedSpace &space, const std::vector<double> &state,
+                 double *blockWeight) {
+  if (space.dim < 1 || (int)state.size() != space.dim ||
+      (int)space.offsets.size() != space.blockCount + 1)
+    throw std::invalid_argument("trackedBlock: invalid retained space/state");
+  requireFinite(state, "state");
+  int best = 0;
+  double bestW = -1.0;
+  for (int b = 0; b < space.blockCount; ++b) {
+    double w = 0.0;
+    for (int i = space.offsets[(size_t)b]; i < space.offsets[(size_t)b + 1];
+         ++i)
+      w += state[(size_t)i] * state[(size_t)i];
+    if (w > bestW) {
+      bestW = w;
+      best = b;
+    }
+  }
+  if (blockWeight)
+    *blockWeight = bestW;
+  return best;
+}
+
+GroupedSplit aggregateSourceSplit(const PerturbationResult &result,
+                                  const std::vector<std::string> &groups) {
+  const int nsrc = (int)result.sourceNames.size();
+  if ((int)groups.size() != nsrc ||
+      (int)result.sourceSplit.size() != nsrc * nsrc)
+    throw std::invalid_argument(
+        "aggregateSourceSplit: group count does not match sources");
+  GroupedSplit out;
+  std::vector<int> groupOf((size_t)nsrc, 0);
+  for (int k = 0; k < nsrc; ++k) {
+    int idx = -1;
+    for (int m = 0; m < (int)out.groups.size(); ++m)
+      if (out.groups[(size_t)m] == groups[(size_t)k]) {
+        idx = m;
+        break;
+      }
+    if (idx < 0) {
+      out.groups.push_back(groups[(size_t)k]);
+      idx = (int)out.groups.size() - 1;
+    }
+    groupOf[(size_t)k] = idx;
+  }
+  const int ng = (int)out.groups.size();
+  out.values.assign((size_t)ng * ng, 0.0);
+  for (int a = 0; a < nsrc; ++a)
+    for (int b = 0; b < nsrc; ++b)
+      out.values[(size_t)groupOf[(size_t)a] * ng + groupOf[(size_t)b]] +=
+          result.sourceSplit[(size_t)a * nsrc + b];
+  for (double v : out.values)
+    out.total += v;
+  return out;
 }
 
 PerturbationResult
@@ -317,72 +508,212 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
     const bool haveDirections =
         maxRrDiag > 0.0 && maxNqDiag > options.overlapTolerance * maxRrDiag;
     if (haveDirections) {
-      // A_Q via H0 R (R is dim x m row-major).
-      std::vector<double> h0r((size_t)dim * m, 0.0);
-      for (int i = 0; i < dim; ++i)
+      const bool useCg =
+          options.solver == PerturbationSolver::ConjugateGradient;
+      // Apply A_Q to an m-vector of response coordinates:
+      //   A_Q x = R^T (H0 - E0)(R x) - r (d^T x) - d (r^T x).
+      auto applyAq = [&](const std::vector<double> &x) {
+        std::vector<double> rx((size_t)dim, 0.0);
+        for (int i = 0; i < dim; ++i) {
+          double acc = 0.0;
+          for (int j = 0; j < m; ++j)
+            acc += nr[(size_t)i * m + (size_t)j] * x[(size_t)j];
+          rx[(size_t)i] = acc;
+        }
+        std::vector<double> z = matVec(h0, dim, rx);
+        for (int i = 0; i < dim; ++i)
+          z[(size_t)i] -= out.e0 * rx[(size_t)i];
+        const double dtx = dot(d, x);
+        const double rtx = dot(r, x);
+        std::vector<double> y((size_t)m, 0.0);
         for (int j = 0; j < m; ++j) {
-          double s = 0.0;
-          for (int k = 0; k < dim; ++k)
-            s +=
-                h0[(size_t)i * dim + (size_t)k] * nr[(size_t)k * m + (size_t)j];
-          h0r[(size_t)i * m + (size_t)j] = s;
-        }
-      std::vector<double> aq((size_t)m * m, 0.0);
-      for (int a = 0; a < m; ++a)
-        for (int b = 0; b < m; ++b) {
-          double s = 0.0;
+          double acc = 0.0;
           for (int i = 0; i < dim; ++i)
-            s += nr[(size_t)i * m + (size_t)a] * h0r[(size_t)i * m + (size_t)b];
-          const double val = s - out.e0 * rr[(size_t)a * m + (size_t)b] -
-                             r[(size_t)a] * d[(size_t)b] -
-                             d[(size_t)a] * r[(size_t)b];
-          aq[(size_t)a * m + (size_t)b] = val;
+            acc += nr[(size_t)i * m + (size_t)j] * z[(size_t)i];
+          y[(size_t)j] = acc - r[(size_t)j] * dtx - d[(size_t)j] * rtx;
         }
-      for (int a = 0; a < m; ++a)
-        for (int b = a + 1; b < m; ++b) {
-          const double s = 0.5 * (aq[(size_t)a * m + (size_t)b] +
-                                  aq[(size_t)b * m + (size_t)a]);
-          aq[(size_t)a * m + (size_t)b] = s;
-          aq[(size_t)b * m + (size_t)a] = s;
-        }
+        return y;
+      };
 
-      // Drop dependent directions of N_Q: C_Q^T N_Q C_Q = I and
-      // A' = C_Q^T A_Q C_Q.
+      // Drop dependent directions of N_Q: C_Q^T N_Q C_Q = I; the dense path
+      // also forms A' = C_Q^T A_Q C_Q (CG applies A_Q on the fly).
+      std::vector<double> aq;
+      if (!useCg) {
+        aq.assign((size_t)m * m, 0.0);
+        for (int b = 0; b < m; ++b) {
+          std::vector<double> unit((size_t)m, 0.0);
+          unit[(size_t)b] = 1.0;
+          const std::vector<double> col = applyAq(unit);
+          for (int a = 0; a < m; ++a)
+            aq[(size_t)a * m + (size_t)b] = col[(size_t)a];
+        }
+        for (int a = 0; a < m; ++a)
+          for (int b = a + 1; b < m; ++b) {
+            const double s = 0.5 * (aq[(size_t)a * m + (size_t)b] +
+                                    aq[(size_t)b * m + (size_t)a]);
+            aq[(size_t)a * m + (size_t)b] = s;
+            aq[(size_t)b * m + (size_t)a] = s;
+          }
+      }
       const CanonicalResult cq =
-          canonicalize(nq, {aq}, options.overlapTolerance, 0.0);
+          useCg ? canonicalize(nq, {}, options.overlapTolerance, 0.0)
+                : canonicalize(nq, {aq}, options.overlapTolerance, 0.0);
       const int mr = cq.map.rank;
       const std::vector<double> &cqMap = cq.map.C; // m x mr row-major
-      const std::vector<double> &ap = cq.operators[0];
+      out.responseDimension = mr;
+
+      // Whitened operator y -> C_Q^T A_Q C_Q y.
+      auto applyWhitened = [&](const std::vector<double> &yv) {
+        std::vector<double> x((size_t)m, 0.0);
+        for (int a = 0; a < m; ++a) {
+          double acc = 0.0;
+          for (int i = 0; i < mr; ++i)
+            acc += cqMap[(size_t)a * mr + (size_t)i] * yv[(size_t)i];
+          x[(size_t)a] = acc;
+        }
+        const std::vector<double> ax = applyAq(x);
+        std::vector<double> outv((size_t)mr, 0.0);
+        for (int i = 0; i < mr; ++i) {
+          double acc = 0.0;
+          for (int a = 0; a < m; ++a)
+            acc += cqMap[(size_t)a * mr + (size_t)i] * ax[(size_t)a];
+          outv[(size_t)i] = acc;
+        }
+        return outv;
+      };
+
+      // Dense path: diagonalize the whitened operator and reject negative
+      // or near-zero curvature of the full reduced space.
       std::vector<double> lam;
       std::vector<std::vector<double>> vec;
-      symmetricEigen(ap, mr, lam, vec);
-      double maxAbs = 0.0;
-      for (double x : lam)
-        maxAbs = std::max(maxAbs, std::fabs(x));
-      const double curvTol = options.zeroTolerance * std::max(1.0, maxAbs);
-      int negative = 0;
-      double minLam = std::numeric_limits<double>::infinity();
-      for (double x : lam) {
-        if (x < -curvTol)
-          ++negative;
-        minLam = std::min(minLam, x);
+      if (!useCg) {
+        symmetricEigen(cq.operators[0], mr, lam, vec);
+        double maxAbs = 0.0;
+        for (double x : lam)
+          maxAbs = std::max(maxAbs, std::fabs(x));
+        const double curvTol = options.zeroTolerance * std::max(1.0, maxAbs);
+        int negative = 0;
+        double minLam = std::numeric_limits<double>::infinity();
+        for (double x : lam) {
+          if (x < -curvTol)
+            ++negative;
+          minLam = std::min(minLam, x);
+        }
+        if (negative > 0)
+          throw std::runtime_error(
+              "perturbation: reduced response operator is not positive "
+              "definite (" +
+              std::to_string(negative) + " negative direction(s), lowest " +
+              std::to_string(minLam) +
+              " MeV); the reference is not the ground state of the retained "
+              "space");
+        if (minLam <= curvTol)
+          throw std::runtime_error(
+              "perturbation: reduced response operator has a near-zero "
+              "eigenvalue (" +
+              std::to_string(minLam) +
+              " MeV): degenerate reference or vanishing response denominator");
+        out.minGap = minLam;
+        out.iterations = 0;
       }
-      if (negative > 0)
-        throw std::runtime_error(
-            "perturbation: reduced response operator is not positive "
-            "definite (" +
-            std::to_string(negative) + " negative direction(s), lowest " +
-            std::to_string(minLam) +
-            " MeV); the reference is not the ground state of the retained "
-            "space");
-      if (minLam <= curvTol)
-        throw std::runtime_error(
-            "perturbation: reduced response operator has a near-zero "
-            "eigenvalue (" +
-            std::to_string(minLam) +
-            " MeV): degenerate reference or vanishing response denominator");
-      out.minGap = minLam;
-      out.responseDimension = mr;
+
+      // Reduced solve A' y = -rhs: dense eigen-solve or conjugate gradients
+      // through applyWhitened (plan sec. 8 P6b). Only the combined source
+      // records the iteration and gap diagnostics.
+      auto solveReduced = [&](const std::vector<double> &rhs,
+                              bool record) -> std::vector<double> {
+        const double rhsNorm = norm(rhs);
+        if (rhsNorm == 0.0) {
+          if (record) {
+            out.iterations = 0;
+            if (useCg)
+              out.minGap = 0.0;
+          }
+          return std::vector<double>((size_t)mr, 0.0);
+        }
+        if (!useCg) {
+          std::vector<double> y((size_t)mr, 0.0);
+          for (int k = 0; k < mr; ++k) {
+            double proj = 0.0;
+            for (int i = 0; i < mr; ++i)
+              proj += vec[(size_t)k][(size_t)i] * rhs[(size_t)i];
+            const double coef = -proj / lam[(size_t)k];
+            for (int i = 0; i < mr; ++i)
+              y[(size_t)i] += coef * vec[(size_t)k][(size_t)i];
+          }
+          return y;
+        }
+        // Conjugate gradients on the positive definite whitened operator.
+        std::vector<double> y((size_t)mr, 0.0);
+        std::vector<double> rvec((size_t)mr, 0.0);
+        for (int i = 0; i < mr; ++i)
+          rvec[(size_t)i] = -rhs[(size_t)i];
+        std::vector<double> p = rvec;
+        double rr = dot(rvec, rvec);
+        const int maxIter =
+            options.cgMaxIterations > 0 ? options.cgMaxIterations : 4 * mr + 32;
+        std::vector<double> alpha, beta;
+        bool converged = false;
+        int it = 0;
+        while (!converged && it < maxIter) {
+          const std::vector<double> Ap = applyWhitened(p);
+          const double pAp = dot(p, Ap);
+          if (!(pAp > 0.0))
+            throw std::runtime_error(
+                "perturbation: reduced response operator is not positive "
+                "definite (CG curvature p^T A' p = " +
+                std::to_string(pAp) + ")");
+          const double a = rr / pAp;
+          for (int i = 0; i < mr; ++i) {
+            y[(size_t)i] += a * p[(size_t)i];
+            rvec[(size_t)i] -= a * Ap[(size_t)i];
+          }
+          const double rrNew = dot(rvec, rvec);
+          alpha.push_back(a);
+          ++it;
+          if (std::sqrt(rrNew) <= options.cgTolerance * rhsNorm) {
+            converged = true;
+            break;
+          }
+          const double b = rrNew / rr;
+          beta.push_back(b);
+          for (int i = 0; i < mr; ++i)
+            p[(size_t)i] = rvec[(size_t)i] + b * p[(size_t)i];
+          rr = rrNew;
+        }
+        if (!converged)
+          throw std::runtime_error(
+              "perturbation: conjugate gradient did not converge in " +
+              std::to_string(maxIter) + " iterations (whitened residual " +
+              std::to_string(norm(rvec)) + ")");
+        // Smallest Ritz value of the final Krylov tridiagonal: an upper
+        // estimate of the true minimum gap.
+        std::vector<double> T((size_t)it * it, 0.0);
+        for (int j = 0; j < it; ++j) {
+          double diag = 1.0 / alpha[(size_t)j];
+          if (j > 0)
+            diag += beta[(size_t)(j - 1)] / alpha[(size_t)(j - 1)];
+          T[(size_t)j * it + (size_t)j] = diag;
+          if (j + 1 < it) {
+            const double off = std::sqrt(beta[(size_t)j]) / alpha[(size_t)j];
+            T[(size_t)j * it + (size_t)(j + 1)] = off;
+            T[(size_t)(j + 1) * it + (size_t)j] = off;
+          }
+        }
+        std::vector<double> ritzValues;
+        std::vector<std::vector<double>> ritzVectors;
+        symmetricEigen(T, it, ritzValues, ritzVectors);
+        if (!(ritzValues[0] > 0.0))
+          throw std::runtime_error(
+              "perturbation: reduced response operator is not positive "
+              "definite (CG Ritz value " +
+              std::to_string(ritzValues[0]) + " MeV)");
+        if (record) {
+          out.iterations = it;
+          out.minGap = ritzValues[0];
+        }
+        return y;
+      };
 
       // s_k = w_k - d E1_k and s = sum_k s_k.
       std::vector<std::vector<double>> sk((size_t)nsrc,
@@ -406,28 +737,19 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
         }
         return chat;
       };
-      // Dense solve y = -A'^{-1} rhs through the eigen-decomposition of the
-      // positive definite reduced operator (plan sec. 8 P6a retained solve).
-      auto solveReduced = [&](const std::vector<double> &rhs) {
-        std::vector<double> y((size_t)mr, 0.0);
-        for (int k = 0; k < mr; ++k) {
-          double proj = 0.0;
-          for (int i = 0; i < mr; ++i)
-            proj += vec[(size_t)k][(size_t)i] * rhs[(size_t)i];
-          const double coef = -proj / lam[(size_t)k];
-          for (int i = 0; i < mr; ++i)
-            y[(size_t)i] += coef * vec[(size_t)k][(size_t)i];
-        }
-        return y;
-      };
       const std::vector<double> ct = whiten(s);
       out.capturedNorm2 = dot(ct, ct);
-      const std::vector<double> y = solveReduced(ct);
-      std::vector<double> rred = matVec(ap, mr, y);
-      for (int i = 0; i < mr; ++i)
-        rred[(size_t)i] += ct[(size_t)i];
+      const std::vector<double> y = solveReduced(ct, true);
+      const std::vector<double> Ay = applyWhitened(y);
+      double res2 = 0.0;
+      for (int i = 0; i < mr; ++i) {
+        const double e = Ay[(size_t)i] + ct[(size_t)i];
+        res2 += e * e;
+      }
       const double ctNorm = norm(ct);
-      out.solveResidual = ctNorm > 0.0 ? norm(rred) / ctNorm : norm(rred);
+      const double eta = std::sqrt(res2);
+      out.solveResidual = ctNorm > 0.0 ? eta / ctNorm : eta;
+      out.solutionErrorBound = out.minGap > 0.0 ? eta / out.minGap : 0.0;
 
       // x = C_Q y; psi1 = Q R x = R x - |0> d^T x.
       std::vector<double> x((size_t)m, 0.0);
@@ -458,7 +780,7 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
                                           std::vector<double>((size_t)mr, 0.0));
       for (int k = 0; k < nsrc; ++k) {
         chatK[(size_t)k] = whiten(sk[(size_t)k]);
-        yK[(size_t)k] = solveReduced(chatK[(size_t)k]);
+        yK[(size_t)k] = solveReduced(chatK[(size_t)k], false);
       }
       for (int a = 0; a < nsrc; ++a)
         for (int b = 0; b < nsrc; ++b)
