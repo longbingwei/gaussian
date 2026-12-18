@@ -131,7 +131,12 @@ weights 1/2 each on the SU(4)-singlet state). S-D/D-S/D-D blocks are
 imported and validated but need the J-coupled L=2 space for contraction.
 The analytic pair-level EFT kernels (P5-1, `EftOperators.h`) use the same
 `NNTable` convention: derivative contacts and static OPE with the
-standard Gaussian leg regulator. `ExportNN` accepts a `channels=` key
+standard Gaussian leg regulator. The L=0<->L=2 spin rank-2 tensor/S-D
+transitions in the explicit A=2..4 sectors are in `ExplicitTensor.h`
+(P5-3b, pair spin tensors from `Sector.h`), with real phased L=2 blocks
+for `Blocks`/`blockMatrix` and `TestExplicitTensor` parity against
+position-space and direct-diagonalization references. `ExportNN` accepts
+a `channels=` key
 (wave labels or `@gen(jmax,lmax)`) for arbitrary partial waves beyond
 the default 1S0/3S1-3D1 pair; generic blocks are written as
 `pw:lp,l,s,j,t` with a `channels` manifest line and looked up through

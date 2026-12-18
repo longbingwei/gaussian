@@ -156,6 +156,23 @@ CTest targets:
   `M_S`, `M_T`, identical for all pairs; the pair-summed internal
   tensor annihilates the SU(4)-singlet; L=0 and L=2 `ExplicitSector`
   matrices at every `M_S`, `M_T` equal the highest-weight ones to 3e-15.
+- `TestExplicitTensor` — P5-3b L=0<->L=2 spin rank-2 tensor / S-D
+  transitions ([eq:tensor-transition], [eq:tensor-source]): validation
+  and zero kernels; A=2 reduction to `pairOrbitalOperators` (rel 1e-15,
+  exact `-1/sqrt(10)` product-state factor and zero other components/DS);
+  rotational component diagnostics `T_{cc'}` off-diagonal 6e-17, all
+  five component norms equal and nonzero, summed strength independent of
+  M_S and M_T to 2e-15; independent position-space separable SD+DS
+  operator by product Gauss-Hermite quadrature (A=2 6e-14, A=3 2e-11
+  over all permutations/pairs); one-sided vs explicit (A!)^2 two-sided
+  permutation sum for A=3; Blocks adapter `C^T M C` and reverse adjoint
+  via `transposeBlock`; selection rules (s=0 and scalar l=l'=0 terms
+  zero, 3P0/3P1/3D3-3G3 nonzero); analytic P5 tensor+contact E2 of the
+  trapped triton/alpha (E0 72.888030/106.196515 MeV,
+  E2 -17.611780/-31.907528 MeV), forbidden S'=1/2 triton and S'=0 alpha
+  contributions below 1e-32, direct diagonalization at lambda=0.02/0.01
+  matching E2 with 4x error reduction, and the MMWLY N2LO producer smoke
+  (triton -0.688318 MeV, alpha -1.510190 MeV).
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
@@ -380,7 +397,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 24 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestOrbital, TestSector, TestSpinTensor, TestMomentum, TestNNProducer) | ~58 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 25 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOrbital, TestSector, TestSpinTensor, TestMomentum, TestNNProducer) | ~60 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.7 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

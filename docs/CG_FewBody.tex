@@ -1134,6 +1134,47 @@ other channels; the pair sum $\sum_k S^c_{kj}P^{t=0}_{kj}$ annihilates
 the singlet. The rank-two spin tensor reaches only $S'=S,S\pm1,S\pm2$
 with the triangle rule, so $S'=1/2$ does not couple in the triton.
 
+For the many-body $L=0\leftrightarrow L=2$ transition, a pair term with
+Y-projected block $V^{sjt}_{l'l}(p',p)$ ($s=1$) acts through the
+spin-angular kernel
+\begin{equation}
+ \langle\vc p'\Omega'm'_s|V^{sjt}_{l'l}|\vc p\Omega m_s\rangle
+ =V^{sjt}_{l'l}(p',p)\sum_{m,j}
+ \langle l'm'_l1m'_s|jm\rangle \langle lm_l1m_s|jm\rangle
+ Y_{l'm'_l}(\Omega')Y^*_{lm_l}(\Omega),
+ \label{eq:tensor-transition}
+\end{equation}
+with $m=m'_l+m'_s=m_l+m_s$, contracted with $S^c_{ij}P^t_{ij}$. For
+the quadratic ket $Q_{u,w^c}(X)G_B(X)$ the generating-function source
+$w^c:(\partial_{\vc J}\partial_{\vc J})$ after spectator elimination
+replaces the polynomial by
+$-2\,w^c:(\alpha_b\vc p'+\alpha_k\vc p)(\alpha_b\vc p'+\alpha_k\vc p)$
+times the scalar spectral Gaussian of
+Eq.~\eqref{eq:spectral-kernel}. In the pair frame with ket
+$w=B^{-1}u=(w_s,w_0)$ and spectator inverse blocks $C',b'$ (bra) and
+$C,b$ (ket), $N=C'+C$,
+\begin{equation}
+ \alpha_b=-w_s^TN^{-1}b',\qquad
+ \alpha_k=w_0-w_s^TN^{-1}b.
+ \label{eq:tensor-source}
+\end{equation}
+Tracing Eq.~\eqref{eq:tensor-transition} with $S^c$ and expanding the
+Gaussian factor in spherical harmonics reduces the pair-angle integrals
+to single-sphere Gaunt projections and the scalar angular factors
+$4\pi i_L(c\,p'p)$ with $L\le\max(l,l')+2$. The full antisymmetrized
+transition is the one-sided pair/permutation sum of these scalar
+orbital factors times the spin-isospin blocks
+$\langle\chi_a|S^c_kP^t_k\operatorname{sgn}(\pi)U_\pi|\chi_b\rangle$;
+after summing pairs and permutations the orbital part is diagonal in
+the five real solid-harmonic components. The $L=2$ components $c=2,4$
+(the $yz$ and $xy$ real harmonics) carry a phase $i$ in the stored real
+primitive basis so the transition matrices are real, while the $L=2$
+overlap and $H_0$ matrices are unchanged. For $A=2$ the $|S=1,M_S=1\rangle$
+product state with the $m_l=0$ ket component reduces to
+$-\langle 2011|1111\rangle=-1/\sqrt{10}$ times the coupled
+$V_{{}^{3}D_1}$ radial block; the position-space separable reference
+fixes the remaining normalization.
+
 \subsection{Basis and perturbation theory}
 OPE and these contacts require explicit spin and isospin states and,
 for tensor transitions, an enlarged orbital basis. Schematically,
@@ -1148,8 +1189,9 @@ rectangular transition kernels of Sec.~\ref{sec:quadratic-orbital}
 provide the single-vector $L=2$ orbital basis for the triton and alpha
 response channels (P4b); the total-$L=0$ pair kernels of the explicit
 $(S,T)$ sectors are given by Eq.~\eqref{eq:sector-momentum} (P5-2),
-while the full $J$-coupled multi-$M_L$ combination and the spin rank-2
-transition operators are added with the P5-3 sources.
+and the spin rank-2 $L=0\leftrightarrow L=2$ transition kernels of
+Eq.~\eqref{eq:tensor-transition} complete the tensor/$S$--$D$ response
+space (P5-3b).
 For a $J=0$ alpha reference with $L=S=0$, a tensor insertion connects to
 $L=S=2$ states. The pair angular momentum in a many-body configuration
 need not equal its total orbital angular momentum.
@@ -1608,6 +1650,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts}, \texttt{eq:sd-separable}, \texttt{eq:ope-momentum}, \texttt{eq:ope-partial-waves} & \path{cpp/src/EftOperators.cpp}, \path{cpp/tests/TestEftOperators.cpp} \\
  \texttt{eq:sector-momentum}, \texttt{eq:singlet-pair-weights} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
  \texttt{eq:pair-tensor} & \path{cpp/src/Sector.cpp}, \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/tests/TestSpinTensor.cpp} \\
+ \texttt{eq:tensor-transition}, \texttt{eq:tensor-source} & \path{cpp/src/ExplicitTensor.cpp}, \path{cpp/tests/TestExplicitTensor.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1647,6 +1690,9 @@ for \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts},
 \texttt{eq:sector-momentum} and \texttt{eq:singlet-pair-weights},
 \path{cpp/src/Sector.cpp}, \path{cpp/src/ExplicitSpin.cpp} and
 \path{cpp/tests/TestSpinTensor.cpp} for \texttt{eq:pair-tensor},
+\path{cpp/src/ExplicitTensor.cpp} and
+\path{cpp/tests/TestExplicitTensor.cpp} for
+\texttt{eq:tensor-transition} and \texttt{eq:tensor-source},
 \path{cpp/src/Projector.cpp} and
 \path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
 \texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and

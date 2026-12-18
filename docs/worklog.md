@@ -1,3 +1,66 @@
+# 2026-12-18: P5-3b spin rank-2 / S-D L=0<->L=2 transitions (R32)
+
+- New `ExplicitTensor.h/.cpp` (`ExplicitTensorTerm {block, lp, l, s, j, t,
+  strength}`, `ExplicitTensorKernel`, `buildExplicitTensorKernel`,
+  `explicitTensorPrimitive`, `explicitTensorApply`,
+  `explicitTensorTransition`). Arbitrary s=1 pair channels with the
+  triangle/parity rules (3S1-3D1, P waves, 3D2/3D3/3G3, t=0/1);
+  s=0 and scalar l=lp=0 terms vanish.
+- Derivation: quadratic ket source `Q_{u,w}` Fourier transform is
+  `-w : (B^{-1}u . K)^2 G~_B`; spectator elimination gives the density
+  `-2 w^c : (alpha_b p' + alpha_k p)^2` times the scalar spectral
+  Gaussian, with `w = B^{-1}u = (w_s, w_0)`, `N = C' + C`,
+  `alpha_b = -w_s^T N^{-1} b'`, `alpha_k = w_0 - w_s^T N^{-1} b`.
+  Tracing the Y-coupled spin-angular kernel against `S_c` (spin norm
+  `Tr S_c^2 = 15/(32 pi)`) and expanding the Gaussian factor reduces the
+  pair-angle integrals to single-sphere Gaunt projections and scalar
+  spectral angular factors `4 pi i_L(c p'p)` (L <= max(lp,l)+2). All
+  orbital factors are independent of total S, M_S, M_T and of the real
+  solid-harmonic component; `T_{cc'}` is diagonal (`5.98e-17` off-diagonal
+  in the A=3 diagnostic). The five real components give equal orbital
+  kernels; real primitive blocks phase the c=2,4 (yz,xy) components by i
+  so every transition matrix is real, with unchanged L=2 overlap/H0 maps.
+- Tests: new `TestExplicitTensor` (25th default CTest, ~1.7 s):
+  - validation, zero kernels, empty terms;
+  - A=2 reduction to `pairOrbitalOperators` for the SD block: rel
+    9.96e-16 with exact factor `-CG(2 0 1 1|1 1) = -1/sqrt(10)` for the
+    product M_S=1 state with the m_l=0 ket component (primitive l=2
+    Fourier phase -1); other harmonics and DS alone vanish; component
+    diagnostic off-diagonal 3.5e-16;
+  - A=3 all-M invariants: all five component norms equal/nonzero,
+    summed strength independent of M_S and M_T (1e-15/2e-15);
+  - independent position-space separable 3S1-3D1 reference (equal
+    Gaussian widths, SD+DS, explicit spin-angular norm) evaluated by
+    product Gauss-Hermite quadrature in the pair/spectator role
+    covariance: A=2 worst 5.5e-14, A=3 worst 1.97e-11 over all 6x3
+    permutation/pair combinations;
+  - explicit (A!)^2 two-sided permutation sum for A=3 equals the
+    one-sided pair-summed primitive (rel 0.0 against the coordinate
+    reference, production vs coordinate 2e-11);
+  - Blocks adapter: `C^T M C` rel 4.5e-13, reverse adjoint via
+    `transposeBlock` agrees for components 0 and 2;
+  - selection rules: 1S0 s=0 and 3S1 scalar l=l'=0 kernels zero
+    (<=3e-31), 3P0/3P1/3D3-3G3 nonzero;
+  - physics exit (analytic power-2 Lambda=600 MeV OPE tensor + S-D
+    contact, trapped kinetic H0 with trap 20 MeV): triton E0 72.888030
+    MeV, E2 -17.611780 MeV; alpha E0 106.196515 MeV, E2 -31.907528 MeV;
+    forbidden triton S'=1/2 and alpha S'=0 E2 contributions ~1e-35/1e-33;
+    direct diagonalization of the coupled L=0/L=2 matrix at lambda
+    0.02/0.01 gives E2 errors 1.35e-3/3.38e-4 (triton) and
+    3.52e-3/8.81e-4 (alpha), 4x reduction with lambda (lambda^2
+    scaling); MMWLY N2LO producer smoke E2 -0.688318 MeV (triton) and
+    -1.510190 MeV (alpha).
+- Docs: note labels `eq:tensor-transition`, `eq:tensor-source` in
+  `sec:ope-contacts`, label index; solver.md (P5-3b subsection, module
+  row, validation bullets, CTest 25/25), testing.md (`TestExplicitTensor`,
+  CTest row 25 tests), README (P5-3b paragraph), open-items (O21, O31
+  closed, R32), worklog; PDF rebuilt (23 pages).
+- Gates: default CTest 25/25 (55.6 s), heavy passed (117.8 s), legacy
+  23/23 (25.2 s), check_examples OK (49.5 s), GCC/OpenMP-off build +
+  TestExplicitTensor/TestSpinTensor/TestEftOperators pass, clang-format
+  clean, docs/build_note.sh label check OK, git diff --check clean.
+  R31 committed as 83191cb; R32 changes left unstaged.
+
 # 2026-12-18: P5-3a spin rank-2 pair tensors and all-M spin-isospin spaces (R31)
 
 - Spin-isospin spaces at arbitrary magnetic labels: `spinIsospinSpace(A,

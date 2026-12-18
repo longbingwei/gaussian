@@ -193,9 +193,61 @@ momentum-space pair operators in the explicit A=2..4 (S,T) sectors
 - On the SU(4)-singlet internal state the S-wave operator equals
   `half C[1S0] + half C[3S1]` (C = the SU(4) l=0 contraction); equal
   blocks recover the SU(4) result. 3P0 and the tensor/S-D blocks vanish
-  in total L=0 by rank selection (P5-3 adds the J-coupled L=2
-  transition); the SU(4) path keeps the 3S1 block as the common-strength
-  representative.
+  in total L=0 by rank selection (the J-coupled L=2 tensor transition is
+  in `ExplicitTensor`, below); the SU(4) path keeps the 3S1 block as the
+  common-strength representative.
+
+### Explicit-sector tensor transitions (P5-3b)
+
+`ExplicitTensor.h/.cpp` gives the spin rank-2 / S-D many-body transition
+from the total-L=0 scalar-Gaussian sectors to the total-L=2 quadratic
+global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
+
+- `ExplicitTensorTerm {block, lp, l, s, j, t, strength}`: one
+  Y-projected pair partial-wave block `V^{sjt}_{lp,l}` (bra pair lp, ket
+  pair l); arbitrary s=1 channels with `|lp-l|<=2` and the triangle/parity
+  rules (3S1-3D1, P waves, 3D2/3D3/3D3-3G3, ...), including both isospin
+  channels t=0,1; s=0 and scalar l=lp=0 terms vanish.
+- `buildExplicitTensorKernel(A, braBasis, ketBasis, table, terms,
+  spinComponent=0, ketComponent=0)`: precomputes the independent orbital
+  factors per (t, permutation q, pair k, bra shape i, ket shape j)
+  (normalized physical fm^-2 widths). The quadratic ket source gives
+  `-2 w^c : (alpha_b p' + alpha_k p)^2`; the pair-angle spin-angular
+  trace reduces to single-sphere Gaunt projections and the scalar
+  spectral angular factors `4π i_L(c p' p)`, L<=max(lp,l)+2; the spin
+  trace norm is `Tr(S_c^2)=15/(32 pi)`. Mismatched spin/ket components
+  are a rotational diagnostic and vanish; all five diagonal components
+  are equal.
+- `explicitTensorPrimitive(kernel, braBasis, braSpace, ketBasis,
+  ketSpace, component)`: (braSpace.dim*braBasis.shapes) x
+  (ketSpace.dim*ketBasis.shapes) real primitive matrix (index
+  dim*shape+internal), normalized `(1/A!) sum_q sum_k` with signed
+  permutation, `S^c_k P^t_k` and pair isospin projectors. The real L=2
+  components c=2,4 (yz, xy) carry a phase i so the matrices are real;
+  the L=2 overlap/H0 matrices are unchanged. `explicitTensorApply(...)`
+  is the `PrimitiveApply` adapter for `blockMatrix`/`applyBlock` with
+  `explicitSectorMap` maps (L=0 bra, L=2 ket; the five components share
+  the L=2 map); `explicitTensorTransition(...)` builds the kernel and
+  returns the adapter.
+- References in `TestExplicitTensor`: A=2 reduction to
+  `pairOrbitalOperators` (exact ratio `-CG(2 0 1 1|1 1)=-1/sqrt(10)` for
+  the product M_S=1 state with m_l=0; normalization otherwise unity),
+  independent position-space separable SD+DS reference evaluated by
+  product Gauss-Hermite quadrature over the pair/spectator roles
+  (A=2,3 worst 2e-11), one-sided vs explicit (A!)^2 two-sided
+  permutation sum (A=3 separable, 0 discrepancy to quadrature), Blocks
+  adapter/transpose, selection rules (s=0, 3S1 S-S zero; 3P0/3P1/3D3-3G3
+  nonzero), rotational component diagnostics `T_{cc'}~delta`, and
+  M_S/M_T independence of the summed strength.
+- Physics exit (analytic power-2 Lambda=600 MeV OPE tensor + S-D contact,
+  trapped kinetic H0, trap 20 MeV): triton E0=72.888030 MeV,
+  E2=-17.611780 MeV; alpha E0=106.196515 MeV, E2=-31.907528 MeV;
+  triton S'=1/2 and alpha S'=0 forbidden channel contributions <1e-32.
+  Direct diagonalization of the coupled L=0/L=2 matrix at lambda=0.02
+  and 0.01 gives E2 errors 1.35e-3/3.38e-4 (triton) and
+  3.52e-3/8.81e-4 (alpha), decreasing by 4 with lambda -> 0. The
+  MMWLY N2LO producer smoke gives triton E2=-0.688318 MeV and alpha
+  E2=-1.510190 MeV.
 
 ### Radii
 
@@ -306,6 +358,7 @@ theory note; the native solver replays their frozen arrays.
 | Explicit-sector momentum pair operators (P5-2) | `ExplicitMomentum.*` | `TestExplicitMomentum` |
 | Explicit A=3,4 S,T sectors (L=0/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
 | Pair spin rank-2 tensors / all-M spin-isospin spaces (P5-3a) | `Sector.*`, `ExplicitSpin.*` | `TestSpinTensor` |
+| L=0<->L=2 spin rank-2 tensor transitions (P5-3b) | `ExplicitTensor.*`, `ExplicitSpin.*` | `TestExplicitTensor` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -315,7 +368,7 @@ theory note; the native solver replays their frozen arrays.
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
 reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 24/24
+the default/heavy a6 scan rows). The default CTest set passes 25/25
 (with fdv2 options) and the heavy label passes; details, fixture
 protocol and test-by-test coverage are in `testing.md`.
 
@@ -402,6 +455,14 @@ protocol and test-by-test coverage are in `testing.md`.
   independence; alpha `25/(64 pi)` for S'=2 and zero for S'=0,1; pair
   sum annihilates the singlet; all-M L=0/L=2 sector matrices equal the
   highest-weight ones to 3e-15).
+- P5-3b: spin rank-2 tensor / S-D transitions ([eq:tensor-transition],
+  [eq:tensor-source]); `TestExplicitTensor` (A=2 reduction 1e-15,
+  component diagnostics off-diagonal 6e-17, all-five component norms and
+  M_S/M_T strength invariance 2e-15, position-space separable reference
+  A=2 6e-14/A=3 2e-11, one-sided vs two-sided permutation sum,
+  Blocks/transpose, selection rules 3P0/3P1/3D3-3G3 nonzero, analytic
+  P5 triton/alpha E2 -17.611780/-31.907528 MeV with forbidden channels
+  <1e-32, direct diagonalization lambda^2 scaling and MMWLY N2LO smoke).
 - P5-2: many-body L=0 matrix elements in the explicit (S,T) sectors
   (`ExplicitMomentum.h/.cpp`, [eq:sector-momentum],
   [eq:singlet-pair-weights]); `TestExplicitMomentum` (A=2 reduction to
@@ -410,7 +471,9 @@ protocol and test-by-test coverage are in `testing.md`.
   one-sided vs two-sided permutation sum 1e-14, Blocks adapter,
   SU(4)-path singlet-band and spin-local momentum-path energy parity
   1e-9, S-wave smoke of `mmwly_600_lo` and analytic power-2 OPE).
-  P5-3 (tensor/S-D L=0<->L=2 sources) remains.
+  P5-3c (closed-form angular factors / Schwinger construction) remains
+  an optional optimization; P5-3b tensor/S-D L=0<->L=2 transitions are
+  in `ExplicitTensor`.
 
 ## 8. Performance
 

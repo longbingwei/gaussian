@@ -75,6 +75,7 @@ add_library(gausscode_core STATIC
   cpp/src/EftOperators.cpp
   cpp/src/ExplicitMomentum.cpp
   cpp/src/ExplicitSpin.cpp
+  cpp/src/ExplicitTensor.cpp
   cpp/src/Interaction.cpp
   cpp/src/Geometry.cpp
   cpp/src/Hash.cpp
@@ -137,6 +138,7 @@ gausscode_add_test(TestOrbital)
 gausscode_add_test(TestCluster)
 gausscode_add_test(TestSector)
 gausscode_add_test(TestSpinTensor)
+gausscode_add_test(TestExplicitTensor)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
