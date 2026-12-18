@@ -3,15 +3,20 @@ import unittest
 from itertools import combinations
 
 import numpy as np
-from scipy.linalg import eigh_tridiagonal
+from scipy.linalg import eigh, eigh_tridiagonal
 
-from fewbody_cg import Interaction, solve_a6, solve_nucleus, solve_nalpha
+from fewbody_cg import Interaction, solve_a6, solve_nucleus, solve_nalpha, spin_local
 from fewbody_cg.basis import a6_basis
-from fewbody_cg.model import K, geometry
+from fewbody_cg.model import geometry
 from fewbody_cg.observables import one_body_charge_radius
-from fewbody_cg.solver import permutation_lists, spatial_matrices
+from fewbody_cg.physconst import DEFAULT_PHYS_CONST
+from fewbody_cg.solver import (OVERLAP_TOLERANCE, canonical_matrices, level_grid,
+                               permutation_lists, spatial_matrices)
 from fewbody_cg.spin_local import inverse_determinant
 from fewbody_cg.symmetry import spatial_permutations
+
+
+K = DEFAULT_PHYS_CONST.K
 
 
 def radial_ground(strength, range_fm):
@@ -101,8 +106,12 @@ class GaussianChecks(unittest.TestCase):
         energy,radius = radial_ground(-force.strength_mev,force.range_fm)
         row = solve_nucleus(2,force=force)[0]
         self.assertEqual((row.system,row.channel),("deuteron","0"))
-        self.assertAlmostEqual(row.energy_mev,energy,delta=2e-6)
-        self.assertAlmostEqual(row.point_proton_radius_fm,radius,delta=1e-3)
+        # The radial reference is the continuum limit; the default
+        # overlap tolerance leaves the variational level 4.7e-6 MeV above it.
+        self.assertAlmostEqual(row.energy_mev,energy,delta=1e-5)
+        # The diffuse deuteron radius is the more tolerance-sensitive
+        # observable (1.3e-3 fm from the continuum radial reference).
+        self.assertAlmostEqual(row.point_proton_radius_fm,radius,delta=2e-3)
         self.assertAlmostEqual(row.matter_radius_fm,row.point_proton_radius_fm)
         self.assertAlmostEqual(row.charge_radius_fm,
                                one_body_charge_radius(row.point_proton_radius_fm,1,1),
@@ -110,8 +119,8 @@ class GaussianChecks(unittest.TestCase):
         # The default separable force gives a weakly bound state; compare
         # the exact rank-one resolvent root 1/g = <phi|(E-T)^-1|phi>.
         separable = solve_nucleus(2)[0]
-        self.assertAlmostEqual(separable.energy_mev,-0.57649933,delta=1e-5)
-        self.assertAlmostEqual(separable.point_proton_radius_fm,3.548088,delta=1e-3)
+        self.assertAlmostEqual(separable.energy_mev,-0.57686125,delta=1e-5)
+        self.assertAlmostEqual(separable.point_proton_radius_fm,3.545911,delta=1e-3)
 
     def test_deuteron_spin_channels(self):
         # CG_FewBody sec. two-body: 3S1 is V_c+V_sigma, 1S0 is V_c-3*V_sigma
@@ -121,7 +130,7 @@ class GaussianChecks(unittest.TestCase):
         self.assertEqual([row.channel for row in rows],["3S1","1S0"])
         triplet,singlet = rows
         energy,radius = radial_ground(-(force.strength_mev+force.spin_mev),force.range_fm)
-        self.assertAlmostEqual(triplet.energy_mev,energy,delta=3e-6)
+        self.assertAlmostEqual(triplet.energy_mev,energy,delta=2e-5)
         self.assertAlmostEqual(triplet.point_proton_radius_fm,radius,delta=1e-3)
         # The triplet row is the central V_c+V_sigma force on the symmetric path.
         central = Interaction("local",force.range_fm,force.strength_mev+force.spin_mev)
@@ -149,21 +158,21 @@ class GaussianChecks(unittest.TestCase):
             np.testing.assert_allclose(det,np.linalg.det(m),rtol=1e-12)
 
     def test_local_spin_benchmarks(self):
-        for a,expected in ((3,-8.92153),(4,-31.41982)):
+        for a,expected in ((3,-8.923598),(4,-31.424487)):
             e=solve_nucleus(a,force=Interaction("spin-local"))[0].energy_mev
             self.assertAlmostEqual(e,expected,delta=.0001)
 
     def test_charge_radii(self):
         # CG_FewBody [eq:point-proton] and [eq:charge] for the nucleus rows.
-        for a,rp in ((3,1.80534835),(4,1.55302914)):
+        for a,rp in ((3,1.80521090),(4,1.55296347)):
             row = solve_nucleus(a)[0]
             self.assertAlmostEqual(row.point_proton_radius_fm,rp,places=6)
             self.assertAlmostEqual(row.point_proton_radius_fm,row.matter_radius_fm)
             z = 1 if a==3 else 2
             self.assertAlmostEqual(row.charge_radius_fm,one_body_charge_radius(rp,z,a-z),places=7)
         row = solve_nucleus(3,force=Interaction("spin-local"))[0]
-        self.assertAlmostEqual(row.point_proton_radius_fm,1.66827026,places=5)
-        self.assertAlmostEqual(row.charge_radius_fm,1.81443065,places=5)
+        self.assertAlmostEqual(row.point_proton_radius_fm,1.66812652,places=5)
+        self.assertAlmostEqual(row.charge_radius_fm,1.81429850,places=5)
         self.assertGreater(row.matter_radius_fm,row.point_proton_radius_fm)
         for row in solve_nucleus(2,force=Interaction("spin-local")):
             self.assertAlmostEqual(row.point_proton_radius_fm,row.matter_radius_fm)
@@ -252,6 +261,41 @@ class GaussianChecks(unittest.TestCase):
             # rounding only (measured <= 4e-11 relative).
             for a,b in zip(full,reduced,strict=True):
                 np.testing.assert_allclose(b,a,rtol=1e-9,atol=1e-12)
+
+    def test_overlap_tolerance_above_noise_floor(self):
+        # Uniformly rescaling every trial width is a physical no-op: the
+        # normalized overlap spectrum is invariant in exact arithmetic. In
+        # floating point the spin-local assembly perturbs it by ~1e-10
+        # (amplified by the diagonal floor), so at the default overlap
+        # tolerance the smallest retained eigenvalue and the ground state
+        # must agree under the no-op rescaling (docs/testing.md).
+        force = Interaction("spin-local")
+        widths = spin_local.trial_shapes(3, force, 320, 38603)
+
+        def spectrum_and_level(w):
+            m = spin_local.build_matrices(3, w)
+            diag = np.diag(m["S"])
+            ids = np.flatnonzero(diag > max(2e-8, np.max(diag) * 1e-15))
+            sub = np.ix_(ids, ids)
+            scale = 1 / np.sqrt(diag[ids])
+            s = eigh(scale[:, None] * m["S"][sub] * scale, driver="evd", eigvals_only=True)
+            r2 = force.range_fm**2
+            potential = force.strength_mev * m["central"] + force.spin_mev * m["spin"]
+            ops = canonical_matrices(m["S"], (DEFAULT_PHYS_CONST.K / r2 * m["T"], potential, r2 * m["rho2"],
+                                              r2 * m["proton2"]),
+                                     OVERLAP_TOLERANCE, diagonal_floor=2e-8)
+            level = list(level_grid(ops, "triton", "0", 3, (0.,), 1, 320))[0]
+            return s, level
+
+        s1, l1 = spectrum_and_level(widths)
+        s2, l2 = spectrum_and_level(widths * 1.0001)
+        k1 = int(np.sum(s1 > s1[-1] * OVERLAP_TOLERANCE))
+        k2 = int(np.sum(s2 > s2[-1] * OVERLAP_TOLERANCE))
+        self.assertEqual(k1, l1.rank)
+        self.assertEqual(k2, l2.rank)
+        self.assertEqual(k1, k2)
+        self.assertLess(abs(s1[-k1] - s2[-k2]) / s1[-k1], 1e-2)
+        self.assertAlmostEqual(l1.energy_mev, l2.energy_mev, delta=1e-9)
 
     def test_invalid_inputs(self):
         with self.assertRaises(ValueError):

@@ -47,14 +47,15 @@ SolveResult solveFixture(const Fixture &fx, const EigenOptions &eigen,
                          std::vector<RetainedState> *states = nullptr) {
   if (fx.system == "deuteron" || fx.system == "triton" || fx.system == "alpha")
     return solveNucleus(fx.particles, fx.traps, fx.kernelForce, fx.basis,
-                        fx.levels, fx.cutoff, fx.channel, fx.diagonalFloor,
-                        nullptr, nullptr, states, eigen, info);
+                        fx.levels, fx.overlapTolerance, fx.channel,
+                        fx.diagonalFloor, nullptr, nullptr, states, eigen,
+                        info);
   if (fx.system == "n-alpha")
     return solveNalpha(fx.traps, fx.kernelForce, fx.basis, fx.alphaBasis,
-                       fx.levels, fx.cutoff, fx.channel, nullptr, states, eigen,
-                       info);
+                       fx.levels, fx.overlapTolerance, fx.channel, nullptr,
+                       states, eigen, info);
   return solveA6(fx.traps, fx.kernelForce, fx.basis, fx.alphaBasis, fx.levels,
-                 fx.cutoff, nullptr, states, eigen, info);
+                 fx.overlapTolerance, nullptr, states, eigen, info);
 }
 
 } // namespace
@@ -136,10 +137,10 @@ int main() {
     const Slots slots = spatialMatrices(fx.particles, fx.basis, fx.kernelForce);
     const PrimitiveOperators ops = spatialOperators(slots, fx.kernelForce, 0);
     const CanonicalResult can =
-        canonicalize(ops.norm, {ops.kinetic, ops.potential, ops.rho}, fx.cutoff,
-                     fx.diagonalFloor);
+        canonicalize(ops.norm, {ops.kinetic, ops.potential, ops.rho},
+                     fx.overlapTolerance, fx.diagonalFloor);
     const int rank = can.map.rank, n = fx.basis.shapes;
-    const double cTrap = 2.0 * 2.0 / (2.0 * kK);
+    const double cTrap = 2.0 * 2.0 / (2.0 * PhysConst{}.K());
     const auto &T = can.operators[0];
     const auto &V = can.operators[1];
     const auto &R = can.operators[2];

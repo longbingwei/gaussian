@@ -50,3 +50,4 @@ dist/
 
 # README links to the compiled mathematical note.
 !docs/CG_FewBody.pdf
+.venv/

@@ -22,6 +22,9 @@ the end.
 | O04 | Tensor force, D-state and quadrupole moment for the deuteron: out of scope for the central pair forces | parked | `README.md` Deuteron; needs new operator kernels |
 | O05 | Deuterons as clusters (d+alpha for 6Li, d+d, d+t): new cluster bases and projectors for A=5,6 | parked | declined 2026-12-15; the [42] sector already carries the SU(4) 6Li-like partner |
 | O06 | Deuterons default force: packaged forces give −0.58 to −2.61 MeV two-body states; calibration uses `--force local --range ... --strength ...` | parked | no dedicated force kind (declined 2026-12-15); `README.md` Deuteron |
+| O27 | Overlap-tolerance stability check: opt-in flag that recomputes the requested levels at 10x the tolerance and reports/flags moves, so a future noise cliff is reported instead of silently published | open | `testing.md` Native replay acceptance (noise-floor rationale) |
+| O28 | Spin-local assembly noise floor: cancellation error in the raw spin-local matrices is amplified by the 2e-8 diagonal floor; quantify and consider reducing (extended precision in the closed-form inverse, stricter floor) | open | `testing.md`; the 1e-8 default clears the measured band by >= 10x |
+| O29 | Spin-local triton excited states: diffuse (r_m 7-8 fm at 1e-11) and tolerance-dependent (E1 -2.19 -> -2.06, E2 -0.82 -> -0.25 MeV from 1e-11 to 1e-8); decide whether they are physical | open | not reference rows; `testing.md` |
 
 ## Documentation
 
@@ -34,7 +37,9 @@ the end.
 Phases P0–P10 of the audited plan. Read the plan and its audit
 (`docs/archive/`) before starting any item; every audit finding in
 "Findings that affect results" is a gate for its phase. P0, P1, P2 and P3
-are closed (R09, R10, R12, R13, R14; audit follow-up R15).
+are closed (R09, R10, R12, R13, R14; audit follow-up R15). The
+prerequisites for P4a are done: overlap tolerance, fdv2 constants and job
+files (R16).
 
 | id | item | status | details |
 |---|---|---|---|
@@ -66,10 +71,13 @@ are closed (R09, R10, R12, R13, R14; audit follow-up R15).
 | R13 | P2 (O17 resolved): `size_t` kernel output index (no 32-bit overflow at n ≥ 16385, reference rows bitwise identical), checked sizes and kernel buffer guards, memory estimate and `--max-memory-gb` preflight (a6 default 690.5 MB estimated vs 791 MB RSS), streamed retained product with retained/discarded residual split, `dsyevr` subset dense solver (a6 default Ritz 2.20 s → 64 ms), thick-restart Lanczos with double reorthogonalization (782 products, 43 restarts, max residual 3.7e-11, dense fallback tested), `TestIterative`; spectator tiling and rectangular blocks stay in O02 / P4b | working tree, 2026-12-18 |
 | R14 | P3 (O18 resolved): Gaussian many-body separable projectors b = 2,3,4 — `Projector.cpp` (subset frames U/L, [eq:multi-project], reduced overlap [eq:multi-element] with linear contraction, independent J_* form), `MultiForce.cpp` (subset sum over stored ket permutations for L=0 and A=5 L=1), `ForceTerm` configuration with `--term` / fixture `term` lines and CSV force-rank label, terms included in alpha grounds; `TestProjector` (reduced vs J_* at 1e-11, b=2 vs legacy pair kernel, PSD, two-sided sums A=3/5/6, b=A analytic shift g) | working tree, 2026-12-18 |
 | R15 | Audit P0–P3 follow-up: fixture manifest v2 gains `basis_hash` (sha256, validated), fixed raw slot samples (`checks`), and `# core_indices` provenance comments; P0.3 closed with the synthetic-unit-test note; register cleanups (O03 closed, streamed products/spectator tiling in O02, rectangular blocks in O20, native basis generation in O24); SHA-256 `Hash.cpp` and run record (`--record PATH`, `record:` line with basis/force hashes, traps, levels, cutoffs, solver, limits, status); MultiForce tiled/OpenMP with closed-form det/solve and sqrt forms (50 s → ~8 s per b=3 term on a6 default; memory estimate includes rotated kets); Lanczos retuned (auto dimension 4n+48, keep 3/4; a6 default 782→726 products, 43→27 restarts), dense documented as faster at current ranks; active-only force-rank label | working tree, 2026-12-18 |
+| R16 | Overlap tolerance, fdv2 constants and job files (P4a prerequisites): `cutoff` renamed `overlap_tolerance`, default 1e-8 (fixture schema v3, noise-floor rationale from the no-op width-rescaling response, `test_overlap_tolerance_above_noise_floor`, rank differences no longer tolerated); `PhysConst` with the fdv2 baseline (`mN = 939.0`, `K = hbarC^2/mN = 41.4674518` derived, `massP`/charge radii gausscode-only), passed explicitly in both front-ends and recorded; `JobFile` and `job FILE [key=value ...]` subcommands on both front-ends with fdv2 semantics and constant keys (`mN`/`massN`, `mpi`/`massPi`); fixture `physconst` line checked against the native defaults; `TestJobFile`, `tests/test_jobfile.py`, opt-in `TestPhysConstFdv2`; reference rows and fixtures re-baselined for tolerance and mass; version 0.4.0 | working tree, 2026-12-18 |
 
 ## Planned order
 
 1. O19 P4a generic NN partial-wave adapter and quadrature (fdv2/nn2b).
+   Prerequisites (overlap tolerance, fdv2 constants, job files) are done in
+   R16.
 2. O20 P4b internal space, O21 P5 operators, O22 P6 PT engine,
    O24 P8 SVM and native basis generation, O26 P10 calibration (audit
    gates apply first).

@@ -14,7 +14,7 @@ triton/alpha, the spin-local triton/alpha (X/R widths of trial_shapes)
 and their free cases, the reduced n-alpha configuration, the default A=6
 basis and the free A=6 oscillator case. --heavy writes the A=6
 902/1102-shape scans and the default n-alpha basis. The text format
-(schema v2) is documented in cpp/include/gausscode/Fixture.h: header keys
+(schema v3) is documented in cpp/include/gausscode/Fixture.h: header keys
 and shortest-round-trip floats; the expected rows come from the Python
 reference path (solve_nucleus, solve_nalpha, solve_a6).
 """
@@ -34,8 +34,9 @@ from fewbody_cg import Interaction, solve_a6, solve_nalpha, solve_nucleus  # noq
 from fewbody_cg.basis import (  # noqa: E402
     a6_basis, cluster_basis, cluster_pair_sources, compact_basis)
 from fewbody_cg.model import geometry  # noqa: E402
+from fewbody_cg.physconst import DEFAULT_PHYS_CONST  # noqa: E402
 from fewbody_cg.solver import (  # noqa: E402
-    CUTOFF, cluster_core, level_grid, spatial_matrices, spatial_operators)
+    OVERLAP_TOLERANCE, cluster_core, level_grid, spatial_matrices, spatial_operators)
 from fewbody_cg.spin_local import trial_shapes  # noqa: E402
 from fewbody_cg.symmetry import spatial_permutations  # noqa: E402
 
@@ -92,13 +93,14 @@ def core_indices(alpha_widths, core):
 
 
 def write_fixture(path, *, system, particles, channel, force, kernel_force,
-                  basis, traps, levels, cutoff, diagonal_floor, expected_rows,
-                  perm_weights, alpha_basis=None, samples=None, comments=()):
+                  basis, traps, levels, overlap_tolerance, diagonal_floor, expected_rows,
+                  perm_weights, alpha_basis=None, samples=None, comments=(),
+                  physconst=DEFAULT_PHYS_CONST):
     widths, directions = basis
     widths = np.asarray(widths, dtype=float)
     directions = np.asarray(directions, dtype=float)
     n, d, _ = widths.shape
-    lines = ["# fewbody-cg basis fixture v2"]
+    lines = ["# fewbody-cg basis fixture v3"]
     for comment in comments:
         lines.append(f"# {comment}")
     lines.append(f"system {system}")
@@ -108,7 +110,8 @@ def write_fixture(path, *, system, particles, channel, force, kernel_force,
                  f"{fmt(force.strength_mev)} {fmt(force.spin_mev)}")
     lines.append(f"kernel_force {kernel_force.kind} {fmt(kernel_force.range_fm)} "
                  f"{fmt(kernel_force.strength_mev)} {fmt(kernel_force.spin_mev)}")
-    lines.append(f"cutoff {fmt(cutoff)}")
+    lines.append(physconst.fixture_line())
+    lines.append(f"overlap_tolerance {fmt(overlap_tolerance)}")
     lines.append(f"diagonal_floor {fmt(diagonal_floor)}")
     lines.append("traps " + " ".join(fmt(h) for h in traps))
     lines.append(f"levels {levels}")
@@ -146,10 +149,10 @@ def write_fixture(path, *, system, particles, channel, force, kernel_force,
     path.write_text("\n".join(lines) + "\n")
 
 
-def expected_from_basis(basis, kernel_force, channel, traps, levels, cutoff,
+def expected_from_basis(basis, kernel_force, channel, traps, levels, overlap_tolerance,
                         particles=2):
     data = spatial_matrices(particles, basis, kernel_force)
-    ops = spatial_operators(data, 0, kernel_force, cutoff)
+    ops = spatial_operators(data, 0, kernel_force, overlap_tolerance)
     rows = level_grid(ops, "deuteron", channel, particles, traps, levels,
                       len(basis[0]))
     return [row_dict(r) for r in rows]
@@ -166,11 +169,11 @@ def small_cases(out):
             ("deuteron_small_separable.txt", "separable", (0.0,), 1),
             ("deuteron_small_local_trap.txt", "local", (0.0, 0.5, 2.0), 2)):
         force = Interaction(kind)
-        rows = expected_from_basis(basis, force, "0", traps, levels, CUTOFF)
+        rows = expected_from_basis(basis, force, "0", traps, levels, OVERLAP_TOLERANCE)
         data = spatial_matrices(2, basis, force)
         write_fixture(out / name, system="deuteron", particles=2, channel="0",
                       force=force, kernel_force=force, basis=basis, traps=traps,
-                      levels=levels, cutoff=CUTOFF, diagonal_floor=0.0,
+                      levels=levels, overlap_tolerance=OVERLAP_TOLERANCE, diagonal_floor=0.0,
                       expected_rows=rows, perm_weights=weights,
                       samples=slot_samples(data, len(widths)))
         print(f"wrote {out / name} ({len(rows)} rows)")
@@ -185,7 +188,7 @@ def deuteron_cases(out):
         data = spatial_matrices(2, basis, kernel_force)
         write_fixture(out / name, system="deuteron", particles=2,
                       channel=channel, force=force, kernel_force=kernel_force,
-                      basis=basis, traps=traps, levels=levels, cutoff=CUTOFF,
+                      basis=basis, traps=traps, levels=levels, overlap_tolerance=OVERLAP_TOLERANCE,
                       diagonal_floor=0.0, expected_rows=rows,
                       perm_weights=weights,
                       samples=slot_samples(data, len(basis[0])))
@@ -222,7 +225,7 @@ def deuteron_cases(out):
             ("deuteron_calibrated_2.txt", 1.6537, -60.35)):
         force = Interaction("local", range_fm, strength)
         basis = compact_basis(2, shapes, seed, force)
-        rows = expected_from_basis(basis, force, "0", (0.0,), 1, CUTOFF)
+        rows = expected_from_basis(basis, force, "0", (0.0,), 1, OVERLAP_TOLERANCE)
         emit(name, force, force, "0", basis, (0.0,), 1, rows)
 
     # Seeded edge cases: rank-deficient 40-width basis (rank 17, a kept
@@ -253,7 +256,7 @@ def deuteron_cases(out):
              [0.4, 0.4 * (1 + 1e-13), 0.9, 2.0], Interaction("local"),
              (0.0,), 2)):
         basis = basis_of(widths)
-        rows = expected_from_basis(basis, force, "0", traps, levels, CUTOFF)
+        rows = expected_from_basis(basis, force, "0", traps, levels, OVERLAP_TOLERANCE)
         emit(name, force, force, "0", basis, traps, levels, rows)
 
 
@@ -272,7 +275,7 @@ def nucleus_cases(out):
         data = spatial_matrices(particles, basis, force)
         write_fixture(out / name, system=system, particles=particles,
                       channel="0", force=force, kernel_force=force, basis=basis,
-                      traps=(0.0,), levels=1, cutoff=CUTOFF,
+                      traps=(0.0,), levels=1, overlap_tolerance=OVERLAP_TOLERANCE,
                       diagonal_floor=0.0, expected_rows=rows,
                       perm_weights=perm_weights(particles),
                       samples=slot_samples(data, shapes))
@@ -289,7 +292,7 @@ def nucleus_cases(out):
         data = spatial_matrices(particles, basis, force)
         write_fixture(out / name, system=system, particles=particles,
                       channel="0", force=force, kernel_force=force, basis=basis,
-                      traps=(12.0,), levels=1, cutoff=CUTOFF,
+                      traps=(12.0,), levels=1, overlap_tolerance=OVERLAP_TOLERANCE,
                       diagonal_floor=0.0, expected_rows=rows,
                       perm_weights=perm_weights(particles),
                       samples=slot_samples(data, shapes))
@@ -307,7 +310,7 @@ def spin_cases(out):
         system = "triton" if particles == 3 else "alpha"
         write_fixture(out / name, system=system, particles=particles,
                       channel="0", force=force, kernel_force=force, basis=basis,
-                      traps=traps, levels=1, cutoff=CUTOFF,
+                      traps=traps, levels=1, overlap_tolerance=OVERLAP_TOLERANCE,
                       diagonal_floor=2e-8, expected_rows=rows,
                       perm_weights=perm_weights(particles))
         print(f"wrote {out / name} ({len(rows)} rows)")
@@ -324,20 +327,20 @@ def nalpha_cases(out, name, traps, alpha_shapes, core_shapes, compact_shapes,
                  relative_widths):
     force = Interaction("separable")
     seed = 991
-    core, _ = cluster_core(traps, force, alpha_shapes, core_shapes, CUTOFF)
+    core, _ = cluster_core(traps, force, alpha_shapes, core_shapes, OVERLAP_TOLERANCE)
     relative = cluster_basis(core, np.geomspace(
         min(.005, min(traps) / 5), max(60., 2 * max(traps)), relative_widths))
     deformed = cluster_pair_sources(core[:8], DEFORMED_GRID, force)
     compact = compact_basis(5, compact_shapes, seed, force)
     basis = tuple(np.concatenate(part) for part in zip(relative, deformed, compact))
     rows = [row_dict(r) for r in solve_nalpha(
-        traps, force, "both", 1, CUTOFF, alpha_shapes, core_shapes,
+        traps, force, "both", 1, OVERLAP_TOLERANCE, alpha_shapes, core_shapes,
         compact_shapes, relative_widths, seed)]
     alpha = compact_basis(4, alpha_shapes, 817, force)
     indices = core_indices(alpha[0], core)
     write_fixture(out / name, system="n-alpha", particles=5, channel="both",
                   force=force, kernel_force=force, basis=basis, traps=traps,
-                  levels=1, cutoff=CUTOFF, diagonal_floor=0.0,
+                  levels=1, overlap_tolerance=OVERLAP_TOLERANCE, diagonal_floor=0.0,
                   expected_rows=rows, perm_weights=perm_weights(5),
                   alpha_basis=alpha,
                   comments=[f"core_indices {' '.join(map(str, indices))}"])
@@ -347,17 +350,17 @@ def nalpha_cases(out, name, traps, alpha_shapes, core_shapes, compact_shapes,
 def a6_cases(out, name, force, traps, levels, alpha_shapes, core_shapes,
              compact_shapes, relative_widths):
     seed = 1669
-    core, _ = cluster_core(traps, force, alpha_shapes, core_shapes, CUTOFF,
+    core, _ = cluster_core(traps, force, alpha_shapes, core_shapes, OVERLAP_TOLERANCE,
                            include_trap_widths=True)
     basis = a6_basis(core, traps, relative_widths, compact_shapes, seed, force)
     rows = [row_dict(r) for r in solve_a6(
-        traps, force, levels, CUTOFF, alpha_shapes, core_shapes,
+        traps, force, levels, OVERLAP_TOLERANCE, alpha_shapes, core_shapes,
         compact_shapes, relative_widths, seed)]
     alpha = compact_basis(4, alpha_shapes, 817, force)
     indices = core_indices(alpha[0], core)
     write_fixture(out / name, system="a6", particles=6, channel="0+ [42]",
                   force=force, kernel_force=force, basis=basis, traps=traps,
-                  levels=levels, cutoff=CUTOFF, diagonal_floor=0.0,
+                  levels=levels, overlap_tolerance=OVERLAP_TOLERANCE, diagonal_floor=0.0,
                   expected_rows=rows, perm_weights=perm_weights(6),
                   alpha_basis=alpha,
                   comments=[f"core_indices {' '.join(map(str, indices))}"])

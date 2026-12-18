@@ -9,7 +9,14 @@ two-body nuclear force.
 
 ## 1. Ground rules
 
-- \(K=\hbar^2/m_N=41.4710733\) MeV fm² (`model.K`). The intrinsic
+- \(K=\hbar^2/m_N=41.4674518\) MeV fm² (`PhysConst.K`). The physical
+  constants live in `fewbody_cg.physconst.PhysConst` with the fdv2
+  baseline (`hbarC` 197.3269804 MeV fm, `mN` 939.0 MeV, `mpi` 138.03 MeV,
+  `gA` 1.29, `fpi` 92.4 MeV; `massP` 938.27208943 MeV and the proton and
+  neutron charge radii for the one-body charge radius); they are passed
+  explicitly to the solvers and basis builders and can be overridden by
+  job keys (`hbarC`, `mN`/`massN`, `mpi`/`massPi`, `gA`, `fpi`, `massP`,
+  `r_proton`, `r2_neutron`). The intrinsic
   Hamiltonian is \(T_{\rm int}+\sum_{i<j}V_{ij}\); a trap adds
   \(h_0^2\rho^2/(2K)\) with \(h_0=\hbar\omega_0\) in MeV
   (CG_FewBody [eq:H]).
@@ -193,7 +200,7 @@ gets its own Ritz coefficient.
 A smaller check is `fewbody-cg n-alpha --omega0 0.25 0.5 1
 --alpha-shapes 380 --core-shapes 21 --relative-widths 26
 --compact-shapes 580`. Check level stability against alpha and
-five-body basis sizes and the cutoff; shallow traps need diffuse
+five-body basis sizes and the overlap tolerance; shallow traps need diffuse
 relative Gaussians. **--trap-function** adds the weak-trap estimate of
 \(k^{2L+1}\cot\delta_L\); for free-space extraction compare levels at
 several trap strengths and control finite-trap corrections.
@@ -234,7 +241,7 @@ connection).
 | Force ranges, strengths, or pair integrals | `model.py`, `kernels.cpp` | `test_vacuum_gaussian_pairs`, `test_two_body_kernels`, `test_six_body_pair_kernels` |
 | Kernel buffer layout / `make_matrices` ABI | `kernels.cpp` header, `backend.py`, `cpp/src/Kernel.cpp`, `cpp/src/Solver.cpp` | `test_two_body_kernels`, `test_six_body_pair_kernels`, `TestKernel`, `TestDeuteronParity` |
 | Spatial or internal symmetry | `symmetry.py`, `internal.py` | `test_five_body_pauli_projection`, `test_six_body_projector`, `test_local_spin_benchmarks`, `test_deuteron_spin_channels` |
-| Cluster widths, trap energies, or overlap cutoff | `basis.py`, `solver.py` | `test_nalpha_levels`, `test_free_trap_gaussian`, `test_six_body_oscillator`, `test_deuteron_benchmarks` |
+| Cluster widths, trap energies, or overlap tolerance | `basis.py`, `solver.py` | `test_nalpha_levels`, `test_free_trap_gaussian`, `test_six_body_oscillator`, `test_deuteron_benchmarks` |
 | Radius operators | `spin_local.py`, `observables.py` | `test_charge_radii` |
 
 ## 7. Validation status

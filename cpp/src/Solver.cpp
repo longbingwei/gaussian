@@ -42,16 +42,16 @@ std::string systemName(int particles) {
 }
 
 void validateTraps(const std::vector<double> &traps, int levels,
-                   double cutoff) {
+                   double overlapTolerance) {
   if (traps.empty())
     throw std::invalid_argument("Trap energies must be finite and nonnegative");
   for (double h : traps)
     if (!std::isfinite(h) || h < 0)
       throw std::invalid_argument(
           "Trap energies must be finite and nonnegative");
-  if (levels < 1 || !(cutoff > 0 && cutoff < 1))
-    throw std::invalid_argument(
-        "Use a positive level count and a cutoff between zero and one");
+  if (levels < 1 || !(overlapTolerance > 0 && overlapTolerance < 1))
+    throw std::invalid_argument("Use a positive level count and an overlap "
+                                "tolerance between zero and one");
 }
 
 void requirePositiveTraps(const std::vector<double> &traps,
@@ -86,7 +86,7 @@ struct Problem {
 
 Problem canonicalProblem(int particles, const PrimitiveOperators &ops,
                          const std::vector<double> *proton, int ell,
-                         double cutoff, double diagonalFloor,
+                         double overlapTolerance, double diagonalFloor,
                          const std::vector<double> *primitiveScale,
                          bool keepPrimitive, SolveTimings &tm) {
   const auto t2 = Clock::now();
@@ -94,8 +94,8 @@ Problem canonicalProblem(int particles, const PrimitiveOperators &ops,
                                                ops.rho};
   if (proton)
     operands.push_back(*proton);
-  CanonicalResult can =
-      canonicalize(ops.norm, operands, cutoff, diagonalFloor, primitiveScale);
+  CanonicalResult can = canonicalize(ops.norm, operands, overlapTolerance,
+                                     diagonalFloor, primitiveScale);
   const auto t3 = Clock::now();
   tm.metricMs += elapsedMs(t2, t3);
   Problem p;
@@ -115,14 +115,15 @@ Problem canonicalProblem(int particles, const PrimitiveOperators &ops,
 }
 
 Problem buildProblem(int particles, const Basis &basis,
-                     const Interaction &force, int ell, double cutoff,
+                     const Interaction &force, int ell, double overlapTolerance,
                      double diagonalFloor,
                      const std::vector<double> *primitiveScale,
-                     bool keepPrimitive, SolveTimings &tm) {
+                     bool keepPrimitive, SolveTimings &tm,
+                     const PhysConst &physConst) {
   const auto t0 = Clock::now();
   const Slots slots = spatialMatrices(particles, basis, force);
   const auto t1 = Clock::now();
-  PrimitiveOperators ops = spatialOperators(slots, force, ell);
+  PrimitiveOperators ops = spatialOperators(slots, force, ell, physConst);
   if (!force.terms.empty()) {
     // Many-body Gaussian separable projectors (plan sec. 5 P3):
     // V = g_pair V_2/g + sum_t g_t V_b(t)/g_t ([eq:multi-sep-force]).
@@ -137,16 +138,17 @@ Problem buildProblem(int particles, const Basis &basis,
   const auto t2 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
-  return canonicalProblem(particles, ops, nullptr, ell, cutoff, diagonalFloor,
-                          primitiveScale, keepPrimitive, tm);
+  return canonicalProblem(particles, ops, nullptr, ell, overlapTolerance,
+                          diagonalFloor, primitiveScale, keepPrimitive, tm);
 }
 
 // Spin-local A=3,4 path (spin_local.build_matrices and
 // solver.spin_operators): X/R units are restored with K/R^2 for T and R^2
 // for rho^2 and the triton proton insertion ([eq:spin-units]).
 Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
-                    double cutoff, double diagonalFloor, bool keepPrimitive,
-                    SolveTimings &tm) {
+                    double overlapTolerance, double diagonalFloor,
+                    bool keepPrimitive, SolveTimings &tm,
+                    const PhysConst &physConst) {
   const auto t0 = Clock::now();
   SpinMatrices m = buildSpinMatrices(particles, basis);
   const auto t1 = Clock::now();
@@ -158,7 +160,7 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
   ops.potential.resize(size);
   ops.rho.resize(size);
   for (size_t k = 0; k < size; ++k) {
-    ops.kinetic[k] = kK / r2 * m.kinetic[k];
+    ops.kinetic[k] = physConst.K() / r2 * m.kinetic[k];
     ops.rho[k] = r2 * m.rho[k];
     ops.potential[k] =
         force.strengthMev * m.central[k] + force.spinMev * m.spin[k];
@@ -173,7 +175,8 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
   return canonicalProblem(particles, ops, particles == 3 ? &proton : nullptr, 0,
-                          cutoff, diagonalFloor, nullptr, keepPrimitive, tm);
+                          overlapTolerance, diagonalFloor, nullptr,
+                          keepPrimitive, tm);
 }
 
 // Column-major retained Hamiltonian T + V + cTrap*rho (rank x rank).
@@ -452,14 +455,14 @@ void projectProblem(const Problem &p, const std::string &system,
                     const std::vector<double> *grounds, SolveResult &result,
                     std::vector<RetainedState> *states,
                     const EigenOptions &eigen, EigensolveInfo *info,
-                    SolveTimings &tm) {
+                    SolveTimings &tm, const PhysConst &physConst) {
   const auto t0 = Clock::now();
   const int A = p.particles, rank = p.map.rank;
   const double *T = p.kinetic.data(), *V = p.potential.data();
   const double *R = p.rho.data();
   for (size_t t = 0; t < traps.size(); ++t) {
     const double h0 = traps[t];
-    const double cTrap = h0 * h0 / (2.0 * kK);
+    const double cTrap = h0 * h0 / (2.0 * physConst.K());
     std::vector<double> values, vectors;
     if (eigen.solver == EigenSolver::Lanczos) {
       const auto l0 = Clock::now();
@@ -522,7 +525,8 @@ void projectProblem(const Problem &p, const std::string &system,
         const int protons = A == 4 ? 2 : 1;
         const double pp = std::sqrt(std::max(0.0, p2));
         row.pointProtonRadiusFm = pp;
-        row.chargeRadiusFm = oneBodyChargeRadius(pp, protons, A - protons);
+        row.chargeRadiusFm =
+            oneBodyChargeRadius(pp, protons, A - protons, physConst);
       }
       if (grounds) {
         row.alphaEnergyMev = (*grounds)[t];
@@ -611,8 +615,9 @@ void projectProblem(const Problem &p, const std::string &system,
 // trap ([eq:six-trap]); the direction repeats the first alpha shape.
 std::vector<double> alphaGrounds(const std::vector<double> &traps,
                                  const Interaction &force,
-                                 const Basis &alphaBasis, double cutoff,
-                                 bool trapWidths, SolveTimings &tm) {
+                                 const Basis &alphaBasis,
+                                 double overlapTolerance, bool trapWidths,
+                                 SolveTimings &tm, const PhysConst &physConst) {
   requireAlphaBasis(alphaBasis);
   const auto t0 = Clock::now();
   Basis basis = alphaBasis;
@@ -623,20 +628,20 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
     for (double h0 : unique) {
       for (int a = 0; a < 3; ++a)
         for (int b = 0; b < 3; ++b)
-          basis.widths.push_back(a == b ? h0 / kK : 0.0);
+          basis.widths.push_back(a == b ? h0 / physConst.K() : 0.0);
       for (int k = 0; k < 3; ++k)
         basis.directions.push_back(alphaBasis.directions[k]);
     }
     basis.shapes += (int)unique.size();
   }
   SolveTimings ignored;
-  const Problem p =
-      buildProblem(4, basis, force, 0, cutoff, 0.0, nullptr, false, ignored);
+  const Problem p = buildProblem(4, basis, force, 0, overlapTolerance, 0.0,
+                                 nullptr, false, ignored, physConst);
   const int rank = p.map.rank;
   std::vector<double> grounds;
   grounds.reserve(traps.size());
   for (double h0 : traps) {
-    const double cTrap = h0 * h0 / (2.0 * kK);
+    const double cTrap = h0 * h0 / (2.0 * physConst.K());
     const std::vector<double> Hcol = assembleHamiltonian(p, cTrap);
     grounds.push_back(lowestEigenvalue(Hcol, rank));
   }
@@ -750,7 +755,8 @@ Slots spatialMatrices(int particles, const Basis &basis,
 }
 
 PrimitiveOperators spatialOperators(const Slots &slots,
-                                    const Interaction &force, int ell) {
+                                    const Interaction &force, int ell,
+                                    const PhysConst &physConst) {
   if (ell != 0 && ell != 1)
     throw std::invalid_argument("ell must be 0 or 1");
   const int base = 4 * ell;
@@ -765,7 +771,7 @@ PrimitiveOperators spatialOperators(const Slots &slots,
   out.potential.resize(size);
   out.rho.assign(rho, rho + size);
   for (size_t i = 0; i < size; ++i) {
-    out.kinetic[i] = kK * kinetic[i];
+    out.kinetic[i] = physConst.K() * kinetic[i];
     out.potential[i] = force.strengthMev * interaction[i];
   }
   return out;
@@ -773,16 +779,17 @@ PrimitiveOperators spatialOperators(const Slots &slots,
 
 SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          const Interaction &force, const Basis &basis,
-                         int levels, double cutoff, const std::string &channel,
-                         double diagonalFloor,
+                         int levels, double overlapTolerance,
+                         const std::string &channel, double diagonalFloor,
                          const std::vector<double> *primitiveScale,
                          SolveTimings *timings,
                          std::vector<RetainedState> *states,
-                         const EigenOptions &eigen, EigensolveInfo *info) {
+                         const EigenOptions &eigen, EigensolveInfo *info,
+                         const PhysConst &physConst) {
   if (particles < 2 || particles > 4)
     throw std::invalid_argument(
         "solveNucleus supports A=2..4 (use solveNalpha or solveA6)");
-  validateTraps(traps, levels, cutoff);
+  validateTraps(traps, levels, overlapTolerance);
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
   Problem p;
@@ -793,11 +800,12 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
           "central combinations");
     if (!force.terms.empty())
       throw std::invalid_argument("many-body terms require the SU(4) force");
-    p = spinProblem(particles, basis, force, cutoff, diagonalFloor,
-                    states != nullptr, tm);
+    p = spinProblem(particles, basis, force, overlapTolerance, diagonalFloor,
+                    states != nullptr, tm, physConst);
   } else {
-    p = buildProblem(particles, basis, force, 0, cutoff, diagonalFloor,
-                     primitiveScale, states != nullptr, tm);
+    p = buildProblem(particles, basis, force, 0, overlapTolerance,
+                     diagonalFloor, primitiveScale, states != nullptr, tm,
+                     physConst);
   }
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +
@@ -806,17 +814,19 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
   SolveResult result;
   result.rank = p.map.rank;
   projectProblem(p, systemName(particles), channel, basis, traps, levels,
-                 nullptr, result, states, eigen, info, tm);
+                 nullptr, result, states, eigen, info, tm, physConst);
   return result;
 }
 
 SolveResult solveNalpha(const std::vector<double> &traps,
                         const Interaction &force, const Basis &basis,
-                        const Basis &alphaBasis, int levels, double cutoff,
-                        const std::string &channel, SolveTimings *timings,
+                        const Basis &alphaBasis, int levels,
+                        double overlapTolerance, const std::string &channel,
+                        SolveTimings *timings,
                         std::vector<RetainedState> *states,
-                        const EigenOptions &eigen, EigensolveInfo *info) {
-  validateTraps(traps, levels, cutoff);
+                        const EigenOptions &eigen, EigensolveInfo *info,
+                        const PhysConst &physConst) {
+  validateTraps(traps, levels, overlapTolerance);
   requirePositiveTraps(traps,
                        "The n-alpha spectrum requires a positive trap energy");
   requireSu4(force, "The n-alpha symmetry projection requires the SU(4) force");
@@ -826,8 +836,8 @@ SolveResult solveNalpha(const std::vector<double> &traps,
     throw std::invalid_argument("the n-alpha basis must hold A=5 shapes");
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
-  const std::vector<double> grounds =
-      alphaGrounds(traps, force, alphaBasis, cutoff, false, tm);
+  const std::vector<double> grounds = alphaGrounds(
+      traps, force, alphaBasis, overlapTolerance, false, tm, physConst);
   SolveResult result;
   std::vector<LevelRow> rows;
   std::vector<RetainedState> stateRows;
@@ -835,8 +845,8 @@ SolveResult solveNalpha(const std::vector<double> &traps,
     if (channel != "both" && channel != name)
       continue;
     const int ell = name == "S" ? 0 : 1;
-    const Problem p = buildProblem(5, basis, force, ell, cutoff, 0.0, nullptr,
-                                   states != nullptr, tm);
+    const Problem p = buildProblem(5, basis, force, ell, overlapTolerance, 0.0,
+                                   nullptr, states != nullptr, tm, physConst);
     if (levels > p.map.rank)
       throw std::invalid_argument(
           std::to_string(levels) +
@@ -846,7 +856,7 @@ SolveResult solveNalpha(const std::vector<double> &traps,
     SolveResult part;
     std::vector<RetainedState> partStates;
     projectProblem(p, "n-alpha", name, basis, traps, levels, &grounds, part,
-                   states ? &partStates : nullptr, eigen, info, tm);
+                   states ? &partStates : nullptr, eigen, info, tm, physConst);
     rows.insert(rows.end(), part.levels.begin(), part.levels.end());
     if (states)
       stateRows.insert(stateRows.end(), partStates.begin(), partStates.end());
@@ -872,10 +882,11 @@ SolveResult solveNalpha(const std::vector<double> &traps,
 
 SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     const Basis &basis, const Basis &alphaBasis, int levels,
-                    double cutoff, SolveTimings *timings,
+                    double overlapTolerance, SolveTimings *timings,
                     std::vector<RetainedState> *states,
-                    const EigenOptions &eigen, EigensolveInfo *info) {
-  validateTraps(traps, levels, cutoff);
+                    const EigenOptions &eigen, EigensolveInfo *info,
+                    const PhysConst &physConst) {
+  validateTraps(traps, levels, overlapTolerance);
   requirePositiveTraps(
       traps, "The A=6 trapped solver requires positive trap energies");
   requireSu4(force, "The A=6 [42] spatial projection requires an SU(4) force");
@@ -883,14 +894,14 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
     throw std::invalid_argument("the A=6 basis must hold A=6 shapes");
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
-  const std::vector<double> grounds =
-      alphaGrounds(traps, force, alphaBasis, cutoff, true, tm);
+  const std::vector<double> grounds = alphaGrounds(
+      traps, force, alphaBasis, overlapTolerance, true, tm, physConst);
   std::vector<double> scale(basis.shapes);
   for (int j = 0; j < basis.shapes; ++j)
     scale[j] = primitiveNormalization(
         &basis.widths[(size_t)j * basis.dim * basis.dim], basis.dim);
-  const Problem p = buildProblem(6, basis, force, 0, cutoff, 1e-8, &scale,
-                                 states != nullptr, tm);
+  const Problem p = buildProblem(6, basis, force, 0, overlapTolerance, 1e-8,
+                                 &scale, states != nullptr, tm, physConst);
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +
                                 " levels requested but the retained rank is " +
@@ -898,7 +909,7 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
   SolveResult result;
   result.rank = p.map.rank;
   projectProblem(p, "a6", "0+ [42]", basis, traps, levels, &grounds, result,
-                 states, eigen, info, tm);
+                 states, eigen, info, tm, physConst);
   return result;
 }
 

@@ -9,6 +9,7 @@
 #include "Interaction.h"
 #include "Kernel.h"
 #include "MetricMap.h"
+#include "PhysConst.h"
 
 namespace gausscode {
 
@@ -53,7 +54,8 @@ struct PrimitiveOperators {
 };
 
 PrimitiveOperators spatialOperators(const Slots &slots,
-                                    const Interaction &force, int ell = 0);
+                                    const Interaction &force, int ell = 0,
+                                    const PhysConst &physConst = PhysConst{});
 
 // Wall-clock phases of the solve functions in milliseconds (for
 // --profile); alphaMs is the alpha reference solve of n-alpha and a6.
@@ -122,14 +124,15 @@ struct EigensolveInfo {
 // channels use the central combinations as local forces.
 SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          const Interaction &force, const Basis &basis,
-                         int levels, double cutoff,
+                         int levels, double overlapTolerance,
                          const std::string &channel = "0",
                          double diagonalFloor = 0.0,
                          const std::vector<double> *primitiveScale = nullptr,
                          SolveTimings *timings = nullptr,
                          std::vector<RetainedState> *states = nullptr,
                          const EigenOptions &eigen = EigenOptions{},
-                         EigensolveInfo *info = nullptr);
+                         EigensolveInfo *info = nullptr,
+                         const PhysConst &physConst = PhysConst{});
 
 // Trapped n-alpha S/P levels (A=5 SU(4), slots of L=0 or L=1),
 // referenced to the alpha ground of the same trap from alphaBasis
@@ -137,12 +140,14 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
 // positive traps and an SU(4) force.
 SolveResult solveNalpha(const std::vector<double> &traps,
                         const Interaction &force, const Basis &basis,
-                        const Basis &alphaBasis, int levels, double cutoff,
+                        const Basis &alphaBasis, int levels,
+                        double overlapTolerance,
                         const std::string &channel = "both",
                         SolveTimings *timings = nullptr,
                         std::vector<RetainedState> *states = nullptr,
                         const EigenOptions &eigen = EigenOptions{},
-                        EigensolveInfo *info = nullptr);
+                        EigensolveInfo *info = nullptr,
+                        const PhysConst &physConst = PhysConst{});
 
 // Trapped A=6 L=0 [42] levels, positive traps only, referenced to the
 // alpha ground from alphaBasis with trap-matched widths h0/K I appended
@@ -150,10 +155,11 @@ SolveResult solveNalpha(const std::vector<double> &traps,
 // F = det(2B)^(3/4) and a 1e-8 diagonal floor ([eq:primitive-norm]).
 SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     const Basis &basis, const Basis &alphaBasis, int levels,
-                    double cutoff, SolveTimings *timings = nullptr,
+                    double overlapTolerance, SolveTimings *timings = nullptr,
                     std::vector<RetainedState> *states = nullptr,
                     const EigenOptions &eigen = EigenOptions{},
-                    EigensolveInfo *info = nullptr);
+                    EigensolveInfo *info = nullptr,
+                    const PhysConst &physConst = PhysConst{});
 
 } // namespace gausscode
 

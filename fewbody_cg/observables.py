@@ -1,14 +1,11 @@
 """One-body charge radii and the weak-trap scattering diagnostic."""
 import math
 from scipy.special import gamma, rgamma
-from .model import K
-
-PROTON_CHARGE_RADIUS_FM = 0.84075  # CODATA 2022
-NEUTRON_CHARGE_RADIUS_SQ_FM2 = -0.1155  # PDG 2024
-DARWIN_FOLDY_FM2 = 0.75 * (197.3269804 / 938.27208943)**2
+from .physconst import DEFAULT_PHYS_CONST
 
 
-def one_body_charge_radius(point_proton_fm, protons, neutrons):
+def one_body_charge_radius(point_proton_fm, protons, neutrons,
+                           physconst=DEFAULT_PHYS_CONST):
     """Convert a point-proton rms radius to the one-body charge rms radius in fm.
 
     The finite nucleon sizes and Darwin–Foldy term add to the mean square.
@@ -19,14 +16,15 @@ def one_body_charge_radius(point_proton_fm, protons, neutrons):
         raise ValueError("The point-proton radius must be finite and nonnegative")
     if protons < 1 or neutrons < 0:
         raise ValueError("Use a positive proton count and a nonnegative neutron count")
-    r2 = (point_proton_fm**2 + PROTON_CHARGE_RADIUS_FM**2
-          + neutrons/protons*NEUTRON_CHARGE_RADIUS_SQ_FM2 + DARWIN_FOLDY_FM2)
+    r2 = (point_proton_fm**2 + physconst.proton_charge_radius_fm**2
+          + neutrons/protons*physconst.neutron_charge_radius_sq_fm2
+          + physconst.darwin_foldy_fm2)
     if r2 < 0:
         raise ValueError("The one-body charge mean-square radius is negative")
     return math.sqrt(r2)
 
 
-def trap_function(relative_energy_mev, h0_mev, ell):
+def trap_function(relative_energy_mev, h0_mev, ell, physconst=DEFAULT_PHYS_CONST):
     """Evaluate the leading weak-trap k^(2 ell+1) cot(delta_ell) in fm^-(2 ell+1).
 
     CG_FewBody [eq:trap-function]: b_rel = sqrt((5/4)K/h0) and
@@ -36,7 +34,7 @@ def trap_function(relative_energy_mev, h0_mev, ell):
     """
     if h0_mev <= 0 or ell not in (0,1):
         raise ValueError("Use a positive trap energy and ell=0 or 1")
-    b = math.sqrt(1.25*K/h0_mev)  # Length in the physical n-alpha separation.
+    b = math.sqrt(1.25*physconst.K/h0_mev)  # Length in the physical n-alpha separation.
     x = relative_energy_mev/(2*h0_mev)
     return float((-1)**(ell+1)*(2/b)**(2*ell+1) *
                  gamma(.75+ell/2-x)*rgamma(.25-ell/2-x))

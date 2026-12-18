@@ -11,7 +11,7 @@ namespace gausscode {
 
 CanonicalResult canonicalize(const std::vector<double> &normIn,
                              const std::vector<std::vector<double>> &operandsIn,
-                             double cutoff, double diagonalFloor,
+                             double overlapTolerance, double diagonalFloor,
                              const std::vector<double> *primitiveScale) {
   const int n = (int)std::lround(std::sqrt((double)normIn.size()));
   if (n < 1 || (size_t)n * n != normIn.size())
@@ -19,8 +19,9 @@ CanonicalResult canonicalize(const std::vector<double> &normIn,
   for (const auto &m : operandsIn)
     if (m.size() != normIn.size())
       throw std::invalid_argument("operand size does not match norm");
-  if (!(cutoff > 0 && cutoff < 1))
-    throw std::invalid_argument("cutoff must be between zero and one");
+  if (!(overlapTolerance > 0 && overlapTolerance < 1))
+    throw std::invalid_argument(
+        "overlap tolerance must be between zero and one");
 
   std::vector<double> norm = normIn;
   std::vector<std::vector<double>> operands = operandsIn;
@@ -66,7 +67,7 @@ CanonicalResult canonicalize(const std::vector<double> &normIn,
 
   std::vector<int> keep;
   for (int k = 0; k < m; ++k)
-    if (w[k] > w[m - 1] * cutoff)
+    if (w[k] > w[m - 1] * overlapTolerance)
       keep.push_back(k);
   const int rank = (int)keep.size();
   if (rank == 0)
@@ -79,7 +80,7 @@ CanonicalResult canonicalize(const std::vector<double> &normIn,
   map.ids = ids;
   map.scale = scale;
   map.spectrum = w;
-  map.cutoff = cutoff;
+  map.overlapTolerance = overlapTolerance;
   map.diagonalFloor = diagonalFloor;
   map.C.assign((size_t)n * rank, 0.0);
   // T (m x rank, row-major): T[a][t] = scale[a] * U[a, keep[t]] / sqrt(w).

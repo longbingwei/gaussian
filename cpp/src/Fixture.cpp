@@ -9,7 +9,7 @@ namespace gausscode {
 
 namespace {
 
-constexpr const char *kHeader = "# fewbody-cg basis fixture v2";
+constexpr const char *kHeader = "# fewbody-cg basis fixture v3";
 
 std::vector<std::string> tokens(const std::string &line) {
   std::istringstream in(line);
@@ -86,6 +86,7 @@ Fixture readFixture(const std::string &path) {
   Fixture fx;
   bool haveWidths = false, haveDirections = false;
   bool haveForce = false, haveKernelForce = false, haveSystem = false;
+  bool havePhysConst = false;
   bool haveAlphaWidths = false, haveAlphaDirections = false;
   auto next = [&](const std::string &what) {
     if (!std::getline(in, line))
@@ -115,8 +116,14 @@ Fixture readFixture(const std::string &path) {
     } else if (key == "kernel_force") {
       fx.kernelForce = readForce(t);
       haveKernelForce = true;
+    } else if (key == "overlap_tolerance") {
+      fx.overlapTolerance = toDouble(t.at(1));
     } else if (key == "cutoff") {
-      fx.cutoff = toDouble(t.at(1));
+      throw std::runtime_error(
+          "`cutoff` was renamed `overlap_tolerance` in fixture schema v3 "
+          "('cutoff' is reserved for physics cutoffs); regenerate with "
+          "scripts/export_basis.py: " +
+          path);
     } else if (key == "diagonal_floor") {
       fx.diagonalFloor = toDouble(t.at(1));
     } else if (key == "traps") {
@@ -159,6 +166,48 @@ Fixture readFixture(const std::string &path) {
         s.value = toDouble(e[3]);
         fx.checks.push_back(s);
       }
+    } else if (key == "physconst") {
+      if (t.size() != 9)
+        throw std::runtime_error(
+            "physconst line needs hbarC= mN= mpi= gA= fpi= massP= "
+            "r_proton= r2_neutron=: " +
+            path);
+      struct Field {
+        const char *name;
+        double *dst;
+      } fields[] = {{"hbarC", &fx.physConst.hbarC},
+                    {"mN", &fx.physConst.massN},
+                    {"mpi", &fx.physConst.massPi},
+                    {"gA", &fx.physConst.gA},
+                    {"fpi", &fx.physConst.fpi},
+                    {"massP", &fx.physConst.massP},
+                    {"r_proton", &fx.physConst.protonChargeRadiusFm},
+                    {"r2_neutron", &fx.physConst.neutronChargeRadiusSqFm2}};
+      bool seen[8] = {};
+      for (size_t k = 1; k < t.size(); ++k) {
+        const size_t eq = t[k].find('=');
+        if (eq == std::string::npos)
+          throw std::runtime_error("physconst entry needs key=value: " + path);
+        const std::string name = t[k].substr(0, eq);
+        int match = -1;
+        for (int f = 0; f < 8; ++f)
+          if (name == fields[f].name)
+            match = f;
+        if (match < 0)
+          throw std::runtime_error("unknown physconst key '" + name +
+                                   "': " + path);
+        if (seen[match])
+          throw std::runtime_error("duplicate physconst key '" + name +
+                                   "': " + path);
+        seen[match] = true;
+        *fields[match].dst = toDouble(t[k].substr(eq + 1));
+      }
+      for (int f = 0; f < 8; ++f)
+        if (!seen[f])
+          throw std::runtime_error(std::string("physconst line misses '") +
+                                   fields[f].name + "': " + path);
+      fx.physConst.validate();
+      havePhysConst = true;
     } else if (key == "expected") {
       const int count = toInt(t.at(1));
       fx.expected.clear();
@@ -253,6 +302,8 @@ Fixture readFixture(const std::string &path) {
       throw std::runtime_error("unknown fixture key '" + key + "': " + path);
     }
   }
+  if (!havePhysConst)
+    throw std::runtime_error("missing physconst line (schema v3): " + path);
   if (!haveSystem || !haveForce || !haveKernelForce || fx.particles < 2 ||
       fx.shapes < 1 || !haveWidths || !haveDirections)
     throw std::runtime_error("incomplete fixture: " + path);

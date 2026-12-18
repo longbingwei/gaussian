@@ -7,6 +7,7 @@
 
 #include "Basis.h"
 #include "Interaction.h"
+#include "PhysConst.h"
 
 namespace gausscode {
 
@@ -26,16 +27,17 @@ struct ExpectedRow {
   std::string channel{"0"};
 };
 
-// Basis replay fixture v2 (scripts/export_basis.py writes the format;
+// Basis replay fixture v3 (scripts/export_basis.py writes the format;
 // text, shortest round-trip floats):
 //
-//   # fewbody-cg basis fixture v2
+//   # fewbody-cg basis fixture v3
 //   system <deuteron|triton|alpha|n-alpha|a6>
 //   A <particles>
 //   channel <0|S|P|both|0+ [42]>
 //   force <kind> <range_fm> <strength_mev> <spin_mev>          (CSV values)
 //   kernel_force <kind> <range_fm> <strength_mev> <spin_mev>   (assembly)
-//   cutoff <cutoff>          diagonal_floor <floor>
+//   physconst hbarC= mN= mpi= gA= fpi= massP= r_proton= r2_neutron=
+//   overlap_tolerance <tol>  diagonal_floor <floor>
 //   traps <h0 ...>           levels <count>          shapes <n>
 //   perm_weights <w_0 ...>   (checked in TestReplayParity)
 //   term <b> <kappa> <g> [order]   (repeated; many-body projector terms)
@@ -74,7 +76,8 @@ struct Fixture {
   std::string channel{"0"};
   Interaction force;       // rows of the CSV (display force)
   Interaction kernelForce; // force used in the matrix elements
-  double cutoff{1e-11};
+  PhysConst physConst;     // constants the fixture was generated with
+  double overlapTolerance{1e-8};
   double diagonalFloor{0.0};
   std::vector<double> traps;
   int levels{1};

@@ -65,8 +65,7 @@ void compareOptional(const std::string &got, const std::string &want,
 
 // Compare two CSV data rows (got against a committed reference row).
 void compareRow(const std::vector<std::string> &got,
-                const std::vector<std::string> &ref, const char *what,
-                bool allowRankCrossing) {
+                const std::vector<std::string> &ref, const char *what) {
   if (got.size() != 16 || ref.size() != 16) {
     CHECK(got.size() == 16 && ref.size() == 16);
     return;
@@ -76,12 +75,9 @@ void compareRow(const std::vector<std::string> &got,
   CHECK_CLOSE(std::stod(got[2]), std::stod(ref[2]), 1e-12);
   CHECK(std::stoi(got[3]) == std::stoi(ref[3]));
   CHECK(std::stoi(got[4]) == std::stoi(ref[4]));
-  if (std::stoi(got[5]) != std::stoi(ref[5])) {
-    CHECK(allowRankCrossing);
-    if (allowRankCrossing)
-      std::printf("  %s: rank %s vs %s (documented cutoff crossing)\n", what,
-                  got[5].c_str(), ref[5].c_str());
-  }
+  CHECK(std::stoi(got[5]) == std::stoi(ref[5]));
+  if (std::stoi(got[5]) != std::stoi(ref[5]))
+    std::printf("  %s: rank %s vs %s\n", what, got[5].c_str(), ref[5].c_str());
   const double refE = std::stod(ref[6]);
   const double tolE = gausscode_test::energyTolerance(refE);
   CHECK_CLOSE(std::stod(got[6]), refE, tolE);
@@ -179,8 +175,7 @@ void checkFixtureRows(const fs::path &path, const std::string &channelFilter,
 // [first, last) of a committed CSV (data rows, 1-based after the header).
 void checkReferenceRows(const fs::path &fixture,
                         const std::vector<std::vector<std::string>> &reference,
-                        int firstRow, int rowsPerFixture, const char *what,
-                        bool allowRankCrossing = false) {
+                        int firstRow, int rowsPerFixture, const char *what) {
   if (!fs::exists(fixture)) {
     CHECK(false);
     return;
@@ -199,7 +194,7 @@ void checkReferenceRows(const fs::path &fixture,
     const int refRow = firstRow + k;
     CHECK(refRow < (int)reference.size());
     if (refRow < (int)reference.size() && k + 1 < (int)got.size())
-      compareRow(got[k + 1], reference[refRow], what, allowRankCrossing);
+      compareRow(got[k + 1], reference[refRow], what);
   }
 }
 
@@ -282,16 +277,14 @@ int main() {
     struct RadiiCase {
       const char *fixture;
       int row;
-      bool cutoffRank;
     };
     const RadiiCase radiiCases[] = {
-        {"triton_separable.txt", 1, false}, {"alpha_separable.txt", 2, false},
-        {"triton_local.txt", 3, false},     {"alpha_local.txt", 4, false},
-        {"triton_spin_local.txt", 5, true}, {"alpha_spin_local.txt", 6, false},
+        {"triton_separable.txt", 1},  {"alpha_separable.txt", 2},
+        {"triton_local.txt", 3},      {"alpha_local.txt", 4},
+        {"triton_spin_local.txt", 5}, {"alpha_spin_local.txt", 6},
     };
     for (const auto &c : radiiCases)
-      checkReferenceRows(defaultDir / c.fixture, radii, c.row, 1, c.fixture,
-                         c.cutoffRank);
+      checkReferenceRows(defaultDir / c.fixture, radii, c.row, 1, c.fixture);
 
     // a6_convergence.csv: the default basis and (with the heavy fixtures)
     // the 902 and 1102 shape scans.

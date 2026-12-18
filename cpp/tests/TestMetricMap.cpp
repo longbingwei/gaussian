@@ -1,5 +1,5 @@
 // Canonical orthogonalization map (CG_FewBody [eq:canonical-transform]):
-// C^T N C = I, c = C z, transformed operators, spectrum, floors, cutoff
+// C^T N C = I, c = C z, transformed operators, spectrum, floors, tolerance
 // and the primitive scaling F (with a deleted row).
 #include "TestHarness.h"
 
@@ -59,11 +59,11 @@ int main() {
   CHECK(map.inputShapes == n);
   CHECK(map.selected == 4);
   CHECK(map.rank == 3);
-  CHECK(map.cutoff == 1e-11 && map.diagonalFloor == 0.0);
+  CHECK(map.overlapTolerance == 1e-11 && map.diagonalFloor == 0.0);
   CHECK(can.operators.size() == 1);
 
-  // Spectrum (ascending): the discarded eigenvalue next to the cutoff stays
-  // available for reporting the cutoff neighborhood.
+  // Spectrum (ascending): the discarded eigenvalue next to the tolerance
+  // stays available for reporting the tolerance neighborhood.
   CHECK(map.spectrum.size() == 4);
   if (map.spectrum.size() == 4) {
     // Eigenvalues of D N D (equal diagonals divide all s by diag(N)).
@@ -133,7 +133,7 @@ int main() {
   CHECK(dropped.map.diagonalFloor == 1e-8);
   CHECK(dropped.map.spectrum.size() == 4);
   if (dropped.map.spectrum.size() == 4) {
-    // One eigenvalue is below the relative cutoff, the next one is above.
+    // One eigenvalue is below the overlap tolerance, the next one is above.
     const double threshold = dropped.map.spectrum[3] * 1e-11;
     CHECK(dropped.map.spectrum[0] <= threshold);
     CHECK(dropped.map.spectrum[1] > threshold);

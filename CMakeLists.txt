@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(gausscode VERSION 0.3.1 LANGUAGES CXX)
+project(gausscode VERSION 0.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,6 +10,8 @@ endif()
 
 option(GAUSSCODE_OPENMP "Enable OpenMP in the kernel" ON)
 option(GAUSSCODE_NATIVE "Build for the host CPU (-march=native)" OFF)
+set(GAUSSCODE_NN2B_DIR "" CACHE PATH
+    "fdv2 repository root for the opt-in fdv2 consistency test")
 
 if(APPLE AND EXISTS "/opt/local")
   list(APPEND CMAKE_PREFIX_PATH "/opt/local" "/opt/local/lib/lapack")
@@ -69,6 +71,8 @@ add_library(gausscode_core STATIC
   cpp/src/Interaction.cpp
   cpp/src/Geometry.cpp
   cpp/src/Hash.cpp
+  cpp/src/PhysConst.cpp
+  cpp/src/JobFile.cpp
   cpp/src/Internal.cpp
   cpp/src/SpinLocal.cpp
   cpp/src/Symmetry.cpp
@@ -111,6 +115,7 @@ gausscode_add_test(TestProjector)
 gausscode_add_test(TestRadialReference)
 gausscode_add_test(TestReplayParity)
 gausscode_add_test(TestCli)
+gausscode_add_test(TestJobFile)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
@@ -134,6 +139,9 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(TestCli PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+    set_tests_properties(TestJobFile PROPERTIES
+      FIXTURES_REQUIRED deuteron_fixtures
+      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
     # Heavy scan fixtures (A=6 at 902/1102 shapes, default n-alpha) run
     # only under the label `heavy`: ctest -L heavy. The default suite keeps
     # the small, default-basis and reduced n-alpha fixtures.
@@ -155,4 +163,42 @@ if(Python3_Interpreter_FOUND)
   else()
     message(STATUS "Python package deps missing: large fixture generation test skipped")
   endif()
+endif()
+
+# Opt-in consistency check against fdv2's PhysConst and JobFile: needs the
+# fdv2 tree (../faddeev/fdv2) with its built nn2b/obj/libnn2b.a. fdv2 is
+# built with the MacPorts g++ (libstdc++), so the check is a standalone
+# executable compiled with that compiler from our JobFile/PhysConst
+# sources plus the fdv2 archive.
+if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
+  find_program(GAUSSCODE_FDV2_CXX NAMES g++-mp-15 g++-14 g++-13)
+  if(GAUSSCODE_FDV2_CXX)
+    set(GAUSSCODE_FDV2_TEST ${CMAKE_BINARY_DIR}/TestPhysConstFdv2)
+    add_custom_command(
+      OUTPUT ${GAUSSCODE_FDV2_TEST}
+      COMMAND ${GAUSSCODE_FDV2_CXX} -std=c++17 -O2 -Wall -Wextra
+              -I${CMAKE_SOURCE_DIR}/cpp/include
+              -I${CMAKE_SOURCE_DIR}/cpp/tests
+              -I${GAUSSCODE_NN2B_DIR}
+              -I${GAUSSCODE_NN2B_DIR}/nn2b/inc
+              -I${GAUSSCODE_NN2B_DIR}/inc
+              "-DGAUSSCODE_NN2B_DIR=\"${GAUSSCODE_NN2B_DIR}\""
+              ${CMAKE_SOURCE_DIR}/cpp/tests/TestPhysConstFdv2.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/PhysConst.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/JobFile.cpp
+              ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a
+              -o ${GAUSSCODE_FDV2_TEST}
+      DEPENDS ${CMAKE_SOURCE_DIR}/cpp/tests/TestPhysConstFdv2.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/PhysConst.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/JobFile.cpp
+              ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a
+      VERBATIM)
+    add_custom_target(TestPhysConstFdv2Build ALL
+                      DEPENDS ${GAUSSCODE_FDV2_TEST})
+    add_test(NAME TestPhysConstFdv2 COMMAND ${GAUSSCODE_FDV2_TEST})
+  else()
+    message(STATUS "no MacPorts g++ found: TestPhysConstFdv2 skipped")
+  endif()
+elseif(GAUSSCODE_NN2B_DIR)
+  message(STATUS "GAUSSCODE_NN2B_DIR is set but ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a is missing: TestPhysConstFdv2 skipped")
 endif()

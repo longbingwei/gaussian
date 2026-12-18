@@ -1,10 +1,11 @@
-# fewbody-cg basis fixture v2
+# fewbody-cg basis fixture v3
 system deuteron
 A 2
 channel 0
 force separable 1.77479439 -16.95832788 0.0
 kernel_force separable 1.77479439 -16.95832788 0.0
-cutoff 1e-11
+physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 fpi=92.4 massP=938.27208943 r_proton=0.84075 r2_neutron=-0.1155
+overlap_tolerance 1e-08
 diagonal_floor 0.0
 traps 0.0
 levels 1
@@ -12,7 +13,7 @@ shapes 5
 perm_weights 0.5 0.5
 basis_hash 860e0602d333495eddd91f7566f5e7dff051df15a79306080b481f363fafd5ad
 expected 1
-0.0 0 5 5 -0.11068759984120109 2.0062267710489268 2.0062267710489268 2.1562650109827866 nan nan 0
+0.0 0 5 5 -0.11127134242848598 2.0061438562689426 2.0061438562689426 2.156187865831922 nan nan 0
 widths
 0.35
 0.6

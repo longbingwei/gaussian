@@ -14,7 +14,9 @@
 #include "gausscode/Csv.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Hash.h"
+#include "gausscode/JobFile.h"
 #include "gausscode/Memory.h"
+#include "gausscode/PhysConst.h"
 #include "gausscode/Solver.h"
 
 using namespace gausscode;
@@ -24,11 +26,13 @@ namespace {
 void usage(std::ostream &os) {
   os << "usage: gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
         "                 [--omega0 MW ...] [--levels N] [--channel S|P|both]\n"
-        "                 [--cutoff C] [--term b,kappa,g[,order]]...\n"
+        "                 [--overlap-tolerance T] [--term "
+        "b,kappa,g[,order]]...\n"
         "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
         "                 [--profile]\n"
+        "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a saved basis fixture written by\n"
         "scripts/export_basis.py. Native basis generation is deferred (P8).\n";
 }
@@ -66,6 +70,208 @@ std::vector<std::string> splitComma(const std::string &s) {
   return parts;
 }
 
+std::vector<std::string> splitWords(const std::string &s) {
+  std::istringstream ss(s);
+  std::vector<std::string> words;
+  std::string word;
+  while (ss >> word)
+    words.push_back(word);
+  return words;
+}
+
+ForceTerm parseTerm(const std::string &text, const std::string &what) {
+  const auto parts = splitComma(text);
+  if (parts.size() != 3 && parts.size() != 4)
+    throw std::runtime_error(what + " expects b,kappa,g[,order]");
+  ForceTerm term;
+  term.bodyRank = parseInt(parts[0], what);
+  term.kappa = parseDouble(parts[1], what);
+  term.strengthMev = parseDouble(parts[2], what);
+  term.order = parts.size() == 4 ? parseInt(parts[3], what) : 1;
+  validateForceTerm(term);
+  return term;
+}
+
+EigenSolver parseSolver(const std::string &choice, const std::string &what) {
+  if (choice == "dense")
+    return EigenSolver::Dense;
+  if (choice == "lanczos")
+    return EigenSolver::Lanczos;
+  throw std::runtime_error(what + " expects dense or lanczos");
+}
+
+struct Options {
+  std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
+  std::vector<double> omega;
+  bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
+  bool profile = false;
+  int levels = 0;
+  double overlapTolerance = 0.0;
+  EigenOptions eigen;
+  std::vector<ForceTerm> cliTerms;
+  double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
+  PhysConst physConst;
+  std::string jobSource = "-";
+};
+
+void parseFlags(const std::string &command,
+                const std::vector<std::string> &args, Options &opt) {
+  for (size_t i = 1; i < args.size(); ++i) {
+    const std::string &a = args[i];
+    auto value = [&]() -> std::string {
+      if (i + 1 >= args.size())
+        throw std::runtime_error(a + " needs a value");
+      return args[++i];
+    };
+    if (a == "--basis") {
+      opt.basisPath = value();
+    } else if (a == "--csv") {
+      opt.csvPath = value();
+    } else if (a == "--record") {
+      opt.recordPath = value();
+    } else if (a == "--levels") {
+      opt.levels = parseInt(value(), a);
+      opt.hasLevels = true;
+    } else if (a == "--overlap-tolerance") {
+      opt.overlapTolerance = parseDouble(value(), a);
+      opt.hasOverlapTolerance = true;
+    } else if (a == "--cutoff") {
+      throw std::runtime_error(
+          "--cutoff was renamed --overlap-tolerance ('cutoff' is reserved "
+          "for physics cutoffs)");
+    } else if (a == "--omega0") {
+      opt.hasOmega = true;
+      opt.omega.clear();
+      while (i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0)
+        opt.omega.push_back(parseDouble(args[++i], a));
+      if (opt.omega.empty())
+        throw std::runtime_error("--omega0 needs at least one value");
+    } else if (a == "--channel" && command == "n-alpha") {
+      opt.channelArg = value();
+    } else if (a == "--term") {
+      opt.cliTerms.push_back(parseTerm(value(), a));
+    } else if (a == "--eigen") {
+      opt.eigen.solver = parseSolver(value(), a);
+    } else if (a == "--lanczos-tol") {
+      opt.eigen.tolerance = parseDouble(value(), a);
+      if (!(opt.eigen.tolerance > 0.0))
+        throw std::runtime_error("--lanczos-tol must be positive");
+    } else if (a == "--lanczos-restarts") {
+      opt.eigen.maxRestarts = parseInt(value(), a);
+      if (opt.eigen.maxRestarts < 0)
+        throw std::runtime_error("--lanczos-restarts must be nonnegative");
+    } else if (a == "--max-memory-gb") {
+      opt.maxMemoryGb = parseDouble(value(), a);
+      if (opt.maxMemoryGb < 0.0)
+        throw std::runtime_error("--max-memory-gb must be nonnegative");
+    } else if (a == "--profile") {
+      opt.profile = true;
+    } else if (a == "--help" || a == "-h") {
+      usage(std::cout);
+      std::exit(0);
+    } else {
+      std::cerr << "gausscode: unrecognized or unsupported option '" << a
+                << "' (the basis is replayed from --basis; force and shape "
+                   "flags are deferred to P8)\n";
+      std::exit(2);
+    }
+  }
+}
+
+// Convert a loaded job into Options (the system name is returned).
+std::string parseJob(const JobFile &job, Options &opt) {
+  static const char *pythonOnly[] = {
+      "force",           "range",       "strength",
+      "spin_strength",   "shapes",      "seed",
+      "alpha_shapes",    "core_shapes", "compact_shapes",
+      "relative_widths", "threads"};
+  static const char *constantKeys[] = {
+      "hbarC", "mN",  "massN", "mpi",      "massPi",
+      "gA",    "fpi", "massP", "r_proton", "r2_neutron"};
+  static const char *nativeKeys[] = {"system",        "basis",
+                                     "omega0",        "levels",
+                                     "channel",       "overlap_tolerance",
+                                     "term",          "eigensolver",
+                                     "lanczos_tol",   "lanczos_restarts",
+                                     "max_memory_gb", "csv",
+                                     "record",        "profile"};
+  auto contains = [](const char *const *list, size_t n,
+                     const std::string &key) {
+    for (size_t k = 0; k < n; ++k)
+      if (key == list[k])
+        return true;
+    return false;
+  };
+  for (const auto &kv : job.all()) {
+    const std::string &key = kv.first;
+    if (contains(nativeKeys, sizeof nativeKeys / sizeof *nativeKeys, key) ||
+        contains(constantKeys, sizeof constantKeys / sizeof *constantKeys, key))
+      continue;
+    if (contains(pythonOnly, sizeof pythonOnly / sizeof *pythonOnly, key))
+      std::cerr << "gausscode: warning: job key '" << key
+                << "' is not used by the native front-end\n";
+    else
+      std::cerr << "gausscode: warning: unknown job key '" << key << "'\n";
+  }
+  if (!job.has("system"))
+    throw std::runtime_error("the job requires the key 'system'");
+  const std::string system = job.get("system", "");
+  if (system != "deuteron" && system != "triton" && system != "alpha" &&
+      system != "n-alpha" && system != "a6")
+    throw std::runtime_error("unknown system '" + system +
+                             "' (use deuteron, triton, alpha, n-alpha or a6)");
+  if (job.has("basis"))
+    opt.basisPath = job.get("basis", "");
+  if (job.has("omega0")) {
+    opt.hasOmega = true;
+    opt.omega = parseNumList(job.get("omega0", ""));
+  }
+  if (job.has("levels")) {
+    opt.levels = job.getInt("levels", 0);
+    opt.hasLevels = true;
+  }
+  if (job.has("channel")) {
+    if (system == "n-alpha")
+      opt.channelArg = job.get("channel", "");
+    else
+      std::cerr << "gausscode: warning: job key 'channel' is only used for "
+                   "n-alpha\n";
+  }
+  if (job.has("overlap_tolerance")) {
+    opt.overlapTolerance = job.getDouble("overlap_tolerance", 0.0);
+    opt.hasOverlapTolerance = true;
+  }
+  if (job.has("term"))
+    for (const std::string &token : splitWords(job.get("term", "")))
+      opt.cliTerms.push_back(parseTerm(token, "term"));
+  if (job.has("eigensolver"))
+    opt.eigen.solver = parseSolver(job.get("eigensolver", ""), "eigensolver");
+  if (job.has("lanczos_tol")) {
+    opt.eigen.tolerance = job.getDouble("lanczos_tol", opt.eigen.tolerance);
+    if (!(opt.eigen.tolerance > 0.0))
+      throw std::runtime_error("lanczos_tol must be positive");
+  }
+  if (job.has("lanczos_restarts")) {
+    opt.eigen.maxRestarts =
+        job.getInt("lanczos_restarts", opt.eigen.maxRestarts);
+    if (opt.eigen.maxRestarts < 0)
+      throw std::runtime_error("lanczos_restarts must be nonnegative");
+  }
+  if (job.has("max_memory_gb")) {
+    opt.maxMemoryGb = job.getDouble("max_memory_gb", -1.0);
+    if (opt.maxMemoryGb < 0.0)
+      throw std::runtime_error("max_memory_gb must be nonnegative");
+  }
+  if (job.has("csv"))
+    opt.csvPath = job.get("csv", "");
+  if (job.has("record"))
+    opt.recordPath = job.get("record", "");
+  opt.profile = job.flag("profile", false);
+  opt.physConst = physConstFromJob(job);
+  opt.jobSource = job.srcName();
+  return system;
+}
+
 double peakRssMb() {
   struct rusage ru;
   getrusage(RUSAGE_SELF, &ru);
@@ -88,98 +294,29 @@ int main(int argc, char **argv) {
     usage(std::cout);
     return 0;
   }
-  const std::string command = args[0];
-  if (command != "deuteron" && command != "triton" && command != "alpha" &&
-      command != "n-alpha" && command != "a6") {
-    std::cerr << "gausscode: unknown system '" << command
-              << "' (use deuteron, triton, alpha, n-alpha or a6)\n";
-    return 2;
-  }
-  std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
-  std::vector<double> omega;
-  bool hasOmega = false, hasLevels = false, hasCutoff = false, profile = false;
-  int levels = 0;
-  double cutoff = 0.0;
-  EigenOptions eigen;
-  std::vector<ForceTerm> cliTerms;
-  double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
-  for (size_t i = 1; i < args.size(); ++i) {
-    const std::string &a = args[i];
-    try {
-      auto value = [&]() -> std::string {
-        if (i + 1 >= args.size())
-          throw std::runtime_error(a + " needs a value");
-        return args[++i];
-      };
-      if (a == "--basis") {
-        basisPath = value();
-      } else if (a == "--csv") {
-        csvPath = value();
-      } else if (a == "--record") {
-        recordPath = value();
-      } else if (a == "--levels") {
-        levels = parseInt(value(), a);
-        hasLevels = true;
-      } else if (a == "--cutoff") {
-        cutoff = parseDouble(value(), a);
-        hasCutoff = true;
-      } else if (a == "--omega0") {
-        hasOmega = true;
-        omega.clear();
-        while (i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0)
-          omega.push_back(parseDouble(args[++i], a));
-        if (omega.empty())
-          throw std::runtime_error("--omega0 needs at least one value");
-      } else if (a == "--channel" && command == "n-alpha") {
-        channelArg = value();
-      } else if (a == "--term") {
-        const auto parts = splitComma(value());
-        if (parts.size() != 3 && parts.size() != 4)
-          throw std::runtime_error("--term expects b,kappa,g[,order]");
-        ForceTerm term;
-        term.bodyRank = parseInt(parts[0], a);
-        term.kappa = parseDouble(parts[1], a);
-        term.strengthMev = parseDouble(parts[2], a);
-        term.order = parts.size() == 4 ? parseInt(parts[3], a) : 1;
-        validateForceTerm(term);
-        cliTerms.push_back(term);
-      } else if (a == "--eigen") {
-        const std::string choice = value();
-        if (choice == "dense")
-          eigen.solver = EigenSolver::Dense;
-        else if (choice == "lanczos")
-          eigen.solver = EigenSolver::Lanczos;
-        else
-          throw std::runtime_error("--eigen expects dense or lanczos");
-      } else if (a == "--lanczos-tol") {
-        eigen.tolerance = parseDouble(value(), a);
-        if (!(eigen.tolerance > 0.0))
-          throw std::runtime_error("--lanczos-tol must be positive");
-      } else if (a == "--lanczos-restarts") {
-        eigen.maxRestarts = parseInt(value(), a);
-        if (eigen.maxRestarts < 0)
-          throw std::runtime_error("--lanczos-restarts must be nonnegative");
-      } else if (a == "--max-memory-gb") {
-        maxMemoryGb = parseDouble(value(), a);
-        if (maxMemoryGb < 0.0)
-          throw std::runtime_error("--max-memory-gb must be nonnegative");
-      } else if (a == "--profile") {
-        profile = true;
-      } else if (a == "--help" || a == "-h") {
-        usage(std::cout);
-        return 0;
-      } else {
-        std::cerr << "gausscode: unrecognized or unsupported option '" << a
-                  << "' (the basis is replayed from --basis; force and shape "
-                     "flags are deferred to P8)\n";
+  std::string command = args[0];
+  Options opt;
+  try {
+    if (command == "job") {
+      JobFile job;
+      const std::vector<std::string> tokens(args.begin() + 1, args.end());
+      if (!job.loadCli(tokens))
+        return 2;
+      command = parseJob(job, opt);
+    } else {
+      if (command != "deuteron" && command != "triton" && command != "alpha" &&
+          command != "n-alpha" && command != "a6") {
+        std::cerr << "gausscode: unknown system '" << command
+                  << "' (use deuteron, triton, alpha, n-alpha or a6)\n";
         return 2;
       }
-    } catch (const std::exception &e) {
-      std::cerr << "gausscode: " << e.what() << "\n";
-      return 2;
+      parseFlags(command, args, opt);
     }
+  } catch (const std::exception &e) {
+    std::cerr << "gausscode: " << e.what() << "\n";
+    return 2;
   }
-  if (!basisPath) {
+  if (!opt.basisPath) {
     std::cerr << "gausscode: --basis FILE is required (native basis "
                  "generation is deferred to P8)\n";
     return 2;
@@ -187,21 +324,23 @@ int main(int argc, char **argv) {
   try {
     using clock = std::chrono::steady_clock;
     const auto t0 = clock::now();
-    const Fixture fx = readFixture(*basisPath);
+    const Fixture fx = readFixture(*opt.basisPath);
     const auto t1 = clock::now();
     if (fx.system != command)
       throw std::runtime_error("fixture system '" + fx.system +
                                "' does not match command '" + command + "'");
-    const std::vector<double> &traps = hasOmega ? omega : fx.traps;
-    const int lev = hasLevels ? levels : fx.levels;
-    const double cut = hasCutoff ? cutoff : fx.cutoff;
+    const std::vector<double> &traps = opt.hasOmega ? opt.omega : fx.traps;
+    const int lev = opt.hasLevels ? opt.levels : fx.levels;
+    const double cut =
+        opt.hasOverlapTolerance ? opt.overlapTolerance : fx.overlapTolerance;
     if (lev < 1 || !(cut > 0.0 && cut < 1.0))
       throw std::invalid_argument(
-          "Use a positive level count and a cutoff between zero and one");
-    // Many-body projector terms: fixture terms followed by --term flags.
+          "Use a positive level count and an overlap tolerance between zero "
+          "and one");
+    // Many-body projector terms: fixture terms followed by --term / job terms.
     Interaction solveForce = fx.kernelForce;
-    solveForce.terms.insert(solveForce.terms.end(), cliTerms.begin(),
-                            cliTerms.end());
+    solveForce.terms.insert(solveForce.terms.end(), opt.cliTerms.begin(),
+                            opt.cliTerms.end());
     Interaction displayForce = fx.force;
     if (!solveForce.terms.empty()) {
       std::vector<int> ranks;
@@ -238,45 +377,48 @@ int main(int argc, char **argv) {
       estimate = estimateMemory(fx.particles, fx.basis, solveForce);
     }
     const std::size_t limit =
-        maxMemoryGb < 0.0 ? defaultMemoryLimitBytes()
-                          : (maxMemoryGb == 0.0
-                                 ? 0
-                                 : static_cast<std::size_t>(
-                                       maxMemoryGb * 1024.0 * 1024.0 * 1024.0));
+        opt.maxMemoryGb < 0.0
+            ? defaultMemoryLimitBytes()
+            : (opt.maxMemoryGb == 0.0
+                   ? 0
+                   : static_cast<std::size_t>(opt.maxMemoryGb * 1024.0 *
+                                              1024.0 * 1024.0));
     enforceMemoryBudget(estimate, limit);
 
     SolveTimings timings;
     EigensolveInfo info;
     EigensolveInfo *infoPtr =
-        eigen.solver == EigenSolver::Lanczos ? &info : nullptr;
+        opt.eigen.solver == EigenSolver::Lanczos ? &info : nullptr;
     SolveResult result;
     if (command == "n-alpha") {
-      const std::string channel = channelArg ? *channelArg : fx.channel;
+      const std::string channel = opt.channelArg ? *opt.channelArg : fx.channel;
       result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
-                           channel, &timings, nullptr, eigen, infoPtr);
+                           channel, &timings, nullptr, opt.eigen, infoPtr,
+                           opt.physConst);
     } else if (command == "a6") {
       result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
-                       &timings, nullptr, eigen, infoPtr);
+                       &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
     } else {
       result = solveNucleus(fx.particles, traps, solveForce, fx.basis, lev, cut,
                             fx.channel, fx.diagonalFloor, nullptr, &timings,
-                            nullptr, eigen, infoPtr);
+                            nullptr, opt.eigen, infoPtr, opt.physConst);
     }
     const auto t2 = clock::now();
     std::ostream *out = &std::cout;
     std::ofstream file;
-    if (csvPath) {
-      file.open(*csvPath, std::ios::binary);
+    if (opt.csvPath) {
+      file.open(*opt.csvPath, std::ios::binary);
       if (!file)
-        throw std::runtime_error("cannot write " + *csvPath);
+        throw std::runtime_error("cannot write " + *opt.csvPath);
       out = &file;
     }
     writeLevels(*out, result.levels, displayForce);
     const auto t3 = clock::now();
     // Run record (plan sec. 2): force and basis hashes, trap grid, solver,
-    // requested roots, cutoffs, memory limit and status.
+    // requested roots, overlap tolerance, constants, job source, memory
+    // limit and status.
     std::ostringstream record;
-    record << "record: basis_sha256=" << sha256File(*basisPath)
+    record << "record: basis_sha256=" << sha256File(*opt.basisPath)
            << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash);
     std::string forceText =
         "kind=" + solveForce.kind +
@@ -294,20 +436,22 @@ int main(int argc, char **argv) {
         record << ',';
       record << formatDouble(traps[k]);
     }
-    record << " levels=" << lev << " cutoff=" << formatDouble(cut)
+    record << " levels=" << lev << " overlap_tolerance=" << formatDouble(cut)
            << " diagonal_floor=" << formatDouble(fx.diagonalFloor) << " solver="
-           << (eigen.solver == EigenSolver::Lanczos ? "lanczos" : "dense")
-           << " lanczos_tol=" << formatDouble(eigen.tolerance)
-           << " lanczos_restarts=" << eigen.maxRestarts
+           << (opt.eigen.solver == EigenSolver::Lanczos ? "lanczos" : "dense")
+           << " lanczos_tol=" << formatDouble(opt.eigen.tolerance)
+           << " lanczos_restarts=" << opt.eigen.maxRestarts
            << " memory_limit_mb=" << formatDouble(limit / (1024.0 * 1024.0))
-           << " status=ok";
-    if (recordPath) {
-      std::ofstream rec(*recordPath);
+           << " physconst=";
+    opt.physConst.dump(record);
+    record << " job=" << opt.jobSource << " status=ok";
+    if (opt.recordPath) {
+      std::ofstream rec(*opt.recordPath);
       if (!rec)
-        throw std::runtime_error("cannot write " + *recordPath);
+        throw std::runtime_error("cannot write " + *opt.recordPath);
       rec << record.str() << "\n";
     }
-    if (profile) {
+    if (opt.profile) {
       auto ms = [](auto a, auto b) {
         return std::chrono::duration<double, std::milli>(b - a).count();
       };
@@ -333,8 +477,8 @@ int main(int argc, char **argv) {
       }
     }
   } catch (const std::exception &e) {
-    if (recordPath) {
-      std::ofstream rec(*recordPath);
+    if (opt.recordPath) {
+      std::ofstream rec(*opt.recordPath);
       if (rec)
         rec << "status=error\n";
     }

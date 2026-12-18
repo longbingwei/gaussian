@@ -27,7 +27,7 @@ inline void close(double got, double want, double tol, const char *what,
 // Native replay acceptance of docs/testing.md ("Native replay"): bound
 // levels (E < 0) at 1e-6 MeV and 1e-6 fm; positive-energy Ritz
 // pseudostates at 1e-5 MeV and 1e-6 relative radius. Their radii are
-// cutoff-limited when a retained overlap direction sits near 1e-11.
+// limited when a retained overlap direction sits near the overlap tolerance.
 inline double energyTolerance(double expectedEnergyMev) {
   return expectedEnergyMev < 0.0 ? 1e-6 : 1e-5;
 }

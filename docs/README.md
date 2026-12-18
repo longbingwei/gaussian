@@ -15,7 +15,7 @@ run, Python interface); the reference-data guide is
 | `CG_FewBody.pdf` | compiled note, linked from `../README.md` | reference |
 | `codestyle.md` | coding style: C++ naming/format (`fewbody_cg/kernels.cpp`, `cpp/`), Python conventions, equation references, memo policy, commit gates; enforcement via `../.clang-format` | current |
 | `testing.md` | change gates, test-suite inventory, native build and CTest, reference-data protocol, measured run times | current |
-| `open-items.md` | living register of open work (O01.., O15–O26 for the C++/EFT plan) with pointers; resolved records are indexed | current |
+| `open-items.md` | living register of open work (O01.., O15–O29 for the C++/EFT plan) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
 | `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note) and `audit.md` (audit of that plan, 2026-12-17); historical records, not current documentation | archive |
 | `../examples/deuteron.csv` | 2H rows: three default forces and two calibrated local Gaussians | reference |

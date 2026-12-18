@@ -10,8 +10,7 @@ Standalone implementation of the reference-data protocol in docs/testing.md
 Each of the fourteen CLI runs writes its own CSV in a temporary directory;
 the data rows are concatenated in the documented order under the first
 header and compared with examples/<file>.  Acceptance: identical text
-columns, identical rank and counts except the documented spin-local triton
-cutoff crossing, |dE| <= 1e-6 MeV, |dr| <= 1e-6 fm.
+columns, identical rank and counts, |dE| <= 1e-6 MeV, |dr| <= 1e-6 fm.
 """
 
 import argparse
@@ -57,9 +56,6 @@ ROWS = {"deuteron.csv": 6, "charge_radii.csv": 6, "a6_convergence.csv": 36}
 TEXT = {"system", "channel", "force"}
 INTEGER = {"index", "shapes", "rank"}
 TOLERANCE = 1e-6
-# Documented overlap-cutoff crossing (docs/testing.md): the triton spin-local
-# rank is 368 on this platform and 370 in the committed row.
-RANK_EXCEPTIONS = {("triton", "spin-local")}
 
 
 def environment():
@@ -133,7 +129,6 @@ def compare(target, header, rows, committed):
         failures.append(f"{target}: row count {len(rows)} vs {len(reference) - 1}")
         return failures, diffs
     columns = header
-    force_index = columns.index("force") if "force" in columns else -1
     for number, (got, want) in enumerate(zip(rows, reference[1:], strict=True), 1):
         if len(got) != len(columns):
             failures.append(f"{target}: row {number} has {len(got)} fields")
@@ -146,11 +141,7 @@ def compare(target, header, rows, committed):
                 continue
             if name in INTEGER:
                 if a != b:
-                    key = (want[0], want[force_index]) if force_index >= 0 else None
-                    if name == "rank" and key in RANK_EXCEPTIONS:
-                        print(f"  note: {label}: documented cutoff crossing rank {a} vs {b}")
-                    else:
-                        failures.append(f"{label}: {name} {a} vs {b}")
+                    failures.append(f"{label}: {name} {a} vs {b}")
                 continue
             if (a == "") != (b == ""):
                 failures.append(f"{label}: {name} blank mismatch {a!r} vs {b!r}")

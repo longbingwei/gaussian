@@ -14,9 +14,10 @@ particles enter only through the pair directions n_ij.
 from itertools import combinations
 import numpy as np
 from scipy.linalg import eigh
-from .model import K, geometry, seed_frequency
+from .model import geometry, seed_frequency
+from .physconst import DEFAULT_PHYS_CONST
 
-def compact_basis(particles, n, seed, force):
+def compact_basis(particles, n, seed, force, physconst=DEFAULT_PHYS_CONST):
     """Build a reproducible sequence of oscillator, pair and sampled widths.
 
     The scalar alpha starts with one isotropic width and eight prescribed
@@ -47,7 +48,7 @@ def compact_basis(particles, n, seed, force):
     # applies the L polynomial and the Pauli projector during assembly.
     sectors = (1, 0) if particles == 5 else (0,)
     for ell in sectors:
-        width = seed_frequency(particles,ell,force)/K
+        width = seed_frequency(particles,ell,force,physconst)/physconst.K
         reference = identity*width
         add(reference)
         if particles == 5 and ell == 0:
@@ -89,7 +90,7 @@ def compact_basis(particles, n, seed, force):
     return np.asarray(shapes),np.asarray(directions)
 
 
-def cluster_basis(alpha_widths, h_grid):
+def cluster_basis(alpha_widths, h_grid, physconst=DEFAULT_PHYS_CONST):
     """Form the product of alpha widths and last-Jacobi widths h_grid/K.
 
     Block-diagonal widths diag(B_alpha, h_j/K) and directions along x_4
@@ -100,11 +101,11 @@ def cluster_basis(alpha_widths, h_grid):
     jacobi, _ = geometry(5)
     basis = np.zeros((len(alpha_widths)*len(h_grid),4,4))
     basis[:, :3, :3] = np.repeat(alpha_widths, len(h_grid), axis=0)
-    basis[:, 3, 3] = np.tile(np.asarray(h_grid)/K,len(alpha_widths))
+    basis[:, 3, 3] = np.tile(np.asarray(h_grid)/physconst.K,len(alpha_widths))
     return basis,np.repeat(jacobi[-1,None], len(basis), axis=0)
 
 
-def cluster_pair_sources(alpha_widths, h_grid, force):
+def cluster_pair_sources(alpha_widths, h_grid, force, physconst=DEFAULT_PHYS_CONST):
     """Widths induced by one pair interaction between the core and the neutron.
 
     Applies the pair projection of [eq:pair] to the cluster products:
@@ -112,7 +113,7 @@ def cluster_pair_sources(alpha_widths, h_grid, force):
     returns the spectator Schur complement B' and shifted direction v'
     with the pair normal n between the core and the neutron.
     """
-    widths, directions = cluster_basis(alpha_widths, h_grid)
+    widths, directions = cluster_basis(alpha_widths, h_grid, physconst)
     jacobi, _ = geometry(5)
     normal = (jacobi[0]-jacobi[-1])/np.sqrt(2)
     along_pair = np.outer(normal, normal)
@@ -133,7 +134,7 @@ def cluster_pair_sources(alpha_widths, h_grid, force):
     return projected,new_directions
 
 
-def alpha_subset(data, n, force, h_samples=(0., 6., 12.)):
+def alpha_subset(data, n, force, h_samples=(0., 6., 12.), physconst=DEFAULT_PHYS_CONST):
     """Greedily select alpha shapes for cluster products at reference traps.
 
     Each candidate is orthogonalized to the selected span. Score it by
@@ -145,6 +146,7 @@ def alpha_subset(data, n, force, h_samples=(0., 6., 12.)):
     norm, kinetic, potential, rho = data[:4]
     scale = 1/np.sqrt(np.diag(norm))
     overlap = scale[:, None]*norm*scale
+    K = physconst.K
     hamiltonians = np.stack([scale[:,None]*(K*kinetic+force.strength_mev*potential+h*h*rho/(2*K))*scale
                              for h in h_samples])
     selected = [0]
@@ -179,7 +181,7 @@ def alpha_subset(data, n, force, h_samples=(0., 6., 12.)):
     return np.array(selected)
 
 
-def a6_basis(alpha_widths, traps, relative_widths, compact_shapes, seed, force):
+def a6_basis(alpha_widths, traps, relative_widths, compact_shapes, seed, force, physconst=DEFAULT_PHYS_CONST):
     """L=0 CG shapes for alpha+NN, including exchange- and pair-deformed widths.
 
     Widths are block-diagonal in the core and the two relative
@@ -198,7 +200,7 @@ def a6_basis(alpha_widths, traps, relative_widths, compact_shapes, seed, force):
     core_pair = np.outer(nc,nc)
     # Independent widths resolve the pair size and its distance from the core.
     # Frequencies are only width parameters here.
-    grid = np.geomspace(min(.2,min(traps)/2),max(56.,2*max(traps)),relative_widths)/K
+    grid = np.geomspace(min(.2,min(traps)/2),max(56.,2*max(traps)),relative_widths)/physconst.K
     shapes = []
     identity = np.eye(5)
     for h0 in sorted(set(traps)):
@@ -206,7 +208,7 @@ def a6_basis(alpha_widths, traps, relative_widths, compact_shapes, seed, force):
         # width derivative is a scalar quadratic in the intrinsic N=2
         # shell. The two nearby widths approximate that derivative.
         for shift in (-.03,.03):
-            shapes.append(h0/K*(identity+shift*valence_pair))
+            shapes.append(h0/physconst.K*(identity+shift*valence_pair))
 
     cores = np.zeros((len(alpha_widths),5,5))
     cores[:, :3,:3] = alpha_widths

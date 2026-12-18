@@ -8,7 +8,8 @@ import numpy as np
 from scipy.linalg import helmert
 from scipy.optimize import minimize_scalar
 
-K = 41.4710733  # hbar^2/m_N in MeV fm^2; CG_FewBody [eq:H]
+from .physconst import DEFAULT_PHYS_CONST
+
 # kind: (range_fm, strength_mev, spin_mev). separable: g in
 # [eq:separable-force]; local: V_c in [eq:local-force]; spin-local:
 # (V_c, V_sigma) in [eq:local-force] with sigma_i dot sigma_j.
@@ -73,7 +74,7 @@ def geometry(particles):
 
 
 @cache
-def seed_frequency(particles, ell, force):
+def seed_frequency(particles, ell, force, physconst=DEFAULT_PHYS_CONST):
     """Return a variational width expressed as hbar*omega in MeV.
 
     Dividing by K gives the inverse squared Jacobi oscillator length.
@@ -89,6 +90,7 @@ def seed_frequency(particles, ell, force):
     pairs = particles*d/2
     radial_quanta = (1 if ell else 2) if particles == 5 else 0
     strength = force.strength_mev-force.spin_mev
+    K = physconst.K
 
     def energy(h):
         b2 = K/h

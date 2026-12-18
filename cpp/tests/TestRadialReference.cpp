@@ -21,6 +21,8 @@ using namespace gausscode;
 
 namespace {
 
+const PhysConst kPc;
+
 struct RadialResult {
   double energy;
   double pointProton;
@@ -32,9 +34,9 @@ RadialResult radialGround(double strength, double rangeFm, double dx,
   for (double v = dx; v < xMax; v += dx)
     x.push_back(v);
   const int n = (int)x.size();
-  std::vector<double> d(n), e(n - 1, -gausscode::kK / (2.0 * dx * dx));
+  std::vector<double> d(n), e(n - 1, -kPc.K() / (2.0 * dx * dx));
   for (int i = 0; i < n; ++i)
-    d[i] = gausscode::kK / (dx * dx) -
+    d[i] = kPc.K() / (dx * dx) -
            strength * std::exp(-2.0 * x[i] * x[i] / (rangeFm * rangeFm));
   std::vector<double> z(n), w(1);
   std::vector<lapack_int> ifail(n);
@@ -69,7 +71,7 @@ double resolventIntegral(double energy, double rangeFm) {
   auto f = [&](double k) {
     const double r2 = rangeFm * rangeFm;
     return k * k * std::exp(-r2 * k * k / 4.0) /
-           (energy - gausscode::kK * k * k / 2.0);
+           (energy - kPc.K() * k * k / 2.0);
   };
   double sum = f(0.0) + f(kmax);
   for (int i = 1; i < n; ++i)
@@ -98,13 +100,13 @@ int main() {
   // Local default force: independent finite-difference reference.
   const double strength = 33.801424, rangeFm = 2.06472;
   const RadialResult localRef = radialReference(strength, rangeFm);
-  CHECK_CLOSE(localRef.energy, -0.57732552, 2e-6);
-  CHECK_CLOSE(localRef.pointProton, 3.55013, 1e-3);
+  CHECK_CLOSE(localRef.energy, -0.57768785, 2e-6);
+  CHECK_CLOSE(localRef.pointProton, 3.54907, 1e-3);
 
   // Separable default force: resolvent root 1/g = <phi|(E-T)^-1|phi>.
   const double sepRange = 1.77479439, sepG = -16.95832788;
   const double sepEnergy = resolventRoot(sepRange, sepG);
-  CHECK_CLOSE(sepEnergy, -0.57649933, 1e-6);
+  CHECK_CLOSE(sepEnergy, -0.57686125, 1e-6);
 
   // Native solver versus the independent references on the default
   // 160-shape fixtures (written by ExportFixtures).
@@ -114,15 +116,19 @@ int main() {
       const Fixture fx = readFixture((root / name).string());
       CHECK(fx.particles == 2);
       return solveNucleus(fx.particles, fx.traps, fx.kernelForce, fx.basis,
-                          fx.levels, fx.cutoff, fx.channel, fx.diagonalFloor)
+                          fx.levels, fx.overlapTolerance, fx.channel,
+                          fx.diagonalFloor)
           .levels.at(0);
     };
+    // The radial references are continuum limits; the default overlap
+    // tolerance (1e-8) leaves the variational level 4.7e-6 MeV and the
+    // diffuse deuteron radius 1.3e-3 fm from them.
     const LevelRow local = solve("deuteron_local.txt");
-    CHECK_CLOSE(local.energyMev, localRef.energy, 2e-6);
+    CHECK_CLOSE(local.energyMev, localRef.energy, 1e-5);
     CHECK(local.pointProtonRadiusFm.has_value());
     if (local.pointProtonRadiusFm)
-      CHECK_CLOSE(*local.pointProtonRadiusFm, localRef.pointProton, 1e-3);
-    CHECK_CLOSE(local.matterRadiusFm, localRef.pointProton, 1e-3);
+      CHECK_CLOSE(*local.pointProtonRadiusFm, localRef.pointProton, 2e-3);
+    CHECK_CLOSE(local.matterRadiusFm, localRef.pointProton, 2e-3);
 
     const LevelRow sep = solve("deuteron_separable.txt");
     CHECK_CLOSE(sep.energyMev, sepEnergy, 1e-5);
@@ -130,7 +136,7 @@ int main() {
     // Spin-local 3S1 is the central V_c + V_sigma local well.
     const RadialResult tripletRef = radialReference(43.827792, rangeFm);
     const LevelRow triplet = solve("deuteron_spin_3S1.txt");
-    CHECK_CLOSE(triplet.energyMev, tripletRef.energy, 3e-6);
+    CHECK_CLOSE(triplet.energyMev, tripletRef.energy, 2e-5);
   }
   return gausscode_test::finish("TestRadialReference");
 }

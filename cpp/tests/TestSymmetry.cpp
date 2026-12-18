@@ -121,7 +121,7 @@ int main() {
     for (int a = 0; a < d; ++a)
       for (int b = 0; b < d; ++b)
         widths.push_back(((a == b ? 1.0 : 0.0) + shift * vv[a * d + b]) *
-                         (2.0 / kK));
+                         (2.0 / PhysConst{}.K()));
   }
   // Two invariant cluster products diag(B_core, c*cc + v*vv).
   for (double c : {0.2, 0.5}) {

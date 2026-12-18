@@ -36,7 +36,7 @@ with the spatial projector; the weights are inversion-symmetric, so
 | 7 | L=1 | `rho^2` | (see O13) | only d=4 |
 
 Every slot includes the overlap `N`; the L=1 group is filled only at
-`d = 4` (A=5). `spatial_operators(data, ell, force, cutoff)` picks
+`d = 4` (A=5). `spatial_operators(data, ell, force, overlap_tolerance)` picks
 `data[4*ell : 4*ell+4]` and restores units.
 
 ### Layers

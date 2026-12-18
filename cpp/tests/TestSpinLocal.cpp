@@ -155,7 +155,7 @@ int main() {
     basis.shapes = 1;
     for (int a = 0; a < d; ++a)
       for (int b = 0; b < d; ++b)
-        basis.widths.push_back(a == b ? R * R * h0 / kK : 0.0);
+        basis.widths.push_back(a == b ? R * R * h0 / PhysConst{}.K() : 0.0);
     basis.directions.assign(d, 0.0);
     const SolveResult res =
         solveNucleus(A, {h0}, free, basis, 1, 1e-11, "0", 2e-8);
@@ -165,7 +165,7 @@ int main() {
     const LevelRow &row = res.levels[0];
     CHECK(row.rank == 1);
     CHECK_CLOSE(row.energyMev, 1.5 * d * h0, 1e-9);
-    const double radius = std::sqrt(1.5 * d * kK / (A * h0));
+    const double radius = std::sqrt(1.5 * d * PhysConst{}.K() / (A * h0));
     CHECK_CLOSE(row.matterRadiusFm, radius, 1e-9);
     CHECK(row.pointProtonRadiusFm.has_value());
     if (row.pointProtonRadiusFm)

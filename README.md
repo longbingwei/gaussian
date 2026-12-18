@@ -122,10 +122,12 @@ and \(J=3/2\).
 
 ### Basis and convergence
 
-For ²H, ³H and ⁴He, **--shapes**, **--seed** and **--cutoff** control the
-shapes and overlap truncation. The defaults are 160 (²H), 320 (³H) and 620
-(⁴He) shapes for the SU(4) solver, and 320 and 420 for the spin-local ³H and
-⁴He. The deuteron's spin-local channels use the same 160 shapes and seed
+For ²H, ³H and ⁴He, **--shapes**, **--seed** and **--overlap-tolerance**
+control the shapes and the linear-dependence filter. The default overlap
+tolerance is 1e-8: the relative threshold on the eigenvalues of the
+normalized overlap (`cutoff` is reserved for physics cutoffs). The defaults
+are 160 (²H), 320 (³H) and 620 (⁴He) shapes for the SU(4) solver, and 320
+and 420 for the spin-local ³H and ⁴He. The deuteron's spin-local channels use the same 160 shapes and seed
 233, each with the width scale of its own central strength.
 
 The alpha width construction, the neutron–alpha relative-width grid, the
@@ -163,21 +165,53 @@ compiles `fewbody_cg/kernels.cpp` unchanged.
 
 Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
 `--channel S|P|both`) and `a6`; options `--basis FILE`, `--omega0 MW ...`,
-`--levels N`, `--cutoff C`, `--term b,kappa,g[,order]` (repeatable
+`--levels N`, `--overlap-tolerance T`, `--term b,kappa,g[,order]` (repeatable
 many-body Gaussian separable projector terms for the SU(4) path),
 `--csv PATH`, `--record PATH` (write the run record: basis and force
 hashes, traps, solver options, status), `--profile`. The solve checks a
 memory preflight (`--max-memory-gb`, default 75% of RAM) and optionally
 uses restarted Lanczos (`--eigen lanczos`, with `--lanczos-tol` and
 `--lanczos-restarts`; the dense `dsyevr` subset solve is the default and
-faster at current ranks). The default CTest set takes about 35 s; the
+faster at current ranks). The default CTest set takes about 40 s; the
 heavy scan fixtures (A=6 at 902 and 1102 shapes, default n-alpha) run
 under the CTest label `heavy` (~2.5 min).
+
+### Job files and physical constants
+
+Both front-ends read the same job-file format as fdv2 (`key = value`,
+`#` comments, `&` line continuation, last occurrence wins, unknown keys
+kept):
+
+    python -m fewbody_cg job triton.job [key=value ...]
+    build/gausscode job triton.job [key=value ...]
+
+Every `key=value` token on the command line overrides the job, the first
+bare token is the job file and with none the job is read from stdin.
+Precedence: command line, job file, fixture (native: `traps`, `levels`,
+`overlap_tolerance`, `channel`), built-in default. Native keys are
+`system`, `basis` (required), `omega0`, `levels`, `channel`,
+`overlap_tolerance`, `term`, `eigensolver`, `lanczos_tol`,
+`lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`;
+Python-only keys are `force`, `range`, `strength`, `spin_strength`,
+`shapes`, `seed`, `alpha_shapes`, `core_shapes`, `compact_shapes`,
+`relative_widths`, `threads`, `trap_function` (a key the other front-end
+owns warns); shared constant keys are `hbarC`, `mN` (alias `massN`),
+`mpi` (alias `massPi`), `gA`, `fpi`, `massP`, `r_proton`, `r2_neutron`.
+
+The constants (`fewbody_cg/physconst.py`, `cpp/include/gausscode/PhysConst.h`)
+are passed explicitly and recorded in the run record and the fixture
+manifest. The fdv2 values are `hbarC = 197.3269804` MeV fm, `mN = 939.0`
+MeV, `mpi = 138.03` MeV, `gA = 1.29`, `fpi = 92.4` MeV; `K = hbarC^2/mN
+= 41.4674518` MeV fm^2 is derived. `massP = 938.27208943` MeV and the
+proton and neutron charge radii are gausscode-only inputs of the
+one-body charge radius. `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` adds the
+CTest `TestPhysConstFdv2`, which checks the baselines and job parsing
+against fdv2's `PhysConst` and `JobFile`.
 
 Options: `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; libomp on macOS) and
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`). Native basis generation is
 deferred (P8): bases are replayed from text fixtures written by
-`scripts/export_basis.py` (schema v2 in `cpp/include/gausscode/Fixture.h`).
+`scripts/export_basis.py` (schema v3 in `cpp/include/gausscode/Fixture.h`).
 The CTest `ExportFixtures` test generates the default fixture set (deuteron,
 triton/alpha SU(4), reduced n-alpha, a6 default and free) with the Python
 package (needs NumPy, SciPy and threadpoolctl; pass

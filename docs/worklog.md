@@ -1,3 +1,64 @@
+# 2026-12-18: Overlap tolerance, fdv2 constants and job files (R16; P4a prerequisites)
+
+- Renamed the linear-dependence threshold `cutoff` -> `overlap_tolerance`
+  everywhere (Python, C++, CLI `--overlap-tolerance`, fixture v3 key,
+  record field; `cutoff` is reserved for physics cutoffs), default 1e-8.
+- Diagnosis: the old 1e-11 threshold sat inside the noise band of the
+  spin-local assembly. A uniform rescaling of every trial width (a physical
+  no-op, e.g. the 8.7e-5 width change from the new mN) moves eigenvalues
+  below ~3e-11 s_max by up to 15 % (median 2-3 %); the smallest retained
+  eigenvalue is reproducible to 3.1e-10 at 1e-8 (3.9e-6 at 1e-9, 1.1e-5 at
+  1e-10). At 1e-11 the triton spin-local rank fluctuated between 368 and
+  370, and the fdv2-scaled basis produced a spurious ground state
+  -13.349505 MeV in 6 of 7 runs (the 7th kept another noisy direction:
+  extra level at -2.2987 MeV). SU(4)/a6 paths are stable at all tolerances.
+  At 1e-8 ranks match exactly, so the 10%-of-tolerance rank-neighbourhood
+  acceptance rule and the 368/370 exception were removed (TestReplayParity,
+  TestCli, check_examples.py). New Python test
+  `test_overlap_tolerance_above_noise_floor` (no-op width rescaling: same
+  rank, smallest kept eigenvalue within 1 %, |dE| < 1e-9).
+- Higher tolerances (measured, a6 h0=2): 1e-7 costs 1.7-2.2e-3 MeV and
+  1e-6 5-7.6e-3 MeV at fixed shapes; +5 compact shapes at 1e-7 recover the
+  default 1e-8 energy (equal-accuracy crossing ~202 shapes; 400 @ 1e-7 is
+  49e-3 MeV below 200 @ 1e-8). Default stays 1e-8.
+- PhysConst (Python `physconst.py`, C++ `PhysConst.h/.cpp`): fdv2 baseline
+  hbarC 197.3269804, mN 939.0, mpi 138.03, gA 1.29, fpi 92.4; gausscode-only
+  massP 938.27208943, r_proton 0.84075, r2_neutron -0.1155. K = hbarC^2/mN =
+  41.4674518 derived, passed explicitly to solvers and basis builders (no
+  module-level K); one_body_charge_radius and trap_function take it.
+- JobFile (Python `jobfile.py`, C++ `JobFile.h/.cpp`) with fdv2 semantics
+  (`key = value`, `#` comments, `&` continuation, last wins, unknown keys
+  preserved with warnings, CLI key=value overrides, stdin) and `job FILE`
+  subcommands (`python -m fewbody_cg job ...`, `gausscode job ...`). Shared
+  key set with front-end warnings; constant keys hbarC, mN (alias massN),
+  mpi (alias massPi), gA, fpi, massP, r_proton, r2_neutron (conflict is an
+  error). Record line gains `physconst=` and `job=`; fixtures v3 gain a
+  required `physconst` line checked against the native defaults.
+- Tests: TestJobFile (registered with the fixture properties),
+  TestPhysConstFdv2 (opt-in `-DGAUSSCODE_NN2B_DIR`, standalone compiled
+  with MacPorts g++ because fdv2's libnn2b.a uses libstdc++; checks
+  baselines, constants block, fdv2's nnphase_physconst.job), and
+  tests/test_jobfile.py (7 tests incl. byte-identical job/flag runs for
+  deuteron, triton, n-alpha, a6).
+- Re-baselines: A (1e-11 -> 1e-8): deuteron rank 18 -> 14, triton 92 -> 52,
+  alpha 262 -> 123, a6 default 412 -> 412 (heavy 902 -> 850, 1102 -> 991),
+  a6 shift 0 at 1e-8 (1e-7 would be 1.85e-3 MeV), n-alpha reduced S/P
+  +2.7e-5/+2.8e-4 MeV, deuteron radius -8.5e-4 fm, 1S0 pseudostate radius
+  14.89 -> 13.05 fm. B (legacy K -> fdv2 mN): deuteron -3.6e-4 MeV, triton
+  -1.9e-3, alpha -4.0e-3, triton spin-local -2.1e-3 (rank 208), alpha
+  spin-local -4.7e-3 (rank 638), a6 h0=2 -6.0e-3; widths scale by 8.7e-5.
+  Reference rows and fixtures regenerated twice; check_examples reproduces
+  byte-identically (42 s).
+- Docs: README job section and constants; testing.md job/PhysConst section,
+  record format, fixture manifest v3, acceptance and measured tables;
+  solver.md PhysConst; note tables/constants + PDF; open items R16, O27-O29
+  (tolerance-stability check, spin-local assembly noise floor, spin-local
+  excited states); version 0.4.0.
+- Validation: Python 23/23 (~30 s), default CTest 12/12 (40 s incl.
+  TestJobFile + TestPhysConstFdv2), heavy 4/4 (116 s), check_examples OK,
+  clang-format clean (Apple clang-format 21), PDF recompiled. Commits not
+  made (user manages).
+
 # 2026-12-18: Audit P0–P3 follow-up (findings 1–5)
 
 - Finding 1 (P0.3): fixture schema v2 adds `basis_hash` (sha256 over the

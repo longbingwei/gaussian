@@ -11,7 +11,8 @@ from math import factorial
 import numpy as np
 from scipy.stats import qmc
 from .internal import all_permutations,geometry,sigmas,spin_basis
-from .model import K,seed_frequency
+from .model import seed_frequency
+from .physconst import DEFAULT_PHYS_CONST
 
 # Orthogonal change from the coupled spin ⊗ isospin basis to the internal
 # combinations used by each Gaussian. Keep operator factors in this order.
@@ -67,7 +68,7 @@ def inverse_determinant(matrix):
     raise ValueError("inverse_determinant supports 2x2 and 3x3 matrices")
 
 
-def trial_shapes(A, force, count, seed):
+def trial_shapes(A, force, count, seed, physconst=DEFAULT_PHYS_CONST):
     """Nested deterministic Sobol samples, plus exact reference and radial/pair shapes.
 
     Widths are dimensionless X/R matrices (CG_FewBody [eq:spin-units]);
@@ -81,7 +82,7 @@ def trial_shapes(A, force, count, seed):
     _, pairs, roots, _ = geometry(A)
     unit = roots/np.sqrt(2)
     I = np.eye(d)
-    qref = force.range_fm**2 * seed_frequency(A,0,force)/K
+    qref = force.range_fm**2 * seed_frequency(A,0,force,physconst)/physconst.K
     shapes = [qref*I]
     for scale in (.12,.28,.5,.76,1.22,1.7,2.7,4.5):
         shapes.append(qref*scale*I)

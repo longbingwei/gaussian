@@ -43,7 +43,7 @@ coordinates and the intrinsic Hamiltonian are
  &T_{\rm int}&=-\frac K2\sum_{k=1}^d\nabla_{\vc x_k}^2.
  \label{eq:H}
 \end{align}
-Here \(K=\hbar^2/m_N=41.4710733\ {\rm MeV\,fm^2}\), \(\rho\) is the
+Here \(K=\hbar^2/m_N=41.4674518\ {\rm MeV\,fm^2}\) (\(\hbar c=197.3269804\) MeV fm, \(m_Nc^2=939.0\) MeV), \(\rho\) is the
 hyperradius, and \(h_0=\hbar\omega_0\) is the trap energy in MeV. If
 \(J\) is the Jacobi transformation, the pair unit vectors and physical
 pair separations are
@@ -206,7 +206,7 @@ coefficients solve the generalized eigenvalue problem \(Hc=ENc\)
 (Eq.~\eqref{eq:generalized-ritz}). Large shape sets are nearly
 linearly dependent; canonical orthogonalization
 (Eq.~\eqref{eq:canonical-transform}) discards combinations below a
-relative overlap cutoff and reduces the shape count to the retained
+relative overlap tolerance and reduces the shape count to the retained
 rank. The widths are therefore not varied during the minimization:
 they are fixed in advance and the linear coefficients do the
 variational work. The basis mixes physically motivated shapes with
@@ -230,7 +230,7 @@ products, pair-deformed and compact shapes
  \(X,\vc x_k\) & intrinsic Jacobi coordinates, Eq.~\eqref{eq:H} \\
  \(J,n_{ij}\) & Jacobi transformation and pair unit vectors, Eq.~\eqref{eq:pair-direction} \\
  \(\rho\) & hyperradius with \(\rho^2=\tr(X^TX)\); \(r_{\rm m}=\sqrt{\langle\rho^2\rangle/A}\) \\
- \(K\) & \(\hbar^2/m_N=41.4710733\) MeV fm\(^2\) \\
+ \(K\) & \(\hbar^2/m_N=41.4674518\) MeV fm\(^2\) \\
  \(L,M,\pi\) & total orbital angular momentum of the intrinsic motion, its \(z\) projection and parity \\
  \(k,l\) & primitive (shape) indices; \(m,n\) projected basis functions; \(i,j\) particles; \(\pi\) permutations; \(n_{\rm sh}\) shapes \\
  \(B,v\) & width matrix (fm\(^{-2}\)) and \(L=1\) direction, Eq.~\eqref{eq:primitive} \\
@@ -239,7 +239,7 @@ products, pair-deformed and compact shapes
  \(h,h_j,b\) & basis width parameters (MeV) and length \(b=\sqrt{K/h}\) \\
  \(g,V_c,V_\sigma,R\) & force strengths and range, Sec.~\ref{sec:matrix} \\
  \(w_\pi\) & permutation weight of the spatial projector \\
- \(\epsilon\) & relative overlap cutoff of Eq.~\eqref{eq:canonical-transform} \\
+ \(\epsilon\) & relative overlap tolerance of Eq.~\eqref{eq:canonical-transform} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1039,9 +1039,9 @@ separable force. All energies are in MeV.
  \toprule
  Force & \(E(^{3}{\rm H})\) & \(E(^{4}{\rm He})\)\\
  \midrule
- Separable SU(4) & \(-8.17451\) & \(-28.84003\)\\
- Local SU(4) & \(-8.45491\) & \(-31.01451\)\\
- Local spin dependent & \(-8.92153\) & \(-31.41982\)\\
+ Separable SU(4) & \(-8.17641\) & \(-28.84399\)\\
+ Local SU(4) & \(-8.45697\) & \(-31.01917\)\\
+ Local spin dependent & \(-8.92360\) & \(-31.42449\)\\
  \bottomrule
 \end{tabular}
 \qquad
@@ -1049,9 +1049,9 @@ separable force. All energies are in MeV.
  \toprule
  \(h_0\) & \(\epsilon_{S,0}\) & \(\epsilon_{P,0}\)\\
  \midrule
- 0.25 & 0.43252 & 0.49747\\
- 0.50 & 0.91563 & 0.70929\\
- 1.00 & 1.97760 & 1.03480\\
+ 0.25 & 0.43258 & 0.49739\\
+ 0.50 & 0.91569 & 0.70903\\
+ 1.00 & 1.97766 & 1.03441\\
  \bottomrule
 \end{tabular}
 \end{center}
@@ -1064,8 +1064,8 @@ The calculated free-space one-body charge radii in fm are
  \cmidrule(lr){2-3}\cmidrule(lr){4-5}
  Force & \(r_{\rm pp}\) & \(r_{\rm ch}\) & \(r_{\rm pp}\) & \(r_{\rm ch}\)\\
  \midrule
- Separable SU(4) & 1.80535 & 1.94121 & 1.55303 & 1.74254\\
- Local spin dependent & 1.66827 & 1.81443 & 1.44743 & 1.64912\\
+ Separable SU(4) & 1.80521 & 1.94109 & 1.55296 & 1.74248\\
+ Local spin dependent & 1.66813 & 1.81430 & 1.44735 & 1.64904\\
  \bottomrule
 \end{tabular}
 \end{center}
@@ -1080,11 +1080,11 @@ continuum.
  \toprule
  Force & Channel & \(E\) (MeV) & \(r_{\rm pp}\) (fm)\\
  \midrule
- Separable SU(4) & 0 & \(-0.57650\) & 3.548\\
- Local SU(4) & 0 & \(-0.57732\) & 3.550\\
- Local spin dependent & 3S1 & \(-2.61018\) & 1.972\\
- Local spin dependent & 1S0 & \(0.05510\) & 14.891\\
- Local, \(R=1.6537\), \(V_c=-60.35\) & 0 & \(-2.22459\) & 1.976\\
+ Separable SU(4) & 0 & \(-0.57686\) & 3.546\\
+ Local SU(4) & 0 & \(-0.57768\) & 3.548\\
+ Local spin dependent & 3S1 & \(-2.61092\) & 1.972\\
+ Local spin dependent & 1S0 & \(0.06732\) & 13.052\\
+ Local, \(R=1.6537\), \(V_c=-60.35\) & 0 & \(-2.22530\) & 1.975\\
  \bottomrule
 \end{tabular}
 \end{center}
@@ -1111,23 +1111,24 @@ per relative coordinate, with 400 and 600 compact shapes, respectively.
  \(h_0\) & \(\epsilon_6\) (412) & \(\epsilon_6\) (902)
          & \(\epsilon_6\) (1102) & \(E_6\) (1102)\\
  \midrule
- 0.25 & -3.563 & -3.651 & -3.658 & -32.491\\
- 0.50 & -3.505 & -3.592 & -3.600 & -32.411\\
- 1.00 & -3.280 & -3.363 & -3.370 & -32.094\\
- 2.00 & -2.436 & -2.505 & -2.512 & -30.889\\
- 4.00 &  0.521 &  0.472 &  0.467 & -26.555\\
- 8.00 &  9.842 &  9.814 &  9.812 & -12.135\\
+ 0.25 & -3.565 & -3.652 & -3.660 & -32.497\\
+ 0.50 & -3.507 & -3.594 & -3.601 & -32.416\\
+ 1.00 & -3.282 & -3.365 & -3.372 & -32.100\\
+ 2.00 & -2.438 & -2.507 & -2.513 & -30.895\\
+ 4.00 &  0.519 &  0.470 &  0.466 & -26.561\\
+ 8.00 &  9.840 &  9.812 &  9.810 & -12.140\\
  \bottomrule
 \end{tabular}
 \end{center}
 \end{minipage}
 \par\smallskip
 The enlargement from 902 to 1102 shapes moves the ground level by
-at most \(7.6\) keV and the first excited level by at most \(49\) keV
-on this scan. Raising the relative overlap cutoff from \(10^{-11}\)
-to \(10^{-9}\) in the 1102-shape space changes either level by less
-than \(0.8\) keV. These comparisons describe the sensitivity to
-the tested spaces and cutoffs. The tables show finite-basis Ritz estimates.
+at most \(7.3\) keV and the first excited level by at most \(47\) keV
+on this scan. Raising the relative overlap tolerance from \(10^{-11}\)
+to the default \(10^{-8}\) in the 1102-shape space changes the ground
+level by at most \(0.51\) keV and the first excited level by at most
+\(5.8\) keV, retaining rank 991 of 1102. These comparisons describe the
+sensitivity to the tested spaces and tolerances. The tables show finite-basis Ritz estimates.
 For untrapped calculations, Ritz eigenvalues above a breakup
 threshold are continuum pseudostates: square-integrable basis states
 discretizing the continuum.
