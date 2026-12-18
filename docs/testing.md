@@ -118,6 +118,17 @@ CTest targets:
   API with unequal basis sizes and reverse adjoint; fixture v4 `sector`
   metadata, nonzero-direction validation and CLI `--sector` dispatch run
   the triton L=0 and L=2 explicit sectors.
+- `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
+  (orthonormal, S^2/T^2 eigenstates), explicit antisymmetrizer weights
+  equal to the [41]/[42] projector weights divided by 4/9 over all
+  120/720 permutations (class ratios 1/-1/4 and 1/-1/4/1/6, sum 0,
+  component-degenerate, cross-component overlap 0), partner resolution
+  and rejection of non-cluster sectors, kernel-slot proportionality with
+  explicit vs SU(4) weights (A=5 separable/local, A=6 with the
+  valence-exchange reduction and non-tau-invariant fallback), spectrum
+  parity of `solveNalpha` S/P and `solveA6` on truncated generated
+  fixtures, and CLI `--sector`/v4 fixture labels for n-alpha and a6
+  (invalid partners and channel conflicts rejected).
 - `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
   harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
   covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)
@@ -275,7 +286,9 @@ run times. The fixture generator `legacy/scripts/export_basis.py` is
 invoked by CTest `ExportFixtures`/`ExportHeavyFixtures`; its fixture
 schema v3/v4 format (v4 adds optional `sector L twoS twoJ twoT parity`)
 is documented in `cpp/inc/gausscode/Fixture.h`; the native CLI accepts
-the same sector as `--sector L,twoS,twoJ,twoT,parity` or job key `sector`.
+the same sector as `--sector L,twoS,twoJ,twoT,parity` or job key `sector`
+(A=3,4 explicit sectors; for n-alpha and a6 the allowed SU(4) cluster
+partners only validate and label the unchanged SU(4) rows, `TestCluster`).
 
 ## Docs check
 
@@ -296,7 +309,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 20 tests with fdv2: + TestAngular, TestBlocks, TestDWave, TestExplicitSector, TestOrbital, TestSector, TestMomentum, TestNNProducer) | ~45 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, explicit-sector/orbital <0.1 s, dwave ~0.3 s, momentum ~2 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 21 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestExplicitSector, TestOrbital, TestSector, TestMomentum, TestNNProducer) | ~46 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, dwave ~0.3 s, momentum ~2 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

@@ -74,7 +74,9 @@ text fixtures (schema v3/v4 documented in `cpp/inc/gausscode/Fixture.h`;
 v4 adds optional explicit `sector` metadata, selectable by
 `--sector L,twoS,twoJ,twoT,parity`, with A=3,4 spin-local L=0 and L=2
 sectors; an L=2 sector uses the fixture `directions` as global vectors
-and requires nonzero rows).
+and requires nonzero rows. For n-alpha and a6 the same key validates
+the A=5 [41] / A=6 [42] SU(4) cluster partners (J/parity/T) and labels
+the rows).
 Small hand-checkable fixtures are committed under
 `cpp/tests/fixtures/`; CTest `ExportFixtures` generates the default
 fixture set (deuteron, triton/alpha SU(4), reduced n-alpha, a6 default

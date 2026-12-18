@@ -44,7 +44,12 @@ struct KetLists {
 // permutation (identity first). At A=6 shapes invariant under the
 // valence exchange tau=(5 6) keep one representative of each pair
 // {p, tau p} with the combined weight (CG_FewBody [eq:valence-exchange]).
-KetLists ketLists(int particles, int shapes, const std::vector<double> &widths);
+// An optional weights override replaces the projector weights of
+// spatialWeights(A) (same length and lexicographic order); the A=6
+// reduction stays valid only when the override is tau-invariant, else
+// every permutation is kept.
+KetLists ketLists(int particles, int shapes, const std::vector<double> &widths,
+                  const std::vector<double> *weights = nullptr);
 
 } // namespace gausscode
 

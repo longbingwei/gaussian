@@ -17,6 +17,7 @@
 
 #include <sys/resource.h>
 
+#include "gausscode/Cluster.h"
 #include "gausscode/Csv.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Hash.h"
@@ -35,7 +36,9 @@ void usage(std::ostream &os) {
         "                 [--omega0 MW ...] [--levels N] [--channel S|P|both]\n"
         "                 [--overlap-tolerance T] [--sector "
         "L,twoS,twoJ,twoT,parity] [--term b,kappa,g[,order]]...\n"
-        "                 explicit sector: A=3,4 spin-local, L=0 or L=2\n"
+        "                 explicit sector: A=3,4 spin-local L=0 or L=2; "
+        "A=5,6 SU(4)\n"
+        "                 cluster partners (J/parity/T labels)\n"
         "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
@@ -438,21 +441,39 @@ int main(int argc, char **argv) {
       nn = std::make_shared<NNTable>(readNNTable(*opt.nnTablePath));
       solveForce.nn = nn;
     }
-    // Explicit P4b L=0 spin-isospin sector selection (CLI overrides fixture).
+    // Explicit sector selection (CLI overrides fixture): A=3,4 spin-local
+    // orbital/spin-isospin sectors, and A=5,6 SU(4) cluster partners
+    // (resolved J/parity/T labels; the SU(4) solve is unchanged).
     std::optional<Sector> sector = opt.sectorArg;
     if (!sector && fx.hasSector)
       sector = fx.sector;
+    const bool clusterSectorMode =
+        sector && (command == "n-alpha" || command == "a6");
     if (sector) {
       if (sector->particles != fx.particles)
         throw std::runtime_error(
             "sector particle count does not match fixture A");
-      if (nn || !solveForce.terms.empty())
-        throw std::runtime_error(
-            "explicit sector solve supports the spin-local Gaussian force "
-            "only");
-      if (opt.eigen.solver == EigenSolver::Lanczos)
-        throw std::runtime_error(
-            "explicit sector solve uses dense diagonalization only");
+      if (clusterSectorMode) {
+        if (!isClusterSector(*sector))
+          throw std::runtime_error(
+              "sector is not an allowed A=5 [41] or A=6 [42] cluster "
+              "partner");
+        if (command == "n-alpha" && opt.channelArg) {
+          const std::string need = sector->L == 0 ? "S" : "P";
+          if (*opt.channelArg != "both" && *opt.channelArg != need)
+            throw std::runtime_error(
+                "channel conflicts with the sector orbital angular "
+                "momentum");
+        }
+      } else {
+        if (nn || !solveForce.terms.empty())
+          throw std::runtime_error(
+              "explicit sector solve supports the spin-local Gaussian force "
+              "only");
+        if (opt.eigen.solver == EigenSolver::Lanczos)
+          throw std::runtime_error(
+              "explicit sector solve uses dense diagonalization only");
+      }
     }
 
     // Build the CSV/record display label without changing the underlying
@@ -514,7 +535,21 @@ int main(int argc, char **argv) {
     EigensolveInfo *infoPtr =
         opt.eigen.solver == EigenSolver::Lanczos ? &info : nullptr;
     SolveResult result;
-    if (sector) {
+    if (clusterSectorMode) {
+      if (command == "n-alpha") {
+        const std::string name = sector->L == 0 ? "S" : "P";
+        result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev,
+                             cut, name, &timings, nullptr, opt.eigen, infoPtr,
+                             opt.physConst);
+      } else {
+        result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
+                         &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
+      }
+      // The SU(4) matrices are J- and M-independent: the sector validates
+      // the cluster partner and labels the rows.
+      for (LevelRow &row : result.levels)
+        row.channel = sectorLabel(*sector);
+    } else if (sector) {
       result = solveExplicitSector(fx.particles, fx.basis, solveForce, traps,
                                    lev, cut, *sector, &timings, opt.physConst);
     } else if (command == "n-alpha") {

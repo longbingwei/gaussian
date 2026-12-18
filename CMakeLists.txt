@@ -69,6 +69,7 @@ endif()
 
 add_library(gausscode_core STATIC
   cpp/src/Angular.cpp
+  cpp/src/Cluster.cpp
   cpp/src/Blocks.cpp
   cpp/src/DWave.cpp
   cpp/src/ExplicitSpin.cpp
@@ -129,6 +130,7 @@ gausscode_add_test(TestExplicitSector)
 gausscode_add_test(TestJobFile)
 gausscode_add_test(TestMomentum)
 gausscode_add_test(TestOrbital)
+gausscode_add_test(TestCluster)
 gausscode_add_test(TestSector)
 
 find_package(Python3 COMPONENTS Interpreter)
@@ -154,6 +156,9 @@ if(Python3_Interpreter_FOUND)
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
     set_tests_properties(TestJobFile PROPERTIES
+      FIXTURES_REQUIRED deuteron_fixtures
+      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+    set_tests_properties(TestCluster PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
     # Heavy scan fixtures (A=6 at 902/1102 shapes, default n-alpha) run

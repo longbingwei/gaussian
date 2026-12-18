@@ -36,22 +36,23 @@ the end.
 
 Phases P0–P10 of the audited plan. Read the plan and its audit
 (`docs/archive/`) before starting any item; every audit finding in
-"Findings that affect results" is a gate for its phase. P0–P4a are closed
-(R09, R10, R12, R13, R14, R15, R16, R17); the repository split and
-C++-first documentation rewrite are R18. Next: P4b (O20), then P5. New
-development is in `cpp/` (headers `cpp/inc/gausscode/`); `legacy/` is
-the frozen Python reference.
+"Findings that affect results" is a gate for its phase. P0–P4b are closed
+(R09, R10, R12, R13, R14, R15, R16, R17, R20, R21, R22, R23, R24, R25);
+the repository split and C++-first documentation rewrite are R18.
+Next: P5 (O21). New development is in `cpp/` (headers
+`cpp/inc/gausscode/`); `legacy/` is the frozen Python reference.
 
 | id | item | status | details |
 |---|---|---|---|
 | O19 | P4a: generic NN partial-wave adapter and angular quadrature; producer fdv2/nn2b (plan sec. 13) | done | closed by R17: `Momentum.h/.cpp`, `ExportNN`, committed tables `cpp/tests/fixtures/nn/`, `TestMomentum`, `TestNNProducer`; D-wave mixing awaits P4b |
-| O20 | P4b: orbital, spin and isospin coupling space (J, parity, T; pair channels; D sectors); includes the deferred rectangular bra×ket blocks (`block`/`apply` convention of plan sec. 2) | active | P4b-1 (R20): `Angular`, `Sector`, `Blocks`; P4b-2 (R21): A=2 radial orbital Gaussians, 3S1-3D1 and 3P0 blocks (`DWave`, `p30`); P4b-3 (R22/R23/R24): explicit A=3,4 L=0 and L=2 S,T sector matrices with proton radii, cross-sector spin-isospin blocks, rectangular L=0<->L=2 orbital transition, fixture v4 `sector` line and CLI `--sector` dispatch (`Orbital`, `ExplicitSpin`, `TestOrbital`, `TestExplicitSector`); remaining: P4b-4 A=5,6 SU(4)-preserving sector resolution |
+| O20 | P4b: orbital, spin and isospin coupling space (J, parity, T; pair channels; D sectors); includes the deferred rectangular bra×ket blocks (`block`/`apply` convention of plan sec. 2) | done | closed by R20–R25: P4b-1 `Angular`, `Sector`, `Blocks`; P4b-2 A=2 radial orbital Gaussians, 3S1-3D1/3P0 blocks (`DWave`, `p30`); P4b-3 explicit A=3,4 L=0 and L=2 S,T sector matrices, proton radii, cross-sector spin-isospin blocks, rectangular L=0<->L=2 orbital transition, fixture v4 `sector` line and CLI `--sector` dispatch (`Orbital`, `ExplicitSpin`, `TestOrbital`, `TestExplicitSector`); P4b-4 (R25) A=5,6 SU(4)-preserving cluster resolution with explicit cluster states/weights and CLI/fixture sector labels (`Cluster`, `TestCluster`); A=5,6 SU(4)-breaking/generic NN2b forces parked in O30 |
 | O21 | P5: EFT operators — OPE, derivative contacts, S–D couplings with the Lyu et al. sign convention | open | plan sec. 7; audit finding 1 |
 | O22 | P6: perturbation-theory engine (LO W1/W2, response space, Hylleraas checks, observables) | open | plan sec. 8; audit finding 5 |
 | O23 | P7: optional acceleration (low-rank/polynomial Gaussian representation) | parked | plan sec. 9; after P6 timing |
 | O24 | P8: stochastic variational selection for reference and response states; includes the deferred native basis generation (compact_basis, cluster_core/alpha_subset, a6_basis, trial_shapes scrambled Sobol, seed_frequency, currently replayed from Python fixtures) | open | plan sec. 10; plan sec. 3 P1 |
 | O25 | P9: scaling and larger systems (A=7,8 pilot, symmetry sectors) | parked | plan sec. 11 |
 | O26 | P10: calibration and applications (NN producer parameters, order counting, fits) | open | plan sec. 11 |
+| O30 | A=5,6 generic / SU(4)-breaking forces: explicit cluster spin-isospin matrix elements with LO SU(4)-breaking (spin-local sigma.sigma, L.S/tensor) or generic partial-wave momentum NN2b forces (e.g. 1S0/3S1/3P0/SD) for n-alpha and A=6 | open | parked in P4b-4 (R25, 2026-12-18): the SU(4) cluster sectors are resolved and matched to the [41]/[42] weights; SU(4)-breaking and generic NN-table operators await P5 (O21) and need cluster pair/spin matrix elements |
 
 ## Resolved
 
@@ -81,6 +82,7 @@ the frozen Python reference.
 | R22 | P4b-3 (partial): explicit A=3,4 L=0 spin-isospin sector matrices in arbitrary S,T bases (`ExplicitSpin.h/.cpp`), matching legacy spin-local triton/alpha energies (-6.147937769 and -18.991055161 MeV) and providing cross-sector spin-isospin overlap/projector/permutation blocks; `TestExplicitSector`, CMake/test registration; docs updated | working tree, 2026-12-18 |
 | R23 | P4b-3 fixture/CLI L=0 sector support: optional fixture schema v4 `sector L twoS twoJ twoT parity` line, CLI `--sector` and job key `sector`, `solveExplicitSector` producing `LevelRow`s with matter/point-proton/charge radii for A=3,4 L=0 spin-local sectors, `ExplicitSpin` triton proton insertion; `TestExplicitSector` v4 fixture parse + CLI smoke and point-proton radius parity | working tree, 2026-12-18 |
 | R24 | P4b-3 L=2 orbital sectors and rectangular transitions: `Orbital.h/.cpp` Wick moments of quadratic global-vector primitives (five real harmonic weights, overlap/kinetic/rho/pair-local, scalar-quadratic transition, shifted inverse), L=2 explicit A=3,4 sectors in `ExplicitSpin` with fixture directions as global vectors and per-shape unit normalization, `explicitSectorMap`/`explicitOrbitalTransition` for the Blocks API, fixture v4 nonzero-direction check and CLI L=2 dispatch; `TestOrbital` (HO identities, rotational covariance, w=I reduction, Gauss-Hermite quadrature, factorization) and `TestExplicitSector` (J-independence, SU(4) degeneracy, S=3/2 central reduction, Pauli-null/rank counting, one-sided vs 6x6 double sum, Blocks adjoint, L=2 CLI); note labels `eq:quadratic-primitive`, `eq:wick-moment`, `eq:quadratic-ops`, `eq:quadratic-cross` | working tree, 2026-12-18 |
+| R25 | P4b-4 (closes O20; opens O30): explicit A=5,6 cluster spin-isospin states (alpha-core singlet times valence nucleon/antisymmetric pair) and permutation overlaps in `Cluster.h/.cpp`; explicit antisymmetrizer weights equal the [41]/[42] projector weights divided by 4/9 (class ratios 1/-1/4 and 1/-1/4/1/6, sum 0, component-degenerate), propagated through `ketBuffers`/`spatialMatrices`/`solveNalpha`/`solveA6`; partner resolution (`clusterSectorPartners`, `isClusterSector`) and CLI/fixture `--sector` labels for n-alpha (L=0 J=1/2; L=1 J=1/2,3/2) and a6 (J=1 and J=0); note paragraphs `eq:cluster-internal`, `eq:cluster-weights`; `TestCluster` | committed, 2026-12-18 |
 
 ## Planned order
 

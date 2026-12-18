@@ -149,6 +149,7 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
 | `inc/gausscode/Momentum.h`, `src/Momentum.cpp` | spectral kernel, grids/Bessel, NN table I/O/contractions |
 | `inc/gausscode/DWave.h`, `src/DWave.cpp` | A=2 radial orbital Gaussians, D/P-wave NN blocks, two-channel solve |
 | `inc/gausscode/Orbital.h`, `src/Orbital.cpp` | L=2 quadratic global-vector Wick moments: overlap/kinetic/rho/pair and transition kernels |
+| `inc/gausscode/Cluster.h`, `src/Cluster.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster sector partners |
 | `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, spin-isospin blocks, rectangular L=0<->L=2 transition |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
@@ -218,6 +219,7 @@ theory note; the native solver replays their frozen arrays.
 | Momentum NN adapter / tables | `Momentum.*`, `SpinLocal.*`, `Solver.*` | `TestMomentum`, `TestNNProducer`, `TestCli` |
 | A=2 D/P-wave radial orbitals | `DWave.*` | `TestDWave` |
 | Explicit A=3,4 S,T sectors (L=0/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
+| A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
 
@@ -250,6 +252,16 @@ protocol and test-by-test coverage are in `testing.md`.
   `TestExplicitSector`). The LO spin-local matrices are J-independent
   (product of orbital and spin scalars); the full multi-M_L J-coupled
   basis and tensor spin blocks are deferred to P5.
+- P4b-4: explicit A=5,6 cluster spin-isospin states (`Cluster.h/.cpp`:
+  SU(4)-singlet core times valence nucleon / antisymmetric pair,
+  [eq:cluster-internal]); permutation overlaps give explicit
+  antisymmetrizer weights equal to the [41]/[42] weights divided by 4/9
+  ([eq:cluster-weights], `TestCluster`), with identical spectrum when
+  passed through `solveNalpha`/`solveA6`; partner resolution
+  (`clusterSectorPartners`, `isClusterSector`) and CLI/fixture
+  `--sector` labels for n-alpha (L=0 J=1/2; L=1 J=1/2,3/2) and a6
+  (J=1 S=1 T=0 / J=0 S=0 T=1). SU(4)-breaking and generic NN-table
+  operators in these sectors are parked in O30.
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

@@ -1,0 +1,546 @@
+// P4b-4: explicit A=5,6 cluster spin-isospin states, explicit
+// antisymmetrizer weights matching the SU(4) [41]/[42] projectors, partner
+// resolution, spectrum parity with explicit weights and CLI sector labels.
+#include "TestHarness.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <numeric>
+#include <string>
+#include <vector>
+
+#include <unistd.h>
+
+#include "gausscode/Cluster.h"
+#include "gausscode/Fixture.h"
+#include "gausscode/Interaction.h"
+#include "gausscode/Sector.h"
+#include "gausscode/Solver.h"
+#include "gausscode/Symmetry.h"
+
+using namespace gausscode;
+namespace fs = std::filesystem;
+
+namespace {
+
+double maxAbsDifference(const std::vector<double> &a,
+                        const std::vector<double> &b) {
+  CHECK(a.size() == b.size());
+  double d = 0.0;
+  for (size_t i = 0; i < std::min(a.size(), b.size()); ++i)
+    d = std::max(d, std::fabs(a[i] - b[i]));
+  return d;
+}
+
+int swapBits(int word, int i, int j) {
+  const int bi = (word >> i) & 1;
+  const int bj = (word >> j) & 1;
+  if (bi == bj)
+    return word;
+  return word ^ (1 << i) ^ (1 << j);
+}
+
+// sum_{a<b} <chi| sigma_a.sigma_b |chi> (or tau): swap P_ab gives
+// sigma_a.sigma_b = 2 P^spin_ab - 1 on the spin (isospin) word.
+double pairSum(const ClusterInternalState &st, bool spin) {
+  const int A = st.particles, wc = 1 << A;
+  double sum = 0.0;
+  for (int a = 0; a < A; ++a)
+    for (int b = a + 1; b < A; ++b) {
+      double ex = 0.0;
+      for (int sw = 0; sw < wc; ++sw) {
+        const int sw2 = spin ? swapBits(sw, a, b) : sw;
+        for (int iw = 0; iw < wc; ++iw) {
+          const int iw2 = spin ? iw : swapBits(iw, a, b);
+          ex += st.amplitudes[(size_t)sw * wc + iw] *
+                st.amplitudes[(size_t)sw2 * wc + iw2];
+        }
+      }
+      sum += 2.0 * ex - 1.0;
+    }
+  return sum;
+}
+
+int permutationSign(const std::vector<int> &p) {
+  int inversions = 0;
+  for (int a = 0; a < (int)p.size(); ++a)
+    for (int b = a + 1; b < (int)p.size(); ++b)
+      if (p[a] > p[b])
+        ++inversions;
+  return (inversions % 2) ? -1 : 1;
+}
+
+Basis truncateBasis(const Basis &src, int shapes) {
+  const int n = std::min(shapes, src.shapes);
+  Basis out;
+  out.particles = src.particles;
+  out.dim = src.dim;
+  out.shapes = n;
+  out.widths.assign(src.widths.begin(),
+                    src.widths.begin() + (size_t)n * src.dim * src.dim);
+  out.directions.assign(src.directions.begin(),
+                        src.directions.begin() + (size_t)n * src.dim);
+  return out;
+}
+
+Basis smallBasis(int particles, int shapes) {
+  Basis b;
+  b.particles = particles;
+  b.dim = particles - 1;
+  b.shapes = shapes;
+  b.widths.assign((size_t)shapes * b.dim * b.dim, 0.0);
+  for (int s = 0; s < shapes; ++s) {
+    double *B = &b.widths[(size_t)s * b.dim * b.dim];
+    // Isotropic identity for the first shape (A=6 valence-exchange
+    // invariant), a generic diagonally dominant matrix for the others.
+    if (s == 0) {
+      for (int a = 0; a < b.dim; ++a)
+        B[a * b.dim + a] = 1.0;
+    } else {
+      for (int a = 0; a < b.dim; ++a) {
+        B[a * b.dim + a] = 0.7 + 0.1 * a + 0.05 * s;
+        for (int c = a + 1; c < b.dim; ++c) {
+          const double v = 0.02 * (a + 1) - 0.01 * c;
+          B[a * b.dim + c] = v;
+          B[c * b.dim + a] = v;
+        }
+      }
+    }
+  }
+  b.directions.assign((size_t)shapes * b.dim, 0.0);
+  if (particles == 5) {
+    b.directions = {1.0, 0.0, 0.0, 0.0, 0.2, 0.8, -0.3, 0.1};
+  } else {
+    for (int s = 0; s < shapes; ++s)
+      for (int a = 0; a < b.dim; ++a)
+        b.directions[(size_t)s * b.dim + a] = 0.1 * (a + 1) * (s + 1);
+  }
+  return b;
+}
+
+fs::path fixtureDirectory() {
+  if (const char *env = std::getenv("GAUSSCODE_FIXTURES"))
+    return fs::path(env);
+  return fs::path(GAUSSCODE_BINARY).parent_path() / "fixtures";
+}
+
+std::vector<std::string> splitCsvLine(const std::string &line) {
+  std::vector<std::string> out;
+  std::string field;
+  for (char c : line) {
+    if (c == ',') {
+      out.push_back(field);
+      field.clear();
+    } else if (c != '\r') {
+      field.push_back(c);
+    }
+  }
+  out.push_back(field);
+  return out;
+}
+
+void writeFixtureV4(const fs::path &path, const std::string &system, int A,
+                    const std::string &channel, const std::string &sectorLine,
+                    const Interaction &force, const Basis &basis,
+                    const Basis &alpha, const std::vector<double> &traps,
+                    int levels, double overlapTolerance, double diagonalFloor) {
+  std::ofstream out(path);
+  out << std::setprecision(17);
+  out << "# fewbody-cg basis fixture v4\n";
+  out << "system " << system << "\n";
+  out << "A " << A << "\n";
+  out << "channel " << channel << "\n";
+  if (!sectorLine.empty())
+    out << "sector " << sectorLine << "\n";
+  for (const char *key : {"force", "kernel_force"})
+    out << key << " " << force.kind << " " << force.rangeFm << " "
+        << force.strengthMev << " " << force.spinMev << "\n";
+  out << "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+         "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+         "r2_neutron=-0.1155\n";
+  out << "overlap_tolerance " << overlapTolerance << "\n";
+  out << "diagonal_floor " << diagonalFloor << "\n";
+  out << "traps";
+  for (double t : traps)
+    out << " " << t;
+  out << "\n";
+  out << "levels " << levels << "\n";
+  out << "shapes " << basis.shapes << "\n";
+  out << "widths\n";
+  for (int s = 0; s < basis.shapes; ++s) {
+    for (int k = 0; k < basis.dim * basis.dim; ++k)
+      out << (k ? " " : "")
+          << basis.widths[(size_t)s * basis.dim * basis.dim + k];
+    out << "\n";
+  }
+  out << "directions\n";
+  for (int s = 0; s < basis.shapes; ++s) {
+    for (int k = 0; k < basis.dim; ++k)
+      out << (k ? " " : "") << basis.directions[(size_t)s * basis.dim + k];
+    out << "\n";
+  }
+  out << "alpha_shapes " << alpha.shapes << "\n";
+  out << "alpha_widths\n";
+  for (int s = 0; s < alpha.shapes; ++s) {
+    for (int k = 0; k < 9; ++k)
+      out << (k ? " " : "") << alpha.widths[(size_t)s * 9 + k];
+    out << "\n";
+  }
+  out << "alpha_directions\n";
+  for (int s = 0; s < alpha.shapes; ++s) {
+    for (int k = 0; k < 3; ++k)
+      out << (k ? " " : "") << alpha.directions[(size_t)s * 3 + k];
+    out << "\n";
+  }
+}
+
+void checkSameLevels(const SolveResult &a, const SolveResult &b,
+                     double tolerance) {
+  CHECK(a.levels.size() == b.levels.size());
+  if (a.levels.size() != b.levels.size())
+    return;
+  CHECK(a.rank == b.rank);
+  for (size_t i = 0; i < a.levels.size(); ++i) {
+    const LevelRow &ra = a.levels[i], &rb = b.levels[i];
+    CHECK(ra.channel == rb.channel);
+    CHECK(ra.index == rb.index);
+    CHECK_CLOSE(rb.energyMev, ra.energyMev, tolerance);
+    CHECK_CLOSE(rb.matterRadiusFm, ra.matterRadiusFm, 1e-7);
+    if (ra.relativeEnergyMev && rb.relativeEnergyMev)
+      CHECK_CLOSE(*rb.relativeEnergyMev, *ra.relativeEnergyMev, tolerance);
+    else
+      CHECK(!ra.relativeEnergyMev.has_value() ==
+            !rb.relativeEnergyMev.has_value());
+  }
+}
+
+} // namespace
+
+int main() {
+  // 1. Explicit cluster states: orthonormal, S^2 and T^2 eigenstates.
+  for (int A : {5, 6}) {
+    const auto states = clusterInternalStates(A);
+    const int expected = A == 5 ? 4 : 6;
+    CHECK((int)states.size() == expected);
+    std::vector<int> id(A);
+    std::iota(id.begin(), id.end(), 0);
+    for (int a = 0; a < expected; ++a) {
+      const ClusterInternalState &sa = states[a];
+      CHECK(sa.particles == A);
+      double norm2 = 0.0;
+      for (double v : sa.amplitudes)
+        norm2 += v * v;
+      CHECK_CLOSE(norm2, 1.0, 1e-12);
+      const double S = 0.5 * sa.twoS, T = 0.5 * sa.twoT;
+      CHECK_CLOSE(pairSum(sa, true), 2.0 * S * (S + 1.0) - 1.5 * A, 1e-12);
+      CHECK_CLOSE(pairSum(sa, false), 2.0 * T * (T + 1.0) - 1.5 * A, 1e-12);
+      for (int b = 0; b < expected; ++b)
+        CHECK_CLOSE(clusterPermutationOverlap(sa, states[b], id),
+                    a == b ? 1.0 : 0.0, 1e-12);
+    }
+  }
+  std::printf("  cluster internal states A=5 (4) and A=6 (6) OK\n");
+
+  // 2. Explicit antisymmetrizer weights reproduce the SU(4) [41]/[42]
+  //    projector weights up to the constants 1/4 (A=5) and 1/9 (A=6).
+  {
+    const SpatialWeights sw5 = spatialWeights(5);
+    const auto st5 = clusterInternalStates(5);
+    const std::vector<double> w5 = explicitClusterWeights(5, 0);
+    CHECK(w5.size() == sw5.labels.size());
+    int coreCount = 0;
+    double sum = 0.0;
+    for (size_t p = 0; p < sw5.labels.size(); ++p) {
+      const auto &lab = sw5.labels[p];
+      const int sgn = permutationSign(lab);
+      const double c = clusterPermutationOverlap(st5[0], st5[0], lab);
+      const double expectedCore = (lab[4] == 4) ? 1.0 : -0.25;
+      CHECK_CLOSE(sgn * c, expectedCore, 1e-12);
+      if (lab[4] == 4)
+        ++coreCount;
+      CHECK_CLOSE(w5[p] * 4.0, sw5.weights[p], 1e-13);
+      CHECK_CLOSE(w5[p], sgn * c / 120.0, 1e-13);
+      sum += w5[p];
+      for (int b = 1; b < 4; ++b)
+        CHECK_CLOSE(clusterPermutationOverlap(st5[b], st5[0], lab), 0.0, 1e-13);
+    }
+    CHECK(coreCount == 24);
+    CHECK_CLOSE(sum, 0.0, 1e-12);
+    for (int comp = 1; comp < 4; ++comp)
+      CHECK(maxAbsDifference(explicitClusterWeights(5, comp), w5) < 1e-13);
+
+    const SpatialWeights sw6 = spatialWeights(6);
+    const auto st6 = clusterInternalStates(6);
+    const std::vector<double> w6 = explicitClusterWeights(6, 0);
+    CHECK(w6.size() == sw6.labels.size());
+    const double classValue[3] = {1.0 / 6.0, -0.25, 1.0};
+    double sum6 = 0.0;
+    for (size_t p = 0; p < sw6.labels.size(); ++p) {
+      const auto &lab = sw6.labels[p];
+      const int sgn = permutationSign(lab);
+      const double c = clusterPermutationOverlap(st6[0], st6[0], lab);
+      const int overlap = (lab[4] >= 4 ? 1 : 0) + (lab[5] >= 4 ? 1 : 0);
+      CHECK_CLOSE(sgn * c, classValue[overlap], 1e-12);
+      CHECK_CLOSE(w6[p] * 9.0, sw6.weights[p], 1e-13);
+      sum6 += w6[p];
+      for (int b = 1; b < 6; ++b)
+        CHECK_CLOSE(clusterPermutationOverlap(st6[b], st6[0], lab), 0.0, 1e-13);
+    }
+    CHECK_CLOSE(sum6, 0.0, 1e-12);
+    for (int comp = 1; comp < 6; ++comp)
+      CHECK(maxAbsDifference(explicitClusterWeights(6, comp), w6) < 1e-13);
+    std::printf("  explicit weights match [41]/[42] projectors (1/4, 1/9)\n");
+  }
+
+  // 3. Partner resolution.
+  {
+    const auto p50 = clusterSectorPartners(5, 0);
+    CHECK(p50.size() == 1);
+    if (!p50.empty())
+      CHECK(p50[0].particles == 5 && p50[0].L == 0 && p50[0].twoS == 1 &&
+            p50[0].twoJ == 1 && p50[0].twoT == 1 && p50[0].parity == 1);
+    const auto p51 = clusterSectorPartners(5, 1);
+    CHECK(p51.size() == 2);
+    if (p51.size() == 2)
+      CHECK(p51[0].twoJ == 1 && p51[1].twoJ == 3 && p51[0].parity == -1 &&
+            p51[1].parity == -1);
+    const auto p60 = clusterSectorPartners(6, 0);
+    CHECK(p60.size() == 2);
+    if (p60.size() == 2)
+      CHECK(p60[0].twoS == 2 && p60[0].twoJ == 2 && p60[0].twoT == 0 &&
+            p60[1].twoS == 0 && p60[1].twoJ == 0 && p60[1].twoT == 2);
+    for (const auto &list : {p50, p51, p60})
+      for (const Sector &s : list) {
+        CHECK(validSector(s));
+        CHECK(isClusterSector(s));
+      }
+    CHECK(clusterSectorPartners(6, 1).empty());
+    CHECK(!isClusterSector(Sector{5, 0, 3, 3, 1, 1})); // S=3/2 [not 41]
+    CHECK(!isClusterSector(Sector{5, 1, 3, 3, 1, -1}));
+    CHECK(!isClusterSector(Sector{5, 2, 1, 3, 1, 1}));  // L=2
+    CHECK(!isClusterSector(Sector{6, 1, 1, 1, 1, -1})); // A=6 L=1
+    CHECK(!isClusterSector(Sector{6, 0, 2, 0, 2, 1}));  // wrong J
+  }
+
+  // 4. Kernel-level proportionality of explicit vs SU(4) weights.
+  {
+    const auto w5 = explicitClusterWeights(5, 0);
+    const Basis b5 = smallBasis(5, 2);
+    for (const char *kind : {"separable", "local"}) {
+      const Interaction force = defaultInteraction(kind);
+      const Slots def = spatialMatrices(5, b5, force, false);
+      const Slots exp = spatialMatrices(5, b5, force, false, &w5);
+      std::vector<double> defData, expData;
+      for (size_t k = 0; k < def.data.size(); ++k) {
+        defData.push_back(def.data[k]);
+        expData.push_back(exp.data[k] * 4.0);
+      }
+      const double scale = std::max(
+          1e-30,
+          maxAbsDifference(defData, std::vector<double>(defData.size(), 0.0)));
+      CHECK(maxAbsDifference(expData, defData) < 1e-10 * scale);
+    }
+    const auto w6 = explicitClusterWeights(6, 0);
+    const Basis b6 = smallBasis(6, 2);
+    for (const char *kind : {"separable", "local"}) {
+      const Interaction force = defaultInteraction(kind);
+      const Slots def = spatialMatrices(6, b6, force, false);
+      const Slots exp = spatialMatrices(6, b6, force, false, &w6);
+      std::vector<double> defData, expData;
+      for (size_t k = 0; k < def.data.size(); ++k) {
+        defData.push_back(def.data[k]);
+        expData.push_back(exp.data[k] * 9.0);
+      }
+      const double scale = std::max(
+          1e-30,
+          maxAbsDifference(defData, std::vector<double>(defData.size(), 0.0)));
+      CHECK(maxAbsDifference(expData, defData) < 1e-10 * scale);
+      // The valence-exchange reduction agrees for tau-invariant weights.
+      const Slots red = spatialMatrices(6, b6, force, true, &w6);
+      const double scaleExp = std::max(
+          1e-30, maxAbsDifference(exp.data,
+                                  std::vector<double>(exp.data.size(), 0.0)));
+      CHECK(maxAbsDifference(red.data, exp.data) < 1e-11 * scaleExp);
+      // A non-tau-invariant override falls back to the full permutation
+      // lists and still matches the explicit unreduced result.
+      std::vector<double> broken = w6;
+      broken[0] += 1e-3;
+      const Slots redBroken = spatialMatrices(6, b6, force, true, &broken);
+      const Slots fullBroken = spatialMatrices(6, b6, force, false, &broken);
+      const double scaleBroken = std::max(
+          1e-30,
+          maxAbsDifference(fullBroken.data,
+                           std::vector<double>(fullBroken.data.size(), 0.0)));
+      CHECK(maxAbsDifference(redBroken.data, fullBroken.data) <
+            1e-11 * scaleBroken);
+    }
+    std::printf("  explicit-weight kernel slots match SU(4) (1/4, 1/9)\n");
+  }
+
+  // 5. Spectrum parity on truncated generated fixtures.
+  const fs::path dir = fixtureDirectory();
+  const fs::path nalphaPath = dir / "nalpha_reduced.txt";
+  const fs::path a6Path = dir / "a6_free.txt";
+  Fixture nalphaFx, a6Fx;
+  Basis nalphaBasis, nalphaAlpha, a6Basis, a6Alpha;
+  bool haveNalpha = fs::exists(nalphaPath);
+  if (haveNalpha) {
+    nalphaFx = readFixture(nalphaPath.string());
+    nalphaBasis = truncateBasis(nalphaFx.basis, 60);
+    nalphaAlpha = truncateBasis(nalphaFx.alphaBasis, 30);
+    const auto w5 = explicitClusterWeights(5, 0);
+    const SolveResult def =
+        solveNalpha(nalphaFx.traps, nalphaFx.kernelForce, nalphaBasis,
+                    nalphaAlpha, 1, nalphaFx.overlapTolerance, "both");
+    const SolveResult exp =
+        solveNalpha(nalphaFx.traps, nalphaFx.kernelForce, nalphaBasis,
+                    nalphaAlpha, 1, nalphaFx.overlapTolerance, "both", nullptr,
+                    nullptr, EigenOptions{}, nullptr, nalphaFx.physConst, &w5);
+    checkSameLevels(def, exp, 1e-8);
+    std::printf("  n-alpha explicit weights parity (%zu rows)\n",
+                exp.levels.size());
+  } else {
+    std::printf("  nalpha_reduced.txt missing: parity test skipped\n");
+  }
+  bool haveA6 = fs::exists(a6Path);
+  if (haveA6) {
+    a6Fx = readFixture(a6Path.string());
+    a6Basis = truncateBasis(a6Fx.basis, 30);
+    a6Alpha = truncateBasis(a6Fx.alphaBasis, 12);
+    const auto w6 = explicitClusterWeights(6, 0);
+    const SolveResult def = solveA6(a6Fx.traps, a6Fx.kernelForce, a6Basis,
+                                    a6Alpha, 1, a6Fx.overlapTolerance);
+    const SolveResult exp =
+        solveA6(a6Fx.traps, a6Fx.kernelForce, a6Basis, a6Alpha, 1,
+                a6Fx.overlapTolerance, nullptr, nullptr, EigenOptions{},
+                nullptr, a6Fx.physConst, &w6);
+    checkSameLevels(def, exp, 1e-8);
+    std::printf("  A=6 explicit weights parity (%zu rows)\n",
+                exp.levels.size());
+  } else {
+    std::printf("  a6_free.txt missing: parity test skipped\n");
+  }
+
+  // 6. CLI sector labels for n-alpha and a6 (v4 fixture sector line and
+  //    --sector; invalid partners rejected).
+  {
+    const fs::path tmp =
+        fs::temp_directory_path() /
+        ("gausscode_test_cluster_" + std::to_string((long long)getpid()));
+    fs::create_directories(tmp);
+    if (haveNalpha) {
+      const fs::path plain = tmp / "nalpha_plain.txt";
+      const fs::path sect = tmp / "nalpha_sector.txt";
+      const fs::path bad = tmp / "nalpha_bad.txt";
+      writeFixtureV4(plain, "n-alpha", 5, "both", "", nalphaFx.kernelForce,
+                     nalphaBasis, nalphaAlpha, nalphaFx.traps, 1,
+                     nalphaFx.overlapTolerance, 0.0);
+      writeFixtureV4(sect, "n-alpha", 5, "both", "0 1 1 1 1",
+                     nalphaFx.kernelForce, nalphaBasis, nalphaAlpha,
+                     nalphaFx.traps, 1, nalphaFx.overlapTolerance, 0.0);
+      writeFixtureV4(bad, "n-alpha", 5, "both", "0 3 3 1 1",
+                     nalphaFx.kernelForce, nalphaBasis, nalphaAlpha,
+                     nalphaFx.traps, 1, nalphaFx.overlapTolerance, 0.0);
+      const fs::path csvPlain = tmp / "plain.csv";
+      const fs::path csvSect = tmp / "sect.csv";
+      const fs::path csvP = tmp / "p.csv";
+      const fs::path csvPJ = tmp / "pj.csv";
+      auto run = [&](const fs::path &basis, const std::string &extra,
+                     const fs::path &out) {
+        const std::string cmd = std::string("\"") + GAUSSCODE_BINARY +
+                                "\" n-alpha --basis \"" + basis.string() +
+                                "\"" + extra + " --csv \"" + out.string() +
+                                "\"> /dev/null 2>&1";
+        return std::system(cmd.c_str());
+      };
+      CHECK(run(plain, "", csvPlain) == 0);
+      CHECK(run(sect, "", csvSect) == 0);
+      CHECK(run(plain, " --channel P", csvP) == 0);
+      CHECK(run(plain, " --sector 1,1,3,1,-1", csvPJ) == 0);
+      CHECK(run(bad, "", tmp / "bad.csv") != 0);
+      CHECK(run(plain, " --sector 0,3,3,1,1", tmp / "bad2.csv") != 0);
+      CHECK(run(plain, " --sector 0,1,1,1,1 --channel P", tmp / "bad3.csv") !=
+            0);
+      auto readRows = [](const fs::path &path) {
+        std::ifstream in(path);
+        std::string line;
+        std::vector<std::vector<std::string>> rows;
+        std::getline(in, line);
+        while (std::getline(in, line))
+          if (!line.empty())
+            rows.push_back(splitCsvLine(line));
+        return rows;
+      };
+      const auto rowsPlain = readRows(csvPlain);
+      const auto rowsSect = readRows(csvSect);
+      std::vector<std::vector<std::string>> rowsPlainS;
+      for (const auto &row : rowsPlain)
+        if (row.size() > 1 && row[1] == "S")
+          rowsPlainS.push_back(row);
+      CHECK(!rowsPlainS.empty() && rowsPlainS.size() == rowsSect.size());
+      for (size_t r = 0; r < rowsSect.size() && r < rowsPlainS.size(); ++r) {
+        CHECK(rowsSect[r].size() > 6 && rowsPlainS[r].size() > 6);
+        CHECK(rowsSect[r][1].find("A=5 L=0") != std::string::npos);
+        CHECK_CLOSE(std::stod(rowsSect[r][6]), std::stod(rowsPlainS[r][6]),
+                    1e-12);
+      }
+      const auto rowsP = readRows(csvP);
+      const auto rowsPJ = readRows(csvPJ);
+      CHECK(!rowsP.empty() && rowsP.size() == rowsPJ.size());
+      for (size_t r = 0; r < rowsPJ.size() && r < rowsP.size(); ++r) {
+        CHECK(rowsPJ[r].size() > 6 && rowsP[r].size() > 6);
+        CHECK(rowsPJ[r][1].find("A=5 L=1") != std::string::npos);
+        CHECK(rowsPJ[r][1].find("J=3/2") != std::string::npos);
+        CHECK_CLOSE(std::stod(rowsPJ[r][6]), std::stod(rowsP[r][6]), 1e-12);
+      }
+      std::printf("  n-alpha CLI sector labels (%zu S rows, %zu P rows)\n",
+                  rowsSect.size(), rowsPJ.size());
+    }
+    if (haveA6) {
+      const fs::path plain = tmp / "a6_plain.txt";
+      const fs::path sect = tmp / "a6_sector.txt";
+      writeFixtureV4(plain, "a6", 6, "0+ [42]", "", a6Fx.kernelForce, a6Basis,
+                     a6Alpha, a6Fx.traps, 1, a6Fx.overlapTolerance, 1e-8);
+      writeFixtureV4(sect, "a6", 6, "0+ [42]", "0 2 2 0 1", a6Fx.kernelForce,
+                     a6Basis, a6Alpha, a6Fx.traps, 1, a6Fx.overlapTolerance,
+                     1e-8);
+      const fs::path csvPlain = tmp / "a6_plain.csv";
+      const fs::path csvSect = tmp / "a6_sect.csv";
+      auto run = [&](const std::string &basis, const fs::path &out) {
+        const std::string cmd = std::string("\"") + GAUSSCODE_BINARY +
+                                "\" a6 --basis \"" + basis + "\" --csv \"" +
+                                out.string() + "\"> /dev/null 2>&1";
+        return std::system(cmd.c_str());
+      };
+      CHECK(run(plain.string(), csvPlain) == 0);
+      CHECK(run(sect.string(), csvSect) == 0);
+      auto readRows = [](const fs::path &path) {
+        std::ifstream in(path);
+        std::string line;
+        std::vector<std::vector<std::string>> rows;
+        std::getline(in, line);
+        while (std::getline(in, line))
+          if (!line.empty())
+            rows.push_back(splitCsvLine(line));
+        return rows;
+      };
+      const auto rowsPlain = readRows(csvPlain);
+      const auto rowsSect = readRows(csvSect);
+      CHECK(!rowsPlain.empty() && rowsPlain.size() == rowsSect.size());
+      for (size_t r = 0; r < rowsSect.size() && r < rowsPlain.size(); ++r) {
+        CHECK(rowsSect[r].size() > 6 && rowsPlain[r].size() > 6);
+        CHECK(rowsSect[r][1].find("A=6 L=0") != std::string::npos);
+        CHECK(rowsSect[r][1].find("J=1") != std::string::npos);
+        CHECK_CLOSE(std::stod(rowsSect[r][6]), std::stod(rowsPlain[r][6]),
+                    1e-12);
+      }
+      std::printf("  a6 CLI sector labels (%zu rows)\n", rowsSect.size());
+    }
+    fs::remove_all(tmp);
+  }
+  return gausscode_test::finish("TestCluster");
+}

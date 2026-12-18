@@ -699,6 +699,47 @@ A fully symmetric five-body Gaussian is Pauli forbidden in this
 sector. The pair \(S\)-wave projector permits total \(L=1\) because
 orbital angular momentum can reside in the spectator coordinates.
 
+\paragraph{Explicit cluster spin--isospin weights.}
+The \(A=5\) \([41]\) and \(A=6\) \([42]\) projectors are the
+spatial side of explicit cluster states: an \(SU(4)\)-singlet alpha
+core on particles \(0,\dots,3\) times a valence nucleon or an
+antisymmetric valence pair,
+\begin{equation}
+ \chi_{v}=\mathcal A_4[\,c_0c_1c_2c_3\,]\otimes v_4,\qquad
+ \chi_{ab}=\mathcal A_4[\,c_0c_1c_2c_3\,]\otimes
+ \mathcal A_2[\,ab\,],\qquad
+ c=\{\uparrow p,\downarrow p,\uparrow n,\downarrow n\}.
+ \label{eq:cluster-internal}
+\end{equation}
+For \(A=5\) the valence states \(v\) span the internal
+\([2111]=4\) fundamental with \((S,T)=(\tfrac12,\tfrac12)\); for
+\(A=6\) the antisymmetric pairs \(ab\) span the \([2211]=6\) irrep
+with \((S,T)=(1,0)\) and \((0,1)\). Projecting with the full signed
+antisymmetrizer gives the explicit permutation weights
+\begin{equation}
+ w_p=\frac1{A!}\operatorname{sgn}(p)\,\langle\chi|U_p|\chi\rangle ,
+ \qquad
+ \operatorname{sgn}(p)\,\langle\chi|U_p|\chi\rangle
+ =\|\chi\|^2
+ \begin{cases}
+  1 & p\ \text{fixes the valence},\\
+  -\tfrac14 & p\ \text{exchanges one valence nucleon},\\
+  \tfrac16 & p\ \text{exchanges both (A=6)},
+ \end{cases}
+ \label{eq:cluster-weights}
+\end{equation}
+which equal the \([41]\) weights of Eq.~\eqref{eq:projector-41}
+divided by \(4\) and the \([42]\)-incidence weights of
+Eq.~\eqref{eq:pair-incidence} divided by \(9\); all \(SU(4)\)
+components give the same weights and \(\sum_p w_p=0\) (a fully
+symmetric Gaussian is Pauli forbidden). The resolved partners are
+\(A=5\): \(L=0\) with \(J=\tfrac12\) and \(L=1\) with
+\(J=\tfrac12,\tfrac32\); \(A=6\): \(L=0\) with
+\((S,T,J)=(1,0,1)\) and \((0,1,0)\). The \(SU(4)\) forces are
+\(J\)- and \(M\)-independent, so these labels validate and classify
+the rows; the explicit states are the starting point for SU(4)-breaking
+and partial-wave operators in these sectors.
+
 \paragraph{Spin-dependent local force.}
 For the triton use \(S=T=1/2\), and for the alpha use \(S=T=0\),
 with \(L=0\) in both cases. The internal basis couples pair 12 in
@@ -1408,6 +1449,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:permutation-action} & \path{cpp/src/Symmetry.cpp}, \path{solver.spatial_matrices} \\
  \texttt{eq:projector-41} & \path{cpp/src/Symmetry.cpp}, \path{symmetry.spatial_permutations} ($A=2..5$) \\
  \texttt{eq:projector-42}, \texttt{eq:pair-incidence} & \path{cpp/src/Symmetry.cpp}, \path{symmetry.spatial_permutations} ($A=6$) \\
+ \texttt{eq:cluster-internal}, \texttt{eq:cluster-weights} & \path{cpp/src/Cluster.cpp} \\
  \texttt{eq:valence-exchange} & \path{cpp/src/Symmetry.cpp}, \path{solver.permutation_lists} \\
  \texttt{eq:internal-basis} & \path{cpp/src/Internal.cpp}, \path{spin_local.INTERNAL}, \path{internal.spin_basis} \\
  \texttt{eq:antisymmetrizer} & \path{cpp/src/Internal.cpp}, \path{cpp/src/SpinLocal.cpp}, \path{internal.all_permutations} \\
@@ -1438,7 +1480,9 @@ cites the same labels: \path{cpp/src/Kernel.cpp} and
 \texttt{eq:canonical-transform} and \texttt{eq:ritz},
 \path{cpp/src/Geometry.cpp} for \texttt{eq:pair-direction},
 \path{cpp/src/Symmetry.cpp} for \texttt{eq:projector-41},
-\texttt{eq:projector-42}, \texttt{eq:pair-incidence} and
+\texttt{eq:projector-42}, \texttt{eq:pair-incidence},
+\path{cpp/src/Cluster.cpp} for \texttt{eq:cluster-internal} and
+\texttt{eq:cluster-weights}, and
 \texttt{eq:valence-exchange}, \path{cpp/src/Solver.cpp} for
 \texttt{eq:primitive-norm}, \texttt{eq:six-trap} and
 \texttt{eq:relative-level}, \path{cpp/src/Internal.cpp} and

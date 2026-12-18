@@ -147,11 +147,17 @@ Problem buildProblem(int particles, const Basis &basis,
                      double diagonalFloor,
                      const std::vector<double> *primitiveScale,
                      bool keepPrimitive, SolveTimings &tm,
-                     const PhysConst &physConst) {
+                     const PhysConst &physConst,
+                     const std::vector<double> *ketWeights = nullptr) {
   const auto t0 = Clock::now();
+  if (ketWeights &&
+      (!force.terms.empty() || force.nn || !force.nnTable.empty()))
+    throw std::invalid_argument(
+        "explicit cluster weights support the SU(4) pair force only");
   // Primitive slot matrices: kernels are computed in the raw (dropped
   // (2 pi)^(3d/2)) convention and restored in spatialOperators.
-  const Slots slots = spatialMatrices(particles, basis, force);
+  const Slots slots =
+      spatialMatrices(particles, basis, force, true, ketWeights);
   const auto t1 = Clock::now();
   PrimitiveOperators ops = spatialOperators(slots, force, ell, physConst);
   if (!force.terms.empty()) {
@@ -799,7 +805,8 @@ void applyRetained(const std::vector<double> &kinetic,
 // contraction: for each shape and stored ket entry, widths T B T^T and
 // directions T v, compacted to the stored ket lists (offsets/weights).
 KetBuffers ketBuffers(int particles, const Basis &basis,
-                      bool reducePermutations) {
+                      bool reducePermutations,
+                      const std::vector<double> *weights) {
   if (basis.particles != particles || basis.dim != particles - 1)
     throw std::invalid_argument("basis dimensions do not match particles");
   const int A = particles, d = basis.dim, n = basis.shapes;
@@ -847,9 +854,12 @@ KetBuffers ketBuffers(int particles, const Basis &basis,
       }
     }
   }
+  if (weights && (int)weights->size() != np)
+    throw std::invalid_argument(
+        "ketBuffers: weight override must match the permutation count");
   KetLists kl;
   if (reducePermutations) {
-    kl = ketLists(A, n, basis.widths);
+    kl = ketLists(A, n, basis.widths, weights);
   } else {
     kl.offsets.resize((size_t)n + 1);
     for (int j = 0; j <= n; ++j)
@@ -859,7 +869,8 @@ KetBuffers ketBuffers(int particles, const Basis &basis,
     kl.weights.resize((size_t)n * np);
     for (int j = 0; j < n; ++j)
       for (int p = 0; p < np; ++p)
-        kl.weights[(size_t)j * np + p] = sw.weights[p];
+        kl.weights[(size_t)j * np + p] =
+            weights ? (*weights)[p] : sw.weights[p];
   }
   const int entries = (int)kl.entries.size();
   KetBuffers out;
@@ -882,8 +893,10 @@ KetBuffers ketBuffers(int particles, const Basis &basis,
 // Kernel call wrapper: rotated ket buffers -> shared Gaussian kernel -> typed
 // 8-slot output (slot-major) with pair frames and force range/separable flag.
 Slots spatialMatrices(int particles, const Basis &basis,
-                      const Interaction &force, bool reducePermutations) {
-  const KetBuffers kb = ketBuffers(particles, basis, reducePermutations);
+                      const Interaction &force, bool reducePermutations,
+                      const std::vector<double> *weights) {
+  const KetBuffers kb =
+      ketBuffers(particles, basis, reducePermutations, weights);
   const Geometry geo(particles);
   return runKernel(kb.dim, kb.shapes, kb.offsets, kb.widths, kb.directions,
                    kb.weights, geo.frames(), force.rangeFm, isSeparable(force));
@@ -964,14 +977,13 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
 // ground per trap, build the S (ell=0) and/or P (ell=1) relative problems,
 // subtract the reference and sort rows by (h0, S before P, index) as in
 // legacy solver.solve_nalpha.
-SolveResult solveNalpha(const std::vector<double> &traps,
-                        const Interaction &force, const Basis &basis,
-                        const Basis &alphaBasis, int levels,
-                        double overlapTolerance, const std::string &channel,
-                        SolveTimings *timings,
-                        std::vector<RetainedState> *states,
-                        const EigenOptions &eigen, EigensolveInfo *info,
-                        const PhysConst &physConst) {
+SolveResult
+solveNalpha(const std::vector<double> &traps, const Interaction &force,
+            const Basis &basis, const Basis &alphaBasis, int levels,
+            double overlapTolerance, const std::string &channel,
+            SolveTimings *timings, std::vector<RetainedState> *states,
+            const EigenOptions &eigen, EigensolveInfo *info,
+            const PhysConst &physConst, const std::vector<double> *ketWeights) {
   validateTraps(traps, levels, overlapTolerance);
   requirePositiveTraps(traps,
                        "The n-alpha spectrum requires a positive trap energy");
@@ -994,8 +1006,9 @@ SolveResult solveNalpha(const std::vector<double> &traps,
     // groups; the P problem keeps the linear direction v in the basis and has
     // rank determined by the L=1 overlap.
     const int ell = name == "S" ? 0 : 1;
-    const Problem p = buildProblem(5, basis, force, ell, overlapTolerance, 0.0,
-                                   nullptr, states != nullptr, tm, physConst);
+    const Problem p =
+        buildProblem(5, basis, force, ell, overlapTolerance, 0.0, nullptr,
+                     states != nullptr, tm, physConst, ketWeights);
     if (levels > p.map.rank)
       throw std::invalid_argument(
           std::to_string(levels) +
@@ -1038,7 +1051,8 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     double overlapTolerance, SolveTimings *timings,
                     std::vector<RetainedState> *states,
                     const EigenOptions &eigen, EigensolveInfo *info,
-                    const PhysConst &physConst) {
+                    const PhysConst &physConst,
+                    const std::vector<double> *ketWeights) {
   validateTraps(traps, levels, overlapTolerance);
   requirePositiveTraps(
       traps, "The A=6 trapped solver requires positive trap energies");
@@ -1055,8 +1069,9 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
   for (int j = 0; j < basis.shapes; ++j)
     scale[j] = primitiveNormalization(
         &basis.widths[(size_t)j * basis.dim * basis.dim], basis.dim);
-  const Problem p = buildProblem(6, basis, force, 0, overlapTolerance, 1e-8,
-                                 &scale, states != nullptr, tm, physConst);
+  const Problem p =
+      buildProblem(6, basis, force, 0, overlapTolerance, 1e-8, &scale,
+                   states != nullptr, tm, physConst, ketWeights);
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +
                                 " levels requested but the retained rank is " +

@@ -36,7 +36,8 @@ struct ExpectedRow {
 //   system <deuteron|triton|alpha|n-alpha|a6>
 //   A <particles>
 //   channel <0|S|P|both|0+ [42]>
-//   sector <L> <twoS> <twoJ> <twoT> <parity>   (optional, v4)
+//   sector <L> <twoS> <twoJ> <twoT> <parity>   (optional, v4: A=3,4
+//                explicit sectors, or allowed A=5,6 cluster partners)
 //   force <kind> <range_fm> <strength_mev> <spin_mev>          (CSV values)
 //   kernel_force <kind> <range_fm> <strength_mev> <spin_mev>   (assembly)
 //   physconst hbarC= mN= mpi= gA= fpi= massP= r_proton= r2_neutron=

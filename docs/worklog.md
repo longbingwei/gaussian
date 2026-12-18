@@ -1,3 +1,45 @@
+# 2026-12-18: P4b-4 A=5,6 cluster sector resolution and explicit weights (R25)
+
+- Added `Cluster.h/.cpp`: explicit cluster spin-isospin states of the
+  alpha-core sectors — SU(4)-singlet core on particles 0..3 times a
+  valence nucleon (A=5, internal [2111] = SU(4) 4, (S,T)=(1/2,1/2), 4
+  components) or an antisymmetric valence pair (A=6, internal [2211] =
+  SU(4) 6-plet, (S,T)=(1,0),(0,1), 6 components), bit-word amplitudes
+  as in SpinIsospinSpace; `clusterPermutationOverlap`;
+  `explicitClusterWeights` (w_p = sgn(p) <chi|U_p|chi>/A!);
+  `clusterSectorPartners` / `isClusterSector`.
+- Verified identities: explicit weights equal the [41] weights divided
+  by 4 (A=5) and the [42] pair-incidence weights divided by 9 (A=6);
+  sgn(p)<chi|U_p|chi> class values 1 / -1/4 (A=5) and 1 / -1/4 / +1/6
+  by valence-pair overlap (A=6); sum of weights 0 (fully symmetric
+  Gaussian Pauli-null); cross-component overlaps vanish; all SU(4)
+  components give identical weights; valence-exchange weights invariant
+  (A=6 ket reduction stays valid; non-invariant override falls back to
+  full lists).
+- Plumbing: optional weight override in `ketLists`/`ketBuffers`/
+  `spatialMatrices` and `solveNalpha`/`solveA6` (plain SU(4) pair forces
+  only); kernel slots with explicit weights equal the SU(4) slots /
+  (4 or 9) for separable and local forces (A=5 L=0/L=1, A=6 L=0);
+  `solveNalpha` S/P and `solveA6` spectra with explicit weights match the
+  defaults on truncated generated fixtures (`nalpha_reduced`,
+  `a6_free`).
+- CLI/fixture: `--sector` and v4 `sector` lines for n-alpha and a6
+  validate the cluster partners, select S/P by L, reject invalid
+  partners and `--channel` conflicts, and label rows with sectorLabel;
+  default outputs are unchanged.
+- Parked in open items: O30 A=5,6 generic/SU(4)-breaking forces (LO
+  spin-local sigma.sigma, L.S/tensor, partial-wave NN2b) for n-alpha and
+  A=6; dropped from P4b-4 scope by the user.
+- Docs: note paragraph with `eq:cluster-internal`, `eq:cluster-weights`
+  and label-index rows; solver.md, testing.md, README, open-items
+  (O20 done, O30 open, R25), worklog; PDF rebuilt.
+- Tests: `TestCluster` (~1.2 s) covers states, weights, partners,
+  kernel proportionality, spectrum parity and CLI labels. Validation:
+  default CTest 21/21 (47.6 s), heavy 4/4 (146 s), legacy 23/23 (28.4 s),
+  check_examples OK (79 s), clang-format clean, GCC/OpenMP-off build and
+  TestCluster pass, docs/build_note.sh OK (21 pages), git diff --check
+  clean. Committed as R25.
+
 # 2026-12-18: P4b-3 L=2 orbital sectors and rectangular transitions (R24)
 
 - Added `Orbital.h/.cpp`: Gaussian Wick moments of quadratic global-vector

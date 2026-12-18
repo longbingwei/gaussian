@@ -42,7 +42,8 @@ struct SolveResult {
 // reducePermutations false every ket shape keeps all A! permutations
 // (the unreduced comparison path of [eq:valence-exchange]).
 Slots spatialMatrices(int particles, const Basis &basis,
-                      const Interaction &force, bool reducePermutations = true);
+                      const Interaction &force, bool reducePermutations = true,
+                      const std::vector<double> *weights = nullptr);
 
 // Rotated ket widths and stored permutation weights of the SU(4) assembly
 // (the buffers handed to the kernel); P4a reuses them for the momentum
@@ -55,7 +56,8 @@ struct KetBuffers {
   std::vector<double> weights;    // entries
 };
 KetBuffers ketBuffers(int particles, const Basis &basis,
-                      bool reducePermutations = true);
+                      bool reducePermutations = true,
+                      const std::vector<double> *weights = nullptr);
 
 // Restore physical units of the L=ell block (solver.spatial_operators):
 // slots 4*ell..4*ell+3; returns (norm N, kinetic K*(T/K),
@@ -163,6 +165,10 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
 // referenced to the alpha ground of the same trap from alphaBasis
 // ([eq:relative-level]). channel is "S", "P" or "both"; requires
 // positive traps and an SU(4) force.
+// The optional ketWeights override (CG_FewBody [eq:cluster-weights])
+// replaces the [41] spatial projector weights with the explicit cluster
+// weights (plain SU(4) pair forces only); it must give the same levels as
+// the default weights.
 SolveResult solveNalpha(const std::vector<double> &traps,
                         const Interaction &force, const Basis &basis,
                         const Basis &alphaBasis, int levels,
@@ -172,7 +178,8 @@ SolveResult solveNalpha(const std::vector<double> &traps,
                         std::vector<RetainedState> *states = nullptr,
                         const EigenOptions &eigen = EigenOptions{},
                         EigensolveInfo *info = nullptr,
-                        const PhysConst &physConst = PhysConst{});
+                        const PhysConst &physConst = PhysConst{},
+                        const std::vector<double> *ketWeights = nullptr);
 
 // Trapped A=6 L=0 [42] levels, positive traps only, referenced to the
 // alpha ground from alphaBasis with trap-matched widths h0/K I appended
@@ -184,7 +191,8 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     std::vector<RetainedState> *states = nullptr,
                     const EigenOptions &eigen = EigenOptions{},
                     EigensolveInfo *info = nullptr,
-                    const PhysConst &physConst = PhysConst{});
+                    const PhysConst &physConst = PhysConst{},
+                    const std::vector<double> *ketWeights = nullptr);
 
 } // namespace gausscode
 

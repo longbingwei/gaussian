@@ -1,0 +1,52 @@
+#ifndef GAUSSCODE_CLUSTER_H
+#define GAUSSCODE_CLUSTER_H
+
+#include <vector>
+
+#include "Sector.h"
+
+namespace gausscode {
+
+// Explicit spin-isospin states of the alpha-core cluster sectors of P4b-4
+// (CG_FewBody [eq:cluster-internal]): an SU(4)-singlet alpha core on
+// particles 0..3 times a valence nucleon (A=5, internal [2111] = SU(4) 4,
+// (S,T) = (1/2,1/2), four components) or an antisymmetric valence pair
+// (A=6, internal [2211] = SU(4) 6-plet, (S,T) = (1,0) and (0,1), six
+// components). Single-nucleon states are labeled q = 2*spinBit + isoBit
+// with bit 0 = +1/2 (up/proton) and bit 1 = -1/2 (down/neutron); the
+// product basis is index spinWord * 2^A + isospinWord as in
+// SpinIsospinSpace.
+struct ClusterInternalState {
+  int particles{0};
+  int twoS{0}, twoMS{0}, twoT{0}, twoMT{0};
+  std::vector<double> amplitudes; // 4^A entries
+};
+
+// The four (A=5) or six (A=6) SU(4) components of the cluster internal
+// space, orthonormal and ordered by (S,T) and magnetic components.
+std::vector<ClusterInternalState> clusterInternalStates(int particles);
+
+// <bra| U_p |ket> for the permutation p (old i -> new p[i]) acting on both
+// spin and isospin labels.
+double clusterPermutationOverlap(const ClusterInternalState &bra,
+                                 const ClusterInternalState &ket,
+                                 const std::vector<int> &p);
+
+// Explicit antisymmetrizer weights w_p = sgn(p) <chi|U_p|chi>/A! over the
+// lexicographic permutation labels of spatialWeights(A) for one SU(4)
+// component (CG_FewBody [eq:cluster-weights], [eq:cluster-internal]). All
+// components give the
+// same weights; they equal the [41] weights divided by 4 (A=5) and the
+// [42] weights divided by 9 (A=6).
+std::vector<double> explicitClusterWeights(int particles, int component = 0);
+
+// Allowed (S,T,J) partners of the SU(4) cluster sectors (plan P4b table):
+// A=5 [41]: (S,T) = (1/2,1/2) with J = |L-1/2|..L+1/2 for L=0,1;
+// A=6 [42]: L=0 with (S,T,J) = (1,0,1) and (0,1,0). Returns no sectors
+// for other (particles, L).
+std::vector<Sector> clusterSectorPartners(int particles, int L);
+bool isClusterSector(const Sector &sector);
+
+} // namespace gausscode
+
+#endif

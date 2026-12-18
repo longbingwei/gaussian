@@ -14,9 +14,14 @@ namespace gausscode {
 namespace {
 
 // Every shape keeps all A! permutations in lexicographic order (identity
-// first); entries are flat indices j*np + p with the projector weights.
-KetLists fullKetLists(const SpatialWeights &sw, int shapes) {
+// first); entries are flat indices j*np + p with the projector weights or
+// the optional override.
+KetLists fullKetLists(const SpatialWeights &sw, int shapes,
+                      const std::vector<double> *weights) {
   const int np = (int)sw.labels.size();
+  if (weights && (int)weights->size() != np)
+    throw std::invalid_argument(
+        "ketLists: weight override must match the permutation count");
   KetLists k;
   k.offsets.resize((size_t)shapes + 1);
   for (int j = 0; j <= shapes; ++j)
@@ -26,7 +31,7 @@ KetLists fullKetLists(const SpatialWeights &sw, int shapes) {
   k.weights.resize((size_t)shapes * np);
   for (int j = 0; j < shapes; ++j)
     for (int p = 0; p < np; ++p)
-      k.weights[(size_t)j * np + p] = sw.weights[p];
+      k.weights[(size_t)j * np + p] = weights ? (*weights)[p] : sw.weights[p];
   return k;
 }
 
@@ -49,6 +54,21 @@ struct ExchangeData {
   std::vector<int> reps;
   std::vector<int> partners;
 };
+
+// Whether an explicit weight override is invariant under the valence
+// exchange (w_{tau p} = w_p), which the A=6 ket reduction relies on.
+bool exchangeInvariantWeights(const ExchangeData &ex,
+                              const std::vector<double> &weights) {
+  double scale = 0.0;
+  for (double v : weights)
+    scale = std::max(scale, std::fabs(v));
+  scale = std::max(scale, 1e-300);
+  for (size_t r = 0; r < ex.reps.size(); ++r)
+    if (std::fabs(weights[ex.reps[r]] - weights[ex.partners[r]]) >
+        1e-12 * scale)
+      return false;
+  return true;
+}
 
 // Build the exchange transform E, the transversal reps and their tau
 // partners; index maps permutation codes back to label-list positions.
@@ -201,15 +221,20 @@ int ketEntryCount(int particles, int shapes,
 // Build stored ket lists for the kernel. At A=6 shapes invariant under the
 // valence exchange tau=(5 6) keep one representative of each pair with the
 // combined weight w_p + w_{tau p}; other shapes keep all A! permutations.
-KetLists ketLists(int particles, int shapes,
-                  const std::vector<double> &widths) {
+KetLists ketLists(int particles, int shapes, const std::vector<double> &widths,
+                  const std::vector<double> *weights) {
   const SpatialWeights sw = spatialWeights(particles);
   if (particles != 6)
-    return fullKetLists(sw, shapes);
+    return fullKetLists(sw, shapes, weights);
   const int d = 5;
   requireShapeWidths(shapes, widths, d, "ketLists");
   const int np = (int)sw.labels.size();
+  if (weights && (int)weights->size() != np)
+    throw std::invalid_argument(
+        "ketLists: weight override must match the permutation count");
   ExchangeData ex = exchangeData(sw);
+  if (weights && !exchangeInvariantWeights(ex, *weights))
+    return fullKetLists(sw, shapes, weights);
   std::vector<bool> invariant(shapes, false);
   bool any = false;
   for (int j = 0; j < shapes; ++j) {
@@ -217,12 +242,16 @@ KetLists ketLists(int particles, int shapes,
     any = any || invariant[j];
   }
   if (!any)
-    return fullKetLists(sw, shapes);
+    return fullKetLists(sw, shapes, weights);
   // Precompute the pairwise combined weights for invariant shapes.
   const size_t nreps = ex.reps.size();
   std::vector<double> repWeights(nreps);
-  for (size_t r = 0; r < nreps; ++r)
-    repWeights[r] = sw.weights[ex.reps[r]] + sw.weights[ex.partners[r]];
+  for (size_t r = 0; r < nreps; ++r) {
+    const double wr = weights ? (*weights)[ex.reps[r]] : sw.weights[ex.reps[r]];
+    const double wp =
+        weights ? (*weights)[ex.partners[r]] : sw.weights[ex.partners[r]];
+    repWeights[r] = wr + wp;
+  }
   KetLists k;
   k.offsets.push_back(0);
   for (int j = 0; j < shapes; ++j) {
@@ -234,7 +263,7 @@ KetLists ketLists(int particles, int shapes,
     } else {
       for (int p = 0; p < np; ++p) {
         k.entries.push_back(j * np + p);
-        k.weights.push_back(sw.weights[p]);
+        k.weights.push_back(weights ? (*weights)[p] : sw.weights[p]);
       }
     }
     k.offsets.push_back((int)k.entries.size());
