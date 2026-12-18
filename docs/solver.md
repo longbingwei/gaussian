@@ -325,6 +325,12 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   toy E2/psi1/observable; triton E1-path E0/E1/E2, psi1, rho and proton
   insertions and first-order radii against 2<0|O|psi1>, max error
   7.3e-11, psi1 agreement 1.1e-15).
+- P6c-1: explicit-sector perturbation driver and first-order observables
+  ([eq:pt-expansion], [eq:point-proton], [eq:charge]);
+  `TestPerturbativeLevels` (SU4 sector degeneracy and native SU(4) parity,
+  illustrative triton/alpha table with OPE + contacts in W1 and trap 0,
+  Taylor-gated E/psi1/radius coefficients, +-lambda radii, pair-density
+  insertion, basis/tolerance/response variation report).
 
 ### Sources and conjugate-gradient solver (P6b)
 
@@ -436,6 +442,62 @@ and applies it to the retained model Hamiltonian ([eq:taylor-projection]):
   delta proton 0.000552) and give first-order radii r_m 2.133783 ->
   +0.000593 fm and r_pp 2.094839 -> +0.000562 fm (triton E1-path basis).
 
+### Perturbation driver and first-order observables (P6c-1)
+
+`PerturbativeSector.h/.cpp` turns the retained-space core into a
+sector-level perturbation driver for explicit A=3,4 sectors (plan sec. 8
+P6c); `Perturbation.h` gains the observable helpers:
+
+- `firstOrderObservable(space, reference, psi1, o0Sources, o1Expectation)`
+  evaluates `delta O = <0|O1|0> + 2 Re <0|O0|psi1>` with `O0|0>` built
+  through the source builder (general insertion path: matter/proton
+  radii, pair densities on any block). `radiusCorrection(r2, delta r2)`
+  returns `r = sqrt(r2)` and `delta r = delta r2 / (2 r)` for positive
+  mean-square radii.
+- `SectorOperatorGroup {name, operatorId, pairTerms, tensorTerms}`: pair
+  terms are diagonal L=0 kernels on one table, evaluated with
+  `ExplicitMomentum` on the physical widths `B/R^2` derived from the
+  sector basis; tensor terms are `ExplicitTensorTerm` transitions on one
+  table. Terms of a group sum into one source name; every piece keeps its
+  own strength. `buildPerturbativeSystem(spec)` builds the retained space
+  (L=0 reference block plus every allowed rank-2 L=2 channel
+  `|2S - 4| <= 2S' <= 2S + 4` over M', c), the embedded reference, the
+  full retained response complement, the W1 sources and the direct W2
+  expectation; it validates tables, bases and the spin-local force and
+  requires the reference to be the lowest retained state.
+- `solvePerturbativeSystem(system)` runs `perturbSecondOrder` (the
+  certified `RetainedSpace` overload) and adds the radii: r_m =
+  sqrt(<rho^2>/A), point proton radius only for physical isospin content
+  (A=3 T=1/2, and r_pp = r_m for A=4 T=0), charge radius through
+  `oneBodyChargeRadius` with the linearized correction
+  `delta r_ch = (r_pp / r_ch) delta r_pp`; field amplitudes are X/R units
+  scaled by `rangeFm^2`. `perturbSector(spec)` is build + solve.
+- Illustrative table (`TestPerturbativeLevels`, 28th default test, ~3 s),
+  couplings labelled as unfitted demonstration: W1 = static OPE
+  (Lambda 600 MeV, power 2) + two-derivative contacts with C2s = C2t =
+  -0.5, C2SD = +0.3 MeV fm^5; no W2 (flagged iteration of W1); trap 0.
+  Rows: triton SU4 E0 -5.137711, E1 3.577105, E2 -54.735776 MeV, r_m
+  2.14446 (+0.013336), r_pp 2.14446 (+0.013336), r_ch 2.26003 (+0.012654)
+  fm; triton spin-local -5.557705/3.594767/-66.002121, r_m 2.16265
+  (+0.011188), r_pp 2.01965 (+0.012110), r_ch 2.14196 (+0.011418) fm;
+  alpha SU4 -16.611703/7.177907/-94.336840, r_m = r_pp 2.26656
+  (+0.013855), r_ch 2.40038 (+0.013083) fm; alpha spin-local
+  -17.138828/7.182577/-122.478984, r_m = r_pp 2.27867 (+0.012288), r_ch
+  2.41182 (+0.011609) fm. SU4 check: spin-off (S,T) partners degenerate
+  ([21] triton 10.353009628 for (3/2,1/2)/(1/2,3/2), in the (1/2,1/2)
+  spectrum too; alpha (2,0)/(0,2) spectra equal to 2.8e-9) and the SU4
+  triton matches the native SU(4) path (-5.137711208 MeV).
+- Gates in `TestPerturbativeLevels`: Taylor expansion of the triton and
+  alpha SU(4) rows (radius 0.125, M 64, max error 3.7e-13/3.6e-12; E0/E1/E2,
+  psi1 and rho/proton coefficients match the first-order radii); +-lambda
+  h = 0.01 rho derivative 0.040005 vs direct 0.040252 and proton 0.013335
+  vs 0.013417; pair-density insertion through the general path (delta O
+  -0.008149) and O1 shift; basis-variation report: 2 shapes vs 3 shapes
+  E0 -5.137711 -> -6.152070, E2 -54.735776 -> -64.166737, delta r_m
+  0.013336 -> 0.082558; tolerance 1e-10 identical; response keep
+  21/43/87 of 87 E2 -15.399884/-24.152010/-54.735776 MeV with delta r_m
+  0/0/0.013336 fm.
+
 ### Radii
 
 - \(r_{\rm pp}\): proton coordinates relative to the CM
@@ -477,6 +539,7 @@ and applies it to the retained model Hamiltonian ([eq:taylor-projection]):
 | `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
+| `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1 explicit-sector perturbation driver: operator groups, retained space and sources, first-order radii and corrections |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
@@ -551,6 +614,7 @@ theory note; the native solver replays their frozen arrays.
 | L=0<->L=2 spin rank-2 tensor transitions (P5-3b) | `ExplicitTensor.*`, `ExplicitSpin.*` | `TestExplicitTensor` |
 | Perturbation theory engine (P6a/P6b) | `Perturbation.*`, `Blocks.*`, `ExplicitSpin.*` | `TestPerturbation`, `TestBlocks` |
 | Numerical Taylor expansion gates (R38) | `Taylor.*`, `Perturbation.*` (`retainedModelSample`) | `TestTaylor` |
+| Explicit-sector perturbation driver / first-order radii (P6c-1) | `PerturbativeSector.*`, `Perturbation.*` (`firstOrderObservable`), `ExplicitSpin.*`, `ExplicitMomentum.*`, `ExplicitTensor.*` | `TestPerturbativeLevels` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -700,7 +764,7 @@ kernel; see `testing.md` for the full host/settings table:
 | a6 default dense Ritz (`dsyevr` subset) | 64 ms (was 2.20 s) |
 | a6 default Lanczos (retuned) | 726 products, 27 restarts, 222 ms (slower than dense) |
 | one b=3 many-body term on a6 default | ~8 s (was 50 s, tiled OpenMP) |
-| native default CTest (27 tests with fdv2) | ~61 s |
+| native default CTest (28 tests with fdv2) | ~65 s |
 | native replay peak RSS deuteron/triton/alpha/n-alpha/a6/spin-local | 9 / 30 / 116 / 319 / 774 / 291–425 MB |
 
 The default a6 memory estimate is 690.5 MB against 791 MB peak RSS.
@@ -758,3 +822,9 @@ reduction are described in `kernels.md`.
     `<0|psi(x)> = 1`; observables use the bilinear form without
     conjugation, exact for real x. This is the primary E/psi/observable
     gate for P6c-1; central differences remain the coarse cross-check.
+15. P6c-1: the illustrative table uses unfitted demonstration couplings
+    (OPE Lambda 600 MeV power 2; C2s = C2t = -0.5, C2SD = +0.3 MeV fm^5),
+    W1 = OPE + contacts (no W2, flagged), trap 0; the SU(4)-study H0 is
+    the legacy local force parameters in the spin-local matrices with
+    spinMev = 0; radii/charge formulas follow the note and report
+    point-proton/charge only for physical isospin content.

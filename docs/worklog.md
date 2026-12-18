@@ -1,3 +1,61 @@
+# 2026-12-19: P6c-1 perturbation driver and first-order observables (R39)
+
+- `Perturbation`: `radiusCorrection(r2, delta r2)` (= sqrt and delta r =
+  delta r2/(2 r), positive mean-square radii only) and
+  `firstOrderObservable(space, reference, psi1, o0Sources, o1Expectation)`
+  (= <0|O1|0> + 2 Re <0|O0|psi1> with `O0|0>` built through the source
+  builder; arbitrary insertions on any block).
+- New `PerturbativeSector.h/.cpp`:
+  - `SectorOperatorGroup {name, operatorId, pairTerms, tensorTerms}`:
+    pair terms are L=0 diagonal kernels evaluated with ExplicitMomentum on
+    the physical widths B/R^2 derived from the sector basis; tensor terms
+    are `ExplicitTensorTerm` transitions; all terms of a group sum into
+    one source name, tables are validated to share one grid.
+  - `buildPerturbativeSystem(spec)`: retained space of the L=0 reference
+    block plus every allowed rank-2 L=2 channel (`|2S-4| <= 2S' <= 2S+4`
+    over M', c), embedded reference, full response complement, W1 sources,
+    W2 direct expectation, retained rho and proton insertion matrices
+    (X/R units); requires the spin-local convention force and the
+    reference to be the lowest retained state.
+  - `solvePerturbativeSystem`: certified `RetainedSpace` overload solve,
+    `r_m = sqrt(<rho^2>/A)`, `r_pp` only for A=3 T=1/2 (and `r_pp = r_m`
+    for A=4 T=0), charge radius via `oneBodyChargeRadius` with linearized
+    `delta r_ch = (r_pp/r_ch) delta r_pp`; `perturbSector` = build+solve.
+- New `TestPerturbativeLevels` (28th default test, 2.96 s):
+  - SU4 symmetry: triton [21] degeneracy (3/2,1/2)/(1/2,3/2)
+    10.353009628 MeV also in the (1/2,1/2) spectrum; alpha (2,0)/(0,2)
+    spectra equal to 2.8e-9; triton -5.137711208 MeV equals the native
+    SU(4) path on the physical basis.
+  - Illustrative table (unfitted couplings, W1 = OPE Lambda 600 power 2 +
+    contacts C2s = C2t = -0.5, C2SD = +0.3 MeV fm^5, no W2, trap 0):
+    triton SU4 -5.137711/3.577105/-54.735776 MeV, r_m = r_pp 2.14446
+    (+0.013336), r_ch 2.26003 (+0.012654) fm; triton spin-local
+    -5.557705/3.594767/-66.002121, r_m 2.16265 (+0.011188), r_pp 2.01965
+    (+0.012110), r_ch 2.14196 (+0.011418); alpha SU4
+    -16.611703/7.177907/-94.336840, r_m = r_pp 2.26656 (+0.013855), r_ch
+    2.40038 (+0.013083); alpha spin-local -17.138828/7.182577/-122.478984,
+    r_m = r_pp 2.27867 (+0.012288), r_ch 2.41182 (+0.011609); central-
+    tensor cross terms zero, split sums to E2.
+  - Taylor gates on triton and alpha SU4 rows (radius 0.125, M 64, max
+    error 3.7e-13/3.6e-12): E0/E1/E2, psi1 and rho/proton coefficients
+    match the first-order radii; +-lambda h = 0.01 rho derivative 0.040005
+    vs direct 0.040252 and proton 0.013335 vs 0.013417; pair-density
+    insertion through the general path (delta O -0.008149) and O1 shift;
+    basis variation 2 -> 3 shapes (E0 -5.137711 -> -6.152070, E2
+    -54.735776 -> -64.166737, delta r_m 0.013336 -> 0.082558), tolerance
+    1e-10 identical, response keep 21/43/87 E2
+    -15.399884/-24.152010/-54.735776 MeV.
+- `taylorScan` now tries radii largest-first lazily and returns at the
+  first agreeing adjacent pair (same policy, fewer sample sets).
+- Docs: solver.md P6c-1 section/module/whence/validation/decision 15,
+  testing.md `TestPerturbativeLevels` + CTest row 28 tests (~65 s),
+  README, open-items (O22, O34, R39), worklog, plan. No note change.
+- Gates: default CTest 28/28 (65.0 s, TestPerturbativeLevels 2.96 s),
+  heavy passed (124.9 s), legacy 23/23 (42.2 s), check_examples OK
+  (46.7 s), GCC/OpenMP-off build + TestPerturbativeLevels/TestTaylor/
+  TestPerturbation pass, clang-format clean, git diff --check clean.
+  Changes left unstaged on HEAD cc560a5.
+
 # 2026-12-19: Numerical Taylor expansion engine and gates (R38)
 
 - Added `Taylor.h/.cpp`, a native port of fdv2's NTE sampling engine

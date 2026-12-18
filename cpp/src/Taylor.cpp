@@ -183,10 +183,13 @@ TaylorProjection taylorScan(const TaylorSample &f,
   const double c0Tolerance = 10.0 * options.tolerance * scale0;
   const double crossTolerance = 10.0 * options.tolerance;
 
-  // Project at every radius; a settled circle must reproduce f(0) as c0
-  // (a circle enclosing a singularity gives Laurent coefficients instead).
-  std::vector<TaylorProjection> candidates;
-  for (double r : options.radii) {
+  // Try largest radii first; a settled circle must reproduce f(0) as c0 (a
+  // circle enclosing a singularity gives Laurent coefficients instead).
+  std::vector<double> radii = options.radii;
+  std::sort(radii.begin(), radii.end(), std::greater<double>());
+  bool havePending = false;
+  TaylorProjection pending;
+  for (double r : radii) {
     TaylorProjection p =
         taylorProject(f, options.order, r, options.ladder, options.tolerance);
     if (!p.settled || p.components != components)
@@ -199,39 +202,40 @@ TaylorProjection taylorScan(const TaylorSample &f,
       continue;
     for (int c = 0; c < components; ++c)
       p.error[0][(size_t)c] = std::max(p.error[0][(size_t)c], c0Diff);
-    candidates.push_back(std::move(p));
+    if (!havePending) {
+      pending = std::move(p);
+      havePending = true;
+      continue;
+    }
+    // Compare the pending (larger) radius with this smaller radius on the
+    // global coefficient scale, matching the per-rung ladder criterion.
+    double diff = 0.0, scale = 1.0;
+    for (int k = 0; k <= options.order; ++k)
+      for (int c = 0; c < components; ++c) {
+        const std::complex<double> a =
+            pending.coefficients[(size_t)k][(size_t)c];
+        const std::complex<double> b = p.coefficients[(size_t)k][(size_t)c];
+        diff = std::max(diff, std::abs(a - b));
+        scale = std::max({scale, std::abs(a), std::abs(b)});
+      }
+    if (diff <= crossTolerance * scale) {
+      // Accept the larger radius; the cross-radius difference enters the
+      // error bars.
+      for (int k = 0; k <= options.order; ++k)
+        for (int c = 0; c < components; ++c) {
+          const double d = std::abs(pending.coefficients[(size_t)k][(size_t)c] -
+                                    p.coefficients[(size_t)k][(size_t)c]);
+          pending.error[(size_t)k][(size_t)c] =
+              std::max(pending.error[(size_t)k][(size_t)c], d);
+        }
+      return pending;
+    }
+    // The larger radius disagreed: discard it and continue with the smaller.
+    pending = std::move(p);
   }
-  if (candidates.empty())
+  if (!havePending)
     throw std::runtime_error(
         "taylorScan: no radius settled inside the analyticity disk");
-  std::sort(candidates.begin(), candidates.end(),
-            [](const TaylorProjection &a, const TaylorProjection &b) {
-              return a.radius > b.radius;
-            });
-  // Accept the largest radius whose coefficients agree with the next
-  // smaller radius; the cross-radius difference enters the error bars.
-  for (size_t i = 0; i + 1 < candidates.size(); ++i) {
-    TaylorProjection &outer = candidates[i];
-    const TaylorProjection &inner = candidates[i + 1];
-    double rel = 0.0;
-    for (int k = 0; k <= options.order; ++k)
-      for (int c = 0; c < components; ++c) {
-        const std::complex<double> a = outer.coefficients[(size_t)k][(size_t)c];
-        const std::complex<double> b = inner.coefficients[(size_t)k][(size_t)c];
-        const double scale = std::max({1.0, std::abs(a), std::abs(b)});
-        rel = std::max(rel, std::abs(a - b) / scale);
-      }
-    if (rel > crossTolerance)
-      continue;
-    for (int k = 0; k <= options.order; ++k)
-      for (int c = 0; c < components; ++c) {
-        const double d = std::abs(outer.coefficients[(size_t)k][(size_t)c] -
-                                  inner.coefficients[(size_t)k][(size_t)c]);
-        outer.error[(size_t)k][(size_t)c] =
-            std::max(outer.error[(size_t)k][(size_t)c], d);
-      }
-    return outer;
-  }
   throw std::runtime_error(
       "taylorScan: no pair of radii produced agreeing coefficients");
 }

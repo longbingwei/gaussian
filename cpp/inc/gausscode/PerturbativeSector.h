@@ -1,0 +1,107 @@
+#ifndef GAUSSCODE_PERTURBATIVESECTOR_H
+#define GAUSSCODE_PERTURBATIVESECTOR_H
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Basis.h"
+#include "ExplicitMomentum.h"
+#include "ExplicitSpin.h"
+#include "ExplicitTensor.h"
+#include "Perturbation.h"
+
+namespace gausscode {
+
+// P6c-1 explicit-sector perturbation driver (plan sec. 8): retained space
+// of the L=0 reference sector plus every allowed L=2 tensor channel,
+// first-order sources from pair (L=0) and tensor/S-D operator groups,
+// first-order radii and their corrections.
+//
+// One named operator group. PairL0 terms are diagonal L=0 pair kernels on
+// one channel-complete table (the driver evaluates them with the
+// ExplicitMomentum convention on the physical widths B/R^2 derived from
+// the sector basis); Tensor terms are L=0<->L=2 transition blocks
+// (ExplicitTensorTerm) on one table. All terms of a group are summed into
+// one source name; each term block keeps its own `strength`.
+struct SectorOperatorGroup {
+  std::string name;
+  std::string operatorId;
+  std::vector<ExplicitPairTerm> pairTerms;
+  std::vector<ExplicitTensorTerm> tensorTerms;
+};
+
+struct PerturbativeSectorSpec {
+  int particles{3};
+  Basis basis0;      // L=0 scalar primitives (spin-local X/R widths)
+  Basis basis2;      // L=2 quadratic primitives with global directions
+  Interaction force; // spin-local convention H0 force (spinMev = 0 for SU(4))
+  double h0Mev{0.0}; // trap hbar omega0 in MeV (0 = free)
+  int twoS{1};       // reference (S,T) sector, doubled
+  int twoT{1};
+  double overlapTolerance{1e-8};
+  PhysConst physConst{};
+  std::vector<SectorOperatorGroup> w1;
+  std::vector<SectorOperatorGroup> w2;
+  PerturbationOptions ptOptions{};
+};
+
+// Assembled retained system of one sector: the enlarged block-diagonal
+// space (reference L=0 block followed by all rank-2 L=2 channels), the
+// embedded reference, the retained response complement, the W1 sources and
+// the direct W2 expectation (<0|W2|0>, from reference-block pieces only).
+struct PerturbativeSystem {
+  int particles{0};
+  int twoS{0};
+  int twoT{0};
+  double rangeFm{1.0};
+  double h0Mev{0.0};
+  double overlapTolerance{1e-8};
+  PhysConst physConst{};
+  ExplicitSectorStates referenceStates;
+  // Reference-sector insertion matrices in retained coordinates (X/R
+  // units: physical fm^2 = rangeFm^2 * value; proton only for A=3 T=1/2).
+  std::vector<double> rhoRetained;
+  std::vector<double> protonRetained;
+  RetainedSpace space;
+  int referenceBlock{0};
+  std::vector<double> reference; // embedded unit reference
+  std::vector<double> response;  // dim x responseKets row-major columns
+  int responseKets{0};
+  SourceSet w1;
+  std::optional<double> w2Direct;
+  PerturbationOptions ptOptions{};
+};
+
+// Solved perturbative level of the sector: energies, source split, radii
+// with first-order corrections (physical fm; point-proton and charge radii
+// only for physical isospin content, A=3 T=1/2 and A=4 T=0) and the full
+// PerturbationResult.
+struct PerturbativeLevel {
+  double e0{0.0};
+  double e1{0.0};
+  double e2Direct{0.0};
+  double e2Iter{0.0};
+  double e2{0.0};
+  double cumulative{0.0};
+  bool hasW2{false};
+  double referenceResidual{0.0};
+  int responseDimension{0};
+  double solveResidual{0.0};
+  double minGap{0.0};
+  double certifiedGap{0.0};
+  RadiusValue matterRadius; // r_m = sqrt(<rho^2>/A)
+  std::optional<RadiusValue> pointProtonRadius;
+  std::optional<RadiusValue> chargeRadius;
+  std::vector<std::string> sourceNames;
+  std::vector<double> sourceSplit;
+  PerturbationResult pt;
+};
+
+PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec);
+PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system);
+PerturbativeLevel perturbSector(const PerturbativeSectorSpec &spec);
+
+} // namespace gausscode
+
+#endif

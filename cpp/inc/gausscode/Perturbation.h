@@ -257,6 +257,30 @@ struct GroupedSplit {
 GroupedSplit aggregateSourceSplit(const PerturbationResult &result,
                                   const std::vector<std::string> &groups);
 
+// Radius value r = sqrt(r2) and its first-order change
+// delta r = delta r2 / (2 r) for a positive mean-square radius (plan
+// sec. 8 P6c).
+struct RadiusValue {
+  double r{0.0};
+  double delta{0.0};
+};
+
+RadiusValue radiusCorrection(double meanSquare, double deltaMeanSquare);
+
+// First-order change of an observable O = O0 + lambda O1 for the corrected
+// state |0> + lambda |psi1> ([eq:pt-expansion]):
+//   delta O = <0|O1|0> + 2 Re <0|O0|psi1>,
+// where o0Sources are the retained vectors O0|0> built through the source
+// builder from the same reference (general insertion path: matter/proton
+// radii or pair densities on any block) and o1Expectation is <0|O1|0>.
+// reference must be the unit reference state and psi1 the first-order
+// state in the enlarged retained coordinates.
+double firstOrderObservable(const RetainedSpace &space,
+                            const std::vector<double> &reference,
+                            const std::vector<double> &psi1,
+                            const std::vector<PerturbationSource> &o0Sources,
+                            double o1Expectation = 0.0);
+
 // Second-order solve in the orthonormal retained coordinates of the
 // enlarged space: h0 (dim x dim symmetric, row-major, MeV), unit reference
 // vector, named source vectors of length dim, response kets (dim x m

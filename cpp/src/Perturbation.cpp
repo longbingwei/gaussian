@@ -386,6 +386,43 @@ GroupedSplit aggregateSourceSplit(const PerturbationResult &result,
   return out;
 }
 
+RadiusValue radiusCorrection(double meanSquare, double deltaMeanSquare) {
+  if (!std::isfinite(meanSquare) || !std::isfinite(deltaMeanSquare))
+    throw std::invalid_argument("radiusCorrection: non-finite input");
+  if (!(meanSquare > 0.0))
+    throw std::invalid_argument(
+        "radiusCorrection: a positive mean-square radius is required");
+  const double r = std::sqrt(meanSquare);
+  return {r, deltaMeanSquare / (2.0 * r)};
+}
+
+double firstOrderObservable(const RetainedSpace &space,
+                            const std::vector<double> &reference,
+                            const std::vector<double> &psi1,
+                            const std::vector<PerturbationSource> &o0Sources,
+                            double o1Expectation) {
+  if (space.dim < 1 || (int)reference.size() != space.dim ||
+      (int)psi1.size() != space.dim)
+    throw std::invalid_argument(
+        "firstOrderObservable: invalid retained space or state");
+  requireFinite(reference, "reference");
+  requireFinite(psi1, "psi1");
+  if (std::fabs(dot(reference, reference) - 1.0) > 1e-8)
+    throw std::invalid_argument(
+        "firstOrderObservable: reference is not normalized");
+  if (!std::isfinite(o1Expectation))
+    throw std::invalid_argument("firstOrderObservable: non-finite O1 term");
+  double mix = 0.0;
+  for (const PerturbationSource &src : o0Sources) {
+    if ((int)src.values.size() != space.dim)
+      throw std::invalid_argument(
+          "firstOrderObservable: source size does not match the space");
+    requireFinite(src.values, "insertion source");
+    mix += dot(src.values, psi1);
+  }
+  return o1Expectation + 2.0 * mix;
+}
+
 namespace {
 
 PerturbationResult
