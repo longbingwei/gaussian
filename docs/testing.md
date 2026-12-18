@@ -224,6 +224,18 @@ CTest targets:
   lower bound, excited reference rejected for CG too); orientation check
   on nonzero channel M'=-1/2, c=1; pinned E1-path/A=4 numbers; X/R vs
   B/R^2 convention discriminator (> 1 MeV).
+- `TestTaylor` — R38 numerical Taylor expansion gates
+  ([eq:taylor-projection]): Cauchy-circle projection engine on `exp(a x)`
+  and `1/(1-x)` (order-4 coefficients to 1e-10, rung error bars, pole
+  radius scan picks r=0.4, single-rung unsettled, ladder/radii validation
+  and no-settled-pair error); toy model E2 -1.25, psi1 difference
+  2.7e-16, observable delta O -1; triton E1-path space (spin-local H0 +
+  central OPE + tensor OPE + S-D contact): E0/E1/E2
+  60.677795/3.900978/-18.069435 MeV, psi1 max difference 1.1e-15,
+  radius 0.5 M 64 max error 7.3e-11; rho and proton insertion
+  coefficients match 2<0|O|psi1> (delta 0.001782/0.000552) and give
+  first-order radii r_m 2.133783 -> +0.000593 fm, r_pp 2.094839 ->
+  +0.000562 fm.
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
@@ -452,7 +464,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 26 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOrbital, TestPerturbation, TestSector, TestSpinTensor, TestMomentum, TestNNProducer) | ~57 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 27 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOrbital, TestPerturbation, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~61 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, taylor ~1.2 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

@@ -1301,6 +1301,28 @@ first- and second-order coefficients follow from central differences,
  \label{eq:pt-finite-difference}
 \end{equation}
 
+The coefficients can also be extracted directly from nonperturbative
+complex-coupling solves (numerical Taylor expansion). For an analytic
+function \(f\) of the bookkeeping coupling, samples on the circle
+\(x_j=r\exp(2\pi i j/M)\) give
+\begin{equation}
+ c_k=\frac1M\sum_{j=0}^{M-1}\frac{f(x_j)}{x_j^k},\qquad k=0,\dots,K,
+ \label{eq:taylor-projection}
+\end{equation}
+exact for polynomials of degree \(<M\) and spectrally accurate inside the
+circle's analyticity disk, with aliasing dominated by \(|c_M|r^M\). In
+practice \(M\) is increased until two successive projections agree, and
+the radius is scanned: a circle that encloses a singularity fails the
+\(c_0=f(0)\) check or disagrees with a smaller radius. Applied to the
+retained model Hamiltonian \(H(x)\) of \(H_0+\lambda W_1+\lambda^2W_2\)
+continued to complex \(x\) on the branch \(\langle0|\psi(x)\rangle=1\),
+the coefficients \(c_1,c_2\) of the eigenvalue are \(E^{(1)},E^{(2)}\) and
+the first coefficient of \(\psi(x)\) is \(\psi_1\). For an observable
+\(O\), the bilinear form
+\(\psi(x)^TO\psi(x)/\psi(x)^T\psi(x)\) (no conjugation) has \(\delta O\)
+as its first coefficient and reduces to the physical expectation value for
+real \(x\).
+
 The split of the force into \(H_0\), \(W_1\) and \(W_2\) is the operator
 inventory of the calculation and is fixed before the solve; the response
 equations do not depend on it. Iterating a first-order perturbation twice
@@ -1746,6 +1768,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:pair-tensor} & \path{cpp/src/Sector.cpp}, \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/tests/TestSpinTensor.cpp} \\
  \texttt{eq:tensor-transition}, \texttt{eq:tensor-source} & \path{cpp/src/ExplicitTensor.cpp}, \path{cpp/tests/TestExplicitTensor.cpp} \\
  \texttt{eq:cg-perturbation}, \texttt{eq:pt-expansion}, \texttt{eq:pt-spectral}, \texttt{eq:response-reduction}, \texttt{eq:response-solve}, \texttt{eq:pt-hylleraas}, \texttt{eq:pt-finite-difference} & \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
+ \texttt{eq:taylor-projection} & \path{cpp/src/Taylor.cpp}, \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestTaylor.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1793,7 +1816,8 @@ for \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts},
 \texttt{eq:cg-perturbation}, \texttt{eq:pt-expansion},
 \texttt{eq:pt-spectral}, \texttt{eq:response-reduction},
 \texttt{eq:response-solve}, \texttt{eq:pt-hylleraas} and
-\texttt{eq:pt-finite-difference},
+\texttt{eq:pt-finite-difference}, \path{cpp/src/Taylor.cpp} and
+\path{cpp/tests/TestTaylor.cpp} for \texttt{eq:taylor-projection},
 \path{cpp/src/Projector.cpp} and
 \path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
 \texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and

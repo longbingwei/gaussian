@@ -43,7 +43,7 @@ Useful CMake options:
 - `-DPython3_EXECUTABLE=/path/to/python` selects the interpreter used
   for the legacy fixture generator.
 
-The default CTest set takes about 57 s; the heavy scan fixtures (A=6 at
+The default CTest set takes about 61 s; the heavy scan fixtures (A=6 at
 902/1102 shapes, default n-alpha) run under the CTest label `heavy`
 (~2.5 min). See [`docs/testing.md`](docs/testing.md) for the full test
 inventory, fixture protocol and validation notes.
@@ -150,7 +150,11 @@ covers the plan test vectors and the first A=3,4 explicit-sector
 benchmarks. P6b adds Blocks-convention source providers with a
 state-fingerprinted cache (`buildSources`, `SourceCache`) and a
 conjugate-gradient solve (`PerturbationSolver::ConjugateGradient`) for
-the same whitened response system.
+the same whitened response system. The numerical Taylor expansion engine
+(`Taylor.h`, ported from fdv2's NTE sampling: Cauchy-circle projection
+with an M ladder and radius scan) extracts E1/E2, psi1 and observables
+from complex-coupling solves of the retained model; `TestTaylor` gates it
+against the perturbation solves.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

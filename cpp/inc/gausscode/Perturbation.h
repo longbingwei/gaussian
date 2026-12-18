@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_PERTURBATION_H
 #define GAUSSCODE_PERTURBATION_H
 
+#include <complex>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -327,6 +328,29 @@ double lowestPerturbedEnergy(
     std::optional<double> directW2, double lambda,
     const PerturbationOptions &options = PerturbationOptions{},
     std::vector<double> *eigenvector = nullptr);
+
+// Complex retained model Hamiltonian sample for the numerical Taylor
+// expansion (NTE) gates, CG_FewBody [eq:taylor-projection]:
+//   H(x) = H0 + x (|0><v| + |v><0| - E1 |0><0|) + x^2 E2d |0><0|,
+// the model of lowestPerturbedEnergy continued to complex x. Returns the
+// eigenvalue on the branch continuous with E0 and the right eigenvector
+// normalized by <0|psi(x)> = 1 (intermediate normalization); the state is
+// complex in general and reduces to the real intermediate-normalized
+// vector for real x. The branch is selected by the largest |<0|psi>|, which
+// is the analytic continuation near x = 0. Throws std::invalid_argument on
+// malformed input and std::runtime_error when the reference is not
+// stationary (requireStationary) or the branch is lost.
+struct RetainedSample {
+  std::complex<double> energy;
+  std::vector<std::complex<double>> psi; // length dim, <ref|psi> = 1
+};
+
+RetainedSample
+retainedModelSample(const std::vector<double> &h0, int dim,
+                    const std::vector<double> &reference,
+                    const std::vector<PerturbationSource> &sources,
+                    std::optional<double> directW2, std::complex<double> x,
+                    const PerturbationOptions &options = PerturbationOptions{});
 
 } // namespace gausscode
 

@@ -84,6 +84,7 @@ add_library(gausscode_core STATIC
   cpp/src/Internal.cpp
   cpp/src/SpinLocal.cpp
   cpp/src/Symmetry.cpp
+  cpp/src/Taylor.cpp
   cpp/src/Kernel.cpp
   cpp/src/Memory.cpp
   cpp/src/MetricMap.cpp
@@ -141,6 +142,7 @@ gausscode_add_test(TestSector)
 gausscode_add_test(TestSpinTensor)
 gausscode_add_test(TestExplicitTensor)
 gausscode_add_test(TestPerturbation)
+gausscode_add_test(TestTaylor)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)

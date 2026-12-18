@@ -1,3 +1,46 @@
+# 2026-12-19: Numerical Taylor expansion engine and gates (R38)
+
+- Added `Taylor.h/.cpp`, a native port of fdv2's NTE sampling engine
+  (`script/nte/samples.py`): Cauchy-circle samples `x_j = r exp(2 pi i
+  j/M)`, DFT projection `c_k = (1/M) sum_j f(x_j)/x_j^k`, M ladder
+  (8/16/32/64) stopping when successive rungs agree, per-coefficient error
+  bars (last rung difference or eps max|f|/r^k), and `taylorScan`: at
+  least two radii required; settled circles must reproduce f(0) as c_0
+  (rejects circles enclosing poles that return Laurent coefficients); the
+  largest radius agreeing with the next smaller one is accepted with
+  cross-radius error bars; no agreeing pair throws.
+- Added `Perturbation::retainedModelSample(h0, dim, reference, sources,
+  directW2, complex x)`: builds the complex symmetric model H(x) of
+  `lowestPerturbedEnergy`, solves with `LAPACKE_zgeev`, selects the branch
+  with the largest |<0|psi>| (analytic continuation from x = 0) and
+  normalizes `<0|psi(x)> = 1`; returns the energy and intermediate-
+  normalized eigenvector.
+- Note: paragraph `` `eq:taylor-projection` `` in "Basis and perturbation
+  theory" (complex-coupling samples, spectral accuracy, radius scan,
+  c_1/c_2 of E(x), first coefficient of psi(x) = psi1, bilinear observable
+  form without conjugation); label index; PDF rebuilt (24 pages).
+- New `TestTaylor` (27th default test, 1.18 s):
+  - engine: exp(a x) and 1/(1 - x/2) coefficients to 1e-10 with rung
+    error bars; pole 1/(1 - x) scan skips r = 1.5 and picks r = 0.4;
+    single-rung projection unsettled; ladder/radii validation and
+    no-settled-pair throw;
+  - toy model: E2 -1.25, psi1 difference 2.7e-16, observable
+    delta O = 2<0|O|psi1> = -1;
+  - triton E1-path space (spin-local H0 + central OPE + tensor OPE + S-D
+    contact): radius 0.5, M = 64, max error 7.3e-11; E0/E1/E2 =
+    60.677795/3.900978/-18.069435 MeV; psi1 max difference 1.1e-15;
+    rho and proton insertion coefficients match 2<0|O|psi1> (delta rho
+    0.001782, delta proton 0.000552) and give first-order radii
+    r_m 2.133783 -> +0.000593 fm, r_pp 2.094839 -> +0.000562 fm.
+- Docs: solver.md R38 section/module/whence/validation/decision 14,
+  testing.md `TestTaylor` + CTest row 27 tests (~61 s), README, open-items
+  (O22, R38), worklog, plan. R37 committed first as 77e0919.
+- Gates: default CTest 27/27 (61.5 s, TestTaylor 1.18 s), heavy passed
+  (121.6 s), legacy 23/23 (39.5 s), check_examples OK (47.0 s),
+  GCC/OpenMP-off build + TestTaylor/TestPerturbation pass, clang-format
+  clean, docs/build_note.sh clean build/label check OK, git diff --check
+  clean. Changes left unstaged on HEAD 77e0919.
+
 # 2026-12-19: Audit R35–R36 follow-up (R37)
 
 - Audit R35–R36 (commits 9108654, 69af387, read-only, probes in the

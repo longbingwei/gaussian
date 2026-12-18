@@ -1,0 +1,239 @@
+// Numerical Taylor expansion (NTE) sampling engine: Cauchy-circle DFT
+// projection with an M ladder and a radius scan (CG_FewBody
+// [eq:taylor-projection]), following fdv2's script/nte/samples.py.
+#include "gausscode/Taylor.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+namespace gausscode {
+
+namespace {
+
+constexpr double kEps = 2.220446049250313e-16;
+constexpr double kPi = 3.14159265358979323846264338327950288;
+
+void validateSample(const std::vector<std::complex<double>> &values,
+                    const char *what) {
+  if (values.empty())
+    throw std::runtime_error(std::string("taylor: empty ") + what);
+  for (const std::complex<double> &z : values)
+    if (!std::isfinite(z.real()) || !std::isfinite(z.imag()))
+      throw std::runtime_error(std::string("taylor: non-finite ") + what);
+}
+
+} // namespace
+
+double TaylorProjection::maxError() const {
+  double m = 0.0;
+  for (const auto &row : error)
+    for (double e : row)
+      m = std::max(m, e);
+  return m;
+}
+
+TaylorProjection taylorProject(const TaylorSample &f, int order, double radius,
+                               const std::vector<int> &ladder,
+                               double tolerance) {
+  if (!f)
+    throw std::invalid_argument("taylorProject: missing sample function");
+  if (order < 0)
+    throw std::invalid_argument("taylorProject: order must be nonnegative");
+  if (!(radius > 0.0) || !std::isfinite(radius))
+    throw std::invalid_argument(
+        "taylorProject: radius must be positive and finite");
+  if (!(tolerance > 0.0 && tolerance < 1.0))
+    throw std::invalid_argument("taylorProject: invalid tolerance");
+  if (ladder.empty())
+    throw std::invalid_argument("taylorProject: empty sample ladder");
+  for (size_t rung = 0; rung < ladder.size(); ++rung) {
+    if (ladder[rung] <= order)
+      throw std::invalid_argument(
+          "taylorProject: ladder sample count must exceed the order");
+    if (rung > 0 && ladder[rung] <= ladder[rung - 1])
+      throw std::invalid_argument("taylorProject: ladder must increase");
+  }
+
+  TaylorProjection out;
+  out.order = order;
+  out.radius = radius;
+  std::vector<std::vector<std::complex<double>>> prev;
+  bool havePrev = false;
+  for (size_t rung = 0; rung < ladder.size(); ++rung) {
+    const int m = ladder[rung];
+    std::vector<std::vector<std::complex<double>>> vals((size_t)m);
+    double maxY = 0.0;
+    int components = 0;
+    for (int j = 0; j < m; ++j) {
+      const double theta = 2.0 * kPi * (double)j / (double)m;
+      const std::complex<double> xj(radius * std::cos(theta),
+                                    radius * std::sin(theta));
+      vals[(size_t)j] = f(xj);
+      validateSample(vals[(size_t)j], "sample");
+      if (j == 0)
+        components = (int)vals[(size_t)j].size();
+      else if ((int)vals[(size_t)j].size() != components)
+        throw std::runtime_error(
+            "taylor: sample vector size changed between circle points");
+      for (const std::complex<double> &z : vals[(size_t)j]) {
+        maxY = std::max(maxY, std::abs(z));
+      }
+    }
+    out.components = components;
+    std::vector<std::vector<std::complex<double>>> coeffs(
+        (size_t)order + 1,
+        std::vector<std::complex<double>>((size_t)components,
+                                          std::complex<double>(0.0, 0.0)));
+    for (int j = 0; j < m; ++j) {
+      const double theta = 2.0 * kPi * (double)j / (double)m;
+      const std::complex<double> xj(radius * std::cos(theta),
+                                    radius * std::sin(theta));
+      const std::complex<double> inv = 1.0 / xj;
+      std::complex<double> power(1.0, 0.0);
+      for (int k = 0; k <= order; ++k) {
+        for (int c = 0; c < components; ++c)
+          coeffs[(size_t)k][(size_t)c] += vals[(size_t)j][(size_t)c] * power;
+        power *= inv;
+      }
+    }
+    for (int k = 0; k <= order; ++k)
+      for (int c = 0; c < components; ++c)
+        coeffs[(size_t)k][(size_t)c] /= (double)m;
+
+    // Roundoff floor per coefficient: eps * max|f| / r^k.
+    std::vector<std::vector<double>> floorErr(
+        (size_t)order + 1, std::vector<double>((size_t)components, 0.0));
+    double rPower = 1.0;
+    for (int k = 0; k <= order; ++k) {
+      const double floor = kEps * maxY / rPower;
+      for (int c = 0; c < components; ++c)
+        floorErr[(size_t)k][(size_t)c] = floor;
+      rPower *= radius;
+    }
+
+    double diff = 0.0;
+    double scale = 0.0;
+    for (int k = 0; k <= order; ++k)
+      for (int c = 0; c < components; ++c) {
+        scale = std::max(scale, std::abs(coeffs[(size_t)k][(size_t)c]));
+        if (havePrev)
+          diff = std::max(diff, std::abs(coeffs[(size_t)k][(size_t)c] -
+                                         prev[(size_t)k][(size_t)c]));
+      }
+    const bool settled =
+        havePrev && diff <= tolerance * std::max(scale, 1e-300);
+    if (settled || rung + 1 == ladder.size()) {
+      out.samples = m;
+      out.settled = settled;
+      out.coefficients = coeffs;
+      out.error.assign((size_t)order + 1,
+                       std::vector<double>((size_t)components, 0.0));
+      for (int k = 0; k <= order; ++k)
+        for (int c = 0; c < components; ++c) {
+          const double lastDiff = havePrev
+                                      ? std::abs(coeffs[(size_t)k][(size_t)c] -
+                                                 prev[(size_t)k][(size_t)c])
+                                      : 0.0;
+          out.error[(size_t)k][(size_t)c] =
+              std::max(lastDiff, floorErr[(size_t)k][(size_t)c]);
+        }
+      return out;
+    }
+    prev = std::move(coeffs);
+    havePrev = true;
+  }
+  throw std::logic_error("taylorProject: unreachable ladder state");
+}
+
+double relativeMaxError(const TaylorProjection &projection) {
+  double score = 0.0;
+  for (int k = 0; k <= projection.order; ++k)
+    for (int c = 0; c < projection.components; ++c) {
+      const double scale = std::max(
+          1.0, std::abs(projection.coefficients[(size_t)k][(size_t)c]));
+      score = std::max(score, projection.error[(size_t)k][(size_t)c] / scale);
+    }
+  return score;
+}
+
+TaylorProjection taylorScan(const TaylorSample &f,
+                            const TaylorScanOptions &options) {
+  if (!f)
+    throw std::invalid_argument("taylorScan: missing sample function");
+  if (options.order < 0)
+    throw std::invalid_argument("taylorScan: order must be nonnegative");
+  if (options.radii.size() < 2)
+    throw std::invalid_argument(
+        "taylorScan: at least two radii are required for the cross-radius "
+        "check");
+  for (double r : options.radii)
+    if (!(r > 0.0) || !std::isfinite(r))
+      throw std::invalid_argument(
+          "taylorScan: radii must be positive and finite");
+  const std::vector<std::complex<double>> f0 =
+      f(std::complex<double>(0.0, 0.0));
+  validateSample(f0, "f(0)");
+  const int components = (int)f0.size();
+  double scale0 = 1.0;
+  for (const std::complex<double> &z : f0)
+    scale0 = std::max(scale0, std::abs(z));
+  const double c0Tolerance = 10.0 * options.tolerance * scale0;
+  const double crossTolerance = 10.0 * options.tolerance;
+
+  // Project at every radius; a settled circle must reproduce f(0) as c0
+  // (a circle enclosing a singularity gives Laurent coefficients instead).
+  std::vector<TaylorProjection> candidates;
+  for (double r : options.radii) {
+    TaylorProjection p =
+        taylorProject(f, options.order, r, options.ladder, options.tolerance);
+    if (!p.settled || p.components != components)
+      continue;
+    double c0Diff = 0.0;
+    for (int c = 0; c < components; ++c)
+      c0Diff = std::max(c0Diff,
+                        std::abs(p.coefficients[0][(size_t)c] - f0[(size_t)c]));
+    if (c0Diff > c0Tolerance)
+      continue;
+    for (int c = 0; c < components; ++c)
+      p.error[0][(size_t)c] = std::max(p.error[0][(size_t)c], c0Diff);
+    candidates.push_back(std::move(p));
+  }
+  if (candidates.empty())
+    throw std::runtime_error(
+        "taylorScan: no radius settled inside the analyticity disk");
+  std::sort(candidates.begin(), candidates.end(),
+            [](const TaylorProjection &a, const TaylorProjection &b) {
+              return a.radius > b.radius;
+            });
+  // Accept the largest radius whose coefficients agree with the next
+  // smaller radius; the cross-radius difference enters the error bars.
+  for (size_t i = 0; i + 1 < candidates.size(); ++i) {
+    TaylorProjection &outer = candidates[i];
+    const TaylorProjection &inner = candidates[i + 1];
+    double rel = 0.0;
+    for (int k = 0; k <= options.order; ++k)
+      for (int c = 0; c < components; ++c) {
+        const std::complex<double> a = outer.coefficients[(size_t)k][(size_t)c];
+        const std::complex<double> b = inner.coefficients[(size_t)k][(size_t)c];
+        const double scale = std::max({1.0, std::abs(a), std::abs(b)});
+        rel = std::max(rel, std::abs(a - b) / scale);
+      }
+    if (rel > crossTolerance)
+      continue;
+    for (int k = 0; k <= options.order; ++k)
+      for (int c = 0; c < components; ++c) {
+        const double d = std::abs(outer.coefficients[(size_t)k][(size_t)c] -
+                                  inner.coefficients[(size_t)k][(size_t)c]);
+        outer.error[(size_t)k][(size_t)c] =
+            std::max(outer.error[(size_t)k][(size_t)c], d);
+      }
+    return outer;
+  }
+  throw std::runtime_error(
+      "taylorScan: no pair of radii produced agreeing coefficients");
+}
+
+} // namespace gausscode

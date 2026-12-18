@@ -1146,4 +1146,104 @@ double lowestPerturbedEnergy(const std::vector<double> &h0, int dim,
   return values[0];
 }
 
+RetainedSample
+retainedModelSample(const std::vector<double> &h0, int dim,
+                    const std::vector<double> &reference,
+                    const std::vector<PerturbationSource> &sources,
+                    std::optional<double> directW2, std::complex<double> x,
+                    const PerturbationOptions &options) {
+  if (dim < 1 || h0.size() != (size_t)dim * dim)
+    throw std::invalid_argument(
+        "retainedModelSample: H0 size does not match the retained space");
+  if ((int)reference.size() != dim)
+    throw std::invalid_argument(
+        "retainedModelSample: reference size does not match the retained "
+        "space");
+  validateOptions(options);
+  requireFinite(h0, "H0");
+  requireFinite(reference, "reference");
+  requireSymmetric(h0, dim, "H0");
+  if (!std::isfinite(x.real()) || !std::isfinite(x.imag()))
+    throw std::invalid_argument("retainedModelSample: non-finite coupling");
+  if (directW2 && !std::isfinite(*directW2))
+    throw std::invalid_argument(
+        "retainedModelSample: non-finite direct W2 term");
+  if (std::fabs(dot(reference, reference) - 1.0) > 1e-8)
+    throw std::invalid_argument(
+        "retainedModelSample: reference is not normalized");
+  const std::vector<double> h0Ref = matVec(h0, dim, reference);
+  const double e0 = dot(reference, h0Ref);
+  std::vector<double> residual((size_t)dim, 0.0);
+  for (int i = 0; i < dim; ++i)
+    residual[(size_t)i] = h0Ref[(size_t)i] - e0 * reference[(size_t)i];
+  const double refResidual = norm(residual);
+  if (options.requireStationary &&
+      refResidual > options.stationarityTolerance * std::max(1.0, norm(h0Ref)))
+    throw std::runtime_error(
+        "retainedModelSample: reference is not an eigenstate of H0 in the "
+        "retained space (residual " +
+        std::to_string(refResidual) + " MeV)");
+  std::vector<double> v((size_t)dim, 0.0);
+  for (const PerturbationSource &src : sources) {
+    if ((int)src.values.size() != dim)
+      throw std::invalid_argument(
+          "retainedModelSample: source size does not match the retained "
+          "space");
+    requireFinite(src.values, "source");
+    for (int i = 0; i < dim; ++i)
+      v[(size_t)i] += src.values[(size_t)i];
+  }
+  const double e1 = dot(reference, v);
+  const double e2d = directW2.value_or(0.0);
+
+  // Column-major complex symmetric H(x) for LAPACKE_zgeev.
+  std::vector<std::complex<double>> a((size_t)dim * dim);
+  for (int r = 0; r < dim; ++r)
+    for (int c = 0; c < dim; ++c) {
+      const std::complex<double> hx =
+          (double)h0[(size_t)r * dim + c] +
+          x * ((double)(reference[(size_t)r] * v[(size_t)c] +
+                        v[(size_t)r] * reference[(size_t)c]) -
+               e1 * reference[(size_t)r] * reference[(size_t)c]) +
+          x * x * (e2d * reference[(size_t)r] * reference[(size_t)c]);
+      a[(size_t)c * dim + r] = hx;
+    }
+  std::vector<std::complex<double>> w((size_t)dim);
+  std::vector<std::complex<double>> vr((size_t)dim * dim);
+  std::vector<std::complex<double>> vl(1);
+  if (LAPACKE_zgeev(LAPACK_COL_MAJOR, 'N', 'V', dim,
+                    reinterpret_cast<lapack_complex_double *>(a.data()), dim,
+                    reinterpret_cast<lapack_complex_double *>(w.data()),
+                    reinterpret_cast<lapack_complex_double *>(vl.data()), 1,
+                    reinterpret_cast<lapack_complex_double *>(vr.data()),
+                    dim) != 0)
+    throw std::runtime_error("LAPACKE_zgeev failed in retainedModelSample");
+
+  // Analytic branch: the reference component equals 1 at x = 0 and stays
+  // the largest in magnitude near it.
+  int best = 0;
+  double bestWeight = -1.0;
+  for (int k = 0; k < dim; ++k) {
+    std::complex<double> refComp(0.0, 0.0);
+    for (int i = 0; i < dim; ++i)
+      refComp += reference[(size_t)i] * vr[(size_t)k * dim + i];
+    const double weight = std::abs(refComp);
+    if (weight > bestWeight) {
+      bestWeight = weight;
+      best = k;
+    }
+  }
+  if (!(bestWeight > 1e-8))
+    throw std::runtime_error("retainedModelSample: eigenvalue branch lost");
+  std::complex<double> refComp(0.0, 0.0);
+  for (int i = 0; i < dim; ++i)
+    refComp += reference[(size_t)i] * vr[(size_t)best * dim + i];
+  RetainedSample out;
+  out.energy = w[(size_t)best];
+  out.psi.resize((size_t)dim);
+  for (int i = 0; i < dim; ++i)
+    out.psi[(size_t)i] = vr[(size_t)best * dim + i] / refComp;
+  return out;
+}
+
 } // namespace gausscode

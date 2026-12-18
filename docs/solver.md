@@ -320,6 +320,11 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   the actual forbidden-channel source is fed into a two-block space and
   flagged symmetry zero; the spin-local H0 variant gives triton
   60.677795/-18.056981 MeV and alpha 81.975689/-42.352588 MeV.
+- R38: numerical Taylor expansion gates ([eq:taylor-projection]);
+  `TestTaylor` (engine on analytic functions and the pole radius scan;
+  toy E2/psi1/observable; triton E1-path E0/E1/E2, psi1, rho and proton
+  insertions and first-order radii against 2<0|O|psi1>, max error
+  7.3e-11, psi1 agreement 1.1e-15).
 
 ### Sources and conjugate-gradient solver (P6b)
 
@@ -401,6 +406,36 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   response (dim 216, response 215): dense 44 ms vs CG 13 ms (8
   iterations), E2 -38.760622 MeV (pinned).
 
+### Numerical Taylor expansion gates (R38)
+
+`Taylor.h/.cpp` ports fdv2's NTE sampling engine (`script/nte/samples.py`)
+and applies it to the retained model Hamiltonian ([eq:taylor-projection]):
+
+- `taylorProject(f, order, radius, ladder, tolerance)` samples the
+  complex circle `x_j = r exp(2 pi i j/M)` (M ladder 8/16/32/64 by
+  default), projects `c_k = (1/M) sum_j f(x_j)/x_j^k`, stops when
+  successive rungs agree within tolerance, and reports per-coefficient
+  errors (last rung difference or eps max|f| / r^k).
+- `taylorScan(f, options)` scans radii: a settled candidate must
+  reproduce `f(0)` as `c_0` (rejecting circles that enclose a pole and
+  return Laurent coefficients), and the largest radius whose coefficients
+  agree with the next smaller one is returned with cross-radius error
+  bars; no agreeing pair throws.
+- `retainedModelSample(h0, dim, reference, sources, directW2, complex x)`:
+  builds the complex symmetric model `H(x)` of `lowestPerturbedEnergy`,
+  solves with `LAPACKE_zgeev`, picks the branch with the largest
+  `|<0|psi>|` and normalizes `<0|psi(x)> = 1`; `energy` is the eigenvalue
+  and `psi` the intermediate-normalized eigenvector.
+- `TestTaylor` (27th default test, ~1.8 s): engine on `exp(a x)` and
+  `1/(1-x)` (coefficients to 1e-10, pole radius scan picks r=0.4,
+  single-rung unsettled, validation and no-settled-pair error); toy model
+  E2 -1.25, psi1 difference 2.7e-16, observable delta O -1; triton
+  E1-path space: E0/E1/E2 = 60.677795/3.900978/-18.069435 MeV, psi1
+  max difference 1.1e-15, radius 0.5 M 64, max error 7.3e-11; rho and
+  proton insertion coefficients match 2<0|O|psi1> (delta rho 0.001782,
+  delta proton 0.000552) and give first-order radii r_m 2.133783 ->
+  +0.000593 fm and r_pp 2.094839 -> +0.000562 fm (triton E1-path basis).
+
 ### Radii
 
 - \(r_{\rm pp}\): proton coordinates relative to the CM
@@ -440,7 +475,8 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 | `inc/gausscode/Cluster.h`, `src/Cluster.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster sector partners |
 | `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, retained sector states, spin-isospin blocks, rectangular L=0<->L=2 transition |
 | `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
-| `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model |
+| `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
+| `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
@@ -514,6 +550,7 @@ theory note; the native solver replays their frozen arrays.
 | Pair spin rank-2 tensors / all-M spin-isospin spaces (P5-3a) | `Sector.*`, `ExplicitSpin.*` | `TestSpinTensor` |
 | L=0<->L=2 spin rank-2 tensor transitions (P5-3b) | `ExplicitTensor.*`, `ExplicitSpin.*` | `TestExplicitTensor` |
 | Perturbation theory engine (P6a/P6b) | `Perturbation.*`, `Blocks.*`, `ExplicitSpin.*` | `TestPerturbation`, `TestBlocks` |
+| Numerical Taylor expansion gates (R38) | `Taylor.*`, `Perturbation.*` (`retainedModelSample`) | `TestTaylor` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -663,7 +700,7 @@ kernel; see `testing.md` for the full host/settings table:
 | a6 default dense Ritz (`dsyevr` subset) | 64 ms (was 2.20 s) |
 | a6 default Lanczos (retuned) | 726 products, 27 restarts, 222 ms (slower than dense) |
 | one b=3 many-body term on a6 default | ~8 s (was 50 s, tiled OpenMP) |
-| native default CTest (26 tests with fdv2) | ~59 s |
+| native default CTest (27 tests with fdv2) | ~61 s |
 | native replay peak RSS deuteron/triton/alpha/n-alpha/a6/spin-local | 9 / 30 / 116 / 319 / 774 / 291–425 MB |
 
 The default a6 memory estimate is 690.5 MB against 791 MB peak RSS.
@@ -715,3 +752,9 @@ reduction are described in `kernels.md`.
     solves the whitened operator and reports the smallest Krylov Ritz
     value as an upper gap estimate; explicit-sector X/R widths convert
     to physical `B / R^2` for momentum-space pair operators.
+14. R38: Taylor coefficients come from Cauchy-circle samples of the
+    complex model Hamiltonian `H(x)` (M ladder plus radius scan with a
+    `c_0 = f(0)` guard and cross-radius check); the branch is normalized
+    `<0|psi(x)> = 1`; observables use the bilinear form without
+    conjugation, exact for real x. This is the primary E/psi/observable
+    gate for P6c-1; central differences remain the coarse cross-check.
