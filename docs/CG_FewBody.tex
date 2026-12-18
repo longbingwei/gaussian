@@ -931,6 +931,23 @@ and must be refitted when it is changed. Lyu et al.~\cite{lyu2025} use
 $e^{-p^4/\Lambda^4}$ on each leg. We use Eq.~\eqref{eq:gaussian-leg-regulator}
 for Gaussian integrations and do not transfer their fitted constants.
 
+A spin-dependent $S$-wave separable LO strength is written as
+$(C_s+C_t\,\vc\sigma_1\cdot\vc\sigma_2)P_R$ with singlet and triplet
+strengths $C_0^s=C_s-3C_t$ and $C_0^t=C_s+C_t$
+($\vc\sigma_1\cdot\vc\sigma_2=-3$ in the singlet and $+1$ in the triplet);
+the equal-strength limit $C_0^s=C_0^t=g$ is the SU(4)-invariant common
+strength ($C_s=g$, $C_t=0$). The normalized pair projector
+Eq.~\eqref{eq:separable-force} is the unnormalized momentum-space contact
+$C_0 f_\Lambda(p')f_\Lambda(p)$ of Eq.~\eqref{eq:gaussian-leg-regulator}
+with $\Lambda=2/R$ and
+\begin{equation}
+ C_0=4\pi\Bigl(\frac{2}{\pi\Lambda^2}\Bigr)^{3/2}g
+ =\sqrt{\frac{2}{\pi}}\,R^3g,
+ \label{eq:projector-contact}
+\end{equation}
+converted once at the operator boundary
+(\path{cpp/src/OperatorInventory.cpp}).
+
 \subsection{Contacts and spin-angular channels}
 Suppressing the common factors $f_\Lambda(p')f_\Lambda(p)$, write the
 reduced partial-wave kernels
@@ -1777,6 +1794,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:tensor-transition}, \texttt{eq:tensor-source} & \path{cpp/src/ExplicitTensor.cpp}, \path{cpp/tests/TestExplicitTensor.cpp} \\
  \texttt{eq:cg-perturbation}, \texttt{eq:pt-expansion}, \texttt{eq:pt-spectral}, \texttt{eq:response-reduction}, \texttt{eq:response-solve}, \texttt{eq:pt-hylleraas}, \texttt{eq:pt-finite-difference} & \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
  \texttt{eq:taylor-projection} & \path{cpp/src/Taylor.cpp}, \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestTaylor.cpp} \\
+ \texttt{eq:projector-contact} & \path{cpp/src/OperatorInventory.cpp}, \path{cpp/inc/gausscode/OperatorInventory.h}, \path{cpp/tests/TestOperatorInventory.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}

@@ -333,6 +333,15 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   (split tensor groups) and W2 tensor deferral, Taylor-gated E/psi1/radius
   coefficients, +-lambda radii, pair-density insertion, nested 2->5 shape
   trend, tolerance and response keep report).
+- P6c-2a: operator inventory and ordering prescription (O33 data model):
+  `OperatorInventory` (SU(4)-study and PPI-inspired prescriptions,
+  H0/W1/W2 placements with plan defaults, configurable 4NF placement,
+  single-placement/double-counting/FittedShift validation, canonical
+  ordering record, C0 spin and projector/contact conversions);
+  `TestOperatorInventory` (conversions and separable-table anchor, the
+  SU(4)-study inventory reproducing the R39/R40 triton/alpha regression
+  rows through the driver, validation rejections, PPI-inspired record and
+  driver rejection).
 
 ### Sources and conjugate-gradient solver (P6b)
 
@@ -523,6 +532,77 @@ P6c); `Perturbation.h` gains the observable helpers:
   response keep 21/43/87 of 87 E2 -15.399884/-24.152010/-54.735776 MeV
   with delta r_m 0/0/0.013336 fm.
 
+### Operator inventory and ordering prescription (P6c-2a)
+
+`OperatorInventory.h/.cpp` is the plan sec. 7 operator inventory and
+ordering data model (O33):
+
+- `OrderingPrescription {SU4Study, PPIInspired}`, `InventoryPlacement
+  {H0, W1, W2}`, `InventoryKind {NNCommon, NNSinglet, NNTriplet,
+  Scalar3NF, Model4NF, OPE, DerivativeContact, FittedShift}` and
+  `InventoryTerm {label, kind, channel, order (0=LO, 1=NLO, 2=N2LO),
+  placement, fitted, strength, rangeFm, kappaFm2, regulator, source,
+  shifts, table}`. The inventory is configured independently of the
+  prescription; `applyOrdering` fills unset placements with the plan
+  defaults: SU(4) study H0 = common NN strength + optional scalar 3NF +
+  optional model 4NF, W1/W2 explicitly selected corrections (order <= 1 ->
+  W1, order 2 -> W2); PPI-inspired H0 = independent singlet and triplet
+  separable NN strengths + scalar 3NF, W1 = OPE, derivative contacts,
+  order-specific fitted shifts, model 4NF at NLO. `setFourBodyPlacement`
+  moves the single model 4NF to H0 (iterated), W1 or W2; an iterated 4NF
+  is listed in the record.
+- `validateInventory` enforces unique labels, finite strengths and valid
+  ranges/kappas, provenance strings, kind/channel/order/placement rules,
+  the prescription term sets (SU4 study: one NNCommon, no singlet/triplet;
+  PPI-inspired: one NNSinglet, one NNTriplet, one Scalar3NF, no NNCommon),
+  a single placement of every (kind, channel, order) key (double counting
+  throws), at most one Scalar3NF and one Model4NF, and FittedShift rules
+  (shifts an existing lower-order fitted non-shift term of the same
+  channel, order >= 1, placed in W1/W2, unique per (shifts, channel,
+  order, placement)).
+- `orderingRecord` is the canonical one-line record: prescription,
+  iterated (H0) terms, W1 and W2 terms (labels with order names, sorted by
+  label), model 4NF placement and `iteration=W1-only` (or `W1+W2` when W2
+  is non-empty). SU(4)-study regression inventory:
+  `prescription=su4-study; iterated=nn-common(LO);
+  w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); w2=none;
+  4nf=none; iteration=W1-only`. PPI-inspired with 4NF at W1:
+  `prescription=ppi-inspired; iterated=3nf(LO),nn-lo-singlet(LO),
+  nn-lo-triplet(LO); w1=4nf(NLO),c2s(NLO),c2sd(NLO),c2t(NLO),cp0(NLO),
+  ope-central(LO),ope-tensor(LO),shift-3nf(NLO),shift-singlet(NLO);
+  w2=none; 4nf=W1; iteration=W1-only`.
+- C0 and projector/contact helpers ([eq:projector-contact]):
+  `singletTripletFromSpin` / `spinFromSingletTriplet` (C_0^s = C_s - 3 C_t,
+  C_0^t = C_s + C_t; equal-strength limit = SU(4) common strength with
+  C_s = g, C_t = 0) and `contactFromProjector` / `projectorFromContact`
+  (C_0 = 4 pi (2/(pi Lambda^2))^{3/2} g = sqrt(2/pi) R^3 g, Lambda = 2/R;
+  anchored to `separableTable` against the power-2 Gaussian leg regulator
+  to 2e-16).
+- `sectorSpecFromInventory(inventory, spec)` is the driver entry: it checks
+  the SU(4)-study H0 (NNCommon strength/range against `spec.force`,
+  spinMev = 0, no force.terms) and turns each W1/W2 OPE or derivative
+  contact term (and FittedShift of those) into one `SectorOperatorGroup` on
+  the term's unit table scaled by its strength (OPE "central" -> 1S0/3S1
+  pair terms, OPE "tensor" -> sd/ds/d3d1 tensor terms, contact
+  "1S0"/"3S1" -> pair term, "SD" -> sd/ds tensor terms). Rejected with
+  `std::invalid_argument`: PPI-inspired inventories and separable
+  singlet/triplet NN kinds (P6c-2b: separable pair path and L=2 diagonal
+  LO blocks), H0 3NF/4NF and perturbative model 4NF (need the SU(4)
+  many-body path / a many-body source), 3P0 contacts (need L=1), and terms
+  without an attached table.
+- Gates in `TestOperatorInventory` (29th default test, ~1.5 s):
+  conversions including the numerical separable-table/contact anchor; the
+  SU(4)-study inventory reproduces the R39/R40 triton and alpha regression
+  rows through `sectorSpecFromInventory` (5 groups; E0/E1/E2 and radii
+  equal the direct two-group spec to 1e-8 and the pins); validation
+  rejections (missing/duplicate/misplaced NNCommon, double counting,
+  order/channel/provenance, force mismatch); 3NF/4NF H0 record and driver
+  rejection, 4NF placement H0/W1/W2 and record; FittedShift rules and a W2
+  shift mapping; 3P0 and missing-table rejections; explicit W2 placement
+  (e2Direct = the term's E1 expectation, e2Iter = base minus its
+  quadratic-form share); PPI-inspired ordering/record (equal singlet/
+  triplet strengths valid) and driver rejection.
+
 ### Radii
 
 - \(r_{\rm pp}\): proton coordinates relative to the CM
@@ -565,6 +645,7 @@ P6c); `Perturbation.h` gains the observable helpers:
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
 | `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1 explicit-sector perturbation driver: operator groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
+| `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a operator inventory: ordering defaults/validation, record, C0/projector conversions, driver spec translation |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
@@ -640,6 +721,7 @@ theory note; the native solver replays their frozen arrays.
 | Perturbation theory engine (P6a/P6b) | `Perturbation.*`, `Blocks.*`, `ExplicitSpin.*` | `TestPerturbation`, `TestBlocks` |
 | Numerical Taylor expansion gates (R38) | `Taylor.*`, `Perturbation.*` (`retainedModelSample`) | `TestTaylor` |
 | Explicit-sector perturbation driver / first-order radii (P6c-1) | `PerturbativeSector.*`, `Perturbation.*` (`firstOrderObservable`), `ExplicitSpin.*`, `ExplicitMomentum.*`, `ExplicitTensor.*` | `TestPerturbativeLevels` |
+| Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -789,7 +871,7 @@ kernel; see `testing.md` for the full host/settings table:
 | a6 default dense Ritz (`dsyevr` subset) | 64 ms (was 2.20 s) |
 | a6 default Lanczos (retuned) | 726 products, 27 restarts, 222 ms (slower than dense) |
 | one b=3 many-body term on a6 default | ~8 s (was 50 s, tiled OpenMP) |
-| native default CTest (28 tests with fdv2) | ~63 s |
+| native default CTest (29 tests with fdv2) | ~70 s |
 | native replay peak RSS deuteron/triton/alpha/n-alpha/a6/spin-local | 9 / 30 / 116 / 319 / 774 / 291–425 MB |
 
 The default a6 memory estimate is 690.5 MB against 791 MB peak RSS.
@@ -869,3 +951,17 @@ reduction are described in `kernels.md`.
     physical isospin content. All W1 tensor groups share one set of L=2
     channel blocks; W2 tensor terms are deferred to third order
     (`w2DeferredTerms`).
+16. P6c-2a: the inventory is a data model independent of the prescription;
+    defaults follow plan sec. 7 (SU(4) study H0 = common NN + optional
+    scalar 3NF + optional iterated model 4NF; PPI-inspired H0 = independent
+    singlet/triplet separable NN + scalar 3NF, W1 = OPE, derivative
+    contacts, order-specific fitted shifts, model 4NF at NLO), 4NF placement
+    configurable, each (kind, channel, order) key unique (double counting
+    throws), and the record lists prescription, iterated terms, W1/W2 and
+    the 4NF placement with `iteration=W1+W2` or `W1-only`. C0 conventions:
+    C_0^s = C_s - 3 C_t, C_0^t = C_s + C_t, C_0 = sqrt(2/pi) R^3 g in the
+    Y-projected table convention (Lambda = 2/R). The explicit-sector driver
+    accepts only the SU(4)-study inventory with the common NN strength in
+    H0 and OPE/contact terms in W1/W2; PPI-inspired counting, many-body
+    H0/4NF terms and 3P0 contacts are rejected until P6c-2b provides the
+    separable pair path, L=2 diagonal LO blocks and many-body sources.

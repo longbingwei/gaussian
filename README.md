@@ -43,7 +43,7 @@ Useful CMake options:
 - `-DPython3_EXECUTABLE=/path/to/python` selects the interpreter used
   for the legacy fixture generator.
 
-The default CTest set takes about 63 s; the heavy scan fixtures (A=6 at
+The default CTest set takes about 70 s; the heavy scan fixtures (A=6 at
 902/1102 shapes, default n-alpha) run under the CTest label `heavy`
 (~2.5 min). See [`docs/testing.md`](docs/testing.md) for the full test
 inventory, fixture protocol and validation notes.
@@ -161,6 +161,13 @@ to third order), operator groups, first-order matter/proton/charge radii
 with corrections, gated by Taylor expansion and direct diagonalization in
 `TestPerturbativeLevels` (trap-0 two-shape regression table with unfitted
 couplings and weak-W1 rows demonstrating the perturbative regime).
+`OperatorInventory.h` (P6c-2a) is the operator inventory and ordering data
+model: SU(4)-study and PPI-inspired prescriptions, H0/W1/W2 placements and
+validation, the canonical ordering record, the C0/projector conversion
+helpers, and the translation of the SU(4)-study inventory into the driver
+(`TestOperatorInventory` reproduces the regression table); PPI-inspired
+counting is configured and recorded but rejected by the driver until
+P6c-2b.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

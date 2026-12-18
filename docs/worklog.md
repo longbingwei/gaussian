@@ -1,3 +1,64 @@
+# 2026-12-19: P6c-2a operator inventory and ordering prescription (R41)
+
+- New `OperatorInventory.h/.cpp` (O33 data model, plan sec. 7):
+  - `OrderingPrescription {SU4Study, PPIInspired}`, `InventoryPlacement
+    {H0, W1, W2}`, `InventoryKind {NNCommon, NNSinglet, NNTriplet,
+    Scalar3NF, Model4NF, OPE, DerivativeContact, FittedShift}` and
+    `InventoryTerm {label, kind, channel, order (0=LO, 1=NLO, 2=N2LO),
+    placement (optional until ordered), fitted, strength, rangeFm,
+    kappaFm2, regulator, source, shifts, table}`; the inventory is
+    configured independently of the prescription.
+  - `applyOrdering` fills unset placements with the plan defaults (SU4
+    study: NNCommon/Scalar3NF/Model4NF -> H0, OPE/contacts/shifts -> W1
+    for order <= 1 and W2 for order 2; PPI-inspired: NNSinglet/NNTriplet/
+    Scalar3NF -> H0, Model4NF -> W1, OPE/contacts/shifts by order).
+    `setFourBodyPlacement` moves the single model 4NF (H0 iterated,
+    W1/W2 perturbative).
+  - `validateInventory`: unique labels, order 0..2, placement set, finite
+    strengths/range/kappa, provenance strings, kind/channel/order/
+    placement rules, prescription term sets (SU4: one NNCommon, no
+    singlet/triplet; PPI: one NNSinglet, one NNTriplet, one Scalar3NF, no
+    NNCommon), unique (kind, channel, order) keys (double counting
+    throws), at most one Scalar3NF and one Model4NF, FittedShift rules
+    (existing lower-order fitted non-shift base, same channel, order >= 1,
+    W1/W2, unique per (shifts, channel, order, placement)).
+  - `orderingRecord`: canonical record with labels sorted per placement,
+    `prescription=su4-study; iterated=nn-common(LO);
+    w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO);
+    w2=none; 4nf=none; iteration=W1-only`; `iteration=W1+W2` when W2 is
+    non-empty; PPI example in solver.md.
+  - C0/projector helpers: `singletTripletFromSpin`/`spinFromSingletTriplet`
+    (C_0^s = C_s - 3 C_t, C_0^t = C_s + C_t; equal-strength limit = SU(4)
+    common strength), `contactFromProjector`/`projectorFromContact`
+    (C_0 = 4 pi (2/(pi Lambda^2))^{3/2} g = sqrt(2/pi) R^3 g, Lambda = 2/R;
+    anchored to `separableTable` vs the power-2 Gaussian leg regulator to
+    2.0e-16); note label `eq:projector-contact` + paragraph.
+  - `sectorSpecFromInventory(inventory, spec)`: checks the SU(4)-study H0
+    against `spec.force` (strength/range, spinMev = 0, no force.terms) and
+    builds W1/W2 groups (one per OPE/contact/FittedShift term on its unit
+    table scaled by strength); rejects PPI-inspired, separable NN kinds,
+    many-body H0/4NF, 3P0 (L=1) and table-less terms with
+    std::invalid_argument.
+- New `TestOperatorInventory` (29th default test, ~1.5 s): conversions and
+  separable-table anchor; SU(4) inventory reproduces the R39/R40 triton
+  and alpha SU(4) regression rows through the driver (5 groups; equal to
+  the direct two-group spec to 1e-8; pins -5.137711/3.577105/-54.735776
+  and -16.611703/7.177907/-94.336840 MeV, radii); validation rejections;
+  3NF/4NF H0 record + driver rejection, 4NF placement H0/W1/W2;
+  FittedShift rules and W2 shift mapping; 3P0/missing-table rejections;
+  explicit W2 placement (e2Direct = term E1, e2Iter loses its
+  quadratic-form share); PPI ordering/record (equal singlet/triplet
+  valid) and driver rejection.
+- Docs: solver.md (P6c-2a section, validation bullet, module/where rows,
+  decision 16, timings 29 tests ~70 s), testing.md, README, open-items
+  (O22, O33, R41), worklog; note `eq:projector-contact` paragraph +
+  appendix row, rebuilt (25 pages).
+- Gates: default CTest 29/29 (70.7 s, TestOperatorInventory 1.05 s),
+  heavy passed (122.1 s), legacy 23/23 (39.7 s), check_examples OK
+  (45.3 s), GCC/OpenMP-off build + TestOperatorInventory/
+  TestPerturbativeLevels/TestTaylor/TestPerturbation pass, clang-format
+  clean, git diff --check clean. Changes left unstaged on HEAD cf2654f.
+
 # 2026-12-19: Audit R38-R39 fixes (R40)
 
 - `PerturbativeSector`: one shared set of rank-2 L=2 channel blocks for

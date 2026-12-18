@@ -92,6 +92,7 @@ add_library(gausscode_core STATIC
   cpp/src/Orbital.cpp
   cpp/src/Perturbation.cpp
   cpp/src/PerturbativeSector.cpp
+  cpp/src/OperatorInventory.cpp
   cpp/src/Projector.cpp
   cpp/src/MultiForce.cpp
   cpp/src/Sector.cpp
@@ -144,6 +145,7 @@ gausscode_add_test(TestSpinTensor)
 gausscode_add_test(TestExplicitTensor)
 gausscode_add_test(TestPerturbation)
 gausscode_add_test(TestPerturbativeLevels)
+gausscode_add_test(TestOperatorInventory)
 gausscode_add_test(TestTaylor)
 
 find_package(Python3 COMPONENTS Interpreter)

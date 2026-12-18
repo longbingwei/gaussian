@@ -1,0 +1,820 @@
+// P6c-2a operator inventory gates: ordering defaults and validation, the
+// canonical ordering record, the C0/projector conversions, and the
+// SU(4)-study inventory reproducing the R39/R40 regression table through
+// the explicit-sector driver (O33).
+#include "TestHarness.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "gausscode/Basis.h"
+#include "gausscode/EftOperators.h"
+#include "gausscode/Momentum.h"
+#include "gausscode/OperatorInventory.h"
+#include "gausscode/Perturbation.h"
+#include "gausscode/PerturbativeSector.h"
+#include "gausscode/PhysConst.h"
+
+using namespace gausscode;
+
+namespace {
+
+int sourceIndex(const PerturbativeLevel &level, const std::string &name) {
+  for (size_t i = 0; i < level.sourceNames.size(); ++i)
+    if (level.sourceNames[i] == name)
+      return (int)i;
+  return -1;
+}
+
+Basis makeBasis(int A, const std::vector<std::vector<double>> &widths,
+                const std::vector<double> &directions) {
+  Basis b;
+  b.particles = A;
+  b.dim = A - 1;
+  b.shapes = (int)widths.size();
+  for (const auto &w : widths)
+    b.widths.insert(b.widths.end(), w.begin(), w.end());
+  b.directions = directions;
+  return b;
+}
+
+InventoryTerm baseTerm(const std::string &label, InventoryKind kind,
+                       const std::string &channel, int order, double strength) {
+  InventoryTerm term;
+  term.label = label;
+  term.kind = kind;
+  term.channel = channel;
+  term.order = order;
+  term.strength = strength;
+  term.regulator = "none";
+  term.source = "none";
+  return term;
+}
+
+} // namespace
+
+int main() {
+  const double tol = 1e-8;
+  const PhysConst pc;
+  const EftRegulator reg{600.0, 2, 197.3269804};
+  const RadialGrid grid = glTailGrid(16, 8, reg.lambdaFm());
+  const std::string gaussReg = "gaussian2:Lambda=600MeV";
+
+  // 1. C0 / projector / spin conversions (plan sec. 7).
+  {
+    // Spin decomposition in the paper's convention:
+    // C_0^s = C_s - 3 C_t, C_0^t = C_s + C_t.
+    const double cs = 2.0, ct = 0.5;
+    const SingletTripletStrengths st = singletTripletFromSpin(cs, ct);
+    CHECK_CLOSE(st.singlet, cs - 3.0 * ct, 1e-14);
+    CHECK_CLOSE(st.triplet, cs + ct, 1e-14);
+    // Sigma_1.sigma_2 eigenvalues: -3 (singlet) and +1 (triplet).
+    CHECK_CLOSE(st.singlet, cs - 3.0 * ct, 1e-14);
+    CHECK_CLOSE(st.triplet, cs + 1.0 * ct, 1e-14);
+    double csBack = 0.0, ctBack = 0.0;
+    spinFromSingletTriplet(st.singlet, st.triplet, csBack, ctBack);
+    CHECK_CLOSE(csBack, cs, 1e-14);
+    CHECK_CLOSE(ctBack, ct, 1e-14);
+    // Equal-strength limit: C_0^s = C_0^t = g is the SU(4) common strength
+    // (C_s = g, C_t = 0), and back.
+    const double g = -16.95832788;
+    const SingletTripletStrengths eq = singletTripletFromSpin(g, 0.0);
+    CHECK_CLOSE(eq.singlet, g, 1e-15);
+    CHECK_CLOSE(eq.triplet, g, 1e-15);
+    spinFromSingletTriplet(g, g, csBack, ctBack);
+    CHECK_CLOSE(csBack, g, 1e-15);
+    CHECK_CLOSE(ctBack, 0.0, 1e-15);
+
+    // Normalized projector <-> unnormalized contact: C_0 = sqrt(2/pi) R^3 g.
+    const double R = 1.7;
+    const double gp = 1.234;
+    const double c0 = contactFromProjector(gp, R);
+    CHECK_CLOSE(c0, std::sqrt(2.0 / 3.14159265358979323846) * gp * R * R * R,
+                1e-13 * std::fabs(c0));
+    CHECK_CLOSE(projectorFromContact(c0, R), gp, 1e-13 * std::fabs(gp));
+    // Anchor the conversion to the existing NNTable kernels: the separable
+    // table V = g u_0 u_0 must equal C_0 f(p') f(p) with f the power-2
+    // Gaussian leg regulator at Lambda = 2/R.
+    const double Rreg = 2.0 / reg.lambdaFm();
+    const NNTable sep = separableTable(grid, gp, Rreg);
+    const double c0Reg = contactFromProjector(gp, Rreg);
+    const int np = (int)grid.p.size();
+    std::vector<double> f((size_t)np);
+    for (int i = 0; i < np; ++i)
+      f[(size_t)i] = eftRegulatorFactor(grid.p[(size_t)i], reg);
+    double maxSep = 0.0, maxDiff = 0.0;
+    for (int i = 0; i < np; ++i)
+      for (int j = 0; j < np; ++j) {
+        const double want = c0Reg * f[(size_t)i] * f[(size_t)j];
+        const double have = sep.s1s0[(size_t)i * np + j];
+        maxSep = std::max(maxSep, std::fabs(want));
+        maxDiff = std::max(maxDiff, std::fabs(have - want));
+      }
+    CHECK(maxSep > 0.0);
+    CHECK(maxDiff < 1e-13 * maxSep);
+    std::printf("  conversions: C0 = %.9f (R %.2f), separable vs contact "
+                "max diff %.1e\n",
+                c0, R, maxDiff / maxSep);
+    bool threw = false;
+    try {
+      (void)contactFromProjector(gp, 0.0);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
+
+  // Tables for the SU(4)-study inventory: OPE parts and unit-coefficient
+  // contact tables per channel (the inventory strength multiplies them).
+  const NNTable opeCentral =
+      eftOpeTable(grid, EftOpeConstants{}, reg, EftOpePart::Central, 12);
+  const NNTable opeTensor =
+      eftOpeTable(grid, EftOpeConstants{}, reg, EftOpePart::Tensor, 12);
+  const NNTable unitS = eftContactTable(grid, {1.0, 0.0, 0.0, 0.0}, reg);
+  const NNTable unitT = eftContactTable(grid, {0.0, 1.0, 0.0, 0.0}, reg);
+  const NNTable unitSD = eftContactTable(grid, {0.0, 0.0, 0.0, 1.0}, reg);
+  const NNTable unitP = eftContactTable(grid, {0.0, 0.0, 1.0, 0.0}, reg);
+  const double c2s = -0.5, c2t = -0.5, c2sd = 0.3;
+
+  // The SU(4)-study inventory of the R39/R40 regression table.
+  auto su4Inventory = [&]() {
+    OperatorInventory inv;
+    inv.prescription = OrderingPrescription::SU4Study;
+    InventoryTerm nnc =
+        baseTerm("nn-common", InventoryKind::NNCommon, "", 0, -33.801424);
+    nnc.fitted = true;
+    nnc.rangeFm = 2.06472;
+    nnc.source = "default-local";
+    inv.terms.push_back(nnc);
+    InventoryTerm opeC =
+        baseTerm("ope-central", InventoryKind::OPE, "central", 0, 1.0);
+    opeC.regulator = gaussReg;
+    opeC.source = "analytic-ope";
+    opeC.table = std::make_shared<NNTable>(opeCentral);
+    inv.terms.push_back(opeC);
+    InventoryTerm opeT =
+        baseTerm("ope-tensor", InventoryKind::OPE, "tensor", 0, 1.0);
+    opeT.regulator = gaussReg;
+    opeT.source = "analytic-ope";
+    opeT.table = std::make_shared<NNTable>(opeTensor);
+    inv.terms.push_back(opeT);
+    InventoryTerm s =
+        baseTerm("c2s", InventoryKind::DerivativeContact, "1S0", 1, c2s);
+    s.regulator = gaussReg;
+    s.source = "analytic-contacts";
+    s.table = std::make_shared<NNTable>(unitS);
+    inv.terms.push_back(s);
+    InventoryTerm t =
+        baseTerm("c2t", InventoryKind::DerivativeContact, "3S1", 1, c2t);
+    t.regulator = gaussReg;
+    t.source = "analytic-contacts";
+    t.table = std::make_shared<NNTable>(unitT);
+    inv.terms.push_back(t);
+    InventoryTerm sd =
+        baseTerm("c2sd", InventoryKind::DerivativeContact, "SD", 1, c2sd);
+    sd.regulator = gaussReg;
+    sd.source = "analytic-contacts";
+    sd.table = std::make_shared<NNTable>(unitSD);
+    inv.terms.push_back(sd);
+    return inv;
+  };
+
+  const Interaction su4 =
+      makeInteraction("spin-local", 2.06472, -33.801424, 0.0, true, true, true);
+  const std::vector<std::vector<double>> W3 = {{1.1, 0.4, 0.4, 0.9},
+                                               {0.7, -0.25, -0.25, 1.3}};
+  const Basis tri0 = makeBasis(3, W3, {0, 0, 0, 0});
+  const Basis tri2 = makeBasis(3, W3, {1.0, 0.0, 0.6, 0.8});
+  const std::vector<std::vector<double>> W4 = {
+      {0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8},
+      {0.6, -0.15, 0.05, -0.15, 1.3, 0.1, 0.05, 0.1, 1.0}};
+  const Basis alp0 = makeBasis(4, W4, {0, 0, 0, 0, 0, 0});
+  const Basis alp2 = makeBasis(4, W4, {1, 0, 0, 0, 1, 0});
+  PerturbativeSectorSpec triSpec;
+  triSpec.particles = 3;
+  triSpec.basis0 = tri0;
+  triSpec.basis2 = tri2;
+  triSpec.force = su4;
+  triSpec.twoS = 1;
+  triSpec.twoT = 1;
+  triSpec.overlapTolerance = tol;
+  triSpec.physConst = pc;
+
+  // 2. SU(4)-study ordering, record, and driver reproduction of the table.
+  OperatorInventory inv = su4Inventory();
+  applyOrdering(inv);
+  validateInventory(inv);
+  {
+    OperatorInventory ordered = su4Inventory();
+    applyOrdering(ordered);
+    validateInventory(ordered);
+    for (const InventoryTerm &term : ordered.terms)
+      CHECK(term.placement.has_value());
+    CHECK(isIterated(ordered.terms[0]));
+    for (size_t i = 1; i < ordered.terms.size(); ++i)
+      CHECK(!isIterated(ordered.terms[i]) &&
+            *ordered.terms[i].placement == InventoryPlacement::W1);
+    const std::string record = orderingRecord(ordered);
+    const std::string want =
+        "prescription=su4-study; iterated=nn-common(LO); "
+        "w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); "
+        "w2=none; 4nf=none; iteration=W1-only";
+    CHECK(record == want);
+    CHECK(prescriptionName(OrderingPrescription::SU4Study) == "su4-study");
+    CHECK(prescriptionName(OrderingPrescription::PPIInspired) ==
+          "ppi-inspired");
+    CHECK(placementName(InventoryPlacement::H0) == "H0");
+    CHECK(placementName(InventoryPlacement::W1) == "W1");
+    CHECK(placementName(InventoryPlacement::W2) == "W2");
+    CHECK(orderName(0) == "LO" && orderName(1) == "NLO" &&
+          orderName(2) == "N2LO");
+    bool threw = false;
+    try {
+      (void)orderName(3);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    std::printf("  record: %s\n", record.c_str());
+  }
+
+  // Driver spec from the inventory: five groups (one per W1 term).
+  const PerturbativeSectorSpec invSpec = sectorSpecFromInventory(inv, triSpec);
+  {
+    CHECK(invSpec.w1.size() == 5 && invSpec.w2.empty());
+    CHECK(invSpec.w1[0].name == "ope-central" &&
+          invSpec.w1[0].pairTerms.size() == 2);
+    CHECK(invSpec.w1[1].name == "ope-tensor" &&
+          invSpec.w1[1].tensorTerms.size() == 3);
+    CHECK(invSpec.w1[2].name == "c2s" && invSpec.w1[2].pairTerms.size() == 1 &&
+          invSpec.w1[2].pairTerms[0].strength == c2s);
+    CHECK(invSpec.w1[3].name == "c2t" && invSpec.w1[3].pairTerms.size() == 1 &&
+          invSpec.w1[3].pairTerms[0].strength == c2t);
+    CHECK(invSpec.w1[4].name == "c2sd" &&
+          invSpec.w1[4].tensorTerms.size() == 2);
+    for (const SectorOperatorGroup &group : invSpec.w1)
+      CHECK(!group.operatorId.empty());
+    CHECK(invSpec.w1[0].operatorId != invSpec.w1[1].operatorId);
+
+    const PerturbativeLevel lv = perturbSector(invSpec);
+    CHECK(lv.sourceNames.size() == 5);
+    for (const char *name : {"ope-central", "ope-tensor", "c2s", "c2t", "c2sd"})
+      CHECK(sourceIndex(lv, name) >= 0);
+    CHECK(lv.sourceSplit.size() == 25);
+    double splitSum = 0.0;
+    for (double v : lv.sourceSplit)
+      splitSum += v;
+    CHECK_CLOSE(splitSum, lv.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(lv.e2Iter)));
+    // R39/R40 triton SU(4) regression numbers.
+    CHECK_CLOSE(lv.e0, -5.137711, 2e-5 * 5.137711);
+    CHECK_CLOSE(lv.e1, 3.577105, 2e-5 * 3.577105);
+    CHECK_CLOSE(lv.e2, -54.735776, 2e-5 * 54.735776);
+    CHECK_CLOSE(lv.matterRadius.r, 2.14446, 2e-5 * 2.14446);
+    CHECK_CLOSE(lv.matterRadius.delta, 0.013336, 2e-5);
+    CHECK_CLOSE(lv.pointProtonRadius->r, 2.14446, 2e-5 * 2.14446);
+    CHECK_CLOSE(lv.pointProtonRadius->delta, 0.013336, 2e-5);
+    CHECK_CLOSE(lv.chargeRadius->r, 2.26003, 2e-5 * 2.26003);
+    CHECK_CLOSE(lv.chargeRadius->delta, 0.012654, 2e-5);
+
+    // Direct two-group spec (OPE + contacts merged into the central and
+    // tensor tables) must give the same level.
+    EftContactCoefficients cc;
+    cc.c2sMevFm5 = c2s;
+    cc.c2tMevFm5 = c2t;
+    cc.c2sdMevFm5 = c2sd;
+    const NNTable contact = eftContactTable(grid, cc, reg);
+    NNTable cent = opeCentral;
+    for (size_t k = 0; k < cent.s1s0.size(); ++k) {
+      cent.s1s0[k] += contact.s1s0[k];
+      cent.s3s1[k] += contact.s3s1[k];
+    }
+    NNTable tens = opeTensor;
+    for (size_t k = 0; k < tens.sd.size(); ++k) {
+      tens.sd[k] += contact.sd[k];
+      tens.ds[k] += contact.ds[k];
+    }
+    PerturbativeSectorSpec direct = triSpec;
+    SectorOperatorGroup gC;
+    gC.name = "central";
+    gC.operatorId = "central|direct|test";
+    gC.pairTerms = {{&cent.s1s0, 0, 0, 1, 1.0, &cent},
+                    {&cent.s3s1, 0, 1, 0, 1.0, &cent}};
+    SectorOperatorGroup gT;
+    gT.name = "tensor";
+    gT.operatorId = "tensor|direct|test";
+    gT.tensorTerms = {{&tens.sd, 0, 2, 1, 1, 0, 1.0, &tens},
+                      {&tens.ds, 2, 0, 1, 1, 0, 1.0, &tens},
+                      {&tens.d3d1, 2, 2, 1, 1, 0, 1.0, &tens}};
+    direct.w1 = {gC, gT};
+    const PerturbativeLevel lvd = perturbSector(direct);
+    CHECK_CLOSE(lv.e0, lvd.e0, 1e-10 * std::max(1.0, std::fabs(lv.e0)));
+    CHECK_CLOSE(lv.e1, lvd.e1, 1e-9 * std::max(1.0, std::fabs(lv.e1)));
+    CHECK_CLOSE(lv.e2, lvd.e2, 1e-8 * std::max(1.0, std::fabs(lv.e2)));
+    CHECK_CLOSE(lv.matterRadius.r, lvd.matterRadius.r, 1e-8);
+    CHECK_CLOSE(lv.matterRadius.delta, lvd.matterRadius.delta, 1e-8);
+    CHECK_CLOSE(lv.chargeRadius->delta, lvd.chargeRadius->delta, 1e-8);
+    std::printf("  SU4 inventory triton: E0 %.6f E1 %.6f E2 %.6f | dr_m "
+                "%+.6f (vs direct %.6f)\n",
+                lv.e0, lv.e1, lv.e2, lv.matterRadius.delta,
+                lvd.matterRadius.delta);
+
+    // Alpha SU(4) regression row through the same inventory.
+    PerturbativeSectorSpec alpSpec;
+    alpSpec.particles = 4;
+    alpSpec.basis0 = alp0;
+    alpSpec.basis2 = alp2;
+    alpSpec.force = su4;
+    alpSpec.twoS = 0;
+    alpSpec.twoT = 0;
+    alpSpec.overlapTolerance = tol;
+    alpSpec.physConst = pc;
+    const PerturbativeLevel lvA =
+        perturbSector(sectorSpecFromInventory(inv, alpSpec));
+    CHECK_CLOSE(lvA.e0, -16.611703, 2e-5 * 16.611703);
+    CHECK_CLOSE(lvA.e1, 7.177907, 2e-5 * 7.177907);
+    CHECK_CLOSE(lvA.e2, -94.336840, 2e-5 * 94.336840);
+    CHECK_CLOSE(lvA.matterRadius.r, 2.26656, 2e-5 * 2.26656);
+    CHECK_CLOSE(lvA.matterRadius.delta, 0.013855, 2e-5);
+    CHECK_CLOSE(lvA.chargeRadius->r, 2.40038, 2e-5 * 2.40038);
+    CHECK_CLOSE(lvA.chargeRadius->delta, 0.013083, 2e-5);
+    std::printf("  SU4 inventory alpha : E0 %.6f E1 %.6f E2 %.6f | dr_m "
+                "%+.6f\n",
+                lvA.e0, lvA.e1, lvA.e2, lvA.matterRadius.delta);
+  }
+
+  // 3. Validation and driver rejection cases.
+  {
+    auto expectInvalid = [&](const std::function<void()> &fn,
+                             const char *fragment) {
+      bool caught = false;
+      std::string message;
+      try {
+        fn();
+      } catch (const std::invalid_argument &e) {
+        caught = true;
+        message = e.what();
+      }
+      CHECK(caught);
+      if (caught && message.find(fragment) == std::string::npos) {
+        std::printf("  message mismatch: '%s' (wanted '%s')\n", message.c_str(),
+                    fragment);
+        CHECK(false);
+      }
+    };
+
+    // Missing / duplicated / misplaced common NN strength.
+    {
+      OperatorInventory bad = su4Inventory();
+      bad.terms.erase(bad.terms.begin());
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "NNCommon");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      InventoryTerm extra = bad.terms.front();
+      extra.label = "nn-common-2";
+      bad.terms.push_back(extra);
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "double counting");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      bad.terms.front().placement = InventoryPlacement::W1;
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "NNCommon");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      expectInvalid([&] { validateInventory(bad); }, "no placement");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      InventoryTerm dup = bad.terms[3]; // same c2s key, different placement
+      dup.label = "c2s-w2";
+      dup.placement = InventoryPlacement::W2;
+      bad.terms.push_back(dup);
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "double counting");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      bad.terms[3].order = 0; // derivative contact at LO
+      bad.terms[3].placement = InventoryPlacement::W1;
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "order >= 1");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      bad.terms[1].channel = "both";
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "channel");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      bad.terms[1].placement = InventoryPlacement::H0;
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "W1 or W2");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      bad.terms[3].regulator.clear();
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "provenance");
+    }
+
+    // Force consistency between the inventory and spec.force.
+    {
+      PerturbativeSectorSpec bad = triSpec;
+      bad.force =
+          makeInteraction("spin-local", 2.06472, -30.0, 0.0, true, true, true);
+      expectInvalid([&] { (void)sectorSpecFromInventory(inv, bad); },
+                    "does not match");
+    }
+    {
+      PerturbativeSectorSpec bad = triSpec;
+      bad.force = defaultInteraction("spin-local"); // spinMev != 0
+      expectInvalid([&] { (void)sectorSpecFromInventory(inv, bad); },
+                    "spinMev = 0");
+    }
+    {
+      PerturbativeSectorSpec bad = triSpec;
+      bad.force.terms.push_back({3, 2.0, -5.0, 1});
+      expectInvalid([&] { (void)sectorSpecFromInventory(inv, bad); },
+                    "not in the inventory");
+    }
+
+    // Scalar 3NF / model 4NF in H0: valid inventory and record, rejected by
+    // the explicit-sector driver; 4NF placement configurable.
+    {
+      OperatorInventory with3 = su4Inventory();
+      InventoryTerm t3 = baseTerm("3nf", InventoryKind::Scalar3NF, "", 0, -5.0);
+      t3.fitted = true;
+      t3.kappaFm2 = 2.0;
+      with3.terms.push_back(t3);
+      applyOrdering(with3);
+      validateInventory(with3);
+      const std::string record = orderingRecord(with3);
+      CHECK(record.find("iterated=3nf(LO),nn-common(LO)") != std::string::npos);
+      CHECK(record.find("4nf=none") != std::string::npos);
+      CHECK(isIterated(with3.terms.back()));
+      expectInvalid([&] { (void)sectorSpecFromInventory(with3, triSpec); },
+                    "many-body");
+    }
+    {
+      OperatorInventory with4 = su4Inventory();
+      InventoryTerm t4 = baseTerm("4nf", InventoryKind::Model4NF, "", 1, 2.0);
+      t4.kappaFm2 = 1.5;
+      with4.terms.push_back(t4);
+      applyOrdering(with4);
+      validateInventory(with4);
+      CHECK(with4.terms.back().placement == InventoryPlacement::H0);
+      std::string record = orderingRecord(with4);
+      CHECK(record.find("iterated=4nf(NLO),nn-common(LO)") !=
+            std::string::npos);
+      CHECK(record.find("4nf=H0") != std::string::npos);
+      expectInvalid([&] { (void)sectorSpecFromInventory(with4, triSpec); },
+                    "many-body");
+      setFourBodyPlacement(with4, InventoryPlacement::W1);
+      validateInventory(with4);
+      record = orderingRecord(with4);
+      CHECK(record.find("4nf=W1") != std::string::npos);
+      CHECK(record.find("w1=4nf(NLO),c2s(NLO),") != std::string::npos);
+      CHECK(record.find("iteration=W1-only") != std::string::npos);
+      expectInvalid([&] { (void)sectorSpecFromInventory(with4, triSpec); },
+                    "many-body");
+      setFourBodyPlacement(with4, InventoryPlacement::W2);
+      validateInventory(with4);
+      record = orderingRecord(with4);
+      CHECK(record.find("4nf=W2") != std::string::npos);
+      CHECK(record.find("iteration=W1+W2") != std::string::npos);
+      // Second 4NF is double counting.
+      OperatorInventory two4 = with4;
+      InventoryTerm extra =
+          baseTerm("4nf-b", InventoryKind::Model4NF, "", 2, 1.0);
+      extra.kappaFm2 = 1.0;
+      two4.terms.push_back(extra);
+      applyOrdering(two4);
+      expectInvalid([&] { validateInventory(two4); }, "Model4NF");
+      // Moving a 4NF that is not present throws.
+      OperatorInventory noFour = su4Inventory();
+      expectInvalid(
+          [&] { setFourBodyPlacement(noFour, InventoryPlacement::W1); },
+          "no Model4NF");
+    }
+
+    // FittedShift: order-specific shift of a lower-order fitted contact.
+    {
+      OperatorInventory withShift = su4Inventory();
+      withShift.terms[3].fitted = true; // base c2s is fitted at NLO
+      InventoryTerm shift =
+          baseTerm("c2s-n2lo", InventoryKind::FittedShift, "1S0", 2, -0.02);
+      shift.fitted = true;
+      shift.shifts = "c2s";
+      shift.regulator = gaussReg;
+      shift.source = "analytic-contacts";
+      shift.table = std::make_shared<NNTable>(unitS);
+      withShift.terms.push_back(shift);
+      applyOrdering(withShift);
+      validateInventory(withShift);
+      CHECK(withShift.terms.back().placement == InventoryPlacement::W2);
+      const std::string record = orderingRecord(withShift);
+      CHECK(record.find("w2=c2s-n2lo(N2LO)") != std::string::npos);
+      CHECK(record.find("iteration=W1+W2") != std::string::npos);
+      const PerturbativeSectorSpec shifted =
+          sectorSpecFromInventory(withShift, triSpec);
+      CHECK(shifted.w1.size() == 5 && shifted.w2.size() == 1);
+      CHECK(shifted.w2[0].name == "c2s-n2lo");
+      CHECK(shifted.w2[0].pairTerms.size() == 1);
+      CHECK(shifted.w2[0].pairTerms[0].strength == -0.02);
+      CHECK(shifted.w2[0].pairTerms[0].table ==
+            withShift.terms.back().table.get());
+      CHECK(shifted.w2[0].pairTerms[0].block ==
+            &withShift.terms.back().table->s1s0);
+
+      // Shift of an unfitted base, equal order, unknown base, wrong channel,
+      // shift in H0 and double counting are rejected.
+      OperatorInventory unfitted = su4Inventory();
+      unfitted.terms.push_back(shift);
+      applyOrdering(unfitted);
+      expectInvalid([&] { validateInventory(unfitted); }, "not marked fitted");
+      OperatorInventory low = su4Inventory();
+      low.terms[3].fitted = true;
+      InventoryTerm sameOrder = shift;
+      sameOrder.order = 1;
+      sameOrder.label = "c2s-shift-nlo";
+      low.terms.push_back(sameOrder);
+      applyOrdering(low);
+      expectInvalid([&] { validateInventory(low); }, "higher order");
+      OperatorInventory ghost = su4Inventory();
+      ghost.terms[3].fitted = true;
+      InventoryTerm unknown = shift;
+      unknown.shifts = "ghost";
+      ghost.terms.push_back(unknown);
+      applyOrdering(ghost);
+      expectInvalid([&] { validateInventory(ghost); }, "unknown term");
+      OperatorInventory wrongChannel = su4Inventory();
+      wrongChannel.terms[3].fitted = true;
+      InventoryTerm ch = shift;
+      ch.channel = "3S1";
+      wrongChannel.terms.push_back(ch);
+      applyOrdering(wrongChannel);
+      expectInvalid([&] { validateInventory(wrongChannel); },
+                    "channel differs");
+      OperatorInventory inH0 = su4Inventory();
+      inH0.terms[3].fitted = true;
+      InventoryTerm h0 = shift;
+      h0.placement = InventoryPlacement::H0;
+      inH0.terms.push_back(h0);
+      applyOrdering(inH0);
+      expectInvalid([&] { validateInventory(inH0); }, "W1 or W2");
+      OperatorInventory twice = su4Inventory();
+      twice.terms[3].fitted = true;
+      InventoryTerm second = shift;
+      second.label = "c2s-n2lo-b";
+      twice.terms.push_back(shift);
+      twice.terms.push_back(second);
+      applyOrdering(twice);
+      expectInvalid([&] { validateInventory(twice); }, "double counting");
+    }
+
+    // 3P0 derivative contact: valid inventory, driver rejects (L=1).
+    {
+      OperatorInventory withP = su4Inventory();
+      InventoryTerm p =
+          baseTerm("cp0", InventoryKind::DerivativeContact, "3P0", 1, 0.1);
+      p.regulator = gaussReg;
+      p.source = "analytic-contacts";
+      p.table = std::make_shared<NNTable>(unitP);
+      withP.terms.push_back(p);
+      applyOrdering(withP);
+      validateInventory(withP);
+      expectInvalid([&] { (void)sectorSpecFromInventory(withP, triSpec); },
+                    "3P0");
+    }
+
+    // Table-coupled term without an attached table.
+    {
+      OperatorInventory noTable = su4Inventory();
+      noTable.terms[3].table.reset();
+      applyOrdering(noTable);
+      validateInventory(noTable);
+      expectInvalid([&] { (void)sectorSpecFromInventory(noTable, triSpec); },
+                    "no attached NNTable");
+    }
+
+    // Explicit W2 placement is kept by applyOrdering: e2Direct equals the
+    // E1 expectation of that term and e2Iter is unchanged.
+    {
+      OperatorInventory explicitW2 = su4Inventory();
+      explicitW2.terms[3].placement = InventoryPlacement::W2; // c2s in W2
+      applyOrdering(explicitW2);
+      validateInventory(explicitW2);
+      CHECK(*explicitW2.terms[3].placement == InventoryPlacement::W2);
+      const PerturbativeSectorSpec w2Spec =
+          sectorSpecFromInventory(explicitW2, triSpec);
+      CHECK(w2Spec.w1.size() == 4 && w2Spec.w2.size() == 1);
+      CHECK(w2Spec.w2[0].name == "c2s");
+      const PerturbativeLevel lvBase =
+          perturbSector(sectorSpecFromInventory(inv, triSpec));
+      const PerturbativeLevel lvW = perturbSector(w2Spec);
+      CHECK(lvW.hasW2);
+      // e2Direct is <0|c2s|0>, the E1 expectation of the c2s group (source
+      // 2 of the full inventory); the iterated term loses the c2s source
+      // contribution from the 5-group quadratic form.
+      const int c2sIdx = sourceIndex(lvBase, "c2s");
+      CHECK(c2sIdx >= 0);
+      CHECK_CLOSE(lvW.e2Direct, lvBase.pt.e1Split[(size_t)c2sIdx],
+                  1e-12 * std::max(1.0, std::fabs(lvW.e2Direct)));
+      double c2sPart = lvBase.sourceSplit[(size_t)(c2sIdx * 5 + c2sIdx)];
+      for (int j = 0; j < 5; ++j)
+        if (j != c2sIdx)
+          c2sPart += lvBase.sourceSplit[(size_t)(c2sIdx * 5 + j)] +
+                     lvBase.sourceSplit[(size_t)(j * 5 + c2sIdx)];
+      CHECK_CLOSE(lvW.e2Iter, lvBase.e2Iter - c2sPart,
+                  1e-8 * std::max(1.0, std::fabs(lvW.e2Iter)));
+      CHECK_CLOSE(lvW.e2, lvW.e2Direct + lvW.e2Iter,
+                  1e-9 * std::max(1.0, std::fabs(lvW.e2)));
+      const std::string record = orderingRecord(explicitW2);
+      CHECK(record.find("w2=c2s(NLO)") != std::string::npos);
+      CHECK(record.find("iteration=W1+W2") != std::string::npos);
+    }
+  }
+
+  // 4. PPI-inspired inventory: independent singlet/triplet LO, scalar 3NF,
+  // W1 operators/shifts/4NF, record, and driver rejection.
+  {
+    OperatorInventory ppi;
+    ppi.prescription = OrderingPrescription::PPIInspired;
+    InventoryTerm s =
+        baseTerm("nn-lo-singlet", InventoryKind::NNSinglet, "", 0, -20.0);
+    s.fitted = true;
+    s.rangeFm = 1.77479439;
+    s.regulator = "separable";
+    s.source = "separable-table";
+    ppi.terms.push_back(s);
+    InventoryTerm t =
+        baseTerm("nn-lo-triplet", InventoryKind::NNTriplet, "", 0, -12.0);
+    t.fitted = true;
+    t.rangeFm = 1.77479439;
+    t.regulator = "separable";
+    t.source = "separable-table";
+    ppi.terms.push_back(t);
+    InventoryTerm t3 = baseTerm("3nf", InventoryKind::Scalar3NF, "", 0, -4.5);
+    t3.fitted = true;
+    t3.kappaFm2 = 2.0;
+    ppi.terms.push_back(t3);
+    InventoryTerm opeC =
+        baseTerm("ope-central", InventoryKind::OPE, "central", 0, 1.0);
+    opeC.regulator = gaussReg;
+    opeC.source = "analytic-ope";
+    opeC.table = std::make_shared<NNTable>(opeCentral);
+    ppi.terms.push_back(opeC);
+    InventoryTerm opeT =
+        baseTerm("ope-tensor", InventoryKind::OPE, "tensor", 0, 1.0);
+    opeT.regulator = gaussReg;
+    opeT.source = "analytic-ope";
+    opeT.table = std::make_shared<NNTable>(opeTensor);
+    ppi.terms.push_back(opeT);
+    struct ContactDef {
+      const char *label;
+      const char *channel;
+      double strength;
+      const NNTable *table;
+    };
+    const ContactDef contacts[4] = {{"c2s", "1S0", -0.4, &unitS},
+                                    {"c2t", "3S1", -0.4, &unitT},
+                                    {"c2sd", "SD", 0.25, &unitSD},
+                                    {"cp0", "3P0", 0.1, &unitP}};
+    for (const ContactDef &c : contacts) {
+      InventoryTerm ct = baseTerm(c.label, InventoryKind::DerivativeContact,
+                                  c.channel, 1, c.strength);
+      ct.fitted = true;
+      ct.regulator = gaussReg;
+      ct.source = "analytic-contacts";
+      ct.table = std::make_shared<NNTable>(*c.table);
+      ppi.terms.push_back(ct);
+    }
+    InventoryTerm shiftS =
+        baseTerm("shift-singlet", InventoryKind::FittedShift, "", 1, -0.5);
+    shiftS.fitted = true;
+    shiftS.shifts = "nn-lo-singlet";
+    shiftS.regulator = "separable";
+    shiftS.source = "fit";
+    ppi.terms.push_back(shiftS);
+    InventoryTerm shift3 =
+        baseTerm("shift-3nf", InventoryKind::FittedShift, "", 1, 0.3);
+    shift3.fitted = true;
+    shift3.shifts = "3nf";
+    shift3.regulator = "none";
+    shift3.source = "fit";
+    ppi.terms.push_back(shift3);
+    InventoryTerm t4 = baseTerm("4nf", InventoryKind::Model4NF, "", 1, 2.0);
+    t4.kappaFm2 = 1.2;
+    ppi.terms.push_back(t4);
+
+    OperatorInventory ordered = ppi;
+    applyOrdering(ordered);
+    validateInventory(ordered);
+    const std::string record = orderingRecord(ordered);
+    const std::string want =
+        "prescription=ppi-inspired; "
+        "iterated=3nf(LO),nn-lo-singlet(LO),nn-lo-triplet(LO); "
+        "w1=4nf(NLO),c2s(NLO),c2sd(NLO),c2t(NLO),cp0(NLO),ope-central(LO),"
+        "ope-tensor(LO),shift-3nf(NLO),shift-singlet(NLO); w2=none; 4nf=W1; "
+        "iteration=W1-only";
+    CHECK(record == want);
+    std::printf("  record: %s\n", record.c_str());
+    // Driver rejects PPI-inspired counting with a clear error.
+    {
+      bool caught = false;
+      std::string message;
+      try {
+        (void)sectorSpecFromInventory(ordered, triSpec);
+      } catch (const std::invalid_argument &e) {
+        caught = true;
+        message = e.what();
+      }
+      CHECK(caught);
+      CHECK(message.find("PPI-inspired") != std::string::npos);
+    }
+    // Equal singlet and triplet strengths stay valid (SU(4) limit).
+    {
+      OperatorInventory eq = ppi;
+      eq.terms[0].strength = -15.0;
+      eq.terms[1].strength = -15.0;
+      applyOrdering(eq);
+      validateInventory(eq);
+      const SingletTripletStrengths st = singletTripletFromSpin(-15.0, 0.0);
+      CHECK_CLOSE(st.singlet, -15.0, 1e-14);
+      CHECK_CLOSE(st.triplet, -15.0, 1e-14);
+    }
+    // PPI prescription rules.
+    auto checkBad = [&](const std::function<void(OperatorInventory &)> &mutate,
+                        const char *fragment) {
+      OperatorInventory bad = ppi;
+      mutate(bad);
+      applyOrdering(bad);
+      bool caught = false;
+      try {
+        validateInventory(bad);
+      } catch (const std::invalid_argument &e) {
+        caught = true;
+        if (std::string(e.what()).find(fragment) == std::string::npos) {
+          std::printf("  message mismatch: '%s' (wanted '%s')\n", e.what(),
+                      fragment);
+          CHECK(false);
+        }
+      }
+      CHECK(caught);
+    };
+    checkBad(
+        [](OperatorInventory &b) {
+          b.prescription = OrderingPrescription::SU4Study;
+        },
+        "NNSinglet");
+    checkBad(
+        [](OperatorInventory &b) {
+          b.terms.push_back(
+              baseTerm("nn-common", InventoryKind::NNCommon, "", 0, -10.0));
+          b.terms.back().rangeFm = 2.0;
+        },
+        "NNCommon");
+    checkBad(
+        [](OperatorInventory &b) {
+          b.terms.erase(b.terms.begin() + 10); // shift-3nf
+          b.terms.erase(b.terms.begin() + 2);  // 3nf
+        },
+        "Scalar3NF");
+    checkBad([](OperatorInventory &b) { b.terms.erase(b.terms.begin() + 1); },
+             "NNTriplet");
+    checkBad(
+        [](OperatorInventory &b) {
+          b.terms[0].placement = InventoryPlacement::W1;
+        },
+        "NNSinglet");
+    // 4NF placement remains configurable for PPI-inspired counting.
+    {
+      OperatorInventory moved = ppi;
+      setFourBodyPlacement(moved, InventoryPlacement::H0);
+      applyOrdering(moved);
+      validateInventory(moved);
+      const std::string r = orderingRecord(moved);
+      CHECK(r.find("4nf=H0") != std::string::npos);
+      CHECK(r.find("iterated=3nf(LO),4nf(NLO),nn-lo-singlet(LO),"
+                   "nn-lo-triplet(LO)") != std::string::npos);
+      setFourBodyPlacement(moved, InventoryPlacement::W2);
+      validateInventory(moved);
+      const std::string r2 = orderingRecord(moved);
+      CHECK(r2.find("4nf=W2") != std::string::npos);
+      CHECK(r2.find("iteration=W1+W2") != std::string::npos);
+    }
+  }
+
+  return gausscode_test::finish("TestOperatorInventory");
+}

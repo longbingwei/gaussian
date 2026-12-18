@@ -258,6 +258,24 @@ CTest targets:
   insertion and O1 shift; nested shape trend 2..5 shapes (E0 -5.137711/
   -5.408707/-6.490312/-6.492309, delta r_m 0.013336/0.203121/0.280627/
   0.284474 fm), tolerance 1e-10 and response keep 21/43/87.
+- `TestOperatorInventory` — P6c-2a operator inventory and ordering
+  prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
+  3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
+  R^3 g; separable table vs power-2 Gaussian contact anchor 2.0e-16);
+  SU(4)-study inventory of the R39/R40 table (record
+  `prescription=su4-study; iterated=nn-common(LO);
+  w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); w2=none;
+  4nf=none; iteration=W1-only`) reproduces the triton (E0 -5.137711, E1
+  3.577105, E2 -54.735776 MeV and radii) and alpha (-16.611703/7.177907/
+  -94.336840) regression rows through `sectorSpecFromInventory` (5 groups;
+  equal to the direct two-group spec); validation rejections (missing/
+  duplicate/misplaced NNCommon, double counting, order/channel/provenance,
+  force mismatch); 3NF/4NF H0 record and driver rejection, 4NF placement
+  H0/W1/W2; FittedShift rules and W2 shift mapping; 3P0 and missing-table
+  rejections; explicit W2 placement (e2Direct = E1 of that term, e2Iter
+  loses its quadratic-form share); PPI-inspired ordering/record (independent
+  singlet/triplet, 3NF, shifts, 4NF at W1; equal strengths valid) and
+  driver rejection.
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
@@ -486,7 +504,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 28 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~63 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~8 s, taylor ~1.2 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 29 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestSector, TestSpinTensor, TestTaylor, TestMomentum, TestNNProducer) | ~70 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~8 s, operator-inventory ~1.5 s, taylor ~1.2 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |
