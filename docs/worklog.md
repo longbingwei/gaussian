@@ -1,3 +1,41 @@
+# 2026-12-18: P5-3a spin rank-2 pair tensors and all-M spin-isospin spaces (R31)
+
+- Spin-isospin spaces at arbitrary magnetic labels: `spinIsospinSpace(A,
+  twoS, twoT, twoMS, twoMT)` overload (default highest weight kept;
+  `twoMS`/`twoMT` fields; invalid M rejected).
+- Pair spin rank-2 tensor ([eq:pair-tensor]): `SpinIsospinSpace::
+  pairSpinTensor(pair, a, b)` = (s_i^a s_j^b + s_i^b s_j^a)/2,
+  `pairTensor(pair, c)` = sum_ab w^c_ab T^{ab} with the solid-harmonic
+  weights (five real components), `pairScalar(pair)` = s_i.s_j =
+  sum_a T^{aa}; `applyPairTensor`/`applyPairSpinTensor`/`applyPairScalar`
+  actions on word vectors; cross-sector `spinIsospinPairTensor(bra, ket,
+  pair, c)`; Hermitian complex matrices in the real product basis.
+  `buildExplicitSectorMatrices` gains a (particles, basis, twoS, twoT,
+  orbitalL, twoMS, twoMT) overload.
+- Exact identities derived with MMA (fixed isospin-exchange bug in the
+  script; exact A=3) and cross-checked in numpy: sum_c S_c^2 =
+  (25/(32 pi)) P^{s=1}_{pair}, s_i.s_j = P^{s=1} - 3/4, S_c annihilates
+  the pair singlet; sum_c Z_c(n) S_c = (5/(8 pi))(3 s_i.n s_j.n - s_i.s_j);
+  per-pair strength sum_{c,M'_S} ||...||^2 = 25/(64 pi) for triton
+  S'=3/2 and alpha S'=2, zero in the other channels (rank-2 spin tensor,
+  triangle rule: triton S'=1/2 forbidden, alpha S'=0,1 forbidden), M_S-
+  and M_T-independent, equal for all pairs; the pair-summed internal
+  tensor sum_k S_c^{kj} P^{t=0}_{kj} annihilates the SU(4)-singlet
+  ground state.
+- Tests: `TestSpinTensor` (new, ~0.7 s; 24th default test): all-M
+  spaces (dims, orthonormal bases, invalid M); pair tensor identities
+  (Hermiticity/symmetry/scalar/singlet 1e-16, all-M sum rule 1e-16);
+  cross-sector Hermiticity and same-space consistency; exact pair
+  strengths; all-M L=0/L=2 sector matrices equal the highest-weight ones
+  to 3e-15.
+- Docs: note `eq:pair-tensor` (in `sec:ope-contacts`), label index;
+  solver.md (P5-3a bullets, test 24/24, validation bullet, module-test
+  row), testing.md (`TestSpinTensor`, CTest row 24 tests), open-items
+  (O21, O31, R31), worklog; PDF rebuilt.
+- Validation: default CTest 24/24, heavy, legacy 23/23, check_examples,
+  clang-format, GCC/OpenMP-off build + TestSpinTensor, docs/build_note.sh,
+  git diff --check. Changes left unstaged.
+
 # 2026-12-18: P4a-4 channel-complete NN tables (R30)
 
 - NNTable schema (backward compatible): generic partial-wave blocks

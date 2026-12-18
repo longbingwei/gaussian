@@ -195,6 +195,14 @@ std::vector<double> l2ShapeNormalization(const Basis &basis, int d, int n) {
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
                                                    const Basis &basis, int twoS,
                                                    int twoT, int orbitalL) {
+  return buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL,
+                                     twoS, twoT);
+}
+
+ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
+                                                   const Basis &basis, int twoS,
+                                                   int twoT, int orbitalL,
+                                                   int twoMS, int twoMT) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 3 && A != 4)
     throw std::invalid_argument("explicit sector matrices support A=3,4");
@@ -208,7 +216,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   if (quadratic && (int)basis.directions.size() != n * d)
     throw std::invalid_argument(
         "L=2 explicit sector requires basis directions (global vectors)");
-  const SpinIsospinSpace sp = spinIsospinSpace(A, twoS, twoT);
+  const SpinIsospinSpace sp = spinIsospinSpace(A, twoS, twoT, twoMS, twoMT);
   const int dim = sp.dim;
   const Geometry geo(A);
   const auto &jac = geo.jacobiT();
@@ -782,6 +790,28 @@ std::vector<double> explicitOrbitalTransition(
             out[(size_t)(dimB * ka + a) * cols + (dimK * kb + b)] +=
                 spatial * permBlock[(size_t)a * dimK + b];
       }
+    }
+  }
+  return out;
+}
+
+std::vector<std::complex<double>>
+spinIsospinPairTensor(const SpinIsospinSpace &bra, const SpinIsospinSpace &ket,
+                      int pair, int component) {
+  if (bra.particles != ket.particles)
+    throw std::invalid_argument(
+        "spinIsospinPairTensor: particles do not match");
+  if (bra.wordCount != ket.wordCount)
+    throw std::invalid_argument("spinIsospinPairTensor: word count mismatch");
+  std::vector<std::complex<double>> out((size_t)bra.dim * ket.dim);
+  for (int col = 0; col < ket.dim; ++col) {
+    const std::vector<std::complex<double>> img =
+        ket.applyPairTensor(ket.basis[(size_t)col], pair, component);
+    for (int row = 0; row < bra.dim; ++row) {
+      std::complex<double> sum(0.0, 0.0);
+      for (size_t w = 0; w < img.size(); ++w)
+        sum += bra.basis[(size_t)row][w] * img[w];
+      out[(size_t)row * ket.dim + col] = sum;
     }
   }
   return out;

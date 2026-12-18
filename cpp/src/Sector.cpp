@@ -7,10 +7,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <numeric>
 #include <stdexcept>
 
 #include "gausscode/Angular.h"
+#include "gausscode/Orbital.h"
 
 namespace gausscode {
 
@@ -129,6 +131,93 @@ double dot(const std::vector<double> &a, const std::vector<double> &b) {
   return s;
 }
 
+// Pair (i, j) in Geometry's lexicographic i < j order.
+void pairIndices(int particles, int pair, int &i, int &j, const char *what) {
+  i = -1;
+  j = -1;
+  int index = 0;
+  for (int a = 0; a < particles && i < 0; ++a)
+    for (int b = a + 1; b < particles; ++b, ++index) {
+      if (index == pair) {
+        i = a;
+        j = b;
+        break;
+      }
+    }
+  if (i < 0 || j < 0)
+    throw std::invalid_argument(std::string(what) + ": invalid pair index");
+}
+
+// Apply the spin-1/2 operator s_i^a (a = 0,1,2 for x,y,z) of particle i
+// to a product-basis word vector (length 2^A x 2^A: spin word outer,
+// isospin word inner). Bit 0 of a spin word is m = +1/2.
+std::vector<std::complex<double>> applySpinHalf(const std::vector<double> &v,
+                                                int wordCount, int i, int a) {
+  std::vector<std::complex<double>> out((size_t)wordCount * wordCount);
+  for (int sw = 0; sw < wordCount; ++sw) {
+    const int bit = (sw >> i) & 1;
+    for (int iw = 0; iw < wordCount; ++iw) {
+      const double amp = v[(size_t)sw * wordCount + iw];
+      if (amp == 0.0)
+        continue;
+      const size_t idx = (size_t)sw * wordCount + iw;
+      if (a == 2) {
+        out[idx] += std::complex<double>((bit == 0 ? 0.5 : -0.5) * amp, 0.0);
+      } else {
+        const size_t flipped = (size_t)(sw ^ (1 << i)) * wordCount + iw;
+        if (a == 0)
+          out[flipped] += std::complex<double>(0.5 * amp, 0.0);
+        else
+          // s_y = sigma_y/2: |up> -> (i/2)|down>, |down> -> (-i/2)|up>.
+          out[flipped] +=
+              std::complex<double>(0.0, (bit == 0 ? 0.5 : -0.5) * amp);
+      }
+    }
+  }
+  return out;
+}
+
+std::vector<std::complex<double>>
+applyPairSpinTensorWord(const std::vector<double> &v, int wordCount, int i,
+                        int j, int a, int b) {
+  const auto first = applySpinHalf(v, wordCount, j, b);
+  // Apply s_i^a to the combined vector: convert back through a generic
+  // complex spin action.
+  auto applyComplex = [&](const std::vector<std::complex<double>> &in,
+                          int particle, int comp) {
+    std::vector<std::complex<double>> out((size_t)wordCount * wordCount);
+    for (int sw = 0; sw < wordCount; ++sw) {
+      const int bit = (sw >> particle) & 1;
+      for (int iw = 0; iw < wordCount; ++iw) {
+        const std::complex<double> amp = in[(size_t)sw * wordCount + iw];
+        if (amp == std::complex<double>(0.0, 0.0))
+          continue;
+        const size_t idx = (size_t)sw * wordCount + iw;
+        if (comp == 2) {
+          out[idx] += (bit == 0 ? 0.5 : -0.5) * amp;
+        } else {
+          const size_t flipped =
+              (size_t)(sw ^ (1 << particle)) * wordCount + iw;
+          if (comp == 0)
+            out[flipped] += 0.5 * amp;
+          else
+            out[flipped] +=
+                std::complex<double>(0.0, bit == 0 ? 0.5 : -0.5) * amp;
+        }
+      }
+    }
+    return out;
+  };
+  // s_i^a s_j^b v
+  auto ab = applyComplex(first, i, a);
+  // s_i^b s_j^a v
+  const auto second = applySpinHalf(v, wordCount, j, a);
+  auto ba = applyComplex(second, i, b);
+  for (size_t k = 0; k < ab.size(); ++k)
+    ab[k] = 0.5 * (ab[k] + ba[k]);
+  return ab;
+}
+
 } // namespace
 
 bool validSector(const Sector &sector) {
@@ -167,17 +256,28 @@ std::string sectorLabel(const Sector &sector) {
 }
 
 SpinIsospinSpace spinIsospinSpace(int particles, int twoS, int twoT) {
+  return spinIsospinSpace(particles, twoS, twoT, twoS, twoT);
+}
+
+SpinIsospinSpace spinIsospinSpace(int particles, int twoS, int twoT, int twoMS,
+                                  int twoMT) {
   if (particles < 2 || particles > 4)
     throw std::invalid_argument("spinIsospinSpace supports A=2..4");
-  const auto spins = spinStates(particles, twoS, twoS);
-  const auto isos = spinStates(particles, twoT, twoT);
+  if (std::abs(twoMS) > twoS || std::abs(twoMT) > twoT ||
+      ((twoS - twoMS) % 2) != 0 || ((twoT - twoMT) % 2) != 0)
+    throw std::invalid_argument(
+        "spinIsospinSpace: invalid magnetic quantum numbers");
+  const auto spins = spinStates(particles, twoS, twoMS);
+  const auto isos = spinStates(particles, twoT, twoMT);
   if (spins.empty() || isos.empty())
-    throw std::invalid_argument("no spin-isospin states for this S,T");
+    throw std::invalid_argument("no spin-isospin states for this S,T,M");
   const int wordCount = 1 << particles;
   SpinIsospinSpace space;
   space.particles = particles;
   space.twoS = twoS;
   space.twoT = twoT;
+  space.twoMS = twoMS;
+  space.twoMT = twoMT;
   space.wordCount = wordCount;
   space.dim = (int)(spins.size() * isos.size());
   space.basis.reserve(space.dim);
@@ -258,6 +358,96 @@ SpinIsospinSpace::permutationMatrix(const std::vector<int> &p,
     }
     for (int a = 0; a < dim; ++a)
       out[(size_t)a * dim + b] = sign * dot(basis[a], moved);
+  }
+  return out;
+}
+
+std::vector<std::complex<double>>
+SpinIsospinSpace::applyPairSpinTensor(const std::vector<double> &v, int pair,
+                                      int a, int b) const {
+  if ((int)v.size() != wordCount * wordCount)
+    throw std::invalid_argument("applyPairSpinTensor: vector size mismatch");
+  if (a < 0 || a > 2 || b < 0 || b > 2)
+    throw std::invalid_argument("applyPairSpinTensor: component must be 0..2");
+  int i = -1, j = -1;
+  pairIndices(particles, pair, i, j, "applyPairSpinTensor");
+  return applyPairSpinTensorWord(v, wordCount, i, j, a, b);
+}
+
+std::vector<std::complex<double>>
+SpinIsospinSpace::applyPairTensor(const std::vector<double> &v, int pair,
+                                  int component) const {
+  if (component < 0 || component > 4)
+    throw std::invalid_argument("applyPairTensor: component must be 0..4");
+  const CartesianWeight w = solidHarmonicWeight(component);
+  std::vector<std::complex<double>> out((size_t)wordCount * wordCount);
+  for (int a = 0; a < 3; ++a)
+    for (int b = 0; b < 3; ++b) {
+      if (w[(size_t)(a * 3 + b)] == 0.0)
+        continue;
+      const auto term = applyPairSpinTensor(v, pair, a, b);
+      for (size_t k = 0; k < out.size(); ++k)
+        out[k] += w[(size_t)(a * 3 + b)] * term[k];
+    }
+  return out;
+}
+
+std::vector<std::complex<double>>
+SpinIsospinSpace::applyPairScalar(const std::vector<double> &v,
+                                  int pair) const {
+  if ((int)v.size() != wordCount * wordCount)
+    throw std::invalid_argument("applyPairScalar: vector size mismatch");
+  int i = -1, j = -1;
+  pairIndices(particles, pair, i, j, "applyPairScalar");
+  std::vector<std::complex<double>> out((size_t)wordCount * wordCount);
+  for (int a = 0; a < 3; ++a) {
+    const auto term = applyPairSpinTensorWord(v, wordCount, i, j, a, a);
+    for (size_t k = 0; k < out.size(); ++k)
+      out[k] += term[k];
+  }
+  return out;
+}
+
+std::vector<std::complex<double>>
+SpinIsospinSpace::pairSpinTensor(int pair, int a, int b) const {
+  std::vector<std::complex<double>> out((size_t)dim * dim);
+  for (int col = 0; col < dim; ++col) {
+    const auto img = applyPairSpinTensor(basis[(size_t)col], pair, a, b);
+    for (int row = 0; row < dim; ++row) {
+      std::complex<double> sum(0.0, 0.0);
+      for (size_t w = 0; w < img.size(); ++w)
+        sum += basis[(size_t)row][w] * img[w];
+      out[(size_t)row * dim + col] = sum;
+    }
+  }
+  return out;
+}
+
+std::vector<std::complex<double>>
+SpinIsospinSpace::pairTensor(int pair, int component) const {
+  std::vector<std::complex<double>> out((size_t)dim * dim);
+  for (int col = 0; col < dim; ++col) {
+    const auto img = applyPairTensor(basis[(size_t)col], pair, component);
+    for (int row = 0; row < dim; ++row) {
+      std::complex<double> sum(0.0, 0.0);
+      for (size_t w = 0; w < img.size(); ++w)
+        sum += basis[(size_t)row][w] * img[w];
+      out[(size_t)row * dim + col] = sum;
+    }
+  }
+  return out;
+}
+
+std::vector<std::complex<double>> SpinIsospinSpace::pairScalar(int pair) const {
+  std::vector<std::complex<double>> out((size_t)dim * dim);
+  for (int col = 0; col < dim; ++col) {
+    const auto img = applyPairScalar(basis[(size_t)col], pair);
+    for (int row = 0; row < dim; ++row) {
+      std::complex<double> sum(0.0, 0.0);
+      for (size_t w = 0; w < img.size(); ++w)
+        sum += basis[(size_t)row][w] * img[w];
+      out[(size_t)row * dim + col] = sum;
+    }
   }
   return out;
 }

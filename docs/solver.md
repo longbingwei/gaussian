@@ -150,6 +150,21 @@ NNTable convention ([eq:gaussian-leg-regulator],
   Central` block by block (the R28 code left `central.d3d1` zero and
   subtracted the l=0 singlet from the tensor D3D1 block). `eftOpeTable`
   is now a wrapper for the 1S0 and 3S1–3D1 channels.
+- Spin rank-2 pair tensors (P5-3a, [eq:pair-tensor]):
+  `spinIsospinSpace(A, twoS, twoT, twoMS, twoMT)` builds the explicit
+  spin-isospin basis at arbitrary magnetic labels (spin words outer, bit
+  0 = +1/2); `SpinIsospinSpace::pairTensor`/`pairSpinTensor`/`pairScalar`
+  give the five real solid-harmonic components `S^c` (Hermitian complex
+  matrices), the symmetric Cartesian `T^{ab}` and `s_i.s_j`; the
+  `applyPairTensor`/`applyPairSpinTensor`/`applyPairScalar` actions take
+  word vectors; cross-sector `spinIsospinPairTensor(bra, ket, pair, c)`
+  blocks follow the same convention for arbitrary M. Identities:
+  sum_c S_c^2 = (25/(32 pi)) P^{s=1}, s_i.s_j = P^{s=1} - 3/4, S_c
+  annihilates the pair singlet; per-pair strength 25/(64 pi) for the
+  triton S'=3/2 and alpha S'=2 (zero other channels); the pair sum
+  annihilates the SU(4) singlet. `buildExplicitSectorMatrices` has a
+  (particles, basis, twoS, twoT, orbitalL, twoMS, twoMT) overload; the
+  sector matrices are M-independent.
 - `NNTable` schema (P4a-4): generic blocks `pw:<lp>,<l>,<s>,<j>,<t>`
   in `NNTable::pw` (`PWBlock`), optional `channels` manifest line,
   `NNTable::findBlock(lp,l,s,j,t)` (named S/P members first, `nullptr`
@@ -290,6 +305,7 @@ theory note; the native solver replays their frozen arrays.
 | Pair-level EFT operators (contacts, OPE) | `EftOperators.*` | `TestEftOperators`, `TestNNProducer` |
 | Explicit-sector momentum pair operators (P5-2) | `ExplicitMomentum.*` | `TestExplicitMomentum` |
 | Explicit A=3,4 S,T sectors (L=0/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
+| Pair spin rank-2 tensors / all-M spin-isospin spaces (P5-3a) | `Sector.*`, `ExplicitSpin.*` | `TestSpinTensor` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -299,7 +315,7 @@ theory note; the native solver replays their frozen arrays.
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
 reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 23/23
+the default/heavy a6 scan rows). The default CTest set passes 24/24
 (with fdv2 options) and the heavy label passes; details, fixture
 protocol and test-by-test coverage are in `testing.md`.
 
@@ -377,6 +393,15 @@ protocol and test-by-test coverage are in `testing.md`.
   (0 difference) and compares a fresh power-2 export with the analytic
   projection (1.4e-8); `TestMomentum` covers generic block I/O and
   rejections. Also fixed the P5-1 part split above.
+- P5-3a: spin rank-2 pair tensors and all-M spaces
+  ([eq:pair-tensor]); `TestSpinTensor` (all-M spaces and orthonormality;
+  Hermiticity/Cartesian symmetry/scalar `P^{s=1}-3/4`/singlet
+  annihilation 1e-16; all-M sum rule `25/(32 pi) P^{s=1}` 1e-16;
+  cross-sector Hermiticity and same-space consistency; triton pair
+  strength `25/(64 pi)` for S'=3/2 and zero for S'=1/2 with M_S and M_T
+  independence; alpha `25/(64 pi)` for S'=2 and zero for S'=0,1; pair
+  sum annihilates the singlet; all-M L=0/L=2 sector matrices equal the
+  highest-weight ones to 3e-15).
 - P5-2: many-body L=0 matrix elements in the explicit (S,T) sectors
   (`ExplicitMomentum.h/.cpp`, [eq:sector-momentum],
   [eq:singlet-pair-weights]); `TestExplicitMomentum` (A=2 reduction to

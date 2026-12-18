@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_SECTOR_H
 #define GAUSSCODE_SECTOR_H
 
+#include <complex>
 #include <string>
 #include <vector>
 
@@ -22,19 +23,30 @@ bool validSector(const Sector &sector);
 void validateSector(const Sector &sector);
 std::string sectorLabel(const Sector &sector);
 
-// Explicit spin-isospin basis for fixed total S and T, represented at the
-// highest-weight magnetic labels M_S = S and M_T = T. Bit 0 of a particle
-// word is m = +1/2 (spin up or proton) and bit 1 is m = -1/2 (spin down or
-// neutron). The product basis is ordered |spin> x |isospin> with the spin
-// word as the outer index. A=2..4 is supported in P4b.
+// Explicit spin-isospin basis for fixed total S and T at arbitrary magnetic
+// labels M_S = twoMS/2 and M_T = twoMT/2 (default: the highest weights
+// M_S = S, M_T = T). Bit 0 of a particle word is m = +1/2 (spin up or
+// proton) and bit 1 is m = -1/2 (spin down or neutron). The product basis
+// is ordered |spin> x |isospin> with the spin word as the outer index.
+// A=2..4 is supported in P4b.
 //
 // Pair projectors are built from the pair exchange operator and therefore
 // automatically include the correct pair antisymmetry/symmetry for s,t in
 // {0,1}; permutation matrices use the full signed action when requested.
+// Pair spin rank-2 tensors (P5-3a, CG_FewBody [eq:pair-tensor]) use the
+// spin-1/2 operators s_i^a (a = 0,1,2 for x,y,z), the symmetric Cartesian
+// tensor T^{ab}_{ij} = (s_i^a s_j^b + s_i^b s_j^a)/2 and the five real
+// solid-harmonic combinations S^c_{ij} = sum_ab w^c_{ab} T^{ab}_{ij}
+// with w^c = solidHarmonicWeight(c):
+//   sum_c S^{c2} = (25/(32 pi)) P^{s=1}_{ij}  on the pair (zero on s=0),
+//   sum_c Z_c(n) S^c = (5/(8 pi)) (3 s_i.n s_j.n - s_i.s_j),
+//   s_i.s_j = sum_a T^{aa}_{ij} = (1/4) sigma_i.sigma_j.
 struct SpinIsospinSpace {
   int particles{0};
   int twoS{0};
   int twoT{0};
+  int twoMS{0};
+  int twoMT{0};
   int dim{0};
   int wordCount{0};
   std::vector<std::vector<double>> basis;
@@ -47,9 +59,29 @@ struct SpinIsospinSpace {
   // the permutation parity sign applied when signedAction is true.
   std::vector<double> permutationMatrix(const std::vector<int> &p,
                                         bool signedAction) const;
+
+  // Pair spin tensor actions on a product-basis word vector (length
+  // wordCount^2, spin word outer): symmetric Cartesian T^{ab} (a,b in
+  // {0,1,2}), solid-harmonic S^{c} (component 0..4) and scalar s_i.s_j.
+  // The matrices are complex Hermitian in the real product basis.
+  std::vector<std::complex<double>>
+  applyPairSpinTensor(const std::vector<double> &v, int pair, int a,
+                      int b) const;
+  std::vector<std::complex<double>>
+  applyPairTensor(const std::vector<double> &v, int pair, int component) const;
+  std::vector<std::complex<double>>
+  applyPairScalar(const std::vector<double> &v, int pair) const;
+
+  // Same-space dim x dim matrices (row-major) of T^{ab}, S^{c} and s_i.s_j.
+  std::vector<std::complex<double>> pairSpinTensor(int pair, int a,
+                                                   int b) const;
+  std::vector<std::complex<double>> pairTensor(int pair, int component) const;
+  std::vector<std::complex<double>> pairScalar(int pair) const;
 };
 
 SpinIsospinSpace spinIsospinSpace(int particles, int twoS, int twoT);
+SpinIsospinSpace spinIsospinSpace(int particles, int twoS, int twoT, int twoMS,
+                                  int twoMT);
 
 } // namespace gausscode
 

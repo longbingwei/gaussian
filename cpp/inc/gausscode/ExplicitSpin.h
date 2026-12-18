@@ -2,6 +2,7 @@
 #define GAUSSCODE_EXPLICITSPIN_H
 
 #include <array>
+#include <complex>
 #include <optional>
 #include <vector>
 
@@ -42,6 +43,10 @@ struct ExplicitSectorMatrices {
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
                                                    const Basis &basis, int twoS,
                                                    int twoT, int orbitalL = 0);
+ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
+                                                   const Basis &basis, int twoS,
+                                                   int twoT, int orbitalL,
+                                                   int twoMS, int twoMT);
 
 // Canonical metric map of an explicit sector (overlap only), for the
 // rectangular Blocks transition API of plan sec. 2.
@@ -83,6 +88,15 @@ std::vector<double> spinIsospinPermutation(const SpinIsospinSpace &bra,
                                            const SpinIsospinSpace &ket,
                                            const std::vector<int> &permutation,
                                            bool signedAction);
+
+// Cross-sector pair spin rank-2 tensor (P5-3a, CG_FewBody [eq:pair-tensor]):
+//   <bra_a| S^{c}_{pair} |ket_b>  (bra.dim x ket.dim, complex, row-major)
+// for the five real solid-harmonic components c = 0..4; the pair index is
+// in Geometry's lexicographic order. Valid for arbitrary M_S, M_T sectors
+// of the same A; Hermitian across sectors.
+std::vector<std::complex<double>>
+spinIsospinPairTensor(const SpinIsospinSpace &bra, const SpinIsospinSpace &ket,
+                      int pair, int component);
 
 // Pair-local quadratic transition between an L=0 (bra) and an L=2 (ket)
 // explicit sector (P4b-3c): the inserted operator is

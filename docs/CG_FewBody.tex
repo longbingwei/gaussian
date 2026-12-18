@@ -1107,6 +1107,33 @@ scalar primitives is nonzero and would be wrong: the ${}^3D_1$ projector
 contains an orbital-scalar piece that cancels only against the
 ${}^3D_2$ and ${}^3D_3$ blocks of the complete tensor operator.
 
+For the tensor and $S$--$D$ sources the pair spin tensor enters. With the
+spin-$\tfrac12$ operators $\vc s_i$ of the pair and the five real
+traceless Cartesian weights $w^c$ of the normalized real harmonics
+$Z_c(\hat{\vc n})=w^c_{ab}\hat n_a\hat n_b$
+($\sum_c Z_c(\hat{\vc n})Z_c(\hat{\vc n}')=\tfrac{5}{4\pi}P_2$ and
+$\sum_c w^c\otimes w^c=\tfrac{15}{8\pi}(\tfrac12(\delta\delta+
+\delta\delta)-\tfrac13\delta\delta)$), define
+\begin{equation}
+ T^{ab}_{ij}=\frac12(s_i^a s_j^b+s_i^b s_j^a),\qquad
+ S^{c}_{ij}=\sum_{ab}w^c_{ab}T^{ab}_{ij}.
+ \label{eq:pair-tensor}
+\end{equation}
+They are Hermitian in the real product basis and satisfy
+$\sum_c S^{c\,2}_{ij}=\frac{25}{32\pi}P^{s=1}_{ij}$ (zero on the pair
+singlet), $\sum_c Z_c(\hat{\vc n})S^c_{ij}=\frac{5}{8\pi}
+(3\,\vc s_i\cdot\hat{\vc n}\,\vc s_j\cdot\hat{\vc n}
+-\vc s_i\cdot\vc s_j)$ and
+$\sum_a T^{aa}_{ij}=\vc s_i\cdot\vc s_j=\tfrac14\vc\sigma_i\cdot
+\vc\sigma_j$. On the highest-weight $SU(4)$-singlet triton and alpha
+ground internal states a fixed pair carries the strength
+$\sum_{c,M'_S}\sum_{\alpha'}|
+\langle\alpha',S'M'_S,T,M_T|S^c_{ij}P^{t=0}_{ij}|SM_S,T,M_T\rangle|^2
+=25/(64\pi)$ for $S'=3/2$ (triton) and $S'=2$ (alpha) and zero in the
+other channels; the pair sum $\sum_k S^c_{kj}P^{t=0}_{kj}$ annihilates
+the singlet. The rank-two spin tensor reaches only $S'=S,S\pm1,S\pm2$
+with the triangle rule, so $S'=1/2$ does not couple in the triton.
+
 \subsection{Basis and perturbation theory}
 OPE and these contacts require explicit spin and isospin states and,
 for tensor transitions, an enlarged orbital basis. Schematically,
@@ -1580,6 +1607,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:quadratic-primitive}, \texttt{eq:wick-moment}, \texttt{eq:quadratic-ops}, \texttt{eq:quadratic-cross} & \path{cpp/src/Orbital.cpp}, \path{cpp/src/ExplicitSpin.cpp} \\
  \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts}, \texttt{eq:sd-separable}, \texttt{eq:ope-momentum}, \texttt{eq:ope-partial-waves} & \path{cpp/src/EftOperators.cpp}, \path{cpp/tests/TestEftOperators.cpp} \\
  \texttt{eq:sector-momentum}, \texttt{eq:singlet-pair-weights} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
+ \texttt{eq:pair-tensor} & \path{cpp/src/Sector.cpp}, \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/tests/TestSpinTensor.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1617,6 +1645,8 @@ for \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts},
 \path{cpp/src/ExplicitMomentum.cpp} and
 \path{cpp/tests/TestExplicitMomentum.cpp} for
 \texttt{eq:sector-momentum} and \texttt{eq:singlet-pair-weights},
+\path{cpp/src/Sector.cpp}, \path{cpp/src/ExplicitSpin.cpp} and
+\path{cpp/tests/TestSpinTensor.cpp} for \texttt{eq:pair-tensor},
 \path{cpp/src/Projector.cpp} and
 \path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
 \texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and

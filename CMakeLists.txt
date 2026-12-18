@@ -136,6 +136,7 @@ gausscode_add_test(TestMomentum)
 gausscode_add_test(TestOrbital)
 gausscode_add_test(TestCluster)
 gausscode_add_test(TestSector)
+gausscode_add_test(TestSpinTensor)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
