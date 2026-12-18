@@ -1,3 +1,8 @@
+// Gaussian many-body separable subset projectors (plan sec. 5 P3;
+// CG_FewBody [eq:multi-project], [eq:multi-project-linear],
+// [eq:multi-sep-force], [eq:multi-element]). Provides the small dense SPD
+// algebra (LDL^T) and the reduced spectator-overlap form used by
+// MultiForce.cpp; directElement builds the independent J_* reference form.
 #include "gausscode/Projector.h"
 
 #include <algorithm>
@@ -12,7 +17,8 @@ namespace gausscode {
 namespace {
 
 // LDL^T factorization of a small symmetric positive definite matrix:
-// A = L D L^T with unit lower L; returns det(A) = prod D.
+// A = L D L^T with unit lower L; returns det(A) = prod D. A non-positive
+// pivot means the projected width lost positive definiteness.
 double ldlFactor(const double *A, int n, double *L, double *d) {
   for (int i = 0; i < n * n; ++i)
     L[i] = 0.0;
@@ -36,6 +42,8 @@ double ldlFactor(const double *A, int n, double *L, double *d) {
   return det;
 }
 
+// Solve A x = b from the L D L^T factors: forward substitution y = L^-1 b,
+// diagonal scaling y /= d, then backward substitution x = L^-T y.
 void ldlSolve(const double *L, const double *d, int n, const double *b,
               double *x) {
   double y[16];
@@ -55,7 +63,8 @@ void ldlSolve(const double *L, const double *d, int n, const double *b,
   }
 }
 
-// base^(3r/4) without the generic pow: (base^(3r))^(1/4).
+// base^(3r/4) without the generic pow: (base^(3r))^(1/4). Used to turn the
+// subset amplitude A_B into the reduced prefactor f in [eq:multi-element].
 double quarterPow(double base, int r) {
   double v = 1.0;
   for (int i = 0; i < r; ++i)
@@ -64,15 +73,18 @@ double quarterPow(double base, int r) {
   return std::sqrt(std::sqrt(v));
 }
 
-// x^(3/2) = x sqrt(x).
+// x^(3/2) = x sqrt(x), faster and more accurate than pow for scalar powers.
 double threeHalves(double x) { return x * std::sqrt(x); }
 
-// 1 / (det sqrt(det)) = det^(-3/2).
+// 1 / (det sqrt(det)) = det^(-3/2): the scalar overlap determinant factor
+// of [eq:multi-element].
 double inverseThreeHalves(double det) {
   const double inv = 1.0 / det;
   return inv * std::sqrt(inv);
 }
 
+// Full inverse and determinant of a small SPD matrix by LDL^T solving one
+// unit column at a time; A is row-major symmetric and n <= 8.
 void invertSpd(const double *A, int n, double *inverse, double &det) {
   double L[64], d[8];
   det = ldlFactor(A, n, L, d);
@@ -88,6 +100,9 @@ void invertSpd(const double *A, int n, double *inverse, double &det) {
 
 } // namespace
 
+// Determinant of a small symmetric row-major matrix: explicit 1x1/2x2/3x3
+// closed forms for the hot projector loop and LDL^T for s >= 4. s <= 0 is
+// the empty-spectator convention det = 1.
 double symmetricDeterminant(const double *A, int s) {
   if (s <= 0)
     return 1.0;
@@ -104,6 +119,9 @@ double symmetricDeterminant(const double *A, int s) {
   return ldlFactor(A, s, L, d);
 }
 
+// Solve the symmetric positive definite system A x = b (row-major). Uses
+// closed-form inverse entries for s <= 3 (multi-force hot path) and LDL^T
+// for larger spectator spaces; s <= 0 has an empty solution.
 void solveSymmetric(const double *A, int s, const double *b, double *x) {
   if (s <= 0)
     return;
@@ -138,6 +156,10 @@ void solveSymmetric(const double *A, int s, const double *b, double *x) {
   ldlSolve(L, d, s, b, x);
 }
 
+// Enumerate all C(A,b) subsets in lexicographic order and build per-subset
+// internal/spectator frames: r=b-1 Jacobi directions U spanning the subset
+// motion (Helmert weights applied to J^T) and s=d-r orthonormal spectator
+// directions L from a two-pass Gram-Schmidt complement.
 SubsetFrames subsetFrames(int particles, int bodyRank) {
   if (particles < 2 || particles > 6)
     throw std::invalid_argument("subsetFrames supports A=2..6");
@@ -150,7 +172,7 @@ SubsetFrames subsetFrames(int particles, int bodyRank) {
   const int d = particles - 1, r = bodyRank - 1, s = d - r;
   out.dim = d;
   out.internal = r;
-  // Increasing subsets of {0..A-1} in lexicographic order.
+  // Increasing subsets of {0..A-1} in lexicographic order (next_combination).
   std::vector<int> idx(bodyRank);
   std::iota(idx.begin(), idx.end(), 0);
   while (true) {
@@ -167,7 +189,8 @@ SubsetFrames subsetFrames(int particles, int bodyRank) {
   const int nsubset = (int)out.subsets.size();
   const Geometry geo(particles);
   const auto &jac = geo.jacobiT(); // A rows of d
-  // Rows of helmert(bodyRank): Jacobi weights inside the subset.
+  // Rows of helmert(bodyRank): Jacobi weights inside the subset. Row m has
+  // 1/sqrt(m(m+2)) in columns 0..m and -(m+1)*scl in column m+1.
   std::vector<double> helmert((size_t)r * bodyRank, 0.0);
   for (int m = 0; m < r; ++m) {
     const double scl = 1.0 / std::sqrt((double)(m + 1) * (double)(m + 2));
@@ -187,7 +210,8 @@ SubsetFrames subsetFrames(int particles, int bodyRank) {
                  jac[(size_t)out.subsets[ss][p] * d + a];
         U[a * r + m] = sum;
       }
-    // Spectator frame L: Gram-Schmidt complement of U in R^d.
+    // Spectator frame L: two-pass Gram-Schmidt complement of U in R^d,
+    // skipping coordinate directions already in the span (norm guard).
     double *L = &out.L[(size_t)ss * d * s];
     int col = 0;
     for (int e = 0; e < d && col < s; ++e) {
@@ -225,6 +249,14 @@ SubsetFrames subsetFrames(int particles, int bodyRank) {
   return out;
 }
 
+// One-primitive Gaussian projection onto subset frame U (CG_FewBody
+// [eq:multi-project]): with D = I - U U^T, M_B = kappa I_r + U^T B U and
+// W_B = D B U,
+//   B' = D B D + kappa U U^T - W_B M_B^-1 W_B^T,
+//   v' = D v - W_B M_B^-1 U^T v,
+//   A_B = ((2 kappa)^r / det M_B)^(3/2).
+// L and s only describe the spectator split; the reduced data is computed in
+// reduceSubset from B', v' and L.
 ProjectedSubset projectSubset(const double *B, const double *v, int d,
                               const double *U, const double *L, int r,
                               double kappa) {
@@ -233,7 +265,7 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
   ProjectedSubset out;
   out.internal = r;
   const int s = d - r;
-  // BU = B U (d x r), UtBU = U^T B U (r x r).
+  // Cache BU = B U and UtBU = U^T B U; M_B = UtBU + kappa I.
   double BU[25], UtBU[9];
   for (int a = 0; a < d; ++a)
     for (int m = 0; m < r; ++m) {
@@ -256,11 +288,12 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
   double Minv[9];
   double detM = 1.0;
   invertSpd(M, r, Minv, detM);
+  // Amplitude A_B = ((2 kappa)^r / det M_B)^(3/2).
   double twoKappaPower = 1.0;
   for (int i = 0; i < r; ++i)
     twoKappaPower *= 2.0 * kappa;
   out.amplitude = threeHalves(twoKappaPower / detM);
-  // W = D B U = BU - U UtBU (d x r).
+  // W = D B U = BU - U UtBU (d x r); D = I - U U^T.
   double W[25];
   for (int a = 0; a < d; ++a)
     for (int m = 0; m < r; ++m) {
@@ -269,7 +302,7 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
         sum -= U[a * r + n] * UtBU[n * r + m];
       W[a * r + m] = sum;
     }
-  // DBD = B - U U^T B - W U^T.
+  // DBD = D B D = B - U U^T B - W U^T (symmetrized product).
   double DBD[25];
   for (int a = 0; a < d; ++a)
     for (int x = 0; x < d; ++x) {
@@ -284,6 +317,7 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
         sum -= W[a * r + m] * U[x * r + m];
       DBD[a * d + x] = sum;
     }
+  // B' = D B D + kappa U U^T - W M_B^-1 W^T.
   out.width.assign((size_t)d * d, 0.0);
   for (int a = 0; a < d; ++a)
     for (int x = 0; x < d; ++x) {
@@ -295,6 +329,8 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
           sum -= W[a * r + m] * Minv[m * r + n] * W[x * r + n];
       out.width[(size_t)a * d + x] = sum;
     }
+  // v' = D v - W M_B^-1 U^T v; the linear direction is projected by the
+  // same inverse appearing in B'.
   out.direction.assign(d, 0.0);
   double Utv[3] = {}, MinvUtv[3] = {};
   for (int m = 0; m < r; ++m) {
@@ -322,6 +358,9 @@ ProjectedSubset projectSubset(const double *B, const double *v, int d,
   return out;
 }
 
+// Reduced overlap data of one projected subset in the convention of
+// CG_FewBody [eq:multi-element]: S = L^T B' L, w = L^T v',
+// f = A_B/(2 kappa)^(3r/4). The spectator dimension is s=d-r.
 ReducedSubset reduceSubset(const ProjectedSubset &p, int d, const double *L,
                            int r, double kappa) {
   const int s = d - r;
@@ -329,6 +368,7 @@ ReducedSubset reduceSubset(const ProjectedSubset &p, int d, const double *L,
   out.S.assign((size_t)s * s, 0.0);
   out.w.assign(s, 0.0);
   out.f = p.amplitude / quarterPow(2.0 * kappa, r);
+  // BL = B' L (d x s), then S = L^T (B' L); w = L^T v'.
   std::vector<double> BL((size_t)d * s, 0.0);
   for (int a = 0; a < d; ++a)
     for (int c = 0; c < s; ++c) {
@@ -353,6 +393,10 @@ ReducedSubset reduceSubset(const ProjectedSubset &p, int d, const double *L,
   return out;
 }
 
+// Scalar and linear elements of one subset between two reduced subsets:
+// scalar = f_k f_l det(S_k+S_l)^(-3/2) and linear = scalar * w_k^T
+// (S_k+S_l)^-1 w_l ([eq:multi-element], [eq:multi-project-linear]); both are
+// zero-safeguarded for the empty spectator space s=0.
 SubsetElement reducedElement(const ReducedSubset &k, const ReducedSubset &l,
                              int spectatorDim, bool withLinear) {
   SubsetElement out;
@@ -375,6 +419,8 @@ SubsetElement reducedElement(const ReducedSubset &k, const ReducedSubset &l,
   return out;
 }
 
+// Project and reduce one primitive for a given subset (convenience wrapper
+// used by MultiForce.cpp and the element helpers below).
 ReducedSubset reducePrimitive(const double *B, const double *v, int d,
                               const SubsetFrames &frames, int subset,
                               double kappa) {
@@ -385,6 +431,8 @@ ReducedSubset reducePrimitive(const double *B, const double *v, int d,
   return reduceSubset(p, d, L, r, kappa);
 }
 
+// Reduced-form element for one subset obtained by reducing both primitives
+// and contracting their spectator data.
 SubsetElement subsetElement(const double *Bk, const double *vk,
                             const double *Bl, const double *vl, int d,
                             const SubsetFrames &frames, int subset,
@@ -394,6 +442,10 @@ SubsetElement subsetElement(const double *Bk, const double *vk,
   return reducedElement(k, l, d - frames.internal, withLinear);
 }
 
+// Independent reference element for one subset: form the combined
+// Gaussian integral in the orthogonal frame [U | L] directly as a single
+// determinant (the J_* form), without the reduced overlap formulas. Used by
+// TestProjector to validate reducedElement at finite spectator size.
 SubsetElement directElement(const double *Bk, const double *vk,
                             const double *Bl, const double *vl, int d,
                             const SubsetFrames &frames, int subset,
@@ -401,7 +453,8 @@ SubsetElement directElement(const double *Bk, const double *vk,
   const int r = frames.internal, s = d - r;
   const double *U = &frames.U[((size_t)subset * d) * r];
   const double *L = &frames.L[((size_t)subset * d) * s];
-  // Orthogonal frame W = [U | L] (d x d).
+  // Orthogonal frame W = [U | L] (d x d): frame widths have internal
+  // blocks D_k, D_l, cross blocks F_k, F_l and spectator block G_k + G_l.
   double Wm[25] = {};
   for (int a = 0; a < d; ++a)
     for (int m = 0; m < r; ++m)
@@ -433,6 +486,8 @@ SubsetElement directElement(const double *Bk, const double *vk,
   double Dl[9] = {}, Fl[16] = {}, Gl[16] = {};
   frameWidth(Bk, Dk, Fk, Gk);
   frameWidth(Bl, Dl, Fl, Gl);
+  // Combined block matrix: (D_k+kappa I), (D_l+kappa I), F blocks and
+  // G_k+G_l; its determinant gives the projected overlap.
   const int n = 2 * r + s;
   double J[64] = {};
   auto at = [&](int i, int j) -> double & { return J[i * n + j]; };
@@ -451,6 +506,8 @@ SubsetElement directElement(const double *Bk, const double *vk,
   for (int c = 0; c < s; ++c)
     for (int e = 0; e < s; ++e)
       at(2 * r + c, 2 * r + e) = Gk[c * s + e] + Gl[c * s + e];
+  // Scalar part: ((2 kappa)^r / det J)^(3/2); linear part embeds both v's
+  // in the 2r+s frame and contracts one solve of J.
   const double detJ = symmetricDeterminant(J, n);
   SubsetElement out;
   double twoKappaPower = 1.0;
@@ -483,6 +540,8 @@ SubsetElement directElement(const double *Bk, const double *vk,
   return out;
 }
 
+// Sum the subset element over every b-particle subset (the full many-body
+// projector element before the spatial projection weights are applied).
 SubsetElement multiElement(int particles, int bodyRank, double kappa,
                            const double *Bk, const double *vk, const double *Bl,
                            const double *vl, int d, bool withLinear) {

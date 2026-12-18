@@ -44,6 +44,8 @@
 
 namespace {
 
+// Shortest round-trip number formatting for the table text; integral finite
+// values get ".0" like the other gausscode table writers.
 std::string formatNumber(double value) {
   char buf[64];
   const auto res = std::to_chars(buf, buf + sizeof buf, value);
@@ -55,6 +57,7 @@ std::string formatNumber(double value) {
   return s;
 }
 
+// Trim whitespace around job-file keys/values in command-line overrides.
 std::string trim(const std::string &s) {
   size_t b = 0, e = s.size();
   while (b < e && std::isspace(static_cast<unsigned char>(s[b])))
@@ -64,6 +67,8 @@ std::string trim(const std::string &s) {
   return s.substr(b, e - b);
 }
 
+// Build the fdv2 job: the preset becomes "potential", then each trailing
+// key=value token is applied in order (last wins, matching fdv2 JobFile).
 nn2b::JobFile makeJob(const std::string &preset, int argc, char **argv,
                       int first) {
   nn2b::JobFile job;
@@ -79,12 +84,18 @@ nn2b::JobFile makeJob(const std::string &preset, int argc, char **argv,
   return job;
 }
 
+// Converted Y-projected table blocks, row-major (bra momentum i, ket j).
 struct Blocks {
   int np{0};
   std::vector<double> s1s0, s3s1, sd, ds, d3d1;
 };
 
-// Evaluate the converted table blocks on the mesh (momenta in MeV).
+// Evaluate the converted table blocks on the mesh (momenta in MeV). The
+// fdv2 3S1-3D1 channel stores components (3S1, 3D1): V[0][0]=3S1 S-S,
+// V[0][1]=S-D, V[1][0]=D-S, V[1][1]=D-D; 1S0 is the single l=0 component.
+// CG_FewBody [eq:nn2b-adapter]: V_Y = (2 pi)^3/m_N * V_nn2b, with the
+// regulator already included per leg by the fdv2 preset. No grid weights or
+// 2^(3/4) leg factors are applied here; those belong to Momentum.cpp.
 Blocks evaluate(const std::string &preset, int order,
                 const std::vector<double> &rho, int argc, char **argv,
                 int first, nn2b::PhysConst *pcOut, std::string *potName) {
@@ -97,6 +108,8 @@ Blocks evaluate(const std::string &preset, int order,
   const nn2b::TwoBodyChannel ch3s1 = nn2b::parseChannelList("3S1").at(0);
   const auto pot1 = nn2b::makePot<double>(inst, pc, ch1s0);
   const auto pot3 = nn2b::makePot<double>(inst, pc, ch3s1);
+  // Unit conversion at the adapter boundary (CG_FewBody [eq:nn2b-adapter]);
+  // momenta passed to fdv2 stay in MeV and are converted to fm^-1 on output.
   const double conv = std::pow(2.0 * M_PI, 3) / pc.massN;
   const int np = (int)rho.size();
   Blocks b;
@@ -117,6 +130,8 @@ Blocks evaluate(const std::string &preset, int order,
   return b;
 }
 
+// Emit one "block <token>" section: np lines of np shortest-round-trip
+// numbers. The concatenated body is what the table SHA-256 covers.
 void appendBlock(std::ostringstream &body, const char *token,
                  const std::vector<double> &block, int np) {
   body << "block " << token << "\n";
@@ -132,6 +147,9 @@ void appendBlock(std::ostringstream &body, const char *token,
 
 } // namespace
 
+// CLI: either --eval prints the converted blocks at one pair of momenta
+// (used by TestNNProducer's withheld interpolation check), or the table mode
+// builds the gl_tail mesh, exports units/manifest and writes the text table.
 int main(int argc, char **argv) {
   try {
     if (argc >= 2 && std::string(argv[1]) == "--eval") {
@@ -146,6 +164,7 @@ int main(int argc, char **argv) {
       const double p = std::atof(argv[5]);
       nn2b::PhysConst pc;
       std::string potName;
+      // Two-point mesh returns the single off-diagonal entry [0][1] = fp(pp,p).
       const Blocks b =
           evaluate(preset, order, {pp, p}, argc, argv, 6, &pc, &potName);
       std::printf("preset %s\n", potName.c_str());
@@ -172,6 +191,8 @@ int main(int argc, char **argv) {
     const std::string outPath = argv[6];
     if (order < 0 || !(lambdaMesh > 0.0) || n < 1 || nTail < 1)
       throw std::invalid_argument("invalid order or mesh arguments");
+    // Same mesh construction as the adapter: Gauss-Legendre on
+    // [0, lambdaMesh] plus a tangent tail, both momenta and weights in MeV.
     std::vector<double> rho, wMeV;
     nn2b::glTailMesh(n, nTail, lambdaMesh, rho, wMeV);
     nn2b::PhysConst pc;
@@ -179,6 +200,8 @@ int main(int argc, char **argv) {
     const Blocks b = evaluate(preset, order, rho, argc, argv, 7, &pc, &potName);
     const int np = b.np;
     const double hbarC = pc.hbarC;
+    // Table units: p_fm = p_MeV/hbarC, w_fm = w_MeV/hbarC (weights integrate
+    // dp, so they carry the same 1/hbarC factor).
     std::vector<double> pFm((size_t)np), wFm((size_t)np);
     for (int i = 0; i < np; ++i) {
       pFm[i] = rho[i] / hbarC;
@@ -191,6 +214,8 @@ int main(int argc, char **argv) {
     appendBlock(body, "DS", b.ds, np);
     appendBlock(body, "D3D1", b.d3d1, np);
     const std::string bodyText = body.str();
+    // Provenance: fdv2 commit (with +dirty) and hash of sorted nn2b/inc/*.h
+    // supplied by CMake; the job's regulator is recorded for the manifest.
     const std::string producer = std::string("fdv2@") + GAUSSCODE_FDV2_COMMIT +
                                  ";headers=" + GAUSSCODE_FDV2_HEADER_HASH;
     const std::string job =
@@ -214,6 +239,8 @@ int main(int argc, char **argv) {
     out << "\nw";
     for (int i = 0; i < np; ++i)
       out << " " << formatNumber(wFm[i]);
+    // Hash covers only the block body; readNNTable recomputes it after
+    // parsing the header and rejects truncated or tampered bodies.
     out << "\nsha256 " << gausscode::sha256Hex(bodyText) << "\n";
     out << bodyText;
     if (!out)

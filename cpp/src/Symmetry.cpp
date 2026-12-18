@@ -1,3 +1,7 @@
+// Spatial permutation projectors and ket-permutation lists for the SU(4)
+// path (CG_FewBody [eq:alpha-basis-function], [eq:permutation-action],
+// [eq:projector-41], [eq:projector-42], [eq:pair-incidence],
+// [eq:valence-exchange]).
 #include "gausscode/Symmetry.h"
 
 #include <algorithm>
@@ -9,6 +13,8 @@ namespace gausscode {
 
 namespace {
 
+// Every shape keeps all A! permutations in lexicographic order (identity
+// first); entries are flat indices j*np + p with the projector weights.
 KetLists fullKetLists(const SpatialWeights &sw, int shapes) {
   const int np = (int)sw.labels.size();
   KetLists k;
@@ -24,6 +30,7 @@ KetLists fullKetLists(const SpatialWeights &sw, int shapes) {
   return k;
 }
 
+// Base-6 encoding of an A=6 permutation (values 0..5) for O(1) lookup.
 int permutationCode(const int *perm) {
   int code = 0;
   for (int i = 0; i < 6; ++i)
@@ -31,9 +38,10 @@ int permutationCode(const int *perm) {
   return code;
 }
 
-// Valence-exchange data of A=6: the exchange transform
-// transforms[tau] for tau=(5 6) and the transversal (preimages of 4
-// before 5, identity first).
+// Valence-exchange data of A=6: the exchange transform transforms[tau] for
+// tau=(5 6) and the transversal of stored permutation pairs: reps have the
+// preimage of particle 4 before the preimage of particle 5 (identity first),
+// partners are tau composed on the left. See [eq:valence-exchange].
 struct ExchangeData {
   const SpatialWeights *sw{nullptr};
   std::vector<double> transforms;
@@ -42,6 +50,8 @@ struct ExchangeData {
   std::vector<int> partners;
 };
 
+// Build the exchange transform E, the transversal reps and their tau
+// partners; index maps permutation codes back to label-list positions.
 ExchangeData exchangeData(const SpatialWeights &sw) {
   const int np = (int)sw.labels.size();
   const int d = 5;
@@ -71,7 +81,9 @@ ExchangeData exchangeData(const SpatialWeights &sw) {
   return ex;
 }
 
-// Whether E B E^T = B within 1e-12 max|B| ([eq:valence-exchange]).
+// Whether E B E^T = B within 1e-12 max|B| ([eq:valence-exchange]); such a
+// shape needs only one representative per {p, tau p} pair because the
+// exchange cancels in the ket sum with combined weights.
 bool invariantWidth(const double *B, const double *E, int d) {
   double scale = 0.0;
   for (int a = 0; a < d * d; ++a)
@@ -98,6 +110,7 @@ bool invariantWidth(const double *B, const double *E, int d) {
   return true;
 }
 
+// Validate the width array size before indexing it for A=6 exchange checks.
 void requireShapeWidths(int shapes, const std::vector<double> &widths, int d,
                         const char *who) {
   if (shapes < 1 || (int)widths.size() != shapes * d * d)
@@ -106,6 +119,8 @@ void requireShapeWidths(int shapes, const std::vector<double> &widths, int d,
 
 } // namespace
 
+// Lexicographic labels and projector weights: 1/A! for A=2..4 (full
+// symmetrizer), [41] weights at A=5 and [42] pair-incidence weights at A=6.
 SpatialWeights spatialWeights(int particles) {
   if (particles < 2 || particles > 6)
     throw std::invalid_argument("The spatial solver supports A=2,3,4,5,6");
@@ -121,11 +136,12 @@ SpatialWeights spatialWeights(int particles) {
     const auto &label = out.labels[p];
     if (particles == 5) {
       // CG_FewBody [eq:projector-41]: S4 - S5 selects [41] from the space
-      // symmetric on the alpha core.
+      // symmetric on the alpha core; label[4]==4 means particle 5 is fixed.
       out.weights[p] = (5.0 * (label[4] == 4 ? 1.0 : 0.0) - 1.0) / np;
     } else if (particles == 6) {
-      // CG_FewBody [eq:projector-42], [eq:pair-incidence]: the overlap
-      // |b0 cap p(b0)| of the valence pair b0 = {4,5} selects the weights
+      // CG_FewBody [eq:projector-42], [eq:pair-incidence]: the overlap of
+      // the valence pair {4,5} with its image after the permutation selects
+      // the three weights
       // (1.5, -2.25, 9)/6!.
       const int overlap = (label[4] >= 4 ? 1 : 0) + (label[5] >= 4 ? 1 : 0);
       static const double kPairWeight[3] = {1.5, -2.25, 9.0};
@@ -137,6 +153,8 @@ SpatialWeights spatialWeights(int particles) {
   return out;
 }
 
+// Row-major nperm x d x d transforms J^T P_p J ([eq:permutation-action]);
+// the convention matches the legacy symmetry.spatial_permutations output.
 std::vector<double>
 permutationTransforms(const Geometry &geo,
                       const std::vector<std::vector<int>> &labels) {
@@ -154,6 +172,9 @@ permutationTransforms(const Geometry &geo,
   return out;
 }
 
+// Count ket entries without materializing the lists (memory estimator):
+// A=2..5 store shapes*A!; A=6 reduces only shapes invariant under E, else
+// falls back to full lists.
 int ketEntryCount(int particles, int shapes,
                   const std::vector<double> &widths) {
   const SpatialWeights sw = spatialWeights(particles);
@@ -177,6 +198,9 @@ int ketEntryCount(int particles, int shapes,
   return any ? entries : shapes * np;
 }
 
+// Build stored ket lists for the kernel. At A=6 shapes invariant under the
+// valence exchange tau=(5 6) keep one representative of each pair with the
+// combined weight w_p + w_{tau p}; other shapes keep all A! permutations.
 KetLists ketLists(int particles, int shapes,
                   const std::vector<double> &widths) {
   const SpatialWeights sw = spatialWeights(particles);
@@ -194,6 +218,7 @@ KetLists ketLists(int particles, int shapes,
   }
   if (!any)
     return fullKetLists(sw, shapes);
+  // Precompute the pairwise combined weights for invariant shapes.
   const size_t nreps = ex.reps.size();
   std::vector<double> repWeights(nreps);
   for (size_t r = 0; r < nreps; ++r)

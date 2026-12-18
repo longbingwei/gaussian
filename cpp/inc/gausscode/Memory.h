@@ -14,7 +14,11 @@ namespace gausscode {
 std::size_t checkedProduct3(std::size_t a, std::size_t b, std::size_t c,
                             const char *what);
 
-// Predicted peak memory of a dense solve in bytes, by allocation class.
+// Predicted peak memory of a solve in bytes, broken down by allocation class
+// (plan sec. 4 P2). The classes cover the rotated/compact ket buffers, the
+// kernel's projected spectators, raw and typed 8-slot outputs, primitive and
+// canonical operators (including C and the Ritz Hamiltonian), and LAPACK
+// workspace. The estimate is conservative and allocation-free.
 struct MemoryEstimate {
   std::size_t basisBytes{0};     // rotated / compact ket buffers
   std::size_t kernelBytes{0};    // projected spectator array of the kernel
@@ -42,7 +46,8 @@ std::size_t physicalMemoryBytes();
 std::size_t defaultMemoryLimitBytes();
 
 // Throws std::runtime_error with the estimate breakdown when it exceeds
-// limitBytes (0 disables the check).
+// limitBytes (0 disables the check). The CLI preflight runs this before any
+// large allocation; the estimate is informational and does not reserve memory.
 void enforceMemoryBudget(const MemoryEstimate &estimate,
                          std::size_t limitBytes);
 

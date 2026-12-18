@@ -15,6 +15,9 @@
 // normalized primitives (spin-local path) multiply by det(2B')^(3/4)
 // det(2B)^(3/4). The pair partial-wave projection of a diagonal component
 // l is norm exp(-a p'^2 - b p^2) 4 pi i_l(c p' p).
+// This file provides the radial grid, scaled Bessel functions, spectral
+// kernel, manufactured tables, text table I/O (with SHA-256) and the SU(4)
+// pair/scalar contractions used by Solver.cpp and TestMomentum.
 #include "gausscode/Momentum.h"
 
 #include <algorithm>
@@ -37,9 +40,12 @@ namespace gausscode {
 
 namespace {
 
+// pi to double precision (avoids relying on M_PI portability).
 constexpr double kPi = 3.14159265358979323846;
 
 // --- Gauss-Legendre on [-1, 1] (ascending nodes, weights) ----------------
+// Newton iteration from the Chebyshev-like initial guess; the recurrence
+// computes P_n and its derivative. Nodes are stored in ascending order.
 void gaussLegendre(int n, std::vector<double> &x, std::vector<double> &w) {
   if (n < 1)
     throw std::invalid_argument("gaussLegendre needs n >= 1");
@@ -69,6 +75,8 @@ void gaussLegendre(int n, std::vector<double> &x, std::vector<double> &w) {
 }
 
 // Cholesky inverse and determinant of an SPD d x d matrix (row-major).
+// The lower factor L (A = L L^T) gives det = prod L_ii^2; its inverse is
+// built explicitly by triangular inversion and A^-1 = L^-T L^-1.
 double invertSpd(const double *A, int d, double *inv) {
   if (d < 1 || d > 5)
     throw std::invalid_argument("invertSpd: dimension out of range");
@@ -110,7 +118,8 @@ double invertSpd(const double *A, int d, double *inv) {
   return det;
 }
 
-// Series i_l(x) for moderate x (all terms positive), scaled by exp(-x).
+// Series i_l(x) for moderate x (all terms positive), scaled by exp(-x) to
+// avoid overflow; the series is summed until the term drops below 1e-18.
 double scaledSeries(int l, double x) {
   double term = 1.0;
   double sum = 1.0;
@@ -133,6 +142,10 @@ double scaledSeries(int l, double x) {
 
 } // namespace
 
+// Radial grid on [0, inf): n Gauss-Legendre nodes on [0, lambda] followed
+// by nTail nodes on the tangent tail rho = lambda + lambda tan(pi u/2).
+// Nodes are in fm^-1 and weights integrate dp; the change of variables gives
+// drho/du = lambda (pi/2) sec^2(theta), u = 2x-1 maps GL [-1,1] to [0,1].
 RadialGrid glTailGrid(int n, int nTail, double lambda) {
   if (n < 1 || nTail < 1 || !(lambda > 0.0))
     throw std::invalid_argument(
@@ -162,6 +175,10 @@ RadialGrid glTailGrid(int n, int nTail, double lambda) {
   return grid;
 }
 
+// s_l(x) = exp(-|x|) i_l(x). Three regimes: x=0 limits, positive series for
+// x < 1 or x <= l+3, and closed forms for i_0/i_1 plus upward recurrence for
+// x > l+3 (stable because a > l). Parity i_l(-x) = (-1)^l i_l(x) is applied
+// at the end.
 double scaledModifiedSphericalBessel(int l, double x) {
   if (l < 0)
     throw std::invalid_argument("modifiedSphericalBessel: l must be >= 0");
@@ -197,10 +214,15 @@ double scaledModifiedSphericalBessel(int l, double x) {
   return s;
 }
 
+// Unscaled i_l(x) (may overflow for large arguments; the kernel uses the
+// scaled form).
 double modifiedSphericalBessel(int l, double x) {
   return std::exp(std::fabs(x)) * scaledModifiedSphericalBessel(l, x);
 }
 
+// Angular projection kernel int dOmega' dOmega Y_lm Y*_lm exp(c p'.p) /
+// (unit-normalized Y) = 4 pi i_l(c p' p). Evaluated as 4 pi exp(x) s_l(x)
+// so the scaled Bessel series handles large x; sign follows (-1)^l for c<0.
 double angularFactor(int l, double c, double pp, double p) {
   const double x = std::fabs(c) * pp * p;
   double s = scaledModifiedSphericalBessel(l, x);
@@ -210,12 +232,21 @@ double angularFactor(int l, double c, double pp, double p) {
   return 4.0 * kPi * std::exp(x) * s;
 }
 
+// Spectral kernel of two primitives after eliminating the d-1 spectator
+// momenta in the pair frame (last frame row is n_ij). The blocks of
+// Q B^-1 Q^T are (C~, b~, a~); N = C~' + C~ gives the reduced coefficients
+// a = a' - b'^T N^-1 b', b = a - b^T N^-1 b, c = 2 b'^T N^-1 b and the
+// norm (2^(3/2) (2 pi)^(-3/2)) (det B' det B det N)^(-3/2).
+// normalized=true multiplies by det(2B')^(3/4) det(2B)^(3/4) for the
+// spin-local normalized-primitive convention.
 SpectralKernel pairSpectralKernel(const double *Bbra, const double *Bket,
                                   int dim, const double *frame,
                                   bool normalized) {
   if (dim < 1 || dim > 5)
     throw std::invalid_argument("pairSpectralKernel: dimension out of range");
   const int d = dim;
+  // Invert both width matrices; the inverse blocks are contracted with the
+  // pair frame below.
   double invBra[25], invKet[25];
   const double detBra = invertSpd(Bbra, d, invBra);
   const double detKet = invertSpd(Bket, d, invKet);
@@ -223,6 +254,8 @@ SpectralKernel pairSpectralKernel(const double *Bbra, const double *Bket,
   // [eq:spectral-kernel] forms N = C' + C and eliminates the spectators.
   double ctBra[25] = {}, bBra[5] = {}, aBra = 0.0;
   double ctKet[25] = {}, bKet[5] = {}, aKet = 0.0;
+  // Project inv onto the pair frame: Q = F B^-1 F^T; extract the last
+  // diagonal (pair), last column (b~) and spectator block (C~).
   auto blocks = [&](const double *inv, double *ct, double *bt, double *at) {
     double q[25];
     for (int a = 0; a < d; ++a)
@@ -246,11 +279,15 @@ SpectralKernel pairSpectralKernel(const double *Bbra, const double *Bket,
   SpectralKernel k;
   const double base = std::pow(2.0, 1.5) * std::pow(2.0 * kPi, -1.5);
   if (d == 1) {
+    // d=1 has no spectators: the two primitives share only the pair
+    // momentum, so c=0 and the norm is the product of determinant factors.
     k.a = aBra;
     k.b = aKet;
     k.c = 0.0;
     k.norm = base * std::pow(detBra * detKet, -1.5);
   } else {
+    // m=d-1 spectators: N = C~' + C~ is SPD; N^-1 supplies all three
+    // quadratic contractions. detB', detB and detN enter the norm.
     const int m = d - 1;
     double N[25], Nt[25];
     for (int a = 0; a < m; ++a)
@@ -269,12 +306,16 @@ SpectralKernel pairSpectralKernel(const double *Bbra, const double *Bket,
     k.c = 2.0 * quad(bBra, bKet);
     k.norm = base * std::pow(detBra * detKet * detN, -1.5);
   }
+  // Normalized primitives (spin-local): det(2B)^(3/4) per side, since
+  // 2^d det B = det(2B).
   if (normalized)
     k.norm *= std::pow(std::pow(2.0, d) * detBra, 0.75) *
               std::pow(std::pow(2.0, d) * detKet, 0.75);
   return k;
 }
 
+// Convenience overload: look up the pair frame from Geometry for pair index
+// (lexicographic order) and forward to the frame-based kernel.
 SpectralKernel pairSpectralKernel(const double *Bbra, const double *Bket,
                                   int particles, int pair, bool normalized) {
   const Geometry geo(particles);
@@ -287,6 +328,8 @@ SpectralKernel pairSpectralKernel(const double *Bbra, const double *Bket,
 }
 
 // CG_FewBody [eq:spectral-angular]: norm exp(-a p'^2 - b p^2) 4 pi i_l.
+// Written as norm * 4 pi exp(-a pp^2 - b p^2 + |c| pp p) * s_l(|c| pp p)
+// with the sign (-1)^l for negative c, avoiding overflow when c pp p is large.
 double spectralKernelValue(const SpectralKernel &k, int l, double pp,
                            double p) {
   const double x = std::fabs(k.c) * pp * p;
@@ -299,6 +342,9 @@ double spectralKernelValue(const SpectralKernel &k, int l, double pp,
 
 namespace {
 
+// Manufactured separable S-wave form factor of CG_FewBody
+// [eq:separable-force]: u_0(p) = sqrt(4 pi) (2/(pi Lambda^2))^(3/4)
+// exp(-p^2/Lambda^2) with Lambda = 2/R (normalized in the p^2 dp measure).
 double u0(double p, double lambda) {
   const double lam2 = lambda * lambda;
   return std::sqrt(4.0 * kPi) * std::pow(2.0 / (kPi * lam2), 0.75) *
@@ -307,6 +353,9 @@ double u0(double p, double lambda) {
 
 } // namespace
 
+// Manufactured separable table V(p',p) = g u_0(p') u_0(p) on the grid;
+// used by TestMomentum to reproduce the position-space separable pair kernel.
+// The 1S0 and 3S1 S-S blocks are identical and scalar[0] mirrors them.
 NNTable separableTable(const RadialGrid &grid, double gMev, double rangeFm) {
   const int np = (int)grid.p.size();
   if (np < 1 || (int)grid.w.size() != np)
@@ -327,6 +376,11 @@ NNTable separableTable(const RadialGrid &grid, double gMev, double rangeFm) {
   return table;
 }
 
+// Manufactured local Gaussian table for g exp(-r^2/R^2): Y-projected
+// diagonal blocks of all partial waves 0..lmax,
+//   scalar[l] = pref exp(-(p'-p)^2/Lambda^2) s_l(2 p' p/Lambda^2),
+// with Lambda=2/R and pref = g pi^(3/2) R^3/(2 pi^2); l=0 blocks mirror
+// 3S1/1S0. Evaluated in scaled form to avoid overflow on tail nodes.
 NNTable localGaussianTable(const RadialGrid &grid, double gMev, double rangeFm,
                            int lmax) {
   const int np = (int)grid.p.size();
@@ -380,6 +434,9 @@ contractPairTerms(int particles, const Basis &basis, const NNTable &table,
     if (!block || block->empty() || (int)block->size() != np * np)
       throw std::invalid_argument("momentum operator: missing table block");
   }
+  // Pre-weight each block by its (2l+1)-like scalar weight and the radial
+  // measure d_a d_b = (w_a p_a^2)(w_b p_b^2), once per contraction, instead of
+  // recomputing inside the openmp row loop.
   std::vector<std::vector<double>> weighted;
   weighted.reserve(terms.size());
   for (const auto &term : terms) {
@@ -396,11 +453,16 @@ contractPairTerms(int particles, const Basis &basis, const NNTable &table,
       }
     weighted.push_back(std::move(vw));
   }
+  // Reuse the SU(4) ket buffers (rotated ket widths and stored permutation
+  // entries) and pair frames from Geometry; store the matrix row-major n x n.
   const KetBuffers kb = ketBuffers(particles, basis, true);
   const Geometry geo(particles);
   const int d = kb.dim, n = kb.shapes, npair = geo.nPairs();
   const auto &frames = geo.frames();
   std::vector<double> out((size_t)n * n, 0.0);
+  // Rows are independent (each i writes only out[i][j]); dynamic scheduling
+  // balances the varying number of stored ket entries. The bra primitive is
+  // basis.widths[i] and the ket uses each rotated entry in kb.
 #pragma omp parallel for schedule(dynamic, 1)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
@@ -413,6 +475,8 @@ contractPairTerms(int particles, const Basis &basis, const NNTable &table,
         const double *Be = &kb.widths[(size_t)e * d * d];
         double entry = 0.0;
         for (int k = 0; k < npair; ++k) {
+          // Spectral kernel in the SU(4) unnormalized convention; contract
+          // every requested angular component (l, weight) with its table.
           const SpectralKernel sk =
               pairSpectralKernel(Bi, Be, d, &frames[(size_t)k * d * d], false);
           for (size_t t = 0; t < terms.size(); ++t) {
@@ -443,6 +507,9 @@ contractPairTerms(int particles, const Basis &basis, const NNTable &table,
 
 } // namespace
 
+// L=0 SU(4) pair operator for one table block (CG_FewBody
+// [eq:momentum-contraction]): weight 1, angular l=0. D-wave blocks require
+// the P4b orbital space and are rejected rather than silently mis-contracted.
 std::vector<double> momentumPairOperator(int particles, const Basis &basis,
                                          const NNTable &table, NNBlock block) {
   const std::vector<double> *chosen = nullptr;
@@ -466,6 +533,9 @@ std::vector<double> momentumPairOperator(int particles, const Basis &basis,
   return contractPairTerms(particles, basis, table, terms);
 }
 
+// Scalar (spin-independent) potential contraction: sum over l of
+// (2l+1) times the l-projected pair operator, accounting for all magnetic m
+// of a scalar kernel (the scalar blocks already hold the l-projection).
 std::vector<double> momentumScalarOperator(int particles, const Basis &basis,
                                            const NNTable &table) {
   if (table.scalar.empty())
@@ -479,6 +549,8 @@ std::vector<double> momentumScalarOperator(int particles, const Basis &basis,
 
 namespace {
 
+// Shortest round-trip number formatting for tables; integral finite values
+// get ".0" to match the other table writers.
 std::string fmtNumber(double value) {
   char buf[64];
   const auto res = std::to_chars(buf, buf + sizeof buf, value);
@@ -501,6 +573,7 @@ double parseTableNumber(const std::string &token, const std::string &path) {
   return value;
 }
 
+// Whitespace tokenizer for table header and body rows.
 std::vector<std::string> splitTokens(const std::string &line) {
   std::istringstream ss(line);
   std::vector<std::string> out;
@@ -512,6 +585,10 @@ std::vector<std::string> splitTokens(const std::string &line) {
 
 } // namespace
 
+// Write the gausscode-nn-table v1 text file. The body (block sections) is
+// serialized first so its SHA-256 can be placed in the header before writing;
+// empty optional blocks are omitted (readNNTable treats absent blocks as
+// zero-initialized on demand).
 void writeNNTable(const std::string &path, const NNTable &table) {
   const int np = table.size();
   if (np < 1 || (int)table.w.size() != np)
@@ -566,6 +643,10 @@ void writeNNTable(const std::string &path, const NNTable &table) {
     throw std::runtime_error("cannot write NN table " + path);
 }
 
+// Parse a gausscode-nn-table v1 file. The header is read first (key/value
+// lines, unknown keys rejected), then the body hash is verified before any
+// block parsing; p must be positive ascending, weights positive and block
+// rows exactly np numbers. Scalar blocks allow arbitrary l up to 64.
 NNTable readNNTable(const std::string &path) {
   std::ifstream in(path, std::ios::binary);
   if (!in)
@@ -583,6 +664,8 @@ NNTable readNNTable(const std::string &path) {
       lines.push_back(line);
     }
   }
+  // Locate the first "block ..." line: everything before is the manifest
+  // header, everything from there is the hashed body.
   size_t firstBlock = lines.size();
   for (size_t k = 0; k < lines.size(); ++k)
     if (lines[k].rfind("block ", 0) == 0) {
@@ -681,11 +764,14 @@ NNTable readNNTable(const std::string &path) {
     if (!(table.w[i] > 0.0))
       throw std::runtime_error("NN table: weights must be positive: " + path);
   }
+  // Integrity check before parsing potentially large block matrices.
   if (sha256Hex(body) != sha)
     throw std::runtime_error("NN table: sha256 mismatch (tampered or "
                              "incomplete file): " +
                              path);
 
+  // Parse block sections sequentially; each readBlock consumes np body lines
+  // and rejects truncation or wrong row lengths.
   size_t lineIndex = firstBlock;
   auto readBlock = [&](std::vector<double> &block) {
     block.assign((size_t)np * np, 0.0);
@@ -719,6 +805,7 @@ NNTable readNNTable(const std::string &path) {
     } else if (token == "D3D1") {
       readBlock(table.d3d1);
     } else if (token.rfind("scalar:", 0) == 0) {
+      // scalar:<l> angular block; resize the scalar vector to hold index l.
       const int l = std::stoi(token.substr(7));
       if (l < 0 || l > 64)
         throw std::runtime_error(
@@ -736,6 +823,9 @@ NNTable readNNTable(const std::string &path) {
   return table;
 }
 
+// Bilinear interpolation of a table block at (pp, p) between grid nodes.
+// Throws out_of_range outside [p.front(), p.back()] so callers do not
+// extrapolate a compact table; used by TestNNProducer's withheld-point check.
 double interpolateTable(const NNTable &table, const std::vector<double> &block,
                         double pp, double p) {
   const int np = table.size();
@@ -744,6 +834,8 @@ double interpolateTable(const NNTable &table, const std::vector<double> &block,
   if (pp < table.p.front() || pp > table.p.back() || p < table.p.front() ||
       p > table.p.back())
     throw std::out_of_range("interpolateTable: momentum outside the grid");
+  // Locate the lower grid interval, clamping the endpoints to avoid an
+  // out-of-range index when x equals the last node.
   auto locate = [&](double x) {
     int i = (int)(std::upper_bound(table.p.begin(), table.p.end(), x) -
                   table.p.begin()) -
@@ -755,6 +847,7 @@ double interpolateTable(const NNTable &table, const std::vector<double> &block,
     return i;
   };
   const int i = locate(pp), j = locate(p);
+  // Fractional coordinates in the cell [p_i, p_{i+1}] x [p_j, p_{j+1}].
   const double tx = (pp - table.p[i]) / (table.p[i + 1] - table.p[i]);
   const double ty = (p - table.p[j]) / (table.p[j + 1] - table.p[j]);
   const double a = block[(size_t)i * np + j];

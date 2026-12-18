@@ -1,3 +1,6 @@
+// Overflow-checked size arithmetic and conservative memory preflight for
+// native solves (plan sec. 4 P2). Estimates are allocation-free and used
+// before the solve allocates rotated kets, kernel slots and operators.
 #include "gausscode/Memory.h"
 
 #include <algorithm>
@@ -26,6 +29,7 @@ namespace gausscode {
 
 namespace {
 
+// A! for the permutation count (A <= 6, fits size_t).
 std::size_t factorial(int n) {
   std::size_t f = 1;
   for (int i = 2; i <= n; ++i)
@@ -33,12 +37,15 @@ std::size_t factorial(int n) {
   return f;
 }
 
+// Human-readable MiB used in the profile/error messages.
 double toMb(std::size_t bytes) {
   return static_cast<double>(bytes) / (1024.0 * 1024.0);
 }
 
 } // namespace
 
+// Compute a*b*c with overflow checks before each multiplication; throws
+// std::overflow_error naming the caller's quantity.
 std::size_t checkedProduct3(std::size_t a, std::size_t b, std::size_t c,
                             const char *what) {
   const std::size_t max = std::numeric_limits<std::size_t>::max();
@@ -50,6 +57,9 @@ std::size_t checkedProduct3(std::size_t a, std::size_t b, std::size_t c,
   return ab * c;
 }
 
+// Query LAPACK dsyevd for its optimal double/int workspace (bytes) with
+// jobz='V', uplo='L'. LAPACKE's header on this host lacks the workspace-query
+// helper, so the Fortran symbol is called directly.
 std::size_t symEigenWorkspaceBytes(int n) {
   if (n <= 0)
     return 0;
@@ -67,6 +77,11 @@ std::size_t symEigenWorkspaceBytes(int n) {
          checkedProduct3(liworkOpt, 4, 1, "dsyevd iwork");
 }
 
+// Estimate peak memory by allocation class. Spin-local uses the (4n x 4n)
+// internal basis (SpinMatrices + canonicalize copies/operators); SU(4)
+// counts rotated/compact ket buffers, separable projected spectators, raw and
+// typed 8-slot outputs, operator copies/map/Ritz H, many-body term blocks and
+// rotated ket temporaries, plus the dense eigensolver workspace.
 MemoryEstimate estimateMemory(int particles, const Basis &basis,
                               const Interaction &force) {
   if (particles < 2 || particles > 6)
@@ -84,6 +99,9 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
     if (!force.terms.empty())
       throw std::invalid_argument("many-body terms require the SU(4) force");
     const std::size_t N = 4 * n;
+    // Bump buffers around the canonicalize copies/operators: 6 or 5 key
+    // matrices (A=3/4), operators + norm, canonicalize copies and outputs
+    // including the proton insertion at A=3, map C and Ritz Hamiltonian.
     const std::size_t sq = checkedProduct3(N, N, 8, "spin-local matrices");
     const std::size_t keys = particles == 3 ? 6 : 5;   // SpinMatrices
     const std::size_t ops = particles == 3 ? 5 : 4;    // norm + 3 (+ proton)
@@ -98,8 +116,8 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
   const std::size_t entries = static_cast<std::size_t>(
       ketEntryCount(particles, basis.shapes, basis.widths));
   const std::size_t ud = static_cast<std::size_t>(d);
-  // Rotated and compact ket buffers (doubles) and the ket lists
-  // (entries as int and double).
+  // Rotated and compact ket buffers (doubles) and the ket lists (entry index
+  // int + weight double, 12 bytes per entry).
   e.basisBytes = checkedProduct3(n, np, ud * ud, "rotated widths") * 8 +
                  checkedProduct3(n, np, ud, "rotated directions") * 8 +
                  checkedProduct3(entries, ud * ud, 1, "compact widths") * 8 +
@@ -107,17 +125,23 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
                  checkedProduct3(entries, 1, 1, "ket lists") * 12;
   const std::size_t npair = ud * (ud + 1) / 2;
   const std::size_t spectatorDoubles = ud * ud - ud + 1;
+  // The separable branch precomputes projected spectators (one d x d frame
+  // per pair and entry); local forces project on the fly and need no such
+  // persistent buffer.
   if (force.kind == "separable")
     e.kernelBytes = checkedProduct3(
         checkedProduct3(entries, npair, 1, "kernel projected pairs"),
         spectatorDoubles, 8, "kernel projected spectators");
   const std::size_t sq = checkedProduct3(n, n, 8, "square matrix");
+  // Raw legacy-layout output plus the slot-major typed copy (8 slots each).
   e.slotBytes = 2 * 8 * sq; // raw and typed 8-slot buffers
   // Primitive operators (4), canonicalize copies (4), canonical outputs
   // (3), map C (1), the assembled Ritz Hamiltonian (1), two n x n blocks
   // per many-body term and the rotated-ket temporaries of the term kernel.
   e.operatorBytes =
       (13 + 2 * static_cast<std::size_t>(force.terms.size())) * sq;
+  // Many-body terms store two n x n blocks per term and rotate ket widths,
+  // directions for their subset projectors (entries * (d^2 + d) doubles).
   if (!force.terms.empty())
     e.operatorBytes +=
         checkedProduct3(entries, ud * ud + ud, 1, "multi-force rotated kets") *
@@ -126,6 +150,8 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
   return e;
 }
 
+// Total physical RAM in bytes via sysctl on macOS and sysconf on POSIX;
+// returns 0 if the query fails (the caller then disables the default cap).
 std::size_t physicalMemoryBytes() {
 #ifdef __APPLE__
   std::uint64_t bytes = 0;
@@ -142,11 +168,13 @@ std::size_t physicalMemoryBytes() {
 #endif
 }
 
+// Default preflight budget: 75% of physical RAM (0 when unknown).
 std::size_t defaultMemoryLimitBytes() {
   const std::size_t physical = physicalMemoryBytes();
   return physical == 0 ? 0 : (physical / 4) * 3;
 }
 
+// One-line breakdown of the estimate in MiB for profile/error messages.
 std::string MemoryEstimate::describe() const {
   std::ostringstream out;
   out.setf(std::ios::fixed);
@@ -159,6 +187,8 @@ std::string MemoryEstimate::describe() const {
   return out.str();
 }
 
+// Throw when the estimate exceeds limitBytes (0 disables the check); the
+// message includes the breakdown and the CLI remediation hints.
 void enforceMemoryBudget(const MemoryEstimate &estimate,
                          std::size_t limitBytes) {
   if (limitBytes == 0 || estimate.total() <= limitBytes)

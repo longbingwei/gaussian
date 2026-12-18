@@ -1,3 +1,5 @@
+// Physical-constant validation and run-record serialization. Values follow
+// the fdv2 baseline (CG_FewBody [eq:H]); K = hbarC^2/massN is derived.
 #include "gausscode/PhysConst.h"
 
 #include <charconv>
@@ -23,6 +25,7 @@ std::string formatNumber(double value) {
   return s;
 }
 
+// Reject NaN/inf and non-positive values with the offending key name.
 void requirePositive(const char *name, double value) {
   if (!(std::isfinite(value) && value > 0.0))
     throw std::invalid_argument(std::string("PhysConst: non-physical ") + name +
@@ -31,6 +34,8 @@ void requirePositive(const char *name, double value) {
 
 } // namespace
 
+// All masses, couplings and the proton radius must be positive; the neutron
+// charge-radius squared may be negative but must be finite.
 void PhysConst::validate() const {
   requirePositive("hbarC", hbarC);
   requirePositive("massN", massN);
@@ -44,6 +49,7 @@ void PhysConst::validate() const {
                                 formatNumber(neutronChargeRadiusSqFm2));
 }
 
+// Comma-separated key:value form used in the run record (physconst=...).
 void PhysConst::dump(std::ostream &os) const {
   os << "hbarC:" << formatNumber(hbarC) << ",mN:" << formatNumber(massN)
      << ",mpi:" << formatNumber(massPi) << ",gA:" << formatNumber(gA)

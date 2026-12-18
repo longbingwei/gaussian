@@ -1,3 +1,5 @@
+// Self-contained SHA-256 (FIPS 180-4) for fixture/force/record hashes.
+// Kept dependency-free so the core library has no crypto requirement.
 #include "gausscode/Hash.h"
 
 #include <array>
@@ -23,17 +25,22 @@ constexpr std::uint32_t kRound[64] = {
     0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
 
+// 32-bit right rotation used by the SHA-256 message schedule and rounds.
 inline std::uint32_t rotr(std::uint32_t x, int n) {
   return (x >> n) | (x << (32 - n));
 }
 
+// Process one 512-bit block: build the 64-word big-endian message schedule,
+// run the 64 compression rounds, then add the working state to h.
 void compress(std::array<std::uint32_t, 8> &h, const unsigned char *block) {
   std::uint32_t w[64];
+  // First 16 schedule words are the block bytes in big-endian order.
   for (int i = 0; i < 16; ++i)
     w[i] = (std::uint32_t)block[4 * i] << 24 |
            (std::uint32_t)block[4 * i + 1] << 16 |
            (std::uint32_t)block[4 * i + 2] << 8 |
            (std::uint32_t)block[4 * i + 3];
+  // Remaining words expand the schedule with the FIPS rotations/shifts.
   for (int i = 16; i < 64; ++i) {
     const std::uint32_t s0 =
         rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
@@ -41,6 +48,7 @@ void compress(std::array<std::uint32_t, 8> &h, const unsigned char *block) {
         rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
     w[i] = w[i - 16] + s0 + w[i - 7] + s1;
   }
+  // Working variables a..hh and round constants kRound.
   std::uint32_t a = h[0], b = h[1], c = h[2], d = h[3];
   std::uint32_t e = h[4], f = h[5], g = h[6], hh = h[7];
   for (int i = 0; i < 64; ++i) {
@@ -78,11 +86,13 @@ std::string sha256Hex(const std::string &data) {
   std::string padded = data;
   const std::uint64_t bitLength =
       static_cast<std::uint64_t>(data.size()) * 8ULL;
+  // Append the 1 bit, zero-fill to 56 mod 64 bytes, then the 64-bit length.
   padded.push_back(static_cast<char>(0x80));
   while (padded.size() % 64 != 56)
     padded.push_back(0);
   for (int i = 7; i >= 0; --i)
     padded.push_back(static_cast<char>((bitLength >> (8 * i)) & 0xff));
+  // Compress every block, then emit the 8 state words as lowercase hex.
   for (size_t off = 0; off < padded.size(); off += 64)
     compress(h, reinterpret_cast<const unsigned char *>(padded.data() + off));
   static const char kHex[] = "0123456789abcdef";
@@ -94,6 +104,7 @@ std::string sha256Hex(const std::string &data) {
   return out;
 }
 
+// Hash a whole file in binary mode (throws if the path cannot be opened).
 std::string sha256File(const std::string &path) {
   std::ifstream in(path, std::ios::binary);
   if (!in)

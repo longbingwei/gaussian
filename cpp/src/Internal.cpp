@@ -1,3 +1,5 @@
+// Coupled spin/isospin algebra for the spin-local A=3,4 path
+// (CG_FewBody [eq:internal-basis], [eq:antisymmetrizer]).
 #include "gausscode/Internal.h"
 
 #include <algorithm>
@@ -9,6 +11,9 @@ namespace gausscode {
 
 namespace {
 
+// Matrix elements of a particle permutation p in the two-column coupled
+// internal basis: U_ab = sum_w coupled_w[a] * coupled_{p(w)}[b], where w runs
+// over the 2^A binary spin words. Index convention is row-major 2x2.
 std::array<double, 4> permutationAction(const InternalAlgebra &alg,
                                         const std::vector<int> &p) {
   const int A = alg.particles;
@@ -36,12 +41,19 @@ InternalAlgebra internalAlgebra(int particles) {
   InternalAlgebra out;
   out.particles = particles;
   out.pairs = particles * (particles - 1) / 2;
+  // Columns of INTERNAL (legacy spin_local.INTERNAL): pair-12 singlet and
+  // triplet basis states coupled to the total spin, normalized by sqrt(2).
   const double s2 = std::sqrt(2.0);
   const double r[4][4] = {
       {0, 0, 1, 1}, {1, 1, 0, 0}, {-1, 1, 0, 0}, {0, 0, -1, 1}};
   for (int i = 0; i < 4; ++i)
     for (int j = 0; j < 4; ++j)
       out.internal[i * 4 + j] = r[i][j] / s2;
+  // Enumerate all 2^A bit words; word[0] is particle 1's spin. Column 0 is
+  // the pair-12 singlet (i-j)*k (A=3) or (i-j)*(k-l)/2 (A=4); column 1 is the
+  // pair-12 triplet coupled to total S=1/2 (A=3) or S=0 (A=4), only for
+  // words with sum==2 (two spin-up particles). Normalizations follow the
+  // legacy coupling table.
   const double s6 = std::sqrt(6.0), s3 = std::sqrt(3.0);
   const int states = 1 << particles;
   for (int code = 0; code < states; ++code) {
@@ -66,7 +78,8 @@ InternalAlgebra internalAlgebra(int particles) {
     }
     out.coupled.push_back(b);
   }
-  // sigma_i . sigma_j = 2 P_ij - I for each lexicographic pair.
+  // CG_FewBody [eq:spin-units]: sigma_i . sigma_j = 2 P_ij - I for each
+  // lexicographic pair; P_ij is the action of the pair transposition.
   for (int i = 0; i < particles; ++i)
     for (int j = i + 1; j < particles; ++j) {
       std::vector<int> swap(particles);
@@ -76,6 +89,9 @@ InternalAlgebra internalAlgebra(int particles) {
       out.sigmaPairs.push_back(
           {2.0 * U[0] - 1.0, 2.0 * U[1], 2.0 * U[2], 2.0 * U[3] - 1.0});
     }
+  // All permutations in lexicographic order: store labels, inversion parity,
+  // the spin/isospin action U, and its parity-signed spin x isospin Kronecker
+  // product (CG_FewBody [eq:antisymmetrizer]).
   std::vector<int> perm(particles);
   std::iota(perm.begin(), perm.end(), 0);
   do {
@@ -85,6 +101,7 @@ InternalAlgebra internalAlgebra(int particles) {
       for (int b = a + 1; b < particles; ++b)
         if (perm[a] > perm[b])
           ++inversions;
+    // Permutation parity from the inversion count.
     const double sign = (inversions % 2) ? -1.0 : 1.0;
     const auto U = permutationAction(out, perm);
     std::array<double, 16> kron{};

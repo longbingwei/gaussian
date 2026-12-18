@@ -1,3 +1,22 @@
+# 2026-12-18: Inline-comment pass on native C++ sources
+
+- Added algorithm-level inline comments across the production C++ sources
+  (`cpp/src/*.cpp`, `cpp/inc/gausscode/*.h`, `cpp/app/Gausscode.cpp`,
+  `cpp/tools/ExportNN.cpp`): file purposes/callers, formulas with
+  `CG_FewBody [eq:...]` labels, loop/storage/index invariants, units, error
+  paths, OpenMP sharing, LAPACK/LDL^T fast paths, many-body subset algebra
+  and P4a spectral/table conventions. Sparse files filled first (Csv,
+  Hash, Interaction, PhysConst, Geometry, Internal, Kernel, MetricMap,
+  Fixture, JobFile, Gausscode, ExportNN); Solver, SpinLocal, Projector,
+  MultiForce, Memory, Symmetry and Momentum received per-function and
+  per-block comments. Tests are unchanged for now (production-only scope).
+- Added an “Inline comments (C++)” expectation to `docs/codestyle.md` so
+  new production code keeps the standard.
+- Comment-only diff verified (no code-token changes; one existing comment
+  gained “(c = C z)”), clang-format dry-run clean on all `cpp/` files,
+  native build clean, default CTest 14/14 passed (41 s), and
+  `docs/build_note.sh` label check OK. Changes left unstaged.
+
 # 2026-12-18: Repository split and C++-first docs (R18)
 
 - Split the frozen Python reference from the new C++ dev tree: moved

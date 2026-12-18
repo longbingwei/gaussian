@@ -1,3 +1,7 @@
+// Native solver core: primitive operator assembly, canonical metric mapping,
+// dense/Lanczos Ritz solves, radii/retained-state output and the A=2..6 system
+// wrappers. Formulas are cited by CG_FewBody [eq:H],
+// [eq:canonical-transform], [eq:ritz], [eq:point-proton], [eq:charge].
 #include "gausscode/Solver.h"
 
 #include <algorithm>
@@ -20,14 +24,17 @@ namespace gausscode {
 
 namespace {
 
+// Maximum intrinsic dimension d=A-1 supported by the native kernel.
 constexpr int kMaxDim = 5;
 
 using Clock = std::chrono::steady_clock;
 
+// Wall-clock milliseconds between two steady-clock timestamps.
 double elapsedMs(Clock::time_point a, Clock::time_point b) {
   return std::chrono::duration<double, std::milli>(b - a).count();
 }
 
+// CLI/CSV system label for A=2..6 (n-alpha uses the explicit label wrapper).
 std::string systemName(int particles) {
   if (particles == 2)
     return "deuteron";
@@ -42,6 +49,8 @@ std::string systemName(int particles) {
   throw std::invalid_argument("The nucleus solver supports A=2..6");
 }
 
+// Shared input validation: nonempty finite nonnegative trap energies,
+// positive level count and a relative overlap tolerance in (0,1).
 void validateTraps(const std::vector<double> &traps, int levels,
                    double overlapTolerance) {
   if (traps.empty())
@@ -55,6 +64,8 @@ void validateTraps(const std::vector<double> &traps, int levels,
                                 "tolerance between zero and one");
 }
 
+// Trapped cluster solvers (n-alpha, a6) need h0 > 0; a zero trap would turn
+// the relative-energy subtraction into a free-space problem.
 void requirePositiveTraps(const std::vector<double> &traps,
                           const char *message) {
   for (double h : traps)
@@ -62,11 +73,14 @@ void requirePositiveTraps(const std::vector<double> &traps,
       throw std::invalid_argument(message);
 }
 
+// The spatial SU(4) projection of n-alpha and a6 does not support the
+// spin-local force (no explicit internal spin/isospin space there).
 void requireSu4(const Interaction &force, const char *message) {
   if (force.kind == "spin-local")
     throw std::invalid_argument(message);
 }
 
+// The reference alpha basis must hold A=4, d=3 shapes and matching arrays.
 void requireAlphaBasis(const Basis &alphaBasis) {
   if (alphaBasis.particles != 4 || alphaBasis.dim != 3 ||
       (int)alphaBasis.widths.size() != alphaBasis.shapes * 9 ||
@@ -75,6 +89,10 @@ void requireAlphaBasis(const Basis &alphaBasis) {
         "the alpha reference basis must hold A=4 shapes");
 }
 
+// Canonical retained problem after operator assembly and metric mapping.
+// kinetic/potential/rho (and proton for A=3 spin-local) are rank x rank
+// row-major operators on orthonormal coefficients z; primitive operators are
+// retained only when retained states are requested.
 struct Problem {
   int particles{0};
   int ell{0};
@@ -85,6 +103,11 @@ struct Problem {
   PrimitiveOperators primitive; // kept when states requested
 };
 
+// Transform primitive-space operators to the retained canonical space via
+// canonicalize (CG_FewBody [eq:canonical-transform], [eq:ritz]). The
+// operand order is kinetic, potential, rho, optional proton insertion, and
+// matches the CanonicalResult vector order. keptPrimitive copies the primitive
+// operators for generalized-residual diagnostics.
 Problem canonicalProblem(int particles, const PrimitiveOperators &ops,
                          const std::vector<double> *proton, int ell,
                          double overlapTolerance, double diagonalFloor,
@@ -115,6 +138,10 @@ Problem canonicalProblem(int particles, const PrimitiveOperators &ops,
   return p;
 }
 
+// SU(4) pair-force problem assembly for A=2..6: build rotated ket buffers
+// and kernel slots (spatialMatrices), restore physical units
+// (spatialOperators), add many-body projector terms and the optional P4a NN
+// table, then canonicalize. The kernel is computed only once per ell.
 Problem buildProblem(int particles, const Basis &basis,
                      const Interaction &force, int ell, double overlapTolerance,
                      double diagonalFloor,
@@ -122,6 +149,8 @@ Problem buildProblem(int particles, const Basis &basis,
                      bool keepPrimitive, SolveTimings &tm,
                      const PhysConst &physConst) {
   const auto t0 = Clock::now();
+  // Primitive slot matrices: kernels are computed in the raw (dropped
+  // (2 pi)^(3d/2)) convention and restored in spatialOperators.
   const Slots slots = spatialMatrices(particles, basis, force);
   const auto t1 = Clock::now();
   PrimitiveOperators ops = spatialOperators(slots, force, ell, physConst);
@@ -136,6 +165,9 @@ Problem buildProblem(int particles, const Basis &basis,
         ops.potential[k] += g * M[k];
     }
   }
+  // P4a momentum-space NN potential: an in-memory table takes precedence over
+  // the path string; only the L=0 pair channel is wired so far (P4b adds the
+  // orbital/D-wave space). SU(4) [eq:nn2b-adapter] uses the 3S1 S-S block.
   if (force.nn || !force.nnTable.empty()) {
     if (ell != 0)
       throw std::invalid_argument(
@@ -164,6 +196,9 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
                     double overlapTolerance, double diagonalFloor,
                     bool keepPrimitive, SolveTimings &tm,
                     const PhysConst &physConst) {
+  // Spin-local primitive matrices (in X/R units) and physical restoration:
+  // kinetic K/R^2, rho^2 and proton insertion R^2, potential central/spin
+  // strengths times the dimensionless matrices ([eq:spin-units]).
   const auto t0 = Clock::now();
   SpinMatrices m = buildSpinMatrices(particles, basis);
   const auto t1 = Clock::now();
@@ -180,6 +215,9 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
     ops.potential[k] =
         force.strengthMev * m.central[k] + force.spinMev * m.spin[k];
   }
+  // P4a spin-local NN contribution: 1S0 and 3S1 S-S blocks contracted with
+  // the pair spin-isospin projectors (momentumSpinLocalPotential). The
+  // physical range converts the dimensionless spin-local widths.
   if (force.nn || !force.nnTable.empty()) {
     std::shared_ptr<const NNTable> nn = force.nn;
     if (!nn)
@@ -204,6 +242,8 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
 }
 
 // Column-major retained Hamiltonian T + V + cTrap*rho (rank x rank).
+// cTrap = h0^2/(2K) multiplies rho^2 (CG_FewBody [eq:H]); the dense and
+// Lanczos paths share the same operator entries.
 std::vector<double> assembleHamiltonian(const Problem &p, double cTrap) {
   const int r = p.map.rank;
   const double *T = p.kinetic.data(), *V = p.potential.data();
@@ -217,8 +257,10 @@ std::vector<double> assembleHamiltonian(const Problem &p, double cTrap) {
 }
 
 // Lowest `count` eigenpairs of the symmetric column-major Hamiltonian H
-// with LAPACKE_dsyevr range 'I' (as Python's eigh(subset_by_index)).
-// values[k] and vectors[k*rank + i] (component i of eigenvector k).
+// (equivalently the symmetric positive definite generalized problem after
+// canonicalization; see MetricMap). LAPACKE_dsyevr range 'I' selects indices
+// 1..count exactly as the Python dense subset solve. values[k] and
+// vectors[k*rank + i] (component i of eigenvector k).
 void denseLowest(const std::vector<double> &Hcol, int rank, int count,
                  std::vector<double> &values, std::vector<double> &vectors) {
   if (count < 1 || count > rank)
@@ -235,6 +277,8 @@ void denseLowest(const std::vector<double> &Hcol, int rank, int count,
     throw std::runtime_error("LAPACKE_dsyevr failed in the retained solve");
 }
 
+// Lowest eigenvalue only (no eigenvectors) for alpha reference grounds;
+// uses dsyevr range 'I' with jobz='N' to avoid storing vectors.
 double lowestEigenvalue(const std::vector<double> &Hcol, int rank) {
   std::vector<double> A = Hcol;
   double w[1] = {0.0}, z[1] = {0.0};
@@ -248,6 +292,8 @@ double lowestEigenvalue(const std::vector<double> &Hcol, int rank) {
   return w[0];
 }
 
+// Streamed product (T + V + cTrap*rho) z in canonical space; row-major
+// storage, rank x rank. Does not allocate the full Hamiltonian separately.
 void applyCanonical(const double *T, const double *V, const double *R, int rank,
                     double cTrap, const std::vector<double> &z,
                     std::vector<double> &out) {
@@ -261,6 +307,8 @@ void applyCanonical(const double *T, const double *V, const double *R, int rank,
   }
 }
 
+// Outcome of one thick-restart Lanczos solve: Ritz values/vectors, relative
+// residuals, convergence flag, matvec count and restart count.
 struct LanczosResult {
   std::vector<double> values;
   std::vector<double> vectors; // count x rank row-major
@@ -288,6 +336,8 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
                                     ? opt.maxProducts
                                     : std::max<long long>(500, 40LL * rank);
 
+  // Normalization returns the pre-normalization norm so callers can detect
+  // numerically invariant subspaces.
   auto normalize = [](std::vector<double> &z) {
     double s = 0.0;
     for (double v : z)
@@ -298,6 +348,8 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
         v /= s;
     return s;
   };
+  // Double Gram-Schmidt reorthogonalization for numerical stability of the
+  // thick-restart basis (classical Gram-Schmidt applied twice).
   auto orthogonalize = [&](std::vector<double> &w,
                            const std::vector<std::vector<double>> &basis) {
     for (int pass = 0; pass < 2; ++pass)
@@ -309,6 +361,8 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
           w[a] -= d * vi[a];
       }
   };
+  // Deterministic 64-bit LCG for the initial/restart vector; using a fixed
+  // seed keeps tests and CTest runs reproducible.
   std::uint64_t state = 0x9E3779B97F4A7C15ULL;
   auto fillRandom = [&](std::vector<double> &z) {
     for (double &v : z) {
@@ -317,6 +371,8 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
     }
   };
 
+  // Projected matrix H is stored row-major with leading dimension hdim=maxDim+1
+  // so the invariant-subspace dimension can stop before maxDim.
   const int hdim = maxDim + 1;
   std::vector<std::vector<double>> bases;
   bases.reserve(maxDim + 1);
@@ -335,7 +391,9 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
   std::vector<double> nextVector;
 
   while (true) {
-    // Expand the basis to maxDim (or until an invariant subspace).
+    // Expand the basis to maxDim (or until an invariant subspace). Each
+    // matvec is followed by two reorthogonalization passes against all current
+    // basis vectors; the projected entries are accumulated in c.
     deflated = false;
     while (true) {
       std::vector<double> w(rank);
@@ -361,6 +419,8 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
       const double beta = std::sqrt(beta2);
       lastBeta = beta;
       const double tiny = 1e-12 * (1.0 + std::fabs(c[dim - 1]));
+      // Continue when the residual component exceeds a relative threshold;
+      // otherwise the subspace is invariant and the expansion deflates.
       if (beta > tiny) {
         for (double &x : w)
           x /= beta;
@@ -375,7 +435,8 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
       deflated = true;
       break;
     }
-    // Diagonalize the projected matrix (size dim, symmetric).
+    // Diagonalize the projected symmetric matrix (size dim) with dsyevd;
+    // theta are ascending Ritz values and eigvec holds column eigenvectors.
     {
       std::vector<double> Acol((size_t)dim * dim);
       for (int c = 0; c < dim; ++c)
@@ -387,6 +448,9 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
         throw std::runtime_error("LAPACKE_dsyevd failed in lanczosLowest");
       eigvec = std::move(Acol); // Y(i,k) = eigvec[k*dim + i]
     }
+    // Ritz vector k has coefficient Y(i,k) = eigvec[k*dim+i] in basis i.
+    // Estimate the residual from the last row of the projected solve before
+    // deciding whether to restart.
     auto Y = [&](int i, int k) { return eigvec[(size_t)k * dim + i]; };
     converged = true;
     for (int k = 0; k < count; ++k) {
@@ -396,7 +460,11 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
     }
     if (converged || restarts >= opt.maxRestarts || products >= maxProducts)
       break;
-    // Thick restart: keep Ritz vectors 0..keep-1 and the residual direction.
+    // Thick restart: keep the lowest count+8 (or up to 3/4 of the basis)
+    // Ritz vectors, project the operator into their span (diagonal theta) and
+    // seed the new cycle with the residual direction (or a fresh random
+    // vector after deflation/invariant subspace), reorthogonalized against the
+    // kept Ritz vectors.
     int keep = std::min(dim - 1, std::max(count + 8, (3 * dim) / 4));
     keep = std::max(keep, std::min(count, dim - 1));
     std::vector<std::vector<double>> kept;
@@ -436,7 +504,10 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
     ++restarts;
   }
 
-  // Ritz vectors of the requested roots and their actual residuals.
+  // Ritz vectors of the requested roots and their actual residuals: apply H
+  // once more, compute ||H u - theta u|| / (||H u|| + |theta| ||u||), and
+  // store values in ascending order (dsyevd). This final matvec count is
+  // included in out.products.
   out.values.assign(theta.begin(), theta.begin() + count);
   out.vectors.assign((size_t)rank * count, 0.0);
   out.residuals.assign(count, 0.0);
@@ -473,6 +544,11 @@ LanczosResult lanczosLowest(const double *T, const double *V, const double *R,
 // retained states). The dense path uses dsyevr on the lowest `levels`
 // roots; the Lanczos path streams T z + V z + cTrap*rho z without forming
 // the Hamiltonian and falls back to dense after reporting nonconvergence.
+// Trap term: cTrap = h0^2/(2K) multiplies rho^2 ([eq:H]). Radii use
+// <rho^2>/A for the matter radius, the proton insertion for r_point_proton
+// ([eq:point-proton]) and oneBodyChargeRadius for the charge radius
+// ([eq:charge]). Grounds (if given) supply the alpha reference energy for
+// relative levels ([eq:relative-level]).
 void projectProblem(const Problem &p, const std::string &system,
                     const std::string &channel, const Basis &basis,
                     const std::vector<double> &traps, int levels,
@@ -486,6 +562,8 @@ void projectProblem(const Problem &p, const std::string &system,
   const double *R = p.rho.data();
   for (size_t t = 0; t < traps.size(); ++t) {
     const double h0 = traps[t];
+    // h0 is hbar*omega0 in MeV; h0^2/(2K) is the dimensionless trap strength
+    // multiplying rho^2 in the intrinsic Hamiltonian ([eq:H]).
     const double cTrap = h0 * h0 / (2.0 * physConst.K());
     std::vector<double> values, vectors;
     if (eigen.solver == EigenSolver::Lanczos) {
@@ -493,6 +571,10 @@ void projectProblem(const Problem &p, const std::string &system,
       const LanczosResult lr =
           lanczosLowest(T, V, R, rank, cTrap, levels, eigen);
       const auto l1 = Clock::now();
+      // Aggregate Lanczos diagnostics across traps; residuals are the
+      // worst-case relative residual over the requested roots. If Lanczos
+      // did not meet the tolerance/budget, run the dense subset solve and
+      // mark the fallback in info.
       if (info) {
         info->products += lr.products;
         info->restarts += lr.restarts;
@@ -515,6 +597,9 @@ void projectProblem(const Problem &p, const std::string &system,
       const std::vector<double> Hcol = assembleHamiltonian(p, cTrap);
       denseLowest(Hcol, rank, levels, values, vectors);
     }
+    // Build Level rows and optional retained states for the lowest levels.
+    // The matter radius is <z|rho^2|z>/A; the proton radius is
+    // <z|proton|z> when the A=3 proton insertion is present; A=4 uses Z=2.
     for (int i = 0; i < levels; ++i) {
       const double *z = &vectors[(size_t)i * rank];
       double r2 = 0.0;
@@ -557,6 +642,9 @@ void projectProblem(const Problem &p, const std::string &system,
         row.relativeEnergyMev = values[i] - (*grounds)[t];
       }
       result.levels.push_back(row);
+      // Retained-state diagnostics: primitive coefficients c = C z, full
+      // generalized residual (H - E N) c / scale split into the retained
+      // projection C^T r and the discarded-space remainder r - N C (C^T r).
       if (states) {
         RetainedState st;
         st.system = system;
@@ -673,7 +761,8 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
   return grounds;
 }
 
-// det(2B)^(3/4) of a d x d SPD width ([eq:primitive-norm]).
+// det(2B)^(3/4) of a d x d SPD width ([eq:primitive-norm]): Cholesky of
+// 2B gives det via the squared diagonal; used as the A=6 primitive scale F.
 double primitiveNormalization(const double *B, int d) {
   std::vector<double> L((size_t)d * d, 0.0);
   for (int r = 0; r < d; ++r)
@@ -691,6 +780,8 @@ double primitiveNormalization(const double *B, int d) {
 
 } // namespace
 
+// Public streamed product on retained canonical operators; validates square
+// sizes and forwards to applyCanonical.
 void applyRetained(const std::vector<double> &kinetic,
                    const std::vector<double> &potential,
                    const std::vector<double> &rho, double cTrap,
@@ -704,6 +795,9 @@ void applyRetained(const std::vector<double> &kinetic,
                  out);
 }
 
+// Build the rotated ket buffers for the SU(4) kernel and P4a momentum
+// contraction: for each shape and stored ket entry, widths T B T^T and
+// directions T v, compacted to the stored ket lists (offsets/weights).
 KetBuffers ketBuffers(int particles, const Basis &basis,
                       bool reducePermutations) {
   if (basis.particles != particles || basis.dim != particles - 1)
@@ -720,6 +814,8 @@ KetBuffers ketBuffers(int particles, const Basis &basis,
   const auto transforms = permutationTransforms(geo, sw.labels);
   std::vector<double> rotated((size_t)n * np * d * d);
   std::vector<double> vectors((size_t)n * np * d);
+  // Precompute all shape x permutation rotations (T = J^T P_p J); the compact
+  // buffers below gather only the stored entries selected by ketLists.
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *vi = &basis.directions[(size_t)i * d];
@@ -783,6 +879,8 @@ KetBuffers ketBuffers(int particles, const Basis &basis,
   return out;
 }
 
+// Kernel call wrapper: rotated ket buffers -> shared Gaussian kernel -> typed
+// 8-slot output (slot-major) with pair frames and force range/separable flag.
 Slots spatialMatrices(int particles, const Basis &basis,
                       const Interaction &force, bool reducePermutations) {
   const KetBuffers kb = ketBuffers(particles, basis, reducePermutations);
@@ -791,6 +889,9 @@ Slots spatialMatrices(int particles, const Basis &basis,
                    kb.weights, geo.frames(), force.rangeFm, isSeparable(force));
 }
 
+// Restore physical units of the L=ell kernel slots: slot 0 norm N,
+// slot 1 kinetic K*(T/K), slot 2 potential g*(V/g), slot 3 rho^2
+// ([eq:scalar], [eq:primitive-norm]). Only ell=0,1 exist (L=1 at A=5).
 PrimitiveOperators spatialOperators(const Slots &slots,
                                     const Interaction &force, int ell,
                                     const PhysConst &physConst) {
@@ -814,6 +915,10 @@ PrimitiveOperators spatialOperators(const Slots &slots,
   return out;
 }
 
+// A=2..4 nucleus solve (deuteron, triton, alpha). Spin-local uses the
+// explicit A=3,4 internal spin/isospin path; SU(4) uses the L=0 spatial
+// problem. The optional primitiveScale F and diagonalFloor are forwarded to
+// canonicalize (used by A=6 and replay parity).
 SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          const Interaction &force, const Basis &basis,
                          int levels, double overlapTolerance,
@@ -855,6 +960,10 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
   return result;
 }
 
+// Trapped neutron-alpha solve (A=5): compute the trapped alpha reference
+// ground per trap, build the S (ell=0) and/or P (ell=1) relative problems,
+// subtract the reference and sort rows by (h0, S before P, index) as in
+// legacy solver.solve_nalpha.
 SolveResult solveNalpha(const std::vector<double> &traps,
                         const Interaction &force, const Basis &basis,
                         const Basis &alphaBasis, int levels,
@@ -881,6 +990,9 @@ SolveResult solveNalpha(const std::vector<double> &traps,
   for (const std::string name : {"S", "P"}) {
     if (channel != "both" && channel != name)
       continue;
+    // L=0 S and L=1 P use the same kernel buffer pattern but different slot
+    // groups; the P problem keeps the linear direction v in the basis and has
+    // rank determined by the L=1 overlap.
     const int ell = name == "S" ? 0 : 1;
     const Problem p = buildProblem(5, basis, force, ell, overlapTolerance, 0.0,
                                    nullptr, states != nullptr, tm, physConst);
@@ -917,6 +1029,10 @@ SolveResult solveNalpha(const std::vector<double> &traps,
   return result;
 }
 
+// Trapped A=6 [42] solve: alpha reference grounds include trap-matched
+// oscillator widths ([eq:six-trap]); the six-body problem uses the primitive
+// normalization scale F = det(2B)^(3/4) ([eq:primitive-norm]) and the fixed
+// 1e-8 diagonal floor carried over from the legacy reference.
 SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     const Basis &basis, const Basis &alphaBasis, int levels,
                     double overlapTolerance, SolveTimings *timings,
@@ -933,6 +1049,8 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
   SolveTimings &tm = timings ? *timings : local;
   const std::vector<double> grounds = alphaGrounds(
       traps, force, alphaBasis, overlapTolerance, true, tm, physConst);
+  // Scale F_j = det(2B_j)^(3/4) for every six-body primitive; canonicalize
+  // applies F on both sides before dropping diagonals/eigenvalues.
   std::vector<double> scale(basis.shapes);
   for (int j = 0; j < basis.shapes; ++j)
     scale[j] = primitiveNormalization(

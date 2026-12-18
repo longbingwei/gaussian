@@ -31,6 +31,17 @@ https://rat.readthedocs.io/en/latest/programmer_style.html
   backend). The frozen legacy Python sources keep their existing layout
   and are not mechanically restyled (see the Python rules below).
 
+## Inline comments (C++)
+
+Production C++ sources (`cpp/src/`, `cpp/inc/gausscode/`, `cpp/app/`,
+`cpp/tools/`) carry algorithm-level inline comments: file purpose and
+callers at the top, then comments next to the blocks that explain **why**
+and the non-obvious parts. Document formulas (with `[eq:...]` labels),
+loop invariants, units, storage/index conventions, error paths, OpenMP
+sharing and numerical thresholds/fallback; do not restate self-evident
+statements. Comments are canonical for interfaces and conventions; a
+memo or documentation page indexes them rather than duplicating them.
+
 ## Python (`legacy/fewbody_cg/*.py`, `legacy/tests/`)
 
 The Python implementation is the frozen reference under `legacy/`; do

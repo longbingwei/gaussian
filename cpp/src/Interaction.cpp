@@ -1,3 +1,5 @@
+// Pair-force construction and validation. Defaults mirror the legacy
+// model.DEFAULT_FORCES; units are fm (range) and MeV (strengths).
 #include "gausscode/Interaction.h"
 
 #include <cmath>
@@ -5,6 +7,8 @@
 
 namespace gausscode {
 
+// Built-in parameter sets tuned for A=3,4; the deuteron values are not
+// physical (calibration overrides range/strength explicitly).
 Interaction defaultInteraction(const std::string &kind) {
   Interaction f;
   f.kind = kind;
@@ -26,6 +30,8 @@ Interaction defaultInteraction(const std::string &kind) {
   return f;
 }
 
+// Start from the built-in kind, apply only the parameters that were explicitly
+// supplied (has* flags), then validate finiteness, positivity and kind rules.
 Interaction makeInteraction(const std::string &kind, double rangeFm,
                             double strengthMev, double spinMev, bool hasRange,
                             bool hasStrength, bool hasSpin) {
@@ -47,6 +53,9 @@ Interaction makeInteraction(const std::string &kind, double rangeFm,
   return f;
 }
 
+// Many-body Gaussian separable projector term (plan sec. 5 P3): rank b=2..4,
+// positive projector kappa=Lambda^2 in fm^-2, finite strength and positive
+// perturbative-order label.
 void validateForceTerm(const ForceTerm &term) {
   if (term.bodyRank < 2 || term.bodyRank > 4)
     throw std::invalid_argument("a many-body term has body rank 2..4");
@@ -58,6 +67,8 @@ void validateForceTerm(const ForceTerm &term) {
     throw std::invalid_argument("the perturbative order must be positive");
 }
 
+// The kernel treats the separable rank-one SU(4) projector differently from
+// the local multiplicative Gaussian.
 bool isSeparable(const Interaction &force) { return force.kind == "separable"; }
 
 } // namespace gausscode

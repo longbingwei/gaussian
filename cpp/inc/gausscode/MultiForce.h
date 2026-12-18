@@ -17,6 +17,9 @@ namespace gausscode {
 // bodyRank > particles contribute zero.
 struct MultiForceSlots {
   int shapes{0};
+  // matrices[term][ell] is row-major shapes x shapes. ell=0 is the L=0
+  // block; ell=1 is the L=1 block and only exists at d=4 (A=5). Terms with
+  // bodyRank > particles are present but zero.
   std::vector<std::vector<std::vector<double>>> matrices; // [term][ell]
 };
 

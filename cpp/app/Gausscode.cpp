@@ -1,3 +1,8 @@
+// Native gausscode CLI entry point: parse flags or a fdv2-style job file,
+// replay a basis fixture, enforce the memory preflight, dispatch to the
+// A=2..6 solvers and write the CSV output, run record and optional profile.
+// Basis generation is deferred to P8; fixtures are written by the legacy
+// reference script (CG_FewBody [eq:primitive], [eq:ritz]).
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -24,6 +29,7 @@ using namespace gausscode;
 
 namespace {
 
+// Help text shared by --help and missing-argument diagnostics.
 void usage(std::ostream &os) {
   os << "usage: gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
         "                 [--omega0 MW ...] [--levels N] [--channel S|P|both]\n"
@@ -48,6 +54,7 @@ double parseDouble(const std::string &token, const std::string &option) {
   return value;
 }
 
+// Integer counterpart of parseDouble, also rejecting trailing characters.
 int parseInt(const std::string &token, const std::string &option) {
   size_t used = 0;
   const int value = std::stoi(token, &used);
@@ -57,6 +64,8 @@ int parseInt(const std::string &token, const std::string &option) {
   return value;
 }
 
+// Split a comma-separated term token without trimming (parseDouble/Int
+// validate each field, so whitespace inside a field is rejected).
 std::vector<std::string> splitComma(const std::string &s) {
   std::vector<std::string> parts;
   std::string current;
@@ -72,6 +81,7 @@ std::vector<std::string> splitComma(const std::string &s) {
   return parts;
 }
 
+// Whitespace split for repeated job-file term entries.
 std::vector<std::string> splitWords(const std::string &s) {
   std::istringstream ss(s);
   std::vector<std::string> words;
@@ -81,6 +91,8 @@ std::vector<std::string> splitWords(const std::string &s) {
   return words;
 }
 
+// Parse "b,kappa,g[,order]" (body rank, projector kappa, strength, optional
+// perturbative order defaulting to 1) and validate through the shared helper.
 ForceTerm parseTerm(const std::string &text, const std::string &what) {
   const auto parts = splitComma(text);
   if (parts.size() != 3 && parts.size() != 4)
@@ -94,6 +106,7 @@ ForceTerm parseTerm(const std::string &text, const std::string &what) {
   return term;
 }
 
+// Eigensolver names accepted by --eigen and the job key eigensolver.
 EigenSolver parseSolver(const std::string &choice, const std::string &what) {
   if (choice == "dense")
     return EigenSolver::Dense;
@@ -102,6 +115,10 @@ EigenSolver parseSolver(const std::string &choice, const std::string &what) {
   throw std::runtime_error(what + " expects dense or lanczos");
 }
 
+// Parsed CLI/job options. Optional fields track whether the user supplied a
+// value; fixture values fill the rest later in main. maxMemoryGb is -1 for
+// the default policy (75% of physical RAM), 0 for no cap, positive in GiB.
+// jobSource is the job filename or "-" for stdin/flag invocation.
 struct Options {
   std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
   std::optional<std::string> nnTablePath;
@@ -117,6 +134,8 @@ struct Options {
   std::string jobSource = "-";
 };
 
+// Parse command-specific flags (args[0] is the system command). `value`
+// consumes the next argument and reports a missing value uniformly.
 void parseFlags(const std::string &command,
                 const std::vector<std::string> &args, Options &opt) {
   for (size_t i = 1; i < args.size(); ++i) {
@@ -141,10 +160,14 @@ void parseFlags(const std::string &command,
       opt.overlapTolerance = parseDouble(value(), a);
       opt.hasOverlapTolerance = true;
     } else if (a == "--cutoff") {
+      // Keep the old name as an explicit migration error: cutoff is reserved
+      // for physical momentum/energy cutoffs.
       throw std::runtime_error(
           "--cutoff was renamed --overlap-tolerance ('cutoff' is reserved "
           "for physics cutoffs)");
     } else if (a == "--omega0") {
+      // Consume consecutive non-option tokens as a trap-strength list; a
+      // later --omega0 replaces the previous list (last wins).
       opt.hasOmega = true;
       opt.omega.clear();
       while (i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0)
@@ -152,6 +175,7 @@ void parseFlags(const std::string &command,
       if (opt.omega.empty())
         throw std::runtime_error("--omega0 needs at least one value");
     } else if (a == "--channel" && command == "n-alpha") {
+      // Channel selection exists only for the five-body n-alpha solver.
       opt.channelArg = value();
     } else if (a == "--term") {
       opt.cliTerms.push_back(parseTerm(value(), a));
@@ -175,6 +199,8 @@ void parseFlags(const std::string &command,
       usage(std::cout);
       std::exit(0);
     } else {
+      // Reject force/shape flags that belong to the legacy Python front-end;
+      // native bases are replayed from fixtures until P8.
       std::cerr << "gausscode: unrecognized or unsupported option '" << a
                 << "' (the basis is replayed from --basis; force and shape "
                    "flags are deferred to P8)\n";
@@ -183,7 +209,9 @@ void parseFlags(const std::string &command,
   }
 }
 
-// Convert a loaded job into Options (the system name is returned).
+// Convert a loaded job into Options and return its system name. Native and
+// constant keys are accepted; legacy Python-only keys warn (not used) and
+// unknown keys warn without failing so job provenance is preserved.
 std::string parseJob(const JobFile &job, Options &opt) {
   static const char *pythonOnly[] = {
       "force",           "range",       "strength",
@@ -208,6 +236,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
         return true;
     return false;
   };
+  // Warn once per unsupported/unknown key, before validating the required
+  // system key so users see all typos in a single run.
   for (const auto &kv : job.all()) {
     const std::string &key = kv.first;
     if (contains(nativeKeys, sizeof nativeKeys / sizeof *nativeKeys, key) ||
@@ -219,6 +249,7 @@ std::string parseJob(const JobFile &job, Options &opt) {
     else
       std::cerr << "gausscode: warning: unknown job key '" << key << "'\n";
   }
+  // System is mandatory and determines which solver and option set applies.
   if (!job.has("system"))
     throw std::runtime_error("the job requires the key 'system'");
   const std::string system = job.get("system", "");
@@ -236,6 +267,7 @@ std::string parseJob(const JobFile &job, Options &opt) {
     opt.levels = job.getInt("levels", 0);
     opt.hasLevels = true;
   }
+  // Channel is accepted only for n-alpha and warns elsewhere.
   if (job.has("channel")) {
     if (system == "n-alpha")
       opt.channelArg = job.get("channel", "");
@@ -247,6 +279,7 @@ std::string parseJob(const JobFile &job, Options &opt) {
     opt.overlapTolerance = job.getDouble("overlap_tolerance", 0.0);
     opt.hasOverlapTolerance = true;
   }
+  // Multiple projector terms are whitespace-separated on one job line.
   if (job.has("term"))
     for (const std::string &token : splitWords(job.get("term", "")))
       opt.cliTerms.push_back(parseTerm(token, "term"));
@@ -280,6 +313,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
   return system;
 }
 
+// Peak resident set size in MiB; ru_maxrss is bytes on macOS and KiB on
+// Linux, hence the platform-specific divisor.
 double peakRssMb() {
   struct rusage ru;
   getrusage(RUSAGE_SELF, &ru);
@@ -294,6 +329,7 @@ double peakRssMb() {
 
 int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
+  // Handle help before any parsing so no basis/solve attempt is required.
   if (args.empty()) {
     usage(std::cerr);
     return 2;
@@ -305,6 +341,8 @@ int main(int argc, char **argv) {
   std::string command = args[0];
   Options opt;
   try {
+    // Job mode: load FILE (or stdin) plus command-line overrides, then map
+    // the job keys onto the same Options struct used by flag mode.
     if (command == "job") {
       JobFile job;
       const std::vector<std::string> tokens(args.begin() + 1, args.end());
@@ -312,6 +350,7 @@ int main(int argc, char **argv) {
         return 2;
       command = parseJob(job, opt);
     } else {
+      // Flag mode: validate the system name before parsing its options.
       if (command != "deuteron" && command != "triton" && command != "alpha" &&
           command != "n-alpha" && command != "a6") {
         std::cerr << "gausscode: unknown system '" << command
@@ -324,6 +363,7 @@ int main(int argc, char **argv) {
     std::cerr << "gausscode: " << e.what() << "\n";
     return 2;
   }
+  // A fixture path is the one mandatory input in both modes.
   if (!opt.basisPath) {
     std::cerr << "gausscode: --basis FILE is required (native basis "
                  "generation is deferred to P8)\n";
@@ -332,6 +372,9 @@ int main(int argc, char **argv) {
   try {
     using clock = std::chrono::steady_clock;
     const auto t0 = clock::now();
+    // Load the replay fixture and check that it matches the requested system
+    // before resolving option precedence: CLI/job overrides fixture defaults,
+    // which override solver defaults.
     const Fixture fx = readFixture(*opt.basisPath);
     const auto t1 = clock::now();
     if (fx.system != command)
@@ -345,7 +388,8 @@ int main(int argc, char **argv) {
       throw std::invalid_argument(
           "Use a positive level count and an overlap tolerance between zero "
           "and one");
-    // Many-body projector terms: fixture terms followed by --term / job terms.
+    // Build the assembly force: fixture terms followed by --term/job terms
+    // (all validated earlier); attach the optional momentum-space NN table.
     Interaction solveForce = fx.kernelForce;
     solveForce.terms.insert(solveForce.terms.end(), opt.cliTerms.begin(),
                             opt.cliTerms.end());
@@ -354,6 +398,8 @@ int main(int argc, char **argv) {
       nn = std::make_shared<NNTable>(readNNTable(*opt.nnTablePath));
       solveForce.nn = nn;
     }
+    // Build the CSV/record display label without changing the underlying
+    // force kind: append sorted active body ranks (+2b, +3b, ...) and +nn.
     Interaction displayForce = fx.force;
     if (!solveForce.terms.empty()) {
       std::vector<int> ranks;
@@ -371,7 +417,9 @@ int main(int argc, char **argv) {
       displayForce.kind += "+nn";
 
     // Memory preflight (plan sec. 4 P2): estimate and enforce the budget
-    // before any large allocation.
+    // before any large allocation. n-alpha and a6 also solve an alpha
+    // reference basis; take the larger of the two estimates. For a6 the
+    // trap-matched alpha widths appended by solveA6 are included in shapes.
     MemoryEstimate estimate;
     if (command == "n-alpha" || command == "a6") {
       if (!fx.hasAlphaBasis)
@@ -391,6 +439,8 @@ int main(int argc, char **argv) {
     } else {
       estimate = estimateMemory(fx.particles, fx.basis, solveForce);
     }
+    // Convert the GiB option to bytes: negative means default (75% of RAM),
+    // exactly zero disables the cap, positive is an explicit budget.
     const std::size_t limit =
         opt.maxMemoryGb < 0.0
             ? defaultMemoryLimitBytes()
@@ -400,6 +450,8 @@ int main(int argc, char **argv) {
                                               1024.0 * 1024.0));
     enforceMemoryBudget(estimate, limit);
 
+    // Dispatch by system. Lanczos statistics are collected only for the
+    // iterative path; dense solves leave infoPtr null.
     SolveTimings timings;
     EigensolveInfo info;
     EigensolveInfo *infoPtr =
@@ -418,6 +470,8 @@ int main(int argc, char **argv) {
                             fx.channel, fx.diagonalFloor, nullptr, &timings,
                             nullptr, opt.eigen, infoPtr, opt.physConst);
     }
+    // CSV goes to stdout unless --csv PATH was given (binary mode keeps the
+    // CRLF line endings emitted by writeLevels).
     const auto t2 = clock::now();
     std::ostream *out = &std::cout;
     std::ofstream file;
@@ -435,6 +489,8 @@ int main(int argc, char **argv) {
     std::ostringstream record;
     record << "record: basis_sha256=" << sha256File(*opt.basisPath)
            << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash);
+    // Force provenance hash covers the resolved solveForce parameters and
+    // every many-body term so any change is recorded.
     std::string forceText =
         "kind=" + solveForce.kind +
         ";range=" + formatDouble(solveForce.rangeFm) +
@@ -444,6 +500,8 @@ int main(int argc, char **argv) {
       forceText += ";term=" + std::to_string(t.bodyRank) + ":" +
                    formatDouble(t.kappa) + ":" + formatDouble(t.strengthMev) +
                    ":" + std::to_string(t.order);
+    // Record format: one line `record: ...` with basis/force hashes, traps,
+    // solver settings, limits, NN provenance, constants, job source, status.
     record << " force_sha256=" << sha256Hex(forceText)
            << " force=" << displayForce.kind << " traps=";
     for (size_t k = 0; k < traps.size(); ++k) {
@@ -462,6 +520,8 @@ int main(int argc, char **argv) {
            << " nn_order=" << (nn ? nn->order : 0) << " physconst=";
     opt.physConst.dump(record);
     record << " job=" << opt.jobSource << " status=ok";
+    // Write the record only after a successful solve; the catch block writes
+    // a minimal status=error record instead.
     if (opt.recordPath) {
       std::ofstream rec(*opt.recordPath);
       if (!rec)
@@ -494,6 +554,8 @@ int main(int argc, char **argv) {
       }
     }
   } catch (const std::exception &e) {
+    // Best-effort error record plus a diagnostic on stderr; exit code 2 marks
+    // usage/input/runtime failures for scripts and CTest.
     if (opt.recordPath) {
       std::ofstream rec(*opt.recordPath);
       if (rec)

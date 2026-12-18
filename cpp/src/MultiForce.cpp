@@ -1,3 +1,9 @@
+// Many-body Gaussian separable projector operators for the SU(4) path
+// (plan sec. 5 P3; CG_FewBody [eq:multi-sep-force], [eq:multi-project],
+// [eq:multi-element]). Each term is a sum over all b-particle subsets of the
+// projected-subsets overlap; the kernel avoids materializing n x n subset
+// matrices by reducing each primitive once and contracting reduced spectator
+// algebra directly.
 #include "gausscode/MultiForce.h"
 
 #include <algorithm>
@@ -11,6 +17,10 @@
 
 namespace gausscode {
 
+// Evaluate every term in force.terms. The returned matrices[t][ell] are
+// symmetric n x n blocks in the legacy reduced convention (ell=0 L=0, ell=1
+// L=1 at d=4 only), summed over stored ket permutations with the same
+// one-sided projector reduction as the pair kernel.
 MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
                                    const Interaction &force,
                                    bool reducePermutations) {
@@ -25,6 +35,7 @@ MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
   MultiForceSlots out;
   out.shapes = n;
   out.matrices.resize(force.terms.size());
+  // No terms means no work; terms are validated before any rotation.
   if (force.terms.empty())
     return out;
   for (const ForceTerm &term : force.terms)
@@ -33,6 +44,9 @@ MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
   const SpatialWeights sw = spatialWeights(A);
   const int np = (int)sw.labels.size();
   const auto transforms = permutationTransforms(geo, sw.labels);
+  // Ket lists: reduced lists merge A=6 valence-exchange pairs into one
+  // representative with summed weight ([eq:valence-exchange]); the false
+  // path keeps all A! permutations for the unreduced comparison tests.
   KetLists kl;
   if (reducePermutations) {
     kl = ketLists(A, n, basis.widths);
@@ -48,12 +62,15 @@ MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
         kl.weights[(size_t)j * np + p] = sw.weights[p];
   }
   const int entries = (int)kl.entries.size();
-  // Rotated ket widths and directions per stored entry.
+  // Rotated ket widths R = T B T^T and directions T v per stored ket entry
+  // ([eq:permutation-action]). The bra stays unpermuted; only the ket is
+  // conjugated by its permutation transform.
   std::vector<double> rotW((size_t)entries * d * d);
   std::vector<double> rotV((size_t)entries * d);
   for (int t = 0; t < entries; ++t) {
     const int idx = kl.entries[t];
     const int i = idx / np, p = idx % np;
+    // T is the d x d permutation transform J^T P_p J for ket permutation p.
     const double *T = &transforms[((size_t)p * d) * d];
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *vi = &basis.directions[(size_t)i * d];
@@ -82,16 +99,22 @@ MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
       vd[a] = s;
     }
   }
+  // L=1 slots exist only for A=5 (d=4); all other systems compute L=0 only.
   const bool withLinear = d == 4;
   for (size_t ti = 0; ti < force.terms.size(); ++ti) {
     const ForceTerm &term = force.terms[ti];
     out.matrices[ti].assign(2, std::vector<double>((size_t)n * n, 0.0));
     if (term.bodyRank > A)
       continue; // b > A contributes zero
+    // Frames for all C(A,b) subsets in lexicographic order: r=b-1 internal
+    // Jacobi directions U and s=d-r spectator directions L.
     const SubsetFrames frames = subsetFrames(A, term.bodyRank);
     const int ns = (int)frames.subsets.size();
     const int r = frames.internal, s = d - r;
-    // Reduced bra data per (shape, subset).
+    // Reduced bra data per (shape, subset): spectator overlap S=L^T B' L,
+    // linear vector w=L^T v' and scalar prefactor f=A/(2 kappa)^(3r/4)
+    // (CG_FewBody [eq:multi-element]). Bra reductions are reused across all
+    // ket tiles and rows.
     std::vector<double> braS((size_t)n * ns * s * s, 0.0);
     std::vector<double> braW((size_t)n * ns * s, 0.0);
     std::vector<double> braF((size_t)n * ns, 0.0);
@@ -109,7 +132,8 @@ MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
       }
     // Ket tiles: project a tile of stored entries once, then accumulate
     // every bra row i >= j in parallel (rows are exclusive per thread; the
-    // tile order keeps the element summation order deterministic).
+    // tile order keeps the element summation order deterministic). kTile=512
+    // bounds the projected-data memory while amortizing reduction cost.
     const int kTile = 512;
     std::vector<double> ketS((size_t)kTile * ns * s * s, 0.0);
     std::vector<double> ketW((size_t)kTile * ns * s, 0.0);
@@ -156,12 +180,16 @@ MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
               sum[q] = Sbra[q] + Sket[q];
             double weightFactor = 1.0;
             if (s > 0) {
+              // Scalar subset overlap: f_k f_l det(S_k + S_l)^(-3/2)
+              // ([eq:multi-element]); s=0 (b=A) has det=1.
               const double inv = 1.0 / symmetricDeterminant(sum, s);
               weightFactor = inv * std::sqrt(inv);
             }
             const double P =
                 ketF[kbase] * braF[(size_t)i * ns + ss] * weightFactor;
             total0 += P;
+            // Linear slot: solve (S_k + S_l) x = w_bra, then contract
+            // w_ket^T x; zero when there is no spectator space.
             if (withLinear && s > 0) {
               double x[16] = {};
               solveSymmetric(sum, s, &braW[((size_t)i * ns + ss) * s], x);
@@ -178,7 +206,8 @@ MultiForceSlots multiForceMatrices(int particles, const Basis &basis,
       }
     }
     // Mirror the lower triangle (the summed operator commutes with the
-    // permutation projector, so the one-sided sum is symmetric).
+    // permutation projector, so the one-sided sum is symmetric). Only rows
+    // j <= i were accumulated above.
     for (int block = 0; block < 2; ++block) {
       auto &M = out.matrices[ti][block];
       for (int i = 0; i < n; ++i)

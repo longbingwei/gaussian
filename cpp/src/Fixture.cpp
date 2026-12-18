@@ -1,3 +1,7 @@
+// Basis replay fixture reader (schema v3, format in Fixture.h). The legacy
+// Python generator legacy/scripts/export_basis.py writes these files; this
+// parser is intentionally strict about schema, key values and basis sizes so
+// a stale or truncated fixture fails before any kernel allocation.
 #include "gausscode/Fixture.h"
 
 #include <cmath>
@@ -9,8 +13,10 @@ namespace gausscode {
 
 namespace {
 
+// First line must match exactly (CRLF line endings are stripped at read).
 constexpr const char *kHeader = "# fewbody-cg basis fixture v3";
 
+// Whitespace tokenizer for fixture header/record lines.
 std::vector<std::string> tokens(const std::string &line) {
   std::istringstream in(line);
   std::vector<std::string> out;
@@ -20,6 +26,7 @@ std::vector<std::string> tokens(const std::string &line) {
   return out;
 }
 
+// Trim only fixture whitespace; channel labels may contain spaces ("0+ [42]").
 std::string trim(const std::string &s) {
   const size_t begin = s.find_first_not_of(" \t\r\n");
   if (begin == std::string::npos)
@@ -28,6 +35,8 @@ std::string trim(const std::string &s) {
   return s.substr(begin, end - begin + 1);
 }
 
+// Strict scalar parsers: stod/stoi must consume the entire token, otherwise
+// the fixture is malformed (trailing junk is an error).
 double toDouble(const std::string &s) {
   size_t used = 0;
   double v = 0.0;
@@ -41,12 +50,15 @@ double toDouble(const std::string &s) {
   return v;
 }
 
+// The Python generator writes "nan" for unset optional expected fields
+// (radii on n-alpha rows, alpha/relative energies on nucleus rows).
 std::optional<double> toOptionalDouble(const std::string &s) {
   if (s == "nan")
     return std::nullopt;
   return toDouble(s);
 }
 
+// Strict integer parser for counts, indices and force/term parameters.
 int toInt(const std::string &s) {
   size_t used = 0;
   int v = 0;
@@ -60,6 +72,8 @@ int toInt(const std::string &s) {
   return v;
 }
 
+// Parse "force/kernel_force <kind> <range_fm> <strength_mev> <spin_mev>";
+// makeInteraction applies all three values and validates the kind contract.
 Interaction readForce(const std::vector<std::string> &t) {
   if (t.size() != 5)
     throw std::runtime_error("force line needs kind and three numbers");
@@ -71,6 +85,10 @@ Interaction readForce(const std::vector<std::string> &t) {
 
 } // namespace
 
+// Parse and validate one fixture file. Header keys may appear in any order
+// (except widths need A/shapes and alpha_widths need alpha_shapes); repeated
+// scalar keys overwrite earlier values, while the final completeness checks
+// require the mandatory fields plus a v3 physconst line.
 Fixture readFixture(const std::string &path) {
   std::ifstream in(path);
   if (!in)
@@ -84,10 +102,13 @@ Fixture readFixture(const std::string &path) {
     throw std::runtime_error("unsupported fixture schema '" + line +
                              "' (expected '" + kHeader + "'): " + path);
   Fixture fx;
+  // Presence flags distinguish missing mandatory sections from empty values.
   bool haveWidths = false, haveDirections = false;
   bool haveForce = false, haveKernelForce = false, haveSystem = false;
   bool havePhysConst = false;
   bool haveAlphaWidths = false, haveAlphaDirections = false;
+  // Pull the next physical line for multi-line blocks (checks/expected/
+  // widths/directions), stripping CR and reporting which block ran out.
   auto next = [&](const std::string &what) {
     if (!std::getline(in, line))
       throw std::runtime_error("unexpected end of fixture (" + what +
@@ -109,6 +130,7 @@ Fixture readFixture(const std::string &path) {
       fx.particles = toInt(t.at(1));
       fx.dim = fx.particles - 1;
     } else if (key == "channel") {
+      // Channel is the rest of the line so "0+ [42]" stays one token.
       fx.channel = trim(line.substr(line.find("channel") + 7));
     } else if (key == "force") {
       fx.force = readForce(t);
@@ -119,6 +141,8 @@ Fixture readFixture(const std::string &path) {
     } else if (key == "overlap_tolerance") {
       fx.overlapTolerance = toDouble(t.at(1));
     } else if (key == "cutoff") {
+      // Schema v2 name: reject with the migration hint rather than silently
+      // accepting a value that now means a physics cutoff.
       throw std::runtime_error(
           "`cutoff` was renamed `overlap_tolerance` in fixture schema v3 "
           "('cutoff' is reserved for physics cutoffs); regenerate with "
@@ -139,6 +163,7 @@ Fixture readFixture(const std::string &path) {
       for (size_t i = 1; i < t.size(); ++i)
         fx.permWeights.push_back(toDouble(t[i]));
     } else if (key == "term") {
+      // Many-body projector term: b kappa g [order]; default order 1.
       if (t.size() != 4 && t.size() != 5)
         throw std::runtime_error(
             "term line needs bodyRank kappa strength [order]: " + path);
@@ -152,6 +177,8 @@ Fixture readFixture(const std::string &path) {
     } else if (key == "basis_hash") {
       fx.basisHash = t.at(1);
     } else if (key == "checks") {
+      // Fixed raw kernel-slot samples: slot i j value; used by replay tests
+      // to detect arithmetic drift independently of the Ritz solve.
       const int count = toInt(t.at(1));
       fx.checks.clear();
       for (int r = 0; r < count; ++r) {
@@ -167,6 +194,7 @@ Fixture readFixture(const std::string &path) {
         fx.checks.push_back(s);
       }
     } else if (key == "physconst") {
+      // Schema v3 requires all eight key=value pairs, each exactly once.
       if (t.size() != 9)
         throw std::runtime_error(
             "physconst line needs hbarC= mN= mpi= gA= fpi= massP= "
@@ -209,6 +237,8 @@ Fixture readFixture(const std::string &path) {
       fx.physConst.validate();
       havePhysConst = true;
     } else if (key == "expected") {
+      // Expected Level rows written by the legacy path for replay parity:
+      // h0 index rank shapes energy matter ppr charge alpha relative channel.
       const int count = toInt(t.at(1));
       fx.expected.clear();
       for (int r = 0; r < count; ++r) {
@@ -239,6 +269,7 @@ Fixture readFixture(const std::string &path) {
         fx.expected.push_back(er);
       }
     } else if (key == "widths") {
+      // Width rows are shapes lines of dim*dim row-major doubles (fm^-2).
       if (fx.shapes < 1 || fx.dim < 1)
         throw std::runtime_error("widths before A/shapes: " + path);
       fx.basis.particles = fx.particles;
@@ -255,6 +286,7 @@ Fixture readFixture(const std::string &path) {
       }
       haveWidths = true;
     } else if (key == "directions") {
+      // L=1 directions v, shapes lines of dim doubles (row-major).
       fx.basis.directions.clear();
       for (int i = 0; i < fx.shapes; ++i) {
         next("direction row");
@@ -266,6 +298,7 @@ Fixture readFixture(const std::string &path) {
       }
       haveDirections = true;
     } else if (key == "alpha_shapes") {
+      // Optional alpha reference basis for trapped n-alpha and A=6: A=4, d=3.
       fx.hasAlphaBasis = true;
       fx.alphaBasis.particles = 4;
       fx.alphaBasis.dim = 3;
@@ -302,11 +335,14 @@ Fixture readFixture(const std::string &path) {
       throw std::runtime_error("unknown fixture key '" + key + "': " + path);
     }
   }
+  // Enforce the schema contract after all sections were seen.
   if (!havePhysConst)
     throw std::runtime_error("missing physconst line (schema v3): " + path);
   if (!haveSystem || !haveForce || !haveKernelForce || fx.particles < 2 ||
       fx.shapes < 1 || !haveWidths || !haveDirections)
     throw std::runtime_error("incomplete fixture: " + path);
+  // Copy fixture-level many-body terms into both the display force (CSV
+  // label provenance) and the assembly force (actual kernel terms).
   if (fx.hasAlphaBasis && (!haveAlphaWidths || !haveAlphaDirections))
     throw std::runtime_error("incomplete alpha basis: " + path);
   fx.kernelForce.terms = fx.terms;

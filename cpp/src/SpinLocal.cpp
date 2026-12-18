@@ -1,3 +1,7 @@
+// Spin-local (A=3,4) Gaussian matrix elements in X/R units
+// (CG_FewBody [eq:spin-units], [eq:internal-basis],
+// [eq:antisymmetrizer]) and the P4a momentum-space NN contraction
+// (CG_FewBody [eq:momentum-contraction], [eq:nn2b-adapter]).
 #include "gausscode/SpinLocal.h"
 
 #include <algorithm>
@@ -15,7 +19,9 @@ namespace {
 
 using Mat4 = std::array<double, 16>;
 
-// INTERNAL^T (left @ right) INTERNAL flattened row-major (16).
+// Transform a 4x4 internal operator to the coupled basis:
+// INTERNAL^T (left @ right) INTERNAL, flattened row-major (16 entries).
+// `left` is a diagonal/pair operator and `right` a permutation action.
 std::array<double, 16> internalBlock(const double *internal, const double *left,
                                      const double *right) {
   Mat4 lr{};
@@ -40,6 +46,9 @@ std::array<double, 16> internalBlock(const double *internal, const double *left,
 
 } // namespace
 
+// Closed-form inverse and determinant of a 2x2 or 3x3 row-major matrix.
+// The spin-local assembly calls this in its innermost kernel loop, so it
+// avoids LAPACK/Cholesky overhead for d=2,3 (pin against numpy.linalg).
 double inverseDeterminant(const double *m, int d, double *inverse) {
   if (d == 2) {
     const double a = m[0], b = m[1], c = m[2], e = m[3];
@@ -79,6 +88,10 @@ double inverseDeterminant(const double *m, int d, double *inverse) {
       "inverseDeterminant supports 2x2 and 3x3 matrices");
 }
 
+// Assemble the spin-local A=3,4 matrices in the 4n-dimensional internal
+// basis (index 4*shape+component; see SpinLocal.h). Widths are dimensionless
+// X/R matrices; returned overlaps/kinetic/rho/central/spin (and the triton
+// proton insertion) are in the legacy spin_local.build_matrices convention.
 SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 3 && A != 4)
@@ -94,8 +107,8 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
   const int nperm = (int)alg.labels.size();
   const double *T = alg.internal.data();
 
-  // Pair factors: 2 n n^T in Jacobi space (edges = roots outer roots with
-  // |roots| = sqrt(2)).
+  // Pair factors: 2 n_ij n_ij^T in Jacobi space (edges = roots outer roots
+  // with |roots| = sqrt(2)); used for the central Gaussian pair overlap.
   std::vector<double> edges((size_t)npair * d * d);
   for (int p = 0; p < npair; ++p) {
     const double *nn = &geo.directions()[(size_t)p * d];
@@ -105,7 +118,8 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
   }
 
   // Triton proton insertions I_spin x (isospin^T diag(proton) isospin)
-  // and the Jacobi weights (J e_i) outer (J e_i).
+  // (CG_FewBody [eq:point-proton]) and the Jacobi weights (J e_i) outer
+  // (J e_i) needed for the proton radius expectation.
   std::vector<Mat4> protonOperators;
   std::vector<double> protonWeights((size_t)A * d * d, 0.0);
   if (A == 3) {
@@ -135,6 +149,8 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
     }
   }
 
+  // Per-shape determinants, traces and B^2 caches used by the cumulative
+  // internal kernels (kinetic, rho^2 and the pair overlaps below).
   std::vector<double> dets(n), traces(n);
   std::vector<double> squares((size_t)n * d * d);
   for (int i = 0; i < n; ++i) {
@@ -155,7 +171,8 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
   }
   const double factorial = A == 3 ? 6.0 : 24.0;
 
-  // Rotation and internal kernels per permutation.
+  // Rotation and internal kernels per permutation q: rotated widths
+  // R = O B O^T, the permutation block, pair-spin blocks and proton blocks.
   std::vector<double> rotated((size_t)nperm * n * d * d);
   std::vector<std::array<double, 16>> blocks(nperm);
   std::vector<std::vector<std::array<double, 16>>> spinBlocks(
@@ -163,6 +180,8 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
   std::vector<std::vector<std::array<double, 16>>> protonBlocks(
       nperm, std::vector<std::array<double, 16>>(A));
   std::vector<Mat4> spinOperators(npair);
+  // Product-basis representation of sigma_i . sigma_j (spin first, isospin
+  // second); the isospin factors are analogous c == dd.
   for (int p = 0; p < npair; ++p) {
     Mat4 op{};
     const auto &s = alg.sigmaPairs[p];
@@ -179,7 +198,8 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
     identity[i * 4 + i] = 1.0;
   for (int q = 0; q < nperm; ++q) {
     const auto &lab = alg.labels[q];
-    // O[a][b] = sum_j J[a][p[j]] J[b][j] with J[a][i] = jac[i*d + a].
+    // O[a][b] = sum_j J[a][p[j]] J[b][j] with J[a][i] = jac[i*d + a], i.e.
+    // O = J^T P_q J ([eq:permutation-action]); rotate B by O on both sides.
     double O[9] = {};
     for (int a = 0; a < d; ++a)
       for (int b = 0; b < d; ++b) {
@@ -205,9 +225,12 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
             s += OB[a * d + c] * O[b * d + c];
           R[a * d + b] = s;
         }
+      // Store O B O^T for ket shape k under permutation q.
       double *dst = &rotated[((size_t)q * n + k) * d * d];
       std::copy_n(R, d * d, dst);
     }
+    // Project internal operators by INTERNAL^T (.) INTERNAL and tie them to
+    // the signed spin x isospin permutation action P = sign * U x U.
     const Mat4 &P = alg.signedActions[q];
     blocks[q] = internalBlock(T, P.data(), identity.data());
     for (int p = 0; p < npair; ++p)
@@ -232,8 +255,12 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
   if (A == 3)
     out.proton.assign(size, 0.0);
 
+  // Only the lower triangle of shape pairs is accumulated; the upper block
+  // is stored as the transpose and symmetrized at the end.
   for (int i = 0; i < n; ++i) {
     for (int j = 0; j <= i; ++j) {
+      // Primitive normalization prefactor det(2B)^(3/4) from both sides:
+      // (2^d sqrt(det_i det_j))^(3/2); the 1/A! comes from the projector.
       const double pref =
           std::pow(std::pow(2.0, d) * std::sqrt(dets[i] * dets[j]), 1.5) /
           factorial;
@@ -244,6 +271,9 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
         double total[9], inv[9];
         for (int k = 0; k < d * d; ++k)
           total[k] = basis.widths[(size_t)i * d * d + k] + rot[k];
+        // Gaussian overlap of bra width B_i and rotated ket B_j:
+        // pref * det(B_i + O B_j O^T)^(-3/2); `inv` is the inverse sum used
+        // by the kinetic, rho^2 and Gaussian pair factors below.
         const double det = inverseDeterminant(total, d, inv);
         const double ov = pref / std::pow(det, 1.5);
         double trinv = 0.0;
@@ -253,6 +283,9 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
         for (int a = 0; a < d; ++a)
           for (int b = 0; b < d; ++b)
             sqinv += squares[(size_t)i * d * d + a * d + b] * inv[b * d + a];
+        // Kinetic internal (T/K) factor from the Gaussian width trace; the
+        // legacy spin-local kernel uses the coefficient 1.5 in the
+        // dimensionless X/R variables.
         const double mom = 1.5 * (traces[i] - sqinv);
         double f[6] = {}, sumF = 0.0;
         for (int p = 0; p < npair; ++p) {
@@ -263,6 +296,9 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
           f[p] = ov * std::pow(1.0 + 2.0 * dot, -1.5);
           sumF += f[p];
         }
+        // central = sum_p ov * det_factor_p; rho^2 uses 3 * tr(inv) per
+        // pair (s = rho^2/N of [eq:scalar]). Every slot is weighted by the
+        // projected internal permutation block Q.
         const double *Q = blocks[q].data();
         for (int k = 0; k < 16; ++k) {
           bS[k] += ov * Q[k];
@@ -275,6 +311,8 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
           for (int k = 0; k < 16; ++k)
             bSpin[k] += f[p] * sp[k];
         }
+        // Triton proton radius insertion: weight ov * 3 * n_e^T inv n_e
+        // for each particle, with the internal isospin projector block.
         if (A == 3) {
           for (int e = 0; e < A; ++e) {
             const double *pw = &protonWeights[(size_t)e * d * d];
@@ -289,7 +327,8 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
         }
       }
       // Block (i, j) is b; block (j, i) is b^T (sequential for i == j,
-      // as in spin_local.build_matrices).
+      // as in spin_local.build_matrices). Each 4x4 block is indexed by
+      // internal components a, c.
       auto store = [&](std::vector<double> &M, const double *b) {
         for (int a = 0; a < 4; ++a)
           for (int c = 0; c < 4; ++c) {
@@ -306,6 +345,9 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
         store(out.proton, bP);
     }
   }
+  // Average roundoff-level asymmetry in the upper/lower blocks; the exact
+  // matrices are real symmetric because the bra/ket sums are permutation
+  // projected.
   auto symmetrize = [&](std::vector<double> &M) {
     for (int r = 0; r < N; ++r)
       for (int c = r + 1; c < N; ++c) {
@@ -324,6 +366,12 @@ SpinMatrices buildSpinMatrices(int particles, const Basis &basis) {
   return out;
 }
 
+// P4a momentum-space NN potential in the spin-local basis (A=3,4): contract
+// the table's 1S0 and 3S1 S-S blocks with the pair spin-isospin projectors
+// P^{s=0}P^{t=1} and P^{s=1}P^{t=0} and the normalized spectral kernel of
+// primitives (CG_FewBody [eq:momentum-contraction], [eq:spectral-kernel]).
+// The spin-local widths are dimensionless X/R, so both bra and rotated ket
+// widths are scaled by 1/rangeFm^2; the antisymmetrizer contributes 1/A!.
 std::vector<double> momentumSpinLocalPotential(int particles,
                                                const Basis &basis,
                                                const NNTable &table,
@@ -351,6 +399,8 @@ std::vector<double> momentumSpinLocalPotential(int particles,
   const double *T = alg.internal.data();
 
   // Pair spin-isospin projectors in the product basis (2*spin + isospin):
+  // represent sigma_i.sigma_j and tau_i.tau_j as 4x4 matrices, form their
+  // product, and combine with the identity to get the two rank projectors.
   // P^{s=0}P^{t=1} = (1 - sigma)(3 + tau)/16,
   // P^{s=1}P^{t=0} = (3 + sigma)(1 - tau)/16,
   // with sigma = sigma_i.sigma_j and tau = tau_i.tau_j.
@@ -386,14 +436,16 @@ std::vector<double> momentumSpinLocalPotential(int particles,
     }
   }
 
-  // Physical grid weights w_a p_a^2 and widths in fm^-2 (B/R^2).
+  // Physical grid weights w_a p_a^2 and widths in fm^-2 (B/R^2): p and w
+  // are in fm^-1/fm, while basis.widths hold the dimensionless X/R matrices.
   const double invR2 = 1.0 / (rangeFm * rangeFm);
   std::vector<double> wd((size_t)np);
   for (int a = 0; a < np; ++a)
     wd[a] = table.w[a] * table.p[a] * table.p[a];
 
-  // Rotated ket widths (physical fm^-2) and projector blocks per
-  // permutation and pair.
+  // Rotated ket widths (physical fm^-2) and projector blocks per permutation
+  // and pair: O = J^T P_q J, R = O B O^T / R^2, and the internal projector
+  // blocks INTERNAL^T (P_project (x) P_perm) INTERNAL.
   std::vector<double> dets(n);
   for (int i = 0; i < n; ++i) {
     double inv[9];
@@ -443,7 +495,9 @@ std::vector<double> momentumSpinLocalPotential(int particles,
     }
   }
 
-  // Bra widths in fm^-2.
+  // Bra widths in fm^-2; the spectral kernel is evaluated in the pair frame
+  // of Geometry with the normalized-primitive convention (det(2B)^(3/4) per
+  // side already inside pairSpectralKernel).
   std::vector<double> widthsPhys((size_t)n * d * d);
   for (size_t k = 0; k < widthsPhys.size(); ++k)
     widthsPhys[k] = basis.widths[k] * invR2;
@@ -456,10 +510,16 @@ std::vector<double> momentumSpinLocalPotential(int particles,
       double b1[16] = {}, b3[16] = {};
       for (int q = 0; q < nperm; ++q) {
         for (int p = 0; p < npair; ++p) {
+          // CG_FewBody [eq:spectral-kernel]: K(p',p) = norm * exp(-a p'^2
+          // - b p^2 + c p'.p) after eliminating spectator momenta; the
+          // diagonal l=0 projection is spectralKernelValue(sk, 0, ...).
           const SpectralKernel sk =
               pairSpectralKernel(&widthsPhys[(size_t)i * d * d],
                                  &rotated[((size_t)q * n + j) * d * d], d,
                                  &frames[(size_t)p * d * d], true);
+          // Contract the table blocks with the product quadrature weights
+          // d_a = w_a p_a^2 and the l=0 spectral kernel. A zero kernel
+          // weight (or zero table value) is skipped for speed.
           double sum1 = 0.0, sum3 = 0.0;
           for (int a = 0; a < np; ++a) {
             const double pa = table.p[a];
@@ -472,6 +532,8 @@ std::vector<double> momentumSpinLocalPotential(int particles,
               sum3 += k * table.s3s1[(size_t)a * np + b];
             }
           }
+          // Weight the projected spin-isospin blocks by the contracted
+          // table values and accumulate over stored ket entries and pairs.
           const Mat4 &m1 = blocks1S0[(size_t)q * npair + p];
           const Mat4 &m3 = blocks3S1[(size_t)q * npair + p];
           for (int k = 0; k < 16; ++k) {
@@ -492,6 +554,7 @@ std::vector<double> momentumSpinLocalPotential(int particles,
         }
     }
   }
+  // Mirror lower-to-upper blocks and symmetrize roundoff asymmetry.
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
       const double s = 0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
