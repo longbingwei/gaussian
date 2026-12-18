@@ -630,6 +630,7 @@ void writeNNTable(const std::string &path, const NNTable &table) {
   writeBlock("SD", table.sd);
   writeBlock("DS", table.ds);
   writeBlock("D3D1", table.d3d1);
+  writeBlock("3P0", table.p30);
   for (size_t l = 0; l < table.scalar.size(); ++l)
     writeBlock("scalar:" + std::to_string(l), table.scalar[l]);
   const std::string bodyText = body.str();
@@ -819,6 +820,8 @@ NNTable readNNTable(const std::string &path) {
       readBlock(table.ds);
     } else if (token == "D3D1") {
       readBlock(table.d3d1);
+    } else if (token == "3P0") {
+      readBlock(table.p30);
     } else if (token.rfind("scalar:", 0) == 0) {
       // scalar:<l> angular block; resize the scalar vector to hold index l.
       const int l = std::stoi(token.substr(7));

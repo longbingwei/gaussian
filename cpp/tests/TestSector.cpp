@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <stdexcept>
 #include <vector>
 
@@ -130,6 +131,60 @@ int main() {
     };
     CHECK(maxAbsDifference(multiply(transposition, pT(transposition), tri.dim),
                            identityMatrix(tri.dim)) < 1e-12);
+  }
+  // Fully antisymmetric spin-isospin state (the pair spin-isospin sector
+  // paired with a totally symmetric spatial L=0 state) has zero 3P0
+  // (s=1,t=1) pair weight for A=3,4, and unit total antisymmetric pair
+  // weight P_{3S1} + P_{1S0}. The 3P0 source therefore vanishes by pair
+  // exchange in the symmetric spatial LO state.
+  for (int A : {3, 4}) {
+    const SpinIsospinSpace sp =
+        A == 3 ? spinIsospinSpace(3, 1, 1) : spinIsospinSpace(4, 0, 0);
+    std::vector<double> anti((size_t)sp.dim * sp.dim, 0.0);
+    std::vector<int> p(A);
+    std::iota(p.begin(), p.end(), 0);
+    do {
+      int inv = 0;
+      for (int i = 0; i < A; ++i)
+        for (int j = i + 1; j < A; ++j)
+          if (p[i] > p[j])
+            ++inv;
+      const double sign = (inv % 2) ? -1.0 : 1.0;
+      const auto M = sp.permutationMatrix(p, false);
+      for (size_t k = 0; k < anti.size(); ++k)
+        anti[k] += sign * M[k];
+    } while (std::next_permutation(p.begin(), p.end()));
+    std::vector<double> v(sp.dim, 0.0);
+    double norm2 = 0.0;
+    for (int col = 0; col < sp.dim; ++col) {
+      double n2 = 0.0;
+      for (int i = 0; i < sp.dim; ++i)
+        n2 += anti[(size_t)i * sp.dim + col] * anti[(size_t)i * sp.dim + col];
+      if (n2 > norm2) {
+        norm2 = n2;
+        for (int i = 0; i < sp.dim; ++i)
+          v[i] = anti[(size_t)i * sp.dim + col];
+      }
+    }
+    CHECK(norm2 > 1e-12);
+    if (norm2 > 0.0) {
+      const double inv = 1.0 / std::sqrt(norm2);
+      for (double &x : v)
+        x *= inv;
+      const auto p31 = sp.pairProjector(0, 1, 1);
+      const auto p30 = sp.pairProjector(0, 1, 0);
+      const auto p10 = sp.pairProjector(0, 0, 1);
+      double e31 = 0.0, eAllowed = 0.0;
+      for (int i = 0; i < sp.dim; ++i)
+        for (int j = 0; j < sp.dim; ++j) {
+          const double vv = v[i] * v[j];
+          e31 += vv * p31[(size_t)i * sp.dim + j];
+          eAllowed +=
+              vv * (p30[(size_t)i * sp.dim + j] + p10[(size_t)i * sp.dim + j]);
+        }
+      CHECK_CLOSE(e31, 0.0, 1e-12);
+      CHECK_CLOSE(eAllowed, 1.0, 1e-12);
+    }
   }
   return gausscode_test::finish("TestSector");
 }

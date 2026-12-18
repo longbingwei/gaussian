@@ -411,6 +411,38 @@ reapplied, and the raw tables do not contain the \(2^{3/4}\) leg factor.
 The 1S0 and 3S1--3D1 blocks (S-S, S-D, D-S, D-D) are stored with a
 manifest (preset, EFT order, regulator, producer hash, grid, SHA-256).
 
+\subsection{Radial orbital Gaussians and D-wave blocks}
+\label{sec:radial-orbital}
+
+For an \(A=2\) pair in a fixed orbital angular momentum \(l\), a Gaussian
+width \(B\) (fm\(^{-2}\)) defines the momentum-space radial basis
+\begin{equation}
+ u_{B,l}(p)=N_{B,l}\,p^l e^{-p^2/B},\qquad
+ N_{B,l}^{-2}=\frac12\left(\frac B2\right)^{(2l+3)/2}
+ \Gamma\!\left(l+\frac32\right),
+ \label{eq:radial-orbital}
+\end{equation}
+normalized by \(\int_0^\infty p^2dp\,u_{B,l}(p)u_{B',l'}(p)=\delta_{ll'}\)
+for the same width; different widths give the analytic overlap
+\(\propto (1/B+1/B')^{-(2l+3)/2}\). The full orbital state multiplies
+this radial function by a unit-normalized \(Y_{lm}\), and the trap
+operator \(\rho^2=-\nabla_p^2\) acts as
+\(u_{B,l}Y_{lm}\mapsto[2(1/B)(2l+3)p^l-4(1/B)^2p^{l+2}]e^{-p^2/B}Y_{lm}\).
+For the coupled \(^{3}S_{1}\)--\(^{3}D_{1}\) channel the radial matrix
+element of a table block \(V_{l'l}(p',p)\) is
+\begin{equation}
+ V^{l'l}_{B',B}
+ =\int_0^\infty p'^2dp'\int_0^\infty p^2dp\,
+ u_{B',l'}(p')\,V_{l'l}(p',p)\,u_{B,l}(p),
+ \label{eq:radial-block}
+\end{equation}
+using the coupled radial blocks \(V_{3S1}\), \(V_{SD}\), \(V_{DS}\) and
+\(V_{3D1}\) of Sec.~\ref{sec:momentum-pair}. The \(^{3}P_{0}\) control
+uses the optional \(3P0\) block with \(l=1\); the \(^{1}S_{0}\) channel
+uses the \(1S0\) block with \(l=0\). A symmetric spatial \(L=0\) state
+of A=3,4 has antisymmetric pair spin-isospin and therefore zero
+\(^{3}P_{0}\) (\(s=t=1\)) pair weight.
+
 \section{Building the scalar SU(4) alpha basis}
 \label{sec:alpha-basis}
 
@@ -1300,6 +1332,8 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:momentum-contraction}, \texttt{eq:spectral-kernel} & \path{cpp/src/Momentum.cpp} \path{pairSpectralKernel}, \path{contractPairTerms} \\
  \texttt{eq:spectral-angular} & \path{cpp/src/Momentum.cpp} \path{spectralKernelValue} \\
  \texttt{eq:nn2b-adapter} & \path{cpp/tools/ExportNN.cpp}, \path{cpp/inc/gausscode/Momentum.h} \path{NNTable} \\
+ \texttt{eq:radial-orbital} & \path{cpp/src/DWave.cpp} \path{radialOrbitalNorm}, \path{radialTrap} \\
+ \texttt{eq:radial-block} & \path{cpp/src/DWave.cpp} \path{pairOrbitalOperators} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1323,7 +1357,9 @@ cites the same labels: \path{cpp/src/Kernel.cpp} and
 \texttt{eq:point-proton}, \path{cpp/src/Momentum.cpp} and
 \path{cpp/tools/ExportNN.cpp} for \texttt{eq:momentum-contraction},
 \texttt{eq:spectral-kernel}, \texttt{eq:spectral-angular} and
-\texttt{eq:nn2b-adapter}, \path{cpp/src/Projector.cpp} and
+\texttt{eq:nn2b-adapter}, \path{cpp/src/DWave.cpp} for
+\texttt{eq:radial-orbital} and \texttt{eq:radial-block},
+\path{cpp/src/Projector.cpp} and
 \path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
 \texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and
 \texttt{eq:multi-element}, and the headers in

@@ -1,0 +1,409 @@
+// P4b-3: explicit A=3,4 L=0 spin-isospin sector matrices and cross-sector
+// spin-isospin blocks. The spatial Gaussian factors are the same pair and
+// permutation kernels as SpinLocal.cpp, but the internal algebra is taken
+// from SpinIsospinSpace at arbitrary total S,T instead of the fixed
+// four-component INTERNAL basis.
+#include "gausscode/ExplicitSpin.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <numeric>
+#include <stdexcept>
+
+#include <lapacke.h>
+
+#include "gausscode/Geometry.h"
+#include "gausscode/Internal.h"
+#include "gausscode/MetricMap.h"
+#include "gausscode/SpinLocal.h"
+
+namespace gausscode {
+
+namespace {
+
+using MatrixD = std::vector<double>;
+
+MatrixD identityMatrix(int n) {
+  MatrixD out((size_t)n * n, 0.0);
+  for (int i = 0; i < n; ++i)
+    out[(size_t)i * n + i] = 1.0;
+  return out;
+}
+
+MatrixD multiply(const MatrixD &a, const MatrixD &b, int n) {
+  MatrixD out((size_t)n * n, 0.0);
+  for (int i = 0; i < n; ++i)
+    for (int k = 0; k < n; ++k)
+      for (int j = 0; j < n; ++j)
+        out[(size_t)i * n + j] += a[(size_t)i * n + k] * b[(size_t)k * n + j];
+  return out;
+}
+
+double dot(const std::vector<double> &a, const std::vector<double> &b) {
+  double s = 0.0;
+  for (size_t i = 0; i < a.size(); ++i)
+    s += a[i] * b[i];
+  return s;
+}
+
+int swapBits(int word, int i, int j) {
+  const int bi = (word >> i) & 1;
+  const int bj = (word >> j) & 1;
+  if (bi == bj)
+    return word;
+  return word ^ (1 << i) ^ (1 << j);
+}
+
+// Apply the pair projector (spin s, isospin t) to a full spin x isospin
+// vector of length wordCount^2.
+std::vector<double> pairProjectorAction(const std::vector<double> &v,
+                                        int wordCount, int i, int j, int s,
+                                        int t) {
+  const double signS = (s == 1) ? 1.0 : -1.0;
+  const double signT = (t == 1) ? 1.0 : -1.0;
+  std::vector<double> out(v.size(), 0.0);
+  for (int sw = 0; sw < wordCount; ++sw)
+    for (int iw = 0; iw < wordCount; ++iw) {
+      const size_t idx = (size_t)sw * wordCount + iw;
+      const double a = v[idx];
+      if (a == 0.0)
+        continue;
+      const size_t sp = (size_t)swapBits(sw, i, j) * wordCount + iw;
+      const size_t is = (size_t)sw * wordCount + swapBits(iw, i, j);
+      const size_t both =
+          (size_t)swapBits(sw, i, j) * wordCount + swapBits(iw, i, j);
+      out[idx] += 0.25 * a;
+      out[is] += 0.25 * signT * a;
+      out[sp] += 0.25 * signS * a;
+      out[both] += 0.25 * signS * signT * a;
+    }
+  return out;
+}
+
+std::vector<double> parityPermutationAction(const std::vector<double> &v,
+                                            int wordCount, int particles,
+                                            const std::vector<int> &p,
+                                            bool signedAction) {
+  int inversions = 0;
+  for (int a = 0; a < particles; ++a)
+    for (int b = a + 1; b < particles; ++b)
+      if (p[a] > p[b])
+        ++inversions;
+  const double sign = (signedAction && (inversions % 2)) ? -1.0 : 1.0;
+  std::vector<double> out(v.size(), 0.0);
+  for (int sw = 0; sw < wordCount; ++sw)
+    for (int iw = 0; iw < wordCount; ++iw) {
+      int swNew = 0, iwNew = 0;
+      for (int i = 0; i < particles; ++i) {
+        swNew |= ((sw >> i) & 1) << p[i];
+        iwNew |= ((iw >> i) & 1) << p[i];
+      }
+      out[(size_t)swNew * wordCount + iwNew] =
+          sign * v[(size_t)sw * wordCount + iw];
+    }
+  return out;
+}
+
+template <typename Action>
+std::vector<double> crossBlock(const SpinIsospinSpace &bra,
+                               const SpinIsospinSpace &ket, Action action) {
+  if (bra.particles != ket.particles)
+    throw std::invalid_argument("spinIsospin block: particles do not match");
+  if (bra.wordCount != ket.wordCount)
+    throw std::invalid_argument("spinIsospin block: word count mismatch");
+  std::vector<double> out((size_t)bra.dim * ket.dim, 0.0);
+  for (int b = 0; b < ket.dim; ++b) {
+    const std::vector<double> moved = action(ket.basis[b]);
+    for (int a = 0; a < bra.dim; ++a)
+      out[(size_t)a * ket.dim + b] = dot(bra.basis[a], moved);
+  }
+  return out;
+}
+
+} // namespace
+
+ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
+                                                   const Basis &basis, int twoS,
+                                                   int twoT) {
+  const int A = particles, d = A - 1, n = basis.shapes;
+  if (A != 3 && A != 4)
+    throw std::invalid_argument("explicit sector matrices support A=3,4");
+  if (basis.particles != A || basis.dim != d)
+    throw std::invalid_argument("basis dimensions do not match particles");
+  if (n < 1 || (int)basis.widths.size() != n * d * d)
+    throw std::invalid_argument("basis arrays do not match shapes");
+  const SpinIsospinSpace sp = spinIsospinSpace(A, twoS, twoT);
+  const int dim = sp.dim;
+  const Geometry geo(A);
+  const auto &jac = geo.jacobiT();
+  const InternalAlgebra alg = internalAlgebra(A);
+  const int npair = alg.pairs;
+  const int nperm = (int)alg.labels.size();
+
+  std::vector<double> edges((size_t)npair * d * d);
+  for (int p = 0; p < npair; ++p) {
+    const double *nn = &geo.directions()[(size_t)p * d];
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b)
+        edges[(size_t)p * d * d + a * d + b] = 2.0 * nn[a] * nn[b];
+  }
+
+  std::vector<double> dets(n), traces(n);
+  std::vector<double> squares((size_t)n * d * d);
+  for (int i = 0; i < n; ++i) {
+    const double *B = &basis.widths[(size_t)i * d * d];
+    double inv[9];
+    dets[i] = inverseDeterminant(B, d, inv);
+    double tr = 0.0;
+    for (int a = 0; a < d; ++a)
+      tr += B[a * d + a];
+    traces[i] = tr;
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b) {
+        double s = 0.0;
+        for (int c = 0; c < d; ++c)
+          s += B[a * d + c] * B[c * d + b];
+        squares[(size_t)i * d * d + a * d + b] = s;
+      }
+  }
+  const double factorial = A == 3 ? 6.0 : 24.0;
+
+  // Sigma_i . sigma_j = 4 P^{s=1}_{ij} - 3 I on spin x isospin, using
+  // P^{s=1}_{ij} = P^{1,0}_{ij} + P^{1,1}_{ij}.
+  const MatrixD I = identityMatrix(dim);
+  std::vector<MatrixD> sigmaOps(npair, MatrixD((size_t)dim * dim, 0.0));
+  for (int p = 0; p < npair; ++p) {
+    const MatrixD p10 = sp.pairProjector(p, 1, 0);
+    const MatrixD p11 = sp.pairProjector(p, 1, 1);
+    for (int k = 0; k < dim * dim; ++k)
+      sigmaOps[p][k] = 4.0 * (p10[k] + p11[k]) - 3.0 * I[k];
+  }
+
+  std::vector<double> rotated((size_t)nperm * n * d * d);
+  std::vector<MatrixD> permBlocks(nperm, MatrixD((size_t)dim * dim));
+  std::vector<std::vector<MatrixD>> spinBlocks(
+      nperm, std::vector<MatrixD>(npair, MatrixD((size_t)dim * dim)));
+  for (int q = 0; q < nperm; ++q) {
+    const auto &lab = alg.labels[q];
+    double O[9] = {};
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b) {
+        double sum = 0.0;
+        for (int j = 0; j < A; ++j)
+          sum += jac[(size_t)lab[j] * d + a] * jac[(size_t)j * d + b];
+        O[a * d + b] = sum;
+      }
+    for (int k = 0; k < n; ++k) {
+      const double *B = &basis.widths[(size_t)k * d * d];
+      double OB[9] = {}, R[9] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += O[a * d + c] * B[c * d + b];
+          OB[a * d + b] = sum;
+        }
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += OB[a * d + c] * O[b * d + c];
+          R[a * d + b] = sum;
+        }
+      double *dst = &rotated[((size_t)q * n + k) * d * d];
+      std::copy_n(R, d * d, dst);
+    }
+    permBlocks[q] = sp.permutationMatrix(lab, true);
+    for (int p = 0; p < npair; ++p)
+      spinBlocks[q][p] = multiply(sigmaOps[p], permBlocks[q], dim);
+  }
+
+  const int N = dim * n;
+  const size_t size = (size_t)N * N;
+  ExplicitSectorMatrices out;
+  out.particles = A;
+  out.shapes = n;
+  out.internalDim = dim;
+  out.overlap.assign(size, 0.0);
+  out.kinetic.assign(size, 0.0);
+  out.rho.assign(size, 0.0);
+  out.central.assign(size, 0.0);
+  out.spin.assign(size, 0.0);
+  const int d2 = dim * dim;
+  for (int i = 0; i < n; ++i) {
+    for (int j = 0; j <= i; ++j) {
+      const double pref =
+          std::pow(std::pow(2.0, d) * std::sqrt(dets[i] * dets[j]), 1.5) /
+          factorial;
+      MatrixD bS(d2, 0.0), bT(d2, 0.0), bR(d2, 0.0), bC(d2, 0.0),
+          bSpin(d2, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const double *rot = &rotated[((size_t)q * n + j) * d * d];
+        double total[9], inv[9];
+        for (int k = 0; k < d * d; ++k)
+          total[k] = basis.widths[(size_t)i * d * d + k] + rot[k];
+        const double det = inverseDeterminant(total, d, inv);
+        const double ov = pref / std::pow(det, 1.5);
+        double trinv = 0.0;
+        for (int a = 0; a < d; ++a)
+          trinv += inv[a * d + a];
+        double sqinv = 0.0;
+        for (int a = 0; a < d; ++a)
+          for (int b = 0; b < d; ++b)
+            sqinv += squares[(size_t)i * d * d + a * d + b] * inv[b * d + a];
+        const double mom = 1.5 * (traces[i] - sqinv);
+        double f[6] = {}, sumF = 0.0;
+        for (int p = 0; p < npair; ++p) {
+          const double *ed = &edges[(size_t)p * d * d];
+          double dp = 0.0;
+          for (int k = 0; k < d * d; ++k)
+            dp += inv[k] * ed[k];
+          f[p] = ov * std::pow(1.0 + 2.0 * dp, -1.5);
+          sumF += f[p];
+        }
+        const MatrixD &Q = permBlocks[q];
+        for (int k = 0; k < d2; ++k) {
+          bS[k] += ov * Q[k];
+          bT[k] += (ov * mom) * Q[k];
+          bR[k] += (3.0 * ov * trinv) * Q[k];
+          bC[k] += sumF * Q[k];
+        }
+        for (int p = 0; p < npair; ++p)
+          for (int k = 0; k < d2; ++k)
+            bSpin[k] += f[p] * spinBlocks[q][p][k];
+      }
+      auto store = [&](std::vector<double> &M, const MatrixD &b) {
+        for (int a = 0; a < dim; ++a)
+          for (int c = 0; c < dim; ++c) {
+            M[(size_t)(dim * i + a) * N + (dim * j + c)] =
+                b[(size_t)a * dim + c];
+            M[(size_t)(dim * j + a) * N + (dim * i + c)] =
+                b[(size_t)c * dim + a];
+          }
+      };
+      store(out.overlap, bS);
+      store(out.kinetic, bT);
+      store(out.rho, bR);
+      store(out.central, bC);
+      store(out.spin, bSpin);
+    }
+  }
+  auto symmetrize = [&](std::vector<double> &M) {
+    for (int r = 0; r < N; ++r)
+      for (int c = r + 1; c < N; ++c) {
+        const double s = 0.5 * (M[(size_t)r * N + c] + M[(size_t)c * N + r]);
+        M[(size_t)r * N + c] = s;
+        M[(size_t)c * N + r] = s;
+      }
+  };
+  symmetrize(out.overlap);
+  symmetrize(out.kinetic);
+  symmetrize(out.rho);
+  symmetrize(out.central);
+  symmetrize(out.spin);
+  return out;
+}
+
+std::vector<ExplicitLevel>
+solveExplicitSpinSector(int particles, const Basis &basis,
+                        const Interaction &force, int twoS, int twoT,
+                        double h0Mev, int levels, double overlapTolerance,
+                        const PhysConst &pc) {
+  if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
+    throw std::invalid_argument("solveExplicitSpinSector: invalid trap");
+  if (levels < 1 || !(overlapTolerance > 0.0 && overlapTolerance < 1.0))
+    throw std::invalid_argument("solveExplicitSpinSector: invalid options");
+  if (!(force.rangeFm > 0.0))
+    throw std::invalid_argument("solveExplicitSpinSector: invalid range");
+  const ExplicitSectorMatrices m =
+      buildExplicitSectorMatrices(particles, basis, twoS, twoT);
+  const int N = m.internalDim * m.shapes;
+  const double r2 = force.rangeFm * force.rangeFm;
+  const double cTrap = h0Mev * h0Mev / (2.0 * pc.K());
+  std::vector<double> h((size_t)N * N), rhoPhys((size_t)N * N);
+  for (size_t k = 0; k < h.size(); ++k) {
+    rhoPhys[k] = r2 * m.rho[k];
+    h[k] = pc.K() / r2 * m.kinetic[k] + force.strengthMev * m.central[k] +
+           force.spinMev * m.spin[k] + cTrap * rhoPhys[k];
+  }
+  const CanonicalResult can =
+      canonicalize(m.overlap, {h, rhoPhys}, overlapTolerance, 0.0);
+  const int rank = can.map.rank;
+  if (levels > rank)
+    throw std::invalid_argument(
+        "solveExplicitSpinSector: levels exceed retained rank");
+  std::vector<double> A((size_t)rank * rank);
+  for (int c = 0; c < rank; ++c)
+    for (int r = 0; r < rank; ++r)
+      A[(size_t)c * rank + r] = can.operators[0][(size_t)r * rank + c];
+  std::vector<double> values(rank);
+  if (LAPACKE_dsyevd(LAPACK_COL_MAJOR, 'V', 'L', rank, A.data(), rank,
+                     values.data()) != 0)
+    throw std::runtime_error(
+        "LAPACKE_dsyevd failed in solveExplicitSpinSector");
+  std::vector<ExplicitLevel> out;
+  out.reserve(levels);
+  const auto &rho = can.operators[1];
+  for (int k = 0; k < levels; ++k) {
+    const double *z = &A[(size_t)k * rank];
+    double rho2 = 0.0;
+    for (int i = 0; i < rank; ++i) {
+      double s = 0.0;
+      for (int j = 0; j < rank; ++j)
+        s += rho[(size_t)i * rank + j] * z[j];
+      rho2 += z[i] * s;
+    }
+    out.push_back(
+        {values[k], std::sqrt(std::max(0.0, rho2 / (double)particles))});
+  }
+  return out;
+}
+
+std::vector<double> spinIsospinOverlap(const SpinIsospinSpace &bra,
+                                       const SpinIsospinSpace &ket) {
+  return crossBlock(bra, ket, [](const std::vector<double> &v) { return v; });
+}
+
+std::vector<double> spinIsospinPairProjector(const SpinIsospinSpace &bra,
+                                             const SpinIsospinSpace &ket,
+                                             int pair, int s, int t) {
+  if (s < 0 || s > 1 || t < 0 || t > 1)
+    throw std::invalid_argument("pair projectors require s,t in {0,1}");
+  const int A = ket.particles;
+  int i = -1, j = -1, index = 0;
+  for (int a = 0; a < A && i < 0; ++a)
+    for (int b = a + 1; b < A; ++b, ++index) {
+      if (index == pair) {
+        i = a;
+        j = b;
+        break;
+      }
+    }
+  if (i < 0 || j < 0)
+    throw std::invalid_argument("spinIsospinPairProjector: invalid pair");
+  const int wordCount = ket.wordCount;
+  return crossBlock(bra, ket, [&](const std::vector<double> &v) {
+    return pairProjectorAction(v, wordCount, i, j, s, t);
+  });
+}
+
+std::vector<double> spinIsospinPermutation(const SpinIsospinSpace &bra,
+                                           const SpinIsospinSpace &ket,
+                                           const std::vector<int> &permutation,
+                                           bool signedAction) {
+  const int A = ket.particles;
+  if ((int)permutation.size() != A)
+    throw std::invalid_argument("spinIsospinPermutation: wrong length");
+  std::vector<int> sorted = permutation;
+  std::sort(sorted.begin(), sorted.end());
+  for (int i = 0; i < A; ++i)
+    if (sorted[i] != i)
+      throw std::invalid_argument("spinIsospinPermutation: not a bijection");
+  const int wordCount = ket.wordCount;
+  return crossBlock(bra, ket, [&](const std::vector<double> &v) {
+    return parityPermutationAction(v, wordCount, A, permutation, signedAction);
+  });
+}
+
+} // namespace gausscode

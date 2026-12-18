@@ -101,8 +101,19 @@ CTest targets:
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.
 - `TestSector` — P4b-1 total `J/parity/T` sector validation, spin-isospin
-  dimensions for A=2..4, pair-projector decomposition/idempotence and
-  signed permutation matrices.
+  dimensions for A=2..4, pair-projector decomposition/idempotence, signed
+  permutation matrices and the antisymmetric A=3,4 pair-weight check
+  (3P0 pair weight vanishes for a symmetric spatial L=0 state).
+- `TestExplicitSector` — P4b-3 explicit A=3,4 L=0 spin-isospin sector
+  matrices in arbitrary S,T bases, energies match the spin-local triton
+  and alpha solvers at 1e-8 MeV, and cross-sector spin-isospin blocks
+  agree with stored projectors/permutations and vanish between different
+  total S sectors.
+- `TestDWave` — P4b-2 A=2 radial orbital Gaussians: analytic
+  overlap/kinetic/trap moments against quadrature, S-wave consistency
+  with the P4a deuteron solver, manufactured 3S1-3D1 mixing and symmetry,
+  committed `mmwly_600` N2LO D-wave solve, and the 3P0 control with `p30`
+  table I/O round trip.
 - `TestBlocks` — P4b-1 rectangular `C_B^T M C_K` block and `apply` API
   against a direct reference, reverse-adjoint transpose, unequal bra/ket
   dimensions and validation errors.
@@ -267,7 +278,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 17 tests with fdv2: + TestAngular, TestBlocks, TestSector, TestMomentum, TestNNProducer) | ~43 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, momentum ~2 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 19 tests with fdv2: + TestAngular, TestBlocks, TestDWave, TestExplicitSector, TestSector, TestMomentum, TestNNProducer) | ~43 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, explicit-sector <0.1 s, dwave ~0.3 s, momentum ~2 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

@@ -78,6 +78,7 @@ struct NNTable {
   std::vector<double> s1s0;
   std::vector<double> s3s1;
   std::vector<double> sd, ds, d3d1;
+  std::vector<double> p30; // optional 3P0 control block (P4b)
   // Spin-independent (scalar) potentials: scalar[l] is the Y-projected
   // diagonal block for pair angular momentum l; a contraction sums
   // (2l+1) K^{(l)} scalar[l] over l (the m sum of a scalar kernel).

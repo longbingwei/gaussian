@@ -147,6 +147,8 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
 | `inc/gausscode/Projector.h`, `src/Projector.cpp` | many-body subset frames, projected subset algebra, reduced overlaps |
 | `inc/gausscode/MultiForce.h`, `src/MultiForce.cpp` | many-body separable projector slots and contraction |
 | `inc/gausscode/Momentum.h`, `src/Momentum.cpp` | spectral kernel, grids/Bessel, NN table I/O/contractions |
+| `inc/gausscode/DWave.h`, `src/DWave.cpp` | A=2 radial orbital Gaussians, D/P-wave NN blocks, two-channel solve |
+| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0 S,T sector matrices and cross-sector spin-isospin blocks |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3 read/check, expected rows, basis hash |
@@ -213,6 +215,8 @@ theory note; the native solver replays their frozen arrays.
 | Overlap map / retention / memory | `MetricMap.*`, `Memory.*` | `TestMetricMap`, `TestIterative` |
 | Many-body projectors | `Projector.*`, `MultiForce.*` | `TestProjector` |
 | Momentum NN adapter / tables | `Momentum.*`, `SpinLocal.*`, `Solver.*` | `TestMomentum`, `TestNNProducer`, `TestCli` |
+| A=2 D/P-wave radial orbitals | `DWave.*` | `TestDWave` |
+| Explicit A=3,4 S,T sectors / cross spin-isospin blocks | `ExplicitSpin.*`, `Sector.*` | `TestExplicitSector` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
 
@@ -221,7 +225,7 @@ theory note; the native solver replays their frozen arrays.
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
 reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 17/17
+the default/heavy a6 scan rows). The default CTest set passes 19/19
 (with fdv2 options) and the heavy label passes; details, fixture
 protocol and test-by-test coverage are in `testing.md`.
 
@@ -233,12 +237,21 @@ protocol and test-by-test coverage are in `testing.md`.
   dense/Lanczos parity, Lanczos residuals/restarts/fallback.
 - P3: many-body Gaussian projectors b=2..4, reduced overlap against
   independent J_* integration, PSD, two-sided sums.
-- P4b-1 (in progress): pair-channel validation and Clebsch-Gordan/
-  recoupling algebra (`TestAngular`), explicit total `J/parity/T`
-  sector metadata and spin-isospin bases (`TestSector`), and the
-  rectangular retained `block`/`apply` API (`TestBlocks`). D-wave
-  orbital kernels and explicit A=3,4 sector solves are next
-  (P4b-2/P4b-3).
+- P4b-3 (partial): explicit A=3,4 L=0 spin-isospin sector matrices for
+  arbitrary S,T in `ExplicitSpin.h/.cpp` (matched to the legacy spin-local
+  triton/alpha energies at 1e-8 MeV) and cross-sector spin-isospin blocks
+  (`TestExplicitSector`). Explicit L=2 orbital sectors for triton/alpha,
+  cross-basis transitions and fixture/CLI v4 remain to be completed.
+- P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
+  (`TestAngular`), explicit total `J/parity/T` sector metadata and
+  spin-isospin bases (`TestSector`), and the rectangular retained
+  `block`/`apply` API (`TestBlocks`).
+- P4b-2: A=2 radial orbital Gaussians \(u_{B,l}(p)\) for l=0,1,2 with
+  analytic overlap/kinetic/trap moments and NN table contractions
+  ([eq:radial-orbital], [eq:radial-block]); 3S1-3D1 mixing, committed
+  mmwly_600 N2LO D blocks, and the 3P0 control (`TestDWave`, including
+  the symmetric A=3,4 3P0 pair-weight vanishing check in `TestSector`).
+  Explicit A=3,4 sector solves and fixture/CLI wiring are next (P4b-3).
 - P4a: manufactured separable/local Gaussian tables reproduce the
   position-space pair kernels to 1e-15 (A=2, A=3 with spectators);
   scalar l-cutoff (l≤4 2e-9, l≤8 1e-14) and grid refinement (n=16→48

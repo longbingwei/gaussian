@@ -1,3 +1,50 @@
+# 2026-12-18: P4b-3 partial explicit A=3,4 L=0 sectors and cross blocks (R22)
+
+- Added `ExplicitSpin.h/.cpp`: explicit A=3,4 L=0 spin-isospin sector
+  matrices in arbitrary total S,T bases using `SpinIsospinSpace`
+  permutation matrices and pair projectors. The spatial Gaussian factors
+  are the legacy pair/spin-local kernels; `solveExplicitSpinSector`
+  canonicalizes and solves with spin-local interactions. Energies match
+  the legacy spin-local solver exactly for the triton S=1/2,T=1/2
+  (-6.147937769 MeV) and alpha S=0,T=0 (-18.991055161 MeV) test bases;
+  S=3/2,T=1/2 and S=2,T=0 matrices are finite and symmetric.
+- Added cross-sector spin-isospin blocks (`spinIsospinOverlap`,
+  `spinIsospinPairProjector`, `spinIsospinPermutation`): same-space
+  blocks match stored projectors/permutations and different total-S
+  spaces are orthogonal.
+- `TestExplicitSector` registered; default CTest 19/19 passed (41.1 s);
+  clang-format clean; GCC/OpenMP-off build clean and GCC TestExplicitSector
+  passes. Remaining P4b-3 work: explicit L=2 orbital sectors for
+  triton/alpha, cross-basis orbital transitions, fixture/CLI v4; then
+  P4b-4 A=5,6. Changes left unstaged.
+
+# 2026-12-18: P4b-2 A=2 radial orbital Gaussians and D/P-wave blocks (R21)
+
+- Added `DWave.h/.cpp`: A=2 radial momentum-space orbital Gaussians
+  \(u_{B,l}(p)=N_{B,l}p^l e^{-p^2/B}\) for l=0,1,2, with analytic
+  overlap/kinetic/trap Gaussian moments (`radialOverlap`,
+  `radialKinetic`, `radialTrap`) and NN contractions on the table grid
+  (`pairOrbitalOperators`, `solvePairOrbital`). Channels: 1S0 (s1s0),
+  3S1-3D1 (s3s1/sd/ds/d3d1) and 3P0 control (p30).
+- Added optional `3P0` block to `NNTable` text I/O (`writeNNTable`/
+  `readNNTable`); existing table bodies remain unchanged when absent.
+- Tests: `TestDWave` verifies radial integrals against quadrature,
+  S-wave Energies match the P4a deuteron solver (7.724701470 MeV), the
+  manufactured and committed `mmwly_600` N2LO 3S1-3D1 matrices are
+  symmetric with finite mixed solves, and the 3P0 control changes the
+  l=1 energy with a p30 round trip. `TestSector` adds the fully
+  antisymmetric A=3,4 pair-weight check showing the 3P0 (s=1,t=1)
+  weight vanishes for a symmetric spatial L=0 state.
+- Docs/note: new `sec:radial-orbital` equations
+  [eq:radial-orbital], [eq:radial-block], label index entries,
+  `solver.md`/`testing.md` updates (18 default CTest tests), open-items
+  R20/R21 and O20 progress, PDF rebuilt (19 pages).
+- Validation: default CTest 18/18 passed (47.5 s), clang-format dry-run
+  clean, GCC/OpenMP-off build clean and GCC-built TestDWave/TestSector
+  pass, `docs/build_note.sh` label check OK, `git diff --check` clean.
+  Remaining P4b work: P4b-3 A=3,4 explicit sectors and fixture/CLI,
+  P4b-4 A=5,6 resolution/SU(4) preservation. Changes left unstaged.
+
 # 2026-12-18: P4b-1 angular, sector and rectangular-block primitives (R20)
 
 - Added `Angular.h/.cpp`: `PairChannel {l,s,j,t}` validation and

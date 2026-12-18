@@ -70,6 +70,8 @@ endif()
 add_library(gausscode_core STATIC
   cpp/src/Angular.cpp
   cpp/src/Blocks.cpp
+  cpp/src/DWave.cpp
+  cpp/src/ExplicitSpin.cpp
   cpp/src/Interaction.cpp
   cpp/src/Geometry.cpp
   cpp/src/Hash.cpp
@@ -121,6 +123,8 @@ gausscode_add_test(TestReplayParity)
 gausscode_add_test(TestCli)
 gausscode_add_test(TestAngular)
 gausscode_add_test(TestBlocks)
+gausscode_add_test(TestDWave)
+gausscode_add_test(TestExplicitSector)
 gausscode_add_test(TestJobFile)
 gausscode_add_test(TestMomentum)
 gausscode_add_test(TestSector)
