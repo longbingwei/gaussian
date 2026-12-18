@@ -20,6 +20,7 @@ struct ExplicitSectorMatrices {
   int shapes{0};
   int internalDim{0};
   std::vector<double> overlap, kinetic, rho, central, spin;
+  std::vector<double> proton; // A=3 point-proton insertion
 };
 
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
@@ -29,6 +30,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
 struct ExplicitLevel {
   double energyMev{0.0};
   double matterRadiusFm{0.0};
+  double pointProtonRadiusFm{0.0};
+  int rank{0};
 };
 
 // Solve the explicit L=0 sector with a spin-local force: physical units

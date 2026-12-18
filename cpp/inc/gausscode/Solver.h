@@ -10,6 +10,7 @@
 #include "Kernel.h"
 #include "MetricMap.h"
 #include "PhysConst.h"
+#include "Sector.h"
 
 namespace gausscode {
 
@@ -146,6 +147,16 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          const EigenOptions &eigen = EigenOptions{},
                          EigensolveInfo *info = nullptr,
                          const PhysConst &physConst = PhysConst{});
+
+// Explicit A=3,4 L=0 spin-isospin sector solve (P4b-3) with a spin-local
+// force on dimensionless X/R spin-local widths. Currently only L=0 is
+// implemented; A=5,6 preserve the SU(4) paths and are rejected here.
+SolveResult solveExplicitSector(int particles, const Basis &basis,
+                                const Interaction &force,
+                                const std::vector<double> &traps, int levels,
+                                double overlapTolerance, const Sector &sector,
+                                SolveTimings *timings = nullptr,
+                                const PhysConst &physConst = PhysConst{});
 
 // Trapped n-alpha S/P levels (A=5 SU(4), slots of L=0 or L=1),
 // referenced to the alpha ground of the same trap from alphaBasis

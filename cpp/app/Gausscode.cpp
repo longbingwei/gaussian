@@ -33,8 +33,8 @@ namespace {
 void usage(std::ostream &os) {
   os << "usage: gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
         "                 [--omega0 MW ...] [--levels N] [--channel S|P|both]\n"
-        "                 [--overlap-tolerance T] [--term "
-        "b,kappa,g[,order]]...\n"
+        "                 [--overlap-tolerance T] [--sector "
+        "L,twoS,twoJ,twoT,parity] [--term b,kappa,g[,order]]...\n"
         "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
@@ -106,6 +106,38 @@ ForceTerm parseTerm(const std::string &text, const std::string &what) {
   return term;
 }
 
+// Particle count of a system name (used to validate explicit sectors).
+int particleCount(const std::string &system) {
+  if (system == "deuteron")
+    return 2;
+  if (system == "triton")
+    return 3;
+  if (system == "alpha")
+    return 4;
+  if (system == "n-alpha")
+    return 5;
+  if (system == "a6")
+    return 6;
+  throw std::invalid_argument("unknown system '" + system + "'");
+}
+
+// Parse "L,twoS,twoJ,twoT,parity" for an explicit A=3,4 sector.
+Sector parseSector(const std::string &text, int particles,
+                   const std::string &what) {
+  const auto parts = splitComma(text);
+  if (parts.size() != 5)
+    throw std::runtime_error(what + " expects L,twoS,twoJ,twoT,parity");
+  Sector s;
+  s.particles = particles;
+  s.L = parseInt(parts[0], what);
+  s.twoS = parseInt(parts[1], what);
+  s.twoJ = parseInt(parts[2], what);
+  s.twoT = parseInt(parts[3], what);
+  s.parity = parseInt(parts[4], what);
+  validateSector(s);
+  return s;
+}
+
 // Eigensolver names accepted by --eigen and the job key eigensolver.
 EigenSolver parseSolver(const std::string &choice, const std::string &what) {
   if (choice == "dense")
@@ -123,6 +155,7 @@ EigenSolver parseSolver(const std::string &choice, const std::string &what) {
 struct Options {
   std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
   std::optional<std::string> nnTablePath;
+  std::optional<Sector> sectorArg;
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
   bool profile = false;
@@ -160,6 +193,8 @@ void parseFlags(const std::string &command,
     } else if (a == "--overlap-tolerance") {
       opt.overlapTolerance = parseDouble(value(), a);
       opt.hasOverlapTolerance = true;
+    } else if (a == "--sector") {
+      opt.sectorArg = parseSector(value(), particleCount(command), a);
     } else if (a == "--cutoff") {
       // Keep the old name as an explicit migration error: cutoff is reserved
       // for physical momentum/energy cutoffs.
@@ -229,7 +264,7 @@ std::string parseJob(const JobFile &job, Options &opt) {
                                      "lanczos_tol",   "lanczos_restarts",
                                      "max_memory_gb", "csv",
                                      "record",        "profile",
-                                     "nn_table"};
+                                     "nn_table",      "sector"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -308,6 +343,9 @@ std::string parseJob(const JobFile &job, Options &opt) {
     opt.nnTablePath = job.get("nn_table", "");
   if (job.has("record"))
     opt.recordPath = job.get("record", "");
+  if (job.has("sector"))
+    opt.sectorArg =
+        parseSector(job.get("sector", ""), particleCount(system), "sector");
   opt.profile = job.flag("profile", false);
   opt.physConst = physConstFromJob(job);
   opt.jobSource = job.srcName();
@@ -399,6 +437,23 @@ int main(int argc, char **argv) {
       nn = std::make_shared<NNTable>(readNNTable(*opt.nnTablePath));
       solveForce.nn = nn;
     }
+    // Explicit P4b L=0 spin-isospin sector selection (CLI overrides fixture).
+    std::optional<Sector> sector = opt.sectorArg;
+    if (!sector && fx.hasSector)
+      sector = fx.sector;
+    if (sector) {
+      if (sector->particles != fx.particles)
+        throw std::runtime_error(
+            "sector particle count does not match fixture A");
+      if (nn || !solveForce.terms.empty())
+        throw std::runtime_error(
+            "explicit sector solve supports the spin-local Gaussian force "
+            "only");
+      if (opt.eigen.solver == EigenSolver::Lanczos)
+        throw std::runtime_error(
+            "explicit sector solve uses dense diagonalization only");
+    }
+
     // Build the CSV/record display label without changing the underlying
     // force kind: append sorted active body ranks (+2b, +3b, ...) and +nn.
     Interaction displayForce = fx.force;
@@ -458,7 +513,10 @@ int main(int argc, char **argv) {
     EigensolveInfo *infoPtr =
         opt.eigen.solver == EigenSolver::Lanczos ? &info : nullptr;
     SolveResult result;
-    if (command == "n-alpha") {
+    if (sector) {
+      result = solveExplicitSector(fx.particles, fx.basis, solveForce, traps,
+                                   lev, cut, *sector, &timings, opt.physConst);
+    } else if (command == "n-alpha") {
       const std::string channel = opt.channelArg ? *opt.channelArg : fx.channel;
       result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
                            channel, &timings, nullptr, opt.eigen, infoPtr,

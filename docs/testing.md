@@ -105,10 +105,11 @@ CTest targets:
   permutation matrices and the antisymmetric A=3,4 pair-weight check
   (3P0 pair weight vanishes for a symmetric spatial L=0 state).
 - `TestExplicitSector` — P4b-3 explicit A=3,4 L=0 spin-isospin sector
-  matrices in arbitrary S,T bases, energies match the spin-local triton
-  and alpha solvers at 1e-8 MeV, and cross-sector spin-isospin blocks
-  agree with stored projectors/permutations and vanish between different
-  total S sectors.
+  matrices in arbitrary S,T bases, energies and point-proton radii match
+  the spin-local triton/alpha solvers at 1e-8, cross-sector spin-isospin
+  blocks agree with stored projectors/permutations and vanish between
+  different total S sectors, and fixture v4 `sector` metadata plus CLI
+  `--sector` dispatch run the triton explicit sector.
 - `TestDWave` — P4b-2 A=2 radial orbital Gaussians: analytic
   overlap/kinetic/trap moments against quadrature, S-wave consistency
   with the P4a deuteron solver, manufactured 3S1-3D1 mixing and symmetry,
@@ -257,7 +258,9 @@ The frozen Python reference lives under `legacy/`. Its 23 tests
 `../legacy/docs/testing.md` for the test inventory, tolerances and Python
 run times. The fixture generator `legacy/scripts/export_basis.py` is
 invoked by CTest `ExportFixtures`/`ExportHeavyFixtures`; its fixture
-schema v3 format is documented in `cpp/inc/gausscode/Fixture.h`.
+schema v3/v4 format (v4 adds optional `sector L twoS twoJ twoT parity`)
+is documented in `cpp/inc/gausscode/Fixture.h`; the native CLI accepts
+the same sector as `--sector L,twoS,twoJ,twoT,parity` or job key `sector`.
 
 ## Docs check
 

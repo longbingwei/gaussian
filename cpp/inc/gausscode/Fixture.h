@@ -8,6 +8,7 @@
 #include "Basis.h"
 #include "Interaction.h"
 #include "PhysConst.h"
+#include "Sector.h"
 
 namespace gausscode {
 
@@ -27,13 +28,15 @@ struct ExpectedRow {
   std::string channel{"0"};
 };
 
-// Basis replay fixture v3 (legacy/scripts/export_basis.py writes it;
-// text, shortest round-trip floats):
+// Basis replay fixture v3/v4 (legacy/scripts/export_basis.py writes v3;
+// text, shortest round-trip floats). v4 additionally accepts optional
+// `sector` metadata for the explicit spin-isospin P4b path:
 //
-//   # fewbody-cg basis fixture v3
+//   # fewbody-cg basis fixture v3   (or v4)
 //   system <deuteron|triton|alpha|n-alpha|a6>
 //   A <particles>
 //   channel <0|S|P|both|0+ [42]>
+//   sector <L> <twoS> <twoJ> <twoT> <parity>   (optional, v4)
 //   force <kind> <range_fm> <strength_mev> <spin_mev>          (CSV values)
 //   kernel_force <kind> <range_fm> <strength_mev> <spin_mev>   (assembly)
 //   physconst hbarC= mN= mpi= gA= fpi= massP= r_proton= r2_neutron=
@@ -74,6 +77,8 @@ struct Fixture {
   int dim{0};
   int shapes{0};
   std::string channel{"0"};
+  bool hasSector{false};
+  Sector sector;
   Interaction force;       // rows of the CSV (display force)
   Interaction kernelForce; // force used in the matrix elements
   PhysConst physConst;     // constants the fixture was generated with

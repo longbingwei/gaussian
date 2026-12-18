@@ -151,7 +151,7 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
 | `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0 S,T sector matrices and cross-sector spin-isospin blocks |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
-| `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3 read/check, expected rows, basis hash |
+| `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
 | `inc/gausscode/Hash.h`, `src/Hash.cpp` | SHA-256 strings/files |
 | `inc/gausscode/Csv.h`, `src/Csv.cpp` | level CSV formatting (same columns as legacy CLI, CRLF) |
 | `inc/gausscode/Observables.h` | one-body charge radius conversion |
@@ -166,7 +166,7 @@ its two callers are `gausscode::runKernel` and the legacy Python
 ## 4. Calculation pipeline
 
 1. **Entry and inputs.** `Gausscode.cpp` reads CLI flags or a job file
-   (`JobFile::loadCli`), resolves the fixture (`readFixture`, schema v3),
+   (`JobFile::loadCli`), resolves the fixture (`readFixture`, schema v3/v4),
    force overrides and `PhysConst` (job > fixture > default), checks
    memory (`estimateMemory`/`enforceMemoryBudget`) and validates options.
 2. **Operator assembly.** SU(4): `buildProblem` builds `spatialMatrices`,
@@ -191,7 +191,7 @@ its two callers are `gausscode::runKernel` and the legacy Python
 
 ## 5. Basis and fixtures
 
-Native basis construction is deferred to P8: bases come from fixture v3
+Native basis construction is deferred to P8: bases come from fixture v3/v4
 written by `legacy/scripts/export_basis.py` (header fields `system`, `A`,
 `channel`, `force`, `kernel_force`, `physconst`, `overlap_tolerance`,
 `diagonal_floor`, `traps`, `levels`, `shapes`, `perm_weights`, `term`,
@@ -239,9 +239,11 @@ protocol and test-by-test coverage are in `testing.md`.
   independent J_* integration, PSD, two-sided sums.
 - P4b-3 (partial): explicit A=3,4 L=0 spin-isospin sector matrices for
   arbitrary S,T in `ExplicitSpin.h/.cpp` (matched to the legacy spin-local
-  triton/alpha energies at 1e-8 MeV) and cross-sector spin-isospin blocks
-  (`TestExplicitSector`). Explicit L=2 orbital sectors for triton/alpha,
-  cross-basis transitions and fixture/CLI v4 remain to be completed.
+  triton/alpha energies and point-proton radii), cross-sector spin-isospin
+  blocks, optional fixture schema v4 `sector` metadata and CLI
+  `--sector L,twoS,twoJ,twoT,parity` dispatch (`TestExplicitSector`).
+  Explicit L=2 orbital sectors for triton/alpha and cross-basis orbital
+  transitions remain to be completed.
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

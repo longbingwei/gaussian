@@ -1,3 +1,22 @@
+# 2026-12-18: P4b-3 fixture/CLI explicit L=0 sector support (R23)
+
+- Extended `ExplicitSpin` with the triton proton insertion and point-proton
+  radius, and added `solveExplicitSector` returning `LevelRow`s (matter,
+  point-proton and charge radii) for A=3,4 L=0 spin-local sectors.
+  Triton/alpha energies and point-proton radii match the legacy
+  spin-local solver (triton -6.147937769 MeV, ppr 1.787929692 fm; alpha
+  -18.991055161 MeV, ppr 2.012839331 fm).
+- Added optional fixture schema v4 `sector L twoS twoJ twoT parity` line
+  (v3 remains accepted) and native CLI `--sector` / job key `sector`
+  dispatch; explicit sector mode requires spin-local Gaussian force, dense
+  solver, and currently rejects L=2 with a clear message.
+- `TestExplicitSector` now also tests v4 fixture parsing and CLI dispatch;
+  docs/solver.md, testing.md, README and open-items R23 updated.
+- Validation: default CTest 19/19 passed (44.2 s), clang-format clean,
+  `git diff --check` clean; remaining P4b-3: explicit L=2 orbital sectors
+  and cross-basis orbital transitions; then P4b-4 A=5,6. Changes left
+  unstaged.
+
 # 2026-12-18: P4b-3 partial explicit A=3,4 L=0 sectors and cross blocks (R22)
 
 - Added `ExplicitSpin.h/.cpp`: explicit A=3,4 L=0 spin-isospin sector

@@ -15,6 +15,7 @@ namespace {
 
 // First line must match exactly (CRLF line endings are stripped at read).
 constexpr const char *kHeader = "# fewbody-cg basis fixture v3";
+constexpr const char *kHeaderV4 = "# fewbody-cg basis fixture v4";
 
 // Whitespace tokenizer for fixture header/record lines.
 std::vector<std::string> tokens(const std::string &line) {
@@ -98,9 +99,10 @@ Fixture readFixture(const std::string &path) {
     throw std::runtime_error("empty fixture: " + path);
   if (line.back() == '\r')
     line.pop_back();
-  if (line != kHeader)
+  if (line != kHeader && line != kHeaderV4)
     throw std::runtime_error("unsupported fixture schema '" + line +
-                             "' (expected '" + kHeader + "'): " + path);
+                             "' (expected '" + kHeader + "' or '" + kHeaderV4 +
+                             "'): " + path);
   Fixture fx;
   // Presence flags distinguish missing mandatory sections from empty values.
   bool haveWidths = false, haveDirections = false;
@@ -132,6 +134,24 @@ Fixture readFixture(const std::string &path) {
     } else if (key == "channel") {
       // Channel is the rest of the line so "0+ [42]" stays one token.
       fx.channel = trim(line.substr(line.find("channel") + 7));
+    } else if (key == "sector") {
+      // Optional v4 explicit spin-isospin sector:
+      // sector <L> <twoS> <twoJ> <twoT> <parity>.
+      if (t.size() != 6)
+        throw std::runtime_error("sector line needs L twoS twoJ twoT parity: " +
+                                 path);
+      if (fx.particles < 2)
+        throw std::runtime_error("sector line before A: " + path);
+      Sector s;
+      s.particles = fx.particles;
+      s.L = toInt(t[1]);
+      s.twoS = toInt(t[2]);
+      s.twoJ = toInt(t[3]);
+      s.twoT = toInt(t[4]);
+      s.parity = toInt(t[5]);
+      validateSector(s);
+      fx.sector = s;
+      fx.hasSector = true;
     } else if (key == "force") {
       fx.force = readForce(t);
       haveForce = true;

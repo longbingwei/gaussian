@@ -70,7 +70,9 @@ current ranks.
 ### Basis fixtures
 
 Native basis generation is deferred (P8): the solver replays bases from
-text fixtures (schema v3 documented in `cpp/inc/gausscode/Fixture.h`).
+text fixtures (schema v3/v4 documented in `cpp/inc/gausscode/Fixture.h`;
+v4 adds optional explicit `sector` metadata, selectable by
+`--sector L,twoS,twoJ,twoT,parity`).
 Small hand-checkable fixtures are committed under
 `cpp/tests/fixtures/`; CTest `ExportFixtures` generates the default
 fixture set (deuteron, triton/alpha SU(4), reduced n-alpha, a6 default

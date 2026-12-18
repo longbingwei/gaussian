@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
@@ -16,6 +17,8 @@
 #include "gausscode/Geometry.h"
 #include "gausscode/Internal.h"
 #include "gausscode/MetricMap.h"
+#include "gausscode/Observables.h"
+#include "gausscode/Solver.h"
 #include "gausscode/SpinLocal.h"
 
 namespace gausscode {
@@ -180,10 +183,36 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       sigmaOps[p][k] = 4.0 * (p10[k] + p11[k]) - 3.0 * I[k];
   }
 
+  // Triton proton insertion for the physical triton T_z (one proton, two
+  // neutrons); isospin bit 1 is proton in this product basis.
+  std::vector<MatrixD> protonOps(A, MatrixD((size_t)dim * dim, 0.0));
+  std::vector<double> protonWeights((size_t)A * d * d, 0.0);
+  if (A == 3) {
+    const int wordCount = sp.wordCount;
+    for (int e = 0; e < A; ++e) {
+      for (int a = 0; a < dim; ++a)
+        for (int b = 0; b < dim; ++b) {
+          double sum = 0.0;
+          for (int sw = 0; sw < wordCount; ++sw)
+            for (int iw = 0; iw < wordCount; ++iw)
+              if ((iw >> e) & 1)
+                sum += sp.basis[a][(size_t)sw * wordCount + iw] *
+                       sp.basis[b][(size_t)sw * wordCount + iw];
+          protonOps[e][(size_t)a * dim + b] = sum;
+        }
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b)
+          protonWeights[(size_t)e * d * d + a * d + b] =
+              jac[(size_t)e * d + a] * jac[(size_t)e * d + b];
+    }
+  }
+
   std::vector<double> rotated((size_t)nperm * n * d * d);
   std::vector<MatrixD> permBlocks(nperm, MatrixD((size_t)dim * dim));
   std::vector<std::vector<MatrixD>> spinBlocks(
       nperm, std::vector<MatrixD>(npair, MatrixD((size_t)dim * dim)));
+  std::vector<std::vector<MatrixD>> protonBlocks(
+      nperm, std::vector<MatrixD>(A, MatrixD((size_t)dim * dim)));
   for (int q = 0; q < nperm; ++q) {
     const auto &lab = alg.labels[q];
     double O[9] = {};
@@ -217,6 +246,9 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
     permBlocks[q] = sp.permutationMatrix(lab, true);
     for (int p = 0; p < npair; ++p)
       spinBlocks[q][p] = multiply(sigmaOps[p], permBlocks[q], dim);
+    if (A == 3)
+      for (int e = 0; e < A; ++e)
+        protonBlocks[q][e] = multiply(protonOps[e], permBlocks[q], dim);
   }
 
   const int N = dim * n;
@@ -230,6 +262,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   out.rho.assign(size, 0.0);
   out.central.assign(size, 0.0);
   out.spin.assign(size, 0.0);
+  if (A == 3)
+    out.proton.assign(size, 0.0);
   const int d2 = dim * dim;
   for (int i = 0; i < n; ++i) {
     for (int j = 0; j <= i; ++j) {
@@ -237,7 +271,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
           std::pow(std::pow(2.0, d) * std::sqrt(dets[i] * dets[j]), 1.5) /
           factorial;
       MatrixD bS(d2, 0.0), bT(d2, 0.0), bR(d2, 0.0), bC(d2, 0.0),
-          bSpin(d2, 0.0);
+          bSpin(d2, 0.0), bP(d2, 0.0);
       for (int q = 0; q < nperm; ++q) {
         const double *rot = &rotated[((size_t)q * n + j) * d * d];
         double total[9], inv[9];
@@ -272,6 +306,17 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
         for (int p = 0; p < npair; ++p)
           for (int k = 0; k < d2; ++k)
             bSpin[k] += f[p] * spinBlocks[q][p][k];
+        if (A == 3) {
+          for (int e = 0; e < A; ++e) {
+            const double *pw = &protonWeights[(size_t)e * d * d];
+            double dp = 0.0;
+            for (int k = 0; k < d * d; ++k)
+              dp += inv[k] * pw[k];
+            const double weight = ov * 3.0 * dp;
+            for (int k = 0; k < d2; ++k)
+              bP[k] += weight * protonBlocks[q][e][k];
+          }
+        }
       }
       auto store = [&](std::vector<double> &M, const MatrixD &b) {
         for (int a = 0; a < dim; ++a)
@@ -287,6 +332,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       store(out.rho, bR);
       store(out.central, bC);
       store(out.spin, bSpin);
+      if (A == 3)
+        store(out.proton, bP);
     }
   }
   auto symmetrize = [&](std::vector<double> &M) {
@@ -302,6 +349,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   symmetrize(out.rho);
   symmetrize(out.central);
   symmetrize(out.spin);
+  if (A == 3)
+    symmetrize(out.proton);
   return out;
 }
 
@@ -327,8 +376,16 @@ solveExplicitSpinSector(int particles, const Basis &basis,
     h[k] = pc.K() / r2 * m.kinetic[k] + force.strengthMev * m.central[k] +
            force.spinMev * m.spin[k] + cTrap * rhoPhys[k];
   }
+  std::vector<std::vector<double>> operands = {h, rhoPhys};
+  std::vector<double> protonPhys;
+  if (particles == 3) {
+    protonPhys.resize(h.size());
+    for (size_t k = 0; k < h.size(); ++k)
+      protonPhys[k] = r2 * m.proton[k];
+    operands.push_back(protonPhys);
+  }
   const CanonicalResult can =
-      canonicalize(m.overlap, {h, rhoPhys}, overlapTolerance, 0.0);
+      canonicalize(m.overlap, operands, overlapTolerance, 0.0);
   const int rank = can.map.rank;
   if (levels > rank)
     throw std::invalid_argument(
@@ -354,10 +411,78 @@ solveExplicitSpinSector(int particles, const Basis &basis,
         s += rho[(size_t)i * rank + j] * z[j];
       rho2 += z[i] * s;
     }
-    out.push_back(
-        {values[k], std::sqrt(std::max(0.0, rho2 / (double)particles))});
+    double pp = std::sqrt(std::max(0.0, rho2 / (double)particles));
+    if (particles == 3) {
+      const auto &pMat = can.operators[2];
+      double p2 = 0.0;
+      for (int i = 0; i < rank; ++i) {
+        double s = 0.0;
+        for (int j = 0; j < rank; ++j)
+          s += pMat[(size_t)i * rank + j] * z[j];
+        p2 += z[i] * s;
+      }
+      pp = std::sqrt(std::max(0.0, p2));
+    }
+    out.push_back({values[k],
+                   std::sqrt(std::max(0.0, rho2 / (double)particles)), pp,
+                   rank});
   }
   return out;
+}
+
+SolveResult solveExplicitSector(int particles, const Basis &basis,
+                                const Interaction &force,
+                                const std::vector<double> &traps, int levels,
+                                double overlapTolerance, const Sector &sector,
+                                SolveTimings *timings,
+                                const PhysConst &physConst) {
+  validateSector(sector);
+  if (sector.particles != particles)
+    throw std::invalid_argument(
+        "solveExplicitSector: sector particles do not match");
+  if (particles != 3 && particles != 4)
+    throw std::invalid_argument(
+        "solveExplicitSector supports A=3,4 (A=5,6 preserve SU(4))");
+  if (sector.L != 0)
+    throw std::invalid_argument(
+        "solveExplicitSector: explicit L=2 orbital sectors are not yet "
+        "implemented (P4b-3b)");
+  if (force.kind != "spin-local")
+    throw std::invalid_argument(
+        "solveExplicitSector requires the spin-local force");
+  if (traps.empty())
+    throw std::invalid_argument("solveExplicitSector: empty trap list");
+  SolveTimings local;
+  SolveTimings &tm = timings ? *timings : local;
+  const auto t0 = std::chrono::steady_clock::now();
+  SolveResult result;
+  for (size_t t = 0; t < traps.size(); ++t) {
+    const auto levelsOut = solveExplicitSpinSector(
+        particles, basis, force, sector.twoS, sector.twoT, traps[t], levels,
+        overlapTolerance, physConst);
+    for (int i = 0; i < (int)levelsOut.size(); ++i) {
+      const ExplicitLevel &lv = levelsOut[i];
+      LevelRow row;
+      row.system = particles == 3 ? "triton" : "alpha";
+      row.channel = sectorLabel(sector);
+      row.h0Mev = traps[t];
+      row.index = i;
+      row.shapes = basis.shapes;
+      row.rank = lv.rank;
+      row.energyMev = lv.energyMev;
+      row.matterRadiusFm = lv.matterRadiusFm;
+      row.pointProtonRadiusFm = lv.pointProtonRadiusFm;
+      row.chargeRadiusFm =
+          oneBodyChargeRadius(lv.pointProtonRadiusFm, particles == 4 ? 2 : 1,
+                              particles == 4 ? 2 : 2, physConst);
+      result.levels.push_back(row);
+      result.rank = lv.rank;
+    }
+  }
+  tm.solveMs += std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - t0)
+                    .count();
+  return result;
 }
 
 std::vector<double> spinIsospinOverlap(const SpinIsospinSpace &bra,
