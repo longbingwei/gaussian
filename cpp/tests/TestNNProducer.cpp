@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 #include "gausscode/Momentum.h"
 
 using namespace gausscode;
@@ -41,30 +43,37 @@ Eval evalProducer(const fs::path &out, const std::string &preset, int order,
                   double ppMev, double pMev, const std::string &overrides) {
   std::ostringstream args;
   args << "--eval " << preset << " " << order << " " << ppMev << " " << pMev
-       << overrides << " > \"" << out.string() << "\"";
+       << " " << overrides << " > \"" << out.string() << "\"";
   Eval e;
   if (run(args.str()) != 0)
     return e;
   std::istringstream in(readAll(out));
   std::string line;
+  bool sawValue = false;
   while (std::getline(in, line)) {
     char key[32];
     double value = 0.0;
     if (std::sscanf(line.c_str(), "%31s %lf", key, &value) != 2)
       continue;
     const std::string k(key);
-    if (k == "1S0")
+    if (k == "1S0") {
       e.s1s0 = value;
-    else if (k == "3S1")
+      sawValue = true;
+    } else if (k == "3S1") {
       e.s3s1 = value;
-    else if (k == "SD")
+      sawValue = true;
+    } else if (k == "SD") {
       e.sd = value;
-    else if (k == "DS")
+      sawValue = true;
+    } else if (k == "DS") {
       e.ds = value;
-    else if (k == "D3D1")
+      sawValue = true;
+    } else if (k == "D3D1") {
       e.d3d1 = value;
+      sawValue = true;
+    }
   }
-  e.ok = true;
+  e.ok = sawValue;
   return e;
 }
 
@@ -89,8 +98,9 @@ double maxAbs(const std::vector<double> &a) {
 
 int main() {
   const fs::path dir = fs::path(GAUSSCODE_SOURCE_DIR) / "cpp/tests/fixtures/nn";
-  const fs::path tmp =
-      fs::temp_directory_path() / "gausscode_test_nn_export.txt";
+  const std::string unique = std::to_string((long long)getpid());
+  const fs::path tmp = fs::temp_directory_path() /
+                       ("gausscode_test_nn_export_" + unique + ".txt");
   struct Spec {
     const char *file;
     const char *preset;
@@ -190,8 +200,9 @@ int main() {
       CHECK(relDiff(fresh.p, committed.p) < 1e-12);
       CHECK(relDiff(fresh.w, committed.w) < 1e-12);
       if (fresh.producer != committed.producer)
-        std::printf("  note: producer differs: fresh %s, committed %s\n",
+        std::printf("  producer differs: fresh %s, committed %s\n",
                     fresh.producer.c_str(), committed.producer.c_str());
+      CHECK(fresh.producer == committed.producer);
       std::printf("  regenerated mmwly_600 N2LO matches committed blocks\n");
     } else {
       CHECK(false);
@@ -203,6 +214,7 @@ int main() {
           readNNTable((dir / "mmwly_600_ope_lo.txt").string());
       CHECK(relDiff(fresh.s1s0, committed.s1s0) < 1e-12);
       CHECK(relDiff(fresh.s3s1, committed.s3s1) < 1e-12);
+      CHECK(fresh.producer == committed.producer);
       CHECK(maxAbs(committed.s1s0) > 1e-6);
       CHECK(maxAbs(committed.s3s1) > 1e-6);
       // Pure OPE at LO: no SD block (the LO OPE has no tensor S-D? it has
@@ -237,10 +249,42 @@ int main() {
     // quadrature; bilinear interpolation is compared with an error budget.
     CHECK(e1 < 0.05 && e3 < 0.05 && esd < 0.05);
   }
-  // 5. Importer rejections: grid mismatch, missing block, tampered hash.
+  // 5. Independent analytic conversion check: pionlessQ with regulator=none
+  //    is an exact contact V_nn2b, so ExportNN must produce
+  //    V_Y = (2 pi)^3/m_N V_nn2b with momenta passed in MeV
+  //    (CG_FewBody [eq:nn2b-adapter]).
   {
-    const fs::path bad =
-        fs::temp_directory_path() / "gausscode_test_nn_bad.txt";
+    const double ppMev = 137.5, pMev = 249.7;
+    const double conv = std::pow(2.0 * M_PI, 3) / 939.0;
+    const Eval lo = evalProducer(tmp, "pionlessQ", 0, ppMev, pMev,
+                                 "\"1s0_paras=7 0 0\" \"3s1_paras=11 0 0\" "
+                                 "\"regulator=none\" \"mN=939.0\"");
+    CHECK(lo.ok);
+    CHECK_CLOSE(lo.s1s0, conv * 7.0, 1e-12 * conv * 7.0);
+    CHECK_CLOSE(lo.s3s1, conv * 11.0, 1e-12 * conv * 11.0);
+    CHECK(lo.sd == 0.0 && lo.ds == 0.0 && lo.d3d1 == 0.0);
+    const Eval nlo = evalProducer(tmp, "pionlessQ", 1, ppMev, pMev,
+                                  "\"1s0_paras=7 2 3\" \"3s1_paras=11 5 4\" "
+                                  "\"regulator=none\" \"mN=939.0\"");
+    CHECK(nlo.ok);
+    const double p2 = ppMev * ppMev + pMev * pMev;
+    CHECK_CLOSE(nlo.s1s0, conv * (2.0 + 3.0 * p2),
+                1e-12 * conv * (2.0 + 3.0 * p2));
+    CHECK_CLOSE(nlo.s3s1, conv * (5.0 + 4.0 * p2),
+                1e-12 * conv * (5.0 + 4.0 * p2));
+    CHECK(nlo.sd == 0.0 && nlo.ds == 0.0 && nlo.d3d1 == 0.0);
+    std::printf("  analytic contact conversion: LO 1S0 %.9g 3S1 %.9g; "
+                "NLO relative errors %.2e / %.2e\n",
+                lo.s1s0, lo.s3s1,
+                std::fabs(nlo.s1s0 - conv * (2.0 + 3.0 * p2)) /
+                    (conv * (2.0 + 3.0 * p2)),
+                std::fabs(nlo.s3s1 - conv * (5.0 + 4.0 * p2)) /
+                    (conv * (5.0 + 4.0 * p2)));
+  }
+  // 6. Importer rejections: grid mismatch, missing block, tampered hash.
+  {
+    const fs::path bad = fs::temp_directory_path() /
+                         ("gausscode_test_nn_bad_" + unique + ".txt");
     const std::string good = readAll(dir / "mmwly_600_lo.txt");
     // drop the last block section (3D1): truncates the body -> hash fails
     {

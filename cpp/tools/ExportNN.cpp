@@ -95,7 +95,8 @@ struct Blocks {
 // V[0][1]=S-D, V[1][0]=D-S, V[1][1]=D-D; 1S0 is the single l=0 component.
 // CG_FewBody [eq:nn2b-adapter]: V_Y = (2 pi)^3/m_N * V_nn2b, with the
 // regulator already included per leg by the fdv2 preset. No grid weights or
-// 2^(3/4) leg factors are applied here; those belong to Momentum.cpp.
+// 2^(3/4) leg factors are applied here; the leg factor belongs to the
+// gausscode primitives and is applied by Momentum.cpp, not by ExportNN.
 Blocks evaluate(const std::string &preset, int order,
                 const std::vector<double> &rho, int argc, char **argv,
                 int first, nn2b::PhysConst *pcOut, std::string *potName) {
@@ -228,7 +229,7 @@ int main(int argc, char **argv) {
     out << "preset " << (potName.empty() ? preset : potName) << "\n";
     out << "order " << order << "\n";
     out << "producer " << producer << "\n";
-    out << "regulator " << job << " \n";
+    out << "regulator " << job << "\n";
     out << "physconst hbarC=" << formatNumber(pc.hbarC)
         << " mN=" << formatNumber(pc.massN) << "\n";
     out << "mesh scheme=gl_tail n=" << np

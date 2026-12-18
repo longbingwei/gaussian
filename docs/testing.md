@@ -104,9 +104,10 @@ CTest targets:
   against position-space separable/local Gaussian kernels (A=2, A=3 with
   anisotropic spectators; errors 2e-15/1e-15), scalar partial-wave
   cutoff refinement (l≤4: 2e-9, l≤8: 1e-14), grid refinement
-  (n=16→48: 1.3e-4→1.8e-15), table I/O round trip/tamper rejection,
-  SU(4) deuteron NN parity with a separable table, spin-local vs SU(4)
-  triton equality for split (1,1) and (1,0), and D-wave rejection.
+  (n=16→48: 1.3e-4→1.8e-15), table I/O round trip/tamper rejection and
+  non-finite rejection, SU(4) A=4–6 separable pair contraction, SU(4)
+  deuteron NN parity with a separable table, spin-local vs SU(4) A=3 and
+  A=4 equality for split (1,1) and (1,0), and D-wave rejection.
 - `ExportFixtures` / `ExportHeavyFixtures` — fixture setup tests calling
   the legacy reference generator (not solver tests).
 - `TestReplayHeavy`, `TestCliHeavy` — heavy-label replay/CLI scans using
@@ -124,7 +125,10 @@ CTest targets:
   N2LO and OPE-only LO tables with `ExportNN` (blocks agree to 1e-12),
   compares a withheld point (p' = 137.5, p = 249.7 MeV) against
   bilinear interpolation (relative errors 3.3e-3, 5.5e-3, 5.8e-3 for
-  1S0, 3S1, SD), and rejects a truncated table.
+  1S0, 3S1, SD), checks the absolute conversion against analytic
+  `pionlessQ` contacts with `regulator=none` (LO constants and NLO
+  c + d(p'^2+p^2), relative error 0), checks producer provenance
+  equality for regenerated tables, and rejects a truncated table.
 
 ## NN partial-wave tables (P4a)
 
@@ -158,7 +162,8 @@ the table. Imported blocks satisfy Hermiticity
 from `mmwly_600` N2LO is the signed reference for P5. `readNNTable`
 rejects unknown keys, bad grids, truncated blocks and hash mismatches;
 `interpolateTable` gives bilinear values between nodes (withheld-point
-check in `TestNNProducer`). Committed reference tables:
+check in `TestNNProducer`); non-finite grid/block values are rejected on
+read and write. Committed reference tables:
 `cpp/tests/fixtures/nn/mmwly_600_{lo,nlo,n2lo}.txt` and
 `mmwly_600_ope_lo.txt` (mmwly_600 with the contact `*_paras` zeroed),
 24 nodes (n=16, nTail=8, Lambda_mesh=600 MeV). The native CLI attaches

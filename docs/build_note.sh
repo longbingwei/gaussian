@@ -7,8 +7,9 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DOCS="$ROOT/docs"
 
 # 1. Equation label cross-check. Code comments cite CG_FewBody [eq:label].
-# Missing labels are fatal; note-only labels reserved for future EFT phases
-# are reported but do not fail this build check.
+# Missing labels are fatal; the documented note-only labels reserved for
+# future EFT phases are reported; any other uncited label is fatal too.
+allowed_note_only=" eq:cg-perturbation eq:derivative-contacts eq:gaussian-leg-regulator eq:ope-global-vector eq:ope-momentum eq:ope-schwinger eq:ope-source eq:sd-separable "
 missing=0
 while IFS= read -r label; do
   if ! grep -qF "\\label{$label}" "$DOCS/CG_FewBody.tex"; then
@@ -20,11 +21,15 @@ done < <(grep -rhoE --include='*.cpp' --include='*.h' --include='*.py' \
   "$ROOT/legacy/tests" | sort -u | tr -d '[]')
 
 uncited=()
+unexpected=()
 while IFS= read -r label; do
   if ! grep -rqF --include='*.cpp' --include='*.h' --include='*.py' \
       "[$label]" "$ROOT/cpp" "$ROOT/legacy/fewbody_cg" \
       "$ROOT/legacy/tests"; then
     uncited+=("$label")
+    if [[ "$allowed_note_only" != *" $label "* ]]; then
+      unexpected+=("$label")
+    fi
   fi
 done < <(grep -oE '\\label\{eq:[A-Za-z0-9-]+\}' "$DOCS/CG_FewBody.tex" |
   sed 's/^\\label{\(.*\)}$/\1/' | sort -u)
@@ -35,6 +40,10 @@ if [ "$missing" -ne 0 ]; then
 fi
 if [ "${#uncited[@]}" -ne 0 ]; then
   echo "note-only labels (not cited from code; reserved for future phases): ${uncited[*]}"
+fi
+if [ "${#unexpected[@]}" -ne 0 ]; then
+  echo "label check FAILED: uncited labels not in the note-only allowlist: ${unexpected[*]}" >&2
+  exit 1
 fi
 echo "label check OK"
 

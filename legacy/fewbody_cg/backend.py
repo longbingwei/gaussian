@@ -83,6 +83,10 @@ def load_kernel():
     if not source.is_file():
         source = (Path(__file__).resolve().parents[2] / "cpp" / "src" /
                   "GaussianKernel.cpp")
+    if not source.is_file():
+        raise RuntimeError(
+            "shared kernel not found: run the legacy package in-tree or as "
+            "an editable install from legacy/ (expected cpp/src/GaussianKernel.cpp)")
     suffix = ".dylib" if sys.platform=="darwin" else ".so"
     flags = ["-O3","-std=c++17","-fPIC","-dynamiclib" if suffix==".dylib" else "-shared"]
     if requested=="1":

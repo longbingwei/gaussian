@@ -18,9 +18,10 @@ uses equal nucleon masses and a two-body nuclear force.
 
 The legacy package is intended to be run **in-tree** from this
 repository; the shared C++ kernel lives in the new tree at
-`../cpp/src/GaussianKernel.cpp`. Use Python 3.10 or newer, NumPy, SciPy
-and threadpoolctl, plus a C++17 compiler. From this `legacy/` directory
-run:
+`../cpp/src/GaussianKernel.cpp`. Non-editable installs are not supported
+because they would not carry that kernel; use the in-tree/editable path.
+Use Python 3.10 or newer, NumPy, SciPy and threadpoolctl, plus a C++17
+compiler. From this `legacy/` directory run:
 
     python -m pip install -e .     # optional editable metadata
     python -m fewbody_cg deuteron

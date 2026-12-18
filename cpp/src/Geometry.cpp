@@ -15,7 +15,8 @@ Geometry::Geometry(int particles)
     throw std::invalid_argument("Geometry supports A=2..6");
   const int A = particles, d = fDim;
   // J^T (A x d): Helmert row k has 1/sqrt(k(k+1)) in columns 0..k and
-  // -(k+1)/sqrt(k(k+1)) in column k+1, so J J^T = I_d.
+  // -(k+1)/sqrt(k(k+1)) in column k+1; the A rows are orthonormal, so
+  // J^T J = I_d.
   // Row-major storage: jacobi[i*d+k] = helmert[k][i].
   fJacobi.assign((size_t)A * d, 0.0);
   for (int k = 0; k < d; ++k) {

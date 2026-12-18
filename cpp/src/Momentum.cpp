@@ -434,10 +434,18 @@ contractPairTerms(int particles, const Basis &basis, const NNTable &table,
     if (!block || block->empty() || (int)block->size() != np * np)
       throw std::invalid_argument("momentum operator: missing table block");
   }
-  // Pre-weight each block by its (2l+1)-like scalar weight and the radial
-  // measure d_a d_b = (w_a p_a^2)(w_b p_b^2), once per contraction, instead of
-  // recomputing inside the openmp row loop.
+  // Validate the grid and pre-weight each block by its scalar weight and the
+  // radial measure d_a d_b = (w_a p_a^2)(w_b p_b^2), once per contraction,
+  // instead of recomputing inside the openmp row loop. Only nonzero-weight
+  // terms are kept, aligned with `active`.
+  for (int a = 0; a < np; ++a)
+    if (!std::isfinite(table.p[a]) || !std::isfinite(table.w[a]) ||
+        !(table.p[a] > 0.0) || !(table.w[a] > 0.0))
+      throw std::invalid_argument("momentum operator: invalid table grid");
+  std::vector<std::pair<const std::vector<double> *, std::pair<int, double>>>
+      active;
   std::vector<std::vector<double>> weighted;
+  active.reserve(terms.size());
   weighted.reserve(terms.size());
   for (const auto &term : terms) {
     const double weight = term.second.second;
@@ -447,11 +455,16 @@ contractPairTerms(int particles, const Basis &basis, const NNTable &table,
     const std::vector<double> &block = *term.first;
     for (int a = 0; a < np; ++a)
       for (int b = 0; b < np; ++b) {
+        const double val = block[(size_t)a * np + b];
+        if (!std::isfinite(val))
+          throw std::invalid_argument(
+              "momentum operator: non-finite table value");
         const double da = table.w[a] * table.p[a] * table.p[a];
         const double db = table.w[b] * table.p[b] * table.p[b];
-        vw[(size_t)a * np + b] = weight * da * db * block[(size_t)a * np + b];
+        vw[(size_t)a * np + b] = weight * da * db * val;
       }
     weighted.push_back(std::move(vw));
+    active.push_back(term);
   }
   // Reuse the SU(4) ket buffers (rotated ket widths and stored permutation
   // entries) and pair frames from Geometry; store the matrix row-major n x n.
@@ -479,10 +492,8 @@ contractPairTerms(int particles, const Basis &basis, const NNTable &table,
           // every requested angular component (l, weight) with its table.
           const SpectralKernel sk =
               pairSpectralKernel(Bi, Be, d, &frames[(size_t)k * d * d], false);
-          for (size_t t = 0; t < terms.size(); ++t) {
-            if (terms[t].second.second == 0.0)
-              continue;
-            const int l = terms[t].second.first;
+          for (size_t t = 0; t < active.size(); ++t) {
+            const int l = active[t].second.first;
             const std::vector<double> &vw = weighted[t];
             double sum = 0.0;
             for (int a = 0; a < np; ++a) {
@@ -564,11 +575,12 @@ std::string fmtNumber(double value) {
 
 double parseTableNumber(const std::string &token, const std::string &path) {
   // std::stod rejects subnormal underflow with out_of_range although the
-  // text is a valid double (tiny Gaussian tail values); use strtod.
+  // text is a valid double (tiny Gaussian tail values); use strtod. Reject
+  // NaN/inf so malformed tables fail at import instead of poisoning solves.
   errno = 0;
   char *end = nullptr;
   const double value = std::strtod(token.c_str(), &end);
-  if (end == token.c_str() || *end != '\0')
+  if (end == token.c_str() || *end != '\0' || !std::isfinite(value))
     throw std::runtime_error("NN table: bad number '" + token + "': " + path);
   return value;
 }
@@ -587,8 +599,8 @@ std::vector<std::string> splitTokens(const std::string &line) {
 
 // Write the gausscode-nn-table v1 text file. The body (block sections) is
 // serialized first so its SHA-256 can be placed in the header before writing;
-// empty optional blocks are omitted (readNNTable treats absent blocks as
-// zero-initialized on demand).
+// empty optional blocks are omitted (readNNTable leaves them empty, and
+// callers that require a block reject missing data).
 void writeNNTable(const std::string &path, const NNTable &table) {
   const int np = table.size();
   if (np < 1 || (int)table.w.size() != np)
@@ -600,6 +612,9 @@ void writeNNTable(const std::string &path, const NNTable &table) {
       return;
     if ((int)block.size() != np * np)
       throw std::invalid_argument("writeNNTable: block size mismatch");
+    for (double value : block)
+      if (!std::isfinite(value))
+        throw std::invalid_argument("writeNNTable: non-finite table value");
     body << "block " << token << "\n";
     for (int i = 0; i < np; ++i) {
       for (int j = 0; j < np; ++j) {
@@ -831,6 +846,8 @@ double interpolateTable(const NNTable &table, const std::vector<double> &block,
   const int np = table.size();
   if (np < 2 || (int)block.size() != np * np)
     throw std::invalid_argument("interpolateTable: inconsistent table");
+  if (!std::isfinite(pp) || !std::isfinite(p))
+    throw std::invalid_argument("interpolateTable: non-finite momentum");
   if (pp < table.p.front() || pp > table.p.back() || p < table.p.front() ||
       p > table.p.back())
     throw std::out_of_range("interpolateTable: momentum outside the grid");
@@ -854,6 +871,9 @@ double interpolateTable(const NNTable &table, const std::vector<double> &block,
   const double b = block[(size_t)(i + 1) * np + j];
   const double c = block[(size_t)i * np + j + 1];
   const double d = block[(size_t)(i + 1) * np + j + 1];
+  if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) ||
+      !std::isfinite(d))
+    throw std::invalid_argument("interpolateTable: non-finite table value");
   return (1 - tx) * (1 - ty) * a + tx * (1 - ty) * b + (1 - tx) * ty * c +
          tx * ty * d;
 }

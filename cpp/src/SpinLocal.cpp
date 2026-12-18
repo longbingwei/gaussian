@@ -446,11 +446,6 @@ std::vector<double> momentumSpinLocalPotential(int particles,
   // Rotated ket widths (physical fm^-2) and projector blocks per permutation
   // and pair: O = J^T P_q J, R = O B O^T / R^2, and the internal projector
   // blocks INTERNAL^T (P_project (x) P_perm) INTERNAL.
-  std::vector<double> dets(n);
-  for (int i = 0; i < n; ++i) {
-    double inv[9];
-    dets[i] = inverseDeterminant(&basis.widths[(size_t)i * d * d], d, inv);
-  }
   const double factorial = A == 3 ? 6.0 : 24.0;
   std::vector<double> rotated((size_t)nperm * n * d * d);
   std::vector<Mat4> blocks1S0((size_t)nperm * npair),

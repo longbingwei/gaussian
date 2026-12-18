@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -17,6 +18,7 @@
 
 #include "gausscode/Basis.h"
 #include "gausscode/Geometry.h"
+#include "gausscode/Hash.h"
 #include "gausscode/Interaction.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/Solver.h"
@@ -307,6 +309,35 @@ int main() {
       CHECK(err <= 1e-7 * scale);
     }
   }
+  // 6b. SU(4) momentum pair kernel for A=4..6 (one isotropic shape): the
+  //     separable table reproduces the position-space pair kernel slot.
+  {
+    const RadialGrid g = glTailGrid(48, 24, 12.0);
+    for (int particles : {4, 5, 6}) {
+      const Interaction force = defaultInteraction("separable");
+      Basis basis;
+      basis.particles = particles;
+      basis.dim = particles - 1;
+      basis.shapes = 1;
+      // Break particle-permutation symmetry so the projected pair sum is
+      // nonzero at A=5 ([41] L=0 forbids a fully symmetric Gaussian) and A=6.
+      basis.widths.assign((size_t)basis.dim * basis.dim, 0.0);
+      for (int a = 0; a < basis.dim; ++a)
+        basis.widths[(size_t)a * basis.dim + a] = 0.5 + 0.2 * a;
+      basis.directions.assign(basis.dim, 0.0);
+      const NNTable table = separableTable(g, 1.0, force.rangeFm);
+      const std::vector<double> op =
+          momentumPairOperator(particles, basis, table, NNBlock::S3S1);
+      const Slots slots = spatialMatrices(particles, basis, force);
+      const double scale = std::fabs(slots.at(2, 0, 0));
+      const double err = std::fabs(op[0] - slots.at(2, 0, 0));
+      std::printf(
+          "  separable A=%d: max |momentum - kernel| = %.3e (scale %.3e)\n",
+          particles, err, scale);
+      CHECK(std::isfinite(err));
+      CHECK(err <= 1e-7 * std::max(scale, 1e-30));
+    }
+  }
   // 7. Manufactured local Gaussian reproduces the local pair kernel slot
   //    (A=2 and A=3 with anisotropic spectator correlations).
   {
@@ -469,7 +500,56 @@ int main() {
       threw = true;
     }
     CHECK(threw);
+    // Non-finite block values are rejected by both writer and importer.
+    NNTable bad = table;
+    bad.s3s1[0] = std::numeric_limits<double>::quiet_NaN();
+    bool writeThrew = false;
+    try {
+      writeNNTable(path.string(), bad);
+    } catch (const std::invalid_argument &) {
+      writeThrew = true;
+    }
+    CHECK(writeThrew);
+    // Build a table whose body is valid but contains nan and has a matching
+    // fresh SHA-256, to exercise the reader's own finite check.
+    {
+      std::ifstream in(path, std::ios::binary);
+      std::ostringstream ss;
+      ss << in.rdbuf();
+      std::string text = ss.str();
+      const size_t bodyPos = text.find("block ");
+      std::string header = text.substr(0, bodyPos);
+      std::string body = text.substr(bodyPos);
+      const size_t block3 = body.find("block 3S1\n");
+      const size_t valStart = block3 + std::string("block 3S1\n").size();
+      const size_t valEnd = body.find(' ', valStart);
+      body.replace(valStart, valEnd - valStart, "nan");
+      const size_t shaPos = header.find("sha256 ");
+      const size_t shaEnd = header.find('\n', shaPos);
+      const std::string shaLine = "sha256 " + sha256Hex(body);
+      header = header.substr(0, shaPos) + shaLine + header.substr(shaEnd);
+      std::ofstream out(path, std::ios::binary);
+      out << header << body;
+    }
+    threw = false;
+    try {
+      (void)readNNTable(path.string());
+    } catch (const std::runtime_error &) {
+      threw = true;
+    }
+    CHECK(threw);
     std::filesystem::remove(path);
+    // Interpolation rejects non-finite arguments and table values.
+    const NNTable good =
+        localGaussianTable(glTailGrid(8, 4, 8.0), -3.0, 2.0, 1);
+    bool interpThrew = false;
+    try {
+      (void)interpolateTable(
+          good, good.s3s1, std::numeric_limits<double>::quiet_NaN(), good.p[1]);
+    } catch (const std::invalid_argument &) {
+      interpThrew = true;
+    }
+    CHECK(interpThrew);
   }
   // 8c. Solver with an NN table: SU(4) deuteron with a manufactured
   //     separable table equals the same separable force without the table.
@@ -495,60 +575,67 @@ int main() {
     CHECK_CLOSE(b.energyMev, a.energyMev, 1e-8);
     CHECK(b.rank == a.rank);
   }
-  // 8d. Spin-local A=3 with a single isotropic shape: a separable NN table
+  // 8d. Spin-local A=3,4 with a single isotropic shape: a separable NN table
   //     (1S0 = 3S1 = V) matches the SU(4) path with block V; a spin-dependent
   //     split (1S0 = V, 3S1 = 0) matches SU(4) with V/2 (equal pair
-  //     spin-isospin weights in the [111] state).
+  //     spin-isospin weights in the [111] and alpha states).
   {
     const RadialGrid g = glTailGrid(64, 48, 12.0);
     const Interaction spin = defaultInteraction("spin-local");
     const double R = spin.rangeFm;
     const double b = 0.9; // dimensionless spin-local width
     const double bPhys = b / (R * R);
-    Basis spinBasis;
-    spinBasis.particles = 3;
-    spinBasis.dim = 2;
-    spinBasis.shapes = 1;
-    spinBasis.widths = {b, 0.0, 0.0, b};
-    spinBasis.directions = {0.0, 0.0};
-    Basis su4Basis = spinBasis;
-    su4Basis.widths = {bPhys, 0.0, 0.0, bPhys};
-    const NNTable base = separableTable(g, -5.0, R);
-    double energy[2] = {0.0, 0.0};
-    const double split[2][2] = {{1.0, 1.0}, {1.0, 0.0}};
-    for (int k = 0; k < 2; ++k) {
-      NNTable spinTable = base;
-      spinTable.s1s0 = base.s3s1;
-      spinTable.s3s1 = base.s3s1;
-      for (double &v : spinTable.s1s0)
-        v *= split[k][0];
-      for (double &v : spinTable.s3s1)
-        v *= split[k][1];
-      Interaction fnn = spin;
-      fnn.strengthMev = 0.0;
-      fnn.spinMev = 0.0;
-      fnn.nn = std::make_shared<NNTable>(spinTable);
-      const SolveResult sl =
-          solveNucleus(3, {0.0}, fnn, spinBasis, 1, 1e-8, "0", 2e-8);
-      energy[k] = sl.levels.at(0).energyMev;
-      NNTable su4Table = base;
-      su4Table.s3s1 = base.s3s1;
-      const double weight = 0.5 * (split[k][0] + split[k][1]);
-      for (double &v : su4Table.s3s1)
-        v *= weight;
-      Interaction fsu4 = defaultInteraction("separable");
-      fsu4.rangeFm = R;
-      fsu4.strengthMev = 0.0;
-      fsu4.nn = std::make_shared<NNTable>(su4Table);
-      const SolveResult su =
-          solveNucleus(3, {0.0}, fsu4, su4Basis, 1, 1e-8, "0", 0.0);
-      const double esu = su.levels.at(0).energyMev;
-      std::printf("  triton spin-local vs SU(4), split (%g,%g): %.9f vs "
-                  "%.9f\n",
-                  split[k][0], split[k][1], energy[k], esu);
-      CHECK_CLOSE(energy[k], esu, 1e-8);
+    for (int particles : {3, 4}) {
+      const int d = particles - 1;
+      Basis spinBasis;
+      spinBasis.particles = particles;
+      spinBasis.dim = d;
+      spinBasis.shapes = 1;
+      spinBasis.widths.assign((size_t)d * d, 0.0);
+      for (int a = 0; a < d; ++a)
+        spinBasis.widths[(size_t)a * d + a] = b;
+      spinBasis.directions.assign(d, 0.0);
+      Basis su4Basis = spinBasis;
+      su4Basis.widths.assign((size_t)d * d, 0.0);
+      for (int a = 0; a < d; ++a)
+        su4Basis.widths[(size_t)a * d + a] = bPhys;
+      const NNTable base = separableTable(g, -5.0, R);
+      double energy[2] = {0.0, 0.0};
+      const double split[2][2] = {{1.0, 1.0}, {1.0, 0.0}};
+      for (int k = 0; k < 2; ++k) {
+        NNTable spinTable = base;
+        spinTable.s1s0 = base.s3s1;
+        spinTable.s3s1 = base.s3s1;
+        for (double &v : spinTable.s1s0)
+          v *= split[k][0];
+        for (double &v : spinTable.s3s1)
+          v *= split[k][1];
+        Interaction fnn = spin;
+        fnn.strengthMev = 0.0;
+        fnn.spinMev = 0.0;
+        fnn.nn = std::make_shared<NNTable>(spinTable);
+        const SolveResult sl =
+            solveNucleus(particles, {0.0}, fnn, spinBasis, 1, 1e-8, "0", 2e-8);
+        energy[k] = sl.levels.at(0).energyMev;
+        NNTable su4Table = base;
+        su4Table.s3s1 = base.s3s1;
+        const double weight = 0.5 * (split[k][0] + split[k][1]);
+        for (double &v : su4Table.s3s1)
+          v *= weight;
+        Interaction fsu4 = defaultInteraction("separable");
+        fsu4.rangeFm = R;
+        fsu4.strengthMev = 0.0;
+        fsu4.nn = std::make_shared<NNTable>(su4Table);
+        const SolveResult su =
+            solveNucleus(particles, {0.0}, fsu4, su4Basis, 1, 1e-8, "0", 0.0);
+        const double esu = su.levels.at(0).energyMev;
+        std::printf("  A=%d spin-local vs SU(4), split (%g,%g): %.9f vs "
+                    "%.9f\n",
+                    particles, split[k][0], split[k][1], energy[k], esu);
+        CHECK_CLOSE(energy[k], esu, 1e-8);
+      }
+      CHECK(energy[1] > energy[0]); // less attractive with 3S1 = 0
     }
-    CHECK(energy[1] > energy[0]); // less attractive with 3S1 = 0
   }
   // 9. Validation: D-wave blocks are rejected in the L=0 adapter.
   {

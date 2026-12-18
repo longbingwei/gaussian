@@ -201,6 +201,8 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
       DEPENDS ${CMAKE_SOURCE_DIR}/cpp/tests/TestPhysConstFdv2.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/PhysConst.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/JobFile.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/PhysConst.h
+              ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/JobFile.h
               ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a
       VERBATIM)
     add_custom_target(TestPhysConstFdv2Build ALL
@@ -247,6 +249,10 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
               ${CMAKE_SOURCE_DIR}/cpp/src/Hash.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/PhysConst.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/JobFile.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/Hash.h
+              ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/PhysConst.h
+              ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/JobFile.h
+              ${NN2B_HEADERS}
               ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a
       VERBATIM)
     add_custom_target(ExportNNBuild ALL DEPENDS ${GAUSSCODE_EXPORT_NN})

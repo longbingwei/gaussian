@@ -1,3 +1,40 @@
+# 2026-12-18: Audit follow-up on R16–R18 (R19)
+
+- P4a normalization: added an independent analytic conversion check in
+  `TestNNProducer` using fdv2's `pionlessQ` family with
+  `regulator=none` (exact LO constants and NLO c + d(p'^2+p^2) with
+  momenta in MeV). `ExportNN` must satisfy
+  `V_Y = (2 pi)^3/m_N V_nn2b`; both LO and NLO checks pass at relative
+  error 0 (LO 1S0 1.84914962, 3S1 2.90580655; NLO relative errors
+  0.00e+00 / 0.00e+00).
+- NN table robustness: `parseTableNumber` rejects non-finite numbers;
+  `readNNTable`/`writeNNTable`/`interpolateTable` reject non-finite grid,
+  block and query values; `contractPairTerms` now keeps nonzero-weight
+  terms aligned with `weighted` (fixes latent zero-weight indexing bug);
+  removed unused `dets` computation in `momentumSpinLocalPotential`.
+- Build/test gates: CMake custom commands for `TestPhysConstFdv2` and
+  `ExportNN` now depend on the public headers (and fdv2 headers for
+  `ExportNN`); `TestNNProducer` fails on producer provenance mismatch
+  instead of printing a note, uses PID-unique temp files, and tracks
+  parsed values; `TestMomentum` adds A=4–6 separable pair contractions,
+  A=4 spin-local vs SU(4) equal/split checks (energies 5.763421426 and
+  12.730436611 MeV match exactly), non-finite table rejection
+  and interpolation checks.
+- Cleanup: removed the trailing space in the `regulator` table header and
+  regenerated the four committed NN tables (body blocks/hashes unchanged);
+  fixed comment details (`J^T J = I_d`, absent-block wording, jobSource
+  wording, leg-factor ownership); updated `docs/codestyle.md` label-check
+  snippet and note-only allowlist handling in `docs/build_note.sh`, memo
+  policy exemption for legacy docs, `legacy/README.md` in-tree install
+  note and explicit missing-kernel error, and restored chronological
+  R16/R17/R18 register order.
+- Validation: default CTest 14/14 (45.2 s), heavy label 4/4 (121.8 s),
+  TestMomentum (4.7 s) and TestNNProducer pass; legacy Python suite
+  23/23 (34.1 s); GCC/OpenMP-off build clean and GCC-built TestMomentum /
+  TestNNProducer pass; clang-format dry-run clean; `docs/build_note.sh`
+  label check OK (PDF restored unchanged); `git diff --check` clean on
+  changed files. Changes left unstaged.
+
 # 2026-12-18: Inline-comment pass on native C++ sources
 
 - Added algorithm-level inline comments across the production C++ sources

@@ -80,12 +80,16 @@ The appendix of the note carries the label -> code index; every
 `legacy/fewbody_cg/` or `legacy/tests/`. Re-run the cross-check
 from the repository root after editing either side:
 
-    for l in $(grep -rhoE '\[eq:[A-Za-z0-9-]+\]' cpp legacy/fewbody_cg legacy/tests | sort -u | tr -d '[]'); do
+    for l in $(grep -rhoE --include='*.cpp' --include='*.h' --include='*.py' \
+      '\[eq:[A-Za-z0-9-]+\]' cpp legacy/fewbody_cg legacy/tests | sort -u | tr -d '[]'); do
       grep -q "\\\\label{$l}" docs/CG_FewBody.tex || echo "MISSING $l"; done
     for l in $(grep -oE '\\label\{eq:[A-Za-z0-9-]+\}' docs/CG_FewBody.tex | sed 's/\\label{\(.*\)}/\1/' | sort -u); do
-      grep -rq "\[$l\]" cpp legacy/fewbody_cg legacy/tests || echo "uncited: $l"; done
+      grep -rq --include='*.cpp' --include='*.h' --include='*.py' "\[$l\]" \
+        cpp legacy/fewbody_cg legacy/tests || echo "uncited: $l"; done
 
 `docs/build_note.sh` runs this check together with the clean PDF build.
+The eight note-only labels reserved for future EFT phases are listed there;
+any other uncited label fails the check.
 
 Buffers and matrix storage are documented next to the data layout they
 describe: the `cpp/src/GaussianKernel.cpp` header (input buffers, eight
@@ -116,9 +120,10 @@ convention in place (the note's notation table and appendix, the
 
 Living documents (`README.md`, `docs/solver.md`, `docs/codestyle.md`,
 `docs/testing.md`, `docs/kernels.md`) describe the new C++ code as it
-stands; the frozen Python reference memos live in `legacy/docs/`. Memos
-stay <= ~300 lines: architecture, conventions, indexes, with pointers
-into the code and the register. Rules:
+stands; the frozen Python reference memos live in `legacy/docs/` and are
+snapshots exempt from the length policy. Living memos stay <= ~300 lines:
+architecture, conventions, indexes, with pointers into the code and the
+register. Rules:
 
 - code comments are canonical for interfaces; a memo indexes them, it
   does not duplicate member-level detail;

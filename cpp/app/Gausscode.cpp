@@ -118,7 +118,8 @@ EigenSolver parseSolver(const std::string &choice, const std::string &what) {
 // Parsed CLI/job options. Optional fields track whether the user supplied a
 // value; fixture values fill the rest later in main. maxMemoryGb is -1 for
 // the default policy (75% of physical RAM), 0 for no cap, positive in GiB.
-// jobSource is the job filename or "-" for stdin/flag invocation.
+// jobSource is the job filename, "<stdin>" for stdin job mode, or "-" in
+// flag mode.
 struct Options {
   std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
   std::optional<std::string> nnTablePath;
