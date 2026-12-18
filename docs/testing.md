@@ -115,9 +115,12 @@ CTest targets:
   agree with stored projectors/permutations and vanish between different
   total S sectors; the rectangular L=0<->L=2 quadrupole transition
   matches the explicit 6x6 permutation double sum (1e-15) via the Blocks
-  API with unequal basis sizes and reverse adjoint; fixture v4 `sector`
-  metadata, nonzero-direction validation and CLI `--sector` dispatch run
-  the triton L=0 and L=2 explicit sectors.
+  API with unequal basis sizes and reverse adjoint; L=2 radii are checked
+  (physical triton T=1/2 proton/charge radii differ from the matter
+  radius; T=0 alpha has r_pp = r_m; T=3/2 and T=2 test sectors report no
+  proton/charge radius); fixture v4 `sector` metadata,
+  nonzero-direction validation and CLI `--sector` dispatch run the triton
+  L=0 and L=2 explicit sectors.
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
   (orthonormal, S^2/T^2 eigenstates), explicit antisymmetrizer weights
   equal to the [41]/[42] projector weights divided by 4/9 over all

@@ -205,13 +205,28 @@ int main() {
     for (int twoJ : {1, 3, 5, 7}) {
       const SolveResult r = solveExplicitSector(3, tri, spin, {0.0}, 1, 1e-8,
                                                 Sector{3, 2, 3, twoJ, 1, 1});
-      const double e = r.levels.at(0).energyMev;
+      const LevelRow &row = r.levels.at(0);
+      const double e = row.energyMev;
       CHECK(std::isfinite(e));
-      CHECK(r.levels.at(0).channel.find("A=3 L=2") != std::string::npos);
-      if (twoJ == 1)
+      CHECK(row.channel.find("A=3 L=2") != std::string::npos);
+      if (twoJ == 1) {
         ref = e;
-      else
+        // Physical triton isospin: point-proton and charge radii present.
+        CHECK(row.matterRadiusFm > 0.0 && std::isfinite(row.matterRadiusFm));
+        CHECK(row.pointProtonRadiusFm.has_value());
+        CHECK(row.chargeRadiusFm.has_value());
+        if (row.pointProtonRadiusFm && row.chargeRadiusFm) {
+          CHECK(*row.pointProtonRadiusFm > 0.0);
+          CHECK(std::isfinite(*row.pointProtonRadiusFm));
+          CHECK(*row.chargeRadiusFm > *row.pointProtonRadiusFm);
+          // The L=2 S=3/2 spatial [21] state is not symmetric, so r_pp
+          // differs from the matter radius.
+          CHECK(std::fabs(*row.pointProtonRadiusFm - row.matterRadiusFm) >
+                1e-3);
+        }
+      } else {
         CHECK_CLOSE(e, ref, 1e-9);
+      }
     }
     std::printf("  triton L=2 S=3/2 T=1/2 J=1/2 spin-local %.9f MeV\n", ref);
     // S=3/2: all pairs are spin triplets (sigma_i.sigma_j = +1), so the
@@ -232,12 +247,20 @@ int main() {
                                            Sector{3, 2, 3, 1, 1, 1})
                            .levels.at(0)
                            .energyMev;
-    const double e13 = solveExplicitSector(3, tri, su4, {0.0}, 1, 1e-8,
-                                           Sector{3, 2, 1, 3, 3, 1})
-                           .levels.at(0)
-                           .energyMev;
+    const SolveResult r13 = solveExplicitSector(3, tri, su4, {0.0}, 1, 1e-8,
+                                                Sector{3, 2, 1, 3, 3, 1});
+    const double e13 = r13.levels.at(0).energyMev;
     std::printf("  triton L=2 SU(4) degeneracy %.9f vs %.9f\n", e31, e13);
     CHECK_CLOSE(e31, e13, 1e-7);
+    // Non-physical isospin test sectors carry no proton radius (the T=3/2
+    // highest-weight state has no protons).
+    CHECK(!r13.levels.at(0).pointProtonRadiusFm.has_value());
+    CHECK(!r13.levels.at(0).chargeRadiusFm.has_value());
+    const SolveResult rL0T32 = solveExplicitSector(3, tri, spin, {0.0}, 1, 1e-8,
+                                                   Sector{3, 0, 1, 1, 3, 1});
+    CHECK(!rL0T32.levels.at(0).pointProtonRadiusFm.has_value());
+    CHECK(!rL0T32.levels.at(0).chargeRadiusFm.has_value());
+    CHECK(rL0T32.levels.at(0).matterRadiusFm > 0.0);
   }
   {
     Basis alpha;
@@ -253,13 +276,23 @@ int main() {
     for (int twoJ : {0, 2, 4, 6, 8}) {
       const SolveResult r = solveExplicitSector(4, alpha, spin, {0.0}, 1, 1e-8,
                                                 Sector{4, 2, 4, twoJ, 0, 1});
-      const double e = r.levels.at(0).energyMev;
+      const LevelRow &row = r.levels.at(0);
+      const double e = row.energyMev;
       CHECK(std::isfinite(e));
-      CHECK(r.levels.at(0).channel.find("A=4 L=2") != std::string::npos);
-      if (twoJ == 0)
+      CHECK(row.channel.find("A=4 L=2") != std::string::npos);
+      if (twoJ == 0) {
         ref = e;
-      else
+        // T=0 alpha: r_pp = r_m by isospin symmetry.
+        CHECK(row.matterRadiusFm > 0.0);
+        CHECK(row.pointProtonRadiusFm.has_value());
+        CHECK(row.chargeRadiusFm.has_value());
+        if (row.pointProtonRadiusFm && row.chargeRadiusFm) {
+          CHECK_CLOSE(*row.pointProtonRadiusFm, row.matterRadiusFm, 1e-12);
+          CHECK(*row.chargeRadiusFm > *row.pointProtonRadiusFm);
+        }
+      } else {
         CHECK_CLOSE(e, ref, 1e-9);
+      }
     }
     std::printf("  alpha L=2 S=2 T=0 J=0 spin-local %.9f MeV\n", ref);
     Interaction su4 = spin;
@@ -268,12 +301,15 @@ int main() {
                                            Sector{4, 2, 4, 0, 0, 1})
                            .levels.at(0)
                            .energyMev;
-    const double e02 = solveExplicitSector(4, alpha, su4, {0.0}, 1, 1e-8,
-                                           Sector{4, 2, 0, 4, 4, 1})
-                           .levels.at(0)
-                           .energyMev;
+    const SolveResult r02 = solveExplicitSector(4, alpha, su4, {0.0}, 1, 1e-8,
+                                                Sector{4, 2, 0, 4, 4, 1});
+    const double e02 = r02.levels.at(0).energyMev;
     std::printf("  alpha L=2 SU(4) degeneracy %.9f vs %.9f\n", e20, e02);
     CHECK_CLOSE(e20, e02, 1e-7);
+    // T=2 test sector: no proton/charge radius.
+    CHECK(!r02.levels.at(0).pointProtonRadiusFm.has_value());
+    CHECK(!r02.levels.at(0).chargeRadiusFm.has_value());
+    CHECK(r02.levels.at(0).matterRadiusFm > 0.0);
   }
   // Pauli-null and rank counting at one isotropic width with all six
   // independent global-vector directions u_a u_b (Sym^2(std_A)):

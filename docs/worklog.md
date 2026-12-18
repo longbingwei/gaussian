@@ -1,3 +1,26 @@
+# 2026-12-18: Audit R20–R25 follow-up — medium finding (R26)
+
+- Corrected the `ExplicitSpin` point-proton insertion: the product basis
+  of `Sector.h` has bit 0 = +1/2 = proton and bit 1 = neutron, so the
+  old comment ("isospin bit 1 is proton") was wrong. The T=1/2 sector is
+  fixed at the highest weight M_T = +1/2 (two protons, one neutron); its
+  bit-1 (neutron) projector equals the physical-triton (M_T = -1/2,
+  Z = 1) proton projector by charge symmetry. The insertion is now built
+  only for A=3, T=1/2 (`twoT == 1`).
+- `ExplicitLevel::pointProtonRadiusFm` is now optional and set only for
+  physical isospin content: triton T=1/2 from the explicit insertion and
+  alpha T=0 from the matter radius (r_pp = r_m by isospin symmetry).
+  Other test sectors (triton T=3/2, alpha T=2) no longer report a
+  spurious zero proton radius or a meaningless charge radius; their CSV
+  proton/charge columns stay empty.
+- `TestExplicitSector` now asserts L=2 radii (triton T=1/2 proton/charge
+  radii present, finite, and different from r_m; alpha T=0 r_pp = r_m;
+  T=3/2 and T=2 sectors have no proton/charge radius).
+- Validation: targeted CTests TestExplicitSector/TestCluster/TestCli/
+  TestJobFile pass; clang-format clean; git diff --check clean.
+- Low audit findings (test gaps, stale doc count, fixture schema, record
+  provenance, input validation) follow in the next commit (R27).
+
 # 2026-12-18: P4b-4 A=5,6 cluster sector resolution and explicit weights (R25)
 
 - Added `Cluster.h/.cpp`: explicit cluster spin-isospin states of the

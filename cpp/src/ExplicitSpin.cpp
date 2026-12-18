@@ -233,11 +233,18 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       sigmaOps[p][k] = 4.0 * (p10[k] + p11[k]) - 3.0 * I[k];
   }
 
-  // Triton proton insertion for the physical triton T_z (one proton, two
-  // neutrons); isospin bit 1 is proton in this product basis.
+  // Physical triton point-proton insertion ([eq:point-proton]). The
+  // highest-weight SpinIsospinSpace sector has M_T = T = +1/2, where the
+  // product-basis convention (bit 0 = +1/2 = proton, bit 1 = neutron)
+  // gives two protons and one neutron. Its neutron projector (bit 1) is
+  // the charge-conjugate of the physical-triton proton projector
+  // (M_T = -1/2, Z = 1), so the two insertions have equal matrix
+  // elements. Only T = 1/2 (twoT == 1) carries the physical triton
+  // isospin; other sectors have no proton radius.
+  const bool haveProton = A == 3 && twoT == 1;
   std::vector<MatrixD> protonOps(A, MatrixD((size_t)dim * dim, 0.0));
   std::vector<double> protonWeights((size_t)A * d * d, 0.0);
-  if (A == 3) {
+  if (haveProton) {
     const int wordCount = sp.wordCount;
     for (int e = 0; e < A; ++e) {
       for (int a = 0; a < dim; ++a)
@@ -301,7 +308,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
     permBlocks[q] = sp.permutationMatrix(lab, true);
     for (int p = 0; p < npair; ++p)
       spinBlocks[q][p] = multiply(sigmaOps[p], permBlocks[q], dim);
-    if (A == 3)
+    if (haveProton)
       for (int e = 0; e < A; ++e)
         protonBlocks[q][e] = multiply(protonOps[e], permBlocks[q], dim);
   }
@@ -318,7 +325,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   out.rho.assign(size, 0.0);
   out.central.assign(size, 0.0);
   out.spin.assign(size, 0.0);
-  if (A == 3)
+  if (haveProton)
     out.proton.assign(size, 0.0);
   const int d2 = dim * dim;
   for (int i = 0; i < n; ++i) {
@@ -387,7 +394,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
         for (int p = 0; p < npair; ++p)
           for (int k = 0; k < d2; ++k)
             bSpin[k] += f[p] * spinBlocks[q][p][k];
-        if (A == 3) {
+        if (haveProton) {
           for (int e = 0; e < A; ++e) {
             double spatial = 0.0;
             if (quadratic) {
@@ -421,7 +428,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       store(out.rho, bR);
       store(out.central, bC);
       store(out.spin, bSpin);
-      if (A == 3)
+      if (haveProton)
         store(out.proton, bP);
     }
   }
@@ -438,7 +445,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   symmetrize(out.rho);
   symmetrize(out.central);
   symmetrize(out.spin);
-  if (A == 3)
+  if (haveProton)
     symmetrize(out.proton);
   return out;
 }
@@ -476,9 +483,12 @@ solveExplicitSpinSector(int particles, const Basis &basis,
            force.spinMev * m.spin[k] + cTrap * rhoPhys[k];
   }
   std::vector<std::vector<double>> operands = {h, rhoPhys};
-  std::vector<double> protonPhys;
-  if (particles == 3) {
-    protonPhys.resize(h.size());
+  const bool haveProton = particles == 3 && twoT == 1;
+  const bool protonFromMatter = particles == 4 && twoT == 0;
+  if (haveProton) {
+    if ((int)m.proton.size() != N * N)
+      throw std::logic_error("explicit proton insertion size mismatch");
+    std::vector<double> protonPhys(h.size());
     for (size_t k = 0; k < h.size(); ++k)
       protonPhys[k] = r2 * m.proton[k];
     operands.push_back(protonPhys);
@@ -510,8 +520,9 @@ solveExplicitSpinSector(int particles, const Basis &basis,
         s += rho[(size_t)i * rank + j] * z[j];
       rho2 += z[i] * s;
     }
-    double pp = std::sqrt(std::max(0.0, rho2 / (double)particles));
-    if (particles == 3) {
+    const double rM = std::sqrt(std::max(0.0, rho2 / (double)particles));
+    std::optional<double> pp;
+    if (haveProton) {
       const auto &pMat = can.operators[2];
       double p2 = 0.0;
       for (int i = 0; i < rank; ++i) {
@@ -521,10 +532,10 @@ solveExplicitSpinSector(int particles, const Basis &basis,
         p2 += z[i] * s;
       }
       pp = std::sqrt(std::max(0.0, p2));
+    } else if (protonFromMatter) {
+      pp = rM;
     }
-    out.push_back({values[k],
-                   std::sqrt(std::max(0.0, rho2 / (double)particles)), pp,
-                   rank});
+    out.push_back({values[k], rM, pp, rank});
   }
   return out;
 }
@@ -569,10 +580,12 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
       row.rank = lv.rank;
       row.energyMev = lv.energyMev;
       row.matterRadiusFm = lv.matterRadiusFm;
-      row.pointProtonRadiusFm = lv.pointProtonRadiusFm;
-      row.chargeRadiusFm =
-          oneBodyChargeRadius(lv.pointProtonRadiusFm, particles == 4 ? 2 : 1,
-                              particles == 4 ? 2 : 2, physConst);
+      if (lv.pointProtonRadiusFm) {
+        row.pointProtonRadiusFm = *lv.pointProtonRadiusFm;
+        row.chargeRadiusFm =
+            oneBodyChargeRadius(*lv.pointProtonRadiusFm, particles == 4 ? 2 : 1,
+                                particles == 4 ? 2 : 2, physConst);
+      }
       result.levels.push_back(row);
       result.rank = lv.rank;
     }

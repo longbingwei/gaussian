@@ -2,6 +2,7 @@
 #define GAUSSCODE_EXPLICITSPIN_H
 
 #include <array>
+#include <optional>
 #include <vector>
 
 #include "Basis.h"
@@ -33,7 +34,9 @@ struct ExplicitSectorMatrices {
   int shapes{0};
   int internalDim{0};
   std::vector<double> overlap, kinetic, rho, central, spin;
-  std::vector<double> proton; // A=3 point-proton insertion
+  // A=3 T=1/2 point-proton insertion ([eq:point-proton]) by charge
+  // symmetry; empty for other isospin sectors.
+  std::vector<double> proton;
 };
 
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
@@ -49,7 +52,10 @@ MetricMap explicitSectorMap(int particles, const Basis &basis, int twoS,
 struct ExplicitLevel {
   double energyMev{0.0};
   double matterRadiusFm{0.0};
-  double pointProtonRadiusFm{0.0};
+  // Set only for physical isospin content: triton T=1/2 (explicit proton
+  // insertion) and alpha T=0 (r_pp = r_m by isospin symmetry); unset for
+  // other (S,T) test sectors.
+  std::optional<double> pointProtonRadiusFm;
   int rank{0};
 };
 
