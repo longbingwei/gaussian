@@ -106,9 +106,10 @@ CTest runs:
   the compiled-in baselines equal `nn2b::k*`, both `PhysConst` loaders
   parse the same constants block, both `JobFile`s parse
   `nn2b/examples/nnphase_physconst.job` to the same map and
-  `physConstFromJob` agrees. fdv2 is built with the MacPorts g++
-  (libstdc++), so this test is a standalone executable compiled with that
-  g++ from `PhysConst.cpp`, `JobFile.cpp` and `libnn2b.a`.
+  `physConstFromJob` agrees. fdv2 is built with g++ (libstdc++), so this
+  test is a standalone executable compiled from `PhysConst.cpp`,
+  `JobFile.cpp` and `libnn2b.a` with the system g++ on Linux, the
+  MacPorts g++ names on macOS, or `-DGAUSSCODE_FDV2_CXX=...`.
 - `ExportFixtures` — `scripts/export_basis.py --large`, a CTest fixture
   setup that runs only when the Python package dependencies are
   importable. It writes the default set into `build/fixtures`: the

@@ -206,7 +206,9 @@ MeV, `mpi = 138.03` MeV, `gA = 1.29`, `fpi = 92.4` MeV; `K = hbarC^2/mN
 proton and neutron charge radii are gausscode-only inputs of the
 one-body charge radius. `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` adds the
 CTest `TestPhysConstFdv2`, which checks the baselines and job parsing
-against fdv2's `PhysConst` and `JobFile`.
+against fdv2's `PhysConst` and `JobFile` (built with the system `g++` on
+Linux, the MacPorts `g++` on macOS, or `-DGAUSSCODE_FDV2_CXX=...`, since
+fdv2's `libnn2b.a` uses libstdc++).
 
 Options: `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; libomp on macOS) and
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`). Native basis generation is

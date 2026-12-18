@@ -841,7 +841,7 @@ SolveResult solveNalpha(const std::vector<double> &traps,
   SolveResult result;
   std::vector<LevelRow> rows;
   std::vector<RetainedState> stateRows;
-  for (const std::string &name : {"S", "P"}) {
+  for (const std::string name : {"S", "P"}) {
     if (channel != "both" && channel != name)
       continue;
     const int ell = name == "S" ? 0 : 1;

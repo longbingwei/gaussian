@@ -171,7 +171,15 @@ endif()
 # executable compiled with that compiler from our JobFile/PhysConst
 # sources plus the fdv2 archive.
 if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
-  find_program(GAUSSCODE_FDV2_CXX NAMES g++-mp-15 g++-14 g++-13)
+  # The archive must match the C++ runtime fdv2 was built with: fdv2 uses
+  # g++ (libstdc++), i.e. the system g++ on Linux and the MacPorts g++ on
+  # macOS. Override with -DGAUSSCODE_FDV2_CXX=/path/to/g++ if needed.
+  if(APPLE)
+    find_program(GAUSSCODE_FDV2_CXX NAMES g++-mp-15 g++-mp-14 g++-mp-13
+                 g++-15 g++-14 g++-13 g++-12 g++-11)
+  else()
+    find_program(GAUSSCODE_FDV2_CXX NAMES g++ c++)
+  endif()
   if(GAUSSCODE_FDV2_CXX)
     set(GAUSSCODE_FDV2_TEST ${CMAKE_BINARY_DIR}/TestPhysConstFdv2)
     add_custom_command(
