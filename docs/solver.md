@@ -263,6 +263,51 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   MMWLY N2LO producer smoke gives triton E2=-0.688318 MeV and alpha
   E2=-1.510190 MeV.
 
+### Perturbation-theory engine (P6a)
+
+`Perturbation.h/.cpp` is the dense retained-space core for
+\(H(\lambda)=H_0+\lambda W_1+\lambda^2 W_2\) ([eq:cg-perturbation],
+[eq:response-reduction], [eq:response-solve],
+[eq:pt-finite-difference]):
+
+- `PerturbationResult` reports E0, E1, the direct W2 term, the iterated
+  W1 term, E2 and cumulative energies separately (`hasW2` false marks the
+  iteration of W1 only), `psi1 = Q R x` and the reference subtraction
+  `d^T x`. Inputs are the retained orthonormal H0, unit reference, named
+  source vectors `W_k|0>` and response ket columns; diagnostics are the
+  reference residual, solve residual, retained gap, rejection of negative
+  or near-zero curvature, source weight captured vs missed, exact
+  symmetry zero vs insufficient basis, and the source split
+  `T_ab = s_a^T x_b` with reciprocity.
+- `perturbSecondOrderGeneralized` takes a nonorthogonal overlap and
+  primitive operators/reference/response (congruence check);
+  `lowestPerturbedEnergy` diagonalizes the same-space model Hamiltonian
+  with the reference couplings at +/-lambda (response-response blocks
+  enter at O(lambda^3)); `retainedEigenSystem`,
+  `generalizedLowestEigenvalue`, `RetainedBlock`/`directSumRetained`
+  assemble and diagonalize retained spaces.
+- `ExplicitSpin::explicitSectorStates` exposes the retained map, H0 and
+  eigenpairs of an explicit (S,T) sector (shared primitive builder with
+  `solveExplicitSpinSector`): trapped kinetic H0 for a zero-strength force
+  with range 1 fm, or the spin-local LO force with all active interactions
+  in the L=0 reference and L=2 response sectors.
+- Tests in `TestPerturbation`: four plan vectors (E2 -1.25 with W2, -1.5
+  iterated; missing excitation -0.25; nonstationary residual 0.2
+  re-solved E1 -0.196116; signed interference -0.125/-1.125) in
+  orthonormal and congruently transformed bases; central-difference
+  sweeps; response edge cases (ground state in R, identical/dependent
+  kets, unnormalized kets, reference subtraction, empty response, nested
+  spaces monotone); analytic A=2 3S1-3D1 two-state E2 = -w^2/gap
+  (-15.460626 MeV) vs diagonalization; and the A=3,4 explicit-sector
+  benchmark with the P5 tensor (reference sector plus allowed L=2
+  channels, S'=3/2 triton and S'=2 alpha; forbidden S'=1/2,0 sources
+  <1e-12). Trap-only H0 reproduces triton E0 72.888030/E2 -17.611780 MeV
+  and alpha 106.196515/-31.907528 MeV with spectral sum = projected solve
+  = +/-lambda model (errors 1.8e-3/4.6e-4 triton, 5.0e-3/1.2e-3 alpha,
+  4x scaling, tracked overlap > 0.9998); truncated responses are monotone
+  with missed source weight; the spin-local H0 variant gives triton
+  60.677795/-18.056981 MeV and alpha 81.975689/-42.352588 MeV.
+
 ### Radii
 
 - \(r_{\rm pp}\): proton coordinates relative to the CM
@@ -300,7 +345,9 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 | `inc/gausscode/ExplicitMomentum.h`, `src/ExplicitMomentum.cpp` | P5-2 explicit-sector L=0 momentum pair operators: pair spin-isospin projectors, normalized spectral kernel, Blocks adapter |
 | `inc/gausscode/Orbital.h`, `src/Orbital.cpp` | L=2 quadratic global-vector Wick moments: overlap/kinetic/rho/pair and transition kernels |
 | `inc/gausscode/Cluster.h`, `src/Cluster.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster sector partners |
-| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, spin-isospin blocks, rectangular L=0<->L=2 transition |
+| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, retained sector states, spin-isospin blocks, rectangular L=0<->L=2 transition |
+| `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
+| `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a perturbation core: response reduction, dependent-direction removal, dense retained solve, diagnostics, +/-lambda model |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
@@ -373,6 +420,7 @@ theory note; the native solver replays their frozen arrays.
 | Explicit A=3,4 S,T sectors (L=0/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
 | Pair spin rank-2 tensors / all-M spin-isospin spaces (P5-3a) | `Sector.*`, `ExplicitSpin.*` | `TestSpinTensor` |
 | L=0<->L=2 spin rank-2 tensor transitions (P5-3b) | `ExplicitTensor.*`, `ExplicitSpin.*` | `TestExplicitTensor` |
+| Perturbation theory engine (P6a) | `Perturbation.*`, `ExplicitSpin.*` | `TestPerturbation` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -382,7 +430,7 @@ theory note; the native solver replays their frozen arrays.
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
 reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 25/25
+the default/heavy a6 scan rows). The default CTest set passes 26/26
 (with fdv2 options) and the heavy label passes; details, fixture
 protocol and test-by-test coverage are in `testing.md`.
 
@@ -480,6 +528,14 @@ protocol and test-by-test coverage are in `testing.md`.
   triton/alpha E2 -17.611780/-31.907528 MeV with forbidden channels
   <1e-32, off-diagonal direct diagonalization lambda^2 scaling and MMWLY
   N2LO smoke).
+- P6a: perturbation-theory core ([eq:cg-perturbation],
+  [eq:response-reduction], [eq:response-solve],
+  [eq:pt-finite-difference]); `TestPerturbation` (plan vectors with
+  congruence, finite differences, response edge cases and curvature
+  rejection; A=2 analytic 3S1-3D1 E2 -15.460626 MeV; A=3,4 explicit
+  benchmarks: trap-only triton/alpha E2 -17.611780/-31.907528 MeV
+  matching spectral sum and +/-lambda model, spin-local H0
+  -18.056981/-42.352588 MeV, truncated-response monotonicity).
 - P5-2: many-body L=0 matrix elements in the explicit (S,T) sectors
   (`ExplicitMomentum.h/.cpp`, [eq:sector-momentum],
   [eq:singlet-pair-weights]); `TestExplicitMomentum` (A=2 reduction to
@@ -505,7 +561,7 @@ kernel; see `testing.md` for the full host/settings table:
 | a6 default dense Ritz (`dsyevr` subset) | 64 ms (was 2.20 s) |
 | a6 default Lanczos (retuned) | 726 products, 27 restarts, 222 ms (slower than dense) |
 | one b=3 many-body term on a6 default | ~8 s (was 50 s, tiled OpenMP) |
-| native default CTest (14 tests with fdv2) | ~44 s |
+| native default CTest (26 tests with fdv2) | ~59 s |
 | native replay peak RSS deuteron/triton/alpha/n-alpha/a6/spin-local | 9 / 30 / 116 / 319 / 774 / 291–425 MB |
 
 The default a6 memory estimate is 690.5 MB against 791 MB peak RSS.
@@ -545,3 +601,9 @@ reduction are described in `kernels.md`.
 11. Legacy Python reference lives under `legacy/`; new development is
     in `cpp/`; `cpp/inc/gausscode/` follows fdv2's `inc/` header
     directory convention (R18).
+12. P6 finite problem uses intermediate normalization and the
+    response-space reduction of plan sec. 8 with dependent-direction
+    removal; the dense P6a core is real-valued orthonormal retained
+    algebra, the +/-lambda model carries the reference couplings (the
+    response-response blocks of W1 enter at O(lambda^3)), and the
+    operator inventory/ordering prescription (O33) is the P6c gate.

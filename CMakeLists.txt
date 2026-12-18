@@ -89,6 +89,7 @@ add_library(gausscode_core STATIC
   cpp/src/MetricMap.cpp
   cpp/src/Momentum.cpp
   cpp/src/Orbital.cpp
+  cpp/src/Perturbation.cpp
   cpp/src/Projector.cpp
   cpp/src/MultiForce.cpp
   cpp/src/Sector.cpp
@@ -139,6 +140,7 @@ gausscode_add_test(TestCluster)
 gausscode_add_test(TestSector)
 gausscode_add_test(TestSpinTensor)
 gausscode_add_test(TestExplicitTensor)
+gausscode_add_test(TestPerturbation)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)

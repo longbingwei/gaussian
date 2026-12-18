@@ -827,7 +827,9 @@ explicitTensorApply(const ExplicitTensorKernel &kernel, const Basis &braBasis,
   return [M = std::move(M), rows, cols](const std::vector<double> &c) {
     if ((int)c.size() != cols)
       throw std::invalid_argument(
-          "explicitTensorApply: ket coefficient size mismatch");
+          "explicitTensorApply: ket coefficient size mismatch (got " +
+          std::to_string(c.size()) + ", expected " + std::to_string(cols) +
+          ")");
     std::vector<double> out((size_t)rows, 0.0);
     for (int r = 0; r < rows; ++r) {
       double s = 0.0;

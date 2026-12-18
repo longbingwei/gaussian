@@ -1,3 +1,72 @@
+# 2026-12-18: P6a perturbation-theory core (R34)
+
+- Added `Perturbation.h/.cpp` (P6a, plan sec. 8, audit finding 5):
+  - `RetainedBlock`/`RetainedSpace`/`directSumRetained`,
+    `retainedEigenSystem`, `generalizedLowestEigenvalue` and the
+    orthonormal core `perturbSecondOrder(h0, dim, reference, sources,
+    response, responseKets, directW2, options)`.
+  - Finite problem H0 + lambda W1 + lambda^2 W2 with E0 = <0|H0|0>,
+    E1 = sum_k <0|W_k|0>, direct W2 term and iterated term reported
+    separately (hasW2 false = iteration of W1), cumulative energies,
+    psi1 = Q R x and reference subtraction d^T x.
+  - Response reduction of plan sec. 8 P6a (d, w_k, r, N_Q, s_k, A_Q);
+    dependent N_Q directions dropped via `canonicalize`; dense
+    eigen-solve of C_Q^T A_Q C_Q with negative and near-zero curvature
+    rejected; diagnostics: reference residual/stationarity, whitened
+    solve residual, min gap, sourceNorm2, capturedNorm2 = ||C_Q^T s||^2,
+    missedNorm2, symmetryZero vs insufficientBasis, source split
+    T_ab = s_a^T x_b with reciprocity.
+  - `perturbSecondOrderGeneralized` congruence entry (overlap + primitive
+    operators/reference/response, retained-metric normalization check);
+    `lowestPerturbedEnergy` same-space model H(lambda) with reference
+    couplings at +/-lambda (response-response blocks enter at
+    O(lambda^3)) and optional tracked eigenvector.
+  - `ExplicitSpin::explicitSectorStates` plus shared primitive H0 builder
+    `buildExplicitSpinPrimitive` with `solveExplicitSpinSector` (solver
+    numbers unchanged): retained map, H0 and eigenpairs for explicit
+    L=0/L=2 sectors; zero-strength range-1 force gives trapped kinetic
+    H0, the spin-local force gives the interacting H0 in all sectors.
+- New `TestPerturbation` (26th default CTest, 1.21 s):
+  - four plan vectors in orthonormal coordinates: E2 -1.25 (iterated
+    -1.5, W2 0.25), missing excitation -0.25, signed interference
+    -0.125/-1.125 with symmetric source-split cross terms, plus
+    congruence-transformed versions (3x3 for vector 1, 2x2 for vector 4);
+  - nonstationary reference: residual 0.2 flagged (default throws),
+    re-solved union space gives E1 -0.196116, E2 -0.471433 MeV;
+  - finite-difference sweep of the full toy H0 + h W1 + h^2 W2
+    (best |E2 err| 6.3e-11); response edge cases (ground state in R,
+    dependent/unnormalized kets, reference subtraction, empty response
+    symmetry zero vs insufficient basis, nested-space monotonicity);
+    curvature and input rejection;
+  - analytic A=2 3S1-3D1 DWave two-state problem: gap 108.440600 MeV,
+    E2 -15.460626 MeV (closed form -w^2/gap, FD -15.460406);
+  - A=3,4 explicit-sector benchmark with the analytic P5 tensor
+    (reference L=0 sector + allowed L=2 channels, S'=3/2 triton and
+    S'=2 alpha; dim 88/108): trap-only H0 reproduces triton E0 72.888030
+    MeV/E2 -17.611780 MeV and alpha 106.196515/-31.907528 MeV with
+    spectral sum = projected solve and +/-lambda model errors
+    1.8e-3/4.6e-4 (triton) and 5.0e-3/1.2e-3 (alpha), 4x scaling,
+    tracked overlap > 0.9998; truncated responses monotone with missed
+    source weight; forbidden S'=1/2,0 sources <1e-12; spin-local H0 gives
+    triton 60.677795/-18.056981 MeV and alpha 81.975689/-42.352588 MeV.
+- `explicitTensorApply` ket-size error message now includes got/expected
+  sizes.
+- Docs: note labels `eq:response-reduction`, `eq:response-solve`,
+  `eq:pt-finite-difference` (and `eq:cg-perturbation` now code-cited,
+  removed from the `build_note.sh` note-only allowlist and codestyle
+  list), label index; solver.md P6a subsection/module rows/whence row/
+  validation/decision 12/CTest count and time; testing.md
+  `TestPerturbation` + CTest row 26 tests; README; open-items (O22
+  active with P6a, O33 filed as the P6c operator-inventory/ordering
+  gate, R34); PDF rebuilt (23 pages). Decisions: P6 split into P6a
+  (this core, done), P6b (source providers/CG/caching/instrumentation)
+  and P6c (physics exit/observables/CLI, O33 gate); O21 left as is.
+- Gates: default CTest 26/26 (59.2 s, TestPerturbation 1.21 s), heavy
+  passed (110.5 s), legacy 23/23 (32.0 s), check_examples OK (44.0 s),
+  GCC/OpenMP-off build + TestPerturbation/TestExplicitSector/
+  TestExplicitTensor pass, clang-format clean, docs/build_note.sh clean
+  build/label check OK, git diff --check clean. Changes left unstaged.
+
 # 2026-12-18: Audit R28–R32 high/medium fixes (R33)
 
 - High findings:

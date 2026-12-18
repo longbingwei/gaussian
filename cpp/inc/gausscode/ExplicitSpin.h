@@ -54,6 +54,31 @@ MetricMap explicitSectorMap(int particles, const Basis &basis, int twoS,
                             int twoT, double overlapTolerance, int orbitalL = 0,
                             double diagonalFloor = 0.0);
 
+// Retained states of one explicit (S,T) sector for the perturbation engine
+// (P6a): the canonical map C of the overlap, the retained H0 in MeV
+// (row-major rank x rank) and its eigenpairs ascending (vectors[k] is the
+// normalized eigenvector of values[k] in retained coordinates). H0 follows
+// the spin-local convention of solveExplicitSpinSector:
+//   K/range^2 * T/K + V_c central + V_sigma spin
+//   + h0^2/(2K) * range^2 * rho^2;
+// a zero-strength force with range 1 fm gives the trapped kinetic H0 with
+// the basis widths as physical fm^-2 widths. orbitalL = 0 or 2; the
+// matrices, map and retained basis are independent of M_S and M_T.
+struct ExplicitSectorStates {
+  MetricMap map;
+  int rank{0};
+  std::vector<double> h0;                   // rank x rank row-major (MeV)
+  std::vector<double> values;               // rank eigenvalues ascending
+  std::vector<std::vector<double>> vectors; // rank eigenvectors
+};
+
+ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
+                                          const Interaction &force, int twoS,
+                                          int twoT, double h0Mev,
+                                          double overlapTolerance,
+                                          const PhysConst &pc = PhysConst{},
+                                          int orbitalL = 0);
+
 struct ExplicitLevel {
   double energyMev{0.0};
   double matterRadiusFm{0.0};

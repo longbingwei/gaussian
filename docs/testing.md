@@ -181,6 +181,26 @@ CTest targets:
   matching E2 with 4x error reduction (the L=2 diagonal tensor block is
   not built; it enters at O(lambda^3)), and the MMWLY N2LO producer
   smoke (triton -0.688318 MeV, alpha -1.510190 MeV).
+- `TestPerturbation` — P6a perturbation-theory core
+  ([eq:cg-perturbation], [eq:response-reduction], [eq:response-solve],
+  [eq:pt-finite-difference]): plan vectors with and without W2 (E2
+  -1.25/-1.5 MeV, missing excitation -0.25 MeV, signed interference
+  -0.125/-1.125 MeV with symmetric source-split cross terms), response
+  containing the ground state/dependent/unnormalized kets, reference
+  subtraction, empty response symmetry zero vs insufficient basis,
+  nested-space monotonicity; nonstationary reference residual 0.2 MeV
+  flagged and re-solved (E1 -0.196116, E2 -0.471433 MeV); central
+  differences over an h sweep and curvature/input validation; congruence
+  transformation of the toy problems; analytic A=2 3S1-3D1 two-state
+  E2 = -w^2/gap (-15.460626 MeV) and finite differences; A=3,4
+  explicit-sector benchmark with the P5 tensor (reference L=0 sector plus
+  allowed L=2 channels: dim 88/108): trap-only H0 reproduces triton E0
+  72.888030/E2 -17.611780 MeV and alpha 106.196515/-31.907528 MeV with
+  spectral sum = projected solve = +/-lambda model (4x error reduction,
+  tracked overlap > 0.9998); truncated response estimates are monotone
+  with reported missed source weight; forbidden S'=1/2,0 sources
+  <1e-12; spin-local H0 gives triton 60.677795/-18.056981 MeV and alpha
+  81.975689/-42.352588 MeV.
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
@@ -409,7 +429,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 25 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOrbital, TestSector, TestSpinTensor, TestMomentum, TestNNProducer) | ~56 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.5 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 26 tests with fdv2: + TestAngular, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOrbital, TestPerturbation, TestSector, TestSpinTensor, TestMomentum, TestNNProducer) | ~59 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.2 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2.2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

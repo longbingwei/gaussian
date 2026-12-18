@@ -1214,6 +1214,38 @@ including tensor-induced components. For an $L=0$ reference, the tensor
 energy starts at second order. For $W_T=V_{\pi,T}+V_{SD}$, retain the
 $\pi\pi$, interference and $SD\,SD$ contributions separately.
 
+For a perturbation \(H(\lambda)=H_0+\lambda W_1+\lambda^2W_2\), collect
+the proposed response kets as the columns of \(R\) and set
+\begin{equation}
+\begin{aligned}
+ d&=R^\dagger|0\rangle, & w&=R^\dagger W_1|0\rangle, &
+ r&=R^\dagger(H_0-E_0)|0\rangle,\\
+ N_Q&=R^\dagger R-dd^\dagger, & s&=w-dE^{(1)}, &
+ A_Q&=R^\dagger(H_0-E_0)R-rd^\dagger-dr^\dagger .
+\end{aligned}
+\label{eq:response-reduction}
+\end{equation}
+Remove the dependent directions of \(N_Q\) and let \(C_Q\) satisfy
+\(C_Q^\dagger N_QC_Q=I\); the projected solve and iterated term are
+\begin{equation}
+ (C_Q^\dagger A_QC_Q)y=-C_Q^\dagger s,\qquad x=C_Qy,\qquad
+ |\psi^{(1)}\rangle=QRx,\qquad
+ E^{(2)}_{\rm iter}=s^\dagger x ,
+ \label{eq:response-solve}
+\end{equation}
+with \(E^{(2)}=\langle0|W_2|0\rangle+E^{(2)}_{\rm iter}\) (without \(W_2\)
+the result is the iteration of \(W_1\) only). A vanishing source
+\(QW_1|0\rangle\) is an exact symmetry zero, whereas a nonzero source with
+no captured weight signals an insufficient response space. Check the
+reference residual \(r\) against the enlarged space before assigning
+corrections. With \(E(h)\) the lowest retained eigenvalue of \(H(h)\), the
+first- and second-order coefficients follow from central differences,
+\begin{equation}
+ E^{(1)}(h)=\frac{E(h)-E(-h)}{2h},\qquad
+ E^{(2)}(h)=\frac{E(h)+E(-h)-2E(0)}{2h^2}.
+ \label{eq:pt-finite-difference}
+\end{equation}
+
 Implementation gates should include channel isolation and Hermiticity in
 $A=2$, deuteron $S$--$D$ mixing and comparison of PT energies with direct
 diagonalization at small coupling. Vary response and reference bases
@@ -1651,6 +1683,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:sector-momentum}, \texttt{eq:singlet-pair-weights} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
  \texttt{eq:pair-tensor} & \path{cpp/src/Sector.cpp}, \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/tests/TestSpinTensor.cpp} \\
  \texttt{eq:tensor-transition}, \texttt{eq:tensor-source} & \path{cpp/src/ExplicitTensor.cpp}, \path{cpp/tests/TestExplicitTensor.cpp} \\
+ \texttt{eq:cg-perturbation}, \texttt{eq:response-reduction}, \texttt{eq:response-solve}, \texttt{eq:pt-finite-difference} & \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1693,6 +1726,10 @@ for \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts},
 \path{cpp/src/ExplicitTensor.cpp} and
 \path{cpp/tests/TestExplicitTensor.cpp} for
 \texttt{eq:tensor-transition} and \texttt{eq:tensor-source},
+\path{cpp/src/Perturbation.cpp} and
+\path{cpp/tests/TestPerturbation.cpp} for
+\texttt{eq:cg-perturbation}, \texttt{eq:response-reduction},
+\texttt{eq:response-solve} and \texttt{eq:pt-finite-difference},
 \path{cpp/src/Projector.cpp} and
 \path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
 \texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and

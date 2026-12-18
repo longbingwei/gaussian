@@ -89,8 +89,8 @@ from the repository root after editing either side:
 
 `docs/build_note.sh` runs this check together with the clean PDF build.
 The note-only labels reserved for future EFT phases (currently
-`eq:cg-perturbation`, `eq:ope-global-vector`, `eq:ope-schwinger` and
-`eq:ope-source`) are listed there; any other uncited label fails the check.
+`eq:ope-global-vector`, `eq:ope-schwinger` and `eq:ope-source`) are
+listed there; any other uncited label fails the check.
 
 Buffers and matrix storage are documented next to the data layout they
 describe: the `cpp/src/GaussianKernel.cpp` header (input buffers, eight

@@ -190,6 +190,48 @@ std::vector<double> l2ShapeNormalization(const Basis &basis, int d, int n) {
   return scale;
 }
 
+// Primitive spin-local H0 pieces of one explicit (S,T) sector in MeV; shared
+// by solveExplicitSpinSector and explicitSectorStates so the retained map
+// and H0 stay identical between the solver and the perturbation engine.
+struct ExplicitSpinPrimitive {
+  ExplicitSectorMatrices m;
+  std::vector<double> h;
+  std::vector<double> rhoPhys;
+  std::vector<double> protonPhys; // empty unless A=3, T=1/2
+};
+
+ExplicitSpinPrimitive
+buildExplicitSpinPrimitive(int particles, const Basis &basis,
+                           const Interaction &force, int twoS, int twoT,
+                           double h0Mev, const PhysConst &pc, int orbitalL) {
+  if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
+    throw std::invalid_argument("solveExplicitSpinSector: invalid trap");
+  if (!std::isfinite(force.rangeFm) || !(force.rangeFm > 0.0) ||
+      !std::isfinite(force.strengthMev) || !std::isfinite(force.spinMev))
+    throw std::invalid_argument("solveExplicitSpinSector: invalid force");
+  ExplicitSpinPrimitive out;
+  out.m = buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL);
+  const ExplicitSectorMatrices &m = out.m;
+  const int N = m.internalDim * m.shapes;
+  const double r2 = force.rangeFm * force.rangeFm;
+  const double cTrap = h0Mev * h0Mev / (2.0 * pc.K());
+  out.h.assign((size_t)N * N, 0.0);
+  out.rhoPhys.assign((size_t)N * N, 0.0);
+  for (size_t k = 0; k < out.h.size(); ++k) {
+    out.rhoPhys[k] = r2 * m.rho[k];
+    out.h[k] = pc.K() / r2 * m.kinetic[k] + force.strengthMev * m.central[k] +
+               force.spinMev * m.spin[k] + cTrap * out.rhoPhys[k];
+  }
+  if (particles == 3 && twoT == 1) {
+    if ((int)m.proton.size() != N * N)
+      throw std::logic_error("explicit proton insertion size mismatch");
+    out.protonPhys.assign((size_t)N * N, 0.0);
+    for (size_t k = 0; k < out.h.size(); ++k)
+      out.protonPhys[k] = r2 * m.proton[k];
+  }
+  return out;
+}
+
 } // namespace
 
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
@@ -494,40 +536,54 @@ MetricMap explicitSectorMap(int particles, const Basis &basis, int twoS,
   return canonicalize(m.overlap, {}, overlapTolerance, diagonalFloor).map;
 }
 
+ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
+                                          const Interaction &force, int twoS,
+                                          int twoT, double h0Mev,
+                                          double overlapTolerance,
+                                          const PhysConst &pc, int orbitalL) {
+  if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
+    throw std::invalid_argument("explicitSectorStates: invalid tolerance");
+  const ExplicitSpinPrimitive prim = buildExplicitSpinPrimitive(
+      particles, basis, force, twoS, twoT, h0Mev, pc, orbitalL);
+  const CanonicalResult can =
+      canonicalize(prim.m.overlap, {prim.h}, overlapTolerance, 0.0);
+  ExplicitSectorStates out;
+  out.map = can.map;
+  out.rank = can.map.rank;
+  out.h0 = can.operators[0];
+  // Column-major mirror for dsyevd (ascending eigenvalues, column k is the
+  // eigenvector of values[k]), then stored row-major in vectors[k].
+  const int rank = out.rank;
+  std::vector<double> A((size_t)rank * rank);
+  for (int c = 0; c < rank; ++c)
+    for (int r = 0; r < rank; ++r)
+      A[(size_t)c * rank + r] = out.h0[(size_t)r * rank + c];
+  out.values.assign((size_t)rank, 0.0);
+  if (LAPACKE_dsyevd(LAPACK_COL_MAJOR, 'V', 'L', rank, A.data(), rank,
+                     out.values.data()) != 0)
+    throw std::runtime_error("LAPACKE_dsyevd failed in explicitSectorStates");
+  out.vectors.assign((size_t)rank, std::vector<double>((size_t)rank, 0.0));
+  for (int k = 0; k < rank; ++k)
+    for (int i = 0; i < rank; ++i)
+      out.vectors[(size_t)k][(size_t)i] = A[(size_t)k * rank + i];
+  return out;
+}
+
 std::vector<ExplicitLevel>
 solveExplicitSpinSector(int particles, const Basis &basis,
                         const Interaction &force, int twoS, int twoT,
                         double h0Mev, int levels, double overlapTolerance,
                         const PhysConst &pc, int orbitalL) {
-  if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
-    throw std::invalid_argument("solveExplicitSpinSector: invalid trap");
   if (levels < 1 || !(overlapTolerance > 0.0 && overlapTolerance < 1.0))
     throw std::invalid_argument("solveExplicitSpinSector: invalid options");
-  if (!std::isfinite(force.rangeFm) || !(force.rangeFm > 0.0) ||
-      !std::isfinite(force.strengthMev) || !std::isfinite(force.spinMev))
-    throw std::invalid_argument("solveExplicitSpinSector: invalid force");
-  const ExplicitSectorMatrices m =
-      buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL);
-  const int N = m.internalDim * m.shapes;
-  const double r2 = force.rangeFm * force.rangeFm;
-  const double cTrap = h0Mev * h0Mev / (2.0 * pc.K());
-  std::vector<double> h((size_t)N * N), rhoPhys((size_t)N * N);
-  for (size_t k = 0; k < h.size(); ++k) {
-    rhoPhys[k] = r2 * m.rho[k];
-    h[k] = pc.K() / r2 * m.kinetic[k] + force.strengthMev * m.central[k] +
-           force.spinMev * m.spin[k] + cTrap * rhoPhys[k];
-  }
-  std::vector<std::vector<double>> operands = {h, rhoPhys};
+  const ExplicitSpinPrimitive prim = buildExplicitSpinPrimitive(
+      particles, basis, force, twoS, twoT, h0Mev, pc, orbitalL);
+  const ExplicitSectorMatrices &m = prim.m;
+  std::vector<std::vector<double>> operands = {prim.h, prim.rhoPhys};
   const bool haveProton = particles == 3 && twoT == 1;
   const bool protonFromMatter = particles == 4 && twoT == 0;
-  if (haveProton) {
-    if ((int)m.proton.size() != N * N)
-      throw std::logic_error("explicit proton insertion size mismatch");
-    std::vector<double> protonPhys(h.size());
-    for (size_t k = 0; k < h.size(); ++k)
-      protonPhys[k] = r2 * m.proton[k];
-    operands.push_back(protonPhys);
-  }
+  if (haveProton)
+    operands.push_back(prim.protonPhys);
   const CanonicalResult can =
       canonicalize(m.overlap, operands, overlapTolerance, 0.0);
   const int rank = can.map.rank;

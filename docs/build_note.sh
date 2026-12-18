@@ -9,7 +9,7 @@ DOCS="$ROOT/docs"
 # 1. Equation label cross-check. Code comments cite CG_FewBody [eq:label].
 # Missing labels are fatal; the documented note-only labels reserved for
 # future EFT phases are reported; any other uncited label is fatal too.
-allowed_note_only=" eq:cg-perturbation eq:ope-global-vector eq:ope-schwinger eq:ope-source "
+allowed_note_only=" eq:ope-global-vector eq:ope-schwinger eq:ope-source "
 missing=0
 while IFS= read -r label; do
   if ! grep -qF "\\label{$label}" "$DOCS/CG_FewBody.tex"; then
