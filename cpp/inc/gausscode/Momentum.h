@@ -62,12 +62,27 @@ SpectralKernel pairSpectralKernel(const double *Bbra, const double *Bket,
 // in scaled form (no overflow).
 double spectralKernelValue(const SpectralKernel &k, int l, double pp, double p);
 
+// Generic partial-wave block V_{l'l}(p', p) with bra pair l `lp`, ket pair l
+// `l`, pair spin s, pair j and pair isospin t (P4a-4). Stored in
+// NNTable::pw for channels beyond the named S/P members; row-major
+// [i * np + j], MeV fm^3, same Y-projected convention as the named blocks.
+struct PWBlock {
+  int lp{0};
+  int l{0};
+  int s{0};
+  int j{0};
+  int t{0};
+  std::vector<double> values;
+};
+
 // Momentum-space NN partial-wave table on a declared radial grid.
 // Blocks are row-major [i * size() + j] = V(p'_i, p_j) in MeV fm^3, with
 // p in fm^-1, in the Y-projected kernel convention:
 //   V_{l'l}(p',p) = int dOmega' dOmega Y_{l'm'}(p') <p'|V|l m>(p) Y*_{lm}(p)
 // (bra momentum first, real). The 1S0 block is l=0; 3S1-3D1 holds the
 // coupled 2x2 blocks: 3S1 (l=0,l=0), SD (bra l=0, ket l=2), DS, 3D1 (l=2).
+// Additional channels (1P1, 3P1, 3P2-3F2, 1D2, 3D2, 3D3-3G3, ...) live in
+// `pw` and are looked up with findBlock (named members first).
 // Units: p in fm^-1, V in MeV fm^3, the Y-projected Hamiltonian kernel
 // of [eq:nn2b-adapter]. Text tables hold the already converted kernel
 // (p and w in fm^-1/fm, V_Y = (2 pi)^3/m_N V_nn2b); ExportNN performs the
@@ -83,6 +98,11 @@ struct NNTable {
   // diagonal block for pair angular momentum l; a contraction sums
   // (2l+1) K^{(l)} scalar[l] over l (the m sum of a scalar kernel).
   std::vector<std::vector<double>> scalar;
+  // Additional partial-wave blocks (channels beyond the named members).
+  std::vector<PWBlock> pw;
+  // Manifest channel labels of the producer export (optional, e.g.
+  // "1S0 3S1-3D1 1P1 3P0 ...").
+  std::string channels;
   // Provenance (P4a-2 importer; manufactured tables leave them empty).
   std::string schema, preset, producer, regulator, sha256;
   int order{0};
@@ -93,6 +113,10 @@ struct NNTable {
   double at(const std::vector<double> &block, int i, int j) const {
     return block[(size_t)i * size() + j];
   }
+  // Look up V_{lp,l}^{sjt}: named S/P members first, then `pw`. Returns
+  // nullptr when the block is absent.
+  const std::vector<double> *findBlock(int lp, int l, int s, int j,
+                                       int t) const;
 };
 
 // Manufactured S-wave blocks on a grid (P4a-1 exit tests):
@@ -129,9 +153,11 @@ std::vector<double> momentumScalarOperator(int particles, const Basis &basis,
                                            const NNTable &table);
 
 // Text table I/O (schema "gausscode-nn-table v1"): header lines, mesh
-// nodes p and weights w, sha256 of the block body, then `block <token>`
-// sections (1S0, 3S1, SD, DS, D3D1, scalar:<l>) of size x size numbers.
-// readNNTable verifies the schema, the grid and the body hash.
+// nodes p and weights w, optional `channels` manifest labels, sha256 of
+// the block body, then `block <token>` sections (1S0, 3S1, SD, DS, D3D1,
+// 3P0, scalar:<l>, and generic `pw:<lp>,<l>,<s>,<j>,<t>` blocks) of
+// size x size numbers. readNNTable verifies the schema, the grid, the
+// body hash and the generic block quantum numbers.
 void writeNNTable(const std::string &path, const NNTable &table);
 NNTable readNNTable(const std::string &path);
 

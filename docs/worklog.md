@@ -1,3 +1,54 @@
+# 2026-12-18: P4a-4 channel-complete NN tables (R30)
+
+- NNTable schema (backward compatible): generic partial-wave blocks
+  `pw:<lp>,<l>,<s>,<j>,<t>` in `NNTable::pw` (`PWBlock {lp,l,s,j,t,
+  values}`), optional `channels` manifest line, `NNTable::findBlock`
+  (named members first, nullptr when absent); reader validates the
+  generic quantum numbers, triangle rules and duplicates; writer
+  validates ranges.
+- ExportNN: job key `channels=` (wave labels or `@gen(jmax,lmax)`),
+  default {1S0, 3S1-3D1} byte-identical to the committed tables; coupled
+  channels write four component blocks, generic tokens `pw:...`; the
+  manifest gains a `channels` line for non-default sets; `--eval` prints
+  token/value lines for all blocks.
+- EftOperators: `eftOpeChannelBlocks` general static-OPE projection
+  (coupled spin-angular harmonics to l=8 via an associated Legendre
+  recurrence for l>=3, tensor partner l+-2 attached automatically, 2x2
+  blocks with smaller l first, one shared quadrature pass over all
+  blocks, OpenMP grid loop). Found and fixed a P5-1 part-split bug:
+  `Central` had d3d1 = 0 (the l=2 central diagonal is nonzero, the c_2
+  projection) and `Tensor` subtracted the l=0 singlet from the D3D1
+  block instead of the central D3D1 part (so Both != Central + Tensor).
+  Now Central is the full (q^2/3) sigma.sigma part (closed form for l=0
+  diagonals) and Tensor = Both - Central block by block; `eftOpeTable`
+  is a wrapper over the general function for the standard channels. The
+  corrected tensor D3D1 block shifts the A=2 deuteron mixing-angle
+  printout (1.088 -> 1.232 rad).
+- Fixture: committed `cpp/tests/fixtures/nn/ope_600_all.txt` (fdv2 ppi
+  family order 1 with all contacts zeroed via `*_paras=0`, gaussian4,
+  Lambda 600 MeV, 9 channels: 1S0, 3S1-3D1, 1P1, 3P0, 3P1, 3P2-3F2, 1D2,
+  3D2, 3D3-3G3; 18 blocks; 190 KB). The MMWLY/PPI families only carry
+  OPE at LO in 1S0/3S1-3D1/3P0, so the OPE-only all-channel producer
+  reference uses the `ppi` family skeleton at order 1.
+- Tests: `TestEftOperators` (part split 7e-15; central D3D1/singlet vs
+  independent 1D quadrature 7e-12; extra channels 13 blocks: Hermiticity
+  1e-14, symmetry 6e-15, split 2e-14, j-independent central diagonals
+  2e-14, 1P1 central ratio 8e-13, s=0 tensor exactly zero, nonzero
+  tensor diagonals 3D2/3D3/3P1/3P0 and coupled blocks 3P2-3F2/3D3-3G3,
+  angular convergence 1.1e-5 / 2.0e-8; committed 18-block comparison
+  worst 2.3e-7, set by the producer projection); `TestNNProducer`
+  (committed all-channel Hermiticity 0, regeneration difference 0,
+  fresh power-2 9-channel OPE vs analytic worst 1.4e-8, withheld 3D2
+  point 2.0e-3); `TestMomentum` (generic block round trip, findBlock,
+  malformed/duplicate rejections). Note: the 3P0 OPE tensor diagonal is
+  nonzero ({1 1 0; 1 1 2} 6j = 1/3), so it is checked as nonzero.
+- Docs: note label `eq:ope-partial-waves` in `sec:ope-contacts`, generic
+  blocks/channels sentence in `sec:momentum-pair`, label index; solver.md,
+  testing.md, README, open-items (O21, O31, R30), worklog; PDF rebuilt.
+- Validation: default CTest 23/23, heavy, legacy 23/23, check_examples,
+  clang-format, GCC/OpenMP-off build + tests, docs/build_note.sh, git
+  diff --check. Changes left unstaged.
+
 # 2026-12-18: P5-2 explicit-sector L=0 momentum pair operators (R29)
 
 - Added `ExplicitMomentum.h/.cpp` (P5-2) for the many-body L=0 matrix

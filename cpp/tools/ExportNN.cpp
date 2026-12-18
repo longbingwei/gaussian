@@ -11,12 +11,19 @@
 // p_fm = p_MeV / hbarC, weights w_fm = w_MeV / hbarC (glTailMesh on
 // [0, Lambda_mesh] + tangent tail), raw and unweighted, no 2^(3/4) leg
 // factor (it belongs to the gausscode primitives), regulator included
-// per leg by the fdv2 preset. Blocks: 1S0 (l=0) and the 3S1-3D1 coupled
-// 2x2 blocks 3S1 (S-S), SD (bra l=0, ket l=2), DS, D3D1.
+// per leg by the fdv2 preset.
 // (fdv2's partial-wave kernels carry the LS-convention factor
 // m_N/(2 pi)^3 relative to the <r|p> = e^{i p r} plane-wave kernel; the
 // gausscode table uses <r|p> = (2 pi)^(-3/2) e^{i p r} and MeV fm^3, so
 // the conversion is (hbar c)^3/m_N, CG_FewBody [eq:nn2b-adapter].)
+//
+// Channels (P4a-4): the default is {1S0, 3S1-3D1} (blocks 1S0, 3S1, SD,
+// DS, D3D1, byte-compatible with the P4a tables). The job key
+// `channels=<labels>` (e.g. "1S0 3S1 1P1 3P0 3P1 3P2 1D2 3D2 3D3") or
+// `channels=@gen(<jmax>,<lmax>)` selects any fdv2 channels; coupled
+// channels write their four component blocks with generic tokens
+// `pw:<lp>,<l>,<s>,<j>,<t>` (bra l first), and the manifest gains a
+// `channels` line with the fdv2 full labels.
 //
 // Built with the fdv2 compiler (libstdc++) against libnn2b.a; compiled
 // as a standalone executable by the gausscode CMake build.
@@ -29,8 +36,8 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
-#include <system_error>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "gausscode/Hash.h"
@@ -71,7 +78,7 @@ std::string trim(const std::string &s) {
   return s.substr(b, e - b);
 }
 
-// Build the fdv2 job: the preset becomes "potential", then each trailing
+// Build the fdv2 job: the potential becomes "potential", then each trailing
 // key=value token is applied in order (last wins, matching fdv2 JobFile).
 nn2b::JobFile makeJob(const std::string &preset, int argc, char **argv,
                       int first) {
@@ -88,54 +95,124 @@ nn2b::JobFile makeJob(const std::string &preset, int argc, char **argv,
   return job;
 }
 
+// Selected channels: the default {1S0, 3S1-3D1} or the job's `channels`
+// list (whitespace/comma separated wave labels, or @gen(jmax,lmax)).
+std::vector<nn2b::TwoBodyChannel> resolveChannels(const nn2b::JobFile &job,
+                                                  bool *isDefault) {
+  const std::string spec = job.get("channels", "");
+  std::vector<nn2b::TwoBodyChannel> out;
+  if (spec.empty()) {
+    *isDefault = true;
+    out.push_back(nn2b::parseSingleChannel("1S0"));
+    out.push_back(nn2b::parseSingleChannel("3S1"));
+    return out;
+  }
+  *isDefault = false;
+  auto addUnique = [&](const nn2b::TwoBodyChannel &ch) {
+    for (const nn2b::TwoBodyChannel &prev : out)
+      if (prev == ch)
+        return;
+    out.push_back(ch);
+  };
+  if (spec.rfind("@gen(", 0) == 0) {
+    if (spec.back() != ')' || spec.size() < 8)
+      throw std::invalid_argument("bad channels generator: " + spec);
+    const std::string inner = spec.substr(5, spec.size() - 6);
+    const size_t comma = inner.find(',');
+    if (comma == std::string::npos)
+      throw std::invalid_argument("channels=@gen(jmax,lmax) expected");
+    const int jmax = std::atoi(inner.substr(0, comma).c_str());
+    const int lmax = std::atoi(inner.substr(comma + 1).c_str());
+    std::vector<nn2b::TwoBodyChannel> gen;
+    nn2b::gen2NChannels(jmax, lmax, gen);
+    for (const nn2b::TwoBodyChannel &ch : gen)
+      addUnique(ch);
+  } else {
+    std::string labels = spec;
+    for (char &c : labels)
+      if (c == ',')
+        c = ' ';
+    std::istringstream ss(labels);
+    std::string tok;
+    while (ss >> tok)
+      for (const nn2b::TwoBodyChannel &ch : nn2b::parseChannelList(tok))
+        addUnique(ch);
+  }
+  if (out.empty())
+    throw std::invalid_argument("channels list is empty");
+  return out;
+}
+
+// Standard gausscode token for the named blocks, generic pw: token otherwise.
+std::string blockToken(int lp, int l, int s, int j, int t) {
+  if (lp == 0 && l == 0 && s == 0 && j == 0 && t == 1)
+    return "1S0";
+  if (lp == 0 && l == 0 && s == 1 && j == 1 && t == 0)
+    return "3S1";
+  if (lp == 0 && l == 2 && s == 1 && j == 1 && t == 0)
+    return "SD";
+  if (lp == 2 && l == 0 && s == 1 && j == 1 && t == 0)
+    return "DS";
+  if (lp == 2 && l == 2 && s == 1 && j == 1 && t == 0)
+    return "D3D1";
+  if (lp == 1 && l == 1 && s == 1 && j == 0 && t == 1)
+    return "3P0";
+  return "pw:" + std::to_string(lp) + "," + std::to_string(l) + "," +
+         std::to_string(s) + "," + std::to_string(j) + "," + std::to_string(t);
+}
+
 // Converted Y-projected table blocks, row-major (bra momentum i, ket j).
-struct Blocks {
-  int np{0};
-  std::vector<double> s1s0, s3s1, sd, ds, d3d1;
+struct ExportData {
+  bool defaultChannels{false};
+  std::vector<std::string> channelLabels; // fdv2 full labels
+  std::vector<std::string> tokens;
+  std::vector<std::vector<double>> blocks;
 };
 
-// Evaluate the converted table blocks on the mesh (momenta in MeV). The
-// fdv2 3S1-3D1 channel stores components (3S1, 3D1): V[0][0]=3S1 S-S,
-// V[0][1]=S-D, V[1][0]=D-S, V[1][1]=D-D; 1S0 is the single l=0 component.
-// CG_FewBody [eq:nn2b-adapter]: V_Y = (2 pi)^3/m_N * V_nn2b, with the
-// regulator already included per leg by the fdv2 preset. No grid weights or
-// 2^(3/4) leg factors are applied here; the leg factor belongs to the
-// gausscode primitives and is applied by Momentum.cpp, not by ExportNN.
-Blocks evaluate(const std::string &preset, int order,
-                const std::vector<double> &rho, int argc, char **argv,
-                int first, nn2b::PhysConst *pcOut, std::string *potName) {
+// Evaluate the converted table blocks on the mesh (momenta in MeV). Each
+// channel's components are in fdv2 canonical order (smaller l first):
+// V[a][b] = <l_a s j|V|l_b s j> = bra component a, ket component b; a
+// coupled channel yields four blocks in the order (0,0), (0,1), (1,0),
+// (1,1). CG_FewBody [eq:nn2b-adapter]: V_Y = (hbar c)^3/m_N * V_nn2b,
+// with the regulator already included per leg by the fdv2 preset. No
+// grid weights or 2^(3/4) leg factors are applied here; the leg factor
+// belongs to the gausscode primitives and is applied by Momentum.cpp.
+ExportData evaluate(const std::string &preset, int order,
+                    const std::vector<double> &rho, int argc, char **argv,
+                    int first, nn2b::PhysConst *pcOut, std::string *potName) {
   const nn2b::JobFile job = makeJob(preset, argc, argv, first);
   const nn2b::PotInstance inst = nn2b::resolvePot(job);
   const nn2b::PhysConst pc = nn2b::physConstFromJob(job, nn2b::PhysConst{});
   *pcOut = pc;
   *potName = inst.name;
-  const nn2b::TwoBodyChannel ch1s0 = nn2b::parseChannelList("1S0").at(0);
-  const nn2b::TwoBodyChannel ch3s1 = nn2b::parseChannelList("3S1").at(0);
-  const auto pot1 = nn2b::makePot<double>(inst, pc, ch1s0);
-  const auto pot3 = nn2b::makePot<double>(inst, pc, ch3s1);
-  // Unit conversion at the adapter boundary (CG_FewBody [eq:nn2b-adapter]);
-  // fdv2's LS-convention kernel has m_N/(2 pi)^3 relative to the
-  // <r|p> = e^{i p r} plane-wave kernel and the gausscode table uses
-  // <r|p> = (2 pi)^(-3/2) e^{i p r}: V_Y [MeV fm^3] = (hbar c)^3/m_N V.
-  // Momenta passed to fdv2 stay in MeV and are converted to fm^-1 on output.
   const double conv = std::pow(pc.hbarC, 3) / pc.massN;
   const int np = (int)rho.size();
-  Blocks b;
-  b.np = np;
-  for (auto *v : {&b.s1s0, &b.s3s1, &b.sd, &b.ds, &b.d3d1})
-    v->assign((size_t)np * np, 0.0);
-  for (int i = 0; i < np; ++i)
-    for (int j = 0; j < np; ++j) {
-      double V1[2][2], V3[2][2];
-      pot1->matrix(order, ch1s0, rho[i], rho[j], V1);
-      pot3->matrix(order, ch3s1, rho[i], rho[j], V3);
-      b.s1s0[(size_t)i * np + j] = conv * V1[0][0];
-      b.s3s1[(size_t)i * np + j] = conv * V3[0][0];
-      b.sd[(size_t)i * np + j] = conv * V3[0][1];
-      b.ds[(size_t)i * np + j] = conv * V3[1][0];
-      b.d3d1[(size_t)i * np + j] = conv * V3[1][1];
-    }
-  return b;
+  ExportData data;
+  const std::vector<nn2b::TwoBodyChannel> channels =
+      resolveChannels(job, &data.defaultChannels);
+  for (const nn2b::TwoBodyChannel &ch : channels) {
+    const auto pot = nn2b::makePot<double>(inst, pc, ch);
+    const int nc = ch.nComponents();
+    std::vector<std::vector<double>> mats((size_t)nc * nc);
+    for (auto &m : mats)
+      m.assign((size_t)np * np, 0.0);
+    for (int i = 0; i < np; ++i)
+      for (int j = 0; j < np; ++j) {
+        double V[2][2] = {{0.0, 0.0}, {0.0, 0.0}};
+        pot->matrix(order, ch, rho[i], rho[j], V);
+        for (int a = 0; a < nc; ++a)
+          for (int b = 0; b < nc; ++b)
+            mats[(size_t)a * nc + b][(size_t)i * np + j] = conv * V[a][b];
+      }
+    data.channelLabels.push_back(ch.fullLabel());
+    for (int a = 0; a < nc; ++a)
+      for (int b = 0; b < nc; ++b) {
+        data.tokens.push_back(
+            blockToken(ch.L(a), ch.L(b), ch.S(), ch.J(), ch.T()));
+        data.blocks.push_back(std::move(mats[(size_t)a * nc + b]));
+      }
+  }
+  return data;
 }
 
 // Emit one "block <token>" section: np lines of np shortest-round-trip
@@ -173,14 +250,11 @@ int main(int argc, char **argv) {
       nn2b::PhysConst pc;
       std::string potName;
       // Two-point mesh returns the single off-diagonal entry [0][1] = fp(pp,p).
-      const Blocks b =
+      const ExportData d =
           evaluate(preset, order, {pp, p}, argc, argv, 6, &pc, &potName);
       std::printf("preset %s\n", potName.c_str());
-      std::printf("1S0 %.17g\n", b.s1s0[1]);
-      std::printf("3S1 %.17g\n", b.s3s1[1]);
-      std::printf("SD %.17g\n", b.sd[1]);
-      std::printf("DS %.17g\n", b.ds[1]);
-      std::printf("D3D1 %.17g\n", b.d3d1[1]);
+      for (size_t k = 0; k < d.tokens.size(); ++k)
+        std::printf("%s %.17g\n", d.tokens[k].c_str(), d.blocks[k][1]);
       return 0;
     }
     if (argc < 7) {
@@ -205,8 +279,9 @@ int main(int argc, char **argv) {
     nn2b::glTailMesh(n, nTail, lambdaMesh, rho, wMeV);
     nn2b::PhysConst pc;
     std::string potName;
-    const Blocks b = evaluate(preset, order, rho, argc, argv, 7, &pc, &potName);
-    const int np = b.np;
+    const ExportData d =
+        evaluate(preset, order, rho, argc, argv, 7, &pc, &potName);
+    const int np = (int)rho.size();
     const double hbarC = pc.hbarC;
     // Table units: p_fm = p_MeV/hbarC, w_fm = w_MeV/hbarC (weights integrate
     // dp, so they carry the same 1/hbarC factor).
@@ -216,11 +291,8 @@ int main(int argc, char **argv) {
       wFm[i] = wMeV[i] / hbarC;
     }
     std::ostringstream body;
-    appendBlock(body, "1S0", b.s1s0, np);
-    appendBlock(body, "3S1", b.s3s1, np);
-    appendBlock(body, "SD", b.sd, np);
-    appendBlock(body, "DS", b.ds, np);
-    appendBlock(body, "D3D1", b.d3d1, np);
+    for (size_t k = 0; k < d.tokens.size(); ++k)
+      appendBlock(body, d.tokens[k].c_str(), d.blocks[k], np);
     const std::string bodyText = body.str();
     // Provenance: fdv2 commit (with +dirty) and hash of sorted nn2b/inc/*.h
     // supplied by CMake; the job's regulator is recorded for the manifest.
@@ -241,6 +313,12 @@ int main(int argc, char **argv) {
         << " mN=" << formatNumber(pc.massN) << "\n";
     out << "mesh scheme=gl_tail n=" << np
         << " lambda=" << formatNumber(lambdaMesh) << "\n";
+    if (!d.defaultChannels) {
+      out << "channels";
+      for (const std::string &label : d.channelLabels)
+        out << " " << label;
+      out << "\n";
+    }
     out << "p";
     for (int i = 0; i < np; ++i)
       out << " " << formatNumber(pFm[i]);

@@ -131,7 +131,12 @@ weights 1/2 each on the SU(4)-singlet state). S-D/D-S/D-D blocks are
 imported and validated but need the J-coupled L=2 space for contraction.
 The analytic pair-level EFT kernels (P5-1, `EftOperators.h`) use the same
 `NNTable` convention: derivative contacts and static OPE with the
-standard Gaussian leg regulator.
+standard Gaussian leg regulator. `ExportNN` accepts a `channels=` key
+(wave labels or `@gen(jmax,lmax)`) for arbitrary partial waves beyond
+the default 1S0/3S1-3D1 pair; generic blocks are written as
+`pw:lp,l,s,j,t` with a `channels` manifest line and looked up through
+`NNTable::findBlock`, and `eftOpeChannelBlocks` provides the analytic
+OPE projection for the same channels (P4a-4).
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

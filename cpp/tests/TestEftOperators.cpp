@@ -11,6 +11,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <unistd.h>
@@ -56,6 +58,61 @@ double opeS0ClosedForm(double pp, double p, const EftOpeConstants &c,
                       c.gA / (4.0 * c.fpiMev * c.fpiMev);
   return pref * (2.0 * kPi) * bracket * eftRegulatorFactor(pp, reg) *
          eftRegulatorFactor(p, reg);
+}
+
+// Gauss-Legendre nodes and weights on [-1, 1] (Newton iteration) for the
+// independent 1D central-block quadrature checks.
+void gaussLegendre1D(int n, std::vector<double> &nodes,
+                     std::vector<double> &weights) {
+  nodes.assign((size_t)n, 0.0);
+  weights.assign((size_t)n, 0.0);
+  for (int i = 0; i < n; ++i) {
+    double z = std::cos(kPi * (i + 0.75) / (n + 0.5));
+    for (int iter = 0; iter < 100; ++iter) {
+      double p1 = 1.0, p2 = 0.0;
+      for (int j = 1; j <= n; ++j) {
+        const double p3 = p2;
+        p2 = p1;
+        p1 = ((2.0 * j - 1.0) * z * p2 - (j - 1.0) * p3) / j;
+      }
+      const double dp = n * (z * p1 - p2) / (z * z - 1.0);
+      const double zn = z - p1 / dp;
+      if (std::fabs(zn - z) < 1e-15) {
+        z = zn;
+        break;
+      }
+      z = zn;
+    }
+    double p1 = 1.0, p2 = 0.0;
+    for (int j = 1; j <= n; ++j) {
+      const double p3 = p2;
+      p2 = p1;
+      p1 = ((2.0 * j - 1.0) * z * p2 - (j - 1.0) * p3) / j;
+    }
+    const double dp = n * (z * p1 - p2) / (z * z - 1.0);
+    nodes[(size_t)i] = z;
+    weights[(size_t)i] = 2.0 / ((1.0 - z * z) * dp * dp);
+  }
+}
+
+// c_l(p', p) = 2 pi int_{-1}^{1} q^2/(q^2 + mu^2) P_l(x) dx, q^2 =
+// p'^2 + p^2 - 2 p' p x: the l-th central angular projection
+// (l = 0, 1, 2) used as an independent quadrature reference.
+double centralProjection(int l, double pp, double p, double mu2) {
+  std::vector<double> x, w;
+  gaussLegendre1D(200, x, w);
+  double sum = 0.0;
+  for (int n = 0; n < (int)x.size(); ++n) {
+    const double q2 = pp * pp + p * p - 2.0 * pp * p * x[(size_t)n];
+    const double f = q2 / (q2 + mu2);
+    double pl = 1.0;
+    if (l == 1)
+      pl = x[(size_t)n];
+    else if (l == 2)
+      pl = 0.5 * (3.0 * x[(size_t)n] * x[(size_t)n] - 1.0);
+    sum += w[(size_t)n] * f * pl;
+  }
+  return 2.0 * kPi * sum;
 }
 
 // Lowest eigenvalue shift of the 2x2 model [[0, lambda W],[lambda W, gap]]
@@ -156,10 +213,46 @@ int main() {
             maxClosed, std::fabs(both.s1s0[(size_t)i * np + j] - want) / scale);
       }
     CHECK(maxClosed < 1e-9);
-    // Central 3S1-3D1 blocks vanish; tensor has no diagonal 3S1-3S1 part.
+    // Central part: diagonal in l (zero SD/DS); the l=0 diagonal equals the
+    // closed form, and the l=2 diagonal (D3D1) is its c_2 projection (fixed
+    // in R30: the earlier table left central.d3d1 zero and subtracted the
+    // l=0 singlet from the tensor D3D1 block).
     CHECK(maxAbs(central.sd) < 1e-13 * maxAbs(both.s1s0));
     CHECK(maxAbs(central.ds) < 1e-13 * maxAbs(both.s1s0));
-    CHECK(maxAbs(central.d3d1) < 1e-13 * maxAbs(both.s1s0));
+    CHECK(maxAbs(central.d3d1) > 1e-3 * maxAbs(both.d3d1));
+    {
+      auto sum = [&](const std::vector<double> &a,
+                     const std::vector<double> &b) {
+        std::vector<double> out(a.size());
+        for (size_t k = 0; k < a.size(); ++k)
+          out[k] = a[k] + b[k];
+        return out;
+      };
+      const double split =
+          std::max({relDiff(sum(central.s1s0, tensor.s1s0), both.s1s0),
+                    relDiff(sum(central.s3s1, tensor.s3s1), both.s3s1),
+                    relDiff(sum(central.sd, tensor.sd), both.sd),
+                    relDiff(sum(central.ds, tensor.ds), both.ds),
+                    relDiff(sum(central.d3d1, tensor.d3d1), both.d3d1)});
+      // Independent 1D quadrature: central_d3d1 / singlet = c_2 / c_0.
+      const double mu2 = std::pow(opeConstants.mpiMev / reg2.hbarC, 2);
+      double maxRatio = 0.0;
+      for (const auto &ij :
+           std::vector<std::pair<int, int>>{{2, 5}, {6, 9}, {10, 4}}) {
+        const size_t k = (size_t)ij.first * np + ij.second;
+        const double want =
+            centralProjection(2, grid.p[ij.first], grid.p[ij.second], mu2) /
+            centralProjection(0, grid.p[ij.first], grid.p[ij.second], mu2);
+        maxRatio = std::max(maxRatio,
+                            std::fabs(central.d3d1[k] / both.s1s0[k] - want) /
+                                std::fabs(want));
+      }
+      std::printf("  OPE part split (central + tensor == both): rel %.3e, "
+                  "central D3D1/singlet vs 1D quadrature rel %.3e\n",
+                  split, maxRatio);
+      CHECK(split < 1e-12);
+      CHECK(maxRatio < 1e-9);
+    }
     // Hermiticity and p' <-> p symmetry of the blocks.
     double asymSD = 0.0, asymSym = 0.0;
     for (int i = 0; i < np; ++i)
@@ -179,6 +272,197 @@ int main() {
                 "|s1s0| %.3e |sd| %.3e |d3d1| %.3e\n",
                 maxClosed, maxAbs(both.s1s0), maxAbs(both.sd),
                 maxAbs(both.d3d1));
+  }
+
+  // 2b. General channel projection eftOpeChannelBlocks (P4a-4): the
+  //     standard channels reproduce eftOpeTable; the extra partial waves
+  //     (1P1, 3P1, 3P2-3F2, 1D2, 3D2, 3D3-3G3) obey Hermiticity, l-diagonal
+  //     central parts, spin selection rules and the 1D central ratios.
+  {
+    auto pick = [](const std::vector<EftOpeChannelBlock> &blocks, int lp, int l,
+                   int s, int j, int t) -> const std::vector<double> * {
+      for (const EftOpeChannelBlock &b : blocks)
+        if (b.lp == lp && b.l == l && b.s == s && b.j == j && b.t == t)
+          return &b.values;
+      return nullptr;
+    };
+    const std::vector<PairChannel> stdCh = {{0, 0, 0, 1}, {0, 1, 1, 0}};
+    const auto stdBoth = eftOpeChannelBlocks(grid, opeConstants, reg2, stdCh,
+                                             EftOpePart::Both, 16);
+    const auto stdCentral = eftOpeChannelBlocks(grid, opeConstants, reg2, stdCh,
+                                                EftOpePart::Central, 16);
+    const NNTable both =
+        eftOpeTable(grid, opeConstants, reg2, EftOpePart::Both, 16);
+    CHECK(stdBoth.size() == 5);
+    CHECK(relDiff(*pick(stdBoth, 0, 0, 0, 0, 1), both.s1s0) < 1e-14);
+    CHECK(relDiff(*pick(stdBoth, 0, 0, 1, 1, 0), both.s3s1) < 1e-14);
+    CHECK(relDiff(*pick(stdBoth, 0, 2, 1, 1, 0), both.sd) < 1e-14);
+    CHECK(relDiff(*pick(stdBoth, 2, 0, 1, 1, 0), both.ds) < 1e-14);
+    CHECK(relDiff(*pick(stdBoth, 2, 2, 1, 1, 0), both.d3d1) < 1e-14);
+
+    const std::vector<PairChannel> extra = {
+        {1, 0, 1, 0}, // 1P1
+        {1, 1, 0, 1}, // 3P0
+        {1, 1, 1, 1}, // 3P1
+        {1, 1, 2, 1}, // 3P2-3F2
+        {2, 0, 2, 1}, // 1D2
+        {2, 1, 2, 0}, // 3D2
+        {2, 1, 3, 0}, // 3D3-3G3
+    };
+    const auto eBoth = eftOpeChannelBlocks(grid, opeConstants, reg2, extra,
+                                           EftOpePart::Both, 16);
+    const auto eCentral = eftOpeChannelBlocks(grid, opeConstants, reg2, extra,
+                                              EftOpePart::Central, 16);
+    const auto eTensor = eftOpeChannelBlocks(grid, opeConstants, reg2, extra,
+                                             EftOpePart::Tensor, 16);
+    CHECK(eBoth.size() == 13); // 1+1+1+4+1+1+4
+    double herm = 0.0, diagSym = 0.0;
+    auto checkHermitianPair = [&](int lp, int l, int s, int j, int t) {
+      const std::vector<double> *b = pick(eBoth, lp, l, s, j, t);
+      const std::vector<double> *a = pick(eBoth, l, lp, s, j, t);
+      CHECK(b != nullptr && a != nullptr);
+      if (!a || !b)
+        return;
+      const double scale = std::max(maxAbs(*a), 1e-30);
+      double d = 0.0;
+      for (int i = 0; i < np; ++i)
+        for (int k = 0; k < np; ++k)
+          d = std::max(d, std::fabs((*b)[(size_t)i * np + k] -
+                                    (*a)[(size_t)k * np + i]));
+      herm = std::max(herm, d / scale);
+    };
+    auto checkSymmetric = [&](int lp, int l, int s, int j, int t) {
+      const std::vector<double> *b = pick(eBoth, lp, l, s, j, t);
+      CHECK(b != nullptr);
+      if (!b)
+        return;
+      const double scale = std::max(maxAbs(*b), 1e-30);
+      double d = 0.0;
+      for (int i = 0; i < np; ++i)
+        for (int k = 0; k < np; ++k)
+          d = std::max(d, std::fabs((*b)[(size_t)i * np + k] -
+                                    (*b)[(size_t)k * np + i]));
+      diagSym = std::max(diagSym, d / scale);
+    };
+    // Coupled channels (Hermiticity across components) and diagonals.
+    checkHermitianPair(1, 3, 1, 2, 1);
+    checkHermitianPair(2, 4, 1, 3, 0);
+    checkSymmetric(1, 1, 1, 2, 1);
+    checkSymmetric(3, 3, 1, 2, 1);
+    checkSymmetric(2, 2, 1, 3, 0);
+    checkSymmetric(4, 4, 1, 3, 0);
+    checkSymmetric(2, 2, 1, 2, 0);
+    checkSymmetric(1, 1, 1, 1, 1);
+    checkSymmetric(1, 1, 1, 0, 1);
+    checkSymmetric(1, 1, 0, 1, 0);
+    checkSymmetric(2, 2, 0, 2, 1);
+    // Both == Central + Tensor block by block.
+    double split = 0.0;
+    for (size_t k = 0; k < eBoth.size(); ++k) {
+      const auto &b = eBoth[k];
+      const auto *c = pick(eCentral, b.lp, b.l, b.s, b.j, b.t);
+      const auto *t = pick(eTensor, b.lp, b.l, b.s, b.j, b.t);
+      CHECK(c != nullptr && t != nullptr);
+      if (!c || !t)
+        continue;
+      std::vector<double> sum(c->size());
+      for (size_t z = 0; z < sum.size(); ++z)
+        sum[z] = (*c)[z] + (*t)[z];
+      split = std::max(split, relDiff(sum, b.values));
+    }
+    // Selection rules: the spin tensor vanishes in s=0 channels, and the
+    // tensor part has no l=0 diagonal; 3P0 is uncoupled with a nonzero
+    // tensor diagonal (the {1 1 0; 1 1 2} 6j is +1/3).
+    for (const auto &key : std::vector<std::tuple<int, int, int, int, int>>{
+             {1, 1, 0, 1, 0}, {2, 2, 0, 2, 1}}) {
+      const auto *t =
+          pick(eTensor, std::get<0>(key), std::get<1>(key), std::get<2>(key),
+               std::get<3>(key), std::get<4>(key));
+      CHECK(t != nullptr && maxAbs(*t) == 0.0);
+    }
+    const double tensorP0 = pick(eTensor, 1, 1, 1, 0, 1)
+                                ? maxAbs(*pick(eTensor, 1, 1, 1, 0, 1))
+                                : 1.0;
+    const double bothP0 =
+        pick(eBoth, 1, 1, 1, 0, 1) ? maxAbs(*pick(eBoth, 1, 1, 1, 0, 1)) : 0.0;
+    // Central l diagonals are j-independent: D3D1 central == 3D2 central,
+    // and 3P0 == 3P1 == 3P2 (l=1) central.
+    auto relTo = [&](const std::vector<EftOpeChannelBlock> &blocks, int lp,
+                     int l, int s, int j, int t,
+                     const std::vector<double> &ref) {
+      const std::vector<double> *b = pick(blocks, lp, l, s, j, t);
+      CHECK(b != nullptr);
+      return b ? relDiff(*b, ref) : 1.0;
+    };
+    const std::vector<double> *cenD3D1Ptr = pick(stdCentral, 2, 2, 1, 1, 0);
+    CHECK(cenD3D1Ptr != nullptr);
+    const std::vector<double> cenD3D1 =
+        cenD3D1Ptr ? *cenD3D1Ptr : std::vector<double>();
+    const std::vector<double> &cenP0 = *pick(eCentral, 1, 1, 1, 0, 1);
+    const double cenMatch = std::max({relTo(eCentral, 2, 2, 1, 2, 0, cenD3D1),
+                                      relTo(eCentral, 1, 1, 1, 1, 1, cenP0),
+                                      relTo(eCentral, 1, 1, 1, 2, 1, cenP0)});
+    // The single-channel tensor diagonals are nonzero (3D2, 3D3, 3P1) and
+    // the coupled off-diagonal blocks are nonzero (3P2-3F2, 3D3-3G3).
+    const double tD2 = maxAbs(*pick(eTensor, 2, 2, 1, 2, 0));
+    const double tD3 = maxAbs(*pick(eTensor, 2, 2, 1, 3, 0));
+    const double tP1 = maxAbs(*pick(eTensor, 1, 1, 1, 1, 1));
+    const double bP2F2 = maxAbs(*pick(eBoth, 1, 3, 1, 2, 1));
+    const double bD3G3 = maxAbs(*pick(eBoth, 2, 4, 1, 3, 0));
+    // 1P1 central ratio: central_1P1 / singlet = -3 c_1 / c_0.
+    const double mu2 = std::pow(opeConstants.mpiMev / reg2.hbarC, 2);
+    const std::vector<double> *c1P1 = pick(eCentral, 1, 1, 0, 1, 0);
+    CHECK(c1P1 != nullptr);
+    double maxP1Ratio = 0.0;
+    if (c1P1) {
+      for (const auto &ij :
+           std::vector<std::pair<int, int>>{{2, 5}, {6, 9}, {10, 4}}) {
+        const size_t k = (size_t)ij.first * np + ij.second;
+        const double want =
+            -3.0 *
+            centralProjection(1, grid.p[ij.first], grid.p[ij.second], mu2) /
+            centralProjection(0, grid.p[ij.first], grid.p[ij.second], mu2);
+        maxP1Ratio =
+            std::max(maxP1Ratio, std::fabs((*c1P1)[k] / both.s1s0[k] - want) /
+                                     std::fabs(want));
+      }
+    }
+    std::printf("  extra channels: 13 blocks, Hermiticity %.2e, symmetry "
+                "%.2e, split %.2e, central j-match %.2e, 1P1 ratio %.2e; "
+                "|T 3D2| %.3e |T 3D3| %.3e |T 3P1| %.3e |3P2-3F2| %.3e "
+                "|3D3-3G3| %.3e, |T 3P0|/|3P0| %.2e\n",
+                herm, diagSym, split, cenMatch, maxP1Ratio, tD2, tD3, tP1,
+                bP2F2, bD3G3, tensorP0 / std::max(bothP0, 1e-30));
+    CHECK(herm < 1e-12);
+    CHECK(diagSym < 1e-12);
+    CHECK(split < 1e-12);
+    CHECK(cenMatch < 1e-12);
+    CHECK(maxP1Ratio < 1e-9);
+    CHECK(tD2 > 1e-4 * maxAbs(both.s3s1));
+    CHECK(tD3 > 1e-6 * maxAbs(both.s3s1));
+    CHECK(tP1 > 1e-4 * maxAbs(both.s3s1));
+    CHECK(bP2F2 > 1e-4 * maxAbs(both.s3s1));
+    CHECK(bD3G3 > 1e-4 * maxAbs(both.s3s1));
+    CHECK(tensorP0 > 1e-3 * bothP0);
+    // Angular convergence of a high-l coupled channel on a small grid.
+    const RadialGrid small = glTailGrid(4, 2, 8.0);
+    const std::vector<PairChannel> convCh = {{2, 1, 2, 0}, {2, 1, 3, 0}};
+    const auto c8 = eftOpeChannelBlocks(small, opeConstants, reg2, convCh,
+                                        EftOpePart::Both, 8);
+    const auto c16 = eftOpeChannelBlocks(small, opeConstants, reg2, convCh,
+                                         EftOpePart::Both, 16);
+    const auto c20 = eftOpeChannelBlocks(small, opeConstants, reg2, convCh,
+                                         EftOpePart::Both, 20);
+    double d8 = 0.0, d16 = 0.0;
+    for (size_t k = 0; k < c8.size(); ++k) {
+      d8 = std::max(d8, relDiff(c8[k].values, c16[k].values));
+      d16 = std::max(d16, relDiff(c16[k].values, c20[k].values));
+    }
+    std::printf("  extra-channel angular convergence: order 8 vs 16 %.3e, "
+                "16 vs 20 %.3e\n",
+                d8, d16);
+    CHECK(d16 < 1e-7);
+    CHECK(d8 < 1e-3);
   }
 
   // 3. Angular quadrature convergence (8 vs 16 vs 20 nodes on a small grid).
@@ -228,6 +512,49 @@ int main() {
     CHECK(esd < 1e-4);
     CHECK(eds < 1e-4);
     CHECK(ed3 < 1e-4);
+  }
+
+  // 4c. Committed channel-complete OPE table (fdv2 ppi family order 1
+  //     with zero contacts, gaussian4, Lambda 600 MeV, 9 channels): the
+  //     analytic projection matches every block; manifest and findBlock.
+  {
+    const std::filesystem::path path =
+        std::filesystem::path(GAUSSCODE_SOURCE_DIR) /
+        "cpp/tests/fixtures/nn/ope_600_all.txt";
+    const NNTable producer = readNNTable(path.string());
+    CHECK(producer.channels ==
+          "1S0 3S1-3D1 1P1 3P0 3P1 3P2-3F2 1D2 3D2 3D3-3G3");
+    CHECK(producer.pw.size() == 12);
+    CHECK(producer.findBlock(0, 0, 0, 0, 1) == &producer.s1s0);
+    CHECK(producer.findBlock(0, 0, 1, 1, 0) == &producer.s3s1);
+    CHECK(producer.findBlock(2, 2, 1, 1, 0) == &producer.d3d1);
+    CHECK(producer.findBlock(1, 1, 1, 0, 1) == &producer.p30);
+    CHECK(producer.findBlock(3, 3, 1, 3, 1) == nullptr);
+    RadialGrid pgrid;
+    pgrid.p = producer.p;
+    pgrid.w = producer.w;
+    const std::vector<PairChannel> chs = {
+        {0, 0, 0, 1}, {0, 1, 1, 0}, {1, 0, 1, 0}, {1, 1, 0, 1}, {1, 1, 1, 1},
+        {1, 1, 2, 1}, {2, 0, 2, 1}, {2, 1, 2, 0}, {2, 1, 3, 0}};
+    const auto blocks = eftOpeChannelBlocks(pgrid, opeConstants, reg4, chs,
+                                            EftOpePart::Both, 16);
+    CHECK(blocks.size() == 18);
+    double worst = 0.0;
+    int missing = 0;
+    for (const EftOpeChannelBlock &b : blocks) {
+      const std::vector<double> *p =
+          producer.findBlock(b.lp, b.l, b.s, b.j, b.t);
+      if (!p) {
+        ++missing;
+        continue;
+      }
+      worst = std::max(worst, relDiff(*p, b.values));
+    }
+    std::printf("  committed channel-complete OPE table: 18 blocks, worst "
+                "rel %.3e (order 16, producer projection)\n",
+                worst);
+    CHECK(missing == 0);
+    CHECK(worst < 1e-6);
   }
 
   // 4b. Physical normalization anchor: the committed MMWLY LO table

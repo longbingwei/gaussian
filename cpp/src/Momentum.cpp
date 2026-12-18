@@ -597,6 +597,30 @@ std::vector<std::string> splitTokens(const std::string &line) {
 
 } // namespace
 
+const std::vector<double> *NNTable::findBlock(int lp, int l, int s, int j,
+                                              int t) const {
+  auto named =
+      [](const std::vector<double> &block) -> const std::vector<double> * {
+    return block.empty() ? nullptr : &block;
+  };
+  if (lp == 0 && l == 0 && s == 0 && j == 0 && t == 1)
+    return named(s1s0);
+  if (lp == 0 && l == 0 && s == 1 && j == 1 && t == 0)
+    return named(s3s1);
+  if (lp == 0 && l == 2 && s == 1 && j == 1 && t == 0)
+    return named(sd);
+  if (lp == 2 && l == 0 && s == 1 && j == 1 && t == 0)
+    return named(ds);
+  if (lp == 2 && l == 2 && s == 1 && j == 1 && t == 0)
+    return named(d3d1);
+  if (lp == 1 && l == 1 && s == 1 && j == 0 && t == 1)
+    return named(p30);
+  for (const PWBlock &b : pw)
+    if (b.lp == lp && b.l == l && b.s == s && b.j == j && b.t == t)
+      return named(b.values);
+  return nullptr;
+}
+
 // Write the gausscode-nn-table v1 text file. The body (block sections) is
 // serialized first so its SHA-256 can be placed in the header before writing;
 // empty optional blocks are omitted (readNNTable leaves them empty, and
@@ -633,6 +657,17 @@ void writeNNTable(const std::string &path, const NNTable &table) {
   writeBlock("3P0", table.p30);
   for (size_t l = 0; l < table.scalar.size(); ++l)
     writeBlock("scalar:" + std::to_string(l), table.scalar[l]);
+  for (const PWBlock &b : table.pw) {
+    if (b.values.empty())
+      continue;
+    if (b.lp < 0 || b.l > 64 || b.lp > 64 || b.s < 0 || b.s > 1 || b.j < 0 ||
+        b.t < 0 || b.t > 1)
+      throw std::invalid_argument("writeNNTable: invalid partial-wave block");
+    writeBlock("pw:" + std::to_string(b.lp) + "," + std::to_string(b.l) + "," +
+                   std::to_string(b.s) + "," + std::to_string(b.j) + "," +
+                   std::to_string(b.t),
+               b.values);
+  }
   const std::string bodyText = body.str();
   std::ofstream out(path, std::ios::binary);
   if (!out)
@@ -649,6 +684,11 @@ void writeNNTable(const std::string &path, const NNTable &table) {
   out << "physconst hbarC=" << fmtNumber(table.hbarC)
       << " mN=" << fmtNumber(table.massN) << "\n";
   out << "mesh scheme=gl_tail n=" << np << "\n";
+  if (!table.channels.empty()) {
+    if (table.channels.find_first_of("\r\n") != std::string::npos)
+      throw std::invalid_argument("writeNNTable: invalid channels line");
+    out << "channels " << table.channels << "\n";
+  }
   out << "p";
   for (int i = 0; i < np; ++i)
     out << " " << fmtNumber(table.p[i]);
@@ -753,6 +793,12 @@ NNTable readNNTable(const std::string &path) {
                                  path);
     } else if (t[0] == "mesh") {
       // scheme=<name> n=<np>; the grid size is checked from the p line.
+    } else if (t[0] == "channels") {
+      if (t.size() < 2)
+        throw std::runtime_error("NN table: empty channels line: " + path);
+      table.channels.clear();
+      for (size_t j = 1; j < t.size(); ++j)
+        table.channels += (j > 1 ? " " : "") + t[j];
     } else if (t[0] == "p") {
       if (t.size() < 2)
         throw std::runtime_error("NN table: empty p line: " + path);
@@ -839,6 +885,66 @@ NNTable readNNTable(const std::string &path) {
       if ((int)table.scalar.size() <= l)
         table.scalar.resize((size_t)l + 1);
       readBlock(table.scalar[(size_t)l]);
+    } else if (token.rfind("pw:", 0) == 0) {
+      // pw:<lp>,<l>,<s>,<j>,<t>: generic partial-wave block (P4a-4).
+      const std::string fields = token.substr(3);
+      int vals[5] = {0, 0, 0, 0, 0};
+      size_t pos = 0;
+      for (int f = 0; f < 5; ++f) {
+        const size_t comma =
+            (f < 4) ? fields.find(',', pos) : std::string::npos;
+        if ((f < 4 && comma == std::string::npos) ||
+            (f == 4 && comma != std::string::npos))
+          throw std::runtime_error("NN table: malformed partial-wave token '" +
+                                   token + "': " + path);
+        const std::string field =
+            fields.substr(pos, f < 4 ? comma - pos : std::string::npos);
+        if (field.empty() || field.size() > 3)
+          throw std::runtime_error("NN table: malformed partial-wave token '" +
+                                   token + "': " + path);
+        for (char ch : field)
+          if (ch < '0' || ch > '9')
+            throw std::runtime_error(
+                "NN table: malformed partial-wave token '" + token +
+                "': " + path);
+        vals[f] = std::stoi(field);
+        if (f < 4)
+          pos = comma + 1;
+      }
+      PWBlock blk;
+      blk.lp = vals[0];
+      blk.l = vals[1];
+      blk.s = vals[2];
+      blk.j = vals[3];
+      blk.t = vals[4];
+      if (blk.lp > 64 || blk.l > 64 || blk.s < 0 || blk.s > 1 || blk.t < 0 ||
+          blk.t > 1 || blk.j < std::abs(blk.lp - blk.s) ||
+          blk.j > blk.lp + blk.s || blk.j < std::abs(blk.l - blk.s) ||
+          blk.j > blk.l + blk.s)
+        throw std::runtime_error("NN table: invalid partial-wave block '" +
+                                 token + "': " + path);
+      const bool standardChannel =
+          (blk.lp == 0 && blk.l == 0 && blk.s == 0 && blk.j == 0 &&
+           blk.t == 1) ||
+          (blk.lp == 0 && blk.l == 0 && blk.s == 1 && blk.j == 1 &&
+           blk.t == 0) ||
+          (blk.lp == 0 && blk.l == 2 && blk.s == 1 && blk.j == 1 &&
+           blk.t == 0) ||
+          (blk.lp == 2 && blk.l == 0 && blk.s == 1 && blk.j == 1 &&
+           blk.t == 0) ||
+          (blk.lp == 2 && blk.l == 2 && blk.s == 1 && blk.j == 1 &&
+           blk.t == 0) ||
+          (blk.lp == 1 && blk.l == 1 && blk.s == 1 && blk.j == 0 && blk.t == 1);
+      if (standardChannel)
+        throw std::runtime_error(
+            "NN table: partial-wave block duplicates a named block: " + path);
+      for (const PWBlock &prev : table.pw)
+        if (prev.lp == blk.lp && prev.l == blk.l && prev.s == blk.s &&
+            prev.j == blk.j && prev.t == blk.t)
+          throw std::runtime_error("NN table: duplicate partial-wave block '" +
+                                   token + "': " + path);
+      readBlock(blk.values);
+      table.pw.push_back(std::move(blk));
     } else {
       throw std::runtime_error("NN table: unknown block token '" + token +
                                "': " + path);

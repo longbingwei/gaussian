@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_EFT_H
 #define GAUSSCODE_EFT_H
 
+#include "Angular.h"
 #include "Momentum.h"
 
 namespace gausscode {
@@ -67,6 +68,36 @@ enum class EftOpePart { Both, Central, Tensor };
 
 NNTable eftOpeTable(const RadialGrid &grid, const EftOpeConstants &constants,
                     const EftRegulator &regulator,
+                    EftOpePart part = EftOpePart::Both, int angularOrder = 16);
+
+// General static-OPE partial-wave projection (P4a-4, CG_FewBody
+// [eq:ope-partial-waves]):
+//   V^{sjt}_{l'l}(p', p) = int dOmega' dOmega Y^{jm*}_{l's}(p_hat')
+//     <p_hat' s t|V_pi|p_hat s t> Y^{jm}_{ls}(p_hat)
+// at the highest weight m = j, with unit-normalized spin-angular harmonics
+// and tau.tau = +1 (t=1), -3 (t=0). Each requested PairChannel (l, s, j, t)
+// automatically includes its tensor partner l +- 2 when the triangle rule
+// allows it (components ordered with the smaller l first); an uncoupled
+// channel yields one block (l, l), a coupled channel four blocks in the
+// order (l0, l0), (l0, l1), (l1, l0), (l1, l1) with the bra first. The
+// projection is evaluated by direct angular quadrature with angularOrder
+// Gauss-Legendre nodes in each polar cosine and 3*angularOrder gamma nodes
+// (the 1S0 and 3S1 l=0 diagonals use the closed form). Part split: Central
+// is the (q^2/3) sigma_1.sigma_2 part (diagonal in l; for l=0 it equals
+// the singlet), Tensor is Both - Central, Both is the full kernel.
+struct EftOpeChannelBlock {
+  int lp{0};
+  int l{0};
+  int s{0};
+  int j{0};
+  int t{0};
+  std::vector<double> values;
+};
+
+std::vector<EftOpeChannelBlock>
+eftOpeChannelBlocks(const RadialGrid &grid, const EftOpeConstants &constants,
+                    const EftRegulator &regulator,
+                    const std::vector<PairChannel> &channels,
                     EftOpePart part = EftOpePart::Both, int angularOrder = 16);
 
 } // namespace gausscode

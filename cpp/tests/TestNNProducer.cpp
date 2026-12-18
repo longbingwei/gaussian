@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -36,6 +37,7 @@ int run(const std::string &arguments) {
 
 struct Eval {
   double s1s0{0.0}, s3s1{0.0}, sd{0.0}, ds{0.0}, d3d1{0.0};
+  std::map<std::string, double> all;
   bool ok{false};
 };
 
@@ -57,6 +59,8 @@ Eval evalProducer(const fs::path &out, const std::string &preset, int order,
     if (std::sscanf(line.c_str(), "%31s %lf", key, &value) != 2)
       continue;
     const std::string k(key);
+    e.all[k] = value;
+    sawValue = true;
     if (k == "1S0") {
       e.s1s0 = value;
       sawValue = true;
@@ -157,6 +161,35 @@ int main() {
                 "hermiticity %.2e\n",
                 sp.file, np, s1Scale, s3Scale, sdScale, asym);
   }
+  // 1b. Committed channel-complete OPE table (P4a-4): manifest, generic
+  //     blocks and block-level Hermiticity for all nine channels.
+  {
+    const NNTable t = readNNTable((dir / "ope_600_all.txt").string());
+    CHECK(t.preset == "ppi" && t.order == 1);
+    CHECK(t.channels == "1S0 3S1-3D1 1P1 3P0 3P1 3P2-3F2 1D2 3D2 3D3-3G3");
+    CHECK(t.size() == 24);
+    CHECK(t.pw.size() == 12);
+    CHECK(t.s1s0.size() == 24 * 24 && t.d3d1.size() == 24 * 24);
+    CHECK(t.p30.size() == 24 * 24);
+    double asym = 0.0, scale = 0.0;
+    const int np = t.size();
+    for (const PWBlock &b : t.pw) {
+      const std::vector<double> *adj = t.findBlock(b.l, b.lp, b.s, b.j, b.t);
+      CHECK(adj != nullptr);
+      if (!adj)
+        continue;
+      scale = std::max(scale, maxAbs(b.values));
+      for (int i = 0; i < np; ++i)
+        for (int j = 0; j < np; ++j)
+          asym = std::max(asym, std::fabs(b.values[(size_t)i * np + j] -
+                                          (*adj)[(size_t)j * np + i]));
+    }
+    std::printf("  ope_600_all.txt: 9 channels, 12 generic blocks, max |block| "
+                "%.3e, hermiticity %.2e\n",
+                scale, asym);
+    CHECK(scale > 1e-6);
+    CHECK(asym <= 1e-12 * scale);
+  }
   // 2. Signed S-D reference (mmwly_600 N2LO): at unequal momenta the SD
   //    element is not symmetric in its arguments (V_SD(p',p) != V_SD(p,p')),
   //    its adjoint is the DS block, and it is nonzero.
@@ -185,6 +218,32 @@ int main() {
                 t.p[bi], t.p[bj], t.at(t.sd, bi, bj), t.at(t.sd, bj, bi),
                 t.at(t.ds, bj, bi), asymMax);
     CHECK_CLOSE(t.at(t.ds, bj, bi), t.at(t.sd, bi, bj), 1e-12 * best);
+  }
+  // 4b. Withheld point for a generic channel block (P4a-4): the committed
+  //     channel-complete OPE table's 3D2 block against --eval at
+  //     (137.5, 249.7) MeV.
+  {
+    const NNTable t = readNNTable((dir / "ope_600_all.txt").string());
+    const double ppMev = 137.5, pMev = 249.7;
+    const Eval e = evalProducer(
+        tmp, "ppi", 1, ppMev, pMev,
+        "\"Lambda_reg=600\" \"gaussian_power=4\" "
+        "\"1s0_paras=0 0 0 0 0 0\" \"3s1_paras=0 0 0 0 0 0 0 0 0\" "
+        "\"3p0_paras=0 0 0\" \"channels=3D2\"");
+    CHECK(e.ok);
+    const auto it = e.all.find("pw:2,2,1,2,0");
+    CHECK(it != e.all.end());
+    const std::vector<double> *blk = t.findBlock(2, 2, 1, 2, 0);
+    CHECK(blk != nullptr);
+    if (it != e.all.end() && blk) {
+      const double pp = ppMev / t.hbarC;
+      const double p = pMev / t.hbarC;
+      const double want = interpolateTable(t, *blk, pp, p);
+      const double rel = std::fabs(want - it->second) / maxAbs(*blk);
+      std::printf("  withheld 3D2 point: interp %.6g exact %.6g (rel %.2e)\n",
+                  want, it->second, rel);
+      CHECK(rel < 1e-2);
+    }
   }
   // 3. Regenerate the N2LO and OPE LO tables with ExportNN and compare the
   //    blocks with the committed tables.
@@ -253,6 +312,87 @@ int main() {
       CHECK(esd < 1e-3);
       CHECK(eds < 1e-3);
       CHECK(ed3 < 1e-3);
+    } else {
+      CHECK(false);
+    }
+    // P4a-4: channel-complete OPE table (fdv2 ppi family order 1 with the
+    // contacts zeroed, 9 channels). Regenerate the committed power-4 table
+    // and compare a fresh power-2 table with the analytic projection.
+    const std::string allChannels =
+        "\"channels=1S0 3S1 1P1 3P0 3P1 3P2 1D2 3D2 3D3\"";
+    const std::string zeroParas =
+        "\"1s0_paras=0 0 0 0 0 0\" \"3s1_paras=0 0 0 0 0 0 0 0 0\" "
+        "\"3p0_paras=0 0 0\"";
+    const std::vector<PairChannel> allCh = {
+        {0, 0, 0, 1}, {0, 1, 1, 0}, {1, 0, 1, 0}, {1, 1, 0, 1}, {1, 1, 1, 1},
+        {1, 1, 2, 1}, {2, 0, 2, 1}, {2, 1, 2, 0}, {2, 1, 3, 0}};
+    if (run("ppi 1 600 16 8 \"" + tmp.string() + "\" \"Lambda_reg=600\" " +
+            "\"gaussian_power=4\" " + zeroParas + " " + allChannels) == 0) {
+      const NNTable fresh = readNNTable(tmp.string());
+      const NNTable committed = readNNTable((dir / "ope_600_all.txt").string());
+      CHECK(committed.channels ==
+            "1S0 3S1-3D1 1P1 3P0 3P1 3P2-3F2 1D2 3D2 3D3-3G3");
+      CHECK(fresh.channels == committed.channels);
+      CHECK(committed.pw.size() == 12);
+      double worst = 0.0;
+      int blocks = 0;
+      for (const auto &b : committed.pw) {
+        const std::vector<double> *fp =
+            fresh.findBlock(b.lp, b.l, b.s, b.j, b.t);
+        CHECK(fp != nullptr);
+        if (fp) {
+          worst = std::max(worst, relDiff(*fp, b.values));
+          ++blocks;
+        }
+      }
+      const std::pair<const std::vector<double> *, const std::vector<double> *>
+          named[] = {
+              {&fresh.s1s0, &committed.s1s0}, {&fresh.s3s1, &committed.s3s1},
+              {&fresh.sd, &committed.sd},     {&fresh.ds, &committed.ds},
+              {&fresh.d3d1, &committed.d3d1}, {&fresh.p30, &committed.p30}};
+      for (const auto &pair : named) {
+        worst = std::max(worst, relDiff(*pair.first, *pair.second));
+        ++blocks;
+      }
+      CHECK(blocks == 18);
+      CHECK(worst < 1e-12);
+      if (fresh.producer != committed.producer)
+        std::printf("  producer differs (all-channel): fresh %s, committed "
+                    "%s\n",
+                    fresh.producer.c_str(), committed.producer.c_str());
+      CHECK(fresh.producer == committed.producer);
+      std::printf("  regenerated 9-channel OPE table matches committed "
+                  "blocks (%d blocks, max rel %.3e)\n",
+                  blocks, worst);
+    } else {
+      CHECK(false);
+    }
+    if (run("ppi 1 600 16 8 \"" + tmp.string() + "\" \"Lambda_reg=600\" " +
+            "\"gaussian_power=2\" \"nz=64\" " + zeroParas + " " +
+            allChannels) == 0) {
+      const NNTable prod = readNNTable(tmp.string());
+      RadialGrid grid;
+      grid.p = prod.p;
+      grid.w = prod.w;
+      const EftRegulator reg{600.0, 2, prod.hbarC};
+      const auto analytic = eftOpeChannelBlocks(grid, EftOpeConstants{}, reg,
+                                                allCh, EftOpePart::Both, 16);
+      CHECK(analytic.size() == 18);
+      double worst = 0.0;
+      int missing = 0;
+      for (const EftOpeChannelBlock &b : analytic) {
+        const std::vector<double> *p = prod.findBlock(b.lp, b.l, b.s, b.j, b.t);
+        if (!p) {
+          ++missing;
+          continue;
+        }
+        worst = std::max(worst, relDiff(b.values, *p));
+      }
+      std::printf("  producer 9-channel OPE gaussian_power=2 vs analytic: "
+                  "18 blocks, worst rel %.3e (missing %d)\n",
+                  worst, missing);
+      CHECK(missing == 0);
+      CHECK(worst < 1e-3);
     } else {
       CHECK(false);
     }

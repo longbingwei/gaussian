@@ -136,6 +136,15 @@ CTest targets:
   with explicit `tan(theta) = c_D/c_S` and the derivative slope check,
   the signed two-state PT2 interference (audit finding 1: −1.125 and
   −0.125 MeV), and table round trip with `3P0` and `lambda_reg`.
+  P4a-4 (R30): part split (central + tensor == both, 1e-14; central
+  D3D1/singlet vs independent 1D quadrature 7e-12), general channels
+  `eftOpeChannelBlocks` for 1P1, 3P0, 3P1, 3P2-3F2, 1D2, 3D2, 3D3-3G3
+  (13 blocks: standard channels equal `eftOpeTable`, Hermiticity 1e-14,
+  symmetry 6e-15, split 2e-14, j-independent central diagonals 2e-14,
+  1P1 central ratio 8e-13, s=0 tensor exactly zero, nonzero tensor
+  diagonals and coupled blocks, angular convergence 1.1e-5/2.0e-8), and
+  the committed channel-complete table `ope_600_all.txt` (18 blocks,
+  worst 2.3e-7 at order 16, producer projection).
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
@@ -185,6 +194,11 @@ CTest targets:
   non-finite rejection, SU(4) A=4–6 separable pair contraction, SU(4)
   deuteron NN parity with a separable table, spin-local vs SU(4) A=3 and
   A=4 equality for split (1,1) and (1,0), and D-wave rejection.
+  P4a-4: generic partial-wave block round trip (`pw:lp,l,s,j,t` plus the
+  `channels` manifest), `findBlock` lookup (named blocks, generic
+  blocks, `nullptr`), writer rejection of invalid quantum numbers, and
+  reader rejection of malformed tokens, triangle violations, duplicates
+  of named or generic blocks.
 - `ExportFixtures` / `ExportHeavyFixtures` — fixture setup tests calling
   the legacy reference generator (not solver tests).
 - `TestReplayHeavy`, `TestCliHeavy` — heavy-label replay/CLI scans using
@@ -209,6 +223,12 @@ CTest targets:
   `pionlessQ` contacts with `regulator=none` (LO constants and NLO
   c + d(p'^2+p^2), relative error 0), checks producer provenance
   equality for regenerated tables, and rejects a truncated table.
+  P4a-4: checks the committed `ope_600_all.txt` (9 channels, 12 generic
+  blocks, block-level Hermiticity), regenerates it with `ExportNN` from
+  the ppi family skeleton (blocks identical to 0, `channels` and
+  producer strings equal), compares a fresh `gaussian_power=2` 9-channel
+  export with `eftOpeChannelBlocks` (18 blocks, worst 1.4e-8), and checks
+  a withheld point of the 3D2 block (2.0e-3).
 
 ## NN partial-wave tables (P4a)
 
@@ -233,8 +253,10 @@ fdv2 tables: `ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>
 format: header (`schema`, `preset`, `order`, `producer`
 `fdv2@<commit>[+dirty];headers=<hash>`, `regulator`, `physconst`
 `hbarC`/`mN`, `mesh`, `p` in fm⁻¹, `w` in fm, `sha256` of block body)
-and `block <token>` sections (`1S0`, `3S1`, `SD`, `DS`, `D3D1`,
-`scalar:<l>`). Conversion at the boundary: `p_fm = p_MeV/hbarC`,
+and `block <token>` sections (`1S0`, `3S1`, `SD`, `DS`, `D3D1`, `3P0`,
+`scalar:<l>`, and generic `pw:<lp>,<l>,<s>,<j>,<t>` blocks with an
+optional `channels <labels>` manifest line; `ExportNN channels=...`
+selects further fdv2 channels, defaulting to 1S0 and 3S1-3D1). Conversion at the boundary: `p_fm = p_MeV/hbarC`,
 `w_fm = w_MeV/hbarC`, `V_Y = (ħc)³/m_N V_nn2b` (fdv2 LS-convention
 kernels carry `m_N/(2π)³` relative to the `<r|p> = e^{i p r}` plane-wave
 kernel; corrected in R28 from `(2π)³/m_N`); the regulator is already
@@ -247,8 +269,11 @@ rejects unknown keys, bad grids, truncated blocks and hash mismatches;
 check in `TestNNProducer`); non-finite grid/block values are rejected on
 read and write. Committed reference tables:
 `cpp/tests/fixtures/nn/mmwly_600_{lo,nlo,n2lo}.txt` and
-`mmwly_600_ope_lo.txt` (mmwly_600 with the contact `*_paras` zeroed),
-24 nodes (n=16, nTail=8, Lambda_mesh=600 MeV). The native CLI attaches
+`mmwly_600_ope_lo.txt` (mmwly_600 with the contact `*_paras` zeroed)
+and `ope_600_all.txt` (fdv2 ppi family order 1 with all contacts zeroed,
+gaussian4, 9 channels: 1S0, 3S1-3D1, 1P1, 3P0, 3P1, 3P2-3F2, 1D2, 3D2,
+3D3-3G3, 18 blocks), all on 24 nodes (n=16, nTail=8, Lambda_mesh=600
+MeV). The native CLI attaches
 a table with `--nn-table PATH` / job key `nn_table`; the CSV force
 label gains `+nn` and the record carries `nn_table_sha256=`,
 `nn_preset=` and `nn_order=`. Only the pair S-wave block (l=0) enters

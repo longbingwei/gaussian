@@ -140,6 +140,21 @@ NNTable convention ([eq:gaussian-leg-regulator],
   `+|pref| 2 pi f f [2 - mu^2/(2 p' p) ln(...)]`.
 - `NNTable` gains the optional manifest key `lambda_reg` (cutoff in MeV,
   0 when unrecorded), written and read backward compatibly.
+- `eftOpeChannelBlocks(grid, constants, regulator, channels, part,
+  angularOrder)` (P4a-4, [eq:ope-partial-waves]): general static-OPE
+  partial-wave projection for arbitrary `PairChannel{l,s,j,t}` (tensor
+  partner l±2 attached automatically; 1 block uncoupled, 4 blocks
+  coupled, smaller l first); blocks are `EftOpeChannelBlock{lp,l,s,j,t,
+  values}`. Part split fixed in R30: `Central` is the full
+  (q²/3)σ·σ part (diagonal in l; `d3d1` nonzero) and `Tensor = Both −
+  Central` block by block (the R28 code left `central.d3d1` zero and
+  subtracted the l=0 singlet from the tensor D3D1 block). `eftOpeTable`
+  is now a wrapper for the 1S0 and 3S1–3D1 channels.
+- `NNTable` schema (P4a-4): generic blocks `pw:<lp>,<l>,<s>,<j>,<t>`
+  in `NNTable::pw` (`PWBlock`), optional `channels` manifest line,
+  `NNTable::findBlock(lp,l,s,j,t)` (named S/P members first, `nullptr`
+  when absent); the reader validates the generic quantum numbers,
+  triangles and duplicates.
 
 ### Explicit-sector momentum pair operators (P5-2)
 
@@ -350,6 +365,18 @@ protocol and test-by-test coverage are in `testing.md`.
   the producer-table conversion to `(hbar c)^3/m_N` (the committed R17
   tables were small by `(2 pi)^3/(hbar c)^3 = 30975.6`) and regenerated
   the four committed tables.
+- P4a-4 (R30): channel-complete NN tables — generic `pw:` blocks and
+  `channels` manifest in `NNTable` (`findBlock`), `ExportNN channels=`
+  key (labels or `@gen(jmax,lmax)`; default set byte-identical to the
+  committed tables), `eftOpeChannelBlocks` for arbitrary channels, new
+  committed fixture `ope_600_all.txt` (fdv2 ppi family order 1 with zero
+  contacts, gaussian4, 9 channels, 18 blocks); `TestEftOperators` checks
+  all blocks against the fixture (worst 2.3e-7, producer projection),
+  1D quadrature central ratios, Hermiticity/symmetry 1e-14, part split
+  2e-14, angular convergence; `TestNNProducer` regenerates the table
+  (0 difference) and compares a fresh power-2 export with the analytic
+  projection (1.4e-8); `TestMomentum` covers generic block I/O and
+  rejections. Also fixed the P5-1 part split above.
 - P5-2: many-body L=0 matrix elements in the explicit (S,T) sectors
   (`ExplicitMomentum.h/.cpp`, [eq:sector-momentum],
   [eq:singlet-pair-weights]); `TestExplicitMomentum` (A=2 reduction to

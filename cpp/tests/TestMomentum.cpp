@@ -551,6 +551,110 @@ int main() {
     }
     CHECK(interpThrew);
   }
+  // 8b2. Generic partial-wave blocks (P4a-4): pw tokens, channels manifest,
+  //      findBlock lookup and malformed/duplicate rejections.
+  {
+    const RadialGrid g = glTailGrid(12, 6, 8.0);
+    NNTable table = localGaussianTable(g, -3.0, 2.0, 1);
+    const int np = table.size();
+    PWBlock blk;
+    blk.lp = 2;
+    blk.l = 2;
+    blk.s = 1;
+    blk.j = 2;
+    blk.t = 0;
+    blk.values.assign((size_t)np * np, 0.0);
+    for (int i = 0; i < np; ++i)
+      for (int j = 0; j < np; ++j)
+        blk.values[(size_t)i * np + j] = 0.001 * (i + 1) * (j + 1) - 0.5;
+    table.pw.push_back(blk);
+    table.channels = "1S0 3D2";
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() / "gausscode_test_nn_pw.txt";
+    writeNNTable(path.string(), table);
+    const NNTable back = readNNTable(path.string());
+    CHECK(back.pw.size() == 1);
+    CHECK(back.channels == "1S0 3D2");
+    CHECK(back.pw[0].lp == 2 && back.pw[0].l == 2 && back.pw[0].s == 1 &&
+          back.pw[0].j == 2 && back.pw[0].t == 0);
+    for (size_t k = 0; k < blk.values.size(); ++k)
+      CHECK_CLOSE(back.pw[0].values[k], blk.values[k], 0.0);
+    CHECK(back.findBlock(2, 2, 1, 2, 0) == &back.pw[0].values);
+    CHECK(back.findBlock(2, 2, 1, 3, 0) == nullptr);
+    CHECK(back.findBlock(0, 0, 0, 0, 1) == &back.s1s0);
+    CHECK(back.findBlock(0, 0, 1, 1, 0) == &back.s3s1);
+    // The local Gaussian table has no D/P blocks: nullptr.
+    CHECK(back.findBlock(0, 2, 1, 1, 0) == nullptr);
+    CHECK(back.findBlock(2, 0, 1, 1, 0) == nullptr);
+    CHECK(back.findBlock(2, 2, 1, 1, 0) == nullptr);
+    CHECK(back.findBlock(1, 1, 1, 0, 1) == nullptr); // p30 empty
+    // Invalid pw quantum numbers are rejected by the writer.
+    {
+      NNTable bad = table;
+      bad.pw[0].s = 2;
+      bool writeThrew = false;
+      try {
+        writeNNTable(path.string(), bad);
+      } catch (const std::invalid_argument &) {
+        writeThrew = true;
+      }
+      CHECK(writeThrew);
+    }
+    // Reader rejections: patch the token in the body, recompute the hash.
+    auto rewriteToken = [&](const std::string &from, const std::string &to) {
+      std::ifstream in(path, std::ios::binary);
+      std::ostringstream ss;
+      ss << in.rdbuf();
+      std::string text = ss.str();
+      const size_t bodyPos = text.find("block ");
+      std::string header = text.substr(0, bodyPos);
+      std::string body = text.substr(bodyPos);
+      const size_t pos = body.find(from);
+      CHECK(pos != std::string::npos);
+      if (pos == std::string::npos)
+        return;
+      body.replace(pos, from.size(), to);
+      const size_t shaPos = header.find("sha256 ");
+      const size_t shaEnd = header.find('\n', shaPos);
+      header = header.substr(0, shaPos) + "sha256 " + sha256Hex(body) +
+               header.substr(shaEnd);
+      std::ofstream out(path, std::ios::binary);
+      out << header << body;
+    };
+    const std::string token = "block pw:2,2,1,2,0";
+    const std::vector<std::pair<std::string, std::string>> badTokens = {
+        {token, "block pw:2,2,3,2,0"},   // s out of range
+        {token, "block pw:2,2,1,5,0"},   // triangle violation
+        {token, "block pw:0,0,0,0,1"},   // duplicates a named block
+        {token, "block pw:2,2,1"},       // malformed
+        {token, "block pw:2,2,1,2,0.5"}, // non-integer field
+    };
+    for (const auto &rep : badTokens) {
+      writeNNTable(path.string(), table);
+      rewriteToken(rep.first, rep.second);
+      bool threw = false;
+      try {
+        (void)readNNTable(path.string());
+      } catch (const std::runtime_error &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+    // Duplicate pw block.
+    {
+      NNTable dup = table;
+      dup.pw.push_back(blk);
+      writeNNTable(path.string(), dup);
+      bool threw = false;
+      try {
+        (void)readNNTable(path.string());
+      } catch (const std::runtime_error &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+    std::filesystem::remove(path);
+  }
   // 8c. Solver with an NN table: SU(4) deuteron with a manufactured
   //     separable table equals the same separable force without the table.
   {

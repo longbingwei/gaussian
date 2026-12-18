@@ -3,7 +3,8 @@
 // ([eq:ope-momentum]) with the separable Gaussian leg regulator
 // ([eq:gaussian-leg-regulator]). The OPE partial-wave blocks are projected
 // directly by angular quadrature onto coupled spin-angular harmonics
-// (CG_FewBody [eq:nn2b-adapter]).
+// (CG_FewBody [eq:nn2b-adapter]); the general channel projection of
+// eftOpeChannelBlocks is CG_FewBody [eq:ope-partial-waves].
 #include "gausscode/EftOperators.h"
 
 #include <algorithm>
@@ -109,6 +110,42 @@ Complex sphericalHarmonic(int l, int m, const double *u) {
     if (m == -2)
       return std::sqrt(15.0 / (32.0 * kPi)) * um * um;
   }
+  if (l >= 3 && l <= 8) {
+    if (std::abs(m) > l)
+      throw std::invalid_argument("sphericalHarmonic: bad m");
+    // Associated Legendre P_l^m(cos theta) with the Condon-Shortley phase;
+    // spherical coordinates of the unit vector u.
+    const double z = std::max(-1.0, std::min(1.0, u[2]));
+    const double sinTheta = std::sqrt(std::max(0.0, 1.0 - z * z));
+    const int am = std::abs(m);
+    double pmm = 1.0;
+    for (int k = 1; k <= am; ++k)
+      pmm *= -(2.0 * k - 1.0) * sinTheta;
+    double plm = 0.0;
+    if (l == am) {
+      plm = pmm;
+    } else {
+      double prev = pmm;
+      double cur = z * (2.0 * am + 1.0) * pmm;
+      for (int ll = am + 2; ll <= l; ++ll) {
+        const double next =
+            ((2.0 * ll - 1.0) * z * cur - (ll + am - 1.0) * prev) /
+            (double)(ll - am);
+        prev = cur;
+        cur = next;
+      }
+      plm = cur;
+    }
+    double fact = 1.0; // (l - am)! / (l + am)!
+    for (int k = l - am + 1; k <= l + am; ++k)
+      fact /= (double)k;
+    const double norm = std::sqrt((2.0 * l + 1.0) / (4.0 * kPi) * fact);
+    const double amp = norm * plm;
+    const double phi = std::atan2(u[1], u[0]);
+    const Complex val = Complex(amp * std::cos((double)m * phi),
+                                amp * std::sin((double)m * phi));
+    return m < 0 ? (am % 2 ? -std::conj(val) : std::conj(val)) : val;
+  }
   throw std::invalid_argument("sphericalHarmonic: unsupported l or m");
 }
 
@@ -148,7 +185,7 @@ struct CoupledState {
 };
 
 CoupledState buildCoupledState(int l, int s, int j) {
-  if (l < 0 || l > 2 || (s != 0 && s != 1) || j < 0)
+  if (l < 0 || l > 8 || (s != 0 && s != 1) || j < 0)
     throw std::invalid_argument("coupledState: unsupported quantum numbers");
   if (j < std::abs(l - s) || j > l + s)
     throw std::invalid_argument("coupledState: triangle violation");
@@ -230,12 +267,7 @@ struct AngularNode {
   double weight{0.0};
 };
 
-struct AngularQuadrature {
-  std::vector<AngularNode> nodes;
-  std::vector<SpinVector> braT0, braT2, ketT0, ketT2;
-};
-
-// Quadrature of the two angular integrals in the variables
+// Quadrature nodes of the two angular integrals in the variables
 //   x = cos(theta) of the ket direction p_hat,
 //   y = cos(gamma) with gamma the angle between p_hat' and p_hat,
 //   phi_r the azimuth of p_hat' around p_hat.
@@ -243,7 +275,7 @@ struct AngularQuadrature {
 // mesh in y resolves its peak even at large p' p; the common azimuth of
 // both directions is integrated analytically (factor 2 pi). The x and
 // phi_r integrals are smooth polynomials in the unit-vector components.
-AngularQuadrature buildQuadrature(int order) {
+std::vector<AngularNode> buildAngularNodes(int order) {
   if (order < 4)
     throw std::invalid_argument("eftOpeTable: angularOrder must be >= 4");
   // x: order nodes; gamma: 3*order nodes; phi_r: order trapezoid nodes.
@@ -251,15 +283,8 @@ AngularQuadrature buildQuadrature(int order) {
   gaussLegendre(order, xn, xw);
   gaussLegendre(3 * order, yn, yw);
   const int nphi = order;
-  AngularQuadrature quad;
-  const CoupledState t0State = buildCoupledState(0, 1, 1);
-  const CoupledState t2State = buildCoupledState(2, 1, 1);
-  const int total = order * 3 * order * nphi;
-  quad.nodes.reserve(total);
-  quad.braT0.reserve(total);
-  quad.braT2.reserve(total);
-  quad.ketT0.reserve(total);
-  quad.ketT2.reserve(total);
+  std::vector<AngularNode> nodes;
+  nodes.reserve((size_t)order * 3 * order * nphi);
   for (int ix = 0; ix < order; ++ix)
     for (int iy = 0; iy < 3 * order; ++iy)
       for (int ip = 0; ip < nphi; ++ip) {
@@ -281,13 +306,9 @@ AngularQuadrature buildQuadrature(int order) {
         node.dirBra[2] = y * x - sinGamma * cg * sinTheta;
         // w_x w_y (2 pi / nphi) times the 2 pi common-azimuth integral.
         node.weight = xw[ix] * yw[iy] * (2.0 * kPi / nphi) * 2.0 * kPi;
-        quad.nodes.push_back(node);
-        quad.braT0.push_back(evalCoupled(t0State, node.dirBra));
-        quad.braT2.push_back(evalCoupled(t2State, node.dirBra));
-        quad.ketT0.push_back(evalCoupled(t0State, node.dirKet));
-        quad.ketT2.push_back(evalCoupled(t2State, node.dirKet));
+        nodes.push_back(node);
       }
-  return quad;
+  return nodes;
 }
 
 // Closed-form 1S0 (singlet) OPE projection:
@@ -365,8 +386,10 @@ NNTable eftContactTable(const RadialGrid &grid,
   return table;
 }
 
-NNTable eftOpeTable(const RadialGrid &grid, const EftOpeConstants &constants,
-                    const EftRegulator &regulator, EftOpePart part,
+std::vector<EftOpeChannelBlock>
+eftOpeChannelBlocks(const RadialGrid &grid, const EftOpeConstants &constants,
+                    const EftRegulator &regulator,
+                    const std::vector<PairChannel> &channels, EftOpePart part,
                     int angularOrder) {
   validateGrid(grid);
   validateRegulator(regulator);
@@ -374,7 +397,59 @@ NNTable eftOpeTable(const RadialGrid &grid, const EftOpeConstants &constants,
         constants.fpiMev > 0.0 && std::isfinite(constants.mpiMev) &&
         constants.mpiMev > 0.0))
     throw std::invalid_argument("EFT OPE: invalid constants");
-  const AngularQuadrature quad = buildQuadrature(angularOrder);
+  if (channels.empty())
+    throw std::invalid_argument("EFT OPE: empty channel list");
+
+  // Canonical pair components (smaller l first) of each requested channel.
+  struct ChanSpec {
+    int s{0}, j{0}, t{0};
+    std::vector<int> ls;
+  };
+  std::vector<ChanSpec> specs;
+  for (const PairChannel &ch : channels) {
+    validatePairChannel(ch);
+    if (ch.l > 8)
+      throw std::invalid_argument("EFT OPE: pair orbital l above 8");
+    int partner = -1;
+    if (ch.l >= 2) {
+      const int lp = ch.l - 2;
+      if (std::abs(lp - ch.s) <= ch.j && ch.j <= lp + ch.s)
+        partner = lp;
+    }
+    if (partner < 0) {
+      const int lp = ch.l + 2;
+      if (std::abs(lp - ch.s) <= ch.j && ch.j <= lp + ch.s)
+        partner = lp;
+    }
+    ChanSpec spec;
+    spec.s = ch.s;
+    spec.j = ch.j;
+    spec.t = ch.t;
+    if (partner >= 0 && partner < ch.l)
+      spec.ls = {partner, ch.l};
+    else if (partner >= 0)
+      spec.ls = {ch.l, partner};
+    else
+      spec.ls = {ch.l};
+    specs.push_back(spec);
+  }
+
+  // Distinct coupled spin-angular states Y^{jm}_{ls} at m = j.
+  struct StateRef {
+    int l{0}, s{0}, j{0};
+  };
+  std::vector<StateRef> stateRefs;
+  auto stateOf = [&](int l, int s, int j) {
+    for (size_t k = 0; k < stateRefs.size(); ++k)
+      if (stateRefs[k].l == l && stateRefs[k].s == s && stateRefs[k].j == j)
+        return (int)k;
+    stateRefs.push_back({l, s, j});
+    return (int)stateRefs.size() - 1;
+  };
+  for (const ChanSpec &spec : specs)
+    for (int l : spec.ls)
+      (void)stateOf(l, spec.s, spec.j);
+
   const int np = (int)grid.p.size();
   const size_t nn = (size_t)np * np;
   const double hbarC = regulator.hbarC;
@@ -384,9 +459,116 @@ NNTable eftOpeTable(const RadialGrid &grid, const EftOpeConstants &constants,
   const double pref = -std::pow(hbarC, 3) / std::pow(2.0 * kPi, 3) *
                       constants.gA * constants.gA /
                       (4.0 * constants.fpiMev * constants.fpiMev);
-  std::vector<double> f(np);
+  std::vector<double> f((size_t)np);
   for (int i = 0; i < np; ++i)
-    f[i] = eftRegulatorFactor(grid.p[i], regulator);
+    f[(size_t)i] = eftRegulatorFactor(grid.p[i], regulator);
+
+  // Output blocks and their accumulation mode.
+  struct QuadBlock {
+    size_t outIndex{0};
+    int braState{0}, ketState{0};
+    double tauTau{0.0};
+  };
+  std::vector<EftOpeChannelBlock> out;
+  std::vector<QuadBlock> quadBlocks;
+  bool needQuadrature = false;
+  for (const ChanSpec &spec : specs) {
+    const int nc = (int)spec.ls.size();
+    const double tauTau = spec.t == 1 ? 1.0 : -3.0;
+    for (int a = 0; a < nc; ++a)
+      for (int b = 0; b < nc; ++b) {
+        const int lp = spec.ls[(size_t)a], l = spec.ls[(size_t)b];
+        EftOpeChannelBlock blk;
+        blk.lp = lp;
+        blk.l = l;
+        blk.s = spec.s;
+        blk.j = spec.j;
+        blk.t = spec.t;
+        blk.values.assign(nn, 0.0);
+        const size_t index = out.size();
+        out.push_back(std::move(blk));
+        if (part == EftOpePart::Tensor &&
+            (spec.s == 0 || (lp == 0 && l == 0))) {
+          // The tensor operator is pure rank two in the pair spin: zero in
+          // s=0, and the l=0 diagonal equals its central (closed-form)
+          // value.
+          continue;
+        }
+        if (part != EftOpePart::Tensor && lp == 0 && l == 0) {
+          for (int i = 0; i < np; ++i)
+            for (int j = 0; j < np; ++j)
+              out[index].values[(size_t)i * np + j] =
+                  opeSingletBlock(grid.p[i], grid.p[j], constants, regulator,
+                                  f[(size_t)i], f[(size_t)j]);
+          continue;
+        }
+        needQuadrature = true;
+        quadBlocks.push_back({index, stateOf(lp, spec.s, spec.j),
+                              stateOf(l, spec.s, spec.j), tauTau});
+      }
+  }
+
+  if (needQuadrature) {
+    const std::vector<AngularNode> nodes = buildAngularNodes(angularOrder);
+    const int nNodes = (int)nodes.size();
+    std::vector<CoupledState> states;
+    states.reserve(stateRefs.size());
+    for (const StateRef &r : stateRefs)
+      states.push_back(buildCoupledState(r.l, r.s, r.j));
+    std::vector<std::vector<SpinVector>> braVals(
+        stateRefs.size(), std::vector<SpinVector>(nodes.size()));
+    std::vector<std::vector<SpinVector>> ketVals(
+        stateRefs.size(), std::vector<SpinVector>(nodes.size()));
+    for (size_t k = 0; k < stateRefs.size(); ++k)
+      for (int n = 0; n < nNodes; ++n) {
+        braVals[k][(size_t)n] = evalCoupled(states[k], nodes[(size_t)n].dirBra);
+        ketVals[k][(size_t)n] = evalCoupled(states[k], nodes[(size_t)n].dirKet);
+      }
+    const size_t nBlocks = quadBlocks.size();
+    // Per grid pair: the spin matrix and q are shared by all blocks.
+#pragma omp parallel for schedule(dynamic, 1)
+    for (int i = 0; i < np; ++i) {
+      const double pp = grid.p[i];
+      std::vector<double> acc(nBlocks);
+      for (int j = 0; j < np; ++j) {
+        const double p = grid.p[j];
+        const double ff = f[(size_t)i] * f[(size_t)j];
+        std::fill(acc.begin(), acc.end(), 0.0);
+        for (int n = 0; n < nNodes; ++n) {
+          const AngularNode &node = nodes[(size_t)n];
+          double q[3];
+          for (int c = 0; c < 3; ++c)
+            q[c] = pp * node.dirBra[c] - p * node.dirKet[c];
+          const double q2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2];
+          const double scale = pref * ff / (q2 + mu2) * node.weight;
+          Complex m[4][4];
+          opeSpinMatrices(q, q2, part, m);
+          for (size_t b = 0; b < nBlocks; ++b) {
+            const QuadBlock &qb = quadBlocks[b];
+            acc[b] += scale * qb.tauTau *
+                      contract(braVals[(size_t)qb.braState][(size_t)n], m,
+                               ketVals[(size_t)qb.ketState][(size_t)n])
+                          .real();
+          }
+        }
+        const size_t ij = (size_t)i * np + j;
+        for (size_t b = 0; b < nBlocks; ++b)
+          out[quadBlocks[b].outIndex].values[ij] = acc[b];
+      }
+    }
+  }
+  return out;
+}
+
+NNTable eftOpeTable(const RadialGrid &grid, const EftOpeConstants &constants,
+                    const EftRegulator &regulator, EftOpePart part,
+                    int angularOrder) {
+  // The two standard channels of the P4a/P5 tables: 1S0 and 3S1-3D1.
+  const std::vector<PairChannel> channels = {{0, 0, 0, 1}, {0, 1, 1, 0}};
+  const std::vector<EftOpeChannelBlock> blocks = eftOpeChannelBlocks(
+      grid, constants, regulator, channels, part, angularOrder);
+  const int np = (int)grid.p.size();
+  const size_t nn = (size_t)np * np;
   NNTable table;
   table.p = grid.p;
   table.w = grid.w;
@@ -395,55 +577,18 @@ NNTable eftOpeTable(const RadialGrid &grid, const EftOpeConstants &constants,
   table.sd.assign(nn, 0.0);
   table.ds.assign(nn, 0.0);
   table.d3d1.assign(nn, 0.0);
-  const int nNodes = (int)quad.nodes.size();
-  for (int i = 0; i < np; ++i) {
-    const double pp = grid.p[i];
-    for (int j = 0; j < np; ++j) {
-      const double p = grid.p[j];
-      // The singlet 1S0 block has no tensor part (spin zero); the triplet
-      // central part equals it, and the tensor part is the full 3S1-3D1
-      // quadrature minus the central block.
-      const double singlet =
-          opeSingletBlock(pp, p, constants, regulator, f[i], f[j]);
-      double vT0T0 = 0.0, vT0T2 = 0.0, vT2T0 = 0.0, vT2T2 = 0.0;
-      if (part != EftOpePart::Central) {
-        const double ff = f[i] * f[j];
-        for (int n = 0; n < nNodes; ++n) {
-          const AngularNode &node = quad.nodes[n];
-          double q[3];
-          for (int c = 0; c < 3; ++c)
-            q[c] = pp * node.dirBra[c] - p * node.dirKet[c];
-          const double q2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2];
-          const double scale = pref * ff / (q2 + mu2) * node.weight;
-          Complex m[4][4];
-          opeSpinMatrices(q, q2, EftOpePart::Both, m);
-          // tau_1.tau_2 = -3 in T=0 (3S1-3D1).
-          vT0T0 +=
-              scale * (-3.0) * contract(quad.braT0[n], m, quad.ketT0[n]).real();
-          vT0T2 +=
-              scale * (-3.0) * contract(quad.braT0[n], m, quad.ketT2[n]).real();
-          vT2T0 +=
-              scale * (-3.0) * contract(quad.braT2[n], m, quad.ketT0[n]).real();
-          vT2T2 +=
-              scale * (-3.0) * contract(quad.braT2[n], m, quad.ketT2[n]).real();
-        }
-      }
-      const size_t ij = (size_t)i * np + j;
-      if (part == EftOpePart::Central) {
-        table.s1s0[ij] = singlet;
-        table.s3s1[ij] = singlet;
-      } else if (part == EftOpePart::Tensor) {
-        table.s3s1[ij] = vT0T0 - singlet;
-        table.sd[ij] = vT0T2;
-        table.ds[ij] = vT2T0;
-        table.d3d1[ij] = vT2T2 - singlet;
-      } else {
-        table.s1s0[ij] = singlet;
-        table.s3s1[ij] = vT0T0;
-        table.sd[ij] = vT0T2;
-        table.ds[ij] = vT2T0;
-        table.d3d1[ij] = vT2T2;
-      }
+  for (const EftOpeChannelBlock &b : blocks) {
+    if (b.s == 0 && b.j == 0 && b.t == 1 && b.lp == 0 && b.l == 0)
+      table.s1s0 = b.values;
+    else if (b.s == 1 && b.j == 1 && b.t == 0) {
+      if (b.lp == 0 && b.l == 0)
+        table.s3s1 = b.values;
+      else if (b.lp == 0 && b.l == 2)
+        table.sd = b.values;
+      else if (b.lp == 2 && b.l == 0)
+        table.ds = b.values;
+      else if (b.lp == 2 && b.l == 2)
+        table.d3d1 = b.values;
     }
   }
   table.preset = "analytic-ope";
