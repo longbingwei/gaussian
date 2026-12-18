@@ -1,3 +1,41 @@
+# 2026-12-18: P4b-3 L=2 orbital sectors and rectangular transitions (R24)
+
+- Added `Orbital.h/.cpp`: Gaussian Wick moments of quadratic global-vector
+  primitives `g_{B,u,w} = Q_{u,w} G_B` with the five real orthonormal L=2
+  harmonics and the identity weight, quadratic overlap/kinetic (integration
+  by parts)/rho/one-body insertion factors, scalar-quadratic transition
+  kernel, pair-local shifted inverse (`kappa = 4` in X/R units) and unit
+  normalization `<Y_20^2> = 15 q^2/(4 pi)`.
+- Extended `ExplicitSpin`: `buildExplicitSectorMatrices(..., orbitalL)`
+  with L=0 scalar and L=2 quadratic sectors (rotated global vectors
+  `u -> O u` under the signed permutation sum, per-shape unit norm),
+  `explicitSectorMap`, and `explicitOrbitalTransition` for the rectangular
+  L=0 <-> L=2 block (`L1 L2 exp(-kappa (n^T X)^2/2)` insertion) consumed
+  through `Blocks`; L=2 sector matrices are exactly J-independent because
+  the spin-local LO force is a product of orbital and spin scalars.
+- Fixture v4: L=2 sector uses `directions` as global vectors and rejects
+  zero rows; CLI `--sector 2,3,1,1,1` works for the triton (A=3) and alpha.
+- Tests: `TestOrbital` (isotropic HO identities, five-component rotational
+  covariance, w=I reduction 9ab+6c^2, independent Gauss-Hermite quadrature,
+  transition tracelessness/factorization, shifted inverse); extended
+  `TestExplicitSector` (triton L=2 S=3/2 T=1/2 spin-local 8.822148251 MeV,
+  alpha L=2 S=2 T=0 1.069620723 MeV, J-independence, SU(4) degeneracy,
+  S=3/2 central reduction, antisymmetrized ranks: triton 2/1/1/0, alpha
+  (0,0)=2 (2,0)=1 (0,2)=1 (1,0)=1 (0,1)=1 (1,1)=2 and 0 for [211]-only
+  sectors, symmetric combination null, one-sided vs explicit 6x6 double
+  sum 8.3e-16, Blocks reverse adjoint, L=2 fixture/CLI).
+- Note: new subsection "Quadratic global-vector primitives (L=2)"
+  (`eq:quadratic-primitive`, `eq:wick-moment`, `eq:quadratic-ops`,
+  `eq:quadratic-cross`), label index and implementation paragraphs;
+  solver/testing/README/open-items (R24, O20 progress) updated; PDF
+  rebuilt (20 pages). Remaining P4b: P4b-4 A=5,6 sector resolution.
+- Validation: default CTest 20/20 passed (48.9 s), heavy label 4/4
+  passed (133.7 s), legacy suite 23/23 passed (42.4 s),
+  check_examples.py OK (reference rows unchanged), GCC/OpenMP-off build
+  and TestOrbital/TestExplicitSector pass, clang-format dry-run clean,
+  `docs/build_note.sh` label check OK (PDF 20 pages), `git diff --check`
+  clean. Changes left unstaged.
+
 # 2026-12-18: P4b-3 fixture/CLI explicit L=0 sector support (R23)
 
 - Extended `ExplicitSpin` with the triton proton insertion and point-proton

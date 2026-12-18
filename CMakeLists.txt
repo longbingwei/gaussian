@@ -84,6 +84,7 @@ add_library(gausscode_core STATIC
   cpp/src/Memory.cpp
   cpp/src/MetricMap.cpp
   cpp/src/Momentum.cpp
+  cpp/src/Orbital.cpp
   cpp/src/Projector.cpp
   cpp/src/MultiForce.cpp
   cpp/src/Sector.cpp
@@ -127,6 +128,7 @@ gausscode_add_test(TestDWave)
 gausscode_add_test(TestExplicitSector)
 gausscode_add_test(TestJobFile)
 gausscode_add_test(TestMomentum)
+gausscode_add_test(TestOrbital)
 gausscode_add_test(TestSector)
 
 find_package(Python3 COMPONENTS Interpreter)

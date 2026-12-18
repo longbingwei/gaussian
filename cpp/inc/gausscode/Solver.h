@@ -148,9 +148,10 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          EigensolveInfo *info = nullptr,
                          const PhysConst &physConst = PhysConst{});
 
-// Explicit A=3,4 L=0 spin-isospin sector solve (P4b-3) with a spin-local
-// force on dimensionless X/R spin-local widths. Currently only L=0 is
-// implemented; A=5,6 preserve the SU(4) paths and are rejected here.
+// Explicit A=3,4 spin-isospin sector solve (P4b-3) with a spin-local
+// force on dimensionless X/R spin-local widths. L=0 scalar primitives and
+// L=2 quadratic global-vector primitives (basis directions) are
+// supported; A=5,6 preserve the SU(4) paths and are rejected here.
 SolveResult solveExplicitSector(int particles, const Basis &basis,
                                 const Interaction &force,
                                 const std::vector<double> &traps, int levels,

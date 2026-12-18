@@ -1,22 +1,35 @@
 #ifndef GAUSSCODE_EXPLICITSPIN_H
 #define GAUSSCODE_EXPLICITSPIN_H
 
+#include <array>
 #include <vector>
 
 #include "Basis.h"
 #include "Interaction.h"
+#include "MetricMap.h"
+#include "Orbital.h"
 #include "PhysConst.h"
 #include "Sector.h"
 
 namespace gausscode {
 
-// Explicit A=3,4 L=0 spin-isospin sector matrices in the highest-weight
-// SpinIsospinSpace basis (P4b-3). Widths are dimensionless X/R matrices
-// (the spin-local convention); each (dim*shapes) x (dim*shapes) matrix is
-// row-major with index dim*shape + internal component. Slots follow
-// SpinMatrices: overlap, T/K, rho^2, central sum and spin sum in X/R units.
+// Explicit A=3,4 spin-isospin sector matrices in the highest-weight
+// SpinIsospinSpace basis (P4b-3). orbitalL = 0 uses scalar primitives;
+// orbitalL = 2 uses the quadratic global-vector primitive
+//   Q_{u,w}(X) G_B(X),  Q_{u,w} = sum_{kl} sum_{ab} u_k u_l w_{ab} X_{ka}
+//   X_{lb}
+// with the M=0 solid harmonic w = solidHarmonicWeight(0) and the global
+// vector u = basis.directions of each shape (P4b-3b, CG_FewBody
+// [eq:quadratic-primitive]). Widths are
+// dimensionless X/R matrices (the spin-local convention); each
+// (dim*shapes) x (dim*shapes) matrix is row-major with index
+// dim*shape + internal component. Slots follow SpinMatrices: overlap,
+// T/K, rho^2, central sum and spin sum in X/R units. The spin-local LO
+// force is a product of orbital and spin scalars, so the L=2 matrices are
+// independent of total J (the sector J only validates the sector).
 struct ExplicitSectorMatrices {
   int particles{0};
+  int orbitalL{0};
   int shapes{0};
   int internalDim{0};
   std::vector<double> overlap, kinetic, rho, central, spin;
@@ -25,7 +38,13 @@ struct ExplicitSectorMatrices {
 
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
                                                    const Basis &basis, int twoS,
-                                                   int twoT);
+                                                   int twoT, int orbitalL = 0);
+
+// Canonical metric map of an explicit sector (overlap only), for the
+// rectangular Blocks transition API of plan sec. 2.
+MetricMap explicitSectorMap(int particles, const Basis &basis, int twoS,
+                            int twoT, double overlapTolerance, int orbitalL = 0,
+                            double diagonalFloor = 0.0);
 
 struct ExplicitLevel {
   double energyMev{0.0};
@@ -34,7 +53,7 @@ struct ExplicitLevel {
   int rank{0};
 };
 
-// Solve the explicit L=0 sector with a spin-local force: physical units
+// Solve the explicit sector with a spin-local force: physical units
 // T = K/R^2 * T/K, rho^2 = R^2 * rho^2_dimless and V = V_c*central +
 // V_sigma*spin, plus the trap h0^2/(2K) rho^2. The generalized problem is
 // canonicalized with overlapTolerance.
@@ -42,7 +61,7 @@ std::vector<ExplicitLevel>
 solveExplicitSpinSector(int particles, const Basis &basis,
                         const Interaction &force, int twoS, int twoT,
                         double h0Mev, int levels, double overlapTolerance,
-                        const PhysConst &pc = PhysConst{});
+                        const PhysConst &pc = PhysConst{}, int orbitalL = 0);
 
 // Cross-basis spin-isospin blocks between two explicit sector bases of the
 // same A (plan sec. 2 rectangular block convention):
@@ -58,6 +77,34 @@ std::vector<double> spinIsospinPermutation(const SpinIsospinSpace &bra,
                                            const SpinIsospinSpace &ket,
                                            const std::vector<int> &permutation,
                                            bool signedAction);
+
+// Pair-local quadratic transition between an L=0 (bra) and an L=2 (ket)
+// explicit sector (P4b-3c): the inserted operator is
+//   L1(X) L2(X) exp(-kappa (n^T X)^2 / 2)
+// with n = pairDirection (Jacobi space) and kappa = 0 disabled (a plain
+// quadratic insertion such as the mass quadrupole; kappa = 4 is the local
+// pair Gaussian in X/R units). weight is the Cartesian w of the L=2 ket
+// (usually solidHarmonicWeight(0)).
+struct OrbitalQuadraticInsertion {
+  LinearForm first;
+  LinearForm second;
+  double kappa{0.0};
+  std::array<double, 5> pairDirection{};
+  CartesianWeight weight{};
+};
+
+// Primitive transition matrix between a scalar (L=0) bra sector and a
+// quadratic (L=2) ket sector of the same A, row-major
+//   (dimBra * braShapes) x (dimKet * ketShapes)
+// with the signed A! permutation sum and the same per-shape normalization
+// as buildExplicitSectorMatrices (CG_FewBody [eq:quadratic-cross]). The
+// one-sided relative sum equals the full antisymmetrized block when the
+// insertion belongs to a permutation-invariant total operator (sum the
+// returned blocks over pairs/axes before applying the metric maps).
+std::vector<double> explicitOrbitalTransition(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    const Basis &ketBasis, const SpinIsospinSpace &ketSpace,
+    const OrbitalQuadraticInsertion &insertion);
 
 } // namespace gausscode
 

@@ -14,9 +14,14 @@
 
 #include <unistd.h>
 
+#include "gausscode/Blocks.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
+#include "gausscode/Geometry.h"
 #include "gausscode/Interaction.h"
+#include "gausscode/Internal.h"
+#include "gausscode/MetricMap.h"
+#include "gausscode/Orbital.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/SpinLocal.h"
@@ -44,6 +49,42 @@ void checkSymmetric(const std::vector<double> &M, int n, const char *what) {
     }
   CHECK(asym <= 1e-11 * std::max(scale, 1e-30));
   (void)what;
+}
+
+int overlapRank(const std::vector<double> &overlap) {
+  try {
+    return canonicalize(overlap, {}, 1e-8, 1e-10).map.rank;
+  } catch (const std::runtime_error &) {
+    return 0;
+  }
+}
+
+// v^T N v / max|N| for the combination v = sum over shapes at a fixed
+// internal component (max over components): the [3] or [4] symmetric
+// spatial combination at one isotropic width.
+double symmetricCombinationRatio(const ExplicitSectorMatrices &m) {
+  const int dim = m.internalDim, n = m.shapes, N = dim * n;
+  double scale = 0.0;
+  for (double v : m.overlap)
+    scale = std::max(scale, std::fabs(v));
+  double worst = 0.0;
+  for (int a = 0; a < dim; ++a) {
+    double q = 0.0;
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j < n; ++j)
+        q += m.overlap[(size_t)(dim * i + a) * N + (dim * j + a)];
+    worst = std::max(worst, std::fabs(q));
+  }
+  return worst / std::max(scale, 1e-30);
+}
+
+int permutationSign(const std::vector<int> &p) {
+  int inversions = 0;
+  for (int a = 0; a < (int)p.size(); ++a)
+    for (int b = a + 1; b < (int)p.size(); ++b)
+      if (p[a] > p[b])
+        ++inversions;
+  return (inversions % 2) ? -1 : 1;
 }
 
 } // namespace
@@ -148,6 +189,348 @@ int main() {
     CHECK(maxAbsDifference(permSame, tri.permutationMatrix({1, 0, 2}, true)) <
           1e-12);
   }
+  // L=2 explicit sectors (P4b-3b): J-independence of the spin-local LO
+  // matrices, finite energies, the S=3/2 central reduction and SU(4)
+  // degeneracy with V_sigma = 0.
+  {
+    Basis tri;
+    tri.particles = 3;
+    tri.dim = 2;
+    tri.shapes = 3;
+    tri.widths = {1.0,  0.2, 0.2, 0.8,  0.7,  -0.1,
+                  -0.1, 1.2, 1.4, 0.15, 0.15, 0.6};
+    tri.directions = {1.0, 0.0, 0.2, 0.9, -0.6, 0.4};
+    const Interaction spin = defaultInteraction("spin-local");
+    double ref = 0.0;
+    for (int twoJ : {1, 3, 5, 7}) {
+      const SolveResult r = solveExplicitSector(3, tri, spin, {0.0}, 1, 1e-8,
+                                                Sector{3, 2, 3, twoJ, 1, 1});
+      const double e = r.levels.at(0).energyMev;
+      CHECK(std::isfinite(e));
+      CHECK(r.levels.at(0).channel.find("A=3 L=2") != std::string::npos);
+      if (twoJ == 1)
+        ref = e;
+      else
+        CHECK_CLOSE(e, ref, 1e-9);
+    }
+    std::printf("  triton L=2 S=3/2 T=1/2 J=1/2 spin-local %.9f MeV\n", ref);
+    // S=3/2: all pairs are spin triplets (sigma_i.sigma_j = +1), so the
+    // spin-local force equals the central force V_c + V_sigma.
+    Interaction central = spin;
+    central.strengthMev = spin.strengthMev + spin.spinMev;
+    central.spinMev = 0.0;
+    const double centralE = solveExplicitSector(3, tri, central, {0.0}, 1, 1e-8,
+                                                Sector{3, 2, 3, 1, 1, 1})
+                                .levels.at(0)
+                                .energyMev;
+    CHECK_CLOSE(ref, centralE, 1e-9);
+    // SU(4)-symmetric force (V_sigma = 0): the spatial [21] partners
+    // (S=3/2, T=1/2) and (S=1/2, T=3/2) are degenerate.
+    Interaction su4 = spin;
+    su4.spinMev = 0.0;
+    const double e31 = solveExplicitSector(3, tri, su4, {0.0}, 1, 1e-8,
+                                           Sector{3, 2, 3, 1, 1, 1})
+                           .levels.at(0)
+                           .energyMev;
+    const double e13 = solveExplicitSector(3, tri, su4, {0.0}, 1, 1e-8,
+                                           Sector{3, 2, 1, 3, 3, 1})
+                           .levels.at(0)
+                           .energyMev;
+    std::printf("  triton L=2 SU(4) degeneracy %.9f vs %.9f\n", e31, e13);
+    CHECK_CLOSE(e31, e13, 1e-7);
+  }
+  {
+    Basis alpha;
+    alpha.particles = 4;
+    alpha.dim = 3;
+    alpha.shapes = 3;
+    alpha.widths = {1.0, 0.1,   0.0,   0.1,   0.8, 0.05, 0.0,   0.05, 1.1,
+                    0.6, -0.05, 0.02,  -0.05, 1.2, 0.1,  0.02,  0.1,  0.9,
+                    1.3, 0.08,  -0.04, 0.08,  0.7, 0.06, -0.04, 0.06, 1.0};
+    alpha.directions = {1.0, 0.0, 0.0, 0.3, 0.9, -0.2, -0.4, 0.2, 0.8};
+    const Interaction spin = defaultInteraction("spin-local");
+    double ref = 0.0;
+    for (int twoJ : {0, 2, 4, 6, 8}) {
+      const SolveResult r = solveExplicitSector(4, alpha, spin, {0.0}, 1, 1e-8,
+                                                Sector{4, 2, 4, twoJ, 0, 1});
+      const double e = r.levels.at(0).energyMev;
+      CHECK(std::isfinite(e));
+      CHECK(r.levels.at(0).channel.find("A=4 L=2") != std::string::npos);
+      if (twoJ == 0)
+        ref = e;
+      else
+        CHECK_CLOSE(e, ref, 1e-9);
+    }
+    std::printf("  alpha L=2 S=2 T=0 J=0 spin-local %.9f MeV\n", ref);
+    Interaction su4 = spin;
+    su4.spinMev = 0.0;
+    const double e20 = solveExplicitSector(4, alpha, su4, {0.0}, 1, 1e-8,
+                                           Sector{4, 2, 4, 0, 0, 1})
+                           .levels.at(0)
+                           .energyMev;
+    const double e02 = solveExplicitSector(4, alpha, su4, {0.0}, 1, 1e-8,
+                                           Sector{4, 2, 0, 4, 4, 1})
+                           .levels.at(0)
+                           .energyMev;
+    std::printf("  alpha L=2 SU(4) degeneracy %.9f vs %.9f\n", e20, e02);
+    CHECK_CLOSE(e20, e02, 1e-7);
+  }
+  // Pauli-null and rank counting at one isotropic width with all six
+  // independent global-vector directions u_a u_b (Sym^2(std_A)):
+  //   A=3 spatial [3] + [21], A=4 spatial [4] + [31] + [22];
+  // rank = sum_f spatialMult([f]) * internalMult([f]').
+  {
+    Basis triIso;
+    triIso.particles = 3;
+    triIso.dim = 2;
+    triIso.shapes = 3;
+    triIso.widths = {1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1};
+    triIso.directions = {1, 0, 0, 1, 1, 1};
+    const int triRanks[4][3] = {{1, 1, 2}, {3, 1, 1}, {1, 3, 1}, {3, 3, 0}};
+    for (const auto &entry : triRanks) {
+      const ExplicitSectorMatrices m =
+          buildExplicitSectorMatrices(3, triIso, entry[0], entry[1], 2);
+      const int rank = overlapRank(m.overlap);
+      std::printf("  triton L=2 2S=%d 2T=%d antisymmetrized rank %d\n",
+                  entry[0], entry[1], rank);
+      CHECK(rank == entry[2]);
+    }
+    Basis alphaIso;
+    alphaIso.particles = 4;
+    alphaIso.dim = 3;
+    alphaIso.shapes = 6;
+    alphaIso.widths.assign(6 * 9, 0.0);
+    for (int i = 0; i < 6; ++i)
+      for (int a = 0; a < 3; ++a)
+        alphaIso.widths[(size_t)i * 9 + a * 3 + a] = 1.0;
+    alphaIso.directions = {1, 0, 0, 0, 1, 0, 0, 0, 1,
+                           1, 1, 0, 1, 0, 1, 0, 1, 1};
+    const int alphaRanks[9][3] = {{0, 0, 2}, {4, 0, 1}, {0, 4, 1},
+                                  {2, 0, 1}, {0, 2, 1}, {2, 2, 2},
+                                  {4, 2, 0}, {2, 4, 0}, {4, 4, 0}};
+    for (const auto &entry : alphaRanks) {
+      const ExplicitSectorMatrices m =
+          buildExplicitSectorMatrices(4, alphaIso, entry[0], entry[1], 2);
+      const int rank = overlapRank(m.overlap);
+      std::printf("  alpha L=2 2S=%d 2T=%d antisymmetrized rank %d\n", entry[0],
+                  entry[1], rank);
+      CHECK(rank == entry[2]);
+    }
+    // Symmetric L=2 combination sum_k Y_20(x_k) is Pauli-null for the
+    // [21]/[22] internal sectors and allowed for [111]/[1111].
+    Basis triSym;
+    triSym.particles = 3;
+    triSym.dim = 2;
+    triSym.shapes = 2;
+    triSym.widths = {1, 0, 0, 1, 1, 0, 0, 1};
+    triSym.directions = {1, 0, 0, 1};
+    CHECK(symmetricCombinationRatio(
+              buildExplicitSectorMatrices(3, triSym, 3, 1, 2)) < 1e-11);
+    CHECK(symmetricCombinationRatio(
+              buildExplicitSectorMatrices(3, triSym, 1, 1, 2)) > 1e-3);
+    Basis alphaSym;
+    alphaSym.particles = 4;
+    alphaSym.dim = 3;
+    alphaSym.shapes = 3;
+    alphaSym.widths.assign(3 * 9, 0.0);
+    for (int i = 0; i < 3; ++i)
+      for (int a = 0; a < 3; ++a)
+        alphaSym.widths[(size_t)i * 9 + a * 3 + a] = 1.0;
+    alphaSym.directions = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    CHECK(symmetricCombinationRatio(
+              buildExplicitSectorMatrices(4, alphaSym, 4, 0, 2)) < 1e-11);
+    CHECK(symmetricCombinationRatio(
+              buildExplicitSectorMatrices(4, alphaSym, 0, 0, 2)) > 1e-3);
+  }
+  // Rectangular L=0 <-> L=2 transition (P4b-3c): one-sided relative
+  // permutation sum equals the explicit A! x A! double sum for the
+  // invariant total mass quadrupole sum_k X_{kz}^2; Blocks API with
+  // unequal basis sizes and reverse adjoint.
+  {
+    Basis bra;
+    bra.particles = 3;
+    bra.dim = 2;
+    bra.shapes = 2;
+    bra.widths = {1.0, 0.2, 0.2, 0.8, 0.7, -0.1, -0.1, 1.2};
+    bra.directions.assign(4, 0.0);
+    Basis ket;
+    ket.particles = 3;
+    ket.dim = 2;
+    ket.shapes = 3;
+    ket.widths = {1.0,  0.2, 0.2, 0.8,  0.7,  -0.1,
+                  -0.1, 1.2, 1.4, 0.15, 0.15, 0.6};
+    ket.directions = {1.0, 0.0, 0.2, 0.9, -0.6, 0.4};
+    const SpinIsospinSpace braSpace = spinIsospinSpace(3, 1, 1);
+    const SpinIsospinSpace ketSpace = spinIsospinSpace(3, 1, 1);
+    const CartesianWeight w = solidHarmonicWeight(0);
+    const int d = 2;
+    const int rows = braSpace.dim * bra.shapes;
+    const int cols = ketSpace.dim * ket.shapes;
+    std::vector<double> oneSided((size_t)rows * cols, 0.0);
+    for (int k = 0; k < d; ++k) {
+      double e[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+      e[k] = 1.0;
+      OrbitalQuadraticInsertion ins;
+      ins.first = makeLinearForm(e, 2, d);
+      ins.second = makeLinearForm(e, 2, d);
+      ins.weight = w;
+      const auto part =
+          explicitOrbitalTransition(3, bra, braSpace, ket, ketSpace, ins);
+      for (size_t m = 0; m < part.size(); ++m)
+        oneSided[m] += part[m];
+    }
+    double scale = 0.0;
+    for (double v : oneSided)
+      scale = std::max(scale, std::fabs(v));
+    CHECK(scale > 1e-8);
+    // Explicit double sum.
+    const Geometry geo(3);
+    const auto &jac = geo.jacobiT();
+    const InternalAlgebra alg = internalAlgebra(3);
+    const int nperm = (int)alg.labels.size();
+    const double A = 3.0;
+    std::vector<int> perms;
+    for (const auto &lab : alg.labels)
+      for (int v : lab)
+        perms.push_back(v);
+    std::vector<double> detBra(bra.shapes), detKet(ket.shapes);
+    for (int i = 0; i < bra.shapes; ++i) {
+      double inv[9];
+      detBra[i] = inverseDeterminant(&bra.widths[(size_t)i * 4], d, inv);
+    }
+    for (int i = 0; i < ket.shapes; ++i) {
+      double inv[9];
+      detKet[i] = inverseDeterminant(&ket.widths[(size_t)i * 4], d, inv);
+    }
+    // L=2 unit normalization factors of the ket shapes.
+    const double kPi = 3.14159265358979323846264338327950288;
+    std::vector<double> normK(ket.shapes);
+    for (int i = 0; i < ket.shapes; ++i) {
+      const double *B = &ket.widths[(size_t)i * 4];
+      const double *u = &ket.directions[(size_t)i * 2];
+      double invB[9];
+      inverseDeterminant(B, d, invB);
+      double q = 0.0;
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b)
+          q += 0.5 * u[a] * invB[a * d + b] * u[b];
+      normK[i] = std::sqrt(4.0 * kPi / 15.0) / q;
+    }
+    auto rotation = [&](const std::vector<int> &lab, double *O) {
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double s = 0.0;
+          for (int j = 0; j < 3; ++j)
+            s += jac[(size_t)lab[j] * d + a] * jac[(size_t)j * d + b];
+          O[a * d + b] = s;
+        }
+    };
+    auto rotateWidth = [&](const double *B, const double *O, double *R) {
+      double OB[9] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b)
+          for (int c = 0; c < d; ++c)
+            OB[a * d + b] += O[a * d + c] * B[c * d + b];
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double s = 0.0;
+          for (int c = 0; c < d; ++c)
+            s += OB[a * d + c] * O[b * d + c];
+          R[a * d + b] = s;
+        }
+    };
+    std::vector<double> twoSided((size_t)rows * cols, 0.0);
+    for (int qa = 0; qa < nperm; ++qa) {
+      const std::vector<int> labA(perms.begin() + qa * 3,
+                                  perms.begin() + (qa + 1) * 3);
+      double OA[9];
+      rotation(labA, OA);
+      std::vector<int> invA(3);
+      for (int i = 0; i < 3; ++i)
+        invA[labA[i]] = i;
+      const int signA = permutationSign(labA);
+      for (int qb = 0; qb < nperm; ++qb) {
+        const std::vector<int> labB(perms.begin() + qb * 3,
+                                    perms.begin() + (qb + 1) * 3);
+        double OB[9];
+        rotation(labB, OB);
+        const int signB = permutationSign(labB);
+        std::vector<int> sigma(3);
+        for (int i = 0; i < 3; ++i)
+          sigma[i] = invA[labB[i]];
+        const auto internal =
+            spinIsospinPermutation(braSpace, ketSpace, sigma, false);
+        for (int ka = 0; ka < bra.shapes; ++ka) {
+          double BA[9];
+          rotateWidth(&bra.widths[(size_t)ka * 4], OA, BA);
+          for (int kb = 0; kb < ket.shapes; ++kb) {
+            double BK[9], uK[5] = {};
+            rotateWidth(&ket.widths[(size_t)kb * 4], OB, BK);
+            const double *uk = &ket.directions[(size_t)kb * 2];
+            for (int a = 0; a < d; ++a)
+              for (int b = 0; b < d; ++b)
+                uK[a] += OB[a * d + b] * uk[b];
+            double total[9], C[9];
+            for (int m = 0; m < d * d; ++m)
+              total[m] = BA[m] + BK[m];
+            const double det = inverseDeterminant(total, d, C);
+            double spatial = 0.0;
+            for (int k = 0; k < d; ++k) {
+              double e[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+              e[k] = 1.0;
+              spatial += scalarQuadraticTransition(makeLinearForm(e, 2, d),
+                                                   makeLinearForm(e, 2, d), uK,
+                                                   w.data(), C, d);
+            }
+            const double pref =
+                std::pow(std::pow(2.0, d) * std::sqrt(detBra[ka] * detKet[kb]),
+                         1.5) /
+                (A * A * (A - 1) * (A - 1)) * normK[kb];
+            spatial *= pref / std::pow(det, 1.5);
+            const double coeff = (double)(signA * signB) * spatial;
+            for (int a = 0; a < braSpace.dim; ++a)
+              for (int b = 0; b < ketSpace.dim; ++b)
+                twoSided[(size_t)(braSpace.dim * ka + a) * cols +
+                         (ketSpace.dim * kb + b)] +=
+                    coeff * internal[(size_t)a * ketSpace.dim + b];
+          }
+        }
+      }
+    }
+    std::printf("  L=0<->L=2 quadrupole transition: one-sided vs double "
+                "sum %.3e\n",
+                maxAbsDifference(oneSided, twoSided) / scale);
+    CHECK(maxAbsDifference(oneSided, twoSided) < 1e-10 * scale);
+
+    // Blocks API: normalized rectangular block and reverse adjoint.
+    const MetricMap map0 = explicitSectorMap(3, bra, 1, 1, 1e-8, 0);
+    const MetricMap map2 = explicitSectorMap(3, ket, 1, 1, 1e-8, 2);
+    PrimitiveApply apply = [&](const std::vector<double> &c) {
+      std::vector<double> out(rows, 0.0);
+      for (int r = 0; r < rows; ++r)
+        for (int col = 0; col < cols; ++col)
+          out[r] += oneSided[(size_t)r * cols + col] * c[col];
+      return out;
+    };
+    const BlockMatrix block = blockMatrix(map0, map2, apply);
+    CHECK(block.rows == map0.rank && block.cols == map2.rank);
+    double blockNorm = 0.0;
+    for (double v : block.data)
+      blockNorm += v * v;
+    CHECK(blockNorm > 1e-10);
+    PrimitiveApply applyT = [&](const std::vector<double> &c) {
+      std::vector<double> out(cols, 0.0);
+      for (int r = 0; r < rows; ++r)
+        for (int col = 0; col < cols; ++col)
+          out[col] += oneSided[(size_t)r * cols + col] * c[r];
+      return out;
+    };
+    const BlockMatrix blockT = blockMatrix(map2, map0, applyT);
+    const BlockMatrix transposed = transposeBlock(block);
+    CHECK(blockT.rows == transposed.rows && blockT.cols == transposed.cols);
+    CHECK(maxAbsDifference(blockT.data, transposed.data) <
+          1e-11 * std::max(blockNorm, 1e-30));
+  }
   // Fixture v4 sector metadata and CLI dispatch.
   {
     const std::filesystem::path dir =
@@ -194,6 +577,65 @@ int main() {
     std::getline(in, row);
     CHECK(header.find("energy_mev") != std::string::npos);
     CHECK(row.find("A=3 L=0") != std::string::npos);
+
+    // L=2 sector fixture: nonzero directions required, CLI row label.
+    auto writeFixture = [&](const std::string &name, const std::string &dirs,
+                            const std::string &sectorLine) {
+      std::ofstream out(dir / name);
+      out << "# fewbody-cg basis fixture v4\n"
+          << "system triton\n"
+          << "A 3\n"
+          << "channel 0\n"
+          << "sector " << sectorLine << "\n"
+          << "force spin-local 2.06472 -38.814608 -5.013184\n"
+          << "kernel_force spin-local 2.06472 -38.814608 -5.013184\n"
+          << "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+             "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+             "r2_neutron=-0.1155\n"
+          << "overlap_tolerance 1e-8\n"
+          << "diagonal_floor 0.0\n"
+          << "traps 0.0\n"
+          << "levels 1\n"
+          << "shapes 2\n"
+          << "widths\n"
+          << "1.0 0.2 0.2 0.8\n"
+          << "0.7 -0.1 -0.1 1.2\n"
+          << "directions\n"
+          << dirs;
+    };
+    writeFixture("triton_l2.txt", "1 0\n0.3 0.8\n", "2 3 1 1 1");
+    const Fixture fx2 = readFixture((dir / "triton_l2.txt").string());
+    CHECK(fx2.hasSector && fx2.sector.L == 2 && fx2.sector.twoS == 3 &&
+          fx2.sector.twoJ == 1 && fx2.sector.twoT == 1 &&
+          fx2.sector.parity == 1);
+    const std::filesystem::path csv2 = dir / "out_l2.csv";
+    const std::string command2 =
+        std::string("\"") + GAUSSCODE_BINARY + "\" triton --basis \"" +
+        (dir / "triton_l2.txt").string() + "\" --csv \"" + csv2.string() +
+        "\" > /dev/null 2>&1";
+    CHECK(std::system(command2.c_str()) == 0);
+    std::ifstream in2(csv2);
+    std::string header2, row2;
+    std::getline(in2, header2);
+    std::getline(in2, row2);
+    CHECK(row2.find("A=3 L=2") != std::string::npos);
+    CHECK(row2.find("nan") == std::string::npos);
+    writeFixture("triton_l2_zero.txt", "0 0\n0 0\n", "2 3 1 1 1");
+    bool threw = false;
+    try {
+      readFixture((dir / "triton_l2_zero.txt").string());
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    writeFixture("triton_l2_parity.txt", "1 0\n0.3 0.8\n", "2 3 1 1 -1");
+    threw = false;
+    try {
+      readFixture((dir / "triton_l2_parity.txt").string());
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
     std::filesystem::remove_all(dir);
   }
   return gausscode_test::finish("TestExplicitSector");

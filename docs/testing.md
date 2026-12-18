@@ -104,12 +104,27 @@ CTest targets:
   dimensions for A=2..4, pair-projector decomposition/idempotence, signed
   permutation matrices and the antisymmetric A=3,4 pair-weight check
   (3P0 pair weight vanishes for a symmetric spatial L=0 state).
-- `TestExplicitSector` — P4b-3 explicit A=3,4 L=0 spin-isospin sector
-  matrices in arbitrary S,T bases, energies and point-proton radii match
-  the spin-local triton/alpha solvers at 1e-8, cross-sector spin-isospin
-  blocks agree with stored projectors/permutations and vanish between
-  different total S sectors, and fixture v4 `sector` metadata plus CLI
-  `--sector` dispatch run the triton explicit sector.
+- `TestExplicitSector` — P4b-3 explicit A=3,4 spin-isospin sector
+  matrices: the L=0 energies and point-proton radii match the spin-local
+  triton/alpha solvers at 1e-8; L=2 energies are J-independent, reduce to
+  the central force at S=3/2 and are SU(4)-degenerate with V_sigma=0;
+  Pauli-null and antisymmetrized L=2 ranks match the Sym^2 spatial
+  decomposition (triton 2/1/1/0, alpha 2/1/1/1/1/2 and 0 for the
+  [211]-only sectors), the symmetric sum_k Y_20(x_k) is null for the
+  alpha S=2 and triton S=3/2 spaces; cross-sector spin-isospin blocks
+  agree with stored projectors/permutations and vanish between different
+  total S sectors; the rectangular L=0<->L=2 quadrupole transition
+  matches the explicit 6x6 permutation double sum (1e-15) via the Blocks
+  API with unequal basis sizes and reverse adjoint; fixture v4 `sector`
+  metadata, nonzero-direction validation and CLI `--sector` dispatch run
+  the triton L=0 and L=2 explicit sectors.
+- `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
+  harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
+  covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)
+  reduction 9ab+6c^2, an independent product Gauss-Hermite quadrature
+  check (d=2) of overlap/kinetic/rho/transition, the transition kernel
+  tracelessness and 2 w_ab (Cu)_k (Cu)_l factorization, and the
+  pair-local shifted inverse/determinant ratio.
 - `TestDWave` — P4b-2 A=2 radial orbital Gaussians: analytic
   overlap/kinetic/trap moments against quadrature, S-wave consistency
   with the P4a deuteron solver, manufactured 3S1-3D1 mixing and symmetry,
@@ -281,7 +296,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 19 tests with fdv2: + TestAngular, TestBlocks, TestDWave, TestExplicitSector, TestSector, TestMomentum, TestNNProducer) | ~43 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, explicit-sector <0.1 s, dwave ~0.3 s, momentum ~2 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 20 tests with fdv2: + TestAngular, TestBlocks, TestDWave, TestExplicitSector, TestOrbital, TestSector, TestMomentum, TestNNProducer) | ~45 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, explicit-sector/orbital <0.1 s, dwave ~0.3 s, momentum ~2 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

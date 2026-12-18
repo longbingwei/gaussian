@@ -97,8 +97,9 @@ additional
 linear polynomial. Here \(L\) and \(M\) are the total orbital angular
 momentum of the intrinsic motion and its projection on the \(z\)
 axis, and \(\pi\) is the parity. The primitives used in this note are
-scalar (\(L=0\), even parity) or carry one linear factor (\(L=1\),
-odd parity). The
+scalar (\(L=0\), even parity), carry one linear factor (\(L=1\),
+odd parity), or carry a quadratic global-vector factor (\(L=2\),
+even parity; Sec.~\ref{sec:quadratic-orbital}). The
 width matrices of the Gaussians are nonlinear parameters: they are
 chosen before the calculation, while the linear coefficients follow
 from the generalized eigenvalue problem, so every matrix element is a
@@ -442,6 +443,84 @@ uses the optional \(3P0\) block with \(l=1\); the \(^{1}S_{0}\) channel
 uses the \(1S0\) block with \(l=0\). A symmetric spatial \(L=0\) state
 of A=3,4 has antisymmetric pair spin-isospin and therefore zero
 \(^{3}P_{0}\) (\(s=t=1\)) pair weight.
+
+\subsection{Quadratic global-vector primitives (L=2)}
+\label{sec:quadratic-orbital}
+
+For the \(L=2\) response sectors of the triton and alpha
+(Sec.~\ref{sec:ope-contacts}), each shape carries a global vector \(u\)
+in Jacobi-index space and a quadratic prefactor
+\begin{equation}
+ g_{B,u,w}(X)=Q_{u,w}(X)\,G_B(X),\qquad
+ Q_{u,w}(X)=\sum_{kl}\sum_{ab}u_k u_l w_{ab}X_{ka}X_{lb},
+ \label{eq:quadratic-primitive}
+\end{equation}
+with a symmetric Cartesian weight \(w\). The \(M=0\) solid harmonic is
+\(w=\sqrt{5/16\pi}\,\mathrm{diag}(-1,-1,2)\), giving
+\(\mathcal Y_{20}(u^TX)=\sqrt{5/16\pi}(2[u^TX]_z^2-|u^TX|^2)\); the five
+real orthonormal weights (including \(xz\), \(yz\), \(x^2-y^2\),
+\(2xy\)) span the \(L=2\) irrep, and \(w=I\) gives the scalar
+\(\rho_u^2=\sum_\alpha(u\cdot X_\alpha)^2\) insertion. A permutation
+acts through Eq.~\eqref{eq:permutation-action} with
+\(B\mapsto O_\pi BO_\pi^T\), \(u\mapsto O_\pi u\), and \(w\) unchanged.
+With \(M=B'+B\) (plus \(\kappa nn^T\) for a pair-local factor),
+\(C=M^{-1}\) and \(N(M)=(2\pi)^{3d/2}\det(M)^{-3/2}\), the Gaussian
+average of a product of linear forms \(L_r(X)=a_r\cdot X_{\alpha_r}\)
+is given by Wick pairing,
+\begin{equation}
+ \big\langle L_1\cdots L_{2m}\big\rangle_C
+ =\sum_{\text{pairings}}\prod
+ \delta_{\alpha_r\alpha_s}\,a_r^TCa_s ,
+ \label{eq:wick-moment}
+\end{equation}
+and vanishes for odd \(2m\); the pair-local factor replaces \(C\) by
+\(C'=C-\kappa Cnn^TC/(1+\kappa n^TCn)\) and multiplies by
+\((1+\kappa n^TCn)^{-3/2}\) as in Eq.~\eqref{eq:local-pair}. With
+\(\partial_\mu(QG_B)=(\partial_\mu Q-Q(BX)_\mu)G_B\) and integration
+by parts, the operator factors are
+\begin{align}
+ \frac{N}{N(M)}&=\langle Q'Q\rangle_C,\qquad
+ \frac{\rho^2}{N(M)}=\sum_\mu\langle Q'QX_\mu^2\rangle_C,\notag\\
+ \frac{T}{KN(M)}&=\frac12\sum_\mu\big\langle
+ (\partial_\mu Q'-Q'(B'X)_\mu)(\partial_\mu Q-Q(BX)_\mu)
+ \big\rangle_C,
+ \label{eq:quadratic-ops}
+\end{align}
+where \(\mu=(k,\alpha)\) and each factor expands into at most three
+linear forms (six Wick slots). The unit norm of
+Eq.~\eqref{eq:primitive-norm} gains \(\sqrt{4\pi/15}/q\) per side with
+\(q=u^T(2B)^{-1}u\), since \(\langle\mathcal Y_{20}^2\rangle_C=15q^2/(4\pi)\).
+For equal isotropic width \(B=I/\sigma^2\) the primitive is a
+harmonic-oscillator eigenstate, giving the exact checks
+\(\langle T/K\rangle/\langle1\rangle=(1+3d/4)/\sigma^2\) and
+\(\langle\rho^2\rangle/\langle1\rangle=\sigma^2(2+3d/2)\). The LO
+spin-local Hamiltonian is a sum of products of orbital and spin scalars,
+so its matrices are independent of the total \(J\); the sector \(J\)
+only validates the coupling.
+
+For the rectangular \(L=0\leftrightarrow L=2\) blocks between explicit
+sectors (plan Sec.~2) the primitive transition kernel inserts two linear
+forms and the pair-local Gaussian,
+\begin{equation}
+ K^{(2)}_{ab}=\Big\langle L_1L_2\,e^{-\frac{\kappa}{2}(n^TX)^2}
+ \Big|\,g_{B_b,u_b,w}\Big\rangle
+ \label{eq:quadratic-cross}
+\end{equation}
+against the scalar primitive. The antisymmetrized block is the signed
+permutation sum
+\begin{equation*}
+ \frac{1}{A!}\sum_\pi\operatorname{sgn}(\pi)\,
+ K^{(2)}_{ab}(\pi)\otimes P_\pi ;
+\end{equation*}
+the one-sided relative sum equals the explicit \(A!\times A!\) double sum
+when the insertion belongs to a permutation-invariant total operator
+(for example a sum over pairs or Jacobi axes). For traceless \(w\) the
+scalar and quadratic primitives are orthogonal
+(\(\langle Q\rangle_C\propto\tr w=0\)), and
+\(K^{(2)}\) factorizes as \(2w_{\alpha\beta}(Cu)_k(Cu)_l\) for
+\(L_1L_2=(e_kX_\alpha)(e_lX_\beta)\). The single-vector \(M=0\) basis
+is complete for the \(L=2\) response matrices of the LO force; the full
+spin-angular recoupling with tensor spin operators is deferred to P5.
 
 \section{Building the scalar SU(4) alpha basis}
 \label{sec:alpha-basis}
@@ -886,12 +965,14 @@ for tensor transitions, an enlarged orbital basis. Schematically,
  \label{eq:ope-global-vector}
 \end{equation}
 with suitable spin-isospin couplings and additional global vectors where
-needed for completeness. The existing scalar and linear spatial kernels
-are a starting point, but do not by themselves implement the full
-spin-angular recoupling or a general $L=2$ basis. For a $J=0$ alpha
-reference with $L=S=0$, a tensor insertion connects to $L=S=2$ states.
-The pair angular momentum in a many-body configuration need not equal
-its total orbital angular momentum.
+needed for completeness. The quadratic global-vector primitives and
+rectangular transition kernels of Sec.~\ref{sec:quadratic-orbital}
+provide the single-vector $L=2$ orbital basis for the triton and alpha
+response channels (P4b); the full $J$-coupled multi-$M_L$ combination
+and the spin rank-2 transition operators are added with the P5 sources.
+For a $J=0$ alpha reference with $L=S=0$, a tensor insertion connects to
+$L=S=2$ states. The pair angular momentum in a many-body configuration
+need not equal its total orbital angular momentum.
 
 For a normalized nondegenerate reference state of $H_0$, define
 $Q=1-|0\rangle\langle0|$ and
@@ -1251,6 +1332,14 @@ output holds the overlap and matrix elements of \(T/K\), \(V/g\) and
 its own \path{solver.py} and \path{backend.py} over the same kernel
 source.
 
+\paragraph{Orbital and spin-isospin sectors.}
+\path{cpp/src/Orbital.cpp} evaluates the Wick moments of
+Eqs.~\eqref{eq:wick-moment}--\eqref{eq:quadratic-cross} and
+\path{cpp/src/ExplicitSpin.cpp} assembles the explicit $A=3,4$ sector
+matrices (L=0 and L=2), the signed permutation sum and the rectangular
+$L=0\leftrightarrow L=2$ transition kernel; \path{cpp/src/Sector.cpp}
+builds the explicit spin-isospin bases.
+
 \paragraph{Internal operators and the Ritz transform.}
 \path{cpp/src/SpinLocal.cpp} and \path{cpp/src/Internal.cpp} implement
 the \(X/R\) integrals, the signed permutations and the triton
@@ -1334,6 +1423,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:nn2b-adapter} & \path{cpp/tools/ExportNN.cpp}, \path{cpp/inc/gausscode/Momentum.h} \path{NNTable} \\
  \texttt{eq:radial-orbital} & \path{cpp/src/DWave.cpp} \path{radialOrbitalNorm}, \path{radialTrap} \\
  \texttt{eq:radial-block} & \path{cpp/src/DWave.cpp} \path{pairOrbitalOperators} \\
+ \texttt{eq:quadratic-primitive}, \texttt{eq:wick-moment}, \texttt{eq:quadratic-ops}, \texttt{eq:quadratic-cross} & \path{cpp/src/Orbital.cpp}, \path{cpp/src/ExplicitSpin.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1359,6 +1449,9 @@ cites the same labels: \path{cpp/src/Kernel.cpp} and
 \texttt{eq:spectral-kernel}, \texttt{eq:spectral-angular} and
 \texttt{eq:nn2b-adapter}, \path{cpp/src/DWave.cpp} for
 \texttt{eq:radial-orbital} and \texttt{eq:radial-block},
+\path{cpp/src/Orbital.cpp} and \path{cpp/src/ExplicitSpin.cpp} for
+\texttt{eq:quadratic-primitive}, \texttt{eq:wick-moment},
+\texttt{eq:quadratic-ops} and \texttt{eq:quadratic-cross},
 \path{cpp/src/Projector.cpp} and
 \path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
 \texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and

@@ -35,6 +35,7 @@ void usage(std::ostream &os) {
         "                 [--omega0 MW ...] [--levels N] [--channel S|P|both]\n"
         "                 [--overlap-tolerance T] [--sector "
         "L,twoS,twoJ,twoT,parity] [--term b,kappa,g[,order]]...\n"
+        "                 explicit sector: A=3,4 spin-local, L=0 or L=2\n"
         "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"

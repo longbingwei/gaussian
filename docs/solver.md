@@ -148,7 +148,8 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
 | `inc/gausscode/MultiForce.h`, `src/MultiForce.cpp` | many-body separable projector slots and contraction |
 | `inc/gausscode/Momentum.h`, `src/Momentum.cpp` | spectral kernel, grids/Bessel, NN table I/O/contractions |
 | `inc/gausscode/DWave.h`, `src/DWave.cpp` | A=2 radial orbital Gaussians, D/P-wave NN blocks, two-channel solve |
-| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0 S,T sector matrices and cross-sector spin-isospin blocks |
+| `inc/gausscode/Orbital.h`, `src/Orbital.cpp` | L=2 quadratic global-vector Wick moments: overlap/kinetic/rho/pair and transition kernels |
+| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, spin-isospin blocks, rectangular L=0<->L=2 transition |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
@@ -216,7 +217,7 @@ theory note; the native solver replays their frozen arrays.
 | Many-body projectors | `Projector.*`, `MultiForce.*` | `TestProjector` |
 | Momentum NN adapter / tables | `Momentum.*`, `SpinLocal.*`, `Solver.*` | `TestMomentum`, `TestNNProducer`, `TestCli` |
 | A=2 D/P-wave radial orbitals | `DWave.*` | `TestDWave` |
-| Explicit A=3,4 S,T sectors / cross spin-isospin blocks | `ExplicitSpin.*`, `Sector.*` | `TestExplicitSector` |
+| Explicit A=3,4 S,T sectors (L=0/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
 
@@ -237,13 +238,18 @@ protocol and test-by-test coverage are in `testing.md`.
   dense/Lanczos parity, Lanczos residuals/restarts/fallback.
 - P3: many-body Gaussian projectors b=2..4, reduced overlap against
   independent J_* integration, PSD, two-sided sums.
-- P4b-3 (partial): explicit A=3,4 L=0 spin-isospin sector matrices for
-  arbitrary S,T in `ExplicitSpin.h/.cpp` (matched to the legacy spin-local
-  triton/alpha energies and point-proton radii), cross-sector spin-isospin
-  blocks, optional fixture schema v4 `sector` metadata and CLI
-  `--sector L,twoS,twoJ,twoT,parity` dispatch (`TestExplicitSector`).
-  Explicit L=2 orbital sectors for triton/alpha and cross-basis orbital
-  transitions remain to be completed.
+- P4b-3: explicit A=3,4 spin-isospin sector matrices for arbitrary S,T
+  and L=0 or L=2 in `ExplicitSpin.h/.cpp`; the L=0 matrices match the
+  legacy spin-local triton/alpha energies and point-proton radii, the
+  L=2 sectors use the quadratic global-vector primitives of
+  `Orbital.h/.cpp` (Wick moments, [eq:quadratic-primitive],
+  [eq:wick-moment], [eq:quadratic-ops]) and the rectangular
+  L=0<->L=2 transition kernel ([eq:quadratic-cross]); cross-sector
+  spin-isospin blocks, optional fixture schema v4 `sector` metadata and
+  CLI `--sector L,twoS,twoJ,twoT,parity` dispatch (`TestOrbital`,
+  `TestExplicitSector`). The LO spin-local matrices are J-independent
+  (product of orbital and spin scalars); the full multi-M_L J-coupled
+  basis and tensor spin blocks are deferred to P5.
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained
@@ -253,7 +259,6 @@ protocol and test-by-test coverage are in `testing.md`.
   ([eq:radial-orbital], [eq:radial-block]); 3S1-3D1 mixing, committed
   mmwly_600 N2LO D blocks, and the 3P0 control (`TestDWave`, including
   the symmetric A=3,4 3P0 pair-weight vanishing check in `TestSector`).
-  Explicit A=3,4 sector solves and fixture/CLI wiring are next (P4b-3).
 - P4a: manufactured separable/local Gaussian tables reproduce the
   position-space pair kernels to 1e-15 (A=2, A=3 with spectators);
   scalar l-cutoff (l≤4 2e-9, l≤8 1e-14) and grid refinement (n=16→48

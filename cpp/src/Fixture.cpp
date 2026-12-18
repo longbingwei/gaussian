@@ -358,6 +358,20 @@ Fixture readFixture(const std::string &path) {
   // Enforce the schema contract after all sections were seen.
   if (!havePhysConst)
     throw std::runtime_error("missing physconst line (schema v3): " + path);
+  // Explicit sectors with orbital angular momentum need nonzero global
+  // vectors in the directions block (L=2 quadratic primitives).
+  if (fx.hasSector && fx.sector.L > 0) {
+    for (int i = 0; i < fx.shapes; ++i) {
+      double norm2 = 0.0;
+      for (int a = 0; a < fx.dim; ++a) {
+        const double v = fx.basis.directions[(size_t)i * fx.dim + a];
+        norm2 += v * v;
+      }
+      if (!(norm2 > 0.0))
+        throw std::runtime_error(
+            "sector L>0 requires nonzero directions (global vectors): " + path);
+    }
+  }
   if (!haveSystem || !haveForce || !haveKernelForce || fx.particles < 2 ||
       fx.shapes < 1 || !haveWidths || !haveDirections)
     throw std::runtime_error("incomplete fixture: " + path);
