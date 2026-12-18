@@ -1,7 +1,8 @@
-// Perturbation-theory core: retained-space second-order energies, the
-// independent response-space reduction and finite-difference checks
-// (CG_FewBody [eq:cg-perturbation], [eq:response-reduction],
-// [eq:response-solve], [eq:pt-finite-difference]).
+// Perturbation-theory core: retained-space second-order energies
+// ([eq:pt-expansion], [eq:pt-spectral]), the independent response-space
+// reduction ([eq:response-reduction], [eq:response-solve],
+// [eq:pt-hylleraas]) and finite-difference checks
+// ([eq:cg-perturbation], [eq:pt-finite-difference]).
 #include "gausscode/Perturbation.h"
 
 #include <algorithm>
@@ -200,10 +201,10 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
   if (std::fabs(refNorm2 - 1.0) > 1e-8)
     throw std::invalid_argument("perturbation: reference is not normalized");
   for (const PerturbationSource &src : sources) {
-    if ((int)src.vector.size() != dim)
+    if ((int)src.values.size() != dim)
       throw std::invalid_argument(
           "perturbation: source size does not match the retained space");
-    requireFinite(src.vector, "source");
+    requireFinite(src.values, "source");
   }
 
   PerturbationResult out;
@@ -233,10 +234,10 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
   out.e1Split.assign((size_t)nsrc, 0.0);
   for (int k = 0; k < nsrc; ++k) {
     out.sourceNames.push_back(sources[(size_t)k].name);
-    out.e1Split[(size_t)k] = dot(reference, sources[(size_t)k].vector);
+    out.e1Split[(size_t)k] = dot(reference, sources[(size_t)k].values);
     out.e1 += out.e1Split[(size_t)k];
     for (int i = 0; i < dim; ++i)
-      v[(size_t)i] += sources[(size_t)k].vector[(size_t)i];
+      v[(size_t)i] += sources[(size_t)k].values[(size_t)i];
   }
   std::vector<double> qv((size_t)dim, 0.0);
   for (int i = 0; i < dim; ++i)
@@ -255,6 +256,24 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
   out.psi1.assign((size_t)dim, 0.0);
   out.sourceSplit.assign((size_t)nsrc * (size_t)nsrc, 0.0);
   if (m > 0) {
+    // Normalize each response column to unit norm before the reduction: E2
+    // is invariant under rescaling a response ket, but the dependent-
+    // direction test and canonicalize's diagonal floor are not. The
+    // coefficients are rescaled back to the input columns before returning.
+    std::vector<double> colNorm((size_t)m, 0.0);
+    std::vector<double> nr = response;
+    for (int j = 0; j < m; ++j) {
+      double s = 0.0;
+      for (int i = 0; i < dim; ++i)
+        s += response[(size_t)i * m + (size_t)j] *
+             response[(size_t)i * m + (size_t)j];
+      colNorm[(size_t)j] = std::sqrt(s);
+      if (colNorm[(size_t)j] > 0.0) {
+        const double inv = 1.0 / colNorm[(size_t)j];
+        for (int i = 0; i < dim; ++i)
+          nr[(size_t)i * m + (size_t)j] *= inv;
+      }
+    }
     std::vector<double> d((size_t)m, 0.0), r((size_t)m, 0.0);
     std::vector<std::vector<double>> wk((size_t)nsrc,
                                         std::vector<double>((size_t)m, 0.0));
@@ -262,7 +281,7 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
     for (int j = 0; j < m; ++j) {
       double dj = 0.0, rj = 0.0;
       for (int i = 0; i < dim; ++i) {
-        const double rij = response[(size_t)i * m + (size_t)j];
+        const double rij = nr[(size_t)i * m + (size_t)j];
         dj += rij * reference[(size_t)i];
         rj += rij * residual[(size_t)i];
       }
@@ -271,15 +290,14 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
       for (int k = 0; k < nsrc; ++k) {
         double s = 0.0;
         for (int i = 0; i < dim; ++i)
-          s += response[(size_t)i * m + (size_t)j] *
-               sources[(size_t)k].vector[(size_t)i];
+          s += nr[(size_t)i * m + (size_t)j] *
+               sources[(size_t)k].values[(size_t)i];
         wk[(size_t)k][(size_t)j] = s;
       }
       for (int b = j; b < m; ++b) {
         double s = 0.0;
         for (int i = 0; i < dim; ++i)
-          s += response[(size_t)i * m + (size_t)j] *
-               response[(size_t)i * m + (size_t)b];
+          s += nr[(size_t)i * m + (size_t)j] * nr[(size_t)i * m + (size_t)b];
         rr[(size_t)j * m + (size_t)b] = s;
         rr[(size_t)b * m + (size_t)j] = s;
       }
@@ -305,8 +323,8 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
         for (int j = 0; j < m; ++j) {
           double s = 0.0;
           for (int k = 0; k < dim; ++k)
-            s += h0[(size_t)i * dim + (size_t)k] *
-                 response[(size_t)k * m + (size_t)j];
+            s +=
+                h0[(size_t)i * dim + (size_t)k] * nr[(size_t)k * m + (size_t)j];
           h0r[(size_t)i * m + (size_t)j] = s;
         }
       std::vector<double> aq((size_t)m * m, 0.0);
@@ -314,8 +332,7 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
         for (int b = 0; b < m; ++b) {
           double s = 0.0;
           for (int i = 0; i < dim; ++i)
-            s += response[(size_t)i * m + (size_t)a] *
-                 h0r[(size_t)i * m + (size_t)b];
+            s += nr[(size_t)i * m + (size_t)a] * h0r[(size_t)i * m + (size_t)b];
           const double val = s - out.e0 * rr[(size_t)a * m + (size_t)b] -
                              r[(size_t)a] * d[(size_t)b] -
                              d[(size_t)a] * r[(size_t)b];
@@ -420,12 +437,14 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
           acc += cqMap[(size_t)a * mr + i] * y[(size_t)i];
         x[(size_t)a] = acc;
       }
-      out.coefficients = x;
+      for (int j = 0; j < m; ++j)
+        out.coefficients[(size_t)j] =
+            colNorm[(size_t)j] > 0.0 ? x[(size_t)j] / colNorm[(size_t)j] : 0.0;
       out.referenceSubtraction = dot(d, x);
       for (int i = 0; i < dim; ++i) {
         double acc = 0.0;
         for (int j = 0; j < m; ++j)
-          acc += response[(size_t)i * m + (size_t)j] * x[(size_t)j];
+          acc += nr[(size_t)i * m + (size_t)j] * x[(size_t)j];
         out.psi1[(size_t)i] =
             acc - reference[(size_t)i] * out.referenceSubtraction;
       }
@@ -527,7 +546,20 @@ PerturbationResult perturbSecondOrderGeneralized(
   const int mr = (int)response.size();
   std::vector<double> resp((size_t)rank * (size_t)mr, 0.0);
   for (int j = 0; j < mr; ++j) {
-    const std::vector<double> z = toRetained(response[(size_t)j]);
+    const std::vector<double> &r = response[(size_t)j];
+    double rn2 = 0.0;
+    for (int i = 0; i < n; ++i) {
+      double acc = 0.0;
+      for (int k = 0; k < n; ++k)
+        acc += overlap[(size_t)i * n + k] * r[(size_t)k];
+      rn2 += r[(size_t)i] * acc;
+    }
+    const std::vector<double> z = toRetained(r);
+    const double zn2 = dot(z, z);
+    if (rn2 > 0.0 && std::fabs(zn2 - rn2) > 1e-8 * rn2)
+      throw std::invalid_argument(
+          "perturbation: response ket has a component outside the retained "
+          "overlap range");
     for (int a = 0; a < rank; ++a)
       resp[(size_t)a * mr + (size_t)j] = z[(size_t)a];
   }
@@ -583,13 +615,13 @@ double lowestPerturbedEnergy(const std::vector<double> &h0, int dim,
 
   std::vector<double> v((size_t)dim, 0.0);
   for (const PerturbationSource &src : sources) {
-    if ((int)src.vector.size() != dim)
+    if ((int)src.values.size() != dim)
       throw std::invalid_argument(
           "lowestPerturbedEnergy: source size does not match the retained "
           "space");
-    requireFinite(src.vector, "source");
+    requireFinite(src.values, "source");
     for (int i = 0; i < dim; ++i)
-      v[(size_t)i] += src.vector[(size_t)i];
+      v[(size_t)i] += src.values[(size_t)i];
   }
   const double e1 = dot(reference, v);
   const double e2d = directW2.value_or(0.0);
@@ -597,7 +629,9 @@ double lowestPerturbedEnergy(const std::vector<double> &h0, int dim,
   // H(lambda) = H0 + lambda (|0><v| + |v><0| - E1 |0><0|)
   //             + lambda^2 E2d |0><0|; the O(lambda) reference column
   // carries the full v = W1|0>, the diagonal removes the double-counted
-  // E1 and the O(lambda^2) term is the direct W2 expectation.
+  // E1 and the O(lambda^2) term is the direct W2 expectation. Every W1
+  // element not coupling the reference enters the retained energy only at
+  // O(lambda^3) or higher.
   std::vector<double> h = h0;
   for (int i = 0; i < dim; ++i)
     for (int j = 0; j < dim; ++j)

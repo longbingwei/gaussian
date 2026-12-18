@@ -1205,17 +1205,59 @@ $W=V_\pi+V_{\rm ct}^{(2)}$,
  E^{(2)}=\langle0|WR_0W|0\rangle.
  \label{eq:cg-perturbation}
 \end{equation}
-In a finite, nonorthogonal CG basis, remove dependent overlap eigenvectors,
-transform to an orthonormal representation, project out the reference,
-and solve $(H_0-E_0)|\psi^{(1)}\rangle=-QW|0\rangle$ in the
-response space. Then $E^{(2)}=\langle0|W|\psi^{(1)}\rangle$.
-The response basis must include the allowed spin and orbital channels,
-including tensor-induced components. For an $L=0$ reference, the tensor
-energy starts at second order. For $W_T=V_{\pi,T}+V_{SD}$, retain the
-$\pi\pi$, interference and $SD\,SD$ contributions separately.
+Organize the perturbation order by order as
+\(H(\lambda)=H_0+\lambda W_1+\lambda^2W_2\), where \(H_0\) contains the
+iterated LO force and the retained trap. In intermediate normalization
+the eigenpair of \(H(\lambda)\) continuous with \((E_0,|0\rangle)\) is
+expanded as
+\begin{equation}
+ E(\lambda)=E_0+\lambda E_1+\lambda^2E_2+\cdots,\qquad
+ |\psi(\lambda)\rangle=
+ \frac{|0\rangle+\lambda|\psi_1\rangle+\lambda^2|\psi_2\rangle+\cdots}
+ {\sqrt{\langle\psi(\lambda)|\psi(\lambda)\rangle}},\qquad
+ \langle0|\psi_k\rangle=0 .
+\end{equation}
+Matching powers of \(\lambda\) in
+\((H(\lambda)-E(\lambda))|\psi(\lambda)\rangle=0\) gives
+\begin{equation}
+ (H_0-E_0)|\psi_k\rangle
+ =-\sum_{j=1}^{k}(W_j-E_j)|\psi_{k-j}\rangle,\qquad
+ E_k=\sum_{j=1}^{k}\langle0|W_j|\psi_{k-j}\rangle,\qquad
+ |\psi_0\rangle=|0\rangle .
+ \label{eq:pt-expansion}
+\end{equation}
+The first two orders are
+\(E_1=\langle0|W_1|0\rangle\),
+\(Q(H_0-E_0)Q|\psi_1\rangle=-QW_1|0\rangle\) and
+\(E_2=\langle0|W_2|0\rangle+\langle0|W_1|\psi_1\rangle\); the
+implementation evaluates \(k\le2\) only, so \(\psi_2\) and \(E_3\) are
+not formed. An observable \(O(\lambda)=O_0+\lambda O_1\) has the
+first-order correction
+\(\delta O=\langle0|O_1|0\rangle+2\operatorname{Re}\langle0|O_0|\psi_1\rangle\).
 
-For a perturbation \(H(\lambda)=H_0+\lambda W_1+\lambda^2W_2\), collect
-the proposed response kets as the columns of \(R\) and set
+The first-order equation is the inhomogeneous reduced-resolvent problem;
+with \(R_0\) of Eq.~\eqref{eq:cg-perturbation},
+\begin{equation}
+ |\psi_1\rangle=R_0W_1|0\rangle
+ =\sum_{n\neq0}\frac{|n\rangle\langle n|W_1|0\rangle}{E_0-E_n},\qquad
+ E_{2,\rm iter}=\langle0|W_1|\psi_1\rangle
+ =\sum_{n\neq0}\frac{|\langle n|W_1|0\rangle|^2}{E_0-E_n},
+ \label{eq:pt-spectral}
+\end{equation}
+where the sum runs over every retained eigenstate of \(H_0\) except the
+reference, in all allowed channels. For a gapped ground state
+\(E_0<E_n\) the iterated term is nonpositive; the direct term
+\(\langle0|W_2|0\rangle\) carries the sign of \(W_2\).
+
+In a finite, nonorthogonal CG basis, remove dependent overlap
+eigenvectors and transform to an orthonormal representation. The
+response basis must include the allowed spin and orbital channels,
+including tensor-induced components. For an \(L=0\) reference, the tensor
+energy starts at second order. For \(W_T=V_{\pi,T}+V_{SD}\), retain the
+\(\pi\pi\), interference and \(SD\,SD\) contributions separately.
+
+In the retained orthonormal space, collect the proposed response kets as
+the columns of \(R\) and set
 \begin{equation}
 \begin{aligned}
  d&=R^\dagger|0\rangle, & w&=R^\dagger W_1|0\rangle, &
@@ -1234,17 +1276,37 @@ Remove the dependent directions of \(N_Q\) and let \(C_Q\) satisfy
  \label{eq:response-solve}
 \end{equation}
 with \(E^{(2)}=\langle0|W_2|0\rangle+E^{(2)}_{\rm iter}\) (without \(W_2\)
-the result is the iteration of \(W_1\) only). A vanishing source
-\(QW_1|0\rangle\) is an exact symmetry zero, whereas a nonzero source with
-no captured weight signals an insufficient response space. Check the
-reference residual \(r\) against the enlarged space before assigning
-corrections. With \(E(h)\) the lowest retained eigenvalue of \(H(h)\), the
+the result is the iteration of \(W_1\) only). In a finite response basis
+the solve is a Galerkin problem: with \(|\psi_1\rangle=QRx\),
+\begin{equation}
+ E_{2,\rm iter}=s^\dagger x=\min_x F[x],\qquad
+ F[x]=x^\dagger A_Qx+2\operatorname{Re}(x^\dagger s).
+ \label{eq:pt-hylleraas}
+\end{equation}
+For a gapped ground state \(A_Q\) is positive on the response space,
+\(F\le0\), and enlarging the response space can only lower the estimate;
+a truncated response space therefore gives a variational bound on the
+magnitude of the iterated term, exact when \(\psi_1\) lies in the response
+space. This holds only for a stationary reference: check the residual
+\(\|(H_0-E_0)|0\rangle\|\) in the enlarged space (with response
+projection \(r\)) before assigning corrections, and re-solve \(H_0\) in
+the union of the reference and response spaces if it is nonzero. A
+vanishing source \(QW_1|0\rangle\) is an exact symmetry zero, whereas a
+nonzero source with no captured weight signals an insufficient response
+space. With \(E(h)\) the lowest retained eigenvalue of \(H(h)\), the
 first- and second-order coefficients follow from central differences,
 \begin{equation}
  E^{(1)}(h)=\frac{E(h)-E(-h)}{2h},\qquad
  E^{(2)}(h)=\frac{E(h)+E(-h)-2E(0)}{2h^2}.
  \label{eq:pt-finite-difference}
 \end{equation}
+
+The split of the force into \(H_0\), \(W_1\) and \(W_2\) is the operator
+inventory of the calculation and is fixed before the solve; the response
+equations do not depend on it. Iterating a first-order perturbation twice
+accounts only for the \(\mathrm{NLO}\times\mathrm{NLO}\) part of the
+second order, so a complete order requires every operator and
+counterterm assigned to it, with the second-order operators in \(W_2\).
 
 Implementation gates should include channel isolation and Hermiticity in
 $A=2$, deuteron $S$--$D$ mixing and comparison of PT energies with direct
@@ -1683,7 +1745,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:sector-momentum}, \texttt{eq:singlet-pair-weights} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
  \texttt{eq:pair-tensor} & \path{cpp/src/Sector.cpp}, \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/tests/TestSpinTensor.cpp} \\
  \texttt{eq:tensor-transition}, \texttt{eq:tensor-source} & \path{cpp/src/ExplicitTensor.cpp}, \path{cpp/tests/TestExplicitTensor.cpp} \\
- \texttt{eq:cg-perturbation}, \texttt{eq:response-reduction}, \texttt{eq:response-solve}, \texttt{eq:pt-finite-difference} & \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
+ \texttt{eq:cg-perturbation}, \texttt{eq:pt-expansion}, \texttt{eq:pt-spectral}, \texttt{eq:response-reduction}, \texttt{eq:response-solve}, \texttt{eq:pt-hylleraas}, \texttt{eq:pt-finite-difference} & \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}
@@ -1728,8 +1790,10 @@ for \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts},
 \texttt{eq:tensor-transition} and \texttt{eq:tensor-source},
 \path{cpp/src/Perturbation.cpp} and
 \path{cpp/tests/TestPerturbation.cpp} for
-\texttt{eq:cg-perturbation}, \texttt{eq:response-reduction},
-\texttt{eq:response-solve} and \texttt{eq:pt-finite-difference},
+\texttt{eq:cg-perturbation}, \texttt{eq:pt-expansion},
+\texttt{eq:pt-spectral}, \texttt{eq:response-reduction},
+\texttt{eq:response-solve}, \texttt{eq:pt-hylleraas} and
+\texttt{eq:pt-finite-difference},
 \path{cpp/src/Projector.cpp} and
 \path{cpp/src/MultiForce.cpp} for \texttt{eq:multi-sep-force},
 \texttt{eq:multi-project}, \texttt{eq:multi-project-linear} and

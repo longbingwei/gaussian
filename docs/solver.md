@@ -267,8 +267,8 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 
 `Perturbation.h/.cpp` is the dense retained-space core for
 \(H(\lambda)=H_0+\lambda W_1+\lambda^2 W_2\) ([eq:cg-perturbation],
-[eq:response-reduction], [eq:response-solve],
-[eq:pt-finite-difference]):
+[eq:pt-expansion], [eq:pt-spectral], [eq:response-reduction],
+[eq:response-solve], [eq:pt-hylleraas], [eq:pt-finite-difference]):
 
 - `PerturbationResult` reports E0, E1, the direct W2 term, the iterated
   W1 term, E2 and cumulative energies separately (`hasW2` false marks the
@@ -278,12 +278,21 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   reference residual, solve residual, retained gap, rejection of negative
   or near-zero curvature, source weight captured vs missed, exact
   symmetry zero vs insufficient basis, and the source split
-  `T_ab = s_a^T x_b` with reciprocity.
+  `T_ab = s_a^T x_b` with reciprocity. Response columns are normalized
+  internally (E2 is invariant under ket rescaling, including columns
+  spanning many orders of magnitude), and directions within
+  `sqrt(overlap_tolerance)` of the reference count as dependent.
+- The implementation evaluates orders `k <= 2` only (E1, `psi1`, E2;
+  `psi2` and E3 are not formed). The reference is assumed isolated and
+  nondegenerate within its symmetry block; degeneracy would need a
+  reference subspace and effective Hamiltonian and is not treated.
 - `perturbSecondOrderGeneralized` takes a nonorthogonal overlap and
-  primitive operators/reference/response (congruence check);
+  primitive operators/reference/response (congruence check; response
+  kets must stay in the retained overlap range);
   `lowestPerturbedEnergy` diagonalizes the same-space model Hamiltonian
-  with the reference couplings at +/-lambda (response-response blocks
-  enter at O(lambda^3)); `retainedEigenSystem`,
+  with the reference couplings at +/-lambda (every W1 element not
+  coupling the reference enters only at O(lambda^3) or higher);
+  `retainedEigenSystem`,
   `generalizedLowestEigenvalue`, `RetainedBlock`/`directSumRetained`
   assemble and diagonalize retained spaces.
 - `ExplicitSpin::explicitSectorStates` exposes the retained map, H0 and
@@ -296,8 +305,10 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   re-solved E1 -0.196116; signed interference -0.125/-1.125) in
   orthonormal and congruently transformed bases; central-difference
   sweeps; response edge cases (ground state in R, identical/dependent
-  kets, unnormalized kets, reference subtraction, empty response, nested
-  spaces monotone); analytic A=2 3S1-3D1 two-state E2 = -w^2/gap
+  kets, unnormalized kets and scaling invariance across nine orders of
+  magnitude, reference subtraction, empty response, nested response
+  spaces R_k = {e1..ek} with exact partial sums -0.5/-1.5/-5/3); analytic
+  A=2 3S1-3D1 two-state E2 = -w^2/gap
   (-15.460626 MeV) vs diagonalization; and the A=3,4 explicit-sector
   benchmark with the P5 tensor (reference sector plus allowed L=2
   channels, S'=3/2 triton and S'=2 alpha; forbidden S'=1/2,0 sources
@@ -305,7 +316,9 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   and alpha 106.196515/-31.907528 MeV with spectral sum = projected solve
   = +/-lambda model (errors 1.8e-3/4.6e-4 triton, 5.0e-3/1.2e-3 alpha,
   4x scaling, tracked overlap > 0.9998); truncated responses are monotone
-  with missed source weight; the spin-local H0 variant gives triton
+  with captured weight nondecreasing and missed source weight reported;
+  the actual forbidden-channel source is fed into a two-block space and
+  flagged symmetry zero; the spin-local H0 variant gives triton
   60.677795/-18.056981 MeV and alpha 81.975689/-42.352588 MeV.
 
 ### Radii
@@ -529,13 +542,17 @@ protocol and test-by-test coverage are in `testing.md`.
   <1e-32, off-diagonal direct diagonalization lambda^2 scaling and MMWLY
   N2LO smoke).
 - P6a: perturbation-theory core ([eq:cg-perturbation],
-  [eq:response-reduction], [eq:response-solve],
+  [eq:pt-expansion], [eq:pt-spectral], [eq:response-reduction],
+  [eq:response-solve], [eq:pt-hylleraas],
   [eq:pt-finite-difference]); `TestPerturbation` (plan vectors with
   congruence, finite differences, response edge cases and curvature
   rejection; A=2 analytic 3S1-3D1 E2 -15.460626 MeV; A=3,4 explicit
   benchmarks: trap-only triton/alpha E2 -17.611780/-31.907528 MeV
   matching spectral sum and +/-lambda model, spin-local H0
-  -18.056981/-42.352588 MeV, truncated-response monotonicity).
+  -18.056981/-42.352588 MeV, truncated-response monotonicity). R35
+  audit fixes: response-ket normalization before the reduction (scaling
+  invariance), nested-space partial sums, actual forbidden source,
+  generalized response-range check, wording.
 - P5-2: many-body L=0 matrix elements in the explicit (S,T) sectors
   (`ExplicitMomentum.h/.cpp`, [eq:sector-momentum],
   [eq:singlet-pair-weights]); `TestExplicitMomentum` (A=2 reduction to

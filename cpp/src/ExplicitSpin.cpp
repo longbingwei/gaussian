@@ -205,10 +205,10 @@ buildExplicitSpinPrimitive(int particles, const Basis &basis,
                            const Interaction &force, int twoS, int twoT,
                            double h0Mev, const PhysConst &pc, int orbitalL) {
   if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
-    throw std::invalid_argument("solveExplicitSpinSector: invalid trap");
+    throw std::invalid_argument("explicit sector: invalid trap");
   if (!std::isfinite(force.rangeFm) || !(force.rangeFm > 0.0) ||
       !std::isfinite(force.strengthMev) || !std::isfinite(force.spinMev))
-    throw std::invalid_argument("solveExplicitSpinSector: invalid force");
+    throw std::invalid_argument("explicit sector: invalid force");
   ExplicitSpinPrimitive out;
   out.m = buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL);
   const ExplicitSectorMatrices &m = out.m;

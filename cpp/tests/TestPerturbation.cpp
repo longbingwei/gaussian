@@ -254,7 +254,7 @@ double spectralE2(const TensorBenchmark &bm) {
   std::vector<double> v((size_t)dim, 0.0);
   for (const PerturbationSource &src : bm.sources)
     for (int i = 0; i < dim; ++i)
-      v[(size_t)i] += src.vector[(size_t)i];
+      v[(size_t)i] += src.values[(size_t)i];
   const double e0 = eig.values[0];
   double sum = 0.0;
   for (int k = 1; k < dim; ++k) {
@@ -282,6 +282,8 @@ BenchmarkCheck checkTensorBenchmark(const char *name, const TensorBenchmark &bm,
               name, dim, mFull, full.e0, full.e1, full.e2Iter);
   CHECK(full.stationary);
   CHECK(full.referenceResidual < 1e-8);
+  // E1 = 0 is structural here: every source vector lives on an L=2
+  // response block, so it has no component along the L=0 reference.
   CHECK(std::fabs(full.e1) < 1e-10);
   CHECK(full.e2Direct == 0.0 && !full.hasW2);
   CHECK(full.e2 == full.e2Iter);
@@ -291,15 +293,14 @@ BenchmarkCheck checkTensorBenchmark(const char *name, const TensorBenchmark &bm,
   CHECK(full.minGap > 0.0);
   CHECK(full.solveResidual < 1e-10);
   CHECK(full.capturedNorm2 > 0.0 && full.missedNorm2 < 1e-9 * full.sourceNorm2);
-  CHECK_CLOSE(full.capturedNorm2 + full.missedNorm2, full.sourceNorm2,
-              1e-9 * full.sourceNorm2 + 1e-20);
+  CHECK(full.capturedNorm2 <= full.sourceNorm2 * (1.0 + 1e-12));
   CHECK(!full.symmetryZero && !full.insufficientBasis);
 
   // Combined source and the source split: reciprocity and sum rule.
   std::vector<double> v((size_t)dim, 0.0);
   for (const PerturbationSource &src : bm.sources)
     for (int i = 0; i < dim; ++i)
-      v[(size_t)i] += src.vector[(size_t)i];
+      v[(size_t)i] += src.values[(size_t)i];
   const double e1 = dotv(bm.refVec, v);
   std::vector<double> qv((size_t)dim, 0.0);
   for (int i = 0; i < dim; ++i)
@@ -354,6 +355,7 @@ BenchmarkCheck checkTensorBenchmark(const char *name, const TensorBenchmark &bm,
   // value, with the uncaptured source weight reported.
   const int maxRank = bm.sectors[1].rank;
   double previous = 0.0;
+  double prevCaptured = 0.0;
   bool first = true;
   double e2AtKeep1 = 0.0;
   for (int keep = 1; keep <= maxRank; ++keep) {
@@ -362,17 +364,18 @@ BenchmarkCheck checkTensorBenchmark(const char *name, const TensorBenchmark &bm,
     const PerturbationResult tr = perturbSecondOrder(
         bm.space.h0, dim, bm.refVec, bm.sources, resp, m, std::nullopt, opts);
     CHECK(tr.solveResidual < 1e-10);
-    CHECK(tr.capturedNorm2 + tr.missedNorm2 <=
-          tr.sourceNorm2 + 1e-9 * std::max(1.0, tr.sourceNorm2));
-    CHECK(tr.missedNorm2 >= 0.0);
+    CHECK(tr.capturedNorm2 > 0.0 &&
+          tr.capturedNorm2 <= tr.sourceNorm2 * (1.0 + 1e-12));
     if (first) {
       e2AtKeep1 = tr.e2Iter;
       CHECK(tr.missedNorm2 > 1e-6 * tr.sourceNorm2);
       first = false;
     } else {
       CHECK(tr.e2Iter <= previous + 1e-9 * std::max(1.0, std::fabs(previous)));
+      CHECK(tr.capturedNorm2 >= prevCaptured - 1e-9 * tr.sourceNorm2);
     }
     previous = tr.e2Iter;
+    prevCaptured = tr.capturedNorm2;
   }
   CHECK_CLOSE(previous, full.e2Iter,
               1e-8 * std::max(1.0, std::fabs(full.e2Iter)));
@@ -526,6 +529,28 @@ int main() {
     CHECK_CLOSE(ru.coefficients[1], -1.0, 1e-12);
     CHECK_CLOSE(ru.psi1[1], -0.5, 1e-12);
     CHECK_CLOSE(ru.psi1[2], -0.5, 1e-12);
+    // Response scaling invariance: E2 does not depend on the arbitrary norm
+    // of a response ket, including columns spanning nine orders of
+    // magnitude; the returned coefficients refer to the input columns.
+    const std::vector<double> wideScale = {1.0, 0.0, 0.0, 1e-4, 0.0, 0.0};
+    const PerturbationResult rw = perturbSecondOrder(
+        diag3(0.0, 2.0, 4.0), 3, ref, {src1}, wideScale, 2, std::nullopt);
+    CHECK(rw.responseDimension == 1);
+    CHECK_CLOSE(rw.e2Iter, -0.5, 1e-12);
+    CHECK_CLOSE(rw.psi1[1], -0.5, 1e-12);
+    CHECK_CLOSE(rw.coefficients[1], -0.5 / 1e-4, 1e-6);
+    const std::vector<double> tinyScale = {0.0, 0.0, 1.0, 0.0, 0.0, 1e-9};
+    const PerturbationResult rt = perturbSecondOrder(
+        diag3(0.0, 2.0, 4.0), 3, ref, {src1}, tinyScale, 2, std::nullopt);
+    CHECK(rt.responseDimension == 2);
+    CHECK_CLOSE(rt.e2Iter, -1.5, 1e-12);
+    CHECK_CLOSE(rt.psi1[1], -0.5, 1e-12);
+    CHECK_CLOSE(rt.psi1[2], -0.5, 1e-12);
+    CHECK_CLOSE(rt.coefficients[1], -0.5 / 1e-9, 1e-6 * (0.5 / 1e-9));
+    const std::vector<double> tinyBoth = {0.0, 0.0, 1e-9, 0.0, 0.0, 1e-9};
+    const PerturbationResult rtb = perturbSecondOrder(
+        diag3(0.0, 2.0, 4.0), 3, ref, {src1}, tinyBoth, 2, std::nullopt);
+    CHECK_CLOSE(rtb.e2Iter, -1.5, 1e-12);
 
     // Response with a reference component: x and the subtraction -|0>d^T x
     // are both returned and Q R x is the orthogonal first-order state.
@@ -539,25 +564,33 @@ int main() {
     CHECK_CLOSE(rcomp.psi1[2], 0.0, 1e-12);
     CHECK_CLOSE(rcomp.e2Iter, -0.5, 1e-12);
 
-    // Nested response spaces: the iterated estimate decreases monotonically
-    // (Hylleraas functional) toward the full value.
-    double previous = 0.0;
-    bool first = true;
-    for (int k = 1; k <= 3; ++k) {
-      const std::vector<double> respK = {0.0, 1.0, 0.0, 0.0, 0.0,
-                                         1.0, 0.0, 0.0, 1.0};
-      std::vector<double> cut((size_t)3 * k);
-      for (int i = 0; i < 3; ++i)
+    // Nested response spaces: R_k collects the first k excited eigenstates
+    // e1..ek of H0 = diag(0, 2, 4, 6), so the iterated estimate must follow
+    // the exact partial sums -1/2, -1/2 - 1, -1/2 - 1 - 1/6 and decrease
+    // monotonically (Hylleraas functional).
+    {
+      const std::vector<double> h4 = {0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0,
+                                      0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 0.0, 6.0};
+      const PerturbationSource src4{"W1", {0.0, 1.0, 2.0, 1.0}};
+      const std::vector<double> ref4 = {1.0, 0.0, 0.0, 0.0};
+      double expected = 0.0;
+      double previousNested = 0.0;
+      for (int k = 1; k <= 3; ++k) {
+        std::vector<double> respK((size_t)4 * k, 0.0);
         for (int j = 0; j < k; ++j)
-          cut[(size_t)i * k + j] = respK[(size_t)i * 3 + j];
-      const PerturbationResult rk = perturbSecondOrder(
-          diag3(0.0, 2.0, 4.0), 3, ref, {src1}, cut, k, std::nullopt);
-      if (!first)
-        CHECK(rk.e2Iter <= previous + 1e-12);
-      previous = rk.e2Iter;
-      first = false;
+          respK[(size_t)(j + 1) * k + j] = 1.0;
+        const PerturbationResult rk =
+            perturbSecondOrder(h4, 4, ref4, {src4}, respK, k, std::nullopt);
+        CHECK(rk.responseDimension == k);
+        expected -= src4.values[(size_t)k] * src4.values[(size_t)k] /
+                    h4[(size_t)k * 4 + k];
+        CHECK_CLOSE(rk.e2Iter, expected, 1e-12);
+        if (k > 1)
+          CHECK(rk.e2Iter <= previousNested + 1e-12);
+        previousNested = rk.e2Iter;
+      }
+      CHECK_CLOSE(previousNested, -5.0 / 3.0, 1e-12);
     }
-    CHECK_CLOSE(previous, -1.5, 1e-12);
     std::printf("  response edge cases: ground-state direction dropped, "
                 "symmetry zero vs insufficient basis, dependent kets, "
                 "nested spaces ok\n");
@@ -686,7 +719,7 @@ int main() {
     try {
       (void)perturbSecondOrder(diag3(0.0, 2.0, 0.0), 3, {1.0, 0.0, 0.0},
                                {{"W1", {0.0, 1.0, 0.0}}},
-                               {0.0, 1.0, 0.0, 0.0, 0.0, 1.0}, 2, std::nullopt);
+                               {0.0, 0.0, 1.0, 0.0, 0.0, 1.0}, 2, std::nullopt);
     } catch (const std::runtime_error &) {
       threw = true;
     }
@@ -706,6 +739,18 @@ int main() {
     try {
       (void)perturbSecondOrderGeneralized(ident, h0, w1, &w2, {2.0, 0.0, 0.0},
                                           {{0.0, 1.0, 0.0}});
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    // Generalized entry rejects a response ket outside the retained overlap
+    // range (a numerically null overlap direction).
+    threw = false;
+    try {
+      const std::vector<double> nDeg = {1.0, 0.0, 0.0, 0.0,  1.0,
+                                        0.0, 0.0, 0.0, 1e-20};
+      (void)perturbSecondOrderGeneralized(nDeg, h0, w1, nullptr,
+                                          {1.0, 0.0, 0.0}, {{0.0, 0.0, 1.0}});
     } catch (const std::invalid_argument &) {
       threw = true;
     }
@@ -890,19 +935,31 @@ int main() {
       const BlockMatrix block =
           blockMatrix(tri.sectors[0].map, forb.map, apply);
       const std::vector<double> &refZ = tri.sectors[0].vectors[0];
-      double worst = 0.0;
+      std::vector<double> forbSrc((size_t)block.cols, 0.0);
       for (int n = 0; n < block.cols; ++n) {
         double acc = 0.0;
         for (int a = 0; a < block.rows; ++a)
           acc += block.at(a, n) * refZ[(size_t)a];
-        worst = std::max(worst, std::fabs(acc));
+        forbSrc[(size_t)n] = acc;
       }
-      CHECK(worst < 1e-12);
-      const std::vector<double> zeroSrc((size_t)tri.space.dim, 0.0);
+      CHECK(maxAbs(forbSrc) < 1e-12);
+      // Feed the actual forbidden source into the engine in the two-block
+      // space of the reference and the forbidden L=2 S'=1/2 sector.
+      RetainedBlock refBlock;
+      refBlock.label = "L=0";
+      refBlock.map = tri.sectors[0].map;
+      refBlock.h0 = tri.sectors[0].h0;
+      RetainedBlock forbBlock;
+      forbBlock.label = "L=2,S'=1/2 forbidden";
+      forbBlock.map = forb.map;
+      forbBlock.h0 = forb.h0;
+      const RetainedSpace fspace = directSumRetained({refBlock, forbBlock});
       const PerturbationResult rz = perturbSecondOrder(
-          tri.space.h0, tri.space.dim, tri.refVec,
-          {{"W_T forbidden S'=1/2", zeroSrc}}, {}, 0, std::nullopt);
+          fspace.h0, fspace.dim, fspace.embed(0, refZ),
+          {{"W_T forbidden S'=1/2", fspace.embed(1, forbSrc)}}, {}, 0,
+          std::nullopt);
       CHECK(rz.symmetryZero && !rz.insufficientBasis);
+      CHECK(rz.sourceNorm2 < 1e-20);
       CHECK(rz.e2Iter == 0.0);
     }
     {

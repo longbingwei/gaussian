@@ -1,3 +1,55 @@
+# 2026-12-19: Audit R34 follow-up and perturbation theory in the note (R35)
+
+- Audit R34 (commit de1267a, read-only): no high-severity defects; two
+  medium findings fixed here:
+  - Response-direction detection depended on ket normalization
+    (`haveDirections` threshold vs R^T R diagonal and `canonicalize`'s
+    diagonal floor): [e0, 1e-4 e1] returned 0 with `insufficientBasis`,
+    and [e1, 1e-9 e2] lost the e2 direction. `perturbSecondOrder` now
+    normalizes every response column to unit norm before the reduction
+    and rescales x back into the input columns (E2 invariant to ket
+    scaling); tests add [e0, 1e-4 e1] -> -0.5, [e1, 1e-9 e2] -> -1.5
+    (coefficients -0.5/1e-9) and [1e-9 e1, 1e-9 e2] -> -1.5.
+  - Hidden-transpose literals in `TestPerturbation`: the nested-spaces
+    test used columns {0, e0, e1+e2} (0, 0, -1.5; the last equal to the
+    full value only because v_i ~ E_i) and the near-zero-curvature test
+    used {0, e0+e2}. Now nested R_k = {e1..ek} on diag(0, 2, 4, 6) with
+    exact partial sums -0.5, -1.5, -5/3, and the curvature literal is
+    {e1, e2}.
+- Cheap lows: tautological captured/missed asserts replaced by
+  captured <= source and captured-weight monotonicity over the keep
+  sweep; the actual forbidden S'=1/2 source is fed to the engine in a
+  two-block space (symmetry zero); the generalized entry validates
+  response kets inside the retained overlap range;
+  `PerturbationSource` field renamed `values`; neutral explicit-sector
+  error messages; +/-lambda model wording (every W1 element not coupling
+  the reference enters only at O(lambda^3) or higher); structural E1=0
+  comment.
+- Remaining audit lows filed as O34 (degenerate-reference treatment and
+  detection, reference-basis/cutoff variation, congruence coverage,
+  tracked quantum numbers, E1 != 0/W2 many-body path for P6b, h-sweep
+  reporting, per-block metric map copies, dense N_Q canonicalization,
+  duplicated eigen/helper code, memo length).
+- Perturbation theory in the note (CG_FewBody.tex "Basis and
+  perturbation theory"): expansion in lambda with intermediate
+  normalization and the order recursion through k <= 2 (eq:pt-expansion,
+  psi2/E3 not formed, first-order observable correction delta O),
+  inhomogeneous reduced-resolvent/spectral form and signs
+  (eq:pt-spectral), Galerkin/Hylleraas minimum and truncated-response
+  statement (eq:pt-hylleraas), the general operator-inventory/
+  order-counting rule (iterating a first-order perturbation twice gives
+  only part of the second order), reference-residual wording; labels
+  cited from Perturbation.h/.cpp, label index; PDF rebuilt (24 pages).
+- Docs: solver.md P6a section (labels, scaling invariance, order limit,
+  degeneracy assumption, precise +/-lambda wording, test bullets, R35
+  validation bullet); testing.md TestPerturbation; open-items (O22, O34,
+  R35); worklog; plan.
+- Gates: default CTest 26/26 (56.5 s, TestPerturbation 1.04 s), heavy
+  passed (117.0 s), legacy 23/23 (36.9 s), check_examples OK (46.7 s),
+  GCC/OpenMP-off build + TestPerturbation/TestExplicitSector pass,
+  clang-format clean, docs/build_note.sh clean build/label check OK,
+  git diff --check clean. Changes left unstaged on HEAD de1267a.
+
 # 2026-12-18: P6a perturbation-theory core (R34)
 
 - Added `Perturbation.h/.cpp` (P6a, plan sec. 8, audit finding 5):

@@ -182,25 +182,29 @@ CTest targets:
   not built; it enters at O(lambda^3)), and the MMWLY N2LO producer
   smoke (triton -0.688318 MeV, alpha -1.510190 MeV).
 - `TestPerturbation` — P6a perturbation-theory core
-  ([eq:cg-perturbation], [eq:response-reduction], [eq:response-solve],
+  ([eq:cg-perturbation], [eq:pt-expansion], [eq:pt-spectral],
+  [eq:response-reduction], [eq:response-solve], [eq:pt-hylleraas],
   [eq:pt-finite-difference]): plan vectors with and without W2 (E2
   -1.25/-1.5 MeV, missing excitation -0.25 MeV, signed interference
   -0.125/-1.125 MeV with symmetric source-split cross terms), response
-  containing the ground state/dependent/unnormalized kets, reference
-  subtraction, empty response symmetry zero vs insufficient basis,
-  nested-space monotonicity; nonstationary reference residual 0.2 MeV
-  flagged and re-solved (E1 -0.196116, E2 -0.471433 MeV); central
-  differences over an h sweep and curvature/input validation; congruence
-  transformation of the toy problems; analytic A=2 3S1-3D1 two-state
-  E2 = -w^2/gap (-15.460626 MeV) and finite differences; A=3,4
-  explicit-sector benchmark with the P5 tensor (reference L=0 sector plus
-  allowed L=2 channels: dim 88/108): trap-only H0 reproduces triton E0
-  72.888030/E2 -17.611780 MeV and alpha 106.196515/-31.907528 MeV with
-  spectral sum = projected solve = +/-lambda model (4x error reduction,
-  tracked overlap > 0.9998); truncated response estimates are monotone
-  with reported missed source weight; forbidden S'=1/2,0 sources
-  <1e-12; spin-local H0 gives triton 60.677795/-18.056981 MeV and alpha
-  81.975689/-42.352588 MeV.
+  containing the ground state/dependent/unnormalized kets and scaling
+  invariance across nine orders of magnitude, reference subtraction,
+  empty response symmetry zero vs insufficient basis, nested response
+  spaces R_k = {e1..ek} reproducing the exact partial sums
+  -0.5/-1.5/-5/3; nonstationary reference residual 0.2 MeV flagged and
+  re-solved (E1 -0.196116, E2 -0.471433 MeV); central differences over
+  an h sweep and curvature/input validation; congruence transformation
+  of the toy problems; analytic A=2 3S1-3D1 two-state E2 = -w^2/gap
+  (-15.460626 MeV) and finite differences; A=3,4 explicit-sector
+  benchmark with the P5 tensor (reference L=0 sector plus allowed L=2
+  channels: dim 88/108): trap-only H0 reproduces triton E0 72.888030/E2
+  -17.611780 MeV and alpha 106.196515/-31.907528 MeV with spectral sum =
+  projected solve = +/-lambda model (4x error reduction, tracked overlap
+  > 0.9998); truncated response estimates are monotone with captured
+  weight nondecreasing and missed source weight reported; forbidden
+  S'=1/2,0 sources <1e-12 with the actual forbidden triton source fed to
+  the engine; spin-local H0 gives triton 60.677795/-18.056981 MeV and
+  alpha 81.975689/-42.352588 MeV.
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights

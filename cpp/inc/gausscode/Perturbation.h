@@ -10,20 +10,29 @@
 namespace gausscode {
 
 // P6a perturbation-theory core (plan sec. 8, CG_FewBody
-// [eq:cg-perturbation], [eq:response-reduction], [eq:response-solve],
+// [eq:cg-perturbation], [eq:pt-expansion], [eq:pt-spectral],
+// [eq:response-reduction], [eq:response-solve], [eq:pt-hylleraas],
 // [eq:pt-finite-difference]).
 //
 // Finite problem: H(lambda) = H0 + lambda W1 + lambda^2 W2 on a retained
 // orthonormal space with an isolated, normalized ground state |0> of H0.
-// Intermediate normalization gives
+// Intermediate normalization through second order (the recursion of
+// [eq:pt-expansion] stops at k <= 2 here; psi2 and E3 are not formed):
 //   E1 = <0|W1|0>,
 //   Q (H0 - E0) Q |psi1> = -Q W1 |0>,  <0|psi1> = 0,
 //   E2 = <0|W2|0> + <0|W1|psi1>.
 // A response space collects trial kets R; the reduction of plan sec. 8 P6a
-// (d, w, r, N_Q, A_Q, s) removes the reference direction, drops dependent
-// N_Q directions and solves the projected equation in the whitened
-// retained coordinates C_Q^T N_Q C_Q = I. All retained vectors are real
-// and live in orthonormal coordinates (C^T N C = I per retained block).
+// (d, w, r, N_Q, A_Q, s; [eq:response-reduction], [eq:response-solve])
+// removes the reference direction, drops dependent N_Q directions and
+// solves the projected equation in the whitened retained coordinates
+// C_Q^T N_Q C_Q = I, which minimizes the Hylleraas functional
+// [eq:pt-hylleraas]. Response columns are normalized internally, so the
+// result does not depend on their scaling; directions within
+// sqrt(overlapTolerance) of the reference are treated as dependent. All
+// retained vectors are real and live in orthonormal coordinates
+// (C^T N C = I per retained block). The reference is assumed isolated and
+// nondegenerate within its symmetry block; degeneracy would need a
+// reference subspace and effective Hamiltonian and is not treated here.
 
 // One retained orthonormal sector block: the primitive-to-retained map C
 // and the retained H0 (rank x rank row-major, MeV). The map's rank must
@@ -78,7 +87,7 @@ double generalizedLowestEigenvalue(const std::vector<double> &overlap,
 // (plan sec. 8 P6b: tensor OPE and S-D interference).
 struct PerturbationSource {
   std::string name;
-  std::vector<double> vector;
+  std::vector<double> values;
 };
 
 struct PerturbationOptions {
@@ -131,10 +140,11 @@ struct PerturbationResult {
 // enlarged space: h0 (dim x dim symmetric, row-major, MeV), unit reference
 // vector, named source vectors of length dim, response kets (dim x m
 // row-major, column j = response ket j) and the optional direct W2
-// expectation <0|W2|0>. Throws std::invalid_argument on malformed input and
-// std::runtime_error when the reference is not stationary
-// (requireStationary) or the reduced response operator is not positive
-// definite (negative or near-zero curvature).
+// expectation <0|W2|0>. Response columns are normalized internally and x
+// is returned in the input columns. Throws std::invalid_argument on
+// malformed input and std::runtime_error when the reference is not
+// stationary (requireStationary) or the reduced response operator is not
+// positive definite (negative or near-zero curvature).
 PerturbationResult
 perturbSecondOrder(const std::vector<double> &h0, int dim,
                    const std::vector<double> &reference,
@@ -160,10 +170,13 @@ PerturbationResult perturbSecondOrderGeneralized(
 // "full diagonalizations at +/-lambda"):
 //   H(lambda) = H0 + lambda (|0><v| + |v><0| - E1 |0><0|)
 //               + lambda^2 E2d |0><0|,
-// where v = sum_k W_k|0> holds the coupled source vectors (the
-// response-response blocks of W1 enter only at O(lambda^3)). The optional
-// eigenvector receives the lowest eigenstate, for tracking its overlap
-// with |0> as lambda varies.
+// where v = sum_k W_k|0> holds the coupled source vectors. Every W1
+// matrix element that does not couple the reference (response-response
+// and excited-reference-response blocks) enters the retained energy only
+// at O(lambda^3) or higher. The model is meaningful only for a stationary
+// reference; with requireStationary=false a nonstationary |0> is accepted
+// without flagging. The optional eigenvector receives the lowest
+// eigenstate, for tracking its overlap with |0> as lambda varies.
 double lowestPerturbedEnergy(
     const std::vector<double> &h0, int dim,
     const std::vector<double> &reference,
