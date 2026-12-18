@@ -97,6 +97,15 @@ CTest targets:
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields.
+- `TestAngular` — P4b-1 pair-channel validation and labels
+  (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
+  completeness, and spin-1/2 recoupling orthogonality.
+- `TestSector` — P4b-1 total `J/parity/T` sector validation, spin-isospin
+  dimensions for A=2..4, pair-projector decomposition/idempotence and
+  signed permutation matrices.
+- `TestBlocks` — P4b-1 rectangular `C_B^T M C_K` block and `apply` API
+  against a direct reference, reverse-adjoint transpose, unequal bra/ket
+  dimensions and validation errors.
 - `TestMomentum` — P4a momentum-space pair kernels: grid integrals,
   modified spherical Bessel closed forms/parity/zero limits, angular
   quadrature, Parseval and free kinetic energy with the 2^(3/4) leg
@@ -258,7 +267,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 14 tests with fdv2: + TestMomentum, TestNNProducer) | ~44 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, momentum ~1 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 17 tests with fdv2: + TestAngular, TestBlocks, TestSector, TestMomentum, TestNNProducer) | ~43 s (fixture export 12 s, replay 6.6 s, CLI 8.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector <0.1 s, momentum ~2 s, producer 0.8 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

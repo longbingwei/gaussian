@@ -68,6 +68,8 @@ if(GAUSSCODE_OPENMP)
 endif()
 
 add_library(gausscode_core STATIC
+  cpp/src/Angular.cpp
+  cpp/src/Blocks.cpp
   cpp/src/Interaction.cpp
   cpp/src/Geometry.cpp
   cpp/src/Hash.cpp
@@ -82,6 +84,7 @@ add_library(gausscode_core STATIC
   cpp/src/Momentum.cpp
   cpp/src/Projector.cpp
   cpp/src/MultiForce.cpp
+  cpp/src/Sector.cpp
   cpp/src/Solver.cpp
   cpp/src/Fixture.cpp
   cpp/src/Csv.cpp
@@ -116,8 +119,11 @@ gausscode_add_test(TestProjector)
 gausscode_add_test(TestRadialReference)
 gausscode_add_test(TestReplayParity)
 gausscode_add_test(TestCli)
+gausscode_add_test(TestAngular)
+gausscode_add_test(TestBlocks)
 gausscode_add_test(TestJobFile)
 gausscode_add_test(TestMomentum)
+gausscode_add_test(TestSector)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)

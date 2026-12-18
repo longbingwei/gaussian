@@ -1,3 +1,27 @@
+# 2026-12-18: P4b-1 angular, sector and rectangular-block primitives (R20)
+
+- Added `Angular.h/.cpp`: `PairChannel {l,s,j,t}` validation and
+  spectroscopic labels (`1S0`, `3S1`, `3D1`, `3P0`), orbital parity,
+  Clebsch-Gordan coefficients with doubled angular momenta, and a direct
+  CG-sum recoupling coefficient with explicit Condon-Shortley phases.
+- Added `Sector.h/.cpp`: `Sector {A,L,twoS,twoJ,twoT,parity}` validation
+  and labels; `SpinIsospinSpace` explicit highest-weight product bases
+  for A=2..4 (A=2 S=1/T=0 dim 1; A=3 S=1/2,T=1/2 dim 4; A=4 S=0,T=0 dim
+  4; A=4 S=2,T=0 dim 2), orthonormal product states, pair projectors from
+  pair exchange and signed permutation matrices.
+- Added `Blocks.h/.cpp`: rectangular `BlockMatrix`,
+  `blockMatrix(B,K,O) = C_B^T M C_K`, `applyBlock`, `applyBlockMatrix`,
+  and `transposeBlock` for reverse adjoint; no square primitive
+  allocation and explicit size validation.
+- Tests/CMake: `TestAngular`, `TestSector`, `TestBlocks` registered with
+  the default CTest set. Validation: default CTest 17/17 passed (42.7 s),
+  clang-format dry-run clean, GCC/OpenMP-off build clean and GCC-built
+  TestAngular/TestSector/TestBlocks pass; no existing replay/reference
+  behavior changed. Remaining P4b work:
+  P4b-2 D-wave orbital factors and A=2 deuteron, P4b-3 A=3,4 explicit
+  sectors/cross-basis transitions and fixture/CLI support, P4b-4 A=5,6
+  sector resolution/SU(4) preservation.
+
 # 2026-12-18: Audit follow-up on R16–R18 (R19)
 
 - P4a normalization: added an independent analytic conversion check in

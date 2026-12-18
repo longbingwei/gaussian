@@ -134,6 +134,9 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Geometry.h`, `src/Geometry.cpp` | Jacobi transform, pairs, pair frames |
 | `inc/gausscode/Basis.h` | widths/directions arrays, particles/dim/shapes |
+| `inc/gausscode/Angular.h`, `src/Angular.cpp` | pair channels `(l,s,j,t)`, validation, CG/recoupling |
+| `inc/gausscode/Sector.h`, `src/Sector.cpp` | total `J/parity/T` sectors and explicit spin-isospin bases |
+| `inc/gausscode/Blocks.h`, `src/Blocks.cpp` | rectangular `block`/`apply` retained-space API |
 | `inc/gausscode/Interaction.h`, `src/Interaction.cpp` | force defaults/overrides, `ForceTerm`, `nn`/`nnTable` |
 | `inc/gausscode/Symmetry.h`, `src/Symmetry.cpp` | spatial weights, permutation transforms, ket lists/valence reduction |
 | `inc/gausscode/Internal.h`, `src/Internal.cpp` | spin/isospin algebra and permutation actions |
@@ -205,6 +208,7 @@ theory note; the native solver replays their frozen arrays.
 | Physical constants / job parsing | `PhysConst.*`, `JobFile.*` | `TestJobFile`, `TestPhysConstFdv2` |
 | Pair kernel / buffer ABI | `GaussianKernel.cpp`, `Kernel.*` | `TestKernel`, replay tests |
 | Geometry / symmetry / internal algebra | `Geometry.*`, `Symmetry.*`, `Internal.*` | `TestSymmetry`, `TestSpinLocal`, `TestReplayParity` |
+| Angular channels / sectors / rectangular blocks | `Angular.*`, `Sector.*`, `Blocks.*` | `TestAngular`, `TestSector`, `TestBlocks` |
 | Spin-local assembly / radii | `SpinLocal.*`, `Observables.h` | `TestSpinLocal`, `TestCli` |
 | Overlap map / retention / memory | `MetricMap.*`, `Memory.*` | `TestMetricMap`, `TestIterative` |
 | Many-body projectors | `Projector.*`, `MultiForce.*` | `TestProjector` |
@@ -217,7 +221,7 @@ theory note; the native solver replays their frozen arrays.
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
 reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 14/14
+the default/heavy a6 scan rows). The default CTest set passes 17/17
 (with fdv2 options) and the heavy label passes; details, fixture
 protocol and test-by-test coverage are in `testing.md`.
 
@@ -229,6 +233,12 @@ protocol and test-by-test coverage are in `testing.md`.
   dense/Lanczos parity, Lanczos residuals/restarts/fallback.
 - P3: many-body Gaussian projectors b=2..4, reduced overlap against
   independent J_* integration, PSD, two-sided sums.
+- P4b-1 (in progress): pair-channel validation and Clebsch-Gordan/
+  recoupling algebra (`TestAngular`), explicit total `J/parity/T`
+  sector metadata and spin-isospin bases (`TestSector`), and the
+  rectangular retained `block`/`apply` API (`TestBlocks`). D-wave
+  orbital kernels and explicit A=3,4 sector solves are next
+  (P4b-2/P4b-3).
 - P4a: manufactured separable/local Gaussian tables reproduce the
   position-space pair kernels to 1e-15 (A=2, A=3 with spectators);
   scalar l-cutoff (l≤4 2e-9, l≤8 1e-14) and grid refinement (n=16→48
