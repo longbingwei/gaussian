@@ -294,6 +294,12 @@ CTest targets:
   PPI-inspired ordering/record (independent singlet/triplet, 3NF, shifts,
   4NF at W1; equal strengths valid) and table manifest/hash changes.
   The PPI-inspired driver path is covered by `TestPpiH0`.
+- `TestResponseSvm` — P8b-1 response-state SVM: 87 orthonormal candidates
+  from the triton spin-local P6 tensor benchmark; 5-ket greedy selection
+  E2 -0.461647408 MeV equals direct `perturbSecondOrder` on the selected
+  response and `sum(gains) = -E2`; unbudgeted selection accepts 28
+  nonzero-gain kets and reproduces the full driver E2Iter -1.132973563
+  MeV; reference-sector exclusion removes the block-0 complement.
 - `TestSvm` — P8a-2 reference-state SVM: candidate rows equal the full
   union spatial matrices (max diffs 0.0); A=3 full-pool SVM (9+3 shapes)
   reproduces the direct 12-shape energy -8.152347 MeV/rank 8 with
@@ -564,7 +570,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 32 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~62 s (fixture export 12 s, replay 6.6 s, CLI 9.5 s, basisgen ~0.8 s, svm ~0.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~5 s, operator-inventory ~1.2 s, ppi-h0 ~1.8 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 33 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~63 s (fixture export 12 s, replay 6.6 s, CLI 9.5 s, basisgen ~0.8 s, response-svm ~0.9 s, svm ~0.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~5 s, operator-inventory ~1.2 s, ppi-h0 ~1.8 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

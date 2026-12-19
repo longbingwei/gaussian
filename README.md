@@ -252,7 +252,9 @@ and `TestBasisGen`; P8a-2 adds `Svm.*` (candidate rows, exact reference
 SVM scoring, checkpoint/restart, CLI `svm`) and `TestSvm`; P8a-3 adds
 native trapped-channel families (`clusterBasis`, `clusterPairSources`,
 `alphaSubset`, `clusterCore`, `a6Basis`), spin-local explicit-sector SVM
-and trapped basis CLI generation; P8b adds the response-space SVM path.
+and trapped basis CLI generation; P8b-1 adds `ResponseSvm.*` (response
+candidate extraction, exact Hylleraas gain formula, greedy nested
+selection) and `TestResponseSvm`.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

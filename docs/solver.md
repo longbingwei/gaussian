@@ -354,6 +354,16 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   path; `TestPpiH0`. R42 also fixed the tensor transition width convention
   (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
   tests; width discriminator added).
+- P8b-1: response-state SVM (`ResponseSvm.h/.cpp`):
+  `responseCandidatesFromBlocks` (orthonormal candidates from the retained
+  reference complement and L=2 channel blocks; optional reference-sector
+  excited exclusion), `selectResponseSvm` (Hylleraas functional
+  `F=-s^T A^{-1}s`, exact rank-one gain formula checked against direct
+  minimization at every accept, deterministic greedy nested selection,
+  full-space driver comparison), `TestResponseSvm` (33rd default test,
+  ~0.9 s: 87 candidates for the triton tensor benchmark, 5-ket E2
+  -0.461647408 = direct solve, full-selected 28 kets E2 -1.132973563 =
+  full driver, candidate orthonormality/block-0 exclusion).
 - P8a-3: spin-local/explicit reference SVM and trapped native families:
   `explicitReferenceSvm` evaluates full accepted-basis candidates for
   A=3,4 explicit (S,T) sectors (block update; strictly lowering candidates
@@ -735,6 +745,35 @@ ordering data model (O33):
   -18.498880 vs -0.321656). With the fix the full-strength rows are weakly
   perturbative and the E(x) series settles out to radius 0.8.
 
+### Response-state SVM (P8b-1)
+
+- `ResponseSvm.h/.cpp`: `ResponseSvmOptions` (max selected kets,
+  gain/pivot tolerances, reference-excited inclusion), `ResponseSvmResult`
+  (status, selected indices, response matrix, accepted/rejected counts,
+  initial/final/full E2Iter, selected gains),
+  `responseCandidatesFromBlocks(system, includeReferenceSectorExcited)`
+  and `selectResponseSvm(system, options, candidates)`.
+- The candidate pool is the orthonormal retained response basis: the
+  reference-sector complement is built by projecting out `system.reference`
+  and Gram-Schmidt, and each L=2 retained block contributes its standard
+  retained coordinates. For selected candidates, `A = c^T (H0-E0) c` and
+  `s = c^T sum_a W1_a|0>`; the function evaluates
+  `F = -s^T A^{-1}s` with a dynamic Cholesky solver (no fixed-size buffer)
+  and scores each unselected candidate by the exact rank-one gain
+  `(u-b^T A^{-1}s)^2 / (a-b^T A^{-1}b)`. Every accepted gain is checked
+  against direct minimization (`F_new - F_old = -gain`); zero/near-zero
+  pivots are rejected. Candidates with no positive gain stop the run as
+  `Stagnated`; a max-ket cutoff is `BudgetExhausted`; exhausting all
+  candidates is `Converged`.
+- `TestResponseSvm` (33rd default test, ~0.9 s): build the triton
+  spin-local P6 tensor benchmark; 87 orthonormal response candidates
+  (reference-sector + L=2 blocks) with block-0 exclusion check; 5-ket
+  selection yields E2 -0.461647408 MeV matching `perturbSecondOrder` on
+  the selected response and `sum(gains) = -E2`; unconstrained selection
+  stops at 28 nonzero-gain kets and reproduces the full driver E2Iter
+  -1.132973563 MeV; full-space comparison equals the selected direct
+  solve.
+
 ### Spin-local/explicit SVM and trapped native families (P8a-3)
 
 - `Svm::explicitReferenceSvm`: for A=3,4 spin-local X/R basis and explicit
@@ -932,6 +971,7 @@ ordering data model (O33):
 | `inc/gausscode/PhysConst.h`, `src/PhysConst.cpp` | constants, derived K, validation, dump |
 | `inc/gausscode/BasisGen.h`, `src/BasisGen.cpp` | P8a native basis generation: seed frequencies, compact SU(4) and spin-local trial families |
 | `inc/gausscode/Svm.h`, `src/Svm.cpp` | P8a-2/P8a-3 reference SVM: candidate rows, extended generalized-eigenvalue scoring, nested/full-energy acceptance, explicit spin-local SVM, checkpoint/restart, CLI support |
+| `inc/gausscode/ResponseSvm.h`, `src/ResponseSvm.cpp` | P8b-1 response SVM: candidate blocks, Hylleraas functional, exact gain formula, nested greedy selection |
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Geometry.h`, `src/Geometry.cpp` | Jacobi transform, pairs, pair frames |
 | `inc/gausscode/Basis.h` | widths/directions arrays, particles/dim/shapes |
@@ -1044,6 +1084,7 @@ theory note; the native solver replays their frozen arrays.
 | Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
 | Reference-state SVM (P8a-2/P8a-3) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `app/Gausscode.cpp` (`svm`) | `TestSvm` |
 | Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
+| Response-state SVM (P8b-1) | `ResponseSvm.*`, `PerturbativeSector.*` | `TestResponseSvm` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -1338,3 +1379,8 @@ reduction are described in `kernels.md`.
     splitmix64 streams, and the alpha reference fixture block is written
     for n-alpha/a6 generated fixtures. Native trapped SVM selection is
     left to P8c production-basis runs.
+19c. P8b-1: the response SVM uses the exact rank-one Hylleraas gain formula
+    on orthonormal retained response candidates and checks every accepted
+    gain against direct minimization; zero-gain/unselected candidates stop
+    the greedy run without adding a budget error. P8b-2 wires the selected
+    response into the driver/CLI/record.

@@ -1,3 +1,24 @@
+# 2026-12-19: P8b-1 response-state SVM offline (R48)
+
+- New `cpp/inc/gausscode/ResponseSvm.h`, `cpp/src/ResponseSvm.cpp`:
+  `responseCandidatesFromBlocks` (orthonormal candidates from block-0
+  reference complement and L=2 retained blocks, optional reference-sector
+  exclusion) and `selectResponseSvm` (Hylleraas functional F=-s^T A^{-1}s,
+  dynamic Cholesky solve, exact rank-one gain formula checked against
+  direct minimization at each accept, deterministic greedy nested
+  selection, zero-gain/pivot/status handling, full responder comparison).
+- `TestResponseSvm` (33rd default test, ~0.9 s): triton spin-local P6
+  tensor benchmark, 87 candidates; 5-ket selection E2 -0.461647408 equals
+  direct `perturbSecondOrder` and sums to -E2; unbudgeted 28-ket selection
+  reproduces full driver E2Iter -1.132973563; block-0 exclusion check.
+- Docs: README, solver.md (P8b-1 section/module/where/decision),
+  testing.md (TestResponseSvm, 33 tests/timing), open-items (O24, R48),
+  worklog, plan.
+- Gates on final tree: default CTest 33/33 (76.55 s; TestResponseSvm
+  ~0.9 s pass), GCC/OpenMP-off build + TestResponseSvm/TestSvm/TestCli
+  pass, clang-format and git diff --check clean. Committed on request
+  after the split.
+
 # 2026-12-19: P8a-3 spin-local/explicit SVM and trapped native families (R47)
 
 - `Svm::explicitReferenceSvm` for A=3,4 spin-local X/R reference sectors:
