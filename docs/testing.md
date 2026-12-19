@@ -294,6 +294,19 @@ CTest targets:
   PPI-inspired ordering/record (independent singlet/triplet, 3NF, shifts,
   4NF at W1; equal strengths valid) and table manifest/hash changes.
   The PPI-inspired driver path is covered by `TestPpiH0`.
+- `TestProductionBasis` — P8c production-basis hand-off: small native
+  reference convergence rows with equal-dimension controls (A=2 fixed
+  15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10
+  -0.576119260; A=3 fixed 21/15 -8.173627091, fixed@SVM 20/14
+  -8.173552834, SVM 20/15 -8.173627316; A=4 fixed 11/7 -28.715418391,
+  fixed@SVM 11/7 -28.715418391, SVM 11/7 -28.715418391; spin-local
+  triton fixed 15/18 -8.831189637, fixed@SVM 13/16 -8.617888704, SVM
+  13/16 -8.838596134 MeV) and response-SVM budget table
+  (5/10/20/unlimited kets:
+  -0.461647408/-0.747795424/-1.025656899/-1.132973563 MeV vs full
+  -1.132973563, errors 6.71e-1/3.85e-1/1.07e-1/2.2e-16). Small-basis
+  reproducibility/convergence gates, not fitted production tables; see the
+  P8c table in `solver.md`.
 - `TestResponseSvm` — P8b-1/P8b-2 response-state SVM: 87 orthonormal
   candidates from the triton spin-local P6 tensor benchmark; 5-ket greedy
   selection E2 -0.461647408 MeV equals direct `perturbSecondOrder` on the
@@ -565,6 +578,36 @@ directory, fails on LaTeX errors/unresolved references, updates
 `docs/CG_FewBody.pdf` on success, and verifies the `eq:` label
 cross-check over `cpp`, `legacy/fewbody_cg` and `legacy/tests`.
 
+## P8 production-basis convergence (R50)
+
+`TestProductionBasis` runs small native production-style bases and prints
+the reference fixed-vs-SVM and response-budget tables below. These are
+reproducibility/convergence gates, not fitted production tables; the A=2
+and spin-local differences reflect retained-subspace selection under the
+relative overlap cutoff. Committed legacy reference rows remain fixture
+replay (`examples/*.csv`).
+
+| reference path | fixed full | fixed@SVM | SVM |
+|---|---|---|---|
+| deuteron SU(4) separable | 15/10/-0.575866664 | 12/9/-0.575056675 | 12/10/-0.576119260 |
+| triton SU(4) separable | 21/15/-8.173627091 | 20/14/-8.173552834 | 20/15/-8.173627316 |
+| alpha SU(4) separable | 11/7/-28.715418391 | 11/7/-28.715418391 | 11/7/-28.715418391 |
+| triton spin-local explicit | 15/18/-8.831189637 | 13/16/-8.617888704 | 13/16/-8.838596134 |
+
+Values are shapes/rank/E (MeV). The equal-dimension control (`fixed@SVM`)
+truncates the fixed compact basis to the SVM-selected shape count; the SVM
+matches or beats it in every row.
+
+Response SVM on the triton P6 tensor benchmark (87 candidates; full driver
+E2Iter -1.132973563 MeV):
+
+| response budget (kets) | selected kets | E2Iter (MeV) | error vs full (MeV) |
+|---:|---:|---:|---:|
+| 5 | 5 | -0.461647408 | 6.71e-1 |
+| 10 | 10 | -0.747795424 | 3.85e-1 |
+| 20 | 20 | -1.025656899 | 1.07e-1 |
+| unlimited | 28 | -1.132973563 | 2.22e-16 |
+
 ## Measured run times
 
 Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
@@ -573,7 +616,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 33 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~63 s (fixture export 12 s, replay 6.6 s, CLI 9.5 s, basisgen ~0.8 s, response-svm ~0.9 s, svm ~0.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~5 s, operator-inventory ~1.2 s, ppi-h0 ~1.8 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~60 s (fixture export 12 s, replay 6.6 s, CLI 9.5 s, basisgen ~0.8 s, production ~0.4 s, response-svm ~0.9 s, svm ~0.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~5 s, operator-inventory ~1.2 s, ppi-h0 ~1.8 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

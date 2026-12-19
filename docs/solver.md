@@ -354,6 +354,16 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   path; `TestPpiH0`. R42 also fixed the tensor transition width convention
   (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
   tests; width discriminator added).
+- P8c: production-basis hand-off: `TestProductionBasis` (34th default
+  test, ~0.4 s) exercises native `compactBasis`/`trialShapes` reference
+  SVM selection against fixed-basis solves at full and equal dimension for
+  A=2..4 SU4 and spin-local explicit A=3, and the response-SVM budget
+  table (5/10/20/unlimited ket selections vs full P6 E2Iter);
+  docs/testing publishes the small production-style convergence table
+  and warns that these are
+  reproducibility/convergence gates, not fitted production tables;
+  committed legacy `examples/*.csv` remain on fixture replay. P8 is
+  complete for native generation + reference/response SVM; P9/P10 remain.
 - P8b-2: response SVM integration: `solvePerturbativeSystemWithResponse`
   takes an explicit response matrix/column count; perturbative CLI flag
   `--response-svm` (job key `response_svm`) selects `selectResponseSvm`
@@ -755,6 +765,32 @@ ordering data model (O33):
   -18.498880 vs -0.321656). With the fix the full-strength rows are weakly
   perturbative and the E(x) series settles out to radius 0.8.
 
+### Production-basis hand-off (P8c)
+
+- `TestProductionBasis` (34th default test, ~0.4 s): small native
+  production-style bases:
+  - SU(4) reference, with equal-dimension fixed control `fixed@SVM`:
+    A=2 fixed 15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10
+    -0.576119260; A=3 21/15 -8.173627091, 20/14 -8.173552834, 20/15
+    -8.173627316; A=4 11/7 -28.715418391, 11/7 -28.715418391, 11/7
+    -28.715418391;
+  - spin-local explicit triton: fixed 15/18 -8.831189637, fixed@SVM
+    13/16 -8.617888704, SVM 13/16 -8.838596134;
+  - the SVM matches or beats the equal-dimension fixed control in all
+    rows;
+  - response SVM on the triton P6 tensor benchmark (87 candidates):
+    budgets 5/10/20/unlimited give 5/10/20/28 kets, E2
+    -0.461647408/-0.747795424/-1.025656899/-1.132973563 MeV, errors
+    6.71e-1/3.85e-1/1.07e-1/2.22e-16 against full driver E2Iter.
+  These are reproducibility/convergence gates on small bases, not fitted
+  production tables; differences reflect retained-subspace selection
+  under the relative overlap cutoff (and the response budget is not an
+  error-free extrapolation). The committed legacy reference rows remain
+  fixture-replay control; generated fixtures carry `native-basisgen-v1` /
+  `native-svm-v1` provenance in fixture/run records. P8 is complete
+  through this hand-off; P9/P10 remain future phases.
+- Module/where rows: `TestProductionBasis` (no new production API).
+
 ### Response-SVM driver integration (P8b-2)
 
 - `PerturbativeSector.h/.cpp`: added
@@ -901,8 +937,9 @@ ordering data model (O33):
   `generator_family`, `generator_seed` and `generator_requested`; the
   normal solver commands consume it and copy those fields into the run
   record. `--family trial` requires spin-local; spin-local requires the
-  trial family; A=5,6 cluster generation lands with P8a-3.
-- `TestBasisGen` (31st default test, ~0.14 s): seedFrequency legacy
+  trial family; A=5,6 cluster/native generation is covered in the P8a-3
+  section above.
+- `TestBasisGen` (31st default test, ~0.8 s): seedFrequency legacy
   references (12 cases), compact family counts/SPD/determinism/nested
   extension/A=5 36-shape extension, trial shape/SPD/determinism/seed
   dependence, CLI generated fixture read/solve/record provenance, and
@@ -1078,17 +1115,22 @@ its two callers are `gausscode::runKernel` and the legacy Python
 
 ## 5. Basis and fixtures
 
-Native basis construction is deferred to P8: bases come from fixture v3/v4
-written by `legacy/scripts/export_basis.py` (header fields `system`, `A`,
-`channel`, `force`, `kernel_force`, `physconst`, `overlap_tolerance`,
-`diagonal_floor`, `traps`, `levels`, `shapes`, `perm_weights`, `term`,
-`basis_hash`, `expected`, `widths`, `directions`, optional `checks`).
-Small fixtures are committed in `cpp/tests/fixtures/`; CTest
-`ExportFixtures`/`ExportHeavyFixtures` generate larger sets into the
-build directory when the legacy Python dependencies are available. The
-basis-family constructions (compact/cluster/pair-deformed, n-alpha and
-A=6 seeds) are documented in `../legacy/docs/solver.md` sec. 5 and the
-theory note; the native solver replays their frozen arrays.
+Native basis construction lives in `BasisGen.h/.cpp` (P8a-1/P8a-3):
+`seedFrequency`, `compactBasis`, `trialShapes`, and trapped-channel
+families (`clusterBasis`, `clusterPairSources`, `alphaSubset`,
+`clusterCore`, `a6Basis`); `Svm.h/.cpp` adds `spatialCandidateRows` and
+the reference SVM. `gausscode basis` writes native fixtures with
+`native-basisgen-v1` provenance. The solver also replays fixture v3/v4
+written by `legacy/scripts/export_basis.py` (header fields
+`system`, `A`, `channel`, `force`, `kernel_force`, `physconst`,
+`overlap_tolerance`, `diagonal_floor`, `traps`, `levels`, `shapes`,
+`perm_weights`, `term`, `basis_hash`, `expected`, `widths`, `directions`,
+optional `checks`). Small fixtures are committed in
+`cpp/tests/fixtures/`; CTest `ExportFixtures`/`ExportHeavyFixtures`
+generate larger sets into the build directory when the legacy Python
+dependencies are available. The legacy basis-family constructions are in
+`../legacy/docs/solver.md` sec. 5 and the theory note; the committed
+legacy fixtures remain the reference-row control.
 
 ## 6. Where to make a change
 
@@ -1117,6 +1159,7 @@ theory note; the native solver replays their frozen arrays.
 | Reference-state SVM (P8a-2/P8a-3) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `app/Gausscode.cpp` (`svm`) | `TestSvm` |
 | Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
 | Response-state SVM (P8b-1/P8b-2) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/Gausscode.cpp` (`--response-svm`) | `TestResponseSvm`, `TestCli` |
+| P8 production-basis hand-off (P8c) | `BasisGen.*`, `Svm.*`, `ResponseSvm.*`, `PerturbativeSector.*` | `TestProductionBasis` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -1418,3 +1461,7 @@ reduction are described in `kernels.md`.
     perturbative CLI `--response-svm`/job key `response_svm` solves the
     selected response through `solvePerturbativeSystemWithResponse`; the
     perturbative CSV has 27 columns (last two response-SVM status/kets).
+19d. P8c: production-basis convergence gates use native small bases and
+    publish fixed-vs-SVM and response-budget tables in `testing.md`; they
+    are not fitted production tables and do not re-baseline `examples/`.
+    The committed legacy reference rows remain fixture replay.

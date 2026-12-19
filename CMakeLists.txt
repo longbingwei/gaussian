@@ -153,6 +153,7 @@ gausscode_add_test(TestPpiH0)
 gausscode_add_test(TestBasisGen)
 gausscode_add_test(TestSvm)
 gausscode_add_test(TestResponseSvm)
+gausscode_add_test(TestProductionBasis)
 gausscode_add_test(TestTaylor)
 
 find_package(Python3 COMPONENTS Interpreter)

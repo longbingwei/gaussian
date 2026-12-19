@@ -287,10 +287,10 @@ void parseFlags(const std::string &command,
       std::exit(0);
     } else {
       // Reject force/shape flags that belong to the legacy Python front-end;
-      // native bases are replayed from fixtures until P8.
+      // native basis generation is the separate `basis` subcommand.
       std::cerr << "gausscode: unrecognized or unsupported option '" << a
-                << "' (the basis is replayed from --basis; force and shape "
-                   "flags are deferred to P8)\n";
+                << "' (pass --basis FILE or run the basis subcommand to "
+                   "generate one)\n";
       std::exit(2);
     }
   }
@@ -698,7 +698,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   const int particles = particleCount(system);
   if (particles < 2 || particles > 4)
     throw std::invalid_argument(
-        "svm command supports deuteron, triton and alpha until P8a-3");
+        "svm command supports deuteron, triton and alpha");
   std::string basisPath, outPath, recordPath, checkpointPath;
   int shapes = -1, batchSize = 4, maxBatches = 0;
   uint64_t seed = 0;
@@ -940,8 +940,8 @@ int main(int argc, char **argv) {
   }
   // A fixture path is the one mandatory input in both modes.
   if (!opt.basisPath) {
-    std::cerr << "gausscode: --basis FILE is required (native basis "
-                 "generation is deferred to P8)\n";
+    std::cerr << "gausscode: --basis FILE is required (use the basis "
+                 "subcommand to generate a fixture)\n";
     return 2;
   }
   try {

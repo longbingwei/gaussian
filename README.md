@@ -12,9 +12,10 @@ The native tree currently covers the dense A=2..6 SU(4) paths, the
 spin-local A=3,4 path, many-body Gaussian separable projectors, job
 files and physical constants, and the P4a momentum-space NN
 partial-wave adapter (`--nn-table`, `ExportNN`). Native basis
-generation is deferred (P8): bases are replayed from text fixtures
-written by the legacy Python reference implementation, which lives
-under [`legacy/`](legacy/README.md).
+generation and reference/response SVM are available (P8; `BasisGen`,
+`Svm`, `ResponseSvm`); text fixtures written by the legacy Python
+reference implementation remain the replay control and live under
+[`legacy/`](legacy/README.md).
 
 ## Build
 
@@ -80,14 +81,15 @@ trial shapes), full-energy acceptance, checkpoint/restart and an optional
 
 ### Basis fixtures
 
-Native basis generation is deferred (P8): the solver replays bases from
-text fixtures (schema v3/v4 documented in `cpp/inc/gausscode/Fixture.h`;
-v4 adds optional explicit `sector` metadata, selectable by
-`--sector L,twoS,twoJ,twoT,parity`, with A=3,4 spin-local L=0 and L=2
-sectors; an L=2 sector uses the fixture `directions` as global vectors
+The solver replays bases from text fixtures (schema v3/v4 documented in
+`cpp/inc/gausscode/Fixture.h`; v4 adds optional explicit `sector` metadata
+and generator provenance, with `--sector L,twoS,twoJ,twoT,parity` selecting
+A=3,4 spin-local L=0 and L=2 sectors; an L=2 sector uses the fixture
+`directions` as global vectors
 and requires nonzero rows. For n-alpha and a6 the same key validates
 the A=5 [41] / A=6 [42] SU(4) cluster partners (J/parity/T) and labels
-the rows).
+the rows). Native `gausscode basis`/`svm` generate fixtures without the
+Python generator; the legacy fixtures remain the reference-row control.
 Small hand-checkable fixtures are committed under
 `cpp/tests/fixtures/`; CTest `ExportFixtures` generates the default
 fixture set (deuteron, triton/alpha SU(4), reduced n-alpha, a6 default
@@ -257,7 +259,10 @@ candidate extraction, exact Hylleraas gain formula, greedy nested
 selection) and `TestResponseSvm`; P8b-2 wires `--response-svm`/job key
 `response_svm` into the perturbative CLI, the 27-column perturbative CSV
 (`response_svm,response_svm_kets`), run-record response-SVM fields and
-`solvePerturbativeSystemWithResponse`.
+`solvePerturbativeSystemWithResponse`. P8c adds `TestProductionBasis`
+with production-style native reference/response convergence tables
+(`docs/testing.md`) and keeps the committed legacy reference rows on
+fixture replay.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

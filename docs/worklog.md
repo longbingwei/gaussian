@@ -1,3 +1,34 @@
+# 2026-12-19: P8c production-basis hand-off (R50)
+
+- New `cpp/tests/TestProductionBasis.cpp` (34th default test, ~0.4 s):
+  small native production-style reference bases (A=2/3/4 SU4 and
+  spin-local explicit A=3) comparing fixed full solves, equal-dimension
+  fixed truncations (`fixed@SVM`) and SVM-selected bases, plus
+  response-SVM budget table (5/10/20/unlimited kets vs full P6 E2Iter)
+  on the triton tensor benchmark. Checks selected energies match direct
+  solves on the selected bases, SVM matches/beats the equal-dimension
+  fixed control, and budgeted E2 errors are monotone decreasing; full
+  selection matches the driver.
+- Numbers: reference A=2 fixed 15/10 -0.575866664, fixed@SVM 12/9
+  -0.575056675, SVM 12/10 -0.576119260; A=3 fixed 21/15 -8.173627091,
+  fixed@SVM 20/14 -8.173552834, SVM 20/15 -8.173627316; A=4 fixed
+  11/7 -28.715418391 vs fixed@SVM/SVM 11/7 -28.715418391; spin-local
+  triton fixed 15/18 -8.831189637, fixed@SVM 13/16 -8.617888704, SVM
+  13/16 -8.838596134 MeV;
+  response budgets 5/10/20/unlimited -> 5/10/20/28 kets E2
+  -0.461647408/-0.747795424/-1.025656899/-1.132973563 MeV (full
+  -1.132973563; errors 6.71e-1/3.85e-1/1.07e-1/2.22e-16).
+- Docs: README, solver.md (P8c section/module/where/decision, stale
+  P8 deferral notes removed), testing.md (TestProductionBasis, P8
+  convergence table, 34 tests/timing), open-items (O24 done, R50),
+  worklog, plan. Stale CLI error text about P8 deferral updated.
+  Committed legacy `examples/*.csv` remain fixture-replay control.
+- Gates on final tree: default CTest 34/34 (60.13 s; TestProductionBasis
+  ~0.4 s), heavy 4/4 (116.37 s), legacy suite OK (23.17 s), check_examples
+  pass (52.48 s), GCC/OpenMP-off build + TestProductionBasis/TestBasisGen/
+  TestSvm/TestResponseSvm/TestCli/TestPpiH0 pass, clang-format and git
+  diff --check clean. Committed on request after the split.
+
 # 2026-12-19: P8b-2 response SVM driver/CLI/CSV/record integration (R49)
 
 - `PerturbativeSector`: added `solvePerturbativeSystemWithResponse(system,
