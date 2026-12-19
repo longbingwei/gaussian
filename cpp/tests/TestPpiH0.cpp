@@ -18,14 +18,19 @@
 #include "gausscode/EftOperators.h"
 #include "gausscode/ExplicitMomentum.h"
 #include "gausscode/ExplicitSpin.h"
+#include "gausscode/Geometry.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/OperatorInventory.h"
+#include "gausscode/Orbital.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/Projector.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
+#include "gausscode/SpinLocal.h"
+#include "gausscode/Symmetry.h"
 
 using namespace gausscode;
 
@@ -51,6 +56,128 @@ Basis scaleWidths(const Basis &basis, double factor) {
 }
 
 // Subtract the kinetic-only H0 (no separable / many-body terms).
+
+// Independent L=2 scalar many-body reference: evaluate each subset through
+// Projector::directElement (the scalar and linear L=0 subset elements) and
+// use S_L2 = 2 tr(w^2) linear^2 / scalar, summed over the same signed
+// permutation blocks as explicitSectorManyBodyMatrix.
+std::vector<double> directManyBodyL2Reference(int A, const Basis &basis,
+                                              int twoS, int twoT, double kappa,
+                                              double strength, int bodyRank) {
+  const int d = A - 1, n = basis.shapes;
+  const SpinIsospinSpace sp = spinIsospinSpace(A, twoS, twoT);
+  const int dim = sp.dim, N = dim * n;
+  const Geometry geo(A);
+  const auto &jac = geo.jacobiT();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const SubsetFrames frames = subsetFrames(A, bodyRank);
+  const CartesianWeight w = solidHarmonicWeight(0);
+  double w2 = 0.0;
+  for (double x : w)
+    w2 += x * x;
+  const double factorial = A == 3 ? 6.0 : 24.0;
+  const double pi = 3.14159265358979323846264338327950288;
+  std::vector<double> dets((size_t)n), scales((size_t)n);
+  for (int i = 0; i < n; ++i) {
+    double inv[9];
+    dets[(size_t)i] =
+        inverseDeterminant(&basis.widths[(size_t)i * d * d], d, inv);
+    double x[4] = {};
+    solveSymmetric(&basis.widths[(size_t)i * d * d], d,
+                   &basis.directions[(size_t)i * d], x);
+    double q = 0.0;
+    for (int a = 0; a < d; ++a)
+      q += 0.5 * basis.directions[(size_t)i * d + a] * x[a];
+    scales[(size_t)i] = std::sqrt(4.0 * pi / 15.0) / q;
+  }
+  std::vector<std::vector<double>> rotated((size_t)nperm * n,
+                                           std::vector<double>(d * d));
+  std::vector<std::vector<double>> rotatedU((size_t)nperm * n,
+                                            std::vector<double>(d));
+  std::vector<std::vector<double>> permBlocks((size_t)nperm);
+  for (int q = 0; q < nperm; ++q) {
+    double O[9] = {};
+    const auto &lab = sw.labels[(size_t)q];
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b) {
+        double sum = 0.0;
+        for (int j = 0; j < A; ++j)
+          sum += jac[(size_t)lab[(size_t)j] * d + a] * jac[(size_t)j * d + b];
+        O[a * d + b] = sum;
+      }
+    permBlocks[(size_t)q] = sp.permutationMatrix(lab, true);
+    for (int j = 0; j < n; ++j) {
+      const double *B = &basis.widths[(size_t)j * d * d];
+      double OB[9] = {}, R[9] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += O[a * d + c] * B[c * d + b];
+          OB[a * d + b] = sum;
+        }
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += OB[a * d + c] * O[b * d + c];
+          R[a * d + b] = sum;
+        }
+      std::copy_n(R, d * d, rotated[(size_t)q * n + j].data());
+      const double *u = &basis.directions[(size_t)j * d];
+      for (int a = 0; a < d; ++a) {
+        double sum = 0.0;
+        for (int b = 0; b < d; ++b)
+          sum += O[a * d + b] * u[b];
+        rotatedU[(size_t)q * n + j][a] = sum;
+      }
+    }
+  }
+  std::vector<double> out((size_t)N * N, 0.0);
+  for (int i = 0; i < n; ++i) {
+    const double *Bi = &basis.widths[(size_t)i * d * d];
+    const double *ui = &basis.directions[(size_t)i * d];
+    for (int j = 0; j < n; ++j) {
+      const double pref =
+          std::pow(std::pow(2.0, d) *
+                       std::sqrt(dets[(size_t)i] * dets[(size_t)j]),
+                   1.5) /
+          factorial * scales[(size_t)i] * scales[(size_t)j];
+      std::vector<double> block((size_t)dim * dim, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const double *Rq = rotated[(size_t)q * n + j].data();
+        const double *uq = rotatedU[(size_t)q * n + j].data();
+        double spatial = 0.0;
+        for (size_t subset = 0; subset < frames.subsets.size(); ++subset) {
+          const SubsetElement e = directElement(Bi, ui, Rq, uq, d, frames,
+                                                (int)subset, kappa, true);
+          if (!(std::fabs(e.scalar) > 0.0))
+            throw std::runtime_error("direct reference: zero subset scalar");
+          spatial += 2.0 * w2 * e.linear * e.linear / e.scalar;
+        }
+        const double coeff = strength * spatial;
+        const std::vector<double> &blk = permBlocks[(size_t)q];
+        for (int z = 0; z < dim * dim; ++z)
+          block[(size_t)z] += coeff * blk[(size_t)z];
+      }
+      for (int a = 0; a < dim; ++a)
+        for (int c = 0; c < dim; ++c) {
+          out[(size_t)(dim * i + a) * N + (dim * j + c)] =
+              pref * block[(size_t)a * dim + c];
+          out[(size_t)(dim * j + a) * N + (dim * i + c)] =
+              pref * block[(size_t)c * dim + a];
+        }
+    }
+  }
+  for (int r = 0; r < N; ++r)
+    for (int c = r + 1; c < N; ++c) {
+      const double v = 0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
+      out[(size_t)r * N + c] = out[(size_t)c * N + r] = v;
+    }
+  return out;
+}
+
 std::vector<double> potentialPart(int A, const Basis &basis,
                                   const Interaction &force,
                                   const SeparablePairForce *sep, int twoS,
@@ -241,7 +368,6 @@ int main() {
           potentialPart(A, b, fm, nullptr, twoS, twoT, 2, pc);
       const ExplicitSectorMatrices m =
           buildExplicitSectorMatrices(A, b, twoS, twoT, 2);
-      const int N = m.internalDim * m.shapes;
       if (A == 3) {
         double mx = 0.0;
         for (double v : M)
@@ -262,15 +388,38 @@ int main() {
           lo = std::min(lo, v);
           hi = std::max(hi, v);
         }
-        // The 3NF operator with strength -5 MeV is negative semidefinite
-        // and bounded below by -|g| * (#subsets = 4).
-        (void)N;
+        double maxM = 0.0;
+        for (double v : M)
+          maxM = std::max(maxM, std::fabs(v));
+        // Independent direct subset-integral reference (Projector
+        // directElement) and a non-vacuous eigenvalue check.
+        const std::vector<double> refM =
+            directManyBodyL2Reference(4, b, 2, 0, 2.0 * R * R, -5.0, 3);
+        CHECK(relMaxDiff(refM, M) < 1e-12);
         CHECK(!M.empty());
-        CHECK(lo > -20.1);
-        CHECK(hi < 0.1);
-        std::printf("  3NF L2 A=4: %d shapes, generalized eigenvalues in "
-                    "[%.4f, %.4f]\n",
-                    b.shapes, lo, hi);
+        CHECK(maxM > 1e-2);
+        CHECK_CLOSE(lo, -0.7995795938, 1e-5);
+        CHECK(lo < -0.5);
+        CHECK(hi < 1e-9 && hi >= 0.0);
+        std::printf("  3NF L2 A=4: %d shapes, max|M| %.4e, generalized "
+                    "eigenvalues in [%.4f, %.4f] (direct ref rel %.1e)\n",
+                    b.shapes, maxM, lo, hi, relMaxDiff(refM, M));
+        // A=4 body rank 4 covers all particles (s = 0): the traceless L=2
+        // diagonal vanishes while the L=0 4NF is nonzero.
+        Interaction f4 = base;
+        f4.terms.push_back({4, 1.5, 2.0, 2});
+        const std::vector<double> M4L2 =
+            potentialPart(4, b, f4, nullptr, 2, 0, 2, pc);
+        double max4L2 = 0.0;
+        for (double v : M4L2)
+          max4L2 = std::max(max4L2, std::fabs(v));
+        CHECK(max4L2 < 1e-12);
+        const std::vector<double> M4L0 =
+            potentialPart(4, alp0, f4, nullptr, 0, 0, 0, pc);
+        double max4L0 = 0.0;
+        for (double v : M4L0)
+          max4L0 = std::max(max4L0, std::fabs(v));
+        CHECK(max4L0 > 1e-4);
       }
     }
   }

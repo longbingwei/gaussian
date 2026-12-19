@@ -19,6 +19,7 @@
 #include "gausscode/ExplicitMomentum.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/ExplicitTensor.h"
+#include "gausscode/Memory.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/Perturbation.h"
@@ -143,6 +144,20 @@ int main() {
   const Interaction su4 =
       makeInteraction("spin-local", 2.06472, -33.801424, 0.0, true, true, true);
   const Interaction spinLocal = defaultInteraction("spin-local");
+  {
+    const MemoryEstimate base =
+        estimateMemory(3, tri0,
+                       makeInteraction("spin-local", spinLocal.rangeFm, 0.0,
+                                       0.0, true, true, true));
+    const MemoryEstimate e0 =
+        estimatePerturbativeMemory(3, tri0, tri2, spinLocal, 1, 1);
+    Interaction withTerm = spinLocal;
+    withTerm.terms.push_back({3, 2.0, -5.0, 1});
+    const MemoryEstimate e1 =
+        estimatePerturbativeMemory(3, tri0, tri2, withTerm, 1, 1);
+    CHECK(e0.total() > base.total());
+    CHECK(e1.total() > e0.total());
+  }
 
   // 1. SU(4) symmetry of the spin-off reference H0: the [21] spectra of the
   // triton and the [31]/[211] spectra of the alpha are degenerate across
@@ -532,7 +547,7 @@ int main() {
     const ExplicitSectorMatrices m0 =
         buildExplicitSectorMatrices(3, spec.basis0, spec.twoS, spec.twoT, 0);
     const std::vector<double> centralMat = m0.central;
-    const std::uint64_t hTri0 = basisFingerprint(spec.basis0);
+    const std::uint64_t hTri0 = sys.space.maps[0].basisHash;
     const PrimitiveApply pairDensity =
         [centralMat](const std::vector<double> &c) {
           const int n = (int)c.size();

@@ -236,6 +236,20 @@ int main() {
           "prescription=su4-study;iterated=nn-common(LO);"
           "w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO);"
           "w2=none;4nf=none;iteration=W1-only");
+    const std::string tableManifest = inventoryTableManifest(ordered);
+    CHECK(tableManifest.find("c2s:") != std::string::npos);
+    CHECK(tableManifest.find("ope-central:") != std::string::npos);
+    CHECK(tableManifest.find("nn-common:") == std::string::npos);
+    const std::string tableHash = inventoryTableHash(ordered);
+    CHECK(tableHash.size() == 64);
+    {
+      OperatorInventory changed = ordered;
+      NNTable modified = *ordered.terms[1].table;
+      modified.s1s0[0] += 1.0;
+      changed.terms[1].table = std::make_shared<NNTable>(modified);
+      CHECK(inventoryTableHash(changed) != tableHash);
+      CHECK(inventoryTableManifest(changed) != tableManifest);
+    }
     CHECK(prescriptionName(OrderingPrescription::SU4Study) == "su4-study");
     CHECK(prescriptionName(OrderingPrescription::PPIInspired) ==
           "ppi-inspired");
@@ -437,6 +451,12 @@ int main() {
       bad.terms[3].regulator.clear();
       applyOrdering(bad);
       expectInvalid([&] { validateInventory(bad); }, "provenance");
+    }
+    {
+      OperatorInventory bad = su4Inventory();
+      bad.terms[0].label = "bad label";
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "whitespace");
     }
 
     // Force consistency between the inventory and spec.force.

@@ -168,12 +168,14 @@ e2_direct_mev, e2_iter_mev, e2_mev, cumulative_mev, matter_radius_fm,
 delta_matter_radius_fm, point_proton_radius_fm,
 delta_point_proton_radius_fm, charge_radius_fm, delta_charge_radius_fm,
 has_w2, w2_deferred_terms, prescription, four_nf, iteration. The run
-record adds `mode=perturbative`, `inventory_sha256`, the ordering fields
-`prescription`, `iterated`, `w1`, `w2`, `4nf`, `iteration`, the
-token-safe canonical `ordering=prescription=...;iterated=...;...` string
-(no spaces; `OrderingSummary::compact`), and the reduced-solver settings
-`pt_solver`, `pt_cg_tol`, `pt_cg_max_iterations`; an iterated 4NF is
-thus identified by both `iterated=...4nf(...)` and `4nf=H0`.
+record adds `mode=perturbative`, `inventory_sha256`, the table manifest
+`inventory_tables=label:sha256,...` with its combined
+`inventory_tables_sha256`, the ordering fields `prescription`, `iterated`,
+`w1`, `w2`, `4nf`, `iteration`, the token-safe canonical
+`ordering=prescription=...;iterated=...;...` string (no spaces;
+`OrderingSummary::compact`), and the reduced-solver settings `pt_solver`,
+`pt_cg_tol`, `pt_cg_max_iterations`; an iterated 4NF is thus identified by
+both `iterated=...4nf(...)` and `4nf=H0`.
 
 ### Momentum-space NN partial-wave tables (P4a)
 

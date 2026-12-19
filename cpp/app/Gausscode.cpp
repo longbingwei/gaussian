@@ -560,19 +560,23 @@ int main(int argc, char **argv) {
     // reference basis; take the larger of the two estimates. For a6 the
     // trap-matched alpha widths appended by solveA6 are included in shapes.
     MemoryEstimate estimate;
-    // The perturbative explicit-sector driver supports many-body terms on
-    // the spin-local basis, while the standard SU(4) memory estimator
-    // rejects terms for spin-local forces; estimate its basis allocation
-    // without the term list.
-    Interaction estimateForce = solveForce;
-    if (perturbative)
-      estimateForce.terms.clear();
-    if (command == "n-alpha" || command == "a6") {
+    if (perturbative) {
+      if (sector && fx.kernelForce.kind == "spin-local" &&
+          (fx.particles == 3 || fx.particles == 4))
+        estimate =
+            estimatePerturbativeMemory(fx.particles, fx.basis, fx.basis,
+                                       solveForce, sector->twoS, sector->twoT);
+      else {
+        Interaction estimateForce = solveForce;
+        estimateForce.terms.clear();
+        estimate = estimateMemory(fx.particles, fx.basis, estimateForce);
+      }
+    } else if (command == "n-alpha" || command == "a6") {
       if (!fx.hasAlphaBasis)
         throw std::runtime_error("fixture has no alpha reference basis");
       const int particles = command == "n-alpha" ? 5 : 6;
       const MemoryEstimate main =
-          estimateMemory(particles, fx.basis, estimateForce);
+          estimateMemory(particles, fx.basis, solveForce);
       Basis alpha = fx.alphaBasis;
       if (command == "a6") {
         std::vector<double> unique = traps;
@@ -580,10 +584,10 @@ int main(int argc, char **argv) {
         unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
         alpha.shapes += (int)unique.size(); // trap-matched widths appended
       }
-      const MemoryEstimate alphaEst = estimateMemory(4, alpha, estimateForce);
+      const MemoryEstimate alphaEst = estimateMemory(4, alpha, solveForce);
       estimate = main.total() >= alphaEst.total() ? main : alphaEst;
     } else {
-      estimate = estimateMemory(fx.particles, fx.basis, estimateForce);
+      estimate = estimateMemory(fx.particles, fx.basis, solveForce);
     }
     // Convert the GiB option to bytes: negative means default (75% of RAM),
     // exactly zero disables the cap, positive is an explicit budget.
@@ -604,6 +608,7 @@ int main(int argc, char **argv) {
         opt.eigen.solver == EigenSolver::Lanczos ? &info : nullptr;
     SolveResult result;
     std::optional<OrderingSummary> ordering;
+    std::optional<std::string> inventoryManifest, inventoryTablesHash;
     std::vector<PerturbativeRow> ptRows;
     if (perturbative) {
       if (fx.particles != 3 && fx.particles != 4)
@@ -630,6 +635,8 @@ int main(int argc, char **argv) {
       const OperatorInventory inventory =
           readOperatorInventory(*opt.inventoryPath);
       ordering = orderingSummary(inventory);
+      inventoryManifest = inventoryTableManifest(inventory);
+      inventoryTablesHash = inventoryTableHash(inventory);
       if (inventory.prescription == OrderingPrescription::PPIInspired) {
         // The PPI H0 NN force comes from the separable inventory terms; the
         // fixture supplies only the basis scale R (X/R widths) and any
@@ -774,6 +781,8 @@ int main(int argc, char **argv) {
     if (perturbative) {
       record << " mode=perturbative inventory_sha256="
              << sha256File(*opt.inventoryPath)
+             << " inventory_tables=" << *inventoryManifest
+             << " inventory_tables_sha256=" << *inventoryTablesHash
              << " prescription=" << ordering->prescription
              << " iterated=" << ordering->iterated << " w1=" << ordering->w1
              << " w2=" << ordering->w2 << " 4nf=" << ordering->fourNf

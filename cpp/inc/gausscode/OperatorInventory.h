@@ -145,6 +145,14 @@ struct OrderingSummary {
 OrderingSummary orderingSummary(const OperatorInventory &inventory);
 std::string orderingRecord(const OperatorInventory &inventory);
 
+// Manifest and combined SHA-256 of all NN tables attached to the inventory
+// terms. Entries are sorted by term label as `label:sha256` and joined with
+// commas (`none` when no term owns a table); the hash is SHA-256 of that
+// manifest. A table with an empty NNTable::sha256 gets a deterministic
+// content fingerprint from its grid and blocks.
+std::string inventoryTableManifest(const OperatorInventory &inventory);
+std::string inventoryTableHash(const OperatorInventory &inventory);
+
 // P6c-3 inventory text file reader (`gausscode operator inventory v1`).
 // Format (one item per line, '#' starts a comment; blank lines ignored):
 //

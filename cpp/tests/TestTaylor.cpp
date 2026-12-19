@@ -228,9 +228,12 @@ int main() {
         explicitSectorStates(3, tri0, spinLocal, twoS, twoT, trap, tol, pc, 0);
     const ExplicitSectorStates ketStates =
         explicitSectorStates(3, tri2, spinLocal, 3, twoT, trap, tol, pc, 2);
+    const std::uint64_t hTri0 = basisFingerprint(tri0Phys);
+    const std::uint64_t hTri2 = basisFingerprint(tri2Phys);
     RetainedBlock refBlock;
     refBlock.label = "L=0";
     refBlock.map = refStates.map;
+    refBlock.map.basisHash = hTri0;
     refBlock.h0 = refStates.h0;
     std::vector<RetainedBlock> blocks = {refBlock};
     const SpinIsospinSpace braSpace = spinIsospinSpace(3, twoS, twoT);
@@ -243,8 +246,6 @@ int main() {
         3, tri0Phys, tri2Phys, contact,
         {{&contact.sd, 0, 2, 1, 1, 0, 1.0, &contact},
          {&contact.ds, 2, 0, 1, 1, 0, 1.0, &contact}});
-    const std::uint64_t hTri0 = basisFingerprint(tri0);
-    const std::uint64_t hTri2 = basisFingerprint(tri2);
     std::vector<SourceTerm> terms;
     const PrimitiveApply centralOp =
         explicitPairApply(3, tri0Phys, braSpace, opeCentral,
@@ -261,6 +262,7 @@ int main() {
         RetainedBlock blk;
         blk.label = "L=2";
         blk.map = ketStates.map;
+        blk.map.basisHash = hTri2;
         blk.h0 = ketStates.h0;
         blocks.push_back(blk);
         const int b = (int)blocks.size() - 1;

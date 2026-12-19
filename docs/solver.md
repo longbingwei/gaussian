@@ -341,8 +341,9 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   ordering record, C0 spin and projector/contact conversions);
   `TestOperatorInventory` (conversions and separable-table anchor, the
   SU(4)-study inventory reproducing the R39/R40 triton/alpha regression
-  rows through the driver, validation rejections, PPI-inspired record and
-  driver rejection).
+  rows through the driver, validation rejections, table manifest/hash,
+  and PPI-inspired ordering/record; the PPI driver path is covered by
+  `TestPpiH0`).
 - P6c-2b: PPI-inspired H0: `SeparablePairForce` explicit-sector separable
   singlet/triplet NN pair force (analytic L=0 and L=2 matrices, same-range
   equal-strength SU(4) limits against the SU(4) solver path), scalar
@@ -610,17 +611,19 @@ ordering data model (O33):
   (C_0 = 4 pi (2/(pi Lambda^2))^{3/2} g = sqrt(2/pi) R^3 g, Lambda = 2/R;
   anchored to `separableTable` against the power-2 Gaussian leg regulator
   to 2e-16).
-- `sectorSpecFromInventory(inventory, spec)` is the driver entry: it checks
-  the SU(4)-study H0 (NNCommon strength/range against `spec.force`,
-  spinMev = 0, no force.terms) and turns each W1/W2 OPE or derivative
-  contact term (and FittedShift of those) into one `SectorOperatorGroup` on
+- `sectorSpecFromInventory(inventory, spec)` is the driver entry: it
+  checks the H0 many-body terms against `spec.force.terms`, accepts the
+  SU(4)-study common NN term against `spec.force` (spinMev = 0) and the
+  PPI-inspired independent singlet/triplet separable NN terms as
+  `separableH0` (with a zero-strength spin-local basis-scale force), and
+  turns each W1/W2 OPE or derivative contact term (and FittedShift of
+  those or of the separable NN terms) into one `SectorOperatorGroup` on
   the term's unit table scaled by its strength (OPE "central" -> 1S0/3S1
   pair terms, OPE "tensor" -> sd/ds/d3d1 tensor terms, contact
   "1S0"/"3S1" -> pair term, "SD" -> sd/ds tensor terms). Rejected with
-  `std::invalid_argument`: PPI-inspired inventories and separable
-  singlet/triplet NN kinds (P6c-2b: separable pair path and L=2 diagonal
-  LO blocks), H0 3NF/4NF and perturbative model 4NF (need the SU(4)
-  many-body path / a many-body source), 3P0 contacts (need L=1), and terms
+  `std::invalid_argument`: perturbative model 4NF and many-body
+  FittedShift targets (need a many-body source, O33), 3P0 contacts (need
+  L=1), H0 many-body terms missing from `spec.force.terms`, and terms
   without an attached table.
 - Gates in `TestOperatorInventory` (29th default test, ~1.2 s):
   conversions including the numerical separable-table/contact anchor; the
@@ -628,12 +631,13 @@ ordering data model (O33):
   rows through `sectorSpecFromInventory` (5 groups; E0/E1/E2 and radii
   equal the direct two-group spec to 1e-8 and the pins); validation
   rejections (missing/duplicate/misplaced NNCommon, double counting,
-  order/channel/provenance, force mismatch); 3NF/4NF H0 record and driver
-  rejection, 4NF placement H0/W1/W2 and record; FittedShift rules and a W2
-  shift mapping; 3P0 and missing-table rejections; explicit W2 placement
-  (e2Direct = the term's E1 expectation, e2Iter = base minus its
-  quadratic-form share); PPI-inspired ordering/record (equal singlet/
-  triplet strengths valid) and driver rejection.
+  order/channel/provenance, force mismatch); 3NF/4NF H0 record and
+  many-body-term mismatch rejection, 4NF placement H0/W1/W2 and record;
+  FittedShift rules and a W2 shift mapping; 3P0 and missing-table
+  rejections; explicit W2 placement (e2Direct = the term's E1 expectation,
+  e2Iter = base minus its quadratic-form share); PPI-inspired
+  ordering/record (equal singlet/triplet strengths valid) and inventory
+  table manifest/hash changes.
 
 ### PPI-inspired H0 and explicit-sector separable projectors (P6c-2b)
 
@@ -738,14 +742,18 @@ ordering data model (O33):
   no physical proton content; energies are separate through E2.
 - Run record: `mode=perturbative inventory_sha256=<sha256 of the
   inventory file> prescription=... iterated=... w1=... w2=... 4nf=...
-  iteration=... ordering=<OrderingSummary::compact()> pt_solver=...
-  pt_cg_tol=... pt_cg_max_iterations=...` plus the standard
+  iteration=... ordering=<OrderingSummary::compact()>
+  inventory_tables=<label:sha256,...> inventory_tables_sha256=<hash>
+  pt_solver=... pt_cg_tol=... pt_cg_max_iterations=...` plus the standard
   basis/force hashes, traps, levels, sector, tolerance, constants, memory
   limit, job source and status. `ordering=` is the full canonical record
-  string in token-safe form (semicolon separators, no spaces), while the
-  separate ordering fields identify every iterated H0 term and the 4NF
-  placement directly; an iterated 4NF appears in `iterated=` and
-  `4nf=H0`, while a W2 term makes `iteration=W1+W2`.
+  string in token-safe form (semicolon separators, no spaces);
+  `inventory_tables` lists every attached NN table with its SHA-256
+  (`none` when absent) and `inventory_tables_sha256` hashes that manifest,
+  so a changed table changes the record. The separate ordering fields
+  identify every iterated H0 term and the 4NF placement directly; an
+  iterated 4NF appears in `iterated=` and `4nf=H0`, while a W2 term makes
+  `iteration=W1+W2`.
 - `TestCli` P6c-3 coverage (temporary fixtures/inventories/tables,
   cleaned up): SU4-study inventory through a job file (`pt_solver=cg`,
   `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`) reproduces the triton
@@ -1026,7 +1034,7 @@ protocol and test-by-test coverage are in `testing.md`.
 
 ## 8. Performance
 
-Measured on Intel i9-9980HK (16 threads), macOS, 2026-12-18, OpenMP
+Measured on Intel i9-9980HK (16 threads), macOS, 2026-12-19, OpenMP
 kernel; see `testing.md` for the full host/settings table:
 
 | gate / run | time / memory |
@@ -1108,14 +1116,15 @@ reduction are described in `kernels.md`.
     Lambda 600 MeV power 2; C2s = C2t = -0.5, C2SD = +0.3 MeV fm^5), W1 =
     OPE + contacts (no W2, flagged); its two-shape rows are regression
     pins, not basis-converged physics (nested 2->5 shapes change E0 by
-    21% and delta r_m by x20), and W1 is not perturbative (|E2| ~ 10|E0|;
-    series radius ~0.3). The weak-W1 rows (strengths x0.1) demonstrate
-    the perturbative regime (model E(1) within 4-20 keV of E0+E1+E2,
-    Taylor radius 1.5). The SU(4)-study H0 is the legacy local force
-    parameters in the spin-local matrices with spinMev = 0; radii/charge
-    formulas follow the note and report point-proton/charge only for
-    physical isospin content. All W1 tensor groups share one set of L=2
-    channel blocks; W2 tensor terms are deferred to third order
+    21% and delta r_m by x20). With the R42 physical-width tensor kernels
+    the full-strength rows are weakly perturbative (|E2| ~ 0.2|E0|,
+    E() series settles to radius ~0.8); the weak-W1 rows (strengths x0.1)
+    demonstrate the perturbative regime (model E(1) within 0.12-0.60 keV
+    of E0+E1+E2, Taylor radius 1.5). The SU(4)-study H0 is the legacy
+    local force parameters in the spin-local matrices with spinMev = 0;
+    radii/charge formulas follow the note and report point-proton/charge
+    only for physical isospin content. All W1 tensor groups share one set
+    of L=2 channel blocks; W2 tensor terms are deferred to third order
     (`w2DeferredTerms`).
 16. P6c-2a: the inventory is a data model independent of the prescription;
     defaults follow plan sec. 7 (SU(4) study H0 = common NN + optional
@@ -1126,11 +1135,27 @@ reduction are described in `kernels.md`.
     throws), and the record lists prescription, iterated terms, W1/W2 and
     the 4NF placement with `iteration=W1+W2` or `W1-only`. C0 conventions:
     C_0^s = C_s - 3 C_t, C_0^t = C_s + C_t, C_0 = sqrt(2/pi) R^3 g in the
-    Y-projected table convention (Lambda = 2/R). The explicit-sector driver
-    accepts only the SU(4)-study inventory with the common NN strength in
-    H0 and OPE/contact terms in W1/W2; PPI-inspired counting, many-body
-    H0/4NF terms and 3P0 contacts are rejected until P6c-2b provides the
-    separable pair path, L=2 diagonal LO blocks and many-body sources.
+    Y-projected table convention (Lambda = 2/R). P6c-2b added the
+    separable singlet/triplet pair path, L=2 diagonal LO blocks and scalar
+    many-body H0 sources, so the driver accepts both SU(4)-study and
+    PPI-inspired inventories (matching H0 many-body terms against
+    `spec.force.terms`); perturbative model 4NF, many-body shifts and 3P0
+    contacts remain rejected (O33).
+17. P6c-2b: the PPI-inspired H0 uses analytic separable singlet/triplet
+    Gaussian projectors (`SeparablePairForce`, L=0 and L=2,
+    [eq:quadratic-pair-element]) and scalar separable 2..4-body projectors
+    from `force.terms` (L=0 and L=2; zero for body rank = A with traceless
+    w). `momentumExplicitQuadraticPairOperator` implements the L=2 diagonal
+    momentum-table kernel (including the w^2 Wick cross term); it agrees
+    with the analytic separable matrices to ~7e-10 on a converged grid and
+    the equal-strength equal-range SU(4) limit matches `solveNucleus`.
+    PPI inventories map NNSinglet/NNTriplet to `separableH0`, match
+    Scalar3NF/Model4NF H0 entries against `force.terms`, and map
+    NNSinglet/NNTriplet FittedShifts to W1/W2 pair groups. R42 also fixed
+    the tensor transition width convention: explicit tensor kernels use
+    the physical B/R^2 bases in `PerturbativeSector` and the Taylor/
+    perturbation tests, changing tensor E2 (e.g. triton SU4
+    -54.735776 -> -0.970023 MeV; E1 and radii unchanged).
 18. P6c-3: perturbative runs are selected by `--inventory FILE` (job key
     `inventory`) on triton/alpha with an explicit L=0 sector and
     `levels = 1`; the inventory file is `gausscode operator inventory v1`
@@ -1142,8 +1167,9 @@ reduction are described in `kernels.md`.
     `--pt-cg-tol`, `--pt-cg-max-iterations` select the reduced solver.
     The 25-column perturbative CSV reports separate E0/E1/E2 direct/
     iterated/cumulative energies and radius corrections; the run record
-    adds `mode=perturbative`, `inventory_sha256`, `prescription`,
+    adds `mode=perturbative`, `inventory_sha256`, the table manifest
+    `inventory_tables`/`inventory_tables_sha256`, `prescription`,
     `iterated`, `w1`, `w2`, `4nf`, `iteration`, the compact canonical
     `ordering=` string and reduced-solver settings so iterated terms
-    (including an iterated 4NF) are identified. Model 4NF in W1/W2, 3P0 contacts and many-body shifts
+    (including an iterated 4NF) and table contents are identified. Model 4NF in W1/W2, 3P0 contacts and many-body shifts
     remain rejected (O33).

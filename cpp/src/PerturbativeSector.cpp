@@ -153,6 +153,21 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       out.protonRetained = can.operators[1];
   }
 
+  // Physical widths for the momentum-space pair/tensor operators:
+  // explicit-sector matrices use X/R widths B, so B_phys = B / R^2. The
+  // normalized primitive overlaps are scale invariant, so the retained maps
+  // are unchanged, but the maps and SourceTerms are tagged with the physical
+  // basis fingerprints the operators are actually built on.
+  Basis basis0Phys = spec.basis0;
+  Basis basis2Phys = spec.basis2;
+  for (double &v : basis0Phys.widths)
+    v /= R2;
+  for (double &v : basis2Phys.widths)
+    v /= R2;
+  const std::uint64_t hBasis0 = basisFingerprint(basis0Phys);
+  const std::uint64_t hBasis2 = basisFingerprint(basis2Phys);
+  out.referenceStates.map.basisHash = hBasis0;
+
   // Enlarged retained space: reference block then the L=2 channels.
   std::vector<RetainedBlock> blocks;
   RetainedBlock refBlock;
@@ -160,18 +175,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   refBlock.map = out.referenceStates.map;
   refBlock.h0 = out.referenceStates.h0;
   blocks.push_back(refBlock);
-  const std::uint64_t hBasis0 = basisFingerprint(spec.basis0);
-  const std::uint64_t hBasis2 = basisFingerprint(spec.basis2);
   const SpinIsospinSpace l0Space = spinIsospinSpace(A, spec.twoS, spec.twoT);
-
-  // Physical widths for the momentum-space pair operators: explicit-sector
-  // matrices use X/R widths B, so B_phys = B / R^2.
-  Basis basis0Phys = spec.basis0;
-  Basis basis2Phys = spec.basis2;
-  for (double &v : basis0Phys.widths)
-    v /= R2;
-  for (double &v : basis2Phys.widths)
-    v /= R2;
   const int rowsL0 = l0Space.dim * spec.basis0.shapes;
 
   // Validate every group of W1 and W2 up front; W2 tensor terms are counted
@@ -222,6 +226,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
                                      spec.overlapTolerance, pc, 2));
     for (size_t si = 0; si < allowedSpins.size(); ++si) {
       const int twoSp = allowedSpins[si];
+      ketStates[si].map.basisHash = hBasis2;
       const ExplicitSectorStates &st = ketStates[si];
       for (int twoMSp = -twoSp; twoMSp <= twoSp; twoMSp += 2) {
         const SpinIsospinSpace ketSpace =

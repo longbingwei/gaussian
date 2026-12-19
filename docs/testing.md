@@ -287,12 +287,13 @@ CTest targets:
   -2.150025) regression rows through `sectorSpecFromInventory` (5 groups;
   equal to the direct two-group spec); validation rejections (missing/
   duplicate/misplaced NNCommon, double counting, order/channel/provenance,
-  force mismatch); 3NF/4NF H0 record and driver rejection, 4NF placement
-  H0/W1/W2; FittedShift rules and W2 shift mapping; 3P0 and missing-table
-  rejections; explicit W2 placement (e2Direct = E1 of that term, e2Iter
-  loses its quadratic-form share); PPI-inspired ordering/record (independent
-  singlet/triplet, 3NF, shifts, 4NF at W1; equal strengths valid) and
-  driver rejection.
+  force mismatch); 3NF/4NF H0 record and many-body-term mismatch
+  rejection, 4NF placement H0/W1/W2; FittedShift rules and W2 shift
+  mapping; 3P0 and missing-table rejections; explicit W2 placement
+  (e2Direct = E1 of that term, e2Iter loses its quadratic-form share);
+  PPI-inspired ordering/record (independent singlet/triplet, 3NF, shifts,
+  4NF at W1; equal strengths valid) and table manifest/hash changes.
+  The PPI-inspired driver path is covered by `TestPpiH0`.
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
   ranges against the analytic separable-projector explicit-sector matrices
@@ -535,7 +536,7 @@ cross-check over `cpp`, `legacy/fewbody_cg` and `legacy/tests`.
 
 ## Measured run times
 
-Intel i9-9980HK (16 threads), macOS, 2026-12-18; Python 3.14.7, NumPy
+Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 2.5.5, SciPy 1.18.1; kernel built with Apple clang + libomp (OpenMP,
 8 threads) unless noted:
 

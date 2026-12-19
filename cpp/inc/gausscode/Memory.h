@@ -43,6 +43,16 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
                               const Interaction &force,
                               const std::vector<double> *ketWeights = nullptr);
 
+// Conservative peak-memory estimate for the explicit-sector perturbation
+// driver (A=3,4 spin-local): reference L=0 matrices plus every allowed
+// rank-2 L=2 channel block and explicit many-body term matrices, on top of
+// the spin-local basis estimate. Clamps to the exact driver layout rather
+// than ignoring L=2 or force.terms.
+MemoryEstimate estimatePerturbativeMemory(int particles, const Basis &basis0,
+                                          const Basis &basis2,
+                                          const Interaction &force, int twoS,
+                                          int twoT);
+
 // Physical memory and the default budget (75% of it).
 std::size_t physicalMemoryBytes();
 std::size_t defaultMemoryLimitBytes();

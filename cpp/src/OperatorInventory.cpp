@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "gausscode/Hash.h"
+
 namespace gausscode {
 
 namespace {
@@ -189,6 +191,10 @@ void validateInventory(const OperatorInventory &inventory) {
     const InventoryTerm &term = inventory.terms[i];
     if (term.label.empty())
       throw std::invalid_argument("operator inventory: term needs a label");
+    if (term.label.find_first_of(" \t\r\n,;=") != std::string::npos)
+      throw std::invalid_argument(
+          "operator inventory: term label must not contain whitespace or "
+          "separators");
     for (size_t j = 0; j < i; ++j)
       if (inventory.terms[j].label == term.label)
         throw std::invalid_argument("operator inventory: duplicate label '" +
@@ -397,6 +403,59 @@ OrderingSummary orderingSummary(const OperatorInventory &inventory) {
 
 std::string orderingRecord(const OperatorInventory &inventory) {
   return orderingSummary(inventory).str();
+}
+
+namespace {
+
+std::string tableFingerprint(const NNTable &table) {
+  if (!table.sha256.empty())
+    return table.sha256;
+  std::ostringstream os;
+  os.precision(17);
+  auto append = [&](const char *name, const std::vector<double> &v) {
+    os << name << '=';
+    for (double x : v)
+      os << x << ',';
+    os << ';';
+  };
+  append("p", table.p);
+  append("w", table.w);
+  append("s1s0", table.s1s0);
+  append("s3s1", table.s3s1);
+  append("sd", table.sd);
+  append("ds", table.ds);
+  append("d3d1", table.d3d1);
+  append("p30", table.p30);
+  for (size_t l = 0; l < table.scalar.size(); ++l)
+    append(("scalar" + std::to_string(l)).c_str(), table.scalar[l]);
+  for (const PWBlock &b : table.pw) {
+    os << "pw=" << b.lp << ',' << b.l << ',' << b.s << ',' << b.j << ',' << b.t
+       << ':';
+    for (double x : b.values)
+      os << x << ',';
+    os << ';';
+  }
+  return sha256Hex(os.str());
+}
+
+} // namespace
+
+std::string inventoryTableManifest(const OperatorInventory &inventory) {
+  std::vector<std::string> entries;
+  for (const InventoryTerm &term : inventory.terms)
+    if (term.table)
+      entries.push_back(term.label + ":" + tableFingerprint(*term.table));
+  std::sort(entries.begin(), entries.end());
+  if (entries.empty())
+    return "none";
+  std::string out = entries[0];
+  for (size_t i = 1; i < entries.size(); ++i)
+    out += "," + entries[i];
+  return out;
+}
+
+std::string inventoryTableHash(const OperatorInventory &inventory) {
+  return sha256Hex(inventoryTableManifest(inventory));
 }
 
 namespace {

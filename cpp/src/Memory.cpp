@@ -16,6 +16,7 @@
 #include <unistd.h>
 #endif
 
+#include "gausscode/Sector.h"
 #include "gausscode/Symmetry.h"
 
 // Fortran LAPACK entry point for the workspace query of dsyevd (the
@@ -148,6 +149,63 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
         checkedProduct3(entries, ud * ud + ud, 1, "multi-force rotated kets") *
         8;
   e.workspaceBytes = symEigenWorkspaceBytes((int)n);
+  return e;
+}
+
+MemoryEstimate estimatePerturbativeMemory(int particles, const Basis &basis0,
+                                          const Basis &basis2,
+                                          const Interaction &force, int twoS,
+                                          int twoT) {
+  if (particles != 3 && particles != 4)
+    throw std::invalid_argument(
+        "estimatePerturbativeMemory supports A=3,4 explicit sectors");
+  if (force.kind != "spin-local")
+    throw std::invalid_argument(
+        "estimatePerturbativeMemory requires the spin-local basis force");
+  const int d = particles - 1;
+  for (const Basis *b : {&basis0, &basis2}) {
+    if (b->particles != particles || b->dim != d || b->shapes < 1 ||
+        (int)b->widths.size() != b->shapes * d * d)
+      throw std::invalid_argument(
+          "estimatePerturbativeMemory: basis does not match the sector");
+  }
+  Interaction base = force;
+  base.terms.clear();
+  MemoryEstimate e = estimateMemory(particles, basis0, base);
+  auto squareBytes = [](std::size_t n, const char *what) {
+    return checkedProduct3(n, n, 8, what);
+  };
+  const int dim0 = spinIsospinSpace(particles, twoS, twoT).dim;
+  const std::size_t n0 = static_cast<std::size_t>(basis0.shapes);
+  const std::size_t n2 = static_cast<std::size_t>(basis2.shapes);
+  const std::size_t N0 = static_cast<std::size_t>(dim0) * n0;
+  // Reference L=0 explicit matrices, canonicalize copies/insertions and
+  // many-body term blocks.
+  e.operatorBytes +=
+      12 * squareBytes(N0, "perturbative reference matrices") +
+      2 * force.terms.size() *
+          squareBytes(N0, "perturbative reference many-body blocks");
+  const int parity = particles % 2;
+  std::size_t maxN = N0;
+  for (int twoSp = parity; twoSp <= particles; twoSp += 2) {
+    if (std::abs(twoS - 4) > twoSp || twoSp > twoS + 4)
+      continue;
+    const int dimSp = spinIsospinSpace(particles, twoSp, twoT).dim;
+    const std::size_t N2 = static_cast<std::size_t>(dimSp) * n2;
+    maxN = std::max(maxN, N2);
+    const std::size_t channels =
+        static_cast<std::size_t>(twoSp + 1) * 5; // M' count times 5 components
+    // One explicitSectorStates set per allowed spin (maps/H0/term blocks) plus
+    // the per-channel retained block maps and H0 copies.
+    e.operatorBytes +=
+        8 * squareBytes(N2, "perturbative L=2 spin matrices") +
+        2 * channels * squareBytes(N2, "perturbative L=2 channel blocks") +
+        2 * force.terms.size() *
+            squareBytes(N2, "perturbative L=2 many-body blocks");
+  }
+  if (maxN <= static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    e.workspaceBytes = std::max(e.workspaceBytes,
+                                symEigenWorkspaceBytes(static_cast<int>(maxN)));
   return e;
 }
 

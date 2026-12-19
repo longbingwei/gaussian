@@ -494,6 +494,12 @@ eftOpeChannelBlocks(const RadialGrid &grid, const EftOpeConstants &constants,
           // value.
           continue;
         }
+        if (part == EftOpePart::Central && lp != l) {
+          // (q^2/3) sigma.sigma is diagonal in the pair orbital momentum;
+          // skipping the off-diagonal channels avoids quadrature noise in
+          // the analytically zero SD/DS blocks.
+          continue;
+        }
         if (part != EftOpePart::Tensor && lp == 0 && l == 0) {
           for (int i = 0; i < np; ++i)
             for (int j = 0; j < np; ++j)

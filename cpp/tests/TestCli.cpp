@@ -495,6 +495,8 @@ int main() {
       const std::string rline = readFirstLine(rec);
       CHECK(rline.find(" mode=perturbative ") != std::string::npos);
       CHECK(rline.find(" inventory_sha256=") != std::string::npos);
+      CHECK(rline.find(" inventory_tables=c2s:") != std::string::npos);
+      CHECK(rline.find(" inventory_tables_sha256=") != std::string::npos);
       CHECK(rline.find(" prescription=su4-study ") != std::string::npos);
       CHECK(rline.find(" iterated=nn-common(LO) ") != std::string::npos);
       CHECK(rline.find(" w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
@@ -678,7 +680,7 @@ int main() {
                                "\" --inventory \"" + ppiInventory.string() +
                                "\" --record \"" + rec.string() + "\" " + quiet;
       CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY + "\" " + base +
-                         " --sector 2,1,1,1,1")
+                         " --sector 2,3,1,1,1")
                             .c_str()) != 0);
       CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
                          "\" deuteron --basis \"" + fixture.string() +
@@ -692,8 +694,8 @@ int main() {
           std::system((std::string("\"") + GAUSSCODE_BINARY + "\" triton" +
                        " --basis \"" + ppiFixture.string() + "\" --sector " +
                        "0,1,1,1,1 --inventory \"" + ppiInventory.string() +
-                       "\" --nn-table cpp/tests/fixtures/nn/mmwly_600_lo.txt " +
-                       quiet)
+                       "\" --nn-table \"" + std::string(GAUSSCODE_SOURCE_DIR) +
+                       "/cpp/tests/fixtures/nn/mmwly_600_lo.txt\" " + quiet)
                           .c_str()) != 0);
       CHECK(readFirstLine(rec) == "status=error");
       // Missing sector on a fixture without a sector line: write a v3

@@ -708,6 +708,22 @@ int main() {
     CHECK(relDiff(back.s1s0, t.s1s0) == 0.0);
     CHECK(relDiff(back.sd, t.sd) == 0.0);
     CHECK(relDiff(back.p30, t.p30) == 0.0);
+    // The Central OPE table must be writable without clearing blocks: its
+    // SD/DS blocks are analytically zero and D3D1 remains the central
+    // diagonal l=2 block.
+    const NNTable opeCentral =
+        eftOpeTable(grid, EftOpeConstants{}, reg2, EftOpePart::Central, 12);
+    double centralOff = 0.0;
+    for (double v : opeCentral.sd)
+      centralOff = std::max(centralOff, std::fabs(v));
+    for (double v : opeCentral.ds)
+      centralOff = std::max(centralOff, std::fabs(v));
+    CHECK(centralOff == 0.0);
+    writeNNTable(tmp.string(), opeCentral);
+    const NNTable centralBack = readNNTable(tmp.string());
+    CHECK(relDiff(centralBack.s1s0, opeCentral.s1s0) == 0.0);
+    CHECK(relDiff(centralBack.d3d1, opeCentral.d3d1) == 0.0);
+    CHECK(relDiff(centralBack.sd, opeCentral.sd) == 0.0);
     std::filesystem::remove(tmp);
   }
   return gausscode_test::finish("TestEftOperators");

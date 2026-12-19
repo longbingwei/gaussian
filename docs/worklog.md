@@ -1,3 +1,47 @@
+# 2026-12-19: Audit R41-R43 fixes (R44)
+
+- Audit of cf2654f..556749d (R41 P6c-2a, R42 P6c-2b, R43 P6c-3): no high
+  findings. Fixed medium findings:
+  - Documentation drift: solver.md P6c-2a section/validation bullet,
+    testing.md TestOperatorInventory bullet and decision 16 now describe
+    the R42 PPI-inspired driver path; decision 15 now reports the R42
+    weak-perturbativity numbers (|E2| ~ 0.2|E0|, radius ~0.8); missing
+    decision 17 (P6c-2b) restored; docs housekeeping (Next: P8, dates).
+  - Run-record provenance: `OperatorInventory::inventoryTableManifest`
+    (sorted `label:sha256` entries, deterministic content fallback) and
+    `inventoryTableHash`; perturbative records now include
+    `inventory_tables=...` and `inventory_tables_sha256=...`, so table
+    content changes alter the record.
+  - SourceTerm basis hashes: `PerturbativeSector` now computes
+    `basisFingerprint` on the physical B/R^2 bases, tags the retained maps
+    (`referenceStates.map`, L=2 maps) with those hashes, and uses them for
+    pair/tensor SourceTerms; TestPerturbation/TestTaylor updated the same
+    way and TestPerturbativeLevels uses the map hash for the insertion
+    term. Contract now matches the operators actually built.
+  - OPE Central table: `eftOpeChannelBlocks` skips analytically zero
+    off-diagonal l channels for `Central` (no quadrature noise in SD/DS);
+    `TestEftOperators` writes and reads a Central table and checks the
+    nonzero D3D1 block; TestCli central table workaround remains valid.
+  - P6c-2b L=2 validation: TestPpiH0 now checks an independent
+    `Projector::directElement` reference for the A=4 3NF L=2 matrix
+    (rel 3.3e-16), pins max|M| 3.35e-2 and generalized eigenvalue
+    -0.7995796, and checks A=4 4NF L=2 zero (s=0) vs nonzero L=0.
+  - Perturbative memory preflight: new `estimatePerturbativeMemory`
+    covers the L=0 explicit matrices, all allowed rank-2 L=2 channel
+    blocks and many-body term blocks; the CLI uses it for perturbative
+    runs; TestPerturbativeLevels checks it exceeds the basis baseline and
+    grows with terms.
+- Low cleanups: valid L=2 sector and source-relative `--nn-table` path in
+  TestCli error checks; inventory labels restricted against whitespace /
+  separators; unused variable removed.
+- Docs: solver.md, testing.md, README, open-items (R44), worklog.
+- Gates on final tree: default CTest 30/30 (87.19 s
+  concurrent with GCC build; TestCli/TestEftOperators/TestPerturbation/
+  TestTaylor/TestPerturbativeLevels/TestOperatorInventory/TestPpiH0
+  pass), heavy 141.63 s, legacy 23/23 (42.39 s), check_examples OK
+  (53.18 s), GCC/OpenMP-off build + those 7 tests pass, clang-format
+  and git diff --check clean. Committed on request.
+
 # 2026-12-19: P6c-3 perturbative CLI, inventory file, CSV and run record (R43)
 
 - `OperatorInventory.h/.cpp`: added `OrderingSummary`/`orderingSummary`
