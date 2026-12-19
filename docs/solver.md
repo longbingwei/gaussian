@@ -399,6 +399,21 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   3.336984 MeV (objective 5.734172 -> -4.815363, monotone) matching
   `solveNucleus` levels 0/1 and explicit spin-local E1 1.233612 -> 1.071233
   MeV (objective -6.893991 -> -7.443326) matching `explicitSectorStates`.
+- R55 (O24 new response candidates): `selectResponseShapes(baseSpec,
+  candidates, options)` appends each candidate L=2 shape (widths and
+  directions) to `basis2`, rebuilds the trial system (L=2 channel blocks
+  and all W1 pair/tensor sources via `buildPerturbativeSystem`) and takes
+  the greedy gain as the drop of the rebuilt full retained-space E2Iter;
+  accepted systems are cached, the final enlarged system is passed
+  through the retained-ket response SVM and solved with
+  `solvePerturbativeSystemWithResponse`; `maxShapes`/`gainTolerance`/
+  `compareWithFull` statuses as in the ket selector. `TestResponseSvm`
+  triton benchmark: base E2Iter -1.132974, one new shape -1.919544, two
+  new shapes -2.381080 (full base+all shapes -2.381080, Converged). CLI
+  `--response-candidates FILE` (job key `response_candidates`, fixture
+  basis as candidate shapes) runs shape selection plus ket selection and
+  records `response_shapes_status/selected/candidates`;
+  `TestCli` SU4 run E2Iter -1.999998 MeV (base pin -0.970023).
 - P8c: production-basis hand-off: `TestProductionBasis` (34th default
   test, ~0.4 s) exercises native `compactBasis`/`trialShapes` reference
   SVM selection against fixed-basis solves at full and equal dimension for
@@ -1277,7 +1292,7 @@ legacy fixtures remain the reference-row control.
 | Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
 | Reference-state SVM (P8a-2/P8a-3/R52) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `app/Gausscode.cpp` (`svm`; trapped A=5 S/P, A=6 [42]) | `TestSvm`, `TestProductionBasis` |
 | Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
-| Response-state SVM (P8b-1/P8b-2) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/Gausscode.cpp` (`--response-svm`) | `TestResponseSvm`, `TestCli` |
+| Response-state SVM (P8b-1/P8b-2/R55) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/Gausscode.cpp` (`--response-svm`, `--response-candidates`) | `TestResponseSvm`, `TestCli` |
 | P8 production-basis hand-off (P8c) | `BasisGen.*`, `Svm.*`, `ResponseSvm.*`, `PerturbativeSector.*` | `TestProductionBasis` |
 | Shape import/export and code provenance (R51a-2) | `app/Gausscode.cpp` (`basis import`, `--add-shapes`, `svm --candidates`), `Fixture.*`, `Version.*`, `cmake/Version.cmake` | `TestBasisGen`, `TestSvm` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
@@ -1585,6 +1600,15 @@ reduction are described in `kernels.md`.
     publish fixed-vs-SVM and response-budget tables in `testing.md`; they
     are not fitted production tables and do not re-baseline `examples/`.
     The committed legacy reference rows remain fixture replay.
+19f. O24 (R52-R55): reference SVM covers trapped channels (A=5 S/P with
+    SvmOptions.ell, A=6 [42] with primitive scale/floor); observable
+    tolerance tracks the matter radius of the target state; excited-state
+    selection minimizes the variational subspace sum of the lowest
+    targetLevel+1 eigenvalues (no root tracking) with the target-level
+    eigenvalue reported; new response shapes are appended to basis2 and
+    evaluated by rebuilding the trial L=2 blocks and sources (exact
+    greedy E2Iter drop), then the retained-ket response SVM selects the
+    final response.
 19e. R51 (audit of R44-R50): designed shapes enter through the fixture
     schema (`basis import`, `--add-shapes`, `svm --candidates`), not only
     through generated families; n-alpha uses the full legacy cluster

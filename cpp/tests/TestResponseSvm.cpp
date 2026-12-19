@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "gausscode/BasisGen.h"
 #include "gausscode/EftOperators.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/PerturbativeSector.h"
@@ -198,5 +199,46 @@ int main() {
   CHECK(!noRefBlock.empty() && noRefBlock.size() < cands.size());
   CHECK((int)cands.size() - (int)noRefBlock.size() ==
         sys.space.offsets[1] - sys.space.offsets[0] - 1);
+  // 7. R55: new response shapes beyond the retained space (source assembly
+  // on each trial L=2 basis rebuild).
+  {
+    Basis cand;
+    cand.particles = 3;
+    cand.dim = 2;
+    cand.shapes = 2;
+    cand.widths = {1.3, 0.45, 0.45, 1.05, 0.8, -0.28, -0.28, 1.45};
+    cand.directions = {1.0, 0.0, 0.6, 0.8};
+    ResponseShapeSvmOptions one;
+    one.maxShapes = 1;
+    const ResponseShapeSvmResult r1 = selectResponseShapes(spec, cand, one);
+    CHECK(r1.selected.size() == 1 && r1.status == SvmStatus::BudgetExhausted);
+    CHECK(r1.selectedGains.size() == 1 && r1.selectedGains[0] > 0.0);
+    CHECK(r1.basis2.shapes == spec.basis2.shapes + 1);
+    CHECK(r1.finalE2Iter < r1.initialE2Iter);
+    const PerturbativeLevel r1Full = solvePerturbativeSystem(r1.system);
+    CHECK_CLOSE(r1.ketSelection.finalE2Iter, r1Full.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(r1Full.e2Iter)));
+    CHECK_CLOSE(r1.level.e2Iter, r1.ketSelection.finalE2Iter, 1e-10);
+    ResponseShapeSvmOptions allOpt;
+    allOpt.compareWithFull = true;
+    const ResponseShapeSvmResult rAll =
+        selectResponseShapes(spec, cand, allOpt);
+    CHECK(rAll.selected.size() >= r1.selected.size() &&
+          rAll.selected.size() <= 2);
+    CHECK(rAll.finalE2Iter <= r1.finalE2Iter + 1e-9);
+    PerturbativeSectorSpec fullSpec = spec;
+    fullSpec.basis2 = concatBasis(spec.basis2, cand);
+    const PerturbativeLevel fullShape =
+        solvePerturbativeSystem(buildPerturbativeSystem(fullSpec));
+    CHECK_CLOSE(rAll.fullE2Iter, fullShape.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(fullShape.e2Iter)));
+    CHECK_CLOSE(rAll.finalE2Iter, fullShape.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(fullShape.e2Iter)));
+    std::printf("  response shapes: base E2 %.9f, 1-shape E2 %.9f, all %d "
+                "shapes E2 %.9f (full %.9f, status %s)\n",
+                r1.initialE2Iter, r1.finalE2Iter, (int)rAll.selected.size(),
+                rAll.finalE2Iter, fullShape.e2Iter,
+                svmStatusName(rAll.status).c_str());
+  }
   return gausscode_test::finish("TestResponseSvm");
 }

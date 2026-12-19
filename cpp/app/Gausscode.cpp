@@ -52,7 +52,7 @@ void usage(std::ostream &os) {
         "                 [--nn-table PATH] [--profile]\n"
         "                 [--inventory FILE] [--pt-solver dense|cg]\n"
         "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
-        "                 [--response-svm]\n"
+        "                 [--response-svm] [--response-candidates FILE]\n"
         "                 --inventory FILE selects the explicit-sector\n"
         "                 perturbative driver (triton/alpha, L=0 sector)\n"
         "       gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
@@ -206,6 +206,7 @@ struct Options {
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
   bool profile = false;
   bool responseSvm = false;
+  std::string responseCandidatesPath;
   int levels = 0;
   double overlapTolerance = 0.0;
   EigenOptions eigen;
@@ -248,6 +249,9 @@ void parseFlags(const std::string &command,
       if (opt.ptOptions.cgMaxIterations < 0)
         throw std::runtime_error("--pt-cg-max-iterations must be nonnegative");
     } else if (a == "--response-svm") {
+      opt.responseSvm = true;
+    } else if (a == "--response-candidates") {
+      opt.responseCandidatesPath = value();
       opt.responseSvm = true;
     } else if (a == "--levels") {
       opt.levels = parseInt(value(), a);
@@ -329,7 +333,7 @@ std::string parseJob(const JobFile &job, Options &opt) {
                                      "nn_table",      "sector",
                                      "inventory",     "pt_solver",
                                      "pt_cg_tol",     "pt_cg_max_iterations",
-                                     "response_svm"};
+                                     "response_svm",  "response_candidates"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -426,6 +430,10 @@ std::string parseJob(const JobFile &job, Options &opt) {
       throw std::runtime_error("pt_cg_max_iterations must be nonnegative");
   }
   opt.responseSvm = job.flag("response_svm", false);
+  if (job.has("response_candidates")) {
+    opt.responseCandidatesPath = job.get("response_candidates", "");
+    opt.responseSvm = true;
+  }
   if (job.has("sector"))
     opt.sectorArg =
         parseSector(job.get("sector", ""), particleCount(system), "sector");
@@ -1509,13 +1517,28 @@ int main(int argc, char **argv) {
     // reference basis; take the larger of the two estimates. For a6 the
     // trap-matched alpha widths appended by solveA6 are included in shapes.
     MemoryEstimate estimate;
+    Basis responseCandidateBasis;
+    bool haveResponseCandidates = false;
     if (perturbative) {
+      if (!opt.responseCandidatesPath.empty()) {
+        const Fixture cf = readFixture(opt.responseCandidatesPath);
+        if (cf.particles != fx.particles || cf.basis.dim != fx.basis.dim ||
+            cf.basis.shapes < 1)
+          throw std::runtime_error(
+              "--response-candidates fixture does not match the sector");
+        responseCandidateBasis = cf.basis;
+        haveResponseCandidates = true;
+      }
       if (sector && fx.kernelForce.kind == "spin-local" &&
-          (fx.particles == 3 || fx.particles == 4))
+          (fx.particles == 3 || fx.particles == 4)) {
+        const Basis estimateBasis2 =
+            haveResponseCandidates
+                ? concatBasis(fx.basis, responseCandidateBasis)
+                : fx.basis;
         estimate =
-            estimatePerturbativeMemory(fx.particles, fx.basis, fx.basis,
+            estimatePerturbativeMemory(fx.particles, fx.basis, estimateBasis2,
                                        solveForce, sector->twoS, sector->twoT);
-      else {
+      } else {
         Interaction estimateForce = solveForce;
         estimateForce.terms.clear();
         estimate = estimateMemory(fx.particles, fx.basis, estimateForce);
@@ -1559,7 +1582,8 @@ int main(int argc, char **argv) {
     std::optional<OrderingSummary> ordering;
     std::optional<std::string> inventoryManifest, inventoryTablesHash;
     std::vector<std::string> responseSvmStatus, responseSvmKets,
-        responseSvmCandidates;
+        responseSvmCandidates, responseShapeStatus, responseShapeSelected,
+        responseShapeCandidates;
     std::vector<PerturbativeRow> ptRows;
     if (perturbative) {
       if (fx.particles != 3 && fx.particles != 4)
@@ -1613,11 +1637,36 @@ int main(int argc, char **argv) {
         spec.physConst = opt.physConst;
         spec.ptOptions = opt.ptOptions;
         spec.ptOptions.overlapTolerance = cut;
-        const PerturbativeSystem system =
-            buildPerturbativeSystem(sectorSpecFromInventory(inventory, spec));
+        const PerturbativeSectorSpec enriched =
+            sectorSpecFromInventory(inventory, spec);
+        PerturbativeSystem system = buildPerturbativeSystem(enriched);
         PerturbativeLevel lv;
         PerturbativeRow row;
-        if (opt.responseSvm) {
+        if (haveResponseCandidates) {
+          ResponseShapeSvmOptions sopt;
+          const ResponseShapeSvmResult sres =
+              selectResponseShapes(enriched, responseCandidateBasis, sopt);
+          system = sres.system;
+          lv = sres.level;
+          const ResponseSvmResult &sel = sres.ketSelection;
+          if (sel.responseKets == 0 && lv.pt.insufficientBasis)
+            throw std::runtime_error(
+                "response SVM selected no response kets while the source is "
+                "not symmetry zero (h0=" +
+                formatDouble(trap) + ")");
+          row.responseSvm = svmStatusName(sel.status);
+          row.responseSvmKets = sel.responseKets;
+          const std::string tag = formatDouble(trap) + ":";
+          responseSvmStatus.push_back(tag + svmStatusName(sel.status));
+          responseSvmKets.push_back(tag + std::to_string(sel.responseKets));
+          responseSvmCandidates.push_back(tag +
+                                          std::to_string(sel.fullResponseKets));
+          responseShapeStatus.push_back(tag + svmStatusName(sres.status));
+          responseShapeSelected.push_back(tag +
+                                          std::to_string(sres.selected.size()));
+          responseShapeCandidates.push_back(
+              tag + std::to_string(responseCandidateBasis.shapes));
+        } else if (opt.responseSvm) {
           ResponseSvmOptions ropt;
           const ResponseSvmResult sel = selectResponseSvm(system, ropt);
           lv = solvePerturbativeSystemWithResponse(system, sel.response,
@@ -1783,6 +1832,11 @@ int main(int argc, char **argv) {
         record << " response_svm_status=" << join(responseSvmStatus)
                << " response_svm_kets=" << join(responseSvmKets)
                << " response_svm_candidates=" << join(responseSvmCandidates);
+        if (!responseShapeStatus.empty())
+          record << " response_shapes_status=" << join(responseShapeStatus)
+                 << " response_shapes_selected=" << join(responseShapeSelected)
+                 << " response_shapes_candidates="
+                 << join(responseShapeCandidates);
       }
     } else {
       record << " solver="

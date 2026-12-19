@@ -65,7 +65,7 @@ path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--lanczos-restarts N`, `--max-memory-gb X`, `--csv PATH`,
 `--record PATH`, `--nn-table PATH`, `--inventory FILE`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
-`--response-svm`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
+`--response-svm`, `--response-candidates FILE`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
 and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
 is the default and faster at current ranks. `gausscode --version` prints
 the build-time version and git commit; run records, written fixtures and

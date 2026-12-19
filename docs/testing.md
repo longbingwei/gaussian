@@ -345,7 +345,10 @@ CTest targets:
   loose/tight `observableTolerance`, explicit spin-local rejection) and
   seed repeats (3 seeds at a 3-ket budget, deterministic repeat, E
   -8.168265..-8.057631 MeV spread 0.1106, CLI `--seeds`/
-  `--observable-tolerance` record fields); excited-state subspace objective
+  `--observable-tolerance` record fields); R55 new response shapes
+  (base E2 -1.132974, one shape -1.919544, two shapes -2.381080 = full;
+  CLI `--response-candidates` run and record fields); excited-state
+  subspace objective
   (`--level 1`: spatial E1 13.651686 -> 3.336984 MeV, objective 5.734172 ->
   -4.815363 monotone, matching `solveNucleus` two-level energies; explicit
   spin-local E1 1.233612 -> 1.071233 MeV, objective -6.893991 -> -7.443326
@@ -633,6 +636,11 @@ replay (`examples/*.csv`).
 Values are shapes/rank/E (MeV). The equal-dimension control (`fixed@SVM`)
 truncates the fixed pool to the SVM-selected shape count; the SVM matches
 or beats it in every row.
+
+Response shapes (R55): base E2Iter -1.132974, one new L=2 shape -1.919544,
+all two candidate shapes -2.381080 matching the full base+candidates system
+-2.381080; CLI `--response-candidates` SU4 run E2Iter -1.999998 MeV vs the
+base pin -0.970023 with record `response_shapes_status/selected/candidates`.
 
 Response SVM on the triton P6 tensor benchmark (87 candidates; full driver
 E2Iter -1.132973563 MeV):

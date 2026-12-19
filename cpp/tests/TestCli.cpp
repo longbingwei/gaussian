@@ -609,6 +609,44 @@ int main() {
       CHECK(rline.find(" response_svm_candidates=") != std::string::npos);
     }
 
+    // R55: new response candidates beyond the retained space.
+    {
+      const fs::path cw = dir / "resp_cand_w.txt";
+      const fs::path cd = dir / "resp_cand_d.txt";
+      writeFile(cw, "1.3 0.45 0.45 1.05\n0.8 -0.28 -0.28 1.45\n");
+      writeFile(cd, "1.0 0.0\n0.6 0.8\n");
+      const fs::path cf = dir / "resp_cand.txt";
+      const std::string imp =
+          std::string("\"") + GAUSSCODE_BINARY +
+          "\" basis import triton --kind spin-local --out \"" + cf.string() +
+          "\" --widths \"" + cw.string() + "\" --directions \"" + cd.string() +
+          "\" > /dev/null 2>&1";
+      CHECK(std::system(imp.c_str()) == 0);
+      const fs::path csv = dir / "su4_respcand.csv";
+      const fs::path rec = dir / "su4_respcand.record";
+      const int rc = runCli("triton --basis \"" + su4Fixture.string() +
+                                "\" --inventory \"" + su4Inventory.string() +
+                                "\" --response-candidates \"" + cf.string() +
+                                "\" --record \"" + rec.string() + "\"",
+                            csv);
+      CHECK(rc == 0);
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2 && rows[1].size() == 27);
+      if (rows.size() == 2 && rows[1].size() == 27) {
+        const auto &r = rows[1];
+        // New L=2 response shapes lower the iterated E2 beyond the
+        // base-basis pin (-0.970023 MeV).
+        CHECK(std::stod(r[11]) < -0.970023 - 1e-4);
+        CHECK_CLOSE(std::stod(r[12]), std::stod(r[11]), 1e-10);
+        CHECK(r[25] != "off" && std::stoi(r[26]) > 0);
+      }
+      const std::string rline = readFirstLine(rec);
+      CHECK(rline.find(" response_svm=on ") != std::string::npos);
+      CHECK(rline.find(" response_shapes_status=") != std::string::npos);
+      CHECK(rline.find(" response_shapes_selected=") != std::string::npos);
+      CHECK(rline.find(" response_shapes_candidates=") != std::string::npos);
+    }
+
     // --- PPI-inspired inventory (R42 PPI driver row) ---
     writeAnalyticTables(dir, 24, 8);
     const double Rppi = 1.77479439;

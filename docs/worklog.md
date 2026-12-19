@@ -1,3 +1,30 @@
+# 2026-12-19: O24 R55 new response candidates with source assembly
+
+- ResponseSvm.h/.cpp: `ResponseShapeSvmOptions` (maxShapes, gainTolerance,
+  compareWithFull, ketOptions), `ResponseShapeSvmResult` (status, selected,
+  basis2, rebuilt system, ketSelection, level, initial/final/full E2Iter,
+  selectedGains) and `selectResponseShapes(baseSpec, candidates)`: each
+  candidate L=2 shape (widths + directions) is appended to basis2 and the
+  trial system rebuilt through buildPerturbativeSystem (L=2 channel blocks
+  and all W1 pair/tensor source assembly); greedy gain is the drop of the
+  rebuilt full retained-space E2Iter; accepted system cached; final system
+  goes through the retained-ket response SVM and is solved with
+  solvePerturbativeSystemWithResponse.
+- CLI perturbative path: `--response-candidates FILE` (job key
+  `response_candidates`, implies `response_svm`; fixture basis supplies
+  candidate shapes); memory preflight uses base.basis + candidates as
+  basis2; record adds per-trap `response_shapes_status/selected/candidates`.
+- Tests: TestResponseSvm R55 rows (base -1.132973563, 1 shape -1.919543942,
+  all 2 shapes -2.381080288 = full base+candidates); TestCli SU4
+  --response-candidates run E2Iter -1.999998 MeV (base pin -0.970023) and
+  record fields.
+- Register: O24 closed (all plan-sec.-10 gates complete); O37 holds lows.
+- Gates on final tree: default CTest 34/34 (82.23 s beside the GCC build),
+  heavy 4/4 (115.83 s), check_examples pass, legacy suite OK (23.28 s),
+  GCC/OpenMP-off build clean (only ignored omp-pragma warnings) +
+  TestBasisGen/TestSvm/TestResponseSvm/TestProductionBasis/TestCli/
+  TestPpiH0 pass, clang-format dry-run and git diff --check clean.
+
 # 2026-12-19: O24 R54 excited-state subspace objective
 
 - Svm.h/.cpp: `SvmOptions.targetLevel` (0 = ground); `subspaceObjective`
