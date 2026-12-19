@@ -166,6 +166,21 @@ For iteration, run a subset by name, e.g.
 `python -m unittest discover -s tests -k deuteron`; it is a convenience
 only: the full gates remain for numeric/logic changes.
 
+## Commit messages
+
+Keep the commit message short and human-readable; the detailed numbers,
+file lists and gate results live in the dated worklog entry
+(`docs/worklog.md`, keyed by the record ID such as `R52`):
+
+- a one-line subject ending with the record ID, e.g.
+  `Add trapped-channel reference SVM and fixed-vs-SVM rows (R52)`;
+- a short paragraph in plain prose explaining what changed and why (not a
+  file-by-file list or a test log);
+- a pointer line: `Details and gate results: docs/worklog.md (R52).`
+
+Do not rewrite pushed commits; when a split is still local, fix its
+message before landing it.
+
 ## Enforcement
 
 `../.clang-format` implements the C++ style and is authoritative where

@@ -6,6 +6,8 @@
   maintainer to review and manage.
 - Do not run `git add`, `git commit`, or `git push` unless the user explicitly
   requests that specific action. Passing checks does not authorize these actions.
+- Commit messages follow `docs/codestyle.md`: subject ending with the record
+  ID, a short prose paragraph, and a `docs/worklog.md` pointer.
 - Run the applicable checks in `docs/codestyle.md` and report the results.
 
 ## Session continuity
