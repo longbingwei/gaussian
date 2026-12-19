@@ -1,3 +1,17 @@
+# 2026-12-19: R57a refresh committed NN tables from clean trees
+
+- Regenerated the five committed NN tables (mmwly_600 lo/nlo/n2lo,
+  mmwly_600_ope_lo, ope_600_all) with ExportNN built at clean gausscode
+  8cbf5625 and fdv2 771bc1d5 (the fdv2 dirty check now ignores untracked
+  files; previously untracked LaTeX intermediates forced "+dirty"). Only
+  the code_commit, producer and manifest_sha256 header lines changed; all
+  block bodies are byte-identical.
+- Resolves the R57 default-CTest TestNNProducer producer-stamp mismatch
+  (fdv2 HEAD moved 43505aa6 -> 771bc1d5 after the R56 regeneration).
+- Gates: default CTest 34/34 (73.2 s, TestNNProducer passes), heavy 4/4
+  (110.6 s), legacy 23/23, check_examples OK, clang-format dry-run and
+  git diff --check clean.
+
 # 2026-12-19: P6d-1 table-driven potential sets (R57)
 
 - `TablePotential.h/.cpp`: `TablePieces {Incremental, Cumulative}`,
