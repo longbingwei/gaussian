@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -19,6 +20,7 @@
 #include "gausscode/MultiForce.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/Solver.h"
+#include "gausscode/TablePotential.h"
 #include "gausscode/Version.h"
 namespace gausscode {
 namespace {
@@ -215,7 +217,8 @@ bool retainedSpanContained(const MetricMap &oldMap, const MetricMap &newMap,
 // Canonical hash of the run settings a checkpoint depends on (particles,
 // force, seed, trap, tolerances, constants and explicit-sector numbers).
 std::string svmOptionsHash(int particles, const Interaction &force,
-                           const SvmOptions &opt, int twoS, int twoT) {
+                           const SvmOptions &opt, int twoS, int twoT,
+                           const std::string &tableKey = std::string()) {
   std::ostringstream os;
   os.precision(17);
   os << "particles=" << particles << ";seed=" << opt.seed
@@ -234,7 +237,25 @@ std::string svmOptionsHash(int particles, const Interaction &force,
   for (const ForceTerm &t : force.terms)
     os << ";term=" << t.bodyRank << ',' << t.kappa << ',' << t.strengthMev
        << ',' << t.order;
+  if (!tableKey.empty())
+    os << ";tables=" << tableKey;
   return sha256Hex(os.str());
+}
+
+// P6d-2: content key of a designated table set for the SVM checkpoint
+// options hash (labels, piece convention and content digests; any table
+// change invalidates a saved checkpoint).
+std::string tableOptionsKey(const TablePotentialSet &tables) {
+  std::ostringstream os;
+  os << tablePiecesName(tables.pieces);
+  for (int k = 0; k < 3; ++k) {
+    os << '|' << (tables.label[k].empty() ? "-" : tables.label[k]) << ':';
+    if (tables.table[k])
+      os << tableContentDigest(*tables.table[k]);
+    else
+      os << "none";
+  }
+  return os.str();
 }
 
 // Version-2 checkpoint contents: basis, run counters and accepted history.
@@ -258,7 +279,8 @@ struct Checkpoint {
 void writeCheckpoint(const std::string &path, int particles,
                      const Interaction &force, const SvmOptions &opt,
                      const SvmResult &res, int batches, int twoS = -1,
-                     int twoT = -1) {
+                     int twoT = -1,
+                     const std::string &tableKey = std::string()) {
   if (path.empty())
     return;
   std::ofstream out(path);
@@ -269,8 +291,8 @@ void writeCheckpoint(const std::string &path, int particles,
   out << "shapes " << res.basis.shapes << "\n";
   out << "seed " << opt.seed << "\n";
   out << "code_commit " << codeCommit() << "\n";
-  out << "options_hash " << svmOptionsHash(particles, force, opt, twoS, twoT)
-      << "\n";
+  out << "options_hash "
+      << svmOptionsHash(particles, force, opt, twoS, twoT, tableKey) << "\n";
   out << "batches " << batches << "\n";
   out << "energy " << std::setprecision(17) << res.finalEnergy << "\n";
   out << "objective " << std::setprecision(17) << res.finalObjective << "\n";
@@ -745,10 +767,12 @@ SvmResult referenceSvm(int particles, const Interaction &force,
   return res;
 }
 
-SvmResult explicitReferenceSvm(int particles, const Interaction &force,
-                               const Basis &initial,
-                               const SvmBasisGenerator &generator, int twoS,
-                               int twoT, const SvmOptions &options) {
+namespace {
+SvmResult runExplicitReferenceSvm(
+    int particles, const Interaction &force, const Basis &initial,
+    const SvmBasisGenerator &generator, int twoS, int twoT,
+    const SvmOptions &options, const std::string &tableKey,
+    const std::function<ExplicitSectorStates(const Basis &)> &statesOf) {
   if (!generator)
     throw std::invalid_argument("explicitReferenceSvm: null generator");
   if (particles != 3 && particles != 4)
@@ -767,9 +791,7 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
   res.basis = initial;
   auto evaluate = [&](const Basis &b, MetricMap &map, std::vector<double> &h0,
                       double &energy, double &objective) {
-    ExplicitSectorStates st =
-        explicitSectorStates(particles, b, force, twoS, twoT, options.trapMev,
-                             options.overlapTolerance, options.physConst, 0);
+    ExplicitSectorStates st = statesOf(b);
     if ((int)st.values.size() <= options.targetLevel)
       throw std::invalid_argument(
           "explicitReferenceSvm: targetLevel exceeds the retained rank");
@@ -795,7 +817,7 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
         throw std::runtime_error(
             "SVM checkpoint particle count does not match this run");
       if (ck.optionsHash !=
-          svmOptionsHash(particles, force, options, twoS, twoT))
+          svmOptionsHash(particles, force, options, twoS, twoT, tableKey))
         throw std::runtime_error(
             "SVM checkpoint does not match the current options (seed, force, "
             "trap, sector or tolerances changed)");
@@ -894,7 +916,7 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
     ++res.batches;
     ++batch;
     writeCheckpoint(options.checkpointPath, particles, force, options, res,
-                    batch, twoS, twoT);
+                    batch, twoS, twoT, tableKey);
     if (res.basis.shapes >= options.maxShapes) {
       res.status = SvmStatus::BudgetExhausted;
       break;
@@ -909,5 +931,39 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
     }
   }
   return res;
+}
+} // namespace
+
+SvmResult explicitReferenceSvm(int particles, const Interaction &force,
+                               const Basis &initial,
+                               const SvmBasisGenerator &generator, int twoS,
+                               int twoT, const SvmOptions &options) {
+  return runExplicitReferenceSvm(
+      particles, force, initial, generator, twoS, twoT, options, std::string(),
+      [&](const Basis &b) {
+        return explicitSectorStates(particles, b, force, twoS, twoT,
+                                    options.trapMev, options.overlapTolerance,
+                                    options.physConst, 0);
+      });
+}
+
+SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
+                               const Basis &initial,
+                               const SvmBasisGenerator &generator,
+                               const SvmOptions &options) {
+  if (!spec.tables)
+    throw std::invalid_argument(
+        "explicitReferenceSvm(spec): spec.tables is required (table-driven "
+        "H0)");
+  const std::string tableKey = tableOptionsKey(*spec.tables);
+  PerturbativeSectorSpec base = spec;
+  base.basis0 = initial;
+  return runExplicitReferenceSvm(spec.particles, spec.force, initial, generator,
+                                 spec.twoS, spec.twoT, options, tableKey,
+                                 [&](const Basis &b) {
+                                   PerturbativeSectorSpec trial = base;
+                                   trial.basis0 = b;
+                                   return buildReferenceSpace(trial);
+                                 });
 }
 } // namespace gausscode

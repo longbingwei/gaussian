@@ -370,7 +370,13 @@ CTest targets:
   loose/tight `observableTolerance`, explicit spin-local rejection) and
   seed repeats (3 seeds at a 3-ket budget, deterministic repeat, E
   -8.168265..-8.057631 MeV spread 0.1106, CLI `--seeds`/
-  `--observable-tolerance` record fields); R55 new response shapes
+  `--observable-tolerance` record fields); R59 table-H0 reference SVM
+  (LO pionlessG_600 table: monotone accepted energies, final energy equal
+  to fixed `explicitSectorStates` and the PT driver E0, checkpoint restore
+  parity, table-change options-hash rejection; CLI `svm --inventory` run
+  checking record `h0=table lo_table_sha256=`/`l2_shapes=0`, zero-strength
+  kernel force, determinism, `--nn-table` and SU(4)-inventory rejections);
+  R55 new response shapes
   (base E2 -1.132974, one shape -1.919544, two shapes -2.381080 = full;
   CLI `--response-candidates` run and record fields); excited-state
   subspace objective

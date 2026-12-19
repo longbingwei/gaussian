@@ -1,3 +1,27 @@
+# 2026-12-19: R59 Stage A table-H0 reference SVM
+
+- `TablePotential.h/.cpp`: `tableContentDigest` (content-only SHA-256 of
+  grid and blocks; `OperatorInventory` manifest fallback reuses it);
+  `PerturbativeSector.h/.cpp`: `buildReferenceSpace(spec)` shared retained
+  L=0 reference builder (force/separable/table H0, table validation moved
+  into `validateTableH0`, used by `buildPerturbativeSystem`);
+  `Svm.h/.cpp`: `explicitReferenceSvm(spec, initial, generator, options)`
+  overload sharing `runExplicitReferenceSvm` with the explicit path, and
+  the checkpoint options hash appending the table set content key
+  (labels, `pieces`, per-table `tableContentDigest`).
+- CLI `gausscode svm triton|alpha --basis FILE --inventory FILE --out
+  FILE`: table-driven LO table H0, zero-strength spin-local basis force
+  (fixture Gaussian strength ignored), zero-strength fixture output,
+  LO coverage warning and record fields `h0=table lo_table_sha256=`,
+  `nn_parameters_lo=`, `pieces=`, `consumed_blocks=`, `ignored_blocks=`,
+  `l2_shapes=0`; `--nn-table` and non-table-driven inventories rejected.
+- Tests: `TestSvm` R59 in-process (monotone table-H0 SVM, fixed
+  `explicitSectorStates` and PT driver E0 parity, checkpoint restore
+  parity, table-change options mismatch) and CLI `--inventory` run
+  (record, zero kernel force, determinism, rejections); docs/register.
+- Gates: default CTest 34/34 (93.9 s), heavy 4/4 (117.6 s), legacy 23/23,
+  check_examples OK, clang-format dry-run and git diff --check clean.
+
 # 2026-12-19: R58a refresh the pionlessG_600 fixtures from the clean R58 tree
 
 - Regenerated the four committed pionlessG_600 fixtures (24-node lo/nlo/

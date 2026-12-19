@@ -89,7 +89,13 @@ trial shapes), full-energy acceptance, checkpoint/restart and an optional
 `--record PATH`. `--candidates FILE` screens a designed candidate pool
 (a plain widths file or a fixture) before stopping;
 `--native-stream` continues with the native family stream afterwards.
-Legacy fixtures remain the reference-row control.
+Legacy fixtures remain the reference-row control. For a table-driven H0
+(the LO table of a `prescription = table-driven` inventory), run
+`gausscode svm triton --basis FILE --inventory nn.inv --out FILE`: the
+fixture supplies the spin-local basis scale, the LO table is the reference
+H0 (Stage A, S-wave), the written fixture carries the zero-strength
+spin-local basis force, and the record adds `h0=table lo_table_sha256=...
+pieces=... consumed_blocks=... ignored_blocks=... l2_shapes=0`.
 
 ### Basis fixtures
 

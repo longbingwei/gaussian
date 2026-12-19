@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -18,9 +19,13 @@
 #include "gausscode/BasisGen.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
+#include "gausscode/Momentum.h"
+#include "gausscode/OperatorInventory.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/PerturbativeSector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"
+#include "gausscode/TablePotential.h"
 
 using namespace gausscode;
 namespace fs = std::filesystem;
@@ -438,6 +443,101 @@ int main() {
                 sres.initialEnergy, sres.finalEnergy, sres.initialObjective,
                 sres.finalObjective);
   }
+
+  // 5e. P6d-2 (R59): reference SVM against a table-driven H0 (Stage A: LO
+  // table L=0 reference). Monotonicity, fixed-basis parity with the driver,
+  // checkpoint restore parity and table-change options-hash rejection.
+  {
+    const std::string nnPath = std::string(GAUSSCODE_SOURCE_DIR) +
+                               "/cpp/tests/fixtures/nn/pionlessG_600_lo.txt";
+    const NNTable lo = readNNTable(nnPath);
+    const TablePotentialSet tset =
+        makeTablePotentialSet(TablePieces::Incremental,
+                              std::make_shared<NNTable>(lo), nullptr, nullptr);
+    const Interaction f0 =
+        makeInteraction("spin-local", 2.06472, 0.0, 0.0, true, true, true);
+    const Basis poolAll = trialShapes(3, f0, 12, 38603, pc);
+    const Basis initial = rangeBasis(poolAll, 0, 9);
+    const Basis pool = rangeBasis(poolAll, 9, 3);
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      if (batch == 0)
+        return pool;
+      return Basis{};
+    };
+    PerturbativeSectorSpec spec;
+    spec.particles = 3;
+    spec.basis0 = initial;
+    spec.basis2 = initial;
+    spec.force = f0;
+    spec.tables = std::make_shared<TablePotentialSet>(tset);
+    spec.twoS = 1;
+    spec.twoT = 1;
+    spec.overlapTolerance = 1e-8;
+    spec.physConst = pc;
+    spec.ptOptions.overlapTolerance = 1e-8;
+    SvmOptions opt;
+    opt.maxShapes = 12;
+    opt.energyTolerance = 1e-8;
+    opt.overlapTolerance = 1e-8;
+    opt.physConst = pc;
+    const SvmResult res = explicitReferenceSvm(spec, initial, gen, opt);
+    const ExplicitSectorStates own =
+        explicitSectorStates(3, res.basis, f0, tset, 1, 1, 0.0, 1e-8, pc, 0);
+    CHECK(res.accepted >= 1 && res.finalEnergy < res.initialEnergy);
+    CHECK_CLOSE(res.finalEnergy, own.values[0],
+                1e-10 * std::max(1.0, std::fabs(own.values[0])));
+    for (size_t k = 1; k < res.acceptedEnergies.size(); ++k)
+      CHECK(res.acceptedEnergies[k] < res.acceptedEnergies[k - 1]);
+    // Fixed-basis PT driver reference equals the SVM final energy.
+    PerturbativeSectorSpec fixed = spec;
+    fixed.basis0 = res.basis;
+    fixed.basis2 = res.basis;
+    fixed.basis2.directions.assign((size_t)res.basis.shapes * 2, 0.0);
+    const PerturbativeSystem sys = buildPerturbativeSystem(fixed);
+    CHECK_CLOSE(sys.referenceStates.values[0], res.finalEnergy,
+                1e-9 * std::max(1.0, std::fabs(res.finalEnergy)));
+    // Checkpoint restore parity and table-change options-hash rejection.
+    const fs::path ck = fs::temp_directory_path() /
+                        ("gausscode_test_svm_r59_" +
+                         std::to_string((long long)getpid()) + ".ckpt");
+    fs::remove(ck);
+    SvmOptions optW = opt;
+    optW.checkpointPath = ck.string();
+    const SvmResult resW = explicitReferenceSvm(spec, initial, gen, optW);
+    CHECK(fs::exists(ck));
+    SvmOptions optR = opt;
+    optR.checkpointPath = ck.string();
+    optR.resumeCheckpoint = true;
+    const SvmResult resR = explicitReferenceSvm(spec, initial, gen, optR);
+    CHECK(resR.basis.shapes == resW.basis.shapes);
+    CHECK_CLOSE(resR.finalEnergy, resW.finalEnergy,
+                1e-8 * std::max(1.0, std::fabs(resW.finalEnergy)));
+    CHECK_CLOSE(resW.finalEnergy, res.finalEnergy,
+                1e-8 * std::max(1.0, std::fabs(res.finalEnergy)));
+    NNTable lo2 = lo;
+    lo2.s1s0[0] += 1e-3;
+    const TablePotentialSet tset2 =
+        makeTablePotentialSet(TablePieces::Incremental,
+                              std::make_shared<NNTable>(lo2), nullptr, nullptr);
+    PerturbativeSectorSpec spec2 = spec;
+    spec2.tables = std::make_shared<TablePotentialSet>(tset2);
+    bool threw = false;
+    std::string msg;
+    try {
+      (void)explicitReferenceSvm(spec2, initial, gen, optR);
+    } catch (const std::runtime_error &e) {
+      threw = true;
+      msg = e.what();
+    }
+    CHECK(threw);
+    CHECK(msg.find("does not match the current options") != std::string::npos);
+    fs::remove(ck);
+    std::printf("  explicit table-H0 SVM: accepted %d, E %.9f -> %.9f "
+                "(%d shapes, rank %d)\n",
+                res.accepted, res.initialEnergy, res.finalEnergy,
+                res.basis.shapes, res.map.rank);
+  }
+
   // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.
   {
     const fs::path dir =
@@ -689,6 +789,99 @@ int main() {
     CHECK(sline.find(" sector=0,1,1,1,1") != std::string::npos);
     std::printf("  CLI spin-local svm: E %.9f -> %.9f (%d shapes)\n", se0, se1,
                 sfo.basis.shapes);
+
+    // R59: table-driven reference SVM (--inventory, LO table H0).
+    {
+      const fs::path nnDir =
+          fs::path(GAUSSCODE_SOURCE_DIR) / "cpp/tests/fixtures/nn";
+      const fs::path inv = dir / "svm_table.inv";
+      {
+        std::ofstream out(inv);
+        out << "gausscode operator inventory v1\n"
+               "prescription = table-driven\n"
+               "pieces = incremental\n"
+               "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+               "regulator=gaussian source=fdv2 table="
+            << (nnDir / "pionlessG_600_lo.txt").string() << "\n";
+      }
+      const fs::path tOut = dir / "table_spin_out.txt";
+      const fs::path tRec = dir / "table_spin.record";
+      const std::string tCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          spinInit.string() + "\" --inventory \"" + inv.string() +
+          "\" --out \"" + tOut.string() +
+          "\" --shapes 12 --batch 3 --seed 38603 --record \"" + tRec.string() +
+          "\" > /dev/null 2>&1";
+      CHECK(std::system(tCmd.c_str()) == 0);
+      const Fixture tf = readFixture(tOut.string());
+      const Interaction fz =
+          makeInteraction("spin-local", 2.06472, 0.0, 0.0, true, true, true);
+      const NNTable lo = readNNTable((nnDir / "pionlessG_600_lo.txt").string());
+      const TablePotentialSet tset = makeTablePotentialSet(
+          TablePieces::Incremental, std::make_shared<NNTable>(lo), nullptr,
+          nullptr);
+      const double tInit =
+          explicitSectorStates(3, sfi.basis, fz, tset, 1, 1, 0.0, 1e-8, pc, 0)
+              .values[0];
+      const double tFinal =
+          explicitSectorStates(3, tf.basis, fz, tset, 1, 1, 0.0, 1e-8, pc, 0)
+              .values[0];
+      CHECK(tf.hasSector && tf.generator == "native-svm-v1" &&
+            tf.generatorFamily == "trial");
+      CHECK(tf.kernelForce.kind == "spin-local" &&
+            tf.kernelForce.strengthMev == 0.0 && tf.kernelForce.spinMev == 0.0);
+      CHECK(tFinal < tInit);
+      std::ifstream tin(tRec);
+      std::string tline;
+      std::getline(tin, tline);
+      CHECK(tline.find(" h0=table lo_table_sha256=") != std::string::npos);
+      CHECK(tline.find("lo_table_sha256=" + lo.sha256) != std::string::npos);
+      CHECK(tline.find(" nn_parameters_lo=") != std::string::npos);
+      CHECK(tline.find(" pieces=incremental ") != std::string::npos);
+      CHECK(tline.find(" consumed_blocks=1S0,3S1,SD,DS,D3D1 ") !=
+            std::string::npos);
+      CHECK(tline.find(" ignored_blocks=none ") != std::string::npos);
+      CHECK(tline.find(" l2_shapes=0 ") != std::string::npos);
+      // --nn-table is rejected in the svm command.
+      const fs::path rejectOut = dir / "reject_out.txt";
+      const std::string ntCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          spinInit.string() + "\" --nn-table \"" +
+          (nnDir / "pionlessG_600_lo.txt").string() + "\" --out \"" +
+          rejectOut.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(ntCmd.c_str()) != 0);
+      // A non-table-driven inventory is rejected for svm --inventory.
+      const fs::path su4Inv = dir / "svm_su4.inv";
+      {
+        std::ofstream out(su4Inv);
+        out << "gausscode operator inventory v1\n"
+               "prescription = su4-study\n"
+               "term label=nn-common kind=NNCommon order=0 strength=-30 "
+               "range_fm=2.0 regulator=none source=x\n";
+      }
+      const std::string su4Cmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          spinInit.string() + "\" --inventory \"" + su4Inv.string() +
+          "\" --out \"" + rejectOut.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(su4Cmd.c_str()) != 0);
+      // Determinism: a second run reproduces the record.
+      const fs::path tOut2 = dir / "table_spin_out2.txt";
+      const fs::path tRec2 = dir / "table_spin2.record";
+      const std::string tCmd2 =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          spinInit.string() + "\" --inventory \"" + inv.string() +
+          "\" --out \"" + tOut2.string() +
+          "\" --shapes 12 --batch 3 --seed 38603 --record \"" + tRec2.string() +
+          "\" > /dev/null 2>&1";
+      CHECK(std::system(tCmd2.c_str()) == 0);
+      std::ifstream tin2(tRec2);
+      std::string tline2;
+      std::getline(tin2, tline2);
+      CHECK(tline == tline2);
+      std::printf("  CLI table-H0 svm: E %.9f -> %.9f (%d shapes)\n", tInit,
+                  tFinal, tf.basis.shapes);
+    }
+
     fs::remove_all(dir);
     std::printf("  CLI svm: E %.9f -> %.9f (%d shapes)\n", eInit, eOut,
                 fxOut.basis.shapes);

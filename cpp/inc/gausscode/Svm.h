@@ -8,6 +8,7 @@
 #include "gausscode/Interaction.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/PerturbativeSector.h"
 namespace gausscode {
 // P8a-2 reference-state stochastic variational selection. The selector
 // scores candidate SU(4) shapes by the exact extended generalized
@@ -99,5 +100,14 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
                                const Basis &initial,
                                const SvmBasisGenerator &generator, int twoS,
                                int twoT, const SvmOptions &options);
+// P6d-2 (R59): explicit-sector reference SVM against a spec-provided H0
+// (table-driven Stage A: H0 = LO table L=0 reference). Each candidate is a
+// full reference-space rebuild and diagonalization; acceptance, statuses,
+// targetLevel objective and checkpoint/restart match the explicit path, and
+// the checkpoint options hash includes the table content fingerprints.
+SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
+                               const Basis &initial,
+                               const SvmBasisGenerator &generator,
+                               const SvmOptions &options);
 } // namespace gausscode
 #endif

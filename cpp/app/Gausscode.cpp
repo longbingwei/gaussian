@@ -1000,6 +1000,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
            "       [--level K] (excited-state subspace objective, default 0)\n"
            "       [--channel S|P] (n-alpha)\n"
            "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
+           "       [--inventory FILE] (table-driven H0 = LO table, triton/"
+           "alpha)\n"
            "       [--candidates FILE [--native-stream]] "
            "[--record PATH]\n";
     return 0;
@@ -1009,6 +1011,10 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (particles < 2 || particles > 6)
     throw std::invalid_argument("svm command supports A=2..6 systems");
   std::string basisPath, outPath, recordPath, checkpointPath, candidatesPath;
+  std::string inventoryPath;
+  std::optional<PerturbativeSectorSpec> svmSpec;
+  std::shared_ptr<const TablePotentialSet> svmTables;
+  std::string svmConsumed = "none", svmIgnored = "none";
   std::string svmChannel = particles == 5 ? "S" : "";
   int shapes = -1, batchSize = 4, maxBatches = 0;
   uint64_t seed = 0;
@@ -1075,6 +1081,12 @@ int runSvmCommand(const std::vector<std::string> &args) {
         throw std::runtime_error("--channel expects S or P");
     } else if (a == "--candidates")
       candidatesPath = value(i, a);
+    else if (a == "--inventory")
+      inventoryPath = value(i, a);
+    else if (a == "--nn-table")
+      throw std::runtime_error(
+          "svm takes the table H0 from --inventory (LO table); --nn-table is "
+          "not used");
     else if (a == "--native-stream") {
       nativeStream = true;
       hasNativeStream = true;
@@ -1103,7 +1115,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
                              "' does not match command '" + system + "'");
   if (fx.kernelForce.nn || !fx.kernelForce.nnTable.empty())
     throw std::runtime_error("SVM does not support NN tables yet");
-  const Interaction force = fx.kernelForce;
+  Interaction force = fx.kernelForce;
   const bool spinLocal = force.kind == "spin-local";
   if (particles > 4) {
     if (spinLocal)
@@ -1114,6 +1126,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
           "trapped SVM requires a fixture with an alpha reference basis");
   }
   const Basis initial = fx.basis;
+  const PhysConst pc = fx.physConst;
+  const double trap = fx.traps.empty() ? 0.0 : fx.traps[0];
   Sector sector{};
   std::string sectorLine;
   if (spinLocal) {
@@ -1134,6 +1148,64 @@ int runSvmCommand(const std::vector<std::string> &args) {
                  " " + std::to_string(sector.twoJ) + " " +
                  std::to_string(sector.twoT) + " " +
                  std::to_string(sector.parity);
+  }
+  if (!inventoryPath.empty()) {
+    // P6d-2 (R59): the reference SVM against a table-driven H0 (Stage A:
+    // the LO table's L=0 S-wave pair operator is the reference H0).
+    if (particles != 3 && particles != 4)
+      throw std::runtime_error("svm --inventory supports triton and alpha");
+    if (!spinLocal)
+      throw std::runtime_error("svm --inventory requires a spin-local fixture");
+    if (sector.L != 0)
+      throw std::runtime_error(
+          "svm --inventory requires the L=0 explicit fixture sector");
+    const OperatorInventory inventory = readOperatorInventory(inventoryPath);
+    if (inventory.prescription != OrderingPrescription::TableDriven)
+      throw std::runtime_error(
+          "svm --inventory supports table-driven inventories only (H0 = LO "
+          "table)");
+    Interaction basisForce = makeInteraction(
+        "spin-local", fx.kernelForce.rangeFm, 0.0, 0.0, true, true, true);
+    basisForce.terms = fx.kernelForce.terms;
+    force = basisForce;
+    PerturbativeSectorSpec baseSpec;
+    baseSpec.particles = particles;
+    baseSpec.basis0 = initial;
+    baseSpec.basis2 = initial;
+    baseSpec.force = force;
+    baseSpec.twoS = sector.twoS;
+    baseSpec.twoT = sector.twoT;
+    baseSpec.h0Mev = trap;
+    baseSpec.overlapTolerance = fx.overlapTolerance;
+    baseSpec.physConst = pc;
+    baseSpec.ptOptions.overlapTolerance = fx.overlapTolerance;
+    svmSpec = sectorSpecFromInventory(inventory, baseSpec);
+    svmTables = svmSpec->tables;
+    const TableCoverage cov = tableCoverage(*svmTables->table[0]);
+    std::vector<std::string> cons, ign;
+    for (const TableBlockInfo &b : cov.blocks) {
+      if (b.consumed) {
+        cons.push_back(b.name);
+      } else {
+        ign.push_back(b.name);
+        if (b.maxAbs > 0.0)
+          std::cerr << "gausscode: warning: SVM H0 table '"
+                    << (svmTables->label[0].empty() ? "nn-lo"
+                                                    : svmTables->label[0])
+                    << "' has non-zero ignored block " << b.name
+                    << " (max |V| = " << formatDouble(b.maxAbs) << ")\n";
+      }
+    }
+    auto join = [](const std::vector<std::string> &items) {
+      if (items.empty())
+        return std::string("none");
+      std::string out = items.front();
+      for (size_t k = 1; k < items.size(); ++k)
+        out += "," + items[k];
+      return out;
+    };
+    svmConsumed = join(cons);
+    svmIgnored = join(ign);
   }
   Basis pool;
   if (!candidatesPath.empty()) {
@@ -1176,8 +1248,6 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (shapes < initial.shapes)
     throw std::runtime_error(
         "--shapes cannot be below the initial shape count");
-  const PhysConst pc = fx.physConst;
-  const double trap = fx.traps.empty() ? 0.0 : fx.traps[0];
   if (particles > 4 && !(trap > 0.0))
     throw std::runtime_error(
         "trapped SVM requires a positive fixture trap (traps)");
@@ -1260,9 +1330,12 @@ int runSvmCommand(const std::vector<std::string> &args) {
     opt.seed = runSeed;
     const SvmBasisGenerator generator = makeGenerator(runSeed);
     SvmResult r =
-        spinLocal ? explicitReferenceSvm(particles, force, initial, generator,
-                                         sector.twoS, sector.twoT, opt)
-                  : referenceSvm(particles, force, initial, generator, opt);
+        svmSpec
+            ? explicitReferenceSvm(*svmSpec, initial, generator, opt)
+            : (spinLocal
+                   ? explicitReferenceSvm(particles, force, initial, generator,
+                                          sector.twoS, sector.twoT, opt)
+                   : referenceSvm(particles, force, initial, generator, opt));
     if (!seedSummary.empty())
       seedSummary += ",";
     seedSummary += std::to_string(runSeed) + ":" + formatDouble(r.finalEnergy) +
@@ -1285,8 +1358,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.particles = particles;
   spec.channel = fx.channel;
   spec.sectorLine = sectorLine;
-  spec.force = fx.force;
-  spec.kernelForce = fx.kernelForce;
+  spec.force = svmSpec ? force : fx.force;
+  spec.kernelForce = svmSpec ? force : fx.kernelForce;
   spec.physConst = pc;
   spec.overlapTolerance = fx.overlapTolerance;
   spec.diagonalFloor = fx.diagonalFloor;
@@ -1322,6 +1395,19 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (!candidatesPath.empty())
     record << " candidate_pool=" << pool.shapes
            << " native_stream=" << (nativeStream ? "on" : "off");
+  if (svmSpec) {
+    record << " h0=table lo_table_sha256="
+           << (svmTables->table[0]->sha256.empty()
+                   ? tableContentDigest(*svmTables->table[0])
+                   : svmTables->table[0]->sha256)
+           << " nn_parameters_lo="
+           << (svmTables->table[0]->parametersSha256.empty()
+                   ? "-"
+                   : svmTables->table[0]->parametersSha256)
+           << " pieces=" << tablePiecesName(svmTables->pieces)
+           << " consumed_blocks=" << svmConsumed
+           << " ignored_blocks=" << svmIgnored << " l2_shapes=0";
+  }
   record << " observable_tolerance=" << formatDouble(observableTolerance)
          << " observable_converged=" << (res.observableConverged ? "on" : "off")
          << " matter_radius_fm=" << formatDouble(res.finalMatterRadius)

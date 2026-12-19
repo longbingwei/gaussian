@@ -475,34 +475,7 @@ std::string orderingRecord(const OperatorInventory &inventory) {
 namespace {
 
 std::string tableFingerprint(const NNTable &table) {
-  if (!table.sha256.empty())
-    return table.sha256;
-  std::ostringstream os;
-  os.precision(17);
-  auto append = [&](const char *name, const std::vector<double> &v) {
-    os << name << '=';
-    for (double x : v)
-      os << x << ',';
-    os << ';';
-  };
-  append("p", table.p);
-  append("w", table.w);
-  append("s1s0", table.s1s0);
-  append("s3s1", table.s3s1);
-  append("sd", table.sd);
-  append("ds", table.ds);
-  append("d3d1", table.d3d1);
-  append("p30", table.p30);
-  for (size_t l = 0; l < table.scalar.size(); ++l)
-    append(("scalar" + std::to_string(l)).c_str(), table.scalar[l]);
-  for (const PWBlock &b : table.pw) {
-    os << "pw=" << b.lp << ',' << b.l << ',' << b.s << ',' << b.j << ',' << b.t
-       << ':';
-    for (double x : b.values)
-      os << x << ',';
-    os << ';';
-  }
-  return sha256Hex(os.str());
+  return table.sha256.empty() ? tableContentDigest(table) : table.sha256;
 }
 
 } // namespace

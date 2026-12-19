@@ -1055,6 +1055,29 @@ ordering data model (O33):
   continuation, designed-candidate pools (accepted, duplicate rejected,
   `--native-stream` continuation).
 
+- Table-H0 reference SVM (P6d-2, R59):
+  `buildReferenceSpace(spec)` (`PerturbativeSector`) is the shared retained
+  L=0 reference builder (spin-local force, separable H0 or designated LO
+  table, with the table/separable/constants checks).
+  `Svm::explicitReferenceSvm(spec, initial, generator, options)` evaluates
+  each candidate as a full reference-space rebuild through
+  `buildReferenceSpace` (Stage A H0 = LO table S-wave pair operator). The
+  checkpoint options hash appends the table set content key (labels,
+  `pieces` and `tableContentDigest` of each present table), so any table
+  change invalidates a saved checkpoint. CLI
+  `gausscode svm triton|alpha --basis FILE --inventory FILE --out FILE`
+  uses a table-driven inventory's LO table as H0, swaps the fixture
+  Gaussian force for the zero-strength spin-local basis force, writes a
+  fixture carrying that kernel force and records
+  `h0=table lo_table_sha256=... nn_parameters_lo=... pieces=...
+  consumed_blocks=... ignored_blocks=... l2_shapes=0`; `--nn-table` and
+  non-table-driven inventories are rejected and non-zero ignored LO-table
+  blocks warn. Gates in `TestSvm`: monotone table-H0 SVM against fixed
+  `explicitSectorStates` and the PT driver reference E0, checkpoint
+  restore parity, table-change options-hash rejection, and the CLI
+  table-H0 run (record/fixture/zero kernel force/determinism, `--nn-table`
+  and SU(4) inventory rejections).
+
 ### Native basis generation (P8a-1)
 
 - `BasisGen.h/.cpp` provides deterministic native basis generation without
@@ -1311,7 +1334,7 @@ ordering data model (O33):
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
 | `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1/P6d-2 explicit-sector perturbation driver: operator groups, table-driven H0/W1/W2 groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
 | `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation, table-driven set collection |
-| `inc/gausscode/TablePotential.h`, `src/TablePotential.cpp` | P6d-1 designated LO/NLO/N2LO table set: consistency validation, cumulative differences, block coverage |
+| `inc/gausscode/TablePotential.h`, `src/TablePotential.cpp` | P6d-1/P6d-2 designated LO/NLO/N2LO table set: consistency validation, cumulative differences, block coverage, content digest |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector and generator provenance), expected rows, basis hash |
@@ -1404,7 +1427,7 @@ legacy fixtures remain the reference-row control.
 | Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
 | Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/Gausscode.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
 | Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
-| Reference-state SVM (P8a-2/P8a-3/R52) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `app/Gausscode.cpp` (`svm`; trapped A=5 S/P, A=6 [42]) | `TestSvm`, `TestProductionBasis` |
+| Reference-state SVM (P8a-2/P8a-3/R52/R59) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `PerturbativeSector.*`, `app/Gausscode.cpp` (`svm`; trapped A=5 S/P, A=6 [42]; table H0 via `--inventory`) | `TestSvm`, `TestProductionBasis` |
 | Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
 | Response-state SVM (P8b-1/P8b-2/R55) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/Gausscode.cpp` (`--response-svm`, `--response-candidates`) | `TestResponseSvm`, `TestCli` |
 | P8 production-basis hand-off (P8c) | `BasisGen.*`, `Svm.*`, `ResponseSvm.*`, `PerturbativeSector.*` | `TestProductionBasis` |

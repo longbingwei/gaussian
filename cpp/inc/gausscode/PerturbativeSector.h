@@ -132,6 +132,12 @@ struct PerturbativeLevel {
   std::vector<double> w2DirectSplit;
 };
 
+// P6d-2 (R58/R59): retained L=0 reference sector states of a spec
+// (canonical map, H0, eigenpairs) from the spin-local force, the separable
+// H0, or the designated LO table (with the same table/separable/constants
+// validation as buildPerturbativeSystem). Shared by buildPerturbativeSystem
+// and the table-H0 reference SVM.
+ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec);
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec);
 PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system);
 // P8b-2: solve with an explicit response matrix (dim x responseKets,

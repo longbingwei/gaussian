@@ -150,7 +150,62 @@ void appendTableGroups(const NNTable &table, const std::string &label,
   }
 }
 
+// P6d-2: table H0 validation shared by buildReferenceSpace and the
+// perturbative driver (LO table present, zero-strength basis force,
+// exclusive with separableH0, table constants matching the run).
+void validateTableH0(const PerturbativeSectorSpec &spec) {
+  const TablePotentialSet &ts = *spec.tables;
+  if (!ts.table[0])
+    throw std::invalid_argument("table H0 needs the LO (order 0) table");
+  if (spec.separableH0)
+    throw std::invalid_argument("table H0 does not use separableH0");
+  if (spec.force.kind != "spin-local")
+    throw std::invalid_argument(
+        "table H0 needs the spin-local convention force");
+  if (spec.force.strengthMev != 0.0 || spec.force.spinMev != 0.0)
+    throw std::invalid_argument(
+        "table H0 needs the zero-strength spin-local basis force "
+        "(strengthMev = spinMev = 0)");
+  for (int k = 0; k < 3; ++k) {
+    if (!ts.table[k])
+      continue;
+    const NNTable &t = *ts.table[k];
+    if (!nearValue(t.hbarC, spec.physConst.hbarC) ||
+        !nearValue(t.massN, spec.physConst.massN))
+      throw std::invalid_argument(
+          "table H0: table physconst differs from the run constants "
+          "(hbarC/massN)");
+  }
+}
+
 } // namespace
+
+ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec) {
+  const int A = spec.particles;
+  if (A != 3 && A != 4)
+    throw std::invalid_argument("buildReferenceSpace supports A=3,4");
+  if (spec.force.kind != "spin-local")
+    throw std::invalid_argument(
+        "buildReferenceSpace: explicit sectors require the spin-local "
+        "convention force");
+  if (!std::isfinite(spec.force.rangeFm) || !(spec.force.rangeFm > 0.0) ||
+      !std::isfinite(spec.force.strengthMev) ||
+      !std::isfinite(spec.force.spinMev))
+    throw std::invalid_argument("buildReferenceSpace: invalid force");
+  if (spec.tables) {
+    validateTableH0(spec);
+    return explicitSectorStates(A, spec.basis0, spec.force, *spec.tables,
+                                spec.twoS, spec.twoT, spec.h0Mev,
+                                spec.overlapTolerance, spec.physConst, 0);
+  }
+  if (spec.separableH0)
+    return explicitSectorStates(A, spec.basis0, spec.force, *spec.separableH0,
+                                spec.twoS, spec.twoT, spec.h0Mev,
+                                spec.overlapTolerance, spec.physConst, 0);
+  return explicitSectorStates(A, spec.basis0, spec.force, spec.twoS, spec.twoT,
+                              spec.h0Mev, spec.overlapTolerance, spec.physConst,
+                              0);
+}
 
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   const int A = spec.particles;
@@ -178,29 +233,8 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     throw std::invalid_argument(
         "buildPerturbativeSystem: L=2 basis requires directions");
   const bool tableDriven = spec.tables != nullptr;
-  if (tableDriven) {
-    const TablePotentialSet &ts = *spec.tables;
-    if (!ts.table[0])
-      throw std::invalid_argument(
-          "buildPerturbativeSystem: table H0 needs the LO table");
-    if (spec.separableH0)
-      throw std::invalid_argument(
-          "buildPerturbativeSystem: table H0 does not use separableH0");
-    if (spec.force.strengthMev != 0.0 || spec.force.spinMev != 0.0)
-      throw std::invalid_argument(
-          "buildPerturbativeSystem: table H0 needs the zero-strength "
-          "spin-local basis force (strengthMev = spinMev = 0)");
-    for (int k = 0; k < 3; ++k) {
-      if (!ts.table[k])
-        continue;
-      const NNTable &t = *ts.table[k];
-      if (!nearValue(t.hbarC, spec.physConst.hbarC) ||
-          !nearValue(t.massN, spec.physConst.massN))
-        throw std::invalid_argument(
-            "buildPerturbativeSystem: table physconst differs from the run "
-            "constants (hbarC/massN)");
-    }
-  }
+  if (tableDriven)
+    validateTableH0(spec);
 
   PerturbativeSystem out;
   out.particles = A;
@@ -230,8 +264,8 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
                                 orbitalL);
   };
 
-  // Reference L=0 sector and its insertion matrices.
-  out.referenceStates = sectorStates(spec.basis0, spec.twoS, 0);
+  // Reference L=0 sector and its insertion matrices (shared builder).
+  out.referenceStates = buildReferenceSpace(spec);
   const int rank0 = out.referenceStates.rank;
   {
     const ExplicitSectorMatrices m0 =

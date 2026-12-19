@@ -41,6 +41,11 @@ struct TableCoverage {
 };
 TableCoverage tableCoverage(const NNTable &table);
 
+// Deterministic SHA-256 of a table's grid and blocks (no header fields):
+// used for content-keyed caches, checkpoint option hashes and the inventory
+// manifest fallback when NNTable::sha256 is empty.
+std::string tableContentDigest(const NNTable &table);
+
 // Component-wise difference a - b (higher order minus lower order) on a
 // shared grid for cumulative sets: named blocks (1S0, 3S1, SD, DS, D3D1,
 // 3P0), scalar:<l> and `pw:` blocks must match one-to-one (a block present
