@@ -1,8 +1,8 @@
 // Native gausscode CLI entry point: parse flags or a fdv2-style job file,
 // replay a basis fixture, enforce the memory preflight, dispatch to the
 // A=2..6 solvers and write the CSV output, run record and optional profile.
-// Basis generation is deferred to P8; fixtures are written by the legacy
-// reference script (CG_FewBody [eq:primitive], [eq:ritz]).
+// Basis generation is native (P8a BasisGen) with fixture replay retained as
+// the legacy/reference control (CG_FewBody [eq:primitive], [eq:ritz]).
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -17,6 +17,7 @@
 
 #include <sys/resource.h>
 
+#include "gausscode/BasisGen.h"
 #include "gausscode/Cluster.h"
 #include "gausscode/Csv.h"
 #include "gausscode/Fixture.h"
@@ -49,6 +50,12 @@ void usage(std::ostream &os) {
         "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
         "                 --inventory FILE selects the explicit-sector\n"
         "                 perturbative driver (triton/alpha, L=0 sector)\n"
+        "       gausscode basis <deuteron|triton|alpha> --out FILE\n"
+        "                 [--kind separable|local|spin-local]\n"
+        "                 [--family compact|trial] [--shapes N] [--seed N]\n"
+        "                 [--range FM] [--strength MEV] [--spin-strength MEV]\n"
+        "                 [--traps MW ...] [--levels N] [--overlap-tolerance "
+        "T]\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a saved basis fixture written by\n"
         "legacy/scripts/export_basis.py. Native basis generation is deferred "
@@ -405,6 +412,185 @@ std::string parseJob(const JobFile &job, Options &opt) {
   return system;
 }
 
+// P8a-1: native basis generation to a fixture v4 file. Supports the A=2..4
+// compact SU(4) and spin-local trial families; cluster/A=5,6 generation is
+// added with the trapped-channel split. The output is readable by the normal
+// solver commands and records generator provenance in its fixture/run record.
+int runBasisCommand(const std::vector<std::string> &args) {
+  if (args.size() < 2)
+    throw std::runtime_error("usage: gausscode basis <deuteron|triton|alpha> "
+                             "--out FILE ...");
+  if (args[1] == "--help" || args[1] == "-h") {
+    std::cout << "usage: gausscode basis <deuteron|triton|alpha> --out FILE\n"
+                 "       [--kind separable|local|spin-local] "
+                 "[--family compact|trial]\n"
+                 "       [--shapes N] [--seed N] [--range FM] "
+                 "[--strength MEV] [--spin-strength MEV]\n"
+                 "       [--traps MW ...] [--levels N] "
+                 "[--overlap-tolerance T]\n";
+    return 0;
+  }
+  const std::string system = args[1];
+  const int particles = particleCount(system);
+  if (particles < 2 || particles > 4)
+    throw std::invalid_argument(
+        "basis command supports deuteron, triton and alpha (cluster "
+        "generation lands in P8a-3)");
+  std::string outPath;
+  std::string kind = "separable";
+  std::string family;
+  double range = 0.0, strength = 0.0, spinStrength = 0.0;
+  bool hasRange = false, hasStrength = false, hasSpinStrength = false;
+  int shapes = -1;
+  uint64_t seed = 0;
+  bool hasSeed = false;
+  std::vector<double> traps = {0.0};
+  bool hasTraps = false;
+  int levels = 1;
+  double overlapTolerance = 1e-8;
+  auto value = [&](size_t &i, const std::string &opt) {
+    if (i + 1 >= args.size())
+      throw std::runtime_error(opt + " needs a value");
+    return args[++i];
+  };
+  for (size_t i = 2; i < args.size(); ++i) {
+    const std::string &a = args[i];
+    if (a == "--out") {
+      outPath = value(i, a);
+    } else if (a == "--kind") {
+      kind = value(i, a);
+      if (kind != "separable" && kind != "local" && kind != "spin-local")
+        throw std::runtime_error(
+            "--kind expects separable, local or spin-local");
+    } else if (a == "--family") {
+      family = value(i, a);
+      if (family != "compact" && family != "trial")
+        throw std::runtime_error("--family expects compact or trial");
+    } else if (a == "--range") {
+      range = parseDouble(value(i, a), a);
+      hasRange = true;
+    } else if (a == "--strength") {
+      strength = parseDouble(value(i, a), a);
+      hasStrength = true;
+    } else if (a == "--spin-strength") {
+      spinStrength = parseDouble(value(i, a), a);
+      hasSpinStrength = true;
+    } else if (a == "--shapes") {
+      shapes = parseInt(value(i, a), a);
+    } else if (a == "--seed") {
+      const std::string token = value(i, a);
+      size_t used = 0;
+      try {
+        seed = std::stoull(token, &used);
+      } catch (const std::exception &) {
+        throw std::runtime_error("--seed expects an unsigned integer");
+      }
+      if (used != token.size())
+        throw std::runtime_error("--seed expects an unsigned integer");
+      hasSeed = true;
+    } else if (a == "--traps") {
+      traps.clear();
+      hasTraps = true;
+      while (i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0)
+        traps.push_back(parseDouble(args[++i], a));
+      if (traps.empty())
+        throw std::runtime_error("--traps needs at least one value");
+    } else if (a == "--levels") {
+      levels = parseInt(value(i, a), a);
+      if (levels < 1)
+        throw std::runtime_error("--levels must be positive");
+    } else if (a == "--overlap-tolerance") {
+      overlapTolerance = parseDouble(value(i, a), a);
+      if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
+        throw std::runtime_error(
+            "--overlap-tolerance must be between zero and one");
+    } else {
+      throw std::runtime_error("unrecognized basis option '" + a + "'");
+    }
+  }
+  if (outPath.empty())
+    throw std::runtime_error("--out FILE is required");
+  if (family.empty())
+    family = kind == "spin-local" ? "trial" : "compact";
+  if (family == "trial" && kind != "spin-local")
+    throw std::runtime_error(
+        "the trial family requires --kind spin-local (X/R widths)");
+  if (kind == "spin-local" && family != "trial")
+    throw std::runtime_error(
+        "spin-local basis generation requires --family trial");
+  if (kind == "spin-local" && particles != 3 && particles != 4)
+    throw std::runtime_error("spin-local basis generation supports A=3,4");
+  if (shapes < 0)
+    shapes = family == "trial" ? 40 : 9;
+  if (shapes < 1)
+    throw std::runtime_error("--shapes must be positive");
+  if (!hasSeed)
+    seed = particles == 2 ? 233 : (particles == 3 ? 513 : 817);
+  Interaction baseForce = defaultInteraction(kind);
+  const Interaction force = makeInteraction(
+      kind, hasRange ? range : baseForce.rangeFm,
+      hasStrength ? strength : baseForce.strengthMev,
+      hasSpinStrength ? spinStrength : baseForce.spinMev, true, true, true);
+  const PhysConst pc;
+  const Basis basis = family == "trial"
+                          ? trialShapes(particles, force, shapes, seed, pc)
+                          : compactBasis(particles, shapes, seed, force, pc);
+  std::ofstream out(outPath, std::ios::binary);
+  if (!out)
+    throw std::runtime_error("cannot write " + outPath);
+  out << "# fewbody-cg basis fixture v4\n"
+      << "system " << system << "\n"
+      << "A " << particles << "\n"
+      << "channel 0\n"
+      << "force " << force.kind << " " << formatDouble(force.rangeFm) << " "
+      << formatDouble(force.strengthMev) << " " << formatDouble(force.spinMev)
+      << "\n"
+      << "kernel_force " << force.kind << " " << formatDouble(force.rangeFm)
+      << " " << formatDouble(force.strengthMev) << " "
+      << formatDouble(force.spinMev) << "\n"
+      << "physconst hbarC=" << formatDouble(pc.hbarC)
+      << " mN=" << formatDouble(pc.massN) << " mpi=" << formatDouble(pc.massPi)
+      << " gA=" << formatDouble(pc.gA) << " fpi=" << formatDouble(pc.fpi)
+      << " massP=" << formatDouble(pc.massP)
+      << " r_proton=" << formatDouble(pc.protonChargeRadiusFm)
+      << " r2_neutron=" << formatDouble(pc.neutronChargeRadiusSqFm2) << "\n"
+      << "overlap_tolerance " << formatDouble(overlapTolerance) << "\n"
+      << "diagonal_floor 0.0\n"
+      << "traps";
+  for (double t : traps)
+    out << " " << formatDouble(t);
+  out << "\nlevels " << levels << "\nshapes " << basis.shapes << "\n"
+      << "generator native-basisgen-v1\n"
+      << "generator_family " << family << "\n"
+      << "generator_seed " << seed << "\n"
+      << "generator_requested " << shapes << "\n"
+      << "widths\n";
+  const int d = basis.dim;
+  for (int i = 0; i < basis.shapes; ++i) {
+    for (int k = 0; k < d * d; ++k) {
+      if (k)
+        out << ' ';
+      out << formatDouble(basis.widths[(size_t)i * d * d + k]);
+    }
+    out << "\n";
+  }
+  out << "directions\n";
+  for (int i = 0; i < basis.shapes; ++i) {
+    for (int k = 0; k < d; ++k) {
+      if (k)
+        out << ' ';
+      out << formatDouble(basis.directions[(size_t)i * d + k]);
+    }
+    out << "\n";
+  }
+  out << "expected 0\n";
+  if (!out)
+    throw std::runtime_error("failed while writing " + outPath);
+  std::cout << "wrote " << outPath << " (" << basis.shapes << " shapes)\n";
+  (void)hasTraps;
+  return 0;
+}
+
 // Peak resident set size in MiB; ru_maxrss is bytes on macOS and KiB on
 // Linux, hence the platform-specific divisor.
 double peakRssMb() {
@@ -431,6 +617,14 @@ int main(int argc, char **argv) {
     return 0;
   }
   std::string command = args[0];
+  if (command == "basis") {
+    try {
+      return runBasisCommand(args);
+    } catch (const std::exception &e) {
+      std::cerr << "gausscode basis: " << e.what() << "\n";
+      return 2;
+    }
+  }
   Options opt;
   try {
     // Job mode: load FILE (or stdin) plus command-line overrides, then map
@@ -776,6 +970,11 @@ int main(int argc, char **argv) {
     if (sector)
       record << " sector=" << sector->L << ',' << sector->twoS << ','
              << sector->twoJ << ',' << sector->twoT << ',' << sector->parity;
+    if (!fx.generator.empty())
+      record << " generator=" << fx.generator
+             << " generator_family=" << fx.generatorFamily
+             << " generator_seed=" << fx.generatorSeed
+             << " generator_requested=" << fx.generatorRequested;
     record << " overlap_tolerance=" << formatDouble(cut)
            << " diagonal_floor=" << formatDouble(fx.diagonalFloor);
     if (perturbative) {

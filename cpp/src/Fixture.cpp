@@ -200,6 +200,14 @@ Fixture readFixture(const std::string &path) {
       term.order = t.size() == 5 ? toInt(t[4]) : 1;
       validateForceTerm(term);
       fx.terms.push_back(term);
+    } else if (key == "generator") {
+      fx.generator = t.at(1);
+    } else if (key == "generator_family") {
+      fx.generatorFamily = t.at(1);
+    } else if (key == "generator_seed") {
+      fx.generatorSeed = toInt(t.at(1));
+    } else if (key == "generator_requested") {
+      fx.generatorRequested = toInt(t.at(1));
     } else if (key == "basis_hash") {
       fx.basisHash = t.at(1);
     } else if (key == "checks") {

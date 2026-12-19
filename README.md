@@ -57,7 +57,7 @@ inventory, fixture protocol and validation notes.
 
 Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
 `--channel S|P|both`) and `a6`; `job FILE [key=value ...]` reads a job
-file or stdin. Main options: `--basis FILE` (required), `--omega0 MW ...`,
+file or stdin. Main options: `--basis FILE` (required for solve commands), `--omega0 MW ...`,
 `--levels N`, `--overlap-tolerance T`, `--term b,kappa,g[,order]`
 (repeatable many-body Gaussian separable projector terms for the SU(4)
 path), `--eigen dense|lanczos`, `--lanczos-tol T`,
@@ -66,7 +66,12 @@ path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
 `--profile`. The solve checks a memory preflight (default 75% of RAM)
 and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
-is the default and faster at current ranks.
+is the default and faster at current ranks. `gausscode basis
+<deuteron|triton|alpha> --out FILE` generates a native reference fixture
+(P8a-1; `--kind separable|local|spin-local`, `--family compact|trial`,
+`--shapes N`, `--seed N`, force overrides) with recorded generator
+provenance; generated fixtures are consumed by the same solve commands.
+Legacy fixtures remain the reference-row control.
 
 ### Basis fixtures
 
@@ -235,7 +240,10 @@ in the driver (`TestPpiH0`); 3P0 contacts and perturbative model 4NF are
 still rejected (O33). P6c-3 adds the inventory text reader, the
 perturbative CLI/CSV/record path (`--inventory`, reduced-solver flags,
 25-column perturbative CSV and ordering fields in the run record) and
-`TestCli` coverage of SU(4)-study and PPI-inspired runs.
+`TestCli` coverage of SU(4)-study and PPI-inspired runs. P8a-1 adds
+native deterministic basis generation (`BasisGen.h`: seed frequencies,
+compact SU(4) and spin-local trial families, CLI `basis` fixture writer)
+and `TestBasisGen`; P8a-2/P8b add the SVM roadmap.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

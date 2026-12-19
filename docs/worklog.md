@@ -1,3 +1,32 @@
+# 2026-12-19: P8a-1 native basis generation (R45)
+
+- New `cpp/inc/gausscode/BasisGen.h`, `cpp/src/BasisGen.cpp`:
+  deterministic native generator with splitmix64/Halton streams (documented
+  as reproducible native, not NumPy/SciPy bit copies).
+  - `seedFrequency(A, ell, force, pc)`: bounded golden-section minima on the
+    legacy log grid, exact A=2-4 / documented A=5 estimates; 12 legacy
+    reference values match to worst relative 2.37e-7.
+  - `compactBasis(A, count, seed, force, pc)`: prescribed reference/
+    isotropic and eight pair-deformation seeds plus pair-weight/compact
+    families (A=2..6); returns actual emitted length (prescribed seeds always
+    emitted even for smaller requests) and nested extension; SPD-checked.
+  - `trialShapes(A, force, count, seed, pc)`: spin-local A=3,4 X/R
+    reference/isotropic/pair-deformed/Halton families, exact count, SPD.
+- `Fixture` v4 optional `generator`, `generator_family`, `generator_seed`,
+  `generator_requested`; `Gausscode.cpp` `basis` subcommand writes fixture
+  v4 files with those fields and normal solve records copy generator
+  provenance. Usage updated; A=5,6 cluster generation deferred to P8a-3.
+- `TestBasisGen` (31st default test, ~0.14 s): reference values, SPD/
+  determinism/nested extension, CLI fixture write/read + solve parity +
+  record provenance, invalid option exits; CMake registration.
+- Docs: README, solver.md (P8a-1 section, module/pipeline/where rows),
+  testing.md (TestBasisGen, 31 tests/timing), open-items (O24 active, R45),
+  worklog, plan.
+- Gates on final tree: default CTest 31/31 (76.24 s), TestBasisGen
+  0.14 s, TestCli/TestJobFile/TestEftOperators/TestPpiH0 pass,
+  GCC/OpenMP-off build + TestBasisGen/TestCli pass, clang-format and
+  git diff --check clean. Committed on request after the split.
+
 # 2026-12-19: Audit R41-R43 fixes (R44)
 
 - Audit of cf2654f..556749d (R41 P6c-2a, R42 P6c-2b, R43 P6c-3): no high

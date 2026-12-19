@@ -45,6 +45,8 @@ struct ExpectedRow {
 //   traps <h0 ...>           levels <count>          shapes <n>
 //   perm_weights <w_0 ...>   (checked in TestReplayParity)
 //   term <b> <kappa> <g> [order]   (repeated; many-body projector terms)
+//   generator <id>           (optional v4 native-basis provenance)
+//   generator_family <name>  generator_seed <n>  generator_requested <n>
 //   basis_hash <hex>         (sha256 of widths then directions, LE doubles)
 //   expected <count>
 //   <h0> <index> <rank> <shapes> <energy> <matter> <ppr> <charge>
@@ -89,6 +91,10 @@ struct Fixture {
   int levels{1};
   std::vector<double> permWeights;
   std::vector<ForceTerm> terms; // many-body projector terms (P3)
+  std::string generator;        // optional native basis generator id (v4)
+  std::string generatorFamily;  // optional generator family name
+  int generatorSeed{0};         // optional generator seed
+  int generatorRequested{0};    // optional requested shape count
   std::string basisHash;        // sha256 of widths then directions (LE doubles)
   Basis basis;
   bool hasAlphaBasis{false};

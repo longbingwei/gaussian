@@ -354,6 +354,17 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   path; `TestPpiH0`. R42 also fixed the tensor transition width convention
   (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
   tests; width discriminator added).
+- P8a-1: native basis generation (`BasisGen.h/.cpp`): `seedFrequency`
+  (deterministic bounded minimization of the spherical Gaussian energy),
+  `compactBasis` (A=2..6 prescribed + splitmix64 pair/compact families;
+  actual emitted length frozen, nested extension property),
+  `trialShapes` (spin-local X/R families with Halton points), CLI `basis`
+  subcommand writing fixture v4 with `generator`/`generator_family`/
+  `generator_seed`/`generator_requested` fields and solver run-record
+  provenance; `TestBasisGen` (31st default test, ~0.14 s: 12 legacy
+  seedFrequency references worst rel 2.4e-7, SPD/determinism/nested
+  extension, CLI fixture write/read + solve parity + provenance, invalid
+  option exits). Fixture replay remains the legacy reference control.
 - P6c-3: perturbative CLI/CSV/record (O33): `readOperatorInventory`
   (`gausscode operator inventory v1` text format, relative NN-table paths
   read with `readNNTable`, ordering defaults and validation),
@@ -696,6 +707,39 @@ ordering data model (O33):
   -18.498880 vs -0.321656). With the fix the full-strength rows are weakly
   perturbative and the E(x) series settles out to radius 0.8.
 
+### Native basis generation (P8a-1)
+
+- `BasisGen.h/.cpp` provides deterministic native basis generation without
+  Python: `seedFrequency(A, ell, force, pc)` minimizes the spherical
+  Gaussian energy on a log grid and bounded golden section (exact A=2-4,
+  documented A=5 configuration estimates; matches legacy values to
+  ~2.4e-7 relative); `compactBasis(A, count, seed, force, pc)` builds the
+  A=2..6 SU(4) reference/isotropic seeds, the eight prescribed pair
+  deformations and splitmix64 pair-weight/compact families (prescribed
+  seeds are always emitted; `Basis.shapes` reports the actual emitted
+  length and larger requests extend the sequence without changing earlier
+  shapes); `trialShapes(A, force, count, seed, pc)` builds spin-local
+  A=3,4 X/R families (reference, eight isotropic scales, 24 pair-deformed
+  shapes, Halton low-discrepancy families) with exact requested count.
+  Generated widths are SPD-checked. Streams are native, not bit-identical
+  NumPy/SciPy copies; committed fixtures remain the reference-row control.
+- CLI `gausscode basis <deuteron|triton|alpha> --out FILE [--kind
+  separable|local|spin-local] [--family compact|trial] [--shapes N]
+  [--seed N] [--range FM] [--strength MEV] [--spin-strength MEV]
+  [--traps MW ...] [--levels N] [--overlap-tolerance T]` writes a
+  schema-v4 fixture with `generator=native-basisgen-v1`,
+  `generator_family`, `generator_seed` and `generator_requested`; the
+  normal solver commands consume it and copy those fields into the run
+  record. `--family trial` requires spin-local; spin-local requires the
+  trial family; A=5,6 cluster generation lands with P8a-3.
+- `TestBasisGen` (31st default test, ~0.14 s): seedFrequency legacy
+  references (12 cases), compact family counts/SPD/determinism/nested
+  extension/A=5 36-shape extension, trial shape/SPD/determinism/seed
+  dependence, CLI generated fixture read/solve/record provenance, and
+  invalid option rejections.
+- Module map / where rows: `BasisGen.*`, `app/Gausscode.cpp`,
+  `Fixture.*`, `TestBasisGen`.
+
 ### Perturbative CLI, CSV and run record (P6c-3)
 
 - `OperatorInventory::readOperatorInventory(path)` reads the text
@@ -787,6 +831,7 @@ ordering data model (O33):
 | header / source | contents |
 |---|---|
 | `inc/gausscode/PhysConst.h`, `src/PhysConst.cpp` | constants, derived K, validation, dump |
+| `inc/gausscode/BasisGen.h`, `src/BasisGen.cpp` | P8a native basis generation: seed frequencies, compact SU(4) and spin-local trial families |
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Geometry.h`, `src/Geometry.cpp` | Jacobi transform, pairs, pair frames |
 | `inc/gausscode/Basis.h` | widths/directions arrays, particles/dim/shapes |
@@ -816,7 +861,7 @@ ordering data model (O33):
 | `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
-| `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector), expected rows, basis hash |
+| `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector and generator provenance), expected rows, basis hash |
 | `inc/gausscode/Hash.h`, `src/Hash.cpp` | SHA-256 strings/files |
 | `inc/gausscode/Csv.h`, `src/Csv.cpp` | level CSV and P6c-3 perturbative CSV formatting (CRLF) |
 | `inc/gausscode/Observables.h` | one-body charge radius conversion |
@@ -896,6 +941,7 @@ theory note; the native solver replays their frozen arrays.
 | Explicit-sector perturbation driver / first-order radii (P6c-1) | `PerturbativeSector.*`, `Perturbation.*` (`firstOrderObservable`), `ExplicitSpin.*`, `ExplicitMomentum.*`, `ExplicitTensor.*` | `TestPerturbativeLevels` |
 | Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
 | Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/Gausscode.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
+| Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |

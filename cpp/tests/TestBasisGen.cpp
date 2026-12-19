@@ -1,0 +1,241 @@
+// P8a-1 native basis generation gates: deterministic seed frequencies,
+// compact SU(4) and spin-local trial families, SPD/extension properties, and
+// the CLI `basis` fixture writer/reader with generator provenance.
+#include "TestHarness.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <unistd.h>
+
+#include "gausscode/BasisGen.h"
+#include "gausscode/Csv.h"
+#include "gausscode/Fixture.h"
+#include "gausscode/PhysConst.h"
+#include "gausscode/Solver.h"
+
+using namespace gausscode;
+namespace fs = std::filesystem;
+
+namespace {
+
+bool isSpd(const Basis &b, int shape) {
+  const int d = b.dim;
+  const double *B = &b.widths[(size_t)shape * d * d];
+  double L[25] = {};
+  for (int i = 0; i < d; ++i) {
+    for (int j = 0; j <= i; ++j) {
+      double s = B[i * d + j];
+      for (int k = 0; k < j; ++k)
+        s -= L[i * d + k] * L[j * d + k];
+      if (i == j) {
+        if (!(s > 0.0) || !std::isfinite(s))
+          return false;
+        L[i * d + j] = std::sqrt(s);
+      } else {
+        L[i * d + j] = s / L[j * d + j];
+      }
+    }
+  }
+  return true;
+}
+
+bool allSpd(const Basis &b) {
+  if (b.shapes < 1 || (int)b.widths.size() != b.shapes * b.dim * b.dim ||
+      (int)b.directions.size() != b.shapes * b.dim)
+    return false;
+  for (int i = 0; i < b.shapes; ++i)
+    if (!isSpd(b, i))
+      return false;
+  return true;
+}
+
+int runBasisCli(const std::string &args) {
+  const std::string cmd = std::string("\"") + GAUSSCODE_BINARY + "\" basis " +
+                          args + " > /dev/null 2>&1";
+  return std::system(cmd.c_str());
+}
+
+std::vector<std::vector<std::string>> readCsv(const fs::path &path) {
+  std::ifstream in(path);
+  std::vector<std::vector<std::string>> rows;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    std::vector<std::string> fields;
+    std::stringstream ss(line);
+    std::string field;
+    while (std::getline(ss, field, ','))
+      fields.push_back(field);
+    rows.push_back(fields);
+  }
+  return rows;
+}
+
+std::string firstLine(const fs::path &path) {
+  std::ifstream in(path);
+  std::string line;
+  std::getline(in, line);
+  return line;
+}
+
+} // namespace
+
+int main() {
+  const PhysConst pc;
+  // 1. seedFrequency against legacy Python values for default forces.
+  {
+    struct Ref {
+      const char *kind;
+      int A, ell;
+      double value;
+    };
+    const Ref refs[] = {
+        {"separable", 2, 0, 6.125033751803265},
+        {"separable", 3, 0, 16.473574117215414},
+        {"separable", 4, 0, 21.348949861954843},
+        {"separable", 5, 0, 11.611081300668447},
+        {"separable", 5, 1, 17.70134366729348},
+        {"local", 2, 0, 9.72713668927566},
+        {"local", 3, 0, 17.348550928030168},
+        {"local", 4, 0, 24.948944274720482},
+        {"local", 5, 0, 20.27747029342867},
+        {"local", 5, 1, 26.611865892035276},
+        {"spin-local", 3, 0, 17.348550928030168},
+        {"spin-local", 4, 0, 24.948944274720482},
+    };
+    double worst = 0.0;
+    for (const Ref &r : refs) {
+      const Interaction f = defaultInteraction(r.kind);
+      const double got = seedFrequency(r.A, r.ell, f, pc);
+      worst = std::max(worst, std::fabs(got - r.value) / r.value);
+      CHECK_CLOSE(got, r.value, 1e-5 * r.value);
+    }
+    std::printf("  seedFrequency: %d references, worst rel %.2e\n",
+                (int)(sizeof(refs) / sizeof(*refs)), worst);
+  }
+  // 2. compactBasis: shape counts, SPD, determinism and nested extension.
+  {
+    const Interaction sep = defaultInteraction("separable");
+    for (int A : {2, 3, 4, 5}) {
+      const int n = A == 5 ? 30 : 9;
+      const Basis b = compactBasis(A, n, 513, sep, pc);
+      CHECK(b.particles == A && b.dim == A - 1);
+      CHECK(b.shapes == n && allSpd(b));
+      const Basis again = compactBasis(A, n, 513, sep, pc);
+      CHECK(again.shapes == b.shapes && again.widths == b.widths &&
+            again.directions == b.directions);
+    }
+    const Basis smallReq = compactBasis(3, 1, 513, sep, pc);
+    CHECK(smallReq.shapes == 9); // prescribed seeds are always emitted
+    const Basis b9 = compactBasis(3, 9, 513, sep, pc);
+    const Basis b15 = compactBasis(3, 15, 513, sep, pc);
+    CHECK(b15.shapes == 15 && allSpd(b15));
+    const int d = 2;
+    for (int i = 0; i < 9; ++i)
+      for (int k = 0; k < d * d; ++k)
+        CHECK(b9.widths[(size_t)i * 4 + k] == b15.widths[(size_t)i * 4 + k]);
+    const Basis b15b = compactBasis(3, 15, 514, sep, pc);
+    double diff = 0.0;
+    for (size_t k = 0; k < b15.widths.size(); ++k)
+      diff = std::max(diff, std::fabs(b15.widths[k] - b15b.widths[k]));
+    CHECK(diff > 1e-6);
+    const Basis a5more = compactBasis(5, 36, 991, sep, pc);
+    CHECK(a5more.shapes == 36 && allSpd(a5more));
+    std::printf("  compactBasis: nested extension and SPD checks passed\n");
+  }
+  // 3. trialShapes: exact count, SPD, determinism and seed dependence.
+  {
+    const Interaction spin = defaultInteraction("spin-local");
+    for (int A : {3, 4}) {
+      const Basis b = trialShapes(A, spin, 40, 38603, pc);
+      CHECK(b.particles == A && b.dim == A - 1 && b.shapes == 40);
+      CHECK(allSpd(b));
+      const Basis again = trialShapes(A, spin, 40, 38603, pc);
+      CHECK(again.widths == b.widths && again.directions == b.directions);
+      const Basis other = trialShapes(A, spin, 40, 38604, pc);
+      double diff = 0.0;
+      for (size_t k = 0; k < b.widths.size(); ++k)
+        diff = std::max(diff, std::fabs(b.widths[k] - other.widths[k]));
+      CHECK(diff > 1e-6);
+    }
+    const Basis q = trialShapes(3, spin, 1, 38603, pc);
+    CHECK(q.shapes == 1 && allSpd(q));
+    const double qref =
+        spin.rangeFm * spin.rangeFm * seedFrequency(3, 0, spin, pc) / pc.K();
+    CHECK_CLOSE(q.widths[0], qref, 1e-10 * qref);
+    CHECK_CLOSE(q.widths[1], 0.0, 1e-14);
+    CHECK_CLOSE(q.widths[2], 0.0, 1e-14);
+    CHECK_CLOSE(q.widths[3], qref, 1e-10 * qref);
+    std::printf("  trialShapes: exact count/SPD/seed checks passed\n");
+  }
+  // 4. CLI basis writer + fixture reader + solve/record provenance.
+  {
+    const fs::path dir =
+        fs::temp_directory_path() /
+        ("gausscode_test_basisgen_" + std::to_string((long long)getpid()));
+    fs::create_directories(dir);
+    const fs::path fixture = dir / "triton_compact.txt";
+    CHECK(runBasisCli("triton --out \"" + fixture.string() +
+                      "\" --kind separable --family compact --shapes 9 "
+                      "--seed 513 --traps 0 --levels 1") == 0);
+    const Fixture fx = readFixture(fixture.string());
+    CHECK(fx.system == "triton" && fx.particles == 3 && fx.shapes == 9);
+    CHECK(fx.generator == "native-basisgen-v1" &&
+          fx.generatorFamily == "compact" && fx.generatorSeed == 513 &&
+          fx.generatorRequested == 9);
+    CHECK(fx.force.kind == "separable" && allSpd(fx.basis));
+    const Interaction sep = defaultInteraction("separable");
+    const Basis direct = compactBasis(3, 9, 513, sep, pc);
+    double wdiff = 0.0;
+    for (size_t k = 0; k < direct.widths.size(); ++k)
+      wdiff = std::max(wdiff, std::fabs(direct.widths[k] - fx.basis.widths[k]));
+    CHECK(wdiff < 1e-13);
+    const fs::path csv = dir / "levels.csv";
+    const fs::path rec = dir / "run.record";
+    const std::string solveCmd =
+        std::string("\"") + GAUSSCODE_BINARY + "\" triton --basis \"" +
+        fixture.string() + "\" --csv \"" + csv.string() + "\" --record \"" +
+        rec.string() + "\" > /dev/null 2>&1";
+    CHECK(std::system(solveCmd.c_str()) == 0);
+    const auto rows = readCsv(csv);
+    CHECK(rows.size() == 2 && rows[0].size() == 16 && rows[1].size() == 16);
+    const SolveResult directSolve =
+        solveNucleus(3, {0.0}, sep, direct, 1, 1e-8, "0", 0.0, nullptr, nullptr,
+                     nullptr, EigenOptions{}, nullptr, pc);
+    if (rows.size() == 2 && rows[1].size() == 16)
+      CHECK_CLOSE(
+          std::stod(rows[1][6]), directSolve.levels[0].energyMev,
+          1e-8 * std::max(1.0, std::fabs(directSolve.levels[0].energyMev)));
+    const std::string rline = firstLine(rec);
+    CHECK(rline.find(" generator=native-basisgen-v1 ") != std::string::npos);
+    CHECK(rline.find(" generator_family=compact ") != std::string::npos);
+    CHECK(rline.find(" generator_seed=513 ") != std::string::npos);
+    CHECK(rline.find(" generator_requested=9 ") != std::string::npos);
+    // Spin-local trial fixture.
+    const fs::path spinFixture = dir / "triton_trial.txt";
+    CHECK(runBasisCli("triton --out \"" + spinFixture.string() +
+                      "\" --kind spin-local --family trial --shapes 20 "
+                      "--seed 38603") == 0);
+    const Fixture sfx = readFixture(spinFixture.string());
+    CHECK(sfx.force.kind == "spin-local" && sfx.shapes == 20 &&
+          sfx.generatorFamily == "trial" && sfx.generatorSeed == 38603);
+    CHECK(allSpd(sfx.basis));
+    // Invalid combinations / missing output.
+    CHECK(runBasisCli("triton --kind separable --family trial") != 0);
+    CHECK(runBasisCli("triton --out \"" + (dir / "bad.txt").string() +
+                      "\" --kind separable --family compact --shapes 0") != 0);
+    CHECK(runBasisCli("triton --out \"" + (dir / "bad.txt").string() +
+                      "\" --kind spin-local --family compact --shapes 2") != 0);
+    fs::remove_all(dir);
+    std::printf("  CLI basis fixture + solve/provenance checks passed\n");
+  }
+  return gausscode_test::finish("TestBasisGen");
+}
