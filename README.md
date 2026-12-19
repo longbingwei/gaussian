@@ -66,16 +66,17 @@ path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
 `--profile`. The solve checks a memory preflight (default 75% of RAM)
 and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
-is the default and faster at current ranks. `gausscode basis
-<deuteron|triton|alpha> --out FILE` generates a native reference fixture
-(P8a-1; `--kind separable|local|spin-local`, `--family compact|trial`,
-`--shapes N`, `--seed N`, force overrides) with recorded generator
+is the default and faster at current ranks. `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
+generates a native reference fixture (P8a-1/P8a-3; `--kind
+separable|local|spin-local`, `--family compact|trial`, `--shapes N`,
+`--seed N`, force overrides, plus `--alpha-shapes`, `--core-shapes`,
+`--relative-widths` for trapped channels) with recorded generator
 provenance; generated fixtures are consumed by the same solve commands.
 `gausscode svm <deuteron|triton|alpha> --basis INITIAL --out FILE`
-(P8a-2) runs reference-state stochastic variational selection with native
-candidate batches, nested/full-energy acceptance, checkpoint/restart and
-an optional `--record PATH`. Legacy fixtures remain the reference-row
-control.
+(P8a-2/P8a-3) runs reference-state stochastic variational selection with
+native candidate batches (compact SU(4) or spin-local explicit-sector
+trial shapes), full-energy acceptance, checkpoint/restart and an optional
+`--record PATH`. Legacy fixtures remain the reference-row control.
 
 ### Basis fixtures
 
@@ -248,8 +249,10 @@ perturbative CLI/CSV/record path (`--inventory`, reduced-solver flags,
 native deterministic basis generation (`BasisGen.h`: seed frequencies,
 compact SU(4) and spin-local trial families, CLI `basis` fixture writer)
 and `TestBasisGen`; P8a-2 adds `Svm.*` (candidate rows, exact reference
-SVM scoring, checkpoint/restart, CLI `svm`) and `TestSvm`; P8b adds the
-response-space SVM path.
+SVM scoring, checkpoint/restart, CLI `svm`) and `TestSvm`; P8a-3 adds
+native trapped-channel families (`clusterBasis`, `clusterPairSources`,
+`alphaSubset`, `clusterCore`, `a6Basis`), spin-local explicit-sector SVM
+and trapped basis CLI generation; P8b adds the response-space SVM path.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

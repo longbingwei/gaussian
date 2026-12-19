@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "gausscode/BasisGen.h"
+#include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/PhysConst.h"
 #include "gausscode/Solver.h"
@@ -228,6 +229,34 @@ int main() {
     std::printf("  many-body term SVM: E %.9f (full %.9f)\n", res.finalEnergy,
                 full);
   }
+  // 5b. Spin-local explicit-sector reference SVM (X/R widths).
+  {
+    const Interaction spin = defaultInteraction("spin-local");
+    const Basis all = trialShapes(3, spin, 12, 38603, pc);
+    const Basis initial = rangeBasis(all, 0, 9);
+    const Basis pool = rangeBasis(all, 9, 3);
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      if (batch == 0)
+        return pool;
+      return Basis{};
+    };
+    SvmOptions opt;
+    opt.maxShapes = 12;
+    opt.energyTolerance = 1e-8;
+    opt.overlapTolerance = 1e-8;
+    opt.physConst = pc;
+    const SvmResult res =
+        explicitReferenceSvm(3, spin, initial, gen, 1, 1, opt);
+    const ExplicitSectorStates own =
+        explicitSectorStates(3, res.basis, spin, 1, 1, 0.0, 1e-8, pc, 0);
+    CHECK(res.accepted >= 1 && res.finalEnergy < res.initialEnergy);
+    CHECK_CLOSE(res.finalEnergy, own.values[0],
+                1e-10 * std::max(1.0, std::fabs(own.values[0])));
+    std::printf("  explicit spin-local SVM: accepted %d, E %.9f -> %.9f "
+                "(%d shapes, rank %d)\n",
+                res.accepted, res.initialEnergy, res.finalEnergy,
+                res.basis.shapes, res.map.rank);
+  }
   // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.
   {
     const fs::path dir =
@@ -266,6 +295,40 @@ int main() {
     CHECK(line.find(" status=") != std::string::npos);
     CHECK(line.find(" final_energy=") != std::string::npos);
     CHECK(fs::exists(ckFile));
+    // Spin-local CLI path (explicit-sector SVM).
+    const fs::path spinInit = dir / "spin_init.txt";
+    const fs::path spinOut = dir / "spin_out.txt";
+    const fs::path spinRec = dir / "spin.record";
+    const std::string spinBasisCmd =
+        std::string("\"") + GAUSSCODE_BINARY + "\" basis triton --out \"" +
+        spinInit.string() +
+        "\" --kind spin-local --family trial --shapes 9 --seed 38603 "
+        "--traps 0 > /dev/null 2>&1";
+    CHECK(std::system(spinBasisCmd.c_str()) == 0);
+    const std::string spinSvmCmd =
+        std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+        spinInit.string() + "\" --out \"" + spinOut.string() +
+        "\" --shapes 12 --batch 3 --seed 38603 --record \"" + spinRec.string() +
+        "\" > /dev/null 2>&1";
+    CHECK(std::system(spinSvmCmd.c_str()) == 0);
+    const Fixture sfi = readFixture(spinInit.string());
+    const Fixture sfo = readFixture(spinOut.string());
+    const Interaction spin = defaultInteraction("spin-local");
+    const double se0 =
+        explicitSectorStates(3, sfi.basis, spin, 1, 1, 0.0, 1e-8, pc, 0)
+            .values[0];
+    const double se1 =
+        explicitSectorStates(3, sfo.basis, spin, 1, 1, 0.0, 1e-8, pc, 0)
+            .values[0];
+    CHECK(sfo.hasSector && sfo.generatorFamily == "trial" &&
+          sfo.generator == "native-svm-v1" && se1 < se0);
+    std::ifstream sin(spinRec);
+    std::string sline;
+    std::getline(sin, sline);
+    CHECK(sline.find(" generator_family=trial ") != std::string::npos);
+    CHECK(sline.find(" sector=0,1,1,1,1") != std::string::npos);
+    std::printf("  CLI spin-local svm: E %.9f -> %.9f (%d shapes)\n", se0, se1,
+                sfo.basis.shapes);
     fs::remove_all(dir);
     std::printf("  CLI svm: E %.9f -> %.9f (%d shapes)\n", eInit, eOut,
                 fxOut.basis.shapes);

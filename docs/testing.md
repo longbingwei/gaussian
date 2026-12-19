@@ -302,15 +302,19 @@ CTest targets:
   match); partial budget (2 accepted, BudgetExhausted), duplicate
   residual rejection/stagnation (batches 2), checkpoint/restart parity
   and deterministic repeat, SU(4) 3NF-term SVM matches direct -8.671565
-  MeV, CLI `basis` -> `svm` fixture/record/checkpoint smoke.
+  MeV, CLI `basis` -> `svm` fixture/record/checkpoint smoke; spin-local
+  explicit-sector SVM matches `explicitSectorStates` and CLI spin-local
+  `svm` writes the sector/generator record.
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`
   against 12 legacy references (worst relative 2.37e-7); `compactBasis`
   A=2..5 shape counts, SPD, determinism, nested extension (first nine
   shapes fixed) and A=5 36-shape extension; `trialShapes` exact count,
-  SPD, determinism and seed dependence; CLI `basis` writes a fixture with
-  `generator=native-basisgen-v1`, `generator_family=compact`,
-  `generator_seed=513`, `generator_requested=9`, the solver replay
-  matches the direct solve and records generator provenance; invalid
+  SPD, determinism and seed dependence; cluster `clusterBasis`/pair
+  sources, `alphaSubset`/`clusterCore`, and A=6 `a6Basis` counts/SPD;
+  CLI `basis` writes fixtures with `generator=native-basisgen-v1`,
+  `generator_family`, `generator_seed`, `generator_requested`, solver
+  replay matches the direct solve and records generator provenance;
+  n-alpha/a6 fixtures include the alpha reference basis; invalid
   family/kind/shape options rejected.
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
@@ -560,7 +564,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 32 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~62 s (fixture export 12 s, replay 6.6 s, CLI 9.5 s, basisgen ~0.1 s, svm ~1.3 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~5 s, operator-inventory ~1.2 s, ppi-h0 ~1.8 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
+| native CTest default set (`-LE heavy`, 32 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~62 s (fixture export 12 s, replay 6.6 s, CLI 9.5 s, basisgen ~0.8 s, svm ~0.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~5 s, operator-inventory ~1.2 s, ppi-h0 ~1.8 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

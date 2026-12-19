@@ -176,6 +176,48 @@ int main() {
     CHECK_CLOSE(q.widths[3], qref, 1e-10 * qref);
     std::printf("  trialShapes: exact count/SPD/seed checks passed\n");
   }
+  // 3b. Trapped-channel native families: cluster products, pair sources,
+  // alpha subset/core selection and A=6 [42] basis.
+  {
+    const Interaction sep = defaultInteraction("separable");
+    const Interaction local = defaultInteraction("local");
+    const Basis alpha = compactBasis(4, 2, 817, sep, pc);
+    const std::vector<double> hGrid = {2.0, 5.0};
+    const Basis cluster = clusterBasis(alpha, hGrid, pc);
+    CHECK(cluster.particles == 5 && cluster.dim == 4 &&
+          cluster.shapes == alpha.shapes * 2 && allSpd(cluster));
+    for (int i = 0; i < cluster.shapes; ++i)
+      for (int r = 0; r < 3; ++r)
+        for (int c = 3; c < 4; ++c)
+          CHECK(cluster.widths[(size_t)i * 16 + r * 4 + c] == 0.0);
+    const Basis localSrc = clusterPairSources(alpha, hGrid, local, pc);
+    const Basis sepSrc = clusterPairSources(alpha, hGrid, sep, pc);
+    CHECK(localSrc.shapes == cluster.shapes &&
+          sepSrc.shapes == cluster.shapes && allSpd(localSrc) &&
+          allSpd(sepSrc));
+    double maxShift = 0.0;
+    for (size_t k = 0; k < localSrc.widths.size(); ++k)
+      maxShift =
+          std::max(maxShift, std::fabs(localSrc.widths[k] - cluster.widths[k]));
+    CHECK(maxShift > 1e-6);
+    const Basis pool = compactBasis(4, 5, 817, sep, pc);
+    const std::vector<int> ids = alphaSubset(pool, sep, 2, {4.0}, 1e-8, pc);
+    CHECK(ids.size() == 2 && ids[0] != ids[1] && ids[0] >= 0 && ids[1] >= 0 &&
+          ids[0] < pool.shapes && ids[1] < pool.shapes);
+    const std::vector<int> again = alphaSubset(pool, sep, 2, {4.0}, 1e-8, pc);
+    CHECK(ids == again);
+    const Basis core = clusterCore({4.0}, sep, 4, 2, 1e-8, false, pc);
+    CHECK(core.particles == 4 && core.shapes == 2 && allSpd(core));
+    const Basis coreTrap = clusterCore({4.0}, sep, 4, 2, 1e-8, true, pc);
+    CHECK(coreTrap.particles == 4 && coreTrap.shapes >= 2 && allSpd(coreTrap));
+    const Basis a6 = a6Basis(alpha, {1.0}, 1, 2, 1669, sep, pc);
+    CHECK(a6.particles == 6 && a6.dim == 5 &&
+          a6.shapes == 2 + alpha.shapes + 2 && allSpd(a6));
+    std::printf("  cluster/A=6 native families: cluster %d, pair-src %d, "
+                "core %d (trap %d), a6 %d shapes\n",
+                cluster.shapes, localSrc.shapes, core.shapes, coreTrap.shapes,
+                a6.shapes);
+  }
   // 4. CLI basis writer + fixture reader + solve/record provenance.
   {
     const fs::path dir =
@@ -234,6 +276,20 @@ int main() {
                       "\" --kind separable --family compact --shapes 0") != 0);
     CHECK(runBasisCli("triton --out \"" + (dir / "bad.txt").string() +
                       "\" --kind spin-local --family compact --shapes 2") != 0);
+    const fs::path nalphaFixture = dir / "nalpha.txt";
+    CHECK(runBasisCli("n-alpha --out \"" + nalphaFixture.string() +
+                      "\" --shapes 5 --alpha-shapes 4 --traps 1.0") == 0);
+    const Fixture nfx = readFixture(nalphaFixture.string());
+    CHECK(nfx.system == "n-alpha" && nfx.particles == 5 && nfx.hasAlphaBasis &&
+          nfx.basis.shapes >= 5 && nfx.alphaBasis.shapes >= 4 &&
+          allSpd(nfx.basis) && allSpd(nfx.alphaBasis));
+    const fs::path a6Fixture = dir / "a6.txt";
+    CHECK(runBasisCli("a6 --out \"" + a6Fixture.string() +
+                      "\" --shapes 2 --alpha-shapes 4 --core-shapes 2 "
+                      "--relative-widths 1 --traps 1.0") == 0);
+    const Fixture afx = readFixture(a6Fixture.string());
+    CHECK(afx.system == "a6" && afx.particles == 6 && afx.hasAlphaBasis &&
+          afx.basis.shapes >= 2 && allSpd(afx.basis) && allSpd(afx.alphaBasis));
     fs::remove_all(dir);
     std::printf("  CLI basis fixture + solve/provenance checks passed\n");
   }

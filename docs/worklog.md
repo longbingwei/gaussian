@@ -1,3 +1,31 @@
+# 2026-12-19: P8a-3 spin-local/explicit SVM and trapped native families (R47)
+
+- `Svm::explicitReferenceSvm` for A=3,4 spin-local X/R reference sectors:
+  full accepted-basis block evaluation via `explicitSectorStates`, greedy
+  strictly-lowering acceptance, status/checkpoint/restart; CLI `svm`
+  supports spin-local fixtures via `trialShapes` candidate batches and
+  writes the v4 sector line plus `generator_family=trial`/`sector=` record.
+- `BasisGen` additions: `clusterBasis` (A=5 diag(B_alpha,h/K) with x4
+  directions), `clusterPairSources` (local shift / separable spectator
+  Schur), `alphaSubset` (greedy variational alpha selection over h
+  samples), `clusterCore` (compact alpha pool + trap widths + selection),
+  `a6Basis` (A=6 [42] trap seeds, alpha-core/relative-width cluster
+  products, four compact correlated families), all SPD-checked.
+- CLI `basis` supports n-alpha/a6 with `--alpha-shapes`, `--core-shapes`,
+  `--relative-widths`, positive `--traps`, writing `alpha_shapes`/
+  `alpha_widths`/`alpha_directions`; A=5 uses compact A=5, A=6 uses
+  `clusterCore` + `a6Basis`.
+- Tests: TestBasisGen cluster/pair-source/alphaSubset/clusterCore/a6
+  counts/SPD + n-alpha/a6 fixture checks (~0.8 s); TestSvm explicit
+  spin-local SVM matches `explicitSectorStates` and spin-local CLI `svm`
+  lowers energy with sector/generator record (~0.8 s).
+- Docs: README, solver.md (P8a-3 section/module/where rows/decision),
+  testing.md, open-items (O24 active, R47), worklog, plan.
+- Gates on final tree: default CTest 32/32 (75.18 s; TestBasisGen
+  ~0.8 s, TestSvm ~0.8 s pass), GCC/OpenMP-off build +
+  TestBasisGen/TestSvm/TestCli pass, clang-format and git diff --check
+  clean. Committed on request after the split.
+
 # 2026-12-19: P8a-2 reference-state SVM and candidate rows (R46)
 
 - New `cpp/inc/gausscode/Svm.h`, `cpp/src/Svm.cpp`:

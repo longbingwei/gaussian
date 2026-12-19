@@ -8,6 +8,7 @@
 #include <cmath>
 #include <stdexcept>
 #include "gausscode/Geometry.h"
+#include "gausscode/Solver.h"
 namespace gausscode {
 namespace {
 constexpr double kPi = 3.14159265358979323846264338327950288;
@@ -435,6 +436,353 @@ Basis trialShapes(int particles, const Interaction &force, int count,
     out.widths.insert(out.widths.end(), shapes[(size_t)k].begin(),
                       shapes[(size_t)k].end());
   out.directions.assign((size_t)count * d, 0.0);
+  return out;
+}
+
+namespace {
+double dot(const std::vector<double> &a, const std::vector<double> &b) {
+  double s = 0.0;
+  for (size_t k = 0; k < a.size(); ++k)
+    s += a[k] * b[k];
+  return s;
+}
+Mat matMul(const Mat &a, const Mat &b, int d) {
+  Mat out((size_t)d * d, 0.0);
+  for (int i = 0; i < d; ++i)
+    for (int j = 0; j < d; ++j)
+      for (int k = 0; k < d; ++k)
+        out[(size_t)i * d + j] += a[(size_t)i * d + k] * b[(size_t)k * d + j];
+  return out;
+}
+std::vector<double> matVec(const Mat &a, const std::vector<double> &x, int d) {
+  std::vector<double> out((size_t)d, 0.0);
+  for (int i = 0; i < d; ++i)
+    for (int j = 0; j < d; ++j)
+      out[(size_t)i] += a[(size_t)i * d + j] * x[(size_t)j];
+  return out;
+}
+Basis subsetBasis(const Basis &pool, const std::vector<int> &ids) {
+  Basis out;
+  out.particles = pool.particles;
+  out.dim = pool.dim;
+  out.shapes = (int)ids.size();
+  const int d = pool.dim;
+  for (int idx : ids) {
+    out.widths.insert(out.widths.end(),
+                      pool.widths.begin() + (size_t)idx * d * d,
+                      pool.widths.begin() + (size_t)(idx + 1) * d * d);
+    out.directions.insert(out.directions.end(),
+                          pool.directions.begin() + (size_t)idx * d,
+                          pool.directions.begin() + (size_t)(idx + 1) * d);
+  }
+  return out;
+}
+} // namespace
+Basis clusterBasis(const Basis &alpha, const std::vector<double> &hGrid,
+                   const PhysConst &physConst) {
+  if (alpha.particles != 4 || alpha.dim != 3 ||
+      (int)alpha.widths.size() != alpha.shapes * 9)
+    throw std::invalid_argument("clusterBasis requires an A=4 alpha basis");
+  if (hGrid.empty())
+    throw std::invalid_argument("clusterBasis: empty h grid");
+  for (double h : hGrid)
+    if (!(std::isfinite(h) && h > 0.0))
+      throw std::invalid_argument("clusterBasis: h values must be positive");
+  const Geometry geo(5);
+  const auto &jac = geo.jacobiT();
+  const int nh = (int)hGrid.size();
+  Basis out;
+  out.particles = 5;
+  out.dim = 4;
+  out.shapes = alpha.shapes * nh;
+  out.widths.reserve((size_t)out.shapes * 16);
+  for (int i = 0; i < alpha.shapes; ++i) {
+    for (int j = 0; j < nh; ++j) {
+      Mat B(16, 0.0);
+      for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+          B[(size_t)r * 4 + c] = alpha.widths[(size_t)i * 9 + r * 3 + c];
+      B[15] = hGrid[(size_t)j] / physConst.K();
+      if (!spd(B, 4))
+        throw std::runtime_error("clusterBasis generated a non-SPD width");
+      out.widths.insert(out.widths.end(), B.begin(), B.end());
+      for (int k = 0; k < 4; ++k)
+        out.directions.push_back(jac[(size_t)4 * 4 + k]);
+    }
+  }
+  return out;
+}
+Basis clusterPairSources(const Basis &alpha, const std::vector<double> &hGrid,
+                         const Interaction &force, const PhysConst &physConst) {
+  Basis base = clusterBasis(alpha, hGrid, physConst);
+  if (force.kind != "local" && force.kind != "separable")
+    throw std::invalid_argument(
+        "clusterPairSources supports local and separable forces");
+  const Geometry geo(5);
+  const auto &jac = geo.jacobiT();
+  std::vector<double> normal(4, 0.0);
+  for (int k = 0; k < 4; ++k)
+    normal[(size_t)k] =
+        (jac[(size_t)0 * 4 + k] - jac[(size_t)4 * 4 + k]) / std::sqrt(2.0);
+  const Mat alongPair = outer(normal.data(), normal.data(), 4);
+  const double formWidth = 4.0 / (force.rangeFm * force.rangeFm);
+  Mat spectator = identity(4);
+  for (int k = 0; k < 16; ++k)
+    spectator[(size_t)k] -= alongPair[(size_t)k];
+  const int n = base.shapes;
+  for (int i = 0; i < n; ++i) {
+    Mat B(16);
+    for (int k = 0; k < 16; ++k)
+      B[(size_t)k] = base.widths[(size_t)i * 16 + k];
+    if (force.kind == "local") {
+      addScaled(B, alongPair, formWidth);
+    } else {
+      const std::vector<double> Bn = matVec(B, normal, 4);
+      const double q = 1.0 / (dot(Bn, normal) + formWidth);
+      const Mat SB = matMul(spectator, B, 4);
+      Mat SBS = matMul(SB, spectator, 4);
+      addScaled(SBS, alongPair, formWidth);
+      for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+          SBS[(size_t)r * 4 + c] -= q * Bn[(size_t)r] * Bn[(size_t)c];
+      B = std::move(SBS);
+      std::vector<double> d(4);
+      for (int k = 0; k < 4; ++k)
+        d[(size_t)k] = base.directions[(size_t)i * 4 + k];
+      double dn = 0.0;
+      for (int k = 0; k < 4; ++k)
+        dn += d[(size_t)k] * normal[(size_t)k];
+      for (int k = 0; k < 4; ++k)
+        base.directions[(size_t)i * 4 + k] =
+            d[(size_t)k] - q * dn * Bn[(size_t)k];
+    }
+    if (!spd(B, 4))
+      throw std::runtime_error("clusterPairSources generated non-SPD width");
+    for (int k = 0; k < 16; ++k)
+      base.widths[(size_t)i * 16 + k] = B[(size_t)k];
+  }
+  return base;
+}
+std::vector<int> alphaSubset(const Basis &pool, const Interaction &force,
+                             int count, const std::vector<double> &hSamples,
+                             double overlapTolerance,
+                             const PhysConst &physConst) {
+  if (pool.particles != 4 || pool.dim != 3 || pool.shapes < 1)
+    throw std::invalid_argument("alphaSubset requires an A=4 pool");
+  if (count < 1 || count > pool.shapes)
+    throw std::invalid_argument("alphaSubset: invalid count");
+  const std::vector<double> hs =
+      hSamples.empty() ? std::vector<double>{0.0} : hSamples;
+  std::vector<int> selected;
+  std::vector<bool> used((size_t)pool.shapes, false);
+  while ((int)selected.size() < count) {
+    int best = -1;
+    double bestScore = 0.0;
+    for (int c = 0; c < pool.shapes; ++c) {
+      if (used[(size_t)c])
+        continue;
+      std::vector<int> trial = selected;
+      trial.push_back(c);
+      const Basis sub = subsetBasis(pool, trial);
+      double score = 0.0;
+      for (double h : hs) {
+        const SolveResult r = solveNucleus(
+            4, {h}, force, sub, 1, overlapTolerance, "0", 0.0, nullptr, nullptr,
+            nullptr, EigenOptions{}, nullptr, physConst);
+        score += r.levels.at(0).energyMev;
+      }
+      if (best < 0 || score < bestScore - 1e-12) {
+        best = c;
+        bestScore = score;
+      }
+    }
+    if (best < 0)
+      break;
+    selected.push_back(best);
+    used[(size_t)best] = true;
+  }
+  return selected;
+}
+Basis clusterCore(const std::vector<double> &traps, const Interaction &force,
+                  int alphaShapes, int coreShapes, double overlapTolerance,
+                  bool includeTrapWidths, const PhysConst &physConst) {
+  if (alphaShapes < 1 || coreShapes < 1 || coreShapes > alphaShapes)
+    throw std::invalid_argument("clusterCore: invalid shape counts");
+  Basis alpha = compactBasis(4, alphaShapes, 817, force, physConst);
+  if (includeTrapWidths) {
+    std::vector<double> unique = traps;
+    std::sort(unique.begin(), unique.end());
+    unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
+    for (double h : unique) {
+      if (!(h > 0.0))
+        throw std::invalid_argument(
+            "clusterCore: trap widths require positive traps");
+      Mat B = identity(3);
+      for (double &x : B)
+        x *= h / physConst.K();
+      alpha.widths.insert(alpha.widths.end(), B.begin(), B.end());
+      alpha.directions.insert(alpha.directions.end(), 3, 0.0);
+      ++alpha.shapes;
+    }
+  }
+  if (coreShapes >= alpha.shapes)
+    return alpha;
+  const std::vector<int> ids =
+      alphaSubset(alpha, force, coreShapes, traps, overlapTolerance, physConst);
+  return subsetBasis(alpha, ids);
+}
+Basis a6Basis(const Basis &alphaCore, const std::vector<double> &traps,
+              int relativeWidths, int compactShapes, uint64_t seed,
+              const Interaction &force, const PhysConst &physConst) {
+  if (alphaCore.particles != 4 || alphaCore.dim != 3 || alphaCore.shapes < 1)
+    throw std::invalid_argument("a6Basis requires an A=4 alpha core basis");
+  if (traps.empty() || relativeWidths < 1 || compactShapes < 0)
+    throw std::invalid_argument("a6Basis: invalid parameters");
+  for (double h : traps)
+    if (!(h > 0.0))
+      throw std::invalid_argument("a6Basis: traps must be positive");
+  const int d = 5;
+  const Mat I = identity(d);
+  const Geometry geo(6);
+  const auto &jac = geo.jacobiT();
+  const auto &pairDirs = geo.directions();
+  const int npair = geo.nPairs();
+  std::vector<double> nv((size_t)d), nc((size_t)d);
+  for (int k = 0; k < d; ++k)
+    nv[(size_t)k] =
+        (jac[(size_t)4 * d + k] - jac[(size_t)5 * d + k]) / std::sqrt(2.0);
+  for (int k = 0; k < d; ++k) {
+    double coreMean = 0.0, valMean = 0.0;
+    for (int j = 0; j < 4; ++j)
+      coreMean += jac[(size_t)j * d + k] / 4.0;
+    for (int j = 4; j < 6; ++j)
+      valMean += jac[(size_t)j * d + k] / 2.0;
+    nc[(size_t)k] = std::sqrt(4.0 / 3.0) * (valMean - coreMean);
+  }
+  const Mat valencePair = outer(nv.data(), nv.data(), d);
+  const Mat corePair = outer(nc.data(), nc.data(), d);
+  std::vector<double> unique = traps;
+  std::sort(unique.begin(), unique.end());
+  unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
+  const double hmin = *std::min_element(unique.begin(), unique.end());
+  const double hmax = *std::max_element(unique.begin(), unique.end());
+  const double gridLo = std::min(0.2, hmin / 2.0);
+  const double gridHi = std::max(56.0, 2.0 * hmax);
+  std::vector<double> grid((size_t)relativeWidths);
+  for (int k = 0; k < relativeWidths; ++k)
+    grid[(size_t)k] = relativeWidths == 1
+                          ? std::sqrt(gridLo * gridHi)
+                          : gridLo * std::pow(gridHi / gridLo,
+                                              (double)k / (relativeWidths - 1));
+  std::vector<Mat> shapes;
+  auto add = [&](const Mat &shape) {
+    if (!spd(shape, d))
+      throw std::runtime_error("a6Basis generated a non-SPD width");
+    shapes.push_back(shape);
+  };
+  for (double h0 : unique)
+    for (double shift : {-0.03, 0.03}) {
+      Mat B((size_t)d * d);
+      for (int k = 0; k < d * d; ++k)
+        B[(size_t)k] = (h0 / physConst.K()) * I[(size_t)k];
+      addScaled(B, valencePair, (h0 / physConst.K()) * shift);
+      add(B);
+    }
+  std::vector<Mat> cores((size_t)alphaCore.shapes, Mat((size_t)d * d, 0.0));
+  for (int ci = 0; ci < alphaCore.shapes; ++ci) {
+    for (int r = 0; r < 3; ++r)
+      for (int c = 0; c < 3; ++c)
+        cores[(size_t)ci][(size_t)r * d + c] =
+            alphaCore.widths[(size_t)ci * 9 + r * 3 + c];
+  }
+  for (const Mat &core : cores)
+    for (double rw : grid)
+      for (double vw : grid) {
+        Mat B = core;
+        addScaled(B, corePair, rw / physConst.K());
+        addScaled(B, valencePair, vw / physConst.K());
+        add(B);
+      }
+  // Compact correlated shapes (legacy four families, native splitmix64).
+  std::vector<int> inter;
+  int pairIdx = 0;
+  for (int i = 0; i < 6; ++i)
+    for (int j = i + 1; j < 6; ++j, ++pairIdx)
+      if (i < 4 && j >= 4)
+        inter.push_back(pairIdx);
+  std::vector<Mat> pairProj((size_t)npair);
+  for (int k = 0; k < npair; ++k)
+    pairProj[(size_t)k] =
+        outer(&pairDirs[(size_t)k * d], &pairDirs[(size_t)k * d], d);
+  const double formWidth = 4.0 / (force.rangeFm * force.rangeFm);
+  Rng rng(seed);
+  for (int index = 0; index < compactShapes; ++index) {
+    const int family = index % 4;
+    const Mat &core = cores[(size_t)rng.integer((int)cores.size())];
+    const double s0 = std::exp(
+        rng.uniform() * (std::log(1.45) - std::log(0.12)) + std::log(0.12));
+    const double s1 = std::exp(
+        rng.uniform() * (std::log(1.45) - std::log(0.12)) + std::log(0.12));
+    Mat clustered = core;
+    addScaled(clustered, corePair, s0);
+    addScaled(clustered, valencePair, s1);
+    Mat shape = clustered;
+    if (family == 0) {
+      const int k = inter[(size_t)rng.integer((int)inter.size())];
+      const std::vector<double> toward(
+          (const double *)(&pairDirs[(size_t)k * d]),
+          (const double *)(&pairDirs[(size_t)k * d]) + d);
+      const Mat &along = pairProj[(size_t)k];
+      Mat normal((size_t)d * d);
+      for (int z = 0; z < d * d; ++z)
+        normal[(size_t)z] = I[(size_t)z] - along[(size_t)z];
+      const Mat normalCluster = matMul(normal, clustered, d);
+      const std::vector<double> mixed = matVec(normalCluster, toward, d);
+      const std::vector<double> clT = matVec(clustered, toward, d);
+      if (force.kind == "separable") {
+        const double denom = formWidth + dot(clT, toward);
+        Mat NCN = matMul(normalCluster, normal, d);
+        addScaled(NCN, along, formWidth);
+        for (int r = 0; r < d; ++r)
+          for (int c = 0; c < d; ++c)
+            NCN[(size_t)r * d + c] -=
+                mixed[(size_t)r] * mixed[(size_t)c] / denom;
+        shape = std::move(NCN);
+      } else {
+        addScaled(shape, along, formWidth);
+      }
+    } else if (family == 1) {
+      const int nactive = rng.integer(4) + 1;
+      for (int a = 0; a < nactive; ++a) {
+        const int k = inter[(size_t)rng.integer((int)inter.size())];
+        const double coeff = rng.uniform(0.03, 0.75);
+        addScaled(shape, pairProj[(size_t)k], coeff);
+      }
+    } else if (family == 2) {
+      shape.assign((size_t)d * d, 0.0);
+      for (int k = 0; k < npair; ++k) {
+        const double w = rng.logUniform(std::exp(-5.6), std::exp(-0.25));
+        addScaled(shape, pairProj[(size_t)k], w);
+      }
+    } else {
+      shape.assign((size_t)d * d, 0.0);
+      const double base = rng.uniform(0.08, 0.75);
+      for (int z = 0; z < d * d; ++z)
+        shape[(size_t)z] = base * I[(size_t)z];
+      for (int k = 0; k < npair; ++k) {
+        const double w = rng.logUniform(std::exp(-5.5), std::exp(-0.6));
+        addScaled(shape, pairProj[(size_t)k], w);
+      }
+    }
+    add(shape);
+  }
+  Basis out;
+  out.particles = 6;
+  out.dim = d;
+  out.shapes = (int)shapes.size();
+  for (const Mat &m : shapes)
+    out.widths.insert(out.widths.end(), m.begin(), m.end());
+  out.directions.assign((size_t)out.shapes * d, 0.0);
   return out;
 }
 } // namespace gausscode

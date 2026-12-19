@@ -354,6 +354,21 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   path; `TestPpiH0`. R42 also fixed the tensor transition width convention
   (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
   tests; width discriminator added).
+- P8a-3: spin-local/explicit reference SVM and trapped native families:
+  `explicitReferenceSvm` evaluates full accepted-basis candidates for
+  A=3,4 explicit (S,T) sectors (block update; strictly lowering candidates
+  accepted; checkpoint/restart), CLI `svm` supports spin-local trial
+  fixtures and writes a v4 sector line; `BasisGen` adds `clusterBasis`
+  (A=5 cluster products diag(B_alpha, h/K), x4 directions),
+  `clusterPairSources` (local/separable pair Schur projection),
+  `alphaSubset` (greedy variational alpha selection over h samples),
+  `clusterCore` (compact alpha pool + trap widths + subset selection) and
+  `a6Basis` (A=6 [42] trap oscillator seeds, alpha-core/relative-width
+  cluster products, compact correlated families); `basis` supports
+  n-alpha/a6 with an alpha reference basis in the fixture.
+  `TestBasisGen` adds cluster/paired/clusterCore/a6 SPD and count checks
+  plus n-alpha/a6 CLI fixture smoke; `TestSvm` adds spin-local explicit
+  SVM vs `explicitSectorStates` and spin-local CLI `svm` record/sector.
 - P8a-2: reference-state SVM (`Svm.h/.cpp`): `spatialCandidateRows`
   (candidate overlap/Hamiltonian rows against accepted shapes from the
   union spatial kernel; equal to full `spatialMatrices`/`spatialOperators`
@@ -720,6 +735,39 @@ ordering data model (O33):
   -18.498880 vs -0.321656). With the fix the full-strength rows are weakly
   perturbative and the E(x) series settles out to radius 0.8.
 
+### Spin-local/explicit SVM and trapped native families (P8a-3)
+
+- `Svm::explicitReferenceSvm`: for A=3,4 spin-local X/R basis and explicit
+  (S,T) L=0 reference sectors, evaluates each candidate shape in the full
+  accepted basis with `explicitSectorStates`, accepts only strictly
+  lowering candidates, records accepted labels/energies, supports
+  checkpoint/restart and the same Converged/Stagnated/BudgetExhausted
+  statuses. The CLI `svm` command uses `trialShapes` candidate batches for
+  spin-local fixtures, writes a schema-v4 fixture with the sector line,
+  and records `generator_family=trial` and `sector=...`.
+- `BasisGen` trapped families:
+  - `clusterBasis(alpha, hGrid, pc)`: A=5 block-diagonal
+    `diag(B_alpha, h/K)` shapes with directions along x4;
+  - `clusterPairSources`: local width shift or separable spectator Schur
+    complement and shifted direction for one core-neutron pair;
+  - `alphaSubset(pool, force, count, hSamples, tol, pc)`: deterministic
+    greedy variational alpha selection over the h samples;
+  - `clusterCore`: compact alpha pool (optionally appended trap widths)
+    reduced to `coreShapes` by `alphaSubset`;
+  - `a6Basis(alphaCore, traps, relativeWidths, compactShapes, seed, force,
+    pc)`: A=6 [42] trap oscillator seeds, alpha-core and two relative-width
+    cluster products, four compact correlated families; SPD-checked.
+- CLI `basis` now accepts `n-alpha` and `a6` with `--alpha-shapes`,
+  `--core-shapes`, `--relative-widths`, positive `--traps`, and writes the
+  `alpha_shapes`/`alpha_widths`/`alpha_directions` fixture block required
+  by the cluster solvers (A=5 uses the compact A=5 family; A=6 uses
+  `clusterCore` + `a6Basis`).
+- Tests: `TestBasisGen` cluster products/pair sources/alphaSubset/core/a6
+  counts+SPD and n-alpha/a6 CLI fixture checks; `TestSvm` spin-local
+  explicit-sector SVM matches `explicitSectorStates` and CLI spin-local
+  `svm` lowers the explicit energy, writes the sector/generator record
+  and `generator_family=trial`.
+
 ### Reference-state SVM (P8a-2)
 
 - `Svm.h/.cpp`: `SvmOptions` (max shapes, batch hint, max batches,
@@ -883,7 +931,7 @@ ordering data model (O33):
 |---|---|
 | `inc/gausscode/PhysConst.h`, `src/PhysConst.cpp` | constants, derived K, validation, dump |
 | `inc/gausscode/BasisGen.h`, `src/BasisGen.cpp` | P8a native basis generation: seed frequencies, compact SU(4) and spin-local trial families |
-| `inc/gausscode/Svm.h`, `src/Svm.cpp` | P8a-2 reference SVM: candidate rows, extended generalized-eigenvalue scoring, nested/full-energy acceptance, checkpoint/restart, CLI support |
+| `inc/gausscode/Svm.h`, `src/Svm.cpp` | P8a-2/P8a-3 reference SVM: candidate rows, extended generalized-eigenvalue scoring, nested/full-energy acceptance, explicit spin-local SVM, checkpoint/restart, CLI support |
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Geometry.h`, `src/Geometry.cpp` | Jacobi transform, pairs, pair frames |
 | `inc/gausscode/Basis.h` | widths/directions arrays, particles/dim/shapes |
@@ -994,7 +1042,8 @@ theory note; the native solver replays their frozen arrays.
 | Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
 | Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/Gausscode.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
 | Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
-| Reference-state SVM (P8a-2) | `Svm.*`, `Solver.*`, `app/Gausscode.cpp` (`svm`) | `TestSvm` |
+| Reference-state SVM (P8a-2/P8a-3) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `app/Gausscode.cpp` (`svm`) | `TestSvm` |
+| Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -1282,3 +1331,10 @@ reduction are described in `kernels.md`.
     state for exact restart. The spatial candidate-row API currently uses
     the union kernel and extracts new rows; it is isolated so a kernel row
     mode can replace it later.
+19b. P8a-3: spin-local/explicit reference SVM uses full accepted-basis
+    block evaluation (no spatial generalized-eigen shortcut because each
+    shape carries the 4-component spin-isospin block); trapped native
+    families use the legacy cluster/trap block structure with native
+    splitmix64 streams, and the alpha reference fixture block is written
+    for n-alpha/a6 generated fixtures. Native trapped SVM selection is
+    left to P8c production-basis runs.

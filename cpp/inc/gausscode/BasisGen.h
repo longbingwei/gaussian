@@ -32,5 +32,34 @@ Basis compactBasis(int particles, int count, uint64_t seed,
 // returns exactly `count` shapes (count >= 1).
 Basis trialShapes(int particles, const Interaction &force, int count,
                   uint64_t seed, const PhysConst &physConst = PhysConst{});
+
+// P8a-3 trapped-channel native families:
+//  - clusterBasis: A=5 products diag(B_alpha, h_j/K) with directions along
+//    x_4 (legacy cluster_basis);
+//  - clusterPairSources: one core-neutron pair projection of those products
+//    (local width shift or separable spectator Schur complement);
+//  - alphaSubset: greedy variational alpha shape selection for a fixed pool
+//    over `hSamples` (full ground solve per candidate, deterministic);
+//  - clusterCore: compact alpha pool (optionally appended trap widths) with
+//    the alphaSubset selection;
+//  - a6Basis: A=6 [42] family (trap oscillator seeds, alpha-core + two
+//    relative-width cluster products and compact correlated shapes).
+Basis clusterBasis(const Basis &alpha, const std::vector<double> &hGrid,
+                   const PhysConst &physConst = PhysConst{});
+Basis clusterPairSources(const Basis &alpha, const std::vector<double> &hGrid,
+                         const Interaction &force,
+                         const PhysConst &physConst = PhysConst{});
+std::vector<int> alphaSubset(const Basis &pool, const Interaction &force,
+                             int count, const std::vector<double> &hSamples,
+                             double overlapTolerance,
+                             const PhysConst &physConst = PhysConst{});
+Basis clusterCore(const std::vector<double> &traps, const Interaction &force,
+                  int alphaShapes, int coreShapes, double overlapTolerance,
+                  bool includeTrapWidths,
+                  const PhysConst &physConst = PhysConst{});
+Basis a6Basis(const Basis &alphaCore, const std::vector<double> &traps,
+              int relativeWidths, int compactShapes, uint64_t seed,
+              const Interaction &force,
+              const PhysConst &physConst = PhysConst{});
 } // namespace gausscode
 #endif

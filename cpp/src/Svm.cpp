@@ -11,6 +11,7 @@
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
+#include "gausscode/ExplicitSpin.h"
 #include "gausscode/MultiForce.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/Solver.h"
@@ -449,6 +450,122 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       res.acceptedLabels.push_back("batch" + std::to_string(batch) +
                                    "-candidate" + std::to_string(best));
       res.acceptedEnergies.push_back(trialEnergy);
+      remaining = removeShape(remaining, best);
+    }
+    ++res.batches;
+    ++batch;
+    writeCheckpoint(options.checkpointPath, res, options, batch);
+    if (res.basis.shapes >= options.maxShapes) {
+      res.status = SvmStatus::BudgetExhausted;
+      break;
+    }
+    if (stagnation >= options.stagnationWindow) {
+      res.status = SvmStatus::Stagnated;
+      break;
+    }
+    if (batch >= maxBatches) {
+      res.status = SvmStatus::BudgetExhausted;
+      break;
+    }
+  }
+  return res;
+}
+
+SvmResult explicitReferenceSvm(int particles, const Interaction &force,
+                               const Basis &initial,
+                               const SvmBasisGenerator &generator, int twoS,
+                               int twoT, const SvmOptions &options) {
+  if (!generator)
+    throw std::invalid_argument("explicitReferenceSvm: null generator");
+  if (particles != 3 && particles != 4)
+    throw std::invalid_argument("explicitReferenceSvm supports A=3,4");
+  if (initial.particles != particles || initial.shapes < 1)
+    throw std::invalid_argument("explicitReferenceSvm: invalid initial basis");
+  if (options.maxShapes < initial.shapes)
+    throw std::invalid_argument(
+        "explicitReferenceSvm: maxShapes below initial shapes");
+  SvmResult res;
+  if (options.maxShapes == initial.shapes)
+    res.status = SvmStatus::BudgetExhausted;
+  res.basis = initial;
+  auto evaluate = [&](const Basis &b, MetricMap &map, std::vector<double> &h0,
+                      double &energy) {
+    ExplicitSectorStates st =
+        explicitSectorStates(particles, b, force, twoS, twoT, options.trapMev,
+                             options.overlapTolerance, options.physConst, 0);
+    map = st.map;
+    h0 = st.h0;
+    energy = st.values[0];
+  };
+  MetricMap map;
+  std::vector<double> h0;
+  double energy = 0.0;
+  evaluate(res.basis, map, h0, energy);
+  res.initialEnergy = res.finalEnergy = energy;
+  res.map = map;
+  res.h0 = h0;
+  int batch = 0, stagnation = 0;
+  if (!options.checkpointPath.empty() && options.resumeCheckpoint) {
+    Basis loaded;
+    double loadedE = 0.0;
+    int loadedBatches = 0;
+    if (readCheckpoint(options.checkpointPath, loaded, loadedE,
+                       loadedBatches)) {
+      res.basis = loaded;
+      batch = loadedBatches;
+      evaluate(res.basis, map, h0, energy);
+      res.finalEnergy = energy;
+      res.map = map;
+      res.h0 = h0;
+    }
+  }
+  const int maxBatches = options.maxBatches > 0 ? options.maxBatches : 1000000;
+  while (batch < maxBatches && res.basis.shapes < options.maxShapes) {
+    Basis remaining = generator(batch, options.seed);
+    if (remaining.shapes == 0) {
+      res.status = SvmStatus::Converged;
+      break;
+    }
+    if (remaining.particles != particles || remaining.dim != particles - 1 ||
+        (int)remaining.widths.size() !=
+            remaining.shapes * (particles - 1) * (particles - 1))
+      throw std::invalid_argument("explicitReferenceSvm: bad candidate batch");
+    if ((int)remaining.directions.size() != remaining.shapes * (particles - 1))
+      remaining.directions.assign((size_t)remaining.shapes * (particles - 1),
+                                  0.0);
+    bool acceptedAny = false;
+    while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes) {
+      int best = -1;
+      double bestEnergy = res.finalEnergy - options.energyTolerance;
+      for (int c = 0; c < remaining.shapes; ++c) {
+        Basis trial = res.basis;
+        appendShape(trial, remaining, c);
+        MetricMap tm;
+        std::vector<double> th;
+        double te = 0.0;
+        evaluate(trial, tm, th, te);
+        if (te < bestEnergy) {
+          bestEnergy = te;
+          best = c;
+        }
+      }
+      if (best < 0) {
+        res.rejected += remaining.shapes;
+        if (!acceptedAny)
+          ++stagnation;
+        break;
+      }
+      appendShape(res.basis, remaining, best);
+      res.accepted++;
+      res.acceptedLabels.push_back("batch" + std::to_string(batch) +
+                                   "-candidate" + std::to_string(best));
+      evaluate(res.basis, map, h0, energy);
+      res.finalEnergy = energy;
+      res.map = map;
+      res.h0 = h0;
+      res.acceptedEnergies.push_back(energy);
+      acceptedAny = true;
+      stagnation = 0;
       remaining = removeShape(remaining, best);
     }
     ++res.batches;

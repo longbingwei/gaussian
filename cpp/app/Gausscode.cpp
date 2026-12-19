@@ -421,6 +421,15 @@ std::string parseJob(const JobFile &job, Options &opt) {
 // compact SU(4) and spin-local trial families; cluster/A=5,6 generation is
 // added with the trapped-channel split. The output is readable by the normal
 // solver commands and records generator provenance in its fixture/run record.
+void writeBasisFixtureFile(const std::string &outPath,
+                           const std::string &system, int particles,
+                           const Interaction &force, const PhysConst &pc,
+                           double overlapTolerance,
+                           const std::vector<double> &traps, int levels,
+                           const Basis &basis, const std::string &generator,
+                           const std::string &family, uint64_t seed,
+                           int requested, const Basis *alphaBasis = nullptr,
+                           const std::string &sectorLine = "");
 int runBasisCommand(const std::vector<std::string> &args) {
   if (args.size() < 2)
     throw std::runtime_error("usage: gausscode basis <deuteron|triton|alpha> "
@@ -437,10 +446,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
   }
   const std::string system = args[1];
   const int particles = particleCount(system);
-  if (particles < 2 || particles > 4)
-    throw std::invalid_argument(
-        "basis command supports deuteron, triton and alpha (cluster "
-        "generation lands in P8a-3)");
+  if (particles < 2 || particles > 6)
+    throw std::invalid_argument("basis command supports A=2..6");
   std::string outPath;
   std::string kind = "separable";
   std::string family;
@@ -453,6 +460,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
   bool hasTraps = false;
   int levels = 1;
   double overlapTolerance = 1e-8;
+  int alphaShapes = 8, coreShapes = 4, relativeWidths = 2;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
       throw std::runtime_error(opt + " needs a value");
@@ -482,6 +490,12 @@ int runBasisCommand(const std::vector<std::string> &args) {
       hasSpinStrength = true;
     } else if (a == "--shapes") {
       shapes = parseInt(value(i, a), a);
+    } else if (a == "--alpha-shapes") {
+      alphaShapes = parseInt(value(i, a), a);
+    } else if (a == "--core-shapes") {
+      coreShapes = parseInt(value(i, a), a);
+    } else if (a == "--relative-widths") {
+      relativeWidths = parseInt(value(i, a), a);
     } else if (a == "--seed") {
       const std::string token = value(i, a);
       size_t used = 0;
@@ -525,94 +539,73 @@ int runBasisCommand(const std::vector<std::string> &args) {
         "spin-local basis generation requires --family trial");
   if (kind == "spin-local" && particles != 3 && particles != 4)
     throw std::runtime_error("spin-local basis generation supports A=3,4");
+  if (particles > 4 && kind == "spin-local")
+    throw std::runtime_error("trapped SU(4) basis requires separable or local");
+  if (particles > 4 && !hasTraps)
+    traps = {1.0};
+  if (particles > 4)
+    for (double t : traps)
+      if (!(t > 0.0))
+        throw std::runtime_error("trapped basis requires positive --traps");
   if (shapes < 0)
     shapes = family == "trial" ? 40 : 9;
-  if (shapes < 1)
-    throw std::runtime_error("--shapes must be positive");
+  if (shapes < 1 || alphaShapes < 1 || coreShapes < 1 ||
+      coreShapes > alphaShapes || relativeWidths < 1)
+    throw std::runtime_error("invalid shape counts for basis generation");
   if (!hasSeed)
-    seed = particles == 2 ? 233 : (particles == 3 ? 513 : 817);
+    seed = particles == 2
+               ? 233
+               : (particles == 3
+                      ? 513
+                      : (particles == 4 ? 817 : (particles == 5 ? 991 : 1669)));
   Interaction baseForce = defaultInteraction(kind);
   const Interaction force = makeInteraction(
       kind, hasRange ? range : baseForce.rangeFm,
       hasStrength ? strength : baseForce.strengthMev,
       hasSpinStrength ? spinStrength : baseForce.spinMev, true, true, true);
   const PhysConst pc;
-  const Basis basis = family == "trial"
-                          ? trialShapes(particles, force, shapes, seed, pc)
-                          : compactBasis(particles, shapes, seed, force, pc);
-  std::ofstream out(outPath, std::ios::binary);
-  if (!out)
-    throw std::runtime_error("cannot write " + outPath);
-  out << "# fewbody-cg basis fixture v4\n"
-      << "system " << system << "\n"
-      << "A " << particles << "\n"
-      << "channel 0\n"
-      << "force " << force.kind << " " << formatDouble(force.rangeFm) << " "
-      << formatDouble(force.strengthMev) << " " << formatDouble(force.spinMev)
-      << "\n"
-      << "kernel_force " << force.kind << " " << formatDouble(force.rangeFm)
-      << " " << formatDouble(force.strengthMev) << " "
-      << formatDouble(force.spinMev) << "\n"
-      << "physconst hbarC=" << formatDouble(pc.hbarC)
-      << " mN=" << formatDouble(pc.massN) << " mpi=" << formatDouble(pc.massPi)
-      << " gA=" << formatDouble(pc.gA) << " fpi=" << formatDouble(pc.fpi)
-      << " massP=" << formatDouble(pc.massP)
-      << " r_proton=" << formatDouble(pc.protonChargeRadiusFm)
-      << " r2_neutron=" << formatDouble(pc.neutronChargeRadiusSqFm2) << "\n"
-      << "overlap_tolerance " << formatDouble(overlapTolerance) << "\n"
-      << "diagonal_floor 0.0\n"
-      << "traps";
-  for (double t : traps)
-    out << " " << formatDouble(t);
-  out << "\nlevels " << levels << "\nshapes " << basis.shapes << "\n"
-      << "generator native-basisgen-v1\n"
-      << "generator_family " << family << "\n"
-      << "generator_seed " << seed << "\n"
-      << "generator_requested " << shapes << "\n"
-      << "widths\n";
-  const int d = basis.dim;
-  for (int i = 0; i < basis.shapes; ++i) {
-    for (int k = 0; k < d * d; ++k) {
-      if (k)
-        out << ' ';
-      out << formatDouble(basis.widths[(size_t)i * d * d + k]);
+  Basis basis;
+  Basis alphaStore;
+  const Basis *alphaPtr = nullptr;
+  if (particles <= 4) {
+    basis = family == "trial"
+                ? trialShapes(particles, force, shapes, seed, pc)
+                : compactBasis(particles, shapes, seed, force, pc);
+  } else {
+    alphaStore = compactBasis(4, alphaShapes, 817, force, pc);
+    alphaPtr = &alphaStore;
+    if (particles == 5) {
+      basis = compactBasis(5, shapes, seed, force, pc);
+    } else {
+      const Basis core = clusterCore(traps, force, alphaShapes, coreShapes,
+                                     overlapTolerance, false, pc);
+      basis = a6Basis(core, traps, relativeWidths, shapes, seed, force, pc);
     }
-    out << "\n";
   }
-  out << "directions\n";
-  for (int i = 0; i < basis.shapes; ++i) {
-    for (int k = 0; k < d; ++k) {
-      if (k)
-        out << ' ';
-      out << formatDouble(basis.directions[(size_t)i * d + k]);
-    }
-    out << "\n";
-  }
-  out << "expected 0\n";
-  if (!out)
-    throw std::runtime_error("failed while writing " + outPath);
+  writeBasisFixtureFile(outPath, system, particles, force, pc, overlapTolerance,
+                        traps, levels, basis, "native-basisgen-v1", family,
+                        seed, shapes, alphaPtr);
   std::cout << "wrote " << outPath << " (" << basis.shapes << " shapes)\n";
-  (void)hasTraps;
   return 0;
 }
 
 // Write a schema-v4 fixture for a native generated/SVM basis.
-void writeBasisFixtureFile(const std::string &outPath,
-                           const std::string &system, int particles,
-                           const Interaction &force, const PhysConst &pc,
-                           double overlapTolerance,
-                           const std::vector<double> &traps, int levels,
-                           const Basis &basis, const std::string &generator,
-                           const std::string &family, uint64_t seed,
-                           int requested) {
+void writeBasisFixtureFile(
+    const std::string &outPath, const std::string &system, int particles,
+    const Interaction &force, const PhysConst &pc, double overlapTolerance,
+    const std::vector<double> &traps, int levels, const Basis &basis,
+    const std::string &generator, const std::string &family, uint64_t seed,
+    int requested, const Basis *alphaBasis, const std::string &sectorLine) {
   std::ofstream out(outPath, std::ios::binary);
   if (!out)
     throw std::runtime_error("cannot write " + outPath);
   out << "# fewbody-cg basis fixture v4\n"
       << "system " << system << "\n"
       << "A " << particles << "\n"
-      << "channel 0\n"
-      << "force " << force.kind << " " << formatDouble(force.rangeFm) << " "
+      << "channel 0\n";
+  if (!sectorLine.empty())
+    out << "sector " << sectorLine << "\n";
+  out << "force " << force.kind << " " << formatDouble(force.rangeFm) << " "
       << formatDouble(force.strengthMev) << " " << formatDouble(force.spinMev)
       << "\n"
       << "kernel_force " << force.kind << " " << formatDouble(force.rangeFm)
@@ -652,6 +645,27 @@ void writeBasisFixtureFile(const std::string &outPath,
       out << formatDouble(basis.directions[(size_t)i * d + k]);
     }
     out << "\n";
+  }
+  if (alphaBasis) {
+    out << "alpha_shapes " << alphaBasis->shapes << "\nalpha_widths\n";
+    const int ad = alphaBasis->dim;
+    for (int i = 0; i < alphaBasis->shapes; ++i) {
+      for (int k = 0; k < ad * ad; ++k) {
+        if (k)
+          out << ' ';
+        out << formatDouble(alphaBasis->widths[(size_t)i * ad * ad + k]);
+      }
+      out << "\n";
+    }
+    out << "alpha_directions\n";
+    for (int i = 0; i < alphaBasis->shapes; ++i) {
+      for (int k = 0; k < ad; ++k) {
+        if (k)
+          out << ' ';
+        out << formatDouble(alphaBasis->directions[(size_t)i * ad + k]);
+      }
+      out << "\n";
+    }
   }
   out << "expected 0\n";
   if (!out)
@@ -735,13 +749,33 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (fx.system != system)
     throw std::runtime_error("fixture system '" + fx.system +
                              "' does not match command '" + system + "'");
-  if (fx.kernelForce.kind == "spin-local")
-    throw std::runtime_error(
-        "spin-local SVM uses explicit-sector referenceSvm (P8a-3)");
   if (fx.kernelForce.nn || !fx.kernelForce.nnTable.empty())
-    throw std::runtime_error("SVM spatial path does not support NN tables yet");
+    throw std::runtime_error("SVM does not support NN tables yet");
   const Interaction force = fx.kernelForce;
+  const bool spinLocal = force.kind == "spin-local";
   const Basis initial = fx.basis;
+  Sector sector{};
+  std::string sectorLine;
+  if (spinLocal) {
+    if (fx.hasSector) {
+      sector = fx.sector;
+      if (sector.L != 0)
+        throw std::runtime_error(
+            "spin-local SVM requires an L=0 fixture sector");
+    } else {
+      sector.particles = particles;
+      sector.L = 0;
+      sector.twoS = particles == 3 ? 1 : 0;
+      sector.twoJ = sector.twoS;
+      sector.twoT = particles == 3 ? 1 : 0;
+      sector.parity = 1;
+    }
+    sectorLine = std::to_string(sector.L) + " " + std::to_string(sector.twoS) +
+                 " " + std::to_string(sector.twoJ) + " " +
+                 std::to_string(sector.twoT) + " " +
+                 std::to_string(sector.parity);
+  }
+  const std::string family = spinLocal ? "trial" : "compact";
   if (!hasSeed)
     seed = fx.generatorSeed
                ? (uint64_t)fx.generatorSeed
@@ -753,12 +787,14 @@ int runSvmCommand(const std::vector<std::string> &args) {
         "--shapes cannot be below the initial shape count");
   const PhysConst pc = fx.physConst;
   const double trap = fx.traps.empty() ? 0.0 : fx.traps[0];
-  const SvmBasisGenerator generator = [initial, force, particles, pc, batchSize,
-                                       seed,
-                                       shapes](int batch, uint64_t) -> Basis {
+  const SvmBasisGenerator generator =
+      [initial, force, particles, pc, batchSize, seed, shapes,
+       spinLocal](int batch, uint64_t) -> Basis {
     const int fullCount =
         std::min(shapes, (int)initial.shapes + (batch + 1) * batchSize);
-    const Basis full = compactBasis(particles, fullCount, seed, force, pc);
+    const Basis full =
+        spinLocal ? trialShapes(particles, force, fullCount, seed, pc)
+                  : compactBasis(particles, fullCount, seed, force, pc);
     const int first = initial.shapes + batch * batchSize;
     Basis out;
     out.particles = particles;
@@ -790,14 +826,18 @@ int runSvmCommand(const std::vector<std::string> &args) {
   opt.checkpointPath = checkpointPath;
   opt.resumeCheckpoint = resume;
   opt.physConst = pc;
-  const SvmResult res = referenceSvm(particles, force, initial, generator, opt);
+  const SvmResult res =
+      spinLocal ? explicitReferenceSvm(particles, force, initial, generator,
+                                       sector.twoS, sector.twoT, opt)
+                : referenceSvm(particles, force, initial, generator, opt);
   writeBasisFixtureFile(outPath, system, particles, force, pc,
                         fx.overlapTolerance, fx.traps, fx.levels, res.basis,
-                        "native-svm-v1", "compact", seed, shapes);
+                        "native-svm-v1", family, seed, shapes, nullptr,
+                        sectorLine);
   std::ostringstream record;
   record << "record: mode=svm basis_sha256=" << sha256File(basisPath)
          << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash)
-         << " generator=native-svm-v1 generator_family=compact"
+         << " generator=native-svm-v1 generator_family=" << family
          << " generator_seed=" << seed << " max_shapes=" << shapes
          << " status=" << svmStatusName(res.status)
          << " shapes=" << res.basis.shapes << " rank=" << res.map.rank
@@ -805,6 +845,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
          << " batches=" << res.batches << " span_changes=" << res.spanChanges
          << " initial_energy=" << formatDouble(res.initialEnergy)
          << " final_energy=" << formatDouble(res.finalEnergy);
+  if (spinLocal)
+    record << " sector=" << sector.L << ',' << sector.twoS << ',' << sector.twoJ
+           << ',' << sector.twoT << ',' << sector.parity;
   if (!checkpointPath.empty())
     record << " checkpoint=" << checkpointPath;
   record << "\n";

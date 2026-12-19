@@ -66,5 +66,12 @@ using SvmBasisGenerator = std::function<Basis(int batch, uint64_t seed)>;
 SvmResult referenceSvm(int particles, const Interaction &force,
                        const Basis &initial, const SvmBasisGenerator &generator,
                        const SvmOptions &options);
+// P8a-3: spin-local A=3,4 explicit-sector reference SVM (X/R widths, L=0
+// reference sector). Each candidate shape is a block update evaluated in the
+// full accepted basis; only strictly lowering accepted candidates are kept.
+SvmResult explicitReferenceSvm(int particles, const Interaction &force,
+                               const Basis &initial,
+                               const SvmBasisGenerator &generator, int twoS,
+                               int twoT, const SvmOptions &options);
 } // namespace gausscode
 #endif
