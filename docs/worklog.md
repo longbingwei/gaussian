@@ -1,3 +1,21 @@
+# 2026-12-19: R56–R57 audit low findings (R57b)
+
+- Filed the remaining low findings from the R56 and R57 audit in O39.
+  Fixed before the R57/R57a commits: TestNNProducer version check
+  (codeVersion()), duplicated TablePotential include/declaration,
+  over-long solver.md prose, local path in O38, fdv2 dirty flag ignoring
+  untracked files, clean-tree fixture refresh.
+- Open/deferred in O39: R56 reader/writer parser leniency and token
+  validation, R56 reader-rejection test gaps, provenance tooling
+  staleness (configure-time NN2B_COMMIT, glob without
+  CONFIGURE_DEPENDS, ExportNN missing generated-header dependency, job
+  quoting), regulator/cutoff policy for non-fdv2 tables, R57
+  README/alias/difference-table/comment nits, R57 test gaps
+  (Scalar3NF/OPE coexistence, scalar:/pw: differences, coverage with
+  scalar blocks, incremental N2LO without NLO, temp-dir cleanup,
+  finite-block check).
+- Gates: docs-only change; no code touched.
+
 # 2026-12-19: R57a refresh committed NN tables from clean trees
 
 - Regenerated the five committed NN tables (mmwly_600 lo/nlo/n2lo,
