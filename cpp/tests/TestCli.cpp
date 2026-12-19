@@ -405,6 +405,74 @@ int main() {
     }
   }
 
+  // R62b/R63: basis_hash validation/non-perturbative --iterate-tensor,
+  // SU(4) spatial SVM with --nn-table and its record provenance.
+  {
+    const fs::path dir =
+        fs::temp_directory_path() /
+        ("gausscode_cli_r63_" + std::to_string((long long)getpid()));
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const fs::path deut = fs::path(GAUSSCODE_SOURCE_DIR) /
+                          "cpp/tests/fixtures/deuteron_small_separable.txt";
+    // Non-perturbative --iterate-tensor is rejected (R62b).
+    CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                       "\" deuteron --basis \"" + deut.string() +
+                       "\" --iterate-tensor" + quiet)
+                          .c_str()) != 0);
+    // --nn-table in the SU(4) spatial SVM (R63).
+    const RadialGrid g = glTailGrid(64, 48, 12.0);
+    const Interaction sep = defaultInteraction("separable");
+    const NNTable table = separableTable(g, sep.strengthMev, sep.rangeFm);
+    const fs::path tablePath = dir / "sep_table.txt";
+    writeNNTable(tablePath.string(), table);
+    const NNTable tableOnDisk = readNNTable(tablePath.string());
+    const fs::path nnOut = dir / "nn_svm.txt";
+    const fs::path nnRec = dir / "nn_svm.rec";
+    CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                       "\" svm deuteron --basis \"" + deut.string() +
+                       "\" --nn-table \"" + tablePath.string() + "\" --out \"" +
+                       nnOut.string() +
+                       "\" --shapes 8 --batch 2 --seed 233 --record \"" +
+                       nnRec.string() + "\"" + quiet)
+                          .c_str()) == 0);
+    const Fixture nnFx = readFixture(nnOut.string());
+    const Fixture deutFx = readFixture(deut.string());
+    CHECK(nnFx.shapes >= deutFx.shapes);
+    const std::string nnLine = readFirstLine(nnRec);
+    CHECK(nnLine.find(" h0=nn_table ") != std::string::npos);
+    CHECK(nnLine.find(" nn_table_sha256=" + tableOnDisk.sha256) !=
+          std::string::npos);
+    CHECK(nnLine.find(" nn_preset=") != std::string::npos);
+    CHECK(nnLine.find(" nn_order=0 ") != std::string::npos);
+    CHECK(nnLine.find(" nn_consumed_blocks=3S1 ") != std::string::npos);
+    CHECK(nnLine.find(" nn_ignored_blocks=") != std::string::npos);
+    CHECK(nnLine.find(" basis_hash=" + fixtureBasisHash(nnFx.basis, nullptr)) !=
+          std::string::npos);
+    CHECK(nnLine.find(" input_basis_hash=" + (deutFx.basisHash.empty()
+                                                  ? std::string("-")
+                                                  : deutFx.basisHash)) !=
+          std::string::npos);
+    // --nn-table cannot be combined with --inventory.
+    const fs::path inv = dir / "nn.inv";
+    writeFile(inv, "gausscode operator inventory v1\n"
+                   "prescription = table-driven\n"
+                   "pieces = incremental\n"
+                   "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+                   "regulator=gaussian source=fdv2 table=" +
+                       (fs::path(GAUSSCODE_SOURCE_DIR) /
+                        "cpp/tests/fixtures/nn/pionlessG_600_lo.txt")
+                           .string() +
+                       "\n");
+    CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                       "\" svm deuteron --basis \"" + deut.string() +
+                       "\" --nn-table \"" + tablePath.string() +
+                       "\" --inventory \"" + inv.string() + "\" --out \"" +
+                       (dir / "bad_nn.txt").string() + "\"" + quiet)
+                          .c_str()) != 0);
+    fs::remove_all(dir);
+  }
+
   // P6c-3 perturbative CLI: inventory file, perturbative CSV columns and
   // ordering/iterated-term record fields. The SU(4)-study inventory uses
   // the R39/R42 regression fixtures and pins; the PPI-inspired inventory
@@ -1103,6 +1171,51 @@ int main() {
           const std::string asrec = readFirstLine(stageASvmRec);
           CHECK(asrec.find(" l2_shapes=0 ") != std::string::npos);
           CHECK(asrec.find(" tensor_mode=iterated ") == std::string::npos);
+          CHECK(asrec.find(" basis_hash=" +
+                           fixtureBasisHash(sasvm.basis, &sasvm.l2Basis)) !=
+                std::string::npos);
+          CHECK(asrec.find(" input_basis_hash=" + tv5.basisHash) !=
+                std::string::npos);
+        }
+        // R62b: v5 --candidates supplies a separate L=2 candidate pool.
+        {
+          const fs::path c0w = dir / "r62_c0w.txt";
+          const fs::path c0d = dir / "r62_c0d.txt";
+          const fs::path c2w = dir / "r62_c2w.txt";
+          const fs::path c2d = dir / "r62_c2d.txt";
+          writeFile(c0w, "0.8 0.1 0.1 0.9\n");
+          writeFile(c0d, "1.0 0.0\n");
+          writeFile(c2w, "0.65 0.05 0.05 0.75\n");
+          writeFile(c2d, "0.0 1.0\n");
+          const fs::path candV5 = dir / "r62_cand_v5.txt";
+          CHECK(
+              std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" basis import triton --kind spin-local --out \"" +
+                           candV5.string() + "\" --widths \"" + c0w.string() +
+                           "\" --directions \"" + c0d.string() +
+                           "\" --sector 0,1,1,1,1 --l2-widths \"" +
+                           c2w.string() + "\" --l2-directions \"" +
+                           c2d.string() + "\" > /dev/null 2>&1")
+                              .c_str()) == 0);
+          const fs::path candOut = dir / "r62_cand_out.txt";
+          const fs::path candRec = dir / "r62_cand.rec";
+          CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                             "\" svm triton --basis \"" + tV5.string() +
+                             "\" --inventory \"" + invM.string() +
+                             "\" --candidates \"" + candV5.string() +
+                             "\" --out \"" + candOut.string() +
+                             "\" --shapes 3 --batch 1 --iterate-tensor "
+                             "--record \"" +
+                             candRec.string() + "\" > /dev/null 2>&1")
+                                .c_str()) == 0);
+          const Fixture cfx = readFixture(candOut.string());
+          CHECK(cfx.hasL2Basis && cfx.l2Basis.shapes == 3);
+          CHECK_CLOSE(cfx.l2Basis.widths[(size_t)2 * 4 + 0], 0.65, 1e-12);
+          CHECK_CLOSE(cfx.l2Basis.widths[(size_t)2 * 4 + 1], 0.05, 1e-12);
+          CHECK_CLOSE(cfx.l2Basis.directions[(size_t)2 * 2 + 0], 0.0, 1e-12);
+          CHECK_CLOSE(cfx.l2Basis.directions[(size_t)2 * 2 + 1], 1.0, 1e-12);
+          const std::string crec = readFirstLine(candRec);
+          CHECK(crec.find(" candidate_l2_pool=1 ") != std::string::npos);
         }
         const fs::path svmOut = dir / "r62_t_svm.txt";
         const fs::path svmRec = dir / "r62_t_svm.rec";

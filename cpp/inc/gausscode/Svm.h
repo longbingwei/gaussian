@@ -21,6 +21,8 @@ namespace gausscode {
 enum class SvmStatus { Converged, Stagnated, BudgetExhausted };
 std::string svmStatusName(SvmStatus status);
 struct SvmOptions {
+  // Caps the retained basis: L=0 for the spatial/spin-local paths, and
+  // both the L=0 and L=2 bases for Stage B coupled reference runs.
   int maxShapes{64};
   int batchSize{8};  // CLI/candidate batch hint (generator controls layout)
   int maxBatches{0}; // 0: until maxShapes or stagnation
@@ -86,7 +88,9 @@ struct SpatialCandidateRows {
 Basis concatBasis(const Basis &a, const Basis &b);
 // Spatial candidate rows for A=2..6 (SU(4) path): A=5 supports the S (ell=0)
 // and P (ell=1) channels, A=6 the [42] L=0 channel with the primitive
-// normalization scale; trapped A=5,6 require trapMev > 0.
+// normalization scale; trapped A=5,6 require trapMev > 0. An optional NN
+// table in force.nn/force.nnTable adds the SU(4) 3S1 S-S block in the L=0
+// (ell=0) channel (R63).
 SpatialCandidateRows
 spatialCandidateRows(int particles, const Basis &accepted,
                      const Basis &candidates, const Interaction &force,
@@ -126,5 +130,13 @@ SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
                                const Basis &initial,
                                const SvmBasisGenerator &generator,
                                const SvmOptions &options);
+// Stage B variant with an optional separate L=2 candidate generator: batches
+// must match the L=0 generator in shape count when non-empty; empty batches
+// fall back to deriving L=2 candidates from the L=0 batch (R62b).
+SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
+                               const Basis &initial,
+                               const SvmBasisGenerator &generator,
+                               const SvmOptions &options,
+                               const SvmBasisGenerator &l2Generator);
 } // namespace gausscode
 #endif

@@ -1076,12 +1076,17 @@ ordering data model (O33):
   consumed_blocks=... ignored_blocks=... l2_shapes=0` (Stage A) or the
   v5 L=2 basis fields and `tensor_mode=iterated` with `--iterate-tensor`
   (Stage B); a v5 input fixture preserves its L=2 basis in a Stage A
-  output fixture. `--nn-table` and non-table-driven inventories are
-  rejected and non-zero ignored LO-table blocks warn. Gates in `TestSvm`: monotone table-H0 SVM against fixed
+  output fixture. `--nn-table` is rejected with `--inventory`, and
+  non-table-driven inventories are rejected; non-zero ignored LO-table
+  blocks warn. Gates in `TestSvm`: monotone table-H0 SVM against fixed
   `explicitSectorStates` and the PT driver reference E0, checkpoint
   restore parity, table-change options-hash rejection, and the CLI
   table-H0 run (record/fixture/zero kernel force/determinism, `--nn-table`
-  and SU(4) inventory rejections).
+  and SU(4) inventory rejections). R62b adds the Stage B shape budget
+  (`maxShapes` caps both bases), the optional L=2 candidate generator
+  (`--candidates` v5 `l2Basis`), `basis_hash` output/input record fields
+  and fixture-read hash validation; R63 adds spatial `svm --nn-table`
+  below.
 
 ### Native basis generation (P8a-1)
 
@@ -1374,7 +1379,8 @@ ordering data model (O33):
   overlap tolerance and physConst control the reference build on the spec
   overloads as on the non-table path.
 - CLI: `--iterate-tensor` (job key `iterate_tensor`/`stage_b`) selects
-  Stage B for perturbative runs (non-table-driven inventories rejected).
+  Stage B for perturbative runs (requires `--inventory`; non-table-driven
+  inventories rejected; non-perturbative commands reject the flag).
   A v5 fixture supplies the separate L=2 basis for both Stage A response
   channels and Stage B, but does not switch the mode implicitly; the
   SVM output fixture preserves the input v5 L=2 basis in Stage A. Stage B
@@ -1392,6 +1398,39 @@ ordering data model (O33):
   alpha mmwly_600 D3D1 row in the heavy gate, and the pionlessG_600
   24/48-node grid-sensitivity comparison; `TestPerturbativeLevels`
   checks the enlarged Stage B memory estimate and R61b coupled gates.
+- R62b (O41 low findings): `SvmOptions.maxShapes` caps both the L=0 and
+  L=2 bases (initial L=2 above the cap throws; `--shapes` default includes
+  the initial L=2 count); `explicitReferenceSvm` gains a 5-argument
+  overload taking an optional L=2 candidate generator, used by CLI
+  `svm --candidates` on v5 fixtures (matched shape counts, separate L=2
+  widths/directions, fallback when empty); `l2CoupledTransforms` rejects
+  `twoMJ`/`twoSp` parity mismatch; Stage B sets
+  `PerturbativeSystem::referenceBlock = -1` for the coupled reference;
+  the zero-tensor Stage B path checks the L=0-lowest assumption
+  (`dWaveProbability > 1e-10` throws); `readFixture` validates a present
+  `basis_hash` and SVM records report the output fixture `basis_hash`
+  plus `input_basis_hash`; non-perturbative `--iterate-tensor` is
+  rejected.
+
+### SU(4) spatial SVM with NN tables (R63)
+
+- `Svm.cpp::assembleSpatialPrimitive` adds the optional momentum-space NN
+  table contribution through `momentumPairOperator(..., S3S1)` (the SU(4)
+  L=0 3S1 S-S block), matching `Solver.cpp buildProblem`; the P-wave
+  channel rejects a table. `svmOptionsHash` includes the NN table content
+  digest so a table change invalidates checkpoints.
+- CLI `svm <system> --basis FILE --nn-table FILE --out FILE` accepts an
+  SU(4) separable/local fixture (not spin-local, not with `--inventory`,
+  `--iterate-tensor`, or `--channel P`), loads the table into `force.nn`
+  and records `h0=nn_table`, `nn_table_sha256`, `nn_preset`, `nn_order`,
+  `nn_parameters`, `nn_consumed_blocks=3S1` and `nn_ignored_blocks`
+  (nonzero ignored blocks warn). The output fixture does not embed the
+  table; pass `--nn-table` again to re-solve it.
+- Gates: `TestSvm` spatial NN SVM reproduces the plain separable SVM
+  energy, matches the direct solve on the final basis, lowers the energy
+  monotonically and rejects a table-changed checkpoint; `TestCli` checks
+  the CLI record/fixture and rejection combinations plus the
+  `--iterate-tensor` non-perturbative error.
 
 ### Perturbative CLI, CSV and run record (P6c-3)
 

@@ -1069,6 +1069,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
            "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
            "       [--inventory FILE] (table-driven H0 = LO table, triton/"
            "alpha)\n"
+           "       [--nn-table FILE] (SU(4) L=0 NN table, no inventory)\n"
            "       [--iterate-tensor] (Stage B coupled reference SVM)\n"
            "       [--candidates FILE [--native-stream]] "
            "[--record PATH]\n";
@@ -1079,10 +1080,12 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (particles < 2 || particles > 6)
     throw std::invalid_argument("svm command supports A=2..6 systems");
   std::string basisPath, outPath, recordPath, checkpointPath, candidatesPath;
-  std::string inventoryPath;
+  std::string inventoryPath, nnTablePath;
   std::optional<PerturbativeSectorSpec> svmSpec;
   std::shared_ptr<const TablePotentialSet> svmTables;
+  std::shared_ptr<const NNTable> svmNN;
   std::string svmConsumed = "none", svmIgnored = "none";
+  std::string nnConsumed = "none", nnIgnored = "none";
   std::string svmChannel = particles == 5 ? "S" : "";
   int shapes = -1, batchSize = 4, maxBatches = 0;
   uint64_t seed = 0;
@@ -1153,9 +1156,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     else if (a == "--inventory")
       inventoryPath = value(i, a);
     else if (a == "--nn-table")
-      throw std::runtime_error(
-          "svm takes the table H0 from --inventory (LO table); --nn-table is "
-          "not used");
+      nnTablePath = value(i, a);
     else if (a == "--native-stream") {
       nativeStream = true;
       hasNativeStream = true;
@@ -1193,6 +1194,50 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (stageB && inventoryPath.empty())
     throw std::runtime_error(
         "Stage B SVM requires --inventory (table-driven tables)");
+  if (!nnTablePath.empty()) {
+    if (!inventoryPath.empty())
+      throw std::runtime_error(
+          "--nn-table is not used with --inventory (use table-driven "
+          "inventory terms)");
+    if (stageB)
+      throw std::runtime_error(
+          "--nn-table is not used with --iterate-tensor (Stage B takes tables "
+          "from --inventory)");
+    if (spinLocal)
+      throw std::runtime_error(
+          "svm --nn-table requires an SU(4) fixture (separable or local)");
+    if (particles == 5 && svmChannel == "P")
+      throw std::runtime_error(
+          "svm --nn-table supports only the L=0 pair channel (--channel S)");
+    svmNN = std::make_shared<NNTable>(readNNTable(nnTablePath));
+    if (svmNN->s3s1.empty())
+      throw std::runtime_error("svm --nn-table: table has no 3S1 S-S block");
+    force.nn = svmNN;
+    auto joinNN = [](const std::vector<std::string> &items) {
+      if (items.empty())
+        return std::string("none");
+      std::string out = items.front();
+      for (size_t k = 1; k < items.size(); ++k)
+        out += "," + items[k];
+      return out;
+    };
+    const TableCoverage cov = tableCoverage(*svmNN);
+    std::vector<std::string> cons, ign;
+    for (const TableBlockInfo &b : cov.blocks) {
+      if (b.name == "3S1") {
+        cons.push_back(b.name);
+      } else {
+        ign.push_back(b.name);
+        if (b.maxAbs > 0.0)
+          std::cerr << "gausscode: warning: SVM NN table has non-zero "
+                       "ignored block "
+                    << b.name << " (max |V| = " << formatDouble(b.maxAbs)
+                    << ")\n";
+      }
+    }
+    nnConsumed = joinNN(cons);
+    nnIgnored = joinNN(ign);
+  }
   if (particles > 4) {
     if (spinLocal)
       throw std::runtime_error(
@@ -1284,7 +1329,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
     svmConsumed = join(cons);
     svmIgnored = join(ign);
   }
-  Basis pool;
+  Basis pool, l2Pool;
+  bool hasL2Pool = false;
   if (!candidatesPath.empty()) {
     std::ifstream probe(candidatesPath);
     if (!probe)
@@ -1297,10 +1343,17 @@ int runSvmCommand(const std::vector<std::string> &args) {
           cf.basis.shapes < 1)
         throw std::runtime_error("candidates fixture does not match " + system);
       pool = cf.basis;
+      if (cf.hasL2Basis) {
+        l2Pool = cf.l2Basis;
+        hasL2Pool = true;
+      }
     } else {
       pool = basisFromWidthsFile(candidatesPath, particles);
     }
   }
+  if (stageB && hasL2Pool && l2Pool.shapes != pool.shapes)
+    throw std::runtime_error(
+        "candidates fixture L=2 basis shape count must match its L=0 basis");
   if (!hasNativeStream)
     nativeStream = candidatesPath.empty();
   const std::string family = spinLocal ? "trial" : "compact";
@@ -1318,13 +1371,16 @@ int runSvmCommand(const std::vector<std::string> &args) {
                           ? 513
                           : (particles == 4 ? 817
                                             : (particles == 5 ? 991 : 1669))));
+  int initialMaxShapes = initial.shapes;
+  if (stageB && fx.hasL2Basis)
+    initialMaxShapes = std::max(initialMaxShapes, fx.l2Basis.shapes);
   if (shapes < 0)
-    shapes = candidatesPath.empty() ? initial.shapes + 4 * batchSize
-                                    : initial.shapes + pool.shapes +
+    shapes = candidatesPath.empty() ? initialMaxShapes + 4 * batchSize
+                                    : initialMaxShapes + pool.shapes +
                                           (nativeStream ? 4 * batchSize : 0);
-  if (shapes < initial.shapes)
+  if (shapes < initialMaxShapes)
     throw std::runtime_error(
-        "--shapes cannot be below the initial shape count");
+        "--shapes cannot be below the initial shape count (including L=2)");
   if (particles > 4 && !(trap > 0.0))
     throw std::runtime_error(
         "trapped SVM requires a positive fixture trap (traps)");
@@ -1380,6 +1436,34 @@ int runSvmCommand(const std::vector<std::string> &args) {
       return out;
     };
   };
+  const int l2PoolBatches = (l2Pool.shapes + batchSize - 1) / batchSize;
+  auto makeL2Generator = [&]() -> SvmBasisGenerator {
+    return [l2Pool, l2PoolBatches, batchSize, particles](int batch,
+                                                         uint64_t) -> Basis {
+      const int d = particles - 1;
+      if (batch >= l2PoolBatches)
+        return Basis{};
+      Basis out;
+      out.particles = particles;
+      out.dim = d;
+      out.shapes = 0;
+      const int first = batch * batchSize;
+      for (int k = 0; k < batchSize && first + k < l2Pool.shapes; ++k) {
+        const int idx = first + k;
+        out.widths.insert(out.widths.end(),
+                          l2Pool.widths.begin() + (size_t)idx * d * d,
+                          l2Pool.widths.begin() + (size_t)(idx + 1) * d * d);
+        if ((int)l2Pool.directions.size() == l2Pool.shapes * d)
+          out.directions.insert(
+              out.directions.end(), l2Pool.directions.begin() + (size_t)idx * d,
+              l2Pool.directions.begin() + (size_t)(idx + 1) * d);
+        ++out.shapes;
+      }
+      return out;
+    };
+  };
+  const SvmBasisGenerator l2Generator =
+      (stageB && hasL2Pool) ? makeL2Generator() : SvmBasisGenerator();
   SvmOptions opt;
   opt.maxShapes = shapes;
   opt.batchSize = batchSize;
@@ -1408,7 +1492,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
     const SvmBasisGenerator generator = makeGenerator(runSeed);
     SvmResult r =
         svmSpec
-            ? explicitReferenceSvm(*svmSpec, initial, generator, opt)
+            ? explicitReferenceSvm(*svmSpec, initial, generator, opt,
+                                   l2Generator)
             : (spinLocal
                    ? explicitReferenceSvm(particles, force, initial, generator,
                                           sector.twoS, sector.twoT, opt)
@@ -1453,9 +1538,11 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.generatorSeed = chosenSeed;
   spec.generatorRequested = shapes;
   writeFixtureFile(outPath, spec);
+  const std::string outBasisHash = fixtureBasisHash(spec.basis, spec.l2Basis);
   std::ostringstream record;
   record << "record: mode=svm basis_sha256=" << sha256File(basisPath)
-         << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash)
+         << " basis_hash=" << outBasisHash
+         << " input_basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash)
          << " generator=native-svm-v1 generator_family=" << outFamily
          << " generator_seed=" << chosenSeed << " max_shapes=" << shapes
          << " status=" << svmStatusName(res.status)
@@ -1471,9 +1558,12 @@ int runSvmCommand(const std::vector<std::string> &args) {
     record << " svm_channel=" << svmChannel;
   if (!checkpointPath.empty())
     record << " checkpoint=" << checkpointPath;
-  if (!candidatesPath.empty())
+  if (!candidatesPath.empty()) {
     record << " candidate_pool=" << pool.shapes
            << " native_stream=" << (nativeStream ? "on" : "off");
+    if (stageB && hasL2Pool)
+      record << " candidate_l2_pool=" << l2Pool.shapes;
+  }
   if (svmSpec) {
     record << " h0=table lo_table_sha256="
            << (svmTables->table[0]->sha256.empty()
@@ -1492,6 +1582,16 @@ int runSvmCommand(const std::vector<std::string> &args) {
              << " d_wave_probability="
              << formatDouble(res.finalDWaveProbability)
              << " reference_blocks=" << res.referenceBlocks;
+  }
+  if (svmNN) {
+    record << " h0=nn_table nn_table_sha256="
+           << (svmNN->sha256.empty() ? tableContentDigest(*svmNN)
+                                     : svmNN->sha256)
+           << " nn_preset=" << (svmNN->preset.empty() ? "-" : svmNN->preset)
+           << " nn_order=" << svmNN->order << " nn_parameters="
+           << (svmNN->parametersSha256.empty() ? "-" : svmNN->parametersSha256)
+           << " nn_consumed_blocks=" << nnConsumed
+           << " nn_ignored_blocks=" << nnIgnored;
   }
   record << " observable_tolerance=" << formatDouble(observableTolerance)
          << " observable_converged=" << (res.observableConverged ? "on" : "off")
@@ -1738,6 +1838,9 @@ int main(int argc, char **argv) {
           "Use a positive level count and an overlap tolerance between zero "
           "and one");
     const bool perturbative = opt.inventoryPath.has_value();
+    if (opt.iterateTensor && !perturbative)
+      throw std::invalid_argument(
+          "--iterate-tensor requires --inventory (perturbative runs)");
     if (perturbative && command != "triton" && command != "alpha")
       throw std::invalid_argument(
           "perturbative runs support triton and alpha only (--inventory)");

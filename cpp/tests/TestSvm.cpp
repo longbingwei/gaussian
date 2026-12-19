@@ -659,6 +659,60 @@ int main() {
                 1e-9 * std::max(1.0, std::fabs(res.finalEnergy)));
     CHECK_CLOSE(rg.dWaveProbability, res.finalDWaveProbability, 1e-9);
     CHECK(rg.referenceBlocks == res.referenceBlocks);
+    // R62b: maxShapes caps both bases and a separate L=2 candidate generator
+    // supplies L=2 widths/directions independently.
+    {
+      CHECK(res.basis.shapes <= opt.maxShapes &&
+            res.l2Basis.shapes <= opt.maxShapes);
+      Basis init2big = init2;
+      init2big.widths.insert(init2big.widths.end(), init2.widths.begin(),
+                             init2.widths.begin() + 4);
+      for (int k = 0; k < 4; ++k)
+        init2big.widths[(size_t)2 * 4 + k] =
+            init2.widths[(size_t)0 * 4 + k] * 1.3;
+      init2big.directions.insert(init2big.directions.end(),
+                                 init2.directions.begin(),
+                                 init2.directions.begin() + 2);
+      init2big.shapes = 3;
+      PerturbativeSectorSpec specBig = spec;
+      specBig.basis2 = init2big;
+      SvmOptions optBig = opt;
+      optBig.maxShapes = init0.shapes;
+      bool threwBig = false;
+      try {
+        (void)explicitReferenceSvm(specBig, init0, gen, optBig);
+      } catch (const std::invalid_argument &e) {
+        threwBig = std::string(e.what()).find("L=2") != std::string::npos;
+      }
+      CHECK(threwBig);
+      optBig.maxShapes = 3;
+      SvmBasisGenerator noGen = [](int, uint64_t) { return Basis{}; };
+      const SvmResult rBig =
+          explicitReferenceSvm(specBig, init0, noGen, optBig);
+      CHECK(rBig.accepted == 0 && rBig.basis.shapes == 2 &&
+            rBig.l2Basis.shapes == 3 &&
+            rBig.status == SvmStatus::BudgetExhausted);
+      Basis l2Cand = pool;
+      for (double &v : l2Cand.widths)
+        v *= 1.25;
+      l2Cand.directions = {0.8, 0.6};
+      l2Cand.shapes = 1;
+      SvmBasisGenerator l2gen = [l2Cand](int batch, uint64_t) {
+        if (batch == 0)
+          return l2Cand;
+        return Basis{};
+      };
+      const SvmResult rL2 = explicitReferenceSvm(spec, init0, gen, opt, l2gen);
+      CHECK(rL2.accepted >= 1 && rL2.l2Basis.shapes == 3);
+      if (rL2.accepted >= 1) {
+        const int last = rL2.l2Basis.shapes - 1;
+        for (int k = 0; k < 4; ++k)
+          CHECK_CLOSE(rL2.l2Basis.widths[(size_t)last * 4 + k],
+                      l2Cand.widths[(size_t)k], 1e-12);
+        CHECK_CLOSE(rL2.l2Basis.directions[(size_t)last * 2 + 0], 0.8, 1e-12);
+        CHECK_CLOSE(rL2.l2Basis.directions[(size_t)last * 2 + 1], 0.6, 1e-12);
+      }
+    }
     // SvmOptions trap/overlap/physConst control the Stage B spec build.
     {
       SvmBasisGenerator noGen = [](int, uint64_t) { return Basis{}; };
@@ -738,6 +792,72 @@ int main() {
                 res.finalDWaveProbability);
   }
 
+  // 5g. R63: SU(4) spatial SVM with an NN table in the 3S1 S-S channel.
+  {
+    const RadialGrid g = glTailGrid(64, 48, 12.0);
+    const Interaction plain = defaultInteraction("separable");
+    const NNTable table = separableTable(g, plain.strengthMev, plain.rangeFm);
+    Basis initial;
+    initial.particles = 2;
+    initial.dim = 1;
+    initial.shapes = 4;
+    initial.widths = {0.2, 0.4, 0.8, 1.2};
+    initial.directions.assign(4, 1.0);
+    Basis pool;
+    pool.particles = 2;
+    pool.dim = 1;
+    pool.shapes = 4;
+    pool.widths = {0.3, 0.5, 0.9, 1.4};
+    pool.directions.assign(4, 1.0);
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      if (batch == 0)
+        return pool;
+      return Basis{};
+    };
+    SvmOptions opt;
+    opt.maxShapes = 8;
+    opt.energyTolerance = 1e-10;
+    opt.overlapTolerance = 1e-8;
+    opt.physConst = pc;
+    const SvmResult plainRes = referenceSvm(2, plain, initial, gen, opt);
+    Interaction withNN = plain;
+    withNN.strengthMev = 0.0;
+    withNN.nn = std::make_shared<NNTable>(table);
+    const SvmResult nnRes = referenceSvm(2, withNN, initial, gen, opt);
+    CHECK(nnRes.accepted == plainRes.accepted);
+    CHECK(nnRes.basis.shapes == plainRes.basis.shapes);
+    CHECK_CLOSE(nnRes.finalEnergy, plainRes.finalEnergy,
+                1e-7 * std::max(1.0, std::fabs(plainRes.finalEnergy)));
+    const double directNN = directEnergy(2, withNN, nnRes.basis, pc);
+    CHECK_CLOSE(nnRes.finalEnergy, directNN,
+                1e-8 * std::max(1.0, std::fabs(directNN)));
+    CHECK(nnRes.finalEnergy < nnRes.initialEnergy);
+    const fs::path ck = fs::temp_directory_path() /
+                        ("gausscode_test_svm_r63_" +
+                         std::to_string((long long)getpid()) + ".ckpt");
+    fs::remove(ck);
+    SvmOptions optW = opt;
+    optW.checkpointPath = ck.string();
+    (void)referenceSvm(2, withNN, initial, gen, optW);
+    NNTable table2 = table;
+    table2.s3s1[0] += 1e-3;
+    Interaction withNN2 = withNN;
+    withNN2.nn = std::make_shared<NNTable>(table2);
+    SvmOptions optR = opt;
+    optR.checkpointPath = ck.string();
+    optR.resumeCheckpoint = true;
+    bool threw = false;
+    try {
+      (void)referenceSvm(2, withNN2, initial, gen, optR);
+    } catch (const std::runtime_error &e) {
+      threw = std::string(e.what()).find("does not match") != std::string::npos;
+    }
+    CHECK(threw);
+    fs::remove(ck);
+    std::printf("  spatial NN SVM: E %.9f -> %.9f (plain %.9f)\n",
+                nnRes.initialEnergy, nnRes.finalEnergy, plainRes.finalEnergy);
+  }
+
   // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.
   {
     const fs::path dir =
@@ -772,6 +892,12 @@ int main() {
     std::string line;
     std::getline(in, line);
     CHECK(line.find("record: mode=svm ") == 0);
+    CHECK(line.find(" basis_hash=" + fixtureBasisHash(fxOut.basis)) !=
+          std::string::npos);
+    CHECK(line.find(" input_basis_hash=" + (fxInit.basisHash.empty()
+                                                ? std::string("-")
+                                                : fxInit.basisHash)) !=
+          std::string::npos);
     CHECK(line.find(" generator=native-svm-v1 ") != std::string::npos);
     CHECK(line.find(" status=") != std::string::npos);
     CHECK(line.find(" final_energy=") != std::string::npos);

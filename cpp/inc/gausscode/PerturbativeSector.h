@@ -87,6 +87,8 @@ struct PerturbativeSystem {
   std::vector<double> rhoRetained;
   std::vector<double> protonRetained;
   RetainedSpace space;
+  // Block containing the reference: 0 for Stage A; -1 for the Stage B
+  // coupled multi-block reference (L=0 plus the J_ref L=2 block).
   int referenceBlock{0};
   std::vector<double> reference; // embedded unit reference
   std::vector<double> response;  // dim x responseKets row-major columns

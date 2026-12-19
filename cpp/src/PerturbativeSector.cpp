@@ -652,7 +652,9 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
     throw std::runtime_error(
         "buildPerturbativeSystem: coupled reference ground state is "
         "degenerate");
-  out.referenceBlock = 0;
+  // The coupled Stage B reference lives on block 0 (L=0) and the J_ref
+  // L=2 block, so no single block owns it; -1 marks the coupled reference.
+  out.referenceBlock = -1;
   out.reference = eig.vectors[0];
   out.responseKets = dim - 1;
   out.response.assign((size_t)dim * (size_t)out.responseKets, 0.0);
@@ -666,6 +668,12 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
          i < out.space.offsets[(size_t)b + 1]; ++i)
       dWave += out.reference[(size_t)i] * out.reference[(size_t)i];
   out.dWaveProbability = dWave;
+  // With zero LO tensor blocks the L=2 blocks are uncoupled copies; the
+  // Stage A reduction assumes the L=0 block remains lowest (dWave == 0).
+  if (loD3Terms.empty() && loCrossTerms.empty() && dWave > 1e-10)
+    throw std::runtime_error(
+        "buildPerturbativeSystem: zero-tensor Stage B reference has non-zero "
+        "L=2 weight (L=0 block is not the lowest coupled state)");
   out.referenceBlocks = 1 + nJ;
   out.tensorMode = "iterated";
   out.w2DeferredTerms = 0;

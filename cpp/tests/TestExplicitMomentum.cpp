@@ -1545,6 +1545,13 @@ int main() {
       threw = true;
     }
     CHECK(threw);
+    threw = false;
+    try {
+      (void)l2CoupledTransforms(3, 3, 0);
+    } catch (const std::invalid_argument &e) {
+      threw = std::string(e.what()).find("parity") != std::string::npos;
+    }
+    CHECK(threw);
 
     // 10d. Independent double-sphere quadrature of the A=2 cross-component
     //      angular factor for (c_b,M_s')=(0,+1), (c_k,M_s)=(2,0).

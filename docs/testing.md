@@ -122,7 +122,10 @@ CTest targets:
   alpha mmwly_600 D3D1 row under the heavy label. R62a adds Stage A with a
   v5 fixture without `--iterate-tensor` (tensor_mode `perturbative`,
   `l2_reference_blocks=0`) and Stage A SVM preserving the input v5 L=2
-  basis in its v5 output fixture.
+  basis in its v5 output fixture. R62b adds v5 `--candidates` Stage B
+  L=2 candidate-pool checks and non-perturbative `--iterate-tensor`
+  rejection; R63 adds spatial `svm deuteron --nn-table` record/fixture
+  provenance and `--inventory` rejection.
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields.
@@ -314,7 +317,9 @@ CTest targets:
   shape SVM base -0.000292012 -> -0.000461700); alpha coupled reference
   (6 blocks, D-wave weight 3.78e-4, gap 10.057181 MeV, r_pp = r_m,
   W2 tensor included); R62 also checks the enlarged Stage B
-  `estimatePerturbativeMemory(..., iterateTensor=true)` estimate.
+  `estimatePerturbativeMemory(..., iterateTensor=true)` estimate; R62b
+  checks `referenceBlock` 0 (Stage A) versus -1 (Stage B coupled) and the
+  zero-tensor L=0-lowest assumption.
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
@@ -424,7 +429,11 @@ CTest targets:
   ground-state monotonicity, fixed-basis `buildReferenceGroup` parity,
   checkpoint restore with L=2 basis and table-change options-hash
   rejection; R62a adds explicit `SvmOptions` trap/overlap/physConst
-  synchronization tests on both table Stage A and Stage B spec overloads.
+  synchronization tests on both table Stage A and Stage B spec overloads;
+  R62b adds both-basis `maxShapes` caps, the separate L=2 candidate
+  generator and output/input basis-hash record checks; R63 adds the SU(4)
+  spatial NN-table SVM (plain-force parity, direct-solve parity, monotone
+  acceptance, table-change checkpoint rejection).
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`
   against 12 legacy references (worst relative 2.37e-7); `compactBasis`
   A=2..5 shape counts, SPD, determinism, nested extension (first nine
@@ -445,7 +454,8 @@ CTest targets:
   family/kind/shape options rejected. R62 adds schema-v5 import with
   `--l2-widths/--l2-directions`, `l2Basis` parsing and SPD/direction
   checks, `fixtureBasisHash(basis, l2)` coverage, missing-direction and
-  v4-with-l2-key rejections.
+  v4-with-l2-key rejections; R62b adds tampered `basis_hash` rejection on
+  fixture read.
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
   ranges against the analytic separable-projector explicit-sector matrices
@@ -489,8 +499,9 @@ CTest targets:
   transforms: same-component/space parity with R60; A=2 full 15-channel
   complex product matrix vs the CG/solid-harmonic factor (rel 1.8e-16),
   Hermiticity and direct angular quadrature (1.1e-16); J-coupled
-  transform unitarity/selection (J=1 factor 1, other J' < 2e-16) and
-  triton/alpha transform multiplicities/rejections. R61b adds complex
+  transform unitarity/selection (J=1 factor 1, other J' < 2e-16),
+  triton/alpha transform multiplicities/rejections and twoMJ/twoSp
+  parity-mismatch rejection. R61b adds complex
   weighted-kernel bilinearity (1.2e-16) and the factorized J-coupled
   A=2 contraction against the direct product-channel sum (3.6e-16).
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states

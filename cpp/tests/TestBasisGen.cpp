@@ -427,6 +427,31 @@ int main() {
               allSpd(vfx.l2Basis));
         CHECK(vfx.basisHash == fixtureBasisHash(vfx.basis, &vfx.l2Basis));
         CHECK(vfx.basisHash != fixtureBasisHash(vfx.basis));
+        // R62b: tampered basis_hash is rejected on read.
+        {
+          const fs::path badHash = dir / "v5_badhash.txt";
+          std::ifstream src(v5.string());
+          std::ofstream out(badHash);
+          std::string line;
+          bool flipped = false;
+          while (std::getline(src, line)) {
+            if (!flipped && line.rfind("basis_hash ", 0) == 0) {
+              const size_t at = line.find(' ', 10);
+              line[at + 1] = (line[at + 1] == '0') ? '1' : '0';
+              flipped = true;
+            }
+            out << line << "\n";
+          }
+          out.close();
+          bool threw = false;
+          try {
+            (void)readFixture(badHash.string());
+          } catch (const std::runtime_error &e) {
+            threw = std::string(e.what()).find("basis_hash mismatch") !=
+                    std::string::npos;
+          }
+          CHECK(flipped && threw);
+        }
         // Missing directions / schema-v4 l2 key / zero direction rejected.
         CHECK(runBasisCli("import triton --kind spin-local --out \"" +
                           (dir / "v5bad.txt").string() + "\" --widths \"" +

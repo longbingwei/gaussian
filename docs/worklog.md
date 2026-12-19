@@ -1,3 +1,61 @@
+# 2026-12-19: R63 SU(4) spatial SVM with an NN table
+
+- `Svm.cpp`: `assembleSpatialPrimitive` adds the optional
+  `force.nn`/`force.nnTable` contribution through
+  `momentumPairOperator(..., S3S1)` (the SU(4) L=0 3S1 S-S block, matching
+  `Solver.cpp buildProblem`); the P-wave channel rejects a table.
+  `svmOptionsHash` includes the NN table content digest so a table change
+  invalidates checkpoints. `spatialCandidateRows` and `referenceSvm` see
+  the table through the shared assembler.
+- CLI `svm <system> --basis FILE --nn-table FILE --out FILE`: accepts an
+  SU(4) separable/local fixture, rejects `--inventory`, `--iterate-tensor`,
+  spin-local fixtures and `--channel P`, loads the table into `force.nn`,
+  and records `h0=nn_table nn_table_sha256=... nn_preset=... nn_order=...
+  nn_parameters=... nn_consumed_blocks=3S1 nn_ignored_blocks=...` with a
+  warning on nonzero ignored blocks. The output fixture cannot embed the
+  table (re-pass `--nn-table` to solve it).
+- Tests: `TestSvm` spatial NN SVM matches the plain separable SVM energy
+  (E 0.012225 -> -0.280368 MeV), monotone acceptance, direct parity and
+  table-change checkpoint rejection; `TestCli` checks the CLI record,
+  output fixture, `basis_hash` provenance and `--inventory` rejection;
+  `TestExplicitMomentum` checks the new `twoMJ` parity rejection.
+- Docs: README SVM paragraph, `docs/solver.md` R63 section,
+  `docs/testing.md` rows, `docs/open-items.md` resolved row R63.
+
+# 2026-12-19: R62b O41 post-R62 audit low fixes
+
+- Stage B shape budget: `SvmOptions.maxShapes` now caps both the L=0 and
+  L=2 bases (initial L=2 above the cap throws; loop/checkpoint status
+  stop at either cap); CLI default `--shapes` includes the initial L=2
+  count and validates that the cap covers both bases.
+- v5 candidates: added 5-argument `explicitReferenceSvm(spec, initial,
+  generator, options, l2Generator)`; Stage B consumes paired L=2 candidate
+  batches (widths + directions), validates shape-count/shape layout and
+  falls back when empty. CLI `svm --candidates` on a v5 fixture uses
+  `cf.basis` for L=0 and `cf.l2Basis` for L=2 and records
+  `candidate_l2_pool`.
+- Stage B metadata: `l2CoupledTransforms` throws on `twoMJ`/`twoSp` parity
+  mismatch (`TestExplicitMomentum`); `PerturbativeSystem::referenceBlock`
+  is `-1` for the coupled Stage B reference and `0` for Stage A
+  (`TestPerturbativeLevels`); zero-tensor Stage B checks the L=0-lowest
+  assumption (`dWaveProbability > 1e-10` throws).
+- Fixtures/records: `readFixture` validates a present `basis_hash`
+  (`TestBasisGen` tamper rejection); SVM records report output fixture
+  `basis_hash` plus `input_basis_hash`; non-perturbative
+  `--iterate-tensor` is rejected (CLI test).
+- Tests/docs: TestSvm (both-basis budget, separate L=2 generator, output
+  hash record), TestCli (v5 candidates, R62b/R63 CLI rows), TestBasisGen,
+  TestPerturbativeLevels, TestExplicitMomentum; O41 marked done and
+  R62b/R63 resolved rows added.
+- Gates (combined R62b/R63): default CTest 34/34 (113.3 s), heavy 4/4
+  (160.1 s), legacy 23/23 (43.3 s), `check_examples.py` OK (91.4 s),
+  GCC 15.2.0 OpenMP-off build of `gausscode`/`ExportNN` and affected
+  tests TestSvm/TestCli/TestPerturbativeLevels/TestExplicitMomentum/
+  TestBasisGen/TestOperatorInventory pass, clang-format dry-run on
+  changed C++ and `git diff --check` clean; note/label index unchanged
+  (no `docs/build_note.sh` rebuild needed).
+- Next: O40 Stage C P-wave/uncoupled-D primitives.
+
 # 2026-12-19: R62a Post-R62 audit fixes (medium findings) and O41
 
 - M1 (SVM options on spec paths): `Svm::explicitReferenceSvm(spec, ...)`

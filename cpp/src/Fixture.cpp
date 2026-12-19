@@ -515,6 +515,12 @@ Fixture readFixture(const std::string &path) {
     throw std::runtime_error("incomplete l2 basis: " + path);
   if ((haveL2Widths || haveL2Directions) && !fx.hasL2Basis)
     throw std::runtime_error("l2 basis rows require l2_shapes: " + path);
+  if (!fx.basisHash.empty()) {
+    const std::string expected =
+        fixtureBasisHash(fx.basis, fx.hasL2Basis ? &fx.l2Basis : nullptr);
+    if (fx.basisHash != expected)
+      throw std::runtime_error("basis_hash mismatch: " + path);
+  }
   fx.kernelForce.terms = fx.terms;
   fx.force.terms = fx.terms;
   return fx;

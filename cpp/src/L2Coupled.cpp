@@ -52,6 +52,9 @@ std::vector<L2CoupledTransform> l2CoupledTransforms(int particles, int twoSp,
       l2ProductChannels(particles, twoSp);
   if (std::abs(twoMJ) > twoSp + 4)
     throw std::invalid_argument("l2CoupledTransforms: invalid twoMJ");
+  if (std::abs(twoMJ - twoSp) % 2 != 0)
+    throw std::invalid_argument(
+        "l2CoupledTransforms: twoMJ parity does not match twoSp");
   std::vector<L2CoupledTransform> out;
   const int twoJMin = std::abs(4 - twoSp);
   const int twoJMax = 4 + twoSp;

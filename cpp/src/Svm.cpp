@@ -79,9 +79,6 @@ void assembleSpatialPrimitive(int particles, const Basis &basis,
   for (size_t k = 0; k < h.size(); ++k)
     h[k] = ops.kinetic[k] + ops.potential[k] + cTrap * ops.rho[k];
   if (!force.terms.empty()) {
-    if (force.nn || !force.nnTable.empty())
-      throw std::invalid_argument(
-          "SVM spatial path: NN table not supported yet");
     const MultiForceSlots mf = multiForceMatrices(particles, basis, force);
     for (size_t ti = 0; ti < force.terms.size(); ++ti) {
       const auto &M = mf.matrices[ti][ell == 0 ? 0 : 1];
@@ -90,8 +87,20 @@ void assembleSpatialPrimitive(int particles, const Basis &basis,
         h[k] += g * M[k];
     }
   }
-  if (force.nn || !force.nnTable.empty())
-    throw std::invalid_argument("SVM spatial path: NN table not supported yet");
+  if (force.nn || !force.nnTable.empty()) {
+    if (ell != 0)
+      throw std::invalid_argument(
+          "SVM spatial path: NN table enters the L=0 pair channel only");
+    std::shared_ptr<const NNTable> nn = force.nn;
+    if (!nn)
+      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
+    // SU(4) L=0 symmetric spin-isospin pair is (s,t)=(1,0): use the 3S1
+    // S-S block, matching Solver.cpp buildProblem.
+    const std::vector<double> vNN =
+        momentumPairOperator(particles, basis, *nn, NNBlock::S3S1);
+    for (size_t k = 0; k < h.size(); ++k)
+      h[k] += vNN[k];
+  }
   norm = ops.norm;
   std::vector<double> rho = ops.rho;
   if (particles == 6) {
@@ -215,6 +224,16 @@ bool retainedSpanContained(const MetricMap &oldMap, const MetricMap &newMap,
   return true;
 }
 
+// Content key of the optional SU(4) NN table (R63): the in-memory table
+// takes precedence over the path, matching Solver.cpp buildProblem.
+std::string nnTableOptionsKey(const Interaction &force) {
+  if (force.nn)
+    return tableContentDigest(*force.nn);
+  if (!force.nnTable.empty())
+    return tableContentDigest(readNNTable(force.nnTable));
+  return std::string();
+}
+
 // Canonical hash of the run settings a checkpoint depends on (particles,
 // force, seed, trap, tolerances, constants and explicit-sector numbers).
 std::string svmOptionsHash(int particles, const Interaction &force,
@@ -239,6 +258,9 @@ std::string svmOptionsHash(int particles, const Interaction &force,
   for (const ForceTerm &t : force.terms)
     os << ";term=" << t.bodyRank << ',' << t.kappa << ',' << t.strengthMev
        << ',' << t.order;
+  const std::string nnKey = nnTableOptionsKey(force);
+  if (!nnKey.empty())
+    os << ";nn=" << nnKey;
   if (!tableKey.empty())
     os << ";tables=" << tableKey;
   if (iterateTensor)
@@ -1087,7 +1109,8 @@ void appendStageBShape(Basis &dst, const Basis &src, int idx,
 SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
                                 const Basis &initial,
                                 const SvmBasisGenerator &generator,
-                                const SvmOptions &options) {
+                                const SvmOptions &options,
+                                const SvmBasisGenerator *l2Generator) {
   const int particles = baseIn.particles;
   if (!generator)
     throw std::invalid_argument("explicitReferenceSvm: null generator");
@@ -1120,13 +1143,17 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
       (int)base.basis2.directions.size() != base.basis2.shapes * d)
     throw std::invalid_argument(
         "explicitReferenceSvm Stage B: invalid L=2 basis");
+  if (base.basis2.shapes > options.maxShapes)
+    throw std::invalid_argument(
+        "explicitReferenceSvm Stage B: maxShapes below initial L=2 shapes");
   if (!base.tables)
     throw std::invalid_argument(
         "explicitReferenceSvm Stage B: spec.tables is required");
   const std::string tableKey = tableOptionsKey(*base.tables);
   const Geometry geo(particles);
   SvmResult res;
-  if (options.maxShapes == initial.shapes)
+  if (initial.shapes == options.maxShapes ||
+      base.basis2.shapes == options.maxShapes)
     res.status = SvmStatus::BudgetExhausted;
   res.basis = initial;
   res.l2Basis = base.basis2;
@@ -1222,12 +1249,14 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
       res.l2Rank = l2Rank;
       res.map = map;
       res.h0 = h0;
-      if (res.basis.shapes >= options.maxShapes)
+      if (res.basis.shapes >= options.maxShapes ||
+          res.l2Basis.shapes >= options.maxShapes)
         res.status = SvmStatus::BudgetExhausted;
     }
   }
   const int maxBatches = options.maxBatches > 0 ? options.maxBatches : 1000000;
-  while (batch < maxBatches && res.basis.shapes < options.maxShapes) {
+  while (batch < maxBatches && res.basis.shapes < options.maxShapes &&
+         res.l2Basis.shapes < options.maxShapes) {
     Basis remaining = generator(batch, options.seed);
     if (remaining.shapes == 0) {
       res.status = SvmStatus::Converged;
@@ -1239,8 +1268,25 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
          (int)remaining.directions.size() != remaining.shapes * d))
       throw std::invalid_argument(
           "explicitReferenceSvm Stage B: bad candidate batch");
+    Basis remaining2;
+    if (l2Generator) {
+      if (!*l2Generator)
+        throw std::invalid_argument(
+            "explicitReferenceSvm Stage B: null L=2 generator");
+      remaining2 = (*l2Generator)(batch, options.seed);
+      if (remaining2.shapes != 0) {
+        if (remaining2.shapes != remaining.shapes ||
+            remaining2.particles != particles || remaining2.dim != d ||
+            (int)remaining2.widths.size() != remaining2.shapes * d * d ||
+            (!remaining2.directions.empty() &&
+             (int)remaining2.directions.size() != remaining2.shapes * d))
+          throw std::invalid_argument(
+              "explicitReferenceSvm Stage B: L=2 candidate batch mismatch");
+      }
+    }
     bool acceptedAny = false;
-    while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes) {
+    while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes &&
+           res.l2Basis.shapes < options.maxShapes) {
       int best = -1;
       double bestObjective = res.finalObjective - options.energyTolerance;
       Basis best0, best2;
@@ -1252,12 +1298,14 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
         Basis trial0 = res.basis;
         appendStageBShape(trial0, remaining, c, nullptr);
         Basis trial2 = res.l2Basis;
+        const bool useL2Batch = remaining2.shapes > 0;
+        const Basis &l2Src = useL2Batch ? remaining2 : remaining;
         // Distinct candidates in one batch get distinct fallback directions
         // (the current L=2 shape count and candidate index shift the
         // geometry-direction cycle).
         const std::vector<double> dir =
-            stageBCandidateDirection(geo, remaining, c, trial2.shapes * 7 + c);
-        appendStageBShape(trial2, remaining, c, &dir);
+            stageBCandidateDirection(geo, l2Src, c, trial2.shapes * 7 + c);
+        appendStageBShape(trial2, l2Src, c, &dir);
         MetricMap tm;
         std::vector<double> th;
         double te = 0.0, to = 0.0, td = 0.0, tr = 0.0;
@@ -1317,12 +1365,15 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
       acceptedAny = true;
       stagnation = 0;
       remaining = removeShape(remaining, best);
+      if (remaining2.shapes > 0)
+        remaining2 = removeShape(remaining2, best);
     }
     ++res.batches;
     ++batch;
     writeCheckpoint(options.checkpointPath, particles, base.force, options, res,
                     batch, base.twoS, base.twoT, tableKey, &res.l2Basis, true);
-    if (res.basis.shapes >= options.maxShapes) {
+    if (res.basis.shapes >= options.maxShapes ||
+        res.l2Basis.shapes >= options.maxShapes) {
       res.status = SvmStatus::BudgetExhausted;
       break;
     }
@@ -1357,6 +1408,15 @@ SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
                                const Basis &initial,
                                const SvmBasisGenerator &generator,
                                const SvmOptions &options) {
+  return explicitReferenceSvm(spec, initial, generator, options,
+                              SvmBasisGenerator());
+}
+
+SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
+                               const Basis &initial,
+                               const SvmBasisGenerator &generator,
+                               const SvmOptions &options,
+                               const SvmBasisGenerator &l2Generator) {
   if (!spec.tables)
     throw std::invalid_argument(
         "explicitReferenceSvm(spec): spec.tables is required (table-driven "
@@ -1368,7 +1428,8 @@ SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
   base.ptOptions.overlapTolerance = options.overlapTolerance;
   base.physConst = options.physConst;
   if (base.iterateTensor)
-    return runStageBReferenceSvm(base, initial, generator, options);
+    return runStageBReferenceSvm(base, initial, generator, options,
+                                 l2Generator ? &l2Generator : nullptr);
   const std::string tableKey = tableOptionsKey(*spec.tables);
   return runExplicitReferenceSvm(spec.particles, spec.force, initial, generator,
                                  spec.twoS, spec.twoT, options, tableKey,

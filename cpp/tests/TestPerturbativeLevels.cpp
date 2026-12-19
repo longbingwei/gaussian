@@ -1193,6 +1193,7 @@ int main() {
         PerturbativeSystem sysB = buildPerturbativeSystem(sb);
         PerturbativeLevel lvB = solvePerturbativeSystem(sysB);
         const int wantBlocks = A == 3 ? 5 : 6;
+        CHECK(sysA.referenceBlock == 0 && sysB.referenceBlock == -1);
         CHECK(sysB.tensorMode == "iterated");
         CHECK(sysB.referenceBlocks == wantBlocks &&
               lvB.referenceBlocks == wantBlocks);
@@ -1427,6 +1428,7 @@ int main() {
       const PerturbativeSystem sysA = buildPerturbativeSystem(sb);
       const PerturbativeLevel lvA = solvePerturbativeSystem(sysA);
       CHECK(sysA.tensorMode == "iterated" && sysA.referenceBlocks == 6);
+      CHECK(sysA.referenceBlock == -1);
       CHECK(sysA.dWaveProbability > 1e-8);
       CHECK(rg.referenceBlocks == 6 && rg.gap > 0.0);
       const RetainedEigenSystem eigA =

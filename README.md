@@ -106,7 +106,20 @@ coupled reference objective; the output fixture is schema v5, and the
 record adds `l2_shapes`, `l2_rank`, `tensor_mode=iterated`,
 `d_wave_probability` and `reference_blocks`. Without `--iterate-tensor`
 the v5 L=2 basis is retained for Stage A response channels and in the
-SVM output fixture.
+SVM output fixture. `--shapes` is one budget for both the L=0 and L=2
+bases in Stage B, and a v5 `--candidates` fixture supplies its `l2Basis`
+as the paired L=2 candidate pool. `basis_hash` is validated on fixture
+read; SVM records report the output fixture `basis_hash` and
+`input_basis_hash`.
+
+For an SU(4) spatial reference SVM with a momentum-space NN table, run
+`gausscode svm deuteron|triton|alpha|n-alpha|a6 --basis FILE --nn-table
+FILE --out FILE`: only the 3S1 S-S L=0 block is consumed (matching
+`--nn-table` solves), the record adds `h0=nn_table nn_table_sha256=...
+nn_preset=... nn_order=... nn_parameters=... nn_consumed_blocks=3S1
+nn_ignored_blocks=...`, and nonzero ignored blocks warn. The output
+fixture does not embed the table, so pass `--nn-table` again to re-solve
+it.
 
 ### Basis fixtures
 
@@ -278,9 +291,10 @@ terms, SD/DS cross terms and D3D1), `w2_deferred_terms` is 0, the
 reference D-wave weight is reported as `d_wave_probability`, and
 `reference_blocks` counts the L=0 plus L=2 J' blocks (5 for triton, 6 for
 alpha). With zero LO tensor blocks the coupled reference reduces to
-Stage A (`d_wave_probability=0`, identical E0/E1/E2) while the schema-v5
-L=2 basis can still drive the response SVM. Record and report fields add
-`l2_shapes`, `l2_reference_blocks` (and `l2_rank` in SVM records).
+Stage A (`d_wave_probability=0`, identical E0/E1/E2; the driver checks
+the L=0-lowest assumption) while the schema-v5 L=2 basis can still drive
+the response SVM. Record and report fields add `l2_shapes`,
+`l2_reference_blocks` (and `l2_rank` in SVM records).
 
 Perturbative CSV output has its own 41-column header
 (`Csv.h`/`perturbativeCsvHeader`): system, channel, h0_mev, index,
