@@ -67,6 +67,17 @@ if(GAUSSCODE_OPENMP)
   endif()
 endif()
 
+find_package(Git QUIET)
+add_custom_target(gausscode_version ALL
+  COMMAND ${CMAKE_COMMAND}
+          -DVERSION=${PROJECT_VERSION}
+          -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+          -DOUTPUT=${CMAKE_BINARY_DIR}/generated/gausscode/GeneratedVersion.h
+          -DGIT=${GIT_EXECUTABLE}
+          -P ${CMAKE_SOURCE_DIR}/cmake/Version.cmake
+  BYPRODUCTS ${CMAKE_BINARY_DIR}/generated/gausscode/GeneratedVersion.h
+  COMMENT "Stamping gausscode version")
+
 add_library(gausscode_core STATIC
   cpp/src/Angular.cpp
   cpp/src/BasisGen.cpp
@@ -100,11 +111,14 @@ add_library(gausscode_core STATIC
   cpp/src/Solver.cpp
   cpp/src/ResponseSvm.cpp
   cpp/src/Svm.cpp
+  cpp/src/Version.cpp
   cpp/src/Fixture.cpp
   cpp/src/Csv.cpp
   cpp/src/GaussianKernel.cpp)
 target_include_directories(gausscode_core PUBLIC
-  cpp/inc ${LAPACKE_INCLUDE_DIR} ${CBLAS_INCLUDE_DIR})
+  cpp/inc ${CMAKE_BINARY_DIR}/generated
+  ${LAPACKE_INCLUDE_DIR} ${CBLAS_INCLUDE_DIR})
+add_dependencies(gausscode_core gausscode_version)
 target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 

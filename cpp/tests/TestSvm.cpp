@@ -295,6 +295,16 @@ int main() {
     CHECK(line.find(" status=") != std::string::npos);
     CHECK(line.find(" final_energy=") != std::string::npos);
     CHECK(fs::exists(ckFile));
+    {
+      std::ifstream ckIn(ckFile);
+      std::string ckLine;
+      std::getline(ckIn, ckLine); // header
+      std::getline(ckIn, ckLine); // particles
+      std::getline(ckIn, ckLine); // shapes
+      std::getline(ckIn, ckLine); // seed
+      std::getline(ckIn, ckLine); // code_commit
+      CHECK(ckLine.find("code_commit ") == 0);
+    }
     // P8 audit R51a-1: the svm output fixture carries the input's terms,
     // channel and display force, and re-solving it reproduces final_energy.
     {
@@ -347,6 +357,56 @@ int main() {
       if (at != std::string::npos)
         reported = std::stod(fline.substr(at + key.size()));
       CHECK_CLOSE(eTerm, reported, 1e-8 * std::max(1.0, std::fabs(reported)));
+    }
+    // P8 audit R51a-2: designed candidate pools.
+    {
+      const fs::path cand = dir / "candidates.txt";
+      {
+        std::ofstream out(cand);
+        out << "1.5 0 0 1.5\n";
+      }
+      const fs::path poolOut = dir / "pool_out.txt";
+      const fs::path poolRec = dir / "pool.record";
+      const std::string poolCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          initFile.string() + "\" --out \"" + poolOut.string() +
+          "\" --candidates \"" + cand.string() + "\" --batch 1 --record \"" +
+          poolRec.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(poolCmd.c_str()) == 0);
+      const Fixture pfx = readFixture(poolOut.string());
+      CHECK(pfx.generatorFamily == "import" && pfx.shapes >= 10);
+      std::ifstream pin(poolRec);
+      std::string pline;
+      std::getline(pin, pline);
+      CHECK(pline.find(" generator_family=import ") != std::string::npos);
+      CHECK(pline.find(" candidate_pool=1 ") != std::string::npos);
+      CHECK(pline.find(" native_stream=off ") != std::string::npos);
+      // A duplicate of an existing initial shape is rejected as dependent.
+      const fs::path dup = dir / "dup_candidate.txt";
+      {
+        std::ofstream out(dup);
+        out << fxInit.basis.widths[0] << " " << fxInit.basis.widths[1] << " "
+            << fxInit.basis.widths[2] << " " << fxInit.basis.widths[3] << "\n";
+      }
+      const fs::path dupOut = dir / "dup_out.txt";
+      const std::string dupCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          initFile.string() + "\" --out \"" + dupOut.string() +
+          "\" --candidates \"" + dup.string() + "\" --batch 1" +
+          " > /dev/null 2>&1";
+      CHECK(std::system(dupCmd.c_str()) == 0);
+      const Fixture dfx = readFixture(dupOut.string());
+      CHECK(dfx.shapes == fxInit.basis.shapes);
+      // Designed pool followed by the native stream.
+      const fs::path mixOut = dir / "mix_out.txt";
+      const std::string mixCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          initFile.string() + "\" --out \"" + mixOut.string() +
+          "\" --candidates \"" + cand.string() +
+          "\" --native-stream --batch 1 --shapes 12 > /dev/null 2>&1";
+      CHECK(std::system(mixCmd.c_str()) == 0);
+      const Fixture mfx = readFixture(mixOut.string());
+      CHECK(mfx.generatorFamily == "compact+import");
     }
     // Seed 0 is a valid generator seed and is continued, not replaced by the
     // default seed when svm is called without --seed.

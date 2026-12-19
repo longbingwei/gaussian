@@ -67,17 +67,28 @@ path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
 `--response-svm`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
 and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
-is the default and faster at current ranks. `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
+is the default and faster at current ranks. `gausscode --version` prints
+the build-time version and git commit; run records, written fixtures and
+SVM checkpoints carry the same provenance.
+`gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
 generates a native reference fixture (P8a-1/P8a-3; `--kind
 separable|local|spin-local`, `--family compact|trial`, `--shapes N`,
 `--seed N`, force overrides, plus `--alpha-shapes`, `--core-shapes`,
-`--relative-widths` for trapped channels) with recorded generator
-provenance; generated fixtures are consumed by the same solve commands.
+`--relative-widths` for trapped channels, and `--add-shapes FILE` to
+append designed widths) with recorded generator provenance. For n-alpha
+the fixture combines alpha cluster products, pair-deformed source shapes
+and compact A=5 shapes; generated fixtures are consumed by the same solve
+commands. `gausscode basis import <system> --out FILE --widths FILE`
+writes a fixture from any SPD width matrices (see "Designing your own
+shapes" below).
 `gausscode svm <deuteron|triton|alpha> --basis INITIAL --out FILE`
 (P8a-2/P8a-3) runs reference-state stochastic variational selection with
 native candidate batches (compact SU(4) or spin-local explicit-sector
 trial shapes), full-energy acceptance, checkpoint/restart and an optional
-`--record PATH`. Legacy fixtures remain the reference-row control.
+`--record PATH`. `--candidates FILE` screens a designed candidate pool
+(a plain widths file or a fixture) before stopping;
+`--native-stream` continues with the native family stream afterwards.
+Legacy fixtures remain the reference-row control.
 
 ### Basis fixtures
 
@@ -85,17 +96,44 @@ The solver replays bases from text fixtures (schema v3/v4 documented in
 `cpp/inc/gausscode/Fixture.h`; v4 adds optional explicit `sector` metadata
 and generator provenance, with `--sector L,twoS,twoJ,twoT,parity` selecting
 A=3,4 spin-local L=0 and L=2 sectors; an L=2 sector uses the fixture
-`directions` as global vectors
-and requires nonzero rows. For n-alpha and a6 the same key validates
-the A=5 [41] / A=6 [42] SU(4) cluster partners (J/parity/T) and labels
-the rows). Native `gausscode basis`/`svm` generate fixtures without the
-Python generator; the legacy fixtures remain the reference-row control.
+`directions` as global vectors and requires nonzero rows. For n-alpha and
+a6 the same key validates the A=5 [41] / A=6 [42] SU(4) cluster partners
+(J/parity/T) and labels the rows.) Native `gausscode basis`/`svm` generate
+fixtures without the Python generator; the legacy fixtures remain the
+reference-row control.
 Small hand-checkable fixtures are committed under
 `cpp/tests/fixtures/`; CTest `ExportFixtures` generates the default
 fixture set (deuteron, triton/alpha SU(4), reduced n-alpha, a6 default
 and free) into `build/fixtures/` with
 [`legacy/scripts/export_basis.py`](legacy/scripts/export_basis.py). The
 heavy label generates the larger A=6/n-alpha scan fixtures.
+
+### Designing your own shapes
+
+`widths` are Gaussian inverse-squared widths in the convention of
+`CG_FewBody [eq:primitive]`: one shape per line with `d*d = (A-1)^2`
+row-major entries of a symmetric positive-definite matrix, in physical
+fm^-2 for the SU(4) paths (deuteron/triton/alpha/n-alpha/a6) and in the
+dimensionless X/R units of `[eq:spin-units]` (physical width divided by
+`rangeFm^2`) for the spin-local explicit sectors. `directions` are used
+for L>0 sectors (global vectors) and are ignored for L=0.
+
+    cat > my_widths.txt <<'EOF'
+    0.514836 0 0 0.514836
+    1.269884 0 0 0.514836
+    EOF
+    build/gausscode basis import triton --out my.txt --widths my_widths.txt
+    build/gausscode triton --basis my.txt
+
+Add `--directions my_dirs.txt` for L>1 sectors and
+`--sector L,twoS,twoJ,twoT,parity` for spin-local L=0/L=2 fixtures;
+n-alpha/a6 take `--alpha-widths alpha.txt` for the A=4 reference block.
+The importer validates finiteness, symmetry and positive definiteness,
+writes a fresh `basis_hash`, and records `generator=native-import-v1`.
+To mix designed shapes with a generated family use
+`gausscode basis triton --out mixed.txt --add-shapes my_widths.txt`, or
+screen them with the SVM via
+`gausscode svm triton --basis initial.txt --out selected.txt --candidates my_widths.txt`.
 
 ### Job files and physical constants
 

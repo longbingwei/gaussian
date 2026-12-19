@@ -1,3 +1,26 @@
+# 2026-12-19: Audit R44-R50 fixes, R51a-2 shape interface and code provenance
+
+- Shape-input interface: `gausscode basis import <system> --out FILE
+  --widths FILE [--directions FILE] [--alpha-widths FILE] [--kind ...]
+  [--sector ...]` reads plain numeric SPD width files (finite/symmetric/SPD
+  validation naming the shape), writes a fresh `basis_hash` (legacy LE-f8
+  convention) and `generator=native-import-v1`; `--add-shapes/--add-directions`
+  append designed widths to a generated family; `svm --candidates FILE
+  [--native-stream]` screens a designed pool (widths file or fixture) in
+  `--batch` batches, stopping after the pool by default; record fields
+  `candidate_pool`, `native_stream`, `generator_family=import`.
+- Shared FixtureSpec writer now emits version/commit comment and basis_hash.
+- Code-version provenance: `cmake/Version.cmake` build-time stamp (version,
+  8-hex commit, `-dirty` when tracked files/index differ, `unknown` without
+  git), `Version.h/.cpp` accessors, `gausscode --version`, record fields
+  `code_version`/`code_commit` in run and svm records, fixture comment line,
+  checkpoint `code_commit` line.
+- README: CLI paragraph updated, "Designing your own shapes" recipe.
+- Tests: TestBasisGen import round trip/hash/indefinite rejection/add-shapes/
+  spin-local sectors/alpha widths/--version; TestSvm designed candidates,
+  duplicate rejection, `--native-stream` continuation, checkpoint commit.
+- Gates: build + TestBasisGen/TestSvm/TestCli pass, clang-format/diff.
+
 # 2026-12-19: Audit R44-R50 fixes, R51a-1 fixture fidelity and BasisGen parity
 
 - Native n-alpha CLI: legacy construction (clusterCore -> clusterBasis over

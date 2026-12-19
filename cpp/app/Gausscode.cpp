@@ -5,6 +5,7 @@
 // the legacy/reference control (CG_FewBody [eq:primitive], [eq:ritz]).
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -30,6 +31,7 @@
 #include "gausscode/ResponseSvm.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"
+#include "gausscode/Version.h"
 
 using namespace gausscode;
 
@@ -53,16 +55,25 @@ void usage(std::ostream &os) {
         "                 [--response-svm]\n"
         "                 --inventory FILE selects the explicit-sector\n"
         "                 perturbative driver (triton/alpha, L=0 sector)\n"
-        "       gausscode basis <deuteron|triton|alpha> --out FILE\n"
+        "       gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
+        "--out FILE\n"
         "                 [--kind separable|local|spin-local]\n"
         "                 [--family compact|trial] [--shapes N] [--seed N]\n"
         "                 [--range FM] [--strength MEV] [--spin-strength MEV]\n"
-        "                 [--traps MW ...] [--levels N] [--overlap-tolerance "
-        "T]\n"
+        "                 [--alpha-shapes N] [--core-shapes N] "
+        "[--relative-widths N]\n"
+        "                 [--traps MW ...] [--levels N] "
+        "[--overlap-tolerance T]\n"
+        "                 [--add-shapes FILE [--add-directions FILE]]\n"
+        "       gausscode basis import <system> --out FILE --widths FILE\n"
+        "                 [--directions FILE] [--alpha-widths FILE]\n"
+        "                 [--kind ...] [--sector L,twoS,twoJ,twoT,parity]\n"
         "       gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE\n"
         "                 [--shapes N] [--batch B] [--seed N] [--tolerance T]\n"
         "                 [--max-batches N] [--checkpoint PATH] [--resume]\n"
-        "                 [--record PATH]\n"
+        "                 [--candidates FILE [--native-stream]] "
+        "[--record PATH]\n"
+        "       gausscode --version\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a basis fixture; `basis` generates native\n"
         "fixtures (legacy/scripts/export_basis.py fixtures remain the "
@@ -492,6 +503,94 @@ void parseSeedFlag(const std::string &token, uint64_t &seed, bool &hasSeed) {
   hasSeed = true;
 }
 
+// Plain numeric matrix file: whitespace-separated values, '#' comments.
+std::vector<double> readNumbersFile(const std::string &path) {
+  std::ifstream in(path);
+  if (!in)
+    throw std::runtime_error("cannot open " + path);
+  std::vector<double> out;
+  std::string line;
+  while (std::getline(in, line)) {
+    const size_t hash = line.find('#');
+    if (hash != std::string::npos)
+      line.erase(hash);
+    std::istringstream ss(line);
+    std::string token;
+    while (ss >> token)
+      out.push_back(parseDouble(token, path));
+  }
+  if (out.empty())
+    throw std::runtime_error(path + ": no numbers found");
+  return out;
+}
+
+// Finite, symmetric and positive-definite check for one d x d width.
+void checkWidthMatrix(const std::vector<double> &B, int d,
+                      const std::string &path, int shape) {
+  double maxAbs = 0.0;
+  for (double x : B) {
+    if (!std::isfinite(x))
+      throw std::runtime_error(path + ": non-finite width entry (shape " +
+                               std::to_string(shape) + ")");
+    maxAbs = std::max(maxAbs, std::fabs(x));
+  }
+  for (int i = 0; i < d; ++i)
+    for (int j = i + 1; j < d; ++j)
+      if (std::fabs(B[(size_t)i * d + j] - B[(size_t)j * d + i]) >
+          1e-10 * std::max(1.0, maxAbs))
+        throw std::runtime_error(path +
+                                 ": width matrix is not symmetric (shape " +
+                                 std::to_string(shape) + ")");
+  std::vector<double> L((size_t)d * d, 0.0);
+  for (int i = 0; i < d; ++i)
+    for (int j = 0; j <= i; ++j) {
+      double sum = B[(size_t)i * d + j];
+      for (int k = 0; k < j; ++k)
+        sum -= L[(size_t)i * d + k] * L[(size_t)j * d + k];
+      if (i == j) {
+        if (!(sum > 0.0))
+          throw std::runtime_error(
+              path + ": width matrix is not positive definite (shape " +
+              std::to_string(shape) + ")");
+        L[(size_t)i * d + j] = std::sqrt(sum);
+      } else {
+        L[(size_t)i * d + j] = sum / L[(size_t)j * d + j];
+      }
+    }
+}
+
+// Basis from a plain widths file: one shape per line (or flat) of d*d
+// numbers; directions default to zero.
+Basis basisFromWidthsFile(const std::string &path, int particlesOut) {
+  const int d = particlesOut - 1;
+  const std::vector<double> values = readNumbersFile(path);
+  const size_t per = (size_t)d * d;
+  if (values.size() % per != 0)
+    throw std::runtime_error(path + ": width count is not a multiple of d*d");
+  Basis basis;
+  basis.particles = particlesOut;
+  basis.dim = d;
+  basis.shapes = (int)(values.size() / per);
+  basis.widths = values;
+  basis.directions.assign((size_t)basis.shapes * d, 0.0);
+  for (int s = 0; s < basis.shapes; ++s) {
+    const std::vector<double> B(values.begin() + (size_t)s * per,
+                                values.begin() + (size_t)(s + 1) * per);
+    checkWidthMatrix(B, d, path, s);
+  }
+  return basis;
+}
+
+void applyDirectionsFile(Basis &basis, const std::string &path) {
+  const std::vector<double> values = readNumbersFile(path);
+  if (values.size() != (size_t)basis.shapes * basis.dim)
+    throw std::runtime_error(path + ": direction count must be shapes*dim");
+  for (double v : values)
+    if (!std::isfinite(v))
+      throw std::runtime_error(path + ": non-finite direction entry");
+  basis.directions = values;
+}
+
 int runBasisCommand(const std::vector<std::string> &args) {
   if (args.size() < 2)
     throw std::runtime_error(
@@ -507,10 +606,18 @@ int runBasisCommand(const std::vector<std::string> &args) {
            "[--spin-strength MEV]\n"
            "       [--alpha-shapes N] [--core-shapes N] "
            "[--relative-widths N]\n"
-           "       [--traps MW ...] [--levels N] [--overlap-tolerance T]\n";
+           "       [--traps MW ...] [--levels N] [--overlap-tolerance T]\n"
+           "       [--add-shapes FILE [--add-directions FILE]]\n"
+           "       gausscode basis import <system> --out FILE --widths FILE\n"
+           "       [--directions FILE] [--alpha-widths FILE] [--kind ...]\n"
+           "       [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]\n";
     return 0;
   }
-  const std::string system = args[1];
+  const bool importMode = args[1] == "import";
+  if (importMode && args.size() < 3)
+    throw std::runtime_error(
+        "usage: gausscode basis import <system> --out FILE --widths FILE");
+  const std::string system = importMode ? args[2] : args[1];
   const int particles = particleCount(system);
   if (particles < 2 || particles > 6)
     throw std::invalid_argument("basis command supports A=2..6");
@@ -527,12 +634,14 @@ int runBasisCommand(const std::vector<std::string> &args) {
   int levels = 1;
   double overlapTolerance = 1e-8;
   int alphaShapes = -1, coreShapes = -1, relativeWidths = -1;
+  std::string widthsPath, directionsPath, addShapesPath, addDirectionsPath,
+      alphaWidthsPath, sectorText;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
       throw std::runtime_error(opt + " needs a value");
     return args[++i];
   };
-  for (size_t i = 2; i < args.size(); ++i) {
+  for (size_t i = importMode ? 3 : 2; i < args.size(); ++i) {
     const std::string &a = args[i];
     if (a == "--out") {
       outPath = value(i, a);
@@ -580,22 +689,53 @@ int runBasisCommand(const std::vector<std::string> &args) {
       if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
         throw std::runtime_error(
             "--overlap-tolerance must be between zero and one");
+    } else if (a == "--widths") {
+      widthsPath = value(i, a);
+    } else if (a == "--directions") {
+      directionsPath = value(i, a);
+    } else if (a == "--add-shapes") {
+      addShapesPath = value(i, a);
+    } else if (a == "--add-directions") {
+      addDirectionsPath = value(i, a);
+    } else if (a == "--alpha-widths") {
+      alphaWidthsPath = value(i, a);
+    } else if (a == "--sector") {
+      sectorText = value(i, a);
     } else {
       throw std::runtime_error("unrecognized basis option '" + a + "'");
     }
   }
   if (outPath.empty())
     throw std::runtime_error("--out FILE is required");
-  if (family.empty())
-    family = kind == "spin-local" ? "trial" : "compact";
-  if (family == "trial" && kind != "spin-local")
-    throw std::runtime_error(
-        "the trial family requires --kind spin-local (X/R widths)");
-  if (kind == "spin-local" && family != "trial")
-    throw std::runtime_error(
-        "spin-local basis generation requires --family trial");
+  if (importMode) {
+    if (widthsPath.empty())
+      throw std::runtime_error("basis import requires --widths FILE");
+    if (!family.empty() || shapes >= 0 || hasSeed)
+      throw std::runtime_error(
+          "basis import reads shapes from --widths (--family/--shapes/"
+          "--seed are not used)");
+    if (!addShapesPath.empty() || !addDirectionsPath.empty())
+      throw std::runtime_error("--add-shapes is for generated bases");
+    family = "import";
+  } else {
+    if (!widthsPath.empty() || !directionsPath.empty() ||
+        !alphaWidthsPath.empty())
+      throw std::runtime_error(
+          "use `gausscode basis import` for --widths/--directions/"
+          "--alpha-widths");
+    if (!addDirectionsPath.empty() && addShapesPath.empty())
+      throw std::runtime_error("--add-directions requires --add-shapes");
+    if (family.empty())
+      family = kind == "spin-local" ? "trial" : "compact";
+    if (family == "trial" && kind != "spin-local")
+      throw std::runtime_error(
+          "the trial family requires --kind spin-local (X/R widths)");
+    if (kind == "spin-local" && family != "trial")
+      throw std::runtime_error(
+          "spin-local basis generation requires --family trial");
+  }
   if (kind == "spin-local" && particles != 3 && particles != 4)
-    throw std::runtime_error("spin-local basis generation supports A=3,4");
+    throw std::runtime_error("spin-local basis supports A=3,4");
   if (particles > 4 && kind == "spin-local")
     throw std::runtime_error("trapped SU(4) basis requires separable or local");
   if (particles > 4 && !hasTraps)
@@ -604,8 +744,6 @@ int runBasisCommand(const std::vector<std::string> &args) {
     for (double t : traps)
       if (!(t > 0.0))
         throw std::runtime_error("trapped basis requires positive --traps");
-  if (shapes < 0)
-    shapes = family == "trial" ? 40 : 9;
   // Cluster defaults: n-alpha needs more relative widths to resolve the
   // neutron-alpha wavefunction; a6 keeps the small trap/cluster defaults.
   if (alphaShapes < 0)
@@ -614,15 +752,20 @@ int runBasisCommand(const std::vector<std::string> &args) {
     coreShapes = particles == 5 ? 6 : 4;
   if (relativeWidths < 0)
     relativeWidths = particles == 5 ? 8 : 2;
-  if (shapes < 1 || alphaShapes < 1 || coreShapes < 1 ||
-      coreShapes > alphaShapes || relativeWidths < 1)
-    throw std::runtime_error("invalid shape counts for basis generation");
-  if (!hasSeed)
-    seed = particles == 2
-               ? 233
-               : (particles == 3
-                      ? 513
-                      : (particles == 4 ? 817 : (particles == 5 ? 991 : 1669)));
+  if (!importMode) {
+    if (shapes < 0)
+      shapes = family == "trial" ? 40 : 9;
+    if (shapes < 1 || alphaShapes < 1 || coreShapes < 1 ||
+        coreShapes > alphaShapes || relativeWidths < 1)
+      throw std::runtime_error("invalid shape counts for basis generation");
+    if (!hasSeed)
+      seed =
+          particles == 2
+              ? 233
+              : (particles == 3
+                     ? 513
+                     : (particles == 4 ? 817 : (particles == 5 ? 991 : 1669)));
+  }
   Interaction baseForce = defaultInteraction(kind);
   const Interaction force = makeInteraction(
       kind, hasRange ? range : baseForce.rangeFm,
@@ -632,7 +775,41 @@ int runBasisCommand(const std::vector<std::string> &args) {
   Basis basis;
   Basis alphaStore;
   const Basis *alphaPtr = nullptr;
-  if (particles <= 4) {
+  std::string sectorLine;
+  if (importMode) {
+    basis = basisFromWidthsFile(widthsPath, particles);
+    if (!directionsPath.empty())
+      applyDirectionsFile(basis, directionsPath);
+    if (particles > 4) {
+      if (!alphaWidthsPath.empty())
+        alphaStore = basisFromWidthsFile(alphaWidthsPath, 4);
+      else
+        alphaStore = compactBasis(4, alphaShapes, 817, force, pc);
+      alphaPtr = &alphaStore;
+    } else if (!alphaWidthsPath.empty()) {
+      throw std::runtime_error("--alpha-widths requires n-alpha or a6");
+    }
+    if (!sectorText.empty()) {
+      if (kind != "spin-local" || particles > 4)
+        throw std::runtime_error(
+            "--sector is only supported for spin-local A=3,4 imports");
+      const Sector sec = parseSector(sectorText, particles, "--sector");
+      sectorLine = std::to_string(sec.L) + " " + std::to_string(sec.twoS) +
+                   " " + std::to_string(sec.twoJ) + " " +
+                   std::to_string(sec.twoT) + " " + std::to_string(sec.parity);
+      if (sec.L > 0)
+        for (int i = 0; i < basis.shapes; ++i) {
+          double n2 = 0.0;
+          for (int k = 0; k < basis.dim; ++k) {
+            const double v = basis.directions[(size_t)i * basis.dim + k];
+            n2 += v * v;
+          }
+          if (!(n2 > 0.0))
+            throw std::runtime_error(
+                "sector L>0 requires nonzero directions for every shape");
+        }
+    }
+  } else if (particles <= 4) {
     basis = family == "trial"
                 ? trialShapes(particles, force, shapes, seed, pc)
                 : compactBasis(particles, shapes, seed, force, pc);
@@ -663,6 +840,12 @@ int runBasisCommand(const std::vector<std::string> &args) {
       basis = a6Basis(core, traps, relativeWidths, shapes, seed, force, pc);
     }
   }
+  if (!importMode && !addShapesPath.empty()) {
+    Basis extra = basisFromWidthsFile(addShapesPath, particles);
+    if (!addDirectionsPath.empty())
+      applyDirectionsFile(extra, addDirectionsPath);
+    basis = concatBasis(basis, extra);
+  }
   FixtureSpec spec;
   spec.system = system;
   spec.particles = particles;
@@ -673,12 +856,13 @@ int runBasisCommand(const std::vector<std::string> &args) {
   spec.overlapTolerance = overlapTolerance;
   spec.traps = traps;
   spec.levels = levels;
+  spec.sectorLine = sectorLine;
   spec.basis = basis;
   spec.alphaBasis = alphaPtr;
-  spec.generator = "native-basisgen-v1";
+  spec.generator = importMode ? "native-import-v1" : "native-basisgen-v1";
   spec.generatorFamily = family;
   spec.generatorSeed = seed;
-  spec.generatorRequested = shapes;
+  spec.generatorRequested = importMode ? basis.shapes : shapes;
   writeFixtureFile(outPath, spec);
   std::cout << "wrote " << outPath << " (" << basis.shapes << " shapes)\n";
   return 0;
@@ -690,7 +874,8 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
   std::ofstream out(outPath, std::ios::binary);
   if (!out)
     throw std::runtime_error("cannot write " + outPath);
-  out << "# fewbody-cg basis fixture v4\n";
+  out << "# fewbody-cg basis fixture v4\n"
+      << "# gausscode " << codeVersion() << " commit " << codeCommit() << "\n";
   for (const std::string &comment : spec.comments)
     out << comment << "\n";
   out << "system " << spec.system << "\n"
@@ -733,6 +918,7 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
         << "generator_seed " << spec.generatorSeed << "\n"
         << "generator_requested " << spec.generatorRequested << "\n";
   }
+  out << "basis_hash " << fixtureBasisHash(spec.basis) << "\n";
   out << "widths\n";
   const Basis &basis = spec.basis;
   const int d = basis.dim;
@@ -800,10 +986,11 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (particles < 2 || particles > 4)
     throw std::invalid_argument(
         "svm command supports deuteron, triton and alpha");
-  std::string basisPath, outPath, recordPath, checkpointPath;
+  std::string basisPath, outPath, recordPath, checkpointPath, candidatesPath;
   int shapes = -1, batchSize = 4, maxBatches = 0;
   uint64_t seed = 0;
   bool hasSeed = false, resume = false;
+  bool nativeStream = false, hasNativeStream = false;
   double tolerance = 1e-8;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
@@ -830,7 +1017,12 @@ int runSvmCommand(const std::vector<std::string> &args) {
       maxBatches = parseInt(value(i, a), a);
     else if (a == "--tolerance")
       tolerance = parseDouble(value(i, a), a);
-    else if (a == "--seed") {
+    else if (a == "--candidates")
+      candidatesPath = value(i, a);
+    else if (a == "--native-stream") {
+      nativeStream = true;
+      hasNativeStream = true;
+    } else if (a == "--seed") {
       parseSeedFlag(value(i, a), seed, hasSeed);
     } else {
       throw std::runtime_error("unrecognized svm option '" + a + "'");
@@ -874,32 +1066,79 @@ int runSvmCommand(const std::vector<std::string> &args) {
                  std::to_string(sector.twoT) + " " +
                  std::to_string(sector.parity);
   }
+  Basis pool;
+  if (!candidatesPath.empty()) {
+    std::ifstream probe(candidatesPath);
+    if (!probe)
+      throw std::runtime_error("cannot open candidates " + candidatesPath);
+    std::string first;
+    std::getline(probe, first);
+    if (first.rfind("# fewbody-cg basis fixture", 0) == 0) {
+      const Fixture cf = readFixture(candidatesPath);
+      if (cf.particles != particles || cf.basis.dim != particles - 1 ||
+          cf.basis.shapes < 1)
+        throw std::runtime_error("candidates fixture does not match " + system);
+      pool = cf.basis;
+    } else {
+      pool = basisFromWidthsFile(candidatesPath, particles);
+    }
+  }
+  if (!hasNativeStream)
+    nativeStream = candidatesPath.empty();
   const std::string family = spinLocal ? "trial" : "compact";
+  const std::string outFamily =
+      candidatesPath.empty()
+          ? family
+          : (nativeStream ? family + "+import" : std::string("import"));
   if (!hasSeed)
     seed = fx.hasGeneratorSeed
                ? fx.generatorSeed
                : (particles == 2 ? 233 : (particles == 3 ? 513 : 817));
   if (shapes < 0)
-    shapes = initial.shapes + 4 * batchSize;
+    shapes = candidatesPath.empty() ? initial.shapes + 4 * batchSize
+                                    : initial.shapes + pool.shapes +
+                                          (nativeStream ? 4 * batchSize : 0);
   if (shapes < initial.shapes)
     throw std::runtime_error(
         "--shapes cannot be below the initial shape count");
   const PhysConst pc = fx.physConst;
   const double trap = fx.traps.empty() ? 0.0 : fx.traps[0];
+  const int poolBatches = (pool.shapes + batchSize - 1) / batchSize;
   const SvmBasisGenerator generator =
-      [initial, force, particles, pc, batchSize, seed, shapes,
-       spinLocal](int batch, uint64_t) -> Basis {
+      [initial, force, particles, pc, batchSize, seed, shapes, spinLocal, pool,
+       poolBatches, nativeStream](int batch, uint64_t) -> Basis {
+    const int d = particles - 1;
+    if (batch < poolBatches) {
+      Basis out;
+      out.particles = particles;
+      out.dim = d;
+      out.shapes = 0;
+      const int first = batch * batchSize;
+      for (int k = 0; k < batchSize && first + k < pool.shapes; ++k) {
+        const int idx = first + k;
+        out.widths.insert(out.widths.end(),
+                          pool.widths.begin() + (size_t)idx * d * d,
+                          pool.widths.begin() + (size_t)(idx + 1) * d * d);
+        out.directions.insert(out.directions.end(),
+                              pool.directions.begin() + (size_t)idx * d,
+                              pool.directions.begin() + (size_t)(idx + 1) * d);
+        ++out.shapes;
+      }
+      return out;
+    }
+    if (!nativeStream)
+      return Basis{};
+    const int nb = batch - poolBatches;
     const int fullCount =
-        std::min(shapes, (int)initial.shapes + (batch + 1) * batchSize);
+        std::min(shapes, (int)initial.shapes + (nb + 1) * batchSize);
     const Basis full =
         spinLocal ? trialShapes(particles, force, fullCount, seed, pc)
                   : compactBasis(particles, fullCount, seed, force, pc);
-    const int first = initial.shapes + batch * batchSize;
+    const int first = initial.shapes + nb * batchSize;
     Basis out;
     out.particles = particles;
-    out.dim = particles - 1;
+    out.dim = d;
     out.shapes = 0;
-    const int d = particles - 1;
     for (int k = 0;
          k < batchSize && first + k < full.shapes && first + k < shapes; ++k) {
       const int idx = first + k;
@@ -945,14 +1184,14 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.terms = fx.terms;
   spec.basis = res.basis;
   spec.generator = "native-svm-v1";
-  spec.generatorFamily = family;
+  spec.generatorFamily = outFamily;
   spec.generatorSeed = seed;
   spec.generatorRequested = shapes;
   writeFixtureFile(outPath, spec);
   std::ostringstream record;
   record << "record: mode=svm basis_sha256=" << sha256File(basisPath)
          << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash)
-         << " generator=native-svm-v1 generator_family=" << family
+         << " generator=native-svm-v1 generator_family=" << outFamily
          << " generator_seed=" << seed << " max_shapes=" << shapes
          << " status=" << svmStatusName(res.status)
          << " shapes=" << res.basis.shapes << " rank=" << res.map.rank
@@ -965,6 +1204,11 @@ int runSvmCommand(const std::vector<std::string> &args) {
            << ',' << sector.twoT << ',' << sector.parity;
   if (!checkpointPath.empty())
     record << " checkpoint=" << checkpointPath;
+  if (!candidatesPath.empty())
+    record << " candidate_pool=" << pool.shapes
+           << " native_stream=" << (nativeStream ? "on" : "off");
+  record << " code_version=" << codeVersion()
+         << " code_commit=" << codeCommit();
   record << "\n";
   if (!recordPath.empty()) {
     std::ofstream rec(recordPath);
@@ -1006,6 +1250,11 @@ int main(int argc, char **argv) {
     return 0;
   }
   std::string command = args[0];
+  if (command == "--version" || command == "version") {
+    std::cout << "gausscode " << codeVersion() << " (commit " << codeCommit()
+              << ")\n";
+    return 0;
+  }
   if (command == "basis") {
     try {
       return runBasisCommand(args);
@@ -1424,7 +1673,9 @@ int main(int argc, char **argv) {
            << " nn_preset=" << (nn && !nn->preset.empty() ? nn->preset : "-")
            << " nn_order=" << (nn ? nn->order : 0) << " physconst=";
     opt.physConst.dump(record);
-    record << " job=" << opt.jobSource << " status=ok";
+    record << " job=" << opt.jobSource << " status=ok"
+           << " code_version=" << codeVersion()
+           << " code_commit=" << codeCommit();
     // Write the record only after a successful solve; the catch block writes
     // a minimal status=error record instead.
     if (opt.recordPath) {

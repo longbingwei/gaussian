@@ -107,6 +107,10 @@ struct Fixture {
 
 Fixture readFixture(const std::string &path);
 
+// SHA-256 of the widths then directions arrays as little-endian f8; matches
+// the legacy exporter's `basis_hash` convention.
+std::string fixtureBasisHash(const Basis &basis);
+
 } // namespace gausscode
 
 #endif

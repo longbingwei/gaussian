@@ -15,6 +15,7 @@
 #include "gausscode/MultiForce.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/Solver.h"
+#include "gausscode/Version.h"
 namespace gausscode {
 namespace {
 void appendShape(Basis &dst, const Basis &src, int idx) {
@@ -122,6 +123,7 @@ void writeCheckpoint(const std::string &path, const SvmResult &res,
   out << "particles " << res.basis.particles << "\n";
   out << "shapes " << res.basis.shapes << "\n";
   out << "seed " << opt.seed << "\n";
+  out << "code_commit " << codeCommit() << "\n";
   out << "batches " << batches << "\n";
   out << "energy " << std::setprecision(17) << res.finalEnergy << "\n";
   out << "accepted " << res.accepted << "\n";

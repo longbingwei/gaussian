@@ -5,9 +5,13 @@
 #include "gausscode/Fixture.h"
 
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+
+#include "gausscode/Hash.h"
 
 namespace gausscode {
 
@@ -411,6 +415,28 @@ Fixture readFixture(const std::string &path) {
   fx.kernelForce.terms = fx.terms;
   fx.force.terms = fx.terms;
   return fx;
+}
+
+std::string fixtureBasisHash(const Basis &basis) {
+  std::string bytes;
+  bytes.reserve((basis.widths.size() + basis.directions.size()) * 8);
+  const std::uint16_t one = 1;
+  const bool littleEndian = *(const unsigned char *)&one == 1;
+  auto append = [&](const std::vector<double> &values) {
+    for (double x : values) {
+      unsigned char raw[8];
+      std::memcpy(raw, &x, 8);
+      if (littleEndian) {
+        bytes.append(reinterpret_cast<const char *>(raw), 8);
+      } else {
+        for (int k = 7; k >= 0; --k)
+          bytes.push_back(static_cast<char>(raw[k]));
+      }
+    }
+  };
+  append(basis.widths);
+  append(basis.directions);
+  return sha256Hex(bytes);
 }
 
 } // namespace gausscode

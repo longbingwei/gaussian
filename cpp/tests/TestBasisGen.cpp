@@ -299,6 +299,120 @@ int main() {
     CHECK(rline.find(" generator_family=compact ") != std::string::npos);
     CHECK(rline.find(" generator_seed=513 ") != std::string::npos);
     CHECK(rline.find(" generator_requested=9 ") != std::string::npos);
+    CHECK(rline.find(" code_version=") != std::string::npos);
+    CHECK(rline.find(" code_commit=") != std::string::npos);
+    // Version command and fixture writer comment line.
+    {
+      const fs::path verFile = dir / "version.txt";
+      const std::string verCmd = std::string("\"") + GAUSSCODE_BINARY +
+                                 "\" --version > \"" + verFile.string() +
+                                 "\" 2>&1";
+      CHECK(std::system(verCmd.c_str()) == 0);
+      const std::string vline = firstLine(verFile);
+      CHECK(vline.find("gausscode 0.4.0 (commit ") == 0);
+      std::ifstream fixtureIn(fixture);
+      std::string l0, l1;
+      std::getline(fixtureIn, l0);
+      std::getline(fixtureIn, l1);
+      CHECK(l1.find("# gausscode ") == 0);
+      CHECK(l1.find(" commit ") != std::string::npos);
+    }
+    // Shape import: plain widths file -> validated fixture, fresh basis hash.
+    {
+      const fs::path wfile = dir / "widths.txt";
+      {
+        std::ofstream out(wfile);
+        out << "0.514836 0 0 0.514836\n1.269884 0 0 0.514836\n";
+      }
+      const fs::path imp = dir / "imported.txt";
+      CHECK(runBasisCli("import triton --out \"" + imp.string() +
+                        "\" --widths \"" + wfile.string() + "\"") == 0);
+      const Fixture ifx = readFixture(imp.string());
+      CHECK(ifx.generator == "native-import-v1" &&
+            ifx.generatorFamily == "import" && ifx.shapes == 2 &&
+            allSpd(ifx.basis));
+      CHECK(ifx.basisHash == fixtureBasisHash(ifx.basis));
+      CHECK_CLOSE(ifx.basis.widths[0], 0.514836, 1e-14);
+      CHECK_CLOSE(ifx.basis.directions[0], 0.0, 1e-14);
+      const SolveResult impSolve =
+          solveNucleus(3, {0.0}, sep, ifx.basis, 1, 1e-8, "0", 0.0, nullptr,
+                       nullptr, nullptr, EigenOptions{}, nullptr, pc);
+      const fs::path impCsv = dir / "imported.csv";
+      const std::string impCmd = std::string("\"") + GAUSSCODE_BINARY +
+                                 "\" triton --basis \"" + imp.string() +
+                                 "\" --csv \"" + impCsv.string() +
+                                 "\" > /dev/null 2>&1";
+      CHECK(std::system(impCmd.c_str()) == 0);
+      const auto irows = readCsv(impCsv);
+      CHECK(irows.size() == 2 && irows[1].size() == 16);
+      if (irows.size() == 2 && irows[1].size() == 16)
+        CHECK_CLOSE(std::stod(irows[1][6]), impSolve.levels[0].energyMev,
+                    1e-8 *
+                        std::max(1.0, std::fabs(impSolve.levels[0].energyMev)));
+      // Symmetric indefinite matrix is rejected.
+      const fs::path badW = dir / "bad_widths.txt";
+      {
+        std::ofstream out(badW);
+        out << "1 0 0 -1\n";
+      }
+      CHECK(runBasisCli("import triton --out \"" +
+                        (dir / "bad_imp.txt").string() + "\" --widths \"" +
+                        badW.string() + "\"") != 0);
+      // --add-shapes appends designed shapes to a generated family.
+      const fs::path added = dir / "added.txt";
+      CHECK(runBasisCli("triton --out \"" + added.string() +
+                        "\" --shapes 9 --seed 513 --add-shapes \"" +
+                        wfile.string() + "\"") == 0);
+      const Fixture afx = readFixture(added.string());
+      CHECK(afx.shapes == 11 && allSpd(afx.basis));
+      CHECK_CLOSE(afx.basis.widths[9 * 4 + 0], 0.514836, 1e-14);
+      CHECK_CLOSE(afx.basis.widths[10 * 4 + 0], 1.269884, 1e-14);
+      // Spin-local sector import: L=2 needs directions, L=0 does not.
+      const fs::path sw = dir / "spin_widths.txt";
+      {
+        std::ofstream out(sw);
+        out << "1.0 0.2 0.2 1.1\n";
+      }
+      const fs::path spinImp = dir / "spin_import.txt";
+      CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                        spinImp.string() + "\" --widths \"" + sw.string() +
+                        "\" --sector 0,1,1,1,1") == 0);
+      const Fixture sifx = readFixture(spinImp.string());
+      CHECK(sifx.hasSector && sifx.sector.L == 0 && sifx.sector.twoS == 1 &&
+            sifx.force.kind == "spin-local");
+      CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                        (dir / "bad_spin.txt").string() + "\" --widths \"" +
+                        sw.string() + "\" --sector 2,1,3,1,1") != 0);
+      const fs::path sd = dir / "spin_dirs.txt";
+      {
+        std::ofstream out(sd);
+        out << "1.0 0.5\n";
+      }
+      CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                        (dir / "spin_l2.txt").string() + "\" --widths \"" +
+                        sw.string() + "\" --directions \"" + sd.string() +
+                        "\" --sector 2,1,3,1,1") == 0);
+      // n-alpha import with an explicit alpha block.
+      const fs::path nw = dir / "nalpha_widths.txt";
+      {
+        std::ofstream out(nw);
+        out << "0.514836 0 0 0 0 0.514836 0 0 0 0 0.514836 0 0 0 0 0.004823\n";
+      }
+      const fs::path aw = dir / "alpha_widths.txt";
+      {
+        std::ofstream out(aw);
+        out << "0.514836 0 0 0 0.514836 0 0 0 0.514836\n";
+      }
+      const fs::path nimp = dir / "nalpha_import.txt";
+      CHECK(runBasisCli("import n-alpha --out \"" + nimp.string() +
+                        "\" --widths \"" + nw.string() +
+                        "\" --alpha-widths \"" + aw.string() +
+                        "\" --traps 1.0") == 0);
+      const Fixture nifx = readFixture(nimp.string());
+      CHECK(nifx.channel == "both" && nifx.hasAlphaBasis && nifx.shapes == 1 &&
+            nifx.alphaBasis.shapes == 1 &&
+            nifx.generator == "native-import-v1");
+    }
     // Spin-local trial fixture.
     const fs::path spinFixture = dir / "triton_trial.txt";
     CHECK(runBasisCli("triton --out \"" + spinFixture.string() +
