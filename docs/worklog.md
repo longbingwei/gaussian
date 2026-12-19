@@ -1,3 +1,29 @@
+# 2026-12-20: R66 Post-R65 audit fixes
+
+- Audit fixes: Stage A LO and Stage B LO generic Stage C blocks (3P0,
+  generic pw, scalar:<l>) are now appended through one shared
+  `appendTableStageCGroups` helper; Stage B excludes named LO tensor
+  blocks from W1 and keeps them in H0. Added `TestPerturbativeLevels` T6d
+  checking nonzero LO generic sources in both Stage A and Stage B.
+- `ExplicitTensor.cpp`: both general pair-wave kernels now reject
+  spin-isospin spaces whose particle count or word count does not match
+  the basis (`TestExplicitMomentum` mismatch rejections added).
+  `TestSpinTensor` now checks the full off-diagonal transition sum
+  equals pairProjector and a cross-space off-diagonal transition.
+- R65 follow-ups: plain v6 SVM records report `l1_shapes`, Fixture stores
+  its schema version and SVM output preserves v6 even without L=1 blocks;
+  v6 docs note L=1 is storage/reporting only (O42 tracks response use).
+- Docs/comments: corrected stale Stage B pair-wave text in solver.md,
+  ExplicitSpin.h table-H0 comment, and documented that
+  `w2DeferredTerms` counts expanded terms. O42 records remaining L=1
+  response/quadrature/caching follow-ups.
+- Gates: default CTest 34/34 (118.7 s), heavy 4/4 (159.8 s), legacy
+  23/23 (35.6 s), `check_examples.py` OK (95.5 s), GCC 15.2.0
+  OpenMP-off build and TestExplicitMomentum/TestSpinTensor/
+  TestPerturbativeLevels/TestBasisGen/TestCli/TestSvm/
+  TestOperatorInventory pass, clang-format dry-run and `git diff --check`
+  clean; no note/label changes.
+
 # 2026-12-20: R65 Fixture v6 L=1 basis
 
 - `Fixture.h/.cpp`: schema v6 supports optional `l1_shapes`,

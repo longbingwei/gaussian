@@ -90,6 +90,7 @@ struct SlotSample {
 
 struct Fixture {
   std::string system;
+  int schemaVersion{3}; // fixture schema version read from the header
   int particles{0};
   int dim{0};
   int shapes{0};

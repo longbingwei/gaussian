@@ -422,9 +422,9 @@ int main() {
                           l2w.string() + "\" --l2-directions \"" +
                           l2d.string() + "\"") == 0);
         const Fixture vfx = readFixture(v5.string());
-        CHECK(vfx.hasL2Basis && vfx.l2Basis.particles == 3 &&
-              vfx.l2Basis.dim == 2 && vfx.l2Basis.shapes == 2 &&
-              allSpd(vfx.l2Basis));
+        CHECK(vfx.schemaVersion == 5 && vfx.hasL2Basis &&
+              vfx.l2Basis.particles == 3 && vfx.l2Basis.dim == 2 &&
+              vfx.l2Basis.shapes == 2 && allSpd(vfx.l2Basis));
         CHECK(vfx.basisHash == fixtureBasisHash(vfx.basis, &vfx.l2Basis));
         CHECK(vfx.basisHash != fixtureBasisHash(vfx.basis));
         // R62b: tampered basis_hash is rejected on read.
@@ -524,9 +524,9 @@ int main() {
                           l1w.string() + "\" --l1-directions \"" +
                           l1d.string() + "\"") == 0);
         const Fixture vfx = readFixture(v6.string());
-        CHECK(vfx.hasL1Basis && !vfx.hasL2Basis && vfx.l1Basis.particles == 3 &&
-              vfx.l1Basis.dim == 2 && vfx.l1Basis.shapes == 2 &&
-              allSpd(vfx.l1Basis));
+        CHECK(vfx.schemaVersion == 6 && vfx.hasL1Basis && !vfx.hasL2Basis &&
+              vfx.l1Basis.particles == 3 && vfx.l1Basis.dim == 2 &&
+              vfx.l1Basis.shapes == 2 && allSpd(vfx.l1Basis));
         CHECK(vfx.basisHash ==
               fixtureBasisHash(vfx.basis, nullptr, &vfx.l1Basis));
         CHECK(vfx.basisHash != fixtureBasisHash(vfx.basis));
@@ -586,7 +586,7 @@ int main() {
                           "\" --l1-widths \"" + l1w.string() +
                           "\" --l1-directions \"" + l1d.string() + "\"") == 0);
         const Fixture bfx = readFixture(v6both.string());
-        CHECK(bfx.hasL2Basis && bfx.hasL1Basis);
+        CHECK(bfx.schemaVersion == 6 && bfx.hasL2Basis && bfx.hasL1Basis);
         CHECK(bfx.basisHash ==
               fixtureBasisHash(bfx.basis, &bfx.l2Basis, &bfx.l1Basis));
         CHECK(bfx.basisHash != fixtureBasisHash(bfx.basis, &bfx.l2Basis));

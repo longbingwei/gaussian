@@ -486,6 +486,7 @@ struct FixtureSpec {
   const Basis *l2Basis{nullptr};
   const Basis *l1Basis{nullptr};
   const Basis *alphaBasis{nullptr};
+  bool writeV6{false};
   std::string generator;
   std::string generatorFamily;
   uint64_t generatorSeed{0};
@@ -972,9 +973,10 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
   std::ofstream out(outPath, std::ios::binary);
   if (!out)
     throw std::runtime_error("cannot write " + outPath);
-  out << (spec.l1Basis ? "# fewbody-cg basis fixture v6\n"
-                       : (spec.l2Basis ? "# fewbody-cg basis fixture v5\n"
-                                       : "# fewbody-cg basis fixture v4\n"))
+  out << ((spec.l1Basis || spec.writeV6)
+              ? "# fewbody-cg basis fixture v6\n"
+              : (spec.l2Basis ? "# fewbody-cg basis fixture v5\n"
+                              : "# fewbody-cg basis fixture v4\n"))
       << "# gausscode " << codeVersion() << " commit " << codeCommit() << "\n";
   for (const std::string &comment : spec.comments)
     out << comment << "\n";
@@ -1593,6 +1595,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.l2Basis =
       stageB ? &res.l2Basis : (fx.hasL2Basis ? &fx.l2Basis : nullptr);
   spec.l1Basis = fx.hasL1Basis ? &fx.l1Basis : nullptr;
+  spec.writeV6 = fx.schemaVersion >= 6;
   spec.alphaBasis = fx.hasAlphaBasis ? &fx.alphaBasis : nullptr;
   spec.generator = "native-svm-v1";
   spec.generatorFamily = outFamily;
@@ -1645,6 +1648,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
              << formatDouble(res.finalDWaveProbability)
              << " reference_blocks=" << res.referenceBlocks;
     record << " l1_shapes=" << (fx.hasL1Basis ? fx.l1Basis.shapes : 0);
+  } else if (fx.hasL1Basis) {
+    record << " l1_shapes=" << fx.l1Basis.shapes;
   }
   if (svmNN) {
     record << " h0=nn_table nn_table_sha256="

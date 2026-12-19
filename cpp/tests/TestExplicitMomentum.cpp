@@ -1049,6 +1049,24 @@ int main() {
         2, lin, spS0, linK, spS0, table, {tS0}, 0);
     CHECK(zeroLin.size() == 1);
     CHECK(maxAbs(zeroLin) < 1e-14);
+    // Spin-isospin spaces must match the particle count.
+    const SpinIsospinSpace spMismatch = spinIsospinSpace(3, 1, 1);
+    bool threwSpace = false;
+    try {
+      (void)explicitPairWavePrimitiveQuadratic(2, bra, spMismatch, ket,
+                                               spMismatch, table, {term}, 0);
+    } catch (const std::invalid_argument &) {
+      threwSpace = true;
+    }
+    CHECK(threwSpace);
+    threwSpace = false;
+    try {
+      (void)explicitPairWavePrimitiveLinearLinear(2, lin, spMismatch, linK,
+                                                  spMismatch, table, {tP}, 0);
+    } catch (const std::invalid_argument &) {
+      threwSpace = true;
+    }
+    CHECK(threwSpace);
   }
 
   // 2c. Stage C L=1 diagonal table H0 operator: zero for A=2 (pure pair

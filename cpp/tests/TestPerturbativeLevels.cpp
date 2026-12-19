@@ -699,6 +699,9 @@ int main() {
     // with unequal S-wave strengths; NLO/N2LO derivative contacts including
     // S-D tensor blocks.
     NNTable loT = separableTable(tgrid, -8.0, 1.5);
+    // separableTable's scalar[0] mirrors the named S-wave blocks; clear it
+    // here so this fixture tests the named table-driven blocks only.
+    loT.scalar.clear();
     for (double &v : loT.s3s1)
       v *= 0.8;
     // Match the contact tables' present-block schema so the incremental
@@ -1163,6 +1166,7 @@ int main() {
       return t;
     };
     NNTable loZero = separableTable(tgrid, -8.0, 1.5);
+    loZero.scalar.clear();
     for (double &v : loZero.s3s1)
       v *= 0.8;
     {
@@ -1611,6 +1615,61 @@ int main() {
       CHECK(std::isfinite(lvSB.e2Iter) && std::isfinite(lvSB.e2));
       std::printf("  Stage C Stage B pair-wave sources: E2Iter %.9f MeV\n",
                   lvSB.e2Iter);
+    }
+
+    // T6d: nonzero LO generic Stage C blocks are consumed as W1 sources in
+    // both Stage A and Stage B (coverage/consumption truthfulness, R66).
+    {
+      const int np = (int)tgrid.p.size();
+      const size_t nn = (size_t)np * np;
+      std::vector<double> loP30(nn, 0.0), loP11(nn, 0.0), loS0(nn, 0.0);
+      for (int a = 0; a < np; ++a)
+        for (int b = 0; b < np; ++b) {
+          const double pp = tgrid.p[a], p = tgrid.p[b];
+          const double env =
+              std::exp(-0.25 * (pp * pp + p * p)) * (1.0 + 0.07 * pp * p);
+          loP30[(size_t)a * np + b] = -0.22 * env;
+          loP11[(size_t)a * np + b] = -0.18 * env;
+          loS0[(size_t)a * np + b] = -0.12 * env;
+        }
+      NNTable loL = loZero;
+      loL.p30 = loP30;
+      loL.pw.push_back(PWBlock{1, 1, 0, 1, 0, loP11});
+      loL.scalar.assign(1, loS0);
+      const TablePotentialSet loSetL = makeSet(loL, nloBase, n2loBase);
+      const PerturbativeSectorSpec specL =
+          makeSpec(3, tri0, tri2, 1, 1, loSetL);
+      const PerturbativeSectorSpec specB =
+          makeSpec(3, tri0, tri2, 1, 1, zeroSet);
+      const PerturbativeLevel lvL =
+          solvePerturbativeSystem(buildPerturbativeSystem(specL));
+      const PerturbativeLevel lvB =
+          solvePerturbativeSystem(buildPerturbativeSystem(specB));
+      for (const char *want :
+           {"nn-lo:3P0", "nn-lo:pw:1,1,0,1,0", "nn-lo:scalar:0"}) {
+        bool saw = false;
+        for (const std::string &name : lvL.sourceNames)
+          if (name == want)
+            saw = true;
+        CHECK(saw);
+      }
+      CHECK(std::fabs(lvL.e2Iter - lvB.e2Iter) > 1e-8);
+      PerturbativeSectorSpec sbL = specL;
+      sbL.iterateTensor = true;
+      const PerturbativeSystem sysL = buildPerturbativeSystem(sbL);
+      const PerturbativeLevel lvSBL = solvePerturbativeSystem(sysL);
+      for (const char *want :
+           {"nn-lo:3P0", "nn-lo:pw:1,1,0,1,0", "nn-lo:scalar:0"}) {
+        bool saw = false;
+        for (const std::string &name : lvSBL.sourceNames)
+          if (name == want)
+            saw = true;
+        CHECK(saw);
+      }
+      CHECK(std::isfinite(lvSBL.e2Iter) && std::isfinite(lvSBL.e2));
+      std::printf("  Stage C LO generic sources: StageA E2Iter %.9f -> "
+                  "%.9f, StageB E2Iter %.9f MeV\n",
+                  lvB.e2Iter, lvL.e2Iter, lvSBL.e2Iter);
     }
   }
 

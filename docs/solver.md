@@ -1476,10 +1476,7 @@ ordering data model (O33):
   (1D2 `pw:2,2,0,2,1`; 3D2 `pw:2,2,1,2,0`; 3D3 `pw:2,2,1,3,0`) in table
   coverage and appends them as Stage A W1 response sources using the
   shared L=2 response channels; W2 D-wave blocks are deferred by rank
-  selection. Stage B rejects these pair-wave terms for now. Remaining
-  Stage C scope remaining after R64c/R64d/R64e: Stage B response for
-  pair-wave terms, fixture v6/response SVM and note requirements.
-
+  selection.
 - R64f lifts the Stage B rejection of pair-wave terms: W1/W2
   `pairWaveTerms` are projected onto the `J_ref` coupled L=2 block with
   `coupledPairWaveCrossRetained` (using the same product-channel
@@ -1487,6 +1484,13 @@ ordering data model (O33):
   added as dense symmetric L=0<->L=2 cross blocks. `w2DeferredTerms`
   stays zero and `TestPerturbativeLevels` T6c checks Stage B P/F/scalar
   pair-wave sources.
+- R66 makes LO generic Stage C blocks (3P0, generic `pw:` and
+  `scalar:<l>`) consistent across Stage A and Stage B: they are appended
+  to W1 in both paths (Stage B keeps only the named LO SD/DS/D3D1 tensor
+  in H0), so coverage and actual consumption agree. The new pair-wave
+  kernels now reject mismatched spin-isospin spaces, and fixture v6 L=1
+  storage/reporting is documented as storage-only (response driving is
+  tracked in O42).
 
 ### Perturbative CLI, CSV and run record (P6c-3)
 

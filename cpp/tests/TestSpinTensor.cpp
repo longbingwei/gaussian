@@ -529,26 +529,41 @@ int main() {
       for (int t = 0; t < 2; ++t) {
         for (int k = 0; k < cs[0] * (cs[0] - 1) / 2; ++k) {
           for (int s = 0; s < 2; ++s) {
-            std::vector<double> sum((size_t)dim * dim, 0.0);
+            std::vector<double> sumDiag((size_t)dim * dim, 0.0);
+            std::vector<double> sumAll((size_t)dim * dim, 0.0);
             const int nm = s == 1 ? 3 : 1;
-            for (int ms = 0; ms < nm; ++ms) {
-              const auto tr = sp.pairSpinTransition(k, s, t, ms, ms);
-              const auto trX =
-                  spinIsospinPairSpinTransition(sp, sp, k, s, t, ms, ms);
-              CHECK(tr.size() == (size_t)dim * dim &&
-                    trX.size() == (size_t)dim * dim);
-              for (size_t z = 0; z < tr.size(); ++z) {
-                sum[z] += tr[z];
-                worst = std::max(worst, std::fabs(tr[z] - trX[z]));
+            for (int mp = 0; mp < nm; ++mp)
+              for (int ms = 0; ms < nm; ++ms) {
+                const auto tr = sp.pairSpinTransition(k, s, t, mp, ms);
+                const auto trX =
+                    spinIsospinPairSpinTransition(sp, sp, k, s, t, mp, ms);
+                CHECK(tr.size() == (size_t)dim * dim &&
+                      trX.size() == (size_t)dim * dim);
+                for (size_t z = 0; z < tr.size(); ++z) {
+                  sumAll[z] += tr[z];
+                  if (mp == ms)
+                    sumDiag[z] += tr[z];
+                  worst = std::max(worst, std::fabs(tr[z] - trX[z]));
+                }
               }
-            }
             const auto proj = sp.pairProjector(k, s, t);
-            for (size_t z = 0; z < proj.size(); ++z)
-              worst = std::max(worst, std::fabs(sum[z] - proj[z]));
+            for (size_t z = 0; z < proj.size(); ++z) {
+              worst = std::max(worst, std::fabs(sumDiag[z] - proj[z]));
+              worst = std::max(worst, std::fabs(sumAll[z] - proj[z]));
+            }
           }
         }
       }
     }
+    // Cross-space off-diagonal transition: |S=1,M_S=1><S=1,M_S=0| on A=2
+    // with t=0 is the matrix element 1 between the two one-dimensional
+    // spin magnetic sectors.
+    const SpinIsospinSpace hi2 = spinIsospinSpace(2, 2, 0, 2, 0);
+    const SpinIsospinSpace mid2 = spinIsospinSpace(2, 2, 0, 0, 0);
+    const auto crossTr =
+        spinIsospinPairSpinTransition(hi2, mid2, 0, 1, 0, 0, 1);
+    CHECK(crossTr.size() == 1);
+    CHECK_CLOSE(crossTr[0], 1.0, 1e-14);
     std::printf("  pair spin transition projector sum: max diff %.2e\n", worst);
     CHECK(worst < 1e-12);
   }

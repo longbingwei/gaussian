@@ -127,7 +127,9 @@ ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
 // P6d-2 (R58): table-driven H0. Adds the designated LO (order 0) table's
 // S-wave pair operator on the physical widths B/R^2 (R = force.rangeFm) to
 // the spin-local H0: orbitalL = 0 uses momentumExplicitPairOperator with
-// the 1S0 (s=0,t=1) and 3S1 (s=1,t=0) blocks; orbitalL = 2 uses
+// the 1S0 (s=0,t=1) and 3S1 (s=1,t=0) blocks; orbitalL = 1 uses
+// momentumExplicitLinearPairOperator (l = 0 S-wave blocks) on the linear
+// global-vector primitives; orbitalL = 2 uses
 // momentumExplicitQuadraticPairOperator (l = 0 S-wave blocks) on the
 // quadratic global-vector primitives. `tables` supplies the designated
 // table set; its w1/w2 pieces are not used here. force must be the

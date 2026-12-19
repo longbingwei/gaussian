@@ -131,6 +131,9 @@ Fixture readFixture(const std::string &path) {
   const bool schemaV5 = (line == kHeaderV5 || line == kHeaderV6);
   const bool schemaV6 = (line == kHeaderV6);
   Fixture fx;
+  fx.schemaVersion =
+      line == kHeaderV6 ? 6
+                        : (line == kHeaderV5 ? 5 : (line == kHeaderV4 ? 4 : 3));
   // Presence flags distinguish missing mandatory sections from empty values.
   bool haveWidths = false, haveDirections = false;
   bool haveForce = false, haveKernelForce = false, haveSystem = false;

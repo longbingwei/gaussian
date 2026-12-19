@@ -925,6 +925,10 @@ std::vector<double> explicitPairWavePrimitiveLinearLinear(
       ketBasis.dim != d)
     throw std::invalid_argument(
         "explicitPairWaveLinear: basis dimensions do not match");
+  if (braSpace.particles != A || ketSpace.particles != A ||
+      braSpace.wordCount != ketSpace.wordCount)
+    throw std::invalid_argument(
+        "explicitPairWaveLinear: spin-isospin spaces do not match");
   const int nB = braBasis.shapes, nK = ketBasis.shapes;
   if (nB < 1 || nK < 1 || (int)braBasis.widths.size() != nB * d * d ||
       (int)ketBasis.widths.size() != nK * d * d ||
@@ -1204,6 +1208,10 @@ std::vector<double> explicitPairWavePrimitiveQuadratic(
       ketBasis.dim != d)
     throw std::invalid_argument(
         "explicitPairWave: basis dimensions do not match");
+  if (braSpace.particles != A || ketSpace.particles != A ||
+      braSpace.wordCount != ketSpace.wordCount)
+    throw std::invalid_argument(
+        "explicitPairWave: spin-isospin spaces do not match");
   const int nB = braBasis.shapes, nK = ketBasis.shapes;
   if (nB < 1 || nK < 1 || (int)braBasis.widths.size() != nB * d * d ||
       (int)ketBasis.widths.size() != nK * d * d ||

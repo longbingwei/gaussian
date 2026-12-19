@@ -73,10 +73,11 @@ struct PerturbativeSectorSpec {
 // W1 sources and the direct W2 expectation (<0|W2|0>). In Stage A W2
 // tensor terms have no second-order direct piece (they couple the
 // reference to L=2 states only) and enter at third order; they are
-// validated and counted in w2DeferredTerms instead of adding blocks. In
-// Stage B (iterateTensor) W1/W2 act on all reference-block pairs through
-// the dense source path, w2DeferredTerms is 0 and tensorMode is
-// "iterated".
+// validated and counted in w2DeferredTerms (counting expanded tensor and
+// pair-wave terms, so one scalar:<l> group contributes several terms)
+// instead of adding blocks. In Stage B (iterateTensor) W1/W2 act on all
+// reference-block pairs through the dense source path, w2DeferredTerms is
+// 0 and tensorMode is "iterated".
 struct PerturbativeSystem {
   int particles{0};
   int twoS{0};
