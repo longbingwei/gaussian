@@ -295,6 +295,76 @@ int main() {
     CHECK(line.find(" status=") != std::string::npos);
     CHECK(line.find(" final_energy=") != std::string::npos);
     CHECK(fs::exists(ckFile));
+    // P8 audit R51a-1: the svm output fixture carries the input's terms,
+    // channel and display force, and re-solving it reproduces final_energy.
+    {
+      auto readText = [](const fs::path &path) {
+        std::ifstream in(path);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        return ss.str();
+      };
+      std::string text = readText(initFile);
+      auto replaceOnce = [&](const std::string &from, const std::string &to) {
+        const size_t at = text.find(from);
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos)
+          text.replace(at, from.size(), to);
+      };
+      replaceOnce("channel 0", "channel 3S1");
+      replaceOnce("force separable 1.77479439 -16.95832788 0.0",
+                  "force spin-local 2.06472 -38.814608 -5.013184");
+      replaceOnce("expected 0", "term 3 2.0 -1.0\nexpected 0");
+      const fs::path fidInit = dir / "fid_init.txt";
+      const fs::path fidOut = dir / "fid_out.txt";
+      const fs::path fidRec = dir / "fid.record";
+      {
+        std::ofstream out(fidInit);
+        out << text;
+      }
+      const std::string fidCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          fidInit.string() + "\" --out \"" + fidOut.string() +
+          "\" --shapes 12 --batch 3 --seed 513 --record \"" + fidRec.string() +
+          "\" > /dev/null 2>&1";
+      CHECK(std::system(fidCmd.c_str()) == 0);
+      const Fixture fo = readFixture(fidOut.string());
+      CHECK(fo.channel == "3S1" && fo.force.kind == "spin-local" &&
+            fo.kernelForce.kind == "separable" && fo.terms.size() == 1 &&
+            fo.terms[0].bodyRank == 3 && fo.terms[0].kappa == 2.0 &&
+            fo.terms[0].strengthMev == -1.0 && fo.hasGeneratorSeed &&
+            fo.generatorSeed == 513);
+      Interaction withTerm = sep;
+      withTerm.terms = fo.terms;
+      const double eTerm = directEnergy(3, withTerm, fo.basis, pc);
+      std::ifstream frec(fidRec);
+      std::string fline;
+      std::getline(frec, fline);
+      const std::string key = " final_energy=";
+      const size_t at = fline.find(key);
+      CHECK(at != std::string::npos);
+      double reported = 0.0;
+      if (at != std::string::npos)
+        reported = std::stod(fline.substr(at + key.size()));
+      CHECK_CLOSE(eTerm, reported, 1e-8 * std::max(1.0, std::fabs(reported)));
+    }
+    // Seed 0 is a valid generator seed and is continued, not replaced by the
+    // default seed when svm is called without --seed.
+    {
+      const fs::path zeroInit = dir / "zero_init.txt";
+      const fs::path zeroOut = dir / "zero_out.txt";
+      const std::string zeroBasis =
+          std::string("\"") + GAUSSCODE_BINARY + "\" basis triton --out \"" +
+          zeroInit.string() + "\" --shapes 9 --seed 0 > /dev/null 2>&1";
+      CHECK(std::system(zeroBasis.c_str()) == 0);
+      const std::string zeroSvm =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          zeroInit.string() + "\" --out \"" + zeroOut.string() +
+          "\" --shapes 10 --batch 1 > /dev/null 2>&1";
+      CHECK(std::system(zeroSvm.c_str()) == 0);
+      const Fixture zf = readFixture(zeroOut.string());
+      CHECK(zf.hasGeneratorSeed && zf.generatorSeed == 0ULL);
+    }
     // Spin-local CLI path (explicit-sector SVM).
     const fs::path spinInit = dir / "spin_init.txt";
     const fs::path spinOut = dir / "spin_out.txt";

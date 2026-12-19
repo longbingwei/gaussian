@@ -1,3 +1,27 @@
+# 2026-12-19: Audit R44-R50 fixes, R51a-1 fixture fidelity and BasisGen parity
+
+- Native n-alpha CLI: legacy construction (clusterCore -> clusterBasis over
+  the relative width grid -> clusterPairSources over the pair-deformed grid
+  -> compactBasis(5)); n-alpha defaults (alpha 16, core 6, relative 8) and
+  --shapes = compact count; fixture channel `both`, a6 channel `0+ [42]`;
+  generated n-alpha/a6 fixtures now solve through the CLI (TestBasisGen).
+- clusterPairSources separable branch corrected to the legacy/derivation
+  form: mixed = S B n in the rank-one subtraction and S d - q (d.n) mixed
+  for the direction; legacy-pinned values for cluster products, both pair
+  source branches and the a6 deterministic shapes in TestBasisGen.
+- Shared FixtureSpec writer: the svm output keeps the input's force,
+  kernel_force, channel, term lines, diagonal_floor and perm_weights; the
+  input metadata (channel/force/terms) round-trips and the output solves
+  to the recorded final energy (TestSvm).
+- Fixture generator_seed is 64-bit with a presence flag (seed 0 honoured;
+  seeds >= 2^31 round-trip); svm continues seed 0 instead of defaulting.
+- --response-svm is rejected outside perturbative runs; basis --help lists
+  --alpha-shapes/--core-shapes/--relative-widths.
+- Tests: TestBasisGen (pinned legacy values, solved generated n-alpha/a6
+  fixtures, 64-bit/zero seeds), TestSvm (term/channel/force round trip,
+  seed-0 continuation).
+- Gates: build + TestBasisGen/TestSvm/TestCli pass, clang-format/diff.
+
 # 2026-12-19: P8c production-basis hand-off (R50)
 
 - New `cpp/tests/TestProductionBasis.cpp` (34th default test, ~0.4 s):

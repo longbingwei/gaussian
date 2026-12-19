@@ -190,11 +190,28 @@ int main() {
       for (int r = 0; r < 3; ++r)
         for (int c = 3; c < 4; ++c)
           CHECK(cluster.widths[(size_t)i * 16 + r * 4 + c] == 0.0);
+    // Legacy-pinned deterministic values: cluster_basis and both
+    // cluster_pair_sources branches (separable uses the spectator Schur
+    // complement S B n and the S d - q (d.n) (S B n) direction).
+    CHECK_CLOSE(cluster.widths[0 * 16 + 0], 0.514836310424, 1e-6);
+    CHECK_CLOSE(cluster.widths[1 * 16 + 15], 0.120576495273, 1e-6);
+    CHECK_CLOSE(cluster.widths[9 * 16 + 0], 0.616638635547, 1e-6);
+    CHECK_CLOSE(cluster.directions[0 * 4 + 3], -0.894427191, 1e-8);
     const Basis localSrc = clusterPairSources(alpha, hGrid, local, pc);
     const Basis sepSrc = clusterPairSources(alpha, hGrid, sep, pc);
     CHECK(localSrc.shapes == cluster.shapes &&
           sepSrc.shapes == cluster.shapes && allSpd(localSrc) &&
           allSpd(sepSrc));
+    CHECK_CLOSE(localSrc.widths[0 * 16 + 0], 0.749409120632, 1e-6);
+    CHECK_CLOSE(localSrc.widths[0 * 16 + 15], 0.634662623628, 1e-6);
+    CHECK_CLOSE(sepSrc.widths[0 * 16 + 0], 0.616450852881, 1e-6);
+    CHECK_CLOSE(sepSrc.widths[0 * 16 + 14], 0.15559721543, 1e-6);
+    CHECK_CLOSE(sepSrc.widths[5 * 16 + 15], 0.92716017814, 1e-6);
+    CHECK_CLOSE(sepSrc.widths[17 * 16 + 0], 0.97110237249, 1e-6);
+    CHECK_CLOSE(sepSrc.directions[0 * 4 + 3], -0.400922062397, 1e-6);
+    CHECK_CLOSE(sepSrc.directions[0 * 4 + 0], 0.422608960462, 1e-6);
+    CHECK_CLOSE(sepSrc.directions[5 * 4 + 3], -0.392188673512, 1e-6);
+    CHECK_CLOSE(sepSrc.directions[17 * 4 + 3], -0.444363721235, 1e-6);
     double maxShift = 0.0;
     for (size_t k = 0; k < localSrc.widths.size(); ++k)
       maxShift =
@@ -213,6 +230,14 @@ int main() {
     const Basis a6 = a6Basis(alpha, {1.0}, 1, 2, 1669, sep, pc);
     CHECK(a6.particles == 6 && a6.dim == 5 &&
           a6.shapes == 2 + alpha.shapes + 2 && allSpd(a6));
+    // a6Basis deterministic part against legacy a6_basis (same core/grid).
+    const Basis a6pin = a6Basis(alpha, {1.0}, 2, 0, 1669, sep, pc);
+    CHECK(a6pin.shapes == 2 + alpha.shapes * 4);
+    CHECK_CLOSE(a6pin.widths[0 * 25 + 18], 0.023825915466, 1e-7);
+    CHECK_CLOSE(a6pin.widths[1 * 25 + 24], 0.0245493744377, 1e-7);
+    CHECK_CLOSE(a6pin.widths[2 * 25 + 0], 0.514836310424, 1e-6);
+    CHECK_CLOSE(a6pin.widths[5 * 25 + 24], 1.35045674706, 1e-6);
+    CHECK_CLOSE(a6pin.widths[37 * 25 + 0], 1.26988354818, 1e-6);
     std::printf("  cluster/A=6 native families: cluster %d, pair-src %d, "
                 "core %d (trap %d), a6 %d shapes\n",
                 cluster.shapes, localSrc.shapes, core.shapes, coreTrap.shapes,
@@ -247,6 +272,19 @@ int main() {
         fixture.string() + "\" --csv \"" + csv.string() + "\" --record \"" +
         rec.string() + "\" > /dev/null 2>&1";
     CHECK(std::system(solveCmd.c_str()) == 0);
+    // 64-bit generator seeds round-trip (previously truncated to int).
+    {
+      const fs::path bigFixture = dir / "triton_bigseed.txt";
+      CHECK(runBasisCli("triton --out \"" + bigFixture.string() +
+                        "\" --shapes 9 --seed 4294967295") == 0);
+      const Fixture big = readFixture(bigFixture.string());
+      CHECK(big.hasGeneratorSeed && big.generatorSeed == 4294967295ULL);
+      const fs::path zeroFixture = dir / "triton_zeroseed.txt";
+      CHECK(runBasisCli("triton --out \"" + zeroFixture.string() +
+                        "\" --shapes 9 --seed 0") == 0);
+      const Fixture zero = readFixture(zeroFixture.string());
+      CHECK(zero.hasGeneratorSeed && zero.generatorSeed == 0ULL);
+    }
     const auto rows = readCsv(csv);
     CHECK(rows.size() == 2 && rows[0].size() == 16 && rows[1].size() == 16);
     const SolveResult directSolve =
@@ -278,18 +316,39 @@ int main() {
                       "\" --kind spin-local --family compact --shapes 2") != 0);
     const fs::path nalphaFixture = dir / "nalpha.txt";
     CHECK(runBasisCli("n-alpha --out \"" + nalphaFixture.string() +
-                      "\" --shapes 5 --alpha-shapes 4 --traps 1.0") == 0);
+                      "\" --shapes 5 --alpha-shapes 4 --core-shapes 4 "
+                      "--relative-widths 4 --traps 1.0") == 0);
     const Fixture nfx = readFixture(nalphaFixture.string());
     CHECK(nfx.system == "n-alpha" && nfx.particles == 5 && nfx.hasAlphaBasis &&
           nfx.basis.shapes >= 5 && nfx.alphaBasis.shapes >= 4 &&
-          allSpd(nfx.basis) && allSpd(nfx.alphaBasis));
+          nfx.channel == "both" && allSpd(nfx.basis) && allSpd(nfx.alphaBasis));
+    // Generated trapped fixtures solve through the normal CLI without extra
+    // channel flags (M1 regression).
+    const fs::path nalphaCsv = dir / "nalpha.csv";
+    const std::string nalphaSolve = std::string("\"") + GAUSSCODE_BINARY +
+                                    "\" n-alpha --basis \"" +
+                                    nalphaFixture.string() + "\" --csv \"" +
+                                    nalphaCsv.string() + "\" > /dev/null 2>&1";
+    CHECK(std::system(nalphaSolve.c_str()) == 0);
+    const auto nrows = readCsv(nalphaCsv);
+    CHECK(nrows.size() == 3 && nrows[1].size() == 16 && nrows[1][1] == "S" &&
+          nrows[2][1] == "P");
     const fs::path a6Fixture = dir / "a6.txt";
     CHECK(runBasisCli("a6 --out \"" + a6Fixture.string() +
                       "\" --shapes 2 --alpha-shapes 4 --core-shapes 2 "
                       "--relative-widths 1 --traps 1.0") == 0);
     const Fixture afx = readFixture(a6Fixture.string());
     CHECK(afx.system == "a6" && afx.particles == 6 && afx.hasAlphaBasis &&
-          afx.basis.shapes >= 2 && allSpd(afx.basis) && allSpd(afx.alphaBasis));
+          afx.channel == "0+ [42]" && afx.basis.shapes >= 2 &&
+          allSpd(afx.basis) && allSpd(afx.alphaBasis));
+    const fs::path a6Csv = dir / "a6.csv";
+    const std::string a6Solve = std::string("\"") + GAUSSCODE_BINARY +
+                                "\" a6 --basis \"" + a6Fixture.string() +
+                                "\" --csv \"" + a6Csv.string() +
+                                "\" > /dev/null 2>&1";
+    CHECK(std::system(a6Solve.c_str()) == 0);
+    const auto arows = readCsv(a6Csv);
+    CHECK(arows.size() == 2 && arows[1].size() == 16);
     fs::remove_all(dir);
     std::printf("  CLI basis fixture + solve/provenance checks passed\n");
   }

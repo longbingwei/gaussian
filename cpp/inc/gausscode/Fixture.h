@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_FIXTURE_H
 #define GAUSSCODE_FIXTURE_H
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -93,7 +94,8 @@ struct Fixture {
   std::vector<ForceTerm> terms; // many-body projector terms (P3)
   std::string generator;        // optional native basis generator id (v4)
   std::string generatorFamily;  // optional generator family name
-  int generatorSeed{0};         // optional generator seed
+  std::uint64_t generatorSeed{0};
+  bool hasGeneratorSeed{false}; // seed 0 is a valid generator seed
   int generatorRequested{0};    // optional requested shape count
   std::string basisHash;        // sha256 of widths then directions (LE doubles)
   Basis basis;

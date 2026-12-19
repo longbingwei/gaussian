@@ -539,12 +539,16 @@ Basis clusterPairSources(const Basis &alpha, const std::vector<double> &hGrid,
     } else {
       const std::vector<double> Bn = matVec(B, normal, 4);
       const double q = 1.0 / (dot(Bn, normal) + formWidth);
+      // Spectator part of B n: integrating the separable form factor leaves
+      // no pair/spectator cross terms, so the rank-one subtraction uses
+      // S B n (legacy cluster_pair_sources), not B n.
+      const std::vector<double> mixed = matVec(spectator, Bn, 4);
       const Mat SB = matMul(spectator, B, 4);
       Mat SBS = matMul(SB, spectator, 4);
       addScaled(SBS, alongPair, formWidth);
       for (int r = 0; r < 4; ++r)
         for (int c = 0; c < 4; ++c)
-          SBS[(size_t)r * 4 + c] -= q * Bn[(size_t)r] * Bn[(size_t)c];
+          SBS[(size_t)r * 4 + c] -= q * mixed[(size_t)r] * mixed[(size_t)c];
       B = std::move(SBS);
       std::vector<double> d(4);
       for (int k = 0; k < 4; ++k)
@@ -552,9 +556,11 @@ Basis clusterPairSources(const Basis &alpha, const std::vector<double> &hGrid,
       double dn = 0.0;
       for (int k = 0; k < 4; ++k)
         dn += d[(size_t)k] * normal[(size_t)k];
+      // Shifted direction: S d - q (d.n) (S B n).
+      const std::vector<double> Sd = matVec(spectator, d, 4);
       for (int k = 0; k < 4; ++k)
         base.directions[(size_t)i * 4 + k] =
-            d[(size_t)k] - q * dn * Bn[(size_t)k];
+            Sd[(size_t)k] - q * dn * mixed[(size_t)k];
     }
     if (!spd(B, 4))
       throw std::runtime_error("clusterPairSources generated non-SPD width");

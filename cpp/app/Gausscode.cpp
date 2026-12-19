@@ -425,30 +425,89 @@ std::string parseJob(const JobFile &job, Options &opt) {
 }
 
 // P8a-1: native basis generation to a fixture v4 file. Supports the A=2..4
-// compact SU(4) and spin-local trial families; cluster/A=5,6 generation is
-// added with the trapped-channel split. The output is readable by the normal
-// solver commands and records generator provenance in its fixture/run record.
-void writeBasisFixtureFile(const std::string &outPath,
-                           const std::string &system, int particles,
-                           const Interaction &force, const PhysConst &pc,
-                           double overlapTolerance,
-                           const std::vector<double> &traps, int levels,
-                           const Basis &basis, const std::string &generator,
-                           const std::string &family, uint64_t seed,
-                           int requested, const Basis *alphaBasis = nullptr,
-                           const std::string &sectorLine = "");
+// compact SU(4) and spin-local trial families and the trapped A=5,6 families
+// (n-alpha: cluster products + pair sources + compact; a6: clusterCore +
+// a6Basis). The output is readable by the normal solver commands and records
+// generator provenance in its fixture/run record.
+struct FixtureSpec {
+  std::string system;
+  int particles{0};
+  std::string channel{"0"};
+  std::string sectorLine;
+  Interaction force;       // display force ("force" line)
+  Interaction kernelForce; // assembly force ("kernel_force" line)
+  PhysConst physConst{};
+  double overlapTolerance{1e-8};
+  double diagonalFloor{0.0};
+  std::vector<double> traps;
+  int levels{1};
+  std::vector<double> permWeights;
+  std::vector<ForceTerm> terms;
+  Basis basis;
+  const Basis *alphaBasis{nullptr};
+  std::string generator;
+  std::string generatorFamily;
+  uint64_t generatorSeed{0};
+  int generatorRequested{0};
+  std::vector<std::string> comments;
+};
+void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec);
+
+// First `count` shapes of a basis (legacy core[:8] convention).
+Basis headBasis(const Basis &src, int count) {
+  Basis out;
+  out.particles = src.particles;
+  out.dim = src.dim;
+  const int d = src.dim;
+  const int n = std::min(count, src.shapes);
+  out.shapes = n;
+  out.widths.assign(src.widths.begin(), src.widths.begin() + (size_t)n * d * d);
+  out.directions.assign(src.directions.begin(),
+                        src.directions.begin() + (size_t)n * d);
+  return out;
+}
+
+// Geometric grid of count values between lo and hi (count == 1 gives lo,
+// matching numpy.geomspace used by the legacy n-alpha construction).
+std::vector<double> geomGrid(double lo, double hi, int count) {
+  std::vector<double> out((size_t)count);
+  if (count == 1) {
+    out[0] = lo;
+    return out;
+  }
+  for (int k = 0; k < count; ++k)
+    out[(size_t)k] = lo * std::pow(hi / lo, (double)k / (count - 1));
+  return out;
+}
+
+void parseSeedFlag(const std::string &token, uint64_t &seed, bool &hasSeed) {
+  size_t used = 0;
+  try {
+    seed = std::stoull(token, &used);
+  } catch (const std::exception &) {
+    throw std::runtime_error("--seed expects an unsigned integer");
+  }
+  if (used != token.size())
+    throw std::runtime_error("--seed expects an unsigned integer");
+  hasSeed = true;
+}
+
 int runBasisCommand(const std::vector<std::string> &args) {
   if (args.size() < 2)
-    throw std::runtime_error("usage: gausscode basis <deuteron|triton|alpha> "
-                             "--out FILE ...");
+    throw std::runtime_error(
+        "usage: gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
+        "--out FILE ...");
   if (args[1] == "--help" || args[1] == "-h") {
-    std::cout << "usage: gausscode basis <deuteron|triton|alpha> --out FILE\n"
-                 "       [--kind separable|local|spin-local] "
-                 "[--family compact|trial]\n"
-                 "       [--shapes N] [--seed N] [--range FM] "
-                 "[--strength MEV] [--spin-strength MEV]\n"
-                 "       [--traps MW ...] [--levels N] "
-                 "[--overlap-tolerance T]\n";
+    std::cout
+        << "usage: gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
+           "--out FILE\n"
+           "       [--kind separable|local|spin-local] "
+           "[--family compact|trial]\n"
+           "       [--shapes N] [--seed N] [--range FM] [--strength MEV] "
+           "[--spin-strength MEV]\n"
+           "       [--alpha-shapes N] [--core-shapes N] "
+           "[--relative-widths N]\n"
+           "       [--traps MW ...] [--levels N] [--overlap-tolerance T]\n";
     return 0;
   }
   const std::string system = args[1];
@@ -467,7 +526,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
   bool hasTraps = false;
   int levels = 1;
   double overlapTolerance = 1e-8;
-  int alphaShapes = 8, coreShapes = 4, relativeWidths = 2;
+  int alphaShapes = -1, coreShapes = -1, relativeWidths = -1;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
       throw std::runtime_error(opt + " needs a value");
@@ -504,16 +563,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
     } else if (a == "--relative-widths") {
       relativeWidths = parseInt(value(i, a), a);
     } else if (a == "--seed") {
-      const std::string token = value(i, a);
-      size_t used = 0;
-      try {
-        seed = std::stoull(token, &used);
-      } catch (const std::exception &) {
-        throw std::runtime_error("--seed expects an unsigned integer");
-      }
-      if (used != token.size())
-        throw std::runtime_error("--seed expects an unsigned integer");
-      hasSeed = true;
+      parseSeedFlag(value(i, a), seed, hasSeed);
     } else if (a == "--traps") {
       traps.clear();
       hasTraps = true;
@@ -556,6 +606,14 @@ int runBasisCommand(const std::vector<std::string> &args) {
         throw std::runtime_error("trapped basis requires positive --traps");
   if (shapes < 0)
     shapes = family == "trial" ? 40 : 9;
+  // Cluster defaults: n-alpha needs more relative widths to resolve the
+  // neutron-alpha wavefunction; a6 keeps the small trap/cluster defaults.
+  if (alphaShapes < 0)
+    alphaShapes = particles == 5 ? 16 : 8;
+  if (coreShapes < 0)
+    coreShapes = particles == 5 ? 6 : 4;
+  if (relativeWidths < 0)
+    relativeWidths = particles == 5 ? 8 : 2;
   if (shapes < 1 || alphaShapes < 1 || coreShapes < 1 ||
       coreShapes > alphaShapes || relativeWidths < 1)
     throw std::runtime_error("invalid shape counts for basis generation");
@@ -582,59 +640,101 @@ int runBasisCommand(const std::vector<std::string> &args) {
     alphaStore = compactBasis(4, alphaShapes, 817, force, pc);
     alphaPtr = &alphaStore;
     if (particles == 5) {
-      basis = compactBasis(5, shapes, seed, force, pc);
+      // Legacy n-alpha construction: alpha cluster products over a relative
+      // width grid, the pair-deformed source shapes, then compact A=5 shapes.
+      const Basis core = clusterCore(traps, force, alphaShapes, coreShapes,
+                                     overlapTolerance, false, pc);
+      const double minTrap = *std::min_element(traps.begin(), traps.end());
+      const double maxTrap = *std::max_element(traps.begin(), traps.end());
+      const Basis relative =
+          clusterBasis(core,
+                       geomGrid(std::min(0.005, minTrap / 5.0),
+                                std::max(60.0, 2.0 * maxTrap), relativeWidths),
+                       pc);
+      const std::vector<double> deformedGrid = {0.1, 0.35, 0.9,  1.8, 3.5,
+                                                7.0, 14.0, 26.0, 48.0};
+      const Basis deformed =
+          clusterPairSources(headBasis(core, 8), deformedGrid, force, pc);
+      const Basis compact = compactBasis(5, shapes, seed, force, pc);
+      basis = concatBasis(concatBasis(relative, deformed), compact);
     } else {
       const Basis core = clusterCore(traps, force, alphaShapes, coreShapes,
                                      overlapTolerance, false, pc);
       basis = a6Basis(core, traps, relativeWidths, shapes, seed, force, pc);
     }
   }
-  writeBasisFixtureFile(outPath, system, particles, force, pc, overlapTolerance,
-                        traps, levels, basis, "native-basisgen-v1", family,
-                        seed, shapes, alphaPtr);
+  FixtureSpec spec;
+  spec.system = system;
+  spec.particles = particles;
+  spec.channel = particles == 5 ? "both" : (particles == 6 ? "0+ [42]" : "0");
+  spec.force = force;
+  spec.kernelForce = force;
+  spec.physConst = pc;
+  spec.overlapTolerance = overlapTolerance;
+  spec.traps = traps;
+  spec.levels = levels;
+  spec.basis = basis;
+  spec.alphaBasis = alphaPtr;
+  spec.generator = "native-basisgen-v1";
+  spec.generatorFamily = family;
+  spec.generatorSeed = seed;
+  spec.generatorRequested = shapes;
+  writeFixtureFile(outPath, spec);
   std::cout << "wrote " << outPath << " (" << basis.shapes << " shapes)\n";
   return 0;
 }
 
-// Write a schema-v4 fixture for a native generated/SVM basis.
-void writeBasisFixtureFile(
-    const std::string &outPath, const std::string &system, int particles,
-    const Interaction &force, const PhysConst &pc, double overlapTolerance,
-    const std::vector<double> &traps, int levels, const Basis &basis,
-    const std::string &generator, const std::string &family, uint64_t seed,
-    int requested, const Basis *alphaBasis, const std::string &sectorLine) {
+// Write a schema-v4 fixture from a FixtureSpec (shared by basis, import and
+// svm so force/channel/terms/floor provenance is carried faithfully).
+void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
   std::ofstream out(outPath, std::ios::binary);
   if (!out)
     throw std::runtime_error("cannot write " + outPath);
-  out << "# fewbody-cg basis fixture v4\n"
-      << "system " << system << "\n"
-      << "A " << particles << "\n"
-      << "channel 0\n";
-  if (!sectorLine.empty())
-    out << "sector " << sectorLine << "\n";
-  out << "force " << force.kind << " " << formatDouble(force.rangeFm) << " "
-      << formatDouble(force.strengthMev) << " " << formatDouble(force.spinMev)
-      << "\n"
-      << "kernel_force " << force.kind << " " << formatDouble(force.rangeFm)
-      << " " << formatDouble(force.strengthMev) << " "
-      << formatDouble(force.spinMev) << "\n"
-      << "physconst hbarC=" << formatDouble(pc.hbarC)
+  out << "# fewbody-cg basis fixture v4\n";
+  for (const std::string &comment : spec.comments)
+    out << comment << "\n";
+  out << "system " << spec.system << "\n"
+      << "A " << spec.particles << "\n"
+      << "channel " << spec.channel << "\n";
+  if (!spec.sectorLine.empty())
+    out << "sector " << spec.sectorLine << "\n";
+  auto writeForce = [&](const char *key, const Interaction &f) {
+    out << key << " " << f.kind << " " << formatDouble(f.rangeFm) << " "
+        << formatDouble(f.strengthMev) << " " << formatDouble(f.spinMev)
+        << "\n";
+  };
+  writeForce("force", spec.force);
+  writeForce("kernel_force", spec.kernelForce);
+  for (const ForceTerm &t : spec.terms)
+    out << "term " << t.bodyRank << " " << formatDouble(t.kappa) << " "
+        << formatDouble(t.strengthMev) << " " << t.order << "\n";
+  const PhysConst &pc = spec.physConst;
+  out << "physconst hbarC=" << formatDouble(pc.hbarC)
       << " mN=" << formatDouble(pc.massN) << " mpi=" << formatDouble(pc.massPi)
       << " gA=" << formatDouble(pc.gA) << " fpi=" << formatDouble(pc.fpi)
       << " massP=" << formatDouble(pc.massP)
       << " r_proton=" << formatDouble(pc.protonChargeRadiusFm)
       << " r2_neutron=" << formatDouble(pc.neutronChargeRadiusSqFm2) << "\n"
-      << "overlap_tolerance " << formatDouble(overlapTolerance) << "\n"
-      << "diagonal_floor 0.0\n"
+      << "overlap_tolerance " << formatDouble(spec.overlapTolerance) << "\n"
+      << "diagonal_floor " << formatDouble(spec.diagonalFloor) << "\n"
       << "traps";
-  for (double t : traps)
+  for (double t : spec.traps)
     out << " " << formatDouble(t);
-  out << "\nlevels " << levels << "\nshapes " << basis.shapes << "\n"
-      << "generator " << generator << "\n"
-      << "generator_family " << family << "\n"
-      << "generator_seed " << seed << "\n"
-      << "generator_requested " << requested << "\n"
-      << "widths\n";
+  out << "\nlevels " << spec.levels << "\nshapes " << spec.basis.shapes << "\n";
+  if (!spec.permWeights.empty()) {
+    out << "perm_weights";
+    for (double w : spec.permWeights)
+      out << " " << formatDouble(w);
+    out << "\n";
+  }
+  if (!spec.generator.empty()) {
+    out << "generator " << spec.generator << "\n"
+        << "generator_family " << spec.generatorFamily << "\n"
+        << "generator_seed " << spec.generatorSeed << "\n"
+        << "generator_requested " << spec.generatorRequested << "\n";
+  }
+  out << "widths\n";
+  const Basis &basis = spec.basis;
   const int d = basis.dim;
   for (int i = 0; i < basis.shapes; ++i) {
     for (int k = 0; k < d * d; ++k) {
@@ -653,23 +753,24 @@ void writeBasisFixtureFile(
     }
     out << "\n";
   }
-  if (alphaBasis) {
-    out << "alpha_shapes " << alphaBasis->shapes << "\nalpha_widths\n";
-    const int ad = alphaBasis->dim;
-    for (int i = 0; i < alphaBasis->shapes; ++i) {
+  if (spec.alphaBasis) {
+    const Basis &alpha = *spec.alphaBasis;
+    out << "alpha_shapes " << alpha.shapes << "\nalpha_widths\n";
+    const int ad = alpha.dim;
+    for (int i = 0; i < alpha.shapes; ++i) {
       for (int k = 0; k < ad * ad; ++k) {
         if (k)
           out << ' ';
-        out << formatDouble(alphaBasis->widths[(size_t)i * ad * ad + k]);
+        out << formatDouble(alpha.widths[(size_t)i * ad * ad + k]);
       }
       out << "\n";
     }
     out << "alpha_directions\n";
-    for (int i = 0; i < alphaBasis->shapes; ++i) {
+    for (int i = 0; i < alpha.shapes; ++i) {
       for (int k = 0; k < ad; ++k) {
         if (k)
           out << ' ';
-        out << formatDouble(alphaBasis->directions[(size_t)i * ad + k]);
+        out << formatDouble(alpha.directions[(size_t)i * ad + k]);
       }
       out << "\n";
     }
@@ -730,16 +831,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     else if (a == "--tolerance")
       tolerance = parseDouble(value(i, a), a);
     else if (a == "--seed") {
-      const std::string token = value(i, a);
-      size_t used = 0;
-      try {
-        seed = std::stoull(token, &used);
-      } catch (const std::exception &) {
-        throw std::runtime_error("--seed expects an unsigned integer");
-      }
-      if (used != token.size())
-        throw std::runtime_error("--seed expects an unsigned integer");
-      hasSeed = true;
+      parseSeedFlag(value(i, a), seed, hasSeed);
     } else {
       throw std::runtime_error("unrecognized svm option '" + a + "'");
     }
@@ -784,8 +876,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
   }
   const std::string family = spinLocal ? "trial" : "compact";
   if (!hasSeed)
-    seed = fx.generatorSeed
-               ? (uint64_t)fx.generatorSeed
+    seed = fx.hasGeneratorSeed
+               ? fx.generatorSeed
                : (particles == 2 ? 233 : (particles == 3 ? 513 : 817));
   if (shapes < 0)
     shapes = initial.shapes + 4 * batchSize;
@@ -837,10 +929,26 @@ int runSvmCommand(const std::vector<std::string> &args) {
       spinLocal ? explicitReferenceSvm(particles, force, initial, generator,
                                        sector.twoS, sector.twoT, opt)
                 : referenceSvm(particles, force, initial, generator, opt);
-  writeBasisFixtureFile(outPath, system, particles, force, pc,
-                        fx.overlapTolerance, fx.traps, fx.levels, res.basis,
-                        "native-svm-v1", family, seed, shapes, nullptr,
-                        sectorLine);
+  FixtureSpec spec;
+  spec.system = system;
+  spec.particles = particles;
+  spec.channel = fx.channel;
+  spec.sectorLine = sectorLine;
+  spec.force = fx.force;
+  spec.kernelForce = fx.kernelForce;
+  spec.physConst = pc;
+  spec.overlapTolerance = fx.overlapTolerance;
+  spec.diagonalFloor = fx.diagonalFloor;
+  spec.traps = fx.traps;
+  spec.levels = fx.levels;
+  spec.permWeights = fx.permWeights;
+  spec.terms = fx.terms;
+  spec.basis = res.basis;
+  spec.generator = "native-svm-v1";
+  spec.generatorFamily = family;
+  spec.generatorSeed = seed;
+  spec.generatorRequested = shapes;
+  writeFixtureFile(outPath, spec);
   std::ostringstream record;
   record << "record: mode=svm basis_sha256=" << sha256File(basisPath)
          << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash)
@@ -967,6 +1075,10 @@ int main(int argc, char **argv) {
     if (perturbative && command != "triton" && command != "alpha")
       throw std::invalid_argument(
           "perturbative runs support triton and alpha only (--inventory)");
+    if (opt.responseSvm && !perturbative)
+      throw std::invalid_argument(
+          "--response-svm is only supported with --inventory "
+          "(perturbative runs)");
     // Build the assembly force: fixture terms followed by --term/job terms
     // (all validated earlier); attach the optional momentum-space NN table.
     Interaction solveForce = fx.kernelForce;

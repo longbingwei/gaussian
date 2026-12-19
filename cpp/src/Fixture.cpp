@@ -73,6 +73,20 @@ int toInt(const std::string &s) {
   return v;
 }
 
+// Strict unsigned parser for 64-bit generator seeds.
+std::uint64_t toUint64(const std::string &s) {
+  size_t used = 0;
+  unsigned long long v = 0;
+  try {
+    v = std::stoull(s, &used);
+  } catch (const std::exception &) {
+    throw std::runtime_error("bad unsigned integer in fixture: " + s);
+  }
+  if (used != s.size())
+    throw std::runtime_error("bad unsigned integer in fixture: " + s);
+  return static_cast<std::uint64_t>(v);
+}
+
 // Parse "force/kernel_force <kind> <range_fm> <strength_mev> <spin_mev>";
 // makeInteraction applies all three values and validates the kind contract.
 Interaction readForce(const std::vector<std::string> &t) {
@@ -205,7 +219,8 @@ Fixture readFixture(const std::string &path) {
     } else if (key == "generator_family") {
       fx.generatorFamily = t.at(1);
     } else if (key == "generator_seed") {
-      fx.generatorSeed = toInt(t.at(1));
+      fx.generatorSeed = toUint64(t.at(1));
+      fx.hasGeneratorSeed = true;
     } else if (key == "generator_requested") {
       fx.generatorRequested = toInt(t.at(1));
     } else if (key == "basis_hash") {
