@@ -305,7 +305,13 @@ CTest targets:
   (5/10/20/unlimited kets:
   -0.461647408/-0.747795424/-1.025656899/-1.132973563 MeV vs full
   -1.132973563, errors 6.71e-1/3.85e-1/1.07e-1/2.22e-16; the unlimited
-  run reports Converged). Small-basis
+  run reports Converged). Trapped-channel reference rows (R52, shapes/rank/E
+  in MeV): n-alpha S fixed 36/17 -25.850709, fixed@SVM 15/9 -25.720557, SVM
+  15/14 -25.851635; n-alpha P fixed 36/21 -27.409696, fixed@SVM 23/15
+  -27.070967, SVM 23/18 -27.409004; a6 [42] fixed 18/18 -28.209400,
+  fixed@SVM 14/14 -20.860148, SVM 14/14 -27.351975 (single-batch pool,
+  4-shape budget); CLI `svm` round-trips generated n-alpha (channel P,
+  alpha block kept) and a6 fixtures. Small-basis
   reproducibility/convergence gates, not fitted production tables; see the
   P8c table in `solver.md`.
 - `TestResponseSvm` — P8b-1/P8b-2 response-state SVM: 87 orthonormal
@@ -610,10 +616,13 @@ replay (`examples/*.csv`).
 | triton SU(4) separable | 21/15/-8.173627091 | 20/14/-8.173552834 | 20/15/-8.173627316 |
 | alpha SU(4) separable | 11/7/-28.715418391 | 11/7/-28.715418391 | 11/7/-28.715418391 |
 | triton spin-local explicit | 15/18/-8.831189637 | 13/16/-8.617888704 | 13/16/-8.838596134 |
+| n-alpha S trapped | 36/17/-25.850709 | 15/9/-25.720557 | 15/14/-25.851635 |
+| n-alpha P trapped | 36/21/-27.409696 | 23/15/-27.070967 | 23/18/-27.409004 |
+| a6 [42] trapped (4-shape budget) | 18/18/-28.209400 | 14/14/-20.860148 | 14/14/-27.351975 |
 
 Values are shapes/rank/E (MeV). The equal-dimension control (`fixed@SVM`)
-truncates the fixed compact basis to the SVM-selected shape count; the SVM
-matches or beats it in every row.
+truncates the fixed pool to the SVM-selected shape count; the SVM matches
+or beats it in every row.
 
 Response SVM on the triton P6 tensor benchmark (87 candidates; full driver
 E2Iter -1.132973563 MeV):

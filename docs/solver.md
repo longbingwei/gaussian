@@ -364,6 +364,17 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   history restore, Converged/Stagnated semantics, per-source response
   criterion, incremental Cholesky, opt-in full comparison); R51c docs,
   register and note. Remaining plan-sec.-10 gates are tracked in O24/O37.
+- R52 (O24 trapped channels): reference SVM extended to A=5,6 (SU(4)
+  trapped paths) with `SvmOptions.ell` (A=5 S/P), trap-dependent retained
+  Hamiltonian, A=6 primitive normalization scale and 1e-8 floor;
+  `spatialCandidateRows` supports A=2..6 with ell; CLI `svm` accepts
+  n-alpha/a6 fixtures (keeps the alpha block and `channel both`/`0+ [42]`,
+  `--channel S|P` for n-alpha, records `svm_channel`); fixed-vs-SVM rows
+  on trapped channels in `TestProductionBasis` (shapes/rank/E in MeV):
+  n-alpha S fixed 36/17 -25.850709, fixed@SVM 15/9 -25.720557, SVM 15/14
+  -25.851635; n-alpha P 36/21 -27.409696, 23/15 -27.070967, 23/18
+  -27.409004; a6 [42] fixed 18/18 -28.209400, fixed@SVM 14/14 -20.860148,
+  SVM 14/14 -27.351975 (budget-limited selection of the 8-shape pool).
 - P8c: production-basis hand-off: `TestProductionBasis` (34th default
   test, ~0.4 s) exercises native `compactBasis`/`trialShapes` reference
   SVM selection against fixed-basis solves at full and equal dimension for
@@ -1237,7 +1248,7 @@ legacy fixtures remain the reference-row control.
 | Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
 | Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/Gausscode.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
 | Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
-| Reference-state SVM (P8a-2/P8a-3) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `app/Gausscode.cpp` (`svm`) | `TestSvm` |
+| Reference-state SVM (P8a-2/P8a-3/R52) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `app/Gausscode.cpp` (`svm`; trapped A=5 S/P, A=6 [42]) | `TestSvm`, `TestProductionBasis` |
 | Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
 | Response-state SVM (P8b-1/P8b-2) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/Gausscode.cpp` (`--response-svm`) | `TestResponseSvm`, `TestCli` |
 | P8 production-basis hand-off (P8c) | `BasisGen.*`, `Svm.*`, `ResponseSvm.*`, `PerturbativeSector.*` | `TestProductionBasis` |

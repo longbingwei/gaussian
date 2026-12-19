@@ -767,8 +767,10 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
   return grounds;
 }
 
-// det(2B)^(3/4) of a d x d SPD width ([eq:primitive-norm]): Cholesky of
-// 2B gives det via the squared diagonal; used as the A=6 primitive scale F.
+} // namespace
+
+// det(2B)^(3/4) of a d x d SPD width ([eq:primitive-norm]): Cholesky of 2B
+// gives det via the squared diagonal; used as the A=6 primitive scale F.
 double primitiveNormalization(const double *B, int d) {
   std::vector<double> L((size_t)d * d, 0.0);
   for (int r = 0; r < d; ++r)
@@ -783,8 +785,6 @@ double primitiveNormalization(const double *B, int d) {
   }
   return std::pow(det, 0.75);
 }
-
-} // namespace
 
 // Public streamed product on retained canonical operators; validates square
 // sizes and forwards to applyCanonical.

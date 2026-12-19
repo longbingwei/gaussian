@@ -973,20 +973,22 @@ int runSvmCommand(const std::vector<std::string> &args) {
     throw std::runtime_error("usage: gausscode svm <deuteron|triton|alpha> "
                              "--basis FILE --out FILE ...");
   if (args[1] == "--help" || args[1] == "-h") {
-    std::cout << "usage: gausscode svm <deuteron|triton|alpha> --basis FILE "
-                 "--out FILE\n"
+    std::cout << "usage: gausscode svm <deuteron|triton|alpha|n-alpha|a6> "
+                 "--basis FILE --out FILE\n"
                  "       [--shapes N] [--batch B] [--seed N] "
                  "[--tolerance T]\n"
-                 "       [--max-batches N] [--checkpoint PATH] [--resume] "
+                 "       [--channel S|P] (n-alpha)\n"
+                 "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
+                 "       [--candidates FILE [--native-stream]] "
                  "[--record PATH]\n";
     return 0;
   }
   const std::string system = args[1];
   const int particles = particleCount(system);
-  if (particles < 2 || particles > 4)
-    throw std::invalid_argument(
-        "svm command supports deuteron, triton and alpha");
+  if (particles < 2 || particles > 6)
+    throw std::invalid_argument("svm command supports A=2..6 systems");
   std::string basisPath, outPath, recordPath, checkpointPath, candidatesPath;
+  std::string svmChannel = particles == 5 ? "S" : "";
   int shapes = -1, batchSize = 4, maxBatches = 0;
   uint64_t seed = 0;
   bool hasSeed = false, resume = false;
@@ -1017,7 +1019,11 @@ int runSvmCommand(const std::vector<std::string> &args) {
       maxBatches = parseInt(value(i, a), a);
     else if (a == "--tolerance")
       tolerance = parseDouble(value(i, a), a);
-    else if (a == "--candidates")
+    else if (a == "--channel" && particles == 5) {
+      svmChannel = value(i, a);
+      if (svmChannel != "S" && svmChannel != "P")
+        throw std::runtime_error("--channel expects S or P");
+    } else if (a == "--candidates")
       candidatesPath = value(i, a);
     else if (a == "--native-stream") {
       nativeStream = true;
@@ -1044,6 +1050,14 @@ int runSvmCommand(const std::vector<std::string> &args) {
     throw std::runtime_error("SVM does not support NN tables yet");
   const Interaction force = fx.kernelForce;
   const bool spinLocal = force.kind == "spin-local";
+  if (particles > 4) {
+    if (spinLocal)
+      throw std::runtime_error(
+          "trapped SVM requires an SU(4) force (separable/local)");
+    if (!fx.hasAlphaBasis)
+      throw std::runtime_error(
+          "trapped SVM requires a fixture with an alpha reference basis");
+  }
   const Basis initial = fx.basis;
   Sector sector{};
   std::string sectorLine;
@@ -1091,9 +1105,15 @@ int runSvmCommand(const std::vector<std::string> &args) {
           ? family
           : (nativeStream ? family + "+import" : std::string("import"));
   if (!hasSeed)
-    seed = fx.hasGeneratorSeed
-               ? fx.generatorSeed
-               : (particles == 2 ? 233 : (particles == 3 ? 513 : 817));
+    seed =
+        fx.hasGeneratorSeed
+            ? fx.generatorSeed
+            : (particles == 2
+                   ? 233
+                   : (particles == 3
+                          ? 513
+                          : (particles == 4 ? 817
+                                            : (particles == 5 ? 991 : 1669))));
   if (shapes < 0)
     shapes = candidatesPath.empty() ? initial.shapes + 4 * batchSize
                                     : initial.shapes + pool.shapes +
@@ -1103,6 +1123,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
         "--shapes cannot be below the initial shape count");
   const PhysConst pc = fx.physConst;
   const double trap = fx.traps.empty() ? 0.0 : fx.traps[0];
+  if (particles > 4 && !(trap > 0.0))
+    throw std::runtime_error(
+        "trapped SVM requires a positive fixture trap (traps)");
   const int poolBatches = (pool.shapes + batchSize - 1) / batchSize;
   const SvmBasisGenerator generator =
       [initial, force, particles, pc, batchSize, seed, shapes, spinLocal, pool,
@@ -1160,6 +1183,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   opt.overlapTolerance = fx.overlapTolerance;
   opt.diagonalFloor = fx.diagonalFloor;
   opt.trapMev = trap;
+  opt.ell = (particles == 5 && svmChannel == "P") ? 1 : 0;
   opt.seed = seed;
   opt.checkpointPath = checkpointPath;
   opt.resumeCheckpoint = resume;
@@ -1183,6 +1207,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.permWeights = fx.permWeights;
   spec.terms = fx.terms;
   spec.basis = res.basis;
+  spec.alphaBasis = fx.hasAlphaBasis ? &fx.alphaBasis : nullptr;
   spec.generator = "native-svm-v1";
   spec.generatorFamily = outFamily;
   spec.generatorSeed = seed;
@@ -1202,6 +1227,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (spinLocal)
     record << " sector=" << sector.L << ',' << sector.twoS << ',' << sector.twoJ
            << ',' << sector.twoT << ',' << sector.parity;
+  if (particles == 5)
+    record << " svm_channel=" << svmChannel;
   if (!checkpointPath.empty())
     record << " checkpoint=" << checkpointPath;
   if (!candidatesPath.empty())

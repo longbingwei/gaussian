@@ -1,3 +1,23 @@
+# 2026-12-19: O24 R52 trapped-channel reference SVM
+
+- Solver.h/.cpp: exposed `primitiveNormalization` (det(2B)^(3/4)) for the
+  A=6 SVM path.
+- Svm.h/.cpp: `SvmOptions.ell` (A=5 S/P); generalized `evaluateSpatial` /
+  `spatialCandidateRows` to A=2..6 with ell-dependent operator slots,
+  trap-dependent retained Hamiltonian, many-body terms slot, A=6 primitive
+  scaling and fixed 1e-8 floor (matches solveNalpha/solveA6); validation of
+  ell/trap; options hash includes ell.
+- CLI `svm`: accepts n-alpha/a6 fixtures, `--channel S|P` for n-alpha,
+  requires positive trap and alpha block for trapped systems, output keeps
+  the alpha block/channel, record `svm_channel`.
+- TestProductionBasis: trapped fixed/fixed@SVM/SVM rows (n-alpha S fixed
+  36/17 -25.850709, fixed@SVM 15/9 -25.720557, SVM 15/14 -25.851635; P
+  36/21 -27.409696, 23/15 -27.070967, 23/18 -27.409004; a6 18/18
+  -28.209400, 14/14 -20.860148, 14/14 -27.351975 with a 4-shape budget and
+  single-batch pool) plus CLI smoke for generated fixtures.
+- Gates: build + ctest (TestBasisGen/TestSvm/TestResponseSvm/
+  TestProductionBasis/TestCli) pass, clang-format clean.
+
 # 2026-12-19: Audit R44-R50 fixes, R51c docs, register and note
 
 - solver.md: R51 summary, P8c remaining plan gates, P8b-2 per-trap record

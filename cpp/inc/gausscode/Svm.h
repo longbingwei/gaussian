@@ -29,6 +29,7 @@ struct SvmOptions {
   double overlapTolerance{1e-8};
   double diagonalFloor{0.0};
   double trapMev{0.0};
+  int ell{0}; // A=5 channel: 0 = S (L=0), 1 = P (L=1); must be 0 otherwise
   uint64_t seed{2026};
   std::string checkpointPath;
   bool resumeCheckpoint{false};
@@ -58,10 +59,14 @@ struct SpatialCandidateRows {
   std::vector<double> hamiltonianSelf;
 };
 Basis concatBasis(const Basis &a, const Basis &b);
+// Spatial candidate rows for A=2..6 (SU(4) path): A=5 supports the S (ell=0)
+// and P (ell=1) channels, A=6 the [42] L=0 channel with the primitive
+// normalization scale; trapped A=5,6 require trapMev > 0.
 SpatialCandidateRows
 spatialCandidateRows(int particles, const Basis &accepted,
                      const Basis &candidates, const Interaction &force,
-                     double trapMev, const PhysConst &physConst = PhysConst{});
+                     double trapMev, const PhysConst &physConst = PhysConst{},
+                     int ell = 0);
 // Candidate generator: batch index and seed -> one candidate batch. An empty
 // Basis terminates the run (Converged). Generators should be deterministic
 // and independent of prior acceptance for reproducible checkpoints.

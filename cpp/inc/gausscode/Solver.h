@@ -138,6 +138,10 @@ struct EigensolveInfo {
 // with a spin-local force select the spin-isospin assembly of
 // spin_local.build_matrices (X/R widths); the deuteron spin-local
 // channels use the central combinations as local forces.
+// det(2B)^(3/4) of a d x d SPD width (CG_FewBody [eq:primitive-norm]): the
+// A=6 primitive scale F (Cholesky of 2B). Public wrapper for the SVM path.
+double primitiveNormalization(const double *B, int d);
+
 SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          const Interaction &force, const Basis &basis,
                          int levels, double overlapTolerance,

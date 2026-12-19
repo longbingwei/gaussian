@@ -42,15 +42,37 @@ Basis removeShape(const Basis &src, int idx) {
       appendShape(out, src, k);
   return out;
 }
-void evaluateSpatial(int particles, const Basis &basis,
-                     const Interaction &force, double trapMev,
-                     const PhysConst &pc, const SvmOptions &opt, MetricMap &map,
-                     std::vector<double> &hRet, double &energy,
-                     std::vector<double> *normOut = nullptr) {
+// Validate the channel/trap combination for the spatial SVM path and
+// assemble the primitive overlap/hamiltonian of a basis. A=2..4 use ell=0
+// with opt.diagonalFloor; A=5 (n-alpha) supports ell=0 (S) and ell=1 (P)
+// with zero diagonal floor; A=6 uses ell=0 with the primitive normalization
+// scale F = det(2B)^(3/4) applied to N and H and the fixed 1e-8 floor, as in
+// solveNalpha/solveA6.
+void validateSpatialOptions(int particles, const SvmOptions &opt) {
+  if (particles < 2 || particles > 6)
+    throw std::invalid_argument("SVM spatial path supports A=2..6");
+  if (opt.ell < 0 || opt.ell > 1)
+    throw std::invalid_argument("SVM ell must be 0 or 1");
+  if (particles != 5 && opt.ell != 0)
+    throw std::invalid_argument(
+        "the L=1 (P) channel is supported for A=5 only");
+  if (particles >= 5 && !(opt.trapMev > 0.0))
+    throw std::invalid_argument(
+        "trapped SVM (A=5,6) requires a positive trap energy");
+  if (opt.ell == 1 && opt.physConst.K() <= 0.0)
+    throw std::invalid_argument("invalid physical constants");
+}
+
+void assembleSpatialPrimitive(int particles, const Basis &basis,
+                              const Interaction &force, const SvmOptions &opt,
+                              std::vector<double> &norm,
+                              std::vector<double> &h) {
+  const int ell = opt.ell;
+  const PhysConst &pc = opt.physConst;
   const Slots slots = spatialMatrices(particles, basis, force, true, nullptr);
-  PrimitiveOperators ops = spatialOperators(slots, force, 0, pc);
-  std::vector<double> h(ops.kinetic.size());
-  const double cTrap = trapMev * trapMev / (2.0 * pc.K());
+  PrimitiveOperators ops = spatialOperators(slots, force, ell, pc);
+  h.assign(ops.kinetic.size(), 0.0);
+  const double cTrap = opt.trapMev * opt.trapMev / (2.0 * pc.K());
   for (size_t k = 0; k < h.size(); ++k)
     h[k] = ops.kinetic[k] + ops.potential[k] + cTrap * ops.rho[k];
   if (!force.terms.empty()) {
@@ -59,7 +81,7 @@ void evaluateSpatial(int particles, const Basis &basis,
           "SVM spatial path: NN table not supported yet");
     const MultiForceSlots mf = multiForceMatrices(particles, basis, force);
     for (size_t ti = 0; ti < force.terms.size(); ++ti) {
-      const auto &M = mf.matrices[ti][0];
+      const auto &M = mf.matrices[ti][ell == 0 ? 0 : 1];
       const double g = force.terms[ti].strengthMev;
       for (size_t k = 0; k < h.size(); ++k)
         h[k] += g * M[k];
@@ -67,15 +89,42 @@ void evaluateSpatial(int particles, const Basis &basis,
   }
   if (force.nn || !force.nnTable.empty())
     throw std::invalid_argument("SVM spatial path: NN table not supported yet");
+  norm = ops.norm;
+  if (particles == 6) {
+    const int d = particles - 1;
+    const int n = basis.shapes;
+    std::vector<double> F((size_t)n, 1.0);
+    for (int j = 0; j < n; ++j)
+      F[(size_t)j] =
+          primitiveNormalization(&basis.widths[(size_t)j * d * d], d);
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j < n; ++j) {
+        const double f = F[(size_t)i] * F[(size_t)j];
+        norm[(size_t)i * n + j] *= f;
+        h[(size_t)i * n + j] *= f;
+      }
+  }
+}
+
+void evaluateSpatial(int particles, const Basis &basis,
+                     const Interaction &force, const SvmOptions &opt,
+                     MetricMap &map, std::vector<double> &hRet, double &energy,
+                     std::vector<double> *normOut = nullptr) {
+  validateSpatialOptions(particles, opt);
+  std::vector<double> norm, h;
+  assembleSpatialPrimitive(particles, basis, force, opt, norm, h);
+  const double floor =
+      particles == 6 ? 1e-8 : (particles == 5 ? 0.0 : opt.diagonalFloor);
   const CanonicalResult can =
-      canonicalize(ops.norm, {h}, opt.overlapTolerance, opt.diagonalFloor);
+      canonicalize(norm, {h}, opt.overlapTolerance, floor);
   map = can.map;
   hRet = can.operators[0];
   if (normOut)
-    *normOut = ops.norm;
+    *normOut = norm;
   const RetainedEigenSystem eig = retainedEigenSystem(hRet, map.rank);
   energy = eig.values[0];
 }
+
 // Check that the previously retained orthonormal span is contained in the
 // newly canonicalized retained span after appending primitive shapes (which
 // can change the relative overlap cutoff and drop an earlier direction).
@@ -133,10 +182,11 @@ std::string svmOptionsHash(int particles, const Interaction &force,
   std::ostringstream os;
   os.precision(17);
   os << "particles=" << particles << ";seed=" << opt.seed
-     << ";trap=" << opt.trapMev << ";etol=" << opt.energyTolerance
-     << ";rtol=" << opt.residualTolerance << ";otol=" << opt.overlapTolerance
-     << ";floor=" << opt.diagonalFloor << ";force=" << force.kind << ','
-     << force.rangeFm << ',' << force.strengthMev << ',' << force.spinMev
+     << ";trap=" << opt.trapMev << ";ell=" << opt.ell
+     << ";etol=" << opt.energyTolerance << ";rtol=" << opt.residualTolerance
+     << ";otol=" << opt.overlapTolerance << ";floor=" << opt.diagonalFloor
+     << ";force=" << force.kind << ',' << force.rangeFm << ','
+     << force.strengthMev << ',' << force.spinMev
      << ";pc=" << opt.physConst.hbarC << ',' << opt.physConst.massN << ','
      << opt.physConst.massPi << ',' << opt.physConst.gA << ','
      << opt.physConst.fpi << ',' << opt.physConst.massP << ','
@@ -357,34 +407,20 @@ SpatialCandidateRows spatialCandidateRows(int particles, const Basis &accepted,
                                           const Basis &candidates,
                                           const Interaction &force,
                                           double trapMev,
-                                          const PhysConst &physConst) {
-  if (particles < 2 || particles > 4)
-    throw std::invalid_argument("spatialCandidateRows supports A=2..4");
+                                          const PhysConst &physConst, int ell) {
+  SvmOptions tmp;
+  tmp.trapMev = trapMev;
+  tmp.physConst = physConst;
+  tmp.ell = ell;
+  validateSpatialOptions(particles, tmp);
   const int d = particles - 1;
   if (accepted.particles != particles || candidates.particles != particles ||
       accepted.dim != d || candidates.dim != d || accepted.shapes < 1 ||
       candidates.shapes < 1)
     throw std::invalid_argument("spatialCandidateRows: basis mismatch");
   Basis unionBasis = concatBasis(accepted, candidates);
-  const Slots slots =
-      spatialMatrices(particles, unionBasis, force, true, nullptr);
-  PrimitiveOperators ops = spatialOperators(slots, force, 0, physConst);
-  std::vector<double> h(ops.kinetic.size());
-  const double cTrap = trapMev * trapMev / (2.0 * physConst.K());
-  for (size_t k = 0; k < h.size(); ++k)
-    h[k] = ops.kinetic[k] + ops.potential[k] + cTrap * ops.rho[k];
-  if (!force.terms.empty()) {
-    const MultiForceSlots mf = multiForceMatrices(particles, unionBasis, force);
-    for (size_t ti = 0; ti < force.terms.size(); ++ti) {
-      const auto &M = mf.matrices[ti][0];
-      const double g = force.terms[ti].strengthMev;
-      for (size_t k = 0; k < h.size(); ++k)
-        h[k] += g * M[k];
-    }
-  }
-  if (force.nn || !force.nnTable.empty())
-    throw std::invalid_argument(
-        "spatialCandidateRows: NN table not supported yet");
+  std::vector<double> norm, h;
+  assembleSpatialPrimitive(particles, unionBasis, force, tmp, norm, h);
   const int nA = accepted.shapes, nC = candidates.shapes, N = nA + nC;
   SpatialCandidateRows out;
   out.acceptedShapes = nA;
@@ -396,10 +432,10 @@ SpatialCandidateRows spatialCandidateRows(int particles, const Basis &accepted,
   for (int c = 0; c < nC; ++c) {
     const int row = nA + c;
     for (int a = 0; a < nA; ++a) {
-      out.overlap[(size_t)c * nA + a] = ops.norm[(size_t)row * N + a];
+      out.overlap[(size_t)c * nA + a] = norm[(size_t)row * N + a];
       out.hamiltonian[(size_t)c * nA + a] = h[(size_t)row * N + a];
     }
-    out.overlapSelf[(size_t)c] = ops.norm[(size_t)row * N + row];
+    out.overlapSelf[(size_t)c] = norm[(size_t)row * N + row];
     out.hamiltonianSelf[(size_t)c] = h[(size_t)row * N + row];
   }
   return out;
@@ -464,8 +500,8 @@ SvmResult referenceSvm(int particles, const Interaction &force,
   MetricMap map;
   std::vector<double> hRet, acceptedNorm;
   double energy = 0.0;
-  evaluateSpatial(particles, res.basis, force, options.trapMev,
-                  options.physConst, options, map, hRet, energy, &acceptedNorm);
+  evaluateSpatial(particles, res.basis, force, options, map, hRet, energy,
+                  &acceptedNorm);
   res.initialEnergy = energy;
   res.finalEnergy = energy;
   res.map = map;
@@ -494,8 +530,7 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       res.spanChanges = ck.spanChanges;
       res.acceptedLabels = ck.labels;
       res.acceptedEnergies = ck.energies;
-      evaluateSpatial(particles, res.basis, force, options.trapMev,
-                      options.physConst, options, map, hRet, energy,
+      evaluateSpatial(particles, res.basis, force, options, map, hRet, energy,
                       &acceptedNorm);
       if (std::fabs(energy - ck.energy) >
           1e-8 * std::max(1.0, std::fabs(energy)))
@@ -526,7 +561,7 @@ SvmResult referenceSvm(int particles, const Interaction &force,
     while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes) {
       SpatialCandidateRows rows =
           spatialCandidateRows(particles, res.basis, remaining, force,
-                               options.trapMev, options.physConst);
+                               options.trapMev, options.physConst, options.ell);
       int best = -1;
       double bestGain = options.energyTolerance;
       std::vector<int> dependent;
@@ -575,9 +610,8 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       MetricMap trialMap;
       std::vector<double> trialH, trialNorm;
       double trialEnergy = 0.0;
-      evaluateSpatial(particles, trial, force, options.trapMev,
-                      options.physConst, options, trialMap, trialH, trialEnergy,
-                      &trialNorm);
+      evaluateSpatial(particles, trial, force, options, trialMap, trialH,
+                      trialEnergy, &trialNorm);
       const bool nested =
           retainedSpanContained(res.map, trialMap, trialNorm, res.basis.shapes);
       if (!(trialEnergy < res.finalEnergy - options.energyTolerance)) {
