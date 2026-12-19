@@ -57,24 +57,43 @@ PrimitiveApply explicitPairApply(int particles, const Basis &basis,
                                  const NNTable &table,
                                  const std::vector<ExplicitPairTerm> &terms);
 
-// P6c-2b: L=2 diagonal many-body matrix elements of S-wave (l = 0) pair
-// blocks of a momentum-space NNTable in the explicit (S,T) L=2 quadratic
-// global-vector sectors (CG_FewBody [eq:quadratic-primitive],
-// [eq:sector-momentum], [eq:quadratic-pair-element]): the Y-projected
-// l = 0 kernel of the quadratic primitives is the double angular average
-// of the quadratic Wick-moment kernel, reduced to modified-spherical-Bessel
-// combinations (including the w^2 Wick cross term). The basis
-// widths are physical fm^-2 widths and directions are the global vectors u
-// of the quadratic primitives (layout and normalized-primitive convention
-// as buildExplicitSectorMatrices with orbitalL = 2 and
-// momentumExplicitPairOperator); the quadratic weight is
-// w = solidHarmonicWeight(0). Terms must have l = 0 (S-wave table blocks,
-// e.g. separableTable s1s0/s3s1, OPE central, derivative contacts); l > 0
-// blocks are rejected. A = 2..4 (the A=2 L=2 diagonal element of an S-wave
-// pair force vanishes by rotational orthogonality).
+// P6c-2b / P6d-2 (R60): L=2 diagonal many-body matrix elements of table
+// pair blocks in the explicit (S,T) L=2 quadratic global-vector sectors
+// (CG_FewBody [eq:quadratic-primitive], [eq:sector-momentum],
+// [eq:quadratic-pair-element], [eq:quadratic-d3d1-spin],
+// [eq:quadratic-d3d1-kernel], [eq:quadratic-d3d1-bessel]): the Y-projected
+// kernel of the quadratic primitives is the double angular average of the
+// quadratic Wick-moment kernel, reduced to modified-spherical-Bessel
+// combinations (including the w^2 Wick cross term).
+//
+// l = 0 terms are the S-wave pair blocks (s,t in {0,1}, e.g.
+// separableTable s1s0/s3s1, OPE central, derivative contacts) contracted
+// with the pair spin-isospin projectors P^s_k P^t_k. l = 2 terms are the
+// diagonal D3D1 channel (s = 1, j = 1, t = 0): the full pair spin-angular
+// kernel
+//   sum CG(2 m_l' 1 m_s'|1 m) CG(2 m_l 1 m_s|1 m)
+//       Y_{2 m_l'}(p') Y*_{2 m_l}(p) |s,m_s'><s,m_s| P^{t=0}
+// is contracted with the quadratic Wick polynomial and integrated by the
+// Gaunt projection / modified-spherical-Bessel reduction; l = 2 requires
+// (s,t) = (1,0), and l other than 0/2 is rejected.
+//
+// The basis widths are physical fm^-2 widths and directions are the global
+// vectors u of the quadratic primitives (layout and normalized-primitive
+// convention as buildExplicitSectorMatrices with orbitalL = 2 and
+// momentumExplicitPairOperator). component in {0..4} selects the real
+// solid-harmonic weight w^c = solidHarmonicWeight(c) of the quadratic
+// primitive; c = 0 (Y_20) is axisymmetric about z so only diagonal pair
+// spin m_s transitions contribute to D3D1, and the result is independent
+// of the overall scaling/sign of each global direction. A = 2..4. At A=2
+// the l = 0 L=2 diagonal vanishes by rotational orthogonality; the l = 2
+// D3D1 product-state diagonal is CG(2 0 1 m_s|1 m_s)^2 times the radial
+// DWave block (1/10 for |m_s|=1, 4/10 for m_s=0), and the spin trace over
+// the three pair-spin states is (2j+1)/(2l+1) = 3/5 of the radial block
+// for every component c.
 std::vector<double> momentumExplicitQuadraticPairOperator(
     int particles, const Basis &basis, const SpinIsospinSpace &space,
-    const NNTable &table, const std::vector<ExplicitPairTerm> &terms);
+    const NNTable &table, const std::vector<ExplicitPairTerm> &terms,
+    int component = 0);
 
 } // namespace gausscode
 

@@ -1192,6 +1192,48 @@ ordering data model (O33):
   binding. The explicit-sector table H0 path also supersedes the earlier
   `--nn-table` L=0 spin-local table parity tests in scope.
 
+### L=2 diagonal D3D1 kernel (P6d-2, R60)
+
+- `ExplicitMomentum::momentumExplicitQuadraticPairOperator(particles,
+  basis, space, table, terms, component = 0)` now accepts `l = 2`
+  terms in addition to the S-wave `l = 0` blocks. An `l = 2` term must be
+  the diagonal 3D1 channel `(s,j,t) = (1,1,0)` (D3D1); other
+  l = 2 quantum numbers and l other than 0/2 are rejected. The l = 2
+  orbital-spin kernel is the full `M^{D3D1}_{m_s'm_s}` of note
+  [eq:quadratic-d3d1-spin] contracted with the Wick polynomial of
+  [eq:quadratic-d3d1-kernel]; the double angular average is reduced by
+  single-sphere Gaunt projections of the 18 monomials
+  `(1, n_a, n_a n_b, z, z n_a, z^2)` and modified spherical Bessel
+  functions `i_L`, `L <= 6`, as in [eq:quadratic-d3d1-bessel]
+  (`D3D1OrbitalCache`). The cache is built once per solid-harmonic
+  component `c = 0..4`; component 0 (`Y_20`) is axisymmetric about z so
+  only diagonal pair spin transitions `m_s' = m_s` contribute, while
+  other components retain all nine transitions. l = 2 terms are combined
+  linearly with l = 0 pair-projector terms.
+- Implementation details: the Wick polynomial is expanded in the 18
+  monomials and contracted with the 3/9 spin-transition blocks
+  `|1 m_s'><1 m_s| P^{t=0}` times the signed permutation action. The
+  spatial kernel keeps the physical widths `B`/`B/R^2`, shape
+  normalizations and permutation/pair sum of the l = 0 path; the l = 2
+  kernel does not add the `(2l+1)` scalar-block factor (the spin-angular
+  CG sum already accounts for the magnetic components).
+- Checks in `TestExplicitMomentum` (R60):
+  `A=2` D3D1 product-state diagonal vs `pairOrbitalOperators` l=2 with
+  exact factors `1/10` (`M_S = +-1`) and `4/10` (`M_S = 0`), for positive
+  and negative direction scales; spin trace over the three pair-spin
+  states equals `3/5` of the radial block for every solid-harmonic
+  component `c = 0..4` (component-trace invariance to 7e-15); Hermiticity,
+  global-direction scaling invariance, `M_T` independence and l=0+l=2
+  additivity for A=3,4; validation/rejection of non-D3D1 l=2 terms and
+  non-0/2 l; and a direct double-sphere angular quadrature reference on a
+  one-shape A=3 fully spin-polarized `S=3/2,T=1/2` basis (8x16
+  Gauss-Legendre x uniform-phi nodes, no Bessel/Gaunt tables) matching to
+  1.2e-14. R60 also fixes a negative-m phase bug in the l > 2 spherical
+  harmonic helper of `ExplicitTensor.cpp`/`TestExplicitTensor.cpp`
+  (generic P/F/G angular reference now 1.9e-15).
+- R61 consumes this l = 2 D3D1 kernel in the Stage B coupled reference
+  space; R62 adds production rows and the final note/docs.
+
 ### Perturbative CLI, CSV and run record (P6c-3)
 
 - `OperatorInventory::readOperatorInventory(path)` reads the text

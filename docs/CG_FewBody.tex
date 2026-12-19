@@ -1154,6 +1154,56 @@ of Eq.~\eqref{eq:sector-momentum}, expressed with \(i_0\), \(i_0'\) and
 \(i_0''\) (including the \(w^2\) Wick cross term); both evaluations
 agree on a converged momentum grid.
 
+For the diagonal ${}^3D_1$ (\(l'=l=2\), \(s=1\), \(j=1\), \(t=0\)) table
+block in the $L=2$ quadratic sector, the pair spin-angular kernel of
+Eq.~\eqref{eq:tensor-transition} is
+\begin{equation}
+ M^{D_3D_1}_{m_s'm_s}(\hat{\vc n}',\hat{\vc n})
+ =\sum_{m_l'm_l m}\langle 2m_l'1m_s'|1m\rangle
+   \langle 2m_l1m_s|1m\rangle
+   Y_{2m_l'}(\hat{\vc n}')Y^*_{2m_l}(\hat{\vc n}),
+ \label{eq:quadratic-d3d1-spin}
+\end{equation}
+with the pair spin transition acting beside the isospin projector
+\(P^{t=0}\). In the pair frame the spectator elimination leaves effective
+vectors \(V_i=c_{i1}\vc n+c_{i2}\vc n'\) and
+\(V_j=c_{j1}\vc n+c_{j2}\vc n'\) for the bra and ket quadratic prefactors
+\(Q_{u,w}(P)=-(u^TB^{-1}P)^Tw(u^TB^{-1}P)\), and the quadratic Wick
+polynomial becomes
+\begin{equation}
+ P_{ij}(\hat{\vc n}',\hat{\vc n})
+ =(V_i^TwV_i)(V_j^TwV_j)-4C\,V_i^Tw^2V_j+2C^2\tr(w^2),
+ \qquad C=cov(\vc u_i,\vc u_j),
+ \label{eq:quadratic-d3d1-kernel}
+\end{equation}
+where \(w=w^c\) is the solid-harmonic weight and \(C\) is the spectator
+covariance. The double angular average against
+Eq.~\eqref{eq:quadratic-d3d1-spin} is evaluated by expanding
+\(e^{x\hat{\vc n}'\cdot\hat{\vc n}}
+ =4\pi\sum_L i_L(x)\sum_M Y_{LM}(\hat{\vc n}')Y^*_{LM}(\hat{\vc n})\)
+with \(x=c\,p'p\): projecting the 18 monomials
+\((1,n_a,n_an_b,z,zn_a,z^2)\), \(z=n^Tw\,n\), against
+\(Y_{2m_l}Y_{LM}\) gives fixed single-sphere Gaunt coefficients and the
+angular average reduces to the modified-spherical-Bessel combination
+\begin{equation}
+ \int d\Omega' d\Omega\,e^{x\hat{\vc n}'\cdot\hat{\vc n}}
+ P_{ij}M^{D_3D_1}_{m_s'm_s}
+ =4\pi\sum_{L=0}^{6} i_L(x)\sum_M
+ \mathcal P_{m_s'm_s,L M}(i,j),
+ \label{eq:quadratic-d3d1-bessel}
+\end{equation}
+with \(\mathcal P\) linear in the \(18\times18\) polynomial coefficients
+of \(P_{ij}\). For the axisymmetric component \(c=0\) only diagonal pair
+spin transitions \(m_s'=m_s\) contribute and the orbital kernel is
+independent of the overall scaling/sign of the global vector \(u\); for
+other real components all nine \(m_s'm_s\) transitions are retained. At
+\(A=2\) the product-state diagonal is
+\(\langle 2\,m_l=0;1\,m_s|D_3D_1|2\,0;1\,m_s\rangle
+ =\langle 201m_s|1m_s\rangle^2\) times the radial
+\({}^3D_1\) block (\(1/10\) for \(|m_s|=1\), \(4/10\) for \(m_s=0\)),
+and the spin trace over the three triplet states is
+\((2j+1)/(2l+1)=3/5\) of the radial block for every component \(c\).
+
 For the tensor and $S$--$D$ sources the pair spin tensor enters. With the
 spin-$\tfrac12$ operators $\vc s_i$ of the pair and the five real
 traceless Cartesian weights $w^c$ of the normalized real harmonics
@@ -1862,6 +1912,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:taylor-projection} & \path{cpp/src/Taylor.cpp}, \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestTaylor.cpp} \\
  \texttt{eq:projector-contact} & \path{cpp/src/OperatorInventory.cpp}, \path{cpp/inc/gausscode/OperatorInventory.h}, \path{cpp/tests/TestOperatorInventory.cpp} \\
  \texttt{eq:quadratic-pair-element} & \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestPpiH0.cpp} \\
+ \texttt{eq:quadratic-d3d1-spin}, \texttt{eq:quadratic-d3d1-kernel}, \texttt{eq:quadratic-d3d1-bessel} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}

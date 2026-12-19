@@ -5,10 +5,14 @@
 #include "gausscode/ExplicitMomentum.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <complex>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
+#include "gausscode/Angular.h"
 #include "gausscode/Geometry.h"
 #include "gausscode/Orbital.h"
 #include "gausscode/Projector.h"
@@ -300,6 +304,418 @@ void l2ScaledBessel(double u, double &s0, double &p1, double &p2, double &p1u) {
   }
 }
 
+// P6d-2 (R60): L=2 diagonal l=2 (D3D1) pair-orbital kernel on quadratic
+// primitives. The pair spin-angular kernel of a (l'=l=2, s=1, j=1, t=0)
+// block is
+//   V(p',p) sum_{m_l'm_l m_s'm_s m} CG(2 m_l' 1 m_s'|1 m)
+//     CG(2 m_l 1 m_s|1 m) Y_{2 m_l'}(n') Y*_{2 m_l}(n)
+//     |s=1,m_s'><s=1,m_s| P^{t=0}.
+// Acting on the quadratic primitives with component-0 weight w20, the
+// axisymmetry about z restricts the pair spin transitions to diagonal
+// m_s'=m_s (off-diagonal transitions vanish after the double angular
+// average).  The orbital angular integrals are reduced to modified
+// spherical Bessel functions by expanding the spectral Gaussian
+// exp(x n'·n) = 4 pi sum_L i_L(x) Y_LM(n') Y*_LM(n) and projecting the 18
+// monomials (1, n_a, n_a n_b, z, z n_a, z^2) against Y_{2m} and Y_{LM}.
+// The projection tables are independent of the basis/grid and built once.
+
+void d3d1GaussLegendre(int n, std::vector<double> &nodes,
+                       std::vector<double> &weights) {
+  nodes.resize((size_t)n);
+  weights.resize((size_t)n);
+  for (int i = 0; i < n; ++i) {
+    double z = std::cos(kL2Pi * (i + 0.75) / (n + 0.5));
+    for (int iter = 0; iter < 100; ++iter) {
+      double p1 = 1.0, p2 = 0.0;
+      for (int j = 1; j <= n; ++j) {
+        const double p3 = p2;
+        p2 = p1;
+        p1 = ((2.0 * j - 1.0) * z * p2 - (j - 1.0) * p3) / j;
+      }
+      const double dp = n * (z * p1 - p2) / (z * z - 1.0);
+      const double zNew = z - p1 / dp;
+      if (std::fabs(zNew - z) < 1e-15) {
+        z = zNew;
+        break;
+      }
+      z = zNew;
+    }
+    double p1 = 1.0, p2 = 0.0;
+    for (int j = 1; j <= n; ++j) {
+      const double p3 = p2;
+      p2 = p1;
+      p1 = ((2.0 * j - 1.0) * z * p2 - (j - 1.0) * p3) / j;
+    }
+    const double dp = n * (z * p1 - p2) / (z * z - 1.0);
+    nodes[(size_t)i] = z;
+    weights[(size_t)i] = 2.0 / ((1.0 - z * z) * dp * dp);
+  }
+}
+
+std::complex<double> d3d1SphericalHarmonic(int l, int m, const double *u) {
+  if (l < 0 || l > 6 || std::abs(m) > l)
+    throw std::invalid_argument("d3d1SphericalHarmonic: unsupported l or m");
+  if (l == 0)
+    return std::complex<double>(1.0 / std::sqrt(4.0 * kL2Pi), 0.0);
+  if (l <= 2) {
+    const std::complex<double> up(u[0], u[1]);
+    const std::complex<double> um(u[0], -u[1]);
+    if (l == 1) {
+      if (m == 0)
+        return std::complex<double>(std::sqrt(3.0 / (4.0 * kL2Pi)) * u[2], 0.0);
+      if (m == 1)
+        return -std::sqrt(3.0 / (8.0 * kL2Pi)) * up;
+      return std::sqrt(3.0 / (8.0 * kL2Pi)) * um;
+    }
+    if (m == 0)
+      return std::complex<double>(
+          std::sqrt(5.0 / (16.0 * kL2Pi)) * (3.0 * u[2] * u[2] - 1.0), 0.0);
+    if (m == 1)
+      return -std::sqrt(15.0 / (8.0 * kL2Pi)) * u[2] * up;
+    if (m == -1)
+      return std::sqrt(15.0 / (8.0 * kL2Pi)) * u[2] * um;
+    if (m == 2)
+      return std::sqrt(15.0 / (32.0 * kL2Pi)) * up * up;
+    return std::sqrt(15.0 / (32.0 * kL2Pi)) * um * um;
+  }
+  const double z = std::max(-1.0, std::min(1.0, u[2]));
+  const double sinTheta = std::sqrt(std::max(0.0, 1.0 - z * z));
+  const int am = std::abs(m);
+  double pmm = 1.0;
+  for (int k = 1; k <= am; ++k)
+    pmm *= -(2.0 * k - 1.0) * sinTheta;
+  double plm = 0.0;
+  if (l == am) {
+    plm = pmm;
+  } else {
+    double prev = pmm;
+    double cur = z * (2.0 * am + 1.0) * pmm;
+    for (int ll = am + 2; ll <= l; ++ll) {
+      const double next =
+          ((2.0 * ll - 1.0) * z * cur - (ll + am - 1.0) * prev) /
+          (double)(ll - am);
+      prev = cur;
+      cur = next;
+    }
+    plm = cur;
+  }
+  double fact = 1.0;
+  for (int k = l - am + 1; k <= l + am; ++k)
+    fact /= (double)k;
+  const double norm = std::sqrt((2.0 * l + 1.0) / (4.0 * kL2Pi) * fact);
+  const double amp = norm * plm;
+  const double phi = std::atan2(u[1], u[0]);
+  const std::complex<double> pos(amp * std::cos((double)am * phi),
+                                 amp * std::sin((double)am * phi));
+  return m < 0 ? (am % 2 ? -std::conj(pos) : std::conj(pos)) : pos;
+}
+
+struct D3D1OrbitalCache {
+  static constexpr int kLMax = 6;
+  static constexpr int kMMax = 6;
+  static constexpr int kBasis = 18;
+  static constexpr int kMWidth = 2 * kMMax + 1;
+  CartesianWeight w{};
+  // k[((spinPair * (kLMax + 1) + L) * kBasis + p) * kBasis + q]
+  // spinPair = spinPrime * 3 + spinKet; spin index 0,1,2 is m_s=+1,0,-1.
+  std::array<std::complex<double>, 9 * (kLMax + 1) * kBasis * kBasis> k{};
+
+  static size_t kIndex(int spinPair, int L, int p, int q) {
+    return (((size_t)spinPair * (kLMax + 1) + (size_t)L) * kBasis + (size_t)p) *
+               kBasis +
+           (size_t)q;
+  }
+
+  explicit D3D1OrbitalCache(int component) : w(solidHarmonicWeight(component)) {
+    const int nCos = 12, nPhi = 24;
+    std::vector<double> x, wx;
+    d3d1GaussLegendre(nCos, x, wx);
+    std::vector<std::array<double, 3>> dirs;
+    std::vector<double> weights;
+    for (int ix = 0; ix < nCos; ++ix) {
+      const double s =
+          std::sqrt(std::max(0.0, 1.0 - x[(size_t)ix] * x[(size_t)ix]));
+      for (int ip = 0; ip < nPhi; ++ip) {
+        const double phi = 2.0 * kL2Pi * ip / nPhi;
+        dirs.push_back({s * std::cos(phi), s * std::sin(phi), x[(size_t)ix]});
+        weights.push_back(wx[(size_t)ix] * (2.0 * kL2Pi / nPhi));
+      }
+    }
+    const int n = (int)dirs.size();
+    std::vector<std::array<double, kBasis>> phi((size_t)n);
+    std::vector<std::array<std::complex<double>, 5>> y2m((size_t)n);
+    std::vector<std::array<std::complex<double>, (kLMax + 1) * kMWidth>> yL(
+        (size_t)n);
+    for (int iq = 0; iq < n; ++iq) {
+      const double *u = dirs[(size_t)iq].data();
+      double z = 0.0;
+      for (int a = 0; a < 3; ++a)
+        for (int b = 0; b < 3; ++b)
+          z += w[(size_t)(a * 3 + b)] * u[a] * u[b];
+      auto &ph = phi[(size_t)iq];
+      ph[0] = 1.0;
+      for (int a = 0; a < 3; ++a)
+        ph[(size_t)(1 + a)] = u[a];
+      for (int a = 0; a < 3; ++a)
+        for (int b = 0; b < 3; ++b)
+          ph[(size_t)(4 + a * 3 + b)] = u[a] * u[b];
+      ph[13] = z;
+      for (int a = 0; a < 3; ++a)
+        ph[(size_t)(14 + a)] = z * u[a];
+      ph[17] = z * z;
+      for (int ml = -2; ml <= 2; ++ml)
+        y2m[(size_t)iq][(size_t)(ml + 2)] = d3d1SphericalHarmonic(2, ml, u);
+      for (int L = 0; L <= kLMax; ++L)
+        for (int M = -L; M <= L; ++M)
+          yL[(size_t)iq][(size_t)(L * kMWidth + M + kMMax)] =
+              d3d1SphericalHarmonic(L, M, u);
+    }
+    // P[p][ml+2][L][M+Mmax] = int dOmega phi_p(n) Y_{2 ml}(n) Y_{L M}(n).
+    std::vector<std::complex<double>> proj((size_t)kBasis * 5 * (kLMax + 1) *
+                                           kMWidth);
+    auto pIndex = [&](int p, int ml, int L, int M) {
+      return (((size_t)p * 5 + (size_t)(ml + 2)) * (kLMax + 1) + (size_t)L) *
+                 kMWidth +
+             (size_t)(M + kMMax);
+    };
+    for (int iq = 0; iq < n; ++iq) {
+      const double wt = weights[(size_t)iq];
+      for (int p = 0; p < kBasis; ++p) {
+        const double base = wt * phi[(size_t)iq][(size_t)p];
+        if (base == 0.0)
+          continue;
+        for (int ml = -2; ml <= 2; ++ml) {
+          const std::complex<double> b1 =
+              base * y2m[(size_t)iq][(size_t)(ml + 2)];
+          for (int L = 0; L <= kLMax; ++L)
+            for (int M = -L; M <= L; ++M) {
+              const std::complex<double> y =
+                  yL[(size_t)iq][(size_t)(L * kMWidth + M + kMMax)];
+              proj[pIndex(p, ml, L, M)] += b1 * y;
+            }
+        }
+      }
+    }
+    static constexpr int kSpinM[3] = {1, 0, -1};
+    for (int sp = 0; sp < 3; ++sp)
+      for (int sk = 0; sk < 3; ++sk) {
+        const int spinPair = sp * 3 + sk;
+        const int msp = kSpinM[sp], msk = kSpinM[sk];
+        for (int mlp = -2; mlp <= 2; ++mlp) {
+          const int m = mlp + msp;
+          if (std::abs(m) > 1)
+            continue;
+          const double cgb = clebschGordan(4, 2, 2 * mlp, 2 * msp, 2, 2 * m);
+          if (cgb == 0.0)
+            continue;
+          for (int mlk = -2; mlk <= 2; ++mlk) {
+            if (mlk + msk != m)
+              continue;
+            const double cgk = clebschGordan(4, 2, 2 * mlk, 2 * msk, 2, 2 * m);
+            if (cgk == 0.0)
+              continue;
+            const double coeff = cgb * cgk;
+            for (int L = 0; L <= kLMax; ++L) {
+              for (int M = -L; M <= L; ++M) {
+                for (int p = 0; p < kBasis; ++p) {
+                  const std::complex<double> a = proj[pIndex(p, mlp, L, M)];
+                  for (int q = 0; q < kBasis; ++q) {
+                    const std::complex<double> b =
+                        std::conj(proj[pIndex(q, mlk, L, M)]);
+                    k[kIndex(spinPair, L, p, q)] += coeff * a * b;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+  }
+};
+
+const D3D1OrbitalCache &d3d1Cache(int component) {
+  static std::array<std::unique_ptr<D3D1OrbitalCache>, 5> cache;
+  if (component < 0 || component > 4)
+    throw std::invalid_argument("d3d1Cache: component must be 0..4");
+  if (!cache[(size_t)component])
+    cache[(size_t)component] = std::make_unique<D3D1OrbitalCache>(component);
+  return *cache[(size_t)component];
+}
+
+// Fill the 18 x 18 coefficient matrix of the quadratic Wick polynomial
+//   P_total = Q_i Q_j - 4 cov V_i^T w^2 V_j + 2 cov^2 tr(w^2)
+// in the monomial basis (1, n_a, n_a n_b, z, z n_a, z^2) on the bra (p)
+// and ket (q) pair directions. The vectors are
+//   V_i = UI1 n + UI2 n', V_j = UJ1 n + UJ2 n',
+//   Q_a = V_a^T w V_a,  with w = solidHarmonicWeight(0) and n, n' the
+// ket/bra pair directions.
+void fillD3D1WickPoly(double UI1, double UI2, double UJ1, double UJ2,
+                      double cov, const CartesianWeight &w, double C[18][18]) {
+  for (int p = 0; p < 18; ++p)
+    for (int q = 0; q < 18; ++q)
+      C[p][q] = 0.0;
+  auto add = [&](int p, int q, double v) { C[p][q] += v; };
+  struct QTerm {
+    int p, q;
+    double v;
+  };
+  auto qTerms = [&](double x1, double x2) {
+    std::array<QTerm, 11> terms{};
+    int nt = 0;
+    terms[(size_t)nt++] = {0, 13, x1 * x1};
+    for (int a = 0; a < 3; ++a)
+      for (int b = 0; b < 3; ++b) {
+        const double wab = w[(size_t)(a * 3 + b)];
+        if (wab != 0.0)
+          terms[(size_t)nt++] = {1 + a, 1 + b, 2.0 * x1 * x2 * wab};
+      }
+    terms[(size_t)nt++] = {13, 0, x2 * x2};
+    return std::make_pair(terms, nt);
+  };
+  auto mulBasis = [](int p1, int p2) {
+    if (p1 == 0)
+      return p2;
+    if (p2 == 0)
+      return p1;
+    if (p1 >= 1 && p1 <= 3 && p2 >= 1 && p2 <= 3)
+      return 4 + (p1 - 1) * 3 + (p2 - 1);
+    if (p1 == 13 && p2 == 13)
+      return 17;
+    if (p1 == 13 && p2 >= 1 && p2 <= 3)
+      return 13 + p2;
+    if (p2 == 13 && p1 >= 1 && p1 <= 3)
+      return 13 + p1;
+    throw std::logic_error("fillD3D1WickPoly: unsupported monomial product");
+  };
+  const auto qi = qTerms(UI1, UI2);
+  const auto qj = qTerms(UJ1, UJ2);
+  for (int a = 0; a < qi.second; ++a)
+    for (int b = 0; b < qj.second; ++b) {
+      const QTerm &ta = qi.first[(size_t)a];
+      const QTerm &tb = qj.first[(size_t)b];
+      add(mulBasis(ta.p, tb.p), mulBasis(ta.q, tb.q), ta.v * tb.v);
+    }
+  double W[9] = {};
+  double w2 = 0.0;
+  for (int a = 0; a < 3; ++a)
+    for (int b = 0; b < 3; ++b) {
+      double s = 0.0;
+      for (int c = 0; c < 3; ++c)
+        s += w[(size_t)(a * 3 + c)] * w[(size_t)(c * 3 + b)];
+      W[a * 3 + b] = s;
+      w2 += w[(size_t)(a * 3 + b)] * w[(size_t)(a * 3 + b)];
+    }
+  const double f1 = -4.0 * cov;
+  for (int a = 0; a < 3; ++a)
+    for (int b = 0; b < 3; ++b) {
+      const double Wab = W[a * 3 + b];
+      if (Wab == 0.0)
+        continue;
+      add(0, 4 + a * 3 + b, f1 * UI1 * UJ1 * Wab);
+      add(4 + a * 3 + b, 0, f1 * UI2 * UJ2 * Wab);
+      // n^T W n' = sum_ab n_a W_ab n'_b: bra linear b, ket linear a.
+      add(1 + b, 1 + a, f1 * UI1 * UJ2 * Wab);
+      // n'^T W n = sum_ab n'_a W_ab n_b: bra linear a, ket linear b.
+      add(1 + a, 1 + b, f1 * UI2 * UJ1 * Wab);
+    }
+  add(0, 0, 2.0 * cov * cov * w2);
+}
+
+// The 30 nonzero entries of fillD3D1WickPoly for the fixed w20 weight.
+constexpr int kD3D1Support[30][2] = {
+    {0, 0},  {0, 4},   {0, 8},  {0, 12}, {0, 13},  {0, 17},  {1, 1},  {1, 14},
+    {2, 2},  {2, 15},  {3, 3},  {3, 16}, {4, 0},   {4, 4},   {5, 5},  {6, 6},
+    {7, 7},  {8, 0},   {8, 8},  {9, 9},  {10, 10}, {11, 11}, {12, 0}, {12, 12},
+    {13, 0}, {13, 13}, {14, 1}, {15, 2}, {16, 3},  {17, 0}};
+
+// Pair spin-1 transition projector |1 m_s'><1 m_s| times the pair isospin
+// t=0 projector on the explicit spin-isospin product space (real dim x dim).
+// msPrimeIndex/msIndex 0,1,2 correspond to m_s = +1, 0, -1.
+std::vector<double> pairSpinIsospinBlock(const SpinIsospinSpace &space,
+                                         int pair, int msPrimeIndex,
+                                         int msIndex) {
+  const int A = space.particles, wc = space.wordCount, dim = space.dim;
+  if (A < 2 || A > 4 || (int)space.basis.size() != dim)
+    throw std::invalid_argument("pairSpinIsospinBlock: invalid space");
+  int pi = -1, pj = -1, index = 0;
+  for (int a = 0; a < A && pi < 0; ++a)
+    for (int b = a + 1; b < A; ++b, ++index)
+      if (index == pair) {
+        pi = a;
+        pj = b;
+        break;
+      }
+  if (pi < 0)
+    throw std::invalid_argument("pairSpinIsospinBlock: invalid pair");
+  const int bitI = 1 << pi, bitJ = 1 << pj;
+  std::vector<double> out((size_t)dim * dim, 0.0);
+  for (int col = 0; col < dim; ++col) {
+    const std::vector<double> &v = space.basis[(size_t)col];
+    std::vector<double> moved((size_t)wc * wc, 0.0);
+    for (int sw = 0; sw < wc; ++sw) {
+      const int bi = (sw >> pi) & 1, bj = (sw >> pj) & 1;
+      int ketMs = -1;
+      double ketCoef = 0.0;
+      if (bi == 0 && bj == 0) {
+        ketMs = 0; // m_s = +1
+        ketCoef = 1.0;
+      } else if (bi == 1 && bj == 1) {
+        ketMs = 2; // m_s = -1
+        ketCoef = 1.0;
+      } else {
+        ketMs = 1; // m_s = 0 (symmetric pair component; singlet killed)
+        ketCoef = 1.0 / std::sqrt(2.0);
+      }
+      if (ketMs != msIndex)
+        continue;
+      const int bits00 = sw & ~bitI & ~bitJ;
+      const int bits11 = bits00 | bitI | bitJ;
+      const int bits01 = bits00 | bitJ;
+      const int bits10 = bits00 | bitI;
+      int sw1 = -1, sw2 = -1;
+      double cs1 = 0.0, cs2 = 0.0;
+      if (msPrimeIndex == 0) {
+        sw1 = bits00;
+        cs1 = ketCoef;
+      } else if (msPrimeIndex == 2) {
+        sw1 = bits11;
+        cs1 = ketCoef;
+      } else {
+        sw1 = bits01;
+        cs1 = ketCoef / std::sqrt(2.0);
+        sw2 = bits10;
+        cs2 = ketCoef / std::sqrt(2.0);
+      }
+      for (int iw = 0; iw < wc; ++iw) {
+        const double a = v[(size_t)sw * wc + (size_t)iw];
+        if (a == 0.0)
+          continue;
+        const int ci = (iw >> pi) & 1, cj = (iw >> pj) & 1;
+        if (ci == cj)
+          continue;
+        const int iwSwap = iw ^ bitI ^ bitJ;
+        // P^{t=0} = (|01>-|10>)(<01|-<10|)/2 on one pair.
+        if (sw1 >= 0) {
+          moved[(size_t)sw1 * wc + (size_t)iw] += a * cs1 * 0.5;
+          moved[(size_t)sw1 * wc + (size_t)iwSwap] += a * cs1 * -0.5;
+        }
+        if (sw2 >= 0) {
+          moved[(size_t)sw2 * wc + (size_t)iw] += a * cs2 * 0.5;
+          moved[(size_t)sw2 * wc + (size_t)iwSwap] += a * cs2 * -0.5;
+        }
+      }
+    }
+    for (int row = 0; row < dim; ++row) {
+      const std::vector<double> &br = space.basis[(size_t)row];
+      double s = 0.0;
+      for (int z = 0; z < wc * wc; ++z)
+        s += br[(size_t)z] * moved[(size_t)z];
+      out[(size_t)row * dim + col] = s;
+    }
+  }
+  return out;
+}
+
 // Pair-frame blocks of a width matrix B: a = (F B F^T)_{pair,pair},
 // b = spectator-pair column, C = spectator block.
 void pairFrameBlocks(const double *B, const double *F, int d, double &a,
@@ -342,8 +758,13 @@ void pairFrameDirection(const double *u, const double *F, int d, double *uz,
 
 std::vector<double> momentumExplicitQuadraticPairOperator(
     int particles, const Basis &basis, const SpinIsospinSpace &space,
-    const NNTable &table, const std::vector<ExplicitPairTerm> &terms) {
+    const NNTable &table, const std::vector<ExplicitPairTerm> &terms,
+    int component) {
   const int A = particles, d = A - 1, n = basis.shapes;
+  if (component < 0 || component > 4)
+    throw std::invalid_argument(
+        "momentumExplicitQuadraticPairOperator: solid-harmonic component "
+        "must be 0..4");
   if (A < 2 || A > 4)
     throw std::invalid_argument(
         "momentumExplicitQuadraticPairOperator supports A=2,3,4");
@@ -373,21 +794,27 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
       throw std::invalid_argument(
           "momentumExplicitQuadraticPairOperator: invalid table grid");
 
-  // Validate every term (l = 0 blocks only) and keep the weighted blocks.
+  // Validate every term and keep the weighted blocks. l = 0 terms are the
+  // S-wave pair projectors; l = 2 terms are the diagonal D3D1 channel
+  // (s = 1, j = 1, t = 0) with its full spin-angular kernel.
   struct ActiveTerm {
-    int s, t;
+    int l, s, t;
     std::vector<double> vblock;
   };
-  std::vector<ActiveTerm> active;
+  std::vector<ActiveTerm> active0, active2;
   for (const ExplicitPairTerm &term : terms) {
     if (term.s < 0 || term.s > 1 || term.t < 0 || term.t > 1)
       throw std::invalid_argument(
           "momentumExplicitQuadraticPairOperator: pair spin/isospin must be "
           "0 or 1");
-    if (term.l != 0)
+    if (term.l != 0 && term.l != 2)
       throw std::invalid_argument(
-          "momentumExplicitQuadraticPairOperator: only l = 0 (S-wave) table "
-          "blocks enter the L=2 diagonal kernel");
+          "momentumExplicitQuadraticPairOperator: only l = 0 (S-wave) and "
+          "l = 2 (D3D1) table blocks enter the L=2 diagonal kernel");
+    if (term.l == 2 && (term.s != 1 || term.t != 0))
+      throw std::invalid_argument(
+          "momentumExplicitQuadraticPairOperator: l = 2 requires the D3D1 "
+          "channel (s = 1, j = 1, t = 0)");
     if (!std::isfinite(term.strength))
       throw std::invalid_argument(
           "momentumExplicitQuadraticPairOperator: non-finite strength");
@@ -408,14 +835,19 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
     if (term.strength == 0.0)
       continue;
     ActiveTerm a;
+    a.l = term.l;
     a.s = term.s;
     a.t = term.t;
     a.vblock.resize((size_t)np * np);
     for (size_t z = 0; z < a.vblock.size(); ++z)
       a.vblock[z] = term.strength * (*term.block)[z];
-    active.push_back(std::move(a));
+    if (term.l == 0)
+      active0.push_back(std::move(a));
+    else
+      active2.push_back(std::move(a));
   }
-  const int na = (int)active.size();
+  const int na0 = (int)active0.size();
+  const int na2 = (int)active2.size();
 
   const Geometry geo(A);
   const auto &frames = geo.frames();
@@ -463,27 +895,68 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
     }
   }
 
-  // Spin-isospin blocks P^s_k P^t_k sgn(q) U_q for every active term,
-  // permutation and pair (same structure as the L=0 kernel).
-  std::vector<std::vector<double>> proj((size_t)4 * npair);
-  std::vector<bool> haveProj(4, false);
   std::vector<std::vector<double>> permMat(nperm);
   for (int q = 0; q < nperm; ++q)
     permMat[q] = space.permutationMatrix(sw.labels[q], true);
-  std::vector<std::vector<double>> blocks((size_t)na * nperm * npair);
-  for (int ti = 0; ti < na; ++ti) {
-    const int st = active[ti].s * 2 + active[ti].t;
-    if (!haveProj[st]) {
+
+  // S-wave spin-isospin blocks P^s_k P^t_k * sgn(q) U_q for l = 0 terms.
+  std::vector<std::vector<double>> proj((size_t)4 * npair);
+  std::vector<bool> haveProj(4, false);
+  std::vector<std::vector<double>> blocks0((size_t)na0 * nperm * npair);
+  for (int ti = 0; ti < na0; ++ti) {
+    const int st = active0[(size_t)ti].s * 2 + active0[(size_t)ti].t;
+    if (!haveProj[(size_t)st]) {
       for (int k = 0; k < npair; ++k)
-        proj[(size_t)st * npair + k] =
-            space.pairProjector(k, active[ti].s, active[ti].t);
-      haveProj[st] = true;
+        proj[(size_t)st * npair + k] = space.pairProjector(
+            k, active0[(size_t)ti].s, active0[(size_t)ti].t);
+      haveProj[(size_t)st] = true;
     }
     for (int q = 0; q < nperm; ++q)
       for (int k = 0; k < npair; ++k)
-        blocks[((size_t)ti * nperm + q) * npair + k] =
-            multiply(proj[(size_t)st * npair + k], permMat[q], dim);
+        blocks0[((size_t)ti * nperm + q) * npair + k] =
+            multiply(proj[(size_t)st * npair + k], permMat[(size_t)q], dim);
   }
+
+  // D3D1 pair spin transition blocks times isospin t = 0 and the signed
+  // permutation action for l = 2 terms. Component 0 is axisymmetric about
+  // z, so only diagonal m_s transitions survive; other solid-harmonic
+  // components need all nine (m_s' bra, m_s ket) transitions.
+  const bool diagSpin = (component == 0);
+  int spinPairs[9];
+  int nSpinPairs = 0;
+  if (diagSpin) {
+    spinPairs[0] = 0; // m_s' = m_s = +1
+    spinPairs[1] = 4; // m_s' = m_s = 0
+    spinPairs[2] = 8; // m_s' = m_s = -1
+    nSpinPairs = 3;
+  } else {
+    for (int i = 0; i < 9; ++i)
+      spinPairs[i] = i;
+    nSpinPairs = 9;
+  }
+  std::vector<std::vector<double>> spinDiag((size_t)npair * (size_t)nSpinPairs);
+  std::vector<std::vector<double>> blocks2((size_t)na2 * nperm * npair *
+                                           (size_t)nSpinPairs);
+  if (na2 > 0) {
+    for (int k = 0; k < npair; ++k)
+      for (int si = 0; si < nSpinPairs; ++si) {
+        const int sp = spinPairs[si] / 3, sk = spinPairs[si] % 3;
+        spinDiag[(size_t)k * nSpinPairs + si] =
+            pairSpinIsospinBlock(space, k, sp, sk);
+      }
+    for (int ti = 0; ti < na2; ++ti)
+      for (int q = 0; q < nperm; ++q)
+        for (int k = 0; k < npair; ++k)
+          for (int si = 0; si < nSpinPairs; ++si)
+            blocks2[(((size_t)ti * nperm + q) * npair + k) * nSpinPairs + si] =
+                multiply(spinDiag[(size_t)k * nSpinPairs + si],
+                         permMat[(size_t)q], dim);
+  }
+  const D3D1OrbitalCache *d3cache = nullptr;
+  const CartesianWeight wComp =
+      na2 > 0 ? solidHarmonicWeight(component) : CartesianWeight{};
+  if (na2 > 0)
+    d3cache = &d3d1Cache(component);
 
   // L=2 shape normalization scale sqrt(4 pi/15)/q with
   // q = (1/2) u^T B^-1 u per primitive shape (rotation invariant).
@@ -522,9 +995,12 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *ui = &basis.directions[(size_t)i * d];
     std::vector<double> kernel((size_t)np * np);
-    std::vector<double> acc((size_t)na * d2);
+    std::vector<double> acc0((size_t)na0 * d2);
+    std::vector<double> acc2((size_t)na2 * d2);
+    std::vector<double> acc2sum((size_t)na2 * (size_t)nSpinPairs);
     for (int j = 0; j < n; ++j) {
-      std::fill(acc.begin(), acc.end(), 0.0);
+      std::fill(acc0.begin(), acc0.end(), 0.0);
+      std::fill(acc2.begin(), acc2.end(), 0.0);
       for (int q = 0; q < nperm; ++q) {
         const double wq = sw.weights[q];
         const double *Bj = &rotated[((size_t)q * n + j) * d * d];
@@ -574,8 +1050,6 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
             double xi[5] = {}, xj[5] = {};
             solveSymmetric(Nmat, dm, bi, xi);
             solveSymmetric(Nmat, dm, bj, xj);
-            // Schur-complement corrections w = uz - rho * b and their
-            // solves under Nmat^-1.
             const double rhoi = usi / ai;
             const double rhoj = usj / aj;
             double wi[5] = {}, wj[5] = {}, xwi[5] = {}, xwj[5] = {};
@@ -600,6 +1074,8 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
             cov = 0.0;
             for (int r = 0; r < dm; ++r)
               cov += wi[r] * xwj[r];
+            (void)alphaJJ;
+            (void)alphaJI;
             coefAi = alphaIJ;
             coefBi = rhoi - alphaII;
             coefAj = alphaJJ - rhoj;
@@ -616,67 +1092,160 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
             norm = pairNorm * std::pow(kL2Pi, -1.5) *
                    std::pow(ai * aj * detN, -1.5);
           }
-          // Contract the pair kernel with the table blocks on the grid.
-          for (int a = 0; a < np; ++a) {
-            const double pp = table.p[a];
-            const double kappap = sqrt2 * pp;
-            for (int b = 0; b < np; ++b) {
-              const double p = table.p[b];
-              const double kappa = sqrt2 * p;
-              const double x = cEff * pp * p;
-              const double u = std::fabs(x);
-              double s0 = 0.0, p1 = 0.0, p2 = 0.0, p1u = 0.0;
-              l2ScaledBessel(u, s0, p1, p2, p1u);
-              const double sgnP1 = (x < 0.0) ? -p1 : p1;
-              const double angA = (2.0 / 15.0) * s0;
-              const double angB = (2.0 / 15.0) * (p2 - p1u);
-              const double angC = (2.0 / 15.0) * sgnP1;
-              const double angD = (2.0 / 15.0) * (p2 + 1.5 * p1u);
-              const double UI1 = coefAi * kappa;
-              const double UI2 = coefBi * kappap;
-              const double UJ1 = coefAj * kappa;
-              const double UJ2 = coefBj * kappap;
-              const double a1 = UI1 * UI1, a2 = UI2 * UI2, a3 = 2.0 * UI1 * UI2;
-              const double b1 = UJ1 * UJ1, b2 = UJ2 * UJ2, b3 = 2.0 * UJ1 * UJ2;
-              const double c11 = a1 * b1, c22 = a2 * b2, c33 = a3 * b3;
-              const double c12 = a1 * b2 + a2 * b1;
-              const double c13 = a1 * b3 + a3 * b1;
-              const double c23 = a2 * b3 + a3 * b2;
-              // Wick cross term -4 Cov (u_i^T w^2 u_j): the w^2 tensor
-              // averages to (tr(w^2)/3) (i_0 on k.k and k'.k', i_0' on
-              // k.k'), contributing the crossW2 bracket below.
-              const double crossW2 = -(4.0 / 3.0) * cov *
-                                     ((UI1 * UJ1 + UI2 * UJ2) * s0 +
-                                      (UI1 * UJ2 + UI2 * UJ1) * sgnP1);
-              const double poly =
-                  w2 * ((c11 + c22) * angA + c12 * angB + (c13 + c23) * angC +
-                        c33 * angD + 2.0 * cov * cov * s0 + crossW2);
-              const double expo = -aEff * pp * pp - bEff * p * p + u;
-              kernel[(size_t)a * np + b] = wd[(size_t)a] * wd[(size_t)b] * 4.0 *
-                                           kL2Pi * norm * std::exp(expo) * poly;
+          if (na0 > 0) {
+            // Contract the S-wave pair kernel with the l = 0 table blocks.
+            for (int a = 0; a < np; ++a) {
+              const double pp = table.p[a];
+              const double kappap = sqrt2 * pp;
+              for (int b = 0; b < np; ++b) {
+                const double p = table.p[b];
+                const double kappa = sqrt2 * p;
+                const double x = cEff * pp * p;
+                const double u = std::fabs(x);
+                double s0 = 0.0, p1 = 0.0, p2 = 0.0, p1u = 0.0;
+                l2ScaledBessel(u, s0, p1, p2, p1u);
+                const double sgnP1 = (x < 0.0) ? -p1 : p1;
+                const double angA = (2.0 / 15.0) * s0;
+                const double angB = (2.0 / 15.0) * (p2 - p1u);
+                const double angC = (2.0 / 15.0) * sgnP1;
+                const double angD = (2.0 / 15.0) * (p2 + 1.5 * p1u);
+                const double UI1 = coefAi * kappa;
+                const double UI2 = coefBi * kappap;
+                const double UJ1 = coefAj * kappa;
+                const double UJ2 = coefBj * kappap;
+                const double a1 = UI1 * UI1, a2 = UI2 * UI2,
+                             a3 = 2.0 * UI1 * UI2;
+                const double b1 = UJ1 * UJ1, b2 = UJ2 * UJ2,
+                             b3 = 2.0 * UJ1 * UJ2;
+                const double c11 = a1 * b1, c22 = a2 * b2, c33 = a3 * b3;
+                const double c12 = a1 * b2 + a2 * b1;
+                const double c13 = a1 * b3 + a3 * b1;
+                const double c23 = a2 * b3 + a3 * b2;
+                const double crossW2 = -(4.0 / 3.0) * cov *
+                                       ((UI1 * UJ1 + UI2 * UJ2) * s0 +
+                                        (UI1 * UJ2 + UI2 * UJ1) * sgnP1);
+                const double poly =
+                    w2 * ((c11 + c22) * angA + c12 * angB + (c13 + c23) * angC +
+                          c33 * angD + 2.0 * cov * cov * s0 + crossW2);
+                const double expo = -aEff * pp * pp - bEff * p * p + u;
+                kernel[(size_t)a * np + b] = wd[(size_t)a] * wd[(size_t)b] *
+                                             4.0 * kL2Pi * norm *
+                                             std::exp(expo) * poly;
+              }
+            }
+            for (int ti = 0; ti < na0; ++ti) {
+              double sum = 0.0;
+              for (size_t z = 0; z < (size_t)np * np; ++z)
+                sum += active0[(size_t)ti].vblock[z] * kernel[z];
+              if (sum == 0.0)
+                continue;
+              const double coeff = wq * sum;
+              const double *blk =
+                  &blocks0[((size_t)ti * nperm + q) * npair + k][0];
+              double *accT = &acc0[(size_t)ti * d2];
+              for (int z = 0; z < d2; ++z)
+                accT[z] += coeff * blk[z];
             }
           }
-          for (int ti = 0; ti < na; ++ti) {
-            const double *kern = &kernel[0];
-            double sum = 0.0;
-            for (size_t z = 0; z < (size_t)np * np; ++z)
-              sum += active[ti].vblock[z] * kern[z];
-            if (sum == 0.0)
-              continue;
-            const double coeff = wq * sum;
-            const double *blk =
-                &blocks[((size_t)ti * nperm + q) * npair + k][0];
-            double *accT = &acc[(size_t)ti * d2];
-            for (int z = 0; z < d2; ++z)
-              accT[z] += coeff * blk[z];
+          if (na2 > 0) {
+            // Contract the D3D1 spin-angular kernel with the l = 2 block.
+            std::fill(acc2sum.begin(), acc2sum.end(), 0.0);
+            for (int a = 0; a < np; ++a) {
+              const double pp = table.p[a];
+              const double kappap = sqrt2 * pp;
+              for (int b = 0; b < np; ++b) {
+                const double p = table.p[b];
+                const double kappa = sqrt2 * p;
+                const double UI1 = coefAi * kappa;
+                const double UI2 = coefBi * kappap;
+                const double UJ1 = coefAj * kappa;
+                const double UJ2 = coefBj * kappap;
+                const double x = cEff * pp * p;
+                const double u = std::fabs(x);
+                double Cmat[18][18];
+                fillD3D1WickPoly(UI1, UI2, UJ1, UJ2, cov, wComp, Cmat);
+                int supP[324], supQ[324];
+                double supV[324];
+                int nsup = 0;
+                if (diagSpin) {
+                  for (int e = 0; e < 30; ++e) {
+                    const int pidx = kD3D1Support[e][0];
+                    const int qidx = kD3D1Support[e][1];
+                    const double ce = Cmat[pidx][qidx];
+                    if (ce != 0.0) {
+                      supP[nsup] = pidx;
+                      supQ[nsup] = qidx;
+                      supV[nsup] = ce;
+                      ++nsup;
+                    }
+                  }
+                } else {
+                  for (int pidx = 0; pidx < 18; ++pidx)
+                    for (int qidx = 0; qidx < 18; ++qidx) {
+                      const double ce = Cmat[pidx][qidx];
+                      if (ce != 0.0) {
+                        supP[nsup] = pidx;
+                        supQ[nsup] = qidx;
+                        supV[nsup] = ce;
+                        ++nsup;
+                      }
+                    }
+                }
+                std::complex<double> sumC[9] = {};
+                for (int L = 0; L <= D3D1OrbitalCache::kLMax; ++L) {
+                  const double sL = scaledModifiedSphericalBessel(L, x);
+                  if (sL == 0.0)
+                    continue;
+                  for (int e = 0; e < nsup; ++e) {
+                    const double wce = sL * supV[e];
+                    for (int si = 0; si < nSpinPairs; ++si) {
+                      sumC[si] +=
+                          wce * d3cache->k[D3D1OrbitalCache::kIndex(
+                                    spinPairs[si], L, supP[e], supQ[e])];
+                    }
+                  }
+                }
+                const double expo = -aEff * pp * pp - bEff * p * p + u;
+                const double base = wd[(size_t)a] * wd[(size_t)b] * 4.0 *
+                                    kL2Pi * norm * std::exp(expo);
+                double kv[9];
+                for (int si = 0; si < nSpinPairs; ++si)
+                  kv[si] = base * sumC[si].real();
+                for (int ti = 0; ti < na2; ++ti) {
+                  const double vb =
+                      active2[(size_t)ti].vblock[(size_t)a * np + b];
+                  if (vb == 0.0)
+                    continue;
+                  for (int si = 0; si < nSpinPairs; ++si)
+                    acc2sum[(size_t)ti * nSpinPairs + si] += vb * kv[si];
+                }
+              }
+            }
+            for (int ti = 0; ti < na2; ++ti) {
+              for (int si = 0; si < nSpinPairs; ++si) {
+                const double val = acc2sum[(size_t)ti * nSpinPairs + si];
+                if (val == 0.0)
+                  continue;
+                const double coeff = wq * val;
+                const double *blk =
+                    &blocks2[(((size_t)ti * nperm + q) * npair + k) *
+                                 nSpinPairs +
+                             si][0];
+                double *accT = &acc2[(size_t)ti * d2];
+                for (int z = 0; z < d2; ++z)
+                  accT[z] += coeff * blk[z];
+              }
+            }
           }
         }
       }
       for (int a = 0; a < dim; ++a)
         for (int b = 0; b < dim; ++b) {
           double v = 0.0;
-          for (int ti = 0; ti < na; ++ti)
-            v += acc[(size_t)ti * d2 + a * dim + b];
+          for (int ti = 0; ti < na0; ++ti)
+            v += acc0[(size_t)ti * d2 + a * dim + b];
+          for (int ti = 0; ti < na2; ++ti)
+            v += acc2[(size_t)ti * d2 + a * dim + b];
           out[(size_t)(dim * i + a) * N + (dim * j + b)] = v;
         }
     }

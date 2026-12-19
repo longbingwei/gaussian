@@ -401,9 +401,9 @@ Complex testSphericalHarmonic(int l, int m, const double *u) {
   const double norm = std::sqrt((2.0 * l + 1.0) / (4.0 * kPi) * fact);
   const double amp = norm * plm;
   const double phi = std::atan2(u[1], u[0]);
-  const Complex val(amp * std::cos((double)m * phi),
-                    amp * std::sin((double)m * phi));
-  return m < 0 ? (am % 2 ? -std::conj(val) : std::conj(val)) : val;
+  const Complex pos(amp * std::cos((double)am * phi),
+                    amp * std::sin((double)am * phi));
+  return m < 0 ? (am % 2 ? -std::conj(pos) : std::conj(pos)) : pos;
 }
 
 void testGaussLegendre(int n, std::vector<double> &x, std::vector<double> &w) {

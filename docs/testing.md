@@ -186,7 +186,8 @@ CTest targets:
   operator by product Gauss-Hermite quadrature (A=2 6e-14, A=3 2e-11
   over all permutations/pairs, A=4 selected q/k 2e-11); independent
   single-sphere angular reference for generic P/F/G channels with t=1
-  and c=0..4 (3P0, 3P2-3F2, 3D3-3G3, 3F2; worst 2e-15); one-sided vs
+  and c=0..4 (3P0, 3P2-3F2, 3D3-3G3, 3F2; worst 1.9e-15 after the R60
+  negative-m spherical-harmonic phase fix); one-sided vs
   explicit (A!)^2 two-sided permutation sum for A=3; Blocks adapter
   `C^T M C` and reverse adjoint via `transposeBlock`; selection rules
   (s=0 and scalar l=l'=0 terms zero, 3P0/3P1/3D3-3G3 nonzero); analytic
@@ -435,7 +436,15 @@ CTest targets:
   Blocks adapter `C^T M C`; SU(4)-path singlet-band and spin-local
   momentum-path energy parity (1e-9); printed S-wave smoke of
   `mmwly_600_lo` (S-wave LO unbound, as without the 3S1-3D1 tensor) and
-  analytic power-2 OPE (repulsive).
+  analytic power-2 OPE (repulsive). P6d-2 (R60) adds the L=2 diagonal
+  l=2 D3D1 kernel: validation of the D3D1-only l=2 channel and l in
+  {0,2}; A=2 reduction to `pairOrbitalOperators` l=2 with exact factors
+  `1/10` (`M_S=+-1`) and `4/10` (`M_S=0`) and direction-scale invariance;
+  A=2 spin-trace `3/5` of the radial block for every solid-harmonic
+  component `c=0..4` (component-trace independence 7e-15); Hermiticity,
+  global-direction scaling, `M_T` independence and l=0+l=2 additivity for
+  A=3/A=4; and an independent direct double-sphere angular quadrature on
+  a one-shape A=3 fully spin-polarized basis (8x16 nodes, rel 1.2e-14).
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
   (orthonormal, S^2/T^2 eigenstates), explicit antisymmetrizer weights
   equal to the [41]/[42] projector weights divided by 4/9 over all

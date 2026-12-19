@@ -1,3 +1,37 @@
+# 2026-12-19: R60 Stage B math: L=2 diagonal D3D1 kernel
+
+- `ExplicitMomentum.cpp`: `momentumExplicitQuadraticPairOperator` accepts
+  l = 2 D3D1 terms (`s=1,j=1,t=0`) in addition to the l = 0 S-wave blocks
+  (other l = 2 quantum numbers and l other than 0/2 rejected); optional
+  solid-harmonic component argument `component = 0..4` for the quadratic
+  weight. Added the 18-monomial single-sphere Gaunt projection cache and
+  the quadratic Wick polynomial in the monomial basis
+  `(1,n_a,n_an_b,z,zn_a,z^2)`; the double angular average uses the
+  modified-spherical-Bessel expansion `L<=6` and the full pair spin-angular
+  kernel (nine spin transitions; component 0 axisymmetric so only diagonal
+  `m_s` transitions survive). Added pair spin-transition blocks times the
+  t=0 isospin projector and signed permutation action; l=2 terms combine
+  linearly with l=0 terms without the scalar `(2l+1)` factor.
+- Fixed the negative-m phase in the l>2 spherical-harmonic helper of
+  `ExplicitTensor.cpp` (and its independent test copy) used by the new
+  D3D1 cache; the generic P/F/G angular reference improves to 1.9e-15.
+- Note: new labels `eq:quadratic-d3d1-spin`, `eq:quadratic-d3d1-kernel`
+  and `eq:quadratic-d3d1-bessel`, appendix label-index row, PDF rebuilt
+  (26 pages, label check OK).
+- `TestExplicitMomentum` R60 rows: validation/rejections; A=2 reduction
+  to `pairOrbitalOperators` l=2 with exact factors 1/10 (`M_S=+-1`) and
+  4/10 (`M_S=0`), positive/negative direction scales; spin trace 3/5 of the
+  radial block for components 0..4 and component-trace independence 6.9e-15;
+  A=3/A=4 Hermiticity, direction scaling, M_T independence and l=0+l=2
+  additivity; independent 8x16 double-sphere quadrature on a one-shape A=3
+  fully spin-polarized basis matches to 1.2e-14.
+- Docs: solver.md, testing.md, open-items.md (O38 R60 done; R60 resolved
+  row), worklog.
+- Gates: default CTest 34/34 (115.5 s), heavy 4/4 (118.5 s), legacy 23/23
+  (41.1 s), check_examples OK (76.1 s, reference data within acceptance),
+  GCC 15 OpenMP-off build + TestExplicitMomentum/TestExplicitTensor/
+  TestPpiH0 pass, clang-format dry-run and git diff --check clean.
+
 # 2026-12-19: R59 Stage A table-H0 reference SVM
 
 - `TablePotential.h/.cpp`: `tableContentDigest` (content-only SHA-256 of
