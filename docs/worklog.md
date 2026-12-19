@@ -1,3 +1,14 @@
+# 2026-12-19: R58a refresh the pionlessG_600 fixtures from the clean R58 tree
+
+- Regenerated the four committed pionlessG_600 fixtures (24-node lo/nlo/
+  n2lo, 48-node lo48) with ExportNN built at clean gausscode 9abc3b52 and
+  fdv2 771bc1d5. Only the code_commit and manifest_sha256 header lines
+  changed; every block body is byte-identical (ExportNN source is
+  unchanged since 8cbf5625).
+- Gates: default CTest 34/34, affected TestPerturbativeLevels/TestCli/
+  TestOperatorInventory/TestNNProducer pass, clang-format and
+  git diff --check clean.
+
 # 2026-12-19: P6d-2 table-driven H0 and W1/W2 in the explicit-sector driver (R58)
 
 - `PerturbativeSector.h/.cpp`: `PerturbativeSectorSpec::tables`
