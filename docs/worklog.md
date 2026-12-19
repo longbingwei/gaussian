@@ -1,3 +1,26 @@
+# 2026-12-19: P8b-2 response SVM driver/CLI/CSV/record integration (R49)
+
+- `PerturbativeSector`: added `solvePerturbativeSystemWithResponse(system,
+  response, responseKets)` and made `solvePerturbativeSystem` its full-
+  response wrapper; response size validation and shared radii/charge
+  pipeline.
+- CLI perturbative path: `--response-svm` / job key `response_svm` calls
+  `selectResponseSvm` per trap and solves via the selected response;
+  perturbative CSV now 27 columns with `response_svm` status and
+  `response_svm_kets`; record adds `response_svm=on|off` plus
+  `response_svm_status`, `response_svm_kets`, `response_svm_candidates`
+  for selected runs.
+- Tests: TestCli adds a `--response-svm` SU4 perturbative run (E2
+  -0.970023 MeV, status/kets columns and record fields) and updates all
+  P6c-3 CSV size/header checks to 27 columns; TestResponseSvm checks
+  `solvePerturbativeSystemWithResponse` selected E2/radii equal the full
+  driver.
+- Docs: README, solver.md (P8b-2 section/module/where/decision),
+  testing.md, open-items (O24, R49), worklog, plan.
+- Gates on final tree: default CTest 33/33 (75.95 s), GCC/OpenMP-off
+  build + TestResponseSvm/TestCli/TestPpiH0 pass, clang-format and
+  git diff --check clean. Committed on request after the split.
+
 # 2026-12-19: P8b-1 response-state SVM offline (R48)
 
 - New `cpp/inc/gausscode/ResponseSvm.h`, `cpp/src/ResponseSvm.cpp`:

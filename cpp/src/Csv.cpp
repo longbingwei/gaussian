@@ -63,7 +63,7 @@ std::string perturbativeCsvHeader() {
          "cumulative_mev,matter_radius_fm,delta_matter_radius_fm,"
          "point_proton_radius_fm,delta_point_proton_radius_fm,"
          "charge_radius_fm,delta_charge_radius_fm,has_w2,w2_deferred_terms,"
-         "prescription,four_nf,iteration";
+         "prescription,four_nf,iteration,response_svm,response_svm_kets";
 }
 
 void writePerturbativeLevels(std::ostream &stream,
@@ -85,7 +85,8 @@ void writePerturbativeLevels(std::ostream &stream,
            << optionalDouble(row.deltaChargeRadiusFm) << ','
            << (row.hasW2 ? "true" : "false") << ',' << row.w2DeferredTerms
            << ',' << row.prescription << ',' << row.fourNf << ','
-           << row.iteration << "\r\n";
+           << row.iteration << ',' << row.responseSvm << ','
+           << row.responseSvmKets << "\r\n";
   }
 }
 

@@ -55,9 +55,13 @@ struct PerturbativeRow {
   std::string prescription;
   std::string fourNf;
   std::string iteration;
+  std::string responseSvm{
+      "off"}; // off | converged | stagnated | budget-exhausted
+  int responseSvmKets{0};
 };
 
-// Header of the perturbative CSV (P6c-3): 25 columns, CRLF line endings.
+// Header of the perturbative CSV (P6c-3 + P8b-2): 27 columns, CRLF line
+// endings; the last two report response-SVM status and selected kets.
 std::string perturbativeCsvHeader();
 void writePerturbativeLevels(std::ostream &stream,
                              const std::vector<PerturbativeRow> &rows);

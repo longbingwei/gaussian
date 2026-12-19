@@ -27,6 +27,7 @@
 #include "gausscode/OperatorInventory.h"
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/ResponseSvm.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"
 
@@ -49,6 +50,7 @@ void usage(std::ostream &os) {
         "                 [--nn-table PATH] [--profile]\n"
         "                 [--inventory FILE] [--pt-solver dense|cg]\n"
         "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
+        "                 [--response-svm]\n"
         "                 --inventory FILE selects the explicit-sector\n"
         "                 perturbative driver (triton/alpha, L=0 sector)\n"
         "       gausscode basis <deuteron|triton|alpha> --out FILE\n"
@@ -62,9 +64,9 @@ void usage(std::ostream &os) {
         "                 [--max-batches N] [--checkpoint PATH] [--resume]\n"
         "                 [--record PATH]\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
-        "Native dense solver on a saved basis fixture written by\n"
-        "legacy/scripts/export_basis.py. Native basis generation is deferred "
-        "(P8).\n";
+        "Native dense solver on a basis fixture; `basis` generates native\n"
+        "fixtures (legacy/scripts/export_basis.py fixtures remain the "
+        "reference control).\n";
 }
 
 // Parse the whole token: trailing characters are an error, as in argparse.
@@ -192,6 +194,7 @@ struct Options {
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
   bool profile = false;
+  bool responseSvm = false;
   int levels = 0;
   double overlapTolerance = 0.0;
   EigenOptions eigen;
@@ -233,6 +236,8 @@ void parseFlags(const std::string &command,
       opt.ptOptions.cgMaxIterations = parseInt(value(), a);
       if (opt.ptOptions.cgMaxIterations < 0)
         throw std::runtime_error("--pt-cg-max-iterations must be nonnegative");
+    } else if (a == "--response-svm") {
+      opt.responseSvm = true;
     } else if (a == "--levels") {
       opt.levels = parseInt(value(), a);
       opt.hasLevels = true;
@@ -312,7 +317,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
                                      "record",        "profile",
                                      "nn_table",      "sector",
                                      "inventory",     "pt_solver",
-                                     "pt_cg_tol",     "pt_cg_max_iterations"};
+                                     "pt_cg_tol",     "pt_cg_max_iterations",
+                                     "response_svm"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -408,6 +414,7 @@ std::string parseJob(const JobFile &job, Options &opt) {
     if (opt.ptOptions.cgMaxIterations < 0)
       throw std::runtime_error("pt_cg_max_iterations must be nonnegative");
   }
+  opt.responseSvm = job.flag("response_svm", false);
   if (job.has("sector"))
     opt.sectorArg =
         parseSector(job.get("sector", ""), particleCount(system), "sector");
@@ -1085,6 +1092,8 @@ int main(int argc, char **argv) {
     SolveResult result;
     std::optional<OrderingSummary> ordering;
     std::optional<std::string> inventoryManifest, inventoryTablesHash;
+    std::string responseSvmStatus = "off";
+    int responseSvmKetsLast = 0, responseSvmCandidatesLast = 0;
     std::vector<PerturbativeRow> ptRows;
     if (perturbative) {
       if (fx.particles != 3 && fx.particles != 4)
@@ -1140,8 +1149,21 @@ int main(int argc, char **argv) {
         spec.ptOptions.overlapTolerance = cut;
         const PerturbativeSystem system =
             buildPerturbativeSystem(sectorSpecFromInventory(inventory, spec));
-        const PerturbativeLevel lv = solvePerturbativeSystem(system);
+        PerturbativeLevel lv;
         PerturbativeRow row;
+        if (opt.responseSvm) {
+          ResponseSvmOptions ropt;
+          const ResponseSvmResult sel = selectResponseSvm(system, ropt);
+          lv = solvePerturbativeSystemWithResponse(system, sel.response,
+                                                   sel.responseKets);
+          row.responseSvm = svmStatusName(sel.status);
+          row.responseSvmKets = sel.responseKets;
+          responseSvmStatus = svmStatusName(sel.status);
+          responseSvmKetsLast = sel.responseKets;
+          responseSvmCandidatesLast = sel.fullResponseKets;
+        } else {
+          lv = solvePerturbativeSystem(system);
+        }
         row.system = command;
         row.channel = sectorLabel(*sector);
         row.h0Mev = trap;
@@ -1273,7 +1295,12 @@ int main(int argc, char **argv) {
                      ? "cg"
                      : "dense")
              << " pt_cg_tol=" << formatDouble(opt.ptOptions.cgTolerance)
-             << " pt_cg_max_iterations=" << opt.ptOptions.cgMaxIterations;
+             << " pt_cg_max_iterations=" << opt.ptOptions.cgMaxIterations
+             << " response_svm=" << (opt.responseSvm ? "on" : "off");
+      if (opt.responseSvm)
+        record << " response_svm_status=" << responseSvmStatus
+               << " response_svm_kets=" << responseSvmKetsLast
+               << " response_svm_candidates=" << responseSvmCandidatesLast;
     } else {
       record << " solver="
              << (opt.eigen.solver == EigenSolver::Lanczos ? "lanczos" : "dense")

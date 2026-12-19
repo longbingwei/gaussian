@@ -122,6 +122,12 @@ int main() {
       ra.responseKets, sys.w2Direct, sys.ptOptions);
   CHECK_CLOSE(directAll.e2Iter, full.e2Iter,
               1e-9 * std::max(1.0, std::fabs(full.e2Iter)));
+  const PerturbativeLevel selectedLevel =
+      solvePerturbativeSystemWithResponse(sys, ra.response, ra.responseKets);
+  CHECK_CLOSE(selectedLevel.e2Iter, full.e2Iter,
+              1e-9 * std::max(1.0, std::fabs(full.e2Iter)));
+  CHECK_CLOSE(selectedLevel.matterRadius.r, full.matterRadius.r, 1e-9);
+  CHECK_CLOSE(selectedLevel.matterRadius.delta, full.matterRadius.delta, 1e-8);
   std::printf("  response SVM: candidates %d, 5-ket E2 %.9f (direct %.9f), "
               "full-selected %d kets E2 %.9f (driver %.9f, status %s)\n",
               (int)cands.size(), r5.finalE2Iter, direct.e2Iter, ra.accepted,

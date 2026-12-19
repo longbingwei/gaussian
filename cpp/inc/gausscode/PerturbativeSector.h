@@ -110,6 +110,13 @@ struct PerturbativeLevel {
 
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec);
 PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system);
+// P8b-2: solve with an explicit response matrix (dim x responseKets,
+// row-major columns) such as a response-SVM selection; the default
+// solvePerturbativeSystem uses system.response/system.responseKets.
+PerturbativeLevel
+solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
+                                    const std::vector<double> &response,
+                                    int responseKets);
 PerturbativeLevel perturbSector(const PerturbativeSectorSpec &spec);
 
 } // namespace gausscode

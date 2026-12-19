@@ -64,7 +64,7 @@ path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--lanczos-restarts N`, `--max-memory-gb X`, `--csv PATH`,
 `--record PATH`, `--nn-table PATH`, `--inventory FILE`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
-`--profile`. The solve checks a memory preflight (default 75% of RAM)
+`--response-svm`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
 and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
 is the default and faster at current ranks. `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
 generates a native reference fixture (P8a-1/P8a-3; `--kind
@@ -254,7 +254,10 @@ native trapped-channel families (`clusterBasis`, `clusterPairSources`,
 `alphaSubset`, `clusterCore`, `a6Basis`), spin-local explicit-sector SVM
 and trapped basis CLI generation; P8b-1 adds `ResponseSvm.*` (response
 candidate extraction, exact Hylleraas gain formula, greedy nested
-selection) and `TestResponseSvm`.
+selection) and `TestResponseSvm`; P8b-2 wires `--response-svm`/job key
+`response_svm` into the perturbative CLI, the 27-column perturbative CSV
+(`response_svm,response_svm_kets`), run-record response-SVM fields and
+`solvePerturbativeSystemWithResponse`.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

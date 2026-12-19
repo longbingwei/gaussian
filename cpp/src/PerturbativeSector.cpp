@@ -319,7 +319,10 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   return out;
 }
 
-PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system) {
+PerturbativeLevel
+solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
+                                    const std::vector<double> &response,
+                                    int responseKets) {
   if (system.particles != 3 && system.particles != 4)
     throw std::invalid_argument("solvePerturbativeSystem: supports A=3,4");
   if (system.referenceStates.rank < 1 ||
@@ -328,9 +331,13 @@ PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system) {
           system.referenceStates.rank * system.referenceStates.rank)
     throw std::invalid_argument(
         "solvePerturbativeSystem: malformed perturbative system");
+  if (responseKets < 0 ||
+      (int)response.size() != system.space.dim * responseKets)
+    throw std::invalid_argument(
+        "solvePerturbativeSystemWithResponse: response size mismatch");
   PerturbationResult pt = perturbSecondOrder(
-      system.space, system.reference, system.w1.sources, system.response,
-      system.responseKets, system.w2Direct, system.ptOptions);
+      system.space, system.reference, system.w1.sources, response, responseKets,
+      system.w2Direct, system.ptOptions);
   PerturbativeLevel lv;
   lv.e0 = pt.e0;
   lv.e1 = pt.e1;
@@ -384,6 +391,11 @@ PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system) {
   }
   lv.pt = pt;
   return lv;
+}
+
+PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system) {
+  return solvePerturbativeSystemWithResponse(system, system.response,
+                                             system.responseKets);
 }
 
 PerturbativeLevel perturbSector(const PerturbativeSectorSpec &spec) {

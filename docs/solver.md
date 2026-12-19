@@ -354,6 +354,16 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   path; `TestPpiH0`. R42 also fixed the tensor transition width convention
   (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
   tests; width discriminator added).
+- P8b-2: response SVM integration: `solvePerturbativeSystemWithResponse`
+  takes an explicit response matrix/column count; perturbative CLI flag
+  `--response-svm` (job key `response_svm`) selects `selectResponseSvm`
+  and solves with the selected response; perturbative CSV gains columns
+  `response_svm` (off/converged/stagnated/budget-exhausted) and
+  `response_svm_kets` (27 columns total); records add `response_svm=on|off`
+  and for selected runs `response_svm_status`, `response_svm_kets`,
+  `response_svm_candidates`; TestCli response-SVM run checks E2 pin
+  -0.970023 and record/CSV fields; TestResponseSvm checks selected
+  `solvePerturbativeSystemWithResponse` radii/E2 equal the full driver.
 - P8b-1: response-state SVM (`ResponseSvm.h/.cpp`):
   `responseCandidatesFromBlocks` (orthonormal candidates from the retained
   reference complement and L=2 channel blocks; optional reference-sector
@@ -745,6 +755,28 @@ ordering data model (O33):
   -18.498880 vs -0.321656). With the fix the full-strength rows are weakly
   perturbative and the E(x) series settles out to radius 0.8.
 
+### Response-SVM driver integration (P8b-2)
+
+- `PerturbativeSector.h/.cpp`: added
+  `solvePerturbativeSystemWithResponse(system, response, responseKets)`
+  (validates response size and reuses the same radii/charge/proton
+  pipeline as `solvePerturbativeSystem`); `solvePerturbativeSystem` is the
+  wrapper with `system.response`.
+- CLI `--response-svm` / job key `response_svm` in the perturbative path
+  builds each trap system, runs `selectResponseSvm(system, {})`, solves
+  with the selected response, and writes the selected response dimension
+  in the CSV/record. CSV header is now 27 columns:
+  `...,prescription,four_nf,iteration,response_svm,response_svm_kets`.
+  Records add `response_svm=on|off`; selected runs also add
+  `response_svm_status=... response_svm_kets=... response_svm_candidates=...`.
+- CLI `gausscode svm` (P8a-2/3) remains the reference-state fixture path;
+  response SVM is an option of the perturbative inventory run.
+- Tests: `TestCli` adds a perturbative SU4 run with `--response-svm`
+  (`E2 -0.970023 MeV`, columns 25/26 status/kets, record fields); all
+  existing P6c-3 CSV checks updated to 27 columns; `TestResponseSvm`
+  checks `solvePerturbativeSystemWithResponse` E2/radii equal the full
+  driver.
+
 ### Response-state SVM (P8b-1)
 
 - `ResponseSvm.h/.cpp`: `ResponseSvmOptions` (max selected kets,
@@ -1084,7 +1116,7 @@ theory note; the native solver replays their frozen arrays.
 | Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
 | Reference-state SVM (P8a-2/P8a-3) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `app/Gausscode.cpp` (`svm`) | `TestSvm` |
 | Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
-| Response-state SVM (P8b-1) | `ResponseSvm.*`, `PerturbativeSector.*` | `TestResponseSvm` |
+| Response-state SVM (P8b-1/P8b-2) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/Gausscode.cpp` (`--response-svm`) | `TestResponseSvm`, `TestCli` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -1379,8 +1411,10 @@ reduction are described in `kernels.md`.
     splitmix64 streams, and the alpha reference fixture block is written
     for n-alpha/a6 generated fixtures. Native trapped SVM selection is
     left to P8c production-basis runs.
-19c. P8b-1: the response SVM uses the exact rank-one Hylleraas gain formula
-    on orthonormal retained response candidates and checks every accepted
-    gain against direct minimization; zero-gain/unselected candidates stop
-    the greedy run without adding a budget error. P8b-2 wires the selected
-    response into the driver/CLI/record.
+19c. P8b-1/P8b-2: the response SVM uses the exact rank-one Hylleraas gain
+    formula on orthonormal retained response candidates and checks every
+    accepted gain against direct minimization; zero-gain/unselected
+    candidates stop the greedy run without adding a budget error. The
+    perturbative CLI `--response-svm`/job key `response_svm` solves the
+    selected response through `solvePerturbativeSystemWithResponse`; the
+    perturbative CSV has 27 columns (last two response-SVM status/kets).

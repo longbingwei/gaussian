@@ -294,12 +294,15 @@ CTest targets:
   PPI-inspired ordering/record (independent singlet/triplet, 3NF, shifts,
   4NF at W1; equal strengths valid) and table manifest/hash changes.
   The PPI-inspired driver path is covered by `TestPpiH0`.
-- `TestResponseSvm` — P8b-1 response-state SVM: 87 orthonormal candidates
-  from the triton spin-local P6 tensor benchmark; 5-ket greedy selection
-  E2 -0.461647408 MeV equals direct `perturbSecondOrder` on the selected
-  response and `sum(gains) = -E2`; unbudgeted selection accepts 28
-  nonzero-gain kets and reproduces the full driver E2Iter -1.132973563
-  MeV; reference-sector exclusion removes the block-0 complement.
+- `TestResponseSvm` — P8b-1/P8b-2 response-state SVM: 87 orthonormal
+  candidates from the triton spin-local P6 tensor benchmark; 5-ket greedy
+  selection E2 -0.461647408 MeV equals direct `perturbSecondOrder` on the
+  selected response and `sum(gains) = -E2`; unbudgeted selection accepts
+  28 nonzero-gain kets and reproduces the full driver E2Iter -1.132973563
+  MeV; `solvePerturbativeSystemWithResponse` selected E2/radii equal the
+  full driver; reference-sector exclusion removes the block-0 complement;
+  `TestCli` covers the perturbative `--response-svm` run (27-column CSV
+  status/kets and record fields).
 - `TestSvm` — P8a-2 reference-state SVM: candidate rows equal the full
   union spatial matrices (max diffs 0.0); A=3 full-pool SVM (9+3 shapes)
   reproduces the direct 12-shape energy -8.152347 MeV/rank 8 with

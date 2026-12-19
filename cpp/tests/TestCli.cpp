@@ -458,11 +458,12 @@ int main() {
       const auto rows = readCsv(csv);
       CHECK(rows.size() == 2);
       if (rows.size() == 2) {
-        CHECK(rows[0].size() == 25);
+        CHECK(rows[0].size() == 27);
         CHECK(rows[0][0] == "system" && rows[0][4 + 1] == "reference_rank" &&
               rows[0][12] == "e2_mev" && rows[0][22] == "prescription" &&
-              rows[0][24] == "iteration");
-        if (rows[0].size() == 25 && rows[1].size() == 25) {
+              rows[0][24] == "iteration" && rows[0][25] == "response_svm" &&
+              rows[0][26] == "response_svm_kets");
+        if (rows[0].size() == 27 && rows[1].size() == 27) {
           const auto &r = rows[1];
           CHECK(r[0] == "triton");
           CHECK(r[1].find("A=3 L=0") != std::string::npos);
@@ -490,6 +491,7 @@ int main() {
           CHECK(r[22] == "su4-study");
           CHECK(r[23] == "none");
           CHECK(r[24] == "W1-only");
+          CHECK(r[25] == "off" && std::stoi(r[26]) == 0);
         }
       }
       const std::string rline = readFirstLine(rec);
@@ -534,8 +536,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 25);
-      if (rows.size() == 2 && rows[1].size() == 25) {
+      CHECK(rows.size() == 2 && rows[1].size() == 27);
+      if (rows.size() == 2 && rows[1].size() == 27) {
         const auto &r = rows[1];
         CHECK(r[20] == "true");
         CHECK(std::fabs(std::stod(r[10])) > 1e-4);
@@ -562,8 +564,8 @@ int main() {
                  csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 25);
-      if (rows.size() == 2 && rows[1].size() == 25) {
+      CHECK(rows.size() == 2 && rows[1].size() == 27);
+      if (rows.size() == 2 && rows[1].size() == 27) {
         const auto &r = rows[1];
         CHECK(r[0] == "alpha");
         CHECK(r[1].find("A=4 L=0") != std::string::npos);
@@ -578,7 +580,33 @@ int main() {
         CHECK_CLOSE(std::stod(r[19]), 0.013083, 2e-5);
         CHECK(r[22] == "su4-study");
         CHECK(r[24] == "W1-only");
+        CHECK(r[25] == "off" && std::stoi(r[26]) == 0);
       }
+    }
+
+    // P8b-2: response-state SVM through the perturbative CLI/CSV/record.
+    {
+      const fs::path csv = dir / "su4_svm.csv";
+      const fs::path rec = dir / "su4_svm.record";
+      const int rc =
+          runCli("triton --basis \"" + su4Fixture.string() +
+                     "\" --inventory \"" + su4Inventory.string() +
+                     "\" --response-svm --record \"" + rec.string() + "\"",
+                 csv);
+      CHECK(rc == 0);
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2 && rows[1].size() == 27);
+      if (rows.size() == 2 && rows[1].size() == 27) {
+        const auto &r = rows[1];
+        CHECK_CLOSE(std::stod(r[11]), -0.970023, 2e-5 * 0.970023);
+        CHECK_CLOSE(std::stod(r[12]), -0.970023, 2e-5 * 0.970023);
+        CHECK(r[25] != "off" && std::stoi(r[26]) > 0);
+      }
+      const std::string rline = readFirstLine(rec);
+      CHECK(rline.find(" response_svm=on ") != std::string::npos);
+      CHECK(rline.find(" response_svm_status=") != std::string::npos);
+      CHECK(rline.find(" response_svm_kets=") != std::string::npos);
+      CHECK(rline.find(" response_svm_candidates=") != std::string::npos);
     }
 
     // --- PPI-inspired inventory (R42 PPI driver row) ---
@@ -633,8 +661,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 25);
-      if (rows.size() == 2 && rows[1].size() == 25) {
+      CHECK(rows.size() == 2 && rows[1].size() == 27);
+      if (rows.size() == 2 && rows[1].size() == 27) {
         const auto &r = rows[1];
         CHECK_CLOSE(std::stod(r[8]), -1.498567, 2e-5 * 1.498567);
         CHECK_CLOSE(std::stod(r[9]), 5.599964, 2e-5 * 5.599964);
