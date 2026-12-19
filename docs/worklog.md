@@ -1,3 +1,18 @@
+# 2026-12-20: R69 Pair-wave quadrature tests (O42)
+
+- `TestExplicitMomentum`: added an independent A=3 double-sphere direct
+  quadrature reference for `explicitPairWavePrimitiveQuadratic` and
+  `explicitPairWavePrimitiveLinearLinear` on diagonal 3P0 and
+  off-diagonal 3P2-3F2 channels (9x9/3x3 grids, 10x20 sphere
+  quadrature). Both kernels match to 1e-14/1e-13; no production code
+  changes.
+- Docs/open-items updated; O42 now leaves only the total-J/component-
+  aware P-wave LO L=1 H0 design.
+- Gates: default CTest 34/34 (132.7 s), heavy 4/4 (125.6 s), legacy
+  23/23 (39.0 s), `check_examples.py` OK (63.8 s), GCC 15.2.0 OpenMP-off
+  build and TestExplicitMomentum pass, clang-format dry-run and
+  `git diff --check` clean; no note/label changes.
+
 # 2026-12-20: R68 O42 L=1 separable/many-body and SVM nnTable cache
 
 - `ExplicitSpin.cpp`: extended `SeparableSetup`, `separablePairSpatial`

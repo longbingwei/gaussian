@@ -472,7 +472,8 @@ CTest targets:
   `solveExplicitSector` L=1 tests (`TestSvm`) plus `svm --l1-reference`
   CLI/fixture/record checks (`TestCli`); R68 adds L=1 separable/many-body
   H0 and direct `Projector::directElement` linear reference checks
-  (`TestExplicitSector`).
+  (`TestExplicitSector`); R69 adds A=3 P/F pair-wave direct double-sphere
+  quadrature checks for both quadratic and linear-linear kernels.
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
   ranges against the analytic separable-projector explicit-sector matrices

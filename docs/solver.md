@@ -1489,6 +1489,10 @@ ordering data model (O33):
   to W1 in both paths (Stage B keeps only the named LO SD/DS/D3D1 tensor
   in H0), so coverage and actual consumption agree. The new pair-wave
   kernels now reject mismatched spin-isospin spaces.
+- R69 adds independent A=3 double-sphere quadrature checks for the
+  general quadratic and linear-linear pair-wave kernels on diagonal/
+  off-diagonal P/F pair channels (`TestExplicitMomentum`, 1e-14/1e-13
+  agreement).
 - R68 completes L=1 separable/many-body support: `SeparableSetup` and
   `separablePairSpatial`/`separableSubsetSpatial` handle linear
   primitives (l1 shape normalization, directed frame algebra and the
