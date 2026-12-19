@@ -17,6 +17,7 @@
 #include "gausscode/EftOperators.h"
 #include "gausscode/Hash.h"
 #include "gausscode/Momentum.h"
+#include "gausscode/Version.h"
 
 using namespace gausscode;
 namespace fs = std::filesystem;
@@ -533,7 +534,7 @@ int main() {
       CHECK_CLOSE(t.lambdaRegMev, 600.0, 0.0);
       CHECK(!t.regulator.empty() && !t.channels.empty());
       CHECK(t.job == "pionlessG_600");
-      CHECK(t.codeVersion == "0.4.0" && !t.codeCommit.empty());
+      CHECK(t.codeVersion == codeVersion() && !t.codeCommit.empty());
       CHECK(t.producer.rfind("fdv2@", 0) == 0);
       CHECK(t.parametersSha256.size() == 64 && t.manifestSha256.size() == 64 &&
             t.sha256.size() == 64);

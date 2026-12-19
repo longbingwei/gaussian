@@ -105,6 +105,8 @@ add_library(gausscode_core STATIC
   cpp/src/Perturbation.cpp
   cpp/src/PerturbativeSector.cpp
   cpp/src/OperatorInventory.cpp
+  cpp/src/TablePotential.cpp
+  cpp/src/TablePotential.cpp
   cpp/src/Projector.cpp
   cpp/src/MultiForce.cpp
   cpp/src/Sector.cpp
@@ -269,6 +271,7 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
                     OUTPUT_VARIABLE NN2B_COMMIT
                     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     execute_process(COMMAND git -C "${GAUSSCODE_NN2B_DIR}" status --porcelain
+                            --untracked-files=no
                     OUTPUT_VARIABLE NN2B_STATUS ERROR_QUIET)
     if(NN2B_STATUS)
       string(APPEND NN2B_COMMIT "+dirty")

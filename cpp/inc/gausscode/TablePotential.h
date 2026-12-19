@@ -1,0 +1,78 @@
+#ifndef GAUSSCODE_TABLEPOTENTIAL_H
+#define GAUSSCODE_TABLEPOTENTIAL_H
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "Momentum.h"
+
+namespace gausscode {
+
+// P6d-1: designated LO/NLO/N2LO two-body potential tables
+// (`prescription = table-driven` in the operator inventory). Each table is
+// a gausscode-nn-table v1 file read by readNNTable; its `order` header must
+// equal its designation (0 = LO, 1 = NLO, 2 = N2LO) and all designated
+// tables must share one grid, channel list, regulator and physical
+// constants. Tables come from any producer that writes the schema (fdv2
+// ExportNN or external code).
+enum class TablePieces {
+  Incremental, // order-n table is the order-n correction (fdv2 native)
+  Cumulative,  // order-n table is the potential through order n
+};
+std::string tablePiecesName(TablePieces pieces);
+
+// Block coverage of one table for the explicit-sector consumers (A=3,4
+// spin-local L=0/L=2 sectors): the named 1S0, 3S1, SD, DS and D3D1 blocks
+// are consumed; 3P0, scalar:<l> and generic `pw:` blocks are ignored and
+// reported with their max |entry| so truncation is visible in the outputs.
+struct TableBlockInfo {
+  std::string name;
+  double maxAbs{0.0};
+  bool consumed{false};
+};
+struct TableCoverage {
+  std::vector<TableBlockInfo> blocks; // present blocks in storage order
+  std::vector<std::string> consumed;
+  std::vector<std::string> ignored;
+  // Comma-separated names ("none" when empty).
+  std::string consumedText() const;
+  std::string ignoredText() const;
+};
+TableCoverage tableCoverage(const NNTable &table);
+
+// Component-wise difference a - b (higher order minus lower order) on a
+// shared grid for cumulative sets: named blocks (1S0, 3S1, SD, DS, D3D1,
+// 3P0), scalar:<l> and `pw:` blocks must match one-to-one (a block present
+// in only one table throws). The result keeps a's header fields, marks the
+// producer as a difference, and clears the text hashes (rewritten on
+// writeNNTable).
+NNTable tableDifference(const NNTable &a, const NNTable &b);
+
+// One designated table set. table[0] = LO (required), table[1] = NLO,
+// table[2] = N2LO (optional). w1/w2 are the incremental perturbation
+// pieces handed to the driver: they alias table[1]/table[2] for
+// Incremental sets and hold table[1]-table[0] / table[2]-table[1] for
+// Cumulative sets (nullptr when the order is absent).
+struct TablePotentialSet {
+  TablePieces pieces{TablePieces::Incremental};
+  std::shared_ptr<const NNTable> table[3];
+  std::string label[3]; // inventory term label of each table
+  std::shared_ptr<const NNTable> w1, w2;
+};
+
+// Validate a designated set: LO present with order header 0, NLO/N2LO
+// with headers 1/2 when present, identical grid (p, w), channel list,
+// preset, regulator, gaussian_power, nz, lambda_reg and physconst across
+// the set, LO S-wave content (1S0 or 3S1), and for cumulative sets the
+// difference compatibility of consecutive orders (the NLO table is
+// required when the N2LO table is given). Throws std::invalid_argument
+// naming the offending field.
+TablePotentialSet makeTablePotentialSet(TablePieces pieces,
+                                        std::shared_ptr<const NNTable> lo,
+                                        std::shared_ptr<const NNTable> nlo,
+                                        std::shared_ptr<const NNTable> n2lo);
+
+} // namespace gausscode
+
+#endif

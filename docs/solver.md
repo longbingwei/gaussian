@@ -709,13 +709,16 @@ P6c); `Perturbation.h` gains the observable helpers:
 `OperatorInventory.h/.cpp` is the plan sec. 7 operator inventory and
 ordering data model (O33):
 
-- `OrderingPrescription {SU4Study, PPIInspired}`, `InventoryPlacement
-  {H0, W1, W2}`, `InventoryKind {NNCommon, NNSinglet, NNTriplet,
-  Scalar3NF, Model4NF, OPE, DerivativeContact, FittedShift}` and
-  `InventoryTerm {label, kind, channel, order (0=LO, 1=NLO, 2=N2LO),
-  placement, fitted, strength, rangeFm, kappaFm2, regulator, source,
-  shifts, table}`. The inventory is configured independently of the
-  prescription; `applyOrdering` fills unset placements with the plan
+- `OrderingPrescription {SU4Study, PPIInspired, TableDriven}`,
+  `InventoryPlacement {H0, W1, W2}`, `InventoryKind {NNCommon, NNSinglet,
+  NNTriplet, Scalar3NF, Model4NF, OPE, DerivativeContact, FittedShift,
+  NNTablePotential}` and `InventoryTerm {label, kind, channel, order
+  (0=LO, 1=NLO, 2=N2LO), placement, fitted, strength, rangeFm, kappaFm2,
+  regulator, source, shifts, table}`; `OperatorInventory.pieces`
+  (`TablePieces {Incremental, Cumulative}`) selects the order-piece
+  convention of table-driven inventories. The inventory is configured
+  independently of the prescription; `applyOrdering` fills unset
+  placements with the plan
   defaults: SU(4) study H0 = common NN strength + optional scalar 3NF +
   optional model 4NF, W1/W2 explicitly selected corrections (order <= 1 ->
   W1, order 2 -> W2); PPI-inspired H0 = independent singlet and triplet
@@ -723,10 +726,27 @@ ordering data model (O33):
   order-specific fitted shifts, model 4NF at NLO. `setFourBodyPlacement`
   moves the single model 4NF to H0 (iterated), W1 or W2; an iterated 4NF
   is listed in the record.
+- Table-driven sets (P6d-1, R57): `TablePotential.h/.cpp` holds
+  `TablePotentialSet` (designated LO/NLO/N2LO tables, labels and the
+  incremental pieces `w1 = NLO` or `NLO - LO`, `w2 = N2LO` or
+  `N2LO - NLO`), `makeTablePotentialSet`, `tablePotentialSetFromInventory`,
+  `tableDifference` (component-wise a - b on a shared grid, producer
+  marked as a difference, text hashes cleared) and `tableCoverage`
+  (consumed 1S0/3S1/SD/DS/D3D1, ignored 3P0/scalar:<l>/pw: blocks with
+  max |entry|). Validation checks each table's `order` header against its
+  designation (0/1/2) and requires identical grid, channels, preset,
+  regulator, gaussian_power, nz, lambda_reg and physconst across the set,
+  LO S-wave content, and block compatibility for cumulative differences
+  (the NLO table is required with N2LO). `sectorSpecFromInventory`
+  rejects table-driven inventories until the driver wiring (P6d-2, R58).
 - `validateInventory` enforces unique labels, finite strengths and valid
   ranges/kappas, provenance strings, kind/channel/order/placement rules,
   the prescription term sets (SU4 study: one NNCommon, no singlet/triplet;
-  PPI-inspired: one NNSinglet, one NNTriplet, one Scalar3NF, no NNCommon),
+  PPI-inspired: one NNSinglet, one NNTriplet, one Scalar3NF, no NNCommon;
+  table-driven: exactly one order-0 NNTablePotential in H0, at most one
+  each of order 1/2 in W1/W2, no NNCommon/NNSinglet/NNTriplet/Model4NF,
+  optional Scalar3NF; NNTablePotential terms need an attached table,
+  strength 1, no channel and the placement matching their order),
   a single placement of every (kind, channel, order) key (double counting
   throws), at most one Scalar3NF and one Model4NF, and FittedShift rules
   (shifts an existing lower-order fitted non-shift term of the same
@@ -776,7 +796,14 @@ ordering data model (O33):
   rejections; explicit W2 placement (e2Direct = the term's E1 expectation,
   e2Iter = base minus its quadratic-form share); PPI-inspired
   ordering/record (equal singlet/triplet strengths valid) and inventory
-  table manifest/hash changes.
+  table manifest/hash changes. R57 adds table-driven sets: ordering
+  record, incremental aliasing vs cumulative element-wise differences,
+  partial-sum tables round-tripped on disk back to the committed
+  incremental tables (1e-12), coverage of `mmwly_600_lo` (5 consumed, 0
+  ignored) and `ope_600_all` (5 consumed, 13 ignored), and validation
+  rejections (order header, grid, channels, preset, regulator,
+  gaussian_power, nz, lambda_reg, physconst, missing S-wave, cumulative
+  without NLO, difference block mismatch, reader pieces/order errors).
 
 ### PPI-inspired H0 and explicit-sector separable projectors (P6c-2b)
 
@@ -1092,16 +1119,19 @@ ordering data model (O33):
 - `OperatorInventory::readOperatorInventory(path)` reads the text
   inventory format documented in `OperatorInventory.h`:
   `gausscode operator inventory v1` header; one
-  `prescription = su4-study|ppi-inspired` line; one `term` line per
-  operator with whitespace-separated `key=value` fields (`label`, `kind`,
-  `channel`, `order`, `placement=auto|H0|W1|W2`, `fitted`, `strength`,
-  `range_fm`, `kappa_fm2`, `regulator`, `source`, `shifts`, `table`).
-  Kind names are the enum names (or lowercase kebab aliases); table paths
-  are resolved relative to the inventory file and loaded with
-  `readNNTable`; duplicate fields, unknown keys and malformed values
-  throw; the reader applies ordering defaults and validates the
-  inventory. `OrderingSummary` / `orderingSummary` expose the canonical
-  record fields separately (`prescription`, `iterated`, `w1`, `w2`,
+  `prescription = su4-study|ppi-inspired|table-driven` line; an optional
+  `pieces = incremental|cumulative` line (table-driven only); one `term`
+  line per operator with whitespace-separated `key=value` fields (`label`,
+  `kind`, `channel`, `order`, `placement=auto|H0|W1|W2`, `fitted`,
+  `strength`, `range_fm`, `kappa_fm2`, `regulator`, `source`, `shifts`,
+  `table`). Kind names are the enum names (or lowercase kebab aliases);
+  table paths are resolved relative to the inventory file and loaded with
+  `readNNTable` (an `NNTablePotential` term supplies the designated
+  whole potential table of its order); duplicate fields, unknown keys and
+  malformed values throw; the reader applies ordering defaults, validates
+  the inventory and, for table-driven inventories, validates the
+  designated table set. `OrderingSummary` / `orderingSummary` expose the
+  canonical record fields separately (`prescription`, `iterated`, `w1`, `w2`,
   `fourNf`, `iteration`) for the run record and CSV; `str()` returns the
   semicolon-separated canonical line (`orderingRecord` uses it) and
   `compact()` the token-safe no-space form for the record's `ordering=`
@@ -1207,7 +1237,8 @@ ordering data model (O33):
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
 | `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1 explicit-sector perturbation driver: operator groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
-| `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation |
+| `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation, table-driven set collection |
+| `inc/gausscode/TablePotential.h`, `src/TablePotential.cpp` | P6d-1 designated LO/NLO/N2LO table set: consistency validation, cumulative differences, block coverage |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector and generator provenance), expected rows, basis hash |

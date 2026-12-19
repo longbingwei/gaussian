@@ -9,6 +9,7 @@
 #include "Interaction.h"
 #include "Momentum.h"
 #include "PerturbativeSector.h"
+#include "TablePotential.h"
 
 namespace gausscode {
 
@@ -28,7 +29,10 @@ namespace gausscode {
 //                 strengths (LO) + scalar 3NF (LO); W1 = first perturbation
 //                 (OPE, derivative terms, order-specific fitted shifts,
 //                 4NF at NLO where applicable); W2 = N2LO.
-enum class OrderingPrescription { SU4Study, PPIInspired };
+//   Table-driven: H0 = designated LO NN table (order 0, iterated);
+//                 W1/W2 = designated NLO/N2LO NN tables (orders 1/2) plus
+//                 optional OPE/contact/shift terms; optional Scalar3NF H0.
+enum class OrderingPrescription { SU4Study, PPIInspired, TableDriven };
 
 enum class InventoryPlacement { H0, W1, W2 };
 
@@ -41,7 +45,9 @@ enum class InventoryKind {
   OPE,               // static OPE, channel "central" or "tensor"
   DerivativeContact, // two-derivative contact, channel
                      // "1S0", "3S1", "3P0" or "SD"
-  FittedShift        // fitted order shift of a lower-order term (`shifts`)
+  FittedShift,       // fitted order shift of a lower-order term (`shifts`)
+  NNTablePotential   // table-driven designated LO/NLO/N2LO table
+                     // (order 0/1/2, `table`; strength 1, no channel)
 };
 
 // One inventory entry. Strengths: force/projector kinds are in MeV
@@ -78,11 +84,15 @@ struct InventoryTerm {
 
 struct OperatorInventory {
   OrderingPrescription prescription{OrderingPrescription::SU4Study};
+  // Order-piece convention of a table-driven inventory (ignored by the
+  // other prescriptions; see TablePotential.h).
+  TablePieces pieces{TablePieces::Incremental};
   std::vector<InventoryTerm> terms;
 };
 
-// Names for records and diagnostics: "su4-study", "ppi-inspired"; "H0",
-// "W1", "W2"; "LO", "NLO", "N2LO" (other orders throw).
+// Names for records and diagnostics: "su4-study", "ppi-inspired",
+// "table-driven"; "H0", "W1", "W2"; "LO", "NLO", "N2LO" (other orders
+// throw).
 std::string prescriptionName(OrderingPrescription prescription);
 std::string placementName(InventoryPlacement placement);
 std::string orderName(int order);
@@ -109,6 +119,13 @@ void setFourBodyPlacement(OperatorInventory &inventory,
 //  - prescription rules: SU4Study requires one NNCommon (order 0, H0) and
 //    forbids NNSinglet/NNTriplet; PPIInspired requires one NNSinglet, one
 //    NNTriplet and one Scalar3NF (all order 0, H0) and forbids NNCommon;
+//    TableDriven requires exactly one NNTablePotential term of order 0
+//    (H0), allows at most one each of order 1 (W1) and 2 (W2), forbids
+//    NNCommon/NNSinglet/NNTriplet and Model4NF (optional Scalar3NF), and
+//    checks each table's `order` header against its term order;
+//  - NNTablePotential terms need an attached table, strength 1 and no
+//    channel, and must sit in the placement matching their order
+//    (LO -> H0, NLO -> W1, N2LO -> W2);
 //  - no double counting: duplicate (kind, channel, order) keys (or
 //    duplicate FittedShift targets per (shifts, channel, order)) throw;
 //  - FittedShift: `shifts` names an existing lower-order fitted non-shift
@@ -153,24 +170,38 @@ std::string orderingRecord(const OperatorInventory &inventory);
 std::string inventoryTableManifest(const OperatorInventory &inventory);
 std::string inventoryTableHash(const OperatorInventory &inventory);
 
+// P6d-1: designated LO/NLO/N2LO table set of a validated table-driven
+// inventory (TablePotential.h). Collects the NNTablePotential terms by
+// order, fills the term labels and derives the incremental perturbation
+// pieces w1/w2 (aliases for incremental sets, NLO-LO and N2LO-NLO for
+// cumulative sets). Throws std::invalid_argument for other prescriptions
+// or an inconsistent set.
+TablePotentialSet
+tablePotentialSetFromInventory(const OperatorInventory &inventory);
+
 // P6c-3 inventory text file reader (`gausscode operator inventory v1`).
 // Format (one item per line, '#' starts a comment; blank lines ignored):
 //
 //   gausscode operator inventory v1
-//   prescription = su4-study | ppi-inspired
+//   prescription = su4-study | ppi-inspired | table-driven
+//   pieces = incremental | cumulative       (table-driven only; default
+//                                            incremental)
 //   term label=LABEL kind=KIND [channel=CHANNEL] [order=0|1|2]
 //        [placement=auto|H0|W1|W2] [fitted=yes|no] [strength=MEV]
 //        [range_fm=FM] [kappa_fm2=FM^-2] [regulator=TEXT] [source=TEXT]
 //        [shifts=LABEL] [table=PATH]
 //
 // KIND is one of NNCommon, NNSinglet, NNTriplet, Scalar3NF, Model4NF, OPE,
-// DerivativeContact, FittedShift (lowercase kebab aliases are also
-// accepted); placement=auto or an omitted placement leaves the default for
-// applyOrdering. Table paths are resolved relative to the inventory file
-// directory and read with readNNTable (the inventory term keeps the unit
-// table scaled by its strength). The reader applies ordering defaults and
-// validates the inventory before returning; unknown fields, duplicate
-// fields or missing files throw.
+// DerivativeContact, FittedShift, NNTablePotential (lowercase kebab
+// aliases are also accepted); placement=auto or an omitted placement leaves
+// the default for applyOrdering. Table paths are resolved relative to the
+// inventory file directory and read with readNNTable (the inventory term
+// keeps the unit table scaled by its strength for the operator kinds; an
+// NNTablePotential term is the designated whole potential table of its
+// order). The reader applies ordering defaults, validates the inventory and,
+// for table-driven inventories, validates the designated table set
+// (TablePotential.h) before returning; unknown fields, duplicate fields,
+// missing files or inconsistent sets throw.
 OperatorInventory readOperatorInventory(const std::string &path);
 
 // Spin decomposition of a spin-dependent LO separable/contact strength in

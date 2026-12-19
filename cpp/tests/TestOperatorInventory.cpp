@@ -6,11 +6,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include <unistd.h>
 
 #include "gausscode/Basis.h"
 #include "gausscode/EftOperators.h"
@@ -19,6 +23,7 @@
 #include "gausscode/Perturbation.h"
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/TablePotential.h"
 
 using namespace gausscode;
 
@@ -846,6 +851,413 @@ int main() {
       CHECK(r2.find("4nf=W2") != std::string::npos);
       CHECK(r2.find("iteration=W1+W2") != std::string::npos);
     }
+  }
+
+  // 5. P6d-1 / R57 table-driven inventory: designated LO/NLO/N2LO tables,
+  // consistency validation, cumulative differences and coverage.
+  {
+    namespace tfs = std::filesystem;
+    const tfs::path nnDir =
+        tfs::path(GAUSSCODE_SOURCE_DIR) / "cpp/tests/fixtures/nn";
+    auto loadTable = [&](const char *name) {
+      return std::make_shared<NNTable>(readNNTable((nnDir / name).string()));
+    };
+    const std::string unique =
+        "gausscode_test_tablepot_" + std::to_string((long long)getpid());
+    const tfs::path tmpDir = tfs::temp_directory_path() / unique;
+    tfs::create_directories(tmpDir);
+    auto writeFile = [](const tfs::path &path, const std::string &text) {
+      std::ofstream out(path);
+      out << text;
+    };
+    auto tableInventory = [&](TablePieces pieces) {
+      OperatorInventory tinv;
+      tinv.prescription = OrderingPrescription::TableDriven;
+      tinv.pieces = pieces;
+      struct Slot {
+        const char *label;
+        int order;
+        const char *file;
+      };
+      const Slot slots[3] = {{"nn-lo", 0, "mmwly_600_lo.txt"},
+                             {"nn-nlo", 1, "mmwly_600_nlo.txt"},
+                             {"nn-n2lo", 2, "mmwly_600_n2lo.txt"}};
+      for (const Slot &s : slots) {
+        InventoryTerm t = baseTerm(s.label, InventoryKind::NNTablePotential, "",
+                                   s.order, 1.0);
+        t.regulator = "gaussian";
+        t.source = "fdv2";
+        t.table = loadTable(s.file);
+        tinv.terms.push_back(t);
+      }
+      applyOrdering(tinv);
+      validateInventory(tinv);
+      return tinv;
+    };
+    auto maxRelDiff = [](const std::vector<double> &a,
+                         const std::vector<double> &b) {
+      if (a.size() != b.size())
+        return 1e300;
+      double scale = 0.0, diff = 0.0;
+      for (size_t k = 0; k < a.size(); ++k) {
+        scale = std::max(scale, std::max(std::fabs(a[k]), std::fabs(b[k])));
+        diff = std::max(diff, std::fabs(a[k] - b[k]));
+      }
+      return diff / std::max(scale, 1e-300);
+    };
+    auto diffVec = [](const std::vector<double> &a,
+                      const std::vector<double> &b) {
+      std::vector<double> out(a.size());
+      for (size_t k = 0; k < a.size(); ++k)
+        out[k] = a[k] - b[k];
+      return out;
+    };
+    auto addTables = [](const NNTable &a, const NNTable &b) {
+      NNTable out = a;
+      auto addVec = [](std::vector<double> &x, const std::vector<double> &y) {
+        for (size_t k = 0; k < x.size(); ++k)
+          x[k] += y[k];
+      };
+      addVec(out.s1s0, b.s1s0);
+      addVec(out.s3s1, b.s3s1);
+      addVec(out.sd, b.sd);
+      addVec(out.ds, b.ds);
+      addVec(out.d3d1, b.d3d1);
+      return out;
+    };
+    auto expectInvalid = [&](const std::function<void()> &fn,
+                             const char *fragment) {
+      bool caught = false;
+      std::string message;
+      try {
+        fn();
+      } catch (const std::invalid_argument &e) {
+        caught = true;
+        message = e.what();
+      } catch (const std::runtime_error &e) {
+        caught = true;
+        message = e.what();
+      }
+      CHECK(caught);
+      if (caught && message.find(fragment) == std::string::npos) {
+        std::printf("  message mismatch: '%s' (wanted '%s')\n", message.c_str(),
+                    fragment);
+        CHECK(false);
+      }
+    };
+
+    // Ordering defaults: LO -> H0, NLO -> W1, N2LO -> W2.
+    OperatorInventory tinv = tableInventory(TablePieces::Incremental);
+    for (size_t k = 0; k < 3; ++k) {
+      const InventoryPlacement want =
+          k == 0 ? InventoryPlacement::H0
+                 : (k == 1 ? InventoryPlacement::W1 : InventoryPlacement::W2);
+      CHECK(*tinv.terms[k].placement == want);
+      CHECK(isIterated(tinv.terms[k]) == (k == 0));
+    }
+    const std::string rec = orderingRecord(tinv);
+    CHECK(rec == "prescription=table-driven; iterated=nn-lo(LO); "
+                 "w1=nn-nlo(NLO); w2=nn-n2lo(N2LO); 4nf=none; "
+                 "iteration=W1+W2");
+    CHECK(prescriptionName(OrderingPrescription::TableDriven) ==
+          "table-driven");
+    CHECK(tablePiecesName(TablePieces::Incremental) == "incremental");
+    CHECK(tablePiecesName(TablePieces::Cumulative) == "cumulative");
+    const std::string manifest = inventoryTableManifest(tinv);
+    CHECK(manifest.find("nn-lo:") != std::string::npos);
+    CHECK(manifest.find("nn-nlo:") != std::string::npos);
+    CHECK(manifest.find("nn-n2lo:") != std::string::npos);
+
+    // Incremental set: w1/w2 alias the NLO/N2LO tables.
+    const TablePotentialSet inc = tablePotentialSetFromInventory(tinv);
+    CHECK(inc.table[0] && inc.table[1] && inc.table[2]);
+    CHECK(inc.label[0] == "nn-lo" && inc.label[1] == "nn-nlo" &&
+          inc.label[2] == "nn-n2lo");
+    CHECK(inc.w1 == inc.table[1] && inc.w2 == inc.table[2]);
+    CHECK(inc.table[0]->order == 0 && inc.table[1]->order == 1 &&
+          inc.table[2]->order == 2);
+    CHECK(inc.pieces == TablePieces::Incremental);
+
+    // Cumulative set: w1 = NLO - LO, w2 = N2LO - NLO element-wise.
+    OperatorInventory cumInv = tableInventory(TablePieces::Cumulative);
+    const TablePotentialSet cum = tablePotentialSetFromInventory(cumInv);
+    CHECK(cum.w1 && cum.w2 && cum.w1 != cum.table[1] && cum.w2 != cum.table[2]);
+    CHECK(cum.w1->order == 1 && cum.w2->order == 2);
+    CHECK(cum.w1->producer.find("difference(") != std::string::npos);
+    CHECK(cum.w1->sha256.empty() && cum.w1->manifestSha256.empty());
+    CHECK(maxRelDiff(cum.w1->s1s0,
+                     diffVec(inc.table[1]->s1s0, inc.table[0]->s1s0)) < 1e-13);
+    CHECK(maxRelDiff(cum.w1->sd, diffVec(inc.table[1]->sd, inc.table[0]->sd)) <
+          1e-13);
+    CHECK(maxRelDiff(cum.w2->d3d1,
+                     diffVec(inc.table[2]->d3d1, inc.table[1]->d3d1)) < 1e-13);
+    const NNTable directDiff = tableDifference(*inc.table[1], *inc.table[0]);
+    CHECK(maxRelDiff(directDiff.s3s1, cum.w1->s3s1) < 1e-15);
+    CHECK(directDiff.producer == cum.w1->producer);
+    CHECK(directDiff.job == "difference 0-1");
+    // Cumulative on-disk equivalence: partial sums round-trip to the
+    // committed incremental tables.
+    writeNNTable((tmpDir / "cum_lo.txt").string(), *inc.table[0]);
+    NNTable c1 = addTables(*inc.table[0], *inc.table[1]);
+    c1.order = 1;
+    c1.job = "cumulative test nlo";
+    writeNNTable((tmpDir / "cum_nlo.txt").string(), c1);
+    NNTable c2 = addTables(c1, *inc.table[2]);
+    c2.order = 2;
+    c2.job = "cumulative test n2lo";
+    writeNNTable((tmpDir / "cum_n2lo.txt").string(), c2);
+    writeFile(tmpDir / "cum.inventory",
+              "gausscode operator inventory v1\n"
+              "prescription = table-driven\n"
+              "pieces = cumulative\n"
+              "term label=nn-lo kind=NNTablePotential order=0 "
+              "regulator=gaussian source=fdv2 table=cum_lo.txt\n"
+              "term label=nn-nlo kind=NNTablePotential order=1 "
+              "regulator=gaussian source=fdv2 table=cum_nlo.txt\n"
+              "term label=nn-n2lo kind=NNTablePotential order=2 "
+              "regulator=gaussian source=fdv2 table=cum_n2lo.txt\n");
+    const OperatorInventory readCum =
+        readOperatorInventory((tmpDir / "cum.inventory").string());
+    CHECK(readCum.pieces == TablePieces::Cumulative);
+    CHECK(readCum.prescription == OrderingPrescription::TableDriven);
+    CHECK(readCum.terms.size() == 3);
+    const TablePotentialSet readSet = tablePotentialSetFromInventory(readCum);
+    CHECK(maxRelDiff(readSet.w1->s3s1, (*inc.table[1]).s3s1) < 1e-12);
+    CHECK(maxRelDiff(readSet.w1->sd, (*inc.table[1]).sd) < 1e-12);
+    CHECK(maxRelDiff(readSet.w2->d3d1, (*inc.table[2]).d3d1) < 1e-12);
+    // On-disk incremental inventory with absolute paths; default pieces.
+    writeFile(tmpDir / "inc.inventory",
+              "gausscode operator inventory v1\n"
+              "prescription = table-driven\n"
+              "term label=nn-lo kind=NNTablePotential order=0 "
+              "regulator=gaussian source=fdv2 table=" +
+                  (nnDir / "mmwly_600_lo.txt").string() +
+                  "\nterm label=nn-nlo kind=NNTablePotential order=1 "
+                  "regulator=gaussian source=fdv2 table=" +
+                  (nnDir / "mmwly_600_nlo.txt").string() +
+                  "\nterm label=nn-n2lo kind=NNTablePotential order=2 "
+                  "regulator=gaussian source=fdv2 table=" +
+                  (nnDir / "mmwly_600_n2lo.txt").string() + "\n");
+    const OperatorInventory readInc =
+        readOperatorInventory((tmpDir / "inc.inventory").string());
+    CHECK(readInc.pieces == TablePieces::Incremental);
+    const TablePotentialSet readIncSet =
+        tablePotentialSetFromInventory(readInc);
+    CHECK(readIncSet.table[0]->sha256 == inc.table[0]->sha256);
+    CHECK(readIncSet.w1 == readIncSet.table[1]);
+    CHECK(inventoryTableManifest(readInc) == manifest);
+
+    // Coverage: the committed tables' consumed and ignored blocks.
+    const TableCoverage covLo = tableCoverage(*inc.table[0]);
+    CHECK(covLo.consumedText() == "1S0,3S1,SD,DS,D3D1");
+    CHECK(covLo.ignoredText() == "none");
+    CHECK(covLo.blocks.size() == 5);
+    for (const TableBlockInfo &b : covLo.blocks)
+      CHECK(b.consumed && b.maxAbs > 0.0);
+    const NNTable allOpe = readNNTable((nnDir / "ope_600_all.txt").string());
+    const TableCoverage covAll = tableCoverage(allOpe);
+    CHECK(covAll.consumed.size() == 5);
+    CHECK(covAll.ignored.size() == 13);
+    CHECK(covAll.consumedText() == "1S0,3S1,SD,DS,D3D1");
+    CHECK(covAll.ignoredText().rfind("3P0,pw:1,1,0,1,0,", 0) == 0);
+    double ignoredMax = 0.0;
+    for (const TableBlockInfo &b : covAll.blocks)
+      if (!b.consumed)
+        ignoredMax = std::max(ignoredMax, b.maxAbs);
+    CHECK(ignoredMax > 0.0);
+    std::printf("  table-driven: record '%s'; coverage ignored %zu blocks\n",
+                rec.c_str(), covAll.ignored.size());
+
+    // Validation rejections.
+    {
+      OperatorInventory bad = tinv;
+      bad.terms[0].placement = InventoryPlacement::W1;
+      expectInvalid([&] { validateInventory(bad); }, "must be placed");
+      bad = tinv;
+      bad.terms[0].table.reset();
+      expectInvalid([&] { validateInventory(bad); }, "attached table");
+      bad = tinv;
+      bad.terms[1].strength = 2.0;
+      expectInvalid([&] { validateInventory(bad); }, "strength");
+      bad = tinv;
+      bad.terms[1].channel = "central";
+      expectInvalid([&] { validateInventory(bad); }, "channel");
+      bad = tinv;
+      bad.terms[1].table = loadTable("mmwly_600_lo.txt");
+      expectInvalid([&] { validateInventory(bad); },
+                    "does not match term order");
+      bad = tinv;
+      InventoryTerm extra = bad.terms[1];
+      extra.label = "nn-nlo-2";
+      bad.terms.push_back(extra);
+      expectInvalid([&] { validateInventory(bad); }, "double counting");
+      bad = tinv;
+      bad.terms.erase(bad.terms.begin());
+      expectInvalid([&] { validateInventory(bad); }, "exactly one LO");
+      bad = tinv;
+      InventoryTerm nnc =
+          baseTerm("nn-common", InventoryKind::NNCommon, "", 0, -10.0);
+      nnc.rangeFm = 2.0;
+      bad.terms.push_back(nnc);
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "NNCommon");
+      bad = tinv;
+      InventoryTerm m4 = baseTerm("4nf", InventoryKind::Model4NF, "", 1, 2.0);
+      m4.kappaFm2 = 1.0;
+      bad.terms.push_back(m4);
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "Model4NF");
+      // Prescription mix: NNTablePotential rejected in SU(4)-study/PPI.
+      OperatorInventory su = su4Inventory();
+      InventoryTerm tp =
+          baseTerm("nn-lo", InventoryKind::NNTablePotential, "", 0, 1.0);
+      tp.table = inc.table[0];
+      su.terms.push_back(tp);
+      applyOrdering(su);
+      expectInvalid([&] { validateInventory(su); }, "NNTablePotential");
+    }
+    {
+      auto mutated = [&](int slot) {
+        return std::make_shared<NNTable>(*inc.table[slot]);
+      };
+      auto lo = mutated(0);
+      lo->p[0] *= 0.99;
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, lo,
+                                        inc.table[1], inc.table[2]);
+          },
+          "grid");
+      auto nlo = mutated(1);
+      nlo->channels = "1S0 3S1-3D1 1P1";
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, inc.table[0],
+                                        nlo, inc.table[2]);
+          },
+          "channels");
+      nlo = mutated(1);
+      nlo->preset = "other";
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, inc.table[0],
+                                        nlo, inc.table[2]);
+          },
+          "preset");
+      nlo = mutated(1);
+      nlo->regulator = "gaussian2";
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, inc.table[0],
+                                        nlo, inc.table[2]);
+          },
+          "regulator");
+      nlo = mutated(1);
+      nlo->gaussianPower = 2;
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, inc.table[0],
+                                        nlo, inc.table[2]);
+          },
+          "gaussian_power");
+      nlo = mutated(1);
+      nlo->nz = 16;
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, inc.table[0],
+                                        nlo, inc.table[2]);
+          },
+          "nz");
+      nlo = mutated(1);
+      nlo->lambdaRegMev = 500.0;
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, inc.table[0],
+                                        nlo, inc.table[2]);
+          },
+          "lambda_reg");
+      nlo = mutated(1);
+      nlo->hbarC = 197.0;
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, inc.table[0],
+                                        nlo, inc.table[2]);
+          },
+          "physconst");
+      auto emptyLo = mutated(0);
+      emptyLo->s1s0.clear();
+      emptyLo->s3s1.clear();
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental, emptyLo,
+                                        inc.table[1], inc.table[2]);
+          },
+          "no 1S0 or 3S1");
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Incremental,
+                                        loadTable("mmwly_600_nlo.txt"),
+                                        inc.table[1], inc.table[2]);
+          },
+          "order header");
+      expectInvalid(
+          [&] {
+            (void)makeTablePotentialSet(TablePieces::Cumulative, inc.table[0],
+                                        nullptr, inc.table[2]);
+          },
+          "NLO");
+      auto trimmed = mutated(1);
+      trimmed->sd.clear();
+      expectInvalid([&] { (void)tableDifference(*trimmed, *inc.table[0]); },
+                    "block SD");
+      auto shifted = mutated(1);
+      shifted->p[0] *= 0.99;
+      expectInvalid([&] { (void)tableDifference(*shifted, *inc.table[0]); },
+                    "grid");
+      auto rech = mutated(1);
+      rech->channels = "1S0";
+      expectInvalid([&] { (void)tableDifference(*rech, *inc.table[0]); },
+                    "channel lists");
+    }
+    // Reader rejections: unknown pieces, pieces outside table-driven, table
+    // order header mismatch on disk.
+    {
+      writeFile(tmpDir / "bad_pieces.inventory",
+                "gausscode operator inventory v1\n"
+                "prescription = table-driven\n"
+                "pieces = bogus\n");
+      expectInvalid(
+          [&] {
+            (void)readOperatorInventory(
+                (tmpDir / "bad_pieces.inventory").string());
+          },
+          "incremental or cumulative");
+      writeFile(tmpDir / "bad_pieces2.inventory",
+                "gausscode operator inventory v1\n"
+                "prescription = su4-study\n"
+                "pieces = incremental\n"
+                "term label=nn-common kind=NNCommon order=0 strength=-10 "
+                "range_fm=2.0 regulator=none source=x\n");
+      expectInvalid(
+          [&] {
+            (void)readOperatorInventory(
+                (tmpDir / "bad_pieces2.inventory").string());
+          },
+          "pieces");
+      writeFile(tmpDir / "bad_order.inventory",
+                "gausscode operator inventory v1\n"
+                "prescription = table-driven\n"
+                "term label=nn-lo kind=NNTablePotential order=0 "
+                "regulator=gaussian source=fdv2 table=" +
+                    (nnDir / "mmwly_600_nlo.txt").string() + "\n");
+      expectInvalid(
+          [&] {
+            (void)readOperatorInventory(
+                (tmpDir / "bad_order.inventory").string());
+          },
+          "does not match term order");
+    }
+    tfs::remove_all(tmpDir);
   }
 
   return gausscode_test::finish("TestOperatorInventory");

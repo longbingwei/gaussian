@@ -1,3 +1,33 @@
+# 2026-12-19: P6d-1 table-driven potential sets (R57)
+
+- `TablePotential.h/.cpp`: `TablePieces {Incremental, Cumulative}`,
+  `TablePotentialSet` (designated LO/NLO/N2LO tables, labels, incremental
+  `w1`/`w2` pieces), `makeTablePotentialSet` (order headers 0/1/2, shared
+  grid/channels/preset/regulator/gaussian_power/nz/lambda_reg/physconst,
+  LO S-wave content, cumulative difference compatibility and NLO
+  requirement), `tableDifference` (a - b per block, producer marked as a
+  difference, text hashes cleared), `tableCoverage` (consumed
+  1S0/3S1/SD/DS/D3D1; ignored 3P0/scalar:<l>/pw: with max |entry|).
+- `OperatorInventory.h/.cpp`: `OrderingPrescription::TableDriven`
+  (`table-driven`, alias `nn-table`), `InventoryKind::NNTablePotential`
+  (aliases `nn-table-potential`, `nn-table`), `OperatorInventory.pieces`,
+  `readOperatorInventory` `pieces = incremental|cumulative` line,
+  `tablePotentialSetFromInventory`, set validation on read,
+  `sectorSpecFromInventory` rejects table-driven inventories until the
+  driver wiring (R58); validation rules for the new prescription.
+- `TestOperatorInventory` R57 rows: ordering record, incremental aliasing
+  vs cumulative differences, on-disk partial-sum round trip to mmwly
+  incremental tables, coverage of mmwly_600_lo and ope_600_all, and
+  validation/reader rejections.
+- Gates: default CTest 33/34 - TestNNProducer fails only on
+  `fresh.producer == committed.producer` because fdv2 HEAD moved
+  43505aa6 -> 771bc1d5 after the committed tables were regenerated
+  (blocks identical, nn2b header hash identical; resolved in R57a by
+  regenerating the tables from clean trees); heavy 4/4, legacy 23/23,
+  check_examples OK; TestOperatorInventory/TestCli/TestPpiH0/
+  TestPerturbativeLevels/TestPerturbation/TestResponseSvm pass;
+  clang-format dry-run and git diff --check clean.
+
 # 2026-12-19: NN table provenance hardening (R56)
 
 - `Momentum.h/.cpp`: `NNTable` gains `codeVersion`, `codeCommit`, `job`,

@@ -293,7 +293,17 @@ CTest targets:
   (e2Direct = E1 of that term, e2Iter loses its quadratic-form share);
   PPI-inspired ordering/record (independent singlet/triplet, 3NF, shifts,
   4NF at W1; equal strengths valid) and table manifest/hash changes.
-  The PPI-inspired driver path is covered by `TestPpiH0`.
+  R57 table-driven sets: ordering record
+  `prescription=table-driven; iterated=nn-lo(LO); w1=nn-nlo(NLO);
+  w2=nn-n2lo(N2LO); 4nf=none; iteration=W1+W2`, incremental aliasing vs
+  cumulative element-wise differences, partial-sum tables round-tripped on
+  disk back to the committed `mmwly_600` tables (1e-12), coverage
+  (`mmwly_600_lo`: 5 consumed, 0 ignored; `ope_600_all`: 5 consumed,
+  13 ignored), and validation/reader rejections (order header, grid,
+  channels, preset, regulator, gaussian_power, nz, lambda_reg, physconst,
+  missing S-wave, cumulative without NLO, difference block mismatch,
+  pieces errors). The PPI-inspired driver path is covered by
+  `TestPpiH0`.
 - `TestProductionBasis` — P8c production-basis hand-off: small native
   reference convergence rows with equal-dimension controls (A=2 fixed
   15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10

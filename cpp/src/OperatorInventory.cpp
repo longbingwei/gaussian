@@ -45,6 +45,8 @@ std::string kindName(InventoryKind kind) {
     return "DerivativeContact";
   case InventoryKind::FittedShift:
     return "FittedShift";
+  case InventoryKind::NNTablePotential:
+    return "NNTablePotential";
   }
   throw std::logic_error("operator inventory: unknown kind");
 }
@@ -115,6 +117,8 @@ std::string prescriptionName(OrderingPrescription prescription) {
     return "su4-study";
   case OrderingPrescription::PPIInspired:
     return "ppi-inspired";
+  case OrderingPrescription::TableDriven:
+    return "table-driven";
   }
   throw std::invalid_argument("unknown ordering prescription");
 }
@@ -165,6 +169,12 @@ void applyOrdering(OperatorInventory &inventory) {
       term.placement =
           term.order >= 2 ? InventoryPlacement::W2 : InventoryPlacement::W1;
       break;
+    case InventoryKind::NNTablePotential:
+      term.placement = term.order == 0
+                           ? InventoryPlacement::H0
+                           : (term.order >= 2 ? InventoryPlacement::W2
+                                              : InventoryPlacement::W1);
+      break;
     }
   }
 }
@@ -202,6 +212,7 @@ void validateInventory(const OperatorInventory &inventory) {
   }
 
   int nnCommon = 0, nnSinglet = 0, nnTriplet = 0, scalar3 = 0, model4 = 0;
+  int nnTable[3] = {0, 0, 0};
   std::vector<std::string> keys;
   std::vector<std::string> shiftKeys;
   for (const InventoryTerm &term : inventory.terms) {
@@ -287,6 +298,9 @@ void validateInventory(const OperatorInventory &inventory) {
       if (base->kind == InventoryKind::FittedShift)
         throw std::invalid_argument(
             id + "(FittedShift) cannot shift another FittedShift");
+      if (base->kind == InventoryKind::NNTablePotential)
+        throw std::invalid_argument(
+            id + "(FittedShift) cannot shift an NNTablePotential term");
       if (!(base->order < term.order))
         throw std::invalid_argument(
             id + "(FittedShift) must be at a higher order than its shifted "
@@ -309,6 +323,32 @@ void validateInventory(const OperatorInventory &inventory) {
       shiftKeys.push_back(skey);
       break;
     }
+    case InventoryKind::NNTablePotential: {
+      if (!term.table)
+        throw std::invalid_argument(
+            id + "(NNTablePotential) needs an attached table (table=PATH)");
+      if (!near(term.strength, 1.0))
+        throw std::invalid_argument(
+            id + "(NNTablePotential) does not take a strength (must be 1)");
+      if (!term.channel.empty())
+        throw std::invalid_argument(
+            id + "(NNTablePotential) does not take a channel");
+      const InventoryPlacement want =
+          term.order == 0 ? InventoryPlacement::H0
+                          : (term.order == 1 ? InventoryPlacement::W1
+                                             : InventoryPlacement::W2);
+      if (p != want)
+        throw std::invalid_argument(
+            id + "(NNTablePotential) order " + orderName(term.order) +
+            " must be placed in " + placementName(want));
+      if (term.table->order != term.order)
+        throw std::invalid_argument(id + "(NNTablePotential) table order " +
+                                    std::to_string(term.table->order) +
+                                    " does not match term order " +
+                                    orderName(term.order));
+      ++nnTable[term.order];
+      break;
+    }
     }
     const std::string key =
         kindName(term.kind) + "|" + term.channel + "|" +
@@ -323,6 +363,10 @@ void validateInventory(const OperatorInventory &inventory) {
   }
 
   if (inventory.prescription == OrderingPrescription::SU4Study) {
+    if (nnTable[0] + nnTable[1] + nnTable[2] != 0)
+      throw std::invalid_argument(
+          "operator inventory: the SU(4) study does not use NNTablePotential "
+          "terms");
     if (nnSinglet != 0 || nnTriplet != 0)
       throw std::invalid_argument(
           "operator inventory: the SU(4) study uses the common NN strength, "
@@ -334,7 +378,11 @@ void validateInventory(const OperatorInventory &inventory) {
     if (scalar3 > 1 || model4 > 1)
       throw std::invalid_argument(
           "operator inventory: at most one Scalar3NF and one Model4NF term");
-  } else {
+  } else if (inventory.prescription == OrderingPrescription::PPIInspired) {
+    if (nnTable[0] + nnTable[1] + nnTable[2] != 0)
+      throw std::invalid_argument(
+          "operator inventory: PPI-inspired counting does not use "
+          "NNTablePotential terms");
     if (nnCommon != 0)
       throw std::invalid_argument(
           "operator inventory: PPI-inspired counting uses NNSinglet/NNTriplet, "
@@ -350,6 +398,25 @@ void validateInventory(const OperatorInventory &inventory) {
     if (model4 > 1)
       throw std::invalid_argument(
           "operator inventory: at most one Model4NF term");
+  } else {
+    if (nnCommon != 0 || nnSinglet != 0 || nnTriplet != 0)
+      throw std::invalid_argument(
+          "operator inventory: table-driven counting takes the NN force from "
+          "NNTablePotential terms, not NNCommon/NNSinglet/NNTriplet");
+    if (nnTable[0] != 1)
+      throw std::invalid_argument(
+          "operator inventory: table-driven counting needs exactly one LO "
+          "(order 0) NNTablePotential term");
+    if (nnTable[1] > 1 || nnTable[2] > 1)
+      throw std::invalid_argument(
+          "operator inventory: at most one NLO and one N2LO "
+          "NNTablePotential term");
+    if (scalar3 > 1)
+      throw std::invalid_argument(
+          "operator inventory: at most one Scalar3NF term");
+    if (model4 != 0)
+      throw std::invalid_argument(
+          "operator inventory: table-driven counting does not use Model4NF");
   }
 }
 
@@ -458,6 +525,32 @@ std::string inventoryTableHash(const OperatorInventory &inventory) {
   return sha256Hex(inventoryTableManifest(inventory));
 }
 
+TablePotentialSet
+tablePotentialSetFromInventory(const OperatorInventory &inventory) {
+  validateInventory(inventory);
+  if (inventory.prescription != OrderingPrescription::TableDriven)
+    throw std::invalid_argument(
+        "tablePotentialSetFromInventory: inventory prescription '" +
+        prescriptionName(inventory.prescription) + "' is not table-driven");
+  std::shared_ptr<const NNTable> tables[3];
+  std::string labels[3];
+  for (const InventoryTerm &term : inventory.terms) {
+    if (term.kind != InventoryKind::NNTablePotential)
+      continue;
+    if (term.order < 0 || term.order > 2)
+      throw std::invalid_argument(
+          "tablePotentialSetFromInventory: NNTablePotential order out of "
+          "range");
+    tables[term.order] = term.table;
+    labels[term.order] = term.label;
+  }
+  TablePotentialSet set =
+      makeTablePotentialSet(inventory.pieces, tables[0], tables[1], tables[2]);
+  for (int k = 0; k < 3; ++k)
+    set.label[k] = labels[k];
+  return set;
+}
+
 namespace {
 
 constexpr const char *kInventoryHeader = "gausscode operator inventory v1";
@@ -524,6 +617,8 @@ InventoryKind parseInventoryKind(const std::string &s,
     return InventoryKind::DerivativeContact;
   if (s == "FittedShift" || s == "fitted-shift")
     return InventoryKind::FittedShift;
+  if (s == "NNTablePotential" || s == "nn-table-potential" || s == "nn-table")
+    return InventoryKind::NNTablePotential;
   throw std::runtime_error(where + ": unknown inventory kind '" + s + "'");
 }
 
@@ -561,8 +656,19 @@ OrderingPrescription parsePrescription(const std::string &s,
     return OrderingPrescription::SU4Study;
   if (s == "ppi-inspired" || s == "PPIInspired")
     return OrderingPrescription::PPIInspired;
+  if (s == "table-driven" || s == "TableDriven" || s == "nn-table")
+    return OrderingPrescription::TableDriven;
   throw std::runtime_error(where + ": unknown prescription '" + s +
-                           "' (use su4-study or ppi-inspired)");
+                           "' (use su4-study, ppi-inspired or table-driven)");
+}
+
+TablePieces parsePieces(const std::string &s, const std::string &where) {
+  if (s == "incremental" || s == "Incremental")
+    return TablePieces::Incremental;
+  if (s == "cumulative" || s == "Cumulative")
+    return TablePieces::Cumulative;
+  throw std::runtime_error(where + ": unknown pieces convention '" + s +
+                           "' (use incremental or cumulative)");
 }
 
 } // namespace
@@ -574,7 +680,7 @@ OperatorInventory readOperatorInventory(const std::string &path) {
                              path + "'");
   const std::filesystem::path base = std::filesystem::path(path).parent_path();
   OperatorInventory inv;
-  bool haveHeader = false, havePrescription = false;
+  bool haveHeader = false, havePrescription = false, havePieces = false;
   int lineNo = 0;
   std::string line;
   while (std::getline(in, line)) {
@@ -669,6 +775,11 @@ OperatorInventory readOperatorInventory(const std::string &path) {
           throw std::runtime_error(where + ": duplicate prescription line");
         inv.prescription = parsePrescription(val, where);
         havePrescription = true;
+      } else if (key == "pieces") {
+        if (havePieces)
+          throw std::runtime_error(where + ": duplicate pieces line");
+        inv.pieces = parsePieces(val, where);
+        havePieces = true;
       } else {
         throw std::runtime_error(where + ": unknown inventory key '" + key +
                                  "'");
@@ -681,8 +792,14 @@ OperatorInventory readOperatorInventory(const std::string &path) {
   if (!havePrescription)
     throw std::runtime_error("readOperatorInventory: missing prescription in " +
                              path);
+  if (havePieces && inv.prescription != OrderingPrescription::TableDriven)
+    throw std::runtime_error(
+        "readOperatorInventory: pieces is only valid for table-driven "
+        "inventories");
   applyOrdering(inv);
   validateInventory(inv);
+  if (inv.prescription == OrderingPrescription::TableDriven)
+    (void)tablePotentialSetFromInventory(inv);
   return inv;
 }
 
@@ -725,6 +842,10 @@ PerturbativeSectorSpec
 sectorSpecFromInventory(const OperatorInventory &inventory,
                         PerturbativeSectorSpec spec) {
   validateInventory(inventory);
+  if (inventory.prescription == OrderingPrescription::TableDriven)
+    throw std::invalid_argument(
+        "sectorSpecFromInventory: table-driven inventories need the "
+        "table-potential driver");
 
   // Scalar separable many-body H0 terms of the inventory (Scalar3NF body
   // rank 3, Model4NF body rank 4) must match spec.force.terms (1-based
