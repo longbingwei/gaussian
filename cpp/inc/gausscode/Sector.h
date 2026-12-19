@@ -60,6 +60,12 @@ struct SpinIsospinSpace {
   std::vector<double> permutationMatrix(const std::vector<int> &p,
                                         bool signedAction) const;
 
+  // Pair spin transition |s ms'><s ms| P^t_{ij} (s,t in {0,1}; ms indices
+  // 0,1,2 for s=1 corresponding to m_s = +1,0,-1, and 0 only for s=0),
+  // returned as a real dim x dim matrix in this fixed-M_S basis.
+  std::vector<double> pairSpinTransition(int pair, int s, int t, int msPrime,
+                                         int ms) const;
+
   // Pair spin tensor actions on a product-basis word vector (length
   // wordCount^2, spin word outer): symmetric Cartesian T^{ab} (a,b in
   // {0,1,2}), solid-harmonic S^{c} (component 0..4) and scalar s_i.s_j.
@@ -82,6 +88,14 @@ struct SpinIsospinSpace {
 SpinIsospinSpace spinIsospinSpace(int particles, int twoS, int twoT);
 SpinIsospinSpace spinIsospinSpace(int particles, int twoS, int twoT, int twoMS,
                                   int twoMT);
+
+// Cross-space pair spin transition |s ms'><s ms| P^t_{ij}: rows = bra.dim,
+// cols = ket.dim, applying the transition to ket basis vectors and
+// projecting onto the bra basis.
+std::vector<double> spinIsospinPairSpinTransition(const SpinIsospinSpace &bra,
+                                                  const SpinIsospinSpace &ket,
+                                                  int pair, int s, int t,
+                                                  int msPrime, int ms);
 
 } // namespace gausscode
 

@@ -1,3 +1,32 @@
+# 2026-12-19: R64a Stage C partial — general pair-wave transitions and D-wave consumption
+
+- `Sector.h/.cpp`: added `pairSpinTransition` and
+  `spinIsospinPairSpinTransition` for |s ms'><s ms| P^t_{ij} (s=0/1,
+  t=0/1, same- and cross-space); `TestSpinTensor` verifies the summed
+  diagonal transitions equal `pairProjector` (max diff 4.4e-16).
+- `ExplicitTensor.h/.cpp`: added
+  `explicitPairWavePrimitiveQuadratic`, a general scalar-L=0 ->
+  quadratic-L=2 pair partial-wave transition for arbitrary (lp,l,s,j,t)
+  using the pair-frame quadratic source, general spin transitions and
+  the existing Gaunt/modified-Bessel cache. A=2 SD calibration matches
+  `pairOrbitalOperators` to 1e-11 (`TestExplicitMomentum`).
+- `TablePotential`/`PerturbativeSector`: diagonal D-wave `pw:2,2,...`
+  blocks (1D2, 3D2, 3D3) are consumed in table coverage and appended as
+  Stage A W2/W1 response sources (W2 deferred by rank selection);
+  `TestPerturbativeLevels` T6 checks 3D2 source naming and a nonzero E2
+  shift. Stage B rejects pair-wave terms explicitly for now.
+- `TestOperatorInventory` coverage updated (`ope_600_all`: 8 consumed,
+  10 ignored). Docs/README/open-items/worklog updated; O40 remains
+  active for P-wave L=1, F/G l=3/4, scalar:<l>, generic pw, Stage B,
+  fixture v6/response SVM and note equations.
+- Gates: default CTest 34/34 (115.7 s), heavy 4/4 (158.7 s), legacy
+  23/23 (43.6 s), `check_examples.py` OK (85.3 s), GCC 15.2.0
+  OpenMP-off build and affected tests
+  TestExplicitMomentum/TestOperatorInventory/TestPerturbativeLevels/
+  TestSpinTensor pass, clang-format dry-run and `git diff --check`
+  clean; no note/label changes.
+- Next: finish O40 P-wave/F/G/generic Stage C and R65 fixture v6/SVM.
+
 # 2026-12-19: R63 SU(4) spatial SVM with an NN table
 
 - `Svm.cpp`: `assembleSpatialPrimitive` adds the optional

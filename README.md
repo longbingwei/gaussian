@@ -265,9 +265,11 @@ N2LO piece is W2, and the LO tensor blocks enter W1 as a perturbative
 source (Stage A, `tensor_mode=perturbative`). The fixture again supplies
 only the X/R basis scale and any many-body H0 terms. Tables are validated
 on read (order headers, shared grid/channels/constants) and their
-`hbarC`/`mN` must match the run constants. Blocks outside
-1S0/3S1/SD/DS/D3D1 are reported as ignored in `--pt-report` and the scan
-record; a non-zero ignored block warns, and `--nn-require-coverage`
+`hbarC`/`mN` must match the run constants. Diagonal D-wave `pw:2,2,...`
+blocks (1D2/3D2/3D3) are consumed in the Stage A response space (Stage C
+partial, R64a); blocks outside 1S0/3S1/SD/DS/D3D1 and those D-wave blocks
+are reported as ignored in `--pt-report` and the scan record; a non-zero
+ignored block warns, and `--nn-require-coverage`
 (`nn_require_coverage=yes`) fails the run.
 
 Stage B iterates the LO tensor in the coupled L=0 + J-coupled L=2

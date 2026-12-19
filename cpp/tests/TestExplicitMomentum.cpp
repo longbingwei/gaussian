@@ -21,6 +21,7 @@
 #include "gausscode/EftOperators.h"
 #include "gausscode/ExplicitMomentum.h"
 #include "gausscode/ExplicitSpin.h"
+#include "gausscode/ExplicitTensor.h"
 #include "gausscode/Geometry.h"
 #include "gausscode/Interaction.h"
 #include "gausscode/L2Coupled.h"
@@ -789,6 +790,48 @@ int main() {
       CHECK(err < 1e-12);
       CHECK(n == 4);
     }
+  }
+
+  // 2b. Stage C A=2 calibration: scalar L=0 -> quadratic L=2 general
+  //     pair-wave transition for the SD block against DWave pair orbitals.
+  {
+    const NNTable base = manufacturedTable(gSmall, -4.0, -2.5);
+    NNTable table = base;
+    const int np = (int)gSmall.p.size();
+    table.sd.assign((size_t)np * np, 0.0);
+    for (int a = 0; a < np; ++a)
+      for (int b = 0; b < np; ++b) {
+        const double pp = gSmall.p[a], p = gSmall.p[b];
+        table.sd[(size_t)a * np + b] =
+            -2.0 * std::exp(-0.27 * (pp * pp + p * p)) * (1.0 + 0.12 * pp * p);
+      }
+    table.ds = table.sd;
+    table.d3d1.assign((size_t)np * np, 0.0);
+    const double Bi = 0.7, Bj = 1.1;
+    Basis bra;
+    bra.particles = 2;
+    bra.dim = 1;
+    bra.shapes = 1;
+    bra.widths = {Bi};
+    bra.directions = {1.0};
+    Basis ket = bra;
+    ket.widths = {Bj};
+    ket.directions = {1.0};
+    const SpinIsospinSpace sp = spinIsospinSpace(2, 2, 0, 2, 0);
+    ExplicitTensorTerm term{&table.sd, 0, 2, 1, 1, 0, 1.0, &table};
+    const std::vector<double> got = explicitPairWavePrimitiveQuadratic(
+        2, bra, sp, ket, sp, table, {term}, 0);
+    const PairOrbitalOperators ref =
+        pairOrbitalOperators({{Bi, 0}, {Bj, 2}}, table, 2, 2, 0);
+    const double radial = ref.potential[(size_t)0 * 2 + 1];
+    const double cg =
+        clebschGordan(0, 2, 0, 2, 2, 2) * clebschGordan(4, 2, 0, 2, 2, 2);
+    const double want = cg * radial;
+    std::printf("  Stage C A=2 SD calibration: got %.12g want %.12g "
+                "ratio %.6g (radial %.12g cg %.12g)\n",
+                got[0], want, got[0] / want, radial, cg);
+    CHECK(got.size() == 1);
+    CHECK_CLOSE(got[0], want, 1e-11 * std::max(1.0, std::fabs(want)));
   }
 
   // 3. Singlet pair weights and the equal-strength SU(4) reduction:

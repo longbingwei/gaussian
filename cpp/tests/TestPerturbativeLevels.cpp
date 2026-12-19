@@ -1457,6 +1457,49 @@ int main() {
                   lvA.e0, lvA.e1, lvA.e2, lvA.dWaveProbability,
                   lvA.certifiedGap, lvA.matterRadius.r, lvA.matterRadius.delta);
     }
+
+    // T6: Stage A Stage C D-wave diagonal pw block (3D2, l=lp=2, s=1,
+    // j=2, t=0). The block is present at LO (zero) and nonzero at NLO; it
+    // must be consumed and produce a nonzero W1 response source.
+    {
+      const int np = (int)tgrid.p.size();
+      std::vector<double> zeroVals((size_t)np * np, 0.0);
+      std::vector<double> vals((size_t)np * np, 0.0);
+      for (int a = 0; a < np; ++a)
+        for (int b = 0; b < np; ++b) {
+          const double pp = tgrid.p[a], p = tgrid.p[b];
+          vals[(size_t)a * np + b] =
+              -0.8 * std::exp(-0.25 * (pp * pp + p * p)) * (1.0 + 0.1 * pp * p);
+        }
+      NNTable loDW = loZero;
+      NNTable nloDW = nloBase;
+      loDW.pw.push_back(PWBlock{2, 2, 1, 2, 0, zeroVals});
+      nloDW.pw.push_back(PWBlock{2, 2, 1, 2, 0, vals});
+      const TablePotentialSet dwSet = makeSet(loDW, nloDW, n2loBase);
+      const TableCoverage cov = tableCoverage(*dwSet.w1);
+      bool consumed = false;
+      for (const TableBlockInfo &b : cov.blocks)
+        if (b.name == "pw:2,2,1,2,0")
+          consumed = b.consumed;
+      CHECK(consumed);
+      const PerturbativeSectorSpec specBase =
+          makeSpec(3, tri0, tri2, 1, 1, zeroSet);
+      const PerturbativeSectorSpec specDW =
+          makeSpec(3, tri0, tri2, 1, 1, dwSet);
+      const PerturbativeSystem sysBase = buildPerturbativeSystem(specBase);
+      const PerturbativeSystem sysDW = buildPerturbativeSystem(specDW);
+      const PerturbativeLevel lvBase = solvePerturbativeSystem(sysBase);
+      const PerturbativeLevel lvDW = solvePerturbativeSystem(sysDW);
+      bool sawDW = false;
+      for (const std::string &name : lvDW.sourceNames)
+        if (name == "nn-nlo:pw:2,2,1,2,0")
+          sawDW = true;
+      CHECK(sawDW);
+      CHECK(std::fabs(lvDW.e2Iter - lvBase.e2Iter) > 1e-8);
+      CHECK(std::isfinite(lvDW.e2Iter) && std::isfinite(lvDW.e2));
+      std::printf("  Stage C D-wave 3D2: E2Iter base %.9f -> %.9f MeV\n",
+                  lvBase.e2Iter, lvDW.e2Iter);
+    }
   }
 
   return gausscode_test::finish("TestPerturbativeLevels");

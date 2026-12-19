@@ -100,6 +100,23 @@ PrimitiveApply explicitTensorTransition(
     const NNTable &table, const std::vector<ExplicitTensorTerm> &terms,
     int component);
 
+// Stage C (O40) general pair partial-wave transition from a scalar L=0
+// basis to the quadratic L=2 basis for a single real solid-harmonic
+// component: rows = braSpace.dim * braBasis.shapes, cols = ketSpace.dim *
+// ketBasis.shapes. Unlike explicitTensorPrimitive (the rank-2 tensor/S-D
+// contraction with S^c), every term is a general Y-projected pair block
+// V^{sjt}_{l'l} translated through the pair spin transition
+// |s ms'><s ms| P^t_{ij} (s = 0 or 1, ms indices as in Sector.h), with
+// CG factors <l' m_l' s m_s'|j m> <l m_l s m_s|j m>. The quadratic ket
+// source is the same pair-frame scalar Gaussian polynomial used by
+// explicitTensorPrimitive; the output is real (with the L=2 component
+// phases c=2,4 carried by i).
+std::vector<double> explicitPairWavePrimitiveQuadratic(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    const Basis &ketBasis, const SpinIsospinSpace &ketSpace,
+    const NNTable &table, const std::vector<ExplicitTensorTerm> &terms,
+    int component);
+
 } // namespace gausscode
 
 #endif

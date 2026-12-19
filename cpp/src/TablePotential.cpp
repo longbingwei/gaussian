@@ -95,8 +95,10 @@ TableCoverage tableCoverage(const NNTable &table) {
   add("3P0", table.p30, false);
   for (size_t l = 0; l < table.scalar.size(); ++l)
     add("scalar:" + std::to_string(l), table.scalar[l], false);
-  for (const PWBlock &b : table.pw)
-    add(pwName(b), b.values, false);
+  for (const PWBlock &b : table.pw) {
+    const bool dWave = b.lp == 2 && b.l == 2 && (b.s == 0 || b.s == 1);
+    add(pwName(b), b.values, dWave);
+  }
   return out;
 }
 

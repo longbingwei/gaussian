@@ -151,6 +151,27 @@ void appendTableGroups(const NNTable &table, const std::string &label,
       appendTableBlock(table, label, order, "D3D1", "D3D1", groups);
       anyTensor = true;
     }
+    // Stage C (O40): diagonal uncoupled D-wave pw blocks (l = lp = 2;
+    // 1D2, 3D2, 3D3). Higher-l/pair-orbital-excited blocks remain ignored.
+    for (const PWBlock &b : table.pw) {
+      if (b.lp != 2 || b.l != 2 || (b.s != 0 && b.s != 1) ||
+          !hasNonzeroBlock(b.values))
+        continue;
+      SectorOperatorGroup group;
+      const std::string name = "pw:" + std::to_string(b.lp) + "," +
+                               std::to_string(b.l) + "," + std::to_string(b.s) +
+                               "," + std::to_string(b.j) + "," +
+                               std::to_string(b.t);
+      group.name = label + ":" + name;
+      group.operatorId =
+          "table|" + label + "|" + name + "|order=" + std::to_string(order) +
+          "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
+          (table.parametersSha256.empty() ? "-" : table.parametersSha256);
+      group.pairWaveTerms = {
+          {&b.values, b.lp, b.l, b.s, b.j, b.t, 1.0, &table}};
+      groups.push_back(std::move(group));
+      anyTensor = true;
+    }
   }
 }
 
@@ -538,6 +559,11 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
                                     ": operator group needs a name");
       validatePairTerms(group.pairTerms, what);
       validateTensorTerms(group.tensorTerms, what);
+      validateTensorTerms(group.pairWaveTerms, what);
+      if (!group.pairWaveTerms.empty())
+        throw std::invalid_argument(
+            std::string(what) +
+            ": Stage C pair-wave terms are Stage A only (Stage B not yet)");
     }
   };
   validateGroups(data.w1Groups, "buildPerturbativeSystem W1");
@@ -981,18 +1007,20 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
                                     ": operator group needs a name");
       validatePairTerms(group.pairTerms, what);
       validateTensorTerms(group.tensorTerms, what);
+      validateTensorTerms(group.pairWaveTerms, what);
     }
   };
   validateGroups(w1Groups, "buildPerturbativeSystem W1");
   validateGroups(w2Groups, "buildPerturbativeSystem W2");
   for (const SectorOperatorGroup &group : w2Groups)
-    out.w2DeferredTerms += (int)group.tensorTerms.size();
+    out.w2DeferredTerms +=
+        (int)group.tensorTerms.size() + (int)group.pairWaveTerms.size();
 
   // One shared set of rank-2 L=2 channel blocks: every W1 tensor group
   // attaches its sources to these blocks so groups interfere.
   bool needTensor = false;
   for (const SectorOperatorGroup &group : w1Groups)
-    if (!group.tensorTerms.empty())
+    if (!group.tensorTerms.empty() || !group.pairWaveTerms.empty())
       needTensor = true;
   std::vector<int> allowedSpins = allowedRank2Spins(A, spec.twoS);
   struct L2Channel {
@@ -1067,9 +1095,42 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       }
     }
   };
+  auto addPairWaveTerms = [&](const std::vector<SectorOperatorGroup> &groups,
+                              std::vector<SourceTerm> &terms) {
+    for (const SectorOperatorGroup &group : groups) {
+      if (group.pairWaveTerms.empty())
+        continue;
+      const NNTable &table = *group.pairWaveTerms.front().table;
+      for (const L2Channel &ch : channels) {
+        const SpinIsospinSpace ketSpace =
+            spinIsospinSpace(A, ch.twoSp, spec.twoT, ch.twoMSp, spec.twoT);
+        const std::vector<double> M = explicitPairWavePrimitiveQuadratic(
+            A, basis0Phys, l0Space, basis2Phys, ketSpace, table,
+            group.pairWaveTerms, ch.c);
+        const int rows = rowsL0, cols = ch.colsL2;
+        PrimitiveApply apply = [M, rows, cols](const std::vector<double> &c) {
+          if ((int)c.size() != cols)
+            throw std::invalid_argument(
+                "pair-wave source: ket coefficient size mismatch");
+          std::vector<double> out((size_t)rows, 0.0);
+          for (int r = 0; r < rows; ++r) {
+            double sum = 0.0;
+            for (int col = 0; col < cols; ++col)
+              sum += M[(size_t)r * cols + col] * c[(size_t)col];
+            out[(size_t)r] = sum;
+          }
+          return out;
+        };
+        terms.push_back({group.name, ch.block, 0,
+                         transposedPrimitiveApply(apply, rowsL0, ch.colsL2),
+                         group.operatorId, hBasis2, hBasis0});
+      }
+    }
+  };
   addPairTerms(w1Groups, w1Terms);
   addPairTerms(w2Groups, w2Terms);
   addTensorTerms(w1Groups, w1Terms);
+  addPairWaveTerms(w1Groups, w1Terms);
 
   out.space = directSumRetained(blocks);
   const int dim = out.space.dim;

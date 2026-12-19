@@ -24,8 +24,10 @@ std::string tablePiecesName(TablePieces pieces);
 
 // Block coverage of one table for the explicit-sector consumers (A=3,4
 // spin-local L=0/L=2 sectors): the named 1S0, 3S1, SD, DS and D3D1 blocks
-// are consumed; 3P0, scalar:<l> and generic `pw:` blocks are ignored and
-// reported with their max |entry| so truncation is visible in the outputs.
+// are consumed; Stage C additionally consumes the diagonal D-wave `pw:`
+// blocks l = lp = 2 (1D2, 3D2, 3D3). 3P0, scalar:<l>, higher-l/off-diagonal
+// `pw:` blocks and other unconsumed blocks are ignored and reported with
+// their max |entry| so truncation is visible in the outputs.
 struct TableBlockInfo {
   std::string name;
   double maxAbs{0.0};

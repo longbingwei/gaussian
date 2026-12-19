@@ -380,6 +380,71 @@ AngularCoeffs angularCoeffs(const ExplicitTensorTerm &term, int spinComponent,
   return out;
 }
 
+// General pair partial-wave coupling coefficients (Stage C): fixed pair
+// spin magnetic transition ms' -> ms (s = 0 or 1), no extra rank-2 spin
+// tensor. c[0..2] are the quadratic-source polynomial angular coefficients
+// on the bra/ket pair momentum directions.
+struct GeneralCouplingCoeffs {
+  int lmaxL{0};
+  std::array<std::vector<Complex>, 3> c;
+};
+
+GeneralCouplingCoeffs generalAngularCoeffs(const ExplicitTensorTerm &term,
+                                           int msPrime, int ms,
+                                           int ketComponent) {
+  if (term.s < 0 || term.s > 1)
+    throw std::invalid_argument("explicitPairWave: pair spin must be 0 or 1");
+  if (term.s == 0 && (msPrime != 0 || ms != 0))
+    throw std::invalid_argument("explicitPairWave: s=0 has only ms=0");
+  if (term.s == 1 && (msPrime < 0 || msPrime > 2 || ms < 0 || ms > 2))
+    throw std::invalid_argument("explicitPairWave: s=1 ms index must be 0..2");
+  GeneralCouplingCoeffs out;
+  out.lmaxL = std::max(term.lp, term.l) + 2;
+  if (term.lp > ProjectionCache::kLMax || term.l > ProjectionCache::kLMax ||
+      out.lmaxL > ProjectionCache::kBigLMax)
+    throw std::invalid_argument("explicitPairWave: orbital l too large");
+  for (int k = 0; k < 3; ++k)
+    out.c[k].assign((size_t)out.lmaxL + 1, Complex(0.0, 0.0));
+  const auto &pc = projections();
+  const CartesianWeight wk = solidHarmonicWeight(ketComponent);
+  const int ma = term.s == 1 ? kSpinM[msPrime] : 0;
+  const int mb = term.s == 1 ? kSpinM[ms] : 0;
+  const int lp = term.lp, l = term.l, j = term.j;
+  for (int mlp = -lp; mlp <= lp; ++mlp) {
+    const int m = mlp + ma;
+    if (std::abs(m) > j)
+      continue;
+    for (int ml = -l; ml <= l; ++ml) {
+      if (ml + mb != m)
+        continue;
+      const double cgBra =
+          clebschGordan(2 * lp, 2 * term.s, 2 * mlp, 2 * ma, 2 * j, 2 * m);
+      if (cgBra == 0.0)
+        continue;
+      const double cgKet =
+          clebschGordan(2 * l, 2 * term.s, 2 * ml, 2 * mb, 2 * j, 2 * m);
+      if (cgKet == 0.0)
+        continue;
+      const double fac = cgBra * cgKet;
+      for (int L = 0; L <= out.lmaxL; ++L) {
+        for (int M = -L; M <= L; ++M) {
+          const size_t ib = pc.index(lp, mlp, L, M);
+          const size_t ik = pc.index(l, ml, L, M);
+          out.c[0][L] += fac * pc.az[ketComponent][ib] * std::conj(pc.a0[ik]);
+          Complex mixed(0.0, 0.0);
+          for (int a = 0; a < 3; ++a)
+            for (int b = 0; b < 3; ++b)
+              if (wk[a * 3 + b] != 0.0)
+                mixed += wk[a * 3 + b] * pc.av[a][ib] * std::conj(pc.av[b][ik]);
+          out.c[1][L] += fac * mixed;
+          out.c[2][L] += fac * pc.a0[ib] * std::conj(pc.az[ketComponent][ik]);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 // Rotated ket width R = O B O^T and rotated global vector u' = O u for the
 // permutation rotation O = J P J^T.
 void permutationRotation(const std::vector<double> &jac,
@@ -713,6 +778,293 @@ buildExplicitTensorKernel(int particles, const Basis &braBasis,
     }
   }
   return kernel;
+}
+
+std::vector<double> explicitPairWavePrimitiveQuadratic(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    const Basis &ketBasis, const SpinIsospinSpace &ketSpace,
+    const NNTable &table, const std::vector<ExplicitTensorTerm> &terms,
+    int component) {
+  const int A = particles, d = A - 1;
+  if (A < 2 || A > 4)
+    throw std::invalid_argument("explicitPairWave: supports A=2,3,4");
+  if (component < 0 || component > 4)
+    throw std::invalid_argument("explicitPairWave: component must be 0..4");
+  if (braBasis.particles != A || braBasis.dim != d || ketBasis.particles != A ||
+      ketBasis.dim != d)
+    throw std::invalid_argument(
+        "explicitPairWave: basis dimensions do not match");
+  const int nB = braBasis.shapes, nK = ketBasis.shapes;
+  if (nB < 1 || nK < 1 || (int)braBasis.widths.size() != nB * d * d ||
+      (int)ketBasis.widths.size() != nK * d * d ||
+      (int)ketBasis.directions.size() != nK * d)
+    throw std::invalid_argument(
+        "explicitPairWave: basis arrays do not match shapes");
+  for (int i = 0; i < nB; ++i)
+    validateWidth(&braBasis.widths[(size_t)i * d * d], d);
+  const std::vector<double> shapeScaleK = l2ShapeNormalization(ketBasis, d, nK);
+  const int np = table.size();
+  if (np < 1 || (int)table.w.size() != np)
+    throw std::invalid_argument("explicitPairWave: inconsistent table grid");
+  for (int a = 0; a < np; ++a)
+    if (!(std::isfinite(table.p[a]) && std::isfinite(table.w[a]) &&
+          table.p[a] > 0.0 && table.w[a] > 0.0))
+      throw std::invalid_argument("explicitPairWave: invalid table grid");
+
+  struct ActiveTerm {
+    ExplicitTensorTerm term;
+    int spinCount{1};
+    std::vector<GeneralCouplingCoeffs> coeff;
+  };
+  std::vector<ActiveTerm> active;
+  for (const ExplicitTensorTerm &term : terms) {
+    if (term.lp < 0 || term.l < 0 || term.j < 0)
+      throw std::invalid_argument(
+          "explicitPairWave: invalid pair quantum numbers");
+    if (term.s < 0 || term.s > 1 || term.t < 0 || term.t > 1)
+      throw std::invalid_argument(
+          "explicitPairWave: pair spin/isospin must be 0 or 1");
+    if (term.lp > ProjectionCache::kLMax || term.l > ProjectionCache::kLMax)
+      throw std::invalid_argument("explicitPairWave: pair orbital l above 6");
+    if (std::abs(term.lp - term.s) > term.j || term.j > term.lp + term.s ||
+        std::abs(term.l - term.s) > term.j || term.j > term.l + term.s)
+      throw std::invalid_argument(
+          "explicitPairWave: pair-channel triangle violation");
+    if (((term.lp + term.s + term.t) % 2) != 1 ||
+        ((term.l + term.s + term.t) % 2) != 1)
+      throw std::invalid_argument(
+          "explicitPairWave: pair-channel parity violation");
+    if (!std::isfinite(term.strength))
+      throw std::invalid_argument("explicitPairWave: non-finite strength");
+    if (!term.table || (int)term.table->p.size() != np ||
+        (int)term.table->w.size() != np || term.table->p != table.p ||
+        term.table->w != table.w)
+      throw std::invalid_argument(
+          "explicitPairWave: term block grid does not match table");
+    if (!term.block || term.block->empty() ||
+        (int)term.block->size() != np * np)
+      throw std::invalid_argument("explicitPairWave: missing table block");
+    for (double v : *term.block)
+      if (!std::isfinite(v))
+        throw std::invalid_argument("explicitPairWave: non-finite table value");
+    if (term.strength == 0.0)
+      continue;
+    ActiveTerm at;
+    at.term = term;
+    at.spinCount = term.s == 1 ? 3 : 1;
+    at.coeff.resize((size_t)at.spinCount * at.spinCount);
+    for (int mp = 0; mp < at.spinCount; ++mp)
+      for (int ms = 0; ms < at.spinCount; ++ms)
+        at.coeff[(size_t)(mp * at.spinCount + ms)] =
+            generalAngularCoeffs(term, mp, ms, component);
+    active.push_back(std::move(at));
+  }
+  const int dimB = braSpace.dim, dimK = ketSpace.dim;
+  const int rows = dimB * nB, cols = dimK * nK;
+  std::vector<double> out((size_t)rows * cols, 0.0);
+  if (active.empty())
+    return out;
+  int lmaxTerm = 0;
+  for (const ActiveTerm &at : active)
+    for (const auto &cf : at.coeff)
+      lmaxTerm = std::max(lmaxTerm, cf.lmaxL);
+
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const auto &jac = geo.jacobiT();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const int npair = geo.nPairs();
+  std::vector<double> rotatedWidth((size_t)nperm * nK * d * d);
+  std::vector<double> rotatedU((size_t)nperm * nK * d);
+  std::vector<std::vector<double>> permU(nperm);
+  for (int q = 0; q < nperm; ++q) {
+    double O[9] = {};
+    permutationRotation(jac, sw.labels[q], A, d, O);
+    for (int j = 0; j < nK; ++j) {
+      const double *B = &ketBasis.widths[(size_t)j * d * d];
+      double OB[9] = {}, R[9] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += O[a * d + c] * B[c * d + b];
+          OB[a * d + b] = sum;
+        }
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += OB[a * d + c] * O[b * d + c];
+          R[a * d + b] = sum;
+        }
+      std::copy_n(R, d * d, &rotatedWidth[((size_t)q * nK + j) * d * d]);
+      const double *u = &ketBasis.directions[(size_t)j * d];
+      double *ud = &rotatedU[((size_t)q * nK + j) * d];
+      for (int a = 0; a < d; ++a) {
+        double sum = 0.0;
+        for (int b = 0; b < d; ++b)
+          sum += O[a * d + b] * u[b];
+        ud[a] = sum;
+      }
+    }
+    permU[(size_t)q] = ketSpace.permutationMatrix(sw.labels[q], true);
+  }
+  // Pair spin transition blocks times permutation action for each term,
+  // permutation, pair and spin magnetic transition.
+  std::vector<std::vector<std::vector<double>>> spinBlocks;
+  spinBlocks.resize(active.size());
+  for (size_t ti = 0; ti < active.size(); ++ti) {
+    const ActiveTerm &at = active[ti];
+    const int sc = at.spinCount;
+    spinBlocks[ti].resize((size_t)sc * sc * nperm * npair);
+    for (int mp = 0; mp < sc; ++mp)
+      for (int ms = 0; ms < sc; ++ms) {
+        const int si = mp * sc + ms;
+        for (int q = 0; q < nperm; ++q) {
+          const std::vector<double> &U = permU[(size_t)q];
+          for (int k = 0; k < npair; ++k) {
+            const std::vector<double> T = spinIsospinPairSpinTransition(
+                braSpace, ketSpace, k, at.term.s, at.term.t, mp, ms);
+            std::vector<double> blk((size_t)dimB * dimK, 0.0);
+            for (int a = 0; a < dimB; ++a)
+              for (int b = 0; b < dimK; ++b) {
+                double sum = 0.0;
+                for (int c = 0; c < dimK; ++c)
+                  sum += T[(size_t)a * dimK + c] * U[(size_t)c * dimK + b];
+                blk[(size_t)a * dimK + b] = sum;
+              }
+            spinBlocks[ti][(((size_t)si * nperm + q) * npair + k)] =
+                std::move(blk);
+          }
+        }
+      }
+  }
+  std::vector<double> wd((size_t)np);
+  for (int a = 0; a < np; ++a)
+    wd[a] = table.w[a] * table.p[a] * table.p[a];
+  std::vector<Complex> acc((size_t)rows * cols, Complex(0.0, 0.0));
+  std::vector<double> skvals((size_t)lmaxTerm + 1);
+  for (int q = 0; q < nperm; ++q) {
+    const double wq = sw.weights[q];
+    for (int k = 0; k < npair; ++k) {
+      const double *F = &frames[(size_t)k * d * d];
+      for (int i = 0; i < nB; ++i) {
+        const double *Bi = &braBasis.widths[(size_t)i * d * d];
+        for (int j = 0; j < nK; ++j) {
+          const double *Brot = &rotatedWidth[((size_t)q * nK + j) * d * d];
+          const double *uRot = &rotatedU[((size_t)q * nK + j) * d];
+          const SpectralKernel sk = pairSpectralKernel(Bi, Brot, d, F, true);
+          double aBraPair = 0.0, aKetPair = 0.0;
+          double bBra[9] = {}, bKet[9] = {}, CBra[9] = {}, CKet[9] = {};
+          pairFrameInverseBlocks(Bi, F, d, aBraPair, bBra, CBra);
+          pairFrameInverseBlocks(Brot, F, d, aKetPair, bKet, CKet);
+          const int m = d - 1;
+          double alphaBra = 0.0, alphaKet = 0.0;
+          double invB[9];
+          (void)invertSpdSmall(Brot, d, invB);
+          if (m == 0) {
+            double up = 0.0;
+            for (int b = 0; b < d; ++b)
+              up += F[b] * uRot[b];
+            alphaBra = 0.0;
+            alphaKet = invB[0] * up;
+          } else {
+            double invu[3] = {0, 0, 0};
+            for (int a = 0; a < d; ++a)
+              for (int b = 0; b < d; ++b)
+                invu[a] += invB[a * d + b] * uRot[b];
+            double w[3] = {0, 0, 0};
+            for (int a = 0; a < d; ++a)
+              for (int b = 0; b < d; ++b)
+                w[a] += F[a * d + b] * invu[b];
+            double N[9] = {}, Ninv[9] = {};
+            for (int a = 0; a < m; ++a)
+              for (int b = 0; b < m; ++b)
+                N[a * m + b] = CBra[a * m + b] + CKet[a * m + b];
+            (void)invertSpdSmall(N, m, Ninv);
+            double betaBra = 0.0, betaKet = 0.0;
+            for (int a = 0; a < m; ++a)
+              for (int b = 0; b < m; ++b) {
+                betaBra += w[a] * Ninv[a * m + b] * bBra[b];
+                betaKet += w[a] * Ninv[a * m + b] * bKet[b];
+              }
+            alphaBra = -betaBra;
+            alphaKet = w[m] - betaKet;
+          }
+          const double aB2 = alphaBra * alphaBra;
+          const double aK2 = alphaKet * alphaKet;
+          const double cross = 2.0 * alphaBra * alphaKet;
+          std::vector<Complex> sumBy(active.size() * 9, Complex(0.0, 0.0));
+          for (int a = 0; a < np; ++a) {
+            const double pa = table.p[a];
+            for (int b = 0; b < np; ++b) {
+              const double pb = table.p[b];
+              const double wab = wd[a] * wd[b];
+              bool any = false;
+              for (const ActiveTerm &at : active) {
+                if (at.term.strength * (*at.term.block)[(size_t)a * np + b] !=
+                    0.0) {
+                  any = true;
+                  break;
+                }
+              }
+              if (!any)
+                continue;
+              for (int L = 0; L <= lmaxTerm; ++L)
+                skvals[(size_t)L] = spectralKernelValue(sk, L, pa, pb);
+              const double pp2 = pa * pa, pp = pa * pb, p2 = pb * pb;
+              for (size_t ti = 0; ti < active.size(); ++ti) {
+                const ActiveTerm &at = active[ti];
+                const double vb =
+                    at.term.strength * (*at.term.block)[(size_t)a * np + b];
+                if (vb == 0.0)
+                  continue;
+                const size_t sc = (size_t)at.spinCount * at.spinCount;
+                for (size_t si = 0; si < sc; ++si) {
+                  const GeneralCouplingCoeffs &cf = at.coeff[si];
+                  Complex poly(0.0, 0.0);
+                  for (int L = 0; L <= cf.lmaxL; ++L) {
+                    poly +=
+                        skvals[(size_t)L] * (aB2 * pp2 * cf.c[0][(size_t)L] +
+                                             cross * pp * cf.c[1][(size_t)L] +
+                                             aK2 * p2 * cf.c[2][(size_t)L]);
+                  }
+                  sumBy[ti * 9 + si] += wab * vb * poly;
+                }
+              }
+            }
+          }
+          for (size_t ti = 0; ti < active.size(); ++ti) {
+            const ActiveTerm &at = active[ti];
+            const int sc = at.spinCount;
+            for (int mp = 0; mp < sc; ++mp)
+              for (int ms = 0; ms < sc; ++ms) {
+                const int si = mp * sc + ms;
+                const double val = (wq * shapeScaleK[(size_t)j] * 2.0) *
+                                   sumBy[ti * 9 + (size_t)si].real();
+                if (val == 0.0)
+                  continue;
+                const std::vector<double> &blk =
+                    spinBlocks[ti][(((size_t)si * nperm + q) * npair + k)];
+                for (int a = 0; a < dimB; ++a)
+                  for (int b = 0; b < dimK; ++b) {
+                    const double v = val * blk[(size_t)a * dimK + b];
+                    if (v != 0.0)
+                      acc[(size_t)(dimB * i + a) * cols + (dimK * j + b)] +=
+                          Complex(v, 0.0);
+                  }
+              }
+          }
+        }
+      }
+    }
+  }
+  const Complex phase = (component == 2 || component == 4) ? Complex(0.0, 1.0)
+                                                           : Complex(1.0, 0.0);
+  for (size_t z = 0; z < out.size(); ++z)
+    out[z] = std::real(phase * acc[z]);
+  return out;
 }
 
 std::vector<double> explicitTensorPrimitive(const ExplicitTensorKernel &kernel,

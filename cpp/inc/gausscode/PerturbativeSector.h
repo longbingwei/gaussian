@@ -31,6 +31,10 @@ struct SectorOperatorGroup {
   std::string operatorId;
   std::vector<ExplicitPairTerm> pairTerms;
   std::vector<ExplicitTensorTerm> tensorTerms;
+  // Stage C (O40): general pair partial-wave transitions from the L=0
+  // reference to the quadratic L=2 response (currently the diagonal
+  // l=lp=2 blocks 1D2/3D2/3D3).
+  std::vector<ExplicitTensorTerm> pairWaveTerms;
 };
 
 struct PerturbativeSectorSpec {

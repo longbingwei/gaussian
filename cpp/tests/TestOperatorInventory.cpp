@@ -1056,9 +1056,10 @@ int main() {
       CHECK(b.consumed && b.maxAbs > 0.0);
     const NNTable allOpe = readNNTable((nnDir / "ope_600_all.txt").string());
     const TableCoverage covAll = tableCoverage(allOpe);
-    CHECK(covAll.consumed.size() == 5);
-    CHECK(covAll.ignored.size() == 13);
-    CHECK(covAll.consumedText() == "1S0,3S1,SD,DS,D3D1");
+    CHECK(covAll.consumed.size() == 8);
+    CHECK(covAll.ignored.size() == 10);
+    CHECK(covAll.consumedText() ==
+          "1S0,3S1,SD,DS,D3D1,pw:2,2,0,2,1,pw:2,2,1,2,0,pw:2,2,1,3,0");
     CHECK(covAll.ignoredText().rfind("3P0,pw:1,1,0,1,0,", 0) == 0);
     double ignoredMax = 0.0;
     for (const TableBlockInfo &b : covAll.blocks)

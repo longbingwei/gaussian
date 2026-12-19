@@ -218,6 +218,114 @@ applyPairSpinTensorWord(const std::vector<double> &v, int wordCount, int i,
   return ab;
 }
 
+// Apply |s ms'><s ms| P^t_{ij} to a product-basis word vector (spin word
+// outer, isospin word inner). ms indices are 0,1,2 -> m_s=+1,0,-1 for s=1
+// and 0 only for s=0.
+std::vector<double> applyPairSpinTransitionWord(const std::vector<double> &v,
+                                                int particles, int wc, int pair,
+                                                int s, int t, int msPrime,
+                                                int ms) {
+  if (s < 0 || s > 1 || t < 0 || t > 1)
+    throw std::invalid_argument(
+        "pairSpinTransition: spin/isospin must be 0 or 1");
+  if (s == 0 && (msPrime != 0 || ms != 0))
+    throw std::invalid_argument("pairSpinTransition: s=0 has only ms=0");
+  if (s == 1 && (msPrime < 0 || msPrime > 2 || ms < 0 || ms > 2))
+    throw std::invalid_argument(
+        "pairSpinTransition: s=1 ms index must be 0..2");
+  int pi = -1, pj = -1, index = 0;
+  for (int a = 0; a < particles && pi < 0; ++a)
+    for (int b = a + 1; b < particles; ++b, ++index)
+      if (index == pair) {
+        pi = a;
+        pj = b;
+        break;
+      }
+  if (pi < 0)
+    throw std::invalid_argument("pairSpinTransition: invalid pair index");
+  const int bitI = 1 << pi, bitJ = 1 << pj;
+  const double invSqrt2 = 1.0 / std::sqrt(2.0);
+  auto spinPatterns = [&](int msIdx, int bi[2], int bj[2], double coef[2]) {
+    int n = 0;
+    if (s == 1) {
+      if (msIdx == 0) {
+        bi[0] = 0;
+        bj[0] = 0;
+        coef[0] = 1.0;
+        n = 1;
+      } else if (msIdx == 1) {
+        bi[0] = 0;
+        bj[0] = 1;
+        coef[0] = invSqrt2;
+        bi[1] = 1;
+        bj[1] = 0;
+        coef[1] = invSqrt2;
+        n = 2;
+      } else {
+        bi[0] = 1;
+        bj[0] = 1;
+        coef[0] = 1.0;
+        n = 1;
+      }
+    } else {
+      bi[0] = 0;
+      bj[0] = 1;
+      coef[0] = invSqrt2;
+      bi[1] = 1;
+      bj[1] = 0;
+      coef[1] = -invSqrt2;
+      n = 2;
+    }
+    return n;
+  };
+  int biK[2], bjK[2], biB[2], bjB[2];
+  double cK[2], cB[2];
+  const int nK = spinPatterns(ms, biK, bjK, cK);
+  const int nB = spinPatterns(msPrime, biB, bjB, cB);
+  std::vector<double> moved((size_t)wc * wc, 0.0);
+  for (int sw = 0; sw < wc; ++sw) {
+    const int bi = (sw >> pi) & 1, bj = (sw >> pj) & 1;
+    double ketCoef = 0.0;
+    for (int k = 0; k < nK; ++k)
+      if (bi == biK[k] && bj == bjK[k]) {
+        ketCoef = cK[k];
+        break;
+      }
+    if (ketCoef == 0.0)
+      continue;
+    const int baseSpin = sw & ~bitI & ~bitJ;
+    for (int b = 0; b < nB; ++b) {
+      const int swNew = baseSpin | (biB[b] ? bitI : 0) | (bjB[b] ? bitJ : 0);
+      const double spinFac = ketCoef * cB[b];
+      for (int iw = 0; iw < wc; ++iw) {
+        const double amp = v[(size_t)sw * wc + iw];
+        if (amp == 0.0)
+          continue;
+        const int ci = (iw >> pi) & 1, cj = (iw >> pj) & 1;
+        auto add = [&](int iwNew, double factor) {
+          moved[(size_t)swNew * wc + iwNew] += amp * spinFac * factor;
+        };
+        if (t == 0) {
+          if (ci == cj)
+            continue;
+          const int iwSwap = iw ^ bitI ^ bitJ;
+          add(iw, 0.5);
+          add(iwSwap, -0.5);
+        } else {
+          if (ci == cj) {
+            add(iw, 1.0);
+          } else {
+            const int iwSwap = iw ^ bitI ^ bitJ;
+            add(iw, 0.5);
+            add(iwSwap, 0.5);
+          }
+        }
+      }
+    }
+  }
+  return moved;
+}
+
 } // namespace
 
 bool validSector(const Sector &sector) {
@@ -320,6 +428,31 @@ std::vector<double> SpinIsospinSpace::pairProjector(int pair, int s,
                                  signS * dot(basis[a], vS) +
                                  signS * signT * dot(basis[a], vBoth));
       out[(size_t)a * dim + b] = val;
+    }
+  }
+  return out;
+}
+
+std::vector<double> SpinIsospinSpace::pairSpinTransition(int pair, int s, int t,
+                                                         int msPrime,
+                                                         int ms) const {
+  if (s < 0 || s > 1 || t < 0 || t > 1)
+    throw std::invalid_argument(
+        "pairSpinTransition: spin/isospin must be 0 or 1");
+  if (s == 0 && (msPrime != 0 || ms != 0))
+    throw std::invalid_argument("pairSpinTransition: s=0 has only ms=0");
+  if (s == 1 && (msPrime < 0 || msPrime > 2 || ms < 0 || ms > 2))
+    throw std::invalid_argument(
+        "pairSpinTransition: s=1 ms index must be 0..2");
+  std::vector<double> out((size_t)dim * dim, 0.0);
+  for (int col = 0; col < dim; ++col) {
+    const std::vector<double> moved = applyPairSpinTransitionWord(
+        basis[(size_t)col], particles, wordCount, pair, s, t, msPrime, ms);
+    for (int row = 0; row < dim; ++row) {
+      double sum = 0.0;
+      for (size_t z = 0; z < basis[(size_t)row].size(); ++z)
+        sum += basis[(size_t)row][z] * moved[z];
+      out[(size_t)row * dim + col] = sum;
     }
   }
   return out;
@@ -447,6 +580,30 @@ std::vector<std::complex<double>> SpinIsospinSpace::pairScalar(int pair) const {
       for (size_t w = 0; w < img.size(); ++w)
         sum += basis[(size_t)row][w] * img[w];
       out[(size_t)row * dim + col] = sum;
+    }
+  }
+  return out;
+}
+
+std::vector<double> spinIsospinPairSpinTransition(const SpinIsospinSpace &bra,
+                                                  const SpinIsospinSpace &ket,
+                                                  int pair, int s, int t,
+                                                  int msPrime, int ms) {
+  if (bra.particles != ket.particles || bra.wordCount != ket.wordCount)
+    throw std::invalid_argument(
+        "spinIsospinPairSpinTransition: spaces do not match");
+  if ((int)bra.basis.size() != bra.dim || (int)ket.basis.size() != ket.dim)
+    throw std::invalid_argument("spinIsospinPairSpinTransition: invalid space");
+  std::vector<double> out((size_t)bra.dim * ket.dim, 0.0);
+  for (int col = 0; col < ket.dim; ++col) {
+    const std::vector<double> moved =
+        applyPairSpinTransitionWord(ket.basis[(size_t)col], ket.particles,
+                                    ket.wordCount, pair, s, t, msPrime, ms);
+    for (int row = 0; row < bra.dim; ++row) {
+      double sum = 0.0;
+      for (size_t z = 0; z < bra.basis[(size_t)row].size(); ++z)
+        sum += bra.basis[(size_t)row][z] * moved[z];
+      out[(size_t)row * ket.dim + col] = sum;
     }
   }
   return out;

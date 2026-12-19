@@ -515,5 +515,42 @@ int main() {
       CHECK(err < 1e-10);
     }
   }
+
+  // 6. Stage C pair spin transition blocks: summing the diagonal s=0/1
+  //    magnetic transitions over P^t recovers the pair projector, and the
+  //    cross-space form matches the same-space form for identical spaces.
+  {
+    const int cases[][3] = {
+        {2, 2, 0}, {3, 1, 1}, {3, 3, 1}, {4, 0, 0}, {4, 4, 0}};
+    double worst = 0.0;
+    for (const auto &cs : cases) {
+      const SpinIsospinSpace sp = spinIsospinSpace(cs[0], cs[1], cs[2]);
+      const int dim = sp.dim;
+      for (int t = 0; t < 2; ++t) {
+        for (int k = 0; k < cs[0] * (cs[0] - 1) / 2; ++k) {
+          for (int s = 0; s < 2; ++s) {
+            std::vector<double> sum((size_t)dim * dim, 0.0);
+            const int nm = s == 1 ? 3 : 1;
+            for (int ms = 0; ms < nm; ++ms) {
+              const auto tr = sp.pairSpinTransition(k, s, t, ms, ms);
+              const auto trX =
+                  spinIsospinPairSpinTransition(sp, sp, k, s, t, ms, ms);
+              CHECK(tr.size() == (size_t)dim * dim &&
+                    trX.size() == (size_t)dim * dim);
+              for (size_t z = 0; z < tr.size(); ++z) {
+                sum[z] += tr[z];
+                worst = std::max(worst, std::fabs(tr[z] - trX[z]));
+              }
+            }
+            const auto proj = sp.pairProjector(k, s, t);
+            for (size_t z = 0; z < proj.size(); ++z)
+              worst = std::max(worst, std::fabs(sum[z] - proj[z]));
+          }
+        }
+      }
+    }
+    std::printf("  pair spin transition projector sum: max diff %.2e\n", worst);
+    CHECK(worst < 1e-12);
+  }
   return gausscode_test::finish("TestSpinTensor");
 }

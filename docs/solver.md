@@ -732,8 +732,8 @@ ordering data model (O33):
   `N2LO - NLO`), `makeTablePotentialSet`, `tablePotentialSetFromInventory`,
   `tableDifference` (component-wise a - b on a shared grid, producer
   marked as a difference, text hashes cleared) and `tableCoverage`
-  (consumed 1S0/3S1/SD/DS/D3D1, ignored 3P0/scalar:<l>/pw: blocks with
-  max |entry|). Validation checks each table's `order` header against its
+  (consumed 1S0/3S1/SD/DS/D3D1 plus diagonal D-wave `pw:2,2,...` blocks,
+  ignored 3P0/scalar:<l>/higher-l `pw:` blocks with max |entry|). Validation checks each table's `order` header against its
   designation (0/1/2) and requires identical grid, channels, preset,
   regulator, gaussian_power, nz, lambda_reg and physconst across the set,
   LO S-wave content, and block compatibility for cumulative differences
@@ -801,7 +801,8 @@ ordering data model (O33):
   record, incremental aliasing vs cumulative element-wise differences,
   partial-sum tables round-tripped on disk back to the committed
   incremental tables (1e-12), coverage of `mmwly_600_lo` (5 consumed, 0
-  ignored) and `ope_600_all` (5 consumed, 13 ignored), and validation
+  ignored) and `ope_600_all` (8 consumed, 10 ignored including the three
+  diagonal D-wave blocks), and validation
   rejections (order header, grid, channels, preset, regulator,
   gaussian_power, nz, lambda_reg, physconst, missing S-wave, cumulative
   without NLO, difference block mismatch, reader pieces/order errors).
@@ -1431,6 +1432,25 @@ ordering data model (O33):
   monotonically and rejects a table-changed checkpoint; `TestCli` checks
   the CLI record/fixture and rejection combinations plus the
   `--iterate-tensor` non-perturbative error.
+
+### Stage C D-wave response (R64a, partial O40)
+
+- `Sector.h/.cpp` adds `pairSpinTransition` / `spinIsospinPairSpinTransition`
+  for the general pair spin-isospin transition `|s ms'><s ms| P^t_{ij}`
+  (s = 0/1, t = 0/1, same-space and cross-space).
+- `ExplicitTensor.cpp` adds `explicitPairWavePrimitiveQuadratic`, a general
+  scalar L=0 -> quadratic L=2 pair partial-wave transition for arbitrary
+  `(lp,l,s,j,t)` blocks using the pair-frame quadratic source polynomial,
+  general pair spin transitions and the existing Gaunt/modified-Bessel
+  angular cache. A=2 SD calibration matches `pairOrbitalOperators` to
+  1e-11 relative (`TestExplicitMomentum`).
+- `PerturbativeSector` recognizes diagonal D-wave `pw:2,2,...` blocks
+  (1D2 `pw:2,2,0,2,1`; 3D2 `pw:2,2,1,2,0`; 3D3 `pw:2,2,1,3,0`) in table
+  coverage and appends them as Stage A W1 response sources using the
+  shared L=2 response channels; W2 D-wave blocks are deferred by rank
+  selection. Stage B rejects these pair-wave terms for now. Remaining
+  Stage C scope (P-wave L=1, F/G l=3/4, scalar:<l>, generic pw, fixture
+  v6 and response SVM) stays open under O40.
 
 ### Perturbative CLI, CSV and run record (P6c-3)
 

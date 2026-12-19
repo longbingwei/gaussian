@@ -189,7 +189,8 @@ CTest targets:
   `M_S`, `M_T`, identical for all pairs; the pair-summed internal
   tensor annihilates the triton and alpha SU(4)-singlets; L=0 and L=2
   `ExplicitSector` matrices at every `M_S`, `M_T` equal the
-  highest-weight ones to 3e-15.
+  highest-weight ones to 3e-15; R64a adds pair spin-transition projector
+  sum identities (s=0/1, t=0/1, cross-space).
 - `TestExplicitTensor` — P5-3b L=0<->L=2 spin rank-2 tensor / S-D
   transitions ([eq:tensor-transition], [eq:tensor-source]): validation,
   zero kernels, and rejection of mismatched term block grids, changed
@@ -319,7 +320,8 @@ CTest targets:
   W2 tensor included); R62 also checks the enlarged Stage B
   `estimatePerturbativeMemory(..., iterateTensor=true)` estimate; R62b
   checks `referenceBlock` 0 (Stage A) versus -1 (Stage B coupled) and the
-  zero-tensor L=0-lowest assumption.
+  zero-tensor L=0-lowest assumption; R64a adds the Stage C diagonal D-wave
+  3D2 source/coverage gate (`nn-nlo:pw:2,2,1,2,0`, nonzero E2 shift).
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
@@ -344,8 +346,8 @@ CTest targets:
   w2=nn-n2lo(N2LO); 4nf=none; iteration=W1+W2`, incremental aliasing vs
   cumulative element-wise differences, partial-sum tables round-tripped on
   disk back to the committed `mmwly_600` tables (1e-12), coverage
-  (`mmwly_600_lo`: 5 consumed, 0 ignored; `ope_600_all`: 5 consumed,
-  13 ignored), and validation/reader rejections (order header, grid,
+  (`mmwly_600_lo`: 5 consumed, 0 ignored; `ope_600_all`: 8 consumed,
+  10 ignored with the three diagonal D-wave blocks), and validation/reader rejections (order header, grid,
   channels, preset, regulator, gaussian_power, nz, lambda_reg, physconst,
   missing S-wave, cumulative without NLO, difference block mismatch,
   pieces errors). The PPI-inspired driver path is covered by
@@ -501,7 +503,8 @@ CTest targets:
   Hermiticity and direct angular quadrature (1.1e-16); J-coupled
   transform unitarity/selection (J=1 factor 1, other J' < 2e-16),
   triton/alpha transform multiplicities/rejections and twoMJ/twoSp
-  parity-mismatch rejection. R61b adds complex
+  parity-mismatch rejection; R64a adds the A=2 SD scalar-to-quadratic
+  Stage C calibration against DWave. R61b adds complex
   weighted-kernel bilinearity (1.2e-16) and the factorized J-coupled
   A=2 contraction against the direct product-channel sum (3.6e-16).
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
