@@ -388,6 +388,17 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   tolerances, explicit-path rejection, 3-seed deterministic repeats at a
   3-ket budget (E -8.168265..-8.057631, spread 0.1106 MeV) and CLI
   `--seeds`/`--observable-tolerance` records.
+- R54 (O24 excited-state objective): `SvmOptions.targetLevel` selects on
+  the variational subspace objective (sum of the lowest targetLevel+1
+  retained eigenvalues) in both the spatial (extended generalized
+  eigenproblem) and explicit spin-local paths; `initialEnergy/finalEnergy`
+  report the target-level eigenvalue and `initialObjective/finalObjective/
+  acceptedObjectives` the subspace trace; checkpoint stores the objective
+  and accepted objectives; CLI `svm --level K` and record fields
+  `target_level`, `subspace_energy`. `TestSvm` spatial E1 13.651686 ->
+  3.336984 MeV (objective 5.734172 -> -4.815363, monotone) matching
+  `solveNucleus` levels 0/1 and explicit spin-local E1 1.233612 -> 1.071233
+  MeV (objective -6.893991 -> -7.443326) matching `explicitSectorStates`.
 - P8c: production-basis hand-off: `TestProductionBasis` (34th default
   test, ~0.4 s) exercises native `compactBasis`/`trialShapes` reference
   SVM selection against fixed-basis solves at full and equal dimension for
@@ -977,9 +988,10 @@ ordering data model (O33):
   `record: mode=svm ... status=... shapes=... rank=... accepted=...
   rejected=... batches=... span_changes=... initial_energy=...
   final_energy=... candidate_pool=... native_stream=... observable_tolerance=
-  ... observable_converged=... matter_radius_fm=... [seed_repeats=...
-  seed_spread=...] code_version=... code_commit=...` record is written on
-  request.
+  ... observable_converged=... matter_radius_fm=... target_level=...
+  subspace_energy=... [seed_repeats=... seed_spread=...] code_version=...
+  code_commit=...` record is written on request. `--level K` selects the
+  excited-state subspace objective (sum of the lowest K+1 eigenvalues).
 - `TestSvm`: candidate rows vs full union (0.0 diffs), A=3 full-pool SVM
   equals full `solveNucleus` energy/rank, A=4 cutoff-span rejection gives
   2 accepted, partial-budget status, duplicate residual rejection and

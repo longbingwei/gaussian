@@ -222,8 +222,10 @@ int main() {
     CHECK(resumed.acceptedLabels == uninterrupted.acceptedLabels);
     CHECK(resumed.acceptedEnergies == uninterrupted.acceptedEnergies);
     CHECK(resumed.acceptedRadii == uninterrupted.acceptedRadii);
+    CHECK(resumed.acceptedObjectives == uninterrupted.acceptedObjectives);
     CHECK_CLOSE(resumed.finalMatterRadius, uninterrupted.finalMatterRadius,
                 1e-12);
+    CHECK_CLOSE(resumed.finalObjective, uninterrupted.finalObjective, 1e-12);
     CHECK(resumed.status == uninterrupted.status);
     const SvmResult again = referenceSvm(3, sep, initial, oneByOne, opt);
     CHECK(again.basis.widths == uninterrupted.basis.widths &&
@@ -370,6 +372,71 @@ int main() {
                 *std::max_element(seedEnergies.begin(), seedEnergies.end()),
                 spread);
     CHECK(spread >= 0.0 && spread < 0.2);
+  }
+  // 5d. Excited-state subspace objective (R54).
+  {
+    const Basis all = compactBasis(3, 12, 513, sep, pc);
+    const Basis initial = rangeBasis(all, 0, 9);
+    const Basis pool = rangeBasis(all, 9, 3);
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      if (batch == 0)
+        return pool;
+      return Basis{};
+    };
+    SvmOptions opt;
+    opt.maxShapes = 12;
+    opt.energyTolerance = 1e-10;
+    opt.overlapTolerance = 1e-8;
+    opt.targetLevel = 1;
+    const SvmResult res = referenceSvm(3, sep, initial, gen, opt);
+    CHECK(res.accepted == 3 && res.basis.shapes == 12);
+    CHECK(res.targetLevel == 1);
+    const SolveResult direct =
+        solveNucleus(3, {0.0}, sep, res.basis, 2, 1e-8, "0", 0.0, nullptr,
+                     nullptr, nullptr, EigenOptions{}, nullptr, pc);
+    CHECK_CLOSE(res.finalEnergy, direct.levels[1].energyMev,
+                1e-8 * std::max(1.0, std::fabs(direct.levels[1].energyMev)));
+    const double objective =
+        direct.levels[0].energyMev + direct.levels[1].energyMev;
+    CHECK_CLOSE(res.finalObjective, objective,
+                1e-8 * std::max(1.0, std::fabs(objective)));
+    CHECK(res.acceptedObjectives.size() == (size_t)res.accepted);
+    for (size_t k = 1; k < res.acceptedObjectives.size(); ++k)
+      CHECK(res.acceptedObjectives[k] < res.acceptedObjectives[k - 1]);
+    CHECK(res.finalObjective < res.initialObjective);
+    std::printf("  excited subspace (spatial): E1 %.9f -> %.9f, objective "
+                "%.9f -> %.9f\n",
+                res.initialEnergy, res.finalEnergy, res.initialObjective,
+                res.finalObjective);
+    // Explicit spin-local path: same subspace objective on all levels.
+    const Interaction spin = defaultInteraction("spin-local");
+    const Basis sall = trialShapes(3, spin, 12, 38603, pc);
+    const Basis sinit = rangeBasis(sall, 0, 9);
+    const Basis spool = rangeBasis(sall, 9, 3);
+    SvmBasisGenerator sgen = [spool](int batch, uint64_t) {
+      if (batch == 0)
+        return spool;
+      return Basis{};
+    };
+    SvmOptions sopt;
+    sopt.maxShapes = 12;
+    sopt.energyTolerance = 1e-8;
+    sopt.overlapTolerance = 1e-8;
+    sopt.targetLevel = 1;
+    sopt.physConst = pc;
+    const SvmResult sres =
+        explicitReferenceSvm(3, spin, sinit, sgen, 1, 1, sopt);
+    const ExplicitSectorStates own =
+        explicitSectorStates(3, sres.basis, spin, 1, 1, 0.0, 1e-8, pc, 0);
+    CHECK(sres.accepted >= 1 && sres.targetLevel == 1);
+    CHECK_CLOSE(sres.finalEnergy, own.values[1],
+                1e-8 * std::max(1.0, std::fabs(own.values[1])));
+    CHECK_CLOSE(sres.finalObjective, own.values[0] + own.values[1],
+                1e-8 * std::max(1.0, std::fabs(own.values[0] + own.values[1])));
+    std::printf("  excited subspace (spin-local): E1 %.9f -> %.9f, objective "
+                "%.9f -> %.9f\n",
+                sres.initialEnergy, sres.finalEnergy, sres.initialObjective,
+                sres.finalObjective);
   }
   // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.
   {
@@ -556,6 +623,20 @@ int main() {
       const Fixture sf = readFixture(seedsOut.string());
       CHECK(sf.hasGeneratorSeed &&
             (sf.generatorSeed == 513 || sf.generatorSeed == 514));
+      // R54: excited-state subspace objective via --level.
+      const fs::path lvlOut = dir / "level_out.txt";
+      const fs::path lvlRec = dir / "level.record";
+      const std::string lvlCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          initFile.string() + "\" --out \"" + lvlOut.string() +
+          "\" --shapes 12 --batch 3 --seed 513 --level 1 --record \"" +
+          lvlRec.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(lvlCmd.c_str()) == 0);
+      std::ifstream lin(lvlRec);
+      std::string lline;
+      std::getline(lin, lline);
+      CHECK(lline.find(" target_level=1 ") != std::string::npos);
+      CHECK(lline.find(" subspace_energy=") != std::string::npos);
     }
     // Seed 0 is a valid generator seed and is continued, not replaced by the
     // default seed when svm is called without --seed.

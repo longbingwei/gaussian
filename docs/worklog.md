@@ -1,3 +1,22 @@
+# 2026-12-19: O24 R54 excited-state subspace objective
+
+- Svm.h/.cpp: `SvmOptions.targetLevel` (0 = ground); `subspaceObjective`
+  (sum of lowest targetLevel+1 retained eigenvalues) used by the extended
+  generalized-eigenproblem candidate scoring and the full-space acceptance
+  in referenceSvm and explicitReferenceSvm; `SvmResult` initial/final/
+  accepted objective and targetLevel; target-level energy reported in
+  initialEnergy/finalEnergy; matter radius at target level; checkpoint
+  stores objective/objectives (validated on resume, parity checked);
+  options hash includes targetLevel.
+- CLI `svm`: `--level K`, record `target_level`, `subspace_energy`.
+- Tests (TestSvm): spatial A=3 E1 13.651686 -> 3.336984 MeV (objective
+  5.734172 -> -4.815363, monotone over 3 accepts, matches solveNucleus
+  levels 0+1); explicit spin-local triton E1 1.233612 -> 1.071233 MeV
+  (objective -6.893991 -> -7.443326, matches explicitSectorStates);
+  checkpoint objective parity; CLI `--level 1` record fields.
+- Gates: build + TestSvm/TestProductionBasis/TestBasisGen/TestCli pass,
+  clang-format clean.
+
 # 2026-12-19: O24 R53 seed repeats and observable tolerances
 
 - Svm.h/.cpp: `observableTolerance` (absolute fm matter-radius check on the

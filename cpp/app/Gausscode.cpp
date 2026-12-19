@@ -973,15 +973,17 @@ int runSvmCommand(const std::vector<std::string> &args) {
     throw std::runtime_error("usage: gausscode svm <deuteron|triton|alpha> "
                              "--basis FILE --out FILE ...");
   if (args[1] == "--help" || args[1] == "-h") {
-    std::cout << "usage: gausscode svm <deuteron|triton|alpha|n-alpha|a6> "
-                 "--basis FILE --out FILE\n"
-                 "       [--shapes N] [--batch B] [--seed N] "
-                 "[--tolerance T]\n"
-                 "       [--observable-tolerance T] [--seeds S1,S2,...]\n"
-                 "       [--channel S|P] (n-alpha)\n"
-                 "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
-                 "       [--candidates FILE [--native-stream]] "
-                 "[--record PATH]\n";
+    std::cout
+        << "usage: gausscode svm <deuteron|triton|alpha|n-alpha|a6> "
+           "--basis FILE --out FILE\n"
+           "       [--shapes N] [--batch B] [--seed N] "
+           "[--tolerance T]\n"
+           "       [--observable-tolerance T] [--seeds S1,S2,...]\n"
+           "       [--level K] (excited-state subspace objective, default 0)\n"
+           "       [--channel S|P] (n-alpha)\n"
+           "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
+           "       [--candidates FILE [--native-stream]] "
+           "[--record PATH]\n";
     return 0;
   }
   const std::string system = args[1];
@@ -995,6 +997,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   bool hasSeed = false, resume = false;
   bool nativeStream = false, hasNativeStream = false;
   double tolerance = 1e-8, observableTolerance = 0.0;
+  int targetLevel = 0;
   std::vector<uint64_t> seedList;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
@@ -1021,7 +1024,11 @@ int runSvmCommand(const std::vector<std::string> &args) {
       maxBatches = parseInt(value(i, a), a);
     else if (a == "--tolerance")
       tolerance = parseDouble(value(i, a), a);
-    else if (a == "--observable-tolerance") {
+    else if (a == "--level") {
+      targetLevel = parseInt(value(i, a), a);
+      if (targetLevel < 0)
+        throw std::runtime_error("--level must be nonnegative");
+    } else if (a == "--observable-tolerance") {
       observableTolerance = parseDouble(value(i, a), a);
       if (observableTolerance < 0.0)
         throw std::runtime_error("--observable-tolerance must be nonnegative");
@@ -1221,6 +1228,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   opt.checkpointPath = checkpointPath;
   opt.resumeCheckpoint = resume;
   opt.observableTolerance = observableTolerance;
+  opt.targetLevel = targetLevel;
   opt.physConst = pc;
   std::vector<uint64_t> runSeeds =
       seedList.empty() ? std::vector<uint64_t>{seed} : seedList;
@@ -1298,7 +1306,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
            << " native_stream=" << (nativeStream ? "on" : "off");
   record << " observable_tolerance=" << formatDouble(observableTolerance)
          << " observable_converged=" << (res.observableConverged ? "on" : "off")
-         << " matter_radius_fm=" << formatDouble(res.finalMatterRadius);
+         << " matter_radius_fm=" << formatDouble(res.finalMatterRadius)
+         << " target_level=" << opt.targetLevel
+         << " subspace_energy=" << formatDouble(res.finalObjective);
   if (runSeeds.size() > 1)
     record << " seed_repeats=" << seedSummary
            << " seed_spread=" << formatDouble(maxSeedE - minSeedE);

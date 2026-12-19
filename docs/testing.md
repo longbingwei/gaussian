@@ -345,7 +345,12 @@ CTest targets:
   loose/tight `observableTolerance`, explicit spin-local rejection) and
   seed repeats (3 seeds at a 3-ket budget, deterministic repeat, E
   -8.168265..-8.057631 MeV spread 0.1106, CLI `--seeds`/
-  `--observable-tolerance` record fields); spin-local explicit-sector
+  `--observable-tolerance` record fields); excited-state subspace objective
+  (`--level 1`: spatial E1 13.651686 -> 3.336984 MeV, objective 5.734172 ->
+  -4.815363 monotone, matching `solveNucleus` two-level energies; explicit
+  spin-local E1 1.233612 -> 1.071233 MeV, objective -6.893991 -> -7.443326
+  matching `explicitSectorStates`; checkpoint objective parity; CLI
+  `target_level`/`subspace_energy` record); spin-local explicit-sector
   SVM matches `explicitSectorStates` and CLI spin-local `svm` writes the
   sector/generator record.
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`

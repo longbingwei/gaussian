@@ -110,11 +110,24 @@ void assembleSpatialPrimitive(int particles, const Basis &basis,
     *rhoOut = std::move(rho);
 }
 
+// Sum of the lowest targetLevel+1 retained eigenvalues: the variational
+// subspace objective for excited-state selection.
+double subspaceObjective(const std::vector<double> &values, int targetLevel) {
+  const int m = targetLevel + 1;
+  if ((int)values.size() < m)
+    throw std::invalid_argument("SVM targetLevel exceeds the retained rank");
+  double sum = 0.0;
+  for (int k = 0; k < m; ++k)
+    sum += values[(size_t)k];
+  return sum;
+}
+
 void evaluateSpatial(int particles, const Basis &basis,
                      const Interaction &force, const SvmOptions &opt,
                      MetricMap &map, std::vector<double> &hRet, double &energy,
                      std::vector<double> *normOut = nullptr,
-                     double *radiusOut = nullptr) {
+                     double *radiusOut = nullptr,
+                     double *objectiveOut = nullptr) {
   validateSpatialOptions(particles, opt);
   std::vector<double> norm, h, rho;
   assembleSpatialPrimitive(particles, basis, force, opt, norm, h, &rho);
@@ -127,12 +140,16 @@ void evaluateSpatial(int particles, const Basis &basis,
   if (normOut)
     *normOut = norm;
   const RetainedEigenSystem eig = retainedEigenSystem(hRet, map.rank);
-  energy = eig.values[0];
+  if ((int)eig.values.size() <= opt.targetLevel)
+    throw std::invalid_argument("SVM targetLevel exceeds the retained rank");
+  energy = eig.values[(size_t)opt.targetLevel];
+  if (objectiveOut)
+    *objectiveOut = subspaceObjective(eig.values, opt.targetLevel);
   if (radiusOut) {
-    // Matter radius sqrt(<z|rho^2|z>/A) of the retained ground state
+    // Matter radius sqrt(<z|rho^2|z>/A) of the target retained state
     // (matches projectProblem's matterRadiusFm).
     const int rank = map.rank;
-    const std::vector<double> &z = eig.vectors[0];
+    const std::vector<double> &z = eig.vectors[(size_t)opt.targetLevel];
     const std::vector<double> &rhoRet = can.operators[1];
     double r2 = 0.0;
     for (int a = 0; a < rank; ++a) {
@@ -203,10 +220,11 @@ std::string svmOptionsHash(int particles, const Interaction &force,
   os.precision(17);
   os << "particles=" << particles << ";seed=" << opt.seed
      << ";trap=" << opt.trapMev << ";ell=" << opt.ell
-     << ";obs=" << opt.observableTolerance << ";etol=" << opt.energyTolerance
-     << ";rtol=" << opt.residualTolerance << ";otol=" << opt.overlapTolerance
-     << ";floor=" << opt.diagonalFloor << ";force=" << force.kind << ','
-     << force.rangeFm << ',' << force.strengthMev << ',' << force.spinMev
+     << ";level=" << opt.targetLevel << ";obs=" << opt.observableTolerance
+     << ";etol=" << opt.energyTolerance << ";rtol=" << opt.residualTolerance
+     << ";otol=" << opt.overlapTolerance << ";floor=" << opt.diagonalFloor
+     << ";force=" << force.kind << ',' << force.rangeFm << ','
+     << force.strengthMev << ',' << force.spinMev
      << ";pc=" << opt.physConst.hbarC << ',' << opt.physConst.massN << ','
      << opt.physConst.massPi << ',' << opt.physConst.gA << ','
      << opt.physConst.fpi << ',' << opt.physConst.massP << ','
@@ -232,6 +250,9 @@ struct Checkpoint {
   std::vector<std::string> labels;
   std::vector<double> energies;
   std::vector<double> radii;
+  std::vector<double> objectives;
+  double objective{0.0};
+  bool hasObjective{false};
 };
 
 void writeCheckpoint(const std::string &path, int particles,
@@ -252,6 +273,7 @@ void writeCheckpoint(const std::string &path, int particles,
       << "\n";
   out << "batches " << batches << "\n";
   out << "energy " << std::setprecision(17) << res.finalEnergy << "\n";
+  out << "objective " << std::setprecision(17) << res.finalObjective << "\n";
   out << "accepted " << res.accepted << "\n";
   out << "rejected " << res.rejected << "\n";
   out << "span_changes " << res.spanChanges << "\n";
@@ -264,6 +286,9 @@ void writeCheckpoint(const std::string &path, int particles,
   out << "radii " << res.acceptedRadii.size() << "\n";
   for (double r : res.acceptedRadii)
     out << std::setprecision(17) << r << "\n";
+  out << "objectives " << res.acceptedObjectives.size() << "\n";
+  for (double o : res.acceptedObjectives)
+    out << std::setprecision(17) << o << "\n";
   out << std::setprecision(17);
   out << "widths\n";
   for (int i = 0; i < res.basis.shapes; ++i) {
@@ -314,7 +339,10 @@ bool readCheckpoint(const std::string &path, Checkpoint &ck) {
       ss >> n;
     else if (key == "energy")
       ss >> ck.energy;
-    else if (key == "batches")
+    else if (key == "objective") {
+      ss >> ck.objective;
+      ck.hasObjective = true;
+    } else if (key == "batches")
       ss >> ck.batches;
     else if (key == "accepted")
       ss >> ck.accepted;
@@ -335,10 +363,12 @@ bool readCheckpoint(const std::string &path, Checkpoint &ck) {
           return false;
         ck.labels.push_back(line);
       }
-    } else if (key == "energies" || key == "radii") {
+    } else if (key == "energies" || key == "radii" || key == "objectives") {
       size_t count = 0;
       ss >> count;
-      std::vector<double> &dst = key == "energies" ? ck.energies : ck.radii;
+      std::vector<double> &dst =
+          key == "energies" ? ck.energies
+                            : (key == "radii" ? ck.radii : ck.objectives);
       dst.clear();
       for (size_t i = 0; i < count; ++i) {
         if (!readLine())
@@ -397,6 +427,8 @@ bool readCheckpoint(const std::string &path, Checkpoint &ck) {
       ck.energies.size() != (size_t)ck.accepted)
     return false;
   if (!ck.radii.empty() && ck.radii.size() != (size_t)ck.accepted)
+    return false;
+  if (!ck.objectives.empty() && ck.objectives.size() != (size_t)ck.accepted)
     return false;
   ck.basis = basis;
   return true;
@@ -473,7 +505,7 @@ namespace {
 // returns the energy-drop gain and the residual norm squared (set to 0 when
 // the candidate is treated as dependent).
 void scoreCandidate(const MetricMap &map, const std::vector<double> &hRet,
-                    int rank, double currentEnergy,
+                    int rank, double currentObjective,
                     const std::vector<double> &nRow,
                     const std::vector<double> &hRow, double sSelf, double hSelf,
                     const SvmOptions &opt, double &gain, double &residual) {
@@ -507,8 +539,15 @@ void scoreCandidate(const MetricMap &map, const std::vector<double> &hRet,
   }
   ov[(size_t)rank * m + rank] = sSelf;
   hm[(size_t)rank * m + rank] = hSelf;
-  const double newE = generalizedLowestEigenvalue(ov, hm, opt.overlapTolerance);
-  gain = currentEnergy - newE;
+  const CanonicalResult can = canonicalize(ov, {hm}, opt.overlapTolerance);
+  const RetainedEigenSystem eig =
+      retainedEigenSystem(can.operators[0], can.map.rank);
+  if ((int)eig.values.size() < opt.targetLevel + 1) {
+    gain = 0.0;
+    return;
+  }
+  const double newObjective = subspaceObjective(eig.values, opt.targetLevel);
+  gain = currentObjective - newObjective;
 }
 } // namespace
 SvmResult referenceSvm(int particles, const Interaction &force,
@@ -526,11 +565,14 @@ SvmResult referenceSvm(int particles, const Interaction &force,
   res.basis = initial;
   MetricMap map;
   std::vector<double> hRet, acceptedNorm;
-  double energy = 0.0, radius = 0.0;
+  double energy = 0.0, radius = 0.0, objective = 0.0;
   evaluateSpatial(particles, res.basis, force, options, map, hRet, energy,
-                  &acceptedNorm, &radius);
+                  &acceptedNorm, &radius, &objective);
   res.initialEnergy = energy;
   res.finalEnergy = energy;
+  res.initialObjective = objective;
+  res.finalObjective = objective;
+  res.targetLevel = options.targetLevel;
   res.initialMatterRadius = radius;
   res.finalMatterRadius = radius;
   res.map = map;
@@ -560,13 +602,19 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       res.acceptedLabels = ck.labels;
       res.acceptedEnergies = ck.energies;
       res.acceptedRadii = ck.radii;
+      res.acceptedObjectives = ck.objectives;
       evaluateSpatial(particles, res.basis, force, options, map, hRet, energy,
-                      &acceptedNorm, &radius);
+                      &acceptedNorm, &radius, &objective);
       if (std::fabs(energy - ck.energy) >
           1e-8 * std::max(1.0, std::fabs(energy)))
         throw std::runtime_error(
             "SVM checkpoint energy does not match the recomputed basis");
+      if (ck.hasObjective && std::fabs(objective - ck.objective) >
+                                 1e-8 * std::max(1.0, std::fabs(objective)))
+        throw std::runtime_error(
+            "SVM checkpoint objective does not match the recomputed basis");
       res.finalEnergy = energy;
+      res.finalObjective = objective;
       res.finalMatterRadius = radius;
       res.map = map;
       res.h0 = hRet;
@@ -604,8 +652,8 @@ SvmResult referenceSvm(int particles, const Interaction &force,
             rows.hamiltonian.begin() + (size_t)c * rows.acceptedShapes,
             rows.hamiltonian.begin() + (size_t)(c + 1) * rows.acceptedShapes);
         double gain = 0.0, residual = 0.0;
-        scoreCandidate(res.map, res.h0, res.map.rank, res.finalEnergy, nr, hr,
-                       rows.overlapSelf[(size_t)c],
+        scoreCandidate(res.map, res.h0, res.map.rank, res.finalObjective, nr,
+                       hr, rows.overlapSelf[(size_t)c],
                        rows.hamiltonianSelf[(size_t)c], options, gain,
                        residual);
         if (residual <= 0.0) {
@@ -640,12 +688,12 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       appendShape(trial, remaining, best);
       MetricMap trialMap;
       std::vector<double> trialH, trialNorm;
-      double trialEnergy = 0.0, trialRadius = 0.0;
+      double trialEnergy = 0.0, trialRadius = 0.0, trialObjective = 0.0;
       evaluateSpatial(particles, trial, force, options, trialMap, trialH,
-                      trialEnergy, &trialNorm, &trialRadius);
+                      trialEnergy, &trialNorm, &trialRadius, &trialObjective);
       const bool nested =
           retainedSpanContained(res.map, trialMap, trialNorm, res.basis.shapes);
-      if (!(trialEnergy < res.finalEnergy - options.energyTolerance)) {
+      if (!(trialObjective < res.finalObjective - options.energyTolerance)) {
         ++res.rejected;
         remaining = removeShape(remaining, best);
         continue;
@@ -659,12 +707,14 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       res.h0 = std::move(trialH);
       acceptedNorm = std::move(trialNorm);
       res.finalEnergy = trialEnergy;
+      res.finalObjective = trialObjective;
       res.finalMatterRadius = trialRadius;
       res.accepted++;
       res.acceptedLabels.push_back("batch" + std::to_string(batch) +
                                    "-candidate" + std::to_string(best));
       res.acceptedEnergies.push_back(trialEnergy);
       res.acceptedRadii.push_back(trialRadius);
+      res.acceptedObjectives.push_back(trialObjective);
       remaining = removeShape(remaining, best);
     }
     ++res.batches;
@@ -716,19 +766,25 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
     res.status = SvmStatus::BudgetExhausted;
   res.basis = initial;
   auto evaluate = [&](const Basis &b, MetricMap &map, std::vector<double> &h0,
-                      double &energy) {
+                      double &energy, double &objective) {
     ExplicitSectorStates st =
         explicitSectorStates(particles, b, force, twoS, twoT, options.trapMev,
                              options.overlapTolerance, options.physConst, 0);
+    if ((int)st.values.size() <= options.targetLevel)
+      throw std::invalid_argument(
+          "explicitReferenceSvm: targetLevel exceeds the retained rank");
     map = st.map;
     h0 = st.h0;
-    energy = st.values[0];
+    energy = st.values[(size_t)options.targetLevel];
+    objective = subspaceObjective(st.values, options.targetLevel);
   };
   MetricMap map;
   std::vector<double> h0;
-  double energy = 0.0;
-  evaluate(res.basis, map, h0, energy);
+  double energy = 0.0, objective = 0.0;
+  evaluate(res.basis, map, h0, energy, objective);
   res.initialEnergy = res.finalEnergy = energy;
+  res.initialObjective = res.finalObjective = objective;
+  res.targetLevel = options.targetLevel;
   res.map = map;
   res.h0 = h0;
   int batch = 0, stagnation = 0;
@@ -755,12 +811,18 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
       res.spanChanges = ck.spanChanges;
       res.acceptedLabels = ck.labels;
       res.acceptedEnergies = ck.energies;
-      evaluate(res.basis, map, h0, energy);
+      res.acceptedObjectives = ck.objectives;
+      evaluate(res.basis, map, h0, energy, objective);
       if (std::fabs(energy - ck.energy) >
           1e-8 * std::max(1.0, std::fabs(energy)))
         throw std::runtime_error(
             "SVM checkpoint energy does not match the recomputed basis");
+      if (ck.hasObjective && std::fabs(objective - ck.objective) >
+                                 1e-8 * std::max(1.0, std::fabs(objective)))
+        throw std::runtime_error(
+            "SVM checkpoint objective does not match the recomputed basis");
       res.finalEnergy = energy;
+      res.finalObjective = objective;
       res.map = map;
       res.h0 = h0;
       if (res.basis.shapes >= options.maxShapes)
@@ -784,23 +846,24 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
     bool acceptedAny = false;
     while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes) {
       int best = -1;
-      double bestEnergy = res.finalEnergy - options.energyTolerance;
+      double bestObjective = res.finalObjective - options.energyTolerance;
       MetricMap bestMap;
       std::vector<double> bestH;
-      double bestE = 0.0;
+      double bestE = 0.0, bestO = 0.0;
       for (int c = 0; c < remaining.shapes; ++c) {
         Basis trial = res.basis;
         appendShape(trial, remaining, c);
         MetricMap tm;
         std::vector<double> th;
-        double te = 0.0;
-        evaluate(trial, tm, th, te);
-        if (te < bestEnergy) {
-          bestEnergy = te;
+        double te = 0.0, to = 0.0;
+        evaluate(trial, tm, th, te, to);
+        if (to < bestObjective) {
+          bestObjective = to;
           best = c;
           bestMap = std::move(tm);
           bestH = std::move(th);
           bestE = te;
+          bestO = to;
         }
       }
       if (best < 0) {
@@ -817,10 +880,13 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
       map = std::move(bestMap);
       h0 = std::move(bestH);
       energy = bestE;
+      objective = bestO;
       res.finalEnergy = energy;
+      res.finalObjective = objective;
       res.map = map;
       res.h0 = h0;
       res.acceptedEnergies.push_back(energy);
+      res.acceptedObjectives.push_back(objective);
       acceptedAny = true;
       stagnation = 0;
       remaining = removeShape(remaining, best);

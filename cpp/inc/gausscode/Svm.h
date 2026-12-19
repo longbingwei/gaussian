@@ -35,6 +35,11 @@ struct SvmOptions {
   // fm tolerance; 0 disables the check. Unsupported (throws) on the
   // explicit spin-local path.
   double observableTolerance{0.0};
+  // Excited-state subspace objective: select on the sum of the lowest
+  // targetLevel+1 retained eigenvalues (variational, no root tracking);
+  // initialEnergy/finalEnergy report the targetLevel-th eigenvalue.
+  // 0 is the ground-state energy (default).
+  int targetLevel{0};
   uint64_t seed{2026};
   std::string checkpointPath;
   bool resumeCheckpoint{false};
@@ -58,6 +63,10 @@ struct SvmResult {
   double finalMatterRadius{0.0};
   std::vector<double> acceptedRadii;
   bool observableConverged{true};
+  int targetLevel{0};
+  double initialObjective{0.0};
+  double finalObjective{0.0};
+  std::vector<double> acceptedObjectives;
 };
 struct SpatialCandidateRows {
   int acceptedShapes{0};
