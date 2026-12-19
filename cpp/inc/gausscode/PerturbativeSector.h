@@ -177,7 +177,8 @@ ReferenceGroup buildReferenceGroup(const PerturbativeSectorSpec &spec);
 // H0, or the designated LO table (with the same table/separable/constants
 // validation as buildPerturbativeSystem). Shared by buildPerturbativeSystem
 // and the table-H0 reference SVM.
-ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec);
+ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec,
+                                         int orbitalL = 0);
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec);
 PerturbativeLevel solvePerturbativeSystem(const PerturbativeSystem &system);
 // P8b-2: solve with an explicit response matrix (dim x responseKets,

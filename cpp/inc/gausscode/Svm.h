@@ -33,6 +33,10 @@ struct SvmOptions {
   double diagonalFloor{0.0};
   double trapMev{0.0};
   int ell{0}; // A=5 channel: 0 = S (L=0), 1 = P (L=1); must be 0 otherwise
+  // Explicit spin-local reference orbital angular momentum: 0 = scalar
+  // primitive (default), 1 = linear global-vector L=1 reference (v6
+  // fixture l1Basis / odd-parity sector). Must be 0 for spatial paths.
+  int referenceOrbitalL{0};
   // Observable convergence check for the spatial path (A=2..6): matter
   // radius change of the last accepted step must be within this absolute
   // fm tolerance; 0 disables the check. Unsupported (throws) on the
@@ -73,6 +77,7 @@ struct SvmResult {
   // P6d-3 (R62) Stage B coupled reference SVM results (empty/0/1 in Stage A).
   Basis l2Basis; // final L=2 basis (widths + global directions)
   int l2Rank{0};
+  int referenceOrbitalL{0};
   double initialDWaveProbability{0.0};
   double finalDWaveProbability{0.0};
   int referenceBlocks{1};
@@ -104,8 +109,10 @@ SvmResult referenceSvm(int particles, const Interaction &force,
                        const Basis &initial, const SvmBasisGenerator &generator,
                        const SvmOptions &options);
 // P8a-3: spin-local A=3,4 explicit-sector reference SVM (X/R widths, L=0
-// reference sector). Each candidate shape is a block update evaluated in the
-// full accepted basis; only strictly lowering accepted candidates are kept.
+// reference sector by default; options.referenceOrbitalL=1 selects the
+// linear L=1 reference basis). Each candidate shape is a block update
+// evaluated in the full accepted basis; only strictly lowering accepted
+// candidates are kept.
 SvmResult explicitReferenceSvm(int particles, const Interaction &force,
                                const Basis &initial,
                                const SvmBasisGenerator &generator, int twoS,

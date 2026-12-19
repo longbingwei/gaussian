@@ -1212,5 +1212,87 @@ int main() {
     std::printf("  CLI svm: E %.9f -> %.9f (%d shapes)\n", eInit, eOut,
                 fxOut.basis.shapes);
   }
+  // R67: separate L=1 (odd-parity) explicit reference SVM and L=1 solve.
+  {
+    Interaction force =
+        makeInteraction("spin-local", 1.8, -8.0, 0.0, true, true, true);
+    Basis init;
+    init.particles = 3;
+    init.dim = 2;
+    init.shapes = 2;
+    init.widths = {1.1, 0.35, 0.35, 0.85, 0.9, -0.2, -0.2, 1.2};
+    init.directions = {0.8, -0.3, -0.4, 0.6};
+    Basis pool;
+    pool.particles = 3;
+    pool.dim = 2;
+    pool.shapes = 1;
+    pool.widths = {0.75, 0.2, 0.2, 0.95};
+    pool.directions = {0.5, 0.8};
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      return batch == 0 ? pool : Basis{};
+    };
+    SvmOptions opt;
+    opt.maxShapes = 3;
+    opt.energyTolerance = 1e-10;
+    opt.overlapTolerance = 1e-8;
+    opt.trapMev = 20.0;
+    opt.physConst = pc;
+    opt.referenceOrbitalL = 1;
+    const SvmResult r = explicitReferenceSvm(3, force, init, gen, 1, 1, opt);
+    CHECK(r.referenceOrbitalL == 1 && r.accepted >= 1 && r.basis.shapes == 3);
+    CHECK(std::isfinite(r.finalEnergy) &&
+          r.finalEnergy <= r.initialEnergy + 1e-12);
+    SvmOptions bad = opt;
+    bad.referenceOrbitalL = 2;
+    bool threw = false;
+    try {
+      (void)explicitReferenceSvm(3, force, init, gen, 1, 1, bad);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    // Table-driven L=1 reference H0 uses the LO S-wave blocks.
+    NNTable table = separableTable(glTailGrid(16, 8, 8.0), -8.0, 1.5);
+    table.scalar.clear();
+    table.order = 0;
+    table.preset = "manuf_table";
+    table.regulator = "gaussian";
+    table.gaussianPower = 2;
+    table.nz = 16;
+    table.lambdaRegMev = 600.0;
+    table.channels = "";
+    table.hbarC = pc.hbarC;
+    table.massN = pc.massN;
+    const TablePotentialSet set = makeTablePotentialSet(
+        TablePieces::Incremental, std::make_shared<NNTable>(table), nullptr,
+        nullptr);
+    Interaction f0 =
+        makeInteraction("spin-local", 1.8, 0.0, 0.0, true, true, true);
+    PerturbativeSectorSpec spec;
+    spec.particles = 3;
+    spec.basis0 = init;
+    spec.basis2 = init;
+    spec.force = f0;
+    spec.tables = std::make_shared<TablePotentialSet>(set);
+    spec.twoS = 1;
+    spec.twoT = 1;
+    spec.overlapTolerance = 1e-8;
+    spec.physConst = pc;
+    SvmOptions topt = opt;
+    topt.trapMev = 0.0;
+    const SvmResult rt = explicitReferenceSvm(spec, init, gen, topt);
+    const ExplicitSectorStates st = buildReferenceSpace(spec, 1);
+    CHECK(rt.referenceOrbitalL == 1 && std::isfinite(rt.finalEnergy));
+    CHECK_CLOSE(rt.initialEnergy, st.values[0],
+                1e-10 * std::max(1.0, std::fabs(st.values[0])));
+    // solveExplicitSector accepts an L=1 odd-parity spin-local sector.
+    const SolveResult sr = solveExplicitSector(
+        3, init, force, {0.0}, 1, 1e-8, Sector{3, 1, 1, 1, 1, -1}, nullptr, pc);
+    CHECK(sr.levels.size() == 1 && std::isfinite(sr.levels[0].energyMev));
+    std::printf("  L=1 reference SVM: E %.9f -> %.9f (%d shapes), "
+                "solveExplicitSector %.9f MeV\n",
+                r.initialEnergy, r.finalEnergy, r.basis.shapes,
+                sr.levels[0].energyMev);
+  }
   return gausscode_test::finish("TestSvm");
 }

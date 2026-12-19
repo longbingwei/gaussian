@@ -1290,9 +1290,10 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
   if (particles != 3 && particles != 4)
     throw std::invalid_argument(
         "solveExplicitSector supports A=3,4 (A=5,6 preserve SU(4))");
-  if (sector.L != 0 && sector.L != 2)
+  if (sector.L != 0 && sector.L != 1 && sector.L != 2)
     throw std::invalid_argument(
-        "solveExplicitSector supports explicit L=0 and L=2 A=3,4 sectors");
+        "solveExplicitSector supports explicit L=0, L=1 and L=2 A=3,4 "
+        "sectors");
   if (force.kind != "spin-local")
     throw std::invalid_argument(
         "solveExplicitSector requires the spin-local force");

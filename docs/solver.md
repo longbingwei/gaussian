@@ -1488,9 +1488,16 @@ ordering data model (O33):
   `scalar:<l>`) consistent across Stage A and Stage B: they are appended
   to W1 in both paths (Stage B keeps only the named LO SD/DS/D3D1 tensor
   in H0), so coverage and actual consumption agree. The new pair-wave
-  kernels now reject mismatched spin-isospin spaces, and fixture v6 L=1
-  storage/reporting is documented as storage-only (response driving is
-  tracked in O42).
+  kernels now reject mismatched spin-isospin spaces.
+- R67 consumes fixture v6 `l1Basis` in a separate odd-parity L=1
+  reference SVM path: `SvmOptions::referenceOrbitalL=1`,
+  `buildReferenceSpace(spec, orbitalL)`, non-table explicit L=1
+  `explicitReferenceSvm`, and CLI `svm --l1-reference` (v6 fixture
+  required; records `reference_orbital_l=1`, `l1_shapes`, `l1_rank`;
+  output preserves the L0 basis and writes the final L=1 basis under
+  v6). `solveExplicitSector` now accepts L=1 spin-local sectors. Stage A
+  response remains L=2-only; separable/many-body L=1 and P-wave LO H0
+  remain in O42.
 
 ### Perturbative CLI, CSV and run record (P6c-3)
 

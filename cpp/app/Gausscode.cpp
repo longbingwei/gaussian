@@ -1133,6 +1133,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
            "alpha)\n"
            "       [--nn-table FILE] (SU(4) L=0 NN table, no inventory)\n"
            "       [--iterate-tensor] (Stage B coupled reference SVM)\n"
+           "       [--l1-reference] (separate v6 L=1 linear reference SVM)\n"
            "       [--candidates FILE [--native-stream]] "
            "[--record PATH]\n";
     return 0;
@@ -1156,6 +1157,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   double tolerance = 1e-8, observableTolerance = 0.0;
   int targetLevel = 0;
   bool iterateTensor = false;
+  bool l1Reference = false;
   std::vector<uint64_t> seedList;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
@@ -1227,6 +1229,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
     } else if (a == "--iterate-tensor" || a == "--iterate_tensor" ||
                a == "--stage-b") {
       iterateTensor = true;
+    } else if (a == "--l1-reference" || a == "--l1_reference") {
+      l1Reference = true;
     } else {
       throw std::runtime_error("unrecognized svm option '" + a + "'");
     }
@@ -1256,6 +1260,21 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (stageB && inventoryPath.empty())
     throw std::runtime_error(
         "Stage B SVM requires --inventory (table-driven tables)");
+  if (l1Reference) {
+    if (particles != 3 && particles != 4)
+      throw std::runtime_error(
+          "svm --l1-reference supports triton and alpha only");
+    if (!spinLocal)
+      throw std::runtime_error(
+          "svm --l1-reference requires a spin-local fixture");
+    if (stageB)
+      throw std::runtime_error(
+          "--l1-reference is not used with --iterate-tensor");
+    if (!fx.hasL1Basis)
+      throw std::runtime_error(
+          "svm --l1-reference requires a v6 fixture with an L=1 basis "
+          "(l1_shapes/l1_widths/l1_directions)");
+  }
   if (!nnTablePath.empty()) {
     if (!inventoryPath.empty())
       throw std::runtime_error(
@@ -1308,7 +1327,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
       throw std::runtime_error(
           "trapped SVM requires a fixture with an alpha reference basis");
   }
-  const Basis initial = fx.basis;
+  const Basis initial = l1Reference ? fx.l1Basis : fx.basis;
   const PhysConst pc = fx.physConst;
   const double trap = fx.traps.empty() ? 0.0 : fx.traps[0];
   Sector sector{};
@@ -1316,7 +1335,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (spinLocal) {
     if (fx.hasSector) {
       sector = fx.sector;
-      if (sector.L != 0)
+      if (sector.L != 0 && !(l1Reference && sector.L == 1))
         throw std::runtime_error(
             "spin-local SVM requires an L=0 fixture sector");
     } else {
@@ -1339,7 +1358,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
       throw std::runtime_error("svm --inventory supports triton and alpha");
     if (!spinLocal)
       throw std::runtime_error("svm --inventory requires a spin-local fixture");
-    if (sector.L != 0)
+    if (sector.L != 0 && !(l1Reference && sector.L == 1))
       throw std::runtime_error(
           "svm --inventory requires the L=0 explicit fixture sector");
     const OperatorInventory inventory = readOperatorInventory(inventoryPath);
@@ -1354,7 +1373,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     PerturbativeSectorSpec baseSpec;
     baseSpec.particles = particles;
     baseSpec.basis0 = initial;
-    baseSpec.basis2 = fx.hasL2Basis ? fx.l2Basis : initial;
+    baseSpec.basis2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
     baseSpec.force = force;
     baseSpec.twoS = sector.twoS;
     baseSpec.twoT = sector.twoT;
@@ -1404,7 +1423,14 @@ int runSvmCommand(const std::vector<std::string> &args) {
       if (cf.particles != particles || cf.basis.dim != particles - 1 ||
           cf.basis.shapes < 1)
         throw std::runtime_error("candidates fixture does not match " + system);
-      pool = cf.basis;
+      if (l1Reference) {
+        if (!cf.hasL1Basis)
+          throw std::runtime_error(
+              "l1-reference candidates fixture requires a v6 L=1 basis");
+        pool = cf.l1Basis;
+      } else {
+        pool = cf.basis;
+      }
       if (cf.hasL2Basis) {
         l2Pool = cf.l2Basis;
         hasL2Pool = true;
@@ -1535,6 +1561,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   opt.diagonalFloor = fx.diagonalFloor;
   opt.trapMev = trap;
   opt.ell = (particles == 5 && svmChannel == "P") ? 1 : 0;
+  opt.referenceOrbitalL = l1Reference ? 1 : 0;
   opt.seed = seed;
   opt.checkpointPath = checkpointPath;
   opt.resumeCheckpoint = resume;
@@ -1591,11 +1618,12 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.levels = fx.levels;
   spec.permWeights = fx.permWeights;
   spec.terms = fx.terms;
-  spec.basis = res.basis;
+  spec.basis = l1Reference ? fx.basis : res.basis;
   spec.l2Basis =
       stageB ? &res.l2Basis : (fx.hasL2Basis ? &fx.l2Basis : nullptr);
-  spec.l1Basis = fx.hasL1Basis ? &fx.l1Basis : nullptr;
-  spec.writeV6 = fx.schemaVersion >= 6;
+  spec.l1Basis =
+      l1Reference ? &res.basis : (fx.hasL1Basis ? &fx.l1Basis : nullptr);
+  spec.writeV6 = fx.schemaVersion >= 6 || l1Reference;
   spec.alphaBasis = fx.hasAlphaBasis ? &fx.alphaBasis : nullptr;
   spec.generator = "native-svm-v1";
   spec.generatorFamily = outFamily;
@@ -1647,9 +1675,6 @@ int runSvmCommand(const std::vector<std::string> &args) {
              << " d_wave_probability="
              << formatDouble(res.finalDWaveProbability)
              << " reference_blocks=" << res.referenceBlocks;
-    record << " l1_shapes=" << (fx.hasL1Basis ? fx.l1Basis.shapes : 0);
-  } else if (fx.hasL1Basis) {
-    record << " l1_shapes=" << fx.l1Basis.shapes;
   }
   if (svmNN) {
     record << " h0=nn_table nn_table_sha256="
@@ -1661,6 +1686,13 @@ int runSvmCommand(const std::vector<std::string> &args) {
            << " nn_consumed_blocks=" << nnConsumed
            << " nn_ignored_blocks=" << nnIgnored;
   }
+  if (l1Reference)
+    record << " reference_orbital_l=1 l1_shapes=" << res.basis.shapes
+           << " l1_rank=" << res.map.rank;
+  else if (svmSpec)
+    record << " l1_shapes=" << (fx.hasL1Basis ? fx.l1Basis.shapes : 0);
+  else if (fx.hasL1Basis)
+    record << " l1_shapes=" << fx.l1Basis.shapes;
   record << " observable_tolerance=" << formatDouble(observableTolerance)
          << " observable_converged=" << (res.observableConverged ? "on" : "off")
          << " matter_radius_fm=" << formatDouble(res.finalMatterRadius)

@@ -265,6 +265,8 @@ std::string svmOptionsHash(int particles, const Interaction &force,
     os << ";tables=" << tableKey;
   if (iterateTensor)
     os << ";iterate=1";
+  if (opt.referenceOrbitalL != 0)
+    os << ";lref=" << opt.referenceOrbitalL;
   return sha256Hex(os.str());
 }
 
@@ -880,6 +882,28 @@ SvmResult referenceSvm(int particles, const Interaction &force,
 }
 
 namespace {
+// Deterministic nonzero global vectors for L=1 candidates when a generator
+// supplies width-only shapes.
+void ensureLinearDirections(Basis &basis, int particles) {
+  const int d = particles - 1;
+  if ((int)basis.directions.size() != basis.shapes * d)
+    basis.directions.assign((size_t)basis.shapes * d, 0.0);
+  const Geometry geo(particles);
+  const auto &pairDirs = geo.directions();
+  const int npair = geo.nPairs();
+  for (int i = 0; i < basis.shapes; ++i) {
+    double *dir = &basis.directions[(size_t)i * d];
+    double n2 = 0.0;
+    for (int k = 0; k < d; ++k)
+      n2 += dir[k] * dir[k];
+    if (n2 > 0.0)
+      continue;
+    const int slot = i % npair;
+    for (int k = 0; k < d; ++k)
+      dir[k] = pairDirs[(size_t)slot * d + k];
+  }
+}
+
 SvmResult runExplicitReferenceSvm(
     int particles, const Interaction &force, const Basis &initial,
     const SvmBasisGenerator &generator, int twoS, int twoT,
@@ -897,7 +921,27 @@ SvmResult runExplicitReferenceSvm(
   if (options.observableTolerance > 0.0)
     throw std::invalid_argument(
         "observableTolerance is only supported on the spatial SVM path");
+  if (options.referenceOrbitalL != 0 && options.referenceOrbitalL != 1)
+    throw std::invalid_argument(
+        "explicitReferenceSvm: referenceOrbitalL must be 0 or 1");
+  if (options.referenceOrbitalL == 1) {
+    const int d = particles - 1;
+    if ((int)initial.directions.size() != initial.shapes * d)
+      throw std::invalid_argument(
+          "explicitReferenceSvm: L=1 reference requires nonzero directions");
+    for (int i = 0; i < initial.shapes; ++i) {
+      double n2 = 0.0;
+      for (int k = 0; k < d; ++k) {
+        const double v = initial.directions[(size_t)i * d + k];
+        n2 += v * v;
+      }
+      if (!(n2 > 0.0))
+        throw std::invalid_argument(
+            "explicitReferenceSvm: L=1 reference requires nonzero directions");
+    }
+  }
   SvmResult res;
+  res.referenceOrbitalL = options.referenceOrbitalL;
   if (options.maxShapes == initial.shapes)
     res.status = SvmStatus::BudgetExhausted;
   res.basis = initial;
@@ -977,6 +1021,8 @@ SvmResult runExplicitReferenceSvm(
     if ((int)remaining.directions.size() != remaining.shapes * (particles - 1))
       remaining.directions.assign((size_t)remaining.shapes * (particles - 1),
                                   0.0);
+    if (options.referenceOrbitalL == 1)
+      ensureLinearDirections(remaining, particles);
     bool acceptedAny = false;
     while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes) {
       int best = -1;
@@ -1400,7 +1446,8 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
       [&](const Basis &b) {
         return explicitSectorStates(particles, b, force, twoS, twoT,
                                     options.trapMev, options.overlapTolerance,
-                                    options.physConst, 0);
+                                    options.physConst,
+                                    options.referenceOrbitalL);
       });
 }
 
@@ -1427,16 +1474,21 @@ SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
   base.overlapTolerance = options.overlapTolerance;
   base.ptOptions.overlapTolerance = options.overlapTolerance;
   base.physConst = options.physConst;
-  if (base.iterateTensor)
+  if (base.iterateTensor) {
+    if (options.referenceOrbitalL != 0)
+      throw std::invalid_argument(
+          "explicitReferenceSvm: referenceOrbitalL is not used with "
+          "Stage B coupled reference");
     return runStageBReferenceSvm(base, initial, generator, options,
                                  l2Generator ? &l2Generator : nullptr);
+  }
   const std::string tableKey = tableOptionsKey(*spec.tables);
-  return runExplicitReferenceSvm(spec.particles, spec.force, initial, generator,
-                                 spec.twoS, spec.twoT, options, tableKey,
-                                 [&](const Basis &b) {
-                                   PerturbativeSectorSpec trial = base;
-                                   trial.basis0 = b;
-                                   return buildReferenceSpace(trial);
-                                 });
+  return runExplicitReferenceSvm(
+      spec.particles, spec.force, initial, generator, spec.twoS, spec.twoT,
+      options, tableKey, [&](const Basis &b) {
+        PerturbativeSectorSpec trial = base;
+        trial.basis0 = b;
+        return buildReferenceSpace(trial, options.referenceOrbitalL);
+      });
 }
 } // namespace gausscode

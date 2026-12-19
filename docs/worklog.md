@@ -1,3 +1,31 @@
+# 2026-12-20: R67 Separate L=1 reference SVM and v6 basis consumption
+
+- `Svm.h/.cpp`: added `SvmOptions::referenceOrbitalL` (0 scalar, 1 linear
+  L=1 reference), `SvmResult::referenceOrbitalL`, L=1 checkpoint options
+  hash; non-table and table-driven explicit reference SVM paths pass the
+  orbital L into `explicitSectorStates` / `buildReferenceSpace`;
+  width-only L=1 candidates receive deterministic nonzero fallback
+  directions. Stage B rejects `referenceOrbitalL=1`.
+- `PerturbativeSector`: `buildReferenceSpace(spec, orbitalL=0)` passes
+  the orbital L to the reference table/separable/spin-local builders.
+- `Gausscode.cpp`: `svm --l1-reference` requires a spin-local triton/
+  alpha v6 fixture with `l1Basis`, uses it as the initial/candidate pool,
+  preserves the input L0 basis and writes the final L1 basis under v6,
+  and records `reference_orbital_l=1 l1_shapes=... l1_rank=...`.
+  `solveExplicitSector` now allows L=1 spin-local sectors.
+- Tests: `TestSvm` covers non-table and table-driven L=1 reference SVM,
+  `buildReferenceSpace(...,1)` parity, invalid orbitalL rejection and
+  `solveExplicitSector` L=1; `TestCli` covers v6 basis import,
+  `svm --l1-reference`, v6 output hash and record fields.
+- Docs: solver/README/testing/open-items updated; O42 narrowed to
+  separable/many-body L=1, P-wave L=1 H0, general quadrature tests and
+  nnTable caching.
+- Gates: default CTest 34/34 (121.0 s), heavy 4/4 (157.8 s), legacy
+  23/23 (35.9 s), `check_examples.py` OK (91.8 s), GCC 15.2.0 OpenMP-off
+  build and TestSvm/TestCli/TestPerturbativeLevels/TestExplicitMomentum/
+  TestBasisGen/TestSpinTensor pass, clang-format dry-run and
+  `git diff --check` clean; no note/label changes.
+
 # 2026-12-20: R66 Post-R65 audit fixes
 
 - Audit fixes: Stage A LO and Stage B LO generic Stage C blocks (3P0,

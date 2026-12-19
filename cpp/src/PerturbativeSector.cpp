@@ -829,7 +829,8 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
 
 } // namespace
 
-ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec) {
+ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec,
+                                         int orbitalL) {
   const int A = spec.particles;
   if (A != 3 && A != 4)
     throw std::invalid_argument("buildReferenceSpace supports A=3,4");
@@ -843,17 +844,17 @@ ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec) {
     throw std::invalid_argument("buildReferenceSpace: invalid force");
   if (spec.tables) {
     validateTableH0(spec);
-    return explicitSectorStates(A, spec.basis0, spec.force, *spec.tables,
-                                spec.twoS, spec.twoT, spec.h0Mev,
-                                spec.overlapTolerance, spec.physConst, 0);
+    return explicitSectorStates(
+        A, spec.basis0, spec.force, *spec.tables, spec.twoS, spec.twoT,
+        spec.h0Mev, spec.overlapTolerance, spec.physConst, orbitalL);
   }
   if (spec.separableH0)
-    return explicitSectorStates(A, spec.basis0, spec.force, *spec.separableH0,
-                                spec.twoS, spec.twoT, spec.h0Mev,
-                                spec.overlapTolerance, spec.physConst, 0);
+    return explicitSectorStates(
+        A, spec.basis0, spec.force, *spec.separableH0, spec.twoS, spec.twoT,
+        spec.h0Mev, spec.overlapTolerance, spec.physConst, orbitalL);
   return explicitSectorStates(A, spec.basis0, spec.force, spec.twoS, spec.twoT,
                               spec.h0Mev, spec.overlapTolerance, spec.physConst,
-                              0);
+                              orbitalL);
 }
 
 namespace {

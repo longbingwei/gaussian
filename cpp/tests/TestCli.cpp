@@ -1445,6 +1445,50 @@ int main() {
     fs::remove_all(dir);
   }
 
+  // R67: v6 fixture with a separate L=1 linear basis and --l1-reference SVM.
+  {
+    const fs::path l1dir =
+        fs::temp_directory_path() /
+        ("gausscode_cli_l1_" + std::to_string((long long)getpid()));
+    fs::create_directories(l1dir);
+    const fs::path l0w = l1dir / "l0w.txt";
+    const fs::path l0d = l1dir / "l0d.txt";
+    const fs::path l1w = l1dir / "l1w.txt";
+    const fs::path l1d = l1dir / "l1d.txt";
+    writeFile(l0w, "1.1 0.4 0.4 0.9\n0.7 -0.25 -0.25 1.3\n");
+    writeFile(l0d, "1.0 0.0\n0.6 0.8\n");
+    writeFile(l1w, "0.8 0.15 0.15 1.05\n0.55 -0.1 -0.1 1.2\n");
+    writeFile(l1d, "1.0 0.0\n0.0 1.0\n");
+    const fs::path v6 = l1dir / "v6.txt";
+    CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                       "\" basis import triton --kind spin-local --out \"" +
+                       v6.string() + "\" --widths \"" + l0w.string() +
+                       "\" --directions \"" + l0d.string() +
+                       "\" --sector 0,1,1,1,1 --l1-widths \"" + l1w.string() +
+                       "\" --l1-directions \"" + l1d.string() +
+                       "\" > /dev/null 2>&1")
+                          .c_str()) == 0);
+    const fs::path out = l1dir / "l1_out.txt";
+    const fs::path rec = l1dir / "l1.rec";
+    CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                       "\" svm triton --basis \"" + v6.string() +
+                       "\" --l1-reference --out \"" + out.string() +
+                       "\" --shapes 3 --batch 1 --record \"" + rec.string() +
+                       "\" > /dev/null 2>&1")
+                          .c_str()) == 0);
+    const Fixture fo = readFixture(out.string());
+    CHECK(fo.schemaVersion == 6 && fo.hasL1Basis && fo.l1Basis.shapes >= 2 &&
+          fo.basisHash == fixtureBasisHash(fo.basis, nullptr, &fo.l1Basis));
+    std::ifstream rin(rec);
+    std::string line;
+    std::getline(rin, line);
+    CHECK(line.find(" reference_orbital_l=1 ") != std::string::npos);
+    CHECK(line.find(" l1_shapes=") != std::string::npos);
+    CHECK(line.find(" l1_rank=") != std::string::npos);
+    CHECK(line.find(" basis_hash=" + fo.basisHash) != std::string::npos);
+    fs::remove_all(l1dir);
+  }
+
   if (large) {
     // All six rows of examples/deuteron.csv.
     const auto deuteron =

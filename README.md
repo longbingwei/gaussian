@@ -275,6 +275,9 @@ in addition to 1S0/3S1/SD/DS/D3D1; other blocks are reported as ignored
 in `--pt-report` and the scan record; a non-zero ignored block warns, and
 `--nn-require-coverage` (`nn_require_coverage=yes`) fails the run.
 
+A separate odd-parity L=1 reference SVM is available for spin-local v6
+fixtures via `svm --l1-reference`; it uses the v6 `l1Basis` and records
+`reference_orbital_l=1 l1_shapes=... l1_rank=...`.
 Stage B iterates the LO tensor in the coupled L=0 + J-coupled L=2
 reference space (`tensor_mode=iterated`), and is selected explicitly by
 `--iterate-tensor` (job key `iterate_tensor`); a schema-v5 fixture
