@@ -29,6 +29,10 @@ std::string tablePiecesName(TablePieces pieces);
 // `scalar:<l>` blocks with l <= 6 (mapped to the allowed physical pair
 // channels). Other unconsumed blocks are ignored and reported with their
 // max |entry| so truncation is visible in the outputs.
+// `orbitalL = 1` describes the separate L=1 reference H0 consumer, which
+// currently consumes only the LO named S-wave blocks 1S0 and 3S1; P-wave
+// and other pair-orbital-excited table blocks are reported as ignored
+// (no total-J/component-aware L=1 H0 consumer yet).
 struct TableBlockInfo {
   std::string name;
   double maxAbs{0.0};
@@ -42,7 +46,7 @@ struct TableCoverage {
   std::string consumedText() const;
   std::string ignoredText() const;
 };
-TableCoverage tableCoverage(const NNTable &table);
+TableCoverage tableCoverage(const NNTable &table, int orbitalL = 0);
 
 // Deterministic SHA-256 of a table's grid and blocks (no header fields):
 // used for content-keyed caches, checkpoint option hashes and the inventory

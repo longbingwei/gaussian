@@ -277,7 +277,10 @@ in `--pt-report` and the scan record; a non-zero ignored block warns, and
 
 A separate odd-parity L=1 reference SVM is available for spin-local v6
 fixtures via `svm --l1-reference`; it uses the v6 `l1Basis` and records
-`reference_orbital_l=1 l1_shapes=... l1_rank=...`.
+`reference_orbital_l=1 l1_shapes=... l1_rank=...`. Its table-driven H0 is
+S-wave-only (LO 1S0/3S1); P-wave and other pair-orbital-excited table
+blocks are reported as ignored in `consumed_blocks`/`ignored_blocks` and
+warn when non-zero (there is no total-J/component-aware P-wave L=1 H0).
 Stage B iterates the LO tensor in the coupled L=0 + J-coupled L=2
 reference space (`tensor_mode=iterated`), and is selected explicitly by
 `--iterate-tensor` (job key `iterate_tensor`); a schema-v5 fixture

@@ -1,3 +1,30 @@
+# 2026-12-20: R70 L=1 reference H0 S-wave-only limitation and coverage (O42 close)
+
+- `TablePotential.h/.cpp`: `tableCoverage(table, orbitalL=0)` keeps the
+  full Stage C consumption for `orbitalL=0` (legacy callers and v3/v4/v5
+  paths unchanged) and adds `orbitalL=1` for the separate L=1 reference
+  H0: only the LO named S-wave blocks 1S0/3S1 are consumed; SD/DS/D3D1,
+  3P0, `scalar:<l>` and `pw:` blocks are reported as ignored. Invalid
+  orbital L values throw.
+- `Gausscode.cpp`: `svm --inventory --l1-reference` passes `orbitalL=1`
+  to `tableCoverage`, so non-zero ignored P/D/F/scalar/pw blocks warn and
+  appear in the record `ignored_blocks` list while `consumed_blocks`
+  reports `1S0,3S1`. The L=1 reference H0 remains S-wave-only.
+- Tests: `TestOperatorInventory` checks the `orbitalL=1` consumed/
+  ignored split and invalid-argument rejection; `TestCli` runs a
+  table-driven `svm --l1-reference --inventory` with a 3P0/scalar LO
+  table, checks the record consumption fields, stderr warnings and
+  schema-v6 L=1 output fixture.
+- Docs: `TablePotential.h`, `README.md`, `docs/solver.md`,
+  `docs/testing.md` document the S-wave-only L=1 H0 limitation and the
+  ignored-block reporting; O42 closes with this documented limitation
+  (a total-J/component-aware P-wave L=1 H0 would require a new design
+  item).
+- Gates: default CTest 34/34 (133.0 s), heavy 4/4 (124.2 s), legacy
+  23/23 (36.7 s), `check_examples.py` OK (75.7 s), GCC 15.2.0 OpenMP-off
+  build and TestOperatorInventory/TestCli pass, clang-format dry-run and
+  `git diff --check` clean; no note/label changes.
+
 # 2026-12-20: R69 Pair-wave quadrature tests (O42)
 
 - `TestExplicitMomentum`: added an independent A=3 double-sphere direct

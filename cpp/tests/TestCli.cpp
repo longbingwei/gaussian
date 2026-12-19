@@ -1486,6 +1486,51 @@ int main() {
     CHECK(line.find(" l1_shapes=") != std::string::npos);
     CHECK(line.find(" l1_rank=") != std::string::npos);
     CHECK(line.find(" basis_hash=" + fo.basisHash) != std::string::npos);
+
+    // R70: L=1 reference coverage reports P-wave/other LO blocks as ignored.
+    const RadialGrid covGrid = glTailGrid(8, 4, 8.0);
+    NNTable l1Table = separableTable(covGrid, -8.0, 1.5);
+    l1Table.order = 0;
+    l1Table.preset = "l1_cov_test";
+    l1Table.regulator = "gaussian";
+    l1Table.gaussianPower = 2;
+    l1Table.nz = 16;
+    l1Table.lambdaRegMev = 600.0;
+    l1Table.channels = "";
+    l1Table.p30 = l1Table.s3s1;
+    const fs::path l1TablePath = l1dir / "l1_table.txt";
+    writeNNTable(l1TablePath.string(), l1Table);
+    const fs::path l1Inv = l1dir / "l1_table.inv";
+    writeFile(l1Inv, std::string("gausscode operator inventory v1\n") +
+                         "prescription = table-driven\n"
+                         "term label=l1-lo kind=NNTablePotential order=0 "
+                         "strength=1 regulator=gaussian source=test table=" +
+                         l1TablePath.string() + "\n");
+    const fs::path l1TabOut = l1dir / "l1_tab_out.txt";
+    const fs::path l1TabRec = l1dir / "l1_tab.rec";
+    const fs::path l1TabErr = l1dir / "l1_tab.err";
+    const int tabRc = std::system(
+        (std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+         v6.string() + "\" --l1-reference --inventory \"" + l1Inv.string() +
+         "\" --out \"" + l1TabOut.string() +
+         "\" --shapes 3 --batch 1 --record \"" + l1TabRec.string() +
+         "\" 2> \"" + l1TabErr.string() + "\" > /dev/null")
+            .c_str());
+    CHECK(tabRc == 0);
+    if (tabRc == 0) {
+      const std::string tabLine = readFirstLine(l1TabRec);
+      CHECK(tabLine.find(" reference_orbital_l=1 ") != std::string::npos);
+      CHECK(tabLine.find(" consumed_blocks=1S0,3S1 ") != std::string::npos);
+      CHECK(tabLine.find(" ignored_blocks=3P0,scalar:0 ") != std::string::npos);
+      std::ifstream errIn(l1TabErr);
+      std::ostringstream errText;
+      errText << errIn.rdbuf();
+      const std::string errs = errText.str();
+      CHECK(errs.find("ignored block 3P0") != std::string::npos);
+      CHECK(errs.find("ignored block scalar:0") != std::string::npos);
+      const Fixture ft = readFixture(l1TabOut.string());
+      CHECK(ft.schemaVersion == 6 && ft.hasL1Basis);
+    }
     fs::remove_all(l1dir);
   }
 

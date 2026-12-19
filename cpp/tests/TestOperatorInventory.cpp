@@ -1069,6 +1069,20 @@ int main() {
       if (b.consumed)
         consumedMax = std::max(consumedMax, b.maxAbs);
     CHECK(consumedMax > 0.0);
+    // R70: the separate L=1 reference H0 consumes only the LO S-wave blocks;
+    // all P/D/F/scalar/pw blocks are reported as ignored.
+    const TableCoverage covL1 = tableCoverage(allOpe, 1);
+    CHECK(covL1.consumedText() == "1S0,3S1");
+    CHECK(covL1.consumed.size() == 2);
+    CHECK(covL1.ignored.size() == covAll.blocks.size() - 2);
+    CHECK(covL1.ignoredText().find("SD,DS,D3D1,3P0,pw:1,1,0,1,0,") == 0);
+    bool invalidCoverageThrew = false;
+    try {
+      (void)tableCoverage(allOpe, 2);
+    } catch (const std::invalid_argument &) {
+      invalidCoverageThrew = true;
+    }
+    CHECK(invalidCoverageThrew);
     std::printf("  table-driven: record '%s'; coverage consumed %zu blocks\n",
                 rec.c_str(), covAll.consumed.size());
 

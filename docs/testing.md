@@ -109,8 +109,12 @@ CTest targets:
   `--inventory` and malformed inventory text. R58 adds the table-driven
   pionlessG_600 CLI run (41 columns, record and `--pt-report` content,
   ignored fixture force, constants-mismatch rejection, coverage warning
-  vs `--nn-require-coverage` failure on a non-zero scalar block). R62
-  adds schema-v5 L=2 import and Stage B production rows: triton
+  vs `--nn-require-coverage` failure on a non-zero scalar block). R70
+  adds L=1 table-driven coverage (`svm --l1-reference --inventory`
+  reports `consumed_blocks=1S0,3S1`, `ignored_blocks=3P0,scalar:0` and
+  warns on the non-zero ignored blocks, still writing a schema-v6 L=1
+  fixture). R62 adds schema-v5 L=2 import and Stage B production rows:
+  triton
   mmwly_600 v5 import -> Stage B reference SVM (`--iterate-tensor`,
   `l2_shapes=3`, `l2_rank`, `tensor_mode=iterated`) -> PT with
   `--response-svm` (`tensor_mode=iterated`, nonzero `d_wave_probability`,
@@ -367,7 +371,9 @@ CTest targets:
   `validateTablePotentialSet` checks (missing lower-order block,
   missing/mismatched incremental W1 piece, grid mismatch, cumulative piece
   content) and a direct malformed TablePotentialSet driver rejection in
-  `TestPerturbativeLevels`.
+  `TestPerturbativeLevels`. R70 checks `tableCoverage(table, orbitalL=1)`
+  marks only 1S0/3S1 consumed, reports all other blocks as ignored and
+  rejects other orbital L values.
 - `TestProductionBasis` — P8c production-basis hand-off: small native
   reference convergence rows with equal-dimension controls (A=2 fixed
   15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10

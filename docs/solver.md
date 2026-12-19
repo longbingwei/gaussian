@@ -732,9 +732,12 @@ ordering data model (O33):
   `N2LO - NLO`), `makeTablePotentialSet`, `tablePotentialSetFromInventory`,
   `tableDifference` (component-wise a - b on a shared grid, producer
   marked as a difference, text hashes cleared) and `tableCoverage`
-  (consumed 1S0/3S1/SD/DS/D3D1, 3P0, all generic `pw:` blocks with
-  orbital l <= 6, and `scalar:<l>` blocks with l <= 6,
-  ignored 3P0/scalar:<l>/higher-l `pw:` blocks with max |entry|). Validation checks each table's `order` header against its
+  (default `orbitalL=0`: consumed 1S0/3S1/SD/DS/D3D1, 3P0, all generic
+  `pw:` blocks with orbital l <= 6, and `scalar:<l>` blocks with l <= 6,
+  ignored higher-l `pw:` blocks with max |entry|; `orbitalL=1` describes
+  the separate L=1 reference H0 and marks only the LO S-wave blocks
+  1S0/3S1 consumed, reporting all P/D/F/scalar/`pw:` blocks as ignored).
+  Validation checks each table's `order` header against its
   designation (0/1/2) and requires identical grid, channels, preset,
   regulator, gaussian_power, nz, lambda_reg and physconst across the set,
   LO S-wave content, and block compatibility for cumulative differences
@@ -1489,6 +1492,15 @@ ordering data model (O33):
   to W1 in both paths (Stage B keeps only the named LO SD/DS/D3D1 tensor
   in H0), so coverage and actual consumption agree. The new pair-wave
   kernels now reject mismatched spin-isospin spaces.
+- R70 closes O42 by documenting the L=1 reference H0 limitation:
+  `explicitSectorStates(..., orbitalL=1)` consumes only the LO S-wave
+  blocks (1S0, 3S1); spin-dependent P-wave LO blocks would require a
+  total-J/component-aware sector API and remain unsupported.
+  `tableCoverage(table, orbitalL)` defaults to 0 (full Stage C coverage,
+  unchanged); `orbitalL=1` reports SD/DS/D3D1/3P0/`scalar:<l>`/`pw:` as
+  ignored, and `svm --inventory --l1-reference` uses it so non-zero
+  ignored blocks warn and appear in `ignored_blocks`. The rule is
+  documented in `TablePotential.h`, `README.md` and this section.
 - R69 adds independent A=3 double-sphere quadrature checks for the
   general quadratic and linear-linear pair-wave kernels on diagonal/
   off-diagonal P/F pair channels (`TestExplicitMomentum`, 1e-14/1e-13
@@ -1506,9 +1518,10 @@ ordering data model (O33):
   `explicitReferenceSvm`, and CLI `svm --l1-reference` (v6 fixture
   required; records `reference_orbital_l=1`, `l1_shapes`, `l1_rank`;
   output preserves the L0 basis and writes the final L=1 basis under
-  v6). `solveExplicitSector` now accepts L=1 spin-local sectors. Stage A
-  response remains L=2-only; separable/many-body L=1 and P-wave LO H0
-  remain in O42.
+  v6). `solveExplicitSector` now accepts L=1 spin-local sectors. The L=1
+  reference H0 is S-wave-only (1S0, 3S1); P-wave LO blocks are explicitly
+  unsupported and reported as ignored by R70 coverage. Stage A response
+  remains L=2-only.
 
 ### Perturbative CLI, CSV and run record (P6c-3)
 

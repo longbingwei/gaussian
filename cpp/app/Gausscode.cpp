@@ -1384,7 +1384,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
     svmSpec = sectorSpecFromInventory(inventory, baseSpec);
     svmSpec->iterateTensor = stageB;
     svmTables = svmSpec->tables;
-    const TableCoverage cov = tableCoverage(*svmTables->table[0]);
+    const TableCoverage cov =
+        tableCoverage(*svmTables->table[0], l1Reference ? 1 : 0);
     std::vector<std::string> cons, ign;
     for (const TableBlockInfo &b : cov.blocks) {
       if (b.consumed) {

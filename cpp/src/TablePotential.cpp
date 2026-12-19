@@ -75,7 +75,10 @@ std::string tablePiecesName(TablePieces pieces) {
   throw std::logic_error("unknown table pieces convention");
 }
 
-TableCoverage tableCoverage(const NNTable &table) {
+TableCoverage tableCoverage(const NNTable &table, int orbitalL) {
+  if (orbitalL != 0 && orbitalL != 1)
+    throw std::invalid_argument("tableCoverage: orbitalL must be 0 or 1");
+  const bool full = orbitalL == 0;
   TableCoverage out;
   auto add = [&](const std::string &name, const std::vector<double> &block,
                  bool consumed) {
@@ -89,12 +92,12 @@ TableCoverage tableCoverage(const NNTable &table) {
   };
   add("1S0", table.s1s0, true);
   add("3S1", table.s3s1, true);
-  add("SD", table.sd, true);
-  add("DS", table.ds, true);
-  add("D3D1", table.d3d1, true);
-  add("3P0", table.p30, true);
+  add("SD", table.sd, full);
+  add("DS", table.ds, full);
+  add("D3D1", table.d3d1, full);
+  add("3P0", table.p30, full);
   for (size_t l = 0; l < table.scalar.size(); ++l)
-    add("scalar:" + std::to_string(l), table.scalar[l], l <= 6);
+    add("scalar:" + std::to_string(l), table.scalar[l], full && l <= 6);
   for (const PWBlock &b : table.pw) {
     const bool pwOk = b.lp >= 0 && b.l >= 0 && b.lp <= 6 && b.l <= 6 &&
                       b.s >= 0 && b.s <= 1 && b.j >= 0 && b.t >= 0 &&
@@ -102,7 +105,7 @@ TableCoverage tableCoverage(const NNTable &table) {
                       b.j <= b.lp + b.s && b.j >= std::abs(b.l - b.s) &&
                       b.j <= b.l + b.s && ((b.lp + b.s + b.t) % 2) == 1 &&
                       ((b.l + b.s + b.t) % 2) == 1;
-    add(pwName(b), b.values, pwOk);
+    add(pwName(b), b.values, full && pwOk);
   }
   return out;
 }
