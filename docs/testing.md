@@ -190,7 +190,9 @@ CTest targets:
   tensor annihilates the triton and alpha SU(4)-singlets; L=0 and L=2
   `ExplicitSector` matrices at every `M_S`, `M_T` equal the
   highest-weight ones to 3e-15; R64a adds pair spin-transition projector
-  sum identities (s=0/1, t=0/1, cross-space).
+  sum identities (s=0/1, t=0/1, cross-space); R64c adds L=1 linear
+  primitive moment identity checks (TestOrbital) and ExplicitSpin L=1
+  direction-scaling invariance (TestExplicitSector).
 - `TestExplicitTensor` — P5-3b L=0<->L=2 spin rank-2 tensor / S-D
   transitions ([eq:tensor-transition], [eq:tensor-source]): validation,
   zero kernels, and rejection of mismatched term block grids, changed

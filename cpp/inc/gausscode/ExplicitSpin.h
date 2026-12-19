@@ -18,6 +18,8 @@ namespace gausscode {
 
 // Explicit A=3,4 spin-isospin sector matrices in the highest-weight
 // SpinIsospinSpace basis (P4b-3). orbitalL = 0 uses scalar primitives;
+// orbitalL = 1 uses the linear global-vector primitive
+// sqrt(3/(4 pi)) (u^T X)_0 G_B(X) with u = basis.directions (R64c);
 // orbitalL = 2 uses the quadratic global-vector primitive
 //   Q_{u,w}(X) G_B(X),  Q_{u,w} = sum_{kl} sum_{ab} u_k u_l w_{ab} X_{ka}
 //   X_{lb}
@@ -71,8 +73,8 @@ struct SeparablePairForce {
 };
 
 // P6c-2b: primitive H0 matrix (dim*shapes)^2 in MeV of an explicit (S,T)
-// sector, orbitalL 0 or 2, with the spin-local convention (dimensionless
-// X/R widths, R = force.rangeFm):
+// sector, orbitalL 0, 1 or 2 for the primitive matrices, with the
+// spin-local convention (dimensionless X/R widths, R = force.rangeFm):
 //   K/R^2 * T/K + V_c central + V_sigma spin + h0^2/(2K) R^2 rho^2
 //   + separable singlet/triplet NN pair force (when separable != nullptr;
 //     evaluated analytically in position space with no momentum grid and
@@ -96,8 +98,10 @@ std::vector<double> explicitSectorHamiltonian(
 //   K/range^2 * T/K + V_c central + V_sigma spin
 //   + h0^2/(2K) * range^2 * rho^2;
 // a zero-strength force with range 1 fm gives the trapped kinetic H0 with
-// the basis widths as physical fm^-2 widths. orbitalL = 0 or 2; the
-// matrices, map and retained basis are independent of M_S and M_T.
+// the basis widths as physical fm^-2 widths. orbitalL = 0, 1 or 2 (the
+// table H0 branch currently supports L=0 and L=2; L=1 table kernels are
+// pending); the matrices, map and retained basis are independent of M_S
+// and M_T.
 struct ExplicitSectorStates {
   MetricMap map;
   int rank{0};

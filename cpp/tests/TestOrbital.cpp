@@ -62,6 +62,51 @@ int main() {
     CHECK_CLOSE(quadraticMean(u, w.data(), C, d), 0.0, 1e-13);
   }
 
+  // 1b. L=1 linear global-vector moment identities.
+  for (int d = 1; d <= 3; ++d) {
+    const double b = 1.3;
+    double B[9] = {}, C[9] = {};
+    for (int a = 0; a < d; ++a) {
+      B[a * d + a] = b;
+      C[a * d + a] = 0.5 / b;
+    }
+    const double u[5] = {0.4, -0.7, 0.2, 0.0, 0.0};
+    double q = 0.0;
+    for (int a = 0; a < d; ++a)
+      q += u[a] * C[a * d + a] * u[a];
+    const double harm = 3.0 / (4.0 * kPi);
+    const double ov = linearOverlap(u, u, C, d);
+    CHECK_CLOSE(ov, harm * q, 1e-12 * std::max(ov, 1e-30));
+    const double kin = linearKinetic(B, u, B, u, C, d);
+    CHECK_CLOSE(kin / ov, b * (3.0 * d + 2.0) / 4.0, 1e-11);
+    const double rho = linearRho(u, u, C, d);
+    CHECK_CLOSE(rho / ov, (3.0 * d + 2.0) / (2.0 * b), 1e-11);
+    // Summing linearLineRho over the Jacobi unit rows recovers linearRho.
+    double sumLine = 0.0;
+    for (int m = 0; m < d; ++m) {
+      double e[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+      e[m] = 1.0;
+      sumLine += linearLineRho(u, u, e, C, d);
+    }
+    CHECK_CLOSE(sumLine, rho, 1e-12 * std::max(rho, 1e-30));
+  }
+  {
+    const int d = 3;
+    const double Bbra[9] = {0.9, 0.25, 0.1, 0.25, 1.1, -0.15, 0.1, -0.15, 0.8};
+    const double Bket[9] = {1.3, -0.15, 0.05, -0.15, 0.7, 0.2, 0.05, 0.2, 1.0};
+    const double ubra[5] = {0.5, -0.3, 0.7, 0.0, 0.0};
+    const double uket[5] = {-0.2, 0.8, 0.1, 0.0, 0.0};
+    double C[9];
+    summedInverse(Bbra, Bket, d, C);
+    double q = 0.0;
+    for (int k = 0; k < d; ++k)
+      for (int l = 0; l < d; ++l)
+        q += ubra[k] * C[k * d + l] * uket[l];
+    const double want = 3.0 / (4.0 * kPi) * q;
+    const double got = linearOverlap(ubra, uket, C, d);
+    CHECK_CLOSE(got, want, 1e-11 * std::max(std::fabs(want), 1e-30));
+  }
+
   // 2. Rotational covariance: the five real L=2 harmonics give identical
   //    diagonal matrices for arbitrary unequal bra/ket shapes and vanish
   //    between different components.

@@ -192,6 +192,53 @@ std::vector<double> l2ShapeNormalization(const Basis &basis, int d, int n) {
   return scale;
 }
 
+// Per-shape L=1 unit normalization sqrt(4 pi/3)/sqrt(q_k) with
+// q_k = u_k^T (2B_k)^{-1} u_k, since <(u^T X)_a^2> = q_k/(4 pi/3).
+std::vector<double> l1ShapeNormalization(const Basis &basis, int d, int n) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const double harmonicNorm = std::sqrt(4.0 * kPi / 3.0);
+  std::vector<double> scale(n, 1.0);
+  for (int k = 0; k < n; ++k) {
+    const double *B = &basis.widths[(size_t)k * d * d];
+    const double *u = &basis.directions[(size_t)k * d];
+    double scaleB = 0.0;
+    for (int idx = 0; idx < d * d; ++idx) {
+      if (!std::isfinite(B[idx]))
+        throw std::invalid_argument(
+            "L=1 explicit sector requires finite widths");
+      scaleB = std::max(scaleB, std::fabs(B[idx]));
+    }
+    for (int a = 0; a < d; ++a)
+      for (int b = a + 1; b < d; ++b)
+        if (std::fabs(B[a * d + b] - B[b * d + a]) > 1e-12 * scaleB)
+          throw std::invalid_argument(
+              "L=1 explicit sector requires symmetric widths");
+    bool spd = B[0] > 0.0;
+    if (d >= 2)
+      spd = spd && (B[0] * B[d + 1] - B[1] * B[d]) > 0.0;
+    if (d >= 3) {
+      const double det3 = B[0] * (B[4] * B[8] - B[5] * B[7]) -
+                          B[1] * (B[3] * B[8] - B[5] * B[6]) +
+                          B[2] * (B[3] * B[7] - B[4] * B[6]);
+      spd = spd && det3 > 0.0;
+    }
+    if (!spd)
+      throw std::invalid_argument(
+          "L=1 explicit sector requires positive-definite widths");
+    double invB[9];
+    inverseDeterminant(B, d, invB);
+    double q = 0.0;
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b)
+        q += 0.5 * u[a] * invB[a * d + b] * u[b];
+    if (!(q > 0.0))
+      throw std::invalid_argument(
+          "L=1 explicit sector requires nonzero global vectors (directions)");
+    scale[k] = harmonicNorm / std::sqrt(q);
+  }
+  return scale;
+}
+
 // P6c-2b: pair-frame blocks of a width matrix B (row-major d x d): a =
 // (F B F^T)_{pair,pair}, b = spectator-pair column, C = spectator block;
 // and pair-frame components of a direction vector u (uz spectators, us
@@ -734,16 +781,20 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 3 && A != 4)
     throw std::invalid_argument("explicit sector matrices support A=3,4");
-  if (orbitalL != 0 && orbitalL != 2)
-    throw std::invalid_argument("explicit sector matrices support L=0 and L=2");
+  if (orbitalL != 0 && orbitalL != 1 && orbitalL != 2)
+    throw std::invalid_argument(
+        "explicit sector matrices support L=0, L=1 and L=2");
   if (basis.particles != A || basis.dim != d)
     throw std::invalid_argument("basis dimensions do not match particles");
   if (n < 1 || (int)basis.widths.size() != n * d * d)
     throw std::invalid_argument("basis arrays do not match shapes");
+  const bool linear = orbitalL == 1;
   const bool quadratic = orbitalL == 2;
-  if (quadratic && (int)basis.directions.size() != n * d)
+  if (orbitalL > 0 && (int)basis.directions.size() != n * d)
     throw std::invalid_argument(
-        "L=2 explicit sector requires basis directions (global vectors)");
+        orbitalL == 2
+            ? "L=2 explicit sector requires basis directions (global vectors)"
+            : "L=1 explicit sector requires basis directions (global vectors)");
   const SpinIsospinSpace sp = spinIsospinSpace(A, twoS, twoT, twoMS, twoMT);
   const int dim = sp.dim;
   const Geometry geo(A);
@@ -780,9 +831,10 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       }
   }
   const double factorial = A == 3 ? 6.0 : 24.0;
-  const std::vector<double> shapeScale = quadratic
-                                             ? l2ShapeNormalization(basis, d, n)
-                                             : std::vector<double>(n, 1.0);
+  const std::vector<double> shapeScale =
+      quadratic ? l2ShapeNormalization(basis, d, n)
+                : (linear ? l1ShapeNormalization(basis, d, n)
+                          : std::vector<double>(n, 1.0));
 
   // Sigma_i . sigma_j = 4 P^{s=1}_{ij} - 3 I on spin x isospin, using
   // P^{s=1}_{ij} = P^{1,0}_{ij} + P^{1,1}_{ij}.
@@ -827,7 +879,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   }
 
   std::vector<double> rotated((size_t)nperm * n * d * d);
-  std::vector<double> rotatedU(quadratic ? (size_t)nperm * n * d : 0);
+  std::vector<double> rotatedU((linear || quadratic) ? (size_t)nperm * n * d
+                                                     : 0);
   std::vector<MatrixD> permBlocks(nperm, MatrixD((size_t)dim * dim));
   std::vector<std::vector<MatrixD>> spinBlocks(
       nperm, std::vector<MatrixD>(npair, MatrixD((size_t)dim * dim)));
@@ -856,7 +909,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
         }
       double *dst = &rotated[((size_t)q * n + k) * d * d];
       std::copy_n(R, d * d, dst);
-      if (quadratic) {
+      if (linear || quadratic) {
         const double *uk = &basis.directions[(size_t)k * d];
         double *ud = &rotatedU[((size_t)q * n + k) * d];
         for (int a = 0; a < d; ++a) {
@@ -892,7 +945,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   const int d2 = dim * dim;
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
-    const double *ui = quadratic ? &basis.directions[(size_t)i * d] : nullptr;
+    const double *ui =
+        (linear || quadratic) ? &basis.directions[(size_t)i * d] : nullptr;
     for (int j = 0; j <= i; ++j) {
       const double pref =
           std::pow(std::pow(2.0, d) * std::sqrt(dets[i] * dets[j]), 1.5) /
@@ -901,8 +955,9 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
           bSpin(d2, 0.0), bP(d2, 0.0);
       for (int q = 0; q < nperm; ++q) {
         const double *rot = &rotated[((size_t)q * n + j) * d * d];
-        const double *uq =
-            quadratic ? &rotatedU[((size_t)q * n + j) * d] : nullptr;
+        const double *uq = (linear || quadratic)
+                               ? &rotatedU[((size_t)q * n + j) * d]
+                               : nullptr;
         double total[9], inv[9];
         for (int k = 0; k < d * d; ++k)
           total[k] = Bi[k] + rot[k];
@@ -916,6 +971,10 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
           ovS = ov * quadraticOverlap(ui, w, uq, w, inv, d);
           ovT = ov * quadraticKinetic(Bi, ui, w, rot, uq, w, inv, d);
           ovR = ov * quadraticRho(ui, w, uq, w, inv, d);
+        } else if (linear) {
+          ovS = ov * linearOverlap(ui, uq, inv, d);
+          ovT = ov * linearKinetic(Bi, ui, rot, uq, inv, d);
+          ovR = ov * linearRho(ui, uq, inv, d);
         } else {
           double trinv = 0.0;
           for (int a = 0; a < d; ++a)
@@ -937,6 +996,11 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
             const double ratio = shiftPairInverse(inv, nn, 4.0, d, cPrime);
             const double *w = w20.data();
             f[p] = ov * ratio * quadraticOverlap(ui, w, uq, w, cPrime, d);
+          } else if (linear) {
+            const double *nn = &geo.directions()[(size_t)p * d];
+            double cPrime[9];
+            const double ratio = shiftPairInverse(inv, nn, 4.0, d, cPrime);
+            f[p] = ov * ratio * linearOverlap(ui, uq, cPrime, d);
           } else {
             const double *ed = &edges[(size_t)p * d * d];
             double dp = 0.0;
@@ -963,6 +1027,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
               const double *w = w20.data();
               spatial =
                   quadraticLineRho(ui, w, uq, w, &jac[(size_t)e * d], inv, d);
+            } else if (linear) {
+              spatial = linearLineRho(ui, uq, &jac[(size_t)e * d], inv, d);
             } else {
               const double *pw = &protonWeights[(size_t)e * d * d];
               double dp = 0.0;
@@ -1040,6 +1106,9 @@ ExplicitSectorStates explicitSectorStatesImpl(
   ExplicitSpinPrimitive prim = buildExplicitSpinPrimitive(
       particles, basis, force, separable, twoS, twoT, h0Mev, pc, orbitalL);
   if (tables != nullptr) {
+    if (orbitalL == 1)
+      throw std::invalid_argument(
+          "explicitSectorStates: L=1 table H0 kernel is not implemented yet");
     // P6d-2: table-driven H0 adds the LO S-wave pair operator in MeV on the
     // physical widths B/R^2 (the spin-local matrices prim.h use the same
     // normalized-primitive layout and the X/R kinetic scaling).

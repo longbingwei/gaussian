@@ -99,6 +99,19 @@ Poly multiply(const Poly &a, const Poly &b) {
   return out;
 }
 
+void appendScaled(Poly &dst, const Poly &src, double scale) {
+  if (scale == 0.0)
+    return;
+  for (const auto &t : src.terms) {
+    Term u;
+    u.c = scale * t.c;
+    u.n = t.n;
+    for (int r = 0; r < t.n; ++r)
+      u.f[r] = t.f[r];
+    dst.terms.push_back(u);
+  }
+}
+
 double moment(const Poly &poly, const double *C, int d) {
   double sum = 0.0;
   for (const auto &t : poly.terms)
@@ -279,6 +292,71 @@ double quadraticLineRho(const double *ubra, const double *wbra,
     total += moment(multiply(qq, multiply(dx, dx)), C, d);
   }
   return total;
+}
+
+double linearOverlap(const double *ubra, const double *uket, const double *C,
+                     int d) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const double harm = 3.0 / (4.0 * kPi);
+  const Poly p =
+      multiply(linearFormPoly(ubra, 0, d), linearFormPoly(uket, 0, d));
+  return harm * moment(p, C, d);
+}
+
+double linearKinetic(const double *Bbra, const double *ubra, const double *Bket,
+                     const double *uket, const double *C, int d) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const double harm = 3.0 / (4.0 * kPi);
+  const Poly lBra = linearFormPoly(ubra, 0, d);
+  const Poly lKet = linearFormPoly(uket, 0, d);
+  double total = 0.0;
+  for (int m = 0; m < d; ++m)
+    for (int gamma = 0; gamma < 3; ++gamma) {
+      Poly pBra, pKet;
+      if (gamma == 0) {
+        addTerm(pBra, ubra[m], 0, nullptr);
+        addTerm(pKet, uket[m], 0, nullptr);
+      }
+      appendScaled(pBra, multiply(lBra, linearFormPoly(&Bbra[m * d], gamma, d)),
+                   -1.0);
+      appendScaled(pKet, multiply(lKet, linearFormPoly(&Bket[m * d], gamma, d)),
+                   -1.0);
+      total += moment(multiply(pBra, pKet), C, d);
+    }
+  return 0.5 * harm * total;
+}
+
+double linearRho(const double *ubra, const double *uket, const double *C,
+                 int d) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const double harm = 3.0 / (4.0 * kPi);
+  const Poly ll =
+      multiply(linearFormPoly(ubra, 0, d), linearFormPoly(uket, 0, d));
+  double total = 0.0;
+  double axis[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+  for (int m = 0; m < d; ++m) {
+    axis[m] = 1.0;
+    for (int gamma = 0; gamma < 3; ++gamma) {
+      const Poly dx = linearFormPoly(axis, gamma, d);
+      total += moment(multiply(ll, multiply(dx, dx)), C, d);
+    }
+    axis[m] = 0.0;
+  }
+  return harm * total;
+}
+
+double linearLineRho(const double *ubra, const double *uket, const double *a,
+                     const double *C, int d) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const double harm = 3.0 / (4.0 * kPi);
+  const Poly ll =
+      multiply(linearFormPoly(ubra, 0, d), linearFormPoly(uket, 0, d));
+  double total = 0.0;
+  for (int gamma = 0; gamma < 3; ++gamma) {
+    const Poly dx = linearFormPoly(a, gamma, d);
+    total += moment(multiply(ll, multiply(dx, dx)), C, d);
+  }
+  return harm * total;
 }
 
 double scalarQuadraticTransition(const LinearForm &l1, const LinearForm &l2,

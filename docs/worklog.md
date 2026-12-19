@@ -1,3 +1,29 @@
+# 2026-12-19: R64c Stage C L=1 linear primitive foundation
+
+- `Orbital.h/.cpp`: added `linearOverlap`, `linearKinetic`, `linearRho`
+  and `linearLineRho` for the L=1 linear global-vector primitive
+  P_a(X) = sqrt(3/(4 pi)) (u^T X)_a G_B(X), using the existing Wick
+  polynomial helpers and the generic zero-form constant term.
+- `ExplicitSpin.cpp/.h`: added `l1ShapeNormalization`
+  (sqrt(4 pi/3)/sqrt(q)) and orbitalL=1 handling in
+  `buildExplicitSectorMatrices` (linear primitive shapeScale, overlap,
+  kinetic, rho, pair-local shift and proton insertion). The table H0
+  branch in `explicitSectorStates` rejects orbitalL=1 with an explicit
+  "kernel not implemented" error rather than falling through to the
+  quadratic operator.
+- Tests: `TestOrbital` adds isotropic L=1 moment identities
+  (<P^2> = 3q/(4 pi), T/K ratio, rho^2 ratio, line-rho row sum) and an
+  anisotropic overlap check; `TestExplicitSector` checks L=1 matrix
+  symmetry and direction-scaling invariance.
+- Follow-up: `momentumExplicitLinearPairOperator` + scalar-L0-to-linear-L1
+  transition kernel, Stage A L=1 response channels, and fixture v6/R65
+  remain. README untouched for this slice; docs/solver/testing/open-items
+  and worklog updated.
+- Gates: default CTest 34/34 (119.8 s), heavy 4/4 (163.4 s), legacy
+  23/23 (43.2 s), `check_examples.py` OK (84.3 s), GCC 15.2.0 OpenMP-off
+  build and TestOrbital/TestExplicitSector/TestSpinTensor pass,
+  clang-format dry-run and `git diff --check` clean; no note/label changes.
+
 # 2026-12-19: R64b Line-count script for production/test/script code
 
 - Added `scripts/count_lines.py`, adapted from fdv2's `script/count_lines.py`

@@ -1438,6 +1438,12 @@ ordering data model (O33):
 - `Sector.h/.cpp` adds `pairSpinTransition` / `spinIsospinPairSpinTransition`
   for the general pair spin-isospin transition `|s ms'><s ms| P^t_{ij}`
   (s = 0/1, t = 0/1, same-space and cross-space).
+- R64c adds the L=1 linear global-vector primitive foundation:
+  `Orbital.h/.cpp` linear overlap/kinetic/rho/line-rho moments with the
+  3/(4pi) harmonic normalization and `ExplicitSpin` orbitalL=1 coordinate
+  matrices (`l1ShapeNormalization`, direction scaling cancels in the
+  normalized matrices); table H0 for L=1 is explicitly deferred to the
+  pending `momentumExplicitLinearPairOperator`.
 - `ExplicitTensor.cpp` adds `explicitPairWavePrimitiveQuadratic`, a general
   scalar L=0 -> quadratic L=2 pair partial-wave transition for arbitrary
   `(lp,l,s,j,t)` blocks using the pair-frame quadratic source polynomial,

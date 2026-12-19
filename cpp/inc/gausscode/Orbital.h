@@ -55,6 +55,19 @@ double shiftPairInverse(const double *C, const double *n, double kappa, int d,
 double quadraticMean(const double *uket, const double *wket, const double *C,
                      int d);
 
+// P4b/Stage C L=1 linear global-vector primitive moment factors:
+//   P_a(X) = sqrt(3/(4 pi)) (u^T X)_a G_B(X).
+// The returned factors include the 3/(4 pi) harmonic normalization and are
+// for one Cartesian component (different components are orthogonal).
+double linearOverlap(const double *ubra, const double *uket, const double *C,
+                     int d);
+double linearKinetic(const double *Bbra, const double *ubra, const double *Bket,
+                     const double *uket, const double *C, int d);
+double linearRho(const double *ubra, const double *uket, const double *C,
+                 int d);
+double linearLineRho(const double *ubra, const double *uket, const double *a,
+                     const double *C, int d);
+
 // Quadratic primitive moment factors (without the dropped-prefactor
 // normalization det(C)^(3/2)); bra = (Bbra, ubra, wbra), ket =
 // (Bket, uket, wket), C the inverse of Bbra + Bket or of the pair-shifted

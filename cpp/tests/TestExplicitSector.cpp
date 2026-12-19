@@ -873,5 +873,35 @@ int main() {
     CHECK(threw);
     std::filesystem::remove_all(dir);
   }
+  // L=1 linear global-vector explicit sector: direction scaling cancels in
+  // the normalized matrices; matrices are symmetric and finite.
+  {
+    Basis b1;
+    b1.particles = 3;
+    b1.dim = 2;
+    b1.shapes = 2;
+    b1.widths = {1.1, 0.4, 0.4, 0.9, 0.7, -0.25, -0.25, 1.3};
+    b1.directions = {1.0, 0.0, 0.6, 0.8};
+    Basis b1s = b1;
+    for (double &u : b1s.directions)
+      u *= 1.7;
+    const ExplicitSectorMatrices m =
+        buildExplicitSectorMatrices(3, b1, 1, 1, 1);
+    const ExplicitSectorMatrices ms =
+        buildExplicitSectorMatrices(3, b1s, 1, 1, 1);
+    const int N = m.internalDim * m.shapes;
+    CHECK(m.orbitalL == 1 && ms.orbitalL == 1);
+    checkSymmetric(m.overlap, N, "L=1 overlap");
+    checkSymmetric(m.kinetic, N, "L=1 kinetic");
+    checkSymmetric(m.rho, N, "L=1 rho");
+    double scale = 0.0;
+    for (double v : m.overlap)
+      scale = std::max(scale, std::fabs(v));
+    CHECK(scale > 0.0);
+    CHECK(maxAbsDifference(m.overlap, ms.overlap) < 1e-11 * scale);
+    CHECK(maxAbsDifference(m.kinetic, ms.kinetic) <
+          1e-10 * std::max(1.0, scale));
+    CHECK(maxAbsDifference(m.rho, ms.rho) < 1e-10 * std::max(1.0, scale));
+  }
   return gausscode_test::finish("TestExplicitSector");
 }
