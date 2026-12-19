@@ -1,3 +1,20 @@
+# 2026-12-20: R64f Stage B pair-wave response
+
+- `PerturbativeSector.cpp`: removed the Stage B pair-wave rejection and
+  added `coupledPairWaveCrossRetained`, which contracts
+  `explicitPairWavePrimitiveQuadratic` over the L=2 product channels with
+  the J_ref coupled transform and stored component phase, then returns
+  the retained L=0/L=2 cross matrix. `makeGroupDense` adds it as a
+  symmetric cross block for W1/W2 pair-wave groups; `w2DeferredTerms`
+  remains zero in Stage B.
+- Tests: `TestPerturbativeLevels` T6c builds the Stage B coupled system
+  with P/F/generic and scalar pair-wave W1 groups, checks source names,
+  finite E2 and 5 triton reference blocks.
+- Docs: solver.md/testing.md/open-items.md updated; O40 remains active
+  for fixture v6/response SVM and note updates.
+- Gates: focused TestPerturbativeLevels (including T6c) passes; full
+  gates to follow with the R65 fixture/CLI changes.
+
 # 2026-12-20: R64e Stage C remaining table-block consumption
 
 - `TablePotential.h/.cpp`: coverage consumes 3P0, valid generic `pw:`

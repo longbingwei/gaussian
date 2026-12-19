@@ -471,6 +471,62 @@ std::vector<double> coupledTensorCrossRetained(
   return out;
 }
 
+// R64f: general pair-wave transition projected onto the J_ref L=2 block
+// for Stage B. The stored primitive matrices carry the L=2 component phase;
+// combine the product channels with the J-coupled transform coefficients as
+// in coupledTensorCrossRetained, then retain the L=0/L=2 congruence.
+std::vector<double> coupledPairWaveCrossRetained(
+    int particles, const Basis &basis0Phys, const Basis &basis2Phys,
+    const SpinIsospinSpace &l0Space, const MetricMap &map0,
+    const MetricMap &map2, int twoSp, int twoT,
+    const L2CoupledTransform &transform, const NNTable &table,
+    const std::vector<ExplicitTensorTerm> &terms) {
+  const int rank0 = map0.rank, rank2 = map2.rank;
+  std::vector<double> out((size_t)rank0 * rank2, 0.0);
+  if (terms.empty())
+    return out;
+  const int N0 = map0.inputShapes, N2 = map2.inputShapes;
+  const int nShapes2 = basis2Phys.shapes;
+  std::vector<std::complex<double>> acc((size_t)N0 * N2,
+                                        std::complex<double>(0.0, 0.0));
+  for (size_t ch = 0; ch < transform.channels.size(); ++ch) {
+    const std::complex<double> u(transform.re[ch], transform.im[ch]);
+    if (std::abs(u) <= 1e-14)
+      continue;
+    const L2ProductChannel &pc = transform.channels[ch];
+    const SpinIsospinSpace ketSpace =
+        spinIsospinSpace(particles, twoSp, twoT, pc.twoMSp, twoT);
+    if (ketSpace.dim * nShapes2 != N2)
+      throw std::runtime_error(
+          "coupledPairWaveCrossRetained: spin-isospin dimension does not "
+          "match the L=2 retained map");
+    const std::vector<double> M = explicitPairWavePrimitiveQuadratic(
+        particles, basis0Phys, l0Space, basis2Phys, ketSpace, table, terms,
+        pc.c);
+    if ((int)M.size() != N0 * N2)
+      throw std::runtime_error(
+          "coupledPairWaveCrossRetained: transition matrix size mismatch");
+    const std::complex<double> fac = std::conj(l2ComponentPhase(pc.c)) * u;
+    for (size_t z = 0; z < acc.size(); ++z)
+      acc[z] += fac * M[z];
+  }
+  for (int i = 0; i < N0; ++i)
+    for (int j = 0; j < N2; ++j) {
+      const double w = acc[(size_t)i * N2 + j].real();
+      if (w == 0.0)
+        continue;
+      for (int r0 = 0; r0 < rank0; ++r0) {
+        const double c0 = map0.C[(size_t)i * rank0 + r0];
+        if (c0 == 0.0)
+          continue;
+        for (int r2 = 0; r2 < rank2; ++r2)
+          out[(size_t)r0 * rank2 + r2] +=
+              c0 * w * map2.C[(size_t)j * rank2 + r2];
+      }
+    }
+  return out;
+}
+
 struct StageBReferenceData {
   PerturbativeSystem out;
   std::vector<SectorOperatorGroup> w1Groups;
@@ -596,10 +652,6 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
       validatePairTerms(group.pairTerms, what);
       validateTensorTerms(group.tensorTerms, what);
       validateTensorTerms(group.pairWaveTerms, what);
-      if (!group.pairWaveTerms.empty())
-        throw std::invalid_argument(
-            std::string(what) +
-            ": Stage C pair-wave terms are Stage A only (Stage B not yet)");
     }
   };
   validateGroups(data.w1Groups, "buildPerturbativeSystem W1");
@@ -862,6 +914,21 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
           }
       }
     }
+    if (!group.pairWaveTerms.empty() && data.jRefBlock >= 0) {
+      const NNTable &table = *group.pairWaveTerms.front().table;
+      const std::vector<double> T = coupledPairWaveCrossRetained(
+          A, data.basis0Phys, data.basis2Phys, data.l0Space, data.map0,
+          data.map2, data.twoSp, out.twoT,
+          data.transforms[(size_t)(data.jRefBlock - 1)], table,
+          group.pairWaveTerms);
+      const int offJ = out.space.offsets[(size_t)data.jRefBlock];
+      for (int r0 = 0; r0 < rank0; ++r0)
+        for (int r2 = 0; r2 < rank2; ++r2) {
+          const double val = T[(size_t)r0 * rank2 + r2];
+          dense[(size_t)r0 * dim + (size_t)(offJ + r2)] += val;
+          dense[(size_t)(offJ + r2) * dim + (size_t)r0] += val;
+        }
+    }
     return dense;
   };
 
@@ -871,7 +938,8 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
       for (const SectorOperatorGroup &group : groups) {
         const bool hasPair = !group.pairTerms.empty();
         const bool hasTensor = !group.tensorTerms.empty();
-        if (!hasPair && !hasTensor)
+        const bool hasPairWave = !group.pairWaveTerms.empty();
+        if (!hasPair && !hasTensor && !hasPairWave)
           continue;
         if ((pass == 0 && !hasPair) || (pass == 1 && hasPair))
           continue;

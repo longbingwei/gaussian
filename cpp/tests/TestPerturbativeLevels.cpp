@@ -1594,6 +1594,23 @@ int main() {
       std::printf("  Stage C P/F/scalar sources: E2Iter base %.9f -> %.9f "
                   "MeV\n",
                   lvBase.e2Iter, lvExtra.e2Iter);
+
+      // T6c: Stage B accepts the same pair-wave groups as dense W1/W2
+      // cross sources instead of rejecting them.
+      PerturbativeSectorSpec sbExtra = specExtra;
+      sbExtra.iterateTensor = true;
+      const PerturbativeSystem sysSB = buildPerturbativeSystem(sbExtra);
+      CHECK(sysSB.tensorMode == "iterated" && sysSB.w2DeferredTerms == 0);
+      CHECK(sysSB.referenceBlocks == 5);
+      const PerturbativeLevel lvSB = solvePerturbativeSystem(sysSB);
+      bool sawSB = false;
+      for (const std::string &name : lvSB.sourceNames)
+        if (name == "nn-nlo:pw:2,4,1,3,0")
+          sawSB = true;
+      CHECK(sawSB);
+      CHECK(std::isfinite(lvSB.e2Iter) && std::isfinite(lvSB.e2));
+      std::printf("  Stage C Stage B pair-wave sources: E2Iter %.9f MeV\n",
+                  lvSB.e2Iter);
     }
   }
 

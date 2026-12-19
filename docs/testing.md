@@ -329,7 +329,8 @@ CTest targets:
   3D2 source/coverage gate (`nn-nlo:pw:2,2,1,2,0`, nonzero E2 shift);
   R64e adds P/F/generic/scalar source/coverage gates (`nn-nlo:3P0`,
   `pw:1,1,0,1,0`, `pw:2,4,1,3,0`, `scalar:0`) and updates the
-  channel-complete `ope_600_all` coverage count to 18 consumed.
+  channel-complete `ope_600_all` coverage count to 18 consumed; R64f
+  adds Stage B dense pair-wave cross-source acceptance (T6c).
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)

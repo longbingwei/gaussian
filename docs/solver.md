@@ -1472,6 +1472,14 @@ ordering data model (O33):
   Stage C scope remaining after R64c/R64d/R64e: Stage B response for
   pair-wave terms, fixture v6/response SVM and note requirements.
 
+- R64f lifts the Stage B rejection of pair-wave terms: W1/W2
+  `pairWaveTerms` are projected onto the `J_ref` coupled L=2 block with
+  `coupledPairWaveCrossRetained` (using the same product-channel
+  transform and stored component phase as the tensor cross terms) and
+  added as dense symmetric L=0<->L=2 cross blocks. `w2DeferredTerms`
+  stays zero and `TestPerturbativeLevels` T6c checks Stage B P/F/scalar
+  pair-wave sources.
+
 ### Perturbative CLI, CSV and run record (P6c-3)
 
 - `OperatorInventory::readOperatorInventory(path)` reads the text
