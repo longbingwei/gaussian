@@ -1340,7 +1340,42 @@ projection \(r\)) before assigning corrections, and re-solve \(H_0\) in
 the union of the reference and response spaces if it is nonzero. A
 vanishing source \(QW_1|0\rangle\) is an exact symmetry zero, whereas a
 nonzero source with no captured weight signals an insufficient response
-space. With \(E(h)\) the lowest retained eigenvalue of \(H(h)\), the
+space.
+
+Stochastic variational selection (SVM) grows a reference basis one
+candidate Gaussian at a time in the retained orthonormal space. For a
+candidate ket \(|g\rangle\) with overlaps \(v=C^\dagger N_g\) and
+\(w=C^\dagger H_g\) against the retained columns \(C\), its residual norm
+squared is \(r_g=\langle g|g\rangle-\|v\|^2\); candidates with
+\(r_g\le\epsilon_{\rm res}\langle g|g\rangle\) are treated as
+dependent. Its trial energy minimises the extended generalized
+eigenproblem
+\begin{equation}
+ \begin{pmatrix} I & v\\ v^\dagger & n_{gg}\end{pmatrix}\tilde c
+ =E\begin{pmatrix} H_{\rm ret} & w\\ w^\dagger & h_{gg}\end{pmatrix}\tilde c,
+ \qquad \Delta E=E_{\rm ret}-E_{\rm trial},
+ \label{eq:svm-candidate}
+\end{equation}
+and a winner is accepted only after re-evaluating the full accepted space
+and checking a strict energy drop; a relative overlap cutoff that rotates
+the prior retained span is recorded instead of silently replacing a
+direction. For the frozen reference and source \(s=QW_1|0\rangle\), a
+candidate response ket with
+\(a=c^\dagger(H_0-E_0)c\), \(b=c^\dagger(H_0-E_0)C_S\) and
+\(u=c^\dagger s\) gives the exact rank-one change of the Hylleraas
+minimum in Eq.~\eqref{eq:pt-hylleraas}:
+\begin{equation}
+ \Delta F=-\frac{(u-b^\dagger A_S^{-1}s_S)^2}
+ {a-b^\dagger A_S^{-1}b},\qquad
+ A_S=C_S^\dagger(H_0-E_0)C_S,\quad s_S=C_S^\dagger s .
+ \label{eq:svm-response-gain}
+\end{equation}
+Greedy selection repeats the largest positive gain until the pool is
+exhausted to tolerance, keeps the accepted gains, and re-evaluates
+\(F=-s^\dagger A^{-1}s\) in the selected space; with several source
+pieces the selection score sums the per-source gains so each component
+converges, not only a cancelling total. With \(E(h)\) the lowest
+retained eigenvalue of \(H(h)\), the
 first- and second-order coefficients follow from central differences,
 \begin{equation}
  E^{(1)}(h)=\frac{E(h)-E(-h)}{2h},\qquad
@@ -1789,15 +1824,15 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:H} & \path{solver.level_grid} \\
  \texttt{eq:local-force}, \texttt{eq:separable-force} & \path{model.Interaction}, \path{solver.spatial_matrices} \\
  \texttt{eq:pair-direction} & \path{model.geometry} \\
- \texttt{eq:primitive} & \path{basis.compact_basis}; \path{spin_local.trial_shapes} \\
+ \texttt{eq:primitive} & \path{basis.compact_basis}; \path{spin_local.trial_shapes}; \path{cpp/src/BasisGen.cpp}, \path{cpp/src/Svm.cpp} \\
  \texttt{eq:scalar}, \texttt{eq:linear} & \path{GaussianKernel.cpp} \path{compute}; \path{spin_local.build_matrices} \\
  \texttt{eq:primitive-norm} & \path{solver.spatial_operators} \\
  \texttt{eq:local-pair} & \path{GaussianKernel.cpp} local branch; \path{spin_local.build_matrices} \\
- \texttt{eq:pair} & \path{GaussianKernel.cpp} \path{projectPair}, \path{addPair}; \path{basis.cluster_pair_sources} \\
+ \texttt{eq:pair} & \path{GaussianKernel.cpp} \path{projectPair}, \path{addPair}; \path{basis.cluster_pair_sources}; \path{cpp/src/BasisGen.cpp} \\
  \texttt{eq:two-body-kernels} & \path{GaussianKernel.cpp} \path{addPair} at $d=1$ \\
- \texttt{eq:alpha-pair-product}, \texttt{eq:alpha-pair-deformation} & \path{basis.compact_basis} \\
+ \texttt{eq:alpha-pair-product}, \texttt{eq:alpha-pair-deformation} & \path{basis.compact_basis}; \path{cpp/src/BasisGen.cpp} \\
  \texttt{eq:alpha-basis-function} & \path{solver.spatial_matrices}; \path{symmetry.spatial_permutations} \\
- \texttt{eq:spherical-energy} & \path{model.seed_frequency} \\
+ \texttt{eq:spherical-energy} & \path{model.seed_frequency}; \path{cpp/src/BasisGen.cpp} \\
  \texttt{eq:permutation-action} & \path{cpp/src/Symmetry.cpp}, \path{solver.spatial_matrices} \\
  \texttt{eq:projector-41} & \path{cpp/src/Symmetry.cpp}, \path{symmetry.spatial_permutations} ($A=2..5$) \\
  \texttt{eq:projector-42}, \texttt{eq:pair-incidence} & \path{cpp/src/Symmetry.cpp}, \path{symmetry.spatial_permutations} ($A=6$) \\
@@ -1805,12 +1840,12 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:valence-exchange} & \path{cpp/src/Symmetry.cpp}, \path{solver.permutation_lists} \\
  \texttt{eq:internal-basis} & \path{cpp/src/Internal.cpp}, \path{spin_local.INTERNAL}, \path{internal.spin_basis} \\
  \texttt{eq:antisymmetrizer} & \path{cpp/src/Internal.cpp}, \path{cpp/src/SpinLocal.cpp}, \path{internal.all_permutations} \\
- \texttt{eq:spin-units} & \path{cpp/src/SpinLocal.cpp}, \path{solver.spin_operators}, \path{spin_local} \\
- \texttt{eq:canonical-transform}, \texttt{eq:ritz} & \path{cpp/src/MetricMap.cpp}, \path{cpp/src/Solver.cpp}, \path{solver.canonical_matrices} \\
+ \texttt{eq:spin-units} & \path{cpp/src/SpinLocal.cpp}, \path{cpp/src/BasisGen.cpp}, \path{solver.spin_operators}, \path{spin_local} \\
+ \texttt{eq:canonical-transform}, \texttt{eq:ritz} & \path{cpp/src/MetricMap.cpp}, \path{cpp/src/Solver.cpp}, \path{cpp/src/Svm.cpp}, \path{solver.canonical_matrices} \\
  \texttt{eq:point-proton}, \texttt{eq:charge} & \path{cpp/src/Solver.cpp}, \path{cpp/inc/gausscode/Observables.h}, \path{solver.level_grid}, \path{observables.one_body_charge_radius} \\
- \texttt{eq:cluster-primitive} & \path{basis.cluster_basis}, \path{solver.cluster_core} \\
+ \texttt{eq:cluster-primitive} & \path{basis.cluster_basis}, \path{solver.cluster_core}, \path{cpp/src/BasisGen.cpp} \\
  \texttt{eq:relative-level}, \texttt{eq:trap-function} & \path{solver.with_alpha_threshold}, \path{observables.trap_function} \\
- \texttt{eq:six-trap}, \texttt{eq:six-free} & \path{basis.a6_basis}, \path{solver.solve_a6}, \path{cpp/src/Solver.cpp} \\
+ \texttt{eq:six-trap}, \texttt{eq:six-free} & \path{basis.a6_basis}, \path{solver.solve_a6}, \path{cpp/src/Solver.cpp}, \path{cpp/src/BasisGen.cpp} \\
  \texttt{eq:two-body-radial}, \texttt{eq:separable-resolvent} & \path{legacy/tests/test_solver.py} \\
  \texttt{eq:momentum-contraction}, \texttt{eq:spectral-kernel} & \path{cpp/src/Momentum.cpp} \path{pairSpectralKernel}, \path{contractPairTerms} \\
  \texttt{eq:spectral-angular} & \path{cpp/src/Momentum.cpp} \path{spectralKernelValue} \\
@@ -1822,7 +1857,8 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:sector-momentum}, \texttt{eq:singlet-pair-weights} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
  \texttt{eq:pair-tensor} & \path{cpp/src/Sector.cpp}, \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/tests/TestSpinTensor.cpp} \\
  \texttt{eq:tensor-transition}, \texttt{eq:tensor-source} & \path{cpp/src/ExplicitTensor.cpp}, \path{cpp/tests/TestExplicitTensor.cpp} \\
- \texttt{eq:cg-perturbation}, \texttt{eq:pt-expansion}, \texttt{eq:pt-spectral}, \texttt{eq:response-reduction}, \texttt{eq:response-solve}, \texttt{eq:pt-hylleraas}, \texttt{eq:pt-finite-difference} & \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
+ \texttt{eq:cg-perturbation}, \texttt{eq:pt-expansion}, \texttt{eq:pt-spectral}, \texttt{eq:response-reduction}, \texttt{eq:response-solve}, \texttt{eq:pt-hylleraas}, \texttt{eq:pt-finite-difference} & \path{cpp/src/Perturbation.cpp}, \path{cpp/src/ResponseSvm.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
+ \texttt{eq:svm-candidate}, \texttt{eq:svm-response-gain} & \path{cpp/src/Svm.cpp}, \path{cpp/src/ResponseSvm.cpp}, \path{cpp/tests/TestSvm.cpp} \\
  \texttt{eq:taylor-projection} & \path{cpp/src/Taylor.cpp}, \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestTaylor.cpp} \\
  \texttt{eq:projector-contact} & \path{cpp/src/OperatorInventory.cpp}, \path{cpp/inc/gausscode/OperatorInventory.h}, \path{cpp/tests/TestOperatorInventory.cpp} \\
  \texttt{eq:quadratic-pair-element} & \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestPpiH0.cpp} \\

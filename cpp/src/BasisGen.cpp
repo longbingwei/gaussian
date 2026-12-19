@@ -128,6 +128,10 @@ double seedFrequency(int particles, int ell, const Interaction &force,
     }
     return (0.75 * d + 0.5 * radial) * h + pairs * strength * pairFactor;
   };
+  // CG_FewBody [eq:spherical-energy]: minimize the spherical-Gaussian energy
+  // over hbar*omega on a log grid [0.05, 180] MeV by bounded golden section.
+  // A=5 pair factors are the documented configuration estimates (O09); with
+  // no interior minimum (unbound/repulsive force) the fallback is K/R^2.
   const int ngrid = 161;
   std::vector<double> grid((size_t)ngrid), vals((size_t)ngrid);
   const double lo = 0.05, hi = 180.0;
@@ -188,6 +192,10 @@ Basis compactBasis(int particles, int count, uint64_t seed,
     shapes.push_back(shape);
     directions.push_back(dir);
   };
+  // Prescribed spherical seeds: reference width ([eq:spherical-energy]),
+  // eight pair deformations toward 4/R^2 ([eq:alpha-pair-deformation]) and
+  // sampled pair-weight sums ([eq:alpha-pair-product]); the random streams
+  // are the native splitmix64 families (not NumPy/SciPy bit copies).
   const auto jacLast = lastJacobi(geo);
   const std::array<int, 2> sectors =
       particles == 5 ? std::array<int, 2>{1, 0} : std::array<int, 2>{0, -1};
@@ -202,6 +210,8 @@ Basis compactBasis(int particles, int count, uint64_t seed,
       reference[k] = width * I[k];
     add(reference, jacLast);
     if (particles == 5 && ell == 0) {
+      // Offsets along the raw last Jacobi row (its A=5 norm is sqrt(4/5),
+      // so these offsets are 0.8x the legacy normalized ones).
       const auto r = lastJacobi(geo);
       const Mat rr = outer(r.data(), r.data(), d);
       for (double offset : {-0.002, 0.002, -0.008, 0.008}) {
@@ -303,6 +313,9 @@ Basis trialShapes(int particles, const Interaction &force, int count,
   const auto &pairDirs = geo.directions();
   const int npair = geo.nPairs();
   const Mat I = identity(d);
+  // CG_FewBody [eq:spin-units]: X/R widths with q_ref = R^2 h_ref/K
+  // ([eq:spherical-energy]); eight isotropic scales and 24 pair-deformed
+  // prescribed shapes, then shifted Halton families.
   const double qref = force.rangeFm * force.rangeFm *
                       seedFrequency(particles, 0, force, physConst) /
                       physConst.K();
@@ -488,6 +501,8 @@ Basis clusterBasis(const Basis &alpha, const std::vector<double> &hGrid,
   for (double h : hGrid)
     if (!(std::isfinite(h) && h > 0.0))
       throw std::invalid_argument("clusterBasis: h values must be positive");
+  // CG_FewBody [eq:cluster-primitive]: block-diagonal products
+  // diag(B_alpha, h_j/K) with directions along the last Jacobi row x_4.
   const Geometry geo(5);
   const auto &jac = geo.jacobiT();
   const int nh = (int)hGrid.size();
@@ -525,6 +540,10 @@ Basis clusterPairSources(const Basis &alpha, const std::vector<double> &hGrid,
     normal[(size_t)k] =
         (jac[(size_t)0 * 4 + k] - jac[(size_t)4 * 4 + k]) / std::sqrt(2.0);
   const Mat alongPair = outer(normal.data(), normal.data(), 4);
+  // CG_FewBody [eq:pair]: one core-neutron pair projection of the cluster
+  // products. Local: width shift (4/R^2) n n^T. Separable: spectator Schur
+  // complement B' = S B S + phi n n^T - mixed mixed^T/(n^T B n + phi) with
+  // mixed = S B n, and shifted direction S d - (d.n) mixed/(n^T B n + phi).
   const double formWidth = 4.0 / (force.rangeFm * force.rangeFm);
   Mat spectator = identity(4);
   for (int k = 0; k < 16; ++k)
@@ -647,6 +666,9 @@ Basis a6Basis(const Basis &alphaCore, const std::vector<double> &traps,
   for (double h : traps)
     if (!(h > 0.0))
       throw std::invalid_argument("a6Basis: traps must be positive");
+  // CG_FewBody [eq:six-trap], [eq:six-free]: trap oscillator seeds
+  // h0/K (I + shift nv nv^T) and alpha-core plus cluster/valence relative
+  // widths on a geometric grid; compact families add correlated shapes.
   const int d = 5;
   const Mat I = identity(d);
   const Geometry geo(6);
@@ -734,6 +756,7 @@ Basis a6Basis(const Basis &alphaCore, const std::vector<double> &traps,
     addScaled(clustered, valencePair, s1);
     Mat shape = clustered;
     if (family == 0) {
+      // CG_FewBody [eq:pair]: one pair projection on a core-valence pair.
       const int k = inter[(size_t)rng.integer((int)inter.size())];
       const std::vector<double> toward(
           (const double *)(&pairDirs[(size_t)k * d]),

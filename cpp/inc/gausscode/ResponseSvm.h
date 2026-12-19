@@ -3,10 +3,12 @@
 #include <vector>
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/Svm.h"
-// P8b-1 response-state SVM: greedy Hylleraas-functional selection of
-// retained response kets (or response blocks) with the exact rank-one gain
-// formula and nested orthonormal candidates. Candidate basis vectors live in
-// the enlarged retained coordinates and are orthogonal to the reference.
+// P8b-1 response-state SVM: greedy Hylleraas-functional selection
+// (CG_FewBody [eq:pt-hylleraas], [eq:svm-response-gain]) of retained
+// response kets (or response blocks) with the exact rank-one gain formula
+// and orthonormal candidates orthogonal to the reference. Candidates are
+// unit vectors in the retained coordinates; the greedy score sums
+// per-source gains so every source component converges.
 namespace gausscode {
 struct ResponseSvmOptions {
   int maxKets{0}; // 0: select until no gain above gainTolerance

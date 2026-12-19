@@ -1,3 +1,28 @@
+# 2026-12-19: Audit R44-R50 fixes, R51c docs, register and note
+
+- solver.md: R51 summary, P8c remaining plan gates, P8b-2 per-trap record
+  fields, P8b-1 status/incremental Cholesky/per-source criterion/
+  compareWithFull/minPivot, P8a-3 clusterPairSources fix and full n-alpha
+  construction, P8a-2 checkpoint v2/candidates/fidelity, P8a-1 legacy
+  pins/documentary deviations/import/provenance; 25-column -> 27-column
+  mentions; decisions 19e; module/where rows.
+- testing.md: TestBasisGen/TestSvm/TestResponseSvm/TestProductionBasis
+  coverage updated (two-source sourceSplit 1.4e-16, checkpoint parity,
+  designed pools, import/sector/seed/version, n-alpha/a6 solves).
+- README: 27-column CSV, run-record code fields, R51 history, shape recipe
+  (R51a-2).
+- Note: SVM subsection (eq:svm-candidate, eq:svm-response-gain), eq
+  citations in BasisGen/Svm/ResponseSvm, appendix index updated;
+  docs/build_note.sh pass (25 pages).
+- Register: O24 active with remaining plan-sec.-10 gates; new O37 for audit
+  lows/scaling; O35 pruning note; R51a-1/a-2/b/c rows.
+- Gates on final tree: default CTest 34/34 (79.96 s, run beside the GCC
+  build), heavy 4/4 (133.43 s), check_examples pass, legacy suite OK
+  (23.29 s), GCC/OpenMP-off build (only expected ignored omp-pragma
+  warnings) + TestBasisGen/TestSvm/TestResponseSvm/TestProductionBasis/
+  TestCli/TestPpiH0 pass, clang-format dry-run and git diff --check clean,
+  docs/build_note.sh pass (label check OK, 25 pages).
+
 # 2026-12-19: Audit R44-R50 fixes, R51b SVM and response-SVM semantics
 
 - Response SVM: status Converged when the finite pool is exhausted to

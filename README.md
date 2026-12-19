@@ -211,13 +211,14 @@ PPI-inspired the fixture supplies only the X/R basis scale
 force is built from the independent `NNSinglet`/`NNTriplet` separable
 terms.
 
-Perturbative CSV output has its own 25-column header
+Perturbative CSV output has its own 27-column header
 (`Csv.h`/`perturbativeCsvHeader`): system, channel, h0_mev, index,
 shapes, reference_rank, total_rank, response_dimension, e0_mev, e1_mev,
 e2_direct_mev, e2_iter_mev, e2_mev, cumulative_mev, matter_radius_fm,
 delta_matter_radius_fm, point_proton_radius_fm,
 delta_point_proton_radius_fm, charge_radius_fm, delta_charge_radius_fm,
-has_w2, w2_deferred_terms, prescription, four_nf, iteration. The run
+has_w2, w2_deferred_terms, prescription, four_nf, iteration,
+response_svm, response_svm_kets. The run
 record adds `mode=perturbative`, `inventory_sha256`, the table manifest
 `inventory_tables=label:sha256,...` with its combined
 `inventory_tables_sha256`, the ordering fields `prescription`, `iterated`,
@@ -225,7 +226,9 @@ record adds `mode=perturbative`, `inventory_sha256`, the table manifest
 `ordering=prescription=...;iterated=...;...` string (no spaces;
 `OrderingSummary::compact`), and the reduced-solver settings `pt_solver`,
 `pt_cg_tol`, `pt_cg_max_iterations`; an iterated 4NF is thus identified by
-both `iterated=...4nf(...)` and `4nf=H0`.
+both `iterated=...4nf(...)` and `4nf=H0`. Every run record ends with
+`code_version` and `code_commit` (the build-time stamp; `-dirty` when
+tracked files or the index differ).
 
 ### Momentum-space NN partial-wave tables (P4a)
 
@@ -284,7 +287,7 @@ projectors in H0, the L=2 diagonal momentum-table pair kernel
 in the driver (`TestPpiH0`); 3P0 contacts and perturbative model 4NF are
 still rejected (O33). P6c-3 adds the inventory text reader, the
 perturbative CLI/CSV/record path (`--inventory`, reduced-solver flags,
-25-column perturbative CSV and ordering fields in the run record) and
+27-column perturbative CSV and ordering fields in the run record) and
 `TestCli` coverage of SU(4)-study and PPI-inspired runs. P8a-1 adds
 native deterministic basis generation (`BasisGen.h`: seed frequencies,
 compact SU(4) and spin-local trial families, CLI `basis` fixture writer)
@@ -300,7 +303,13 @@ selection) and `TestResponseSvm`; P8b-2 wires `--response-svm`/job key
 `solvePerturbativeSystemWithResponse`. P8c adds `TestProductionBasis`
 with production-style native reference/response convergence tables
 (`docs/testing.md`) and keeps the committed legacy reference rows on
-fixture replay.
+fixture replay. R51 (audit of R44-R50) adds the legacy n-alpha cluster
+construction and channel labels, a corrected `clusterPairSources`,
+faithful `svm` output metadata, 64-bit seeds, the designed-shape
+interface (`basis import`, `--add-shapes`, `svm --candidates`),
+build-time version/commit provenance, response-SVM status/per-source/
+factorization fixes, checkpoint v2 validation and the note's SVM
+equations; remaining P8 plan gates and lows are in O24/O37.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

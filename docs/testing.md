@@ -304,39 +304,56 @@ CTest targets:
   13/16 -8.838596134 MeV) and response-SVM budget table
   (5/10/20/unlimited kets:
   -0.461647408/-0.747795424/-1.025656899/-1.132973563 MeV vs full
-  -1.132973563, errors 6.71e-1/3.85e-1/1.07e-1/2.2e-16). Small-basis
+  -1.132973563, errors 6.71e-1/3.85e-1/1.07e-1/2.22e-16; the unlimited
+  run reports Converged). Small-basis
   reproducibility/convergence gates, not fitted production tables; see the
   P8c table in `solver.md`.
 - `TestResponseSvm` — P8b-1/P8b-2 response-state SVM: 87 orthonormal
-  candidates from the triton spin-local P6 tensor benchmark; 5-ket greedy
+  candidates from the triton spin-local P6 tensor benchmark (all-pairs
+  orthonormality; non-orthogonal candidate rejection); 5-ket greedy
   selection E2 -0.461647408 MeV equals direct `perturbSecondOrder` on the
-  selected response and `sum(gains) = -E2`; unbudgeted selection accepts
-  28 nonzero-gain kets and reproduces the full driver E2Iter -1.132973563
-  MeV; `solvePerturbativeSystemWithResponse` selected E2/radii equal the
-  full driver; reference-sector exclusion removes the block-0 complement;
-  `TestCli` covers the perturbative `--response-svm` run (27-column CSV
-  status/kets and record fields).
+  selected response and `sum(gains) = -E2`; unbudgeted selection converges
+  with 28 nonzero-gain kets (`Converged`, `minPivot > 0`, distinct
+  `rejected = 87 - 28`), `compareWithFull` matches the full driver E2Iter
+  -1.132973563 MeV; `solvePerturbativeSystemWithResponse` selected
+  E2/radii equal the full driver; reference-sector exclusion removes the
+  block-0 complement; a two-source split (0.6 s + delta, 0.4 s - delta)
+  reproduces the full driver `sourceSplit` to 1.4e-16 relative; `TestCli`
+  covers the perturbative `--response-svm` run (27-column CSV status/kets
+  and per-trap record fields).
 - `TestSvm` — P8a-2 reference-state SVM: candidate rows equal the full
   union spatial matrices (max diffs 0.0); A=3 full-pool SVM (9+3 shapes)
   reproduces the direct 12-shape energy -8.152347 MeV/rank 8 with
   monotone accepted energies; A=4 cutoff-changing shape 12 is rejected by
   the full-energy/nested recheck (2 accepted, Converged, own-basis energy
   match); partial budget (2 accepted, BudgetExhausted), duplicate
-  residual rejection/stagnation (batches 2), checkpoint/restart parity
-  and deterministic repeat, SU(4) 3NF-term SVM matches direct -8.671565
-  MeV, CLI `basis` -> `svm` fixture/record/checkpoint smoke; spin-local
-  explicit-sector SVM matches `explicitSectorStates` and CLI spin-local
-  `svm` writes the sector/generator record.
+  residual rejection/stagnation (batches 2), checkpoint v2 parity
+  (basis, accepted/rejected/batches/span counter, labels, energies,
+  status) with options-mismatch rejection and deterministic repeat, SU(4)
+  3NF-term SVM matches direct -8.671565 MeV, CLI `basis` -> `svm`
+  fixture/record/checkpoint smoke, output fixture preserves term lines,
+  channel and display force and re-solves to `final_energy`, seed-0
+  continuation, designed `--candidates` pools (accepted pool, duplicate
+  rejected, `--native-stream` continuation); spin-local explicit-sector
+  SVM matches `explicitSectorStates` and CLI spin-local `svm` writes the
+  sector/generator record.
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`
   against 12 legacy references (worst relative 2.37e-7); `compactBasis`
   A=2..5 shape counts, SPD, determinism, nested extension (first nine
   shapes fixed) and A=5 36-shape extension; `trialShapes` exact count,
   SPD, determinism and seed dependence; cluster `clusterBasis`/pair
   sources, `alphaSubset`/`clusterCore`, and A=6 `a6Basis` counts/SPD;
-  CLI `basis` writes fixtures with `generator=native-basisgen-v1`,
-  `generator_family`, `generator_seed`, `generator_requested`, solver
-  replay matches the direct solve and records generator provenance;
-  n-alpha/a6 fixtures include the alpha reference basis; invalid
+  generated n-alpha/a6 fixtures solve through the CLI; legacy-pinned
+  values for cluster products, both `clusterPairSources` branches and the
+  a6 deterministic shapes; CLI `basis` writes fixtures with
+  `generator=native-basisgen-v1`, `generator_family`, 64-bit
+  `generator_seed` (seed 0 and >= 2^31 round-trip), `generator_requested`,
+  `basis_hash` and a version/commit comment, solver replay matches the
+  direct solve and records generator provenance plus `code_version`/
+  `code_commit`; `--version`; `basis import` round trip (widths file ->
+  fixture -> CLI solve equals the API solve), symmetric-indefinite
+  rejection, `--add-shapes`, spin-local sector imports (L=2 requires
+  directions), n-alpha import with `--alpha-widths`; invalid
   family/kind/shape options rejected.
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and

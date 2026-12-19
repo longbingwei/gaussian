@@ -354,6 +354,16 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   path; `TestPpiH0`. R42 also fixed the tensor transition width convention
   (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
   tests; width discriminator added).
+- R51 (audit of R44-R50): R51a-1 fixture fidelity and BasisGen parity
+  (legacy n-alpha cluster construction and channels, corrected
+  `clusterPairSources`, faithful `svm` output metadata, 64-bit seeds);
+  R51a-2 shape interface (`basis import`, `--add-shapes`,
+  `svm --candidates [--native-stream]`) and build-time code provenance
+  (`--version`; `code_version`/`code_commit` in records, fixture comment,
+  checkpoints); R51b SVM/response semantics (checkpoint v2 validation and
+  history restore, Converged/Stagnated semantics, per-source response
+  criterion, incremental Cholesky, opt-in full comparison); R51c docs,
+  register and note. Remaining plan-sec.-10 gates are tracked in O24/O37.
 - P8c: production-basis hand-off: `TestProductionBasis` (34th default
   test, ~0.4 s) exercises native `compactBasis`/`trialShapes` reference
   SVM selection against fixed-basis solves at full and equal dimension for
@@ -428,7 +438,7 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   read with `readNNTable`, ordering defaults and validation),
   `OrderingSummary`/`orderingSummary` (record/CSV ordering fields),
   `PerturbativeRow`/`perturbativeCsvHeader`/`writePerturbativeLevels`
-  (25-column CSV with E0/E1/W2/direct/iterated/cumulative and radius
+  (27-column CSV with E0/E1/W2/direct/iterated/cumulative and radius
   corrections), CLI `--inventory` and job key `inventory` triggering the
   explicit-sector driver, `--pt-solver dense|cg`, `--pt-cg-tol`,
   `--pt-cg-max-iterations` (job keys `pt_solver`, `pt_cg_tol`,
@@ -787,8 +797,12 @@ ordering data model (O33):
   under the relative overlap cutoff (and the response budget is not an
   error-free extrapolation). The committed legacy reference rows remain
   fixture-replay control; generated fixtures carry `native-basisgen-v1` /
-  `native-svm-v1` provenance in fixture/run records. P8 is complete
-  through this hand-off; P9/P10 remain future phases.
+  `native-svm-v1` / `native-import-v1` provenance in fixture/run records
+  plus `basis_hash` and a version/commit comment. P8c closes the P8 split;
+  the remaining plan-sec.-10 gates (trapped-channel fixed-vs-SVM
+  comparison, seed repeats and observable tolerances, excited-state
+  objective, new response candidates with source assembly) are tracked in
+  O24/O37.
 - Module/where rows: `TestProductionBasis` (no new production API).
 
 ### Response-SVM driver integration (P8b-2)
@@ -803,8 +817,11 @@ ordering data model (O33):
   with the selected response, and writes the selected response dimension
   in the CSV/record. CSV header is now 27 columns:
   `...,prescription,four_nf,iteration,response_svm,response_svm_kets`.
-  Records add `response_svm=on|off`; selected runs also add
-  `response_svm_status=... response_svm_kets=... response_svm_candidates=...`.
+  Records add `response_svm=on|off`; selected runs also add per-trap
+  lists `response_svm_status=h0:status,...`,
+  `response_svm_kets=h0:n,...` and `response_svm_candidates=h0:m,...`;
+  a zero-ket selection with a nonzero source is an error. The selector
+  runs with `compareWithFull=false` (no hidden full solve).
 - CLI `gausscode svm` (P8a-2/3) remains the reference-state fixture path;
   response SVM is an option of the perturbative inventory run.
 - Tests: `TestCli` adds a perturbative SU4 run with `--response-svm`
@@ -816,31 +833,44 @@ ordering data model (O33):
 ### Response-state SVM (P8b-1)
 
 - `ResponseSvm.h/.cpp`: `ResponseSvmOptions` (max selected kets,
-  gain/pivot tolerances, reference-excited inclusion), `ResponseSvmResult`
-  (status, selected indices, response matrix, accepted/rejected counts,
-  initial/final/full E2Iter, selected gains),
+  gain/pivot tolerances, reference-excited inclusion, opt-in
+  `compareWithFull`), `ResponseSvmResult` (status, selected indices,
+  response matrix, distinct-candidate rejected count, initial/final/
+  full E2Iter, `minPivot`, selected gains),
   `responseCandidatesFromBlocks(system, includeReferenceSectorExcited)`
-  and `selectResponseSvm(system, options, candidates)`.
-- The candidate pool is the orthonormal retained response basis: the
-  reference-sector complement is built by projecting out `system.reference`
-  and Gram-Schmidt, and each L=2 retained block contributes its standard
-  retained coordinates. For selected candidates, `A = c^T (H0-E0) c` and
-  `s = c^T sum_a W1_a|0>`; the function evaluates
-  `F = -s^T A^{-1}s` with a dynamic Cholesky solver (no fixed-size buffer)
-  and scores each unselected candidate by the exact rank-one gain
-  `(u-b^T A^{-1}s)^2 / (a-b^T A^{-1}b)`. Every accepted gain is checked
-  against direct minimization (`F_new - F_old = -gain`); zero/near-zero
-  pivots are rejected. Candidates with no positive gain stop the run as
-  `Stagnated`; a max-ket cutoff is `BudgetExhausted`; exhausting all
-  candidates is `Converged`.
-- `TestResponseSvm` (33rd default test, ~0.9 s): build the triton
-  spin-local P6 tensor benchmark; 87 orthonormal response candidates
-  (reference-sector + L=2 blocks) with block-0 exclusion check; 5-ket
-  selection yields E2 -0.461647408 MeV matching `perturbSecondOrder` on
-  the selected response and `sum(gains) = -E2`; unconstrained selection
-  stops at 28 nonzero-gain kets and reproduces the full driver E2Iter
-  -1.132973563 MeV; full-space comparison equals the selected direct
-  solve.
+  and `selectResponseSvm(system, options, candidates)`
+  (CG_FewBody [eq:svm-response-gain]).
+- Candidate pool: the orthonormal retained response basis
+  ([eq:response-reduction]). Block 0 projects out `system.reference` with
+  two reorthogonalization passes and drops residual norms not above
+  `ptOptions.overlapTolerance`; L=2 blocks contribute standard retained
+  coordinates. Caller-supplied candidates are validated unit,
+  mutually orthogonal and orthogonal to the reference.
+- Scoring: `A = c^T (H0-E0) c`, `s_a = c . W1_a|0>`; the rank-one gain
+  `(u-b^T A^{-1}s)^2 / (a-b^T A^{-1}b)` is evaluated with an incremental
+  Cholesky factor `A_S = L L^T` (O(M k^2) per sweep). With several
+  sources the selection score is the sum of per-source gains, so every
+  component converges, not only a cancelling total; the selected-space
+  component sum is checked against direct minimization at every accept
+  (`F_new - F_old = -gain`). The final `finalE2Iter` is the combined
+  source functional `-s^T A^{-1}s` with cross terms. Pivots not above
+  `pivotTolerance` are skipped; `minPivot` reports the smallest accepted
+  Schur complement. `fullE2Iter` is computed only with
+  `compareWithFull=true` (off by default so the CLI pays no hidden full
+  solve).
+- Status: exhausting the finite pool to within `gainTolerance` (with at
+  least one ket selected) is `Converged`; no admissible candidate at the
+  first sweep is `Stagnated`; a `maxKets` cutoff is `BudgetExhausted`.
+  `rejected = M - accepted` counts distinct unselected candidates.
+- `TestResponseSvm` (33rd default test, ~0.4 s): triton spin-local P6
+  tensor benchmark; 87 orthonormal response candidates (reference-sector +
+  L=2 blocks) with all-pairs orthonormality, block-0 exclusion and
+  non-orthogonal-candidate rejection; 5-ket selection yields E2
+  -0.461647408 MeV matching `perturbSecondOrder` and `sum(gains) = -E2`;
+  unconstrained selection converges with 28 kets, `minPivot > 0`,
+  `Converged` status and reproduces the full driver E2Iter -1.132973563
+  MeV; two-source split (0.6 s + delta / 0.4 s - delta) agrees with the
+  full driver `sourceSplit` to 1.4e-16 relative.
 
 ### Spin-local/explicit SVM and trapped native families (P8a-3)
 
@@ -855,8 +885,10 @@ ordering data model (O33):
 - `BasisGen` trapped families:
   - `clusterBasis(alpha, hGrid, pc)`: A=5 block-diagonal
     `diag(B_alpha, h/K)` shapes with directions along x4;
-  - `clusterPairSources`: local width shift or separable spectator Schur
-    complement and shifted direction for one core-neutron pair;
+  - `clusterPairSources`: local width shift `(4/R^2) n n^T` or separable
+    spectator Schur complement `B' = S B S + phi n n^T - mixed mixed^T/
+    (n^T B n + phi)` with `mixed = S B n`, and shifted direction
+    `S d - (d.n) mixed/(n^T B n + phi)` (legacy/derivation-consistent);
   - `alphaSubset(pool, force, count, hSamples, tol, pc)`: deterministic
     greedy variational alpha selection over the h samples;
   - `clusterCore`: compact alpha pool (optionally appended trap widths)
@@ -864,16 +896,20 @@ ordering data model (O33):
   - `a6Basis(alphaCore, traps, relativeWidths, compactShapes, seed, force,
     pc)`: A=6 [42] trap oscillator seeds, alpha-core and two relative-width
     cluster products, four compact correlated families; SPD-checked.
-- CLI `basis` now accepts `n-alpha` and `a6` with `--alpha-shapes`,
+- CLI `basis` accepts `n-alpha` and `a6` with `--alpha-shapes`,
   `--core-shapes`, `--relative-widths`, positive `--traps`, and writes the
   `alpha_shapes`/`alpha_widths`/`alpha_directions` fixture block required
-  by the cluster solvers (A=5 uses the compact A=5 family; A=6 uses
-  `clusterCore` + `a6Basis`).
-- Tests: `TestBasisGen` cluster products/pair sources/alphaSubset/core/a6
-  counts+SPD and n-alpha/a6 CLI fixture checks; `TestSvm` spin-local
-  explicit-sector SVM matches `explicitSectorStates` and CLI spin-local
-  `svm` lowers the explicit energy, writes the sector/generator record
-  and `generator_family=trial`.
+  by the cluster solvers. n-alpha uses the legacy construction (cluster
+  products over the relative grid + pair-deformed sources + compact A=5
+  shapes; defaults alpha 16, core 6, relative 8; `--shapes` is the compact
+  count) and channel `both`; a6 uses `clusterCore` + `a6Basis` and channel
+  `0+ [42]`.
+- Tests: `TestBasisGen` pins cluster products, both pair-source branches
+  and the a6 deterministic shapes against legacy values, checks
+  alphaSubset/core/a6 counts+SPD, and solves generated n-alpha/a6 fixtures
+  through the CLI; `TestSvm` spin-local explicit-sector SVM matches
+  `explicitSectorStates` and CLI spin-local `svm` lowers the explicit
+  energy, writes the sector/generator record and `generator_family=trial`.
 
 ### Reference-state SVM (P8a-2)
 
@@ -891,27 +927,42 @@ ordering data model (O33):
   `[[I,v],[v^T,s]]` with `[[H_ret,w],[w^T,h_gg]]`; dependent candidates
   (residual <= tolerance) are rejected. Each winner is rechecked in the
   full accepted basis: a candidate is accepted only if the full energy
-  drops by `energyTolerance`; changes of the prior retained subspace under
-  the relative overlap cutoff are counted in `spanChanges` rather than
-  silently replacing a direction, and rejected candidates are rescored in
-  the same batch. Checkpoints record shapes, widths, directions, seed,
-  batch count, energy and counts; resume reproduces the uninterrupted run.
+  drops by `energyTolerance`; a relative overlap cutoff that rotates the
+  prior retained subspace is counted in `spanChanges` and the candidate is
+  accepted only on the rechecked full-space energy drop; other
+  below-tolerance candidates are rescored in the same batch while
+  dependent candidates are dropped once. `rejected` counts distinct
+  rejected candidates. Checkpoint v2 records the options hash (particles,
+  force, seed, trap, tolerances, constants, sector), code commit, shapes,
+  widths, directions, energy, batch count, accepted/rejected/span counts,
+  accepted labels and energies; resume validates the options hash and
+  recomputed energy, restores counters and history, handles an
+  already-complete budget and warns on commit drift, so a resumed run
+  matches the uninterrupted result fields. `retainedSpanContained` uses
+  matrix products O(n^2 r).
 - CLI `gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE
   [--shapes N] [--batch B] [--seed N] [--tolerance T] [--max-batches N]
-  [--checkpoint PATH] [--resume] [--record PATH]` generates native compact
-  candidate batches beyond the initial fixture, writes a schema-v4 fixture
-  with `generator=native-svm-v1` and accepted shapes, and optionally writes
-  a one-line `record: mode=svm ... status=... shapes=... rank=...
-  accepted=... rejected=... batches=... span_changes=... initial_energy=...
-  final_energy=...` record. Spin-local/explicit SVM and cluster candidates
-  land with P8a-3.
-- `TestSvm` (32nd default test, ~1.3 s including CLI): candidate rows vs
-  full union (0.0 diffs), A=3 full-pool SVM equals full `solveNucleus`
-  energy/rank, A=4 nested cutoff rejection gives Converged with 2 accepted
-  and own-basis energy match, partial-budget status, duplicate residual
-  rejection/stagnation batches, checkpoint/restart parity and repeat
-  determinism, SU(4) 3NF term SVM vs direct solve, CLI `basis`->`svm`
-  fixture/record/checkpoint smoke.
+  [--candidates FILE [--native-stream]] [--checkpoint PATH] [--resume]
+  [--record PATH]` generates native compact candidate batches beyond the
+  initial fixture, writes a schema-v4 fixture with
+  `generator=native-svm-v1`, the input's force/kernel_force/channel/terms/
+  floor/perm_weights, accepted shapes, a fresh `basis_hash` and a
+  version/commit comment; optional `--candidates FILE` (plain widths file
+  or fixture) screens a designed pool in batches and stops after it unless
+  `--native-stream` continues the family stream. The one-line
+  `record: mode=svm ... status=... shapes=... rank=... accepted=...
+  rejected=... batches=... span_changes=... initial_energy=...
+  final_energy=... candidate_pool=... native_stream=... code_version=...
+  code_commit=...` record is written on request.
+- `TestSvm`: candidate rows vs full union (0.0 diffs), A=3 full-pool SVM
+  equals full `solveNucleus` energy/rank, A=4 cutoff-span rejection gives
+  2 accepted, partial-budget status, duplicate residual rejection and
+  stagnation batches, checkpoint/restart parity (basis, counters, labels,
+  energies, status) and options-mismatch rejection, repeat determinism,
+  SU(4) 3NF term SVM vs direct solve, CLI fixture/record/checkpoint smoke,
+  term/channel/force preservation and re-solve to final_energy, seed-0
+  continuation, designed-candidate pools (accepted, duplicate rejected,
+  `--native-stream` continuation).
 
 ### Native basis generation (P8a-1)
 
@@ -927,25 +978,51 @@ ordering data model (O33):
   shapes); `trialShapes(A, force, count, seed, pc)` builds spin-local
   A=3,4 X/R families (reference, eight isotropic scales, 24 pair-deformed
   shapes, Halton low-discrepancy families) with exact requested count.
-  Generated widths are SPD-checked. Streams are native, not bit-identical
-  NumPy/SciPy copies; committed fixtures remain the reference-row control.
-- CLI `gausscode basis <deuteron|triton|alpha> --out FILE [--kind
-  separable|local|spin-local] [--family compact|trial] [--shapes N]
-  [--seed N] [--range FM] [--strength MEV] [--spin-strength MEV]
-  [--traps MW ...] [--levels N] [--overlap-tolerance T]` writes a
-  schema-v4 fixture with `generator=native-basisgen-v1`,
-  `generator_family`, `generator_seed` and `generator_requested`; the
-  normal solver commands consume it and copy those fields into the run
-  record. `--family trial` requires spin-local; spin-local requires the
-  trial family; A=5,6 cluster/native generation is covered in the P8a-3
-  section above.
-- `TestBasisGen` (31st default test, ~0.8 s): seedFrequency legacy
-  references (12 cases), compact family counts/SPD/determinism/nested
-  extension/A=5 36-shape extension, trial shape/SPD/determinism/seed
-  dependence, CLI generated fixture read/solve/record provenance, and
-  invalid option rejections.
-- Module map / where rows: `BasisGen.*`, `app/Gausscode.cpp`,
-  `Fixture.*`, `TestBasisGen`.
+  Generated widths are SPD-checked. A=2-4 prescribed compact shapes and
+  the 33 prescribed trial shapes match the legacy construction (to the
+  seed-frequency precision); the A=5 width-derivative offsets use the raw
+  Jacobi row (0.8x the legacy normalized offsets) and the A=5 sampled core
+  uses an elementwise spectator scaling (documented deviations). Streams
+  are native, not bit-identical NumPy/SciPy copies; committed fixtures
+  remain the reference-row control.
+- CLI `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE
+  [--kind separable|local|spin-local] [--family compact|trial]
+  [--shapes N] [--seed N] [--range FM] [--strength MEV]
+  [--spin-strength MEV] [--alpha-shapes N] [--core-shapes N]
+  [--relative-widths N] [--traps MW ...] [--levels N]
+  [--overlap-tolerance T] [--add-shapes FILE [--add-directions FILE]]`
+  writes a schema-v4 fixture with `generator=native-basisgen-v1`,
+  `generator_family`, 64-bit `generator_seed` (presence flag; seed 0
+  honoured), `generator_requested`, `basis_hash` and a version/commit
+  comment; the normal solver commands consume it and copy those fields
+  into the run record. `--family trial` requires spin-local; spin-local
+  requires the trial family; `--add-shapes` appends validated designed
+  widths to a generated family. Trapped generation is described in P8a-3.
+- Shape input and provenance (R51a-2): `gausscode basis import <system>
+  --out FILE --widths FILE [--directions FILE] [--alpha-widths FILE]
+  [--kind ...] [--sector ...] [--traps ...]` reads plain numeric widths
+  (one shape per line or flat), validates finiteness, symmetry and SPD
+  naming the shape index, and writes `generator=native-import-v1` with a
+  fresh legacy-convention `basis_hash` (SHA-256 of widths then directions
+  as little-endian f8). Units are fm^-2 for SU(4) paths and dimensionless
+  X/R for spin-local sectors; L>0 sectors need nonzero directions; n-alpha
+  and a6 take the alpha block via `--alpha-widths`.
+- Code provenance: `cmake/Version.cmake` stamps the CMake project version
+  and short git commit (`-dirty` when tracked files or the index differ,
+  `unknown` without git) into a generated header at build time;
+  `gausscode --version` prints it; run and SVM records end with
+  `code_version=... code_commit=...`; written fixtures carry a
+  `# gausscode <version> commit <commit>` comment; checkpoints carry a
+  `code_commit` line (resume warns on drift).
+- `TestBasisGen`: seedFrequency legacy references (12 cases), compact
+  family counts/SPD/determinism/nested extension/A=5 36-shape extension,
+  trial shape/SPD/determinism/seed dependence, legacy pins for cluster
+  products/both pair-source branches/a6 shapes, generated n-alpha/a6
+  fixtures solved through the CLI, CLI `basis`/`import`/`--add-shapes`/
+  sector/alpha-width checks, 64-bit and zero seeds, `--version`, fixture
+  version comment and `basis_hash`, invalid option rejections.
+- Module map / where rows: `BasisGen.*`, `Version.h/.cpp`, `Fixture.*`,
+  `app/Gausscode.cpp`, `TestBasisGen`.
 
 ### Perturbative CLI, CSV and run record (P6c-3)
 
@@ -1009,7 +1086,7 @@ ordering data model (O33):
   cleaned up): SU4-study inventory through a job file (`pt_solver=cg`,
   `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`) reproduces the triton
   pins (-5.137711/3.577105/-0.970023 MeV and radii) and alpha pins
-  (-16.611703/7.177907/-2.150025 MeV and radii) with all 25 columns and
+  (-16.611703/7.177907/-2.150025 MeV and radii) with all 27 columns and
   record ordering fields (including `ordering=`); explicit W2 placement
   of `c2s` gives
   `W1+W2`, `has_w2=true` and `e2 = e2_direct + e2_iter`; PPI-inspired
@@ -1118,9 +1195,13 @@ its two callers are `gausscode::runKernel` and the legacy Python
 Native basis construction lives in `BasisGen.h/.cpp` (P8a-1/P8a-3):
 `seedFrequency`, `compactBasis`, `trialShapes`, and trapped-channel
 families (`clusterBasis`, `clusterPairSources`, `alphaSubset`,
-`clusterCore`, `a6Basis`); `Svm.h/.cpp` adds `spatialCandidateRows` and
-the reference SVM. `gausscode basis` writes native fixtures with
-`native-basisgen-v1` provenance. The solver also replays fixture v3/v4
+`clusterCore`, `a6Basis`); `Svm.h/.cpp` adds `spatialCandidateRows`,
+the reference SVM and `Version.h/.cpp` the build-time code stamp.
+`gausscode basis` writes native fixtures with `native-basisgen-v1`
+provenance; `gausscode basis import` writes designed widths as
+`native-import-v1`; `svm` writes `native-svm-v1`; all carry a version/
+commit comment and `basis_hash`, readable through the same fixture
+schema. The solver also replays fixture v3/v4
 written by `legacy/scripts/export_basis.py` (header fields
 `system`, `A`, `channel`, `force`, `kernel_force`, `physconst`,
 `overlap_tolerance`, `diagonal_floor`, `traps`, `levels`, `shapes`,
@@ -1160,6 +1241,7 @@ legacy fixtures remain the reference-row control.
 | Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
 | Response-state SVM (P8b-1/P8b-2) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/Gausscode.cpp` (`--response-svm`) | `TestResponseSvm`, `TestCli` |
 | P8 production-basis hand-off (P8c) | `BasisGen.*`, `Svm.*`, `ResponseSvm.*`, `PerturbativeSector.*` | `TestProductionBasis` |
+| Shape import/export and code provenance (R51a-2) | `app/Gausscode.cpp` (`basis import`, `--add-shapes`, `svm --candidates`), `Fixture.*`, `Version.*`, `cmake/Version.cmake` | `TestBasisGen`, `TestSvm` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -1429,7 +1511,7 @@ reduction are described in `kernels.md`.
     replace its strength/spin by the separable H0 terms; SU4 runs require
     the fixture force to match `NNCommon`. `--pt-solver dense|cg`,
     `--pt-cg-tol`, `--pt-cg-max-iterations` select the reduced solver.
-    The 25-column perturbative CSV reports separate E0/E1/E2 direct/
+    The 27-column perturbative CSV reports separate E0/E1/E2 direct/
     iterated/cumulative energies and radius corrections; the run record
     adds `mode=perturbative`, `inventory_sha256`, the table manifest
     `inventory_tables`/`inventory_tables_sha256`, `prescription`,
@@ -1465,3 +1547,13 @@ reduction are described in `kernels.md`.
     publish fixed-vs-SVM and response-budget tables in `testing.md`; they
     are not fitted production tables and do not re-baseline `examples/`.
     The committed legacy reference rows remain fixture replay.
+19e. R51 (audit of R44-R50): designed shapes enter through the fixture
+    schema (`basis import`, `--add-shapes`, `svm --candidates`), not only
+    through generated families; n-alpha uses the full legacy cluster
+    construction; `svm` output preserves input force/channel/terms/floor;
+    code version and commit are stamped at build time into records,
+    fixtures, checkpoints and `--version`; checkpoint v2 validates options
+    and restores counters/history; response SVM status is `Converged` when
+    the finite pool is exhausted to tolerance, selection uses the sum of
+    per-source gains, and the full-driver comparison is opt-in. Remaining
+    P8 plan gates and low findings are tracked in O24/O37.

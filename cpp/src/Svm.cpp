@@ -1,5 +1,7 @@
 // P8a-2 reference-state SVM: SU(4) candidate rows from the existing spatial
-// kernel, exact extended generalized-eigenvalue scoring, nested acceptance,
+// kernel (CG_FewBody [eq:primitive]), exact extended generalized-eigenvalue
+// scoring (CG_FewBody [eq:ritz], [eq:svm-candidate]), full-objective
+// acceptance (span rotations under the relative cutoff are recorded),
 // deterministic tie-breaking and checkpoint/restart. The kernel currently
 // assembles the accepted+candidate union and extracts the new rows; the
 // public candidate-row API isolates this so a kernel row mode can replace
@@ -404,8 +406,9 @@ SpatialCandidateRows spatialCandidateRows(int particles, const Basis &accepted,
 }
 namespace {
 // Score one candidate against accepted map/hRet/energy using the extended
-// generalized eigenproblem; returns the energy-drop gain and the residual
-// norm squared (set to 0 when the candidate is treated as dependent).
+// generalized eigenproblem (CG_FewBody [eq:svm-candidate], [eq:ritz]);
+// returns the energy-drop gain and the residual norm squared (set to 0 when
+// the candidate is treated as dependent).
 void scoreCandidate(const MetricMap &map, const std::vector<double> &hRet,
                     int rank, double currentEnergy,
                     const std::vector<double> &nRow,

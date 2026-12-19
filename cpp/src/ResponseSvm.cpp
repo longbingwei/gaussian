@@ -1,7 +1,9 @@
-// P8b-1 response SVM: candidate extraction from retained blocks, exact
-// Hylleraas gain formula compared with direct minimization at every accept,
-// deterministic greedy selection (per-source gain criterion; the combined
-// Hylleraas functional is checked) and optional full-space comparison.
+// P8b-1 response SVM: candidate extraction from the retained response
+// blocks (CG_FewBody [eq:response-reduction]), exact rank-one Hylleraas
+// gain formula (CG_FewBody [eq:svm-response-gain], [eq:pt-hylleraas]; the
+// formula is compared with direct minimization at every accept), greedy
+// selection (per-source gain criterion; the combined-source functional is
+// checked) and optional full-space comparison.
 #include "gausscode/ResponseSvm.h"
 
 #include <algorithm>
@@ -148,6 +150,9 @@ selectResponseSvm(const PerturbativeSystem &system,
     for (int i = 0; i < dim; ++i)
       sVec[(size_t)i] += src.values[(size_t)i];
   }
+  // A = c^T (H0 - E0) c and s = c . sum_a W1_a|0> for orthonormal response
+  // candidates orthogonal to the reference (CG_FewBody [eq:svm-response-gain],
+  // [eq:response-solve]; E0 is the retained Rayleigh quotient).
   const std::vector<double> ref = system.reference;
   const double E0 = dotv(ref, matVec(system.space.h0, dim, ref));
   // The rank-one gain formula and A = c^T H0 c - E0 delta assume unit,
@@ -283,8 +288,9 @@ selectResponseSvm(const PerturbativeSystem &system,
   res.responseKets = res.accepted;
   res.minPivot = selected.empty() ? 0.0 : minPivot;
   // Total iterated second-order energy in the selected space: the combined
-  // source projection with cross terms, equal to the full driver value when
-  // the selected span captures the response solution.
+  // source projection with cross terms (CG_FewBody [eq:pt-hylleraas],
+  // [eq:response-solve]), equal to the full driver value when the selected
+  // span captures the response solution.
   double finalF = 0.0;
   if (!selected.empty()) {
     std::vector<double> st((size_t)selected.size());

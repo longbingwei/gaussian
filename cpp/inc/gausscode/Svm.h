@@ -11,9 +11,12 @@
 namespace gausscode {
 // P8a-2 reference-state stochastic variational selection. The selector
 // scores candidate SU(4) shapes by the exact extended generalized
-// eigenproblem in the retained orthonormal space, rejects dependent
-// candidates by residual norm, accepts only full-objective improvements
-// (nested retained spans), and records checkpoint/restart provenance.
+// eigenproblem in the retained orthonormal space (CG_FewBody
+// [eq:svm-candidate]), rejects dependent candidates by residual norm,
+// accepts only full-objective energy improvements (a relative-overlap
+// cutoff that rotates the retained span is counted in spanChanges), and
+// records checkpoint/restart provenance (v2: options hash, counters,
+// accepted history, code commit).
 enum class SvmStatus { Converged, Stagnated, BudgetExhausted };
 std::string svmStatusName(SvmStatus status);
 struct SvmOptions {
