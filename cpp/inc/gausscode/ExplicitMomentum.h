@@ -97,6 +97,19 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
     const NNTable &table, const std::vector<ExplicitPairTerm> &terms,
     int component = 0);
 
+// Stage C (O40): L=1 diagonal many-body matrix elements of table pair
+// blocks in the explicit linear global-vector primitive sectors (R64c
+// convention, orbitalL = 1). Basis widths are physical fm^-2 widths and
+// directions are the global vectors u of the linear primitives (normalized
+// primitive layout as buildExplicitSectorMatrices with orbitalL = 1).
+// Currently l = 0 S-wave pair terms (1S0, 3S1) are supported; l other
+// than 0 is rejected. The result is the symmetric pair-summed operator in
+// MeV; it is independent of the Cartesian component.
+std::vector<double> momentumExplicitLinearPairOperator(
+    int particles, const Basis &basis, const SpinIsospinSpace &space,
+    const NNTable &table, const std::vector<ExplicitPairTerm> &terms,
+    int component = 0);
+
 // P6d-3 (R61a): cross-channel diagonal D3D1 primitive matrix between
 // different quadratic-solid-harmonic components and cross spin-isospin
 // spaces. Rows = braSpace.dim * braBasis.shapes, cols = ketSpace.dim *

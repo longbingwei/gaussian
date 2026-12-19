@@ -192,7 +192,10 @@ CTest targets:
   highest-weight ones to 3e-15; R64a adds pair spin-transition projector
   sum identities (s=0/1, t=0/1, cross-space); R64c adds L=1 linear
   primitive moment identity checks (TestOrbital) and ExplicitSpin L=1
-  direction-scaling invariance (TestExplicitSector).
+  direction-scaling invariance (TestExplicitSector); R64d adds the A=2
+  3P0 linear-linear calibration, A=3 L=1 table-H0 symmetry/component/
+  direction checks, a direct double-sphere A=3 S-wave quadrature check and
+  TestPerturbativeLevels L=1 table-H0 retained parity.
 - `TestExplicitTensor` — P5-3b L=0<->L=2 spin rank-2 tensor / S-D
   transitions ([eq:tensor-transition], [eq:tensor-source]): validation,
   zero kernels, and rejection of mismatched term block grids, changed

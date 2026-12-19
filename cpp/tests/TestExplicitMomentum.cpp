@@ -643,6 +643,181 @@ directD3D1A3Quadrature(const Basis &basis, const SpinIsospinSpace &space,
   return out;
 }
 
+// Independent one-shape A=3 direct double-sphere reference for the
+// linear-primitive diagonal S-wave pair operator. The pair-frame source
+// polynomial is built from the inverse-width blocks and integrated over the
+// two pair-direction spheres without the Gaunt/Bessel reduction.
+std::vector<double> directLinearS0A3Quadrature(const Basis &basis,
+                                               const SpinIsospinSpace &space,
+                                               const NNTable &table,
+                                               const std::vector<double> &block,
+                                               int nCos, int nPhi) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const int A = 3, d = 2, dim = space.dim, np = table.size();
+  const double *B = &basis.widths[0];
+  const double *u = &basis.directions[0];
+  const double detB = B[0] * B[3] - B[1] * B[2];
+  const double invB[4] = {B[3] / detB, -B[1] / detB, -B[2] / detB, B[0] / detB};
+  const double qshape = 0.5 * (u[0] * invB[0] * u[0] + u[0] * invB[1] * u[1] +
+                               u[1] * invB[2] * u[0] + u[1] * invB[3] * u[1]);
+  const double shapeScale = std::sqrt(4.0 * kPi / 3.0) / std::sqrt(qshape);
+  const double overall = 3.0 / (2.0 * kPi);
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const auto &jac = geo.jacobiT();
+  const int npair = geo.nPairs();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+
+  std::vector<double> x, wx;
+  gaussLegendreNodes(nCos, x, wx);
+  std::vector<QuadNode> nodes;
+  nodes.reserve((size_t)(nCos * nPhi));
+  for (int ix = 0; ix < nCos; ++ix) {
+    const double s =
+        std::sqrt(std::max(0.0, 1.0 - x[(size_t)ix] * x[(size_t)ix]));
+    for (int ip = 0; ip < nPhi; ++ip) {
+      const double phi = 2.0 * kPi * ip / nPhi;
+      QuadNode nd;
+      nd.n[0] = s * std::cos(phi);
+      nd.n[1] = s * std::sin(phi);
+      nd.n[2] = x[(size_t)ix];
+      nd.w = wx[(size_t)ix] * (2.0 * kPi / nPhi);
+      nodes.push_back(nd);
+    }
+  }
+  const int nN = (int)nodes.size();
+  std::vector<double> ndot((size_t)nN * nN);
+  for (int in = 0; in < nN; ++in)
+    for (int jn = 0; jn < nN; ++jn)
+      ndot[(size_t)in * nN + jn] =
+          nodes[(size_t)in].n[0] * nodes[(size_t)jn].n[0] +
+          nodes[(size_t)in].n[1] * nodes[(size_t)jn].n[1] +
+          nodes[(size_t)in].n[2] * nodes[(size_t)jn].n[2];
+
+  auto multiplyMat = [&](const std::vector<double> &X,
+                         const std::vector<double> &Y) {
+    std::vector<double> r((size_t)dim * dim, 0.0);
+    for (int a = 0; a < dim; ++a)
+      for (int b = 0; b < dim; ++b) {
+        double s = 0.0;
+        for (int c = 0; c < dim; ++c)
+          s += X[(size_t)a * dim + c] * Y[(size_t)c * dim + b];
+        r[(size_t)a * dim + b] = s;
+      }
+    return r;
+  };
+  auto frameBlocks = [&](const double inv[4], const double *F, double &a,
+                         double &b, double &C) {
+    double Q[4] = {};
+    for (int r = 0; r < 2; ++r)
+      for (int c = 0; c < 2; ++c)
+        for (int p = 0; p < 2; ++p)
+          for (int q = 0; q < 2; ++q)
+            Q[r * 2 + c] += F[r * 2 + p] * inv[p * 2 + q] * F[c * 2 + q];
+    a = Q[3];
+    b = Q[1];
+    C = Q[0];
+  };
+  auto frameW = [&](const double inv[4], const double *dir, const double *F,
+                    double *w) {
+    double invu[2] = {};
+    for (int r = 0; r < 2; ++r)
+      for (int c = 0; c < 2; ++c)
+        invu[r] += inv[r * 2 + c] * dir[c];
+    for (int r = 0; r < 2; ++r)
+      w[r] = F[r * 2] * invu[0] + F[r * 2 + 1] * invu[1];
+  };
+
+  std::vector<double> out((size_t)dim * dim, 0.0);
+  for (int q = 0; q < nperm; ++q) {
+    double O[4] = {};
+    for (int a = 0; a < 2; ++a)
+      for (int b = 0; b < 2; ++b) {
+        double s = 0.0;
+        for (int t = 0; t < A; ++t)
+          s += jac[(size_t)sw.labels[q][(size_t)t] * d + a] *
+               jac[(size_t)t * d + b];
+        O[a * 2 + b] = s;
+      }
+    double Brot[4] = {}, OB[4] = {};
+    for (int a = 0; a < 2; ++a)
+      for (int b = 0; b < 2; ++b)
+        for (int c = 0; c < 2; ++c)
+          OB[a * 2 + b] += O[a * 2 + c] * B[c * 2 + b];
+    for (int a = 0; a < 2; ++a)
+      for (int b = 0; b < 2; ++b)
+        for (int c = 0; c < 2; ++c)
+          Brot[a * 2 + b] += OB[a * 2 + c] * O[b * 2 + c];
+    const double detK = Brot[0] * Brot[3] - Brot[1] * Brot[2];
+    const double invK[4] = {Brot[3] / detK, -Brot[1] / detK, -Brot[2] / detK,
+                            Brot[0] / detK};
+    double urot[2] = {};
+    for (int a = 0; a < 2; ++a)
+      for (int b = 0; b < 2; ++b)
+        urot[a] += O[a * 2 + b] * u[b];
+    const std::vector<double> permMat =
+        space.permutationMatrix(sw.labels[q], true);
+    for (int k = 0; k < npair; ++k) {
+      const double *F = &frames[(size_t)k * d * d];
+      double ai = 0.0, aj = 0.0, bi = 0.0, bj = 0.0, Ci = 0.0, Cj = 0.0;
+      frameBlocks(invB, F, ai, bi, Ci);
+      frameBlocks(invK, F, aj, bj, Cj);
+      (void)ai;
+      (void)aj;
+      const double Nm = Ci + Cj;
+      const double xi = bi / Nm, xj = bj / Nm;
+      double wi[2] = {}, wj[2] = {};
+      frameW(invB, u, F, wi);
+      frameW(invK, urot, F, wj);
+      const double ownI = wi[1] - wi[0] * xi;
+      const double otherI = -wi[0] * xj;
+      const double ownJ = wj[1] - wj[0] * xj;
+      const double otherJ = -wj[0] * xi;
+      const double coeffPP = ownI * otherJ;
+      const double coeffCross = ownI * ownJ + otherI * otherJ;
+      const double coeffQQ = otherI * ownJ;
+      const double contraction = wi[0] * wj[0] / Nm;
+      const SpectralKernel sk = pairSpectralKernel(B, Brot, 2, F, true);
+      double spatial = 0.0;
+      for (int a = 0; a < np; ++a) {
+        const double pp = table.p[(size_t)a];
+        const double wda = table.w[(size_t)a] * pp * pp;
+        for (int b = 0; b < np; ++b) {
+          const double p = table.p[(size_t)b];
+          const double wdb = table.w[(size_t)b] * p * p;
+          const double xval = sk.c * pp * p;
+          double ang = 0.0;
+          for (int in = 0; in < nN; ++in) {
+            const QuadNode &nb = nodes[(size_t)in];
+            for (int jn = 0; jn < nN; ++jn) {
+              const QuadNode &nk = nodes[(size_t)jn];
+              const double npx = nb.n[0], nx = nk.n[0];
+              const double S = coeffPP * pp * pp * npx * npx +
+                               coeffCross * pp * p * npx * nx +
+                               coeffQQ * p * p * nx * nx + contraction;
+              const double ex =
+                  xval == 0.0 ? 1.0
+                              : std::exp(xval * ndot[(size_t)in * nN + jn]);
+              ang += nb.w * nk.w * ex * S;
+            }
+          }
+          spatial += wda * wdb * block[(size_t)a * np + b] * sk.norm *
+                     std::exp(-sk.a * pp * pp - sk.b * p * p) *
+                     (ang / (4.0 * kPi));
+        }
+      }
+      spatial *= shapeScale * shapeScale * overall;
+      const std::vector<double> pairProj = space.pairProjector(k, 0, 1);
+      const std::vector<double> blocks = multiplyMat(pairProj, permMat);
+      const double coeff = sw.weights[(size_t)q] * spatial;
+      for (int z = 0; z < dim * dim; ++z)
+        out[(size_t)z] += coeff * blocks[(size_t)z];
+    }
+  }
+  return out;
+}
+
 } // namespace
 
 int main() {
@@ -832,6 +1007,159 @@ int main() {
                 got[0], want, got[0] / want, radial, cg);
     CHECK(got.size() == 1);
     CHECK_CLOSE(got[0], want, 1e-11 * std::max(1.0, std::fabs(want)));
+    // L=1 linear-linear 3P0 control calibration.
+    table.p30.assign((size_t)np * np, 0.0);
+    for (int a = 0; a < np; ++a)
+      for (int b = 0; b < np; ++b) {
+        const double pp = gSmall.p[a], p = gSmall.p[b];
+        table.p30[(size_t)a * np + b] =
+            -1.7 * std::exp(-0.23 * (pp * pp + p * p)) * (1.0 - 0.08 * pp * p);
+      }
+    Basis lin = bra;
+    lin.widths = {Bi};
+    lin.directions = {1.0};
+    Basis linK = lin;
+    linK.widths = {Bj};
+    linK.directions = {1.0};
+    const SpinIsospinSpace spP = spinIsospinSpace(2, 2, 2, 2, 2);
+    ExplicitTensorTerm tP{&table.p30, 1, 1, 1, 0, 1, 1.0, &table};
+    const PairOrbitalOperators refP =
+        pairOrbitalOperators({{Bi, 1}, {Bj, 1}}, table, 2, 0, 2);
+    const double radialP = refP.potential[(size_t)0 * 2 + 1];
+    // The Cartesian x component is (Y_{1,-1}-Y_{1,1})/sqrt(2); for 3P0
+    // and fixed m_s=+1 only the m_l=-1 channel contributes, giving
+    // |CG(1,-1;1,+1|0,0)|^2 / 2 = 1/6 of the radial block.
+    const double cgP30 = clebschGordan(2, 2, -2, 2, 0, 0);
+    const double wantLin = 0.5 * cgP30 * cgP30 * radialP;
+    const std::vector<double> gotLin = explicitPairWavePrimitiveLinearLinear(
+        2, lin, spP, linK, spP, table, {tP}, 0);
+    const std::vector<double> gotLinY = explicitPairWavePrimitiveLinearLinear(
+        2, lin, spP, linK, spP, table, {tP}, 1);
+    const std::vector<double> gotLinZ = explicitPairWavePrimitiveLinearLinear(
+        2, lin, spP, linK, spP, table, {tP}, 2);
+    std::printf("  Stage C L=1 3P0 calibration: got %.12g want %.12g\n",
+                gotLin[0], wantLin);
+    CHECK_CLOSE(gotLin[0], wantLin, 1e-11 * std::max(1.0, std::fabs(wantLin)));
+    CHECK_CLOSE(gotLinY[0], wantLin, 1e-11 * std::max(1.0, std::fabs(wantLin)));
+    CHECK_CLOSE(gotLinZ[0], 0.0, 1e-12 * std::max(1.0, std::fabs(radialP)));
+    // The S-wave pair block has no l=1 component for A=2.
+    const SpinIsospinSpace spS0 = spinIsospinSpace(2, 0, 0);
+    ExplicitTensorTerm tS0{&table.s1s0, 0, 0, 0, 0, 1, 1.0, &table};
+    const std::vector<double> zeroLin = explicitPairWavePrimitiveLinearLinear(
+        2, lin, spS0, linK, spS0, table, {tS0}, 0);
+    CHECK(zeroLin.size() == 1);
+    CHECK(maxAbs(zeroLin) < 1e-14);
+  }
+
+  // 2c. Stage C L=1 diagonal table H0 operator: zero for A=2 (pure pair
+  //     p-wave has no S-wave component), symmetric and component/direction
+  //     invariant for A=3, and linear in the weighted table blocks.
+  {
+    const NNTable base = manufacturedTable(gSmall, -4.0, -2.5);
+    NNTable table = base;
+    const int np = (int)gSmall.p.size();
+    table.p30.assign((size_t)np * np, 0.0);
+    Basis lin2;
+    lin2.particles = 2;
+    lin2.dim = 1;
+    lin2.shapes = 1;
+    lin2.widths = {0.7};
+    lin2.directions = {1.0};
+    const SpinIsospinSpace sp20 = spinIsospinSpace(2, 0, 0);
+    const std::vector<double> z2 = momentumExplicitLinearPairOperator(
+        2, lin2, sp20, table, {{&table.s1s0, 0, 0, 1, 1.0, &table}});
+    CHECK(z2.size() == 1);
+    CHECK(maxAbs(z2) < 1e-14);
+
+    Basis lin3 =
+        makeBasis(3, {{1.1, 0.35, 0.35, 0.85}, {0.9, -0.2, -0.2, 1.2}}, 2);
+    lin3.directions = {0.8, -0.3, -0.4, 0.6};
+    const SpinIsospinSpace sp3 = spinIsospinSpace(3, 1, 1);
+    const std::vector<ExplicitPairTerm> terms = {
+        {&table.s1s0, 0, 0, 1, 1.0, &table},
+        {&table.s3s1, 0, 1, 0, 1.0, &table}};
+    const std::vector<double> op0 =
+        momentumExplicitLinearPairOperator(3, lin3, sp3, table, terms, 0);
+    const int N = sp3.dim * lin3.shapes;
+    CHECK((int)op0.size() == N * N);
+    double asym = 0.0;
+    for (int r = 0; r < N; ++r)
+      for (int c = 0; c < N; ++c)
+        asym = std::max(
+            asym, std::fabs(op0[(size_t)r * N + c] - op0[(size_t)c * N + r]));
+    CHECK(asym <= 1e-11 * std::max(maxAbs(op0), 1e-30));
+    double scale = maxAbs(op0);
+    CHECK(scale > 1e-8);
+    for (int comp = 1; comp < 3; ++comp) {
+      const std::vector<double> opc =
+          momentumExplicitLinearPairOperator(3, lin3, sp3, table, terms, comp);
+      CHECK(relDiff(op0, opc) < 1e-11);
+    }
+    Basis lin3s = lin3;
+    for (double &u : lin3s.directions)
+      u *= -2.7;
+    const std::vector<double> ops =
+        momentumExplicitLinearPairOperator(3, lin3s, sp3, table, terms, 0);
+    CHECK(relDiff(op0, ops) < 1e-11);
+    const std::vector<double> opBoth = momentumExplicitLinearPairOperator(
+        3, lin3, sp3, table,
+        {{&table.s1s0, 0, 0, 1, 0.5, &table},
+         {&table.s3s1, 0, 1, 0, 0.25, &table}});
+    const std::vector<double> opSplit = momentumExplicitLinearPairOperator(
+        3, lin3, sp3, table, {{&table.s1s0, 0, 0, 1, 0.5, &table}});
+    const std::vector<double> opS3 = momentumExplicitLinearPairOperator(
+        3, lin3, sp3, table, {{&table.s3s1, 0, 1, 0, 0.25, &table}});
+    double addErr = 0.0, addScale = 0.0;
+    for (size_t z = 0; z < opBoth.size(); ++z) {
+      addScale = std::max(addScale, std::fabs(opSplit[z] + opS3[z]));
+      addErr = std::max(addErr, std::fabs(opBoth[z] - (opSplit[z] + opS3[z])));
+    }
+    CHECK(addErr <= 1e-11 * std::max(1.0, addScale));
+    bool threw = false;
+    try {
+      (void)momentumExplicitLinearPairOperator(
+          3, lin3, sp3, table, {{&table.p30, 1, 1, 1, 1.0, &table}});
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    std::printf("  Stage C L=1 diagonal H0: scale %.6g asym rel %.2e dir "
+                "rel %.2e\n",
+                scale, asym / std::max(scale, 1e-30), relDiff(op0, ops));
+  }
+
+  // 2d. Independent direct double-sphere reference for the A=3 linear
+  //     S-wave pair operator with anisotropic widths (exercises the
+  //     spectator contraction term).
+  {
+    NNTable qt;
+    qt.p = {0.30, 0.60, 0.90};
+    qt.w = {0.30, 0.25, 0.20};
+    const int qnp = (int)qt.p.size();
+    qt.s1s0.assign((size_t)qnp * qnp, 0.0);
+    for (int a = 0; a < qnp; ++a)
+      for (int b = 0; b < qnp; ++b) {
+        const double pp = qt.p[a], p = qt.p[b];
+        qt.s1s0[(size_t)a * qnp + b] =
+            -2.1 * std::exp(-0.27 * (pp * pp + p * p)) * (1.0 + 0.15 * pp * p);
+      }
+    Basis b;
+    b.particles = 3;
+    b.dim = 2;
+    b.shapes = 1;
+    b.widths = {1.15, 0.32, 0.32, 0.86};
+    b.directions = {0.9, 0.4};
+    const SpinIsospinSpace sp = spinIsospinSpace(3, 1, 1);
+    const std::vector<double> op = momentumExplicitLinearPairOperator(
+        3, b, sp, qt, {{&qt.s1s0, 0, 0, 1, 1.0, &qt}});
+    const std::vector<double> ref =
+        directLinearS0A3Quadrature(b, sp, qt, qt.s1s0, 12, 24);
+    const double err = relDiff(op, ref);
+    std::printf("  A=3 linear S-wave direct quadrature: rel %.3e (scale "
+                "%.3e)\n",
+                err, std::max(maxAbs(op), maxAbs(ref)));
+    CHECK(maxAbs(ref) > 1e-8);
+    CHECK(err < 1e-8);
   }
 
   // 3. Singlet pair weights and the equal-strength SU(4) reduction:

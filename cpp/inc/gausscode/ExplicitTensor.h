@@ -117,6 +117,18 @@ std::vector<double> explicitPairWavePrimitiveQuadratic(
     const NNTable &table, const std::vector<ExplicitTensorTerm> &terms,
     int component);
 
+// Stage C (O40) general pair partial-wave transition between two L=1
+// linear global-vector bases, for one real Cartesian component 0..2.
+// Rows = braSpace.dim * braBasis.shapes, cols = ketSpace.dim *
+// ketBasis.shapes, layout dim*shape + internal. Both bases require
+// directions; the same pair-channel CG/spin-transition convention as
+// explicitPairWavePrimitiveQuadratic applies.
+std::vector<double> explicitPairWavePrimitiveLinearLinear(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    const Basis &ketBasis, const SpinIsospinSpace &ketSpace,
+    const NNTable &table, const std::vector<ExplicitTensorTerm> &terms,
+    int component);
+
 } // namespace gausscode
 
 #endif

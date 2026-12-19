@@ -98,10 +98,8 @@ std::vector<double> explicitSectorHamiltonian(
 //   K/range^2 * T/K + V_c central + V_sigma spin
 //   + h0^2/(2K) * range^2 * rho^2;
 // a zero-strength force with range 1 fm gives the trapped kinetic H0 with
-// the basis widths as physical fm^-2 widths. orbitalL = 0, 1 or 2 (the
-// table H0 branch currently supports L=0 and L=2; L=1 table kernels are
-// pending); the matrices, map and retained basis are independent of M_S
-// and M_T.
+// the basis widths as physical fm^-2 widths. orbitalL = 0, 1 or 2; the
+// matrices, map and retained basis are independent of M_S and M_T.
 struct ExplicitSectorStates {
   MetricMap map;
   int rank{0};

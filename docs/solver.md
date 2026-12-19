@@ -1442,8 +1442,15 @@ ordering data model (O33):
   `Orbital.h/.cpp` linear overlap/kinetic/rho/line-rho moments with the
   3/(4pi) harmonic normalization and `ExplicitSpin` orbitalL=1 coordinate
   matrices (`l1ShapeNormalization`, direction scaling cancels in the
-  normalized matrices); table H0 for L=1 is explicitly deferred to the
-  pending `momentumExplicitLinearPairOperator`.
+  normalized matrices).
+- R64d completes the L=1 diagonal sector path: `ExplicitTensor.cpp` adds
+  `explicitPairWavePrimitiveLinearLinear` for general pair partial-wave
+  blocks between linear primitives (A=2 3P0 calibration to 1/6 of the
+  coupled radial block and a direct A=3 sphere quadrature check of the
+  S-wave spectator contraction), and `ExplicitMomentum.cpp` adds
+  `momentumExplicitLinearPairOperator` for LO S-wave l=0 table blocks.
+  `explicitSectorStates(..., orbitalL=1)` now consumes the LO table H0,
+  matching T + the linear pair operator in the retained coordinates.
 - `ExplicitTensor.cpp` adds `explicitPairWavePrimitiveQuadratic`, a general
   scalar L=0 -> quadratic L=2 pair partial-wave transition for arbitrary
   `(lp,l,s,j,t)` blocks using the pair-frame quadratic source polynomial,

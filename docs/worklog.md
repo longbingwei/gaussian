@@ -1,3 +1,32 @@
+# 2026-12-20: R64d Stage C L=1 kernels and table H0
+
+- `ExplicitTensor.h/.cpp`: added `explicitPairWavePrimitiveLinearLinear`
+  for general pair partial-wave blocks between two L=1 linear
+  global-vector bases, using the pair-frame linear source polynomial
+  (own/other/mixed/spectator-contraction coefficients), the existing
+  Gaunt/modified-Bessel cache and the general spin-isospin transition
+  blocks. Calibrated A=2 3P0 against `pairOrbitalOperators` (1/6 radial
+  angular factor from the Cartesian component and CG coupling; component
+  x/y equal, z zero).
+- `ExplicitMomentum.h/.cpp`: added `momentumExplicitLinearPairOperator`
+  for LO S-wave (l=0) table blocks on L=1 primitives, reusing the
+  linear-linear kernel with the l=0 spin projectors and symmetrizing;
+  wired `explicitSectorStates(..., orbitalL=1)` to consume the LO table
+  H0 instead of rejecting it.
+- Tests: `TestExplicitMomentum` adds the L=1 3P0 calibration and A=2
+  S-wave zero check, A=3 symmetry/component/direction/additivity checks,
+  and an independent direct double-sphere quadrature check of the A=3
+  S-wave pair operator with anisotropic widths (rel 9.4e-15);
+  `TestPerturbativeLevels` T2b checks L=1 table-H0 retained parity.
+- Docs: solver.md/testing.md/open-items.md updated; O40 remains active
+  for P-wave Stage A wiring, F/G/scalar/generic blocks, Stage B, fixture
+  v6/response SVM and note requirements.
+- Gates: default CTest 34/34 (123.1 s), heavy 4/4 (153.4 s), legacy
+  23/23 (37.1 s), `check_examples.py` OK (87.9 s), GCC 15.2.0
+  OpenMP-off build and TestOrbital/TestExplicitSector/TestSpinTensor/
+  TestExplicitMomentum/TestPerturbativeLevels pass, clang-format dry-run
+  and `git diff --check` clean; no note/label changes.
+
 # 2026-12-19: R64c Stage C L=1 linear primitive foundation
 
 - `Orbital.h/.cpp`: added `linearOverlap`, `linearKinetic`, `linearRho`

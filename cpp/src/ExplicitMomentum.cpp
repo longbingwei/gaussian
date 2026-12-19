@@ -4,6 +4,8 @@
 // (CG_FewBody [eq:sector-momentum], [eq:singlet-pair-weights]).
 #include "gausscode/ExplicitMomentum.h"
 
+#include "gausscode/ExplicitTensor.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -251,6 +253,53 @@ std::vector<double> momentumExplicitPairOperator(
       const double s = 0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
       out[(size_t)r * N + c] = s;
       out[(size_t)c * N + r] = s;
+    }
+  return out;
+}
+
+std::vector<double> momentumExplicitLinearPairOperator(
+    int particles, const Basis &basis, const SpinIsospinSpace &space,
+    const NNTable &table, const std::vector<ExplicitPairTerm> &terms,
+    int component) {
+  const int A = particles, d = A - 1, n = basis.shapes;
+  if (component < 0 || component > 2)
+    throw std::invalid_argument(
+        "momentumExplicitLinearPairOperator: component must be 0..2");
+  if (A < 2 || A > 4)
+    throw std::invalid_argument(
+        "momentumExplicitLinearPairOperator supports A=2,3,4");
+  if (basis.particles != A || basis.dim != d)
+    throw std::invalid_argument(
+        "momentumExplicitLinearPairOperator: basis dimensions do not match");
+  if (space.particles != A)
+    throw std::invalid_argument(
+        "momentumExplicitLinearPairOperator: sector particles do not match");
+  if (n < 1 || (int)basis.widths.size() != n * d * d ||
+      (int)basis.directions.size() != n * d)
+    throw std::invalid_argument(
+        "momentumExplicitLinearPairOperator: L=1 basis requires widths and "
+        "directions matching shapes");
+  if (terms.empty())
+    return std::vector<double>((size_t)(space.dim * n) * (space.dim * n), 0.0);
+  std::vector<ExplicitTensorTerm> tensorTerms;
+  tensorTerms.reserve(terms.size());
+  for (const ExplicitPairTerm &term : terms) {
+    if (term.l != 0)
+      throw std::invalid_argument(
+          "momentumExplicitLinearPairOperator: only l = 0 (S-wave) table "
+          "blocks are supported");
+    tensorTerms.push_back(
+        {term.block, 0, 0, term.s, term.s, term.t, term.strength, term.table});
+  }
+  std::vector<double> out = explicitPairWavePrimitiveLinearLinear(
+      A, basis, space, basis, space, table, tensorTerms, component);
+  const int N = space.dim * n;
+  for (int r = 0; r < N; ++r)
+    for (int c = r + 1; c < N; ++c) {
+      const double sym =
+          0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
+      out[(size_t)r * N + c] = sym;
+      out[(size_t)c * N + r] = sym;
     }
   return out;
 }

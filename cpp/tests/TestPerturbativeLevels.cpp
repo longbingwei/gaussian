@@ -152,6 +152,7 @@ int main() {
                                                {0.7, -0.25, -0.25, 1.3}};
   const Basis tri0 = makeBasis(3, W3, {0, 0, 0, 0});
   const Basis tri2 = makeBasis(3, W3, {1.0, 0.0, 0.6, 0.8});
+  const Basis tri1 = makeBasis(3, W3, {0.8, -0.3, 0.4, 0.5});
   const std::vector<std::vector<double>> W4 = {
       {0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8},
       {0.6, -0.15, 0.05, -0.15, 1.3, 0.1, 0.05, 0.1, 1.0}};
@@ -811,6 +812,40 @@ int main() {
       }
       CHECK(maxDiff <= 1e-9 * std::max(1.0, maxScale));
       std::printf("  table H0 L=2 diagonal parity: max H0 diff %.2e\n",
+                  maxDiff);
+    }
+
+    // T2b: L=1 diagonal parity: explicitSectorStates(orbitalL=1) with
+    // tables equals T + the linear l=0 pair operator in the retained
+    // coordinates.
+    {
+      const TablePotentialSet loOnly = makeTablePotentialSet(
+          TablePieces::Incremental, loP, nullptr, nullptr);
+      const ExplicitSectorStates l1 =
+          explicitSectorStates(3, tri1, f0, loOnly, 1, 1, 0.0, tol, pc, 1);
+      const ExplicitSectorMatrices m =
+          buildExplicitSectorMatrices(3, tri1, 1, 1, 1);
+      Basis phys = tri1;
+      for (double &v : phys.widths)
+        v /= (R * R);
+      std::vector<ExplicitPairTerm> terms = {{&loT.s1s0, 0, 0, 1, 1.0, &loT},
+                                             {&loT.s3s1, 0, 1, 0, 1.0, &loT}};
+      const std::vector<double> v = momentumExplicitLinearPairOperator(
+          3, phys, spinIsospinSpace(3, 1, 1), loT, terms);
+      std::vector<double> h = m.kinetic;
+      for (double &x : h)
+        x *= pc.K() / (R * R);
+      for (size_t k = 0; k < h.size(); ++k)
+        h[k] += v[k];
+      const CanonicalResult can = canonicalize(m.overlap, {h}, tol, 0.0);
+      CHECK((int)l1.h0.size() == can.map.rank * can.map.rank);
+      double maxDiff = 0.0, maxScale = 0.0;
+      for (size_t k = 0; k < l1.h0.size() && k < can.operators[0].size(); ++k) {
+        maxDiff = std::max(maxDiff, std::fabs(l1.h0[k] - can.operators[0][k]));
+        maxScale = std::max(maxScale, std::fabs(l1.h0[k]));
+      }
+      CHECK(maxDiff <= 1e-9 * std::max(1.0, maxScale));
+      std::printf("  table H0 L=1 diagonal parity: max H0 diff %.2e\n",
                   maxDiff);
     }
 

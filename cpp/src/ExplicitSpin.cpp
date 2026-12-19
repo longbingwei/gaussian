@@ -1106,9 +1106,6 @@ ExplicitSectorStates explicitSectorStatesImpl(
   ExplicitSpinPrimitive prim = buildExplicitSpinPrimitive(
       particles, basis, force, separable, twoS, twoT, h0Mev, pc, orbitalL);
   if (tables != nullptr) {
-    if (orbitalL == 1)
-      throw std::invalid_argument(
-          "explicitSectorStates: L=1 table H0 kernel is not implemented yet");
     // P6d-2: table-driven H0 adds the LO S-wave pair operator in MeV on the
     // physical widths B/R^2 (the spin-local matrices prim.h use the same
     // normalized-primitive layout and the X/R kinetic scaling).
@@ -1136,11 +1133,14 @@ ExplicitSectorStates explicitSectorStatesImpl(
     if (terms.empty())
       throw std::invalid_argument(
           "explicitSectorStates: LO table has no 1S0 or 3S1 block");
-    const std::vector<double> v =
-        orbitalL == 0
-            ? momentumExplicitPairOperator(particles, phys, space, lo, terms)
-            : momentumExplicitQuadraticPairOperator(particles, phys, space, lo,
-                                                    terms);
+    std::vector<double> v;
+    if (orbitalL == 0)
+      v = momentumExplicitPairOperator(particles, phys, space, lo, terms);
+    else if (orbitalL == 1)
+      v = momentumExplicitLinearPairOperator(particles, phys, space, lo, terms);
+    else
+      v = momentumExplicitQuadraticPairOperator(particles, phys, space, lo,
+                                                terms);
     if (v.size() != prim.h.size())
       throw std::logic_error(
           "explicitSectorStates: table operator size mismatch");
