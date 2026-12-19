@@ -466,7 +466,9 @@ CTest targets:
   `--l2-widths/--l2-directions`, `l2Basis` parsing and SPD/direction
   checks, `fixtureBasisHash(basis, l2)` coverage, missing-direction and
   v4-with-l2-key rejections; R62b adds tampered `basis_hash` rejection on
-  fixture read.
+  fixture read; R65 adds schema-v6 L=1 import with
+  `--l1-widths/--l1-directions`, v5-with-l1-key rejection and combined
+  L=2+L=1 hash checks.
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
   ranges against the analytic separable-projector explicit-sector matrices

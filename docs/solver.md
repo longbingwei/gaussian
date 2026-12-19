@@ -1357,6 +1357,14 @@ ordering data model (O33):
 
 ### Stage B R62: L=2 reference SVM, fixture v5 and production CLI
 
+- Fixture schema v6 (`Fixture.h/.cpp`) adds optional `l1_shapes`,
+  `l1_widths` and `l1_directions` for a separate L=1 linear basis
+  (nonzero directions required, widths finite SPD); schema v5/v6 readers
+  accept both L=2 and L=1 blocks, and `fixtureBasisHash` appends the L=1
+  widths/directions after the L=2 block so legacy v3/v4/v5 hashes are
+  unchanged. `basis import` accepts `--l1-widths/--l1-directions`, and
+  SVM output fixtures preserve an input v6 L=1 basis; table-driven SVM/PT
+  records report `l1_shapes` when present.
 - Fixture schema v5 (`Fixture.h/.cpp`) adds optional `l2_shapes`,
   `l2_widths` and `l2_directions` for a separate L=2 quadratic basis
   (nonzero global vectors required; L=2 widths checked finite, symmetric

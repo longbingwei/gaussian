@@ -484,6 +484,7 @@ struct FixtureSpec {
   std::vector<ForceTerm> terms;
   Basis basis;
   const Basis *l2Basis{nullptr};
+  const Basis *l1Basis{nullptr};
   const Basis *alphaBasis{nullptr};
   std::string generator;
   std::string generatorFamily;
@@ -640,7 +641,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
            "       gausscode basis import <system> --out FILE --widths FILE\n"
            "       [--directions FILE] [--alpha-widths FILE] [--kind ...]\n"
            "       [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]\n"
-           "       [--l2-widths FILE --l2-directions FILE] (v5 Stage B L=2)\n";
+           "       [--l2-widths FILE --l2-directions FILE] (v5 Stage B L=2)\n"
+           "       [--l1-widths FILE --l1-directions FILE] (v6 Stage C L=1)\n";
     return 0;
   }
   const bool importMode = args[1] == "import";
@@ -665,7 +667,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
   double overlapTolerance = 1e-8;
   int alphaShapes = -1, coreShapes = -1, relativeWidths = -1;
   std::string widthsPath, directionsPath, addShapesPath, addDirectionsPath,
-      alphaWidthsPath, sectorText, l2WidthsPath, l2DirectionsPath;
+      alphaWidthsPath, sectorText, l2WidthsPath, l2DirectionsPath, l1WidthsPath,
+      l1DirectionsPath;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
       throw std::runtime_error(opt + " needs a value");
@@ -735,6 +738,10 @@ int runBasisCommand(const std::vector<std::string> &args) {
       l2WidthsPath = value(i, a);
     } else if (a == "--l2-directions") {
       l2DirectionsPath = value(i, a);
+    } else if (a == "--l1-widths") {
+      l1WidthsPath = value(i, a);
+    } else if (a == "--l1-directions") {
+      l1DirectionsPath = value(i, a);
     } else {
       throw std::runtime_error("unrecognized basis option '" + a + "'");
     }
@@ -754,10 +761,12 @@ int runBasisCommand(const std::vector<std::string> &args) {
   } else {
     if (!widthsPath.empty() || !directionsPath.empty() ||
         !alphaWidthsPath.empty() || !l2WidthsPath.empty() ||
-        !l2DirectionsPath.empty())
+        !l2DirectionsPath.empty() || !l1WidthsPath.empty() ||
+        !l1DirectionsPath.empty())
       throw std::runtime_error(
           "use `gausscode basis import` for --widths/--directions/"
-          "--alpha-widths/--l2-widths/--l2-directions");
+          "--alpha-widths/--l2-widths/--l2-directions/--l1-widths/"
+          "--l1-directions");
     if (!addDirectionsPath.empty() && addShapesPath.empty())
       throw std::runtime_error("--add-directions requires --add-shapes");
     if (family.empty())
@@ -810,8 +819,10 @@ int runBasisCommand(const std::vector<std::string> &args) {
   Basis basis;
   Basis alphaStore;
   Basis l2Store;
+  Basis l1Store;
   const Basis *alphaPtr = nullptr;
   const Basis *l2Ptr = nullptr;
+  const Basis *l1Ptr = nullptr;
   std::string sectorLine;
   if (importMode) {
     basis = basisFromWidthsFile(widthsPath, particles);
@@ -840,6 +851,30 @@ int runBasisCommand(const std::vector<std::string> &args) {
               "L=2 basis directions must be nonzero global vectors");
       }
       l2Ptr = &l2Store;
+    }
+    if (!l1WidthsPath.empty() || !l1DirectionsPath.empty()) {
+      if (l1WidthsPath.empty() || l1DirectionsPath.empty())
+        throw std::runtime_error(
+            "L=1 basis import requires both --l1-widths and "
+            "--l1-directions");
+      if (particles != 3 && particles != 4)
+        throw std::runtime_error(
+            "L=1 basis import supports triton and alpha only");
+      if (kind != "spin-local")
+        throw std::runtime_error("L=1 basis import requires --kind spin-local");
+      l1Store = basisFromWidthsFile(l1WidthsPath, particles);
+      applyDirectionsFile(l1Store, l1DirectionsPath);
+      for (int i = 0; i < l1Store.shapes; ++i) {
+        double n2 = 0.0;
+        for (int k = 0; k < l1Store.dim; ++k) {
+          const double v = l1Store.directions[(size_t)i * l1Store.dim + k];
+          n2 += v * v;
+        }
+        if (!(n2 > 0.0))
+          throw std::runtime_error(
+              "L=1 basis directions must be nonzero global vectors");
+      }
+      l1Ptr = &l1Store;
     }
     if (particles > 4) {
       if (!alphaWidthsPath.empty())
@@ -920,6 +955,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
   spec.sectorLine = sectorLine;
   spec.basis = basis;
   spec.l2Basis = l2Ptr;
+  spec.l1Basis = l1Ptr;
   spec.alphaBasis = alphaPtr;
   spec.generator = importMode ? "native-import-v1" : "native-basisgen-v1";
   spec.generatorFamily = family;
@@ -936,8 +972,9 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
   std::ofstream out(outPath, std::ios::binary);
   if (!out)
     throw std::runtime_error("cannot write " + outPath);
-  out << (spec.l2Basis ? "# fewbody-cg basis fixture v5\n"
-                       : "# fewbody-cg basis fixture v4\n")
+  out << (spec.l1Basis ? "# fewbody-cg basis fixture v6\n"
+                       : (spec.l2Basis ? "# fewbody-cg basis fixture v5\n"
+                                       : "# fewbody-cg basis fixture v4\n"))
       << "# gausscode " << codeVersion() << " commit " << codeCommit() << "\n";
   for (const std::string &comment : spec.comments)
     out << comment << "\n";
@@ -981,7 +1018,8 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
         << "generator_seed " << spec.generatorSeed << "\n"
         << "generator_requested " << spec.generatorRequested << "\n";
   }
-  out << "basis_hash " << fixtureBasisHash(spec.basis, spec.l2Basis) << "\n";
+  out << "basis_hash "
+      << fixtureBasisHash(spec.basis, spec.l2Basis, spec.l1Basis) << "\n";
   out << "widths\n";
   const Basis &basis = spec.basis;
   const int d = basis.dim;
@@ -1020,6 +1058,28 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
         if (k)
           out << ' ';
         out << formatDouble(l2.directions[(size_t)i * ld + k]);
+      }
+      out << "\n";
+    }
+  }
+  if (spec.l1Basis) {
+    const Basis &l1 = *spec.l1Basis;
+    const int ld = l1.dim;
+    out << "l1_shapes " << l1.shapes << "\nl1_widths\n";
+    for (int i = 0; i < l1.shapes; ++i) {
+      for (int k = 0; k < ld * ld; ++k) {
+        if (k)
+          out << ' ';
+        out << formatDouble(l1.widths[(size_t)i * ld * ld + k]);
+      }
+      out << "\n";
+    }
+    out << "l1_directions\n";
+    for (int i = 0; i < l1.shapes; ++i) {
+      for (int k = 0; k < ld; ++k) {
+        if (k)
+          out << ' ';
+        out << formatDouble(l1.directions[(size_t)i * ld + k]);
       }
       out << "\n";
     }
@@ -1532,13 +1592,15 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.basis = res.basis;
   spec.l2Basis =
       stageB ? &res.l2Basis : (fx.hasL2Basis ? &fx.l2Basis : nullptr);
+  spec.l1Basis = fx.hasL1Basis ? &fx.l1Basis : nullptr;
   spec.alphaBasis = fx.hasAlphaBasis ? &fx.alphaBasis : nullptr;
   spec.generator = "native-svm-v1";
   spec.generatorFamily = outFamily;
   spec.generatorSeed = chosenSeed;
   spec.generatorRequested = shapes;
   writeFixtureFile(outPath, spec);
-  const std::string outBasisHash = fixtureBasisHash(spec.basis, spec.l2Basis);
+  const std::string outBasisHash =
+      fixtureBasisHash(spec.basis, spec.l2Basis, spec.l1Basis);
   std::ostringstream record;
   record << "record: mode=svm basis_sha256=" << sha256File(basisPath)
          << " basis_hash=" << outBasisHash
@@ -1582,6 +1644,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
              << " d_wave_probability="
              << formatDouble(res.finalDWaveProbability)
              << " reference_blocks=" << res.referenceBlocks;
+    record << " l1_shapes=" << (fx.hasL1Basis ? fx.l1Basis.shapes : 0);
   }
   if (svmNN) {
     record << " h0=nn_table nn_table_sha256="
@@ -2367,6 +2430,8 @@ int main(int argc, char **argv) {
           record << " l2_shapes=" << perturbativeBasis2.shapes
                  << " l2_reference_blocks="
                  << (ptRows.empty() ? 0 : ptRows.front().referenceBlocks - 1);
+        if (fx.hasL1Basis)
+          record << " l1_shapes=" << fx.l1Basis.shapes;
       }
     } else {
       record << " solver="

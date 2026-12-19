@@ -131,7 +131,10 @@ fixture `directions` as global vectors and requires nonzero rows. For
 n-alpha and a6 the same key validates the A=5 [41] / A=6 [42] SU(4)
 cluster partners (J/parity/T) and labels the rows. Schema v5 adds optional
 `l2_shapes`, `l2_widths` and `l2_directions` for a separate L=2 quadratic
-basis; when absent the legacy `basis2 = widths + directions` convention
+basis; schema v6 additionally accepts `l1_shapes`, `l1_widths` and
+`l1_directions` for a separate L=1 linear basis (`basis import
+--l1-widths/--l1-directions`). When absent the legacy
+`basis2 = widths + directions` convention
 holds. On v3/v4 inputs `basis_hash` hashes the widths then directions; on
 v5 with L=2 blocks the L=2 widths then directions are appended.) Native
 `gausscode basis`/`svm` generate fixtures without the Python generator;

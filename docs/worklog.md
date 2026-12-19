@@ -1,3 +1,25 @@
+# 2026-12-20: R65 Fixture v6 L=1 basis
+
+- `Fixture.h/.cpp`: schema v6 supports optional `l1_shapes`,
+  `l1_widths` and `l1_directions` with the same finite/SPD width and
+  nonzero-direction validation as the v5 L=2 block. Both L=2 and L=1
+  blocks may coexist under v6. `fixtureBasisHash(basis, l2Basis,
+  l1Basis)` appends the L=1 widths/directions last, preserving all
+  earlier hashes when the new pointer is null.
+- `Gausscode.cpp`: `basis import` accepts `--l1-widths/--l1-directions`
+  (spin-local triton/alpha), writes v6 when an L=1 basis is present, and
+  preserves an input v6 L=1 basis in SVM output fixtures and hash
+  records; table-driven SVM/PT records report `l1_shapes`.
+- Tests: `TestBasisGen` adds v6 L=1 import/read/hash, missing-direction
+  and zero-direction rejection, v5 l1-key rejection, and combined
+  L=2+L=1 hash checks.
+- Docs: README/solver/testing/open-items updated; O40 marked done.
+- Gates (R64f/R65): default CTest 34/34 (119.0 s), heavy 4/4
+  (156.5 s), legacy 23/23 (36.2 s), `check_examples.py` OK (90.3 s),
+  GCC 15.2.0 OpenMP-off build and TestBasisGen/TestCli/TestSvm/
+  TestPerturbativeLevels/TestOperatorInventory pass, clang-format
+  dry-run and `git diff --check` clean; no note/label changes.
+
 # 2026-12-20: R64f Stage B pair-wave response
 
 - `PerturbativeSector.cpp`: removed the Stage B pair-wave rejection and

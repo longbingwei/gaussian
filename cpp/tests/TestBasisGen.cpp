@@ -494,6 +494,104 @@ int main() {
         }
         std::printf("  fixture v5 L=2 basis import/hash/rejections ok\n");
       }
+      // R65: schema v6 L=1 linear basis blocks and import flags.
+      {
+        const fs::path l0w = dir / "v6_l0w.txt";
+        const fs::path l0d = dir / "v6_l0d.txt";
+        const fs::path l1w = dir / "v6_l1w.txt";
+        const fs::path l1d = dir / "v6_l1d.txt";
+        {
+          std::ofstream out(l0w);
+          out << "1.1 0.4 0.4 0.9\n";
+        }
+        {
+          std::ofstream out(l0d);
+          out << "1.0 0.0\n";
+        }
+        {
+          std::ofstream out(l1w);
+          out << "0.8 0.15 0.15 1.05\n0.55 -0.1 -0.1 1.2\n";
+        }
+        {
+          std::ofstream out(l1d);
+          out << "1.0 0.0\n0.0 1.0\n";
+        }
+        const fs::path v6 = dir / "v6.txt";
+        CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                          v6.string() + "\" --widths \"" + l0w.string() +
+                          "\" --directions \"" + l0d.string() +
+                          "\" --sector 0,1,1,1,1 --l1-widths \"" +
+                          l1w.string() + "\" --l1-directions \"" +
+                          l1d.string() + "\"") == 0);
+        const Fixture vfx = readFixture(v6.string());
+        CHECK(vfx.hasL1Basis && !vfx.hasL2Basis && vfx.l1Basis.particles == 3 &&
+              vfx.l1Basis.dim == 2 && vfx.l1Basis.shapes == 2 &&
+              allSpd(vfx.l1Basis));
+        CHECK(vfx.basisHash ==
+              fixtureBasisHash(vfx.basis, nullptr, &vfx.l1Basis));
+        CHECK(vfx.basisHash != fixtureBasisHash(vfx.basis));
+        CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                          (dir / "v6bad.txt").string() + "\" --widths \"" +
+                          l0w.string() + "\" --directions \"" + l0d.string() +
+                          "\" --l1-widths \"" + l1w.string() + "\"") != 0);
+        {
+          const fs::path zd = dir / "v6_zerodir.txt";
+          std::ofstream out(zd);
+          out << "0 0\n1 0\n";
+          CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                            (dir / "v6bad2.txt").string() + "\" --widths \"" +
+                            l0w.string() + "\" --directions \"" + l0d.string() +
+                            "\" --l1-widths \"" + l1w.string() +
+                            "\" --l1-directions \"" + zd.string() + "\"") != 0);
+        }
+        {
+          const fs::path v5bad = dir / "v5_l1.txt";
+          std::ifstream src(v6.string());
+          std::ofstream out(v5bad);
+          std::string line;
+          bool first = true;
+          while (std::getline(src, line)) {
+            if (first) {
+              out << "# fewbody-cg basis fixture v5\n";
+              first = false;
+            } else {
+              out << line << "\n";
+            }
+          }
+          bool threw = false;
+          try {
+            (void)readFixture(v5bad.string());
+          } catch (const std::runtime_error &) {
+            threw = true;
+          }
+          CHECK(threw);
+        }
+        // Both L=2 and L=1 blocks use schema v6 and one combined hash.
+        const fs::path l2w = dir / "v6_l2w.txt";
+        const fs::path l2d = dir / "v6_l2d.txt";
+        {
+          std::ofstream out(l2w);
+          out << "0.9 0.2 0.2 1.0\n";
+        }
+        {
+          std::ofstream out(l2d);
+          out << "1.0 0.0\n";
+        }
+        const fs::path v6both = dir / "v6both.txt";
+        CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                          v6both.string() + "\" --widths \"" + l0w.string() +
+                          "\" --directions \"" + l0d.string() +
+                          "\" --l2-widths \"" + l2w.string() +
+                          "\" --l2-directions \"" + l2d.string() +
+                          "\" --l1-widths \"" + l1w.string() +
+                          "\" --l1-directions \"" + l1d.string() + "\"") == 0);
+        const Fixture bfx = readFixture(v6both.string());
+        CHECK(bfx.hasL2Basis && bfx.hasL1Basis);
+        CHECK(bfx.basisHash ==
+              fixtureBasisHash(bfx.basis, &bfx.l2Basis, &bfx.l1Basis));
+        CHECK(bfx.basisHash != fixtureBasisHash(bfx.basis, &bfx.l2Basis));
+        std::printf("  fixture v6 L=1 basis import/hash/rejections ok\n");
+      }
       // n-alpha import with an explicit alpha block.
       const fs::path nw = dir / "nalpha_widths.txt";
       {
