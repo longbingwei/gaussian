@@ -738,7 +738,8 @@ ordering data model (O33):
   regulator, gaussian_power, nz, lambda_reg and physconst across the set,
   LO S-wave content, and block compatibility for cumulative differences
   (the NLO table is required with N2LO). `sectorSpecFromInventory`
-  rejects table-driven inventories until the driver wiring (P6d-2, R58).
+  sets `spec.tables` and the driver appends the table groups (P6d-2,
+  R58; see the table-driven H0 section below).
 - `validateInventory` enforces unique labels, finite strengths and valid
   ranges/kappas, provenance strings, kind/channel/order/placement rules,
   the prescription term sets (SU4 study: one NNCommon, no singlet/triplet;
@@ -902,8 +903,8 @@ ordering data model (O33):
 - CLI `--response-svm` / job key `response_svm` in the perturbative path
   builds each trap system, runs `selectResponseSvm(system, {})`, solves
   with the selected response, and writes the selected response dimension
-  in the CSV/record. CSV header is now 27 columns:
-  `...,prescription,four_nf,iteration,response_svm,response_svm_kets`.
+  in the CSV/record. CSV header is now 41 columns (27 at R49 plus the
+  R58 order/table columns).
   Records add `response_svm=on|off`; selected runs also add per-trap
   lists `response_svm_status=h0:status,...`,
   `response_svm_kets=h0:n,...` and `response_svm_candidates=h0:m,...`;
@@ -1114,6 +1115,60 @@ ordering data model (O33):
 - Module map / where rows: `BasisGen.*`, `Version.h/.cpp`, `Fixture.*`,
   `app/Gausscode.cpp`, `TestBasisGen`.
 
+### Table-driven H0 and W1/W2 groups (P6d-2, R58)
+
+- `PerturbativeSectorSpec::tables` (`shared_ptr<const TablePotentialSet>`)
+  switches the explicit-sector driver to the designated LO/NLO/N2LO
+  tables: `force` must be the zero-strength spin-local basis-scale force,
+  `separableH0` must be unset, and the run `PhysConst` (hbarC, massN) must
+  match the table headers (1e-10 relative). `sectorSpecFromInventory`
+  implements the table-driven branch (LO table + optional Scalar3NF H0
+  matched against `spec.force.terms`; coexisting OPE/DerivativeContact/
+  FittedShift terms keep their mapping into `spec.w1`/`spec.w2`).
+- H0: `ExplicitSpin::explicitSectorStates(..., TablePotentialSet&, ...)`
+  adds the LO table's S-wave pair operator to the spin-local primitive H0
+  on the physical widths B/R^2: `momentumExplicitPairOperator` for the
+  L=0 reference (1S0 s=0,t=1 and 3S1 s=1,t=0) and
+  `momentumExplicitQuadraticPairOperator` (l=0 only) for the L=2 response
+  blocks.
+- W1/W2 groups: `buildPerturbativeSystem` appends one source per non-empty
+  table block, `<label>:1S0`, `:3S1`, `:SD`, `:DS`, `:D3D1` (one tensor
+  kernel per block; `tables->w1`/`tables->w2` are the incremental
+  perturbation pieces, already NLO-LO / N2LO-NLO differences for
+  cumulative sets). In Stage A the LO tensor blocks are perturbative W1
+  sources (`tensorMode = "perturbative"` when any table tensor block is
+  nonzero; `dWaveProbability = 0`, `referenceBlocks = 1`); the D3D1 l=2
+  diagonal and iterated tensor belong to R60/R61. N2LO tensor terms stay
+  deferred to third order (`w2DeferredTerms` counts them). The per-source
+  direct W2 expectation is recorded as `w2SourceNames`/`w2DirectSplit`.
+- Outputs/CLI: `--pt-report PATH` (job key `pt_report`) writes the plain
+  text report (table provenance and per-block max |V| coverage, H0/order
+  definitions, per-trap cumulative LO/NLO/N2LO energies, radii, E1 and W2
+  direct splits, the full E2 iterated T_ab matrix, diagnostics).
+  Table-driven runs replace the fixture Gaussian force by the
+  zero-strength basis force (as PPI-inspired) and record `pieces=`,
+  `tensor_mode=`, `d_wave_probability=`, `nn_tables=lo:...,nlo:...,
+  n2lo:...`, `nn_parameters=...`, `consumed_blocks=`, `ignored_blocks=`
+  and `reference_blocks=`. Ignored non-zero table blocks warn on stderr;
+  `--nn-require-coverage` (`nn_require_coverage=yes`) fails the run.
+- Gates in `TestPerturbativeLevels` (R58): explicit-sector table H0 parity
+  with the spin-local `--nn-table` path (A=3 (1/2,1/2), A=4 (0,0)) and the
+  SU(4) path (symmetric table); L=2 diagonal parity against the manual
+  quadratic operator; table-group driver parity against manual central and
+  per-block tensor groups (E0/E1/E2Direct/E2Iter), per-block source names
+  and W2 splits; `sectorSpecFromInventory` table-driven branch with a
+  coexisting derivative contact, Scalar3NF validation and rejections
+  (separableH0, non-zero force, physconst mismatch); fdv2 anchor on the
+  169-shape systematic basis with the 48-node pionlessG_600 LO table:
+  explicit -28.533746 vs spin-local -28.533764 vs fdv2 -28.585001 MeV
+  (51 keV below the 0.1 MeV gate; the 510-shape benchmark reaches
+  -28.584572 MeV, 0.43 keV above fdv2, documented only).
+- Committed fixtures: `pionlessG_600_{lo,nlo,n2lo}.txt` (24 nodes) and
+  `pionlessG_600_lo48.txt` (48 nodes); 48 vs 60 nodes agree to 0.8 eV
+  whereas the 24-node export is 7.5 keV too bound for the LO triton
+  binding. The explicit-sector table H0 path also supersedes the earlier
+  `--nn-table` L=0 spin-local table parity tests in scope.
+
 ### Perturbative CLI, CSV and run record (P6c-3)
 
 - `OperatorInventory::readOperatorInventory(path)` reads the text
@@ -1143,24 +1198,35 @@ ordering data model (O33):
   `--levels` must be 1; `--nn-table` and the Lanczos eigensolver are
   rejected; every trap in `--omega0` (or fixture traps) produces one row.
   For SU(4)-study the fixture spin-local force strength/range and terms
-  must match the inventory; for PPI-inspired the CLI builds the
-  zero-strength spin-local basis-scale force from the fixture range and
-  its many-body terms, taking the NN force from the separable
-  `NNSinglet`/`NNTriplet` terms. `sectorSpecFromInventory` errors
-  (perturbative model 4NF, 3P0, table-less terms, many-body mismatches)
-  remain fatal. Reduced-solver flags/job keys: `--pt-solver dense|cg`
-  (`pt_solver`), `--pt-cg-tol T` (`pt_cg_tol`), and
-  `--pt-cg-max-iterations N` (`pt_cg_max_iterations`); the driver
-  overlap tolerance is also the perturbation `ptOptions.overlapTolerance`.
+  must match the inventory; for PPI-inspired and table-driven inventories
+  the CLI builds the zero-strength spin-local basis-scale force from the
+  fixture range and its many-body terms, taking the NN force from the
+  separable `NNSinglet`/`NNTriplet` terms or the designated tables. The
+  table-driven mode also accepts `--pt-report PATH` (job key `pt_report`)
+  and strict coverage `--nn-require-coverage` (job key
+  `nn_require_coverage`); ignored non-zero blocks warn otherwise.
+  `sectorSpecFromInventory` errors (perturbative model 4NF, 3P0,
+  table-less terms, many-body mismatches) remain fatal. Reduced-solver
+  flags/job keys: `--pt-solver dense|cg` (`pt_solver`), `--pt-cg-tol T`
+  (`pt_cg_tol`), and `--pt-cg-max-iterations N` (`pt_cg_max_iterations`);
+  the driver overlap tolerance is also the perturbation
+  `ptOptions.overlapTolerance`.
 - CSV (`Csv.h/.cpp`): `PerturbativeRow`, `perturbativeCsvHeader()` and
-  `writePerturbativeLevels()` write 25 CRLF columns:
+  `writePerturbativeLevels()` write 41 CRLF columns:
   `system,channel,h0_mev,index,shapes,reference_rank,total_rank,
   response_dimension,e0_mev,e1_mev,e2_direct_mev,e2_iter_mev,e2_mev,
   cumulative_mev,matter_radius_fm,delta_matter_radius_fm,
   point_proton_radius_fm,delta_point_proton_radius_fm,charge_radius_fm,
   delta_charge_radius_fm,has_w2,w2_deferred_terms,prescription,four_nf,
-  iteration`. Optional proton/charge fields are empty when the sector has
-  no physical proton content; energies are separate through E2.
+  iteration,response_svm,response_svm_kets,e_lo_mev,e_nlo_mev,
+  e_n2lo_mev,delta_e_nlo_mev,delta_e_n2lo_mev,d_wave_probability,
+  tensor_mode,pieces,lo_table_sha256,nlo_table_sha256,n2lo_table_sha256,
+  consumed_blocks,ignored_blocks,reference_blocks`. Optional proton/
+  charge fields are empty when the sector has no physical proton content;
+  energies are separate through E2. `e_lo/e_nlo/e_n2lo` are the cumulative
+  energies E0, E0+E1 and E0+E1+E2 (the deltas are E1 and E2); text fields
+  with commas (block lists) are double-quoted, and table fields are empty
+  for non-table prescriptions.
 - Run record: `mode=perturbative inventory_sha256=<sha256 of the
   inventory file> prescription=... iterated=... w1=... w2=... 4nf=...
   iteration=... ordering=<OrderingSummary::compact()>
@@ -1174,12 +1240,15 @@ ordering data model (O33):
   so a changed table changes the record. The separate ordering fields
   identify every iterated H0 term and the 4NF placement directly; an
   iterated 4NF appears in `iterated=` and `4nf=H0`, while a W2 term makes
-  `iteration=W1+W2`.
+  `iteration=W1+W2`. Table-driven runs append `pieces=`,
+  `tensor_mode=`, `d_wave_probability=`, `nn_tables=lo:<sha>,nlo:<sha>,
+  n2lo:<sha>`, `nn_parameters=lo:<digest>,...`, `consumed_blocks=`,
+  `ignored_blocks=` and `reference_blocks=`.
 - `TestCli` P6c-3 coverage (temporary fixtures/inventories/tables,
   cleaned up): SU4-study inventory through a job file (`pt_solver=cg`,
   `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`) reproduces the triton
   pins (-5.137711/3.577105/-0.970023 MeV and radii) and alpha pins
-  (-16.611703/7.177907/-2.150025 MeV and radii) with all 27 columns and
+  (-16.611703/7.177907/-2.150025 MeV and radii) with all 41 columns and
   record ordering fields (including `ordering=`); explicit W2 placement
   of `c2s` gives
   `W1+W2`, `has_w2=true` and `e2 = e2_direct + e2_iter`; PPI-inspired
@@ -1190,7 +1259,11 @@ ordering data model (O33):
   fm) and PPI record (`iterated=3nf(LO),4nf(NLO),nn-lo-singlet(LO),
   nn-lo-triplet(LO)`, `4nf=H0`, W1 six terms); error paths cover
   non-L=0/missing sectors, wrong system, levels > 1, `--nn-table` with
-  `--inventory`, and malformed inventory text.
+  `--inventory`, and malformed inventory text. R58 adds the table-driven
+  pionlessG_600 run (41 columns, record and `--pt-report` fields, ignored
+  fixture force, constants mismatch rejection, and coverage warning vs
+  `--nn-require-coverage` failure on a table with a non-zero scalar
+  block).
 
 ### Radii
 
@@ -1236,7 +1309,7 @@ ordering data model (O33):
 | `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
-| `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1 explicit-sector perturbation driver: operator groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
+| `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1/P6d-2 explicit-sector perturbation driver: operator groups, table-driven H0/W1/W2 groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
 | `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation, table-driven set collection |
 | `inc/gausscode/TablePotential.h`, `src/TablePotential.cpp` | P6d-1 designated LO/NLO/N2LO table set: consistency validation, cumulative differences, block coverage |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
@@ -1636,7 +1709,8 @@ reduction are described in `kernels.md`.
     candidates stop the greedy run without adding a budget error. The
     perturbative CLI `--response-svm`/job key `response_svm` solves the
     selected response through `solvePerturbativeSystemWithResponse`; the
-    perturbative CSV has 27 columns (last two response-SVM status/kets).
+    perturbative CSV has 41 columns (R58 appended the order/table
+    columns after response-SVM status/kets).
 19d. P8c: production-basis convergence gates use native small bases and
     publish fixed-vs-SVM and response-budget tables in `testing.md`; they
     are not fitted production tables and do not re-baseline `examples/`.

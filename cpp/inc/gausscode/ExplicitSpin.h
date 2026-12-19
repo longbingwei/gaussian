@@ -12,6 +12,7 @@
 #include "Orbital.h"
 #include "PhysConst.h"
 #include "Sector.h"
+#include "TablePotential.h"
 
 namespace gausscode {
 
@@ -120,6 +121,21 @@ ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
                                           double overlapTolerance,
                                           const PhysConst &pc = PhysConst{},
                                           int orbitalL = 0);
+
+// P6d-2 (R58): table-driven H0. Adds the designated LO (order 0) table's
+// S-wave pair operator on the physical widths B/R^2 (R = force.rangeFm) to
+// the spin-local H0: orbitalL = 0 uses momentumExplicitPairOperator with
+// the 1S0 (s=0,t=1) and 3S1 (s=1,t=0) blocks; orbitalL = 2 uses
+// momentumExplicitQuadraticPairOperator (l = 0 S-wave blocks) on the
+// quadratic global-vector primitives. `tables` supplies the designated
+// table set; its w1/w2 pieces are not used here. force must be the
+// spin-local zero-strength basis force; force.terms and the trap are
+// handled as in the other overloads.
+ExplicitSectorStates
+explicitSectorStates(int particles, const Basis &basis,
+                     const Interaction &force, const TablePotentialSet &tables,
+                     int twoS, int twoT, double h0Mev, double overlapTolerance,
+                     const PhysConst &pc = PhysConst{}, int orbitalL = 0);
 
 struct ExplicitLevel {
   double energyMev{0.0};

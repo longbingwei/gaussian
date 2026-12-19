@@ -35,6 +35,21 @@ std::string optionalDouble(const std::optional<double> &v) {
   return v ? formatDouble(*v) : std::string();
 }
 
+// Minimal RFC-4180 field quoting for text columns that may contain commas
+// (block lists such as 1S0,3S1,SD,DS,D3D1).
+std::string csvText(const std::string &s) {
+  if (s.find_first_of(",\"\r\n") == std::string::npos)
+    return s;
+  std::string out = "\"";
+  for (char c : s) {
+    if (c == '"')
+      out += '"';
+    out += c;
+  }
+  out += '"';
+  return out;
+}
+
 } // namespace
 
 // One header and one CRLF-terminated row per LevelRow; force parameters are
@@ -63,7 +78,11 @@ std::string perturbativeCsvHeader() {
          "cumulative_mev,matter_radius_fm,delta_matter_radius_fm,"
          "point_proton_radius_fm,delta_point_proton_radius_fm,"
          "charge_radius_fm,delta_charge_radius_fm,has_w2,w2_deferred_terms,"
-         "prescription,four_nf,iteration,response_svm,response_svm_kets";
+         "prescription,four_nf,iteration,response_svm,response_svm_kets,"
+         "e_lo_mev,e_nlo_mev,e_n2lo_mev,delta_e_nlo_mev,delta_e_n2lo_mev,"
+         "d_wave_probability,tensor_mode,pieces,lo_table_sha256,"
+         "nlo_table_sha256,n2lo_table_sha256,consumed_blocks,ignored_blocks,"
+         "reference_blocks";
 }
 
 void writePerturbativeLevels(std::ostream &stream,
@@ -86,7 +105,16 @@ void writePerturbativeLevels(std::ostream &stream,
            << (row.hasW2 ? "true" : "false") << ',' << row.w2DeferredTerms
            << ',' << row.prescription << ',' << row.fourNf << ','
            << row.iteration << ',' << row.responseSvm << ','
-           << row.responseSvmKets << "\r\n";
+           << row.responseSvmKets << ',' << formatDouble(row.eLoMev) << ','
+           << formatDouble(row.eNloMev) << ',' << formatDouble(row.eN2loMev)
+           << ',' << formatDouble(row.deltaNloMev) << ','
+           << formatDouble(row.deltaN2loMev) << ','
+           << formatDouble(row.dWaveProbability) << ','
+           << csvText(row.tensorMode) << ',' << csvText(row.pieces) << ','
+           << csvText(row.loTableSha256) << ',' << csvText(row.nloTableSha256)
+           << ',' << csvText(row.n2loTableSha256) << ','
+           << csvText(row.consumedBlocks) << ',' << csvText(row.ignoredBlocks)
+           << ',' << row.referenceBlocks << "\r\n";
   }
 }
 

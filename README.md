@@ -65,7 +65,8 @@ path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--lanczos-restarts N`, `--max-memory-gb X`, `--csv PATH`,
 `--record PATH`, `--nn-table PATH`, `--inventory FILE`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
-`--response-svm`, `--response-candidates FILE`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
+`--response-svm`, `--response-candidates FILE`, `--pt-report PATH`,
+`--nn-require-coverage`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
 and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
 is the default and faster at current ranks. `gausscode --version` prints
 the build-time version and git commit; run records, written fixtures and
@@ -211,14 +212,41 @@ PPI-inspired the fixture supplies only the X/R basis scale
 force is built from the independent `NNSinglet`/`NNTriplet` separable
 terms.
 
-Perturbative CSV output has its own 27-column header
+For `prescription = table-driven` the designated LO/NLO/N2LO NN tables
+supply the force:
+
+    gausscode operator inventory v1
+    prescription = table-driven
+    pieces = incremental          # or cumulative
+    term label=nn-lo kind=NNTablePotential order=0 strength=1 \
+         regulator=gaussian source=fdv2 table=.../mmwly_600_lo.txt
+    term label=nn-nlo kind=NNTablePotential order=1 strength=1 \
+         regulator=gaussian source=fdv2 table=.../mmwly_600_nlo.txt
+    term label=nn-n2lo kind=NNTablePotential order=2 strength=1 \
+         regulator=gaussian source=fdv2 table=.../mmwly_600_n2lo.txt
+
+The LO table is iterated in H0 (S-wave pair operator; the L=2 response
+blocks use the LO S-wave quadratic operator), the NLO piece is W1, the
+N2LO piece is W2, and the LO tensor blocks enter W1 as a perturbative
+source (Stage A, `tensor_mode=perturbative`). The fixture again supplies
+only the X/R basis scale and any many-body H0 terms. Tables are validated
+on read (order headers, shared grid/channels/constants) and their
+`hbarC`/`mN` must match the run constants. Blocks outside
+1S0/3S1/SD/DS/D3D1 are reported as ignored in `--pt-report` and the scan
+record; a non-zero ignored block warns, and `--nn-require-coverage`
+(`nn_require_coverage=yes`) fails the run.
+
+Perturbative CSV output has its own 41-column header
 (`Csv.h`/`perturbativeCsvHeader`): system, channel, h0_mev, index,
 shapes, reference_rank, total_rank, response_dimension, e0_mev, e1_mev,
 e2_direct_mev, e2_iter_mev, e2_mev, cumulative_mev, matter_radius_fm,
 delta_matter_radius_fm, point_proton_radius_fm,
 delta_point_proton_radius_fm, charge_radius_fm, delta_charge_radius_fm,
 has_w2, w2_deferred_terms, prescription, four_nf, iteration,
-response_svm, response_svm_kets. The run
+response_svm, response_svm_kets, e_lo_mev, e_nlo_mev, e_n2lo_mev,
+delta_e_nlo_mev, delta_e_n2lo_mev, d_wave_probability, tensor_mode,
+pieces, lo_table_sha256, nlo_table_sha256, n2lo_table_sha256,
+consumed_blocks, ignored_blocks, reference_blocks. The run
 record adds `mode=perturbative`, `inventory_sha256`, the table manifest
 `inventory_tables=label:sha256,...` with its combined
 `inventory_tables_sha256`, the ordering fields `prescription`, `iterated`,
@@ -226,7 +254,13 @@ record adds `mode=perturbative`, `inventory_sha256`, the table manifest
 `ordering=prescription=...;iterated=...;...` string (no spaces;
 `OrderingSummary::compact`), and the reduced-solver settings `pt_solver`,
 `pt_cg_tol`, `pt_cg_max_iterations`; an iterated 4NF is thus identified by
-both `iterated=...4nf(...)` and `4nf=H0`. Every run record ends with
+both `iterated=...4nf(...)` and `4nf=H0`. Table-driven runs add
+`pieces=`, `tensor_mode=`, `d_wave_probability=`, `nn_tables=lo:...,
+nlo:...,n2lo:...`, `nn_parameters=...`, `consumed_blocks=`,
+`ignored_blocks=`, `reference_blocks=`. `--pt-report PATH` writes the
+full plain-text breakdown (table provenance and per-block coverage, H0,
+cumulative LO/NLO/N2LO energies, radii, source splits, T_ab matrix and
+diagnostics). Every run record ends with
 `code_version` and `code_commit` (the build-time stamp; `-dirty` when
 tracked files or the index differ).
 

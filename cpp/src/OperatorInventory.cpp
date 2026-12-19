@@ -842,10 +842,6 @@ PerturbativeSectorSpec
 sectorSpecFromInventory(const OperatorInventory &inventory,
                         PerturbativeSectorSpec spec) {
   validateInventory(inventory);
-  if (inventory.prescription == OrderingPrescription::TableDriven)
-    throw std::invalid_argument(
-        "sectorSpecFromInventory: table-driven inventories need the "
-        "table-potential driver");
 
   // Scalar separable many-body H0 terms of the inventory (Scalar3NF body
   // rank 3, Model4NF body rank 4) must match spec.force.terms (1-based
@@ -917,7 +913,7 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
           "sectorSpecFromInventory: H0 force strength/range does not match "
           "inventory term '" +
           nn->label + "'");
-  } else {
+  } else if (inventory.prescription == OrderingPrescription::PPIInspired) {
     if (spec.force.strengthMev != 0.0 || spec.force.spinMev != 0.0)
       throw std::invalid_argument(
           "sectorSpecFromInventory: the PPI-inspired H0 needs the "
@@ -945,12 +941,45 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
     sep.tripletMev = triplet->strength;
     sep.tripletRangeFm = triplet->rangeFm;
     spec.separableH0 = sep;
+  } else {
+    // P6d-2 (R58): table-driven H0. The LO table comes from the designated
+    // NNTablePotential terms (validated as a set); the fixture supplies only
+    // the zero-strength spin-local basis scale, and H0 may carry scalar 3NF
+    // terms matched against spec.force.terms above.
+    if (spec.separableH0)
+      throw std::invalid_argument(
+          "sectorSpecFromInventory: the table-driven H0 does not use "
+          "separableH0");
+    if (spec.force.kind != "spin-local" || spec.force.strengthMev != 0.0 ||
+        spec.force.spinMev != 0.0)
+      throw std::invalid_argument(
+          "sectorSpecFromInventory: the table-driven H0 needs the "
+          "zero-strength spin-local basis-scale force (strengthMev = "
+          "spinMev = 0); the NN force comes from the LO table");
+    if (!std::isfinite(spec.force.rangeFm) || !(spec.force.rangeFm > 0.0))
+      throw std::invalid_argument(
+          "sectorSpecFromInventory: the table-driven H0 needs a positive "
+          "basis-scale range");
+    for (const InventoryTerm &term : inventory.terms) {
+      if (!isIterated(term))
+        continue;
+      if (term.kind == InventoryKind::Scalar3NF ||
+          term.kind == InventoryKind::NNTablePotential)
+        continue;
+      throw std::invalid_argument("sectorSpecFromInventory: H0 term '" +
+                                  term.label + "' (" + kindName(term.kind) +
+                                  ") is not supported in the table-driven H0");
+    }
+    spec.tables = std::make_shared<TablePotentialSet>(
+        tablePotentialSetFromInventory(inventory));
   }
 
   std::vector<SectorOperatorGroup> w1, w2;
   for (const InventoryTerm &term : inventory.terms) {
     if (isIterated(term))
       continue;
+    if (term.kind == InventoryKind::NNTablePotential)
+      continue; // table pieces are appended by buildPerturbativeSystem
     const std::string where = placementName(*term.placement);
     if (term.kind == InventoryKind::Model4NF)
       throw std::invalid_argument(

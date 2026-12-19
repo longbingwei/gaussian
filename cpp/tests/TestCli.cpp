@@ -36,10 +36,31 @@ std::vector<std::vector<std::string>> readCsv(const fs::path &path) {
     if (!line.empty() && line.back() == '\r')
       line.pop_back();
     std::vector<std::string> fields;
-    std::stringstream ss(line);
     std::string field;
-    while (std::getline(ss, field, ','))
-      fields.push_back(field);
+    bool quoted = false;
+    for (size_t i = 0; i < line.size(); ++i) {
+      const char c = line[i];
+      if (quoted) {
+        if (c == '"') {
+          if (i + 1 < line.size() && line[i + 1] == '"') {
+            field += '"';
+            ++i;
+          } else {
+            quoted = false;
+          }
+        } else {
+          field += c;
+        }
+      } else if (c == '"') {
+        quoted = true;
+      } else if (c == ',') {
+        fields.push_back(field);
+        field.clear();
+      } else {
+        field += c;
+      }
+    }
+    fields.push_back(field);
     rows.push_back(fields);
   }
   return rows;
@@ -458,12 +479,23 @@ int main() {
       const auto rows = readCsv(csv);
       CHECK(rows.size() == 2);
       if (rows.size() == 2) {
-        CHECK(rows[0].size() == 27);
+        CHECK(rows[0].size() == 41);
         CHECK(rows[0][0] == "system" && rows[0][4 + 1] == "reference_rank" &&
               rows[0][12] == "e2_mev" && rows[0][22] == "prescription" &&
               rows[0][24] == "iteration" && rows[0][25] == "response_svm" &&
-              rows[0][26] == "response_svm_kets");
-        if (rows[0].size() == 27 && rows[1].size() == 27) {
+              rows[0][26] == "response_svm_kets" && rows[0][27] == "e_lo_mev" &&
+              rows[0][28] == "e_nlo_mev" && rows[0][29] == "e_n2lo_mev" &&
+              rows[0][30] == "delta_e_nlo_mev" &&
+              rows[0][31] == "delta_e_n2lo_mev" &&
+              rows[0][32] == "d_wave_probability" &&
+              rows[0][33] == "tensor_mode" && rows[0][34] == "pieces" &&
+              rows[0][35] == "lo_table_sha256" &&
+              rows[0][36] == "nlo_table_sha256" &&
+              rows[0][37] == "n2lo_table_sha256" &&
+              rows[0][38] == "consumed_blocks" &&
+              rows[0][39] == "ignored_blocks" &&
+              rows[0][40] == "reference_blocks");
+        if (rows[0].size() == 41 && rows[1].size() == 41) {
           const auto &r = rows[1];
           CHECK(r[0] == "triton");
           CHECK(r[1].find("A=3 L=0") != std::string::npos);
@@ -536,8 +568,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 27);
-      if (rows.size() == 2 && rows[1].size() == 27) {
+      CHECK(rows.size() == 2 && rows[1].size() == 41);
+      if (rows.size() == 2 && rows[1].size() == 41) {
         const auto &r = rows[1];
         CHECK(r[20] == "true");
         CHECK(std::fabs(std::stod(r[10])) > 1e-4);
@@ -564,8 +596,8 @@ int main() {
                  csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 27);
-      if (rows.size() == 2 && rows[1].size() == 27) {
+      CHECK(rows.size() == 2 && rows[1].size() == 41);
+      if (rows.size() == 2 && rows[1].size() == 41) {
         const auto &r = rows[1];
         CHECK(r[0] == "alpha");
         CHECK(r[1].find("A=4 L=0") != std::string::npos);
@@ -595,8 +627,8 @@ int main() {
                  csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 27);
-      if (rows.size() == 2 && rows[1].size() == 27) {
+      CHECK(rows.size() == 2 && rows[1].size() == 41);
+      if (rows.size() == 2 && rows[1].size() == 41) {
         const auto &r = rows[1];
         CHECK_CLOSE(std::stod(r[11]), -0.970023, 2e-5 * 0.970023);
         CHECK_CLOSE(std::stod(r[12]), -0.970023, 2e-5 * 0.970023);
@@ -631,8 +663,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 27);
-      if (rows.size() == 2 && rows[1].size() == 27) {
+      CHECK(rows.size() == 2 && rows[1].size() == 41);
+      if (rows.size() == 2 && rows[1].size() == 41) {
         const auto &r = rows[1];
         // New L=2 response shapes lower the iterated E2 beyond the
         // base-basis pin (-0.970023 MeV).
@@ -699,8 +731,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 27);
-      if (rows.size() == 2 && rows[1].size() == 27) {
+      CHECK(rows.size() == 2 && rows[1].size() == 41);
+      if (rows.size() == 2 && rows[1].size() == 41) {
         const auto &r = rows[1];
         CHECK_CLOSE(std::stod(r[8]), -1.498567, 2e-5 * 1.498567);
         CHECK_CLOSE(std::stod(r[9]), 5.599964, 2e-5 * 5.599964);
@@ -805,6 +837,181 @@ int main() {
                          dupInv.string() + "\" " + quiet)
                             .c_str()) != 0);
     }
+
+    // P6d-2 (R58): table-driven inventory through the perturbative CLI.
+    {
+      const fs::path nnDir =
+          fs::path(GAUSSCODE_SOURCE_DIR) / "cpp/tests/fixtures/nn";
+      const fs::path tfix = dir / "triton_table.txt";
+      writeTritonExplicitFixture(tfix, 2.06472, 0.0, 0.0, false);
+      const std::string tableInv =
+          std::string("gausscode operator inventory v1\n") +
+          "prescription = table-driven\n"
+          "pieces = incremental\n"
+          "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+          "regulator=gaussian source=fdv2 table=" +
+          (nnDir / "pionlessG_600_lo.txt").string() +
+          "\nterm label=nn-nlo kind=NNTablePotential order=1 strength=1 "
+          "regulator=gaussian source=fdv2 table=" +
+          (nnDir / "pionlessG_600_nlo.txt").string() +
+          "\nterm label=nn-n2lo kind=NNTablePotential order=2 strength=1 "
+          "regulator=gaussian source=fdv2 table=" +
+          (nnDir / "pionlessG_600_n2lo.txt").string() + "\n";
+      const fs::path tInv = dir / "table.inv";
+      writeFile(tInv, tableInv);
+      const fs::path csv = dir / "table.csv";
+      const fs::path rec = dir / "table.record";
+      const fs::path rep = dir / "table.report";
+      const int rc =
+          runCli("triton --basis \"" + tfix.string() +
+                     "\" --sector 0,1,1,1,1 --inventory \"" + tInv.string() +
+                     "\" --record \"" + rec.string() + "\" --pt-report \"" +
+                     rep.string() + "\" " + quiet,
+                 csv);
+      CHECK(rc == 0);
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2);
+      if (rows.size() == 2 && rows[0].size() == 41 && rows[1].size() == 41) {
+        const auto &r = rows[1];
+        CHECK(r[22] == "table-driven");
+        const double e0 = std::stod(r[8]), e1 = std::stod(r[9]);
+        const double e2d = std::stod(r[10]), e2i = std::stod(r[11]);
+        const double cum = std::stod(r[13]);
+        CHECK_CLOSE(std::stod(r[27]), e0, 1e-12 * std::max(1.0, std::fabs(e0)));
+        CHECK_CLOSE(std::stod(r[28]), e0 + e1,
+                    1e-12 * std::max(1.0, std::fabs(e0 + e1)));
+        CHECK_CLOSE(std::stod(r[29]), cum,
+                    1e-12 * std::max(1.0, std::fabs(cum)));
+        CHECK_CLOSE(std::stod(r[30]), e1, 1e-12 * std::max(1.0, std::fabs(e1)));
+        CHECK_CLOSE(std::stod(r[31]), e2d + e2i,
+                    1e-12 * std::max(1.0, std::fabs(e2d + e2i)));
+        CHECK(r[32] == "0.0");
+        CHECK(r[33] == "perturbative");
+        CHECK(r[34] == "incremental");
+        CHECK(r[35].size() == 64 && r[36].size() == 64 && r[37].size() == 64);
+        CHECK(r[35] != r[36] && r[36] != r[37]);
+        CHECK(r[38] == "1S0,3S1,SD,DS,D3D1");
+        CHECK(r[39] == "none");
+        CHECK(r[40] == "1");
+        CHECK(std::stoi(r[21]) == 2); // N2LO SD/DS deferred tensor blocks
+      }
+      const std::string rline = readFirstLine(rec);
+      CHECK(rline.find(" prescription=table-driven ") != std::string::npos);
+      CHECK(rline.find(" pieces=incremental ") != std::string::npos);
+      CHECK(rline.find(" tensor_mode=perturbative ") != std::string::npos);
+      CHECK(rline.find(" d_wave_probability=0.0 ") != std::string::npos);
+      CHECK(rline.find(" nn_tables=lo:") != std::string::npos);
+      CHECK(rline.find(",nlo:") != std::string::npos);
+      CHECK(rline.find(",n2lo:") != std::string::npos);
+      CHECK(rline.find(" nn_parameters=lo:") != std::string::npos);
+      CHECK(rline.find(" consumed_blocks=1S0,3S1,SD,DS,D3D1 ") !=
+            std::string::npos);
+      CHECK(rline.find(" ignored_blocks=none ") != std::string::npos);
+      CHECK(rline.find(" reference_blocks=1 ") != std::string::npos);
+      {
+        std::ifstream in(rep);
+        std::ostringstream text;
+        text << in.rdbuf();
+        const std::string report = text.str();
+        CHECK(report.find("gausscode perturbative report") == 0);
+        CHECK(report.find("table lo label=nn-lo order=0") != std::string::npos);
+        CHECK(report.find("table nlo label=nn-nlo order=1") !=
+              std::string::npos);
+        CHECK(report.find("table n2lo label=nn-n2lo order=2") !=
+              std::string::npos);
+        CHECK(report.find("block 3S1 consumed max_abs=") != std::string::npos);
+        CHECK(report.find("consumed_blocks=1S0,3S1,SD,DS,D3D1 "
+                          "ignored_blocks=none") != std::string::npos);
+        CHECK(report.find("tensor_mode=perturbative d_wave_probability=0.0 "
+                          "reference_blocks=1") != std::string::npos);
+        CHECK(report.find("e_lo_mev=") != std::string::npos);
+        CHECK(report.find("e_nlo_mev=") != std::string::npos);
+        CHECK(report.find("e_n2lo_mev=") != std::string::npos);
+        CHECK(report.find("e1_split: nn-nlo:1S0=") != std::string::npos);
+        CHECK(report.find("w2_direct_split: nn-n2lo:1S0=") !=
+              std::string::npos);
+        CHECK(report.find("e2_iter_split") != std::string::npos);
+        CHECK(report.find("diagnostics: reference_residual=") !=
+              std::string::npos);
+      }
+      // The fixture's non-zero Gaussian force is ignored for table-driven
+      // runs (the table is the NN force): same energies as the zero-force
+      // fixture.
+      const fs::path tfix2 = dir / "triton_table_force.txt";
+      writeTritonExplicitFixture(tfix2, 2.06472, -38.8, -5.0, false);
+      const fs::path csv2 = dir / "table2.csv";
+      const int rc2 = runCli("triton --basis \"" + tfix2.string() +
+                                 "\" --sector 0,1,1,1,1 --inventory \"" +
+                                 tInv.string() + "\" " + quiet,
+                             csv2);
+      CHECK(rc2 == 0);
+      const auto rows2 = readCsv(csv2);
+      CHECK(rows2.size() == 2 && rows2[1].size() == 41);
+      if (rows.size() == 2 && rows2.size() == 2 && rows[1].size() == 41 &&
+          rows2[1].size() == 41) {
+        CHECK_CLOSE(std::stod(rows2[1][8]), std::stod(rows[1][8]),
+                    1e-12 * std::max(1.0, std::fabs(std::stod(rows[1][8]))));
+        CHECK_CLOSE(std::stod(rows2[1][9]), std::stod(rows[1][9]),
+                    1e-10 * std::max(1.0, std::fabs(std::stod(rows[1][9]))));
+        CHECK_CLOSE(std::stod(rows2[1][12]), std::stod(rows[1][12]),
+                    1e-8 * std::max(1.0, std::fabs(std::stod(rows[1][12]))));
+      }
+      // Constants mismatch: run constants (hbarC via a job file) differing
+      // from the table header are rejected.
+      {
+        const fs::path pcJob = dir / "pc_mismatch.job";
+        writeFile(pcJob, std::string("system = triton\nbasis = ") +
+                             tfix.string() + "\ninventory = " + tInv.string() +
+                             "\nsector = 0,1,1,1,1\nhbarC = 197.0\n");
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY + "\" job \"" +
+                           pcJob.string() + "\" " + quiet)
+                              .c_str()) != 0);
+      }
+      // Coverage: a table with a non-zero scalar block (ignored) warns by
+      // default and fails in strict mode.
+      {
+        const EftRegulator reg{600.0, 2, 197.3269804};
+        const RadialGrid g = glTailGrid(8, 4, reg.lambdaFm());
+        NNTable covT =
+            eftContactTable(g, EftContactCoefficients{1.0, 0.0, 0.0, 0.0}, reg);
+        covT.order = 0;
+        covT.preset = "cov_test";
+        covT.regulator = "gaussian";
+        covT.gaussianPower = 2;
+        covT.nz = 16;
+        covT.lambdaRegMev = 600.0;
+        covT.channels = "";
+        covT.scalar = {covT.s1s0};
+        const fs::path covTable = dir / "cov_table.txt";
+        writeNNTable(covTable.string(), covT);
+        const fs::path covInv = dir / "cov.inv";
+        writeFile(covInv,
+                  std::string("gausscode operator inventory v1\n") +
+                      "prescription = table-driven\n"
+                      "term label=cov-lo kind=NNTablePotential order=0 "
+                      "strength=1 regulator=gaussian source=test table=" +
+                      covTable.string() + "\n");
+        const fs::path recCov = dir / "cov.record";
+        const int rcWarn = runCli("triton --basis \"" + tfix.string() +
+                                      "\" --sector 0,1,1,1,1 --inventory \"" +
+                                      covInv.string() + "\" --record \"" +
+                                      recCov.string() + "\" " + quiet,
+                                  dir / "cov.csv");
+        CHECK(rcWarn == 0);
+        const std::string covLine = readFirstLine(recCov);
+        CHECK(covLine.find(" ignored_blocks=") != std::string::npos);
+        CHECK(covLine.find("scalar:0") != std::string::npos);
+        CHECK(covLine.find(" consumed_blocks=1S0,3S1,SD,DS,D3D1 ") !=
+              std::string::npos);
+        CHECK(
+            std::system((std::string("\"") + GAUSSCODE_BINARY +
+                         "\" triton --basis \"" + tfix.string() +
+                         "\" --sector 0,1,1,1,1 --inventory \"" +
+                         covInv.string() + "\" --nn-require-coverage " + quiet)
+                            .c_str()) != 0);
+      }
+    }
+
     fs::remove_all(dir);
   }
 

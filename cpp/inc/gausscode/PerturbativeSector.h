@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_PERTURBATIVESECTOR_H
 #define GAUSSCODE_PERTURBATIVESECTOR_H
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@
 #include "ExplicitSpin.h"
 #include "ExplicitTensor.h"
 #include "Perturbation.h"
+#include "TablePotential.h"
 
 namespace gausscode {
 
@@ -41,6 +43,13 @@ struct PerturbativeSectorSpec {
   // channels). force.terms are scalar separable many-body projectors
   // (body rank 2..4, kappa in fm^-2) iterated in H0.
   std::optional<SeparablePairForce> separableH0;
+  // P6d-2 (R58): optional table-driven H0. When set, force must be the
+  // zero-strength spin-local basis-scale force and separableH0 must be
+  // unset. H0 adds the LO (order 0) table S-wave pair operator (L=0
+  // reference and L=2 response blocks); the driver appends the table W1/W2
+  // groups from tables->w1/w2 plus the LO tensor blocks as perturbative W1
+  // sources (Stage A). spec.w1/w2 hold only additional operator groups.
+  std::shared_ptr<const TablePotentialSet> tables;
   double h0Mev{0.0}; // trap hbar omega0 in MeV (0 = free)
   int twoS{1};       // reference (S,T) sector, doubled
   int twoT{1};
@@ -80,6 +89,17 @@ struct PerturbativeSystem {
   std::optional<double> w2Direct;
   int w2DeferredTerms{0};
   PerturbationOptions ptOptions{};
+  // P6d-2 table-driven provenance (null/"none"/1 for other prescriptions):
+  // the designated table set, the Stage A tensor treatment ("perturbative"
+  // when any table tensor block is nonzero), the reference D-wave weight
+  // (0 in Stage A), the number of retained blocks forming the reference
+  // space, and the per-source W2 direct expectation.
+  std::shared_ptr<const TablePotentialSet> tables;
+  std::string tensorMode{"none"};
+  double dWaveProbability{0.0};
+  int referenceBlocks{1};
+  std::vector<std::string> w2SourceNames;
+  std::vector<double> w2DirectSplit;
 };
 
 // Solved perturbative level of the sector: energies, source split, radii
@@ -106,6 +126,10 @@ struct PerturbativeLevel {
   std::vector<std::string> sourceNames;
   std::vector<double> sourceSplit;
   PerturbationResult pt;
+  double dWaveProbability{0.0};
+  int referenceBlocks{1};
+  std::vector<std::string> w2SourceNames;
+  std::vector<double> w2DirectSplit;
 };
 
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec);

@@ -1,3 +1,42 @@
+# 2026-12-19: P6d-2 table-driven H0 and W1/W2 in the explicit-sector driver (R58)
+
+- `PerturbativeSector.h/.cpp`: `PerturbativeSectorSpec::tables`
+  (zero-strength spin-local basis force, exclusive with separableH0,
+  table-vs-run hbarC/massN check); table H0 through the new
+  `explicitSectorStates(..., TablePotentialSet&, ...)` overload (L=0
+  `momentumExplicitPairOperator` 1S0/3S1; L=2
+  `momentumExplicitQuadraticPairOperator` l=0); per-block table groups
+  `<label>:1S0/:3S1/:SD/:DS/:D3D1` appended from `tables->w1/w2` with the
+  LO tensor blocks in W1 (Stage A `tensorMode=perturbative`,
+  `dWaveProbability=0`, `referenceBlocks=1`); per-source W2 direct split
+  (`w2SourceNames`/`w2DirectSplit`).
+- `OperatorInventory.cpp`: `sectorSpecFromInventory` table-driven branch
+  (LO table + optional Scalar3NF H0, coexisting OPE/contact terms,
+  separability/zero-force rejections); `ExplicitSpin` table-H0 overload.
+- CLI/CSV: 41 columns (27 + e_lo/e_nlo/e_n2lo, deltas,
+  d_wave_probability, tensor_mode, pieces, three table sha256s,
+  consumed_blocks, ignored_blocks, reference_blocks), quoted CSV fields
+  for block lists; `--pt-report PATH`/`pt_report` plain-text report;
+  coverage warning and `--nn-require-coverage`/`nn_require_coverage`;
+  table-driven runs replace the fixture Gaussian force by the
+  zero-strength basis force (as PPI); record adds `pieces`, `tensor_mode`,
+  `d_wave_probability`, `nn_tables`, `nn_parameters`, `consumed_blocks`,
+  `ignored_blocks`, `reference_blocks`.
+- Fixtures: `pionlessG_600_{lo,nlo,n2lo}.txt` (24 nodes) and
+  `pionlessG_600_lo48.txt` (48 nodes, exported from clean gausscode
+  8cbf5625 / fdv2 771bc1d5; R58a refreshes the code_commit stamps).
+- Tests: `TestPerturbativeLevels` T1-T4 (table H0 parity with
+  spin-local/SU(4); L=2 diagonal parity; manual-group parity; fdv2 anchor:
+  explicit -28.533746 vs spin-local -28.533764 vs fdv2 -28.585001 MeV on
+  the 169-shape systematic basis with the 48-node LO table, 51 keV within
+  the 0.1 MeV gate); `TestCli` table-driven CLI run (columns, record,
+  report, ignored fixture force, constants mismatch, coverage
+  warning/strict); `TestOperatorInventory` scalar/pw differences,
+  scalar-block coverage, incremental N2LO without NLO, non-table-driven
+  rejection.
+- Gates: default CTest 34/34 (93.6 s), heavy 4/4 (116.6 s), legacy 23/23,
+  check_examples OK, clang-format dry-run and git diff --check clean.
+
 # 2026-12-19: R56–R57 audit low findings (R57b)
 
 - Filed the remaining low findings from the R56 and R57 audit in O39.

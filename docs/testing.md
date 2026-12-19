@@ -96,7 +96,7 @@ CTest targets:
   error exits. P6c-3 adds temporary explicit fixtures, analytic unit NN
   tables and inventory files: SU4-study inventory through a job file with
   `pt_solver=cg`, `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`
-  reproduces the triton and alpha pins and checks all 25 perturbative CSV
+  reproduces the triton and alpha pins and checks all 41 perturbative CSV
   columns plus record ordering fields (`mode=perturbative`,
   `inventory_sha256`, `prescription`, `iterated`, `w1`, `w2`, `4nf`,
   `iteration`, `ordering=` compact record); explicit W2 placement gives
@@ -106,7 +106,10 @@ CTest targets:
   4NF, W1 OPE + contacts + singlet shift, fixture spin-local strength
   ignored) reproduces the R42 triton pins and record; error exits cover
   non-L=0/missing sectors, wrong system, levels > 1, `--nn-table` with
-  `--inventory` and malformed inventory text.
+  `--inventory` and malformed inventory text. R58 adds the table-driven
+  pionlessG_600 CLI run (41 columns, record and `--pt-report` content,
+  ignored fixture force, constants-mismatch rejection, coverage warning
+  vs `--nn-require-coverage` failure on a non-zero scalar block).
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields.
@@ -252,7 +255,16 @@ CTest targets:
   coefficients match 2<0|O|psi1> (delta 0.001782/0.000552) and give
   first-order radii r_m 2.133783 -> +0.000593 fm, r_pp 2.094839 ->
   +0.000562 fm.
-- `TestPerturbativeLevels` — P6c-1 perturbation driver and first-order
+- `TestPerturbativeLevels` — P6d-2 (R58) table-driven H0: explicit
+  table H0 parity with spin-local `--nn-table` (3H (1/2,1/2), 4He (0,0))
+  and the SU(4) path (symmetric table); L=2 diagonal parity; table-group
+  driver parity against manual groups (E0/E1/E2Direct/E2Iter), per-block
+  source names and W2 splits; `sectorSpecFromInventory` table-driven
+  branch with coexisting contact, Scalar3NF validation and rejections;
+  fdv2 anchor on the 169-shape systematic basis with the 48-node
+  pionlessG_600 LO table: explicit -28.533746 vs spin-local -28.533764
+  vs fdv2 -28.585001 MeV (51 keV, gate 0.1 MeV; ~22 s total test). Also
+  P6c-1 perturbation driver and first-order
   observables ([eq:pt-expansion], [eq:point-proton], [eq:charge]): SU(4)
   symmetry of the spin-off H0 (triton [21] degeneracy 10.353009628 MeV in
   (3/2,1/2)/(1/2,3/2) and in the (1/2,1/2) spectrum, alpha (2,0)/(0,2)
@@ -303,7 +315,10 @@ CTest targets:
   channels, preset, regulator, gaussian_power, nz, lambda_reg, physconst,
   missing S-wave, cumulative without NLO, difference block mismatch,
   pieces errors). The PPI-inspired driver path is covered by
-  `TestPpiH0`.
+  `TestPpiH0`. R58 adds scalar/pw-block differences (scalar:0..2
+  coverage of `localGaussianTable`, `tableDifference` on scalar and pw
+  blocks with mismatch rejections), incremental N2LO without NLO, and
+  non-table-driven set rejection.
 - `TestProductionBasis` — P8c production-basis hand-off: small native
   reference convergence rows with equal-dimension controls (A=2 fixed
   15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10

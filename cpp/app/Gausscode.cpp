@@ -53,6 +53,7 @@ void usage(std::ostream &os) {
         "                 [--inventory FILE] [--pt-solver dense|cg]\n"
         "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
         "                 [--response-svm] [--response-candidates FILE]\n"
+        "                 [--pt-report PATH] [--nn-require-coverage]\n"
         "                 --inventory FILE selects the explicit-sector\n"
         "                 perturbative driver (triton/alpha, L=0 sector)\n"
         "       gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
@@ -200,7 +201,8 @@ PerturbationSolver parsePerturbationSolver(const std::string &choice,
 // flag mode.
 struct Options {
   std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
-  std::optional<std::string> nnTablePath, inventoryPath;
+  std::optional<std::string> nnTablePath, inventoryPath, ptReportPath;
+  bool requireCoverage = false;
   std::optional<Sector> sectorArg;
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
@@ -253,6 +255,10 @@ void parseFlags(const std::string &command,
     } else if (a == "--response-candidates") {
       opt.responseCandidatesPath = value();
       opt.responseSvm = true;
+    } else if (a == "--pt-report") {
+      opt.ptReportPath = value();
+    } else if (a == "--nn-require-coverage") {
+      opt.requireCoverage = true;
     } else if (a == "--levels") {
       opt.levels = parseInt(value(), a);
       opt.hasLevels = true;
@@ -333,7 +339,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
                                      "nn_table",      "sector",
                                      "inventory",     "pt_solver",
                                      "pt_cg_tol",     "pt_cg_max_iterations",
-                                     "response_svm",  "response_candidates"};
+                                     "response_svm",  "response_candidates",
+                                     "pt_report",     "nn_require_coverage"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -434,6 +441,9 @@ std::string parseJob(const JobFile &job, Options &opt) {
     opt.responseCandidatesPath = job.get("response_candidates", "");
     opt.responseSvm = true;
   }
+  if (job.has("pt_report"))
+    opt.ptReportPath = job.get("pt_report", "");
+  opt.requireCoverage = job.flag("nn_require_coverage", false);
   if (job.has("sector"))
     opt.sectorArg =
         parseSector(job.get("sector", ""), particleCount(system), "sector");
@@ -1351,6 +1361,125 @@ double peakRssMb() {
 
 } // namespace
 
+// P6d-2 (R58): plain-text perturbation report (--pt-report PATH). Writes
+// the table provenance and coverage, the H0/order definitions and, per
+// trap, the order-resolved energies, radii, source splits and diagnostics.
+void writePerturbativeReport(
+    std::ostream &os, const std::string &command, const std::string &sectorText,
+    const std::string &basisPath, const std::string &basisHash,
+    const std::string &inventoryPath, const OperatorInventory &inventory,
+    const OrderingSummary &ordering,
+    const std::shared_ptr<const TablePotentialSet> &tables,
+    const std::string &consumed, const std::string &ignored,
+    const std::vector<PerturbativeRow> &rows,
+    const std::vector<PerturbativeLevel> &levels) {
+  os << "gausscode perturbative report\n";
+  os << "system=" << command << " sector=" << sectorText << "\n";
+  os << "basis_sha256=" << sha256File(basisPath)
+     << " basis_hash=" << (basisHash.empty() ? "-" : basisHash) << "\n";
+  os << "prescription=" << ordering.prescription
+     << " ordering=" << ordering.compact() << "\n";
+  os << "inventory_sha256=" << sha256File(inventoryPath)
+     << " inventory_tables=" << inventoryTableManifest(inventory)
+     << " inventory_tables_sha256=" << inventoryTableHash(inventory) << "\n";
+  os << "code_version=" << codeVersion() << " code_commit=" << codeCommit()
+     << "\n";
+  if (tables) {
+    os << "pieces=" << tablePiecesName(tables->pieces) << "\n";
+    const char *names[3] = {"lo", "nlo", "n2lo"};
+    for (int k = 0; k < 3; ++k) {
+      if (!tables->table[k])
+        continue;
+      const NNTable &t = *tables->table[k];
+      os << "table " << names[k]
+         << " label=" << (tables->label[k].empty() ? "-" : tables->label[k])
+         << " order=" << t.order
+         << " preset=" << (t.preset.empty() ? "-" : t.preset)
+         << " sha256=" << (t.sha256.empty() ? "-" : t.sha256)
+         << " parameters_sha256="
+         << (t.parametersSha256.empty() ? "-" : t.parametersSha256)
+         << " regulator=" << (t.regulator.empty() ? "-" : t.regulator)
+         << " gaussian_power=" << t.gaussianPower << " nz=" << t.nz
+         << " lambda_reg=" << formatDouble(t.lambdaRegMev)
+         << " channels=" << (t.channels.empty() ? "-" : t.channels) << "\n";
+      os << "  producer=" << (t.producer.empty() ? "-" : t.producer)
+         << " job=" << (t.job.empty() ? "-" : t.job)
+         << " code_version=" << (t.codeVersion.empty() ? "-" : t.codeVersion)
+         << " code_commit=" << (t.codeCommit.empty() ? "-" : t.codeCommit)
+         << "\n";
+      const TableCoverage cov = tableCoverage(t);
+      for (const TableBlockInfo &b : cov.blocks)
+        os << "  block " << b.name << " "
+           << (b.consumed ? "consumed" : "ignored")
+           << " max_abs=" << formatDouble(b.maxAbs) << "\n";
+    }
+    os << "consumed_blocks=" << consumed << " ignored_blocks=" << ignored
+       << "\n";
+  } else {
+    os << "tables=none (prescription " << ordering.prescription << ")\n";
+  }
+  if (!rows.empty())
+    os << "tensor_mode=" << rows.front().tensorMode
+       << " d_wave_probability=" << formatDouble(rows.front().dWaveProbability)
+       << " reference_blocks=" << rows.front().referenceBlocks << "\n";
+  for (size_t k = 0; k < rows.size() && k < levels.size(); ++k) {
+    const PerturbativeRow &r = rows[k];
+    const PerturbativeLevel &lv = levels[k];
+    os << "level h0_mev=" << formatDouble(r.h0Mev) << " shapes=" << r.shapes
+       << " reference_rank=" << r.referenceRank << " total_rank=" << r.totalRank
+       << " response_dimension=" << r.responseDimension << "\n";
+    os << "  e_lo_mev=" << formatDouble(r.eLoMev)
+       << " e_nlo_mev=" << formatDouble(r.eNloMev)
+       << " e_n2lo_mev=" << formatDouble(r.eN2loMev)
+       << " delta_e_nlo_mev=" << formatDouble(r.deltaNloMev)
+       << " delta_e_n2lo_mev=" << formatDouble(r.deltaN2loMev)
+       << " e2_direct_mev=" << formatDouble(r.e2DirectMev)
+       << " e2_iter_mev=" << formatDouble(r.e2IterMev) << "\n";
+    os << "  matter_radius_fm=" << formatDouble(r.matterRadiusFm)
+       << " delta_matter_radius_fm=" << formatDouble(r.deltaMatterRadiusFm);
+    if (r.pointProtonRadiusFm)
+      os << " point_proton_radius_fm=" << formatDouble(*r.pointProtonRadiusFm)
+         << " delta_point_proton_radius_fm="
+         << formatDouble(*r.deltaPointProtonRadiusFm);
+    if (r.chargeRadiusFm)
+      os << " charge_radius_fm=" << formatDouble(*r.chargeRadiusFm)
+         << " delta_charge_radius_fm=" << formatDouble(*r.deltaChargeRadiusFm);
+    os << "\n";
+    os << "  has_w2=" << (r.hasW2 ? "true" : "false")
+       << " w2_deferred_terms=" << r.w2DeferredTerms
+       << " response_svm=" << r.responseSvm
+       << " response_svm_kets=" << r.responseSvmKets << "\n";
+    const size_t n = lv.sourceNames.size();
+    os << "  e1_split:";
+    if (n == 0)
+      os << " none";
+    for (size_t a = 0; a < n && a < lv.pt.e1Split.size(); ++a)
+      os << " " << lv.sourceNames[a] << "=" << formatDouble(lv.pt.e1Split[a]);
+    os << "\n";
+    os << "  w2_direct_split:";
+    if (lv.w2SourceNames.empty())
+      os << " none";
+    for (size_t a = 0; a < lv.w2SourceNames.size(); ++a)
+      os << " " << lv.w2SourceNames[a] << "="
+         << formatDouble(lv.w2DirectSplit[a]);
+    os << "\n";
+    os << "  e2_iter_split (rows a, cols b; T_ab = s_a^T x_b):\n";
+    for (size_t a = 0; a < n; ++a) {
+      os << "    " << lv.sourceNames[a] << ":";
+      for (size_t b = 0; b < n; ++b)
+        os << " " << formatDouble(lv.sourceSplit[a * n + b]);
+      os << "\n";
+    }
+    os << "  diagnostics: reference_residual="
+       << formatDouble(lv.referenceResidual)
+       << " solve_residual=" << formatDouble(lv.solveResidual)
+       << " min_gap=" << formatDouble(lv.minGap)
+       << " certified_gap=" << formatDouble(lv.certifiedGap)
+       << " insufficient_basis=" << (lv.pt.insufficientBasis ? "true" : "false")
+       << "\n";
+  }
+}
+
 int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
   // Handle help before any parsing so no basis/solve attempt is required.
@@ -1585,6 +1714,9 @@ int main(int argc, char **argv) {
         responseSvmCandidates, responseShapeStatus, responseShapeSelected,
         responseShapeCandidates;
     std::vector<PerturbativeRow> ptRows;
+    std::vector<PerturbativeLevel> ptLevels;
+    std::shared_ptr<const TablePotentialSet> tableSet;
+    std::string tableConsumed = "none", tableIgnored = "none";
     if (perturbative) {
       if (fx.particles != 3 && fx.particles != 4)
         throw std::invalid_argument(
@@ -1612,10 +1744,66 @@ int main(int argc, char **argv) {
       ordering = orderingSummary(inventory);
       inventoryManifest = inventoryTableManifest(inventory);
       inventoryTablesHash = inventoryTableHash(inventory);
-      if (inventory.prescription == OrderingPrescription::PPIInspired) {
-        // The PPI H0 NN force comes from the separable inventory terms; the
-        // fixture supplies only the basis scale R (X/R widths) and any
-        // explicit many-body force terms.
+      if (inventory.prescription == OrderingPrescription::TableDriven) {
+        // P6d-2: validate the designated set and report partial-wave
+        // coverage (ignored non-zero blocks warn; strict mode fails).
+        tableSet = std::make_shared<TablePotentialSet>(
+            tablePotentialSetFromInventory(inventory));
+        std::vector<std::string> consumed, ignored;
+        auto addUnique = [](std::vector<std::string> &v, const std::string &s) {
+          if (std::find(v.begin(), v.end(), s) == v.end())
+            v.push_back(s);
+        };
+        for (int k = 0; k < 3; ++k) {
+          if (!tableSet->table[k])
+            continue;
+          const NNTable &t = *tableSet->table[k];
+          const TableCoverage cov = tableCoverage(t);
+          double ignoredMax = 0.0;
+          std::string ignoredNames;
+          for (const TableBlockInfo &b : cov.blocks) {
+            if (b.consumed) {
+              addUnique(consumed, b.name);
+            } else {
+              addUnique(ignored, b.name);
+              if (b.maxAbs > 0.0) {
+                if (!ignoredNames.empty())
+                  ignoredNames += ",";
+                ignoredNames += b.name + "(max=" + formatDouble(b.maxAbs) + ")";
+                ignoredMax = std::max(ignoredMax, b.maxAbs);
+              }
+            }
+          }
+          if (ignoredMax > 0.0) {
+            const std::string label = tableSet->label[k].empty()
+                                          ? ("order " + std::to_string(k))
+                                          : tableSet->label[k];
+            const std::string msg =
+                "NN table '" + label +
+                "' has non-zero ignored blocks: " + ignoredNames;
+            if (opt.requireCoverage)
+              throw std::runtime_error("coverage check failed: " + msg +
+                                       " (nn_require_coverage=yes)");
+            std::cerr << "gausscode: warning: " << msg << "\n";
+          }
+        }
+        auto joinList = [](const std::vector<std::string> &v) {
+          if (v.empty())
+            return std::string("none");
+          std::string s = v.front();
+          for (size_t i = 1; i < v.size(); ++i)
+            s += "," + v[i];
+          return s;
+        };
+        tableConsumed = joinList(consumed);
+        tableIgnored = joinList(ignored);
+      }
+      if (inventory.prescription == OrderingPrescription::PPIInspired ||
+          inventory.prescription == OrderingPrescription::TableDriven) {
+        // The PPI-inspired and table-driven H0 NN forces come from the
+        // inventory (separable terms / designated tables); the fixture
+        // supplies only the basis scale R (X/R widths) and any explicit
+        // many-body force terms.
         Interaction basisForce = makeInteraction(
             "spin-local", fx.kernelForce.rangeFm, 0.0, 0.0, true, true, true);
         basisForce.terms = solveForce.terms;
@@ -1715,7 +1903,34 @@ int main(int argc, char **argv) {
         row.prescription = ordering->prescription;
         row.fourNf = ordering->fourNf;
         row.iteration = ordering->iteration;
+        row.eLoMev = lv.e0;
+        row.eNloMev = lv.e0 + lv.e1;
+        row.eN2loMev = lv.cumulative;
+        row.deltaNloMev = lv.e1;
+        row.deltaN2loMev = lv.e2;
+        row.dWaveProbability = lv.dWaveProbability;
+        row.tensorMode = system.tensorMode;
+        row.pieces = tableSet ? tablePiecesName(tableSet->pieces) : "";
+        row.loTableSha256 =
+            tableSet && tableSet->table[0] ? tableSet->table[0]->sha256 : "";
+        row.nloTableSha256 =
+            tableSet && tableSet->table[1] ? tableSet->table[1]->sha256 : "";
+        row.n2loTableSha256 =
+            tableSet && tableSet->table[2] ? tableSet->table[2]->sha256 : "";
+        row.consumedBlocks = tableSet ? tableConsumed : "none";
+        row.ignoredBlocks = tableSet ? tableIgnored : "none";
+        row.referenceBlocks = lv.referenceBlocks;
         ptRows.push_back(std::move(row));
+        ptLevels.push_back(lv);
+      }
+      if (opt.ptReportPath) {
+        std::ofstream rep(*opt.ptReportPath);
+        if (!rep)
+          throw std::runtime_error("cannot write " + *opt.ptReportPath);
+        writePerturbativeReport(
+            rep, command, sectorLabel(*sector), *opt.basisPath, fx.basisHash,
+            *opt.inventoryPath, inventory, *ordering, tableSet, tableConsumed,
+            tableIgnored, ptRows, ptLevels);
       }
       timings.solveMs =
           std::chrono::duration<double, std::milli>(clock::now() - ptStart)
@@ -1837,6 +2052,30 @@ int main(int argc, char **argv) {
                  << " response_shapes_selected=" << join(responseShapeSelected)
                  << " response_shapes_candidates="
                  << join(responseShapeCandidates);
+      }
+      if (tableSet) {
+        auto shaOrDash = [](const std::shared_ptr<const NNTable> &t) {
+          return t && !t->sha256.empty() ? t->sha256 : std::string("-");
+        };
+        auto paramOrDash = [](const std::shared_ptr<const NNTable> &t) {
+          return t && !t->parametersSha256.empty() ? t->parametersSha256
+                                                   : std::string("-");
+        };
+        record << " pieces=" << tablePiecesName(tableSet->pieces)
+               << " tensor_mode="
+               << (ptRows.empty() ? "none" : ptRows.front().tensorMode)
+               << " d_wave_probability="
+               << formatDouble(ptRows.empty() ? 0.0
+                                              : ptRows.front().dWaveProbability)
+               << " nn_tables=lo:" << shaOrDash(tableSet->table[0])
+               << ",nlo:" << shaOrDash(tableSet->table[1])
+               << ",n2lo:" << shaOrDash(tableSet->table[2])
+               << " nn_parameters=lo:" << paramOrDash(tableSet->table[0])
+               << ",nlo:" << paramOrDash(tableSet->table[1])
+               << ",n2lo:" << paramOrDash(tableSet->table[2])
+               << " consumed_blocks=" << tableConsumed
+               << " ignored_blocks=" << tableIgnored << " reference_blocks="
+               << (ptRows.empty() ? 1 : ptRows.front().referenceBlocks);
       }
     } else {
       record << " solver="

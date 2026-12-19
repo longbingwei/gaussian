@@ -251,6 +251,12 @@ double projectorFromContact(double contactMevFm3, double rangeFm);
 //    singlet/triplet separable NN terms become spec.separableH0 (strengths
 //    in MeV and ranges in fm); Scalar3NF/Model4NF H0 entries are checked
 //    against spec.force.terms as above.
+//  - Table-driven (P6d-2): spec.force must be the zero-strength spin-local
+//    basis-scale force (spec.separableH0 unset); spec.tables receives the
+//    designated table set; the NLO/N2LO table pieces and the LO tensor
+//    blocks become driver W1/W2 groups inside buildPerturbativeSystem;
+//    optional Scalar3NF H0 entries are checked against spec.force.terms as
+//    above; OPE/contact/shift terms keep the mapping below.
 // Non-H0 terms become W1/W2 operator groups: OPE, derivative contacts,
 // FittedShift of those, and FittedShift of NNSinglet/NNTriplet (a pair
 // term on the shift's attached unit separable table in the s1s0/s3s1

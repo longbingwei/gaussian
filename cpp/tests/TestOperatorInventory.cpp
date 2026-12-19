@@ -1068,6 +1068,42 @@ int main() {
     std::printf("  table-driven: record '%s'; coverage ignored %zu blocks\n",
                 rec.c_str(), covAll.ignored.size());
 
+    // R58: scalar/pw differences, coverage with scalar blocks, incremental
+    // N2LO without NLO, non-table-driven rejection.
+    {
+      const NNTable local = localGaussianTable(grid, -1.0, 1.5, 2);
+      const TableCoverage covLocal = tableCoverage(local);
+      CHECK(covLocal.consumedText() == "1S0,3S1");
+      CHECK(covLocal.ignoredText() == "scalar:0,scalar:1,scalar:2");
+      CHECK(covLocal.blocks.size() == 5);
+      NNTable locB = local;
+      locB.scalar[1][0] += 1.5;
+      const NNTable locD = tableDifference(local, locB);
+      CHECK_CLOSE(locD.scalar[1][0], -1.5, 1e-14);
+      CHECK(locD.scalar[1][1] == 0.0);
+      NNTable locShort = locB;
+      locShort.scalar.pop_back();
+      expectInvalid([&] { (void)tableDifference(local, locShort); },
+                    "scalar blocks");
+      NNTable a = allOpe;
+      NNTable b = allOpe;
+      b.pw[0].values[0] += 2.0;
+      const NNTable pwD = tableDifference(a, b);
+      CHECK_CLOSE(pwD.pw[0].values[0], -2.0, 1e-14);
+      CHECK(pwD.pw.size() == a.pw.size());
+      NNTable pwShort = b;
+      pwShort.pw.pop_back();
+      expectInvalid([&] { (void)tableDifference(a, pwShort); }, "pw block");
+      const TablePotentialSet incNoNlo = makeTablePotentialSet(
+          TablePieces::Incremental, inc.table[0], nullptr, inc.table[2]);
+      CHECK(incNoNlo.w1 == nullptr && incNoNlo.w2 == incNoNlo.table[2]);
+      OperatorInventory su4Ordered = su4Inventory();
+      applyOrdering(su4Ordered);
+      validateInventory(su4Ordered);
+      expectInvalid([&] { (void)tablePotentialSetFromInventory(su4Ordered); },
+                    "not table-driven");
+    }
+
     // Validation rejections.
     {
       OperatorInventory bad = tinv;

@@ -86,6 +86,70 @@ double quadForm(const std::vector<double> &m, int n,
   return s;
 }
 
+bool nearValue(double a, double b) {
+  return std::fabs(a - b) <=
+         1e-10 * std::max({1.0, std::fabs(a), std::fabs(b)});
+}
+
+bool hasNonzeroBlock(const std::vector<double> &block) {
+  for (double v : block)
+    if (v != 0.0)
+      return true;
+  return false;
+}
+
+// P6d-2: one table block becomes one named source group. Pair blocks use
+// the 1S0 (l=0,s=0,t=1) and 3S1 (l=0,s=1,t=0) mappings; tensor blocks use
+// the SD (0<-2), DS (2<-0) and D3D1 (2<-2) transitions.
+void appendTableBlock(const NNTable &table, const std::string &label, int order,
+                      const char *blockName, const char *kind,
+                      std::vector<SectorOperatorGroup> &groups) {
+  SectorOperatorGroup group;
+  group.name = label + ":" + blockName;
+  group.operatorId =
+      "table|" + label + "|" + blockName + "|order=" + std::to_string(order) +
+      "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
+      (table.parametersSha256.empty() ? "-" : table.parametersSha256);
+  const std::string k(kind);
+  if (k == "1S0")
+    group.pairTerms = {{&table.s1s0, 0, 0, 1, 1.0, &table}};
+  else if (k == "3S1")
+    group.pairTerms = {{&table.s3s1, 0, 1, 0, 1.0, &table}};
+  else if (k == "SD")
+    group.tensorTerms = {{&table.sd, 0, 2, 1, 1, 0, 1.0, &table}};
+  else if (k == "DS")
+    group.tensorTerms = {{&table.ds, 2, 0, 1, 1, 0, 1.0, &table}};
+  else
+    group.tensorTerms = {{&table.d3d1, 2, 2, 1, 1, 0, 1.0, &table}};
+  groups.push_back(std::move(group));
+}
+
+void appendTableGroups(const NNTable &table, const std::string &label,
+                       int order, bool withPair, bool withTensor,
+                       std::vector<SectorOperatorGroup> &groups,
+                       bool &anyTensor) {
+  if (withPair) {
+    if (hasNonzeroBlock(table.s1s0))
+      appendTableBlock(table, label, order, "1S0", "1S0", groups);
+    if (hasNonzeroBlock(table.s3s1))
+      appendTableBlock(table, label, order, "3S1", "3S1", groups);
+  }
+  if (withTensor) {
+    if (hasNonzeroBlock(table.sd)) {
+      appendTableBlock(table, label, order, "SD", "SD", groups);
+      anyTensor = true;
+    }
+    if (hasNonzeroBlock(table.ds)) {
+      appendTableBlock(table, label, order, "DS", "DS", groups);
+      anyTensor = true;
+    }
+    if (hasNonzeroBlock(table.d3d1)) {
+      appendTableBlock(table, label, order, "D3D1", "D3D1", groups);
+      anyTensor = true;
+    }
+  }
+}
+
 } // namespace
 
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
@@ -113,6 +177,30 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   if ((int)spec.basis2.directions.size() != spec.basis2.shapes * d)
     throw std::invalid_argument(
         "buildPerturbativeSystem: L=2 basis requires directions");
+  const bool tableDriven = spec.tables != nullptr;
+  if (tableDriven) {
+    const TablePotentialSet &ts = *spec.tables;
+    if (!ts.table[0])
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: table H0 needs the LO table");
+    if (spec.separableH0)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: table H0 does not use separableH0");
+    if (spec.force.strengthMev != 0.0 || spec.force.spinMev != 0.0)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: table H0 needs the zero-strength "
+          "spin-local basis force (strengthMev = spinMev = 0)");
+    for (int k = 0; k < 3; ++k) {
+      if (!ts.table[k])
+        continue;
+      const NNTable &t = *ts.table[k];
+      if (!nearValue(t.hbarC, spec.physConst.hbarC) ||
+          !nearValue(t.massN, spec.physConst.massN))
+        throw std::invalid_argument(
+            "buildPerturbativeSystem: table physconst differs from the run "
+            "constants (hbarC/massN)");
+    }
+  }
 
   PerturbativeSystem out;
   out.particles = A;
@@ -123,18 +211,27 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   out.overlapTolerance = spec.overlapTolerance;
   out.physConst = spec.physConst;
   out.ptOptions = spec.ptOptions;
+  out.tables = spec.tables;
   const PhysConst &pc = out.physConst;
   const double R2 = spec.force.rangeFm * spec.force.rangeFm;
 
+  auto sectorStates = [&](const Basis &basis, int twoS,
+                          int orbitalL) -> ExplicitSectorStates {
+    if (tableDriven)
+      return explicitSectorStates(A, basis, spec.force, *spec.tables, twoS,
+                                  spec.twoT, spec.h0Mev, spec.overlapTolerance,
+                                  pc, orbitalL);
+    if (spec.separableH0)
+      return explicitSectorStates(A, basis, spec.force, *spec.separableH0, twoS,
+                                  spec.twoT, spec.h0Mev, spec.overlapTolerance,
+                                  pc, orbitalL);
+    return explicitSectorStates(A, basis, spec.force, twoS, spec.twoT,
+                                spec.h0Mev, spec.overlapTolerance, pc,
+                                orbitalL);
+  };
+
   // Reference L=0 sector and its insertion matrices.
-  out.referenceStates =
-      spec.separableH0
-          ? explicitSectorStates(A, spec.basis0, spec.force, *spec.separableH0,
-                                 spec.twoS, spec.twoT, spec.h0Mev,
-                                 spec.overlapTolerance, pc, 0)
-          : explicitSectorStates(A, spec.basis0, spec.force, spec.twoS,
-                                 spec.twoT, spec.h0Mev, spec.overlapTolerance,
-                                 pc, 0);
+  out.referenceStates = sectorStates(spec.basis0, spec.twoS, 0);
   const int rank0 = out.referenceStates.rank;
   {
     const ExplicitSectorMatrices m0 =
@@ -178,6 +275,29 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   const SpinIsospinSpace l0Space = spinIsospinSpace(A, spec.twoS, spec.twoT);
   const int rowsL0 = l0Space.dim * spec.basis0.shapes;
 
+  // P6d-2: table groups. The NLO/N2LO pieces (tables->w1/w2, already
+  // NLO-LO / N2LO-NLO differences for cumulative sets) contribute pair and
+  // tensor groups; in Stage A the LO table's tensor blocks are perturbative
+  // W1 sources (H0 carries only the S-wave LO operator).
+  std::vector<SectorOperatorGroup> w1Groups = spec.w1;
+  std::vector<SectorOperatorGroup> w2Groups = spec.w2;
+  bool anyTensor = false;
+  if (tableDriven) {
+    const TablePotentialSet &ts = *spec.tables;
+    const std::string loLabel = ts.label[0].empty() ? "nn-lo" : ts.label[0];
+    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
+    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
+    appendTableGroups(*ts.table[0], loLabel, 0, false, true, w1Groups,
+                      anyTensor);
+    if (ts.w1)
+      appendTableGroups(*ts.w1, nloLabel, 1, true, true, w1Groups, anyTensor);
+    if (ts.w2)
+      appendTableGroups(*ts.w2, n2loLabel, 2, true, true, w2Groups, anyTensor);
+  }
+  out.tensorMode = anyTensor ? "perturbative" : "none";
+  out.dWaveProbability = 0.0; // Stage A reference is pure L=0
+  out.referenceBlocks = 1;
+
   // Validate every group of W1 and W2 up front; W2 tensor terms are counted
   // and deferred (no direct second-order piece, third-order contribution).
   auto validateGroups = [&](const std::vector<SectorOperatorGroup> &groups,
@@ -190,15 +310,15 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       validateTensorTerms(group.tensorTerms, what);
     }
   };
-  validateGroups(spec.w1, "buildPerturbativeSystem W1");
-  validateGroups(spec.w2, "buildPerturbativeSystem W2");
-  for (const SectorOperatorGroup &group : spec.w2)
+  validateGroups(w1Groups, "buildPerturbativeSystem W1");
+  validateGroups(w2Groups, "buildPerturbativeSystem W2");
+  for (const SectorOperatorGroup &group : w2Groups)
     out.w2DeferredTerms += (int)group.tensorTerms.size();
 
   // One shared set of rank-2 L=2 channel blocks: every W1 tensor group
   // attaches its sources to these blocks so groups interfere.
   bool needTensor = false;
-  for (const SectorOperatorGroup &group : spec.w1)
+  for (const SectorOperatorGroup &group : w1Groups)
     if (!group.tensorTerms.empty())
       needTensor = true;
   std::vector<int> allowedSpins = allowedRank2Spins(A, spec.twoS);
@@ -216,14 +336,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
           "buildPerturbativeSystem: reference spin has no rank-2 partner");
     std::vector<ExplicitSectorStates> ketStates;
     for (int twoSp : allowedSpins)
-      ketStates.push_back(
-          spec.separableH0
-              ? explicitSectorStates(A, spec.basis2, spec.force,
-                                     *spec.separableH0, twoSp, spec.twoT,
-                                     spec.h0Mev, spec.overlapTolerance, pc, 2)
-              : explicitSectorStates(A, spec.basis2, spec.force, twoSp,
-                                     spec.twoT, spec.h0Mev,
-                                     spec.overlapTolerance, pc, 2));
+      ketStates.push_back(sectorStates(spec.basis2, twoSp, 2));
     for (size_t si = 0; si < allowedSpins.size(); ++si) {
       const int twoSp = allowedSpins[si];
       ketStates[si].map.basisHash = hBasis2;
@@ -281,9 +394,9 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       }
     }
   };
-  addPairTerms(spec.w1, w1Terms);
-  addPairTerms(spec.w2, w2Terms);
-  addTensorTerms(spec.w1, w1Terms);
+  addPairTerms(w1Groups, w1Terms);
+  addPairTerms(w2Groups, w2Terms);
+  addTensorTerms(w1Groups, w1Terms);
 
   out.space = directSumRetained(blocks);
   const int dim = out.space.dim;
@@ -309,10 +422,14 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   if (!w2Terms.empty()) {
     const SourceSet w2 = buildSources(out.space, out.reference, w2Terms);
     double direct = 0.0;
-    for (const PerturbationSource &src : w2.sources)
-      direct += dotProd(out.reference, src.values);
+    for (const PerturbationSource &src : w2.sources) {
+      const double value = dotProd(out.reference, src.values);
+      direct += value;
+      out.w2SourceNames.push_back(src.name);
+      out.w2DirectSplit.push_back(value);
+    }
     out.w2Direct = direct;
-  } else if (!spec.w2.empty()) {
+  } else if (!w2Groups.empty()) {
     // Pair-less W2 (tensor terms only, deferred to third order).
     out.w2Direct = 0.0;
   }
@@ -354,6 +471,10 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
   lv.certifiedGap = pt.certifiedGap;
   lv.sourceNames = pt.sourceNames;
   lv.sourceSplit = pt.sourceSplit;
+  lv.dWaveProbability = system.dWaveProbability;
+  lv.referenceBlocks = system.referenceBlocks;
+  lv.w2SourceNames = system.w2SourceNames;
+  lv.w2DirectSplit = system.w2DirectSplit;
 
   // Radii: r_m = sqrt(<rho^2>/A), delta r = delta <r^2> / (2 r); the
   // reference block starts at offset 0 of the enlarged space.
