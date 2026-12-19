@@ -103,10 +103,21 @@ struct NNTable {
   // Manifest channel labels of the producer export (optional, e.g.
   // "1S0 3S1-3D1 1P1 3P0 ...").
   std::string channels;
-  // Provenance (P4a-2 importer; manufactured tables leave them empty).
+  // Provenance (P4a-2 importer; manufactured tables leave them empty and
+  // writeNNTable fills neutral defaults). Header fields:
+  //   preset, order, code_version, code_commit, producer, regulator,
+  //   gaussian_power, nz, lambda_reg, job, parameters_sha256, physconst,
+  //   mesh, channels, p/w, sha256 (block body), manifest_sha256 (all
+  //   non-comment header lines except the two hash lines).
   std::string schema, preset, producer, regulator, sha256;
+  std::string codeVersion, codeCommit;
+  std::string job;              // export job/override specification
+  std::string parametersSha256; // digest of the resolved parameter set
+  std::string manifestSha256;
   int order{0};
-  double lambdaRegMev{0.0}; // cutoff Lambda in MeV (0 = not recorded)
+  int gaussianPower{0};     // 0 = not applicable (manufactured / no regulator)
+  int nz{0};                // potential quadrature parameter (0 = unrecorded)
+  double lambdaRegMev{0.0}; // cutoff Lambda in MeV (0 = no regulator)
   double massN{939.0};
   double hbarC{197.3269804};
   int size() const { return (int)p.size(); }
@@ -153,11 +164,14 @@ std::vector<double> momentumScalarOperator(int particles, const Basis &basis,
                                            const NNTable &table);
 
 // Text table I/O (schema "gausscode-nn-table v1"): header lines, mesh
-// nodes p and weights w, optional `channels` manifest labels, sha256 of
-// the block body, then `block <token>` sections (1S0, 3S1, SD, DS, D3D1,
-// 3P0, scalar:<l>, and generic `pw:<lp>,<l>,<s>,<j>,<t>` blocks) of
-// size x size numbers. readNNTable verifies the schema, the grid, the
-// body hash and the generic block quantum numbers.
+// nodes p and weights w, `channels` manifest labels (`-` when none),
+// sha256 of the block body and manifest_sha256 of the header lines, then
+// `block <token>` sections (1S0, 3S1, SD, DS, D3D1, 3P0, scalar:<l>, and
+// generic `pw:<lp>,<l>,<s>,<j>,<t>` blocks) of size x size numbers.
+// readNNTable verifies the schema, required provenance fields, the
+// manifest hash, the grid, the body hash and generic block quantum
+// numbers; fdv2-produced tables additionally require cutoff/power/nz,
+// job, channels and parameters_sha256.
 void writeNNTable(const std::string &path, const NNTable &table);
 NNTable readNNTable(const std::string &path);
 

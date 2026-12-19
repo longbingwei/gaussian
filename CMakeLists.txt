@@ -288,6 +288,7 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
       OUTPUT ${GAUSSCODE_EXPORT_NN}
       COMMAND ${GAUSSCODE_FDV2_CXX} -std=c++17 -O2 -Wall -Wextra
               -I${CMAKE_SOURCE_DIR}/cpp/inc
+              -I${CMAKE_BINARY_DIR}/generated
               -I${GAUSSCODE_NN2B_DIR}
               -I${GAUSSCODE_NN2B_DIR}/nn2b/inc
               -I${GAUSSCODE_NN2B_DIR}/inc
@@ -297,19 +298,23 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
               ${CMAKE_SOURCE_DIR}/cpp/src/Hash.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/PhysConst.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/JobFile.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/Version.cpp
               ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a
               -o ${GAUSSCODE_EXPORT_NN}
       DEPENDS ${CMAKE_SOURCE_DIR}/cpp/tools/ExportNN.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/Hash.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/PhysConst.cpp
               ${CMAKE_SOURCE_DIR}/cpp/src/JobFile.cpp
+              ${CMAKE_SOURCE_DIR}/cpp/src/Version.cpp
               ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/Hash.h
               ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/PhysConst.h
               ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/JobFile.h
+              ${CMAKE_SOURCE_DIR}/cpp/inc/gausscode/Version.h
               ${NN2B_HEADERS}
               ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a
       VERBATIM)
     add_custom_target(ExportNNBuild ALL DEPENDS ${GAUSSCODE_EXPORT_NN})
+    add_dependencies(ExportNNBuild gausscode_version)
 
     # Producer-table test: committed tables against a fresh ExportNN run,
     # signed S-D reference, withheld interpolation point.

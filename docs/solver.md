@@ -103,9 +103,16 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
   l=2), `DS`, `D3D1` (l=2), plus `scalar:<l>`. Y-projected kernel in
   MeV fm³, p in fm⁻¹; the 2^(3/4) leg factor belongs to the primitives,
   and the producer's regulator is already included.
-- Text format `gausscode-nn-table v1` (header `schema`, `preset`,
-  `order`, `producer`, `regulator`, `physconst`, `mesh`, `p`, `w`,
-  `sha256` of block body; `block <token>` sections). `ExportNN`
+- Text format `gausscode-nn-table v1` (header `schema`, `preset`, `order`,
+  `code_version`, `code_commit`, `producer`, resolved `regulator`,
+  `gaussian_power`, `nz`, `lambda_reg`, `job` export specification,
+  `parameters_sha256` resolved-parameter digest, `physconst`, `mesh`,
+  always-present `channels`, `p`, `w`, `sha256` of the block body and
+  `manifest_sha256` of all non-comment header lines except the two hash
+  lines; `block <token>` sections). `readNNTable` validates the manifest
+  and body hashes and requires the provenance fields; fdv2-produced
+  tables additionally require positive cutoff/power/`nz`, a non-empty
+  job/channels and `parameters_sha256`. `ExportNN`
   (`cpp/tools/ExportNN.cpp`) converts fdv2/nn2b tables:
   `p_fm = p_MeV/hbarC`, `w_fm = w_MeV/hbarC`,
   `V_Y = (hbar c)^3/m_N V_nn2b` (fdv2's LS-convention partial-wave
@@ -138,8 +145,11 @@ NNTable convention ([eq:gaussian-leg-regulator],
   D3D1 (3S1–3D1 coupled at j=1). The singlet 1S0 (and the triplet
   central) block is the closed form
   `+|pref| 2 pi f f [2 - mu^2/(2 p' p) ln(...)]`.
-- `NNTable` gains the optional manifest key `lambda_reg` (cutoff in MeV,
-  0 when unrecorded), written and read backward compatibly.
+- `NNTable` manifest keys `lambda_reg` (cutoff in MeV, 0 for no
+  regulator), `gaussian_power`, `nz`, `job`, `parameters_sha256`,
+  `code_version`, `code_commit` and `manifest_sha256`; written by both
+  `ExportNN` and `writeNNTable` (neutral defaults for manufactured
+  tables) and validated on read.
 - `eftOpeChannelBlocks(grid, constants, regulator, channels, part,
   angularOrder)` (P4a-4, [eq:ope-partial-waves]): general static-OPE
   partial-wave projection for arbitrary `PairChannel{l,s,j,t}` (tensor

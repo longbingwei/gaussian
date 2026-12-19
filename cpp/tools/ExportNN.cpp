@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "gausscode/Hash.h"
+#include "gausscode/Version.h"
 #include "nn2b/inc/JobFile.h"
 #include "nn2b/inc/MomentumMesh.h"
 #include "nn2b/inc/PhysConst.h"
@@ -179,12 +180,14 @@ struct ExportData {
 // belongs to the gausscode primitives and is applied by Momentum.cpp.
 ExportData evaluate(const std::string &preset, int order,
                     const std::vector<double> &rho, int argc, char **argv,
-                    int first, nn2b::PhysConst *pcOut, std::string *potName) {
+                    int first, nn2b::PhysConst *pcOut, std::string *potName,
+                    nn2b::PotPreset *paramsOut) {
   const nn2b::JobFile job = makeJob(preset, argc, argv, first);
   const nn2b::PotInstance inst = nn2b::resolvePot(job);
   const nn2b::PhysConst pc = nn2b::physConstFromJob(job, nn2b::PhysConst{});
   *pcOut = pc;
   *potName = inst.name;
+  *paramsOut = inst.params;
   const double conv = std::pow(pc.hbarC, 3) / pc.massN;
   const int np = (int)rho.size();
   ExportData data;
@@ -213,6 +216,61 @@ ExportData evaluate(const std::string &preset, int order,
       }
   }
   return data;
+}
+
+// Canonical digest of the resolved potential parameters (all LEC maps,
+// regulator power/cutoff/nz and channel rules), used for
+// `parameters_sha256`.
+std::string parameterDigest(const nn2b::PotPreset &p) {
+  std::ostringstream os;
+  os.precision(17);
+  os << "name=" << p.name << ";family=" << p.family
+     << ";regulator=" << p.regulator << ";power=" << p.gaussianPower
+     << ";nz=" << p.nz << ";Lambda=" << p.Lambda
+     << ";zeroUnlisted=" << (p.zeroUnlistedWaves ? 1 : 0);
+  auto appendMap = [&](const char *tag,
+                       const std::map<std::string, double> &m) {
+    os << ";" << tag << "=";
+    for (const auto &kv : m)
+      os << kv.first << ':' << kv.second << ',';
+  };
+  appendMap("cLO", p.cLO);
+  appendMap("cNlo", p.cNlo);
+  appendMap("dNlo", p.dNlo);
+  appendMap("sdNlo", p.sdNlo);
+  appendMap("cN2lo", p.cN2lo);
+  appendMap("dN2lo", p.dN2lo);
+  appendMap("eN2lo", p.eN2lo);
+  appendMap("sdN2lo", p.sdN2lo);
+  appendMap("sdQ2N2lo", p.sdQ2N2lo);
+  os << ";nloOPEWaves=";
+  for (const std::string &w : p.nloOPEWaves)
+    os << w << ',';
+  return gausscode::sha256Hex(os.str());
+}
+
+// SHA-256 of the non-comment header lines except the hash lines; matches
+// readNNTable's manifestDigest.
+std::string manifestDigest(const std::vector<std::string> &lines) {
+  std::string data;
+  for (const std::string &line : lines) {
+    if (line.empty() || line[0] == '#')
+      continue;
+    std::istringstream ss(line);
+    std::string key;
+    ss >> key;
+    if (key.empty() || key == "sha256" || key == "manifest_sha256")
+      continue;
+    data += line;
+    data += "\n";
+  }
+  return gausscode::sha256Hex(data);
+}
+
+std::string quoteJobToken(const std::string &token) {
+  if (token.find_first_of(" \t") == std::string::npos)
+    return token;
+  return "\"" + token + "\"";
 }
 
 // Emit one "block <token>" section: np lines of np shortest-round-trip
@@ -249,9 +307,10 @@ int main(int argc, char **argv) {
       const double p = std::atof(argv[5]);
       nn2b::PhysConst pc;
       std::string potName;
+      nn2b::PotPreset params;
       // Two-point mesh returns the single off-diagonal entry [0][1] = fp(pp,p).
-      const ExportData d =
-          evaluate(preset, order, {pp, p}, argc, argv, 6, &pc, &potName);
+      const ExportData d = evaluate(preset, order, {pp, p}, argc, argv, 6, &pc,
+                                    &potName, &params);
       std::printf("preset %s\n", potName.c_str());
       for (size_t k = 0; k < d.tokens.size(); ++k)
         std::printf("%s %.17g\n", d.tokens[k].c_str(), d.blocks[k][1]);
@@ -279,8 +338,9 @@ int main(int argc, char **argv) {
     nn2b::glTailMesh(n, nTail, lambdaMesh, rho, wMeV);
     nn2b::PhysConst pc;
     std::string potName;
+    nn2b::PotPreset params;
     const ExportData d =
-        evaluate(preset, order, rho, argc, argv, 7, &pc, &potName);
+        evaluate(preset, order, rho, argc, argv, 7, &pc, &potName, &params);
     const int np = (int)rho.size();
     const double hbarC = pc.hbarC;
     // Table units: p_fm = p_MeV/hbarC, w_fm = w_MeV/hbarC (weights integrate
@@ -295,39 +355,65 @@ int main(int argc, char **argv) {
       appendBlock(body, d.tokens[k].c_str(), d.blocks[k], np);
     const std::string bodyText = body.str();
     // Provenance: fdv2 commit (with +dirty) and hash of sorted nn2b/inc/*.h
-    // supplied by CMake; the job's regulator is recorded for the manifest.
+    // supplied by CMake; resolved regulator/cutoff/parameters and the
+    // export job are recorded in the header. manifest_sha256 covers all
+    // non-comment header lines except sha256/manifest_sha256.
     const std::string producer = std::string("fdv2@") + GAUSSCODE_FDV2_COMMIT +
                                  ";headers=" + GAUSSCODE_FDV2_HEADER_HASH;
-    const std::string job =
-        makeJob(preset, argc, argv, 7).get("regulator", "gaussian4");
+    std::string jobLine = preset;
+    for (int i = 7; i < argc; ++i) {
+      const std::string token = argv[i];
+      if (token.find_first_of("\r\n") != std::string::npos)
+        throw std::invalid_argument("export override contains a newline");
+      jobLine += " " + quoteJobToken(token);
+    }
+    std::vector<std::string> header;
+    header.push_back("schema gausscode-nn-table v1");
+    header.push_back("preset " + (potName.empty() ? preset : potName));
+    header.push_back("order " + std::to_string(order));
+    header.push_back("code_version " + gausscode::codeVersion());
+    header.push_back("code_commit " + gausscode::codeCommit());
+    header.push_back("producer " + producer);
+    header.push_back("regulator " + params.regulator);
+    header.push_back("gaussian_power " + std::to_string(params.gaussianPower));
+    header.push_back("nz " + std::to_string(params.nz));
+    header.push_back("lambda_reg " + formatNumber(params.Lambda));
+    header.push_back("job " + jobLine);
+    header.push_back("parameters_sha256 " + parameterDigest(params));
+    header.push_back("physconst hbarC=" + formatNumber(pc.hbarC) +
+                     " mN=" + formatNumber(pc.massN));
+    header.push_back("mesh scheme=gl_tail n=" + std::to_string(np) +
+                     " lambda=" + formatNumber(lambdaMesh));
+    {
+      std::string line = "channels";
+      if (d.channelLabels.empty())
+        line += " -";
+      else
+        for (const std::string &label : d.channelLabels)
+          line += " " + label;
+      header.push_back(line);
+    }
+    {
+      std::string line = "p";
+      for (int i = 0; i < np; ++i)
+        line += " " + formatNumber(pFm[i]);
+      header.push_back(line);
+    }
+    {
+      std::string line = "w";
+      for (int i = 0; i < np; ++i)
+        line += " " + formatNumber(wFm[i]);
+      header.push_back(line);
+    }
+    const std::string manifest = manifestDigest(header);
     std::ofstream out(outPath, std::ios::binary);
     if (!out)
       throw std::runtime_error("cannot write " + outPath);
     out << "# gausscode-nn-table v1 (exported by ExportNN from fdv2 nn2b)\n";
-    out << "schema gausscode-nn-table v1\n";
-    out << "preset " << (potName.empty() ? preset : potName) << "\n";
-    out << "order " << order << "\n";
-    out << "producer " << producer << "\n";
-    out << "regulator " << job << "\n";
-    out << "physconst hbarC=" << formatNumber(pc.hbarC)
-        << " mN=" << formatNumber(pc.massN) << "\n";
-    out << "mesh scheme=gl_tail n=" << np
-        << " lambda=" << formatNumber(lambdaMesh) << "\n";
-    if (!d.defaultChannels) {
-      out << "channels";
-      for (const std::string &label : d.channelLabels)
-        out << " " << label;
-      out << "\n";
-    }
-    out << "p";
-    for (int i = 0; i < np; ++i)
-      out << " " << formatNumber(pFm[i]);
-    out << "\nw";
-    for (int i = 0; i < np; ++i)
-      out << " " << formatNumber(wFm[i]);
-    // Hash covers only the block body; readNNTable recomputes it after
-    // parsing the header and rejects truncated or tampered bodies.
-    out << "\nsha256 " << gausscode::sha256Hex(bodyText) << "\n";
+    for (const std::string &line : header)
+      out << line << "\n";
+    out << "sha256 " << gausscode::sha256Hex(bodyText) << "\n";
+    out << "manifest_sha256 " << manifest << "\n";
     out << bodyText;
     if (!out)
       throw std::runtime_error("cannot write " + outPath);

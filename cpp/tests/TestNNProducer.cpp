@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "gausscode/EftOperators.h"
+#include "gausscode/Hash.h"
 #include "gausscode/Momentum.h"
 
 using namespace gausscode;
@@ -99,6 +100,47 @@ double maxAbs(const std::vector<double> &a) {
   return m;
 }
 
+// Recompute manifest_sha256 after a test edits a header line (header lines
+// before the first block, excluding comment/blank lines and the two hash
+// lines).
+std::string rewriteManifest(const std::string &text) {
+  std::istringstream in(text);
+  std::vector<std::string> lines;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    lines.push_back(line);
+  }
+  size_t firstBlock = lines.size();
+  for (size_t i = 0; i < lines.size(); ++i)
+    if (lines[i].rfind("block ", 0) == 0) {
+      firstBlock = i;
+      break;
+    }
+  std::string data;
+  for (size_t i = 0; i < firstBlock; ++i) {
+    if (lines[i].empty() || lines[i][0] == '#')
+      continue;
+    std::istringstream ss(lines[i]);
+    std::string key;
+    ss >> key;
+    if (key == "sha256" || key == "manifest_sha256")
+      continue;
+    data += lines[i] + "\n";
+  }
+  const std::string digest = sha256Hex(data);
+  std::string out;
+  for (size_t i = 0; i < lines.size(); ++i) {
+    if (i < firstBlock && lines[i].rfind("manifest_sha256 ", 0) == 0)
+      continue;
+    out += lines[i] + "\n";
+    if (i + 1 == firstBlock)
+      out += "manifest_sha256 " + digest + "\n";
+  }
+  return out;
+}
+
 } // namespace
 
 int main() {
@@ -129,7 +171,15 @@ int main() {
     CHECK(t.preset == sp.preset);
     CHECK(t.order == sp.order);
     CHECK(t.sha256.size() == 64);
+    CHECK(t.manifestSha256.size() == 64);
+    CHECK(t.parametersSha256.size() == 64);
     CHECK(t.producer.rfind("fdv2@", 0) == 0);
+    CHECK(!t.codeVersion.empty() && !t.codeCommit.empty());
+    CHECK(!t.regulator.empty() && t.regulator != "-");
+    CHECK(t.gaussianPower == 4 && t.nz == 32);
+    CHECK_CLOSE(t.lambdaRegMev, 600.0, 0.0);
+    CHECK(!t.job.empty() && t.job.find(sp.preset) != std::string::npos);
+    CHECK(!t.channels.empty());
     CHECK(t.hbarC > 0.0 && t.massN > 0.0);
     CHECK(np == 24); // n = 16 + nTail = 8
     CHECK(t.s3s1.size() == (size_t)np * np);
@@ -167,6 +217,9 @@ int main() {
     const NNTable t = readNNTable((dir / "ope_600_all.txt").string());
     CHECK(t.preset == "ppi" && t.order == 1);
     CHECK(t.channels == "1S0 3S1-3D1 1P1 3P0 3P1 3P2-3F2 1D2 3D2 3D3-3G3");
+    CHECK(t.gaussianPower == 4 && t.nz == 32 && t.lambdaRegMev == 600.0);
+    CHECK(t.manifestSha256.size() == 64 && t.parametersSha256.size() == 64);
+    CHECK(t.job.find("channels=1S0 3S1") != std::string::npos);
     CHECK(t.size() == 24);
     CHECK(t.pw.size() == 12);
     CHECK(t.s1s0.size() == 24 * 24 && t.d3d1.size() == 24 * 24);
@@ -469,6 +522,81 @@ int main() {
     }
     CHECK(threw);
     fs::remove(bad);
+  }
+  // 7. R56 provenance: pionlessG export carries resolved regulator/cutoff/
+  //    parameters/version/job/channels, and manifest/missing-field checks.
+  {
+    if (run("pionlessG_600 0 600 16 8 \"" + tmp.string() + "\"") == 0) {
+      const NNTable t = readNNTable(tmp.string());
+      CHECK(t.preset == "pionlessG_600" && t.order == 0);
+      CHECK(t.gaussianPower == 2 && t.nz == 32);
+      CHECK_CLOSE(t.lambdaRegMev, 600.0, 0.0);
+      CHECK(!t.regulator.empty() && !t.channels.empty());
+      CHECK(t.job == "pionlessG_600");
+      CHECK(t.codeVersion == "0.4.0" && !t.codeCommit.empty());
+      CHECK(t.producer.rfind("fdv2@", 0) == 0);
+      CHECK(t.parametersSha256.size() == 64 && t.manifestSha256.size() == 64 &&
+            t.sha256.size() == 64);
+      CHECK(maxAbs(t.s1s0) > 1e-6 && maxAbs(t.s3s1) > 1e-6);
+      std::printf("  pionlessG_600 provenance: power %d nz %d lambda %.0f "
+                  "params %.8s..\n",
+                  t.gaussianPower, t.nz, t.lambdaRegMev,
+                  t.parametersSha256.c_str());
+    } else {
+      CHECK(false);
+    }
+    const std::string base = readAll(dir / "mmwly_600_lo.txt");
+    // Header tamper without manifest update is rejected.
+    {
+      std::string text = base;
+      const size_t at = text.find("preset mmwly_600");
+      CHECK(at != std::string::npos);
+      text.replace(at, std::string("preset mmwly_600").size(),
+                   "preset tampered_600");
+      const fs::path bad = fs::temp_directory_path() /
+                           ("gausscode_test_nn_hdr_" + unique + ".txt");
+      {
+        std::ofstream out(bad, std::ios::binary);
+        out << text;
+      }
+      bool threw = false;
+      try {
+        (void)readNNTable(bad.string());
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      fs::remove(bad);
+    }
+    // Missing required provenance (with a fresh manifest hash) is rejected.
+    for (const char *key :
+         {"code_version", "lambda_reg", "gaussian_power", "manifest_sha256",
+          "channels", "parameters_sha256"}) {
+      std::istringstream in(base);
+      std::string line, text;
+      const std::string prefix = std::string(key) + " ";
+      while (std::getline(in, line)) {
+        if (line.rfind(prefix, 0) == 0)
+          continue;
+        text += line + "\n";
+      }
+      if (std::string(key) != "manifest_sha256")
+        text = rewriteManifest(text);
+      const fs::path bad = fs::temp_directory_path() /
+                           ("gausscode_test_nn_missing_" + unique + ".txt");
+      {
+        std::ofstream out(bad, std::ios::binary);
+        out << text;
+      }
+      bool threw = false;
+      try {
+        (void)readNNTable(bad.string());
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      fs::remove(bad);
+    }
   }
   fs::remove(tmp);
   return gausscode_test::finish("TestNNProducer");

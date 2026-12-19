@@ -459,7 +459,13 @@ CTest targets:
 - `TestPhysConstFdv2` (opt-in `GAUSSCODE_NN2B_DIR`) — standalone
   libstdc++ test against fdv2's `PhysConst` and `JobFile` headers:
   baselines, constants block, `nnphase_physconst.job`.
-- `TestNNProducer` (opt-in `GAUSSCODE_NN2B_DIR`) — reads committed
+- `TestNNProducer` (opt-in `GAUSSCODE_NN2B_DIR`) — provenance checks:
+  committed tables carry `code_version`/`code_commit`, resolved
+  `regulator` + `gaussian_power=4`/`nz=32`/`lambda_reg=600`, job,
+  `parameters_sha256`, `manifest_sha256` and always-on `channels`; a
+  fresh `pionlessG_600` export records power 2/`lambda=600`/digest;
+  header tamper is caught by `manifest_sha256`; missing required
+  provenance fields are rejected. Reads committed
   tables in `cpp/tests/fixtures/nn/` (manifest, grid, SHA-256,
   Hermiticity `V_DS(p',p) = V_SD(p,p')`, symmetric diagonal blocks),
   prints the signed 3S1–3D1 S-D element at unequal momenta with its
@@ -503,10 +509,12 @@ spectator correlations.
 fdv2 tables: `ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>
 <out> [key=value ...]` (built with the fdv2 compiler when
 `-DGAUSSCODE_NN2B_DIR` is set) writes the `gausscode-nn-table v1` text
-format: header (`schema`, `preset`, `order`, `producer`
-`fdv2@<commit>[+dirty];headers=<hash>`, `regulator`, `physconst`
-`hbarC`/`mN`, `mesh`, `p` in fm⁻¹, `w` in fm, `sha256` of block body)
-and `block <token>` sections (`1S0`, `3S1`, `SD`, `DS`, `D3D1`, `3P0`,
+format: header (`schema`, `preset`, `order`, `code_version`,
+`code_commit`, `producer` `fdv2@<commit>[+dirty];headers=<hash>`,
+resolved `regulator`, `gaussian_power`, `nz`, `lambda_reg`, `job`,
+`parameters_sha256`, `physconst` `hbarC`/`mN`, `mesh`, `channels`,
+`p` in fm⁻¹, `w` in fm, `sha256` of block body, `manifest_sha256` of
+the header) and `block <token>` sections (`1S0`, `3S1`, `SD`, `DS`, `D3D1`, `3P0`,
 `scalar:<l>`, and generic `pw:<lp>,<l>,<s>,<j>,<t>` blocks with an
 optional `channels <labels>` manifest line; `ExportNN channels=...`
 selects further fdv2 channels, defaulting to 1S0 and 3S1-3D1). Conversion at the boundary: `p_fm = p_MeV/hbarC`,
@@ -517,7 +525,8 @@ included per leg by the producer and the leg factor is not in the
 table. Imported blocks satisfy Hermiticity
 `V_DS(p',p) = V_SD(p,p')`; the signed `V_SD(p',p)` at unequal momenta
 from `mmwly_600` N2LO is the signed reference for P5. `readNNTable`
-rejects unknown keys, bad grids, truncated blocks and hash mismatches;
+rejects unknown keys, bad grids, truncated blocks, missing provenance,
+and body/manifest hash mismatches;
 `interpolateTable` gives bilinear values between nodes (withheld-point
 check in `TestNNProducer`); non-finite grid/block values are rejected on
 read and write. Committed reference tables:

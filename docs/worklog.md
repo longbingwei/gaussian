@@ -1,3 +1,28 @@
+# 2026-12-19: NN table provenance hardening (R56)
+
+- `Momentum.h/.cpp`: `NNTable` gains `codeVersion`, `codeCommit`, `job`,
+  `parametersSha256`, `manifestSha256`, `gaussianPower` and `nz`;
+  `writeNNTable` writes the full resolved header (with neutral defaults for
+  manufactured/analytic tables) and `readNNTable` validates
+  `manifest_sha256` (header excluding hash lines), required provenance
+  fields, and for `fdv2@` producers positive `lambda_reg`,
+  `gaussian_power>=1`, `nz>=1`, non-empty `job`/`channels` and a 64-hex
+  `parameters_sha256`; always writes a `channels` line (`-` when none).
+- `ExportNN`: records resolved `regulator`, `gaussian_power`, `nz`,
+  `lambda_reg` (from the resolved PotPreset, not job defaults), always
+  writes `channels`, `job <preset> [overrides]` (quoted tokens),
+  `parameters_sha256` (deterministic digest of all resolved LEC maps and
+  regulator fields), `code_version`/`code_commit`, and `manifest_sha256`;
+  builds with `Version.cpp` and the generated version header.
+- Regenerated the five committed SN tables (mmwly lo/nlo/n2lo, ope_lo,
+  ope_600_all) with the new header; TestNNProducer checks provenance,
+  pionlessG_600 (power 2, lambda 600, digest), header tamper and missing
+  field rejections; TestMomentum checks writer defaults/manifest.
+- Gates: TestNNProducer/TestMomentum/TestCli/TestExplicitMomentum/
+  TestExplicitTensor pass; full gates: default CTest 34/34 (76.1 s),
+  heavy 4/4 (120.8 s), legacy 23/23 (26.6 s), check_examples OK,
+  clang-format dry-run and git diff --check clean.
+
 # 2026-12-19: O24 R55 new response candidates with source assembly
 
 - ResponseSvm.h/.cpp: `ResponseShapeSvmOptions` (maxShapes, gainTolerance,

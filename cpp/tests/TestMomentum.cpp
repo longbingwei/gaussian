@@ -471,6 +471,10 @@ int main() {
     CHECK(back.preset == "manufactured_local");
     CHECK(back.order == 1);
     CHECK(back.sha256.size() == 64);
+    CHECK(back.manifestSha256.size() == 64);
+    CHECK(!back.codeVersion.empty() && !back.codeCommit.empty());
+    CHECK(back.gaussianPower == 0 && back.nz == 0 && back.lambdaRegMev == 0.0);
+    CHECK(!back.job.empty());
     for (int i = 0; i < back.size(); ++i) {
       CHECK_CLOSE(back.p[i], table.p[i], 0.0);
       CHECK_CLOSE(back.w[i], table.w[i], 0.0);

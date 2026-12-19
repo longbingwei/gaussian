@@ -35,6 +35,7 @@
 #include "gausscode/Geometry.h"
 #include "gausscode/Hash.h"
 #include "gausscode/Solver.h"
+#include "gausscode/Version.h"
 
 namespace gausscode {
 
@@ -595,6 +596,34 @@ std::vector<std::string> splitTokens(const std::string &line) {
   return out;
 }
 
+// SHA-256 of the non-comment header lines except the two hash lines
+// (sha256 and manifest_sha256). Writers and the reader build the same
+// canonical text so header provenance is tamper-evident.
+std::string manifestDigest(const std::vector<std::string> &lines,
+                           size_t count) {
+  std::string data;
+  for (size_t i = 0; i < count && i < lines.size(); ++i) {
+    const std::string &line = lines[i];
+    if (line.empty() || line[0] == '#')
+      continue;
+    const auto t = splitTokens(line);
+    if (t.empty() || t[0] == "sha256" || t[0] == "manifest_sha256")
+      continue;
+    data += line;
+    data += "\n";
+  }
+  return sha256Hex(data);
+}
+
+bool isSha256Hex(const std::string &s) {
+  if (s.size() != 64)
+    return false;
+  for (char c : s)
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+      return false;
+  return true;
+}
+
 } // namespace
 
 const std::vector<double> *NNTable::findBlock(int lp, int l, int s, int j,
@@ -788,33 +817,69 @@ void writeNNTable(const std::string &path, const NNTable &table) {
                b.values);
   }
   const std::string bodyText = body.str();
+  const std::string preset =
+      table.preset.empty() ? "manufactured" : table.preset;
+  const std::string producer =
+      table.producer.empty() ? "gausscode" : table.producer;
+  const std::string regulator =
+      table.regulator.empty() ? "none" : table.regulator;
+  int power = table.gaussianPower;
+  if (power == 0 && regulator.rfind("gaussian", 0) == 0) {
+    try {
+      power = std::stoi(regulator.substr(8));
+    } catch (const std::exception &) {
+      power = 0;
+    }
+  }
+  const std::string version =
+      table.codeVersion.empty() ? codeVersion() : table.codeVersion;
+  const std::string commit =
+      table.codeCommit.empty() ? codeCommit() : table.codeCommit;
+  const std::string job = table.job.empty() ? "writeNNTable" : table.job;
+  const std::string params =
+      table.parametersSha256.empty() ? "-" : table.parametersSha256;
+  const std::string channels = table.channels.empty() ? "-" : table.channels;
+  if (channels.find_first_of("\r\n") != std::string::npos ||
+      job.find_first_of("\r\n") != std::string::npos)
+    throw std::invalid_argument("writeNNTable: invalid channels/job line");
+  std::vector<std::string> header;
+  header.push_back("schema gausscode-nn-table v1");
+  header.push_back("preset " + preset);
+  header.push_back("order " + std::to_string(table.order));
+  header.push_back("code_version " + version);
+  header.push_back("code_commit " + commit);
+  header.push_back("producer " + producer);
+  header.push_back("regulator " + regulator);
+  header.push_back("gaussian_power " + std::to_string(power));
+  header.push_back("nz " + std::to_string(table.nz));
+  header.push_back("lambda_reg " + fmtNumber(table.lambdaRegMev));
+  header.push_back("job " + job);
+  header.push_back("parameters_sha256 " + params);
+  header.push_back("physconst hbarC=" + fmtNumber(table.hbarC) +
+                   " mN=" + fmtNumber(table.massN));
+  header.push_back("mesh scheme=gl_tail n=" + std::to_string(np));
+  header.push_back("channels " + channels);
+  {
+    std::string line = "p";
+    for (int i = 0; i < np; ++i)
+      line += " " + fmtNumber(table.p[i]);
+    header.push_back(line);
+  }
+  {
+    std::string line = "w";
+    for (int i = 0; i < np; ++i)
+      line += " " + fmtNumber(table.w[i]);
+    header.push_back(line);
+  }
+  const std::string manifest = manifestDigest(header, header.size());
   std::ofstream out(path, std::ios::binary);
   if (!out)
     throw std::runtime_error("cannot write NN table " + path);
   out << "# gausscode-nn-table v1\n";
-  out << "schema gausscode-nn-table v1\n";
-  out << "preset " << (table.preset.empty() ? "-" : table.preset) << "\n";
-  out << "order " << table.order << "\n";
-  out << "producer " << (table.producer.empty() ? "-" : table.producer) << "\n";
-  out << "regulator " << (table.regulator.empty() ? "-" : table.regulator)
-      << "\n";
-  if (table.lambdaRegMev > 0.0)
-    out << "lambda_reg " << fmtNumber(table.lambdaRegMev) << "\n";
-  out << "physconst hbarC=" << fmtNumber(table.hbarC)
-      << " mN=" << fmtNumber(table.massN) << "\n";
-  out << "mesh scheme=gl_tail n=" << np << "\n";
-  if (!table.channels.empty()) {
-    if (table.channels.find_first_of("\r\n") != std::string::npos)
-      throw std::invalid_argument("writeNNTable: invalid channels line");
-    out << "channels " << table.channels << "\n";
-  }
-  out << "p";
-  for (int i = 0; i < np; ++i)
-    out << " " << fmtNumber(table.p[i]);
-  out << "\nw";
-  for (int i = 0; i < np; ++i)
-    out << " " << fmtNumber(table.w[i]);
-  out << "\nsha256 " << sha256Hex(bodyText) << "\n";
+  for (const std::string &line : header)
+    out << line << "\n";
+  out << "sha256 " << sha256Hex(bodyText) << "\n";
+  out << "manifest_sha256 " << manifest << "\n";
   out << bodyText;
   if (!out)
     throw std::runtime_error("cannot write NN table " + path);
@@ -856,8 +921,13 @@ NNTable readNNTable(const std::string &path) {
     body += lines[k] + "\n";
 
   NNTable table;
-  std::string sha;
+  std::string sha, manifestSha;
   bool haveP = false, haveW = false, haveSchema = false;
+  bool havePreset = false, haveOrder = false, haveCodeVersion = false;
+  bool haveCodeCommit = false, haveProducer = false, haveRegulator = false;
+  bool haveGaussianPower = false, haveNz = false, haveLambdaReg = false;
+  bool haveJob = false, haveParametersSha = false, haveChannels = false;
+  bool haveManifestSha = false;
   for (size_t k = 0; k < firstBlock; ++k) {
     const std::string &line = lines[k];
     if (line.empty() || line[0] == '#')
@@ -870,24 +940,68 @@ NNTable readNNTable(const std::string &path) {
         throw std::runtime_error("NN table: unsupported schema in " + path);
       haveSchema = true;
     } else if (t[0] == "preset") {
-      if (t.size() > 1 && t[1] != "-")
-        table.preset = t[1];
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad preset line: " + path);
+      table.preset = t[1] == "-" ? "" : t[1];
+      havePreset = true;
     } else if (t[0] == "order") {
       if (t.size() != 2)
         throw std::runtime_error("NN table: bad order line: " + path);
       table.order = std::stoi(t[1]);
+      haveOrder = true;
+    } else if (t[0] == "code_version") {
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad code_version line: " + path);
+      table.codeVersion = t[1];
+      haveCodeVersion = true;
+    } else if (t[0] == "code_commit") {
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad code_commit line: " + path);
+      table.codeCommit = t[1];
+      haveCodeCommit = true;
     } else if (t[0] == "producer") {
-      if (t.size() > 1 && t[1] != "-")
-        table.producer = t[1];
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad producer line: " + path);
+      table.producer = t[1] == "-" ? "" : t[1];
+      haveProducer = true;
     } else if (t[0] == "regulator") {
+      table.regulator.clear();
       for (size_t j = 1; j < t.size(); ++j)
         table.regulator += (j > 1 ? " " : "") + t[j];
+      haveRegulator = true;
+    } else if (t[0] == "gaussian_power") {
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad gaussian_power line: " + path);
+      table.gaussianPower = std::stoi(t[1]);
+      haveGaussianPower = true;
+    } else if (t[0] == "nz") {
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad nz line: " + path);
+      table.nz = std::stoi(t[1]);
+      haveNz = true;
     } else if (t[0] == "lambda_reg") {
       if (t.size() != 2)
         throw std::runtime_error("NN table: bad lambda_reg line: " + path);
       table.lambdaRegMev = parseTableNumber(t[1], path);
       if (!(table.lambdaRegMev >= 0.0))
         throw std::runtime_error("NN table: negative lambda_reg: " + path);
+      haveLambdaReg = true;
+    } else if (t[0] == "job") {
+      table.job.clear();
+      for (size_t j = 1; j < t.size(); ++j)
+        table.job += (j > 1 ? " " : "") + t[j];
+      haveJob = true;
+    } else if (t[0] == "parameters_sha256") {
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad parameters_sha256 line: " +
+                                 path);
+      table.parametersSha256 = t[1] == "-" ? "" : t[1];
+      haveParametersSha = true;
+    } else if (t[0] == "manifest_sha256") {
+      if (t.size() != 2)
+        throw std::runtime_error("NN table: bad manifest_sha256 line: " + path);
+      manifestSha = t[1];
+      haveManifestSha = true;
     } else if (t[0] == "physconst") {
       bool haveH = false, haveM = false;
       for (size_t j = 1; j < t.size(); ++j) {
@@ -911,13 +1025,19 @@ NNTable readNNTable(const std::string &path) {
         throw std::runtime_error("NN table: incomplete physconst line: " +
                                  path);
     } else if (t[0] == "mesh") {
-      // scheme=<name> n=<np>; the grid size is checked from the p line.
+      // scheme=<name> n=<np> [lambda=<mesh cutoff>]; grid size checked
+      // from the p line.
     } else if (t[0] == "channels") {
-      if (t.size() < 2)
-        throw std::runtime_error("NN table: empty channels line: " + path);
-      table.channels.clear();
-      for (size_t j = 1; j < t.size(); ++j)
-        table.channels += (j > 1 ? " " : "") + t[j];
+      if (t.size() == 2 && t[1] == "-") {
+        table.channels.clear();
+      } else {
+        if (t.size() < 2)
+          throw std::runtime_error("NN table: empty channels line: " + path);
+        table.channels.clear();
+        for (size_t j = 1; j < t.size(); ++j)
+          table.channels += (j > 1 ? " " : "") + t[j];
+      }
+      haveChannels = true;
     } else if (t[0] == "p") {
       if (t.size() < 2)
         throw std::runtime_error("NN table: empty p line: " + path);
@@ -943,6 +1063,55 @@ NNTable readNNTable(const std::string &path) {
   }
   if (!haveSchema || !haveP || !haveW || sha.empty())
     throw std::runtime_error("NN table: incomplete header: " + path);
+  if (!haveManifestSha || !isSha256Hex(manifestSha) ||
+      manifestDigest(lines, firstBlock) != manifestSha)
+    throw std::runtime_error(
+        "NN table: manifest_sha256 missing or mismatch (header tampered or "
+        "incomplete file): " +
+        path);
+  table.manifestSha256 = manifestSha;
+  if (!isSha256Hex(sha))
+    throw std::runtime_error("NN table: bad sha256 digest: " + path);
+  // Required provenance fields.
+  if (!havePreset || table.preset.empty())
+    throw std::runtime_error("NN table: missing preset: " + path);
+  if (!haveOrder || table.order < 0 || table.order > 2)
+    throw std::runtime_error("NN table: missing or invalid order: " + path);
+  if (!haveCodeVersion || table.codeVersion.empty())
+    throw std::runtime_error("NN table: missing code_version: " + path);
+  if (!haveCodeCommit || table.codeCommit.empty())
+    throw std::runtime_error("NN table: missing code_commit: " + path);
+  if (!haveProducer || table.producer.empty())
+    throw std::runtime_error("NN table: missing producer: " + path);
+  if (!haveRegulator || table.regulator.empty() || table.regulator == "-")
+    throw std::runtime_error("NN table: missing regulator: " + path);
+  if (!haveGaussianPower || table.gaussianPower < 0)
+    throw std::runtime_error("NN table: missing gaussian_power: " + path);
+  if (!haveNz || table.nz < 0)
+    throw std::runtime_error("NN table: missing nz: " + path);
+  if (!haveLambdaReg)
+    throw std::runtime_error("NN table: missing lambda_reg: " + path);
+  if (!haveJob || table.job.empty() || table.job == "-")
+    throw std::runtime_error("NN table: missing job: " + path);
+  if (!haveParametersSha)
+    throw std::runtime_error("NN table: missing parameters_sha256: " + path);
+  if (!table.parametersSha256.empty() && !isSha256Hex(table.parametersSha256))
+    throw std::runtime_error("NN table: bad parameters_sha256: " + path);
+  if (!haveChannels)
+    throw std::runtime_error("NN table: missing channels line: " + path);
+  if (table.producer.rfind("fdv2@", 0) == 0) {
+    if (!(table.lambdaRegMev > 0.0))
+      throw std::runtime_error(
+          "NN table: fdv2 table lacks positive lambda_reg: " + path);
+    if (table.gaussianPower < 1 || table.nz < 1)
+      throw std::runtime_error(
+          "NN table: fdv2 table lacks gaussian_power/nz: " + path);
+    if (table.parametersSha256.empty())
+      throw std::runtime_error(
+          "NN table: fdv2 table lacks parameters_sha256: " + path);
+    if (table.channels.empty())
+      throw std::runtime_error("NN table: fdv2 table lacks channels: " + path);
+  }
   const int np = (int)table.p.size();
   if ((int)table.w.size() != np || np < 1)
     throw std::runtime_error("NN table: inconsistent grid: " + path);
