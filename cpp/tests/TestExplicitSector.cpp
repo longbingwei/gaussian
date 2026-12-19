@@ -1053,6 +1053,50 @@ int main() {
     for (size_t k = 0; k < hsep.size(); ++k)
       sepDiff = std::max(sepDiff, std::fabs(hsep[k] - hkin[k]));
     CHECK(sepDiff > 1e-8 * std::max(1.0, kinScale));
+    Basis badDir = b1;
+    badDir.directions[0] = std::numeric_limits<double>::infinity();
+    bool badDirThrew = false;
+    try {
+      (void)buildExplicitSectorMatrices(3, badDir, 1, 1, 1);
+    } catch (const std::invalid_argument &) {
+      badDirThrew = true;
+    }
+    CHECK(badDirThrew);
+  }
+  // A=4 L=1 many-body projectors against the independent directElement
+  // linear reference (body rank 2 and 3).
+  {
+    const PhysConst pc;
+    Basis b4;
+    b4.particles = 4;
+    b4.dim = 3;
+    b4.shapes = 1;
+    b4.widths = {0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8};
+    b4.directions = {1.0, 0.2, -0.3};
+    Interaction fz4 =
+        makeInteraction("spin-local", 1.8, 0.0, 0.0, true, true, true);
+    const std::vector<double> hkin4 =
+        explicitSectorHamiltonian(4, b4, fz4, nullptr, 0, 0, 0.0, pc, 1);
+    const SpinIsospinSpace sp4 = spinIsospinSpace(4, 0, 0);
+    for (int bodyRank : {2, 3}) {
+      Interaction f4 = fz4;
+      f4.terms.push_back({bodyRank, 4.0, -1.0, 1});
+      const std::vector<double> h4 =
+          explicitSectorHamiltonian(4, b4, f4, nullptr, 0, 0, 0.0, pc, 1);
+      const std::vector<double> ref = directL1ManyBodyReference(
+          4, b4, sp4, 4.0 * 1.8 * 1.8, -1.0, bodyRank);
+      std::vector<double> want = hkin4;
+      for (size_t k = 0; k < want.size(); ++k)
+        want[k] += ref[k];
+      const double err = maxAbsDifference(h4, want);
+      const double delta = maxAbsDifference(h4, hkin4);
+      const double scale = std::max(1.0, maxAbsDifference(ref, hkin4));
+      CHECK(delta > 1e-12);
+      CHECK(err < 1e-10 * scale);
+      std::printf("  A=4 L=1 many-body b=%d direct reference: err %.2e "
+                  "(delta %.2e scale %.2e)\n",
+                  bodyRank, err, delta, scale);
+    }
   }
   return gausscode_test::finish("TestExplicitSector");
 }

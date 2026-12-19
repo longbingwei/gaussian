@@ -1459,18 +1459,19 @@ std::vector<double> explicitPairWavePrimitiveQuadratic(
             for (int mp = 0; mp < sc; ++mp)
               for (int ms = 0; ms < sc; ++ms) {
                 const int si = mp * sc + ms;
-                const double val = (wq * shapeScaleK[(size_t)j] * 2.0) *
-                                   sumBy[ti * 9 + (size_t)si].real();
-                if (val == 0.0)
+                // Keep the complex angular coefficient until the L=2
+                // component phase is applied below (c=2,4 carry i).
+                const Complex val = (wq * shapeScaleK[(size_t)j] * 2.0) *
+                                    sumBy[ti * 9 + (size_t)si];
+                if (val == Complex(0.0, 0.0))
                   continue;
                 const std::vector<double> &blk =
                     spinBlocks[ti][(((size_t)si * nperm + q) * npair + k)];
                 for (int a = 0; a < dimB; ++a)
                   for (int b = 0; b < dimK; ++b) {
-                    const double v = val * blk[(size_t)a * dimK + b];
-                    if (v != 0.0)
-                      acc[(size_t)(dimB * i + a) * cols + (dimK * j + b)] +=
-                          Complex(v, 0.0);
+                    const Complex v = val * blk[(size_t)a * dimK + b];
+                    if (v != Complex(0.0, 0.0))
+                      acc[(size_t)(dimB * i + a) * cols + (dimK * j + b)] += v;
                   }
               }
           }

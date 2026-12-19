@@ -113,7 +113,10 @@ CTest targets:
   adds L=1 table-driven coverage (`svm --l1-reference --inventory`
   reports `consumed_blocks=1S0,3S1`, `ignored_blocks=3P0,scalar:0` and
   warns on the non-zero ignored blocks, still writing a schema-v6 L=1
-  fixture). R62 adds schema-v5 L=2 import and Stage B production rows:
+  fixture). R71 adds width-only L=1 candidate fallback checks, compares
+  an explicit L=1 solve of a v6 fixture without primary directions with
+  the equivalent v4 L=1 fixture, and exercises the R70 L=1 coverage
+  warning path. R62 adds schema-v5 L=2 import and Stage B production rows:
   triton
   mmwly_600 v5 import -> Stage B reference SVM (`--iterate-tensor`,
   `l2_shapes=3`, `l2_rank`, `tensor_mode=iterated`) -> PT with
@@ -334,7 +337,9 @@ CTest targets:
   R64e adds P/F/generic/scalar source/coverage gates (`nn-nlo:3P0`,
   `pw:1,1,0,1,0`, `pw:2,4,1,3,0`, `scalar:0`) and updates the
   channel-complete `ope_600_all` coverage count to 18 consumed; R64f
-  adds Stage B dense pair-wave cross-source acceptance (T6c).
+  adds Stage B dense pair-wave cross-source acceptance (T6c); R71 checks
+  Stage B pair-wave E0/E1/E2Iter/E2 equal Stage A in the zero-tensor
+  limit for both NLO and LO generic pair-wave groups.
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
@@ -359,11 +364,12 @@ CTest targets:
   w2=nn-n2lo(N2LO); 4nf=none; iteration=W1+W2`, incremental aliasing vs
   cumulative element-wise differences, partial-sum tables round-tripped on
   disk back to the committed `mmwly_600` tables (1e-12), coverage
-  (`mmwly_600_lo`: 5 consumed, 0 ignored; `ope_600_all`: 8 consumed,
-  10 ignored with the three diagonal D-wave blocks), and validation/reader rejections (order header, grid,
-  channels, preset, regulator, gaussian_power, nz, lambda_reg, physconst,
-  missing S-wave, cumulative without NLO, difference block mismatch,
-  pieces errors). The PPI-inspired driver path is covered by
+  (`mmwly_600_lo`: 5 consumed, 0 ignored; `ope_600_all` at R57: 8
+  consumed, 10 ignored with the three diagonal D-wave blocks; after R64e
+  all 18 blocks are consumed), and validation/reader rejections (order
+  header, grid, channels, preset, regulator, gaussian_power, nz,
+  lambda_reg, physconst, missing S-wave, cumulative without NLO,
+  difference block mismatch, pieces errors). The PPI-inspired driver path is covered by
   `TestPpiH0`. R58 adds scalar/pw-block differences (scalar:0..2
   coverage of `localGaussianTable`, `tableDifference` on scalar and pw
   blocks with mismatch rejections), incremental N2LO without NLO, and
@@ -479,7 +485,13 @@ CTest targets:
   CLI/fixture/record checks (`TestCli`); R68 adds L=1 separable/many-body
   H0 and direct `Projector::directElement` linear reference checks
   (`TestExplicitSector`); R69 adds A=3 P/F pair-wave direct double-sphere
-  quadrature checks for both quadratic and linear-linear kernels.
+  quadrature checks for both quadratic and linear-linear kernels; R71
+  extends the quadrature checks to all five quadratic and three linear
+  components, adds A=4 L=1 many-body direct reference checks, explicit
+  sector v6/v5 basis selection and width-only L=1 candidate checks
+  (`TestCli`), and spatial `referenceOrbitalL` rejection, disk `nnTable`
+  cache invalidation, L=1 width-only candidates and L=1 checkpoint
+  direction checks (`TestSvm`).
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
   ranges against the analytic separable-projector explicit-sector matrices

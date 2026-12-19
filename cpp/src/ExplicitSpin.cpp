@@ -178,13 +178,17 @@ std::vector<double> l2ShapeNormalization(const Basis &basis, int d, int n) {
     if (!spd)
       throw std::invalid_argument(
           "L=2 explicit sector requires positive-definite widths");
+    for (int a = 0; a < d; ++a)
+      if (!std::isfinite(u[a]))
+        throw std::invalid_argument(
+            "L=2 explicit sector requires finite directions");
     double invB[9];
     inverseDeterminant(B, d, invB);
     double q = 0.0;
     for (int a = 0; a < d; ++a)
       for (int b = 0; b < d; ++b)
         q += 0.5 * u[a] * invB[a * d + b] * u[b];
-    if (!(q > 0.0))
+    if (!(std::isfinite(q) && q > 0.0))
       throw std::invalid_argument(
           "L=2 explicit sector requires nonzero global vectors (directions)");
     scale[k] = harmonicNorm / q;
@@ -225,13 +229,17 @@ std::vector<double> l1ShapeNormalization(const Basis &basis, int d, int n) {
     if (!spd)
       throw std::invalid_argument(
           "L=1 explicit sector requires positive-definite widths");
+    for (int a = 0; a < d; ++a)
+      if (!std::isfinite(u[a]))
+        throw std::invalid_argument(
+            "L=1 explicit sector requires finite directions");
     double invB[9];
     inverseDeterminant(B, d, invB);
     double q = 0.0;
     for (int a = 0; a < d; ++a)
       for (int b = 0; b < d; ++b)
         q += 0.5 * u[a] * invB[a * d + b] * u[b];
-    if (!(q > 0.0))
+    if (!(std::isfinite(q) && q > 0.0))
       throw std::invalid_argument(
           "L=1 explicit sector requires nonzero global vectors (directions)");
     scale[k] = harmonicNorm / std::sqrt(q);
@@ -278,13 +286,15 @@ void pairFrameDirection(const double *u, const double *F, int d, double *uz,
     uz[r] = uf[r];
 }
 
-// Spatial factor (without the primitive normalization pref and L=2 shape
+// Spatial factor (without the primitive normalization pref and shape
 // scale) of one normalized separable pair projector
 // (kappa/pi)^{3/4} exp(-kappa (n.X)^2/2) between primitives (Ba, ua) and
-// (Bb, ub) for pair k, orbitalL 0 or 2 (traceless w = Y_20, w2 = tr(w^2)).
-// Derived from the (U,L) block algebra of [eq:pair] in the pair frame:
-// for L=0 it equals reducedElement (f_a f_b det(S_a+S_b)^(-3/2)); for L=2
-// the quadratic Wick bracket gives E_Z = 2 w2 (v_a^T N^-1 v_b)^2.
+// (Bb, ub) for pair k, orbitalL 0, 1 or 2 (L=2 traceless w = Y_20,
+// w2 = tr(w^2)). Derived from the (U,L) block algebra of [eq:pair] in the
+// pair frame: for L=0 it equals reducedElement (f_a f_b
+// det(S_a+S_b)^(-3/2)); for L=1 the linear Wick bracket is
+// E_Z = v_a^T N^-1 v_b; for L=2 the quadratic bracket is
+// E_Z = 2 w2 (v_a^T N^-1 v_b)^2.
 double separablePairSpatial(const double *Ba, const double *ua,
                             const double *Bb, const double *ub, const double *F,
                             int d, double kappa, int orbitalL, double w2) {
@@ -335,11 +345,12 @@ double separablePairSpatial(const double *Ba, const double *ua,
 }
 
 // Spatial factor of a scalar separable b-body subset projector
-// (internal frame U d x r, spectator frame L d x s) between two L=2
-// quadratic primitives with direction vectors ua, ub; normalized-primitive
-// prefactor removed (spatial = element / (det(2B_a)det(2B_b))^(3/4) /
-// shapeScale) [eq:quadratic-pair-element]. Traceless w: vanishes when
-// s = 0 (b = A).
+// (internal frame U d x r, spectator frame L d x s) between two L=1
+// linear or L=2 quadratic primitives with direction vectors ua, ub;
+// normalized-primitive prefactor removed (spatial = element /
+// (det(2B_a)det(2B_b))^(3/4) / shapeScale) [eq:quadratic-pair-element].
+// L=1 returns the linear spectator Wick bracket; L=2 multiplies by
+// 2 w2 val^2. Both vanish when s = 0 (b = A).
 double separableSubsetSpatial(const double *Ba, const double *ua,
                               const double *Bb, const double *ub, int d, int r,
                               int s, const double *U, const double *L,

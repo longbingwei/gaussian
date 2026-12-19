@@ -70,6 +70,7 @@ void usage(std::ostream &os) {
         "       gausscode basis import <system> --out FILE --widths FILE\n"
         "                 [--directions FILE] [--alpha-widths FILE]\n"
         "                 [--l2-widths FILE --l2-directions FILE] (v5)\n"
+        "                 [--l1-widths FILE --l1-directions FILE] (v6)\n"
         "                 [--kind ...] [--sector L,twoS,twoJ,twoT,parity]\n"
         "       gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE\n"
         "                 [--shapes N] [--batch B] [--seed N] [--tolerance T]\n"
@@ -77,6 +78,7 @@ void usage(std::ostream &os) {
         "                 [--candidates FILE [--native-stream]] "
         "[--record PATH]\n"
         "                 [--iterate-tensor] (Stage B table-driven)\n"
+        "                 [--l1-reference] (separate v6 L=1 reference SVM)\n"
         "       gausscode --version\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a basis fixture; `basis` generates native\n"
@@ -2000,6 +2002,17 @@ int main(int argc, char **argv) {
       }
     }
 
+    // Explicit A=3,4 sector solves use the separate L=1/L=2 basis from a
+    // v6/v5 fixture when it is present (legacy v3/v4 fixtures carry the
+    // sector basis in the primary block).
+    const Basis *solveBasis = &fx.basis;
+    if (!perturbative && !clusterSectorMode && sector) {
+      if (sector->L == 1 && fx.hasL1Basis)
+        solveBasis = &fx.l1Basis;
+      else if (sector->L == 2 && fx.hasL2Basis)
+        solveBasis = &fx.l2Basis;
+    }
+
     // Build the CSV/record display label without changing the underlying
     // force kind: append sorted active body ranks (+2b, +3b, ...) and +nn.
     Interaction displayForce = fx.force;
@@ -2071,7 +2084,7 @@ int main(int argc, char **argv) {
       const MemoryEstimate alphaEst = estimateMemory(4, alpha, solveForce);
       estimate = main.total() >= alphaEst.total() ? main : alphaEst;
     } else {
-      estimate = estimateMemory(fx.particles, fx.basis, solveForce);
+      estimate = estimateMemory(fx.particles, *solveBasis, solveForce);
     }
     // Convert the GiB option to bytes: negative means default (75% of RAM),
     // exactly zero disables the cap, positive is an explicit budget.
@@ -2338,7 +2351,7 @@ int main(int argc, char **argv) {
       for (LevelRow &row : result.levels)
         row.channel = sectorLabel(*sector);
     } else if (sector) {
-      result = solveExplicitSector(fx.particles, fx.basis, solveForce, traps,
+      result = solveExplicitSector(fx.particles, *solveBasis, solveForce, traps,
                                    lev, cut, *sector, &timings, opt.physConst);
     } else if (command == "n-alpha") {
       const std::string channel = opt.channelArg ? *opt.channelArg : fx.channel;

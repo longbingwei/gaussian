@@ -1487,6 +1487,72 @@ int main() {
     CHECK(line.find(" l1_rank=") != std::string::npos);
     CHECK(line.find(" basis_hash=" + fo.basisHash) != std::string::npos);
 
+    // R71: width-only L=1 candidates get deterministic fallback directions.
+    const fs::path l1Cand = l1dir / "l1_cand_widths.txt";
+    writeFile(l1Cand, "0.75 0.2 0.2 0.95\n");
+    const fs::path l1CandOut = l1dir / "l1_cand_out.txt";
+    CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                       "\" svm triton --basis \"" + v6.string() +
+                       "\" --l1-reference --candidates \"" + l1Cand.string() +
+                       "\" --out \"" + l1CandOut.string() +
+                       "\" --shapes 3 --batch 1 > /dev/null 2>&1")
+                          .c_str()) == 0);
+    const Fixture fcand = readFixture(l1CandOut.string());
+    CHECK(fcand.schemaVersion == 6 && fcand.hasL1Basis &&
+          fcand.l1Basis.shapes == 3);
+    for (int i = 0; i < fcand.l1Basis.shapes; ++i) {
+      double n2 = 0.0;
+      for (int k = 0; k < fcand.l1Basis.dim; ++k) {
+        const double v =
+            fcand.l1Basis.directions[(size_t)i * fcand.l1Basis.dim + k];
+        n2 += v * v;
+      }
+      CHECK(n2 > 0.0);
+    }
+
+    // R71: explicit L=1 sector solve uses the v6 l1Basis instead of the
+    // primary L0 block (which may have no directions at all).
+    const fs::path v6NoDir = l1dir / "v6_nodir.txt";
+    CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                       "\" basis import triton --kind spin-local --out \"" +
+                       v6NoDir.string() + "\" --widths \"" + l0w.string() +
+                       "\" --sector 0,1,1,1,1 --l1-widths \"" + l1w.string() +
+                       "\" --l1-directions \"" + l1d.string() +
+                       "\" > /dev/null 2>&1")
+                          .c_str()) == 0);
+    const fs::path v4L1 = l1dir / "v4_l1.txt";
+    writeFile(v4L1, "# fewbody-cg basis fixture v4\n"
+                    "system triton\nA 3\nchannel 0\n"
+                    "sector 1 1 1 1 -1\n"
+                    "force spin-local 2.06472 -38.814608 -5.013184\n"
+                    "kernel_force spin-local 2.06472 -38.814608 -5.013184\n"
+                    "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+                    "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+                    "r2_neutron=-0.1155\n"
+                    "overlap_tolerance 1e-8\ndiagonal_floor 0.0\n"
+                    "traps 0.0\nlevels 1\nshapes 2\n"
+                    "widths\n"
+                    "0.8 0.15 0.15 1.05\n"
+                    "0.55 -0.1 -0.1 1.2\n"
+                    "directions\n"
+                    "1.0 0.0\n"
+                    "0.0 1.0\n");
+    const fs::path csvV6 = l1dir / "l1_solve_v6.csv";
+    const fs::path csvV4 = l1dir / "l1_solve_v4.csv";
+    CHECK(runCli("triton --basis \"" + v6NoDir.string() +
+                     "\" --sector 1,1,1,1,-1",
+                 csvV6) == 0);
+    CHECK(runCli("triton --basis \"" + v4L1.string() + "\" --sector 1,1,1,1,-1",
+                 csvV4) == 0);
+    const auto rowsV6 = readCsv(csvV6);
+    const auto rowsV4 = readCsv(csvV4);
+    CHECK(rowsV6.size() == 2 && rowsV4.size() == 2);
+    if (rowsV6.size() == 2 && rowsV4.size() == 2) {
+      CHECK(rowsV6[1][0] == "triton" && rowsV4[1][0] == "triton");
+      CHECK_CLOSE(std::stod(rowsV6[1][6]), std::stod(rowsV4[1][6]),
+                  1e-9 * std::max(1.0, std::fabs(std::stod(rowsV4[1][6]))));
+    }
+
     // R70: L=1 reference coverage reports P-wave/other LO blocks as ignored.
     const RadialGrid covGrid = glTailGrid(8, 4, 8.0);
     NNTable l1Table = separableTable(covGrid, -8.0, 1.5);

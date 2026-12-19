@@ -75,6 +75,8 @@ void scaleGroup(SectorOperatorGroup &group, double factor) {
     term.strength *= factor;
   for (ExplicitTensorTerm &term : group.tensorTerms)
     term.strength *= factor;
+  for (ExplicitTensorTerm &term : group.pairWaveTerms)
+    term.strength *= factor;
 }
 
 void scaleGroups(std::vector<SectorOperatorGroup> &groups, double factor) {
@@ -1613,8 +1615,19 @@ int main() {
           sawSB = true;
       CHECK(sawSB);
       CHECK(std::isfinite(lvSB.e2Iter) && std::isfinite(lvSB.e2));
-      std::printf("  Stage C Stage B pair-wave sources: E2Iter %.9f MeV\n",
-                  lvSB.e2Iter);
+      // With zero LO tensor the J-coupled Stage B transform must reproduce
+      // the Stage A E1/E2 exactly (the pair-wave kernel is complete).
+      CHECK_CLOSE(lvSB.e0, lvExtra.e0,
+                  1e-9 * std::max(1.0, std::fabs(lvExtra.e0)));
+      CHECK_CLOSE(lvSB.e1, lvExtra.e1,
+                  1e-9 * std::max(1.0, std::fabs(lvExtra.e1)));
+      CHECK_CLOSE(lvSB.e2Iter, lvExtra.e2Iter,
+                  1e-9 * std::max(1.0, std::fabs(lvExtra.e2Iter)));
+      CHECK_CLOSE(lvSB.e2, lvExtra.e2,
+                  1e-9 * std::max(1.0, std::fabs(lvExtra.e2)));
+      std::printf("  Stage C Stage B pair-wave sources: E2Iter %.9f MeV (A "
+                  "diff %.2e)\n",
+                  lvSB.e2Iter, std::fabs(lvSB.e2Iter - lvExtra.e2Iter));
     }
 
     // T6d: nonzero LO generic Stage C blocks are consumed as W1 sources in
@@ -1667,9 +1680,15 @@ int main() {
         CHECK(saw);
       }
       CHECK(std::isfinite(lvSBL.e2Iter) && std::isfinite(lvSBL.e2));
+      CHECK_CLOSE(lvSBL.e0, lvL.e0, 1e-9 * std::max(1.0, std::fabs(lvL.e0)));
+      CHECK_CLOSE(lvSBL.e1, lvL.e1, 1e-9 * std::max(1.0, std::fabs(lvL.e1)));
+      CHECK_CLOSE(lvSBL.e2Iter, lvL.e2Iter,
+                  1e-9 * std::max(1.0, std::fabs(lvL.e2Iter)));
+      CHECK_CLOSE(lvSBL.e2, lvL.e2, 1e-9 * std::max(1.0, std::fabs(lvL.e2)));
       std::printf("  Stage C LO generic sources: StageA E2Iter %.9f -> "
-                  "%.9f, StageB E2Iter %.9f MeV\n",
-                  lvB.e2Iter, lvL.e2Iter, lvSBL.e2Iter);
+                  "%.9f, StageB E2Iter %.9f MeV (diff %.2e)\n",
+                  lvB.e2Iter, lvL.e2Iter, lvSBL.e2Iter,
+                  std::fabs(lvSBL.e2Iter - lvL.e2Iter));
     }
   }
 

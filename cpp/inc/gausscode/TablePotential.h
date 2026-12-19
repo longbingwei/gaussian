@@ -23,8 +23,8 @@ enum class TablePieces {
 std::string tablePiecesName(TablePieces pieces);
 
 // Block coverage of one table for the explicit-sector consumers (A=3,4
-// spin-local L=0/L=2 sectors): the named 1S0, 3S1, SD, DS and D3D1 blocks
-// are consumed; Stage C additionally consumes the 3P0 named block, all
+// spin-local L=0/L=1/L=2 sectors): the named 1S0, 3S1, SD, DS and D3D1
+// blocks are consumed; Stage C additionally consumes the 3P0 named block, all
 // generic `pw:` blocks with orbital l <= 6, and spin-independent
 // `scalar:<l>` blocks with l <= 6 (mapped to the allowed physical pair
 // channels). Other unconsumed blocks are ignored and reported with their

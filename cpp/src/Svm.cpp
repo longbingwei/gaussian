@@ -57,6 +57,10 @@ Basis removeShape(const Basis &src, int idx) {
 void validateSpatialOptions(int particles, const SvmOptions &opt) {
   if (particles < 2 || particles > 6)
     throw std::invalid_argument("SVM spatial path supports A=2..6");
+  if (opt.referenceOrbitalL != 0)
+    throw std::invalid_argument(
+        "referenceOrbitalL is only supported on the explicit spin-local SVM "
+        "path");
   if (opt.ell < 0 || opt.ell > 1)
     throw std::invalid_argument("SVM ell must be 0 or 1");
   if (particles != 5 && opt.ell != 0)
@@ -922,8 +926,15 @@ void ensureLinearDirections(Basis &basis, int particles) {
   for (int i = 0; i < basis.shapes; ++i) {
     double *dir = &basis.directions[(size_t)i * d];
     double n2 = 0.0;
-    for (int k = 0; k < d; ++k)
+    for (int k = 0; k < d; ++k) {
+      if (!std::isfinite(dir[k]))
+        throw std::invalid_argument(
+            "explicitReferenceSvm: L=1 candidate directions must be finite");
       n2 += dir[k] * dir[k];
+    }
+    if (!std::isfinite(n2))
+      throw std::invalid_argument(
+          "explicitReferenceSvm: L=1 candidate directions overflow");
     if (n2 > 0.0)
       continue;
     const int slot = i % npair;
@@ -961,9 +972,13 @@ SvmResult runExplicitReferenceSvm(
       double n2 = 0.0;
       for (int k = 0; k < d; ++k) {
         const double v = initial.directions[(size_t)i * d + k];
+        if (!std::isfinite(v))
+          throw std::invalid_argument(
+              "explicitReferenceSvm: L=1 reference requires finite "
+              "directions");
         n2 += v * v;
       }
-      if (!(n2 > 0.0))
+      if (!(std::isfinite(n2) && n2 > 0.0))
         throw std::invalid_argument(
             "explicitReferenceSvm: L=1 reference requires nonzero directions");
     }

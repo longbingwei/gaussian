@@ -820,6 +820,45 @@ int main() {
     opt.overlapTolerance = 1e-8;
     opt.physConst = pc;
     const SvmResult plainRes = referenceSvm(2, plain, initial, gen, opt);
+    // referenceOrbitalL is explicit-path only; spatial SVM rejects it.
+    {
+      SvmOptions badSpatial = opt;
+      badSpatial.referenceOrbitalL = 1;
+      bool badThrew = false;
+      try {
+        (void)referenceSvm(2, plain, initial, gen, badSpatial);
+      } catch (const std::invalid_argument &) {
+        badThrew = true;
+      }
+      CHECK(badThrew);
+    }
+    // Disk-backed NN table: repeated evaluations use the cache and a rewritten
+    // table (new size/stamp) invalidates it.
+    {
+      const fs::path nnPath = fs::temp_directory_path() /
+                              ("gausscode_test_svm_nncache_" +
+                               std::to_string((long long)getpid()) + ".txt");
+      fs::remove(nnPath);
+      writeNNTable(nnPath.string(), table);
+      Interaction withNNPath = plain;
+      withNNPath.strengthMev = 0.0;
+      withNNPath.nnTable = nnPath.string();
+      const SvmResult firstDisk =
+          referenceSvm(2, withNNPath, initial, gen, opt);
+      CHECK_CLOSE(firstDisk.finalEnergy, plainRes.finalEnergy,
+                  1e-7 * std::max(1.0, std::fabs(plainRes.finalEnergy)));
+      NNTable changed = table;
+      changed.preset = "separable_cache_bust_long_preset";
+      for (double &v : changed.s3s1)
+        v = -v;
+      writeNNTable(nnPath.string(), changed);
+      const SvmResult secondDisk =
+          referenceSvm(2, withNNPath, initial, gen, opt);
+      CHECK(std::isfinite(secondDisk.finalEnergy));
+      CHECK(std::fabs(secondDisk.initialEnergy - firstDisk.initialEnergy) >
+            1e-8);
+      fs::remove(nnPath);
+    }
     Interaction withNN = plain;
     withNN.strengthMev = 0.0;
     withNN.nn = std::make_shared<NNTable>(table);
@@ -1242,6 +1281,48 @@ int main() {
     CHECK(r.referenceOrbitalL == 1 && r.accepted >= 1 && r.basis.shapes == 3);
     CHECK(std::isfinite(r.finalEnergy) &&
           r.finalEnergy <= r.initialEnergy + 1e-12);
+    // Width-only L=1 candidates receive deterministic nonzero directions.
+    {
+      Basis poolNoDir = pool;
+      poolNoDir.directions.clear();
+      SvmBasisGenerator genNoDir = [poolNoDir](int batch, uint64_t) {
+        return batch == 0 ? poolNoDir : Basis{};
+      };
+      const SvmResult rNoDir =
+          explicitReferenceSvm(3, force, init, genNoDir, 1, 1, opt);
+      CHECK(rNoDir.basis.shapes == r.basis.shapes);
+      CHECK((int)rNoDir.basis.directions.size() ==
+            rNoDir.basis.shapes * rNoDir.basis.dim);
+      for (int i = 0; i < rNoDir.basis.shapes; ++i) {
+        double n2 = 0.0;
+        for (int k = 0; k < rNoDir.basis.dim; ++k) {
+          const double v =
+              rNoDir.basis.directions[(size_t)i * rNoDir.basis.dim + k];
+          n2 += v * v;
+        }
+        CHECK(n2 > 0.0);
+      }
+    }
+    // L=1 checkpoint restore preserves the basis directions.
+    {
+      const fs::path l1ck = fs::temp_directory_path() /
+                            ("gausscode_test_svm_l1ck_" +
+                             std::to_string((long long)getpid()) + ".ckpt");
+      fs::remove(l1ck);
+      SvmOptions ckOpt = opt;
+      ckOpt.checkpointPath = l1ck.string();
+      const SvmResult rCk =
+          explicitReferenceSvm(3, force, init, gen, 1, 1, ckOpt);
+      SvmOptions resOpt = ckOpt;
+      resOpt.resumeCheckpoint = true;
+      const SvmResult rRes =
+          explicitReferenceSvm(3, force, init, gen, 1, 1, resOpt);
+      CHECK(rRes.basis.shapes == rCk.basis.shapes);
+      CHECK(rRes.basis.directions == rCk.basis.directions);
+      CHECK_CLOSE(rRes.finalEnergy, rCk.finalEnergy,
+                  1e-9 * std::max(1.0, std::fabs(rCk.finalEnergy)));
+      fs::remove(l1ck);
+    }
     SvmOptions bad = opt;
     bad.referenceOrbitalL = 2;
     bool threw = false;

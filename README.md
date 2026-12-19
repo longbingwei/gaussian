@@ -133,10 +133,12 @@ cluster partners (J/parity/T) and labels the rows. Schema v5 adds optional
 `l2_shapes`, `l2_widths` and `l2_directions` for a separate L=2 quadratic
 basis; schema v6 additionally accepts `l1_shapes`, `l1_widths` and
 `l1_directions` for a separate L=1 linear basis (`basis import
---l1-widths/--l1-directions`). When absent the legacy
-`basis2 = widths + directions` convention
-holds. On v3/v4 inputs `basis_hash` hashes the widths then directions; on
-v5 with L=2 blocks the L=2 widths then directions are appended.) Native
+--l1-widths/--l1-directions`). Explicit L=1/L=2 sector solves select the
+separate v6 `l1Basis` / v5 `l2Basis` when present (legacy v3/v4 fixtures
+use the primary block); when absent the legacy
+`basis2 = widths + directions` convention holds. On v3/v4 inputs
+`basis_hash` hashes the widths then directions; on v5 with L=2 blocks
+the L=2 widths then directions are appended.) Native
 `gausscode basis`/`svm` generate fixtures without the Python generator;
 the legacy fixtures remain the reference-row control.
 Small hand-checkable fixtures are committed under
@@ -281,6 +283,9 @@ fixtures via `svm --l1-reference`; it uses the v6 `l1Basis` and records
 S-wave-only (LO 1S0/3S1); P-wave and other pair-orbital-excited table
 blocks are reported as ignored in `consumed_blocks`/`ignored_blocks` and
 warn when non-zero (there is no total-J/component-aware P-wave L=1 H0).
+The same v6 `l1Basis` is used by an explicit L=1 CLI solve
+(`gausscode triton|alpha --sector 1,...`); spatial SVM paths reject
+`SvmOptions::referenceOrbitalL != 0`.
 Stage B iterates the LO tensor in the coupled L=0 + J-coupled L=2
 reference space (`tensor_mode=iterated`), and is selected explicitly by
 `--iterate-tensor` (job key `iterate_tensor`); a schema-v5 fixture

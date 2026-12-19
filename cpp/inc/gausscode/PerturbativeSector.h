@@ -31,9 +31,10 @@ struct SectorOperatorGroup {
   std::string operatorId;
   std::vector<ExplicitPairTerm> pairTerms;
   std::vector<ExplicitTensorTerm> tensorTerms;
-  // Stage C (O40): general pair partial-wave transitions from the L=0
-  // reference to the quadratic L=2 response (currently the diagonal
-  // l=lp=2 blocks 1D2/3D2/3D3).
+  // Stage C (O40): general scalar-to-quadratic pair partial-wave
+  // transitions (named 3P0, generic pw: blocks and decomposed scalar:<l>
+  // blocks). Stage B uses these as L=0<->L=2(J_ref) cross blocks;
+  // quadratic-quadratic pair-wave kernels remain unimplemented (O43).
   std::vector<ExplicitTensorTerm> pairWaveTerms;
 };
 

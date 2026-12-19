@@ -805,8 +805,9 @@ ordering data model (O33):
   record, incremental aliasing vs cumulative element-wise differences,
   partial-sum tables round-tripped on disk back to the committed
   incremental tables (1e-12), coverage of `mmwly_600_lo` (5 consumed, 0
-  ignored) and `ope_600_all` (8 consumed, 10 ignored including the three
-  diagonal D-wave blocks), and validation
+  ignored) and `ope_600_all` (at R57: 8 consumed, 10 ignored including
+  the three diagonal D-wave blocks; after R64e all 18 blocks are
+  consumed), and validation
   rejections (order header, grid, channels, preset, regulator,
   gaussian_power, nz, lambda_reg, physconst, missing S-wave, cumulative
   without NLO, difference block mismatch, reader pieces/order errors).
@@ -1376,7 +1377,10 @@ ordering data model (O33):
   widths then directions to the v3/v4 hash; `basis import` accepts
   `--l2-widths FILE --l2-directions FILE` (spin-local triton/alpha only,
   both required), and `writeFixtureFile` writes schema v5 when an L=2
-  basis is present. Existing v3/v4 fixtures and hashes are unchanged.
+  basis is present. Explicit L=1/L=2 sector solves (`triton`/`alpha`
+  `--sector`) select the v6 `l1Basis` / v5 `l2Basis` when present; v3/v4
+  fixtures use the primary block. Existing v3/v4 fixtures and hashes are
+  unchanged.
 - `Svm::explicitReferenceSvm(spec, initial, generator, options)` with
   `spec.iterateTensor = true` runs the Stage B coupled reference SVM:
   each candidate shape is appended to both the L=0 basis and spec.basis2
@@ -1445,7 +1449,7 @@ ordering data model (O33):
   the CLI record/fixture and rejection combinations plus the
   `--iterate-tensor` non-perturbative error.
 
-### Stage C D-wave response (R64a, partial O40)
+### Stage C table/response support (R64a-R70; O40/O42 closed)
 
 - `Sector.h/.cpp` adds `pairSpinTransition` / `spinIsospinPairSpinTransition`
   for the general pair spin-isospin transition `|s ms'><s ms| P^t_{ij}`
@@ -1501,9 +1505,26 @@ ordering data model (O33):
   ignored, and `svm --inventory --l1-reference` uses it so non-zero
   ignored blocks warn and appear in `ignored_blocks`. The rule is
   documented in `TablePotential.h`, `README.md` and this section.
+- R71 post-R70 audit (R64a-R70):
+  `explicitPairWavePrimitiveQuadratic` now retains the complex angular
+  coefficient until the L=2 component phase (i for c=2,4) is applied;
+  components c=2,4 were previously identically zero (direct quadrature
+  now covers all five quadratic and all three linear components).
+  Explicit-sector CLI solves select the separate v6 `l1Basis` (and v5
+  `l2Basis`) when present; `SvmOptions::referenceOrbitalL != 0` is
+  rejected on spatial SVM paths; explicit L=1 references validate finite
+  directions and width-only candidates receive deterministic nonzero
+  directions; the disk `force.nnTable` cache is covered for file
+  invalidation. `ExplicitSpin` L=1/L=2 normalization rejects non-finite
+  directions; Stage B pair-wave coupling is checked to reproduce Stage A
+  in the zero-tensor limit and A=4 L=1 many-body projectors match the
+  independent `directElement` reference. Remaining limit (O43): Stage B
+  pair-wave groups contribute L=0<->L=2(J_ref) cross blocks only;
+  quadratic-quadratic pair-wave kernels are not implemented.
 - R69 adds independent A=3 double-sphere quadrature checks for the
   general quadratic and linear-linear pair-wave kernels on diagonal/
-  off-diagonal P/F pair channels (`TestExplicitMomentum`, 1e-14/1e-13
+  off-diagonal P/F pair channels (`TestExplicitMomentum`; R71 extends
+  them to all five quadratic and three linear components, 1e-14/1e-13
   agreement).
 - R68 completes L=1 separable/many-body support: `SeparableSetup` and
   `separablePairSpatial`/`separableSubsetSpatial` handle linear

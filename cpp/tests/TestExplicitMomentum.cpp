@@ -910,6 +910,10 @@ directPairWaveA3Quadrature(const Basis &basis, const SpinIsospinSpace &braSpace,
                                 ? std::sqrt(4.0 * kPi / 3.0) / std::sqrt(qshape)
                                 : std::sqrt(4.0 * kPi / 15.0) / qshape;
   const double overall = linearMode ? 3.0 / (2.0 * kPi) : 2.0;
+  const std::complex<double> phase =
+      (!linearMode && (component == 2 || component == 4))
+          ? std::complex<double>(0.0, 1.0)
+          : std::complex<double>(1.0, 0.0);
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const auto &jac = geo.jacobiT();
@@ -1106,7 +1110,7 @@ directPairWaveA3Quadrature(const Basis &basis, const SpinIsospinSpace &braSpace,
           for (int mp = 0; mp < spinCount; ++mp)
             for (int ms = 0; ms < spinCount; ++ms) {
               const size_t si = (size_t)(mp * spinCount + ms);
-              const double val = radial * spinAng[si].real();
+              const double val = radial * std::real(phase * spinAng[si]);
               if (val == 0.0)
                 continue;
               const std::vector<double> T = spinIsospinPairSpinTransition(
@@ -1120,10 +1124,6 @@ directPairWaveA3Quadrature(const Basis &basis, const SpinIsospinSpace &braSpace,
         }
       }
     }
-  }
-  if (!linearMode && (component == 2 || component == 4)) {
-    for (double &v : out)
-      v = 0.0;
   }
   return out;
 }
@@ -1510,26 +1510,40 @@ int main() {
     b.widths = {1.15, 0.32, 0.32, 0.86};
     b.directions = {0.9, 0.4};
     const SpinIsospinSpace sp = spinIsospinSpace(3, 3, 1);
+    const SpinIsospinSpace spRef = spinIsospinSpace(3, 1, 1);
     const ExplicitTensorTerm tP30{&vals, 1, 1, 1, 0, 1, 1.0, &qt};
     const ExplicitTensorTerm tPF{&vals, 1, 3, 1, 2, 1, 1.0, &qt};
     for (const ExplicitTensorTerm &term : {tP30, tPF}) {
-      const std::vector<double> qgot =
-          explicitPairWavePrimitiveQuadratic(3, b, sp, b, sp, qt, {term}, 0);
-      const std::vector<double> qref =
-          directPairWaveA3Quadrature(b, sp, sp, qt, term, 0, false, 10, 20);
-      const double qerr = relDiff(qgot, qref);
-      CHECK(maxAbs(qref) > 1e-8);
-      CHECK(qerr < 1e-6);
-      const std::vector<double> lgot =
-          explicitPairWavePrimitiveLinearLinear(3, b, sp, b, sp, qt, {term}, 0);
-      const std::vector<double> lref =
-          directPairWaveA3Quadrature(b, sp, sp, qt, term, 0, true, 10, 20);
-      const double lerr = relDiff(lgot, lref);
-      CHECK(maxAbs(lref) > 1e-8);
-      CHECK(lerr < 1e-6);
-      std::printf("  A=3 pair-wave quadrature P/F (lp=%d,l=%d): quad %.2e "
-                  "linear %.2e\n",
-                  term.lp, term.l, qerr, lerr);
+      // Reference S=1/2 highest weight to the S'=3/2 partner; choose the
+      // magnetic sector carrying the requested L=2 component.
+      for (int c = 0; c < 5; ++c) {
+        const int twoMSp = c == 0 ? 1 : (c <= 2 ? 3 : -3);
+        const SpinIsospinSpace ketSpace = spinIsospinSpace(3, 3, 1, twoMSp, 1);
+        const std::vector<double> qgot = explicitPairWavePrimitiveQuadratic(
+            3, b, spRef, b, ketSpace, qt, {term}, c);
+        const std::vector<double> qref = directPairWaveA3Quadrature(
+            b, spRef, ketSpace, qt, term, c, false, 10, 20);
+        const double qerr = relDiff(qgot, qref);
+        CHECK(maxAbs(qref) > 1e-8);
+        CHECK(qerr < 1e-6);
+        if (c == 0 || c == 2 || c == 4)
+          std::printf("  A=3 pair-wave quadrature P/F (lp=%d,l=%d,c=%d): "
+                      "quad %.2e scale %.2e\n",
+                      term.lp, term.l, c, qerr, maxAbs(qref));
+      }
+      for (int c = 0; c < 3; ++c) {
+        const std::vector<double> lgot = explicitPairWavePrimitiveLinearLinear(
+            3, b, sp, b, sp, qt, {term}, c);
+        const std::vector<double> lref =
+            directPairWaveA3Quadrature(b, sp, sp, qt, term, c, true, 10, 20);
+        const double lerr = relDiff(lgot, lref);
+        CHECK(maxAbs(lref) > 1e-8);
+        CHECK(lerr < 1e-6);
+        if (c == 0 || c == 1 || c == 2)
+          std::printf("  A=3 pair-wave quadrature P/F (lp=%d,l=%d,lin c=%d): "
+                      "lin %.2e scale %.2e\n",
+                      term.lp, term.l, c, lerr, maxAbs(lref));
+      }
     }
   }
 

@@ -1,3 +1,39 @@
+# 2026-12-20: R71 Post-R70 audit fixes (R64a-R70)
+
+- High/medium fix: `ExplicitTensor.cpp::explicitPairWavePrimitiveQuadratic`
+  discarded the imaginary part of the angular coefficient before applying
+  the L=2 component phase, making components c=2,4 identically zero. It now
+  accumulates the complex coefficient and applies the phase at the end;
+  TestExplicitMomentum extends the A=3 direct double-sphere quadrature to
+  all five quadratic and all three linear components (c=2,4 now nonzero and
+  match direct quadrature to ~1e-14).
+- CLI explicit L=1/L=2 solves now select the separate v6 `l1Basis` / v5
+  `l2Basis` when present instead of the primary L0 block (v3/v4 unchanged);
+  memory estimate uses the selected basis. TestCli compares a v6 L1 solve
+  without primary directions to the equivalent v4 L1 fixture and covers
+  width-only L1 candidates.
+- `Svm.cpp`: spatial SVM rejects `SvmOptions::referenceOrbitalL != 0`;
+  explicit L1 references validate finite/nonzero directions and width-only
+  candidates reject non-finite directions before deterministic fallback.
+  TestSvm adds spatial rejection, disk `force.nnTable` cache invalidation,
+  width-only L1 candidate and L1 checkpoint direction tests.
+- `ExplicitSpin.cpp`: L=1/L=2 shape normalization rejects non-finite
+  directions and non-finite q; TestExplicitSector adds bad-direction
+  rejection and A=4 L=1 many-body direct Projector reference checks
+  (body rank 2 and 3).
+- Tests/docs: Stage B pair-wave zero-tensor Stage A/B E0/E1/E2Iter/E2
+  equality in TestPerturbativeLevels T6c/T6d; fix `scaleGroup` to scale
+  `pairWaveTerms`; update stale R57 coverage counts and comments
+  (`PerturbativeSector.h`, `TablePotential.h`, `ExplicitSpin.cpp`,
+  top-level CLI help, README). O43 registers the remaining Stage B
+  quadratic-quadratic pair-wave limitation and low audit findings; R71
+  row added.
+- Gates: default CTest 34/34 (138.5 s), heavy 4/4 (143.2 s), legacy
+  23/23 (39.0 s), `check_examples.py` OK (77.4 s), GCC 15.2.0 OpenMP-off
+  build and TestExplicitMomentum/TestSvm/TestCli/TestExplicitSector/
+  TestPerturbativeLevels/TestOperatorInventory/TestPpiH0 pass, clang-format
+  dry-run and `git diff --check` clean; no note/label changes.
+
 # 2026-12-20: R70 L=1 reference H0 S-wave-only limitation and coverage (O42 close)
 
 - `TablePotential.h/.cpp`: `tableCoverage(table, orbitalL=0)` keeps the
