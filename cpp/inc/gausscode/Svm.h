@@ -30,6 +30,11 @@ struct SvmOptions {
   double diagonalFloor{0.0};
   double trapMev{0.0};
   int ell{0}; // A=5 channel: 0 = S (L=0), 1 = P (L=1); must be 0 otherwise
+  // Observable convergence check for the spatial path (A=2..6): matter
+  // radius change of the last accepted step must be within this absolute
+  // fm tolerance; 0 disables the check. Unsupported (throws) on the
+  // explicit spin-local path.
+  double observableTolerance{0.0};
   uint64_t seed{2026};
   std::string checkpointPath;
   bool resumeCheckpoint{false};
@@ -49,6 +54,10 @@ struct SvmResult {
                       // changed the prior retained subspace (diagnostic)
   std::vector<std::string> acceptedLabels;
   std::vector<double> acceptedEnergies;
+  double initialMatterRadius{0.0};
+  double finalMatterRadius{0.0};
+  std::vector<double> acceptedRadii;
+  bool observableConverged{true};
 };
 struct SpatialCandidateRows {
   int acceptedShapes{0};

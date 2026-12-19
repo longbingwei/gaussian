@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -220,6 +221,9 @@ int main() {
     CHECK(resumed.spanChanges == uninterrupted.spanChanges);
     CHECK(resumed.acceptedLabels == uninterrupted.acceptedLabels);
     CHECK(resumed.acceptedEnergies == uninterrupted.acceptedEnergies);
+    CHECK(resumed.acceptedRadii == uninterrupted.acceptedRadii);
+    CHECK_CLOSE(resumed.finalMatterRadius, uninterrupted.finalMatterRadius,
+                1e-12);
     CHECK(resumed.status == uninterrupted.status);
     const SvmResult again = referenceSvm(3, sep, initial, oneByOne, opt);
     CHECK(again.basis.widths == uninterrupted.basis.widths &&
@@ -278,6 +282,94 @@ int main() {
                 "(%d shapes, rank %d)\n",
                 res.accepted, res.initialEnergy, res.finalEnergy,
                 res.basis.shapes, res.map.rank);
+  }
+  // 5c. Observable radius tracking/tolerance and seed repeats (R53).
+  {
+    const Basis all = compactBasis(3, 13, 513, sep, pc);
+    const Basis initial = rangeBasis(all, 0, 9);
+    const Basis pool = rangeBasis(all, 9, 4);
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      if (batch == 0)
+        return pool;
+      return Basis{};
+    };
+    SvmOptions opt;
+    opt.maxShapes = 13;
+    opt.energyTolerance = 1e-10;
+    opt.overlapTolerance = 1e-8;
+    const SvmResult res = referenceSvm(3, sep, initial, gen, opt);
+    CHECK(res.accepted == 4 &&
+          res.acceptedRadii.size() == (size_t)res.accepted);
+    CHECK(res.initialMatterRadius > 0.0 && res.finalMatterRadius > 0.0 &&
+          res.observableConverged);
+    const SolveResult direct =
+        solveNucleus(3, {0.0}, sep, res.basis, 1, 1e-8, "0", 0.0, nullptr,
+                     nullptr, nullptr, EigenOptions{}, nullptr, pc);
+    CHECK_CLOSE(res.finalMatterRadius, direct.levels[0].matterRadiusFm,
+                1e-8 * direct.levels[0].matterRadiusFm);
+    SvmOptions loose = opt;
+    loose.observableTolerance = 1.0;
+    CHECK(referenceSvm(3, sep, initial, gen, loose).observableConverged);
+    const double prevRadius =
+        res.acceptedRadii.size() > 1
+            ? res.acceptedRadii[res.acceptedRadii.size() - 2]
+            : res.initialMatterRadius;
+    const double rstep = std::fabs(res.finalMatterRadius - prevRadius);
+    SvmOptions tight = opt;
+    tight.observableTolerance = 1e-14;
+    CHECK(rstep > 1e-12);
+    CHECK(!referenceSvm(3, sep, initial, gen, tight).observableConverged);
+    // Explicit spin-local path rejects observableTolerance.
+    {
+      const Interaction spin = defaultInteraction("spin-local");
+      const Basis sall = trialShapes(3, spin, 9, 38603, pc);
+      SvmBasisGenerator sgen = [](int, uint64_t) { return Basis{}; };
+      SvmOptions sopt;
+      sopt.observableTolerance = 0.1;
+      sopt.physConst = pc;
+      bool threw = false;
+      try {
+        explicitReferenceSvm(3, spin, sall, sgen, 1, 1, sopt);
+      } catch (const std::invalid_argument &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+    // Seed repeats: same seed deterministic, budget-limited spread across
+    // three native candidate streams.
+    const Basis baseInit = compactBasis(3, 9, 513, sep, pc);
+    auto seedGen = [sep, pc](uint64_t seed) {
+      return SvmBasisGenerator([sep, pc, seed](int batch, uint64_t) {
+        if (batch != 0)
+          return Basis{};
+        const Basis stream = compactBasis(3, 18, seed, sep, pc);
+        return rangeBasis(stream, 9, stream.shapes - 9);
+      });
+    };
+    std::vector<double> seedEnergies;
+    for (uint64_t seed : {513ULL, 514ULL, 515ULL}) {
+      SvmOptions sopt;
+      sopt.maxShapes = 12;
+      sopt.energyTolerance = 1e-10;
+      sopt.overlapTolerance = 1e-8;
+      sopt.seed = seed;
+      const SvmResult r1 = referenceSvm(3, sep, baseInit, seedGen(seed), sopt);
+      const SvmResult r2 = referenceSvm(3, sep, baseInit, seedGen(seed), sopt);
+      CHECK(r1.basis.shapes == 12 && r1.accepted == 3);
+      CHECK(r1.finalEnergy == r2.finalEnergy &&
+            r1.basis.widths == r2.basis.widths);
+      CHECK(r1.finalEnergy < r1.initialEnergy);
+      seedEnergies.push_back(r1.finalEnergy);
+    }
+    const double spread =
+        *std::max_element(seedEnergies.begin(), seedEnergies.end()) -
+        *std::min_element(seedEnergies.begin(), seedEnergies.end());
+    std::printf("  seed repeats (3 seeds, 3-ket budget): E %.9f..%.9f spread "
+                "%.3e\n",
+                *std::min_element(seedEnergies.begin(), seedEnergies.end()),
+                *std::max_element(seedEnergies.begin(), seedEnergies.end()),
+                spread);
+    CHECK(spread >= 0.0 && spread < 0.2);
   }
   // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.
   {
@@ -429,6 +521,41 @@ int main() {
       CHECK(std::system(mixCmd.c_str()) == 0);
       const Fixture mfx = readFixture(mixOut.string());
       CHECK(mfx.generatorFamily == "compact+import");
+    }
+    // R53: observable tolerance and seed-repeat CLI fields.
+    {
+      const fs::path obsOut = dir / "obs_out.txt";
+      const fs::path obsRec = dir / "obs.record";
+      const std::string obsCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          initFile.string() + "\" --out \"" + obsOut.string() +
+          "\" --shapes 12 --batch 3 --seed 513 --observable-tolerance 0.05 "
+          "--record \"" +
+          obsRec.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(obsCmd.c_str()) == 0);
+      std::ifstream oin(obsRec);
+      std::string oline;
+      std::getline(oin, oline);
+      CHECK(oline.find(" observable_tolerance=0.05 ") != std::string::npos);
+      CHECK(oline.find(" observable_converged=") != std::string::npos);
+      CHECK(oline.find(" matter_radius_fm=") != std::string::npos);
+      const fs::path seedsOut = dir / "seeds_out.txt";
+      const fs::path seedsRec = dir / "seeds.record";
+      const std::string seedsCmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+          initFile.string() + "\" --out \"" + seedsOut.string() +
+          "\" --shapes 12 --batch 2 --seeds 513,514 --record \"" +
+          seedsRec.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(seedsCmd.c_str()) == 0);
+      std::ifstream sin(seedsRec);
+      std::string sline;
+      std::getline(sin, sline);
+      CHECK(sline.find(" seed_repeats=513:") != std::string::npos);
+      CHECK(sline.find(",514:") != std::string::npos);
+      CHECK(sline.find(" seed_spread=") != std::string::npos);
+      const Fixture sf = readFixture(seedsOut.string());
+      CHECK(sf.hasGeneratorSeed &&
+            (sf.generatorSeed == 513 || sf.generatorSeed == 514));
     }
     // Seed 0 is a valid generator seed and is continued, not replaced by the
     // default seed when svm is called without --seed.

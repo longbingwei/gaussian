@@ -65,8 +65,8 @@ void validateSpatialOptions(int particles, const SvmOptions &opt) {
 
 void assembleSpatialPrimitive(int particles, const Basis &basis,
                               const Interaction &force, const SvmOptions &opt,
-                              std::vector<double> &norm,
-                              std::vector<double> &h) {
+                              std::vector<double> &norm, std::vector<double> &h,
+                              std::vector<double> *rhoOut = nullptr) {
   const int ell = opt.ell;
   const PhysConst &pc = opt.physConst;
   const Slots slots = spatialMatrices(particles, basis, force, true, nullptr);
@@ -90,6 +90,7 @@ void assembleSpatialPrimitive(int particles, const Basis &basis,
   if (force.nn || !force.nnTable.empty())
     throw std::invalid_argument("SVM spatial path: NN table not supported yet");
   norm = ops.norm;
+  std::vector<double> rho = ops.rho;
   if (particles == 6) {
     const int d = particles - 1;
     const int n = basis.shapes;
@@ -102,27 +103,46 @@ void assembleSpatialPrimitive(int particles, const Basis &basis,
         const double f = F[(size_t)i] * F[(size_t)j];
         norm[(size_t)i * n + j] *= f;
         h[(size_t)i * n + j] *= f;
+        rho[(size_t)i * n + j] *= f;
       }
   }
+  if (rhoOut)
+    *rhoOut = std::move(rho);
 }
 
 void evaluateSpatial(int particles, const Basis &basis,
                      const Interaction &force, const SvmOptions &opt,
                      MetricMap &map, std::vector<double> &hRet, double &energy,
-                     std::vector<double> *normOut = nullptr) {
+                     std::vector<double> *normOut = nullptr,
+                     double *radiusOut = nullptr) {
   validateSpatialOptions(particles, opt);
-  std::vector<double> norm, h;
-  assembleSpatialPrimitive(particles, basis, force, opt, norm, h);
+  std::vector<double> norm, h, rho;
+  assembleSpatialPrimitive(particles, basis, force, opt, norm, h, &rho);
   const double floor =
       particles == 6 ? 1e-8 : (particles == 5 ? 0.0 : opt.diagonalFloor);
   const CanonicalResult can =
-      canonicalize(norm, {h}, opt.overlapTolerance, floor);
+      canonicalize(norm, {h, rho}, opt.overlapTolerance, floor);
   map = can.map;
   hRet = can.operators[0];
   if (normOut)
     *normOut = norm;
   const RetainedEigenSystem eig = retainedEigenSystem(hRet, map.rank);
   energy = eig.values[0];
+  if (radiusOut) {
+    // Matter radius sqrt(<z|rho^2|z>/A) of the retained ground state
+    // (matches projectProblem's matterRadiusFm).
+    const int rank = map.rank;
+    const std::vector<double> &z = eig.vectors[0];
+    const std::vector<double> &rhoRet = can.operators[1];
+    double r2 = 0.0;
+    for (int a = 0; a < rank; ++a) {
+      double s = 0.0;
+      for (int b = 0; b < rank; ++b)
+        s += rhoRet[(size_t)a * rank + b] * z[(size_t)b];
+      r2 += z[(size_t)a] * s;
+    }
+    *radiusOut = std::sqrt(std::max(0.0, r2 / particles));
+  }
 }
 
 // Check that the previously retained orthonormal span is contained in the
@@ -183,10 +203,10 @@ std::string svmOptionsHash(int particles, const Interaction &force,
   os.precision(17);
   os << "particles=" << particles << ";seed=" << opt.seed
      << ";trap=" << opt.trapMev << ";ell=" << opt.ell
-     << ";etol=" << opt.energyTolerance << ";rtol=" << opt.residualTolerance
-     << ";otol=" << opt.overlapTolerance << ";floor=" << opt.diagonalFloor
-     << ";force=" << force.kind << ',' << force.rangeFm << ','
-     << force.strengthMev << ',' << force.spinMev
+     << ";obs=" << opt.observableTolerance << ";etol=" << opt.energyTolerance
+     << ";rtol=" << opt.residualTolerance << ";otol=" << opt.overlapTolerance
+     << ";floor=" << opt.diagonalFloor << ";force=" << force.kind << ','
+     << force.rangeFm << ',' << force.strengthMev << ',' << force.spinMev
      << ";pc=" << opt.physConst.hbarC << ',' << opt.physConst.massN << ','
      << opt.physConst.massPi << ',' << opt.physConst.gA << ','
      << opt.physConst.fpi << ',' << opt.physConst.massP << ','
@@ -211,6 +231,7 @@ struct Checkpoint {
   std::string codeCommit;
   std::vector<std::string> labels;
   std::vector<double> energies;
+  std::vector<double> radii;
 };
 
 void writeCheckpoint(const std::string &path, int particles,
@@ -240,6 +261,9 @@ void writeCheckpoint(const std::string &path, int particles,
   out << "energies " << res.acceptedEnergies.size() << "\n";
   for (double e : res.acceptedEnergies)
     out << std::setprecision(17) << e << "\n";
+  out << "radii " << res.acceptedRadii.size() << "\n";
+  for (double r : res.acceptedRadii)
+    out << std::setprecision(17) << r << "\n";
   out << std::setprecision(17);
   out << "widths\n";
   for (int i = 0; i < res.basis.shapes; ++i) {
@@ -311,10 +335,11 @@ bool readCheckpoint(const std::string &path, Checkpoint &ck) {
           return false;
         ck.labels.push_back(line);
       }
-    } else if (key == "energies") {
+    } else if (key == "energies" || key == "radii") {
       size_t count = 0;
       ss >> count;
-      ck.energies.clear();
+      std::vector<double> &dst = key == "energies" ? ck.energies : ck.radii;
+      dst.clear();
       for (size_t i = 0; i < count; ++i) {
         if (!readLine())
           return false;
@@ -322,7 +347,7 @@ bool readCheckpoint(const std::string &path, Checkpoint &ck) {
         double v = 0.0;
         if (!(es >> v))
           return false;
-        ck.energies.push_back(v);
+        dst.push_back(v);
       }
     } else if (key == "widths")
       break;
@@ -370,6 +395,8 @@ bool readCheckpoint(const std::string &path, Checkpoint &ck) {
   }
   if (ck.labels.size() != (size_t)ck.accepted ||
       ck.energies.size() != (size_t)ck.accepted)
+    return false;
+  if (!ck.radii.empty() && ck.radii.size() != (size_t)ck.accepted)
     return false;
   ck.basis = basis;
   return true;
@@ -499,11 +526,13 @@ SvmResult referenceSvm(int particles, const Interaction &force,
   res.basis = initial;
   MetricMap map;
   std::vector<double> hRet, acceptedNorm;
-  double energy = 0.0;
+  double energy = 0.0, radius = 0.0;
   evaluateSpatial(particles, res.basis, force, options, map, hRet, energy,
-                  &acceptedNorm);
+                  &acceptedNorm, &radius);
   res.initialEnergy = energy;
   res.finalEnergy = energy;
+  res.initialMatterRadius = radius;
+  res.finalMatterRadius = radius;
   res.map = map;
   res.h0 = hRet;
   int batch = 0;
@@ -530,13 +559,15 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       res.spanChanges = ck.spanChanges;
       res.acceptedLabels = ck.labels;
       res.acceptedEnergies = ck.energies;
+      res.acceptedRadii = ck.radii;
       evaluateSpatial(particles, res.basis, force, options, map, hRet, energy,
-                      &acceptedNorm);
+                      &acceptedNorm, &radius);
       if (std::fabs(energy - ck.energy) >
           1e-8 * std::max(1.0, std::fabs(energy)))
         throw std::runtime_error(
             "SVM checkpoint energy does not match the recomputed basis");
       res.finalEnergy = energy;
+      res.finalMatterRadius = radius;
       res.map = map;
       res.h0 = hRet;
       if (res.basis.shapes >= options.maxShapes)
@@ -609,9 +640,9 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       appendShape(trial, remaining, best);
       MetricMap trialMap;
       std::vector<double> trialH, trialNorm;
-      double trialEnergy = 0.0;
+      double trialEnergy = 0.0, trialRadius = 0.0;
       evaluateSpatial(particles, trial, force, options, trialMap, trialH,
-                      trialEnergy, &trialNorm);
+                      trialEnergy, &trialNorm, &trialRadius);
       const bool nested =
           retainedSpanContained(res.map, trialMap, trialNorm, res.basis.shapes);
       if (!(trialEnergy < res.finalEnergy - options.energyTolerance)) {
@@ -628,10 +659,12 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       res.h0 = std::move(trialH);
       acceptedNorm = std::move(trialNorm);
       res.finalEnergy = trialEnergy;
+      res.finalMatterRadius = trialRadius;
       res.accepted++;
       res.acceptedLabels.push_back("batch" + std::to_string(batch) +
                                    "-candidate" + std::to_string(best));
       res.acceptedEnergies.push_back(trialEnergy);
+      res.acceptedRadii.push_back(trialRadius);
       remaining = removeShape(remaining, best);
     }
     ++res.batches;
@@ -651,6 +684,14 @@ SvmResult referenceSvm(int particles, const Interaction &force,
       break;
     }
   }
+  if (options.observableTolerance > 0.0 && res.accepted > 0 &&
+      !res.acceptedRadii.empty()) {
+    const double prev = res.acceptedRadii.size() > 1
+                            ? res.acceptedRadii[res.acceptedRadii.size() - 2]
+                            : res.initialMatterRadius;
+    res.observableConverged =
+        std::fabs(res.finalMatterRadius - prev) <= options.observableTolerance;
+  }
   return res;
 }
 
@@ -667,6 +708,9 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
   if (options.maxShapes < initial.shapes)
     throw std::invalid_argument(
         "explicitReferenceSvm: maxShapes below initial shapes");
+  if (options.observableTolerance > 0.0)
+    throw std::invalid_argument(
+        "observableTolerance is only supported on the spatial SVM path");
   SvmResult res;
   if (options.maxShapes == initial.shapes)
     res.status = SvmStatus::BudgetExhausted;

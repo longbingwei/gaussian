@@ -1,3 +1,23 @@
+# 2026-12-19: O24 R53 seed repeats and observable tolerances
+
+- Svm.h/.cpp: `observableTolerance` (absolute fm matter-radius check on the
+  spatial path; explicit spin-local rejects it), `SvmResult` initial/final
+  matter radius, acceptedRadii and observableConverged; evaluateSpatial also
+  canonicalizes rho and computes sqrt(<z|rho^2|z>/A) for the retained ground
+  state (matches solveNucleus); checkpoint v2 gains optional `radii` block
+  (write/read/restore, parity check); options hash includes
+  observableTolerance.
+- CLI `svm`: `--observable-tolerance T`, `--seeds S1,S2,...` (runs each
+  seed, writes the lowest-energy output fixture, record `seed_repeats`,
+  `seed_spread`, `observable_tolerance`, `observable_converged`,
+  `matter_radius_fm`; checkpoint/resume rejected with multiple seeds).
+- TestSvm: radius vs solveNucleus parity 1e-8 rel, loose/tight tolerance,
+  explicit-path rejection, 3-seed deterministic repeats at a 3-ket budget
+  (E -8.168265..-8.057631 MeV, spread 0.1106), checkpoint radii parity,
+  CLI record fields.
+- Gates: build + TestSvm/TestProductionBasis/TestBasisGen/TestCli pass,
+  clang-format clean.
+
 # 2026-12-19: O24 R52 trapped-channel reference SVM
 
 - Solver.h/.cpp: exposed `primitiveNormalization` (det(2B)^(3/4)) for the

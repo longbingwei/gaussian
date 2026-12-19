@@ -977,6 +977,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
                  "--basis FILE --out FILE\n"
                  "       [--shapes N] [--batch B] [--seed N] "
                  "[--tolerance T]\n"
+                 "       [--observable-tolerance T] [--seeds S1,S2,...]\n"
                  "       [--channel S|P] (n-alpha)\n"
                  "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
                  "       [--candidates FILE [--native-stream]] "
@@ -993,7 +994,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
   uint64_t seed = 0;
   bool hasSeed = false, resume = false;
   bool nativeStream = false, hasNativeStream = false;
-  double tolerance = 1e-8;
+  double tolerance = 1e-8, observableTolerance = 0.0;
+  std::vector<uint64_t> seedList;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
       throw std::runtime_error(opt + " needs a value");
@@ -1019,7 +1021,30 @@ int runSvmCommand(const std::vector<std::string> &args) {
       maxBatches = parseInt(value(i, a), a);
     else if (a == "--tolerance")
       tolerance = parseDouble(value(i, a), a);
-    else if (a == "--channel" && particles == 5) {
+    else if (a == "--observable-tolerance") {
+      observableTolerance = parseDouble(value(i, a), a);
+      if (observableTolerance < 0.0)
+        throw std::runtime_error("--observable-tolerance must be nonnegative");
+    } else if (a == "--seeds") {
+      const std::string list = value(i, a);
+      seedList.clear();
+      size_t start = 0;
+      while (start <= list.size()) {
+        const size_t comma = list.find(',', start);
+        const std::string item =
+            list.substr(start, comma == std::string::npos ? std::string::npos
+                                                          : comma - start);
+        if (item.empty())
+          throw std::runtime_error("--seeds expects a comma-separated list");
+        uint64_t v = 0;
+        bool has = false;
+        parseSeedFlag(item, v, has);
+        seedList.push_back(v);
+        if (comma == std::string::npos)
+          break;
+        start = comma + 1;
+      }
+    } else if (a == "--channel" && particles == 5) {
       svmChannel = value(i, a);
       if (svmChannel != "S" && svmChannel != "P")
         throw std::runtime_error("--channel expects S or P");
@@ -1040,6 +1065,11 @@ int runSvmCommand(const std::vector<std::string> &args) {
     throw std::runtime_error("--batch must be positive");
   if (maxBatches < 0)
     throw std::runtime_error("--max-batches must be nonnegative");
+  if (!seedList.empty() && hasSeed)
+    throw std::runtime_error("use either --seed or --seeds");
+  if (seedList.size() > 1 && (!checkpointPath.empty() || resume))
+    throw std::runtime_error(
+        "--seeds cannot be combined with --checkpoint/--resume");
   if (!(tolerance > 0.0))
     throw std::runtime_error("--tolerance must be positive");
   const Fixture fx = readFixture(basisPath);
@@ -1127,53 +1157,56 @@ int runSvmCommand(const std::vector<std::string> &args) {
     throw std::runtime_error(
         "trapped SVM requires a positive fixture trap (traps)");
   const int poolBatches = (pool.shapes + batchSize - 1) / batchSize;
-  const SvmBasisGenerator generator =
-      [initial, force, particles, pc, batchSize, seed, shapes, spinLocal, pool,
-       poolBatches, nativeStream](int batch, uint64_t) -> Basis {
-    const int d = particles - 1;
-    if (batch < poolBatches) {
+  auto makeGenerator = [&](uint64_t runSeed) -> SvmBasisGenerator {
+    return [initial, force, particles, pc, batchSize, runSeed, shapes,
+            spinLocal, pool, poolBatches,
+            nativeStream](int batch, uint64_t) -> Basis {
+      const int d = particles - 1;
+      if (batch < poolBatches) {
+        Basis out;
+        out.particles = particles;
+        out.dim = d;
+        out.shapes = 0;
+        const int first = batch * batchSize;
+        for (int k = 0; k < batchSize && first + k < pool.shapes; ++k) {
+          const int idx = first + k;
+          out.widths.insert(out.widths.end(),
+                            pool.widths.begin() + (size_t)idx * d * d,
+                            pool.widths.begin() + (size_t)(idx + 1) * d * d);
+          out.directions.insert(
+              out.directions.end(), pool.directions.begin() + (size_t)idx * d,
+              pool.directions.begin() + (size_t)(idx + 1) * d);
+          ++out.shapes;
+        }
+        return out;
+      }
+      if (!nativeStream)
+        return Basis{};
+      const int nb = batch - poolBatches;
+      const int fullCount =
+          std::min(shapes, (int)initial.shapes + (nb + 1) * batchSize);
+      const Basis full =
+          spinLocal ? trialShapes(particles, force, fullCount, runSeed, pc)
+                    : compactBasis(particles, fullCount, runSeed, force, pc);
+      const int first = initial.shapes + nb * batchSize;
       Basis out;
       out.particles = particles;
       out.dim = d;
       out.shapes = 0;
-      const int first = batch * batchSize;
-      for (int k = 0; k < batchSize && first + k < pool.shapes; ++k) {
+      for (int k = 0;
+           k < batchSize && first + k < full.shapes && first + k < shapes;
+           ++k) {
         const int idx = first + k;
         out.widths.insert(out.widths.end(),
-                          pool.widths.begin() + (size_t)idx * d * d,
-                          pool.widths.begin() + (size_t)(idx + 1) * d * d);
+                          full.widths.begin() + (size_t)idx * d * d,
+                          full.widths.begin() + (size_t)(idx + 1) * d * d);
         out.directions.insert(out.directions.end(),
-                              pool.directions.begin() + (size_t)idx * d,
-                              pool.directions.begin() + (size_t)(idx + 1) * d);
+                              full.directions.begin() + (size_t)idx * d,
+                              full.directions.begin() + (size_t)(idx + 1) * d);
         ++out.shapes;
       }
       return out;
-    }
-    if (!nativeStream)
-      return Basis{};
-    const int nb = batch - poolBatches;
-    const int fullCount =
-        std::min(shapes, (int)initial.shapes + (nb + 1) * batchSize);
-    const Basis full =
-        spinLocal ? trialShapes(particles, force, fullCount, seed, pc)
-                  : compactBasis(particles, fullCount, seed, force, pc);
-    const int first = initial.shapes + nb * batchSize;
-    Basis out;
-    out.particles = particles;
-    out.dim = d;
-    out.shapes = 0;
-    for (int k = 0;
-         k < batchSize && first + k < full.shapes && first + k < shapes; ++k) {
-      const int idx = first + k;
-      out.widths.insert(out.widths.end(),
-                        full.widths.begin() + (size_t)idx * d * d,
-                        full.widths.begin() + (size_t)(idx + 1) * d * d);
-      out.directions.insert(out.directions.end(),
-                            full.directions.begin() + (size_t)idx * d,
-                            full.directions.begin() + (size_t)(idx + 1) * d);
-      ++out.shapes;
-    }
-    return out;
+    };
   };
   SvmOptions opt;
   opt.maxShapes = shapes;
@@ -1187,11 +1220,40 @@ int runSvmCommand(const std::vector<std::string> &args) {
   opt.seed = seed;
   opt.checkpointPath = checkpointPath;
   opt.resumeCheckpoint = resume;
+  opt.observableTolerance = observableTolerance;
   opt.physConst = pc;
-  const SvmResult res =
-      spinLocal ? explicitReferenceSvm(particles, force, initial, generator,
-                                       sector.twoS, sector.twoT, opt)
-                : referenceSvm(particles, force, initial, generator, opt);
+  std::vector<uint64_t> runSeeds =
+      seedList.empty() ? std::vector<uint64_t>{seed} : seedList;
+  SvmResult res;
+  uint64_t chosenSeed = runSeeds[0];
+  double bestEnergy = 0.0, minSeedE = 0.0, maxSeedE = 0.0;
+  bool haveBest = false;
+  std::string seedSummary;
+  for (size_t k = 0; k < runSeeds.size(); ++k) {
+    const uint64_t runSeed = runSeeds[k];
+    opt.seed = runSeed;
+    const SvmBasisGenerator generator = makeGenerator(runSeed);
+    SvmResult r =
+        spinLocal ? explicitReferenceSvm(particles, force, initial, generator,
+                                         sector.twoS, sector.twoT, opt)
+                  : referenceSvm(particles, force, initial, generator, opt);
+    if (!seedSummary.empty())
+      seedSummary += ",";
+    seedSummary += std::to_string(runSeed) + ":" + formatDouble(r.finalEnergy) +
+                   ":" + std::to_string(r.basis.shapes);
+    if (k == 0) {
+      minSeedE = maxSeedE = r.finalEnergy;
+    } else {
+      minSeedE = std::min(minSeedE, r.finalEnergy);
+      maxSeedE = std::max(maxSeedE, r.finalEnergy);
+    }
+    if (!haveBest || r.finalEnergy < bestEnergy) {
+      haveBest = true;
+      bestEnergy = r.finalEnergy;
+      chosenSeed = runSeed;
+      res = std::move(r);
+    }
+  }
   FixtureSpec spec;
   spec.system = system;
   spec.particles = particles;
@@ -1210,14 +1272,14 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.alphaBasis = fx.hasAlphaBasis ? &fx.alphaBasis : nullptr;
   spec.generator = "native-svm-v1";
   spec.generatorFamily = outFamily;
-  spec.generatorSeed = seed;
+  spec.generatorSeed = chosenSeed;
   spec.generatorRequested = shapes;
   writeFixtureFile(outPath, spec);
   std::ostringstream record;
   record << "record: mode=svm basis_sha256=" << sha256File(basisPath)
          << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash)
          << " generator=native-svm-v1 generator_family=" << outFamily
-         << " generator_seed=" << seed << " max_shapes=" << shapes
+         << " generator_seed=" << chosenSeed << " max_shapes=" << shapes
          << " status=" << svmStatusName(res.status)
          << " shapes=" << res.basis.shapes << " rank=" << res.map.rank
          << " accepted=" << res.accepted << " rejected=" << res.rejected
@@ -1234,6 +1296,12 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (!candidatesPath.empty())
     record << " candidate_pool=" << pool.shapes
            << " native_stream=" << (nativeStream ? "on" : "off");
+  record << " observable_tolerance=" << formatDouble(observableTolerance)
+         << " observable_converged=" << (res.observableConverged ? "on" : "off")
+         << " matter_radius_fm=" << formatDouble(res.finalMatterRadius);
+  if (runSeeds.size() > 1)
+    record << " seed_repeats=" << seedSummary
+           << " seed_spread=" << formatDouble(maxSeedE - minSeedE);
   record << " code_version=" << codeVersion()
          << " code_commit=" << codeCommit();
   record << "\n";

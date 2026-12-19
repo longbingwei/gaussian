@@ -340,7 +340,12 @@ CTest targets:
   fixture/record/checkpoint smoke, output fixture preserves term lines,
   channel and display force and re-solves to `final_energy`, seed-0
   continuation, designed `--candidates` pools (accepted pool, duplicate
-  rejected, `--native-stream` continuation); spin-local explicit-sector
+  rejected, `--native-stream` continuation); observable radius tracking
+  (`finalMatterRadius` matches `solveNucleus` radii to 1e-8 rel,
+  loose/tight `observableTolerance`, explicit spin-local rejection) and
+  seed repeats (3 seeds at a 3-ket budget, deterministic repeat, E
+  -8.168265..-8.057631 MeV spread 0.1106, CLI `--seeds`/
+  `--observable-tolerance` record fields); spin-local explicit-sector
   SVM matches `explicitSectorStates` and CLI spin-local `svm` writes the
   sector/generator record.
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`
