@@ -159,8 +159,7 @@ void appendTableGroups(const NNTable &table, const std::string &label,
 // exclusive with separableH0, table constants matching the run).
 void validateTableH0(const PerturbativeSectorSpec &spec) {
   const TablePotentialSet &ts = *spec.tables;
-  if (!ts.table[0])
-    throw std::invalid_argument("table H0 needs the LO (order 0) table");
+  validateTablePotentialSet(ts);
   if (spec.separableH0)
     throw std::invalid_argument("table H0 does not use separableH0");
   if (spec.force.kind != "spin-local")

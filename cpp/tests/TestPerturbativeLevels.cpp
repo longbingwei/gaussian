@@ -700,6 +700,16 @@ int main() {
     NNTable loT = separableTable(tgrid, -8.0, 1.5);
     for (double &v : loT.s3s1)
       v *= 0.8;
+    // Match the contact tables' present-block schema so the incremental
+    // block-presence validation sees the higher-order blocks at LO too.
+    {
+      const size_t tnp = tgrid.p.size();
+      const size_t nn = tnp * tnp;
+      loT.p30.assign(nn, 0.0);
+      loT.sd.assign(nn, 0.0);
+      loT.ds.assign(nn, 0.0);
+      loT.d3d1.assign(nn, 0.0);
+    }
     loT = withProvenance(loT, 0);
     const NNTable nloT = withProvenance(
         eftContactTable(tgrid, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3},
@@ -850,6 +860,8 @@ int main() {
       // Manual groups: same NLO/N2LO blocks split into one central group
       // and per-block tensor groups.
       TablePotentialSet manualSet = *tspec.tables;
+      manualSet.table[1].reset();
+      manualSet.table[2].reset();
       manualSet.w1 = nullptr;
       manualSet.w2 = nullptr;
       PerturbativeSectorSpec mspec = tspec;
@@ -1015,6 +1027,16 @@ int main() {
       badSpec.separableH0 = SeparablePairForce{-10.0, 1.5, 0.0, 0.0};
       expectThrow([&] { (void)buildPerturbativeSystem(badSpec); },
                   "separableH0");
+      // Directly constructed TablePotentialSet is validated by the driver.
+      TablePotentialSet directBad = *tspec.tables;
+      NNTable badLoGrid = loT;
+      badLoGrid.p[0] *= 0.99;
+      directBad.table[0] = std::make_shared<NNTable>(badLoGrid);
+      directBad.w1 = directBad.table[1];
+      directBad.w2 = directBad.table[2];
+      badSpec = tspec;
+      badSpec.tables = std::make_shared<TablePotentialSet>(directBad);
+      expectThrow([&] { (void)buildPerturbativeSystem(badSpec); }, "grid");
     }
 
     // T4: fdv2 LO benchmark anchor (light gate): pionlessG_600 48-node LO
@@ -1108,6 +1130,14 @@ int main() {
     NNTable loZero = separableTable(tgrid, -8.0, 1.5);
     for (double &v : loZero.s3s1)
       v *= 0.8;
+    {
+      const size_t tnp = tgrid.p.size();
+      const size_t nn = tnp * tnp;
+      loZero.p30.assign(nn, 0.0);
+      loZero.sd.assign(nn, 0.0);
+      loZero.ds.assign(nn, 0.0);
+      loZero.d3d1.assign(nn, 0.0);
+    }
     loZero = withProvenance(loZero, 0);
     const NNTable nloBase = withProvenance(
         eftContactTable(tgrid, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3},

@@ -1061,7 +1061,9 @@ ordering data model (O33):
   table, with the table/separable/constants checks).
   `Svm::explicitReferenceSvm(spec, initial, generator, options)` evaluates
   each candidate as a full reference-space rebuild through
-  `buildReferenceSpace` (Stage A H0 = LO table S-wave pair operator). The
+  `buildReferenceSpace` (Stage A H0 = LO table S-wave pair operator);
+  `SvmOptions` trap, overlap tolerance and physConst control the build on
+  the spec overloads as on the non-table path. The
   R62 Stage B branch uses `buildReferenceGroup` and the coupled reference
   objective with separate L=2 shapes (see the Stage B R62 section); the
   checkpoint options hash includes the Stage B flag and table content key,
@@ -1072,10 +1074,10 @@ ordering data model (O33):
   fixture carrying that kernel force and records
   `h0=table lo_table_sha256=... nn_parameters_lo=... pieces=...
   consumed_blocks=... ignored_blocks=... l2_shapes=0` (Stage A) or the
-  v5 L=2 basis fields and `tensor_mode=iterated` with
-  `--iterate-tensor`/v5 fixtures (Stage B); `--nn-table` and
-  non-table-driven inventories are rejected and non-zero ignored LO-table
-  blocks warn. Gates in `TestSvm`: monotone table-H0 SVM against fixed
+  v5 L=2 basis fields and `tensor_mode=iterated` with `--iterate-tensor`
+  (Stage B); a v5 input fixture preserves its L=2 basis in a Stage A
+  output fixture. `--nn-table` and non-table-driven inventories are
+  rejected and non-zero ignored LO-table blocks warn. Gates in `TestSvm`: monotone table-H0 SVM against fixed
   `explicitSectorStates` and the PT driver reference E0, checkpoint
   restore parity, table-change options-hash rejection, and the CLI
   table-H0 run (record/fixture/zero kernel force/determinism, `--nn-table`
@@ -1164,17 +1166,19 @@ ordering data model (O33):
   cumulative sets). In Stage A the LO tensor blocks are perturbative W1
   sources (`tensorMode = "perturbative"` when any table tensor block is
   nonzero; `dWaveProbability = 0`, `referenceBlocks = 1`); the D3D1 l=2
-  diagonal and iterated tensor belong to R60/R61. N2LO tensor terms stay
+  diagonal and iterated tensor belong to Stage B (R60-R62, see below).
+  N2LO tensor terms stay
   deferred to third order (`w2DeferredTerms` counts them). The per-source
   direct W2 expectation is recorded as `w2SourceNames`/`w2DirectSplit`.
 - Outputs/CLI: `--pt-report PATH` (job key `pt_report`) writes the plain
   text report (table provenance and per-block max |V| coverage, H0/order
   definitions, per-trap cumulative LO/NLO/N2LO energies, radii, E1 and W2
   direct splits, the full E2 iterated T_ab matrix, diagnostics).
-  `--iterate-tensor` (job key `iterate_tensor`/`stage_b`) or a schema-v5
-  fixture with `l2_shapes` selects Stage B (table-driven only); record and
-  report add `l2_shapes` and `l2_reference_blocks` (and
-  `tensor_mode=iterated`, `d_wave_probability`, `reference_blocks`).
+  `--iterate-tensor` (job key `iterate_tensor`/`stage_b`) selects Stage B
+  (table-driven only); a schema-v5 fixture supplies the separate L=2
+  basis but does not switch the mode implicitly. Record and report add
+  `l2_shapes` and `l2_reference_blocks` (and `tensor_mode=iterated`,
+  `d_wave_probability`, `reference_blocks`).
   Table-driven runs replace the fixture Gaussian force by the
   zero-strength basis force (as PPI-inspired) and record `pieces=`,
   `tensor_mode=`, `d_wave_probability=`, `nn_tables=lo:...,nlo:...,
@@ -1364,13 +1368,17 @@ ordering data model (O33):
   `targetLevel` subspace) objective. `SvmResult` carries the final
   `l2Basis`, `l2Rank`, D-wave probabilities and reference block count;
   SVM checkpoints store the L=2 basis and include the Stage B flag in the
-  options hash. CLI `svm --inventory --iterate-tensor` (or a v5 L=2
-  fixture) writes a v5 fixture and records `l2_shapes`, `l2_rank`,
-  `tensor_mode=iterated`, `d_wave_probability` and `reference_blocks`.
+  options hash. CLI `svm --inventory --iterate-tensor` writes a v5
+  fixture and records `l2_shapes`, `l2_rank`, `tensor_mode=iterated`,
+  `d_wave_probability` and `reference_blocks`; `SvmOptions` trap,
+  overlap tolerance and physConst control the reference build on the spec
+  overloads as on the non-table path.
 - CLI: `--iterate-tensor` (job key `iterate_tensor`/`stage_b`) selects
-  Stage B for perturbative runs (also auto-enabled by a v5 fixture with
-  L=2 blocks; non-table-driven inventories rejected). The run uses the
-  v5 L=2 basis for response channels and reports `tensor_mode=iterated`,
+  Stage B for perturbative runs (non-table-driven inventories rejected).
+  A v5 fixture supplies the separate L=2 basis for both Stage A response
+  channels and Stage B, but does not switch the mode implicitly; the
+  SVM output fixture preserves the input v5 L=2 basis in Stage A. Stage B
+  reports `tensor_mode=iterated`,
   `d_wave_probability`, `reference_blocks`, `l2_shapes` and
   `l2_reference_blocks` in the CSV/report/record. `estimatePerturbativeMemory`
   takes an optional `iterateTensor` flag covering the coupled reference

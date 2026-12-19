@@ -497,6 +497,39 @@ int main() {
     const PerturbativeSystem sys = buildPerturbativeSystem(fixed);
     CHECK_CLOSE(sys.referenceStates.values[0], res.finalEnergy,
                 1e-9 * std::max(1.0, std::fabs(res.finalEnergy)));
+    // SvmOptions trap/overlap/physConst control the table-spec H0 build.
+    {
+      SvmBasisGenerator noGen = [](int, uint64_t) { return Basis{}; };
+      PerturbativeSectorSpec specTrap = spec;
+      specTrap.h0Mev = 0.0;
+      SvmOptions optTrap = opt;
+      optTrap.maxShapes = initial.shapes;
+      optTrap.trapMev = 9.0;
+      const SvmResult rTrap =
+          explicitReferenceSvm(specTrap, initial, noGen, optTrap);
+      const ExplicitSectorStates ownTrap =
+          explicitSectorStates(3, initial, f0, tset, 1, 1, 9.0, 1e-8, pc, 0);
+      CHECK_CLOSE(rTrap.finalEnergy, ownTrap.values[0],
+                  1e-9 * std::max(1.0, std::fabs(ownTrap.values[0])));
+      SvmOptions badTol = optTrap;
+      badTol.overlapTolerance = 2.0;
+      bool threwOpt = false;
+      try {
+        (void)explicitReferenceSvm(specTrap, initial, noGen, badTol);
+      } catch (const std::invalid_argument &) {
+        threwOpt = true;
+      }
+      CHECK(threwOpt);
+      SvmOptions badPc = optTrap;
+      badPc.physConst.hbarC = 1.0;
+      threwOpt = false;
+      try {
+        (void)explicitReferenceSvm(specTrap, initial, noGen, badPc);
+      } catch (const std::invalid_argument &e) {
+        threwOpt = std::string(e.what()).find("physconst") != std::string::npos;
+      }
+      CHECK(threwOpt);
+    }
     // Checkpoint restore parity and table-change options-hash rejection.
     const fs::path ck = fs::temp_directory_path() /
                         ("gausscode_test_svm_r59_" +
@@ -626,6 +659,42 @@ int main() {
                 1e-9 * std::max(1.0, std::fabs(res.finalEnergy)));
     CHECK_CLOSE(rg.dWaveProbability, res.finalDWaveProbability, 1e-9);
     CHECK(rg.referenceBlocks == res.referenceBlocks);
+    // SvmOptions trap/overlap/physConst control the Stage B spec build.
+    {
+      SvmBasisGenerator noGen = [](int, uint64_t) { return Basis{}; };
+      PerturbativeSectorSpec specTrap = spec;
+      specTrap.h0Mev = 0.0;
+      SvmOptions optTrap = opt;
+      optTrap.maxShapes = init0.shapes;
+      optTrap.trapMev = 7.0;
+      const SvmResult rTrap =
+          explicitReferenceSvm(specTrap, init0, noGen, optTrap);
+      PerturbativeSectorSpec cmp = spec;
+      cmp.iterateTensor = true;
+      cmp.h0Mev = optTrap.trapMev;
+      const ReferenceGroup rgTrap = buildReferenceGroup(cmp);
+      CHECK_CLOSE(rTrap.finalEnergy, rgTrap.groundEnergy,
+                  1e-9 * std::max(1.0, std::fabs(rgTrap.groundEnergy)));
+      CHECK_CLOSE(rTrap.finalDWaveProbability, rgTrap.dWaveProbability, 1e-9);
+      SvmOptions badTol = optTrap;
+      badTol.overlapTolerance = 2.0;
+      bool threwOpt = false;
+      try {
+        (void)explicitReferenceSvm(specTrap, init0, noGen, badTol);
+      } catch (const std::invalid_argument &) {
+        threwOpt = true;
+      }
+      CHECK(threwOpt);
+      SvmOptions badPc = optTrap;
+      badPc.physConst.hbarC = 1.0;
+      threwOpt = false;
+      try {
+        (void)explicitReferenceSvm(specTrap, init0, noGen, badPc);
+      } catch (const std::invalid_argument &e) {
+        threwOpt = std::string(e.what()).find("physconst") != std::string::npos;
+      }
+      CHECK(threwOpt);
+    }
     // Checkpoint restore parity and table-change options-hash rejection.
     const fs::path ck = fs::temp_directory_path() /
                         ("gausscode_test_svm_r62_" +

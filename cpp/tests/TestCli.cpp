@@ -1069,6 +1069,41 @@ int main() {
         invFile(invM, (nnDir / "mmwly_600_lo.txt").string(),
                 (nnDir / "mmwly_600_nlo.txt").string(),
                 (nnDir / "mmwly_600_n2lo.txt").string());
+        // A v5 fixture without --iterate-tensor stays in Stage A, using the
+        // v5 L=2 basis for response channels and preserving it in SVM output.
+        {
+          const fs::path stageACsv = dir / "r62_t_stageA.csv";
+          const fs::path stageARec = dir / "r62_t_stageA.rec";
+          CHECK(runCli("triton --basis \"" + tV5.string() +
+                           "\" --inventory \"" + invM.string() +
+                           "\" --response-svm --record \"" +
+                           stageARec.string() + "\" " + quiet,
+                       stageACsv) == 0);
+          const auto sarows = readCsv(stageACsv);
+          CHECK(sarows.size() == 2 && sarows[1].size() == 41);
+          if (sarows.size() == 2 && sarows[1].size() == 41) {
+            CHECK(sarows[1][33] == "perturbative");
+            CHECK(sarows[1][32] == "0.0");
+            CHECK(sarows[1][40] == "1");
+          }
+          const std::string srec = readFirstLine(stageARec);
+          CHECK(srec.find(" l2_shapes=2 ") != std::string::npos);
+          CHECK(srec.find(" l2_reference_blocks=0 ") != std::string::npos);
+          const fs::path stageASvm = dir / "r62_t_stageA_svm.txt";
+          const fs::path stageASvmRec = dir / "r62_t_stageA_svm.rec";
+          CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                             "\" svm triton --basis \"" + tV5.string() +
+                             "\" --inventory \"" + invM.string() +
+                             "\" --out \"" + stageASvm.string() +
+                             "\" --shapes 3 --batch 1 --record \"" +
+                             stageASvmRec.string() + "\" > /dev/null 2>&1")
+                                .c_str()) == 0);
+          const Fixture sasvm = readFixture(stageASvm.string());
+          CHECK(sasvm.hasL2Basis && sasvm.l2Basis.shapes == 2);
+          const std::string asrec = readFirstLine(stageASvmRec);
+          CHECK(asrec.find(" l2_shapes=0 ") != std::string::npos);
+          CHECK(asrec.find(" tensor_mode=iterated ") == std::string::npos);
+        }
         const fs::path svmOut = dir / "r62_t_svm.txt";
         const fs::path svmRec = dir / "r62_t_svm.rec";
         CHECK(std::system(

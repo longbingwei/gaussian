@@ -1189,7 +1189,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     throw std::runtime_error("SVM does not support NN tables yet");
   Interaction force = fx.kernelForce;
   const bool spinLocal = force.kind == "spin-local";
-  const bool stageB = iterateTensor || fx.hasL2Basis;
+  const bool stageB = iterateTensor;
   if (stageB && inventoryPath.empty())
     throw std::runtime_error(
         "Stage B SVM requires --inventory (table-driven tables)");
@@ -1445,7 +1445,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.permWeights = fx.permWeights;
   spec.terms = fx.terms;
   spec.basis = res.basis;
-  spec.l2Basis = stageB ? &res.l2Basis : nullptr;
+  spec.l2Basis =
+      stageB ? &res.l2Basis : (fx.hasL2Basis ? &fx.l2Basis : nullptr);
   spec.alphaBasis = fx.hasAlphaBasis ? &fx.alphaBasis : nullptr;
   spec.generator = "native-svm-v1";
   spec.generatorFamily = outFamily;
@@ -1826,7 +1827,7 @@ int main(int argc, char **argv) {
     bool perturbativeStageB = false;
     if (perturbative) {
       perturbativeBasis2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
-      perturbativeStageB = opt.iterateTensor || fx.hasL2Basis;
+      perturbativeStageB = opt.iterateTensor;
       if (!opt.responseCandidatesPath.empty()) {
         const Fixture cf = readFixture(opt.responseCandidatesPath);
         if (cf.particles != fx.particles || cf.basis.dim != fx.basis.dim ||
@@ -1921,9 +1922,8 @@ int main(int argc, char **argv) {
           readOperatorInventory(*opt.inventoryPath);
       if (perturbativeStageB &&
           inventory.prescription != OrderingPrescription::TableDriven)
-        throw std::runtime_error(
-            "Stage B (--iterate-tensor or v5 L=2 fixture) requires a "
-            "table-driven inventory");
+        throw std::runtime_error("Stage B (--iterate-tensor) requires a "
+                                 "table-driven inventory");
       ordering = orderingSummary(inventory);
       inventoryManifest = inventoryTableManifest(inventory);
       inventoryTablesHash = inventoryTableHash(inventory);
@@ -2260,7 +2260,7 @@ int main(int argc, char **argv) {
                << " consumed_blocks=" << tableConsumed
                << " ignored_blocks=" << tableIgnored << " reference_blocks="
                << (ptRows.empty() ? 1 : ptRows.front().referenceBlocks);
-        if (perturbativeStageB)
+        if (perturbativeStageB || fx.hasL2Basis)
           record << " l2_shapes=" << perturbativeBasis2.shapes
                  << " l2_reference_blocks="
                  << (ptRows.empty() ? 0 : ptRows.front().referenceBlocks - 1);

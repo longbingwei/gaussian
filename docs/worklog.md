@@ -1,3 +1,63 @@
+# 2026-12-19: R62a Post-R62 audit fixes (medium findings) and O41
+
+- M1 (SVM options on spec paths): `Svm::explicitReferenceSvm(spec, ...)`
+  and `runStageBReferenceSvm` now copy `options.trapMev`,
+  `options.overlapTolerance` (reference and perturbative options) and
+  `options.physConst` into the trial spec before building the H0/reference
+  group. `Svm.h` documents that the options control run settings on the
+  table Stage A and Stage B spec overloads. `TestSvm` checks a nonzero
+  trap against explicit/buildReferenceGroup parity and rejects bad overlap
+  tolerance and physconst through the option path on both table Stage A
+  and Stage B.
+- M2 (public table-set validation): `TablePotential.h/.cpp` exports
+  `validateTablePotentialSet(const TablePotentialSet&)` and routes
+  `makeTablePotentialSet` through it. It validates LO presence/order,
+  NLO/N2LO order headers, grid/channels/preset/regulator/gaussian_power/
+  nz/lambda_reg/physconst across the designated tables, LO S-wave content,
+  named/scalar/pw block sizes, higher-order block presence at every lower
+  present order, the cumulative NLO requirement, and `w1`/`w2` presence,
+  order header, grid, channels, metadata and content (alias or difference
+  digest). `validateTableH0` calls it, so direct specs reaching
+  `buildReferenceSpace`/`buildPerturbativeSystem`/`buildReferenceGroup`
+  are validated. The T3/T5 manufactured separable LO tables now carry
+  zero-filled 3P0/SD/DS/D3D1 blocks so the block-presence rule sees the
+  same schema at LO as at NLO/N2LO. `TestOperatorInventory` checks direct
+  malformed sets (missing lower-order block, missing/mismatched W1,
+  wrong W1 order/regulator, grid mismatch, cumulative piece content);
+  `TestPerturbativeLevels` checks a direct malformed table set at the
+  driver.
+- M3 (explicit Stage B selection): CLI `svm` and perturbative runs now
+  enter Stage B only with `--iterate-tensor` (no v5 auto-switch). A v5
+  fixture supplies the L=2 basis for Stage A response channels and the
+  Stage A SVM output fixture preserves it; perturbative records report
+  `l2_shapes`/`l2_reference_blocks=0` for v5 Stage A fixtures. Updated
+  CLI error wording, README/solver/testing docs and added `TestCli` rows
+  for v5 Stage A perturbative and SVM runs without `--iterate-tensor`.
+- M4 (Stage B fallback directions): candidate fallback directions are
+  offset by candidate index within a batch (and current L=2 shape count),
+  so zero-direction generator batches no longer collapse all candidates
+  to the same L=2 direction; `Svm.h` docs describe the deterministic
+  nonzero fallback.
+- M5 (degenerate trial handling): Stage B SVM candidate evaluation catches
+  `std::runtime_error` from the uncertifiable/degenerate coupled reference
+  build and rejects that candidate instead of aborting the run; invalid
+  arguments still propagate.
+- Low findings L6-L13 recorded as O41 in `docs/open-items.md` (maxShapes/
+  L2 basis & record provenance, v5 candidate l2Basis ignored by
+  `--candidates`, `l2CoupledTransforms` parity mismatch, docs nits,
+  `referenceBlock`, zero-tensor block-order assumption, `basis_hash`
+  validation/meaning, ignored `--iterate-tensor` on non-perturbative
+  commands, heavy alpha production cost). Fixed the two docs nits while
+  editing: README "damped" typo and `solver.md` stale R60/R61 Stage B
+  attribution.
+- Gates: default CTest 34/34 (113.9 s), heavy 4/4 (132.6 s), legacy
+  23/23 (31.2 s), `check_examples.py` OK (54.2 s), GCC 15.2.0
+  OpenMP-off build of `gausscode`/`ExportNN` and affected tests
+  TestSvm/TestPerturbativeLevels/TestOperatorInventory/TestCli pass,
+  clang-format dry-run on changed C++ and `git diff --check` clean; note
+  and label index unchanged (no `docs/build_note.sh` rebuild needed).
+- Next: O41 lows and optional R63/P9 follow-ups.
+
 # 2026-12-19: R62 Stage B L=2 reference SVM, fixture v5 and production CLI
 
 - `Fixture.h/.cpp`: schema v5 accepts optional `l2_shapes`, `l2_widths` and

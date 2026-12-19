@@ -97,14 +97,16 @@ Legacy fixtures remain the reference-row control. For a table-driven H0
 fixture supplies the spin-local basis scale, the LO table is the reference
 H0 (Stage A, S-wave), the written fixture carries the zero-strength
 spin-local basis force, and the record adds `h0=table lo_table_sha256=...
-pieces=... consumed_blocks=... ignored_blocks=... l2_shapes=0`. With a
+pieces=... consumed_blocks=... ignored_blocks=... l2_shapes=0`. A
 schema-v5 fixture containing `l2_shapes`/`l2_widths`/`l2_directions`
-(or explicit `--iterate-tensor`), the same command runs the Stage B
+supplies the separate L=2 basis; add `--iterate-tensor` to run the Stage B
 coupled L=0/L=2 reference SVM: each candidate shape is appended to both
 bases (using the `l2_directions` convention for L=2) and scored by the
-damped coupled reference objective; the output fixture is schema v5, and
-the record adds `l2_shapes`, `l2_rank`, `tensor_mode=iterated`,
-`d_wave_probability` and `reference_blocks`.
+coupled reference objective; the output fixture is schema v5, and the
+record adds `l2_shapes`, `l2_rank`, `tensor_mode=iterated`,
+`d_wave_probability` and `reference_blocks`. Without `--iterate-tensor`
+the v5 L=2 basis is retained for Stage A response channels and in the
+SVM output fixture.
 
 ### Basis fixtures
 
@@ -256,9 +258,10 @@ record; a non-zero ignored block warns, and `--nn-require-coverage`
 (`nn_require_coverage=yes`) fails the run.
 
 Stage B iterates the LO tensor in the coupled L=0 + J-coupled L=2
-reference space (`tensor_mode=iterated`), and is selected by
-`--iterate-tensor` (job key `iterate_tensor`) or automatically when the
-fixture is schema v5 with `l2_shapes`. A Stage B recipe is:
+reference space (`tensor_mode=iterated`), and is selected explicitly by
+`--iterate-tensor` (job key `iterate_tensor`); a schema-v5 fixture
+supplies the separate L=2 basis but does not switch the mode implicitly.
+A Stage B recipe is:
 
     # L=0 widths/directions and separate L=2 widths/directions
     build/gausscode basis import triton --kind spin-local --out init.txt \

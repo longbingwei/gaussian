@@ -119,7 +119,10 @@ CTest targets:
   zero-tensor reduction rows (`reference_blocks=5/6`,
   `d_wave_probability=0`); grid-sensitivity comparison pionlessG_600
   lo24 vs lo48 (E0 difference 1.9e-6 MeV on the test fixture); and an
-  alpha mmwly_600 D3D1 row under the heavy label.
+  alpha mmwly_600 D3D1 row under the heavy label. R62a adds Stage A with a
+  v5 fixture without `--iterate-tensor` (tensor_mode `perturbative`,
+  `l2_reference_blocks=0`) and Stage A SVM preserving the input v5 L=2
+  basis in its v5 output fixture.
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields.
@@ -344,7 +347,11 @@ CTest targets:
   `TestPpiH0`. R58 adds scalar/pw-block differences (scalar:0..2
   coverage of `localGaussianTable`, `tableDifference` on scalar and pw
   blocks with mismatch rejections), incremental N2LO without NLO, and
-  non-table-driven set rejection.
+  non-table-driven set rejection. R62a adds directly assembled
+  `validateTablePotentialSet` checks (missing lower-order block,
+  missing/mismatched incremental W1 piece, grid mismatch, cumulative piece
+  content) and a direct malformed TablePotentialSet driver rejection in
+  `TestPerturbativeLevels`.
 - `TestProductionBasis` — P8c production-basis hand-off: small native
   reference convergence rows with equal-dimension controls (A=2 fixed
   15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10
@@ -416,7 +423,8 @@ CTest targets:
   separate L=2 basis, fallback nonzero candidate directions, coupled
   ground-state monotonicity, fixed-basis `buildReferenceGroup` parity,
   checkpoint restore with L=2 basis and table-change options-hash
-  rejection.
+  rejection; R62a adds explicit `SvmOptions` trap/overlap/physConst
+  synchronization tests on both table Stage A and Stage B spec overloads.
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`
   against 12 legacy references (worst relative 2.37e-7); `compactBasis`
   A=2..5 shape counts, SPD, determinism, nested extension (first nine

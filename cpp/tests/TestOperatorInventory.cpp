@@ -1254,6 +1254,54 @@ int main() {
       rech->channels = "1S0";
       expectInvalid([&] { (void)tableDifference(*rech, *inc.table[0]); },
                     "channel lists");
+      // R62a audit: direct assembled TablePotentialSet validation, block
+      // presence, and incremental piece consistency.
+      {
+        TablePotentialSet bad = inc;
+        NNTable loMiss = *inc.table[0];
+        loMiss.sd.clear();
+        bad.table[0] = std::make_shared<NNTable>(loMiss);
+        bad.w1 = bad.table[1];
+        bad.w2 = bad.table[2];
+        expectInvalid([&] { validateTablePotentialSet(bad); }, "block SD");
+        expectInvalid(
+            [&] {
+              (void)makeTablePotentialSet(TablePieces::Incremental,
+                                          bad.table[0], inc.table[1],
+                                          inc.table[2]);
+            },
+            "block SD");
+        TablePotentialSet missW1 = inc;
+        missW1.w1.reset();
+        expectInvalid([&] { validateTablePotentialSet(missW1); }, "W1");
+        TablePotentialSet wrongW1 = inc;
+        NNTable changed = *inc.table[1];
+        changed.s1s0[0] += 1.0;
+        wrongW1.w1 = std::make_shared<NNTable>(changed);
+        expectInvalid([&] { validateTablePotentialSet(wrongW1); }, "W1");
+        TablePotentialSet wrongReg = inc;
+        auto regPiece = std::make_shared<NNTable>(*inc.table[1]);
+        regPiece->regulator = "local";
+        regPiece->hbarC = 1.0;
+        wrongReg.w1 = regPiece;
+        expectInvalid([&] { validateTablePotentialSet(wrongReg); },
+                      "piece regulator");
+        TablePotentialSet wrongOrder = inc;
+        auto ordPiece = std::make_shared<NNTable>(*inc.table[1]);
+        ordPiece->order = 2;
+        wrongOrder.w1 = ordPiece;
+        expectInvalid([&] { validateTablePotentialSet(wrongOrder); },
+                      "piece order header");
+        TablePotentialSet grid = inc;
+        auto nloBad = std::make_shared<NNTable>(*inc.table[1]);
+        nloBad->p[0] *= 0.99;
+        grid.table[1] = nloBad;
+        grid.w1 = nloBad;
+        expectInvalid([&] { validateTablePotentialSet(grid); }, "grid");
+        TablePotentialSet wrongCum = inc;
+        wrongCum.pieces = TablePieces::Cumulative;
+        expectInvalid([&] { validateTablePotentialSet(wrongCum); }, "content");
+      }
     }
     // Reader rejections: unknown pieces, pieces outside table-driven, table
     // order header mismatch on disk.

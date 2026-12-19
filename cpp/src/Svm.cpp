@@ -1107,6 +1107,12 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
   PerturbativeSectorSpec base = baseIn;
   base.basis0 = initial;
   base.iterateTensor = true;
+  // SvmOptions controls the SVM run settings on every reference path,
+  // including the table-driven and Stage B spec overloads.
+  base.h0Mev = options.trapMev;
+  base.overlapTolerance = options.overlapTolerance;
+  base.ptOptions.overlapTolerance = options.overlapTolerance;
+  base.physConst = options.physConst;
   const int d = particles - 1;
   if (base.basis2.particles != particles || base.basis2.dim != d ||
       base.basis2.shapes < 1 ||
@@ -1246,15 +1252,28 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
         Basis trial0 = res.basis;
         appendStageBShape(trial0, remaining, c, nullptr);
         Basis trial2 = res.l2Basis;
+        // Distinct candidates in one batch get distinct fallback directions
+        // (the current L=2 shape count and candidate index shift the
+        // geometry-direction cycle).
         const std::vector<double> dir =
-            stageBCandidateDirection(geo, remaining, c, trial2.shapes);
+            stageBCandidateDirection(geo, remaining, c, trial2.shapes * 7 + c);
         appendStageBShape(trial2, remaining, c, &dir);
         MetricMap tm;
         std::vector<double> th;
         double te = 0.0, to = 0.0, td = 0.0, tr = 0.0;
         int tb = 1, tl = 0;
-        evaluate(trial0, trial2, tm, th, te, to, td, tr, tb, tl);
-        if (to < bestObjective) {
+        bool trialOk = true;
+        try {
+          evaluate(trial0, trial2, tm, th, te, to, td, tr, tb, tl);
+        } catch (const std::invalid_argument &) {
+          throw;
+        } catch (const std::runtime_error &) {
+          // A trial basis whose coupled reference group cannot be certified
+          // (e.g. a degeneracy created by the candidate) is rejected rather
+          // than aborting the SVM run.
+          trialOk = false;
+        }
+        if (trialOk && to < bestObjective) {
           bestObjective = to;
           best = c;
           best0 = std::move(trial0);
@@ -1344,6 +1363,10 @@ SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
         "H0)");
   PerturbativeSectorSpec base = spec;
   base.basis0 = initial;
+  base.h0Mev = options.trapMev;
+  base.overlapTolerance = options.overlapTolerance;
+  base.ptOptions.overlapTolerance = options.overlapTolerance;
+  base.physConst = options.physConst;
   if (base.iterateTensor)
     return runStageBReferenceSvm(base, initial, generator, options);
   const std::string tableKey = tableOptionsKey(*spec.tables);

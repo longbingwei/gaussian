@@ -66,17 +66,26 @@ struct TablePotentialSet {
   std::shared_ptr<const NNTable> w1, w2;
 };
 
-// Validate a designated set: LO present with order header 0, NLO/N2LO
-// with headers 1/2 when present, identical grid (p, w), channel list,
-// preset, regulator, gaussian_power, nz, lambda_reg and physconst across
-// the set, LO S-wave content (1S0 or 3S1), and for cumulative sets the
-// difference compatibility of consecutive orders (the NLO table is
-// required when the N2LO table is given). Throws std::invalid_argument
-// naming the offending field.
+// Build a designated set from LO/NLO/N2LO tables and validate it with
+// validateTablePotentialSet: order headers, shared metadata across the
+// designated tables, LO S-wave content, named/scalar/pw block sizes and
+// block presence at lower orders, the cumulative NLO requirement, and
+// w1/w2 presence/content matching the piece convention. Throws
+// std::invalid_argument naming the offending table/field.
 TablePotentialSet makeTablePotentialSet(TablePieces pieces,
                                         std::shared_ptr<const NNTable> lo,
                                         std::shared_ptr<const NNTable> nlo,
                                         std::shared_ptr<const NNTable> n2lo);
+
+// Validate an already-assembled designated table set without rebuilding it:
+// LO present (order 0), present NLO/N2LO order headers (1/2), identical
+// grid/channels/preset/regulator/gaussian_power/nz/lambda_reg/physconst
+// across the set, non-empty LO S-wave content, named/scalar/pw block sizes,
+// every block present at a higher order also present at every lower present
+// order, cumulative NLO requirement, and w1/w2 presence/content matching the
+// incremental pieces (incremental aliases, cumulative differences). Throws
+// std::invalid_argument naming the offending table/field.
+void validateTablePotentialSet(const TablePotentialSet &set);
 
 } // namespace gausscode
 
