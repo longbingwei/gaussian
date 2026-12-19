@@ -28,6 +28,7 @@
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
 #include "gausscode/Solver.h"
+#include "gausscode/Svm.h"
 
 using namespace gausscode;
 
@@ -56,6 +57,10 @@ void usage(std::ostream &os) {
         "                 [--range FM] [--strength MEV] [--spin-strength MEV]\n"
         "                 [--traps MW ...] [--levels N] [--overlap-tolerance "
         "T]\n"
+        "       gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE\n"
+        "                 [--shapes N] [--batch B] [--seed N] [--tolerance T]\n"
+        "                 [--max-batches N] [--checkpoint PATH] [--resume]\n"
+        "                 [--record PATH]\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a saved basis fixture written by\n"
         "legacy/scripts/export_basis.py. Native basis generation is deferred "
@@ -591,6 +596,232 @@ int runBasisCommand(const std::vector<std::string> &args) {
   return 0;
 }
 
+// Write a schema-v4 fixture for a native generated/SVM basis.
+void writeBasisFixtureFile(const std::string &outPath,
+                           const std::string &system, int particles,
+                           const Interaction &force, const PhysConst &pc,
+                           double overlapTolerance,
+                           const std::vector<double> &traps, int levels,
+                           const Basis &basis, const std::string &generator,
+                           const std::string &family, uint64_t seed,
+                           int requested) {
+  std::ofstream out(outPath, std::ios::binary);
+  if (!out)
+    throw std::runtime_error("cannot write " + outPath);
+  out << "# fewbody-cg basis fixture v4\n"
+      << "system " << system << "\n"
+      << "A " << particles << "\n"
+      << "channel 0\n"
+      << "force " << force.kind << " " << formatDouble(force.rangeFm) << " "
+      << formatDouble(force.strengthMev) << " " << formatDouble(force.spinMev)
+      << "\n"
+      << "kernel_force " << force.kind << " " << formatDouble(force.rangeFm)
+      << " " << formatDouble(force.strengthMev) << " "
+      << formatDouble(force.spinMev) << "\n"
+      << "physconst hbarC=" << formatDouble(pc.hbarC)
+      << " mN=" << formatDouble(pc.massN) << " mpi=" << formatDouble(pc.massPi)
+      << " gA=" << formatDouble(pc.gA) << " fpi=" << formatDouble(pc.fpi)
+      << " massP=" << formatDouble(pc.massP)
+      << " r_proton=" << formatDouble(pc.protonChargeRadiusFm)
+      << " r2_neutron=" << formatDouble(pc.neutronChargeRadiusSqFm2) << "\n"
+      << "overlap_tolerance " << formatDouble(overlapTolerance) << "\n"
+      << "diagonal_floor 0.0\n"
+      << "traps";
+  for (double t : traps)
+    out << " " << formatDouble(t);
+  out << "\nlevels " << levels << "\nshapes " << basis.shapes << "\n"
+      << "generator " << generator << "\n"
+      << "generator_family " << family << "\n"
+      << "generator_seed " << seed << "\n"
+      << "generator_requested " << requested << "\n"
+      << "widths\n";
+  const int d = basis.dim;
+  for (int i = 0; i < basis.shapes; ++i) {
+    for (int k = 0; k < d * d; ++k) {
+      if (k)
+        out << ' ';
+      out << formatDouble(basis.widths[(size_t)i * d * d + k]);
+    }
+    out << "\n";
+  }
+  out << "directions\n";
+  for (int i = 0; i < basis.shapes; ++i) {
+    for (int k = 0; k < d; ++k) {
+      if (k)
+        out << ' ';
+      out << formatDouble(basis.directions[(size_t)i * d + k]);
+    }
+    out << "\n";
+  }
+  out << "expected 0\n";
+  if (!out)
+    throw std::runtime_error("failed while writing " + outPath);
+}
+
+// P8a-2: reference-state SVM CLI. Reads an initial fixture, generates native
+// candidate batches, writes the accepted fixture and optional SVM record.
+int runSvmCommand(const std::vector<std::string> &args) {
+  if (args.size() < 2)
+    throw std::runtime_error("usage: gausscode svm <deuteron|triton|alpha> "
+                             "--basis FILE --out FILE ...");
+  if (args[1] == "--help" || args[1] == "-h") {
+    std::cout << "usage: gausscode svm <deuteron|triton|alpha> --basis FILE "
+                 "--out FILE\n"
+                 "       [--shapes N] [--batch B] [--seed N] "
+                 "[--tolerance T]\n"
+                 "       [--max-batches N] [--checkpoint PATH] [--resume] "
+                 "[--record PATH]\n";
+    return 0;
+  }
+  const std::string system = args[1];
+  const int particles = particleCount(system);
+  if (particles < 2 || particles > 4)
+    throw std::invalid_argument(
+        "svm command supports deuteron, triton and alpha until P8a-3");
+  std::string basisPath, outPath, recordPath, checkpointPath;
+  int shapes = -1, batchSize = 4, maxBatches = 0;
+  uint64_t seed = 0;
+  bool hasSeed = false, resume = false;
+  double tolerance = 1e-8;
+  auto value = [&](size_t &i, const std::string &opt) {
+    if (i + 1 >= args.size())
+      throw std::runtime_error(opt + " needs a value");
+    return args[++i];
+  };
+  for (size_t i = 2; i < args.size(); ++i) {
+    const std::string &a = args[i];
+    if (a == "--basis")
+      basisPath = value(i, a);
+    else if (a == "--out")
+      outPath = value(i, a);
+    else if (a == "--record")
+      recordPath = value(i, a);
+    else if (a == "--checkpoint")
+      checkpointPath = value(i, a);
+    else if (a == "--resume")
+      resume = true;
+    else if (a == "--shapes")
+      shapes = parseInt(value(i, a), a);
+    else if (a == "--batch")
+      batchSize = parseInt(value(i, a), a);
+    else if (a == "--max-batches")
+      maxBatches = parseInt(value(i, a), a);
+    else if (a == "--tolerance")
+      tolerance = parseDouble(value(i, a), a);
+    else if (a == "--seed") {
+      const std::string token = value(i, a);
+      size_t used = 0;
+      try {
+        seed = std::stoull(token, &used);
+      } catch (const std::exception &) {
+        throw std::runtime_error("--seed expects an unsigned integer");
+      }
+      if (used != token.size())
+        throw std::runtime_error("--seed expects an unsigned integer");
+      hasSeed = true;
+    } else {
+      throw std::runtime_error("unrecognized svm option '" + a + "'");
+    }
+  }
+  if (basisPath.empty() || outPath.empty())
+    throw std::runtime_error("--basis FILE and --out FILE are required");
+  if (batchSize < 1)
+    throw std::runtime_error("--batch must be positive");
+  if (maxBatches < 0)
+    throw std::runtime_error("--max-batches must be nonnegative");
+  if (!(tolerance > 0.0))
+    throw std::runtime_error("--tolerance must be positive");
+  const Fixture fx = readFixture(basisPath);
+  if (fx.system != system)
+    throw std::runtime_error("fixture system '" + fx.system +
+                             "' does not match command '" + system + "'");
+  if (fx.kernelForce.kind == "spin-local")
+    throw std::runtime_error(
+        "spin-local SVM uses explicit-sector referenceSvm (P8a-3)");
+  if (fx.kernelForce.nn || !fx.kernelForce.nnTable.empty())
+    throw std::runtime_error("SVM spatial path does not support NN tables yet");
+  const Interaction force = fx.kernelForce;
+  const Basis initial = fx.basis;
+  if (!hasSeed)
+    seed = fx.generatorSeed
+               ? (uint64_t)fx.generatorSeed
+               : (particles == 2 ? 233 : (particles == 3 ? 513 : 817));
+  if (shapes < 0)
+    shapes = initial.shapes + 4 * batchSize;
+  if (shapes < initial.shapes)
+    throw std::runtime_error(
+        "--shapes cannot be below the initial shape count");
+  const PhysConst pc = fx.physConst;
+  const double trap = fx.traps.empty() ? 0.0 : fx.traps[0];
+  const SvmBasisGenerator generator = [initial, force, particles, pc, batchSize,
+                                       seed,
+                                       shapes](int batch, uint64_t) -> Basis {
+    const int fullCount =
+        std::min(shapes, (int)initial.shapes + (batch + 1) * batchSize);
+    const Basis full = compactBasis(particles, fullCount, seed, force, pc);
+    const int first = initial.shapes + batch * batchSize;
+    Basis out;
+    out.particles = particles;
+    out.dim = particles - 1;
+    out.shapes = 0;
+    const int d = particles - 1;
+    for (int k = 0;
+         k < batchSize && first + k < full.shapes && first + k < shapes; ++k) {
+      const int idx = first + k;
+      out.widths.insert(out.widths.end(),
+                        full.widths.begin() + (size_t)idx * d * d,
+                        full.widths.begin() + (size_t)(idx + 1) * d * d);
+      out.directions.insert(out.directions.end(),
+                            full.directions.begin() + (size_t)idx * d,
+                            full.directions.begin() + (size_t)(idx + 1) * d);
+      ++out.shapes;
+    }
+    return out;
+  };
+  SvmOptions opt;
+  opt.maxShapes = shapes;
+  opt.batchSize = batchSize;
+  opt.maxBatches = maxBatches;
+  opt.energyTolerance = tolerance;
+  opt.overlapTolerance = fx.overlapTolerance;
+  opt.diagonalFloor = fx.diagonalFloor;
+  opt.trapMev = trap;
+  opt.seed = seed;
+  opt.checkpointPath = checkpointPath;
+  opt.resumeCheckpoint = resume;
+  opt.physConst = pc;
+  const SvmResult res = referenceSvm(particles, force, initial, generator, opt);
+  writeBasisFixtureFile(outPath, system, particles, force, pc,
+                        fx.overlapTolerance, fx.traps, fx.levels, res.basis,
+                        "native-svm-v1", "compact", seed, shapes);
+  std::ostringstream record;
+  record << "record: mode=svm basis_sha256=" << sha256File(basisPath)
+         << " basis_hash=" << (fx.basisHash.empty() ? "-" : fx.basisHash)
+         << " generator=native-svm-v1 generator_family=compact"
+         << " generator_seed=" << seed << " max_shapes=" << shapes
+         << " status=" << svmStatusName(res.status)
+         << " shapes=" << res.basis.shapes << " rank=" << res.map.rank
+         << " accepted=" << res.accepted << " rejected=" << res.rejected
+         << " batches=" << res.batches << " span_changes=" << res.spanChanges
+         << " initial_energy=" << formatDouble(res.initialEnergy)
+         << " final_energy=" << formatDouble(res.finalEnergy);
+  if (!checkpointPath.empty())
+    record << " checkpoint=" << checkpointPath;
+  record << "\n";
+  if (!recordPath.empty()) {
+    std::ofstream rec(recordPath);
+    if (!rec)
+      throw std::runtime_error("cannot write " + recordPath);
+    rec << record.str();
+  }
+  std::cout << "svm " << system << ": status=" << svmStatusName(res.status)
+            << " shapes=" << res.basis.shapes << " rank=" << res.map.rank
+            << " accepted=" << res.accepted << " rejected=" << res.rejected
+            << " E " << formatDouble(res.initialEnergy) << " -> "
+            << formatDouble(res.finalEnergy) << "\n";
+  return 0;
+}
+
 // Peak resident set size in MiB; ru_maxrss is bytes on macOS and KiB on
 // Linux, hence the platform-specific divisor.
 double peakRssMb() {
@@ -622,6 +853,14 @@ int main(int argc, char **argv) {
       return runBasisCommand(args);
     } catch (const std::exception &e) {
       std::cerr << "gausscode basis: " << e.what() << "\n";
+      return 2;
+    }
+  }
+  if (command == "svm") {
+    try {
+      return runSvmCommand(args);
+    } catch (const std::exception &e) {
+      std::cerr << "gausscode svm: " << e.what() << "\n";
       return 2;
     }
   }

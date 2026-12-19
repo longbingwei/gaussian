@@ -354,6 +354,19 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   path; `TestPpiH0`. R42 also fixed the tensor transition width convention
   (physical B/R^2 bases in `PerturbativeSector` and the Taylor/perturbation
   tests; width discriminator added).
+- P8a-2: reference-state SVM (`Svm.h/.cpp`): `spatialCandidateRows`
+  (candidate overlap/Hamiltonian rows against accepted shapes from the
+  union spatial kernel; equal to full `spatialMatrices`/`spatialOperators`
+  to 0.0 in tests), `referenceSvm` (exact extended generalized-eigenvalue
+  scoring, residual/dependency rejection, full-space energy recheck,
+  nested-span diagnostic `spanChanges`, deterministic finite-pool greedy
+  acceptance, checkpoint/restart), CLI `svm` subcommand writing the
+  accepted fixture (generator `native-svm-v1`) and optional SVM record;
+  `TestSvm` (32nd default test, ~1.3 s including CLI): candidate-row
+  parity, A=3/A=4 SVM vs direct `solveNucleus` and nested rejection of an
+  A=4 cutoff-changing shape, partial budget, dependency/stagnation,
+  checkpoint/restart parity and deterministic repeat, SU(4) many-body
+  terms, CLI fixture/record smoke.
 - P8a-1: native basis generation (`BasisGen.h/.cpp`): `seedFrequency`
   (deterministic bounded minimization of the spherical Gaussian energy),
   `compactBasis` (A=2..6 prescribed + splitmix64 pair/compact families;
@@ -707,6 +720,44 @@ ordering data model (O33):
   -18.498880 vs -0.321656). With the fix the full-strength rows are weakly
   perturbative and the E(x) series settles out to radius 0.8.
 
+### Reference-state SVM (P8a-2)
+
+- `Svm.h/.cpp`: `SvmOptions` (max shapes, batch hint, max batches,
+  stagnation window, energy/residual/overlap tolerances, trap, seed,
+  checkpoint path/resume, constants), `SvmResult` (`SvmStatus`
+  Converged/Stagnated/BudgetExhausted, basis, map, retained H0, energies,
+  accepted/rejected counts, accepted labels/energies, `spanChanges`),
+  `SpatialCandidateRows` (`concatBasis`, `spatialCandidateRows`), and
+  `referenceSvm(particles, force, initial, generator, options)`.
+- Candidate rows are extracted from `spatialMatrices`/`spatialOperators`
+  on the accepted+candidate union (including optional `force.terms` via
+  `multiForceMatrices`; NN tables are rejected until a later split). The
+  exact score solves the extended generalized eigenproblem
+  `[[I,v],[v^T,s]]` with `[[H_ret,w],[w^T,h_gg]]`; dependent candidates
+  (residual <= tolerance) are rejected. Each winner is rechecked in the
+  full accepted basis: a candidate is accepted only if the full energy
+  drops by `energyTolerance`; changes of the prior retained subspace under
+  the relative overlap cutoff are counted in `spanChanges` rather than
+  silently replacing a direction, and rejected candidates are rescored in
+  the same batch. Checkpoints record shapes, widths, directions, seed,
+  batch count, energy and counts; resume reproduces the uninterrupted run.
+- CLI `gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE
+  [--shapes N] [--batch B] [--seed N] [--tolerance T] [--max-batches N]
+  [--checkpoint PATH] [--resume] [--record PATH]` generates native compact
+  candidate batches beyond the initial fixture, writes a schema-v4 fixture
+  with `generator=native-svm-v1` and accepted shapes, and optionally writes
+  a one-line `record: mode=svm ... status=... shapes=... rank=...
+  accepted=... rejected=... batches=... span_changes=... initial_energy=...
+  final_energy=...` record. Spin-local/explicit SVM and cluster candidates
+  land with P8a-3.
+- `TestSvm` (32nd default test, ~1.3 s including CLI): candidate rows vs
+  full union (0.0 diffs), A=3 full-pool SVM equals full `solveNucleus`
+  energy/rank, A=4 nested cutoff rejection gives Converged with 2 accepted
+  and own-basis energy match, partial-budget status, duplicate residual
+  rejection/stagnation batches, checkpoint/restart parity and repeat
+  determinism, SU(4) 3NF term SVM vs direct solve, CLI `basis`->`svm`
+  fixture/record/checkpoint smoke.
+
 ### Native basis generation (P8a-1)
 
 - `BasisGen.h/.cpp` provides deterministic native basis generation without
@@ -832,6 +883,7 @@ ordering data model (O33):
 |---|---|
 | `inc/gausscode/PhysConst.h`, `src/PhysConst.cpp` | constants, derived K, validation, dump |
 | `inc/gausscode/BasisGen.h`, `src/BasisGen.cpp` | P8a native basis generation: seed frequencies, compact SU(4) and spin-local trial families |
+| `inc/gausscode/Svm.h`, `src/Svm.cpp` | P8a-2 reference SVM: candidate rows, extended generalized-eigenvalue scoring, nested/full-energy acceptance, checkpoint/restart, CLI support |
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Geometry.h`, `src/Geometry.cpp` | Jacobi transform, pairs, pair frames |
 | `inc/gausscode/Basis.h` | widths/directions arrays, particles/dim/shapes |
@@ -942,6 +994,7 @@ theory note; the native solver replays their frozen arrays.
 | Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
 | Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/Gausscode.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
 | Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
+| Reference-state SVM (P8a-2) | `Svm.*`, `Solver.*`, `app/Gausscode.cpp` (`svm`) | `TestSvm` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
 | CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
@@ -1219,3 +1272,13 @@ reduction are described in `kernels.md`.
     `ordering=` string and reduced-solver settings so iterated terms
     (including an iterated 4NF) and table contents are identified. Model 4NF in W1/W2, 3P0 contacts and many-body shifts
     remain rejected (O33).
+19. P8a-1/P8a-2: native basis streams are deterministic splitmix64/Halton
+    (not NumPy/SciPy bit copies); prescribed compact seeds are always
+    emitted and larger counts extend without reordering. Reference SVM
+    scores candidate rows by the exact extended generalized eigenproblem,
+    rejects dependent candidates, rechecks full-space energy before
+    accepting (recording `spanChanges` when the relative overlap cutoff
+    rotates the prior retained subspace), and checkpoints shapes/seed/batch
+    state for exact restart. The spatial candidate-row API currently uses
+    the union kernel and extracts new rows; it is isolated so a kernel row
+    mode can replace it later.

@@ -71,7 +71,11 @@ is the default and faster at current ranks. `gausscode basis
 (P8a-1; `--kind separable|local|spin-local`, `--family compact|trial`,
 `--shapes N`, `--seed N`, force overrides) with recorded generator
 provenance; generated fixtures are consumed by the same solve commands.
-Legacy fixtures remain the reference-row control.
+`gausscode svm <deuteron|triton|alpha> --basis INITIAL --out FILE`
+(P8a-2) runs reference-state stochastic variational selection with native
+candidate batches, nested/full-energy acceptance, checkpoint/restart and
+an optional `--record PATH`. Legacy fixtures remain the reference-row
+control.
 
 ### Basis fixtures
 
@@ -243,7 +247,9 @@ perturbative CLI/CSV/record path (`--inventory`, reduced-solver flags,
 `TestCli` coverage of SU(4)-study and PPI-inspired runs. P8a-1 adds
 native deterministic basis generation (`BasisGen.h`: seed frequencies,
 compact SU(4) and spin-local trial families, CLI `basis` fixture writer)
-and `TestBasisGen`; P8a-2/P8b add the SVM roadmap.
+and `TestBasisGen`; P8a-2 adds `Svm.*` (candidate rows, exact reference
+SVM scoring, checkpoint/restart, CLI `svm`) and `TestSvm`; P8b adds the
+response-space SVM path.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
 `ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>

@@ -1,0 +1,70 @@
+#ifndef GAUSSCODE_SVM_H
+#define GAUSSCODE_SVM_H
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+#include "gausscode/Basis.h"
+#include "gausscode/Interaction.h"
+#include "gausscode/MetricMap.h"
+#include "gausscode/PhysConst.h"
+namespace gausscode {
+// P8a-2 reference-state stochastic variational selection. The selector
+// scores candidate SU(4) shapes by the exact extended generalized
+// eigenproblem in the retained orthonormal space, rejects dependent
+// candidates by residual norm, accepts only full-objective improvements
+// (nested retained spans), and records checkpoint/restart provenance.
+enum class SvmStatus { Converged, Stagnated, BudgetExhausted };
+std::string svmStatusName(SvmStatus status);
+struct SvmOptions {
+  int maxShapes{64};
+  int batchSize{8};  // CLI/candidate batch hint (generator controls layout)
+  int maxBatches{0}; // 0: until maxShapes or stagnation
+  int stagnationWindow{1};
+  double energyTolerance{1e-8};
+  double residualTolerance{1e-8};
+  double overlapTolerance{1e-8};
+  double diagonalFloor{0.0};
+  double trapMev{0.0};
+  uint64_t seed{2026};
+  std::string checkpointPath;
+  bool resumeCheckpoint{false};
+  PhysConst physConst{};
+};
+struct SvmResult {
+  SvmStatus status{SvmStatus::Stagnated};
+  Basis basis;
+  MetricMap map;
+  std::vector<double> h0;
+  double initialEnergy{0.0};
+  double finalEnergy{0.0};
+  int accepted{0};
+  int rejected{0};
+  int batches{0};
+  int spanChanges{0}; // accepted updates where relative-cutoff re-selection
+                      // changed the prior retained subspace (diagnostic)
+  std::vector<std::string> acceptedLabels;
+  std::vector<double> acceptedEnergies;
+};
+struct SpatialCandidateRows {
+  int acceptedShapes{0};
+  int candidateShapes{0};
+  std::vector<double> overlap;     // nC x nA row-major
+  std::vector<double> overlapSelf; // nC
+  std::vector<double> hamiltonian; // nC x nA
+  std::vector<double> hamiltonianSelf;
+};
+Basis concatBasis(const Basis &a, const Basis &b);
+SpatialCandidateRows
+spatialCandidateRows(int particles, const Basis &accepted,
+                     const Basis &candidates, const Interaction &force,
+                     double trapMev, const PhysConst &physConst = PhysConst{});
+// Candidate generator: batch index and seed -> one candidate batch. An empty
+// Basis terminates the run (Converged). Generators should be deterministic
+// and independent of prior acceptance for reproducible checkpoints.
+using SvmBasisGenerator = std::function<Basis(int batch, uint64_t seed)>;
+SvmResult referenceSvm(int particles, const Interaction &force,
+                       const Basis &initial, const SvmBasisGenerator &generator,
+                       const SvmOptions &options);
+} // namespace gausscode
+#endif

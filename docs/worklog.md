@@ -1,3 +1,38 @@
+# 2026-12-19: P8a-2 reference-state SVM and candidate rows (R46)
+
+- New `cpp/inc/gausscode/Svm.h`, `cpp/src/Svm.cpp`:
+  - `spatialCandidateRows`/`concatBasis`: extract overlap/Hamiltonian/self
+    rows of candidate shapes against accepted shapes from the spatial union
+    kernel (optional SU(4) force.terms via `multiForceMatrices`; NN tables
+    rejected until a later split); tested equal to full
+    `spatialMatrices`/`spatialOperators` to 0.0.
+  - `referenceSvm`: exact extended generalized-eigenvalue scoring against
+    the retained orthonormal map, residual/dependency rejection, greedy
+    batch acceptance with full-space energy recheck, `spanChanges`
+    diagnostic when the relative overlap cutoff rotates an earlier retained
+    subspace, rejected-candidate rescoring, stagnation/budget/converged
+    statuses, and deterministic checkpoint/restart (widths, directions,
+    seed, batch count, energy, counts).
+- CLI `gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE
+  [--shapes N] [--batch B] [--seed N] [--tolerance T] [--max-batches N]
+  [--checkpoint PATH] [--resume] [--record PATH]`: native compact candidate
+  batches beyond the initial fixture, accepted schema-v4 fixture with
+  `generator=native-svm-v1`, optional SVM run record. Spin-local/explicit
+  and cluster remain P8a-3.
+- `TestSvm` (32nd default test, ~1.3 s): candidate rows vs full union;
+  A=3 (9+3) SVM equals full direct solve -8.152347 MeV/rank 8; A=4
+  cutoff-changing shape 12 triggers full-energy rejection (2 accepted,
+  Converged, own-basis match); partial budget/dependency/stagnation;
+  checkpoint/restart parity and deterministic repeat; SU(4) 3NF term SVM
+  matches direct -8.671565 MeV; CLI basis->svm fixture/record/checkpoint.
+- Docs: README, solver.md (P8a-2 section, module/where rows, decision),
+  testing.md (TestSvm, 32 tests/timing), open-items (O24 active, R46),
+  worklog, plan.
+- Gates on final tree: default CTest 32/32 (76.82 s; TestSvm 1.26 s,
+  TestBasisGen 0.14 s, TestCli pass), GCC/OpenMP-off build +
+  TestSvm/TestBasisGen/TestCli pass, clang-format and git diff --check
+  clean. Committed on request after the split.
+
 # 2026-12-19: P8a-1 native basis generation (R45)
 
 - New `cpp/inc/gausscode/BasisGen.h`, `cpp/src/BasisGen.cpp`:

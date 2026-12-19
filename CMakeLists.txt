@@ -98,6 +98,7 @@ add_library(gausscode_core STATIC
   cpp/src/MultiForce.cpp
   cpp/src/Sector.cpp
   cpp/src/Solver.cpp
+  cpp/src/Svm.cpp
   cpp/src/Fixture.cpp
   cpp/src/Csv.cpp
   cpp/src/GaussianKernel.cpp)
@@ -149,6 +150,7 @@ gausscode_add_test(TestPerturbativeLevels)
 gausscode_add_test(TestOperatorInventory)
 gausscode_add_test(TestPpiH0)
 gausscode_add_test(TestBasisGen)
+gausscode_add_test(TestSvm)
 gausscode_add_test(TestTaylor)
 
 find_package(Python3 COMPONENTS Interpreter)

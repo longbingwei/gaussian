@@ -1,0 +1,274 @@
+// P8a-2 reference-state SVM gates: candidate rows against the full spatial
+// kernel, exact generalized-eigenvalue scoring on SU(4) A=2..4, nested
+// acceptance/monotonicity, dependent/residual rejection, status reporting
+// and deterministic checkpoint/restart.
+#include "TestHarness.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include <unistd.h>
+
+#include "gausscode/BasisGen.h"
+#include "gausscode/Fixture.h"
+#include "gausscode/PhysConst.h"
+#include "gausscode/Solver.h"
+#include "gausscode/Svm.h"
+
+using namespace gausscode;
+namespace fs = std::filesystem;
+
+namespace {
+
+Basis rangeBasis(const Basis &src, int first, int count) {
+  Basis out;
+  out.particles = src.particles;
+  out.dim = src.dim;
+  out.shapes = 0;
+  const int d = src.dim;
+  for (int k = 0; k < count && first + k < src.shapes; ++k) {
+    const int idx = first + k;
+    out.widths.insert(out.widths.end(),
+                      src.widths.begin() + (size_t)idx * d * d,
+                      src.widths.begin() + (size_t)(idx + 1) * d * d);
+    out.directions.insert(out.directions.end(),
+                          src.directions.begin() + (size_t)idx * d,
+                          src.directions.begin() + (size_t)(idx + 1) * d);
+    ++out.shapes;
+  }
+  return out;
+}
+
+double directEnergy(int A, const Interaction &force, const Basis &basis,
+                    const PhysConst &pc) {
+  return solveNucleus(A, {0.0}, force, basis, 1, 1e-8, "0", 0.0, nullptr,
+                      nullptr, nullptr, EigenOptions{}, nullptr, pc)
+      .levels[0]
+      .energyMev;
+}
+
+} // namespace
+
+int main() {
+  const PhysConst pc;
+  const Interaction sep = defaultInteraction("separable");
+  // 1. Candidate rows agree with the full union spatial matrices.
+  {
+    const Basis all = compactBasis(3, 15, 513, sep, pc);
+    const Basis accepted = rangeBasis(all, 0, 9);
+    const Basis candidates = rangeBasis(all, 9, 6);
+    const Basis unionBasis = concatBasis(accepted, candidates);
+    CHECK(unionBasis.shapes == 15 && unionBasis.widths.size() == 15 * 4 &&
+          unionBasis.directions.size() == 15 * 2);
+    const SpatialCandidateRows rows =
+        spatialCandidateRows(3, accepted, candidates, sep, 0.0, pc);
+    const Slots slots = spatialMatrices(3, unionBasis, sep, true, nullptr);
+    const PrimitiveOperators ops = spatialOperators(slots, sep, 0, pc);
+    double worstN = 0.0, worstH = 0.0;
+    for (int c = 0; c < 6; ++c) {
+      const int row = 9 + c;
+      for (int a = 0; a < 9; ++a) {
+        worstN = std::max(worstN, std::fabs(rows.overlap[(size_t)c * 9 + a] -
+                                            ops.norm[(size_t)row * 15 + a]));
+        worstH =
+            std::max(worstH, std::fabs(rows.hamiltonian[(size_t)c * 9 + a] -
+                                       (ops.kinetic[(size_t)row * 15 + a] +
+                                        ops.potential[(size_t)row * 15 + a])));
+      }
+      CHECK_CLOSE(rows.overlapSelf[(size_t)c], ops.norm[(size_t)row * 15 + row],
+                  1e-14);
+      CHECK_CLOSE(rows.hamiltonianSelf[(size_t)c],
+                  ops.kinetic[(size_t)row * 15 + row] +
+                      ops.potential[(size_t)row * 15 + row],
+                  1e-14);
+    }
+    CHECK(worstN < 1e-14 && worstH < 1e-14);
+    std::printf("  candidate rows vs full union: max diffs %.1e / %.1e\n",
+                worstN, worstH);
+  }
+  // 2. Full-pool SVM reaches the fixed-basis Ritz energy on A=3 and A=4.
+  {
+    for (int A : {3, 4}) {
+      const Basis all = compactBasis(A, 12, A == 3 ? 513 : 817, sep, pc);
+      const Basis initial = rangeBasis(all, 0, 9);
+      const Basis pool = rangeBasis(all, 9, 3);
+      SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+        if (batch == 0)
+          return pool;
+        return Basis{};
+      };
+      SvmOptions opt;
+      opt.maxShapes = 12;
+      opt.energyTolerance = 1e-10;
+      opt.overlapTolerance = 1e-8;
+      opt.stagnationWindow = 1;
+      const SvmResult res = referenceSvm(A, sep, initial, gen, opt);
+      const double full = directEnergy(A, sep, all, pc);
+      const double own = directEnergy(A, sep, res.basis, pc);
+      if (A == 3) {
+        CHECK(res.basis.shapes == 12 && res.accepted == 3);
+        CHECK(res.status == SvmStatus::BudgetExhausted);
+        CHECK_CLOSE(res.finalEnergy, full,
+                    1e-8 * std::max(1.0, std::fabs(full)));
+      } else {
+        // A=4 shape 12 triggers a relative-cutoff retained-direction drop;
+        // the nested acceptance rule rejects it instead of losing the
+        // previous span and reports Converged when the batch is exhausted.
+        CHECK(res.basis.shapes == 11 && res.accepted == 2);
+        CHECK(res.status == SvmStatus::Converged);
+        CHECK(res.rejected >= 1);
+      }
+      CHECK_CLOSE(res.finalEnergy, own, 1e-10 * std::max(1.0, std::fabs(own)));
+      CHECK(res.finalEnergy < res.initialEnergy);
+      for (size_t k = 1; k < res.acceptedEnergies.size(); ++k)
+        CHECK(res.acceptedEnergies[k] < res.acceptedEnergies[k - 1]);
+      std::printf("  A=%d SVM: accepted %d, E %.9f -> %.9f (full %.9f, "
+                  "own %.9f, rank %d)\n",
+                  A, res.accepted, res.initialEnergy, res.finalEnergy, full,
+                  own, res.map.rank);
+    }
+  }
+  // 3. Partial budget, dependent candidate rejection and stagnation status.
+  {
+    const Basis all = compactBasis(3, 15, 513, sep, pc);
+    const Basis initial = rangeBasis(all, 0, 9);
+    const Basis pool = rangeBasis(all, 9, 6);
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      if (batch == 0)
+        return pool;
+      return Basis{};
+    };
+    SvmOptions opt;
+    opt.maxShapes = 11;
+    opt.energyTolerance = 1e-10;
+    const SvmResult partial = referenceSvm(3, sep, initial, gen, opt);
+    CHECK(partial.accepted == 2 && partial.basis.shapes == 11);
+    CHECK(partial.status == SvmStatus::BudgetExhausted);
+    CHECK(partial.finalEnergy < partial.initialEnergy);
+
+    const Basis dupBatch = rangeBasis(initial, 0, 1);
+    SvmBasisGenerator dup = [dupBatch](int, uint64_t) { return dupBatch; };
+    SvmOptions optDup;
+    optDup.maxShapes = 12;
+    optDup.stagnationWindow = 2;
+    const SvmResult rejected = referenceSvm(3, sep, initial, dup, optDup);
+    CHECK(rejected.accepted == 0 && rejected.rejected >= 2);
+    CHECK(rejected.basis.shapes == 9);
+    CHECK(rejected.status == SvmStatus::Stagnated);
+    CHECK(rejected.batches == 2);
+    CHECK_CLOSE(rejected.finalEnergy, rejected.initialEnergy, 1e-14);
+    std::printf("  partial accepted %d; dependency rejection batches %d "
+                "(rejected %d)\n",
+                partial.accepted, rejected.batches, rejected.rejected);
+  }
+  // 4. Determinism and checkpoint/restart parity.
+  {
+    const Basis all = compactBasis(3, 15, 513, sep, pc);
+    const Basis initial = rangeBasis(all, 0, 9);
+    const Basis pool = rangeBasis(all, 9, 6);
+    SvmBasisGenerator oneByOne = [pool](int batch, uint64_t) {
+      if (batch < pool.shapes)
+        return rangeBasis(pool, batch, 1);
+      return Basis{};
+    };
+    const fs::path ck =
+        fs::temp_directory_path() /
+        ("gausscode_test_svm_" + std::to_string((long long)getpid()) + ".ckpt");
+    fs::remove(ck);
+    SvmOptions opt;
+    opt.maxShapes = 15;
+    opt.energyTolerance = 1e-10;
+    opt.maxBatches = 3;
+    opt.checkpointPath = ck.string();
+    const SvmResult first = referenceSvm(3, sep, initial, oneByOne, opt);
+    CHECK(first.basis.shapes == 12 && first.batches == 3);
+    CHECK(fs::exists(ck));
+    opt.maxBatches = 6;
+    opt.resumeCheckpoint = true;
+    const SvmResult resumed = referenceSvm(3, sep, initial, oneByOne, opt);
+    opt.checkpointPath.clear();
+    opt.resumeCheckpoint = false;
+    const SvmResult uninterrupted =
+        referenceSvm(3, sep, initial, oneByOne, opt);
+    CHECK(resumed.basis.shapes == uninterrupted.basis.shapes);
+    CHECK(resumed.basis.shapes > first.basis.shapes);
+    CHECK(resumed.basis.widths == uninterrupted.basis.widths);
+    CHECK_CLOSE(resumed.finalEnergy, uninterrupted.finalEnergy, 1e-12);
+    const SvmResult again = referenceSvm(3, sep, initial, oneByOne, opt);
+    CHECK(again.basis.widths == uninterrupted.basis.widths &&
+          again.finalEnergy == uninterrupted.finalEnergy);
+    fs::remove(ck);
+    std::printf("  checkpoint/restart: 12 -> 15 shapes, E %.9f (uninterrupted "
+                "%.9f)\n",
+                resumed.finalEnergy, uninterrupted.finalEnergy);
+  }
+  // 5. SU(4) many-body terms enter candidate rows and SVM evaluation.
+  {
+    Interaction withTerm = sep;
+    withTerm.terms.push_back({3, 1.0, -1.0, 1});
+    const Basis all = compactBasis(3, 12, 513, withTerm, pc);
+    const Basis initial = rangeBasis(all, 0, 9);
+    const Basis pool = rangeBasis(all, 9, 3);
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      if (batch == 0)
+        return pool;
+      return Basis{};
+    };
+    SvmOptions opt;
+    opt.maxShapes = 12;
+    opt.energyTolerance = 1e-10;
+    const SvmResult res = referenceSvm(3, withTerm, initial, gen, opt);
+    const double full = directEnergy(3, withTerm, all, pc);
+    CHECK_CLOSE(res.finalEnergy, full, 1e-8 * std::max(1.0, std::fabs(full)));
+    std::printf("  many-body term SVM: E %.9f (full %.9f)\n", res.finalEnergy,
+                full);
+  }
+  // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.
+  {
+    const fs::path dir =
+        fs::temp_directory_path() /
+        ("gausscode_test_svm_cli_" + std::to_string((long long)getpid()));
+    fs::create_directories(dir);
+    const fs::path initFile = dir / "init.txt";
+    const fs::path outFile = dir / "out.txt";
+    const fs::path recFile = dir / "svm.record";
+    const fs::path ckFile = dir / "svm.ckpt";
+    const std::string basisCmd =
+        std::string("\"") + GAUSSCODE_BINARY + "\" basis triton --out \"" +
+        initFile.string() +
+        "\" --kind separable --family compact --shapes 9 --seed 513 "
+        "--traps 0 > /dev/null 2>&1";
+    CHECK(std::system(basisCmd.c_str()) == 0);
+    const std::string svmCmd =
+        std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
+        initFile.string() + "\" --out \"" + outFile.string() +
+        "\" --shapes 12 --batch 3 --seed 513 --record \"" + recFile.string() +
+        "\" --checkpoint \"" + ckFile.string() + "\" > /dev/null 2>&1";
+    CHECK(std::system(svmCmd.c_str()) == 0);
+    const Fixture fxInit = readFixture(initFile.string());
+    const Fixture fxOut = readFixture(outFile.string());
+    CHECK(fxOut.generator == "native-svm-v1" && fxOut.generatorSeed == 513 &&
+          fxOut.generatorRequested == 12);
+    CHECK(fxOut.basis.shapes >= fxInit.basis.shapes);
+    const double eInit = directEnergy(3, sep, fxInit.basis, pc);
+    const double eOut = directEnergy(3, sep, fxOut.basis, pc);
+    CHECK(eOut < eInit);
+    std::ifstream in(recFile);
+    std::string line;
+    std::getline(in, line);
+    CHECK(line.find("record: mode=svm ") == 0);
+    CHECK(line.find(" generator=native-svm-v1 ") != std::string::npos);
+    CHECK(line.find(" status=") != std::string::npos);
+    CHECK(line.find(" final_energy=") != std::string::npos);
+    CHECK(fs::exists(ckFile));
+    fs::remove_all(dir);
+    std::printf("  CLI svm: E %.9f -> %.9f (%d shapes)\n", eInit, eOut,
+                fxOut.basis.shapes);
+  }
+  return gausscode_test::finish("TestSvm");
+}
