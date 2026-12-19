@@ -192,6 +192,20 @@ int main() {
     opt.maxBatches = 6;
     opt.resumeCheckpoint = true;
     const SvmResult resumed = referenceSvm(3, sep, initial, oneByOne, opt);
+    // R51b: resume restores counters and accepted history, and rejects a
+    // checkpoint whose run settings differ.
+    CHECK(resumed.accepted == 5 && first.accepted == 3 && first.batches == 3);
+    {
+      SvmOptions bad = opt;
+      bad.seed = 999;
+      bool threw = false;
+      try {
+        referenceSvm(3, sep, initial, oneByOne, bad);
+      } catch (const std::runtime_error &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
     opt.checkpointPath.clear();
     opt.resumeCheckpoint = false;
     const SvmResult uninterrupted =
@@ -200,13 +214,21 @@ int main() {
     CHECK(resumed.basis.shapes > first.basis.shapes);
     CHECK(resumed.basis.widths == uninterrupted.basis.widths);
     CHECK_CLOSE(resumed.finalEnergy, uninterrupted.finalEnergy, 1e-12);
+    CHECK(resumed.accepted == uninterrupted.accepted);
+    CHECK(resumed.rejected == uninterrupted.rejected);
+    CHECK(resumed.batches == uninterrupted.batches);
+    CHECK(resumed.spanChanges == uninterrupted.spanChanges);
+    CHECK(resumed.acceptedLabels == uninterrupted.acceptedLabels);
+    CHECK(resumed.acceptedEnergies == uninterrupted.acceptedEnergies);
+    CHECK(resumed.status == uninterrupted.status);
     const SvmResult again = referenceSvm(3, sep, initial, oneByOne, opt);
     CHECK(again.basis.widths == uninterrupted.basis.widths &&
           again.finalEnergy == uninterrupted.finalEnergy);
     fs::remove(ck);
-    std::printf("  checkpoint/restart: 12 -> 15 shapes, E %.9f (uninterrupted "
+    std::printf("  checkpoint/restart: %d -> %d shapes, E %.9f (uninterrupted "
                 "%.9f)\n",
-                resumed.finalEnergy, uninterrupted.finalEnergy);
+                first.basis.shapes, resumed.basis.shapes, resumed.finalEnergy,
+                uninterrupted.finalEnergy);
   }
   // 5. SU(4) many-body terms enter candidate rows and SVM evaluation.
   {

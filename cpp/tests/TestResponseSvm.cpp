@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -112,11 +113,69 @@ int main() {
   // 3. Unbudgeted selection: zero-gain candidates stop the greedy run but
   // the selected response reproduces the full P6 response E2Iter exactly.
   ResponseSvmOptions all;
+  all.compareWithFull = true;
   const ResponseSvmResult ra = selectResponseSvm(sys, all, &cands);
   CHECK(ra.accepted > 5 && ra.accepted <= (int)cands.size());
   CHECK_CLOSE(ra.finalE2Iter, full.e2Iter,
               1e-9 * std::max(1.0, std::fabs(full.e2Iter)));
   CHECK_CLOSE(ra.fullE2Iter, full.e2Iter, 1e-12);
+  CHECK(ra.status == SvmStatus::Converged);
+  CHECK(ra.minPivot > 0.0);
+  CHECK(ra.rejected == (int)cands.size() - ra.accepted);
+  double worstPair = 0.0;
+  for (size_t a = 0; a < cands.size(); ++a)
+    for (size_t b = 0; b < a; ++b)
+      worstPair = std::max(worstPair, std::fabs(dotv(cands[a], cands[b])));
+  CHECK(worstPair < 1e-12);
+  {
+    std::vector<std::vector<double>> bad = cands;
+    bad[0] = cands[1];
+    bool threw = false;
+    try {
+      selectResponseSvm(sys, ResponseSvmOptions{}, &bad);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
+  {
+    // Two-source selection: each component (and the cross term) agrees
+    // with the full driver, not only the possibly cancelling total.
+    PerturbativeSystem split = sys;
+    const std::vector<double> src = sys.w1.sources[0].values;
+    PerturbationSource a, b;
+    a.name = "a";
+    b.name = "b";
+    a.values.resize(src.size());
+    b.values.resize(src.size());
+    for (size_t k = 0; k < src.size(); ++k) {
+      const double delta = ((k % 2 == 0) ? 1.0 : -1.0) * 0.15 * src[k];
+      a.values[k] = 0.6 * src[k] + delta;
+      b.values[k] = 0.4 * src[k] - delta;
+    }
+    split.w1.sources = {a, b};
+    const PerturbativeLevel fullSplit = solvePerturbativeSystem(split);
+    ResponseSvmOptions sopt;
+    const ResponseSvmResult ssel = selectResponseSvm(split, sopt, &cands);
+    CHECK(ssel.status == SvmStatus::Converged && ssel.accepted > 0);
+    const PerturbativeLevel selLevel = solvePerturbativeSystemWithResponse(
+        split, ssel.response, ssel.responseKets);
+    CHECK_CLOSE(selLevel.e2Iter, fullSplit.e2Iter,
+                1e-9 * std::max(1.0, std::fabs(fullSplit.e2Iter)));
+    CHECK(selLevel.pt.sourceSplit.size() == 4 &&
+          fullSplit.pt.sourceSplit.size() == 4);
+    double maxRel = 0.0;
+    for (size_t k = 0; k < selLevel.pt.sourceSplit.size(); ++k) {
+      const double denom =
+          std::max(1.0, std::fabs(fullSplit.pt.sourceSplit[k]));
+      maxRel = std::max(maxRel, std::fabs(selLevel.pt.sourceSplit[k] -
+                                          fullSplit.pt.sourceSplit[k]) /
+                                    denom);
+    }
+    CHECK(maxRel < 1e-8);
+    std::printf("  two-source split: %d kets, sourceSplit max rel %.2e\n",
+                ssel.accepted, maxRel);
+  }
   const PerturbationResult directAll = perturbSecondOrder(
       sys.space.h0, sys.space.dim, sys.reference, sys.w1.sources, ra.response,
       ra.responseKets, sys.w2Direct, sys.ptOptions);

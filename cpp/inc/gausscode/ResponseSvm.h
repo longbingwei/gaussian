@@ -9,22 +9,28 @@
 // the enlarged retained coordinates and are orthogonal to the reference.
 namespace gausscode {
 struct ResponseSvmOptions {
-  int maxKets{0};
+  int maxKets{0}; // 0: select until no gain above gainTolerance
   double gainTolerance{1e-10};
   double pivotTolerance{1e-12};
   bool includeReferenceSectorExcited{true};
+  // Opt-in full-driver solve for fullE2Iter (off by default: the CLI solves
+  // the selected response itself, so enabling this doubles the work).
+  bool compareWithFull{false};
 };
 struct ResponseSvmResult {
+  // Converged: the pool is exhausted to within gainTolerance (or empty).
+  // Stagnated: nothing in the pool improved. BudgetExhausted: maxKets.
   SvmStatus status{SvmStatus::Stagnated};
   std::vector<int> selected;
   std::vector<double> response; // dim x selected row-major
   int responseKets{0};
   int accepted{0};
-  int rejected{0};
+  int rejected{0}; // distinct unselected candidates (M - accepted)
   int fullResponseKets{0};
   double initialE2Iter{0.0};
   double finalE2Iter{0.0};
-  double fullE2Iter{0.0};
+  double fullE2Iter{0.0}; // only computed with compareWithFull
+  double minPivot{0.0};   // smallest accepted Schur-complement pivot
   std::vector<double> selectedGains;
 };
 std::vector<std::vector<double>>

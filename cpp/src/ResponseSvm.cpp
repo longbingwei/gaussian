@@ -1,18 +1,24 @@
 // P8b-1 response SVM: candidate extraction from retained blocks, exact
-// Hylleraas gain formula (compared with direct minimization at every accept),
-// deterministic greedy selection and full-space comparison.
+// Hylleraas gain formula compared with direct minimization at every accept,
+// deterministic greedy selection (per-source gain criterion; the combined
+// Hylleraas functional is checked) and optional full-space comparison.
 #include "gausscode/ResponseSvm.h"
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
+
 namespace gausscode {
 namespace {
+
 double dotv(const std::vector<double> &a, const std::vector<double> &b) {
   double s = 0.0;
   for (size_t i = 0; i < a.size(); ++i)
     s += a[i] * b[i];
   return s;
 }
+
 std::vector<double> matVec(const std::vector<double> &m, int n,
                            const std::vector<double> &v) {
   std::vector<double> out((size_t)n, 0.0);
@@ -21,61 +27,74 @@ std::vector<double> matVec(const std::vector<double> &m, int n,
       out[(size_t)i] += m[(size_t)i * n + j] * v[(size_t)j];
   return out;
 }
-void solveSpd(const std::vector<double> &A, int n, const std::vector<double> &b,
-              std::vector<double> &x) {
-  if (n == 0) {
-    x.clear();
-    return;
-  }
-  std::vector<double> L((size_t)n * n, 0.0);
-  for (int i = 0; i < n; ++i) {
-    for (int j = 0; j <= i; ++j) {
-      double sum = A[(size_t)i * n + j];
-      for (int k = 0; k < j; ++k)
-        sum -= L[(size_t)i * n + k] * L[(size_t)j * n + k];
-      if (i == j) {
-        if (!(sum > 0.0))
-          throw std::invalid_argument("response SVM: non-positive curvature");
-        L[(size_t)i * n + j] = std::sqrt(sum);
-      } else {
-        L[(size_t)i * n + j] = sum / L[(size_t)j * n + j];
-      }
+
+// Incremental lower-triangular Cholesky factor of the selected operator
+// A_sel. append() adds the new last row/column (col = A[selected][j],
+// diag = A[j][j]) in O(k^2); solve() applies L L^T x = b in O(k^2).
+// Reusing the factor makes one greedy sweep O(M k^2) instead of O(M k^3).
+struct CholeskyFactor {
+  int n{0};
+  std::vector<double> L; // n x n row-major lower triangle
+
+  double append(const std::vector<double> &col, double diag) {
+    std::vector<double> m((size_t)n, 0.0);
+    for (int i = 0; i < n; ++i) {
+      double s = col[(size_t)i];
+      for (int j = 0; j < i; ++j)
+        s -= L[(size_t)i * n + j] * m[(size_t)j];
+      m[(size_t)i] = s / L[(size_t)i * n + i];
     }
+    double d = diag;
+    for (int i = 0; i < n; ++i)
+      d -= m[(size_t)i] * m[(size_t)i];
+    if (!(d > 0.0))
+      throw std::invalid_argument("response SVM: non-positive curvature");
+    const int m2 = n + 1;
+    std::vector<double> L2((size_t)m2 * m2, 0.0);
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j <= i; ++j)
+        L2[(size_t)i * m2 + j] = L[(size_t)i * n + j];
+    for (int j = 0; j < n; ++j)
+      L2[(size_t)n * m2 + j] = m[(size_t)j];
+    L2[(size_t)n * m2 + n] = std::sqrt(d);
+    L.swap(L2);
+    n = m2;
+    return d;
   }
-  std::vector<double> y((size_t)n, 0.0);
-  for (int i = 0; i < n; ++i) {
-    double sum = b[(size_t)i];
-    for (int k = 0; k < i; ++k)
-      sum -= L[(size_t)i * n + k] * y[(size_t)k];
-    y[(size_t)i] = sum / L[(size_t)i * n + i];
+
+  std::vector<double> solve(const std::vector<double> &b) const {
+    std::vector<double> y((size_t)n, 0.0), x((size_t)n, 0.0);
+    for (int i = 0; i < n; ++i) {
+      double s = b[(size_t)i];
+      for (int j = 0; j < i; ++j)
+        s -= L[(size_t)i * n + j] * y[(size_t)j];
+      y[(size_t)i] = s / L[(size_t)i * n + i];
+    }
+    for (int i = n - 1; i >= 0; --i) {
+      double s = y[(size_t)i];
+      for (int j = i + 1; j < n; ++j)
+        s -= L[(size_t)j * n + i] * x[(size_t)j];
+      x[(size_t)i] = s / L[(size_t)i * n + i];
+    }
+    return x;
   }
-  x.assign((size_t)n, 0.0);
-  for (int i = n - 1; i >= 0; --i) {
-    double sum = y[(size_t)i];
-    for (int k = i + 1; k < n; ++k)
-      sum -= L[(size_t)k * n + i] * x[(size_t)k];
-    x[(size_t)i] = sum / L[(size_t)i * n + i];
-  }
-}
-double solveFunctional(const std::vector<double> &A,
-                       const std::vector<double> &s) {
-  const int n = (int)s.size();
-  if (n == 0)
-    return 0.0;
-  std::vector<double> x;
-  solveSpd(A, n, s, x);
-  return -dotv(s, x);
-}
+};
+
 } // namespace
+
 std::vector<std::vector<double>>
 responseCandidatesFromBlocks(const PerturbativeSystem &system,
                              bool includeReferenceSectorExcited) {
   const int dim = system.space.dim;
   const int blocks = system.space.blockCount;
-  std::vector<std::vector<double>> out;
   if (blocks < 1 || (int)system.reference.size() != dim)
     throw std::invalid_argument(
         "responseCandidatesFromBlocks: malformed system");
+  // Same relative cutoff as the P6 response reduction: a block-0 direction
+  // whose residual squared norm (relative to the unit input vector) is not
+  // above overlapTolerance is treated as dependent on the reference.
+  const double overlapTol = system.ptOptions.overlapTolerance;
+  std::vector<std::vector<double>> out;
   for (int b = 0; b < blocks; ++b) {
     const int begin = system.space.offsets[(size_t)b];
     const int end = system.space.offsets[(size_t)b + 1];
@@ -85,17 +104,20 @@ responseCandidatesFromBlocks(const PerturbativeSystem &system,
       std::vector<double> v((size_t)dim, 0.0);
       v[(size_t)i] = 1.0;
       if (b == 0) {
-        const double c = dotv(v, system.reference);
-        for (int k = 0; k < dim; ++k)
-          v[(size_t)k] -= c * system.reference[(size_t)k];
-        // Reorthogonalize against previously accepted block-0 candidates.
-        for (const auto &q : out) {
-          const double d = dotv(q, v);
+        // Two reorthogonalization passes (reference then accepted block-0
+        // candidates) keep the residual orthogonal to rounding noise.
+        for (int pass = 0; pass < 2; ++pass) {
+          const double c = dotv(v, system.reference);
           for (int k = 0; k < dim; ++k)
-            v[(size_t)k] -= d * q[(size_t)k];
+            v[(size_t)k] -= c * system.reference[(size_t)k];
+          for (const auto &q : out) {
+            const double d = dotv(q, v);
+            for (int k = 0; k < dim; ++k)
+              v[(size_t)k] -= d * q[(size_t)k];
+          }
         }
-        double n2 = dotv(v, v);
-        if (!(n2 > 1e-20))
+        const double n2 = dotv(v, v);
+        if (!(n2 > overlapTol))
           continue;
         const double inv = 1.0 / std::sqrt(n2);
         for (double &x : v)
@@ -106,6 +128,7 @@ responseCandidatesFromBlocks(const PerturbativeSystem &system,
   }
   return out;
 }
+
 ResponseSvmResult
 selectResponseSvm(const PerturbativeSystem &system,
                   const ResponseSvmOptions &options,
@@ -127,102 +150,150 @@ selectResponseSvm(const PerturbativeSystem &system,
   }
   const std::vector<double> ref = system.reference;
   const double E0 = dotv(ref, matVec(system.space.h0, dim, ref));
+  // The rank-one gain formula and A = c^T H0 c - E0 delta assume unit,
+  // mutually orthogonal candidates orthogonal to the reference.
+  const double orthoTol = 1e-8;
   std::vector<std::vector<double>> Hc((size_t)M);
   for (int j = 0; j < M; ++j) {
     if ((int)candidates[(size_t)j].size() != dim)
       throw std::invalid_argument("selectResponseSvm: candidate size mismatch");
-    Hc[(size_t)j] = matVec(system.space.h0, dim, candidates[(size_t)j]);
+    const std::vector<double> &cj = candidates[(size_t)j];
+    if (std::fabs(dotv(cj, cj) - 1.0) > orthoTol ||
+        std::fabs(dotv(cj, ref)) > orthoTol)
+      throw std::invalid_argument(
+          "selectResponseSvm: candidates must be unit and orthogonal to the "
+          "reference");
+    for (int b = 0; b < j; ++b)
+      if (std::fabs(dotv(cj, candidates[(size_t)b])) > orthoTol)
+        throw std::invalid_argument(
+            "selectResponseSvm: candidates must be mutually orthogonal");
+    Hc[(size_t)j] = matVec(system.space.h0, dim, cj);
   }
-  std::vector<double> A((size_t)M * M, 0.0), s((size_t)M, 0.0);
-  for (int a = 0; a < M; ++a) {
-    s[(size_t)a] = dotv(candidates[(size_t)a], sVec);
+  std::vector<double> A((size_t)M * M, 0.0);
+  for (int a = 0; a < M; ++a)
     for (int b = 0; b < M; ++b)
       A[(size_t)a * M + b] =
           dotv(candidates[(size_t)a], Hc[(size_t)b]) - (a == b ? E0 : 0.0);
-  }
+  const int nsrc = (int)system.w1.sources.size();
+  // Per-source projections s_a[j] = c_j . (W1_a |0>); the total source
+  // projection is their sum. With several sources the greedy score is the
+  // sum of per-source gains so every component converges, not only the
+  // (possibly cancelling) total.
+  std::vector<std::vector<double>> sK((size_t)nsrc,
+                                      std::vector<double>((size_t)M, 0.0));
+  std::vector<double> sTot((size_t)M, 0.0);
+  for (int a = 0; a < nsrc; ++a)
+    for (int j = 0; j < M; ++j) {
+      sK[(size_t)a][(size_t)j] =
+          dotv(candidates[(size_t)j], system.w1.sources[(size_t)a].values);
+      sTot[(size_t)j] += sK[(size_t)a][(size_t)j];
+    }
   ResponseSvmResult res;
   res.fullResponseKets = (int)system.responseKets;
-  res.fullE2Iter = solvePerturbativeSystem(system).e2Iter;
+  if (options.compareWithFull)
+    res.fullE2Iter = solvePerturbativeSystem(system).e2Iter;
   res.initialE2Iter = 0.0;
+  if (M == 0) {
+    res.status = SvmStatus::Converged;
+    return res;
+  }
   const int maxKets = options.maxKets > 0 ? std::min(options.maxKets, M) : M;
   std::vector<int> selected;
-  double currentF = 0.0;
+  CholeskyFactor factor;
+  std::vector<std::vector<double>> xSel((size_t)nsrc);
+  double currentFComp = 0.0;
+  double minPivot = std::numeric_limits<double>::infinity();
   while ((int)selected.size() < maxKets) {
+    const int k = (int)selected.size();
+    if (k > 0)
+      for (int a = 0; a < nsrc; ++a) {
+        std::vector<double> rhs((size_t)k);
+        for (int i = 0; i < k; ++i)
+          rhs[(size_t)i] = sK[(size_t)a][(size_t)selected[(size_t)i]];
+        xSel[(size_t)a] = factor.solve(rhs);
+      }
     int best = -1;
     double bestGain = options.gainTolerance;
-    const int k = (int)selected.size();
-    std::vector<double> Asel((size_t)k * k, 0.0), ssel((size_t)k, 0.0);
-    for (int a = 0; a < k; ++a) {
-      ssel[(size_t)a] = s[(size_t)selected[(size_t)a]];
-      for (int b = 0; b < k; ++b)
-        Asel[(size_t)a * k + b] =
-            A[(size_t)selected[(size_t)a] * M + selected[(size_t)b]];
-    }
-    std::vector<double> x((size_t)k, 0.0);
-    if (k > 0)
-      solveSpd(Asel, k, ssel, x);
     for (int j = 0; j < M; ++j) {
       if (std::find(selected.begin(), selected.end(), j) != selected.end())
         continue;
-      const double a = A[(size_t)j * M + j];
-      const double u = s[(size_t)j];
-      double num = u, denom = a;
+      std::vector<double> b;
+      double denom = A[(size_t)j * M + j];
       if (k > 0) {
-        std::vector<double> b((size_t)k);
+        b.resize((size_t)k);
         for (int i = 0; i < k; ++i)
           b[(size_t)i] = A[(size_t)selected[(size_t)i] * M + j];
-        double bx = dotv(b, x);
-        num = u - bx;
-        std::vector<double> y((size_t)k, 0.0);
-        solveSpd(Asel, k, b, y);
-        denom = a - dotv(b, y);
+        const std::vector<double> y = factor.solve(b);
+        denom -= dotv(b, y);
       }
-      if (!(denom > options.pivotTolerance)) {
-        ++res.rejected;
+      if (!(denom > options.pivotTolerance))
         continue;
+      double gain = 0.0;
+      for (int a = 0; a < nsrc; ++a) {
+        double num = sK[(size_t)a][(size_t)j];
+        if (k > 0)
+          num -= dotv(b, xSel[(size_t)a]);
+        gain += num * num / denom;
       }
-      const double gain = num * num / denom;
       if (gain > bestGain) {
         best = j;
         bestGain = gain;
-      } else {
-        ++res.rejected;
       }
     }
     if (best < 0) {
-      res.status = (int)selected.size() == M ? SvmStatus::Converged
-                                             : SvmStatus::Stagnated;
+      // A finite pool exhausted to tolerance is convergence; nothing
+      // improved at all is stagnation.
+      res.status =
+          selected.empty() ? SvmStatus::Stagnated : SvmStatus::Converged;
       break;
     }
+    std::vector<double> col;
+    if (k > 0) {
+      col.resize((size_t)k);
+      for (int i = 0; i < k; ++i)
+        col[(size_t)i] = A[(size_t)selected[(size_t)i] * M + best];
+    }
+    const double pivot = factor.append(col, A[(size_t)best * M + best]);
+    minPivot = std::min(minPivot, pivot);
     selected.push_back(best);
     res.selectedGains.push_back(bestGain);
-    const int k2 = (int)selected.size();
-    std::vector<double> A2((size_t)k2 * k2), s2((size_t)k2);
-    for (int a = 0; a < k2; ++a) {
-      s2[(size_t)a] = s[(size_t)selected[(size_t)a]];
-      for (int b = 0; b < k2; ++b)
-        A2[(size_t)a * k2 + b] =
-            A[(size_t)selected[(size_t)a] * M + selected[(size_t)b]];
+    const int k2 = k + 1;
+    double newFComp = 0.0;
+    for (int a = 0; a < nsrc; ++a) {
+      std::vector<double> rhs((size_t)k2);
+      for (int i = 0; i < k2; ++i)
+        rhs[(size_t)i] = sK[(size_t)a][(size_t)selected[(size_t)i]];
+      xSel[(size_t)a] = factor.solve(rhs);
+      newFComp -= dotv(rhs, xSel[(size_t)a]);
     }
-    const double newF = solveFunctional(A2, s2);
-    if (std::fabs((newF - currentF) + bestGain) >
-        1e-8 * std::max(1.0, std::fabs(newF))) {
+    if (std::fabs((newFComp - currentFComp) + bestGain) >
+        1e-8 * std::max(1.0, std::fabs(newFComp))) {
       throw std::logic_error("selectResponseSvm: gain formula mismatch");
     }
-    currentF = newF;
+    currentFComp = newFComp;
     if ((int)selected.size() == maxKets) {
       res.status = (int)selected.size() == M ? SvmStatus::Converged
                                              : SvmStatus::BudgetExhausted;
       break;
     }
   }
-  if (M == 0) {
-    res.status = SvmStatus::Converged;
-  }
   res.selected = selected;
   res.accepted = (int)selected.size();
+  res.rejected = M - res.accepted;
   res.responseKets = res.accepted;
-  res.finalE2Iter = currentF;
+  res.minPivot = selected.empty() ? 0.0 : minPivot;
+  // Total iterated second-order energy in the selected space: the combined
+  // source projection with cross terms, equal to the full driver value when
+  // the selected span captures the response solution.
+  double finalF = 0.0;
+  if (!selected.empty()) {
+    std::vector<double> st((size_t)selected.size());
+    for (size_t i = 0; i < selected.size(); ++i)
+      st[i] = sTot[(size_t)selected[i]];
+    const std::vector<double> xt = factor.solve(st);
+    finalF = -dotv(st, xt);
+  }
+  res.finalE2Iter = finalF;
   res.response.assign((size_t)dim * res.responseKets, 0.0);
   for (int j = 0; j < res.responseKets; ++j)
     for (int i = 0; i < dim; ++i)

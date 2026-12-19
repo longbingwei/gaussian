@@ -1,3 +1,28 @@
+# 2026-12-19: Audit R44-R50 fixes, R51b SVM and response-SVM semantics
+
+- Response SVM: status Converged when the finite pool is exhausted to
+  within gainTolerance, Stagnated only when nothing is selected;
+  rejected = distinct unselected candidates; incremental Cholesky factor
+  reuse (O(M k^2) per sweep); opt-in compareWithFull (default off, CLI no
+  longer pays a hidden full solve); per-source gain criterion (sum of
+  per-source gains; combined-source functional checked) so each component
+  converges; minPivot diagnostic; candidate unit/orthogonality validation;
+  block-0 candidates use overlapTolerance with two reorthogonalization
+  passes; CLI rejects zero-ket selection with a nonzero source; per-trap
+  response_svm_status/kets/candidates record lists.
+- Reference SVM: checkpoint v2 stores options hash (particles, force,
+  seed, trap, tolerances, constants, sector), code commit, counters,
+  span changes, labels and energies; resume validates options/energy,
+  restores counters and history, honours already-complete budgets, warns
+  on commit drift; rejected counts distinct candidates; retainedSpanContained
+  uses matrix products O(n^2 r); explicit SVM reuses the winning trial
+  evaluation instead of re-evaluating.
+- Tests: TestSvm checkpoint field parity + mismatch rejection; TestResponseSvm
+  status/minPivot/all-pairs orthonormality/non-orthogonal rejection/two-source
+  sourceSplit parity (max rel 1.4e-16); TestProductionBasis converged status.
+- Gates: build + TestSvm/TestResponseSvm/TestProductionBasis/TestCli pass,
+  clang-format/diff.
+
 # 2026-12-19: Audit R44-R50 fixes, R51a-2 shape interface and code provenance
 
 - Shape-input interface: `gausscode basis import <system> --out FILE

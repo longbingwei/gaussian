@@ -186,6 +186,7 @@ int main() {
                   cut, r.responseKets, r.finalE2Iter, full.e2Iter, err,
                   svmStatusName(r.status).c_str());
       if (cut == 0) {
+        CHECK(r.status == SvmStatus::Converged);
         CHECK_CLOSE(r.finalE2Iter, full.e2Iter,
                     1e-9 * std::max(1.0, std::fabs(full.e2Iter)));
       }

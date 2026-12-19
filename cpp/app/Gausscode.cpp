@@ -1453,8 +1453,8 @@ int main(int argc, char **argv) {
     SolveResult result;
     std::optional<OrderingSummary> ordering;
     std::optional<std::string> inventoryManifest, inventoryTablesHash;
-    std::string responseSvmStatus = "off";
-    int responseSvmKetsLast = 0, responseSvmCandidatesLast = 0;
+    std::vector<std::string> responseSvmStatus, responseSvmKets,
+        responseSvmCandidates;
     std::vector<PerturbativeRow> ptRows;
     if (perturbative) {
       if (fx.particles != 3 && fx.particles != 4)
@@ -1517,11 +1517,18 @@ int main(int argc, char **argv) {
           const ResponseSvmResult sel = selectResponseSvm(system, ropt);
           lv = solvePerturbativeSystemWithResponse(system, sel.response,
                                                    sel.responseKets);
+          if (sel.responseKets == 0 && lv.pt.insufficientBasis)
+            throw std::runtime_error(
+                "response SVM selected no response kets while the source is "
+                "not symmetry zero (h0=" +
+                formatDouble(trap) + ")");
           row.responseSvm = svmStatusName(sel.status);
           row.responseSvmKets = sel.responseKets;
-          responseSvmStatus = svmStatusName(sel.status);
-          responseSvmKetsLast = sel.responseKets;
-          responseSvmCandidatesLast = sel.fullResponseKets;
+          const std::string tag = formatDouble(trap) + ":";
+          responseSvmStatus.push_back(tag + svmStatusName(sel.status));
+          responseSvmKets.push_back(tag + std::to_string(sel.responseKets));
+          responseSvmCandidates.push_back(tag +
+                                          std::to_string(sel.fullResponseKets));
         } else {
           lv = solvePerturbativeSystem(system);
         }
@@ -1658,10 +1665,20 @@ int main(int argc, char **argv) {
              << " pt_cg_tol=" << formatDouble(opt.ptOptions.cgTolerance)
              << " pt_cg_max_iterations=" << opt.ptOptions.cgMaxIterations
              << " response_svm=" << (opt.responseSvm ? "on" : "off");
-      if (opt.responseSvm)
-        record << " response_svm_status=" << responseSvmStatus
-               << " response_svm_kets=" << responseSvmKetsLast
-               << " response_svm_candidates=" << responseSvmCandidatesLast;
+      if (opt.responseSvm) {
+        auto join = [](const std::vector<std::string> &items) {
+          std::string out;
+          for (size_t k = 0; k < items.size(); ++k) {
+            if (k)
+              out += ",";
+            out += items[k];
+          }
+          return out;
+        };
+        record << " response_svm_status=" << join(responseSvmStatus)
+               << " response_svm_kets=" << join(responseSvmKets)
+               << " response_svm_candidates=" << join(responseSvmCandidates);
+      }
     } else {
       record << " solver="
              << (opt.eigen.solver == EigenSolver::Lanczos ? "lanczos" : "dense")

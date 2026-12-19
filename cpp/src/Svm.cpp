@@ -9,9 +9,11 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <sstream>
 #include <stdexcept>
 #include "gausscode/ExplicitSpin.h"
+#include "gausscode/Hash.h"
 #include "gausscode/MultiForce.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/Solver.h"
@@ -75,6 +77,8 @@ void evaluateSpatial(int particles, const Basis &basis,
 // Check that the previously retained orthonormal span is contained in the
 // newly canonicalized retained span after appending primitive shapes (which
 // can change the relative overlap cutoff and drop an earlier direction).
+// Matrix form: X = N C_old (nNew x rOld), G = C_new^T X (rNew x rOld);
+// G^T G must be the identity on the old retained directions.
 bool retainedSpanContained(const MetricMap &oldMap, const MetricMap &newMap,
                            const std::vector<double> &newNorm,
                            int oldInputShapes, double tol = 1e-8) {
@@ -87,19 +91,26 @@ bool retainedSpanContained(const MetricMap &oldMap, const MetricMap &newMap,
   auto oldC = [&](int i, int z) {
     return i < oldInputShapes ? oldMap.C[(size_t)i * rOld + z] : 0.0;
   };
-  std::vector<double> g((size_t)rNew * rOld, 0.0);
-  for (int z = 0; z < rOld; ++z)
-    for (int i = 0; i < nNew; ++i) {
-      const double ci = oldC(i, z);
-      if (ci == 0.0)
+  std::vector<double> X((size_t)nNew * rOld, 0.0);
+  for (int i = 0; i < oldInputShapes; ++i)
+    for (int j = 0; j < nNew; ++j) {
+      const double nij = newNorm[(size_t)j * nNew + i];
+      if (nij == 0.0)
         continue;
-      for (int j = 0; j < nNew; ++j) {
-        const double nij = newNorm[(size_t)i * nNew + j];
-        if (nij == 0.0)
-          continue;
-        for (int w = 0; w < rNew; ++w)
-          g[(size_t)w * rOld + z] += newMap.C[(size_t)j * rNew + w] * nij * ci;
+      for (int z = 0; z < rOld; ++z) {
+        const double ci = oldC(i, z);
+        if (ci != 0.0)
+          X[(size_t)j * rOld + z] += nij * ci;
       }
+    }
+  std::vector<double> g((size_t)rNew * rOld, 0.0);
+  for (int w = 0; w < rNew; ++w)
+    for (int i = 0; i < nNew; ++i) {
+      const double cw = newMap.C[(size_t)i * rNew + w];
+      if (cw == 0.0)
+        continue;
+      for (int z = 0; z < rOld; ++z)
+        g[(size_t)w * rOld + z] += cw * X[(size_t)i * rOld + z];
     }
   for (int a = 0; a < rOld; ++a)
     for (int b = 0; b < rOld; ++b) {
@@ -112,29 +123,78 @@ bool retainedSpanContained(const MetricMap &oldMap, const MetricMap &newMap,
     }
   return true;
 }
-void writeCheckpoint(const std::string &path, const SvmResult &res,
-                     const SvmOptions &opt, int batches) {
+
+// Canonical hash of the run settings a checkpoint depends on (particles,
+// force, seed, trap, tolerances, constants and explicit-sector numbers).
+std::string svmOptionsHash(int particles, const Interaction &force,
+                           const SvmOptions &opt, int twoS, int twoT) {
+  std::ostringstream os;
+  os.precision(17);
+  os << "particles=" << particles << ";seed=" << opt.seed
+     << ";trap=" << opt.trapMev << ";etol=" << opt.energyTolerance
+     << ";rtol=" << opt.residualTolerance << ";otol=" << opt.overlapTolerance
+     << ";floor=" << opt.diagonalFloor << ";force=" << force.kind << ','
+     << force.rangeFm << ',' << force.strengthMev << ',' << force.spinMev
+     << ";pc=" << opt.physConst.hbarC << ',' << opt.physConst.massN << ','
+     << opt.physConst.massPi << ',' << opt.physConst.gA << ','
+     << opt.physConst.fpi << ',' << opt.physConst.massP << ','
+     << opt.physConst.protonChargeRadiusFm << ','
+     << opt.physConst.neutronChargeRadiusSqFm2 << ";sector=" << twoS << ','
+     << twoT;
+  for (const ForceTerm &t : force.terms)
+    os << ";term=" << t.bodyRank << ',' << t.kappa << ',' << t.strengthMev
+       << ',' << t.order;
+  return sha256Hex(os.str());
+}
+
+// Version-2 checkpoint contents: basis, run counters and accepted history.
+struct Checkpoint {
+  Basis basis;
+  double energy{0.0};
+  int batches{0};
+  int accepted{0};
+  int rejected{0};
+  int spanChanges{0};
+  std::string optionsHash;
+  std::string codeCommit;
+  std::vector<std::string> labels;
+  std::vector<double> energies;
+};
+
+void writeCheckpoint(const std::string &path, int particles,
+                     const Interaction &force, const SvmOptions &opt,
+                     const SvmResult &res, int batches, int twoS = -1,
+                     int twoT = -1) {
   if (path.empty())
     return;
   std::ofstream out(path);
   if (!out)
     throw std::runtime_error("cannot write SVM checkpoint " + path);
-  out << "# gausscode-svm-checkpoint v1\n";
-  out << "particles " << res.basis.particles << "\n";
+  out << "# gausscode-svm-checkpoint v2\n";
+  out << "particles " << particles << "\n";
   out << "shapes " << res.basis.shapes << "\n";
   out << "seed " << opt.seed << "\n";
   out << "code_commit " << codeCommit() << "\n";
+  out << "options_hash " << svmOptionsHash(particles, force, opt, twoS, twoT)
+      << "\n";
   out << "batches " << batches << "\n";
   out << "energy " << std::setprecision(17) << res.finalEnergy << "\n";
   out << "accepted " << res.accepted << "\n";
   out << "rejected " << res.rejected << "\n";
+  out << "span_changes " << res.spanChanges << "\n";
+  out << "labels " << res.acceptedLabels.size() << "\n";
+  for (const std::string &label : res.acceptedLabels)
+    out << label << "\n";
+  out << "energies " << res.acceptedEnergies.size() << "\n";
+  for (double e : res.acceptedEnergies)
+    out << std::setprecision(17) << e << "\n";
+  out << std::setprecision(17);
   out << "widths\n";
   for (int i = 0; i < res.basis.shapes; ++i) {
     for (int k = 0; k < res.basis.dim * res.basis.dim; ++k) {
       if (k)
         out << ' ';
-      out << std::setprecision(17)
-          << res.basis.widths[(size_t)i * res.basis.dim * res.basis.dim + k];
+      out << res.basis.widths[(size_t)i * res.basis.dim * res.basis.dim + k];
     }
     out << "\n";
   }
@@ -143,23 +203,32 @@ void writeCheckpoint(const std::string &path, const SvmResult &res,
     for (int k = 0; k < res.basis.dim; ++k) {
       if (k)
         out << ' ';
-      out << std::setprecision(17)
-          << res.basis.directions[(size_t)i * res.basis.dim + k];
+      out << res.basis.directions[(size_t)i * res.basis.dim + k];
     }
     out << "\n";
   }
 }
-bool readCheckpoint(const std::string &path, Basis &basis, double &energy,
-                    int &batches) {
+
+bool readCheckpoint(const std::string &path, Checkpoint &ck) {
   std::ifstream in(path);
   if (!in)
     return false;
   std::string line;
   std::getline(in, line);
-  if (line.find("gausscode-svm-checkpoint v1") == std::string::npos)
+  if (line.find("gausscode-svm-checkpoint v2") == std::string::npos)
     return false;
-  int A = 0, n = 0, seed = 0;
+  ck = Checkpoint{};
+  int A = 0, n = 0;
+  auto readLine = [&]() {
+    if (!std::getline(in, line))
+      return false;
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    return true;
+  };
   while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
     std::istringstream ss(line);
     std::string key;
     ss >> key;
@@ -167,16 +236,48 @@ bool readCheckpoint(const std::string &path, Basis &basis, double &energy,
       ss >> A;
     else if (key == "shapes")
       ss >> n;
-    else if (key == "seed")
-      ss >> seed;
-    else if (key == "batches")
-      ss >> batches;
     else if (key == "energy")
-      ss >> energy;
-    else if (key == "widths")
+      ss >> ck.energy;
+    else if (key == "batches")
+      ss >> ck.batches;
+    else if (key == "accepted")
+      ss >> ck.accepted;
+    else if (key == "rejected")
+      ss >> ck.rejected;
+    else if (key == "span_changes")
+      ss >> ck.spanChanges;
+    else if (key == "options_hash")
+      ss >> ck.optionsHash;
+    else if (key == "code_commit")
+      ss >> ck.codeCommit;
+    else if (key == "labels") {
+      size_t count = 0;
+      ss >> count;
+      ck.labels.clear();
+      for (size_t i = 0; i < count; ++i) {
+        if (!readLine())
+          return false;
+        ck.labels.push_back(line);
+      }
+    } else if (key == "energies") {
+      size_t count = 0;
+      ss >> count;
+      ck.energies.clear();
+      for (size_t i = 0; i < count; ++i) {
+        if (!readLine())
+          return false;
+        std::istringstream es(line);
+        double v = 0.0;
+        if (!(es >> v))
+          return false;
+        ck.energies.push_back(v);
+      }
+    } else if (key == "widths")
       break;
   }
-  basis = Basis{};
+  if (A < 2 || A > 6 || n < 1)
+    return false;
+  Basis basis;
   basis.particles = A;
   basis.dim = A - 1;
   basis.shapes = n;
@@ -186,30 +287,42 @@ bool readCheckpoint(const std::string &path, Basis &basis, double &energy,
       return false;
     std::istringstream ss(line);
     for (int k = 0; k < d * d; ++k) {
-      double v;
-      ss >> v;
+      double v = 0.0;
+      if (!(ss >> v))
+        return false;
       basis.widths.push_back(v);
     }
   }
+  bool foundDirections = false;
   while (std::getline(in, line)) {
     std::istringstream ss(line);
     std::string key;
     ss >> key;
-    if (key == "directions")
+    if (key == "directions") {
+      foundDirections = true;
       break;
+    }
   }
+  if (!foundDirections)
+    return false;
   for (int i = 0; i < n; ++i) {
     if (!std::getline(in, line))
       return false;
     std::istringstream ss(line);
     for (int k = 0; k < d; ++k) {
-      double v;
-      ss >> v;
+      double v = 0.0;
+      if (!(ss >> v))
+        return false;
       basis.directions.push_back(v);
     }
   }
+  if (ck.labels.size() != (size_t)ck.accepted ||
+      ck.energies.size() != (size_t)ck.accepted)
+    return false;
+  ck.basis = basis;
   return true;
 }
+
 } // namespace
 std::string svmStatusName(SvmStatus status) {
   switch (status) {
@@ -291,7 +404,8 @@ SpatialCandidateRows spatialCandidateRows(int particles, const Basis &accepted,
 }
 namespace {
 // Score one candidate against accepted map/hRet/energy using the extended
-// generalized eigenproblem; returns gain (energy drop) and residual ratio.
+// generalized eigenproblem; returns the energy-drop gain and the residual
+// norm squared (set to 0 when the candidate is treated as dependent).
 void scoreCandidate(const MetricMap &map, const std::vector<double> &hRet,
                     int rank, double currentEnergy,
                     const std::vector<double> &nRow,
@@ -356,19 +470,39 @@ SvmResult referenceSvm(int particles, const Interaction &force,
   int batch = 0;
   int stagnation = 0;
   if (!options.checkpointPath.empty() && options.resumeCheckpoint) {
-    Basis loaded;
-    double loadedE = 0.0;
-    int loadedBatches = 0;
-    if (readCheckpoint(options.checkpointPath, loaded, loadedE,
-                       loadedBatches)) {
-      res.basis = loaded;
-      batch = loadedBatches;
+    Checkpoint ck;
+    if (readCheckpoint(options.checkpointPath, ck)) {
+      if (ck.basis.particles != particles)
+        throw std::runtime_error(
+            "SVM checkpoint particle count does not match this run");
+      if (ck.optionsHash != svmOptionsHash(particles, force, options, -1, -1))
+        throw std::runtime_error(
+            "SVM checkpoint does not match the current options (seed, force, "
+            "trap or tolerances changed)");
+      if (ck.codeCommit != codeCommit())
+        std::cerr << "gausscode: warning: SVM checkpoint was written by "
+                     "commit "
+                  << ck.codeCommit << " (current " << codeCommit() << ")\n";
+      res.basis = ck.basis;
+      batch = ck.batches;
+      res.batches = ck.batches;
+      res.accepted = ck.accepted;
+      res.rejected = ck.rejected;
+      res.spanChanges = ck.spanChanges;
+      res.acceptedLabels = ck.labels;
+      res.acceptedEnergies = ck.energies;
       evaluateSpatial(particles, res.basis, force, options.trapMev,
                       options.physConst, options, map, hRet, energy,
                       &acceptedNorm);
+      if (std::fabs(energy - ck.energy) >
+          1e-8 * std::max(1.0, std::fabs(energy)))
+        throw std::runtime_error(
+            "SVM checkpoint energy does not match the recomputed basis");
       res.finalEnergy = energy;
       res.map = map;
       res.h0 = hRet;
+      if (res.basis.shapes >= options.maxShapes)
+        res.status = SvmStatus::BudgetExhausted;
     }
   }
   int maxBatches = options.maxBatches > 0 ? options.maxBatches : 1000000;
@@ -392,6 +526,7 @@ SvmResult referenceSvm(int particles, const Interaction &force,
                                options.trapMev, options.physConst);
       int best = -1;
       double bestGain = options.energyTolerance;
+      std::vector<int> dependent;
       for (int c = 0; c < remaining.shapes; ++c) {
         std::vector<double> nr(
             rows.overlap.begin() + (size_t)c * rows.acceptedShapes,
@@ -405,17 +540,25 @@ SvmResult referenceSvm(int particles, const Interaction &force,
                        rows.hamiltonianSelf[(size_t)c], options, gain,
                        residual);
         if (residual <= 0.0) {
-          ++res.rejected;
+          dependent.push_back(c);
           continue;
         }
         if (gain > bestGain) {
           best = c;
           bestGain = gain;
-        } else {
-          ++res.rejected;
         }
       }
+      // Drop dependent candidates once, counting each distinct candidate
+      // rejected; remaining below-tolerance candidates are counted if the
+      // batch yields no improvement.
+      for (auto it = dependent.rbegin(); it != dependent.rend(); ++it) {
+        if (best >= 0 && *it < best)
+          --best;
+        remaining = removeShape(remaining, *it);
+        ++res.rejected;
+      }
       if (best < 0) {
+        res.rejected += remaining.shapes;
         if (!acceptedAny)
           ++stagnation;
         break;
@@ -456,7 +599,8 @@ SvmResult referenceSvm(int particles, const Interaction &force,
     }
     ++res.batches;
     ++batch;
-    writeCheckpoint(options.checkpointPath, res, options, batch);
+    writeCheckpoint(options.checkpointPath, particles, force, options, res,
+                    batch);
     if (res.basis.shapes >= options.maxShapes) {
       res.status = SvmStatus::BudgetExhausted;
       break;
@@ -508,17 +652,38 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
   res.h0 = h0;
   int batch = 0, stagnation = 0;
   if (!options.checkpointPath.empty() && options.resumeCheckpoint) {
-    Basis loaded;
-    double loadedE = 0.0;
-    int loadedBatches = 0;
-    if (readCheckpoint(options.checkpointPath, loaded, loadedE,
-                       loadedBatches)) {
-      res.basis = loaded;
-      batch = loadedBatches;
+    Checkpoint ck;
+    if (readCheckpoint(options.checkpointPath, ck)) {
+      if (ck.basis.particles != particles)
+        throw std::runtime_error(
+            "SVM checkpoint particle count does not match this run");
+      if (ck.optionsHash !=
+          svmOptionsHash(particles, force, options, twoS, twoT))
+        throw std::runtime_error(
+            "SVM checkpoint does not match the current options (seed, force, "
+            "trap, sector or tolerances changed)");
+      if (ck.codeCommit != codeCommit())
+        std::cerr << "gausscode: warning: SVM checkpoint was written by "
+                     "commit "
+                  << ck.codeCommit << " (current " << codeCommit() << ")\n";
+      res.basis = ck.basis;
+      batch = ck.batches;
+      res.batches = ck.batches;
+      res.accepted = ck.accepted;
+      res.rejected = ck.rejected;
+      res.spanChanges = ck.spanChanges;
+      res.acceptedLabels = ck.labels;
+      res.acceptedEnergies = ck.energies;
       evaluate(res.basis, map, h0, energy);
+      if (std::fabs(energy - ck.energy) >
+          1e-8 * std::max(1.0, std::fabs(energy)))
+        throw std::runtime_error(
+            "SVM checkpoint energy does not match the recomputed basis");
       res.finalEnergy = energy;
       res.map = map;
       res.h0 = h0;
+      if (res.basis.shapes >= options.maxShapes)
+        res.status = SvmStatus::BudgetExhausted;
     }
   }
   const int maxBatches = options.maxBatches > 0 ? options.maxBatches : 1000000;
@@ -539,6 +704,9 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
     while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes) {
       int best = -1;
       double bestEnergy = res.finalEnergy - options.energyTolerance;
+      MetricMap bestMap;
+      std::vector<double> bestH;
+      double bestE = 0.0;
       for (int c = 0; c < remaining.shapes; ++c) {
         Basis trial = res.basis;
         appendShape(trial, remaining, c);
@@ -549,6 +717,9 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
         if (te < bestEnergy) {
           bestEnergy = te;
           best = c;
+          bestMap = std::move(tm);
+          bestH = std::move(th);
+          bestE = te;
         }
       }
       if (best < 0) {
@@ -561,7 +732,10 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
       res.accepted++;
       res.acceptedLabels.push_back("batch" + std::to_string(batch) +
                                    "-candidate" + std::to_string(best));
-      evaluate(res.basis, map, h0, energy);
+      // Reuse the trial evaluation of the winning candidate.
+      map = std::move(bestMap);
+      h0 = std::move(bestH);
+      energy = bestE;
       res.finalEnergy = energy;
       res.map = map;
       res.h0 = h0;
@@ -572,7 +746,8 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
     }
     ++res.batches;
     ++batch;
-    writeCheckpoint(options.checkpointPath, res, options, batch);
+    writeCheckpoint(options.checkpointPath, particles, force, options, res,
+                    batch, twoS, twoT);
     if (res.basis.shapes >= options.maxShapes) {
       res.status = SvmStatus::BudgetExhausted;
       break;
