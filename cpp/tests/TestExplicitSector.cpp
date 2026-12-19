@@ -23,9 +23,11 @@
 #include "gausscode/Internal.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Orbital.h"
+#include "gausscode/Projector.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/SpinLocal.h"
+#include "gausscode/Symmetry.h"
 
 using namespace gausscode;
 
@@ -86,6 +88,111 @@ int permutationSign(const std::vector<int> &p) {
       if (p[a] > p[b])
         ++inversions;
   return (inversions % 2) ? -1 : 1;
+}
+
+// Independent L=1 many-body projector reference using Projector::directElement
+// linear elements and the same signed permutation action.
+std::vector<double> directL1ManyBodyReference(int A, const Basis &basis,
+                                              const SpinIsospinSpace &sp,
+                                              double kappa, double strength,
+                                              int bodyRank) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const int d = A - 1, n = basis.shapes, dim = sp.dim, N = dim * n;
+  const Geometry geo(A);
+  const auto &jac = geo.jacobiT();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const SubsetFrames frames = subsetFrames(A, bodyRank);
+  const double factorial = A == 3 ? 6.0 : 24.0;
+  std::vector<double> dets((size_t)n), scales((size_t)n);
+  for (int i = 0; i < n; ++i) {
+    double inv[9];
+    dets[(size_t)i] =
+        inverseDeterminant(&basis.widths[(size_t)i * d * d], d, inv);
+    double x[4] = {};
+    solveSymmetric(&basis.widths[(size_t)i * d * d], d,
+                   &basis.directions[(size_t)i * d], x);
+    double q = 0.0;
+    for (int a = 0; a < d; ++a)
+      q += 0.5 * basis.directions[(size_t)i * d + a] * x[a];
+    scales[(size_t)i] = std::sqrt(4.0 * kPi / 3.0) / std::sqrt(q);
+  }
+  std::vector<std::vector<double>> rotated((size_t)nperm * n,
+                                           std::vector<double>(d * d));
+  std::vector<std::vector<double>> rotatedU((size_t)nperm * n,
+                                            std::vector<double>(d));
+  std::vector<std::vector<double>> permBlocks((size_t)nperm);
+  for (int q = 0; q < nperm; ++q) {
+    double O[9] = {};
+    const auto &lab = sw.labels[(size_t)q];
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b) {
+        double sum = 0.0;
+        for (int j = 0; j < A; ++j)
+          sum += jac[(size_t)lab[(size_t)j] * d + a] * jac[(size_t)j * d + b];
+        O[a * d + b] = sum;
+      }
+    permBlocks[(size_t)q] = sp.permutationMatrix(lab, true);
+    for (int j = 0; j < n; ++j) {
+      const double *B = &basis.widths[(size_t)j * d * d];
+      double OB[9] = {}, R[9] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b)
+          for (int c = 0; c < d; ++c)
+            OB[a * d + b] += O[a * d + c] * B[c * d + b];
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b)
+          for (int c = 0; c < d; ++c)
+            R[a * d + b] += OB[a * d + c] * O[b * d + c];
+      std::copy_n(R, d * d, rotated[(size_t)q * n + j].data());
+      const double *u = &basis.directions[(size_t)j * d];
+      for (int a = 0; a < d; ++a) {
+        double sum = 0.0;
+        for (int b = 0; b < d; ++b)
+          sum += O[a * d + b] * u[b];
+        rotatedU[(size_t)q * n + j][a] = sum;
+      }
+    }
+  }
+  std::vector<double> out((size_t)N * N, 0.0);
+  for (int i = 0; i < n; ++i)
+    for (int j = 0; j < n; ++j) {
+      const double pref =
+          std::pow(std::pow(2.0, d) *
+                       std::sqrt(dets[(size_t)i] * dets[(size_t)j]),
+                   1.5) /
+          factorial * scales[(size_t)i] * scales[(size_t)j];
+      const double *Bi = &basis.widths[(size_t)i * d * d];
+      const double *ui = &basis.directions[(size_t)i * d];
+      std::vector<double> block((size_t)dim * dim, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const double *Rq = rotated[(size_t)q * n + j].data();
+        const double *uq = rotatedU[(size_t)q * n + j].data();
+        double spatial = 0.0;
+        for (size_t ss = 0; ss < frames.subsets.size(); ++ss) {
+          const SubsetElement e =
+              directElement(Bi, ui, Rq, uq, d, frames, (int)ss, kappa, true);
+          spatial += e.linear;
+        }
+        const double coeff = strength * spatial;
+        const auto &blk = permBlocks[(size_t)q];
+        for (int z = 0; z < dim * dim; ++z)
+          block[(size_t)z] += coeff * blk[(size_t)z];
+      }
+      for (int a = 0; a < dim; ++a)
+        for (int c = 0; c < dim; ++c) {
+          out[(size_t)(dim * i + a) * N + (dim * j + c)] =
+              pref * block[(size_t)a * dim + c];
+          out[(size_t)(dim * j + a) * N + (dim * i + c)] =
+              pref * block[(size_t)c * dim + a];
+        }
+    }
+  for (int r = 0; r < N; ++r)
+    for (int c = r + 1; c < N; ++c) {
+      const double v = 0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
+      out[(size_t)r * N + c] = out[(size_t)c * N + r] = v;
+    }
+  return out;
 }
 
 } // namespace
@@ -902,6 +1009,50 @@ int main() {
     CHECK(maxAbsDifference(m.kinetic, ms.kinetic) <
           1e-10 * std::max(1.0, scale));
     CHECK(maxAbsDifference(m.rho, ms.rho) < 1e-10 * std::max(1.0, scale));
+    // L=1 separable pair and many-body projector paths.
+    const PhysConst pc;
+    Interaction fz =
+        makeInteraction("spin-local", 1.8, 0.0, 0.0, true, true, true);
+    Interaction fmb = fz;
+    fmb.terms.push_back({2, 4.0, -1.0, 1});
+    const std::vector<double> hmb =
+        explicitSectorHamiltonian(3, b1, fmb, nullptr, 1, 1, 0.0, pc, 1);
+    const std::vector<double> hkin =
+        explicitSectorHamiltonian(3, b1, fz, nullptr, 1, 1, 0.0, pc, 1);
+    CHECK(hmb.size() == (size_t)N * N);
+    double mbDiff = 0.0, kinScale = 0.0;
+    for (size_t k = 0; k < hmb.size(); ++k) {
+      mbDiff = std::max(mbDiff, std::fabs(hmb[k] - hkin[k]));
+      kinScale = std::max(kinScale, std::fabs(hkin[k]));
+    }
+    CHECK(mbDiff > 1e-8 * std::max(1.0, kinScale));
+    const SpinIsospinSpace sp3 = spinIsospinSpace(3, 1, 1);
+    const std::vector<double> refMb =
+        directL1ManyBodyReference(3, b1, sp3, 4.0 * 1.8 * 1.8, -1.0, 2);
+    std::vector<double> hmbRef = hkin;
+    for (size_t k = 0; k < hmbRef.size(); ++k)
+      hmbRef[k] += refMb[k];
+    const double mbRefErr = maxAbsDifference(hmb, hmbRef);
+    const double mbRefScale = std::max(1.0, maxAbsDifference(refMb, hkin));
+    CHECK(mbRefErr < 1e-11 * mbRefScale);
+    for (int r = 0; r < N; ++r)
+      for (int c = 0; c < N; ++c)
+        CHECK_CLOSE(hmb[(size_t)r * N + c], hmb[(size_t)c * N + r],
+                    1e-9 * std::max(1.0, std::fabs(hmb[(size_t)r * N + c])));
+    SeparablePairForce sep;
+    sep.singletMev = -3.0;
+    sep.singletRangeFm = 1.5;
+    sep.tripletMev = -2.0;
+    sep.tripletRangeFm = 1.7;
+    const ExplicitSectorStates st1 =
+        explicitSectorStates(3, b1, fz, sep, 1, 1, 0.0, 1e-8, pc, 1);
+    CHECK(st1.rank > 0 && std::isfinite(st1.values[0]));
+    const std::vector<double> hsep =
+        explicitSectorHamiltonian(3, b1, fz, &sep, 1, 1, 0.0, pc, 1);
+    double sepDiff = 0.0;
+    for (size_t k = 0; k < hsep.size(); ++k)
+      sepDiff = std::max(sepDiff, std::fabs(hsep[k] - hkin[k]));
+    CHECK(sepDiff > 1e-8 * std::max(1.0, kinScale));
   }
   return gausscode_test::finish("TestExplicitSector");
 }

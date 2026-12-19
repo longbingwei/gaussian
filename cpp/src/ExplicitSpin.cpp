@@ -319,13 +319,18 @@ double separablePairSpatial(const double *Ba, const double *ua,
                       std::pow(Qb, -1.5) * std::pow(detN, -1.5);
   if (orbitalL == 0)
     return pref;
+  if (orbitalL != 1 && orbitalL != 2)
+    throw std::invalid_argument(
+        "separablePairSpatial: orbitalL must be 0, 1 or 2");
   if (dm == 0)
-    return 0.0; // traceless w: no spectators, scalar L=2 projection vanishes
+    return 0.0;
   double x[5] = {};
   solveSymmetric(N, dm, vb, x);
   double val = 0.0;
   for (int r = 0; r < dm; ++r)
     val += va[r] * x[r];
+  if (orbitalL == 1)
+    return pref * val;
   return pref * 2.0 * w2 * val * val;
 }
 
@@ -335,13 +340,15 @@ double separablePairSpatial(const double *Ba, const double *ua,
 // prefactor removed (spatial = element / (det(2B_a)det(2B_b))^(3/4) /
 // shapeScale) [eq:quadratic-pair-element]. Traceless w: vanishes when
 // s = 0 (b = A).
-double separableSubsetQuadraticSpatial(const double *Ba, const double *ua,
-                                       const double *Bb, const double *ub,
-                                       int d, int r, int s, const double *U,
-                                       const double *L, double kappa,
-                                       double w2) {
+double separableSubsetSpatial(const double *Ba, const double *ua,
+                              const double *Bb, const double *ub, int d, int r,
+                              int s, const double *U, const double *L,
+                              double kappa, int orbitalL, double w2) {
   if (s == 0)
     return 0.0;
+  if (orbitalL != 1 && orbitalL != 2)
+    throw std::invalid_argument(
+        "separableSubsetSpatial: orbitalL must be 1 or 2");
   auto side = [&](const double *B, const double *u, double &detQ, double *Cr,
                   double *v) {
     double A[16] = {}, E[16] = {}, G[16] = {};
@@ -424,8 +431,11 @@ double separableSubsetQuadraticSpatial(const double *Ba, const double *ua,
   double val = 0.0;
   for (int a = 0; a < s; ++a)
     val += va[a] * sol[a];
-  return std::pow(2.0 * kappa, 1.5 * r) * std::pow(detQa, -1.5) *
-         std::pow(detQb, -1.5) * std::pow(detN, -1.5) * 2.0 * w2 * val * val;
+  const double base = std::pow(2.0 * kappa, 1.5 * r) * std::pow(detQa, -1.5) *
+                      std::pow(detQb, -1.5) * std::pow(detN, -1.5);
+  if (orbitalL == 1)
+    return base * val;
+  return base * 2.0 * w2 * val * val;
 }
 
 // Common geometry / permutation / rotation / prefactor setup for the
@@ -434,6 +444,7 @@ double separableSubsetQuadraticSpatial(const double *Ba, const double *ua,
 // normalized-primitive convention of buildExplicitSectorMatrices.
 struct SeparableSetup {
   int A{0}, d{0}, n{0}, dim{0}, N{0}, nperm{0}, npair{0};
+  bool linear{false};
   bool quadratic{false};
   std::vector<double> dets, shapeScale;
   std::vector<double> rotated, rotatedU;
@@ -445,20 +456,24 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
                                      int twoS, int twoT, int orbitalL) {
   if (particles != 3 && particles != 4)
     throw std::invalid_argument("explicit sector matrices support A=3,4");
-  if (orbitalL != 0 && orbitalL != 2)
-    throw std::invalid_argument("explicit sector matrices support L=0 and L=2");
+  if (orbitalL != 0 && orbitalL != 1 && orbitalL != 2)
+    throw std::invalid_argument(
+        "explicit sector matrices support L=0, L=1 and L=2");
   const int A = particles, d = A - 1, n = basis.shapes;
   if (basis.particles != A || basis.dim != d ||
       (int)basis.widths.size() != n * d * d || n < 1)
     throw std::invalid_argument(
         "explicit sector matrices: basis arrays do not match shapes");
-  if (orbitalL == 2 && (int)basis.directions.size() != n * d)
+  if (orbitalL > 0 && (int)basis.directions.size() != n * d)
     throw std::invalid_argument(
-        "L=2 explicit sector requires basis directions (global vectors)");
+        orbitalL == 2
+            ? "L=2 explicit sector requires basis directions (global vectors)"
+            : "L=1 explicit sector requires basis directions (global vectors)");
   SeparableSetup out;
   out.A = A;
   out.d = d;
   out.n = n;
+  out.linear = orbitalL == 1;
   out.quadratic = orbitalL == 2;
   const SpinIsospinSpace sp = spinIsospinSpace(A, twoS, twoT);
   out.dim = sp.dim;
@@ -474,10 +489,13 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
     out.dets[(size_t)i] =
         inverseDeterminant(&basis.widths[(size_t)i * d * d], d, inv);
   }
-  out.shapeScale = out.quadratic ? l2ShapeNormalization(basis, d, n)
-                                 : std::vector<double>(n, 1.0);
+  out.shapeScale = out.quadratic
+                       ? l2ShapeNormalization(basis, d, n)
+                       : (out.linear ? l1ShapeNormalization(basis, d, n)
+                                     : std::vector<double>(n, 1.0));
   out.rotated.assign((size_t)out.nperm * n * d * d, 0.0);
-  out.rotatedU.assign(out.quadratic ? (size_t)out.nperm * n * d : 0, 0.0);
+  out.rotatedU.assign(
+      (out.linear || out.quadratic) ? (size_t)out.nperm * n * d : 0, 0.0);
   for (int q = 0; q < out.nperm; ++q) {
     double O[9] = {};
     permutationRotation(jac, alg.labels[(size_t)q], A, d, O);
@@ -500,7 +518,7 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
         }
       double *dst = &out.rotated[((size_t)q * n + j) * d * d];
       std::copy_n(R, d * d, dst);
-      if (out.quadratic) {
+      if (out.linear || out.quadratic) {
         const double *u = &basis.directions[(size_t)j * d];
         double *ud = &out.rotatedU[((size_t)q * n + j) * d];
         for (int a = 0; a < d; ++a) {
@@ -570,8 +588,9 @@ std::vector<double> explicitSectorSeparablePairMatrix(
   std::vector<double> out((size_t)st.N * st.N, 0.0);
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
-    const double *ui =
-        st.quadratic ? &basis.directions[(size_t)i * d] : zero5.data();
+    const double *ui = (st.linear || st.quadratic)
+                           ? &basis.directions[(size_t)i * d]
+                           : zero5.data();
     for (int j = 0; j <= i; ++j) {
       const double pref =
           std::pow(std::pow(2.0, d) *
@@ -581,8 +600,9 @@ std::vector<double> explicitSectorSeparablePairMatrix(
       MatrixD block((size_t)dim * dim, 0.0);
       for (int q = 0; q < st.nperm; ++q) {
         const double *Rq = &st.rotated[((size_t)q * n + j) * d * d];
-        const double *uq =
-            st.quadratic ? &st.rotatedU[((size_t)q * n + j) * d] : zero5.data();
+        const double *uq = (st.linear || st.quadratic)
+                               ? &st.rotatedU[((size_t)q * n + j) * d]
+                               : zero5.data();
         for (int k = 0; k < st.npair; ++k) {
           const double *F = &frames[(size_t)k * d * d];
           if (separable.singletMev != 0.0) {
@@ -646,8 +666,9 @@ std::vector<double> explicitSectorManyBodyMatrix(int particles,
   std::vector<double> out((size_t)st.N * st.N, 0.0);
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
-    const double *ui =
-        st.quadratic ? &basis.directions[(size_t)i * d] : zero5.data();
+    const double *ui = (st.linear || st.quadratic)
+                           ? &basis.directions[(size_t)i * d]
+                           : zero5.data();
     for (int j = 0; j <= i; ++j) {
       const double pref =
           std::pow(std::pow(2.0, d) *
@@ -657,8 +678,9 @@ std::vector<double> explicitSectorManyBodyMatrix(int particles,
       MatrixD block((size_t)dim * dim, 0.0);
       for (int q = 0; q < st.nperm; ++q) {
         const double *Rq = &st.rotated[((size_t)q * n + j) * d * d];
-        const double *uq =
-            st.quadratic ? &st.rotatedU[((size_t)q * n + j) * d] : zero5.data();
+        const double *uq = (st.linear || st.quadratic)
+                               ? &st.rotatedU[((size_t)q * n + j) * d]
+                               : zero5.data();
         for (const ForceTerm &term : force.terms) {
           if (term.bodyRank > A)
             continue;
@@ -677,8 +699,8 @@ std::vector<double> explicitSectorManyBodyMatrix(int particles,
             } else {
               const double *U = &frames.U[((size_t)subset * d) * r];
               const double *L = &frames.L[((size_t)subset * d) * s];
-              spatial += separableSubsetQuadraticSpatial(Bi, ui, Rq, uq, d, r,
-                                                         s, U, L, kappa, w2);
+              spatial += separableSubsetSpatial(Bi, ui, Rq, uq, d, r, s, U, L,
+                                                kappa, orbitalL, w2);
             }
           }
           if (spatial != 0.0) {

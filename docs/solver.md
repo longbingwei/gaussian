@@ -1489,6 +1489,13 @@ ordering data model (O33):
   to W1 in both paths (Stage B keeps only the named LO SD/DS/D3D1 tensor
   in H0), so coverage and actual consumption agree. The new pair-wave
   kernels now reject mismatched spin-isospin spaces.
+- R68 completes L=1 separable/many-body support: `SeparableSetup` and
+  `separablePairSpatial`/`separableSubsetSpatial` handle linear
+  primitives (l1 shape normalization, directed frame algebra and the
+  linear Wick element), and `explicitSectorManyBodyMatrix` validates
+  against an independent `Projector::directElement` linear reference.
+  The spatial SVM path caches disk-backed `force.nnTable` loads by path
+  and file stamp/size.
 - R67 consumes fixture v6 `l1Basis` in a separate odd-parity L=1
   reference SVM path: `SvmOptions::referenceOrbitalL=1`,
   `buildReferenceSpace(spec, orbitalL)`, non-table explicit L=1

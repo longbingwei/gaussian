@@ -1,3 +1,22 @@
+# 2026-12-20: R68 O42 L=1 separable/many-body and SVM nnTable cache
+
+- `ExplicitSpin.cpp`: extended `SeparableSetup`, `separablePairSpatial`
+  and `separableSubsetSpatial` to `orbitalL=1` (linear shape
+  normalization, direction rotation/projection and the linear Wick
+  element). `explicitSectorSeparablePairMatrix` and
+  `explicitSectorManyBodyMatrix` now work for L=1.
+- `TestExplicitSector`: added L=1 spin-local many-body H0 check against
+  an independent `Projector::directElement` linear reference, plus L=1
+  separable H0 finite/state checks.
+- `Svm.cpp`: cached disk-backed `force.nnTable` loads by path and file
+  stamp/size, used by spatial assembly and checkpoint options hashing.
+- Docs/open-items updated; O42 now leaves P-wave L=1 H0 total-J design
+  and general pair-wave quadrature tests.
+- Gates: default CTest 34/34 (125.3 s), heavy 4/4 (126.1 s), legacy
+  23/23 (33.6 s), `check_examples.py` OK (61.1 s), GCC 15.2.0 OpenMP-off
+  build and TestExplicitSector/TestSvm/TestCli pass, clang-format
+  dry-run and `git diff --check` clean; no note/label changes.
+
 # 2026-12-20: R67 Separate L=1 reference SVM and v6 basis consumption
 
 - `Svm.h/.cpp`: added `SvmOptions::referenceOrbitalL` (0 scalar, 1 linear

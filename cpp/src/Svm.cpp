@@ -9,10 +9,13 @@
 #include "gausscode/Svm.h"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <map>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include "gausscode/ExplicitSpin.h"
@@ -66,6 +69,36 @@ void validateSpatialOptions(int particles, const SvmOptions &opt) {
     throw std::invalid_argument("invalid physical constants");
 }
 
+// Cache disk-backed NN tables by path and file stamp/size. In-memory tables
+// still take precedence; repeated candidate evaluations do not re-read disk.
+std::shared_ptr<const NNTable> resolveNNTable(const Interaction &force) {
+  if (force.nn)
+    return force.nn;
+  if (force.nnTable.empty())
+    return nullptr;
+  std::error_code ec;
+  const auto stamp = std::filesystem::last_write_time(force.nnTable, ec);
+  if (ec)
+    return std::make_shared<NNTable>(readNNTable(force.nnTable));
+  const auto size = std::filesystem::file_size(force.nnTable, ec);
+  if (ec)
+    return std::make_shared<NNTable>(readNNTable(force.nnTable));
+  struct Entry {
+    std::filesystem::file_time_type stamp;
+    std::uintmax_t size{0};
+    std::shared_ptr<const NNTable> table;
+  };
+  static std::mutex mutex;
+  static std::map<std::string, Entry> cache;
+  std::lock_guard<std::mutex> lock(mutex);
+  const auto it = cache.find(force.nnTable);
+  if (it != cache.end() && it->second.stamp == stamp && it->second.size == size)
+    return it->second.table;
+  auto table = std::make_shared<NNTable>(readNNTable(force.nnTable));
+  cache[force.nnTable] = {stamp, size, table};
+  return table;
+}
+
 void assembleSpatialPrimitive(int particles, const Basis &basis,
                               const Interaction &force, const SvmOptions &opt,
                               std::vector<double> &norm, std::vector<double> &h,
@@ -87,13 +120,10 @@ void assembleSpatialPrimitive(int particles, const Basis &basis,
         h[k] += g * M[k];
     }
   }
-  if (force.nn || !force.nnTable.empty()) {
+  if (const std::shared_ptr<const NNTable> nn = resolveNNTable(force)) {
     if (ell != 0)
       throw std::invalid_argument(
           "SVM spatial path: NN table enters the L=0 pair channel only");
-    std::shared_ptr<const NNTable> nn = force.nn;
-    if (!nn)
-      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
     // SU(4) L=0 symmetric spin-isospin pair is (s,t)=(1,0): use the 3S1
     // S-S block, matching Solver.cpp buildProblem.
     const std::vector<double> vNN =
@@ -227,10 +257,8 @@ bool retainedSpanContained(const MetricMap &oldMap, const MetricMap &newMap,
 // Content key of the optional SU(4) NN table (R63): the in-memory table
 // takes precedence over the path, matching Solver.cpp buildProblem.
 std::string nnTableOptionsKey(const Interaction &force) {
-  if (force.nn)
-    return tableContentDigest(*force.nn);
-  if (!force.nnTable.empty())
-    return tableContentDigest(readNNTable(force.nnTable));
+  if (const std::shared_ptr<const NNTable> nn = resolveNNTable(force))
+    return tableContentDigest(*nn);
   return std::string();
 }
 
