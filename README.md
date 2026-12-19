@@ -437,6 +437,7 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
     legacy/tests/        legacy Python unittest suite
     legacy/scripts/      fixture writer and reference-data checker
     legacy/docs/         legacy Python solver/testing notes
+    scripts/             standalone tooling (count_lines.py)
     examples/            committed reference CSV rows and commands
     docs/                C++-first docs, theory note, register and worklog
 

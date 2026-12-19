@@ -1,3 +1,20 @@
+# 2026-12-19: R64b Line-count script for production/test/script code
+
+- Added `scripts/count_lines.py`, adapted from fdv2's `script/count_lines.py`
+  line counter: counts C++/Python/Shell source files with the editor line
+  convention (final unterminated line counts), prunes build/virtualenv and
+  cache directories, and classifies files into production (`cpp/inc`,
+  `cpp/src`, `cpp/app`, `cpp/tools`, `legacy/fewbody_cg`), test
+  (`cpp/tests`, `legacy/tests`), script (`scripts`, `legacy/scripts`,
+  shell scripts such as `docs/build_note.sh`) and `other`.
+- Default summary reports files/lines by category and language plus grand
+  totals; `--by-dir` adds a breakdown by classification directory
+  (`cpp/src`, `cpp/tests`, `legacy/fewbody_cg`, ...). Default run over the
+  repository reports 132 files / 50,785 lines (production C++ 79/26,915,
+  production Python 13/1,758, test C++ 34/20,695, test Python 2/489,
+  script Python 3/852, script Shell 1/76).
+- README layout updated to list `scripts/`.
+
 # 2026-12-19: R64a Stage C partial — general pair-wave transitions and D-wave consumption
 
 - `Sector.h/.cpp`: added `pairSpinTransition` and
