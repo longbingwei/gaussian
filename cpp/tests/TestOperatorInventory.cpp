@@ -1056,26 +1056,29 @@ int main() {
       CHECK(b.consumed && b.maxAbs > 0.0);
     const NNTable allOpe = readNNTable((nnDir / "ope_600_all.txt").string());
     const TableCoverage covAll = tableCoverage(allOpe);
-    CHECK(covAll.consumed.size() == 8);
-    CHECK(covAll.ignored.size() == 10);
+    CHECK(covAll.consumed.size() == 18);
+    CHECK(covAll.ignored.empty());
     CHECK(covAll.consumedText() ==
-          "1S0,3S1,SD,DS,D3D1,pw:2,2,0,2,1,pw:2,2,1,2,0,pw:2,2,1,3,0");
-    CHECK(covAll.ignoredText().rfind("3P0,pw:1,1,0,1,0,", 0) == 0);
-    double ignoredMax = 0.0;
+          "1S0,3S1,SD,DS,D3D1,3P0,pw:1,1,0,1,0,pw:1,1,1,1,1,"
+          "pw:1,1,1,2,1,pw:1,3,1,2,1,pw:3,1,1,2,1,pw:3,3,1,2,1,"
+          "pw:2,2,0,2,1,pw:2,2,1,2,0,pw:2,2,1,3,0,pw:2,4,1,3,0,"
+          "pw:4,2,1,3,0,pw:4,4,1,3,0");
+    CHECK(covAll.ignoredText() == "none");
+    double consumedMax = 0.0;
     for (const TableBlockInfo &b : covAll.blocks)
-      if (!b.consumed)
-        ignoredMax = std::max(ignoredMax, b.maxAbs);
-    CHECK(ignoredMax > 0.0);
-    std::printf("  table-driven: record '%s'; coverage ignored %zu blocks\n",
-                rec.c_str(), covAll.ignored.size());
+      if (b.consumed)
+        consumedMax = std::max(consumedMax, b.maxAbs);
+    CHECK(consumedMax > 0.0);
+    std::printf("  table-driven: record '%s'; coverage consumed %zu blocks\n",
+                rec.c_str(), covAll.consumed.size());
 
     // R58: scalar/pw differences, coverage with scalar blocks, incremental
     // N2LO without NLO, non-table-driven rejection.
     {
       const NNTable local = localGaussianTable(grid, -1.0, 1.5, 2);
       const TableCoverage covLocal = tableCoverage(local);
-      CHECK(covLocal.consumedText() == "1S0,3S1");
-      CHECK(covLocal.ignoredText() == "scalar:0,scalar:1,scalar:2");
+      CHECK(covLocal.consumedText() == "1S0,3S1,scalar:0,scalar:1,scalar:2");
+      CHECK(covLocal.ignoredText() == "none");
       CHECK(covLocal.blocks.size() == 5);
       NNTable locB = local;
       locB.scalar[1][0] += 1.5;

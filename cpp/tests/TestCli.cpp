@@ -1035,8 +1035,8 @@ int main() {
                            pcJob.string() + "\" " + quiet)
                               .c_str()) != 0);
       }
-      // Coverage: a table with a non-zero scalar block (ignored) warns by
-      // default and fails in strict mode.
+      // Coverage: generic 3P0 and scalar:<l> blocks are consumed by Stage C
+      // (strict coverage succeeds).
       {
         const EftRegulator reg{600.0, 2, 197.3269804};
         const RadialGrid g = glTailGrid(8, 4, reg.lambdaFm());
@@ -1067,16 +1067,16 @@ int main() {
                                   dir / "cov.csv");
         CHECK(rcWarn == 0);
         const std::string covLine = readFirstLine(recCov);
-        CHECK(covLine.find(" ignored_blocks=") != std::string::npos);
-        CHECK(covLine.find("scalar:0") != std::string::npos);
-        CHECK(covLine.find(" consumed_blocks=1S0,3S1,SD,DS,D3D1 ") !=
-              std::string::npos);
+        CHECK(covLine.find(" ignored_blocks=none ") != std::string::npos);
+        CHECK(
+            covLine.find(" consumed_blocks=1S0,3S1,SD,DS,D3D1,3P0,scalar:0 ") !=
+            std::string::npos);
         CHECK(
             std::system((std::string("\"") + GAUSSCODE_BINARY +
                          "\" triton --basis \"" + tfix.string() +
                          "\" --sector 0,1,1,1,1 --inventory \"" +
                          covInv.string() + "\" --nn-require-coverage " + quiet)
-                            .c_str()) != 0);
+                            .c_str()) == 0);
       }
     }
 

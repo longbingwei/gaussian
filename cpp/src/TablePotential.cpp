@@ -92,12 +92,17 @@ TableCoverage tableCoverage(const NNTable &table) {
   add("SD", table.sd, true);
   add("DS", table.ds, true);
   add("D3D1", table.d3d1, true);
-  add("3P0", table.p30, false);
+  add("3P0", table.p30, true);
   for (size_t l = 0; l < table.scalar.size(); ++l)
-    add("scalar:" + std::to_string(l), table.scalar[l], false);
+    add("scalar:" + std::to_string(l), table.scalar[l], l <= 6);
   for (const PWBlock &b : table.pw) {
-    const bool dWave = b.lp == 2 && b.l == 2 && (b.s == 0 || b.s == 1);
-    add(pwName(b), b.values, dWave);
+    const bool pwOk = b.lp >= 0 && b.l >= 0 && b.lp <= 6 && b.l <= 6 &&
+                      b.s >= 0 && b.s <= 1 && b.j >= 0 && b.t >= 0 &&
+                      b.t <= 1 && b.j >= std::abs(b.lp - b.s) &&
+                      b.j <= b.lp + b.s && b.j >= std::abs(b.l - b.s) &&
+                      b.j <= b.l + b.s && ((b.lp + b.s + b.t) % 2) == 1 &&
+                      ((b.l + b.s + b.t) % 2) == 1;
+    add(pwName(b), b.values, pwOk);
   }
   return out;
 }

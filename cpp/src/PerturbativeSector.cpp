@@ -123,8 +123,10 @@ void appendTableBlock(const NNTable &table, const std::string &label, int order,
     group.tensorTerms = {{&table.sd, 0, 2, 1, 1, 0, 1.0, &table}};
   else if (k == "DS")
     group.tensorTerms = {{&table.ds, 2, 0, 1, 1, 0, 1.0, &table}};
-  else
+  else if (k == "D3D1")
     group.tensorTerms = {{&table.d3d1, 2, 2, 1, 1, 0, 1.0, &table}};
+  else if (k == "3P0")
+    group.pairWaveTerms = {{&table.p30, 1, 1, 1, 0, 1, 1.0, &table}};
   groups.push_back(std::move(group));
 }
 
@@ -151,11 +153,21 @@ void appendTableGroups(const NNTable &table, const std::string &label,
       appendTableBlock(table, label, order, "D3D1", "D3D1", groups);
       anyTensor = true;
     }
-    // Stage C (O40): diagonal uncoupled D-wave pw blocks (l = lp = 2;
-    // 1D2, 3D2, 3D3). Higher-l/pair-orbital-excited blocks remain ignored.
+    if (hasNonzeroBlock(table.p30)) {
+      appendTableBlock(table, label, order, "3P0", "3P0", groups);
+      anyTensor = true;
+    }
+    // Stage C (O40): generic partial-wave blocks (P/F/G, diagonal and
+    // coupled off-diagonal channels) enter the Stage A L=2 response as
+    // general pair-wave sources through the scalar-to-quadratic kernel.
     for (const PWBlock &b : table.pw) {
-      if (b.lp != 2 || b.l != 2 || (b.s != 0 && b.s != 1) ||
-          !hasNonzeroBlock(b.values))
+      const bool pwOk = b.lp >= 0 && b.l >= 0 && b.lp <= 6 && b.l <= 6 &&
+                        b.s >= 0 && b.s <= 1 && b.j >= 0 && b.t >= 0 &&
+                        b.t <= 1 && b.j >= std::abs(b.lp - b.s) &&
+                        b.j <= b.lp + b.s && b.j >= std::abs(b.l - b.s) &&
+                        b.j <= b.l + b.s && ((b.lp + b.s + b.t) % 2) == 1 &&
+                        ((b.l + b.s + b.t) % 2) == 1;
+      if (!pwOk || !hasNonzeroBlock(b.values))
         continue;
       SectorOperatorGroup group;
       const std::string name = "pw:" + std::to_string(b.lp) + "," +
@@ -169,6 +181,30 @@ void appendTableGroups(const NNTable &table, const std::string &label,
           (table.parametersSha256.empty() ? "-" : table.parametersSha256);
       group.pairWaveTerms = {
           {&b.values, b.lp, b.l, b.s, b.j, b.t, 1.0, &table}};
+      groups.push_back(std::move(group));
+      anyTensor = true;
+    }
+    // Spin-independent scalar:<l> blocks: decompose the identity on the
+    // physical pair spin-isospin subspace into the antisymmetry-allowed
+    // channels (s=0,j=l) plus the complete j=l-1,l,l+1 spin-triplet sum.
+    // They are pair-like terms and enter W1/W2 (not the LO H0 table pass).
+    for (size_t l = 0; withPair && l < table.scalar.size() && l <= 6; ++l) {
+      if (!hasNonzeroBlock(table.scalar[l]))
+        continue;
+      const int L = (int)l;
+      const std::vector<double> &block = table.scalar[l];
+      std::vector<ExplicitTensorTerm> terms;
+      terms.push_back({&block, L, L, 0, L, (L + 1) % 2, 1.0, &table});
+      for (int j = std::abs(L - 1); j <= L + 1; ++j)
+        terms.push_back({&block, L, L, 1, j, L % 2, 1.0, &table});
+      SectorOperatorGroup group;
+      const std::string name = "scalar:" + std::to_string(L);
+      group.name = label + ":" + name;
+      group.operatorId =
+          "table|" + label + "|" + name + "|order=" + std::to_string(order) +
+          "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
+          (table.parametersSha256.empty() ? "-" : table.parametersSha256);
+      group.pairWaveTerms = std::move(terms);
       groups.push_back(std::move(group));
       anyTensor = true;
     }

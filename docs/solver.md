@@ -732,7 +732,8 @@ ordering data model (O33):
   `N2LO - NLO`), `makeTablePotentialSet`, `tablePotentialSetFromInventory`,
   `tableDifference` (component-wise a - b on a shared grid, producer
   marked as a difference, text hashes cleared) and `tableCoverage`
-  (consumed 1S0/3S1/SD/DS/D3D1 plus diagonal D-wave `pw:2,2,...` blocks,
+  (consumed 1S0/3S1/SD/DS/D3D1, 3P0, all generic `pw:` blocks with
+  orbital l <= 6, and `scalar:<l>` blocks with l <= 6,
   ignored 3P0/scalar:<l>/higher-l `pw:` blocks with max |entry|). Validation checks each table's `order` header against its
   designation (0/1/2) and requires identical grid, channels, preset,
   regulator, gaussian_power, nz, lambda_reg and physconst across the set,
@@ -1457,13 +1458,19 @@ ordering data model (O33):
   general pair spin transitions and the existing Gaunt/modified-Bessel
   angular cache. A=2 SD calibration matches `pairOrbitalOperators` to
   1e-11 relative (`TestExplicitMomentum`).
+- R64e generalizes table coverage and Stage A response sources to all
+  remaining table blocks: named 3P0, every valid generic `pw:` block
+  (P/F/G diagonal and coupled off-diagonal channels) and spin-independent
+  `scalar:<l>` blocks (decomposed into the antisymmetry-allowed s=0,j=l
+  and s=1,j=l-1,l,l+1 pair-wave terms). Coverage now reports all blocks
+  of the channel-complete `ope_600_all` fixture as consumed.
 - `PerturbativeSector` recognizes diagonal D-wave `pw:2,2,...` blocks
   (1D2 `pw:2,2,0,2,1`; 3D2 `pw:2,2,1,2,0`; 3D3 `pw:2,2,1,3,0`) in table
   coverage and appends them as Stage A W1 response sources using the
   shared L=2 response channels; W2 D-wave blocks are deferred by rank
   selection. Stage B rejects these pair-wave terms for now. Remaining
-  Stage C scope (P-wave L=1, F/G l=3/4, scalar:<l>, generic pw, fixture
-  v6 and response SVM) stays open under O40.
+  Stage C scope remaining after R64c/R64d/R64e: Stage B response for
+  pair-wave terms, fixture v6/response SVM and note requirements.
 
 ### Perturbative CLI, CSV and run record (P6c-3)
 

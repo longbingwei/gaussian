@@ -1,3 +1,26 @@
+# 2026-12-20: R64e Stage C remaining table-block consumption
+
+- `TablePotential.h/.cpp`: coverage consumes 3P0, valid generic `pw:`
+  blocks with orbital l <= 6 and `scalar:<l>` (l <= 6). The complete
+  `ope_600_all` fixture now reports 18 consumed and 0 ignored blocks.
+- `PerturbativeSector.cpp`: Stage A appends 3P0 and all generic `pw:`
+  blocks (P/F/G diagonal and coupled channels) as general pair-wave
+  sources through the existing scalar-to-quadratic kernel. Spin-independent
+  `scalar:<l>` W1/W2 blocks decompose into the antisymmetry-allowed
+  physical channels: s=0,j=l with the parity-allowed isospin plus the
+  complete s=1,j=l-1,l,l+1 triplet sum.
+- Tests: `TestOperatorInventory` coverage expectations updated;
+  `TestPerturbativeLevels` T6b adds nonzero 3P0, `pw:1,1,0,1,0`,
+  `pw:2,4,1,3,0` and `scalar:0` sources and checks consumed names, source
+  names and an E2 shift; `TestCli` coverage check now expects 3P0 and
+  scalar:0 consumed and strict coverage success.
+- Docs: solver.md/README/testing.md/open-items.md updated; O40 remains
+  active for Stage B response, fixture v6/response SVM and note updates.
+- Gates: default CTest 34/34 (106.0 s), heavy 4/4 (136.3 s), GCC 15.2.0
+  OpenMP-off build and TestOperatorInventory/TestPerturbativeLevels/
+  TestCli pass, clang-format dry-run and `git diff --check` clean; no
+  note/label changes.
+
 # 2026-12-20: R64d Stage C L=1 kernels and table H0
 
 - `ExplicitTensor.h/.cpp`: added `explicitPairWavePrimitiveLinearLinear`

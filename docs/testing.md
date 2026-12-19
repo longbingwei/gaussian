@@ -326,7 +326,10 @@ CTest targets:
   `estimatePerturbativeMemory(..., iterateTensor=true)` estimate; R62b
   checks `referenceBlock` 0 (Stage A) versus -1 (Stage B coupled) and the
   zero-tensor L=0-lowest assumption; R64a adds the Stage C diagonal D-wave
-  3D2 source/coverage gate (`nn-nlo:pw:2,2,1,2,0`, nonzero E2 shift).
+  3D2 source/coverage gate (`nn-nlo:pw:2,2,1,2,0`, nonzero E2 shift);
+  R64e adds P/F/generic/scalar source/coverage gates (`nn-nlo:3P0`,
+  `pw:1,1,0,1,0`, `pw:2,4,1,3,0`, `scalar:0`) and updates the
+  channel-complete `ope_600_all` coverage count to 18 consumed.
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)

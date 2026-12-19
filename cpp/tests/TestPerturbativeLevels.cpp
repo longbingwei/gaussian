@@ -1535,6 +1535,66 @@ int main() {
       std::printf("  Stage C D-wave 3D2: E2Iter base %.9f -> %.9f MeV\n",
                   lvBase.e2Iter, lvDW.e2Iter);
     }
+
+    // T6b: Stage C P/F/G named/generic and scalar:<l> blocks are consumed
+    // and produce W1 response sources.
+    {
+      const int np = (int)tgrid.p.size();
+      const size_t nn = (size_t)np * np;
+      std::vector<double> zeroVals(nn, 0.0), p30Vals(nn, 0.0), p11Vals(nn, 0.0),
+          f2Vals(nn, 0.0), s0Vals(nn, 0.0);
+      for (int a = 0; a < np; ++a)
+        for (int b = 0; b < np; ++b) {
+          const double pp = tgrid.p[a], p = tgrid.p[b];
+          const double env =
+              std::exp(-0.25 * (pp * pp + p * p)) * (1.0 + 0.1 * pp * p);
+          p30Vals[(size_t)a * np + b] = -0.35 * env;
+          p11Vals[(size_t)a * np + b] = -0.25 * env;
+          f2Vals[(size_t)a * np + b] = -0.20 * env;
+          s0Vals[(size_t)a * np + b] = -0.15 * env;
+        }
+      NNTable loExtra = loZero;
+      NNTable nloExtra = nloBase;
+      loExtra.p30 = zeroVals;
+      nloExtra.p30 = p30Vals;
+      loExtra.pw.push_back(PWBlock{1, 1, 0, 1, 0, zeroVals});
+      nloExtra.pw.push_back(PWBlock{1, 1, 0, 1, 0, p11Vals});
+      loExtra.pw.push_back(PWBlock{2, 4, 1, 3, 0, zeroVals});
+      nloExtra.pw.push_back(PWBlock{2, 4, 1, 3, 0, f2Vals});
+      loExtra.scalar.assign(1, zeroVals);
+      nloExtra.scalar.assign(1, s0Vals);
+      const TablePotentialSet extraSet = makeSet(loExtra, nloExtra, n2loBase);
+      const TableCoverage cov = tableCoverage(*extraSet.w1);
+      for (const char *want :
+           {"3P0", "pw:1,1,0,1,0", "pw:2,4,1,3,0", "scalar:0"}) {
+        bool consumed = false;
+        for (const TableBlockInfo &b : cov.blocks)
+          if (b.name == want && b.consumed)
+            consumed = true;
+        CHECK(consumed);
+      }
+      const PerturbativeSectorSpec specBase =
+          makeSpec(3, tri0, tri2, 1, 1, zeroSet);
+      const PerturbativeSectorSpec specExtra =
+          makeSpec(3, tri0, tri2, 1, 1, extraSet);
+      const PerturbativeSystem sysBase = buildPerturbativeSystem(specBase);
+      const PerturbativeSystem sysExtra = buildPerturbativeSystem(specExtra);
+      const PerturbativeLevel lvBase = solvePerturbativeSystem(sysBase);
+      const PerturbativeLevel lvExtra = solvePerturbativeSystem(sysExtra);
+      for (const char *want : {"nn-nlo:3P0", "nn-nlo:pw:1,1,0,1,0",
+                               "nn-nlo:pw:2,4,1,3,0", "nn-nlo:scalar:0"}) {
+        bool saw = false;
+        for (const std::string &name : lvExtra.sourceNames)
+          if (name == want)
+            saw = true;
+        CHECK(saw);
+      }
+      CHECK(std::fabs(lvExtra.e2Iter - lvBase.e2Iter) > 1e-8);
+      CHECK(std::isfinite(lvExtra.e2Iter) && std::isfinite(lvExtra.e2));
+      std::printf("  Stage C P/F/scalar sources: E2Iter base %.9f -> %.9f "
+                  "MeV\n",
+                  lvBase.e2Iter, lvExtra.e2Iter);
+    }
   }
 
   return gausscode_test::finish("TestPerturbativeLevels");
