@@ -29,9 +29,11 @@ struct ExpectedRow {
   std::string channel{"0"};
 };
 
-// Basis replay fixture v3/v4 (legacy/scripts/export_basis.py writes v3;
+// Basis replay fixture v3/v4/v5 (legacy/scripts/export_basis.py writes v3;
 // text, shortest round-trip floats). v4 additionally accepts optional
-// `sector` metadata for the explicit spin-isospin P4b path:
+// `sector` metadata for the explicit spin-isospin P4b path; v5 additionally
+// accepts optional separate L=2 quadratic-response basis blocks (required
+// for Stage B iterated-tensor runs):
 //
 //   # fewbody-cg basis fixture v3   (or v4)
 //   system <deuteron|triton|alpha|n-alpha|a6>
@@ -63,6 +65,11 @@ struct ExpectedRow {
 //   <m lines of 9 numbers>
 //   alpha_directions
 //   <m lines of 3 numbers>
+//   l2_shapes <n>            (optional v5: L=2 quadratic basis; absent ->
+//   l2_widths                 basis2 = widths + directions legacy)
+//   <n lines of d*d numbers>
+//   l2_directions
+//   <n lines of d numbers>
 //
 // Other '#' lines (for example '# core_indices ...' written by the
 // exporter for n-alpha and a6 alpha_selection provenance) are metadata.
@@ -99,6 +106,8 @@ struct Fixture {
   int generatorRequested{0};    // optional requested shape count
   std::string basisHash;        // sha256 of widths then directions (LE doubles)
   Basis basis;
+  bool hasL2Basis{false};
+  Basis l2Basis; // optional v5 L=2 quadratic reference/response basis
   bool hasAlphaBasis{false};
   Basis alphaBasis; // A=4 alpha reference basis of n-alpha and a6
   std::vector<ExpectedRow> expected;
@@ -108,8 +117,11 @@ struct Fixture {
 Fixture readFixture(const std::string &path);
 
 // SHA-256 of the widths then directions arrays as little-endian f8; matches
-// the legacy exporter's `basis_hash` convention.
-std::string fixtureBasisHash(const Basis &basis);
+// the legacy exporter's `basis_hash` convention. For schema v5 with a
+// separate L=2 basis, its widths then directions are appended (the optional
+// pointer defaults to null for the legacy v3/v4 hash).
+std::string fixtureBasisHash(const Basis &basis,
+                             const Basis *l2Basis = nullptr);
 
 } // namespace gausscode
 

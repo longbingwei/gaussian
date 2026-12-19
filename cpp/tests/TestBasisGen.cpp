@@ -392,6 +392,83 @@ int main() {
                         (dir / "spin_l2.txt").string() + "\" --widths \"" +
                         sw.string() + "\" --directions \"" + sd.string() +
                         "\" --sector 2,1,3,1,1") == 0);
+      // P6d-3 (R62): schema v5 L=2 basis blocks and import flags.
+      {
+        const fs::path l0w = dir / "v5_l0w.txt";
+        const fs::path l0d = dir / "v5_l0d.txt";
+        const fs::path l2w = dir / "v5_l2w.txt";
+        const fs::path l2d = dir / "v5_l2d.txt";
+        {
+          std::ofstream out(l0w);
+          out << "1.1 0.4 0.4 0.9\n0.7 -0.25 -0.25 1.3\n";
+        }
+        {
+          std::ofstream out(l0d);
+          out << "1.0 0.0\n0.6 0.8\n";
+        }
+        {
+          std::ofstream out(l2w);
+          out << "0.9 0.2 0.2 1.0\n0.6 -0.1 -0.1 1.2\n";
+        }
+        {
+          std::ofstream out(l2d);
+          out << "1.0 0.0\n0.0 1.0\n";
+        }
+        const fs::path v5 = dir / "v5.txt";
+        CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                          v5.string() + "\" --widths \"" + l0w.string() +
+                          "\" --directions \"" + l0d.string() +
+                          "\" --sector 0,1,1,1,1 --l2-widths \"" +
+                          l2w.string() + "\" --l2-directions \"" +
+                          l2d.string() + "\"") == 0);
+        const Fixture vfx = readFixture(v5.string());
+        CHECK(vfx.hasL2Basis && vfx.l2Basis.particles == 3 &&
+              vfx.l2Basis.dim == 2 && vfx.l2Basis.shapes == 2 &&
+              allSpd(vfx.l2Basis));
+        CHECK(vfx.basisHash == fixtureBasisHash(vfx.basis, &vfx.l2Basis));
+        CHECK(vfx.basisHash != fixtureBasisHash(vfx.basis));
+        // Missing directions / schema-v4 l2 key / zero direction rejected.
+        CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                          (dir / "v5bad.txt").string() + "\" --widths \"" +
+                          l0w.string() + "\" --directions \"" + l0d.string() +
+                          "\" --l2-widths \"" + l2w.string() + "\"") != 0);
+        {
+          const fs::path zd = dir / "v5_zerodir.txt";
+          std::ofstream out(zd);
+          out << "0 0\n1 0\n";
+          CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                            (dir / "v5bad2.txt").string() + "\" --widths \"" +
+                            l0w.string() + "\" --directions \"" + l0d.string() +
+                            "\" --l2-widths \"" + l2w.string() +
+                            "\" --l2-directions \"" + zd.string() + "\"") != 0);
+        }
+        {
+          // A v4 fixture carrying l2 keys is rejected by the reader.
+          const fs::path v4bad = dir / "v4_l2.txt";
+          std::ifstream src(v5.string());
+          std::ofstream out(v4bad);
+          std::string line;
+          bool first = true;
+          while (std::getline(src, line)) {
+            if (first) {
+              out << "# fewbody-cg basis fixture v4\n";
+              first = false;
+            } else if (line.rfind("l2_shapes", 0) == 0) {
+              break;
+            } else {
+              out << line << "\n";
+            }
+          }
+          bool threw = false;
+          try {
+            (void)readFixture(v4bad.string());
+          } catch (const std::runtime_error &) {
+            threw = true;
+          }
+          CHECK(threw);
+        }
+        std::printf("  fixture v5 L=2 basis import/hash/rejections ok\n");
+      }
       // n-alpha import with an explicit alpha block.
       const fs::path nw = dir / "nalpha_widths.txt";
       {

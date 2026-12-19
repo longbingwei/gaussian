@@ -1204,6 +1204,50 @@ other real components all nine \(m_s'm_s\) transitions are retained. At
 and the spin trace over the three triplet states is
 \((2j+1)/(2l+1)=3/5\) of the radial block for every component \(c\).
 
+For the Stage B coupled reference space the maximal-spin $L=2$ partner
+sector ($S'=A/2$, fixed $M_J$) is re-expressed in total-$J$ eigenstates
+using the complex spherical-harmonic overlaps
+$R(c,m)=\langle Y_{2m}|Z_c\rangle$:
+\begin{equation}
+ |(L=2,S')J'M_J\rangle
+ =\sum_{M',c} U^{J'M_J}_{cM'} |Z_c\rangle|S'M'\rangle,
+ \qquad
+ U^{J'M_J}_{cM'}
+ =\sum_m \langle 2mS'M'|J'M_J\rangle R(c,m)^*.
+ \label{eq:l2-coupled-transform}
+\end{equation}
+The stored real-component basis used by the $L=0\leftrightarrow L=2$
+transition matrices phases the $c=2,4$ components by $s_c=i$
+($s_c=1$ otherwise); converting an unphased product-channel matrix
+$M_{\rm unph}$ to the stored basis gives
+$M_{\rm stored}(b,k)=s_b^* M_{\rm unph}(b,k)s_k$. In the coupled basis a
+rotationally scalar operator is block-diagonal in $J'$, and the
+$L=0\leftrightarrow L=2$ tensor block couples only to $J'=J_{\rm ref}$.
+The D3D1 kernel \eqref{eq:quadratic-d3d1-spin}--\eqref{eq:quadratic-d3d1-bessel}
+is evaluated directly in product-channel pairs and contracted with the
+complex unitary $U$; the weighted cross kernel linear in complex
+quadratic weights reduces the coupled matrix elements to one bilinear
+contraction per spin-magnetic pair.
+
+In Stage B the LO tensor is iterated in the coupled reference space
+composed of the $L=0$ sector and the $J'$-coupled $L=2$ partner blocks
+at fixed $M_J=M_S$:
+\begin{equation}
+ H_{0,\rm ref}=
+ \begin{pmatrix}
+  T+V_S^{(L=0)}+V_{\rm trap} & W_T^{(L=0\leftrightarrow2)}\\
+  W_T^{\dagger} & T+V_S^{(L=2)}+V_{D_3D_1}^{(L=2)}
+ \end{pmatrix},
+ \label{eq:coupled-reference-h0}
+\end{equation}
+where the off-diagonal tensor block couples only the $J'=J_{\rm ref}$
+sector, the $L=2$ blocks carry the R61a D3D1 kernel for each $J'$, and
+the $L=0\leftrightarrow L=2$ transitions use the stored phased basis
+convention above. The coupled ground state and its retained complement
+are diagonalized once; the reference SVM appends candidate shapes to
+both the $L=0$ and $L=2$ bases and scores the coupled objective, while
+W1/W2 act on all reference-block pairs.
+
 For the tensor and $S$--$D$ sources the pair spin tensor enters. With the
 spin-$\tfrac12$ operators $\vc s_i$ of the pair and the five real
 traceless Cartesian weights $w^c$ of the normalized real harmonics
@@ -1913,6 +1957,8 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:projector-contact} & \path{cpp/src/OperatorInventory.cpp}, \path{cpp/inc/gausscode/OperatorInventory.h}, \path{cpp/tests/TestOperatorInventory.cpp} \\
  \texttt{eq:quadratic-pair-element} & \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestPpiH0.cpp} \\
  \texttt{eq:quadratic-d3d1-spin}, \texttt{eq:quadratic-d3d1-kernel}, \texttt{eq:quadratic-d3d1-bessel} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
+ \texttt{eq:l2-coupled-transform} & \path{cpp/src/L2Coupled.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
+ \texttt{eq:coupled-reference-h0} & \path{cpp/src/PerturbativeSector.cpp}, \path{cpp/tests/TestPerturbativeLevels.cpp} \\
  \bottomrule
 \end{tabular}
 \end{center}}

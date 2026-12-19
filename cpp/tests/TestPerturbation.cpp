@@ -24,6 +24,7 @@
 #include "gausscode/ExplicitMomentum.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/ExplicitTensor.h"
+#include "gausscode/L2Coupled.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/Perturbation.h"
@@ -1062,6 +1063,238 @@ int main() {
     std::printf("  A=2 analytic 3S1-3D1: gap %.6f MeV, wSD %.6e, E2 %.9f "
                 "(FD %.9f, E1 %.2e)\n",
                 gap, wSD, rA.e2Iter, e2fd, e1fd);
+  }
+
+  // 4b. R61a A=2 test-only coupled reference: assemble the L=0 + L=2
+  //     J=1 D3D1/W_T blocks from the explicit kernels and compare with the
+  //     direct coupled-channel pairOrbitalOperators Hamiltonian.
+  {
+    NNTable qt;
+    qt.p = {0.40, 0.80};
+    qt.w = {0.30, 0.20};
+    const int np = (int)qt.p.size();
+    const size_t nn = (size_t)np * np;
+    qt.s3s1.assign(nn, 0.0);
+    qt.sd.assign(nn, 0.0);
+    qt.ds.assign(nn, 0.0);
+    qt.d3d1.assign(nn, 0.0);
+    for (int a = 0; a < np; ++a)
+      for (int b = 0; b < np; ++b) {
+        const double pp = qt.p[a], p = qt.p[b];
+        const double base = std::exp(-0.22 * (pp * pp + p * p));
+        qt.s3s1[(size_t)a * np + b] = -2.1 * base * (1.0 + 0.15 * pp * p);
+        qt.sd[(size_t)a * np + b] =
+            -0.85 * base * (1.0 - 0.12 * pp * p + 0.05 * pp * pp);
+        qt.d3d1[(size_t)a * np + b] =
+            -1.35 * base * (1.0 + 0.18 * pp * p - 0.08 * pp * pp * p * p);
+      }
+    for (int a = 0; a < np; ++a)
+      for (int b = 0; b < np; ++b)
+        qt.ds[(size_t)a * np + b] = qt.sd[(size_t)b * np + a];
+    const std::vector<double> w0 = {0.60, 1.25};
+    const std::vector<double> w2 = {0.50, 1.10};
+    const int n0 = (int)w0.size(), n2 = (int)w2.size();
+    Basis b0;
+    b0.particles = 2;
+    b0.dim = 1;
+    b0.shapes = n0;
+    b0.widths = w0;
+    b0.directions.assign(n0, 0.0);
+    Basis b2;
+    b2.particles = 2;
+    b2.dim = 1;
+    b2.shapes = n2;
+    b2.widths = w2;
+    b2.directions.assign(n2, 1.0);
+    const SpinIsospinSpace sp0 = spinIsospinSpace(2, 2, 0, 2, 0);
+    const std::vector<ExplicitPairTerm> s3terms = {
+        {&qt.s3s1, 0, 1, 0, 1.0, &qt}};
+    const std::vector<double> vs0 =
+        momentumExplicitPairOperator(2, b0, sp0, qt, s3terms);
+    // L=2 J=1 transform.
+    const auto transforms = l2CoupledTransforms(2, 2, 2);
+    const L2CoupledTransform *j1 = nullptr;
+    for (const auto &t : transforms)
+      if (t.twoJ == 2)
+        j1 = &t;
+    CHECK(j1 != nullptr);
+    const int nCh = (int)j1->channels.size();
+    std::vector<int> nz;
+    for (int ch = 0; ch < nCh; ++ch)
+      if (std::abs(j1->re[(size_t)ch]) + std::abs(j1->im[(size_t)ch]) > 1e-14)
+        nz.push_back(ch);
+    std::vector<double> h2((size_t)n2 * n2, 0.0);
+    std::vector<std::complex<double>> h02((size_t)n0 * n2,
+                                          std::complex<double>(0.0, 0.0));
+    const std::vector<ExplicitTensorTerm> tterms = {
+        {&qt.sd, 0, 2, 1, 1, 0, 1.0, &qt}, {&qt.ds, 2, 0, 1, 1, 0, 1.0, &qt}};
+    const ExplicitTensorKernel tk =
+        buildExplicitTensorKernel(2, b0, b2, qt, tterms);
+    for (int ib = 0; ib < (int)nz.size(); ++ib)
+      for (int ik = 0; ik < (int)nz.size(); ++ik) {
+        const int chb = nz[(size_t)ib], chk = nz[(size_t)ik];
+        const int cb = j1->channels[(size_t)chb].c;
+        const int ck = j1->channels[(size_t)chk].c;
+        const int mspb = j1->channels[(size_t)chb].twoMSp;
+        const int mspk = j1->channels[(size_t)chk].twoMSp;
+        const SpinIsospinSpace spB = spinIsospinSpace(2, 2, 0, mspb, 0);
+        const SpinIsospinSpace spK = spinIsospinSpace(2, 2, 0, mspk, 0);
+        const auto op = momentumExplicitQuadraticD3D1Primitive(
+            2, b2, spB, cb, b2, spK, ck, qt, {{&qt.d3d1, 2, 1, 0, 1.0, &qt}});
+        const std::complex<double> ub(j1->re[(size_t)chb], j1->im[(size_t)chb]);
+        const std::complex<double> uk(j1->re[(size_t)chk], j1->im[(size_t)chk]);
+        const std::complex<double> fac = std::conj(ub) * uk;
+        for (int z = 0; z < n2 * n2; ++z)
+          h2[(size_t)z] += (fac * op[(size_t)z]).real();
+      }
+    for (int ib = 0; ib < (int)nz.size(); ++ib) {
+      const int ch = nz[(size_t)ib];
+      const int c = j1->channels[(size_t)ch].c;
+      const int msp = j1->channels[(size_t)ch].twoMSp;
+      const SpinIsospinSpace spK = spinIsospinSpace(2, 2, 0, msp, 0);
+      const std::vector<double> stored =
+          explicitTensorPrimitive(tk, b0, sp0, b2, spK, c);
+      // Convert the stored phased real L=2 component basis back to the
+      // unphased real-harmonic basis (components 2 and 4 carry i).
+      const std::complex<double> phase = l2ComponentPhase(c);
+      const std::complex<double> ub(j1->re[(size_t)ch], j1->im[(size_t)ch]);
+      const std::complex<double> fac = std::conj(phase) * ub;
+      for (int i = 0; i < n0; ++i)
+        for (int j = 0; j < n2; ++j)
+          h02[(size_t)i * n2 + j] += fac * stored[(size_t)i * n2 + j];
+    }
+    // Direct coupled-channel radial operators in order [l=0 shapes, l=2].
+    std::vector<PairOrbitalState> states;
+    for (double w : w0)
+      states.push_back({w, 0});
+    for (double w : w2)
+      states.push_back({w, 2});
+    const PhysConst pc;
+    const PairOrbitalOperators direct =
+        pairOrbitalOperators(states, qt, 2, 2, 0, pc);
+    const int n = n0 + n2;
+    // The quadratic primitive carries a - sign relative to the radial
+    // state on the L=2 block, so the cross L=0<->L=2 blocks have the
+    // opposite sign to the radial basis while the L=2 diagonal is
+    // unchanged (S H S with S=+1 on L=0 and S=-1 on L=2).
+    std::vector<double> sign((size_t)n, 1.0);
+    for (int i = n0; i < n; ++i)
+      sign[(size_t)i] = -1.0;
+    std::vector<double> potAss((size_t)n * n, 0.0);
+    for (int i = 0; i < n0; ++i)
+      for (int j = 0; j < n0; ++j)
+        potAss[(size_t)i * n + j] = vs0[(size_t)i * n0 + j];
+    for (int i = 0; i < n2; ++i)
+      for (int j = 0; j < n2; ++j)
+        potAss[(size_t)(n0 + i) * n + (n0 + j)] = h2[(size_t)i * n2 + j];
+    for (int i = 0; i < n0; ++i)
+      for (int j = 0; j < n2; ++j) {
+        const double v = h02[(size_t)i * n2 + j].real();
+        potAss[(size_t)i * n + (n0 + j)] = v;
+        potAss[(size_t)(n0 + j) * n + i] = v;
+      }
+    double errPot = 0.0, scale = 0.0;
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j < n; ++j) {
+        const double want = sign[(size_t)i] * sign[(size_t)j] *
+                            direct.potential[(size_t)i * n + j];
+        scale = std::max(scale, std::fabs(want));
+        errPot = std::max(errPot, std::fabs(potAss[(size_t)i * n + j] - want));
+      }
+    // W1 test piece: 35% of the S-D tensor blocks only (no diagonal).
+    NNTable w1 = qt;
+    w1.s3s1.assign(nn, 0.0);
+    w1.d3d1.assign(nn, 0.0);
+    for (size_t z = 0; z < nn; ++z) {
+      w1.sd[z] *= 0.35;
+      w1.ds[z] *= 0.35;
+    }
+    const PairOrbitalOperators directW1 =
+        pairOrbitalOperators(states, w1, 2, 2, 0, pc);
+    const std::vector<ExplicitTensorTerm> w1terms = {
+        {&w1.sd, 0, 2, 1, 1, 0, 1.0, &w1}, {&w1.ds, 2, 0, 1, 1, 0, 1.0, &w1}};
+    const ExplicitTensorKernel tk1 =
+        buildExplicitTensorKernel(2, b0, b2, w1, w1terms);
+    std::vector<std::complex<double>> h02w((size_t)n0 * n2,
+                                           std::complex<double>(0.0, 0.0));
+    for (int ib = 0; ib < (int)nz.size(); ++ib) {
+      const int ch = nz[(size_t)ib];
+      const int c = j1->channels[(size_t)ch].c;
+      const int msp = j1->channels[(size_t)ch].twoMSp;
+      const SpinIsospinSpace spK = spinIsospinSpace(2, 2, 0, msp, 0);
+      const std::vector<double> stored =
+          explicitTensorPrimitive(tk1, b0, sp0, b2, spK, c);
+      const std::complex<double> phase = l2ComponentPhase(c);
+      const std::complex<double> ub(j1->re[(size_t)ch], j1->im[(size_t)ch]);
+      const std::complex<double> fac = std::conj(phase) * ub;
+      for (int i = 0; i < n0; ++i)
+        for (int j = 0; j < n2; ++j)
+          h02w[(size_t)i * n2 + j] += fac * stored[(size_t)i * n2 + j];
+    }
+    std::vector<double> w1Ass((size_t)n * n, 0.0);
+    for (int i = 0; i < n0; ++i)
+      for (int j = 0; j < n2; ++j) {
+        const double v = h02w[(size_t)i * n2 + j].real();
+        w1Ass[(size_t)i * n + (n0 + j)] = v;
+        w1Ass[(size_t)(n0 + j) * n + i] = v;
+      }
+    double errW1 = 0.0;
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j < n; ++j) {
+        const double want = sign[(size_t)i] * sign[(size_t)j] *
+                            directW1.potential[(size_t)i * n + j];
+        scale = std::max(scale, std::fabs(want));
+        errW1 = std::max(errW1, std::fabs(w1Ass[(size_t)i * n + j] - want));
+      }
+    const double trap = 20.0;
+    const double cTrap = trap * trap / (2.0 * pc.K());
+    std::vector<double> h0Rad((size_t)n * n), h0Ass((size_t)n * n);
+    for (size_t z = 0; z < h0Rad.size(); ++z) {
+      const double base = direct.kinetic[z] + cTrap * direct.rho[z];
+      h0Rad[z] = base + direct.potential[z];
+      h0Ass[z] = base + potAss[z];
+    }
+    const double tol = 1e-10;
+    const CanonicalResult canRad =
+        canonicalize(direct.norm, {h0Rad, directW1.potential}, tol, 0.0);
+    const CanonicalResult canAss =
+        canonicalize(direct.norm, {h0Ass, w1Ass}, tol, 0.0);
+    const int rank = canRad.map.rank;
+    CHECK(rank == canAss.map.rank);
+    const RetainedEigenSystem eigRad =
+        retainedEigenSystem(canRad.operators[0], rank);
+    const RetainedEigenSystem eigAss =
+        retainedEigenSystem(canAss.operators[0], rank);
+    double eigDiff = 0.0;
+    for (int k = 0; k < rank; ++k)
+      eigDiff = std::max(eigDiff, std::fabs(eigRad.values[(size_t)k] -
+                                            eigAss.values[(size_t)k]));
+    auto solvePT = [&](const CanonicalResult &can) {
+      const RetainedEigenSystem eig =
+          retainedEigenSystem(can.operators[0], rank);
+      std::vector<double> src = matVec(can.operators[1], rank, eig.vectors[0]);
+      std::vector<PerturbationSource> sources = {{"W1", src}};
+      std::vector<double> resp((size_t)rank * (size_t)(rank - 1), 0.0);
+      for (int k = 1; k < rank; ++k)
+        for (int i = 0; i < rank; ++i)
+          resp[(size_t)i * (rank - 1) + (size_t)(k - 1)] =
+              eig.vectors[(size_t)k][(size_t)i];
+      return perturbSecondOrder(can.operators[0], rank, eig.vectors[0], sources,
+                                resp, rank - 1, std::nullopt);
+    };
+    const PerturbationResult ptRad = solvePT(canRad);
+    const PerturbationResult ptAss = solvePT(canAss);
+    const double ptDiff = std::max({std::fabs(ptRad.e0 - ptAss.e0),
+                                    std::fabs(ptRad.e1 - ptAss.e1),
+                                    std::fabs(ptRad.e2Iter - ptAss.e2Iter)});
+    std::printf("  R61a A=2 coupled H0/PT: pot rel %.2e, W1 rel %.2e, "
+                "eig %.2e, PT %.2e (E0 %.6g, E1 %.6g, E2 %.6g)\n",
+                errPot / std::max(scale, 1e-30), errW1 / std::max(scale, 1e-30),
+                eigDiff, ptDiff, ptAss.e0, ptAss.e1, ptAss.e2Iter);
+    CHECK(errPot < 1e-10 * std::max(scale, 1e-30));
+    CHECK(errW1 < 1e-10 * std::max(scale, 1e-30));
+    CHECK(eigDiff < 1e-10 * std::max(1.0, std::fabs(eigRad.values[0])));
+    CHECK(ptDiff < 1e-9 * std::max(1.0, std::fabs(ptAss.e0)));
   }
 
   // 5. First benchmark on the explicit A=3,4 sectors: trapped-kinetic H0

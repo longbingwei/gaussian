@@ -1012,6 +1012,288 @@ int main() {
       }
     }
 
+    // P6d-3 (R62): schema v5 L=2 fixture, Stage B reference/response SVM
+    // and production table-driven CLI rows.
+    {
+      const fs::path nnDir =
+          fs::path(GAUSSCODE_SOURCE_DIR) / "cpp/tests/fixtures/nn";
+      auto recDouble = [](const std::string &line, const std::string &key) {
+        const std::string needle = " " + key + "=";
+        const size_t pos = line.find(needle);
+        if (pos == std::string::npos)
+          return std::nan("");
+        return std::stod(line.substr(pos + needle.size()));
+      };
+      auto invFile = [&](const fs::path &path, const std::string &lo,
+                         const std::string &nlo, const std::string &n2lo) {
+        std::ostringstream out;
+        out << "gausscode operator inventory v1\n"
+            << "prescription = table-driven\n"
+            << "pieces = incremental\n"
+            << "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+               "regulator=gaussian source=fdv2 table="
+            << lo << "\n";
+        if (!nlo.empty())
+          out << "term label=nn-nlo kind=NNTablePotential order=1 strength=1 "
+                 "regulator=gaussian source=fdv2 table="
+              << nlo << "\n";
+        if (!n2lo.empty())
+          out << "term label=nn-n2lo kind=NNTablePotential order=2 strength=1 "
+                 "regulator=gaussian source=fdv2 table="
+              << n2lo << "\n";
+        writeFile(path, out.str());
+      };
+      // --- Triton mmwly_600: v5 import -> Stage B reference SVM -> PT+SVM.
+      {
+        const fs::path l0w = dir / "r62_t_l0w.txt";
+        const fs::path l0d = dir / "r62_t_l0d.txt";
+        const fs::path l2w = dir / "r62_t_l2w.txt";
+        const fs::path l2d = dir / "r62_t_l2d.txt";
+        writeFile(l0w, "1.1 0.4 0.4 0.9\n0.7 -0.25 -0.25 1.3\n");
+        writeFile(l0d, "1.0 0.0\n0.6 0.8\n");
+        writeFile(l2w, "0.9 0.2 0.2 1.0\n0.6 -0.1 -0.1 1.2\n");
+        writeFile(l2d, "1.0 0.0\n0.0 1.0\n");
+        const fs::path tV5 = dir / "r62_t_v5.txt";
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" basis import triton --kind spin-local --out \"" +
+                           tV5.string() + "\" --widths \"" + l0w.string() +
+                           "\" --directions \"" + l0d.string() +
+                           "\" --sector 0,1,1,1,1 --l2-widths \"" +
+                           l2w.string() + "\" --l2-directions \"" +
+                           l2d.string() + "\" > /dev/null 2>&1")
+                              .c_str()) == 0);
+        const Fixture tv5 = readFixture(tV5.string());
+        CHECK(tv5.hasL2Basis && tv5.l2Basis.shapes == 2 &&
+              tv5.basisHash == fixtureBasisHash(tv5.basis, &tv5.l2Basis));
+        const fs::path invM = dir / "r62_mmwly.inv";
+        invFile(invM, (nnDir / "mmwly_600_lo.txt").string(),
+                (nnDir / "mmwly_600_nlo.txt").string(),
+                (nnDir / "mmwly_600_n2lo.txt").string());
+        const fs::path svmOut = dir / "r62_t_svm.txt";
+        const fs::path svmRec = dir / "r62_t_svm.rec";
+        CHECK(std::system(
+                  (std::string("\"") + GAUSSCODE_BINARY +
+                   "\" svm triton --basis \"" + tV5.string() +
+                   "\" --inventory \"" + invM.string() + "\" --out \"" +
+                   svmOut.string() + "\" --shapes 3 --batch 1 --record \"" +
+                   svmRec.string() + "\" --iterate-tensor > /dev/null 2>&1")
+                      .c_str()) == 0);
+        const Fixture tsvm = readFixture(svmOut.string());
+        CHECK(tsvm.hasL2Basis && tsvm.basis.shapes == 3 &&
+              tsvm.l2Basis.shapes == 3);
+        const std::string sline = readFirstLine(svmRec);
+        CHECK(sline.find(" h0=table lo_table_sha256=") != std::string::npos);
+        CHECK(sline.find(" l2_shapes=3 ") != std::string::npos);
+        CHECK(sline.find(" l2_rank=") != std::string::npos);
+        CHECK(sline.find(" tensor_mode=iterated ") != std::string::npos);
+        CHECK(sline.find(" reference_blocks=5 ") != std::string::npos);
+        const double svmE0 = recDouble(sline, "initial_energy");
+        const double svmE1 = recDouble(sline, "final_energy");
+        CHECK(svmE1 < svmE0 && recDouble(sline, "d_wave_probability") > 0.0);
+        const fs::path ptCsv = dir / "r62_t_pt.csv";
+        const fs::path ptRec = dir / "r62_t_pt.rec";
+        const fs::path ptRep = dir / "r62_t_pt.rep";
+        const int rcT =
+            runCli("triton --basis \"" + svmOut.string() + "\" --inventory \"" +
+                       invM.string() +
+                       "\" --iterate-tensor --response-svm --record \"" +
+                       ptRec.string() + "\" --pt-report \"" + ptRep.string() +
+                       "\" " + quiet,
+                   ptCsv);
+        CHECK(rcT == 0);
+        const auto trows = readCsv(ptCsv);
+        CHECK(trows.size() == 2 && trows[1].size() == 41);
+        if (trows.size() == 2 && trows[1].size() == 41) {
+          const auto &r = trows[1];
+          CHECK(r[33] == "iterated");
+          CHECK(std::stod(r[32]) > 0.0);
+          CHECK(r[40] == "5");
+          CHECK(std::stoi(r[21]) == 0);
+          CHECK(r[25] == "converged" && std::stoi(r[26]) > 0);
+          CHECK(std::isfinite(std::stod(r[8])) &&
+                std::isfinite(std::stod(r[12])));
+        }
+        const std::string trec = readFirstLine(ptRec);
+        CHECK(trec.find(" tensor_mode=iterated ") != std::string::npos);
+        CHECK(trec.find(" l2_shapes=3 ") != std::string::npos);
+        CHECK(trec.find(" l2_reference_blocks=4 ") != std::string::npos);
+        CHECK(trec.find(" reference_blocks=5 ") != std::string::npos);
+        CHECK(trec.find(" d_wave_probability=") != std::string::npos);
+        {
+          std::ifstream in(ptRep);
+          std::ostringstream text;
+          text << in.rdbuf();
+          const std::string rep = text.str();
+          CHECK(rep.find("tensor_mode=iterated d_wave_probability=") !=
+                std::string::npos);
+          CHECK(rep.find("e2_iter_split") != std::string::npos);
+          CHECK(rep.find("diagnostics: reference_residual=") !=
+                std::string::npos);
+        }
+        // Grid sensitivity on the larger 48-node pionlessG_600 LO mesh.
+        const fs::path inv24 = dir / "r62_pg24.inv";
+        const fs::path inv48 = dir / "r62_pg48.inv";
+        invFile(inv24, (nnDir / "pionlessG_600_lo.txt").string(), "", "");
+        invFile(inv48, (nnDir / "pionlessG_600_lo48.txt").string(), "", "");
+        const fs::path gCsv24 = dir / "r62_grid24.csv";
+        const fs::path gCsv48 = dir / "r62_grid48.csv";
+        CHECK(runCli("triton --basis \"" + tV5.string() + "\" --inventory \"" +
+                         inv24.string() + "\" --iterate-tensor " + quiet,
+                     gCsv24) == 0);
+        CHECK(runCli("triton --basis \"" + tV5.string() + "\" --inventory \"" +
+                         inv48.string() + "\" --iterate-tensor " + quiet,
+                     gCsv48) == 0);
+        const auto g24 = readCsv(gCsv24);
+        const auto g48 = readCsv(gCsv48);
+        CHECK(g24.size() == 2 && g48.size() == 2 && g24[1].size() == 41 &&
+              g48[1].size() == 41);
+        if (g24.size() == 2 && g48.size() == 2 && g24[1].size() == 41 &&
+            g48[1].size() == 41) {
+          const double e24 = std::stod(g24[1][8]);
+          const double e48 = std::stod(g48[1][8]);
+          CHECK(std::isfinite(e24) && std::isfinite(e48));
+          CHECK(std::fabs(e48 - e24) < 0.1);
+          CHECK(g24[1][33] == "iterated" && g48[1][33] == "iterated");
+          CHECK(g24[1][32] == "0.0" && g48[1][32] == "0.0");
+          std::printf("  R62 Stage B production triton: SVM E %.9f -> %.9f; "
+                      "PT E0 %.6f dw %s; grid E0(24) %.6f vs E0(48) %.6f "
+                      "(diff %.3e MeV)\n",
+                      svmE0, svmE1, std::stod(trows[1][8]),
+                      trows[1][32].c_str(), e24, e48, e48 - e24);
+        }
+      }
+      // --- Alpha pionlessG_600: v5 import -> Stage B reference SVM -> PT.
+      {
+        const fs::path l0w = dir / "r62_a_l0w.txt";
+        const fs::path l0d = dir / "r62_a_l0d.txt";
+        const fs::path l2w = dir / "r62_a_l2w.txt";
+        const fs::path l2d = dir / "r62_a_l2d.txt";
+        writeFile(l0w, "0.9 0.25 0.1 0.25 1.1 0.15 0.1 0.15 0.8\n"
+                       "0.6 -0.15 0.05 -0.15 1.3 0.1 0.05 0.1 1.0\n");
+        writeFile(l0d, "1 0 0\n0 1 0\n");
+        writeFile(l2w, "0.85 0.15 0.05 0.15 1.0 0.1 0.05 0.1 0.9\n"
+                       "0.55 -0.1 0.03 -0.1 1.2 0.08 0.03 0.08 1.1\n");
+        writeFile(l2d, "1 0 0\n0 0 1\n");
+        const fs::path aV5 = dir / "r62_a_v5.txt";
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" basis import alpha --kind spin-local --out \"" +
+                           aV5.string() + "\" --widths \"" + l0w.string() +
+                           "\" --directions \"" + l0d.string() +
+                           "\" --sector 0,0,0,0,1 --l2-widths \"" +
+                           l2w.string() + "\" --l2-directions \"" +
+                           l2d.string() + "\" > /dev/null 2>&1")
+                              .c_str()) == 0);
+        const fs::path invP = dir / "r62_pionless.inv";
+        invFile(invP, (nnDir / "pionlessG_600_lo.txt").string(),
+                (nnDir / "pionlessG_600_nlo.txt").string(),
+                (nnDir / "pionlessG_600_n2lo.txt").string());
+        const fs::path svmOut = dir / "r62_a_svm.txt";
+        const fs::path svmRec = dir / "r62_a_svm.rec";
+        CHECK(std::system(
+                  (std::string("\"") + GAUSSCODE_BINARY +
+                   "\" svm alpha --basis \"" + aV5.string() +
+                   "\" --inventory \"" + invP.string() + "\" --out \"" +
+                   svmOut.string() + "\" --shapes 3 --batch 1 --record \"" +
+                   svmRec.string() + "\" --iterate-tensor > /dev/null 2>&1")
+                      .c_str()) == 0);
+        const Fixture asvm = readFixture(svmOut.string());
+        CHECK(asvm.hasL2Basis && asvm.basis.shapes == 3 &&
+              asvm.l2Basis.shapes == 3);
+        const std::string asline = readFirstLine(svmRec);
+        CHECK(asline.find(" l2_shapes=3 ") != std::string::npos);
+        CHECK(asline.find(" tensor_mode=iterated ") != std::string::npos);
+        CHECK(asline.find(" reference_blocks=6 ") != std::string::npos);
+        CHECK(asline.find(" d_wave_probability=0.0 ") != std::string::npos);
+        const fs::path ptCsv = dir / "r62_a_pt.csv";
+        const fs::path ptRec = dir / "r62_a_pt.rec";
+        const int rcA =
+            runCli("alpha --basis \"" + svmOut.string() + "\" --inventory \"" +
+                       invP.string() +
+                       "\" --iterate-tensor --response-svm --record \"" +
+                       ptRec.string() + "\" " + quiet,
+                   ptCsv);
+        CHECK(rcA == 0);
+        const auto arows = readCsv(ptCsv);
+        CHECK(arows.size() == 2 && arows[1].size() == 41);
+        if (arows.size() == 2 && arows[1].size() == 41) {
+          const auto &r = arows[1];
+          CHECK(r[33] == "iterated" && r[32] == "0.0" && r[40] == "6");
+          CHECK(std::stoi(r[21]) == 0);
+          CHECK(r[25] == "converged" && std::stoi(r[26]) > 0);
+          CHECK(std::isfinite(std::stod(r[8])) &&
+                std::isfinite(std::stod(r[12])));
+          std::printf("  R62 Stage B production alpha pionlessG: E0 %.6f "
+                      "E1 %.6f E2 %.6f (svm %d kets, l2 %d shapes)\n",
+                      std::stod(r[8]), std::stod(r[9]), std::stod(r[12]),
+                      std::stoi(r[26]), asvm.l2Basis.shapes);
+        }
+        const std::string arec = readFirstLine(ptRec);
+        CHECK(arec.find(" l2_shapes=3 ") != std::string::npos);
+        CHECK(arec.find(" l2_reference_blocks=5 ") != std::string::npos);
+        // Triton pionlessG_600 response-SVM row on the same triton v5 fixture.
+        const fs::path tVCsv = dir / "r62_t_pg.csv";
+        CHECK(runCli("triton --basis \"" + (dir / "r62_t_v5.txt").string() +
+                         "\" --inventory \"" + invP.string() +
+                         "\" --iterate-tensor --response-svm " + quiet,
+                     tVCsv) == 0);
+        const auto tvr = readCsv(tVCsv);
+        CHECK(tvr.size() == 2 && tvr[1].size() == 41);
+        if (tvr.size() == 2 && tvr[1].size() == 41) {
+          CHECK(tvr[1][33] == "iterated" && tvr[1][40] == "5");
+          CHECK(std::stoi(tvr[1][21]) == 0);
+          CHECK(tvr[1][25] == "converged" && std::stoi(tvr[1][26]) > 0);
+          std::printf("  R62 Stage B production triton pionlessG: E0 %.6f "
+                      "E1 %.6f E2 %.6f\n",
+                      std::stod(tvr[1][8]), std::stod(tvr[1][9]),
+                      std::stod(tvr[1][12]));
+        }
+        // Alpha mmwly_600 D3D1 production row (larger 48-node/heavy gate):
+        // one-shape v5 fixture to bound the D3D1 kernel cost.
+        if (large) {
+          const fs::path a1w = dir / "r62_a1_w.txt";
+          const fs::path a1d = dir / "r62_a1_d.txt";
+          const fs::path a2w = dir / "r62_a1_l2w.txt";
+          const fs::path a2d = dir / "r62_a1_l2d.txt";
+          writeFile(a1w, "0.9 0.25 0.1 0.25 1.1 0.15 0.1 0.15 0.8\n");
+          writeFile(a1d, "1 0 0\n");
+          writeFile(a2w, "0.85 0.15 0.05 0.15 1.0 0.1 0.05 0.1 0.9\n");
+          writeFile(a2d, "1 0 0\n");
+          const fs::path a1V5 = dir / "r62_a1_v5.txt";
+          CHECK(
+              std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" basis import alpha --kind spin-local --out \"" +
+                           a1V5.string() + "\" --widths \"" + a1w.string() +
+                           "\" --directions \"" + a1d.string() +
+                           "\" --sector 0,0,0,0,1 --l2-widths \"" +
+                           a2w.string() + "\" --l2-directions \"" +
+                           a2d.string() + "\" > /dev/null 2>&1")
+                              .c_str()) == 0);
+          const fs::path a1Csv = dir / "r62_a1_mmwly.csv";
+          const fs::path a1Rec = dir / "r62_a1_mmwly.rec";
+          const fs::path invMA = dir / "r62_mmwly.inv";
+          const int rcAm =
+              runCli("alpha --basis \"" + a1V5.string() + "\" --inventory \"" +
+                         invMA.string() +
+                         "\" --iterate-tensor --response-svm --record \"" +
+                         a1Rec.string() + "\" " + quiet,
+                     a1Csv);
+          CHECK(rcAm == 0);
+          const auto amrows = readCsv(a1Csv);
+          CHECK(amrows.size() == 2 && amrows[1].size() == 41);
+          if (amrows.size() == 2 && amrows[1].size() == 41) {
+            CHECK(amrows[1][33] == "iterated" && amrows[1][40] == "6");
+            CHECK(std::stoi(amrows[1][21]) == 0);
+            CHECK(std::stod(amrows[1][32]) > 0.0);
+            CHECK(amrows[1][25] == "converged" && std::stoi(amrows[1][26]) > 0);
+            std::printf("  R62 Stage B production alpha mmwly: E0 %.6f "
+                        "E1 %.6f E2 %.6f dw %.3e\n",
+                        std::stod(amrows[1][8]), std::stod(amrows[1][9]),
+                        std::stod(amrows[1][12]), std::stod(amrows[1][32]));
+          }
+        }
+      }
+    }
+
     fs::remove_all(dir);
   }
 

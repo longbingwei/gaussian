@@ -29,6 +29,7 @@
 #include "gausscode/Perturbation.h"
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/ResponseSvm.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/TablePotential.h"
@@ -44,6 +45,16 @@ double dotv(const std::vector<double> &a, const std::vector<double> &b) {
   double s = 0.0;
   for (size_t i = 0; i < a.size(); ++i)
     s += a[i] * b[i];
+  return s;
+}
+
+double quadFormLocal(const std::vector<double> &m, int n,
+                     const std::vector<double> &a,
+                     const std::vector<double> &b) {
+  double s = 0.0;
+  for (int i = 0; i < n; ++i)
+    for (int j = 0; j < n; ++j)
+      s += a[(size_t)i] * m[(size_t)i * n + j] * b[(size_t)j];
   return s;
 }
 
@@ -1075,6 +1086,344 @@ int main() {
                   "48-node): explicit %.6f vs spin-local %.6f vs fdv2 "
                   "%.6f MeV (diff %.1f keV)\n",
                   e169.values[0], eSpin, eFdv2, 1e3 * (e169.values[0] - eFdv2));
+    }
+  }
+
+  // T5: P6d-3 (R61b): Stage B iterated-tensor coupled reference driver.
+  {
+    const RadialGrid tgrid = glTailGrid(6, 2, 6.0);
+    const EftRegulator treg{600.0, 2, pc.hbarC};
+    auto withProvenance = [&](NNTable t, int order) {
+      t.order = order;
+      t.preset = "manuf_table";
+      t.regulator = "gaussian";
+      t.gaussianPower = 2;
+      t.nz = 16;
+      t.lambdaRegMev = 600.0;
+      t.channels = "";
+      t.hbarC = pc.hbarC;
+      t.massN = pc.massN;
+      return t;
+    };
+    NNTable loZero = separableTable(tgrid, -8.0, 1.5);
+    for (double &v : loZero.s3s1)
+      v *= 0.8;
+    loZero = withProvenance(loZero, 0);
+    const NNTable nloBase = withProvenance(
+        eftContactTable(tgrid, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3},
+                        treg),
+        1);
+    const NNTable n2loBase = withProvenance(
+        eftContactTable(tgrid, EftContactCoefficients{-0.2, -0.1, 0.0, 0.15},
+                        treg),
+        2);
+    const NNTable local = localGaussianTable(tgrid, -1.0, 1.5, 2);
+    auto makeSet = [&](const NNTable &lo, const NNTable &nlo,
+                       const NNTable &n2lo) {
+      return makeTablePotentialSet(
+          TablePieces::Incremental, std::make_shared<NNTable>(lo),
+          std::make_shared<NNTable>(nlo), std::make_shared<NNTable>(n2lo));
+    };
+    const TablePotentialSet zeroSet = makeSet(loZero, nloBase, n2loBase);
+    const double R = 2.06472;
+    const Interaction f0 =
+        makeInteraction("spin-local", R, 0.0, 0.0, true, true, true);
+    CHECK(estimatePerturbativeMemory(3, tri0, tri2, f0, 1, 1, true).total() >
+          estimatePerturbativeMemory(3, tri0, tri2, f0, 1, 1, false).total());
+    auto makeSpec = [&](int A, const Basis &b0, const Basis &b2, int twoS,
+                        int twoT, const TablePotentialSet &set) {
+      PerturbativeSectorSpec sp;
+      sp.particles = A;
+      sp.basis0 = b0;
+      sp.basis2 = b2;
+      sp.force = f0;
+      sp.tables = std::make_shared<TablePotentialSet>(set);
+      sp.twoS = twoS;
+      sp.twoT = twoT;
+      sp.overlapTolerance = tol;
+      sp.physConst = pc;
+      sp.ptOptions.overlapTolerance = tol;
+      return sp;
+    };
+
+    // T5a: zero-tensor reduction of Stage B to Stage A (E0/E1/E2, radii,
+    // d-wave weight 0, referenceBlocks = 1 + number of J' L=2 sectors).
+    {
+      for (int row = 0; row < 2; ++row) {
+        const int A = row == 0 ? 3 : 4;
+        const Basis &b0 = row == 0 ? tri0 : alp0;
+        const Basis &b2 = row == 0 ? tri2 : alp2;
+        const int twoS = row == 0 ? 1 : 0;
+        const int twoT = row == 0 ? 1 : 0;
+        PerturbativeSectorSpec sa = makeSpec(A, b0, b2, twoS, twoT, zeroSet);
+        PerturbativeSystem sysA = buildPerturbativeSystem(sa);
+        PerturbativeLevel lvA = solvePerturbativeSystem(sysA);
+        PerturbativeSectorSpec sb = sa;
+        sb.iterateTensor = true;
+        PerturbativeSystem sysB = buildPerturbativeSystem(sb);
+        PerturbativeLevel lvB = solvePerturbativeSystem(sysB);
+        const int wantBlocks = A == 3 ? 5 : 6;
+        CHECK(sysB.tensorMode == "iterated");
+        CHECK(sysB.referenceBlocks == wantBlocks &&
+              lvB.referenceBlocks == wantBlocks);
+        CHECK(sysB.w2DeferredTerms == 0 && lvB.w2DeferredTerms == 0);
+        CHECK(sysB.dWaveProbability == 0.0 && lvB.dWaveProbability == 0.0);
+        CHECK_CLOSE(lvB.e0, lvA.e0, 1e-9 * std::max(1.0, std::fabs(lvA.e0)));
+        CHECK_CLOSE(lvB.e1, lvA.e1, 1e-9 * std::max(1.0, std::fabs(lvA.e1)));
+        CHECK_CLOSE(lvB.e2, lvA.e2, 1e-9 * std::max(1.0, std::fabs(lvA.e2)));
+        CHECK_CLOSE(lvB.matterRadius.r, lvA.matterRadius.r,
+                    1e-9 * std::max(1.0, lvA.matterRadius.r));
+        CHECK_CLOSE(lvB.matterRadius.delta, lvA.matterRadius.delta,
+                    1e-8 * std::max(1.0, std::fabs(lvA.matterRadius.delta)));
+        if (A == 3) {
+          CHECK(lvB.pointProtonRadius && lvA.pointProtonRadius);
+          CHECK_CLOSE(lvB.pointProtonRadius->r, lvA.pointProtonRadius->r,
+                      1e-9 * lvA.pointProtonRadius->r);
+          CHECK_CLOSE(
+              lvB.pointProtonRadius->delta, lvA.pointProtonRadius->delta,
+              1e-8 * std::max(1.0, std::fabs(lvA.pointProtonRadius->delta)));
+        }
+        std::printf("  Stage B zero-tensor A=%d: E0 %.9f E1 %.9f E2 %.9f "
+                    "(A diff %.2e/%.2e/%.2e), blocks %d\n",
+                    A, lvB.e0, lvB.e1, lvB.e2, std::fabs(lvB.e0 - lvA.e0),
+                    std::fabs(lvB.e1 - lvA.e1), std::fabs(lvB.e2 - lvA.e2),
+                    sysB.referenceBlocks);
+      }
+      // Stage B requires tables (non-table-driven rejected).
+      PerturbativeSectorSpec bad = makeSpec(3, tri0, tri2, 1, 1, zeroSet);
+      bad.iterateTensor = true;
+      bad.tables = nullptr;
+      bad.separableH0 = SeparablePairForce{-10.0, 1.5, 0.0, 0.0};
+      bool threw = false;
+      try {
+        (void)buildPerturbativeSystem(bad);
+      } catch (const std::invalid_argument &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+
+    // T5b: triton coupled reference ground state with nonzero LO tensor
+    // (SD/DS/D3D1), W1/W2 on all reference-block pairs (including D3D1),
+    // dense certificate, radii, source reciprocity, lambda scan and
+    // response-SVM convergence.
+    NNTable loTensor = loZero;
+    loTensor.sd = nloBase.sd;
+    loTensor.ds = nloBase.ds;
+    loTensor.d3d1 = local.scalar[2];
+    for (double &v : loTensor.sd)
+      v *= 5.0;
+    for (double &v : loTensor.ds)
+      v *= 5.0;
+    for (double &v : loTensor.d3d1)
+      v *= 2.0;
+    NNTable nloD3 = nloBase;
+    nloD3.d3d1 = local.scalar[2];
+    NNTable n2loD3 = n2loBase;
+    n2loD3.d3d1 = local.scalar[2];
+    for (double &v : n2loD3.d3d1)
+      v *= -0.5;
+    const TablePotentialSet tensorSetFull = makeSet(loTensor, nloD3, n2loD3);
+    const TablePotentialSet tensorSetLite =
+        makeSet(loTensor, nloBase, n2loBase);
+    const PerturbativeSectorSpec specT =
+        makeSpec(3, tri0, tri2, 1, 1, tensorSetFull);
+    {
+      PerturbativeSectorSpec sb = specT;
+      sb.iterateTensor = true;
+      PerturbativeSystem sysT = buildPerturbativeSystem(sb);
+      CHECK(sysT.tensorMode == "iterated");
+      CHECK(sysT.referenceBlocks == 5 && sysT.dWaveProbability > 1e-6);
+      CHECK(sysT.space.blockCount == 5 && sysT.w2DeferredTerms == 0);
+      const ReferenceGroup rg = buildReferenceGroup(sb);
+      CHECK(rg.particles == 3 && rg.referenceBlocks == 5);
+      CHECK(rg.space.dim == sysT.space.dim);
+      CHECK_CLOSE(rg.dWaveProbability, sysT.dWaveProbability, 1e-12);
+      CHECK_CLOSE(rg.groundEnergy,
+                  quadFormLocal(sysT.space.h0, sysT.space.dim, sysT.reference,
+                                sysT.reference),
+                  1e-12 * std::max(1.0, std::fabs(rg.groundEnergy)));
+      const RetainedEigenSystem eigT =
+          retainedEigenSystem(sysT.space.h0, sysT.space.dim);
+      const double gapT = eigT.values[1] - eigT.values[0];
+      CHECK(rg.gap > 0.0);
+      CHECK_CLOSE(rg.gap, gapT, 1e-9 * std::max(1.0, gapT));
+      const PerturbativeLevel lvT = solvePerturbativeSystem(sysT);
+      CHECK(lvT.hasW2 && lvT.w2DeferredTerms == 0);
+      CHECK(lvT.referenceResidual < 1e-8);
+      CHECK(lvT.certifiedGap > 0.0);
+      CHECK_CLOSE(lvT.certifiedGap, gapT, 1e-9 * std::max(1.0, gapT));
+      CHECK(lvT.dWaveProbability > 1e-6 && lvT.referenceBlocks == 5);
+      const std::vector<std::string> wantNames = {
+          "nn-nlo:1S0", "nn-nlo:3S1", "nn-nlo:SD", "nn-nlo:DS", "nn-nlo:D3D1"};
+      CHECK(lvT.sourceNames == wantNames);
+      const std::vector<std::string> wantW2 = {"nn-n2lo:1S0", "nn-n2lo:3S1",
+                                               "nn-n2lo:SD", "nn-n2lo:DS",
+                                               "nn-n2lo:D3D1"};
+      CHECK(lvT.w2SourceNames == wantW2);
+      double e1Sum = 0.0, splitSum = 0.0;
+      for (double v : lvT.pt.e1Split)
+        e1Sum += v;
+      for (double v : lvT.sourceSplit)
+        splitSum += v;
+      CHECK_CLOSE(e1Sum, lvT.e1, 1e-9 * std::max(1.0, std::fabs(lvT.e1)));
+      CHECK_CLOSE(splitSum, lvT.e2Iter,
+                  1e-8 * std::max(1.0, std::fabs(lvT.e2Iter)));
+      double w2Sum = 0.0, w2Max = 0.0;
+      for (double v : lvT.w2DirectSplit) {
+        w2Sum += v;
+        w2Max = std::max(w2Max, std::fabs(v));
+      }
+      CHECK(w2Max > 1e-8);
+      CHECK_CLOSE(w2Sum, lvT.e2Direct,
+                  1e-9 * std::max(1.0, std::fabs(lvT.e2Direct)));
+      const int ns = (int)lvT.sourceNames.size();
+      double splitAsym = 0.0, splitScale = 0.0;
+      for (int a = 0; a < ns; ++a)
+        for (int b = 0; b < ns; ++b) {
+          splitAsym = std::max(splitAsym,
+                               std::fabs(lvT.sourceSplit[(size_t)a * ns + b] -
+                                         lvT.sourceSplit[(size_t)b * ns + a]));
+          splitScale = std::max(splitScale,
+                                std::fabs(lvT.sourceSplit[(size_t)a * ns + b]));
+        }
+      CHECK(splitAsym < 1e-8 * std::max(1.0, splitScale));
+      // Stage B radii from all reference-block insertions.
+      double rho0 = 0.0;
+      for (int b = 0; b < sysT.space.blockCount; ++b) {
+        const int begin = sysT.space.offsets[(size_t)b];
+        const int rank = sysT.space.offsets[(size_t)b + 1] - begin;
+        std::vector<double> z((size_t)rank);
+        for (int i = 0; i < rank; ++i)
+          z[(size_t)i] = sysT.reference[(size_t)(begin + i)];
+        rho0 += quadFormLocal(sysT.rhoBlocks[(size_t)b], rank, z, z);
+      }
+      const double rMFromRho =
+          std::sqrt((R * R) * rho0 / (double)sysT.particles);
+      CHECK_CLOSE(lvT.matterRadius.r, rMFromRho, 1e-10 * rMFromRho);
+      CHECK(lvT.matterRadius.r > 0.0 && std::isfinite(lvT.matterRadius.delta));
+      CHECK(lvT.pointProtonRadius && lvT.chargeRadius);
+      // Model lambda finite differences and Taylor scan.
+      const double h = 0.01;
+      auto energyModel = [&](double lam) {
+        return lowestPerturbedEnergy(sysT.space.h0, sysT.space.dim,
+                                     sysT.reference, sysT.w1.sources,
+                                     sysT.w2Direct, lam);
+      };
+      const double e0m = energyModel(0.0);
+      const double ep = energyModel(h), em = energyModel(-h);
+      const double e1fd = (ep - em) / (2.0 * h);
+      const double e2fd = (ep + em - 2.0 * e0m) / (2.0 * h * h);
+      CHECK_CLOSE(e0m, lvT.e0, 1e-9 * std::max(1.0, std::fabs(lvT.e0)));
+      CHECK_CLOSE(e1fd, lvT.e1, 1e-4 * std::max(1.0, std::fabs(lvT.e1)));
+      CHECK_CLOSE(e2fd, lvT.e2, 1e-2 * std::max(1.0, std::fabs(lvT.e2)));
+      auto sampler = [&](Complex x) {
+        const RetainedSample rs =
+            retainedModelSample(sysT.space.h0, sysT.space.dim, sysT.reference,
+                                sysT.w1.sources, sysT.w2Direct, x);
+        return std::vector<Complex>{rs.energy};
+      };
+      TaylorScanOptions scan;
+      scan.order = 2;
+      scan.radii = {0.125, 0.0625};
+      const TaylorProjection tp = taylorScan(sampler, scan);
+      CHECK(tp.settled);
+      CHECK_CLOSE(tp.coefficients[0][0].real(), lvT.e0,
+                  1e-6 * std::max(1.0, std::fabs(lvT.e0)));
+      CHECK_CLOSE(tp.coefficients[1][0].real(), lvT.e1,
+                  1e-5 * std::max(1.0, std::fabs(lvT.e1)));
+      CHECK_CLOSE(tp.coefficients[2][0].real(), lvT.e2,
+                  1e-4 * std::max(1.0, std::fabs(lvT.e2)));
+      // Response SVM converges to the full driver E2Iter.
+      const std::vector<std::vector<double>> cands =
+          responseCandidatesFromBlocks(sysT, true);
+      CHECK(!cands.empty());
+      for (const auto &c : cands)
+        CHECK(std::fabs(dotv(c, sysT.reference)) < 1e-10);
+      ResponseSvmOptions ropt;
+      ropt.compareWithFull = true;
+      const ResponseSvmResult rsel = selectResponseSvm(sysT, ropt, &cands);
+      CHECK(rsel.status == SvmStatus::Converged && rsel.accepted > 0);
+      CHECK_CLOSE(rsel.finalE2Iter, lvT.e2Iter,
+                  1e-9 * std::max(1.0, std::fabs(lvT.e2Iter)));
+      CHECK_CLOSE(rsel.fullE2Iter, lvT.e2Iter,
+                  1e-10 * std::max(1.0, std::fabs(lvT.e2Iter)));
+      const PerturbativeLevel selLv = solvePerturbativeSystemWithResponse(
+          sysT, rsel.response, rsel.responseKets);
+      CHECK_CLOSE(selLv.e2Iter, lvT.e2Iter,
+                  1e-9 * std::max(1.0, std::fabs(lvT.e2Iter)));
+      CHECK_CLOSE(selLv.matterRadius.r, lvT.matterRadius.r, 1e-9);
+      CHECK_CLOSE(selLv.matterRadius.delta, lvT.matterRadius.delta, 1e-9);
+      // Response-shape SVM rebuilds through the Stage B driver.
+      {
+        Basis cand;
+        cand.particles = 3;
+        cand.dim = 2;
+        cand.shapes = 1;
+        cand.widths = {0.8, -0.28, -0.28, 1.45};
+        cand.directions = {0.6, 0.8};
+        ResponseShapeSvmOptions shapeOpt;
+        shapeOpt.maxShapes = 1;
+        const ResponseShapeSvmResult sres =
+            selectResponseShapes(sb, cand, shapeOpt);
+        CHECK(sres.system.tensorMode == "iterated");
+        CHECK(sres.system.referenceBlocks == 5);
+        CHECK(sres.basis2.shapes ==
+              sb.basis2.shapes + (int)sres.selected.size());
+        CHECK_CLOSE(sres.finalE2Iter,
+                    solvePerturbativeSystem(sres.system).e2Iter,
+                    1e-8 * std::max(1.0, std::fabs(sres.finalE2Iter)));
+        CHECK_CLOSE(sres.level.e2Iter, sres.ketSelection.finalE2Iter, 1e-10);
+        CHECK(sres.finalE2Iter <= sres.initialE2Iter + 1e-9);
+        std::printf("  Stage B response shapes: base %.9f -> %.9f (%zu "
+                    "selected)\n",
+                    sres.initialE2Iter, sres.finalE2Iter, sres.selected.size());
+      }
+      std::printf("  Stage B triton tensor: E0 %.9f E1 %.9f E2 %.9f "
+                  "(direct %.9f iter %.9f) dw %.3e gap %.6f | FD %.3e/%.3e "
+                  "| SVM %d/%zu E2 %.9f dr_m %+.6f\n",
+                  lvT.e0, lvT.e1, lvT.e2, lvT.e2Direct, lvT.e2Iter,
+                  lvT.dWaveProbability, lvT.certifiedGap, e1fd - lvT.e1,
+                  e2fd - lvT.e2, rsel.accepted, cands.size(), rsel.finalE2Iter,
+                  lvT.matterRadius.delta);
+    }
+
+    // T5c: alpha coupled reference ground state (J' = 0,1,2,3,4, T=0
+    // point-proton radius equals matter radius).
+    {
+      PerturbativeSectorSpec sb = makeSpec(4, alp0, alp2, 0, 0, tensorSetLite);
+      sb.iterateTensor = true;
+      const ReferenceGroup rg = buildReferenceGroup(sb);
+      const PerturbativeSystem sysA = buildPerturbativeSystem(sb);
+      const PerturbativeLevel lvA = solvePerturbativeSystem(sysA);
+      CHECK(sysA.tensorMode == "iterated" && sysA.referenceBlocks == 6);
+      CHECK(sysA.dWaveProbability > 1e-8);
+      CHECK(rg.referenceBlocks == 6 && rg.gap > 0.0);
+      const RetainedEigenSystem eigA =
+          retainedEigenSystem(sysA.space.h0, sysA.space.dim);
+      CHECK_CLOSE(rg.gap, eigA.values[1] - eigA.values[0],
+                  1e-9 * std::max(1.0, eigA.values[1] - eigA.values[0]));
+      CHECK_CLOSE(lvA.certifiedGap, rg.gap, 1e-9 * std::max(1.0, rg.gap));
+      CHECK(lvA.pointProtonRadius && lvA.chargeRadius);
+      CHECK_CLOSE(lvA.pointProtonRadius->r, lvA.matterRadius.r, 1e-12);
+      CHECK_CLOSE(lvA.pointProtonRadius->delta, lvA.matterRadius.delta, 1e-12);
+      CHECK(lvA.w2DeferredTerms == 0 && lvA.hasW2);
+      const int ns = (int)lvA.sourceNames.size();
+      double splitSum = 0.0;
+      for (double v : lvA.sourceSplit)
+        splitSum += v;
+      CHECK_CLOSE(splitSum, lvA.e2Iter,
+                  1e-8 * std::max(1.0, std::fabs(lvA.e2Iter)));
+      double w2Sum = 0.0;
+      for (double v : lvA.w2DirectSplit)
+        w2Sum += v;
+      CHECK_CLOSE(w2Sum, lvA.e2Direct,
+                  1e-9 * std::max(1.0, std::fabs(lvA.e2Direct)));
+      CHECK(ns > 0);
+      std::printf("  Stage B alpha tensor: E0 %.9f E1 %.9f E2 %.9f dw %.3e "
+                  "gap %.6f r_m %.5f dr_m %+.6f\n",
+                  lvA.e0, lvA.e1, lvA.e2, lvA.dWaveProbability,
+                  lvA.certifiedGap, lvA.matterRadius.r, lvA.matterRadius.delta);
     }
   }
 

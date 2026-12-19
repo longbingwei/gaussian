@@ -1,3 +1,174 @@
+# 2026-12-19: R62 Stage B L=2 reference SVM, fixture v5 and production CLI
+
+- `Fixture.h/.cpp`: schema v5 accepts optional `l2_shapes`, `l2_widths` and
+  `l2_directions` (nonzero global vectors, finite symmetric positive-definite
+  L=2 widths; v5 l2 keys required); absent blocks keep the legacy
+  `basis2 = widths + directions` convention. `fixtureBasisHash(basis, l2)`
+  appends the L=2 widths then directions when present (v3/v4 hash unchanged).
+  `Fixture::hasL2Basis`/`l2Basis` expose the parsed basis; invalid v4 l2
+  keys, missing L=2 directions and zero/non-SPD L=2 widths are rejected.
+- `Gausscode.cpp`: `basis import --l2-widths FILE --l2-directions FILE`
+  writes a v5 fixture (spin-local triton/alpha only; both flags required),
+  `writeFixtureFile` emits v5 with the combined `basis_hash` when an L=2
+  basis is present, and existing generated/imported fixtures stay v4.
+- `Svm.cpp`: `explicitReferenceSvm(spec, initial, generator, options)` with
+  `spec.iterateTensor` runs the Stage B coupled reference SVM. Candidate
+  shapes are appended to both the L=0 and L=2 bases (candidate directions
+  used when nonzero, otherwise deterministic geometry pair/Jacobi fallback
+  directions); each trial is evaluated with `buildReferenceGroup` and the
+  coupled ground-state / targetLevel objective. `SvmResult` adds
+  `l2Basis`, `l2Rank`, initial/final `dWaveProbability` and
+  `referenceBlocks`; `ReferenceGroup` adds the full eigenvalue spectrum
+  and matter radius. Checkpoints store optional v2 L=2 blocks and include
+  the Stage B flag in the options hash; Stage B resume restores both bases
+  and validates table changes.
+- CLI: `--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`; job keys
+  `iterate_tensor`/`stage_b`) or a v5 fixture with L=2 blocks selects
+  Stage B for table-driven `triton`/`alpha` solves and `svm --inventory`
+  (non-table-driven Stage B and `svm` Stage B without inventory rejected).
+  SVM records add `l2_shapes`, `l2_rank`, `tensor_mode=iterated`,
+  `d_wave_probability`, `reference_blocks` and write v5 output fixtures;
+  perturbative record/report add `l2_shapes`, `l2_reference_blocks` and
+  carry existing CSV fields (`tensor_mode=iterated`, `d_wave_probability`,
+  `reference_blocks`, `w2_deferred_terms=0`). `estimatePerturbativeMemory`
+  gains an `iterateTensor` option covering the coupled reference group's
+  dense operators/J' blocks and the CLI passes it.
+- Tests: `TestBasisGen` v5 import/hash/SPD/direction/schema rejections;
+  `TestSvm` R62 Stage B coupled SVM (fallback directions, monotone coupled
+  energy, fixed-basis `buildReferenceGroup` parity, checkpoint L=2 restore
+  and table-change rejection); `TestCli` R62 production workflow rows:
+  triton mmwly_600 v5 import -> Stage B reference SVM (E 6.583062 ->
+  2.495234 MeV) -> PT with response SVM (E0 2.495234, dw 0.014851,
+  5 blocks, `w2_deferred_terms=0`), pionlessG_600 triton/alpha
+  zero-tensor reduction rows (dw 0, 5/6 blocks), pionlessG_600 24/48-node
+  grid sensitivity (E0 diff 1.9e-6 MeV), and alpha mmwly_600 D3D1 row
+  under the heavy label; `TestPerturbativeLevels` T5 updated for the
+  enlarged memory estimate.
+- Docs/note: README Stage B recipe and fixture v5 notes; solver.md R62
+  section; testing.md R62 rows/timings; open-items.md O38 done, R62
+  resolved row, O40 Stage C follow-up registered; theory note equation
+  `eq:coupled-reference-h0`, appendix row, PDF rebuilt (26 pages).
+- Gates: default CTest 34/34 (111.2 s), heavy 4/4 (177.9 s), legacy
+  23/23 (51.4 s), check_examples OK (101.8 s), GCC/OpenMP-off affected
+  tests TestBasisGen, TestSvm, TestPerturbativeLevels, TestResponseSvm,
+  TestProductionBasis and TestCli pass, clang-format dry-run and
+  git diff --check clean, docs/build_note.sh label check OK.
+- Next: O40 Stage C P-wave/uncoupled-D primitives; optional R63 SU(4)
+  spatial SVM with a table.
+
+# 2026-12-19: R61b Stage B coupled reference driver
+
+- `PerturbativeSector.h/.cpp`: added `PerturbativeSectorSpec::iterateTensor`
+  (default false; requires `tables`, non-table-driven Stage B rejected),
+  `ReferenceGroup` / `buildReferenceGroup`, and the Stage B builder shared
+  with `buildPerturbativeSystem`. The coupled reference group is the L=0
+  block plus the maximal-spin (`S'=A/2`) J-coupled L=2 blocks at fixed
+  `M_J=M_S` (4 triton, 5 alpha): L2 H0 is `T + V_S^(L2) + D3D1(LO)` using
+  the R61a coupled D3D1 primitive; `W_T(LO SD/DS)` couples L=0 to the
+  `J'=J_ref` block through the stored phased `ExplicitTensor` kernel and
+  `conj(l2ComponentPhase)`. The dense `space.h0` is diagonalized once;
+  reference is the lowest nondegenerate eigenvector, response the remaining
+  eigenvectors, `dWaveProbability` the L2 weight, `referenceBlocks=1+n_J`.
+- `ExplicitMomentum.h/.cpp`: `momentumExplicitQuadraticD3D1WeightedPrimitive`
+  accepts arbitrary complex symmetric 3x3 quadratic weights. The bilinear
+  Wick polynomial is pre-contracted into 14 fixed structure polynomials
+  against the universal monomial cache (replacing the per-grid-point
+  `fillCrossD3D1Poly` loop; old component API is a wrapper and R60/R61a
+  tests remain at machine precision). Stage B uses complex spherical
+  weights `sum_c R(c,m) w_c` / `sum_c conj(R(c,m)) w_c` per spin magnetic
+  pair and CG factors per J' transform, equivalent to the direct
+  product-channel `U^dagger O U` contraction.
+- W1/W2 Stage B dense sources: added `DenseSourceTerm` and
+  `buildSources(space, state, denseTerms)` in `Perturbation.h/.cpp`. Stage B
+  groups are built as dense retained operators: l=0 pair terms on the L=0
+  and every L2 coupled block via `momentumExplicitQuadraticPairOperator`;
+  SD/DS cross L0<->L2 via `ExplicitTensor`; D3D1 coupled L2 diagonal via
+  the R61a/R61b kernel for W1/W2 table groups. `w2DeferredTerms=0`; W2
+  direct includes D-wave admixture and SD/DS cross terms; source names and
+  W2 direct splits follow Stage A. LO table tensor blocks live in H0 and
+  are not W1 sources.
+- Radii: `rhoBlocks`/`protonBlocks` store block-local insertion matrices on
+  every reference block (L0 plus L2 sector `rho`/`proton` canonicalized with
+  the L2 map); `solvePerturbativeSystemWithResponse` sums block
+  contributions of the full reference and `psi1`, with T=0 alpha
+  point-proton radius equal to matter radius. Legacy Stage A fields stay
+  block 0.
+- Certification/SVM: added `certifyDenseGroundState` (stationarity,
+  lowest, nondegenerate, gap `values[1]-values[0]`);
+  `certifyGroundState` delegates to it when `space.h0` has off-block
+  entries, and Stage B dense solves report it as `certifiedGap`.
+  `responseCandidatesFromBlocks` now orthogonalizes every block's
+  candidates against the reference and accepted candidates (Stage A
+  disjoint blocks unchanged), so `selectResponseSvm` and
+  `selectResponseShapes` work on Stage B.
+- Tests: `TestExplicitMomentum` 10e weighted bilinearity (rel 1.2e-16) and
+  factorized A=2 J=1 contraction vs direct product-channel sum (3.6e-16);
+  `TestPerturbativeLevels` T5 zero-tensor reduction triton/alpha
+  (E0 diff 5.3e-15/4.6e-14, E1/E2 < 3e-16, radii parity, D-wave 0,
+  blocks 5/6, non-table-driven rejection); triton tensor coupled reference
+  (E0 10.905444467, E1 -0.065881439, E2 -0.023046496, direct -0.022754485,
+  iter -0.000292012, `dWaveProbability` 2.961e-4, certified gap 9.171174
+  MeV = dense second-eigenvalue gap, W1/W2 D3D1 groups, source reciprocity,
+  `rhoBlocks` radius check, lambda FD 9.9e-11/2.4e-10, Taylor scan,
+  response SVM 9/23 kets = full E2Iter, response-shape SVM base
+  -0.000292012 -> -0.000461700); alpha tensor coupled reference (E0
+  15.365579671, E1 -0.077413145, E2 -0.029735932, D-wave 3.784e-4, gap
+  10.057181 MeV, 6 blocks, `r_pp = r_m`, W2 tensor included). Legacy
+  SU(4)/PPI/R58/R59 rows unchanged.
+- Docs: solver.md Stage B R61b subsection and R61a/R60 cross references,
+  testing.md R61b rows and updated CTest timing, open-items.md O38/R61b
+  rows, worklog.
+- Gates: default CTest 34/34 (94.0 s), heavy 4/4 (151.6 s), legacy 23/23
+  (45.3 s), check_examples OK (85.7 s), GCC/OpenMP-off affected tests
+  TestExplicitMomentum, TestPerturbation, TestPerturbativeLevels,
+  TestResponseSvm and TestProductionBasis (after building the gausscode
+  CLI target) pass, clang-format dry-run and git diff --check clean,
+  docs/build_note.sh label check OK (no note equation changes in R61b;
+  PDF 26 pages unchanged).
+- Next: R62 Stage B L=2 reference/response SVM, fixture schema v5, CLI
+  production rows (mmwly_600 and pionlessG_600), grid-sensitivity row and
+  final docs/note.
+
+# 2026-12-19: R61a Stage B math prerequisite: cross-channel D3D1 and J-coupled L=2
+
+- `ExplicitMomentum.h/.cpp`: `momentumExplicitQuadraticD3D1Primitive`
+  returns a rectangular complex primitive matrix between arbitrary bra/ket
+  solid-harmonic components and cross spin-isospin spaces for l=2 D3D1
+  terms. The cross-weight quadratic Wick polynomial uses independent
+  `w_bra`/`w_ket` and the bilinear cross term
+  `-4 cov V_i^T w_bra w_ket V_j + 2 cov^2 tr(w_bra w_ket)`; a universal
+  35-monomial (degree <= 4) single-sphere Gaunt cache is weight
+  independent; cross-space pair spin transition blocks and signed
+  ket-permutation products are assembled directly on word bases.
+  The existing R60 same-component/same-space kernel is unchanged.
+- `L2Coupled.h/.cpp`: complex solid-harmonic overlaps `R(c,m)=<Y_2m|Z_c>`,
+  stored-basis phase `l2ComponentPhase` (`i` for c=2,4), maximal-spin
+  product channels `(M',c)` and total-J-coupled transforms
+  `l2CoupledTransforms` (note label `eq:l2-coupled-transform`, appendix
+  row, PDF rebuilt 26 pages). Non-maximal S' is rejected.
+- `TestExplicitMomentum` R61a rows: same-component/space parity with R60;
+  A=2 15-channel complex product matrix equals the CG/solid-harmonic
+  factor times the radial DWave block (1.8e-16), Hermiticity and direct
+  double-sphere angular quadrature (1.1e-16); J-coupled transform
+  unitarity/selection (J=1 factor 1, other J'/off-diagonal < 2e-16);
+  triton/alpha transform multiplicities and non-maximal rejection.
+- `TestPerturbation` R61a A=2 test-only coupled reference group in the
+  radial state basis (scalar s3s1, complex D3D1 through the J transform,
+  phased SD/DS explicit-tensor transitions) agrees with direct
+  `pairOrbitalOperators` 3S1-3D1 for H0 and a W1 tensor piece: potential
+  rel 9.2e-16, W1 7.3e-17, eigen 5.7e-14, PT 3.4e-18. The cross block has
+  the expected -1 sign of the quadratic primitive relative to the radial
+  L=2 state (`S H S`).
+- Docs: solver.md Stage B R61a subsection, testing.md, open-items.md
+  O38/R61a rows, worklog.
+- Gates: default CTest 34/34 (116.4 s), heavy 4/4 (137.3 s), legacy
+  23/23 (41.4 s), check_examples OK (76.9 s), GCC 15 / OpenMP-off
+  TestExplicitMomentum and TestPerturbation pass, clang-format dry-run and
+  git diff --check clean, docs/build_note.sh label check OK.
+- Next: R61b Stage B coupled reference driver (J-coupled L=2 reference
+  group, W1/W2 on all reference-block pairs, radii, dense certification,
+  response SVM); R62 SVM/CLI and production rows.
+
 # 2026-12-19: R60 Stage B math: L=2 diagonal D3D1 kernel
 
 - `ExplicitMomentum.cpp`: `momentumExplicitQuadraticPairOperator` accepts

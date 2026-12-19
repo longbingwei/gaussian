@@ -4,6 +4,7 @@
 // a stale or truncated fixture fails before any kernel allocation.
 #include "gausscode/Fixture.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -20,6 +21,7 @@ namespace {
 // First line must match exactly (CRLF line endings are stripped at read).
 constexpr const char *kHeader = "# fewbody-cg basis fixture v3";
 constexpr const char *kHeaderV4 = "# fewbody-cg basis fixture v4";
+constexpr const char *kHeaderV5 = "# fewbody-cg basis fixture v5";
 
 // Whitespace tokenizer for fixture header/record lines.
 std::vector<std::string> tokens(const std::string &line) {
@@ -117,17 +119,19 @@ Fixture readFixture(const std::string &path) {
     throw std::runtime_error("empty fixture: " + path);
   if (line.back() == '\r')
     line.pop_back();
-  if (line != kHeader && line != kHeaderV4)
+  if (line != kHeader && line != kHeaderV4 && line != kHeaderV5)
     throw std::runtime_error("unsupported fixture schema '" + line +
-                             "' (expected '" + kHeader + "' or '" + kHeaderV4 +
-                             "'): " + path);
-  const bool schemaV4 = (line == kHeaderV4);
+                             "' (expected '" + kHeader + "', '" + kHeaderV4 +
+                             "' or '" + kHeaderV5 + "'): " + path);
+  const bool schemaV4 = (line == kHeaderV4 || line == kHeaderV5);
+  const bool schemaV5 = (line == kHeaderV5);
   Fixture fx;
   // Presence flags distinguish missing mandatory sections from empty values.
   bool haveWidths = false, haveDirections = false;
   bool haveForce = false, haveKernelForce = false, haveSystem = false;
   bool havePhysConst = false;
   bool haveAlphaWidths = false, haveAlphaDirections = false;
+  bool haveL2Widths = false, haveL2Directions = false;
   // Pull the next physical line for multi-line blocks (checks/expected/
   // widths/directions), stripping CR and reporting which block ran out.
   auto next = [&](const std::string &what) {
@@ -350,6 +354,101 @@ Fixture readFixture(const std::string &path) {
           fx.basis.directions.push_back(toDouble(v));
       }
       haveDirections = true;
+    } else if (key == "l2_shapes") {
+      if (!schemaV5)
+        throw std::runtime_error("l2_shapes requires fixture schema v5: " +
+                                 path);
+      if (fx.hasL2Basis)
+        throw std::runtime_error("duplicate l2_shapes line: " + path);
+      if (t.size() != 2)
+        throw std::runtime_error("l2_shapes needs one count: " + path);
+      if (fx.particles < 2)
+        throw std::runtime_error("l2_shapes before A: " + path);
+      const int n = toInt(t[1]);
+      if (n < 1)
+        throw std::runtime_error("l2_shapes must be positive: " + path);
+      fx.hasL2Basis = true;
+      fx.l2Basis.particles = fx.particles;
+      fx.l2Basis.dim = fx.dim;
+      fx.l2Basis.shapes = n;
+    } else if (key == "l2_widths") {
+      if (!schemaV5)
+        throw std::runtime_error("l2_widths requires fixture schema v5: " +
+                                 path);
+      if (!fx.hasL2Basis)
+        throw std::runtime_error("l2_widths before l2_shapes: " + path);
+      if (haveL2Widths)
+        throw std::runtime_error("duplicate l2_widths block: " + path);
+      if (fx.dim < 1)
+        throw std::runtime_error("l2_widths before A: " + path);
+      fx.l2Basis.widths.clear();
+      for (int i = 0; i < fx.l2Basis.shapes; ++i) {
+        next("l2 width row");
+        const auto row = tokens(line);
+        if ((int)row.size() != fx.dim * fx.dim)
+          throw std::runtime_error("l2 width row size mismatch: " + path);
+        for (const auto &v : row) {
+          const double x = toDouble(v);
+          if (!std::isfinite(x))
+            throw std::runtime_error("non-finite l2 width: " + path);
+          fx.l2Basis.widths.push_back(x);
+        }
+        const double *B = &fx.l2Basis.widths[(size_t)i * fx.dim * fx.dim];
+        double maxAbs = 0.0;
+        for (int k = 0; k < fx.dim * fx.dim; ++k)
+          maxAbs = std::max(maxAbs, std::fabs(B[k]));
+        for (int r = 0; r < fx.dim; ++r)
+          for (int c = r + 1; c < fx.dim; ++c)
+            if (std::fabs(B[r * fx.dim + c] - B[c * fx.dim + r]) >
+                1e-10 * std::max(1.0, maxAbs))
+              throw std::runtime_error("l2 width matrix is not symmetric: " +
+                                       path);
+        std::vector<double> L((size_t)fx.dim * fx.dim, 0.0);
+        for (int r = 0; r < fx.dim; ++r)
+          for (int c = 0; c <= r; ++c) {
+            double sum = B[r * fx.dim + c];
+            for (int k = 0; k < c; ++k)
+              sum -= L[(size_t)r * fx.dim + k] * L[(size_t)c * fx.dim + k];
+            if (r == c) {
+              if (!(sum > 0.0))
+                throw std::runtime_error(
+                    "l2 width matrix is not positive definite: " + path);
+              L[(size_t)r * fx.dim + c] = std::sqrt(sum);
+            } else {
+              L[(size_t)r * fx.dim + c] = sum / L[(size_t)c * fx.dim + c];
+            }
+          }
+      }
+      haveL2Widths = true;
+    } else if (key == "l2_directions") {
+      if (!schemaV5)
+        throw std::runtime_error("l2_directions requires fixture schema v5: " +
+                                 path);
+      if (!fx.hasL2Basis)
+        throw std::runtime_error("l2_directions before l2_shapes: " + path);
+      if (haveL2Directions)
+        throw std::runtime_error("duplicate l2_directions block: " + path);
+      if (fx.dim < 1)
+        throw std::runtime_error("l2_directions before A: " + path);
+      fx.l2Basis.directions.clear();
+      for (int i = 0; i < fx.l2Basis.shapes; ++i) {
+        next("l2 direction row");
+        const auto row = tokens(line);
+        if ((int)row.size() != fx.dim)
+          throw std::runtime_error("l2 direction row size mismatch: " + path);
+        double norm2 = 0.0;
+        for (const auto &v : row) {
+          const double x = toDouble(v);
+          if (!std::isfinite(x))
+            throw std::runtime_error("non-finite l2 direction: " + path);
+          fx.l2Basis.directions.push_back(x);
+          norm2 += x * x;
+        }
+        if (!(norm2 > 0.0))
+          throw std::runtime_error(
+              "l2_directions require nonzero global vectors: " + path);
+      }
+      haveL2Directions = true;
     } else if (key == "alpha_shapes") {
       // Optional alpha reference basis for trapped n-alpha and A=6: A=4, d=3.
       fx.hasAlphaBasis = true;
@@ -412,14 +511,21 @@ Fixture readFixture(const std::string &path) {
   // label provenance) and the assembly force (actual kernel terms).
   if (fx.hasAlphaBasis && (!haveAlphaWidths || !haveAlphaDirections))
     throw std::runtime_error("incomplete alpha basis: " + path);
+  if (fx.hasL2Basis && (!haveL2Widths || !haveL2Directions))
+    throw std::runtime_error("incomplete l2 basis: " + path);
+  if ((haveL2Widths || haveL2Directions) && !fx.hasL2Basis)
+    throw std::runtime_error("l2 basis rows require l2_shapes: " + path);
   fx.kernelForce.terms = fx.terms;
   fx.force.terms = fx.terms;
   return fx;
 }
 
-std::string fixtureBasisHash(const Basis &basis) {
+std::string fixtureBasisHash(const Basis &basis, const Basis *l2Basis) {
   std::string bytes;
-  bytes.reserve((basis.widths.size() + basis.directions.size()) * 8);
+  bytes.reserve(
+      (basis.widths.size() + basis.directions.size() +
+       (l2Basis ? l2Basis->widths.size() + l2Basis->directions.size() : 0)) *
+      8);
   const std::uint16_t one = 1;
   const bool littleEndian = *(const unsigned char *)&one == 1;
   auto append = [&](const std::vector<double> &values) {
@@ -436,6 +542,10 @@ std::string fixtureBasisHash(const Basis &basis) {
   };
   append(basis.widths);
   append(basis.directions);
+  if (l2Basis) {
+    append(l2Basis->widths);
+    append(l2Basis->directions);
+  }
   return sha256Hex(bytes);
 }
 

@@ -171,6 +171,19 @@ SourceSet buildSources(const RetainedSpace &space,
                        const std::string &cacheKey = {},
                        SourceCache *cache = nullptr);
 
+// P6d-3 (R61b): dense retained-space source path. Each term carries a full
+// dim x dim row-major matrix in the enlarged retained coordinates (for
+// coupled reference groups and cross-channel L=2 operators whose action is
+// not block-local); terms sharing a name are summed and applied to state.
+struct DenseSourceTerm {
+  std::string name;
+  std::vector<double> matrix; // dim x dim row-major retained coordinates
+  std::string operatorId;
+};
+SourceSet buildSources(const RetainedSpace &space,
+                       const std::vector<double> &state,
+                       const std::vector<DenseSourceTerm> &terms);
+
 // Block whose retained coordinates carry the largest weight of a state
 // vector (for tracking the state as lambda varies; ties resolve to the
 // lowest block index). Returns the block index; blockWeight optionally
@@ -307,6 +320,15 @@ perturbSecondOrder(const std::vector<double> &h0, int dim,
 // Cheap: only the distinct blocks are diagonalized (O(sum rank^3)).
 double certifyGroundState(const RetainedSpace &space,
                           const std::vector<double> &reference);
+
+// P6d-3 (R61b): dense ground-state certificate for a coupled reference
+// group whose H0 has off-block entries (not block-diagonal). The reference
+// must be a normalized eigenstate of the full space.h0, its Rayleigh
+// energy must be the lowest eigenvalue, and the first excited eigenvalue
+// must be nondegenerate; returns the gap values[1] - values[0]. Throws
+// std::runtime_error otherwise.
+double certifyDenseGroundState(const RetainedSpace &space,
+                               const std::vector<double> &reference);
 
 // Retained-space entry point: for conjugate gradients it first runs
 // certifyGroundState (independent of the Krylov subspace, closing the

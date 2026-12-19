@@ -330,6 +330,55 @@ SourceSet buildSources(const RetainedSpace &space,
   return out;
 }
 
+SourceSet buildSources(const RetainedSpace &space,
+                       const std::vector<double> &state,
+                       const std::vector<DenseSourceTerm> &terms) {
+  if (space.dim < 1 || (int)state.size() != space.dim ||
+      (int)space.offsets.size() != space.blockCount + 1)
+    throw std::invalid_argument("buildSources: invalid retained space/state");
+  requireFinite(state, "state");
+  std::vector<std::string> names;
+  std::vector<std::vector<int>> perName;
+  for (int t = 0; t < (int)terms.size(); ++t) {
+    const DenseSourceTerm &term = terms[(size_t)t];
+    if ((int)term.matrix.size() != space.dim * space.dim)
+      throw std::invalid_argument(
+          "buildSources: dense source matrix size does not match the "
+          "retained space");
+    requireFinite(term.matrix, "dense source matrix");
+    int idx = -1;
+    for (int k = 0; k < (int)names.size(); ++k)
+      if (names[(size_t)k] == term.name) {
+        idx = k;
+        break;
+      }
+    if (idx < 0) {
+      names.push_back(term.name);
+      perName.push_back({});
+      idx = (int)names.size() - 1;
+    }
+    perName[(size_t)idx].push_back(t);
+  }
+  SourceSet out;
+  out.sources.reserve(names.size());
+  for (size_t g = 0; g < names.size(); ++g) {
+    std::vector<double> total((size_t)space.dim, 0.0);
+    for (int ti : perName[g]) {
+      const DenseSourceTerm &term = terms[(size_t)ti];
+      for (int i = 0; i < space.dim; ++i) {
+        double acc = 0.0;
+        for (int j = 0; j < space.dim; ++j)
+          acc +=
+              term.matrix[(size_t)i * space.dim + (size_t)j] * state[(size_t)j];
+        total[(size_t)i] += acc;
+      }
+      ++out.evaluations;
+    }
+    out.sources.push_back({names[g], std::move(total)});
+  }
+  return out;
+}
+
 int trackedBlock(const RetainedSpace &space, const std::vector<double> &state,
                  double *blockWeight) {
   if (space.dim < 1 || (int)state.size() != space.dim ||
@@ -864,6 +913,45 @@ perturbSecondOrderCore(const std::vector<double> &h0, int dim,
 
 } // namespace
 
+double certifyDenseGroundState(const RetainedSpace &space,
+                               const std::vector<double> &reference) {
+  if (space.dim < 1 || (int)reference.size() != space.dim ||
+      (int)space.offsets.size() != space.blockCount + 1)
+    throw std::invalid_argument(
+        "certifyDenseGroundState: invalid retained space/state");
+  requireFinite(reference, "reference");
+  if (std::fabs(dot(reference, reference) - 1.0) > 1e-8)
+    throw std::invalid_argument(
+        "certifyDenseGroundState: reference is not normalized");
+  requireFinite(space.h0, "H0");
+  const std::vector<double> h0Ref = matVec(space.h0, space.dim, reference);
+  const double e0 = dot(reference, h0Ref);
+  std::vector<double> residual((size_t)space.dim, 0.0);
+  for (int i = 0; i < space.dim; ++i)
+    residual[(size_t)i] = h0Ref[(size_t)i] - e0 * reference[(size_t)i];
+  if (norm(residual) > 1e-8 * std::max(1.0, norm(h0Ref)))
+    throw std::runtime_error(
+        "certifyDenseGroundState: reference is not an eigenstate of H0");
+  double maxAbsH = 0.0;
+  for (double v : space.h0)
+    maxAbsH = std::max(maxAbsH, std::fabs(v));
+  const double tol = 1e-8 * std::max(1.0, maxAbsH);
+  const RetainedEigenSystem eig = retainedEigenSystem(space.h0, space.dim);
+  if (e0 - eig.values[0] > tol)
+    throw std::runtime_error(
+        "certifyDenseGroundState: reference is not the lowest state of the "
+        "coupled reference group");
+  if (space.dim < 2)
+    throw std::runtime_error(
+        "certifyDenseGroundState: no response direction above the reference");
+  const double gap = eig.values[1] - e0;
+  if (gap <= tol)
+    throw std::runtime_error(
+        "certifyDenseGroundState: degenerate reference in the coupled "
+        "reference group");
+  return gap;
+}
+
 double certifyGroundState(const RetainedSpace &space,
                           const std::vector<double> &reference) {
   if (space.dim < 1 || (int)reference.size() != space.dim ||
@@ -874,6 +962,23 @@ double certifyGroundState(const RetainedSpace &space,
   if (std::fabs(dot(reference, reference) - 1.0) > 1e-8)
     throw std::invalid_argument(
         "certifyGroundState: reference is not normalized");
+
+  // P6d-3 (R61b): a coupled reference group has off-block H0 entries and is
+  // certified by the dense ground-state certificate.
+  for (int b = 0; b < space.blockCount; ++b) {
+    const int bBegin = space.offsets[(size_t)b];
+    const int bEnd = space.offsets[(size_t)b + 1];
+    for (int c = 0; c < space.blockCount; ++c) {
+      if (b == c)
+        continue;
+      const int cBegin = space.offsets[(size_t)c];
+      const int cEnd = space.offsets[(size_t)c + 1];
+      for (int i = bBegin; i < bEnd; ++i)
+        for (int j = cBegin; j < cEnd; ++j)
+          if (space.h0[(size_t)i * space.dim + (size_t)j] != 0.0)
+            return certifyDenseGroundState(space, reference);
+    }
+  }
 
   // The reference must live in exactly one retained block.
   int refBlock = -1;

@@ -94,6 +94,7 @@ add_library(gausscode_core STATIC
   cpp/src/PhysConst.cpp
   cpp/src/JobFile.cpp
   cpp/src/Internal.cpp
+  cpp/src/L2Coupled.cpp
   cpp/src/SpinLocal.cpp
   cpp/src/Symmetry.cpp
   cpp/src/Taylor.cpp

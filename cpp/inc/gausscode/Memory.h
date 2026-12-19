@@ -51,7 +51,7 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
 MemoryEstimate estimatePerturbativeMemory(int particles, const Basis &basis0,
                                           const Basis &basis2,
                                           const Interaction &force, int twoS,
-                                          int twoT);
+                                          int twoT, bool iterateTensor = false);
 
 // Physical memory and the default budget (75% of it).
 std::size_t physicalMemoryBytes();

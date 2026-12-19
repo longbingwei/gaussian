@@ -1,6 +1,8 @@
 #ifndef GAUSSCODE_EXPLICITMOMENTUM_H
 #define GAUSSCODE_EXPLICITMOMENTUM_H
 
+#include <array>
+#include <complex>
 #include <vector>
 
 #include "Blocks.h"
@@ -94,6 +96,36 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
     int particles, const Basis &basis, const SpinIsospinSpace &space,
     const NNTable &table, const std::vector<ExplicitPairTerm> &terms,
     int component = 0);
+
+// P6d-3 (R61a): cross-channel diagonal D3D1 primitive matrix between
+// different quadratic-solid-harmonic components and cross spin-isospin
+// spaces. Rows = braSpace.dim * braBasis.shapes, cols = ketSpace.dim *
+// ketBasis.shapes (layout dim*shape + internal, normalized-primitive
+// convention, physical fm^-2 widths). All terms must be l=2 D3D1
+// (s=1, t=0); strengths are summed linearly. The bra/ket quadratic weights
+// are w_bra = solidHarmonicWeight(braComponent) and
+// w_ket = solidHarmonicWeight(ketComponent); the Wick cross term uses the
+// bilinear generalization V_i^T w_bra w_ket V_j. Used to assemble the
+// J-coupled L=2 reference space of Stage B.
+std::vector<std::complex<double>> momentumExplicitQuadraticD3D1Primitive(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    int braComponent, const Basis &ketBasis, const SpinIsospinSpace &ketSpace,
+    int ketComponent, const NNTable &table,
+    const std::vector<ExplicitPairTerm> &terms);
+
+// P6d-3 (R61b): cross-channel D3D1 primitive with general complex
+// symmetric 3x3 quadratic weights. The Wick polynomial is bilinear in the
+// bra/ket weights, so any complex linear combination of the five real
+// solid-harmonic weights w_c = solidHarmonicWeight(c) can be contracted in
+// one kernel call; used to evaluate the J-coupled max-spin partner-sector
+// D3D1 matrices. All terms must be l=2 D3D1 (s=1, t=0).
+std::vector<std::complex<double>>
+momentumExplicitQuadraticD3D1WeightedPrimitive(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    const std::array<std::complex<double>, 9> &braWeight, const Basis &ketBasis,
+    const SpinIsospinSpace &ketSpace,
+    const std::array<std::complex<double>, 9> &ketWeight, const NNTable &table,
+    const std::vector<ExplicitPairTerm> &terms);
 
 } // namespace gausscode
 

@@ -106,9 +106,13 @@ responseCandidatesFromBlocks(const PerturbativeSystem &system,
   if (blocks < 1 || (int)system.reference.size() != dim)
     throw std::invalid_argument(
         "responseCandidatesFromBlocks: malformed system");
-  // Same relative cutoff as the P6 response reduction: a block-0 direction
-  // whose residual squared norm (relative to the unit input vector) is not
-  // above overlapTolerance is treated as dependent on the reference.
+  // Same relative cutoff as the P6 response reduction: a direction whose
+  // residual squared norm (relative to the unit input vector) is not above
+  // overlapTolerance is treated as dependent on the reference. In Stage B
+  // the reference spans the L=0 block and the J_ref L=2 block, so every
+  // block's candidates are orthogonalized against the reference and the
+  // previously accepted candidates (Stage A's disjoint blocks are unchanged
+  // because the dot products are exactly zero there).
   const double overlapTol = system.ptOptions.overlapTolerance;
   std::vector<std::vector<double>> out;
   for (int b = 0; b < blocks; ++b) {
@@ -119,26 +123,24 @@ responseCandidatesFromBlocks(const PerturbativeSystem &system,
     for (int i = begin; i < end; ++i) {
       std::vector<double> v((size_t)dim, 0.0);
       v[(size_t)i] = 1.0;
-      if (b == 0) {
-        // Two reorthogonalization passes (reference then accepted block-0
-        // candidates) keep the residual orthogonal to rounding noise.
-        for (int pass = 0; pass < 2; ++pass) {
-          const double c = dotv(v, system.reference);
+      // Two reorthogonalization passes (reference then accepted candidates)
+      // keep the residual orthogonal to rounding noise.
+      for (int pass = 0; pass < 2; ++pass) {
+        const double c = dotv(v, system.reference);
+        for (int k = 0; k < dim; ++k)
+          v[(size_t)k] -= c * system.reference[(size_t)k];
+        for (const auto &q : out) {
+          const double d = dotv(q, v);
           for (int k = 0; k < dim; ++k)
-            v[(size_t)k] -= c * system.reference[(size_t)k];
-          for (const auto &q : out) {
-            const double d = dotv(q, v);
-            for (int k = 0; k < dim; ++k)
-              v[(size_t)k] -= d * q[(size_t)k];
-          }
+            v[(size_t)k] -= d * q[(size_t)k];
         }
-        const double n2 = dotv(v, v);
-        if (!(n2 > overlapTol))
-          continue;
-        const double inv = 1.0 / std::sqrt(n2);
-        for (double &x : v)
-          x *= inv;
       }
+      const double n2 = dotv(v, v);
+      if (!(n2 > overlapTol))
+        continue;
+      const double inv = 1.0 / std::sqrt(n2);
+      for (double &x : v)
+        x *= inv;
       out.push_back(std::move(v));
     }
   }

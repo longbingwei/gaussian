@@ -66,7 +66,7 @@ path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--record PATH`, `--nn-table PATH`, `--inventory FILE`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
 `--response-svm`, `--response-candidates FILE`, `--pt-report PATH`,
-`--nn-require-coverage`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
+`--nn-require-coverage`, `--iterate-tensor`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
 and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
 is the default and faster at current ranks. `gausscode --version` prints
 the build-time version and git commit; run records, written fixtures and
@@ -81,7 +81,9 @@ the fixture combines alpha cluster products, pair-deformed source shapes
 and compact A=5 shapes; generated fixtures are consumed by the same solve
 commands. `gausscode basis import <system> --out FILE --widths FILE`
 writes a fixture from any SPD width matrices (see "Designing your own
-shapes" below).
+shapes" below); for Stage B add `--kind spin-local --sector L,twoS,twoJ,
+twoT,parity --l2-widths FILE --l2-directions FILE` to write a schema-v5
+fixture with a separate L=2 quadratic basis.
 `gausscode svm <deuteron|triton|alpha> --basis INITIAL --out FILE`
 (P8a-2/P8a-3) runs reference-state stochastic variational selection with
 native candidate batches (compact SU(4) or spin-local explicit-sector
@@ -95,19 +97,30 @@ Legacy fixtures remain the reference-row control. For a table-driven H0
 fixture supplies the spin-local basis scale, the LO table is the reference
 H0 (Stage A, S-wave), the written fixture carries the zero-strength
 spin-local basis force, and the record adds `h0=table lo_table_sha256=...
-pieces=... consumed_blocks=... ignored_blocks=... l2_shapes=0`.
+pieces=... consumed_blocks=... ignored_blocks=... l2_shapes=0`. With a
+schema-v5 fixture containing `l2_shapes`/`l2_widths`/`l2_directions`
+(or explicit `--iterate-tensor`), the same command runs the Stage B
+coupled L=0/L=2 reference SVM: each candidate shape is appended to both
+bases (using the `l2_directions` convention for L=2) and scored by the
+damped coupled reference objective; the output fixture is schema v5, and
+the record adds `l2_shapes`, `l2_rank`, `tensor_mode=iterated`,
+`d_wave_probability` and `reference_blocks`.
 
 ### Basis fixtures
 
-The solver replays bases from text fixtures (schema v3/v4 documented in
-`cpp/inc/gausscode/Fixture.h`; v4 adds optional explicit `sector` metadata
-and generator provenance, with `--sector L,twoS,twoJ,twoT,parity` selecting
-A=3,4 spin-local L=0 and L=2 sectors; an L=2 sector uses the fixture
-`directions` as global vectors and requires nonzero rows. For n-alpha and
-a6 the same key validates the A=5 [41] / A=6 [42] SU(4) cluster partners
-(J/parity/T) and labels the rows.) Native `gausscode basis`/`svm` generate
-fixtures without the Python generator; the legacy fixtures remain the
-reference-row control.
+The solver replays bases from text fixtures (schema v3/v4/v5 documented
+in `cpp/inc/gausscode/Fixture.h`; v4 adds optional explicit `sector`
+metadata and generator provenance, with `--sector L,twoS,twoJ,twoT,parity`
+selecting A=3,4 spin-local L=0 and L=2 sectors; an L=2 sector uses the
+fixture `directions` as global vectors and requires nonzero rows. For
+n-alpha and a6 the same key validates the A=5 [41] / A=6 [42] SU(4)
+cluster partners (J/parity/T) and labels the rows. Schema v5 adds optional
+`l2_shapes`, `l2_widths` and `l2_directions` for a separate L=2 quadratic
+basis; when absent the legacy `basis2 = widths + directions` convention
+holds. On v3/v4 inputs `basis_hash` hashes the widths then directions; on
+v5 with L=2 blocks the L=2 widths then directions are appended.) Native
+`gausscode basis`/`svm` generate fixtures without the Python generator;
+the legacy fixtures remain the reference-row control.
 Small hand-checkable fixtures are committed under
 `cpp/tests/fixtures/`; CTest `ExportFixtures` generates the default
 fixture set (deuteron, triton/alpha SU(4), reduced n-alpha, a6 default
@@ -158,7 +171,7 @@ Precedence: command line, job file, fixture (`traps`, `levels`,
 `overlap_tolerance`, `term`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
 `nn_table`, `inventory`, `pt_solver`, `pt_cg_tol`,
-`pt_cg_max_iterations`; shared constant keys are `hbarC`, `mN` (alias
+`pt_cg_max_iterations`, `iterate_tensor`; shared constant keys are `hbarC`, `mN` (alias
 `massN`),
 `mpi` (alias `massPi`), `gA`, `fpi`, `massP`, `r_proton`, `r2_neutron`.
 Python-only keys belong to the legacy CLI (`force`, `range`, `strength`,
@@ -241,6 +254,30 @@ on read (order headers, shared grid/channels/constants) and their
 1S0/3S1/SD/DS/D3D1 are reported as ignored in `--pt-report` and the scan
 record; a non-zero ignored block warns, and `--nn-require-coverage`
 (`nn_require_coverage=yes`) fails the run.
+
+Stage B iterates the LO tensor in the coupled L=0 + J-coupled L=2
+reference space (`tensor_mode=iterated`), and is selected by
+`--iterate-tensor` (job key `iterate_tensor`) or automatically when the
+fixture is schema v5 with `l2_shapes`. A Stage B recipe is:
+
+    # L=0 widths/directions and separate L=2 widths/directions
+    build/gausscode basis import triton --kind spin-local --out init.txt \
+        --widths l0w.txt --directions l0d.txt --sector 0,1,1,1,1 \
+        --l2-widths l2w.txt --l2-directions l2d.txt
+    build/gausscode svm triton --basis init.txt --inventory nn.inv \
+        --out svm.txt --shapes 12 --batch 3 --iterate-tensor --record svm.rec
+    build/gausscode triton --basis svm.txt --inventory nn.inv \
+        --iterate-tensor --response-svm --csv pt.csv --record pt.rec \
+        --pt-report pt.rep
+
+For Stage B, W1/W2 act on all reference-block pairs (L=0 and L=2 pair
+terms, SD/DS cross terms and D3D1), `w2_deferred_terms` is 0, the
+reference D-wave weight is reported as `d_wave_probability`, and
+`reference_blocks` counts the L=0 plus L=2 J' blocks (5 for triton, 6 for
+alpha). With zero LO tensor blocks the coupled reference reduces to
+Stage A (`d_wave_probability=0`, identical E0/E1/E2) while the schema-v5
+L=2 basis can still drive the response SVM. Record and report fields add
+`l2_shapes`, `l2_reference_blocks` (and `l2_rank` in SVM records).
 
 Perturbative CSV output has its own 41-column header
 (`Csv.h`/`perturbativeCsvHeader`): system, channel, h0_mev, index,

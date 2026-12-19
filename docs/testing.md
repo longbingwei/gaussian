@@ -109,7 +109,17 @@ CTest targets:
   `--inventory` and malformed inventory text. R58 adds the table-driven
   pionlessG_600 CLI run (41 columns, record and `--pt-report` content,
   ignored fixture force, constants-mismatch rejection, coverage warning
-  vs `--nn-require-coverage` failure on a non-zero scalar block).
+  vs `--nn-require-coverage` failure on a non-zero scalar block). R62
+  adds schema-v5 L=2 import and Stage B production rows: triton
+  mmwly_600 v5 import -> Stage B reference SVM (`--iterate-tensor`,
+  `l2_shapes=3`, `l2_rank`, `tensor_mode=iterated`) -> PT with
+  `--response-svm` (`tensor_mode=iterated`, nonzero `d_wave_probability`,
+  `reference_blocks=5`, `w2_deferred_terms=0`, record/report
+  `l2_shapes`/`l2_reference_blocks`); triton/alpha pionlessG_600
+  zero-tensor reduction rows (`reference_blocks=5/6`,
+  `d_wave_probability=0`); grid-sensitivity comparison pionlessG_600
+  lo24 vs lo48 (E0 difference 1.9e-6 MeV on the test fixture); and an
+  alpha mmwly_600 D3D1 row under the heavy label.
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields.
@@ -242,6 +252,10 @@ CTest targets:
   on nonzero channel M'=-1/2, c=1; pinned E1-path/A=4 numbers; X/R vs
   B/R^2 convention discriminator (> 1 MeV, extended in R42 to the tensor
   kernels: X/R-width tensor kernels give E2 -18.498880 vs -0.321656 MeV).
+  R61a A=2 test-only coupled reference group (radial L=0/L=2 maps plus
+  cross-channel D3D1, J-coupled transform and phased SD/DS transitions):
+  H0 and W1 potential blocks match `pairOrbitalOperators` 3S1-3D1
+  (rel 9.2e-16/7.3e-17, eigen 5.7e-14, PT 3.4e-18).
 - `TestTaylor` — R38 numerical Taylor expansion gates
   ([eq:taylor-projection]): Cauchy-circle projection engine on `exp(a x)`
   and `1/(1-x)` (order-4 coefficients to 1e-10, rung error bars, pole
@@ -286,7 +300,18 @@ CTest targets:
   2..5 shapes (E0 -5.137711/-5.408707/-6.490312/-6.492309, E2 -0.970023/
   -1.708877/-2.093762/-2.459762 MeV, delta r_m 0.013336/0.203121/0.280627/
   0.284474 fm), tolerance 1e-10 and response keep 21/43/87 (E2
-  -0.147565/-0.262324/-0.970023 MeV).
+  -0.147565/-0.262324/-0.970023 MeV). R61b Stage B T5: zero-tensor
+  reduction to Stage A for triton/alpha (E0 diff 5.3e-15/4.6e-14, E1/E2
+  <3e-16, radii parity, `referenceBlocks` 5/6, D-wave weight 0, non-
+  table-driven rejection); triton coupled tensor reference
+  (`dWaveProbability` 2.96e-4, `certifiedGap` 9.171174 MeV = dense second
+  eigenvalue gap, `buildReferenceGroup` agreement, W1/W2 D3D1 source names,
+  source-split reciprocity, `rhoBlocks` radius check, lambda FD 9.9e-11/
+  2.4e-10, Taylor scan, response SVM 9/23 kets to full E2Iter, response
+  shape SVM base -0.000292012 -> -0.000461700); alpha coupled reference
+  (6 blocks, D-wave weight 3.78e-4, gap 10.057181 MeV, r_pp = r_m,
+  W2 tensor included); R62 also checks the enlarged Stage B
+  `estimatePerturbativeMemory(..., iterateTensor=true)` estimate.
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
@@ -387,7 +412,11 @@ CTest targets:
   matching `explicitSectorStates`; checkpoint objective parity; CLI
   `target_level`/`subspace_energy` record); spin-local explicit-sector
   SVM matches `explicitSectorStates` and CLI spin-local `svm` writes the
-  sector/generator record.
+  sector/generator record. R62 adds Stage B coupled reference SVM:
+  separate L=2 basis, fallback nonzero candidate directions, coupled
+  ground-state monotonicity, fixed-basis `buildReferenceGroup` parity,
+  checkpoint restore with L=2 basis and table-change options-hash
+  rejection.
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`
   against 12 legacy references (worst relative 2.37e-7); `compactBasis`
   A=2..5 shape counts, SPD, determinism, nested extension (first nine
@@ -405,7 +434,10 @@ CTest targets:
   fixture -> CLI solve equals the API solve), symmetric-indefinite
   rejection, `--add-shapes`, spin-local sector imports (L=2 requires
   directions), n-alpha import with `--alpha-widths`; invalid
-  family/kind/shape options rejected.
+  family/kind/shape options rejected. R62 adds schema-v5 import with
+  `--l2-widths/--l2-directions`, `l2Basis` parsing and SPD/direction
+  checks, `fixtureBasisHash(basis, l2)` coverage, missing-direction and
+  v4-with-l2-key rejections.
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
   ranges against the analytic separable-projector explicit-sector matrices
@@ -445,6 +477,14 @@ CTest targets:
   global-direction scaling, `M_T` independence and l=0+l=2 additivity for
   A=3/A=4; and an independent direct double-sphere angular quadrature on
   a one-shape A=3 fully spin-polarized basis (8x16 nodes, rel 1.2e-14).
+  P6d-3 (R61a) adds the cross-channel D3D1 kernel and J-coupled L=2
+  transforms: same-component/space parity with R60; A=2 full 15-channel
+  complex product matrix vs the CG/solid-harmonic factor (rel 1.8e-16),
+  Hermiticity and direct angular quadrature (1.1e-16); J-coupled
+  transform unitarity/selection (J=1 factor 1, other J' < 2e-16) and
+  triton/alpha transform multiplicities/rejections. R61b adds complex
+  weighted-kernel bilinearity (1.2e-16) and the factorized J-coupled
+  A=2 contraction against the direct product-channel sum (3.6e-16).
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
   (orthonormal, S^2/T^2 eigenstates), explicit antisymmetrizer weights
   equal to the [41]/[42] projector weights divided by 4/9 over all
@@ -709,8 +749,8 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~60 s (fixture export 12 s, replay 6.6 s, CLI 9.5 s, basisgen ~0.8 s, production ~0.4 s, response-svm ~0.9 s, svm ~0.8 s, job 0.3 s, fdv2 0.05 s, angular/blocks/sector/spin-tensor <0.1 s, explicit-momentum ~2.5 s, explicit-tensor ~1.6 s, perturbation ~1.9 s, perturbative-levels ~5 s, operator-inventory ~1.2 s, ppi-h0 ~1.8 s, taylor ~1 s, explicit-sector/orbital <0.1 s, cluster ~1.2 s, eft-operators ~7 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.4 s, projector 1.3 s) |
-| native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~2.5 min (export heavy 39 s, replay heavy 34 s, CLI heavy 30 s) |
+| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~111 s (fixture export 8 s, replay 5 s, CLI 7 s, basisgen ~1.2 s, production ~1.6 s, response-svm ~1.3 s, svm ~1.6 s, job 0.6 s, fdv2 0.04 s, explicit-momentum ~4.4 s, explicit-tensor ~1.6 s, perturbation ~2.6 s, perturbative-levels ~25 s, operator-inventory ~1.2 s, ppi-h0 ~1.9 s, taylor ~1.1 s, cluster ~0.6 s, eft-operators ~6 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.1 s, projector 1.1 s) |
+| native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~3.0 min (export heavy 79 s, replay heavy 39 s, CLI heavy 47 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |
 | `legacy`: `tests.test_solver` with `FEWBODY_CG_OPENMP=0` | 13 s (6 s with OpenMP) |

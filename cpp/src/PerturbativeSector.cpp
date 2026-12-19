@@ -5,13 +5,17 @@
 #include "gausscode/PerturbativeSector.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "gausscode/Angular.h"
 #include "gausscode/Blocks.h"
+#include "gausscode/L2Coupled.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Observables.h"
 
@@ -180,6 +184,521 @@ void validateTableH0(const PerturbativeSectorSpec &spec) {
 
 } // namespace
 
+namespace {
+
+// P6d-3 (R61b): Stage B helpers.
+
+// Retained congruence C^T M C for a primitive matrix M in the layout of
+// map.inputShapes x map.inputShapes.
+std::vector<double> retainedCongruence(const MetricMap &map,
+                                       const std::vector<double> &prim) {
+  const int n = map.inputShapes;
+  const int rank = map.rank;
+  if (n < 1 || rank < 1 || (int)prim.size() != n * n ||
+      (int)map.C.size() != n * rank)
+    throw std::invalid_argument("retainedCongruence: malformed map/matrix");
+  std::vector<double> temp((size_t)n * rank, 0.0);
+  for (int a = 0; a < n; ++a)
+    for (int b = 0; b < n; ++b) {
+      const double v = prim[(size_t)a * n + b];
+      if (v == 0.0)
+        continue;
+      for (int r = 0; r < rank; ++r)
+        temp[(size_t)a * rank + r] += v * map.C[(size_t)b * rank + r];
+    }
+  std::vector<double> out((size_t)rank * rank, 0.0);
+  for (int r = 0; r < rank; ++r)
+    for (int c = 0; c < rank; ++c) {
+      double sum = 0.0;
+      for (int a = 0; a < n; ++a)
+        sum += map.C[(size_t)a * rank + r] * temp[(size_t)a * rank + c];
+      out[(size_t)r * rank + c] = sum;
+    }
+  for (int r = 0; r < rank; ++r)
+    for (int c = r + 1; c < rank; ++c) {
+      const double v =
+          0.5 * (out[(size_t)r * rank + c] + out[(size_t)c * rank + r]);
+      out[(size_t)r * rank + c] = v;
+      out[(size_t)c * rank + r] = v;
+    }
+  return out;
+}
+
+void addBlockMatrix(std::vector<double> &dense, int dim, int offset, int rank,
+                    const std::vector<double> &local) {
+  if ((int)local.size() != rank * rank)
+    throw std::invalid_argument("addBlockMatrix: local matrix size mismatch");
+  for (int r = 0; r < rank; ++r)
+    for (int c = 0; c < rank; ++c)
+      dense[(size_t)(offset + r) * dim + (offset + c)] +=
+          local[(size_t)r * rank + c];
+}
+
+std::array<std::complex<double>, 9> sphericalQuadraticWeight(int m,
+                                                             bool conjugate) {
+  std::array<std::complex<double>, 9> out{};
+  for (int c = 0; c < 5; ++c) {
+    std::complex<double> coeff = l2HarmonicOverlap(c, m);
+    if (conjugate)
+      coeff = std::conj(coeff);
+    const CartesianWeight w = solidHarmonicWeight(c);
+    for (int z = 0; z < 9; ++z)
+      out[(size_t)z] += coeff * w[(size_t)z];
+  }
+  return out;
+}
+
+bool anyNonzeroTerm(const std::vector<ExplicitPairTerm> &terms) {
+  for (const ExplicitPairTerm &term : terms) {
+    if (!term.block)
+      continue;
+    for (double v : *term.block)
+      if (v != 0.0)
+        return true;
+  }
+  return false;
+}
+
+bool anyNonzeroTensor(const std::vector<ExplicitTensorTerm> &terms) {
+  for (const ExplicitTensorTerm &term : terms) {
+    if (!term.block)
+      continue;
+    for (double v : *term.block)
+      if (v != 0.0)
+        return true;
+  }
+  return false;
+}
+
+// J-coupled D3D1 retained matrices (rank2 x rank2 per transform) for the
+// maximal partner spin S'=A/2 at fixed M_J = twoMJ. The bilinear kernel is
+// evaluated once per pair of spin magnetic projections (M'_bra, M'_ket)
+// using complex spherical-harmonic quadratic weights; the CG factors map
+// the product-channel kernels to each total-J' transform. The primitive
+// matrices are mapped with the L=2 sector canonical map.
+std::vector<std::vector<double>>
+coupledD3D1Retained(int particles, const Basis &basis2Phys,
+                    const MetricMap &map2, int twoSp, int twoT, int twoMJ,
+                    const NNTable &table,
+                    const std::vector<ExplicitPairTerm> &terms,
+                    const std::vector<L2CoupledTransform> &transforms) {
+  const int nT = (int)transforms.size();
+  const int rank2 = map2.rank;
+  std::vector<std::vector<double>> out(
+      (size_t)nT, std::vector<double>((size_t)rank2 * rank2, 0.0));
+  if (terms.empty() || !anyNonzeroTerm(terms))
+    return out;
+  const int nShapes = basis2Phys.shapes;
+  struct MSite {
+    int twoMSp{0};
+    int m{0};
+    SpinIsospinSpace space;
+    std::array<std::complex<double>, 9> braWeight{};
+    std::array<std::complex<double>, 9> ketWeight{};
+  };
+  std::vector<MSite> sites;
+  for (int twoMSp = -twoSp; twoMSp <= twoSp; twoMSp += 2) {
+    const int numer = twoMJ - twoMSp;
+    if (numer % 2 != 0)
+      continue; // 2 m + twoMSp = twoMJ, m = (twoMJ - twoMSp) / 2
+    const int m = numer / 2;
+    if (m < -2 || m > 2)
+      continue;
+    MSite site;
+    site.twoMSp = twoMSp;
+    site.m = m;
+    site.space = spinIsospinSpace(particles, twoSp, twoT, twoMSp, twoT);
+    if (site.space.dim * nShapes != map2.inputShapes)
+      throw std::runtime_error(
+          "coupledD3D1Retained: spin-isospin dimension does not match the "
+          "L=2 retained map");
+    site.braWeight = sphericalQuadraticWeight(m, false);
+    site.ketWeight = sphericalQuadraticWeight(m, true);
+    sites.push_back(std::move(site));
+  }
+  if (sites.empty())
+    throw std::runtime_error("coupledD3D1Retained: no magnetic channels");
+  const int ns = (int)sites.size();
+  std::vector<std::vector<std::complex<double>>> kernel((size_t)ns * ns);
+  for (int ib = 0; ib < ns; ++ib)
+    for (int ik = 0; ik < ns; ++ik)
+      kernel[(size_t)ib * ns + ik] =
+          momentumExplicitQuadraticD3D1WeightedPrimitive(
+              particles, basis2Phys, sites[(size_t)ib].space,
+              sites[(size_t)ib].braWeight, basis2Phys, sites[(size_t)ik].space,
+              sites[(size_t)ik].ketWeight, table, terms);
+  const int N2 = map2.inputShapes;
+  for (int t = 0; t < nT; ++t) {
+    std::vector<std::complex<double>> acc((size_t)N2 * N2,
+                                          std::complex<double>(0.0, 0.0));
+    for (int ib = 0; ib < ns; ++ib) {
+      const int twoMSpb = sites[(size_t)ib].twoMSp;
+      const double cgb =
+          clebschGordan(4, twoSp, 2 * sites[(size_t)ib].m, twoMSpb,
+                        transforms[(size_t)t].twoJ, twoMJ);
+      if (cgb == 0.0)
+        continue;
+      for (int ik = 0; ik < ns; ++ik) {
+        const int twoMSpk = sites[(size_t)ik].twoMSp;
+        const double cgk =
+            clebschGordan(4, twoSp, 2 * sites[(size_t)ik].m, twoMSpk,
+                          transforms[(size_t)t].twoJ, twoMJ);
+        if (cgk == 0.0)
+          continue;
+        const double fac = cgb * cgk;
+        const std::vector<std::complex<double>> &op =
+            kernel[(size_t)ib * ns + ik];
+        for (size_t z = 0; z < acc.size(); ++z)
+          acc[z] += fac * op[z];
+      }
+    }
+    std::vector<double> realPrim((size_t)N2 * N2, 0.0);
+    for (size_t z = 0; z < acc.size(); ++z)
+      realPrim[z] = acc[z].real();
+    out[(size_t)t] = retainedCongruence(map2, realPrim);
+  }
+  return out;
+}
+
+// L=0<->L=2 W_T(LO SD/DS) retained cross matrix (rank0 x rank2) in the
+// J'=J_ref coupled sector, using the stored phased L=2 tensor kernel and
+// l2ComponentPhase.
+std::vector<double> coupledTensorCrossRetained(
+    int particles, const Basis &basis0Phys, const Basis &basis2Phys,
+    const SpinIsospinSpace &l0Space, const MetricMap &map0,
+    const MetricMap &map2, int twoSp, int twoT, int twoMJ,
+    const L2CoupledTransform &transform, const NNTable &table,
+    const std::vector<ExplicitTensorTerm> &terms) {
+  (void)twoMJ;
+  const int rank0 = map0.rank, rank2 = map2.rank;
+  std::vector<double> out((size_t)rank0 * rank2, 0.0);
+  if (terms.empty() || !anyNonzeroTensor(terms))
+    return out;
+  const ExplicitTensorKernel kernel = buildExplicitTensorKernel(
+      particles, basis0Phys, basis2Phys, table, terms);
+  const int N0 = map0.inputShapes, N2 = map2.inputShapes;
+  const int nShapes2 = basis2Phys.shapes;
+  std::vector<std::complex<double>> acc((size_t)N0 * N2,
+                                        std::complex<double>(0.0, 0.0));
+  for (size_t ch = 0; ch < transform.channels.size(); ++ch) {
+    const std::complex<double> u(transform.re[ch], transform.im[ch]);
+    const double absu = std::abs(u);
+    if (absu <= 1e-14)
+      continue;
+    const L2ProductChannel &pc = transform.channels[ch];
+    const SpinIsospinSpace ketSpace =
+        spinIsospinSpace(particles, twoSp, twoT, pc.twoMSp, twoT);
+    if (ketSpace.dim * nShapes2 != N2)
+      throw std::runtime_error(
+          "coupledTensorCrossRetained: spin-isospin dimension does not "
+          "match the L=2 retained map");
+    const std::vector<double> stored = explicitTensorPrimitive(
+        kernel, basis0Phys, l0Space, basis2Phys, ketSpace, pc.c);
+    const std::complex<double> fac = std::conj(l2ComponentPhase(pc.c)) * u;
+    for (size_t z = 0; z < acc.size(); ++z)
+      acc[z] += fac * stored[z];
+  }
+  for (int i = 0; i < N0; ++i)
+    for (int j = 0; j < N2; ++j) {
+      const double w = acc[(size_t)i * N2 + j].real();
+      if (w == 0.0)
+        continue;
+      for (int r0 = 0; r0 < rank0; ++r0) {
+        const double c0 = map0.C[(size_t)i * rank0 + r0];
+        if (c0 == 0.0)
+          continue;
+        for (int r2 = 0; r2 < rank2; ++r2)
+          out[(size_t)r0 * rank2 + r2] +=
+              c0 * w * map2.C[(size_t)j * rank2 + r2];
+      }
+    }
+  return out;
+}
+
+struct StageBReferenceData {
+  PerturbativeSystem out;
+  std::vector<SectorOperatorGroup> w1Groups;
+  std::vector<SectorOperatorGroup> w2Groups;
+  Basis basis0Phys;
+  Basis basis2Phys;
+  std::uint64_t hBasis0{0};
+  std::uint64_t hBasis2{0};
+  MetricMap map0;
+  MetricMap map2;
+  SpinIsospinSpace l0Space;
+  SpinIsospinSpace sp2Hi;
+  int twoSp{0};
+  int rank0{0};
+  int rank2{0};
+  int jRefBlock{-1}; // global block index of the J'=J_ref L=2 block
+  int twoJRef{0};
+  std::vector<L2CoupledTransform> transforms;
+  std::vector<double> eigenvalues;
+  double matterRadiusFm{0.0};
+};
+
+StageBReferenceData
+buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
+  const int A = spec.particles;
+  const int d = A - 1;
+  if (A != 3 && A != 4)
+    throw std::invalid_argument("buildPerturbativeSystem: supports A=3,4");
+  if (spec.force.kind != "spin-local")
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: explicit sectors require the spin-local "
+        "convention force");
+  if (!std::isfinite(spec.force.rangeFm) || !(spec.force.rangeFm > 0.0) ||
+      !std::isfinite(spec.force.strengthMev) ||
+      !std::isfinite(spec.force.spinMev))
+    throw std::invalid_argument("buildPerturbativeSystem: invalid force");
+  if (!(spec.overlapTolerance > 0.0 && spec.overlapTolerance < 1.0))
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: invalid overlap tolerance");
+  if (!spec.tables)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: iterateTensor Stage B requires tables");
+  validateTableH0(spec);
+  for (const Basis *b : {&spec.basis0, &spec.basis2}) {
+    if (b->particles != A || b->dim != d || b->shapes < 1 ||
+        (int)b->widths.size() != b->shapes * d * d)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: basis does not match the sector");
+  }
+  if ((int)spec.basis2.directions.size() != spec.basis2.shapes * d)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: L=2 basis requires directions");
+
+  StageBReferenceData data;
+  PerturbativeSystem &out = data.out;
+  out.particles = A;
+  out.twoS = spec.twoS;
+  out.twoT = spec.twoT;
+  out.rangeFm = spec.force.rangeFm;
+  out.h0Mev = spec.h0Mev;
+  out.overlapTolerance = spec.overlapTolerance;
+  out.physConst = spec.physConst;
+  out.ptOptions = spec.ptOptions;
+  out.tables = spec.tables;
+  const PhysConst &pc = out.physConst;
+  const double R2 = spec.force.rangeFm * spec.force.rangeFm;
+
+  // Reference L=0 sector and its insertion matrices.
+  out.referenceStates = buildReferenceSpace(spec);
+  data.rank0 = out.referenceStates.rank;
+  data.l0Space = spinIsospinSpace(A, spec.twoS, spec.twoT);
+  data.map0 = out.referenceStates.map;
+  data.basis0Phys = spec.basis0;
+  data.basis2Phys = spec.basis2;
+  for (double &w : data.basis0Phys.widths)
+    w /= R2;
+  for (double &w : data.basis2Phys.widths)
+    w /= R2;
+  data.hBasis0 = basisFingerprint(data.basis0Phys);
+  data.hBasis2 = basisFingerprint(data.basis2Phys);
+  out.referenceStates.map.basisHash = data.hBasis0;
+  data.map0 = out.referenceStates.map;
+  {
+    const ExplicitSectorMatrices m0 =
+        buildExplicitSectorMatrices(A, spec.basis0, spec.twoS, spec.twoT, 0);
+    const bool haveProton = A == 3 && spec.twoT == 1;
+    std::vector<std::vector<double>> ops = {m0.rho};
+    if (haveProton)
+      ops.push_back(m0.proton);
+    const CanonicalResult can =
+        canonicalize(m0.overlap, ops, spec.overlapTolerance, 0.0);
+    if (can.map.rank != data.rank0)
+      throw std::logic_error(
+          "buildPerturbativeSystem: insertion map rank mismatch");
+    out.rhoRetained = can.operators[0];
+    if (haveProton)
+      out.protonRetained = can.operators[1];
+  }
+
+  // W1/W2 groups: Stage B keeps the LO tensor in H0, so table W1/W2 start
+  // at the NLO/N2LO differences.
+  data.w1Groups = spec.w1;
+  data.w2Groups = spec.w2;
+  bool anyTensor = false;
+  {
+    const TablePotentialSet &ts = *spec.tables;
+    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
+    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
+    if (ts.w1)
+      appendTableGroups(*ts.w1, nloLabel, 1, true, true, data.w1Groups,
+                        anyTensor);
+    if (ts.w2)
+      appendTableGroups(*ts.w2, n2loLabel, 2, true, true, data.w2Groups,
+                        anyTensor);
+  }
+  (void)anyTensor;
+  auto validateGroups = [&](const std::vector<SectorOperatorGroup> &groups,
+                            const char *what) {
+    for (const SectorOperatorGroup &group : groups) {
+      if (group.name.empty())
+        throw std::invalid_argument(std::string(what) +
+                                    ": operator group needs a name");
+      validatePairTerms(group.pairTerms, what);
+      validateTensorTerms(group.tensorTerms, what);
+    }
+  };
+  validateGroups(data.w1Groups, "buildPerturbativeSystem W1");
+  validateGroups(data.w2Groups, "buildPerturbativeSystem W2");
+
+  // Maximal partner spin S'=A/2 (the R61a coupled transform domain).
+  const std::vector<int> allowedSpins = allowedRank2Spins(A, spec.twoS);
+  if (allowedSpins.empty())
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: reference spin has no rank-2 partner");
+  if (allowedSpins.size() != 1 || allowedSpins[0] != A)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: Stage B J-coupled L=2 reference requires "
+        "the maximal partner spin S'=A/2");
+  data.twoSp = A;
+  data.sp2Hi = spinIsospinSpace(A, data.twoSp, spec.twoT);
+
+  // L=2 sector states and retained insertion matrices.
+  const ExplicitSectorStates st =
+      explicitSectorStates(A, spec.basis2, spec.force, *spec.tables, data.twoSp,
+                           spec.twoT, spec.h0Mev, spec.overlapTolerance, pc, 2);
+  data.map2 = st.map;
+  data.map2.basisHash = data.hBasis2;
+  data.rank2 = st.rank;
+  if (data.map2.inputShapes != data.sp2Hi.dim * spec.basis2.shapes)
+    throw std::logic_error(
+        "buildPerturbativeSystem: L=2 retained map dimension mismatch");
+  std::vector<double> rho2Ret;
+  std::vector<double> proton2Ret;
+  {
+    const ExplicitSectorMatrices m2 =
+        buildExplicitSectorMatrices(A, spec.basis2, data.twoSp, spec.twoT, 2);
+    rho2Ret = retainedCongruence(data.map2, m2.rho);
+    if (A == 3 && spec.twoT == 1) {
+      if ((int)m2.proton.size() !=
+          data.map2.inputShapes * data.map2.inputShapes)
+        throw std::logic_error(
+            "buildPerturbativeSystem: L=2 proton insertion size mismatch");
+      proton2Ret = retainedCongruence(data.map2, m2.proton);
+    }
+  }
+
+  data.transforms = l2CoupledTransforms(A, data.twoSp, spec.twoS);
+  const int nJ = (int)data.transforms.size();
+  data.twoJRef = spec.twoS;
+  for (int j = 0; j < nJ; ++j)
+    if (data.transforms[(size_t)j].twoJ == data.twoJRef)
+      data.jRefBlock = 1 + j;
+
+  const TablePotentialSet &ts = *spec.tables;
+  const NNTable &lo = *ts.table[0];
+  std::vector<ExplicitPairTerm> loD3Terms;
+  if (hasNonzeroBlock(lo.d3d1))
+    loD3Terms.push_back({&lo.d3d1, 2, 1, 0, 1.0, &lo});
+  std::vector<std::vector<double>> loD3Ret;
+  if (!loD3Terms.empty())
+    loD3Ret = coupledD3D1Retained(A, data.basis2Phys, data.map2, data.twoSp,
+                                  spec.twoT, spec.twoS, lo, loD3Terms,
+                                  data.transforms);
+
+  std::vector<std::vector<double>> l2H0((size_t)nJ);
+  for (int j = 0; j < nJ; ++j) {
+    l2H0[(size_t)j] = st.h0;
+    if (!loD3Ret.empty())
+      for (size_t z = 0; z < l2H0[(size_t)j].size(); ++z)
+        l2H0[(size_t)j][z] += loD3Ret[(size_t)j][z];
+  }
+
+  std::vector<ExplicitTensorTerm> loCrossTerms;
+  if (hasNonzeroBlock(lo.sd))
+    loCrossTerms.push_back({&lo.sd, 0, 2, 1, 1, 0, 1.0, &lo});
+  if (hasNonzeroBlock(lo.ds))
+    loCrossTerms.push_back({&lo.ds, 2, 0, 1, 1, 0, 1.0, &lo});
+  std::vector<double> crossT;
+  if (data.jRefBlock >= 0 && !loCrossTerms.empty())
+    crossT = coupledTensorCrossRetained(
+        A, data.basis0Phys, data.basis2Phys, data.l0Space, data.map0, data.map2,
+        data.twoSp, spec.twoT, spec.twoS,
+        data.transforms[(size_t)(data.jRefBlock - 1)], lo, loCrossTerms);
+
+  std::vector<RetainedBlock> blocks;
+  RetainedBlock refBlock;
+  refBlock.label = "L=0";
+  refBlock.map = out.referenceStates.map;
+  refBlock.h0 = out.referenceStates.h0;
+  blocks.push_back(refBlock);
+  for (int j = 0; j < nJ; ++j) {
+    RetainedBlock blk;
+    blk.label = "L=2,J'=" + std::to_string(data.transforms[(size_t)j].twoJ) +
+                "/2,M_J=" + std::to_string(spec.twoS) + "/2";
+    blk.map = data.map2;
+    blk.h0 = l2H0[(size_t)j];
+    blocks.push_back(std::move(blk));
+  }
+  out.space = directSumRetained(blocks);
+  const int dim = out.space.dim;
+  if (data.jRefBlock >= 0 && !crossT.empty()) {
+    const int offJ = out.space.offsets[(size_t)data.jRefBlock];
+    for (int r0 = 0; r0 < data.rank0; ++r0)
+      for (int r2 = 0; r2 < data.rank2; ++r2) {
+        const double val = crossT[(size_t)r0 * data.rank2 + r2];
+        out.space.h0[(size_t)r0 * dim + (size_t)(offJ + r2)] = val;
+        out.space.h0[(size_t)(offJ + r2) * dim + (size_t)r0] = val;
+      }
+  }
+  const RetainedEigenSystem eig = retainedEigenSystem(out.space.h0, dim);
+  if (dim < 2)
+    throw std::runtime_error(
+        "buildPerturbativeSystem: coupled reference group has no response");
+  const double gap = eig.values[1] - eig.values[0];
+  if (!(gap > 1e-10 * std::max(1.0, std::fabs(eig.values[0]))))
+    throw std::runtime_error(
+        "buildPerturbativeSystem: coupled reference ground state is "
+        "degenerate");
+  out.referenceBlock = 0;
+  out.reference = eig.vectors[0];
+  out.responseKets = dim - 1;
+  out.response.assign((size_t)dim * (size_t)out.responseKets, 0.0);
+  for (int k = 1; k < dim; ++k)
+    for (int i = 0; i < dim; ++i)
+      out.response[(size_t)i * out.responseKets + (size_t)(k - 1)] =
+          eig.vectors[(size_t)k][(size_t)i];
+  double dWave = 0.0;
+  for (int b = 1; b < out.space.blockCount; ++b)
+    for (int i = out.space.offsets[(size_t)b];
+         i < out.space.offsets[(size_t)b + 1]; ++i)
+      dWave += out.reference[(size_t)i] * out.reference[(size_t)i];
+  out.dWaveProbability = dWave;
+  out.referenceBlocks = 1 + nJ;
+  out.tensorMode = "iterated";
+  out.w2DeferredTerms = 0;
+  out.rhoBlocks.assign((size_t)blocks.size(), {});
+  out.rhoBlocks[0] = out.rhoRetained;
+  for (int j = 0; j < nJ; ++j)
+    out.rhoBlocks[(size_t)(1 + j)] = rho2Ret;
+  if (A == 3 && spec.twoT == 1) {
+    out.protonBlocks.assign((size_t)blocks.size(), {});
+    out.protonBlocks[0] = out.protonRetained;
+    for (int j = 0; j < nJ; ++j)
+      out.protonBlocks[(size_t)(1 + j)] = proton2Ret;
+  }
+  data.eigenvalues = eig.values;
+  {
+    double rho0 = 0.0;
+    for (int b = 0; b < out.space.blockCount; ++b) {
+      const int begin = out.space.offsets[(size_t)b];
+      const int rank = out.space.offsets[(size_t)b + 1] - begin;
+      std::vector<double> z((size_t)rank);
+      for (int i = 0; i < rank; ++i)
+        z[(size_t)i] = out.reference[(size_t)(begin + i)];
+      rho0 += quadForm(out.rhoBlocks[(size_t)b], rank, z, z);
+    }
+    data.matterRadiusFm =
+        std::sqrt(std::max(0.0, R2 * rho0 / static_cast<double>(A)));
+  }
+  return data;
+}
+
+} // namespace
+
 ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec) {
   const int A = spec.particles;
   if (A != 3 && A != 4)
@@ -207,7 +726,120 @@ ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec) {
                               0);
 }
 
+namespace {
+
+PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
+  StageBReferenceData data = buildStageBReferenceData(spec);
+  PerturbativeSystem &out = data.out;
+  const int A = out.particles;
+  const int dim = out.space.dim;
+  const int rank0 = data.rank0;
+  const int rank2 = data.rank2;
+
+  auto makeGroupDense = [&](const SectorOperatorGroup &group) {
+    std::vector<double> dense((size_t)dim * dim, 0.0);
+    if (!group.pairTerms.empty()) {
+      for (const ExplicitPairTerm &term : group.pairTerms)
+        if (term.l != 0)
+          throw std::invalid_argument(
+              "buildPerturbativeSystem: Stage B pair terms require l=0");
+      const NNTable &table = *group.pairTerms.front().table;
+      const std::vector<double> prim0 = momentumExplicitPairOperator(
+          A, data.basis0Phys, data.l0Space, table, group.pairTerms);
+      const std::vector<double> loc0 = retainedCongruence(data.map0, prim0);
+      addBlockMatrix(dense, dim, 0, rank0, loc0);
+      const std::vector<double> prim2 = momentumExplicitQuadraticPairOperator(
+          A, data.basis2Phys, data.sp2Hi, table, group.pairTerms);
+      const std::vector<double> loc2 = retainedCongruence(data.map2, prim2);
+      for (int b = 1; b < out.space.blockCount; ++b)
+        addBlockMatrix(dense, dim, out.space.offsets[(size_t)b], rank2, loc2);
+    }
+    if (!group.tensorTerms.empty()) {
+      std::vector<ExplicitPairTerm> d3Terms;
+      std::vector<ExplicitTensorTerm> crossTerms;
+      for (const ExplicitTensorTerm &term : group.tensorTerms) {
+        if (term.lp == 2 && term.l == 2) {
+          if (term.s != 1 || term.j != 1 || term.t != 0)
+            throw std::invalid_argument(
+                "buildPerturbativeSystem: Stage B D3D1 tensor terms require "
+                "(l'=l=2, s=j=1, t=0)");
+          d3Terms.push_back(
+              {term.block, 2, term.s, term.t, term.strength, term.table});
+        } else {
+          crossTerms.push_back(term);
+        }
+      }
+      if (!d3Terms.empty()) {
+        const NNTable &table = *group.tensorTerms.front().table;
+        const std::vector<std::vector<double>> mats = coupledD3D1Retained(
+            A, data.basis2Phys, data.map2, data.twoSp, out.twoT, out.twoS,
+            table, d3Terms, data.transforms);
+        for (int j = 0; j < (int)data.transforms.size(); ++j)
+          addBlockMatrix(dense, dim, out.space.offsets[(size_t)(1 + j)], rank2,
+                         mats[(size_t)j]);
+      }
+      if (!crossTerms.empty() && data.jRefBlock >= 0) {
+        const NNTable &table = *crossTerms.front().table;
+        const std::vector<double> T = coupledTensorCrossRetained(
+            A, data.basis0Phys, data.basis2Phys, data.l0Space, data.map0,
+            data.map2, data.twoSp, out.twoT, out.twoS,
+            data.transforms[(size_t)(data.jRefBlock - 1)], table, crossTerms);
+        const int offJ = out.space.offsets[(size_t)data.jRefBlock];
+        for (int r0 = 0; r0 < rank0; ++r0)
+          for (int r2 = 0; r2 < rank2; ++r2) {
+            const double val = T[(size_t)r0 * rank2 + r2];
+            dense[(size_t)r0 * dim + (size_t)(offJ + r2)] += val;
+            dense[(size_t)(offJ + r2) * dim + (size_t)r0] += val;
+          }
+      }
+    }
+    return dense;
+  };
+
+  auto buildDenseTerms = [&](const std::vector<SectorOperatorGroup> &groups) {
+    std::vector<DenseSourceTerm> terms;
+    for (int pass = 0; pass < 2; ++pass) {
+      for (const SectorOperatorGroup &group : groups) {
+        const bool hasPair = !group.pairTerms.empty();
+        const bool hasTensor = !group.tensorTerms.empty();
+        if (!hasPair && !hasTensor)
+          continue;
+        if ((pass == 0 && !hasPair) || (pass == 1 && hasPair))
+          continue;
+        DenseSourceTerm term;
+        term.name = group.name;
+        term.operatorId = group.operatorId;
+        term.matrix = makeGroupDense(group);
+        terms.push_back(std::move(term));
+      }
+    }
+    return terms;
+  };
+
+  const std::vector<DenseSourceTerm> w1Dense = buildDenseTerms(data.w1Groups);
+  const std::vector<DenseSourceTerm> w2Dense = buildDenseTerms(data.w2Groups);
+  out.w1 = buildSources(out.space, out.reference, w1Dense);
+  if (!w2Dense.empty()) {
+    const SourceSet w2 = buildSources(out.space, out.reference, w2Dense);
+    double direct = 0.0;
+    for (const PerturbationSource &src : w2.sources) {
+      const double value = dotProd(out.reference, src.values);
+      direct += value;
+      out.w2SourceNames.push_back(src.name);
+      out.w2DirectSplit.push_back(value);
+    }
+    out.w2Direct = direct;
+  } else if (!data.w2Groups.empty()) {
+    out.w2Direct = 0.0;
+  }
+  return out;
+}
+
+} // namespace
+
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
+  if (spec.iterateTensor)
+    return buildIteratedSystem(spec);
   const int A = spec.particles;
   if (A != 3 && A != 4)
     throw std::invalid_argument("buildPerturbativeSystem: supports A=3,4");
@@ -470,18 +1102,66 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   return out;
 }
 
+ReferenceGroup buildReferenceGroup(const PerturbativeSectorSpec &spec) {
+  if (!spec.iterateTensor)
+    throw std::invalid_argument(
+        "buildReferenceGroup: requires iterateTensor=true (Stage B)");
+  StageBReferenceData data = buildStageBReferenceData(spec);
+  ReferenceGroup group;
+  group.particles = data.out.particles;
+  const int dim = data.out.space.dim;
+  group.groundEnergy =
+      quadForm(data.out.space.h0, dim, data.out.reference, data.out.reference);
+  group.gap = certifyDenseGroundState(data.out.space, data.out.reference);
+  group.dWaveProbability = data.out.dWaveProbability;
+  group.matterRadiusFm = data.matterRadiusFm;
+  group.referenceBlocks = data.out.referenceBlocks;
+  group.space = data.out.space;
+  group.eigenvalues = data.eigenvalues;
+  group.reference = data.out.reference;
+  group.response = data.out.response;
+  group.responseKets = data.out.responseKets;
+  return group;
+}
+
 PerturbativeLevel
 solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
                                     const std::vector<double> &response,
                                     int responseKets) {
   if (system.particles != 3 && system.particles != 4)
     throw std::invalid_argument("solvePerturbativeSystem: supports A=3,4");
+  const int blockCount = system.space.blockCount;
   if (system.referenceStates.rank < 1 ||
       (int)system.reference.size() != system.space.dim ||
       (int)system.rhoRetained.size() !=
-          system.referenceStates.rank * system.referenceStates.rank)
+          system.referenceStates.rank * system.referenceStates.rank ||
+      (int)system.space.offsets.size() != blockCount + 1)
     throw std::invalid_argument(
         "solvePerturbativeSystem: malformed perturbative system");
+  if (!system.rhoBlocks.empty()) {
+    if ((int)system.rhoBlocks.size() != blockCount)
+      throw std::invalid_argument(
+          "solvePerturbativeSystem: rho block count mismatch");
+    for (int b = 0; b < blockCount; ++b) {
+      const int rank =
+          system.space.offsets[(size_t)b + 1] - system.space.offsets[(size_t)b];
+      if ((int)system.rhoBlocks[(size_t)b].size() != rank * rank)
+        throw std::invalid_argument(
+            "solvePerturbativeSystem: rho block matrix size mismatch");
+    }
+  }
+  if (!system.protonBlocks.empty()) {
+    if ((int)system.protonBlocks.size() != blockCount)
+      throw std::invalid_argument(
+          "solvePerturbativeSystem: proton block count mismatch");
+    for (int b = 0; b < blockCount; ++b) {
+      const int rank =
+          system.space.offsets[(size_t)b + 1] - system.space.offsets[(size_t)b];
+      if ((int)system.protonBlocks[(size_t)b].size() != rank * rank)
+        throw std::invalid_argument(
+            "solvePerturbativeSystem: proton block matrix size mismatch");
+    }
+  }
   if (responseKets < 0 ||
       (int)response.size() != system.space.dim * responseKets)
     throw std::invalid_argument(
@@ -503,6 +1183,8 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
   lv.solveResidual = pt.solveResidual;
   lv.minGap = pt.minGap;
   lv.certifiedGap = pt.certifiedGap;
+  if (system.referenceBlocks > 1 && lv.certifiedGap == 0.0)
+    lv.certifiedGap = certifyDenseGroundState(system.space, system.reference);
   lv.sourceNames = pt.sourceNames;
   lv.sourceSplit = pt.sourceSplit;
   lv.dWaveProbability = system.dWaveProbability;
@@ -510,27 +1192,60 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
   lv.w2SourceNames = system.w2SourceNames;
   lv.w2DirectSplit = system.w2DirectSplit;
 
-  // Radii: r_m = sqrt(<rho^2>/A), delta r = delta <r^2> / (2 r); the
-  // reference block starts at offset 0 of the enlarged space.
+  // Radii: r_m = sqrt(<rho^2>/A), delta r = delta <r^2> / (2 r). Stage A
+  // uses block 0 only; Stage B sums the block-local insertion matrices over
+  // every reference block.
   const int rank0 = system.referenceStates.rank;
-  std::vector<double> z((size_t)rank0), psi0((size_t)rank0);
-  for (int i = 0; i < rank0; ++i) {
-    z[(size_t)i] = system.reference[(size_t)i];
-    psi0[(size_t)i] = pt.psi1[(size_t)i];
-  }
   const double A = (double)system.particles;
   const double R2 = system.rangeFm * system.rangeFm;
-  const double rho0 = quadForm(system.rhoRetained, rank0, z, z);
-  const double rho1 = 2.0 * quadForm(system.rhoRetained, rank0, z, psi0);
-  lv.matterRadius = radiusCorrection(R2 * rho0 / A, R2 * rho1 / A);
   const bool haveProton = system.particles == 3 && system.twoT == 1;
   const bool protonFromMatter = system.particles == 4 && system.twoT == 0;
+  double rho0 = 0.0, rho1 = 0.0;
+  std::vector<double> z, psi0;
+  if (!system.rhoBlocks.empty()) {
+    for (int b = 0; b < blockCount; ++b) {
+      const int begin = system.space.offsets[(size_t)b];
+      const int rank = system.space.offsets[(size_t)b + 1] - begin;
+      std::vector<double> zb((size_t)rank), psib((size_t)rank);
+      for (int i = 0; i < rank; ++i) {
+        zb[(size_t)i] = system.reference[(size_t)(begin + i)];
+        psib[(size_t)i] = pt.psi1[(size_t)(begin + i)];
+      }
+      rho0 += quadForm(system.rhoBlocks[(size_t)b], rank, zb, zb);
+      rho1 += 2.0 * quadForm(system.rhoBlocks[(size_t)b], rank, zb, psib);
+    }
+  } else {
+    z.assign((size_t)rank0, 0.0);
+    psi0.assign((size_t)rank0, 0.0);
+    for (int i = 0; i < rank0; ++i) {
+      z[(size_t)i] = system.reference[(size_t)i];
+      psi0[(size_t)i] = pt.psi1[(size_t)i];
+    }
+    rho0 = quadForm(system.rhoRetained, rank0, z, z);
+    rho1 = 2.0 * quadForm(system.rhoRetained, rank0, z, psi0);
+  }
+  lv.matterRadius = radiusCorrection(R2 * rho0 / A, R2 * rho1 / A);
   if (haveProton) {
-    if ((int)system.protonRetained.size() != rank0 * rank0)
-      throw std::invalid_argument(
-          "solvePerturbativeSystem: missing proton insertion");
-    const double p0 = quadForm(system.protonRetained, rank0, z, z);
-    const double p1 = 2.0 * quadForm(system.protonRetained, rank0, z, psi0);
+    double p0 = 0.0, p1 = 0.0;
+    if (!system.protonBlocks.empty()) {
+      for (int b = 0; b < blockCount; ++b) {
+        const int begin = system.space.offsets[(size_t)b];
+        const int rank = system.space.offsets[(size_t)b + 1] - begin;
+        std::vector<double> zb((size_t)rank), psib((size_t)rank);
+        for (int i = 0; i < rank; ++i) {
+          zb[(size_t)i] = system.reference[(size_t)(begin + i)];
+          psib[(size_t)i] = pt.psi1[(size_t)(begin + i)];
+        }
+        p0 += quadForm(system.protonBlocks[(size_t)b], rank, zb, zb);
+        p1 += 2.0 * quadForm(system.protonBlocks[(size_t)b], rank, zb, psib);
+      }
+    } else {
+      if ((int)system.protonRetained.size() != rank0 * rank0)
+        throw std::invalid_argument(
+            "solvePerturbativeSystem: missing proton insertion");
+      p0 = quadForm(system.protonRetained, rank0, z, z);
+      p1 = 2.0 * quadForm(system.protonRetained, rank0, z, psi0);
+    }
     lv.pointProtonRadius = radiusCorrection(R2 * p0, R2 * p1);
   } else if (protonFromMatter) {
     lv.pointProtonRadius = lv.matterRadius;

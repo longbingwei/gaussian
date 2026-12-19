@@ -68,6 +68,12 @@ struct SvmResult {
   double initialObjective{0.0};
   double finalObjective{0.0};
   std::vector<double> acceptedObjectives;
+  // P6d-3 (R62) Stage B coupled reference SVM results (empty/0/1 in Stage A).
+  Basis l2Basis; // final L=2 basis (widths + global directions)
+  int l2Rank{0};
+  double initialDWaveProbability{0.0};
+  double finalDWaveProbability{0.0};
+  int referenceBlocks{1};
 };
 struct SpatialCandidateRows {
   int acceptedShapes{0};
@@ -105,6 +111,13 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
 // full reference-space rebuild and diagonalization; acceptance, statuses,
 // targetLevel objective and checkpoint/restart match the explicit path, and
 // the checkpoint options hash includes the table content fingerprints.
+// P6d-3 (R62): when spec.iterateTensor is true (Stage B table-driven
+// coupled reference group), each candidate shape is appended to both the
+// L=0 basis and the L=2 basis (using its direction when present, otherwise
+// a deterministic nonzero fallback direction) and scored by the coupled
+// reference-group objective; the result carries the final l2Basis, D-wave
+// weight and reference block count and the checkpoint stores the L=2
+// basis.
 SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
                                const Basis &initial,
                                const SvmBasisGenerator &generator,

@@ -49,7 +49,10 @@ struct PerturbativeSectorSpec {
   // reference and L=2 response blocks); the driver appends the table W1/W2
   // groups from tables->w1/w2 plus the LO tensor blocks as perturbative W1
   // sources (Stage A). spec.w1/w2 hold only additional operator groups.
+  // P6d-3 (R61b): iterateTensor selects Stage B, which requires tables and
+  // iterates the LO tensor in the coupled L=0/L=2 reference group.
   std::shared_ptr<const TablePotentialSet> tables;
+  bool iterateTensor{false};
   double h0Mev{0.0}; // trap hbar omega0 in MeV (0 = free)
   int twoS{1};       // reference (S,T) sector, doubled
   int twoT{1};
@@ -63,10 +66,13 @@ struct PerturbativeSectorSpec {
 // Assembled retained system of one sector: the enlarged block-diagonal
 // space (reference L=0 block followed by one shared set of rank-2 L=2
 // channels), the embedded reference, the retained response complement, the
-// W1 sources and the direct W2 expectation (<0|W2|0>, from reference-block
-// pair terms only). W2 tensor terms have no second-order direct piece (they
-// couple the reference to L=2 states only) and enter at third order; they
-// are validated and counted in w2DeferredTerms instead of adding blocks.
+// W1 sources and the direct W2 expectation (<0|W2|0>). In Stage A W2
+// tensor terms have no second-order direct piece (they couple the
+// reference to L=2 states only) and enter at third order; they are
+// validated and counted in w2DeferredTerms instead of adding blocks. In
+// Stage B (iterateTensor) W1/W2 act on all reference-block pairs through
+// the dense source path, w2DeferredTerms is 0 and tensorMode is
+// "iterated".
 struct PerturbativeSystem {
   int particles{0};
   int twoS{0};
@@ -84,16 +90,22 @@ struct PerturbativeSystem {
   int referenceBlock{0};
   std::vector<double> reference; // embedded unit reference
   std::vector<double> response;  // dim x responseKets row-major columns
+  // P6d-3 (R61b): Stage B block-local first-order insertion matrices in X/R
+  // units (rho/proton), one rank x rank matrix per retained block; empty in
+  // Stage A (legacy rhoRetained/protonRetained on block 0).
+  std::vector<std::vector<double>> rhoBlocks;
+  std::vector<std::vector<double>> protonBlocks;
   int responseKets{0};
   SourceSet w1;
   std::optional<double> w2Direct;
   int w2DeferredTerms{0};
   PerturbationOptions ptOptions{};
-  // P6d-2 table-driven provenance (null/"none"/1 for other prescriptions):
-  // the designated table set, the Stage A tensor treatment ("perturbative"
-  // when any table tensor block is nonzero), the reference D-wave weight
-  // (0 in Stage A), the number of retained blocks forming the reference
-  // space, and the per-source W2 direct expectation.
+  // P6d table-driven provenance (null/"none"/1 for other prescriptions):
+  // the designated table set, the tensor treatment ("perturbative" Stage A
+  // or "iterated" Stage B), the reference D-wave weight (0 in Stage A),
+  // the number of retained blocks forming the reference space (1 in
+  // Stage A, 1 + n_J in Stage B), and the per-source W2 direct
+  // expectation.
   std::shared_ptr<const TablePotentialSet> tables;
   std::string tensorMode{"none"};
   double dWaveProbability{0.0};
@@ -131,6 +143,27 @@ struct PerturbativeLevel {
   std::vector<std::string> w2SourceNames;
   std::vector<double> w2DirectSplit;
 };
+
+// P6d-3 (R61b): Stage B coupled reference group of a table-driven spec
+// (iterateTensor=true; CG_FewBody [eq:coupled-reference-h0]): L=0 block
+// plus the J-coupled maximal-spin L=2 partner blocks at M_J = M_S, with
+// the LO tensor in the coupled H0, diagonalized once. Returns the full dense H0
+// retained space, the lowest nondegenerate reference eigenvector, the retained
+// orthogonal complement and the dense certified gap values[1] - values[0].
+struct ReferenceGroup {
+  int particles{0};
+  double groundEnergy{0.0};
+  double gap{0.0};
+  double dWaveProbability{0.0};
+  double matterRadiusFm{0.0};
+  int referenceBlocks{1};
+  RetainedSpace space;
+  std::vector<double> eigenvalues; // full coupled reference-group spectrum
+  std::vector<double> reference;
+  std::vector<double> response;
+  int responseKets{0};
+};
+ReferenceGroup buildReferenceGroup(const PerturbativeSectorSpec &spec);
 
 // P6d-2 (R58/R59): retained L=0 reference sector states of a spec
 // (canonical map, H0, eigenpairs) from the spin-local force, the separable

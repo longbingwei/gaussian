@@ -155,7 +155,7 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
 MemoryEstimate estimatePerturbativeMemory(int particles, const Basis &basis0,
                                           const Basis &basis2,
                                           const Interaction &force, int twoS,
-                                          int twoT) {
+                                          int twoT, bool iterateTensor) {
   if (particles != 3 && particles != 4)
     throw std::invalid_argument(
         "estimatePerturbativeMemory supports A=3,4 explicit sectors");
@@ -187,12 +187,14 @@ MemoryEstimate estimatePerturbativeMemory(int particles, const Basis &basis0,
           squareBytes(N0, "perturbative reference many-body blocks");
   const int parity = particles % 2;
   std::size_t maxN = N0;
+  std::size_t maxN2 = 0;
   for (int twoSp = parity; twoSp <= particles; twoSp += 2) {
     if (std::abs(twoS - 4) > twoSp || twoSp > twoS + 4)
       continue;
     const int dimSp = spinIsospinSpace(particles, twoSp, twoT).dim;
     const std::size_t N2 = static_cast<std::size_t>(dimSp) * n2;
     maxN = std::max(maxN, N2);
+    maxN2 = std::max(maxN2, N2);
     const std::size_t channels =
         static_cast<std::size_t>(twoSp + 1) * 5; // M' count times 5 components
     // One explicitSectorStates set per allowed spin (maps/H0/term blocks) plus
@@ -202,6 +204,17 @@ MemoryEstimate estimatePerturbativeMemory(int particles, const Basis &basis0,
         2 * channels * squareBytes(N2, "perturbative L=2 channel blocks") +
         2 * force.terms.size() *
             squareBytes(N2, "perturbative L=2 many-body blocks");
+  }
+  if (iterateTensor) {
+    // Stage B coupled reference group: L=0 plus one J' block per maximal-spin
+    // multiplet (nJ = particles + 1), dense H0/W1/W2 retained operators and
+    // the block-local radii/source matrices.
+    const std::size_t nJ = static_cast<std::size_t>(particles + 1);
+    const std::size_t dimFull = N0 + nJ * maxN2;
+    e.operatorBytes +=
+        6 * squareBytes(dimFull, "perturbative Stage B dense operators") +
+        4 * nJ * squareBytes(maxN2, "perturbative Stage B J' blocks");
+    maxN = std::max(maxN, dimFull);
   }
   if (maxN <= static_cast<std::size_t>(std::numeric_limits<int>::max()))
     e.workspaceBytes = std::max(e.workspaceBytes,

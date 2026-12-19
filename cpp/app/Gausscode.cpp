@@ -54,6 +54,7 @@ void usage(std::ostream &os) {
         "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
         "                 [--response-svm] [--response-candidates FILE]\n"
         "                 [--pt-report PATH] [--nn-require-coverage]\n"
+        "                 [--iterate-tensor] (Stage B coupled reference)\n"
         "                 --inventory FILE selects the explicit-sector\n"
         "                 perturbative driver (triton/alpha, L=0 sector)\n"
         "       gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
@@ -68,12 +69,14 @@ void usage(std::ostream &os) {
         "                 [--add-shapes FILE [--add-directions FILE]]\n"
         "       gausscode basis import <system> --out FILE --widths FILE\n"
         "                 [--directions FILE] [--alpha-widths FILE]\n"
+        "                 [--l2-widths FILE --l2-directions FILE] (v5)\n"
         "                 [--kind ...] [--sector L,twoS,twoJ,twoT,parity]\n"
         "       gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE\n"
         "                 [--shapes N] [--batch B] [--seed N] [--tolerance T]\n"
         "                 [--max-batches N] [--checkpoint PATH] [--resume]\n"
         "                 [--candidates FILE [--native-stream]] "
         "[--record PATH]\n"
+        "                 [--iterate-tensor] (Stage B table-driven)\n"
         "       gausscode --version\n"
         "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
         "Native dense solver on a basis fixture; `basis` generates native\n"
@@ -213,6 +216,7 @@ struct Options {
   double overlapTolerance = 0.0;
   EigenOptions eigen;
   PerturbationOptions ptOptions;
+  bool iterateTensor = false; // P6d-3 Stage B iterated-tensor driver
   std::vector<ForceTerm> cliTerms;
   double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
   PhysConst physConst;
@@ -303,6 +307,9 @@ void parseFlags(const std::string &command,
         throw std::runtime_error("--max-memory-gb must be nonnegative");
     } else if (a == "--profile") {
       opt.profile = true;
+    } else if (a == "--iterate-tensor" || a == "--iterate_tensor" ||
+               a == "--stage-b") {
+      opt.iterateTensor = true;
     } else if (a == "--help" || a == "-h") {
       usage(std::cout);
       std::exit(0);
@@ -329,18 +336,19 @@ std::string parseJob(const JobFile &job, Options &opt) {
   static const char *constantKeys[] = {
       "hbarC", "mN",  "massN", "mpi",      "massPi",
       "gA",    "fpi", "massP", "r_proton", "r2_neutron"};
-  static const char *nativeKeys[] = {"system",        "basis",
-                                     "omega0",        "levels",
-                                     "channel",       "overlap_tolerance",
-                                     "term",          "eigensolver",
-                                     "lanczos_tol",   "lanczos_restarts",
-                                     "max_memory_gb", "csv",
-                                     "record",        "profile",
-                                     "nn_table",      "sector",
-                                     "inventory",     "pt_solver",
-                                     "pt_cg_tol",     "pt_cg_max_iterations",
-                                     "response_svm",  "response_candidates",
-                                     "pt_report",     "nn_require_coverage"};
+  static const char *nativeKeys[] = {"system",         "basis",
+                                     "omega0",         "levels",
+                                     "channel",        "overlap_tolerance",
+                                     "term",           "eigensolver",
+                                     "lanczos_tol",    "lanczos_restarts",
+                                     "max_memory_gb",  "csv",
+                                     "record",         "profile",
+                                     "nn_table",       "sector",
+                                     "inventory",      "pt_solver",
+                                     "pt_cg_tol",      "pt_cg_max_iterations",
+                                     "response_svm",   "response_candidates",
+                                     "pt_report",      "nn_require_coverage",
+                                     "iterate_tensor", "stage_b"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -444,6 +452,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
   if (job.has("pt_report"))
     opt.ptReportPath = job.get("pt_report", "");
   opt.requireCoverage = job.flag("nn_require_coverage", false);
+  opt.iterateTensor =
+      job.flag("iterate_tensor", false) || job.flag("stage_b", false);
   if (job.has("sector"))
     opt.sectorArg =
         parseSector(job.get("sector", ""), particleCount(system), "sector");
@@ -473,6 +483,7 @@ struct FixtureSpec {
   std::vector<double> permWeights;
   std::vector<ForceTerm> terms;
   Basis basis;
+  const Basis *l2Basis{nullptr};
   const Basis *alphaBasis{nullptr};
   std::string generator;
   std::string generatorFamily;
@@ -628,7 +639,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
            "       [--add-shapes FILE [--add-directions FILE]]\n"
            "       gausscode basis import <system> --out FILE --widths FILE\n"
            "       [--directions FILE] [--alpha-widths FILE] [--kind ...]\n"
-           "       [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]\n";
+           "       [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]\n"
+           "       [--l2-widths FILE --l2-directions FILE] (v5 Stage B L=2)\n";
     return 0;
   }
   const bool importMode = args[1] == "import";
@@ -653,7 +665,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
   double overlapTolerance = 1e-8;
   int alphaShapes = -1, coreShapes = -1, relativeWidths = -1;
   std::string widthsPath, directionsPath, addShapesPath, addDirectionsPath,
-      alphaWidthsPath, sectorText;
+      alphaWidthsPath, sectorText, l2WidthsPath, l2DirectionsPath;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
       throw std::runtime_error(opt + " needs a value");
@@ -719,6 +731,10 @@ int runBasisCommand(const std::vector<std::string> &args) {
       alphaWidthsPath = value(i, a);
     } else if (a == "--sector") {
       sectorText = value(i, a);
+    } else if (a == "--l2-widths") {
+      l2WidthsPath = value(i, a);
+    } else if (a == "--l2-directions") {
+      l2DirectionsPath = value(i, a);
     } else {
       throw std::runtime_error("unrecognized basis option '" + a + "'");
     }
@@ -737,10 +753,11 @@ int runBasisCommand(const std::vector<std::string> &args) {
     family = "import";
   } else {
     if (!widthsPath.empty() || !directionsPath.empty() ||
-        !alphaWidthsPath.empty())
+        !alphaWidthsPath.empty() || !l2WidthsPath.empty() ||
+        !l2DirectionsPath.empty())
       throw std::runtime_error(
           "use `gausscode basis import` for --widths/--directions/"
-          "--alpha-widths");
+          "--alpha-widths/--l2-widths/--l2-directions");
     if (!addDirectionsPath.empty() && addShapesPath.empty())
       throw std::runtime_error("--add-directions requires --add-shapes");
     if (family.empty())
@@ -792,12 +809,38 @@ int runBasisCommand(const std::vector<std::string> &args) {
   const PhysConst pc;
   Basis basis;
   Basis alphaStore;
+  Basis l2Store;
   const Basis *alphaPtr = nullptr;
+  const Basis *l2Ptr = nullptr;
   std::string sectorLine;
   if (importMode) {
     basis = basisFromWidthsFile(widthsPath, particles);
     if (!directionsPath.empty())
       applyDirectionsFile(basis, directionsPath);
+    if (!l2WidthsPath.empty() || !l2DirectionsPath.empty()) {
+      if (l2WidthsPath.empty() || l2DirectionsPath.empty())
+        throw std::runtime_error(
+            "L=2 basis import requires both --l2-widths and "
+            "--l2-directions");
+      if (particles != 3 && particles != 4)
+        throw std::runtime_error(
+            "L=2 basis import supports triton and alpha only");
+      if (kind != "spin-local")
+        throw std::runtime_error("L=2 basis import requires --kind spin-local");
+      l2Store = basisFromWidthsFile(l2WidthsPath, particles);
+      applyDirectionsFile(l2Store, l2DirectionsPath);
+      for (int i = 0; i < l2Store.shapes; ++i) {
+        double n2 = 0.0;
+        for (int k = 0; k < l2Store.dim; ++k) {
+          const double v = l2Store.directions[(size_t)i * l2Store.dim + k];
+          n2 += v * v;
+        }
+        if (!(n2 > 0.0))
+          throw std::runtime_error(
+              "L=2 basis directions must be nonzero global vectors");
+      }
+      l2Ptr = &l2Store;
+    }
     if (particles > 4) {
       if (!alphaWidthsPath.empty())
         alphaStore = basisFromWidthsFile(alphaWidthsPath, 4);
@@ -876,6 +919,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
   spec.levels = levels;
   spec.sectorLine = sectorLine;
   spec.basis = basis;
+  spec.l2Basis = l2Ptr;
   spec.alphaBasis = alphaPtr;
   spec.generator = importMode ? "native-import-v1" : "native-basisgen-v1";
   spec.generatorFamily = family;
@@ -892,7 +936,8 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
   std::ofstream out(outPath, std::ios::binary);
   if (!out)
     throw std::runtime_error("cannot write " + outPath);
-  out << "# fewbody-cg basis fixture v4\n"
+  out << (spec.l2Basis ? "# fewbody-cg basis fixture v5\n"
+                       : "# fewbody-cg basis fixture v4\n")
       << "# gausscode " << codeVersion() << " commit " << codeCommit() << "\n";
   for (const std::string &comment : spec.comments)
     out << comment << "\n";
@@ -936,7 +981,7 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
         << "generator_seed " << spec.generatorSeed << "\n"
         << "generator_requested " << spec.generatorRequested << "\n";
   }
-  out << "basis_hash " << fixtureBasisHash(spec.basis) << "\n";
+  out << "basis_hash " << fixtureBasisHash(spec.basis, spec.l2Basis) << "\n";
   out << "widths\n";
   const Basis &basis = spec.basis;
   const int d = basis.dim;
@@ -956,6 +1001,28 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
       out << formatDouble(basis.directions[(size_t)i * d + k]);
     }
     out << "\n";
+  }
+  if (spec.l2Basis) {
+    const Basis &l2 = *spec.l2Basis;
+    const int ld = l2.dim;
+    out << "l2_shapes " << l2.shapes << "\nl2_widths\n";
+    for (int i = 0; i < l2.shapes; ++i) {
+      for (int k = 0; k < ld * ld; ++k) {
+        if (k)
+          out << ' ';
+        out << formatDouble(l2.widths[(size_t)i * ld * ld + k]);
+      }
+      out << "\n";
+    }
+    out << "l2_directions\n";
+    for (int i = 0; i < l2.shapes; ++i) {
+      for (int k = 0; k < ld; ++k) {
+        if (k)
+          out << ' ';
+        out << formatDouble(l2.directions[(size_t)i * ld + k]);
+      }
+      out << "\n";
+    }
   }
   if (spec.alphaBasis) {
     const Basis &alpha = *spec.alphaBasis;
@@ -1002,6 +1069,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
            "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
            "       [--inventory FILE] (table-driven H0 = LO table, triton/"
            "alpha)\n"
+           "       [--iterate-tensor] (Stage B coupled reference SVM)\n"
            "       [--candidates FILE [--native-stream]] "
            "[--record PATH]\n";
     return 0;
@@ -1022,6 +1090,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   bool nativeStream = false, hasNativeStream = false;
   double tolerance = 1e-8, observableTolerance = 0.0;
   int targetLevel = 0;
+  bool iterateTensor = false;
   std::vector<uint64_t> seedList;
   auto value = [&](size_t &i, const std::string &opt) {
     if (i + 1 >= args.size())
@@ -1092,6 +1161,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
       hasNativeStream = true;
     } else if (a == "--seed") {
       parseSeedFlag(value(i, a), seed, hasSeed);
+    } else if (a == "--iterate-tensor" || a == "--iterate_tensor" ||
+               a == "--stage-b") {
+      iterateTensor = true;
     } else {
       throw std::runtime_error("unrecognized svm option '" + a + "'");
     }
@@ -1117,6 +1189,10 @@ int runSvmCommand(const std::vector<std::string> &args) {
     throw std::runtime_error("SVM does not support NN tables yet");
   Interaction force = fx.kernelForce;
   const bool spinLocal = force.kind == "spin-local";
+  const bool stageB = iterateTensor || fx.hasL2Basis;
+  if (stageB && inventoryPath.empty())
+    throw std::runtime_error(
+        "Stage B SVM requires --inventory (table-driven tables)");
   if (particles > 4) {
     if (spinLocal)
       throw std::runtime_error(
@@ -1171,7 +1247,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     PerturbativeSectorSpec baseSpec;
     baseSpec.particles = particles;
     baseSpec.basis0 = initial;
-    baseSpec.basis2 = initial;
+    baseSpec.basis2 = fx.hasL2Basis ? fx.l2Basis : initial;
     baseSpec.force = force;
     baseSpec.twoS = sector.twoS;
     baseSpec.twoT = sector.twoT;
@@ -1180,6 +1256,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     baseSpec.physConst = pc;
     baseSpec.ptOptions.overlapTolerance = fx.overlapTolerance;
     svmSpec = sectorSpecFromInventory(inventory, baseSpec);
+    svmSpec->iterateTensor = stageB;
     svmTables = svmSpec->tables;
     const TableCoverage cov = tableCoverage(*svmTables->table[0]);
     std::vector<std::string> cons, ign;
@@ -1368,6 +1445,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.permWeights = fx.permWeights;
   spec.terms = fx.terms;
   spec.basis = res.basis;
+  spec.l2Basis = stageB ? &res.l2Basis : nullptr;
   spec.alphaBasis = fx.hasAlphaBasis ? &fx.alphaBasis : nullptr;
   spec.generator = "native-svm-v1";
   spec.generatorFamily = outFamily;
@@ -1406,7 +1484,13 @@ int runSvmCommand(const std::vector<std::string> &args) {
                    : svmTables->table[0]->parametersSha256)
            << " pieces=" << tablePiecesName(svmTables->pieces)
            << " consumed_blocks=" << svmConsumed
-           << " ignored_blocks=" << svmIgnored << " l2_shapes=0";
+           << " ignored_blocks=" << svmIgnored
+           << " l2_shapes=" << (stageB ? res.l2Basis.shapes : 0);
+    if (stageB)
+      record << " l2_rank=" << res.l2Rank << " tensor_mode=iterated"
+             << " d_wave_probability="
+             << formatDouble(res.finalDWaveProbability)
+             << " reference_blocks=" << res.referenceBlocks;
   }
   record << " observable_tolerance=" << formatDouble(observableTolerance)
          << " observable_converged=" << (res.observableConverged ? "on" : "off")
@@ -1507,7 +1591,11 @@ void writePerturbativeReport(
   if (!rows.empty())
     os << "tensor_mode=" << rows.front().tensorMode
        << " d_wave_probability=" << formatDouble(rows.front().dWaveProbability)
-       << " reference_blocks=" << rows.front().referenceBlocks << "\n";
+       << " reference_blocks=" << rows.front().referenceBlocks
+       << " l2_reference_blocks="
+       << (rows.front().referenceBlocks > 1 ? rows.front().referenceBlocks - 1
+                                            : 0)
+       << "\n";
   for (size_t k = 0; k < rows.size() && k < levels.size(); ++k) {
     const PerturbativeRow &r = rows[k];
     const PerturbativeLevel &lv = levels[k];
@@ -1733,26 +1821,30 @@ int main(int argc, char **argv) {
     // trap-matched alpha widths appended by solveA6 are included in shapes.
     MemoryEstimate estimate;
     Basis responseCandidateBasis;
+    Basis perturbativeBasis2;
     bool haveResponseCandidates = false;
+    bool perturbativeStageB = false;
     if (perturbative) {
+      perturbativeBasis2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
+      perturbativeStageB = opt.iterateTensor || fx.hasL2Basis;
       if (!opt.responseCandidatesPath.empty()) {
         const Fixture cf = readFixture(opt.responseCandidatesPath);
         if (cf.particles != fx.particles || cf.basis.dim != fx.basis.dim ||
             cf.basis.shapes < 1)
           throw std::runtime_error(
               "--response-candidates fixture does not match the sector");
-        responseCandidateBasis = cf.basis;
+        responseCandidateBasis = cf.hasL2Basis ? cf.l2Basis : cf.basis;
         haveResponseCandidates = true;
       }
       if (sector && fx.kernelForce.kind == "spin-local" &&
           (fx.particles == 3 || fx.particles == 4)) {
         const Basis estimateBasis2 =
             haveResponseCandidates
-                ? concatBasis(fx.basis, responseCandidateBasis)
-                : fx.basis;
-        estimate =
-            estimatePerturbativeMemory(fx.particles, fx.basis, estimateBasis2,
-                                       solveForce, sector->twoS, sector->twoT);
+                ? concatBasis(perturbativeBasis2, responseCandidateBasis)
+                : perturbativeBasis2;
+        estimate = estimatePerturbativeMemory(
+            fx.particles, fx.basis, estimateBasis2, solveForce, sector->twoS,
+            sector->twoT, perturbativeStageB);
       } else {
         Interaction estimateForce = solveForce;
         estimateForce.terms.clear();
@@ -1827,6 +1919,11 @@ int main(int argc, char **argv) {
             "eigensolver");
       const OperatorInventory inventory =
           readOperatorInventory(*opt.inventoryPath);
+      if (perturbativeStageB &&
+          inventory.prescription != OrderingPrescription::TableDriven)
+        throw std::runtime_error(
+            "Stage B (--iterate-tensor or v5 L=2 fixture) requires a "
+            "table-driven inventory");
       ordering = orderingSummary(inventory);
       inventoryManifest = inventoryTableManifest(inventory);
       inventoryTablesHash = inventoryTableHash(inventory);
@@ -1902,7 +1999,7 @@ int main(int argc, char **argv) {
         PerturbativeSectorSpec spec;
         spec.particles = fx.particles;
         spec.basis0 = fx.basis;
-        spec.basis2 = fx.basis;
+        spec.basis2 = perturbativeBasis2;
         spec.force = solveForce;
         spec.twoS = sector->twoS;
         spec.twoT = sector->twoT;
@@ -1911,8 +2008,9 @@ int main(int argc, char **argv) {
         spec.physConst = opt.physConst;
         spec.ptOptions = opt.ptOptions;
         spec.ptOptions.overlapTolerance = cut;
-        const PerturbativeSectorSpec enriched =
+        PerturbativeSectorSpec enriched =
             sectorSpecFromInventory(inventory, spec);
+        enriched.iterateTensor = perturbativeStageB;
         PerturbativeSystem system = buildPerturbativeSystem(enriched);
         PerturbativeLevel lv;
         PerturbativeRow row;
@@ -2162,6 +2260,10 @@ int main(int argc, char **argv) {
                << " consumed_blocks=" << tableConsumed
                << " ignored_blocks=" << tableIgnored << " reference_blocks="
                << (ptRows.empty() ? 1 : ptRows.front().referenceBlocks);
+        if (perturbativeStageB)
+          record << " l2_shapes=" << perturbativeBasis2.shapes
+                 << " l2_reference_blocks="
+                 << (ptRows.empty() ? 0 : ptRows.front().referenceBlocks - 1);
       }
     } else {
       record << " solver="

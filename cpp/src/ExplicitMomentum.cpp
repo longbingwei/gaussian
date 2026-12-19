@@ -628,89 +628,126 @@ constexpr int kD3D1Support[30][2] = {
     {7, 7},  {8, 0},   {8, 8},  {9, 9},  {10, 10}, {11, 11}, {12, 0}, {12, 12},
     {13, 0}, {13, 13}, {14, 1}, {15, 2}, {16, 3},  {17, 0}};
 
-// Pair spin-1 transition projector |1 m_s'><1 m_s| times the pair isospin
-// t=0 projector on the explicit spin-isospin product space (real dim x dim).
+// Apply the pair spin-1 transition projector |1 m_s'><1 m_s| times the pair
+// isospin t=0 projector to a product-basis word vector (spin word outer).
 // msPrimeIndex/msIndex 0,1,2 correspond to m_s = +1, 0, -1.
-std::vector<double> pairSpinIsospinBlock(const SpinIsospinSpace &space,
-                                         int pair, int msPrimeIndex,
-                                         int msIndex) {
-  const int A = space.particles, wc = space.wordCount, dim = space.dim;
-  if (A < 2 || A > 4 || (int)space.basis.size() != dim)
-    throw std::invalid_argument("pairSpinIsospinBlock: invalid space");
+std::vector<double> applyPairSpinIsospinTransition(const std::vector<double> &v,
+                                                   int particles, int wc,
+                                                   int pair, int msPrimeIndex,
+                                                   int msIndex) {
+  if ((int)v.size() != wc * wc)
+    throw std::invalid_argument(
+        "applyPairSpinIsospinTransition: vector size mismatch");
   int pi = -1, pj = -1, index = 0;
-  for (int a = 0; a < A && pi < 0; ++a)
-    for (int b = a + 1; b < A; ++b, ++index)
+  for (int a = 0; a < particles && pi < 0; ++a)
+    for (int b = a + 1; b < particles; ++b, ++index)
       if (index == pair) {
         pi = a;
         pj = b;
         break;
       }
   if (pi < 0)
-    throw std::invalid_argument("pairSpinIsospinBlock: invalid pair");
+    throw std::invalid_argument("applyPairSpinIsospinTransition: invalid pair");
   const int bitI = 1 << pi, bitJ = 1 << pj;
-  std::vector<double> out((size_t)dim * dim, 0.0);
-  for (int col = 0; col < dim; ++col) {
-    const std::vector<double> &v = space.basis[(size_t)col];
-    std::vector<double> moved((size_t)wc * wc, 0.0);
-    for (int sw = 0; sw < wc; ++sw) {
-      const int bi = (sw >> pi) & 1, bj = (sw >> pj) & 1;
-      int ketMs = -1;
-      double ketCoef = 0.0;
-      if (bi == 0 && bj == 0) {
-        ketMs = 0; // m_s = +1
-        ketCoef = 1.0;
-      } else if (bi == 1 && bj == 1) {
-        ketMs = 2; // m_s = -1
-        ketCoef = 1.0;
-      } else {
-        ketMs = 1; // m_s = 0 (symmetric pair component; singlet killed)
-        ketCoef = 1.0 / std::sqrt(2.0);
-      }
-      if (ketMs != msIndex)
+  std::vector<double> moved((size_t)wc * wc, 0.0);
+  for (int sw = 0; sw < wc; ++sw) {
+    const int bi = (sw >> pi) & 1, bj = (sw >> pj) & 1;
+    int ketMs = -1;
+    double ketCoef = 0.0;
+    if (bi == 0 && bj == 0) {
+      ketMs = 0; // m_s = +1
+      ketCoef = 1.0;
+    } else if (bi == 1 && bj == 1) {
+      ketMs = 2; // m_s = -1
+      ketCoef = 1.0;
+    } else {
+      ketMs = 1; // m_s = 0 (symmetric pair component; singlet killed)
+      ketCoef = 1.0 / std::sqrt(2.0);
+    }
+    if (ketMs != msIndex)
+      continue;
+    const int bits00 = sw & ~bitI & ~bitJ;
+    const int bits11 = bits00 | bitI | bitJ;
+    const int bits01 = bits00 | bitJ;
+    const int bits10 = bits00 | bitI;
+    int sw1 = -1, sw2 = -1;
+    double cs1 = 0.0, cs2 = 0.0;
+    if (msPrimeIndex == 0) {
+      sw1 = bits00;
+      cs1 = ketCoef;
+    } else if (msPrimeIndex == 2) {
+      sw1 = bits11;
+      cs1 = ketCoef;
+    } else {
+      sw1 = bits01;
+      cs1 = ketCoef / std::sqrt(2.0);
+      sw2 = bits10;
+      cs2 = ketCoef / std::sqrt(2.0);
+    }
+    for (int iw = 0; iw < wc; ++iw) {
+      const double a = v[(size_t)sw * wc + (size_t)iw];
+      if (a == 0.0)
         continue;
-      const int bits00 = sw & ~bitI & ~bitJ;
-      const int bits11 = bits00 | bitI | bitJ;
-      const int bits01 = bits00 | bitJ;
-      const int bits10 = bits00 | bitI;
-      int sw1 = -1, sw2 = -1;
-      double cs1 = 0.0, cs2 = 0.0;
-      if (msPrimeIndex == 0) {
-        sw1 = bits00;
-        cs1 = ketCoef;
-      } else if (msPrimeIndex == 2) {
-        sw1 = bits11;
-        cs1 = ketCoef;
-      } else {
-        sw1 = bits01;
-        cs1 = ketCoef / std::sqrt(2.0);
-        sw2 = bits10;
-        cs2 = ketCoef / std::sqrt(2.0);
+      const int ci = (iw >> pi) & 1, cj = (iw >> pj) & 1;
+      if (ci == cj)
+        continue;
+      const int iwSwap = iw ^ bitI ^ bitJ;
+      // P^{t=0} = (|01>-|10>)(<01|-<10|)/2 on one pair.
+      if (sw1 >= 0) {
+        moved[(size_t)sw1 * wc + (size_t)iw] += a * cs1 * 0.5;
+        moved[(size_t)sw1 * wc + (size_t)iwSwap] += a * cs1 * -0.5;
       }
-      for (int iw = 0; iw < wc; ++iw) {
-        const double a = v[(size_t)sw * wc + (size_t)iw];
-        if (a == 0.0)
-          continue;
-        const int ci = (iw >> pi) & 1, cj = (iw >> pj) & 1;
-        if (ci == cj)
-          continue;
-        const int iwSwap = iw ^ bitI ^ bitJ;
-        // P^{t=0} = (|01>-|10>)(<01|-<10|)/2 on one pair.
-        if (sw1 >= 0) {
-          moved[(size_t)sw1 * wc + (size_t)iw] += a * cs1 * 0.5;
-          moved[(size_t)sw1 * wc + (size_t)iwSwap] += a * cs1 * -0.5;
-        }
-        if (sw2 >= 0) {
-          moved[(size_t)sw2 * wc + (size_t)iw] += a * cs2 * 0.5;
-          moved[(size_t)sw2 * wc + (size_t)iwSwap] += a * cs2 * -0.5;
-        }
+      if (sw2 >= 0) {
+        moved[(size_t)sw2 * wc + (size_t)iw] += a * cs2 * 0.5;
+        moved[(size_t)sw2 * wc + (size_t)iwSwap] += a * cs2 * -0.5;
       }
     }
+  }
+  return moved;
+}
+
+std::vector<double> pairSpinIsospinBlock(const SpinIsospinSpace &space,
+                                         int pair, int msPrimeIndex,
+                                         int msIndex) {
+  const int A = space.particles, wc = space.wordCount, dim = space.dim;
+  if (A < 2 || A > 4 || (int)space.basis.size() != dim)
+    throw std::invalid_argument("pairSpinIsospinBlock: invalid space");
+  std::vector<double> out((size_t)dim * dim, 0.0);
+  for (int col = 0; col < dim; ++col) {
+    const std::vector<double> moved = applyPairSpinIsospinTransition(
+        space.basis[(size_t)col], A, wc, pair, msPrimeIndex, msIndex);
     for (int row = 0; row < dim; ++row) {
       const std::vector<double> &br = space.basis[(size_t)row];
       double s = 0.0;
       for (int z = 0; z < wc * wc; ++z)
         s += br[(size_t)z] * moved[(size_t)z];
       out[(size_t)row * dim + col] = s;
+    }
+  }
+  return out;
+}
+
+// Cross-space pair spin transition matrix rows = bra.dim, cols = ket.dim.
+std::vector<double> pairSpinIsospinCrossBlock(const SpinIsospinSpace &bra,
+                                              const SpinIsospinSpace &ket,
+                                              int pair, int msPrimeIndex,
+                                              int msIndex) {
+  if (bra.particles != ket.particles || bra.wordCount != ket.wordCount)
+    throw std::invalid_argument(
+        "pairSpinIsospinCrossBlock: spin-isospin spaces do not match");
+  const int A = bra.particles, wc = bra.wordCount;
+  if ((int)bra.basis.size() != bra.dim || (int)ket.basis.size() != ket.dim)
+    throw std::invalid_argument("pairSpinIsospinCrossBlock: invalid space");
+  std::vector<double> out((size_t)bra.dim * ket.dim, 0.0);
+  for (int col = 0; col < ket.dim; ++col) {
+    const std::vector<double> moved = applyPairSpinIsospinTransition(
+        ket.basis[(size_t)col], A, wc, pair, msPrimeIndex, msIndex);
+    for (int row = 0; row < bra.dim; ++row) {
+      const std::vector<double> &br = bra.basis[(size_t)row];
+      double s = 0.0;
+      for (int z = 0; z < wc * wc; ++z)
+        s += br[(size_t)z] * moved[(size_t)z];
+      out[(size_t)row * ket.dim + col] = s;
     }
   }
   return out;
@@ -1258,6 +1295,705 @@ std::vector<double> momentumExplicitQuadraticPairOperator(
       out[(size_t)c * N + r] = s;
     }
   return out;
+}
+
+namespace {
+
+constexpr int kD3D1MonoBasis = 35;
+struct D3D1MonoExp {
+  int e[3];
+};
+
+const std::array<D3D1MonoExp, kD3D1MonoBasis> &d3d1Monomials() {
+  static const std::array<D3D1MonoExp, kD3D1MonoBasis> mons = [] {
+    std::array<D3D1MonoExp, kD3D1MonoBasis> out{};
+    int idx = 0;
+    for (int deg = 0; deg <= 4; ++deg)
+      for (int ex = 0; ex <= deg; ++ex)
+        for (int ey = 0; ey <= deg - ex; ++ey) {
+          const int ez = deg - ex - ey;
+          out[(size_t)idx++] = {{ex, ey, ez}};
+        }
+    if (idx != kD3D1MonoBasis)
+      throw std::logic_error("d3d1Monomials: unexpected monomial count");
+    return out;
+  }();
+  return mons;
+}
+
+int d3d1MonoIndex(int ex, int ey, int ez) {
+  if (ex < 0 || ey < 0 || ez < 0 || ex + ey + ez > 4)
+    return -1;
+  static const std::array<int, 125> table = [] {
+    std::array<int, 125> t{};
+    t.fill(-1);
+    const auto &mons = d3d1Monomials();
+    for (int i = 0; i < kD3D1MonoBasis; ++i)
+      t[(size_t)(mons[(size_t)i].e[0] * 25 + mons[(size_t)i].e[1] * 5 +
+                 mons[(size_t)i].e[2])] = i;
+    return t;
+  }();
+  return table[(size_t)(ex * 25 + ey * 5 + ez)];
+}
+
+int d3d1MonoLinear(int a) {
+  int e[3] = {0, 0, 0};
+  e[a] = 1;
+  const int idx = d3d1MonoIndex(e[0], e[1], e[2]);
+  if (idx < 0)
+    throw std::logic_error("d3d1MonoLinear: bad index");
+  return idx;
+}
+
+int d3d1MonoQuad(int a, int b) {
+  int e[3] = {0, 0, 0};
+  ++e[a];
+  ++e[b];
+  const int idx = d3d1MonoIndex(e[0], e[1], e[2]);
+  if (idx < 0)
+    throw std::logic_error("d3d1MonoQuad: bad index");
+  return idx;
+}
+
+int d3d1MonoMultiply(int p, int q) {
+  const auto &mons = d3d1Monomials();
+  const D3D1MonoExp &a = mons[(size_t)p];
+  const D3D1MonoExp &b = mons[(size_t)q];
+  const int idx =
+      d3d1MonoIndex(a.e[0] + b.e[0], a.e[1] + b.e[1], a.e[2] + b.e[2]);
+  if (idx < 0)
+    throw std::logic_error("d3d1MonoMultiply: degree exceeds four");
+  return idx;
+}
+
+// Universal monomial-basis D3D1 spin-angular projection cache:
+//   K[spinPair,L,p,q] = sum_{m_l'm_l m M} CG(2m_l' 1 m_s'|1m)
+//     CG(2m_l 1 m_s|1m) P[p,m_l',L,M] conj(P[q,m_l,L,M]),
+// with the 35 symmetric monomials of degree <= 4 as single-sphere basis.
+// It is independent of the quadratic weights.
+struct D3D1MonomialCache {
+  static constexpr int kLMax = 6;
+  static constexpr int kMMax = 6;
+  static constexpr int kMWidth = 2 * kMMax + 1;
+  std::array<std::complex<double>,
+             9 * (kLMax + 1) * kD3D1MonoBasis * kD3D1MonoBasis>
+      k{};
+
+  static size_t kIndex(int spinPair, int L, int p, int q) {
+    return (((size_t)spinPair * (kLMax + 1) + (size_t)L) * kD3D1MonoBasis +
+            (size_t)p) *
+               kD3D1MonoBasis +
+           (size_t)q;
+  }
+
+  D3D1MonomialCache() {
+    const int nCos = 12, nPhi = 24;
+    std::vector<double> x, wx;
+    d3d1GaussLegendre(nCos, x, wx);
+    std::vector<std::array<double, 3>> dirs;
+    std::vector<double> weights;
+    for (int ix = 0; ix < nCos; ++ix) {
+      const double s =
+          std::sqrt(std::max(0.0, 1.0 - x[(size_t)ix] * x[(size_t)ix]));
+      for (int ip = 0; ip < nPhi; ++ip) {
+        const double phi = 2.0 * kL2Pi * ip / nPhi;
+        dirs.push_back({s * std::cos(phi), s * std::sin(phi), x[(size_t)ix]});
+        weights.push_back(wx[(size_t)ix] * (2.0 * kL2Pi / nPhi));
+      }
+    }
+    const int n = (int)dirs.size();
+    const auto &mons = d3d1Monomials();
+    std::vector<std::array<double, kD3D1MonoBasis>> phi((size_t)n);
+    std::vector<std::array<std::complex<double>, 5>> y2m((size_t)n);
+    std::vector<std::array<std::complex<double>, (kLMax + 1) * kMWidth>> yL(
+        (size_t)n);
+    for (int iq = 0; iq < n; ++iq) {
+      const double *u = dirs[(size_t)iq].data();
+      auto &ph = phi[(size_t)iq];
+      for (int p = 0; p < kD3D1MonoBasis; ++p) {
+        const auto &e = mons[(size_t)p].e;
+        double v = 1.0;
+        for (int c = 0; c < 3; ++c)
+          for (int q = 0; q < e[c]; ++q)
+            v *= u[c];
+        ph[(size_t)p] = v;
+      }
+      for (int ml = -2; ml <= 2; ++ml)
+        y2m[(size_t)iq][(size_t)(ml + 2)] = d3d1SphericalHarmonic(2, ml, u);
+      for (int L = 0; L <= kLMax; ++L)
+        for (int M = -L; M <= L; ++M)
+          yL[(size_t)iq][(size_t)(L * kMWidth + M + kMMax)] =
+              d3d1SphericalHarmonic(L, M, u);
+    }
+    std::vector<std::complex<double>> proj((size_t)kD3D1MonoBasis * 5 *
+                                           (kLMax + 1) * kMWidth);
+    auto pIndex = [&](int p, int ml, int L, int M) {
+      return (((size_t)p * 5 + (size_t)(ml + 2)) * (kLMax + 1) + (size_t)L) *
+                 kMWidth +
+             (size_t)(M + kMMax);
+    };
+    for (int iq = 0; iq < n; ++iq) {
+      const double wt = weights[(size_t)iq];
+      for (int p = 0; p < kD3D1MonoBasis; ++p) {
+        const double base = wt * phi[(size_t)iq][(size_t)p];
+        if (base == 0.0)
+          continue;
+        for (int ml = -2; ml <= 2; ++ml) {
+          const std::complex<double> b1 =
+              base * y2m[(size_t)iq][(size_t)(ml + 2)];
+          for (int L = 0; L <= kLMax; ++L)
+            for (int M = -L; M <= L; ++M) {
+              const std::complex<double> y =
+                  yL[(size_t)iq][(size_t)(L * kMWidth + M + kMMax)];
+              proj[pIndex(p, ml, L, M)] += b1 * y;
+            }
+        }
+      }
+    }
+    static constexpr int kSpinM[3] = {1, 0, -1};
+    for (int sp = 0; sp < 3; ++sp)
+      for (int sk = 0; sk < 3; ++sk) {
+        const int spinPair = sp * 3 + sk;
+        const int msp = kSpinM[sp], msk = kSpinM[sk];
+        for (int mlp = -2; mlp <= 2; ++mlp) {
+          const int m = mlp + msp;
+          if (std::abs(m) > 1)
+            continue;
+          const double cgb = clebschGordan(4, 2, 2 * mlp, 2 * msp, 2, 2 * m);
+          if (cgb == 0.0)
+            continue;
+          for (int mlk = -2; mlk <= 2; ++mlk) {
+            if (mlk + msk != m)
+              continue;
+            const double cgk = clebschGordan(4, 2, 2 * mlk, 2 * msk, 2, 2 * m);
+            if (cgk == 0.0)
+              continue;
+            const double coeff = cgb * cgk;
+            for (int L = 0; L <= kLMax; ++L)
+              for (int M = -L; M <= L; ++M)
+                for (int p = 0; p < kD3D1MonoBasis; ++p) {
+                  const std::complex<double> a = proj[pIndex(p, mlp, L, M)];
+                  for (int q = 0; q < kD3D1MonoBasis; ++q) {
+                    const std::complex<double> b =
+                        std::conj(proj[pIndex(q, mlk, L, M)]);
+                    k[kIndex(spinPair, L, p, q)] += coeff * a * b;
+                  }
+                }
+          }
+        }
+      }
+  }
+};
+
+const D3D1MonomialCache &d3d1MonomialCache() {
+  static const D3D1MonomialCache cache;
+  return cache;
+}
+
+std::vector<double> multiplyRect(const std::vector<double> &A, int rows,
+                                 int mid, const std::vector<double> &B,
+                                 int cols) {
+  std::vector<double> out((size_t)rows * cols, 0.0);
+  for (int r = 0; r < rows; ++r)
+    for (int c = 0; c < cols; ++c) {
+      double s = 0.0;
+      for (int k = 0; k < mid; ++k)
+        s += A[(size_t)r * mid + k] * B[(size_t)k * cols + c];
+      out[(size_t)r * cols + c] = s;
+    }
+  return out;
+}
+
+// R61b: bilinear cross-weight D3D1 structure cache. The Wick polynomial of
+// momentumExplicitQuadraticD3D1WeightedPrimitive is bilinear in the bra/ket
+// 3x3 quadratic weights and expands into 14 fixed structure polynomials
+// (9 products of the three quadratic forms (n^T w n, n'^T w n, n'^T w n') of
+// the bra and ket weights, 4 cross-term forms built from W = w_bra w_ket and
+// the trace scalar). Contracting the universal monomial projection cache with
+// these 14 polynomials once per call leaves a 14-term contraction in the
+// radial grid loop.
+struct CrossFormTerm {
+  int p;
+  int q;
+  std::complex<double> c;
+};
+using CrossForm = std::vector<CrossFormTerm>;
+
+void crossFormAdd(CrossForm &f, int p, int q, std::complex<double> c) {
+  if (c != std::complex<double>(0.0, 0.0))
+    f.push_back({p, q, c});
+}
+
+CrossForm crossKetQuad(const std::array<std::complex<double>, 9> &w) {
+  CrossForm f;
+  for (int a = 0; a < 3; ++a) {
+    crossFormAdd(f, 0, d3d1MonoQuad(a, a), w[(size_t)(a * 3 + a)]);
+    for (int b = a + 1; b < 3; ++b)
+      crossFormAdd(f, 0, d3d1MonoQuad(a, b),
+                   w[(size_t)(a * 3 + b)] + w[(size_t)(b * 3 + a)]);
+  }
+  return f;
+}
+
+CrossForm crossBraQuad(const std::array<std::complex<double>, 9> &w) {
+  CrossForm f;
+  for (int a = 0; a < 3; ++a) {
+    crossFormAdd(f, d3d1MonoQuad(a, a), 0, w[(size_t)(a * 3 + a)]);
+    for (int b = a + 1; b < 3; ++b)
+      crossFormAdd(f, d3d1MonoQuad(a, b), 0,
+                   w[(size_t)(a * 3 + b)] + w[(size_t)(b * 3 + a)]);
+  }
+  return f;
+}
+
+// n'^T w n = sum_ab w_ab n'_a n_b (p = bra linear a, q = ket linear b).
+CrossForm crossBraLinKetLin(const std::array<std::complex<double>, 9> &w) {
+  CrossForm f;
+  for (int a = 0; a < 3; ++a)
+    for (int b = 0; b < 3; ++b)
+      crossFormAdd(f, d3d1MonoLinear(a), d3d1MonoLinear(b),
+                   w[(size_t)(a * 3 + b)]);
+  return f;
+}
+
+// n^T w n' = sum_ab w_ab n_a n'_b (p = bra linear b, q = ket linear a).
+CrossForm crossKetLinBraLin(const std::array<std::complex<double>, 9> &w) {
+  CrossForm f;
+  for (int a = 0; a < 3; ++a)
+    for (int b = 0; b < 3; ++b)
+      crossFormAdd(f, d3d1MonoLinear(b), d3d1MonoLinear(a),
+                   w[(size_t)(a * 3 + b)]);
+  return f;
+}
+
+CrossForm crossFormMultiply(const CrossForm &a, const CrossForm &b) {
+  CrossForm f;
+  f.reserve(a.size() * b.size());
+  for (const CrossFormTerm &ta : a)
+    for (const CrossFormTerm &tb : b)
+      crossFormAdd(f, d3d1MonoMultiply(ta.p, tb.p),
+                   d3d1MonoMultiply(ta.q, tb.q), ta.c * tb.c);
+  return f;
+}
+
+struct CrossStructureCache {
+  static constexpr int kStructures = 14;
+  static constexpr int kLMax = 6;
+  std::array<std::complex<double>, 9 * (kLMax + 1) * kStructures> kc{};
+
+  static size_t index(int spinPair, int L, int structure) {
+    return ((size_t)spinPair * (kLMax + 1) + (size_t)L) * kStructures +
+           (size_t)structure;
+  }
+
+  CrossStructureCache(const std::array<std::complex<double>, 9> &wBra,
+                      const std::array<std::complex<double>, 9> &wKet) {
+    std::array<CrossForm, 3> A = {crossKetQuad(wBra), crossBraLinKetLin(wBra),
+                                  crossBraQuad(wBra)};
+    std::array<CrossForm, 3> B = {crossKetQuad(wKet), crossBraLinKetLin(wKet),
+                                  crossBraQuad(wKet)};
+    std::vector<CrossForm> forms((size_t)kStructures);
+    for (int r = 0; r < 3; ++r)
+      for (int t = 0; t < 3; ++t)
+        forms[(size_t)(r * 3 + t)] =
+            crossFormMultiply(A[(size_t)r], B[(size_t)t]);
+    std::array<std::complex<double>, 9> W{};
+    for (int a = 0; a < 3; ++a)
+      for (int b = 0; b < 3; ++b) {
+        std::complex<double> sum(0.0, 0.0);
+        for (int c = 0; c < 3; ++c)
+          sum += wBra[(size_t)(a * 3 + c)] * wKet[(size_t)(c * 3 + b)];
+        W[(size_t)(a * 3 + b)] = sum;
+      }
+    forms[9] = crossKetQuad(W);
+    forms[10] = crossBraQuad(W);
+    forms[11] = crossKetLinBraLin(W);
+    forms[12] = crossBraLinKetLin(W);
+    std::complex<double> tr(0.0, 0.0);
+    for (int a = 0; a < 3; ++a)
+      for (int b = 0; b < 3; ++b)
+        tr += wBra[(size_t)(a * 3 + b)] * wKet[(size_t)(b * 3 + a)];
+    forms[13] = {{0, 0, tr}};
+
+    const D3D1MonomialCache &cache = d3d1MonomialCache();
+    for (int st = 0; st < kStructures; ++st) {
+      for (const CrossFormTerm &term : forms[(size_t)st]) {
+        for (int sp = 0; sp < 9; ++sp)
+          for (int L = 0; L <= kLMax; ++L)
+            kc[index(sp, L, st)] +=
+                term.c *
+                cache.k[D3D1MonomialCache::kIndex(sp, L, term.p, term.q)];
+      }
+    }
+  }
+};
+
+} // namespace
+
+std::vector<std::complex<double>>
+momentumExplicitQuadraticD3D1WeightedPrimitive(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    const std::array<std::complex<double>, 9> &braWeight, const Basis &ketBasis,
+    const SpinIsospinSpace &ketSpace,
+    const std::array<std::complex<double>, 9> &ketWeight, const NNTable &table,
+    const std::vector<ExplicitPairTerm> &terms) {
+  const int A = particles, d = A - 1;
+  if (A < 2 || A > 4)
+    throw std::invalid_argument(
+        "momentumExplicitQuadraticD3D1WeightedPrimitive supports A=2,3,4");
+  for (int z = 0; z < 9; ++z) {
+    if (!std::isfinite(braWeight[(size_t)z].real()) ||
+        !std::isfinite(braWeight[(size_t)z].imag()) ||
+        !std::isfinite(ketWeight[(size_t)z].real()) ||
+        !std::isfinite(ketWeight[(size_t)z].imag()))
+      throw std::invalid_argument(
+          "momentumExplicitQuadraticD3D1WeightedPrimitive: non-finite "
+          "weight");
+  }
+  if (braBasis.particles != A || braBasis.dim != d || ketBasis.particles != A ||
+      ketBasis.dim != d)
+    throw std::invalid_argument(
+        "momentumExplicitQuadraticD3D1WeightedPrimitive: basis dimensions do "
+        "not match");
+  if (braSpace.particles != A || ketSpace.particles != A ||
+      braSpace.wordCount != ketSpace.wordCount)
+    throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimitive"
+                                ": spin-isospin spaces do not "
+                                "match");
+  const int nB = braBasis.shapes, nK = ketBasis.shapes;
+  if (nB < 1 || nK < 1 || (int)braBasis.widths.size() != nB * d * d ||
+      (int)ketBasis.widths.size() != nK * d * d ||
+      (int)braBasis.directions.size() != nB * d ||
+      (int)ketBasis.directions.size() != nK * d)
+    throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimitive"
+                                ": basis arrays do not match "
+                                "shapes");
+  const int np = table.size();
+  if (np < 1 || (int)table.w.size() != np)
+    throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimitive"
+                                ": inconsistent table grid");
+  for (int a = 0; a < np; ++a)
+    if (!(std::isfinite(table.p[a]) && std::isfinite(table.w[a]) &&
+          table.p[a] > 0.0 && table.w[a] > 0.0))
+      throw std::invalid_argument(
+          "momentumExplicitQuadraticD3D1WeightedPrimitive: invalid table grid");
+  std::vector<double> combined((size_t)np * np, 0.0);
+  for (const ExplicitPairTerm &term : terms) {
+    if (term.l != 2 || term.s != 1 || term.t != 0)
+      throw std::invalid_argument(
+          "momentumExplicitQuadraticD3D1WeightedPrimitive: only l=2 D3D1 "
+          "(s=1,j=1,t=0) terms are accepted");
+    if (!std::isfinite(term.strength))
+      throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimiti"
+                                  "ve: non-finite strength");
+    if (!term.table || (int)term.table->p.size() != np ||
+        (int)term.table->w.size() != np || term.table->p != table.p ||
+        term.table->w != table.w)
+      throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimiti"
+                                  "ve: term block grid does not "
+                                  "match table");
+    if (!term.block || term.block->empty() ||
+        (int)term.block->size() != np * np)
+      throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimiti"
+                                  "ve: missing table block");
+    for (double v : *term.block)
+      if (!std::isfinite(v))
+        throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimi"
+                                    "tive: non-finite table value");
+    for (size_t z = 0; z < combined.size(); ++z)
+      combined[z] += term.strength * (*term.block)[z];
+  }
+  const int dimB = braSpace.dim, dimK = ketSpace.dim;
+  const int rows = dimB * nB, cols = dimK * nK;
+  if (terms.empty() || combined.empty())
+    return std::vector<std::complex<double>>((size_t)rows * cols,
+                                             std::complex<double>(0.0, 0.0));
+
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const auto &jac = geo.jacobiT();
+  const int npair = geo.nPairs();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const int d2B = dimB * dimB;
+  (void)d2B;
+  const int dm = d - 1;
+
+  const CrossStructureCache structureCache(braWeight, ketWeight);
+
+  // Rotated ket widths and directions.
+  std::vector<double> rotated((size_t)nperm * nK * d * d);
+  std::vector<double> rotatedU((size_t)nperm * nK * d);
+  for (int q = 0; q < nperm; ++q) {
+    double O[25] = {};
+    permutationRotation(jac, sw.labels[q], A, d, O);
+    for (int j = 0; j < nK; ++j) {
+      const double *B = &ketBasis.widths[(size_t)j * d * d];
+      double OB[25] = {}, R[25] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += O[a * d + c] * B[c * d + b];
+          OB[a * d + b] = sum;
+        }
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += OB[a * d + c] * O[b * d + c];
+          R[a * d + b] = sum;
+        }
+      std::copy_n(R, d * d, &rotated[((size_t)q * nK + j) * d * d]);
+      const double *u = &ketBasis.directions[(size_t)j * d];
+      double *ud = &rotatedU[((size_t)q * nK + j) * d];
+      for (int a = 0; a < d; ++a) {
+        double sum = 0.0;
+        for (int b = 0; b < d; ++b)
+          sum += O[a * d + b] * u[b];
+        ud[a] = sum;
+      }
+    }
+  }
+
+  // Cross-space spin-transition blocks times signed ket permutations.
+  std::vector<std::vector<double>> permMat(nperm);
+  for (int q = 0; q < nperm; ++q)
+    permMat[(size_t)q] = ketSpace.permutationMatrix(sw.labels[q], true);
+  std::vector<std::vector<double>> blocks((size_t)nperm * npair * 9);
+  for (int q = 0; q < nperm; ++q)
+    for (int k = 0; k < npair; ++k)
+      for (int sp = 0; sp < 3; ++sp)
+        for (int sk = 0; sk < 3; ++sk) {
+          const std::vector<double> cb =
+              pairSpinIsospinCrossBlock(braSpace, ketSpace, k, sp, sk);
+          const int si = (q * npair + k) * 9 + sp * 3 + sk;
+          blocks[(size_t)si] =
+              multiplyRect(cb, dimB, dimK, permMat[(size_t)q], dimK);
+        }
+
+  std::vector<double> shapeScaleB((size_t)nB), shapeScaleK((size_t)nK);
+  for (int k = 0; k < nB; ++k) {
+    const double *B = &braBasis.widths[(size_t)k * d * d];
+    const double *u = &braBasis.directions[(size_t)k * d];
+    double invB[25] = {};
+    solveSymmetric(B, d, u, invB);
+    double qv = 0.0;
+    for (int a = 0; a < d; ++a)
+      qv += 0.5 * u[a] * invB[a];
+    if (!(qv > 0.0))
+      throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimiti"
+                                  "ve: degenerate bra direction");
+    shapeScaleB[(size_t)k] = std::sqrt(4.0 * kL2Pi / 15.0) / qv;
+  }
+  for (int k = 0; k < nK; ++k) {
+    const double *B = &ketBasis.widths[(size_t)k * d * d];
+    const double *u = &ketBasis.directions[(size_t)k * d];
+    double invB[25] = {};
+    solveSymmetric(B, d, u, invB);
+    double qv = 0.0;
+    for (int a = 0; a < d; ++a)
+      qv += 0.5 * u[a] * invB[a];
+    if (!(qv > 0.0))
+      throw std::invalid_argument("momentumExplicitQuadraticD3D1WeightedPrimiti"
+                                  "ve: degenerate ket direction");
+    shapeScaleK[(size_t)k] = std::sqrt(4.0 * kL2Pi / 15.0) / qv;
+  }
+  std::vector<double> detB((size_t)nB), detK((size_t)nK);
+  for (int k = 0; k < nB; ++k)
+    detB[(size_t)k] =
+        symmetricDeterminant(&braBasis.widths[(size_t)k * d * d], d);
+  for (int k = 0; k < nK; ++k)
+    detK[(size_t)k] =
+        symmetricDeterminant(&ketBasis.widths[(size_t)k * d * d], d);
+
+  std::vector<double> wd((size_t)np);
+  for (int a = 0; a < np; ++a)
+    wd[a] = table.w[a] * table.p[a] * table.p[a];
+  const double sqrt2 = std::sqrt(2.0);
+
+  std::vector<std::complex<double>> out((size_t)rows * cols,
+                                        std::complex<double>(0.0, 0.0));
+#pragma omp parallel for schedule(dynamic, 1)
+  for (int i = 0; i < nB; ++i) {
+    const double *Bi = &braBasis.widths[(size_t)i * d * d];
+    const double *ui = &braBasis.directions[(size_t)i * d];
+    std::vector<std::complex<double>> acc((size_t)dimB * dimK,
+                                          std::complex<double>(0.0, 0.0));
+    for (int j = 0; j < nK; ++j) {
+      std::fill(acc.begin(), acc.end(), std::complex<double>(0.0, 0.0));
+      for (int q = 0; q < nperm; ++q) {
+        const double wq = sw.weights[q];
+        const double *Bj = &rotated[((size_t)q * nK + j) * d * d];
+        const double *uj = &rotatedU[((size_t)q * nK + j) * d];
+        const double pairNorm =
+            std::pow(std::pow(2.0, d) *
+                         std::sqrt(detB[(size_t)i] * detK[(size_t)j]),
+                     1.5) *
+            shapeScaleB[(size_t)i] * shapeScaleK[(size_t)j];
+        for (int k = 0; k < npair; ++k) {
+          const double *F = &frames[(size_t)k * d * d];
+          double ai = 0.0, aj = 0.0;
+          double bi[5] = {}, bj[5] = {}, Ci[25] = {}, Cj[25] = {};
+          double uzi[5] = {}, uzj[5] = {};
+          double usi = 0.0, usj = 0.0;
+          pairFrameBlocks(Bi, F, d, ai, bi, Ci);
+          pairFrameBlocks(Bj, F, d, aj, bj, Cj);
+          pairFrameDirection(ui, F, d, uzi, usi);
+          pairFrameDirection(uj, F, d, uzj, usj);
+          double aEff = 0.0, bEff = 0.0, cEff = 0.0;
+          double coefAi = 0.0, coefBi = 0.0, coefAj = 0.0, coefBj = 0.0;
+          double cov = 0.0, norm = 0.0;
+          if (dm == 0) {
+            aEff = 1.0 / ai;
+            bEff = 1.0 / aj;
+            cEff = 0.0;
+            const double rhoi = usi / ai;
+            const double rhoj = usj / aj;
+            coefAi = 0.0;
+            coefBi = rhoi;
+            coefAj = -rhoj;
+            coefBj = 0.0;
+            cov = 0.0;
+            norm = pairNorm * std::pow(kL2Pi, -1.5) * std::pow(ai * aj, -1.5);
+          } else {
+            double Cri[25] = {}, Crj[25] = {}, Nmat[25] = {};
+            for (int r = 0; r < dm; ++r)
+              for (int c = 0; c < dm; ++c) {
+                Cri[r * dm + c] = Ci[r * dm + c] - bi[r] * bi[c] / ai;
+                Crj[r * dm + c] = Cj[r * dm + c] - bj[r] * bj[c] / aj;
+                Nmat[r * dm + c] = Cri[r * dm + c] + Crj[r * dm + c];
+              }
+            const double detN = symmetricDeterminant(Nmat, dm);
+            double xi[5] = {}, xj[5] = {};
+            solveSymmetric(Nmat, dm, bi, xi);
+            solveSymmetric(Nmat, dm, bj, xj);
+            const double rhoi = usi / ai;
+            const double rhoj = usj / aj;
+            double wi[5] = {}, wj[5] = {}, xwj[5] = {};
+            for (int r = 0; r < dm; ++r) {
+              wi[r] = uzi[r] - rhoi * bi[r];
+              wj[r] = uzj[r] - rhoj * bj[r];
+            }
+            solveSymmetric(Nmat, dm, wj, xwj);
+            double betaI[5] = {}, betaJ[5] = {};
+            for (int r = 0; r < dm; ++r) {
+              betaI[r] = xi[r] / ai;
+              betaJ[r] = xj[r] / aj;
+            }
+            double alphaII = 0.0, alphaIJ = 0.0, alphaJJ = 0.0, alphaJI = 0.0;
+            for (int r = 0; r < dm; ++r) {
+              alphaII += wi[r] * betaI[r];
+              alphaIJ += wi[r] * betaJ[r];
+              alphaJJ += wj[r] * betaJ[r];
+              alphaJI += wj[r] * betaI[r];
+            }
+            cov = 0.0;
+            for (int r = 0; r < dm; ++r)
+              cov += wi[r] * xwj[r];
+            coefAi = alphaIJ;
+            coefBi = rhoi - alphaII;
+            coefAj = alphaJJ - rhoj;
+            coefBj = -alphaJI;
+            double bMbI = 0.0, bMbJ = 0.0, bMbIJ = 0.0;
+            for (int r = 0; r < dm; ++r) {
+              bMbI += bi[r] * xi[r];
+              bMbJ += bj[r] * xj[r];
+              bMbIJ += bj[r] * xi[r];
+            }
+            aEff = 1.0 / ai + bMbI / (ai * ai);
+            bEff = 1.0 / aj + bMbJ / (aj * aj);
+            cEff = 2.0 * bMbIJ / (aj * ai);
+            norm = pairNorm * std::pow(kL2Pi, -1.5) *
+                   std::pow(ai * aj * detN, -1.5);
+          }
+          std::vector<std::complex<double>> val((size_t)9,
+                                                std::complex<double>(0.0, 0.0));
+          for (int a = 0; a < np; ++a) {
+            const double pp = table.p[a];
+            const double kappap = sqrt2 * pp;
+            for (int b = 0; b < np; ++b) {
+              const double p = table.p[b];
+              const double kappa = sqrt2 * p;
+              const double UI1 = coefAi * kappa;
+              const double UI2 = coefBi * kappap;
+              const double UJ1 = coefAj * kappa;
+              const double UJ2 = coefBj * kappap;
+              const double x = cEff * pp * p;
+              const double u = std::fabs(x);
+              const double a0 = UI1 * UI1, a1 = 2.0 * UI1 * UI2, a2 = UI2 * UI2;
+              const double b0 = UJ1 * UJ1, b1 = 2.0 * UJ1 * UJ2, b2 = UJ2 * UJ2;
+              const double f1 = -4.0 * cov;
+              const double coeff[CrossStructureCache::kStructures] = {
+                  a0 * b0,        a0 * b1,        a0 * b2,
+                  a1 * b0,        a1 * b1,        a1 * b2,
+                  a2 * b0,        a2 * b1,        a2 * b2,
+                  f1 * UI1 * UJ1, f1 * UI2 * UJ2, f1 * UI1 * UJ2,
+                  f1 * UI2 * UJ1, 2.0 * cov * cov};
+              std::complex<double> sumC[9] = {};
+              for (int L = 0; L <= CrossStructureCache::kLMax; ++L) {
+                const double sL = scaledModifiedSphericalBessel(L, x);
+                if (sL == 0.0)
+                  continue;
+                for (int st = 0; st < CrossStructureCache::kStructures; ++st) {
+                  const double cf = sL * coeff[st];
+                  if (cf == 0.0)
+                    continue;
+                  for (int sp = 0; sp < 9; ++sp)
+                    sumC[sp] +=
+                        cf * structureCache
+                                 .kc[CrossStructureCache::index(sp, L, st)];
+                }
+              }
+              const double expo = -aEff * pp * pp - bEff * p * p + u;
+              const double base = wd[(size_t)a] * wd[(size_t)b] * 4.0 * kL2Pi *
+                                  norm * std::exp(expo);
+              const double vb = combined[(size_t)a * np + b];
+              if (vb == 0.0)
+                continue;
+              for (int sp = 0; sp < 9; ++sp)
+                val[(size_t)sp] += (vb * base) * sumC[sp];
+            }
+          }
+          for (int sp = 0; sp < 9; ++sp) {
+            if (val[(size_t)sp] == std::complex<double>(0.0, 0.0))
+              continue;
+            const std::complex<double> coeff = wq * val[(size_t)sp];
+            const std::vector<double> &blk =
+                blocks[(size_t)((q * npair + k) * 9 + sp)];
+            for (int z = 0; z < dimB * dimK; ++z)
+              acc[(size_t)z] += coeff * blk[(size_t)z];
+          }
+        }
+      }
+      for (int a = 0; a < dimB; ++a)
+        for (int b = 0; b < dimK; ++b)
+          out[(size_t)(dimB * i + a) * cols + dimK * j + b] =
+              acc[(size_t)a * dimK + b];
+    }
+  }
+  return out;
+}
+
+std::vector<std::complex<double>> momentumExplicitQuadraticD3D1Primitive(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    int braComponent, const Basis &ketBasis, const SpinIsospinSpace &ketSpace,
+    int ketComponent, const NNTable &table,
+    const std::vector<ExplicitPairTerm> &terms) {
+  if (braComponent < 0 || braComponent > 4 || ketComponent < 0 ||
+      ketComponent > 4)
+    throw std::invalid_argument(
+        "momentumExplicitQuadraticD3D1Primitive: component must be 0..4");
+  const CartesianWeight wBra = solidHarmonicWeight(braComponent);
+  const CartesianWeight wKet = solidHarmonicWeight(ketComponent);
+  std::array<std::complex<double>, 9> braWeight{}, ketWeight{};
+  for (int z = 0; z < 9; ++z) {
+    braWeight[(size_t)z] = std::complex<double>(wBra[(size_t)z], 0.0);
+    ketWeight[(size_t)z] = std::complex<double>(wKet[(size_t)z], 0.0);
+  }
+  return momentumExplicitQuadraticD3D1WeightedPrimitive(
+      particles, braBasis, braSpace, braWeight, ketBasis, ketSpace, ketWeight,
+      table, terms);
 }
 
 } // namespace gausscode

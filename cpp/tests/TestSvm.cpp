@@ -18,6 +18,7 @@
 
 #include "gausscode/BasisGen.h"
 #include "gausscode/ExplicitSpin.h"
+#include "gausscode/EftOperators.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/OperatorInventory.h"
@@ -536,6 +537,136 @@ int main() {
                 "(%d shapes, rank %d)\n",
                 res.accepted, res.initialEnergy, res.finalEnergy,
                 res.basis.shapes, res.map.rank);
+  }
+
+  // 5f. P6d-3 (R62): Stage B coupled reference SVM with separate L=2
+  // shapes, checkpoint parity and table-change rejection.
+  {
+    const RadialGrid tg = glTailGrid(6, 2, 6.0);
+    const EftRegulator treg{600.0, 2, pc.hbarC};
+    auto withProv = [&](NNTable t, int order) {
+      t.order = order;
+      t.preset = "manuf_table";
+      t.regulator = "gaussian";
+      t.gaussianPower = 2;
+      t.nz = 16;
+      t.lambdaRegMev = 600.0;
+      t.channels = "";
+      t.hbarC = pc.hbarC;
+      t.massN = pc.massN;
+      return t;
+    };
+    NNTable lo = separableTable(tg, -8.0, 1.5);
+    for (double &v : lo.s3s1)
+      v *= 0.8;
+    const NNTable contact =
+        eftContactTable(tg, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3}, treg);
+    const NNTable local = localGaussianTable(tg, -1.0, 1.5, 2);
+    lo.sd = contact.sd;
+    lo.ds = contact.ds;
+    for (double &v : lo.sd)
+      v *= 5.0;
+    for (double &v : lo.ds)
+      v *= 5.0;
+    lo.d3d1 = local.scalar[2];
+    for (double &v : lo.d3d1)
+      v *= 2.0;
+    lo = withProv(lo, 0);
+    const TablePotentialSet loSet =
+        makeTablePotentialSet(TablePieces::Incremental,
+                              std::make_shared<NNTable>(lo), nullptr, nullptr);
+    const Interaction f0 =
+        makeInteraction("spin-local", 2.06472, 0.0, 0.0, true, true, true);
+    const Basis all = trialShapes(3, f0, 3, 38603, pc);
+    const Basis init0 = rangeBasis(all, 0, 2);
+    Basis init2 = init0;
+    init2.directions = {1.0, 0.0, 0.6, 0.8};
+    const Basis pool = rangeBasis(all, 2, 1);
+    SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+      if (batch == 0)
+        return pool;
+      return Basis{};
+    };
+    PerturbativeSectorSpec spec;
+    spec.particles = 3;
+    spec.basis0 = init0;
+    spec.basis2 = init2;
+    spec.force = f0;
+    spec.tables = std::make_shared<TablePotentialSet>(loSet);
+    spec.twoS = 1;
+    spec.twoT = 1;
+    spec.overlapTolerance = 1e-8;
+    spec.physConst = pc;
+    spec.ptOptions.overlapTolerance = 1e-8;
+    spec.iterateTensor = true;
+    SvmOptions opt;
+    opt.maxShapes = 3;
+    opt.energyTolerance = 1e-10;
+    opt.overlapTolerance = 1e-8;
+    opt.physConst = pc;
+    const SvmResult res = explicitReferenceSvm(spec, init0, gen, opt);
+    CHECK(res.accepted >= 1 && res.basis.shapes == 3 &&
+          res.l2Basis.shapes == 3);
+    CHECK(res.finalEnergy < res.initialEnergy);
+    CHECK(res.finalDWaveProbability > 1e-8 && res.referenceBlocks == 5);
+    CHECK(res.l2Rank > 0);
+    for (int i = 0; i < res.l2Basis.shapes; ++i) {
+      double n2 = 0.0;
+      for (int k = 0; k < 2; ++k) {
+        const double v = res.l2Basis.directions[(size_t)i * 2 + k];
+        n2 += v * v;
+      }
+      CHECK(n2 > 0.0);
+    }
+    PerturbativeSectorSpec fixed = spec;
+    fixed.basis0 = res.basis;
+    fixed.basis2 = res.l2Basis;
+    const ReferenceGroup rg = buildReferenceGroup(fixed);
+    CHECK_CLOSE(rg.groundEnergy, res.finalEnergy,
+                1e-9 * std::max(1.0, std::fabs(res.finalEnergy)));
+    CHECK_CLOSE(rg.dWaveProbability, res.finalDWaveProbability, 1e-9);
+    CHECK(rg.referenceBlocks == res.referenceBlocks);
+    // Checkpoint restore parity and table-change options-hash rejection.
+    const fs::path ck = fs::temp_directory_path() /
+                        ("gausscode_test_svm_r62_" +
+                         std::to_string((long long)getpid()) + ".ckpt");
+    fs::remove(ck);
+    SvmOptions optW = opt;
+    optW.checkpointPath = ck.string();
+    const SvmResult resW = explicitReferenceSvm(spec, init0, gen, optW);
+    SvmOptions optR = opt;
+    optR.checkpointPath = ck.string();
+    optR.resumeCheckpoint = true;
+    const SvmResult resR = explicitReferenceSvm(spec, init0, gen, optR);
+    CHECK(resR.basis.shapes == resW.basis.shapes);
+    CHECK(resR.l2Basis.shapes == resW.l2Basis.shapes);
+    CHECK(resR.l2Basis.widths == resW.l2Basis.widths &&
+          resR.l2Basis.directions == resW.l2Basis.directions);
+    CHECK_CLOSE(resR.finalEnergy, resW.finalEnergy,
+                1e-8 * std::max(1.0, std::fabs(resW.finalEnergy)));
+    NNTable lo2 = lo;
+    lo2.s1s0[0] += 1e-3;
+    const TablePotentialSet loSet2 =
+        makeTablePotentialSet(TablePieces::Incremental,
+                              std::make_shared<NNTable>(lo2), nullptr, nullptr);
+    PerturbativeSectorSpec spec2 = spec;
+    spec2.tables = std::make_shared<TablePotentialSet>(loSet2);
+    bool threw = false;
+    std::string msg;
+    try {
+      (void)explicitReferenceSvm(spec2, init0, gen, optR);
+    } catch (const std::runtime_error &e) {
+      threw = true;
+      msg = e.what();
+    }
+    CHECK(threw);
+    CHECK(msg.find("does not match the current options") != std::string::npos);
+    fs::remove(ck);
+    std::printf("  explicit Stage B SVM: accepted %d, E %.9f -> %.9f "
+                "(%d/%d shapes, dw %.3e)\n",
+                res.accepted, res.initialEnergy, res.finalEnergy,
+                res.basis.shapes, res.l2Basis.shapes,
+                res.finalDWaveProbability);
   }
 
   // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.

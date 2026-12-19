@@ -1062,15 +1062,18 @@ ordering data model (O33):
   `Svm::explicitReferenceSvm(spec, initial, generator, options)` evaluates
   each candidate as a full reference-space rebuild through
   `buildReferenceSpace` (Stage A H0 = LO table S-wave pair operator). The
-  checkpoint options hash appends the table set content key (labels,
-  `pieces` and `tableContentDigest` of each present table), so any table
-  change invalidates a saved checkpoint. CLI
+  R62 Stage B branch uses `buildReferenceGroup` and the coupled reference
+  objective with separate L=2 shapes (see the Stage B R62 section); the
+  checkpoint options hash includes the Stage B flag and table content key,
+  and stores the L=2 basis. CLI
   `gausscode svm triton|alpha --basis FILE --inventory FILE --out FILE`
   uses a table-driven inventory's LO table as H0, swaps the fixture
   Gaussian force for the zero-strength spin-local basis force, writes a
   fixture carrying that kernel force and records
   `h0=table lo_table_sha256=... nn_parameters_lo=... pieces=...
-  consumed_blocks=... ignored_blocks=... l2_shapes=0`; `--nn-table` and
+  consumed_blocks=... ignored_blocks=... l2_shapes=0` (Stage A) or the
+  v5 L=2 basis fields and `tensor_mode=iterated` with
+  `--iterate-tensor`/v5 fixtures (Stage B); `--nn-table` and
   non-table-driven inventories are rejected and non-zero ignored LO-table
   blocks warn. Gates in `TestSvm`: monotone table-H0 SVM against fixed
   `explicitSectorStates` and the PT driver reference E0, checkpoint
@@ -1168,6 +1171,10 @@ ordering data model (O33):
   text report (table provenance and per-block max |V| coverage, H0/order
   definitions, per-trap cumulative LO/NLO/N2LO energies, radii, E1 and W2
   direct splits, the full E2 iterated T_ab matrix, diagnostics).
+  `--iterate-tensor` (job key `iterate_tensor`/`stage_b`) or a schema-v5
+  fixture with `l2_shapes` selects Stage B (table-driven only); record and
+  report add `l2_shapes` and `l2_reference_blocks` (and
+  `tensor_mode=iterated`, `d_wave_probability`, `reference_blocks`).
   Table-driven runs replace the fixture Gaussian force by the
   zero-strength basis force (as PPI-inspired) and record `pieces=`,
   `tensor_mode=`, `d_wave_probability=`, `nn_tables=lo:...,nlo:...,
@@ -1233,6 +1240,150 @@ ordering data model (O33):
   (generic P/F/G angular reference now 1.9e-15).
 - R61 consumes this l = 2 D3D1 kernel in the Stage B coupled reference
   space; R62 adds production rows and the final note/docs.
+
+### Stage B R61a: cross-channel D3D1 and J-coupled L=2 sectors
+
+- `ExplicitMomentum::momentumExplicitQuadraticD3D1Primitive` returns the
+  rectangular complex primitive matrix (rows `braSpace.dim * braBasis.shapes`,
+  cols `ketSpace.dim * ketBasis.shapes`) between arbitrary bra/ket
+  solid-harmonic components and spin-isospin spaces for `l=2` D3D1 terms.
+  The bra/ket quadratic Wick polynomial uses independent `w_bra`/`w_ket`
+  and the bilinear cross term `-4 cov V_i^T (w_bra w_ket) V_j +
+  2 cov^2 tr(w_bra w_ket)`; the universal 35-monomial (degree <= 4)
+  single-sphere Gaunt cache is independent of the weights, and cross-space
+  pair spin transitions `|1 m_s'><1 m_s| P^{t=0}` are constructed directly
+  on the product word bases. All terms must be the D3D1 channel; strengths
+  combine linearly. The existing same-component/same-space R60 function is
+  unchanged.
+- `L2Coupled.h/.cpp` provides the Stage B total-J-coupled L=2 basis for the
+  maximal partner spin `S'=A/2` (triton and alpha): product channels
+  `(M',c)` in ascending `M'`/component order, the complex solid-harmonic
+  overlaps `R(c,m)=<Y_{2m}|Z_c>`, the stored-basis phase convention
+  `s_c=i` for components 2,4, and the complex unitary transforms
+  `U^{J'M_J}_{cM'}` of note [eq:l2-coupled-transform]. The transform
+  builder throws for non-maximal `S'`, whose spin magnetic sectors have
+  additional internal multiplicity not covered by the scalar-isospin
+  product-channel basis.
+- Checks in `TestExplicitMomentum` (R61a): same-component/space cross
+  kernel matches R60; A=2 full 15-channel complex product matrix equals
+  the CG/solid-harmonic factor times the radial DWave block (rel 1.8e-16)
+  with Hermiticity and an independent double-sphere angular quadrature
+  (1.1e-16); J-coupled transform unitarity and selection (J=1 factor 1,
+  other J' and off-diagonal < 2e-16); triton/alpha transform multiplicities
+  and rejection of non-maximal spin.
+- Checks in `TestPerturbation` (R61a): test-only A=2 coupled reference
+  group in the radial state basis assembled from the explicit kernels
+  (scalar `s3s1`, complex D3D1 transformed by `U`, and phased explicit
+  tensor `SD`/`DS` transitions) agrees with direct
+  `pairOrbitalOperators` 3S1-3D1 for H0 and a W1 tensor piece (potential
+  rel 9.2e-16, W1 7.3e-17, eigen 5.7e-14, PT 3.4e-18). The cross block
+  carries the expected -1 sign of the quadratic primitive relative to the
+  radial L=2 state (`S H S` with S=-1 on L=2).
+### Stage B R61b: coupled reference driver
+
+- `PerturbativeSectorSpec::iterateTensor` (default `false`) selects Stage B
+  and requires `tables`; non-table-driven Stage B is rejected. Stage A and
+  the legacy/explicit-sector paths are unchanged when the flag is false.
+- `buildReferenceGroup(spec)` (and the internal builder shared with
+  `buildPerturbativeSystem`) builds the coupled reference group: the L=0
+  reference block plus the maximal-spin (`S'=A/2`) J-coupled L=2 blocks at
+  fixed `M_J=M_S` (4 blocks for triton, 5 for alpha). The L=2 diagonal H0
+  is `T + V_S^(L=2) + V_D3D1^(L=2)` with the R61a coupled D3D1 retained
+  matrix; the L=0<->L=2 LO tensor `W_T(SD/DS)` couples only the `J'=J_ref`
+  sector through the stored phased `ExplicitTensor` kernel and
+  `l2ComponentPhase`. The full dense `space.h0` is diagonalized once;
+  reference is its lowest nondegenerate eigenvector, response is the
+  remaining eigenvectors, `dWaveProbability` is the L=2 weight and
+  `referenceBlocks = 1 + n_J` (5 triton, 6 alpha). `ReferenceGroup` returns
+  the ground energy, dense gap `values[1]-values[0]`, space, reference and
+  response.
+- `ExplicitMomentum::momentumExplicitQuadraticD3D1WeightedPrimitive`
+  generalizes the R61a cross kernel to arbitrary complex symmetric 3x3
+  quadratic weights. The bilinear Wick polynomial is pre-contracted into
+  14 fixed structure polynomials against the universal monomial cache, so
+  each radial grid point is a 14-term contraction. The Stage B driver uses
+  this with complex spherical-harmonic weights
+  `sum_c R(c,m) w_c`/`sum_c conj(R(c,m)) w_c` for each pair of spin
+  magnetic projections and the CG factors of each `J'` transform; the
+  result equals the direct product-channel `U^dagger O U` contraction.
+- W1/W2 are assembled as dense retained operators (`DenseSourceTerm` +
+  `buildSources(space, state, denseTerms)`): l=0 pair terms on the L=0
+  block and every L=2 coupled block through
+  `momentumExplicitQuadraticPairOperator`; SD/DS tensor terms between
+  L=0 and the `J_ref` L=2 block; D3D1 terms on every L=2 block through
+  the R61a/R61b coupled kernel. Table W1/W2 start at the NLO/N2LO
+  differences (the LO tensor is in H0). W2 tensor terms are no longer
+  deferred (`w2DeferredTerms = 0`) and `w2Direct = <0|W2|0>` includes the
+  D-wave admixture and SD/DS cross terms; source names and W2 direct
+  splits follow the Stage A naming.
+- Radii use block-local insertion matrices (`rhoBlocks`, `protonBlocks`)
+  on every reference block: L=0 `rho`/`proton` plus L=2 sector
+  `rho`/`proton` contracts canonicalized with the L=2 map; the matter,
+  point-proton and charge radii sum the block contributions of the full
+  reference and `psi1`. Legacy `rhoRetained`/`protonRetained` stay the
+  block-0 matrices.
+- `certifyDenseGroundState(space, reference)` checks stationarity,
+  lowest eigenvalue and nondegeneracy of the full dense H0 and returns
+  `values[1]-values[0]`; `certifyGroundState` dispatches to it whenever
+  H0 has off-block entries, and `solvePerturbativeSystem` reports the
+  dense certificate as `certifiedGap` for coupled systems.
+  `responseCandidatesFromBlocks` orthogonalizes every block's candidates
+  against the reference and previously accepted candidates (disjoint
+  Stage A blocks are unchanged), so `selectResponseSvm` and
+  `selectResponseShapes` work on Stage B systems.
+- Outputs carry `tensorMode = "iterated"`, `referenceBlocks = 1 + n_J` and
+  the L=2 reference weight in the existing CSV/report/record fields.
+- Checks: `TestExplicitMomentum` R61b weighted bilinearity (1.2e-16) and
+  factorized J-coupled A=2 contraction (3.6e-16); `TestPerturbativeLevels`
+  T5 zero-tensor reduction (triton/alpha E0/E1/E2 and radii; E0 diff
+  5e-15/5e-14, E1/E2 < 3e-16, D-wave weight 0, `referenceBlocks`
+  5/6); triton tensor coupled ground state (`dWaveProbability` 2.96e-4,
+  certified gap 9.171174 MeV, W1/W2 D3D1 sources, source reciprocity,
+  radii from `rhoBlocks`, lambda finite differences/Taylor scan, response
+  SVM to full E2Iter and response-shape SVM); alpha tensor coupled ground
+  state (6 blocks, `r_pp = r_m`, certified gap 10.057181 MeV). Legacy
+  SU(4)/PPI/R58/R59 rows are unchanged.
+
+### Stage B R62: L=2 reference SVM, fixture v5 and production CLI
+
+- Fixture schema v5 (`Fixture.h/.cpp`) adds optional `l2_shapes`,
+  `l2_widths` and `l2_directions` for a separate L=2 quadratic basis
+  (nonzero global vectors required; L=2 widths checked finite, symmetric
+  positive definite). Absent blocks fall back to `basis2 = basis.widths +
+  basis.directions` (legacy). `fixtureBasisHash(basis, l2)` appends the L=2
+  widths then directions to the v3/v4 hash; `basis import` accepts
+  `--l2-widths FILE --l2-directions FILE` (spin-local triton/alpha only,
+  both required), and `writeFixtureFile` writes schema v5 when an L=2
+  basis is present. Existing v3/v4 fixtures and hashes are unchanged.
+- `Svm::explicitReferenceSvm(spec, initial, generator, options)` with
+  `spec.iterateTensor = true` runs the Stage B coupled reference SVM:
+  each candidate shape is appended to both the L=0 basis and spec.basis2
+  (its direction when nonzero, otherwise a deterministic fallback from
+  the geometry pair/Jacobi directions), evaluated with
+  `buildReferenceGroup`, and accepted by the coupled ground-state (or
+  `targetLevel` subspace) objective. `SvmResult` carries the final
+  `l2Basis`, `l2Rank`, D-wave probabilities and reference block count;
+  SVM checkpoints store the L=2 basis and include the Stage B flag in the
+  options hash. CLI `svm --inventory --iterate-tensor` (or a v5 L=2
+  fixture) writes a v5 fixture and records `l2_shapes`, `l2_rank`,
+  `tensor_mode=iterated`, `d_wave_probability` and `reference_blocks`.
+- CLI: `--iterate-tensor` (job key `iterate_tensor`/`stage_b`) selects
+  Stage B for perturbative runs (also auto-enabled by a v5 fixture with
+  L=2 blocks; non-table-driven inventories rejected). The run uses the
+  v5 L=2 basis for response channels and reports `tensor_mode=iterated`,
+  `d_wave_probability`, `reference_blocks`, `l2_shapes` and
+  `l2_reference_blocks` in the CSV/report/record. `estimatePerturbativeMemory`
+  takes an optional `iterateTensor` flag covering the coupled reference
+  group's dense operators and J' blocks.
+- Gates: `TestBasisGen` v5 import/hash/rejections; `TestSvm` Stage B
+  coupled reference SVM, fallback directions, fixed-basis parity,
+  checkpoint restore and table-change rejection; `TestCli` R62 production
+  rows: triton mmwly_600 v5 import -> Stage B reference SVM -> PT with
+  response SVM (`tensor_mode=iterated`, nonzero D-wave weight, 5 blocks),
+  triton/alpha pionlessG_600 (zero-tensor reduction, 5/6 blocks, `w2DeferredTerms=0`),
+  alpha mmwly_600 D3D1 row in the heavy gate, and the pionlessG_600
+  24/48-node grid-sensitivity comparison; `TestPerturbativeLevels`
+  checks the enlarged Stage B memory estimate and R61b coupled gates.
 
 ### Perturbative CLI, CSV and run record (P6c-3)
 
