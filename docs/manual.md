@@ -21,9 +21,11 @@ Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
 `--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
 `--channel S|P|both` exists for `n-alpha` (`--channel S|P` in `svm`);
-`n-alpha` and `a6` also accept the dense cluster orbital channels
-`--channel D|SD` (R92): `D` is the five-component quadratic L=2 sector,
-`SD` the coupled L=0/L=2 space with S-D table blocks. `--sector` selects
+`n-alpha` and `a6` also accept the cluster orbital channels `--channel
+D|SD`: for dense solves (R92) `D` is the five-component quadratic L=2
+sector and `SD` the coupled L=0/L=2 space with S-D table blocks; for
+inventory perturbation (R93) `SD` adds a quadratic L=2 response block
+around the L=0 reference, while `D` remains dense-only. `--sector` selects
 explicit spin-local sectors for A=3,4 or SU(4) cluster partners for
 A=5,6; `--inventory` is supported for triton/alpha explicit sectors and
 (R87) n-alpha/a6 spin-local cluster perturbation in one selected
@@ -131,9 +133,9 @@ exp(-r_ij^2/R^2)`:
   quadratic-quadratic cluster kernels (R92, including analytic OPE table
   blocks). Scalar many-body terms enter only the L=0 block (and are not
   added to the L=2 diagonal). Optional single-component perturbation is
-  available (see below); coupled L=2/Stage B cluster perturbation, the
-  PPI-inspired cluster inventory and L=2 reference SVM remain
-  unsupported (O30).
+  available (see below), including the coupled `SD` L=0-reference/L=2-
+  response driver (R93); cluster Stage B, the PPI-inspired cluster
+  inventory and L=2 reference SVM remain unsupported (O30).
   For A=5,6 the target NLO terms are entered directly into this dense H0
   (spin-local central+spin-spin, scalar `--term` projectors, NN-table
   blocks/contacts in the selected S/P/D/SD channel). An optional
@@ -156,14 +158,14 @@ exp(-r_ij^2/R^2)`:
 
     gausscode triton|alpha --basis FILE --sector 0,1,1,1,1 \
         --inventory FILE [options]
-    gausscode n-alpha|a6 --basis FILE --channel S|P --inventory FILE [options]
+    gausscode n-alpha|a6 --basis FILE --channel S|P|SD --inventory FILE [options]
 
 - Triton/alpha requires a `spin-local` fixture (X/R widths) with
   `directions` for the L=2 channels (a schema-v5 `l2Basis` supplies a
   separate L=2 basis when present; otherwise the primary block is used
   as `basis2`), an L=0 sector (`--sector` or fixture `sector`),
   `--levels 1`; no Lanczos, no `--nn-table`.
-- A=5,6 cluster perturbation (R87) requires a spin-local fixture with
+- A=5,6 cluster perturbation (R87/R93) requires a spin-local fixture with
   physical fm^-2 widths and `--levels 1` (no Lanczos, no `--sector`
   requirement; A=5 selects `--channel S` or `P`, default S; A=6 is L=0).
   It runs one selected internal cluster component (`clusterComponent=0`
@@ -172,14 +174,20 @@ exp(-r_ij^2/R^2)`:
   Supported inventory prescriptions are `su4-study` (fixture spin-local
   force must match the common SU4 `NNCommon` with `spinMev=0`) and
   `table-driven` (LO table H0; A=5 P accepts higher partial-wave table
-  pieces via `pairWaveTerms`, while A=5 S/A=6 L0 accept L0 1S0/3S1
-  only); `ppi-inspired` separable H0, Stage B (`--iterate-tensor`),
-  `--response-candidates` and tensorTerms/L=2 coupled channels are
-  rejected (O30). `--channel D|SD` selects the nonperturbative dense
-  cluster orbital solve and is not an inventory channel; A=6
-  perturbative runs are L=0 only. Direct API `PerturbativeSectorSpec`
-  also accepts
-  `w1`/`w2` groups with `manyBodyTerms` (3NF/4NF), L=0 1S0/3S1
+  pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only);
+  `ppi-inspired` separable H0 and Stage B (`--iterate-tensor`) are
+  rejected (O30).
+  `--channel SD` (R93) selects the coupled perturbative response: the
+  reference stays the single-component L=0 block and a quadratic L=2
+  response block is added (basis2 uses a v5 `l2Basis` when present, else
+  the primary basis directions). `pairTerms`/`manyBodyTerms` act on the
+  reference block; `pairWaveTerms`/`tensorTerms` (including table-driven
+  higher partial-wave NLO/N2LO blocks) supply W1 L=0<->L=2 cross sources
+  through the scalar-quadratic cluster kernel; W2 cross terms are
+  deferred (`w2_deferred_terms`). `--channel D` is not an inventory
+  channel; use the dense `solveClusterOrbital` path. Direct API
+  `PerturbativeSectorSpec` also accepts `clusterChannel="SD"`, `basis2`,
+  and `w1`/`w2` groups with `manyBodyTerms` (3NF/4NF), L=0 1S0/3S1
   `pairTerms` and, for A=5 `orbitalL=1`, higher partial-wave
   `pairWaveTerms` (3P0/SD/DS/D3D1/pw/scalar via
   `buildClusterLinearPairWavePotential`), and reports the cluster matter

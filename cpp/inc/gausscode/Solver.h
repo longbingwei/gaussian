@@ -196,6 +196,19 @@ clusterSpinReferenceStates(int particles, const Basis &basis,
                            double overlapTolerance, double diagonalFloor,
                            const PhysConst &physConst = PhysConst{});
 
+// O30 R93: retained cluster orbital states (L=2 alone or coupled L=0+L=2)
+// with the trap included, shared by solveClusterOrbital diagnostics and
+// the cluster perturbative/SVM drivers. basis0 is the scalar L=0 basis
+// (used when includeL0 is true) and basis2 the quadratic basis with
+// directions; the returned map/basisHash span the same primitive layout as
+// clusterOrbitalProblem (component-major L=2 blocks). Positive trap
+// h0Mev > 0 is required by callers; this helper accepts h0Mev >= 0.
+struct ExplicitSectorStates;
+ExplicitSectorStates clusterOrbitalReferenceStates(
+    int particles, const Basis &basis0, const Basis &basis2,
+    const Interaction &force, bool includeL0, double h0Mev,
+    double overlapTolerance, const PhysConst &physConst = PhysConst{});
+
 // O30: trapped A=5,6 spin-local cluster L=2 orbital sector.
 // channel = "D" solves the five-component quadratic L=2 sector alone;
 // channel = "SD" solves the coupled L=0 + L=2 space (with S-D table

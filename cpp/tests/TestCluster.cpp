@@ -1604,6 +1604,149 @@ int main() {
       std::printf("  A=5 cluster table W1: E1 %.6f (direct %.6f)\n", lv.e1,
                   ex1);
 
+      // A=5,6 cluster perturbative SD response: L=0 reference plus a
+      // quadratic L=2 response block; generic table blocks couple the two
+      // through the scalar-quadratic kernel, while W2 cross terms are
+      // deferred to third order.
+      {
+        NNTable strong;
+        strong.p = {0.4, 0.8};
+        strong.w = {0.2, 0.15};
+        strong.sd = {1e5, 0.2e5, 0.2e5, 0.5e5};
+        strong.ds = strong.sd;
+        strong.d3d1 = {0.8e5, 0.2e5, 0.2e5, 0.6e5};
+        NNTable sw;
+        sw.p = {0.4, 0.8};
+        sw.w = {0.2, 0.15};
+        sw.s1s0 = {0.5, 0.1, 0.1, 0.3};
+        sw.s3s1 = {0.3, -0.05, -0.05, 0.2};
+        for (int A : {5, 6}) {
+          const Basis b = truncateBasis(anis(A), 1);
+          const int nint = A == 5 ? 4 : 6;
+          PerturbativeSectorSpec sd;
+          sd.particles = A;
+          sd.basis0 = b;
+          sd.basis2 = b;
+          sd.force = spin;
+          sd.h0Mev = 20.0;
+          sd.overlapTolerance = 1e-8;
+          sd.physConst = pc;
+          sd.clusterChannel = "SD";
+          sd.clusterComponent = 0;
+          PerturbativeSectorSpec legacy = sd;
+          legacy.clusterChannel.clear();
+          const PerturbativeLevel lvLegacy =
+              solvePerturbativeSystem(buildPerturbativeSystem(legacy));
+          SectorOperatorGroup cross;
+          cross.name = "sd-w1";
+          cross.operatorId = "test|sd-w1";
+          cross.pairWaveTerms = {{&strong.sd, 0, 2, 1, 1, 0, 1.0, &strong},
+                                 {&strong.d3d1, 2, 2, 1, 1, 0, 1.0, &strong}};
+          sd.w1 = {cross};
+          const PerturbativeSystem sys = buildPerturbativeSystem(sd);
+          CHECK(sys.space.blockCount == 2);
+          CHECK(sys.space.maps[1].inputShapes == 5 * nint * b.shapes);
+          const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+          CHECK_CLOSE(lv.e0, lvLegacy.e0,
+                      1e-8 * std::max(1.0, std::fabs(lvLegacy.e0)));
+          CHECK(std::fabs(lv.e1) < 1e-10 * std::max(1.0, std::fabs(lv.e0)));
+          if (A == 5)
+            CHECK(std::fabs(lv.e2Iter) < 1e-10);
+          else
+            CHECK(lv.e2Iter < -1e-12);
+          PerturbativeSectorSpec sdw2 = sd;
+          sdw2.w1.clear();
+          sdw2.w2 = {cross};
+          const PerturbativeSystem sysw2 = buildPerturbativeSystem(sdw2);
+          CHECK(sysw2.w2DeferredTerms == 2);
+          const PerturbativeLevel lvw2 = solvePerturbativeSystem(sysw2);
+          CHECK(lvw2.hasW2);
+          CHECK_CLOSE(lvw2.e2Direct, 0.0, 1e-12);
+          CHECK(std::fabs(lvw2.e2) < 1e-10);
+          // Reference-block pair W1 source.
+          PerturbativeSectorSpec sdp = sd;
+          sdp.w1.clear();
+          SectorOperatorGroup pr;
+          pr.name = "pair-w1";
+          pr.operatorId = "test|pair-w1";
+          pr.pairTerms = {{&sw.s1s0, 0, 0, 1, 0.5, &sw},
+                          {&sw.s3s1, 0, 1, 0, 0.25, &sw}};
+          sdp.w1 = {pr};
+          const PerturbativeSystem sysp = buildPerturbativeSystem(sdp);
+          const PerturbativeLevel lvp = solvePerturbativeSystem(sysp);
+          NNTable scaled = sw;
+          for (double &v : scaled.s1s0)
+            v *= 0.5;
+          for (double &v : scaled.s3s1)
+            v *= 0.25;
+          const std::vector<double> M = sliceComp(
+              buildClusterPairWavePotential(A, b, scaled), nint, b.shapes, 0);
+          const int rank = sysp.referenceStates.rank;
+          const int N = sysp.referenceStates.map.inputShapes;
+          const auto &C = sysp.referenceStates.map.C;
+          const auto &z0 = sysp.referenceStates.vectors[0];
+          std::vector<double> c((size_t)N, 0.0);
+          for (int a = 0; a < N; ++a)
+            for (int r = 0; r < rank; ++r)
+              c[(size_t)a] += C[(size_t)a * rank + r] * z0[(size_t)r];
+          const double ex1 = quad(M, N, c, c);
+          CHECK_CLOSE(lvp.e1, ex1, 1e-8 * std::max(1.0, std::fabs(ex1)));
+          std::printf("  A=%d cluster SD PT: E0 %.6f cross E2 %.6f pair E1 "
+                      "%.6f r %.5f\n",
+                      A, lv.e0, lv.e2Iter, lvp.e1, lv.matterRadius.r);
+        }
+        // Table-driven SD: NLO table blocks enter W1 (pair reference plus
+        // cross L0<->L2 sources); LO block-0 H0 matches the S driver.
+        const Basis b = truncateBasis(anis(5), 1);
+        NNTable lo;
+        lo.p = {0.4, 0.8};
+        lo.w = {0.2, 0.15};
+        lo.s1s0 = {0.5, 0.1, 0.1, 0.3};
+        lo.s3s1 = {0.3, -0.05, -0.05, 0.2};
+        lo.sd.assign(4, 0.0);
+        lo.ds.assign(4, 0.0);
+        lo.d3d1.assign(4, 0.0);
+        NNTable nlo = lo;
+        nlo.order = 1;
+        nlo.sd = strong.sd;
+        nlo.ds = strong.ds;
+        nlo.d3d1 = strong.d3d1;
+        auto tableSet =
+            std::make_shared<TablePotentialSet>(makeTablePotentialSet(
+                TablePieces::Incremental, std::make_shared<NNTable>(lo),
+                std::make_shared<NNTable>(nlo), nullptr));
+        PerturbativeSectorSpec td;
+        td.particles = 5;
+        td.basis0 = b;
+        td.basis2 = b;
+        td.force =
+            makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+        td.h0Mev = 20.0;
+        td.overlapTolerance = 1e-8;
+        td.physConst = pc;
+        td.clusterChannel = "SD";
+        td.tables = tableSet;
+        const PerturbativeSystem syst = buildPerturbativeSystem(td);
+        const PerturbativeLevel lvt = solvePerturbativeSystem(syst);
+        CHECK(syst.tensorMode == "perturbative");
+        bool sawPair = false, sawD = false;
+        for (const std::string &nm : lvt.sourceNames) {
+          if (nm == "nn-nlo:1S0" || nm == "nn-nlo:3S1")
+            sawPair = true;
+          if (nm == "nn-nlo:SD" || nm == "nn-nlo:DS" || nm == "nn-nlo:D3D1")
+            sawD = true;
+        }
+        CHECK(sawPair && sawD);
+        // A=5 L=0<->L=2 is forbidden by total-J selection, so the table
+        // cross sources are present but their second-order contribution is
+        // zero; the reference-block pair source still gives E1 != 0.
+        CHECK(std::fabs(lvt.e2Iter) < 1e-10);
+        CHECK(std::fabs(lvt.e1) > 1e-8);
+        std::printf("  A=5 cluster SD table-driven PT: E0 %.6f E1 %.6f "
+                    "E2 %.6f\n",
+                    lvt.e0, lvt.e1, lvt.e2);
+      }
+
       OperatorInventory inv;
       inv.prescription = OrderingPrescription::SU4Study;
       InventoryTerm nnc;
@@ -1732,7 +1875,51 @@ int main() {
         CHECK(line.find(" 4nf=W1 ") != std::string::npos);
         CHECK(line.find(" status=ok") != std::string::npos);
       }
-      std::printf("  A=5 cluster inventory CLI PT OK\n");
+      // Coupled SD cluster perturbation through the same fixture/inventory.
+      const fs::path csvSd = tmp / "pt_sd.csv";
+      const std::string cmdSd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" n-alpha --basis \"" +
+          fx.string() + "\" --channel SD --term 3,0.5,-1.5 --inventory \"" +
+          invFile.string() + "\" --csv \"" + csvSd.string() +
+          "\" > /dev/null 2>&1";
+      CHECK(std::system(cmdSd.c_str()) == 0);
+      {
+        std::ifstream in(csvSd);
+        std::string header, data;
+        std::getline(in, header);
+        std::getline(in, data);
+        const auto row = splitCsvLine(data);
+        CHECK(row.size() == 41);
+        if (row.size() == 41) {
+          CHECK(row[0] == "n-alpha");
+          CHECK(row[1] == "A=5 cluster SD");
+          CHECK_CLOSE(std::stod(row[8]), lvInv.e0,
+                      1e-8 * std::max(1.0, std::fabs(lvInv.e0)));
+        }
+      }
+      // A=6 SD CLI smoke with an anisotropic one-shape basis.
+      const Basis b6 = truncateBasis(anis(6), 1);
+      const fs::path fx6 = tmp / "a6.txt";
+      writeFixtureV4(fx6, "a6", 6, "0+ [42]", "", cliForce, b6, a4, {20.0}, 1,
+                     1e-8, 1e-8);
+      const fs::path csv6 = tmp / "pt6.csv";
+      const std::string cmd6 =
+          std::string("\"") + GAUSSCODE_BINARY + "\" a6 --basis \"" +
+          fx6.string() + "\" --channel SD --term 3,0.5,-1.5 --inventory \"" +
+          invFile.string() + "\" --csv \"" + csv6.string() +
+          "\" > /dev/null 2>&1";
+      CHECK(std::system(cmd6.c_str()) == 0);
+      {
+        std::ifstream in(csv6);
+        std::string header, data;
+        std::getline(in, header);
+        std::getline(in, data);
+        const auto row = splitCsvLine(data);
+        CHECK(row.size() == 41);
+        if (row.size() == 41)
+          CHECK(row[1] == "A=6 cluster SD");
+      }
+      std::printf("  A=5,6 cluster inventory CLI PT OK\n");
       fs::remove_all(tmp);
     }
   }

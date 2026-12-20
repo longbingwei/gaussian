@@ -2150,20 +2150,40 @@ int main(int argc, char **argv) {
         throw std::invalid_argument(
             "perturbative runs support A=3..6 explicit/cluster sectors");
       int ptOrbitalL = 0;
+      std::string clusterChannel;
       if (clusterPt) {
         if (fx.kernelForce.kind != "spin-local")
           throw std::invalid_argument(
               "A=5,6 perturbative runs require a spin-local basis fixture");
         if (fx.particles == 5) {
           const std::string ch = opt.channelArg ? *opt.channelArg : "S";
-          if (ch != "S" && ch != "P")
+          if (ch == "S") {
+            ptOrbitalL = 0;
+          } else if (ch == "P") {
+            ptOrbitalL = 1;
+          } else if (ch == "SD") {
+            clusterChannel = "SD";
+          } else if (ch == "D") {
             throw std::invalid_argument(
-                "A=5 cluster perturbative runs use --channel S or P");
-          ptOrbitalL = ch == "P" ? 1 : 0;
+                "A=5 cluster perturbative L=2 support uses --channel SD "
+                "(coupled L=0/L=2 response); --channel D is the dense solver "
+                "without --inventory");
+          } else {
+            throw std::invalid_argument(
+                "A=5 cluster perturbative runs use --channel S, P or SD");
+          }
         } else if (opt.channelArg) {
-          throw std::invalid_argument(
-              "A=6 cluster perturbative runs are L=0 only; --channel D|SD is "
-              "the dense cluster orbital solve without --inventory");
+          if (*opt.channelArg == "SD")
+            clusterChannel = "SD";
+          else if (*opt.channelArg == "D")
+            throw std::invalid_argument(
+                "A=6 cluster perturbative L=2 support uses --channel SD "
+                "(coupled L=0/L=2 response); --channel D is the dense solver "
+                "without --inventory");
+          else
+            throw std::invalid_argument(
+                "A=6 cluster perturbative runs use default L=0 or --channel "
+                "SD");
         }
         if (perturbativeStageB)
           throw std::invalid_argument(
@@ -2226,12 +2246,15 @@ int main(int argc, char **argv) {
           double ignoredMax = 0.0;
           std::string ignoredNames;
           for (const TableBlockInfo &b : cov.blocks) {
-            const bool clusterL0Only =
-                clusterPt && !(fx.particles == 5 && ptOrbitalL == 1);
+            const bool clusterCoupledL2 = clusterPt && !clusterChannel.empty();
+            const bool clusterL0Only = clusterPt && !clusterCoupledL2 &&
+                                       !(fx.particles == 5 && ptOrbitalL == 1);
             const bool clusterConsumed =
                 clusterPt &&
-                (clusterL0Only ? (b.name == "1S0" || b.name == "3S1")
-                               : b.consumed);
+                (clusterCoupledL2
+                     ? b.consumed
+                     : (clusterL0Only ? (b.name == "1S0" || b.name == "3S1")
+                                      : b.consumed));
             const bool taken = clusterPt ? clusterConsumed : b.consumed;
             if (taken) {
               addUnique(consumed, b.name);
@@ -2285,9 +2308,13 @@ int main(int argc, char **argv) {
       const auto ptStart = clock::now();
       const std::string ptSectorText =
           clusterPt
-              ? (fx.particles == 5
-                     ? (ptOrbitalL == 0 ? "A=5 cluster S" : "A=5 cluster P")
-                     : std::string("A=6 cluster L=0"))
+              ? (fx.particles == 5 ? (clusterChannel.empty()
+                                          ? (ptOrbitalL == 0 ? "A=5 cluster S"
+                                                             : "A=5 cluster P")
+                                          : "A=5 cluster " + clusterChannel)
+                                   : (clusterChannel.empty()
+                                          ? "A=6 cluster L=0"
+                                          : "A=6 cluster " + clusterChannel))
               : sectorLabel(*sector);
       for (double trap : traps) {
         PerturbativeSectorSpec spec;
@@ -2298,6 +2325,7 @@ int main(int argc, char **argv) {
         spec.twoS = clusterPt ? 0 : sector->twoS;
         spec.twoT = clusterPt ? 0 : sector->twoT;
         spec.orbitalL = clusterPt ? ptOrbitalL : 0;
+        spec.clusterChannel = clusterChannel;
         spec.clusterComponent = 0;
         spec.h0Mev = trap;
         spec.overlapTolerance = cut;

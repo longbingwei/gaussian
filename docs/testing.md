@@ -622,7 +622,11 @@ CTest targets:
   kernel linearity, cached pair-transition block sharing (process-local
   `clusterPairTransitionBlocksCached`), D/SD solve shifts,
   zero-direction/channel/force rejections, and CLI
-  `n-alpha|a6 --channel D|SD` CSV rows. R77 adds
+  `n-alpha|a6 --channel D|SD` CSV rows. R93 adds cluster perturbative SD
+  response checks: blockCount 2, L=2 response map dimension, E0 parity
+  with the L0 driver, pair-source E1, A=5 selection-zero / A=6 nonzero
+  cross E2, deferred W2 cross terms, table-driven SD source names, and
+  CLI `n-alpha|a6 --channel SD --inventory` rows. R77 adds
   cluster NN-table linearity/additivity/symmetry checks, A=6
   derivative-contact table solve and scalar many-body-term parity with
   the SU(4) local path including the alpha reference. R78 adds the

@@ -29,9 +29,12 @@ index.
   assemble the operator as a perturbation source in W1 or W2. Scalar
   3NF/4NF sources use explicit many-body primitive matrices on A=3,4
   (R85); A=5,6 has a single-component cluster driver for scalar/L=0
-  sources and A=5 P higher partial waves (R87/R88), without coupled
-  L=2/Stage B channels. The nonperturbative dense cluster solve covers
-  the L=2 (D) and coupled L=0/L=2 (SD) orbital channels (R92).
+  sources and A=5 P higher partial waves (R87/R88); R93 adds the coupled
+  `SD` perturbative response (L=0 reference plus quadratic L=2 response
+  block with generic table/S-D W1 sources; W2 cross terms are deferred
+  to third order). Cluster Stage B remains open. The nonperturbative
+  dense cluster solve covers the L=2 (D) and coupled L=0/L=2 (SD)
+  orbital channels (R92).
 - **Taylor/NTE verification**: Cauchy-circle projection (`taylorScan`)
   extracts E1/E2 from `H(lambda)` solves and verifies W1/W2 injection; it
   does not replace direct H0-only checks.
@@ -88,12 +91,12 @@ only; `no` = rejected. The last column links to the CLI manual.
 | two-derivative contacts 1S0/3S1/SD | yes | yes | table blocks (S/P/D/SD) | table blocks (L=0/D/SD) | [link](manual.md#derivative-contacts-and-ope) |
 | static OPE central/tensor | yes | yes | table blocks (S/P/D/SD) | table blocks (L=0/D/SD) | [link](manual.md#derivative-contacts-and-ope) |
 | 3NF coupling shift (`FittedShift` in W1/W2) | yes | yes | n/a | n/a | [link](manual.md#perturbative-runs-and-inventories) |
-| 4NF as perturbation (W1/W2) | n/a (zero) | yes | no (O30) | no (O30) | [link](manual.md#perturbative-runs-and-inventories) |
+| 4NF as perturbation (W1/W2) | n/a (zero) | yes | yes (L=0 reference block) | yes (L=0 reference block) | [link](manual.md#perturbative-runs-and-inventories) |
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P/D/SD dense; generic blocks) | yes (L=0/D/SD dense; generic blocks) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
 | spin-local reference SVM | yes | yes | yes (S/P) | yes (L=0) | [link](manual.md#reference-and-response-svm) |
-| perturbation theory (`--inventory`) | yes | yes | yes (single cluster component, S/P, L=0 W1/W2) | yes (single component, L=0) | [link](manual.md#perturbative-runs-and-inventories) |
+| perturbation theory (`--inventory`) | yes | yes | yes (single cluster component S/P; SD L=2 response) | yes (single component L=0; SD L=2 response) | [link](manual.md#perturbative-runs-and-inventories) |
 | explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | retained HO trap, optional | yes | yes | mandatory | mandatory | [link](manual.md#trap) |
 
@@ -175,8 +178,16 @@ only; `no` = rejected. The last column links to the CLI manual.
   pair-wave kernels (the phased real L=2 basis); `--channel SD` also
   includes the L=0 spin-local/table block and S-D table coupling. The
   quadratic basis needs nonzero directions (v5 `l2Basis` when present,
-  else the primary basis). Remaining O30 scope: cluster perturbative
-  L=2/Stage B driver and L=2 reference SVM.
+  else the primary basis).
+- Coupled `SD` cluster perturbative response (R93): `--channel SD` with
+  `--inventory` (or `PerturbativeSectorSpec::clusterChannel="SD"`) keeps
+  the single-component L=0 reference and adds a quadratic L=2 response
+  block from `clusterOrbitalReferenceStates`; `pairTerms`/`manyBodyTerms`
+  act on the reference block, `pairWaveTerms`/`tensorTerms` supply W1
+  L=0<->L=2 cross sources through the scalar-quadratic kernel, and W2
+  cross terms are counted in `w2_deferred_terms`. `--channel D` remains
+  dense-only. Remaining O30 scope: cluster Stage B criterion and L=2
+  reference SVM.
 
 ### A=6 (a6)
 
@@ -194,8 +205,12 @@ only; `no` = rejected. The last column links to the CLI manual.
   solves (R92) use the same `solveClusterOrbital`/CLI `--channel D|SD`
   path as A=5, with the A=6 primitive scale F and diagonal floor; scalar
   many-body terms enter the SD L=0 block and generic table blocks enter
-  through the L=2 quadratic kernels. Remaining O30 scope: cluster
-  perturbative L=2/Stage B driver and L=2 reference SVM.
+  through the L=2 quadratic kernels.
+- Coupled `SD` cluster perturbative response (R93) uses the same
+  `clusterChannel="SD"` path at A=6: L=0 reference plus L=2 response
+  block, generic table/tensor W1 cross sources, deferred W2 cross terms;
+  `--channel D` remains dense-only. Remaining O30 scope: cluster Stage B
+  criterion and L=2 reference SVM.
 
 ## Target force sets
 
@@ -221,8 +236,9 @@ derivative contacts) in the S/P channels and the dense D/SD orbital
 channels (R92); A=5 P-channel 3P0/L>0 table blocks use the linear
 cluster kernel (R88), and the D/SD channels consume all named/pw/scalar
 table blocks through the scalar-quadratic and quadratic-quadratic
-cluster kernels. Remaining O30 scope is the cluster perturbative
-L=2/Stage B driver and L=2 reference SVM. At A=3,4
+cluster kernels. The optional `SD` perturbative response adds an L=2
+response block around the L=0 reference (R93); remaining O30 scope is
+the cluster Stage B criterion and L=2 reference SVM. At A=3,4
 the NLO spin-spin split is `FittedShift` of `NNSinglet` and `NNTriplet`
 (ppi-inspired; set the LO strengths equal for SU(4)). The two-derivative
 terms are momentum-space regulated contacts (no position-space
@@ -246,9 +262,9 @@ NLO from nn2b tables.
 
 At A=5,6 the Set 2 entries follow the same direct dense-H0 semantics as
 Set 1 (spin-local S/P/D/SD channels, table/contact blocks through the
-linear and quadratic cluster kernels; R88/R92); remaining O30 scope is
-the cluster perturbative L=2/Stage B driver and L=2 reference SVM. At
-A=3,4 this is the
+linear and quadratic cluster kernels; R88/R92) with optional SD
+perturbative L=2 response (R93); remaining O30 scope is the cluster
+Stage B criterion and L=2 reference SVM. At A=3,4 this is the
 `ppi-inspired` prescription as it stands: LO is `NNSinglet` +
 `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact` (1S0, 3S1,
 SD), `OPE` and `FittedShift` terms.
@@ -280,9 +296,9 @@ SD), `OPE` and `FittedShift` terms.
 - O21: EFT operators — OPE, derivative contacts and S-D couplings
   (active; remaining P5-3c is optional).
 - O30: A=5,6 SU(4)-breaking and generic nn2b forces (open; dense
-  S/P/D/SD cluster solves and generic table kernels landed in R92;
-  remaining gap is the cluster perturbative L=2/Stage B driver and L=2
-  reference SVM).
+  S/P/D/SD cluster solves and generic table kernels landed in R92 and
+  the coupled SD perturbative L=2 response in R93; remaining gap is the
+  cluster Stage B criterion and L=2 reference SVM).
 - O33: 3P0 L=1 contacts and PPI production fits (many-body W1/W2
   sources closed by R85).
 - O42: L=1 reference H0 limitation (closed by R70).

@@ -863,6 +863,25 @@ ordering data model (O33):
   becomes a W1/W2 pair group on the shift's attached unit separable table;
   perturbative Model4NF and 3NF/4NF shifts become many-body groups (R85);
   3P0 remains rejected).
+- O30/C A=5,6 cluster perturbative SD response (R93):
+  `clusterOrbitalReferenceStates` (Solver.*) wraps the R92 primitive
+  orbital problem into retained `ExplicitSectorStates` with the same
+  basis hash and trap convention. `PerturbativeSectorSpec::clusterChannel
+  = "SD"` keeps the legacy nondegenerate single-component L=0 reference
+  block and appends the full quadratic L=2 response block from
+  `clusterOrbitalReferenceStates` (includeL0=false). Reference-block pair
+  and many-body W1/W2 sources use the existing L=0 kernels; W1
+  `pairWaveTerms`/`tensorTerms` build L=0<->L=2 primitive matrices via
+  `buildClusterScalarQuadraticPairWavePotential` (slice the selected
+  internal component, transpose to block 1<-0) and register `SourceTerm`s
+  on the response block with per-block basis hashes. W2 cross terms are
+  counted in `w2DeferredTerms`; `rhoBlocks` carry both block rho operators
+  for first-order radii. Table-driven NLO/N2LO groups use
+  `appendClusterTableGroups(..., coupledL2=true)` so generic blocks enter
+  W1/W2. CLI `n-alpha|a6 --channel SD --inventory` dispatch this path;
+  `--channel D` remains dense-only. Tests cover A=5/A=6 SD response E0
+  matching the L0 driver, pair-source E1, A=5 selection-zero/A=6 nonzero
+  cross E2, deferred W2, table-driven block sources and CLI SD rows.
 - O30/C A=5,6 cluster L=2 pair-wave kernels and D/SD orbital solve (R92):
   `buildClusterScalarQuadraticPairWavePotential` (scalar L=0 <-> quadratic
   L=2, explicit L=2 component 0..4 in the phased real basis) and
@@ -909,8 +928,8 @@ ordering data model (O33):
   `clusterSpinProblem` uses it on the A=5 L=1 path, and the cluster
   perturbative driver accepts `pairWaveTerms` there (rejecting them for
   A=5 S/A=6 L0). The dense quadratic L=2 and coupled L=0/L=2 orbital
-  solves landed in R92; cluster perturbative L=2/Stage B and L=2
-  reference SVM remain open (O30).
+  solves landed in R92 and the coupled SD perturbative response in R93;
+  cluster Stage B and L=2 reference SVM remain open (O30).
 - O30/C A=5,6 cluster perturbation (R87): `buildPerturbativeSystem`
   dispatches `particles=5,6` to `buildClusterSpinPerturbativeSystem`.
   The H0 primitive matrices use `buildClusterSpinMatrices` plus scalar
@@ -930,9 +949,12 @@ ordering data model (O33):
   `ExplicitSectorStates` carries the canonical `rho`
   operator and `solvePerturbativeSystem` reports the cluster matter
   radius (stored rho divided by R^2 then multiplied back by the shared
-  radius pipeline). `TestCluster` covers A=5 S and P and A=6 L=0 E0/E1/
-  W2 direct/radius/source checks, table W1, SU4-study inventory mapping
-  (3NF shift + 4NF W1) and a CLI n-alpha inventory run.
+  radius pipeline). R93 adds the coupled `clusterChannel="SD"`
+  L=0-reference/L=2-response path with generic table cross sources and
+  deferred W2 cross terms. `TestCluster` covers A=5 S and P and A=6 L=0
+  E0/E1/W2 direct/radius/source checks, table W1, SD response
+  sources/radii, SU4-study inventory mapping (3NF shift + 4NF W1) and CLI
+  n-alpha/a6 inventory runs.
 - O33 many-body sources (R85): `ExplicitSpin::explicitSectorManyBodyOperator`
   exposes the scalar subset-projector primitive matrix; `SectorOperatorGroup`
   carries `manyBodyTerms`; `buildPerturbativeSystem` adds their block-0

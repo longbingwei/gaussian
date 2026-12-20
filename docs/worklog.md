@@ -1,3 +1,34 @@
+# 2026-12-21: R93 A=5,6 cluster perturbative SD response
+
+- `Solver.*`: added `clusterOrbitalReferenceStates` exposing the R92
+  primitive coupled orbital problem as retained `ExplicitSectorStates`
+  (trap included, same component-major layout, per-basis map hash).
+- `PerturbativeSector.*`: added `clusterChannel="SD"` full L=0-reference
+  / L=2-response driver: reference block uses the legacy nondegenerate
+  single-component L=0 H0; response block 1 uses the R92 quadratic L=2
+  retained space (spin-local/table H0, trap, A=6 scale/floor); `pairTerms`
+  and `manyBodyTerms` act on the reference block, W1 `pairWaveTerms` /
+  `tensorTerms` build L=0<->L=2 primitive sources through
+  `buildClusterScalarQuadraticPairWavePotential` sliced to
+  `clusterComponent` and routed block 1<-0 with per-block basis hashes;
+  W2 cross terms are counted in `w2DeferredTerms`; `rhoBlocks` carry both
+  block rho operators for first-order radii. Table-driven NLO/N2LO groups
+  use `appendClusterTableGroups(..., coupledL2=true)` and generic blocks
+  enter W1/W2. `--channel D` remains dense-only for perturbation.
+- `Gausscode.cpp`: perturbative `n-alpha`/`a6` accept `--channel SD`,
+  reject inventory `--channel D` with a pointer to the dense solver,
+  report SD row labels (`A=5 cluster SD`, `A=6 cluster SD`), and include
+  generic higher-block table coverage in SD mode.
+- Tests (`TestCluster`): A=5/A=6 SD blockCount/map dimension checks, E0
+  parity with the L0 driver, pair-source E1 against the sliced
+  `buildClusterPairWavePotential` expectation, A=5 selection-zero / A=6
+  nonzero cross E2, deferred W2 cross count/direct zero, table-driven SD
+  source names/linearity, and CLI `n-alpha|a6 --channel SD --inventory`
+  CSV rows.
+- Remaining O30 gap: cluster Stage B criterion and L=2 reference SVM.
+- Checks: TestCluster passes (0 failures, 29.0 s); clang-format dry-run
+  and `git diff --check` clean. Full rebuilt gates follow with R94.
+
 # 2026-12-21: R92 A=5,6 cluster L=2 pair-wave kernels and D/SD orbital solve
 
 - `ClusterSpin.h` / `ExplicitTensor.cpp`: added `clusterNNTableTerms`

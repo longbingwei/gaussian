@@ -1460,6 +1460,59 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
   return result;
 }
 
+std::uint64_t clusterOrbitalBasisHash(const Basis &basis0, const Basis &basis2,
+                                      bool includeL0) {
+  std::uint64_t h = 1469598103934665603ULL;
+  auto mix = [&](std::uint64_t v) {
+    for (int k = 0; k < 8; ++k) {
+      h ^= (v >> (8 * k)) & 0xffULL;
+      h *= 1099511628211ULL;
+    }
+  };
+  mix(basisFingerprint(basis0));
+  mix(basisFingerprint(basis2));
+  mix(includeL0 ? 1u : 0u);
+  return h;
+}
+
+ExplicitSectorStates clusterOrbitalReferenceStates(
+    int particles, const Basis &basis0, const Basis &basis2,
+    const Interaction &force, bool includeL0, double h0Mev,
+    double overlapTolerance, const PhysConst &physConst) {
+  if (particles != 5 && particles != 6)
+    throw std::invalid_argument("clusterOrbitalReferenceStates supports A=5,6");
+  if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
+    throw std::invalid_argument("clusterOrbitalReferenceStates: invalid trap");
+  if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
+    throw std::invalid_argument(
+        "clusterOrbitalReferenceStates: invalid overlap tolerance");
+  if (!(physConst.K() > 0.0 && std::isfinite(physConst.K())))
+    throw std::invalid_argument(
+        "clusterOrbitalReferenceStates: invalid physical constants");
+  SolveTimings tm;
+  const Problem p =
+      clusterOrbitalProblem(particles, basis0, basis2, force, includeL0,
+                            overlapTolerance, false, tm, physConst);
+  const int rank = p.map.rank;
+  if (rank < 1)
+    throw std::runtime_error(
+        "clusterOrbitalReferenceStates: empty retained space");
+  const double cTrap = h0Mev * h0Mev / (2.0 * physConst.K());
+  std::vector<double> h((size_t)rank * rank, 0.0);
+  for (size_t k = 0; k < h.size(); ++k)
+    h[k] = p.kinetic[k] + cTrap * p.rho[k];
+  ExplicitSectorStates out;
+  out.map = p.map;
+  out.map.basisHash = clusterOrbitalBasisHash(basis0, basis2, includeL0);
+  out.rank = rank;
+  out.h0 = h;
+  out.rho = p.rho;
+  const RetainedEigenSystem eig = retainedEigenSystem(h, rank);
+  out.values = eig.values;
+  out.vectors = eig.vectors;
+  return out;
+}
+
 SolveResult solveClusterOrbital(int particles, const std::vector<double> &traps,
                                 const Interaction &force, const Basis &basis0,
                                 const Basis &basis2, const Basis &alphaBasis,
