@@ -299,6 +299,8 @@ std::string svmOptionsHash(int particles, const Interaction &force,
     os << ";iterate=1";
   if (opt.referenceOrbitalL != 0)
     os << ";lref=" << opt.referenceOrbitalL;
+  if (!opt.clusterChannel.empty())
+    os << ";cluster=" << opt.clusterChannel;
   return sha256Hex(os.str());
 }
 
@@ -1498,13 +1500,295 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
   return res;
 }
 
+SvmResult runClusterL2ReferenceSvm(int particles, const Interaction &force,
+                                   const Basis &initial, const Basis &l2Initial,
+                                   const SvmBasisGenerator &generator,
+                                   const SvmBasisGenerator &l2Generator,
+                                   const SvmOptions &options) {
+  if (particles != 5 && particles != 6)
+    throw std::invalid_argument(
+        "explicitReferenceSvm: cluster L=2 SVM supports A=5,6 only");
+  if (!generator)
+    throw std::invalid_argument("explicitReferenceSvm: null generator");
+  if (options.clusterChannel != "D" && options.clusterChannel != "SD")
+    throw std::invalid_argument(
+        "explicitReferenceSvm: clusterChannel must be D or SD");
+  if (force.kind != "spin-local")
+    throw std::invalid_argument(
+        "explicitReferenceSvm: A=5,6 cluster SVM requires the spin-local "
+        "force");
+  if (options.ell != 0)
+    throw std::invalid_argument(
+        "explicitReferenceSvm: D/SD cluster SVM does not use ell");
+  if (options.referenceOrbitalL != 0)
+    throw std::invalid_argument(
+        "referenceOrbitalL is only supported for A=3,4 spin-local SVM");
+  if (options.observableTolerance > 0.0)
+    throw std::invalid_argument(
+        "observableTolerance is only supported on the spatial SVM path");
+  if (!(options.trapMev > 0.0))
+    throw std::invalid_argument(
+        "A=5,6 cluster L=2 SVM requires a positive trap");
+  const int d = particles - 1;
+  auto validBasis = [&](const Basis &b, const char *what, bool needDirs) {
+    if (b.particles != particles || b.dim != d || b.shapes < 1 ||
+        (int)b.widths.size() != b.shapes * d * d ||
+        (needDirs && (int)b.directions.size() != b.shapes * d))
+      throw std::invalid_argument(
+          std::string("explicitReferenceSvm: invalid ") + what + " basis");
+  };
+  validBasis(initial, "initial L=0", false);
+  Basis l2 = l2Initial.shapes > 0 ? l2Initial : initial;
+  validBasis(l2, "L=2", true);
+  if (options.maxShapes < initial.shapes || options.maxShapes < l2.shapes)
+    throw std::invalid_argument(
+        "explicitReferenceSvm: maxShapes below initial shapes");
+  for (int i = 0; i < l2.shapes; ++i) {
+    double n2 = 0.0;
+    for (int k = 0; k < d; ++k) {
+      const double v = l2.directions[(size_t)i * d + k];
+      if (!std::isfinite(v))
+        throw std::invalid_argument(
+            "explicitReferenceSvm: L=2 reference requires finite directions");
+      n2 += v * v;
+    }
+    if (!(std::isfinite(n2) && n2 > 0.0))
+      throw std::invalid_argument(
+          "explicitReferenceSvm: L=2 reference requires nonzero directions");
+  }
+  const bool includeL0 = options.clusterChannel == "SD";
+  SvmResult res;
+  res.referenceOrbitalL = 0;
+  res.targetLevel = options.targetLevel;
+  if (initial.shapes == options.maxShapes || l2.shapes == options.maxShapes)
+    res.status = SvmStatus::BudgetExhausted;
+  res.basis = initial;
+  if ((int)res.basis.directions.size() != res.basis.shapes * d)
+    res.basis.directions.assign((size_t)res.basis.shapes * d, 0.0);
+  res.l2Basis = l2;
+  auto evaluate = [&](const Basis &b0, const Basis &b2, MetricMap &map,
+                      std::vector<double> &h0, double &energy,
+                      double &objective, double &radius) {
+    const ExplicitSectorStates st = clusterOrbitalReferenceStates(
+        particles, b0, b2, force, includeL0, options.trapMev,
+        options.overlapTolerance, options.physConst);
+    if (st.rank < 1 || (int)st.values.size() <= options.targetLevel)
+      throw std::invalid_argument(
+          "explicitReferenceSvm: targetLevel exceeds the retained rank");
+    map = st.map;
+    h0 = st.h0;
+    energy = st.values[(size_t)options.targetLevel];
+    objective = subspaceObjective(st.values, options.targetLevel);
+    const int rank = st.rank;
+    const std::vector<double> &z = st.vectors[(size_t)options.targetLevel];
+    double r2 = 0.0;
+    for (int a = 0; a < rank; ++a) {
+      double s = 0.0;
+      for (int b = 0; b < rank; ++b)
+        s += st.rho[(size_t)a * rank + (size_t)b] * z[(size_t)b];
+      r2 += z[(size_t)a] * s;
+    }
+    radius = std::sqrt(std::max(0.0, r2 / (double)particles));
+  };
+  MetricMap map;
+  std::vector<double> h0;
+  double energy = 0.0, objective = 0.0, radius = 0.0;
+  evaluate(res.basis, res.l2Basis, map, h0, energy, objective, radius);
+  res.initialEnergy = res.finalEnergy = energy;
+  res.initialObjective = res.finalObjective = objective;
+  res.initialMatterRadius = res.finalMatterRadius = radius;
+  res.map = map;
+  res.h0 = h0;
+  res.referenceBlocks = 1;
+  res.l2Rank = map.rank;
+  int batch = 0, stagnation = 0;
+  if (!options.checkpointPath.empty() && options.resumeCheckpoint) {
+    Checkpoint ck;
+    if (readCheckpoint(options.checkpointPath, ck)) {
+      if (ck.basis.particles != particles)
+        throw std::runtime_error(
+            "SVM checkpoint particle count does not match this run");
+      if (ck.optionsHash != svmOptionsHash(particles, force, options, 0, 0))
+        throw std::runtime_error(
+            "SVM checkpoint does not match the current options (seed, force, "
+            "trap, sector or tolerances changed)");
+      if (ck.codeCommit != codeCommit())
+        std::cerr << "gausscode: warning: SVM checkpoint was written by "
+                     "commit "
+                  << ck.codeCommit << " (current " << codeCommit() << ")\n";
+      if (!ck.hasL2Basis)
+        throw std::runtime_error(
+            "SVM checkpoint has no L=2 basis for a cluster D/SD run");
+      res.basis = ck.basis;
+      res.l2Basis = ck.l2Basis;
+      batch = ck.batches;
+      res.batches = ck.batches;
+      res.accepted = ck.accepted;
+      res.rejected = ck.rejected;
+      res.spanChanges = ck.spanChanges;
+      res.acceptedLabels = ck.labels;
+      res.acceptedEnergies = ck.energies;
+      res.acceptedRadii = ck.radii;
+      res.acceptedObjectives = ck.objectives;
+      evaluate(res.basis, res.l2Basis, map, h0, energy, objective, radius);
+      if (std::fabs(energy - ck.energy) >
+          1e-8 * std::max(1.0, std::fabs(energy)))
+        throw std::runtime_error(
+            "SVM checkpoint energy does not match the recomputed basis");
+      if (ck.hasObjective && std::fabs(objective - ck.objective) >
+                                 1e-8 * std::max(1.0, std::fabs(objective)))
+        throw std::runtime_error(
+            "SVM checkpoint objective does not match the recomputed basis");
+      res.finalEnergy = energy;
+      res.finalObjective = objective;
+      res.finalMatterRadius = radius;
+      res.map = map;
+      res.h0 = h0;
+      res.l2Rank = map.rank;
+      if (res.basis.shapes >= options.maxShapes ||
+          res.l2Basis.shapes >= options.maxShapes)
+        res.status = SvmStatus::BudgetExhausted;
+    }
+  }
+  const int maxBatches = options.maxBatches > 0 ? options.maxBatches : 1000000;
+  const Geometry geo(particles);
+  while (batch < maxBatches && res.basis.shapes < options.maxShapes &&
+         res.l2Basis.shapes < options.maxShapes) {
+    Basis remaining = generator(batch, options.seed);
+    if (remaining.shapes == 0) {
+      res.status = SvmStatus::Converged;
+      break;
+    }
+    if (remaining.particles != particles || remaining.dim != d ||
+        remaining.shapes < 1 ||
+        (int)remaining.widths.size() != remaining.shapes * d * d)
+      throw std::invalid_argument("explicitReferenceSvm: bad candidate batch");
+    if ((int)remaining.directions.size() != remaining.shapes * d)
+      remaining.directions.assign((size_t)remaining.shapes * d, 0.0);
+    Basis remaining2;
+    if (l2Generator) {
+      remaining2 = l2Generator(batch, options.seed);
+      if (remaining2.shapes != 0) {
+        if (remaining2.shapes != remaining.shapes ||
+            remaining2.particles != particles || remaining2.dim != d ||
+            (int)remaining2.widths.size() != remaining2.shapes * d * d ||
+            (!remaining2.directions.empty() &&
+             (int)remaining2.directions.size() != remaining2.shapes * d))
+          throw std::invalid_argument(
+              "explicitReferenceSvm: L=2 candidate batch mismatch");
+        if ((int)remaining2.directions.size() != remaining2.shapes * d)
+          remaining2.directions.assign((size_t)remaining2.shapes * d, 0.0);
+      }
+    }
+    bool acceptedAny = false;
+    while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes &&
+           res.l2Basis.shapes < options.maxShapes) {
+      int best = -1;
+      double bestObjective = res.finalObjective - options.energyTolerance;
+      Basis best0, best2;
+      MetricMap bestMap;
+      std::vector<double> bestH;
+      double bestE = 0.0, bestO = 0.0, bestR = 0.0;
+      for (int c = 0; c < remaining.shapes; ++c) {
+        Basis trial0 = res.basis;
+        appendStageBShape(trial0, remaining, c, nullptr);
+        Basis trial2 = res.l2Basis;
+        const bool useL2Batch = remaining2.shapes > 0;
+        const Basis &l2Src = useL2Batch ? remaining2 : remaining;
+        const std::vector<double> dir =
+            stageBCandidateDirection(geo, l2Src, c, trial2.shapes * 7 + c);
+        appendStageBShape(trial2, l2Src, c, &dir);
+        MetricMap tm;
+        std::vector<double> th;
+        double te = 0.0, to = 0.0, tr = 0.0;
+        bool trialOk = true;
+        try {
+          evaluate(trial0, trial2, tm, th, te, to, tr);
+        } catch (const std::invalid_argument &) {
+          throw;
+        } catch (const std::runtime_error &) {
+          trialOk = false;
+        }
+        if (trialOk && to < bestObjective) {
+          bestObjective = to;
+          best = c;
+          best0 = std::move(trial0);
+          best2 = std::move(trial2);
+          bestMap = std::move(tm);
+          bestH = std::move(th);
+          bestE = te;
+          bestO = to;
+          bestR = tr;
+        }
+      }
+      if (best < 0) {
+        res.rejected += remaining.shapes;
+        if (!acceptedAny)
+          ++stagnation;
+        break;
+      }
+      res.basis = std::move(best0);
+      res.l2Basis = std::move(best2);
+      res.accepted++;
+      res.acceptedLabels.push_back("batch" + std::to_string(batch) +
+                                   "-candidate" + std::to_string(best));
+      map = std::move(bestMap);
+      h0 = std::move(bestH);
+      energy = bestE;
+      objective = bestO;
+      radius = bestR;
+      res.finalEnergy = energy;
+      res.finalObjective = objective;
+      res.finalMatterRadius = radius;
+      res.map = map;
+      res.h0 = h0;
+      res.l2Rank = map.rank;
+      res.acceptedEnergies.push_back(energy);
+      res.acceptedObjectives.push_back(objective);
+      res.acceptedRadii.push_back(radius);
+      acceptedAny = true;
+      stagnation = 0;
+      remaining = removeShape(remaining, best);
+      if (remaining2.shapes > 0)
+        remaining2 = removeShape(remaining2, best);
+    }
+    ++res.batches;
+    ++batch;
+    writeCheckpoint(options.checkpointPath, particles, force, options, res,
+                    batch, 0, 0, std::string(), &res.l2Basis, false);
+    if (res.basis.shapes >= options.maxShapes ||
+        res.l2Basis.shapes >= options.maxShapes) {
+      res.status = SvmStatus::BudgetExhausted;
+      break;
+    }
+    if (stagnation >= options.stagnationWindow) {
+      res.status = SvmStatus::Stagnated;
+      break;
+    }
+    if (batch >= maxBatches) {
+      res.status = SvmStatus::BudgetExhausted;
+      break;
+    }
+  }
+  return res;
+}
+
 } // namespace
 
 SvmResult explicitReferenceSvm(int particles, const Interaction &force,
                                const Basis &initial,
                                const SvmBasisGenerator &generator, int twoS,
-                               int twoT, const SvmOptions &options) {
+                               int twoT, const SvmOptions &options,
+                               const SvmBasisGenerator &l2Generator) {
   if (particles == 5 || particles == 6) {
+    if (options.clusterChannel == "D" || options.clusterChannel == "SD")
+      return runClusterL2ReferenceSvm(
+          particles, force, initial,
+          options.l2Basis.shapes > 0 ? options.l2Basis : initial, generator,
+          l2Generator, options);
+    if (!options.clusterChannel.empty())
+      throw std::invalid_argument(
+          "explicitReferenceSvm: clusterChannel must be D or SD");
     const double floor = particles == 6 ? 1e-8 : 0.0;
     return runExplicitReferenceSvm(
         particles, force, initial, generator, twoS, twoT, options,
@@ -1514,6 +1798,9 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
               options.overlapTolerance, floor, options.physConst);
         });
   }
+  if (!options.clusterChannel.empty())
+    throw std::invalid_argument(
+        "explicitReferenceSvm: clusterChannel is supported for A=5,6 only");
   return runExplicitReferenceSvm(
       particles, force, initial, generator, twoS, twoT, options, std::string(),
       [&](const Basis &b) {

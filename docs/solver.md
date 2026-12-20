@@ -477,7 +477,9 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   SVM vs `explicitSectorStates` and spin-local CLI `svm` record/sector;
   R86 adds A=5 S/P and A=6 L=0 cluster spin-local SVM parity with
   `clusterSpinReferenceStates`, `solveNalpha`/`solveA6` and CLI
-  `basis import --kind spin-local` -> `svm` runs.
+  `basis import --kind spin-local` -> `svm` runs. R94 adds A=5,6 dense
+  quadratic D/SD cluster reference SVM (`runClusterL2ReferenceSvm`,
+  v5 `l2Basis` output/checkpoints, CLI `svm n-alpha|a6 --channel D|SD`).
 - P8a-2: reference-state SVM (`Svm.h/.cpp`): `spatialCandidateRows`
   (candidate overlap/Hamiltonian rows against accepted shapes from the
   union spatial kernel; equal to full `spatialMatrices`/`spatialOperators`
@@ -863,6 +865,24 @@ ordering data model (O33):
   becomes a W1/W2 pair group on the shift's attached unit separable table;
   perturbative Model4NF and 3NF/4NF shifts become many-body groups (R85);
   3P0 remains rejected).
+- O30/C A=5,6 cluster L=2 / SD reference SVM (R94):
+  `SvmOptions::clusterChannel = "D"|"SD"` and `SvmOptions::l2Basis`
+  select `runClusterL2ReferenceSvm` in `Svm.cpp` for the A=5,6 dense
+  R92 quadratic/coupled reference (`clusterOrbitalReferenceStates`).
+  Each candidate shape is appended to both the L=0 basis and the L=2
+  basis (using an L=2 batch when supplied, otherwise deterministic
+  fallback directions), scored by the retained eigenvalue/subspace
+  objective, and accepted only when it strictly lowers the objective;
+  checkpoints store the L=2 basis and the options hash includes the
+  cluster channel. `SvmResult` carries `l2Basis`, `l2Rank` (retained
+  orbital rank) and the target-state matter radius; CLI
+  `svm n-alpha|a6 --channel D|SD` dispatches this path, writes schema-v5
+  fixtures with the accepted `l2Basis`, and records `svm_channel`,
+  `cluster_channel`, `l2_shapes` and `l2_rank`. `--nn-table` generic
+  blocks are accepted for D/SD. API/CLI tests cover A=5/A=6 D/SD
+  acceptance vs `clusterOrbitalReferenceStates`, direct
+  `solveClusterOrbital` energy/radius parity, fallback directions,
+  checkpoint restore, and CLI v5 fixture/record output.
 - O30/C A=5,6 cluster perturbative SD response (R93):
   `clusterOrbitalReferenceStates` (Solver.*) wraps the R92 primitive
   orbital problem into retained `ExplicitSectorStates` with the same
@@ -928,8 +948,9 @@ ordering data model (O33):
   `clusterSpinProblem` uses it on the A=5 L=1 path, and the cluster
   perturbative driver accepts `pairWaveTerms` there (rejecting them for
   A=5 S/A=6 L0). The dense quadratic L=2 and coupled L=0/L=2 orbital
-  solves landed in R92 and the coupled SD perturbative response in R93;
-  cluster Stage B and L=2 reference SVM remain open (O30).
+  solves landed in R92, the coupled SD perturbative response in R93 and
+  the L=2/SD reference SVM in R94; cluster Stage B and the PPI-inspired
+  cluster inventory remain open (O30).
 - O30/C A=5,6 cluster perturbation (R87): `buildPerturbativeSystem`
   dispatches `particles=5,6` to `buildClusterSpinPerturbativeSystem`.
   The H0 primitive matrices use `buildClusterSpinMatrices` plus scalar
@@ -2003,8 +2024,9 @@ protocol and test-by-test coverage are in `testing.md`.
   cluster kernels (`buildClusterScalarQuadraticPairWavePotential`,
   `buildClusterQuadraticQuadraticPairWavePotential`) and the dense D/SD
   orbital solve (`solveClusterOrbital`, `clusterOrbitalProblem`) for A=5
-  and A=6. Cluster perturbative L=2/Stage B and L=2 reference SVM remain
-  open (O30).
+  and A=6; R93 adds the SD perturbative response and R94 the L=2/SD
+  reference SVM. Cluster Stage B and the PPI-inspired cluster inventory
+  remain open (O30).
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

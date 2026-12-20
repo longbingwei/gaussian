@@ -368,6 +368,85 @@ int main() {
                   res.accepted, res.initialEnergy, res.finalEnergy);
     }
   }
+  // 5b3. O30 R94: A=5,6 cluster quadratic L=2 / coupled SD reference SVM.
+  {
+    const Interaction spin = defaultInteraction("spin-local");
+    for (int A : {5, 6}) {
+      const Basis all = trialShapes(A, spin, 3, A == 5 ? 991 : 1669, pc);
+      Basis init = rangeBasis(all, 0, 1);
+      for (int k = 0; k < A - 1; ++k)
+        init.directions[(size_t)k] = 0.17 * (k + 1);
+      Basis pool = rangeBasis(all, 2, 1);
+      pool.directions.assign((size_t)(A - 1), 0.0); // fallback directions
+      for (const std::string &ch : {"D", "SD"}) {
+        SvmOptions opt;
+        opt.maxShapes = 2;
+        opt.energyTolerance = 1e-10;
+        opt.overlapTolerance = 1e-8;
+        opt.trapMev = 20.0;
+        opt.physConst = pc;
+        opt.clusterChannel = ch;
+        opt.l2Basis = init;
+        SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+          return batch == 0 ? pool : Basis{};
+        };
+        const SvmResult res =
+            explicitReferenceSvm(A, spin, init, gen, 0, 0, opt);
+        const bool includeL0 = ch == "SD";
+        const ExplicitSectorStates st0 = clusterOrbitalReferenceStates(
+            A, init, init, spin, includeL0, 20.0, 1e-8, pc);
+        const ExplicitSectorStates st1 = clusterOrbitalReferenceStates(
+            A, res.basis, res.l2Basis, spin, includeL0, 20.0, 1e-8, pc);
+        CHECK(res.accepted >= 1);
+        CHECK(res.finalEnergy < res.initialEnergy);
+        CHECK_CLOSE(res.initialEnergy, st0.values[0],
+                    1e-10 * std::max(1.0, std::fabs(st0.values[0])));
+        CHECK_CLOSE(res.finalEnergy, st1.values[0],
+                    1e-10 * std::max(1.0, std::fabs(st1.values[0])));
+        CHECK(res.basis.shapes == 2 && res.l2Basis.shapes == 2);
+        for (int i = 0; i < res.l2Basis.shapes; ++i) {
+          double n2 = 0.0;
+          for (int k = 0; k < A - 1; ++k) {
+            const double v = res.l2Basis.directions[(size_t)i * (A - 1) + k];
+            n2 += v * v;
+          }
+          CHECK(n2 > 0.0);
+        }
+        const Basis alpha = compactBasis(4, 2, 817, spin, pc);
+        const SolveResult direct = solveClusterOrbital(
+            A, {20.0}, spin, res.basis, res.l2Basis, alpha, 1, 1e-8, ch);
+        CHECK_CLOSE(res.finalEnergy, direct.levels[0].energyMev,
+                    1e-8 *
+                        std::max(1.0, std::fabs(direct.levels[0].energyMev)));
+        CHECK_CLOSE(res.finalMatterRadius, direct.levels[0].matterRadiusFm,
+                    1e-8 * std::max(1.0, direct.levels[0].matterRadiusFm));
+        std::printf("  A=%d cluster L2 %s SVM: accepted %d E %.9f -> %.9f "
+                    "r %.5f\n",
+                    A, ch.c_str(), res.accepted, res.initialEnergy,
+                    res.finalEnergy, res.finalMatterRadius);
+        if (A == 5 && ch == "SD") {
+          const fs::path ck = fs::temp_directory_path() /
+                              ("gausscode_test_cluster_l2_" +
+                               std::to_string((long long)getpid()) + ".ckpt");
+          SvmOptions wopt = opt;
+          wopt.checkpointPath = ck.string();
+          const SvmResult rw =
+              explicitReferenceSvm(A, spin, init, gen, 0, 0, wopt);
+          SvmOptions ropt = wopt;
+          ropt.resumeCheckpoint = true;
+          const SvmResult rr =
+              explicitReferenceSvm(A, spin, init, gen, 0, 0, ropt);
+          CHECK(rr.accepted == rw.accepted);
+          CHECK_CLOSE(rr.finalEnergy, rw.finalEnergy,
+                      1e-10 * std::max(1.0, std::fabs(rw.finalEnergy)));
+          CHECK(rr.l2Basis.widths == rw.l2Basis.widths);
+          CHECK(rr.l2Basis.directions == rw.l2Basis.directions);
+          fs::remove(ck);
+        }
+      }
+    }
+  }
+
   // 5c. Observable radius tracking/tolerance and seed repeats (R53).
   {
     const Basis all = compactBasis(3, 13, 513, sep, pc);
@@ -1333,6 +1412,36 @@ int main() {
       std::printf("  CLI A=%d spin-local cluster svm: E %.9f -> %.9f "
                   "(%d shapes)\n",
                   A, e0, e1, fout.basis.shapes);
+      // R94: cluster L=2 / SD reference SVM through the same fixture.
+      const std::string chL2 = A == 5 ? "SD" : "D";
+      const fs::path outL2 =
+          dir / ("cluster_l2_out" + std::to_string(A) + ".txt");
+      const fs::path recL2 =
+          dir / ("cluster_l2_rec" + std::to_string(A) + ".txt");
+      const std::string svmL2 =
+          std::string("\"") + GAUSSCODE_BINARY + "\" svm " +
+          (A == 5 ? "n-alpha" : "a6") + " --basis \"" + inF.string() +
+          "\" --out \"" + outL2.string() + "\" --candidates \"" + cf.string() +
+          "\" --shapes 2 --batch 1 --seed 991 --channel " + chL2 +
+          " --record \"" + recL2.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(svmL2.c_str()) == 0);
+      const Fixture fl2 = readFixture(outL2.string());
+      CHECK(fl2.hasL2Basis && fl2.l2Basis.shapes == 2 && fl2.basis.shapes == 2);
+      CHECK(fl2.basisHash == fixtureBasisHash(fl2.basis, &fl2.l2Basis));
+      const ExplicitSectorStates sl20 = clusterOrbitalReferenceStates(
+          A, fin.basis, fin.basis, spin, chL2 == "SD", 20.0, 1e-8, pc);
+      const ExplicitSectorStates sl21 = clusterOrbitalReferenceStates(
+          A, fl2.basis, fl2.l2Basis, spin, chL2 == "SD", 20.0, 1e-8, pc);
+      CHECK(sl21.values[0] < sl20.values[0]);
+      std::ifstream rl2in(recL2);
+      std::string rl2line;
+      std::getline(rl2in, rl2line);
+      CHECK(rl2line.find(" svm_channel=" + chL2 + " ") != std::string::npos);
+      CHECK(rl2line.find(" cluster_channel=" + chL2 + " ") !=
+            std::string::npos);
+      CHECK(rl2line.find(" l2_shapes=2 ") != std::string::npos);
+      CHECK(rl2line.find(" l2_rank=") != std::string::npos);
+      std::printf("  CLI A=%d cluster L2 %s SVM OK\n", A, chL2.c_str());
     }
 
     // R59: table-driven reference SVM (--inventory, LO table H0).

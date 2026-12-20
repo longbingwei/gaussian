@@ -95,7 +95,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P/D/SD dense; generic blocks) | yes (L=0/D/SD dense; generic blocks) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
-| spin-local reference SVM | yes | yes | yes (S/P) | yes (L=0) | [link](manual.md#reference-and-response-svm) |
+| spin-local reference SVM | yes | yes | yes (S/P/D/SD) | yes (L=0/D/SD) | [link](manual.md#reference-and-response-svm) |
 | perturbation theory (`--inventory`) | yes | yes | yes (single cluster component S/P; SD L=2 response) | yes (single component L=0; SD L=2 response) | [link](manual.md#perturbative-runs-and-inventories) |
 | explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | retained HO trap, optional | yes | yes | mandatory | mandatory | [link](manual.md#trap) |
@@ -163,8 +163,10 @@ only; `no` = rejected. The last column links to the CLI manual.
   A=5 P channel also consumes higher partial-wave table blocks (3P0,
   SD/DS/D3D1, generic `pw:` and `scalar:<l>`) through the linear
   cluster pair-transition kernel (R88).
-  Spin-local reference SVM (`svm n-alpha`, S/P) uses the same physical
-  widths and supports scalar terms and L=0 1S0/3S1 tables (R86).
+  Spin-local reference SVM (`svm n-alpha`) uses the same physical widths
+  and supports scalar terms and L=0 1S0/3S1 tables (R86); R94 adds the
+  dense quadratic `D` and coupled `SD` cluster reference SVM
+  (`--channel D|SD`, v5 `l2Basis` or primary nonzero directions).
   The spin-local perturbative driver (`--inventory`, R87/R88) works in
   one selected internal cluster component channel (default component 0):
   S/P orbital channels, scalar many-body and L=0 1S0/3S1 W1/W2 sources,
@@ -186,8 +188,9 @@ only; `no` = rejected. The last column links to the CLI manual.
   act on the reference block, `pairWaveTerms`/`tensorTerms` supply W1
   L=0<->L=2 cross sources through the scalar-quadratic kernel, and W2
   cross terms are counted in `w2_deferred_terms`. `--channel D` remains
-  dense-only. Remaining O30 scope: cluster Stage B criterion and L=2
-  reference SVM.
+  dense-only. Cluster L=2/SD reference SVM (R94) selects the dense R92
+  quadratic reference objective; remaining O30 scope is cluster Stage B
+  and the PPI-inspired cluster inventory.
 
 ### A=6 (a6)
 
@@ -196,7 +199,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 - Dense L=0 spin-local cluster solve (`V_c + V_sigma sigma.sigma`,
   physical fm^-2 widths; R76) with scalar 3NF/4NF terms and L=0
   1S0/3S1 S-wave NN tables/contacts (R77); spin-local reference SVM
-  (`svm a6`, L=0) is supported (R86), and the spin-local perturbative
+  (`svm a6`, L=0/D/SD) is supported (R86/R94), and the spin-local perturbative
   driver (`--inventory`, R87) supports one selected internal cluster
   component (component 0 is S=1,T=0; components 3..5 are S=0,T=1),
   scalar many-body and L=0 1S0/3S1 W1/W2 sources, `su4-study` and
@@ -209,8 +212,9 @@ only; `no` = rejected. The last column links to the CLI manual.
 - Coupled `SD` cluster perturbative response (R93) uses the same
   `clusterChannel="SD"` path at A=6: L=0 reference plus L=2 response
   block, generic table/tensor W1 cross sources, deferred W2 cross terms;
-  `--channel D` remains dense-only. Remaining O30 scope: cluster Stage B
-  criterion and L=2 reference SVM.
+  `--channel D` remains dense-only. Cluster L=2/SD reference SVM (R94)
+  selects the dense R92 quadratic reference objective; remaining O30
+  scope is cluster Stage B and the PPI-inspired cluster inventory.
 
 ## Target force sets
 
@@ -237,8 +241,9 @@ channels (R92); A=5 P-channel 3P0/L>0 table blocks use the linear
 cluster kernel (R88), and the D/SD channels consume all named/pw/scalar
 table blocks through the scalar-quadratic and quadratic-quadratic
 cluster kernels. The optional `SD` perturbative response adds an L=2
-response block around the L=0 reference (R93); remaining O30 scope is
-the cluster Stage B criterion and L=2 reference SVM. At A=3,4
+response block around the L=0 reference (R93), and the cluster L=2/SD
+reference SVM landed in R94; remaining O30 scope is cluster Stage B and
+the PPI-inspired cluster inventory. At A=3,4
 the NLO spin-spin split is `FittedShift` of `NNSinglet` and `NNTriplet`
 (ppi-inspired; set the LO strengths equal for SU(4)). The two-derivative
 terms are momentum-space regulated contacts (no position-space
@@ -263,8 +268,9 @@ NLO from nn2b tables.
 At A=5,6 the Set 2 entries follow the same direct dense-H0 semantics as
 Set 1 (spin-local S/P/D/SD channels, table/contact blocks through the
 linear and quadratic cluster kernels; R88/R92) with optional SD
-perturbative L=2 response (R93); remaining O30 scope is the cluster
-Stage B criterion and L=2 reference SVM. At A=3,4 this is the
+perturbative L=2 response (R93) and cluster L=2/SD reference SVM
+(R94); remaining O30 scope is cluster Stage B and the PPI-inspired
+cluster inventory. At A=3,4 this is the
 `ppi-inspired` prescription as it stands: LO is `NNSinglet` +
 `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact` (1S0, 3S1,
 SD), `OPE` and `FittedShift` terms.
@@ -297,8 +303,9 @@ SD), `OPE` and `FittedShift` terms.
   (active; remaining P5-3c is optional).
 - O30: A=5,6 SU(4)-breaking and generic nn2b forces (open; dense
   S/P/D/SD cluster solves and generic table kernels landed in R92 and
-  the coupled SD perturbative L=2 response in R93; remaining gap is the
-  cluster Stage B criterion and L=2 reference SVM).
+  the coupled SD perturbative L=2 response in R93 and L=2/SD reference
+  SVM in R94; remaining gap is cluster Stage B and the PPI-inspired
+  cluster inventory).
 - O33: 3P0 L=1 contacts and PPI production fits (many-body W1/W2
   sources closed by R85).
 - O42: L=1 reference H0 limitation (closed by R70).

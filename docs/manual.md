@@ -25,7 +25,9 @@ Common options: `--omega0 MW ...` (traps), `--levels N`,
 D|SD`: for dense solves (R92) `D` is the five-component quadratic L=2
 sector and `SD` the coupled L=0/L=2 space with S-D table blocks; for
 inventory perturbation (R93) `SD` adds a quadratic L=2 response block
-around the L=0 reference, while `D` remains dense-only. `--sector` selects
+around the L=0 reference, while `D` remains dense-only; for reference
+SVM (R94) `svm n-alpha|a6 --channel D|SD` selects the dense R92
+quadratic reference objective. `--sector` selects
 explicit spin-local sectors for A=3,4 or SU(4) cluster partners for
 A=5,6; `--inventory` is supported for triton/alpha explicit sectors and
 (R87) n-alpha/a6 spin-local cluster perturbation in one selected
@@ -134,8 +136,9 @@ exp(-r_ij^2/R^2)`:
   blocks). Scalar many-body terms enter only the L=0 block (and are not
   added to the L=2 diagonal). Optional single-component perturbation is
   available (see below), including the coupled `SD` L=0-reference/L=2-
-  response driver (R93); cluster Stage B, the PPI-inspired cluster
-  inventory and L=2 reference SVM remain unsupported (O30).
+  response driver (R93); dense `D`/`SD` reference SVM is available
+  (R94); cluster Stage B and the PPI-inspired cluster inventory remain
+  unsupported (O30).
   For A=5,6 the target NLO terms are entered directly into this dense H0
   (spin-local central+spin-spin, scalar `--term` projectors, NN-table
   blocks/contacts in the selected S/P/D/SD channel). An optional
@@ -345,17 +348,24 @@ Options: `--shapes N`, `--batch B`, `--max-batches N`, `--seed N`,
 `--seeds S1,S2,...`, `--tolerance T`, `--observable-tolerance T`,
 `--level K` (subspace objective, default 0), `--checkpoint PATH`,
 `--resume`, `--candidates FILE [--native-stream]`, `--record PATH`,
-`--channel S|P` (n-alpha), `--inventory FILE` (table-driven H0 = LO
+`--channel S|P|D|SD` (n-alpha; a6 accepts D|SD; D/SD select the dense
+cluster quadratic L=2/SD reference SVM), `--inventory FILE` (table-driven H0 = LO
 table, A=3,4, spin-local fixture), `--nn-table FILE` (SU(4) L=0 3S1
-block; spin-local A=5,6 cluster SVM accepts L=0 1S0 and/or 3S1 blocks),
+block; spin-local A=5,6 cluster SVM accepts L=0 1S0 and/or 3S1 blocks,
+or generic named/pw/scalar blocks for D/SD),
 `--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`;
 Stage B coupled reference, requires table-driven `--inventory`),
 `--l1-reference` (alias `--l1_reference`; separate v6 L=1 reference,
 triton/alpha spin-local fixture). `--seeds` cannot be combined with
 `--checkpoint`/`--resume`; `--nn-table` cannot be combined with
 `--inventory` or `--iterate-tensor`; `--l1-reference` is incompatible
-with `--iterate-tensor`. Response-SVM selection lives in the
-perturbative solve (`--response-svm`, `--response-candidates FILE`).
+with `--iterate-tensor`. Cluster D/SD SVM uses the fixture `l2Basis`
+when present (otherwise the primary basis as L=2; nonzero directions
+required), appends candidate shapes to both bases with deterministic
+fallback L=2 directions, writes a v5 fixture with the accepted L=2 basis,
+and records `cluster_channel`, `l2_shapes`, `l2_rank` (plus
+`svm_channel`). Checkpoints store the L=2 basis. Response-SVM selection
+lives in the perturbative solve (`--response-svm`, `--response-candidates FILE`).
 
 ## Job files and constants
 

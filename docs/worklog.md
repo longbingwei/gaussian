@@ -1,3 +1,31 @@
+# 2026-12-21: R94 A=5,6 cluster L=2/SD reference SVM
+
+- `Svm.h/.cpp`: `SvmOptions::clusterChannel` ("D"/"SD") and
+  `SvmOptions::l2Basis`; `runClusterL2ReferenceSvm` evaluates
+  `clusterOrbitalReferenceStates` for each candidate basis pair, scores
+  the retained eigenvalue/subspace objective, appends candidate shapes to
+  both L=0 and L=2 bases with deterministic fallback L=2 directions,
+  supports optional L=2 candidate batches, stores `l2Basis` in v2
+  checkpoints and includes the cluster channel in the options hash;
+  `SvmResult` reports `l2Basis`, `l2Rank` and the target-state matter
+  radius. Particle overload gains an optional `l2Generator` parameter.
+- `Gausscode.cpp`: `svm n-alpha|a6 --channel D|SD` dispatch, initial
+  `l2Basis` from fixture v5 or primary basis, generic `--nn-table`
+  coverage for D/SD, v5 output fixture with accepted `l2Basis`, record
+  fields `svm_channel`, `cluster_channel`, `l2_shapes`, `l2_rank`.
+- Tests (`TestSvm`): A=5/A=6 D/SD API acceptance vs
+  `clusterOrbitalReferenceStates`, direct `solveClusterOrbital`
+  energy/radius parity, fallback L=2 directions, checkpoint restore
+  preserving `l2Basis`, and CLI `svm n-alpha|a6 --channel D|SD` v5
+  output/record checks. `TestSvm` passes (0 failures, 11.7 s).
+- Remaining O30 gap: cluster Stage B and the PPI-inspired cluster
+  inventory.
+- Full gates on the final tree: native default CTest 34/34 (177.8 s),
+  heavy 4/4 (118.1 s), legacy unittest 23/23 (32.6 s with
+  `../.venv/bin/python` from `legacy/`), `check_examples.py` OK (66.7 s,
+  max |dE| = max |dr| = 0); clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-21: R93 A=5,6 cluster perturbative SD response
 
 - `Solver.*`: added `clusterOrbitalReferenceStates` exposing the R92

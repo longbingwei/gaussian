@@ -1135,7 +1135,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
            "[--tolerance T]\n"
            "       [--observable-tolerance T] [--seeds S1,S2,...]\n"
            "       [--level K] (excited-state subspace objective, default 0)\n"
-           "       [--channel S|P] (n-alpha)\n"
+           "       [--channel S|P|D|SD] (n-alpha; D/SD cluster L=2)\n"
+           "       [--channel D|SD] (a6 cluster L=2)\n"
            "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
            "       [--inventory FILE] (table-driven H0 = LO table, triton/"
            "alpha)\n"
@@ -1219,10 +1220,15 @@ int runSvmCommand(const std::vector<std::string> &args) {
           break;
         start = comma + 1;
       }
-    } else if (a == "--channel" && particles == 5) {
+    } else if (a == "--channel" && (particles == 5 || particles == 6)) {
       svmChannel = value(i, a);
-      if (svmChannel != "S" && svmChannel != "P")
-        throw std::runtime_error("--channel expects S or P");
+      if (particles == 5) {
+        if (svmChannel != "S" && svmChannel != "P" && svmChannel != "D" &&
+            svmChannel != "SD")
+          throw std::runtime_error("--channel expects S, P, D or SD");
+      } else if (svmChannel != "D" && svmChannel != "SD") {
+        throw std::runtime_error("a6 svm --channel expects D or SD");
+      }
     } else if (a == "--candidates")
       candidatesPath = value(i, a);
     else if (a == "--inventory")
@@ -1265,6 +1271,13 @@ int runSvmCommand(const std::vector<std::string> &args) {
   Interaction force = fx.kernelForce;
   const bool spinLocal = force.kind == "spin-local";
   const bool stageB = iterateTensor;
+  const bool clusterL2Svm =
+      spinLocal && particles >= 5 && (svmChannel == "D" || svmChannel == "SD");
+  if (!spinLocal && (svmChannel == "D" || svmChannel == "SD"))
+    throw std::runtime_error("cluster D/SD SVM requires a spin-local fixture");
+  if (clusterL2Svm && stageB)
+    throw std::runtime_error(
+        "cluster D/SD SVM does not combine with --iterate-tensor");
   if (stageB && inventoryPath.empty())
     throw std::runtime_error(
         "Stage B SVM requires --inventory (table-driven tables)");
@@ -1301,9 +1314,13 @@ int runSvmCommand(const std::vector<std::string> &args) {
           "svm --nn-table supports only the L=0 pair channel (--channel S)");
     svmNN = std::make_shared<NNTable>(readNNTable(nnTablePath));
     if (spinLocal) {
-      if (svmNN->s1s0.empty() && svmNN->s3s1.empty())
+      if (clusterL2Svm) {
+        if (svmNN->p.empty())
+          throw std::runtime_error("svm --nn-table: empty spin-local table");
+      } else if (svmNN->s1s0.empty() && svmNN->s3s1.empty()) {
         throw std::runtime_error(
             "svm --nn-table: spin-local table needs a 1S0 or 3S1 L=0 block");
+      }
     } else if (svmNN->s3s1.empty()) {
       throw std::runtime_error("svm --nn-table: table has no 3S1 S-S block");
     }
@@ -1320,7 +1337,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
     std::vector<std::string> cons, ign;
     for (const TableBlockInfo &b : cov.blocks) {
       const bool consumed =
-          spinLocal ? (b.name == "1S0" || b.name == "3S1") : (b.name == "3S1");
+          spinLocal ? (clusterL2Svm ? b.consumed
+                                    : (b.name == "1S0" || b.name == "3S1"))
+                    : (b.name == "3S1");
       if (consumed) {
         cons.push_back(b.name);
       } else {
@@ -1341,6 +1360,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
           "trapped SVM requires a fixture with an alpha reference basis");
   }
   const Basis initial = l1Reference ? fx.l1Basis : fx.basis;
+  const Basis l2Initial =
+      clusterL2Svm ? (fx.hasL2Basis ? fx.l2Basis : fx.basis) : Basis{};
   const PhysConst pc = fx.physConst;
   const double trap = fx.traps.empty() ? 0.0 : fx.traps[0];
   Sector sector{};
@@ -1461,7 +1482,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
       pool = basisFromWidthsFile(candidatesPath, particles);
     }
   }
-  if (stageB && hasL2Pool && l2Pool.shapes != pool.shapes)
+  if ((stageB || clusterL2Svm) && hasL2Pool && l2Pool.shapes != pool.shapes)
     throw std::runtime_error(
         "candidates fixture L=2 basis shape count must match its L=0 basis");
   if (!hasNativeStream)
@@ -1482,7 +1503,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
                           : (particles == 4 ? 817
                                             : (particles == 5 ? 991 : 1669))));
   int initialMaxShapes = initial.shapes;
-  if (stageB && fx.hasL2Basis)
+  if ((stageB || clusterL2Svm) && fx.hasL2Basis)
     initialMaxShapes = std::max(initialMaxShapes, fx.l2Basis.shapes);
   if (shapes < 0)
     shapes = candidatesPath.empty() ? initialMaxShapes + 4 * batchSize
@@ -1572,8 +1593,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
       return out;
     };
   };
-  const SvmBasisGenerator l2Generator =
-      (stageB && hasL2Pool) ? makeL2Generator() : SvmBasisGenerator();
+  const SvmBasisGenerator l2Generator = ((stageB || clusterL2Svm) && hasL2Pool)
+                                            ? makeL2Generator()
+                                            : SvmBasisGenerator();
   SvmOptions opt;
   opt.maxShapes = shapes;
   opt.batchSize = batchSize;
@@ -1583,6 +1605,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
   opt.diagonalFloor = fx.diagonalFloor;
   opt.trapMev = trap;
   opt.ell = (particles == 5 && svmChannel == "P") ? 1 : 0;
+  opt.clusterChannel = clusterL2Svm ? svmChannel : std::string();
+  opt.l2Basis = l2Initial;
   opt.referenceOrbitalL = l1Reference ? 1 : 0;
   opt.seed = seed;
   opt.checkpointPath = checkpointPath;
@@ -1608,7 +1632,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
             : (spinLocal
                    ? explicitReferenceSvm(particles, force, initial, generator,
                                           particles <= 4 ? sector.twoS : 0,
-                                          particles <= 4 ? sector.twoT : 0, opt)
+                                          particles <= 4 ? sector.twoT : 0, opt,
+                                          l2Generator)
                    : referenceSvm(particles, force, initial, generator, opt));
     if (!seedSummary.empty())
       seedSummary += ",";
@@ -1642,8 +1667,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.permWeights = fx.permWeights;
   spec.terms = fx.terms;
   spec.basis = l1Reference ? fx.basis : res.basis;
-  spec.l2Basis =
-      stageB ? &res.l2Basis : (fx.hasL2Basis ? &fx.l2Basis : nullptr);
+  spec.l2Basis = (stageB || clusterL2Svm)
+                     ? &res.l2Basis
+                     : (fx.hasL2Basis ? &fx.l2Basis : nullptr);
   spec.l1Basis =
       l1Reference ? &res.basis : (fx.hasL1Basis ? &fx.l1Basis : nullptr);
   spec.writeV6 = fx.schemaVersion >= 6 || l1Reference;
@@ -1671,6 +1697,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
     record << " sector=" << sector.L << ',' << sector.twoS << ',' << sector.twoJ
            << ',' << sector.twoT << ',' << sector.parity;
   if (particles == 5)
+    record << " svm_channel=" << svmChannel;
+  else if (clusterL2Svm)
     record << " svm_channel=" << svmChannel;
   if (!checkpointPath.empty())
     record << " checkpoint=" << checkpointPath;
@@ -1709,6 +1737,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
            << " nn_consumed_blocks=" << nnConsumed
            << " nn_ignored_blocks=" << nnIgnored;
   }
+  if (clusterL2Svm)
+    record << " cluster_channel=" << svmChannel
+           << " l2_shapes=" << res.l2Basis.shapes << " l2_rank=" << res.l2Rank;
   if (l1Reference)
     record << " reference_orbital_l=1 l1_shapes=" << res.basis.shapes
            << " l1_rank=" << res.map.rank;

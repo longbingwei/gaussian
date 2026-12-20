@@ -33,6 +33,13 @@ struct SvmOptions {
   double diagonalFloor{0.0};
   double trapMev{0.0};
   int ell{0}; // A=5 channel: 0 = S (L=0), 1 = P (L=1); must be 0 otherwise
+  // O30 R94: A=5,6 cluster quadratic L=2 / coupled SD reference SVM.
+  // clusterChannel = "" (legacy), "D" (L=2 only) or "SD" (L=0+L=2).
+  // l2Basis is the initial quadratic basis (widths + nonzero directions);
+  // if empty, the initial basis is reused as the L=2 basis. For "SD" the
+  // initial basis is the L=0 basis and candidates are appended to both.
+  std::string clusterChannel;
+  Basis l2Basis;
   // Explicit spin-local reference orbital angular momentum: 0 = scalar
   // primitive (default), 1 = linear global-vector L=1 reference (v6
   // fixture l1Basis / odd-parity sector). Must be 0 for spatial paths.
@@ -116,7 +123,8 @@ SvmResult referenceSvm(int particles, const Interaction &force,
 SvmResult explicitReferenceSvm(int particles, const Interaction &force,
                                const Basis &initial,
                                const SvmBasisGenerator &generator, int twoS,
-                               int twoT, const SvmOptions &options);
+                               int twoT, const SvmOptions &options,
+                               const SvmBasisGenerator &l2Generator = {});
 // P6d-2 (R59): explicit-sector reference SVM against a spec-provided H0
 // (table-driven Stage A: H0 = LO table L=0 reference). Each candidate is a
 // full reference-space rebuild and diagonalization; acceptance, statuses,
