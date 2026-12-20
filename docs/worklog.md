@@ -1,3 +1,22 @@
+# 2026-12-20: R74 Sync force capability map and CLI manual
+
+- `docs/forces.md` (198 lines): added A=2 deuteron coverage (SU(4)
+  separable/local 2NF, optional trap, NN table, spatial SVM; no
+  spin-local or perturbative driver), corrected the alpha Stage B
+  description to the maximal partner spin S'=2 with five L=2 transforms
+  J'=0..4 (6 reference blocks including L=0; triton has 5), documented
+  L=0/1/2 primitive sectors and the Stage A/Stage B pair-wave diagonal
+  blocks, and updated open gaps/register pointers (O21 active, O30/O33
+  open, O42/O43 closed).
+- `docs/manual.md` (285 lines): documented A=2/trap/sector/channel/
+  inventory scope, Stage B aliases and table-driven/maximal-spin/v5
+  `l2Basis` fallback rules, corrected the SD/DS contact momentum
+  convention, clarified NN-table coverage and explicit-sector rejection,
+  added basis-import `--traps` and spin-local v5/v6 requirements, SVM
+  option constraints and the `stage_b` job-key alias.
+- Checks: native `gausscode` build passed, `git diff --check` and prose
+  width checks clean; no note/label changes and no code changes.
+
 # 2026-12-20: R73 Test/doc hardening and force capability map/manual
 
 - Docs/capability: saved the interaction capability map as

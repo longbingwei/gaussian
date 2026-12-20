@@ -21,8 +21,12 @@ Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
 `--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
 `--channel S|P|both` exists for `n-alpha` only (`--channel S|P` in
-`svm`). The solve command has no `--force/--range/--strength` flags:
-the force is carried by the basis fixture and `--term`/`--nn-table`.
+`svm`); `--sector` selects explicit spin-local sectors for A=3,4 or
+SU(4) cluster partners for A=5,6; `--inventory` is triton/alpha only.
+The deuteron (A=2) uses the SU(4) separable/local 2NF, optional trap,
+`--nn-table` 3S1 S-S block and basis/SVM paths; it has no spin-local or
+perturbative driver. The solve command has no `--force/--range/--strength`
+flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 `job` reads fdv2-style `key = value` files (see below).
 
 ## Trap
@@ -33,7 +37,7 @@ The retained harmonic-oscillator trap is the intrinsic hyperradial term
 
 - Solve: `--omega0 MW ...` (job key `omega0`; a later `--omega0`
   replaces the earlier list; overrides the fixture `traps` line). Each
-  value produces one CSV row with column `h0_mev`. A=3, 4 accept
+  value produces one CSV row with column `h0_mev`. A=2, 3, 4 accept
   `h0 >= 0`; A=5, 6 require `h0 > 0` (`--omega0 0` is rejected).
 - Perturbative solve: one row per trap; the trap enters the L=0
   reference, the Stage A L=2 channels and the Stage B coupled L=2
@@ -89,10 +93,10 @@ exp(-r_ij^2/R^2)` for A=3, 4:
 
 - Dense solve: `gausscode triton|alpha --basis FILE --sector
   L,twoS,twoJ,twoT,parity`; `L = 0, 1, 2` (L=1 linear and L=2 quadratic
-  primitives; nonzero fixture `directions` required for L=1, 2;
-  separate v6 `l1Basis` / v5 `l2Basis` are selected when present).
-  Dense diagonalization only; `--nn-table` and `--term` are rejected on
-  this path.
+  primitives). Separate v6 `l1Basis` / v5 `l2Basis` are selected when
+  present; legacy fixtures use the primary `directions` block for L=1, 2
+  (nonzero rows required). Dense diagonalization only; `--nn-table` and
+  `--term` are rejected on this path.
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
   units; `--family trial|compact`, `--shapes`, `--seed`).
 - Explicit-sector SVM: `gausscode svm triton|alpha --basis FILE --out
@@ -108,12 +112,16 @@ exp(-r_ij^2/R^2)` for A=3, 4:
         --inventory FILE [options]
 
 - Requires a `spin-local` fixture (X/R widths) with `directions` for the
-  L=2 channels, an L=0 sector (`--sector` or fixture `sector`),
-  `--levels 1`; no Lanczos, no `--nn-table`.
+  L=2 channels (a schema-v5 `l2Basis` supplies a separate L=2 basis when
+  present; otherwise the primary block is used as `basis2`), an L=0
+  sector (`--sector` or fixture `sector`), `--levels 1`; no Lanczos, no
+  `--nn-table`.
 - Reference mode: `su4-study`, `ppi-inspired`, `table-driven`.
   Stage A (default, `tensor_mode=perturbative`) or Stage B with
-  `--iterate-tensor` (job key `iterate_tensor`; table-driven only,
-  schema-v5 `l2Basis` fixture).
+  `--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`; job keys
+  `iterate_tensor`/`stage_b`). Stage B requires a table-driven inventory
+  and maximal partner spin `S'=A/2` (`S'=3/2` triton, `S'=2` alpha; 5/6
+  reference blocks including L=0).
 - Options: `--pt-solver dense|cg`, `--pt-cg-tol T`,
   `--pt-cg-max-iterations N`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
@@ -164,8 +172,8 @@ terms. Build them with `EftOperators.h` and `writeNNTable`:
 - `EftRegulator{lambdaMev=600, power=2}` (`f(p)=exp(-(p/Lambda)^power)`).
 - `EftContactCoefficients{c2sMevFm5, c2tMevFm5, cp0MevFm5, c2sdMevFm5}`
   (MeV fm^5): 1S0 `C2s (p'^2+p^2)`, 3S1 `C2t (p'^2+p^2)`, 3P0
-  `CP0 p'p`, 3D1/3S1 `-C2SD p'^2 / p^2`; `eftContactTable(grid, coeff,
-  regulator)` writes the blocks.
+  `CP0 p'p`, SD `-C2SD p^2`, DS `-C2SD p'^2`; `eftContactTable(grid,
+  coeff, regulator)` writes the blocks.
 - `EftOpeConstants{gA=1.29, fpiMev=92.4, mpiMev=138.03}`;
   `eftOpeTable(grid, constants, regulator, EftOpePart::Central|Tensor,
   angularOrder)` (also `Both`); `eftOpeChannelBlocks` for arbitrary
@@ -195,17 +203,24 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 - Solve/SVM flag: `--nn-table PATH` (job `nn_table`). SU(4) paths
   (A=2..6): only the 3S1 S-S block, L=0 pair channel (A=5 S channel
-  only). Spin-local dense A=3,4: 1S0 and 3S1 blocks. Cannot be combined
-  with `--inventory`. Non-zero ignored blocks warn.
+  only). Spin-local dense solves A=3,4: 1S0 and 3S1 blocks;
+  explicit-sector solves reject `--nn-table` (table-driven inventory
+  supplies their pair blocks). Cannot be combined with `--inventory` or
+  `--iterate-tensor`. Non-zero ignored blocks warn.
 - Table-driven PT: `NNTablePotential` terms with `table=PATH`, orders
   0/1/2; `pieces = incremental` (order-n table is the correction) or
   `cumulative` (order-n table is the potential through order n). LO
   table is H0 (S-wave pair operator, L=2 quadratic l=0); NLO is W1;
   N2LO is W2; `--iterate-tensor` iterates the LO tensor. Coverage is
-  reported by `tableCoverage` (blocks beyond 1S0/3S1/SD/DS/D3D1,
-  `3P0`, valid `pw:` with l <= 6, `scalar:<l>` l <= 6); a non-zero
-  ignored block warns and `--nn-require-coverage` fails the run.
-  `--l1-reference` H0 consumes only 1S0/3S1 and ignores the rest.
+  reported by `tableCoverage`: it consumes 1S0/3S1/SD/DS/D3D1, 3P0,
+  valid `pw:` blocks with l <= 6 and `scalar:<l>` with l <= 6; other
+  blocks are reported as ignored, a non-zero ignored block warns and
+  `--nn-require-coverage` fails the run. `--l1-reference` H0 consumes
+  only 1S0/3S1 and ignores the rest.
+- Stage B extras: `--iterate-tensor` (`--stage-b`, job key
+  `iterate_tensor`/`stage_b`) requires a table-driven inventory and
+  builds L=2(J') diagonal pair-wave blocks for all coupled transforms;
+  `--response-svm` and `--response-candidates` also work on Stage B.
 - Producer (built with `-DGAUSSCODE_NN2B_DIR`):
   `ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail> <outfile>
   [key=value ...]`, `ExportNN --eval <preset> <order> <pp> <p>`, with
@@ -226,9 +241,10 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   [--directions FILE] [--alpha-widths FILE] [--l2-widths FILE
   --l2-directions FILE] [--l1-widths FILE --l1-directions FILE]
   [--kind ...] [--range ...] [--strength ...] [--spin-strength ...]
-  [--sector L,twoS,twoJ,twoT,parity]`. Writes schema v3/v4/v5/v6
-  fixtures (v4 adds `sector`; v5 `l2Basis` for Stage B; v6 `l1Basis`
-  for L=1).
+  [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]`. Writes schema
+  v3/v4/v5/v6 fixtures (v4 adds `sector`; v5 `l2Basis` for Stage B;
+  v6 `l1Basis` for L=1); `--sector` and the v5/v6 L=2/L=1 blocks require
+  `--kind spin-local` on A=3,4.
 - Widths are row-major d*d matrices (d=A-1), physical fm^-2 for the
   SU(4) paths and X/R (divided by rangeFm^2) for spin-local sectors.
 
@@ -239,13 +255,18 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 Options: `--shapes N`, `--batch B`, `--max-batches N`, `--seed N`,
 `--seeds S1,S2,...`, `--tolerance T`, `--observable-tolerance T`,
-`--level K`, `--checkpoint PATH`, `--resume`, `--candidates FILE
-[--native-stream]`, `--record PATH`, `--channel S|P` (n-alpha),
-`--inventory FILE` (table-driven H0 = LO table, A=3,4, spin-local
-fixture), `--nn-table FILE` (SU(4) L=0 3S1 block), `--iterate-tensor`
-(Stage B coupled reference, table-driven), `--l1-reference` (v6 L=1
-reference, A=3,4). Response-SVM selection lives in the perturbative
-solve (`--response-svm`, `--response-candidates FILE`).
+`--level K` (subspace objective, default 0), `--checkpoint PATH`,
+`--resume`, `--candidates FILE [--native-stream]`, `--record PATH`,
+`--channel S|P` (n-alpha), `--inventory FILE` (table-driven H0 = LO
+table, A=3,4, spin-local fixture), `--nn-table FILE` (SU(4) L=0 3S1
+block), `--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`;
+Stage B coupled reference, requires table-driven `--inventory`),
+`--l1-reference` (alias `--l1_reference`; separate v6 L=1 reference,
+triton/alpha spin-local fixture). `--seeds` cannot be combined with
+`--checkpoint`/`--resume`; `--nn-table` cannot be combined with
+`--inventory` or `--iterate-tensor`; `--l1-reference` is incompatible
+with `--iterate-tensor`. Response-SVM selection lives in the
+perturbative solve (`--response-svm`, `--response-candidates FILE`).
 
 ## Job files and constants
 
@@ -257,7 +278,8 @@ Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
 `nn_table`, `sector`, `inventory`, `pt_solver`, `pt_cg_tol`,
 `pt_cg_max_iterations`, `response_svm`, `response_candidates`,
-`pt_report`, `nn_require_coverage`, `iterate_tensor`, `stage_b`.
+`pt_report`, `nn_require_coverage`, `iterate_tensor`, `stage_b` (alias
+for `iterate_tensor`).
 Constants: `hbarC`, `mN` (`massN`), `mpi` (`massPi`), `gA`, `fpi`,
 `massP`, `r_proton`, `r2_neutron` (defaults `hbarC=197.3269804`,
 `mN=939.0`, `mpi=138.03`, `gA=1.29`, `fpi=92.4`).

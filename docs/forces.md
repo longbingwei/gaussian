@@ -1,12 +1,13 @@
 # Force and interaction capabilities
 
 Status snapshot of the force models, the harmonic-oscillator trap and
-the particle numbers (A=3, 4, 5 n-alpha, 6) the native C++ tree
-supports. The CLI parameters for each capability are in
+the particle numbers (A=2 deuteron, A=3, 4, 5 n-alpha, 6) the native
+C++ tree supports. The CLI parameters for each capability are in
 [`manual.md`](manual.md); solver architecture and module map are in
 [`solver.md`](solver.md); open gaps are tracked in
-[`open-items.md`](open-items.md) (O30, O33, O42). Code comments are
-canonical for interfaces; this memo is the capability index.
+[`open-items.md`](open-items.md) (O21 active; O30, O33 open). Code
+comments are canonical for interfaces; this memo is the capability
+index.
 
 ## Force models
 
@@ -32,10 +33,10 @@ no position-space tensor or spin-orbit force, and no Coulomb force.
 The trap is the intrinsic hyperradial confinement
 `(h0^2 / 2K) rho^2` with `h0 = hbar*omega0` in MeV and
 `rho^2 = tr(X^T X)` in the mass-scaled Jacobi coordinates. It is always
-part of H0, never of W1 or W2. A=3, 4 accept `h0 >= 0` (free space uses
-0); A=5, 6 require `h0 > 0`. In perturbative runs the trap enters the
-L=0 reference and the L=1/L=2 response blocks; every trap in the list
-produces one output row. The basis width scale `h/K` is a basis
+part of H0, never of W1 or W2. A=2, 3, 4 accept `h0 >= 0` (free space
+uses 0); A=5, 6 require `h0 > 0`. In perturbative runs the trap enters
+the L=0 reference and the L=1/L=2 response blocks; every trap in the
+list produces one output row. The basis width scale `h/K` is a basis
 parameter independent of the trap `h0`. See
 [`manual.md#trap`](manual.md#trap).
 
@@ -64,6 +65,15 @@ only; `no` = rejected. The last column links to the CLI manual.
 
 ## Per-system notes
 
+### A=2 (deuteron)
+
+- SU(4) solver: separable/local 2NF (`force` line, `solveNucleus`),
+  optional trap (`h0 >= 0`), NN table 3S1 S-S block (`--nn-table`) and
+  spatial SVM with the same force/table paths; basis generation/import
+  use the generic A=2 `d=1` width files.
+- No spin-local explicit sectors, no many-body projectors and no
+  perturbative driver (O33/O30).
+
 ### A=3 (triton)
 
 - SU(4) spatial solver: separable/local 2NF, 3NF, optional trap, NN
@@ -81,6 +91,9 @@ only; `no` = rejected. The last column links to the CLI manual.
   `ppi-inspired` with equal LO singlet/triplet strengths for an
   SU(4)-symmetric LO.
 - 4NF is skipped (body rank > A).
+- Stage B iterated tensor (`--iterate-tensor`, table-driven) uses the
+  maximal partner spin S'=3/2 with the four L=2 total-J transforms
+  J'=1/2, 3/2, 5/2, 7/2 (5 reference blocks including L=0).
 
 ### A=4 (alpha)
 
@@ -88,7 +101,11 @@ only; `no` = rejected. The last column links to the CLI manual.
   prescription (`Model4NF`, placement H0; table-driven forbids it).
 - NLO spin-spin corrections and derivative contacts work as for A=3.
 - 4NF in W1/W2 is rejected by the driver (O33).
-- Stage B iterated tensor uses S'=2, J'=2 only (one L=2 transform).
+- Stage B iterated tensor (`--iterate-tensor`, table-driven) uses the
+  maximal partner spin S'=2 with all five L=2 total-J transforms
+  J'=0, 1, 2, 3, 4 (6 reference blocks including L=0); the named LO
+  SD/DS tensor drives the L=0<->L=2(J_ref) cross block, while D3D1 and
+  pair-wave groups act on every L=2(J') diagonal block.
 
 ### A=5 (n-alpha)
 
@@ -150,8 +167,15 @@ At A=3,4 this is the `ppi-inspired` prescription as it stands: LO is
 
 ## Pair-wave kernels and coverage
 
+- Primitive orbital sectors are L=0 scalar, L=1 linear global-vector and
+  L=2 quadratic global-vector bases; schema-v5/v6 fixtures carry separate
+  `l2Basis`/`l1Basis` blocks selected by explicit-sector solves when
+  present.
 - Generic table blocks (`3P0`, `pw:<lp>,<l>,<s>,<j>,<t>`, `scalar:<l>`)
-  are consumed in the Stage C response and in Stage B (O43).
+  are consumed in the Stage A response and in Stage B through the
+  general quadratic-quadratic pair-wave kernel
+  (`explicitPairWavePrimitiveQuadraticQuadratic`, O43), which builds the
+  diagonal L=2(J') blocks for all coupled transforms (R72).
 - Singlet pair-wave blocks with lp = l vanish between L=0 and L=2 by
   orbital-angular-momentum conservation. Triplet lp = l blocks are
   non-zero: their rank-2 spin-orbital part couples 2S_1/2 and 4D_1/2
@@ -165,8 +189,10 @@ At A=3,4 this is the `ppi-inspired` prescription as it stands: LO is
 
 ## Register pointers
 
+- O21: EFT operators — OPE, derivative contacts and S-D couplings
+  (active; remaining P5-3c is optional).
 - O30: A=5,6 SU(4)-breaking and generic nn2b forces (open).
 - O33: perturbative 3NF/4NF sources (W1/W2) and 3P0 contacts (open).
 - O42: L=1 reference H0 limitation (closed by R70).
 - O43: Stage B diagonal pair-wave blocks and cache hardening (closed by
-  R72).
+  R72); R73 added independent pair-wave reference/consistency gates.
