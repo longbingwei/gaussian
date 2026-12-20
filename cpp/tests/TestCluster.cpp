@@ -17,6 +17,7 @@
 
 #include "gausscode/Cluster.h"
 #include "gausscode/ClusterSpin.h"
+#include "gausscode/EftOperators.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Interaction.h"
 #include "gausscode/Sector.h"
@@ -426,6 +427,118 @@ int main() {
     CHECK_CLOSE(dE, expected, 1e-8 * std::max(1.0, expected));
     std::printf("  A=5,6 spin-local central parity and A=6 splitting %.6f\n",
                 dE);
+  }
+
+  // 2d. A=5,6 cluster NN-table S-wave potential (O30 phase 3): linearity,
+  //     block additivity, symmetry, derivative-contact table solve and
+  //     scalar many-body terms in the spin-local cluster path.
+  {
+    auto anisotropic = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 1;
+      b.widths.assign((size_t)b.dim * b.dim, 0.0);
+      for (int a = 0; a < b.dim; ++a)
+        for (int c = 0; c < b.dim; ++c)
+          b.widths[(size_t)a * b.dim + c] =
+              (a == c) ? 1.0 + 0.13 * a : 0.015 * (a - c + 1);
+      b.directions.assign((size_t)b.dim, 0.0);
+      for (int a = 0; a < b.dim; ++a)
+        b.directions[(size_t)a] = 0.11 * (a + 1);
+      return b;
+    };
+    const Basis a4 = smallBasis(4, 1);
+    const Basis b5 = anisotropic(5);
+    const Basis b6 = anisotropic(6);
+    NNTable tab;
+    tab.p = {0.4, 0.8};
+    tab.w = {0.2, 0.15};
+    tab.s1s0 = {1.0, 0.2, 0.2, 0.5};
+    tab.s3s1 = {0.3, -0.1, -0.1, 0.7};
+    for (int A : {5, 6}) {
+      const Basis &b = A == 5 ? b5 : b6;
+      const int nint = A == 5 ? 4 : 6;
+      const int N = nint;
+      const auto full = buildClusterPairWavePotential(A, b, tab);
+      CHECK((int)full.size() == N * N);
+      double symErr = 0.0, scale = 0.0;
+      for (int r = 0; r < N; ++r)
+        for (int c = 0; c < N; ++c) {
+          CHECK(std::isfinite(full[(size_t)r * N + c]));
+          symErr = std::max(symErr, std::fabs(full[(size_t)r * N + c] -
+                                              full[(size_t)c * N + r]));
+          scale = std::max(scale, std::fabs(full[(size_t)r * N + c]));
+        }
+      CHECK(symErr < 1e-12 * std::max(1.0, scale));
+      NNTable only1 = tab, only3 = tab;
+      only1.s3s1.clear();
+      only3.s1s0.clear();
+      const auto v1 = buildClusterPairWavePotential(A, b, only1);
+      const auto v3 = buildClusterPairWavePotential(A, b, only3);
+      NNTable twice = tab;
+      for (double &v : twice.s1s0)
+        v *= 2.0;
+      for (double &v : twice.s3s1)
+        v *= 2.0;
+      const auto v2 = buildClusterPairWavePotential(A, b, twice);
+      double linErr = 0.0, addErr = 0.0;
+      for (size_t z = 0; z < full.size(); ++z) {
+        linErr = std::max(linErr, std::fabs(v2[z] - 2.0 * full[z]));
+        addErr = std::max(addErr, std::fabs(full[z] - v1[z] - v3[z]));
+      }
+      CHECK(linErr < 1e-12 * std::max(1.0, scale));
+      CHECK(addErr < 1e-12 * std::max(1.0, scale));
+      if (A == 6) {
+        // Derivative-contact table (1S0/3S1 S-wave) and an in-memory NN
+        // solve change the relative A=6 energy consistently and finitely.
+        const RadialGrid cg = glTailGrid(8, 4, 4.0);
+        EftRegulator reg;
+        EftContactCoefficients cc;
+        cc.c2sMevFm5 = 1.0;
+        cc.c2tMevFm5 = -0.5;
+        const NNTable contact = eftContactTable(cg, cc, reg);
+        const auto vc = buildClusterPairWavePotential(A, b, contact);
+        CHECK(vc.size() == full.size());
+        for (double v : vc)
+          CHECK(std::isfinite(v));
+        const Interaction base =
+            makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
+        const std::vector<double> traps = {20.0};
+        const SolveResult r0 = solveA6(traps, base, b, a4, 1, 1e-8);
+        Interaction fnn = base;
+        fnn.nn = std::make_shared<NNTable>(contact);
+        const SolveResult r1 = solveA6(traps, fnn, b, a4, 1, 1e-8);
+        CHECK(std::isfinite(r1.levels[0].energyMev));
+        CHECK(std::isfinite(*r0.levels[0].relativeEnergyMev));
+        CHECK(std::isfinite(*r1.levels[0].relativeEnergyMev));
+        CHECK(std::fabs(*r1.levels[0].relativeEnergyMev -
+                        *r0.levels[0].relativeEnergyMev) > 1e-10);
+      }
+    }
+    // Scalar many-body terms in the spin-local cluster path match the SU(4)
+    // local path at equal central strength (including the alpha reference).
+    const std::vector<double> traps = {20.0};
+    const std::vector<ForceTerm> terms = {{3, 0.4, -2.0, 1}};
+    Interaction loc =
+        makeInteraction("local", 2.0, -10.0, 0.0, true, true, true);
+    loc.terms = terms;
+    Interaction sp =
+        makeInteraction("spin-local", 2.0, -10.0, 0.0, true, true, true);
+    sp.terms = terms;
+    const SolveResult l5 = solveNalpha(traps, loc, b5, a4, 1, 1e-8, "S");
+    const SolveResult s5 = solveNalpha(traps, sp, b5, a4, 1, 1e-8, "S");
+    CHECK(l5.levels.size() == 1 && s5.levels.size() == 1);
+    CHECK_CLOSE(
+        *s5.levels[0].relativeEnergyMev, *l5.levels[0].relativeEnergyMev,
+        1e-7 * std::max(1.0, std::fabs(*l5.levels[0].relativeEnergyMev)));
+    const SolveResult l6 = solveA6(traps, loc, b6, a4, 1, 1e-8);
+    const SolveResult s6 = solveA6(traps, sp, b6, a4, 1, 1e-8);
+    CHECK(l6.levels.size() == 1 && s6.levels.size() == 1);
+    CHECK_CLOSE(
+        *s6.levels[0].relativeEnergyMev, *l6.levels[0].relativeEnergyMev,
+        1e-7 * std::max(1.0, std::fabs(*l6.levels[0].relativeEnergyMev)));
+    std::printf("  A=5,6 cluster NN table and many-body terms parity OK\n");
   }
 
   // 3. Partner resolution.

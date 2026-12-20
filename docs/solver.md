@@ -1866,8 +1866,12 @@ protocol and test-by-test coverage are in `testing.md`.
   sigma.sigma` force on physical fm^-2 cluster widths (A=5 S channel;
   A=6 L=0; no terms/NN/perturbative yet). The A=4 alpha reference in
   `alphaGrounds` converts physical widths to X/R for the existing
-  spin-local path. Generic NN-table channels and remaining O30 operators
-  remain open.
+  spin-local path (and uses `explicitSectorStates` for A=4 when scalar
+  many-body terms or an NN table are present). R77 adds the L=0 1S0/3S1
+  cluster NN-table potential (`buildClusterPairWavePotential`), scalar
+  many-body terms in `clusterSpinProblem`, and the corresponding A=4
+  alpha reference; P-channel spin-local, S-D/3P0 and L=1/L=2 cluster
+  channels remain open.
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

@@ -97,11 +97,13 @@ exp(-r_ij^2/R^2)`:
   present; legacy fixtures use the primary `directions` block for L=1, 2
   (nonzero rows required). Dense diagonalization only; `--nn-table` and
   `--term` are rejected on this path.
-- A=5,6 dense cluster solve (R76): `solveNalpha`/`solveA6` accept a
+- A=5,6 dense cluster solve (R76/R77): `solveNalpha`/`solveA6` accept a
   `spin-local` force on physical fm^-2 widths (`basis import ... --kind
-  spin-local --widths FILE --alpha-widths FILE --traps ...`); A=5
-  supports channel `S` only, A=6 is L=0, and many-body terms, NN tables,
-  perturbation and SVM are not yet supported on this spin-local path.
+  spin-local --widths FILE --alpha-widths FILE --traps ...`), scalar
+  `--term` many-body projectors, and `--nn-table` L=0 1S0/3S1 blocks
+  (including `eftContactTable` S-wave derivative contacts); A=5 supports
+  channel `S` only, A=6 is L=0. Perturbation, SVM, P-channel spin-local,
+  S-D/3P0 table channels and OPE remain unsupported on this path.
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
   units; `--family trial|compact`, `--shapes`, `--seed`).
 - Explicit-sector SVM: `gausscode svm triton|alpha --basis FILE --out
@@ -208,10 +210,13 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 - Solve/SVM flag: `--nn-table PATH` (job `nn_table`). SU(4) paths
   (A=2..6): only the 3S1 S-S block, L=0 pair channel (A=5 S channel
-  only). Spin-local dense solves A=3,4: 1S0 and 3S1 blocks;
-  explicit-sector solves reject `--nn-table` (table-driven inventory
-  supplies their pair blocks). Cannot be combined with `--inventory` or
-  `--iterate-tensor`. Non-zero ignored blocks warn.
+  only). Spin-local dense solves A=3,4: 1S0 and 3S1 blocks; A=5 (S
+  channel) and A=6 (L=0) spin-local cluster solves: 1S0 and 3S1 L=0
+  blocks only (other angular channels ignored). Explicit-sector solves
+  reject `--nn-table` (table-driven inventory supplies their pair
+  blocks). Cannot be combined with `--inventory` or `--iterate-tensor`
+  (the spin-local A=5,6 direct path accepts the flag; there is no
+  perturbative A=5,6 driver). Non-zero ignored blocks warn.
 - Table-driven PT: `NNTablePotential` terms with `table=PATH`, orders
   0/1/2; `pieces = incremental` (order-n table is the correction) or
   `cumulative` (order-n table is the potential through order n). LO

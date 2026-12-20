@@ -585,7 +585,10 @@ CTest targets:
   checks: central-limit parity with the SU(4) local path (including the
   alpha reference), A=5 component degeneracy, A=6 (S,T)=(1,0)/(0,1)
   splitting vs `buildClusterSpinMatrices` (7.668299 MeV on the test
-  shape), and the 4x4/6x6 internal spin block scalar structure.
+  shape), and the 4x4/6x6 internal spin block scalar structure. R77 adds
+  cluster NN-table linearity/additivity/symmetry checks, A=6
+  derivative-contact table solve and scalar many-body-term parity with
+  the SU(4) local path including the alpha reference.
 - `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
   harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
   covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)

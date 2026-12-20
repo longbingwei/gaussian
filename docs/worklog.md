@@ -1,3 +1,31 @@
+# 2026-12-20: R77 A=5,6 cluster NN tables and many-body terms (O30 phase 3)
+
+- `ClusterSpin.h/.cpp`: added `buildClusterPairWavePotential(A, basis,
+  table)` for A=5,6: contracts the table's L=0 1S0 and 3S1 blocks (named
+  or generic `pw:0,0,...`) with `clusterPairBlocks` projectors over the
+  full permutation list and the unnormalized l=0 spectral kernel, matching
+  the physical cluster convention. Handles either missing block and
+  validates the table grid.
+- `Solver.cpp`: `clusterSpinProblem` now adds scalar many-body
+  `force.terms` (multiForceMatrices divided by the cluster irrep factor
+  4/9, block-diagonal in cluster components) and the cluster NN-table
+  potential. `alphaGrounds` for spin-local A=5,6 with terms/NN routes the
+  A=4 physical->X/R alpha reference through `explicitSectorStates` (with
+  a one-table `TablePotentialSet` when needed), preserving consistent
+  alpha subtraction. `Memory.cpp` allows terms/NN on the cluster
+  spin-local path and keeps the A=3,4 many-body rejection.
+- Tests (`TestCluster`): table potential symmetry, 2x linearity and
+  1S0/3S1 block additivity; A=6 `eftContactTable` S-wave contact solve
+  changes the relative energy finitely; scalar 3NF terms on the
+  spin-local A=5/A=6 path reproduce the SU(4) local path including the
+  alpha reference to 1e-7 relative. TestCluster passes (4.0 s).
+- Audit: direct spin-local A=5/6 now accepts the previously rejected
+  many-body and NN-table inputs; the perturbative driver, SVM, P-channel
+  spin-local and L=1/L=2 table channels remain explicit O30 gaps.
+  Docs forces/manual/solver/testing updated; manual 296 lines.
+- Gates: `TestCluster` passes; `TestSvm`/`TestCli` pass in the split
+  audit; clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-20: R76 A=5,6 spin-local cluster solver (O30 phase 2)
 
 - `ClusterSpin.h/.cpp`: added `buildClusterSpinMatrices` for A=5,6

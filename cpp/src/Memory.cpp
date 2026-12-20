@@ -98,23 +98,24 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
     if (particles != 3 && particles != 4 && particles != 5 && particles != 6)
       throw std::invalid_argument(
           "The spin-local memory estimate supports A=3..6");
-    if (!force.terms.empty() || force.nn || !force.nnTable.empty())
-      throw std::invalid_argument(
-          "spin-local cluster solves do not yet support many-body terms or "
-          "NN tables");
+    if ((particles == 3 || particles == 4) && !force.terms.empty())
+      throw std::invalid_argument("many-body terms require the SU(4) force");
     const std::size_t components =
         particles == 3 || particles == 4 ? 4 : (particles == 5 ? 4 : 6);
     const std::size_t N = components * n;
     const std::size_t sq = checkedProduct3(N, N, 8, "spin-local matrices");
     if (particles == 5 || particles == 6) {
       // ClusterSpinMatrices (5 full matrices), operators, canonicalize
-      // copies, map C/Ritz outputs and the pair-block table.
+      // copies, map C/Ritz outputs and the pair-block table; optional NN
+      // table and many-body-term blocks add one operator each.
       const std::size_t npair = (std::size_t)particles * (particles - 1) / 2;
       const std::size_t pairBlockBytes = checkedProduct3(
           checkedProduct3(factorial(particles), npair, 1,
                           "cluster pair blocks"),
           components * components, 8, "cluster pair block bytes");
-      e.operatorBytes = 15 * sq + pairBlockBytes;
+      const std::size_t extra =
+          (force.nn || !force.nnTable.empty() ? 1 : 0) + force.terms.size();
+      e.operatorBytes = (15 + extra) * sq + pairBlockBytes;
       e.workspaceBytes = symEigenWorkspaceBytes((int)N);
       return e;
     }

@@ -30,6 +30,19 @@ ClusterSpinMatrices
 buildClusterSpinMatrices(int particles, const Basis &basis, double rangeFm,
                          const PhysConst &physConst = PhysConst{});
 
+struct NNTable;
+
+// Momentum-space S-wave NN-table operator in the A=5,6 explicit cluster
+// basis (O30 phase 3): contracts the table's 1S0 (s=0,t=1) and 3S1
+// (s=1,t=0) L=0 blocks with the pair spin-isospin projectors in the same
+// unnormalized spatial convention as buildClusterSpinMatrices. Returns the
+// (components * shapes)^2 matrix in MeV (row-major, index component*shapes
+// + shape); blocks may be absent (treated as zero) but at least one must
+// exist and match the grid.
+std::vector<double> buildClusterPairWavePotential(int particles,
+                                                  const Basis &basis,
+                                                  const NNTable &table);
+
 } // namespace gausscode
 
 #endif

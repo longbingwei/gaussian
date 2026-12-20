@@ -57,7 +57,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | static OPE central/tensor | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
 | 4NF as perturbation (W1/W2) | n/a | no (O33) | no (O33) | no (O33) | [link](manual.md#perturbative-runs-and-inventories) |
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
-| nn2b table, spin-local `--nn-table` | yes | yes | no | no | [link](manual.md#momentum-space-nn-tables) |
+| nn2b table, spin-local `--nn-table` | yes | yes | yes (S, 1S0/3S1) | yes (L=0, 1S0/3S1) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
 | perturbation theory (`--inventory`) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
 | explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
@@ -115,18 +115,20 @@ only; `no` = rejected. The last column links to the CLI manual.
 - L=0 (S) and L=1 (P) channels; `--sector` selects the [41] cluster
   partner labels.
 - Dense spin-local cluster solve (`V_c + V_sigma sigma.sigma`, physical
-  fm^-2 widths) in the S channel only (R76); no P-channel spin-local
-  kernel, no separable singlet/triplet projectors, no derivative
-  contacts, no OPE, no spin-isospin-dependent 3NF, no perturbation
-  theory, no table channels beyond 3S1 S-S (O30).
+  fm^-2 widths) in the S channel only (R76); scalar 3NF/4NF terms and
+  L=0 1S0/3S1 S-wave NN tables (including S-wave derivative contacts)
+  enter the same H0 (R77). No P-channel spin-local kernel, no separable
+  singlet/triplet projectors, no OPE, no S-D/3P0 channels, no
+  perturbation theory (O30).
 
 ### A=6 (a6)
 
 - SU(4) spatial solver only, L=0 [42]: separable/local 2NF, scalar 3NF
   and 4NF in H0, NN table 3S1 S-S block, positive trap mandatory.
 - Dense L=0 spin-local cluster solve (`V_c + V_sigma sigma.sigma`,
-  physical fm^-2 widths; R76); no derivative contacts, no perturbative
-  driver and no table channels beyond 3S1 S-S (O30).
+  physical fm^-2 widths; R76) with scalar 3NF/4NF terms and L=0
+  1S0/3S1 S-wave NN tables/contacts (R77); no S-D/3P0 channels and no
+  perturbative driver (O30).
 
 ## Target force sets
 
@@ -143,7 +145,7 @@ tables.
 | NLO central + spin-spin (1S0 != 3S1) | yes | yes | no | no |
 | NLO two-derivative 2NF | yes | yes | no | no |
 | NLO separable 4NF | n/a | H0 only | H0 only | H0 only |
-| NLO from nn2b tables | yes | yes | 3S1 S only | 3S1 S only |
+| NLO from nn2b tables | yes | yes | 1S0/3S1 S only | 1S0/3S1 S only |
 
 At A=3,4 the NLO spin-spin split is `FittedShift` of `NNSinglet` and
 `NNTriplet` (ppi-inspired; set the LO strengths equal for SU(4)). The

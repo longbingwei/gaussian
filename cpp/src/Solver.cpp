@@ -14,12 +14,14 @@
 #include <lapacke.h>
 
 #include "gausscode/ClusterSpin.h"
+#include "gausscode/ExplicitSpin.h"
 #include "gausscode/Geometry.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/MultiForce.h"
 #include "gausscode/Observables.h"
 #include "gausscode/SpinLocal.h"
 #include "gausscode/Symmetry.h"
+#include "gausscode/TablePotential.h"
 
 namespace gausscode {
 
@@ -261,10 +263,6 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
     throw std::invalid_argument("clusterSpinProblem supports A=5,6");
   if (force.kind != "spin-local")
     throw std::invalid_argument("clusterSpinProblem requires spin-local");
-  if (!force.terms.empty() || force.nn || !force.nnTable.empty())
-    throw std::invalid_argument(
-        "A=5,6 spin-local solves do not yet support many-body terms or NN "
-        "tables");
   ClusterSpinMatrices m =
       buildClusterSpinMatrices(particles, basis, force.rangeFm, physConst);
   const auto t1 = Clock::now();
@@ -277,6 +275,29 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
   for (size_t k = 0; k < size; ++k)
     ops.potential[k] =
         force.strengthMev * m.central[k] + force.spinMev * m.spin[k];
+  if (!force.terms.empty()) {
+    const MultiForceSlots multi = multiForceMatrices(particles, basis, force);
+    const int n = basis.shapes, nint = m.components;
+    const double dimFactor = particles == 5 ? 4.0 : 9.0;
+    for (size_t ti = 0; ti < force.terms.size(); ++ti) {
+      const std::vector<double> &M = multi.matrices[ti][0];
+      const double g = force.terms[ti].strengthMev / dimFactor;
+      for (int a = 0; a < nint; ++a)
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < n; ++j)
+            ops.potential[(size_t)(a * n + i) * (nint * n) + (a * n + j)] +=
+                g * M[(size_t)i * n + j];
+    }
+  }
+  if (force.nn || !force.nnTable.empty()) {
+    std::shared_ptr<const NNTable> nn = force.nn;
+    if (!nn)
+      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
+    const std::vector<double> vNN =
+        buildClusterPairWavePotential(particles, basis, *nn);
+    for (size_t k = 0; k < size; ++k)
+      ops.potential[k] += vNN[k];
+  }
   std::vector<double> scale;
   if (particles == 6) {
     const int n = basis.shapes;
@@ -811,6 +832,40 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
     basis.shapes += (int)unique.size();
   }
   SolveTimings ignored;
+  if (force.kind == "spin-local" &&
+      (!force.terms.empty() || force.nn || !force.nnTable.empty())) {
+    // The A=4 explicit spin-isospin sector path supports spin-local forces
+    // together with scalar many-body terms and an S-wave NN table; use the
+    // same physical->X/R width conversion as the plain spinProblem branch.
+    Basis xb = basis;
+    const double r2 = force.rangeFm * force.rangeFm;
+    for (double &w : xb.widths)
+      w *= r2;
+    std::shared_ptr<const NNTable> nn = force.nn;
+    if (!nn && !force.nnTable.empty())
+      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
+    std::vector<double> grounds;
+    grounds.reserve(traps.size());
+    for (double h0 : traps) {
+      ExplicitSectorStates st;
+      if (nn) {
+        TablePotentialSet tables;
+        tables.pieces = TablePieces::Incremental;
+        tables.table[0] = nn;
+        tables.label[0] = "lo";
+        st = explicitSectorStates(4, xb, force, tables, 0, 0, h0,
+                                  overlapTolerance, physConst);
+      } else {
+        st = explicitSectorStates(4, xb, force, 0, 0, h0, overlapTolerance,
+                                  physConst);
+      }
+      if (st.rank < 1 || st.values.empty())
+        throw std::runtime_error("alphaGrounds: empty alpha reference");
+      grounds.push_back(st.values[0]);
+    }
+    tm.alphaMs += elapsedMs(t0, Clock::now());
+    return grounds;
+  }
   Problem p;
   if (force.kind == "spin-local") {
     // The A=4 spin-local path takes dimensionless X/R widths; convert the
