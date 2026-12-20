@@ -532,6 +532,98 @@ std::vector<double> coupledPairWaveCrossRetained(
   return out;
 }
 
+// O43: general quadratic-quadratic pair-wave retained matrices for each
+// J'-coupled L=2 transform, using complex spherical weights per magnetic
+// channel (the same product-channel expansion as coupledD3D1Retained).
+std::vector<std::vector<double>>
+coupledPairWaveRetained(int particles, const Basis &basis2Phys,
+                        const MetricMap &map2, int twoSp, int twoT, int twoMJ,
+                        const NNTable &table,
+                        const std::vector<ExplicitTensorTerm> &terms,
+                        const std::vector<L2CoupledTransform> &transforms) {
+  const int nT = (int)transforms.size();
+  const int rank2 = map2.rank;
+  std::vector<std::vector<double>> out(
+      (size_t)nT, std::vector<double>((size_t)rank2 * rank2, 0.0));
+  if (terms.empty() || !anyNonzeroTensor(terms))
+    return out;
+  const int nShapes = basis2Phys.shapes;
+  struct MSite {
+    int twoMSp{0};
+    int m{0};
+    SpinIsospinSpace space;
+    std::array<std::complex<double>, 9> braWeight{};
+    std::array<std::complex<double>, 9> ketWeight{};
+  };
+  std::vector<MSite> sites;
+  for (int twoMSp = -twoSp; twoMSp <= twoSp; twoMSp += 2) {
+    const int numer = twoMJ - twoMSp;
+    if (numer % 2 != 0)
+      continue;
+    const int m = numer / 2;
+    if (m < -2 || m > 2)
+      continue;
+    MSite site;
+    site.twoMSp = twoMSp;
+    site.m = m;
+    site.space = spinIsospinSpace(particles, twoSp, twoT, twoMSp, twoT);
+    if (site.space.dim * nShapes != map2.inputShapes)
+      throw std::runtime_error(
+          "coupledPairWaveRetained: spin-isospin dimension does not match "
+          "the L=2 retained map");
+    site.braWeight = sphericalQuadraticWeight(m, false);
+    site.ketWeight = sphericalQuadraticWeight(m, true);
+    sites.push_back(std::move(site));
+  }
+  if (sites.empty())
+    throw std::runtime_error("coupledPairWaveRetained: no magnetic channels");
+  const int ns = (int)sites.size();
+  std::vector<std::vector<std::complex<double>>> kernel((size_t)ns * ns);
+  for (int ib = 0; ib < ns; ++ib)
+    for (int ik = 0; ik < ns; ++ik) {
+      kernel[(size_t)ib * ns + ik] =
+          explicitPairWavePrimitiveQuadraticQuadratic(
+              particles, basis2Phys, sites[(size_t)ib].space,
+              sites[(size_t)ib].braWeight, basis2Phys, sites[(size_t)ik].space,
+              sites[(size_t)ik].ketWeight, table, terms);
+      if ((int)kernel[(size_t)ib * ns + ik].size() !=
+          map2.inputShapes * map2.inputShapes)
+        throw std::runtime_error(
+            "coupledPairWaveRetained: transition matrix size mismatch");
+    }
+  const int N2 = map2.inputShapes;
+  for (int t = 0; t < nT; ++t) {
+    std::vector<std::complex<double>> acc((size_t)N2 * N2,
+                                          std::complex<double>(0.0, 0.0));
+    for (int ib = 0; ib < ns; ++ib) {
+      const int twoMSpb = sites[(size_t)ib].twoMSp;
+      const double cgb =
+          clebschGordan(4, twoSp, 2 * sites[(size_t)ib].m, twoMSpb,
+                        transforms[(size_t)t].twoJ, twoMJ);
+      if (cgb == 0.0)
+        continue;
+      for (int ik = 0; ik < ns; ++ik) {
+        const int twoMSpk = sites[(size_t)ik].twoMSp;
+        const double cgk =
+            clebschGordan(4, twoSp, 2 * sites[(size_t)ik].m, twoMSpk,
+                          transforms[(size_t)t].twoJ, twoMJ);
+        if (cgk == 0.0)
+          continue;
+        const double fac = cgb * cgk;
+        const std::vector<std::complex<double>> &op =
+            kernel[(size_t)ib * ns + ik];
+        for (size_t z = 0; z < acc.size(); ++z)
+          acc[z] += fac * op[z];
+      }
+    }
+    std::vector<double> realPrim((size_t)N2 * N2, 0.0);
+    for (size_t z = 0; z < acc.size(); ++z)
+      realPrim[z] = acc[z].real();
+    out[(size_t)t] = retainedCongruence(map2, realPrim);
+  }
+  return out;
+}
+
 struct StageBReferenceData {
   PerturbativeSystem out;
   std::vector<SectorOperatorGroup> w1Groups;
@@ -924,20 +1016,28 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
           }
       }
     }
-    if (!group.pairWaveTerms.empty() && data.jRefBlock >= 0) {
+    if (!group.pairWaveTerms.empty()) {
       const NNTable &table = *group.pairWaveTerms.front().table;
-      const std::vector<double> T = coupledPairWaveCrossRetained(
-          A, data.basis0Phys, data.basis2Phys, data.l0Space, data.map0,
-          data.map2, data.twoSp, out.twoT,
-          data.transforms[(size_t)(data.jRefBlock - 1)], table,
-          group.pairWaveTerms);
-      const int offJ = out.space.offsets[(size_t)data.jRefBlock];
-      for (int r0 = 0; r0 < rank0; ++r0)
-        for (int r2 = 0; r2 < rank2; ++r2) {
-          const double val = T[(size_t)r0 * rank2 + r2];
-          dense[(size_t)r0 * dim + (size_t)(offJ + r2)] += val;
-          dense[(size_t)(offJ + r2) * dim + (size_t)r0] += val;
-        }
+      const std::vector<std::vector<double>> diag = coupledPairWaveRetained(
+          A, data.basis2Phys, data.map2, data.twoSp, out.twoT, out.twoS, table,
+          group.pairWaveTerms, data.transforms);
+      for (int j = 0; j < (int)data.transforms.size(); ++j)
+        addBlockMatrix(dense, dim, out.space.offsets[(size_t)(1 + j)], rank2,
+                       diag[(size_t)j]);
+      if (data.jRefBlock >= 0) {
+        const std::vector<double> T = coupledPairWaveCrossRetained(
+            A, data.basis0Phys, data.basis2Phys, data.l0Space, data.map0,
+            data.map2, data.twoSp, out.twoT,
+            data.transforms[(size_t)(data.jRefBlock - 1)], table,
+            group.pairWaveTerms);
+        const int offJ = out.space.offsets[(size_t)data.jRefBlock];
+        for (int r0 = 0; r0 < rank0; ++r0)
+          for (int r2 = 0; r2 < rank2; ++r2) {
+            const double val = T[(size_t)r0 * rank2 + r2];
+            dense[(size_t)r0 * dim + (size_t)(offJ + r2)] += val;
+            dense[(size_t)(offJ + r2) * dim + (size_t)r0] += val;
+          }
+      }
     }
     return dense;
   };

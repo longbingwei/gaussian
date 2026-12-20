@@ -1690,6 +1690,64 @@ int main() {
                   lvB.e2Iter, lvL.e2Iter, lvSBL.e2Iter,
                   std::fabs(lvSBL.e2Iter - lvL.e2Iter));
     }
+
+    // T6e (O43): the quadratic-quadratic pair-wave kernel contributes to
+    // the Stage B W2 diagonal on an L=2-admixed reference. scalar:0's
+    // s=1,j=1,t=0 term has zero L0-L2 cross kernel but nonzero L2-L2.
+    {
+      const int np = (int)tgrid.p.size();
+      const size_t nn = (size_t)np * np;
+      std::vector<double> zeroVals(nn, 0.0), s0Vals(nn, 0.0);
+      for (int a = 0; a < np; ++a)
+        for (int b = 0; b < np; ++b) {
+          const double pp = tgrid.p[a], p = tgrid.p[b];
+          s0Vals[(size_t)a * np + b] = -0.17 *
+                                       std::exp(-0.25 * (pp * pp + p * p)) *
+                                       (1.0 + 0.06 * pp * p);
+        }
+      NNTable loP = loTensor;
+      NNTable nloP = nloBase;
+      NNTable n2loP = n2loBase;
+      loP.scalar.assign(1, zeroVals);
+      nloP.scalar.assign(1, zeroVals);
+      n2loP.scalar.assign(1, s0Vals);
+      const TablePotentialSet pairSet = makeSet(loP, nloP, n2loP);
+      PerturbativeSectorSpec specP = makeSpec(3, tri0, tri2, 1, 1, pairSet);
+      specP.iterateTensor = true;
+      const PerturbativeSystem sysP = buildPerturbativeSystem(specP);
+      const PerturbativeLevel lvP = solvePerturbativeSystem(sysP);
+      double scalarW2 = 0.0;
+      bool sawScalar = false;
+      for (size_t i = 0; i < lvP.w2SourceNames.size(); ++i)
+        if (lvP.w2SourceNames[i] == "nn-n2lo:scalar:0") {
+          scalarW2 = lvP.w2DirectSplit[i];
+          sawScalar = true;
+        }
+      CHECK(sawScalar);
+      CHECK(std::fabs(scalarW2) > 1e-10);
+      // Pure L=0 reference: the diagonal L2-L2 term has no expectation.
+      NNTable loZ = loZero;
+      loZ.scalar.assign(1, zeroVals);
+      NNTable nloZ = nloBase;
+      nloZ.scalar.assign(1, zeroVals);
+      const TablePotentialSet zeroPairSet = makeSet(loZ, nloZ, n2loP);
+      PerturbativeSectorSpec specZ = makeSpec(3, tri0, tri2, 1, 1, zeroPairSet);
+      specZ.iterateTensor = true;
+      const PerturbativeLevel lvZ =
+          solvePerturbativeSystem(buildPerturbativeSystem(specZ));
+      double zeroW2 = 0.0;
+      bool sawZero = false;
+      for (size_t i = 0; i < lvZ.w2SourceNames.size(); ++i)
+        if (lvZ.w2SourceNames[i] == "nn-n2lo:scalar:0") {
+          zeroW2 = lvZ.w2DirectSplit[i];
+          sawZero = true;
+        }
+      CHECK(sawZero);
+      CHECK(std::fabs(zeroW2) < 1e-12 * std::max(1.0, std::fabs(scalarW2)));
+      std::printf("  O43 Stage B W2 pair-wave diagonal: scalar split %.6e "
+                  "(pure-L0 %.2e, dw %.3e)\n",
+                  scalarW2, zeroW2, lvP.dWaveProbability);
+    }
   }
 
   return gausscode_test::finish("TestPerturbativeLevels");

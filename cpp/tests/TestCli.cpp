@@ -1553,6 +1553,51 @@ int main() {
                   1e-9 * std::max(1.0, std::fabs(std::stod(rowsV4[1][6]))));
     }
 
+    // R72/O43: explicit L=2 sector solve uses the v5 l2Basis when present.
+    const fs::path l2w = l1dir / "l2w.txt";
+    const fs::path l2d = l1dir / "l2d.txt";
+    writeFile(l2w, "0.95 0.2 0.2 1.0\n0.6 -0.1 -0.1 1.25\n");
+    writeFile(l2d, "1.0 0.0\n0.0 1.0\n");
+    const fs::path v5NoDir = l1dir / "v5_nodir.txt";
+    CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                       "\" basis import triton --kind spin-local --out \"" +
+                       v5NoDir.string() + "\" --widths \"" + l0w.string() +
+                       "\" --sector 0,1,1,1,1 --l2-widths \"" + l2w.string() +
+                       "\" --l2-directions \"" + l2d.string() +
+                       "\" > /dev/null 2>&1")
+                          .c_str()) == 0);
+    const fs::path v4L2 = l1dir / "v4_l2.txt";
+    writeFile(v4L2, "# fewbody-cg basis fixture v4\n"
+                    "system triton\nA 3\nchannel 0\n"
+                    "sector 2 1 3 1 1\n"
+                    "force spin-local 2.06472 -38.814608 -5.013184\n"
+                    "kernel_force spin-local 2.06472 -38.814608 -5.013184\n"
+                    "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+                    "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+                    "r2_neutron=-0.1155\n"
+                    "overlap_tolerance 1e-8\ndiagonal_floor 0.0\n"
+                    "traps 0.0\nlevels 1\nshapes 2\n"
+                    "widths\n"
+                    "0.95 0.2 0.2 1.0\n"
+                    "0.6 -0.1 -0.1 1.25\n"
+                    "directions\n"
+                    "1.0 0.0\n"
+                    "0.0 1.0\n");
+    const fs::path csvV5 = l1dir / "l2_solve_v5.csv";
+    const fs::path csvL2V4 = l1dir / "l2_solve_v4.csv";
+    CHECK(
+        runCli("triton --basis \"" + v5NoDir.string() + "\" --sector 2,1,3,1,1",
+               csvV5) == 0);
+    CHECK(runCli("triton --basis \"" + v4L2.string() + "\" --sector 2,1,3,1,1",
+                 csvL2V4) == 0);
+    const auto rowsV5 = readCsv(csvV5);
+    const auto rowsL2V4 = readCsv(csvL2V4);
+    CHECK(rowsV5.size() == 2 && rowsL2V4.size() == 2);
+    if (rowsV5.size() == 2 && rowsL2V4.size() == 2) {
+      CHECK_CLOSE(std::stod(rowsV5[1][6]), std::stod(rowsL2V4[1][6]),
+                  1e-9 * std::max(1.0, std::fabs(std::stod(rowsL2V4[1][6]))));
+    }
+
     // R70: L=1 reference coverage reports P-wave/other LO blocks as ignored.
     const RadialGrid covGrid = glTailGrid(8, 4, 8.0);
     NNTable l1Table = separableTable(covGrid, -8.0, 1.5);

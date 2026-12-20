@@ -9,7 +9,6 @@
 #include "gausscode/Svm.h"
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iomanip>
@@ -73,33 +72,34 @@ void validateSpatialOptions(int particles, const SvmOptions &opt) {
     throw std::invalid_argument("invalid physical constants");
 }
 
-// Cache disk-backed NN tables by path and file stamp/size. In-memory tables
-// still take precedence; repeated candidate evaluations do not re-read disk.
+// Cache disk-backed NN tables by path and content digest. In-memory tables
+// still take precedence; repeated candidate evaluations reuse the parsed table
+// while a content change invalidates it even at equal size/timestamp.
 std::shared_ptr<const NNTable> resolveNNTable(const Interaction &force) {
   if (force.nn)
     return force.nn;
   if (force.nnTable.empty())
     return nullptr;
-  std::error_code ec;
-  const auto stamp = std::filesystem::last_write_time(force.nnTable, ec);
-  if (ec)
+  // Content digest key: a rewrite with the same path/size/timestamp still
+  // invalidates the cached table because every call hashes the current bytes.
+  std::string digest;
+  try {
+    digest = sha256File(force.nnTable);
+  } catch (const std::exception &) {
     return std::make_shared<NNTable>(readNNTable(force.nnTable));
-  const auto size = std::filesystem::file_size(force.nnTable, ec);
-  if (ec)
-    return std::make_shared<NNTable>(readNNTable(force.nnTable));
+  }
   struct Entry {
-    std::filesystem::file_time_type stamp;
-    std::uintmax_t size{0};
+    std::string digest;
     std::shared_ptr<const NNTable> table;
   };
   static std::mutex mutex;
   static std::map<std::string, Entry> cache;
   std::lock_guard<std::mutex> lock(mutex);
   const auto it = cache.find(force.nnTable);
-  if (it != cache.end() && it->second.stamp == stamp && it->second.size == size)
+  if (it != cache.end() && it->second.digest == digest)
     return it->second.table;
   auto table = std::make_shared<NNTable>(readNNTable(force.nnTable));
-  cache[force.nnTable] = {stamp, size, table};
+  cache[force.nnTable] = {digest, table};
   return table;
 }
 

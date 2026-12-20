@@ -116,8 +116,8 @@ CTest targets:
   fixture). R71 adds width-only L=1 candidate fallback checks, compares
   an explicit L=1 solve of a v6 fixture without primary directions with
   the equivalent v4 L=1 fixture, and exercises the R70 L=1 coverage
-  warning path. R62 adds schema-v5 L=2 import and Stage B production rows:
-  triton
+  warning path; R72 adds the v5 `l2Basis` L=2 explicit-solve parity check.
+  R62 adds schema-v5 L=2 import and Stage B production rows: triton
   mmwly_600 v5 import -> Stage B reference SVM (`--iterate-tensor`,
   `l2_shapes=3`, `l2_rank`, `tensor_mode=iterated`) -> PT with
   `--response-svm` (`tensor_mode=iterated`, nonzero `d_wave_probability`,
@@ -339,7 +339,9 @@ CTest targets:
   channel-complete `ope_600_all` coverage count to 18 consumed; R64f
   adds Stage B dense pair-wave cross-source acceptance (T6c); R71 checks
   Stage B pair-wave E0/E1/E2Iter/E2 equal Stage A in the zero-tensor
-  limit for both NLO and LO generic pair-wave groups.
+  limit for both NLO and LO generic pair-wave groups; R72 checks the
+  Stage B W2 `scalar:0` diagonal expectation on an L=2-admixed reference
+  (nonzero) versus a pure L=0 reference (zero).
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
@@ -491,7 +493,10 @@ CTest targets:
   sector v6/v5 basis selection and width-only L=1 candidate checks
   (`TestCli`), and spatial `referenceOrbitalL` rejection, disk `nnTable`
   cache invalidation, L=1 width-only candidates and L=1 checkpoint
-  direction checks (`TestSvm`).
+  direction checks (`TestSvm`); R72 adds quadratic-quadratic D3D1
+  primitive matches for A=2/3/4, direct quadratic-quadratic double-sphere
+  quadrature for A=2/3/4 (P/F/D3D1), and same-size/same-timestamp NN
+  table cache invalidation.
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
   ranges against the analytic separable-projector explicit-sector matrices

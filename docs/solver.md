@@ -1490,7 +1490,8 @@ ordering data model (O33):
   transform and stored component phase as the tensor cross terms) and
   added as dense symmetric L=0<->L=2 cross blocks. `w2DeferredTerms`
   stays zero and `TestPerturbativeLevels` T6c checks Stage B P/F/scalar
-  pair-wave sources.
+  pair-wave sources. (R72/O43 also adds the L=2(J') diagonal block matrices
+  for all coupled transforms through the quadratic-quadratic kernel.)
 - R66 makes LO generic Stage C blocks (3P0, generic `pw:` and
   `scalar:<l>`) consistent across Stage A and Stage B: they are appended
   to W1 in both paths (Stage B keeps only the named LO SD/DS/D3D1 tensor
@@ -1518,9 +1519,19 @@ ordering data model (O33):
   invalidation. `ExplicitSpin` L=1/L=2 normalization rejects non-finite
   directions; Stage B pair-wave coupling is checked to reproduce Stage A
   in the zero-tensor limit and A=4 L=1 many-body projectors match the
-  independent `directElement` reference. Remaining limit (O43): Stage B
-  pair-wave groups contribute L=0<->L=2(J_ref) cross blocks only;
-  quadratic-quadratic pair-wave kernels are not implemented.
+  independent `directElement` reference. R72 resolves the remaining O43
+  quadratic-quadratic pair-wave/Stage B diagonal limitation.
+- R72 completes O43: `explicitPairWavePrimitiveQuadraticQuadratic`
+  implements the general quadratic-quadratic pair-wave transition for
+  arbitrary `(lp,l,s,j,t)` and complex Cartesian weights (generalized
+  monomial projection cache and CG/spin transitions); Stage B
+  `coupledPairWaveRetained` adds diagonal L=2(J') block matrices for all
+  coupled transforms, so W1/W2 pair-wave terms act on L=2-admixed
+  references. `resolveNNTable` caches by content SHA-256, catching
+  same-size/timestamp rewrites. Gates: D3D1 primitive match for A=2/3/4,
+  independent quadratic-quadratic double-sphere quadrature for A=2/3/4,
+  Stage B W2 `scalar:0` diagonal expectation (nonzero on a tensor-admixed
+  reference, zero on pure L=0), and CLI v5 `l2Basis` L=2 solve parity.
 - R69 adds independent A=3 double-sphere quadrature checks for the
   general quadratic and linear-linear pair-wave kernels on diagonal/
   off-diagonal P/F pair channels (`TestExplicitMomentum`; R71 extends

@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_EXPLICITTENSOR_H
 #define GAUSSCODE_EXPLICITTENSOR_H
 
+#include <array>
 #include <complex>
 #include <vector>
 
@@ -128,6 +129,17 @@ std::vector<double> explicitPairWavePrimitiveLinearLinear(
     const Basis &ketBasis, const SpinIsospinSpace &ketSpace,
     const NNTable &table, const std::vector<ExplicitTensorTerm> &terms,
     int component);
+
+// Stage B/O43 general quadratic-quadratic pair-wave transition between two
+// L=2 quadratic global-vector bases for arbitrary pair partial-wave terms
+// (lp,l,s,j,t) and complex Cartesian quadratic weights. Rows =
+// braSpace.dim * braBasis.shapes, cols = ketSpace.dim * ketBasis.shapes.
+std::vector<std::complex<double>> explicitPairWavePrimitiveQuadraticQuadratic(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    const std::array<std::complex<double>, 9> &braWeight, const Basis &ketBasis,
+    const SpinIsospinSpace &ketSpace,
+    const std::array<std::complex<double>, 9> &ketWeight, const NNTable &table,
+    const std::vector<ExplicitTensorTerm> &terms);
 
 } // namespace gausscode
 

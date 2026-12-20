@@ -1,3 +1,32 @@
+# 2026-12-20: R72 O43 Stage B quadratic-quadratic pair-wave kernels and cache hardening
+
+- `ExplicitMomentum.h/.cpp`: added `explicitPairWavePrimitiveQuadraticQuadratic`
+  for general quadratic-quadratic pair partial-wave transitions between L=2
+  quadratic bases with arbitrary `(lp,l,s,j,t)` terms and complex Cartesian
+  weights. Generalized the degree-4 monomial/Gaunt projection cache per
+  single-sphere harmonic l and generalized CG/spin transitions; validated
+  against the existing D3D1 weighted primitive for A=2/3/4 and against
+  independent double-sphere quadrature for A=2/3/4 P/F/D3D1 terms.
+- `PerturbativeSector.cpp`: added `coupledPairWaveRetained` to map the
+  quadratic-quadratic kernel through all J'-coupled L=2 transforms, and
+  added the diagonal L=2(J') blocks (all transforms) to Stage B W1/W2 dense
+  matrices in addition to the existing L=0<->L=2(J_ref) cross blocks. New
+  TestPerturbativeLevels T6e confirms the W2 `scalar:0` diagonal contributes
+  on an L=2-admixed reference and vanishes on pure L=0.
+- `Svm.cpp`: `resolveNNTable` now caches disk tables by content SHA-256 and
+  catches rewrites with equal size/timestamp; TestSvm exercises an in-place
+  same-size/same-timestamp rewrite.
+- Tests: `TestExplicitMomentum` adds quadratic-quadratic D3D1 primitive match
+  and direct double-sphere quadrature for A=2/3/4 (P/F/D3D1), in addition to
+  the R71 all-component checks; `TestCli` compares explicit L=2 solves of a v5
+  fixture without primary directions against the equivalent v4 fixture; docs
+  and O43 closed.
+- Gates: default CTest 34/34 (146.1 s), heavy 4/4 (134.0 s), legacy
+  23/23 (36.5 s), `check_examples.py` OK (79.6 s), GCC 15.2.0 OpenMP-off
+  build and TestExplicitMomentum/TestSvm/TestCli/TestExplicitSector/
+  TestPerturbativeLevels/TestOperatorInventory/TestPpiH0 pass, clang-format
+  dry-run and `git diff --check` clean; no note/label changes.
+
 # 2026-12-20: R71 Post-R70 audit fixes (R64a-R70)
 
 - High/medium fix: `ExplicitTensor.cpp::explicitPairWavePrimitiveQuadratic`

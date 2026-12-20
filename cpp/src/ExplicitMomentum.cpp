@@ -10,7 +10,9 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <vector>
 
@@ -402,7 +404,7 @@ void d3d1GaussLegendre(int n, std::vector<double> &nodes,
 }
 
 std::complex<double> d3d1SphericalHarmonic(int l, int m, const double *u) {
-  if (l < 0 || l > 6 || std::abs(m) > l)
+  if (l < 0 || l > 10 || std::abs(m) > l)
     throw std::invalid_argument("d3d1SphericalHarmonic: unsupported l or m");
   if (l == 0)
     return std::complex<double>(1.0 / std::sqrt(4.0 * kL2Pi), 0.0);
@@ -1677,6 +1679,242 @@ struct CrossStructureCache {
   }
 };
 
+constexpr int kQuadPairMonoBasis = kD3D1MonoBasis;
+constexpr int kQuadPairLMax = 10;
+constexpr int kQuadPairMWidth = 2 * kQuadPairLMax + 1;
+
+// Single-sphere monomial projections for general pair-wave quadratic
+// transitions: P[p,ml,L,M] = int dOmega phi_p(n) Y_{l,ml}(n) Y_{L,M}(n).
+// Built lazily per l (0..6); degree-4 monomials and L <= l+4 are needed
+// for quadratic-quadratic kernels.
+struct QuadraticPairSideProjection {
+  int l{0};
+  std::vector<std::complex<double>> p;
+  explicit QuadraticPairSideProjection(int l_) : l(l_) {
+    if (l < 0 || l > 6)
+      throw std::invalid_argument(
+          "QuadraticPairSideProjection: l must be 0..6");
+    const int nCos = l <= 2 ? 12 : (l <= 4 ? 16 : 20);
+    const int nPhi = l <= 2 ? 24 : (l <= 4 ? 32 : 40);
+    const size_t total = (size_t)kQuadPairMonoBasis * (size_t)(2 * l + 1) *
+                         (size_t)(kQuadPairLMax + 1) * (size_t)kQuadPairMWidth;
+    p.assign(total, std::complex<double>(0.0, 0.0));
+    std::vector<double> x, wx;
+    d3d1GaussLegendre(nCos, x, wx);
+    std::vector<std::array<double, 3>> dirs;
+    std::vector<double> weights;
+    for (int ix = 0; ix < nCos; ++ix) {
+      const double st =
+          std::sqrt(std::max(0.0, 1.0 - x[(size_t)ix] * x[(size_t)ix]));
+      for (int ip = 0; ip < nPhi; ++ip) {
+        const double phi = 2.0 * kL2Pi * ip / nPhi;
+        dirs.push_back({st * std::cos(phi), st * std::sin(phi), x[(size_t)ix]});
+        weights.push_back(wx[(size_t)ix] * (2.0 * kL2Pi / nPhi));
+      }
+    }
+    const auto &mons = d3d1Monomials();
+    auto idx = [&](int mono, int ml, int L, int M) -> size_t {
+      return (((size_t)mono * (size_t)(2 * l + 1) + (size_t)(ml + l)) *
+                  (size_t)(kQuadPairLMax + 1) +
+              (size_t)L) *
+                 (size_t)kQuadPairMWidth +
+             (size_t)(M + kQuadPairLMax);
+    };
+    const int n = (int)dirs.size();
+    std::vector<std::vector<std::complex<double>>> ylm(
+        (size_t)n, std::vector<std::complex<double>>((size_t)(2 * l + 1)));
+    std::vector<std::vector<std::complex<double>>> yL(
+        (size_t)n, std::vector<std::complex<double>>(
+                       (size_t)(kQuadPairLMax + 1) * (size_t)kQuadPairMWidth));
+    std::vector<std::array<double, kQuadPairMonoBasis>> phi((size_t)n);
+    for (int iq = 0; iq < n; ++iq) {
+      const double *u = dirs[(size_t)iq].data();
+      auto &ph = phi[(size_t)iq];
+      for (int m = 0; m < kQuadPairMonoBasis; ++m) {
+        const auto &e = mons[(size_t)m].e;
+        double v = 1.0;
+        for (int c = 0; c < 3; ++c)
+          for (int q = 0; q < e[c]; ++q)
+            v *= u[c];
+        ph[(size_t)m] = v;
+      }
+      for (int ml = -l; ml <= l; ++ml)
+        ylm[(size_t)iq][(size_t)(ml + l)] = d3d1SphericalHarmonic(l, ml, u);
+      for (int L = 0; L <= kQuadPairLMax; ++L)
+        for (int M = -L; M <= L; ++M)
+          yL[(size_t)iq][(size_t)(L * kQuadPairMWidth + M + kQuadPairLMax)] =
+              d3d1SphericalHarmonic(L, M, u);
+    }
+    for (int iq = 0; iq < n; ++iq) {
+      const double wt = weights[(size_t)iq];
+      if (wt == 0.0)
+        continue;
+      for (int mono = 0; mono < kQuadPairMonoBasis; ++mono) {
+        const double base = wt * phi[(size_t)iq][(size_t)mono];
+        if (base == 0.0)
+          continue;
+        for (int ml = -l; ml <= l; ++ml) {
+          const std::complex<double> b1 =
+              base * ylm[(size_t)iq][(size_t)(ml + l)];
+          if (b1 == std::complex<double>(0.0, 0.0))
+            continue;
+          for (int L = 0; L <= kQuadPairLMax; ++L)
+            for (int M = -L; M <= L; ++M)
+              p[idx(mono, ml, L, M)] +=
+                  b1 * yL[(size_t)iq]
+                         [(size_t)(L * kQuadPairMWidth + M + kQuadPairLMax)];
+        }
+      }
+    }
+  }
+  std::complex<double> at(int mono, int ml, int L, int M) const {
+    const size_t z = ((((size_t)mono * (size_t)(2 * l + 1) + (size_t)(ml + l)) *
+                           (size_t)(kQuadPairLMax + 1) +
+                       (size_t)L) *
+                          (size_t)kQuadPairMWidth +
+                      (size_t)(M + kQuadPairLMax));
+    return p[z];
+  }
+};
+
+std::shared_ptr<const QuadraticPairSideProjection>
+quadraticPairSideProjection(int l) {
+  static std::mutex mutex;
+  static std::array<std::shared_ptr<const QuadraticPairSideProjection>, 7>
+      cache;
+  if (l < 0 || l > 6)
+    throw std::invalid_argument("quadraticPairSideProjection: l must be 0..6");
+  std::lock_guard<std::mutex> lock(mutex);
+  if (!cache[(size_t)l])
+    cache[(size_t)l] = std::make_shared<QuadraticPairSideProjection>(l);
+  return cache[(size_t)l];
+}
+
+// Universal quadratic-quadratic pair-wave angular cache for one pair
+// channel (lp,l,s,j): K[spinPair,L,p,q] with 35 degree<=4 monomials per
+// pair direction and spin transitions sp*sc+sk (sp/brs msPrime, sk/ket ms).
+struct QuadraticPairKCache {
+  int lp{0}, l{0}, s{0}, j{0}, sc{1}, spinCount{1}, Lmax{0};
+  std::vector<std::complex<double>> k;
+  QuadraticPairKCache(int lp_, int l_, int s_, int j_)
+      : lp(lp_), l(l_), s(s_), j(j_) {
+    sc = s == 1 ? 3 : 1;
+    spinCount = sc * sc;
+    Lmax = std::min(lp, l) + 4;
+    if (Lmax > kQuadPairLMax)
+      throw std::invalid_argument("QuadraticPairKCache: l too large");
+    k.assign((size_t)spinCount * (size_t)(Lmax + 1) *
+                 (size_t)kQuadPairMonoBasis * (size_t)kQuadPairMonoBasis,
+             std::complex<double>(0.0, 0.0));
+    const auto &pb = *quadraticPairSideProjection(lp);
+    const auto &pk = *quadraticPairSideProjection(l);
+    static constexpr int kSpinM[3] = {1, 0, -1};
+    auto kind = [&](int si, int L, int p, int q) -> size_t {
+      return ((((size_t)si * (size_t)(Lmax + 1) + (size_t)L) *
+                   (size_t)kQuadPairMonoBasis +
+               (size_t)p) *
+                  (size_t)kQuadPairMonoBasis +
+              (size_t)q);
+    };
+    for (int sp = 0; sp < sc; ++sp) {
+      const int ma = s == 1 ? kSpinM[sp] : 0;
+      for (int sk = 0; sk < sc; ++sk) {
+        const int mb = s == 1 ? kSpinM[sk] : 0;
+        const int si = sp * sc + sk;
+        for (int mlp = -lp; mlp <= lp; ++mlp) {
+          const int m = mlp + ma;
+          if (std::abs(m) > j)
+            continue;
+          const double cgb =
+              clebschGordan(2 * lp, 2 * s, 2 * mlp, 2 * ma, 2 * j, 2 * m);
+          if (cgb == 0.0)
+            continue;
+          for (int mlk = -l; mlk <= l; ++mlk) {
+            if (mlk + mb != m)
+              continue;
+            const double cgk =
+                clebschGordan(2 * l, 2 * s, 2 * mlk, 2 * mb, 2 * j, 2 * m);
+            if (cgk == 0.0)
+              continue;
+            const double fac = cgb * cgk;
+            for (int L = 0; L <= Lmax; ++L) {
+              for (int M = -L; M <= L; ++M) {
+                std::array<std::complex<double>, kQuadPairMonoBasis> av{};
+                std::array<std::complex<double>, kQuadPairMonoBasis> bv{};
+                for (int p = 0; p < kQuadPairMonoBasis; ++p)
+                  av[(size_t)p] = pb.at(p, mlp, L, M);
+                for (int q = 0; q < kQuadPairMonoBasis; ++q)
+                  bv[(size_t)q] = std::conj(pk.at(q, mlk, L, M));
+                for (int p = 0; p < kQuadPairMonoBasis; ++p) {
+                  if (av[(size_t)p] == std::complex<double>(0.0, 0.0))
+                    continue;
+                  for (int q = 0; q < kQuadPairMonoBasis; ++q) {
+                    if (bv[(size_t)q] == std::complex<double>(0.0, 0.0))
+                      continue;
+                    k[kind(si, L, p, q)] += fac * av[(size_t)p] * bv[(size_t)q];
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+};
+
+std::shared_ptr<const QuadraticPairKCache> quadraticPairKCache(int lp, int l,
+                                                               int s, int j) {
+  static std::mutex mutex;
+  static std::map<std::array<int, 4>,
+                  std::shared_ptr<const QuadraticPairKCache>>
+      cache;
+  const std::array<int, 4> key = {lp, l, s, j};
+  std::lock_guard<std::mutex> lock(mutex);
+  const auto it = cache.find(key);
+  if (it != cache.end())
+    return it->second;
+  auto ptr = std::make_shared<QuadraticPairKCache>(lp, l, s, j);
+  cache[key] = ptr;
+  return ptr;
+}
+
+// The 14 separable quadratic-structure forms used by the weighted
+// quadratic-quadratic Wick kernel; same structure as
+// CrossStructureCache but independent of the angular cache.
+struct QuadraticPairStructureForms {
+  static constexpr int kStructures = 14;
+  std::array<CrossForm, kStructures> forms;
+  QuadraticPairStructureForms(const std::array<std::complex<double>, 9> &wBra,
+                              const std::array<std::complex<double>, 9> &wKet) {
+    std::array<CrossForm, 3> A = {crossKetQuad(wBra), crossBraLinKetLin(wBra),
+                                  crossBraQuad(wBra)};
+    std::array<CrossForm, 3> B = {crossKetQuad(wKet), crossBraLinKetLin(wKet),
+                                  crossBraQuad(wKet)};
+    for (int r = 0; r < 3; ++r)
+      for (int t = 0; t < 3; ++t)
+        forms[(size_t)(r * 3 + t)] =
+            crossFormMultiply(A[(size_t)r], B[(size_t)t]);
+    std::array<std::complex<double>, 9> W{};
+    for (int a = 0; a < 3; ++a)
+      for (int b = 0; b < 3; ++b) {
+        std::complex<double> sum(0.0, 0.0);
+        for (int c = 0; c < 3; ++c)
+          sum += wBra[(size_t)(a * 3 + c)] * wKet[(size_t)(c * 3 + b)];
+        W[(size_t)(a * 3 + b)] = sum;
+      }
+    forms[9] = crossKetQuad(W);
+    forms[10] = crossBraQuad(W);
+    forms[11] = crossKetLinBraLin(W);
+    forms[12] = crossBraLinKetLin(W);
+    std::complex<double> tr(0.0, 0.0);
+    for (int a = 0; a < 3; ++a)
+      for (int b = 0; b < 3; ++b)
+        tr += wBra[(size_t)(a * 3 + b)] * wKet[(size_t)(b * 3 + a)];
+    forms[13] = {{0, 0, tr}};
+  }
+};
+
 } // namespace
 
 std::vector<std::complex<double>>
@@ -2019,6 +2257,428 @@ momentumExplicitQuadraticD3D1WeightedPrimitive(
         for (int b = 0; b < dimK; ++b)
           out[(size_t)(dimB * i + a) * cols + dimK * j + b] =
               acc[(size_t)a * dimK + b];
+    }
+  }
+  return out;
+}
+
+std::vector<std::complex<double>> explicitPairWavePrimitiveQuadraticQuadratic(
+    int particles, const Basis &braBasis, const SpinIsospinSpace &braSpace,
+    const std::array<std::complex<double>, 9> &braWeight, const Basis &ketBasis,
+    const SpinIsospinSpace &ketSpace,
+    const std::array<std::complex<double>, 9> &ketWeight, const NNTable &table,
+    const std::vector<ExplicitTensorTerm> &terms) {
+  const int A = particles, d = A - 1;
+  if (A < 2 || A > 4)
+    throw std::invalid_argument(
+        "explicitPairWaveQuadraticQuadratic supports A=2,3,4");
+  for (int z = 0; z < 9; ++z)
+    if (!std::isfinite(braWeight[(size_t)z].real()) ||
+        !std::isfinite(braWeight[(size_t)z].imag()) ||
+        !std::isfinite(ketWeight[(size_t)z].real()) ||
+        !std::isfinite(ketWeight[(size_t)z].imag()))
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: non-finite weight");
+  if (braBasis.particles != A || braBasis.dim != d || ketBasis.particles != A ||
+      ketBasis.dim != d)
+    throw std::invalid_argument(
+        "explicitPairWaveQuadraticQuadratic: basis dimensions do not match");
+  if (braSpace.particles != A || ketSpace.particles != A ||
+      braSpace.wordCount != ketSpace.wordCount)
+    throw std::invalid_argument(
+        "explicitPairWaveQuadraticQuadratic: spin-isospin spaces do not match");
+  const int nB = braBasis.shapes, nK = ketBasis.shapes;
+  if (nB < 1 || nK < 1 || (int)braBasis.widths.size() != nB * d * d ||
+      (int)ketBasis.widths.size() != nK * d * d ||
+      (int)braBasis.directions.size() != nB * d ||
+      (int)ketBasis.directions.size() != nK * d)
+    throw std::invalid_argument(
+        "explicitPairWaveQuadraticQuadratic: basis arrays do not match "
+        "shapes");
+  const int np = table.size();
+  if (np < 1 || (int)table.w.size() != np)
+    throw std::invalid_argument(
+        "explicitPairWaveQuadraticQuadratic: inconsistent table grid");
+  for (int a = 0; a < np; ++a)
+    if (!(std::isfinite(table.p[a]) && std::isfinite(table.w[a]) &&
+          table.p[a] > 0.0 && table.w[a] > 0.0))
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: invalid table grid");
+  const int dimB = braSpace.dim, dimK = ketSpace.dim;
+  const int rows = dimB * nB, cols = dimK * nK;
+  if (terms.empty())
+    return std::vector<std::complex<double>>((size_t)rows * cols,
+                                             std::complex<double>(0.0, 0.0));
+
+  struct ActiveTerm {
+    ExplicitTensorTerm term;
+    int sc{1};
+    int spinCount{1};
+    int Lmax{0};
+    std::shared_ptr<const QuadraticPairKCache> cache;
+    std::vector<std::complex<double>> kc;
+  };
+  std::vector<ActiveTerm> active;
+  for (const ExplicitTensorTerm &term : terms) {
+    if (term.lp < 0 || term.l < 0 || term.j < 0)
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: invalid pair quantum numbers");
+    if (term.s < 0 || term.s > 1 || term.t < 0 || term.t > 1)
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: pair spin/isospin must be 0 "
+          "or 1");
+    if (term.lp > 6 || term.l > 6)
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: pair orbital l above 6");
+    if (std::abs(term.lp - term.s) > term.j || term.j > term.lp + term.s ||
+        std::abs(term.l - term.s) > term.j || term.j > term.l + term.s)
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: pair-channel triangle "
+          "violation");
+    if (((term.lp + term.s + term.t) % 2) != 1 ||
+        ((term.l + term.s + term.t) % 2) != 1)
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: pair-channel parity violation");
+    if (!std::isfinite(term.strength))
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: non-finite strength");
+    if (!term.table || (int)term.table->p.size() != np ||
+        (int)term.table->w.size() != np || term.table->p != table.p ||
+        term.table->w != table.w)
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: term block grid does not "
+          "match table");
+    if (!term.block || term.block->empty() ||
+        (int)term.block->size() != np * np)
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: missing table block");
+    for (double v : *term.block)
+      if (!std::isfinite(v))
+        throw std::invalid_argument(
+            "explicitPairWaveQuadraticQuadratic: non-finite table value");
+    if (term.strength == 0.0)
+      continue;
+    ActiveTerm at;
+    at.term = term;
+    at.sc = term.s == 1 ? 3 : 1;
+    at.spinCount = at.sc * at.sc;
+    at.cache = quadraticPairKCache(term.lp, term.l, term.s, term.j);
+    at.Lmax = at.cache->Lmax;
+    active.push_back(std::move(at));
+  }
+  if (active.empty())
+    return std::vector<std::complex<double>>((size_t)rows * cols,
+                                             std::complex<double>(0.0, 0.0));
+
+  const QuadraticPairStructureForms forms(braWeight, ketWeight);
+  for (ActiveTerm &at : active) {
+    const QuadraticPairKCache &cache = *at.cache;
+    at.kc.assign((size_t)at.spinCount * (size_t)(at.Lmax + 1) *
+                     (size_t)QuadraticPairStructureForms::kStructures,
+                 std::complex<double>(0.0, 0.0));
+    for (int st = 0; st < QuadraticPairStructureForms::kStructures; ++st) {
+      for (const CrossFormTerm &ft : forms.forms[(size_t)st]) {
+        for (int si = 0; si < at.spinCount; ++si) {
+          for (int L = 0; L <= at.Lmax; ++L) {
+            const size_t ck =
+                ((((size_t)si * (size_t)(cache.Lmax + 1) + (size_t)L) *
+                      (size_t)kQuadPairMonoBasis +
+                  (size_t)ft.p) *
+                     (size_t)kQuadPairMonoBasis +
+                 (size_t)ft.q);
+            at.kc[((size_t)si * (size_t)(at.Lmax + 1) + (size_t)L) *
+                      (size_t)QuadraticPairStructureForms::kStructures +
+                  (size_t)st] += ft.c * cache.k[ck];
+          }
+        }
+      }
+    }
+  }
+
+  int maxLTerm = 0;
+  for (size_t ti = 0; ti < active.size(); ++ti)
+    maxLTerm = std::max(maxLTerm, active[ti].Lmax);
+
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const auto &jac = geo.jacobiT();
+  const int npair = geo.nPairs();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const int dm = d - 1;
+
+  std::vector<double> rotated((size_t)nperm * nK * d * d);
+  std::vector<double> rotatedU((size_t)nperm * nK * d);
+  for (int q = 0; q < nperm; ++q) {
+    double O[25] = {};
+    permutationRotation(jac, sw.labels[q], A, d, O);
+    for (int j = 0; j < nK; ++j) {
+      const double *B = &ketBasis.widths[(size_t)j * d * d];
+      double OB[25] = {}, R[25] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += O[a * d + c] * B[c * d + b];
+          OB[a * d + b] = sum;
+        }
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += OB[a * d + c] * O[b * d + c];
+          R[a * d + b] = sum;
+        }
+      std::copy_n(R, d * d, &rotated[((size_t)q * nK + j) * d * d]);
+      const double *u = &ketBasis.directions[(size_t)j * d];
+      double *ud = &rotatedU[((size_t)q * nK + j) * d];
+      for (int a = 0; a < d; ++a) {
+        double sum = 0.0;
+        for (int b = 0; b < d; ++b)
+          sum += O[a * d + b] * u[b];
+        ud[a] = sum;
+      }
+    }
+  }
+
+  std::vector<std::vector<double>> permMat((size_t)nperm);
+  for (int q = 0; q < nperm; ++q)
+    permMat[(size_t)q] = ketSpace.permutationMatrix(sw.labels[q], true);
+
+  std::vector<std::vector<std::vector<double>>> spinBlocks(active.size());
+  for (size_t ti = 0; ti < active.size(); ++ti) {
+    const ActiveTerm &at = active[ti];
+    spinBlocks[ti].resize((size_t)nperm * (size_t)npair * (size_t)at.spinCount);
+    for (int q = 0; q < nperm; ++q)
+      for (int k = 0; k < npair; ++k)
+        for (int sp = 0; sp < at.sc; ++sp)
+          for (int sk = 0; sk < at.sc; ++sk) {
+            const int si = sp * at.sc + sk;
+            const std::vector<double> cb = spinIsospinPairSpinTransition(
+                braSpace, ketSpace, k, at.term.s, at.term.t, sp, sk);
+            const size_t bi =
+                ((size_t)(q * npair + k) * (size_t)at.spinCount + (size_t)si);
+            spinBlocks[ti][bi] =
+                multiplyRect(cb, dimB, dimK, permMat[(size_t)q], dimK);
+          }
+  }
+
+  std::vector<double> shapeScaleB((size_t)nB), shapeScaleK((size_t)nK);
+  for (int k = 0; k < nB; ++k) {
+    const double *B = &braBasis.widths[(size_t)k * d * d];
+    const double *u = &braBasis.directions[(size_t)k * d];
+    double invB[25] = {};
+    solveSymmetric(B, d, u, invB);
+    double qv = 0.0;
+    for (int a = 0; a < d; ++a)
+      qv += 0.5 * u[a] * invB[a];
+    if (!(qv > 0.0))
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: degenerate bra direction");
+    shapeScaleB[(size_t)k] = std::sqrt(4.0 * kL2Pi / 15.0) / qv;
+  }
+  for (int k = 0; k < nK; ++k) {
+    const double *B = &ketBasis.widths[(size_t)k * d * d];
+    const double *u = &ketBasis.directions[(size_t)k * d];
+    double invB[25] = {};
+    solveSymmetric(B, d, u, invB);
+    double qv = 0.0;
+    for (int a = 0; a < d; ++a)
+      qv += 0.5 * u[a] * invB[a];
+    if (!(qv > 0.0))
+      throw std::invalid_argument(
+          "explicitPairWaveQuadraticQuadratic: degenerate ket direction");
+    shapeScaleK[(size_t)k] = std::sqrt(4.0 * kL2Pi / 15.0) / qv;
+  }
+  std::vector<double> detB((size_t)nB), detK((size_t)nK);
+  for (int k = 0; k < nB; ++k)
+    detB[(size_t)k] =
+        symmetricDeterminant(&braBasis.widths[(size_t)k * d * d], d);
+  for (int k = 0; k < nK; ++k)
+    detK[(size_t)k] =
+        symmetricDeterminant(&ketBasis.widths[(size_t)k * d * d], d);
+
+  std::vector<double> wd((size_t)np);
+  for (int a = 0; a < np; ++a)
+    wd[a] = table.w[a] * table.p[a] * table.p[a];
+  const double sqrt2 = std::sqrt(2.0);
+
+  std::vector<std::complex<double>> out((size_t)rows * cols,
+                                        std::complex<double>(0.0, 0.0));
+#pragma omp parallel for schedule(dynamic, 1)
+  for (int i = 0; i < nB; ++i) {
+    const double *Bi = &braBasis.widths[(size_t)i * d * d];
+    const double *ui = &braBasis.directions[(size_t)i * d];
+    std::vector<std::complex<double>> acc((size_t)dimB * dimK,
+                                          std::complex<double>(0.0, 0.0));
+    std::vector<std::complex<double>> sumBy(active.size() * 9,
+                                            std::complex<double>(0.0, 0.0));
+    std::vector<double> sL((size_t)maxLTerm + 1, 0.0);
+    for (int j = 0; j < nK; ++j) {
+      std::fill(acc.begin(), acc.end(), std::complex<double>(0.0, 0.0));
+      const double pairNorm =
+          std::pow(std::pow(2.0, d) *
+                       std::sqrt(detB[(size_t)i] * detK[(size_t)j]),
+                   1.5) *
+          shapeScaleB[(size_t)i] * shapeScaleK[(size_t)j];
+      for (int q = 0; q < nperm; ++q) {
+        const double wq = sw.weights[q];
+        const double *Bj = &rotated[((size_t)q * nK + j) * d * d];
+        const double *uj = &rotatedU[((size_t)q * nK + j) * d];
+        for (int k = 0; k < npair; ++k) {
+          const double *F = &frames[(size_t)k * d * d];
+          double ai = 0.0, aj = 0.0;
+          double bi[5] = {}, bj[5] = {}, Ci[25] = {}, Cj[25] = {};
+          double uzi[5] = {}, uzj[5] = {};
+          double usi = 0.0, usj = 0.0;
+          pairFrameBlocks(Bi, F, d, ai, bi, Ci);
+          pairFrameBlocks(Bj, F, d, aj, bj, Cj);
+          pairFrameDirection(ui, F, d, uzi, usi);
+          pairFrameDirection(uj, F, d, uzj, usj);
+          double aEff = 0.0, bEff = 0.0, cEff = 0.0;
+          double coefAi = 0.0, coefBi = 0.0, coefAj = 0.0, coefBj = 0.0;
+          double cov = 0.0, norm = 0.0;
+          if (dm == 0) {
+            aEff = 1.0 / ai;
+            bEff = 1.0 / aj;
+            cEff = 0.0;
+            const double rhoi = usi / ai;
+            const double rhoj = usj / aj;
+            coefAi = 0.0;
+            coefBi = rhoi;
+            coefAj = -rhoj;
+            coefBj = 0.0;
+            cov = 0.0;
+            norm = pairNorm * std::pow(kL2Pi, -1.5) * std::pow(ai * aj, -1.5);
+          } else {
+            double Cri[25] = {}, Crj[25] = {}, Nmat[25] = {};
+            for (int r = 0; r < dm; ++r)
+              for (int c = 0; c < dm; ++c) {
+                Cri[r * dm + c] = Ci[r * dm + c] - bi[r] * bi[c] / ai;
+                Crj[r * dm + c] = Cj[r * dm + c] - bj[r] * bj[c] / aj;
+                Nmat[r * dm + c] = Cri[r * dm + c] + Crj[r * dm + c];
+              }
+            const double detN = symmetricDeterminant(Nmat, dm);
+            double xi[5] = {}, xj[5] = {};
+            solveSymmetric(Nmat, dm, bi, xi);
+            solveSymmetric(Nmat, dm, bj, xj);
+            const double rhoi = usi / ai;
+            const double rhoj = usj / aj;
+            double wi[5] = {}, wj[5] = {}, xwj[5] = {};
+            for (int r = 0; r < dm; ++r) {
+              wi[r] = uzi[r] - rhoi * bi[r];
+              wj[r] = uzj[r] - rhoj * bj[r];
+            }
+            solveSymmetric(Nmat, dm, wj, xwj);
+            double betaI[5] = {}, betaJ[5] = {};
+            for (int r = 0; r < dm; ++r) {
+              betaI[r] = xi[r] / ai;
+              betaJ[r] = xj[r] / aj;
+            }
+            double alphaII = 0.0, alphaIJ = 0.0, alphaJJ = 0.0, alphaJI = 0.0;
+            for (int r = 0; r < dm; ++r) {
+              alphaII += wi[r] * betaI[r];
+              alphaIJ += wi[r] * betaJ[r];
+              alphaJJ += wj[r] * betaJ[r];
+              alphaJI += wj[r] * betaI[r];
+            }
+            cov = 0.0;
+            for (int r = 0; r < dm; ++r)
+              cov += wi[r] * xwj[r];
+            coefAi = alphaIJ;
+            coefBi = rhoi - alphaII;
+            coefAj = alphaJJ - rhoj;
+            coefBj = -alphaJI;
+            double bMbI = 0.0, bMbJ = 0.0, bMbIJ = 0.0;
+            for (int r = 0; r < dm; ++r) {
+              bMbI += bi[r] * xi[r];
+              bMbJ += bj[r] * xj[r];
+              bMbIJ += bj[r] * xi[r];
+            }
+            aEff = 1.0 / ai + bMbI / (ai * ai);
+            bEff = 1.0 / aj + bMbJ / (aj * aj);
+            cEff = 2.0 * bMbIJ / (aj * ai);
+            norm = pairNorm * std::pow(kL2Pi, -1.5) *
+                   std::pow(ai * aj * detN, -1.5);
+          }
+          std::fill(sumBy.begin(), sumBy.end(), std::complex<double>(0.0, 0.0));
+          for (int a = 0; a < np; ++a) {
+            const double pp = table.p[a];
+            const double kappap = sqrt2 * pp;
+            const double wda = wd[(size_t)a];
+            for (int b = 0; b < np; ++b) {
+              const double p = table.p[b];
+              const double kappa = sqrt2 * p;
+              const double wdb = wd[(size_t)b];
+              const double UI1 = coefAi * kappa;
+              const double UI2 = coefBi * kappap;
+              const double UJ1 = coefAj * kappa;
+              const double UJ2 = coefBj * kappap;
+              const double x = cEff * pp * p;
+              const double u = std::fabs(x);
+              const double a0 = UI1 * UI1, a1 = 2.0 * UI1 * UI2, a2 = UI2 * UI2;
+              const double b0 = UJ1 * UJ1, b1 = 2.0 * UJ1 * UJ2, b2 = UJ2 * UJ2;
+              const double f1 = -4.0 * cov;
+              const double coeff[QuadraticPairStructureForms::kStructures] = {
+                  a0 * b0,        a0 * b1,        a0 * b2,
+                  a1 * b0,        a1 * b1,        a1 * b2,
+                  a2 * b0,        a2 * b1,        a2 * b2,
+                  f1 * UI1 * UJ1, f1 * UI2 * UJ2, f1 * UI1 * UJ2,
+                  f1 * UI2 * UJ1, 2.0 * cov * cov};
+              for (int L = 0; L <= maxLTerm; ++L)
+                sL[(size_t)L] = scaledModifiedSphericalBessel(L, x);
+              const double expo = -aEff * pp * pp - bEff * p * p + u;
+              const double base =
+                  wda * wdb * 4.0 * kL2Pi * norm * std::exp(expo);
+              for (size_t ti = 0; ti < active.size(); ++ti) {
+                const ActiveTerm &at = active[ti];
+                const double vb = at.term.strength *
+                                  (*at.term.block)[(size_t)a * np + (size_t)b];
+                if (vb == 0.0)
+                  continue;
+                const double factor = base * vb;
+                for (int si = 0; si < at.spinCount; ++si) {
+                  std::complex<double> val(0.0, 0.0);
+                  for (int L = 0; L <= at.Lmax; ++L) {
+                    const double sLv = sL[(size_t)L];
+                    if (sLv == 0.0)
+                      continue;
+                    std::complex<double> dot(0.0, 0.0);
+                    for (int st = 0;
+                         st < QuadraticPairStructureForms::kStructures; ++st) {
+                      dot += coeff[st] *
+                             at.kc[((size_t)si * (size_t)(at.Lmax + 1) +
+                                    (size_t)L) *
+                                       (size_t)QuadraticPairStructureForms::
+                                           kStructures +
+                                   (size_t)st];
+                    }
+                    val += sLv * dot;
+                  }
+                  sumBy[ti * 9 + (size_t)si] += factor * val;
+                }
+              }
+            }
+          }
+          for (size_t ti = 0; ti < active.size(); ++ti) {
+            const ActiveTerm &at = active[ti];
+            for (int si = 0; si < at.spinCount; ++si) {
+              const std::complex<double> val = sumBy[ti * 9 + (size_t)si];
+              if (val == std::complex<double>(0.0, 0.0))
+                continue;
+              const std::complex<double> cc = wq * val;
+              const std::vector<double> &blk = spinBlocks[ti][(
+                  (size_t)(q * npair + k) * (size_t)at.spinCount + (size_t)si)];
+              for (int z = 0; z < dimB * dimK; ++z)
+                acc[(size_t)z] += cc * blk[(size_t)z];
+            }
+          }
+        }
+      }
+      for (int a = 0; a < dimB; ++a)
+        for (int b = 0; b < dimK; ++b)
+          out[(size_t)(dimB * i + a) * cols + (size_t)(dimK * j + b)] =
+              acc[(size_t)a * dimK + (size_t)b];
     }
   }
   return out;

@@ -28,6 +28,7 @@
 #include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/Projector.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/SpinLocal.h"
@@ -1127,6 +1128,326 @@ directPairWaveA3Quadrature(const Basis &basis, const SpinIsospinSpace &braSpace,
   }
   return out;
 }
+
+// Direct double-sphere reference for the general quadratic-quadratic pair-wave
+// kernel, using the pair-frame polynomial P_total and direct angular
+// integration (no monomial/Gaunt projection cache). Single basis shape.
+std::vector<std::complex<double>> directPairWaveQuadraticQuadratic(
+    int particles, const Basis &basis, const SpinIsospinSpace &braSpace,
+    const SpinIsospinSpace &ketSpace, const NNTable &table,
+    const ExplicitTensorTerm &term, int braComponent, int ketComponent,
+    int nCos, int nPhi) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const int A = particles, d = A - 1;
+  const int dimB = braSpace.dim, dimK = ketSpace.dim;
+  const int np = table.size();
+  const double *B = &basis.widths[0];
+  const double *u = &basis.directions[0];
+  double invB[9] = {};
+  double detB = B[0];
+  if (d == 1) {
+    invB[0] = 1.0 / B[0];
+  } else {
+    detB = inverseDeterminant(B, d, invB);
+  }
+  double qshape = 0.0;
+  for (int a = 0; a < d; ++a)
+    for (int b = 0; b < d; ++b)
+      qshape += 0.5 * u[a] * invB[a * d + b] * u[b];
+  const double shapeScale = std::sqrt(4.0 * kPi / 15.0) / qshape;
+  const CartesianWeight wBra = solidHarmonicWeight(braComponent);
+  const CartesianWeight wKet = solidHarmonicWeight(ketComponent);
+  double W[9] = {};
+  double trW = 0.0;
+  for (int a = 0; a < 3; ++a)
+    for (int b = 0; b < 3; ++b) {
+      double sum = 0.0;
+      for (int c = 0; c < 3; ++c)
+        sum += wBra[(size_t)(a * 3 + c)] * wKet[(size_t)(c * 3 + b)];
+      W[a * 3 + b] = sum;
+      trW += wBra[(size_t)(a * 3 + b)] * wKet[(size_t)(b * 3 + a)];
+    }
+
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const auto &jac = geo.jacobiT();
+  const int npair = geo.nPairs();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+
+  std::vector<double> x, wx;
+  gaussLegendreNodes(nCos, x, wx);
+  std::vector<QuadNode> nodes;
+  for (int ix = 0; ix < nCos; ++ix) {
+    const double st =
+        std::sqrt(std::max(0.0, 1.0 - x[(size_t)ix] * x[(size_t)ix]));
+    for (int ip = 0; ip < nPhi; ++ip) {
+      const double phi = 2.0 * kPi * ip / nPhi;
+      QuadNode nd;
+      nd.n[0] = st * std::cos(phi);
+      nd.n[1] = st * std::sin(phi);
+      nd.n[2] = x[(size_t)ix];
+      nd.w = wx[(size_t)ix] * (2.0 * kPi / nPhi);
+      nodes.push_back(nd);
+    }
+  }
+  const int nN = (int)nodes.size();
+  const int lmax = std::max(term.lp, term.l);
+  std::vector<std::vector<std::complex<double>>> Y((size_t)lmax + 1);
+  for (int l = 0; l <= lmax; ++l) {
+    Y[(size_t)l].assign((size_t)nN * (size_t)(2 * l + 1),
+                        std::complex<double>(0.0, 0.0));
+    for (int iq = 0; iq < nN; ++iq)
+      for (int m = -l; m <= l; ++m)
+        Y[(size_t)l][(size_t)iq * (size_t)(2 * l + 1) + (size_t)(m + l)] =
+            quadHarmonicY(l, m, nodes[(size_t)iq].n);
+  }
+  auto yval = [&](int l, int m, int iq) -> std::complex<double> {
+    return Y[(size_t)l][(size_t)iq * (size_t)(2 * l + 1) + (size_t)(m + l)];
+  };
+  const int spinCount = term.s == 0 ? 1 : 3;
+  const int kSpinM[3] = {1, 0, -1};
+  std::vector<std::vector<std::complex<double>>> H(
+      (size_t)spinCount * spinCount,
+      std::vector<std::complex<double>>((size_t)nN * nN,
+                                        std::complex<double>(0.0, 0.0)));
+  for (int mp = 0; mp < spinCount; ++mp) {
+    const int ma = term.s == 1 ? kSpinM[mp] : 0;
+    for (int ms = 0; ms < spinCount; ++ms) {
+      const int mb = term.s == 1 ? kSpinM[ms] : 0;
+      auto &h = H[(size_t)(mp * spinCount + ms)];
+      for (int mlp = -term.lp; mlp <= term.lp; ++mlp) {
+        const int m = mlp + ma;
+        if (std::abs(m) > term.j)
+          continue;
+        const double cgb = clebschGordan(2 * term.lp, 2 * term.s, 2 * mlp,
+                                         2 * ma, 2 * term.j, 2 * m);
+        if (cgb == 0.0)
+          continue;
+        for (int ml = -term.l; ml <= term.l; ++ml) {
+          if (ml + mb != m)
+            continue;
+          const double cgk = clebschGordan(2 * term.l, 2 * term.s, 2 * ml,
+                                           2 * mb, 2 * term.j, 2 * m);
+          if (cgk == 0.0)
+            continue;
+          const double fac = cgb * cgk;
+          for (int in = 0; in < nN; ++in) {
+            const std::complex<double> yp = yval(term.lp, mlp, in);
+            for (int jn = 0; jn < nN; ++jn)
+              h[(size_t)in * nN + jn] +=
+                  fac * yp * std::conj(yval(term.l, ml, jn));
+          }
+        }
+      }
+    }
+  }
+  auto multiplyMat = [&](const std::vector<double> &X,
+                         const std::vector<double> &Yv) {
+    std::vector<double> r((size_t)dimB * dimK, 0.0);
+    for (int a = 0; a < dimB; ++a)
+      for (int b = 0; b < dimK; ++b)
+        for (int c = 0; c < dimK; ++c)
+          r[(size_t)a * dimK + b] +=
+              X[(size_t)a * dimK + c] * Yv[(size_t)c * dimK + b];
+    return r;
+  };
+  std::vector<std::complex<double>> out((size_t)dimB * dimK,
+                                        std::complex<double>(0.0, 0.0));
+  const double sqrt2 = std::sqrt(2.0);
+  for (int q = 0; q < nperm; ++q) {
+    double O[9] = {};
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b)
+        for (int t = 0; t < A; ++t)
+          O[a * d + b] += jac[(size_t)sw.labels[(size_t)q][(size_t)t] * d + a] *
+                          jac[(size_t)t * d + b];
+    double Brot[9] = {}, OB[9] = {};
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b)
+        for (int c = 0; c < d; ++c)
+          OB[a * d + b] += O[a * d + c] * B[c * d + b];
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b)
+        for (int c = 0; c < d; ++c)
+          Brot[a * d + b] += OB[a * d + c] * O[b * d + c];
+    double urot[3] = {};
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b)
+        urot[a] += O[a * d + b] * u[b];
+    const std::vector<double> permMat =
+        ketSpace.permutationMatrix(sw.labels[(size_t)q], true);
+    for (int k = 0; k < npair; ++k) {
+      const double *F = &frames[(size_t)k * d * d];
+      double Bfi[9] = {}, Bfj[9] = {};
+      for (int r = 0; r < d; ++r)
+        for (int c = 0; c < d; ++c) {
+          double si = 0.0, sj = 0.0;
+          for (int p = 0; p < d; ++p)
+            for (int qq = 0; qq < d; ++qq) {
+              si += F[r * d + p] * B[p * d + qq] * F[c * d + qq];
+              sj += F[r * d + p] * Brot[p * d + qq] * F[c * d + qq];
+            }
+          Bfi[r * d + c] = si;
+          Bfj[r * d + c] = sj;
+        }
+      const int dm = d - 1;
+      double ai = Bfi[(d - 1) * d + (d - 1)];
+      double aj = Bfj[(d - 1) * d + (d - 1)];
+      double bi[3] = {}, bj[3] = {}, Ci[9] = {}, Cj[9] = {};
+      for (int r = 0; r < dm; ++r) {
+        bi[r] = Bfi[r * d + (d - 1)];
+        bj[r] = Bfj[r * d + (d - 1)];
+        for (int c = 0; c < dm; ++c) {
+          Ci[r * dm + c] = Bfi[r * d + c];
+          Cj[r * dm + c] = Bfj[r * d + c];
+        }
+      }
+      double ufi[3] = {}, ufj[3] = {};
+      for (int r = 0; r < d; ++r) {
+        double si = 0.0, sj = 0.0;
+        for (int p = 0; p < d; ++p) {
+          si += F[r * d + p] * u[p];
+          sj += F[r * d + p] * urot[p];
+        }
+        ufi[r] = si;
+        ufj[r] = sj;
+      }
+      const double usi = ufi[d - 1], usj = ufj[d - 1];
+      const double rhoi = usi / ai, rhoj = usj / aj;
+      double aEff = 0.0, bEff = 0.0, cEff = 0.0;
+      double coefAi = 0.0, coefBi = 0.0, coefAj = 0.0, coefBj = 0.0;
+      double cov = 0.0, norm = 0.0;
+      const double pairNorm =
+          std::pow(std::pow(2.0, d) * std::sqrt(detB * detB), 1.5) *
+          shapeScale * shapeScale;
+      if (dm == 0) {
+        aEff = 1.0 / ai;
+        bEff = 1.0 / aj;
+        cEff = 0.0;
+        coefAi = 0.0;
+        coefBi = rhoi;
+        coefAj = -rhoj;
+        coefBj = 0.0;
+        cov = 0.0;
+        norm = pairNorm * std::pow(kPi, -1.5) * std::pow(ai * aj, -1.5);
+      } else {
+        double Cri[9] = {}, Crj[9] = {}, Nmat[9] = {};
+        for (int r = 0; r < dm; ++r)
+          for (int c = 0; c < dm; ++c) {
+            Cri[r * dm + c] = Ci[r * dm + c] - bi[r] * bi[c] / ai;
+            Crj[r * dm + c] = Cj[r * dm + c] - bj[r] * bj[c] / aj;
+            Nmat[r * dm + c] = Cri[r * dm + c] + Crj[r * dm + c];
+          }
+        const double detN = symmetricDeterminant(Nmat, dm);
+        double xi[3] = {}, xj[3] = {}, wi[3] = {}, wj[3] = {}, xwj[3] = {};
+        solveSymmetric(Nmat, dm, bi, xi);
+        solveSymmetric(Nmat, dm, bj, xj);
+        for (int r = 0; r < dm; ++r) {
+          wi[r] = ufi[r] - rhoi * bi[r];
+          wj[r] = ufj[r] - rhoj * bj[r];
+        }
+        solveSymmetric(Nmat, dm, wj, xwj);
+        double betaI[3] = {}, betaJ[3] = {};
+        for (int r = 0; r < dm; ++r) {
+          betaI[r] = xi[r] / ai;
+          betaJ[r] = xj[r] / aj;
+        }
+        double alphaII = 0.0, alphaIJ = 0.0, alphaJJ = 0.0, alphaJI = 0.0;
+        for (int r = 0; r < dm; ++r) {
+          alphaII += wi[r] * betaI[r];
+          alphaIJ += wi[r] * betaJ[r];
+          alphaJJ += wj[r] * betaJ[r];
+          alphaJI += wj[r] * betaI[r];
+        }
+        cov = 0.0;
+        for (int r = 0; r < dm; ++r)
+          cov += wi[r] * xwj[r];
+        coefAi = alphaIJ;
+        coefBi = rhoi - alphaII;
+        coefAj = alphaJJ - rhoj;
+        coefBj = -alphaJI;
+        double bMbI = 0.0, bMbJ = 0.0, bMbIJ = 0.0;
+        for (int r = 0; r < dm; ++r) {
+          bMbI += bi[r] * xi[r];
+          bMbJ += bj[r] * xj[r];
+          bMbIJ += bj[r] * xi[r];
+        }
+        aEff = 1.0 / ai + bMbI / (ai * ai);
+        bEff = 1.0 / aj + bMbJ / (aj * aj);
+        cEff = 2.0 * bMbIJ / (aj * ai);
+        norm = pairNorm * std::pow(kPi, -1.5) * std::pow(ai * aj * detN, -1.5);
+      }
+      for (int a = 0; a < np; ++a) {
+        const double pp = table.p[a];
+        const double wda = table.w[a] * pp * pp;
+        for (int b = 0; b < np; ++b) {
+          const double p = table.p[b];
+          const double wdb = table.w[b] * p * p;
+          const double vb = term.strength * (*term.block)[(size_t)a * np + b];
+          if (vb == 0.0)
+            continue;
+          const double kappa = sqrt2 * p;
+          const double kappap = sqrt2 * pp;
+          const double UI1 = coefAi * kappa;
+          const double UI2 = coefBi * kappap;
+          const double UJ1 = coefAj * kappa;
+          const double UJ2 = coefBj * kappap;
+          std::vector<std::complex<double>> spinAng(
+              (size_t)spinCount * spinCount, std::complex<double>(0.0, 0.0));
+          for (int in = 0; in < nN; ++in) {
+            const QuadNode &nb = nodes[(size_t)in];
+            const double nbv[3] = {nb.n[0], nb.n[1], nb.n[2]};
+            for (int jn = 0; jn < nN; ++jn) {
+              const QuadNode &nk = nodes[(size_t)jn];
+              const double nkv[3] = {nk.n[0], nk.n[1], nk.n[2]};
+              double VA[3] = {}, VB[3] = {};
+              for (int c = 0; c < 3; ++c) {
+                VA[c] = UI1 * nkv[c] + UI2 * nbv[c];
+                VB[c] = UJ1 * nkv[c] + UJ2 * nbv[c];
+              }
+              double QA = 0.0, QB = 0.0, WC = 0.0;
+              for (int c1 = 0; c1 < 3; ++c1)
+                for (int c2 = 0; c2 < 3; ++c2) {
+                  QA += VA[c1] * wBra[(size_t)(c1 * 3 + c2)] * VA[c2];
+                  QB += VB[c1] * wKet[(size_t)(c1 * 3 + c2)] * VB[c2];
+                  WC += VA[c1] * W[c1 * 3 + c2] * VB[c2];
+                }
+              const double P = QA * QB - 4.0 * cov * WC + 2.0 * cov * cov * trW;
+              const double ndot =
+                  nb.n[0] * nk.n[0] + nb.n[1] * nk.n[1] + nb.n[2] * nk.n[2];
+              const double ex =
+                  cEff == 0.0 ? 1.0 : std::exp(cEff * pp * p * ndot);
+              const double base = nb.w * nk.w * ex * P;
+              const size_t z = (size_t)in * nN + jn;
+              for (size_t si = 0; si < spinAng.size(); ++si)
+                spinAng[si] += base * H[si][z];
+            }
+          }
+          const double radial = sw.weights[(size_t)q] * norm *
+                                std::exp(-aEff * pp * pp - bEff * p * p) * wda *
+                                wdb * vb;
+          for (int mp = 0; mp < spinCount; ++mp)
+            for (int ms = 0; ms < spinCount; ++ms) {
+              const size_t si = (size_t)(mp * spinCount + ms);
+              const std::complex<double> val = radial * spinAng[si];
+              if (val == std::complex<double>(0.0, 0.0))
+                continue;
+              const std::vector<double> T = spinIsospinPairSpinTransition(
+                  braSpace, ketSpace, k, term.s, term.t, mp, ms);
+              const std::vector<double> blk = multiplyMat(T, permMat);
+              for (int ra = 0; ra < dimB; ++ra)
+                for (int cb = 0; cb < dimK; ++cb)
+                  out[(size_t)ra * dimK + cb] +=
+                      val * blk[(size_t)ra * dimK + cb];
+            }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 } // namespace
 
 int main() {
@@ -1544,6 +1865,176 @@ int main() {
                       "lin %.2e scale %.2e\n",
                       term.lp, term.l, c, lerr, maxAbs(lref));
       }
+      // General quadratic-quadratic kernel against direct double-sphere
+      // integration (real component weights; diagonal components nonzero).
+      for (const auto &cc :
+           {std::pair<int, int>{0, 0}, std::pair<int, int>{2, 2},
+            std::pair<int, int>{3, 3}}) {
+        const CartesianWeight wb = solidHarmonicWeight(cc.first);
+        const CartesianWeight wk = solidHarmonicWeight(cc.second);
+        std::array<std::complex<double>, 9> awb{}, awk{};
+        for (int z = 0; z < 9; ++z) {
+          awb[(size_t)z] = std::complex<double>(wb[(size_t)z], 0.0);
+          awk[(size_t)z] = std::complex<double>(wk[(size_t)z], 0.0);
+        }
+        const auto qq = explicitPairWavePrimitiveQuadraticQuadratic(
+            3, b, sp, awb, b, sp, awk, qt, {term});
+        const auto qqref = directPairWaveQuadraticQuadratic(
+            3, b, sp, sp, qt, term, cc.first, cc.second, 8, 16);
+        double err = 0.0, scale = 0.0;
+        for (size_t z = 0; z < qq.size() && z < qqref.size(); ++z) {
+          err = std::max(err, std::abs(qq[z] - qqref[z]));
+          scale = std::max(scale, std::abs(qqref[z]));
+        }
+        const double qerr = err / std::max(scale, 1e-30);
+        CHECK(qq.size() == qqref.size());
+        CHECK(scale > 1e-8);
+        CHECK(qerr < 1e-5);
+        if (cc.first == 0 || cc.first == 2)
+          std::printf("  A=3 pair-wave quadrature P/F (lp=%d,l=%d,qq c=%d): "
+                      "rel %.2e scale %.2e\n",
+                      term.lp, term.l, cc.first, qerr, scale);
+      }
+    }
+  }
+
+  // 2f. General quadratic-quadratic pair-wave kernel matches the dedicated
+  //     D3D1 weighted primitive (A=3, all components plus a cross
+  //     component; A=4 geometry).
+  {
+    const RadialGrid gq = glTailGrid(8, 4, 8.0);
+    NNTable tq = separableTable(gq, -8.0, 1.5);
+    const int npq = tq.size();
+    tq.d3d1.assign((size_t)npq * npq, 0.0);
+    for (int a = 0; a < npq; ++a)
+      for (int b = 0; b < npq; ++b) {
+        const double pp = gq.p[a], p = gq.p[b];
+        tq.d3d1[(size_t)a * npq + b] =
+            -1.4 * std::exp(-0.24 * (pp * pp + p * p)) * (1.0 + 0.08 * pp * p);
+      }
+    Basis b3;
+    b3.particles = 3;
+    b3.dim = 2;
+    b3.shapes = 1;
+    b3.widths = {1.15, 0.32, 0.32, 0.86};
+    b3.directions = {0.9, 0.4};
+  explicitBlockMatch: {
+    const SpinIsospinSpace sp3 = spinIsospinSpace(3, 3, 1);
+    ExplicitPairTerm tp{&tq.d3d1, 2, 1, 0, 1.0, &tq};
+    ExplicitTensorTerm tt{&tq.d3d1, 2, 2, 1, 1, 0, 1.0, &tq};
+    for (int trial = 0; trial < 6; ++trial) {
+      const int cb = trial < 5 ? trial : 1;
+      const int ck = trial < 5 ? trial : 2;
+      const auto oldM = momentumExplicitQuadraticD3D1Primitive(
+          3, b3, sp3, cb, b3, sp3, ck, tq, {tp});
+      const CartesianWeight wb = solidHarmonicWeight(cb);
+      const CartesianWeight wk = solidHarmonicWeight(ck);
+      std::array<std::complex<double>, 9> awb{}, awk{};
+      for (int z = 0; z < 9; ++z) {
+        awb[(size_t)z] = std::complex<double>(wb[(size_t)z], 0.0);
+        awk[(size_t)z] = std::complex<double>(wk[(size_t)z], 0.0);
+      }
+      const auto newM = explicitPairWavePrimitiveQuadraticQuadratic(
+          3, b3, sp3, awb, b3, sp3, awk, tq, {tt});
+      CHECK(oldM.size() == newM.size());
+      double err = 0.0, scale = 0.0;
+      for (size_t z = 0; z < oldM.size() && z < newM.size(); ++z) {
+        err = std::max(err, std::abs(oldM[z] - newM[z]));
+        scale = std::max(scale, std::abs(oldM[z]));
+      }
+      CHECK(err < 1e-11 * std::max(1.0, scale));
+      if (trial == 0) {
+        CHECK(scale > 1e-10);
+        std::printf("  A=3 quadratic-quadratic D3D1 match: err %.2e "
+                    "(scale %.2e)\n",
+                    err, scale);
+      }
+    }
+  }
+  explicitBlockMatch4: {
+    Basis b4;
+    b4.particles = 4;
+    b4.dim = 3;
+    b4.shapes = 1;
+    b4.widths = {0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8};
+    b4.directions = {1.0, 0.2, -0.3};
+    const SpinIsospinSpace sp4 = spinIsospinSpace(4, 4, 0);
+    ExplicitPairTerm tp{&tq.d3d1, 2, 1, 0, 1.0, &tq};
+    ExplicitTensorTerm tt{&tq.d3d1, 2, 2, 1, 1, 0, 1.0, &tq};
+    const auto oldM = momentumExplicitQuadraticD3D1Primitive(4, b4, sp4, 0, b4,
+                                                             sp4, 0, tq, {tp});
+    const CartesianWeight w0 = solidHarmonicWeight(0);
+    std::array<std::complex<double>, 9> aw{};
+    for (int z = 0; z < 9; ++z)
+      aw[(size_t)z] = std::complex<double>(w0[(size_t)z], 0.0);
+    const auto newM = explicitPairWavePrimitiveQuadraticQuadratic(
+        4, b4, sp4, aw, b4, sp4, aw, tq, {tt});
+    double err = 0.0, scale = 0.0;
+    for (size_t z = 0; z < oldM.size() && z < newM.size(); ++z) {
+      err = std::max(err, std::abs(oldM[z] - newM[z]));
+      scale = std::max(scale, std::abs(oldM[z]));
+    }
+    CHECK(oldM.size() == newM.size());
+    CHECK(scale > 1e-10);
+    CHECK(err < 1e-11 * std::max(1.0, scale));
+    // Independent A=4 direct double-sphere quadrature for a P-wave term.
+    NNTable q4;
+    q4.p = {0.30, 0.60};
+    q4.w = {0.30, 0.25};
+    q4.s3s1 = {-1.2, -0.4, -0.4, -0.7};
+    ExplicitTensorTerm t4{&q4.s3s1, 1, 1, 1, 0, 1, 1.0, &q4};
+    const CartesianWeight w4 = solidHarmonicWeight(0);
+    std::array<std::complex<double>, 9> a4{};
+    for (int z = 0; z < 9; ++z)
+      a4[(size_t)z] = std::complex<double>(w4[(size_t)z], 0.0);
+    const auto got4 = explicitPairWavePrimitiveQuadraticQuadratic(
+        4, b4, sp4, a4, b4, sp4, a4, q4, {t4});
+    const auto ref4 =
+        directPairWaveQuadraticQuadratic(4, b4, sp4, sp4, q4, t4, 0, 0, 6, 12);
+    double errQ4 = 0.0, scaleQ4 = 0.0;
+    for (size_t z = 0; z < got4.size() && z < ref4.size(); ++z) {
+      errQ4 = std::max(errQ4, std::abs(got4[z] - ref4[z]));
+      scaleQ4 = std::max(scaleQ4, std::abs(ref4[z]));
+    }
+    CHECK(got4.size() == ref4.size());
+    CHECK(scaleQ4 > 1e-10);
+    CHECK(errQ4 < 2e-3 * std::max(1.0, scaleQ4));
+    std::printf("  A=4 quadratic-quadratic D3D1 match: err %.2e "
+                "(scale %.2e); P-wave quadrature rel %.2e\n",
+                err, scale, errQ4 / std::max(scaleQ4, 1e-30));
+  }
+    // A=2 quadratic-quadratic direct quadrature for the D3D1 block.
+    {
+      Basis b2;
+      b2.particles = 2;
+      b2.dim = 1;
+      b2.shapes = 1;
+      b2.widths = {0.7};
+      b2.directions = {1.0};
+      const SpinIsospinSpace sp2 = spinIsospinSpace(2, 2, 0, 2, 0);
+      NNTable q2;
+      q2.p = {0.30, 0.60, 0.90};
+      q2.w = {0.30, 0.25, 0.20};
+      q2.d3d1 = {0.4, -0.2, 0.1, -0.2, 0.5, 0.3, 0.1, 0.3, -0.6};
+      ExplicitTensorTerm t2{&q2.d3d1, 2, 2, 1, 1, 0, 1.0, &q2};
+      const CartesianWeight w2 = solidHarmonicWeight(0);
+      std::array<std::complex<double>, 9> a2{};
+      for (int z = 0; z < 9; ++z)
+        a2[(size_t)z] = std::complex<double>(w2[(size_t)z], 0.0);
+      const auto got2 = explicitPairWavePrimitiveQuadraticQuadratic(
+          2, b2, sp2, a2, b2, sp2, a2, q2, {t2});
+      const auto ref2 = directPairWaveQuadraticQuadratic(2, b2, sp2, sp2, q2,
+                                                         t2, 0, 0, 8, 16);
+      double errQ2 = 0.0, scaleQ2 = 0.0;
+      for (size_t z = 0; z < got2.size() && z < ref2.size(); ++z) {
+        errQ2 = std::max(errQ2, std::abs(got2[z] - ref2[z]));
+        scaleQ2 = std::max(scaleQ2, std::abs(ref2[z]));
+      }
+      CHECK(got2.size() == ref2.size());
+      CHECK(scaleQ2 > 1e-10);
+      CHECK(errQ2 < 1e-8 * std::max(1.0, scaleQ2));
+      std::printf("  A=2 quadratic-quadratic direct quadrature rel %.2e\n",
+                  errQ2 / std::max(scaleQ2, 1e-30));
     }
   }
 

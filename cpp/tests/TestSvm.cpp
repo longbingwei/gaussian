@@ -833,25 +833,40 @@ int main() {
       CHECK(badThrew);
     }
     // Disk-backed NN table: repeated evaluations use the cache and a rewritten
-    // table (new size/stamp) invalidates it.
+    // table with equal size/timestamp invalidates it via the content digest.
     {
       const fs::path nnPath = fs::temp_directory_path() /
                               ("gausscode_test_svm_nncache_" +
                                std::to_string((long long)getpid()) + ".txt");
       fs::remove(nnPath);
-      writeNNTable(nnPath.string(), table);
+      NNTable cacheTable = table;
+      cacheTable.p = {0.30, 0.60};
+      cacheTable.w = {0.25, 0.25};
+      cacheTable.s1s0 = {-1.0, 0.0, 0.0, -2.0};
+      cacheTable.s3s1 = cacheTable.s1s0;
+      cacheTable.sd.clear();
+      cacheTable.ds.clear();
+      cacheTable.d3d1.clear();
+      cacheTable.p30.clear();
+      cacheTable.scalar.clear();
+      cacheTable.pw.clear();
+      writeNNTable(nnPath.string(), cacheTable);
       Interaction withNNPath = plain;
       withNNPath.strengthMev = 0.0;
       withNNPath.nnTable = nnPath.string();
       const SvmResult firstDisk =
           referenceSvm(2, withNNPath, initial, gen, opt);
-      CHECK_CLOSE(firstDisk.finalEnergy, plainRes.finalEnergy,
-                  1e-7 * std::max(1.0, std::fabs(plainRes.finalEnergy)));
-      NNTable changed = table;
-      changed.preset = "separable_cache_bust_long_preset";
-      for (double &v : changed.s3s1)
-        v = -v;
+      CHECK(std::isfinite(firstDisk.finalEnergy));
+      // Rewrite one value with the same serialized byte size and restore the
+      // original timestamp; the content-digest cache must still reload.
+      const auto oldStamp = fs::last_write_time(nnPath);
+      const auto oldSize = fs::file_size(nnPath);
+      NNTable changed = cacheTable;
+      changed.s3s1[0] = -3.0;
       writeNNTable(nnPath.string(), changed);
+      CHECK(fs::file_size(nnPath) == oldSize);
+      fs::last_write_time(nnPath, oldStamp);
+      CHECK(fs::last_write_time(nnPath) == oldStamp);
       const SvmResult secondDisk =
           referenceSvm(2, withNNPath, initial, gen, opt);
       CHECK(std::isfinite(secondDisk.finalEnergy));
