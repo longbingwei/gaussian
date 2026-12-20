@@ -1,3 +1,13 @@
+# 2026-12-20: R83 Perturbation terminology glossary in forces.md
+
+- Added `docs/forces.md` section "Glossary: orders and perturbation
+  placement" defining LO/NLO/N2LO order labels versus H0/H0-only/direct
+  H0, W1/W2 perturbations and injection, order-vs-placement records, and
+  Taylor/NTE verification scope, with links to `manual.md` and
+  `solver.md`. Wrapped the adjacent Set 1 note to the prose width policy.
+- Checks: docs-only native `gausscode` build passed, `git diff --check`
+  clean, `docs/forces.md` 240 lines; no note/label or code changes.
+
 # 2026-12-20: R82 Final audit after A=5 P-channel NN tables
 
 - Full gates on the R81 state: default CTest 34/34 (115.9 s), heavy

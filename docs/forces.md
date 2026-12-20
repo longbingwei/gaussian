@@ -9,6 +9,35 @@ C++ tree supports. The CLI parameters for each capability are in
 comments are canonical for interfaces; this memo is the capability
 index.
 
+## Glossary: orders and perturbation placement
+
+- **LO / NLO / N2LO**: EFT order labels (inventory `order=0/1/2`). The
+  order says where a force belongs in the power counting; it is separate
+  from how the solver treats it.
+- **H0 / reference Hamiltonian**: the Hamiltonian solved
+  nonperturbatively to obtain the reference state and response space.
+- **H0 only / direct-H0**: the term is added to H0 and iterated in the
+  reference solve, not inserted as a perturbation. At A=5,6 the target
+  NLO entries are direct dense-H0 terms.
+- **W1**: first perturbation in
+  `H(lambda) = H0 + lambda W1 + lambda^2 W2`; `E1 = <0|W1|0>` and W1
+  drives the first-order response `psi1` used at second order.
+- **W2**: second perturbation; contributes `E2 = <0|W2|0> +
+  <0|W1|psi1>`. Inventory placement is `W1`/`W2` (orders 1/2 in the
+  table-driven prescription).
+- **W1/W2 injection (perturbative placement)**: keep H0 fixed and
+  assemble the operator as a perturbation source in W1 or W2. For a
+  3NF/4NF this needs explicit many-body A-body source matrices (O33);
+  for A=5,6 there is currently no perturbative driver.
+- **Taylor/NTE verification**: Cauchy-circle projection (`taylorScan`)
+  extracts E1/E2 from `H(lambda)` solves and verifies W1/W2 injection; it
+  does not replace direct H0-only checks.
+- **Orders vs placements in records**: `ordering=` and inventory
+  `placement=` record which terms are iterated in H0 and which are W1/W2;
+  `E0`, `E1`, `E2Direct`, `E2Iter` separate the contributions. See
+  [`manual.md`](manual.md#perturbative-runs-and-inventories) and
+  [`solver.md`](solver.md) (perturbation driver section).
+
 ## Force models
 
 | model | physics | code identifier | A |
@@ -151,11 +180,11 @@ At A=5,6 the NLO entries are direct dense-H0 terms (not a W1/W2
 perturbative driver): the spin-local `V_c+V_sigma sigma.sigma` force,
 scalar 3NF/4NF `--term` projectors, and L=0 1S0/3S1 NN-table blocks
 (including S-wave derivative contacts) in A=5 S/P channels and A=6 L=0;
-S-D/3P0 contacts and L>0 table channels remain open in O30. At A=3,4 the NLO spin-spin split is `FittedShift` of
-`NNSinglet` and `NNTriplet` (ppi-inspired; set the LO strengths equal for
-SU(4)). The
-two-derivative terms are momentum-space regulated contacts (no
-position-space derivative force). Table-driven sets cannot combine with
+S-D/3P0 contacts and L>0 table channels remain open in O30. At A=3,4
+the NLO spin-spin split is `FittedShift` of `NNSinglet` and `NNTriplet`
+(ppi-inspired; set the LO strengths equal for SU(4)). The two-derivative
+terms are momentum-space regulated contacts (no position-space
+derivative force). Table-driven sets cannot combine with
 `Model4NF` or `NNSinglet`/`NNTriplet`.
 
 ### Set 2: SU(4)-breaking LO
