@@ -151,9 +151,10 @@ At A=5,6 the NLO entries are direct dense-H0 terms (not a W1/W2
 perturbative driver): the spin-local `V_c+V_sigma sigma.sigma` force,
 scalar 3NF/4NF `--term` projectors, and L=0 1S0/3S1 NN-table blocks
 (including S-wave derivative contacts) in the S channel / L=0;
-S-D/3P0 contacts, P-channel spin-local and L>0 table channels remain
-open in O30. At A=3,4 the NLO spin-spin split is `FittedShift` of `NNSinglet` and
-`NNTriplet` (ppi-inspired; set the LO strengths equal for SU(4)). The
+S-D/3P0 contacts, P-channel NN tables and L>0 table channels remain
+open in O30. At A=3,4 the NLO spin-spin split is `FittedShift` of
+`NNSinglet` and `NNTriplet` (ppi-inspired; set the LO strengths equal for
+SU(4)). The
 two-derivative terms are momentum-space regulated contacts (no
 position-space derivative force). Table-driven sets cannot combine with
 `Model4NF` or `NNSinglet`/`NNTriplet`.
@@ -172,10 +173,11 @@ NLO from nn2b tables.
 | NLO from nn2b tables | yes | yes | 1S0/3S1 S only | 1S0/3S1 S only |
 
 At A=5,6 the Set 2 entries follow the same direct dense-H0 semantics as
-Set 1 (S channel / L=0; S-wave 1S0/3S1 contacts; remaining L>0/P
-channels open in O30). At A=3,4 this is the `ppi-inspired` prescription as it stands: LO is
-`NNSinglet` + `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact`
-(1S0, 3S1, SD), `OPE` and `FittedShift` terms.
+Set 1 (spin-local S/P channels, L=0 table/contact blocks; P-channel NN
+tables and L>0 channels remain open in O30). At A=3,4 this is the
+`ppi-inspired` prescription as it stands: LO is `NNSinglet` +
+`NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact` (1S0, 3S1,
+SD), `OPE` and `FittedShift` terms.
 
 ## Pair-wave kernels and coverage
 

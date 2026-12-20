@@ -1,3 +1,18 @@
+# 2026-12-20: R80 Final audit and docs sync after A=5 P-channel spin-local
+
+- Corrected `docs/forces.md` target-set notes to remove P-channel
+  spin-local from the remaining O30 gaps (now P-channel NN tables,
+  S-D/3P0 contacts and L>0 cluster channels remain); `docs/manual.md`
+  reflects the S/P spin-local capability and the remaining limitations.
+  Updated `docs/testing.md` default-set runtime note to ~108 s.
+- Full gates on the R79 state: default CTest 34/34 (108.3 s), heavy
+  4/4 (147.5 s), legacy 23/23 (31.2 s), `check_examples.py` OK
+  (85.9 s), GCC 15.2.0 OpenMP-off build plus
+  TestCluster/TestExplicitMomentum/TestSvm/TestCli/TestExplicitSector/
+  TestPerturbativeLevels/TestOperatorInventory/TestPpiH0 pass (9/9,
+  136.9 s including ExportFixtures), clang-format dry-run and
+  `git diff --check` clean. No reference datasets or note/labels changed.
+
 # 2026-12-20: R79 A=5 P-channel spin-local cluster kernel (O30 follow-up)
 
 - `ClusterSpin.*`: `buildClusterSpinMatrices` takes `ell=0/1`; the L=1
