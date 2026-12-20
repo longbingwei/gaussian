@@ -268,10 +268,6 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
     throw std::invalid_argument("clusterSpinProblem supports ell=0,1");
   if (ell == 1 && particles != 5)
     throw std::invalid_argument("clusterSpinProblem L=1 is A=5 only");
-  if (ell == 1 && (force.nn || !force.nnTable.empty()))
-    throw std::invalid_argument(
-        "clusterSpinProblem: A=5 L=1 NN-table channels are not yet "
-        "implemented");
   ClusterSpinMatrices m =
       buildClusterSpinMatrices(particles, basis, force.rangeFm, physConst, ell);
   const auto t1 = Clock::now();
@@ -303,7 +299,8 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
     if (!nn)
       nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
     const std::vector<double> vNN =
-        buildClusterPairWavePotential(particles, basis, *nn);
+        ell == 0 ? buildClusterPairWavePotential(particles, basis, *nn)
+                 : buildClusterLinearPairWavePotential(particles, basis, *nn);
     for (size_t k = 0; k < size; ++k)
       ops.potential[k] += vNN[k];
   }

@@ -102,9 +102,9 @@ exp(-r_ij^2/R^2)`:
   ... --kind spin-local --widths FILE --alpha-widths FILE --traps ...`),
   scalar `--term` many-body projectors, and `--nn-table` L=0 1S0/3S1
   blocks (including `eftContactTable` S-wave derivative contacts); A=5
-  supports channels `S` and `P` (P-channel spin-local has no NN-table
-  support yet), A=6 is L=0. Perturbation, SVM, P-channel NN tables,
-  S-D/3P0 table channels and OPE remain unsupported on this path.
+  supports channels `S` and `P` (L=0 table blocks in both), A=6 is L=0.
+  Perturbation, SVM, S-D/3P0/L>0 table channels and OPE remain
+  unsupported on this path.
   For A=5,6 there is no perturbative W1/W2 driver: the target NLO terms
   are entered directly into this dense H0 (spin-local central+spin-spin,
   scalar `--term` projectors, L=0 1S0/3S1 tables/contacts).
@@ -214,8 +214,8 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 - Solve/SVM flag: `--nn-table PATH` (job `nn_table`). SU(4) paths
   (A=2..6): only the 3S1 S-S block, L=0 pair channel (A=5 S channel
-  only). Spin-local dense solves A=3,4: 1S0 and 3S1 blocks; A=5 (S
-  channel) and A=6 (L=0) spin-local cluster solves: 1S0 and 3S1 L=0
+  only). Spin-local dense solves A=3,4: 1S0 and 3S1 blocks; A=5 (S/P
+  channels) and A=6 (L=0) spin-local cluster solves: 1S0 and 3S1 L=0
   blocks only (other angular channels ignored). Explicit-sector solves
   reject `--nn-table` (table-driven inventory supplies their pair
   blocks). Cannot be combined with `--inventory` or `--iterate-tensor`

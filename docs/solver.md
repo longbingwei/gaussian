@@ -1872,8 +1872,11 @@ protocol and test-by-test coverage are in `testing.md`.
   many-body terms in `clusterSpinProblem`, and the corresponding A=4
   alpha reference. R79 adds the A=5 L=1 P-channel spin-local cluster
   kernel (linear primitive Wick factors in `buildClusterSpinMatrices`,
-  S/P row ordering in `solveNalpha`); P-channel NN tables, S-D/3P0 and
-  L=2 cluster channels remain open.
+  S/P row ordering in `solveNalpha`), and R81 adds
+  `buildClusterLinearPairWavePotential` for A=5 P-channel L=0 1S0/3S1
+  table blocks (linear projection cache converted to the unnormalized
+  cluster convention, `invertSpdSmall`/frame helpers widened to d=4);
+  S-D/3P0 and L=2 cluster channels remain open.
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

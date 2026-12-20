@@ -43,6 +43,13 @@ std::vector<double> buildClusterPairWavePotential(int particles,
                                                   const Basis &basis,
                                                   const NNTable &table);
 
+// A=5 L=1 (P-channel) linear-primitive counterpart for the same L=0
+// 1S0/3S1 table blocks: returns the (components*shapes)^2 matrix in the
+// unnormalized physical cluster convention (directions required).
+std::vector<double> buildClusterLinearPairWavePotential(int particles,
+                                                        const Basis &basis,
+                                                        const NNTable &table);
+
 } // namespace gausscode
 
 #endif

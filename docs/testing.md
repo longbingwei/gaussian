@@ -593,7 +593,9 @@ CTest targets:
   `basis import --kind spin-local` -> `n-alpha --channel S --term ...
   --nn-table ...` run. R79 adds A=5 P-channel spin-local central parity
   with the SU(4) local P path, nonzero spin split, S/P combined row
-  ordering and finite P-channel solves.
+  ordering and finite P-channel solves. R81 adds A=5 P-channel linear
+  NN-table linearity/symmetry/additivity and a P-channel contact solve
+  plus CLI P-channel `--term`/`--nn-table` smoke.
 - `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
   harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
   covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)

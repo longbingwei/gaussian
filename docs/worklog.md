@@ -1,3 +1,24 @@
+# 2026-12-20: R81 A=5 P-channel NN table (O30 follow-up)
+
+- `ClusterSpin.h` / `ExplicitTensor.cpp`: added
+  `buildClusterLinearPairWavePotential(5, basis, table)` for the L=0
+  1S0/3S1 NN-table blocks between A=5 linear primitives. It reuses the
+  existing projection-cache/linear-side coefficients and converts the
+  normalized linear-convention spectral contraction to the unnormalized
+  cluster convention (false spectral kernel, factor 3/(2pi), no
+  shapeScale). Fixed static helper array sizes in ExplicitTensor.cpp
+  (`invertSpdSmall`, `pairFrameInverseBlocks`, `linearSideCoeffs`) to
+  support d=4.
+- `Solver.cpp`: `clusterSpinProblem` now accepts NN tables on the A=5
+  L=1 path and dispatches to the linear cluster potential.
+- Tests: `TestCluster` verifies A=5 P-channel linear table symmetry,
+  1S0/3S1 additivity, finite contact solve shift, and CLI P-channel
+  `--term` + `--nn-table` run; docs forces/manual/solver/testing
+  updated. Remaining O30 gaps are S-D/3P0/L>0 cluster table channels and
+  the perturbative/SVM driver.
+- Gates: targeted TestCluster passes; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-20: R80 Final audit and docs sync after A=5 P-channel spin-local
 
 - Corrected `docs/forces.md` target-set notes to remove P-channel

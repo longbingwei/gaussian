@@ -619,8 +619,76 @@ int main() {
           rel, *t5.levels[0].relativeEnergyMev,
           1e-7 * std::max(1.0, std::fabs(*t5.levels[0].relativeEnergyMev)));
     }
+    const fs::path csvP = tmp / "outP.csv";
+    const std::string cmdP = std::string("\"") + GAUSSCODE_BINARY +
+                             "\" n-alpha --basis \"" + fx.string() +
+                             "\" --channel P --nn-table \"" + tab.string() +
+                             "\" --term 3,0.4,-2.0 --omega0 20 --csv \"" +
+                             csvP.string() + "\" > /dev/null 2>&1";
+    CHECK(std::system(cmdP.c_str()) == 0);
+    std::ifstream inP(csvP);
+    std::string hP, dP;
+    std::getline(inP, hP);
+    std::getline(inP, dP);
+    CHECK(!dP.empty());
     fs::remove_all(tmp);
     std::printf("  A=5,6 combined spin-local+3NF+NN target smoke OK\n");
+  }
+
+  // 2f. A=5 P-channel linear NN-table potential (O30 phase 5): linearity,
+  //     symmetry and finite solve shift.
+  {
+    Basis b;
+    b.particles = 5;
+    b.dim = 4;
+    b.shapes = 1;
+    b.widths.assign(16, 0.0);
+    for (int a = 0; a < 4; ++a)
+      for (int c = 0; c < 4; ++c)
+        b.widths[(size_t)a * 4 + c] =
+            (a == c) ? 1.0 + 0.13 * a : 0.015 * (a + c + 1);
+    b.directions.assign(4, 0.0);
+    for (int a = 0; a < 4; ++a)
+      b.directions[(size_t)a] = 0.11 * (a + 1);
+    const Basis a4 = smallBasis(4, 1);
+    const RadialGrid cg = glTailGrid(8, 4, 4.0);
+    EftRegulator reg;
+    EftContactCoefficients cc;
+    cc.c2sMevFm5 = 1.0;
+    cc.c2tMevFm5 = -0.5;
+    const NNTable contact = eftContactTable(cg, cc, reg);
+    const auto full = buildClusterLinearPairWavePotential(5, b, contact);
+    CHECK(full.size() == 16);
+    double symErr = 0.0, scale = 0.0;
+    for (int r = 0; r < 4; ++r)
+      for (int c = 0; c < 4; ++c) {
+        CHECK(std::isfinite(full[(size_t)r * 4 + c]));
+        symErr = std::max(symErr, std::fabs(full[(size_t)r * 4 + c] -
+                                            full[(size_t)c * 4 + r]));
+        scale = std::max(scale, std::fabs(full[(size_t)r * 4 + c]));
+      }
+    CHECK(symErr < 1e-12 * std::max(1.0, scale));
+    NNTable only1 = contact, only3 = contact;
+    only1.s3s1.clear();
+    only3.s1s0.clear();
+    const auto v1 = buildClusterLinearPairWavePotential(5, b, only1);
+    const auto v3 = buildClusterLinearPairWavePotential(5, b, only3);
+    double addErr = 0.0;
+    for (size_t z = 0; z < full.size(); ++z)
+      addErr = std::max(addErr, std::fabs(full[z] - v1[z] - v3[z]));
+    CHECK(addErr < 1e-12 * std::max(1.0, scale));
+    const std::vector<double> traps = {20.0};
+    Interaction sp =
+        makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
+    const SolveResult r0 = solveNalpha(traps, sp, b, a4, 1, 1e-8, "P");
+    sp.nn = std::make_shared<NNTable>(contact);
+    const SolveResult r1 = solveNalpha(traps, sp, b, a4, 1, 1e-8, "P");
+    CHECK(r0.levels.size() == 1 && r1.levels.size() == 1);
+    CHECK(std::isfinite(*r0.levels[0].relativeEnergyMev));
+    CHECK(std::isfinite(*r1.levels[0].relativeEnergyMev));
+    CHECK(std::fabs(*r1.levels[0].relativeEnergyMev -
+                    *r0.levels[0].relativeEnergyMev) > 1e-10);
+    std::printf("  A=5 P-channel linear NN table smoke OK\n");
   }
 
   // 3. Partner resolution.

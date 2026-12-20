@@ -57,7 +57,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | static OPE central/tensor | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
 | 4NF as perturbation (W1/W2) | n/a | no (O33) | no (O33) | no (O33) | [link](manual.md#perturbative-runs-and-inventories) |
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
-| nn2b table, spin-local `--nn-table` | yes | yes | yes (S, 1S0/3S1) | yes (L=0, 1S0/3S1) | [link](manual.md#momentum-space-nn-tables) |
+| nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P, 1S0/3S1) | yes (L=0, 1S0/3S1) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
 | perturbation theory (`--inventory`) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
 | explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
@@ -117,8 +117,8 @@ only; `no` = rejected. The last column links to the CLI manual.
 - Dense spin-local cluster solve (`V_c + V_sigma sigma.sigma`, physical
   fm^-2 widths) in both S and P channels (R76/R79); scalar 3NF/4NF terms
   enter both channels, and L=0 1S0/3S1 S-wave NN tables (including
-  S-wave derivative contacts) enter the S channel (R77). No P-channel NN
-  table yet, no separable singlet/triplet projectors, no OPE, no S-D/3P0
+  S-wave derivative contacts) enter both S and P channels (R77/R81). No
+  separable singlet/triplet projectors, no OPE, no S-D/3P0/L>0 table
   channels, no perturbation theory (O30).
 
 ### A=6 (a6)
@@ -150,9 +150,8 @@ tables.
 At A=5,6 the NLO entries are direct dense-H0 terms (not a W1/W2
 perturbative driver): the spin-local `V_c+V_sigma sigma.sigma` force,
 scalar 3NF/4NF `--term` projectors, and L=0 1S0/3S1 NN-table blocks
-(including S-wave derivative contacts) in the S channel / L=0;
-S-D/3P0 contacts, P-channel NN tables and L>0 table channels remain
-open in O30. At A=3,4 the NLO spin-spin split is `FittedShift` of
+(including S-wave derivative contacts) in A=5 S/P channels and A=6 L=0;
+S-D/3P0 contacts and L>0 table channels remain open in O30. At A=3,4 the NLO spin-spin split is `FittedShift` of
 `NNSinglet` and `NNTriplet` (ppi-inspired; set the LO strengths equal for
 SU(4)). The
 two-derivative terms are momentum-space regulated contacts (no
@@ -173,8 +172,8 @@ NLO from nn2b tables.
 | NLO from nn2b tables | yes | yes | 1S0/3S1 S only | 1S0/3S1 S only |
 
 At A=5,6 the Set 2 entries follow the same direct dense-H0 semantics as
-Set 1 (spin-local S/P channels, L=0 table/contact blocks; P-channel NN
-tables and L>0 channels remain open in O30). At A=3,4 this is the
+Set 1 (spin-local S/P channels, L=0 table/contact blocks; S-D/3P0 and
+L>0 channels remain open in O30). At A=3,4 this is the
 `ppi-inspired` prescription as it stands: LO is `NNSinglet` +
 `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact` (1S0, 3S1,
 SD), `OPE` and `FittedShift` terms.

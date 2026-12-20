@@ -19,9 +19,11 @@
 #include <vector>
 
 #include "gausscode/Angular.h"
+#include "gausscode/Cluster.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Geometry.h"
 #include "gausscode/Orbital.h"
+#include "gausscode/Solver.h"
 #include "gausscode/SpinLocal.h"
 #include "gausscode/Symmetry.h"
 
@@ -43,7 +45,7 @@ double invertSpdSmall(const double *B, int d, double *inv) {
     inv[0] = 1.0 / B[0];
     return B[0];
   }
-  double L[9] = {};
+  double L[25] = {};
   for (int i = 0; i < d; ++i)
     for (int j = 0; j <= i; ++j) {
       double s = B[i * d + j];
@@ -61,7 +63,7 @@ double invertSpdSmall(const double *B, int d, double *inv) {
   double det = 1.0;
   for (int i = 0; i < d; ++i)
     det *= L[i * d + i] * L[i * d + i];
-  double Linv[9] = {};
+  double Linv[25] = {};
   for (int i = 0; i < d; ++i) {
     Linv[i * d + i] = 1.0 / L[i * d + i];
     for (int j = 0; j < i; ++j) {
@@ -515,9 +517,9 @@ std::vector<double> l1ShapeNormalization(const Basis &basis, int d, int n) {
 // vector b (length m) and spectator block C (m x m).
 void pairFrameInverseBlocks(const double *B, const double *F, int d,
                             double &aPair, double *bVec, double *C) {
-  double invB[9];
+  double invB[25];
   (void)invertSpdSmall(B, d, invB);
-  double q[9] = {};
+  double q[25] = {};
   for (int a = 0; a < d; ++a)
     for (int b = 0; b < d; ++b) {
       double s = 0.0;
@@ -879,7 +881,7 @@ LinearSideCoeffs linearSideCoeffs(const double *Bside, const double *uSide,
                                   const double *F, int d, const double *bSide,
                                   const double *bOther, const double *Ninv) {
   LinearSideCoeffs out;
-  double invB[9];
+  double invB[25];
   (void)invertSpdSmall(Bside, d, invB);
   double invu[5] = {};
   for (int a = 0; a < d; ++a)
@@ -1191,6 +1193,202 @@ std::vector<double> explicitPairWavePrimitiveLinearLinear(
   }
   for (size_t z = 0; z < out.size(); ++z)
     out[z] = std::real(acc[z]);
+  return out;
+}
+
+// A=5 L=1 cluster counterpart of buildClusterPairWavePotential (O30 phase
+// 5): the same 1S0/3S1 L=0 table blocks between linear global-vector
+// primitives, using the projection cache / linear side coefficients of
+// explicitPairWavePrimitiveLinearLinear but converted to the unnormalized
+// physical cluster convention (no shapeScale, pairSpectralKernel false).
+std::vector<double> buildClusterLinearPairWavePotential(int particles,
+                                                        const Basis &basis,
+                                                        const NNTable &table) {
+  const int A = particles, d = A - 1, n = basis.shapes;
+  if (A != 5)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential supports A=5");
+  if (basis.particles != A || basis.dim != d || n < 1 ||
+      (int)basis.widths.size() != n * d * d ||
+      (int)basis.directions.size() != n * d)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: basis requires widths and "
+        "directions");
+  const int np = table.size();
+  if (np < 1 || (int)table.w.size() != np)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: inconsistent table grid");
+  for (int a = 0; a < np; ++a)
+    if (!std::isfinite(table.p[a]) || !std::isfinite(table.w[a]) ||
+        !(table.p[a] > 0.0) || !(table.w[a] > 0.0))
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: invalid table grid");
+  const std::vector<double> *b1 = table.findBlock(0, 0, 0, 0, 1);
+  const std::vector<double> *b3 = table.findBlock(0, 0, 1, 1, 0);
+  if (!b1 && !b3)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: table needs a 1S0 or 3S1 "
+        "L=0 block");
+  if (b1 && (int)b1->size() != np * np)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: 1S0 block grid mismatch");
+  if (b3 && (int)b3->size() != np * np)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: 3S1 block grid mismatch");
+  struct Active {
+    const std::vector<double> *block;
+    LinearCouplingCoeffs coeff;
+  };
+  std::vector<Active> active;
+  auto addActive = [&](const std::vector<double> *block, int s, int j, int t) {
+    if (!block)
+      return;
+    ExplicitTensorTerm term{};
+    term.block = block;
+    term.lp = 0;
+    term.l = 0;
+    term.s = s;
+    term.j = j;
+    term.t = t;
+    term.strength = 1.0;
+    term.table = &table;
+    Active a;
+    a.block = block;
+    if (s == 0) {
+      a.coeff = generalLinearAngularCoeffs(term, 0, 0, 0);
+    } else {
+      // For an L=0 pair block the diagonal spin transitions share one
+      // angular coefficient and off-diagonal transitions vanish.
+      a.coeff = generalLinearAngularCoeffs(term, 0, 0, 0);
+      for (int mp = 0; mp < 3; ++mp)
+        for (int ms = 0; ms < 3; ++ms) {
+          if (mp == ms)
+            continue;
+          const LinearCouplingCoeffs z =
+              generalLinearAngularCoeffs(term, mp, ms, 0);
+          for (size_t q = 0; q < z.c.size(); ++q)
+            for (size_t L = 0; L < z.c[q].size(); ++L)
+              if (std::abs(z.c[q][L]) > 1e-14)
+                throw std::logic_error(
+                    "buildClusterLinearPairWavePotential: unexpected "
+                    "off-diagonal spin coefficient");
+        }
+    }
+    active.push_back(std::move(a));
+  };
+  addActive(b1, 0, 0, 1);
+  addActive(b3, 1, 1, 0);
+  const auto states = clusterInternalStates(A);
+  const int nint = (int)states.size();
+  const int N = n * nint;
+  const ClusterPairBlocks op1 =
+      clusterPairBlocks(A, ClusterPairOperator::Project1S0);
+  const ClusterPairBlocks op3 =
+      clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+  const int nperm = op1.permutations;
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const int npair = geo.nPairs();
+  const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+  std::vector<double> wd((size_t)np);
+  for (int a = 0; a < np; ++a)
+    wd[(size_t)a] = table.w[a] * table.p[a] * table.p[a];
+  const SpatialWeights swWeights = spatialWeights(A);
+  const double overall = 3.0 / (2.0 * kPi);
+  std::vector<double> out((size_t)N * N, 0.0);
+  for (int i = 0; i < n; ++i) {
+    const double *Bi = &basis.widths[(size_t)i * d * d];
+    const double *ui = &basis.directions[(size_t)i * d];
+    for (int j = 0; j <= i; ++j) {
+      std::vector<double> block((size_t)nint * nint, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const double wq = swWeights.weights[(size_t)q];
+        const int entry = kb.offsets[(size_t)j] + q;
+        const double *Brot = &kb.widths[(size_t)entry * d * d];
+        const double *uq = &kb.directions[(size_t)entry * d];
+        for (int k = 0; k < npair; ++k) {
+          const double *F = &frames[(size_t)k * d * d];
+          const SpectralKernel sk = pairSpectralKernel(Bi, Brot, d, F, false);
+          double aBi = 0.0, aBk = 0.0;
+          double bBra[9] = {}, bKet[9] = {}, CBra[9] = {}, CKet[9] = {};
+          pairFrameInverseBlocks(Bi, F, d, aBi, bBra, CBra);
+          pairFrameInverseBlocks(Brot, F, d, aBk, bKet, CKet);
+          const int m = d - 1;
+          double Ninv[9] = {};
+          if (m > 0) {
+            double NN[9] = {};
+            for (int a = 0; a < m; ++a)
+              for (int b2 = 0; b2 < m; ++b2)
+                NN[a * m + b2] = CBra[a * m + b2] + CKet[a * m + b2];
+            (void)invertSpdSmall(NN, m, Ninv);
+          }
+          const LinearSideCoeffs bra =
+              linearSideCoeffs(Bi, ui, F, d, bBra, bKet, Ninv);
+          const LinearSideCoeffs ket =
+              linearSideCoeffs(Brot, uq, F, d, bKet, bBra, Ninv);
+          const double coeffPP = bra.own * ket.other;
+          const double coeffCross = bra.own * ket.own + bra.other * ket.other;
+          const double coeffQQ = bra.other * ket.own;
+          double contraction = 0.0;
+          for (int a = 0; a < m; ++a)
+            for (int b2 = 0; b2 < m; ++b2)
+              contraction += bra.uz[a] * Ninv[a * m + b2] * ket.uz[b2];
+          double spatial[4] = {};
+          for (size_t ai = 0; ai < active.size(); ++ai) {
+            const LinearCouplingCoeffs &cf = active[ai].coeff;
+            double sum = 0.0;
+            for (int a = 0; a < np; ++a) {
+              const double pa = table.p[a];
+              for (int b2 = 0; b2 < np; ++b2) {
+                const double pb = table.p[b2];
+                const double vb = (*active[ai].block)[(size_t)a * np + b2];
+                if (vb == 0.0)
+                  continue;
+                const double pp2 = pa * pa, pp = pa * pb, p2 = pb * pb;
+                double poly = 0.0;
+                for (int L = 0; L <= cf.lmaxL; ++L) {
+                  const double skv = spectralKernelValue(sk, L, pa, pb);
+                  if (skv == 0.0)
+                    continue;
+                  poly += skv * (coeffPP * pp2 * cf.c[0][(size_t)L].real() +
+                                 coeffCross * pp * cf.c[1][(size_t)L].real() +
+                                 coeffQQ * p2 * cf.c[2][(size_t)L].real() +
+                                 contraction * cf.c[3][(size_t)L].real());
+                }
+                sum += wd[(size_t)a] * wd[(size_t)b2] * vb * poly;
+              }
+            }
+            spatial[ai] = wq * overall * sum;
+          }
+          // b1 active index 0, b3 active index 1 when present.
+          size_t idx = 0;
+          const double v1 = b1 ? spatial[idx++] : 0.0;
+          const double v3 = b3 ? spatial[idx++] : 0.0;
+          for (int a = 0; a < nint; ++a)
+            for (int b2 = 0; b2 < nint; ++b2) {
+              double val = 0.0;
+              if (b1)
+                val += v1 * op1.at(q, k, a, b2);
+              if (b3)
+                val += v3 * op3.at(q, k, a, b2);
+              block[(size_t)a * nint + b2] += val;
+            }
+        }
+      }
+      for (int a = 0; a < nint; ++a)
+        for (int b2 = 0; b2 < nint; ++b2) {
+          const double val = block[(size_t)a * nint + b2];
+          out[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
+          out[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
+        }
+    }
+  }
+  for (int r = 0; r < N; ++r)
+    for (int c = r + 1; c < N; ++c) {
+      const double s = 0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
+      out[(size_t)r * N + c] = s;
+      out[(size_t)c * N + r] = s;
+    }
   return out;
 }
 
