@@ -347,6 +347,44 @@ std::vector<double> buildClusterManyBodyPotential(int particles,
   return out;
 }
 
+std::vector<ExplicitTensorTerm> clusterNNTableTerms(const NNTable &table) {
+  const int np = table.size();
+  if (np < 1 || (int)table.w.size() != np)
+    throw std::invalid_argument("clusterNNTableTerms: inconsistent table grid");
+  std::vector<ExplicitTensorTerm> terms;
+  auto add = [&](const std::vector<double> *block, int lp, int l, int s, int j,
+                 int t) {
+    if (!block || block->empty())
+      return;
+    if ((int)block->size() != np * np)
+      throw std::invalid_argument("clusterNNTableTerms: block grid mismatch");
+    bool nz = false;
+    for (double v : *block)
+      if (v != 0.0) {
+        nz = true;
+        break;
+      }
+    if (nz)
+      terms.push_back({block, lp, l, s, j, t, 1.0, &table});
+  };
+  add(&table.s1s0, 0, 0, 0, 0, 1);
+  add(&table.s3s1, 0, 0, 1, 1, 0);
+  add(&table.p30, 1, 1, 1, 0, 1);
+  add(&table.sd, 0, 2, 1, 1, 0);
+  add(&table.ds, 2, 0, 1, 1, 0);
+  add(&table.d3d1, 2, 2, 1, 1, 0);
+  for (const PWBlock &b : table.pw)
+    add(&b.values, b.lp, b.l, b.s, b.j, b.t);
+  for (size_t l = 0; l < table.scalar.size() && l <= 6; ++l) {
+    const std::vector<double> &block = table.scalar[l];
+    const int L = (int)l;
+    add(&block, L, L, 0, L, (L + 1) % 2);
+    for (int j = std::abs(L - 1); j <= L + 1; ++j)
+      add(&block, L, L, 1, j, L % 2);
+  }
+  return terms;
+}
+
 std::vector<double> buildClusterPairWavePotential(int particles,
                                                   const Basis &basis,
                                                   const NNTable &table) {

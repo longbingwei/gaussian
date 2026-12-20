@@ -1131,6 +1131,230 @@ int main() {
       checkScale(m.central, m2.central);
       checkScale(m.spin, m2.spin);
     }
+    // 2h. L=2 pair-wave kernels (scalar-quadratic and quadratic-quadratic)
+    // and the coupled L=0/L=2 cluster direct solver (R92).
+    {
+      Basis a4;
+      a4.particles = 4;
+      a4.dim = 3;
+      a4.shapes = 1;
+      a4.widths.assign(9, 0.0);
+      a4.directions.assign(3, 0.0);
+      for (int i = 0; i < 3; ++i) {
+        a4.widths[(size_t)i * 3 + i] = 1.0 + 0.1 * i;
+        a4.directions[(size_t)i] = 0.1 * (i + 1);
+      }
+      for (int A : {5, 6}) {
+        // One shape keeps the 25 component kernel calls and the D/SD
+        // solves fast while still exercising every component block.
+        const Basis b = truncateBasis(anis(A), 1);
+        const int nint = A == 5 ? 4 : 6;
+        const int n = b.shapes;
+        const int N2 = nint * n;
+        NNTable t;
+        t.p = {0.4, 0.8};
+        t.w = {0.2, 0.15};
+        t.s1s0 = {0.5, 0.1, 0.1, 0.3};
+        t.s3s1 = {0.3, -0.05, -0.05, 0.2};
+        t.sd = {1.0, 0.2, 0.2, 0.5};
+        t.ds = t.sd; // adjoint-Hermitian SD/DS pair for symmetric blocks
+        t.d3d1 = {0.8, 0.2, 0.2, 0.6};
+        const auto terms = clusterNNTableTerms(t);
+        CHECK(!terms.empty());
+        auto blockMax = [&](const std::vector<double> &M, int ca, int cb) {
+          double mx = 0.0;
+          for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j)
+              mx = std::max(
+                  mx, std::fabs(
+                          M[(size_t)(ca * n + i) * N2 + (size_t)(cb * n + j)]));
+          return mx;
+        };
+        double crossMax = 0.0;
+        std::vector<std::vector<double>> sq(5);
+        for (int c = 0; c < 5; ++c) {
+          sq[(size_t)c] = buildClusterScalarQuadraticPairWavePotential(
+              A, b, b, t, terms, c);
+          const auto &M = sq[(size_t)c];
+          CHECK((int)M.size() == N2 * N2);
+          double mx = 0.0;
+          for (double v : M) {
+            CHECK(std::isfinite(v));
+            mx = std::max(mx, std::fabs(v));
+          }
+          crossMax = std::max(crossMax, mx);
+          if (A == 6) {
+            // Only the S=1,T=0 internal block (components 0..2) couples
+            // L=0 to L=2; the S=0,T=1 block (3..5) stays zero by J
+            // selection.
+            for (int ca = 0; ca < nint; ++ca)
+              for (int cb = 0; cb < nint; ++cb)
+                if (ca >= 3 || cb >= 3)
+                  CHECK(blockMax(M, ca, cb) < 1e-12);
+          }
+        }
+        if (A == 5) {
+          CHECK(crossMax < 1e-12);
+        } else {
+          CHECK(crossMax > 1e-10);
+          CHECK(blockMax(sq[0], 0, 0) > 1e-10);
+          CHECK(blockMax(sq[0], 1, 1) > 1e-10);
+          CHECK(blockMax(sq[0], 0, 1) < 1e-12);
+          CHECK(blockMax(sq[2], 0, 1) > 1e-10);
+          CHECK(blockMax(sq[2], 1, 2) > 1e-10);
+          CHECK(blockMax(sq[2], 0, 0) < 1e-12);
+          CHECK(blockMax(sq[3], 0, 2) > 1e-10);
+          CHECK(blockMax(sq[3], 0, 3) < 1e-12);
+        }
+        NNTable t2 = t;
+        auto scaleBlock = [](std::vector<double> &v) {
+          for (double &x : v)
+            x *= 2.0;
+        };
+        scaleBlock(t2.s1s0);
+        scaleBlock(t2.s3s1);
+        scaleBlock(t2.sd);
+        scaleBlock(t2.ds);
+        scaleBlock(t2.d3d1);
+        // Scalar-quadratic linearity in a table rescaling.
+        const auto sqScaled = buildClusterScalarQuadraticPairWavePotential(
+            A, b, b, t2, clusterNNTableTerms(t2), 0);
+        double sqLin = 0.0, sqScale = 0.0;
+        for (size_t z = 0; z < sqScaled.size(); ++z) {
+          sqLin =
+              std::max(sqLin, std::fabs(sqScaled[z] - 2.0 * sq[(size_t)0][z]));
+          sqScale = std::max(sqScale, std::fabs(sq[(size_t)0][z]));
+        }
+        CHECK(sqLin < 1e-10 * std::max(1.0, sqScale));
+        // Full phased quadratic-quadratic block: Hermitian after the
+        // component phases, nonzero, and linear in a table rescaling.
+        auto qqBlock = [&](const NNTable &tab, int cb, int ck) {
+          const CartesianWeight wb = solidHarmonicWeight(cb);
+          const CartesianWeight wk = solidHarmonicWeight(ck);
+          std::array<std::complex<double>, 9> awb{}, awk{};
+          for (int z = 0; z < 9; ++z) {
+            awb[(size_t)z] = std::complex<double>(wb[(size_t)z], 0.0);
+            awk[(size_t)z] = std::complex<double>(wk[(size_t)z], 0.0);
+          }
+          const auto raw = buildClusterQuadraticQuadraticPairWavePotential(
+              A, b, awb, b, awk, tab, clusterNNTableTerms(tab));
+          std::vector<double> out(raw.size());
+          const std::complex<double> pb = (cb == 2 || cb == 4)
+                                              ? std::complex<double>(0.0, 1.0)
+                                              : std::complex<double>(1.0, 0.0);
+          const std::complex<double> pk = (ck == 2 || ck == 4)
+                                              ? std::complex<double>(0.0, 1.0)
+                                              : std::complex<double>(1.0, 0.0);
+          const std::complex<double> fac = std::conj(pb) * pk;
+          for (size_t z = 0; z < raw.size(); ++z)
+            out[z] = std::real(fac * raw[z]);
+          return out;
+        };
+        std::vector<double> qq((size_t)5 * N2 * 5 * N2, 0.0);
+        double qmax = 0.0, qsym = 0.0;
+        for (int cb = 0; cb < 5; ++cb)
+          for (int ck = 0; ck < 5; ++ck) {
+            const auto M = qqBlock(t, cb, ck);
+            CHECK((int)M.size() == N2 * N2);
+            for (int r = 0; r < N2; ++r)
+              for (int c = 0; c < N2; ++c)
+                qq[(size_t)(cb * N2 + r) * (5 * N2) + (ck * N2 + c)] =
+                    M[(size_t)r * N2 + c];
+          }
+        for (int r = 0; r < 5 * N2; ++r)
+          for (int c = 0; c < 5 * N2; ++c) {
+            qmax = std::max(qmax, std::fabs(qq[(size_t)r * (5 * N2) + c]));
+            qsym = std::max(qsym, std::fabs(qq[(size_t)r * (5 * N2) + c] -
+                                            qq[(size_t)c * (5 * N2) + r]));
+          }
+        CHECK(qmax > 1e-12);
+        CHECK(qsym < 1e-10 * std::max(qmax, 1e-12));
+        const auto M1 = qqBlock(t, 0, 0);
+        const auto M2 = qqBlock(t2, 0, 0);
+        double lin = 0.0, linScale = 0.0;
+        for (size_t z = 0; z < M1.size(); ++z) {
+          lin = std::max(lin, std::fabs(M2[z] - 2.0 * M1[z]));
+          linScale = std::max(linScale, std::fabs(M1[z]));
+        }
+        CHECK(lin < 1e-10 * std::max(1.0, linScale));
+
+        Interaction f = spin;
+        f.nn = std::make_shared<NNTable>(t);
+        const SolveResult rd =
+            solveClusterOrbital(A, {20.0}, f, b, b, a4, 1, 1e-8, "D");
+        std::vector<RetainedState> retained;
+        const SolveResult rsd = solveClusterOrbital(
+            A, {20.0}, f, b, b, a4, 1, 1e-8, "SD", nullptr, &retained);
+        Interaction f0 = spin;
+        const SolveResult rd0 =
+            solveClusterOrbital(A, {20.0}, f0, b, b, a4, 1, 1e-8, "D");
+        CHECK(rd.levels.size() == 1 && rsd.levels.size() == 1);
+        CHECK(std::isfinite(rd.levels[0].energyMev));
+        CHECK(std::isfinite(rsd.levels[0].energyMev));
+        CHECK(rd.levels[0].relativeEnergyMev &&
+              rd.levels[0].matterRadiusFm > 0);
+        CHECK(std::fabs(rd.levels[0].energyMev - rd0.levels[0].energyMev) >
+              1e-10);
+        CHECK(std::fabs(rsd.levels[0].energyMev - rd.levels[0].energyMev) >
+              1e-10);
+        CHECK(retained.size() == 1);
+        CHECK(std::isfinite(retained[0].retainedResidual) &&
+              std::isfinite(retained[0].discardedResidual));
+        CHECK(retained[0].energyMev == rsd.levels[0].energyMev);
+        auto expectThrow = [](const auto &fn) {
+          try {
+            fn();
+          } catch (const std::exception &) {
+            return true;
+          }
+          return false;
+        };
+        Basis badDir = b;
+        const int d = A - 1;
+        for (int k = 0; k < d; ++k)
+          badDir.directions[(size_t)k] = 0.0;
+        CHECK(expectThrow([&] {
+          solveClusterOrbital(A, {20.0}, f, b, badDir, a4, 1, 1e-8, "D");
+        }));
+        CHECK(expectThrow([&] {
+          solveClusterOrbital(A, {20.0}, f, b, b, a4, 1, 1e-8, "S");
+        }));
+        Interaction badForce = spin;
+        badForce.kind = "local";
+        CHECK(expectThrow([&] {
+          solveClusterOrbital(A, {20.0}, badForce, b, b, a4, 1, 1e-8, "D");
+        }));
+        const fs::path tmp =
+            fs::temp_directory_path() /
+            ("gausscode_test_cluster_l2_" +
+             std::to_string((long long)getpid()) + "_" + std::to_string(A));
+        fs::create_directories(tmp);
+        const fs::path fx = tmp / "spinlocal.txt";
+        writeFixtureV4(fx, A == 5 ? "n-alpha" : "a6", A,
+                       A == 5 ? "S" : "0+ [42]", "", spin, b, a4, {20.0}, 1,
+                       1e-8, A == 6 ? 1e-8 : 0.0);
+        for (const std::string &ch : {"D", "SD"}) {
+          const fs::path csv = tmp / (ch + ".csv");
+          const std::string cmd = std::string("\"") + GAUSSCODE_BINARY + "\" " +
+                                  (A == 5 ? "n-alpha" : "a6") + " --basis \"" +
+                                  fx.string() + "\" --channel " + ch +
+                                  " --csv \"" + csv.string() +
+                                  "\" > /dev/null 2>&1";
+          CHECK(std::system(cmd.c_str()) == 0);
+          std::ifstream in(csv);
+          std::string header, data;
+          std::getline(in, header);
+          std::getline(in, data);
+          const auto fields = splitCsvLine(data);
+          CHECK(fields.size() > 2 && fields[1] == ch);
+        }
+        fs::remove_all(tmp);
+        std::printf("  A=%d L2 kernels: cross max %.3e qq max %.3e sym %.1e; "
+                    "D %.6f SD %.6f MeV\n",
+                    A, crossMax, qmax, qsym, rd.levels[0].energyMev,
+                    rsd.levels[0].energyMev);
+      }
+    }
     const ForceTerm t3{3, 0.5, -1.5, 1};
     const ForceTerm t4{4, 0.4, 2.5, 1};
     auto quad = [](const std::vector<double> &M, int n,

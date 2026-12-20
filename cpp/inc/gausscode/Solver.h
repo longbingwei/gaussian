@@ -196,6 +196,25 @@ clusterSpinReferenceStates(int particles, const Basis &basis,
                            double overlapTolerance, double diagonalFloor,
                            const PhysConst &physConst = PhysConst{});
 
+// O30: trapped A=5,6 spin-local cluster L=2 orbital sector.
+// channel = "D" solves the five-component quadratic L=2 sector alone;
+// channel = "SD" solves the coupled L=0 + L=2 space (with S-D table
+// blocks). basis0 is the scalar L=0 basis (used by SD) and basis2 the
+// quadratic basis with directions; NNTable blocks (force.nn/nnTable)
+// enter through the generic scalar<->quadratic and quadratic<->quadratic
+// cluster pair-wave kernels. Positive traps only; alpha-reference
+// subtraction matches solveNalpha/solveA6.
+SolveResult solveClusterOrbital(int particles, const std::vector<double> &traps,
+                                const Interaction &force, const Basis &basis0,
+                                const Basis &basis2, const Basis &alphaBasis,
+                                int levels, double overlapTolerance,
+                                const std::string &channel,
+                                SolveTimings *timings = nullptr,
+                                std::vector<RetainedState> *states = nullptr,
+                                const EigenOptions &eigen = EigenOptions{},
+                                EigensolveInfo *info = nullptr,
+                                const PhysConst &physConst = PhysConst{});
+
 // Trapped A=6 L=0 [42] levels, positive traps only, referenced to the
 // alpha ground from alphaBasis with trap-matched widths h0/K I appended
 // ([eq:six-trap], [eq:relative-level]). Unit primitive norms

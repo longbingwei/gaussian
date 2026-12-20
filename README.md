@@ -57,8 +57,8 @@ inventory, fixture protocol and validation notes.
         --nn-table cpp/tests/fixtures/nn/mmwly_600_lo.txt
 
 Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
-`--channel S|P|both`) and `a6`; `job FILE [key=value ...]` reads a job
-file or stdin. Main options: `--basis FILE` (required for solve commands), `--omega0 MW ...`,
+`--channel S|P|both`, plus dense cluster `D|SD`) and `a6` (also dense
+cluster `D|SD`); `job FILE [key=value ...]` reads a job file or stdin. Main options: `--basis FILE` (required for solve commands), `--omega0 MW ...`,
 `--levels N`, `--overlap-tolerance T`, `--term b,kappa,g[,order]`
 (repeatable many-body Gaussian separable projector terms for the SU(4)
 path), `--eigen dense|lanczos`, `--lanczos-tol T`,

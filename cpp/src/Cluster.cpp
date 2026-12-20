@@ -8,8 +8,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <numeric>
 #include <stdexcept>
+#include <tuple>
 
 #include "gausscode/Angular.h"
 #include "gausscode/Symmetry.h"
@@ -468,6 +472,25 @@ clusterPairTransitionBlocks(int particles, int s, int t, int msPrime, int ms) {
     }
   }
   return out;
+}
+
+std::shared_ptr<const ClusterPairTransitionBlocks>
+clusterPairTransitionBlocksCached(int particles, int s, int t, int msPrime,
+                                  int ms) {
+  static std::mutex mutex;
+  static std::map<std::tuple<int, int, int, int, int>,
+                  std::shared_ptr<const ClusterPairTransitionBlocks>>
+      cache;
+  const auto key = std::make_tuple(particles, s, t, msPrime, ms);
+  std::lock_guard<std::mutex> lock(mutex);
+  auto it = cache.find(key);
+  if (it == cache.end())
+    it = cache
+             .emplace(key, std::make_shared<ClusterPairTransitionBlocks>(
+                               clusterPairTransitionBlocks(particles, s, t,
+                                                           msPrime, ms)))
+             .first;
+  return it->second;
 }
 
 std::vector<Sector> clusterSectorPartners(int particles, int L) {

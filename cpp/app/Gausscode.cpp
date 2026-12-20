@@ -40,7 +40,9 @@ namespace {
 // Help text shared by --help and missing-argument diagnostics.
 void usage(std::ostream &os) {
   os << "usage: gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
-        "                 [--omega0 MW ...] [--levels N] [--channel S|P|both]\n"
+        "                 [--omega0 MW ...] [--levels N]\n"
+        "                 [--channel S|P|both|D|SD] (D/SD: n-alpha/a6 dense\n"
+        "                 cluster L=2 / coupled S-D orbital solve)\n"
         "                 [--overlap-tolerance T] [--sector "
         "L,twoS,twoJ,twoT,parity] [--term b,kappa,g[,order]]...\n"
         "                 explicit sector: A=3,4 spin-local L=0 or L=2; "
@@ -289,8 +291,9 @@ void parseFlags(const std::string &command,
         opt.omega.push_back(parseDouble(args[++i], a));
       if (opt.omega.empty())
         throw std::runtime_error("--omega0 needs at least one value");
-    } else if (a == "--channel" && command == "n-alpha") {
-      // Channel selection exists only for the five-body n-alpha solver.
+    } else if (a == "--channel" && (command == "n-alpha" || command == "a6")) {
+      // Channel selection exists for n-alpha (S/P/both plus D/SD cluster
+      // orbital channels) and a6 (D/SD cluster orbital channels).
       opt.channelArg = value();
     } else if (a == "--term") {
       opt.cliTerms.push_back(parseTerm(value(), a));
@@ -390,13 +393,13 @@ std::string parseJob(const JobFile &job, Options &opt) {
     opt.levels = job.getInt("levels", 0);
     opt.hasLevels = true;
   }
-  // Channel is accepted only for n-alpha and warns elsewhere.
+  // Channel is used by n-alpha/a6 and warns elsewhere.
   if (job.has("channel")) {
-    if (system == "n-alpha")
+    if (system == "n-alpha" || system == "a6")
       opt.channelArg = job.get("channel", "");
     else
       std::cerr << "gausscode: warning: job key 'channel' is only used for "
-                   "n-alpha\n";
+                   "n-alpha and a6\n";
   }
   if (job.has("overlap_tolerance")) {
     opt.overlapTolerance = job.getDouble("overlap_tolerance", 0.0);
@@ -2010,6 +2013,10 @@ int main(int argc, char **argv) {
                 "channel conflicts with the sector orbital angular "
                 "momentum");
         }
+        if (command == "a6" && opt.channelArg)
+          throw std::runtime_error(
+              "a6 --channel D|SD conflicts with a fixture/--sector cluster "
+              "label");
       } else {
         if (nn || !solveForce.terms.empty())
           throw std::runtime_error(
@@ -2153,6 +2160,10 @@ int main(int argc, char **argv) {
             throw std::invalid_argument(
                 "A=5 cluster perturbative runs use --channel S or P");
           ptOrbitalL = ch == "P" ? 1 : 0;
+        } else if (opt.channelArg) {
+          throw std::invalid_argument(
+              "A=6 cluster perturbative runs are L=0 only; --channel D|SD is "
+              "the dense cluster orbital solve without --inventory");
         }
         if (perturbativeStageB)
           throw std::invalid_argument(
@@ -2421,14 +2432,32 @@ int main(int argc, char **argv) {
     } else if (sector) {
       result = solveExplicitSector(fx.particles, *solveBasis, solveForce, traps,
                                    lev, cut, *sector, &timings, opt.physConst);
-    } else if (command == "n-alpha") {
-      const std::string channel = opt.channelArg ? *opt.channelArg : fx.channel;
-      result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
-                           channel, &timings, nullptr, opt.eigen, infoPtr,
-                           opt.physConst);
-    } else if (command == "a6") {
-      result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
-                       &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
+    } else if (command == "n-alpha" || command == "a6") {
+      const std::string channel =
+          opt.channelArg ? *opt.channelArg : (command == "n-alpha" ? "S" : "");
+      if (command == "a6" && opt.channelArg && channel != "D" &&
+          channel != "SD")
+        throw std::runtime_error("a6 --channel expects D or SD");
+      if (channel == "D" || channel == "SD") {
+        if (solveForce.kind != "spin-local")
+          throw std::runtime_error(
+              "cluster D/SD channels require a spin-local fixture");
+        if (sector)
+          throw std::runtime_error(
+              "--channel D|SD cannot be combined with --sector");
+        const Basis &l2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
+        result = solveClusterOrbital(
+            fx.particles, traps, solveForce, fx.basis, l2, fx.alphaBasis, lev,
+            cut, channel, &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
+      } else if (command == "n-alpha") {
+        const std::string ch = opt.channelArg ? *opt.channelArg : fx.channel;
+        result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev,
+                             cut, ch, &timings, nullptr, opt.eigen, infoPtr,
+                             opt.physConst);
+      } else {
+        result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
+                         &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
+      }
     } else {
       result = solveNucleus(fx.particles, traps, solveForce, fx.basis, lev, cut,
                             fx.channel, fx.diagonalFloor, nullptr, &timings,

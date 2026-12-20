@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_CLUSTER_H
 #define GAUSSCODE_CLUSTER_H
 
+#include <memory>
 #include <vector>
 
 #include "Sector.h"
@@ -87,6 +88,12 @@ struct ClusterPairTransitionBlocks {
 };
 ClusterPairTransitionBlocks
 clusterPairTransitionBlocks(int particles, int s, int t, int msPrime, int ms);
+// Process-local cached read-only transition blocks for the repeated
+// quadratic cluster pair-wave kernels (O30 R92); the returned shared
+// pointer stays valid for the process lifetime.
+std::shared_ptr<const ClusterPairTransitionBlocks>
+clusterPairTransitionBlocksCached(int particles, int s, int t, int msPrime,
+                                  int ms);
 
 // Allowed (S,T,J) partners of the SU(4) cluster sectors (plan P4b table):
 // A=5 [41]: (S,T) = (1/2,1/2) with J = |L-1/2|..L+1/2 for L=0,1;

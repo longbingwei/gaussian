@@ -325,6 +325,211 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
                           keepPrimitive, tm);
 }
 
+// O30: coupled A=5,6 cluster L=0/L=2 or L=2-only primitive problem.
+// The H0 primitive matrix contains scalar/spin-local block-diagonal
+// matrices, scalar many-body terms (L=0 block), S-wave L=0 tables and
+// generic scalar<->quadratic / quadratic<->quadratic table pair-wave
+// blocks in the phased real L=2 basis. It is returned with the H0_no_trap
+// in the kinetic slot and zero potential so projectProblem adds the trap
+// through the retained rho matrix.
+Problem clusterOrbitalProblem(int particles, const Basis &basis0,
+                              const Basis &basis2, const Interaction &force,
+                              bool includeL0, double overlapTolerance,
+                              bool keepPrimitive, SolveTimings &tm,
+                              const PhysConst &physConst) {
+  const auto t0 = Clock::now();
+  const int A = particles, d = A - 1;
+  if (A != 5 && A != 6)
+    throw std::invalid_argument("clusterOrbitalProblem supports A=5,6");
+  if (force.kind != "spin-local")
+    throw std::invalid_argument("clusterOrbitalProblem requires spin-local");
+  const auto checkBasis = [&](const Basis &b, bool needDir) {
+    if (b.particles != A || b.dim != d || b.shapes < 1 ||
+        (int)b.widths.size() != b.shapes * d * d)
+      throw std::invalid_argument(
+          "clusterOrbitalProblem: basis dimensions do not match");
+    if (needDir) {
+      if ((int)b.directions.size() != b.shapes * d)
+        throw std::invalid_argument(
+            "clusterOrbitalProblem: quadratic L=2 basis needs directions");
+      for (int s = 0; s < b.shapes; ++s) {
+        double n2 = 0.0;
+        for (int k = 0; k < d; ++k) {
+          const double v = b.directions[(size_t)s * d + k];
+          if (!std::isfinite(v))
+            throw std::invalid_argument(
+                "clusterOrbitalProblem: non-finite L=2 direction");
+          n2 += v * v;
+        }
+        if (!(n2 > 0.0))
+          throw std::invalid_argument(
+              "clusterOrbitalProblem: L=2 directions must be nonzero");
+      }
+    }
+  };
+  checkBasis(basis2, true);
+  if (includeL0)
+    checkBasis(basis0, false);
+  const ClusterSpinMatrices m0 =
+      includeL0
+          ? buildClusterSpinMatrices(A, basis0, force.rangeFm, physConst, 0)
+          : ClusterSpinMatrices{};
+  const ClusterSpinMatrices m2 =
+      buildClusterSpinMatrices(A, basis2, force.rangeFm, physConst, 2);
+  const int nint = m2.components;
+  const int n0 = includeL0 ? basis0.shapes : 0;
+  const int n2 = basis2.shapes;
+  const int N0 = nint * n0, N2 = nint * n2;
+  const int offL2 = includeL0 ? N0 : 0;
+  const int Ntot = offL2 + 5 * N2;
+  std::vector<double> overlap((size_t)Ntot * Ntot, 0.0);
+  std::vector<double> h0((size_t)Ntot * Ntot, 0.0);
+  std::vector<double> rho((size_t)Ntot * Ntot, 0.0);
+  auto addBlock = [&](std::vector<double> &dst, int rowOff, int colOff,
+                      int blockN, const std::vector<double> &local) {
+    if ((int)local.size() != blockN * blockN)
+      throw std::logic_error("clusterOrbitalProblem: block size mismatch");
+    for (int r = 0; r < blockN; ++r)
+      for (int c = 0; c < blockN; ++c)
+        dst[(size_t)(rowOff + r) * Ntot + (size_t)(colOff + c)] +=
+            local[(size_t)r * blockN + c];
+  };
+  std::shared_ptr<const NNTable> nn = force.nn;
+  if (!nn && !force.nnTable.empty())
+    nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
+  std::vector<ExplicitTensorTerm> tableTerms;
+  if (nn)
+    tableTerms = clusterNNTableTerms(*nn);
+
+  if (includeL0) {
+    addBlock(overlap, 0, 0, N0, m0.overlap);
+    addBlock(rho, 0, 0, N0, m0.rho);
+    std::vector<double> h0loc((size_t)N0 * N0, 0.0);
+    for (size_t z = 0; z < h0loc.size(); ++z)
+      h0loc[z] = m0.kinetic[z] + force.strengthMev * m0.central[z] +
+                 force.spinMev * m0.spin[z];
+    if (!force.terms.empty()) {
+      const std::vector<double> mb =
+          buildClusterManyBodyPotential(A, basis0, force, 0);
+      for (size_t z = 0; z < h0loc.size(); ++z)
+        h0loc[z] += mb[z];
+    }
+    if (nn && (nn->findBlock(0, 0, 0, 0, 1) || nn->findBlock(0, 0, 1, 1, 0))) {
+      const std::vector<double> pv =
+          buildClusterPairWavePotential(A, basis0, *nn);
+      for (size_t z = 0; z < h0loc.size(); ++z)
+        h0loc[z] += pv[z];
+    }
+    addBlock(h0, 0, 0, N0, h0loc);
+  }
+  // Diagonal L=2 spatial part repeated for the five solid-harmonic
+  // components (same overlap/kinetic/rho/central/spin blocks).
+  std::vector<double> h2loc((size_t)N2 * N2, 0.0);
+  for (size_t z = 0; z < h2loc.size(); ++z)
+    h2loc[z] = m2.kinetic[z] + force.strengthMev * m2.central[z] +
+               force.spinMev * m2.spin[z];
+  for (int c = 0; c < 5; ++c) {
+    const int off = offL2 + c * N2;
+    addBlock(overlap, off, off, N2, m2.overlap);
+    addBlock(rho, off, off, N2, m2.rho);
+    addBlock(h0, off, off, N2, h2loc);
+  }
+  if (nn && !tableTerms.empty()) {
+    // L=0 <-> L=2 scalar-quadratic pair-wave blocks (SD/DS/generic).
+    if (includeL0) {
+      for (int c = 0; c < 5; ++c) {
+        const std::vector<double> M =
+            buildClusterScalarQuadraticPairWavePotential(A, basis0, basis2, *nn,
+                                                         tableTerms, c);
+        const int off = offL2 + c * N2;
+        for (int r = 0; r < N0; ++r)
+          for (int col = 0; col < N2; ++col) {
+            const double v = M[(size_t)r * N2 + col];
+            if (v == 0.0)
+              continue;
+            h0[(size_t)r * Ntot + (size_t)(off + col)] += v;
+            h0[(size_t)(off + col) * Ntot + (size_t)r] += v;
+          }
+      }
+    }
+    // L=2 <-> L=2 quadratic-quadratic blocks in the phased real basis.
+    for (int cb = 0; cb < 5; ++cb)
+      for (int ck = 0; ck < 5; ++ck) {
+        const CartesianWeight wb = solidHarmonicWeight(cb);
+        const CartesianWeight wk = solidHarmonicWeight(ck);
+        std::array<std::complex<double>, 9> awb{}, awk{};
+        for (int z = 0; z < 9; ++z) {
+          awb[(size_t)z] = std::complex<double>(wb[(size_t)z], 0.0);
+          awk[(size_t)z] = std::complex<double>(wk[(size_t)z], 0.0);
+        }
+        const std::vector<std::complex<double>> Mraw =
+            buildClusterQuadraticQuadraticPairWavePotential(
+                A, basis2, awb, basis2, awk, *nn, tableTerms);
+        const std::complex<double> pb = (cb == 2 || cb == 4)
+                                            ? std::complex<double>(0.0, 1.0)
+                                            : std::complex<double>(1.0, 0.0);
+        const std::complex<double> pk = (ck == 2 || ck == 4)
+                                            ? std::complex<double>(0.0, 1.0)
+                                            : std::complex<double>(1.0, 0.0);
+        const std::complex<double> fac = std::conj(pb) * pk;
+        const int offB = offL2 + cb * N2;
+        const int offK = offL2 + ck * N2;
+        for (int r = 0; r < N2; ++r)
+          for (int col = 0; col < N2; ++col) {
+            const double v = std::real(fac * Mraw[(size_t)r * N2 + col]);
+            if (v != 0.0)
+              h0[(size_t)(offB + r) * Ntot + (size_t)(offK + col)] += v;
+          }
+      }
+  }
+  // Symmetrize the assembled H0 (the table kernels are Hermitian; this
+  // removes only roundoff asymmetry between mirrored blocks).
+  for (int r = 0; r < Ntot; ++r)
+    for (int c = r + 1; c < Ntot; ++c) {
+      const double v =
+          0.5 * (h0[(size_t)r * Ntot + c] + h0[(size_t)c * Ntot + r]);
+      h0[(size_t)r * Ntot + c] = v;
+      h0[(size_t)c * Ntot + r] = v;
+    }
+  std::vector<double> scale;
+  if (A == 6) {
+    scale.assign((size_t)Ntot, 1.0);
+    std::vector<double> F0((size_t)n0), F2((size_t)n2);
+    for (int j = 0; j < n0; ++j)
+      F0[(size_t)j] =
+          primitiveNormalization(&basis0.widths[(size_t)j * d * d], d);
+    for (int j = 0; j < n2; ++j)
+      F2[(size_t)j] =
+          primitiveNormalization(&basis2.widths[(size_t)j * d * d], d);
+    if (includeL0)
+      for (int a = 0; a < nint; ++a)
+        for (int j = 0; j < n0; ++j)
+          scale[(size_t)(a * n0 + j)] = F0[(size_t)j];
+    for (int c = 0; c < 5; ++c)
+      for (int a = 0; a < nint; ++a)
+        for (int j = 0; j < n2; ++j)
+          scale[(size_t)(offL2 + c * N2 + a * n2 + j)] = F2[(size_t)j];
+  }
+  const CanonicalResult can =
+      canonicalize(overlap, {h0, rho}, overlapTolerance, A == 6 ? 1e-8 : 0.0,
+                   A == 6 ? &scale : nullptr);
+  Problem p;
+  p.particles = A;
+  p.ell = 2;
+  p.map = can.map;
+  p.kinetic = can.operators[0];
+  p.potential.assign((size_t)p.map.rank * p.map.rank, 0.0);
+  p.rho = can.operators[1];
+  if (keepPrimitive) {
+    p.primitive.norm = overlap;
+    p.primitive.kinetic = h0;
+    p.primitive.potential.assign((size_t)Ntot * Ntot, 0.0);
+    p.primitive.rho = rho;
+  }
+  tm.assemblyMs += elapsedMs(t0, Clock::now());
+  return p;
+}
+
 // Column-major retained Hamiltonian T + V + cTrap*rho (rank x rank).
 // cTrap = h0^2/(2K) multiplies rho^2 (CG_FewBody [eq:H]); the dense and
 // Lanczos paths share the same operator entries.
@@ -855,7 +1060,9 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
     grounds.reserve(traps.size());
     for (double h0 : traps) {
       ExplicitSectorStates st;
-      if (nn) {
+      const bool hasL0Block =
+          nn && (nn->findBlock(0, 0, 0, 0, 1) || nn->findBlock(0, 0, 1, 1, 0));
+      if (hasL0Block) {
         TablePotentialSet tables;
         tables.pieces = TablePieces::Incremental;
         tables.table[0] = nn;
@@ -1250,6 +1457,45 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
     if (states)
       states->push_back(stateRows[k]);
   }
+  return result;
+}
+
+SolveResult solveClusterOrbital(int particles, const std::vector<double> &traps,
+                                const Interaction &force, const Basis &basis0,
+                                const Basis &basis2, const Basis &alphaBasis,
+                                int levels, double overlapTolerance,
+                                const std::string &channel,
+                                SolveTimings *timings,
+                                std::vector<RetainedState> *states,
+                                const EigenOptions &eigen, EigensolveInfo *info,
+                                const PhysConst &physConst) {
+  if (particles != 5 && particles != 6)
+    throw std::invalid_argument("solveClusterOrbital supports A=5,6");
+  validateTraps(traps, levels, overlapTolerance);
+  requirePositiveTraps(traps,
+                       "the cluster orbital spectrum requires positive traps");
+  if (force.kind != "spin-local")
+    throw std::invalid_argument(
+        "solveClusterOrbital requires the spin-local force");
+  if (channel != "D" && channel != "SD")
+    throw std::invalid_argument("solveClusterOrbital channel must be D or SD");
+  SolveTimings local;
+  SolveTimings &tm = timings ? *timings : local;
+  const std::vector<double> grounds =
+      alphaGrounds(traps, force, alphaBasis, overlapTolerance, particles == 6,
+                   tm, physConst);
+  const bool includeL0 = channel == "SD";
+  const Problem p =
+      clusterOrbitalProblem(particles, basis0, basis2, force, includeL0,
+                            overlapTolerance, states != nullptr, tm, physConst);
+  if (levels > p.map.rank)
+    throw std::invalid_argument(std::to_string(levels) +
+                                " levels requested but the retained rank is " +
+                                std::to_string(p.map.rank));
+  SolveResult result;
+  result.rank = p.map.rank;
+  projectProblem(p, systemName(particles), channel, basis2, traps, levels,
+                 &grounds, result, states, eigen, info, tm, physConst);
   return result;
 }
 

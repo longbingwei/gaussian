@@ -615,7 +615,14 @@ CTest targets:
   nonzero p30 solve shift, plus a cluster perturbative `pairWaveTerms`
   3P0 W1 source check. R91 adds A=5,6 ell=2 quadratic cluster matrix
   checks: finite/symmetric blocks, SPD overlap, and 16x scaling under
-  direction doubling. R77 adds
+  direction doubling. R92 adds the A=5,6 scalar-quadratic and quadratic-
+  quadratic cluster pair-wave kernels and dense D/SD orbital solve:
+  `clusterNNTableTerms` collection, A=5 scalar-quadratic selection zero
+  and A=6 S=1,T=0/S=0,T=1 block selection, component-phase Hermiticity,
+  kernel linearity, cached pair-transition block sharing (process-local
+  `clusterPairTransitionBlocksCached`), D/SD solve shifts,
+  zero-direction/channel/force rejections, and CLI
+  `n-alpha|a6 --channel D|SD` CSV rows. R77 adds
   cluster NN-table linearity/additivity/symmetry checks, A=6
   derivative-contact table solve and scalar many-body-term parity with
   the SU(4) local path including the alpha reference. R78 adds the
@@ -878,7 +885,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~108 s (fixture export 11 s, replay 5 s, CLI 25 s, basisgen ~0.7 s, production ~1 s, response-svm ~0.7 s, svm ~1.4 s, job 0.6 s, fdv2 0.05 s, explicit-momentum ~21 s, explicit-tensor ~1.6 s, perturbation ~2.6 s, perturbative-levels ~27 s, operator-inventory ~1.2 s, ppi-h0 ~1.5 s, taylor ~0.5 s, cluster ~5 s, eft-operators ~6 s, dwave ~0.3 s, momentum ~2 s, producer ~1.6 s, iterative 5.1 s, projector 1.1 s) |
+| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~144 s (fixture export 11 s, replay 5 s, CLI 25 s, basisgen ~0.7 s, production ~1 s, response-svm ~0.7 s, svm ~1.4 s, job 0.6 s, fdv2 0.05 s, explicit-momentum ~21 s, explicit-tensor ~1.6 s, perturbation ~2.6 s, perturbative-levels ~27 s, operator-inventory ~1.2 s, ppi-h0 ~1.5 s, taylor ~0.5 s, cluster ~25 s, eft-operators ~6 s, dwave ~0.3 s, momentum ~2 s, producer ~1.6 s, iterative 5.1 s, projector 1.1 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~3.0 min (export heavy 79 s, replay heavy 39 s, CLI heavy 47 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

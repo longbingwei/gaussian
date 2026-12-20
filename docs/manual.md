@@ -20,12 +20,14 @@ Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--term b,kappa,g[,order]` (repeatable), `--eigen dense|lanczos`,
 `--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
 `--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
-`--channel S|P|both` exists for `n-alpha` only (`--channel S|P` in
-`svm`); `--sector` selects explicit spin-local sectors for A=3,4 or
-SU(4) cluster partners for A=5,6; `--inventory` is supported for
-triton/alpha explicit sectors and (R87) n-alpha/a6 spin-local cluster
-perturbation in one selected internal component (see the perturbative
-section).
+`--channel S|P|both` exists for `n-alpha` (`--channel S|P` in `svm`);
+`n-alpha` and `a6` also accept the dense cluster orbital channels
+`--channel D|SD` (R92): `D` is the five-component quadratic L=2 sector,
+`SD` the coupled L=0/L=2 space with S-D table blocks. `--sector` selects
+explicit spin-local sectors for A=3,4 or SU(4) cluster partners for
+A=5,6; `--inventory` is supported for triton/alpha explicit sectors and
+(R87) n-alpha/a6 spin-local cluster perturbation in one selected
+internal component (see the perturbative section).
 The deuteron (A=2) uses the SU(4) separable/local 2NF, optional trap,
 `--nn-table` 3S1 S-S block and basis/SVM paths; it has no spin-local or
 perturbative driver. The solve command has no `--force/--range/--strength`
@@ -107,24 +109,37 @@ exp(-r_ij^2/R^2)`:
   present; legacy fixtures use the primary `directions` block for L=1, 2
   (nonzero rows required). Dense diagonalization only; `--nn-table` and
   `--term` are rejected on this path.
-- A=5,6 dense cluster solve (R76/R77/R79): `solveNalpha`/`solveA6`
+- A=5,6 dense cluster solve (R76/R77/R79/R92): `solveNalpha`/`solveA6`
   accept a `spin-local` force on physical fm^-2 widths (`basis import
   ... --kind spin-local --widths FILE --alpha-widths FILE --traps ...`),
   scalar `--term` many-body projectors, and `--nn-table` L=0 1S0/3S1
   blocks (including `eftContactTable` S-wave derivative contacts); A=5
   supports channels `S` and `P` (L=0 table blocks in both), A=6 is L=0.
+  The dense quadratic L=2 orbital channels are selected with
+  `solveClusterOrbital` or CLI `--channel D|SD` for either A=5 or A=6:
+  `D` assembles the five solid-harmonic L=2 components from
+  `buildClusterSpinMatrices(..., ell=2)` and quadratic table blocks;
+  `SD` adds the L=0 spin-local/table block and the scalar-quadratic
+  S-D coupling. The quadratic basis requires nonzero directions (a
+  schema-v5 `l2Basis` when present, else the primary basis directions).
   A=5,6 spin-local reference SVM (`svm n-alpha` channel `S|P`, `svm a6`)
   uses physical widths and accepts scalar terms and L=0 1S0/3S1 tables
   (`--nn-table`); trial candidate shapes are anisotropic pair-deformed
   physical widths. A=5 P also consumes 3P0/SD/DS/D3D1/pw/scalar table
-  blocks via the linear cluster kernel (R88). Optional single-component
-  perturbation is available (see below); OPE and coupled S-D/total-L=2
-  cluster channels remain unsupported (O30).
+  blocks via the linear cluster kernel (R88); the A=5/A=6 D/SD channels
+  consume all named/pw/scalar blocks through the scalar-quadratic and
+  quadratic-quadratic cluster kernels (R92, including analytic OPE table
+  blocks). Scalar many-body terms enter only the L=0 block (and are not
+  added to the L=2 diagonal). Optional single-component perturbation is
+  available (see below); coupled L=2/Stage B cluster perturbation, the
+  PPI-inspired cluster inventory and L=2 reference SVM remain
+  unsupported (O30).
   For A=5,6 the target NLO terms are entered directly into this dense H0
-  (spin-local central+spin-spin, scalar `--term` projectors, L=0
-  1S0/3S1 tables/contacts). An optional single-component perturbative
-  W1/W2 driver is also available (R87, see the perturbative section) for
-  scalar and L=0 pair sources; target Set 1/2 still use direct H0.
+  (spin-local central+spin-spin, scalar `--term` projectors, NN-table
+  blocks/contacts in the selected S/P/D/SD channel). An optional
+  single-component perturbative W1/W2 driver is also available (R87, see
+  the perturbative section) for scalar and L=0 pair sources; target
+  Set 1/2 still use direct H0.
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
   units; `--family trial|compact`, `--shapes`, `--seed`). For A=5,6 use
   `basis import --kind spin-local` with physical fm^-2 widths and
@@ -160,7 +175,10 @@ exp(-r_ij^2/R^2)`:
   pieces via `pairWaveTerms`, while A=5 S/A=6 L0 accept L0 1S0/3S1
   only); `ppi-inspired` separable H0, Stage B (`--iterate-tensor`),
   `--response-candidates` and tensorTerms/L=2 coupled channels are
-  rejected (O30). Direct API `PerturbativeSectorSpec` also accepts
+  rejected (O30). `--channel D|SD` selects the nonperturbative dense
+  cluster orbital solve and is not an inventory channel; A=6
+  perturbative runs are L=0 only. Direct API `PerturbativeSectorSpec`
+  also accepts
   `w1`/`w2` groups with `manyBodyTerms` (3NF/4NF), L=0 1S0/3S1
   `pairTerms` and, for A=5 `orbitalL=1`, higher partial-wave
   `pairWaveTerms` (3P0/SD/DS/D3D1/pw/scalar via
@@ -258,9 +276,12 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   and A=5 S spin-local cluster solves: 1S0 and 3S1 L=0 blocks only
   (other angular channels ignored). A=5 P spin-local cluster solves
   consume 1S0/3S1 plus 3P0, SD/DS/D3D1, generic `pw:` and `scalar:<l>`
-  blocks through the linear cluster pair kernel (R88). Explicit-sector solves
-  reject `--nn-table` (table-driven inventory supplies their pair
-  blocks). Cannot be combined with `--inventory` or `--iterate-tensor`
+  blocks through the linear cluster pair kernel (R88). The A=5/A=6
+  dense D/SD cluster orbital solves consume the generic named/pw/scalar
+  blocks through the scalar-quadratic and quadratic-quadratic cluster
+  kernels (R92); their SD L=0 block additionally uses 1S0/3S1. Explicit-
+  sector solves reject `--nn-table` (table-driven inventory supplies
+  their pair blocks). Cannot be combined with `--inventory` or `--iterate-tensor`
   (the spin-local A=5,6 direct path accepts the flag and the A=5,6
   spin-local SVM accepts L=0 1S0/3S1 blocks; the optional A=5,6
   perturbative driver takes its tables from `--inventory`). Non-zero

@@ -863,6 +863,29 @@ ordering data model (O33):
   becomes a W1/W2 pair group on the shift's attached unit separable table;
   perturbative Model4NF and 3NF/4NF shifts become many-body groups (R85);
   3P0 remains rejected).
+- O30/C A=5,6 cluster L=2 pair-wave kernels and D/SD orbital solve (R92):
+  `buildClusterScalarQuadraticPairWavePotential` (scalar L=0 <-> quadratic
+  L=2, explicit L=2 component 0..4 in the phased real basis) and
+  `buildClusterQuadraticQuadraticPairWavePotential` (quadratic <-> quadratic
+  for arbitrary complex Cartesian weights, raw complex output) evaluate
+  generic NN table terms `(lp,l,s,j,t)` over the explicit cluster pair
+  transition blocks in the unnormalized physical cluster convention (no
+  shapeScale or permutation weight; `clusterNNTableTerms` collects the
+  named/pw/scalar table blocks); `clusterPairTransitionBlocksCached`
+  shares the read-only transition blocks across the 25 component kernel
+  calls of one solve. `clusterOrbitalProblem` assembles the
+  dense coupled H0: L=0 spin-local/table block (when requested), five
+  solid-harmonic L=2 diagonal spin-local blocks, and scalar-quadratic plus
+  quadratic-quadratic table blocks mapped to the phased real L=2 basis; A=6
+  applies the primitive scale F and 1e-8 floor, and the trap enters through
+  the retained rho operator. `solveClusterOrbital` exposes channels `D`
+  (L=2 only) and `SD` (coupled L=0/L=2) for A=5,6 with the alpha reference
+  subtraction; `alphaGrounds` passes the NN table only when an S-wave
+  1S0/3S1 block is present. CLI `--channel D|SD` (and the a6 job key
+  `channel`) dispatch this path. Tests cover the A=5 scalar-quadratic
+  selection zero and A=6 S=1,T=0/S=0,T=1 block selection, scalar-quadratic
+  and quadratic-quadratic linearity, phased quadratic Hermiticity, D/SD
+  solve shifts, basis/channel/force validation and CLI D/SD rows.
 - O30/C A=5,6 quadratic L=2 cluster primitive foundation (R91):
   `buildClusterSpinMatrices(..., ell=2)` builds the unnormalized
   quadratic-global-vector cluster matrices (Y_20 solid harmonic,
@@ -885,8 +908,9 @@ ordering data model (O33):
   3P0, SD/DS/D3D1), generic `pw:` blocks and `scalar:<l>` decompositions;
   `clusterSpinProblem` uses it on the A=5 L=1 path, and the cluster
   perturbative driver accepts `pairWaveTerms` there (rejecting them for
-  A=5 S/A=6 L0). Coupled S-D/total-L=2 and A=6 L>0 channels still require
-  the unimplemented A=5,6 quadratic L=2 cluster primitive sector (O30).
+  A=5 S/A=6 L0). The dense quadratic L=2 and coupled L=0/L=2 orbital
+  solves landed in R92; cluster perturbative L=2/Stage B and L=2
+  reference SVM remain open (O30).
 - O30/C A=5,6 cluster perturbation (R87): `buildPerturbativeSystem`
   dispatches `particles=5,6` to `buildClusterSpinPerturbativeSystem`.
   The H0 primitive matrices use `buildClusterSpinMatrices` plus scalar
@@ -1785,7 +1809,7 @@ ordering data model (O33):
 | `inc/gausscode/EftOperators.h`, `src/EftOperators.cpp` | P5-1 pair-level EFT operators: derivative contacts, static OPE partial waves, leg regulator |
 | `inc/gausscode/ExplicitMomentum.h`, `src/ExplicitMomentum.cpp` | P5-2 explicit-sector L=0 momentum pair operators: pair spin-isospin projectors, normalized spectral kernel, Blocks adapter |
 | `inc/gausscode/Orbital.h`, `src/Orbital.cpp` | L=2 quadratic global-vector Wick moments: overlap/kinetic/rho/pair and transition kernels |
-| `inc/gausscode/Cluster.h`, `src/Cluster.cpp`, `src/ClusterSpin.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster pair spin-isospin blocks, spin-local cluster matrices, sector partners |
+| `inc/gausscode/Cluster.h`, `src/Cluster.cpp`, `src/ClusterSpin.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster pair spin-isospin blocks, spin-local/quadratic cluster matrices, sector partners |
 | `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, retained sector states, spin-isospin blocks, rectangular L=0<->L=2 transition |
 | `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
@@ -1829,7 +1853,8 @@ its two callers are `gausscode::runKernel` and the legacy Python
    levels, residuals, primitive coefficients `c = C z`, radii and timings.
 5. **System wrappers and output.** `solveNucleus` (A=2..4), `solveNalpha`
    (with trapped alpha reference and S/P channels), `solveA6` ([42]
-   sector) fill `LevelRow`s; `writeLevels` writes the CSV and the run
+   sector) and `solveClusterOrbital` (A=5,6 dense D/SD orbital cluster
+   channels) fill `LevelRow`s; `writeLevels` writes the CSV and the run
    record carries basis/force hashes, traps, constants, solver settings,
    NN provenance and status. With `--inventory` (job key `inventory`) the
    triton/alpha path reads the operator inventory, builds
@@ -1952,8 +1977,12 @@ protocol and test-by-test coverage are in `testing.md`.
   table blocks (linear projection cache converted to the unnormalized
   cluster convention, `invertSpdSmall`/frame helpers widened to d=4);
   R88 adds the generic linear cluster pair-wave kernel for 3P0/SD/DS/
-  D3D1/pw/scalar table blocks in A=5 P; coupled S-D/total-L=2 channels
-  and A=6 L>0 remain open (quadratic L=2 cluster sector).
+  D3D1/pw/scalar table blocks in A=5 P; R92 adds the quadratic L=2
+  cluster kernels (`buildClusterScalarQuadraticPairWavePotential`,
+  `buildClusterQuadraticQuadraticPairWavePotential`) and the dense D/SD
+  orbital solve (`solveClusterOrbital`, `clusterOrbitalProblem`) for A=5
+  and A=6. Cluster perturbative L=2/Stage B and L=2 reference SVM remain
+  open (O30).
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

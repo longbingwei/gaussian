@@ -62,6 +62,31 @@ std::vector<double> buildClusterLinearPairWavePotential(
     int particles, const Basis &basis, const NNTable &table,
     const std::vector<ExplicitTensorTerm> &terms, int component = 0);
 
+// A=5,6 scalar (L=0) to quadratic (L=2) cluster pair-wave transition for
+// an explicit L=2 solid-harmonic component (0..4), in the phased real
+// L=2 basis (components 2,4 carry i). Rows = bra components*bra shapes,
+// cols = ket components*ket shapes (layout component*shapes + shape).
+std::vector<double> buildClusterScalarQuadraticPairWavePotential(
+    int particles, const Basis &braBasis, const Basis &ketBasis,
+    const NNTable &table, const std::vector<ExplicitTensorTerm> &terms,
+    int component);
+
+// A=5,6 quadratic (L=2) to quadratic (L=2) cluster pair-wave transition for
+// arbitrary complex symmetric Cartesian quadratic weights (solid harmonic
+// component weights or combinations). Rows = bra components*bra shapes,
+// cols = ket components*ket shapes (layout component*shapes + shape); the
+// output is complex in the raw solid-harmonic weight basis.
+std::vector<std::complex<double>>
+buildClusterQuadraticQuadraticPairWavePotential(
+    int particles, const Basis &braBasis,
+    const std::array<std::complex<double>, 9> &braWeight, const Basis &ketBasis,
+    const std::array<std::complex<double>, 9> &ketWeight, const NNTable &table,
+    const std::vector<ExplicitTensorTerm> &terms);
+
+// Collect all nonempty named/pw/scalar partial-wave blocks of an NNTable
+// as explicit cluster pair-wave terms (table pointer attached).
+std::vector<ExplicitTensorTerm> clusterNNTableTerms(const NNTable &table);
+
 // Scalar separable many-body projector terms (body rank 2..4) in the same
 // A=5,6 cluster convention (ell=0, or ell=1 for A=5), divided by the
 // cluster irrep factor as in clusterSpinProblem. Returns the

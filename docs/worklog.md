@@ -1,3 +1,57 @@
+# 2026-12-21: R92 A=5,6 cluster L=2 pair-wave kernels and D/SD orbital solve
+
+- `ClusterSpin.h` / `ExplicitTensor.cpp`: added `clusterNNTableTerms`
+  (named/pw/scalar partial-wave table collection, shared convention with
+  the A=5 linear kernel) and `buildClusterScalarQuadraticPairWavePotential`
+  for A=5,6 scalar L=0 <-> quadratic L=2 cluster transitions with explicit
+  L=2 component 0..4 in the phased real basis; uses `pairSpectralKernel`
+  false and `clusterPairTransitionBlocks` (no shapeScale/permutation
+  weight), validates widths/directions and returns the component*shapes
+  layout.
+- `ExplicitMomentum.cpp`: added `buildClusterQuadraticQuadraticPairWavePotential`
+  adapting the general A=2..4 quadratic-quadratic kernel to A=5,6 cluster
+  pair transition blocks: arbitrary complex Cartesian quadratic weights,
+  raw complex output in the solid-harmonic weight basis, `pairNorm = 1`
+  (unnormalized cluster convention), explicit cluster weights via
+  `clusterPairTransitionBlocks`, SPD/symmetric width and finite direction/
+  weight validation, component*shapes output layout. `Cluster.*` adds
+  `clusterPairTransitionBlocksCached` (process-local read-only cache) so
+  the 25 component kernel calls per solve share the cluster transition
+  blocks; scalar-quadratic and quadratic-quadratic kernels use it.
+- `Solver.*`: added `clusterOrbitalProblem` / `solveClusterOrbital` for the
+  dense A=5,6 L=2 (`D`) and coupled L=0/L=2 (`SD`) cluster orbital sectors:
+  assembles the five solid-harmonic L=2 components from
+  `buildClusterSpinMatrices(..., ell=2)`, the L=0 spin-local/table block,
+  scalar many-body terms (L=0 block only), scalar-quadratic and
+  quadratic-quadratic table blocks mapped to the phased real L=2 basis
+  (`conj(pb)*pk`), A=6 primitive scale F and 1e-8 floor, and the trap via
+  the retained rho operator. `alphaGrounds` now only attaches the NN table
+  in the explicit A=4 path when an S-wave 1S0/3S1 block exists (so pure
+  D-wave tables do not break the alpha reference).
+- `Gausscode.cpp`: accepts `--channel D|SD` for `n-alpha`/`a6` (and the a6
+  job `channel` key), validates the nonperturbative spin-local dispatch,
+  rejects D/SD with `--inventory` (A=6 perturbative remains L=0 only), and
+  updates the usage text.
+- Tests (`TestCluster`): `clusterNNTableTerms` nonempty; A=5 scalar-quadratic
+  selection zero; A=6 scalar-quadratic nonzero only in the S=1,T=0 block
+  with component-0 diagonal and component-3 (0,2) blocks and zero S=0,T=1
+  blocks; scalar-quadratic linearity; phased quadratic-quadratic
+  Hermiticity and linearity; D/SD direct-solve shifts; zero-direction,
+  channel and force rejections; CLI `n-alpha|a6 --channel D|SD` CSV rows.
+- Remaining O30 gap: cluster perturbative L=2/coupled S-D/Stage B driver
+  and L=2 reference SVM.
+- Numerical checks on the one-shape anisotropic test basis: A=5 scalar-
+  quadratic max 3.33e-23 (selection zero), quadratic-quadratic max
+  8.82e-08, phased symmetry 3.1e-25, D 200.616277 / SD 178.699937 MeV;
+  A=6 scalar-quadratic max 1.95e-08 (S=1,T=0 block only, components
+  0..2), quadratic-quadratic max 7.58e-08, symmetry 5.7e-25, D 225.515074
+  / SD 211.538154 MeV. TestCluster passed (0 failures, 25.4 s in CTest).
+  Full gates on the final tree: native default CTest 34/34 (144.4 s),
+  heavy 4/4 (115.8 s), legacy unittest 23/23 (40.0 s with
+  `../.venv/bin/python` from `legacy/`), `check_examples.py` OK (74.7 s,
+  max |dE| = max |dr| = 0); clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-21: R91 A=5,6 quadratic L=2 cluster primitive matrices
 
 - `ClusterSpin.*`: `buildClusterSpinMatrices(..., ell=2)` computes the
