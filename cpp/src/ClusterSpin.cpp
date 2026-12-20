@@ -68,14 +68,24 @@ double spdInverseAndDet(const double *A, int d, double *inv) {
 
 ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
                                              double rangeFm,
-                                             const PhysConst &physConst) {
+                                             const PhysConst &physConst,
+                                             int ell) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 5 && A != 6)
     throw std::invalid_argument("buildClusterSpinMatrices supports A=5,6");
+  if (ell != 0 && ell != 1)
+    throw std::invalid_argument(
+        "buildClusterSpinMatrices supports ell = 0 or 1");
+  if (ell == 1 && A != 5)
+    throw std::invalid_argument(
+        "buildClusterSpinMatrices: L=1 exists for A=5 only");
   if (basis.particles != A || basis.dim != d || n < 1 ||
       (int)basis.widths.size() != n * d * d)
     throw std::invalid_argument(
         "buildClusterSpinMatrices: basis dimensions do not match");
+  if (ell == 1 && (int)basis.directions.size() != n * d)
+    throw std::invalid_argument(
+        "buildClusterSpinMatrices: L=1 needs directions");
   if (!(rangeFm > 0.0) || !std::isfinite(rangeFm))
     throw std::invalid_argument(
         "buildClusterSpinMatrices: range must be positive");
@@ -94,7 +104,7 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
   spatialForce.spinMev = 0.0;
   const Slots slots = spatialMatrices(A, basis, spatialForce, true, &wCluster);
   const PrimitiveOperators base =
-      spatialOperators(slots, spatialForce, 0, physConst);
+      spatialOperators(slots, spatialForce, ell, physConst);
 
   ClusterSpinMatrices out;
   out.particles = A;
@@ -141,13 +151,36 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
           sum[z] = Bi[z] + Brot[z];
         const double det = spdInverseAndDet(sum, d, inv);
         const double ov = std::pow(det, -1.5);
+        const double *u = ell == 1 ? &basis.directions[(size_t)i * d] : nullptr;
+        const double *v =
+            ell == 1 ? &kb.directions[(size_t)(kb.offsets[(size_t)j] + q) * d]
+                     : nullptr;
+        double inner = 0.0;
+        double cu[5] = {}, cv[5] = {};
+        if (ell == 1) {
+          for (int a = 0; a < d; ++a)
+            for (int b2 = 0; b2 < d; ++b2) {
+              inner += u[a] * inv[a * d + b2] * v[b2];
+              cu[a] += inv[a * d + b2] * u[b2];
+              cv[a] += inv[a * d + b2] * v[b2];
+            }
+        }
         for (int k = 0; k < npair; ++k) {
           const double *nk = &frames[((size_t)k * d + (d - 1)) * d];
           double dotn = 0.0;
           for (int a = 0; a < d; ++a)
             for (int b2 = 0; b2 < d; ++b2)
               dotn += nk[a] * inv[a * d + b2] * nk[b2];
-          const double local = ov * std::pow(1.0 + formWidth * dotn, -1.5);
+          double local = ov * std::pow(1.0 + formWidth * dotn, -1.5);
+          if (ell == 1) {
+            double cun = 0.0, cvn = 0.0;
+            for (int a = 0; a < d; ++a) {
+              cun += cu[a] * nk[a];
+              cvn += cv[a] * nk[a];
+            }
+            const double update = formWidth / (1.0 + formWidth * dotn);
+            local *= inner - update * cun * cvn;
+          }
           for (int a = 0; a < nint; ++a)
             for (int b2 = 0; b2 < nint; ++b2)
               block[(size_t)a * nint + b2] +=

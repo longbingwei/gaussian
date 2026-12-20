@@ -28,7 +28,7 @@ struct ClusterSpinMatrices {
 
 ClusterSpinMatrices
 buildClusterSpinMatrices(int particles, const Basis &basis, double rangeFm,
-                         const PhysConst &physConst = PhysConst{});
+                         const PhysConst &physConst = PhysConst{}, int ell = 0);
 
 struct NNTable;
 

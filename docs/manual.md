@@ -97,12 +97,13 @@ exp(-r_ij^2/R^2)`:
   present; legacy fixtures use the primary `directions` block for L=1, 2
   (nonzero rows required). Dense diagonalization only; `--nn-table` and
   `--term` are rejected on this path.
-- A=5,6 dense cluster solve (R76/R77): `solveNalpha`/`solveA6` accept a
-  `spin-local` force on physical fm^-2 widths (`basis import ... --kind
-  spin-local --widths FILE --alpha-widths FILE --traps ...`), scalar
-  `--term` many-body projectors, and `--nn-table` L=0 1S0/3S1 blocks
-  (including `eftContactTable` S-wave derivative contacts); A=5 supports
-  channel `S` only, A=6 is L=0. Perturbation, SVM, P-channel spin-local,
+- A=5,6 dense cluster solve (R76/R77/R79): `solveNalpha`/`solveA6`
+  accept a `spin-local` force on physical fm^-2 widths (`basis import
+  ... --kind spin-local --widths FILE --alpha-widths FILE --traps ...`),
+  scalar `--term` many-body projectors, and `--nn-table` L=0 1S0/3S1
+  blocks (including `eftContactTable` S-wave derivative contacts); A=5
+  supports channels `S` and `P` (P-channel spin-local has no NN-table
+  support yet), A=6 is L=0. Perturbation, SVM, P-channel NN tables,
   S-D/3P0 table channels and OPE remain unsupported on this path.
   For A=5,6 there is no perturbative W1/W2 driver: the target NLO terms
   are entered directly into this dense H0 (spin-local central+spin-spin,

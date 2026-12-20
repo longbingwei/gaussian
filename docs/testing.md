@@ -591,7 +591,9 @@ CTest targets:
   the SU(4) local path including the alpha reference. R78 adds the
   combined A=5/A=6 spin-local+3NF+NN contact target smoke and the CLI
   `basis import --kind spin-local` -> `n-alpha --channel S --term ...
-  --nn-table ...` run.
+  --nn-table ...` run. R79 adds A=5 P-channel spin-local central parity
+  with the SU(4) local P path, nonzero spin split, S/P combined row
+  ordering and finite P-channel solves.
 - `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
   harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
   covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)

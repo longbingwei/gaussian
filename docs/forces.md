@@ -51,7 +51,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | SU(4) scalar separable 3NF in H0 | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | SU(4) scalar separable 4NF in H0 | n/a | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | separable singlet + triplet S-wave 2NF | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
-| local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | yes (S, dense) | yes (L=0, dense) | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | yes (S/P, dense) | yes (L=0, dense) | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | NLO shift of singlet/triplet strength | yes | yes | no | no | [link](manual.md#inventory-term-kinds) |
 | two-derivative contacts 1S0/3S1/SD | yes | yes | 1S0/3S1 only | 1S0/3S1 only | [link](manual.md#derivative-contacts-and-ope) |
 | static OPE central/tensor | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
@@ -115,11 +115,11 @@ only; `no` = rejected. The last column links to the CLI manual.
 - L=0 (S) and L=1 (P) channels; `--sector` selects the [41] cluster
   partner labels.
 - Dense spin-local cluster solve (`V_c + V_sigma sigma.sigma`, physical
-  fm^-2 widths) in the S channel only (R76); scalar 3NF/4NF terms and
-  L=0 1S0/3S1 S-wave NN tables (including S-wave derivative contacts)
-  enter the same H0 (R77). No P-channel spin-local kernel, no separable
-  singlet/triplet projectors, no OPE, no S-D/3P0 channels, no
-  perturbation theory (O30).
+  fm^-2 widths) in both S and P channels (R76/R79); scalar 3NF/4NF terms
+  enter both channels, and L=0 1S0/3S1 S-wave NN tables (including
+  S-wave derivative contacts) enter the S channel (R77). No P-channel NN
+  table yet, no separable singlet/triplet projectors, no OPE, no S-D/3P0
+  channels, no perturbation theory (O30).
 
 ### A=6 (a6)
 

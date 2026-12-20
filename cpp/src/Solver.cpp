@@ -255,16 +255,25 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
 // central local-pair factors use the same unnormalized spatial convention
 // as buildProblem; the spin-spin block comes from clusterPairBlocks.
 Problem clusterSpinProblem(int particles, const Basis &basis,
-                           const Interaction &force, double overlapTolerance,
-                           double diagonalFloor, bool keepPrimitive,
-                           SolveTimings &tm, const PhysConst &physConst) {
+                           const Interaction &force, int ell,
+                           double overlapTolerance, double diagonalFloor,
+                           bool keepPrimitive, SolveTimings &tm,
+                           const PhysConst &physConst) {
   const auto t0 = Clock::now();
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("clusterSpinProblem supports A=5,6");
   if (force.kind != "spin-local")
     throw std::invalid_argument("clusterSpinProblem requires spin-local");
+  if (ell != 0 && ell != 1)
+    throw std::invalid_argument("clusterSpinProblem supports ell=0,1");
+  if (ell == 1 && particles != 5)
+    throw std::invalid_argument("clusterSpinProblem L=1 is A=5 only");
+  if (ell == 1 && (force.nn || !force.nnTable.empty()))
+    throw std::invalid_argument(
+        "clusterSpinProblem: A=5 L=1 NN-table channels are not yet "
+        "implemented");
   ClusterSpinMatrices m =
-      buildClusterSpinMatrices(particles, basis, force.rangeFm, physConst);
+      buildClusterSpinMatrices(particles, basis, force.rangeFm, physConst, ell);
   const auto t1 = Clock::now();
   PrimitiveOperators ops;
   ops.norm = std::move(m.overlap);
@@ -280,7 +289,7 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
     const int n = basis.shapes, nint = m.components;
     const double dimFactor = particles == 5 ? 4.0 : 9.0;
     for (size_t ti = 0; ti < force.terms.size(); ++ti) {
-      const std::vector<double> &M = multi.matrices[ti][0];
+      const std::vector<double> &M = multi.matrices[ti][ell == 0 ? 0 : 1];
       const double g = force.terms[ti].strengthMev / dimFactor;
       for (int a = 0; a < nint; ++a)
         for (int i = 0; i < n; ++i)
@@ -313,7 +322,7 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
   const auto t2 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
-  return canonicalProblem(particles, ops, nullptr, 0, overlapTolerance,
+  return canonicalProblem(particles, ops, nullptr, ell, overlapTolerance,
                           diagonalFloor, particles == 6 ? &scale : nullptr,
                           keepPrimitive, tm);
 }
@@ -1120,25 +1129,43 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
   if (basis.particles != 5 || basis.dim != 4)
     throw std::invalid_argument("the n-alpha basis must hold A=5 shapes");
   const bool spinLocal = force.kind == "spin-local";
-  if (spinLocal && channel != "S")
-    throw std::invalid_argument(
-        "A=5 spin-local cluster solves currently support channel S only");
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
   const std::vector<double> grounds = alphaGrounds(
       traps, force, alphaBasis, overlapTolerance, false, tm, physConst);
   SolveResult result;
   if (spinLocal) {
-    const Problem p = clusterSpinProblem(5, basis, force, overlapTolerance, 0.0,
-                                         states != nullptr, tm, physConst);
-    if (levels > p.map.rank)
-      throw std::invalid_argument(
-          std::to_string(levels) +
-          " levels requested but the retained rank is " +
-          std::to_string(p.map.rank));
-    result.rank = p.map.rank;
-    projectProblem(p, "n-alpha", "S", basis, traps, levels, &grounds, result,
-                   states, eigen, info, tm, physConst);
+    std::vector<LevelRow> rows;
+    for (const std::string name : {"S", "P"}) {
+      if (channel != "both" && channel != name)
+        continue;
+      const int ell = name == "S" ? 0 : 1;
+      const Problem p =
+          clusterSpinProblem(5, basis, force, ell, overlapTolerance, 0.0,
+                             states != nullptr, tm, physConst);
+      if (levels > p.map.rank)
+        throw std::invalid_argument(
+            std::to_string(levels) +
+            " levels requested but the retained rank is " +
+            std::to_string(p.map.rank));
+      result.rank = p.map.rank;
+      SolveResult part;
+      projectProblem(p, "n-alpha", name, basis, traps, levels, &grounds, part,
+                     states, eigen, info, tm, physConst);
+      rows.insert(rows.end(), part.levels.begin(), part.levels.end());
+    }
+    std::vector<size_t> order(rows.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+      if (rows[a].h0Mev != rows[b].h0Mev)
+        return rows[a].h0Mev < rows[b].h0Mev;
+      const bool pa = rows[a].channel == "P", pb = rows[b].channel == "P";
+      if (pa != pb)
+        return !pa;
+      return rows[a].index < rows[b].index;
+    });
+    for (size_t k : order)
+      result.levels.push_back(rows[k]);
     return result;
   }
   std::vector<LevelRow> rows;
@@ -1211,7 +1238,7 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
       traps, force, alphaBasis, overlapTolerance, true, tm, physConst);
   Problem p;
   if (force.kind == "spin-local") {
-    p = clusterSpinProblem(6, basis, force, overlapTolerance, 1e-8,
+    p = clusterSpinProblem(6, basis, force, 0, overlapTolerance, 1e-8,
                            states != nullptr, tm, physConst);
   } else {
     // Scale F_j = det(2B_j)^(3/4) for every six-body primitive; canonicalize

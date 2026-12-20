@@ -1,3 +1,21 @@
+# 2026-12-20: R79 A=5 P-channel spin-local cluster kernel (O30 follow-up)
+
+- `ClusterSpin.*`: `buildClusterSpinMatrices` takes `ell=0/1`; the L=1
+  A=5 path uses the linear-primitive local Gaussian Wick factor
+  `local * (u^T C v - update (C u.n)(C v.n))` per permutation/pair in the
+  sigma.sigma block and `spatialMatrices`/`spatialOperators` slots 4..7
+  for norm/kinetic/rho/central.
+- `Solver.cpp`: `clusterSpinProblem` accepts `ell=1` for A=5 (rejects NN
+  tables there for now) and uses the L=1 many-body block for scalar
+  terms; `solveNalpha` now handles `S`, `P` and `both` spin-local rows
+  with the same (h0, S before P, index) ordering as the SU(4) path.
+- Tests: `TestCluster` checks A=5 P-channel central parity against the
+  SU(4) local P path, nonzero spin-dependent shift, and S/P combined row
+  ordering; docs forces/manual/solver/testing updated. P-channel NN
+  tables, S-D/3P0 and L=2 cluster channels remain O30 gaps.
+- Gates: targeted TestCluster passes; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-20: R78 A=5,6 direct-H0 NLO semantics and target-set validation (O30 phase 4)
 
 - Target semantics: for A=5,6 the target NLO pieces are direct dense-H0

@@ -377,6 +377,12 @@ int main() {
         1e-8 * std::max(1.0, std::fabs(*l5.levels[0].relativeEnergyMev)));
     CHECK_CLOSE(*s5.levels[0].alphaEnergyMev, *l5.levels[0].alphaEnergyMev,
                 1e-8 * std::max(1.0, std::fabs(*l5.levels[0].alphaEnergyMev)));
+    const SolveResult l5P = solveNalpha(traps, local, b5, a4, 1, 1e-8, "P");
+    const SolveResult s5P = solveNalpha(traps, spin0, b5, a4, 1, 1e-8, "P");
+    CHECK(l5P.levels.size() == 1 && s5P.levels.size() == 1);
+    CHECK_CLOSE(
+        *s5P.levels[0].relativeEnergyMev, *l5P.levels[0].relativeEnergyMev,
+        1e-7 * std::max(1.0, std::fabs(*l5P.levels[0].relativeEnergyMev)));
     const SolveResult l6 = solveA6(traps, local, b6, a4, 1, 1e-8);
     const SolveResult s6 = solveA6(traps, spin0, b6, a4, 1, 1e-8);
     CHECK(l6.levels.size() == 1 && s6.levels.size() == 1);
