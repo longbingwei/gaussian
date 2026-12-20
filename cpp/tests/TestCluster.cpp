@@ -18,8 +18,10 @@
 #include "gausscode/Cluster.h"
 #include "gausscode/ClusterSpin.h"
 #include "gausscode/EftOperators.h"
+#include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Interaction.h"
+#include "gausscode/Momentum.h"
 #include "gausscode/OperatorInventory.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/PerturbativeSector.h"
@@ -1923,5 +1925,325 @@ int main() {
       fs::remove_all(tmp);
     }
   }
+
+  // 2g. O30 R95: PPI-inspired cluster inventory (analytic separable pair
+  // H0, zero-strength spin-local basis force, scalar many-body H0 terms,
+  // separable NN coupling FittedShifts and cluster perturbative sources).
+  {
+    const PhysConst pc;
+    auto anis = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 2;
+      const int d = b.dim;
+      b.widths.assign((size_t)2 * d * d, 0.0);
+      b.directions.assign((size_t)2 * d, 0.0);
+      for (int s = 0; s < 2; ++s) {
+        double *B = &b.widths[(size_t)s * d * d];
+        for (int a = 0; a < d; ++a)
+          for (int c = 0; c < d; ++c)
+            B[a * d + c] = (a == c) ? (1.0 + 0.13 * a + 0.07 * s)
+                                    : 0.015 * (a + c + 1) +
+                                          0.004 * (s + 1) * (a + 1) * (c + 1);
+        for (int a = 0; a < d; ++a)
+          b.directions[(size_t)s * d + a] = 0.11 * (a + 1) * (s + 1);
+      }
+      return b;
+    };
+    auto sliceComp = [](const std::vector<double> &full, int nint, int n,
+                        int comp) {
+      std::vector<double> out((size_t)n * n);
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          out[(size_t)i * n + j] = full[(size_t)(comp * n + i) * (nint * n) +
+                                        (size_t)(comp * n + j)];
+      return out;
+    };
+    OperatorInventory inv;
+    inv.prescription = OrderingPrescription::PPIInspired;
+    auto makeTerm = [](const std::string &label, InventoryKind kind,
+                       const std::string &channel, int order, double strength) {
+      InventoryTerm t;
+      t.label = label;
+      t.kind = kind;
+      t.channel = channel;
+      t.order = order;
+      t.strength = strength;
+      t.regulator = "none";
+      t.source = "test";
+      return t;
+    };
+    InventoryTerm s =
+        makeTerm("nn-lo-singlet", InventoryKind::NNSinglet, "", 0, -17.0);
+    s.fitted = true;
+    s.rangeFm = 1.8;
+    s.regulator = "separable";
+    inv.terms.push_back(s);
+    InventoryTerm t =
+        makeTerm("nn-lo-triplet", InventoryKind::NNTriplet, "", 0, -9.0);
+    t.fitted = true;
+    t.rangeFm = 1.25;
+    t.regulator = "separable";
+    inv.terms.push_back(t);
+    InventoryTerm t3 = makeTerm("3nf", InventoryKind::Scalar3NF, "", 0, -5.0);
+    t3.fitted = true;
+    t3.kappaFm2 = 2.0;
+    inv.terms.push_back(t3);
+    InventoryTerm shift3 =
+        makeTerm("shift-3nf", InventoryKind::FittedShift, "", 1, 0.3);
+    shift3.fitted = true;
+    shift3.shifts = "3nf";
+    inv.terms.push_back(shift3);
+    const RadialGrid hgrid = glTailGrid(32, 16, 8.0);
+    const NNTable unitS = separableTable(hgrid, 1.0, s.rangeFm);
+    InventoryTerm shiftS =
+        makeTerm("shift-singlet", InventoryKind::FittedShift, "", 1, -0.5);
+    shiftS.fitted = true;
+    shiftS.shifts = "nn-lo-singlet";
+    shiftS.regulator = "separable";
+    shiftS.table = std::make_shared<NNTable>(unitS);
+    inv.terms.push_back(shiftS);
+    applyOrdering(inv);
+    validateInventory(inv);
+
+    // Analytic separable pair H0: L=0 and L=2 parity against the existing
+    // cluster momentum-table kernels; L=2 selection from a quadratic table.
+    for (int A : {5, 6}) {
+      const Basis b = truncateBasis(anis(A), 1);
+      SeparablePairForce sep;
+      sep.singletMev = s.strength;
+      sep.singletRangeFm = s.rangeFm;
+      sep.tripletMev = t.strength;
+      sep.tripletRangeFm = t.rangeFm;
+      const RadialGrid grid = glTailGrid(32, 16, 8.0);
+      const NNTable us = separableTable(grid, 1.0, sep.singletRangeFm);
+      const NNTable ut = separableTable(grid, 1.0, sep.tripletRangeFm);
+      NNTable tab;
+      tab.p = grid.p;
+      tab.w = grid.w;
+      tab.s1s0.resize(us.s1s0.size());
+      tab.s3s1.assign(ut.s3s1.size(), 0.0);
+      for (size_t z = 0; z < tab.s1s0.size(); ++z)
+        tab.s1s0[z] = sep.singletMev * us.s1s0[z];
+      for (size_t z = 0; z < tab.s3s1.size(); ++z)
+        tab.s3s1[z] = sep.tripletMev * ut.s3s1[z];
+      const auto a0 = buildClusterSeparablePairPotential(A, b, sep, 0);
+      const auto m0 = buildClusterPairWavePotential(A, b, tab);
+      double d0 = 0.0, s0 = 0.0;
+      for (size_t z = 0; z < a0.size(); ++z) {
+        d0 = std::max(d0, std::fabs(a0[z] - m0[z]));
+        s0 = std::max(s0, std::fabs(m0[z]));
+      }
+      CHECK(s0 > 1e-8 && d0 < 1e-8 * s0);
+      const auto a2 = buildClusterSeparablePairPotential(A, b, sep, 2);
+      CartesianWeight w0 = solidHarmonicWeight(0);
+      std::array<std::complex<double>, 9> aw{};
+      for (int z = 0; z < 9; ++z)
+        aw[(size_t)z] = std::complex<double>(w0[(size_t)z], 0.0);
+      const auto qq = buildClusterQuadraticQuadraticPairWavePotential(
+          A, b, aw, b, aw, tab, clusterNNTableTerms(tab));
+      double d2 = 0.0, s2 = 0.0;
+      for (size_t z = 0; z < a2.size(); ++z) {
+        d2 = std::max(d2, std::fabs(a2[z] - qq[z].real()));
+        s2 = std::max(s2, std::fabs(qq[z].real()));
+        CHECK(std::fabs(qq[z].imag()) < 1e-10 * std::max(1.0, s2));
+      }
+      CHECK(s2 > 1e-8 && d2 < 1e-5 * s2);
+      // Zero-strength separable H0 is identically zero.
+      SeparablePairForce zero = sep;
+      zero.singletMev = 0.0;
+      zero.tripletMev = 0.0;
+      const auto az = buildClusterSeparablePairPotential(A, b, zero, 2);
+      double zm = 0.0;
+      for (double v : az)
+        zm = std::max(zm, std::fabs(v));
+      CHECK(zm == 0.0);
+      std::printf("  A=%d separable pair H0: L0 rel %.2e L2 rel %.2e\n", A,
+                  d0 / std::max(1.0, s0), d2 / std::max(1.0, s2));
+    }
+    {
+      Basis b = truncateBasis(anis(6), 1);
+      SeparablePairForce sep;
+      bool threw = false;
+      try {
+        (void)buildClusterSeparablePairPotential(6, b, sep, 1);
+      } catch (const std::invalid_argument &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+
+    // PPI API: A=5 S, P and SD, A=6 L=0 and SD.
+    for (int A : {5, 6}) {
+      const Basis b = truncateBasis(anis(A), 1);
+      PerturbativeSectorSpec base;
+      base.particles = A;
+      base.basis0 = b;
+      base.basis2 = b;
+      base.force =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      base.force.terms = {{3, 2.0, -5.0, 1}};
+      base.h0Mev = 20.0;
+      base.overlapTolerance = 1e-8;
+      base.physConst = pc;
+      base.clusterComponent = 0;
+      const PerturbativeSectorSpec filled = sectorSpecFromInventory(inv, base);
+      CHECK(filled.separableH0.has_value());
+      CHECK(filled.separableH0->singletMev == -17.0);
+      CHECK(filled.separableH0->tripletMev == -9.0);
+      CHECK(filled.separableH0->singletRangeFm == 1.8);
+      CHECK(filled.w1.size() == 2);
+      const PerturbativeLevel lv = perturbSector(filled);
+      bool sawShiftS = false, sawShift3 = false;
+      for (const std::string &nm : lv.sourceNames) {
+        if (nm == "shift-singlet")
+          sawShiftS = true;
+        if (nm == "shift-3nf")
+          sawShift3 = true;
+      }
+      CHECK(sawShiftS && sawShift3);
+      CHECK(std::isfinite(lv.e0) && std::fabs(lv.e1) > 1e-8);
+      // Isolate the separable NN coupling shift and match its direct
+      // expectation in the reference state.
+      PerturbativeSectorSpec onlyS = filled;
+      onlyS.w1.clear();
+      for (const SectorOperatorGroup &g : filled.w1)
+        if (g.name == "shift-singlet")
+          onlyS.w1.push_back(g);
+      const PerturbativeLevel lvS = perturbSector(onlyS);
+      const std::vector<double> primS = sliceComp(
+          buildClusterPairWavePotential(A, b,
+                                        [&] {
+                                          NNTable scaled = unitS;
+                                          for (double &v : scaled.s1s0)
+                                            v *= -0.5;
+                                          scaled.s3s1.assign(scaled.s3s1.size(),
+                                                             0.0);
+                                          return scaled;
+                                        }()),
+          A == 5 ? 4 : 6, b.shapes, 0);
+      const PerturbativeSystem sysS = buildPerturbativeSystem(onlyS);
+      const int rank = sysS.referenceStates.rank;
+      const int N = sysS.referenceStates.map.inputShapes;
+      const auto &C = sysS.referenceStates.map.C;
+      const auto &z0 = sysS.referenceStates.vectors[0];
+      std::vector<double> c((size_t)N, 0.0);
+      for (int a = 0; a < N; ++a)
+        for (int r = 0; r < rank; ++r)
+          c[(size_t)a] += C[(size_t)a * rank + r] * z0[(size_t)r];
+      double expect = 0.0;
+      for (int a = 0; a < N; ++a)
+        for (int c2 = 0; c2 < N; ++c2)
+          expect += c[(size_t)a] * primS[(size_t)a * N + c2] * c[(size_t)c2];
+      CHECK_CLOSE(lvS.e1, expect, 1e-8 * std::max(1.0, std::fabs(expect)));
+      std::printf("  A=%d PPI L0: E0 %.6f E1 %.6f shift-singlet E1 %.6f\n", A,
+                  lv.e0, lv.e1, lvS.e1);
+
+      PerturbativeSectorSpec sd = filled;
+      sd.clusterChannel = "SD";
+      const PerturbativeSystem sysSd = buildPerturbativeSystem(sd);
+      CHECK(sysSd.space.blockCount == 2);
+      const PerturbativeLevel lvSd = solvePerturbativeSystem(sysSd);
+      CHECK_CLOSE(lvSd.e0, lv.e0, 1e-8 * std::max(1.0, std::fabs(lv.e0)));
+      CHECK_CLOSE(lvSd.e1, lv.e1, 1e-8 * std::max(1.0, std::fabs(lv.e1)));
+      std::printf("  A=%d PPI SD: E0 %.6f E1 %.6f E2 %.6f\n", A, lvSd.e0,
+                  lvSd.e1, lvSd.e2);
+      if (A == 5) {
+        PerturbativeSectorSpec p = filled;
+        p.orbitalL = 1;
+        const PerturbativeLevel lvp = perturbSector(p);
+        CHECK(std::isfinite(lvp.e0) && std::isfinite(lvp.e1));
+      }
+    }
+
+    // CLI PPI inventory: n-alpha S and SD rows (no table file needed with
+    // only the 3NF FittedShift W1 source).
+    const fs::path tmp =
+        fs::temp_directory_path() /
+        ("gausscode_test_cluster_ppi_" + std::to_string((long long)getpid()));
+    fs::create_directories(tmp);
+    const Basis b5 = truncateBasis(anis(5), 1);
+    const Basis a4 = smallBasis(4, 2);
+    const fs::path fx = tmp / "n5.txt";
+    writeFixtureV4(
+        fx, "n-alpha", 5, "S", "",
+        makeInteraction("spin-local", 2.0, -10.0, 0.0, true, true, true), b5,
+        a4, {20.0}, 1, 1e-8, 0.0);
+    const fs::path invFile = tmp / "ppi.inv";
+    {
+      std::ofstream out(invFile);
+      out << "gausscode operator inventory v1\n"
+             "prescription = ppi-inspired\n"
+             "term label=nn-lo-singlet kind=NNSinglet order=0 strength=-17.0 "
+             "range_fm=1.8 fitted=yes regulator=separable source=test\n"
+             "term label=nn-lo-triplet kind=NNTriplet order=0 strength=-9.0 "
+             "range_fm=1.25 fitted=yes regulator=separable source=test\n"
+             "term label=3nf kind=Scalar3NF order=0 strength=-5.0 "
+             "kappa_fm2=2.0 fitted=yes regulator=none source=test\n"
+             "term label=shift-3nf kind=FittedShift order=1 strength=0.3 "
+             "fitted=yes shifts=3nf regulator=none source=test\n";
+    }
+    OperatorInventory cliInv = readOperatorInventory(invFile);
+    PerturbativeSectorSpec cliBase;
+    cliBase.particles = 5;
+    cliBase.basis0 = b5;
+    cliBase.basis2 = b5;
+    cliBase.force =
+        makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    cliBase.force.terms = {{3, 2.0, -5.0, 1}};
+    cliBase.h0Mev = 20.0;
+    cliBase.overlapTolerance = 1e-8;
+    cliBase.physConst = pc;
+    const PerturbativeLevel cliLv =
+        perturbSector(sectorSpecFromInventory(cliInv, cliBase));
+    const fs::path csv = tmp / "s.csv";
+    const std::string cmd =
+        std::string("\"") + GAUSSCODE_BINARY + "\" n-alpha --basis \"" +
+        fx.string() + "\" --channel S --term 3,2,-5 --inventory \"" +
+        invFile.string() + "\" --csv \"" + csv.string() + "\" > /dev/null 2>&1";
+    CHECK(std::system(cmd.c_str()) == 0);
+    {
+      std::ifstream in(csv);
+      std::string header, data;
+      std::getline(in, header);
+      std::getline(in, data);
+      const auto row = splitCsvLine(data);
+      CHECK(row.size() == 41);
+      if (row.size() == 41) {
+        CHECK(row[0] == "n-alpha");
+        CHECK(row[1] == "A=5 cluster S");
+        CHECK(row[22] == "ppi-inspired");
+        CHECK_CLOSE(std::stod(row[8]), cliLv.e0,
+                    1e-8 * std::max(1.0, std::fabs(cliLv.e0)));
+        CHECK_CLOSE(std::stod(row[9]), cliLv.e1,
+                    1e-8 * std::max(1.0, std::fabs(cliLv.e1)));
+      }
+    }
+    const fs::path csvSd = tmp / "sd.csv";
+    const std::string cmdSd = std::string("\"") + GAUSSCODE_BINARY +
+                              "\" n-alpha --basis \"" + fx.string() +
+                              "\" --channel SD --term 3,2,-5 --inventory \"" +
+                              invFile.string() + "\" --csv \"" +
+                              csvSd.string() + "\" > /dev/null 2>&1";
+    CHECK(std::system(cmdSd.c_str()) == 0);
+    {
+      std::ifstream in(csvSd);
+      std::string header, data;
+      std::getline(in, header);
+      std::getline(in, data);
+      const auto row = splitCsvLine(data);
+      CHECK(row.size() == 41);
+      if (row.size() == 41) {
+        CHECK(row[1] == "A=5 cluster SD");
+        CHECK(row[22] == "ppi-inspired");
+        CHECK_CLOSE(std::stod(row[8]), cliLv.e0,
+                    1e-8 * std::max(1.0, std::fabs(cliLv.e0)));
+      }
+    }
+    fs::remove_all(tmp);
+    std::printf("  A=5,6 PPI cluster inventory API/CLI OK\n");
+  }
+
   return gausscode_test::finish("TestCluster");
 }

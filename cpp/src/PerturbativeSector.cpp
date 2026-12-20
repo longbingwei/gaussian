@@ -1261,9 +1261,6 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
   if (spec.iterateTensor)
     throw std::invalid_argument(
         "A=5,6 cluster perturbation has no Stage B coupled reference (O30)");
-  if (spec.separableH0)
-    throw std::invalid_argument(
-        "A=5,6 cluster perturbation does not use separableH0");
   if (spec.force.kind != "spin-local")
     throw std::invalid_argument(
         "A=5,6 cluster perturbation requires the spin-local force");
@@ -1301,6 +1298,12 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
       throw std::invalid_argument(
           "buildPerturbativeSystem: cluster table H0 needs the LO table");
   }
+  std::shared_ptr<const NNTable> refNN = spec.force.nn;
+  if (!refNN && !spec.force.nnTable.empty())
+    refNN = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
+  if (spec.separableH0 && (tableDriven || refNN))
+    throw std::invalid_argument(
+        "A=5,6 cluster perturbation: separableH0 and table H0 are exclusive");
   const auto clusterStates = clusterInternalStates(A);
   const int nint = (int)clusterStates.size();
   if (spec.clusterComponent < 0 || spec.clusterComponent >= nint)
@@ -1323,15 +1326,18 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += mb[z];
   }
+  if (spec.separableH0) {
+    const std::vector<double> pv =
+        buildClusterSeparablePairPotential(A, basis, *spec.separableH0, 0);
+    for (size_t z = 0; z < primH.size(); ++z)
+      primH[z] += pv[z];
+  }
   auto addRefTable = [&](const NNTable &table) {
     const std::vector<double> pv =
         buildClusterPairWavePotential(A, basis, table);
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += pv[z];
   };
-  std::shared_ptr<const NNTable> refNN = spec.force.nn;
-  if (!refNN && !spec.force.nnTable.empty())
-    refNN = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
   if (tableDriven)
     addRefTable(*spec.tables->table[0]);
   else if (refNN)
@@ -1399,7 +1405,7 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
 
   ExplicitSectorStates st2 = clusterOrbitalReferenceStates(
       A, basis, basis2, orbitalForce, false, spec.h0Mev, spec.overlapTolerance,
-      spec.physConst);
+      spec.physConst, spec.separableH0 ? &*spec.separableH0 : nullptr);
   if (st2.rank < 1)
     throw std::runtime_error(
         "buildPerturbativeSystem: empty cluster L=2 response space");
@@ -1636,9 +1642,6 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     throw std::invalid_argument(
         "A=5,6 cluster perturbation has no L=2 Stage B coupled reference "
         "(O30)");
-  if (spec.separableH0)
-    throw std::invalid_argument(
-        "A=5,6 cluster perturbation does not use separableH0");
   if (spec.force.kind != "spin-local")
     throw std::invalid_argument(
         "A=5,6 cluster perturbation requires the spin-local force");
@@ -1672,6 +1675,12 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       throw std::invalid_argument(
           "buildPerturbativeSystem: cluster table H0 needs the LO table");
   }
+  std::shared_ptr<const NNTable> refNN = spec.force.nn;
+  if (!refNN && !spec.force.nnTable.empty())
+    refNN = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
+  if (spec.separableH0 && (tableDriven || refNN))
+    throw std::invalid_argument(
+        "A=5,6 cluster perturbation: separableH0 and table H0 are exclusive");
   const auto clusterStates = clusterInternalStates(A);
   const int nint = (int)clusterStates.size();
   if (spec.clusterComponent < 0 || spec.clusterComponent >= nint)
@@ -1694,6 +1703,12 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += mb[z];
   }
+  if (spec.separableH0) {
+    const std::vector<double> pv = buildClusterSeparablePairPotential(
+        A, basis, *spec.separableH0, spec.orbitalL);
+    for (size_t z = 0; z < primH.size(); ++z)
+      primH[z] += pv[z];
+  }
   auto addTableToH0 = [&](const NNTable &table) {
     const std::vector<double> pv =
         spec.orbitalL == 0
@@ -1704,11 +1719,8 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   };
   if (tableDriven) {
     addTableToH0(*spec.tables->table[0]);
-  } else if (spec.force.nn || !spec.force.nnTable.empty()) {
-    std::shared_ptr<const NNTable> nn = spec.force.nn;
-    if (!nn)
-      nn = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
-    addTableToH0(*nn);
+  } else if (refNN) {
+    addTableToH0(*refNN);
   }
   auto sliceComponent = [&](const std::vector<double> &full, const char *what) {
     if ((int)full.size() != Nfull * Nfull)

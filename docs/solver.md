@@ -949,8 +949,8 @@ ordering data model (O33):
   perturbative driver accepts `pairWaveTerms` there (rejecting them for
   A=5 S/A=6 L0). The dense quadratic L=2 and coupled L=0/L=2 orbital
   solves landed in R92, the coupled SD perturbative response in R93 and
-  the L=2/SD reference SVM in R94; cluster Stage B and the PPI-inspired
-  cluster inventory remain open (O30).
+  the L=2/SD reference SVM in R94 and PPI-inspired cluster perturbation
+  in R95; cluster Stage B remains open (O30).
 - O30/C A=5,6 cluster perturbation (R87): `buildPerturbativeSystem`
   dispatches `particles=5,6` to `buildClusterSpinPerturbativeSystem`.
   The H0 primitive matrices use `buildClusterSpinMatrices` plus scalar
@@ -966,7 +966,8 @@ ordering data model (O33):
   1S0/3S1 `pairTerms` (linear for A=5 `orbitalL=1`), plus table-driven
   `w1`/`w2` S-wave table pieces; R88 additionally accepts A=5
   `orbitalL=1` `pairWaveTerms`/higher-partial-wave table pieces, while
-  tensorTerms, coupled L=2 channels and Stage B remain rejected (O30).
+  tensorTerms and coupled L=2 channels are handled by the SD path; Stage
+  B remains rejected (O30).
   `ExplicitSectorStates` carries the canonical `rho`
   operator and `solvePerturbativeSystem` reports the cluster matter
   radius (stored rho divided by R^2 then multiplied back by the shared
@@ -974,8 +975,9 @@ ordering data model (O33):
   L=0-reference/L=2-response path with generic table cross sources and
   deferred W2 cross terms. `TestCluster` covers A=5 S and P and A=6 L=0
   E0/E1/W2 direct/radius/source checks, table W1, SD response
-  sources/radii, SU4-study inventory mapping (3NF shift + 4NF W1) and CLI
-  n-alpha/a6 inventory runs.
+  sources/radii, SU4-study inventory mapping (3NF shift + 4NF W1), A=5,6
+  PPI-inspired separable H0/inventory parity and CLI n-alpha/a6 inventory
+  runs.
 - O33 many-body sources (R85): `ExplicitSpin::explicitSectorManyBodyOperator`
   exposes the scalar subset-projector primitive matrix; `SectorOperatorGroup`
   carries `manyBodyTerms`; `buildPerturbativeSystem` adds their block-0
@@ -2025,8 +2027,12 @@ protocol and test-by-test coverage are in `testing.md`.
   `buildClusterQuadraticQuadraticPairWavePotential`) and the dense D/SD
   orbital solve (`solveClusterOrbital`, `clusterOrbitalProblem`) for A=5
   and A=6; R93 adds the SD perturbative response and R94 the L=2/SD
-  reference SVM. Cluster Stage B and the PPI-inspired cluster inventory
-  remain open (O30).
+  reference SVM; R95 adds the PPI-inspired cluster inventory
+  (`buildClusterSeparablePairPotential` L=0/L=1/L=2 analytic separable
+  pair H0, separable H0 in cluster S/P/SD perturbation paths, scalar
+  many-body H0 terms and FittedShift sources) and corrects the cluster
+  quadratic-quadratic permutation rotation to the ketBuffers convention.
+  Cluster Stage B remains open (O30).
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

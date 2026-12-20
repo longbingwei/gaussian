@@ -137,8 +137,8 @@ exp(-r_ij^2/R^2)`:
   added to the L=2 diagonal). Optional single-component perturbation is
   available (see below), including the coupled `SD` L=0-reference/L=2-
   response driver (R93); dense `D`/`SD` reference SVM is available
-  (R94); cluster Stage B and the PPI-inspired cluster inventory remain
-  unsupported (O30).
+  (R94); R95 adds the PPI-inspired cluster inventory to the
+  perturbative driver; cluster Stage B remains unsupported (O30).
   For A=5,6 the target NLO terms are entered directly into this dense H0
   (spin-local central+spin-spin, scalar `--term` projectors, NN-table
   blocks/contacts in the selected S/P/D/SD channel). An optional
@@ -175,11 +175,14 @@ exp(-r_ij^2/R^2)`:
   in the API; A=6 component 0 is the S=1,T=0 block, components 3..5 the
   S=0,T=1 block) because the cluster H0 is internally degenerate.
   Supported inventory prescriptions are `su4-study` (fixture spin-local
-  force must match the common SU4 `NNCommon` with `spinMev=0`) and
+  force must match the common SU4 `NNCommon` with `spinMev=0`),
+  `ppi-inspired` (R95: analytic separable singlet/triplet pair H0 in the
+  selected S/P/SD channel, zero-strength spin-local basis force, scalar
+  3NF/4NF H0 terms and separable NN/3NF/4NF `FittedShift` sources) and
   `table-driven` (LO table H0; A=5 P accepts higher partial-wave table
-  pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only);
-  `ppi-inspired` separable H0 and Stage B (`--iterate-tensor`) are
-  rejected (O30).
+  pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only).
+  Stage B (`--iterate-tensor`) is rejected for A=5,6 cluster
+  perturbation (O30).
   `--channel SD` (R93) selects the coupled perturbative response: the
   reference stays the single-component L=0 block and a quadratic L=2
   response block is added (basis2 uses a v5 `l2Basis` when present, else

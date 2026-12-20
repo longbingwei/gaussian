@@ -9,12 +9,14 @@
 #include <stdexcept>
 
 #include "gausscode/Cluster.h"
+#include "gausscode/ExplicitSpin.h"
 #include "gausscode/Geometry.h"
 #include "gausscode/Interaction.h"
 #include "gausscode/Kernel.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/MultiForce.h"
 #include "gausscode/Orbital.h"
+#include "gausscode/Projector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Symmetry.h"
 
@@ -65,6 +67,100 @@ double spdInverseAndDet(const double *A, int d, double *inv) {
       inv[a * d + b] = s;
     }
   return det;
+}
+
+// Pair-frame blocks of B and pair-frame components of u (d <= 5), used by
+// the separable pair projector (same algebra as ExplicitSpin.cpp).
+void clusterPairFrameBlocks(const double *B, const double *F, int d, double &a,
+                            double *b, double *C) {
+  const int dm = d - 1;
+  double Bf[25] = {};
+  for (int r = 0; r < d; ++r)
+    for (int c = 0; c < d; ++c) {
+      double sum = 0.0;
+      for (int p = 0; p < d; ++p)
+        for (int q = 0; q < d; ++q)
+          sum += F[r * d + p] * B[p * d + q] * F[c * d + q];
+      Bf[r * d + c] = sum;
+    }
+  a = Bf[(d - 1) * d + (d - 1)];
+  for (int r = 0; r < dm; ++r)
+    b[r] = Bf[r * d + (d - 1)];
+  for (int r = 0; r < dm; ++r)
+    for (int c = 0; c < dm; ++c)
+      C[r * dm + c] = Bf[r * d + c];
+}
+
+void clusterPairFrameDirection(const double *u, const double *F, int d,
+                               double *uz, double &us) {
+  double uf[5] = {};
+  for (int r = 0; r < d; ++r) {
+    double sum = 0.0;
+    for (int p = 0; p < d; ++p)
+      sum += F[r * d + p] * u[p];
+    uf[r] = sum;
+  }
+  us = uf[d - 1];
+  for (int r = 0; r < d - 1; ++r)
+    uz[r] = uf[r];
+}
+
+// Spatial factor of the normalized separable pair projector
+// (kappa/pi)^(3/4) exp(-kappa (n.X)^2/2) between primitives (Ba,ua) and
+// (Bb,ub) in pair frame F, for orbitalL 0, 1 or 2, with physical fm^-2
+// widths/kappa (d <= 5). Same formula as ExplicitSpin separablePairSpatial.
+double clusterSeparablePairSpatial(const double *Ba, const double *ua,
+                                   const double *Bb, const double *ub,
+                                   const double *F, int d, double kappa,
+                                   int orbitalL, double w2) {
+  double a = 0.0, aa = 0.0;
+  double b[5] = {}, bb[5] = {}, C[25] = {}, CC[25] = {};
+  clusterPairFrameBlocks(Ba, F, d, a, b, C);
+  clusterPairFrameBlocks(Bb, F, d, aa, bb, CC);
+  double uza[5] = {}, uzb[5] = {};
+  double usa = 0.0, usb = 0.0;
+  clusterPairFrameDirection(ua, F, d, uza, usa);
+  clusterPairFrameDirection(ub, F, d, uzb, usb);
+  const int dm = d - 1;
+  const double Qa = a + kappa;
+  const double Qb = aa + kappa;
+  double Cra[25] = {}, Crb[25] = {};
+  double va[5] = {}, vb[5] = {};
+  for (int r = 0; r < dm; ++r)
+    for (int c = 0; c < dm; ++c) {
+      Cra[r * dm + c] = C[r * dm + c] - b[r] * b[c] / Qa;
+      Crb[r * dm + c] = CC[r * dm + c] - bb[r] * bb[c] / Qb;
+    }
+  for (int r = 0; r < dm; ++r) {
+    va[r] = uza[r] - (usa / Qa) * b[r];
+    vb[r] = uzb[r] - (usb / Qb) * bb[r];
+  }
+  double N[25] = {};
+  for (int r = 0; r < dm; ++r)
+    for (int c = 0; c < dm; ++c)
+      N[r * dm + c] = Cra[r * dm + c] + Crb[r * dm + c];
+  const double detN = dm > 0 ? symmetricDeterminant(N, dm) : 1.0;
+  const double pref = std::pow(2.0 * kappa, 1.5) * std::pow(Qa, -1.5) *
+                      std::pow(Qb, -1.5) * std::pow(detN, -1.5);
+  if (orbitalL == 0)
+    return pref;
+  if (orbitalL != 1 && orbitalL != 2)
+    throw std::invalid_argument(
+        "clusterSeparablePairSpatial: orbitalL must be 0, 1 or 2");
+  if (dm == 0)
+    return 0.0;
+  double x[5] = {};
+  solveSymmetric(N, dm, vb, x);
+  double val = 0.0;
+  for (int r = 0; r < dm; ++r)
+    val += va[r] * x[r];
+  if (orbitalL == 1) {
+    // Linear L=1 primitives use the same (3 / 2 pi) angular normalization
+    // as the unnormalized cluster linear pair-wave kernel.
+    constexpr double kPi = 3.14159265358979323846264338327950288;
+    return pref * val * (3.0 / (2.0 * kPi));
+  }
+  return pref * 2.0 * w2 * val * val;
 }
 
 } // namespace
@@ -308,6 +404,119 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
       spin[(size_t)c * N + r] = s;
     }
   out.spin = std::move(spin);
+  return out;
+}
+
+std::vector<double>
+buildClusterSeparablePairPotential(int particles, const Basis &basis,
+                                   const SeparablePairForce &separable,
+                                   int ell) {
+  const int A = particles, d = A - 1, n = basis.shapes;
+  if (A != 5 && A != 6)
+    throw std::invalid_argument(
+        "buildClusterSeparablePairPotential supports A=5,6");
+  if (ell != 0 && ell != 2 && !(ell == 1 && A == 5))
+    throw std::invalid_argument(
+        "buildClusterSeparablePairPotential supports ell=0, ell=2 (and "
+        "ell=1 at A=5)");
+  if (basis.particles != A || basis.dim != d || n < 1 ||
+      (int)basis.widths.size() != n * d * d)
+    throw std::invalid_argument(
+        "buildClusterSeparablePairPotential: basis dimensions do not match");
+  if (ell > 0 && (int)basis.directions.size() != n * d)
+    throw std::invalid_argument(
+        "buildClusterSeparablePairPotential: L>0 needs directions");
+  if (!std::isfinite(separable.singletMev) ||
+      !std::isfinite(separable.tripletMev) ||
+      !std::isfinite(separable.singletRangeFm) ||
+      !std::isfinite(separable.tripletRangeFm))
+    throw std::invalid_argument(
+        "buildClusterSeparablePairPotential: non-finite parameter");
+  if (separable.singletMev != 0.0 && !(separable.singletRangeFm > 0.0))
+    throw std::invalid_argument(
+        "buildClusterSeparablePairPotential: invalid singlet range");
+  if (separable.tripletMev != 0.0 && !(separable.tripletRangeFm > 0.0))
+    throw std::invalid_argument(
+        "buildClusterSeparablePairPotential: invalid triplet range");
+  const auto states = clusterInternalStates(A);
+  const int nint = (int)states.size();
+  const int N = nint * n;
+  std::vector<double> out((size_t)N * N, 0.0);
+  if (separable.singletMev == 0.0 && separable.tripletMev == 0.0)
+    return out;
+  const double kappaS =
+      separable.singletMev != 0.0
+          ? 4.0 / (separable.singletRangeFm * separable.singletRangeFm)
+          : 0.0;
+  const double kappaT =
+      separable.tripletMev != 0.0
+          ? 4.0 / (separable.tripletRangeFm * separable.tripletRangeFm)
+          : 0.0;
+  const CartesianWeight w20 = solidHarmonicWeight(0);
+  double w2 = 0.0;
+  for (int z = 0; z < 9; ++z)
+    w2 += w20[(size_t)z] * w20[(size_t)z];
+  const ClusterPairBlocks p1 =
+      clusterPairBlocks(A, ClusterPairOperator::Project1S0);
+  const ClusterPairBlocks p3 =
+      clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const int npair = geo.nPairs();
+  const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+  std::vector<double> zero5((size_t)d, 0.0);
+  for (int i = 0; i < n; ++i) {
+    const double *Bi = &basis.widths[(size_t)i * d * d];
+    const double *ui =
+        ell > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
+    for (int j = 0; j <= i; ++j) {
+      std::vector<double> block((size_t)nint * nint, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const int entry = kb.offsets[(size_t)j] + q;
+        const double *Brot = &kb.widths[(size_t)entry * d * d];
+        const double *urot =
+            ell > 0 ? &kb.directions[(size_t)entry * d] : zero5.data();
+        for (int k = 0; k < npair; ++k) {
+          const double *F = &frames[(size_t)k * d * d];
+          if (separable.singletMev != 0.0) {
+            const double sp = clusterSeparablePairSpatial(Bi, ui, Brot, urot, F,
+                                                          d, kappaS, ell, w2);
+            if (sp != 0.0) {
+              const double coeff = separable.singletMev * sp;
+              for (int a = 0; a < nint; ++a)
+                for (int b2 = 0; b2 < nint; ++b2)
+                  block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+            }
+          }
+          if (separable.tripletMev != 0.0) {
+            const double sp = clusterSeparablePairSpatial(Bi, ui, Brot, urot, F,
+                                                          d, kappaT, ell, w2);
+            if (sp != 0.0) {
+              const double coeff = separable.tripletMev * sp;
+              for (int a = 0; a < nint; ++a)
+                for (int b2 = 0; b2 < nint; ++b2)
+                  block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+            }
+          }
+        }
+      }
+      for (int a = 0; a < nint; ++a)
+        for (int b2 = 0; b2 < nint; ++b2) {
+          const double val = block[(size_t)a * nint + b2];
+          out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
+          out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
+        }
+    }
+  }
+  for (int r = 0; r < N; ++r)
+    for (int c = r + 1; c < N; ++c) {
+      const double val =
+          0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
+      out[(size_t)r * N + c] = val;
+      out[(size_t)c * N + r] = val;
+    }
   return out;
 }
 

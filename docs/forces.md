@@ -171,7 +171,10 @@ only; `no` = rejected. The last column links to the CLI manual.
   one selected internal cluster component channel (default component 0):
   S/P orbital channels, scalar many-body and L=0 1S0/3S1 W1/W2 sources,
   plus A=5 P-channel higher partial-wave table/pair-wave sources,
-  `su4-study` and table-driven inventories, no Stage B/PPI.
+  `su4-study`, `ppi-inspired` and table-driven inventories (R95);
+  PPI-inspired uses the analytic separable singlet/triplet pair H0,
+  scalar 3NF/4NF H0 terms, zero-strength spin-local basis force and
+  separable NN coupling `FittedShift` sources; Stage B is unsupported.
 - Dense quadratic L=2 (D) and coupled L=0/L=2 (SD) cluster orbital
   solves (R92): `solveClusterOrbital` and CLI `--channel D|SD` assemble
   the five solid-harmonic L=2 components from `buildClusterSpinMatrices`
@@ -189,8 +192,11 @@ only; `no` = rejected. The last column links to the CLI manual.
   L=0<->L=2 cross sources through the scalar-quadratic kernel, and W2
   cross terms are counted in `w2_deferred_terms`. `--channel D` remains
   dense-only. Cluster L=2/SD reference SVM (R94) selects the dense R92
-  quadratic reference objective; remaining O30 scope is cluster Stage B
-  and the PPI-inspired cluster inventory.
+  quadratic reference objective; R95 adds the PPI-inspired cluster
+  inventory (analytic separable L=0/L=1/L=2 pair H0, scalar many-body H0,
+  separable NN/3NF/4NF FittedShift sources) and fixes the quadratic-
+  quadratic cluster permutation-rotation convention; remaining O30
+  scope is cluster Stage B.
 
 ### A=6 (a6)
 
@@ -213,8 +219,9 @@ only; `no` = rejected. The last column links to the CLI manual.
   `clusterChannel="SD"` path at A=6: L=0 reference plus L=2 response
   block, generic table/tensor W1 cross sources, deferred W2 cross terms;
   `--channel D` remains dense-only. Cluster L=2/SD reference SVM (R94)
-  selects the dense R92 quadratic reference objective; remaining O30
-  scope is cluster Stage B and the PPI-inspired cluster inventory.
+  selects the dense R92 quadratic reference objective; R95 adds the
+  PPI-inspired cluster perturbation inventory; remaining O30 scope is
+  cluster Stage B.
 
 ## Target force sets
 
@@ -242,8 +249,8 @@ cluster kernel (R88), and the D/SD channels consume all named/pw/scalar
 table blocks through the scalar-quadratic and quadratic-quadratic
 cluster kernels. The optional `SD` perturbative response adds an L=2
 response block around the L=0 reference (R93), and the cluster L=2/SD
-reference SVM landed in R94; remaining O30 scope is cluster Stage B and
-the PPI-inspired cluster inventory. At A=3,4
+reference SVM landed in R94 and the PPI-inspired cluster perturbative
+inventory in R95; remaining O30 scope is cluster Stage B. At A=3,4
 the NLO spin-spin split is `FittedShift` of `NNSinglet` and `NNTriplet`
 (ppi-inspired; set the LO strengths equal for SU(4)). The two-derivative
 terms are momentum-space regulated contacts (no position-space
@@ -269,8 +276,8 @@ At A=5,6 the Set 2 entries follow the same direct dense-H0 semantics as
 Set 1 (spin-local S/P/D/SD channels, table/contact blocks through the
 linear and quadratic cluster kernels; R88/R92) with optional SD
 perturbative L=2 response (R93) and cluster L=2/SD reference SVM
-(R94); remaining O30 scope is cluster Stage B and the PPI-inspired
-cluster inventory. At A=3,4 this is the
+(R94) and PPI-inspired cluster perturbation (R95); remaining O30 scope
+is cluster Stage B. At A=3,4 this is the
 `ppi-inspired` prescription as it stands: LO is `NNSinglet` +
 `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact` (1S0, 3S1,
 SD), `OPE` and `FittedShift` terms.
@@ -304,8 +311,8 @@ SD), `OPE` and `FittedShift` terms.
 - O30: A=5,6 SU(4)-breaking and generic nn2b forces (open; dense
   S/P/D/SD cluster solves and generic table kernels landed in R92 and
   the coupled SD perturbative L=2 response in R93 and L=2/SD reference
-  SVM in R94; remaining gap is cluster Stage B and the PPI-inspired
-  cluster inventory).
+  SVM in R94 and PPI-inspired cluster perturbation in R95; remaining gap
+  is cluster Stage B).
 - O33: 3P0 L=1 contacts and PPI production fits (many-body W1/W2
   sources closed by R85).
 - O42: L=1 reference H0 limitation (closed by R70).

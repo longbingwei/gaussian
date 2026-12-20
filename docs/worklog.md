@@ -1,3 +1,38 @@
+# 2026-12-21: R95 PPI-inspired cluster inventory
+
+- `ClusterSpin.*`: added `buildClusterSeparablePairPotential` for A=5,6:
+  analytic position-space separable singlet/triplet Gaussian pair
+  projectors in the explicit cluster basis (L=0 and L=2, plus A=5 L=1
+  linear with the cluster `3/(2 pi)` overall convention), matching
+  `SeparablePairForce` strengths/ranges and the existing cluster
+  table kernels (`buildClusterPairWavePotential` L0,
+  `buildClusterQuadraticQuadraticPairWavePotential` L2,
+  `buildClusterLinearPairWavePotential` A=5 L1).
+- `ExplicitMomentum.cpp`: fixed the cluster quadratic-quadratic
+  permutation rotation (transpose the generic explicit-sector
+  `permutationRotation` to the ketBuffers `J^T P J` convention), making
+  the analytic separable L2 H0 and the momentum-table QQ kernel agree to
+  rounding (relative difference 1.8e-18 on the test basis).
+- `Solver.*`: `clusterOrbitalProblem` and `clusterOrbitalReferenceStates`
+  accept an optional `SeparablePairForce *`; the L=0 and L=2 blocks add
+  the analytic separable pair potential, so the cluster SD perturbative
+  response block includes the PPI separable H0.
+- `PerturbativeSector.*`: cluster S/P/SD drivers consume
+  `spec.separableH0` (exclusive with table H0), add the analytic
+  separable pair potential to the L=0/P H0 (and A=5 L=1 P), and keep
+  scalar many-body H0 terms and separable NN/3NF/4NF `FittedShift`
+  sources. `Gausscode.cpp` accepts `ppi-inspired` cluster perturbation
+  inventories for A=5,6 instead of rejecting them.
+- Tests (`TestCluster`): analytic separable L0/L2 parity against the
+  cluster table kernels for A=5,6 (L0 rel 6.7e-18, L2 rel 1.8e-18),
+  zero-strength/ell validation, A=5 S/P/SD and A=6 L=0/SD PPI API
+  E0/E1/source checks including direct separable-shift expectation, and
+  CLI n-alpha PPI S/SD CSV rows.
+- Remaining O30 gap: cluster Stage B.
+- Targeted checks: `TestCluster` passed (0 failures; 49.9 s including
+  PPI parity rows; `TestExplicitMomentum`, `TestPpiH0`, `TestSvm` also
+  pass). Full gates follow with R96.
+
 # 2026-12-21: R94 A=5,6 cluster L=2/SD reference SVM
 
 - `Svm.h/.cpp`: `SvmOptions::clusterChannel` ("D"/"SD") and

@@ -2456,6 +2456,11 @@ buildClusterQuadraticQuadraticPairWavePotential(
   for (int q = 0; q < nperm; ++q) {
     double O[25] = {};
     permutationRotation(jac, sw.labels[q], A, d, O);
+    // Cluster pair transition blocks use the ketBuffers convention
+    // T = J^T P J (the transpose of the explicit-sector O above).
+    for (int a = 0; a < d; ++a)
+      for (int b = a + 1; b < d; ++b)
+        std::swap(O[(size_t)a * d + b], O[(size_t)b * d + a]);
     for (int j = 0; j < nK; ++j) {
       const double *B = &ketBasis.widths[(size_t)j * d * d];
       double OB[25] = {}, R[25] = {};

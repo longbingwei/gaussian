@@ -37,6 +37,7 @@ buildClusterSpinMatrices(int particles, const Basis &basis, double rangeFm,
                          const PhysConst &physConst = PhysConst{}, int ell = 0);
 
 struct NNTable;
+struct SeparablePairForce;
 
 // Momentum-space S-wave NN-table operator in the A=5,6 explicit cluster
 // basis (O30 phase 3): contracts the table's 1S0 (s=0,t=1) and 3S1
@@ -86,6 +87,16 @@ buildClusterQuadraticQuadraticPairWavePotential(
 // Collect all nonempty named/pw/scalar partial-wave blocks of an NNTable
 // as explicit cluster pair-wave terms (table pointer attached).
 std::vector<ExplicitTensorTerm> clusterNNTableTerms(const NNTable &table);
+
+// O30 R95: PPI-inspired separable singlet/triplet Gaussian pair projector
+// in the A=5,6 explicit cluster basis (unnormalized physical fm^-2 widths,
+// orbitalL 0, 2 or A=5 1): returns the (components*shapes)^2 matrix in MeV.
+// Separate singlet (P^{0,1}) and triplet (P^{1,0}) strengths/ranges match
+// SeparablePairForce; positions are evaluated analytically in pair frames.
+std::vector<double>
+buildClusterSeparablePairPotential(int particles, const Basis &basis,
+                                   const SeparablePairForce &separable,
+                                   int ell = 0);
 
 // Scalar separable many-body projector terms (body rank 2..4) in the same
 // A=5,6 cluster convention (ell=0, or ell=1 for A=5), divided by the

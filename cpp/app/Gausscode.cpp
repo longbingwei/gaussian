@@ -2247,11 +2247,6 @@ int main(int argc, char **argv) {
             "eigensolver");
       const OperatorInventory inventory =
           readOperatorInventory(*opt.inventoryPath);
-      if (clusterPt &&
-          inventory.prescription == OrderingPrescription::PPIInspired)
-        throw std::runtime_error(
-            "A=5,6 cluster perturbation supports su4-study and table-driven "
-            "inventories (PPI-inspired separable H0 is unavailable)");
       if (perturbativeStageB &&
           inventory.prescription != OrderingPrescription::TableDriven)
         throw std::runtime_error("Stage B (--iterate-tensor) requires a "

@@ -14,6 +14,8 @@
 
 namespace gausscode {
 
+struct SeparablePairForce;
+
 // One intrinsic Ritz level (solver.Level fields). The n-alpha and a6
 // rows carry alpha/relative energies; the nucleus rows (A=2..4) carry
 // point-proton and charge radii.
@@ -207,7 +209,8 @@ struct ExplicitSectorStates;
 ExplicitSectorStates clusterOrbitalReferenceStates(
     int particles, const Basis &basis0, const Basis &basis2,
     const Interaction &force, bool includeL0, double h0Mev,
-    double overlapTolerance, const PhysConst &physConst = PhysConst{});
+    double overlapTolerance, const PhysConst &physConst = PhysConst{},
+    const SeparablePairForce *separable = nullptr);
 
 // O30: trapped A=5,6 spin-local cluster L=2 orbital sector.
 // channel = "D" solves the five-component quadratic L=2 sector alone;

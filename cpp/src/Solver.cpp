@@ -336,7 +336,8 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
                               const Basis &basis2, const Interaction &force,
                               bool includeL0, double overlapTolerance,
                               bool keepPrimitive, SolveTimings &tm,
-                              const PhysConst &physConst) {
+                              const PhysConst &physConst,
+                              const SeparablePairForce *separable = nullptr) {
   const auto t0 = Clock::now();
   const int A = particles, d = A - 1;
   if (A != 5 && A != 6)
@@ -420,6 +421,12 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
       for (size_t z = 0; z < h0loc.size(); ++z)
         h0loc[z] += pv[z];
     }
+    if (separable) {
+      const std::vector<double> pv =
+          buildClusterSeparablePairPotential(A, basis0, *separable, 0);
+      for (size_t z = 0; z < h0loc.size(); ++z)
+        h0loc[z] += pv[z];
+    }
     addBlock(h0, 0, 0, N0, h0loc);
   }
   // Diagonal L=2 spatial part repeated for the five solid-harmonic
@@ -428,6 +435,12 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
   for (size_t z = 0; z < h2loc.size(); ++z)
     h2loc[z] = m2.kinetic[z] + force.strengthMev * m2.central[z] +
                force.spinMev * m2.spin[z];
+  if (separable) {
+    const std::vector<double> pv =
+        buildClusterSeparablePairPotential(A, basis2, *separable, 2);
+    for (size_t z = 0; z < h2loc.size(); ++z)
+      h2loc[z] += pv[z];
+  }
   for (int c = 0; c < 5; ++c) {
     const int off = offL2 + c * N2;
     addBlock(overlap, off, off, N2, m2.overlap);
@@ -1478,7 +1491,8 @@ std::uint64_t clusterOrbitalBasisHash(const Basis &basis0, const Basis &basis2,
 ExplicitSectorStates clusterOrbitalReferenceStates(
     int particles, const Basis &basis0, const Basis &basis2,
     const Interaction &force, bool includeL0, double h0Mev,
-    double overlapTolerance, const PhysConst &physConst) {
+    double overlapTolerance, const PhysConst &physConst,
+    const SeparablePairForce *separable) {
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("clusterOrbitalReferenceStates supports A=5,6");
   if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
@@ -1492,7 +1506,7 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
   SolveTimings tm;
   const Problem p =
       clusterOrbitalProblem(particles, basis0, basis2, force, includeL0,
-                            overlapTolerance, false, tm, physConst);
+                            overlapTolerance, false, tm, physConst, separable);
   const int rank = p.map.rank;
   if (rank < 1)
     throw std::runtime_error(
