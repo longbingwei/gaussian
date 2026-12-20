@@ -1,3 +1,16 @@
+# 2026-12-20: R82 Final audit after A=5 P-channel NN tables
+
+- Full gates on the R81 state: default CTest 34/34 (115.9 s), heavy
+  4/4 (151.5 s), legacy 23/23 (34.1 s), `check_examples.py` OK
+  (87.1 s), GCC 15.2.0 OpenMP-off build plus TestCluster/
+  TestExplicitMomentum/TestSvm/TestCli/TestExplicitSector/
+  TestPerturbativeLevels/TestOperatorInventory/TestPpiH0 pass (9/9,
+  149.2 s including ExportFixtures), clang-format dry-run and
+  `git diff --check` clean; no reference datasets or note/labels changed.
+- `docs/forces.md` and `docs/manual.md` record A=5 P-channel S-wave
+  1S0/3S1 table support; remaining O30 work is S-D/3P0/L>0 cluster
+  table channels and the A=5,6 perturbative/SVM driver.
+
 # 2026-12-20: R81 A=5 P-channel NN table (O30 follow-up)
 
 - `ClusterSpin.h` / `ExplicitTensor.cpp`: added
