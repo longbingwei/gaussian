@@ -17,7 +17,7 @@ index.
 | SU(4) local 2NF | local Gaussian pair potential | `Interaction` kind `local` | 2-6 |
 | SU(4) scalar 3NF | Gaussian separable projector summed over 3-subsets | `ForceTerm` b=3; `Scalar3NF` | 3-6 |
 | SU(4) scalar 4NF | Gaussian separable projector summed over 4-subsets | `ForceTerm` b=4; `Model4NF` | 4-6 |
-| spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)` | `Interaction` kind `spin-local` | 3, 4 |
+| spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)` | `Interaction` kind `spin-local` | 3-6 (A=5 S, A=6 L=0) |
 | separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `NNSinglet`, `NNTriplet` | 3, 4 |
 | nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2-6 (3S1 S-S only for 5,6) |
 | derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `C2SD` on S-D | `DerivativeContact` | 3, 4 |
@@ -51,7 +51,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | SU(4) scalar separable 3NF in H0 | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | SU(4) scalar separable 4NF in H0 | n/a | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | separable singlet + triplet S-wave 2NF | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
-| local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | yes (S, dense) | yes (L=0, dense) | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | NLO shift of singlet/triplet strength | yes | yes | no | no | [link](manual.md#inventory-term-kinds) |
 | two-derivative contacts 1S0/3S1/SD | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
 | static OPE central/tensor | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
@@ -114,16 +114,19 @@ only; `no` = rejected. The last column links to the CLI manual.
   the P channel rejects NN tables), positive trap mandatory.
 - L=0 (S) and L=1 (P) channels; `--sector` selects the [41] cluster
   partner labels.
-- No spin-local force, no separable singlet/triplet projectors, no
-  derivative contacts, no OPE, no spin-isospin-dependent 3NF, no
-  perturbation theory, no table channels beyond 3S1 S-S (O30).
+- Dense spin-local cluster solve (`V_c + V_sigma sigma.sigma`, physical
+  fm^-2 widths) in the S channel only (R76); no P-channel spin-local
+  kernel, no separable singlet/triplet projectors, no derivative
+  contacts, no OPE, no spin-isospin-dependent 3NF, no perturbation
+  theory, no table channels beyond 3S1 S-S (O30).
 
 ### A=6 (a6)
 
 - SU(4) spatial solver only, L=0 [42]: separable/local 2NF, scalar 3NF
   and 4NF in H0, NN table 3S1 S-S block, positive trap mandatory.
-- No spin-local or SU(4)-breaking forces, no derivative contacts, no
-  perturbation theory (O30).
+- Dense L=0 spin-local cluster solve (`V_c + V_sigma sigma.sigma`,
+  physical fm^-2 widths; R76); no derivative contacts, no perturbative
+  driver and no table channels beyond 3S1 S-S (O30).
 
 ## Target force sets
 

@@ -781,9 +781,11 @@ int runBasisCommand(const std::vector<std::string> &args) {
       throw std::runtime_error(
           "spin-local basis generation requires --family trial");
   }
-  if (kind == "spin-local" && particles != 3 && particles != 4)
-    throw std::runtime_error("spin-local basis supports A=3,4");
-  if (particles > 4 && kind == "spin-local")
+  if (kind == "spin-local" && particles != 3 && particles != 4 && !importMode)
+    throw std::runtime_error(
+        "spin-local basis generation supports A=3,4 (use basis import for "
+        "A=5,6 physical-width spin-local fixtures)");
+  if (particles > 4 && kind == "spin-local" && !importMode)
     throw std::runtime_error("trapped SU(4) basis requires separable or local");
   if (particles > 4 && !hasTraps)
     traps = {1.0};

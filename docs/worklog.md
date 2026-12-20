@@ -1,3 +1,41 @@
+# 2026-12-20: R76 A=5,6 spin-local cluster solver (O30 phase 2)
+
+- `ClusterSpin.h/.cpp`: added `buildClusterSpinMatrices` for A=5,6
+  physical fm^-2 cluster bases. Norm/kinetic/rho/central use
+  `spatialMatrices` with `explicitClusterWeights`; the sigma.sigma block
+  sums the full permutation list and pairs with the physical local
+  Gaussian factor `det(S)^(-3/2)(1+(4/R^2)n^T S^-1 n)^(-3/2)` times the
+  `clusterPairBlocks` internal blocks. The explicit cluster blocks are
+  scalar within the (S,T) multiplets (A=5 all four components equal;
+  A=6 three S=1,T=0 plus three S=0,T=1 components).
+- `Solver.cpp`: `clusterSpinProblem` canonicalizes the spin-local
+  cluster matrices (A=6 uses the repeated spatial primitive scale and
+  1e-8 floor); `solveNalpha` (channel S only) and `solveA6` dispatch
+  `spin-local` forces to it; `alphaGrounds` converts physical alpha
+  reference widths to X/R and calls the existing A=4 spin-local path.
+  `Memory.cpp` estimates the cluster spin dimension; `Gausscode.cpp`
+  allows `basis import --kind spin-local` for physical A=5,6 fixtures.
+- Audit fix (pre-existing, found under MallocScribble while testing the
+  new path): `denseLowest` and `lowestEigenvalue` passed a 1-element
+  eigenvalue buffer to `LAPACKE_dsyevr`; the LAPACK reference wrapper
+  writes/touches the full W array of length rank, corrupting adjacent
+  freed heap blocks for rank > levels. Both now allocate rank doubles
+  and copy/return the requested prefix; TestCluster passes repeatedly
+  under MallocScribble after the fix.
+- Tests: `TestCluster` checks A=5/6 central-limit parity with the SU(4)
+  local path (including alpha reference), A=5 spin block degeneracy,
+  A=6 (S,T) splitting 7.668299 MeV matching the matrix expectation, and
+  scalar 4x4/6x6 internal spin blocks. Manual CLI smoke:
+  `basis import n-alpha --kind spin-local` -> `n-alpha --channel S`
+  wrote finite CSV/record with force=spin-local and memory preflight.
+- Audit: the spin-local A=5/6 path keeps the SU(4) path unchanged for
+  separable/local forces; many-body terms, NN tables, P-channel
+  spin-local and perturbative/SVM paths are explicitly rejected for now
+  (Phase 3/4). Docs forces/manual/solver/testing updated; O30 remains
+  open for P-channel, table channels and perturbative driver.
+- Gates: `TestCluster` passes (2.3 s) repeatedly under MallocScribble;
+  TestSvm passes; clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-20: R75 A=5,6 cluster pair spin-isospin operator foundation (O30)
 
 - `Cluster.h/.cpp`: added `ClusterPairOperator` (`Identity`, `SpinSpin`,

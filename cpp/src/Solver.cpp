@@ -13,6 +13,7 @@
 
 #include <lapacke.h>
 
+#include "gausscode/ClusterSpin.h"
 #include "gausscode/Geometry.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/MultiForce.h"
@@ -247,6 +248,55 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
                           keepPrimitive, tm);
 }
 
+// Spin-dependent A=5,6 cluster path (O30): physical Gaussian bases with
+// the explicit cluster internal components. Kinetic/radius/overlap and the
+// central local-pair factors use the same unnormalized spatial convention
+// as buildProblem; the spin-spin block comes from clusterPairBlocks.
+Problem clusterSpinProblem(int particles, const Basis &basis,
+                           const Interaction &force, double overlapTolerance,
+                           double diagonalFloor, bool keepPrimitive,
+                           SolveTimings &tm, const PhysConst &physConst) {
+  const auto t0 = Clock::now();
+  if (particles != 5 && particles != 6)
+    throw std::invalid_argument("clusterSpinProblem supports A=5,6");
+  if (force.kind != "spin-local")
+    throw std::invalid_argument("clusterSpinProblem requires spin-local");
+  if (!force.terms.empty() || force.nn || !force.nnTable.empty())
+    throw std::invalid_argument(
+        "A=5,6 spin-local solves do not yet support many-body terms or NN "
+        "tables");
+  ClusterSpinMatrices m =
+      buildClusterSpinMatrices(particles, basis, force.rangeFm, physConst);
+  const auto t1 = Clock::now();
+  PrimitiveOperators ops;
+  ops.norm = std::move(m.overlap);
+  ops.kinetic = std::move(m.kinetic);
+  ops.rho = std::move(m.rho);
+  const size_t size = ops.norm.size();
+  ops.potential.resize(size);
+  for (size_t k = 0; k < size; ++k)
+    ops.potential[k] =
+        force.strengthMev * m.central[k] + force.spinMev * m.spin[k];
+  std::vector<double> scale;
+  if (particles == 6) {
+    const int n = basis.shapes;
+    const int nint = m.components;
+    scale.resize((size_t)nint * n);
+    for (int j = 0; j < n; ++j) {
+      const double f = primitiveNormalization(
+          &basis.widths[(size_t)j * basis.dim * basis.dim], basis.dim);
+      for (int a = 0; a < nint; ++a)
+        scale[(size_t)a * n + j] = f;
+    }
+  }
+  const auto t2 = Clock::now();
+  tm.assemblyMs += elapsedMs(t0, t1);
+  tm.operatorsMs += elapsedMs(t1, t2);
+  return canonicalProblem(particles, ops, nullptr, 0, overlapTolerance,
+                          diagonalFloor, particles == 6 ? &scale : nullptr,
+                          keepPrimitive, tm);
+}
+
 // Column-major retained Hamiltonian T + V + cTrap*rho (rank x rank).
 // cTrap = h0^2/(2K) multiplies rho^2 (CG_FewBody [eq:H]); the dense and
 // Lanczos paths share the same operator entries.
@@ -272,27 +322,35 @@ void denseLowest(const std::vector<double> &Hcol, int rank, int count,
   if (count < 1 || count > rank)
     throw std::invalid_argument("invalid eigenvalue count");
   std::vector<double> A = Hcol;
+  // LAPACK dsyevr declares W with dimension N even for range='I' (only the
+  // first m entries are required by the API, but the reference wrapper may
+  // touch the full array); allocate rank entries and copy the requested
+  // prefix to avoid corrupting adjacent heap blocks.
+  std::vector<double> wAll((size_t)rank, 0.0);
   values.assign(count, 0.0);
   vectors.assign((size_t)rank * count, 0.0);
   std::vector<lapack_int> isuppz((size_t)2 * rank);
   lapack_int m = 0;
   const lapack_int info = LAPACKE_dsyevr(
       LAPACK_COL_MAJOR, 'V', 'I', 'L', rank, A.data(), rank, 0.0, 0.0, 1, count,
-      0.0, &m, values.data(), vectors.data(), rank, isuppz.data());
+      0.0, &m, wAll.data(), vectors.data(), rank, isuppz.data());
   if (info != 0 || m != count)
     throw std::runtime_error("LAPACKE_dsyevr failed in the retained solve");
+  for (int k = 0; k < count; ++k)
+    values[(size_t)k] = wAll[(size_t)k];
 }
 
 // Lowest eigenvalue only (no eigenvectors) for alpha reference grounds;
 // uses dsyevr range 'I' with jobz='N' to avoid storing vectors.
 double lowestEigenvalue(const std::vector<double> &Hcol, int rank) {
   std::vector<double> A = Hcol;
-  double w[1] = {0.0}, z[1] = {0.0};
+  std::vector<double> w((size_t)rank, 0.0);
+  double z[1] = {0.0};
   lapack_int m = 0;
   std::vector<lapack_int> isuppz((size_t)2 * rank);
   const lapack_int info =
       LAPACKE_dsyevr(LAPACK_COL_MAJOR, 'N', 'I', 'L', rank, A.data(), rank, 0.0,
-                     0.0, 1, 1, 0.0, &m, w, z, 1, isuppz.data());
+                     0.0, 1, 1, 0.0, &m, w.data(), z, 1, isuppz.data());
   if (info != 0 || m != 1)
     throw std::runtime_error("LAPACKE_dsyevr failed in alphaGrounds");
   return w[0];
@@ -753,8 +811,20 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
     basis.shapes += (int)unique.size();
   }
   SolveTimings ignored;
-  const Problem p = buildProblem(4, basis, force, 0, overlapTolerance, 0.0,
-                                 nullptr, false, ignored, physConst);
+  Problem p;
+  if (force.kind == "spin-local") {
+    // The A=4 spin-local path takes dimensionless X/R widths; convert the
+    // physical alpha reference basis (fm^-2) by multiplying by R^2.
+    Basis xb = basis;
+    const double r2 = force.rangeFm * force.rangeFm;
+    for (double &w : xb.widths)
+      w *= r2;
+    p = spinProblem(4, xb, force, overlapTolerance, 0.0, false, ignored,
+                    physConst);
+  } else {
+    p = buildProblem(4, basis, force, 0, overlapTolerance, 0.0, nullptr, false,
+                     ignored, physConst);
+  }
   const int rank = p.map.rank;
   std::vector<double> grounds;
   grounds.reserve(traps.size());
@@ -987,16 +1057,35 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
   validateTraps(traps, levels, overlapTolerance);
   requirePositiveTraps(traps,
                        "The n-alpha spectrum requires a positive trap energy");
-  requireSu4(force, "The n-alpha symmetry projection requires the SU(4) force");
+  if (force.kind != "spin-local")
+    requireSu4(force,
+               "The n-alpha symmetry projection requires the SU(4) force");
   if (channel != "S" && channel != "P" && channel != "both")
     throw std::invalid_argument("Use channel S, P, or both");
   if (basis.particles != 5 || basis.dim != 4)
     throw std::invalid_argument("the n-alpha basis must hold A=5 shapes");
+  const bool spinLocal = force.kind == "spin-local";
+  if (spinLocal && channel != "S")
+    throw std::invalid_argument(
+        "A=5 spin-local cluster solves currently support channel S only");
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
   const std::vector<double> grounds = alphaGrounds(
       traps, force, alphaBasis, overlapTolerance, false, tm, physConst);
   SolveResult result;
+  if (spinLocal) {
+    const Problem p = clusterSpinProblem(5, basis, force, overlapTolerance, 0.0,
+                                         states != nullptr, tm, physConst);
+    if (levels > p.map.rank)
+      throw std::invalid_argument(
+          std::to_string(levels) +
+          " levels requested but the retained rank is " +
+          std::to_string(p.map.rank));
+    result.rank = p.map.rank;
+    projectProblem(p, "n-alpha", "S", basis, traps, levels, &grounds, result,
+                   states, eigen, info, tm, physConst);
+    return result;
+  }
   std::vector<LevelRow> rows;
   std::vector<RetainedState> stateRows;
   for (const std::string name : {"S", "P"}) {
@@ -1056,22 +1145,29 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
   validateTraps(traps, levels, overlapTolerance);
   requirePositiveTraps(
       traps, "The A=6 trapped solver requires positive trap energies");
-  requireSu4(force, "The A=6 [42] spatial projection requires an SU(4) force");
+  if (force.kind != "spin-local")
+    requireSu4(force,
+               "The A=6 [42] spatial projection requires an SU(4) force");
   if (basis.particles != 6 || basis.dim != 5)
     throw std::invalid_argument("the A=6 basis must hold A=6 shapes");
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
   const std::vector<double> grounds = alphaGrounds(
       traps, force, alphaBasis, overlapTolerance, true, tm, physConst);
-  // Scale F_j = det(2B_j)^(3/4) for every six-body primitive; canonicalize
-  // applies F on both sides before dropping diagonals/eigenvalues.
-  std::vector<double> scale(basis.shapes);
-  for (int j = 0; j < basis.shapes; ++j)
-    scale[j] = primitiveNormalization(
-        &basis.widths[(size_t)j * basis.dim * basis.dim], basis.dim);
-  const Problem p =
-      buildProblem(6, basis, force, 0, overlapTolerance, 1e-8, &scale,
-                   states != nullptr, tm, physConst, ketWeights);
+  Problem p;
+  if (force.kind == "spin-local") {
+    p = clusterSpinProblem(6, basis, force, overlapTolerance, 1e-8,
+                           states != nullptr, tm, physConst);
+  } else {
+    // Scale F_j = det(2B_j)^(3/4) for every six-body primitive; canonicalize
+    // applies F on both sides before dropping diagonals/eigenvalues.
+    std::vector<double> scale(basis.shapes);
+    for (int j = 0; j < basis.shapes; ++j)
+      scale[j] = primitiveNormalization(
+          &basis.widths[(size_t)j * basis.dim * basis.dim], basis.dim);
+    p = buildProblem(6, basis, force, 0, overlapTolerance, 1e-8, &scale,
+                     states != nullptr, tm, physConst, ketWeights);
+  }
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +
                                 " levels requested but the retained rank is " +

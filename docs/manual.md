@@ -86,7 +86,7 @@ C(A,b) subsets):
 ## Spin-local force and explicit sectors
 
 Local spin-local pair force `(V_c + V_sigma sigma_i.sigma_j)
-exp(-r_ij^2/R^2)` for A=3, 4:
+exp(-r_ij^2/R^2)`:
 
     force spin-local <range_fm> <Vc_mev> <Vsigma_mev>
     // defaults R=2.06472, Vc=-38.814608, Vsigma=-5.013184
@@ -97,6 +97,11 @@ exp(-r_ij^2/R^2)` for A=3, 4:
   present; legacy fixtures use the primary `directions` block for L=1, 2
   (nonzero rows required). Dense diagonalization only; `--nn-table` and
   `--term` are rejected on this path.
+- A=5,6 dense cluster solve (R76): `solveNalpha`/`solveA6` accept a
+  `spin-local` force on physical fm^-2 widths (`basis import ... --kind
+  spin-local --widths FILE --alpha-widths FILE --traps ...`); A=5
+  supports channel `S` only, A=6 is L=0, and many-body terms, NN tables,
+  perturbation and SVM are not yet supported on this spin-local path.
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
   units; `--family trial|compact`, `--shapes`, `--seed`).
 - Explicit-sector SVM: `gausscode svm triton|alpha --basis FILE --out
@@ -244,7 +249,8 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]`. Writes schema
   v3/v4/v5/v6 fixtures (v4 adds `sector`; v5 `l2Basis` for Stage B;
   v6 `l1Basis` for L=1); `--sector` and the v5/v6 L=2/L=1 blocks require
-  `--kind spin-local` on A=3,4.
+  `--kind spin-local` on A=3,4; A=5,6 `spin-local` imports use physical
+  fm^-2 widths with `--alpha-widths`.
 - Widths are row-major d*d matrices (d=A-1), physical fm^-2 for the
   SU(4) paths and X/R (divided by rangeFm^2) for spin-local sectors.
 

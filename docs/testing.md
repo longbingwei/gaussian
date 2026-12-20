@@ -581,7 +581,11 @@ CTest targets:
   R75 adds `clusterPairBlocks` checks: identity permutation blocks equal
   `explicitClusterWeights` times delta_ab, and the summed sigma.sigma
   diagonal reproduces the total-S relation (A=5 -6/120, A=6 -5/720 for
-  S=1 and -9/720 for S=0) to 1e-11.
+  S=1 and -9/720 for S=0) to 1e-11. R76 adds A=5/6 spin-local cluster
+  checks: central-limit parity with the SU(4) local path (including the
+  alpha reference), A=5 component degeneracy, A=6 (S,T)=(1,0)/(0,1)
+  splitting vs `buildClusterSpinMatrices` (7.668299 MeV on the test
+  shape), and the 4x4/6x6 internal spin block scalar structure.
 - `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
   harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
   covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)

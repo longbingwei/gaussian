@@ -82,6 +82,7 @@ add_library(gausscode_core STATIC
   cpp/src/Angular.cpp
   cpp/src/BasisGen.cpp
   cpp/src/Cluster.cpp
+  cpp/src/ClusterSpin.cpp
   cpp/src/Blocks.cpp
   cpp/src/DWave.cpp
   cpp/src/EftOperators.cpp

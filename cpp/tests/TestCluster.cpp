@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "gausscode/Cluster.h"
+#include "gausscode/ClusterSpin.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Interaction.h"
 #include "gausscode/Sector.h"
@@ -338,6 +339,93 @@ int main() {
       std::printf("  cluster pair blocks A=%d: identity %.1e spin-spin %.1e\n",
                   A, idErr, ssErr);
     }
+  }
+
+  // 2c. A=5,6 spin-local cluster solver: central limit matches the SU(4)
+  //     local path, A=5 components stay degenerate, and A=6 splits the
+  //     (S,T)=(1,0)/(0,1) partners by the total-spin sigma.sigma factor.
+  {
+    const Basis a4 = smallBasis(4, 1);
+    auto anisotropic = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 1;
+      b.widths.assign((size_t)b.dim * b.dim, 0.0);
+      for (int a = 0; a < b.dim; ++a)
+        for (int c = 0; c < b.dim; ++c)
+          b.widths[(size_t)a * b.dim + c] =
+              (a == c) ? 1.0 + 0.13 * a : 0.015 * (a - c + 1);
+      b.directions.assign((size_t)b.dim, 0.0);
+      for (int a = 0; a < b.dim; ++a)
+        b.directions[(size_t)a] = 0.11 * (a + 1);
+      return b;
+    };
+    const Basis b5 = anisotropic(5);
+    const Basis b6 = anisotropic(6);
+    const std::vector<double> traps = {20.0};
+    const Interaction local =
+        makeInteraction("local", 2.0, -10.0, 0.0, true, true, true);
+    const Interaction spin0 =
+        makeInteraction("spin-local", 2.0, -10.0, 0.0, true, true, true);
+    const SolveResult l5 = solveNalpha(traps, local, b5, a4, 1, 1e-8, "S");
+    const SolveResult s5 = solveNalpha(traps, spin0, b5, a4, 1, 1e-8, "S");
+    CHECK(l5.levels.size() == 1 && s5.levels.size() == 1);
+    CHECK_CLOSE(
+        *s5.levels[0].relativeEnergyMev, *l5.levels[0].relativeEnergyMev,
+        1e-8 * std::max(1.0, std::fabs(*l5.levels[0].relativeEnergyMev)));
+    CHECK_CLOSE(*s5.levels[0].alphaEnergyMev, *l5.levels[0].alphaEnergyMev,
+                1e-8 * std::max(1.0, std::fabs(*l5.levels[0].alphaEnergyMev)));
+    const SolveResult l6 = solveA6(traps, local, b6, a4, 1, 1e-8);
+    const SolveResult s6 = solveA6(traps, spin0, b6, a4, 1, 1e-8);
+    CHECK(l6.levels.size() == 1 && s6.levels.size() == 1);
+    CHECK_CLOSE(
+        *s6.levels[0].relativeEnergyMev, *l6.levels[0].relativeEnergyMev,
+        1e-8 * std::max(1.0, std::fabs(*l6.levels[0].relativeEnergyMev)));
+    CHECK_CLOSE(*s6.levels[0].alphaEnergyMev, *l6.levels[0].alphaEnergyMev,
+                1e-8 * std::max(1.0, std::fabs(*l6.levels[0].alphaEnergyMev)));
+
+    const ClusterSpinMatrices m5 =
+        buildClusterSpinMatrices(5, b5, spin0.rangeFm);
+    CHECK(m5.components == 4 && m5.shapes == 1);
+    const double norm5 = m5.overlap[0];
+    const double r5 = m5.spin[0] / norm5;
+    for (int a = 0; a < 4; ++a)
+      for (int b2 = 0; b2 < 4; ++b2) {
+        const double got = m5.spin[(size_t)a * 4 + b2] / norm5;
+        const double want = (a == b2) ? r5 : 0.0;
+        CHECK_CLOSE(got, want, 1e-12 * std::max(1.0, std::fabs(r5)));
+      }
+    const ClusterSpinMatrices m6 =
+        buildClusterSpinMatrices(6, b6, spin0.rangeFm);
+    CHECK(m6.components == 6 && m6.shapes == 1);
+    const int N6 = 6;
+    CHECK((int)m6.overlap.size() == N6 * N6);
+    const double norm6 = m6.overlap[0];
+    const double r0 = m6.spin[0] / norm6;
+    const double r3 = m6.spin[(size_t)3 * N6 + 3] / norm6;
+    for (int a = 0; a < 6; ++a)
+      for (int b2 = 0; b2 < 6; ++b2) {
+        const double got = m6.spin[(size_t)a * N6 + b2] / norm6;
+        const double want = (a == b2) ? ((a < 3) ? r0 : r3) : 0.0;
+        CHECK_CLOSE(got, want, 1e-12 * std::max(1.0, std::fabs(r0)));
+      }
+    const Interaction spinOnly =
+        makeInteraction("spin-local", 2.0, 0.0, -2.0, true, true, true);
+    const SolveResult split = solveA6(traps, spinOnly, b6, a4, 6, 1e-8);
+    CHECK(split.levels.size() == 6);
+    for (int k = 1; k < 3; ++k)
+      CHECK_CLOSE(split.levels[(size_t)k].energyMev, split.levels[1].energyMev,
+                  1e-9);
+    for (int k = 4; k < 6; ++k)
+      CHECK_CLOSE(split.levels[(size_t)k].energyMev, split.levels[4].energyMev,
+                  1e-9);
+    const double dE =
+        std::fabs(split.levels[4].energyMev - split.levels[1].energyMev);
+    const double expected = std::fabs(spinOnly.spinMev) * std::fabs(r0 - r3);
+    CHECK_CLOSE(dE, expected, 1e-8 * std::max(1.0, expected));
+    std::printf("  A=5,6 spin-local central parity and A=6 splitting %.6f\n",
+                dE);
   }
 
   // 3. Partner resolution.

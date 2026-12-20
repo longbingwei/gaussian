@@ -1,0 +1,175 @@
+// O30: A=5,6 spin-dependent central + spin-spin local Gaussian matrices in
+// the explicit cluster internal basis. Spatial factors reuse the physical
+// unnormalized Gaussian convention of GaussianKernel; the pair
+// spin-isospin blocks come from Cluster.cpp::clusterPairBlocks.
+#include "gausscode/ClusterSpin.h"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+#include "gausscode/Cluster.h"
+#include "gausscode/Geometry.h"
+#include "gausscode/Interaction.h"
+#include "gausscode/Kernel.h"
+#include "gausscode/Solver.h"
+
+namespace gausscode {
+
+namespace {
+
+// Cholesky inverse and determinant of a small SPD matrix (d <= 5). The
+// local-pair kernel calls this once per (shape, rotated shape, permutation),
+// so an inline elimination avoids LAPACK overhead. Returns det(A) and fills
+// the row-major inverse.
+double spdInverseAndDet(const double *A, int d, double *inv) {
+  double L[25] = {};
+  for (int r = 0; r < d; ++r) {
+    for (int c = 0; c <= r; ++c) {
+      double s = A[r * d + c];
+      for (int k = 0; k < c; ++k)
+        s -= L[r * d + k] * L[c * d + k];
+      if (r == c) {
+        if (!(s > 0.0))
+          throw std::runtime_error(
+              "buildClusterSpinMatrices: non-positive Gaussian width");
+        L[r * d + r] = std::sqrt(s);
+      } else {
+        L[r * d + c] = s / L[c * d + c];
+      }
+    }
+  }
+  double det = 1.0;
+  for (int r = 0; r < d; ++r)
+    det *= L[r * d + r] * L[r * d + r];
+  // Invert the lower-triangular Cholesky factor, then A^-1 = L^-T L^-1.
+  double Linv[25] = {};
+  for (int c = 0; c < d; ++c) {
+    Linv[c * d + c] = 1.0 / L[c * d + c];
+    for (int r = c + 1; r < d; ++r) {
+      double s = 0.0;
+      for (int k = c; k < r; ++k)
+        s -= L[r * d + k] * Linv[k * d + c];
+      Linv[r * d + c] = s / L[r * d + r];
+    }
+  }
+  for (int a = 0; a < d; ++a)
+    for (int b = 0; b < d; ++b) {
+      double s = 0.0;
+      for (int k = 0; k < d; ++k)
+        s += Linv[k * d + a] * Linv[k * d + b];
+      inv[a * d + b] = s;
+    }
+  return det;
+}
+
+} // namespace
+
+ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
+                                             double rangeFm,
+                                             const PhysConst &physConst) {
+  const int A = particles, d = A - 1, n = basis.shapes;
+  if (A != 5 && A != 6)
+    throw std::invalid_argument("buildClusterSpinMatrices supports A=5,6");
+  if (basis.particles != A || basis.dim != d || n < 1 ||
+      (int)basis.widths.size() != n * d * d)
+    throw std::invalid_argument(
+        "buildClusterSpinMatrices: basis dimensions do not match");
+  if (!(rangeFm > 0.0) || !std::isfinite(rangeFm))
+    throw std::invalid_argument(
+        "buildClusterSpinMatrices: range must be positive");
+  const auto states = clusterInternalStates(A);
+  const int nint = (int)states.size();
+  const int N = n * nint;
+
+  // Norm, kinetic, rho and the central local-pair spatial factor use the
+  // explicit cluster weights (the [41]/[42] weights divided by the irrep
+  // dimension) so every component has the same scalar blocks.
+  const std::vector<double> wCluster = explicitClusterWeights(A, 0);
+  Interaction spatialForce;
+  spatialForce.kind = "local";
+  spatialForce.rangeFm = rangeFm;
+  spatialForce.strengthMev = 1.0;
+  spatialForce.spinMev = 0.0;
+  const Slots slots = spatialMatrices(A, basis, spatialForce, true, &wCluster);
+  const PrimitiveOperators base =
+      spatialOperators(slots, spatialForce, 0, physConst);
+
+  ClusterSpinMatrices out;
+  out.particles = A;
+  out.components = nint;
+  out.shapes = n;
+  auto copyBlockDiag = [&](const std::vector<double> &small) {
+    std::vector<double> full((size_t)N * N, 0.0);
+    for (int a = 0; a < nint; ++a)
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          full[(size_t)(a * n + i) * N + (a * n + j)] =
+              small[(size_t)i * n + j];
+    return full;
+  };
+  out.overlap = copyBlockDiag(base.norm);
+  out.kinetic = copyBlockDiag(base.kinetic);
+  out.rho = copyBlockDiag(base.rho);
+  out.central = copyBlockDiag(base.potential);
+
+  // Direct sum over the full permutation list and pairs for sigma_i.sigma_j.
+  // Spatial factor per (i, j, q, pair):
+  //   det(B_i + B_{j,q})^(-3/2) * (1 + (4/R^2) n^T S^-1 n)^(-3/2).
+  const double formWidth = 4.0 / (rangeFm * rangeFm);
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const int npair = geo.nPairs();
+  const ClusterPairBlocks spinBlocks =
+      clusterPairBlocks(A, ClusterPairOperator::SpinSpin);
+  const int nperm = spinBlocks.permutations;
+  if (nperm != (A == 5 ? 120 : 720))
+    throw std::runtime_error(
+        "buildClusterSpinMatrices: unexpected permutation count");
+  const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+  std::vector<double> spin((size_t)N * N, 0.0);
+  for (int i = 0; i < n; ++i) {
+    const double *Bi = &basis.widths[(size_t)i * d * d];
+    for (int j = 0; j <= i; ++j) {
+      std::vector<double> block((size_t)nint * nint, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const double *Brot =
+            &kb.widths[(size_t)(kb.offsets[(size_t)j] + q) * d * d];
+        double sum[25] = {}, inv[25] = {};
+        for (int z = 0; z < d * d; ++z)
+          sum[z] = Bi[z] + Brot[z];
+        const double det = spdInverseAndDet(sum, d, inv);
+        const double ov = std::pow(det, -1.5);
+        for (int k = 0; k < npair; ++k) {
+          const double *nk = &frames[((size_t)k * d + (d - 1)) * d];
+          double dotn = 0.0;
+          for (int a = 0; a < d; ++a)
+            for (int b2 = 0; b2 < d; ++b2)
+              dotn += nk[a] * inv[a * d + b2] * nk[b2];
+          const double local = ov * std::pow(1.0 + formWidth * dotn, -1.5);
+          for (int a = 0; a < nint; ++a)
+            for (int b2 = 0; b2 < nint; ++b2)
+              block[(size_t)a * nint + b2] +=
+                  local * spinBlocks.at(q, k, a, b2);
+        }
+      }
+      for (int a = 0; a < nint; ++a)
+        for (int b2 = 0; b2 < nint; ++b2) {
+          const double val = block[(size_t)a * nint + b2];
+          spin[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
+          spin[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
+        }
+    }
+  }
+  for (int r = 0; r < N; ++r)
+    for (int c = r + 1; c < N; ++c) {
+      const double s =
+          0.5 * (spin[(size_t)r * N + c] + spin[(size_t)c * N + r]);
+      spin[(size_t)r * N + c] = s;
+      spin[(size_t)c * N + r] = s;
+    }
+  out.spin = std::move(spin);
+  return out;
+}
+
+} // namespace gausscode

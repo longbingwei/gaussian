@@ -95,16 +95,32 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
   MemoryEstimate e;
   const std::size_t n = static_cast<std::size_t>(basis.shapes);
   if (force.kind == "spin-local") {
-    if (particles != 3 && particles != 4)
+    if (particles != 3 && particles != 4 && particles != 5 && particles != 6)
       throw std::invalid_argument(
-          "The spin-local memory estimate supports A=3,4");
-    if (!force.terms.empty())
-      throw std::invalid_argument("many-body terms require the SU(4) force");
-    const std::size_t N = 4 * n;
+          "The spin-local memory estimate supports A=3..6");
+    if (!force.terms.empty() || force.nn || !force.nnTable.empty())
+      throw std::invalid_argument(
+          "spin-local cluster solves do not yet support many-body terms or "
+          "NN tables");
+    const std::size_t components =
+        particles == 3 || particles == 4 ? 4 : (particles == 5 ? 4 : 6);
+    const std::size_t N = components * n;
+    const std::size_t sq = checkedProduct3(N, N, 8, "spin-local matrices");
+    if (particles == 5 || particles == 6) {
+      // ClusterSpinMatrices (5 full matrices), operators, canonicalize
+      // copies, map C/Ritz outputs and the pair-block table.
+      const std::size_t npair = (std::size_t)particles * (particles - 1) / 2;
+      const std::size_t pairBlockBytes = checkedProduct3(
+          checkedProduct3(factorial(particles), npair, 1,
+                          "cluster pair blocks"),
+          components * components, 8, "cluster pair block bytes");
+      e.operatorBytes = 15 * sq + pairBlockBytes;
+      e.workspaceBytes = symEigenWorkspaceBytes((int)N);
+      return e;
+    }
     // Bump buffers around the canonicalize copies/operators: 6 or 5 key
     // matrices (A=3/4), operators + norm, canonicalize copies and outputs
     // including the proton insertion at A=3, map C and Ritz Hamiltonian.
-    const std::size_t sq = checkedProduct3(N, N, 8, "spin-local matrices");
     const std::size_t keys = particles == 3 ? 6 : 5;   // SpinMatrices
     const std::size_t ops = particles == 3 ? 5 : 4;    // norm + 3 (+ proton)
     const std::size_t copies = particles == 3 ? 5 : 4; // canonicalize copies

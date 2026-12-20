@@ -1710,7 +1710,7 @@ ordering data model (O33):
 | `inc/gausscode/EftOperators.h`, `src/EftOperators.cpp` | P5-1 pair-level EFT operators: derivative contacts, static OPE partial waves, leg regulator |
 | `inc/gausscode/ExplicitMomentum.h`, `src/ExplicitMomentum.cpp` | P5-2 explicit-sector L=0 momentum pair operators: pair spin-isospin projectors, normalized spectral kernel, Blocks adapter |
 | `inc/gausscode/Orbital.h`, `src/Orbital.cpp` | L=2 quadratic global-vector Wick moments: overlap/kinetic/rho/pair and transition kernels |
-| `inc/gausscode/Cluster.h`, `src/Cluster.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster sector partners |
+| `inc/gausscode/Cluster.h`, `src/Cluster.cpp`, `src/ClusterSpin.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster pair spin-isospin blocks, spin-local cluster matrices, sector partners |
 | `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, retained sector states, spin-isospin blocks, rectangular L=0<->L=2 transition |
 | `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
@@ -1860,8 +1860,14 @@ protocol and test-by-test coverage are in `testing.md`.
   explicit (1/A!)<chi_a|O_pair sgn(q)U_q|chi_b> blocks for I,
   sigma_i.sigma_j and the 1S0/3S1 pair projectors in the same permutation
   order as `spatialWeights(A)` (O30 foundation; TestCluster checks the
-  identity overlap and total-S spin-spin relation). SU(4)-breaking and
-  generic NN-table operators in these sectors remain in O30.
+  identity overlap and total-S spin-spin relation). R76 adds
+  `ClusterSpin.*` (`buildClusterSpinMatrices`) and wires
+  `solveNalpha`/`solveA6` for a dense spin-local `V_c + V_sigma
+  sigma.sigma` force on physical fm^-2 cluster widths (A=5 S channel;
+  A=6 L=0; no terms/NN/perturbative yet). The A=4 alpha reference in
+  `alphaGrounds` converts physical widths to X/R for the existing
+  spin-local path. Generic NN-table channels and remaining O30 operators
+  remain open.
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained
