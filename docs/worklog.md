@@ -1,3 +1,22 @@
+# 2026-12-20: R86 A=5,6 spin-local cluster reference SVM (Phase C.1)
+
+- `Solver.*`: public `clusterSpinReferenceStates` exposes the canonical
+  spin-local cluster H0 (physical fm^-2 widths, trap included, A=5 ell
+  0/1, A=6 ell 0) as `ExplicitSectorStates` for SVM scoring.
+- `Svm.cpp` / CLI: `explicitReferenceSvm` accepts A=5,6 spin-local
+  cluster states; `svm n-alpha`/`svm a6` accept spin-local fixtures and
+  scalar terms/L=0 1S0/3S1 `--nn-table`, with `--channel S|P` for A=5
+  and proper spin-local NN coverage labels. `trialShapes` supports A=5,6
+  physical widths and starts with anisotropic pair-deformed shapes
+  (isotropic cluster widths have zero antisymmetrized overlap).
+- Tests (`TestSvm`): API A=5 S, A=5 P and A=6 L=0 cluster SVM accepted
+  candidates match `clusterSpinReferenceStates` and `solveNalpha`/
+  `solveA6`; CLI `basis import --kind spin-local` -> `svm` lowering runs
+  for A=5 and A=6; TestSvm passes.
+- Docs updated: forces capability table/notes, manual SVM options, solver
+  and testing notes. Checks: TestSvm passes; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-20: R85 O33 scalar many-body W1/W2 sources and Taylor verification (Phase B)
 
 - `ExplicitSpin`: public `explicitSectorManyBodyOperator` wrapper around

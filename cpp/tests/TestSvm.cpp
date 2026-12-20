@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -290,6 +291,82 @@ int main() {
                 "(%d shapes, rank %d)\n",
                 res.accepted, res.initialEnergy, res.finalEnergy,
                 res.basis.shapes, res.map.rank);
+  }
+  // 5b2. O30/C: A=5,6 spin-local cluster reference SVM (physical fm^-2
+  // widths, trap included). The selected basis must match the direct
+  // clusterSpinReferenceStates solve and the full solveNalpha/solveA6
+  // energy on the same basis.
+  {
+    const Interaction spin = defaultInteraction("spin-local");
+    for (int A : {5, 6}) {
+      const Basis all = trialShapes(A, spin, 2, A == 5 ? 991 : 1669, pc);
+      const Basis initial = rangeBasis(all, 0, 1);
+      const Basis pool = rangeBasis(all, 1, 1);
+      SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+        return batch == 0 ? pool : Basis{};
+      };
+      SvmOptions opt;
+      opt.maxShapes = 2;
+      opt.energyTolerance = 1e-10;
+      opt.overlapTolerance = 1e-8;
+      opt.trapMev = 20.0;
+      opt.physConst = pc;
+      const SvmResult res =
+          explicitReferenceSvm(A, spin, initial, gen, 0, 0, opt);
+      const double floor = A == 6 ? 1e-8 : 0.0;
+      const ExplicitSectorStates own = clusterSpinReferenceStates(
+          A, res.basis, spin, 0, 20.0, 1e-8, floor, pc);
+      CHECK(res.accepted >= 1);
+      CHECK_CLOSE(res.finalEnergy, own.values[0],
+                  1e-10 * std::max(1.0, std::fabs(own.values[0])));
+      const std::vector<double> traps = {20.0};
+      const Basis alpha = compactBasis(4, 2, 817, spin, pc);
+      if (A == 5) {
+        const SolveResult sr =
+            solveNalpha(traps, spin, res.basis, alpha, 1, 1e-8, "S", nullptr,
+                        nullptr, EigenOptions{}, nullptr, pc);
+        CHECK_CLOSE(res.finalEnergy, sr.levels[0].energyMev,
+                    1e-8 * std::max(1.0, std::fabs(sr.levels[0].energyMev)));
+      } else {
+        const SolveResult sr = solveA6(traps, spin, res.basis, alpha, 1, 1e-8);
+        CHECK_CLOSE(res.finalEnergy, sr.levels[0].energyMev,
+                    1e-8 * std::max(1.0, std::fabs(sr.levels[0].energyMev)));
+      }
+      std::printf("  A=%d cluster spin-local SVM: accepted %d E %.9f -> "
+                  "%.9f (rank %d)\n",
+                  A, res.accepted, res.initialEnergy, res.finalEnergy,
+                  res.map.rank);
+    }
+    // A=5 P-channel (ell=1) spin-local SVM requires nonzero directions.
+    {
+      const Basis all = trialShapes(5, spin, 2, 1991, pc);
+      Basis allDir = all;
+      for (int s = 0; s < allDir.shapes; ++s)
+        for (int k = 0; k < 4; ++k)
+          allDir.directions[(size_t)s * 4 + k] = (k == (s % 4)) ? 1.0 : 0.25;
+      const Basis initial = rangeBasis(allDir, 0, 1);
+      const Basis pool = rangeBasis(allDir, 1, 1);
+      SvmBasisGenerator gen = [pool](int batch, uint64_t) {
+        return batch == 0 ? pool : Basis{};
+      };
+      SvmOptions opt;
+      opt.maxShapes = 2;
+      opt.energyTolerance = 1e-10;
+      opt.overlapTolerance = 1e-8;
+      opt.trapMev = 20.0;
+      opt.ell = 1;
+      opt.physConst = pc;
+      const SvmResult res =
+          explicitReferenceSvm(5, spin, initial, gen, 0, 0, opt);
+      const ExplicitSectorStates own = clusterSpinReferenceStates(
+          5, res.basis, spin, 1, 20.0, 1e-8, 0.0, pc);
+      CHECK(res.accepted >= 1);
+      CHECK_CLOSE(res.finalEnergy, own.values[0],
+                  1e-10 * std::max(1.0, std::fabs(own.values[0])));
+      std::printf("  A=5 cluster spin-local P SVM: accepted %d E %.9f -> "
+                  "%.9f\n",
+                  res.accepted, res.initialEnergy, res.finalEnergy);
+    }
   }
   // 5c. Observable radius tracking/tolerance and seed repeats (R53).
   {
@@ -1176,6 +1253,87 @@ int main() {
     CHECK(sline.find(" sector=0,1,1,1,1") != std::string::npos);
     std::printf("  CLI spin-local svm: E %.9f -> %.9f (%d shapes)\n", se0, se1,
                 sfo.basis.shapes);
+
+    // O30/C: A=5,6 spin-local cluster SVM through basis import + svm.
+    for (int A : {5, 6}) {
+      const int d = A - 1;
+      const Interaction spinCli = defaultInteraction("spin-local");
+      const Basis allCli = trialShapes(A, spinCli, 2, A == 5 ? 991 : 1669, pc);
+      const Basis initCli = rangeBasis(allCli, 0, 1);
+      const Basis candCli = rangeBasis(allCli, 1, 1);
+      const fs::path wf = dir / ("spin_cluster_w" + std::to_string(A) + ".txt");
+      const fs::path df = dir / ("spin_cluster_d" + std::to_string(A) + ".txt");
+      const fs::path af = dir / ("spin_cluster_a" + std::to_string(A) + ".txt");
+      const fs::path cf = dir / ("spin_cluster_c" + std::to_string(A) + ".txt");
+      auto writeBasisWidths = [&](const fs::path &path, const Basis &b) {
+        std::ofstream out(path);
+        out << std::setprecision(17);
+        for (int s = 0; s < b.shapes; ++s) {
+          for (int k = 0; k < d * d; ++k)
+            out << (k ? " " : "") << b.widths[(size_t)s * d * d + k];
+          out << "\n";
+        }
+      };
+      writeBasisWidths(wf, initCli);
+      writeBasisWidths(cf, candCli);
+      {
+        std::ofstream out(df);
+        for (int s = 0; s < initCli.shapes; ++s)
+          for (int k = 0; k < d; ++k)
+            out << (k ? " " : "") << 0.2 + 0.1 * (k + 1);
+        out << "\n";
+      }
+      {
+        std::ofstream out(af);
+        out << "1 0 0 0 1 0 0 0 1\n";
+      }
+      const fs::path inF =
+          dir / ("spin_cluster_in" + std::to_string(A) + ".txt");
+      const fs::path outF =
+          dir / ("spin_cluster_out" + std::to_string(A) + ".txt");
+      const fs::path recF =
+          dir / ("spin_cluster_rec" + std::to_string(A) + ".txt");
+      const std::string imp =
+          std::string("\"") + GAUSSCODE_BINARY + "\" basis import " +
+          (A == 5 ? "n-alpha" : "a6") + " --kind spin-local --out \"" +
+          inF.string() + "\" --widths \"" + wf.string() + "\" --directions \"" +
+          df.string() + "\" --alpha-widths \"" + af.string() +
+          "\" --traps 20 > /dev/null "
+          "2>&1";
+      CHECK(std::system(imp.c_str()) == 0);
+      std::string svmCmd = std::string("\"") + GAUSSCODE_BINARY + "\" svm " +
+                           (A == 5 ? "n-alpha" : "a6") + " --basis \"" +
+                           inF.string() + "\" --out \"" + outF.string() +
+                           "\" --candidates \"" + cf.string() +
+                           "\" --shapes 2 --batch 1 --seed 991";
+      if (A == 5)
+        svmCmd += " --channel S";
+      svmCmd += " --record \"" + recF.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(svmCmd.c_str()) == 0);
+      const Fixture fin = readFixture(inF.string());
+      const Fixture fout = readFixture(outF.string());
+      const Interaction spin = defaultInteraction("spin-local");
+      const double e0 =
+          clusterSpinReferenceStates(A, fin.basis, spin, 0, 20.0, 1e-8,
+                                     A == 6 ? 1e-8 : 0.0, pc)
+              .values[0];
+      const double e1 =
+          clusterSpinReferenceStates(A, fout.basis, spin, 0, 20.0, 1e-8,
+                                     A == 6 ? 1e-8 : 0.0, pc)
+              .values[0];
+      CHECK(fout.force.kind == "spin-local");
+      CHECK(fout.basis.shapes == 2);
+      CHECK(e1 < e0);
+      std::ifstream rin(recF);
+      std::string rline;
+      std::getline(rin, rline);
+      CHECK(rline.find(" generator=native-svm-v1 ") != std::string::npos);
+      if (A == 5)
+        CHECK(rline.find(" svm_channel=S ") != std::string::npos);
+      std::printf("  CLI A=%d spin-local cluster svm: E %.9f -> %.9f "
+                  "(%d shapes)\n",
+                  A, e0, e1, fout.basis.shapes);
+    }
 
     // R59: table-driven reference SVM (--inventory, LO table H0).
     {

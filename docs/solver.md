@@ -458,7 +458,13 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   `explicitReferenceSvm` evaluates full accepted-basis candidates for
   A=3,4 explicit (S,T) sectors (block update; strictly lowering candidates
   accepted; checkpoint/restart), CLI `svm` supports spin-local trial
-  fixtures and writes a v4 sector line; `BasisGen` adds `clusterBasis`
+  fixtures and writes a v4 sector line; R86 extends the same interface to
+  A=5,6 spin-local cluster states (`clusterSpinReferenceStates` in
+  `Solver.h/.cpp`; physical fm^-2 widths, trap included, A=5 `ell=0/1`,
+  A=6 `ell=0`, scalar terms and L=0 1S0/3S1 NN tables); CLI `svm n-alpha`
+  and `svm a6` accept spin-local fixtures and `--candidates`; `trialShapes`
+  emits anisotropic physical widths for A=5,6 (isotropic widths have zero
+  antisymmetrized cluster overlap). `BasisGen` adds `clusterBasis`
   (A=5 cluster products diag(B_alpha, h/K), x4 directions),
   `clusterPairSources` (local/separable pair Schur projection),
   `alphaSubset` (greedy variational alpha selection over h samples),
@@ -468,7 +474,10 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   n-alpha/a6 with an alpha reference basis in the fixture.
   `TestBasisGen` adds cluster/paired/clusterCore/a6 SPD and count checks
   plus n-alpha/a6 CLI fixture smoke; `TestSvm` adds spin-local explicit
-  SVM vs `explicitSectorStates` and spin-local CLI `svm` record/sector.
+  SVM vs `explicitSectorStates` and spin-local CLI `svm` record/sector;
+  R86 adds A=5 S/P and A=6 L=0 cluster spin-local SVM parity with
+  `clusterSpinReferenceStates`, `solveNalpha`/`solveA6` and CLI
+  `basis import --kind spin-local` -> `svm` runs.
 - P8a-2: reference-state SVM (`Svm.h/.cpp`): `spatialCandidateRows`
   (candidate overlap/Hamiltonian rows against accepted shapes from the
   union spatial kernel; equal to full `spatialMatrices`/`spatialOperators`

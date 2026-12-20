@@ -304,8 +304,8 @@ Basis compactBasis(int particles, int count, uint64_t seed,
 }
 Basis trialShapes(int particles, const Interaction &force, int count,
                   uint64_t seed, const PhysConst &physConst) {
-  if (particles != 3 && particles != 4)
-    throw std::invalid_argument("trialShapes supports spin-local A=3,4");
+  if (particles < 3 || particles > 6)
+    throw std::invalid_argument("trialShapes supports A=3..6");
   if (count < 1)
     throw std::invalid_argument("trialShapes: count must be positive");
   const Geometry geo(particles);
@@ -313,27 +313,34 @@ Basis trialShapes(int particles, const Interaction &force, int count,
   const auto &pairDirs = geo.directions();
   const int npair = geo.nPairs();
   const Mat I = identity(d);
-  // CG_FewBody [eq:spin-units]: X/R widths with q_ref = R^2 h_ref/K
-  // ([eq:spherical-energy]); eight isotropic scales and 24 pair-deformed
-  // prescribed shapes, then shifted Halton families.
-  const double qref = force.rangeFm * force.rangeFm *
-                      seedFrequency(particles, 0, force, physConst) /
-                      physConst.K();
+  // CG_FewBody [eq:spin-units]: A=3,4 spin-local widths are X/R
+  // (q_ref = R^2 h_ref/K); A=5,6 cluster spin-local widths are physical
+  // fm^-2 (q_ref = h_ref/K), matching the cluster basis convention.
+  const double hRef = seedFrequency(particles, 0, force, physConst);
+  const double qref =
+      particles >= 5 ? hRef / physConst.K()
+                     : force.rangeFm * force.rangeFm * hRef / physConst.K();
   std::vector<Mat> shapes;
   auto addShape = [&](const Mat &shape) {
     if (!spd(shape, d))
       throw std::runtime_error("trialShapes generated a non-SPD width");
     shapes.push_back(shape);
   };
-  addShape(I);
-  for (size_t k = 0; k < shapes.size(); ++k)
-    for (double &x : shapes[k])
-      x *= qref;
-  for (double scale : {0.12, 0.28, 0.5, 0.76, 1.22, 1.7, 2.7, 4.5}) {
-    Mat shape((size_t)d * d);
-    for (int k = 0; k < d * d; ++k)
-      shape[(size_t)k] = qref * scale * I[(size_t)k];
-    addShape(shape);
+  // For A=5,6 cluster spin-isospin states a purely isotropic width has zero
+  // antisymmetrized overlap (the permutation sum cancels), so start those
+  // families with pair-deformed anisotropic shapes instead of the isotropic
+  // A=3,4 seeds.
+  if (particles <= 4) {
+    addShape(I);
+    for (size_t k = 0; k < shapes.size(); ++k)
+      for (double &x : shapes[k])
+        x *= qref;
+    for (double scale : {0.12, 0.28, 0.5, 0.76, 1.22, 1.7, 2.7, 4.5}) {
+      Mat shape((size_t)d * d);
+      for (int k = 0; k < d * d; ++k)
+        shape[(size_t)k] = qref * scale * I[(size_t)k];
+      addShape(shape);
+    }
   }
   const Mat pair0 = outer(pairDirs.data(), pairDirs.data(), d);
   for (double fac : {0.55, 1.0, 1.65})
@@ -367,10 +374,11 @@ Basis trialShapes(int particles, const Interaction &force, int count,
       htree[(size_t)2 * d + k] = 0.5 * s;
     }
   }
-  static const int primes[] = {2,  3,  5,  7,  11, 13, 17, 19,
-                               23, 29, 31, 37, 41, 43, 47, 53};
+  static const int primes[] = {2,  3,  5,  7,  11, 13, 17, 19, 23,
+                               29, 31, 37, 41, 43, 47, 53, 59, 61,
+                               67, 71, 73, 79, 83, 89, 97};
   const int haltonDim = 1 + npair + d;
-  if (haltonDim > 16)
+  if (haltonDim > (int)(sizeof(primes) / sizeof(primes[0])))
     throw std::logic_error("trialShapes: too many Halton primes");
   Rng rng(seed);
   std::vector<double> shifts((size_t)haltonDim);

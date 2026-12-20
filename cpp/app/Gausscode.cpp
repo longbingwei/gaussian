@@ -72,7 +72,8 @@ void usage(std::ostream &os) {
         "                 [--l2-widths FILE --l2-directions FILE] (v5)\n"
         "                 [--l1-widths FILE --l1-directions FILE] (v6)\n"
         "                 [--kind ...] [--sector L,twoS,twoJ,twoT,parity]\n"
-        "       gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE\n"
+        "       gausscode svm <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
+        "                 --out FILE\n"
         "                 [--shapes N] [--batch B] [--seed N] [--tolerance T]\n"
         "                 [--max-batches N] [--checkpoint PATH] [--resume]\n"
         "                 [--candidates FILE [--native-stream]] "
@@ -1288,15 +1289,21 @@ int runSvmCommand(const std::vector<std::string> &args) {
       throw std::runtime_error(
           "--nn-table is not used with --iterate-tensor (Stage B takes tables "
           "from --inventory)");
-    if (spinLocal)
+    if (spinLocal && particles <= 4)
       throw std::runtime_error(
-          "svm --nn-table requires an SU(4) fixture (separable or local)");
-    if (particles == 5 && svmChannel == "P")
+          "svm --nn-table requires an SU(4) fixture for A<=4 (separable or "
+          "local)");
+    if (!spinLocal && particles == 5 && svmChannel == "P")
       throw std::runtime_error(
           "svm --nn-table supports only the L=0 pair channel (--channel S)");
     svmNN = std::make_shared<NNTable>(readNNTable(nnTablePath));
-    if (svmNN->s3s1.empty())
+    if (spinLocal) {
+      if (svmNN->s1s0.empty() && svmNN->s3s1.empty())
+        throw std::runtime_error(
+            "svm --nn-table: spin-local table needs a 1S0 or 3S1 L=0 block");
+    } else if (svmNN->s3s1.empty()) {
       throw std::runtime_error("svm --nn-table: table has no 3S1 S-S block");
+    }
     force.nn = svmNN;
     auto joinNN = [](const std::vector<std::string> &items) {
       if (items.empty())
@@ -1309,7 +1316,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
     const TableCoverage cov = tableCoverage(*svmNN);
     std::vector<std::string> cons, ign;
     for (const TableBlockInfo &b : cov.blocks) {
-      if (b.name == "3S1") {
+      const bool consumed =
+          spinLocal ? (b.name == "1S0" || b.name == "3S1") : (b.name == "3S1");
+      if (consumed) {
         cons.push_back(b.name);
       } else {
         ign.push_back(b.name);
@@ -1323,10 +1332,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     nnConsumed = joinNN(cons);
     nnIgnored = joinNN(ign);
   }
-  if (particles > 4) {
-    if (spinLocal)
-      throw std::runtime_error(
-          "trapped SVM requires an SU(4) force (separable/local)");
+  if (particles > 4 && !spinLocal) {
     if (!fx.hasAlphaBasis)
       throw std::runtime_error(
           "trapped SVM requires a fixture with an alpha reference basis");
@@ -1337,23 +1343,31 @@ int runSvmCommand(const std::vector<std::string> &args) {
   Sector sector{};
   std::string sectorLine;
   if (spinLocal) {
-    if (fx.hasSector) {
-      sector = fx.sector;
-      if (sector.L != 0 && !(l1Reference && sector.L == 1))
-        throw std::runtime_error(
-            "spin-local SVM requires an L=0 fixture sector");
+    if (particles <= 4) {
+      if (fx.hasSector) {
+        sector = fx.sector;
+        if (sector.L != 0 && !(l1Reference && sector.L == 1))
+          throw std::runtime_error(
+              "spin-local SVM requires an L=0 fixture sector");
+      } else {
+        sector.particles = particles;
+        sector.L = 0;
+        sector.twoS = particles == 3 ? 1 : 0;
+        sector.twoJ = sector.twoS;
+        sector.twoT = particles == 3 ? 1 : 0;
+        sector.parity = 1;
+      }
+      sectorLine =
+          std::to_string(sector.L) + " " + std::to_string(sector.twoS) + " " +
+          std::to_string(sector.twoJ) + " " + std::to_string(sector.twoT) +
+          " " + std::to_string(sector.parity);
     } else {
+      // A=5,6 spin-local cluster SVM is not selected by an A=3/4 explicit
+      // (S,T,J) sector line; options.ell selects S/P for A=5.
+      sector = Sector{};
       sector.particles = particles;
-      sector.L = 0;
-      sector.twoS = particles == 3 ? 1 : 0;
-      sector.twoJ = sector.twoS;
-      sector.twoT = particles == 3 ? 1 : 0;
-      sector.parity = 1;
+      sectorLine.clear();
     }
-    sectorLine = std::to_string(sector.L) + " " + std::to_string(sector.twoS) +
-                 " " + std::to_string(sector.twoJ) + " " +
-                 std::to_string(sector.twoT) + " " +
-                 std::to_string(sector.parity);
   }
   if (!inventoryPath.empty()) {
     // P6d-2 (R59): the reference SVM against a table-driven H0 (Stage A:
@@ -1590,7 +1604,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
                                    l2Generator)
             : (spinLocal
                    ? explicitReferenceSvm(particles, force, initial, generator,
-                                          sector.twoS, sector.twoT, opt)
+                                          particles <= 4 ? sector.twoS : 0,
+                                          particles <= 4 ? sector.twoT : 0, opt)
                    : referenceSvm(particles, force, initial, generator, opt));
     if (!seedSummary.empty())
       seedSummary += ",";
@@ -1649,7 +1664,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
          << " batches=" << res.batches << " span_changes=" << res.spanChanges
          << " initial_energy=" << formatDouble(res.initialEnergy)
          << " final_energy=" << formatDouble(res.finalEnergy);
-  if (spinLocal)
+  if (spinLocal && particles <= 4)
     record << " sector=" << sector.L << ',' << sector.twoS << ',' << sector.twoJ
            << ',' << sector.twoT << ',' << sector.parity;
   if (particles == 5)

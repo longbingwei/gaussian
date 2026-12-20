@@ -19,6 +19,7 @@
 #include "gausscode/Momentum.h"
 #include "gausscode/MultiForce.h"
 #include "gausscode/Observables.h"
+#include "gausscode/Perturbation.h"
 #include "gausscode/SpinLocal.h"
 #include "gausscode/Symmetry.h"
 #include "gausscode/TablePotential.h"
@@ -1102,6 +1103,47 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
   projectProblem(p, systemName(particles), channel, basis, traps, levels,
                  nullptr, result, states, eigen, info, tm, physConst);
   return result;
+}
+
+ExplicitSectorStates
+clusterSpinReferenceStates(int particles, const Basis &basis,
+                           const Interaction &force, int ell, double h0Mev,
+                           double overlapTolerance, double diagonalFloor,
+                           const PhysConst &physConst) {
+  if (particles != 5 && particles != 6)
+    throw std::invalid_argument("clusterSpinReferenceStates supports A=5,6");
+  if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
+    throw std::invalid_argument("clusterSpinReferenceStates: invalid trap");
+  if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
+    throw std::invalid_argument(
+        "clusterSpinReferenceStates: invalid overlap tolerance");
+  if (!(std::isfinite(diagonalFloor) && diagonalFloor >= 0.0))
+    throw std::invalid_argument(
+        "clusterSpinReferenceStates: invalid diagonal floor");
+  if (!(physConst.K() > 0.0 && std::isfinite(physConst.K())))
+    throw std::invalid_argument(
+        "clusterSpinReferenceStates: invalid physical constants");
+  SolveTimings tm;
+  const Problem p =
+      clusterSpinProblem(particles, basis, force, ell, overlapTolerance,
+                         diagonalFloor, false, tm, physConst);
+  const int rank = p.map.rank;
+  if (rank < 1)
+    throw std::runtime_error(
+        "clusterSpinReferenceStates: empty retained space");
+  const double cTrap = h0Mev * h0Mev / (2.0 * physConst.K());
+  std::vector<double> h((size_t)rank * rank, 0.0);
+  for (size_t k = 0; k < h.size(); ++k)
+    h[k] = p.kinetic[k] + p.potential[k] + cTrap * p.rho[k];
+  ExplicitSectorStates out;
+  out.map = p.map;
+  out.map.basisHash = basisFingerprint(basis);
+  out.rank = rank;
+  out.h0 = h;
+  const RetainedEigenSystem eig = retainedEigenSystem(h, rank);
+  out.values = eig.values;
+  out.vectors = eig.vectors;
+  return out;
 }
 
 // Trapped neutron-alpha solve (A=5): compute the trapped alpha reference

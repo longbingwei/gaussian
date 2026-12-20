@@ -185,6 +185,17 @@ SolveResult solveNalpha(const std::vector<double> &traps,
                         const PhysConst &physConst = PhysConst{},
                         const std::vector<double> *ketWeights = nullptr);
 
+// O30/C: retained spin-local cluster reference states for A=5,6 (physical
+// fm^-2 widths, ell=0; ell=1 A=5 only) in the same canonical/retained
+// convention as explicitSectorStates (ExplicitSpin.h), including the trap
+// h0_mev^2/(2K) rho^2. Used by the A=5,6 spin-local reference SVM.
+struct ExplicitSectorStates;
+ExplicitSectorStates
+clusterSpinReferenceStates(int particles, const Basis &basis,
+                           const Interaction &force, int ell, double h0Mev,
+                           double overlapTolerance, double diagonalFloor,
+                           const PhysConst &physConst = PhysConst{});
+
 // Trapped A=6 L=0 [42] levels, positive traps only, referenced to the
 // alpha ground from alphaBasis with trap-matched widths h0/K I appended
 // ([eq:six-trap], [eq:relative-level]). Unit primitive norms

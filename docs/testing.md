@@ -465,7 +465,10 @@ CTest targets:
   spatial NN-table SVM (plain-force parity, direct-solve parity, monotone
   acceptance, table-change checkpoint rejection); R73 restores parity
   between the disk-backed NN table cache and the same in-memory table
-  (1e-10 relative).
+  (1e-10 relative); R86 adds A=5 (S/P) and A=6 (L=0) spin-local cluster
+  reference SVM checks against `clusterSpinReferenceStates` and
+  `solveNalpha`/`solveA6`, plus CLI `basis import --kind spin-local`
+  -> `svm` lowering runs for both systems.
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`
   against 12 legacy references (worst relative 2.37e-7); `compactBasis`
   A=2..5 shape counts, SPD, determinism, nested extension (first nine

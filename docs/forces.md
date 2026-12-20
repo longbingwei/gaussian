@@ -89,6 +89,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P, 1S0/3S1) | yes (L=0, 1S0/3S1) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
+| spin-local reference SVM | yes | yes | yes (S/P) | yes (L=0) | [link](manual.md#reference-and-response-svm) |
 | perturbation theory (`--inventory`) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
 | explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | retained HO trap, optional | yes | yes | mandatory | mandatory | [link](manual.md#trap) |
@@ -152,7 +153,9 @@ only; `no` = rejected. The last column links to the CLI manual.
 - Dense spin-local cluster solve (`V_c + V_sigma sigma.sigma`, physical
   fm^-2 widths) in both S and P channels (R76/R79); scalar 3NF/4NF terms
   enter both channels, and L=0 1S0/3S1 S-wave NN tables (including
-  S-wave derivative contacts) enter both S and P channels (R77/R81). No
+  S-wave derivative contacts) enter both S and P channels (R77/R81).
+  Spin-local reference SVM (`svm n-alpha`, S/P) uses the same physical
+  widths and supports scalar terms and L=0 1S0/3S1 tables (R86). No
   separable singlet/triplet projectors, no OPE, no S-D/3P0/L>0 table
   channels, no perturbation theory (O30).
 
@@ -162,7 +165,8 @@ only; `no` = rejected. The last column links to the CLI manual.
   and 4NF in H0, NN table 3S1 S-S block, positive trap mandatory.
 - Dense L=0 spin-local cluster solve (`V_c + V_sigma sigma.sigma`,
   physical fm^-2 widths; R76) with scalar 3NF/4NF terms and L=0
-  1S0/3S1 S-wave NN tables/contacts (R77); no S-D/3P0 channels and no
+  1S0/3S1 S-wave NN tables/contacts (R77); spin-local reference SVM
+  (`svm a6`, L=0) is supported (R86); no S-D/3P0 channels and no
   perturbative driver (O30).
 
 ## Target force sets

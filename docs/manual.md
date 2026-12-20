@@ -110,13 +110,19 @@ exp(-r_ij^2/R^2)`:
   scalar `--term` many-body projectors, and `--nn-table` L=0 1S0/3S1
   blocks (including `eftContactTable` S-wave derivative contacts); A=5
   supports channels `S` and `P` (L=0 table blocks in both), A=6 is L=0.
-  Perturbation, SVM, S-D/3P0/L>0 table channels and OPE remain
-  unsupported on this path.
+  A=5,6 spin-local reference SVM (`svm n-alpha` channel `S|P`, `svm a6`)
+  uses physical widths and accepts scalar terms and L=0 1S0/3S1 tables
+  (`--nn-table`); trial candidate shapes are anisotropic pair-deformed
+  physical widths. Perturbation, S-D/3P0/L>0 table channels and OPE
+  remain unsupported on this path.
   For A=5,6 there is no perturbative W1/W2 driver: the target NLO terms
   are entered directly into this dense H0 (spin-local central+spin-spin,
   scalar `--term` projectors, L=0 1S0/3S1 tables/contacts).
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
-  units; `--family trial|compact`, `--shapes`, `--seed`).
+  units; `--family trial|compact`, `--shapes`, `--seed`). For A=5,6 use
+  `basis import --kind spin-local` with physical fm^-2 widths and
+  `--alpha-widths`; the SVM trial generator also emits anisotropic
+  pair-deformed physical widths for those systems.
 - Explicit-sector SVM: `gausscode svm triton|alpha --basis FILE --out
   FILE ...` with a fixture carrying `sector` (v4) or via the explicit
   sector defaults; options `--level K`, `--seeds S1,S2,...`,
@@ -282,7 +288,8 @@ Options: `--shapes N`, `--batch B`, `--max-batches N`, `--seed N`,
 `--resume`, `--candidates FILE [--native-stream]`, `--record PATH`,
 `--channel S|P` (n-alpha), `--inventory FILE` (table-driven H0 = LO
 table, A=3,4, spin-local fixture), `--nn-table FILE` (SU(4) L=0 3S1
-block), `--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`;
+block; spin-local A=5,6 cluster SVM accepts L=0 1S0 and/or 3S1 blocks),
+`--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`;
 Stage B coupled reference, requires table-driven `--inventory`),
 `--l1-reference` (alias `--l1_reference`; separate v6 L=1 reference,
 triton/alpha spin-local fixture). `--seeds` cannot be combined with

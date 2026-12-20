@@ -950,8 +950,9 @@ SvmResult runExplicitReferenceSvm(
     const std::function<ExplicitSectorStates(const Basis &)> &statesOf) {
   if (!generator)
     throw std::invalid_argument("explicitReferenceSvm: null generator");
-  if (particles != 3 && particles != 4)
-    throw std::invalid_argument("explicitReferenceSvm supports A=3,4");
+  const bool clusterSpin = particles == 5 || particles == 6;
+  if (!clusterSpin && particles != 3 && particles != 4)
+    throw std::invalid_argument("explicitReferenceSvm supports A=3..6");
   if (initial.particles != particles || initial.shapes < 1)
     throw std::invalid_argument("explicitReferenceSvm: invalid initial basis");
   if (options.maxShapes < initial.shapes)
@@ -963,7 +964,26 @@ SvmResult runExplicitReferenceSvm(
   if (options.referenceOrbitalL != 0 && options.referenceOrbitalL != 1)
     throw std::invalid_argument(
         "explicitReferenceSvm: referenceOrbitalL must be 0 or 1");
-  if (options.referenceOrbitalL == 1) {
+  if (clusterSpin) {
+    if (force.kind != "spin-local")
+      throw std::invalid_argument(
+          "explicitReferenceSvm: A=5,6 cluster SVM requires the spin-local "
+          "force");
+    if (options.ell < 0 || options.ell > 1)
+      throw std::invalid_argument("SVM ell must be 0 or 1");
+    if (particles == 6 && options.ell != 0)
+      throw std::invalid_argument(
+          "the L=1 (P) channel is supported for A=5 only");
+    if (options.referenceOrbitalL != 0)
+      throw std::invalid_argument(
+          "referenceOrbitalL is only supported for A=3,4 spin-local SVM");
+    if (!(options.trapMev > 0.0))
+      throw std::invalid_argument(
+          "A=5,6 spin-local SVM requires a positive trap");
+  }
+  const bool linear =
+      options.referenceOrbitalL == 1 || (particles == 5 && options.ell == 1);
+  if (linear) {
     const int d = particles - 1;
     if ((int)initial.directions.size() != initial.shapes * d)
       throw std::invalid_argument(
@@ -1064,7 +1084,7 @@ SvmResult runExplicitReferenceSvm(
     if ((int)remaining.directions.size() != remaining.shapes * (particles - 1))
       remaining.directions.assign((size_t)remaining.shapes * (particles - 1),
                                   0.0);
-    if (options.referenceOrbitalL == 1)
+    if (linear)
       ensureLinearDirections(remaining, particles);
     bool acceptedAny = false;
     while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes) {
@@ -1484,6 +1504,16 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
                                const Basis &initial,
                                const SvmBasisGenerator &generator, int twoS,
                                int twoT, const SvmOptions &options) {
+  if (particles == 5 || particles == 6) {
+    const double floor = particles == 6 ? 1e-8 : 0.0;
+    return runExplicitReferenceSvm(
+        particles, force, initial, generator, twoS, twoT, options,
+        std::string(), [&](const Basis &b) {
+          return clusterSpinReferenceStates(
+              particles, b, force, options.ell, options.trapMev,
+              options.overlapTolerance, floor, options.physConst);
+        });
+  }
   return runExplicitReferenceSvm(
       particles, force, initial, generator, twoS, twoT, options, std::string(),
       [&](const Basis &b) {
