@@ -246,6 +246,107 @@ int swapBits(int word, int i, int j) {
   return word ^ (1 << i) ^ (1 << j);
 }
 
+struct SparseTransition {
+  int sw{0};
+  int iw{0};
+  double coeff{0.0};
+};
+
+void applyPairSpinTransitionSparse(int sw, int iw, int particles, int pair,
+                                   int s, int t, int msPrime, int ms,
+                                   std::vector<SparseTransition> &out) {
+  out.clear();
+  if (s < 0 || s > 1 || t < 0 || t > 1)
+    throw std::invalid_argument(
+        "clusterPairTransitionBlocks: spin/isospin must be 0 or 1");
+  if (s == 0 && (msPrime != 0 || ms != 0))
+    throw std::invalid_argument(
+        "clusterPairTransitionBlocks: s=0 has only ms=0");
+  if (s == 1 && (msPrime < 0 || msPrime > 2 || ms < 0 || ms > 2))
+    throw std::invalid_argument(
+        "clusterPairTransitionBlocks: s=1 ms index must be 0..2");
+  int pi = -1, pj = -1, index = 0;
+  for (int a = 0; a < particles && pi < 0; ++a)
+    for (int b = a + 1; b < particles; ++b, ++index)
+      if (index == pair) {
+        pi = a;
+        pj = b;
+        break;
+      }
+  if (pi < 0)
+    throw std::invalid_argument(
+        "clusterPairTransitionBlocks: invalid pair index");
+  const int bitI = 1 << pi, bitJ = 1 << pj;
+  const double invSqrt2 = 1.0 / std::sqrt(2.0);
+  auto spinPatterns = [&](int msIdx, int bi[2], int bj[2], double coef[2]) {
+    int n = 0;
+    if (s == 1) {
+      if (msIdx == 0) {
+        bi[0] = 0;
+        bj[0] = 0;
+        coef[0] = 1.0;
+        n = 1;
+      } else if (msIdx == 1) {
+        bi[0] = 0;
+        bj[0] = 1;
+        coef[0] = invSqrt2;
+        bi[1] = 1;
+        bj[1] = 0;
+        coef[1] = invSqrt2;
+        n = 2;
+      } else {
+        bi[0] = 1;
+        bj[0] = 1;
+        coef[0] = 1.0;
+        n = 1;
+      }
+    } else {
+      bi[0] = 0;
+      bj[0] = 1;
+      coef[0] = invSqrt2;
+      bi[1] = 1;
+      bj[1] = 0;
+      coef[1] = -invSqrt2;
+      n = 2;
+    }
+    return n;
+  };
+  int biK[2], bjK[2], biB[2], bjB[2];
+  double cK[2], cB[2];
+  const int nK = spinPatterns(ms, biK, bjK, cK);
+  const int nB = spinPatterns(msPrime, biB, bjB, cB);
+  const int bi = (sw >> pi) & 1, bj = (sw >> pj) & 1;
+  double ketCoef = 0.0;
+  for (int k = 0; k < nK; ++k)
+    if (bi == biK[k] && bj == bjK[k]) {
+      ketCoef = cK[k];
+      break;
+    }
+  if (ketCoef == 0.0)
+    return;
+  const int baseSpin = sw & ~bitI & ~bitJ;
+  const int ci = (iw >> pi) & 1, cj = (iw >> pj) & 1;
+  for (int b = 0; b < nB; ++b) {
+    const int swNew = baseSpin | (biB[b] ? bitI : 0) | (bjB[b] ? bitJ : 0);
+    const double spinFac = ketCoef * cB[b];
+    if (t == 0) {
+      if (ci == cj)
+        continue;
+      const int iwSwap = iw ^ bitI ^ bitJ;
+      out.push_back({swNew, iw, 0.5 * spinFac});
+      out.push_back({swNew, iwSwap, -0.5 * spinFac});
+    } else {
+      if (ci == cj) {
+        out.push_back({swNew, iw, spinFac});
+      } else {
+        const int iwSwap = iw ^ bitI ^ bitJ;
+        out.push_back({swNew, iw, 0.5 * spinFac});
+        out.push_back({swNew, iwSwap, 0.5 * spinFac});
+      }
+    }
+  }
+}
+
 } // namespace
 
 ClusterPairBlocks clusterPairBlocks(int particles, ClusterPairOperator op) {
@@ -297,6 +398,69 @@ ClusterPairBlocks clusterPairBlocks(int particles, ClusterPairOperator op) {
                 continue;
               out.data[(((size_t)q * npair + p) * nint + a) * nint + b] +=
                   base * term.coeff * va;
+            }
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+ClusterPairTransitionBlocks
+clusterPairTransitionBlocks(int particles, int s, int t, int msPrime, int ms) {
+  if (particles != 5 && particles != 6)
+    throw std::invalid_argument("clusterPairTransitionBlocks supports A=5,6");
+  if (s < 0 || s > 1 || t < 0 || t > 1)
+    throw std::invalid_argument(
+        "clusterPairTransitionBlocks: spin/isospin must be 0 or 1");
+  if (s == 0 && (msPrime != 0 || ms != 0))
+    throw std::invalid_argument(
+        "clusterPairTransitionBlocks: s=0 has only ms=0");
+  if (s == 1 && (msPrime < 0 || msPrime > 2 || ms < 0 || ms > 2))
+    throw std::invalid_argument(
+        "clusterPairTransitionBlocks: s=1 ms index must be 0..2");
+  const auto states = clusterInternalStates(particles);
+  const int nint = (int)states.size();
+  const SpatialWeights sw = spatialWeights(particles);
+  const int nperm = (int)sw.labels.size();
+  const int npair = particles * (particles - 1) / 2;
+  const auto sparse = sparseClusterStates(states);
+  const int W = 1 << particles;
+  double factorial = 1.0;
+  for (int k = 2; k <= particles; ++k)
+    factorial *= k;
+  std::vector<int> permMaps((size_t)nperm * W);
+  for (int q = 0; q < nperm; ++q)
+    for (int w = 0; w < W; ++w)
+      permMaps[(size_t)q * W + w] = permuteWord(w, sw.labels[q]);
+  ClusterPairTransitionBlocks out;
+  out.particles = particles;
+  out.components = nint;
+  out.pairs = npair;
+  out.permutations = nperm;
+  out.data.assign((size_t)nperm * npair * nint * nint, 0.0);
+  std::vector<SparseTransition> moved;
+  for (int q = 0; q < nperm; ++q) {
+    const int sign = permutationSign(sw.labels[q]);
+    for (int p = 0; p < npair; ++p) {
+      for (int b = 0; b < nint; ++b) {
+        for (const SparseAmplitude &amp : sparse[(size_t)b]) {
+          const int qsw = permMaps[(size_t)q * W + amp.sw];
+          const int qiw = permMaps[(size_t)q * W + amp.iw];
+          applyPairSpinTransitionSparse(qsw, qiw, particles, p, s, t, msPrime,
+                                        ms, moved);
+          if (moved.empty())
+            continue;
+          const double base = sign * amp.value / factorial;
+          for (const SparseTransition &tr : moved) {
+            const size_t off = (size_t)tr.sw * W + tr.iw;
+            for (int a = 0; a < nint; ++a) {
+              const double va = states[(size_t)a].amplitudes[off];
+              if (va == 0.0)
+                continue;
+              out.data[(((size_t)q * npair + p) * nint + a) * nint + b] +=
+                  base * tr.coeff * va;
             }
           }
         }

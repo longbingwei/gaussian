@@ -14,7 +14,9 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <map>
 #include <numeric>
+#include <tuple>
 #include <stdexcept>
 #include <vector>
 
@@ -1196,14 +1198,15 @@ std::vector<double> explicitPairWavePrimitiveLinearLinear(
   return out;
 }
 
-// A=5 L=1 cluster counterpart of buildClusterPairWavePotential (O30 phase
-// 5): the same 1S0/3S1 L=0 table blocks between linear global-vector
-// primitives, using the projection cache / linear side coefficients of
-// explicitPairWavePrimitiveLinearLinear but converted to the unnormalized
-// physical cluster convention (no shapeScale, pairSpectralKernel false).
-std::vector<double> buildClusterLinearPairWavePotential(int particles,
-                                                        const Basis &basis,
-                                                        const NNTable &table) {
+// A=5 L=1 cluster counterpart of buildClusterPairWavePotential: generic
+// pair partial-wave blocks (lp,l,s,j,t) between linear global-vector
+// primitives in the unnormalized physical cluster convention (no
+// shapeScale, pairSpectralKernel false). The 3-argument entry collects all
+// nonempty named/pw blocks of the table; the explicit-term overload is used
+// by tests and by the cluster perturbative driver.
+std::vector<double> buildClusterLinearPairWavePotential(
+    int particles, const Basis &basis, const NNTable &table,
+    const std::vector<ExplicitTensorTerm> &terms, int component) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 5)
     throw std::invalid_argument(
@@ -1214,6 +1217,9 @@ std::vector<double> buildClusterLinearPairWavePotential(int particles,
     throw std::invalid_argument(
         "buildClusterLinearPairWavePotential: basis requires widths and "
         "directions");
+  if (component < 0 || component > 2)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: component must be 0..2");
   const int np = table.size();
   if (np < 1 || (int)table.w.size() != np)
     throw std::invalid_argument(
@@ -1223,69 +1229,116 @@ std::vector<double> buildClusterLinearPairWavePotential(int particles,
         !(table.p[a] > 0.0) || !(table.w[a] > 0.0))
       throw std::invalid_argument(
           "buildClusterLinearPairWavePotential: invalid table grid");
-  const std::vector<double> *b1 = table.findBlock(0, 0, 0, 0, 1);
-  const std::vector<double> *b3 = table.findBlock(0, 0, 1, 1, 0);
-  if (!b1 && !b3)
-    throw std::invalid_argument(
-        "buildClusterLinearPairWavePotential: table needs a 1S0 or 3S1 "
-        "L=0 block");
-  if (b1 && (int)b1->size() != np * np)
-    throw std::invalid_argument(
-        "buildClusterLinearPairWavePotential: 1S0 block grid mismatch");
-  if (b3 && (int)b3->size() != np * np)
-    throw std::invalid_argument(
-        "buildClusterLinearPairWavePotential: 3S1 block grid mismatch");
   struct Active {
-    const std::vector<double> *block;
-    LinearCouplingCoeffs coeff;
+    ExplicitTensorTerm term;
+    int spinCount{1};
+    std::vector<LinearCouplingCoeffs> coeff;
   };
   std::vector<Active> active;
-  auto addActive = [&](const std::vector<double> *block, int s, int j, int t) {
-    if (!block)
-      return;
-    ExplicitTensorTerm term{};
-    term.block = block;
-    term.lp = 0;
-    term.l = 0;
-    term.s = s;
-    term.j = j;
-    term.t = t;
-    term.strength = 1.0;
-    term.table = &table;
-    Active a;
-    a.block = block;
-    if (s == 0) {
-      a.coeff = generalLinearAngularCoeffs(term, 0, 0, 0);
-    } else {
-      // For an L=0 pair block the diagonal spin transitions share one
-      // angular coefficient and off-diagonal transitions vanish.
-      a.coeff = generalLinearAngularCoeffs(term, 0, 0, 0);
-      for (int mp = 0; mp < 3; ++mp)
-        for (int ms = 0; ms < 3; ++ms) {
-          if (mp == ms)
-            continue;
-          const LinearCouplingCoeffs z =
-              generalLinearAngularCoeffs(term, mp, ms, 0);
-          for (size_t q = 0; q < z.c.size(); ++q)
-            for (size_t L = 0; L < z.c[q].size(); ++L)
-              if (std::abs(z.c[q][L]) > 1e-14)
-                throw std::logic_error(
-                    "buildClusterLinearPairWavePotential: unexpected "
-                    "off-diagonal spin coefficient");
-        }
-    }
-    active.push_back(std::move(a));
-  };
-  addActive(b1, 0, 0, 1);
-  addActive(b3, 1, 1, 0);
+  for (const ExplicitTensorTerm &term : terms) {
+    if (term.lp < 0 || term.l < 0 || term.j < 0)
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: invalid pair quantum "
+          "numbers");
+    if (term.s < 0 || term.s > 1 || term.t < 0 || term.t > 1)
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: pair spin/isospin must be "
+          "0 or 1");
+    if (term.lp > ProjectionCache::kLMax || term.l > ProjectionCache::kLMax)
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: pair orbital l above 6");
+    if (std::abs(term.lp - term.s) > term.j || term.j > term.lp + term.s ||
+        std::abs(term.l - term.s) > term.j || term.j > term.l + term.s)
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: pair-channel triangle "
+          "violation");
+    if (((term.lp + term.s + term.t) % 2) != 1 ||
+        ((term.l + term.s + term.t) % 2) != 1)
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: pair-channel parity "
+          "violation");
+    if (!std::isfinite(term.strength))
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: non-finite strength");
+    if (!term.table || (int)term.table->p.size() != np ||
+        (int)term.table->w.size() != np || term.table->p != table.p ||
+        term.table->w != table.w)
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: term block grid does not "
+          "match table");
+    if (!term.block || term.block->empty() ||
+        (int)term.block->size() != np * np)
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: missing table block");
+    for (double v : *term.block)
+      if (!std::isfinite(v))
+        throw std::invalid_argument(
+            "buildClusterLinearPairWavePotential: non-finite table value");
+    if (term.strength == 0.0)
+      continue;
+    Active at;
+    at.term = term;
+    at.spinCount = term.s == 1 ? 3 : 1;
+    at.coeff.resize((size_t)at.spinCount * at.spinCount);
+    bool any = false;
+    for (int mp = 0; mp < at.spinCount; ++mp)
+      for (int ms = 0; ms < at.spinCount; ++ms) {
+        LinearCouplingCoeffs cf =
+            generalLinearAngularCoeffs(term, mp, ms, component);
+        for (const auto &vec : cf.c)
+          for (const Complex &z : vec)
+            if (std::abs(z) > 1e-14)
+              any = true;
+        at.coeff[(size_t)(mp * at.spinCount + ms)] = std::move(cf);
+      }
+    if (any)
+      active.push_back(std::move(at));
+  }
   const auto states = clusterInternalStates(A);
   const int nint = (int)states.size();
   const int N = n * nint;
-  const ClusterPairBlocks op1 =
-      clusterPairBlocks(A, ClusterPairOperator::Project1S0);
-  const ClusterPairBlocks op3 =
-      clusterPairBlocks(A, ClusterPairOperator::Project3S1);
-  const int nperm = op1.permutations;
+  std::vector<double> out((size_t)N * N, 0.0);
+  if (active.empty())
+    return out;
+
+  // Transition blocks are shared between terms with the same (s,t,mp,ms).
+  std::map<std::tuple<int, int, int, int>, ClusterPairTransitionBlocks> cache;
+  auto getBlocks = [&](int s, int t, int mp,
+                       int ms) -> const ClusterPairTransitionBlocks & {
+    const auto key = std::make_tuple(s, t, mp, ms);
+    auto it = cache.find(key);
+    if (it == cache.end())
+      it = cache.emplace(key, clusterPairTransitionBlocks(A, s, t, mp, ms))
+               .first;
+    return it->second;
+  };
+  struct Trans {
+    size_t activeIdx{0};
+    const LinearCouplingCoeffs *coeff{nullptr};
+    const ClusterPairTransitionBlocks *blocks{nullptr};
+  };
+  std::vector<Trans> trans;
+  for (size_t ti = 0; ti < active.size(); ++ti) {
+    const Active &at = active[ti];
+    for (int mp = 0; mp < at.spinCount; ++mp)
+      for (int ms = 0; ms < at.spinCount; ++ms) {
+        const LinearCouplingCoeffs &cf =
+            at.coeff[(size_t)(mp * at.spinCount + ms)];
+        bool nonzero = false;
+        for (const auto &vec : cf.c)
+          for (const Complex &z : vec)
+            if (std::abs(z) > 1e-14)
+              nonzero = true;
+        if (!nonzero)
+          continue;
+        trans.push_back({ti, &cf, &getBlocks(at.term.s, at.term.t, mp, ms)});
+      }
+  }
+  if (trans.empty())
+    return out;
+
+  const SpatialWeights swWeights = spatialWeights(A);
+  const int nperm = (int)swWeights.weights.size();
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const int npair = geo.nPairs();
@@ -1293,14 +1346,17 @@ std::vector<double> buildClusterLinearPairWavePotential(int particles,
   std::vector<double> wd((size_t)np);
   for (int a = 0; a < np; ++a)
     wd[(size_t)a] = table.w[a] * table.p[a] * table.p[a];
-  const SpatialWeights swWeights = spatialWeights(A);
   const double overall = 3.0 / (2.0 * kPi);
-  std::vector<double> out((size_t)N * N, 0.0);
+  int lmaxTerm = 0;
+  for (const Active &at : active)
+    for (const auto &cf : at.coeff)
+      lmaxTerm = std::max(lmaxTerm, cf.lmaxL);
+  std::vector<double> skvals((size_t)lmaxTerm + 1);
+  std::vector<Complex> sumBy(trans.size());
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *ui = &basis.directions[(size_t)i * d];
-    for (int j = 0; j <= i; ++j) {
-      std::vector<double> block((size_t)nint * nint, 0.0);
+    for (int j = 0; j < n; ++j) {
       for (int q = 0; q < nperm; ++q) {
         const double wq = swWeights.weights[(size_t)q];
         const int entry = kb.offsets[(size_t)j] + q;
@@ -1333,63 +1389,124 @@ std::vector<double> buildClusterLinearPairWavePotential(int particles,
           for (int a = 0; a < m; ++a)
             for (int b2 = 0; b2 < m; ++b2)
               contraction += bra.uz[a] * Ninv[a * m + b2] * ket.uz[b2];
-          double spatial[4] = {};
-          for (size_t ai = 0; ai < active.size(); ++ai) {
-            const LinearCouplingCoeffs &cf = active[ai].coeff;
-            double sum = 0.0;
-            for (int a = 0; a < np; ++a) {
-              const double pa = table.p[a];
-              for (int b2 = 0; b2 < np; ++b2) {
-                const double pb = table.p[b2];
-                const double vb = (*active[ai].block)[(size_t)a * np + b2];
+          std::fill(sumBy.begin(), sumBy.end(), Complex(0.0, 0.0));
+          for (int a = 0; a < np; ++a) {
+            const double pa = table.p[a];
+            for (int b2 = 0; b2 < np; ++b2) {
+              const double pb = table.p[b2];
+              const double wab = wd[(size_t)a] * wd[(size_t)b2];
+              bool any = false;
+              for (const Active &at : active)
+                if (at.term.strength * (*at.term.block)[(size_t)a * np + b2] !=
+                    0.0) {
+                  any = true;
+                  break;
+                }
+              if (!any)
+                continue;
+              for (int L = 0; L <= lmaxTerm; ++L)
+                skvals[(size_t)L] = spectralKernelValue(sk, L, pa, pb);
+              const double pp2 = pa * pa, pp = pa * pb, p2 = pb * pb;
+              for (size_t ti = 0; ti < trans.size(); ++ti) {
+                const Trans &tr = trans[ti];
+                const Active &at = active[tr.activeIdx];
+                const double vb =
+                    at.term.strength * (*at.term.block)[(size_t)a * np + b2];
                 if (vb == 0.0)
                   continue;
-                const double pp2 = pa * pa, pp = pa * pb, p2 = pb * pb;
-                double poly = 0.0;
-                for (int L = 0; L <= cf.lmaxL; ++L) {
-                  const double skv = spectralKernelValue(sk, L, pa, pb);
-                  if (skv == 0.0)
-                    continue;
-                  poly += skv * (coeffPP * pp2 * cf.c[0][(size_t)L].real() +
-                                 coeffCross * pp * cf.c[1][(size_t)L].real() +
-                                 coeffQQ * p2 * cf.c[2][(size_t)L].real() +
-                                 contraction * cf.c[3][(size_t)L].real());
-                }
-                sum += wd[(size_t)a] * wd[(size_t)b2] * vb * poly;
+                Complex poly(0.0, 0.0);
+                for (int L = 0; L <= tr.coeff->lmaxL; ++L)
+                  poly += skvals[(size_t)L] *
+                          (coeffPP * pp2 * tr.coeff->c[0][(size_t)L] +
+                           coeffCross * pp * tr.coeff->c[1][(size_t)L] +
+                           coeffQQ * p2 * tr.coeff->c[2][(size_t)L] +
+                           contraction * tr.coeff->c[3][(size_t)L]);
+                sumBy[ti] += wab * vb * poly;
               }
             }
-            spatial[ai] = wq * overall * sum;
           }
-          // b1 active index 0, b3 active index 1 when present.
-          size_t idx = 0;
-          const double v1 = b1 ? spatial[idx++] : 0.0;
-          const double v3 = b3 ? spatial[idx++] : 0.0;
-          for (int a = 0; a < nint; ++a)
-            for (int b2 = 0; b2 < nint; ++b2) {
-              double val = 0.0;
-              if (b1)
-                val += v1 * op1.at(q, k, a, b2);
-              if (b3)
-                val += v3 * op3.at(q, k, a, b2);
-              block[(size_t)a * nint + b2] += val;
-            }
+          const double scale = wq * overall;
+          for (size_t ti = 0; ti < trans.size(); ++ti) {
+            const double val = scale * sumBy[ti].real();
+            if (val == 0.0)
+              continue;
+            const ClusterPairTransitionBlocks &blocks = *trans[ti].blocks;
+            for (int ca = 0; ca < nint; ++ca)
+              for (int cb = 0; cb < nint; ++cb) {
+                const double blk = blocks.at(q, k, ca, cb);
+                if (blk != 0.0)
+                  out[(size_t)(ca * n + i) * N + (size_t)(cb * n + j)] +=
+                      val * blk;
+              }
+          }
         }
       }
-      for (int a = 0; a < nint; ++a)
-        for (int b2 = 0; b2 < nint; ++b2) {
-          const double val = block[(size_t)a * nint + b2];
-          out[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
-          out[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
-        }
     }
   }
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
-      const double s = 0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
-      out[(size_t)r * N + c] = s;
-      out[(size_t)c * N + r] = s;
+      const double val =
+          0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
+      out[(size_t)r * N + c] = val;
+      out[(size_t)c * N + r] = val;
     }
   return out;
+}
+
+std::vector<double> buildClusterLinearPairWavePotential(int particles,
+                                                        const Basis &basis,
+                                                        const NNTable &table) {
+  const int A = particles, d = A - 1, n = basis.shapes;
+  if (A != 5)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential supports A=5");
+  if (basis.particles != A || basis.dim != d || n < 1 ||
+      (int)basis.widths.size() != n * d * d ||
+      (int)basis.directions.size() != n * d)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: basis requires widths and "
+        "directions");
+  const int np = table.size();
+  if (np < 1 || (int)table.w.size() != np)
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: inconsistent table grid");
+  std::vector<ExplicitTensorTerm> terms;
+  auto add = [&](const std::vector<double> *block, int lp, int l, int s, int j,
+                 int t) {
+    if (!block || block->empty())
+      return;
+    if ((int)block->size() != np * np)
+      throw std::invalid_argument(
+          "buildClusterLinearPairWavePotential: block grid mismatch");
+    bool nz = false;
+    for (double v : *block)
+      if (v != 0.0) {
+        nz = true;
+        break;
+      }
+    if (nz)
+      terms.push_back({block, lp, l, s, j, t, 1.0, &table});
+  };
+  add(&table.s1s0, 0, 0, 0, 0, 1);
+  add(&table.s3s1, 0, 0, 1, 1, 0);
+  add(&table.p30, 1, 1, 1, 0, 1);
+  add(&table.sd, 0, 2, 1, 1, 0);
+  add(&table.ds, 2, 0, 1, 1, 0);
+  add(&table.d3d1, 2, 2, 1, 1, 0);
+  for (const PWBlock &b : table.pw)
+    add(&b.values, b.lp, b.l, b.s, b.j, b.t);
+  for (size_t l = 0; l < table.scalar.size() && l <= 6; ++l) {
+    const std::vector<double> &block = table.scalar[l];
+    const int L = (int)l;
+    add(&block, L, L, 0, L, (L + 1) % 2);
+    for (int j = std::abs(L - 1); j <= L + 1; ++j)
+      add(&block, L, L, 1, j, L % 2);
+  }
+  if (terms.empty())
+    throw std::invalid_argument(
+        "buildClusterLinearPairWavePotential: table has no supported "
+        "partial-wave block");
+  return buildClusterLinearPairWavePotential(A, basis, table, terms, 0);
 }
 
 std::vector<double> explicitPairWavePrimitiveQuadratic(

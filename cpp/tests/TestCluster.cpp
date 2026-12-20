@@ -343,6 +343,41 @@ int main() {
       std::printf("  cluster pair blocks A=%d: identity %.1e spin-spin %.1e\n",
                   A, idErr, ssErr);
     }
+    // General pair spin-isospin transition blocks reduce to the projectors.
+    {
+      const ClusterPairBlocks p1s0 =
+          clusterPairBlocks(5, ClusterPairOperator::Project1S0);
+      const ClusterPairBlocks p3s1 =
+          clusterPairBlocks(5, ClusterPairOperator::Project3S1);
+      const ClusterPairTransitionBlocks tr0 =
+          clusterPairTransitionBlocks(5, 0, 1, 0, 0);
+      double d0 = 0.0;
+      for (int q = 0; q < p1s0.permutations; ++q)
+        for (int p = 0; p < p1s0.pairs; ++p)
+          for (int a = 0; a < p1s0.components; ++a)
+            for (int b = 0; b < p1s0.components; ++b)
+              d0 = std::max(
+                  d0, std::fabs(tr0.at(q, p, a, b) - p1s0.at(q, p, a, b)));
+      CHECK(d0 < 1e-12);
+      const ClusterPairTransitionBlocks t10 =
+          clusterPairTransitionBlocks(5, 1, 0, 0, 0);
+      const ClusterPairTransitionBlocks t11 =
+          clusterPairTransitionBlocks(5, 1, 0, 1, 1);
+      const ClusterPairTransitionBlocks t12 =
+          clusterPairTransitionBlocks(5, 1, 0, 2, 2);
+      double d3 = 0.0;
+      for (int q = 0; q < p3s1.permutations; ++q)
+        for (int p = 0; p < p3s1.pairs; ++p)
+          for (int a = 0; a < p3s1.components; ++a)
+            for (int b = 0; b < p3s1.components; ++b) {
+              const double sum =
+                  t10.at(q, p, a, b) + t11.at(q, p, a, b) + t12.at(q, p, a, b);
+              d3 = std::max(d3, std::fabs(sum - p3s1.at(q, p, a, b)));
+            }
+      CHECK(d3 < 1e-12);
+      std::printf("  cluster pair transition blocks: 1S0 %.1e 3S1-sum %.1e\n",
+                  d0, d3);
+    }
   }
 
   // 2c. A=5,6 spin-local cluster solver: central limit matches the SU(4)
@@ -686,6 +721,69 @@ int main() {
     const SolveResult r0 = solveNalpha(traps, sp, b, a4, 1, 1e-8, "P");
     sp.nn = std::make_shared<NNTable>(contact);
     const SolveResult r1 = solveNalpha(traps, sp, b, a4, 1, 1e-8, "P");
+    // A=5 P-channel higher partial waves (3P0, generic pw) and scalar blocks
+    // in the linear cluster kernel: symmetry, linearity and a table solve.
+    {
+      NNTable wave;
+      wave.p = {0.4, 0.8};
+      wave.w = {0.2, 0.15};
+      const double wscale = 1e5;
+      wave.p30 = {wscale, 0.3 * wscale, 0.3 * wscale, 0.5 * wscale};
+      wave.pw.push_back(
+          {1,
+           1,
+           0,
+           1,
+           0,
+           {0.2 * wscale, 0.05 * wscale, 0.05 * wscale, 0.4 * wscale}});
+      wave.scalar.push_back({0.1, 0.02, 0.02, 0.15});
+      const std::vector<double> vall =
+          buildClusterLinearPairWavePotential(5, b, wave);
+      NNTable p30only = wave;
+      p30only.s1s0.assign(4, 0.0);
+      p30only.s3s1.assign(4, 0.0);
+      p30only.sd.clear();
+      p30only.pw.clear();
+      p30only.scalar.clear();
+      const std::vector<double> vp =
+          buildClusterLinearPairWavePotential(5, b, p30only);
+      double sym = 0.0, mx = 0.0;
+      for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) {
+          sym = std::max(
+              sym, std::fabs(vp[(size_t)r * 4 + c] - vp[(size_t)c * 4 + r]));
+          mx = std::max(mx, std::fabs(vp[(size_t)r * 4 + c]));
+        }
+      CHECK(sym < 1e-12 * std::max(1.0, mx));
+      CHECK(mx > 1e-8);
+      (void)vall;
+      NNTable p30x2 = p30only;
+      for (double &x : p30x2.p30)
+        x *= 2.0;
+      const std::vector<double> vp2 =
+          buildClusterLinearPairWavePotential(5, b, p30x2);
+      double lin = 0.0;
+      for (size_t z = 0; z < vp.size(); ++z)
+        lin = std::max(lin, std::fabs(vp2[z] - 2.0 * vp[z]));
+      CHECK(lin < 1e-12 * std::max(1.0, mx));
+      const std::vector<ExplicitTensorTerm> p30Terms = {
+          {&wave.p30, 1, 1, 1, 0, 1, 1.0, &wave}};
+      const std::vector<double> vpExplicit =
+          buildClusterLinearPairWavePotential(5, b, wave, p30Terms, 0);
+      double exDiff = 0.0;
+      for (size_t z = 0; z < vp.size(); ++z)
+        exDiff = std::max(exDiff, std::fabs(vpExplicit[z] - vp[z]));
+      CHECK(exDiff < 1e-13 * std::max(1.0, mx));
+      Interaction spw = sp;
+      spw.nn = std::make_shared<NNTable>(p30only);
+      const SolveResult rp30 = solveNalpha(traps, spw, b, a4, 1, 1e-8, "P");
+      CHECK(std::isfinite(rp30.levels[0].energyMev));
+      CHECK(std::fabs(rp30.levels[0].energyMev - r0.levels[0].energyMev) >
+            1e-12);
+      std::printf("  A=5 P 3P0/pw/scalar linear kernel: max %.3e, solve "
+                  "shift %.3e\n",
+                  mx, rp30.levels[0].energyMev - r0.levels[0].energyMev);
+    }
     CHECK(r0.levels.size() == 1 && r1.levels.size() == 1);
     CHECK(std::isfinite(*r0.levels[0].relativeEnergyMev));
     CHECK(std::isfinite(*r1.levels[0].relativeEnergyMev));
@@ -1159,8 +1257,36 @@ int main() {
           Mc[(size_t)a] += M1[(size_t)a * N + b2] * c[(size_t)b2];
       const double ex1 = quad(M1, N, c, c);
       CHECK_CLOSE(lv.e1, ex1, 1e-8 * std::max(1.0, std::fabs(ex1)));
-      std::printf("  A=5 cluster P PT: E0 %.6f E1 %.6f r_m %.5f\n", lv.e0,
-                  lv.e1, lv.matterRadius.r);
+      // P-channel table W1 with a 3P0 block in the same driver.
+      PerturbativeSectorSpec pspec = spec;
+      NNTable ptab;
+      ptab.p = {0.4, 0.8};
+      ptab.w = {0.2, 0.15};
+      ptab.p30 = {1e5, 0.3e5, 0.3e5, 0.5e5};
+      SectorOperatorGroup pg;
+      pg.name = "3p0-w1";
+      pg.operatorId = "test|3p0-w1";
+      pg.pairWaveTerms = {{&ptab.p30, 1, 1, 1, 0, 1, 1.0, &ptab}};
+      pspec.w1 = {pg};
+      const PerturbativeSystem psys = buildPerturbativeSystem(pspec);
+      const PerturbativeLevel plv = solvePerturbativeSystem(psys);
+      const std::vector<double> Mp = sliceComp(
+          buildClusterLinearPairWavePotential(5, b, ptab, pg.pairWaveTerms, 0),
+          4, b.shapes, 0);
+      const int prank = psys.referenceStates.rank;
+      const int pN = psys.referenceStates.map.inputShapes;
+      const auto &pC = psys.referenceStates.map.C;
+      const auto &pz = psys.referenceStates.vectors[0];
+      std::vector<double> pc((size_t)pN, 0.0);
+      for (int a = 0; a < pN; ++a)
+        for (int r = 0; r < prank; ++r)
+          pc[(size_t)a] += pC[(size_t)a * prank + r] * pz[(size_t)r];
+      const double pex = quad(Mp, pN, pc, pc);
+      CHECK_CLOSE(plv.e1, pex, 1e-8 * std::max(1.0, std::fabs(pex)));
+      CHECK(std::fabs(pex) > 1e-8);
+      std::printf("  A=5 cluster P PT: E0 %.6f E1 %.6f r_m %.5f | 3P0 E1 "
+                  "%.6f\n",
+                  lv.e0, lv.e1, lv.matterRadius.r, plv.e1);
     }
     // S-wave table W1 source in the cluster driver and SU4-study inventory
     // mapping for A=5 (3NF FittedShift + Model4NF W1).

@@ -87,7 +87,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | 3NF coupling shift (`FittedShift` in W1/W2) | yes | yes | n/a | n/a | [link](manual.md#perturbative-runs-and-inventories) |
 | 4NF as perturbation (W1/W2) | n/a (zero) | yes | no (O30) | no (O30) | [link](manual.md#perturbative-runs-and-inventories) |
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
-| nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P, 1S0/3S1) | yes (L=0, 1S0/3S1) | [link](manual.md#momentum-space-nn-tables) |
+| nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P; P also 3P0/SD/pw/scalar) | yes (L=0, 1S0/3S1) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
 | spin-local reference SVM | yes | yes | yes (S/P) | yes (L=0) | [link](manual.md#reference-and-response-svm) |
 | perturbation theory (`--inventory`) | yes | yes | yes (single cluster component, S/P, L=0 W1/W2) | yes (single component, L=0) | [link](manual.md#perturbative-runs-and-inventories) |
@@ -153,14 +153,18 @@ only; `no` = rejected. The last column links to the CLI manual.
 - Dense spin-local cluster solve (`V_c + V_sigma sigma.sigma`, physical
   fm^-2 widths) in both S and P channels (R76/R79); scalar 3NF/4NF terms
   enter both channels, and L=0 1S0/3S1 S-wave NN tables (including
-  S-wave derivative contacts) enter both S and P channels (R77/R81).
+  S-wave derivative contacts) enter both S and P channels (R77/R81). The
+  A=5 P channel also consumes higher partial-wave table blocks (3P0,
+  SD/DS/D3D1, generic `pw:` and `scalar:<l>`) through the linear
+  cluster pair-transition kernel (R88).
   Spin-local reference SVM (`svm n-alpha`, S/P) uses the same physical
   widths and supports scalar terms and L=0 1S0/3S1 tables (R86).
-  The spin-local perturbative driver (`--inventory`, R87) works in one
-  selected internal cluster component channel (default component 0):
+  The spin-local perturbative driver (`--inventory`, R87/R88) works in
+  one selected internal cluster component channel (default component 0):
   S/P orbital channels, scalar many-body and L=0 1S0/3S1 W1/W2 sources,
-  `su4-study` and table-driven inventories, no Stage B/PPI; W1/W2
-  tensor/S-D/3P0/L>0 channels remain open (O30).
+  plus A=5 P-channel higher partial-wave table/pair-wave sources,
+  `su4-study` and table-driven inventories, no Stage B/PPI. Coupled
+  S-D/total-L=2 cluster channels and A=6 L>0 channels remain open (O30).
 
 ### A=6 (a6)
 
@@ -173,7 +177,8 @@ only; `no` = rejected. The last column links to the CLI manual.
   driver (`--inventory`, R87) supports one selected internal cluster
   component (component 0 is S=1,T=0; components 3..5 are S=0,T=1),
   scalar many-body and L=0 1S0/3S1 W1/W2 sources, `su4-study` and
-  table-driven inventories; no S-D/3P0/L>0 channels or Stage B (O30).
+  table-driven inventories; coupled L>0/S-D channels and Stage B remain
+  open (O30; requires the missing A=5,6 quadratic L=2 cluster sector).
 
 ## Target force sets
 
@@ -196,7 +201,9 @@ At A=5,6 the NLO entries are direct dense-H0 terms (not a W1/W2
 perturbative driver): the spin-local `V_c+V_sigma sigma.sigma` force,
 scalar 3NF/4NF `--term` projectors, and L=0 1S0/3S1 NN-table blocks
 (including S-wave derivative contacts) in A=5 S/P channels and A=6 L=0;
-S-D/3P0 contacts and L>0 table channels remain open in O30. At A=3,4
+A=5 P-channel 3P0/L>0 table blocks are also supported (R88), while
+coupled S-D/total-L=2 channels and A=6 L>0 table channels remain open in
+O30. At A=3,4
 the NLO spin-spin split is `FittedShift` of `NNSinglet` and `NNTriplet`
 (ppi-inspired; set the LO strengths equal for SU(4)). The two-derivative
 terms are momentum-space regulated contacts (no position-space
@@ -219,8 +226,9 @@ NLO from nn2b tables.
 | NLO from nn2b tables | yes | yes | 1S0/3S1 S only | 1S0/3S1 S only |
 
 At A=5,6 the Set 2 entries follow the same direct dense-H0 semantics as
-Set 1 (spin-local S/P channels, L=0 table/contact blocks; S-D/3P0 and
-L>0 channels remain open in O30). At A=3,4 this is the
+Set 1 (spin-local S/P channels, L=0 table/contact blocks; A=5 P L>0
+table blocks R88; S-D/total-L=2 and A=6 L>0 channels remain open in
+O30). At A=3,4 this is the
 `ppi-inspired` prescription as it stands: LO is `NNSinglet` +
 `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact` (1S0, 3S1,
 SD), `OPE` and `FittedShift` terms.
@@ -251,7 +259,9 @@ SD), `OPE` and `FittedShift` terms.
 
 - O21: EFT operators — OPE, derivative contacts and S-D couplings
   (active; remaining P5-3c is optional).
-- O30: A=5,6 SU(4)-breaking and generic nn2b forces (open).
+- O30: A=5,6 SU(4)-breaking and generic nn2b forces (open; remaining
+  gap is the quadratic L=2 cluster sector needed for coupled S-D/L>0
+  channels at A=5 and L>0 at A=6).
 - O33: 3P0 L=1 contacts and PPI production fits (many-body W1/W2
   sources closed by R85).
 - O42: L=1 reference H0 limitation (closed by R70).

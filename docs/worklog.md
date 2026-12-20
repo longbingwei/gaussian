@@ -1,3 +1,28 @@
+# 2026-12-20: R88 A=5 P-channel higher partial-wave cluster tables (Phase C.3 partial)
+
+- `Cluster.*`: `ClusterPairTransitionBlocks`/`clusterPairTransitionBlocks`
+  evaluate general |s ms'><s ms| P^t pair spin-isospin transitions in the
+  explicit A=5,6 cluster internal basis; tests verify the 1S0 projector
+  and the sum of the three 3S1 diagonal spin transitions against
+  `clusterPairBlocks`.
+- `ExplicitTensor.*`: generic `buildClusterLinearPairWavePotential`
+  overload accepting explicit partial-wave terms (lp,l,s,j,t), reusing
+  the linear angular coefficients/pair spectral kernel with cluster
+  pair-transition blocks in the unnormalized physical convention. The
+  3-argument A=5 P entry collects all named blocks (1S0/3S1/3P0/SD/DS/
+  D3D1), generic pw blocks and scalar:<l> decompositions.
+- Direct H0 `clusterSpinProblem` A=5 P now consumes these blocks; the
+  A=5,6 cluster perturbative driver accepts `pairWaveTerms` for A=5 P
+  (table-driven groups and direct groups) and rejects them for A=5 S/A=6
+  L0; CLI table coverage marks all consumed blocks for A=5 P.
+- Tests (`TestCluster`): transition-projector sums ~1e-18, A=5 P
+  3P0/pw/scalar symmetry/linearity/explicit-term parity, nonzero p30
+  solve shift, and a 3P0 perturbative W1 source check.
+- Remaining O30 gap: the A=5,6 quadratic L=2 cluster primitive sector
+  needed for coupled S-D/total-L=2 at A=5 and L>0 at A=6 (and Stage B).
+- Checks: TestCluster passes; clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-20: R87 A=5,6 spin-local cluster perturbative driver (Phase C.2)
 
 - `ClusterSpin.*`: public `buildClusterManyBodyPotential` for A=5,6

@@ -68,6 +68,26 @@ struct ClusterPairBlocks {
 
 ClusterPairBlocks clusterPairBlocks(int particles, ClusterPairOperator op);
 
+// General pair spin-isospin transition |s ms'><s ms| P^t_{ij} in the
+// explicit cluster internal basis (N) for the same permutation/pair
+// ordering as ClusterPairBlocks:
+//   (1/A!) <chi_a | |s ms'><s ms| P^t_{pair} * sgn(q) U_q | chi_b>.
+// s,t in {0,1}; ms indices 0..2 for s=1 (m_s = +1,0,-1) and 0 for s=0.
+struct ClusterPairTransitionBlocks {
+  int particles{0};
+  int components{0};
+  int pairs{0};
+  int permutations{0};
+  std::vector<double> data;
+  double at(int q, int p, int a, int b) const {
+    const size_t idx =
+        (((size_t)q * pairs + p) * components + a) * components + b;
+    return data[idx];
+  }
+};
+ClusterPairTransitionBlocks
+clusterPairTransitionBlocks(int particles, int s, int t, int msPrime, int ms);
+
 // Allowed (S,T,J) partners of the SU(4) cluster sectors (plan P4b table):
 // A=5 [41]: (S,T) = (1/2,1/2) with J = |L-1/2|..L+1/2 for L=0,1;
 // A=6 [42]: L=0 with (S,T,J) = (1,0,1) and (0,1,0). Returns no sectors

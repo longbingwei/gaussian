@@ -2215,8 +2215,12 @@ int main(int argc, char **argv) {
           double ignoredMax = 0.0;
           std::string ignoredNames;
           for (const TableBlockInfo &b : cov.blocks) {
+            const bool clusterL0Only =
+                clusterPt && !(fx.particles == 5 && ptOrbitalL == 1);
             const bool clusterConsumed =
-                clusterPt && (b.name == "1S0" || b.name == "3S1");
+                clusterPt &&
+                (clusterL0Only ? (b.name == "1S0" || b.name == "3S1")
+                               : b.consumed);
             const bool taken = clusterPt ? clusterConsumed : b.consumed;
             if (taken) {
               addUnique(consumed, b.name);

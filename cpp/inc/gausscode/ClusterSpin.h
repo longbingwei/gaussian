@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Basis.h"
+#include "ExplicitTensor.h"
 #include "Interaction.h"
 #include "PhysConst.h"
 
@@ -44,12 +45,18 @@ std::vector<double> buildClusterPairWavePotential(int particles,
                                                   const Basis &basis,
                                                   const NNTable &table);
 
-// A=5 L=1 (P-channel) linear-primitive counterpart for the same L=0
-// 1S0/3S1 table blocks: returns the (components*shapes)^2 matrix in the
-// unnormalized physical cluster convention (directions required).
+// A=5 L=1 (P-channel) linear-primitive counterpart for the L=0
+// 1S0/3S1 table blocks (and, via the generic overload, higher partial-wave
+// lp,l,s,j,t blocks such as 3P0/pw): returns the (components*shapes)^2
+// matrix in the unnormalized physical cluster convention (directions
+// required). The 3-argument form consumes all nonempty named/pw blocks of
+// the table; the explicit-term overload evaluates the supplied terms.
 std::vector<double> buildClusterLinearPairWavePotential(int particles,
                                                         const Basis &basis,
                                                         const NNTable &table);
+std::vector<double> buildClusterLinearPairWavePotential(
+    int particles, const Basis &basis, const NNTable &table,
+    const std::vector<ExplicitTensorTerm> &terms, int component = 0);
 
 // Scalar separable many-body projector terms (body rank 2..4) in the same
 // A=5,6 cluster convention (ell=0, or ell=1 for A=5), divided by the

@@ -154,12 +154,15 @@ exp(-r_ij^2/R^2)`:
   S=0,T=1 block) because the cluster H0 is internally degenerate.
   Supported inventory prescriptions are `su4-study` (fixture spin-local
   force must match the common SU4 `NNCommon` with `spinMev=0`) and
-  `table-driven` (LO S-wave table H0; W1/W2 L0 1S0/3S1 table pieces);
-  `ppi-inspired` separable H0, Stage B (`--iterate-tensor`),
-  `--response-candidates` and L>0/tensor/S-D/3P0 W1/W2 terms are
+  `table-driven` (LO table H0; A=5 P accepts higher partial-wave table
+  pieces via `pairWaveTerms`, while A=5 S/A=6 L0 accept L0 1S0/3S1
+  only); `ppi-inspired` separable H0, Stage B (`--iterate-tensor`),
+  `--response-candidates` and tensorTerms/L=2 coupled channels are
   rejected (O30). Direct API `PerturbativeSectorSpec` also accepts
-  `w1`/`w2` groups with `manyBodyTerms` (3NF/4NF) and L=0 1S0/3S1
-  `pairTerms` (`orbitalL=1` for A=5 P), and reports the cluster matter
+  `w1`/`w2` groups with `manyBodyTerms` (3NF/4NF), L=0 1S0/3S1
+  `pairTerms` and, for A=5 `orbitalL=1`, higher partial-wave
+  `pairWaveTerms` (3P0/SD/DS/D3D1/pw/scalar via
+  `buildClusterLinearPairWavePotential`), and reports the cluster matter
   radius in `matterRadiusFm`.
 - Reference mode: `su4-study`, `ppi-inspired`, `table-driven`.
   Stage A (default, `tensor_mode=perturbative`) or Stage B with
@@ -249,9 +252,11 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 - Solve/SVM flag: `--nn-table PATH` (job `nn_table`). SU(4) paths
   (A=2..6): only the 3S1 S-S block, L=0 pair channel (A=5 S channel
-  only). Spin-local dense solves A=3,4: 1S0 and 3S1 blocks; A=5 (S/P
-  channels) and A=6 (L=0) spin-local cluster solves: 1S0 and 3S1 L=0
-  blocks only (other angular channels ignored). Explicit-sector solves
+  only). Spin-local dense solves A=3,4: 1S0 and 3S1 blocks; A=6 (L=0)
+  and A=5 S spin-local cluster solves: 1S0 and 3S1 L=0 blocks only
+  (other angular channels ignored). A=5 P spin-local cluster solves
+  consume 1S0/3S1 plus 3P0, SD/DS/D3D1, generic `pw:` and `scalar:<l>`
+  blocks through the linear cluster pair kernel (R88). Explicit-sector solves
   reject `--nn-table` (table-driven inventory supplies their pair
   blocks). Cannot be combined with `--inventory` or `--iterate-tensor`
   (the spin-local A=5,6 direct path accepts the flag and the A=5,6

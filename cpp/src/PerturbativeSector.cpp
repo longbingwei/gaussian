@@ -1122,39 +1122,97 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
   return out;
 }
 
-void appendClusterTableL0Groups(const NNTable &table, const std::string &label,
-                                int order,
-                                std::vector<SectorOperatorGroup> &groups) {
-  bool unsupported = hasNonzeroBlock(table.sd) || hasNonzeroBlock(table.ds) ||
-                     hasNonzeroBlock(table.d3d1) || hasNonzeroBlock(table.p30);
-  for (const std::vector<double> &b : table.scalar)
-    unsupported = unsupported || hasNonzeroBlock(b);
-  for (const PWBlock &b : table.pw)
-    unsupported = unsupported || hasNonzeroBlock(b.values);
-  if (unsupported)
-    throw std::invalid_argument(
-        "A=5,6 cluster perturbative driver supports L=0 1S0/3S1 table "
-        "blocks only; L>0/3P0/S-D channels remain open in O30");
-  auto add = [&](const std::vector<double> &block, const char *name, int s,
-                 int t) {
+void appendClusterTableGroups(const NNTable &table, const std::string &label,
+                              int order, int particles, int orbitalL,
+                              std::vector<SectorOperatorGroup> &groups) {
+  const bool linearL1 = particles == 5 && orbitalL == 1;
+  if (!linearL1) {
+    bool unsupported = hasNonzeroBlock(table.sd) || hasNonzeroBlock(table.ds) ||
+                       hasNonzeroBlock(table.d3d1) ||
+                       hasNonzeroBlock(table.p30);
+    for (const std::vector<double> &b : table.scalar)
+      unsupported = unsupported || hasNonzeroBlock(b);
+    for (const PWBlock &b : table.pw)
+      unsupported = unsupported || hasNonzeroBlock(b.values);
+    if (unsupported)
+      throw std::invalid_argument(
+          "A=5,6 cluster perturbative driver: L>0/3P0/S-D table blocks "
+          "require the A=5 P channel (orbitalL=1) or the A=5,6 L=2 cluster "
+          "sector (O30)");
+  }
+  auto tableId = [&](const std::string &name) {
+    return "cluster-table|" + label + "|" + name +
+           "|order=" + std::to_string(order) +
+           "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
+           (table.parametersSha256.empty() ? "-" : table.parametersSha256);
+  };
+  auto addPair = [&](const std::vector<double> &block, const std::string &name,
+                     int s, int t) {
     if (block.empty() || !hasNonzeroBlock(block))
       return;
     SectorOperatorGroup g;
     g.name = label + ":" + name;
-    g.operatorId =
-        "cluster-table|" + label + "|" + name +
-        "|order=" + std::to_string(order) +
-        "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
-        (table.parametersSha256.empty() ? "-" : table.parametersSha256);
+    g.operatorId = tableId(name);
     g.pairTerms.push_back({&block, 0, s, t, 1.0, &table});
     groups.push_back(std::move(g));
   };
-  add(table.s1s0, "1S0", 0, 1);
-  add(table.s3s1, "3S1", 1, 0);
+  auto addWave = [&](const std::vector<double> &block, const std::string &name,
+                     int lp, int l, int s, int j, int t) {
+    if (block.empty() || !hasNonzeroBlock(block))
+      return;
+    SectorOperatorGroup g;
+    g.name = label + ":" + name;
+    g.operatorId = tableId(name);
+    g.pairWaveTerms.push_back({&block, lp, l, s, j, t, 1.0, &table});
+    groups.push_back(std::move(g));
+  };
+  addPair(table.s1s0, "1S0", 0, 1);
+  addPair(table.s3s1, "3S1", 1, 0);
+  if (!linearL1)
+    return;
+  addWave(table.p30, "3P0", 1, 1, 1, 0, 1);
+  addWave(table.sd, "SD", 0, 2, 1, 1, 0);
+  addWave(table.ds, "DS", 2, 0, 1, 1, 0);
+  addWave(table.d3d1, "D3D1", 2, 2, 1, 1, 0);
+  for (const PWBlock &b : table.pw) {
+    const bool pwOk = b.lp >= 0 && b.l >= 0 && b.lp <= 6 && b.l <= 6 &&
+                      b.s >= 0 && b.s <= 1 && b.j >= 0 && b.t >= 0 &&
+                      b.t <= 1 && b.j >= std::abs(b.lp - b.s) &&
+                      b.j <= b.lp + b.s && b.j >= std::abs(b.l - b.s) &&
+                      b.j <= b.l + b.s && ((b.lp + b.s + b.t) % 2) == 1 &&
+                      ((b.l + b.s + b.t) % 2) == 1;
+    if (!pwOk || !hasNonzeroBlock(b.values))
+      continue;
+    const std::string name = "pw:" + std::to_string(b.lp) + "," +
+                             std::to_string(b.l) + "," + std::to_string(b.s) +
+                             "," + std::to_string(b.j) + "," +
+                             std::to_string(b.t);
+    addWave(b.values, name, b.lp, b.l, b.s, b.j, b.t);
+  }
+  for (size_t l = 0; l < table.scalar.size() && l <= 6; ++l) {
+    const std::vector<double> &block = table.scalar[l];
+    if (!hasNonzeroBlock(block))
+      continue;
+    const int L = (int)l;
+    const std::string base = "scalar:" + std::to_string(L);
+    addWave(block, base + ",s0", L, L, 0, L, (L + 1) % 2);
+  }
+  for (size_t l = 0; l < table.scalar.size() && l <= 6; ++l) {
+    const std::vector<double> &block = table.scalar[l];
+    if (!hasNonzeroBlock(block))
+      continue;
+    const int L = (int)l;
+    for (int j = std::abs(L - 1); j <= L + 1; ++j) {
+      const std::string name =
+          "scalar:" + std::to_string(L) + ",s1j" + std::to_string(j);
+      addWave(block, name, L, L, 1, j, L % 2);
+    }
+  }
 }
 
 void validateClusterGroups(const std::vector<SectorOperatorGroup> &groups,
-                           const char *what) {
+                           const char *what, int particles, int orbitalL) {
+  const bool linearL1 = particles == 5 && orbitalL == 1;
   for (const SectorOperatorGroup &group : groups) {
     if (group.name.empty())
       throw std::invalid_argument(std::string(what) +
@@ -1163,12 +1221,16 @@ void validateClusterGroups(const std::vector<SectorOperatorGroup> &groups,
     validateTensorTerms(group.tensorTerms, what);
     validateTensorTerms(group.pairWaveTerms, what);
     validateManyBodyTerms(group.manyBodyTerms, what);
-    if (!group.tensorTerms.empty() || !group.pairWaveTerms.empty())
+    if (!group.tensorTerms.empty())
       throw std::invalid_argument(
           std::string(what) +
-          ": A=5,6 cluster perturbative driver supports L=0 pair terms, "
-          "scalar many-body terms and 1S0/3S1 tables only (O30 L>0 channels "
-          "remain open)");
+          ": A=5,6 cluster perturbative driver supports the A=5 P-channel "
+          "pairWaveTerms but not tensorTerms/L=2 channels (O30)");
+    if (!group.pairWaveTerms.empty() && !linearL1)
+      throw std::invalid_argument(
+          std::string(what) +
+          ": higher partial-wave table terms require the A=5 P channel "
+          "(orbitalL=1); the A=5,6 L=2 cluster sector remains open (O30)");
     for (const ExplicitPairTerm &term : group.pairTerms) {
       if (term.l != 0)
         throw std::invalid_argument(
@@ -1378,12 +1440,15 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
     (void)loLabel;
     if (ts.w1)
-      appendClusterTableL0Groups(*ts.w1, nloLabel, 1, w1Groups);
+      appendClusterTableGroups(*ts.w1, nloLabel, 1, A, spec.orbitalL, w1Groups);
     if (ts.w2)
-      appendClusterTableL0Groups(*ts.w2, n2loLabel, 2, w2Groups);
+      appendClusterTableGroups(*ts.w2, n2loLabel, 2, A, spec.orbitalL,
+                               w2Groups);
   }
-  validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1");
-  validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2");
+  validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1", A,
+                        spec.orbitalL);
+  validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2", A,
+                        spec.orbitalL);
 
   const int N = out.referenceStates.map.inputShapes;
   const std::uint64_t hBasis = basisFingerprint(basis);
@@ -1419,6 +1484,13 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       for (size_t z = 0; z < Mfull.size(); ++z)
         Mfull[z] += pv[z];
     }
+    if (!group.pairWaveTerms.empty()) {
+      const NNTable &table = *group.pairWaveTerms.front().table;
+      const std::vector<double> pv = buildClusterLinearPairWavePotential(
+          A, basis, table, group.pairWaveTerms, 0);
+      for (size_t z = 0; z < Mfull.size(); ++z)
+        Mfull[z] += pv[z];
+    }
     if (!group.manyBodyTerms.empty()) {
       Interaction gf = spec.force;
       gf.terms = group.manyBodyTerms;
@@ -1434,7 +1506,8 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   auto addClusterTerms = [&](const std::vector<SectorOperatorGroup> &groups,
                              std::vector<SourceTerm> &terms) {
     for (const SectorOperatorGroup &group : groups) {
-      if (group.pairTerms.empty() && group.manyBodyTerms.empty())
+      if (group.pairTerms.empty() && group.pairWaveTerms.empty() &&
+          group.manyBodyTerms.empty())
         continue;
       std::vector<double> M = makePrimitiveMatrix(group);
       PrimitiveApply apply = [M, N](const std::vector<double> &c) {

@@ -863,6 +863,20 @@ ordering data model (O33):
   becomes a W1/W2 pair group on the shift's attached unit separable table;
   perturbative Model4NF and 3NF/4NF shifts become many-body groups (R85);
   3P0 remains rejected).
+- O30/C A=5 higher partial-wave cluster tables (R88): `Cluster.h`
+  exposes `ClusterPairTransitionBlocks` / `clusterPairTransitionBlocks`
+  for general pair spin-isospin transitions |s ms'><s ms| P^t on the
+  explicit A=5,6 cluster states; `ExplicitTensor.cpp` provides a generic
+  `buildClusterLinearPairWavePotential(particles, basis, table, terms,
+  component)` in the unnormalized physical linear-cluster convention,
+  sharing the linear angular coefficients/pair spectral kernel and
+  summing all terms over the cluster pair transition blocks. The
+  3-argument A=5 P table entry now collects all named blocks (1S0, 3S1,
+  3P0, SD/DS/D3D1), generic `pw:` blocks and `scalar:<l>` decompositions;
+  `clusterSpinProblem` uses it on the A=5 L=1 path, and the cluster
+  perturbative driver accepts `pairWaveTerms` there (rejecting them for
+  A=5 S/A=6 L0). Coupled S-D/total-L=2 and A=6 L>0 channels still require
+  the unimplemented A=5,6 quadratic L=2 cluster primitive sector (O30).
 - O30/C A=5,6 cluster perturbation (R87): `buildPerturbativeSystem`
   dispatches `particles=5,6` to `buildClusterSpinPerturbativeSystem`.
   The H0 primitive matrices use `buildClusterSpinMatrices` plus scalar
