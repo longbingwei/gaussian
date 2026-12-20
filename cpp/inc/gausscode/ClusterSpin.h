@@ -28,6 +28,10 @@ struct ClusterSpinMatrices {
   std::vector<double> spin;
 };
 
+// ell = 0 (L=0 scalar), 1 (A=5 L=1 linear global-vector) or 2 (A=5,6
+// L=2 quadratic global-vector, solid harmonic Y_20 component). L=1/L=2
+// require basis directions; the L=2 primitive uses the unnormalized
+// Q_{u,w}(X) G_B(X) convention with physical fm^-2 widths.
 ClusterSpinMatrices
 buildClusterSpinMatrices(int particles, const Basis &basis, double rangeFm,
                          const PhysConst &physConst = PhysConst{}, int ell = 0);

@@ -1,3 +1,19 @@
+# 2026-12-21: R91 A=5,6 quadratic L=2 cluster primitive matrices
+
+- `ClusterSpin.*`: `buildClusterSpinMatrices(..., ell=2)` computes the
+  unnormalized quadratic-global-vector cluster matrices for A=5,6 (Y_20
+  solid harmonic, physical fm^-2 widths, directions required): scalar
+  overlap/kinetic/rho/central from explicit cluster weights and
+  `quadraticOverlap`/`quadraticKinetic`/`quadraticRho` + pair-local
+  shifted inverse; spin block from `clusterPairBlocks(SpinSpin)` times
+  the same pair-local quadratic moments. Kinetic carries the K factor,
+  rho is fm^2, central/spin are dimensionless V/g factors consistent
+  with ell=0/1.
+- Tests (`TestCluster`): A=5,6 ell=2 finite/symmetric blocks, SPD
+  overlap via canonicalize, and exact 16x scaling under direction
+  doubling. TestCluster passes.
+- Checks: clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-21: R90 A=5 linear cluster pair-wave weight fix
 
 - Audit of the R88 generic `buildClusterLinearPairWavePotential` found an

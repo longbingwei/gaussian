@@ -863,6 +863,16 @@ ordering data model (O33):
   becomes a W1/W2 pair group on the shift's attached unit separable table;
   perturbative Model4NF and 3NF/4NF shifts become many-body groups (R85);
   3P0 remains rejected).
+- O30/C A=5,6 quadratic L=2 cluster primitive foundation (R91):
+  `buildClusterSpinMatrices(..., ell=2)` builds the unnormalized
+  quadratic-global-vector cluster matrices (Y_20 solid harmonic,
+  physical fm^-2 widths, directions required) for A=5 and A=6: overlap,
+  kinetic (K factor), rho (fm^2), local-Gaussian central and sigma.sigma
+  blocks, using explicit cluster permutation weights and
+  `clusterPairBlocks` with `quadraticOverlap/Kinetic/Rho` and the
+  pair-local shifted inverse. Tests verify dimensions, finiteness,
+  symmetry, positive-definite overlap, and exact 16x scaling under
+  direction doubling.
 - O30/C A=5 higher partial-wave cluster tables (R88): `Cluster.h`
   exposes `ClusterPairTransitionBlocks` / `clusterPairTransitionBlocks`
   for general pair spin-isospin transitions |s ms'><s ms| P^t on the

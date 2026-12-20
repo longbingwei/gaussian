@@ -14,7 +14,9 @@
 #include "gausscode/Kernel.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/MultiForce.h"
+#include "gausscode/Orbital.h"
 #include "gausscode/Solver.h"
+#include "gausscode/Symmetry.h"
 
 namespace gausscode {
 
@@ -74,9 +76,9 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 5 && A != 6)
     throw std::invalid_argument("buildClusterSpinMatrices supports A=5,6");
-  if (ell != 0 && ell != 1)
+  if (ell != 0 && ell != 1 && ell != 2)
     throw std::invalid_argument(
-        "buildClusterSpinMatrices supports ell = 0 or 1");
+        "buildClusterSpinMatrices supports ell = 0, 1 or 2");
   if (ell == 1 && A != 5)
     throw std::invalid_argument(
         "buildClusterSpinMatrices: L=1 exists for A=5 only");
@@ -84,15 +86,117 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
       (int)basis.widths.size() != n * d * d)
     throw std::invalid_argument(
         "buildClusterSpinMatrices: basis dimensions do not match");
-  if (ell == 1 && (int)basis.directions.size() != n * d)
+  if ((ell == 1 || ell == 2) && (int)basis.directions.size() != n * d)
     throw std::invalid_argument(
-        "buildClusterSpinMatrices: L=1 needs directions");
+        "buildClusterSpinMatrices: L=1/L=2 need directions");
   if (!(rangeFm > 0.0) || !std::isfinite(rangeFm))
     throw std::invalid_argument(
         "buildClusterSpinMatrices: range must be positive");
   const auto states = clusterInternalStates(A);
   const int nint = (int)states.size();
   const int N = n * nint;
+
+  if (ell == 2) {
+    // Unnormalized quadratic-global-vector primitives Q_{u,w}(X) G_B(X)
+    // with the Y_20 solid harmonic w, physical fm^-2 widths and the
+    // explicit cluster permutation weights / pair spin-isospin blocks.
+    ClusterSpinMatrices out;
+    out.particles = A;
+    out.components = nint;
+    out.shapes = n;
+    out.overlap.assign((size_t)N * N, 0.0);
+    out.kinetic.assign((size_t)N * N, 0.0);
+    out.rho.assign((size_t)N * N, 0.0);
+    out.central.assign((size_t)N * N, 0.0);
+    out.spin.assign((size_t)N * N, 0.0);
+    const std::vector<double> wCluster = explicitClusterWeights(A, 0);
+    const SpatialWeights sw = spatialWeights(A);
+    const int nperm = (int)sw.labels.size();
+    const Geometry geo(A);
+    const auto &frames = geo.frames();
+    const int npair = geo.nPairs();
+    const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+    const CartesianWeight w20 = solidHarmonicWeight(0);
+    const double formWidth = 4.0 / (rangeFm * rangeFm);
+    const ClusterPairBlocks spinBlocks =
+        clusterPairBlocks(A, ClusterPairOperator::SpinSpin);
+    std::vector<double> smallO((size_t)n * n, 0.0);
+    std::vector<double> smallT((size_t)n * n, 0.0);
+    std::vector<double> smallR((size_t)n * n, 0.0);
+    std::vector<double> smallC((size_t)n * n, 0.0);
+    std::vector<double> spin((size_t)N * N, 0.0);
+    for (int i = 0; i < n; ++i) {
+      const double *Bi = &basis.widths[(size_t)i * d * d];
+      const double *ui = &basis.directions[(size_t)i * d];
+      for (int j = 0; j <= i; ++j) {
+        double sO = 0.0, sT = 0.0, sR = 0.0, sC = 0.0;
+        std::vector<double> block((size_t)nint * nint, 0.0);
+        for (int q = 0; q < nperm; ++q) {
+          const int entry = kb.offsets[(size_t)j] + q;
+          const double *Brot = &kb.widths[(size_t)entry * d * d];
+          const double *uq = &kb.directions[(size_t)entry * d];
+          double sum[25] = {}, inv[25] = {};
+          for (int z = 0; z < d * d; ++z)
+            sum[z] = Bi[z] + Brot[z];
+          const double det = spdInverseAndDet(sum, d, inv);
+          const double ov = std::pow(det, -1.5);
+          const double wq = wCluster[(size_t)q];
+          sO += wq * ov *
+                quadraticOverlap(ui, w20.data(), uq, w20.data(), inv, d);
+          sT += wq * ov *
+                quadraticKinetic(Bi, ui, w20.data(), Brot, uq, w20.data(), inv,
+                                 d);
+          sR += wq * ov * quadraticRho(ui, w20.data(), uq, w20.data(), inv, d);
+          for (int k = 0; k < npair; ++k) {
+            const double *nk = &frames[((size_t)k * d + (d - 1)) * d];
+            double cPrime[25] = {};
+            const double ratio =
+                shiftPairInverse(inv, nk, formWidth, d, cPrime);
+            const double f =
+                ov * ratio *
+                quadraticOverlap(ui, w20.data(), uq, w20.data(), cPrime, d);
+            sC += wq * f;
+            for (int a = 0; a < nint; ++a)
+              for (int b2 = 0; b2 < nint; ++b2)
+                block[(size_t)a * nint + b2] += f * spinBlocks.at(q, k, a, b2);
+          }
+        }
+        smallO[(size_t)i * n + j] = smallO[(size_t)j * n + i] = sO;
+        smallT[(size_t)i * n + j] = smallT[(size_t)j * n + i] =
+            physConst.K() * sT;
+        smallR[(size_t)i * n + j] = smallR[(size_t)j * n + i] = sR;
+        smallC[(size_t)i * n + j] = smallC[(size_t)j * n + i] = sC;
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2) {
+            const double val = block[(size_t)a * nint + b2];
+            spin[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
+            spin[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
+          }
+      }
+    }
+    auto copyBlockDiag = [&](const std::vector<double> &small) {
+      std::vector<double> full((size_t)N * N, 0.0);
+      for (int a = 0; a < nint; ++a)
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < n; ++j)
+            full[(size_t)(a * n + i) * N + (a * n + j)] =
+                small[(size_t)i * n + j];
+      return full;
+    };
+    out.overlap = copyBlockDiag(smallO);
+    out.kinetic = copyBlockDiag(smallT);
+    out.rho = copyBlockDiag(smallR);
+    out.central = copyBlockDiag(smallC);
+    for (int r = 0; r < N; ++r)
+      for (int c = r + 1; c < N; ++c) {
+        const double s =
+            0.5 * (spin[(size_t)r * N + c] + spin[(size_t)c * N + r]);
+        spin[(size_t)r * N + c] = s;
+        spin[(size_t)c * N + r] = s;
+      }
+    out.spin = std::move(spin);
+    return out;
+  }
 
   // Norm, kinetic, rho and the central local-pair spatial factor use the
   // explicit cluster weights (the [41]/[42] weights divided by the irrep

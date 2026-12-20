@@ -613,7 +613,9 @@ CTest targets:
   `clusterPairBlocks`, ~1e-18), A=5 P-channel 3P0/pw/scalar linear
   cluster table kernel symmetry/linearity/explicit-term parity and a
   nonzero p30 solve shift, plus a cluster perturbative `pairWaveTerms`
-  3P0 W1 source check. R77 adds
+  3P0 W1 source check. R91 adds A=5,6 ell=2 quadratic cluster matrix
+  checks: finite/symmetric blocks, SPD overlap, and 16x scaling under
+  direction doubling. R77 adds
   cluster NN-table linearity/additivity/symmetry checks, A=6
   derivative-contact table solve and scalar many-body-term parity with
   the SU(4) local path including the alpha reference. R78 adds the

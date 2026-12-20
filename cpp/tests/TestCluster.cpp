@@ -1084,6 +1084,53 @@ int main() {
     const PhysConst pc;
     const Interaction spin =
         makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
+    // 2g. Quadratic L=2 cluster primitive matrices (R91): finite, symmetric,
+    // unambiguous quadratic scaling under direction scaling, and SPD overlap.
+    for (int A : {5, 6}) {
+      const Basis b = anis(A);
+      const ClusterSpinMatrices m =
+          buildClusterSpinMatrices(A, b, spin.rangeFm, pc, 2);
+      const int nint = A == 5 ? 4 : 6;
+      const int n = b.shapes;
+      const int N = nint * n;
+      CHECK((int)m.overlap.size() == N * N);
+      CHECK(m.components == nint && m.shapes == n);
+      for (const auto *M :
+           {&m.overlap, &m.kinetic, &m.rho, &m.central, &m.spin}) {
+        double sym = 0.0, scale = 0.0;
+        for (int r = 0; r < N; ++r)
+          for (int c = 0; c < N; ++c) {
+            CHECK(std::isfinite((*M)[(size_t)r * N + c]));
+            sym = std::max(sym, std::fabs((*M)[(size_t)r * N + c] -
+                                          (*M)[(size_t)c * N + r]));
+            scale = std::max(scale, std::fabs((*M)[(size_t)r * N + c]));
+          }
+        CHECK(sym < 1e-12 * std::max(1.0, scale));
+      }
+      // Overlap positive definite on the retained component blocks.
+      const CanonicalResult can =
+          canonicalize(m.overlap, {}, 1e-8, A == 6 ? 1e-8 : 0.0);
+      CHECK(can.map.rank >= 1);
+      Basis scaled = b;
+      for (double &v : scaled.directions)
+        v *= 2.0;
+      const ClusterSpinMatrices m2 =
+          buildClusterSpinMatrices(A, scaled, spin.rangeFm, pc, 2);
+      auto checkScale = [&](const std::vector<double> &a,
+                            const std::vector<double> &b) {
+        double err = 0.0, scale = 0.0;
+        for (size_t z = 0; z < a.size(); ++z) {
+          err = std::max(err, std::fabs(b[z] - 16.0 * a[z]));
+          scale = std::max(scale, std::fabs(16.0 * a[z]));
+        }
+        CHECK(err < 1e-11 * std::max(1.0, scale));
+      };
+      checkScale(m.overlap, m2.overlap);
+      checkScale(m.kinetic, m2.kinetic);
+      checkScale(m.rho, m2.rho);
+      checkScale(m.central, m2.central);
+      checkScale(m.spin, m2.spin);
+    }
     const ForceTerm t3{3, 0.5, -1.5, 1};
     const ForceTerm t4{4, 0.4, 2.5, 1};
     auto quad = [](const std::vector<double> &M, int n,
