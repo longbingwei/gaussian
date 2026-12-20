@@ -1337,8 +1337,7 @@ std::vector<double> buildClusterLinearPairWavePotential(
   if (trans.empty())
     return out;
 
-  const SpatialWeights swWeights = spatialWeights(A);
-  const int nperm = (int)swWeights.weights.size();
+  const int nperm = (int)spatialWeights(A).labels.size();
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const int npair = geo.nPairs();
@@ -1358,7 +1357,6 @@ std::vector<double> buildClusterLinearPairWavePotential(
     const double *ui = &basis.directions[(size_t)i * d];
     for (int j = 0; j < n; ++j) {
       for (int q = 0; q < nperm; ++q) {
-        const double wq = swWeights.weights[(size_t)q];
         const int entry = kb.offsets[(size_t)j] + q;
         const double *Brot = &kb.widths[(size_t)entry * d * d];
         const double *uq = &kb.directions[(size_t)entry * d];
@@ -1425,7 +1423,7 @@ std::vector<double> buildClusterLinearPairWavePotential(
               }
             }
           }
-          const double scale = wq * overall;
+          const double scale = overall;
           for (size_t ti = 0; ti < trans.size(); ++ti) {
             const double val = scale * sumBy[ti].real();
             if (val == 0.0)

@@ -1,3 +1,16 @@
+# 2026-12-21: R90 A=5 linear cluster pair-wave weight fix
+
+- Audit of the R88 generic `buildClusterLinearPairWavePotential` found an
+  extra `spatialWeights(A)` factor multiplying `clusterPairTransitionBlocks`.
+  Those blocks already include the explicit 1/A! cluster permutation/spin
+  overlap (same convention as R77 `buildClusterPairWavePotential` and
+  `buildClusterSpinMatrices`), so the linear table kernel double-counted
+  the permutation weight (extra factor 4*w_q for A=5). Removed the extra
+  weight; existing A=5 P 3P0/pw/scalar tests still pass (nonzero 3P0 E1
+  changed from 0.856 to 45.656 in the test table).
+- Checks: TestCluster passes; clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-21: R89 Final audit after R88
 
 - Documentation sync: corrected the perturbative-placement glossary and
