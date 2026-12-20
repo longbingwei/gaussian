@@ -104,6 +104,9 @@ exp(-r_ij^2/R^2)`:
   (including `eftContactTable` S-wave derivative contacts); A=5 supports
   channel `S` only, A=6 is L=0. Perturbation, SVM, P-channel spin-local,
   S-D/3P0 table channels and OPE remain unsupported on this path.
+  For A=5,6 there is no perturbative W1/W2 driver: the target NLO terms
+  are entered directly into this dense H0 (spin-local central+spin-spin,
+  scalar `--term` projectors, L=0 1S0/3S1 tables/contacts).
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
   units; `--family trial|compact`, `--shapes`, `--seed`).
 - Explicit-sector SVM: `gausscode svm triton|alpha --basis FILE --out

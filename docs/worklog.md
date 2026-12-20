@@ -1,3 +1,32 @@
+# 2026-12-20: R78 A=5,6 direct-H0 NLO semantics and target-set validation (O30 phase 4)
+
+- Target semantics: for A=5,6 the target NLO pieces are direct dense-H0
+  terms (spin-local `V_c+V_sigma sigma.sigma`, scalar 3NF/4NF `--term`
+  projectors, and L=0 1S0/3S1 NN-table blocks/derivative contacts), not
+  a perturbative W1/W2 driver. `docs/forces.md` Set 1/Set 2 cells and
+  notes and `docs/manual.md` now state this explicitly; O30 remains open
+  for P-channel spin-local, S-D/3P0 and L>0 table channels, and an
+  A=5,6 perturbative/SVM driver.
+- Validation: `TestCluster` adds a combined A=5/A=6 target smoke with
+  spin-local central+spin-spin, scalar 3NF and `eftContactTable` S-wave
+  NN blocks in one H0, plus the CLI path (`basis import --kind
+  spin-local` -> `n-alpha --channel S --term 3,0.4,-2 --nn-table ...`)
+  checking the CSV force label and relative energy against the API.
+  `Memory.cpp` now accounts for spin-local many-body terms in the A=4
+  alpha reference estimate; symmetric anisotropic test widths keep the
+  fixture import validation happy (A=6 splitting updated to 4.008387
+  MeV in the docs).
+- Audit: fixed a test-only width symmetry bug in the new cluster basis
+  helper; the earlier LAPACK `dsyevr` workspace-size fix remains covered
+  by repeated runs. No CSV/fixture/legacy reference changes.
+- Gates: default CTest 34/34 (127.6 s), heavy 4/4 (142.3 s), legacy
+  23/23 (28.5 s), `check_examples.py` OK (79.4 s), GCC 15.2.0
+  OpenMP-off build plus TestCluster/TestExplicitMomentum/TestSvm/
+  TestCli/TestExplicitSector/TestPerturbativeLevels/
+  TestOperatorInventory/TestPpiH0 pass (9/9, 135.9 s incl
+  ExportFixtures), clang-format dry-run and `git diff --check` clean;
+  targeted TestCluster passes (5.0 s).
+
 # 2026-12-20: R77 A=5,6 cluster NN tables and many-body terms (O30 phase 3)
 
 - `ClusterSpin.h/.cpp`: added `buildClusterPairWavePotential(A, basis,
@@ -52,7 +81,7 @@
   under MallocScribble after the fix.
 - Tests: `TestCluster` checks A=5/6 central-limit parity with the SU(4)
   local path (including alpha reference), A=5 spin block degeneracy,
-  A=6 (S,T) splitting 7.668299 MeV matching the matrix expectation, and
+  A=6 (S,T) splitting 4.008387 MeV matching the matrix expectation, and
   scalar 4x4/6x6 internal spin blocks. Manual CLI smoke:
   `basis import n-alpha --kind spin-local` -> `n-alpha --channel S`
   wrote finite CSV/record with force=spin-local and memory preflight.

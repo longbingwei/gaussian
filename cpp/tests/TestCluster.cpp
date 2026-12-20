@@ -356,7 +356,7 @@ int main() {
       for (int a = 0; a < b.dim; ++a)
         for (int c = 0; c < b.dim; ++c)
           b.widths[(size_t)a * b.dim + c] =
-              (a == c) ? 1.0 + 0.13 * a : 0.015 * (a - c + 1);
+              (a == c) ? 1.0 + 0.13 * a : 0.015 * (a + c + 1);
       b.directions.assign((size_t)b.dim, 0.0);
       for (int a = 0; a < b.dim; ++a)
         b.directions[(size_t)a] = 0.11 * (a + 1);
@@ -442,7 +442,7 @@ int main() {
       for (int a = 0; a < b.dim; ++a)
         for (int c = 0; c < b.dim; ++c)
           b.widths[(size_t)a * b.dim + c] =
-              (a == c) ? 1.0 + 0.13 * a : 0.015 * (a - c + 1);
+              (a == c) ? 1.0 + 0.13 * a : 0.015 * (a + c + 1);
       b.directions.assign((size_t)b.dim, 0.0);
       for (int a = 0; a < b.dim; ++a)
         b.directions[(size_t)a] = 0.11 * (a + 1);
@@ -539,6 +539,82 @@ int main() {
         *s6.levels[0].relativeEnergyMev, *l6.levels[0].relativeEnergyMev,
         1e-7 * std::max(1.0, std::fabs(*l6.levels[0].relativeEnergyMev)));
     std::printf("  A=5,6 cluster NN table and many-body terms parity OK\n");
+  }
+
+  // 2e. O30 phase 4 target-set smoke: combined spin-local central+spin,
+  //     scalar 3NF and S-wave NN-table/contact potential in one A=5/A=6
+  //     H0, plus the CLI path with --term and --nn-table.
+  {
+    auto anisotropic = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 1;
+      b.widths.assign((size_t)b.dim * b.dim, 0.0);
+      for (int a = 0; a < b.dim; ++a)
+        for (int c = 0; c < b.dim; ++c)
+          b.widths[(size_t)a * b.dim + c] =
+              (a == c) ? 1.0 + 0.13 * a : 0.015 * (a + c + 1);
+      b.directions.assign((size_t)b.dim, 0.0);
+      for (int a = 0; a < b.dim; ++a)
+        b.directions[(size_t)a] = 0.11 * (a + 1);
+      return b;
+    };
+    const Basis a4 = smallBasis(4, 1);
+    const Basis b5 = anisotropic(5);
+    const Basis b6 = anisotropic(6);
+    const RadialGrid cg = glTailGrid(8, 4, 4.0);
+    EftRegulator reg;
+    EftContactCoefficients cc;
+    cc.c2sMevFm5 = 1.0;
+    cc.c2tMevFm5 = -0.5;
+    const NNTable contact = eftContactTable(cg, cc, reg);
+    const std::vector<double> traps = {20.0};
+    Interaction target =
+        makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
+    target.terms = {{3, 0.4, -2.0, 1}};
+    target.nn = std::make_shared<NNTable>(contact);
+    const SolveResult t5 = solveNalpha(traps, target, b5, a4, 1, 1e-8, "S");
+    const SolveResult t6 = solveA6(traps, target, b6, a4, 1, 1e-8);
+    CHECK(t5.levels.size() == 1 && t6.levels.size() == 1);
+    CHECK(std::isfinite(t5.levels[0].energyMev));
+    CHECK(std::isfinite(t6.levels[0].energyMev));
+    CHECK(std::isfinite(*t5.levels[0].relativeEnergyMev));
+    CHECK(std::isfinite(*t6.levels[0].relativeEnergyMev));
+
+    const fs::path tmp =
+        fs::temp_directory_path() /
+        ("gausscode_test_cluster_spin_" + std::to_string((long long)getpid()));
+    fs::create_directories(tmp);
+    const fs::path fx = tmp / "nalpha_spin.txt";
+    const fs::path tab = tmp / "contact.txt";
+    const fs::path csv = tmp / "out.csv";
+    writeFixtureV4(fx, "n-alpha", 5, "S", "", target, b5, a4, traps, 1, 1e-8,
+                   0.0);
+    writeNNTable(tab.string(), contact);
+    const std::string cmd = std::string("\"") + GAUSSCODE_BINARY +
+                            "\" n-alpha --basis \"" + fx.string() +
+                            "\" --channel S --nn-table \"" + tab.string() +
+                            "\" --term 3,0.4,-2.0 --omega0 20 --csv \"" +
+                            csv.string() + "\" > /dev/null 2>&1";
+    CHECK(std::system(cmd.c_str()) == 0);
+    std::ifstream in(csv);
+    std::string headerLine, dataLine;
+    std::getline(in, headerLine);
+    std::getline(in, dataLine);
+    CHECK(!dataLine.empty());
+    const auto fields = splitCsvLine(dataLine);
+    CHECK(fields.size() > 12 && fields[12].rfind("spin-local", 0) == 0 &&
+          fields[12].find("+3b") != std::string::npos);
+    CHECK(fields.size() > 9);
+    if (fields.size() > 9) {
+      const double rel = std::stod(fields[9]);
+      CHECK_CLOSE(
+          rel, *t5.levels[0].relativeEnergyMev,
+          1e-7 * std::max(1.0, std::fabs(*t5.levels[0].relativeEnergyMev)));
+    }
+    fs::remove_all(tmp);
+    std::printf("  A=5,6 combined spin-local+3NF+NN target smoke OK\n");
   }
 
   // 3. Partner resolution.

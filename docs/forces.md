@@ -53,7 +53,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | separable singlet + triplet S-wave 2NF | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | yes (S, dense) | yes (L=0, dense) | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | NLO shift of singlet/triplet strength | yes | yes | no | no | [link](manual.md#inventory-term-kinds) |
-| two-derivative contacts 1S0/3S1/SD | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
+| two-derivative contacts 1S0/3S1/SD | yes | yes | 1S0/3S1 only | 1S0/3S1 only | [link](manual.md#derivative-contacts-and-ope) |
 | static OPE central/tensor | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
 | 4NF as perturbation (W1/W2) | n/a | no (O33) | no (O33) | no (O33) | [link](manual.md#perturbative-runs-and-inventories) |
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
@@ -142,12 +142,17 @@ tables.
 | requirement | A=3 | A=4 | A=5 | A=6 |
 |---|---|---|---|---|
 | LO separable SU(4) 2NF + 3NF | yes | yes | yes | yes |
-| NLO central + spin-spin (1S0 != 3S1) | yes | yes | no | no |
-| NLO two-derivative 2NF | yes | yes | no | no |
+| NLO central + spin-spin (1S0 != 3S1) | yes | yes | yes (S, direct) | yes (L=0, direct) |
+| NLO two-derivative 2NF | yes | yes | yes (S) | yes (L=0) |
 | NLO separable 4NF | n/a | H0 only | H0 only | H0 only |
 | NLO from nn2b tables | yes | yes | 1S0/3S1 S only | 1S0/3S1 S only |
 
-At A=3,4 the NLO spin-spin split is `FittedShift` of `NNSinglet` and
+At A=5,6 the NLO entries are direct dense-H0 terms (not a W1/W2
+perturbative driver): the spin-local `V_c+V_sigma sigma.sigma` force,
+scalar 3NF/4NF `--term` projectors, and L=0 1S0/3S1 NN-table blocks
+(including S-wave derivative contacts) in the S channel / L=0;
+S-D/3P0 contacts, P-channel spin-local and L>0 table channels remain
+open in O30. At A=3,4 the NLO spin-spin split is `FittedShift` of `NNSinglet` and
 `NNTriplet` (ppi-inspired; set the LO strengths equal for SU(4)). The
 two-derivative terms are momentum-space regulated contacts (no
 position-space derivative force). Table-driven sets cannot combine with
@@ -161,12 +166,14 @@ NLO from nn2b tables.
 
 | requirement | A=3 | A=4 | A=5 | A=6 |
 |---|---|---|---|---|
-| LO central + spin-spin 2NF + 3NF | yes | yes | no | no |
-| NLO two-derivative 2NF | yes | yes | no | no |
+| LO central + spin-spin 2NF + 3NF | yes | yes | yes (S, direct) | yes (L=0, direct) |
+| NLO two-derivative 2NF | yes | yes | yes (S) | yes (L=0) |
 | NLO separable 4NF | n/a | H0 only | H0 only | H0 only |
-| NLO from nn2b tables | yes | yes | no | no |
+| NLO from nn2b tables | yes | yes | 1S0/3S1 S only | 1S0/3S1 S only |
 
-At A=3,4 this is the `ppi-inspired` prescription as it stands: LO is
+At A=5,6 the Set 2 entries follow the same direct dense-H0 semantics as
+Set 1 (S channel / L=0; S-wave 1S0/3S1 contacts; remaining L>0/P
+channels open in O30). At A=3,4 this is the `ppi-inspired` prescription as it stands: LO is
 `NNSinglet` + `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact`
 (1S0, 3S1, SD), `OPE` and `FittedShift` terms.
 

@@ -584,11 +584,14 @@ CTest targets:
   S=1 and -9/720 for S=0) to 1e-11. R76 adds A=5/6 spin-local cluster
   checks: central-limit parity with the SU(4) local path (including the
   alpha reference), A=5 component degeneracy, A=6 (S,T)=(1,0)/(0,1)
-  splitting vs `buildClusterSpinMatrices` (7.668299 MeV on the test
+  splitting vs `buildClusterSpinMatrices` (4.008387 MeV on the test
   shape), and the 4x4/6x6 internal spin block scalar structure. R77 adds
   cluster NN-table linearity/additivity/symmetry checks, A=6
   derivative-contact table solve and scalar many-body-term parity with
-  the SU(4) local path including the alpha reference.
+  the SU(4) local path including the alpha reference. R78 adds the
+  combined A=5/A=6 spin-local+3NF+NN contact target smoke and the CLI
+  `basis import --kind spin-local` -> `n-alpha --channel S --term ...
+  --nn-table ...` run.
 - `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
   harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
   covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)
@@ -841,7 +844,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~128 s (fixture export 11 s, replay 5 s, CLI 25 s, basisgen ~0.7 s, production ~1 s, response-svm ~0.7 s, svm ~1.4 s, job 0.6 s, fdv2 0.05 s, explicit-momentum ~21 s, explicit-tensor ~1.6 s, perturbation ~2.6 s, perturbative-levels ~27 s, operator-inventory ~1.2 s, ppi-h0 ~1.5 s, taylor ~0.5 s, cluster ~0.6 s, eft-operators ~6 s, dwave ~0.3 s, momentum ~2 s, producer ~1.6 s, iterative 5.1 s, projector 1.1 s) |
+| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~128 s (fixture export 11 s, replay 5 s, CLI 25 s, basisgen ~0.7 s, production ~1 s, response-svm ~0.7 s, svm ~1.4 s, job 0.6 s, fdv2 0.05 s, explicit-momentum ~21 s, explicit-tensor ~1.6 s, perturbation ~2.6 s, perturbative-levels ~27 s, operator-inventory ~1.2 s, ppi-h0 ~1.5 s, taylor ~0.5 s, cluster ~5 s, eft-operators ~6 s, dwave ~0.3 s, momentum ~2 s, producer ~1.6 s, iterative 5.1 s, projector 1.1 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~3.0 min (export heavy 79 s, replay heavy 39 s, CLI heavy 47 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |
