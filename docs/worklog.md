@@ -1,3 +1,27 @@
+# 2026-12-20: R85 O33 scalar many-body W1/W2 sources and Taylor verification (Phase B)
+
+- `ExplicitSpin`: public `explicitSectorManyBodyOperator` wrapper around
+  the scalar separable subset-projector primitive matrix.
+- `PerturbativeSector`: `SectorOperatorGroup::manyBodyTerms`; Stage A
+  assembles block-0 sources for E1/E2Iter and W2 direct expectations;
+  Stage B assembles dense diagonal L=0/L=2 retained blocks.
+- `OperatorInventory`: accepts perturbative `Model4NF` (order >= 1) and
+  `FittedShift` of `Scalar3NF`/`Model4NF` (base kappa inherited when the
+  shift kappa is zero, otherwise must match); rejects mismatched kappa.
+- `Perturbation`: new `retainedHamiltonianSample` for exact dense
+  `H(x) = H0 + x W1 + x^2 W2` complex samples, sharing the branch
+  selection with `retainedModelSample`.
+- Tests: `TestPpiH0` checks L=0 many-body matrices against an independent
+  `Projector::directElement` reference (A=3/4 ~1e-16), linearity, A=4
+  4NF W1 source `C^T M C z0` and W2 direct split, A=3 3NF FittedShift
+  with inherited kappa, and full-H(x) Taylor/Cauchy-circle plus
+  finite-difference checks on 2- and 3-shape alpha bases. `TestOperatorInventory`
+  covers 4NF W1/W2 driver acceptance and record; `TestPerturbativeLevels`
+  checks Stage B scalar many-body parity with Stage A; `TestCli` runs an
+  alpha SU4 inventory with 4NF in W1.
+- Checks: TestPpiH0, TestOperatorInventory, TestPerturbativeLevels,
+  TestCli pass; clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-20: R84 A=5,6 3NF+4NF H0 parity tests (Phase A)
 
 - `TestCluster`: the scalar many-body parity check now includes both a

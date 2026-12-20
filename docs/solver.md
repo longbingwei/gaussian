@@ -612,6 +612,11 @@ and applies it to the retained model Hamiltonian ([eq:taylor-projection]):
   solves with `LAPACKE_zgeev`, picks the branch with the largest
   `|<0|psi>|` and normalizes `<0|psi(x)> = 1`; `energy` is the eigenvalue
   and `psi` the intermediate-normalized eigenvector.
+- `retainedHamiltonianSample(h0, dim, w1, w2, reference, complex x)` (R85):
+  exact full retained matrix sample `H(x) = H0 + x W1 + x^2 W2` for any
+  dense symmetric retained `W1`/`W2`, sharing the same `zgeev` branch
+  selection and intermediate normalization. It verifies many-body W1/W2
+  sources where the rank-one model only sees `W1|<0>|` and `<0|W2|0>`.
 - `TestTaylor` (27th default test, ~1 s): engine on `exp(a x)` and
   `1/(1-x)` (coefficients to 1e-10, pole radius scan picks r=0.4,
   single-rung unsettled, roundoff-floor settling, validation and
@@ -784,11 +789,12 @@ ordering data model (O33):
   those or of the separable NN terms) into one `SectorOperatorGroup` on
   the term's unit table scaled by its strength (OPE "central" -> 1S0/3S1
   pair terms, OPE "tensor" -> sd/ds/d3d1 tensor terms, contact
-  "1S0"/"3S1" -> pair term, "SD" -> sd/ds tensor terms). Rejected with
-  `std::invalid_argument`: perturbative model 4NF and many-body
-  FittedShift targets (need a many-body source, O33), 3P0 contacts (need
-  L=1), H0 many-body terms missing from `spec.force.terms`, and terms
-  without an attached table.
+  "1S0"/"3S1" -> pair term, "SD" -> sd/ds tensor terms). R85 routes
+  non-H0 `Model4NF` and `FittedShift` of `Scalar3NF`/`Model4NF` into
+  `SectorOperatorGroup::manyBodyTerms` (body rank 4 or 3, base kappa and
+  term strength). Rejected with `std::invalid_argument`: 3P0 contacts
+  (need L=1), H0 many-body terms missing from `spec.force.terms`, and
+  table-coupled terms without an attached table.
 - Gates in `TestOperatorInventory` (29th default test, ~1.2 s):
   conversions including the numerical separable-table/contact anchor; the
   SU(4)-study inventory reproduces the R39/R40 triton and alpha regression
@@ -796,8 +802,9 @@ ordering data model (O33):
   equal the direct two-group spec to 1e-8 and the pins); validation
   rejections (missing/duplicate/misplaced NNCommon, double counting,
   order/channel/provenance, force mismatch); 3NF/4NF H0 record and
-  many-body-term mismatch rejection, 4NF placement H0/W1/W2 and record;
-  FittedShift rules and a W2 shift mapping; 3P0 and missing-table
+  many-body-term mismatch rejection, 4NF placement H0/W1/W2 and record
+  (W1/W2 drivers accepted, zero matrix on A=3); FittedShift rules and a
+  W2 shift mapping; 3P0 and missing-table
   rejections; explicit W2 placement (e2Direct = the term's E1 expectation,
   e2Iter = base minus its quadratic-form share); PPI-inspired
   ordering/record (equal singlet/triplet strengths valid) and inventory
@@ -845,7 +852,18 @@ ordering data model (O33):
   Model4NF H0 entries are matched against `spec.force.terms` by body rank
   3/4, kappa, strength and order+1; FittedShift of NNSinglet/NNTriplet
   becomes a W1/W2 pair group on the shift's attached unit separable table;
-  perturbative model 4NF, many-body shifts and 3P0 remain rejected).
+  perturbative Model4NF and 3NF/4NF shifts become many-body groups (R85);
+  3P0 remains rejected).
+- O33 many-body sources (R85): `ExplicitSpin::explicitSectorManyBodyOperator`
+  exposes the scalar subset-projector primitive matrix; `SectorOperatorGroup`
+  carries `manyBodyTerms`; `buildPerturbativeSystem` adds their block-0
+  source for E1/E2Iter and W2 direct expectation in Stage A and diagonal
+  L=0/L=2 retained blocks in Stage B (scalar operators preserve L and
+  spin). `TestPpiH0` validates the primitive matrix against a
+  `Projector::directElement` reference (1e-16), checks the embedded source
+  against `C^T M C z`, W2 direct expectations, the 3NF FittedShift delta
+  coupling, and direct full-`H(x)=H0+xW1+x^2 W2` Taylor/Cauchy-circle and
+  finite-difference results on 2- and 3-shape alpha bases.
 - `TestPpiH0` (30th default test, ~1.8 s): momentum-table L=0/L=2 kernels
   against the analytic separable matrices for independent singlet/triplet
   strengths and ranges (L0 8e-16, L2 7e-10 on glTailGrid(64,32,8); A=4 L2
@@ -859,7 +877,9 @@ ordering data model (O33):
   (+0.019945), r_pp 1.93765 (+0.025285), r_ch 2.06483 (+0.023727) fm;
   alpha: E0 -12.178106, E1 10.873217, E2 -3.353718 MeV, r_m 1.96591
   (+0.027699), r_ch 2.11881 (+0.025701) fm; record and rejections (missing
-  many-body force terms, nonzero basis force, perturbative 4NF).
+  many-body force terms, nonzero basis force; R85 adds perturbative 4NF
+  W1/W2 and 3NF shifts, the independent L0 subset-element reference,
+  embedded source/W2 checks and direct Taylor/finite differences).
 - Tensor width convention (R42): `PerturbativeSector`, `TestTaylor` and
   `TestPerturbation` now build the tensor transition kernels with the
   physical bases B/R^2 (previously the dimensionless X/R bases, which gave
@@ -1611,8 +1631,8 @@ ordering data model (O33):
   table-driven mode also accepts `--pt-report PATH` (job key `pt_report`)
   and strict coverage `--nn-require-coverage` (job key
   `nn_require_coverage`); ignored non-zero blocks warn otherwise.
-  `sectorSpecFromInventory` errors (perturbative model 4NF, 3P0,
-  table-less terms, many-body mismatches) remain fatal. Reduced-solver
+  `sectorSpecFromInventory` errors (3P0 contacts, table-less terms,
+  H0 many-body mismatches) remain fatal. Reduced-solver
   flags/job keys: `--pt-solver dense|cg` (`pt_solver`), `--pt-cg-tol T`
   (`pt_cg_tol`), and `--pt-cg-max-iterations N` (`pt_cg_max_iterations`);
   the driver overlap tolerance is also the perturbation
@@ -1805,7 +1825,7 @@ legacy fixtures remain the reference-row control.
 | Pair spin rank-2 tensors / all-M spin-isospin spaces (P5-3a) | `Sector.*`, `ExplicitSpin.*` | `TestSpinTensor` |
 | L=0<->L=2 spin rank-2 tensor transitions (P5-3b) | `ExplicitTensor.*`, `ExplicitSpin.*` | `TestExplicitTensor` |
 | Perturbation theory engine (P6a/P6b) | `Perturbation.*`, `Blocks.*`, `ExplicitSpin.*` | `TestPerturbation`, `TestBlocks` |
-| Numerical Taylor expansion gates (R38) | `Taylor.*`, `Perturbation.*` (`retainedModelSample`) | `TestTaylor` |
+| Numerical Taylor expansion gates (R38/R85) | `Taylor.*`, `Perturbation.*` (`retainedModelSample`, `retainedHamiltonianSample`) | `TestTaylor`, `TestPpiH0` |
 | Explicit-sector perturbation driver / first-order radii (P6c-1) | `PerturbativeSector.*`, `Perturbation.*` (`firstOrderObservable`), `ExplicitSpin.*`, `ExplicitMomentum.*`, `ExplicitTensor.*` | `TestPerturbativeLevels` |
 | Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
 | Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/Gausscode.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
@@ -2077,8 +2097,9 @@ reduction are described in `kernels.md`.
     separable singlet/triplet pair path, L=2 diagonal LO blocks and scalar
     many-body H0 sources, so the driver accepts both SU(4)-study and
     PPI-inspired inventories (matching H0 many-body terms against
-    `spec.force.terms`); perturbative model 4NF, many-body shifts and 3P0
-    contacts remain rejected (O33).
+    `spec.force.terms`); R85 adds perturbative Model4NF and 3NF/4NF
+    FittedShift sources through `SectorOperatorGroup::manyBodyTerms`;
+    3P0 contacts remain rejected (O33).
 17. P6c-2b: the PPI-inspired H0 uses analytic separable singlet/triplet
     Gaussian projectors (`SeparablePairForce`, L=0 and L=2,
     [eq:quadratic-pair-element]) and scalar separable 2..4-body projectors
@@ -2109,7 +2130,8 @@ reduction are described in `kernels.md`.
     `inventory_tables`/`inventory_tables_sha256`, `prescription`,
     `iterated`, `w1`, `w2`, `4nf`, `iteration`, the compact canonical
     `ordering=` string and reduced-solver settings so iterated terms
-    (including an iterated 4NF) and table contents are identified. Model 4NF in W1/W2, 3P0 contacts and many-body shifts
+    (including an iterated 4NF) and table contents are identified. R85
+    accepts Model4NF in W1/W2 and many-body FittedShifts; 3P0 contacts
     remain rejected (O33).
 19. P8a-1/P8a-2: native basis streams are deterministic splitmix64/Halton
     (not NumPy/SciPy bit copies); prescribed compact seeds are always

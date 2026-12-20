@@ -1273,6 +1273,43 @@ int main() {
         threw = true;
       }
       CHECK(threw);
+
+      // O33 Stage B scalar many-body W1/W2: with zero LO tensor the Stage A
+      // and Stage B levels agree (scalar operators preserve L and spin).
+      {
+        PerturbativeSectorSpec sa = makeSpec(4, alp0, alp2, 0, 0, zeroSet);
+        SectorOperatorGroup g3;
+        g3.name = "3nf-shift";
+        g3.operatorId = "test|3nf-shift";
+        g3.manyBodyTerms = {{3, 2.0, -0.5, 1}};
+        SectorOperatorGroup g4;
+        g4.name = "4nf-w2";
+        g4.operatorId = "test|4nf-w2";
+        g4.manyBodyTerms = {{4, 1.2, 2.0, 1}};
+        sa.w1.push_back(g3);
+        sa.w2.push_back(g4);
+        PerturbativeSectorSpec sb = sa;
+        sb.iterateTensor = true;
+        const PerturbativeLevel lvA =
+            solvePerturbativeSystem(buildPerturbativeSystem(sa));
+        const PerturbativeSystem sysB = buildPerturbativeSystem(sb);
+        const PerturbativeLevel lvB = solvePerturbativeSystem(sysB);
+        CHECK(sysB.w2Direct.has_value() && std::fabs(*sysB.w2Direct) > 1e-6);
+        CHECK_CLOSE(lvB.e0, lvA.e0, 1e-9 * std::max(1.0, std::fabs(lvA.e0)));
+        CHECK_CLOSE(lvB.e1, lvA.e1, 1e-9 * std::max(1.0, std::fabs(lvA.e1)));
+        CHECK_CLOSE(lvB.e2, lvA.e2, 1e-8 * std::max(1.0, std::fabs(lvA.e2)));
+        bool foundW1 = false, foundW2 = false;
+        for (const std::string &n : lvB.sourceNames)
+          if (n == "3nf-shift")
+            foundW1 = true;
+        for (const std::string &n : lvB.w2SourceNames)
+          if (n == "4nf-w2")
+            foundW2 = true;
+        CHECK(foundW1 && foundW2);
+        std::printf("  Stage B many-body A=4: E2 %.9f (Stage A %.9f), W2 "
+                    "direct %.9f\n",
+                    lvB.e2, lvA.e2, *sysB.w2Direct);
+      }
     }
 
     // T5b: triton coupled reference ground state with nonzero LO tensor

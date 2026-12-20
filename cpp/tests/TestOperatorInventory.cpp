@@ -522,13 +522,38 @@ int main() {
       CHECK(record.find("4nf=W1") != std::string::npos);
       CHECK(record.find("w1=4nf(NLO),c2s(NLO),") != std::string::npos);
       CHECK(record.find("iteration=W1-only") != std::string::npos);
-      expectInvalid([&] { (void)sectorSpecFromInventory(with4, triSpec); },
-                    "many-body");
+      {
+        const PerturbativeSectorSpec w1Spec =
+            sectorSpecFromInventory(with4, triSpec);
+        CHECK(w1Spec.w1.size() == 6);
+        CHECK(w1Spec.w1.back().name == "4nf");
+        CHECK(w1Spec.w1.back().manyBodyTerms.size() == 1);
+        CHECK(w1Spec.w1.back().manyBodyTerms[0].bodyRank == 4);
+        const PerturbativeLevel lvW1 = perturbSector(w1Spec);
+        CHECK(lvW1.sourceNames.size() == 6);
+        // A=3 has no 4-body matrix element, so the W1 source is zero.
+        const PerturbativeLevel lvBase =
+            perturbSector(sectorSpecFromInventory(inv, triSpec));
+        CHECK_CLOSE(lvW1.e1, lvBase.e1,
+                    1e-12 * std::max(1.0, std::fabs(lvBase.e1)));
+        CHECK_CLOSE(lvW1.e2, lvBase.e2,
+                    1e-12 * std::max(1.0, std::fabs(lvBase.e2)));
+      }
       setFourBodyPlacement(with4, InventoryPlacement::W2);
       validateInventory(with4);
       record = orderingRecord(with4);
       CHECK(record.find("4nf=W2") != std::string::npos);
       CHECK(record.find("iteration=W1+W2") != std::string::npos);
+      {
+        const PerturbativeSectorSpec w2Spec =
+            sectorSpecFromInventory(with4, triSpec);
+        CHECK(w2Spec.w1.size() == 5 && w2Spec.w2.size() == 1);
+        CHECK(w2Spec.w2[0].name == "4nf");
+        const PerturbativeLevel lvW2 = perturbSector(w2Spec);
+        CHECK(lvW2.hasW2 && lvW2.w2SourceNames.size() == 1);
+        CHECK(lvW2.w2SourceNames[0] == "4nf");
+        CHECK_CLOSE(lvW2.e2Direct, 0.0, 1e-12);
+      }
       // Second 4NF is double counting.
       OperatorInventory two4 = with4;
       InventoryTerm extra =

@@ -104,7 +104,9 @@ CTest targets:
   `e2 = e2_direct + e2_iter` and `w2=c2s(NLO)` in the record;
   PPI-inspired inventory (separable H0 -17/-9 MeV, 3NF -5 MeV, iterated
   4NF, W1 OPE + contacts + singlet shift, fixture spin-local strength
-  ignored) reproduces the R42 triton pins and record; error exits cover
+  ignored) reproduces the R42 triton pins and record; R85 adds an alpha
+  SU4-study inventory with Model4NF in W1 (record `4nf=W1`, E1 changes,
+  `e2_direct=0`); error exits cover
   non-L=0/missing sectors, wrong system, levels > 1, `--nn-table` with
   `--inventory` and malformed inventory text. R58 adds the table-driven
   pionlessG_600 CLI run (41 columns, record and `--pt-report` content,
@@ -341,7 +343,9 @@ CTest targets:
   Stage B pair-wave E0/E1/E2Iter/E2 equal Stage A in the zero-tensor
   limit for both NLO and LO generic pair-wave groups; R72 checks the
   Stage B W2 `scalar:0` diagonal expectation on an L=2-admixed reference
-  (nonzero) versus a pure L=0 reference (zero).
+  (nonzero) versus a pure L=0 reference (zero). R85 adds Stage B
+  scalar many-body W1 3NF shift + W2 4NF parity with Stage A on the
+  zero-tensor alpha set (E2 equal, W2 direct named and nonzero).
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
@@ -356,8 +360,9 @@ CTest targets:
   equal to the direct two-group spec); validation rejections (missing/
   duplicate/misplaced NNCommon, double counting, order/channel/provenance,
   force mismatch); 3NF/4NF H0 record and many-body-term mismatch
-  rejection, 4NF placement H0/W1/W2; FittedShift rules and W2 shift
-  mapping; 3P0 and missing-table rejections; explicit W2 placement
+  rejection, 4NF placement H0/W1/W2 with W1/W2 driver acceptance
+  (zero matrix on A=3; R85); FittedShift rules and W2 shift mapping;
+  3P0 and missing-table rejections; explicit W2 placement
   (e2Direct = E1 of that term, e2Iter loses its quadratic-form share);
   PPI-inspired ordering/record (independent singlet/triplet, 3NF, shifts,
   4NF at W1; equal strengths valid) and table manifest/hash changes.
@@ -522,8 +527,15 @@ CTest targets:
   -1.606509 MeV, r_m 1.86052 (+0.019945), r_pp 1.93765 (+0.025285), r_ch
   2.06483 (+0.023727) fm; alpha E0 -12.178106, E1 10.873217, E2 -3.353718
   MeV, r_m 1.96591 (+0.027699), r_ch 2.11881 (+0.025701) fm; rejections
-  for missing many-body force terms, nonzero basis force strength and
-  perturbative model 4NF.
+  for missing many-body force terms and nonzero basis force strength.
+  R85 adds O33 many-body W1/W2 coverage: `explicitSectorManyBodyOperator`
+  L=0 matrices vs an independent `Projector::directElement` reference
+  (A=3 8e-17, A=4 1e-16), linearity, A=4 Model4NF W1 source against
+  `C^T M C z0`, W2 direct expectation/name split, A=3 `Scalar3NF`
+  `FittedShift` delta coupling with inherited base kappa, and direct
+  full-`H(x)=H0+xW1+x^2W2` Taylor/Cauchy-circle plus finite differences
+  on 2- and 3-shape alpha bases (E1/E2 match the driver and the driver
+  E2 = E2Direct + E2Iter).
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights

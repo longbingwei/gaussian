@@ -1288,6 +1288,52 @@ double lowestPerturbedEnergy(const std::vector<double> &h0, int dim,
   return values[0];
 }
 
+namespace {
+
+RetainedSample retainedComplexBranch(std::vector<std::complex<double>> a,
+                                     int dim,
+                                     const std::vector<double> &reference,
+                                     const char *where) {
+  std::vector<std::complex<double>> w((size_t)dim);
+  std::vector<std::complex<double>> vr((size_t)dim * dim);
+  std::vector<std::complex<double>> vl(1);
+  if (LAPACKE_zgeev(LAPACK_COL_MAJOR, 'N', 'V', dim,
+                    reinterpret_cast<lapack_complex_double *>(a.data()), dim,
+                    reinterpret_cast<lapack_complex_double *>(w.data()),
+                    reinterpret_cast<lapack_complex_double *>(vl.data()), 1,
+                    reinterpret_cast<lapack_complex_double *>(vr.data()),
+                    dim) != 0)
+    throw std::runtime_error(std::string(where) + ": LAPACKE_zgeev failed");
+
+  // Analytic branch: the reference component equals 1 at x = 0 and stays
+  // the largest in magnitude near it.
+  int best = 0;
+  double bestWeight = -1.0;
+  for (int k = 0; k < dim; ++k) {
+    std::complex<double> refComp(0.0, 0.0);
+    for (int i = 0; i < dim; ++i)
+      refComp += reference[(size_t)i] * vr[(size_t)k * dim + i];
+    const double weight = std::abs(refComp);
+    if (weight > bestWeight) {
+      bestWeight = weight;
+      best = k;
+    }
+  }
+  if (!(bestWeight > 1e-8))
+    throw std::runtime_error(std::string(where) + ": eigenvalue branch lost");
+  std::complex<double> refComp(0.0, 0.0);
+  for (int i = 0; i < dim; ++i)
+    refComp += reference[(size_t)i] * vr[(size_t)best * dim + i];
+  RetainedSample out;
+  out.energy = w[(size_t)best];
+  out.psi.resize((size_t)dim);
+  for (int i = 0; i < dim; ++i)
+    out.psi[(size_t)i] = vr[(size_t)best * dim + i] / refComp;
+  return out;
+}
+
+} // namespace
+
 RetainedSample
 retainedModelSample(const std::vector<double> &h0, int dim,
                     const std::vector<double> &reference,
@@ -1350,42 +1396,60 @@ retainedModelSample(const std::vector<double> &h0, int dim,
           x * x * (e2d * reference[(size_t)r] * reference[(size_t)c]);
       a[(size_t)c * dim + r] = hx;
     }
-  std::vector<std::complex<double>> w((size_t)dim);
-  std::vector<std::complex<double>> vr((size_t)dim * dim);
-  std::vector<std::complex<double>> vl(1);
-  if (LAPACKE_zgeev(LAPACK_COL_MAJOR, 'N', 'V', dim,
-                    reinterpret_cast<lapack_complex_double *>(a.data()), dim,
-                    reinterpret_cast<lapack_complex_double *>(w.data()),
-                    reinterpret_cast<lapack_complex_double *>(vl.data()), 1,
-                    reinterpret_cast<lapack_complex_double *>(vr.data()),
-                    dim) != 0)
-    throw std::runtime_error("LAPACKE_zgeev failed in retainedModelSample");
+  return retainedComplexBranch(std::move(a), dim, reference,
+                               "retainedModelSample");
+}
 
-  // Analytic branch: the reference component equals 1 at x = 0 and stays
-  // the largest in magnitude near it.
-  int best = 0;
-  double bestWeight = -1.0;
-  for (int k = 0; k < dim; ++k) {
-    std::complex<double> refComp(0.0, 0.0);
-    for (int i = 0; i < dim; ++i)
-      refComp += reference[(size_t)i] * vr[(size_t)k * dim + i];
-    const double weight = std::abs(refComp);
-    if (weight > bestWeight) {
-      bestWeight = weight;
-      best = k;
+RetainedSample retainedHamiltonianSample(const std::vector<double> &h0, int dim,
+                                         const std::vector<double> &w1,
+                                         const std::vector<double> &w2,
+                                         const std::vector<double> &reference,
+                                         std::complex<double> x,
+                                         const PerturbationOptions &options) {
+  if (dim < 1 || h0.size() != (size_t)dim * dim ||
+      w1.size() != (size_t)dim * dim || w2.size() != (size_t)dim * dim)
+    throw std::invalid_argument(
+        "retainedHamiltonianSample: H0/W1/W2 size does not match the "
+        "retained space");
+  if ((int)reference.size() != dim)
+    throw std::invalid_argument(
+        "retainedHamiltonianSample: reference size does not match the "
+        "retained space");
+  validateOptions(options);
+  requireFinite(h0, "H0");
+  requireFinite(w1, "W1");
+  requireFinite(w2, "W2");
+  requireFinite(reference, "reference");
+  requireSymmetric(h0, dim, "H0");
+  requireSymmetric(w1, dim, "W1");
+  requireSymmetric(w2, dim, "W2");
+  if (!std::isfinite(x.real()) || !std::isfinite(x.imag()))
+    throw std::invalid_argument("retainedHamiltonianSample: non-finite x");
+  if (std::fabs(dot(reference, reference) - 1.0) > 1e-8)
+    throw std::invalid_argument(
+        "retainedHamiltonianSample: reference is not normalized");
+  const std::vector<double> h0Ref = matVec(h0, dim, reference);
+  const double e0 = dot(reference, h0Ref);
+  std::vector<double> residual((size_t)dim, 0.0);
+  for (int i = 0; i < dim; ++i)
+    residual[(size_t)i] = h0Ref[(size_t)i] - e0 * reference[(size_t)i];
+  const double refResidual = norm(residual);
+  if (options.requireStationary &&
+      refResidual > options.stationarityTolerance * std::max(1.0, norm(h0Ref)))
+    throw std::runtime_error(
+        "retainedHamiltonianSample: reference is not an eigenstate of H0 in "
+        "the retained space (residual " +
+        std::to_string(refResidual) + " MeV)");
+
+  std::vector<std::complex<double>> a((size_t)dim * dim);
+  for (int r = 0; r < dim; ++r)
+    for (int c = 0; c < dim; ++c) {
+      const size_t idx = (size_t)r * dim + c;
+      a[(size_t)c * dim + r] =
+          (double)h0[idx] + x * (double)w1[idx] + x * x * (double)w2[idx];
     }
-  }
-  if (!(bestWeight > 1e-8))
-    throw std::runtime_error("retainedModelSample: eigenvalue branch lost");
-  std::complex<double> refComp(0.0, 0.0);
-  for (int i = 0; i < dim; ++i)
-    refComp += reference[(size_t)i] * vr[(size_t)best * dim + i];
-  RetainedSample out;
-  out.energy = w[(size_t)best];
-  out.psi.resize((size_t)dim);
-  for (int i = 0; i < dim; ++i)
-    out.psi[(size_t)i] = vr[(size_t)best * dim + i] / refComp;
-  return out;
+  return retainedComplexBranch(std::move(a), dim, reference,
+                               "retainedHamiltonianSample");
 }
 
 } // namespace gausscode

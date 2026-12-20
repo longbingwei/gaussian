@@ -684,6 +684,38 @@ int main() {
       }
     }
 
+    // O33: Model4NF placed in W1 through the CLI alpha inventory.
+    {
+      const fs::path alphaFixture = dir / "alpha_su4.txt";
+      const fs::path inv = dir / "su4_4nf_w1.inv";
+      writeFile(inv, su4Inv +
+                         "term label=4nf kind=Model4NF order=1 strength=2.0 "
+                         "kappa_fm2=1.2 placement=W1 regulator=none "
+                         "source=model\n");
+      const fs::path csv = dir / "alpha_4nf_w1.csv";
+      const fs::path rec = dir / "alpha_4nf_w1.record";
+      const int rc = runCli("alpha --basis \"" + alphaFixture.string() +
+                                "\" --inventory \"" + inv.string() +
+                                "\" --record \"" + rec.string() + "\"",
+                            csv);
+      CHECK(rc == 0);
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2 && rows[1].size() == 41);
+      if (rows.size() == 2 && rows[1].size() == 41) {
+        const auto &r = rows[1];
+        CHECK(r[0] == "alpha");
+        CHECK(r[22] == "su4-study");
+        CHECK(r[23] == "W1");
+        CHECK(r[24] == "W1-only");
+        CHECK_CLOSE(std::stod(r[10]), 0.0, 1e-10);
+        CHECK(std::fabs(std::stod(r[9]) - 7.177907) > 1e-4);
+      }
+      const std::string rline = readFirstLine(rec);
+      CHECK(rline.find(" 4nf=W1 ") != std::string::npos);
+      CHECK(rline.find(" w1=4nf(NLO),") != std::string::npos);
+      CHECK(rline.find(" status=ok") != std::string::npos);
+    }
+
     // P8b-2: response-state SVM through the perturbative CLI/CSV/record.
     {
       const fs::path csv = dir / "su4_svm.csv";

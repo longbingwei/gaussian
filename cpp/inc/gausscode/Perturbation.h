@@ -398,6 +398,20 @@ retainedModelSample(const std::vector<double> &h0, int dim,
                     std::optional<double> directW2, std::complex<double> x,
                     const PerturbationOptions &options = PerturbationOptions{});
 
+// Direct complex-lambda sample of a full retained Hamiltonian
+//   H(x) = H0 + x W1 + x^2 W2
+// with dense symmetric retained matrices W1 and W2 (row-major dim x dim,
+// e.g. assembled many-body 3NF/4NF operators). It uses the same branch
+// selection and intermediate normalization as retainedModelSample and is
+// the exact-operator counterpart used by O33 Taylor/Cauchy-circle and
+// finite-difference verification (the model sample only keeps W1|<0>| and
+// <0|W2|0>).
+RetainedSample retainedHamiltonianSample(
+    const std::vector<double> &h0, int dim, const std::vector<double> &w1,
+    const std::vector<double> &w2, const std::vector<double> &reference,
+    std::complex<double> x,
+    const PerturbationOptions &options = PerturbationOptions{});
+
 } // namespace gausscode
 
 #endif

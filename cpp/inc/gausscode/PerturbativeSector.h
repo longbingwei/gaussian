@@ -37,6 +37,11 @@ struct SectorOperatorGroup {
   // through the quadratic-quadratic kernel (O43), as diagonal L=2(J')
   // block matrices for every coupled J' transform.
   std::vector<ExplicitTensorTerm> pairWaveTerms;
+  // O33: scalar separable many-body projector terms (3NF/4NF, kappa in
+  // fm^-2, strength in MeV) routed through W1/W2. They act diagonally on
+  // the L=0 reference and each L=2 channel; the reference source drives E1
+  // and E2Iter, and W2 contributes its direct <0|W2|0> expectation.
+  std::vector<ForceTerm> manyBodyTerms;
 };
 
 struct PerturbativeSectorSpec {

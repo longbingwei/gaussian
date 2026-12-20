@@ -90,6 +90,16 @@ std::vector<double> explicitSectorHamiltonian(
     const SeparablePairForce *separable, int twoS, int twoT, double h0Mev,
     const PhysConst &pc, int orbitalL);
 
+// Scalar separable many-body projector sum (body rank 2..4, kappa in fm^-2,
+// strength in MeV) in the explicit (S,T) primitive basis, orbitalL 0, 1 or
+// 2 (the same convention and layout as explicitSectorHamiltonian). The
+// Gaussian basis widths are in X/R units and rangeScaleFm is the force
+// range R (kappa_dimensionless = kappa * R^2). O33 uses this to assemble
+// perturbative 3NF/4NF sources and dense W1/W2 operators.
+std::vector<double> explicitSectorManyBodyOperator(
+    int particles, const Basis &basis, const std::vector<ForceTerm> &terms,
+    double rangeScaleFm, int twoS, int twoT, int orbitalL = 0);
+
 // Retained states of one explicit (S,T) sector for the perturbation engine
 // (P6a): the canonical map C of the overlap, the retained H0 in MeV
 // (row-major rank x rank) and its eigenpairs ascending (vectors[k] is the

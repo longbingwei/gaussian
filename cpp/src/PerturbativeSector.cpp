@@ -64,6 +64,17 @@ void validateTensorTerms(const std::vector<ExplicitTensorTerm> &terms,
   }
 }
 
+void validateManyBodyTerms(const std::vector<ForceTerm> &terms,
+                           const char *what) {
+  for (const ForceTerm &term : terms) {
+    validateForceTerm(term);
+    if (term.bodyRank < 3)
+      throw std::invalid_argument(std::string(what) +
+                                  ": many-body perturbation terms require "
+                                  "body rank 3 or 4");
+  }
+}
+
 // Spin rank-2 selection: |twoS - 4| <= twoSp <= twoS + 4 with twoSp in
 // {A mod 2, ..., A}.
 std::vector<int> allowedRank2Spins(int particles, int twoS) {
@@ -764,6 +775,7 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
       validatePairTerms(group.pairTerms, what);
       validateTensorTerms(group.tensorTerms, what);
       validateTensorTerms(group.pairWaveTerms, what);
+      validateManyBodyTerms(group.manyBodyTerms, what);
     }
   };
   validateGroups(data.w1Groups, "buildPerturbativeSystem W1");
@@ -1050,6 +1062,19 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
           }
       }
     }
+    if (!group.manyBodyTerms.empty()) {
+      const std::vector<double> prim0 =
+          explicitSectorManyBodyOperator(A, spec.basis0, group.manyBodyTerms,
+                                         out.rangeFm, out.twoS, out.twoT, 0);
+      const std::vector<double> loc0 = retainedCongruence(data.map0, prim0);
+      addBlockMatrix(dense, dim, 0, rank0, loc0);
+      const std::vector<double> prim2 =
+          explicitSectorManyBodyOperator(A, spec.basis2, group.manyBodyTerms,
+                                         out.rangeFm, data.twoSp, out.twoT, 2);
+      const std::vector<double> loc2 = retainedCongruence(data.map2, prim2);
+      for (int b = 1; b < out.space.blockCount; ++b)
+        addBlockMatrix(dense, dim, out.space.offsets[(size_t)b], rank2, loc2);
+    }
     return dense;
   };
 
@@ -1060,7 +1085,8 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
         const bool hasPair = !group.pairTerms.empty();
         const bool hasTensor = !group.tensorTerms.empty();
         const bool hasPairWave = !group.pairWaveTerms.empty();
-        if (!hasPair && !hasTensor && !hasPairWave)
+        const bool hasManyBody = !group.manyBodyTerms.empty();
+        if (!hasPair && !hasTensor && !hasPairWave && !hasManyBody)
           continue;
         if ((pass == 0 && !hasPair) || (pass == 1 && hasPair))
           continue;
@@ -1233,6 +1259,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       validatePairTerms(group.pairTerms, what);
       validateTensorTerms(group.tensorTerms, what);
       validateTensorTerms(group.pairWaveTerms, what);
+      validateManyBodyTerms(group.manyBodyTerms, what);
     }
   };
   validateGroups(w1Groups, "buildPerturbativeSystem W1");
@@ -1352,10 +1379,42 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       }
     }
   };
+  auto addManyBodyTerms = [&](const std::vector<SectorOperatorGroup> &groups,
+                              std::vector<SourceTerm> &terms) {
+    for (const SectorOperatorGroup &group : groups) {
+      if (group.manyBodyTerms.empty())
+        continue;
+      // The scalar projector preserves L and spin, so W1/W2 acting on the
+      // pure-L=0 reference has support only on the reference block.
+      const std::vector<double> M = explicitSectorManyBodyOperator(
+          A, spec.basis0, group.manyBodyTerms, spec.force.rangeFm, spec.twoS,
+          spec.twoT, 0);
+      if ((int)M.size() != rowsL0 * rowsL0)
+        throw std::logic_error(
+            "buildPerturbativeSystem: many-body source matrix size mismatch");
+      PrimitiveApply apply = [M, rowsL0](const std::vector<double> &c) {
+        if ((int)c.size() != rowsL0)
+          throw std::invalid_argument(
+              "many-body source: ket coefficient size mismatch");
+        std::vector<double> out((size_t)rowsL0, 0.0);
+        for (int r = 0; r < rowsL0; ++r) {
+          double sum = 0.0;
+          for (int col = 0; col < rowsL0; ++col)
+            sum += M[(size_t)r * rowsL0 + col] * c[(size_t)col];
+          out[(size_t)r] = sum;
+        }
+        return out;
+      };
+      terms.push_back(
+          {group.name, 0, 0, apply, group.operatorId, hBasis0, hBasis0});
+    }
+  };
   addPairTerms(w1Groups, w1Terms);
   addPairTerms(w2Groups, w2Terms);
   addTensorTerms(w1Groups, w1Terms);
   addPairWaveTerms(w1Groups, w1Terms);
+  addManyBodyTerms(w1Groups, w1Terms);
+  addManyBodyTerms(w2Groups, w2Terms);
 
   out.space = directSumRetained(blocks);
   const int dim = out.space.dim;

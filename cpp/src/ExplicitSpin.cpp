@@ -659,15 +659,18 @@ std::vector<double> explicitSectorSeparablePairMatrix(
   return out;
 }
 
-std::vector<double> explicitSectorManyBodyMatrix(int particles,
-                                                 const Basis &basis,
-                                                 const Interaction &force,
-                                                 int twoS, int twoT,
-                                                 int orbitalL) {
+std::vector<double> explicitSectorManyBodyMatrix(
+    int particles, const Basis &basis, const std::vector<ForceTerm> &terms,
+    double rangeScaleFm, int twoS, int twoT, int orbitalL) {
+  if (!(rangeScaleFm > 0.0) || !std::isfinite(rangeScaleFm))
+    throw std::invalid_argument(
+        "explicitSectorManyBodyOperator: range scale must be positive");
+  for (const ForceTerm &term : terms)
+    validateForceTerm(term);
   const SeparableSetup st =
       prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL);
   const int A = st.A, d = st.d, n = st.n, dim = st.dim;
-  const double r2 = force.rangeFm * force.rangeFm;
+  const double r2 = rangeScaleFm * rangeScaleFm;
   const CartesianWeight w20 = solidHarmonicWeight(0);
   double w2 = 0.0;
   for (int z = 0; z < 9; ++z)
@@ -692,7 +695,7 @@ std::vector<double> explicitSectorManyBodyMatrix(int particles,
         const double *uq = (st.linear || st.quadratic)
                                ? &st.rotatedU[((size_t)q * n + j) * d]
                                : zero5.data();
-        for (const ForceTerm &term : force.terms) {
+        for (const ForceTerm &term : terms) {
           if (term.bodyRank > A)
             continue;
           const SubsetFrames frames = subsetFrames(A, term.bodyRank);
@@ -781,10 +784,8 @@ ExplicitSpinPrimitive buildExplicitSpinPrimitive(
       out.h[k] += v[k];
   }
   if (!force.terms.empty()) {
-    for (const ForceTerm &term : force.terms)
-      validateForceTerm(term);
     const std::vector<double> v = explicitSectorManyBodyMatrix(
-        particles, basis, force, twoS, twoT, orbitalL);
+        particles, basis, force.terms, force.rangeFm, twoS, twoT, orbitalL);
     for (size_t k = 0; k < out.h.size(); ++k)
       out.h[k] += v[k];
   }
@@ -1246,6 +1247,13 @@ std::vector<double> explicitSectorHamiltonian(
   return buildExplicitSpinPrimitive(particles, basis, force, separable, twoS,
                                     twoT, h0Mev, pc, orbitalL)
       .h;
+}
+
+std::vector<double> explicitSectorManyBodyOperator(
+    int particles, const Basis &basis, const std::vector<ForceTerm> &terms,
+    double rangeScaleFm, int twoS, int twoT, int orbitalL) {
+  return explicitSectorManyBodyMatrix(particles, basis, terms, rangeScaleFm,
+                                      twoS, twoT, orbitalL);
 }
 
 std::vector<ExplicitLevel>

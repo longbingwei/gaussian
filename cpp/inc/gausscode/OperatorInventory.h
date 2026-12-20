@@ -113,7 +113,8 @@ void setFourBodyPlacement(OperatorInventory &inventory,
 //    regulator and source; finite strengths, rangeFm >= 0, kappaFm2 >= 0;
 //  - kind rules: NN kinds need rangeFm > 0, order 0, placement H0;
 //    Scalar3NF needs kappaFm2 > 0, order 0, placement H0; Model4NF needs
-//    kappaFm2 > 0 and any placement (at most one in the inventory); OPE
+//    kappaFm2 > 0 and any placement (order >= 1 in W1/W2; at most one in
+//    the inventory); OPE
 //    channel "central"/"tensor" and DerivativeContact channel "1S0"/"3S1"/
 //    "3P0"/"SD" (order >= 1) live in W1 or W2;
 //  - prescription rules: SU4Study requires one NNCommon (order 0, H0) and
@@ -129,7 +130,9 @@ void setFourBodyPlacement(OperatorInventory &inventory,
 //  - no double counting: duplicate (kind, channel, order) keys (or
 //    duplicate FittedShift targets per (shifts, channel, order)) throw;
 //  - FittedShift: `shifts` names an existing lower-order fitted non-shift
-//    term with the same channel, order >= 1, placement W1 or W2.
+//    term with the same channel, order >= 1, placement W1 or W2; for a
+//    Scalar3NF/Model4NF base a zero kappaFm2 inherits the base kappa and a
+//    nonzero value must match it.
 void validateInventory(const OperatorInventory &inventory);
 
 // True for terms iterated in the reference Hamiltonian (placement H0).
@@ -258,13 +261,14 @@ double projectorFromContact(double contactMevFm3, double rangeFm);
 //    optional Scalar3NF H0 entries are checked against spec.force.terms as
 //    above; OPE/contact/shift terms keep the mapping below.
 // Non-H0 terms become W1/W2 operator groups: OPE, derivative contacts,
-// FittedShift of those, and FittedShift of NNSinglet/NNTriplet (a pair
-// term on the shift's attached unit separable table in the s1s0/s3s1
-// block). Rejected with std::invalid_argument: H0 separable NN kinds in
-// the SU(4) study (validation), perturbative model 4NF and FittedShift of
-// 3NF/4NF/LO kinds (need a many-body perturbation source, O33), 3P0
-// contacts (need L=1 channels), OPE/contact terms without an attached
-// table, and H0 many-body terms missing from spec.force.terms.
+// Model4NF (body rank 4, kappaFm2, strength), FittedShift of
+// Scalar3NF/Model4NF (same base kappa, delta strength), FittedShift of
+// NNSinglet/NNTriplet (a pair term on the shift's attached unit separable
+// table in the s1s0/s3s1 block), and FittedShift of OPE/contacts.
+// Rejected with std::invalid_argument: H0 separable NN kinds in the
+// SU(4) study (validation), 3P0 contacts (need L=1 channels), OPE/contact
+// terms without an attached table, and H0 many-body terms missing from
+// spec.force.terms.
 PerturbativeSectorSpec
 sectorSpecFromInventory(const OperatorInventory &inventory,
                         PerturbativeSectorSpec spec);

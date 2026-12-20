@@ -26,9 +26,9 @@ index.
   <0|W1|psi1>`. Inventory placement is `W1`/`W2` (orders 1/2 in the
   table-driven prescription).
 - **W1/W2 injection (perturbative placement)**: keep H0 fixed and
-  assemble the operator as a perturbation source in W1 or W2. For a
-  3NF/4NF this needs explicit many-body A-body source matrices (O33);
-  for A=5,6 there is currently no perturbative driver.
+  assemble the operator as a perturbation source in W1 or W2. Scalar
+  3NF/4NF sources use explicit many-body primitive matrices on A=3,4
+  (R85); for A=5,6 there is currently no perturbative driver.
 - **Taylor/NTE verification**: Cauchy-circle projection (`taylorScan`)
   extracts E1/E2 from `H(lambda)` solves and verifies W1/W2 injection; it
   does not replace direct H0-only checks.
@@ -84,7 +84,8 @@ only; `no` = rejected. The last column links to the CLI manual.
 | NLO shift of singlet/triplet strength | yes | yes | no | no | [link](manual.md#inventory-term-kinds) |
 | two-derivative contacts 1S0/3S1/SD | yes | yes | 1S0/3S1 only | 1S0/3S1 only | [link](manual.md#derivative-contacts-and-ope) |
 | static OPE central/tensor | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
-| 4NF as perturbation (W1/W2) | n/a | no (O33) | no (O33) | no (O33) | [link](manual.md#perturbative-runs-and-inventories) |
+| 3NF coupling shift (`FittedShift` in W1/W2) | yes | yes | n/a | n/a | [link](manual.md#perturbative-runs-and-inventories) |
+| 4NF as perturbation (W1/W2) | n/a (zero) | yes | no (O30) | no (O30) | [link](manual.md#perturbative-runs-and-inventories) |
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P, 1S0/3S1) | yes (L=0, 1S0/3S1) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
@@ -114,12 +115,15 @@ only; `no` = rejected. The last column links to the CLI manual.
   (separable singlet/triplet H0 + 3NF in H0, 4NF fits W1 by default),
   `table-driven` (LO/NLO/N2LO nn2b tables, optional 3NF in H0, no 4NF).
   W1/W2 accept OPE, derivative contacts, `FittedShift` of fitted
-  singlet/triplet/OPE/contact terms and generic pair-wave table blocks.
+  singlet/triplet/OPE/contact/3NF terms, `Model4NF` (accepted but its
+  body rank exceeds A, so the matrix element is zero) and generic
+  pair-wave table blocks.
 - `su4-study` cannot express NLO spin-spin corrections: `NNSinglet`/
   `NNTriplet` are forbidden and `NNCommon` has no shift mapping. Use
   `ppi-inspired` with equal LO singlet/triplet strengths for an
   SU(4)-symmetric LO.
-- 4NF is skipped (body rank > A).
+- 3NF/4NF W1/W2 sources use the same scalar projector matrices as H0;
+  Taylor/Cauchy-circle and direct source-element checks cover them.
 - Stage B iterated tensor (`--iterate-tensor`, table-driven) uses the
   maximal partner spin S'=3/2 with the four L=2 total-J transforms
   J'=1/2, 3/2, 5/2, 7/2 (5 reference blocks including L=0).
@@ -129,7 +133,9 @@ only; `no` = rejected. The last column links to the CLI manual.
 - Same solver and inventory options as A=3, plus 4NF in H0 for every
   prescription (`Model4NF`, placement H0; table-driven forbids it).
 - NLO spin-spin corrections and derivative contacts work as for A=3.
-- 4NF in W1/W2 is rejected by the driver (O33).
+- 4NF in W1/W2 and `FittedShift` of `Scalar3NF`/`Model4NF` (delta
+  strength at the base kappa) are supported by the perturbative driver;
+  target Set 1/2 still place the 4NF directly in H0.
 - Stage B iterated tensor (`--iterate-tensor`, table-driven) uses the
   maximal partner spin S'=2 with all five L=2 total-J transforms
   J'=0, 1, 2, 3, 4 (6 reference blocks including L=0); the named LO
@@ -185,7 +191,9 @@ the NLO spin-spin split is `FittedShift` of `NNSinglet` and `NNTriplet`
 (ppi-inspired; set the LO strengths equal for SU(4)). The two-derivative
 terms are momentum-space regulated contacts (no position-space
 derivative force). Table-driven sets cannot combine with
-`Model4NF` or `NNSinglet`/`NNTriplet`.
+`Model4NF` or `NNSinglet`/`NNTriplet`. The A=3,4 perturbative driver
+also accepts `Model4NF` in W1/W2 and `FittedShift` of `Scalar3NF` in
+W1/W2 for perturbations beyond the target H0 placement.
 
 ### Set 2: SU(4)-breaking LO
 
@@ -234,7 +242,8 @@ SD), `OPE` and `FittedShift` terms.
 - O21: EFT operators — OPE, derivative contacts and S-D couplings
   (active; remaining P5-3c is optional).
 - O30: A=5,6 SU(4)-breaking and generic nn2b forces (open).
-- O33: perturbative 3NF/4NF sources (W1/W2) and 3P0 contacts (open).
+- O33: 3P0 L=1 contacts and PPI production fits (many-body W1/W2
+  sources closed by R85).
 - O42: L=1 reference H0 limitation (closed by R70).
 - O43: Stage B diagonal pair-wave blocks and cache hardening (closed by
   R72); R73 added independent pair-wave reference/consistency gates.

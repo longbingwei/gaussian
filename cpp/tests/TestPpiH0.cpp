@@ -7,11 +7,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <lapacke.h>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gausscode/Basis.h"
@@ -31,6 +33,7 @@
 #include "gausscode/Solver.h"
 #include "gausscode/SpinLocal.h"
 #include "gausscode/Symmetry.h"
+#include "gausscode/Taylor.h"
 
 using namespace gausscode;
 
@@ -178,6 +181,95 @@ std::vector<double> directManyBodyL2Reference(int A, const Basis &basis,
   return out;
 }
 
+// Independent L=0 scalar many-body reference: evaluate each subset through
+// Projector::directElement and sum the same signed permutation blocks as
+// explicitSectorManyBodyOperator.
+std::vector<double> directManyBodyL0Reference(int A, const Basis &basis,
+                                              int twoS, int twoT, double kappa,
+                                              double strength, int bodyRank) {
+  const int d = A - 1, n = basis.shapes;
+  const SpinIsospinSpace sp = spinIsospinSpace(A, twoS, twoT);
+  const int dim = sp.dim, N = dim * n;
+  const Geometry geo(A);
+  const auto &jac = geo.jacobiT();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const SubsetFrames frames = subsetFrames(A, bodyRank);
+  const double factorial = A == 3 ? 6.0 : 24.0;
+  std::vector<double> dets((size_t)n);
+  for (int i = 0; i < n; ++i) {
+    double inv[9];
+    dets[(size_t)i] =
+        inverseDeterminant(&basis.widths[(size_t)i * d * d], d, inv);
+  }
+  std::vector<std::vector<double>> rotated((size_t)nperm * n,
+                                           std::vector<double>(d * d));
+  std::vector<std::vector<double>> permBlocks((size_t)nperm);
+  for (int q = 0; q < nperm; ++q) {
+    double O[9] = {};
+    const auto &lab = sw.labels[(size_t)q];
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b) {
+        double sum = 0.0;
+        for (int j = 0; j < A; ++j)
+          sum += jac[(size_t)lab[(size_t)j] * d + a] * jac[(size_t)j * d + b];
+        O[a * d + b] = sum;
+      }
+    permBlocks[(size_t)q] = sp.permutationMatrix(lab, true);
+    for (int j = 0; j < n; ++j) {
+      const double *B = &basis.widths[(size_t)j * d * d];
+      double OB[9] = {}, R[9] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += O[a * d + c] * B[c * d + b];
+          OB[a * d + b] = sum;
+        }
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b) {
+          double sum = 0.0;
+          for (int c = 0; c < d; ++c)
+            sum += OB[a * d + c] * O[b * d + c];
+          R[a * d + b] = sum;
+        }
+      std::copy_n(R, d * d, rotated[(size_t)q * n + j].data());
+    }
+  }
+  std::vector<double> zero5(5, 0.0);
+  std::vector<double> out((size_t)N * N, 0.0);
+  for (int i = 0; i < n; ++i) {
+    const double *Bi = &basis.widths[(size_t)i * d * d];
+    for (int j = 0; j < n; ++j) {
+      const double pref =
+          std::pow(std::pow(2.0, d) *
+                       std::sqrt(dets[(size_t)i] * dets[(size_t)j]),
+                   1.5) /
+          factorial;
+      std::vector<double> block((size_t)dim * dim, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const double *Rq = rotated[(size_t)q * n + j].data();
+        double spatial = 0.0;
+        for (size_t subset = 0; subset < frames.subsets.size(); ++subset) {
+          const SubsetElement e =
+              directElement(Bi, zero5.data(), Rq, zero5.data(), d, frames,
+                            (int)subset, kappa, false);
+          spatial += e.scalar;
+        }
+        const double coeff = strength * spatial;
+        const std::vector<double> &blk = permBlocks[(size_t)q];
+        for (int z = 0; z < dim * dim; ++z)
+          block[(size_t)z] += coeff * blk[(size_t)z];
+      }
+      for (int a = 0; a < dim; ++a)
+        for (int c = 0; c < dim; ++c)
+          out[(size_t)(dim * i + a) * N + (dim * j + c)] =
+              pref * block[(size_t)a * dim + c];
+    }
+  }
+  return out;
+}
+
 std::vector<double> potentialPart(int A, const Basis &basis,
                                   const Interaction &force,
                                   const SeparablePairForce *sep, int twoS,
@@ -191,6 +283,29 @@ std::vector<double> potentialPart(int A, const Basis &basis,
   std::vector<double> out(h.size());
   for (size_t k = 0; k < h.size(); ++k)
     out[k] = h[k] - hk[k];
+  return out;
+}
+
+std::vector<double> retainMatrix(const MetricMap &map,
+                                 const std::vector<double> &prim) {
+  const int n = map.inputShapes;
+  const int rank = map.rank;
+  if (n < 1 || rank < 1 || (int)prim.size() != n * n)
+    throw std::invalid_argument("retainMatrix: malformed map/matrix");
+  std::vector<double> out((size_t)rank * rank, 0.0);
+  for (int a = 0; a < n; ++a)
+    for (int b = 0; b < n; ++b) {
+      const double v = prim[(size_t)a * n + b];
+      if (v == 0.0)
+        continue;
+      for (int r = 0; r < rank; ++r) {
+        const double ca = map.C[(size_t)a * rank + r];
+        if (ca == 0.0)
+          continue;
+        for (int c = 0; c < rank; ++c)
+          out[(size_t)r * rank + c] += ca * v * map.C[(size_t)b * rank + c];
+      }
+    }
   return out;
 }
 
@@ -614,6 +729,8 @@ int main() {
       }
       CHECK(threw && msg.find("basis-scale") != std::string::npos);
     }
+    // 4NF in W1 is now accepted; on A=3 it contributes zero, on A=4 it
+    // produces the independent direct expectation.
     {
       OperatorInventory w1 = ppiInventory();
       setFourBodyPlacement(w1, InventoryPlacement::W1);
@@ -622,16 +739,279 @@ int main() {
       PerturbativeSectorSpec s1 = spec;
       s1.force.terms.clear();
       s1.force.terms.push_back({3, 2.0, -5.0, 1});
-      bool threw = false;
-      std::string msg;
-      try {
-        (void)sectorSpecFromInventory(w1, s1);
-      } catch (const std::invalid_argument &e) {
-        threw = true;
-        msg = e.what();
+      const PerturbativeSectorSpec f1 = sectorSpecFromInventory(w1, s1);
+      CHECK(f1.w1.back().name == "4nf" &&
+            f1.w1.back().manyBodyTerms.size() == 1);
+      const PerturbativeLevel l1 = perturbSector(f1);
+      CHECK(l1.sourceNames.size() == 7);
+      CHECK_CLOSE(l1.e1, lv.e1, 1e-12 * std::max(1.0, std::fabs(lv.e1)));
+      // Alpha row with the 4NF in W1.
+      PerturbativeSectorSpec sA1 = specA;
+      sA1.force.terms.clear();
+      sA1.force.terms.push_back({3, 2.0, -5.0, 1});
+      const PerturbativeLevel lA1 =
+          perturbSector(sectorSpecFromInventory(w1, sA1));
+      CHECK(lA1.sourceNames.size() == 7);
+      CHECK(std::fabs(lA1.e1) > 1e-6);
+      CHECK(lA1.e2 != 0.0);
+      std::printf("  A=4 4NF W1: E1 %.6f E2 %.6f MeV\n", lA1.e1, lA1.e2);
+    }
+  }
+
+  // 4. O33 many-body perturbative sources: independent primitive matrix
+  // check (Projector::directElement reference), source-vector assembly,
+  // W2 direct expectation, A=3 Scalar3NF FittedShift, and A=4 Model4NF.
+  {
+    const Interaction base =
+        makeInteraction("spin-local", R, 0.0, 0.0, true, true, true);
+    const double k3 = 2.0, g3 = -5.0;
+    const double k4 = 1.2, g4 = 2.0;
+    const ForceTerm t3{3, k3, g3, 1};
+    const ForceTerm t4{4, k4, g4, 1};
+    const std::vector<double> m3 =
+        explicitSectorManyBodyOperator(3, tri0, {t3}, R, 1, 1, 0);
+    const std::vector<double> ref3 =
+        directManyBodyL0Reference(3, tri0, 1, 1, k3 * R * R, g3, 3);
+    const std::vector<double> m4 =
+        explicitSectorManyBodyOperator(4, alp0, {t4}, R, 0, 0, 0);
+    const std::vector<double> ref4 =
+        directManyBodyL0Reference(4, alp0, 0, 0, k4 * R * R, g4, 4);
+    CHECK(relMaxDiff(m3, ref3) < 1e-11);
+    CHECK(relMaxDiff(m4, ref4) < 1e-11);
+    const std::vector<double> m4x2 = explicitSectorManyBodyOperator(
+        4, alp0, {ForceTerm{4, k4, 2.0 * g4, 1}}, R, 0, 0, 0);
+    double linDiff = 0.0, linScale = 0.0;
+    for (size_t z = 0; z < m4.size(); ++z) {
+      linDiff = std::max(linDiff, std::fabs(m4x2[z] - 2.0 * m4[z]));
+      linScale = std::max(linScale, std::fabs(m4[z]));
+    }
+    CHECK(linDiff < 1e-12 * std::max(1.0, linScale));
+    std::printf("  many-body L0 direct ref: A=3 %.1e A=4 %.1e\n",
+                relMaxDiff(m3, ref3), relMaxDiff(m4, ref4));
+
+    auto retainedExpectation = [](const PerturbativeSystem &sys,
+                                  const std::vector<double> &M) {
+      const int N = sys.referenceStates.map.inputShapes;
+      const int rank = sys.referenceStates.rank;
+      const auto &C = sys.referenceStates.map.C;
+      const auto &z = sys.referenceStates.vectors[0];
+      std::vector<double> c((size_t)N, 0.0);
+      for (int a = 0; a < N; ++a)
+        for (int r = 0; r < rank; ++r)
+          c[(size_t)a] += C[(size_t)a * rank + r] * z[(size_t)r];
+      std::vector<double> Mc((size_t)N, 0.0);
+      for (int a = 0; a < N; ++a)
+        for (int b = 0; b < N; ++b)
+          Mc[(size_t)a] += M[(size_t)a * N + b] * c[(size_t)b];
+      double e = 0.0;
+      for (int a = 0; a < N; ++a)
+        e += c[(size_t)a] * Mc[(size_t)a];
+      std::vector<double> s((size_t)rank, 0.0);
+      for (int r = 0; r < rank; ++r)
+        for (int a = 0; a < N; ++a)
+          s[(size_t)r] += C[(size_t)a * rank + r] * Mc[(size_t)a];
+      return std::make_pair(e, s);
+    };
+
+    // A=4 Model4NF W1 source and W2 direct expectation.
+    {
+      PerturbativeSectorSpec sp;
+      sp.particles = 4;
+      sp.basis0 = alp0;
+      sp.basis2 = alp2;
+      sp.force = base;
+      sp.twoS = 0;
+      sp.twoT = 0;
+      sp.overlapTolerance = tol;
+      sp.physConst = pc;
+      SectorOperatorGroup g4;
+      g4.name = "4nf";
+      g4.operatorId = "test|4nf";
+      g4.manyBodyTerms = {t4};
+      sp.w1 = {g4};
+      const PerturbativeSystem sys = buildPerturbativeSystem(sp);
+      const auto ex = retainedExpectation(sys, m4);
+      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      CHECK_CLOSE(lv.e1, ex.first, 1e-8 * std::max(1.0, std::fabs(ex.first)));
+      CHECK(std::fabs(lv.e2Iter) > 1e-8);
+      CHECK((int)sys.w1.sources[0].values.size() == sys.space.dim);
+      // Compare the embedded source in retained coordinates with C^T M C z.
+      std::vector<double> expectedSource((size_t)sys.space.dim, 0.0);
+      for (int r = 0; r < sys.referenceStates.rank; ++r)
+        expectedSource[(size_t)r] = ex.second[(size_t)r];
+      const std::vector<double> &got = sys.w1.sources[0].values;
+      double maxPsi = 0.0, maxDiff = 0.0;
+      for (int i = 0; i < sys.space.dim; ++i) {
+        maxPsi = std::max(maxPsi, std::fabs(expectedSource[(size_t)i]));
+        maxDiff = std::max(
+            maxDiff, std::fabs(got[(size_t)i] - expectedSource[(size_t)i]));
       }
-      CHECK(threw &&
-            msg.find("many-body perturbation source") != std::string::npos);
+      CHECK(maxDiff < 1e-10 * std::max(1.0, maxPsi));
+
+      sp.w1.clear();
+      sp.w2 = {g4};
+      const PerturbativeSystem sys2 = buildPerturbativeSystem(sp);
+      const PerturbativeLevel lv2 = solvePerturbativeSystem(sys2);
+      CHECK(lv2.hasW2 && lv2.e1 == 0.0 && lv2.e2Iter == 0.0);
+      CHECK(sys2.w2Direct.has_value());
+      CHECK_CLOSE(*sys2.w2Direct, ex.first,
+                  1e-8 * std::max(1.0, std::fabs(ex.first)));
+      CHECK_CLOSE(lv2.e2Direct, ex.first,
+                  1e-8 * std::max(1.0, std::fabs(ex.first)));
+      CHECK(lv2.w2SourceNames.size() == 1 && lv2.w2SourceNames[0] == "4nf");
+      std::printf("  A=4 4NF source/W2: <P4> %.6f, E1 %.6f, E2Iter %.6f\n",
+                  ex.first, lv.e1, lv.e2Iter);
+    }
+
+    // O33 Taylor/Cauchy-circle verification of the full H0 + x W1 + x^2 W2
+    // solve for many-body sources (2-shape and 3-shape alpha bases), plus
+    // +-lambda finite differences.
+    auto denseTaylorCheck = [&](const Basis &b0, const Basis &b2,
+                                const char *label) {
+      const ForceTerm w1Term{4, k4, g4, 1};
+      const ForceTerm w2Term{4, k4, -1.5, 1};
+      SectorOperatorGroup g1;
+      g1.name = "4nf-w1";
+      g1.operatorId = "test|4nf-w1";
+      g1.manyBodyTerms = {w1Term};
+      SectorOperatorGroup g2;
+      g2.name = "4nf-w2";
+      g2.operatorId = "test|4nf-w2";
+      g2.manyBodyTerms = {w2Term};
+      PerturbativeSectorSpec sp;
+      sp.particles = 4;
+      sp.basis0 = b0;
+      sp.basis2 = b2;
+      sp.force = base;
+      sp.twoS = 0;
+      sp.twoT = 0;
+      sp.overlapTolerance = tol;
+      sp.physConst = pc;
+      sp.w1 = {g1};
+      sp.w2 = {g2};
+      const PerturbativeSystem sys = buildPerturbativeSystem(sp);
+      CHECK(sys.space.blockCount == 1);
+      const int dim = sys.space.dim;
+      const std::vector<double> M1 =
+          explicitSectorManyBodyOperator(4, b0, {w1Term}, R, 0, 0, 0);
+      const std::vector<double> M2 =
+          explicitSectorManyBodyOperator(4, b0, {w2Term}, R, 0, 0, 0);
+      const std::vector<double> W1ret =
+          retainMatrix(sys.referenceStates.map, M1);
+      const std::vector<double> W2ret =
+          retainMatrix(sys.referenceStates.map, M2);
+      const auto ex1 = retainedExpectation(sys, M1).first;
+      const auto ex2 = retainedExpectation(sys, M2).first;
+      const PerturbativeLevel lvCheck = solvePerturbativeSystem(sys);
+      CHECK_CLOSE(lvCheck.e1, ex1, 1e-8 * std::max(1.0, std::fabs(ex1)));
+      CHECK_CLOSE(lvCheck.e2Direct, ex2, 1e-8 * std::max(1.0, std::fabs(ex2)));
+      CHECK(lvCheck.hasW2 && std::fabs(lvCheck.e2Iter) > 1e-8);
+      auto sampler = [&](std::complex<double> x) {
+        const RetainedSample rs = retainedHamiltonianSample(
+            sys.space.h0, dim, W1ret, W2ret, sys.reference, x);
+        return std::vector<std::complex<double>>{rs.energy};
+      };
+      TaylorScanOptions scan;
+      scan.order = 2;
+      scan.radii = {0.125, 0.0625};
+      const TaylorProjection tp = taylorScan(sampler, scan);
+      CHECK(tp.settled);
+      CHECK_CLOSE(tp.coefficients[0][0].real(), lvCheck.e0,
+                  1e-6 * std::max(1.0, std::fabs(lvCheck.e0)));
+      CHECK_CLOSE(tp.coefficients[1][0].real(), lvCheck.e1,
+                  1e-5 * std::max(1.0, std::fabs(lvCheck.e1)));
+      CHECK_CLOSE(tp.coefficients[2][0].real(), lvCheck.e2,
+                  1e-4 * std::max(1.0, std::fabs(lvCheck.e2)));
+      CHECK(std::fabs(tp.coefficients[1][0].imag()) <
+            1e-6 * std::max(1.0, std::fabs(lvCheck.e1)));
+      CHECK(std::fabs(tp.coefficients[2][0].imag()) <
+            1e-6 * std::max(1.0, std::fabs(lvCheck.e2)));
+      const double h = 0.01;
+      const double e0r = retainedHamiltonianSample(
+                             sys.space.h0, dim, W1ret, W2ret, sys.reference,
+                             std::complex<double>(0.0, 0.0))
+                             .energy.real();
+      const double ep =
+          retainedHamiltonianSample(sys.space.h0, dim, W1ret, W2ret,
+                                    sys.reference, std::complex<double>(h, 0.0))
+              .energy.real();
+      const double em = retainedHamiltonianSample(sys.space.h0, dim, W1ret,
+                                                  W2ret, sys.reference,
+                                                  std::complex<double>(-h, 0.0))
+                            .energy.real();
+      const double e1fd = (ep - em) / (2.0 * h);
+      const double e2fd = (ep + em - 2.0 * e0r) / (2.0 * h * h);
+      CHECK_CLOSE(e1fd, lvCheck.e1,
+                  1e-4 * std::max(1.0, std::fabs(lvCheck.e1)));
+      CHECK_CLOSE(e2fd, lvCheck.e2,
+                  1e-2 * std::max(1.0, std::fabs(lvCheck.e2)));
+      std::printf("  O33 direct Taylor %s: radius %.3g M %d err %.1e | E "
+                  "%.6f/%.6f/%.6f | FD %.1e/%.1e\n",
+                  label, tp.radius, tp.samples, tp.maxError(), lvCheck.e0,
+                  lvCheck.e1, lvCheck.e2, e1fd - lvCheck.e1, e2fd - lvCheck.e2);
+    };
+    denseTaylorCheck(alp0, alp2, "alpha 2 shapes");
+    const std::vector<std::vector<double>> W4three = {
+        {0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8},
+        {0.6, -0.15, 0.05, -0.15, 1.3, 0.1, 0.05, 0.1, 1.0},
+        {0.8, 0.1, 0.05, 0.1, 1.2, -0.1, 0.05, -0.1, 0.75}};
+    const Basis alp0Three = makeBasis(4, W4three, {0, 0, 0, 0, 0, 0, 0, 0, 0});
+    const Basis alp2Three =
+        makeBasis(4, W4three, {1, 0, 0, 0, 1, 0, 0.3, 0.4, 0.8660254037844386});
+    denseTaylorCheck(alp0Three, alp2Three, "alpha 3 shapes");
+
+    // A=3 Scalar3NF fitted shift through the inventory: same kappa as the
+    // base term, delta strength in W1, base term still in H0.
+    {
+      OperatorInventory inv3;
+      inv3.prescription = OrderingPrescription::SU4Study;
+      InventoryTerm nnc =
+          term("nn-common", InventoryKind::NNCommon, "", 0, -33.801424);
+      nnc.fitted = true;
+      nnc.rangeFm = R;
+      nnc.regulator = "none";
+      nnc.source = "default-local";
+      inv3.terms.push_back(nnc);
+      InventoryTerm base3 = term("3nf", InventoryKind::Scalar3NF, "", 0, g3);
+      base3.fitted = true;
+      base3.kappaFm2 = k3;
+      inv3.terms.push_back(base3);
+      InventoryTerm shift =
+          term("shift-3nf", InventoryKind::FittedShift, "", 1, 0.4);
+      shift.fitted = true;
+      shift.shifts = "3nf";
+      inv3.terms.push_back(shift); // kappaFm2 = 0 inherits base value
+      applyOrdering(inv3);
+      validateInventory(inv3);
+      PerturbativeSectorSpec sp3;
+      sp3.particles = 3;
+      sp3.basis0 = tri0;
+      sp3.basis2 = tri2;
+      sp3.force =
+          makeInteraction("spin-local", R, -33.801424, 0.0, true, true, true);
+      sp3.force.terms.push_back(t3);
+      sp3.twoS = 1;
+      sp3.twoT = 1;
+      sp3.overlapTolerance = tol;
+      sp3.physConst = pc;
+      const PerturbativeSectorSpec filled = sectorSpecFromInventory(inv3, sp3);
+      CHECK(filled.w1.size() == 1 && filled.w1[0].name == "shift-3nf");
+      CHECK(filled.w1[0].manyBodyTerms.size() == 1);
+      CHECK(filled.w1[0].manyBodyTerms[0].bodyRank == 3);
+      CHECK_CLOSE(filled.w1[0].manyBodyTerms[0].kappa, k3, 1e-15);
+      CHECK_CLOSE(filled.w1[0].manyBodyTerms[0].strengthMev, 0.4, 1e-15);
+      const PerturbativeLevel lvShift = perturbSector(filled);
+      CHECK(lvShift.sourceNames.size() == 1 &&
+            lvShift.sourceNames[0] == "shift-3nf");
+      const PerturbativeSystem sys3 = buildPerturbativeSystem(filled);
+      const std::vector<double> unit3 = explicitSectorManyBodyOperator(
+          3, tri0, {ForceTerm{3, k3, 1.0, 1}}, R, 1, 1, 0);
+      const double expectP = retainedExpectation(sys3, unit3).first;
+      CHECK_CLOSE(lvShift.e1, 0.4 * expectP,
+                  1e-8 * std::max(1.0, std::fabs(lvShift.e1)));
+      CHECK(std::fabs(lvShift.e2Iter) > 1e-8);
+      std::printf("  A=3 3NF shift: <P3> %.6f, E1 %.6f, E2Iter %.6f\n", expectP,
+                  lvShift.e1, lvShift.e2Iter);
     }
   }
   return gausscode_test::finish("TestPpiH0");

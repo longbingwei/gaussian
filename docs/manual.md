@@ -81,7 +81,14 @@ C(A,b) subsets):
   (default 1). Repeatable; values are copied into the fixture `term`
   line and matched against inventory H0 terms.
 - Works in the SU(4) spatial solvers and, through the inventory, in the
-  A=3,4 perturbative driver (placement H0 only).
+  A=3,4 perturbative driver: `Scalar3NF` is H0; `Model4NF` may be H0,
+  W1 or W2 (perturbative placement needs `order >= 1`), and a
+  `FittedShift` of `Scalar3NF`/`Model4NF` adds a delta-strength
+  projector in W1/W2 at the base `kappa_fm2` (a zero shift
+  `kappa_fm2` inherits the base value; a nonzero one must match it).
+  The SU(4) scalar W1/W2 source matrices are verified against an
+  independent projected-subset reference and full-Hamiltonian Taylor
+  and finite-difference solves in `TestPpiH0`.
 
 ## Spin-local force and explicit sectors
 
@@ -159,16 +166,17 @@ exp(-r_ij^2/R^2)`:
 | `NNCommon` | `strength`, `range_fm`, `fitted=yes` | H0 | `su4-study` only; local SU(4) H0 |
 | `NNSinglet`, `NNTriplet` | `strength`, `range_fm` | H0 | `ppi-inspired` only; separable 1S0/3S1 projectors |
 | `Scalar3NF` | `kappa_fm2`, `strength` | H0 | matched to `--term 3,kappa,strength` |
-| `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0 | H0 iterated (matched to `--term 4,...`); W1/W2 rejected by the driver (O33) |
+| `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2`, `order>=1` for W1/W2 | H0 | H0 iterated (matched to `--term 4,...`); W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` (A=4 nonzero; A=3 accepted but body rank > A) |
 | `OPE` | `channel=central\|tensor`, `strength`, `table=` | W1/W2 | analytic OPE table |
 | `DerivativeContact` | `channel=1S0\|3S1\|SD` (3P0 rejected), `order>=1`, `strength`, `table=` | W1/W2 | analytic contact table |
-| `FittedShift` | `shifts=LABEL`, `order>=1`, `channel=`, `strength`, `table=` | W1/W2 | shifts a lower-order fitted `NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact` term; NNSinglet/NNTriplet need an attached unit separable table |
+| `FittedShift` | `shifts=LABEL`, `order>=1`, `channel=`, `strength`, `table=`, optional `kappa_fm2` | W1/W2 | shifts a lower-order fitted `NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact`/`Scalar3NF`/`Model4NF` term; NNSinglet/NNTriplet need an attached unit separable table; many-body shifts use the base kappa and need no table |
 | `NNTablePotential` | `order=0\|1\|2`, `strength=1`, `table=` | H0/W1/W2 by order | `table-driven` only; LO/NLO/N2LO pieces |
 
 Prescription defaults: `su4-study` takes exactly one `NNCommon` and
-optional `Scalar3NF`/`Model4NF` (H0); `ppi-inspired` takes
-`NNSinglet` + `NNTriplet` + `Scalar3NF` (H0), optional `Model4NF`
-(default W1, rejected by the driver unless `placement=H0`) and W1/W2
+optional `Scalar3NF`/`Model4NF` (H0), with optional W1/W2 perturbations
+including `Model4NF` and `FittedShift` of `Scalar3NF`/`Model4NF`;
+`ppi-inspired` takes `NNSinglet` + `NNTriplet` + `Scalar3NF` (H0),
+optional `Model4NF` (default W1, or explicit H0/W2) and W1/W2
 perturbations; `table-driven` takes one order-0 and optional order-1/2
 `NNTablePotential` terms plus optional `Scalar3NF` (no 4NF, no
 singlet/triplet terms). `NNCommon` has no shift mapping: NLO

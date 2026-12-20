@@ -261,6 +261,9 @@ void validateInventory(const OperatorInventory &inventory) {
     case InventoryKind::Model4NF:
       if (!(term.kappaFm2 > 0.0))
         throw std::invalid_argument(id + "(Model4NF) needs kappaFm2 > 0");
+      if (perturbative && term.order < 1)
+        throw std::invalid_argument(
+            id + "(Model4NF) perturbative placement needs order >= 1");
       ++model4;
       break;
     case InventoryKind::OPE:
@@ -311,6 +314,16 @@ void validateInventory(const OperatorInventory &inventory) {
       if (base->channel != term.channel)
         throw std::invalid_argument(
             id + "(FittedShift) channel differs from its shifted term");
+      if (base->kind == InventoryKind::Scalar3NF ||
+          base->kind == InventoryKind::Model4NF) {
+        if (!(base->kappaFm2 > 0.0))
+          throw std::invalid_argument(
+              id + "(FittedShift) many-body base needs kappaFm2 > 0");
+        if (term.kappaFm2 > 0.0 && !near(term.kappaFm2, base->kappaFm2))
+          throw std::invalid_argument(
+              id + "(FittedShift) many-body kappaFm2 differs from its "
+                   "shifted term");
+      }
       const std::string skey = term.shifts + "|" + term.channel + "|" +
                                std::to_string(term.order) + "|" +
                                placementName(p);
@@ -953,21 +966,33 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
       continue;
     if (term.kind == InventoryKind::NNTablePotential)
       continue; // table pieces are appended by buildPerturbativeSystem
-    const std::string where = placementName(*term.placement);
-    if (term.kind == InventoryKind::Model4NF)
-      throw std::invalid_argument(
-          "sectorSpecFromInventory: model 4NF term '" + term.label + "' in " +
-          where +
-          " needs a many-body perturbation source; not available in the "
-          "explicit-sector driver (O33)");
     InventoryKind baseKind = term.kind;
+    const InventoryTerm *shiftBase = nullptr;
     if (term.kind == InventoryKind::FittedShift) {
-      const InventoryTerm *base = findTerm(inventory, term.shifts);
-      baseKind = base->kind;
+      shiftBase = findTerm(inventory, term.shifts);
+      baseKind = shiftBase->kind;
     }
     SectorOperatorGroup group;
-    if (baseKind == InventoryKind::OPE ||
-        baseKind == InventoryKind::DerivativeContact) {
+    if (term.kind == InventoryKind::Model4NF) {
+      group.name = term.label;
+      group.operatorId = operatorId(term);
+      group.manyBodyTerms.push_back(
+          {4, term.kappaFm2, term.strength, term.order});
+    } else if (term.kind == InventoryKind::FittedShift &&
+               (baseKind == InventoryKind::Scalar3NF ||
+                baseKind == InventoryKind::Model4NF)) {
+      // Order-specific many-body coupling shift: same projector kappa as
+      // the base term, delta strength carried by the shift term. A zero
+      // shift kappaFm2 inherits the base value (legacy inventories).
+      group.name = term.label;
+      group.operatorId = operatorId(term);
+      const double kappa =
+          term.kappaFm2 > 0.0 ? term.kappaFm2 : shiftBase->kappaFm2;
+      group.manyBodyTerms.push_back(
+          {baseKind == InventoryKind::Scalar3NF ? 3 : 4, kappa, term.strength,
+           term.order});
+    } else if (baseKind == InventoryKind::OPE ||
+               baseKind == InventoryKind::DerivativeContact) {
       group = makeGroup(term, baseKind);
     } else if (baseKind == InventoryKind::NNSinglet ||
                baseKind == InventoryKind::NNTriplet) {
