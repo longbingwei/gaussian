@@ -1856,8 +1856,12 @@ protocol and test-by-test coverage are in `testing.md`.
   passed through `solveNalpha`/`solveA6`; partner resolution
   (`clusterSectorPartners`, `isClusterSector`) and CLI/fixture
   `--sector` labels for n-alpha (L=0 J=1/2; L=1 J=1/2,3/2) and a6
-  (J=1 S=1 T=0 / J=0 S=0 T=1). SU(4)-breaking and generic NN-table
-  operators in these sectors are parked in O30.
+  (J=1 S=1 T=0 / J=0 S=0 T=1). `clusterPairBlocks` provides the
+  explicit (1/A!)<chi_a|O_pair sgn(q)U_q|chi_b> blocks for I,
+  sigma_i.sigma_j and the 1S0/3S1 pair projectors in the same permutation
+  order as `spatialWeights(A)` (O30 foundation; TestCluster checks the
+  identity overlap and total-S spin-spin relation). SU(4)-breaking and
+  generic NN-table operators in these sectors remain in O30.
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

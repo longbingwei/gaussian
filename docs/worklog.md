@@ -1,3 +1,27 @@
+# 2026-12-20: R75 A=5,6 cluster pair spin-isospin operator foundation (O30)
+
+- `Cluster.h/.cpp`: added `ClusterPairOperator` (`Identity`, `SpinSpin`,
+  `Project1S0`, `Project3S1`) and `clusterPairBlocks(A, op)`, returning
+  the explicit internal blocks
+  `(1/A!)<chi_a|O_pair sgn(q) U_q|chi_b>` for every permutation q in
+  `spatialWeights(A)` order, lexicographic pair p and cluster components
+  a,b. The implementation uses the sparse core+valence amplitudes of
+  `clusterInternalStates` and bit-swap/permutation maps; no dense 4^A
+  state loop is used in the matrix assembly.
+- `TestCluster`: checks A=5/6 identity blocks equal
+  `explicitClusterWeights(q) delta_ab` for every q,p,a,b (<=1e-17), all
+  spin/projector blocks are finite, and the q=identity summed
+  `sigma_i.sigma_j` diagonal reproduces the total-spin relation
+  `(2 S(S+1)-3A/2)/A!` (A=5 -6/120; A=6 -5/720 for S=1 and -9/720 for
+  S=0) to <=1e-17. `TestCluster` passes in 2.2 s.
+- Audit: the blocks preserve the SU(4) component permutation structure
+  (same diagonal identity weights for all components, cross overlaps
+  zero), and the projector terms use the same (1 +/- S_swap)(1 +/- T_swap)/4
+  convention as `SpinLocal.cpp`; no production force path is wired yet.
+  Docs updated in `solver.md`/`testing.md`; O30 remains open.
+- Gates: native build and `TestCluster` pass; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-20: R74 Sync force capability map and CLI manual
 
 - `docs/forces.md` (198 lines): added A=2 deuteron coverage (SU(4)

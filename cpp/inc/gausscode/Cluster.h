@@ -40,6 +40,34 @@ double clusterPermutationOverlap(const ClusterInternalState &bra,
 // [42] weights divided by 9 (A=6).
 std::vector<double> explicitClusterWeights(int particles, int component = 0);
 
+// Pair spin-isospin operators in the explicit cluster internal basis
+// (O30 foundation): I, sigma_i.sigma_j, and the pair spin-isospin
+// projectors P^{s=0}P^{t=1} (1S0) and P^{s=1}P^{t=0} (3S1) for the
+// lexicographic pairs of particles. The table stores
+//   (1/A!) <chi_a | O_pair * sgn(q) U_q | chi_b>
+// for every permutation q (spatialWeights(A) order), pair p and component
+// pair (a,b), row-major index (((q * pairs + p) * components + a) *
+// components + b). All components of an SU(4) cluster irrep give the same
+// permutation overlap; O30 extends these blocks to spin-dependent A=5,6
+// forces.
+enum class ClusterPairOperator { Identity, SpinSpin, Project1S0, Project3S1 };
+
+struct ClusterPairBlocks {
+  int particles{0};
+  int components{0};
+  int pairs{0};
+  int permutations{0};
+  ClusterPairOperator op{ClusterPairOperator::Identity};
+  std::vector<double> data;
+  double at(int q, int p, int a, int b) const {
+    const size_t idx =
+        (((size_t)q * pairs + p) * components + a) * components + b;
+    return data[idx];
+  }
+};
+
+ClusterPairBlocks clusterPairBlocks(int particles, ClusterPairOperator op);
+
 // Allowed (S,T,J) partners of the SU(4) cluster sectors (plan P4b table):
 // A=5 [41]: (S,T) = (1/2,1/2) with J = |L-1/2|..L+1/2 for L=0,1;
 // A=6 [42]: L=0 with (S,T,J) = (1,0,1) and (0,1,0). Returns no sectors

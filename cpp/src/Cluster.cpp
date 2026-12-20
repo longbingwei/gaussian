@@ -179,6 +179,133 @@ std::vector<double> explicitClusterWeights(int particles, int component) {
   return weights;
 }
 
+namespace {
+
+struct SparseAmplitude {
+  int sw{0};
+  int iw{0};
+  double value{0.0};
+};
+
+// Compact nonzero amplitudes of each cluster component (the explicit core
+// construction has only O(A!) entries per component even though the dense
+// word tensor has 4^A entries).
+std::vector<std::vector<SparseAmplitude>>
+sparseClusterStates(const std::vector<ClusterInternalState> &states) {
+  std::vector<std::vector<SparseAmplitude>> out(states.size());
+  for (size_t a = 0; a < states.size(); ++a) {
+    const int W = 1 << states[a].particles;
+    const auto &amp = states[a].amplitudes;
+    for (int sw = 0; sw < W; ++sw)
+      for (int iw = 0; iw < W; ++iw) {
+        const double v = amp[(size_t)sw * W + iw];
+        if (v != 0.0)
+          out[a].push_back({sw, iw, v});
+      }
+  }
+  return out;
+}
+
+// Action of the pair spin-isospin operator as a short linear combination of
+// idle/spin-swap/isospin-swap terms. Swaps exchange the two bits of the pair
+// in the spin or isospin word respectively:
+//   sigma_i.sigma_j = 2 S_ij - 1,
+//   1S0 = (1 - S_ij)(1 + T_ij)/4,
+//   3S1 = (1 + S_ij)(1 - T_ij)/4.
+struct PairOpTerm {
+  double coeff{1.0};
+  bool swapSpin{false};
+  bool swapIso{false};
+};
+
+std::vector<PairOpTerm> pairOperatorTerms(ClusterPairOperator op) {
+  switch (op) {
+  case ClusterPairOperator::Identity:
+    return {{1.0, false, false}};
+  case ClusterPairOperator::SpinSpin:
+    return {{2.0, true, false}, {-1.0, false, false}};
+  case ClusterPairOperator::Project1S0:
+    return {{0.25, false, false},
+            {-0.25, true, false},
+            {0.25, false, true},
+            {-0.25, true, true}};
+  case ClusterPairOperator::Project3S1:
+    return {{0.25, false, false},
+            {0.25, true, false},
+            {-0.25, false, true},
+            {-0.25, true, true}};
+  }
+  throw std::invalid_argument("clusterPairBlocks: unknown pair operator");
+}
+
+int swapBits(int word, int i, int j) {
+  const int bi = (word >> i) & 1;
+  const int bj = (word >> j) & 1;
+  if (bi == bj)
+    return word;
+  return word ^ (1 << i) ^ (1 << j);
+}
+
+} // namespace
+
+ClusterPairBlocks clusterPairBlocks(int particles, ClusterPairOperator op) {
+  const auto states = clusterInternalStates(particles);
+  const int nint = (int)states.size();
+  const SpatialWeights sw = spatialWeights(particles);
+  const int nperm = (int)sw.labels.size();
+  const int npair = particles * (particles - 1) / 2;
+  const auto sparse = sparseClusterStates(states);
+  const std::vector<PairOpTerm> terms = pairOperatorTerms(op);
+  const int W = 1 << particles;
+  double factorial = 1.0;
+  for (int k = 2; k <= particles; ++k)
+    factorial *= k;
+  // Permutation maps for bits in spin and isospin words.
+  std::vector<int> permMaps((size_t)nperm * W);
+  for (int q = 0; q < nperm; ++q)
+    for (int w = 0; w < W; ++w)
+      permMaps[(size_t)q * W + w] = permuteWord(w, sw.labels[q]);
+  // Pair list in lexicographic order (matches sector pair numbering).
+  std::vector<std::pair<int, int>> pairs;
+  for (int i = 0; i < particles; ++i)
+    for (int j = i + 1; j < particles; ++j)
+      pairs.emplace_back(i, j);
+  ClusterPairBlocks out;
+  out.particles = particles;
+  out.components = nint;
+  out.pairs = npair;
+  out.permutations = nperm;
+  out.op = op;
+  out.data.assign((size_t)nperm * npair * nint * nint, 0.0);
+  for (int q = 0; q < nperm; ++q) {
+    const int sign = permutationSign(sw.labels[q]);
+    for (int p = 0; p < npair; ++p) {
+      const int pi = pairs[(size_t)p].first;
+      const int pj = pairs[(size_t)p].second;
+      for (int b = 0; b < nint; ++b) {
+        for (const SparseAmplitude &amp : sparse[(size_t)b]) {
+          const int qsw = permMaps[(size_t)q * W + amp.sw];
+          const int qiw = permMaps[(size_t)q * W + amp.iw];
+          const double base = sign * amp.value / factorial;
+          for (const PairOpTerm &term : terms) {
+            const int fsw = term.swapSpin ? swapBits(qsw, pi, pj) : qsw;
+            const int fiw = term.swapIso ? swapBits(qiw, pi, pj) : qiw;
+            const size_t off = (size_t)fsw * W + fiw;
+            for (int a = 0; a < nint; ++a) {
+              const double va = states[(size_t)a].amplitudes[off];
+              if (va == 0.0)
+                continue;
+              out.data[(((size_t)q * npair + p) * nint + a) * nint + b] +=
+                  base * term.coeff * va;
+            }
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 std::vector<Sector> clusterSectorPartners(int particles, int L) {
   std::vector<Sector> out;
   if (particles == 5 && (L == 0 || L == 1)) {

@@ -296,6 +296,50 @@ int main() {
     std::printf("  explicit weights match [41]/[42] projectors (1/4, 1/9)\n");
   }
 
+  // 2b. Cluster pair spin-isospin blocks: permutation identity matches the
+  //     explicit antisymmetrizer weights; the summed spin-spin operator
+  //     reproduces the total-S relation on every cluster component.
+  {
+    for (int A : {5, 6}) {
+      const auto states = clusterInternalStates(A);
+      const int nint = (int)states.size();
+      double factorial = 1.0;
+      for (int k = 2; k <= A; ++k)
+        factorial *= k;
+      const auto id = clusterPairBlocks(A, ClusterPairOperator::Identity);
+      const auto ss = clusterPairBlocks(A, ClusterPairOperator::SpinSpin);
+      const auto p1 = clusterPairBlocks(A, ClusterPairOperator::Project1S0);
+      const auto p3 = clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+      const auto w = explicitClusterWeights(A, 0);
+      CHECK(id.components == nint && id.pairs == A * (A - 1) / 2);
+      CHECK((int)id.permutations == (int)w.size());
+      double idErr = 0.0, ssErr = 0.0, scale = 0.0;
+      for (int q = 0; q < id.permutations; ++q)
+        for (int p = 0; p < id.pairs; ++p)
+          for (int a = 0; a < nint; ++a)
+            for (int b = 0; b < nint; ++b) {
+              const double expected = (a == b) ? w[(size_t)q] : 0.0;
+              idErr = std::max(idErr, std::fabs(id.at(q, p, a, b) - expected));
+              CHECK(std::isfinite(ss.at(q, p, a, b)));
+              CHECK(std::isfinite(p1.at(q, p, a, b)));
+              CHECK(std::isfinite(p3.at(q, p, a, b)));
+              scale = std::max(scale, std::fabs(ss.at(q, p, a, b)));
+            }
+      for (int a = 0; a < nint; ++a) {
+        const double S = 0.5 * states[(size_t)a].twoS;
+        const double total = 2.0 * S * (S + 1.0) - 1.5 * A;
+        double sum = 0.0;
+        for (int p = 0; p < id.pairs; ++p)
+          sum += ss.at(0, p, a, a);
+        ssErr = std::max(ssErr, std::fabs(sum - total / factorial));
+      }
+      CHECK(idErr < 1e-12);
+      CHECK(ssErr < 1e-11 * std::max(1.0, scale));
+      std::printf("  cluster pair blocks A=%d: identity %.1e spin-spin %.1e\n",
+                  A, idErr, ssErr);
+    }
+  }
+
   // 3. Partner resolution.
   {
     const auto p50 = clusterSectorPartners(5, 0);

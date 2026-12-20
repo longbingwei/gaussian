@@ -577,7 +577,11 @@ CTest targets:
   parity of `solveNalpha` S/P and `solveA6` on truncated generated
   fixtures, the ketEntryCount entry count for tau-invariant and
   non-invariant weight overrides, and CLI `--sector`/v4 fixture labels for
-  n-alpha and a6 (invalid partners and channel conflicts rejected).
+  n-alpha and a6 (invalid partners and channel conflicts rejected). O30
+  R75 adds `clusterPairBlocks` checks: identity permutation blocks equal
+  `explicitClusterWeights` times delta_ab, and the summed sigma.sigma
+  diagonal reproduces the total-S relation (A=5 -6/120, A=6 -5/720 for
+  S=1 and -9/720 for S=0) to 1e-11.
 - `TestOrbital` — P4b-3b L=2 quadratic primitive moments: isotropic
   harmonic-oscillator identities (T/K, rho^2, <Y_20^2>), rotational
   covariance/orthogonality of the five real harmonics, the w=I (rho_u^2)
