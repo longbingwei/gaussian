@@ -1,3 +1,12 @@
+# 2026-12-20: R84 A=5,6 3NF+4NF H0 parity tests (Phase A)
+
+- `TestCluster`: the scalar many-body parity check now includes both a
+  3NF and a 4NF term for A=5/A=6 and the alpha reference; the combined
+  A=5/A=6 target smoke and CLI `--term` run include both terms. This
+  exercises the target Set 1/2 direct-H0 3NF/4NF path explicitly.
+- Checks: TestCluster passes; clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-20: R83 Perturbation terminology glossary in forces.md
 
 - Added `docs/forces.md` section "Glossary: orders and perturbation

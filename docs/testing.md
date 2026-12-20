@@ -585,7 +585,9 @@ CTest targets:
   checks: central-limit parity with the SU(4) local path (including the
   alpha reference), A=5 component degeneracy, A=6 (S,T)=(1,0)/(0,1)
   splitting vs `buildClusterSpinMatrices` (4.008387 MeV on the test
-  shape), and the 4x4/6x6 internal spin block scalar structure. R77 adds
+  shape), and the 4x4/6x6 internal spin block scalar structure. R84
+  extends the scalar many-body parity target smoke to include a 4NF
+  term alongside 3NF for A=5/A=6 and the CLI `--term` run. R77 adds
   cluster NN-table linearity/additivity/symmetry checks, A=6
   derivative-contact table solve and scalar many-body-term parity with
   the SU(4) local path including the alpha reference. R78 adds the
