@@ -1,3 +1,27 @@
+# 2026-12-20: R87 A=5,6 spin-local cluster perturbative driver (Phase C.2)
+
+- `ClusterSpin.*`: public `buildClusterManyBodyPotential` for A=5,6
+  scalar separable projector terms in the cluster basis (irrep-factor
+  normalization matching `clusterSpinProblem`).
+- `PerturbativeSector`: `SectorOperatorGroup::manyBodyTerms` plus L=0
+  1S0/3S1 `pairTerms` and table-driven W1/W2 tables in a new A=5,6
+  cluster branch; component-sliced H0/operators (`clusterComponent`,
+  default 0) avoid the internal cluster degeneracy and reject
+  cross-component operators; A=5 S/P (`orbitalL`) and A=6 L=0; radius
+  reported from the canonical cluster rho operator. `ExplicitSectorStates`
+  now carries the optional canonical rho block.
+- Inventory/CLI: SU4-study and table-driven inventories supported for
+  A=5,6 spin-local fixtures; PPI-inspired, Stage B, `--response-candidates`
+  and tensor/S-D/3P0/L>0 W1/W2 terms rejected; CLI `n-alpha`/`a6`
+  perturbative rows label the cluster channel and write the normal
+  41-column CSV/record.
+- Tests (`TestCluster`): A=5 S/P and A=6 L=0 E0 against full cluster
+  eigenvalues, W1 source/W2 direct expectation/source names, canonical
+  matter radius, S-wave table W1 source, SU4-study inventory mapping
+  (3NF shift + 4NF W1) and CLI n-alpha inventory run. TestCluster passes.
+- Docs updated forces/manual/solver/testing; checks: TestCluster passes;
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-20: R86 A=5,6 spin-local cluster reference SVM (Phase C.1)
 
 - `Solver.*`: public `clusterSpinReferenceStates` exposes the canonical

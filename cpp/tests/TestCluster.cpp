@@ -20,6 +20,9 @@
 #include "gausscode/EftOperators.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Interaction.h"
+#include "gausscode/OperatorInventory.h"
+#include "gausscode/Perturbation.h"
+#include "gausscode/PerturbativeSector.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Symmetry.h"
@@ -954,6 +957,387 @@ int main() {
       std::printf("  a6 CLI sector labels (%zu rows)\n", rowsSect.size());
     }
     fs::remove_all(tmp);
+  }
+
+  // 2f. O30 Phase C.2: A=5,6 spin-local perturbative W1/W2 driver (single
+  // internal cluster component channel, scalar many-body and S-wave table
+  // sources, A=5 P channel, inventory mapping and radius observable).
+  {
+    auto anis = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 2;
+      const int d = b.dim;
+      b.widths.assign((size_t)2 * d * d, 0.0);
+      b.directions.assign((size_t)2 * d, 0.0);
+      for (int s = 0; s < 2; ++s) {
+        double *B = &b.widths[(size_t)s * d * d];
+        for (int a = 0; a < d; ++a)
+          for (int c = 0; c < d; ++c)
+            B[a * d + c] = (a == c) ? (1.0 + 0.13 * a + 0.07 * s)
+                                    : 0.015 * (a + c + 1) +
+                                          0.004 * (s + 1) * (a + 1) * (c + 1);
+        for (int a = 0; a < d; ++a)
+          b.directions[(size_t)s * d + a] = 0.11 * (a + 1) * (s + 1);
+      }
+      return b;
+    };
+    const PhysConst pc;
+    const Interaction spin =
+        makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
+    const ForceTerm t3{3, 0.5, -1.5, 1};
+    const ForceTerm t4{4, 0.4, 2.5, 1};
+    auto quad = [](const std::vector<double> &M, int n,
+                   const std::vector<double> &a, const std::vector<double> &b) {
+      double s = 0.0;
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          s += a[(size_t)i] * M[(size_t)i * n + j] * b[(size_t)j];
+      return s;
+    };
+    auto sliceComp = [](const std::vector<double> &full, int nint, int n,
+                        int comp) {
+      std::vector<double> out((size_t)n * n);
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          out[(size_t)i * n + j] = full[(size_t)(comp * n + i) * (nint * n) +
+                                        (size_t)(comp * n + j)];
+      return out;
+    };
+    for (int A : {5, 6}) {
+      const Basis b = anis(A);
+      const int nint = A == 5 ? 4 : 6;
+      const int n = b.shapes;
+      const ForceTerm w2term = A == 6 ? t4 : t3;
+      PerturbativeSectorSpec spec;
+      spec.particles = A;
+      spec.basis0 = b;
+      spec.force = spin;
+      spec.h0Mev = 20.0;
+      spec.overlapTolerance = 1e-8;
+      spec.physConst = pc;
+      spec.orbitalL = 0;
+      spec.clusterComponent = 0;
+      SectorOperatorGroup g1;
+      g1.name = "3nf-w1";
+      g1.operatorId = "test|3nf-w1";
+      g1.manyBodyTerms = {t3};
+      SectorOperatorGroup g2;
+      g2.name = "4nf-w2";
+      g2.operatorId = "test|4nf-w2";
+      g2.manyBodyTerms = {w2term};
+      spec.w1 = {g1};
+      spec.w2 = {g2};
+      const PerturbativeSystem sys = buildPerturbativeSystem(spec);
+      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      // Independent full-cluster H0 lowest eigenvalue (degeneracy-safe).
+      const ClusterSpinMatrices cm =
+          buildClusterSpinMatrices(A, b, spin.rangeFm, pc, 0);
+      const int Nfull = nint * n;
+      std::vector<double> Hfull((size_t)Nfull * Nfull, 0.0);
+      const double cTrap = spec.h0Mev * spec.h0Mev / (2.0 * pc.K());
+      Interaction gforce = spin;
+      gforce.terms = {t3};
+      for (size_t z = 0; z < Hfull.size(); ++z)
+        Hfull[z] = cm.kinetic[z] + spin.strengthMev * cm.central[z] +
+                   spin.spinMev * cm.spin[z] + cTrap * cm.rho[z];
+      std::vector<double> scale;
+      if (A == 6) {
+        scale.resize((size_t)Nfull);
+        for (int j = 0; j < n; ++j) {
+          const double f = primitiveNormalization(
+              &b.widths[(size_t)j * (A - 1) * (A - 1)], A - 1);
+          for (int a = 0; a < nint; ++a)
+            scale[(size_t)a * n + j] = f;
+        }
+      }
+      const CanonicalResult canFull =
+          canonicalize(cm.overlap, {Hfull}, 1e-8, A == 6 ? 1e-8 : 0.0,
+                       A == 6 ? &scale : nullptr);
+      const RetainedEigenSystem fullEig =
+          retainedEigenSystem(canFull.operators[0], canFull.map.rank);
+      double bestFull = 1e300;
+      for (double e : fullEig.values)
+        bestFull = std::min(bestFull, std::fabs(e - lv.e0));
+      CHECK(bestFull < 1e-9 * std::max(1.0, std::fabs(lv.e0)));
+      // Source / W2 expectations in the selected component.
+      const int rank = sys.referenceStates.rank;
+      const int N = sys.referenceStates.map.inputShapes;
+      const auto &C = sys.referenceStates.map.C;
+      const auto &z0 = sys.referenceStates.vectors[0];
+      std::vector<double> c((size_t)N, 0.0);
+      for (int a = 0; a < N; ++a)
+        for (int r = 0; r < rank; ++r)
+          c[(size_t)a] += C[(size_t)a * rank + r] * z0[(size_t)r];
+      auto retainedSource = [&](const std::vector<double> &M,
+                                std::vector<double> &src) {
+        std::vector<double> Mc((size_t)N, 0.0);
+        for (int a = 0; a < N; ++a)
+          for (int b2 = 0; b2 < N; ++b2)
+            Mc[(size_t)a] += M[(size_t)a * N + b2] * c[(size_t)b2];
+        src.assign((size_t)rank, 0.0);
+        for (int r = 0; r < rank; ++r)
+          for (int a = 0; a < N; ++a)
+            src[(size_t)r] += C[(size_t)a * rank + r] * Mc[(size_t)a];
+        return quad(M, N, c, c);
+      };
+      const std::vector<double> M1full =
+          buildClusterManyBodyPotential(A, b, gforce, 0);
+      const std::vector<double> M1 = sliceComp(M1full, nint, n, 0);
+      Interaction g2force = spin;
+      g2force.terms = {w2term};
+      const std::vector<double> M2 = sliceComp(
+          buildClusterManyBodyPotential(A, b, g2force, 0), nint, n, 0);
+      std::vector<double> src1, src2;
+      const double ex1 = retainedSource(M1, src1);
+      const double ex2 = retainedSource(M2, src2);
+      CHECK_CLOSE(lv.e1, ex1, 1e-8 * std::max(1.0, std::fabs(ex1)));
+      CHECK_CLOSE(lv.e2Direct, ex2, 1e-8 * std::max(1.0, std::fabs(ex2)));
+      CHECK(sys.w2Direct.has_value());
+      CHECK_CLOSE(*sys.w2Direct, ex2, 1e-8 * std::max(1.0, std::fabs(ex2)));
+      CHECK(lv.sourceNames.size() == 1 && lv.sourceNames[0] == "3nf-w1");
+      CHECK(lv.w2SourceNames.size() == 1 && lv.w2SourceNames[0] == "4nf-w2");
+      std::vector<double> expected((size_t)sys.space.dim, 0.0);
+      for (int r = 0; r < rank; ++r)
+        expected[(size_t)r] = src1[(size_t)r];
+      const std::vector<double> &got = sys.w1.sources[0].values;
+      double srcScale = 0.0, srcDiff = 0.0;
+      for (int i = 0; i < sys.space.dim; ++i) {
+        srcScale = std::max(srcScale, std::fabs(expected[(size_t)i]));
+        srcDiff =
+            std::max(srcDiff, std::fabs(got[(size_t)i] - expected[(size_t)i]));
+      }
+      CHECK(srcDiff < 1e-9 * std::max(1.0, srcScale));
+      // Matter radius uses the canonical rho^2 operator.
+      const double rho0 = quad(sys.referenceStates.rho, rank, z0, z0);
+      const double rM = std::sqrt(std::max(0.0, rho0 / (double)A));
+      CHECK_CLOSE(lv.matterRadius.r, rM, 1e-9 * std::max(1.0, rM));
+      CHECK(lv.hasW2);
+      CHECK_CLOSE(lv.e2, lv.e2Direct + lv.e2Iter,
+                  1e-10 * std::max(1.0, std::fabs(lv.e2)));
+      std::printf(
+          "  A=%d cluster PT: E0 %.6f E1 %.6f E2 %.6f (direct %.6f iter "
+          "%.6f) r_m %.5f\n",
+          A, lv.e0, lv.e1, lv.e2, lv.e2Direct, lv.e2Iter, lv.matterRadius.r);
+    }
+    // A=5 P-channel (L=1) spin-local perturbative driver.
+    {
+      const Basis b = anis(5);
+      PerturbativeSectorSpec spec;
+      spec.particles = 5;
+      spec.basis0 = b;
+      spec.force = spin;
+      spec.h0Mev = 20.0;
+      spec.overlapTolerance = 1e-8;
+      spec.physConst = pc;
+      spec.orbitalL = 1;
+      spec.clusterComponent = 0;
+      SectorOperatorGroup g;
+      g.name = "3nf-w1";
+      g.operatorId = "test|3nf-w1-p";
+      g.manyBodyTerms = {t3};
+      spec.w1 = {g};
+      const PerturbativeSystem sys = buildPerturbativeSystem(spec);
+      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      const int nint = 4, n = b.shapes;
+      Interaction gf = spin;
+      gf.terms = {t3};
+      const std::vector<double> M1 =
+          sliceComp(buildClusterManyBodyPotential(5, b, gf, 1), nint, n, 0);
+      const int rank = sys.referenceStates.rank;
+      const int N = sys.referenceStates.map.inputShapes;
+      const auto &C = sys.referenceStates.map.C;
+      const auto &z0 = sys.referenceStates.vectors[0];
+      std::vector<double> c((size_t)N, 0.0);
+      for (int a = 0; a < N; ++a)
+        for (int r = 0; r < rank; ++r)
+          c[(size_t)a] += C[(size_t)a * rank + r] * z0[(size_t)r];
+      std::vector<double> Mc((size_t)N, 0.0);
+      for (int a = 0; a < N; ++a)
+        for (int b2 = 0; b2 < N; ++b2)
+          Mc[(size_t)a] += M1[(size_t)a * N + b2] * c[(size_t)b2];
+      const double ex1 = quad(M1, N, c, c);
+      CHECK_CLOSE(lv.e1, ex1, 1e-8 * std::max(1.0, std::fabs(ex1)));
+      std::printf("  A=5 cluster P PT: E0 %.6f E1 %.6f r_m %.5f\n", lv.e0,
+                  lv.e1, lv.matterRadius.r);
+    }
+    // S-wave table W1 source in the cluster driver and SU4-study inventory
+    // mapping for A=5 (3NF FittedShift + Model4NF W1).
+    {
+      const Basis b = anis(5);
+      NNTable tab;
+      tab.p = {0.4, 0.8};
+      tab.w = {0.2, 0.15};
+      tab.s1s0 = {1.0, 0.2, 0.2, 0.5};
+      tab.s3s1 = {0.3, -0.1, -0.1, 0.7};
+      PerturbativeSectorSpec spec;
+      spec.particles = 5;
+      spec.basis0 = b;
+      spec.force = spin;
+      spec.h0Mev = 20.0;
+      spec.overlapTolerance = 1e-8;
+      spec.physConst = pc;
+      SectorOperatorGroup gt;
+      gt.name = "nn-w1";
+      gt.operatorId = "test|nn-w1";
+      gt.pairTerms = {{&tab.s1s0, 0, 0, 1, 0.5, &tab},
+                      {&tab.s3s1, 0, 1, 0, 0.25, &tab}};
+      spec.w1 = {gt};
+      const PerturbativeSystem sys = buildPerturbativeSystem(spec);
+      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      NNTable scaled = tab;
+      for (double &v : scaled.s1s0)
+        v *= 0.5;
+      for (double &v : scaled.s3s1)
+        v *= 0.25;
+      const std::vector<double> Mfull =
+          buildClusterPairWavePotential(5, b, scaled);
+      const std::vector<double> M1 = sliceComp(Mfull, 4, b.shapes, 0);
+      const int rank = sys.referenceStates.rank;
+      const int N = sys.referenceStates.map.inputShapes;
+      const auto &C = sys.referenceStates.map.C;
+      const auto &z0 = sys.referenceStates.vectors[0];
+      std::vector<double> c((size_t)N, 0.0);
+      for (int a = 0; a < N; ++a)
+        for (int r = 0; r < rank; ++r)
+          c[(size_t)a] += C[(size_t)a * rank + r] * z0[(size_t)r];
+      const double ex1 = quad(M1, N, c, c);
+      CHECK_CLOSE(lv.e1, ex1, 1e-8 * std::max(1.0, std::fabs(ex1)));
+      std::printf("  A=5 cluster table W1: E1 %.6f (direct %.6f)\n", lv.e1,
+                  ex1);
+
+      OperatorInventory inv;
+      inv.prescription = OrderingPrescription::SU4Study;
+      InventoryTerm nnc;
+      nnc.label = "nn-common";
+      nnc.kind = InventoryKind::NNCommon;
+      nnc.order = 0;
+      nnc.strength = -10.0;
+      nnc.rangeFm = 2.0;
+      nnc.fitted = true;
+      nnc.regulator = "none";
+      nnc.source = "test";
+      inv.terms.push_back(nnc);
+      InventoryTerm base3;
+      base3.label = "3nf";
+      base3.kind = InventoryKind::Scalar3NF;
+      base3.order = 0;
+      base3.strength = -1.5;
+      base3.kappaFm2 = 0.5;
+      base3.fitted = true;
+      base3.regulator = "none";
+      base3.source = "test";
+      inv.terms.push_back(base3);
+      InventoryTerm shift;
+      shift.label = "shift-3nf";
+      shift.kind = InventoryKind::FittedShift;
+      shift.order = 1;
+      shift.strength = 0.3;
+      shift.fitted = true;
+      shift.shifts = "3nf";
+      shift.regulator = "none";
+      shift.source = "test";
+      inv.terms.push_back(shift);
+      InventoryTerm four;
+      four.label = "4nf-w1";
+      four.kind = InventoryKind::Model4NF;
+      four.order = 1;
+      four.strength = 2.5;
+      four.kappaFm2 = 0.4;
+      four.placement = InventoryPlacement::W1;
+      four.regulator = "none";
+      four.source = "test";
+      inv.terms.push_back(four);
+      applyOrdering(inv);
+      validateInventory(inv);
+      PerturbativeSectorSpec invSpec;
+      invSpec.particles = 5;
+      invSpec.basis0 = b;
+      invSpec.force =
+          makeInteraction("spin-local", 2.0, -10.0, 0.0, true, true, true);
+      invSpec.force.terms = {{3, 0.5, -1.5, 1}};
+      invSpec.h0Mev = 20.0;
+      invSpec.overlapTolerance = 1e-8;
+      invSpec.physConst = pc;
+      const PerturbativeSectorSpec filled =
+          sectorSpecFromInventory(inv, invSpec);
+      CHECK(filled.w1.size() == 2);
+      const PerturbativeLevel lvInv = perturbSector(filled);
+      CHECK(lvInv.sourceNames.size() == 2);
+      bool sawShift = false, saw4 = false;
+      for (const std::string &nm : lvInv.sourceNames) {
+        if (nm == "shift-3nf")
+          sawShift = true;
+        if (nm == "4nf-w1")
+          saw4 = true;
+      }
+      CHECK(sawShift && saw4);
+      std::printf("  A=5 cluster inventory PT: E0 %.6f E1 %.6f E2 %.6f\n",
+                  lvInv.e0, lvInv.e1, lvInv.e2);
+
+      // CLI smoke: n-alpha spin-local fixture + SU4-study inventory.
+      const fs::path tmp =
+          fs::temp_directory_path() /
+          ("gausscode_test_cluster_pt_" + std::to_string((long long)getpid()));
+      fs::create_directories(tmp);
+      const Basis a4 = smallBasis(4, 2);
+      Interaction cliForce =
+          makeInteraction("spin-local", 2.0, -10.0, 0.0, true, true, true);
+      const fs::path fx = tmp / "n5.txt";
+      writeFixtureV4(fx, "n-alpha", 5, "S", "", cliForce, b, a4, {20.0}, 1,
+                     1e-8, 0.0);
+      const fs::path invFile = tmp / "su4_5.inv";
+      {
+        std::ofstream out(invFile);
+        out << "gausscode operator inventory v1\n"
+               "prescription = su4-study\n"
+               "term label=nn-common kind=NNCommon order=0 strength=-10.0 "
+               "range_fm=2.0 fitted=yes regulator=none source=test\n"
+               "term label=3nf kind=Scalar3NF order=0 strength=-1.5 "
+               "kappa_fm2=0.5 fitted=yes regulator=none source=test\n"
+               "term label=shift-3nf kind=FittedShift order=1 strength=0.3 "
+               "fitted=yes shifts=3nf regulator=none source=test\n"
+               "term label=4nf-w1 kind=Model4NF order=1 strength=2.5 "
+               "kappa_fm2=0.4 placement=W1 regulator=none source=test\n";
+      }
+      const fs::path csv = tmp / "pt.csv";
+      const fs::path rec = tmp / "pt.record";
+      const std::string cmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" n-alpha --basis \"" +
+          fx.string() + "\" --channel S --term 3,0.5,-1.5 --inventory \"" +
+          invFile.string() + "\" --csv \"" + csv.string() + "\" --record \"" +
+          rec.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(cmd.c_str()) == 0);
+      {
+        std::ifstream in(csv);
+        std::string header, data;
+        std::getline(in, header);
+        std::getline(in, data);
+        const auto row = splitCsvLine(data);
+        CHECK(row.size() == 41);
+        if (row.size() == 41) {
+          CHECK(row[0] == "n-alpha");
+          CHECK(row[1] == "A=5 cluster S");
+          CHECK(row[22] == "su4-study");
+          CHECK(row[23] == "W1");
+          CHECK(row[24] == "W1-only");
+          CHECK_CLOSE(std::stod(row[8]), lvInv.e0,
+                      1e-8 * std::max(1.0, std::fabs(lvInv.e0)));
+          CHECK_CLOSE(std::stod(row[9]), lvInv.e1,
+                      1e-8 * std::max(1.0, std::fabs(lvInv.e1)));
+        }
+      }
+      {
+        std::ifstream in(rec);
+        std::string line;
+        std::getline(in, line);
+        CHECK(line.find(" 4nf=W1 ") != std::string::npos);
+        CHECK(line.find(" status=ok") != std::string::npos);
+      }
+      std::printf("  A=5 cluster inventory CLI PT OK\n");
+      fs::remove_all(tmp);
+    }
   }
   return gausscode_test::finish("TestCluster");
 }

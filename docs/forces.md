@@ -90,7 +90,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P, 1S0/3S1) | yes (L=0, 1S0/3S1) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
 | spin-local reference SVM | yes | yes | yes (S/P) | yes (L=0) | [link](manual.md#reference-and-response-svm) |
-| perturbation theory (`--inventory`) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
+| perturbation theory (`--inventory`) | yes | yes | yes (single cluster component, S/P, L=0 W1/W2) | yes (single component, L=0) | [link](manual.md#perturbative-runs-and-inventories) |
 | explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | retained HO trap, optional | yes | yes | mandatory | mandatory | [link](manual.md#trap) |
 
@@ -155,9 +155,12 @@ only; `no` = rejected. The last column links to the CLI manual.
   enter both channels, and L=0 1S0/3S1 S-wave NN tables (including
   S-wave derivative contacts) enter both S and P channels (R77/R81).
   Spin-local reference SVM (`svm n-alpha`, S/P) uses the same physical
-  widths and supports scalar terms and L=0 1S0/3S1 tables (R86). No
-  separable singlet/triplet projectors, no OPE, no S-D/3P0/L>0 table
-  channels, no perturbation theory (O30).
+  widths and supports scalar terms and L=0 1S0/3S1 tables (R86).
+  The spin-local perturbative driver (`--inventory`, R87) works in one
+  selected internal cluster component channel (default component 0):
+  S/P orbital channels, scalar many-body and L=0 1S0/3S1 W1/W2 sources,
+  `su4-study` and table-driven inventories, no Stage B/PPI; W1/W2
+  tensor/S-D/3P0/L>0 channels remain open (O30).
 
 ### A=6 (a6)
 
@@ -166,8 +169,11 @@ only; `no` = rejected. The last column links to the CLI manual.
 - Dense L=0 spin-local cluster solve (`V_c + V_sigma sigma.sigma`,
   physical fm^-2 widths; R76) with scalar 3NF/4NF terms and L=0
   1S0/3S1 S-wave NN tables/contacts (R77); spin-local reference SVM
-  (`svm a6`, L=0) is supported (R86); no S-D/3P0 channels and no
-  perturbative driver (O30).
+  (`svm a6`, L=0) is supported (R86), and the spin-local perturbative
+  driver (`--inventory`, R87) supports one selected internal cluster
+  component (component 0 is S=1,T=0; components 3..5 are S=0,T=1),
+  scalar many-body and L=0 1S0/3S1 W1/W2 sources, `su4-study` and
+  table-driven inventories; no S-D/3P0/L>0 channels or Stage B (O30).
 
 ## Target force sets
 

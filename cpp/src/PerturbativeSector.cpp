@@ -15,9 +15,12 @@
 
 #include "gausscode/Angular.h"
 #include "gausscode/Blocks.h"
+#include "gausscode/Cluster.h"
+#include "gausscode/ClusterSpin.h"
 #include "gausscode/L2Coupled.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Observables.h"
+#include "gausscode/Solver.h"
 
 namespace gausscode {
 
@@ -1119,9 +1122,363 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
   return out;
 }
 
+void appendClusterTableL0Groups(const NNTable &table, const std::string &label,
+                                int order,
+                                std::vector<SectorOperatorGroup> &groups) {
+  bool unsupported = hasNonzeroBlock(table.sd) || hasNonzeroBlock(table.ds) ||
+                     hasNonzeroBlock(table.d3d1) || hasNonzeroBlock(table.p30);
+  for (const std::vector<double> &b : table.scalar)
+    unsupported = unsupported || hasNonzeroBlock(b);
+  for (const PWBlock &b : table.pw)
+    unsupported = unsupported || hasNonzeroBlock(b.values);
+  if (unsupported)
+    throw std::invalid_argument(
+        "A=5,6 cluster perturbative driver supports L=0 1S0/3S1 table "
+        "blocks only; L>0/3P0/S-D channels remain open in O30");
+  auto add = [&](const std::vector<double> &block, const char *name, int s,
+                 int t) {
+    if (block.empty() || !hasNonzeroBlock(block))
+      return;
+    SectorOperatorGroup g;
+    g.name = label + ":" + name;
+    g.operatorId =
+        "cluster-table|" + label + "|" + name +
+        "|order=" + std::to_string(order) +
+        "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
+        (table.parametersSha256.empty() ? "-" : table.parametersSha256);
+    g.pairTerms.push_back({&block, 0, s, t, 1.0, &table});
+    groups.push_back(std::move(g));
+  };
+  add(table.s1s0, "1S0", 0, 1);
+  add(table.s3s1, "3S1", 1, 0);
+}
+
+void validateClusterGroups(const std::vector<SectorOperatorGroup> &groups,
+                           const char *what) {
+  for (const SectorOperatorGroup &group : groups) {
+    if (group.name.empty())
+      throw std::invalid_argument(std::string(what) +
+                                  ": operator group needs a name");
+    validatePairTerms(group.pairTerms, what);
+    validateTensorTerms(group.tensorTerms, what);
+    validateTensorTerms(group.pairWaveTerms, what);
+    validateManyBodyTerms(group.manyBodyTerms, what);
+    if (!group.tensorTerms.empty() || !group.pairWaveTerms.empty())
+      throw std::invalid_argument(
+          std::string(what) +
+          ": A=5,6 cluster perturbative driver supports L=0 pair terms, "
+          "scalar many-body terms and 1S0/3S1 tables only (O30 L>0 channels "
+          "remain open)");
+    for (const ExplicitPairTerm &term : group.pairTerms) {
+      if (term.l != 0)
+        throw std::invalid_argument(
+            std::string(what) +
+            ": A=5,6 cluster pair terms require l=0 (O30 L>0 channels remain "
+            "open)");
+      if (!((term.s == 0 && term.t == 1) || (term.s == 1 && term.t == 0)))
+        throw std::invalid_argument(
+            std::string(what) +
+            ": A=5,6 cluster pair terms require the 1S0 (s=0,t=1) or 3S1 "
+            "(s=1,t=0) channel");
+    }
+  }
+}
+
+PerturbativeSystem
+buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
+  const int A = spec.particles;
+  if (A != 5 && A != 6)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: cluster branch supports A=5,6");
+  if (spec.iterateTensor)
+    throw std::invalid_argument(
+        "A=5,6 cluster perturbation has no L=2 Stage B coupled reference "
+        "(O30)");
+  if (spec.separableH0)
+    throw std::invalid_argument(
+        "A=5,6 cluster perturbation does not use separableH0");
+  if (spec.force.kind != "spin-local")
+    throw std::invalid_argument(
+        "A=5,6 cluster perturbation requires the spin-local force");
+  if (!std::isfinite(spec.force.rangeFm) || !(spec.force.rangeFm > 0.0) ||
+      !std::isfinite(spec.force.strengthMev) ||
+      !std::isfinite(spec.force.spinMev))
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: invalid cluster spin-local force");
+  if (!(std::isfinite(spec.h0Mev) && spec.h0Mev > 0.0))
+    throw std::invalid_argument(
+        "A=5,6 cluster perturbation requires a positive trap");
+  if (!(spec.overlapTolerance > 0.0 && spec.overlapTolerance < 1.0))
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: invalid overlap tolerance");
+  const int d = A - 1;
+  const Basis &basis = spec.basis0;
+  if (basis.particles != A || basis.dim != d || basis.shapes < 1 ||
+      (int)basis.widths.size() != basis.shapes * d * d)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: cluster basis does not match particles");
+  if (spec.orbitalL < 0 || spec.orbitalL > 1 || (spec.orbitalL == 1 && A != 5))
+    throw std::invalid_argument(
+        "A=5,6 cluster perturbation supports L=0 (and L=1 at A=5)");
+  if (spec.orbitalL == 1 && (int)basis.directions.size() != basis.shapes * d)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: A=5 L=1 cluster basis needs directions");
+  const bool tableDriven = spec.tables != nullptr;
+  if (tableDriven) {
+    validateTableH0(spec);
+    if (!spec.tables->table[0])
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: cluster table H0 needs the LO table");
+  }
+  const auto clusterStates = clusterInternalStates(A);
+  const int nint = (int)clusterStates.size();
+  if (spec.clusterComponent < 0 || spec.clusterComponent >= nint)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: invalid A=5,6 cluster component");
+  const int comp = spec.clusterComponent;
+  const int n = basis.shapes;
+  const int Nfull = nint * n;
+  const double R2 = spec.force.rangeFm * spec.force.rangeFm;
+  const ClusterSpinMatrices m = buildClusterSpinMatrices(
+      A, basis, spec.force.rangeFm, spec.physConst, spec.orbitalL);
+  std::vector<double> primH((size_t)Nfull * Nfull, 0.0);
+  const double cTrap = spec.h0Mev * spec.h0Mev / (2.0 * spec.physConst.K());
+  for (size_t z = 0; z < primH.size(); ++z)
+    primH[z] = m.kinetic[z] + spec.force.strengthMev * m.central[z] +
+               spec.force.spinMev * m.spin[z] + cTrap * m.rho[z];
+  if (!spec.force.terms.empty()) {
+    const std::vector<double> mb =
+        buildClusterManyBodyPotential(A, basis, spec.force, spec.orbitalL);
+    for (size_t z = 0; z < primH.size(); ++z)
+      primH[z] += mb[z];
+  }
+  auto addTableToH0 = [&](const NNTable &table) {
+    const std::vector<double> pv =
+        spec.orbitalL == 0
+            ? buildClusterPairWavePotential(A, basis, table)
+            : buildClusterLinearPairWavePotential(A, basis, table);
+    for (size_t z = 0; z < primH.size(); ++z)
+      primH[z] += pv[z];
+  };
+  if (tableDriven) {
+    addTableToH0(*spec.tables->table[0]);
+  } else if (spec.force.nn || !spec.force.nnTable.empty()) {
+    std::shared_ptr<const NNTable> nn = spec.force.nn;
+    if (!nn)
+      nn = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
+    addTableToH0(*nn);
+  }
+  auto sliceComponent = [&](const std::vector<double> &full, const char *what) {
+    if ((int)full.size() != Nfull * Nfull)
+      throw std::logic_error(
+          "buildPerturbativeSystem: cluster primitive matrix size mismatch");
+    double scale = 0.0;
+    for (double v : full)
+      scale = std::max(scale, std::fabs(v));
+    for (int a = 0; a < nint; ++a)
+      for (int b = 0; b < nint; ++b)
+        if (a != b)
+          for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j)
+              if (std::fabs(
+                      full[(size_t)(a * n + i) * Nfull + (size_t)(b * n + j)]) >
+                  1e-9 * std::max(1.0, scale))
+                throw std::invalid_argument(
+                    std::string("A=5,6 cluster perturbative driver: ") + what +
+                    " mixes internal cluster components; select a diagonal "
+                    "component channel (O30)");
+    std::vector<double> out((size_t)n * n, 0.0);
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j < n; ++j)
+        out[(size_t)i * n + j] =
+            full[(size_t)(comp * n + i) * Nfull + (size_t)(comp * n + j)];
+    return out;
+  };
+  const std::vector<double> ov = sliceComponent(m.overlap, "overlap");
+  const std::vector<double> hPrim =
+      sliceComponent(primH, "H0 potential/kinetic");
+  const std::vector<double> rhoPrim = sliceComponent(m.rho, "rho");
+  std::vector<double> scale;
+  if (A == 6) {
+    scale.resize((size_t)n);
+    for (int j = 0; j < n; ++j)
+      scale[(size_t)j] =
+          primitiveNormalization(&basis.widths[(size_t)j * d * d], d);
+  }
+  const CanonicalResult can =
+      canonicalize(ov, {hPrim, rhoPrim}, spec.overlapTolerance,
+                   A == 6 ? 1e-8 : 0.0, A == 6 ? &scale : nullptr);
+  ExplicitSectorStates st;
+  st.map = can.map;
+  st.map.basisHash = basisFingerprint(basis);
+  st.rank = can.map.rank;
+  if (st.rank < 1)
+    throw std::runtime_error(
+        "buildPerturbativeSystem: empty cluster reference space");
+  st.h0 = can.operators[0];
+  st.rho = can.operators[1];
+  const RetainedEigenSystem stEig = retainedEigenSystem(st.h0, st.rank);
+  st.values = stEig.values;
+  st.vectors = stEig.vectors;
+  if (st.rank >= 2 && !(st.values[1] - st.values[0] >
+                        1e-10 * std::max(1.0, std::fabs(st.values[0]))))
+    throw std::runtime_error(
+        "buildPerturbativeSystem: cluster reference is degenerate within "
+        "the selected internal channel");
+
+  PerturbativeSystem out;
+  out.particles = A;
+  out.rangeFm = spec.force.rangeFm;
+  out.h0Mev = spec.h0Mev;
+  out.overlapTolerance = spec.overlapTolerance;
+  out.physConst = spec.physConst;
+  out.ptOptions = spec.ptOptions;
+  out.tables = spec.tables;
+  out.referenceStates = std::move(st);
+  out.rhoRetained.assign(out.referenceStates.rho.begin(),
+                         out.referenceStates.rho.end());
+  for (double &v : out.rhoRetained)
+    v /= R2; // solvePerturbativeSystem multiplies the stored rho by R^2
+  std::vector<RetainedBlock> blocks;
+  RetainedBlock refBlock;
+  refBlock.label = "A=" + std::to_string(A) +
+                   " spin-local L=" + std::to_string(spec.orbitalL) +
+                   " c=" + std::to_string(comp);
+  refBlock.map = out.referenceStates.map;
+  refBlock.h0 = out.referenceStates.h0;
+  blocks.push_back(std::move(refBlock));
+  out.space = directSumRetained(blocks);
+  const int dim = out.space.dim;
+  out.referenceBlock = 0;
+  out.reference = out.space.embed(0, out.referenceStates.vectors[0]);
+  const RetainedEigenSystem eig = retainedEigenSystem(out.space.h0, dim);
+  double refOverlap = 0.0;
+  for (int i = 0; i < dim; ++i)
+    refOverlap += eig.vectors[0][(size_t)i] * out.reference[(size_t)i];
+  if (std::fabs(std::fabs(refOverlap) - 1.0) > 1e-8)
+    throw std::runtime_error(
+        "buildPerturbativeSystem: cluster reference is not the lowest "
+        "retained state");
+  out.responseKets = dim - 1;
+  out.response.assign((size_t)dim * (size_t)out.responseKets, 0.0);
+  for (int k = 1; k < dim; ++k)
+    for (int i = 0; i < dim; ++i)
+      out.response[(size_t)i * out.responseKets + (size_t)(k - 1)] =
+          eig.vectors[(size_t)k][(size_t)i];
+  out.tensorMode = "none";
+  out.dWaveProbability = 0.0;
+  out.referenceBlocks = 1;
+
+  std::vector<SectorOperatorGroup> w1Groups = spec.w1;
+  std::vector<SectorOperatorGroup> w2Groups = spec.w2;
+  if (tableDriven) {
+    const TablePotentialSet &ts = *spec.tables;
+    const std::string loLabel = ts.label[0].empty() ? "nn-lo" : ts.label[0];
+    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
+    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
+    (void)loLabel;
+    if (ts.w1)
+      appendClusterTableL0Groups(*ts.w1, nloLabel, 1, w1Groups);
+    if (ts.w2)
+      appendClusterTableL0Groups(*ts.w2, n2loLabel, 2, w2Groups);
+  }
+  validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1");
+  validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2");
+
+  const int N = out.referenceStates.map.inputShapes;
+  const std::uint64_t hBasis = basisFingerprint(basis);
+  auto makePrimitiveMatrix = [&](const SectorOperatorGroup &group) {
+    std::vector<double> Mfull((size_t)Nfull * Nfull, 0.0);
+    if (!group.pairTerms.empty()) {
+      const NNTable *grid = group.pairTerms.front().table;
+      if (!grid)
+        throw std::invalid_argument(
+            "cluster source: pair term needs a table grid");
+      const int np = grid->size();
+      NNTable tmp;
+      tmp.p = grid->p;
+      tmp.w = grid->w;
+      tmp.s1s0.assign((size_t)np * np, 0.0);
+      tmp.s3s1.assign((size_t)np * np, 0.0);
+      for (const ExplicitPairTerm &term : group.pairTerms) {
+        if (!term.block || !term.table || !sameGrid(*term.table, *grid))
+          throw std::invalid_argument(
+              "cluster source: pair term block/table mismatch");
+        if ((int)term.block->size() != np * np)
+          throw std::invalid_argument(
+              "cluster source: pair block grid mismatch");
+        std::vector<double> &dest =
+            (term.s == 0 && term.t == 1) ? tmp.s1s0 : tmp.s3s1;
+        for (size_t z = 0; z < dest.size(); ++z)
+          dest[z] += term.strength * (*term.block)[z];
+      }
+      const std::vector<double> pv =
+          spec.orbitalL == 0
+              ? buildClusterPairWavePotential(A, basis, tmp)
+              : buildClusterLinearPairWavePotential(A, basis, tmp);
+      for (size_t z = 0; z < Mfull.size(); ++z)
+        Mfull[z] += pv[z];
+    }
+    if (!group.manyBodyTerms.empty()) {
+      Interaction gf = spec.force;
+      gf.terms = group.manyBodyTerms;
+      gf.nn.reset();
+      gf.nnTable.clear();
+      const std::vector<double> pv =
+          buildClusterManyBodyPotential(A, basis, gf, spec.orbitalL);
+      for (size_t z = 0; z < Mfull.size(); ++z)
+        Mfull[z] += pv[z];
+    }
+    return sliceComponent(Mfull, "perturbation operator");
+  };
+  auto addClusterTerms = [&](const std::vector<SectorOperatorGroup> &groups,
+                             std::vector<SourceTerm> &terms) {
+    for (const SectorOperatorGroup &group : groups) {
+      if (group.pairTerms.empty() && group.manyBodyTerms.empty())
+        continue;
+      std::vector<double> M = makePrimitiveMatrix(group);
+      PrimitiveApply apply = [M, N](const std::vector<double> &c) {
+        if ((int)c.size() != N)
+          throw std::invalid_argument(
+              "cluster source: ket coefficient size mismatch");
+        std::vector<double> outv((size_t)N, 0.0);
+        for (int r = 0; r < N; ++r) {
+          double sum = 0.0;
+          for (int col = 0; col < N; ++col)
+            sum += M[(size_t)r * N + col] * c[(size_t)col];
+          outv[(size_t)r] = sum;
+        }
+        return outv;
+      };
+      terms.push_back(
+          {group.name, 0, 0, apply, group.operatorId, hBasis, hBasis});
+    }
+  };
+  std::vector<SourceTerm> w1Terms, w2Terms;
+  addClusterTerms(w1Groups, w1Terms);
+  addClusterTerms(w2Groups, w2Terms);
+  out.w1 = buildSources(out.space, out.reference, w1Terms);
+  if (!w2Terms.empty()) {
+    const SourceSet w2 = buildSources(out.space, out.reference, w2Terms);
+    double direct = 0.0;
+    for (const PerturbationSource &src : w2.sources) {
+      const double value = dotProd(out.reference, src.values);
+      direct += value;
+      out.w2SourceNames.push_back(src.name);
+      out.w2DirectSplit.push_back(value);
+    }
+    out.w2Direct = direct;
+  } else if (!w2Groups.empty()) {
+    out.w2Direct = 0.0;
+  }
+  return out;
+}
+
 } // namespace
 
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
+  if (spec.particles == 5 || spec.particles == 6)
+    return buildClusterSpinPerturbativeSystem(spec);
   if (spec.iterateTensor)
     return buildIteratedSystem(spec);
   const int A = spec.particles;
@@ -1480,8 +1837,8 @@ PerturbativeLevel
 solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
                                     const std::vector<double> &response,
                                     int responseKets) {
-  if (system.particles != 3 && system.particles != 4)
-    throw std::invalid_argument("solvePerturbativeSystem: supports A=3,4");
+  if (system.particles < 3 || system.particles > 6)
+    throw std::invalid_argument("solvePerturbativeSystem: supports A=3..6");
   const int blockCount = system.space.blockCount;
   if (system.referenceStates.rank < 1 ||
       (int)system.reference.size() != system.space.dim ||

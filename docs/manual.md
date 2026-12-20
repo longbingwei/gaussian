@@ -22,7 +22,10 @@ Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
 `--channel S|P|both` exists for `n-alpha` only (`--channel S|P` in
 `svm`); `--sector` selects explicit spin-local sectors for A=3,4 or
-SU(4) cluster partners for A=5,6; `--inventory` is triton/alpha only.
+SU(4) cluster partners for A=5,6; `--inventory` is supported for
+triton/alpha explicit sectors and (R87) n-alpha/a6 spin-local cluster
+perturbation in one selected internal component (see the perturbative
+section).
 The deuteron (A=2) uses the SU(4) separable/local 2NF, optional trap,
 `--nn-table` 3S1 S-S block and basis/SVM paths; it has no spin-local or
 perturbative driver. The solve command has no `--force/--range/--strength`
@@ -115,9 +118,11 @@ exp(-r_ij^2/R^2)`:
   (`--nn-table`); trial candidate shapes are anisotropic pair-deformed
   physical widths. Perturbation, S-D/3P0/L>0 table channels and OPE
   remain unsupported on this path.
-  For A=5,6 there is no perturbative W1/W2 driver: the target NLO terms
-  are entered directly into this dense H0 (spin-local central+spin-spin,
-  scalar `--term` projectors, L=0 1S0/3S1 tables/contacts).
+  For A=5,6 the target NLO terms are entered directly into this dense H0
+  (spin-local central+spin-spin, scalar `--term` projectors, L=0
+  1S0/3S1 tables/contacts). An optional single-component perturbative
+  W1/W2 driver is also available (R87, see the perturbative section) for
+  scalar and L=0 pair sources; target Set 1/2 still use direct H0.
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
   units; `--family trial|compact`, `--shapes`, `--seed`). For A=5,6 use
   `basis import --kind spin-local` with physical fm^-2 widths and
@@ -134,12 +139,28 @@ exp(-r_ij^2/R^2)`:
 
     gausscode triton|alpha --basis FILE --sector 0,1,1,1,1 \
         --inventory FILE [options]
+    gausscode n-alpha|a6 --basis FILE --channel S|P --inventory FILE [options]
 
-- Requires a `spin-local` fixture (X/R widths) with `directions` for the
-  L=2 channels (a schema-v5 `l2Basis` supplies a separate L=2 basis when
-  present; otherwise the primary block is used as `basis2`), an L=0
-  sector (`--sector` or fixture `sector`), `--levels 1`; no Lanczos, no
-  `--nn-table`.
+- Triton/alpha requires a `spin-local` fixture (X/R widths) with
+  `directions` for the L=2 channels (a schema-v5 `l2Basis` supplies a
+  separate L=2 basis when present; otherwise the primary block is used
+  as `basis2`), an L=0 sector (`--sector` or fixture `sector`),
+  `--levels 1`; no Lanczos, no `--nn-table`.
+- A=5,6 cluster perturbation (R87) requires a spin-local fixture with
+  physical fm^-2 widths and `--levels 1` (no Lanczos, no `--sector`
+  requirement; A=5 selects `--channel S` or `P`, default S; A=6 is L=0).
+  It runs one selected internal cluster component (`clusterComponent=0`
+  in the API; A=6 component 0 is the S=1,T=0 block, components 3..5 the
+  S=0,T=1 block) because the cluster H0 is internally degenerate.
+  Supported inventory prescriptions are `su4-study` (fixture spin-local
+  force must match the common SU4 `NNCommon` with `spinMev=0`) and
+  `table-driven` (LO S-wave table H0; W1/W2 L0 1S0/3S1 table pieces);
+  `ppi-inspired` separable H0, Stage B (`--iterate-tensor`),
+  `--response-candidates` and L>0/tensor/S-D/3P0 W1/W2 terms are
+  rejected (O30). Direct API `PerturbativeSectorSpec` also accepts
+  `w1`/`w2` groups with `manyBodyTerms` (3NF/4NF) and L=0 1S0/3S1
+  `pairTerms` (`orbitalL=1` for A=5 P), and reports the cluster matter
+  radius in `matterRadiusFm`.
 - Reference mode: `su4-study`, `ppi-inspired`, `table-driven`.
   Stage A (default, `tensor_mode=perturbative`) or Stage B with
   `--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`; job keys
@@ -233,8 +254,10 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   blocks only (other angular channels ignored). Explicit-sector solves
   reject `--nn-table` (table-driven inventory supplies their pair
   blocks). Cannot be combined with `--inventory` or `--iterate-tensor`
-  (the spin-local A=5,6 direct path accepts the flag; there is no
-  perturbative A=5,6 driver). Non-zero ignored blocks warn.
+  (the spin-local A=5,6 direct path accepts the flag and the A=5,6
+  spin-local SVM accepts L=0 1S0/3S1 blocks; the optional A=5,6
+  perturbative driver takes its tables from `--inventory`). Non-zero
+  ignored blocks warn.
 - Table-driven PT: `NNTablePotential` terms with `table=PATH`, orders
   0/1/2; `pieces = incremental` (order-n table is the correction) or
   `cumulative` (order-n table is the potential through order n). LO

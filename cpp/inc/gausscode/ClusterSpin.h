@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "Basis.h"
+#include "Interaction.h"
 #include "PhysConst.h"
 
 namespace gausscode {
@@ -49,6 +50,17 @@ std::vector<double> buildClusterPairWavePotential(int particles,
 std::vector<double> buildClusterLinearPairWavePotential(int particles,
                                                         const Basis &basis,
                                                         const NNTable &table);
+
+// Scalar separable many-body projector terms (body rank 2..4) in the same
+// A=5,6 cluster convention (ell=0, or ell=1 for A=5), divided by the
+// cluster irrep factor as in clusterSpinProblem. Returns the
+// (components*shapes)^2 primitive matrix in MeV; force.terms supplies the
+// kappa/strength values (force.rangeFm is not used: basis widths are
+// physical fm^-2). Used by the A=5,6 perturbative W1/W2 driver.
+std::vector<double> buildClusterManyBodyPotential(int particles,
+                                                  const Basis &basis,
+                                                  const Interaction &force,
+                                                  int ell = 0);
 
 } // namespace gausscode
 

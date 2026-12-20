@@ -116,6 +116,9 @@ struct ExplicitSectorStates {
   std::vector<double> h0;                   // rank x rank row-major (MeV)
   std::vector<double> values;               // rank eigenvalues ascending
   std::vector<std::vector<double>> vectors; // rank eigenvectors
+  // Optional canonical rho^2 operator (rank x rank row-major); filled by the
+  // A=5,6 cluster spin-local builder for perturbative radius observables.
+  std::vector<double> rho;
 };
 
 ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,

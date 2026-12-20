@@ -1961,9 +1961,11 @@ int main(int argc, char **argv) {
     if (opt.iterateTensor && !perturbative)
       throw std::invalid_argument(
           "--iterate-tensor requires --inventory (perturbative runs)");
-    if (perturbative && command != "triton" && command != "alpha")
+    if (perturbative && command != "triton" && command != "alpha" &&
+        command != "n-alpha" && command != "a6")
       throw std::invalid_argument(
-          "perturbative runs support triton and alpha only (--inventory)");
+          "perturbative runs support triton, alpha, n-alpha and a6 "
+          "(--inventory)");
     if (opt.responseSvm && !perturbative)
       throw std::invalid_argument(
           "--response-svm is only supported with --inventory "
@@ -2062,6 +2064,11 @@ int main(int argc, char **argv) {
     if (perturbative) {
       perturbativeBasis2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
       perturbativeStageB = opt.iterateTensor;
+      if ((fx.particles == 5 || fx.particles == 6) &&
+          !opt.responseCandidatesPath.empty())
+        throw std::runtime_error(
+            "--response-candidates is not used with A=5,6 cluster "
+            "perturbation (O30)");
       if (!opt.responseCandidatesPath.empty()) {
         const Fixture cf = readFixture(opt.responseCandidatesPath);
         if (cf.particles != fx.particles || cf.basis.dim != fx.basis.dim ||
@@ -2131,21 +2138,45 @@ int main(int argc, char **argv) {
     std::shared_ptr<const TablePotentialSet> tableSet;
     std::string tableConsumed = "none", tableIgnored = "none";
     if (perturbative) {
-      if (fx.particles != 3 && fx.particles != 4)
+      const bool clusterPt = fx.particles == 5 || fx.particles == 6;
+      if (!clusterPt && fx.particles != 3 && fx.particles != 4)
         throw std::invalid_argument(
-            "perturbative runs support A=3,4 explicit sectors");
-      if (!sector)
-        throw std::invalid_argument(
-            "perturbative runs require an explicit L=0 sector (--sector "
-            "L,twoS,twoJ,twoT,parity or fixture sector)");
-      if (sector->L != 0)
-        throw std::invalid_argument(
-            "perturbative runs use the L=0 reference sector (--sector)");
+            "perturbative runs support A=3..6 explicit/cluster sectors");
+      int ptOrbitalL = 0;
+      if (clusterPt) {
+        if (fx.kernelForce.kind != "spin-local")
+          throw std::invalid_argument(
+              "A=5,6 perturbative runs require a spin-local basis fixture");
+        if (fx.particles == 5) {
+          const std::string ch = opt.channelArg ? *opt.channelArg : "S";
+          if (ch != "S" && ch != "P")
+            throw std::invalid_argument(
+                "A=5 cluster perturbative runs use --channel S or P");
+          ptOrbitalL = ch == "P" ? 1 : 0;
+        }
+        if (perturbativeStageB)
+          throw std::invalid_argument(
+              "Stage B (--iterate-tensor) is not available for A=5,6 cluster "
+              "perturbation (O30)");
+        if (fx.particles == 5 && ptOrbitalL == 1 && fx.hasSector &&
+            fx.sector.L > 0) {
+          // The cluster sector line is SU(4) metadata; --channel controls
+          // the spin-local A=5 S/P reference.
+        }
+      } else {
+        if (!sector)
+          throw std::invalid_argument(
+              "perturbative runs require an explicit L=0 sector (--sector "
+              "L,twoS,twoJ,twoT,parity or fixture sector)");
+        if (sector->L != 0)
+          throw std::invalid_argument(
+              "perturbative runs use the L=0 reference sector (--sector)");
+      }
       if (lev != 1)
         throw std::invalid_argument(
             "perturbative runs compute the ground-state level only (levels "
             "must be 1)");
-      if (fx.kernelForce.kind != "spin-local")
+      if (!clusterPt && fx.kernelForce.kind != "spin-local")
         throw std::invalid_argument(
             "perturbative runs require a spin-local basis fixture");
       if (opt.eigen.solver == EigenSolver::Lanczos)
@@ -2154,6 +2185,11 @@ int main(int argc, char **argv) {
             "eigensolver");
       const OperatorInventory inventory =
           readOperatorInventory(*opt.inventoryPath);
+      if (clusterPt &&
+          inventory.prescription == OrderingPrescription::PPIInspired)
+        throw std::runtime_error(
+            "A=5,6 cluster perturbation supports su4-study and table-driven "
+            "inventories (PPI-inspired separable H0 is unavailable)");
       if (perturbativeStageB &&
           inventory.prescription != OrderingPrescription::TableDriven)
         throw std::runtime_error("Stage B (--iterate-tensor) requires a "
@@ -2179,7 +2215,10 @@ int main(int argc, char **argv) {
           double ignoredMax = 0.0;
           std::string ignoredNames;
           for (const TableBlockInfo &b : cov.blocks) {
-            if (b.consumed) {
+            const bool clusterConsumed =
+                clusterPt && (b.name == "1S0" || b.name == "3S1");
+            const bool taken = clusterPt ? clusterConsumed : b.consumed;
+            if (taken) {
               addUnique(consumed, b.name);
             } else {
               addUnique(ignored, b.name);
@@ -2229,14 +2268,22 @@ int main(int argc, char **argv) {
       displayForce = fx.force;
       displayForce.kind = "perturbative:" + ordering->prescription;
       const auto ptStart = clock::now();
+      const std::string ptSectorText =
+          clusterPt
+              ? (fx.particles == 5
+                     ? (ptOrbitalL == 0 ? "A=5 cluster S" : "A=5 cluster P")
+                     : std::string("A=6 cluster L=0"))
+              : sectorLabel(*sector);
       for (double trap : traps) {
         PerturbativeSectorSpec spec;
         spec.particles = fx.particles;
         spec.basis0 = fx.basis;
         spec.basis2 = perturbativeBasis2;
         spec.force = solveForce;
-        spec.twoS = sector->twoS;
-        spec.twoT = sector->twoT;
+        spec.twoS = clusterPt ? 0 : sector->twoS;
+        spec.twoT = clusterPt ? 0 : sector->twoT;
+        spec.orbitalL = clusterPt ? ptOrbitalL : 0;
+        spec.clusterComponent = 0;
         spec.h0Mev = trap;
         spec.overlapTolerance = cut;
         spec.physConst = opt.physConst;
@@ -2293,7 +2340,7 @@ int main(int argc, char **argv) {
           lv = solvePerturbativeSystem(system);
         }
         row.system = command;
-        row.channel = sectorLabel(*sector);
+        row.channel = ptSectorText;
         row.h0Mev = trap;
         row.index = 0;
         row.shapes = fx.basis.shapes;
@@ -2345,10 +2392,10 @@ int main(int argc, char **argv) {
         std::ofstream rep(*opt.ptReportPath);
         if (!rep)
           throw std::runtime_error("cannot write " + *opt.ptReportPath);
-        writePerturbativeReport(
-            rep, command, sectorLabel(*sector), *opt.basisPath, fx.basisHash,
-            *opt.inventoryPath, inventory, *ordering, tableSet, tableConsumed,
-            tableIgnored, ptRows, ptLevels);
+        writePerturbativeReport(rep, command, ptSectorText, *opt.basisPath,
+                                fx.basisHash, *opt.inventoryPath, inventory,
+                                *ordering, tableSet, tableConsumed,
+                                tableIgnored, ptRows, ptLevels);
       }
       timings.solveMs =
           std::chrono::duration<double, std::milli>(clock::now() - ptStart)

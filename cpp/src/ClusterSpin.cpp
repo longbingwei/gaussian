@@ -13,6 +13,7 @@
 #include "gausscode/Interaction.h"
 #include "gausscode/Kernel.h"
 #include "gausscode/Momentum.h"
+#include "gausscode/MultiForce.h"
 #include "gausscode/Solver.h"
 
 namespace gausscode {
@@ -203,6 +204,42 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
       spin[(size_t)c * N + r] = s;
     }
   out.spin = std::move(spin);
+  return out;
+}
+
+std::vector<double> buildClusterManyBodyPotential(int particles,
+                                                  const Basis &basis,
+                                                  const Interaction &force,
+                                                  int ell) {
+  const int A = particles, d = A - 1, n = basis.shapes;
+  if (A != 5 && A != 6)
+    throw std::invalid_argument("buildClusterManyBodyPotential supports A=5,6");
+  if (ell != 0 && !(ell == 1 && A == 5))
+    throw std::invalid_argument(
+        "buildClusterManyBodyPotential supports ell=0 (and ell=1 at A=5)");
+  if (basis.particles != A || basis.dim != d || n < 1 ||
+      (int)basis.widths.size() != n * d * d)
+    throw std::invalid_argument(
+        "buildClusterManyBodyPotential: basis dimensions do not match");
+  if (ell == 1 && (int)basis.directions.size() != n * d)
+    throw std::invalid_argument(
+        "buildClusterManyBodyPotential: L=1 needs directions");
+  const int nint = (int)clusterInternalStates(A).size();
+  const int N = nint * n;
+  std::vector<double> out((size_t)N * N, 0.0);
+  if (force.terms.empty())
+    return out;
+  const MultiForceSlots multi = multiForceMatrices(A, basis, force);
+  const double dimFactor = A == 5 ? 4.0 : 9.0;
+  for (size_t ti = 0; ti < force.terms.size(); ++ti) {
+    const std::vector<double> &M = multi.matrices[ti][ell == 0 ? 0 : 1];
+    const double g = force.terms[ti].strengthMev / dimFactor;
+    for (int a = 0; a < nint; ++a)
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          out[(size_t)(a * n + i) * N + (a * n + j)] +=
+              g * M[(size_t)i * n + j];
+  }
   return out;
 }
 

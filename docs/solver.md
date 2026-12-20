@@ -863,6 +863,26 @@ ordering data model (O33):
   becomes a W1/W2 pair group on the shift's attached unit separable table;
   perturbative Model4NF and 3NF/4NF shifts become many-body groups (R85);
   3P0 remains rejected).
+- O30/C A=5,6 cluster perturbation (R87): `buildPerturbativeSystem`
+  dispatches `particles=5,6` to `buildClusterSpinPerturbativeSystem`.
+  The H0 primitive matrices use `buildClusterSpinMatrices` plus scalar
+  many-body terms (`buildClusterManyBodyPotential`) and S-wave 1S0/3S1
+  tables (`buildClusterPairWavePotential` / A=5 linear counterpart), with
+  the trap added before component slicing. Because the A=5,6 spin-local
+  cluster H0 is block diagonal and degenerate across internal components,
+  the driver extracts one component (`PerturbativeSectorSpec::
+  clusterComponent`, default 0; A=6 0..2 = S=1,T=0 and 3..5 = S=0,T=1),
+  rejects cross-component operators, canonicalizes the component block,
+  and solves the usual retained second-order problem (response is the
+  component retained complement). W1/W2 support `manyBodyTerms` and L=0
+  1S0/3S1 `pairTerms` (linear for A=5 `orbitalL=1`), plus table-driven
+  `w1`/`w2` S-wave table pieces; tensor/pair-wave/L>0/Stage B remain
+  rejected (O30). `ExplicitSectorStates` carries the canonical `rho`
+  operator and `solvePerturbativeSystem` reports the cluster matter
+  radius (stored rho divided by R^2 then multiplied back by the shared
+  radius pipeline). `TestCluster` covers A=5 S and P and A=6 L=0 E0/E1/
+  W2 direct/radius/source checks, table W1, SU4-study inventory mapping
+  (3NF shift + 4NF W1) and a CLI n-alpha inventory run.
 - O33 many-body sources (R85): `ExplicitSpin::explicitSectorManyBodyOperator`
   exposes the scalar subset-projector primitive matrix; `SectorOperatorGroup`
   carries `manyBodyTerms`; `buildPerturbativeSystem` adds their block-0

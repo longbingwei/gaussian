@@ -602,7 +602,13 @@ CTest targets:
   splitting vs `buildClusterSpinMatrices` (4.008387 MeV on the test
   shape), and the 4x4/6x6 internal spin block scalar structure. R84
   extends the scalar many-body parity target smoke to include a 4NF
-  term alongside 3NF for A=5/A=6 and the CLI `--term` run. R77 adds
+  term alongside 3NF for A=5/A=6 and the CLI `--term` run. R87 adds the
+  A=5,6 spin-local perturbative W1/W2 driver checks: A=5 S, A=5 P
+  (`orbitalL=1`) and A=6 L=0 E0 against the full cluster eigenvalue,
+  source/W2 direct expectations, canonical matter radius, S-wave table
+  W1 source, SU4-study inventory mapping (3NF FittedShift + 4NF W1) and
+  an `n-alpha --channel S --term ... --inventory` CLI row (record
+  `4nf=W1`, CSV 41 columns, energy matching the API). R77 adds
   cluster NN-table linearity/additivity/symmetry checks, A=6
   derivative-contact table solve and scalar many-body-term parity with
   the SU(4) local path including the alpha reference. R78 adds the

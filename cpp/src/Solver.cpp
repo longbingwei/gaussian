@@ -1140,6 +1140,7 @@ clusterSpinReferenceStates(int particles, const Basis &basis,
   out.map.basisHash = basisFingerprint(basis);
   out.rank = rank;
   out.h0 = h;
+  out.rho = p.rho;
   const RetainedEigenSystem eig = retainedEigenSystem(h, rank);
   out.values = eig.values;
   out.vectors = eig.vectors;

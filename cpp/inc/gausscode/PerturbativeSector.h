@@ -46,8 +46,13 @@ struct SectorOperatorGroup {
 
 struct PerturbativeSectorSpec {
   int particles{3};
-  Basis basis0;      // L=0 scalar primitives (spin-local X/R widths)
-  Basis basis2;      // L=2 quadratic primitives with global directions
+  Basis basis0; // L=0 scalar primitives (spin-local X/R widths)
+  Basis basis2; // L=2 quadratic primitives with global directions
+  // O30/C (A=5,6 cluster spin-local driver only): orbital channel 0 (S) or
+  // 1 (A=5 P), and internal cluster component index (A=5 0..3 identical;
+  // A=6 0..2 = S=1,T=0 and 3..5 = S=0,T=1). Ignored by the A=3,4 driver.
+  int orbitalL{0};
+  int clusterComponent{0};
   Interaction force; // spin-local convention H0 force (spinMev = 0 for SU(4))
   // P6c-2b: optional PPI-inspired separable singlet/triplet NN pair force in
   // H0 (explicit-sector separable projectors, L=0 reference and L=2
