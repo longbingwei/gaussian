@@ -2,13 +2,18 @@
 
 ## Workflow
 
-- The agent leaves changes in the local working tree, unstaged, for the
-  maintainer to review and manage.
-- Do not run `git add`, `git commit`, or `git push` unless the user explicitly
-  requests that specific action. Passing checks does not authorize these actions.
+- Keep an active split in the local working tree while work is in progress.
+- After each completed split, review the diff, run the applicable checks in
+  `docs/codestyle.md`, and commit the split locally with `git add` and
+  `git commit`. Keep commits focused and do not stage unrelated user files.
+- Do not run `git push` unless the user explicitly requests it. Passing
+  checks does not authorize a push.
 - Commit messages follow `docs/codestyle.md`: subject ending with the record
   ID, a short prose paragraph, and a `docs/worklog.md` pointer.
 - Run the applicable checks in `docs/codestyle.md` and report the results.
+- Whenever a CLI change is added (new subcommand, option, job key, force
+  kind, inventory term or solver mode), update `docs/forces.md` (capability
+  map) and `docs/manual.md` (CLI parameters) in the same change.
 
 ## Session continuity
 

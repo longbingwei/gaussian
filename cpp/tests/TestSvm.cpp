@@ -857,6 +857,13 @@ int main() {
       const SvmResult firstDisk =
           referenceSvm(2, withNNPath, initial, gen, opt);
       CHECK(std::isfinite(firstDisk.finalEnergy));
+      // Disk-backed and in-memory tables must give the same result.
+      Interaction withNNMem = plain;
+      withNNMem.strengthMev = 0.0;
+      withNNMem.nn = std::make_shared<NNTable>(cacheTable);
+      const SvmResult memRes = referenceSvm(2, withNNMem, initial, gen, opt);
+      CHECK_CLOSE(firstDisk.finalEnergy, memRes.finalEnergy,
+                  1e-10 * std::max(1.0, std::fabs(memRes.finalEnergy)));
       // Rewrite one value with the same serialized byte size and restore the
       // original timestamp; the content-digest cache must still reload.
       const auto oldStamp = fs::last_write_time(nnPath);

@@ -10,6 +10,8 @@ memos live in `../legacy/` (`../legacy/README.md`,
 
 | document | scope | status |
 |---|---|---|
+| `forces.md` | force and interaction capability map: models, retained HO trap, A=3,4,5,6 support, target force sets, pair-wave coverage; links to `manual.md` | current |
+| `manual.md` | physics manual: CLI commands, options and parameters for each force model, trap, perturbation inventory, tables, basis and SVM | current |
 | `solver.md` | native solver memo: ground rules, physics conventions, C++ module map, calculation pipeline, fixtures, validation, performance, change map, decisions index | current |
 | `kernels.md` | `cpp/src/GaussianKernel.cpp` walkthrough in loop order: framework and the eight kernel slots, scalar block, separable and local pair branches, L=1 block, OpenMP layout and memory (O10–O14) | current |
 | `CG_FewBody.tex` | theory note: correlated-Gaussian trial state, width matrix, shape/primitive/projected basis function, notation, Hamiltonian, Gaussian matrix elements, scalar alpha basis, permutation symmetry (SU(4) supermultiplets), Ritz problem, point-proton/charge radii, trapped n-alpha and A=6; code comments cite its `eq:` labels (build with `build_note.sh`) | current |
@@ -31,8 +33,11 @@ reference; `reference` = provenance of committed reference data.
 ## Reading order
 
 - Building and running the native solver: `../README.md` (build options,
-  CLI, job files, NN tables, layout) and `testing.md` (suites, commands),
-  then `solver.md` sec. 1–4 (conventions, modules, pipeline).
+  CLI, job files, NN tables, layout), `manual.md` (capability-by-capability
+  CLI parameters) and `testing.md` (suites, commands), then `solver.md`
+  sec. 1–4 (conventions, modules, pipeline).
+- What interactions and particle numbers are supported: `forces.md`
+  (capability table and per-system notes with links into `manual.md`).
 - Extending the solvers: `solver.md` sec. 3 (module map), sec. 6 (where
   to make a change) and the formulas in `CG_FewBody.tex` through the
   `[eq:...]` labels cited in the code.

@@ -1,0 +1,172 @@
+# Force and interaction capabilities
+
+Status snapshot of the force models, the harmonic-oscillator trap and
+the particle numbers (A=3, 4, 5 n-alpha, 6) the native C++ tree
+supports. The CLI parameters for each capability are in
+[`manual.md`](manual.md); solver architecture and module map are in
+[`solver.md`](solver.md); open gaps are tracked in
+[`open-items.md`](open-items.md) (O30, O33, O42). Code comments are
+canonical for interfaces; this memo is the capability index.
+
+## Force models
+
+| model | physics | code identifier | A |
+|---|---|---|---|
+| SU(4) separable 2NF | separable Gaussian pair projector | `Interaction` kind `separable` | 2-6 |
+| SU(4) local 2NF | local Gaussian pair potential | `Interaction` kind `local` | 2-6 |
+| SU(4) scalar 3NF | Gaussian separable projector summed over 3-subsets | `ForceTerm` b=3; `Scalar3NF` | 3-6 |
+| SU(4) scalar 4NF | Gaussian separable projector summed over 4-subsets | `ForceTerm` b=4; `Model4NF` | 4-6 |
+| spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)` | `Interaction` kind `spin-local` | 3, 4 |
+| separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `NNSinglet`, `NNTriplet` | 3, 4 |
+| nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2-6 (3S1 S-S only for 5,6) |
+| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `C2SD` on S-D | `DerivativeContact` | 3, 4 |
+| static OPE | central and tensor, Gaussian leg regulator | `OPE` | 3, 4 |
+| fitted shifts | order-specific correction of a fitted term | `FittedShift` | 3, 4 |
+
+The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
+separable Gaussian projectors. There is no spin-isospin-dependent 3NF,
+no position-space tensor or spin-orbit force, and no Coulomb force.
+
+## Harmonic-oscillator trap
+
+The trap is the intrinsic hyperradial confinement
+`(h0^2 / 2K) rho^2` with `h0 = hbar*omega0` in MeV and
+`rho^2 = tr(X^T X)` in the mass-scaled Jacobi coordinates. It is always
+part of H0, never of W1 or W2. A=3, 4 accept `h0 >= 0` (free space uses
+0); A=5, 6 require `h0 > 0`. In perturbative runs the trap enters the
+L=0 reference and the L=1/L=2 response blocks; every trap in the list
+produces one output row. The basis width scale `h/K` is a basis
+parameter independent of the trap `h0`. See
+[`manual.md#trap`](manual.md#trap).
+
+## Capability table
+
+`yes` = supported; `H0 only` = iterated in the reference Hamiltonian
+only; `no` = rejected. The last column links to the CLI manual.
+
+| capability | A=3 | A=4 | A=5 | A=6 | manual |
+|---|---|---|---|---|---|
+| SU(4) separable/local Gaussian 2NF | yes | yes | yes | yes | [link](manual.md#su4-pair-forces) |
+| SU(4) scalar separable 3NF in H0 | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
+| SU(4) scalar separable 4NF in H0 | n/a | yes | yes | yes | [link](manual.md#many-body-projectors) |
+| separable singlet + triplet S-wave 2NF | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| NLO shift of singlet/triplet strength | yes | yes | no | no | [link](manual.md#inventory-term-kinds) |
+| two-derivative contacts 1S0/3S1/SD | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
+| static OPE central/tensor | yes | yes | no | no | [link](manual.md#derivative-contacts-and-ope) |
+| 4NF as perturbation (W1/W2) | n/a | no (O33) | no (O33) | no (O33) | [link](manual.md#perturbative-runs-and-inventories) |
+| nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
+| nn2b table, spin-local `--nn-table` | yes | yes | no | no | [link](manual.md#momentum-space-nn-tables) |
+| nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
+| perturbation theory (`--inventory`) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
+| explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| retained HO trap, optional | yes | yes | mandatory | mandatory | [link](manual.md#trap) |
+
+## Per-system notes
+
+### A=3 (triton)
+
+- SU(4) spatial solver: separable/local 2NF, 3NF, optional trap, NN
+  table 3S1 block, dense or Lanczos.
+- Explicit spin-local solver and SVM: L=0 (and L=1, L=2) sectors, all
+  (2S, 2T) sectors; dense only.
+- Perturbative driver (L=0 reference): `su4-study` (local SU(4) H0 with
+  common NN strength, `NNCommon`, optional 3NF/4NF H0), `ppi-inspired`
+  (separable singlet/triplet H0 + 3NF in H0, 4NF fits W1 by default),
+  `table-driven` (LO/NLO/N2LO nn2b tables, optional 3NF in H0, no 4NF).
+  W1/W2 accept OPE, derivative contacts, `FittedShift` of fitted
+  singlet/triplet/OPE/contact terms and generic pair-wave table blocks.
+- `su4-study` cannot express NLO spin-spin corrections: `NNSinglet`/
+  `NNTriplet` are forbidden and `NNCommon` has no shift mapping. Use
+  `ppi-inspired` with equal LO singlet/triplet strengths for an
+  SU(4)-symmetric LO.
+- 4NF is skipped (body rank > A).
+
+### A=4 (alpha)
+
+- Same solver and inventory options as A=3, plus 4NF in H0 for every
+  prescription (`Model4NF`, placement H0; table-driven forbids it).
+- NLO spin-spin corrections and derivative contacts work as for A=3.
+- 4NF in W1/W2 is rejected by the driver (O33).
+- Stage B iterated tensor uses S'=2, J'=2 only (one L=2 transform).
+
+### A=5 (n-alpha)
+
+- SU(4) spatial solver only: separable/local 2NF, scalar 3NF and 4NF in
+  H0, NN table 3S1 S-S block in the L=0 pair channel (S channel only;
+  the P channel rejects NN tables), positive trap mandatory.
+- L=0 (S) and L=1 (P) channels; `--sector` selects the [41] cluster
+  partner labels.
+- No spin-local force, no separable singlet/triplet projectors, no
+  derivative contacts, no OPE, no spin-isospin-dependent 3NF, no
+  perturbation theory, no table channels beyond 3S1 S-S (O30).
+
+### A=6 (a6)
+
+- SU(4) spatial solver only, L=0 [42]: separable/local 2NF, scalar 3NF
+  and 4NF in H0, NN table 3S1 S-S block, positive trap mandatory.
+- No spin-local or SU(4)-breaking forces, no derivative contacts, no
+  perturbation theory (O30).
+
+## Target force sets
+
+### Set 1: SU(4)-invariant LO
+
+LO: separable SU(4) 2NF + scalar separable 3NF; NLO: central and
+spin-spin Gaussians with independent 1S0/3S1 strengths, two-derivative
+central and spin-spin terms, separable 4NF; optional NLO from nn2b
+tables.
+
+| requirement | A=3 | A=4 | A=5 | A=6 |
+|---|---|---|---|---|
+| LO separable SU(4) 2NF + 3NF | yes | yes | yes | yes |
+| NLO central + spin-spin (1S0 != 3S1) | yes | yes | no | no |
+| NLO two-derivative 2NF | yes | yes | no | no |
+| NLO separable 4NF | n/a | H0 only | H0 only | H0 only |
+| NLO from nn2b tables | yes | yes | 3S1 S only | 3S1 S only |
+
+At A=3,4 the NLO spin-spin split is `FittedShift` of `NNSinglet` and
+`NNTriplet` (ppi-inspired; set the LO strengths equal for SU(4)). The
+two-derivative terms are momentum-space regulated contacts (no
+position-space derivative force). Table-driven sets cannot combine with
+`Model4NF` or `NNSinglet`/`NNTriplet`.
+
+### Set 2: SU(4)-breaking LO
+
+LO: separable central + spin-spin 2NF and separable Gaussian 3NF; NLO:
+two-derivative central and spin-spin terms, separable 4NF; optional
+NLO from nn2b tables.
+
+| requirement | A=3 | A=4 | A=5 | A=6 |
+|---|---|---|---|---|
+| LO central + spin-spin 2NF + 3NF | yes | yes | no | no |
+| NLO two-derivative 2NF | yes | yes | no | no |
+| NLO separable 4NF | n/a | H0 only | H0 only | H0 only |
+| NLO from nn2b tables | yes | yes | no | no |
+
+At A=3,4 this is the `ppi-inspired` prescription as it stands: LO is
+`NNSinglet` + `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact`
+(1S0, 3S1, SD), `OPE` and `FittedShift` terms.
+
+## Pair-wave kernels and coverage
+
+- Generic table blocks (`3P0`, `pw:<lp>,<l>,<s>,<j>,<t>`, `scalar:<l>`)
+  are consumed in the Stage C response and in Stage B (O43).
+- Singlet pair-wave blocks with lp = l vanish between L=0 and L=2 by
+  orbital-angular-momentum conservation. Triplet lp = l blocks are
+  non-zero: their rank-2 spin-orbital part couples 2S_1/2 and 4D_1/2
+  through the P-wave-pair x P-wave-spectator basis components, the same
+  (L,S) change as the tensor force by another route.
+- The 3P0 interaction acts through L=1 spectator P-waves at L=0/L=1; a
+  total-J/component-aware L=1 reference H0 is not implemented (O42).
+- `tableCoverage` reports the Stage C blocks as consumed for the L=0
+  consumers; the separate `svm --l1-reference` H0 consumes only the LO
+  1S0/3S1 S-wave blocks and reports the rest as ignored.
+
+## Register pointers
+
+- O30: A=5,6 SU(4)-breaking and generic nn2b forces (open).
+- O33: perturbative 3NF/4NF sources (W1/W2) and 3P0 contacts (open).
+- O42: L=1 reference H0 limitation (closed by R70).
+- O43: Stage B diagonal pair-wave blocks and cache hardening (closed by
+  R72).

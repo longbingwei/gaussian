@@ -459,6 +459,10 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
 
 - [`docs/README.md`](docs/README.md) — documentation index, reading
   order and conventions.
+- [`docs/forces.md`](docs/forces.md) — force/interaction capability map
+  by particle number, trap and target force sets.
+- [`docs/manual.md`](docs/manual.md) — physics manual: CLI options and
+  parameters per capability.
 - [`docs/solver.md`](docs/solver.md) — C++ solver/architecture memo.
 - [`docs/kernels.md`](docs/kernels.md) — `GaussianKernel.cpp` walkthrough.
 - [`docs/CG_FewBody.tex`](docs/CG_FewBody.tex) ·

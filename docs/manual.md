@@ -1,0 +1,263 @@
+# Physics manual: capabilities and CLI parameters
+
+How to select each force model, trap and solver path from the
+`gausscode` CLI. Which capability is supported for which particle
+number is in [`forces.md`](forces.md); build and run basics are in
+[`../README.md`](../README.md); fixtures in
+[`solver.md`](solver.md). Canonical interfaces: `Interaction.h`,
+`OperatorInventory.h`, `Momentum.h`, `EftOperators.h`, `Fixture.h`,
+`Svm.h`, `PerturbativeSector.h`.
+
+## Systems and solve commands
+
+    gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE [options]
+    gausscode job FILE [key=value ...]
+    gausscode --version
+
+`deuteron` A=2, `triton` A=3, `alpha` A=4, `n-alpha` A=5, `a6` A=6.
+Common options: `--omega0 MW ...` (traps), `--levels N`,
+`--overlap-tolerance T`, `--sector L,twoS,twoJ,twoT,parity`,
+`--term b,kappa,g[,order]` (repeatable), `--eigen dense|lanczos`,
+`--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
+`--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
+`--channel S|P|both` exists for `n-alpha` only (`--channel S|P` in
+`svm`). The solve command has no `--force/--range/--strength` flags:
+the force is carried by the basis fixture and `--term`/`--nn-table`.
+`job` reads fdv2-style `key = value` files (see below).
+
+## Trap
+
+The retained harmonic-oscillator trap is the intrinsic hyperradial term
+`(h0^2 / 2K) rho^2` in H0 with `h0 = hbar*omega0` in MeV
+(`K = hbarC^2/mN`).
+
+- Solve: `--omega0 MW ...` (job key `omega0`; a later `--omega0`
+  replaces the earlier list; overrides the fixture `traps` line). Each
+  value produces one CSV row with column `h0_mev`. A=3, 4 accept
+  `h0 >= 0`; A=5, 6 require `h0 > 0` (`--omega0 0` is rejected).
+- Perturbative solve: one row per trap; the trap enters the L=0
+  reference, the Stage A L=2 channels and the Stage B coupled L=2
+  partners; W1/W2 carry no trap.
+- Basis generation: `gausscode basis <system> --out FILE --traps MW ...`
+  (traps also drive the A=5/A=6 cluster widths and are written to the
+  fixture `traps` line; A=5, 6 default and require positive values).
+- SVM: `svm` has no `--omega0`; it uses the first fixture trap
+  (`traps` line, `h0 > 0` for A=5, 6).
+- Record: `traps=<comma list>`; PT report: `level h0_mev=...`.
+
+## SU(4) pair forces
+
+The SU(4)-symmetric pair force is carried by the fixture force line:
+
+    force <kind> <range_fm> <strength_mev> <spin_mev>
+    kernel_force <kind> <range_fm> <strength_mev> <spin_mev>
+
+`kind = separable` (separable Gaussian projector, default R=1.77479439,
+g=-16.95832788) or `kind = local` (local Gaussian, default R=2.06472,
+g=-33.801424); `spin_mev` must be 0. Used by A=2..6 (`solveNucleus`,
+`solveNalpha`, `solveA6`, spatial SVM). Generate a fixture with
+
+    gausscode basis triton --out FILE --kind separable --range FM \
+        --strength MEV
+
+or write one with `basis import` (below). Programmatic manufactured
+tables and forces (`separableTable`, `localGaussianTable`,
+`makeInteraction`) are described in `Momentum.h` / `Interaction.h`.
+
+## Many-body projectors
+
+Scalar separable Gaussian b-body projectors (SU(4)-invariant; one
+Gaussian width `kappa = Lambda^2` per subset, summed over all
+C(A,b) subsets):
+
+    --term b,kappa,g[,order]        (exactly: b,kappa,strength[,order])
+
+- `b = 3` (3NF): A=3..6; `b = 4` (4NF): A=4..6 (A=3 ignores it).
+- `kappa > 0` in fm^-2, `g` in MeV, `order` a positive provenance label
+  (default 1). Repeatable; values are copied into the fixture `term`
+  line and matched against inventory H0 terms.
+- Works in the SU(4) spatial solvers and, through the inventory, in the
+  A=3,4 perturbative driver (placement H0 only).
+
+## Spin-local force and explicit sectors
+
+Local spin-local pair force `(V_c + V_sigma sigma_i.sigma_j)
+exp(-r_ij^2/R^2)` for A=3, 4:
+
+    force spin-local <range_fm> <Vc_mev> <Vsigma_mev>
+    // defaults R=2.06472, Vc=-38.814608, Vsigma=-5.013184
+
+- Dense solve: `gausscode triton|alpha --basis FILE --sector
+  L,twoS,twoJ,twoT,parity`; `L = 0, 1, 2` (L=1 linear and L=2 quadratic
+  primitives; nonzero fixture `directions` required for L=1, 2;
+  separate v6 `l1Basis` / v5 `l2Basis` are selected when present).
+  Dense diagonalization only; `--nn-table` and `--term` are rejected on
+  this path.
+- `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
+  units; `--family trial|compact`, `--shapes`, `--seed`).
+- Explicit-sector SVM: `gausscode svm triton|alpha --basis FILE --out
+  FILE ...` with a fixture carrying `sector` (v4) or via the explicit
+  sector defaults; options `--level K`, `--seeds S1,S2,...`,
+  `--observable-tolerance T`, `--shapes N`, `--batch B`, `--tolerance
+  T`, `--max-batches N`, `--checkpoint PATH`, `--resume`, `--candidates
+  FILE`, `--record PATH`. L=1 reference: `--l1-reference` (v6 fixture).
+
+## Perturbative runs and inventories
+
+    gausscode triton|alpha --basis FILE --sector 0,1,1,1,1 \
+        --inventory FILE [options]
+
+- Requires a `spin-local` fixture (X/R widths) with `directions` for the
+  L=2 channels, an L=0 sector (`--sector` or fixture `sector`),
+  `--levels 1`; no Lanczos, no `--nn-table`.
+- Reference mode: `su4-study`, `ppi-inspired`, `table-driven`.
+  Stage A (default, `tensor_mode=perturbative`) or Stage B with
+  `--iterate-tensor` (job key `iterate_tensor`; table-driven only,
+  schema-v5 `l2Basis` fixture).
+- Options: `--pt-solver dense|cg`, `--pt-cg-tol T`,
+  `--pt-cg-max-iterations N`, `--response-svm`,
+  `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
+  PATH`, `--omega0`, `--csv`, `--record`.
+- Inventory text (`gausscode operator inventory v1`):
+
+      gausscode operator inventory v1
+      prescription = su4-study | ppi-inspired | table-driven
+      pieces = incremental | cumulative          # table-driven only
+      term label=LABEL kind=KIND [channel=C] [order=0|1|2] \
+           [placement=auto|H0|W1|W2] [fitted=yes|no] \
+           [strength=MEV] [range_fm=FM] [kappa_fm2=FM^-2] \
+           [regulator=TEXT] [source=TEXT] [shifts=LABEL] [table=PATH]
+
+  `table=PATH` is relative to the inventory file (`gausscode-nn-table
+  v1` format). Ordering defaults are filled by `applyOrdering`;
+  `readOperatorInventory` validates and throws on unknown terms,
+  double counting or placement/order mismatches.
+
+### Inventory term kinds
+
+| kind | keys | placement | notes |
+|---|---|---|---|
+| `NNCommon` | `strength`, `range_fm`, `fitted=yes` | H0 | `su4-study` only; local SU(4) H0 |
+| `NNSinglet`, `NNTriplet` | `strength`, `range_fm` | H0 | `ppi-inspired` only; separable 1S0/3S1 projectors |
+| `Scalar3NF` | `kappa_fm2`, `strength` | H0 | matched to `--term 3,kappa,strength` |
+| `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0 | H0 iterated (matched to `--term 4,...`); W1/W2 rejected by the driver (O33) |
+| `OPE` | `channel=central\|tensor`, `strength`, `table=` | W1/W2 | analytic OPE table |
+| `DerivativeContact` | `channel=1S0\|3S1\|SD` (3P0 rejected), `order>=1`, `strength`, `table=` | W1/W2 | analytic contact table |
+| `FittedShift` | `shifts=LABEL`, `order>=1`, `channel=`, `strength`, `table=` | W1/W2 | shifts a lower-order fitted `NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact` term; NNSinglet/NNTriplet need an attached unit separable table |
+| `NNTablePotential` | `order=0\|1\|2`, `strength=1`, `table=` | H0/W1/W2 by order | `table-driven` only; LO/NLO/N2LO pieces |
+
+Prescription defaults: `su4-study` takes exactly one `NNCommon` and
+optional `Scalar3NF`/`Model4NF` (H0); `ppi-inspired` takes
+`NNSinglet` + `NNTriplet` + `Scalar3NF` (H0), optional `Model4NF`
+(default W1, rejected by the driver unless `placement=H0`) and W1/W2
+perturbations; `table-driven` takes one order-0 and optional order-1/2
+`NNTablePotential` terms plus optional `Scalar3NF` (no 4NF, no
+singlet/triplet terms). `NNCommon` has no shift mapping: NLO
+spin-spin corrections require `ppi-inspired`.
+
+## Derivative contacts and OPE
+
+Both are analytic pair tables written in the `gausscode-nn-table v1`
+format and attached to `DerivativeContact`/`OPE`/`FittedShift` inventory
+terms. Build them with `EftOperators.h` and `writeNNTable`:
+
+- `EftRegulator{lambdaMev=600, power=2}` (`f(p)=exp(-(p/Lambda)^power)`).
+- `EftContactCoefficients{c2sMevFm5, c2tMevFm5, cp0MevFm5, c2sdMevFm5}`
+  (MeV fm^5): 1S0 `C2s (p'^2+p^2)`, 3S1 `C2t (p'^2+p^2)`, 3P0
+  `CP0 p'p`, 3D1/3S1 `-C2SD p'^2 / p^2`; `eftContactTable(grid, coeff,
+  regulator)` writes the blocks.
+- `EftOpeConstants{gA=1.29, fpiMev=92.4, mpiMev=138.03}`;
+  `eftOpeTable(grid, constants, regulator, EftOpePart::Central|Tensor,
+  angularOrder)` (also `Both`); `eftOpeChannelBlocks` for arbitrary
+  channels.
+
+Example inventory terms:
+
+    term label=contact-1s0 kind=DerivativeContact channel=1S0 order=1 \
+         strength=1.0 regulator=gaussian source=analytic-contacts \
+         table=contact_1s0.txt
+    term label=shift-s kind=FittedShift shifts=nn-singlet channel=1S0 \
+         order=1 strength=-0.5 regulator=none source=fitted \
+         table=unit_singlet.txt
+    term label=ope-t kind=OPE channel=tensor order=1 strength=1.0 \
+         regulator=gaussian source=analytic-ope table=ope_tensor.txt
+
+A `DerivativeContact` term multiplies the attached table's matching block
+by `strength` (coeff `C2s = strength` in MeV fm^5); `FittedShift` of
+`NNSinglet`/`NNTriplet` multiplies the attached unit table's `s1s0` /
+`s3s1` block by the shift in MeV.
+
+## Momentum-space NN tables
+
+Text format `gausscode-nn-table v1` (`Momentum.h`): grid `p`, `w`
+(fm^-1), header provenance, `block 1S0|3S1|SD|DS|D3D1|3P0|scalar:<l>|
+pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
+
+- Solve/SVM flag: `--nn-table PATH` (job `nn_table`). SU(4) paths
+  (A=2..6): only the 3S1 S-S block, L=0 pair channel (A=5 S channel
+  only). Spin-local dense A=3,4: 1S0 and 3S1 blocks. Cannot be combined
+  with `--inventory`. Non-zero ignored blocks warn.
+- Table-driven PT: `NNTablePotential` terms with `table=PATH`, orders
+  0/1/2; `pieces = incremental` (order-n table is the correction) or
+  `cumulative` (order-n table is the potential through order n). LO
+  table is H0 (S-wave pair operator, L=2 quadratic l=0); NLO is W1;
+  N2LO is W2; `--iterate-tensor` iterates the LO tensor. Coverage is
+  reported by `tableCoverage` (blocks beyond 1S0/3S1/SD/DS/D3D1,
+  `3P0`, valid `pw:` with l <= 6, `scalar:<l>` l <= 6); a non-zero
+  ignored block warns and `--nn-require-coverage` fails the run.
+  `--l1-reference` H0 consumes only 1S0/3S1 and ignores the rest.
+- Producer (built with `-DGAUSSCODE_NN2B_DIR`):
+  `ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail> <outfile>
+  [key=value ...]`, `ExportNN --eval <preset> <order> <pp> <p>`, with
+  `channels=<labels>` or `channels=@gen(<jmax>,<lmax>)`.
+- Committed tables: `cpp/tests/fixtures/nn/` (mmwly_600 lo/nlo/n2lo/ope,
+  pionlessG_600 lo/nlo/n2lo/lo48, ope_600_all with 9 channels).
+
+## Basis generation and import
+
+- `gausscode basis <system> --out FILE [--kind separable|local|spin-local]
+  [--family compact|trial] [--shapes N] [--seed N] [--range FM]
+  [--strength MEV] [--spin-strength MEV] [--alpha-shapes N]
+  [--core-shapes N] [--relative-widths N] [--traps MW ...] [--levels N]
+  [--overlap-tolerance T] [--add-shapes FILE [--add-directions FILE]]`.
+  A=3,4 use compact/trial shapes; A=5,6 build cluster products from an
+  A=4 alpha core and require positive traps.
+- `gausscode basis import <system> --out FILE --widths FILE
+  [--directions FILE] [--alpha-widths FILE] [--l2-widths FILE
+  --l2-directions FILE] [--l1-widths FILE --l1-directions FILE]
+  [--kind ...] [--range ...] [--strength ...] [--spin-strength ...]
+  [--sector L,twoS,twoJ,twoT,parity]`. Writes schema v3/v4/v5/v6
+  fixtures (v4 adds `sector`; v5 `l2Basis` for Stage B; v6 `l1Basis`
+  for L=1).
+- Widths are row-major d*d matrices (d=A-1), physical fm^-2 for the
+  SU(4) paths and X/R (divided by rangeFm^2) for spin-local sectors.
+
+## Reference and response SVM
+
+    gausscode svm <deuteron|triton|alpha|n-alpha|a6> --basis FILE \
+        --out FILE [options]
+
+Options: `--shapes N`, `--batch B`, `--max-batches N`, `--seed N`,
+`--seeds S1,S2,...`, `--tolerance T`, `--observable-tolerance T`,
+`--level K`, `--checkpoint PATH`, `--resume`, `--candidates FILE
+[--native-stream]`, `--record PATH`, `--channel S|P` (n-alpha),
+`--inventory FILE` (table-driven H0 = LO table, A=3,4, spin-local
+fixture), `--nn-table FILE` (SU(4) L=0 3S1 block), `--iterate-tensor`
+(Stage B coupled reference, table-driven), `--l1-reference` (v6 L=1
+reference, A=3,4). Response-SVM selection lives in the perturbative
+solve (`--response-svm`, `--response-candidates FILE`).
+
+## Job files and constants
+
+`gausscode job FILE [key=value ...]`: `key = value` lines, `#`
+comments, `&` continuation, last occurrence wins; command-line
+`key=value` overrides; precedence command line, job, fixture, default.
+Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
+`overlap_tolerance`, `term`, `eigensolver`, `lanczos_tol`,
+`lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
+`nn_table`, `sector`, `inventory`, `pt_solver`, `pt_cg_tol`,
+`pt_cg_max_iterations`, `response_svm`, `response_candidates`,
+`pt_report`, `nn_require_coverage`, `iterate_tensor`, `stage_b`.
+Constants: `hbarC`, `mN` (`massN`), `mpi` (`massPi`), `gA`, `fpi`,
+`massP`, `r_proton`, `r2_neutron` (defaults `hbarC=197.3269804`,
+`mN=939.0`, `mpi=138.03`, `gA=1.29`, `fpi=92.4`).

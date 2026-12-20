@@ -119,10 +119,11 @@ convention in place (the note's notation table and appendix, the
 
 ## Memos and documents
 
-Living documents (`README.md`, `docs/solver.md`, `docs/codestyle.md`,
-`docs/testing.md`, `docs/kernels.md`) describe the new C++ code as it
-stands; the frozen Python reference memos live in `legacy/docs/` and are
-snapshots exempt from the length policy. Living memos stay <= ~300 lines:
+Living documents (`README.md`, `docs/forces.md`, `docs/manual.md`,
+`docs/solver.md`, `docs/codestyle.md`, `docs/testing.md`,
+`docs/kernels.md`) describe the new C++ code as it stands; the frozen
+Python reference memos live in `legacy/docs/` and are snapshots exempt
+from the length policy. Living memos stay <= ~300 lines:
 architecture, conventions, indexes, with pointers into the code and the
 register. Rules:
 
@@ -140,7 +141,10 @@ register. Rules:
   native build, CLI and layout; `legacy/README.md` covers the legacy
   Python reference;
 - the theory note is built with `docs/build_note.sh`; LaTeX intermediates
-  stay in a temporary directory and are never committed.
+  stay in a temporary directory and are never committed;
+- CLI changes (new subcommand, option, job key, force kind, inventory
+  term or solver mode) update `docs/forces.md` (capability map) and
+  `docs/manual.md` (CLI parameters) in the same change.
 
 ## Commit gates by change type
 
@@ -156,6 +160,7 @@ Keep the heavier runs for the changes that can move numbers or output:
 - changes that can alter program output (CSV columns, CLI text,
   `examples/*.csv`) add the reference-data check
   (`python legacy/scripts/check_examples.py`) and native `TestCli`;
+  CLI changes also update `docs/forces.md` and `docs/manual.md`;
 - numerical or logic changes, and the final check before landing or
   pushing, run the full `python -m unittest discover -s tests` from
   `legacy/`, the full native CTest (`-LE heavy` and `-L heavy`) plus the
@@ -178,8 +183,9 @@ file lists and gate results live in the dated worklog entry
   file-by-file list or a test log);
 - a pointer line: `Details and gate results: docs/worklog.md (R52).`
 
-Do not rewrite pushed commits; when a split is still local, fix its
-message before landing it.
+Completed splits are committed locally as they finish (see `AGENTS.md`);
+do not push unless the user explicitly requests it. Do not rewrite pushed
+commits; when a split is still local, fix its message before landing it.
 
 ## Enforcement
 

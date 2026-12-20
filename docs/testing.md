@@ -458,7 +458,9 @@ CTest targets:
   R62b adds both-basis `maxShapes` caps, the separate L=2 candidate
   generator and output/input basis-hash record checks; R63 adds the SU(4)
   spatial NN-table SVM (plain-force parity, direct-solve parity, monotone
-  acceptance, table-change checkpoint rejection).
+  acceptance, table-change checkpoint rejection); R73 restores parity
+  between the disk-backed NN table cache and the same in-memory table
+  (1e-10 relative).
 - `TestBasisGen` — P8a-1 native basis generation: `seedFrequency`
   against 12 legacy references (worst relative 2.37e-7); `compactBasis`
   A=2..5 shape counts, SPD, determinism, nested extension (first nine
@@ -494,9 +496,14 @@ CTest targets:
   (`TestCli`), and spatial `referenceOrbitalL` rejection, disk `nnTable`
   cache invalidation, L=1 width-only candidates and L=1 checkpoint
   direction checks (`TestSvm`); R72 adds quadratic-quadratic D3D1
-  primitive matches for A=2/3/4, direct quadratic-quadratic double-sphere
+  primitive matches for A=3/4 (A=4 aliasing/regression), direct
+  quadrature for A=2, independent quadratic-quadratic double-sphere
   quadrature for A=2/3/4 (P/F/D3D1), and same-size/same-timestamp NN
-  table cache invalidation.
+  table cache invalidation; R73 adds the independent position-space
+  separable reference, rotational-consistency gates, and tightened
+  tolerances (`TestExplicitMomentum`), disk-vs-memory NN table parity
+  (`TestSvm`), and the J-coupled imaginary-part guard
+  (`coupledPairWaveRetained`).
 - `TestPpiH0` — P6c-2b PPI-inspired H0: momentum-table L=0 and L=2
   diagonal pair kernels with independent singlet/triplet strengths and
   ranges against the analytic separable-projector explicit-sector matrices
@@ -545,7 +552,20 @@ CTest targets:
   parity-mismatch rejection; R64a adds the A=2 SD scalar-to-quadratic
   Stage C calibration against DWave. R61b adds complex
   weighted-kernel bilinearity (1.2e-16) and the factorized J-coupled
-  A=2 contraction against the direct product-channel sum (3.6e-16).
+  A=2 contraction against the direct product-channel sum (3.6e-16). R69
+  adds A=3 double-sphere quadrature for P/F and off-diagonal pair-wave
+  channels, extended in R71 to all components; the direct quadrature
+  helpers share the production Wick/Gaunt reduction. R72 adds the
+  quadratic-quadratic kernel match (A=3/4 D3D1 with A=4 labelled
+  aliasing/regression) and direct quadrature (A=2 D3D1, tightened to
+  `1e-8 * scale` for A=4; A=2 relative). R73 adds the independent
+  position-space separable reference (9D Gauss-Hermite with conditional
+  role covariance) for scalar->quadratic channels (SD/DS, 3P0/3P1/3P2,
+  3D2, 3P2-3F2, 3D3-3G3, 1P1 zero) and quadratic-quadratic channels
+  (D3D1, 3P0/3P2, 3D2, 3P2-3F2, DS/SD; worst 1.2e-9 relative), plus
+  rotational-consistency gates at A=3/4 (Hermiticity, reality after
+  J-coupling, M_J independence, J-block diagonality; off-diagonal
+  channels supplied in both orientations).
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
   (orthonormal, S^2/T^2 eigenstates), explicit antisymmetrizer weights
   equal to the [41]/[42] projector weights divided by 4/9 over all
@@ -810,7 +830,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~111 s (fixture export 8 s, replay 5 s, CLI 7 s, basisgen ~1.2 s, production ~1.6 s, response-svm ~1.3 s, svm ~1.6 s, job 0.6 s, fdv2 0.04 s, explicit-momentum ~4.4 s, explicit-tensor ~1.6 s, perturbation ~2.6 s, perturbative-levels ~25 s, operator-inventory ~1.2 s, ppi-h0 ~1.9 s, taylor ~1.1 s, cluster ~0.6 s, eft-operators ~6 s, dwave ~0.3 s, momentum ~2 s, producer ~2 s, iterative 5.1 s, projector 1.1 s) |
+| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~128 s (fixture export 11 s, replay 5 s, CLI 25 s, basisgen ~0.7 s, production ~1 s, response-svm ~0.7 s, svm ~1.4 s, job 0.6 s, fdv2 0.05 s, explicit-momentum ~21 s, explicit-tensor ~1.6 s, perturbation ~2.6 s, perturbative-levels ~27 s, operator-inventory ~1.2 s, ppi-h0 ~1.5 s, taylor ~0.5 s, cluster ~0.6 s, eft-operators ~6 s, dwave ~0.3 s, momentum ~2 s, producer ~1.6 s, iterative 5.1 s, projector 1.1 s) |
 | native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~3.0 min (export heavy 79 s, replay heavy 39 s, CLI heavy 47 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |

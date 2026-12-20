@@ -1528,10 +1528,30 @@ ordering data model (O33):
   `coupledPairWaveRetained` adds diagonal L=2(J') block matrices for all
   coupled transforms, so W1/W2 pair-wave terms act on L=2-admixed
   references. `resolveNNTable` caches by content SHA-256, catching
-  same-size/timestamp rewrites. Gates: D3D1 primitive match for A=2/3/4,
-  independent quadratic-quadratic double-sphere quadrature for A=2/3/4,
-  Stage B W2 `scalar:0` diagonal expectation (nonzero on a tensor-admixed
-  reference, zero on pure L=0), and CLI v5 `l2Basis` L=2 solve parity.
+  same-size/timestamp rewrites. Gates: D3D1 primitive match for A=3/4
+  (A=4 aliasing/regression check with the quadrature-scale tolerance),
+  direct quadrature for A=2, independent quadratic-quadratic double-sphere
+  quadrature for A=2/3/4, Stage B W2 `scalar:0` diagonal expectation
+  (nonzero on a tensor-admixed reference, zero on pure L=0), and CLI v5
+  `l2Basis` L=2 solve parity.
+- R73 post-R72 audit hardening: the direct double-sphere quadrature
+  helpers share the production Wick/Gaunt reduction, so
+  `TestExplicitMomentum` adds an independent position-space separable
+  reference (9D Gaussian-times-polynomial primitive/form-factor integral
+  via Gauss-Hermite quadrature with conditional role covariance) for the
+  scalar->quadratic and quadratic-quadratic kernels (A=3: SD/DS, 3P0/3P1/
+  3P2, 3D2, 3P2-3F2, 3D3-3G3, 1P1 zero, D3D1 and both DS orientations),
+  matching to 1e-9 relative or better. Rotational-consistency gates for
+  the R72 kernel at A=3/4 check Hermiticity, reality after J-coupling,
+  M_J independence and J-block diagonality (off-diagonal channels need
+  both orientations). The vacuous A=4 tolerance is tightened to
+  `1e-8 * scale`, A=2 uses a relative tolerance, and the A=4 D3D1 match
+  is labelled aliasing/regression. `coupledPairWaveRetained` guards the
+  real-part projection with an imaginary-part residual check;
+  `TestSvm` restores disk-vs-in-memory NN-table parity. The triplet
+  `lp=l` nonzero scalar->quadratic matrix element is legitimate rank-2
+  spin-orbital coupling, not a bug; `ExplicitTensor.h` and
+  `docs/forces.md` state the selection rules explicitly.
 - R69 adds independent A=3 double-sphere quadrature checks for the
   general quadratic and linear-linear pair-wave kernels on diagonal/
   off-diagonal P/F pair channels (`TestExplicitMomentum`; R71 extends

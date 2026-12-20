@@ -616,6 +616,17 @@ coupledPairWaveRetained(int particles, const Basis &basis2Phys,
           acc[z] += fac * op[z];
       }
     }
+    // A scalar pair-wave operator between time-reversal-invariant J-coupled
+    // states is real; guard the real-part projection against a phase slip.
+    double maxReal = 0.0, maxImag = 0.0;
+    for (const std::complex<double> &v : acc) {
+      maxReal = std::max(maxReal, std::fabs(v.real()));
+      maxImag = std::max(maxImag, std::fabs(v.imag()));
+    }
+    if (maxImag > 1e-9 * std::max(1.0, maxReal))
+      throw std::runtime_error(
+          "coupledPairWaveRetained: non-real J-coupled pair-wave matrix "
+          "element");
     std::vector<double> realPrim((size_t)N2 * N2, 0.0);
     for (size_t z = 0; z < acc.size(); ++z)
       realPrim[z] = acc[z].real();

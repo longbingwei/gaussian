@@ -20,9 +20,12 @@ namespace gausscode {
 // (bra pair l `lp`, ket pair l `l`) with pair spin s, total pair j and
 // pair isospin t, contracted with S^c_{pair k} P^t_{pair k} (the real
 // Cartesian rank-2 spin tensor of [eq:pair-tensor] and the pair isospin
-// projector). s = 0 and scalar (orbital-rank-0) terms vanish between total
-// L=0 and L=2 by spin/orbital rank selection; every s = 1 channel with
-// |lp-l| <= 2 and the angular triangle rules contributes.
+// projector). s = 0 and scalar (lp=l=0) terms vanish between total L=0 and
+// L=2 by spin/orbital rank selection. For s = 1, lp = l does not vanish:
+// the rank-2 spin-orbital coupling connects e.g. the 2S_1/2 and 4D_1/2
+// sectors through P-wave pair times P-wave spectator components (the same
+// (L,S) change as the tensor force by another route). Every s = 1 channel
+// with |lp-l| <= 2 and the angular triangle rules contributes.
 struct ExplicitTensorTerm {
   const std::vector<double> *block{nullptr}; // np x np block on table grid
   int lp{0}; // bra pair orbital angular momentum

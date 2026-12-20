@@ -1,3 +1,60 @@
+# 2026-12-20: R73 Test/doc hardening and force capability map/manual
+
+- Docs/capability: saved the interaction capability map as
+  `docs/forces.md` (models, retained HO trap, A=3/4/5/6 support table,
+  per-system notes, target force sets, pair-wave coverage); renamed
+  `docs/physics.md` to `docs/manual.md` (capability-by-capability CLI
+  parameters, now 263 lines vs 172 for `forces.md`, prose wrapped at
+  ~80 columns) and updated all links; added pointers in `docs/README.md`
+  and `README.md`; added the CLI-change update rule to `AGENTS.md` and
+  `docs/codestyle.md` and listed the two new memos as living documents.
+- Independent reference (`TestExplicitMomentum`): added a position-space
+  separable pair-wave reference with no production angular reduction: the
+  momentum-space separable Gaussian kernels transform to relative-pair
+  form factors, and the 9D Gaussian-times-polynomial integral is evaluated
+  by Gauss-Hermite quadrature after conditioning the 3x3 role covariance
+  on the spectator (conditional independence of bra/ket pair coordinates).
+  Matches the production kernels for A=3 scalar->quadratic channels
+  (SD/DS, 3P0/3P1/3P2, 3D2, 3P2-3F2, 3D3-3G3, 1P1 zero) to <=1.22e-9
+  relative and quadratic-quadratic channels (D3D1, 3P0/3P2, 3D2,
+  3P2-3F2, both DS orientations) to <=7.08e-10 relative; it also checks
+  the imaginary residual after the L=2 phase. The direct double-sphere
+  quadrature helpers share the production Wick/Gaunt reduction, which is
+  why this independent reference was needed; `solver.md` and
+  `testing.md` state the distinction.
+- Rotational consistency (`TestExplicitMomentum`): added A=3/4 gates for
+  the R72 quadratic-quadratic kernel on D3D1, 3P0/3P1, 3D2, P2-F2 and
+  DS/SD term sets (off-diagonal channels supplied in both orientations):
+  Hermiticity <=2.4e-15, reality after J-coupling (max imaginary
+  <=4.4e-17), M_J independence <=5.4e-16, and vanishing off-diagonal
+  J blocks <=3.0e-14 relative to the largest matrix element.
+- Test/tolerance fixes: replaced the vacuous A=4 quadratic-quadratic
+  tolerance `2e-3 * max(1, scale)` with `1e-8 * scale`; A=2 now uses a
+  relative `1e-8 * scale` tolerance; the A=4 D3D1 match is labelled an
+  aliasing/regression check; removed stale block labels, fixed A=2 block
+  indentation and added the boundary comment in `TestSvm` for the restored
+  disk-vs-in-memory NN-table parity check (1e-10 relative).
+- Production validation: `coupledPairWaveRetained` now rejects a J-coupled
+  pair-wave matrix whose imaginary part exceeds
+  `1e-9 * max(1, max|real|)` instead of silently projecting to real;
+  TestPerturbativeLevels still passes.
+- Audit correction: retracted finding A. The nonzero `<L=0|V|L=2>` matrix
+  element for triplet `lp=l` blocks is legitimate physics (rank-2
+  spin-orbital coupling of 2S_1/2 and 4D_1/2 through P-wave pair times
+  P-wave spectator components), not a bug; `ExplicitTensor.h` and
+  `docs/forces.md` now state the `s=0`/scalar vanishing versus triplet
+  `lp=l` selection rules.
+- Workflow: `AGENTS.md` and `docs/codestyle.md` now direct the agent to
+  commit each completed split locally (no push without an explicit
+  request), superseding the previous leave-uncommitted rule.
+- Gates: default CTest 34/34 (128.5 s), heavy 4/4 (126.7 s), legacy
+  23/23 (24.8 s), `check_examples.py` OK (47.0 s), GCC 15.2.0
+  OpenMP-off build (gausscode, ExportNN and affected tests; only ignored
+  `#pragma omp` warnings) and TestExplicitMomentum/TestSvm/TestCli/
+  TestExplicitSector/TestPerturbativeLevels/TestOperatorInventory/
+  TestPpiH0 pass (148.5 s including ExportFixtures), clang-format
+  dry-run and `git diff --check` clean; no note/label changes.
+
 # 2026-12-20: R72 O43 Stage B quadratic-quadratic pair-wave kernels and cache hardening
 
 - `ExplicitMomentum.h/.cpp`: added `explicitPairWavePrimitiveQuadraticQuadratic`
