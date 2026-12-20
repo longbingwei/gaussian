@@ -1,3 +1,19 @@
+# 2026-12-21: R89 Final audit after R88
+
+- Documentation sync: corrected the perturbative-placement glossary and
+  A=5,6 notes to reflect the single-component spin-local cluster driver
+  (R87), A=5 P higher partial-wave table kernel/perturbative sources
+  (R88), and the remaining O30 gap (quadratic L=2 cluster sector for
+  coupled S-D/total-L=2, A=6 L>0 and Stage B); register updated (R88
+  committed at `09746d9`).
+- Full rebuilt gates on the R88 tree: default CTest 34/34 (129.4 s),
+  heavy 4/4 (123.4 s), legacy Python unittest 23/23 (21.7 s with
+  `.venv/bin/python`; system Python lacks threadpoolctl), committed
+  reference-data check `check_examples.py` OK (41.5 s, deuteron 6 rows,
+  charge radii 6 rows, a6 convergence 36 rows, max |dE|/|dr| 0).
+  clang-format dry-run and `git diff --check` clean. No code, CSV,
+  fixture, note or label changes in this audit.
+
 # 2026-12-20: R88 A=5 P-channel higher partial-wave cluster tables (Phase C.3 partial)
 
 - `Cluster.*`: `ClusterPairTransitionBlocks`/`clusterPairTransitionBlocks`

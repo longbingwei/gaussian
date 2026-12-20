@@ -116,8 +116,10 @@ exp(-r_ij^2/R^2)`:
   A=5,6 spin-local reference SVM (`svm n-alpha` channel `S|P`, `svm a6`)
   uses physical widths and accepts scalar terms and L=0 1S0/3S1 tables
   (`--nn-table`); trial candidate shapes are anisotropic pair-deformed
-  physical widths. Perturbation, S-D/3P0/L>0 table channels and OPE
-  remain unsupported on this path.
+  physical widths. A=5 P also consumes 3P0/SD/DS/D3D1/pw/scalar table
+  blocks via the linear cluster kernel (R88). Optional single-component
+  perturbation is available (see below); OPE and coupled S-D/total-L=2
+  cluster channels remain unsupported (O30).
   For A=5,6 the target NLO terms are entered directly into this dense H0
   (spin-local central+spin-spin, scalar `--term` projectors, L=0
   1S0/3S1 tables/contacts). An optional single-component perturbative

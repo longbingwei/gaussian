@@ -28,7 +28,9 @@ index.
 - **W1/W2 injection (perturbative placement)**: keep H0 fixed and
   assemble the operator as a perturbation source in W1 or W2. Scalar
   3NF/4NF sources use explicit many-body primitive matrices on A=3,4
-  (R85); for A=5,6 there is currently no perturbative driver.
+  (R85); A=5,6 has a single-component cluster driver for scalar/L=0
+  sources and A=5 P higher partial waves (R87/R88), without coupled
+  L=2/Stage B channels.
 - **Taylor/NTE verification**: Cauchy-circle projection (`taylorScan`)
   extracts E1/E2 from `H(lambda)` solves and verifies W1/W2 injection; it
   does not replace direct H0-only checks.

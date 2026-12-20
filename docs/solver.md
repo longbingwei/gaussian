@@ -890,8 +890,10 @@ ordering data model (O33):
   and solves the usual retained second-order problem (response is the
   component retained complement). W1/W2 support `manyBodyTerms` and L=0
   1S0/3S1 `pairTerms` (linear for A=5 `orbitalL=1`), plus table-driven
-  `w1`/`w2` S-wave table pieces; tensor/pair-wave/L>0/Stage B remain
-  rejected (O30). `ExplicitSectorStates` carries the canonical `rho`
+  `w1`/`w2` S-wave table pieces; R88 additionally accepts A=5
+  `orbitalL=1` `pairWaveTerms`/higher-partial-wave table pieces, while
+  tensorTerms, coupled L=2 channels and Stage B remain rejected (O30).
+  `ExplicitSectorStates` carries the canonical `rho`
   operator and `solvePerturbativeSystem` reports the cluster matter
   radius (stored rho divided by R^2 then multiplied back by the shared
   radius pipeline). `TestCluster` covers A=5 S and P and A=6 L=0 E0/E1/
@@ -1939,7 +1941,9 @@ protocol and test-by-test coverage are in `testing.md`.
   `buildClusterLinearPairWavePotential` for A=5 P-channel L=0 1S0/3S1
   table blocks (linear projection cache converted to the unnormalized
   cluster convention, `invertSpdSmall`/frame helpers widened to d=4);
-  S-D/3P0 and L=2 cluster channels remain open.
+  R88 adds the generic linear cluster pair-wave kernel for 3P0/SD/DS/
+  D3D1/pw/scalar table blocks in A=5 P; coupled S-D/total-L=2 channels
+  and A=6 L>0 remain open (quadratic L=2 cluster sector).
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained
