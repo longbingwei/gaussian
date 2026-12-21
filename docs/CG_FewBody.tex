@@ -28,7 +28,7 @@ the six-body calculation selects the SU(4) \(L^\pi=0^+\), spatial
 \([42]\) sector. Both give the energy difference from the alpha ground
 state in the same trap. Section~\ref{sec:alpha-basis} follows the alpha
 basis from its oscillator reference to the sampled Gaussian widths.
-Sections~\ref{sec:many-body-separable} and~\ref{sec:ope-contacts} describe proposed interactions and implementation extensions. Appendix~\ref{sec:implementation} maps the implemented formulas to the source.
+Sections~\ref{sec:many-body-separable} and~\ref{sec:ope-contacts} describe the many-body separable forces, OPE and two-derivative contacts, and the explicit-sector and cluster perturbation-theory extensions implemented in the C++ tree. Appendix~\ref{sec:implementation} maps the implemented formulas to the source.
 \end{abstract}
 
 \section{Hamiltonian and units}
@@ -834,9 +834,20 @@ once for the trap scan. The point-matter radius is
 
 \section{Separable Gaussian three- and four-nucleon forces}
 \label{sec:many-body-separable}
-This section specifies an extension to the implementation described in
-Appendix~\ref{sec:implementation}. The forces and kernels below are proposed
-and have not yet been implemented or benchmarked in that code.
+This section specifies the scalar separable Gaussian three- and
+four-nucleon forces implemented in the C++ tree. The projector kernels
+are implemented in \path{cpp/src/Projector.cpp},
+\path{cpp/src/MultiForce.cpp} (SU(4) spatial paths for $A=3$--$6$),
+\path{cpp/src/ExplicitSpin.cpp} (explicit $A=3,4$ sectors),
+\path{cpp/src/ClusterSpin.cpp} ($A=5,6$ cluster paths), and
+\path{cpp/src/PerturbativeSector.cpp} (perturbative $W_1/W_2$ sources);
+\path{cpp/src/OperatorInventory.cpp} maps the corresponding
+\texttt{ForceTerm} records to their $H_0$, $W_1$ or $W_2$ placement.
+The formulas and matrix elements below are checked by
+\path{cpp/tests/TestProjector.cpp}, \path{cpp/tests/TestPpiH0.cpp},
+\path{cpp/tests/TestCluster.cpp},
+\path{cpp/tests/TestOperatorInventory.cpp} and
+\path{cpp/tests/TestTargetForces.cpp}.
 
 \subsection{Definition and geometry}
 For a subset $I$ of $b=3$ or $4$ particles choose a $d\times(b-1)$
@@ -861,6 +872,24 @@ operators are spin and isospin independent and hence SU(4) invariant.
 For $b=2$, $U_I=n_{ij}$ and $\kappa_2=4/R^2$, recovering
 Eq.~\eqref{eq:separable-force}. The Gaussian is separable in the full
 internal coordinate space of the subset.
+
+\paragraph{Placement and order terminology.}
+The form of Eq.~\eqref{eq:multi-sep-force} is independent of its
+perturbative placement. In a chosen power counting, a 3NF or 4NF may be
+assigned to LO and iterated nonperturbatively in $H_0$; it is then a
+nonperturbative LO term, not an NLO perturbation. In the strict
+perturbation theory of Sec.~\ref{sec:perturbation} (below), an NLO 3NF
+or 4NF is instead placed in $W_1$ and contributes only through the
+perturbative expansion, while an N2LO term is placed in $W_2$. The same
+projector matrix elements are used in both cases; only the placement
+in $H_0$, $W_1$ or $W_2$ distinguishes an iterated term from a
+perturbative one. In the code, \texttt{ForceTerm} stores
+\texttt{bodyRank} ($b$), \texttt{kappa} ($\kappa_b$),
+\texttt{strengthMev} ($g_b$) and a provenance \texttt{order} label;
+the \texttt{order} field does not by itself change the placement. The
+inventory placement fields, including \texttt{Scalar3NF},
+\texttt{Model4NF} and \texttt{FittedShift} of these terms, are what
+assign a three- or four-body operator to $H_0$, $W_1$ or $W_2$.
 
 \subsection{Projection of a primitive}
 The derivation is the matrix analogue of Eq.~\eqref{eq:pair}. Write
@@ -897,14 +926,16 @@ used in Section~\ref{sec:ritz}. Keep the code's common overlap normalization
 consistent on both sides of the generalized eigenvalue problem.
 
 \subsection{Implementation and checks}
-A generalized projection kernel can accept $U$ and $\kappa_b$, factor
-$M$ by Cholesky decomposition, and use solves in place of its inverse.
-Return separate unit-strength matrices for each $b$ and range, so $g_b$
-can be varied without rebuilding them. In addition to recovering the
-existing pair kernel, test Hermiticity, positivity for $g_b>0$, invariance
-under $U\to UO$, and $b=A$ against a direct form-factor overlap. Compare
-$A=3,4$ integrals with independent quadrature, and verify that the free
-and trapped energies approach the old results as $g_3,g_4\to0$.
+The generalized projection kernel accepts $U$ and $\kappa_b$, factors
+$M$ by Cholesky decomposition, and uses solves in place of its inverse.
+Separate unit-strength matrices are returned for each $b$ and range, so
+$g_b$ can be varied without rebuilding them. In addition to recovering
+the existing pair kernel, the native tests check Hermiticity, positivity
+for $g_b>0$, invariance under $U\to UO$, and $b=A$ against a direct
+form-factor overlap. They compare $A=3,4$ integrals with independent
+quadrature, check the free and trapped energies as $g_3,g_4\to0$, and
+exercise the $H_0$, $W_1$ and $W_2$ placements of the operators in the
+explicit-sector, cluster and perturbation drivers.
 
 \section{OPE and two-derivative contacts in a CG basis}
 \label{sec:ope-contacts}
@@ -915,8 +946,9 @@ leg-regulator power selectable (standard Gaussian by default). Their
 many-body $L=0$ matrix elements in the explicit $(S,T)$ sectors are
 implemented in \path{cpp/src/ExplicitMomentum.cpp} (P5-2,
 Eqs.~\eqref{eq:sector-momentum} and~\eqref{eq:singlet-pair-weights}).
-The Schwinger construction and the tensor/$S$--$D$ sources below remain
-the P5-3 extension. We use wave numbers
+The tensor and $S$--$D$ transition sources below are implemented; the
+Schwinger reduction of the OPE integral remains an optional optimization.
+We use wave numbers
 $\vc p=(\vc k_i-\vc k_j)/2$ in $\mathrm{fm}^{-1}$, with
 $\vc q=\vc p'-\vc p$. Thus $\hbar c\,p$ is the corresponding momentum
 in MeV. The Gaussian leg regulator is
@@ -1317,6 +1349,7 @@ $V_{{}^{3}D_1}$ radial block; the position-space separable reference
 fixes the remaining normalization.
 
 \subsection{Basis and perturbation theory}
+\label{sec:perturbation}
 OPE and these contacts require explicit spin and isospin states and,
 for tensor transitions, an enlarged orbital basis. Schematically,
 \begin{equation}
@@ -1347,8 +1380,16 @@ $W=V_\pi+V_{\rm ct}^{(2)}$,
  \label{eq:cg-perturbation}
 \end{equation}
 Organize the perturbation order by order as
-\(H(\lambda)=H_0+\lambda W_1+\lambda^2W_2\), where \(H_0\) contains the
-iterated LO force and the retained trap. In intermediate normalization
+\(H(\lambda)=H_0+\lambda W_1+\lambda^2W_2\). Here "LO", "NLO" and
+"N2LO" denote EFT orders in strict perturbation theory: LO operators
+are iterated in \(H_0\) (together with the retained trap), NLO
+operators are placed in \(W_1\), and N2LO operators are placed in
+\(W_2\). A different power counting may assign a 3NF or 4NF to LO and
+iterate it nonperturbatively in \(H_0\); that makes it a
+nonperturbative LO term, not an NLO perturbation. Declaring an NLO 3NF
+or 4NF means placing it in \(W_1\), where it enters through \(E_1\)
+and \(E_2\); a 3NF or 4NF placed directly in \(H_0\) is instead
+iterated nonperturbatively and is not an NLO perturbation. In intermediate normalization
 the eigenpair of \(H(\lambda)\) continuous with \((E_0,|0\rangle)\) is
 expanded as
 \begin{equation}
@@ -1397,7 +1438,7 @@ including tensor-induced components. For an \(L=0\) reference, the tensor
 energy starts at second order. For \(W_T=V_{\pi,T}+V_{SD}\), retain the
 \(\pi\pi\), interference and \(SD\,SD\) contributions separately.
 
-In the retained orthonormal space, collect the proposed response kets as
+In the retained orthonormal space, collect the candidate response kets as
 the columns of \(R\) and set
 \begin{equation}
 \begin{aligned}

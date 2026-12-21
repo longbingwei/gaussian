@@ -1,3 +1,23 @@
+# 2026-12-21: R103 CG_FewBody note terminology and implementation sync
+
+- `docs/CG_FewBody.tex`: removed stale “proposed / not yet implemented”
+  wording for the separable Gaussian 3NF/4NF and tensor/S-D source
+  sections; documented current implementation files and tests
+  (`Projector`, `MultiForce`, `ExplicitSpin`, `ClusterSpin`,
+  `PerturbativeSector`, `OperatorInventory`; `TestProjector`,
+  `TestPpiH0`, `TestCluster`, `TestOperatorInventory`,
+  `TestTargetForces`).
+- Added the “Placement and order terminology” paragraph and a strict
+  perturbation-theory paragraph in Sec.~Basis and perturbation theory:
+  LO/NLO/N2LO are strict-PT placements in H0/W1/W2; a 3NF/4NF at LO may
+  be iterated nonperturbatively in H0, while a declared NLO 3NF/4NF is
+  in W1 and enters through E1/E2; `ForceTerm.order` is provenance only
+  and inventory placement (`Scalar3NF`, `Model4NF`, `FittedShift`) sets
+  H0/W1/W2. Also changed “proposed response kets” to “candidate response
+  kets” and added `sec:perturbation`.
+- Rebuilt `docs/CG_FewBody.pdf` with `docs/build_note.sh`: label check OK
+  (3 note-only labels), 27 pages, no LaTeX warnings.
+
 # 2026-12-21: R102 Default GNU g++ and OpenMP build
 
 - `CMakeLists.txt`: before `project()`, select GNU `g++` (searching
