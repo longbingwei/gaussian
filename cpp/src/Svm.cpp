@@ -1225,8 +1225,8 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
   const int particles = baseIn.particles;
   if (!generator)
     throw std::invalid_argument("explicitReferenceSvm: null generator");
-  if (particles != 3 && particles != 4)
-    throw std::invalid_argument("explicitReferenceSvm Stage B supports A=3,4");
+  if (particles != 3 && particles != 4 && particles != 5 && particles != 6)
+    throw std::invalid_argument("explicitReferenceSvm Stage B supports A=3..6");
   if (initial.particles != particles || initial.dim != particles - 1 ||
       initial.shapes < 1 ||
       (int)initial.widths.size() !=

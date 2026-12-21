@@ -447,6 +447,95 @@ int main() {
     }
   }
 
+  // 5b4. O30 R96: A=5,6 cluster Stage B coupled reference SVM.
+  {
+    const PhysConst pc2;
+    auto synth = [&](int A, const Basis &b, double scale) {
+      NNTable t;
+      t.p = {0.4, 0.8};
+      t.w = {0.2, 0.15};
+      t.s1s0 = {0.5 * scale, 0.1 * scale, 0.1 * scale, 0.3 * scale};
+      t.s3s1 = {0.3 * scale, -0.05 * scale, -0.05 * scale, 0.2 * scale};
+      t.sd = {1.0 * scale, 0.2 * scale, 0.2 * scale, 0.5 * scale};
+      t.ds = t.sd;
+      t.d3d1 = {0.8 * scale, 0.2 * scale, 0.2 * scale, 0.6 * scale};
+      (void)A;
+      (void)b;
+      return t;
+    };
+    for (int A : {5, 6}) {
+      const int d = A - 1;
+      Basis b;
+      b.particles = A;
+      b.dim = d;
+      b.shapes = 1;
+      b.widths.assign((size_t)d * d, 0.0);
+      b.directions.assign((size_t)d, 0.0);
+      for (int a = 0; a < d; ++a) {
+        b.widths[(size_t)a * d + a] = 1.0 + 0.1 * a;
+        b.directions[(size_t)a] = 0.11 * (a + 1);
+        for (int c = 0; c < d; ++c)
+          if (a != c)
+            b.widths[(size_t)a * d + c] = 0.01 * (a + c + 1);
+      }
+      const NNTable lo = synth(A, b, 1.0);
+      const TablePotentialSet tset = makeTablePotentialSet(
+          TablePieces::Incremental, std::make_shared<NNTable>(lo), nullptr,
+          nullptr);
+      PerturbativeSectorSpec spec;
+      spec.particles = A;
+      spec.basis0 = b;
+      spec.basis2 = b;
+      spec.force =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      spec.h0Mev = 20.0;
+      spec.overlapTolerance = 1e-8;
+      spec.physConst = pc2;
+      spec.clusterChannel = "SD";
+      spec.tables = std::make_shared<TablePotentialSet>(tset);
+      spec.iterateTensor = true;
+      Basis cand = b;
+      cand.widths.assign((size_t)d * d, 0.0);
+      for (int a = 0; a < d; ++a) {
+        cand.widths[(size_t)a * d + a] = 1.15 + 0.1 * a;
+        for (int c = 0; c < d; ++c)
+          if (a != c)
+            cand.widths[(size_t)a * d + c] = 0.012 * (a + c + 1);
+      }
+      SvmBasisGenerator gen = [cand](int batch, uint64_t) {
+        return batch == 0 ? cand : Basis{};
+      };
+      SvmOptions opt;
+      opt.maxShapes = 2;
+      opt.batchSize = 1;
+      opt.maxBatches = 1;
+      opt.trapMev = 20.0;
+      opt.overlapTolerance = 1e-8;
+      opt.physConst = pc2;
+      opt.clusterChannel = "SD";
+      opt.l2Basis = b;
+      const ReferenceGroup rg0 = buildReferenceGroup(spec);
+      const SvmResult res = explicitReferenceSvm(spec, b, gen, opt);
+      CHECK(res.referenceBlocks == 2);
+      CHECK(res.l2Rank > 0);
+      CHECK(res.basis.shapes == 2 && res.l2Basis.shapes == 2);
+      CHECK_CLOSE(res.initialEnergy, rg0.groundEnergy,
+                  1e-10 * std::max(1.0, std::fabs(rg0.groundEnergy)));
+      PerturbativeSectorSpec trial = spec;
+      trial.basis0 = res.basis;
+      trial.basis2 = res.l2Basis;
+      const ReferenceGroup rg1 = buildReferenceGroup(trial);
+      CHECK_CLOSE(res.finalEnergy, rg1.groundEnergy,
+                  1e-10 * std::max(1.0, std::fabs(rg1.groundEnergy)));
+      CHECK(res.finalEnergy <= res.initialEnergy + 1e-10);
+      CHECK(res.referenceBlocks == 2);
+      std::printf("  A=%d cluster Stage B SVM: E %.6f -> %.6f l2rank %d "
+                  "dwave %.3e\n",
+                  A, res.initialEnergy, res.finalEnergy, res.l2Rank,
+                  res.finalDWaveProbability);
+    }
+  }
+
   // 5c. Observable radius tracking/tolerance and seed repeats (R53).
   {
     const Basis all = compactBasis(3, 13, 513, sep, pc);
@@ -1442,6 +1531,84 @@ int main() {
       CHECK(rl2line.find(" l2_shapes=2 ") != std::string::npos);
       CHECK(rl2line.find(" l2_rank=") != std::string::npos);
       std::printf("  CLI A=%d cluster L2 %s SVM OK\n", A, chL2.c_str());
+      // R96: cluster Stage B coupled-reference SVM via table-driven inventory.
+      {
+        NNTable sb;
+        sb.p = {0.4, 0.8};
+        sb.w = {0.2, 0.15};
+        sb.s1s0 = {0.5, 0.1, 0.1, 0.3};
+        sb.s3s1 = {0.3, -0.05, -0.05, 0.2};
+        sb.sd = {1.0, 0.2, 0.2, 0.5};
+        sb.ds = sb.sd;
+        sb.d3d1 = {0.8, 0.2, 0.2, 0.6};
+        const fs::path sbTable =
+            dir / ("stageb_table" + std::to_string(A) + ".txt");
+        writeNNTable(sbTable.string(), sb);
+        const fs::path sbInv =
+            dir / ("stageb_inv" + std::to_string(A) + ".inv");
+        {
+          std::ofstream out(sbInv);
+          out << "gausscode operator inventory v1\n"
+                 "prescription = table-driven\n"
+                 "pieces = incremental\n"
+                 "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+                 "regulator=none source=test table="
+              << sbTable.string() << "\n";
+        }
+        const fs::path sbw = dir / ("stageb_w" + std::to_string(A) + ".txt");
+        const fs::path sbd = dir / ("stageb_d" + std::to_string(A) + ".txt");
+        {
+          std::ofstream out(sbw);
+          out << std::setprecision(17);
+          for (int a = 0; a < d; ++a) {
+            for (int c = 0; c < d; ++c) {
+              if (c)
+                out << ' ';
+              out << ((a == c)
+                          ? (1.0 + 0.13 * a)
+                          : 0.015 * (a + c + 1) + 0.004 * (a + 1) * (c + 1));
+            }
+            out << "\n";
+          }
+        }
+        {
+          std::ofstream out(sbd);
+          for (int a = 0; a < d; ++a)
+            out << (a ? " " : "") << 0.11 * (a + 1);
+          out << "\n";
+        }
+        const fs::path sbIn = dir / ("stageb_in" + std::to_string(A) + ".txt");
+        const fs::path sbOut =
+            dir / ("stageb_out" + std::to_string(A) + ".txt");
+        const fs::path sbRec =
+            dir / ("stageb_rec" + std::to_string(A) + ".txt");
+        const std::string sbImp =
+            std::string("\"") + GAUSSCODE_BINARY + "\" basis import " +
+            (A == 5 ? "n-alpha" : "a6") + " --kind spin-local --out \"" +
+            sbIn.string() + "\" --widths \"" + sbw.string() +
+            "\" --directions \"" + sbd.string() + "\" --alpha-widths \"" +
+            af.string() + "\" --traps 20 > /dev/null 2>&1";
+        CHECK(std::system(sbImp.c_str()) == 0);
+        const std::string sbCmd = std::string("\"") + GAUSSCODE_BINARY +
+                                  "\" svm " + (A == 5 ? "n-alpha" : "a6") +
+                                  " --basis \"" + sbIn.string() +
+                                  "\" --out \"" + sbOut.string() +
+                                  "\" --inventory \"" + sbInv.string() +
+                                  "\" --channel SD --iterate-tensor --shapes 2 "
+                                  "--batch 1 --seed 991 --record \"" +
+                                  sbRec.string() + "\" > /dev/null 2>&1";
+        CHECK(std::system(sbCmd.c_str()) == 0);
+        const Fixture fsb = readFixture(sbOut.string());
+        CHECK(fsb.hasL2Basis && fsb.l2Basis.shapes == 2);
+        std::ifstream rsin(sbRec);
+        std::string rsline;
+        std::getline(rsin, rsline);
+        CHECK(rsline.find(" tensor_mode=iterated ") != std::string::npos);
+        CHECK(rsline.find(" reference_blocks=2 ") != std::string::npos);
+        CHECK(rsline.find(" l2_shapes=") != std::string::npos);
+        std::printf("  CLI A=%d cluster Stage B %s SVM OK\n", A,
+                    (A == 5 ? "n-alpha" : "a6"));
+      }
     }
 
     // R59: table-driven reference SVM (--inventory, LO table H0).

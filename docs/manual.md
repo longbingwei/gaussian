@@ -138,7 +138,9 @@ exp(-r_ij^2/R^2)`:
   available (see below), including the coupled `SD` L=0-reference/L=2-
   response driver (R93); dense `D`/`SD` reference SVM is available
   (R94); R95 adds the PPI-inspired cluster inventory to the
-  perturbative driver; cluster Stage B remains unsupported (O30).
+  perturbative driver; R96 adds table-driven cluster Stage B
+  (`--channel SD --iterate-tensor`) with a coupled L=0/L=2 reference
+  group, dense W1/W2 sources and block radii.
   For A=5,6 the target NLO terms are entered directly into this dense H0
   (spin-local central+spin-spin, scalar `--term` projectors, NN-table
   blocks/contacts in the selected S/P/D/SD channel). An optional
@@ -181,8 +183,14 @@ exp(-r_ij^2/R^2)`:
   3NF/4NF H0 terms and separable NN/3NF/4NF `FittedShift` sources) and
   `table-driven` (LO table H0; A=5 P accepts higher partial-wave table
   pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only).
-  Stage B (`--iterate-tensor`) is rejected for A=5,6 cluster
-  perturbation (O30).
+  Stage B (`--iterate-tensor`, table-driven only) is supported for
+  A=5,6 cluster perturbation with `--channel SD` (or with the default
+  channel promoted to SD): it builds the selected single-component L=0
+  block plus the retained five-component quadratic L=2 orbital block,
+  couples them with the LO table scalar-quadratic blocks, diagonalizes
+  the dense coupled H0, and uses dense W1/W2 sources, block rho
+  operators and the certified gap; W2 tensor/pair-wave terms are kept
+  (not deferred).
   `--channel SD` (R93) selects the coupled perturbative response: the
   reference stays the single-component L=0 block and a quadratic L=2
   response block is added (basis2 uses a v5 `l2Basis` when present, else
@@ -353,11 +361,13 @@ Options: `--shapes N`, `--batch B`, `--max-batches N`, `--seed N`,
 `--resume`, `--candidates FILE [--native-stream]`, `--record PATH`,
 `--channel S|P|D|SD` (n-alpha; a6 accepts D|SD; D/SD select the dense
 cluster quadratic L=2/SD reference SVM), `--inventory FILE` (table-driven H0 = LO
-table, A=3,4, spin-local fixture), `--nn-table FILE` (SU(4) L=0 3S1
+table; A=3,4 spin-local fixture, and A=5,6 Stage B cluster with
+`--channel SD --iterate-tensor`), `--nn-table FILE` (SU(4) L=0 3S1
 block; spin-local A=5,6 cluster SVM accepts L=0 1S0 and/or 3S1 blocks,
 or generic named/pw/scalar blocks for D/SD),
 `--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`;
-Stage B coupled reference, requires table-driven `--inventory`),
+Stage B coupled reference, requires table-driven `--inventory`; A=5,6
+cluster requires `--channel SD`),
 `--l1-reference` (alias `--l1_reference`; separate v6 L=1 reference,
 triton/alpha spin-local fixture). `--seeds` cannot be combined with
 `--checkpoint`/`--resume`; `--nn-table` cannot be combined with

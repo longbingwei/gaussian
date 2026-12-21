@@ -1,3 +1,42 @@
+# 2026-12-21: R96 A=5,6 cluster Stage B coupled reference (O30)
+
+- `PerturbativeSector.cpp`: added `buildClusterStageBSystem` for A=5,6
+  table-driven `clusterChannel="SD"` Stage B: selected single-component
+  L0 reference block (spin-local zero basis force + scalar many-body +
+  LO S-wave pair table) combined with the retained five-component L=2
+  orbital block from `clusterOrbitalReferenceStates` (LO table QQ blocks
+  in L2), LO table L0<->L2 scalar-quadratic cross blocks retained by
+  `C0^T M C2`, dense diagonalization of the two-block H0, nondegenerate
+  coupled ground state, `dWaveProbability`, `referenceBlocks=2`,
+  `referenceBlock=-1`, block rho matrices (X/R stored), certified gap and
+  dense W1/W2 sources via `DenseSourceTerm` (pairTerms on L0/L2 + cross,
+  pairWave/tensor on L2 + cross, scalar many-body on L0; NLO/N2LO table
+  groups appended, W2 deferred count zero). `buildReferenceGroup` adds
+  the A=5,6 branch; `buildPerturbativeSystem` dispatches
+  `iterateTensor=true` cluster specs to Stage B.
+- `Svm.cpp`: `runStageBReferenceSvm` accepts A=5,6 and evaluates the
+  cluster coupled reference group with candidate L0/L2 basis updates
+  (two-block maps/l2Rank/dWave/radius/checkpoint path).
+- `Gausscode.cpp`: cluster perturbative runs accept `--iterate-tensor`
+  with `--channel SD` (promoted to SD when omitted) and table-driven
+  inventory; `svm n-alpha|a6 --inventory --channel SD --iterate-tensor`
+  builds a cluster Stage B spec; CLI record/CSV report
+  `tensor_mode=iterated`, `reference_blocks=2`, `l2_shapes/l2_rank`.
+- Tests (`TestCluster`): A=5/6 cluster Stage B API (`buildPerturbativeSystem`,
+  `solvePerturbativeSystem`, `buildReferenceGroup`: tensorMode iterated,
+  2 blocks, dense W1/W2 sources, certified gap, dWave/radii parity,
+  rejection without tables/D channel), CLI `n-alpha --channel SD
+  --iterate-tensor` CSV/record checks. (`TestSvm`): A=5/6 cluster Stage B
+  SVM API parity vs `buildReferenceGroup`, candidate L2 appends, CLI
+  Stage B SVM fixtures/records. TestCluster (109.7 s) and TestSvm (60.9 s)
+  pass.
+- Remaining O30 gap: none (O30 closed).
+- Full gates on the final tree: native default CTest 34/34 (286.5 s),
+  heavy 4/4 (114.9 s), legacy unittest 23/23 (21.4 s with
+  `../.venv/bin/python` from `legacy/`), `check_examples.py` OK (41.2 s,
+  max |dE| = max |dr| = 0); clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-21: R95 PPI-inspired cluster inventory
 
 - `ClusterSpin.*`: added `buildClusterSeparablePairPotential` for A=5,6:

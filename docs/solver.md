@@ -950,7 +950,11 @@ ordering data model (O33):
   A=5 S/A=6 L0). The dense quadratic L=2 and coupled L=0/L=2 orbital
   solves landed in R92, the coupled SD perturbative response in R93 and
   the L=2/SD reference SVM in R94 and PPI-inspired cluster perturbation
-  in R95; cluster Stage B remains open (O30).
+  in R95; R96 adds the A=5,6 cluster Stage B coupled reference
+  (`buildClusterStageBSystem`, two retained blocks L=0 + quadratic L=2,
+  LO scalar-quadratic cross in H0, dense W1/W2 sources, block rho
+  operators, certified gap, SVM/CLI `--iterate-tensor` support) and
+  closes O30.
 - O30/C A=5,6 cluster perturbation (R87): `buildPerturbativeSystem`
   dispatches `particles=5,6` to `buildClusterSpinPerturbativeSystem`.
   The H0 primitive matrices use `buildClusterSpinMatrices` plus scalar
@@ -967,7 +971,7 @@ ordering data model (O33):
   `w1`/`w2` S-wave table pieces; R88 additionally accepts A=5
   `orbitalL=1` `pairWaveTerms`/higher-partial-wave table pieces, while
   tensorTerms and coupled L=2 channels are handled by the SD path; Stage
-  B remains rejected (O30).
+  B (R96) uses the cluster coupled reference group for table-driven SD.
   `ExplicitSectorStates` carries the canonical `rho`
   operator and `solvePerturbativeSystem` reports the cluster matter
   radius (stored rho divided by R^2 then multiplied back by the shared
@@ -2031,8 +2035,8 @@ protocol and test-by-test coverage are in `testing.md`.
   (`buildClusterSeparablePairPotential` L=0/L=1/L=2 analytic separable
   pair H0, separable H0 in cluster S/P/SD perturbation paths, scalar
   many-body H0 terms and FittedShift sources) and corrects the cluster
-  quadratic-quadratic permutation rotation to the ketBuffers convention.
-  Cluster Stage B remains open (O30).
+  quadratic-quadratic permutation rotation to the ketBuffers convention;
+  R96 adds the cluster Stage B coupled reference group and closes O30.
 - P4b-1: pair-channel validation and Clebsch-Gordan/recoupling algebra
   (`TestAngular`), explicit total `J/parity/T` sector metadata and
   spin-isospin bases (`TestSector`), and the rectangular retained

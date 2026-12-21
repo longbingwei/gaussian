@@ -1249,6 +1249,487 @@ void validateClusterGroups(const std::vector<SectorOperatorGroup> &groups,
   }
 }
 
+// O30 R96: A=5,6 cluster Stage B coupled reference. The coupled group
+// consists of the single-component L=0 reference block and the retained
+// five-component quadratic L=2 block from the R92 orbital problem, coupled
+// by the LO table scalar-quadratic blocks (and carrying the LO L2 table
+// quadratic-quadratic blocks in H0). W1/W2 act through dense retained
+// matrices on all blocks and cross blocks.
+PerturbativeSystem
+buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
+  const int A = spec.particles;
+  if (A != 5 && A != 6)
+    throw std::invalid_argument(
+        "buildClusterStageBSystem: supports A=5,6 only");
+  if (!spec.iterateTensor)
+    throw std::invalid_argument(
+        "buildClusterStageBSystem: requires iterateTensor=true");
+  if (!spec.tables)
+    throw std::invalid_argument("A=5,6 cluster Stage B requires tables");
+  if (spec.clusterChannel != "SD" && !spec.clusterChannel.empty())
+    throw std::invalid_argument(
+        "A=5,6 cluster Stage B requires clusterChannel SD");
+  validateTableH0(spec);
+  if (!spec.tables->table[0])
+    throw std::invalid_argument("A=5,6 cluster Stage B needs the LO table");
+  if (spec.orbitalL != 0)
+    throw std::invalid_argument("A=5,6 cluster Stage B uses orbitalL = 0");
+  if (spec.force.kind != "spin-local")
+    throw std::invalid_argument(
+        "A=5,6 cluster Stage B requires the spin-local force");
+  if (!std::isfinite(spec.force.rangeFm) || !(spec.force.rangeFm > 0.0) ||
+      !std::isfinite(spec.force.strengthMev) ||
+      !std::isfinite(spec.force.spinMev))
+    throw std::invalid_argument("buildPerturbativeSystem: invalid force");
+  if (!(std::isfinite(spec.h0Mev) && spec.h0Mev > 0.0))
+    throw std::invalid_argument(
+        "A=5,6 cluster Stage B requires a positive trap");
+  if (!(spec.overlapTolerance > 0.0 && spec.overlapTolerance < 1.0))
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: invalid overlap tolerance");
+  const int d = A - 1;
+  const Basis &basis = spec.basis0;
+  const Basis &basis2 = spec.basis2;
+  const int n = basis.shapes;
+  const int n2 = basis2.shapes;
+  if (basis.particles != A || basis.dim != d || n < 1 ||
+      (int)basis.widths.size() != n * d * d)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: cluster basis does not match particles");
+  if (basis2.particles != A || basis2.dim != d || n2 < 1 ||
+      (int)basis2.widths.size() != n2 * d * d ||
+      (int)basis2.directions.size() != n2 * d)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: cluster L=2 basis does not match particles");
+  for (int i = 0; i < n2; ++i) {
+    double n2d = 0.0;
+    for (int k = 0; k < d; ++k) {
+      const double v = basis2.directions[(size_t)i * d + k];
+      if (!std::isfinite(v))
+        throw std::invalid_argument(
+            "buildPerturbativeSystem: non-finite cluster L=2 direction");
+      n2d += v * v;
+    }
+    if (!(n2d > 0.0))
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: cluster L=2 directions must be nonzero");
+  }
+  const auto clusterStates = clusterInternalStates(A);
+  const int nint = (int)clusterStates.size();
+  if (spec.clusterComponent < 0 || spec.clusterComponent >= nint)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: invalid A=5,6 cluster component");
+  const int comp = spec.clusterComponent;
+  const int Nfull = nint * n;
+  const int N2 = nint * n2;
+  const int N2full = 5 * N2;
+  const double R2 = spec.force.rangeFm * spec.force.rangeFm;
+  const double cTrap = spec.h0Mev * spec.h0Mev / (2.0 * spec.physConst.K());
+
+  // L0 selected-component block (same H0 construction as the Stage A
+  // cluster reference: spin-local zero-strength basis force, scalar
+  // many-body H0 terms and the LO S-wave pair table).
+  const ClusterSpinMatrices m =
+      buildClusterSpinMatrices(A, basis, spec.force.rangeFm, spec.physConst, 0);
+  std::vector<double> primH((size_t)Nfull * Nfull, 0.0);
+  for (size_t z = 0; z < primH.size(); ++z)
+    primH[z] = m.kinetic[z] + spec.force.strengthMev * m.central[z] +
+               spec.force.spinMev * m.spin[z] + cTrap * m.rho[z];
+  if (!spec.force.terms.empty()) {
+    const std::vector<double> mb =
+        buildClusterManyBodyPotential(A, basis, spec.force, 0);
+    for (size_t z = 0; z < primH.size(); ++z)
+      primH[z] += mb[z];
+  }
+  const NNTable &lo = *spec.tables->table[0];
+  {
+    const std::vector<double> pv = buildClusterPairWavePotential(A, basis, lo);
+    for (size_t z = 0; z < primH.size(); ++z)
+      primH[z] += pv[z];
+  }
+  auto sliceComponent = [&](const std::vector<double> &full, const char *what) {
+    if ((int)full.size() != Nfull * Nfull)
+      throw std::logic_error(
+          "A=5,6 cluster Stage B primitive matrix size mismatch");
+    double scale = 0.0;
+    for (double v : full)
+      scale = std::max(scale, std::fabs(v));
+    for (int a = 0; a < nint; ++a)
+      for (int b = 0; b < nint; ++b)
+        if (a != b)
+          for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j)
+              if (std::fabs(
+                      full[(size_t)(a * n + i) * Nfull + (size_t)(b * n + j)]) >
+                  1e-9 * std::max(1.0, scale))
+                throw std::invalid_argument(
+                    std::string("A=5,6 cluster Stage B: ") + what +
+                    " mixes internal cluster components in the L=0 reference");
+    std::vector<double> out((size_t)n * n, 0.0);
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j < n; ++j)
+        out[(size_t)i * n + j] =
+            full[(size_t)(comp * n + i) * Nfull + (size_t)(comp * n + j)];
+    return out;
+  };
+  const std::vector<double> ov = sliceComponent(m.overlap, "overlap");
+  const std::vector<double> hPrim =
+      sliceComponent(primH, "H0 potential/kinetic");
+  const std::vector<double> rhoPrim = sliceComponent(m.rho, "rho");
+  std::vector<double> scale;
+  if (A == 6) {
+    scale.resize((size_t)n);
+    for (int j = 0; j < n; ++j)
+      scale[(size_t)j] =
+          primitiveNormalization(&basis.widths[(size_t)j * d * d], d);
+  }
+  const CanonicalResult can =
+      canonicalize(ov, {hPrim, rhoPrim}, spec.overlapTolerance,
+                   A == 6 ? 1e-8 : 0.0, A == 6 ? &scale : nullptr);
+  ExplicitSectorStates st;
+  st.map = can.map;
+  st.map.basisHash = basisFingerprint(basis);
+  st.rank = can.map.rank;
+  if (st.rank < 1)
+    throw std::runtime_error(
+        "A=5,6 cluster Stage B: empty L=0 reference space");
+  st.h0 = can.operators[0];
+  st.rho = can.operators[1];
+  const RetainedEigenSystem stEig = retainedEigenSystem(st.h0, st.rank);
+  st.values = stEig.values;
+  st.vectors = stEig.vectors;
+
+  // L2 five-component quadratic block (R92 orbital H0 with the LO table).
+  Interaction orbitalForce = spec.force;
+  orbitalForce.nn = spec.tables->table[0];
+  const ExplicitSectorStates st2 = clusterOrbitalReferenceStates(
+      A, basis, basis2, orbitalForce, false, spec.h0Mev, spec.overlapTolerance,
+      spec.physConst, nullptr);
+  if (st2.rank < 1)
+    throw std::runtime_error(
+        "A=5,6 cluster Stage B: empty L=2 reference space");
+  if (st2.map.inputShapes != N2full)
+    throw std::logic_error(
+        "A=5,6 cluster Stage B: L=2 retained map dimension mismatch");
+
+  // LO table L=0 <-> L=2 cross blocks (scalar-quadratic cluster kernel,
+  // all named/pw/scalar table terms).
+  auto crossFull = [&](const NNTable &tab,
+                       const std::vector<ExplicitTensorTerm> &terms) {
+    std::vector<double> cross((size_t)n * N2full, 0.0);
+    if (terms.empty())
+      return cross;
+    for (int c = 0; c < 5; ++c) {
+      const std::vector<double> M =
+          buildClusterScalarQuadraticPairWavePotential(A, basis, basis2, tab,
+                                                       terms, c);
+      if ((int)M.size() != (size_t)nint * n * N2)
+        throw std::logic_error(
+            "A=5,6 cluster Stage B: cross primitive size mismatch");
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < N2; ++j)
+          cross[(size_t)i * N2full + (size_t)(c * N2 + j)] +=
+              M[(size_t)(comp * n + i) * N2 + (size_t)j];
+    }
+    return cross;
+  };
+  auto retainedCross = [&](const std::vector<double> &cross) {
+    std::vector<double> Tr((size_t)st.rank * st2.rank, 0.0);
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j < N2full; ++j) {
+        const double v = cross[(size_t)i * N2full + (size_t)j];
+        if (v == 0.0)
+          continue;
+        for (int r0 = 0; r0 < st.rank; ++r0) {
+          const double c0 = st.map.C[(size_t)i * st.rank + (size_t)r0];
+          if (c0 == 0.0)
+            continue;
+          for (int r2 = 0; r2 < st2.rank; ++r2)
+            Tr[(size_t)r0 * st2.rank + (size_t)r2] +=
+                c0 * v * st2.map.C[(size_t)j * st2.rank + (size_t)r2];
+        }
+      }
+    return Tr;
+  };
+  const std::vector<ExplicitTensorTerm> loTerms = clusterNNTableTerms(lo);
+  const std::vector<double> loCross = crossFull(lo, loTerms);
+  const std::vector<double> loCrossRet = retainedCross(loCross);
+
+  PerturbativeSystem out;
+  out.particles = A;
+  out.twoS = 0;
+  out.twoT = 0;
+  out.rangeFm = spec.force.rangeFm;
+  out.h0Mev = spec.h0Mev;
+  out.overlapTolerance = spec.overlapTolerance;
+  out.physConst = spec.physConst;
+  out.ptOptions = spec.ptOptions;
+  out.tables = spec.tables;
+  out.referenceStates = st;
+  out.rhoRetained = out.referenceStates.rho;
+  for (double &v : out.rhoRetained)
+    v /= R2;
+  const int rank0 = out.referenceStates.rank;
+  const int rank2 = st2.rank;
+
+  std::vector<RetainedBlock> blocks;
+  RetainedBlock refBlock;
+  refBlock.label =
+      "A=" + std::to_string(A) + " cluster L=0 c=" + std::to_string(comp);
+  refBlock.map = out.referenceStates.map;
+  refBlock.h0 = out.referenceStates.h0;
+  blocks.push_back(std::move(refBlock));
+  RetainedBlock l2Block;
+  l2Block.label = "A=" + std::to_string(A) + " cluster L=2 coupled";
+  l2Block.map = st2.map;
+  l2Block.h0 = st2.h0;
+  blocks.push_back(std::move(l2Block));
+  out.space = directSumRetained(blocks);
+  const int dim = out.space.dim;
+  const int off1 = out.space.offsets[1];
+  for (int r0 = 0; r0 < rank0; ++r0)
+    for (int r2 = 0; r2 < rank2; ++r2) {
+      const double v = loCrossRet[(size_t)r0 * rank2 + (size_t)r2];
+      if (v == 0.0)
+        continue;
+      out.space.h0[(size_t)r0 * dim + (size_t)(off1 + r2)] += v;
+      out.space.h0[(size_t)(off1 + r2) * dim + (size_t)r0] += v;
+    }
+  const RetainedEigenSystem eig = retainedEigenSystem(out.space.h0, dim);
+  if (dim < 2)
+    throw std::runtime_error(
+        "A=5,6 cluster Stage B coupled reference has no response");
+  const double gap = eig.values[1] - eig.values[0];
+  if (!(gap > 1e-10 * std::max(1.0, std::fabs(eig.values[0]))))
+    throw std::runtime_error(
+        "A=5,6 cluster Stage B coupled reference ground state is "
+        "degenerate");
+  out.referenceBlock = -1;
+  out.reference = eig.vectors[0];
+  out.responseKets = dim - 1;
+  out.response.assign((size_t)dim * (size_t)out.responseKets, 0.0);
+  for (int k = 1; k < dim; ++k)
+    for (int i = 0; i < dim; ++i)
+      out.response[(size_t)i * out.responseKets + (size_t)(k - 1)] =
+          eig.vectors[(size_t)k][(size_t)i];
+  double dWave = 0.0;
+  for (int i = off1; i < dim; ++i)
+    dWave += out.reference[(size_t)i] * out.reference[(size_t)i];
+  out.dWaveProbability = dWave;
+  out.referenceBlocks = 2;
+  out.tensorMode = "iterated";
+  out.w2DeferredTerms = 0;
+  out.rhoBlocks.assign(2, {});
+  out.rhoBlocks[0] = out.rhoRetained;
+  out.rhoBlocks[1] = st2.rho;
+  for (double &v : out.rhoBlocks[1])
+    v /= R2;
+
+  std::vector<SectorOperatorGroup> w1Groups = spec.w1;
+  std::vector<SectorOperatorGroup> w2Groups = spec.w2;
+  {
+    const TablePotentialSet &ts = *spec.tables;
+    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
+    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
+    if (ts.w1)
+      appendClusterTableGroups(*ts.w1, nloLabel, 1, A, 0, true, w1Groups);
+    if (ts.w2)
+      appendClusterTableGroups(*ts.w2, n2loLabel, 2, A, 0, true, w2Groups);
+  }
+  validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1", A, 0,
+                        true);
+  validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2", A, 0,
+                        true);
+
+  auto quadraticFull = [&](const NNTable &tab,
+                           const std::vector<ExplicitTensorTerm> &terms) {
+    std::vector<double> prim((size_t)N2full * N2full, 0.0);
+    if (terms.empty())
+      return prim;
+    static constexpr int kPhase[5] = {1, 1, 2, 1, 2};
+    for (int cb = 0; cb < 5; ++cb) {
+      const CartesianWeight wb = solidHarmonicWeight(cb);
+      std::array<std::complex<double>, 9> awb{};
+      for (int z = 0; z < 9; ++z)
+        awb[(size_t)z] = std::complex<double>(wb[(size_t)z], 0.0);
+      for (int ck = 0; ck < 5; ++ck) {
+        const CartesianWeight wk = solidHarmonicWeight(ck);
+        std::array<std::complex<double>, 9> awk{};
+        for (int z = 0; z < 9; ++z)
+          awk[(size_t)z] = std::complex<double>(wk[(size_t)z], 0.0);
+        const std::vector<std::complex<double>> raw =
+            buildClusterQuadraticQuadraticPairWavePotential(
+                A, basis2, awb, basis2, awk, tab, terms);
+        if ((int)raw.size() != N2 * N2)
+          throw std::logic_error(
+              "A=5,6 cluster Stage B: L2 quadratic primitive size mismatch");
+        const std::complex<double> pb = kPhase[cb] == 1
+                                            ? std::complex<double>(1.0, 0.0)
+                                            : std::complex<double>(0.0, 1.0);
+        const std::complex<double> pk = kPhase[ck] == 1
+                                            ? std::complex<double>(1.0, 0.0)
+                                            : std::complex<double>(0.0, 1.0);
+        const std::complex<double> fac = std::conj(pb) * pk;
+        for (int r = 0; r < N2; ++r)
+          for (int col = 0; col < N2; ++col)
+            prim[(size_t)(cb * N2 + r) * N2full + (size_t)(ck * N2 + col)] +=
+                std::real(fac * raw[(size_t)r * N2 + (size_t)col]);
+      }
+    }
+    for (int r = 0; r < N2full; ++r)
+      for (int col = r + 1; col < N2full; ++col) {
+        const double v = 0.5 * (prim[(size_t)r * N2full + (size_t)col] +
+                                prim[(size_t)col * N2full + (size_t)r]);
+        prim[(size_t)r * N2full + (size_t)col] = v;
+        prim[(size_t)col * N2full + (size_t)r] = v;
+      }
+    return prim;
+  };
+  auto makeGroupDense = [&](const SectorOperatorGroup &group) {
+    std::vector<double> dense((size_t)dim * dim, 0.0);
+    auto addBlock = [&](int offset, int rank,
+                        const std::vector<double> &local) {
+      if ((int)local.size() != rank * rank)
+        throw std::logic_error(
+            "A=5,6 cluster Stage B: block matrix size mismatch");
+      for (int r = 0; r < rank; ++r)
+        for (int col = 0; col < rank; ++col)
+          dense[(size_t)(offset + r) * dim + (size_t)(offset + col)] +=
+              local[(size_t)r * rank + (size_t)col];
+    };
+    auto addCrossRet = [&](const std::vector<double> &Tr) {
+      for (int r0 = 0; r0 < rank0; ++r0)
+        for (int r2 = 0; r2 < rank2; ++r2) {
+          const double v = Tr[(size_t)r0 * rank2 + (size_t)r2];
+          if (v == 0.0)
+            continue;
+          dense[(size_t)r0 * dim + (size_t)(off1 + r2)] += v;
+          dense[(size_t)(off1 + r2) * dim + (size_t)r0] += v;
+        }
+    };
+    auto pairTable = [&](const std::vector<ExplicitPairTerm> &terms,
+                         NNTable &tmp) -> const NNTable * {
+      const NNTable *grid = terms.front().table;
+      if (!grid)
+        throw std::invalid_argument(
+            "A=5,6 cluster Stage B: pair term needs a table grid");
+      const int np = grid->size();
+      tmp.p = grid->p;
+      tmp.w = grid->w;
+      tmp.s1s0.assign((size_t)np * np, 0.0);
+      tmp.s3s1.assign((size_t)np * np, 0.0);
+      for (const ExplicitPairTerm &term : terms) {
+        if (!term.block || !term.table || !sameGrid(*term.table, *grid) ||
+            (int)term.block->size() != np * np)
+          throw std::invalid_argument(
+              "A=5,6 cluster Stage B: pair term block/table mismatch");
+        std::vector<double> &dest =
+            (term.s == 0 && term.t == 1) ? tmp.s1s0 : tmp.s3s1;
+        for (size_t z = 0; z < dest.size(); ++z)
+          dest[z] += term.strength * (*term.block)[z];
+      }
+      return grid;
+    };
+    if (!group.pairTerms.empty()) {
+      NNTable tmp;
+      (void)pairTable(group.pairTerms, tmp);
+      const std::vector<double> prim0 =
+          buildClusterPairWavePotential(A, basis, tmp);
+      std::vector<double> s0((size_t)n * n, 0.0);
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          s0[(size_t)i * n + j] =
+              prim0[(size_t)(comp * n + i) * Nfull + (size_t)(comp * n + j)];
+      addBlock(0, rank0, retainedCongruence(out.referenceStates.map, s0));
+      const std::vector<ExplicitTensorTerm> terms = clusterNNTableTerms(tmp);
+      if (!terms.empty()) {
+        const std::vector<double> prim2 = quadraticFull(tmp, terms);
+        addBlock(off1, rank2, retainedCongruence(st2.map, prim2));
+        addCrossRet(retainedCross(crossFull(tmp, terms)));
+      }
+    }
+    auto tensorGrid = [&](const std::vector<ExplicitTensorTerm> &terms) {
+      if (terms.empty())
+        return static_cast<const NNTable *>(nullptr);
+      const NNTable *grid = nullptr;
+      for (const ExplicitTensorTerm &t : terms) {
+        if (!t.block || !t.table || t.table->size() < 1 ||
+            (int)t.block->size() != t.table->size() * t.table->size())
+          throw std::invalid_argument(
+              "A=5,6 cluster Stage B: invalid tensor table term");
+        if (!grid)
+          grid = t.table;
+        else if (!sameGrid(*grid, *t.table))
+          throw std::invalid_argument(
+              "A=5,6 cluster Stage B: tensor terms must share one grid");
+      }
+      return grid;
+    };
+    std::vector<ExplicitTensorTerm> waveTerms = group.pairWaveTerms;
+    waveTerms.insert(waveTerms.end(), group.tensorTerms.begin(),
+                     group.tensorTerms.end());
+    if (!waveTerms.empty()) {
+      const NNTable *grid = tensorGrid(waveTerms);
+      const std::vector<double> prim2 = quadraticFull(*grid, waveTerms);
+      addBlock(off1, rank2, retainedCongruence(st2.map, prim2));
+      addCrossRet(retainedCross(crossFull(*grid, waveTerms)));
+    }
+    if (!group.manyBodyTerms.empty()) {
+      Interaction gf = spec.force;
+      gf.terms = group.manyBodyTerms;
+      gf.nn.reset();
+      gf.nnTable.clear();
+      const std::vector<double> prim0 =
+          buildClusterManyBodyPotential(A, basis, gf, 0);
+      std::vector<double> s0((size_t)n * n, 0.0);
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          s0[(size_t)i * n + j] =
+              prim0[(size_t)(comp * n + i) * Nfull + (size_t)(comp * n + j)];
+      addBlock(0, rank0, retainedCongruence(out.referenceStates.map, s0));
+    }
+    for (int r = 0; r < dim; ++r)
+      for (int col = r + 1; col < dim; ++col) {
+        const double v = 0.5 * (dense[(size_t)r * dim + (size_t)col] +
+                                dense[(size_t)col * dim + (size_t)r]);
+        dense[(size_t)r * dim + (size_t)col] = v;
+        dense[(size_t)col * dim + (size_t)r] = v;
+      }
+    return dense;
+  };
+  auto buildDenseTerms = [&](const std::vector<SectorOperatorGroup> &groups) {
+    std::vector<DenseSourceTerm> terms;
+    for (const SectorOperatorGroup &group : groups) {
+      if (group.pairTerms.empty() && group.pairWaveTerms.empty() &&
+          group.tensorTerms.empty() && group.manyBodyTerms.empty())
+        continue;
+      DenseSourceTerm term;
+      term.name = group.name;
+      term.operatorId = group.operatorId;
+      term.matrix = makeGroupDense(group);
+      terms.push_back(std::move(term));
+    }
+    return terms;
+  };
+  const std::vector<DenseSourceTerm> w1Dense = buildDenseTerms(w1Groups);
+  const std::vector<DenseSourceTerm> w2Dense = buildDenseTerms(w2Groups);
+  out.w1 = buildSources(out.space, out.reference, w1Dense);
+  if (!w2Dense.empty()) {
+    const SourceSet w2 = buildSources(out.space, out.reference, w2Dense);
+    double direct = 0.0;
+    for (const PerturbationSource &src : w2.sources) {
+      const double value = dotProd(out.reference, src.values);
+      direct += value;
+      out.w2SourceNames.push_back(src.name);
+      out.w2DirectSplit.push_back(value);
+    }
+    out.w2Direct = direct;
+  } else if (!w2Groups.empty()) {
+    out.w2Direct = 0.0;
+  }
+  return out;
+}
+
 PerturbativeSystem
 buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
   const int A = spec.particles;
@@ -1629,6 +2110,8 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
 
 PerturbativeSystem
 buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
+  if (spec.iterateTensor)
+    return buildClusterStageBSystem(spec);
   if (spec.clusterChannel == "SD")
     return buildClusterCoupledL2PerturbativeSystem(spec);
   if (!spec.clusterChannel.empty())
@@ -1638,10 +2121,6 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   if (A != 5 && A != 6)
     throw std::invalid_argument(
         "buildPerturbativeSystem: cluster branch supports A=5,6");
-  if (spec.iterateTensor)
-    throw std::invalid_argument(
-        "A=5,6 cluster perturbation has no L=2 Stage B coupled reference "
-        "(O30)");
   if (spec.force.kind != "spin-local")
     throw std::invalid_argument(
         "A=5,6 cluster perturbation requires the spin-local force");
@@ -2281,6 +2760,35 @@ ReferenceGroup buildReferenceGroup(const PerturbativeSectorSpec &spec) {
   if (!spec.iterateTensor)
     throw std::invalid_argument(
         "buildReferenceGroup: requires iterateTensor=true (Stage B)");
+  if (spec.particles == 5 || spec.particles == 6) {
+    PerturbativeSystem out = buildClusterStageBSystem(spec);
+    ReferenceGroup group;
+    group.particles = out.particles;
+    const int dim = out.space.dim;
+    group.groundEnergy =
+        quadForm(out.space.h0, dim, out.reference, out.reference);
+    group.gap = certifyDenseGroundState(out.space, out.reference);
+    group.dWaveProbability = out.dWaveProbability;
+    double rho0 = 0.0;
+    for (int b = 0; b < out.space.blockCount; ++b) {
+      const int begin = out.space.offsets[(size_t)b];
+      const int rank = out.space.offsets[(size_t)b + 1] - begin;
+      std::vector<double> z((size_t)rank);
+      for (int i = 0; i < rank; ++i)
+        z[(size_t)i] = out.reference[(size_t)(begin + i)];
+      rho0 += quadForm(out.rhoBlocks[(size_t)b], rank, z, z);
+    }
+    const double R2 = out.rangeFm * out.rangeFm;
+    group.matterRadiusFm = std::sqrt(
+        std::max(0.0, R2 * rho0 / static_cast<double>(out.particles)));
+    group.referenceBlocks = out.referenceBlocks;
+    group.space = out.space;
+    group.eigenvalues = retainedEigenSystem(out.space.h0, dim).values;
+    group.reference = out.reference;
+    group.response = out.response;
+    group.responseKets = out.responseKets;
+    return group;
+  }
   StageBReferenceData data = buildStageBReferenceData(spec);
   ReferenceGroup group;
   group.particles = data.out.particles;

@@ -1275,9 +1275,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
       spinLocal && particles >= 5 && (svmChannel == "D" || svmChannel == "SD");
   if (!spinLocal && (svmChannel == "D" || svmChannel == "SD"))
     throw std::runtime_error("cluster D/SD SVM requires a spin-local fixture");
-  if (clusterL2Svm && stageB)
-    throw std::runtime_error(
-        "cluster D/SD SVM does not combine with --iterate-tensor");
+  if (clusterL2Svm && stageB && svmChannel != "SD")
+    throw std::runtime_error("cluster Stage B SVM requires --channel SD");
   if (stageB && inventoryPath.empty())
     throw std::runtime_error(
         "Stage B SVM requires --inventory (table-driven tables)");
@@ -1395,12 +1394,18 @@ int runSvmCommand(const std::vector<std::string> &args) {
   }
   if (!inventoryPath.empty()) {
     // P6d-2 (R59): the reference SVM against a table-driven H0 (Stage A:
-    // the LO table's L=0 S-wave pair operator is the reference H0).
-    if (particles != 3 && particles != 4)
-      throw std::runtime_error("svm --inventory supports triton and alpha");
+    // the LO table's L=0 S-wave pair operator is the reference H0; R96:
+    // A=5,6 cluster Stage B coupled L=0/L=2 reference group).
+    const bool clusterInventory = particles == 5 || particles == 6;
+    if (clusterInventory &&
+        !(stageB && (svmChannel == "SD" || svmChannel.empty()))) {
+      throw std::runtime_error(
+          "svm --inventory for A=5,6 cluster requires --iterate-tensor "
+          "--channel SD");
+    }
     if (!spinLocal)
       throw std::runtime_error("svm --inventory requires a spin-local fixture");
-    if (sector.L != 0 && !(l1Reference && sector.L == 1))
+    if (!clusterInventory && sector.L != 0 && !(l1Reference && sector.L == 1))
       throw std::runtime_error(
           "svm --inventory requires the L=0 explicit fixture sector");
     const OperatorInventory inventory = readOperatorInventory(inventoryPath);
@@ -1417,8 +1422,15 @@ int runSvmCommand(const std::vector<std::string> &args) {
     baseSpec.basis0 = initial;
     baseSpec.basis2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
     baseSpec.force = force;
-    baseSpec.twoS = sector.twoS;
-    baseSpec.twoT = sector.twoT;
+    if (clusterInventory) {
+      baseSpec.clusterChannel = "SD";
+      baseSpec.clusterComponent = 0;
+      baseSpec.twoS = 0;
+      baseSpec.twoT = 0;
+    } else {
+      baseSpec.twoS = sector.twoS;
+      baseSpec.twoT = sector.twoT;
+    }
     baseSpec.h0Mev = trap;
     baseSpec.overlapTolerance = fx.overlapTolerance;
     baseSpec.physConst = pc;
@@ -1605,7 +1617,9 @@ int runSvmCommand(const std::vector<std::string> &args) {
   opt.diagonalFloor = fx.diagonalFloor;
   opt.trapMev = trap;
   opt.ell = (particles == 5 && svmChannel == "P") ? 1 : 0;
-  opt.clusterChannel = clusterL2Svm ? svmChannel : std::string();
+  opt.clusterChannel = clusterL2Svm
+                           ? (stageB && svmChannel.empty() ? "SD" : svmChannel)
+                           : std::string();
   opt.l2Basis = l2Initial;
   opt.referenceOrbitalL = l1Reference ? 1 : 0;
   opt.seed = seed;
@@ -2216,10 +2230,13 @@ int main(int argc, char **argv) {
                 "A=6 cluster perturbative runs use default L=0 or --channel "
                 "SD");
         }
-        if (perturbativeStageB)
-          throw std::invalid_argument(
-              "Stage B (--iterate-tensor) is not available for A=5,6 cluster "
-              "perturbation (O30)");
+        if (perturbativeStageB) {
+          if (clusterChannel.empty())
+            clusterChannel = "SD";
+          if (clusterChannel != "SD")
+            throw std::invalid_argument(
+                "A=5,6 cluster Stage B requires --channel SD");
+        }
         if (fx.particles == 5 && ptOrbitalL == 1 && fx.hasSector &&
             fx.sector.L > 0) {
           // The cluster sector line is SU(4) metadata; --channel controls

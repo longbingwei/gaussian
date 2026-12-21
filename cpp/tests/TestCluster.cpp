@@ -2245,5 +2245,177 @@ int main() {
     std::printf("  A=5,6 PPI cluster inventory API/CLI OK\n");
   }
 
+  // 2h. O30 R96: cluster Stage B coupled L=0/L=2 reference (table-driven
+  // LO tensor/cross in H0, dense W1/W2 sources, radii/rho blocks,
+  // certified gap and CLI --channel SD --iterate-tensor).
+  {
+    const PhysConst pc;
+    auto anis = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 2;
+      const int d = b.dim;
+      b.widths.assign((size_t)2 * d * d, 0.0);
+      b.directions.assign((size_t)2 * d, 0.0);
+      for (int s = 0; s < 2; ++s) {
+        double *B = &b.widths[(size_t)s * d * d];
+        for (int a = 0; a < d; ++a)
+          for (int c = 0; c < d; ++c)
+            B[a * d + c] = (a == c) ? (1.0 + 0.13 * a + 0.07 * s)
+                                    : 0.015 * (a + c + 1) +
+                                          0.004 * (s + 1) * (a + 1) * (c + 1);
+        for (int a = 0; a < d; ++a)
+          b.directions[(size_t)s * d + a] = 0.11 * (a + 1) * (s + 1);
+      }
+      return b;
+    };
+    NNTable lo;
+    lo.p = {0.4, 0.8};
+    lo.w = {0.2, 0.15};
+    lo.s1s0 = {0.5, 0.1, 0.1, 0.3};
+    lo.s3s1 = {0.3, -0.05, -0.05, 0.2};
+    lo.sd = {1.0, 0.2, 0.2, 0.5};
+    lo.ds = lo.sd;
+    lo.d3d1 = {0.8, 0.2, 0.2, 0.6};
+    NNTable nlo = lo;
+    nlo.order = 1;
+    nlo.s1s0 = {0.2, 0.05, 0.05, 0.1};
+    nlo.s3s1 = {0.1, -0.02, -0.02, 0.07};
+    nlo.sd = {0.3, 0.05, 0.05, 0.15};
+    nlo.ds = nlo.sd;
+    nlo.d3d1 = {0.25, 0.05, 0.05, 0.2};
+    NNTable n2lo = nlo;
+    n2lo.order = 2;
+    n2lo.s1s0 = {0.05, 0.01, 0.01, 0.03};
+    n2lo.s3s1 = {0.04, -0.01, -0.01, 0.02};
+    n2lo.sd = {0.07, 0.01, 0.01, 0.04};
+    n2lo.ds = n2lo.sd;
+    n2lo.d3d1 = {0.06, 0.01, 0.01, 0.05};
+    auto tset = std::make_shared<TablePotentialSet>(makeTablePotentialSet(
+        TablePieces::Incremental, std::make_shared<NNTable>(lo),
+        std::make_shared<NNTable>(nlo), std::make_shared<NNTable>(n2lo)));
+    for (int A : {5, 6}) {
+      const Basis b = truncateBasis(anis(A), 1);
+      PerturbativeSectorSpec spec;
+      spec.particles = A;
+      spec.basis0 = b;
+      spec.basis2 = b;
+      spec.force =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      spec.h0Mev = 20.0;
+      spec.overlapTolerance = 1e-8;
+      spec.physConst = pc;
+      spec.clusterChannel = "SD";
+      spec.tables = tset;
+      spec.iterateTensor = true;
+      const PerturbativeSystem sys = buildPerturbativeSystem(spec);
+      CHECK(sys.tensorMode == "iterated");
+      CHECK(sys.referenceBlocks == 2);
+      CHECK(sys.space.blockCount == 2);
+      CHECK(sys.referenceBlock == -1);
+      CHECK(sys.w2DeferredTerms == 0);
+      CHECK((int)sys.rhoBlocks.size() == 2);
+      CHECK(!sys.w1.sources.empty());
+      CHECK(!sys.w2SourceNames.empty());
+      CHECK(std::isfinite(sys.dWaveProbability) &&
+            sys.dWaveProbability >= 0.0 && sys.dWaveProbability <= 1.0);
+      if (A == 6)
+        CHECK(sys.dWaveProbability > 1e-8);
+      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      CHECK(std::isfinite(lv.e0) && std::isfinite(lv.e1) &&
+            std::isfinite(lv.e2));
+      CHECK(lv.hasW2);
+      CHECK(lv.certifiedGap > 0.0);
+      CHECK(lv.referenceBlocks == 2);
+      CHECK(std::fabs(lv.dWaveProbability - sys.dWaveProbability) < 1e-12);
+      CHECK(lv.matterRadius.r > 0.0 && std::isfinite(lv.matterRadius.r));
+      CHECK_CLOSE(lv.e0 + lv.e1 + 0.0, lv.cumulative - lv.e2, 1e-8);
+      const ReferenceGroup rg = buildReferenceGroup(spec);
+      CHECK(rg.referenceBlocks == 2);
+      CHECK(rg.space.blockCount == 2);
+      CHECK(rg.gap > 0.0 && std::isfinite(rg.gap));
+      CHECK((int)rg.eigenvalues.size() == rg.space.dim);
+      CHECK_CLOSE(rg.groundEnergy, lv.e0,
+                  1e-8 * std::max(1.0, std::fabs(lv.e0)));
+      CHECK_CLOSE(rg.dWaveProbability, sys.dWaveProbability, 1e-12);
+      CHECK_CLOSE(rg.matterRadiusFm, lv.matterRadius.r,
+                  1e-8 * std::max(1.0, lv.matterRadius.r));
+      // Stage B requires tables and the SD channel.
+      bool threw = false;
+      try {
+        PerturbativeSectorSpec bad = spec;
+        bad.tables = nullptr;
+        (void)buildPerturbativeSystem(bad);
+      } catch (const std::invalid_argument &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        PerturbativeSectorSpec bad = spec;
+        bad.clusterChannel = "D";
+        (void)buildPerturbativeSystem(bad);
+      } catch (const std::invalid_argument &) {
+        threw = true;
+      }
+      CHECK(threw);
+      std::printf("  A=%d cluster Stage B: dim %d dwave %.3e E0 %.6f "
+                  "E1 %.6f E2 %.6f gap %.3e r %.5f\n",
+                  A, sys.space.dim, sys.dWaveProbability, lv.e0, lv.e1, lv.e2,
+                  lv.certifiedGap, lv.matterRadius.r);
+    }
+    // CLI cluster Stage B with a table-driven inventory.
+    const fs::path tmp =
+        fs::temp_directory_path() / ("gausscode_test_cluster_stageb_" +
+                                     std::to_string((long long)getpid()));
+    fs::create_directories(tmp);
+    const fs::path tablePath = tmp / "lo.txt";
+    writeNNTable(tablePath.string(), lo);
+    const fs::path invFile = tmp / "stageb.inv";
+    {
+      std::ofstream out(invFile);
+      out << "gausscode operator inventory v1\n"
+             "prescription = table-driven\n"
+             "pieces = incremental\n"
+             "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+             "regulator=gaussian source=fdv2 table="
+          << tablePath.string() << "\n";
+    }
+    const Basis b5 = truncateBasis(anis(5), 1);
+    const Basis a4 = smallBasis(4, 2);
+    const fs::path fx = tmp / "n5.txt";
+    writeFixtureV4(
+        fx, "n-alpha", 5, "S", "",
+        makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true), b5, a4,
+        {20.0}, 1, 1e-8, 0.0);
+    const fs::path csv = tmp / "stageb.csv";
+    const fs::path rec = tmp / "stageb.record";
+    const std::string cmd =
+        std::string("\"") + GAUSSCODE_BINARY + "\" n-alpha --basis \"" +
+        fx.string() + "\" --channel SD --inventory \"" + invFile.string() +
+        "\" --iterate-tensor --csv \"" + csv.string() + "\" --record \"" +
+        rec.string() + "\" > /dev/null 2>&1";
+    CHECK(std::system(cmd.c_str()) == 0);
+    {
+      std::ifstream in(csv);
+      std::string header, data;
+      std::getline(in, header);
+      std::getline(in, data);
+      CHECK(data.find("n-alpha,A=5 cluster SD,") == 0);
+      CHECK(data.find(",table-driven,") != std::string::npos);
+      CHECK(data.find(",iterated,") != std::string::npos);
+    }
+    {
+      std::ifstream in(rec);
+      std::string line;
+      std::getline(in, line);
+      CHECK(line.find("tensor_mode=iterated") != std::string::npos);
+      CHECK(line.find("reference_blocks=2") != std::string::npos);
+    }
+    fs::remove_all(tmp);
+    std::printf("  A=5 cluster Stage B CLI OK\n");
+  }
+
   return gausscode_test::finish("TestCluster");
 }
