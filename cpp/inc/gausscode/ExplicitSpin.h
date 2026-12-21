@@ -29,7 +29,7 @@ namespace gausscode {
 // dimensionless X/R matrices (the spin-local convention); each
 // (dim*shapes) x (dim*shapes) matrix is row-major with index
 // dim*shape + internal component. Slots follow SpinMatrices: overlap,
-// T/K, rho^2, central sum and spin sum in X/R units. The spin-local LO
+// T/K, rho^2, central sum and spin sum in X/R units. The spin-local
 // force is a product of orbital and spin scalars, so the L=2 matrices are
 // independent of total J (the sector J only validates the sector).
 struct ExplicitSectorMatrices {
@@ -124,7 +124,7 @@ ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
                                           const PhysConst &pc = PhysConst{},
                                           int orbitalL = 0);
 
-// P6d-2 (R58): table-driven H0. Adds the designated LO (order 0) table's
+// P6d-2 (R58): table-driven H0. Adds the designated H0 table's
 // S-wave pair operator on the physical widths B/R^2 (R = force.rangeFm) to
 // the spin-local H0: orbitalL = 0 uses momentumExplicitPairOperator with
 // the 1S0 (s=0,t=1) and 3S1 (s=1,t=0) blocks; orbitalL = 1 uses

@@ -136,7 +136,7 @@ int main() {
   // paired with a totally symmetric spatial L=0 state) has zero 3P0
   // (s=1,t=1) pair weight for A=3,4, and unit total antisymmetric pair
   // weight P_{3S1} + P_{1S0}. The 3P0 source therefore vanishes by pair
-  // exchange in the symmetric spatial LO state.
+  // exchange in the symmetric spatial H0 state.
   for (int A : {3, 4}) {
     const SpinIsospinSpace sp =
         A == 3 ? spinIsospinSpace(3, 1, 1) : spinIsospinSpace(4, 0, 0);

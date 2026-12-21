@@ -1,6 +1,6 @@
 // P4b-2 radial orbital Gaussian basis checks: analytic radial moments
 // against quadrature, S-wave consistency with the P4a solver, D-wave
-// coupling on a manufactured table, the committed fdv2 N2LO table and the
+// coupling on a manufactured table, the committed fdv2 W2 table and the
 // 3P0 control channel.
 #include "TestHarness.h"
 
@@ -191,12 +191,12 @@ int main() {
                 levels.at(0).energyMev, levels.at(1).energyMev,
                 sLevels.at(0).energyMev);
   }
-  // 4. Committed fdv2 mmwly_600 N2LO table: Hermitian SD/DS radial blocks
+  // 4. Committed fdv2 mmwly_600 W2 table: Hermitian SD/DS radial blocks
   //    and a finite mixed solve.
   {
     const std::filesystem::path path =
         std::filesystem::path(GAUSSCODE_SOURCE_DIR) /
-        "cpp/tests/fixtures/nn/mmwly_600_n2lo.txt";
+        "cpp/tests/fixtures/nn/mmwly_600_w2.txt";
     const NNTable table = readNNTable(path.string());
     const std::vector<PairOrbitalState> states = {
         {0.5, 0}, {1.0, 0}, {0.8, 2}, {1.6, 2}};

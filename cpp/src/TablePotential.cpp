@@ -1,4 +1,4 @@
-// P6d-1: designated LO/NLO/N2LO potential tables for the table-driven
+// P6d-1: designated H0/W1/W2 potential tables for the table-driven
 // perturbative driver: consistency validation, cumulative differences and
 // partial-wave coverage reporting. Units follow NNTable (p fm^-1, V MeV
 // fm^3 in the Y-projected convention [eq:nn2b-adapter]).
@@ -196,8 +196,7 @@ NNTable tableDifference(const NNTable &a, const NNTable &b) {
   const std::string aProd = a.producer.empty() ? "table" : a.producer;
   const std::string bProd = b.producer.empty() ? "table" : b.producer;
   out.producer = "difference(" + bProd + "->" + aProd + ")";
-  out.job =
-      "difference " + std::to_string(b.order) + "-" + std::to_string(a.order);
+  out.job = "difference " + bProd + "->" + aProd;
   out.sha256.clear();
   out.manifestSha256.clear();
   return out;
@@ -245,76 +244,66 @@ bool containsBlock(const std::vector<std::string> &names,
 void validateTablePotentialSet(const TablePotentialSet &set) {
   if (!set.table[0])
     throw std::invalid_argument(
-        "table potential set: the LO (order 0) table is required");
-  auto checkOrder = [](const std::shared_ptr<const NNTable> &table,
-                       const char *name, int order) {
-    if (table && table->order != order)
-      throw std::invalid_argument(
-          std::string("table potential set: ") + name + " table order header " +
-          std::to_string(table->order) + " does not match order " +
-          std::to_string(order));
-  };
-  checkOrder(set.table[0], "LO", 0);
-  checkOrder(set.table[1], "NLO", 1);
-  checkOrder(set.table[2], "N2LO", 2);
+        "table potential set: the H0 table is required");
   const NNTable &ref = *set.table[0];
-  validateBlockSizes(ref, "LO");
+  validateBlockSizes(ref, "H0");
   if (ref.s1s0.empty() && ref.s3s1.empty())
     throw std::invalid_argument(
-        "table potential set: the LO table has no 1S0 or 3S1 block");
+        "table potential set: the H0 table has no 1S0 or 3S1 block");
   for (int k = 1; k < 3; ++k) {
     if (!set.table[k])
       continue;
     const NNTable &t = *set.table[k];
-    const std::string name = k == 1 ? "NLO" : "N2LO";
+    const std::string name = k == 1 ? "W1" : "W2";
     validateBlockSizes(t, name);
     if (t.p != ref.p || t.w != ref.w)
       throw std::invalid_argument("table potential set: " + name +
-                                  " table grid differs from the LO table");
+                                  " table grid differs from the H0 table");
     if (channelTokens(t.channels) != channelTokens(ref.channels))
       throw std::invalid_argument("table potential set: " + name +
-                                  " table channels differ from the LO table");
+                                  " table channels differ from the H0 table");
     if (t.preset != ref.preset)
       throw std::invalid_argument("table potential set: " + name +
-                                  " table preset differs from the LO table");
+                                  " table preset differs from the H0 table");
     if (t.regulator != ref.regulator)
       throw std::invalid_argument("table potential set: " + name +
-                                  " table regulator differs from the LO table");
+                                  " table regulator differs from the H0 table");
     if (t.gaussianPower != ref.gaussianPower)
       throw std::invalid_argument(
           "table potential set: " + name +
-          " table gaussian_power differs from the LO table");
+          " table gaussian_power differs from the H0 table");
     if (t.nz != ref.nz)
       throw std::invalid_argument("table potential set: " + name +
-                                  " table nz differs from the LO table");
+                                  " table nz differs from the H0 table");
     if (!nearValue(t.lambdaRegMev, ref.lambdaRegMev))
       throw std::invalid_argument(
           "table potential set: " + name +
-          " table lambda_reg differs from the LO table");
+          " table lambda_reg differs from the H0 table");
     if (!nearValue(t.hbarC, ref.hbarC) || !nearValue(t.massN, ref.massN))
       throw std::invalid_argument("table potential set: " + name +
-                                  " table physconst differs from the LO table");
+                                  " table physconst differs from the H0 table");
     const std::vector<std::string> high = presentBlockNames(t);
-    for (int lower = 0; lower < k; ++lower) {
-      if (!set.table[lower])
+    for (int earlier = 0; earlier < k; ++earlier) {
+      if (!set.table[earlier])
         continue;
-      const std::vector<std::string> low = presentBlockNames(*set.table[lower]);
+      const std::vector<std::string> low =
+          presentBlockNames(*set.table[earlier]);
       for (const std::string &block : high)
         if (!containsBlock(low, block))
           throw std::invalid_argument(
               "table potential set: " + name + " table block " + block +
-              " is not present in the lower-order table " +
-              std::to_string(lower) + " (order " + std::to_string(lower) + ")");
+              " is not present in the earlier table slot " +
+              std::to_string(earlier));
     }
   }
   if (set.pieces == TablePieces::Cumulative && set.table[2] && !set.table[1])
     throw std::invalid_argument(
-        "table potential set: cumulative pieces need the NLO table when "
-        "the N2LO table is given");
+        "table potential set: cumulative pieces need the W1 table when "
+        "the W2 table is given");
 
-  auto checkPiece = [&](int order, const std::shared_ptr<const NNTable> &piece,
+  auto checkPiece = [&](int slot, const std::shared_ptr<const NNTable> &piece,
                         const char *name) {
-    const std::shared_ptr<const NNTable> &table = set.table[order];
+    const std::shared_ptr<const NNTable> &table = set.table[slot];
     if (!table) {
       if (piece)
         throw std::invalid_argument(
@@ -326,10 +315,6 @@ void validateTablePotentialSet(const TablePotentialSet &set) {
       throw std::invalid_argument(std::string("table potential set: ") + name +
                                   " piece is missing");
     validateBlockSizes(*piece, name);
-    if (piece->order != order)
-      throw std::invalid_argument(std::string("table potential set: ") + name +
-                                  " piece order header does not match order " +
-                                  std::to_string(order));
     if (piece->p != table->p || piece->w != table->w)
       throw std::invalid_argument(std::string("table potential set: ") + name +
                                   " piece grid differs from the designated "
@@ -366,7 +351,7 @@ void validateTablePotentialSet(const TablePotentialSet &set) {
     std::shared_ptr<const NNTable> expected;
     if (set.pieces == TablePieces::Cumulative)
       expected = std::make_shared<NNTable>(
-          tableDifference(*table, *set.table[order - 1]));
+          tableDifference(*table, *set.table[slot - 1]));
     else
       expected = table;
     if (tableContentDigest(*piece) != tableContentDigest(*expected))
@@ -379,16 +364,16 @@ void validateTablePotentialSet(const TablePotentialSet &set) {
 }
 
 TablePotentialSet makeTablePotentialSet(TablePieces pieces,
-                                        std::shared_ptr<const NNTable> lo,
-                                        std::shared_ptr<const NNTable> nlo,
-                                        std::shared_ptr<const NNTable> n2lo) {
+                                        std::shared_ptr<const NNTable> h0,
+                                        std::shared_ptr<const NNTable> w1,
+                                        std::shared_ptr<const NNTable> w2) {
   TablePotentialSet out;
   out.pieces = pieces;
-  out.table[0] = std::move(lo);
-  out.table[1] = std::move(nlo);
-  out.table[2] = std::move(n2lo);
+  out.table[0] = std::move(h0);
+  out.table[1] = std::move(w1);
+  out.table[2] = std::move(w2);
   if (!out.table[0])
-    validateTablePotentialSet(out); // reports the missing LO table
+    validateTablePotentialSet(out); // reports the missing H0 table
   if (pieces == TablePieces::Cumulative) {
     if (out.table[1])
       out.w1 = std::make_shared<NNTable>(

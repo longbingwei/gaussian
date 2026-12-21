@@ -171,7 +171,7 @@ int main() {
     const MemoryEstimate e0 =
         estimatePerturbativeMemory(3, tri0, tri2, spinLocal, 1, 1);
     Interaction withTerm = spinLocal;
-    withTerm.terms.push_back({3, 2.0, -5.0, 1});
+    withTerm.terms.push_back({3, 2.0, -5.0});
     const MemoryEstimate e1 =
         estimatePerturbativeMemory(3, tri0, tri2, withTerm, 1, 1);
     CHECK(e0.total() > base.total());
@@ -680,13 +680,12 @@ int main() {
     CHECK_CLOSE(prev, base.e2, 1e-9 * std::max(1.0, std::fabs(base.e2)));
   }
 
-  // 6. P6d-2 (R58): table-driven H0, table W1/W2 groups and the fdv2 LO
+  // 6. P6d-2 (R58): table-driven H0, table W1/W2 groups and the fdv2 H0
   // benchmark anchor.
   {
     const RadialGrid tgrid = glTailGrid(6, 2, 6.0);
     const EftRegulator treg{600.0, 2, pc.hbarC};
-    auto withProvenance = [&](NNTable t, int order) {
-      t.order = order;
+    auto withProvenance = [&](NNTable t) {
       t.preset = "manuf_table";
       t.regulator = "gaussian";
       t.gaussianPower = 2;
@@ -697,40 +696,35 @@ int main() {
       t.massN = pc.massN;
       return t;
     };
-    // Manufactured LO/NLO/N2LO tables on one grid: LO arbitrary separable
-    // with unequal S-wave strengths; NLO/N2LO derivative contacts including
+    // Manufactured H0/W1/W2 tables on one grid: H0 arbitrary separable
+    // with unequal S-wave strengths; W1/W2 derivative contacts including
     // S-D tensor blocks.
-    NNTable loT = separableTable(tgrid, -8.0, 1.5);
+    NNTable h0T = separableTable(tgrid, -8.0, 1.5);
     // separableTable's scalar[0] mirrors the named S-wave blocks; clear it
     // here so this fixture tests the named table-driven blocks only.
-    loT.scalar.clear();
-    for (double &v : loT.s3s1)
+    h0T.scalar.clear();
+    for (double &v : h0T.s3s1)
       v *= 0.8;
     // Match the contact tables' present-block schema so the incremental
-    // block-presence validation sees the higher-order blocks at LO too.
+    // block-presence validation sees the same blocks in H0 too.
     {
       const size_t tnp = tgrid.p.size();
       const size_t nn = tnp * tnp;
-      loT.p30.assign(nn, 0.0);
-      loT.sd.assign(nn, 0.0);
-      loT.ds.assign(nn, 0.0);
-      loT.d3d1.assign(nn, 0.0);
+      h0T.p30.assign(nn, 0.0);
+      h0T.sd.assign(nn, 0.0);
+      h0T.ds.assign(nn, 0.0);
+      h0T.d3d1.assign(nn, 0.0);
     }
-    loT = withProvenance(loT, 0);
-    const NNTable nloT = withProvenance(
-        eftContactTable(tgrid, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3},
-                        treg),
-        1);
-    const NNTable n2loT = withProvenance(
-        eftContactTable(tgrid, EftContactCoefficients{-0.2, -0.1, 0.0, 0.15},
-                        treg),
-        2);
-    const std::shared_ptr<const NNTable> loP = std::make_shared<NNTable>(loT);
-    const std::shared_ptr<const NNTable> nloP = std::make_shared<NNTable>(nloT);
-    const std::shared_ptr<const NNTable> n2loP =
-        std::make_shared<NNTable>(n2loT);
+    h0T = withProvenance(h0T);
+    const NNTable w1T = withProvenance(eftContactTable(
+        tgrid, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3}, treg));
+    const NNTable w2T = withProvenance(eftContactTable(
+        tgrid, EftContactCoefficients{-0.2, -0.1, 0.0, 0.15}, treg));
+    const std::shared_ptr<const NNTable> h0P = std::make_shared<NNTable>(h0T);
+    const std::shared_ptr<const NNTable> w1P = std::make_shared<NNTable>(w1T);
+    const std::shared_ptr<const NNTable> w2P = std::make_shared<NNTable>(w2T);
     const TablePotentialSet tset =
-        makeTablePotentialSet(TablePieces::Incremental, loP, nloP, n2loP);
+        makeTablePotentialSet(TablePieces::Incremental, h0P, w1P, w2P);
     const double R = 2.06472;
     const Interaction f0 =
         makeInteraction("spin-local", R, 0.0, 0.0, true, true, true);
@@ -739,19 +733,19 @@ int main() {
     // path (unequal S waves), the SU(4) path (symmetric table), for A=3
     // (1/2,1/2) and A=4 (0,0).
     {
-      const TablePotentialSet loOnly = makeTablePotentialSet(
-          TablePieces::Incremental, loP, nullptr, nullptr);
+      const TablePotentialSet h0Only = makeTablePotentialSet(
+          TablePieces::Incremental, h0P, nullptr, nullptr);
       ExplicitSectorStates e3 =
-          explicitSectorStates(3, tri0, f0, loOnly, 1, 1, 0.0, tol, pc, 0);
+          explicitSectorStates(3, tri0, f0, h0Only, 1, 1, 0.0, tol, pc, 0);
       Interaction fs = f0;
-      fs.nn = loOnly.table[0];
+      fs.nn = h0Only.table[0];
       const SolveResult sr3 =
           solveNucleus(3, {0.0}, fs, tri0, 1, tol, "0", 0.0, nullptr, nullptr,
                        nullptr, EigenOptions{}, nullptr, pc);
       CHECK_CLOSE(e3.values[0], sr3.levels[0].energyMev,
                   1e-7 * std::max(1.0, std::fabs(e3.values[0])));
       ExplicitSectorStates e4 =
-          explicitSectorStates(4, alp0, f0, loOnly, 0, 0, 0.0, tol, pc, 0);
+          explicitSectorStates(4, alp0, f0, h0Only, 0, 0, 0.0, tol, pc, 0);
       const SolveResult sr4 =
           solveNucleus(4, {0.0}, fs, alp0, 1, tol, "0", 0.0, nullptr, nullptr,
                        nullptr, EigenOptions{}, nullptr, pc);
@@ -760,7 +754,7 @@ int main() {
       // SU(4)-symmetric table: explicit (1/2,1/2) also equals the SU(4)
       // path on the physical basis widths B/R^2.
       NNTable sym = separableTable(tgrid, -8.0, 1.5);
-      sym = withProvenance(sym, 0);
+      sym = withProvenance(sym);
       const TablePotentialSet symSet = makeTablePotentialSet(
           TablePieces::Incremental, std::make_shared<NNTable>(sym), nullptr,
           nullptr);
@@ -790,19 +784,19 @@ int main() {
     // equals T + the quadratic l=0 pair operator in the same canonical
     // retained coordinates.
     {
-      const TablePotentialSet loOnly = makeTablePotentialSet(
-          TablePieces::Incremental, loP, nullptr, nullptr);
+      const TablePotentialSet h0Only = makeTablePotentialSet(
+          TablePieces::Incremental, h0P, nullptr, nullptr);
       const ExplicitSectorStates l2 =
-          explicitSectorStates(3, tri2, f0, loOnly, 1, 1, 0.0, tol, pc, 2);
+          explicitSectorStates(3, tri2, f0, h0Only, 1, 1, 0.0, tol, pc, 2);
       const ExplicitSectorMatrices m =
           buildExplicitSectorMatrices(3, tri2, 1, 1, 2);
       Basis phys = tri2;
       for (double &v : phys.widths)
         v /= (R * R);
-      std::vector<ExplicitPairTerm> terms = {{&loT.s1s0, 0, 0, 1, 1.0, &loT},
-                                             {&loT.s3s1, 0, 1, 0, 1.0, &loT}};
+      std::vector<ExplicitPairTerm> terms = {{&h0T.s1s0, 0, 0, 1, 1.0, &h0T},
+                                             {&h0T.s3s1, 0, 1, 0, 1.0, &h0T}};
       const std::vector<double> v = momentumExplicitQuadraticPairOperator(
-          3, phys, spinIsospinSpace(3, 1, 1), loT, terms);
+          3, phys, spinIsospinSpace(3, 1, 1), h0T, terms);
       std::vector<double> h = m.kinetic;
       for (double &x : h)
         x *= pc.K() / (R * R);
@@ -824,19 +818,19 @@ int main() {
     // tables equals T + the linear l=0 pair operator in the retained
     // coordinates.
     {
-      const TablePotentialSet loOnly = makeTablePotentialSet(
-          TablePieces::Incremental, loP, nullptr, nullptr);
+      const TablePotentialSet h0Only = makeTablePotentialSet(
+          TablePieces::Incremental, h0P, nullptr, nullptr);
       const ExplicitSectorStates l1 =
-          explicitSectorStates(3, tri1, f0, loOnly, 1, 1, 0.0, tol, pc, 1);
+          explicitSectorStates(3, tri1, f0, h0Only, 1, 1, 0.0, tol, pc, 1);
       const ExplicitSectorMatrices m =
           buildExplicitSectorMatrices(3, tri1, 1, 1, 1);
       Basis phys = tri1;
       for (double &v : phys.widths)
         v /= (R * R);
-      std::vector<ExplicitPairTerm> terms = {{&loT.s1s0, 0, 0, 1, 1.0, &loT},
-                                             {&loT.s3s1, 0, 1, 0, 1.0, &loT}};
+      std::vector<ExplicitPairTerm> terms = {{&h0T.s1s0, 0, 0, 1, 1.0, &h0T},
+                                             {&h0T.s3s1, 0, 1, 0, 1.0, &h0T}};
       const std::vector<double> v = momentumExplicitLinearPairOperator(
-          3, phys, spinIsospinSpace(3, 1, 1), loT, terms);
+          3, phys, spinIsospinSpace(3, 1, 1), h0T, terms);
       std::vector<double> h = m.kinetic;
       for (double &x : h)
         x *= pc.K() / (R * R);
@@ -872,9 +866,9 @@ int main() {
     {
       CHECK(tsys.tensorMode == "perturbative");
       CHECK(tsys.dWaveProbability == 0.0 && tsys.referenceBlocks == 1);
-      CHECK(tsys.w2DeferredTerms == 2); // N2LO SD and DS tensor blocks
-      const std::vector<std::string> want = {"nn-nlo:1S0", "nn-nlo:3S1",
-                                             "nn-nlo:SD", "nn-nlo:DS"};
+      CHECK(tsys.w2DeferredTerms == 2); // W2 SD and DS tensor blocks
+      const std::vector<std::string> want = {"nn-w1:1S0", "nn-w1:3S1",
+                                             "nn-w1:SD", "nn-w1:DS"};
       CHECK(tlv.sourceNames.size() == want.size());
       for (size_t k = 0; k < want.size() && k < tlv.sourceNames.size(); ++k)
         CHECK(tlv.sourceNames[k] == want[k]);
@@ -887,8 +881,8 @@ int main() {
                   1e-9 * std::max(1.0, std::fabs(tlv.e2Iter)));
       CHECK_CLOSE(e1Sum, tlv.e1, 1e-9 * std::max(1.0, std::fabs(tlv.e1)));
       CHECK(tlv.w2SourceNames.size() == 2 &&
-            tlv.w2SourceNames[0] == "nn-n2lo:1S0" &&
-            tlv.w2SourceNames[1] == "nn-n2lo:3S1");
+            tlv.w2SourceNames[0] == "nn-w2:1S0" &&
+            tlv.w2SourceNames[1] == "nn-w2:3S1");
       double w2Sum = 0.0;
       for (double v : tlv.w2DirectSplit)
         w2Sum += v;
@@ -897,7 +891,7 @@ int main() {
       CHECK(tlv.hasW2);
       CHECK(tlv.dWaveProbability == 0.0 && tlv.referenceBlocks == 1);
 
-      // Manual groups: same NLO/N2LO blocks split into one central group
+      // Manual groups: same W1/W2 blocks split into one central group
       // and per-block tensor groups.
       TablePotentialSet manualSet = *tspec.tables;
       manualSet.table[1].reset();
@@ -906,26 +900,26 @@ int main() {
       manualSet.w2 = nullptr;
       PerturbativeSectorSpec mspec = tspec;
       mspec.tables = std::make_shared<TablePotentialSet>(manualSet);
-      const NNTable &nloRef = *tset.table[1];
-      const NNTable &n2loRef = *tset.table[2];
+      const NNTable &w1Ref = *tset.table[1];
+      const NNTable &w2Ref = *tset.table[2];
       SectorOperatorGroup mc;
-      mc.name = "manual-nlo-central";
-      mc.operatorId = "manual|nlo-central";
-      mc.pairTerms = {{&nloRef.s1s0, 0, 0, 1, 1.0, &nloRef},
-                      {&nloRef.s3s1, 0, 1, 0, 1.0, &nloRef}};
+      mc.name = "manual-w1-central";
+      mc.operatorId = "manual|w1-central";
+      mc.pairTerms = {{&w1Ref.s1s0, 0, 0, 1, 1.0, &w1Ref},
+                      {&w1Ref.s3s1, 0, 1, 0, 1.0, &w1Ref}};
       SectorOperatorGroup msd;
-      msd.name = "manual-nlo-SD";
-      msd.operatorId = "manual|nlo-SD";
-      msd.tensorTerms = {{&nloRef.sd, 0, 2, 1, 1, 0, 1.0, &nloRef}};
+      msd.name = "manual-w1-SD";
+      msd.operatorId = "manual|w1-SD";
+      msd.tensorTerms = {{&w1Ref.sd, 0, 2, 1, 1, 0, 1.0, &w1Ref}};
       SectorOperatorGroup mds;
-      mds.name = "manual-nlo-DS";
-      mds.operatorId = "manual|nlo-DS";
-      mds.tensorTerms = {{&nloRef.ds, 2, 0, 1, 1, 0, 1.0, &nloRef}};
+      mds.name = "manual-w1-DS";
+      mds.operatorId = "manual|w1-DS";
+      mds.tensorTerms = {{&w1Ref.ds, 2, 0, 1, 1, 0, 1.0, &w1Ref}};
       SectorOperatorGroup m2;
-      m2.name = "manual-n2lo";
-      m2.operatorId = "manual|n2lo";
-      m2.pairTerms = {{&n2loRef.s1s0, 0, 0, 1, 1.0, &n2loRef},
-                      {&n2loRef.s3s1, 0, 1, 0, 1.0, &n2loRef}};
+      m2.name = "manual-w2";
+      m2.operatorId = "manual|w2";
+      m2.pairTerms = {{&w2Ref.s1s0, 0, 0, 1, 1.0, &w2Ref},
+                      {&w2Ref.s3s1, 0, 1, 0, 1.0, &w2Ref}};
       mspec.w1 = {mc, msd, mds};
       mspec.w2 = {m2};
       const PerturbativeLevel mlv = perturbSector(mspec);
@@ -946,13 +940,15 @@ int main() {
       OperatorInventory inv;
       inv.prescription = OrderingPrescription::TableDriven;
       inv.pieces = TablePieces::Incremental;
-      const char *labels[3] = {"nn-lo", "nn-nlo", "nn-n2lo"};
-      const std::shared_ptr<const NNTable> tabs[3] = {loP, nloP, n2loP};
+      const char *labels[3] = {"nn-h0", "nn-w1", "nn-w2"};
+      const std::shared_ptr<const NNTable> tabs[3] = {h0P, w1P, w2P};
       for (int k = 0; k < 3; ++k) {
         InventoryTerm t;
         t.label = labels[k];
         t.kind = InventoryKind::NNTablePotential;
-        t.order = k;
+        t.placement =
+            k == 0 ? InventoryPlacement::H0
+                   : (k == 1 ? InventoryPlacement::W1 : InventoryPlacement::W2);
         t.strength = 1.0;
         t.regulator = "gaussian";
         t.source = "fdv2";
@@ -973,24 +969,20 @@ int main() {
       base.ptOptions.overlapTolerance = tol;
       const PerturbativeSectorSpec got = sectorSpecFromInventory(inv, base);
       CHECK(got.tables != nullptr && got.w1.empty() && got.w2.empty());
-      CHECK(got.tables->label[0] == "nn-lo" &&
-            got.tables->label[1] == "nn-nlo" &&
-            got.tables->label[2] == "nn-n2lo");
+      CHECK(got.tables->label[0] == "nn-h0" &&
+            got.tables->label[1] == "nn-w1" && got.tables->label[2] == "nn-w2");
       const PerturbativeLevel glv = perturbSector(got);
       CHECK_CLOSE(glv.e0, tlv.e0, 1e-10 * std::max(1.0, std::fabs(tlv.e0)));
       CHECK_CLOSE(glv.e1, tlv.e1, 1e-9 * std::max(1.0, std::fabs(tlv.e1)));
       CHECK_CLOSE(glv.e2, tlv.e2, 1e-8 * std::max(1.0, std::fabs(tlv.e2)));
       // Coexisting derivative contact term in W1.
       OperatorInventory inv2 = inv;
-      const NNTable unitS = withProvenance(
-          eftContactTable(tgrid, EftContactCoefficients{1.0, 0.0, 0.0, 0.0},
-                          treg),
-          1);
+      const NNTable unitS = withProvenance(eftContactTable(
+          tgrid, EftContactCoefficients{1.0, 0.0, 0.0, 0.0}, treg));
       InventoryTerm c2s;
       c2s.label = "c2s";
       c2s.kind = InventoryKind::DerivativeContact;
       c2s.channel = "1S0";
-      c2s.order = 1;
       c2s.strength = -0.2;
       c2s.regulator = "gaussian2";
       c2s.source = "analytic-contacts";
@@ -1006,7 +998,7 @@ int main() {
       for (const std::string &n : lv2.sourceNames) {
         if (n == "c2s")
           sawC2s = true;
-        if (n == "nn-nlo:1S0")
+        if (n == "nn-w1:1S0")
           sawTable = true;
       }
       CHECK(sawC2s && sawTable);
@@ -1015,7 +1007,6 @@ int main() {
       InventoryTerm t3;
       t3.label = "3nf";
       t3.kind = InventoryKind::Scalar3NF;
-      t3.order = 0;
       t3.strength = -4.0;
       t3.kappaFm2 = 2.0;
       t3.regulator = "none";
@@ -1051,7 +1042,7 @@ int main() {
       expectThrow([&] { (void)sectorSpecFromInventory(inv, bad); },
                   "zero-strength");
       // Driver constants check: a single-table set with a different hbarC.
-      NNTable badLo = loT;
+      NNTable badLo = h0T;
       badLo.hbarC += 1.0;
       const TablePotentialSet badSet = makeTablePotentialSet(
           TablePieces::Incremental, std::make_shared<NNTable>(badLo), nullptr,
@@ -1069,9 +1060,9 @@ int main() {
                   "separableH0");
       // Directly constructed TablePotentialSet is validated by the driver.
       TablePotentialSet directBad = *tspec.tables;
-      NNTable badLoGrid = loT;
-      badLoGrid.p[0] *= 0.99;
-      directBad.table[0] = std::make_shared<NNTable>(badLoGrid);
+      NNTable badH0Grid = h0T;
+      badH0Grid.p[0] *= 0.99;
+      directBad.table[0] = std::make_shared<NNTable>(badH0Grid);
       directBad.w1 = directBad.table[1];
       directBad.w2 = directBad.table[2];
       badSpec = tspec;
@@ -1079,16 +1070,16 @@ int main() {
       expectThrow([&] { (void)buildPerturbativeSystem(badSpec); }, "grid");
     }
 
-    // T4: fdv2 LO benchmark anchor (light gate): pionlessG_600 48-node LO
+    // T4: fdv2 H0 benchmark anchor (light gate): pionlessG_600 48-node H0
     // table on the 169-shape systematic spin-local basis; explicit table H0
     // equals the spin-local --nn-table path and lies within 0.1 MeV of
     // fdv2's bound3N value -28.585001 MeV.
     {
       const std::string nnDir =
           std::string(GAUSSCODE_SOURCE_DIR) + "/cpp/tests/fixtures/nn";
-      const NNTable lo48 = readNNTable(nnDir + "/pionlessG_600_lo48.txt");
+      const NNTable h0_48 = readNNTable(nnDir + "/pionlessG_600_h0_48.txt");
       const TablePotentialSet set48 = makeTablePotentialSet(
-          TablePieces::Incremental, std::make_shared<NNTable>(lo48), nullptr,
+          TablePieces::Incremental, std::make_shared<NNTable>(h0_48), nullptr,
           nullptr);
       Basis b169;
       b169.particles = 3;
@@ -1144,7 +1135,7 @@ int main() {
       CHECK_CLOSE(e169.values[0], eSpin,
                   1e-6 * std::max(1.0, std::fabs(eSpin)));
       CHECK(std::fabs(e169.values[0] - eFdv2) < 0.1);
-      std::printf("  table H0 benchmark (pionlessG_600 LO, 169 shapes, "
+      std::printf("  table H0 benchmark (pionlessG_600 H0, 169 shapes, "
                   "48-node): explicit %.6f vs spin-local %.6f vs fdv2 "
                   "%.6f MeV (diff %.1f keV)\n",
                   e169.values[0], eSpin, eFdv2, 1e3 * (e169.values[0] - eFdv2));
@@ -1155,8 +1146,7 @@ int main() {
   {
     const RadialGrid tgrid = glTailGrid(6, 2, 6.0);
     const EftRegulator treg{600.0, 2, pc.hbarC};
-    auto withProvenance = [&](NNTable t, int order) {
-      t.order = order;
+    auto withProvenance = [&](NNTable t) {
       t.preset = "manuf_table";
       t.regulator = "gaussian";
       t.gaussianPower = 2;
@@ -1167,35 +1157,31 @@ int main() {
       t.massN = pc.massN;
       return t;
     };
-    NNTable loZero = separableTable(tgrid, -8.0, 1.5);
-    loZero.scalar.clear();
-    for (double &v : loZero.s3s1)
+    NNTable h0Zero = separableTable(tgrid, -8.0, 1.5);
+    h0Zero.scalar.clear();
+    for (double &v : h0Zero.s3s1)
       v *= 0.8;
     {
       const size_t tnp = tgrid.p.size();
       const size_t nn = tnp * tnp;
-      loZero.p30.assign(nn, 0.0);
-      loZero.sd.assign(nn, 0.0);
-      loZero.ds.assign(nn, 0.0);
-      loZero.d3d1.assign(nn, 0.0);
+      h0Zero.p30.assign(nn, 0.0);
+      h0Zero.sd.assign(nn, 0.0);
+      h0Zero.ds.assign(nn, 0.0);
+      h0Zero.d3d1.assign(nn, 0.0);
     }
-    loZero = withProvenance(loZero, 0);
-    const NNTable nloBase = withProvenance(
-        eftContactTable(tgrid, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3},
-                        treg),
-        1);
-    const NNTable n2loBase = withProvenance(
-        eftContactTable(tgrid, EftContactCoefficients{-0.2, -0.1, 0.0, 0.15},
-                        treg),
-        2);
+    h0Zero = withProvenance(h0Zero);
+    const NNTable w1Base = withProvenance(eftContactTable(
+        tgrid, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3}, treg));
+    const NNTable w2Base = withProvenance(eftContactTable(
+        tgrid, EftContactCoefficients{-0.2, -0.1, 0.0, 0.15}, treg));
     const NNTable local = localGaussianTable(tgrid, -1.0, 1.5, 2);
-    auto makeSet = [&](const NNTable &lo, const NNTable &nlo,
-                       const NNTable &n2lo) {
+    auto makeSet = [&](const NNTable &h0, const NNTable &w1,
+                       const NNTable &w2) {
       return makeTablePotentialSet(
-          TablePieces::Incremental, std::make_shared<NNTable>(lo),
-          std::make_shared<NNTable>(nlo), std::make_shared<NNTable>(n2lo));
+          TablePieces::Incremental, std::make_shared<NNTable>(h0),
+          std::make_shared<NNTable>(w1), std::make_shared<NNTable>(w2));
     };
-    const TablePotentialSet zeroSet = makeSet(loZero, nloBase, n2loBase);
+    const TablePotentialSet zeroSet = makeSet(h0Zero, w1Base, w2Base);
     const double R = 2.06472;
     const Interaction f0 =
         makeInteraction("spin-local", R, 0.0, 0.0, true, true, true);
@@ -1274,18 +1260,18 @@ int main() {
       }
       CHECK(threw);
 
-      // O33 Stage B scalar many-body W1/W2: with zero LO tensor the Stage A
+      // O33 Stage B scalar many-body W1/W2: with zero H0 tensor the Stage A
       // and Stage B levels agree (scalar operators preserve L and spin).
       {
         PerturbativeSectorSpec sa = makeSpec(4, alp0, alp2, 0, 0, zeroSet);
         SectorOperatorGroup g3;
         g3.name = "3nf-shift";
         g3.operatorId = "test|3nf-shift";
-        g3.manyBodyTerms = {{3, 2.0, -0.5, 1}};
+        g3.manyBodyTerms = {{3, 2.0, -0.5}};
         SectorOperatorGroup g4;
         g4.name = "4nf-w2";
         g4.operatorId = "test|4nf-w2";
-        g4.manyBodyTerms = {{4, 1.2, 2.0, 1}};
+        g4.manyBodyTerms = {{4, 1.2, 2.0}};
         sa.w1.push_back(g3);
         sa.w2.push_back(g4);
         PerturbativeSectorSpec sb = sa;
@@ -1312,29 +1298,28 @@ int main() {
       }
     }
 
-    // T5b: triton coupled reference ground state with nonzero LO tensor
+    // T5b: triton coupled reference ground state with nonzero H0 tensor
     // (SD/DS/D3D1), W1/W2 on all reference-block pairs (including D3D1),
     // dense certificate, radii, source reciprocity, lambda scan and
     // response-SVM convergence.
-    NNTable loTensor = loZero;
-    loTensor.sd = nloBase.sd;
-    loTensor.ds = nloBase.ds;
-    loTensor.d3d1 = local.scalar[2];
-    for (double &v : loTensor.sd)
+    NNTable h0Tensor = h0Zero;
+    h0Tensor.sd = w1Base.sd;
+    h0Tensor.ds = w1Base.ds;
+    h0Tensor.d3d1 = local.scalar[2];
+    for (double &v : h0Tensor.sd)
       v *= 5.0;
-    for (double &v : loTensor.ds)
+    for (double &v : h0Tensor.ds)
       v *= 5.0;
-    for (double &v : loTensor.d3d1)
+    for (double &v : h0Tensor.d3d1)
       v *= 2.0;
-    NNTable nloD3 = nloBase;
-    nloD3.d3d1 = local.scalar[2];
-    NNTable n2loD3 = n2loBase;
-    n2loD3.d3d1 = local.scalar[2];
-    for (double &v : n2loD3.d3d1)
+    NNTable w1D3 = w1Base;
+    w1D3.d3d1 = local.scalar[2];
+    NNTable w2D3 = w2Base;
+    w2D3.d3d1 = local.scalar[2];
+    for (double &v : w2D3.d3d1)
       v *= -0.5;
-    const TablePotentialSet tensorSetFull = makeSet(loTensor, nloD3, n2loD3);
-    const TablePotentialSet tensorSetLite =
-        makeSet(loTensor, nloBase, n2loBase);
+    const TablePotentialSet tensorSetFull = makeSet(h0Tensor, w1D3, w2D3);
+    const TablePotentialSet tensorSetLite = makeSet(h0Tensor, w1Base, w2Base);
     const PerturbativeSectorSpec specT =
         makeSpec(3, tri0, tri2, 1, 1, tensorSetFull);
     {
@@ -1364,11 +1349,10 @@ int main() {
       CHECK_CLOSE(lvT.certifiedGap, gapT, 1e-9 * std::max(1.0, gapT));
       CHECK(lvT.dWaveProbability > 1e-6 && lvT.referenceBlocks == 5);
       const std::vector<std::string> wantNames = {
-          "nn-nlo:1S0", "nn-nlo:3S1", "nn-nlo:SD", "nn-nlo:DS", "nn-nlo:D3D1"};
+          "nn-w1:1S0", "nn-w1:3S1", "nn-w1:SD", "nn-w1:DS", "nn-w1:D3D1"};
       CHECK(lvT.sourceNames == wantNames);
-      const std::vector<std::string> wantW2 = {"nn-n2lo:1S0", "nn-n2lo:3S1",
-                                               "nn-n2lo:SD", "nn-n2lo:DS",
-                                               "nn-n2lo:D3D1"};
+      const std::vector<std::string> wantW2 = {
+          "nn-w2:1S0", "nn-w2:3S1", "nn-w2:SD", "nn-w2:DS", "nn-w2:D3D1"};
       CHECK(lvT.w2SourceNames == wantW2);
       double e1Sum = 0.0, splitSum = 0.0;
       for (double v : lvT.pt.e1Split)
@@ -1537,7 +1521,7 @@ int main() {
     }
 
     // T6: Stage A Stage C D-wave diagonal pw block (3D2, l=lp=2, s=1,
-    // j=2, t=0). The block is present at LO (zero) and nonzero at NLO; it
+    // j=2, t=0). The block is present at H0 (zero) and nonzero at W1; it
     // must be consumed and produce a nonzero W1 response source.
     {
       const int np = (int)tgrid.p.size();
@@ -1549,11 +1533,11 @@ int main() {
           vals[(size_t)a * np + b] =
               -0.8 * std::exp(-0.25 * (pp * pp + p * p)) * (1.0 + 0.1 * pp * p);
         }
-      NNTable loDW = loZero;
-      NNTable nloDW = nloBase;
-      loDW.pw.push_back(PWBlock{2, 2, 1, 2, 0, zeroVals});
-      nloDW.pw.push_back(PWBlock{2, 2, 1, 2, 0, vals});
-      const TablePotentialSet dwSet = makeSet(loDW, nloDW, n2loBase);
+      NNTable h0DW = h0Zero;
+      NNTable w1DW = w1Base;
+      h0DW.pw.push_back(PWBlock{2, 2, 1, 2, 0, zeroVals});
+      w1DW.pw.push_back(PWBlock{2, 2, 1, 2, 0, vals});
+      const TablePotentialSet dwSet = makeSet(h0DW, w1DW, w2Base);
       const TableCoverage cov = tableCoverage(*dwSet.w1);
       bool consumed = false;
       for (const TableBlockInfo &b : cov.blocks)
@@ -1570,7 +1554,7 @@ int main() {
       const PerturbativeLevel lvDW = solvePerturbativeSystem(sysDW);
       bool sawDW = false;
       for (const std::string &name : lvDW.sourceNames)
-        if (name == "nn-nlo:pw:2,2,1,2,0")
+        if (name == "nn-w1:pw:2,2,1,2,0")
           sawDW = true;
       CHECK(sawDW);
       CHECK(std::fabs(lvDW.e2Iter - lvBase.e2Iter) > 1e-8);
@@ -1596,17 +1580,17 @@ int main() {
           f2Vals[(size_t)a * np + b] = -0.20 * env;
           s0Vals[(size_t)a * np + b] = -0.15 * env;
         }
-      NNTable loExtra = loZero;
-      NNTable nloExtra = nloBase;
-      loExtra.p30 = zeroVals;
-      nloExtra.p30 = p30Vals;
-      loExtra.pw.push_back(PWBlock{1, 1, 0, 1, 0, zeroVals});
-      nloExtra.pw.push_back(PWBlock{1, 1, 0, 1, 0, p11Vals});
-      loExtra.pw.push_back(PWBlock{2, 4, 1, 3, 0, zeroVals});
-      nloExtra.pw.push_back(PWBlock{2, 4, 1, 3, 0, f2Vals});
-      loExtra.scalar.assign(1, zeroVals);
-      nloExtra.scalar.assign(1, s0Vals);
-      const TablePotentialSet extraSet = makeSet(loExtra, nloExtra, n2loBase);
+      NNTable h0Extra = h0Zero;
+      NNTable w1Extra = w1Base;
+      h0Extra.p30 = zeroVals;
+      w1Extra.p30 = p30Vals;
+      h0Extra.pw.push_back(PWBlock{1, 1, 0, 1, 0, zeroVals});
+      w1Extra.pw.push_back(PWBlock{1, 1, 0, 1, 0, p11Vals});
+      h0Extra.pw.push_back(PWBlock{2, 4, 1, 3, 0, zeroVals});
+      w1Extra.pw.push_back(PWBlock{2, 4, 1, 3, 0, f2Vals});
+      h0Extra.scalar.assign(1, zeroVals);
+      w1Extra.scalar.assign(1, s0Vals);
+      const TablePotentialSet extraSet = makeSet(h0Extra, w1Extra, w2Base);
       const TableCoverage cov = tableCoverage(*extraSet.w1);
       for (const char *want :
            {"3P0", "pw:1,1,0,1,0", "pw:2,4,1,3,0", "scalar:0"}) {
@@ -1624,8 +1608,8 @@ int main() {
       const PerturbativeSystem sysExtra = buildPerturbativeSystem(specExtra);
       const PerturbativeLevel lvBase = solvePerturbativeSystem(sysBase);
       const PerturbativeLevel lvExtra = solvePerturbativeSystem(sysExtra);
-      for (const char *want : {"nn-nlo:3P0", "nn-nlo:pw:1,1,0,1,0",
-                               "nn-nlo:pw:2,4,1,3,0", "nn-nlo:scalar:0"}) {
+      for (const char *want : {"nn-w1:3P0", "nn-w1:pw:1,1,0,1,0",
+                               "nn-w1:pw:2,4,1,3,0", "nn-w1:scalar:0"}) {
         bool saw = false;
         for (const std::string &name : lvExtra.sourceNames)
           if (name == want)
@@ -1648,11 +1632,11 @@ int main() {
       const PerturbativeLevel lvSB = solvePerturbativeSystem(sysSB);
       bool sawSB = false;
       for (const std::string &name : lvSB.sourceNames)
-        if (name == "nn-nlo:pw:2,4,1,3,0")
+        if (name == "nn-w1:pw:2,4,1,3,0")
           sawSB = true;
       CHECK(sawSB);
       CHECK(std::isfinite(lvSB.e2Iter) && std::isfinite(lvSB.e2));
-      // With zero LO tensor the J-coupled Stage B transform must reproduce
+      // With zero H0 tensor the J-coupled Stage B transform must reproduce
       // the Stage A E1/E2 exactly (the pair-wave kernel is complete).
       CHECK_CLOSE(lvSB.e0, lvExtra.e0,
                   1e-9 * std::max(1.0, std::fabs(lvExtra.e0)));
@@ -1667,28 +1651,28 @@ int main() {
                   lvSB.e2Iter, std::fabs(lvSB.e2Iter - lvExtra.e2Iter));
     }
 
-    // T6d: nonzero LO generic Stage C blocks are consumed as W1 sources in
+    // T6d: nonzero H0 generic Stage C blocks are consumed as W1 sources in
     // both Stage A and Stage B (coverage/consumption truthfulness, R66).
     {
       const int np = (int)tgrid.p.size();
       const size_t nn = (size_t)np * np;
-      std::vector<double> loP30(nn, 0.0), loP11(nn, 0.0), loS0(nn, 0.0);
+      std::vector<double> h0P30(nn, 0.0), h0P11(nn, 0.0), h0S0(nn, 0.0);
       for (int a = 0; a < np; ++a)
         for (int b = 0; b < np; ++b) {
           const double pp = tgrid.p[a], p = tgrid.p[b];
           const double env =
               std::exp(-0.25 * (pp * pp + p * p)) * (1.0 + 0.07 * pp * p);
-          loP30[(size_t)a * np + b] = -0.22 * env;
-          loP11[(size_t)a * np + b] = -0.18 * env;
-          loS0[(size_t)a * np + b] = -0.12 * env;
+          h0P30[(size_t)a * np + b] = -0.22 * env;
+          h0P11[(size_t)a * np + b] = -0.18 * env;
+          h0S0[(size_t)a * np + b] = -0.12 * env;
         }
-      NNTable loL = loZero;
-      loL.p30 = loP30;
-      loL.pw.push_back(PWBlock{1, 1, 0, 1, 0, loP11});
-      loL.scalar.assign(1, loS0);
-      const TablePotentialSet loSetL = makeSet(loL, nloBase, n2loBase);
+      NNTable h0L = h0Zero;
+      h0L.p30 = h0P30;
+      h0L.pw.push_back(PWBlock{1, 1, 0, 1, 0, h0P11});
+      h0L.scalar.assign(1, h0S0);
+      const TablePotentialSet h0SetL = makeSet(h0L, w1Base, w2Base);
       const PerturbativeSectorSpec specL =
-          makeSpec(3, tri0, tri2, 1, 1, loSetL);
+          makeSpec(3, tri0, tri2, 1, 1, h0SetL);
       const PerturbativeSectorSpec specB =
           makeSpec(3, tri0, tri2, 1, 1, zeroSet);
       const PerturbativeLevel lvL =
@@ -1696,7 +1680,7 @@ int main() {
       const PerturbativeLevel lvB =
           solvePerturbativeSystem(buildPerturbativeSystem(specB));
       for (const char *want :
-           {"nn-lo:3P0", "nn-lo:pw:1,1,0,1,0", "nn-lo:scalar:0"}) {
+           {"nn-h0:3P0", "nn-h0:pw:1,1,0,1,0", "nn-h0:scalar:0"}) {
         bool saw = false;
         for (const std::string &name : lvL.sourceNames)
           if (name == want)
@@ -1709,7 +1693,7 @@ int main() {
       const PerturbativeSystem sysL = buildPerturbativeSystem(sbL);
       const PerturbativeLevel lvSBL = solvePerturbativeSystem(sysL);
       for (const char *want :
-           {"nn-lo:3P0", "nn-lo:pw:1,1,0,1,0", "nn-lo:scalar:0"}) {
+           {"nn-h0:3P0", "nn-h0:pw:1,1,0,1,0", "nn-h0:scalar:0"}) {
         bool saw = false;
         for (const std::string &name : lvSBL.sourceNames)
           if (name == want)
@@ -1722,7 +1706,7 @@ int main() {
       CHECK_CLOSE(lvSBL.e2Iter, lvL.e2Iter,
                   1e-9 * std::max(1.0, std::fabs(lvL.e2Iter)));
       CHECK_CLOSE(lvSBL.e2, lvL.e2, 1e-9 * std::max(1.0, std::fabs(lvL.e2)));
-      std::printf("  Stage C LO generic sources: StageA E2Iter %.9f -> "
+      std::printf("  Stage C H0 generic sources: StageA E2Iter %.9f -> "
                   "%.9f, StageB E2Iter %.9f MeV (diff %.2e)\n",
                   lvB.e2Iter, lvL.e2Iter, lvSBL.e2Iter,
                   std::fabs(lvSBL.e2Iter - lvL.e2Iter));
@@ -1742,13 +1726,13 @@ int main() {
                                        std::exp(-0.25 * (pp * pp + p * p)) *
                                        (1.0 + 0.06 * pp * p);
         }
-      NNTable loP = loTensor;
-      NNTable nloP = nloBase;
-      NNTable n2loP = n2loBase;
-      loP.scalar.assign(1, zeroVals);
-      nloP.scalar.assign(1, zeroVals);
-      n2loP.scalar.assign(1, s0Vals);
-      const TablePotentialSet pairSet = makeSet(loP, nloP, n2loP);
+      NNTable h0P = h0Tensor;
+      NNTable w1P = w1Base;
+      NNTable w2P = w2Base;
+      h0P.scalar.assign(1, zeroVals);
+      w1P.scalar.assign(1, zeroVals);
+      w2P.scalar.assign(1, s0Vals);
+      const TablePotentialSet pairSet = makeSet(h0P, w1P, w2P);
       PerturbativeSectorSpec specP = makeSpec(3, tri0, tri2, 1, 1, pairSet);
       specP.iterateTensor = true;
       const PerturbativeSystem sysP = buildPerturbativeSystem(specP);
@@ -1756,18 +1740,18 @@ int main() {
       double scalarW2 = 0.0;
       bool sawScalar = false;
       for (size_t i = 0; i < lvP.w2SourceNames.size(); ++i)
-        if (lvP.w2SourceNames[i] == "nn-n2lo:scalar:0") {
+        if (lvP.w2SourceNames[i] == "nn-w2:scalar:0") {
           scalarW2 = lvP.w2DirectSplit[i];
           sawScalar = true;
         }
       CHECK(sawScalar);
       CHECK(std::fabs(scalarW2) > 1e-10);
       // Pure L=0 reference: the diagonal L2-L2 term has no expectation.
-      NNTable loZ = loZero;
-      loZ.scalar.assign(1, zeroVals);
-      NNTable nloZ = nloBase;
-      nloZ.scalar.assign(1, zeroVals);
-      const TablePotentialSet zeroPairSet = makeSet(loZ, nloZ, n2loP);
+      NNTable h0Z = h0Zero;
+      h0Z.scalar.assign(1, zeroVals);
+      NNTable w1Z = w1Base;
+      w1Z.scalar.assign(1, zeroVals);
+      const TablePotentialSet zeroPairSet = makeSet(h0Z, w1Z, w2P);
       PerturbativeSectorSpec specZ = makeSpec(3, tri0, tri2, 1, 1, zeroPairSet);
       specZ.iterateTensor = true;
       const PerturbativeLevel lvZ =
@@ -1775,7 +1759,7 @@ int main() {
       double zeroW2 = 0.0;
       bool sawZero = false;
       for (size_t i = 0; i < lvZ.w2SourceNames.size(); ++i)
-        if (lvZ.w2SourceNames[i] == "nn-n2lo:scalar:0") {
+        if (lvZ.w2SourceNames[i] == "nn-w2:scalar:0") {
           zeroW2 = lvZ.w2DirectSplit[i];
           sawZero = true;
         }

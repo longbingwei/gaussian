@@ -126,7 +126,7 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
                                int twoT, const SvmOptions &options,
                                const SvmBasisGenerator &l2Generator = {});
 // P6d-2 (R59): explicit-sector reference SVM against a spec-provided H0
-// (table-driven Stage A: H0 = LO table L=0 reference). Each candidate is a
+// (table-driven Stage A: H0 table L=0 reference). Each candidate is a
 // full reference-space rebuild and diagonalization; acceptance, statuses,
 // targetLevel objective and checkpoint/restart match the explicit path, and
 // the checkpoint options hash includes the table content fingerprints.

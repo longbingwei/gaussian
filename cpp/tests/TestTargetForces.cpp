@@ -1,6 +1,6 @@
 // Consolidated target-force regression matrix for docs/forces.md Set 1
-// (SU(4)-invariant LO) and Set 2 (SU(4)-breaking LO) across A=3..6:
-// direct dense H0 channels (S/P/D/SD), NLO central+spin, derivative
+// (SU(4)-invariant H0) and Set 2 (SU(4)-breaking H0) across A=3..6:
+// direct dense H0 channels (S/P/D/SD), central+spin, derivative
 // contacts, scalar 3NF/4NF, nn2b table blocks, table-driven Stage A/B
 // zero-tensor parity, API/SVM/CLI parity anchors, and pinned energies,
 // radii and source names.
@@ -102,11 +102,11 @@ int main() {
   const Basis alp0Phys = scaleWidths(alp0, 1.0 / (R * R));
   const Interaction baseSpin =
       makeInteraction("spin-local", R, 0.0, 0.0, true, true, true);
-  const std::vector<ForceTerm> terms34 = {{3, 2.0, -5.0, 1}, {4, 0.3, -1.0, 1}};
+  const std::vector<ForceTerm> terms34 = {{3, 2.0, -5.0}, {4, 0.3, -1.0}};
 
   // ---------------------------------------------------------------------
-  // Set 1 A=3,4: SU(4) separable LO + scalar 3NF/4NF, NLO spin-local
-  // central+spin direct sector, NLO derivative contacts and table blocks.
+  // Set 1 A=3,4: SU(4) separable H0 + scalar 3NF/4NF, spin-local
+  // central+spin direct sector, derivative contacts and table blocks.
   // ---------------------------------------------------------------------
   {
     Interaction su =
@@ -121,7 +121,7 @@ int main() {
     CHECK(r3.levels.size() == 1 && r4.levels.size() == 1);
     CHECK_CLOSE(r3.levels[0].energyMev, -7.130167537, 2e-6);
     CHECK_CLOSE(r4.levels[0].energyMev, -24.773633090, 2e-6);
-    std::printf("  Set1 A=3/4 SU4 LO+3NF+4NF: %.9f %.9f\n",
+    std::printf("  Set1 A=3/4 SU4 H0+3NF+4NF: %.9f %.9f\n",
                 r3.levels[0].energyMev, r4.levels[0].energyMev);
 
     Interaction spin = makeInteraction("spin-local", R, -38.814608, -5.013184,
@@ -165,7 +165,7 @@ int main() {
     TablePotentialSet cset;
     cset.pieces = TablePieces::Incremental;
     cset.table[0] = std::make_shared<NNTable>(contact);
-    cset.label[0] = "lo";
+    cset.label[0] = "h0";
     const ExplicitSectorStates c3 =
         explicitSectorStates(3, tri0, baseSpin, cset, 1, 1, 0.0, tol, pc, 0);
     const ExplicitSectorStates c4 =
@@ -182,7 +182,7 @@ int main() {
                 c3.values[0], c4.values[0]);
 
     Interaction f4 = baseSpin;
-    f4.terms = {{4, 0.3, -1.0, 1}};
+    f4.terms = {{4, 0.3, -1.0}};
     const double e4only =
         explicitSectorStates(4, alp0, f4, 0, 0, 0.0, tol, pc, 0).values[0];
     CHECK(std::fabs(e4only - z4.values[0]) > 1e-4);
@@ -199,7 +199,7 @@ int main() {
     TablePotentialSet tset;
     tset.pieces = TablePieces::Incremental;
     tset.table[0] = std::make_shared<NNTable>(mn);
-    tset.label[0] = "lo";
+    tset.label[0] = "h0";
     const ExplicitSectorStates t3 =
         explicitSectorStates(3, tri0, baseSpin, tset, 1, 1, 0.0, tol, pc, 0);
     const ExplicitSectorStates t4 =
@@ -213,7 +213,7 @@ int main() {
   }
 
   // ---------------------------------------------------------------------
-  // Set 2 A=3,4: direct separable singlet/triplet LO H0 + 3NF/4NF and
+  // Set 2 A=3,4: direct separable singlet/triplet H0 + 3NF/4NF and
   // PPI-style W1 derivative-contact/OPE source names and parity.
   // ---------------------------------------------------------------------
   {
@@ -238,29 +238,29 @@ int main() {
     sp.basis0 = tri0;
     sp.basis2 = tri2;
     sp.force = baseSpin;
-    sp.force.terms = {{3, 2.0, -5.0, 1}};
+    sp.force.terms = {{3, 2.0, -5.0}};
     sp.twoS = 1;
     sp.twoT = 1;
     sp.overlapTolerance = tol;
     sp.physConst = pc;
     sp.separableH0 = sep;
     SectorOperatorGroup gC;
-    gC.name = "c2-nlo";
-    gC.operatorId = "c2-nlo|target";
+    gC.name = "c2-w1";
+    gC.operatorId = "c2-w1|target";
     const NNTable ctable = eftContactTable(
         grid, EftContactCoefficients{-0.5, -0.5, 0.0, 0.3}, reg);
     gC.pairTerms = {{&ctable.s1s0, 0, 0, 1, 1.0, &ctable},
                     {&ctable.s3s1, 0, 1, 0, 1.0, &ctable}};
     SectorOperatorGroup gSD;
-    gSD.name = "c2sd-nlo";
-    gSD.operatorId = "c2sd-nlo|target";
+    gSD.name = "c2sd-w1";
+    gSD.operatorId = "c2sd-w1|target";
     gSD.tensorTerms = {{&ctable.sd, 0, 2, 1, 1, 0, 1.0, &ctable},
                        {&ctable.ds, 2, 0, 1, 1, 0, 1.0, &ctable}};
     sp.w1 = {gC, gSD};
     const PerturbativeLevel lv = perturbSector(sp);
     CHECK(lv.sourceNames.size() == 2);
     CHECK(std::isfinite(lv.e0) && std::isfinite(lv.e1) && std::isfinite(lv.e2));
-    CHECK(lv.sourceNames[0] == "c2-nlo" && lv.sourceNames[1] == "c2sd-nlo");
+    CHECK(lv.sourceNames[0] == "c2-w1" && lv.sourceNames[1] == "c2sd-w1");
     CHECK_CLOSE(lv.e0, 1.626482, 2e-6);
     CHECK_CLOSE(lv.e1, -0.274385, 2e-6);
     CHECK_CLOSE(lv.e2, -0.001100, 2e-6);
@@ -273,13 +273,13 @@ int main() {
   }
 
   // ---------------------------------------------------------------------
-  // Set 1/2 A=3,4 NLO scalar 3NF shift in W1: SU(4)-study inventory with
+  // Set 1/2 A=3,4 scalar 3NF shift in W1: SU(4)-study inventory with
   // Scalar3NF in H0 and its FittedShift in W1 (base kappa inherited).
   // ---------------------------------------------------------------------
   {
     Interaction nn =
         makeInteraction("spin-local", R, -17.0, 0.0, true, true, true);
-    nn.terms = {{3, 2.0, -5.0, 1}};
+    nn.terms = {{3, 2.0, -5.0}};
     OperatorInventory inv;
     inv.prescription = OrderingPrescription::SU4Study;
     InventoryTerm nnc;
@@ -301,9 +301,8 @@ int main() {
     t3.source = "target";
     inv.terms.push_back(t3);
     InventoryTerm sh3;
-    sh3.label = "3nf-nlo";
+    sh3.label = "3nf-w1";
     sh3.kind = InventoryKind::FittedShift;
-    sh3.order = 1;
     sh3.strength = -0.8;
     sh3.fitted = true;
     sh3.shifts = "3nf";
@@ -324,7 +323,7 @@ int main() {
     sp3.physConst = pc;
     const PerturbativeLevel l3 =
         perturbSector(sectorSpecFromInventory(inv, sp3));
-    CHECK(l3.sourceNames.size() == 1 && l3.sourceNames[0] == "3nf-nlo");
+    CHECK(l3.sourceNames.size() == 1 && l3.sourceNames[0] == "3nf-w1");
     CHECK_CLOSE(l3.e0, 8.392803, 2e-6);
     CHECK_CLOSE(l3.e1, -0.073517, 2e-6);
     CHECK_CLOSE(l3.e2, -0.000015, 2e-6);
@@ -339,11 +338,11 @@ int main() {
     sp4.physConst = pc;
     const PerturbativeLevel l4 =
         perturbSector(sectorSpecFromInventory(inv, sp4));
-    CHECK(l4.sourceNames.size() == 1 && l4.sourceNames[0] == "3nf-nlo");
+    CHECK(l4.sourceNames.size() == 1 && l4.sourceNames[0] == "3nf-w1");
     CHECK_CLOSE(l4.e0, 7.014299, 2e-6);
     CHECK_CLOSE(l4.e1, -0.273550, 2e-6);
     CHECK_CLOSE(l4.e2, -0.000714, 2e-6);
-    std::printf("  Set1/2 A=3/4 NLO 3NF W1: A3 E0 %.6f E1 %.6f E2 %.6f | "
+    std::printf("  Set1/2 A=3/4 3NF W1: A3 E0 %.6f E1 %.6f E2 %.6f | "
                 "A4 E0 %.6f E1 %.6f E2 %.6f\n",
                 l3.e0, l3.e1, l3.e2, l4.e0, l4.e1, l4.e2);
   }
@@ -369,7 +368,7 @@ int main() {
     CHECK(std::isfinite(*su5.levels[0].relativeEnergyMev) &&
           std::isfinite(*su5p.levels[0].relativeEnergyMev) &&
           std::isfinite(*su6.levels[0].relativeEnergyMev));
-    std::printf("  Set1 A=5/6 SU4 LO+3NF+4NF: S rel %.6f P rel %.6f a6 "
+    std::printf("  Set1 A=5/6 SU4 H0+3NF+4NF: S rel %.6f P rel %.6f a6 "
                 "rel %.6f\n",
                 *su5.levels[0].relativeEnergyMev,
                 *su5p.levels[0].relativeEnergyMev,
@@ -521,25 +520,25 @@ int main() {
     const OperatorInventory prodInv = ppiProductionInventory(pgrid, 4);
     const std::string rec = orderingRecord(prodInv);
     CHECK(rec.find("prescription=ppi-inspired") == 0);
-    CHECK(rec.find("iterated=3nf-lo(LO),nn-lo-singlet(LO),"
-                   "nn-lo-triplet(LO)") != std::string::npos);
-    CHECK(rec.find("w1=3nf-lo-nlo(NLO),") != std::string::npos);
-    CHECK(rec.find("ope-3p0(NLO)") != std::string::npos);
-    CHECK(rec.find("c-n2lo-1s0(N2LO)") != std::string::npos);
+    CHECK(rec.find("iterated=3nf-h0,nn-singlet-h0,"
+                   "nn-triplet-h0") != std::string::npos);
+    CHECK(rec.find("w1=3nf-w1,") != std::string::npos);
+    CHECK(rec.find("ope-3p0") != std::string::npos);
+    CHECK(rec.find("c-w2-1s0") != std::string::npos);
   }
 
   // Table-driven Stage A vs Stage B zero-tensor parity (A=3 small basis).
   {
-    NNTable lo = separableTable(grid, -8.0, 1.5);
-    lo.preset = "manufactured";
-    lo.regulator = "gaussian";
-    lo.gaussianPower = 2;
-    lo.lambdaRegMev = 600.0;
-    lo.hbarC = pc.hbarC;
-    lo.massN = pc.massN;
+    NNTable h0 = separableTable(grid, -8.0, 1.5);
+    h0.preset = "manufactured";
+    h0.regulator = "gaussian";
+    h0.gaussianPower = 2;
+    h0.lambdaRegMev = 600.0;
+    h0.hbarC = pc.hbarC;
+    h0.massN = pc.massN;
     const TablePotentialSet set =
         makeTablePotentialSet(TablePieces::Incremental,
-                              std::make_shared<NNTable>(lo), nullptr, nullptr);
+                              std::make_shared<NNTable>(h0), nullptr, nullptr);
     PerturbativeSectorSpec ts;
     ts.particles = 3;
     ts.basis0 = tri0;
@@ -553,8 +552,8 @@ int main() {
     const NNTable wtab = eftContactTable(
         grid, EftContactCoefficients{-0.5, -0.5, 0.0, 0.3}, reg);
     SectorOperatorGroup wg;
-    wg.name = "contact-nlo";
-    wg.operatorId = "contact-nlo|target";
+    wg.name = "contact-w1";
+    wg.operatorId = "contact-w1|target";
     wg.pairTerms = {{&wtab.s1s0, 0, 0, 1, 1.0, &wtab},
                     {&wtab.s3s1, 0, 1, 0, 1.0, &wtab}};
     ts.w1 = {wg};
@@ -569,7 +568,7 @@ int main() {
                 1e-8 * std::max(1.0, a.matterRadius.r));
     bool sawContact = false;
     for (const std::string &nm : a.sourceNames)
-      if (nm.find("contact-nlo") != std::string::npos)
+      if (nm.find("contact-w1") != std::string::npos)
         sawContact = true;
     CHECK(sawContact);
     CHECK_CLOSE(a.e0, 9.769235, 2e-6);

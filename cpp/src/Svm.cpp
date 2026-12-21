@@ -293,8 +293,7 @@ std::string svmOptionsHash(int particles, const Interaction &force,
      << opt.physConst.neutronChargeRadiusSqFm2 << ";sector=" << twoS << ','
      << twoT;
   for (const ForceTerm &t : force.terms)
-    os << ";term=" << t.bodyRank << ',' << t.kappa << ',' << t.strengthMev
-       << ',' << t.order;
+    os << ";term=" << t.bodyRank << ',' << t.kappa << ',' << t.strengthMev;
   const std::string nnKey = nnTableOptionsKey(force);
   if (!nnKey.empty())
     os << ";nn=" << nnKey;

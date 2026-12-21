@@ -222,15 +222,14 @@ Fixture readFixture(const std::string &path) {
       for (size_t i = 1; i < t.size(); ++i)
         fx.permWeights.push_back(toDouble(t[i]));
     } else if (key == "term") {
-      // Many-body projector term: b kappa g [order]; default order 1.
-      if (t.size() != 4 && t.size() != 5)
-        throw std::runtime_error(
-            "term line needs bodyRank kappa strength [order]: " + path);
+      // Many-body projector term: b kappa g.
+      if (t.size() != 4)
+        throw std::runtime_error("term line needs bodyRank kappa strength: " +
+                                 path);
       ForceTerm term;
       term.bodyRank = toInt(t[1]);
       term.kappa = toDouble(t[2]);
       term.strengthMev = toDouble(t[3]);
-      term.order = t.size() == 5 ? toInt(t[4]) : 1;
       validateForceTerm(term);
       fx.terms.push_back(term);
     } else if (key == "separable_pair") {

@@ -149,7 +149,7 @@ int main() {
     }
     NNTable t = eftContactTable(grid, contacts, reg2);
     CHECK(t.size() == np);
-    CHECK(t.preset == "analytic-contacts" && t.order == 1);
+    CHECK(t.preset == "analytic-contacts");
     CHECK(t.producer == "gausscode-analytic");
     CHECK(t.regulator == "gaussian2" && t.lambdaRegMev == 600.0);
     CHECK(t.s1s0.size() == (size_t)np * np);
@@ -194,7 +194,7 @@ int main() {
         eftOpeTable(grid, opeConstants, reg2, EftOpePart::Central);
     const NNTable tensor =
         eftOpeTable(grid, opeConstants, reg2, EftOpePart::Tensor);
-    CHECK(both.preset == "analytic-ope" && both.order == 0);
+    CHECK(both.preset == "analytic-ope");
     CHECK(both.p30.empty());
     CHECK(relDiff(both.s1s0, central.s1s0) < 1e-14);
     CHECK(maxAbs(tensor.s1s0) < 1e-14 * maxAbs(both.s1s0));
@@ -492,7 +492,7 @@ int main() {
   {
     const std::filesystem::path path =
         std::filesystem::path(GAUSSCODE_SOURCE_DIR) /
-        "cpp/tests/fixtures/nn/mmwly_600_ope_lo.txt";
+        "cpp/tests/fixtures/nn/mmwly_600_ope_h0.txt";
     const NNTable producer = readNNTable(path.string());
     RadialGrid pgrid;
     pgrid.p = producer.p;
@@ -514,7 +514,7 @@ int main() {
     CHECK(ed3 < 1e-4);
   }
 
-  // 4c. Committed channel-complete OPE table (fdv2 ppi family order 1
+  // 4c. Committed channel-complete OPE table (fdv2 ppi family piece 1
   //     with zero contacts, gaussian4, Lambda 600 MeV, 9 channels): the
   //     analytic projection matches every block; manifest and findBlock.
   {
@@ -557,24 +557,24 @@ int main() {
     CHECK(worst < 1e-6);
   }
 
-  // 4b. Physical normalization anchor: the committed MMWLY LO table
+  // 4b. Physical normalization anchor: the committed MMWLY H0 table
   //     (converted with (hbar c)^3/m_N) binds the deuteron near -2.225 MeV
   //     in a Gaussian 3S1-3D1 basis.
   {
     const std::filesystem::path path =
         std::filesystem::path(GAUSSCODE_SOURCE_DIR) /
-        "cpp/tests/fixtures/nn/mmwly_600_lo.txt";
-    const NNTable lo = readNNTable(path.string());
+        "cpp/tests/fixtures/nn/mmwly_600_h0.txt";
+    const NNTable h0 = readNNTable(path.string());
     std::vector<PairOrbitalState> states;
     for (double b :
          {0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12}) {
       states.push_back({b, 0});
       states.push_back({b, 2});
     }
-    const auto lv = solvePairOrbital(states, lo, 2, 2, 0, 0.0, 1, 1e-8);
+    const auto lv = solvePairOrbital(states, h0, 2, 2, 0, 0.0, 1, 1e-8);
     CHECK(lv.size() == 1);
     if (!lv.empty()) {
-      std::printf("  mmwly_600 LO deuteron 3S1-3D1 binding %.6f MeV "
+      std::printf("  mmwly_600 H0 deuteron 3S1-3D1 binding %.6f MeV "
                   "(Gaussian basis)\n",
                   lv[0].energyMev);
       CHECK(lv[0].energyMev < -2.0 && lv[0].energyMev > -2.5);
@@ -703,7 +703,7 @@ int main() {
     const NNTable t = eftContactTable(grid, contacts, reg2);
     writeNNTable(tmp.string(), t);
     const NNTable back = readNNTable(tmp.string());
-    CHECK(back.preset == t.preset && back.order == t.order);
+    CHECK(back.preset == t.preset);
     CHECK(back.regulator == t.regulator && back.lambdaRegMev == 600.0);
     CHECK(relDiff(back.s1s0, t.s1s0) == 0.0);
     CHECK(relDiff(back.sd, t.sd) == 0.0);

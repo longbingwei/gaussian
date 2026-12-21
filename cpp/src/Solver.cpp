@@ -1096,7 +1096,7 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
         TablePotentialSet tables;
         tables.pieces = TablePieces::Incremental;
         tables.table[0] = nn;
-        tables.label[0] = "lo";
+        tables.label[0] = "h0";
         st = explicitSectorStates(4, xb, force, tables, 0, 0, h0,
                                   overlapTolerance, physConst);
       } else if (force.separablePair) {

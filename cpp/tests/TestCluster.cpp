@@ -572,7 +572,7 @@ int main() {
     // Scalar many-body terms in the spin-local cluster path match the SU(4)
     // local path at equal central strength (including the alpha reference).
     const std::vector<double> traps = {20.0};
-    const std::vector<ForceTerm> terms = {{3, 0.4, -2.0, 1}, {4, 0.3, -1.0, 1}};
+    const std::vector<ForceTerm> terms = {{3, 0.4, -2.0}, {4, 0.3, -1.0}};
     Interaction loc =
         makeInteraction("local", 2.0, -10.0, 0.0, true, true, true);
     loc.terms = terms;
@@ -625,7 +625,7 @@ int main() {
     const std::vector<double> traps = {20.0};
     Interaction target =
         makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
-    target.terms = {{3, 0.4, -2.0, 1}, {4, 0.3, -1.0, 1}};
+    target.terms = {{3, 0.4, -2.0}, {4, 0.3, -1.0}};
     target.nn = std::make_shared<NNTable>(contact);
     const SolveResult t5 = solveNalpha(traps, target, b5, a4, 1, 1e-8, "S");
     const SolveResult t6 = solveA6(traps, target, b6, a4, 1, 1e-8);
@@ -1364,8 +1364,8 @@ int main() {
                     rsd.levels[0].energyMev);
       }
     }
-    const ForceTerm t3{3, 0.5, -1.5, 1};
-    const ForceTerm t4{4, 0.4, 2.5, 1};
+    const ForceTerm t3{3, 0.5, -1.5};
+    const ForceTerm t4{4, 0.4, 2.5};
     auto quad = [](const std::vector<double> &M, int n,
                    const std::vector<double> &a, const std::vector<double> &b) {
       double s = 0.0;
@@ -1704,26 +1704,25 @@ int main() {
                       "%.6f r %.5f\n",
                       A, lv.e0, lv.e2Iter, lvp.e1, lv.matterRadius.r);
         }
-        // Table-driven SD: NLO table blocks enter W1 (pair reference plus
-        // cross L0<->L2 sources); LO block-0 H0 matches the S driver.
+        // Table-driven SD: W1 table blocks enter W1 (pair reference plus
+        // cross L0<->L2 sources); H0 block-0 matches the S driver.
         const Basis b = truncateBasis(anis(5), 1);
-        NNTable lo;
-        lo.p = {0.4, 0.8};
-        lo.w = {0.2, 0.15};
-        lo.s1s0 = {0.5, 0.1, 0.1, 0.3};
-        lo.s3s1 = {0.3, -0.05, -0.05, 0.2};
-        lo.sd.assign(4, 0.0);
-        lo.ds.assign(4, 0.0);
-        lo.d3d1.assign(4, 0.0);
-        NNTable nlo = lo;
-        nlo.order = 1;
-        nlo.sd = strong.sd;
-        nlo.ds = strong.ds;
-        nlo.d3d1 = strong.d3d1;
+        NNTable h0;
+        h0.p = {0.4, 0.8};
+        h0.w = {0.2, 0.15};
+        h0.s1s0 = {0.5, 0.1, 0.1, 0.3};
+        h0.s3s1 = {0.3, -0.05, -0.05, 0.2};
+        h0.sd.assign(4, 0.0);
+        h0.ds.assign(4, 0.0);
+        h0.d3d1.assign(4, 0.0);
+        NNTable w1 = h0;
+        w1.sd = strong.sd;
+        w1.ds = strong.ds;
+        w1.d3d1 = strong.d3d1;
         auto tableSet =
             std::make_shared<TablePotentialSet>(makeTablePotentialSet(
-                TablePieces::Incremental, std::make_shared<NNTable>(lo),
-                std::make_shared<NNTable>(nlo), nullptr));
+                TablePieces::Incremental, std::make_shared<NNTable>(h0),
+                std::make_shared<NNTable>(w1), nullptr));
         PerturbativeSectorSpec td;
         td.particles = 5;
         td.basis0 = b;
@@ -1740,9 +1739,9 @@ int main() {
         CHECK(syst.tensorMode == "perturbative");
         bool sawPair = false, sawD = false;
         for (const std::string &nm : lvt.sourceNames) {
-          if (nm == "nn-nlo:1S0" || nm == "nn-nlo:3S1")
+          if (nm == "nn-w1:1S0" || nm == "nn-w1:3S1")
             sawPair = true;
-          if (nm == "nn-nlo:SD" || nm == "nn-nlo:DS" || nm == "nn-nlo:D3D1")
+          if (nm == "nn-w1:SD" || nm == "nn-w1:DS" || nm == "nn-w1:D3D1")
             sawD = true;
         }
         CHECK(sawPair && sawD);
@@ -1761,7 +1760,6 @@ int main() {
       InventoryTerm nnc;
       nnc.label = "nn-common";
       nnc.kind = InventoryKind::NNCommon;
-      nnc.order = 0;
       nnc.strength = -10.0;
       nnc.rangeFm = 2.0;
       nnc.fitted = true;
@@ -1771,7 +1769,6 @@ int main() {
       InventoryTerm base3;
       base3.label = "3nf";
       base3.kind = InventoryKind::Scalar3NF;
-      base3.order = 0;
       base3.strength = -1.5;
       base3.kappaFm2 = 0.5;
       base3.fitted = true;
@@ -1781,7 +1778,6 @@ int main() {
       InventoryTerm shift;
       shift.label = "shift-3nf";
       shift.kind = InventoryKind::FittedShift;
-      shift.order = 1;
       shift.strength = 0.3;
       shift.fitted = true;
       shift.shifts = "3nf";
@@ -1791,7 +1787,6 @@ int main() {
       InventoryTerm four;
       four.label = "4nf-w1";
       four.kind = InventoryKind::Model4NF;
-      four.order = 1;
       four.strength = 2.5;
       four.kappaFm2 = 0.4;
       four.placement = InventoryPlacement::W1;
@@ -1805,7 +1800,7 @@ int main() {
       invSpec.basis0 = b;
       invSpec.force =
           makeInteraction("spin-local", 2.0, -10.0, 0.0, true, true, true);
-      invSpec.force.terms = {{3, 0.5, -1.5, 1}};
+      invSpec.force.terms = {{3, 0.5, -1.5}};
       invSpec.h0Mev = 20.0;
       invSpec.overlapTolerance = 1e-8;
       invSpec.physConst = pc;
@@ -1841,13 +1836,13 @@ int main() {
         std::ofstream out(invFile);
         out << "gausscode operator inventory v1\n"
                "prescription = su4-study\n"
-               "term label=nn-common kind=NNCommon order=0 strength=-10.0 "
+               "term label=nn-common kind=NNCommon strength=-10.0 "
                "range_fm=2.0 fitted=yes regulator=none source=test\n"
-               "term label=3nf kind=Scalar3NF order=0 strength=-1.5 "
+               "term label=3nf kind=Scalar3NF strength=-1.5 "
                "kappa_fm2=0.5 fitted=yes regulator=none source=test\n"
-               "term label=shift-3nf kind=FittedShift order=1 strength=0.3 "
+               "term label=shift-3nf kind=FittedShift strength=0.3 "
                "fitted=yes shifts=3nf regulator=none source=test\n"
-               "term label=4nf-w1 kind=Model4NF order=1 strength=2.5 "
+               "term label=4nf-w1 kind=Model4NF strength=2.5 "
                "kappa_fm2=0.4 placement=W1 regulator=none source=test\n";
       }
       const fs::path csv = tmp / "pt.csv";
@@ -1970,44 +1965,43 @@ int main() {
     OperatorInventory inv;
     inv.prescription = OrderingPrescription::PPIInspired;
     auto makeTerm = [](const std::string &label, InventoryKind kind,
-                       const std::string &channel, int order, double strength) {
+                       const std::string &channel, double strength) {
       InventoryTerm t;
       t.label = label;
       t.kind = kind;
       t.channel = channel;
-      t.order = order;
       t.strength = strength;
       t.regulator = "none";
       t.source = "test";
       return t;
     };
     InventoryTerm s =
-        makeTerm("nn-lo-singlet", InventoryKind::NNSinglet, "", 0, -17.0);
+        makeTerm("nn-singlet-h0", InventoryKind::NNSinglet, "", -17.0);
     s.fitted = true;
     s.rangeFm = 1.8;
     s.regulator = "separable";
     inv.terms.push_back(s);
     InventoryTerm t =
-        makeTerm("nn-lo-triplet", InventoryKind::NNTriplet, "", 0, -9.0);
+        makeTerm("nn-triplet-h0", InventoryKind::NNTriplet, "", -9.0);
     t.fitted = true;
     t.rangeFm = 1.25;
     t.regulator = "separable";
     inv.terms.push_back(t);
-    InventoryTerm t3 = makeTerm("3nf", InventoryKind::Scalar3NF, "", 0, -5.0);
+    InventoryTerm t3 = makeTerm("3nf", InventoryKind::Scalar3NF, "", -5.0);
     t3.fitted = true;
     t3.kappaFm2 = 2.0;
     inv.terms.push_back(t3);
     InventoryTerm shift3 =
-        makeTerm("shift-3nf", InventoryKind::FittedShift, "", 1, 0.3);
+        makeTerm("shift-3nf", InventoryKind::FittedShift, "", 0.3);
     shift3.fitted = true;
     shift3.shifts = "3nf";
     inv.terms.push_back(shift3);
     const RadialGrid hgrid = glTailGrid(32, 16, 8.0);
     const NNTable unitS = separableTable(hgrid, 1.0, s.rangeFm);
     InventoryTerm shiftS =
-        makeTerm("shift-singlet", InventoryKind::FittedShift, "", 1, -0.5);
+        makeTerm("shift-singlet", InventoryKind::FittedShift, "", -0.5);
     shiftS.fitted = true;
-    shiftS.shifts = "nn-lo-singlet";
+    shiftS.shifts = "nn-singlet-h0";
     shiftS.regulator = "separable";
     shiftS.table = std::make_shared<NNTable>(unitS);
     inv.terms.push_back(shiftS);
@@ -2090,7 +2084,7 @@ int main() {
       base.basis2 = b;
       base.force =
           makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
-      base.force.terms = {{3, 2.0, -5.0, 1}};
+      base.force.terms = {{3, 2.0, -5.0}};
       base.h0Mev = 20.0;
       base.overlapTolerance = 1e-8;
       base.physConst = pc;
@@ -2168,7 +2162,6 @@ int main() {
         cp0.label = "cp0";
         cp0.kind = InventoryKind::DerivativeContact;
         cp0.channel = "3P0";
-        cp0.order = 1;
         cp0.strength = 0.1;
         cp0.fitted = true;
         cp0.regulator = "gaussian2:Lambda=600MeV";
@@ -2224,13 +2217,13 @@ int main() {
       std::ofstream out(invFile);
       out << "gausscode operator inventory v1\n"
              "prescription = ppi-inspired\n"
-             "term label=nn-lo-singlet kind=NNSinglet order=0 strength=-17.0 "
+             "term label=nn-singlet-h0 kind=NNSinglet strength=-17.0 "
              "range_fm=1.8 fitted=yes regulator=separable source=test\n"
-             "term label=nn-lo-triplet kind=NNTriplet order=0 strength=-9.0 "
+             "term label=nn-triplet-h0 kind=NNTriplet strength=-9.0 "
              "range_fm=1.25 fitted=yes regulator=separable source=test\n"
-             "term label=3nf kind=Scalar3NF order=0 strength=-5.0 "
+             "term label=3nf kind=Scalar3NF strength=-5.0 "
              "kappa_fm2=2.0 fitted=yes regulator=none source=test\n"
-             "term label=shift-3nf kind=FittedShift order=1 strength=0.3 "
+             "term label=shift-3nf kind=FittedShift strength=0.3 "
              "fitted=yes shifts=3nf regulator=none source=test\n";
     }
     OperatorInventory cliInv = readOperatorInventory(invFile);
@@ -2240,7 +2233,7 @@ int main() {
     cliBase.basis2 = b5;
     cliBase.force =
         makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
-    cliBase.force.terms = {{3, 2.0, -5.0, 1}};
+    cliBase.force.terms = {{3, 2.0, -5.0}};
     cliBase.h0Mev = 20.0;
     cliBase.overlapTolerance = 1e-8;
     cliBase.physConst = pc;
@@ -2295,7 +2288,7 @@ int main() {
   }
 
   // 2h. O30 R96: cluster Stage B coupled L=0/L=2 reference (table-driven
-  // LO tensor/cross in H0, dense W1/W2 sources, radii/rho blocks,
+  // H0 tensor/cross, dense W1/W2 sources, radii/rho blocks,
   // certified gap and CLI --channel SD --iterate-tensor).
   {
     const PhysConst pc;
@@ -2319,31 +2312,29 @@ int main() {
       }
       return b;
     };
-    NNTable lo;
-    lo.p = {0.4, 0.8};
-    lo.w = {0.2, 0.15};
-    lo.s1s0 = {0.5, 0.1, 0.1, 0.3};
-    lo.s3s1 = {0.3, -0.05, -0.05, 0.2};
-    lo.sd = {1.0, 0.2, 0.2, 0.5};
-    lo.ds = lo.sd;
-    lo.d3d1 = {0.8, 0.2, 0.2, 0.6};
-    NNTable nlo = lo;
-    nlo.order = 1;
-    nlo.s1s0 = {0.2, 0.05, 0.05, 0.1};
-    nlo.s3s1 = {0.1, -0.02, -0.02, 0.07};
-    nlo.sd = {0.3, 0.05, 0.05, 0.15};
-    nlo.ds = nlo.sd;
-    nlo.d3d1 = {0.25, 0.05, 0.05, 0.2};
-    NNTable n2lo = nlo;
-    n2lo.order = 2;
-    n2lo.s1s0 = {0.05, 0.01, 0.01, 0.03};
-    n2lo.s3s1 = {0.04, -0.01, -0.01, 0.02};
-    n2lo.sd = {0.07, 0.01, 0.01, 0.04};
-    n2lo.ds = n2lo.sd;
-    n2lo.d3d1 = {0.06, 0.01, 0.01, 0.05};
+    NNTable h0;
+    h0.p = {0.4, 0.8};
+    h0.w = {0.2, 0.15};
+    h0.s1s0 = {0.5, 0.1, 0.1, 0.3};
+    h0.s3s1 = {0.3, -0.05, -0.05, 0.2};
+    h0.sd = {1.0, 0.2, 0.2, 0.5};
+    h0.ds = h0.sd;
+    h0.d3d1 = {0.8, 0.2, 0.2, 0.6};
+    NNTable w1 = h0;
+    w1.s1s0 = {0.2, 0.05, 0.05, 0.1};
+    w1.s3s1 = {0.1, -0.02, -0.02, 0.07};
+    w1.sd = {0.3, 0.05, 0.05, 0.15};
+    w1.ds = w1.sd;
+    w1.d3d1 = {0.25, 0.05, 0.05, 0.2};
+    NNTable w2 = w1;
+    w2.s1s0 = {0.05, 0.01, 0.01, 0.03};
+    w2.s3s1 = {0.04, -0.01, -0.01, 0.02};
+    w2.sd = {0.07, 0.01, 0.01, 0.04};
+    w2.ds = w2.sd;
+    w2.d3d1 = {0.06, 0.01, 0.01, 0.05};
     auto tset = std::make_shared<TablePotentialSet>(makeTablePotentialSet(
-        TablePieces::Incremental, std::make_shared<NNTable>(lo),
-        std::make_shared<NNTable>(nlo), std::make_shared<NNTable>(n2lo)));
+        TablePieces::Incremental, std::make_shared<NNTable>(h0),
+        std::make_shared<NNTable>(w1), std::make_shared<NNTable>(w2)));
     for (int A : {5, 6}) {
       const Basis b = truncateBasis(anis(A), 1);
       PerturbativeSectorSpec spec;
@@ -2419,15 +2410,15 @@ int main() {
         fs::temp_directory_path() / ("gausscode_test_cluster_stageb_" +
                                      std::to_string((long long)getpid()));
     fs::create_directories(tmp);
-    const fs::path tablePath = tmp / "lo.txt";
-    writeNNTable(tablePath.string(), lo);
+    const fs::path tablePath = tmp / "h0.txt";
+    writeNNTable(tablePath.string(), h0);
     const fs::path invFile = tmp / "stageb.inv";
     {
       std::ofstream out(invFile);
       out << "gausscode operator inventory v1\n"
              "prescription = table-driven\n"
              "pieces = incremental\n"
-             "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+             "term label=nn-h0 kind=NNTablePotential placement=H0 strength=1 "
              "regulator=gaussian source=fdv2 table="
           << tablePath.string() << "\n";
     }
@@ -2469,7 +2460,7 @@ int main() {
   // R99: direct dense / SVM / CLI separable singlet/triplet H0 at A=5,6
   // (Set 2 direct target path): analytic SeparablePairForce in
   // force.separablePair with scalar 3NF/4NF H0 terms, S/P/D/SD channels,
-  // NLO combined-strength/shift parity, SU(4) alpha-reference limit,
+  // W1 combined-strength/shift parity, SU(4) alpha-reference limit,
   // fixture round-trip and CLI/job plumbing.
   {
     const PhysConst pc;
@@ -2494,8 +2485,7 @@ int main() {
       return b;
     };
     const SeparablePairForce sep{-17.0, 1.8, -9.0, 1.25};
-    const std::vector<ForceTerm> h0terms = {{3, 2.0, -5.0, 1},
-                                            {4, 0.3, -1.0, 1}};
+    const std::vector<ForceTerm> h0terms = {{3, 2.0, -5.0}, {4, 0.3, -1.0}};
     // Validation and separable additivity of independent singlet/triplet
     // strengths/ranges.
     {
@@ -2627,7 +2617,7 @@ int main() {
                   A, rD.levels[0].energyMev, rSD.levels[0].energyMev,
                   *rS.levels[0].relativeEnergyMev, sd.values[0]);
 
-      // NLO singlet/triplet strength shifts in direct H0: finite-difference
+      // W1 singlet/triplet strength shifts in direct H0: finite-difference
       // derivative matches the primitive expectation, and the PPI W1
       // FittedShift pair source matches the same direct separable operator
       // in the selected cluster component.
@@ -2731,7 +2721,7 @@ int main() {
         const PerturbativeSystem sysD = buildPerturbativeSystem(direct);
         const PerturbativeLevel lvD = solvePerturbativeSystem(sysD);
         CHECK_CLOSE(lvD.e0, lv.e0, 1e-9 * std::max(1.0, std::fabs(lv.e0)));
-        std::printf("  A=%d NLO shift parity: PPI E1 %.6f direct expect "
+        std::printf("  A=%d W1 shift parity: PPI E1 %.6f direct expect "
                     "%.6f, direct-H0 E0 %.6f\n",
                     A, lv.e1, expect, lvD.e0);
       }
@@ -2744,8 +2734,7 @@ int main() {
     {
       const double g = -17.0, R = 1.0;
       SeparablePairForce eq{g, R, g, R};
-      const std::vector<ForceTerm> terms = {{3, 2.0, -5.0, 1},
-                                            {4, 0.3, -1.0, 1}};
+      const std::vector<ForceTerm> terms = {{3, 2.0, -5.0}, {4, 0.3, -1.0}};
       for (int A : {3, 4}) {
         const Basis b = smallBasis(A, 1);
         Interaction fsp =
@@ -2981,9 +2970,9 @@ int main() {
           std::ofstream o(inv);
           o << "gausscode operator inventory v1\n"
                "prescription = ppi-inspired\n"
-               "term label=nn-lo-singlet kind=NNSinglet order=0 strength=-17 "
+               "term label=nn-singlet-h0 kind=NNSinglet strength=-17 "
                "range_fm=1.8 fitted=yes regulator=separable source=test\n"
-               "term label=nn-lo-triplet kind=NNTriplet order=0 strength=-9 "
+               "term label=nn-triplet-h0 kind=NNTriplet strength=-9 "
                "range_fm=1.25 fitted=yes regulator=separable source=test\n";
         }
         CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +

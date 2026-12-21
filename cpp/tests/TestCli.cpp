@@ -261,8 +261,8 @@ void writeTritonExplicitFixture(const fs::path &path, double rangeFm,
       << "1.0 0.0\n"
       << "0.6 0.8\n";
   if (withManyBodyTerms)
-    out << "term 3 2.0 -5.0 1\n"
-        << "term 4 1.5 2.0 2\n";
+    out << "term 3 2.0 -5.0\n"
+        << "term 4 1.5 2.0\n";
   writeFile(path, out.str());
 }
 
@@ -383,7 +383,7 @@ int main() {
   // the CSV force label and the record carry the table provenance.
   {
     const fs::path table = fs::path(GAUSSCODE_SOURCE_DIR) /
-                           "cpp/tests/fixtures/nn/mmwly_600_lo.txt";
+                           "cpp/tests/fixtures/nn/mmwly_600_h0.txt";
     if (fs::exists(table)) {
       const fs::path csv = tempCsv("nn");
       const fs::path rec = tempCsv("nnrec");
@@ -400,7 +400,7 @@ int main() {
       std::string line;
       std::getline(in, line);
       CHECK(line.find(" nn_table_sha256=") != std::string::npos);
-      CHECK(line.find(" nn_preset=mmwly_600 nn_order=0 ") != std::string::npos);
+      CHECK(line.find(" nn_preset=mmwly_600 ") != std::string::npos);
       fs::remove(rec);
     }
   }
@@ -444,7 +444,6 @@ int main() {
     CHECK(nnLine.find(" nn_table_sha256=" + tableOnDisk.sha256) !=
           std::string::npos);
     CHECK(nnLine.find(" nn_preset=") != std::string::npos);
-    CHECK(nnLine.find(" nn_order=0 ") != std::string::npos);
     CHECK(nnLine.find(" nn_consumed_blocks=3S1 ") != std::string::npos);
     CHECK(nnLine.find(" nn_ignored_blocks=") != std::string::npos);
     CHECK(nnLine.find(" basis_hash=" + fixtureBasisHash(nnFx.basis, nullptr)) !=
@@ -455,15 +454,16 @@ int main() {
           std::string::npos);
     // --nn-table cannot be combined with --inventory.
     const fs::path inv = dir / "nn.inv";
-    writeFile(inv, "gausscode operator inventory v1\n"
-                   "prescription = table-driven\n"
-                   "pieces = incremental\n"
-                   "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
-                   "regulator=gaussian source=fdv2 table=" +
-                       (fs::path(GAUSSCODE_SOURCE_DIR) /
-                        "cpp/tests/fixtures/nn/pionlessG_600_lo.txt")
-                           .string() +
-                       "\n");
+    writeFile(inv,
+              "gausscode operator inventory v1\n"
+              "prescription = table-driven\n"
+              "pieces = incremental\n"
+              "term label=nn-h0 kind=NNTablePotential placement=H0 strength=1 "
+              "regulator=gaussian source=fdv2 table=" +
+                  (fs::path(GAUSSCODE_SOURCE_DIR) /
+                   "cpp/tests/fixtures/nn/pionlessG_600_h0.txt")
+                      .string() +
+                  "\n");
     CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
                        "\" svm deuteron --basis \"" + deut.string() +
                        "\" --nn-table \"" + tablePath.string() +
@@ -496,29 +496,29 @@ int main() {
     const std::string su4Inv =
         std::string("gausscode operator inventory v1\n") +
         "prescription = su4-study\n" +
-        "term label=nn-common kind=NNCommon order=0 strength=-33.801424 "
+        "term label=nn-common kind=NNCommon strength=-33.801424 "
         "range_fm=2.06472 fitted=yes regulator=none source=default-local\n" +
-        "term label=ope-central kind=OPE channel=central order=0 strength=1.0 "
+        "term label=ope-central kind=OPE channel=central strength=1.0 "
         "regulator=" +
         gaussReg +
         " source=analytic-ope "
         "table=ope_central.txt\n" +
-        "term label=ope-tensor kind=OPE channel=tensor order=0 strength=1.0 "
+        "term label=ope-tensor kind=OPE channel=tensor strength=1.0 "
         "regulator=" +
         gaussReg +
         " source=analytic-ope "
         "table=ope_tensor.txt\n" +
-        "term label=c2s kind=DerivativeContact channel=1S0 order=1 "
+        "term label=c2s kind=DerivativeContact channel=1S0 "
         "strength=-0.5 regulator=" +
         gaussReg +
         " source=analytic-contacts "
         "table=unit_s.txt\n" +
-        "term label=c2t kind=DerivativeContact channel=3S1 order=1 "
+        "term label=c2t kind=DerivativeContact channel=3S1 "
         "strength=-0.5 regulator=" +
         gaussReg +
         " source=analytic-contacts "
         "table=unit_t.txt\n" +
-        "term label=c2sd kind=DerivativeContact channel=SD order=1 "
+        "term label=c2sd kind=DerivativeContact channel=SD "
         "strength=0.3 regulator=" +
         gaussReg +
         " source=analytic-contacts "
@@ -551,15 +551,15 @@ int main() {
         CHECK(rows[0][0] == "system" && rows[0][4 + 1] == "reference_rank" &&
               rows[0][12] == "e2_mev" && rows[0][22] == "prescription" &&
               rows[0][24] == "iteration" && rows[0][25] == "response_svm" &&
-              rows[0][26] == "response_svm_kets" && rows[0][27] == "e_lo_mev" &&
-              rows[0][28] == "e_nlo_mev" && rows[0][29] == "e_n2lo_mev" &&
-              rows[0][30] == "delta_e_nlo_mev" &&
-              rows[0][31] == "delta_e_n2lo_mev" &&
+              rows[0][26] == "response_svm_kets" && rows[0][27] == "e_h0_mev" &&
+              rows[0][28] == "e_w1_mev" && rows[0][29] == "e_w2_mev" &&
+              rows[0][30] == "delta_e_w1_mev" &&
+              rows[0][31] == "delta_e_w2_mev" &&
               rows[0][32] == "d_wave_probability" &&
               rows[0][33] == "tensor_mode" && rows[0][34] == "pieces" &&
-              rows[0][35] == "lo_table_sha256" &&
-              rows[0][36] == "nlo_table_sha256" &&
-              rows[0][37] == "n2lo_table_sha256" &&
+              rows[0][35] == "h0_table_sha256" &&
+              rows[0][36] == "w1_table_sha256" &&
+              rows[0][37] == "w2_table_sha256" &&
               rows[0][38] == "consumed_blocks" &&
               rows[0][39] == "ignored_blocks" &&
               rows[0][40] == "reference_blocks");
@@ -600,17 +600,16 @@ int main() {
       CHECK(rline.find(" inventory_tables=c2s:") != std::string::npos);
       CHECK(rline.find(" inventory_tables_sha256=") != std::string::npos);
       CHECK(rline.find(" prescription=su4-study ") != std::string::npos);
-      CHECK(rline.find(" iterated=nn-common(LO) ") != std::string::npos);
-      CHECK(rline.find(" w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
-                       "ope-tensor(LO) ") != std::string::npos);
+      CHECK(rline.find(" iterated=nn-common ") != std::string::npos);
+      CHECK(rline.find(" w1=c2s,c2sd,c2t,ope-central,"
+                       "ope-tensor ") != std::string::npos);
       CHECK(rline.find(" w2=none ") != std::string::npos);
       CHECK(rline.find(" 4nf=none ") != std::string::npos);
       CHECK(rline.find(" iteration=W1-only ") != std::string::npos);
-      CHECK(
-          rline.find(" ordering=prescription=su4-study;iterated=nn-common(LO);"
-                     "w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
-                     "ope-tensor(LO);w2=none;4nf=none;iteration=W1-only ") !=
-          std::string::npos);
+      CHECK(rline.find(" ordering=prescription=su4-study;iterated=nn-common;"
+                       "w1=c2s,c2sd,c2t,ope-central,"
+                       "ope-tensor;w2=none;4nf=none;iteration=W1-only ") !=
+            std::string::npos);
       CHECK(rline.find(" pt_solver=cg ") != std::string::npos);
       CHECK(rline.find(" pt_cg_tol=1e-11 ") != std::string::npos);
       CHECK(rline.find(" pt_cg_max_iterations=200 ") != std::string::npos);
@@ -619,7 +618,7 @@ int main() {
     // Explicit W2 placement of c2s: W1+W2 record, direct W2 in CSV.
     {
       const std::string needle =
-          "term label=c2s kind=DerivativeContact channel=1S0 order=1 "
+          "term label=c2s kind=DerivativeContact channel=1S0 "
           "strength=-0.5 regulator=" +
           gaussReg + " source=analytic-contacts table=unit_s.txt";
       const std::string shifted = needle + " placement=W2";
@@ -646,7 +645,7 @@ int main() {
         CHECK(r[24] == "W1+W2");
       }
       const std::string rline = readFirstLine(rec);
-      CHECK(rline.find(" w2=c2s(NLO) ") != std::string::npos);
+      CHECK(rline.find(" w2=c2s ") != std::string::npos);
       CHECK(rline.find(" iteration=W1+W2 ") != std::string::npos);
       CHECK(rline.find(" pt_solver=dense ") != std::string::npos);
     }
@@ -688,10 +687,9 @@ int main() {
     {
       const fs::path alphaFixture = dir / "alpha_su4.txt";
       const fs::path inv = dir / "su4_4nf_w1.inv";
-      writeFile(inv, su4Inv +
-                         "term label=4nf kind=Model4NF order=1 strength=2.0 "
-                         "kappa_fm2=1.2 placement=W1 regulator=none "
-                         "source=model\n");
+      writeFile(inv, su4Inv + "term label=4nf kind=Model4NF strength=2.0 "
+                              "kappa_fm2=1.2 placement=W1 regulator=none "
+                              "source=model\n");
       const fs::path csv = dir / "alpha_4nf_w1.csv";
       const fs::path rec = dir / "alpha_4nf_w1.record";
       const int rc = runCli("alpha --basis \"" + alphaFixture.string() +
@@ -712,7 +710,7 @@ int main() {
       }
       const std::string rline = readFirstLine(rec);
       CHECK(rline.find(" 4nf=W1 ") != std::string::npos);
-      CHECK(rline.find(" w1=4nf(NLO),") != std::string::npos);
+      CHECK(rline.find(" w1=4nf,") != std::string::npos);
       CHECK(rline.find(" status=ok") != std::string::npos);
     }
 
@@ -788,37 +786,37 @@ int main() {
         std::string("gausscode operator inventory v1\n") +
         "# PPI-inspired counting with iterated 4NF and a singlet shift\n" +
         "prescription = ppi-inspired\n" +
-        "term label=nn-lo-singlet kind=NNSinglet order=0 strength=-17.0 "
+        "term label=nn-singlet-h0 kind=NNSinglet strength=-17.0 "
         "range_fm=1.77479439 fitted=yes regulator=separable "
         "source=separable-table\n" +
-        "term label=nn-lo-triplet kind=NNTriplet order=0 strength=-9.0 "
+        "term label=nn-triplet-h0 kind=NNTriplet strength=-9.0 "
         "range_fm=1.77479439 fitted=yes regulator=separable "
         "source=separable-table\n" +
-        "term label=3nf kind=Scalar3NF order=0 strength=-5.0 kappa_fm2=2.0 "
+        "term label=3nf kind=Scalar3NF strength=-5.0 kappa_fm2=2.0 "
         "fitted=yes regulator=none source=model\n" +
-        "term label=ope-central kind=OPE channel=central order=0 strength=1.0 "
+        "term label=ope-central kind=OPE channel=central strength=1.0 "
         "fitted=yes regulator=" +
         gaussReg +
         " source=analytic-ope "
         "table=ope_central.txt\n" +
-        "term label=ope-tensor kind=OPE channel=tensor order=0 strength=1.0 "
+        "term label=ope-tensor kind=OPE channel=tensor strength=1.0 "
         "fitted=yes regulator=" +
         gaussReg +
         " source=analytic-ope "
         "table=ope_tensor.txt\n" +
-        "term label=c2s kind=DerivativeContact channel=1S0 order=1 "
+        "term label=c2s kind=DerivativeContact channel=1S0 "
         "strength=-0.4 fitted=yes regulator=" +
         gaussReg + " source=analytic-contacts table=unit_s.txt\n" +
-        "term label=c2t kind=DerivativeContact channel=3S1 order=1 "
+        "term label=c2t kind=DerivativeContact channel=3S1 "
         "strength=-0.4 fitted=yes regulator=" +
         gaussReg + " source=analytic-contacts table=unit_t.txt\n" +
-        "term label=c2sd kind=DerivativeContact channel=SD order=1 "
+        "term label=c2sd kind=DerivativeContact channel=SD "
         "strength=0.25 fitted=yes regulator=" +
         gaussReg + " source=analytic-contacts table=unit_sd.txt\n" +
-        "term label=shift-singlet kind=FittedShift order=1 strength=-0.5 "
-        "fitted=yes shifts=nn-lo-singlet regulator=separable source=fit "
+        "term label=shift-singlet kind=FittedShift strength=-0.5 "
+        "fitted=yes shifts=nn-singlet-h0 regulator=separable source=fit "
         "table=separable_unit.txt\n" +
-        "term label=4nf kind=Model4NF order=1 strength=2.0 kappa_fm2=1.5 "
+        "term label=4nf kind=Model4NF strength=2.0 kappa_fm2=1.5 "
         "placement=H0 regulator=none source=model\n";
     const fs::path ppiInventory = dir / "ppi.inv";
     writeFile(ppiInventory, ppiInv);
@@ -853,18 +851,17 @@ int main() {
       }
       const std::string rline = readFirstLine(rec);
       CHECK(rline.find(" prescription=ppi-inspired ") != std::string::npos);
-      CHECK(rline.find(" iterated=3nf(LO),4nf(NLO),nn-lo-singlet(LO),"
-                       "nn-lo-triplet(LO) ") != std::string::npos);
-      CHECK(rline.find(" w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
-                       "ope-tensor(LO),shift-singlet(NLO) ") !=
-            std::string::npos);
+      CHECK(rline.find(" iterated=3nf,4nf,nn-singlet-h0,"
+                       "nn-triplet-h0 ") != std::string::npos);
+      CHECK(rline.find(" w1=c2s,c2sd,c2t,ope-central,"
+                       "ope-tensor,shift-singlet ") != std::string::npos);
       CHECK(rline.find(" w2=none ") != std::string::npos);
       CHECK(rline.find(" 4nf=H0 ") != std::string::npos);
       CHECK(rline.find(" iteration=W1-only ") != std::string::npos);
-      CHECK(rline.find(" ordering=prescription=ppi-inspired;iterated=3nf(LO),"
-                       "4nf(NLO),nn-lo-singlet(LO),nn-lo-triplet(LO);"
-                       "w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),"
-                       "ope-tensor(LO),shift-singlet(NLO);w2=none;4nf=H0;"
+      CHECK(rline.find(" ordering=prescription=ppi-inspired;iterated=3nf,"
+                       "4nf,nn-singlet-h0,nn-triplet-h0;"
+                       "w1=c2s,c2sd,c2t,ope-central,"
+                       "ope-tensor,shift-singlet;w2=none;4nf=H0;"
                        "iteration=W1-only ") != std::string::npos);
       CHECK(rline.find(" status=ok") != std::string::npos);
     }
@@ -893,7 +890,7 @@ int main() {
                        " --basis \"" + ppiFixture.string() + "\" --sector " +
                        "0,1,1,1,1 --inventory \"" + ppiInventory.string() +
                        "\" --nn-table \"" + std::string(GAUSSCODE_SOURCE_DIR) +
-                       "/cpp/tests/fixtures/nn/mmwly_600_lo.txt\" " + quiet)
+                       "/cpp/tests/fixtures/nn/mmwly_600_h0.txt\" " + quiet)
                           .c_str()) != 0);
       CHECK(readFirstLine(rec) == "status=error");
       // Missing sector on a fixture without a sector line: write a v3
@@ -920,7 +917,7 @@ int main() {
       const fs::path badInv = dir / "bad.inv";
       writeFile(badInv, "gausscode operator inventory v1\n"
                         "prescription = su4-study\n"
-                        "term label=x kind=NoSuchKind order=0 strength=1\n");
+                        "term label=x kind=NoSuchKind strength=1\n");
       CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
                          "\" triton --basis \"" + su4Fixture.string() +
                          "\" --sector 0,1,1,1,1 --inventory \"" +
@@ -929,7 +926,7 @@ int main() {
       const fs::path dupInv = dir / "dup.inv";
       writeFile(dupInv, "gausscode operator inventory v1\n"
                         "prescription = su4-study\n"
-                        "term label=x kind=NNCommon order=0 strength=1 "
+                        "term label=x kind=NNCommon strength=1 "
                         "strength=2 range_fm=1.0 regulator=none source=none\n");
       CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
                          "\" triton --basis \"" + su4Fixture.string() +
@@ -948,15 +945,15 @@ int main() {
           std::string("gausscode operator inventory v1\n") +
           "prescription = table-driven\n"
           "pieces = incremental\n"
-          "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+          "term label=nn-h0 kind=NNTablePotential placement=H0 strength=1 "
           "regulator=gaussian source=fdv2 table=" +
-          (nnDir / "pionlessG_600_lo.txt").string() +
-          "\nterm label=nn-nlo kind=NNTablePotential order=1 strength=1 "
+          (nnDir / "pionlessG_600_h0.txt").string() +
+          "\nterm label=nn-w1 kind=NNTablePotential placement=W1 strength=1 "
           "regulator=gaussian source=fdv2 table=" +
-          (nnDir / "pionlessG_600_nlo.txt").string() +
-          "\nterm label=nn-n2lo kind=NNTablePotential order=2 strength=1 "
+          (nnDir / "pionlessG_600_w1.txt").string() +
+          "\nterm label=nn-w2 kind=NNTablePotential placement=W2 strength=1 "
           "regulator=gaussian source=fdv2 table=" +
-          (nnDir / "pionlessG_600_n2lo.txt").string() + "\n";
+          (nnDir / "pionlessG_600_w2.txt").string() + "\n";
       const fs::path tInv = dir / "table.inv";
       writeFile(tInv, tableInv);
       const fs::path csv = dir / "table.csv";
@@ -993,17 +990,17 @@ int main() {
         CHECK(r[38] == "1S0,3S1,SD,DS,D3D1");
         CHECK(r[39] == "none");
         CHECK(r[40] == "1");
-        CHECK(std::stoi(r[21]) == 2); // N2LO SD/DS deferred tensor blocks
+        CHECK(std::stoi(r[21]) == 2); // W2 SD/DS deferred tensor blocks
       }
       const std::string rline = readFirstLine(rec);
       CHECK(rline.find(" prescription=table-driven ") != std::string::npos);
       CHECK(rline.find(" pieces=incremental ") != std::string::npos);
       CHECK(rline.find(" tensor_mode=perturbative ") != std::string::npos);
       CHECK(rline.find(" d_wave_probability=0.0 ") != std::string::npos);
-      CHECK(rline.find(" nn_tables=lo:") != std::string::npos);
-      CHECK(rline.find(",nlo:") != std::string::npos);
-      CHECK(rline.find(",n2lo:") != std::string::npos);
-      CHECK(rline.find(" nn_parameters=lo:") != std::string::npos);
+      CHECK(rline.find(" nn_tables=h0:") != std::string::npos);
+      CHECK(rline.find(",w1:") != std::string::npos);
+      CHECK(rline.find(",w2:") != std::string::npos);
+      CHECK(rline.find(" nn_parameters=h0:") != std::string::npos);
       CHECK(rline.find(" consumed_blocks=1S0,3S1,SD,DS,D3D1 ") !=
             std::string::npos);
       CHECK(rline.find(" ignored_blocks=none ") != std::string::npos);
@@ -1014,22 +1011,19 @@ int main() {
         text << in.rdbuf();
         const std::string report = text.str();
         CHECK(report.find("gausscode perturbative report") == 0);
-        CHECK(report.find("table lo label=nn-lo order=0") != std::string::npos);
-        CHECK(report.find("table nlo label=nn-nlo order=1") !=
-              std::string::npos);
-        CHECK(report.find("table n2lo label=nn-n2lo order=2") !=
-              std::string::npos);
+        CHECK(report.find("table H0 label=nn-h0") != std::string::npos);
+        CHECK(report.find("table W1 label=nn-w1") != std::string::npos);
+        CHECK(report.find("table W2 label=nn-w2") != std::string::npos);
         CHECK(report.find("block 3S1 consumed max_abs=") != std::string::npos);
         CHECK(report.find("consumed_blocks=1S0,3S1,SD,DS,D3D1 "
                           "ignored_blocks=none") != std::string::npos);
         CHECK(report.find("tensor_mode=perturbative d_wave_probability=0.0 "
                           "reference_blocks=1") != std::string::npos);
-        CHECK(report.find("e_lo_mev=") != std::string::npos);
-        CHECK(report.find("e_nlo_mev=") != std::string::npos);
-        CHECK(report.find("e_n2lo_mev=") != std::string::npos);
-        CHECK(report.find("e1_split: nn-nlo:1S0=") != std::string::npos);
-        CHECK(report.find("w2_direct_split: nn-n2lo:1S0=") !=
-              std::string::npos);
+        CHECK(report.find("e_h0_mev=") != std::string::npos);
+        CHECK(report.find("e_w1_mev=") != std::string::npos);
+        CHECK(report.find("e_w2_mev=") != std::string::npos);
+        CHECK(report.find("e1_split: nn-w1:1S0=") != std::string::npos);
+        CHECK(report.find("w2_direct_split: nn-w2:1S0=") != std::string::npos);
         CHECK(report.find("e2_iter_split") != std::string::npos);
         CHECK(report.find("diagnostics: reference_residual=") !=
               std::string::npos);
@@ -1074,7 +1068,6 @@ int main() {
         const RadialGrid g = glTailGrid(8, 4, reg.lambdaFm());
         NNTable covT =
             eftContactTable(g, EftContactCoefficients{1.0, 0.0, 0.0, 0.0}, reg);
-        covT.order = 0;
         covT.preset = "cov_test";
         covT.regulator = "gaussian";
         covT.gaussianPower = 2;
@@ -1088,7 +1081,7 @@ int main() {
         writeFile(covInv,
                   std::string("gausscode operator inventory v1\n") +
                       "prescription = table-driven\n"
-                      "term label=cov-lo kind=NNTablePotential order=0 "
+                      "term label=cov-h0 kind=NNTablePotential placement=H0 "
                       "strength=1 regulator=gaussian source=test table=" +
                       covTable.string() + "\n");
         const fs::path recCov = dir / "cov.record";
@@ -1124,23 +1117,25 @@ int main() {
           return std::nan("");
         return std::stod(line.substr(pos + needle.size()));
       };
-      auto invFile = [&](const fs::path &path, const std::string &lo,
-                         const std::string &nlo, const std::string &n2lo) {
+      auto invFile = [&](const fs::path &path, const std::string &h0,
+                         const std::string &w1, const std::string &w2) {
         std::ostringstream out;
         out << "gausscode operator inventory v1\n"
             << "prescription = table-driven\n"
             << "pieces = incremental\n"
-            << "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+            << "term label=nn-h0 kind=NNTablePotential placement=H0 strength=1 "
                "regulator=gaussian source=fdv2 table="
-            << lo << "\n";
-        if (!nlo.empty())
-          out << "term label=nn-nlo kind=NNTablePotential order=1 strength=1 "
+            << h0 << "\n";
+        if (!w1.empty())
+          out << "term label=nn-w1 kind=NNTablePotential placement=W1 "
+                 "strength=1 "
                  "regulator=gaussian source=fdv2 table="
-              << nlo << "\n";
-        if (!n2lo.empty())
-          out << "term label=nn-n2lo kind=NNTablePotential order=2 strength=1 "
+              << w1 << "\n";
+        if (!w2.empty())
+          out << "term label=nn-w2 kind=NNTablePotential placement=W2 "
+                 "strength=1 "
                  "regulator=gaussian source=fdv2 table="
-              << n2lo << "\n";
+              << w2 << "\n";
         writeFile(path, out.str());
       };
       // --- Triton mmwly_600: v5 import -> Stage B reference SVM -> PT+SVM.
@@ -1166,9 +1161,9 @@ int main() {
         CHECK(tv5.hasL2Basis && tv5.l2Basis.shapes == 2 &&
               tv5.basisHash == fixtureBasisHash(tv5.basis, &tv5.l2Basis));
         const fs::path invM = dir / "r62_mmwly.inv";
-        invFile(invM, (nnDir / "mmwly_600_lo.txt").string(),
-                (nnDir / "mmwly_600_nlo.txt").string(),
-                (nnDir / "mmwly_600_n2lo.txt").string());
+        invFile(invM, (nnDir / "mmwly_600_h0.txt").string(),
+                (nnDir / "mmwly_600_w1.txt").string(),
+                (nnDir / "mmwly_600_w2.txt").string());
         // A v5 fixture without --iterate-tensor stays in Stage A, using the
         // v5 L=2 basis for response channels and preserving it in SVM output.
         {
@@ -1262,7 +1257,7 @@ int main() {
         CHECK(tsvm.hasL2Basis && tsvm.basis.shapes == 3 &&
               tsvm.l2Basis.shapes == 3);
         const std::string sline = readFirstLine(svmRec);
-        CHECK(sline.find(" h0=table lo_table_sha256=") != std::string::npos);
+        CHECK(sline.find(" h0=table h0_table_sha256=") != std::string::npos);
         CHECK(sline.find(" l2_shapes=3 ") != std::string::npos);
         CHECK(sline.find(" l2_rank=") != std::string::npos);
         CHECK(sline.find(" tensor_mode=iterated ") != std::string::npos);
@@ -1310,11 +1305,11 @@ int main() {
           CHECK(rep.find("diagnostics: reference_residual=") !=
                 std::string::npos);
         }
-        // Grid sensitivity on the larger 48-node pionlessG_600 LO mesh.
+        // Grid sensitivity on the larger 48-node pionlessG_600 H0 mesh.
         const fs::path inv24 = dir / "r62_pg24.inv";
         const fs::path inv48 = dir / "r62_pg48.inv";
-        invFile(inv24, (nnDir / "pionlessG_600_lo.txt").string(), "", "");
-        invFile(inv48, (nnDir / "pionlessG_600_lo48.txt").string(), "", "");
+        invFile(inv24, (nnDir / "pionlessG_600_h0.txt").string(), "", "");
+        invFile(inv48, (nnDir / "pionlessG_600_h0_48.txt").string(), "", "");
         const fs::path gCsv24 = dir / "r62_grid24.csv";
         const fs::path gCsv48 = dir / "r62_grid48.csv";
         CHECK(runCli("triton --basis \"" + tV5.string() + "\" --inventory \"" +
@@ -1364,9 +1359,9 @@ int main() {
                            l2d.string() + "\" > /dev/null 2>&1")
                               .c_str()) == 0);
         const fs::path invP = dir / "r62_pionless.inv";
-        invFile(invP, (nnDir / "pionlessG_600_lo.txt").string(),
-                (nnDir / "pionlessG_600_nlo.txt").string(),
-                (nnDir / "pionlessG_600_n2lo.txt").string());
+        invFile(invP, (nnDir / "pionlessG_600_h0.txt").string(),
+                (nnDir / "pionlessG_600_w1.txt").string(),
+                (nnDir / "pionlessG_600_w2.txt").string());
         const fs::path svmOut = dir / "r62_a_svm.txt";
         const fs::path svmRec = dir / "r62_a_svm.rec";
         CHECK(std::system(
@@ -1630,10 +1625,9 @@ int main() {
                   1e-9 * std::max(1.0, std::fabs(std::stod(rowsL2V4[1][6]))));
     }
 
-    // R70: L=1 reference coverage reports P-wave/other LO blocks as ignored.
+    // R70: L=1 reference coverage reports P-wave/other H0 blocks as ignored.
     const RadialGrid covGrid = glTailGrid(8, 4, 8.0);
     NNTable l1Table = separableTable(covGrid, -8.0, 1.5);
-    l1Table.order = 0;
     l1Table.preset = "l1_cov_test";
     l1Table.regulator = "gaussian";
     l1Table.gaussianPower = 2;
@@ -1646,7 +1640,7 @@ int main() {
     const fs::path l1Inv = l1dir / "l1_table.inv";
     writeFile(l1Inv, std::string("gausscode operator inventory v1\n") +
                          "prescription = table-driven\n"
-                         "term label=l1-lo kind=NNTablePotential order=0 "
+                         "term label=l1-h0 kind=NNTablePotential placement=H0 "
                          "strength=1 regulator=gaussian source=test table=" +
                          l1TablePath.string() + "\n");
     const fs::path l1TabOut = l1dir / "l1_tab_out.txt";

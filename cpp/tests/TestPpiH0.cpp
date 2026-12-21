@@ -319,12 +319,11 @@ double relMaxDiff(const std::vector<double> &a, const std::vector<double> &b) {
 }
 
 InventoryTerm term(const std::string &label, InventoryKind kind,
-                   const std::string &channel, int order, double strength) {
+                   const std::string &channel, double strength) {
   InventoryTerm t;
   t.label = label;
   t.kind = kind;
   t.channel = channel;
-  t.order = order;
   t.strength = strength;
   t.regulator = "none";
   t.source = "none";
@@ -445,7 +444,7 @@ int main() {
     fsep.strengthMev = g;
     fsep.spinMev = 0.0;
     Interaction fbase = base;
-    ForceTerm t3{3, 2.0, -5.0, 1};
+    ForceTerm t3{3, 2.0, -5.0};
     fbase.terms.push_back(t3);
     Interaction f3 = fsep;
     f3.terms.push_back(t3);
@@ -522,7 +521,7 @@ int main() {
         // A=4 body rank 4 covers all particles (s = 0): the traceless L=2
         // diagonal vanishes while the L=0 4NF is nonzero.
         Interaction f4 = base;
-        f4.terms.push_back({4, 1.5, 2.0, 2});
+        f4.terms.push_back({4, 1.5, 2.0});
         const std::vector<double> M4L2 =
             potentialPart(4, b, f4, nullptr, 2, 0, 2, pc);
         double max4L2 = 0.0;
@@ -554,31 +553,31 @@ int main() {
       OperatorInventory inv;
       inv.prescription = OrderingPrescription::PPIInspired;
       InventoryTerm s =
-          term("nn-lo-singlet", InventoryKind::NNSinglet, "", 0, -17.0);
+          term("nn-singlet-h0", InventoryKind::NNSinglet, "", -17.0);
       s.fitted = true;
       s.rangeFm = R;
       s.regulator = "separable";
       s.source = "separable-table";
       inv.terms.push_back(s);
       InventoryTerm t =
-          term("nn-lo-triplet", InventoryKind::NNTriplet, "", 0, -9.0);
+          term("nn-triplet-h0", InventoryKind::NNTriplet, "", -9.0);
       t.fitted = true;
       t.rangeFm = R;
       t.regulator = "separable";
       t.source = "separable-table";
       inv.terms.push_back(t);
-      InventoryTerm t3 = term("3nf", InventoryKind::Scalar3NF, "", 0, -5.0);
+      InventoryTerm t3 = term("3nf", InventoryKind::Scalar3NF, "", -5.0);
       t3.fitted = true;
       t3.kappaFm2 = 2.0;
       inv.terms.push_back(t3);
       InventoryTerm opeC =
-          term("ope-central", InventoryKind::OPE, "central", 0, 1.0);
+          term("ope-central", InventoryKind::OPE, "central", 1.0);
       opeC.regulator = gaussReg;
       opeC.source = "analytic-ope";
       opeC.table = std::make_shared<NNTable>(opeCentral);
       inv.terms.push_back(opeC);
       InventoryTerm opeT =
-          term("ope-tensor", InventoryKind::OPE, "tensor", 0, 1.0);
+          term("ope-tensor", InventoryKind::OPE, "tensor", 1.0);
       opeT.regulator = gaussReg;
       opeT.source = "analytic-ope";
       opeT.table = std::make_shared<NNTable>(opeTensor);
@@ -594,7 +593,7 @@ int main() {
                                       {"c2sd", "SD", 0.25, &unitSD}};
       for (const ContactDef &c : contacts) {
         InventoryTerm ct = term(c.label, InventoryKind::DerivativeContact,
-                                c.channel, 1, c.strength);
+                                c.channel, c.strength);
         ct.fitted = true;
         ct.regulator = gaussReg;
         ct.source = "analytic-contacts";
@@ -602,14 +601,14 @@ int main() {
         inv.terms.push_back(ct);
       }
       InventoryTerm shift =
-          term("shift-singlet", InventoryKind::FittedShift, "", 1, -0.5);
+          term("shift-singlet", InventoryKind::FittedShift, "", -0.5);
       shift.fitted = true;
-      shift.shifts = "nn-lo-singlet";
+      shift.shifts = "nn-singlet-h0";
       shift.regulator = "separable";
       shift.source = "fit";
       shift.table = std::make_shared<NNTable>(separableTable(grid, 1.0, R));
       inv.terms.push_back(shift);
-      InventoryTerm t4 = term("4nf", InventoryKind::Model4NF, "", 1, 2.0);
+      InventoryTerm t4 = term("4nf", InventoryKind::Model4NF, "", 2.0);
       t4.kappaFm2 = 1.5;
       inv.terms.push_back(t4);
       return inv;
@@ -620,8 +619,8 @@ int main() {
     validateInventory(inv);
     const std::string record = orderingRecord(inv);
     CHECK(record.find("prescription=ppi-inspired;") == 0);
-    CHECK(record.find("iterated=3nf(LO),4nf(NLO),nn-lo-singlet(LO),"
-                      "nn-lo-triplet(LO)") != std::string::npos);
+    CHECK(record.find("iterated=3nf,4nf,nn-singlet-h0,"
+                      "nn-triplet-h0") != std::string::npos);
     CHECK(record.find("4nf=H0") != std::string::npos);
     CHECK(record.find("iteration=W1-only") != std::string::npos);
 
@@ -630,8 +629,8 @@ int main() {
     spec.basis0 = tri0;
     spec.basis2 = tri2;
     spec.force = base;
-    spec.force.terms.push_back({3, 2.0, -5.0, 1});
-    spec.force.terms.push_back({4, 1.5, 2.0, 2});
+    spec.force.terms.push_back({3, 2.0, -5.0});
+    spec.force.terms.push_back({4, 1.5, 2.0});
     spec.twoS = 1;
     spec.twoT = 1;
     spec.overlapTolerance = tol;
@@ -677,8 +676,8 @@ int main() {
     specA.basis0 = alp0;
     specA.basis2 = alp2;
     specA.force = base;
-    specA.force.terms.push_back({3, 2.0, -5.0, 1});
-    specA.force.terms.push_back({4, 1.5, 2.0, 2});
+    specA.force.terms.push_back({3, 2.0, -5.0});
+    specA.force.terms.push_back({4, 1.5, 2.0});
     specA.twoS = 0;
     specA.twoT = 0;
     specA.overlapTolerance = tol;
@@ -738,7 +737,7 @@ int main() {
       validateInventory(w1);
       PerturbativeSectorSpec s1 = spec;
       s1.force.terms.clear();
-      s1.force.terms.push_back({3, 2.0, -5.0, 1});
+      s1.force.terms.push_back({3, 2.0, -5.0});
       const PerturbativeSectorSpec f1 = sectorSpecFromInventory(w1, s1);
       CHECK(f1.w1.back().name == "4nf" &&
             f1.w1.back().manyBodyTerms.size() == 1);
@@ -748,7 +747,7 @@ int main() {
       // Alpha row with the 4NF in W1.
       PerturbativeSectorSpec sA1 = specA;
       sA1.force.terms.clear();
-      sA1.force.terms.push_back({3, 2.0, -5.0, 1});
+      sA1.force.terms.push_back({3, 2.0, -5.0});
       const PerturbativeLevel lA1 =
           perturbSector(sectorSpecFromInventory(w1, sA1));
       CHECK(lA1.sourceNames.size() == 7);
@@ -766,8 +765,8 @@ int main() {
         makeInteraction("spin-local", R, 0.0, 0.0, true, true, true);
     const double k3 = 2.0, g3 = -5.0;
     const double k4 = 1.2, g4 = 2.0;
-    const ForceTerm t3{3, k3, g3, 1};
-    const ForceTerm t4{4, k4, g4, 1};
+    const ForceTerm t3{3, k3, g3};
+    const ForceTerm t4{4, k4, g4};
     const std::vector<double> m3 =
         explicitSectorManyBodyOperator(3, tri0, {t3}, R, 1, 1, 0);
     const std::vector<double> ref3 =
@@ -779,7 +778,7 @@ int main() {
     CHECK(relMaxDiff(m3, ref3) < 1e-11);
     CHECK(relMaxDiff(m4, ref4) < 1e-11);
     const std::vector<double> m4x2 = explicitSectorManyBodyOperator(
-        4, alp0, {ForceTerm{4, k4, 2.0 * g4, 1}}, R, 0, 0, 0);
+        4, alp0, {ForceTerm{4, k4, 2.0 * g4}}, R, 0, 0, 0);
     double linDiff = 0.0, linScale = 0.0;
     for (size_t z = 0; z < m4.size(); ++z) {
       linDiff = std::max(linDiff, std::fabs(m4x2[z] - 2.0 * m4[z]));
@@ -868,8 +867,8 @@ int main() {
     // +-lambda finite differences.
     auto denseTaylorCheck = [&](const Basis &b0, const Basis &b2,
                                 const char *label) {
-      const ForceTerm w1Term{4, k4, g4, 1};
-      const ForceTerm w2Term{4, k4, -1.5, 1};
+      const ForceTerm w1Term{4, k4, g4};
+      const ForceTerm w2Term{4, k4, -1.5};
       SectorOperatorGroup g1;
       g1.name = "4nf-w1";
       g1.operatorId = "test|4nf-w1";
@@ -966,18 +965,18 @@ int main() {
       OperatorInventory inv3;
       inv3.prescription = OrderingPrescription::SU4Study;
       InventoryTerm nnc =
-          term("nn-common", InventoryKind::NNCommon, "", 0, -33.801424);
+          term("nn-common", InventoryKind::NNCommon, "", -33.801424);
       nnc.fitted = true;
       nnc.rangeFm = R;
       nnc.regulator = "none";
       nnc.source = "default-local";
       inv3.terms.push_back(nnc);
-      InventoryTerm base3 = term("3nf", InventoryKind::Scalar3NF, "", 0, g3);
+      InventoryTerm base3 = term("3nf", InventoryKind::Scalar3NF, "", g3);
       base3.fitted = true;
       base3.kappaFm2 = k3;
       inv3.terms.push_back(base3);
       InventoryTerm shift =
-          term("shift-3nf", InventoryKind::FittedShift, "", 1, 0.4);
+          term("shift-3nf", InventoryKind::FittedShift, "", 0.4);
       shift.fitted = true;
       shift.shifts = "3nf";
       inv3.terms.push_back(shift); // kappaFm2 = 0 inherits base value
@@ -1005,7 +1004,7 @@ int main() {
             lvShift.sourceNames[0] == "shift-3nf");
       const PerturbativeSystem sys3 = buildPerturbativeSystem(filled);
       const std::vector<double> unit3 = explicitSectorManyBodyOperator(
-          3, tri0, {ForceTerm{3, k3, 1.0, 1}}, R, 1, 1, 0);
+          3, tri0, {ForceTerm{3, k3, 1.0}}, R, 1, 1, 0);
       const double expectP = retainedExpectation(sys3, unit3).first;
       CHECK_CLOSE(lvShift.e1, 0.4 * expectP,
                   1e-8 * std::max(1.0, std::fabs(lvShift.e1)));

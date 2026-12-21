@@ -9,16 +9,16 @@
 
 namespace gausscode {
 
-// P6d-1: designated LO/NLO/N2LO two-body potential tables
+// P6d-1: designated H0/W1/W2 two-body potential tables
 // (`prescription = table-driven` in the operator inventory). Each table is
-// a gausscode-nn-table v1 file read by readNNTable; its `order` header must
-// equal its designation (0 = LO, 1 = NLO, 2 = N2LO) and all designated
-// tables must share one grid, channel list, regulator and physical
-// constants. Tables come from any producer that writes the schema (fdv2
-// ExportNN or external code).
+// a gausscode-nn-table v1 file read by readNNTable; placement is carried by
+// the inventory term, not by the table file. All designated tables must
+// share one grid, channel list, regulator and physical constants. Tables
+// come from any producer that writes the schema (fdv2 ExportNN or external
+// code).
 enum class TablePieces {
-  Incremental, // order-n table is the order-n correction (fdv2 native)
-  Cumulative,  // order-n table is the potential through order n
+  Incremental, // each designated table is the perturbation piece at its slot
+  Cumulative,  // each designated table is the potential through its slot
 };
 std::string tablePiecesName(TablePieces pieces);
 
@@ -30,7 +30,7 @@ std::string tablePiecesName(TablePieces pieces);
 // channels). Other unconsumed blocks are ignored and reported with their
 // max |entry| so truncation is visible in the outputs.
 // `orbitalL = 1` describes the separate L=1 reference H0 consumer, which
-// currently consumes only the LO named S-wave blocks 1S0 and 3S1; P-wave
+// currently consumes only the named S-wave blocks 1S0 and 3S1; P-wave
 // and other pair-orbital-excited table blocks are reported as ignored
 // (no total-J/component-aware L=1 H0 consumer yet).
 struct TableBlockInfo {
@@ -53,19 +53,17 @@ TableCoverage tableCoverage(const NNTable &table, int orbitalL = 0);
 // manifest fallback when NNTable::sha256 is empty.
 std::string tableContentDigest(const NNTable &table);
 
-// Component-wise difference a - b (higher order minus lower order) on a
-// shared grid for cumulative sets: named blocks (1S0, 3S1, SD, DS, D3D1,
-// 3P0), scalar:<l> and `pw:` blocks must match one-to-one (a block present
-// in only one table throws). The result keeps a's header fields, marks the
-// producer as a difference, and clears the text hashes (rewritten on
-// writeNNTable).
+// Component-wise difference a - b on a shared grid for cumulative sets:
+// named blocks (1S0, 3S1, SD, DS, D3D1, 3P0), scalar:<l> and `pw:` blocks
+// must match one-to-one (a block present in only one table throws). The
+// result keeps a's header fields, marks the producer as a difference, and
+// clears the text hashes (rewritten on writeNNTable).
 NNTable tableDifference(const NNTable &a, const NNTable &b);
 
-// One designated table set. table[0] = LO (required), table[1] = NLO,
-// table[2] = N2LO (optional). w1/w2 are the incremental perturbation
-// pieces handed to the driver: they alias table[1]/table[2] for
-// Incremental sets and hold table[1]-table[0] / table[2]-table[1] for
-// Cumulative sets (nullptr when the order is absent).
+// One designated table set. slot 0 = H0 (required), slot 1 = W1, slot 2 =
+// W2. w1/w2 are the perturbation pieces handed to the driver: they alias
+// table[1]/table[2] for Incremental sets and hold table[1]-table[0] /
+// table[2]-table[1] for Cumulative sets (nullptr when the slot is absent).
 struct TablePotentialSet {
   TablePieces pieces{TablePieces::Incremental};
   std::shared_ptr<const NNTable> table[3];
@@ -73,25 +71,25 @@ struct TablePotentialSet {
   std::shared_ptr<const NNTable> w1, w2;
 };
 
-// Build a designated set from LO/NLO/N2LO tables and validate it with
-// validateTablePotentialSet: order headers, shared metadata across the
-// designated tables, LO S-wave content, named/scalar/pw block sizes and
-// block presence at lower orders, the cumulative NLO requirement, and
-// w1/w2 presence/content matching the piece convention. Throws
-// std::invalid_argument naming the offending table/field.
+// Build a designated set from H0/W1/W2 tables and validate it with
+// validateTablePotentialSet: shared metadata across the designated tables,
+// H0 S-wave content, named/scalar/pw block sizes and block presence at
+// earlier slots, the cumulative W1 requirement, and w1/w2 presence/content
+// matching the piece convention. Throws std::invalid_argument naming the
+// offending table/field.
 TablePotentialSet makeTablePotentialSet(TablePieces pieces,
-                                        std::shared_ptr<const NNTable> lo,
-                                        std::shared_ptr<const NNTable> nlo,
-                                        std::shared_ptr<const NNTable> n2lo);
+                                        std::shared_ptr<const NNTable> h0,
+                                        std::shared_ptr<const NNTable> w1,
+                                        std::shared_ptr<const NNTable> w2);
 
 // Validate an already-assembled designated table set without rebuilding it:
-// LO present (order 0), present NLO/N2LO order headers (1/2), identical
-// grid/channels/preset/regulator/gaussian_power/nz/lambda_reg/physconst
-// across the set, non-empty LO S-wave content, named/scalar/pw block sizes,
-// every block present at a higher order also present at every lower present
-// order, cumulative NLO requirement, and w1/w2 presence/content matching the
-// incremental pieces (incremental aliases, cumulative differences). Throws
-// std::invalid_argument naming the offending table/field.
+// H0 present, identical grid/channels/preset/regulator/gaussian_power/nz/
+// lambda_reg/physconst across the set, non-empty H0 S-wave content,
+// named/scalar/pw block sizes, every block present at a later slot also
+// present at every earlier present slot, cumulative W1 requirement, and
+// w1/w2 presence/content matching the incremental pieces (incremental
+// aliases, cumulative differences). Throws std::invalid_argument naming the
+// offending table/field.
 void validateTablePotentialSet(const TablePotentialSet &set);
 
 } // namespace gausscode

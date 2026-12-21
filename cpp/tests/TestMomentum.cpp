@@ -460,7 +460,6 @@ int main() {
     const RadialGrid g = glTailGrid(12, 6, 8.0);
     NNTable table = localGaussianTable(g, -3.0, 2.0, 3);
     table.preset = "manufactured_local";
-    table.order = 1;
     table.producer = "unit-test";
     table.regulator = "none";
     const std::filesystem::path path =
@@ -469,7 +468,6 @@ int main() {
     const NNTable back = readNNTable(path.string());
     CHECK(back.size() == table.size());
     CHECK(back.preset == "manufactured_local");
-    CHECK(back.order == 1);
     CHECK(back.sha256.size() == 64);
     CHECK(back.manifestSha256.size() == 64);
     CHECK(!back.codeVersion.empty() && !back.codeCommit.empty());

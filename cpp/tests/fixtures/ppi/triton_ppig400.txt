@@ -7,7 +7,7 @@ sector 0 1 1 1 1
 force spin-local 0.986634902 0.0 0.0
 kernel_force spin-local 0.986634902 0.0 0.0
 separable_pair -40.489485161846 0.986634902 -56.114488568916 0.986634902
-term 3 4.1091031403058107 36.506591799 1
+term 3 4.1091031403058107 36.506591799
 physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 fpi=92.4 massP=938.27208943 r_proton=0.84075 r2_neutron=-0.1155
 overlap_tolerance 1e-08
 diagonal_floor 0.0

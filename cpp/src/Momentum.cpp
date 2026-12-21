@@ -845,7 +845,6 @@ void writeNNTable(const std::string &path, const NNTable &table) {
   std::vector<std::string> header;
   header.push_back("schema gausscode-nn-table v1");
   header.push_back("preset " + preset);
-  header.push_back("order " + std::to_string(table.order));
   header.push_back("code_version " + version);
   header.push_back("code_commit " + commit);
   header.push_back("producer " + producer);
@@ -923,7 +922,7 @@ NNTable readNNTable(const std::string &path) {
   NNTable table;
   std::string sha, manifestSha;
   bool haveP = false, haveW = false, haveSchema = false;
-  bool havePreset = false, haveOrder = false, haveCodeVersion = false;
+  bool havePreset = false, haveCodeVersion = false;
   bool haveCodeCommit = false, haveProducer = false, haveRegulator = false;
   bool haveGaussianPower = false, haveNz = false, haveLambdaReg = false;
   bool haveJob = false, haveParametersSha = false, haveChannels = false;
@@ -945,10 +944,10 @@ NNTable readNNTable(const std::string &path) {
       table.preset = t[1] == "-" ? "" : t[1];
       havePreset = true;
     } else if (t[0] == "order") {
+      // Legacy header key from earlier exported tables; parse and ignore
+      // it (placement is recorded by the operator inventory, not the table).
       if (t.size() != 2)
-        throw std::runtime_error("NN table: bad order line: " + path);
-      table.order = std::stoi(t[1]);
-      haveOrder = true;
+        throw std::runtime_error("NN table: bad legacy header line: " + path);
     } else if (t[0] == "code_version") {
       if (t.size() != 2)
         throw std::runtime_error("NN table: bad code_version line: " + path);
@@ -1075,8 +1074,6 @@ NNTable readNNTable(const std::string &path) {
   // Required provenance fields.
   if (!havePreset || table.preset.empty())
     throw std::runtime_error("NN table: missing preset: " + path);
-  if (!haveOrder || table.order < 0 || table.order > 2)
-    throw std::runtime_error("NN table: missing or invalid order: " + path);
   if (!haveCodeVersion || table.codeVersion.empty())
     throw std::runtime_error("NN table: missing code_version: " + path);
   if (!haveCodeCommit || table.codeCommit.empty())

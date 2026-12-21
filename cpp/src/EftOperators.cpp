@@ -378,7 +378,6 @@ NNTable eftContactTable(const RadialGrid &grid,
     }
   }
   table.preset = "analytic-contacts";
-  table.order = 1;
   table.producer = "gausscode-analytic";
   table.regulator = "gaussian" + std::to_string(regulator.power);
   table.lambdaRegMev = regulator.lambdaMev;
@@ -598,7 +597,6 @@ NNTable eftOpeTable(const RadialGrid &grid, const EftOpeConstants &constants,
     }
   }
   table.preset = "analytic-ope";
-  table.order = 0;
   table.producer = "gausscode-analytic";
   table.regulator = "gaussian" + std::to_string(regulator.power);
   table.lambdaRegMev = regulator.lambdaMev;

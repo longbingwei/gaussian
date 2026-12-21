@@ -44,10 +44,10 @@ struct Eval {
 };
 
 // ExportNN --eval returns the converted table values at (pp_MeV, p_MeV).
-Eval evalProducer(const fs::path &out, const std::string &preset, int order,
+Eval evalProducer(const fs::path &out, const std::string &preset, int piece,
                   double ppMev, double pMev, const std::string &overrides) {
   std::ostringstream args;
-  args << "--eval " << preset << " " << order << " " << ppMev << " " << pMev
+  args << "--eval " << preset << " " << piece << " " << ppMev << " " << pMev
        << " " << overrides << " > \"" << out.string() << "\"";
   Eval e;
   if (run(args.str()) != 0)
@@ -152,13 +152,12 @@ int main() {
   struct Spec {
     const char *file;
     const char *preset;
-    int order;
   };
   const Spec specs[] = {
-      {"mmwly_600_lo.txt", "mmwly_600", 0},
-      {"mmwly_600_nlo.txt", "mmwly_600", 1},
-      {"mmwly_600_n2lo.txt", "mmwly_600", 2},
-      {"mmwly_600_ope_lo.txt", "mmwly_600", 0},
+      {"mmwly_600_h0.txt", "mmwly_600"},
+      {"mmwly_600_w1.txt", "mmwly_600"},
+      {"mmwly_600_w2.txt", "mmwly_600"},
+      {"mmwly_600_ope_h0.txt", "mmwly_600"},
   };
   // 1. Committed tables: manifest, symmetry and Hermiticity.
   for (const Spec &sp : specs) {
@@ -170,7 +169,6 @@ int main() {
     const NNTable t = readNNTable(path.string());
     const int np = t.size();
     CHECK(t.preset == sp.preset);
-    CHECK(t.order == sp.order);
     CHECK(t.sha256.size() == 64);
     CHECK(t.manifestSha256.size() == 64);
     CHECK(t.parametersSha256.size() == 64);
@@ -216,7 +214,7 @@ int main() {
   //     blocks and block-level Hermiticity for all nine channels.
   {
     const NNTable t = readNNTable((dir / "ope_600_all.txt").string());
-    CHECK(t.preset == "ppi" && t.order == 1);
+    CHECK(t.preset == "ppi");
     CHECK(t.channels == "1S0 3S1-3D1 1P1 3P0 3P1 3P2-3F2 1D2 3D2 3D3-3G3");
     CHECK(t.gaussianPower == 4 && t.nz == 32 && t.lambdaRegMev == 600.0);
     CHECK(t.manifestSha256.size() == 64 && t.parametersSha256.size() == 64);
@@ -244,11 +242,11 @@ int main() {
     CHECK(scale > 1e-6);
     CHECK(asym <= 1e-12 * scale);
   }
-  // 2. Signed S-D reference (mmwly_600 N2LO): at unequal momenta the SD
+  // 2. Signed S-D reference (mmwly_600 W2): at unequal momenta the SD
   //    element is not symmetric in its arguments (V_SD(p',p) != V_SD(p,p')),
   //    its adjoint is the DS block, and it is nonzero.
   {
-    const NNTable t = readNNTable((dir / "mmwly_600_n2lo.txt").string());
+    const NNTable t = readNNTable((dir / "mmwly_600_w2.txt").string());
     const int np = t.size();
     double best = 0.0;
     int bi = 0, bj = 0;
@@ -299,13 +297,13 @@ int main() {
       CHECK(rel < 1e-2);
     }
   }
-  // 3. Regenerate the N2LO and OPE LO tables with ExportNN and compare the
+  // 3. Regenerate the W2 and OPE H0 tables with ExportNN and compare the
   //    blocks with the committed tables.
   {
     if (run("mmwly_600 2 600 16 8 \"" + tmp.string() + "\"") == 0) {
       const NNTable fresh = readNNTable(tmp.string());
       const NNTable committed =
-          readNNTable((dir / "mmwly_600_n2lo.txt").string());
+          readNNTable((dir / "mmwly_600_w2.txt").string());
       CHECK(relDiff(fresh.s1s0, committed.s1s0) < 1e-12);
       CHECK(relDiff(fresh.s3s1, committed.s3s1) < 1e-12);
       CHECK(relDiff(fresh.sd, committed.sd) < 1e-12);
@@ -317,7 +315,7 @@ int main() {
         std::printf("  producer differs: fresh %s, committed %s\n",
                     fresh.producer.c_str(), committed.producer.c_str());
       CHECK(fresh.producer == committed.producer);
-      std::printf("  regenerated mmwly_600 N2LO matches committed blocks\n");
+      std::printf("  regenerated mmwly_600 W2 matches committed blocks\n");
     } else {
       CHECK(false);
     }
@@ -325,15 +323,14 @@ int main() {
             "\" \"1s0_paras=0 0 0 0 0 0\" \"3s1_paras=0 0 0 0\"") == 0) {
       const NNTable fresh = readNNTable(tmp.string());
       const NNTable committed =
-          readNNTable((dir / "mmwly_600_ope_lo.txt").string());
+          readNNTable((dir / "mmwly_600_ope_h0.txt").string());
       CHECK(relDiff(fresh.s1s0, committed.s1s0) < 1e-12);
       CHECK(relDiff(fresh.s3s1, committed.s3s1) < 1e-12);
       CHECK(fresh.producer == committed.producer);
       CHECK(maxAbs(committed.s1s0) > 1e-6);
       CHECK(maxAbs(committed.s3s1) > 1e-6);
-      // Pure OPE at LO: no SD block (the LO OPE has no tensor S-D? it has
-      // tensor in 3S1-3D1!). SD is present for OPE.
-      std::printf("  regenerated OPE-only LO table matches committed blocks "
+      // Pure OPE H0: SD is present for OPE.
+      std::printf("  regenerated OPE-only H0 table matches committed blocks "
                   "(|1S0| %.3e, |3S1| %.3e, |SD| %.3e)\n",
                   maxAbs(committed.s1s0), maxAbs(committed.s3s1),
                   maxAbs(committed.sd));
@@ -369,7 +366,7 @@ int main() {
     } else {
       CHECK(false);
     }
-    // P4a-4: channel-complete OPE table (fdv2 ppi family order 1 with the
+    // P4a-4: channel-complete OPE table (fdv2 ppi family piece 1 with the
     // contacts zeroed, 9 channels). Regenerate the committed power-4 table
     // and compare a fresh power-2 table with the analytic projection.
     const std::string allChannels =
@@ -454,7 +451,7 @@ int main() {
   // 4. Withheld interpolation point: a point not on the mesh, compared with
   //    the producer evaluated directly there.
   {
-    const NNTable t = readNNTable((dir / "mmwly_600_n2lo.txt").string());
+    const NNTable t = readNNTable((dir / "mmwly_600_w2.txt").string());
     const double ppMev = 137.5, pMev = 249.7;
     const Eval e = evalProducer(tmp, "mmwly_600", 2, ppMev, pMev, "");
     CHECK(e.ok);
@@ -480,36 +477,36 @@ int main() {
   {
     const double ppMev = 137.5, pMev = 249.7;
     const double conv = std::pow(197.3269804, 3) / 939.0;
-    const Eval lo = evalProducer(tmp, "pionlessQ", 0, ppMev, pMev,
+    const Eval h0 = evalProducer(tmp, "pionlessQ", 0, ppMev, pMev,
                                  "\"1s0_paras=7 0 0\" \"3s1_paras=11 0 0\" "
                                  "\"regulator=none\" \"mN=939.0\"");
-    CHECK(lo.ok);
-    CHECK_CLOSE(lo.s1s0, conv * 7.0, 1e-12 * conv * 7.0);
-    CHECK_CLOSE(lo.s3s1, conv * 11.0, 1e-12 * conv * 11.0);
-    CHECK(lo.sd == 0.0 && lo.ds == 0.0 && lo.d3d1 == 0.0);
-    const Eval nlo = evalProducer(tmp, "pionlessQ", 1, ppMev, pMev,
-                                  "\"1s0_paras=7 2 3\" \"3s1_paras=11 5 4\" "
-                                  "\"regulator=none\" \"mN=939.0\"");
-    CHECK(nlo.ok);
+    CHECK(h0.ok);
+    CHECK_CLOSE(h0.s1s0, conv * 7.0, 1e-12 * conv * 7.0);
+    CHECK_CLOSE(h0.s3s1, conv * 11.0, 1e-12 * conv * 11.0);
+    CHECK(h0.sd == 0.0 && h0.ds == 0.0 && h0.d3d1 == 0.0);
+    const Eval w1 = evalProducer(tmp, "pionlessQ", 1, ppMev, pMev,
+                                 "\"1s0_paras=7 2 3\" \"3s1_paras=11 5 4\" "
+                                 "\"regulator=none\" \"mN=939.0\"");
+    CHECK(w1.ok);
     const double p2 = ppMev * ppMev + pMev * pMev;
-    CHECK_CLOSE(nlo.s1s0, conv * (2.0 + 3.0 * p2),
+    CHECK_CLOSE(w1.s1s0, conv * (2.0 + 3.0 * p2),
                 1e-12 * conv * (2.0 + 3.0 * p2));
-    CHECK_CLOSE(nlo.s3s1, conv * (5.0 + 4.0 * p2),
+    CHECK_CLOSE(w1.s3s1, conv * (5.0 + 4.0 * p2),
                 1e-12 * conv * (5.0 + 4.0 * p2));
-    CHECK(nlo.sd == 0.0 && nlo.ds == 0.0 && nlo.d3d1 == 0.0);
-    std::printf("  analytic contact conversion: LO 1S0 %.9g 3S1 %.9g; "
-                "NLO relative errors %.2e / %.2e\n",
-                lo.s1s0, lo.s3s1,
-                std::fabs(nlo.s1s0 - conv * (2.0 + 3.0 * p2)) /
+    CHECK(w1.sd == 0.0 && w1.ds == 0.0 && w1.d3d1 == 0.0);
+    std::printf("  analytic contact conversion: H0 1S0 %.9g 3S1 %.9g; "
+                "W1 relative errors %.2e / %.2e\n",
+                h0.s1s0, h0.s3s1,
+                std::fabs(w1.s1s0 - conv * (2.0 + 3.0 * p2)) /
                     (conv * (2.0 + 3.0 * p2)),
-                std::fabs(nlo.s3s1 - conv * (5.0 + 4.0 * p2)) /
+                std::fabs(w1.s3s1 - conv * (5.0 + 4.0 * p2)) /
                     (conv * (5.0 + 4.0 * p2)));
   }
   // 6. Importer rejections: grid mismatch, missing block, tampered hash.
   {
     const fs::path bad = fs::temp_directory_path() /
                          ("gausscode_test_nn_bad_" + unique + ".txt");
-    const std::string good = readAll(dir / "mmwly_600_lo.txt");
+    const std::string good = readAll(dir / "mmwly_600_h0.txt");
     // drop the last block section (3D1): truncates the body -> hash fails
     {
       std::ofstream out(bad, std::ios::binary);
@@ -529,7 +526,7 @@ int main() {
   {
     if (run("pionlessG_600 0 600 16 8 \"" + tmp.string() + "\"") == 0) {
       const NNTable t = readNNTable(tmp.string());
-      CHECK(t.preset == "pionlessG_600" && t.order == 0);
+      CHECK(t.preset == "pionlessG_600");
       CHECK(t.gaussianPower == 2 && t.nz == 32);
       CHECK_CLOSE(t.lambdaRegMev, 600.0, 0.0);
       CHECK(!t.regulator.empty() && !t.channels.empty());
@@ -546,7 +543,7 @@ int main() {
     } else {
       CHECK(false);
     }
-    const std::string base = readAll(dir / "mmwly_600_lo.txt");
+    const std::string base = readAll(dir / "mmwly_600_h0.txt");
     // Header tamper without manifest update is rejected.
     {
       std::string text = base;

@@ -120,13 +120,14 @@ bool hasNonzeroBlock(const std::vector<double> &block) {
 // P6d-2: one table block becomes one named source group. Pair blocks use
 // the 1S0 (l=0,s=0,t=1) and 3S1 (l=0,s=1,t=0) mappings; tensor blocks use
 // the SD (0<-2), DS (2<-0) and D3D1 (2<-2) transitions.
-void appendTableBlock(const NNTable &table, const std::string &label, int order,
-                      const char *blockName, const char *kind,
+void appendTableBlock(const NNTable &table, const std::string &label,
+                      const std::string &placement, const char *blockName,
+                      const char *kind,
                       std::vector<SectorOperatorGroup> &groups) {
   SectorOperatorGroup group;
   group.name = label + ":" + blockName;
   group.operatorId =
-      "table|" + label + "|" + blockName + "|order=" + std::to_string(order) +
+      "table|" + label + "|" + blockName + "|placement=" + placement +
       "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
       (table.parametersSha256.empty() ? "-" : table.parametersSha256);
   const std::string k(kind);
@@ -146,11 +147,11 @@ void appendTableBlock(const NNTable &table, const std::string &label, int order,
 }
 
 void appendTableStageCGroups(const NNTable &table, const std::string &label,
-                             int order,
+                             const std::string &placement,
                              std::vector<SectorOperatorGroup> &groups,
                              bool &anyTensor) {
   if (hasNonzeroBlock(table.p30)) {
-    appendTableBlock(table, label, order, "3P0", "3P0", groups);
+    appendTableBlock(table, label, placement, "3P0", "3P0", groups);
     anyTensor = true;
   }
   // Stage C (O40): generic partial-wave blocks (P/F/G, diagonal and
@@ -172,7 +173,7 @@ void appendTableStageCGroups(const NNTable &table, const std::string &label,
                              std::to_string(b.t);
     group.name = label + ":" + name;
     group.operatorId =
-        "table|" + label + "|" + name + "|order=" + std::to_string(order) +
+        "table|" + label + "|" + name + "|placement=" + placement +
         "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
         (table.parametersSha256.empty() ? "-" : table.parametersSha256);
     group.pairWaveTerms = {{&b.values, b.lp, b.l, b.s, b.j, b.t, 1.0, &table}};
@@ -195,7 +196,7 @@ void appendTableStageCGroups(const NNTable &table, const std::string &label,
     const std::string name = "scalar:" + std::to_string(L);
     group.name = label + ":" + name;
     group.operatorId =
-        "table|" + label + "|" + name + "|order=" + std::to_string(order) +
+        "table|" + label + "|" + name + "|placement=" + placement +
         "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
         (table.parametersSha256.empty() ? "-" : table.parametersSha256);
     group.pairWaveTerms = std::move(terms);
@@ -205,34 +206,35 @@ void appendTableStageCGroups(const NNTable &table, const std::string &label,
 }
 
 void appendTableGroups(const NNTable &table, const std::string &label,
-                       int order, bool withPair, bool withTensor,
+                       const std::string &placement, bool withPair,
+                       bool withTensor,
                        std::vector<SectorOperatorGroup> &groups,
                        bool &anyTensor) {
   if (withPair) {
     if (hasNonzeroBlock(table.s1s0))
-      appendTableBlock(table, label, order, "1S0", "1S0", groups);
+      appendTableBlock(table, label, placement, "1S0", "1S0", groups);
     if (hasNonzeroBlock(table.s3s1))
-      appendTableBlock(table, label, order, "3S1", "3S1", groups);
+      appendTableBlock(table, label, placement, "3S1", "3S1", groups);
   }
   if (withTensor) {
     if (hasNonzeroBlock(table.sd)) {
-      appendTableBlock(table, label, order, "SD", "SD", groups);
+      appendTableBlock(table, label, placement, "SD", "SD", groups);
       anyTensor = true;
     }
     if (hasNonzeroBlock(table.ds)) {
-      appendTableBlock(table, label, order, "DS", "DS", groups);
+      appendTableBlock(table, label, placement, "DS", "DS", groups);
       anyTensor = true;
     }
     if (hasNonzeroBlock(table.d3d1)) {
-      appendTableBlock(table, label, order, "D3D1", "D3D1", groups);
+      appendTableBlock(table, label, placement, "D3D1", "D3D1", groups);
       anyTensor = true;
     }
-    appendTableStageCGroups(table, label, order, groups, anyTensor);
+    appendTableStageCGroups(table, label, placement, groups, anyTensor);
   }
 }
 
 // P6d-2: table H0 validation shared by buildReferenceSpace and the
-// perturbative driver (LO table present, zero-strength basis force,
+// perturbative driver (H0 table present, zero-strength basis force,
 // exclusive with separableH0, table constants matching the run).
 void validateTableH0(const PerturbativeSectorSpec &spec) {
   const TablePotentialSet &ts = *spec.tables;
@@ -437,7 +439,7 @@ coupledD3D1Retained(int particles, const Basis &basis2Phys,
   return out;
 }
 
-// L=0<->L=2 W_T(LO SD/DS) retained cross matrix (rank0 x rank2) in the
+// L=0<->L=2 W_T(H0 SD/DS) retained cross matrix (rank0 x rank2) in the
 // J'=J_ref coupled sector, using the stored phased L=2 tensor kernel and
 // l2ComponentPhase.
 std::vector<double> coupledTensorCrossRetained(
@@ -750,24 +752,25 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
       out.protonRetained = can.operators[1];
   }
 
-  // W1/W2 groups: Stage B keeps the LO tensor in H0, so table W1/W2 start
-  // at the NLO/N2LO differences.
+  // W1/W2 groups: Stage B keeps the named H0 tensor in H0, so the W1/W2
+  // table pieces are added as perturbations.
   data.w1Groups = spec.w1;
   data.w2Groups = spec.w2;
   bool anyTensor = false;
   {
     const TablePotentialSet &ts = *spec.tables;
-    const std::string loLabel = ts.label[0].empty() ? "nn-lo" : ts.label[0];
-    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
-    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
-    // Stage B keeps the named LO SD/DS/D3D1 tensor in H0, but LO generic
-    // Stage C blocks still enter W1 just as in Stage A.
-    appendTableStageCGroups(*ts.table[0], loLabel, 0, data.w1Groups, anyTensor);
+    const std::string h0Label = ts.label[0].empty() ? "nn-h0" : ts.label[0];
+    const std::string w1Label = ts.label[1].empty() ? "nn-w1" : ts.label[1];
+    const std::string w2Label = ts.label[2].empty() ? "nn-w2" : ts.label[2];
+    // Stage B keeps the named H0 SD/DS/D3D1 tensor in H0, but generic
+    // H0 Stage C blocks still enter W1 just as in Stage A.
+    appendTableStageCGroups(*ts.table[0], h0Label, "H0", data.w1Groups,
+                            anyTensor);
     if (ts.w1)
-      appendTableGroups(*ts.w1, nloLabel, 1, true, true, data.w1Groups,
+      appendTableGroups(*ts.w1, w1Label, "W1", true, true, data.w1Groups,
                         anyTensor);
     if (ts.w2)
-      appendTableGroups(*ts.w2, n2loLabel, 2, true, true, data.w2Groups,
+      appendTableGroups(*ts.w2, w2Label, "W2", true, true, data.w2Groups,
                         anyTensor);
   }
   (void)anyTensor;
@@ -831,35 +834,35 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
       data.jRefBlock = 1 + j;
 
   const TablePotentialSet &ts = *spec.tables;
-  const NNTable &lo = *ts.table[0];
-  std::vector<ExplicitPairTerm> loD3Terms;
-  if (hasNonzeroBlock(lo.d3d1))
-    loD3Terms.push_back({&lo.d3d1, 2, 1, 0, 1.0, &lo});
-  std::vector<std::vector<double>> loD3Ret;
-  if (!loD3Terms.empty())
-    loD3Ret = coupledD3D1Retained(A, data.basis2Phys, data.map2, data.twoSp,
-                                  spec.twoT, spec.twoS, lo, loD3Terms,
+  const NNTable &h0Table = *ts.table[0];
+  std::vector<ExplicitPairTerm> h0D3Terms;
+  if (hasNonzeroBlock(h0Table.d3d1))
+    h0D3Terms.push_back({&h0Table.d3d1, 2, 1, 0, 1.0, &h0Table});
+  std::vector<std::vector<double>> h0D3Ret;
+  if (!h0D3Terms.empty())
+    h0D3Ret = coupledD3D1Retained(A, data.basis2Phys, data.map2, data.twoSp,
+                                  spec.twoT, spec.twoS, h0Table, h0D3Terms,
                                   data.transforms);
 
   std::vector<std::vector<double>> l2H0((size_t)nJ);
   for (int j = 0; j < nJ; ++j) {
     l2H0[(size_t)j] = st.h0;
-    if (!loD3Ret.empty())
+    if (!h0D3Ret.empty())
       for (size_t z = 0; z < l2H0[(size_t)j].size(); ++z)
-        l2H0[(size_t)j][z] += loD3Ret[(size_t)j][z];
+        l2H0[(size_t)j][z] += h0D3Ret[(size_t)j][z];
   }
 
-  std::vector<ExplicitTensorTerm> loCrossTerms;
-  if (hasNonzeroBlock(lo.sd))
-    loCrossTerms.push_back({&lo.sd, 0, 2, 1, 1, 0, 1.0, &lo});
-  if (hasNonzeroBlock(lo.ds))
-    loCrossTerms.push_back({&lo.ds, 2, 0, 1, 1, 0, 1.0, &lo});
+  std::vector<ExplicitTensorTerm> h0CrossTerms;
+  if (hasNonzeroBlock(h0Table.sd))
+    h0CrossTerms.push_back({&h0Table.sd, 0, 2, 1, 1, 0, 1.0, &h0Table});
+  if (hasNonzeroBlock(h0Table.ds))
+    h0CrossTerms.push_back({&h0Table.ds, 2, 0, 1, 1, 0, 1.0, &h0Table});
   std::vector<double> crossT;
-  if (data.jRefBlock >= 0 && !loCrossTerms.empty())
+  if (data.jRefBlock >= 0 && !h0CrossTerms.empty())
     crossT = coupledTensorCrossRetained(
         A, data.basis0Phys, data.basis2Phys, data.l0Space, data.map0, data.map2,
         data.twoSp, spec.twoT, spec.twoS,
-        data.transforms[(size_t)(data.jRefBlock - 1)], lo, loCrossTerms);
+        data.transforms[(size_t)(data.jRefBlock - 1)], h0Table, h0CrossTerms);
 
   std::vector<RetainedBlock> blocks;
   RetainedBlock refBlock;
@@ -911,9 +914,9 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
          i < out.space.offsets[(size_t)b + 1]; ++i)
       dWave += out.reference[(size_t)i] * out.reference[(size_t)i];
   out.dWaveProbability = dWave;
-  // With zero LO tensor blocks the L=2 blocks are uncoupled copies; the
+  // With zero H0 tensor blocks the L=2 blocks are uncoupled copies; the
   // Stage A reduction assumes the L=0 block remains lowest (dWave == 0).
-  if (loD3Terms.empty() && loCrossTerms.empty() && dWave > 1e-10)
+  if (h0D3Terms.empty() && h0CrossTerms.empty() && dWave > 1e-10)
     throw std::runtime_error(
         "buildPerturbativeSystem: zero-tensor Stage B reference has non-zero "
         "L=2 weight (L=0 block is not the lowest coupled state)");
@@ -1125,8 +1128,8 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
 }
 
 void appendClusterTableGroups(const NNTable &table, const std::string &label,
-                              int order, int particles, int orbitalL,
-                              bool coupledL2,
+                              const std::string &placement, int particles,
+                              int orbitalL, bool coupledL2,
                               std::vector<SectorOperatorGroup> &groups) {
   const bool linearL1 = particles == 5 && orbitalL == 1;
   if (!linearL1 && !coupledL2) {
@@ -1144,8 +1147,7 @@ void appendClusterTableGroups(const NNTable &table, const std::string &label,
           "channel (D/SD)");
   }
   auto tableId = [&](const std::string &name) {
-    return "cluster-table|" + label + "|" + name +
-           "|order=" + std::to_string(order) +
+    return "cluster-table|" + label + "|" + name + "|placement=" + placement +
            "|sha=" + (table.sha256.empty() ? "-" : table.sha256) + "|params=" +
            (table.parametersSha256.empty() ? "-" : table.parametersSha256);
   };
@@ -1253,7 +1255,7 @@ void validateClusterGroups(const std::vector<SectorOperatorGroup> &groups,
 // O30 R96: A=5,6 cluster Stage B coupled reference. The coupled group
 // consists of the single-component L=0 reference block and the retained
 // five-component quadratic L=2 block from the R92 orbital problem, coupled
-// by the LO table scalar-quadratic blocks (and carrying the LO L2 table
+// by the H0 table scalar-quadratic blocks (and carrying the H0 L2 table
 // quadratic-quadratic blocks in H0). W1/W2 act through dense retained
 // matrices on all blocks and cross blocks.
 PerturbativeSystem
@@ -1272,7 +1274,7 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
         "A=5,6 cluster Stage B requires clusterChannel SD");
   validateTableH0(spec);
   if (!spec.tables->table[0])
-    throw std::invalid_argument("A=5,6 cluster Stage B needs the LO table");
+    throw std::invalid_argument("A=5,6 cluster Stage B needs the H0 table");
   if (spec.orbitalL != 0)
     throw std::invalid_argument("A=5,6 cluster Stage B uses orbitalL = 0");
   if (spec.force.kind != "spin-local")
@@ -1329,7 +1331,7 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
 
   // L0 selected-component block (same H0 construction as the Stage A
   // cluster reference: spin-local zero-strength basis force, scalar
-  // many-body H0 terms and the LO S-wave pair table).
+  // many-body H0 terms and the H0 S-wave pair table).
   const ClusterSpinMatrices m =
       buildClusterSpinMatrices(A, basis, spec.force.rangeFm, spec.physConst, 0);
   std::vector<double> primH((size_t)Nfull * Nfull, 0.0);
@@ -1342,9 +1344,10 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += mb[z];
   }
-  const NNTable &lo = *spec.tables->table[0];
+  const NNTable &h0Table = *spec.tables->table[0];
   {
-    const std::vector<double> pv = buildClusterPairWavePotential(A, basis, lo);
+    const std::vector<double> pv =
+        buildClusterPairWavePotential(A, basis, h0Table);
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += pv[z];
   }
@@ -1400,7 +1403,7 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
   st.values = stEig.values;
   st.vectors = stEig.vectors;
 
-  // L2 five-component quadratic block (R92 orbital H0 with the LO table).
+  // L2 five-component quadratic block (R92 orbital H0 with the H0 table).
   Interaction orbitalForce = spec.force;
   orbitalForce.nn = spec.tables->table[0];
   const ExplicitSectorStates st2 = clusterOrbitalReferenceStates(
@@ -1413,7 +1416,7 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
     throw std::logic_error(
         "A=5,6 cluster Stage B: L=2 retained map dimension mismatch");
 
-  // LO table L=0 <-> L=2 cross blocks (scalar-quadratic cluster kernel,
+  // H0 table L=0 <-> L=2 cross blocks (scalar-quadratic cluster kernel,
   // all named/pw/scalar table terms).
   auto crossFull = [&](const NNTable &tab,
                        const std::vector<ExplicitTensorTerm> &terms) {
@@ -1452,9 +1455,9 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
       }
     return Tr;
   };
-  const std::vector<ExplicitTensorTerm> loTerms = clusterNNTableTerms(lo);
-  const std::vector<double> loCross = crossFull(lo, loTerms);
-  const std::vector<double> loCrossRet = retainedCross(loCross);
+  const std::vector<ExplicitTensorTerm> h0Terms = clusterNNTableTerms(h0Table);
+  const std::vector<double> h0Cross = crossFull(h0Table, h0Terms);
+  const std::vector<double> h0CrossRet = retainedCross(h0Cross);
 
   PerturbativeSystem out;
   out.particles = A;
@@ -1490,7 +1493,7 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
   const int off1 = out.space.offsets[1];
   for (int r0 = 0; r0 < rank0; ++r0)
     for (int r2 = 0; r2 < rank2; ++r2) {
-      const double v = loCrossRet[(size_t)r0 * rank2 + (size_t)r2];
+      const double v = h0CrossRet[(size_t)r0 * rank2 + (size_t)r2];
       if (v == 0.0)
         continue;
       out.space.h0[(size_t)r0 * dim + (size_t)(off1 + r2)] += v;
@@ -1530,12 +1533,12 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
   std::vector<SectorOperatorGroup> w2Groups = spec.w2;
   {
     const TablePotentialSet &ts = *spec.tables;
-    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
-    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
+    const std::string w1Label = ts.label[1].empty() ? "nn-w1" : ts.label[1];
+    const std::string w2Label = ts.label[2].empty() ? "nn-w2" : ts.label[2];
     if (ts.w1)
-      appendClusterTableGroups(*ts.w1, nloLabel, 1, A, 0, true, w1Groups);
+      appendClusterTableGroups(*ts.w1, w1Label, "W1", A, 0, true, w1Groups);
     if (ts.w2)
-      appendClusterTableGroups(*ts.w2, n2loLabel, 2, A, 0, true, w2Groups);
+      appendClusterTableGroups(*ts.w2, w2Label, "W2", A, 0, true, w2Groups);
   }
   validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1", A, 0,
                         true);
@@ -1778,7 +1781,7 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
     validateTableH0(spec);
     if (!spec.tables->table[0])
       throw std::invalid_argument(
-          "buildPerturbativeSystem: cluster table H0 needs the LO table");
+          "buildPerturbativeSystem: cluster table H0 needs the H0 table");
   }
   std::shared_ptr<const NNTable> refNN = spec.force.nn;
   if (!refNN && !spec.force.nnTable.empty())
@@ -1958,12 +1961,12 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
   std::vector<SectorOperatorGroup> w2Groups = spec.w2;
   if (tableDriven) {
     const TablePotentialSet &ts = *spec.tables;
-    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
-    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
+    const std::string w1Label = ts.label[1].empty() ? "nn-w1" : ts.label[1];
+    const std::string w2Label = ts.label[2].empty() ? "nn-w2" : ts.label[2];
     if (ts.w1)
-      appendClusterTableGroups(*ts.w1, nloLabel, 1, A, 0, true, w1Groups);
+      appendClusterTableGroups(*ts.w1, w1Label, "W1", A, 0, true, w1Groups);
     if (ts.w2)
-      appendClusterTableGroups(*ts.w2, n2loLabel, 2, A, 0, true, w2Groups);
+      appendClusterTableGroups(*ts.w2, w2Label, "W2", A, 0, true, w2Groups);
   }
   validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1", A, 0,
                         true);
@@ -2157,7 +2160,7 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     validateTableH0(spec);
     if (!spec.tables->table[0])
       throw std::invalid_argument(
-          "buildPerturbativeSystem: cluster table H0 needs the LO table");
+          "buildPerturbativeSystem: cluster table H0 needs the H0 table");
   }
   std::shared_ptr<const NNTable> refNN = spec.force.nn;
   if (!refNN && !spec.force.nnTable.empty())
@@ -2315,15 +2318,13 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   std::vector<SectorOperatorGroup> w2Groups = spec.w2;
   if (tableDriven) {
     const TablePotentialSet &ts = *spec.tables;
-    const std::string loLabel = ts.label[0].empty() ? "nn-lo" : ts.label[0];
-    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
-    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
-    (void)loLabel;
+    const std::string w1Label = ts.label[1].empty() ? "nn-w1" : ts.label[1];
+    const std::string w2Label = ts.label[2].empty() ? "nn-w2" : ts.label[2];
     if (ts.w1)
-      appendClusterTableGroups(*ts.w1, nloLabel, 1, A, spec.orbitalL, false,
+      appendClusterTableGroups(*ts.w1, w1Label, "W1", A, spec.orbitalL, false,
                                w1Groups);
     if (ts.w2)
-      appendClusterTableGroups(*ts.w2, n2loLabel, 2, A, spec.orbitalL, false,
+      appendClusterTableGroups(*ts.w2, w2Label, "W2", A, spec.orbitalL, false,
                                w2Groups);
   }
   validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1", A,
@@ -2536,24 +2537,24 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   const SpinIsospinSpace l0Space = spinIsospinSpace(A, spec.twoS, spec.twoT);
   const int rowsL0 = l0Space.dim * spec.basis0.shapes;
 
-  // P6d-2: table groups. The NLO/N2LO pieces (tables->w1/w2, already
-  // NLO-LO / N2LO-NLO differences for cumulative sets) contribute pair and
-  // tensor groups; in Stage A the LO table's tensor blocks are perturbative
-  // W1 sources (H0 carries only the S-wave LO operator).
+  // P6d-2: table groups. The W1/W2 pieces (tables->w1/w2, already the
+  // W1-H0 / W2-W1 differences for cumulative sets) contribute pair and
+  // tensor groups; in Stage A the H0 table's tensor blocks are perturbative
+  // W1 sources (H0 carries only the S-wave H0 operator).
   std::vector<SectorOperatorGroup> w1Groups = spec.w1;
   std::vector<SectorOperatorGroup> w2Groups = spec.w2;
   bool anyTensor = false;
   if (tableDriven) {
     const TablePotentialSet &ts = *spec.tables;
-    const std::string loLabel = ts.label[0].empty() ? "nn-lo" : ts.label[0];
-    const std::string nloLabel = ts.label[1].empty() ? "nn-nlo" : ts.label[1];
-    const std::string n2loLabel = ts.label[2].empty() ? "nn-n2lo" : ts.label[2];
-    appendTableGroups(*ts.table[0], loLabel, 0, false, true, w1Groups,
+    const std::string h0Label = ts.label[0].empty() ? "nn-h0" : ts.label[0];
+    const std::string w1Label = ts.label[1].empty() ? "nn-w1" : ts.label[1];
+    const std::string w2Label = ts.label[2].empty() ? "nn-w2" : ts.label[2];
+    appendTableGroups(*ts.table[0], h0Label, "H0", false, true, w1Groups,
                       anyTensor);
     if (ts.w1)
-      appendTableGroups(*ts.w1, nloLabel, 1, true, true, w1Groups, anyTensor);
+      appendTableGroups(*ts.w1, w1Label, "W1", true, true, w1Groups, anyTensor);
     if (ts.w2)
-      appendTableGroups(*ts.w2, n2loLabel, 2, true, true, w2Groups, anyTensor);
+      appendTableGroups(*ts.w2, w2Label, "W2", true, true, w2Groups, anyTensor);
   }
   out.tensorMode = anyTensor ? "perturbative" : "none";
   out.dWaveProbability = 0.0; // Stage A reference is pure L=0

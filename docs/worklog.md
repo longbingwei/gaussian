@@ -1,3 +1,49 @@
+# 2026-12-21: R105 Placement-only H0/W1/W2 terminology
+
+- Removed EFT-order labels and `order` fields from the native C++ tree:
+  `InventoryTerm` and `ForceTerm` no longer store an order; placement is
+  `H0`, `W1` or `W2` only. `applyOrdering` applies placement defaults
+  (`NNTablePotential` requires an explicit placement);
+  `validateInventory` keys double-counting on
+  `(kind, channel, shifts, placement)` and requires `FittedShift` to
+  target a fitted non-shift term in a strictly earlier placement.
+  `OrderingSummary`/`orderingRecord` drop order suffixes; `orderName` is
+  removed.
+- `NNTable` loses `order`: the writer and `ExportNN` no longer emit an
+  `order` header, while the reader accepts and ignores a legacy `order`
+  line. Table-driven sets use H0/W1/W2 slots (0/1/2) with no order-header
+  checks; `tableDifference` no longer uses order numbers. Committed table
+  fixtures are renamed to `_h0`/`_w1`/`_w2` (including
+  `mmwly_600_ope_h0` and `pionlessG_600_h0_48`) with legacy headers
+  stripped and manifest hashes refreshed (`ope_600_all` included).
+  Production `PpiProduction` fields/labels are renamed (`pairH0`,
+  `threeBodyW1ShiftMev`, `nn-singlet-h0`, `nn-triplet-h0`, `3nf-h0`,
+  `3nf-w1`, `c2s-w1`, `c-w2-*`); numerical fit anchors are unchanged
+  (H0 3NF 36.506591799 MeV, W1 shift -8.976018381 MeV, E0+E1 -8.4818
+  MeV).
+- CLI/outputs/tests: `--term b,kappa,g` drops the order token; the
+  perturbative CSV now uses `e_h0_mev`/`e_w1_mev`/`e_w2_mev`,
+  `delta_e_w1_mev`/`delta_e_w2_mev` and
+  `h0_table_sha256`/`w1_table_sha256`/`w2_table_sha256`; the record uses
+  `h0=table h0_table_sha256=... nn_parameters_h0=...`,
+  `nn_tables=h0:...,w1:...,w2:...`, `nn_parameters=h0:...` and no
+  `nn_order`; report/fallback labels use `nn-h0`/`nn-w1`/`nn-w2` and
+  `H0`/`W1`/`W2`. Tests are updated for placement-only validation,
+  labels, fixture paths and record fields.
+- Living docs (`README.md`, `forces.md`, `manual.md`, `solver.md`,
+  `testing.md`), live open-items rows and `CG_FewBody.tex` now use
+  explicit H0/W1/W2 placement terminology; the PDF was rebuilt with
+  `docs/build_note.sh` (label check OK, 27 pages). Historical worklog,
+  archive and resolved records remain snapshots.
+- Gates (GNU 15.2.0 + OpenMP default build): default CTest 35/35
+  (431.29 s), heavy CTest 4/4 (123.94 s), legacy unittest 23/23
+  (28.93 s), `.venv/bin/python legacy/scripts/check_examples.py` OK
+  (99.6 s, max |dE| = max |dr| = 0), GCC/OpenMP-off portability build
+  built all targets with only pre-existing ignored-pragma/sign warnings
+  and tests `TestOperatorInventory`, `TestProductionBasis` and
+  `TestTargetForces` passed (94.90 s); clang-format dry-run on changed
+  C++ files and `git diff --check` clean.
+
 # 2026-12-21: R104 NLO scalar 3NF shift in W1
 
 - `PpiProduction.h/.cpp`: added `threeBodyNloShiftMev` and the W1

@@ -58,19 +58,19 @@ struct PerturbativeRow {
   std::string responseSvm{
       "off"}; // off | converged | stagnated | budget-exhausted
   int responseSvmKets{0};
-  // P6d-2 (R58) order-resolved and table-driven outputs. eLoMev, eNloMev
-  // and eN2loMev are the cumulative energies through LO/NLO/N2LO (E0,
-  // E0+E1, E0+E1+E2); deltaNloMev = E1 and deltaN2loMev = E2. The table
-  // provenance strings are empty for non-table prescriptions.
-  double eLoMev{0.0};
-  double eNloMev{0.0};
-  double eN2loMev{0.0};
-  double deltaNloMev{0.0};
-  double deltaN2loMev{0.0};
+  // P6d-2 (R58) placement-resolved and table-driven outputs. eH0Mev,
+  // eW1Mev and eW2Mev are the cumulative energies through H0, H0+W1 and
+  // H0+W1+W2 (E0, E0+E1, E0+E1+E2); deltaW1Mev = E1 and deltaW2Mev = E2.
+  // The table provenance strings are empty for non-table prescriptions.
+  double eH0Mev{0.0};
+  double eW1Mev{0.0};
+  double eW2Mev{0.0};
+  double deltaW1Mev{0.0};
+  double deltaW2Mev{0.0};
   double dWaveProbability{0.0};
   std::string tensorMode{"none"};
   std::string pieces;
-  std::string loTableSha256, nloTableSha256, n2loTableSha256;
+  std::string h0TableSha256, w1TableSha256, w2TableSha256;
   std::string consumedBlocks{"none"};
   std::string ignoredBlocks{"none"};
   int referenceBlocks{1};
@@ -78,7 +78,7 @@ struct PerturbativeRow {
 
 // Header of the perturbative CSV (P6c-3 + P8b-2 + R58): 41 columns, CRLF
 // line endings; columns 26-27 report response-SVM status and selected
-// kets, 28-41 the order-resolved energies and table-driven provenance.
+// kets, 28-41 the placement-resolved energies and table-driven provenance.
 // String fields with commas (block lists) are double-quoted.
 std::string perturbativeCsvHeader();
 void writePerturbativeLevels(std::ostream &stream,

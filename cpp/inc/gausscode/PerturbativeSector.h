@@ -66,12 +66,12 @@ struct PerturbativeSectorSpec {
   std::optional<SeparablePairForce> separableH0;
   // P6d-2 (R58): optional table-driven H0. When set, force must be the
   // zero-strength spin-local basis-scale force and separableH0 must be
-  // unset. H0 adds the LO (order 0) table S-wave pair operator (L=0
+  // unset. H0 adds the H0 table S-wave pair operator (L=0
   // reference and L=2 response blocks); the driver appends the table W1/W2
-  // groups from tables->w1/w2 plus the LO tensor blocks as perturbative W1
+  // groups from tables->w1/w2 plus the H0 tensor blocks as perturbative W1
   // sources (Stage A). spec.w1/w2 hold only additional operator groups.
   // P6d-3 (R61b): iterateTensor selects Stage B, which requires tables and
-  // iterates the LO tensor in the coupled L=0/L=2 reference group.
+  // iterates the H0 tensor in the coupled L=0/L=2 reference group.
   std::shared_ptr<const TablePotentialSet> tables;
   bool iterateTensor{false};
   double h0Mev{0.0}; // trap hbar omega0 in MeV (0 = free)
@@ -171,7 +171,7 @@ struct PerturbativeLevel {
 // P6d-3 (R61b): Stage B coupled reference group of a table-driven spec
 // (iterateTensor=true; CG_FewBody [eq:coupled-reference-h0]): L=0 block
 // plus the J-coupled maximal-spin L=2 partner blocks at M_J = M_S, with
-// the LO tensor in the coupled H0, diagonalized once. Returns the full dense H0
+// the H0 tensor in the coupled H0, diagonalized once. Returns the full dense H0
 // retained space, the lowest nondegenerate reference eigenvector, the retained
 // orthogonal complement and the dense certified gap values[1] - values[0].
 struct ReferenceGroup {
@@ -191,7 +191,7 @@ ReferenceGroup buildReferenceGroup(const PerturbativeSectorSpec &spec);
 
 // P6d-2 (R58/R59): retained L=0 reference sector states of a spec
 // (canonical map, H0, eigenpairs) from the spin-local force, the separable
-// H0, or the designated LO table (with the same table/separable/constants
+// H0, or the designated H0 table (with the same table/separable/constants
 // validation as buildPerturbativeSystem). Shared by buildPerturbativeSystem
 // and the table-H0 reference SVM.
 ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec,

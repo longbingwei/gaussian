@@ -20,7 +20,7 @@ double sigmaPPIG400(double x) {
 
 NNTable contact1S0Table(const RadialGrid &grid, const PpiProductionFit &fit,
                         double c0, double cQ, double cPP,
-                        const std::string &preset, int order) {
+                        const std::string &preset) {
   const int np = (int)grid.p.size();
   const size_t nn = (size_t)np * np;
   const double lam = fit.cutoffMev / fit.hbarC;
@@ -48,7 +48,6 @@ NNTable contact1S0Table(const RadialGrid &grid, const PpiProductionFit &fit,
     }
   }
   t.preset = preset;
-  t.order = order;
   t.producer = "gausscode-ppi-production";
   t.regulator = "gaussian2";
   t.gaussianPower = 2;
@@ -60,7 +59,7 @@ NNTable contact1S0Table(const RadialGrid &grid, const PpiProductionFit &fit,
 
 NNTable contact3S1Table(const RadialGrid &grid, const PpiProductionFit &fit,
                         double c0, double cQ, double cPP,
-                        const std::string &preset, int order) {
+                        const std::string &preset) {
   const int np = (int)grid.p.size();
   const size_t nn = (size_t)np * np;
   const double lam = fit.cutoffMev / fit.hbarC;
@@ -88,7 +87,6 @@ NNTable contact3S1Table(const RadialGrid &grid, const PpiProductionFit &fit,
     }
   }
   t.preset = preset;
-  t.order = order;
   t.producer = "gausscode-ppi-production";
   t.regulator = "gaussian2";
   t.gaussianPower = 2;
@@ -99,8 +97,7 @@ NNTable contact3S1Table(const RadialGrid &grid, const PpiProductionFit &fit,
 }
 
 NNTable contact3P0Table(const RadialGrid &grid, const PpiProductionFit &fit,
-                        double c0, double cQ, const std::string &preset,
-                        int order) {
+                        double c0, double cQ, const std::string &preset) {
   const int np = (int)grid.p.size();
   const size_t nn = (size_t)np * np;
   const double lam = fit.cutoffMev / fit.hbarC;
@@ -127,7 +124,6 @@ NNTable contact3P0Table(const RadialGrid &grid, const PpiProductionFit &fit,
     }
   }
   t.preset = preset;
-  t.order = order;
   t.producer = "gausscode-ppi-production";
   t.regulator = "gaussian2";
   t.gaussianPower = 2;
@@ -138,8 +134,7 @@ NNTable contact3P0Table(const RadialGrid &grid, const PpiProductionFit &fit,
 }
 
 NNTable contactSDTable(const RadialGrid &grid, const PpiProductionFit &fit,
-                       double c0, double cQ, const std::string &preset,
-                       int order) {
+                       double c0, double cQ, const std::string &preset) {
   const int np = (int)grid.p.size();
   const size_t nn = (size_t)np * np;
   const double lam = fit.cutoffMev / fit.hbarC;
@@ -168,7 +163,6 @@ NNTable contactSDTable(const RadialGrid &grid, const PpiProductionFit &fit,
     }
   }
   t.preset = preset;
-  t.order = order;
   t.producer = "gausscode-ppi-production";
   t.regulator = "gaussian2";
   t.gaussianPower = 2;
@@ -201,17 +195,17 @@ PpiProductionFit ppiProductionFit() {
   f.tripletContactMevFm3 = conv * f.tripletCs[0];
   const double pref =
       4.0 * kPi * std::pow(2.0 / (kPi * std::pow(2.0 / f.rangeFm, 2)), 1.5);
-  f.lo.singletMev = f.singletContactMevFm3 / pref;
-  f.lo.singletRangeFm = f.rangeFm;
-  f.lo.tripletMev = f.tripletContactMevFm3 / pref;
-  f.lo.tripletRangeFm = f.rangeFm;
+  f.pairH0.singletMev = f.singletContactMevFm3 / pref;
+  f.pairH0.singletRangeFm = f.rangeFm;
+  f.pairH0.tripletMev = f.tripletContactMevFm3 / pref;
+  f.pairH0.tripletRangeFm = f.rangeFm;
   f.threeBodyKappaFm2 = std::pow(f.cutoffMev / f.hbarC, 2);
   // Fit to B(3H) = 8.4818 MeV on trialShapes(3, spin range R, 80, 38603).
   f.threeBodyStrengthMev = 36.506591799;
-  // NLO W1 FittedShift of the scalar 3NF: fit on the same N=80 basis so
-  // that E0 + E1 = -8.4818 MeV with all production W1 two-body terms and
-  // this many-body shift (E0 = LO pair + LO 3NF; E1 = W1 expectation).
-  f.threeBodyNloShiftMev = -8.976018381;
+  // W1 FittedShift of the scalar 3NF: fit on the same N=80 basis so that
+  // E0 + E1 = -8.4818 MeV with all production W1 two-body terms and this
+  // many-body shift (E0 = H0 pair + H0 3NF; E1 = W1 expectation).
+  f.threeBodyW1ShiftMev = -8.976018381;
   f.source = "fdv2-chengdu-ppi400-gaussian2-pwa";
   return f;
 }
@@ -231,12 +225,11 @@ OperatorInventory ppiProductionInventory(const RadialGrid &grid,
   const std::string src = fit.source;
 
   auto base = [&](const std::string &label, InventoryKind kind,
-                  const std::string &channel, int order, double strength) {
+                  const std::string &channel, double strength) {
     InventoryTerm t;
     t.label = label;
     t.kind = kind;
     t.channel = channel;
-    t.order = order;
     t.strength = strength;
     t.fitted = true;
     t.regulator = regName;
@@ -247,31 +240,31 @@ OperatorInventory ppiProductionInventory(const RadialGrid &grid,
   OperatorInventory inv;
   inv.prescription = OrderingPrescription::PPIInspired;
 
-  InventoryTerm s =
-      base("nn-lo-singlet", InventoryKind::NNSinglet, "", 0, fit.lo.singletMev);
+  InventoryTerm s = base("nn-singlet-h0", InventoryKind::NNSinglet, "",
+                         fit.pairH0.singletMev);
   s.rangeFm = fit.rangeFm;
   s.regulator = "separable";
   inv.terms.push_back(s);
-  InventoryTerm t =
-      base("nn-lo-triplet", InventoryKind::NNTriplet, "", 0, fit.lo.tripletMev);
+  InventoryTerm t = base("nn-triplet-h0", InventoryKind::NNTriplet, "",
+                         fit.pairH0.tripletMev);
   t.rangeFm = fit.rangeFm;
   t.regulator = "separable";
   inv.terms.push_back(t);
   InventoryTerm t3 =
-      base("3nf-lo", InventoryKind::Scalar3NF, "", 0, fit.threeBodyStrengthMev);
+      base("3nf-h0", InventoryKind::Scalar3NF, "", fit.threeBodyStrengthMev);
   t3.kappaFm2 = fit.threeBodyKappaFm2;
   t3.source = "gausscode-triton-binding-fit-B3-8.4818MeV";
   inv.terms.push_back(t3);
 
-  // NLO W1: FittedShift of the scalar 3NF at the same kappa, fitted on
-  // the declared N=80 production basis to hold B(3H) at NLO.
-  InventoryTerm sh3 = base("3nf-lo-nlo", InventoryKind::FittedShift, "", 1,
-                           fit.threeBodyNloShiftMev);
-  sh3.shifts = "3nf-lo";
-  sh3.source = "gausscode-triton-binding-nlo-fit-B3-8.4818MeV";
+  // W1 FittedShift of the scalar 3NF at the same kappa, fitted on the
+  // declared N=80 production basis so that E0 + E1 holds B(3H).
+  InventoryTerm sh3 =
+      base("3nf-w1", InventoryKind::FittedShift, "", fit.threeBodyW1ShiftMev);
+  sh3.shifts = "3nf-h0";
+  sh3.source = "gausscode-triton-binding-w1-fit-B3-8.4818MeV";
   inv.terms.push_back(sh3);
 
-  // NLO W1: OPE (central/tensor/3P0) with the Gaussian power-2 cutoff.
+  // W1: OPE (central/tensor/3P0) with the Gaussian power-2 cutoff.
   const NNTable opeCentral =
       eftOpeTable(grid, opeConst, reg, EftOpePart::Central, angularOrder);
   const NNTable opeTensor =
@@ -287,7 +280,6 @@ OperatorInventory ppiProductionInventory(const RadialGrid &grid,
     opeP30.w = grid.w;
     opeP30.p30 = blocks[0].values;
     opeP30.preset = "analytic-ope-3P0";
-    opeP30.order = 1;
     opeP30.producer = "gausscode-analytic";
     opeP30.regulator = "gaussian2";
     opeP30.gaussianPower = 2;
@@ -295,18 +287,17 @@ OperatorInventory ppiProductionInventory(const RadialGrid &grid,
     opeP30.hbarC = fit.hbarC;
     opeP30.massN = fit.massN;
   }
-  InventoryTerm opeC =
-      base("ope-central", InventoryKind::OPE, "central", 1, 1.0);
+  InventoryTerm opeC = base("ope-central", InventoryKind::OPE, "central", 1.0);
   opeC.table = std::make_shared<NNTable>(opeCentral);
   inv.terms.push_back(opeC);
-  InventoryTerm opeT = base("ope-tensor", InventoryKind::OPE, "tensor", 1, 1.0);
+  InventoryTerm opeT = base("ope-tensor", InventoryKind::OPE, "tensor", 1.0);
   opeT.table = std::make_shared<NNTable>(opeTensor);
   inv.terms.push_back(opeT);
-  InventoryTerm opeP = base("ope-3p0", InventoryKind::OPE, "3P0", 1, 1.0);
+  InventoryTerm opeP = base("ope-3p0", InventoryKind::OPE, "3P0", 1.0);
   opeP.table = std::make_shared<NNTable>(opeP30);
   inv.terms.push_back(opeP);
 
-  // NLO constant shifts of the separable LO pair strengths (Cs2).
+  // W1 fitted shifts of the separable H0 pair strengths (Cs2).
   const double deltaS =
       conv * fit.singletCs[1] /
       (4.0 * kPi * std::pow(2.0 / (kPi * std::pow(2.0 / fit.rangeFm, 2)), 1.5));
@@ -315,66 +306,70 @@ OperatorInventory ppiProductionInventory(const RadialGrid &grid,
       (4.0 * kPi * std::pow(2.0 / (kPi * std::pow(2.0 / fit.rangeFm, 2)), 1.5));
   const NNTable unitSep = separableTable(grid, 1.0, fit.rangeFm);
   InventoryTerm shS =
-      base("nn-lo-singlet-nlo", InventoryKind::FittedShift, "", 1, deltaS);
-  shS.shifts = "nn-lo-singlet";
+      base("nn-singlet-w1", InventoryKind::FittedShift, "", deltaS);
+  shS.shifts = "nn-singlet-h0";
   shS.regulator = "separable";
   shS.table = std::make_shared<NNTable>(unitSep);
   inv.terms.push_back(shS);
   InventoryTerm shT =
-      base("nn-lo-triplet-nlo", InventoryKind::FittedShift, "", 1, deltaT);
-  shT.shifts = "nn-lo-triplet";
+      base("nn-triplet-w1", InventoryKind::FittedShift, "", deltaT);
+  shT.shifts = "nn-triplet-h0";
   shT.regulator = "separable";
   shT.table = std::make_shared<NNTable>(unitSep);
   inv.terms.push_back(shT);
 
-  // NLO derivative contacts (Q^2 terms Cs3, SD/3P0 Cs4/Cs1).
+  // W1 derivative contacts (Q^2 terms Cs3, SD/3P0 Cs4/Cs1).
   const double c2s = conv * hc2 * fit.singletCs[2];
   const double c2t = conv * hc2 * fit.tripletCs[2];
   const double c2sd = conv * hc2 * fit.tripletCs[3];
   const double cp0 = conv * hc2 * fit.p30Cs[0];
   InventoryTerm cS =
-      base("c2s-nlo", InventoryKind::DerivativeContact, "1S0", 1, c2s);
+      base("c2s-w1", InventoryKind::DerivativeContact, "1S0", c2s);
   cS.table = std::make_shared<NNTable>(
       eftContactTable(grid, EftContactCoefficients{1.0, 0.0, 0.0, 0.0}, reg));
   inv.terms.push_back(cS);
   InventoryTerm cT =
-      base("c2t-nlo", InventoryKind::DerivativeContact, "3S1", 1, c2t);
+      base("c2t-w1", InventoryKind::DerivativeContact, "3S1", c2t);
   cT.table = std::make_shared<NNTable>(
       eftContactTable(grid, EftContactCoefficients{0.0, 1.0, 0.0, 0.0}, reg));
   inv.terms.push_back(cT);
   InventoryTerm cSD =
-      base("c2sd-nlo", InventoryKind::DerivativeContact, "SD", 1, c2sd);
+      base("c2sd-w1", InventoryKind::DerivativeContact, "SD", c2sd);
   cSD.table = std::make_shared<NNTable>(
       eftContactTable(grid, EftContactCoefficients{0.0, 0.0, 0.0, 1.0}, reg));
   inv.terms.push_back(cSD);
   InventoryTerm cP =
-      base("cp0-nlo", InventoryKind::DerivativeContact, "3P0", 1, cp0);
+      base("cp0-w1", InventoryKind::DerivativeContact, "3P0", cp0);
   cP.table = std::make_shared<NNTable>(
       eftContactTable(grid, EftContactCoefficients{0.0, 0.0, 1.0, 0.0}, reg));
   inv.terms.push_back(cP);
 
-  // N2LO W2 full contact kernels (strength 1 tables in MeV fm^3 units).
+  // W2 full contact kernels (strength 1 tables in MeV fm^3 units).
   InventoryTerm n2S =
-      base("c-n2lo-1s0", InventoryKind::DerivativeContact, "1S0", 2, 1.0);
+      base("c-w2-1s0", InventoryKind::DerivativeContact, "1S0", 1.0);
+  n2S.placement = InventoryPlacement::W2;
   n2S.table = std::make_shared<NNTable>(
       contact1S0Table(grid, fit, fit.singletCs[3], fit.singletCs[4],
-                      fit.singletCs[5], "ppi400-n2lo-1s0", 2));
+                      fit.singletCs[5], "ppi400-w2-1s0"));
   inv.terms.push_back(n2S);
   InventoryTerm n2T =
-      base("c-n2lo-3s1", InventoryKind::DerivativeContact, "3S1", 2, 1.0);
+      base("c-w2-3s1", InventoryKind::DerivativeContact, "3S1", 1.0);
+  n2T.placement = InventoryPlacement::W2;
   n2T.table = std::make_shared<NNTable>(
       contact3S1Table(grid, fit, fit.tripletCs[4], fit.tripletCs[5],
-                      fit.tripletCs[6], "ppi400-n2lo-3s1", 2));
+                      fit.tripletCs[6], "ppi400-w2-3s1"));
   inv.terms.push_back(n2T);
   InventoryTerm n2SD =
-      base("c-n2lo-sd", InventoryKind::DerivativeContact, "SD", 2, 1.0);
+      base("c-w2-sd", InventoryKind::DerivativeContact, "SD", 1.0);
+  n2SD.placement = InventoryPlacement::W2;
   n2SD.table = std::make_shared<NNTable>(contactSDTable(
-      grid, fit, fit.tripletCs[7], fit.tripletCs[8], "ppi400-n2lo-sd", 2));
+      grid, fit, fit.tripletCs[7], fit.tripletCs[8], "ppi400-w2-sd"));
   inv.terms.push_back(n2SD);
   InventoryTerm n2P =
-      base("c-n2lo-3p0", InventoryKind::DerivativeContact, "3P0", 2, 1.0);
-  n2P.table = std::make_shared<NNTable>(contact3P0Table(
-      grid, fit, fit.p30Cs[1], fit.p30Cs[2], "ppi400-n2lo-3p0", 2));
+      base("c-w2-3p0", InventoryKind::DerivativeContact, "3P0", 1.0);
+  n2P.placement = InventoryPlacement::W2;
+  n2P.table = std::make_shared<NNTable>(
+      contact3P0Table(grid, fit, fit.p30Cs[1], fit.p30Cs[2], "ppi400-w2-3p0"));
   inv.terms.push_back(n2P);
 
   applyOrdering(inv);

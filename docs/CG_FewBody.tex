@@ -419,7 +419,7 @@ binding energy). The regulator is included per leg by the producer and
 is never reapplied, and the raw tables do not contain the
 \(2^{3/4}\) leg factor.
 The 1S0 and 3S1--3D1 blocks (S-S, S-D, D-S, D-D) are stored with a
-manifest (preset, EFT order, regulator, producer hash, grid, SHA-256).
+manifest (preset, regulator, producer hash, grid, SHA-256).
 Additional partial waves (P4a-4: 1P1, 3P1, 3P2--3F2, 1D2, 3D2,
 3D3--3G3, and any channel the producer provides) are stored as generic
 \texttt{pw:}$l'l,s,j,t$ blocks with a \texttt{channels} manifest line;
@@ -513,7 +513,7 @@ Eq.~\eqref{eq:primitive-norm} gains \(\sqrt{4\pi/15}/q\) per side with
 For equal isotropic width \(B=I/\sigma^2\) the primitive is a
 harmonic-oscillator eigenstate, giving the exact checks
 \(\langle T/K\rangle/\langle1\rangle=(1+3d/4)/\sigma^2\) and
-\(\langle\rho^2\rangle/\langle1\rangle=\sigma^2(2+3d/2)\). The LO
+\(\langle\rho^2\rangle/\langle1\rangle=\sigma^2(2+3d/2)\). The
 spin-local Hamiltonian is a sum of products of orbital and spin scalars,
 so its matrices are independent of the total \(J\); the sector \(J\)
 only validates the coupling.
@@ -539,7 +539,7 @@ scalar and quadratic primitives are orthogonal
 (\(\langle Q\rangle_C\propto\tr w=0\)), and
 \(K^{(2)}\) factorizes as \(2w_{\alpha\beta}(Cu)_k(Cu)_l\) for
 \(L_1L_2=(e_kX_\alpha)(e_lX_\beta)\). The single-vector \(M=0\) basis
-is complete for the \(L=2\) response matrices of the LO force; the full
+is complete for the \(L=2\) response matrices of the H0 force; the full
 spin-angular recoupling with tensor spin operators is deferred to P5.
 
 \section{Building the scalar SU(4) alpha basis}
@@ -873,23 +873,20 @@ For $b=2$, $U_I=n_{ij}$ and $\kappa_2=4/R^2$, recovering
 Eq.~\eqref{eq:separable-force}. The Gaussian is separable in the full
 internal coordinate space of the subset.
 
-\paragraph{Placement and order terminology.}
+\paragraph{Placement terminology.}
 The form of Eq.~\eqref{eq:multi-sep-force} is independent of its
-perturbative placement. In a chosen power counting, a 3NF or 4NF may be
-assigned to LO and iterated nonperturbatively in $H_0$; it is then a
-nonperturbative LO term, not an NLO perturbation. In the strict
-perturbation theory of Sec.~\ref{sec:perturbation} (below), an NLO 3NF
-or 4NF is instead placed in $W_1$ and contributes only through the
-perturbative expansion, while an N2LO term is placed in $W_2$. The same
-projector matrix elements are used in both cases; only the placement
-in $H_0$, $W_1$ or $W_2$ distinguishes an iterated term from a
-perturbative one. In the code, \texttt{ForceTerm} stores
-\texttt{bodyRank} ($b$), \texttt{kappa} ($\kappa_b$),
-\texttt{strengthMev} ($g_b$) and a provenance \texttt{order} label;
-the \texttt{order} field does not by itself change the placement. The
-inventory placement fields, including \texttt{Scalar3NF},
-\texttt{Model4NF} and \texttt{FittedShift} of these terms, are what
-assign a three- or four-body operator to $H_0$, $W_1$ or $W_2$.
+perturbative placement. A 3NF or 4NF may be placed directly in $H_0$
+and iterated nonperturbatively, or placed in $W_1$ or $W_2$ and used
+only through the perturbation expansion of
+Sec.~\ref{sec:perturbation} (below). The same projector matrix elements
+are used in both cases; only the placement in $H_0$, $W_1$ or $W_2$
+distinguishes an iterated term from a perturbative one. In the code,
+\texttt{ForceTerm} stores \texttt{bodyRank} ($b$), \texttt{kappa}
+($\kappa_b$) and \texttt{strengthMev} ($g_b$). The inventory placement
+fields, including \texttt{Scalar3NF}, \texttt{Model4NF} and
+\texttt{FittedShift} of these terms, assign a three- or four-body
+operator to $H_0$, $W_1$ or $W_2$; the code records and validates only
+that placement.
 
 \subsection{Projection of a primitive}
 The derivation is the matrix analogue of Eq.~\eqref{eq:pair}. Write
@@ -963,7 +960,7 @@ and must be refitted when it is changed. Lyu et al.~\cite{lyu2025} use
 $e^{-p^4/\Lambda^4}$ on each leg. We use Eq.~\eqref{eq:gaussian-leg-regulator}
 for Gaussian integrations and do not transfer their fitted constants.
 
-A spin-dependent $S$-wave separable LO strength is written as
+A spin-dependent $S$-wave separable H0 strength is written as
 $(C_s+C_t\,\vc\sigma_1\cdot\vc\sigma_2)P_R$ with singlet and triplet
 strengths $C_0^s=C_s-3C_t$ and $C_0^t=C_s+C_t$
 ($\vc\sigma_1\cdot\vc\sigma_2=-3$ in the singlet and $+1$ in the triplet);
@@ -1261,7 +1258,7 @@ complex unitary $U$; the weighted cross kernel linear in complex
 quadratic weights reduces the coupled matrix elements to one bilinear
 contraction per spin-magnetic pair.
 
-In Stage B the LO tensor is iterated in the coupled reference space
+In Stage B the H0 tensor is iterated in the coupled reference space
 composed of the $L=0$ sector and the $J'$-coupled $L=2$ partner blocks
 at fixed $M_J=M_S$:
 \begin{equation}
@@ -1380,16 +1377,14 @@ $W=V_\pi+V_{\rm ct}^{(2)}$,
  \label{eq:cg-perturbation}
 \end{equation}
 Organize the perturbation order by order as
-\(H(\lambda)=H_0+\lambda W_1+\lambda^2W_2\). Here "LO", "NLO" and
-"N2LO" denote EFT orders in strict perturbation theory: LO operators
-are iterated in \(H_0\) (together with the retained trap), NLO
-operators are placed in \(W_1\), and N2LO operators are placed in
-\(W_2\). A different power counting may assign a 3NF or 4NF to LO and
-iterate it nonperturbatively in \(H_0\); that makes it a
-nonperturbative LO term, not an NLO perturbation. Declaring an NLO 3NF
-or 4NF means placing it in \(W_1\), where it enters through \(E_1\)
-and \(E_2\); a 3NF or 4NF placed directly in \(H_0\) is instead
-iterated nonperturbatively and is not an NLO perturbation. In intermediate normalization
+\(H(\lambda)=H_0+\lambda W_1+\lambda^2W_2\). Operators placed in
+\(H_0\) are iterated together with the retained trap; operators placed
+in \(W_1\) enter through \(E_1\) and \(E_2\); operators placed in
+\(W_2\) enter through the second-order expansion. The same 3NF/4NF
+projector matrix elements may be placed in any of \(H_0\), \(W_1\) or
+\(W_2\); a term placed directly in \(H_0\) is iterated
+nonperturbatively, while a term placed in \(W_1\) or \(W_2\) is
+treated perturbatively. The code records only the placement. In intermediate normalization
 the eigenpair of \(H(\lambda)\) continuous with \((E_0,|0\rangle)\) is
 expanded as
 \begin{equation}
@@ -1551,7 +1546,7 @@ real \(x\).
 The split of the force into \(H_0\), \(W_1\) and \(W_2\) is the operator
 inventory of the calculation and is fixed before the solve; the response
 equations do not depend on it. Iterating a first-order perturbation twice
-accounts only for the \(\mathrm{NLO}\times\mathrm{NLO}\) part of the
+accounts only for the \(W_1\times W_1\) part of the
 second order, so a complete order requires every operator and
 counterterm assigned to it, with the second-order operators in \(W_2\).
 

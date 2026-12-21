@@ -56,8 +56,7 @@ Interaction makeInteraction(const std::string &kind, double rangeFm,
 }
 
 // Many-body Gaussian separable projector term (plan sec. 5 P3): rank b=2..4,
-// positive projector kappa=Lambda^2 in fm^-2, finite strength and positive
-// perturbative-order label.
+// positive projector kappa=Lambda^2 in fm^-2 and finite strength.
 void validateForceTerm(const ForceTerm &term) {
   if (term.bodyRank < 2 || term.bodyRank > 4)
     throw std::invalid_argument("a many-body term has body rank 2..4");
@@ -65,8 +64,6 @@ void validateForceTerm(const ForceTerm &term) {
     throw std::invalid_argument("the projector kappa must be positive");
   if (!std::isfinite(term.strengthMev))
     throw std::invalid_argument("force parameters must be finite");
-  if (term.order < 1)
-    throw std::invalid_argument("the perturbative order must be positive");
 }
 
 void validateSeparablePairForce(const SeparablePairForce &separable) {

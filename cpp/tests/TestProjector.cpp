@@ -224,7 +224,7 @@ int main() {
     const double kappa = 4.0 / (force.rangeFm * force.rangeFm);
     const Slots slots = spatialMatrices(A, basis, force);
     Interaction termForce;
-    termForce.terms.push_back({2, kappa, 1.0, 1});
+    termForce.terms.push_back({2, kappa, 1.0});
     const MultiForceSlots multi = multiForceMatrices(A, basis, termForce);
     for (int ell = 0; ell <= (d == 4 ? 1 : 0); ++ell) {
       const PrimitiveOperators ops = spatialOperators(slots, force, ell);
@@ -258,7 +258,7 @@ int main() {
         basis.directions.push_back(0.0);
     }
     Interaction tf;
-    tf.terms.push_back({b, 2.3, 1.0, 1});
+    tf.terms.push_back({b, 2.3, 1.0});
     const MultiForceSlots multi = multiForceMatrices(A, basis, tf);
     const auto &M = multi.matrices[0][0];
     std::vector<double> Acol((size_t)n * n);
@@ -295,7 +295,7 @@ int main() {
         basis.directions.push_back(v[k]);
     }
     Interaction tf;
-    tf.terms.push_back({b, kappa, 1.0, 1});
+    tf.terms.push_back({b, kappa, 1.0});
     const MultiForceSlots multi = multiForceMatrices(A, basis, tf);
     const auto &one = multi.matrices[0][0];
     const SpatialWeights sw = spatialWeights(A);
@@ -352,12 +352,12 @@ int main() {
     Interaction base = defaultInteraction("separable");
     base.strengthMev = 0.0;
     Interaction withTerm = base;
-    withTerm.terms.push_back({A, kappa, g, 1});
+    withTerm.terms.push_back({A, kappa, g});
     Interaction zeroTerm = base;
-    zeroTerm.terms.push_back({A, kappa, 0.0, 1});
+    zeroTerm.terms.push_back({A, kappa, 0.0});
     Interaction tooBig = base;
     if (A == 3)
-      tooBig.terms.push_back({4, kappa, g, 1});
+      tooBig.terms.push_back({4, kappa, g});
     for (double h0 : {0.0, 12.0}) {
       const SolveResult r0 =
           solveNucleus(A, {h0}, base, basis, 1, 1e-11, "0", 0.0);
@@ -374,7 +374,7 @@ int main() {
       }
     }
     Interaction spin = defaultInteraction("spin-local");
-    spin.terms.push_back({3, kappa, g, 1});
+    spin.terms.push_back({3, kappa, g});
     bool threw = false;
     try {
       solveNucleus(3, {0.0}, spin, basis, 1, 1e-11);

@@ -15,39 +15,41 @@ namespace gausscode {
 
 // P6c-2a operator inventory and ordering prescription (plan sec. 7; audit
 // finding 2). The inventory configures the operator content independently
-// of the ordering prescription; the prescription fixes where each term
-// sits: iterated in H0 (the reference Hamiltonian), first perturbation W1,
-// or second perturbation W2. Terms in H0 are iterated and are identified
-// in the ordering record (an iterated 4NF changes the reference
-// Hamiltonian).
+// of the prescription; the prescription fixes where each term sits:
+// iterated in H0 (the reference Hamiltonian), first perturbation W1, or
+// second perturbation W2. Terms in H0 are iterated and are identified in
+// the ordering record (an iterated 4NF changes the reference Hamiltonian).
+// Placement is the only sector label: the code does not assign or infer,
+// or encode power counting.
 //
 // Placement defaults (applyOrdering, plan sec. 7 table):
-//   SU(4) study:  H0 = common NN strength (LO) + optional scalar 3NF (LO)
-//                 + optional model 4NF; W1/W2 = explicitly selected
-//                 corrections (order <= 1 defaults to W1, order 2 to W2).
+//   SU(4) study:  H0 = common NN strength + optional scalar 3NF +
+//                 optional model 4NF; W1/W2 = explicitly selected
+//                 corrections.
 //   PPI-inspired: H0 = independent singlet and triplet separable NN
-//                 strengths (LO) + scalar 3NF (LO); W1 = first perturbation
-//                 (OPE, derivative terms, order-specific fitted shifts,
-//                 4NF at NLO where applicable); W2 = N2LO.
-//   Table-driven: H0 = designated LO NN table (order 0, iterated);
-//                 W1/W2 = designated NLO/N2LO NN tables (orders 1/2) plus
-//                 optional OPE/contact/shift terms; optional Scalar3NF H0.
+//                 strengths + scalar 3NF; W1 = first perturbation (OPE,
+//                 derivative terms, fitted shifts, model 4NF when placed
+//                 there); W2 = second perturbation.
+//   Table-driven: H0 = designated H0 NN table (iterated); W1/W2 =
+//                 designated W1/W2 NN tables plus optional
+//                 OPE/contact/shift terms; optional Scalar3NF H0. Each
+//                 NNTablePotential term must state its placement.
 enum class OrderingPrescription { SU4Study, PPIInspired, TableDriven };
 
 enum class InventoryPlacement { H0, W1, W2 };
 
 enum class InventoryKind {
-  NNCommon,          // SU(4)-study common NN pair strength (LO)
-  NNSinglet,         // PPI-inspired singlet separable NN projector (LO)
-  NNTriplet,         // PPI-inspired triplet separable NN projector (LO)
-  Scalar3NF,         // scalar separable 3-body projector (LO)
+  NNCommon,          // SU(4)-study common NN pair strength (H0)
+  NNSinglet,         // PPI-inspired singlet separable NN projector (H0)
+  NNTriplet,         // PPI-inspired triplet separable NN projector (H0)
+  Scalar3NF,         // scalar separable 3-body projector (H0)
   Model4NF,          // model scalar separable 4-body projector
-  OPE,               // static OPE, channel "central" or "tensor"
+  OPE,               // static OPE, channel "central", "tensor" or "3P0"
   DerivativeContact, // two-derivative contact, channel
                      // "1S0", "3S1", "3P0" or "SD"
-  FittedShift,       // fitted order shift of a lower-order term (`shifts`)
-  NNTablePotential   // table-driven designated LO/NLO/N2LO table
-                     // (order 0/1/2, `table`; strength 1, no channel)
+  FittedShift,       // fitted shift of a lower-placement term (`shifts`)
+  NNTablePotential   // table-driven designated H0/W1/W2 table
+                     // (`table`; strength 1, no channel)
 };
 
 // One inventory entry. Strengths: force/projector kinds are in MeV
@@ -61,16 +63,17 @@ enum class InventoryKind {
 // `source` are provenance strings (e.g. "gaussian2:Lambda=600MeV",
 // "analytic-ope", "analytic-contacts", "default-local", "none").
 //
-// A FittedShift is an order-specific correction to the fitted coupling of
-// the lower-order term named by `shifts`; its channel matches the base
-// term, its order is larger and it lives in W1/W2 (never H0). Each
-// (kind, channel, order) key may appear only once in the inventory, so a
-// fitted term has a single placement and cannot be counted twice.
+// A FittedShift is a perturbation-mediated correction to the fitted
+// coupling of the term named by `shifts`; its channel matches the base
+// term, its placement is later than the base placement (H0 -> W1/W2 or
+// W1 -> W2) and it lives in W1/W2 (never H0). Each
+// (kind, channel, shifts, placement) key may appear only once in the
+// inventory, so a fitted term has a single placement and cannot be
+// counted twice.
 struct InventoryTerm {
   std::string label; // unique name used in the ordering record
   InventoryKind kind{InventoryKind::NNCommon};
   std::string channel; // channel selector (see InventoryKind)
-  int order{0};        // EFT order: 0 = LO, 1 = NLO, 2 = N2LO
   std::optional<InventoryPlacement> placement; // set by applyOrdering
   bool fitted{false}; // fitted coupling (vs model/illustrative)
   double strength{1.0};
@@ -84,21 +87,21 @@ struct InventoryTerm {
 
 struct OperatorInventory {
   OrderingPrescription prescription{OrderingPrescription::SU4Study};
-  // Order-piece convention of a table-driven inventory (ignored by the
+  // Piece convention of a table-driven inventory (ignored by the
   // other prescriptions; see TablePotential.h).
   TablePieces pieces{TablePieces::Incremental};
   std::vector<InventoryTerm> terms;
 };
 
 // Names for records and diagnostics: "su4-study", "ppi-inspired",
-// "table-driven"; "H0", "W1", "W2"; "LO", "NLO", "N2LO" (other orders
-// throw).
+// "table-driven"; "H0", "W1", "W2".
 std::string prescriptionName(OrderingPrescription prescription);
 std::string placementName(InventoryPlacement placement);
-std::string orderName(int order);
 
 // Fill unset placements with the prescription defaults described above.
-// Explicitly set placements are kept; validateInventory then checks them.
+// NNTablePotential terms require an explicit placement and are left
+// unset here. Explicitly set placements are kept; validateInventory then
+// checks them.
 void applyOrdering(OperatorInventory &inventory);
 
 // Configure the model 4NF placement (H0 = iterated in the reference
@@ -109,39 +112,36 @@ void setFourBodyPlacement(OperatorInventory &inventory,
                           InventoryPlacement placement);
 
 // Validate an ordered inventory (throws std::invalid_argument):
-//  - unique non-empty labels; order in 0..2; placement set; non-empty
-//    regulator and source; finite strengths, rangeFm >= 0, kappaFm2 >= 0;
-//  - kind rules: NN kinds need rangeFm > 0, order 0, placement H0;
-//    Scalar3NF needs kappaFm2 > 0, order 0, placement H0; Model4NF needs
-//    kappaFm2 > 0 and any placement (order >= 1 in W1/W2; at most one in
-//    the inventory); OPE
-//    channel "central"/"tensor"/"3P0" and DerivativeContact channel
-//    "1S0"/"3S1"/"3P0"/"SD" (order >= 1) live in W1 or W2;
-//  - prescription rules: SU4Study requires one NNCommon (order 0, H0) and
-//    forbids NNSinglet/NNTriplet; PPIInspired requires one NNSinglet, one
-//    NNTriplet and one Scalar3NF (all order 0, H0) and forbids NNCommon;
-//    TableDriven requires exactly one NNTablePotential term of order 0
-//    (H0), allows at most one each of order 1 (W1) and 2 (W2), forbids
-//    NNCommon/NNSinglet/NNTriplet and Model4NF (optional Scalar3NF), and
-//    checks each table's `order` header against its term order;
-//  - NNTablePotential terms need an attached table, strength 1 and no
-//    channel, and must sit in the placement matching their order
-//    (LO -> H0, NLO -> W1, N2LO -> W2);
-//  - no double counting: duplicate (kind, channel, order) keys (or
-//    duplicate FittedShift targets per (shifts, channel, order)) throw;
-//  - FittedShift: `shifts` names an existing lower-order fitted non-shift
-//    term with the same channel, order >= 1, placement W1 or W2; for a
-//    Scalar3NF/Model4NF base a zero kappaFm2 inherits the base kappa and a
-//    nonzero value must match it.
+//  - unique non-empty labels; placement set; non-empty regulator and
+//    source; finite strengths, rangeFm >= 0, kappaFm2 >= 0;
+//  - kind rules: NN kinds need rangeFm > 0 and placement H0; Scalar3NF
+//    needs kappaFm2 > 0 and placement H0; Model4NF needs kappaFm2 > 0 and
+//    any placement (at most one in the inventory); OPE channels
+//    "central"/"tensor"/"3P0" and DerivativeContact channels
+//    "1S0"/"3S1"/"3P0"/"SD" live in W1 or W2;
+//  - prescription rules: SU4Study requires one NNCommon (H0) and forbids
+//    NNSinglet/NNTriplet; PPIInspired requires one NNSinglet, one
+//    NNTriplet and one Scalar3NF (all H0) and forbids NNCommon;
+//    TableDriven requires exactly one NNTablePotential term in H0, allows
+//    at most one each in W1 and W2, forbids
+//    NNCommon/NNSinglet/NNTriplet and Model4NF (optional Scalar3NF);
+//  - NNTablePotential terms need an attached table, strength 1, no
+//    channel, and placement H0, W1 or W2;
+//  - no double counting: duplicate (kind, channel, shifts, placement)
+//    keys throw (or duplicate FittedShift targets in one placement);
+//  - FittedShift: `shifts` names an existing fitted non-shift term with
+//    the same channel and a strictly earlier placement (H0 < W1 < W2);
+//    for a Scalar3NF/Model4NF base a zero kappaFm2 inherits the base kappa
+//    and a nonzero value must match it.
 void validateInventory(const OperatorInventory &inventory);
 
 // True for terms iterated in the reference Hamiltonian (placement H0).
 bool isIterated(const InventoryTerm &term);
 
 // Canonical ordering summary fields (for the run record and CSV):
-// prescription, iterated (H0) terms, W1 and W2 terms (labels with order
-// names, sorted by label), model 4NF placement ("none" when absent) and
-// the iteration marker ("W1-only" when W2 is empty, else "W1+W2").
+// prescription, iterated (H0) terms, W1 and W2 terms (labels sorted by
+// label), model 4NF placement ("none" when absent) and the iteration
+// marker ("W1-only" when W2 is empty, else "W1+W2").
 struct OrderingSummary {
   std::string prescription;
   std::string iterated;
@@ -158,10 +158,10 @@ struct OrderingSummary {
   std::string compact() const;
 };
 
-// Build the ordering summary of a validated and ordered inventory. Example:
-// "prescription=su4-study; iterated=nn-common(LO);
-// w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); w2=none;
-// 4nf=none; iteration=W1-only".
+// Build the ordering summary of a validated and ordered inventory.
+// Example: "prescription=su4-study; iterated=nn-common;
+// w1=c2s,c2sd,c2t,ope-central,ope-tensor; w2=none; 4nf=none;
+// iteration=W1-only".
 OrderingSummary orderingSummary(const OperatorInventory &inventory);
 std::string orderingRecord(const OperatorInventory &inventory);
 
@@ -173,12 +173,12 @@ std::string orderingRecord(const OperatorInventory &inventory);
 std::string inventoryTableManifest(const OperatorInventory &inventory);
 std::string inventoryTableHash(const OperatorInventory &inventory);
 
-// P6d-1: designated LO/NLO/N2LO table set of a validated table-driven
+// P6d-1: designated H0/W1/W2 table set of a validated table-driven
 // inventory (TablePotential.h). Collects the NNTablePotential terms by
-// order, fills the term labels and derives the incremental perturbation
-// pieces w1/w2 (aliases for incremental sets, NLO-LO and N2LO-NLO for
-// cumulative sets). Throws std::invalid_argument for other prescriptions
-// or an inconsistent set.
+// placement, fills the term labels and derives the perturbation pieces
+// w1/w2 (aliases for incremental sets, W1-H0 and W2-W1 for cumulative
+// sets). Throws std::invalid_argument for other prescriptions or an
+// inconsistent set.
 TablePotentialSet
 tablePotentialSetFromInventory(const OperatorInventory &inventory);
 
@@ -189,7 +189,7 @@ tablePotentialSetFromInventory(const OperatorInventory &inventory);
 //   prescription = su4-study | ppi-inspired | table-driven
 //   pieces = incremental | cumulative       (table-driven only; default
 //                                            incremental)
-//   term label=LABEL kind=KIND [channel=CHANNEL] [order=0|1|2]
+//   term label=LABEL kind=KIND [channel=CHANNEL]
 //        [placement=auto|H0|W1|W2] [fitted=yes|no] [strength=MEV]
 //        [range_fm=FM] [kappa_fm2=FM^-2] [regulator=TEXT] [source=TEXT]
 //        [shifts=LABEL] [table=PATH]
@@ -197,17 +197,18 @@ tablePotentialSetFromInventory(const OperatorInventory &inventory);
 // KIND is one of NNCommon, NNSinglet, NNTriplet, Scalar3NF, Model4NF, OPE,
 // DerivativeContact, FittedShift, NNTablePotential (lowercase kebab
 // aliases are also accepted); placement=auto or an omitted placement leaves
-// the default for applyOrdering. Table paths are resolved relative to the
-// inventory file directory and read with readNNTable (the inventory term
-// keeps the unit table scaled by its strength for the operator kinds; an
+// the default for applyOrdering (NNTablePotential requires an explicit
+// placement). Table paths are resolved relative to the inventory file
+// directory and read with readNNTable (the inventory term keeps the unit
+// table scaled by its strength for the operator kinds; an
 // NNTablePotential term is the designated whole potential table of its
-// order). The reader applies ordering defaults, validates the inventory and,
-// for table-driven inventories, validates the designated table set
+// placement). The reader applies ordering defaults, validates the inventory
+// and, for table-driven inventories, validates the designated table set
 // (TablePotential.h) before returning; unknown fields, duplicate fields,
 // missing files or inconsistent sets throw.
 OperatorInventory readOperatorInventory(const std::string &path);
 
-// Spin decomposition of a spin-dependent LO separable/contact strength in
+// Spin decomposition of a spin-dependent separable/contact strength in
 // the paper's convention (plan sec. 7):
 //   V = (C_s + C_t sigma_1.sigma_2) P_R,
 //   C_0^s = C_s - 3 C_t (singlet, sigma_1.sigma_2 = -3),
@@ -242,14 +243,15 @@ double projectorFromContact(double contactMevFm3, double rangeFm);
 //    (2<-0) and d3d1 (2<-2) with s=1, j=1, t=0; OPE "3P0": one L=1
 //    pair-wave term on the table p30 block (l'=l=1, s=1, j=0, t=1);
 //  - DerivativeContact "1S0"/"3S1": the corresponding pair term; "SD": the
-//    sd and ds tensor terms; "3P0" is rejected (needs L=1 channels);
+//    sd and ds tensor terms; "3P0" sends the p30 block to an L=1 pair-wave
+//    term;
 //  - FittedShift: same mapping as its base OPE/DerivativeContact term on
 //    the shift's own table and strength.
 // H0 checks:
 //  - SU(4) study: NNCommon strength and range against spec.force (spinMev =
 //    0); Scalar3NF/Model4NF H0 entries against spec.force.terms (body rank
-//    3/4, kappa = kappaFm2, strength = strengthMeV, order = order + 1); the
-//    spec must not carry separableH0.
+//    3/4, kappa = kappaFm2, strength = strengthMeV); the spec must not
+//    carry separableH0.
 //  - PPI-inspired (P6c-2b): spec.force must be the zero-strength spin-local
 //    basis-scale force (strengthMev = spinMev = 0); the independent
 //    singlet/triplet separable NN terms become spec.separableH0 (strengths
@@ -257,10 +259,10 @@ double projectorFromContact(double contactMevFm3, double rangeFm);
 //    against spec.force.terms as above.
 //  - Table-driven (P6d-2): spec.force must be the zero-strength spin-local
 //    basis-scale force (spec.separableH0 unset); spec.tables receives the
-//    designated table set; the NLO/N2LO table pieces and the LO tensor
-//    blocks become driver W1/W2 groups inside buildPerturbativeSystem;
-//    optional Scalar3NF H0 entries are checked against spec.force.terms as
-//    above; OPE/contact/shift terms keep the mapping below.
+//    designated table set; the W1/W2 table pieces and the H0 tensor blocks
+//    become driver W1/W2 groups inside buildPerturbativeSystem; optional
+//    Scalar3NF H0 entries are checked against spec.force.terms as above;
+//    OPE/contact/shift terms keep the mapping below.
 // Non-H0 terms become W1/W2 operator groups: OPE, derivative contacts,
 // Model4NF (body rank 4, kappaFm2, strength), FittedShift of
 // Scalar3NF/Model4NF (same base kappa, delta strength), FittedShift of

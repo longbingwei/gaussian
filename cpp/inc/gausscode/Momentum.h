@@ -105,7 +105,7 @@ struct NNTable {
   std::string channels;
   // Provenance (P4a-2 importer; manufactured tables leave them empty and
   // writeNNTable fills neutral defaults). Header fields:
-  //   preset, order, code_version, code_commit, producer, regulator,
+  //   preset, code_version, code_commit, producer, regulator,
   //   gaussian_power, nz, lambda_reg, job, parameters_sha256, physconst,
   //   mesh, channels, p/w, sha256 (block body), manifest_sha256 (all
   //   non-comment header lines except the two hash lines).
@@ -114,7 +114,6 @@ struct NNTable {
   std::string job;              // export job/override specification
   std::string parametersSha256; // digest of the resolved parameter set
   std::string manifestSha256;
-  int order{0};
   int gaussianPower{0};     // 0 = not applicable (manufactured / no regulator)
   int nz{0};                // potential quadrature parameter (0 = unrecorded)
   double lambdaRegMev{0.0}; // cutoff Lambda in MeV (0 = no regulator)

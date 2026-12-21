@@ -3661,10 +3661,10 @@ int main() {
   }
 
   // 8. Physics smoke (native-only numbers, printed): S-wave-only triton and
-  //    alpha energies with the committed producer table mmwly_600_lo and
+  //    alpha energies with the committed producer table mmwly_600_h0 and
   //    with the analytic power-2 OPE table. References in tests 2-7 are
   //    manufactured; only this smoke uses the producer table. The S-wave
-  //    part of the LO table does not bind the deuteron (the full 3S1-3D1
+  //    part of the H0 table does not bind the deuteron (the full 3S1-3D1
   //    deuteron is bound at -2.2325 MeV, TestEftOperators), so the S-wave
   //    triton and alpha are unbound too; the analytic OPE alone is
   //    repulsive in the S-wave channels.
@@ -3683,7 +3683,7 @@ int main() {
       return widths;
     };
     const std::string path = (std::filesystem::path(GAUSSCODE_SOURCE_DIR) /
-                              "cpp/tests/fixtures/nn/mmwly_600_lo.txt")
+                              "cpp/tests/fixtures/nn/mmwly_600_h0.txt")
                                  .string();
     const NNTable mmwly = readNNTable(path);
     // S-wave-only deuteron with the same table (l=0 states only).
@@ -3699,7 +3699,7 @@ int main() {
       const double e30 = solvePairOrbital(states, mmwly, 2, 2, 0, 0.0, 1, 1e-8)
                              .at(0)
                              .energyMev;
-      std::printf("  smoke mmwly_600_lo: S-wave-only deuteron 1S0 %.6f MeV, "
+      std::printf("  smoke mmwly_600_h0: S-wave-only deuteron 1S0 %.6f MeV, "
                   "3S1 %.6f MeV (unbound without the 3S1-3D1 tensor)\n",
                   e10, e30);
       CHECK(std::isfinite(e10) && std::isfinite(e30));
@@ -3711,7 +3711,7 @@ int main() {
     const NNTable ope =
         eftOpeTable(opeGrid, EftOpeConstants{}, reg, EftOpePart::Both, 8);
     const std::pair<const NNTable *, const char *> tables[2] = {
-        {&mmwly, "mmwly_600_lo"}, {&ope, "analytic-OPE-power2"}};
+        {&mmwly, "mmwly_600_h0"}, {&ope, "analytic-OPE-power2"}};
     double energy[2][2] = {{0.0, 0.0}, {0.0, 0.0}};
     for (int it = 0; it < 2; ++it) {
       const NNTable &table = *tables[it].first;

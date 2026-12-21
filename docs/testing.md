@@ -104,7 +104,7 @@ CTest targets:
   `inventory_sha256`, `prescription`, `iterated`, `w1`, `w2`, `4nf`,
   `iteration`, `ordering=` compact record); explicit W2 placement gives
   `W1+W2`, `has_w2=true`,
-  `e2 = e2_direct + e2_iter` and `w2=c2s(NLO)` in the record;
+  `e2 = e2_direct + e2_iter` and `w2=c2s` in the record;
   PPI-inspired inventory (separable H0 -17/-9 MeV, 3NF -5 MeV, iterated
   4NF, W1 OPE + contacts + singlet shift, fixture spin-local strength
   ignored) reproduces the R42 triton pins and record; R85 adds an alpha
@@ -175,7 +175,7 @@ CTest targets:
   central/tensor split (tensor has zero 1S0 and 3S1–3S1 diagonal, nonzero
   SD/D3D1; Hermiticity), angular quadrature convergence (order 8 vs 16
   1.8e-6, 16 vs 20 3.5e-9), the committed `mmwly_600` OPE-only table at
-  power 4 (rel 5e-9–3e-8), MMWLY LO deuteron binding −2.2325 MeV in a
+  power 4 (rel 5e-9–3e-8), MMWLY H0 deuteron binding −2.2325 MeV in a
   Gaussian 3S1–3D1 basis, A=2 1S0/3P0 contact levels and 3S1–3D1 mixing
   with explicit `tan(theta) = c_D/c_S` and the derivative slope check,
   the signed two-state PT2 interference (audit finding 1: −1.125 and
@@ -230,7 +230,7 @@ CTest targets:
   S'=1/2 triton and S'=0 alpha contributions below 1e-32, direct
   diagonalization of the L=0/L=2 off-diagonal block at lambda=0.02/0.01
   matching E2 with 4x error reduction (the L=2 diagonal tensor block is
-  not built; it enters at O(lambda^3)), and the MMWLY N2LO producer
+  not built; it enters at O(lambda^3)), and the MMWLY W2 producer
   smoke (triton -0.688318 MeV, alpha -1.510190 MeV).
 - `TestPerturbation` — P6a perturbation-theory core
   ([eq:cg-perturbation], [eq:pt-expansion], [eq:pt-spectral],
@@ -301,7 +301,7 @@ CTest targets:
   source names and W2 splits; `sectorSpecFromInventory` table-driven
   branch with coexisting contact, Scalar3NF validation and rejections;
   fdv2 anchor on the 169-shape systematic basis with the 48-node
-  pionlessG_600 LO table: explicit -28.533746 vs spin-local -28.533764
+  pionlessG_600 H0 table: explicit -28.533746 vs spin-local -28.533764
   vs fdv2 -28.585001 MeV (51 keV, gate 0.1 MeV; ~22 s total test). Also
   P6c-1 perturbation driver and first-order
   observables ([eq:pt-expansion], [eq:point-proton], [eq:charge]): SU(4)
@@ -338,13 +338,13 @@ CTest targets:
   `estimatePerturbativeMemory(..., iterateTensor=true)` estimate; R62b
   checks `referenceBlock` 0 (Stage A) versus -1 (Stage B coupled) and the
   zero-tensor L=0-lowest assumption; R64a adds the Stage C diagonal D-wave
-  3D2 source/coverage gate (`nn-nlo:pw:2,2,1,2,0`, nonzero E2 shift);
-  R64e adds P/F/generic/scalar source/coverage gates (`nn-nlo:3P0`,
+  3D2 source/coverage gate (`nn-w1:pw:2,2,1,2,0`, nonzero E2 shift);
+  R64e adds P/F/generic/scalar source/coverage gates (`nn-w1:3P0`,
   `pw:1,1,0,1,0`, `pw:2,4,1,3,0`, `scalar:0`) and updates the
   channel-complete `ope_600_all` coverage count to 18 consumed; R64f
   adds Stage B dense pair-wave cross-source acceptance (T6c); R71 checks
   Stage B pair-wave E0/E1/E2Iter/E2 equal Stage A in the zero-tensor
-  limit for both NLO and LO generic pair-wave groups; R72 checks the
+  limit for both W1 and H0 generic pair-wave groups; R72 checks the
   Stage B W2 `scalar:0` diagonal expectation on an L=2-admixed reference
   (nonzero) versus a pure L=0 reference (zero). R85 adds Stage B
   scalar many-body W1 3NF shift + W2 4NF parity with Stage A on the
@@ -354,14 +354,14 @@ CTest targets:
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)
   R^3 g; separable table vs power-2 Gaussian contact anchor 2.0e-16);
   SU(4)-study inventory of the R39/R40 table (record
-  `prescription=su4-study; iterated=nn-common(LO);
-  w1=c2s(NLO),c2sd(NLO),c2t(NLO),ope-central(LO),ope-tensor(LO); w2=none;
+  `prescription=su4-study; iterated=nn-common;
+  w1=c2s,c2sd,c2t,ope-central,ope-tensor; w2=none;
   4nf=none; iteration=W1-only`; `orderingSummary` fields checked against
   the record) reproduces the triton (E0 -5.137711, E1
   3.577105, E2 -0.970023 MeV and radii) and alpha (-16.611703/7.177907/
   -2.150025) regression rows through `sectorSpecFromInventory` (5 groups;
   equal to the direct two-group spec); validation rejections (missing/
-  duplicate/misplaced NNCommon, double counting, order/channel/provenance,
+  duplicate/misplaced NNCommon, double counting, kind/channel/placement/provenance,
   force mismatch); 3NF/4NF H0 record and many-body-term mismatch
   rejection, 4NF placement H0/W1/W2 with W1/W2 driver acceptance
   (zero matrix on A=3; R85); FittedShift rules and W2 shift mapping;
@@ -372,23 +372,23 @@ CTest targets:
   PPI-inspired ordering/record (independent singlet/triplet, 3NF, shifts,
   4NF at W1; equal strengths valid) and table manifest/hash changes.
   R57 table-driven sets: ordering record
-  `prescription=table-driven; iterated=nn-lo(LO); w1=nn-nlo(NLO);
-  w2=nn-n2lo(N2LO); 4nf=none; iteration=W1+W2`, incremental aliasing vs
+  `prescription=table-driven; iterated=nn-h0; w1=nn-w1;
+  w2=nn-w2; 4nf=none; iteration=W1+W2`, incremental aliasing vs
   cumulative element-wise differences, partial-sum tables round-tripped on
   disk back to the committed `mmwly_600` tables (1e-12), coverage
-  (`mmwly_600_lo`: 5 consumed, 0 ignored; `ope_600_all` at R57: 8
+  (`mmwly_600_h0`: 5 consumed, 0 ignored; `ope_600_all` at R57: 8
   consumed, 10 ignored with the three diagonal D-wave blocks; after R64e
-  all 18 blocks are consumed), and validation/reader rejections (order
-  header, grid, channels, preset, regulator, gaussian_power, nz,
-  lambda_reg, physconst, missing S-wave, cumulative without NLO,
+  all 18 blocks are consumed), and validation/reader rejections (grid,
+  channels, preset, regulator, gaussian_power, nz,
+  lambda_reg, physconst, missing S-wave, cumulative without W1,
   difference block mismatch, pieces errors). The PPI-inspired driver path is covered by
   `TestPpiH0`. R100 adds `OPE channel=3P0` mapping to L=1
   `pairWaveTerms` (including malformed-channel rejection). R58 adds
   scalar/pw-block differences (scalar:0..2
   coverage of `localGaussianTable`, `tableDifference` on scalar and pw
-  blocks with mismatch rejections), incremental N2LO without NLO, and
+  blocks with mismatch rejections), incremental W2 without W1, and
   non-table-driven set rejection. R62a adds directly assembled
-  `validateTablePotentialSet` checks (missing lower-order block,
+  `validateTablePotentialSet` checks (missing earlier-slot block,
   missing/mismatched incremental W1 piece, grid mismatch, cumulative piece
   content) and a direct malformed TablePotentialSet driver rejection in
   `TestPerturbativeLevels`. R70 checks `tableCoverage(table, orbitalL=1)`
@@ -396,20 +396,20 @@ CTest targets:
   rejects other orbital L values.
 - `TestTargetForces` — consolidated target-force regression matrix
   (R101): pins and parity-checks Set 1/Set 2 rows of `forces.md` across
-  A=3–6 and S/P/D/SD channels: A=3/4 SU(4) separable LO+3NF+4NF
+  A=3–6 and S/P/D/SD channels: A=3/4 SU(4) separable H0+3NF+4NF
   (-7.130167537/-24.773633090 MeV), spin-local central+spin+3NF+4NF
   (-1.131565/-12.490340 MeV, matter/proton radii), derivative-contact and
   nn2b-table H0 rows, 4NF H0-only shift, A=3/4 separable singlet/triplet
   H0+3NF/4NF, A=3 PPI-style W1 contacts (E0 1.626482, E1 -0.274385,
-  E2 -0.001100 MeV, r_m 1.87358, dr -0.00150, sources c2-nlo/c2sd-nlo);
-  A=5/A=6 SU4 LO+3NF+4NF, spin-local central+spin+3NF+4NF and contact-table
+  E2 -0.001100 MeV, r_m 1.87358, dr -0.00150, sources c2-w1/c2sd-w1);
+  A=5/A=6 SU4 H0+3NF+4NF, spin-local central+spin+3NF+4NF and contact-table
   dense S/P/D/SD rows, direct separable H0+3NF/4NF dense S/P/D/SD rows
   with `clusterSpinReferenceStates`/`clusterOrbitalReferenceStates` and
-  SVM initial-energy parity; A=3/4 NLO scalar 3NF `FittedShift` W1
+  SVM initial-energy parity; A=3/4 W1 scalar 3NF `FittedShift` W1
   source/level rows; table-driven Stage A/B zero-tensor parity
   (E0 9.769235, E1 -0.256333, E2 -0.000944 MeV, r_m 1.87546) with
   source-name check; production PPIG400 inventory record/source check
-  including `3nf-lo-nlo`.
+  including `3nf-w1`.
 - `TestProductionBasis` — P8c production-basis hand-off: small native
   reference convergence rows with equal-dimension controls (A=2 fixed
   15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10
@@ -431,14 +431,14 @@ CTest targets:
   reproducibility/convergence gates, not fitted production tables; see the
   P8c table in `solver.md`. R100 adds the PPIG400 production PPI fit
   gates: fit parameter/conversion anchors, validated production H0/W1/W2
-  inventory (`ppiProductionFit`/`ppiProductionInventory`), N2LO
+  inventory (`ppiProductionFit`/`ppiProductionInventory`), W2
   contact-table polynomial check, committed production fixture
   `cpp/tests/fixtures/ppi/triton_ppig400.txt` (12 shapes, `sep_pair` +
-  LO 3NF, E0 -7.103094343 MeV), and N=80 triton binding fit row
-  (-8.4818 MeV). R104 adds the NLO 3NF `FittedShift` in W1
-  (`3nf-lo-nlo`, `delta g3 = -8.976018381 MeV`, 17-term inventory),
-  pins the N=80 NLO anchor E0 + E1 = -8.4818 MeV and updates the N=4/6
-  NLO/N2LO rows (E0 -5.809210/-6.050136, E1 -1.980615/-1.287847,
+  H0 3NF, E0 -7.103094343 MeV), and N=80 triton binding fit row
+  (-8.4818 MeV). R104 adds the W1 3NF `FittedShift` in W1
+  (`3nf-w1`, `delta g3 = -8.976018381 MeV`, 17-term inventory),
+  pins the N=80 W1 anchor E0 + E1 = -8.4818 MeV and updates the N=4/6
+  W1/W2 rows (E0 -5.809210/-6.050136, E1 -1.980615/-1.287847,
   E2 5.320861/4.555672 MeV).
 - `TestResponseSvm` — P8b-1/P8b-2 response-state SVM: 87 orthonormal
   candidates from the triton spin-local P6 tensor benchmark (all-pairs
@@ -472,10 +472,10 @@ CTest targets:
   seed repeats (3 seeds at a 3-ket budget, deterministic repeat, E
   -8.168265..-8.057631 MeV spread 0.1106, CLI `--seeds`/
   `--observable-tolerance` record fields); R59 table-H0 reference SVM
-  (LO pionlessG_600 table: monotone accepted energies, final energy equal
+  (H0 pionlessG_600 table: monotone accepted energies, final energy equal
   to fixed `explicitSectorStates` and the PT driver E0, checkpoint restore
   parity, table-change options-hash rejection; CLI `svm --inventory` run
-  checking record `h0=table lo_table_sha256=`/`l2_shapes=0`, zero-strength
+  checking record `h0=table h0_table_sha256=`/`l2_shapes=0`, zero-strength
   kernel force, determinism, `--nn-table` and SU(4)-inventory rejections);
   R55 new response shapes
   (base E2 -1.132974, one shape -1.919544, two shapes -2.381080 = full;
@@ -564,9 +564,9 @@ CTest targets:
   3NF and iterated 4NF in H0, 6 W1 groups including the singlet shift
   pair term; R97 checks the `3P0` derivative-contact inventory maps to
   the L=1 `3P0` pair-wave source and drives `perturbSector`; record
-  `prescription=ppi-inspired; iterated=3nf(LO),
-  4nf(NLO),nn-lo-singlet(LO),nn-lo-triplet(LO); w1=c2s(NLO),c2sd(NLO),
-  c2t(NLO),ope-central(LO),ope-tensor(LO),shift-singlet(NLO); w2=none;
+  `prescription=ppi-inspired; iterated=3nf,
+  4nf,nn-singlet-h0,nn-triplet-h0; w1=c2s,c2sd,
+  c2t,ope-central,ope-tensor,shift-singlet; w2=none;
   4nf=H0; iteration=W1-only`): triton E0 -1.498567, E1 5.599964, E2
   -1.606509 MeV, r_m 1.86052 (+0.019945), r_pp 1.93765 (+0.025285), r_ch
   2.06483 (+0.023727) fm; alpha E0 -12.178106, E1 10.873217, E2 -3.353718
@@ -589,7 +589,7 @@ CTest targets:
   (2e-15); one-sided vs explicit (A!)² two-sided permutation sum (1e-14);
   Blocks adapter `C^T M C`; SU(4)-path singlet-band and spin-local
   momentum-path energy parity (1e-9); printed S-wave smoke of
-  `mmwly_600_lo` (S-wave LO unbound, as without the 3S1-3D1 tensor) and
+  `mmwly_600_h0` (S-wave H0 unbound, as without the 3S1-3D1 tensor) and
   analytic power-2 OPE (repulsive). P6d-2 (R60) adds the L=2 diagonal
   l=2 D3D1 kernel: validation of the D3D1-only l=2 channel and l in
   {0,2}; A=2 reduction to `pairOrbitalOperators` l=2 with exact factors
@@ -688,7 +688,7 @@ CTest targets:
 - `TestDWave` — P4b-2 A=2 radial orbital Gaussians: analytic
   overlap/kinetic/trap moments against quadrature, S-wave consistency
   with the P4a deuteron solver, manufactured 3S1-3D1 mixing and symmetry,
-  committed `mmwly_600` N2LO D-wave solve, and the 3P0 control with `p30`
+  committed `mmwly_600` W2 D-wave solve, and the 3P0 control with `p30`
   table I/O round trip.
 - `TestBlocks` — P4b-1 rectangular `C_B^T M C_K` block and `apply` API
   against a direct reference, reverse-adjoint transpose, unequal bra/ket
@@ -730,17 +730,17 @@ CTest targets:
   tables in `cpp/tests/fixtures/nn/` (manifest, grid, SHA-256,
   Hermiticity `V_DS(p',p) = V_SD(p,p')`, symmetric diagonal blocks),
   prints the signed 3S1–3D1 S-D element at unequal momenta with its
-  adjoint (`mmwly_600` N2LO, after the R28 conversion fix:
+  adjoint (`mmwly_600` W2, after the R28 conversion fix:
   `SD = -6.91155215`, transposed `SD = -4.32683399`, `DS` adjoint
   identical at p' = 1.948, p = 2.669 fm⁻¹; max |SD(p',p) − SD(p,p')| =
-  5.520), regenerates N2LO and OPE-only LO tables with `ExportNN`
+  5.520), regenerates W2 and OPE-only H0 tables with `ExportNN`
   (blocks agree to 1e-12), compares a withheld point (p' = 137.5,
   p = 249.7 MeV) against bilinear interpolation (relative errors
   3.3e-3, 5.5e-3, 5.8e-3 for 1S0, 3S1, SD), checks the analytic OPE
   (P5-1) at power 4 against the committed OPE-only table (3e-8) and at
   power 2 against a fresh `gaussian_power=2` producer table (1e-9),
   checks the absolute conversion against analytic
-  `pionlessQ` contacts with `regulator=none` (LO constants and NLO
+  `pionlessQ` contacts with `regulator=none` (H0 constants and W1
   c + d(p'^2+p^2), relative error 0), checks producer provenance
   equality for regenerated tables, and rejects a truncated table.
   P4a-4: checks the committed `ope_600_all.txt` (9 channels, 12 generic
@@ -767,10 +767,10 @@ scaled modified spherical Bessel functions (a scalar potential sums
 reproduce the position-space pair kernels to 1e-15 including A=3
 spectator correlations.
 
-fdv2 tables: `ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>
+fdv2 tables: `ExportNN <preset> <piece> <Lambda_mesh_MeV> <n> <nTail>
 <out> [key=value ...]` (built with the fdv2 compiler when
 `-DGAUSSCODE_NN2B_DIR` is set) writes the `gausscode-nn-table v1` text
-format: header (`schema`, `preset`, `order`, `code_version`,
+format: header (`schema`, `preset`, `code_version`,
 `code_commit`, `producer` `fdv2@<commit>[+dirty];headers=<hash>`,
 resolved `regulator`, `gaussian_power`, `nz`, `lambda_reg`, `job`,
 `parameters_sha256`, `physconst` `hbarC`/`mN`, `mesh`, `channels`,
@@ -785,21 +785,21 @@ kernel; corrected in R28 from `(2π)³/m_N`); the regulator is already
 included per leg by the producer and the leg factor is not in the
 table. Imported blocks satisfy Hermiticity
 `V_DS(p',p) = V_SD(p,p')`; the signed `V_SD(p',p)` at unequal momenta
-from `mmwly_600` N2LO is the signed reference for P5. `readNNTable`
+from `mmwly_600` W2 is the signed reference for P5. `readNNTable`
 rejects unknown keys, bad grids, truncated blocks, missing provenance,
 and body/manifest hash mismatches;
 `interpolateTable` gives bilinear values between nodes (withheld-point
 check in `TestNNProducer`); non-finite grid/block values are rejected on
 read and write. Committed reference tables:
-`cpp/tests/fixtures/nn/mmwly_600_{lo,nlo,n2lo}.txt` and
-`mmwly_600_ope_lo.txt` (mmwly_600 with the contact `*_paras` zeroed)
-and `ope_600_all.txt` (fdv2 ppi family order 1 with all contacts zeroed,
+`cpp/tests/fixtures/nn/` (the mmwly_600 designated table set and
+`mmwly_600_ope_h0.txt` with the contact `*_paras` zeroed,
+and `ope_600_all.txt` with all contacts zeroed,
 gaussian4, 9 channels: 1S0, 3S1-3D1, 1P1, 3P0, 3P1, 3P2-3F2, 1D2, 3D2,
 3D3-3G3, 18 blocks), all on 24 nodes (n=16, nTail=8, Lambda_mesh=600
 MeV). The native CLI attaches
 a table with `--nn-table PATH` / job key `nn_table`; the CSV force
 label gains `+nn` and the record carries `nn_table_sha256=`,
-`nn_preset=` and `nn_order=`. Only the pair S-wave block (l=0) enters
+`nn_preset=`. Only the pair S-wave block (l=0) enters
 an L=0 solve (SU(4): 3S1 S-S; spin-local: 1S0 and 3S1 S-S with the
 projectors `P^{s=0}P^{t=1}` and `P^{s=1}P^{t=0}`); S-D/D-D mixing is
 deferred to P4b.
@@ -826,8 +826,8 @@ baseline is `hbarC = 197.3269804` MeV fm, `mN = 939.0` MeV,
 `mpi = 138.03` MeV, `gA = 1.29`, `fpi = 92.4` MeV; `K = hbarC^2/mN =
 41.4674518` MeV fm². `massP = 938.27208943` MeV, `r_proton = 0.84075`
 fm and `r2_neutron = −0.1155` fm² are gausscode-only inputs. Record
-lines carry `physconst=`, `job=`, `nn_table_sha256=`, `nn_preset=`,
-`nn_order=` and solver/limits/status fields.
+lines carry `physconst=`, `job=`, `nn_table_sha256=`, `nn_preset=`
+and solver/limits/status fields.
 
 ## Reference data
 
@@ -896,30 +896,30 @@ system/channel variants (including CLI, SVM and Stage B).
 
 | target row | A=3 | A=4 | A=5 | A=6 |
 |---|---|---|---|---|
-| Set 1 LO SU(4) separable 2NF + 3NF | TF SU4 LO+3NF+4NF; PpiH0 equal-strength; Cli/Replay | TF; PpiH0; Cli/Replay | TF SU4 S/P/a6 rows; Cluster SU4/CLI | TF SU4; Cluster SU4/CLI |
-| Set 1 NLO central + spin-spin (1S0 != 3S1) | TF spin-local explicit; Sector/PpiH0 | TF; Sector/PpiH0 | TF spin-local+3NF/4NF S/P; Cluster R76/R79/R99 | TF L=0; Cluster R76/R99 |
-| Set 1 NLO two-derivative 2NF | TF contact H0; PT/OP W1 contacts | TF; PT/OP | TF contact-table dense S/P/D/SD; Cluster R77/R92 | TF contact-table dense L=0/D/SD; Cluster R77/R92 |
-| Set 1 NLO scalar 3NF shift (W1) | TF A=3 3NF-W1; PB N=80 anchor + N=4/6 | TF A=4 3NF-W1 | Cluster R95 A=5 PPI shift-3nf W1 | Cluster R95 A=6 PPI shift-3nf W1 |
-| Set 1 NLO separable 4NF (H0) | TF body-rank>A zero check | TF 4NF H0-only shift | TF terms34 + Cluster R84/R99 active-term check | TF terms34 + Cluster R84/R99 |
-| Set 1 NLO nn2b tables | TF table H0; PT/OP table-driven; Cli | TF table H0; PT/OP; Cli | TF contact-table dense S/P/D/SD; Cluster R88/R92/R95 | TF contact-table dense L=0/D/SD; Cluster R92/R95 |
-| Set 2 LO central + spin-spin 2NF + 3NF | TF spin-local explicit + TF separable H0; Sector | TF spin-local + separable H0; Sector | TF spin-local + TF separable H0 S/P; CLI/SVM R99 | TF spin-local + separable H0; CLI/SVM R99 |
-| Set 2 NLO two-derivative 2NF | TF W1 contact sources (c2-nlo/c2sd-nlo); PpiH0/OP | TF/PpiH0/OP | TF contact-table dense direct; Cluster R88/R92/R97 | TF contact-table dense direct; Cluster R92/R97 |
-| Set 2 NLO scalar 3NF shift (W1) | TF A=3 3NF-W1; PB N=80 anchor + N=4/6 | TF A=4 3NF-W1 | Cluster R95 A=5 PPI shift-3nf W1 | Cluster R95 A=6 PPI shift-3nf W1 |
-| Set 2 NLO separable 4NF (H0) | TF zero check | TF 4NF H0-only + terms34 | TF terms34 + Cluster R99 | TF terms34 + Cluster R99 |
-| Set 2 NLO nn2b tables | TF table H0/W1; OP/PT | TF; OP/PT | TF dense table rows; Cluster PPI/Stage B R95/R96 | TF dense table rows; Cluster PPI/Stage B R95/R96 |
+| Set 1 H0 SU(4) separable 2NF + 3NF | TF SU4 H0+3NF+4NF; PpiH0 equal-strength; Cli/Replay | TF; PpiH0; Cli/Replay | TF SU4 S/P/a6 rows; Cluster SU4/CLI | TF SU4; Cluster SU4/CLI |
+| Set 1 central + spin-spin (1S0 != 3S1) | TF spin-local explicit; Sector/PpiH0 | TF; Sector/PpiH0 | TF spin-local+3NF/4NF S/P; Cluster R76/R79/R99 | TF L=0; Cluster R76/R99 |
+| Set 1 two-derivative 2NF | TF contact H0; PT/OP W1 contacts | TF; PT/OP | TF contact-table dense S/P/D/SD; Cluster R77/R92 | TF contact-table dense L=0/D/SD; Cluster R77/R92 |
+| Set 1 scalar 3NF shift (W1) | TF A=3 3NF-W1; PB N=80 anchor + N=4/6 | TF A=4 3NF-W1 | Cluster R95 A=5 PPI shift-3nf W1 | Cluster R95 A=6 PPI shift-3nf W1 |
+| Set 1 scalar 4NF model (H0) | TF body-rank>A zero check | TF 4NF H0-only shift | TF terms34 + Cluster R84/R99 active-term check | TF terms34 + Cluster R84/R99 |
+| Set 1 nn2b tables | TF table H0; PT/OP table-driven; Cli | TF table H0; PT/OP; Cli | TF contact-table dense S/P/D/SD; Cluster R88/R92/R95 | TF contact-table dense L=0/D/SD; Cluster R92/R95 |
+| Set 2 H0 central + spin-spin 2NF + 3NF | TF spin-local explicit + TF separable H0; Sector | TF spin-local + separable H0; Sector | TF spin-local + TF separable H0 S/P; CLI/SVM R99 | TF spin-local + separable H0; CLI/SVM R99 |
+| Set 2 two-derivative 2NF | TF W1 contact sources (c2s-w1/c2sd-w1); PpiH0/OP | TF/PpiH0/OP | TF contact-table dense direct; Cluster R88/R92/R97 | TF contact-table dense direct; Cluster R92/R97 |
+| Set 2 scalar 3NF shift (W1) | TF A=3 3NF-W1; PB N=80 anchor + N=4/6 | TF A=4 3NF-W1 | Cluster R95 A=5 PPI shift-3nf W1 | Cluster R95 A=6 PPI shift-3nf W1 |
+| Set 2 scalar 4NF model (H0) | TF zero check | TF 4NF H0-only + terms34 | TF terms34 + Cluster R99 | TF terms34 + Cluster R99 |
+| Set 2 nn2b tables | TF table H0/W1; OP/PT | TF; OP/PT | TF dense table rows; Cluster PPI/Stage B R95/R96 | TF dense table rows; Cluster PPI/Stage B R95/R96 |
 | table-driven Stage A/B parity | TF zero-tensor A/B parity; PT | PT/Cluster | Cluster R96; SVM Stage B | Cluster R96; SVM Stage B |
-| PPI production fit/fixture | PB fit anchors (incl. NLO 3NF W1 shift) + triton fixture/N=80 rows + N=4/6 rows | PB fit anchors (shared parameters) | A=5,6 cluster PPI inventory path tested in Cluster R95/R99; production LECs/tables reusable | same |
+| PPI production fit/fixture | PB fit anchors (incl. W1 3NF shift) + triton fixture/N=80 rows + N=4/6 rows | PB fit anchors (shared parameters) | A=5,6 cluster PPI inventory path tested in Cluster R95/R99; production LECs/tables reusable | same |
 | SVM/CLI parity anchors | SVM R99/R94; Cluster R99/R96; Cli R99/Basis | same | SVM R99/R94/R96; Cluster R99/R96/R95 | SVM R99/R94/R96; Cluster R99/R96/R95 |
 
-Notes: Set 2 LO at A=3,4 has two equivalent direct H0 representations
+Notes: Set 2 H0 at A=3,4 has two equivalent direct H0 representations
 covered in TF: spin-local `V_c+V_sigma sigma.sigma` + scalar terms and
 the R99 analytic separable singlet/triplet `SeparablePairForce` + scalar
 terms. Set 2 A=5,6 direct dense rows cover S/P/D/SD via
-`Interaction::separablePair` and fixture/CLI/SVM paths; the NLO 3NF
+`Interaction::separablePair` and fixture/CLI/SVM paths; the W1 3NF
 shift is a W1 source in both target sets (explicit A=3,4 and cluster
 A=5,6; production preset in PB). O33 production PPI fit rows use
-`PpiProduction` with PPIG400 Gaussian LECs, the fitted LO scalar 3NF
-and its NLO W1 `FittedShift`. L=1 reference policy is pinned by the R70
+`PpiProduction` with PPIG400 Gaussian LECs, the fitted H0 scalar 3NF
+and its W1 `FittedShift`. L=1 reference policy is pinned by the R70
 coverage checks in OP/Cli and documented in forces/manual/solver.
 
 ## P8 production-basis convergence (R50)

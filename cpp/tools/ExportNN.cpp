@@ -1,9 +1,9 @@
 // ExportNN: export an fdv2/nn2b NN partial-wave table in the gausscode
 // table format (P4a, plan sec. 13).
 //
-//   ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail> <outfile>
+//   ExportNN <preset> <piece> <Lambda_mesh_MeV> <n> <nTail> <outfile>
 //            [key=value ... job overrides]
-//   ExportNN --eval <preset> <order> <pp_MeV> <p_MeV> [key=value ...]
+//   ExportNN --eval <preset> <piece> <pp_MeV> <p_MeV> [key=value ...]
 //
 // The table is the Y-projected Hamiltonian kernel of Momentum.h and
 // CG_FewBody [eq:nn2b-adapter]:
@@ -178,7 +178,7 @@ struct ExportData {
 // with the regulator already included per leg by the fdv2 preset. No
 // grid weights or 2^(3/4) leg factors are applied here; the leg factor
 // belongs to the gausscode primitives and is applied by Momentum.cpp.
-ExportData evaluate(const std::string &preset, int order,
+ExportData evaluate(const std::string &preset, int piece,
                     const std::vector<double> &rho, int argc, char **argv,
                     int first, nn2b::PhysConst *pcOut, std::string *potName,
                     nn2b::PotPreset *paramsOut) {
@@ -202,7 +202,7 @@ ExportData evaluate(const std::string &preset, int order,
     for (int i = 0; i < np; ++i)
       for (int j = 0; j < np; ++j) {
         double V[2][2] = {{0.0, 0.0}, {0.0, 0.0}};
-        pot->matrix(order, ch, rho[i], rho[j], V);
+        pot->matrix(piece, ch, rho[i], rho[j], V);
         for (int a = 0; a < nc; ++a)
           for (int b = 0; b < nc; ++b)
             mats[(size_t)a * nc + b][(size_t)i * np + j] = conv * V[a][b];
@@ -297,19 +297,19 @@ int main(int argc, char **argv) {
   try {
     if (argc >= 2 && std::string(argv[1]) == "--eval") {
       if (argc < 6) {
-        std::fprintf(stderr, "usage: ExportNN --eval <preset> <order> <pp_MeV> "
+        std::fprintf(stderr, "usage: ExportNN --eval <preset> <piece> <pp_MeV> "
                              "<p_MeV> [key=value ...]\n");
         return 2;
       }
       const std::string preset = argv[2];
-      const int order = std::atoi(argv[3]);
+      const int piece = std::atoi(argv[3]);
       const double pp = std::atof(argv[4]);
       const double p = std::atof(argv[5]);
       nn2b::PhysConst pc;
       std::string potName;
       nn2b::PotPreset params;
       // Two-point mesh returns the single off-diagonal entry [0][1] = fp(pp,p).
-      const ExportData d = evaluate(preset, order, {pp, p}, argc, argv, 6, &pc,
+      const ExportData d = evaluate(preset, piece, {pp, p}, argc, argv, 6, &pc,
                                     &potName, &params);
       std::printf("preset %s\n", potName.c_str());
       for (size_t k = 0; k < d.tokens.size(); ++k)
@@ -318,20 +318,20 @@ int main(int argc, char **argv) {
     }
     if (argc < 7) {
       std::fprintf(stderr,
-                   "usage: ExportNN <preset> <order> <Lambda_mesh_MeV> <n> "
+                   "usage: ExportNN <preset> <piece> <Lambda_mesh_MeV> <n> "
                    "<nTail> <outfile> [key=value ...]\n"
-                   "       ExportNN --eval <preset> <order> <pp_MeV> <p_MeV> "
+                   "       ExportNN --eval <preset> <piece> <pp_MeV> <p_MeV> "
                    "[key=value ...]\n");
       return 2;
     }
     const std::string preset = argv[1];
-    const int order = std::atoi(argv[2]);
+    const int piece = std::atoi(argv[2]);
     const double lambdaMesh = std::atof(argv[3]);
     const int n = std::atoi(argv[4]);
     const int nTail = std::atoi(argv[5]);
     const std::string outPath = argv[6];
-    if (order < 0 || !(lambdaMesh > 0.0) || n < 1 || nTail < 1)
-      throw std::invalid_argument("invalid order or mesh arguments");
+    if (piece < 0 || !(lambdaMesh > 0.0) || n < 1 || nTail < 1)
+      throw std::invalid_argument("invalid piece or mesh arguments");
     // Same mesh construction as the adapter: Gauss-Legendre on
     // [0, lambdaMesh] plus a tangent tail, both momenta and weights in MeV.
     std::vector<double> rho, wMeV;
@@ -340,7 +340,7 @@ int main(int argc, char **argv) {
     std::string potName;
     nn2b::PotPreset params;
     const ExportData d =
-        evaluate(preset, order, rho, argc, argv, 7, &pc, &potName, &params);
+        evaluate(preset, piece, rho, argc, argv, 7, &pc, &potName, &params);
     const int np = (int)rho.size();
     const double hbarC = pc.hbarC;
     // Table units: p_fm = p_MeV/hbarC, w_fm = w_MeV/hbarC (weights integrate
@@ -370,7 +370,6 @@ int main(int argc, char **argv) {
     std::vector<std::string> header;
     header.push_back("schema gausscode-nn-table v1");
     header.push_back("preset " + (potName.empty() ? preset : potName));
-    header.push_back("order " + std::to_string(order));
     header.push_back("code_version " + gausscode::codeVersion());
     header.push_back("code_commit " + gausscode::codeCommit());
     header.push_back("producer " + producer);
@@ -417,8 +416,8 @@ int main(int argc, char **argv) {
     out << bodyText;
     if (!out)
       throw std::runtime_error("cannot write " + outPath);
-    std::printf("wrote %s (%d nodes, order %d, preset %s)\n", outPath.c_str(),
-                np, order, potName.c_str());
+    std::printf("wrote %s (%d nodes, piece %d, preset %s)\n", outPath.c_str(),
+                np, piece, potName.c_str());
     return 0;
   } catch (const std::exception &e) {
     std::fprintf(stderr, "ExportNN: %s\n", e.what());

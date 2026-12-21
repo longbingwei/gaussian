@@ -1478,7 +1478,7 @@ int main() {
   }
 
   // 8. Physics exit: second-order tensor energy of the triton and alpha
-  //    from the analytic P5 tensor OPE + S-D contact, MMWLY N2LO smoke, and
+  //    from the analytic P5 tensor OPE + S-D contact, MMWLY W2 smoke, and
   //    direct diagonalization at small coupling (lambda^2 scaling).
   {
     const double trap = 20.0, tol = 1e-8;
@@ -1535,22 +1535,21 @@ int main() {
       CHECK(err2 < 5e-3 * std::fabs(res->e2) + 1e-8);
       CHECK(err2 < 0.5 * err1 + 1e-9);
     }
-    // MMWLY N2LO producer smoke.
+    // MMWLY W2 producer smoke.
     const std::string path = (std::filesystem::path(GAUSSCODE_SOURCE_DIR) /
-                              "cpp/tests/fixtures/nn/mmwly_600_n2lo.txt")
+                              "cpp/tests/fixtures/nn/mmwly_600_w2.txt")
                                  .string();
-    const NNTable n2lo = readNNTable(path);
-    const std::vector<ExplicitTensorTerm> n2loTerms = {
-        {&n2lo.sd, 0, 2, 1, 1, 0, 1.0, &n2lo},
-        {&n2lo.ds, 2, 0, 1, 1, 0, 1.0, &n2lo},
-        {&n2lo.d3d1, 2, 2, 1, 1, 0, 1.0, &n2lo}};
+    const NNTable w2 = readNNTable(path);
+    const std::vector<ExplicitTensorTerm> w2Terms = {
+        {&w2.sd, 0, 2, 1, 1, 0, 1.0, &w2},
+        {&w2.ds, 2, 0, 1, 1, 0, 1.0, &w2},
+        {&w2.d3d1, 2, 2, 1, 1, 0, 1.0, &w2}};
     const PhysicsResult triN =
-        computePhysicsE2(3, tri0, tri2, n2lo, n2loTerms, trap, tol);
+        computePhysicsE2(3, tri0, tri2, w2, w2Terms, trap, tol);
     const PhysicsResult alpN =
-        computePhysicsE2(4, alp0, alp2, n2lo, n2loTerms, trap, tol);
-    std::printf(
-        "  MMWLY N2LO producer: triton E2 %.6f MeV, alpha E2 %.6f MeV\n",
-        triN.e2, alpN.e2);
+        computePhysicsE2(4, alp0, alp2, w2, w2Terms, trap, tol);
+    std::printf("  MMWLY W2 producer: triton E2 %.6f MeV, alpha E2 %.6f MeV\n",
+                triN.e2, alpN.e2);
     CHECK(std::isfinite(triN.e2) && std::isfinite(alpN.e2));
     CHECK(triN.e2 < 0.0 && alpN.e2 < 0.0);
   }

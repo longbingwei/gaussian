@@ -297,7 +297,7 @@ int main() {
     CHECK(maxAbsDifference(permSame, tri.permutationMatrix({1, 0, 2}, true)) <
           1e-12);
   }
-  // L=2 explicit sectors (P4b-3b): J-independence of the spin-local LO
+  // L=2 explicit sectors (P4b-3b): J-independence of the spin-local H0
   // matrices, finite energies, the S=3/2 central reduction and SU(4)
   // degeneracy with V_sigma = 0.
   {
@@ -1014,7 +1014,7 @@ int main() {
     Interaction fz =
         makeInteraction("spin-local", 1.8, 0.0, 0.0, true, true, true);
     Interaction fmb = fz;
-    fmb.terms.push_back({2, 4.0, -1.0, 1});
+    fmb.terms.push_back({2, 4.0, -1.0});
     const std::vector<double> hmb =
         explicitSectorHamiltonian(3, b1, fmb, nullptr, 1, 1, 0.0, pc, 1);
     const std::vector<double> hkin =
@@ -1080,7 +1080,7 @@ int main() {
     const SpinIsospinSpace sp4 = spinIsospinSpace(4, 0, 0);
     for (int bodyRank : {2, 3}) {
       Interaction f4 = fz4;
-      f4.terms.push_back({bodyRank, 4.0, -1.0, 1});
+      f4.terms.push_back({bodyRank, 4.0, -1.0});
       const std::vector<double> h4 =
           explicitSectorHamiltonian(4, b4, f4, nullptr, 0, 0, 0.0, pc, 1);
       const std::vector<double> ref = directL1ManyBodyReference(

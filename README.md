@@ -59,12 +59,12 @@ inventory, fixture protocol and validation notes.
     build/gausscode deuteron --basis build/fixtures/deuteron_separable.txt --profile
     build/gausscode a6 --basis build/fixtures/a6_default.txt --profile
     build/gausscode deuteron --basis cpp/tests/fixtures/deuteron_small_separable.txt \
-        --nn-table cpp/tests/fixtures/nn/mmwly_600_lo.txt
+        --nn-table cpp/tests/fixtures/nn/mmwly_600_h0.txt
 
 Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
 `--channel S|P|both`, plus cluster `D|SD` dense/SVM channels) and `a6`
 (also cluster `D|SD` dense/SVM channels); `job FILE [key=value ...]` reads a job file or stdin. Main options: `--basis FILE` (required for solve commands), `--omega0 MW ...`,
-`--levels N`, `--overlap-tolerance T`, `--term b,kappa,g[,order]`
+`--levels N`, `--overlap-tolerance T`, `--term b,kappa,g`
 (repeatable many-body Gaussian separable projector terms for the SU(4)
 path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--lanczos-restarts N`, `--max-memory-gb X`, `--csv PATH`,
@@ -97,11 +97,11 @@ trial shapes), full-energy acceptance, checkpoint/restart and an optional
 (a plain widths file or a fixture) before stopping;
 `--native-stream` continues with the native family stream afterwards.
 Legacy fixtures remain the reference-row control. For a table-driven H0
-(the LO table of a `prescription = table-driven` inventory), run
+(the H0 table of a `prescription = table-driven` inventory), run
 `gausscode svm triton --basis FILE --inventory nn.inv --out FILE`: the
-fixture supplies the spin-local basis scale, the LO table is the reference
+fixture supplies the spin-local basis scale, the H0 table is the reference
 H0 (Stage A, S-wave), the written fixture carries the zero-strength
-spin-local basis force, and the record adds `h0=table lo_table_sha256=...
+spin-local basis force, and the record adds `h0=table h0_table_sha256=...
 pieces=... consumed_blocks=... ignored_blocks=... l2_shapes=0`. A
 schema-v5 fixture containing `l2_shapes`/`l2_widths`/`l2_directions`
 supplies the separate L=2 basis; add `--iterate-tensor` to run the Stage B
@@ -121,7 +121,7 @@ For an SU(4) spatial reference SVM with a momentum-space NN table, run
 `gausscode svm deuteron|triton|alpha|n-alpha|a6 --basis FILE --nn-table
 FILE --out FILE`: only the 3S1 S-S L=0 block is consumed (matching
 `--nn-table` solves), the record adds `h0=nn_table nn_table_sha256=...
-nn_preset=... nn_order=... nn_parameters=... nn_consumed_blocks=3S1
+nn_preset=... nn_parameters=... nn_consumed_blocks=3S1
 nn_ignored_blocks=...`, and nonzero ignored blocks warn. The output
 fixture does not embed the table, so pass `--nn-table` again to re-solve
 it.
@@ -238,17 +238,18 @@ The inventory file is text (`gausscode operator inventory v1`, parsed by
 
     gausscode operator inventory v1
     prescription = su4-study
-    term label=nn-common kind=NNCommon order=0 strength=-33.801424 \
+    term label=nn-common kind=NNCommon strength=-33.801424 \
          range_fm=2.06472 fitted=yes regulator=none source=default-local
-    term label=ope-central kind=OPE channel=central order=0 strength=1.0 \
+    term label=ope-central kind=OPE channel=central strength=1.0 \
          regulator=gaussian2:Lambda=600MeV source=analytic-ope \
          table=ope_central.txt
 
 Each `term` line carries key=value fields (`label`, `kind`, optional
-`channel`, `order`, `placement=auto|H0|W1|W2`, `fitted`, `strength`,
+`channel`, `placement=auto|H0|W1|W2`, `fitted`, `strength`,
 `range_fm`, `kappa_fm2`, `regulator`, `source`, `shifts`, and a `table`
 path relative to the inventory file; tables use the
-`gausscode-nn-table v1` format). Ordering defaults are applied and the
+`gausscode-nn-table v1` format). Placement defaults are applied
+(`NNTablePotential` terms require an explicit placement) and the
 inventory is validated on read. For SU(4)-study the fixture's
 `spin-local` strength/range must match the `NNCommon` term; for
 PPI-inspired the fixture supplies only the X/R basis scale
@@ -256,26 +257,26 @@ PPI-inspired the fixture supplies only the X/R basis scale
 force is built from the independent `NNSinglet`/`NNTriplet` separable
 terms.
 
-For `prescription = table-driven` the designated LO/NLO/N2LO NN tables
+For `prescription = table-driven` the designated H0/W1/W2 NN tables
 supply the force:
 
     gausscode operator inventory v1
     prescription = table-driven
     pieces = incremental          # or cumulative
-    term label=nn-lo kind=NNTablePotential order=0 strength=1 \
-         regulator=gaussian source=fdv2 table=.../mmwly_600_lo.txt
-    term label=nn-nlo kind=NNTablePotential order=1 strength=1 \
-         regulator=gaussian source=fdv2 table=.../mmwly_600_nlo.txt
-    term label=nn-n2lo kind=NNTablePotential order=2 strength=1 \
-         regulator=gaussian source=fdv2 table=.../mmwly_600_n2lo.txt
+    term label=nn-h0 kind=NNTablePotential placement=H0 strength=1 \
+         regulator=gaussian source=fdv2 table=.../mmwly_600_h0.txt
+    term label=nn-w1 kind=NNTablePotential placement=W1 strength=1 \
+         regulator=gaussian source=fdv2 table=.../mmwly_600_w1.txt
+    term label=nn-w2 kind=NNTablePotential placement=W2 strength=1 \
+         regulator=gaussian source=fdv2 table=.../mmwly_600_w2.txt
 
-The LO table is iterated in H0 (S-wave pair operator; the L=2 response
-blocks use the LO S-wave quadratic operator), the NLO piece is W1, the
-N2LO piece is W2, and the LO tensor blocks enter W1 as a perturbative
+The H0 table is iterated in H0 (S-wave pair operator; the L=2 response
+blocks use the H0 S-wave quadratic operator), the W1 piece is W1, the
+W2 piece is W2, and the H0 tensor blocks enter W1 as a perturbative
 source (Stage A, `tensor_mode=perturbative`). The fixture again supplies
 only the X/R basis scale and any many-body H0 terms. Tables are validated
-on read (order headers, shared grid/channels/constants) and their
-`hbarC`/`mN` must match the run constants. Stage C consumes 3P0, all
+on read (shared grid/channels/constants) and their `hbarC`/`mN` must
+match the run constants. Stage C consumes 3P0, all
 generic `pw:` blocks with orbital l <= 6 (P/F/G diagonal and coupled
 channels) and `scalar:<l>` blocks (l <= 6) in the Stage A response space
 in addition to 1S0/3S1/SD/DS/D3D1; other blocks are reported as ignored
@@ -285,13 +286,13 @@ in `--pt-report` and the scan record; a non-zero ignored block warns, and
 A separate odd-parity L=1 reference SVM is available for spin-local v6
 fixtures via `svm --l1-reference`; it uses the v6 `l1Basis` and records
 `reference_orbital_l=1 l1_shapes=... l1_rank=...`. Its table-driven H0 is
-S-wave-only (LO 1S0/3S1); P-wave and other pair-orbital-excited table
+S-wave-only (1S0/3S1); P-wave and other pair-orbital-excited table
 blocks are reported as ignored in `consumed_blocks`/`ignored_blocks` and
 warn when non-zero (there is no total-J/component-aware P-wave L=1 H0).
 The same v6 `l1Basis` is used by an explicit L=1 CLI solve
 (`gausscode triton|alpha --sector 1,...`); spatial SVM paths reject
 `SvmOptions::referenceOrbitalL != 0`.
-Stage B iterates the LO tensor in the coupled L=0 + J-coupled L=2
+Stage B iterates the H0 tensor in the coupled L=0 + J-coupled L=2
 reference space (`tensor_mode=iterated`), and is selected explicitly by
 `--iterate-tensor` (job key `iterate_tensor`); a schema-v5 fixture
 supplies the separate L=2 basis but does not switch the mode implicitly.
@@ -311,7 +312,7 @@ For Stage B, W1/W2 act on all reference-block pairs (L=0 and L=2 pair
 terms, SD/DS cross terms and D3D1), `w2_deferred_terms` is 0, the
 reference D-wave weight is reported as `d_wave_probability`, and
 `reference_blocks` counts the L=0 plus L=2 J' blocks (5 for triton, 6 for
-alpha). With zero LO tensor blocks the coupled reference reduces to
+alpha). With zero H0 tensor blocks the coupled reference reduces to
 Stage A (`d_wave_probability=0`, identical E0/E1/E2; the driver checks
 the L=0-lowest assumption) while the schema-v5 L=2 basis can still drive
 the response SVM. Record and report fields add `l2_shapes`,
@@ -324,9 +325,9 @@ e2_direct_mev, e2_iter_mev, e2_mev, cumulative_mev, matter_radius_fm,
 delta_matter_radius_fm, point_proton_radius_fm,
 delta_point_proton_radius_fm, charge_radius_fm, delta_charge_radius_fm,
 has_w2, w2_deferred_terms, prescription, four_nf, iteration,
-response_svm, response_svm_kets, e_lo_mev, e_nlo_mev, e_n2lo_mev,
-delta_e_nlo_mev, delta_e_n2lo_mev, d_wave_probability, tensor_mode,
-pieces, lo_table_sha256, nlo_table_sha256, n2lo_table_sha256,
+response_svm, response_svm_kets, e_h0_mev, e_w1_mev, e_w2_mev,
+delta_e_w1_mev, delta_e_w2_mev, d_wave_probability, tensor_mode,
+pieces, h0_table_sha256, w1_table_sha256, w2_table_sha256,
 consumed_blocks, ignored_blocks, reference_blocks. The run
 record adds `mode=perturbative`, `inventory_sha256`, the table manifest
 `inventory_tables=label:sha256,...` with its combined
@@ -336,11 +337,11 @@ record adds `mode=perturbative`, `inventory_sha256`, the table manifest
 `OrderingSummary::compact`), and the reduced-solver settings `pt_solver`,
 `pt_cg_tol`, `pt_cg_max_iterations`; an iterated 4NF is thus identified by
 both `iterated=...4nf(...)` and `4nf=H0`. Table-driven runs add
-`pieces=`, `tensor_mode=`, `d_wave_probability=`, `nn_tables=lo:...,
-nlo:...,n2lo:...`, `nn_parameters=...`, `consumed_blocks=`,
+`pieces=`, `tensor_mode=`, `d_wave_probability=`, `nn_tables=h0:...,
+w1:...,w2:...`, `nn_parameters=...`, `consumed_blocks=`,
 `ignored_blocks=`, `reference_blocks=`. `--pt-report PATH` writes the
 full plain-text breakdown (table provenance and per-block coverage, H0,
-cumulative LO/NLO/N2LO energies, radii, source splits, T_ab matrix and
+cumulative H0/W1/W2 energies, radii, source splits, T_ab matrix and
 diagnostics). Every run record ends with
 `code_version` and `code_commit` (the build-time stamp; `-dirty` when
 tracked files or the index differ).
@@ -402,8 +403,8 @@ projectors in H0, the L=2 diagonal momentum-table pair kernel
 in the driver (`TestPpiH0`); R100 adds the production PPIG400 fit
 preset/inventory/fixture (`PpiProduction.h`), OPE/DerivativeContact
 `3P0` L=1 sources and documented L=1 reference policy (O33 closed);
-R104 adds the production NLO scalar 3NF `FittedShift` in W1 and the
-target Set 1/2 NLO 3NF rows.
+R104 adds the production W1 scalar 3NF `FittedShift` and the target
+Set 1/2 W1 3NF rows.
 P6c-3 adds the inventory text reader, the
 perturbative CLI/CSV/record path (`--inventory`, reduced-solver flags,
 27-column perturbative CSV and ordering fields in the run record) and
@@ -431,11 +432,11 @@ factorization fixes, checkpoint v2 validation and the note's SVM
 equations; remaining P8 plan gates and lows are in O24/O37.
 
 With `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` the build produces
-`ExportNN` (`ExportNN <preset> <order> <Lambda_mesh_MeV> <n> <nTail>
+`ExportNN` (`ExportNN <preset> <piece> <Lambda_mesh_MeV> <n> <nTail>
 <out> [key=value ...]`, or `--eval` at single momenta) and the producer
 test `TestNNProducer`; committed reference tables are in
-`cpp/tests/fixtures/nn/` (mmwly_600 LO/NLO/N2LO and an OPE-only LO
-table on 24 nodes). The full conventions and validation numbers are in
+`cpp/tests/fixtures/nn/` (the mmwly_600 designated table set and an
+OPE-only table on 24 nodes). The full conventions and validation numbers are in
 [`docs/solver.md`](docs/solver.md) and [`docs/testing.md`](docs/testing.md).
 
 ## Legacy Python reference

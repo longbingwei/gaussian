@@ -1402,8 +1402,8 @@ int main() {
     }
     std::printf("  forbidden rank-2 channels: source norms < 1e-12\n");
 
-    // Interacting H0 in every sector: the spin-local LO force with the
-    // trapped H0 of solveExplicitSpinSector (all active LO interactions in
+    // Interacting H0 in every sector: the spin-local H0 force with the
+    // trapped H0 of solveExplicitSpinSector (all active H0 interactions in
     // the L=0 reference and L=2 response channels).
     const Interaction spinLocal = defaultInteraction("spin-local");
     const TensorBenchmark triI =

@@ -49,7 +49,8 @@ struct EftOpeConstants {
 
 // Derivative-contact table on the grid ([eq:derivative-contacts]): blocks
 // 1S0, 3S1, 3P0, SD, DS and the zero D3D1 block; provenance preset
-// "analytic-contacts", order 1, regulator "gaussian<power>".
+// "analytic-contacts", regulator "gaussian<power>". Placement in H0, W1
+// or W2 is supplied by the operator inventory.
 NNTable eftContactTable(const RadialGrid &grid,
                         const EftContactCoefficients &coeff,
                         const EftRegulator &regulator);
@@ -63,7 +64,7 @@ NNTable eftContactTable(const RadialGrid &grid,
 // tensor part, or both. Blocks 1S0, 3S1, SD, DS, D3D1 (3S1-3D1 coupled at
 // j=1, m=j); the projection is evaluated by direct angular quadrature with
 // angularOrder Gauss-Legendre nodes in each polar cosine and 2*angularOrder
-// azimuth nodes. Provenance preset "analytic-ope", order 0.
+// azimuth nodes. Provenance preset "analytic-ope".
 enum class EftOpePart { Both, Central, Tensor };
 
 NNTable eftOpeTable(const RadialGrid &grid, const EftOpeConstants &constants,

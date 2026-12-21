@@ -246,7 +246,7 @@ int main() {
   // 5. SU(4) many-body terms enter candidate rows and SVM evaluation.
   {
     Interaction withTerm = sep;
-    withTerm.terms.push_back({3, 1.0, -1.0, 1});
+    withTerm.terms.push_back({3, 1.0, -1.0});
     const Basis all = compactBasis(3, 12, 513, withTerm, pc);
     const Basis initial = rangeBasis(all, 0, 9);
     const Basis pool = rangeBasis(all, 9, 3);
@@ -478,9 +478,9 @@ int main() {
           if (a != c)
             b.widths[(size_t)a * d + c] = 0.01 * (a + c + 1);
       }
-      const NNTable lo = synth(A, b, 1.0);
+      const NNTable h0 = synth(A, b, 1.0);
       const TablePotentialSet tset = makeTablePotentialSet(
-          TablePieces::Incremental, std::make_shared<NNTable>(lo), nullptr,
+          TablePieces::Incremental, std::make_shared<NNTable>(h0), nullptr,
           nullptr);
       PerturbativeSectorSpec spec;
       spec.particles = A;
@@ -569,7 +569,7 @@ int main() {
       Interaction fsep =
           makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
       fsep.separablePair = SeparablePairForce{-17.0, 1.8, -9.0, 1.25};
-      fsep.terms = {{3, 2.0, -5.0, 1}};
+      fsep.terms = {{3, 2.0, -5.0}};
       SvmOptions opt;
       opt.maxShapes = 2;
       opt.batchSize = 1;
@@ -786,16 +786,16 @@ int main() {
                 sres.finalObjective);
   }
 
-  // 5e. P6d-2 (R59): reference SVM against a table-driven H0 (Stage A: LO
+  // 5e. P6d-2 (R59): reference SVM against a table-driven H0 (Stage A: H0
   // table L=0 reference). Monotonicity, fixed-basis parity with the driver,
   // checkpoint restore parity and table-change options-hash rejection.
   {
     const std::string nnPath = std::string(GAUSSCODE_SOURCE_DIR) +
-                               "/cpp/tests/fixtures/nn/pionlessG_600_lo.txt";
-    const NNTable lo = readNNTable(nnPath);
+                               "/cpp/tests/fixtures/nn/pionlessG_600_h0.txt";
+    const NNTable h0 = readNNTable(nnPath);
     const TablePotentialSet tset =
         makeTablePotentialSet(TablePieces::Incremental,
-                              std::make_shared<NNTable>(lo), nullptr, nullptr);
+                              std::make_shared<NNTable>(h0), nullptr, nullptr);
     const Interaction f0 =
         makeInteraction("spin-local", 2.06472, 0.0, 0.0, true, true, true);
     const Basis poolAll = trialShapes(3, f0, 12, 38603, pc);
@@ -889,11 +889,11 @@ int main() {
                 1e-8 * std::max(1.0, std::fabs(resW.finalEnergy)));
     CHECK_CLOSE(resW.finalEnergy, res.finalEnergy,
                 1e-8 * std::max(1.0, std::fabs(res.finalEnergy)));
-    NNTable lo2 = lo;
-    lo2.s1s0[0] += 1e-3;
+    NNTable h0b = h0;
+    h0b.s1s0[0] += 1e-3;
     const TablePotentialSet tset2 =
         makeTablePotentialSet(TablePieces::Incremental,
-                              std::make_shared<NNTable>(lo2), nullptr, nullptr);
+                              std::make_shared<NNTable>(h0b), nullptr, nullptr);
     PerturbativeSectorSpec spec2 = spec;
     spec2.tables = std::make_shared<TablePotentialSet>(tset2);
     bool threw = false;
@@ -918,8 +918,7 @@ int main() {
   {
     const RadialGrid tg = glTailGrid(6, 2, 6.0);
     const EftRegulator treg{600.0, 2, pc.hbarC};
-    auto withProv = [&](NNTable t, int order) {
-      t.order = order;
+    auto withProv = [&](NNTable t) {
       t.preset = "manuf_table";
       t.regulator = "gaussian";
       t.gaussianPower = 2;
@@ -930,25 +929,25 @@ int main() {
       t.massN = pc.massN;
       return t;
     };
-    NNTable lo = separableTable(tg, -8.0, 1.5);
-    for (double &v : lo.s3s1)
+    NNTable h0 = separableTable(tg, -8.0, 1.5);
+    for (double &v : h0.s3s1)
       v *= 0.8;
     const NNTable contact =
         eftContactTable(tg, EftContactCoefficients{-0.5, -0.4, 0.0, 0.3}, treg);
     const NNTable local = localGaussianTable(tg, -1.0, 1.5, 2);
-    lo.sd = contact.sd;
-    lo.ds = contact.ds;
-    for (double &v : lo.sd)
+    h0.sd = contact.sd;
+    h0.ds = contact.ds;
+    for (double &v : h0.sd)
       v *= 5.0;
-    for (double &v : lo.ds)
+    for (double &v : h0.ds)
       v *= 5.0;
-    lo.d3d1 = local.scalar[2];
-    for (double &v : lo.d3d1)
+    h0.d3d1 = local.scalar[2];
+    for (double &v : h0.d3d1)
       v *= 2.0;
-    lo = withProv(lo, 0);
+    h0 = withProv(h0);
     const TablePotentialSet loSet =
         makeTablePotentialSet(TablePieces::Incremental,
-                              std::make_shared<NNTable>(lo), nullptr, nullptr);
+                              std::make_shared<NNTable>(h0), nullptr, nullptr);
     const Interaction f0 =
         makeInteraction("spin-local", 2.06472, 0.0, 0.0, true, true, true);
     const Basis all = trialShapes(3, f0, 3, 38603, pc);
@@ -1108,11 +1107,11 @@ int main() {
           resR.l2Basis.directions == resW.l2Basis.directions);
     CHECK_CLOSE(resR.finalEnergy, resW.finalEnergy,
                 1e-8 * std::max(1.0, std::fabs(resW.finalEnergy)));
-    NNTable lo2 = lo;
-    lo2.s1s0[0] += 1e-3;
+    NNTable h0b = h0;
+    h0b.s1s0[0] += 1e-3;
     const TablePotentialSet loSet2 =
         makeTablePotentialSet(TablePieces::Incremental,
-                              std::make_shared<NNTable>(lo2), nullptr, nullptr);
+                              std::make_shared<NNTable>(h0b), nullptr, nullptr);
     PerturbativeSectorSpec spec2 = spec;
     spec2.tables = std::make_shared<TablePotentialSet>(loSet2);
     bool threw = false;
@@ -1647,7 +1646,8 @@ int main() {
           out << "gausscode operator inventory v1\n"
                  "prescription = table-driven\n"
                  "pieces = incremental\n"
-                 "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+                 "term label=nn-h0 kind=NNTablePotential placement=H0 "
+                 "strength=1 "
                  "regulator=none source=test table="
               << sbTable.string() << "\n";
         }
@@ -1781,7 +1781,7 @@ int main() {
       }
     }
 
-    // R59: table-driven reference SVM (--inventory, LO table H0).
+    // R59: table-driven reference SVM (--inventory, H0 table).
     {
       const fs::path nnDir =
           fs::path(GAUSSCODE_SOURCE_DIR) / "cpp/tests/fixtures/nn";
@@ -1791,9 +1791,9 @@ int main() {
         out << "gausscode operator inventory v1\n"
                "prescription = table-driven\n"
                "pieces = incremental\n"
-               "term label=nn-lo kind=NNTablePotential order=0 strength=1 "
+               "term label=nn-h0 kind=NNTablePotential placement=H0 strength=1 "
                "regulator=gaussian source=fdv2 table="
-            << (nnDir / "pionlessG_600_lo.txt").string() << "\n";
+            << (nnDir / "pionlessG_600_h0.txt").string() << "\n";
       }
       const fs::path tOut = dir / "table_spin_out.txt";
       const fs::path tRec = dir / "table_spin.record";
@@ -1807,9 +1807,9 @@ int main() {
       const Fixture tf = readFixture(tOut.string());
       const Interaction fz =
           makeInteraction("spin-local", 2.06472, 0.0, 0.0, true, true, true);
-      const NNTable lo = readNNTable((nnDir / "pionlessG_600_lo.txt").string());
+      const NNTable h0 = readNNTable((nnDir / "pionlessG_600_h0.txt").string());
       const TablePotentialSet tset = makeTablePotentialSet(
-          TablePieces::Incremental, std::make_shared<NNTable>(lo), nullptr,
+          TablePieces::Incremental, std::make_shared<NNTable>(h0), nullptr,
           nullptr);
       const double tInit =
           explicitSectorStates(3, sfi.basis, fz, tset, 1, 1, 0.0, 1e-8, pc, 0)
@@ -1825,9 +1825,9 @@ int main() {
       std::ifstream tin(tRec);
       std::string tline;
       std::getline(tin, tline);
-      CHECK(tline.find(" h0=table lo_table_sha256=") != std::string::npos);
-      CHECK(tline.find("lo_table_sha256=" + lo.sha256) != std::string::npos);
-      CHECK(tline.find(" nn_parameters_lo=") != std::string::npos);
+      CHECK(tline.find(" h0=table h0_table_sha256=") != std::string::npos);
+      CHECK(tline.find("h0_table_sha256=" + h0.sha256) != std::string::npos);
+      CHECK(tline.find(" nn_parameters_h0=") != std::string::npos);
       CHECK(tline.find(" pieces=incremental ") != std::string::npos);
       CHECK(tline.find(" consumed_blocks=1S0,3S1,SD,DS,D3D1 ") !=
             std::string::npos);
@@ -1838,7 +1838,7 @@ int main() {
       const std::string ntCmd =
           std::string("\"") + GAUSSCODE_BINARY + "\" svm triton --basis \"" +
           spinInit.string() + "\" --nn-table \"" +
-          (nnDir / "pionlessG_600_lo.txt").string() + "\" --out \"" +
+          (nnDir / "pionlessG_600_h0.txt").string() + "\" --out \"" +
           rejectOut.string() + "\" > /dev/null 2>&1";
       CHECK(std::system(ntCmd.c_str()) != 0);
       // A non-table-driven inventory is rejected for svm --inventory.
@@ -1847,7 +1847,7 @@ int main() {
         std::ofstream out(su4Inv);
         out << "gausscode operator inventory v1\n"
                "prescription = su4-study\n"
-               "term label=nn-common kind=NNCommon order=0 strength=-30 "
+               "term label=nn-common kind=NNCommon strength=-30 "
                "range_fm=2.0 regulator=none source=x\n";
       }
       const std::string su4Cmd =
@@ -1958,10 +1958,9 @@ int main() {
       threw = true;
     }
     CHECK(threw);
-    // Table-driven L=1 reference H0 uses the LO S-wave blocks.
+    // Table-driven L=1 reference H0 uses the H0 S-wave blocks.
     NNTable table = separableTable(glTailGrid(16, 8, 8.0), -8.0, 1.5);
     table.scalar.clear();
-    table.order = 0;
     table.preset = "manuf_table";
     table.regulator = "gaussian";
     table.gaussianPower = 2;

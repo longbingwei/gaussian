@@ -349,7 +349,7 @@ int main() {
   }
   // 5. Production PPI-inspired fit (PPIG400 Gaussian PWA LECs + fitted
   // scalar 3NF): provenance/conversion anchors, complete W1/W2 inventory,
-  // production triton fixture and LO/NLO/N2LO rows.
+  // production triton fixture and H0/W1/W2 rows.
   {
     const PpiProductionFit fit = ppiProductionFit();
     CHECK(fit.cutoffMev == 400 && fit.hbarC == pc.hbarC &&
@@ -360,58 +360,58 @@ int main() {
                 1e-13 * std::fabs(fit.singletContactMevFm3));
     CHECK_CLOSE(fit.tripletContactMevFm3, conv * fit.tripletCs[0],
                 1e-13 * std::fabs(fit.tripletContactMevFm3));
-    CHECK_CLOSE(fit.lo.singletMev,
+    CHECK_CLOSE(fit.pairH0.singletMev,
                 projectorFromContact(fit.singletContactMevFm3, fit.rangeFm),
-                1e-13 * std::fabs(fit.lo.singletMev));
-    CHECK_CLOSE(fit.lo.tripletMev,
+                1e-13 * std::fabs(fit.pairH0.singletMev));
+    CHECK_CLOSE(fit.pairH0.tripletMev,
                 projectorFromContact(fit.tripletContactMevFm3, fit.rangeFm),
-                1e-13 * std::fabs(fit.lo.tripletMev));
-    CHECK(fit.lo.singletMev < 0.0 && fit.lo.tripletMev < 0.0);
-    CHECK_CLOSE(fit.lo.singletRangeFm, fit.rangeFm, 0.0);
-    CHECK_CLOSE(fit.lo.tripletRangeFm, fit.rangeFm, 0.0);
+                1e-13 * std::fabs(fit.pairH0.tripletMev));
+    CHECK(fit.pairH0.singletMev < 0.0 && fit.pairH0.tripletMev < 0.0);
+    CHECK_CLOSE(fit.pairH0.singletRangeFm, fit.rangeFm, 0.0);
+    CHECK_CLOSE(fit.pairH0.tripletRangeFm, fit.rangeFm, 0.0);
     CHECK_CLOSE(fit.threeBodyKappaFm2, std::pow(fit.cutoffMev / fit.hbarC, 2),
                 1e-14);
-    CHECK(fit.threeBodyStrengthMev > 0.0 && fit.threeBodyNloShiftMev < 0.0 &&
+    CHECK(fit.threeBodyStrengthMev > 0.0 && fit.threeBodyW1ShiftMev < 0.0 &&
           fit.source == "fdv2-chengdu-ppi400-gaussian2-pwa");
     std::printf("  PPI production fit: Lambda %d MeV R %.9f gs %.9f gt %.9f "
-                "g3 %.9f dg3nlo %.9f kappa3 %.9f\n",
-                fit.cutoffMev, fit.rangeFm, fit.lo.singletMev,
-                fit.lo.tripletMev, fit.threeBodyStrengthMev,
-                fit.threeBodyNloShiftMev, fit.threeBodyKappaFm2);
+                "g3 %.9f dg3w1 %.9f kappa3 %.9f\n",
+                fit.cutoffMev, fit.rangeFm, fit.pairH0.singletMev,
+                fit.pairH0.tripletMev, fit.threeBodyStrengthMev,
+                fit.threeBodyW1ShiftMev, fit.threeBodyKappaFm2);
 
     const RadialGrid grid =
         glTailGrid(16, 8, static_cast<double>(fit.cutoffMev) / fit.hbarC);
     const OperatorInventory inv = ppiProductionInventory(grid, 4);
     const std::string rec = orderingRecord(inv);
     CHECK(rec == "prescription=ppi-inspired; "
-                 "iterated=3nf-lo(LO),nn-lo-singlet(LO),nn-lo-triplet(LO); "
-                 "w1=3nf-lo-nlo(NLO),c2s-nlo(NLO),c2sd-nlo(NLO),c2t-nlo(NLO),"
-                 "cp0-nlo(NLO),nn-lo-singlet-nlo(NLO),nn-lo-triplet-nlo(NLO),"
-                 "ope-3p0(NLO),ope-central(NLO),ope-tensor(NLO); "
-                 "w2=c-n2lo-1s0(N2LO),c-n2lo-3p0(N2LO),c-n2lo-3s1(N2LO),"
-                 "c-n2lo-sd(N2LO); 4nf=none; iteration=W1+W2");
+                 "iterated=3nf-h0,nn-singlet-h0,nn-triplet-h0; "
+                 "w1=3nf-w1,c2s-w1,c2sd-w1,c2t-w1,"
+                 "cp0-w1,nn-singlet-w1,nn-triplet-w1,"
+                 "ope-3p0,ope-central,ope-tensor; "
+                 "w2=c-w2-1s0,c-w2-3p0,c-w2-3s1,"
+                 "c-w2-sd; 4nf=none; iteration=W1+W2");
     CHECK(inv.terms.size() == 17);
     const InventoryTerm *shift3 = nullptr;
     for (const InventoryTerm &term : inv.terms)
-      if (term.label == "3nf-lo-nlo")
+      if (term.label == "3nf-w1")
         shift3 = &term;
     CHECK(shift3 != nullptr && shift3->kind == InventoryKind::FittedShift &&
-          shift3->order == 1 && shift3->shifts == "3nf-lo" &&
+          shift3->shifts == "3nf-h0" &&
           shift3->placement == InventoryPlacement::W1);
     if (shift3 != nullptr) {
-      CHECK_CLOSE(shift3->strength, fit.threeBodyNloShiftMev, 1e-15);
+      CHECK_CLOSE(shift3->strength, fit.threeBodyW1ShiftMev, 1e-15);
       CHECK(shift3->kappaFm2 == 0.0);
-      CHECK(shift3->source == "gausscode-triton-binding-nlo-fit-B3-8.4818MeV");
+      CHECK(shift3->source == "gausscode-triton-binding-w1-fit-B3-8.4818MeV");
     }
     // Check one production contact table value against the raw fitted LEC
-    // polynomial: 1S0 N2LO Cs4 + Cs5 Q^2 + Cs6 p'^2 p^2.
-    const InventoryTerm *n2s = nullptr;
+    // polynomial: 1S0 W2 Cs4 + Cs5 Q^2 + Cs6 p'^2 p^2.
+    const InventoryTerm *w2s = nullptr;
     for (const InventoryTerm &term : inv.terms)
-      if (term.label == "c-n2lo-1s0")
-        n2s = &term;
-    CHECK(n2s != nullptr && n2s->table != nullptr);
-    if (n2s != nullptr && n2s->table != nullptr) {
-      const NNTable &tab = *n2s->table;
+      if (term.label == "c-w2-1s0")
+        w2s = &term;
+    CHECK(w2s != nullptr && w2s->table != nullptr);
+    if (w2s != nullptr && w2s->table != nullptr) {
+      const NNTable &tab = *w2s->table;
       const int i = 2, j = 3;
       const double pp = tab.p[(size_t)i], pm = tab.p[(size_t)j];
       const double lam = fit.cutoffMev / fit.hbarC;
@@ -437,20 +437,21 @@ int main() {
     CHECK(fx.particles == 3 && fx.hasSector && fx.kernelForce.separablePair);
     CHECK(fx.kernelForce.terms.size() == 1);
     if (fx.kernelForce.separablePair)
-      CHECK_CLOSE(fx.kernelForce.separablePair->singletMev, fit.lo.singletMev,
-                  1e-9 * std::fabs(fit.lo.singletMev));
+      CHECK_CLOSE(fx.kernelForce.separablePair->singletMev,
+                  fit.pairH0.singletMev,
+                  1e-9 * std::fabs(fit.pairH0.singletMev));
     const ExplicitSectorStates stFixture = explicitSectorStates(
         3, fx.basis, fx.kernelForce, 1, 1, 0.0, 1e-8, pc, 0);
     CHECK_CLOSE(stFixture.values[0], -7.103094342851, 2e-9);
     // N=80 fit basis reproduces the fitted triton binding energy.
     const Basis b80 = trialShapes(3, spin, 80, 38603, pc);
-    Interaction lo = spin;
-    lo.separablePair = fit.lo;
-    lo.terms = {{3, fit.threeBodyKappaFm2, fit.threeBodyStrengthMev, 1}};
+    Interaction h0 = spin;
+    h0.separablePair = fit.pairH0;
+    h0.terms = {{3, fit.threeBodyKappaFm2, fit.threeBodyStrengthMev}};
     const ExplicitSectorStates stFit =
-        explicitSectorStates(3, b80, lo, 1, 1, 0.0, 1e-8, pc, 0);
+        explicitSectorStates(3, b80, h0, 1, 1, 0.0, 1e-8, pc, 0);
     CHECK_CLOSE(stFit.values[0], -8.4818, 5e-6);
-    // NLO anchor: all W1 pair terms plus the 3NF FittedShift give
+    // W1 anchor: all W1 pair terms plus the 3NF FittedShift give
     // E0 + E1 = -8.4818 MeV on the declared N=80 production basis.
     {
       PerturbativeSectorSpec anchor;
@@ -458,7 +459,7 @@ int main() {
       anchor.basis0 = b80;
       anchor.basis2 = b80;
       anchor.force = spin;
-      anchor.force.terms = lo.terms;
+      anchor.force.terms = h0.terms;
       anchor.twoS = 1;
       anchor.twoT = 1;
       anchor.overlapTolerance = 1e-8;
@@ -485,16 +486,16 @@ int main() {
           val = retainedExpectation(stFit, prim);
         }
         e1 += val;
-        if (g.name == "3nf-lo-nlo")
+        if (g.name == "3nf-w1")
           e1Shift3 = val;
       }
       CHECK(std::fabs(e1Shift3) > 1e-4);
       CHECK_CLOSE(stFit.values[0] + e1, -8.4818, 1e-7);
-      std::printf("  PPI NLO anchor N=80: E0 %.9f E1 %.9f (3NF shift %.9f) "
+      std::printf("  PPI W1 anchor N=80: E0 %.9f E1 %.9f (3NF shift %.9f) "
                   "total %.9f\n",
                   stFit.values[0], e1, e1Shift3, stFit.values[0] + e1);
     }
-    // Production NLO/N2LO perturbative rows on the declared small bases.
+    // Production W1/W2 perturbative rows on the declared small bases.
     for (int N : {4, 6}) {
       Basis b0 = trialShapes(3, spin, N, 38603, pc);
       Basis b2 = b0;
@@ -507,8 +508,7 @@ int main() {
       spec.basis0 = b0;
       spec.basis2 = b2;
       spec.force = spin;
-      spec.force.terms = {
-          {3, fit.threeBodyKappaFm2, fit.threeBodyStrengthMev, 1}};
+      spec.force.terms = {{3, fit.threeBodyKappaFm2, fit.threeBodyStrengthMev}};
       spec.twoS = 1;
       spec.twoT = 1;
       spec.overlapTolerance = 1e-8;
@@ -516,19 +516,20 @@ int main() {
       const PerturbativeSectorSpec filled = sectorSpecFromInventory(inv, spec);
       CHECK(filled.separableH0.has_value());
       if (filled.separableH0) {
-        CHECK_CLOSE(filled.separableH0->singletMev, fit.lo.singletMev, 1e-13);
+        CHECK_CLOSE(filled.separableH0->singletMev, fit.pairH0.singletMev,
+                    1e-13);
         CHECK_CLOSE(filled.separableH0->tripletRangeFm, fit.rangeFm, 1e-13);
       }
       bool sawOpe3p0 = false, sawShift3 = false;
       for (const SectorOperatorGroup &g : filled.w1) {
-        if (g.name == "3nf-lo-nlo") {
+        if (g.name == "3nf-w1") {
           sawShift3 = true;
           CHECK(g.manyBodyTerms.size() == 1);
           if (!g.manyBodyTerms.empty()) {
             CHECK(g.manyBodyTerms[0].bodyRank == 3);
             CHECK_CLOSE(g.manyBodyTerms[0].kappa, fit.threeBodyKappaFm2, 1e-14);
-            CHECK_CLOSE(g.manyBodyTerms[0].strengthMev,
-                        fit.threeBodyNloShiftMev, 1e-15);
+            CHECK_CLOSE(g.manyBodyTerms[0].strengthMev, fit.threeBodyW1ShiftMev,
+                        1e-15);
           }
         }
         if (g.name != "ope-3p0")
@@ -544,7 +545,7 @@ int main() {
       const PerturbativeLevel lv = perturbSector(filled);
       bool sawShift3Source = false;
       for (const std::string &nm : lv.sourceNames)
-        if (nm == "3nf-lo-nlo")
+        if (nm == "3nf-w1")
           sawShift3Source = true;
       CHECK(sawShift3Source);
       if (N == 4) {
@@ -559,7 +560,7 @@ int main() {
       // The H0 energy equals the direct explicit-sector solve with the same
       // production force and 3NF term.
       const ExplicitSectorStates direct =
-          explicitSectorStates(3, b0, lo, 1, 1, 0.0, 1e-8, pc, 0);
+          explicitSectorStates(3, b0, h0, 1, 1, 0.0, 1e-8, pc, 0);
       CHECK_CLOSE(lv.e0, direct.values[0],
                   1e-8 * std::max(1.0, std::fabs(direct.values[0])));
       std::printf("  PPI production N=%d: E0 %.6f E1 %.6f E2 %.6f r_m "

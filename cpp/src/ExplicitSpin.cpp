@@ -1145,12 +1145,12 @@ ExplicitSectorStates explicitSectorStatesImpl(
   ExplicitSpinPrimitive prim = buildExplicitSpinPrimitive(
       particles, basis, force, separable, twoS, twoT, h0Mev, pc, orbitalL);
   if (tables != nullptr) {
-    // P6d-2: table-driven H0 adds the LO S-wave pair operator in MeV on the
+    // P6d-2: table-driven H0 adds the H0 S-wave pair operator in MeV on the
     // physical widths B/R^2 (the spin-local matrices prim.h use the same
     // normalized-primitive layout and the X/R kinetic scaling).
     if (!tables->table[0])
       throw std::invalid_argument(
-          "explicitSectorStates: table H0 needs the LO table");
+          "explicitSectorStates: table H0 needs the H0 table");
     if (force.kind != "spin-local")
       throw std::invalid_argument(
           "explicitSectorStates: table H0 needs the spin-local convention "
@@ -1159,26 +1159,27 @@ ExplicitSectorStates explicitSectorStatesImpl(
     if (!(r2 > 0.0) || !std::isfinite(r2))
       throw std::invalid_argument(
           "explicitSectorStates: table H0 needs a positive range scale");
-    const NNTable &lo = *tables->table[0];
+    const NNTable &h0Table = *tables->table[0];
     Basis phys = basis;
     for (double &w : phys.widths)
       w /= r2;
     const SpinIsospinSpace space = spinIsospinSpace(particles, twoS, twoT);
     std::vector<ExplicitPairTerm> terms;
-    if (!lo.s1s0.empty())
-      terms.push_back({&lo.s1s0, 0, 0, 1, 1.0, &lo});
-    if (!lo.s3s1.empty())
-      terms.push_back({&lo.s3s1, 0, 1, 0, 1.0, &lo});
+    if (!h0Table.s1s0.empty())
+      terms.push_back({&h0Table.s1s0, 0, 0, 1, 1.0, &h0Table});
+    if (!h0Table.s3s1.empty())
+      terms.push_back({&h0Table.s3s1, 0, 1, 0, 1.0, &h0Table});
     if (terms.empty())
       throw std::invalid_argument(
-          "explicitSectorStates: LO table has no 1S0 or 3S1 block");
+          "explicitSectorStates: H0 table has no 1S0 or 3S1 block");
     std::vector<double> v;
     if (orbitalL == 0)
-      v = momentumExplicitPairOperator(particles, phys, space, lo, terms);
+      v = momentumExplicitPairOperator(particles, phys, space, h0Table, terms);
     else if (orbitalL == 1)
-      v = momentumExplicitLinearPairOperator(particles, phys, space, lo, terms);
+      v = momentumExplicitLinearPairOperator(particles, phys, space, h0Table,
+                                             terms);
     else
-      v = momentumExplicitQuadraticPairOperator(particles, phys, space, lo,
+      v = momentumExplicitQuadraticPairOperator(particles, phys, space, h0Table,
                                                 terms);
     if (v.size() != prim.h.size())
       throw std::logic_error(

@@ -27,6 +27,18 @@ bool near(double a, double b) {
          1e-12 * std::max({1.0, std::fabs(a), std::fabs(b)});
 }
 
+int placementRank(InventoryPlacement placement) {
+  switch (placement) {
+  case InventoryPlacement::H0:
+    return 0;
+  case InventoryPlacement::W1:
+    return 1;
+  case InventoryPlacement::W2:
+    return 2;
+  }
+  throw std::logic_error("operator inventory: unknown placement");
+}
+
 std::string kindName(InventoryKind kind) {
   switch (kind) {
   case InventoryKind::NNCommon:
@@ -143,18 +155,6 @@ std::string placementName(InventoryPlacement placement) {
   throw std::invalid_argument("unknown inventory placement");
 }
 
-std::string orderName(int order) {
-  switch (order) {
-  case 0:
-    return "LO";
-  case 1:
-    return "NLO";
-  case 2:
-    return "N2LO";
-  }
-  throw std::invalid_argument("unknown EFT order label");
-}
-
 void applyOrdering(OperatorInventory &inventory) {
   for (InventoryTerm &term : inventory.terms) {
     if (term.placement)
@@ -174,14 +174,11 @@ void applyOrdering(OperatorInventory &inventory) {
     case InventoryKind::OPE:
     case InventoryKind::DerivativeContact:
     case InventoryKind::FittedShift:
-      term.placement =
-          term.order >= 2 ? InventoryPlacement::W2 : InventoryPlacement::W1;
+      term.placement = InventoryPlacement::W1;
       break;
     case InventoryKind::NNTablePotential:
-      term.placement = term.order == 0
-                           ? InventoryPlacement::H0
-                           : (term.order >= 2 ? InventoryPlacement::W2
-                                              : InventoryPlacement::W1);
+      // A designated table must state whether it is the H0, W1 or W2
+      // piece; there is no implicit placement default.
       break;
     }
   }
@@ -222,15 +219,12 @@ void validateInventory(const OperatorInventory &inventory) {
   int nnCommon = 0, nnSinglet = 0, nnTriplet = 0, scalar3 = 0, model4 = 0;
   int nnTable[3] = {0, 0, 0};
   std::vector<std::string> keys;
-  std::vector<std::string> shiftKeys;
   for (const InventoryTerm &term : inventory.terms) {
     const std::string id = "operator inventory: term '" + term.label + "' ";
     if (!term.placement)
       throw std::invalid_argument(
           id + "has no placement (call applyOrdering or set it)");
     const InventoryPlacement p = *term.placement;
-    if (term.order < 0 || term.order > 2)
-      throw std::invalid_argument(id + "has an invalid order label");
     if (!std::isfinite(term.strength) || !std::isfinite(term.rangeFm) ||
         !std::isfinite(term.kappaFm2) || term.rangeFm < 0.0 ||
         term.kappaFm2 < 0.0)
@@ -240,38 +234,32 @@ void validateInventory(const OperatorInventory &inventory) {
     const bool perturbative = p != InventoryPlacement::H0;
     switch (term.kind) {
     case InventoryKind::NNCommon:
-      if (perturbative || term.order != 0 || !(term.rangeFm > 0.0))
+      if (perturbative || !(term.rangeFm > 0.0))
         throw std::invalid_argument(
-            id + "(NNCommon) must be an LO (order 0) H0 term with rangeFm > 0");
+            id + "(NNCommon) must be an H0 term with rangeFm > 0");
       ++nnCommon;
       break;
     case InventoryKind::NNSinglet:
-      if (perturbative || term.order != 0 || !(term.rangeFm > 0.0))
+      if (perturbative || !(term.rangeFm > 0.0))
         throw std::invalid_argument(
-            id +
-            "(NNSinglet) must be an LO (order 0) H0 term with rangeFm > 0");
+            id + "(NNSinglet) must be an H0 term with rangeFm > 0");
       ++nnSinglet;
       break;
     case InventoryKind::NNTriplet:
-      if (perturbative || term.order != 0 || !(term.rangeFm > 0.0))
+      if (perturbative || !(term.rangeFm > 0.0))
         throw std::invalid_argument(
-            id +
-            "(NNTriplet) must be an LO (order 0) H0 term with rangeFm > 0");
+            id + "(NNTriplet) must be an H0 term with rangeFm > 0");
       ++nnTriplet;
       break;
     case InventoryKind::Scalar3NF:
-      if (perturbative || term.order != 0 || !(term.kappaFm2 > 0.0))
+      if (perturbative || !(term.kappaFm2 > 0.0))
         throw std::invalid_argument(
-            id +
-            "(Scalar3NF) must be an LO (order 0) H0 term with kappaFm2 > 0");
+            id + "(Scalar3NF) must be an H0 term with kappaFm2 > 0");
       ++scalar3;
       break;
     case InventoryKind::Model4NF:
       if (!(term.kappaFm2 > 0.0))
         throw std::invalid_argument(id + "(Model4NF) needs kappaFm2 > 0");
-      if (perturbative && term.order < 1)
-        throw std::invalid_argument(
-            id + "(Model4NF) perturbative placement needs order >= 1");
       ++model4;
       break;
     case InventoryKind::OPE:
@@ -290,16 +278,11 @@ void validateInventory(const OperatorInventory &inventory) {
           term.channel != "3P0" && term.channel != "SD")
         throw std::invalid_argument(
             id + "(DerivativeContact) needs channel 1S0, 3S1, 3P0 or SD");
-      if (term.order < 1)
-        throw std::invalid_argument(id +
-                                    "(DerivativeContact) must have order >= 1");
       break;
     case InventoryKind::FittedShift: {
       if (!perturbative)
         throw std::invalid_argument(id +
                                     "(FittedShift) must be placed in W1 or W2");
-      if (term.order < 1)
-        throw std::invalid_argument(id + "(FittedShift) must have order >= 1");
       if (term.shifts.empty())
         throw std::invalid_argument(
             id + "(FittedShift) needs the shifted term label in `shifts`");
@@ -313,10 +296,12 @@ void validateInventory(const OperatorInventory &inventory) {
       if (base->kind == InventoryKind::NNTablePotential)
         throw std::invalid_argument(
             id + "(FittedShift) cannot shift an NNTablePotential term");
-      if (!(base->order < term.order))
+      if (!base->placement)
         throw std::invalid_argument(
-            id + "(FittedShift) must be at a higher order than its shifted "
-                 "term");
+            id + "(FittedShift) shifted term has no placement");
+      if (!(placementRank(*base->placement) < placementRank(p)))
+        throw std::invalid_argument(
+            id + "(FittedShift) must shift a term in an earlier placement");
       if (!base->fitted)
         throw std::invalid_argument(
             id + "(FittedShift) shifts a term that is not marked fitted");
@@ -333,16 +318,6 @@ void validateInventory(const OperatorInventory &inventory) {
               id + "(FittedShift) many-body kappaFm2 differs from its "
                    "shifted term");
       }
-      const std::string skey = term.shifts + "|" + term.channel + "|" +
-                               std::to_string(term.order) + "|" +
-                               placementName(p);
-      for (const std::string &k : shiftKeys)
-        if (k == skey)
-          throw std::invalid_argument(
-              id + "double counting: a FittedShift of '" + term.shifts +
-              "' at order " + orderName(term.order) + " is already in " +
-              placementName(p));
-      shiftKeys.push_back(skey);
       break;
     }
     case InventoryKind::NNTablePotential: {
@@ -355,32 +330,19 @@ void validateInventory(const OperatorInventory &inventory) {
       if (!term.channel.empty())
         throw std::invalid_argument(
             id + "(NNTablePotential) does not take a channel");
-      const InventoryPlacement want =
-          term.order == 0 ? InventoryPlacement::H0
-                          : (term.order == 1 ? InventoryPlacement::W1
-                                             : InventoryPlacement::W2);
-      if (p != want)
-        throw std::invalid_argument(
-            id + "(NNTablePotential) order " + orderName(term.order) +
-            " must be placed in " + placementName(want));
-      if (term.table->order != term.order)
-        throw std::invalid_argument(id + "(NNTablePotential) table order " +
-                                    std::to_string(term.table->order) +
-                                    " does not match term order " +
-                                    orderName(term.order));
-      ++nnTable[term.order];
+      ++nnTable[placementRank(p)];
       break;
     }
     }
     const std::string key =
         kindName(term.kind) + "|" + term.channel + "|" +
         (term.kind == InventoryKind::FittedShift ? term.shifts : "") + "|" +
-        std::to_string(term.order);
+        placementName(p);
     for (const std::string &k : keys)
       if (k == key)
         throw std::invalid_argument(
-            id + "double counting: the same operator (kind, channel, order) "
-                 "is already present");
+            id + "double counting: the same operator (kind, channel, shifts, "
+                 "placement) is already present");
     keys.push_back(key);
   }
 
@@ -427,11 +389,11 @@ void validateInventory(const OperatorInventory &inventory) {
           "NNTablePotential terms, not NNCommon/NNSinglet/NNTriplet");
     if (nnTable[0] != 1)
       throw std::invalid_argument(
-          "operator inventory: table-driven counting needs exactly one LO "
-          "(order 0) NNTablePotential term");
+          "operator inventory: table-driven counting needs exactly one H0 "
+          "NNTablePotential term");
     if (nnTable[1] > 1 || nnTable[2] > 1)
       throw std::invalid_argument(
-          "operator inventory: at most one NLO and one N2LO "
+          "operator inventory: at most one W1 and one W2 "
           "NNTablePotential term");
     if (scalar3 > 1)
       throw std::invalid_argument(
@@ -464,7 +426,7 @@ OrderingSummary orderingSummary(const OperatorInventory &inventory) {
     std::vector<std::string> entries;
     for (const InventoryTerm &term : inventory.terms)
       if (term.placement == placement)
-        entries.push_back(term.label + "(" + orderName(term.order) + ")");
+        entries.push_back(term.label);
     std::sort(entries.begin(), entries.end());
     if (entries.empty())
       return std::string("none");
@@ -532,12 +494,9 @@ tablePotentialSetFromInventory(const OperatorInventory &inventory) {
   for (const InventoryTerm &term : inventory.terms) {
     if (term.kind != InventoryKind::NNTablePotential)
       continue;
-    if (term.order < 0 || term.order > 2)
-      throw std::invalid_argument(
-          "tablePotentialSetFromInventory: NNTablePotential order out of "
-          "range");
-    tables[term.order] = term.table;
-    labels[term.order] = term.label;
+    const int slot = placementRank(*term.placement);
+    tables[slot] = term.table;
+    labels[slot] = term.label;
   }
   TablePotentialSet set =
       makeTablePotentialSet(inventory.pieces, tables[0], tables[1], tables[2]);
@@ -566,19 +525,6 @@ std::vector<std::string> splitWords(const std::string &s) {
   while (in >> word)
     out.push_back(word);
   return out;
-}
-
-int parseStrictInt(const std::string &s, const std::string &where) {
-  size_t used = 0;
-  int v = 0;
-  try {
-    v = std::stoi(s, &used);
-  } catch (const std::exception &) {
-    throw std::runtime_error(where + ": expected an integer, got '" + s + "'");
-  }
-  if (used != s.size())
-    throw std::runtime_error(where + ": expected an integer, got '" + s + "'");
-  return v;
 }
 
 double parseStrictDouble(const std::string &s, const std::string &where) {
@@ -724,8 +670,6 @@ OperatorInventory readOperatorInventory(const std::string &path) {
           haveKind = true;
         } else if (key == "channel") {
           term.channel = val == "-" ? std::string() : val;
-        } else if (key == "order") {
-          term.order = parseStrictInt(val, where);
         } else if (key == "placement") {
           term.placement = parsePlacement(val, where);
         } else if (key == "fitted") {
@@ -839,20 +783,19 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
   validateInventory(inventory);
 
   // Scalar separable many-body H0 terms of the inventory (Scalar3NF body
-  // rank 3, Model4NF body rank 4) must match spec.force.terms (1-based
-  // ForceTerm order label).
+  // rank 3, Model4NF body rank 4) must match spec.force.terms.
   std::vector<ForceTerm> expected;
   for (const InventoryTerm &term : inventory.terms) {
     if (!isIterated(term))
       continue;
     if (term.kind == InventoryKind::Scalar3NF)
-      expected.push_back({3, term.kappaFm2, term.strength, term.order + 1});
+      expected.push_back({3, term.kappaFm2, term.strength});
     else if (term.kind == InventoryKind::Model4NF)
-      expected.push_back({4, term.kappaFm2, term.strength, term.order + 1});
+      expected.push_back({4, term.kappaFm2, term.strength});
   }
   auto sameForceTerm = [](const ForceTerm &a, const ForceTerm &b) {
-    return a.bodyRank == b.bodyRank && a.order == b.order &&
-           near(a.kappa, b.kappa) && near(a.strengthMev, b.strengthMev);
+    return a.bodyRank == b.bodyRank && near(a.kappa, b.kappa) &&
+           near(a.strengthMev, b.strengthMev);
   };
   bool manyBodyOk = spec.force.terms.size() == expected.size();
   if (manyBodyOk) {
@@ -937,7 +880,7 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
     sep.tripletRangeFm = triplet->rangeFm;
     spec.separableH0 = sep;
   } else {
-    // P6d-2 (R58): table-driven H0. The LO table comes from the designated
+    // P6d-2 (R58): table-driven H0. The H0 table comes from the designated
     // NNTablePotential terms (validated as a set); the fixture supplies only
     // the zero-strength spin-local basis scale, and H0 may carry scalar 3NF
     // terms matched against spec.force.terms above.
@@ -950,7 +893,7 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
       throw std::invalid_argument(
           "sectorSpecFromInventory: the table-driven H0 needs the "
           "zero-strength spin-local basis-scale force (strengthMev = "
-          "spinMev = 0); the NN force comes from the LO table");
+          "spinMev = 0); the NN force comes from the H0 table");
     if (!std::isfinite(spec.force.rangeFm) || !(spec.force.rangeFm > 0.0))
       throw std::invalid_argument(
           "sectorSpecFromInventory: the table-driven H0 needs a positive "
@@ -985,29 +928,27 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
     if (term.kind == InventoryKind::Model4NF) {
       group.name = term.label;
       group.operatorId = operatorId(term);
-      group.manyBodyTerms.push_back(
-          {4, term.kappaFm2, term.strength, term.order});
+      group.manyBodyTerms.push_back({4, term.kappaFm2, term.strength});
     } else if (term.kind == InventoryKind::FittedShift &&
                (baseKind == InventoryKind::Scalar3NF ||
                 baseKind == InventoryKind::Model4NF)) {
-      // Order-specific many-body coupling shift: same projector kappa as
-      // the base term, delta strength carried by the shift term. A zero
-      // shift kappaFm2 inherits the base value (legacy inventories).
+      // Perturbative many-body coupling shift: same projector kappa as the
+      // base term, delta strength carried by the shift term. A zero shift
+      // kappaFm2 inherits the base value (legacy inventories).
       group.name = term.label;
       group.operatorId = operatorId(term);
       const double kappa =
           term.kappaFm2 > 0.0 ? term.kappaFm2 : shiftBase->kappaFm2;
       group.manyBodyTerms.push_back(
-          {baseKind == InventoryKind::Scalar3NF ? 3 : 4, kappa, term.strength,
-           term.order});
+          {baseKind == InventoryKind::Scalar3NF ? 3 : 4, kappa, term.strength});
     } else if (baseKind == InventoryKind::OPE ||
                baseKind == InventoryKind::DerivativeContact) {
       group = makeGroup(term, baseKind);
     } else if (baseKind == InventoryKind::NNSinglet ||
                baseKind == InventoryKind::NNTriplet) {
-      // Order-specific fitted shift of the LO separable NN coupling: a pair
-      // term on the shift's attached unit separable table in the matching
-      // (1S0 or 3S1) block.
+      // Fitted shift of the separable NN coupling: a pair term on the
+      // shift's attached unit separable table in the matching (1S0 or 3S1)
+      // block.
       if (!term.table)
         throw std::invalid_argument(
             "sectorSpecFromInventory: separable NN shift '" + term.label +

@@ -48,7 +48,7 @@ struct ExpectedRow {
 //   overlap_tolerance <tol>  diagonal_floor <floor>
 //   traps <h0 ...>           levels <count>          shapes <n>
 //   perm_weights <w_0 ...>   (checked in TestReplayParity)
-//   term <b> <kappa> <g> [order]   (repeated; many-body projector terms)
+//   term <b> <kappa> <g>   (repeated; many-body projector terms)
 //   generator <id>           (optional v4 native-basis provenance)
 //   generator_family <name>  generator_seed <n>  generator_requested <n>
 //   basis_hash <hex>         (sha256 of widths then directions, LE doubles)

@@ -44,7 +44,7 @@ void usage(std::ostream &os) {
         "                 [--channel S|P|both|D|SD] (D/SD: n-alpha/a6 dense\n"
         "                 cluster L=2 / coupled S-D orbital solve)\n"
         "                 [--overlap-tolerance T] [--sector "
-        "L,twoS,twoJ,twoT,parity] [--term b,kappa,g[,order]]...\n"
+        "L,twoS,twoJ,twoT,parity] [--term b,kappa,g]...\n"
         "                 [--separable-pair GS,RS,GT,RT] (direct-H0 "
         "separable singlet/triplet 2NF)\n"
         "                 explicit sector: A=3,4 spin-local L=0 or L=2; "
@@ -137,17 +137,16 @@ std::vector<std::string> splitWords(const std::string &s) {
   return words;
 }
 
-// Parse "b,kappa,g[,order]" (body rank, projector kappa, strength, optional
-// perturbative order defaulting to 1) and validate through the shared helper.
+// Parse "b,kappa,g" (body rank, projector kappa, strength) and validate
+// through the shared helper.
 ForceTerm parseTerm(const std::string &text, const std::string &what) {
   const auto parts = splitComma(text);
-  if (parts.size() != 3 && parts.size() != 4)
-    throw std::runtime_error(what + " expects b,kappa,g[,order]");
+  if (parts.size() != 3)
+    throw std::runtime_error(what + " expects b,kappa,g");
   ForceTerm term;
   term.bodyRank = parseInt(parts[0], what);
   term.kappa = parseDouble(parts[1], what);
   term.strengthMev = parseDouble(parts[2], what);
-  term.order = parts.size() == 4 ? parseInt(parts[3], what) : 1;
   validateForceTerm(term);
   return term;
 }
@@ -1052,7 +1051,7 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
         << formatDouble(sepPair->tripletRangeFm) << "\n";
   for (const ForceTerm &t : spec.terms)
     out << "term " << t.bodyRank << " " << formatDouble(t.kappa) << " "
-        << formatDouble(t.strengthMev) << " " << t.order << "\n";
+        << formatDouble(t.strengthMev) << "\n";
   const PhysConst &pc = spec.physConst;
   out << "physconst hbarC=" << formatDouble(pc.hbarC)
       << " mN=" << formatDouble(pc.massN) << " mpi=" << formatDouble(pc.massPi)
@@ -1190,7 +1189,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
            "       [--separable-pair GS,RS,GT,RT] (direct-H0 separable "
            "2NF)\n"
            "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
-           "       [--inventory FILE] (table-driven H0 = LO table, triton/"
+           "       [--inventory FILE] (table-driven H0 table, triton/"
            "alpha)\n"
            "       [--nn-table FILE] (SU(4) L=0 NN table, no inventory)\n"
            "       [--iterate-tensor] (Stage B coupled reference SVM)\n"
@@ -1451,7 +1450,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   }
   if (!inventoryPath.empty()) {
     // P6d-2 (R59): the reference SVM against a table-driven H0 (Stage A:
-    // the LO table's L=0 S-wave pair operator is the reference H0; R96:
+    // the H0 table's L=0 S-wave pair operator is the reference H0; R96:
     // A=5,6 cluster Stage B coupled L=0/L=2 reference group).
     const bool clusterInventory = particles == 5 || particles == 6;
     if (clusterInventory &&
@@ -1472,7 +1471,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     const OperatorInventory inventory = readOperatorInventory(inventoryPath);
     if (inventory.prescription != OrderingPrescription::TableDriven)
       throw std::runtime_error(
-          "svm --inventory supports table-driven inventories only (H0 = LO "
+          "svm --inventory supports table-driven inventories only (H0 "
           "table)");
     Interaction basisForce = makeInteraction(
         "spin-local", fx.kernelForce.rangeFm, 0.0, 0.0, true, true, true);
@@ -1509,7 +1508,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
         ign.push_back(b.name);
         if (b.maxAbs > 0.0)
           std::cerr << "gausscode: warning: SVM H0 table '"
-                    << (svmTables->label[0].empty() ? "nn-lo"
+                    << (svmTables->label[0].empty() ? "nn-h0"
                                                     : svmTables->label[0])
                     << "' has non-zero ignored block " << b.name
                     << " (max |V| = " << formatDouble(b.maxAbs) << ")\n";
@@ -1784,11 +1783,11 @@ int runSvmCommand(const std::vector<std::string> &args) {
       record << " candidate_l2_pool=" << l2Pool.shapes;
   }
   if (svmSpec) {
-    record << " h0=table lo_table_sha256="
+    record << " h0=table h0_table_sha256="
            << (svmTables->table[0]->sha256.empty()
                    ? tableContentDigest(*svmTables->table[0])
                    : svmTables->table[0]->sha256)
-           << " nn_parameters_lo="
+           << " nn_parameters_h0="
            << (svmTables->table[0]->parametersSha256.empty()
                    ? "-"
                    : svmTables->table[0]->parametersSha256)
@@ -1807,7 +1806,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
            << (svmNN->sha256.empty() ? tableContentDigest(*svmNN)
                                      : svmNN->sha256)
            << " nn_preset=" << (svmNN->preset.empty() ? "-" : svmNN->preset)
-           << " nn_order=" << svmNN->order << " nn_parameters="
+           << " nn_parameters="
            << (svmNN->parametersSha256.empty() ? "-" : svmNN->parametersSha256)
            << " nn_consumed_blocks=" << nnConsumed
            << " nn_ignored_blocks=" << nnIgnored;
@@ -1862,8 +1861,8 @@ double peakRssMb() {
 } // namespace
 
 // P6d-2 (R58): plain-text perturbation report (--pt-report PATH). Writes
-// the table provenance and coverage, the H0/order definitions and, per
-// trap, the order-resolved energies, radii, source splits and diagnostics.
+// the table provenance and coverage, the H0/W1/W2 definitions and, per
+// trap, the placement-resolved energies, radii, source splits and diagnostics.
 void writePerturbativeReport(
     std::ostream &os, const std::string &command, const std::string &sectorText,
     const std::string &basisPath, const std::string &basisHash,
@@ -1886,14 +1885,13 @@ void writePerturbativeReport(
      << "\n";
   if (tables) {
     os << "pieces=" << tablePiecesName(tables->pieces) << "\n";
-    const char *names[3] = {"lo", "nlo", "n2lo"};
+    const char *names[3] = {"H0", "W1", "W2"};
     for (int k = 0; k < 3; ++k) {
       if (!tables->table[k])
         continue;
       const NNTable &t = *tables->table[k];
       os << "table " << names[k]
          << " label=" << (tables->label[k].empty() ? "-" : tables->label[k])
-         << " order=" << t.order
          << " preset=" << (t.preset.empty() ? "-" : t.preset)
          << " sha256=" << (t.sha256.empty() ? "-" : t.sha256)
          << " parameters_sha256="
@@ -1932,11 +1930,11 @@ void writePerturbativeReport(
     os << "level h0_mev=" << formatDouble(r.h0Mev) << " shapes=" << r.shapes
        << " reference_rank=" << r.referenceRank << " total_rank=" << r.totalRank
        << " response_dimension=" << r.responseDimension << "\n";
-    os << "  e_lo_mev=" << formatDouble(r.eLoMev)
-       << " e_nlo_mev=" << formatDouble(r.eNloMev)
-       << " e_n2lo_mev=" << formatDouble(r.eN2loMev)
-       << " delta_e_nlo_mev=" << formatDouble(r.deltaNloMev)
-       << " delta_e_n2lo_mev=" << formatDouble(r.deltaN2loMev)
+    os << "  e_h0_mev=" << formatDouble(r.eH0Mev)
+       << " e_w1_mev=" << formatDouble(r.eW1Mev)
+       << " e_w2_mev=" << formatDouble(r.eW2Mev)
+       << " delta_e_w1_mev=" << formatDouble(r.deltaW1Mev)
+       << " delta_e_w2_mev=" << formatDouble(r.deltaW2Mev)
        << " e2_direct_mev=" << formatDouble(r.e2DirectMev)
        << " e2_iter_mev=" << formatDouble(r.e2IterMev) << "\n";
     os << "  matter_radius_fm=" << formatDouble(r.matterRadiusFm)
@@ -2381,9 +2379,12 @@ int main(int argc, char **argv) {
             }
           }
           if (ignoredMax > 0.0) {
-            const std::string label = tableSet->label[k].empty()
-                                          ? ("order " + std::to_string(k))
-                                          : tableSet->label[k];
+            const std::string label =
+                tableSet->label[k].empty()
+                    ? (k == 0
+                           ? std::string("H0")
+                           : (k == 1 ? std::string("W1") : std::string("W2")))
+                    : tableSet->label[k];
             const std::string msg =
                 "NN table '" + label +
                 "' has non-zero ignored blocks: " + ignoredNames;
@@ -2523,19 +2524,19 @@ int main(int argc, char **argv) {
         row.prescription = ordering->prescription;
         row.fourNf = ordering->fourNf;
         row.iteration = ordering->iteration;
-        row.eLoMev = lv.e0;
-        row.eNloMev = lv.e0 + lv.e1;
-        row.eN2loMev = lv.cumulative;
-        row.deltaNloMev = lv.e1;
-        row.deltaN2loMev = lv.e2;
+        row.eH0Mev = lv.e0;
+        row.eW1Mev = lv.e0 + lv.e1;
+        row.eW2Mev = lv.cumulative;
+        row.deltaW1Mev = lv.e1;
+        row.deltaW2Mev = lv.e2;
         row.dWaveProbability = lv.dWaveProbability;
         row.tensorMode = system.tensorMode;
         row.pieces = tableSet ? tablePiecesName(tableSet->pieces) : "";
-        row.loTableSha256 =
+        row.h0TableSha256 =
             tableSet && tableSet->table[0] ? tableSet->table[0]->sha256 : "";
-        row.nloTableSha256 =
+        row.w1TableSha256 =
             tableSet && tableSet->table[1] ? tableSet->table[1]->sha256 : "";
-        row.n2loTableSha256 =
+        row.w2TableSha256 =
             tableSet && tableSet->table[2] ? tableSet->table[2]->sha256 : "";
         row.consumedBlocks = tableSet ? tableConsumed : "none";
         row.ignoredBlocks = tableSet ? tableIgnored : "none";
@@ -2641,8 +2642,7 @@ int main(int argc, char **argv) {
     }
     for (const ForceTerm &t : solveForce.terms)
       forceText += ";term=" + std::to_string(t.bodyRank) + ":" +
-                   formatDouble(t.kappa) + ":" + formatDouble(t.strengthMev) +
-                   ":" + std::to_string(t.order);
+                   formatDouble(t.kappa) + ":" + formatDouble(t.strengthMev);
     // Record format: one line `record: ...` with basis/force hashes, traps,
     // solver settings, limits, NN provenance, constants, job source, status.
     record << " force_sha256=" << sha256Hex(forceText)
@@ -2712,12 +2712,12 @@ int main(int argc, char **argv) {
                << " d_wave_probability="
                << formatDouble(ptRows.empty() ? 0.0
                                               : ptRows.front().dWaveProbability)
-               << " nn_tables=lo:" << shaOrDash(tableSet->table[0])
-               << ",nlo:" << shaOrDash(tableSet->table[1])
-               << ",n2lo:" << shaOrDash(tableSet->table[2])
-               << " nn_parameters=lo:" << paramOrDash(tableSet->table[0])
-               << ",nlo:" << paramOrDash(tableSet->table[1])
-               << ",n2lo:" << paramOrDash(tableSet->table[2])
+               << " nn_tables=h0:" << shaOrDash(tableSet->table[0])
+               << ",w1:" << shaOrDash(tableSet->table[1])
+               << ",w2:" << shaOrDash(tableSet->table[2])
+               << " nn_parameters=h0:" << paramOrDash(tableSet->table[0])
+               << ",w1:" << paramOrDash(tableSet->table[1])
+               << ",w2:" << paramOrDash(tableSet->table[2])
                << " consumed_blocks=" << tableConsumed
                << " ignored_blocks=" << tableIgnored << " reference_blocks="
                << (ptRows.empty() ? 1 : ptRows.front().referenceBlocks);
@@ -2737,7 +2737,7 @@ int main(int argc, char **argv) {
     record << " memory_limit_mb=" << formatDouble(limit / (1024.0 * 1024.0))
            << " nn_table_sha256=" << (nn ? nn->sha256 : "-")
            << " nn_preset=" << (nn && !nn->preset.empty() ? nn->preset : "-")
-           << " nn_order=" << (nn ? nn->order : 0) << " physconst=";
+           << " physconst=";
     opt.physConst.dump(record);
     record << " job=" << opt.jobSource << " status=ok"
            << " code_version=" << codeVersion()

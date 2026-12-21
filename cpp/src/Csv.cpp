@@ -79,9 +79,9 @@ std::string perturbativeCsvHeader() {
          "point_proton_radius_fm,delta_point_proton_radius_fm,"
          "charge_radius_fm,delta_charge_radius_fm,has_w2,w2_deferred_terms,"
          "prescription,four_nf,iteration,response_svm,response_svm_kets,"
-         "e_lo_mev,e_nlo_mev,e_n2lo_mev,delta_e_nlo_mev,delta_e_n2lo_mev,"
-         "d_wave_probability,tensor_mode,pieces,lo_table_sha256,"
-         "nlo_table_sha256,n2lo_table_sha256,consumed_blocks,ignored_blocks,"
+         "e_h0_mev,e_w1_mev,e_w2_mev,delta_e_w1_mev,delta_e_w2_mev,"
+         "d_wave_probability,tensor_mode,pieces,h0_table_sha256,"
+         "w1_table_sha256,w2_table_sha256,consumed_blocks,ignored_blocks,"
          "reference_blocks";
 }
 
@@ -105,14 +105,14 @@ void writePerturbativeLevels(std::ostream &stream,
            << (row.hasW2 ? "true" : "false") << ',' << row.w2DeferredTerms
            << ',' << row.prescription << ',' << row.fourNf << ','
            << row.iteration << ',' << row.responseSvm << ','
-           << row.responseSvmKets << ',' << formatDouble(row.eLoMev) << ','
-           << formatDouble(row.eNloMev) << ',' << formatDouble(row.eN2loMev)
-           << ',' << formatDouble(row.deltaNloMev) << ','
-           << formatDouble(row.deltaN2loMev) << ','
+           << row.responseSvmKets << ',' << formatDouble(row.eH0Mev) << ','
+           << formatDouble(row.eW1Mev) << ',' << formatDouble(row.eW2Mev) << ','
+           << formatDouble(row.deltaW1Mev) << ','
+           << formatDouble(row.deltaW2Mev) << ','
            << formatDouble(row.dWaveProbability) << ','
            << csvText(row.tensorMode) << ',' << csvText(row.pieces) << ','
-           << csvText(row.loTableSha256) << ',' << csvText(row.nloTableSha256)
-           << ',' << csvText(row.n2loTableSha256) << ','
+           << csvText(row.h0TableSha256) << ',' << csvText(row.w1TableSha256)
+           << ',' << csvText(row.w2TableSha256) << ','
            << csvText(row.consumedBlocks) << ',' << csvText(row.ignoredBlocks)
            << ',' << row.referenceBlocks << "\r\n";
   }
