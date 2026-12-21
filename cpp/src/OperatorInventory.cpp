@@ -97,14 +97,15 @@ SectorOperatorGroup makeGroup(const InventoryTerm &term,
     group.pairTerms = {{&table.s1s0, 0, 0, 1, term.strength, &table}};
   } else if (term.channel == "3S1") {
     group.pairTerms = {{&table.s3s1, 0, 1, 0, term.strength, &table}};
+  } else if (term.channel == "3P0") {
+    group.pairWaveTerms = {{&table.p30, 1, 1, 1, 0, 1, term.strength, &table}};
   } else if (term.channel == "SD") {
     group.tensorTerms = {{&table.sd, 0, 2, 1, 1, 0, term.strength, &table},
                          {&table.ds, 2, 0, 1, 1, 0, term.strength, &table}};
   } else {
     throw std::invalid_argument(
         "sectorSpecFromInventory: term '" + term.label +
-        "' uses the 3P0 contact, which needs L=1 channels; not available in "
-        "the explicit-sector driver (O33)");
+        "' uses an unknown derivative-contact channel '" + term.channel + "'");
   }
   return group;
 }

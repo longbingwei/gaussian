@@ -240,7 +240,7 @@ exp(-r_ij^2/R^2)`:
 | `Scalar3NF` | `kappa_fm2`, `strength` | H0 | matched to `--term 3,kappa,strength` |
 | `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2`, `order>=1` for W1/W2 | H0 | H0 iterated (matched to `--term 4,...`); W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` (A=4 nonzero; A=3 accepted but body rank > A) |
 | `OPE` | `channel=central\|tensor`, `strength`, `table=` | W1/W2 | analytic OPE table |
-| `DerivativeContact` | `channel=1S0\|3S1\|SD` (3P0 rejected), `order>=1`, `strength`, `table=` | W1/W2 | analytic contact table |
+| `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `order>=1`, `strength`, `table=` | W1/W2 | analytic contact table |
 | `FittedShift` | `shifts=LABEL`, `order>=1`, `channel=`, `strength`, `table=`, optional `kappa_fm2` | W1/W2 | shifts a lower-order fitted `NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact`/`Scalar3NF`/`Model4NF` term; NNSinglet/NNTriplet need an attached unit separable table; many-body shifts use the base kappa and need no table |
 | `NNTablePotential` | `order=0\|1\|2`, `strength=1`, `table=` | H0/W1/W2 by order | `table-driven` only; LO/NLO/N2LO pieces |
 
@@ -282,9 +282,10 @@ Example inventory terms:
          regulator=gaussian source=analytic-ope table=ope_tensor.txt
 
 A `DerivativeContact` term multiplies the attached table's matching block
-by `strength` (coeff `C2s = strength` in MeV fm^5); `FittedShift` of
-`NNSinglet`/`NNTriplet` multiplies the attached unit table's `s1s0` /
-`s3s1` block by the shift in MeV.
+by `strength` (coeff `C2s = strength` in MeV fm^5); `channel=3P0`
+multiplies the `p30` block and enters as an L=1 `3P0` pair-wave source
+(`pairWaveTerms`). `FittedShift` of `NNSinglet`/`NNTriplet` multiplies
+the attached unit table's `s1s0` / `s3s1` block by the shift in MeV.
 
 ## Momentum-space NN tables
 

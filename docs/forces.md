@@ -56,7 +56,7 @@ index.
 | spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)` | `Interaction` kind `spin-local` | 3-6 (A=5 S, A=6 L=0) |
 | separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `NNSinglet`, `NNTriplet` | 3, 4 |
 | nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2-6 (3S1 S-S only for 5,6) |
-| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `C2SD` on S-D | `DerivativeContact` | 3, 4 |
+| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 3, 4 |
 | static OPE | central and tensor, Gaussian leg regulator | `OPE` | 3, 4 |
 | fitted shifts | order-specific correction of a fitted term | `FittedShift` | 3, 4 |
 
@@ -325,8 +325,9 @@ SD), `OPE` and `FittedShift` terms.
   perturbative response R93, L=2/SD reference SVM R94, PPI-inspired
   cluster inventory R95 and table-driven cluster Stage B coupled
   reference R96).
-- O33: 3P0 L=1 contacts and PPI production fits (many-body W1/W2
-  sources closed by R85).
+- O33: PPI production fits remain open (many-body W1/W2 sources closed
+  by R85; 3P0 L=1 derivative contacts mapped to L=1 `3P0` pair-wave
+  sources in R97).
 - O42: L=1 reference H0 limitation (closed by R70).
 - O43: Stage B diagonal pair-wave blocks and cache hardening (closed by
   R72); R73 added independent pair-wave reference/consistency gates.

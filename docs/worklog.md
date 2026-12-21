@@ -1,3 +1,23 @@
+# 2026-12-21: R97 3P0 L=1 derivative contact (O33 partial)
+
+- `OperatorInventory.cpp`: `makeGroup` now maps `DerivativeContact`
+  `channel=3P0` on the attached unit table `p30` block to an
+  `ExplicitTensorTerm{lp=1,l=1,s=1,j=0,t=1}` in
+  `SectorOperatorGroup::pairWaveTerms` instead of rejecting with the
+  stale "needs L=1 channels" error. This works with the existing
+  explicit-sector Stage A/B pair-wave kernels (A=3,4), the A=5 P-channel
+  cluster linear kernel, and the cluster SD scalar-quadratic cross path;
+  `tableCoverage`/`p30` table I/O and the analytic `CP0 p' p` EFT contact
+  block already existed.
+- Tests (`TestOperatorInventory`): 3P0 derivative-contact inventory is
+  accepted by `validateInventory`/`sectorSpecFromInventory`, checked to
+  produce one `pairWaveTerms` term with 3P0 quantum numbers on the unit
+  table p30 block, and driven through `perturbSector` with finite
+  E0/E1/E2 and `cp0` source name.
+- Not done: PPI production fits (remaining O33 item).
+- Checks: `TestOperatorInventory` and `TestPerturbativeLevels` pass;
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-21: R96 A=5,6 cluster Stage B coupled reference (O30)
 
 - `PerturbativeSector.cpp`: added `buildClusterStageBSystem` for A=5,6

@@ -529,7 +529,9 @@ CTest targets:
   and generalized eigenvalues in [-0.80, 0] for A=4; PPI-inspired
   inventory through `sectorSpecFromInventory` (separableH0 -17/-9 MeV,
   3NF and iterated 4NF in H0, 6 W1 groups including the singlet shift
-  pair term; record `prescription=ppi-inspired; iterated=3nf(LO),
+  pair term; R97 checks the `3P0` derivative-contact inventory maps to
+  the L=1 `3P0` pair-wave source and drives `perturbSector`; record
+  `prescription=ppi-inspired; iterated=3nf(LO),
   4nf(NLO),nn-lo-singlet(LO),nn-lo-triplet(LO); w1=c2s(NLO),c2sd(NLO),
   c2t(NLO),ope-central(LO),ope-tensor(LO),shift-singlet(NLO); w2=none;
   4nf=H0; iteration=W1-only`): triton E0 -1.498567, E1 5.599964, E2

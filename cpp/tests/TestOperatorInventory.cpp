@@ -644,7 +644,7 @@ int main() {
       expectInvalid([&] { validateInventory(twice); }, "double counting");
     }
 
-    // 3P0 derivative contact: valid inventory, driver rejects (L=1).
+    // 3P0 derivative contact: valid inventory and L=1 pair-wave source.
     {
       OperatorInventory withP = su4Inventory();
       InventoryTerm p =
@@ -655,8 +655,32 @@ int main() {
       withP.terms.push_back(p);
       applyOrdering(withP);
       validateInventory(withP);
-      expectInvalid([&] { (void)sectorSpecFromInventory(withP, triSpec); },
-                    "3P0");
+      const PerturbativeSectorSpec filled =
+          sectorSpecFromInventory(withP, triSpec);
+      const SectorOperatorGroup *cp0 = nullptr;
+      for (const SectorOperatorGroup &g : filled.w1)
+        if (g.name == "cp0")
+          cp0 = &g;
+      CHECK(cp0 != nullptr);
+      if (cp0 != nullptr) {
+        CHECK(cp0->pairTerms.empty() && cp0->tensorTerms.empty());
+        CHECK(cp0->pairWaveTerms.size() == 1);
+        const ExplicitTensorTerm &term = cp0->pairWaveTerms.front();
+        CHECK(term.lp == 1 && term.l == 1 && term.s == 1 && term.j == 0 &&
+              term.t == 1);
+        CHECK(cp0->pairWaveTerms.front().block != nullptr &&
+              cp0->pairWaveTerms.front().table != nullptr);
+        CHECK(cp0->pairWaveTerms.front().table->p30.size() == unitP.p30.size());
+      }
+      const PerturbativeLevel lvCp0 = perturbSector(filled);
+      CHECK(lvCp0.sourceNames.size() == filled.w1.size());
+      bool sawCp0 = false;
+      for (const std::string &nm : lvCp0.sourceNames)
+        if (nm == "cp0")
+          sawCp0 = true;
+      CHECK(sawCp0);
+      CHECK(std::isfinite(lvCp0.e0) && std::isfinite(lvCp0.e1) &&
+            std::isfinite(lvCp0.e2));
     }
 
     // Table-coupled term without an attached table.
