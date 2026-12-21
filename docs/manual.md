@@ -182,7 +182,8 @@ exp(-r_ij^2/R^2)`:
   selected S/P/SD channel, zero-strength spin-local basis force, scalar
   3NF/4NF H0 terms and separable NN/3NF/4NF `FittedShift` sources) and
   `table-driven` (LO table H0; A=5 P accepts higher partial-wave table
-  pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only).
+  pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only; A=5,6
+  cluster table-driven Stage A/B is available through SD/`--iterate-tensor`).
   Stage B (`--iterate-tensor`, table-driven only) is supported for
   A=5,6 cluster perturbation with `--channel SD` (or with the default
   channel promoted to SD): it builds the selected single-component L=0

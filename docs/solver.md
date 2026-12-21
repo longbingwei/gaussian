@@ -864,7 +864,8 @@ ordering data model (O33):
   3/4, kappa, strength and order+1; FittedShift of NNSinglet/NNTriplet
   becomes a W1/W2 pair group on the shift's attached unit separable table;
   perturbative Model4NF and 3NF/4NF shifts become many-body groups (R85);
-  3P0 remains rejected).
+  R97 maps `DerivativeContact channel=3P0` to the L=1 3P0 pair-wave
+  source).
 - O30/C A=5,6 cluster L=2 / SD reference SVM (R94):
   `SvmOptions::clusterChannel = "D"|"SD"` and `SvmOptions::l2Basis`
   select `runClusterL2ReferenceSvm` in `Svm.cpp` for the A=5,6 dense
@@ -2239,7 +2240,8 @@ reduction are described in `kernels.md`.
     PPI-inspired inventories (matching H0 many-body terms against
     `spec.force.terms`); R85 adds perturbative Model4NF and 3NF/4NF
     FittedShift sources through `SectorOperatorGroup::manyBodyTerms`;
-    3P0 contacts remain rejected (O33).
+    R97 maps `DerivativeContact channel=3P0` to the L=1 3P0 pair-wave
+    source. PPI production fits remain open (O33).
 17. P6c-2b: the PPI-inspired H0 uses analytic separable singlet/triplet
     Gaussian projectors (`SeparablePairForce`, L=0 and L=2,
     [eq:quadratic-pair-element]) and scalar separable 2..4-body projectors
@@ -2271,8 +2273,9 @@ reduction are described in `kernels.md`.
     `iterated`, `w1`, `w2`, `4nf`, `iteration`, the compact canonical
     `ordering=` string and reduced-solver settings so iterated terms
     (including an iterated 4NF) and table contents are identified. R85
-    accepts Model4NF in W1/W2 and many-body FittedShifts; 3P0 contacts
-    remain rejected (O33).
+    accepts Model4NF in W1/W2 and many-body FittedShifts; R97 maps
+    `DerivativeContact channel=3P0` to the L=1 3P0 pair-wave source;
+    PPI production fits remain open (O33).
 19. P8a-1/P8a-2: native basis streams are deterministic splitmix64/Halton
     (not NumPy/SciPy bit copies); prescribed compact seeds are always
     emitted and larger counts extend without reordering. Reference SVM

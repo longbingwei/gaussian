@@ -1,3 +1,15 @@
+# 2026-12-21: R98 Documentation sync after R95–R97
+
+- Synced `docs/forces.md` capability tables and force-model rows with the
+  post-R95/R96/R97 state: A=5,6 PPI perturbative separable singlet/triplet
+  2NF and shifts, scalar 3NF shifts, cluster table-driven Stage A/B
+  (R93/R96), `DerivativeContact channel=3P0` mapping (R97), and
+  table/PPI A=5,6 contact/OPE entries; updated stale “3P0 rejected”
+  solver notes and the manual perturbative table wording.
+- Remaining O33 item: PPI production fits only.
+- Checks: documentation-only change; `git diff --check` and clang-format
+  not applicable to Markdown.
+
 # 2026-12-21: R97 3P0 L=1 derivative contact (O33 partial)
 
 - `OperatorInventory.cpp`: `makeGroup` now maps `DerivativeContact`

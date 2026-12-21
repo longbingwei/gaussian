@@ -54,11 +54,11 @@ index.
 | SU(4) scalar 3NF | Gaussian separable projector summed over 3-subsets | `ForceTerm` b=3; `Scalar3NF` | 3-6 |
 | SU(4) scalar 4NF | Gaussian separable projector summed over 4-subsets | `ForceTerm` b=4; `Model4NF` | 4-6 |
 | spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)` | `Interaction` kind `spin-local` | 3-6 (A=5 S, A=6 L=0) |
-| separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `NNSinglet`, `NNTriplet` | 3, 4 |
-| nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2-6 (3S1 S-S only for 5,6) |
-| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 3, 4 |
-| static OPE | central and tensor, Gaussian leg regulator | `OPE` | 3, 4 |
-| fitted shifts | order-specific correction of a fitted term | `FittedShift` | 3, 4 |
+| separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `NNSinglet`, `NNTriplet` | 3–6 (A=5,6 PPI perturbative) |
+| nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2–6 (SU(4) path 3S1 S only at A=5,6; spin-local dense/PT generic blocks) |
+| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 3–6 (A=5,6 perturbative P/suitable cluster channels) |
+| static OPE | central and tensor, Gaussian leg regulator | `OPE` | 3–6 (A=5,6 table blocks/PPI) |
+| fitted shifts | order-specific correction of a fitted term | `FittedShift` | 3–6 (A=5,6 perturbative PPI/table paths) |
 
 The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
 separable Gaussian projectors. There is no spin-isospin-dependent 3NF,
@@ -86,16 +86,16 @@ only; `no` = rejected. The last column links to the CLI manual.
 | SU(4) separable/local Gaussian 2NF | yes | yes | yes | yes | [link](manual.md#su4-pair-forces) |
 | SU(4) scalar separable 3NF in H0 | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | SU(4) scalar separable 4NF in H0 | n/a | yes | yes | yes | [link](manual.md#many-body-projectors) |
-| separable singlet + triplet S-wave 2NF | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| separable singlet + triplet S-wave 2NF | yes | yes | yes (PPI perturbative S/P/SD) | yes (PPI perturbative S/P/SD) | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | yes (S/P/D/SD, dense) | yes (L=0/D/SD, dense) | [link](manual.md#spin-local-force-and-explicit-sectors) |
-| NLO shift of singlet/triplet strength | yes | yes | no | no | [link](manual.md#inventory-term-kinds) |
+| NLO shift of singlet/triplet strength | yes | yes | yes (PPI perturbative) | yes (PPI perturbative) | [link](manual.md#inventory-term-kinds) |
 | two-derivative contacts 1S0/3S1/SD | yes | yes | table blocks (S/P/D/SD) | table blocks (L=0/D/SD) | [link](manual.md#derivative-contacts-and-ope) |
 | static OPE central/tensor | yes | yes | table blocks (S/P/D/SD) | table blocks (L=0/D/SD) | [link](manual.md#derivative-contacts-and-ope) |
-| 3NF coupling shift (`FittedShift` in W1/W2) | yes | yes | n/a | n/a | [link](manual.md#perturbative-runs-and-inventories) |
+| 3NF coupling shift (`FittedShift` in W1/W2) | yes | yes | yes (L=0 reference block) | yes (L=0 reference block) | [link](manual.md#perturbative-runs-and-inventories) |
 | 4NF as perturbation (W1/W2) | n/a (zero) | yes | yes (L=0 reference block) | yes (L=0 reference block) | [link](manual.md#perturbative-runs-and-inventories) |
 | nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P/D/SD dense; generic blocks) | yes (L=0/D/SD dense; generic blocks) | [link](manual.md#momentum-space-nn-tables) |
-| nn2b table, table-driven PT (Stage A/B) | yes | yes | no | no | [link](manual.md#perturbative-runs-and-inventories) |
+| nn2b table, table-driven PT (Stage A/B) | yes | yes | yes (cluster S/P/SD) | yes (cluster S/P/SD) | [link](manual.md#perturbative-runs-and-inventories) |
 | spin-local reference SVM | yes | yes | yes (S/P/D/SD) | yes (L=0/D/SD) | [link](manual.md#reference-and-response-svm) |
 | perturbation theory (`--inventory`) | yes | yes | yes (single cluster component S/P; SD L=2 response) | yes (single component L=0; SD L=2 response) | [link](manual.md#perturbative-runs-and-inventories) |
 | explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
