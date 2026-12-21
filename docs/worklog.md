@@ -1,3 +1,18 @@
+# 2026-12-21: R106 Note scattering length for the separable SU(4) 2NF
+
+- `docs/CG_FewBody.tex`: wrote \(\widehat P_{ij,R}=
+  |\varphi_R\rangle\langle\varphi_R|\) explicitly and added the
+  zero-energy S-wave scattering length of the separable 2NF,
+  \(a=\sqrt{\pi/2}\,R^3g/(K+gR^2)\), in the convention
+  \(k\cot\delta_0=-1/a+r_e k^2/2\). With the default parameters
+  \(R=1.77479439\) fm and \(g=-16.95832788\) MeV this gives
+  \(a=+9.94345\) fm (for \(g=-17.0\) MeV, \(+9.85958\) fm); the SU(4)
+  force gives the same value in the 1S0 and 3S1 pair channels. Added the
+  Set 1 3H/4He H0 usage note (separable 2NF + scalar 3NF; the 4He
+  variant without 4NF in H0 omits the b=4 projector).
+- Rebuilt the note with `docs/build_note.sh` (label check OK, 27 pages)
+  and built the native `gausscode` target.
+
 # 2026-12-21: R105 Placement-only H0/W1/W2 terminology
 
 - Removed EFT-order labels and `order` fields from the native C++ tree:

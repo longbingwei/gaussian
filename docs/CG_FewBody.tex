@@ -59,8 +59,10 @@ The code implements the multiplicative Gaussian
                       e^{-r_{ij}^2/R^2}
  \label{eq:local-force}
 \end{equation}
-and the SU(4) separable force \(V_{ij}=g\,\widehat P_{ij,R}\). It
-projects onto the normalized relative form factor
+and the SU(4) separable force \(V_{ij}=g\,\widehat P_{ij,R}\) with the
+rank-one pair projector \(\widehat P_{ij,R}
+=|\varphi_R\rangle\langle\varphi_R|\). It projects onto the normalized
+relative form factor
 \begin{equation}
  \varphi_R(\vc r)=\left(\frac{2}{\pi R^2}\right)^{3/4}e^{-r^2/R^2},
  \label{eq:separable-force}
@@ -73,6 +75,21 @@ MeV for the separable interaction. The local defaults take
 \(R=2.06472\) fm with either \(V_c=-33.801424\) MeV and
 \(V_\sigma=0\), or \(V_c=-38.814608\) MeV and
 \(V_\sigma=-5.013184\) MeV.
+
+For the separable force the zero-energy S-wave solution gives the
+scattering length
+\begin{equation*}
+ a=\frac{\sqrt{\pi/2}\,R^3g}{K+gR^2}
+\end{equation*}
+in the convention \(k\cot\delta_0=-1/a+r_e k^2/2\). With the default
+separable parameters this is \(a=+9.94345\) fm (for \(g=-17.0\) MeV it
+is \(+9.85958\) fm). Because the force is SU(4) symmetric, the same
+value applies to the \(^{1}S_0\) and \(^{3}S_1\) pair channels; the
+model does not fit separate physical channel scattering lengths. The
+Set 1 \(^{3}\)H/\(^{4}\)He \(H_0\) runs use this separable 2NF together
+with the scalar separable 3NF of Eq.~\eqref{eq:multi-sep-force} in
+\(H_0\); the \(^{4}\)He variant without 4NF in \(H_0\) omits the \(b=4\)
+projector.
 
 \section{Correlated Gaussians: an introduction}
 \label{sec:cg}
