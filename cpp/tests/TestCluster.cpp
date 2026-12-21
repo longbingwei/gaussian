@@ -2196,6 +2196,7 @@ int main() {
             sawP = true;
         CHECK(sawP && std::isfinite(lvP.e1) && std::isfinite(lvP.e2));
         PerturbativeSectorSpec sdCp0Spec = pCp0;
+        sdCp0Spec.orbitalL = 0;
         sdCp0Spec.clusterChannel = "SD";
         const PerturbativeLevel lvSdCp0 = perturbSector(sdCp0Spec);
         CHECK(std::isfinite(lvSdCp0.e1) && std::isfinite(lvSdCp0.e2));

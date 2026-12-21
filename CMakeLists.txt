@@ -174,6 +174,7 @@ gausscode_add_test(TestSvm)
 gausscode_add_test(TestResponseSvm)
 gausscode_add_test(TestProductionBasis)
 gausscode_add_test(TestTaylor)
+gausscode_add_test(TestTargetForces)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)

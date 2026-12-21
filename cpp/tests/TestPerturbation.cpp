@@ -1325,7 +1325,8 @@ int main() {
     const Basis alp2 = makeBasis(4, W4, {1, 0, 0, 0, 1, 0});
     // Trapped-kinetic H0: zero-strength spin-local force with range 1 fm
     // (the physics-exit configuration with widths as physical fm^-2).
-    const Interaction freeForce{"spin-local", 1.0, 0.0, 0.0, {}, "", nullptr};
+    const Interaction freeForce{"spin-local", 1.0, 0.0,     0.0,
+                                {},           "",  nullptr, std::nullopt};
 
     const TensorBenchmark tri =
         buildTensorBenchmark(3, tri0, tri2, ope, terms, trap, tol, freeForce);

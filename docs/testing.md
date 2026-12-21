@@ -391,6 +391,20 @@ CTest targets:
   `TestPerturbativeLevels`. R70 checks `tableCoverage(table, orbitalL=1)`
   marks only 1S0/3S1 consumed, reports all other blocks as ignored and
   rejects other orbital L values.
+- `TestTargetForces` — consolidated target-force regression matrix
+  (R101): pins and parity-checks Set 1/Set 2 rows of `forces.md` across
+  A=3–6 and S/P/D/SD channels: A=3/4 SU(4) separable LO+3NF+4NF
+  (-7.130167537/-24.773633090 MeV), spin-local central+spin+3NF+4NF
+  (-1.131565/-12.490340 MeV, matter/proton radii), derivative-contact and
+  nn2b-table H0 rows, 4NF H0-only shift, A=3/4 separable singlet/triplet
+  H0+3NF/4NF, A=3 PPI-style W1 contacts (E0 1.626482, E1 -0.274385,
+  E2 -0.001100 MeV, r_m 1.87358, dr -0.00150, sources c2-nlo/c2sd-nlo);
+  A=5/A=6 SU4 LO+3NF+4NF, spin-local central+spin+3NF+4NF and contact-table
+  dense S/P/D/SD rows, direct separable H0+3NF/4NF dense S/P/D/SD rows
+  with `clusterSpinReferenceStates`/`clusterOrbitalReferenceStates` and
+  SVM initial-energy parity; table-driven Stage A/B zero-tensor parity
+  (E0 9.769235, E1 -0.256333, E2 -0.000944 MeV, r_m 1.87546) with
+  source-name check; production PPIG400 inventory record/source check.
 - `TestProductionBasis` — P8c production-basis hand-off: small native
   reference convergence rows with equal-dimension controls (A=2 fixed
   15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10
@@ -862,6 +876,40 @@ directory, fails on LaTeX errors/unresolved references, updates
 `docs/CG_FewBody.pdf` on success, and verifies the `eq:` label
 cross-check over `cpp`, `legacy/fewbody_cg` and `legacy/tests`.
 
+## Target force acceptance matrix (R101)
+
+The Set 1 and Set 2 rows of [`forces.md`](forces.md) map to the
+following automated gates (all default CTest unless noted). `TF` is
+`TestTargetForces`; `Cluster`, `SVM`, `PT`, `OP`, `PB`, `CLI` denote
+`TestCluster`, `TestSvm`, `TestPerturbativeLevels`, `TestOperatorInventory`,
+`TestProductionBasis`, `TestCli`. Every pinned energy/radius/source row
+below is checked by `TestTargetForces`; the other tests cover the
+system/channel variants (including CLI, SVM and Stage B).
+
+| target row | A=3 | A=4 | A=5 | A=6 |
+|---|---|---|---|---|
+| Set 1 LO SU(4) separable 2NF + 3NF | TF SU4 LO+3NF+4NF; PpiH0 equal-strength; Cli/Replay | TF; PpiH0; Cli/Replay | TF SU4 S/P/a6 rows; Cluster SU4/CLI | TF SU4; Cluster SU4/CLI |
+| Set 1 NLO central + spin-spin (1S0 != 3S1) | TF spin-local explicit; Sector/PpiH0 | TF; Sector/PpiH0 | TF spin-local+3NF/4NF S/P; Cluster R76/R79/R99 | TF L=0; Cluster R76/R99 |
+| Set 1 NLO two-derivative 2NF | TF contact H0; PT/OP W1 contacts | TF; PT/OP | TF contact-table dense S/P/D/SD; Cluster R77/R92 | TF contact-table dense L=0/D/SD; Cluster R77/R92 |
+| Set 1 NLO separable 4NF (H0) | TF body-rank>A zero check | TF 4NF H0-only shift | TF terms34 + Cluster R84/R99 active-term check | TF terms34 + Cluster R84/R99 |
+| Set 1 NLO nn2b tables | TF table H0; PT/OP table-driven; Cli | TF table H0; PT/OP; Cli | TF contact-table dense S/P/D/SD; Cluster R88/R92/R95 | TF contact-table dense L=0/D/SD; Cluster R92/R95 |
+| Set 2 LO central + spin-spin 2NF + 3NF | TF spin-local explicit + TF separable H0; Sector | TF spin-local + separable H0; Sector | TF spin-local + TF separable H0 S/P; CLI/SVM R99 | TF spin-local + separable H0; CLI/SVM R99 |
+| Set 2 NLO two-derivative 2NF | TF W1 contact sources (c2-nlo/c2sd-nlo); PpiH0/OP | TF/PpiH0/OP | TF contact-table dense direct; Cluster R88/R92/R97 | TF contact-table dense direct; Cluster R92/R97 |
+| Set 2 NLO separable 4NF (H0) | TF zero check | TF 4NF H0-only + terms34 | TF terms34 + Cluster R99 | TF terms34 + Cluster R99 |
+| Set 2 NLO nn2b tables | TF table H0/W1; OP/PT | TF; OP/PT | TF dense table rows; Cluster PPI/Stage B R95/R96 | TF dense table rows; Cluster PPI/Stage B R95/R96 |
+| table-driven Stage A/B parity | TF zero-tensor A/B parity; PT | PT/Cluster | Cluster R96; SVM Stage B | Cluster R96; SVM Stage B |
+| PPI production fit/fixture | PB fit anchors + triton fixture/N=80 row + N=4/6 rows | PB fit anchors (shared parameters) | A=5,6 cluster PPI inventory path tested in Cluster R95/R99; production LECs/tables reusable | same |
+| SVM/CLI parity anchors | SVM R99/R94; Cluster R99/R96; Cli R99/Basis | same | SVM R99/R94/R96; Cluster R99/R96/R95 | SVM R99/R94/R96; Cluster R99/R96/R95 |
+
+Notes: Set 2 LO at A=3,4 has two equivalent direct H0 representations
+covered in TF: spin-local `V_c+V_sigma sigma.sigma` + scalar terms and
+the R99 analytic separable singlet/triplet `SeparablePairForce` + scalar
+terms. Set 2 A=5,6 direct dense rows cover S/P/D/SD via
+`Interaction::separablePair` and fixture/CLI/SVM paths; O33 production
+PPI fit rows use `PpiProduction` with PPIG400 Gaussian LECs and the
+fitted scalar 3NF. L=1 reference policy is pinned by the R70 coverage
+checks in OP/Cli and documented in forces/manual/solver.
+
 ## P8 production-basis convergence (R50)
 
 `TestProductionBasis` runs small native production-style bases and prints
@@ -908,16 +956,16 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 34 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestMomentum, TestNNProducer) | ~178 s (fixture export 11 s, replay 5 s, CLI 25 s, basisgen ~0.7 s, production ~1 s, response-svm ~0.7 s, svm ~11 s, job 0.6 s, fdv2 0.05 s, explicit-momentum ~21 s, explicit-tensor ~1.6 s, perturbation ~2.6 s, perturbative-levels ~27 s, operator-inventory ~1.2 s, ppi-h0 ~1.5 s, taylor ~0.5 s, cluster ~31 s, eft-operators ~6 s, dwave ~0.3 s, momentum ~2 s, producer ~1.6 s, iterative 5.1 s, projector 1.1 s) |
-| native CTest heavy label (`-L heavy`, set + setup + 3 tests) | ~3.0 min (export heavy 79 s, replay heavy 39 s, CLI heavy 47 s) |
+| native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~388 s (R101: cluster ~137 s, svm ~80 s, target-forces ~66 s, perturbative-levels ~26 s, explicit-momentum ~17 s, production ~4 s, operator-inventory ~2 s, ppi-h0 ~2 s, cluster PPI/StageB included; heavy label separate row) |
+| native CTest heavy label (`-L heavy`, 4 tests incl. setup) | ~122 s (R101: export heavy 37 s, replay heavy 34 s, CLI heavy 43 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
-| `legacy`: `python -m unittest discover -s tests` (23 tests) | ~25–30 s (solver 6 s, job files 20 s) |
+| `legacy`: `python -m unittest discover -s tests` (23 tests) | ~31 s on R101 (solver 6 s, job files 20 s) |
 | `legacy`: `tests.test_solver` with `FEWBODY_CG_OPENMP=0` | 13 s (6 s with OpenMP) |
 | `legacy`: `fewbody-cg triton` / `alpha` / `deuteron` (defaults, with startup) | ≈ 1 s each |
 | `legacy`: `fewbody-cg n-alpha` (default, 1600 shapes) | 8.3 s (kernel 5.2 s; 4.1 s with `FEWBODY_CG_NATIVE=1`) |
 | `legacy`: `fewbody-cg a6` (default, 4 traps) | 2.9 s (kernel 2.6 s; 2.2 s native) |
 | `legacy`: `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
-| reference-data regeneration (`legacy/scripts/check_examples.py`, 14 CLI runs + comparison) | 42–48 s (deuteron 5 s; charge radii 8 s; a6 29 s) |
+| reference-data regeneration (`legacy/scripts/check_examples.py`, 14 CLI runs + comparison) | ~55 s on R101 (deuteron 6 s; charge radii 11 s; a6 38 s) |
 
 Numbers fluctuate by ~15% between runs on this laptop. The separable
 kernel branch is memory-bound (blocking, A=6 valence exchange); the

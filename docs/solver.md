@@ -425,7 +425,7 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   records `response_shapes_status/selected/candidates`;
   `TestCli` SU4 run E2Iter -1.999998 MeV (base pin -0.970023).
 - P8c: production-basis hand-off: `TestProductionBasis` (34th default
-  test, ~0.4 s) exercises native `compactBasis`/`trialShapes` reference
+  test, ~4.1 s with R100 production rows) exercises native `compactBasis`/`trialShapes` reference
   SVM selection against fixed-basis solves at full and equal dimension for
   A=2..4 SU4 and spin-local explicit A=3, and the response-SVM budget
   table (5/10/20/unlimited ket selections vs full P6 E2Iter);
@@ -803,9 +803,12 @@ ordering data model (O33):
   "1S0"/"3S1" -> pair term, "SD" -> sd/ds tensor terms). R85 routes
   non-H0 `Model4NF` and `FittedShift` of `Scalar3NF`/`Model4NF` into
   `SectorOperatorGroup::manyBodyTerms` (body rank 4 or 3, base kappa and
-  term strength). Rejected with `std::invalid_argument`: 3P0 contacts
-  (need L=1), H0 many-body terms missing from `spec.force.terms`, and
-  table-coupled terms without an attached table.
+  term strength). Both `DerivativeContact channel=3P0` and
+  `OPE channel=3P0` map the table `p30` block to an L=1 `pairWaveTerms`
+  source; malformed channels are rejected. Rejected with
+  `std::invalid_argument`: H0 many-body terms missing from
+  `spec.force.terms`, malformed OPE/contact channels, and table-coupled
+  terms without an attached table.
 - Gates in `TestOperatorInventory` (29th default test, ~1.2 s):
   conversions including the numerical separable-table/contact anchor; the
   SU(4)-study inventory reproduces the R39/R40 triton and alpha regression
@@ -1020,7 +1023,7 @@ ordering data model (O33):
 
 ### Production-basis hand-off (P8c)
 
-- `TestProductionBasis` (34th default test, ~0.4 s): small native
+- `TestProductionBasis` (34th default test, ~4.1 s with R100): small native
   production-style bases:
   - SU(4) reference, with equal-dimension fixed control `fixed@SVM`:
     A=2 fixed 15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10
@@ -1046,7 +1049,26 @@ ordering data model (O33):
   comparison, seed repeats and observable tolerances, excited-state
   objective, new response candidates with source assembly) are tracked in
   O24/O37.
-- Module/where rows: `TestProductionBasis` (no new production API).
+- Module/where rows: `TestProductionBasis` plus `PpiProduction.h/.cpp`
+  (`ppiProductionFit`, `ppiProductionInventory`), the committed
+  `cpp/tests/fixtures/ppi/triton_ppig400.txt` fixture, `TestTargetForces`
+  (consolidated Set 1/Set 2 matrix), and `TestOperatorInventory`
+  (`OPE channel=3P0` mapping).
+
+### Target-force matrix and production PPI fit (R100/R101)
+
+- `TestTargetForces` (new default test): consolidated Set 1/Set 2
+  regression matrix across A=3..6 with pinned energies/radii/source
+  names, direct dense S/P/D/SD parity, SVM initial-energy parity,
+  `PpiProduction` inventory record/source checks and table-driven Stage
+  A/B zero-tensor parity.
+- `TestProductionBasis` section 5 covers `PpiProduction` fit anchors
+  (PPIG400 Gaussian PWA LECs, exact separable conversion, triton-fitted
+  scalar 3NF), production inventory record/polynomial, committed triton
+  fixture row, N=80 binding row and N=4/6 NLO/N2LO rows.
+- `docs/testing.md` publishes the target acceptance matrix and the
+  S-wave-only L=1 reference policy (O42) is documented in forces/manual/
+  solver.
 
 ### Response-SVM driver integration (P8b-2)
 
@@ -1760,8 +1782,9 @@ ordering data model (O33):
   table-driven mode also accepts `--pt-report PATH` (job key `pt_report`)
   and strict coverage `--nn-require-coverage` (job key
   `nn_require_coverage`); ignored non-zero blocks warn otherwise.
-  `sectorSpecFromInventory` errors (3P0 contacts, table-less terms,
-  H0 many-body mismatches) remain fatal. Reduced-solver
+  `sectorSpecFromInventory` errors (malformed OPE/contact channels,
+  table-less terms, H0 many-body mismatches) remain fatal; R97/R100
+  map `3P0` contacts/OPE to L=1 pair-wave sources. Reduced-solver
   flags/job keys: `--pt-solver dense|cg` (`pt_solver`), `--pt-cg-tol T`
   (`pt_cg_tol`), and `--pt-cg-max-iterations N` (`pt_cg_max_iterations`);
   the driver overlap tolerance is also the perturbation

@@ -1,3 +1,32 @@
+# 2026-12-21: R101 Phase 3 target-force regression matrix and gates
+
+- Added `cpp/tests/TestTargetForces.cpp` (registered in `CMakeLists.txt`
+  as the 35th default CTest): consolidated Set 1/Set 2 acceptance matrix
+  pinned across A=3–6 and channels: A=3/4 SU(4) separable LO+3NF+4NF,
+  spin-local central+spin+3NF+4NF energies/radii/proton radii,
+  derivative-contact and nn2b-table H0 rows, 4NF H0-only shift, A=3/4
+  separable singlet/triplet H0+3NF/4NF, A=3 PPI-style W1 contact source
+  names/energies/radii, A=5/A=6 SU(4) LO+3NF+4NF, spin-local and
+  contact-table dense S/P/D/SD rows, direct separable H0+3NF/4NF dense
+  S/P/D/SD with `clusterSpinReferenceStates`/`clusterOrbitalReferenceStates`
+  and SVM initial-energy parity, table-driven Stage A/B zero-tensor
+  parity with W1 source, production PPIG400 inventory record/source
+  check.
+- Fixed the TestCluster R100 SD 3P0 inventory test to reset
+  `orbitalL=0` for `clusterChannel="SD"`; fixed the GCC
+  `-Wmissing-field-initializers` warning in `TestPerturbation.cpp` for
+  the new `Interaction::separablePair` field.
+- Docs: added the target-force acceptance matrix to `docs/testing.md`,
+  updated `docs/solver.md` for PpiProduction/OPE 3P0/L=1 policy and
+  `TestTargetForces`, synchronized `docs/forces.md`/`docs/manual.md`/
+  `docs/open-items.md`/README and updated test-time reference table.
+- Full gates on the final tree: default CTest 35/35 (387.57 s), heavy
+  CTest 4/4 (122.22 s; label 113.00 s), legacy unittest 23/23 (31.19 s),
+  `check_examples.py` OK (55.4 s, max |dE| = max |dr| = 0);
+  GCC/OpenMP-off portability build succeeded and `TestTargetForces`/
+  `TestProductionBasis` passed there (only pre-existing pragma/sign/range
+  warnings); clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-21: R100 O33 production PPI fit and EFT/operator coverage
 
 - `PpiProduction.h/.cpp` (new core module): `ppiProductionFit()` records
