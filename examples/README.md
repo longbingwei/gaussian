@@ -1,5 +1,9 @@
 # Reference data
 
+Committed job-file smoke examples for A=2–6 live in
+[`jobs/`](jobs/README.md); they run the native `gausscode job`
+subcommand against the generated `build/fixtures` set.
+
 Committed reference rows produced by the legacy Python CLI
 (`python -m fewbody_cg`, run from `legacy/` or with `PYTHONPATH=legacy`).
 Rows use the package defaults unless a flag is shown. They are shared

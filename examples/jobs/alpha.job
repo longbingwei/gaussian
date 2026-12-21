@@ -1,0 +1,9 @@
+# A=4 alpha smoke example.
+system = alpha
+basis = build/fixtures/alpha_separable.txt
+omega0 = 0.0
+levels = 1
+# Optional examples:
+# term = 3,2.0,-5.0
+# csv = 4he.csv
+# record = 4he.rec

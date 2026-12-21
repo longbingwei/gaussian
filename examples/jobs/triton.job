@@ -1,0 +1,10 @@
+# A=3 triton smoke example.
+system = triton
+basis = build/fixtures/triton_separable.txt
+omega0 = 0.0
+levels = 1
+# Optional examples:
+# term = 3,2.0,-5.0
+# nn_table = cpp/tests/fixtures/nn/mmwly_600_h0.txt
+# csv = 3h.csv
+# record = 3h.rec

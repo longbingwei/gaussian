@@ -54,6 +54,16 @@ fixture-setup tests calling `legacy/scripts/export_basis.py`:
 the Python dependencies they are skipped by CMake and the committed
 small fixtures in `cpp/tests/fixtures/` still run.
 
+CTest labels are orthogonal: ownership `set0`/`set1`/`set2`/`shared`/
+`legacy`, speed `fast`/`slow`/`heavy`, capability `inventory`/`cli`/
+`a2`/`a3a4`/`a5a6`/`all6`/`examples`, plus `setup` for fixture
+generators. New Set-0/1/2 tests and labels are introduced with the
+force-set refactor (`force-set-refactor-plan.md`, O44). CMake also
+defines `check-set0`, `check-set1`, `check-set2` (fast:
+`ctest -L setN -LE "slow|heavy"`) and `check-setN-full` (`ctest -L
+setN`) custom targets; the example gate is
+`ctest --test-dir build -L examples -LE slow`.
+
 CTest targets:
 
 - `TestKernel` — analytic kernel checks: A=2..4 vacuum Gaussian pair
@@ -91,6 +101,10 @@ CTest targets:
   written by the legacy Python path), permutation weights,
   primitive-space round trip `c = C z`, spin-local benchmarks and
   validation errors.
+- `TestExampleJobs` (`examples;fast;cli`) — runs the committed A=2–6
+  `examples/jobs/*.job` files through `gausscode job` from the
+  repository root with temporary `csv`/`record` overrides, checks the
+  CSV system row and `status=ok` record, and removes the temp outputs.
 - `TestCli` — the binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of

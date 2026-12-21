@@ -1,0 +1,9 @@
+# A=5 n-alpha reduced-fixture smoke example (positive trap required).
+system = n-alpha
+basis = build/fixtures/nalpha_reduced.txt
+channel = S
+omega0 = 0.25
+levels = 1
+# Optional outputs:
+# csv = nalpha.csv
+# record = nalpha.rec

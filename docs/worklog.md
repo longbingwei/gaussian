@@ -1,3 +1,23 @@
+# 2026-12-21: R114 Force-set split 1: labels, check targets, job examples
+
+- Added CTest labels for existing tests (ownership `shared`, speed
+  `fast`/`slow`/`heavy`, capability `inventory`/`cli`, setup labels),
+  extended `gausscode_add_test` with `LABELS`, and added custom targets
+  `check-set0/1/2` (fast `-L setN -LE "slow|heavy"`) and
+  `check-set0/1/2-full`. Added `TestExampleJobs` (`examples;fast;cli`)
+  and `.gitignore` exception for committed `examples/jobs/`.
+- Added committed job examples `examples/jobs/{deuteron,triton,alpha,nalpha,a6}.job`
+  and `examples/jobs/README.md` covering A=2–6; `TestExampleJobs` runs
+  all five through `gausscode job` from the repo root with temp
+  `csv`/`record` overrides, checks CSV system rows and `status=ok`
+  records, and cleans up. Updated `examples/README.md` and
+  `docs/testing.md` with labels/check-target/example documentation.
+- Gates: `cmake -S . -B build`, built `TestExampleJobs`/`gausscode`,
+  `ctest --test-dir build -L examples -LE slow --output-on-failure`
+  passed (2/2: ExportFixtures 9.59 s + TestExampleJobs 4.42 s);
+  `cmake --build build --target check-set0` passes with no Set-0 tests
+  yet; `git diff --check` clean.
+
 # 2026-12-21: R113 Add harmonic trap and cluster/table capability notes to plan
 
 - Updated `docs/force-set-refactor-plan.md` to address the remaining

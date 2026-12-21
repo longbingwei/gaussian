@@ -153,6 +153,7 @@ target_link_libraries(gausscode PRIVATE gausscode_core)
 enable_testing()
 
 function(gausscode_add_test name)
+  cmake_parse_arguments(ARG "" "" "LABELS" ${ARGN})
   add_executable(${name} cpp/tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE gausscode_core)
   target_compile_options(${name} PRIVATE -Wall -Wextra)
@@ -161,40 +162,55 @@ function(gausscode_add_test name)
     GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
     GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>")
   add_test(NAME ${name} COMMAND ${name})
+  if(ARG_LABELS)
+    set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
+  endif()
 endfunction()
 
-gausscode_add_test(TestKernel)
-gausscode_add_test(TestMetricMap)
-gausscode_add_test(TestSymmetry)
-gausscode_add_test(TestSpinLocal)
-gausscode_add_test(TestIterative)
-gausscode_add_test(TestProjector)
-gausscode_add_test(TestRadialReference)
-gausscode_add_test(TestReplayParity)
-gausscode_add_test(TestCli)
-gausscode_add_test(TestAngular)
-gausscode_add_test(TestBlocks)
-gausscode_add_test(TestDWave)
-gausscode_add_test(TestEftOperators)
-gausscode_add_test(TestExplicitSector)
-gausscode_add_test(TestExplicitMomentum)
-gausscode_add_test(TestJobFile)
-gausscode_add_test(TestMomentum)
-gausscode_add_test(TestOrbital)
-gausscode_add_test(TestCluster)
-gausscode_add_test(TestSector)
-gausscode_add_test(TestSpinTensor)
-gausscode_add_test(TestExplicitTensor)
-gausscode_add_test(TestPerturbation)
-gausscode_add_test(TestPerturbativeLevels)
-gausscode_add_test(TestOperatorInventory)
-gausscode_add_test(TestPpiH0)
-gausscode_add_test(TestBasisGen)
-gausscode_add_test(TestSvm)
-gausscode_add_test(TestResponseSvm)
-gausscode_add_test(TestProductionBasis)
-gausscode_add_test(TestTaylor)
-gausscode_add_test(TestTargetForces)
+gausscode_add_test(TestKernel LABELS "shared;fast")
+gausscode_add_test(TestMetricMap LABELS "shared;fast")
+gausscode_add_test(TestSymmetry LABELS "shared;fast")
+gausscode_add_test(TestSpinLocal LABELS "shared;fast")
+gausscode_add_test(TestIterative LABELS "shared;fast")
+gausscode_add_test(TestProjector LABELS "shared;fast")
+gausscode_add_test(TestRadialReference LABELS "shared;fast")
+gausscode_add_test(TestReplayParity LABELS "shared;fast")
+gausscode_add_test(TestCli LABELS "shared;cli;slow")
+gausscode_add_test(TestAngular LABELS "shared;fast")
+gausscode_add_test(TestBlocks LABELS "shared;fast")
+gausscode_add_test(TestDWave LABELS "shared;fast")
+gausscode_add_test(TestEftOperators LABELS "shared;fast")
+gausscode_add_test(TestExplicitSector LABELS "shared;fast")
+gausscode_add_test(TestExplicitMomentum LABELS "shared;slow")
+gausscode_add_test(TestJobFile LABELS "shared;fast;cli")
+gausscode_add_test(TestMomentum LABELS "shared;fast")
+gausscode_add_test(TestOrbital LABELS "shared;fast")
+gausscode_add_test(TestCluster LABELS "shared;slow")
+gausscode_add_test(TestSector LABELS "shared;fast")
+gausscode_add_test(TestSpinTensor LABELS "shared;fast")
+gausscode_add_test(TestExplicitTensor LABELS "shared;fast")
+gausscode_add_test(TestPerturbation LABELS "shared;fast")
+gausscode_add_test(TestPerturbativeLevels LABELS "shared;slow")
+gausscode_add_test(TestOperatorInventory LABELS "shared;fast;inventory")
+gausscode_add_test(TestPpiH0 LABELS "shared;fast")
+gausscode_add_test(TestBasisGen LABELS "shared;fast")
+gausscode_add_test(TestSvm LABELS "shared;slow")
+gausscode_add_test(TestResponseSvm LABELS "shared;fast")
+gausscode_add_test(TestProductionBasis LABELS "shared;fast")
+gausscode_add_test(TestTaylor LABELS "shared;fast")
+gausscode_add_test(TestTargetForces LABELS "shared;slow")
+gausscode_add_test(TestExampleJobs LABELS "examples;fast;cli")
+
+foreach(N 0 1 2)
+  add_custom_target(check-set${N}
+    COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+            -L set${N} -LE "slow|heavy" --output-on-failure
+    VERBATIM)
+  add_custom_target(check-set${N}-full
+    COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+            -L set${N} --output-on-failure
+    VERBATIM)
+endforeach()
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
@@ -205,7 +221,8 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME ExportFixtures
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/legacy/scripts/export_basis.py
               --large --out ${CMAKE_BINARY_DIR}/fixtures)
-    set_tests_properties(ExportFixtures PROPERTIES FIXTURES_SETUP deuteron_fixtures)
+    set_tests_properties(ExportFixtures PROPERTIES
+      FIXTURES_SETUP deuteron_fixtures LABELS "setup;fast")
     set_tests_properties(TestReplayParity PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
@@ -224,6 +241,9 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(TestCluster PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+    set_tests_properties(TestExampleJobs PROPERTIES
+      FIXTURES_REQUIRED deuteron_fixtures
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     # Heavy scan fixtures (A=6 at 902/1102 shapes, default n-alpha) run
     # only under the label `heavy`: ctest -L heavy. The default suite keeps
     # the small, default-basis and reduced n-alpha fixtures.
@@ -231,17 +251,17 @@ if(Python3_Interpreter_FOUND)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/legacy/scripts/export_basis.py
               --heavy --out ${CMAKE_BINARY_DIR}/fixtures/heavy)
     set_tests_properties(ExportHeavyFixtures PROPERTIES
-      FIXTURES_SETUP heavy_fixtures LABELS heavy)
+      FIXTURES_SETUP heavy_fixtures LABELS "setup;heavy")
     add_test(NAME TestReplayHeavy COMMAND TestReplayParity)
     set_tests_properties(TestReplayHeavy PROPERTIES
       FIXTURES_REQUIRED heavy_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures/heavy;GAUSSCODE_FIXTURES_ONLY=1"
-      LABELS heavy)
+      LABELS "shared;heavy")
     add_test(NAME TestCliHeavy COMMAND TestCli)
     set_tests_properties(TestCliHeavy PROPERTIES
       FIXTURES_REQUIRED "deuteron_fixtures;heavy_fixtures"
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures;GAUSSCODE_HEAVY_FIXTURES=${CMAKE_BINARY_DIR}/fixtures/heavy"
-      LABELS heavy)
+      LABELS "shared;heavy")
   else()
     message(STATUS "legacy reference Python deps missing: fixture generation tests skipped")
   endif()
@@ -288,6 +308,7 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
     add_custom_target(TestPhysConstFdv2Build ALL
                       DEPENDS ${GAUSSCODE_FDV2_TEST})
     add_test(NAME TestPhysConstFdv2 COMMAND ${GAUSSCODE_FDV2_TEST})
+    set_tests_properties(TestPhysConstFdv2 PROPERTIES LABELS "shared;fast")
 
     # Producer provenance: fdv2 commit (+dirty) and a hash of nn2b/inc.
     execute_process(COMMAND git -C "${GAUSSCODE_NN2B_DIR}" rev-parse
@@ -345,7 +366,7 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
 
     # Producer-table test: committed tables against a fresh ExportNN run,
     # signed S-D reference, withheld interpolation point.
-    gausscode_add_test(TestNNProducer)
+    gausscode_add_test(TestNNProducer LABELS "shared;fast")
     target_compile_definitions(TestNNProducer PRIVATE
       GAUSSCODE_EXPORT_NN_BIN="${GAUSSCODE_EXPORT_NN}")
     add_dependencies(TestNNProducer ExportNNBuild)

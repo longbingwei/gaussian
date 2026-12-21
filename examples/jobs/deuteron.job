@@ -1,0 +1,9 @@
+# A=2 deuteron smoke example (run from the repository root after
+# `ctest --test-dir build -R ExportFixtures`).
+system = deuteron
+basis = build/fixtures/deuteron_separable.txt
+omega0 = 0.0
+levels = 1
+# Optional outputs:
+# csv = 2h.csv
+# record = 2h.rec

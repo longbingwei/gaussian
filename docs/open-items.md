@@ -72,6 +72,7 @@ notes are in O37. Next: P9/P10 (O25/O26) as prioritized. New development is in `
 
 | id | item | outcome |
 |---|---|---|
+| R114 | Force-set split 1: CTest label infrastructure and `check-set0/1/2`/`-full` targets; committed `examples/jobs` A=2–6 smoke jobs and README; `TestExampleJobs` gate; `.gitignore` exception; examples/testing docs updated | working tree, 2026-12-21 |
 | R113 | Force-set refactor plan implementation notes: shared A=5/6 selected-component/SD-response `separablePair` W1 helper, per-A/channel Set-1 W1 table block matrix, and retained harmonic-oscillator trap included in H0 for all Set 0/1/2 and A=2-6 with existing trap rules | working tree, 2026-12-21 |
 | R112 | Force-set refactor plan remaining checklist details: per-A W1 contact capability matrix, CMake label/check-target/TestExampleJobs implementation notes, explicit no pair-force CLI overrides in first cut, and no all-component A=6 perturbative CLI mode initially | working tree, 2026-12-21 |
 | R111 | Force-set refactor plan remaining audit fixes: A=2 S-wave-only W1 capability and rejection of SD/3P0/non-S-wave table blocks, distinct `pair-w1`/`table-w1` labels, required-contact skeleton lines, staging wording, and A=5,6 table/contact component-diagonal policy | working tree, 2026-12-21 |

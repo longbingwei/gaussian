@@ -17,6 +17,7 @@ saved/
 bin/
 obj/
 jobs/
+!examples/jobs/
 __pycache__/
 compile_commands.json
 src/scatter

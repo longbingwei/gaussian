@@ -1,0 +1,8 @@
+# A=6 [42] L=0+ reduced-fixture smoke example (positive trap required).
+system = a6
+basis = build/fixtures/a6_default.txt
+omega0 = 0.25
+levels = 1
+# Optional outputs:
+# csv = a6.csv
+# record = a6.rec
