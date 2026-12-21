@@ -1,3 +1,18 @@
+# 2026-12-21: R108 Move force-set plan to docs root and add amendment checklist
+
+- Moved `docs/archive/force-set-refactor-plan.md` to
+  `docs/force-set-refactor-plan.md` and updated the documentation index,
+  archive index, O44 pointer and plan-relative links.
+- Accepted the ten-item amendment checklist in the plan: blocking items
+  1-8 (term kinds/placement validation, `force_set` vs legacy
+  `prescription`, W1 separable-pair source, W1-only table, A=2 channel
+  path, parameter-file schema, `FittedShift` coexistence, multi-placement
+  record/CSV) and first-split items 9-10 (existing-test labels/check
+  targets, A=5,6 component policy).
+- Renamed the planned Set-2 H0 model label to
+  `SeparableSingletTriplet` to distinguish it from the standalone
+  separable-pair term kind.
+
 # 2026-12-21: R107 Record force-set refactor plan in docs
 
 - Added `docs/archive/force-set-refactor-plan.md` recording the agreed

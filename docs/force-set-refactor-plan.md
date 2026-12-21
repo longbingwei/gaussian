@@ -1,10 +1,11 @@
-# Force-set refactor plan (draft)
+# Force-set refactor plan
 
-Status: active design plan (O44), 2026-12-21. This document records the
-agreed direction for the force-set architecture, Set 0/1/2 definitions,
-parameter-input policy and test hierarchy. It is a plan; the current
-implementation is described in `../forces.md`, `../manual.md`,
-`../solver.md` and `../testing.md`.
+Status: active design plan (O44), accepted 2026-12-21; implementation
+not started. This document records the agreed direction for the
+force-set architecture, Set 0/1/2 definitions, parameter-input policy,
+test hierarchy and accepted amendment checklist. The current
+implementation is described in `forces.md`, `manual.md`, `solver.md`
+and `testing.md`.
 
 ## Goals
 
@@ -17,6 +18,65 @@ implementation is described in `../forces.md`, `../manual.md`,
   couplings without hidden defaults or implicit Set-0 inheritance.
 - Give Set-0/Set-1/Set-2 changes a small, explicit test hierarchy so a
   change in one force set does not require running the catch-all suite.
+
+## Accepted amendment checklist
+
+The following ten items were accepted after auditing the initial plan.
+Items 1-8 are blocking before implementation; items 9-10 must be pinned
+down in the first implementation splits.
+
+1. **Term kinds and placement validation.** Add a standalone
+   placement-aware separable-pair term for H0/W1 (singlet/triplet
+   strengths, common range per placement, one term per placement).
+   Allow one 3NF and one 4NF per placement; remove global single-term
+   assumptions. Keep `FittedShift` separate from these terms.
+2. **`force_set` versus legacy `prescription` mapping.** Define how the
+   new `force_set = 0|1|2` header interacts with the existing
+   `prescription = su4-study|ppi-inspired|table-driven` field and
+   reader validation. Old inventory files and tests must remain
+   parseable, or an explicit compatibility mapping/deprecation must be
+   documented.
+3. **W1 separable-pair source representation.** Specify the
+   `SectorOperatorGroup` representation (for example a
+   `separablePairTerms` field or precomputed W1 matrices) and the
+   reference-space construction for A=3,4 explicit sectors and A=5,6
+   cluster sectors. Do not assume the existing H0 separable overload
+   automatically handles W1.
+4. **W1-only table source and record behavior.** Define the standalone
+   `NNTablePotential placement=W1` path with no H0 table, its
+   incremental-piece validation, and the corresponding
+   `nn_tables`/`pieces`/`h0_table_sha256`/`w1_table_sha256` record
+   fields. `TablePotentialSet` currently assumes an H0 table.
+5. **A=2 two-body channel/reference-space design.** Specify how the
+   A=2 singlet/triplet separable channel path builds the reference
+   space and W1 source matrices. The current native A=2 solver handles
+   only the SU(4) common separable force and does not consume
+   `separablePair`; explicit spin-isospin matrices are A=3,4 only.
+6. **Parameter-file schema for pair and many-body terms.** Freeze the
+   exact fields for `SeparablePair` (singlet/triplet strengths, common
+   range; central/spin-spin conversion) and for 3NF/4NF (independent
+   kappa and strength per placement), including how missing required
+   Set-1 parameters are rejected and how explicit zero differs from a
+   disabled term.
+7. **`FittedShift` coexistence and double-counting rules.** Define
+   whether standalone W1 3NF/4NF and W1 pair terms may coexist with a
+   `FittedShift` of the same H0 base in the same placement. Reject
+   overlapping operators for Set 0/1/2, or restrict `FittedShift` to
+   legacy/true-correction use.
+8. **Multi-placement many-body and pair-parameter record/CSV schema.**
+   Replace the single `four_nf` field and add the corresponding 3NF
+   placement field and pair-parameter provenance. Freeze the exact
+   record and CSV fields for `3nf`, `4nf`, H0/W1 pair parameters and
+   `force_set`/`parameter_set`.
+9. **Existing-test label assignments and check targets.** List which
+   existing tests receive `shared`, `legacy`, `slow` and `heavy`
+   labels; define the `check-set0`, `check-set1`, `check-set2` targets
+   and `TestExampleJobs` labels so a Set-N change does not pull in the
+   old catch-all suite unintendedly.
+10. **A=5,6 component policy.** Specify whether W1 separable-pair terms
+    are diagonal in the cluster internal components or may mix them,
+    and how the selected-component driver rejects cross-component
+    couplings. All-component A=6 support remains later work.
 
 ## Force-set definitions
 
@@ -123,8 +183,8 @@ cpp/tests/set2/
 Layering:
 
 1. **Force-set definition / builder**
-   - `H0Model`: `Su4Common` (Set 0/1), `SeparablePair` (Set 2), later
-     `Table`/other models.
+   - `H0Model`: `Su4Common` (Set 0/1), `SeparableSingletTriplet`
+     (Set 2), later `Table`/other models.
    - `ForceSetId`: `Set0`, `Set1`, `Set2`, later extensions.
    - `makeSet0Inventory(p0)`, `makeSet1Inventory(p1, w1Table)`,
      `makeSet2Inventory(p2)` produce the existing resolved
@@ -248,9 +308,9 @@ Dependency rules:
 4. Wire Set 0 for A=3,4 (existing explicit driver) and add golden rows.
 5. Add the A=2 two-body singlet/triplet channel path.
 6. Add Set 1 as Set 0 plus independent incremental W1 table.
-7. Add Set 2 by selecting the `SeparablePair` H0 model (existing
-   separable-pair kernels), then A=5,6 selected-component W1; A=6 all
-   components later.
+7. Add Set 2 by selecting the `SeparableSingletTriplet` H0 model
+   (existing separable-pair kernels), then A=5,6 selected-component W1;
+   A=6 all components later.
 8. Add force-set example tiers, split/retire old catch-all tests and
    old placement branches after equivalence.
 
@@ -258,9 +318,16 @@ Dependency rules:
 
 - Exact CLI syntax for pair-force parameter overrides; parameter file is
   primary.
-- Exact record/CSV schema for per-placement parameter lists.
-- A=6 all-component perturbative support remains a larger separate
+- Exact parameter-file fields for pair/many-body terms and requiredness.
+- Legacy `prescription` compatibility mapping and whether it is replaced
+  by `force_set` or kept as an alias.
+- `FittedShift` coexistence/double-counting rule.
+- Exact record/CSV schema for per-placement parameter lists, including
+  pair parameters and 3NF/4NF placements.
+- A=5,6 selected-component/cross-component policy for W1 pair terms;
+  A=6 all-component perturbative support remains a larger separate
   driver task.
+- Existing-test label assignments and `check-set*` targets.
 - Current inventory validation and tests assume single 3NF/4NF and
   single-placement `four_nf`; these must change before Set 0/2 work.
 - Old table-driven/PPI paths must remain functional while new force-set
