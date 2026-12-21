@@ -238,33 +238,21 @@ int main() {
     p.source = "analytic-contacts";
     p.table = inv.terms[3].table;
     withP.terms.push_back(p);
-    validateInventory(withP);
     threw = false;
     try {
-      (void)sectorSpecFromInventory(withP, base);
+      validateInventory(withP);
     } catch (const std::invalid_argument &e) {
       threw = true;
       msg = e.what();
     }
-    CHECK(threw && msg.find("A=5 first-cut capability") != std::string::npos);
+    CHECK(threw && msg.find("DerivativeContact needs channel 1S0 or 3S1") !=
+                       std::string::npos);
 
-    // A=5 SD response accepts SD table blocks and requires the complete
-    // 1S0/3S1/SD contact set.
-    OperatorInventory sdInv = withSD;
-    InventoryTerm csd;
-    csd.label = "csd-w1";
-    csd.kind = InventoryKind::DerivativeContact;
-    csd.channel = "SD";
-    csd.placement = InventoryPlacement::W1;
-    csd.strength = 0.2;
-    csd.regulator = "gaussian2:Lambda=600MeV";
-    csd.source = "analytic-contacts";
-    csd.table = inv.terms[3].table;
-    sdInv.terms.push_back(csd);
-    validateInventory(sdInv);
+    // A=5 SD response accepts SD table blocks with the standard 1S0/3S1
+    // contact set.
     PerturbativeSectorSpec sd = base;
     sd.clusterChannel = "SD";
-    const PerturbativeSectorSpec sdSpec = sectorSpecFromInventory(sdInv, sd);
+    const PerturbativeSectorSpec sdSpec = sectorSpecFromInventory(withSD, sd);
     CHECK(sdSpec.tableW1 != nullptr);
     const PerturbativeSystem sys = buildPerturbativeSystem(sdSpec);
     CHECK(sys.space.blockCount == 2);

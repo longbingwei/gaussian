@@ -29,7 +29,6 @@ OperatorInventory set0Inventory() {
       pairTerm("pair-w1", InventoryPlacement::W1, -17.0, -9.0, 1.77479439));
   inv.terms.push_back(contactTerm("c1s0-w1", "1S0", -0.5, table));
   inv.terms.push_back(contactTerm("c3s1-w1", "3S1", -0.5, table));
-  inv.terms.push_back(contactTerm("csd-w1", "SD", 0.3, table));
   inv.terms.push_back(manyBodyTerm("3nf-w1", InventoryKind::Scalar3NF,
                                    InventoryPlacement::W1, 2.0, -5.0));
   inv.terms.push_back(manyBodyTerm("4nf-w1", InventoryKind::Model4NF,
@@ -59,11 +58,6 @@ std::string set0Text(const std::string &termSuffix = "",
          "source=analytic-contacts table=" +
          table +
          "\n"
-         "term label=csd-w1 kind=DerivativeContact channel=SD placement=W1 "
-         "strength=0.3 regulator=gaussian2:Lambda=600MeV "
-         "source=analytic-contacts table=" +
-         table +
-         "\n"
          "term label=3nf-w1 kind=Scalar3NF placement=W1 kappa_fm2=2.0 "
          "strength=-5.0 regulator=none source=model\n"
          "term label=4nf-w1 kind=Model4NF placement=W1 kappa_fm2=1.5 "
@@ -76,7 +70,7 @@ std::string set0Text(const std::string &termSuffix = "",
 int main() {
   const std::string modelRecord =
       "force_set=0; h0_model=su4-common; iterated=nn-h0; "
-      "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,csd-w1,pair-w1; w2=none; "
+      "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1; w2=none; "
       "3nf=W1; 4nf=W1; iteration=W1-only";
   const std::string pairH0 = "common:-33.801424,range:2.06472";
   const std::string pairW1 = "singlet:-17.0,triplet:-9.0,range:1.77479439";
@@ -94,7 +88,7 @@ int main() {
     CHECK(summary.h0Model == "su4-common");
     CHECK(summary.prescription.empty());
     CHECK(summary.iterated == "nn-h0");
-    CHECK(summary.w1 == "3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,csd-w1,pair-w1");
+    CHECK(summary.w1 == "3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1");
     CHECK(summary.w2 == "none");
     CHECK(summary.threeNf == "W1");
     CHECK(summary.fourNf == "W1");
@@ -104,7 +98,7 @@ int main() {
     CHECK(summary.str() == modelRecord);
     CHECK(summary.compact() ==
           "force_set=0;h0_model=su4-common;iterated=nn-h0;"
-          "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,csd-w1,pair-w1;w2=none;"
+          "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1;w2=none;"
           "3nf=W1;4nf=W1;iteration=W1-only");
     CHECK(pairForceRecord(inv, InventoryPlacement::H0) == pairH0);
     CHECK(pairForceRecord(inv, InventoryPlacement::W1) == pairW1);
@@ -127,8 +121,8 @@ int main() {
     OperatorInventory zero = inv;
     zero.terms[1].singletStrengthMev = 0.0;
     zero.terms[1].tripletStrengthMev = 0.0;
+    zero.terms[4].strength = 0.0;
     zero.terms[5].strength = 0.0;
-    zero.terms[6].strength = 0.0;
     validateInventory(zero);
     CHECK(pairForceRecord(zero, InventoryPlacement::W1)
               .find("singlet:0.0,triplet:0.0") == 0);
@@ -338,7 +332,7 @@ int main() {
       optAll.noW1FourNf = true;
       const OperatorInventory resolved =
           readOperatorInventory((dir / "set0_full.inv").string(), optAll);
-      CHECK(resolved.terms.size() == 5);
+      CHECK(resolved.terms.size() == 4);
       CHECK(orderingRecord(resolved).find("3nf=none") != std::string::npos);
       CHECK(orderingRecord(resolved).find("4nf=none") != std::string::npos);
     }
@@ -480,9 +474,23 @@ int main() {
     expectInvalid(
         [](OperatorInventory &inv) {
           inv.terms.erase(inv.terms.begin() + 2,
-                          inv.terms.begin() + 5); // remove all contacts
+                          inv.terms.begin() + 4); // remove all contacts
         },
         "at least one W1 DerivativeContact");
+    expectInvalid(
+        [](OperatorInventory &inv) {
+          InventoryTerm bad = contactTerm("cp0-w1", "3P0", 0.1, tinyTable());
+          bad.table = inv.terms[2].table;
+          inv.terms.push_back(bad);
+        },
+        "DerivativeContact needs channel 1S0 or 3S1");
+    expectInvalid(
+        [](OperatorInventory &inv) {
+          InventoryTerm bad = contactTerm("csd-w1", "SD", 0.2, tinyTable());
+          bad.table = inv.terms[2].table;
+          inv.terms.push_back(bad);
+        },
+        "DerivativeContact needs channel 1S0 or 3S1");
     expectInvalid(
         [](OperatorInventory &inv) {
           InventoryTerm shift =
@@ -507,7 +515,7 @@ int main() {
                   "h0_model");
 
     OperatorInventory zero = set0Inventory();
-    zero.terms[5].strength = 0.0;
+    zero.terms[4].strength = 0.0;
     validateInventory(zero);
     CHECK(pairForceRecord(zero, InventoryPlacement::W1) == pairW1);
   }

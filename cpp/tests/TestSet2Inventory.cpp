@@ -24,7 +24,6 @@ OperatorInventory set2Inventory() {
       pairTerm("pair-w1", InventoryPlacement::W1, -15.0, -7.0, 1.7));
   inv.terms.push_back(contactTerm("c1s0-w1", "1S0", -0.4, table));
   inv.terms.push_back(contactTerm("c3s1-w1", "3S1", -0.4, table));
-  inv.terms.push_back(contactTerm("csd-w1", "SD", 0.2, table));
   inv.terms.push_back(manyBodyTerm("3nf-w1", InventoryKind::Scalar3NF,
                                    InventoryPlacement::W1, 2.0, -4.0));
   inv.terms.push_back(manyBodyTerm("4nf-w1", InventoryKind::Model4NF,
@@ -49,9 +48,6 @@ std::string set2Text(const std::string &extra = "") {
          "term label=c3s1-w1 kind=DerivativeContact channel=3S1 placement=W1 "
          "strength=-0.4 regulator=gaussian2:Lambda=600MeV "
          "source=analytic-contacts table=unit.txt\n"
-         "term label=csd-w1 kind=DerivativeContact channel=SD placement=W1 "
-         "strength=0.2 regulator=gaussian2:Lambda=600MeV "
-         "source=analytic-contacts table=unit.txt\n"
          "term label=3nf-w1 kind=Scalar3NF placement=W1 kappa_fm2=2.0 "
          "strength=-4.0 regulator=none source=model\n"
          "term label=4nf-w1 kind=Model4NF placement=W1 kappa_fm2=1.4 "
@@ -65,7 +61,7 @@ int main() {
   const std::string modelRecord =
       "force_set=2; h0_model=separable-singlet-triplet; "
       "iterated=pair-h0; "
-      "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,csd-w1,pair-w1; w2=none; "
+      "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1; w2=none; "
       "3nf=W1; 4nf=W1; iteration=W1-only";
   const std::string pairH0 = "singlet:-20.0,triplet:-11.0,range:2.0";
   const std::string pairW1 = "singlet:-15.0,triplet:-7.0,range:1.7";
@@ -80,14 +76,13 @@ int main() {
     CHECK(summary.h0Model == "separable-singlet-triplet");
     CHECK(summary.prescription.empty());
     CHECK(summary.iterated == "pair-h0");
-    CHECK(summary.w1 == "3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,csd-w1,pair-w1");
+    CHECK(summary.w1 == "3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1");
     CHECK(orderingRecord(inv) == modelRecord);
     CHECK(summary.str() == modelRecord);
-    CHECK(summary.compact() ==
-          "force_set=2;h0_model=separable-singlet-triplet;"
-          "iterated=pair-h0;"
-          "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,csd-w1,pair-w1;"
-          "w2=none;3nf=W1;4nf=W1;iteration=W1-only");
+    CHECK(summary.compact() == "force_set=2;h0_model=separable-singlet-triplet;"
+                               "iterated=pair-h0;"
+                               "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1;"
+                               "w2=none;3nf=W1;4nf=W1;iteration=W1-only");
     CHECK(pairForceRecord(inv, InventoryPlacement::H0) == pairH0);
     CHECK(pairForceRecord(inv, InventoryPlacement::W1) == pairW1);
 

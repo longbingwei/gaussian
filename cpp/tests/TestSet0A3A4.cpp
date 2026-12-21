@@ -63,8 +63,6 @@ int main() {
   EftContactCoefficients cc;
   cc.c2sMevFm5 = 1.0;
   cc.c2tMevFm5 = 1.0;
-  cc.cp0MevFm5 = 1.0;
-  cc.c2sdMevFm5 = 1.0;
   const NNTable contact = eftContactTable(grid, cc, reg);
   auto table = std::make_shared<NNTable>(contact);
 
@@ -97,10 +95,8 @@ int main() {
     const char *channel;
     double strength;
   };
-  const ContactDef contacts[4] = {{"c1s0-w1", "1S0", -0.5},
-                                  {"c3s1-w1", "3S1", -0.5},
-                                  {"csd-w1", "SD", 0.3},
-                                  {"cp0-w1", "3P0", 0.1}};
+  const ContactDef contacts[2] = {{"c1s0-w1", "1S0", -0.5},
+                                  {"c3s1-w1", "3S1", -0.5}};
   for (const ContactDef &c : contacts) {
     InventoryTerm t;
     t.label = c.label;
@@ -158,9 +154,9 @@ int main() {
     double pinDRm;
   };
   Case cases[2] = {{"triton", 3, 1, 1, &tri0, &tri2, -36.641608043,
-                    -9.633037904, -0.096816662, -0.001344711},
+                    -9.633037904, -0.096758195, -0.001344711},
                    {"alpha", 4, 0, 0, &alp0, &alp2, -80.524644824,
-                    -20.203542976, -0.207005956, 0.004200152}};
+                    -20.203542976, -0.206882333, 0.004200152}};
 
   for (Case &c : cases) {
     PerturbativeSectorSpec base;
@@ -181,7 +177,7 @@ int main() {
       CHECK_CLOSE(spec.separableH0->singletRangeFm, nn.rangeFm, 1e-14);
       CHECK_CLOSE(spec.separableH0->tripletRangeFm, nn.rangeFm, 1e-14);
     }
-    CHECK(spec.w1.size() == 7);
+    CHECK(spec.w1.size() == 5);
     CHECK(spec.w1[0].name == "pair-w1" && spec.w1[0].separablePair.has_value());
     CHECK(!spec.w1[0].operatorId.empty());
     if (spec.w1[0].separablePair) {
@@ -192,7 +188,7 @@ int main() {
     }
     const PerturbativeLevel lv = perturbSector(spec);
     CHECK(sourceIndex(lv, "pair-w1") >= 0);
-    CHECK(lv.sourceNames.size() == 7);
+    CHECK(lv.sourceNames.size() == 5);
     CHECK(std::isfinite(lv.e0) && std::isfinite(lv.e1) && std::isfinite(lv.e2));
 
     // Pair-only source expectation matches the explicit separable-pair

@@ -181,28 +181,16 @@ int main() {
     std::printf("  Set2 %s: E0 %.9f E1 %.9f E2 %.9f r %.6f dr %.6f\n", c.name,
                 lv.e0, lv.e1, lv.e2, lv.matterRadius.r, lv.matterRadius.delta);
 
-    // A=5 SD response with the separable H0 also builds and solves (needs
-    // the complete 1S0/3S1/SD contact set for the SD mode).
+    // A=5 SD response with the separable H0 also builds and solves with the
+    // standard 1S0/3S1 contact set.
     if (c.A == 5) {
-      OperatorInventory sdInv = inv;
-      InventoryTerm csd;
-      csd.label = "csd-w1";
-      csd.kind = InventoryKind::DerivativeContact;
-      csd.channel = "SD";
-      csd.placement = InventoryPlacement::W1;
-      csd.strength = 0.2;
-      csd.regulator = "gaussian2:Lambda=600MeV";
-      csd.source = "analytic-contacts";
-      csd.table = inv.terms[2].table;
-      sdInv.terms.push_back(csd);
-      validateInventory(sdInv);
       PerturbativeSectorSpec sd = base;
       sd.clusterChannel = "SD";
-      const PerturbativeSectorSpec sdSpec = sectorSpecFromInventory(sdInv, sd);
+      const PerturbativeSectorSpec sdSpec = sectorSpecFromInventory(inv, sd);
       const PerturbativeLevel lvSd = perturbSector(sdSpec);
       CHECK(std::isfinite(lvSd.e0) && std::isfinite(lvSd.e1) &&
             std::isfinite(lvSd.e2));
-      CHECK(lvSd.sourceNames.size() == 6);
+      CHECK(lvSd.sourceNames.size() == 5);
       CHECK_CLOSE(lvSd.e0, lv.e0, 1e-8 * std::max(1.0, std::fabs(lv.e0)));
       std::printf("  Set2 n-alpha SD: E0 %.9f E1 %.9f E2 %.9f\n", lvSd.e0,
                   lvSd.e1, lvSd.e2);

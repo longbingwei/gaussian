@@ -1,3 +1,22 @@
+# 2026-12-22: R130 Remove 3P0/SD contacts from Set 0/1/2 W1
+
+- Restricted the force-set schema and capability validation to the
+  `1S0` and `3S1` `DerivativeContact` channels for every Set 0/1/2
+  system/channel mode; `3P0` and `SD` contacts remain legacy-prescription
+  capabilities. Removed `csd-w1`/`cp0-w1` terms from committed force-set
+  example inventories and updated `examples/force-sets/README.md`.
+- Updated Set-0/1/2 inventory, capability, CLI, SD-response and explicit
+  A=3/4 tests; refreshed explicit E2 pins to
+  Set0 -0.096758195/-0.206882333, Set1 -0.203024502/-0.631032707,
+  Set2 -0.227455483/-0.791280969 MeV.
+- Synced `docs/forces.md` and `docs/manual.md` with the 1S0/3S1-only set
+  definitions and manual links. `cgv2/` work and the root
+  `add_subdirectory(cgv2)` hook remain uncommitted.
+- Gates: targeted Set inventory/A2/A3A4/A5A6/Cli/Examples tests passed;
+  `TestOperatorInventory`, `TestCli` and
+  `legacy/scripts/check_examples.py` passed; `git diff --check` and
+  clang-format dry-run clean.
+
 # 2026-12-22: R126 Update Set 0/1/2 docs and retire legacy target Set 1/2 text
 
 - Clarified in `docs/forces.md` and `docs/manual.md` that Set 0/1/2 are

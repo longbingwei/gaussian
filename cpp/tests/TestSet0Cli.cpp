@@ -141,12 +141,6 @@ std::string set0TritonInventoryText(bool withManyBody) {
       "source=analytic-contacts table=contact.txt\n"
       "term label=c3s1-w1 kind=DerivativeContact channel=3S1 placement=W1 "
       "strength=-0.5 regulator=gaussian2:Lambda=600MeV "
-      "source=analytic-contacts table=contact.txt\n"
-      "term label=csd-w1 kind=DerivativeContact channel=SD placement=W1 "
-      "strength=0.3 regulator=gaussian2:Lambda=600MeV "
-      "source=analytic-contacts table=contact.txt\n"
-      "term label=cp0-w1 kind=DerivativeContact channel=3P0 placement=W1 "
-      "strength=0.1 regulator=gaussian2:Lambda=600MeV "
       "source=analytic-contacts table=contact.txt\n";
   if (withManyBody)
     text += "term label=3nf-w1 kind=Scalar3NF placement=W1 kappa_fm2=2.0 "
