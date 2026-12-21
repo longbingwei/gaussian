@@ -237,11 +237,11 @@ exp(-r_ij^2/R^2)`:
   table pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only;
   A=5,6 cluster table-driven Stage A/B is available through
   SD/`--iterate-tensor`). The new `force_set = 0|1|2` schema is also
-  supported for A=5,6 selected-component S/P/SD runs: complete contacts
-  (`1S0`/`3S1` for S, plus `3P0` for P, plus `SD` for SD), W1
-  `SeparablePair` and `Scalar3NF`/`Model4NF` (unless disabled), optional
-  H0 many-body terms, and Set-1 W1 table blocks per the capability
-  matrix below. All-component A=6 perturbation is deferred.
+  supported for A=5,6 selected-component S/P/SD runs: required `1S0`/
+  `3S1` derivative contacts, W1 `SeparablePair` and
+  `Scalar3NF`/`Model4NF` (unless disabled), optional H0 many-body terms,
+  and Set-1 W1 table blocks per the capability matrix below.
+  All-component A=6 perturbation is deferred.
   Stage B (`--iterate-tensor`, legacy `table-driven` only; not the new
   force-set schema) is supported for A=5,6 cluster perturbation with
   `--channel SD` (or with the default channel promoted to SD): it builds
@@ -352,27 +352,30 @@ regulator=... source=... table=nn_w1.txt`; Set 2 replaces the H0
 
 | set | H0 | W1 |
 |---|---|---|
-| Set 0 (`force_set=0`, `h0_model=su4-common`) | one `NNCommon` SU(4)-common separable Gaussian 2NF (equal singlet/triplet strengths, common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | one `SeparablePair` central+spin-spin separable 2NF (independent singlet/triplet strengths, common `R_W1`); complete applicable `DerivativeContact` set; required `Scalar3NF`/`Model4NF` unless removed by `--no-w1-3nf`/`--no-w1-4nf`; no table |
+| Set 0 (`force_set=0`, `h0_model=su4-common`) | one `NNCommon` SU(4)-common separable Gaussian 2NF (equal singlet/triplet strengths, common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | one `SeparablePair` central+spin-spin separable 2NF (independent singlet/triplet strengths, common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required `Scalar3NF`/`Model4NF` unless removed by `--no-w1-3nf`/`--no-w1-4nf`; no table |
 | Set 1 (`force_set=1`, `h0_model=su4-common`) | same structure as Set 0 with independent explicit parameters | Set-0 W1 terms plus exactly one standalone incremental `NNTablePotential` (`table-w1`; no H0 table) |
-| Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); complete applicable contacts; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
+| Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
 
 All pair terms use separable Gaussian regulators; all strengths and
 ranges are supplied externally. H0 3NF/4NF are optional and absent unless
 listed; W1 3NF/4NF are required unless disabled (`--no-w1-3nf` /
 `--no-w1-4nf` remove the corresponding term before validation; explicit
-zero strength is present and distinct from disabled). `FittedShift` and
-W2 terms are rejected in the new schema. The harmonic trap stays in H0
-for every set/system: `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
+zero strength is present and distinct from disabled). Every Set 0/1/2 W1
+uses only the `1S0` and `3S1` derivative-contact channels for all
+systems; the `3P0` and `SD` derivative-contact channels remain
+legacy-path capabilities. `FittedShift` and W2 terms are rejected in the
+new schema. The harmonic trap stays in H0 for every set/system:
+`h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
 
 - **A=2 channel path:** a spin-local X/R basis fixture, no `--sector`,
   and `force_set` inventory; each trap yields one `1S0` row
   (`twoS=0,twoT=2`) and one `3S1` row (`twoS=2,twoT=0`). The radial
   `d=1` basis is channel resolved; Set 0/1 map `NNCommon` to the
   equal-strength separable H0, Set 2 uses the H0 `SeparablePair`. Only
-  S-wave 1S0/3S1 contacts and (Set 1) S-wave 1S0/3S1 table blocks are
-  accepted; SD/3P0 contacts and non-S-wave table blocks are rejected;
-  3NF/4NF are absent (pass `--no-w1-3nf --no-w1-4nf`). Legacy dense
-  deuteron paths are unchanged.
+  the `1S0`/`3S1` derivative contacts and (Set 1) S-wave `1S0`/`3S1`
+  table blocks are used; `3P0`/`SD` contacts are legacy-only and
+  non-S-wave table blocks are rejected; 3NF/4NF are absent (pass
+  `--no-w1-3nf --no-w1-4nf`). Legacy dense deuteron paths are unchanged.
 - **Set-1 standalone W1 table:** `table-w1` is incremental with no H0
   table; `--nn-table-w1 PATH` (job `nn_table_w1`) supplies or overrides
   it. Set-1 records write `inventory_tables=table-w1:<sha>` (no H0 or
@@ -411,7 +414,7 @@ for every set/system: `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
 | `Scalar3NF` | `kappa_fm2`, `strength`, `placement=H0\|W1` | H0/W1 | legacy H0 matched to `--term 3,kappa,strength`; force-set H0 optional, W1 required unless `--no-w1-3nf` |
 | `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0/W1/W2 | legacy H0 or W1/W2; force-set H0 optional, W1 required unless `--no-w1-4nf`; A=3 zero matrix element, A=2 rejected; legacy W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` |
 | `OPE` | `channel=central\|tensor\|3P0`, `strength`, `table=` | W1/W2 | legacy analytic OPE table; `3P0` maps the table `p30` block to an L=1 pair-wave source (`pairWaveTerms`, l'=l=1, s=1, j=0, t=1) |
-| `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `strength`, `table=` | W1/W2 | legacy W1/W2; force-set W1 required complete applicable channel set (A=2 only 1S0/3S1; A=3/4 all four; A=5/6 per S/P/SD matrix) |
+| `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `strength`, `table=` | W1/W2 | legacy W1/W2; force-set W1 uses only `1S0` and `3S1` for all systems; `3P0`/`SD` are legacy-only |
 | `FittedShift` | `shifts=LABEL`, `channel=`, `strength`, `table=`, optional `kappa_fm2` | W1/W2 | legacy prescription only; rejected in force-set schema; shifts a fitted term in an earlier placement (`NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact`/`Scalar3NF`/`Model4NF`); NNSinglet/NNTriplet need an attached unit separable table; many-body shifts use the base kappa and need no table |
 | `NNTablePotential` | `placement=H0\|W1\|W2`, `strength=1`, `table=` | explicit | legacy `table-driven` H0/W1/W2 pieces; Set 1 standalone incremental W1 `table-w1` only (no H0 table; `--nn-table-w1` override/supply); Set 0/2 reject |
 
@@ -487,14 +490,14 @@ Example inventory terms:
 A `DerivativeContact` term multiplies the attached table's matching block
 by `strength` (coeff `C2s = strength` in MeV fm^5); `channel=3P0`
 multiplies the `p30` block and enters as an L=1 `3P0` pair-wave source
-(`pairWaveTerms`). In the force-set schema contacts are required W1 terms
-and the parameter file must list the complete applicable channel set for
-the system (A=2: 1S0/3S1; A=3,4: 1S0/3S1/3P0/SD; A=5 S: 1S0/3S1; A=5 P:
-+3P0; A=5/6 SD response: +SD; A=6 L0: 1S0/3S1); missing or disallowed
-channels are validation/capability errors. `OPE channel=3P0` uses the same L=1 mapping on the
-attached OPE table's `p30` block. `FittedShift` of
-`NNSinglet`/`NNTriplet` multiplies the attached unit table's `s1s0` /
-`s3s1` block by the shift in MeV.
+(`pairWaveTerms`) in legacy paths. In the force-set schema every Set
+0/1/2 inventory requires exactly the `1S0` and `3S1` `DerivativeContact`
+terms in W1 for every system; a missing channel is a validation/
+capability error. The `3P0` and `SD` contact channels remain
+legacy-path capabilities and are not part of the predefined sets.
+`OPE channel=3P0` uses the same L=1 mapping on the attached OPE table's
+`p30` block. `FittedShift` of `NNSinglet`/`NNTriplet` multiplies the
+attached unit table's `s1s0`/`s3s1` block by the shift in MeV.
 
 ## Momentum-space NN tables
 

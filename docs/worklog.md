@@ -1,3 +1,19 @@
+# 2026-12-22: R128 Define Set 0/1/2 derivative contacts as 1S0/3S1 only
+
+- Updated `docs/forces.md` and `docs/manual.md` so every predefined
+  Set 0/1/2 W1 uses only the `1S0` and `3S1` `DerivativeContact` terms
+  for all systems/channel modes; removed the requirement for `3P0`/`SD`
+  contacts in A=3/4, A=5 P and SD-response modes and documented those
+  channels as legacy-path capabilities. Updated the force-set Set tables,
+  capability matrices, A=3/A=5/A=6 notes, A=2 wording, derivative-contact
+  section and inventory term-kind note.
+- Synced the active CG-v2 plan (`docs/cgv2.md`) contact matrix and
+  adapter note to the same `1S0`/`3S1`-only predefined-set definition.
+  Follow-up needed if the existing implementation/examples should also
+  enforce/reject the old 3P0/SD contact requirements.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
+
 # 2026-12-22: R127 Save CG-v2 clean force-set plan under docs
 
 - Added `docs/cgv2.md` recording the revised fresh-start plan with directory

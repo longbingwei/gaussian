@@ -239,7 +239,8 @@ Parser rules:
 - W1 3NF/4NF required unless the matching disable flag is set; a disabled
   term must be absent;
 - H0 3NF/4NF optional, at most one per body rank;
-- at least one W1 `DerivativeContact`; duplicate channels rejected;
+- only the `1S0` and `3S1` W1 `DerivativeContact` terms are accepted in
+  the predefined-set schema; duplicate channels rejected;
 - contacts and tables require attached `NNTable` objects;
 - Set 1 has exactly one W1 `NNTablePotential`; Set 0/2 reject it.
 
@@ -264,12 +265,17 @@ First-cut contact capability matrix:
 | system / mode | required contacts | rejected |
 |---|---|---|
 | A=2 channel | `1S0`, `3S1` | `SD`, `3P0`; no 3NF/4NF |
-| A=3,4 explicit | `1S0`, `3S1`, `3P0`, `SD` | missing channels |
+| A=3,4 explicit | `1S0`, `3S1` | `3P0`, `SD` |
 | A=5 S | `1S0`, `3S1` | `3P0`, `SD` |
-| A=5 P | `1S0`, `3S1`, `3P0` | `SD` |
-| A=5 SD response | `1S0`, `3S1`, `SD` | `3P0` |
+| A=5 P | `1S0`, `3S1` | `3P0`, `SD` |
+| A=5 SD response | `1S0`, `3S1` | `3P0`, `SD` |
 | A=6 L0 | `1S0`, `3S1` | `3P0`, `SD` |
-| A=6 SD response | `1S0`, `3S1`, `SD` | `3P0` |
+| A=6 SD response | `1S0`, `3S1` | `3P0`, `SD` |
+
+All predefined sets use the same two W1 derivative contacts, `1S0` and
+`3S1`, in every system/channel mode. `3P0`/`SD` contacts remain
+legacy-path capabilities; Set-1 table block capabilities are separate
+from these contact terms.
 
 Set-1 W1 table block matrix:
 
@@ -307,8 +313,8 @@ The adapter translates the resolved model without `OperatorInventory`:
   - `Scalar3NF`/`Model4NF` -> `group.manyBodyTerms`;
   - `DerivativeContact`:
     - `1S0`/`3S1` -> `pairTerms`;
-    - `3P0` -> `pairWaveTerms`;
-    - `SD` -> `tensorTerms`;
+    - `3P0`/`SD` are not accepted in the predefined Set 0/1/2 schema
+      (legacy-only);
 - set `base.tableW1` for Set 1:
   - label `table-w1`;
   - `pieces = incremental`;
