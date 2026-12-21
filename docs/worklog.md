@@ -1,3 +1,18 @@
+# 2026-12-21: R107 Record force-set refactor plan in docs
+
+- Added `docs/archive/force-set-refactor-plan.md` recording the agreed
+  force-set architecture: Set 0 (SU(4) common separable 2NF H0,
+  independent separable central+spin-spin W1, optional H0/W1 3NF/4NF
+  with independent parameters and W1-only disable flags, no table W1),
+  Set 1 (Set 0 + independent incremental nn2b-table W1, explicit
+  independent parameters), and Set 2 (separable central+spin-spin 2NF
+  in H0 and independent W1 pair terms, common range per placement,
+  A=2 central+spin-spin support), plus parameter-file input, committed
+  job examples for A=2–6, module shape and layered `set0`/`set1`/`set2`
+  test hierarchy.
+- Registered the active refactor as O44 and linked the plan from the
+  archive and documentation indexes.
+
 # 2026-12-21: R106 Note scattering length for the separable SU(4) 2NF
 
 - `docs/CG_FewBody.tex`: wrote \(\widehat P_{ij,R}=

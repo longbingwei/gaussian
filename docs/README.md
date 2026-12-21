@@ -20,7 +20,7 @@ memos live in `../legacy/` (`../legacy/README.md`,
 | `testing.md` | change gates, native CTest inventory, build/options, NN producer, reference-data protocol, legacy reference suite pointer, measured run times | current |
 | `open-items.md` | living register of open work (O01.., O15–O29 for the C++/EFT plan) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
-| `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note) and `audit.md` (audit of that plan, 2026-12-17); historical records, not current documentation | archive |
+| `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note), `audit.md` (audit of that plan, 2026-12-17) and `force-set-refactor-plan.md` (Set 0/1/2 force-set and test-hierarchy plan, 2026-12-21; O44); historical/plan records, not current documentation | archive |
 | `../legacy/README.md` | frozen legacy Python reference: install/run/Python interface, legacy job files and tests | legacy |
 | `../legacy/docs/solver.md`, `../legacy/docs/testing.md` | legacy Python solver memo and reference-suite notes | legacy |
 | `../examples/deuteron.csv` | 2H rows: three default forces and two calibrated local Gaussians | reference |
