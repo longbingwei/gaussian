@@ -308,7 +308,10 @@ exp(-r_ij^2/R^2)`:
   Stage B dense sources) and A=5,6 selected-component S/P and coupled
   `SD` response drivers; A=5,6 selected-component mode requires the
   source to be component-diagonal (cross-component pair sources are
-  rejected).
+  rejected). Set 2's H0 `SeparablePair` maps to the explicit/cluster/A=2
+  reference Hamiltonian (`spec.separableH0`), independent of the W1
+  `SeparablePair` source and contacts; golden A=3,4 and A=5,6
+  selected-component rows are covered by `TestSet2A3A4`/`TestSet2A5A6`.
   `FittedShift` and W2 terms are rejected in the new schema. H0
   `Scalar3NF`/`Model4NF` are optional and absent unless listed. New
   force-set records carry `force_set`, `h0_model`, `parameter_set`,

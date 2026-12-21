@@ -138,6 +138,10 @@ CTest targets:
   changes E1/E2 but not E0), block coverage/capability rejection, and
   A=5 S/A=6 L0 selected-component golden rows plus A=5 SD-response
   table-source smoke.
+- `TestSet2A3A4`, `TestSet2A5A6` (`set2;slow;a3a4`/`a5a6`) — Set-2
+  separable central+spin-spin H0 golden triton/alpha rows, A=5 S/A=6 L0
+  selected-component golden rows, independent W1 pair scaling, and
+  A=5 SD-response smoke with the complete contact set.
 - `TestCli` — the binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of

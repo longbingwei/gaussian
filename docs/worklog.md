@@ -1,3 +1,20 @@
+# 2026-12-22: R119 Force-set split 6: Set-2 explicit and cluster golden rows
+
+- Verified Set-2 `SeparableSingletTriplet` H0 wiring through
+  `spec.separableH0` in the A=3,4 explicit driver and A=5,6 selected-
+  component/SD-response cluster drivers (set from the H0 `SeparablePair`
+  term); W1 `SeparablePair` remains independent (`spec.w1` group field).
+  Added `TestSet2A3A4` golden triton/alpha rows (triton E0 -8.710961067,
+  E1 -12.680092516, E2 -0.227495460; alpha -23.871965571/-25.433730951/
+  -0.791374018 MeV) with independent W1 scaling and required W1
+  many-body terms; added `TestSet2A5A6` A=5 S/A=6 L0 selected-component
+  golden rows (n-alpha S 124.582671289/-54.478256476/-8.219201022; a6
+  L0 149.595578710/-89.268181130/-4.394109321 MeV) plus A=5 SD-response
+  H0 parity smoke. Updated manual/forces/testing docs.
+- Gates: full build clean; `TestSet2A3A4`, `TestSet2A5A6`,
+  `TestSet2A2`, `TestSet2Cli`, `TestSet2Inventory` passed; regression
+  Set-0/1 tests passed; `git diff --check` clean; changed C++ formatted.
+
 # 2026-12-22: R118 Force-set split 5: Set-1 standalone W1 table source
 
 - Added `TableW1Source` (`TablePotential.h`) and

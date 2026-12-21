@@ -72,6 +72,7 @@ notes are in O37. Next: P9/P10 (O25/O26) as prioritized. New development is in `
 
 | id | item | outcome |
 |---|---|---|
+| R119 | Force-set split 6: Set-2 separable H0/W1 wiring verified across A=2 channel, A=3,4 explicit and A=5,6 selected/SD cluster paths; `TestSet2A3A4`/`TestSet2A5A6` golden rows and SD smoke; docs | working tree, 2026-12-22 |
 | R118 | Force-set split 5: standalone Set-1 W1 `TableW1Source` (no H0 table), per-A/channel W1 table block capability matrix, explicit/cluster W1 table group append, Set-1 record/CSV fields, `TestSet1Cli`, `TestSet1A3A4`, `TestSet1A5A6` | working tree, 2026-12-22 |
 | R117 | Force-set split 4: A=2 channel-resolved explicit path (1S0/3S1), Set-0/1 separable SU(4)-common H0 mapping, per-A force-set contact capability validation, A=2 L=0-only guards, deuteron CLI two-row output, `TestSet0A2`/`TestSet2A2` and fast `TestSet0Cli`/`TestSet2Cli` gates | working tree, 2026-12-22 |
 | R116 | Force-set split 3: W1 `separablePair` source in explicit A=3,4 Stage A/B and cluster A=5,6 selected-component/SD-response via shared helpers; `TestSet0A3A4` golden rows and `TestSet0A5A6` SD/source tests; direct W1 Scalar3NF inventory mapping | working tree, 2026-12-21 |
