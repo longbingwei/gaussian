@@ -159,6 +159,13 @@ New-schema prescription summary:
 - In the A=5,6 cluster driver, use
   `buildClusterSeparablePairPotential(A, basis, pair, ell)` to build the
   W1 primitive matrix; wrap it in the existing source-group machinery.
+- The `separablePair` W1 source must be accepted by both cluster
+  perturbative paths: the selected-component L=0/S/P driver
+  (`buildClusterSpinPerturbativeSystem`) and the coupled-L2/SD response
+  driver (`buildClusterCoupledL2PerturbativeSystem`). Factor the
+  separable-pair source-matrix construction into one shared helper used
+  by both paths; add an A=5/A=6 SD-response `separablePair` W1 source
+  test during the cluster split.
 - The W1 pair source must be constructed independently of the H0 pair
   parameters; it never reuses the H0 `SeparablePairForce` unless the
   parameter file supplies identical values explicitly.
@@ -217,6 +224,21 @@ First-cut A=2 W1 capability:
   `nn_tables=w1:<sha>`, `w1_table_sha256=<sha>`,
   `h0_table_sha256=` (empty), `pieces=incremental`, plus
   `consumed_blocks`/`ignored_blocks` from the W1 table coverage.
+
+Per-A first-cut Set-1 W1 table block capability matrix:
+
+| A / channel | allowed W1 table blocks | rejected in first cut |
+|---|---|---|
+| A=2 | `1S0`, `3S1` | `SD`, `DS`, `D3D1`, `3P0`, non-S-wave `pw:`/`scalar:` |
+| A=3,4 explicit | named `1S0`/`3S1`/`SD`/`DS`/`D3D1`/`3P0` and valid `pw:`/`scalar:` within coverage | malformed/unknown blocks; strict coverage failures |
+| A=5 S (L=0) | `1S0`, `3S1` | higher partial-wave blocks (use P/SD channel) |
+| A=5 P (L=1) | `1S0`, `3S1`, `3P0`, `SD`, `DS`, `D3D1`, valid `pw:`/`scalar:` via linear cluster kernel | non-component-diagonal blocks in selected-component mode |
+| A=5 SD response | `1S0`, `3S1`, `SD`, `DS`, `D3D1`, L0<->L2 `scalar:`/`pw:` blocks | `3P0`/L=1-only blocks (use P channel) |
+| A=6 L=0 | `1S0`, `3S1` | higher partial-wave blocks (use SD response or later L=1) |
+| A=6 SD response | `1S0`, `3S1`, `SD`, `DS`, `D3D1`, L0<->L2 `scalar:`/`pw:` blocks | `3P0`/L=1-only blocks (future L=1 support) |
+
+Non-component-diagonal W1 table blocks are rejected in selected-component
+A=5/6 runs per section G.
 - `inventory_tables`/`inventory_tables_sha256` use the W1 table label
   (`table-w1:<sha>`) and no H0 entry. The pair term label is
   `pair-w1`, so the Set-1 W1 labels are `pair-w1` and `table-w1`.
@@ -367,6 +389,24 @@ CMake implementation details:
   `nn_table_w1`), `force_set=1`, `parameter_set=<ID>`,
   `nn_tables=w1:<sha>`, `w1=...,pair-w1,table-w1`, empty
   `h0_table_sha256`.
+
+### Retained harmonic-oscillator trap
+
+The harmonic trap remains part of the model for all Set 0/1/2 and all
+systems A=2-6; it is not a Set-specific force term and is never placed in
+W1/W2.
+
+- H0 includes the intrinsic hyperradial confinement
+  `(h0^2 / 2K) rho^2`, `h0 = hbar omega0`, as in `forces.md` and
+  `manual.md`.
+- A=2,3,4 accept `h0 >= 0` (0 = free space); A=5,6 require `h0 > 0`.
+- The trap enters the L=0 reference and the L=1/L=2 response blocks in
+  perturbative runs; W1/W2 carry no trap.
+- The A=2 channel path includes the trap term in both S-wave channel
+  matrices; the Set-2 H0/W1 separable pair kernels and Set-0/1 H0 keep
+  the existing trap handling.
+- Trap values come from `--omega0`/fixture/job input and are recorded in
+  `traps=`; no force-set-specific trap default is introduced.
 
 ### Set 2: separable central + spin-spin H0
 
@@ -543,7 +583,9 @@ with labels `set0`/`set1`/`set2` plus `examples`.
    path.
 3. **W1 separable-pair source:** factor the explicit separable-pair
    helper, add `SectorOperatorGroup::separablePair`, wire A=3,4 W1
-   sources and add Set-0 A3A4 golden rows.
+   sources and the shared A=5/6 selected-component/SD-response helper,
+   and add Set-0 A3A4 golden rows plus an SD-response separablePair
+   source test.
 4. **A=2 channel path:** add the two-channel channel-resolved reference
    and S-wave-only W1 source path; add Set-0/Set-2 A=2 tests and reject
    A=2 SD/3P0 contacts and non-S-wave table blocks.

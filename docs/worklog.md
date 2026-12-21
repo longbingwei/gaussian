@@ -1,3 +1,13 @@
+# 2026-12-21: R113 Add harmonic trap and cluster/table capability notes to plan
+
+- Updated `docs/force-set-refactor-plan.md` to address the remaining
+  implementation notes: the `separablePair` W1 source must be consumed
+  by both A=5/6 cluster perturbative paths (selected-component and
+  coupled-L2/SD response) via a shared helper; added the per-A/channel
+  Set-1 W1 table block capability matrix; documented that the retained
+  harmonic-oscillator trap remains part of H0 for all Set 0/1/2 and
+  systems A=2-6 with existing optional-positive trap rules.
+
 # 2026-12-21: R112 Record contact matrix and CMake/test details in plan
 
 - Updated `docs/force-set-refactor-plan.md` to freeze the per-A first-cut
