@@ -105,6 +105,12 @@ CTest targets:
   `examples/jobs/*.job` files through `gausscode job` from the
   repository root with temporary `csv`/`record` overrides, checks the
   CSV system row and `status=ok` record, and removes the temp outputs.
+- `TestSet0Inventory`, `TestSet1Inventory`, `TestSet2Inventory`
+  (`set0|set1|set2;fast;inventory`) — O44 fast schema gates for the
+  force-set inventory reader/validation (`force_set`/`h0_model`/
+  `parameter_set`, `SeparablePair` canonical and `vc`/`vsigma` input,
+  Set-1 W1 table and `nn_table_w1` override, W1-only disable flags,
+  Set-2 separable H0), ordering records and 47-column CSV provenance.
 - `TestCli` — the binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of
@@ -113,8 +119,9 @@ CTest targets:
   error exits. P6c-3 adds temporary explicit fixtures, analytic unit NN
   tables and inventory files: SU4-study inventory through a job file with
   `pt_solver=cg`, `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`
-  reproduces the triton and alpha pins and checks all 41 perturbative CSV
-  columns plus record ordering fields (`mode=perturbative`,
+  reproduces the triton and alpha pins and checks all 47 perturbative CSV
+  columns (41 legacy + 6 force-set provenance columns) plus record
+  ordering fields (`mode=perturbative`,
   `inventory_sha256`, `prescription`, `iterated`, `w1`, `w2`, `4nf`,
   `iteration`, `ordering=` compact record); explicit W2 placement gives
   `W1+W2`, `has_w2=true`,
@@ -126,7 +133,7 @@ CTest targets:
   `e2_direct=0`); error exits cover
   non-L=0/missing sectors, wrong system, levels > 1, `--nn-table` with
   `--inventory` and malformed inventory text. R58 adds the table-driven
-  pionlessG_600 CLI run (41 columns, record and `--pt-report` content,
+  pionlessG_600 CLI run (47 columns, record and `--pt-report` content,
   ignored fixture force, constants-mismatch rejection, coverage warning
   vs `--nn-require-coverage` failure on a non-zero scalar block). R70
   adds L=1 table-driven coverage (`svm --l1-reference --inventory`

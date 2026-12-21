@@ -56,7 +56,8 @@ index.
 | nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2–6 (SU(4) path 3S1 S only at A=5,6; spin-local dense/PT generic blocks) |
 | derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 3–6 (A=5,6 perturbative P/suitable cluster channels) |
 | static OPE | central, tensor and 3P0 partial-wave blocks, Gaussian leg regulator | `OPE`; `eftOpeTable`; `eftOpeChannelBlocks` | 3–6 (A=5,6 table blocks/PPI; 3P0 pair-wave source) |
-| fitted shifts | perturbation correction of a fitted term | `FittedShift` | 3–6 (A=5,6 perturbative PPI/table paths) |
+| fitted shifts | perturbation correction of a fitted term | `FittedShift` | 3–6 (A=5,6 perturbative PPI/table paths; legacy inventory schema only) |
+| force-set inventory schema | declarative Set 0/1/2 H0/W1 pair + many-body placements | `force_set`, `h0_model`, `parameter_set`, `SeparablePair` | inventory/record layer (O44): Set 0/1 SU(4) H0, Set 2 separable H0, W1 separable pair and Set-1 W1 table; solver wiring lands in subsequent splits |
 
 The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
 separable Gaussian projectors. There is no spin-isospin-dependent 3NF,

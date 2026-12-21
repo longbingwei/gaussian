@@ -36,13 +36,18 @@ namespace gausscode {
 //                 NNTablePotential term must state its placement.
 enum class OrderingPrescription { SU4Study, PPIInspired, TableDriven };
 
+enum class ForceSetId { Set0, Set1, Set2 };
+
+enum class H0Model { Su4Common, SeparableSingletTriplet };
+
 enum class InventoryPlacement { H0, W1, W2 };
 
 enum class InventoryKind {
   NNCommon,          // SU(4)-study common NN pair strength (H0)
   NNSinglet,         // PPI-inspired singlet separable NN projector (H0)
   NNTriplet,         // PPI-inspired triplet separable NN projector (H0)
-  Scalar3NF,         // scalar separable 3-body projector (H0)
+  SeparablePair,     // standalone separable singlet/triplet pair (H0/W1)
+  Scalar3NF,         // scalar separable 3-body projector
   Model4NF,          // model scalar separable 4-body projector
   OPE,               // static OPE, channel "central", "tensor" or "3P0"
   DerivativeContact, // two-derivative contact, channel
@@ -77,8 +82,13 @@ struct InventoryTerm {
   std::optional<InventoryPlacement> placement; // set by applyOrdering
   bool fitted{false}; // fitted coupling (vs model/illustrative)
   double strength{1.0};
-  double rangeFm{0.0};   // separable range R for the NN kinds
-  double kappaFm2{0.0};  // projector kappa = Lambda_b^2 for 3NF/4NF
+  double rangeFm{0.0};  // separable range R for the NN kinds
+  double kappaFm2{0.0}; // projector kappa = Lambda_b^2 for 3NF/4NF
+  // SeparablePair kind: canonical singlet/triplet strengths with the
+  // common rangeFm. Central/spin-spin input is converted before setting
+  // these fields.
+  std::optional<double> singletStrengthMev;
+  std::optional<double> tripletStrengthMev;
   std::string regulator; // regulator provenance
   std::string source;    // table/operator source provenance
   std::string shifts;    // FittedShift: label of the shifted term
@@ -87,6 +97,13 @@ struct InventoryTerm {
 
 struct OperatorInventory {
   OrderingPrescription prescription{OrderingPrescription::SU4Study};
+  // New force-set schema metadata (optional; when forceSet is present the
+  // force-set validation path is used and legacy `prescription` is ignored).
+  std::optional<ForceSetId> forceSet;
+  std::optional<H0Model> h0Model;
+  std::string parameterSet;
+  bool noW1ThreeNf{false};
+  bool noW1FourNf{false};
   // Piece convention of a table-driven inventory (ignored by the
   // other prescriptions; see TablePotential.h).
   TablePieces pieces{TablePieces::Incremental};
@@ -94,9 +111,11 @@ struct OperatorInventory {
 };
 
 // Names for records and diagnostics: "su4-study", "ppi-inspired",
-// "table-driven"; "H0", "W1", "W2".
+// "table-driven"; "H0", "W1", "W2"; force-set and H0-model names.
 std::string prescriptionName(OrderingPrescription prescription);
 std::string placementName(InventoryPlacement placement);
+std::string forceSetName(ForceSetId forceSet);
+std::string h0ModelName(H0Model model);
 
 // Fill unset placements with the prescription defaults described above.
 // NNTablePotential terms require an explicit placement and are left
@@ -139,14 +158,18 @@ void validateInventory(const OperatorInventory &inventory);
 bool isIterated(const InventoryTerm &term);
 
 // Canonical ordering summary fields (for the run record and CSV):
-// prescription, iterated (H0) terms, W1 and W2 terms (labels sorted by
-// label), model 4NF placement ("none" when absent) and the iteration
-// marker ("W1-only" when W2 is empty, else "W1+W2").
+// legacy prescription, or new force_set/h0_model metadata; iterated (H0)
+// terms, W1 and W2 terms (labels sorted by label), 3NF/4NF placement
+// lists ("none" when absent) and the iteration marker ("W1-only" when W2
+// is empty, else "W1+W2").
 struct OrderingSummary {
   std::string prescription;
+  std::string forceSet;
+  std::string h0Model;
   std::string iterated;
   std::string w1;
   std::string w2;
+  std::string threeNf;
   std::string fourNf;
   std::string iteration;
   // Canonical one-line ordering record:
@@ -164,6 +187,35 @@ struct OrderingSummary {
 // iteration=W1-only".
 OrderingSummary orderingSummary(const OperatorInventory &inventory);
 std::string orderingRecord(const OperatorInventory &inventory);
+
+// Record helpers for new force-set runs:
+//   pairForceRecord: "none", "common:g,range:R" for an NNCommon term, or
+//     "singlet:gs,triplet:gt,range:R" for a SeparablePair term.
+//   manyBodyPlacements: sorted placement list ("H0,W1", "W1", "none")
+//     for bodyRank 3 or 4.
+std::string pairForceRecord(const OperatorInventory &inventory,
+                            InventoryPlacement placement);
+std::string manyBodyPlacements(const OperatorInventory &inventory,
+                               int bodyRank);
+
+// Remove W1 Scalar3NF/Model4NF terms disabled by the W1-only flags
+// (noW1ThreeNf/noW1FourNf). The resolved inventory then omits the term,
+// which validation requires when the corresponding flag is set. Intended
+// for CLI/job overrides after reading an inventory file and before
+// validation; no-op for legacy inventories.
+void applyW1DisableFlags(OperatorInventory &inventory);
+
+// Optional overrides applied while reading an inventory file: the CLI/job
+// `--force-set` must match the file's force_set, the W1-only disable flags
+// remove the corresponding W1 terms, and `--nn-table-w1` overrides (or
+// supplies) the Set-1 W1 NNTablePotential. The returned inventory is
+// already order-resolved and validated.
+struct InventoryReadOptions {
+  std::optional<ForceSetId> forceSet;
+  bool noW1ThreeNf{false};
+  bool noW1FourNf{false};
+  std::optional<std::string> nnTableW1Path;
+};
 
 // Manifest and combined SHA-256 of all NN tables attached to the inventory
 // terms. Entries are sorted by term label as `label:sha256` and joined with
@@ -207,6 +259,8 @@ tablePotentialSetFromInventory(const OperatorInventory &inventory);
 // (TablePotential.h) before returning; unknown fields, duplicate fields,
 // missing files or inconsistent sets throw.
 OperatorInventory readOperatorInventory(const std::string &path);
+OperatorInventory readOperatorInventory(const std::string &path,
+                                        const InventoryReadOptions &options);
 
 // Spin decomposition of a spin-dependent separable/contact strength in
 // the paper's convention (plan sec. 7):

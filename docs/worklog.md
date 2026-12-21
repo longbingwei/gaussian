@@ -1,3 +1,30 @@
+# 2026-12-21: R115 Force-set split 2: inventory/schema foundation
+
+- Added force-set metadata (`forceSet`, `h0Model`, `parameterSet`,
+  `noW1ThreeNf`/`noW1FourNf`), the `SeparablePair` inventory kind with
+  canonical `singletStrengthMev`/`tripletStrengthMev` fields, and
+  `pairForceRecord`/`manyBodyPlacements` helpers. The reader dispatches
+  `force_set` vs legacy `prescription` (mutually exclusive), requires
+  `parameter_set`/`h0_model`, accepts canonical or `vc`/`vsigma` pair
+  input (converted once), rejects `strength=` on `SeparablePair`, and
+  rejects `FittedShift`/W2/H0 tables in the new schema. Added
+  `applyW1DisableFlags` and `InventoryReadOptions` for `--no-w1-3nf`,
+  `--no-w1-4nf`, `--force-set` match and `--nn-table-w1` override/supply.
+- Added CLI/job keys `force_set`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`;
+  force-set H0 basis-force wiring in the perturbative CLI; force-set
+  ordering record (`force_set/h0_model/iterated/w1/w2/3nf/4nf/iteration`)
+  and run-record fields (`parameter_set`, `three_nf`, `four_nf`,
+  `pair_h0`, `pair_w1`); appended 6 force-set columns to the perturbative
+  CSV (41 -> 47). Legacy rows keep empty new columns.
+- Added `TestSet0Inventory`, `TestSet1Inventory`, `TestSet2Inventory`
+  (`setN;fast;inventory`) covering schema/reader/validation, W1-only
+  disable semantics, Set-1 W1 table and override, Set-2 `vc`/`vsigma`
+  conversion, ordering records and 47-column CSV provenance. Updated
+  `docs/manual.md`, `docs/forces.md`, `docs/testing.md`.
+- Gates: full build clean; `ctest -L set0/1/2 -LE "slow|heavy"` passed
+  (3/3 Set-N inventory tests); `TestOperatorInventory` passed; `TestCli`
+  passed; `git diff --check` clean; changed C++ formatted.
+
 # 2026-12-21: R114 Force-set split 1: labels, check targets, job examples
 
 - Added CTest labels for existing tests (ownership `shared`, speed

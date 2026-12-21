@@ -82,7 +82,8 @@ std::string perturbativeCsvHeader() {
          "e_h0_mev,e_w1_mev,e_w2_mev,delta_e_w1_mev,delta_e_w2_mev,"
          "d_wave_probability,tensor_mode,pieces,h0_table_sha256,"
          "w1_table_sha256,w2_table_sha256,consumed_blocks,ignored_blocks,"
-         "reference_blocks";
+         "reference_blocks,force_set,h0_model,parameter_set,three_nf,pair_h0,"
+         "pair_w1";
 }
 
 void writePerturbativeLevels(std::ostream &stream,
@@ -114,7 +115,10 @@ void writePerturbativeLevels(std::ostream &stream,
            << csvText(row.h0TableSha256) << ',' << csvText(row.w1TableSha256)
            << ',' << csvText(row.w2TableSha256) << ','
            << csvText(row.consumedBlocks) << ',' << csvText(row.ignoredBlocks)
-           << ',' << row.referenceBlocks << "\r\n";
+           << ',' << row.referenceBlocks << ',' << row.forceSet << ','
+           << row.h0Model << ',' << csvText(row.parameterSet) << ','
+           << csvText(row.threeNf) << ',' << csvText(row.pairH0) << ','
+           << csvText(row.pairW1) << "\r\n";
   }
 }
 

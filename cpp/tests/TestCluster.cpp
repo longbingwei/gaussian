@@ -1859,8 +1859,8 @@ int main() {
         std::getline(in, header);
         std::getline(in, data);
         const auto row = splitCsvLine(data);
-        CHECK(row.size() == 41);
-        if (row.size() == 41) {
+        CHECK(row.size() == 47);
+        if (row.size() == 47) {
           CHECK(row[0] == "n-alpha");
           CHECK(row[1] == "A=5 cluster S");
           CHECK(row[22] == "su4-study");
@@ -1893,8 +1893,8 @@ int main() {
         std::getline(in, header);
         std::getline(in, data);
         const auto row = splitCsvLine(data);
-        CHECK(row.size() == 41);
-        if (row.size() == 41) {
+        CHECK(row.size() == 47);
+        if (row.size() == 47) {
           CHECK(row[0] == "n-alpha");
           CHECK(row[1] == "A=5 cluster SD");
           CHECK_CLOSE(std::stod(row[8]), lvInv.e0,
@@ -1919,8 +1919,8 @@ int main() {
         std::getline(in, header);
         std::getline(in, data);
         const auto row = splitCsvLine(data);
-        CHECK(row.size() == 41);
-        if (row.size() == 41)
+        CHECK(row.size() == 47);
+        if (row.size() == 47)
           CHECK(row[1] == "A=6 cluster SD");
       }
       std::printf("  A=5,6 cluster inventory CLI PT OK\n");
@@ -2251,8 +2251,8 @@ int main() {
       std::getline(in, header);
       std::getline(in, data);
       const auto row = splitCsvLine(data);
-      CHECK(row.size() == 41);
-      if (row.size() == 41) {
+      CHECK(row.size() == 47);
+      if (row.size() == 47) {
         CHECK(row[0] == "n-alpha");
         CHECK(row[1] == "A=5 cluster S");
         CHECK(row[22] == "ppi-inspired");
@@ -2275,8 +2275,8 @@ int main() {
       std::getline(in, header);
       std::getline(in, data);
       const auto row = splitCsvLine(data);
-      CHECK(row.size() == 41);
-      if (row.size() == 41) {
+      CHECK(row.size() == 47);
+      if (row.size() == 47) {
         CHECK(row[1] == "A=5 cluster SD");
         CHECK(row[22] == "ppi-inspired");
         CHECK_CLOSE(std::stod(row[8]), cliLv.e0,

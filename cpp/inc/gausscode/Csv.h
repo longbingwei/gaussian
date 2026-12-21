@@ -55,6 +55,15 @@ struct PerturbativeRow {
   std::string prescription;
   std::string fourNf;
   std::string iteration;
+  // Force-set refactor (O44): new force-set provenance columns appended to
+  // the CSV (empty for legacy rows). For new rows prescription is empty and
+  // fourNf carries the many-body placement list.
+  std::string forceSet;
+  std::string h0Model;
+  std::string parameterSet;
+  std::string threeNf;
+  std::string pairH0;
+  std::string pairW1;
   std::string responseSvm{
       "off"}; // off | converged | stagnated | budget-exhausted
   int responseSvmKets{0};
@@ -76,10 +85,11 @@ struct PerturbativeRow {
   int referenceBlocks{1};
 };
 
-// Header of the perturbative CSV (P6c-3 + P8b-2 + R58): 41 columns, CRLF
-// line endings; columns 26-27 report response-SVM status and selected
-// kets, 28-41 the placement-resolved energies and table-driven provenance.
-// String fields with commas (block lists) are double-quoted.
+// Header of the perturbative CSV (P6c-3 + P8b-2 + R58 + O44): 47 columns,
+// CRLF line endings; columns 26-27 report response-SVM status and selected
+// kets, 28-41 the placement-resolved energies and table-driven provenance,
+// 42-47 the new force-set provenance columns. String fields with commas
+// (block lists) are double-quoted.
 std::string perturbativeCsvHeader();
 void writePerturbativeLevels(std::ostream &stream,
                              const std::vector<PerturbativeRow> &rows);

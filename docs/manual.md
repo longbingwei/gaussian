@@ -256,7 +256,9 @@ exp(-r_ij^2/R^2)`:
 - Options: `--pt-solver dense|cg`, `--pt-cg-tol T`,
   `--pt-cg-max-iterations N`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
-  PATH`, `--omega0`, `--csv`, `--record`.
+  PATH`, `--omega0`, `--csv`, `--record`, `--force-set 0|1|2`,
+  `--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH` (job keys
+  `force_set`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`).
 - Inventory text (`gausscode operator inventory v1`):
 
       gausscode operator inventory v1
@@ -273,11 +275,32 @@ exp(-r_ij^2/R^2)`:
   `readOperatorInventory` validates and throws on unknown terms,
   double counting or kind/placement mismatches.
 
+  New force-set inventories (O44, schema `force_set = 0|1|2`) use
+  `force_set`, `parameter_set = ID` and `h0_model = su4-common |
+  separable-singlet-triplet` in place of `prescription` (mutually
+  exclusive with `prescription`; every term states `placement=`). The
+  `SeparablePair` kind takes `singlet_strength`/`triplet_strength` and a
+  common `range_fm` (or `vc`/`vsigma`, converted once as
+  `singlet = Vc - 3 Vsigma`, `triplet = Vc + Vsigma`); `strength=` is
+  rejected. Set 0/1 require one H0 `NNCommon`, one W1 `SeparablePair`,
+  W1 `DerivativeContact` terms and W1 `Scalar3NF`/`Model4NF` unless
+  disabled by `--no-w1-3nf`/`--no-w1-4nf`; Set 1 adds one incremental W1
+  `NNTablePotential` (`--nn-table-w1 PATH` overrides or supplies it).
+  Set 2 replaces H0 `NNCommon` with an H0 `SeparablePair`.
+  `FittedShift` and W2 terms are rejected in the new schema. H0
+  `Scalar3NF`/`Model4NF` are optional and absent unless listed. New
+  force-set records carry `force_set`, `h0_model`, `parameter_set`,
+  `three_nf`, `four_nf` (placement list), `pair_h0`, `pair_w1`; the
+  perturbative CSV appends `force_set,h0_model,parameter_set,three_nf,
+  pair_h0,pair_w1` after the 41 legacy columns (47 total; `prescription`
+  is empty and `four_nf` carries the placement list).
+
 ### Inventory term kinds
 
 | kind | keys | placement | notes |
 |---|---|---|---|
-| `NNCommon` | `strength`, `range_fm`, `fitted=yes` | H0 | `su4-study` only; local SU(4) H0 |
+| `NNCommon` | `strength`, `range_fm`, `fitted=yes` | H0 | `su4-study` H0; Set 0/1 H0 in force-set schema |
+| `SeparablePair` | `singlet_strength`, `triplet_strength` (or `vc`/`vsigma`), `range_fm` | H0/W1 | new force-set schema: one per placement; Set 0/1 W1, Set 2 H0+W1; no `strength=` |
 | `NNSinglet`, `NNTriplet` | `strength`, `range_fm` | H0 | `ppi-inspired` only; separable 1S0/3S1 projectors |
 | `Scalar3NF` | `kappa_fm2`, `strength` | H0 | matched to `--term 3,kappa,strength` |
 | `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0 | H0 iterated (matched to `--term 4,...`); W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` (A=4 nonzero; A=3 accepted but body rank > A) |
@@ -479,7 +502,8 @@ comments, `&` continuation, last occurrence wins; command-line
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
-`nn_table`, `sector`, `inventory`, `pt_solver`, `pt_cg_tol`,
+`nn_table`, `sector`, `inventory`, `force_set`, `no_w1_3nf`,
+`no_w1_4nf`, `nn_table_w1`, `pt_solver`, `pt_cg_tol`,
 `pt_cg_max_iterations`, `response_svm`, `response_candidates`,
 `pt_report`, `nn_require_coverage`, `iterate_tensor`, `stage_b` (alias
 for `iterate_tensor`).

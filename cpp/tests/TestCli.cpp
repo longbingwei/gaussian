@@ -547,7 +547,7 @@ int main() {
       const auto rows = readCsv(csv);
       CHECK(rows.size() == 2);
       if (rows.size() == 2) {
-        CHECK(rows[0].size() == 41);
+        CHECK(rows[0].size() == 47);
         CHECK(rows[0][0] == "system" && rows[0][4 + 1] == "reference_rank" &&
               rows[0][12] == "e2_mev" && rows[0][22] == "prescription" &&
               rows[0][24] == "iteration" && rows[0][25] == "response_svm" &&
@@ -562,8 +562,11 @@ int main() {
               rows[0][37] == "w2_table_sha256" &&
               rows[0][38] == "consumed_blocks" &&
               rows[0][39] == "ignored_blocks" &&
-              rows[0][40] == "reference_blocks");
-        if (rows[0].size() == 41 && rows[1].size() == 41) {
+              rows[0][40] == "reference_blocks" && rows[0][41] == "force_set" &&
+              rows[0][42] == "h0_model" && rows[0][43] == "parameter_set" &&
+              rows[0][44] == "three_nf" && rows[0][45] == "pair_h0" &&
+              rows[0][46] == "pair_w1");
+        if (rows[0].size() == 47 && rows[1].size() == 47) {
           const auto &r = rows[1];
           CHECK(r[0] == "triton");
           CHECK(r[1].find("A=3 L=0") != std::string::npos);
@@ -635,8 +638,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 41);
-      if (rows.size() == 2 && rows[1].size() == 41) {
+      CHECK(rows.size() == 2 && rows[1].size() == 47);
+      if (rows.size() == 2 && rows[1].size() == 47) {
         const auto &r = rows[1];
         CHECK(r[20] == "true");
         CHECK(std::fabs(std::stod(r[10])) > 1e-4);
@@ -663,8 +666,8 @@ int main() {
                  csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 41);
-      if (rows.size() == 2 && rows[1].size() == 41) {
+      CHECK(rows.size() == 2 && rows[1].size() == 47);
+      if (rows.size() == 2 && rows[1].size() == 47) {
         const auto &r = rows[1];
         CHECK(r[0] == "alpha");
         CHECK(r[1].find("A=4 L=0") != std::string::npos);
@@ -698,8 +701,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 41);
-      if (rows.size() == 2 && rows[1].size() == 41) {
+      CHECK(rows.size() == 2 && rows[1].size() == 47);
+      if (rows.size() == 2 && rows[1].size() == 47) {
         const auto &r = rows[1];
         CHECK(r[0] == "alpha");
         CHECK(r[22] == "su4-study");
@@ -725,8 +728,8 @@ int main() {
                  csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 41);
-      if (rows.size() == 2 && rows[1].size() == 41) {
+      CHECK(rows.size() == 2 && rows[1].size() == 47);
+      if (rows.size() == 2 && rows[1].size() == 47) {
         const auto &r = rows[1];
         CHECK_CLOSE(std::stod(r[11]), -0.970023, 2e-5 * 0.970023);
         CHECK_CLOSE(std::stod(r[12]), -0.970023, 2e-5 * 0.970023);
@@ -761,8 +764,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 41);
-      if (rows.size() == 2 && rows[1].size() == 41) {
+      CHECK(rows.size() == 2 && rows[1].size() == 47);
+      if (rows.size() == 2 && rows[1].size() == 47) {
         const auto &r = rows[1];
         // New L=2 response shapes lower the iterated E2 beyond the
         // base-basis pin (-0.970023 MeV).
@@ -829,8 +832,8 @@ int main() {
                             csv);
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
-      CHECK(rows.size() == 2 && rows[1].size() == 41);
-      if (rows.size() == 2 && rows[1].size() == 41) {
+      CHECK(rows.size() == 2 && rows[1].size() == 47);
+      if (rows.size() == 2 && rows[1].size() == 47) {
         const auto &r = rows[1];
         CHECK_CLOSE(std::stod(r[8]), -1.498567, 2e-5 * 1.498567);
         CHECK_CLOSE(std::stod(r[9]), 5.599964, 2e-5 * 5.599964);
@@ -968,7 +971,7 @@ int main() {
       CHECK(rc == 0);
       const auto rows = readCsv(csv);
       CHECK(rows.size() == 2);
-      if (rows.size() == 2 && rows[0].size() == 41 && rows[1].size() == 41) {
+      if (rows.size() == 2 && rows[0].size() == 47 && rows[1].size() == 47) {
         const auto &r = rows[1];
         CHECK(r[22] == "table-driven");
         const double e0 = std::stod(r[8]), e1 = std::stod(r[9]);
@@ -1040,9 +1043,9 @@ int main() {
                              csv2);
       CHECK(rc2 == 0);
       const auto rows2 = readCsv(csv2);
-      CHECK(rows2.size() == 2 && rows2[1].size() == 41);
-      if (rows.size() == 2 && rows2.size() == 2 && rows[1].size() == 41 &&
-          rows2[1].size() == 41) {
+      CHECK(rows2.size() == 2 && rows2[1].size() == 47);
+      if (rows.size() == 2 && rows2.size() == 2 && rows[1].size() == 47 &&
+          rows2[1].size() == 47) {
         CHECK_CLOSE(std::stod(rows2[1][8]), std::stod(rows[1][8]),
                     1e-12 * std::max(1.0, std::fabs(std::stod(rows[1][8]))));
         CHECK_CLOSE(std::stod(rows2[1][9]), std::stod(rows[1][9]),
@@ -1175,8 +1178,8 @@ int main() {
                            stageARec.string() + "\" " + quiet,
                        stageACsv) == 0);
           const auto sarows = readCsv(stageACsv);
-          CHECK(sarows.size() == 2 && sarows[1].size() == 41);
-          if (sarows.size() == 2 && sarows[1].size() == 41) {
+          CHECK(sarows.size() == 2 && sarows[1].size() == 47);
+          if (sarows.size() == 2 && sarows[1].size() == 47) {
             CHECK(sarows[1][33] == "perturbative");
             CHECK(sarows[1][32] == "0.0");
             CHECK(sarows[1][40] == "1");
@@ -1277,8 +1280,8 @@ int main() {
                    ptCsv);
         CHECK(rcT == 0);
         const auto trows = readCsv(ptCsv);
-        CHECK(trows.size() == 2 && trows[1].size() == 41);
-        if (trows.size() == 2 && trows[1].size() == 41) {
+        CHECK(trows.size() == 2 && trows[1].size() == 47);
+        if (trows.size() == 2 && trows[1].size() == 47) {
           const auto &r = trows[1];
           CHECK(r[33] == "iterated");
           CHECK(std::stod(r[32]) > 0.0);
@@ -1320,10 +1323,10 @@ int main() {
                      gCsv48) == 0);
         const auto g24 = readCsv(gCsv24);
         const auto g48 = readCsv(gCsv48);
-        CHECK(g24.size() == 2 && g48.size() == 2 && g24[1].size() == 41 &&
-              g48[1].size() == 41);
-        if (g24.size() == 2 && g48.size() == 2 && g24[1].size() == 41 &&
-            g48[1].size() == 41) {
+        CHECK(g24.size() == 2 && g48.size() == 2 && g24[1].size() == 47 &&
+              g48[1].size() == 47);
+        if (g24.size() == 2 && g48.size() == 2 && g24[1].size() == 47 &&
+            g48[1].size() == 47) {
           const double e24 = std::stod(g24[1][8]);
           const double e48 = std::stod(g48[1][8]);
           CHECK(std::isfinite(e24) && std::isfinite(e48));
@@ -1389,8 +1392,8 @@ int main() {
                    ptCsv);
         CHECK(rcA == 0);
         const auto arows = readCsv(ptCsv);
-        CHECK(arows.size() == 2 && arows[1].size() == 41);
-        if (arows.size() == 2 && arows[1].size() == 41) {
+        CHECK(arows.size() == 2 && arows[1].size() == 47);
+        if (arows.size() == 2 && arows[1].size() == 47) {
           const auto &r = arows[1];
           CHECK(r[33] == "iterated" && r[32] == "0.0" && r[40] == "6");
           CHECK(std::stoi(r[21]) == 0);
@@ -1412,8 +1415,8 @@ int main() {
                          "\" --iterate-tensor --response-svm " + quiet,
                      tVCsv) == 0);
         const auto tvr = readCsv(tVCsv);
-        CHECK(tvr.size() == 2 && tvr[1].size() == 41);
-        if (tvr.size() == 2 && tvr[1].size() == 41) {
+        CHECK(tvr.size() == 2 && tvr[1].size() == 47);
+        if (tvr.size() == 2 && tvr[1].size() == 47) {
           CHECK(tvr[1][33] == "iterated" && tvr[1][40] == "5");
           CHECK(std::stoi(tvr[1][21]) == 0);
           CHECK(tvr[1][25] == "converged" && std::stoi(tvr[1][26]) > 0);
@@ -1454,8 +1457,8 @@ int main() {
                      a1Csv);
           CHECK(rcAm == 0);
           const auto amrows = readCsv(a1Csv);
-          CHECK(amrows.size() == 2 && amrows[1].size() == 41);
-          if (amrows.size() == 2 && amrows[1].size() == 41) {
+          CHECK(amrows.size() == 2 && amrows[1].size() == 47);
+          if (amrows.size() == 2 && amrows[1].size() == 47) {
             CHECK(amrows[1][33] == "iterated" && amrows[1][40] == "6");
             CHECK(std::stoi(amrows[1][21]) == 0);
             CHECK(std::stod(amrows[1][32]) > 0.0);

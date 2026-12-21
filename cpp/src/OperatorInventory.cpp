@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "gausscode/Csv.h"
 #include "gausscode/Hash.h"
 
 namespace gausscode {
@@ -47,6 +48,8 @@ std::string kindName(InventoryKind kind) {
     return "NNSinglet";
   case InventoryKind::NNTriplet:
     return "NNTriplet";
+  case InventoryKind::SeparablePair:
+    return "SeparablePair";
   case InventoryKind::Scalar3NF:
     return "Scalar3NF";
   case InventoryKind::Model4NF:
@@ -155,7 +158,33 @@ std::string placementName(InventoryPlacement placement) {
   throw std::invalid_argument("unknown inventory placement");
 }
 
+std::string forceSetName(ForceSetId forceSet) {
+  switch (forceSet) {
+  case ForceSetId::Set0:
+    return "0";
+  case ForceSetId::Set1:
+    return "1";
+  case ForceSetId::Set2:
+    return "2";
+  }
+  throw std::invalid_argument("unknown force set");
+}
+
+std::string h0ModelName(H0Model model) {
+  switch (model) {
+  case H0Model::Su4Common:
+    return "su4-common";
+  case H0Model::SeparableSingletTriplet:
+    return "separable-singlet-triplet";
+  }
+  throw std::invalid_argument("unknown H0 model");
+}
+
 void applyOrdering(OperatorInventory &inventory) {
+  // New force-set inventories are fully resolved: every term states its
+  // placement explicitly. Legacy placement defaults are not applied.
+  if (inventory.forceSet)
+    return;
   for (InventoryTerm &term : inventory.terms) {
     if (term.placement)
       continue;
@@ -165,6 +194,10 @@ void applyOrdering(OperatorInventory &inventory) {
     case InventoryKind::NNTriplet:
     case InventoryKind::Scalar3NF:
       term.placement = InventoryPlacement::H0;
+      break;
+    case InventoryKind::SeparablePair:
+      // New force-set terms must carry an explicit placement; legacy files
+      // do not use this kind.
       break;
     case InventoryKind::Model4NF:
       term.placement = inventory.prescription == OrderingPrescription::SU4Study
@@ -201,7 +234,194 @@ void setFourBodyPlacement(OperatorInventory &inventory,
   found->placement = placement;
 }
 
+namespace {
+
+void validateForceSetInventory(const OperatorInventory &inventory) {
+  const ForceSetId fs = *inventory.forceSet;
+  if (!inventory.h0Model)
+    throw std::invalid_argument("force-set inventory needs h0_model");
+  if (inventory.parameterSet.empty())
+    throw std::invalid_argument("force-set inventory needs parameter_set");
+  if (inventory.parameterSet.find_first_of(" \t\r\n,;=") != std::string::npos)
+    throw std::invalid_argument(
+        "force-set inventory: parameter_set must be a single token");
+  const H0Model expectedH0 = fs == ForceSetId::Set2
+                                 ? H0Model::SeparableSingletTriplet
+                                 : H0Model::Su4Common;
+  if (*inventory.h0Model != expectedH0)
+    throw std::invalid_argument(
+        "force-set inventory h0_model does not match force_set");
+  if (inventory.pieces != TablePieces::Incremental)
+    throw std::invalid_argument(
+        "force-set inventory only supports incremental table pieces");
+
+  for (size_t i = 0; i < inventory.terms.size(); ++i) {
+    const InventoryTerm &term = inventory.terms[i];
+    if (term.label.empty())
+      throw std::invalid_argument("force-set inventory: term needs a label");
+    if (term.label.find_first_of(" \t\r\n,;=") != std::string::npos)
+      throw std::invalid_argument(
+          "force-set inventory: term label must not contain whitespace or "
+          "separators");
+    for (size_t j = 0; j < i; ++j)
+      if (inventory.terms[j].label == term.label)
+        throw std::invalid_argument("force-set inventory: duplicate label '" +
+                                    term.label + "'");
+  }
+
+  int nnCommonH0 = 0, pairH0 = 0, pairW1 = 0;
+  int scalar3H0 = 0, scalar3W1 = 0, model4H0 = 0, model4W1 = 0;
+  int contactsW1 = 0, tableW1 = 0;
+  std::vector<std::string> keys;
+  for (const InventoryTerm &term : inventory.terms) {
+    const std::string id = "force-set inventory: term '" + term.label + "' ";
+    if (!term.placement)
+      throw std::invalid_argument(id + "needs an explicit placement");
+    const InventoryPlacement p = *term.placement;
+    if (p == InventoryPlacement::W2)
+      throw std::invalid_argument(id + "placement W2 is not used by Set 0/1/2");
+    if (!std::isfinite(term.strength) || !std::isfinite(term.rangeFm) ||
+        !std::isfinite(term.kappaFm2) || term.rangeFm < 0.0 ||
+        term.kappaFm2 < 0.0)
+      throw std::invalid_argument(id + "has invalid strength/range/kappa");
+    if (term.regulator.empty() || term.source.empty())
+      throw std::invalid_argument(id + "needs regulator and source provenance");
+    switch (term.kind) {
+    case InventoryKind::NNCommon:
+      if (p != InventoryPlacement::H0 || fs == ForceSetId::Set2 ||
+          !(term.rangeFm > 0.0))
+        throw std::invalid_argument(
+            id + "NNCommon is only valid in Set 0/1 H0 with rangeFm > 0");
+      ++nnCommonH0;
+      break;
+    case InventoryKind::SeparablePair:
+      if (!term.channel.empty())
+        throw std::invalid_argument(id + "SeparablePair takes no channel");
+      if (!near(term.strength, 1.0))
+        throw std::invalid_argument(id +
+                                    "SeparablePair does not take strength");
+      if (!term.singletStrengthMev || !term.tripletStrengthMev ||
+          !std::isfinite(*term.singletStrengthMev) ||
+          !std::isfinite(*term.tripletStrengthMev) || !(term.rangeFm > 0.0))
+        throw std::invalid_argument(
+            id + "SeparablePair needs finite singlet/triplet strengths and "
+                 "range_fm > 0");
+      if (p == InventoryPlacement::H0) {
+        if (fs != ForceSetId::Set2)
+          throw std::invalid_argument(
+              id + "SeparablePair H0 is only valid in Set 2");
+        ++pairH0;
+      } else {
+        ++pairW1;
+      }
+      break;
+    case InventoryKind::Scalar3NF:
+      if (!(term.kappaFm2 > 0.0))
+        throw std::invalid_argument(id + "Scalar3NF needs kappa_fm2 > 0");
+      if (p == InventoryPlacement::H0)
+        ++scalar3H0;
+      else
+        ++scalar3W1;
+      break;
+    case InventoryKind::Model4NF:
+      if (!(term.kappaFm2 > 0.0))
+        throw std::invalid_argument(id + "Model4NF needs kappa_fm2 > 0");
+      if (p == InventoryPlacement::H0)
+        ++model4H0;
+      else
+        ++model4W1;
+      break;
+    case InventoryKind::DerivativeContact:
+      if (p != InventoryPlacement::W1)
+        throw std::invalid_argument(
+            id + "DerivativeContact must be placed in W1 in force-set schema");
+      if (term.channel != "1S0" && term.channel != "3S1" &&
+          term.channel != "3P0" && term.channel != "SD")
+        throw std::invalid_argument(
+            id + "DerivativeContact needs channel 1S0, 3S1, 3P0 or SD");
+      if (!term.table)
+        throw std::invalid_argument(id + "DerivativeContact needs a table");
+      ++contactsW1;
+      break;
+    case InventoryKind::NNTablePotential:
+      if (fs != ForceSetId::Set1 || p != InventoryPlacement::W1)
+        throw std::invalid_argument(
+            id + "NNTablePotential is only valid as a Set-1 W1 term");
+      if (!term.table)
+        throw std::invalid_argument(id + "NNTablePotential needs a table");
+      if (!near(term.strength, 1.0))
+        throw std::invalid_argument(
+            id + "NNTablePotential does not take a strength (must be 1)");
+      if (!term.channel.empty())
+        throw std::invalid_argument(id + "NNTablePotential takes no channel");
+      ++tableW1;
+      break;
+    case InventoryKind::NNSinglet:
+    case InventoryKind::NNTriplet:
+    case InventoryKind::OPE:
+    case InventoryKind::FittedShift:
+      throw std::invalid_argument(
+          id + "kind " + kindName(term.kind) +
+          " is not supported in the new force-set schema");
+    }
+    const std::string key =
+        kindName(term.kind) + "|" + term.channel + "|" + placementName(p);
+    for (const std::string &k : keys)
+      if (k == key)
+        throw std::invalid_argument(
+            id + "double counting: the same operator is already present in "
+                 "this placement");
+    keys.push_back(key);
+  }
+
+  if (nnCommonH0 > 1 || pairH0 > 1 || pairW1 > 1 || scalar3H0 > 1 ||
+      scalar3W1 > 1 || model4H0 > 1 || model4W1 > 1 || tableW1 > 1)
+    throw std::invalid_argument(
+        "force-set inventory: at most one term of each kind per placement");
+  if (fs == ForceSetId::Set2) {
+    if (nnCommonH0 != 0 || pairH0 != 1 || pairW1 != 1)
+      throw std::invalid_argument(
+          "Set 2 needs one SeparablePair in H0 and one in W1, no NNCommon");
+  } else {
+    if (nnCommonH0 != 1 || pairH0 != 0 || pairW1 != 1)
+      throw std::invalid_argument(
+          "Set 0/1 needs one NNCommon in H0 and one SeparablePair in W1");
+  }
+  if (fs == ForceSetId::Set1) {
+    if (tableW1 != 1)
+      throw std::invalid_argument(
+          "Set 1 needs exactly one incremental W1 NNTablePotential term");
+  } else if (tableW1 != 0) {
+    throw std::invalid_argument("Set 0/2 does not use NNTablePotential");
+  }
+  if (inventory.noW1ThreeNf) {
+    if (scalar3W1 != 0)
+      throw std::invalid_argument(
+          "no_w1_3nf is set but a W1 Scalar3NF term is present");
+  } else if (scalar3W1 != 1) {
+    throw std::invalid_argument(
+        "Set 0/1/2 needs one W1 Scalar3NF unless no_w1_3nf is set");
+  }
+  if (inventory.noW1FourNf) {
+    if (model4W1 != 0)
+      throw std::invalid_argument(
+          "no_w1_4nf is set but a W1 Model4NF term is present");
+  } else if (model4W1 != 1) {
+    throw std::invalid_argument(
+        "Set 0/1/2 needs one W1 Model4NF unless no_w1_4nf is set");
+  }
+  if (contactsW1 == 0)
+    throw std::invalid_argument(
+        "Set 0/1/2 needs at least one W1 DerivativeContact term");
+}
+
+} // namespace
+
 void validateInventory(const OperatorInventory &inventory) {
+  if (inventory.forceSet) {
+    validateForceSetInventory(inventory);
+    return;
+  }
   for (size_t i = 0; i < inventory.terms.size(); ++i) {
     const InventoryTerm &term = inventory.terms[i];
     if (term.label.empty())
@@ -251,6 +471,9 @@ void validateInventory(const OperatorInventory &inventory) {
             id + "(NNTriplet) must be an H0 term with rangeFm > 0");
       ++nnTriplet;
       break;
+    case InventoryKind::SeparablePair:
+      throw std::invalid_argument(
+          id + "(SeparablePair) is only valid in the new force-set schema");
     case InventoryKind::Scalar3NF:
       if (perturbative || !(term.kappaFm2 > 0.0))
         throw std::invalid_argument(
@@ -404,20 +627,86 @@ void validateInventory(const OperatorInventory &inventory) {
   }
 }
 
+void applyW1DisableFlags(OperatorInventory &inventory) {
+  if (!inventory.forceSet)
+    return;
+  inventory.terms.erase(
+      std::remove_if(
+          inventory.terms.begin(), inventory.terms.end(),
+          [&](const InventoryTerm &term) {
+            if (!term.placement || *term.placement != InventoryPlacement::W1)
+              return false;
+            if (inventory.noW1ThreeNf && term.kind == InventoryKind::Scalar3NF)
+              return true;
+            if (inventory.noW1FourNf && term.kind == InventoryKind::Model4NF)
+              return true;
+            return false;
+          }),
+      inventory.terms.end());
+}
+
 bool isIterated(const InventoryTerm &term) {
   return term.placement && *term.placement == InventoryPlacement::H0;
 }
 
 std::string OrderingSummary::str() const {
+  if (!forceSet.empty())
+    return "force_set=" + forceSet + "; h0_model=" + h0Model +
+           "; iterated=" + iterated + "; w1=" + w1 + "; w2=" + w2 +
+           "; 3nf=" + threeNf + "; 4nf=" + fourNf + "; iteration=" + iteration;
   return "prescription=" + prescription + "; iterated=" + iterated +
          "; w1=" + w1 + "; w2=" + w2 + "; 4nf=" + fourNf +
          "; iteration=" + iteration;
 }
 
 std::string OrderingSummary::compact() const {
+  if (!forceSet.empty())
+    return "force_set=" + forceSet + ";h0_model=" + h0Model +
+           ";iterated=" + iterated + ";w1=" + w1 + ";w2=" + w2 +
+           ";3nf=" + threeNf + ";4nf=" + fourNf + ";iteration=" + iteration;
   return "prescription=" + prescription + ";iterated=" + iterated +
          ";w1=" + w1 + ";w2=" + w2 + ";4nf=" + fourNf +
          ";iteration=" + iteration;
+}
+
+std::string manyBodyPlacements(const OperatorInventory &inventory,
+                               int bodyRank) {
+  const InventoryKind kind =
+      bodyRank == 3 ? InventoryKind::Scalar3NF : InventoryKind::Model4NF;
+  bool have[3] = {false, false, false};
+  for (const InventoryTerm &term : inventory.terms) {
+    if (term.kind != kind || !term.placement)
+      continue;
+    const int rank = placementRank(*term.placement);
+    if (rank >= 0 && rank < 3)
+      have[rank] = true;
+  }
+  std::string out;
+  for (int rank = 0; rank < 3; ++rank) {
+    if (!have[rank])
+      continue;
+    if (!out.empty())
+      out += ",";
+    out += placementName(static_cast<InventoryPlacement>(rank));
+  }
+  return out.empty() ? "none" : out;
+}
+
+std::string pairForceRecord(const OperatorInventory &inventory,
+                            InventoryPlacement placement) {
+  for (const InventoryTerm &term : inventory.terms) {
+    if (!term.placement || *term.placement != placement)
+      continue;
+    if (term.kind == InventoryKind::NNCommon)
+      return "common:" + formatDouble(term.strength) +
+             ",range:" + formatDouble(term.rangeFm);
+    if (term.kind == InventoryKind::SeparablePair && term.singletStrengthMev &&
+        term.tripletStrengthMev)
+      return "singlet:" + formatDouble(*term.singletStrengthMev) +
+             ",triplet:" + formatDouble(*term.tripletStrengthMev) +
+             ",range:" + formatDouble(term.rangeFm);
+  }
+  return "none";
 }
 
 OrderingSummary orderingSummary(const OperatorInventory &inventory) {
@@ -436,18 +725,25 @@ OrderingSummary orderingSummary(const OperatorInventory &inventory) {
     return text;
   };
   OrderingSummary out;
-  out.prescription = prescriptionName(inventory.prescription);
+  if (inventory.forceSet) {
+    out.forceSet = forceSetName(*inventory.forceSet);
+    out.h0Model = h0ModelName(*inventory.h0Model);
+    out.threeNf = manyBodyPlacements(inventory, 3);
+    out.fourNf = manyBodyPlacements(inventory, 4);
+  } else {
+    out.prescription = prescriptionName(inventory.prescription);
+    out.fourNf = "none";
+    for (const InventoryTerm &term : inventory.terms)
+      if (term.kind == InventoryKind::Model4NF && term.placement)
+        out.fourNf = placementName(*term.placement);
+  }
   out.iterated = list(InventoryPlacement::H0);
   out.w1 = list(InventoryPlacement::W1);
   out.w2 = list(InventoryPlacement::W2);
-  out.fourNf = "none";
   bool haveW2 = false;
-  for (const InventoryTerm &term : inventory.terms) {
-    if (term.kind == InventoryKind::Model4NF)
-      out.fourNf = placementName(*term.placement);
+  for (const InventoryTerm &term : inventory.terms)
     if (term.placement == InventoryPlacement::W2)
       haveW2 = true;
-  }
   out.iteration = haveW2 ? "W1+W2" : "W1-only";
   return out;
 }
@@ -548,6 +844,8 @@ InventoryKind parseInventoryKind(const std::string &s,
     return InventoryKind::NNSinglet;
   if (s == "NNTriplet" || s == "nn-triplet")
     return InventoryKind::NNTriplet;
+  if (s == "SeparablePair" || s == "separable-pair" || s == "separable")
+    return InventoryKind::SeparablePair;
   if (s == "Scalar3NF" || s == "scalar-3nf")
     return InventoryKind::Scalar3NF;
   if (s == "Model4NF" || s == "model-4nf")
@@ -603,6 +901,26 @@ OrderingPrescription parsePrescription(const std::string &s,
                            "' (use su4-study, ppi-inspired or table-driven)");
 }
 
+ForceSetId parseForceSetId(const std::string &s, const std::string &where) {
+  if (s == "0" || s == "set0" || s == "Set0")
+    return ForceSetId::Set0;
+  if (s == "1" || s == "set1" || s == "Set1")
+    return ForceSetId::Set1;
+  if (s == "2" || s == "set2" || s == "Set2")
+    return ForceSetId::Set2;
+  throw std::runtime_error(where + ": unknown force_set '" + s +
+                           "' (use 0, 1 or 2)");
+}
+
+H0Model parseH0Model(const std::string &s, const std::string &where) {
+  if (s == "su4-common" || s == "Su4Common")
+    return H0Model::Su4Common;
+  if (s == "separable-singlet-triplet" || s == "SeparableSingletTriplet")
+    return H0Model::SeparableSingletTriplet;
+  throw std::runtime_error(where + ": unknown h0_model '" + s +
+                           "' (use su4-common or separable-singlet-triplet)");
+}
+
 TablePieces parsePieces(const std::string &s, const std::string &where) {
   if (s == "incremental" || s == "Incremental")
     return TablePieces::Incremental;
@@ -615,6 +933,11 @@ TablePieces parsePieces(const std::string &s, const std::string &where) {
 } // namespace
 
 OperatorInventory readOperatorInventory(const std::string &path) {
+  return readOperatorInventory(path, InventoryReadOptions{});
+}
+
+OperatorInventory readOperatorInventory(const std::string &path,
+                                        const InventoryReadOptions &options) {
   std::ifstream in(path);
   if (!in)
     throw std::runtime_error("readOperatorInventory: cannot open inventory '" +
@@ -622,6 +945,7 @@ OperatorInventory readOperatorInventory(const std::string &path) {
   const std::filesystem::path base = std::filesystem::path(path).parent_path();
   OperatorInventory inv;
   bool haveHeader = false, havePrescription = false, havePieces = false;
+  bool haveForceSet = false, haveH0Model = false, haveParameterSet = false;
   int lineNo = 0;
   std::string line;
   while (std::getline(in, line)) {
@@ -647,6 +971,8 @@ OperatorInventory readOperatorInventory(const std::string &path) {
     if (!words.empty() && words[0] == "term") {
       InventoryTerm term;
       bool haveLabel = false, haveKind = false;
+      bool haveStrength = false;
+      std::optional<double> singletStrength, tripletStrength, vc, vsigma;
       std::vector<std::string> seenKeys;
       for (size_t i = 1; i < words.size(); ++i) {
         const std::string &token = words[i];
@@ -676,10 +1002,19 @@ OperatorInventory readOperatorInventory(const std::string &path) {
           term.fitted = parseBool(val, where);
         } else if (key == "strength") {
           term.strength = parseStrictDouble(val, where);
+          haveStrength = true;
         } else if (key == "range_fm") {
           term.rangeFm = parseStrictDouble(val, where);
         } else if (key == "kappa_fm2") {
           term.kappaFm2 = parseStrictDouble(val, where);
+        } else if (key == "singlet_strength") {
+          singletStrength = parseStrictDouble(val, where);
+        } else if (key == "triplet_strength") {
+          tripletStrength = parseStrictDouble(val, where);
+        } else if (key == "vc") {
+          vc = parseStrictDouble(val, where);
+        } else if (key == "vsigma") {
+          vsigma = parseStrictDouble(val, where);
         } else if (key == "regulator") {
           term.regulator = val;
         } else if (key == "source") {
@@ -702,6 +1037,43 @@ OperatorInventory readOperatorInventory(const std::string &path) {
       if (!haveLabel || !haveKind)
         throw std::runtime_error(where +
                                  ": term needs label=... and kind=... fields");
+      const bool anyPairField =
+          singletStrength || tripletStrength || vc || vsigma;
+      if (term.kind == InventoryKind::SeparablePair) {
+        if (haveStrength)
+          throw std::runtime_error(
+              where + ": kind SeparablePair does not take strength=... "
+                      "(use singlet_strength/triplet_strength or vc/vsigma)");
+        const bool canonical = singletStrength || tripletStrength;
+        const bool central = vc || vsigma;
+        if (canonical && central)
+          throw std::runtime_error(
+              where + ": SeparablePair mixes singlet/triplet and vc/vsigma");
+        if (!canonical && !central)
+          throw std::runtime_error(where +
+                                   ": SeparablePair needs singlet_strength and "
+                                   "triplet_strength (or vc and vsigma)");
+        if (canonical) {
+          if (!singletStrength || !tripletStrength)
+            throw std::runtime_error(
+                where + ": SeparablePair needs both singlet_strength and "
+                        "triplet_strength");
+          term.singletStrengthMev = *singletStrength;
+          term.tripletStrengthMev = *tripletStrength;
+        } else {
+          if (!vc || !vsigma)
+            throw std::runtime_error(
+                where + ": SeparablePair needs both vc and vsigma");
+          const SingletTripletStrengths st =
+              singletTripletFromSpin(*vc, *vsigma);
+          term.singletStrengthMev = st.singlet;
+          term.tripletStrengthMev = st.triplet;
+        }
+      } else if (anyPairField) {
+        throw std::runtime_error(
+            where + ": singlet_strength/triplet_strength/vc/vsigma are only "
+                    "valid for kind SeparablePair");
+      }
       inv.terms.push_back(std::move(term));
     } else {
       const size_t eq = line.find('=');
@@ -712,8 +1084,29 @@ OperatorInventory readOperatorInventory(const std::string &path) {
       if (key == "prescription") {
         if (havePrescription)
           throw std::runtime_error(where + ": duplicate prescription line");
+        if (haveForceSet)
+          throw std::runtime_error(
+              where + ": prescription and force_set are mutually exclusive");
         inv.prescription = parsePrescription(val, where);
         havePrescription = true;
+      } else if (key == "force_set") {
+        if (haveForceSet)
+          throw std::runtime_error(where + ": duplicate force_set line");
+        if (havePrescription)
+          throw std::runtime_error(
+              where + ": prescription and force_set are mutually exclusive");
+        inv.forceSet = parseForceSetId(val, where);
+        haveForceSet = true;
+      } else if (key == "h0_model") {
+        if (haveH0Model)
+          throw std::runtime_error(where + ": duplicate h0_model line");
+        inv.h0Model = parseH0Model(val, where);
+        haveH0Model = true;
+      } else if (key == "parameter_set") {
+        if (haveParameterSet)
+          throw std::runtime_error(where + ": duplicate parameter_set line");
+        inv.parameterSet = val;
+        haveParameterSet = true;
       } else if (key == "pieces") {
         if (havePieces)
           throw std::runtime_error(where + ": duplicate pieces line");
@@ -728,20 +1121,84 @@ OperatorInventory readOperatorInventory(const std::string &path) {
   if (!haveHeader)
     throw std::runtime_error("readOperatorInventory: missing header '" +
                              std::string(kInventoryHeader) + "' in " + path);
-  if (!havePrescription)
-    throw std::runtime_error("readOperatorInventory: missing prescription in " +
-                             path);
-  if (havePieces && inv.prescription != OrderingPrescription::TableDriven)
+  if (!havePrescription && !haveForceSet)
     throw std::runtime_error(
-        "readOperatorInventory: pieces is only valid for table-driven "
-        "inventories");
+        "readOperatorInventory: missing prescription or force_set in " + path);
+  if (haveForceSet) {
+    if (haveH0Model != (inv.h0Model.has_value()))
+      throw std::logic_error("unreachable h0_model state");
+  } else {
+    if (haveH0Model || haveParameterSet)
+      throw std::runtime_error(
+          "readOperatorInventory: h0_model/parameter_set require force_set "
+          "in " +
+          path);
+    if (havePieces && inv.prescription != OrderingPrescription::TableDriven)
+      throw std::runtime_error(
+          "readOperatorInventory: pieces is only valid for table-driven "
+          "inventories");
+  }
   applyOrdering(inv);
+  if (inv.forceSet) {
+    if (options.forceSet && *options.forceSet != *inv.forceSet)
+      throw std::runtime_error("readOperatorInventory: --force-set " +
+                               forceSetName(*options.forceSet) +
+                               " does not match inventory " + path +
+                               " force_set=" + forceSetName(*inv.forceSet));
+    if (options.nnTableW1Path) {
+      if (*inv.forceSet != ForceSetId::Set1)
+        throw std::runtime_error(
+            "readOperatorInventory: --nn-table-w1 is only valid for Set 1");
+      InventoryTerm *target = nullptr;
+      for (InventoryTerm &term : inv.terms) {
+        if (term.kind != InventoryKind::NNTablePotential)
+          continue;
+        if (target != nullptr)
+          throw std::runtime_error(
+              "readOperatorInventory: multiple NNTablePotential terms");
+        target = &term;
+      }
+      auto table =
+          std::make_shared<NNTable>(readNNTable(*options.nnTableW1Path));
+      if (target == nullptr) {
+        InventoryTerm term;
+        term.label = "table-w1";
+        term.kind = InventoryKind::NNTablePotential;
+        term.placement = InventoryPlacement::W1;
+        term.strength = 1.0;
+        term.regulator = table->regulator.empty() ? std::string("nn-table")
+                                                  : table->regulator;
+        term.source = "nn-table";
+        term.table = table;
+        inv.terms.push_back(std::move(term));
+      } else {
+        if (!target->placement || *target->placement != InventoryPlacement::W1)
+          throw std::runtime_error(
+              "readOperatorInventory: --nn-table-w1 target is not W1");
+        target->table = table;
+        if (target->regulator.empty())
+          target->regulator = table->regulator.empty() ? std::string("nn-table")
+                                                       : table->regulator;
+        if (target->source.empty())
+          target->source = "nn-table";
+      }
+    }
+    if (options.noW1ThreeNf)
+      inv.noW1ThreeNf = true;
+    if (options.noW1FourNf)
+      inv.noW1FourNf = true;
+    applyW1DisableFlags(inv);
+  } else if (options.forceSet || options.noW1ThreeNf || options.noW1FourNf ||
+             options.nnTableW1Path) {
+    throw std::runtime_error(
+        "readOperatorInventory: force-set overrides require a force_set "
+        "inventory");
+  }
   validateInventory(inv);
-  if (inv.prescription == OrderingPrescription::TableDriven)
+  if (!inv.forceSet && inv.prescription == OrderingPrescription::TableDriven)
     (void)tablePotentialSetFromInventory(inv);
   return inv;
 }
-
 SingletTripletStrengths singletTripletFromSpin(double cSpinIndependent,
                                                double cSpinSpin) {
   SingletTripletStrengths out;
@@ -819,7 +1276,65 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
         "sectorSpecFromInventory: spec.force.terms does not match the H0 "
         "many-body terms of the inventory");
 
-  if (inventory.prescription == OrderingPrescription::SU4Study) {
+  if (inventory.forceSet) {
+    const ForceSetId fs = *inventory.forceSet;
+    const InventoryTerm *h0Pair = nullptr;
+    for (const InventoryTerm &term : inventory.terms) {
+      if (!isIterated(term))
+        continue;
+      if (term.kind == InventoryKind::SeparablePair) {
+        h0Pair = &term;
+        continue;
+      }
+      if (term.kind == InventoryKind::NNCommon)
+        continue;
+      if (term.kind == InventoryKind::Scalar3NF ||
+          term.kind == InventoryKind::Model4NF)
+        continue; // matched against spec.force.terms above
+      throw std::invalid_argument("sectorSpecFromInventory: H0 term '" +
+                                  term.label + "' (" + kindName(term.kind) +
+                                  ") is not supported in the force-set H0");
+    }
+    if (fs == ForceSetId::Set2) {
+      if (spec.force.kind != "spin-local" || spec.force.strengthMev != 0.0 ||
+          spec.force.spinMev != 0.0)
+        throw std::invalid_argument(
+            "sectorSpecFromInventory: the Set-2 H0 needs the zero-strength "
+            "spin-local basis force (strengthMev = spinMev = 0); the NN "
+            "force comes from the H0 SeparablePair term");
+      if (h0Pair == nullptr)
+        throw std::logic_error("sectorSpecFromInventory: missing H0 pair");
+      SeparablePairForce sep;
+      sep.singletMev = *h0Pair->singletStrengthMev;
+      sep.singletRangeFm = h0Pair->rangeFm;
+      sep.tripletMev = *h0Pair->tripletStrengthMev;
+      sep.tripletRangeFm = h0Pair->rangeFm;
+      validateSeparablePairForce(sep);
+      spec.separableH0 = sep;
+    } else {
+      if (spec.separableH0)
+        throw std::invalid_argument(
+            "sectorSpecFromInventory: the Set-0/1 H0 does not use the "
+            "separable singlet/triplet H0 (separableH0)");
+      const InventoryTerm *nn = nullptr;
+      for (const InventoryTerm &term : inventory.terms)
+        if (isIterated(term) && term.kind == InventoryKind::NNCommon)
+          nn = &term;
+      if (nn == nullptr)
+        throw std::logic_error(
+            "sectorSpecFromInventory: missing NNCommon term");
+      if (spec.force.spinMev != 0.0)
+        throw std::invalid_argument(
+            "sectorSpecFromInventory: the Set-0/1 H0 needs spinMev = 0 "
+            "(common NN strength)");
+      if (!near(spec.force.strengthMev, nn->strength) ||
+          !near(spec.force.rangeFm, nn->rangeFm))
+        throw std::invalid_argument(
+            "sectorSpecFromInventory: H0 force strength/range does not match "
+            "inventory term '" +
+            nn->label + "'");
+    }
+  } else if (inventory.prescription == OrderingPrescription::SU4Study) {
     if (spec.separableH0)
       throw std::invalid_argument(
           "sectorSpecFromInventory: the SU(4) study inventory does not use "
@@ -929,6 +1444,10 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
       group.name = term.label;
       group.operatorId = operatorId(term);
       group.manyBodyTerms.push_back({4, term.kappaFm2, term.strength});
+    } else if (term.kind == InventoryKind::SeparablePair) {
+      throw std::invalid_argument(
+          "sectorSpecFromInventory: W1 SeparablePair source is not yet "
+          "realized in this split");
     } else if (term.kind == InventoryKind::FittedShift &&
                (baseKind == InventoryKind::Scalar3NF ||
                 baseKind == InventoryKind::Model4NF)) {

@@ -197,6 +197,18 @@ SeparablePairForce parseSeparablePair(const std::string &token,
   return sep;
 }
 
+// Force-set selector accepted by --force-set and the job key force_set.
+ForceSetId parseForceSetChoice(const std::string &choice,
+                               const std::string &what) {
+  if (choice == "0" || choice == "set0")
+    return ForceSetId::Set0;
+  if (choice == "1" || choice == "set1")
+    return ForceSetId::Set1;
+  if (choice == "2" || choice == "set2")
+    return ForceSetId::Set2;
+  throw std::runtime_error(what + " expects 0, 1 or 2");
+}
+
 // Eigensolver names accepted by --eigen and the job key eigensolver.
 EigenSolver parseSolver(const std::string &choice, const std::string &what) {
   if (choice == "dense")
@@ -237,6 +249,9 @@ struct Options {
   EigenOptions eigen;
   PerturbationOptions ptOptions;
   bool iterateTensor = false; // P6d-3 Stage B iterated-tensor driver
+  std::optional<ForceSetId> forceSet;
+  bool noW1ThreeNf = false, noW1FourNf = false;
+  std::optional<std::string> nnTableW1Path;
   std::vector<ForceTerm> cliTerms;
   std::optional<SeparablePairForce> separablePair;
   double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
@@ -265,6 +280,14 @@ void parseFlags(const std::string &command,
       opt.recordPath = value();
     } else if (a == "--inventory") {
       opt.inventoryPath = value();
+    } else if (a == "--force-set") {
+      opt.forceSet = parseForceSetChoice(value(), a);
+    } else if (a == "--no-w1-3nf") {
+      opt.noW1ThreeNf = true;
+    } else if (a == "--no-w1-4nf") {
+      opt.noW1FourNf = true;
+    } else if (a == "--nn-table-w1") {
+      opt.nnTableW1Path = value();
     } else if (a == "--pt-solver") {
       opt.ptOptions.solver = parsePerturbationSolver(value(), a);
     } else if (a == "--pt-cg-tol") {
@@ -378,6 +401,10 @@ std::string parseJob(const JobFile &job, Options &opt) {
                                      "nn_table",
                                      "sector",
                                      "inventory",
+                                     "force_set",
+                                     "no_w1_3nf",
+                                     "no_w1_4nf",
+                                     "nn_table_w1",
                                      "pt_solver",
                                      "pt_cg_tol",
                                      "pt_cg_max_iterations",
@@ -468,6 +495,12 @@ std::string parseJob(const JobFile &job, Options &opt) {
     opt.nnTablePath = job.get("nn_table", "");
   if (job.has("inventory"))
     opt.inventoryPath = job.get("inventory", "");
+  if (job.has("force_set"))
+    opt.forceSet = parseForceSetChoice(job.get("force_set", ""), "force_set");
+  opt.noW1ThreeNf = job.flag("no_w1_3nf", opt.noW1ThreeNf);
+  opt.noW1FourNf = job.flag("no_w1_4nf", opt.noW1FourNf);
+  if (job.has("nn_table_w1"))
+    opt.nnTableW1Path = job.get("nn_table_w1", "");
   if (job.has("record"))
     opt.recordPath = job.get("record", "");
   if (job.has("pt_solver"))
@@ -1876,8 +1909,14 @@ void writePerturbativeReport(
   os << "system=" << command << " sector=" << sectorText << "\n";
   os << "basis_sha256=" << sha256File(basisPath)
      << " basis_hash=" << (basisHash.empty() ? "-" : basisHash) << "\n";
-  os << "prescription=" << ordering.prescription
-     << " ordering=" << ordering.compact() << "\n";
+  if (!ordering.forceSet.empty()) {
+    os << "force_set=" << ordering.forceSet << " h0_model=" << ordering.h0Model
+       << " parameter_set=" << inventory.parameterSet
+       << " ordering=" << ordering.compact() << "\n";
+  } else {
+    os << "prescription=" << ordering.prescription
+       << " ordering=" << ordering.compact() << "\n";
+  }
   os << "inventory_sha256=" << sha256File(inventoryPath)
      << " inventory_tables=" << inventoryTableManifest(inventory)
      << " inventory_tables_sha256=" << inventoryTableHash(inventory) << "\n";
@@ -1913,6 +1952,8 @@ void writePerturbativeReport(
     }
     os << "consumed_blocks=" << consumed << " ignored_blocks=" << ignored
        << "\n";
+  } else if (!ordering.forceSet.empty()) {
+    os << "tables=none (force_set " << ordering.forceSet << ")\n";
   } else {
     os << "tables=none (prescription " << ordering.prescription << ")\n";
   }
@@ -2256,6 +2297,9 @@ int main(int argc, char **argv) {
     std::vector<PerturbativeLevel> ptLevels;
     std::shared_ptr<const TablePotentialSet> tableSet;
     std::string tableConsumed = "none", tableIgnored = "none";
+    bool forceSetMode = false;
+    std::string forceSetParameterSet;
+    std::string pairH0Record = "none", pairW1Record = "none";
     if (perturbative) {
       const bool clusterPt = fx.particles == 5 || fx.particles == 6;
       if (!clusterPt && fx.particles != 3 && fx.particles != 4)
@@ -2329,10 +2373,22 @@ int main(int argc, char **argv) {
         throw std::invalid_argument(
             "perturbative runs use the perturbation driver, not the Lanczos "
             "eigensolver");
+      InventoryReadOptions invOptions;
+      invOptions.forceSet = opt.forceSet;
+      invOptions.noW1ThreeNf = opt.noW1ThreeNf;
+      invOptions.noW1FourNf = opt.noW1FourNf;
+      invOptions.nnTableW1Path = opt.nnTableW1Path;
       const OperatorInventory inventory =
-          readOperatorInventory(*opt.inventoryPath);
+          readOperatorInventory(*opt.inventoryPath, invOptions);
+      forceSetMode = inventory.forceSet.has_value();
+      if (forceSetMode) {
+        forceSetParameterSet = inventory.parameterSet;
+        pairH0Record = pairForceRecord(inventory, InventoryPlacement::H0);
+        pairW1Record = pairForceRecord(inventory, InventoryPlacement::W1);
+      }
       if (perturbativeStageB &&
-          inventory.prescription != OrderingPrescription::TableDriven)
+          (!forceSetMode &&
+           inventory.prescription != OrderingPrescription::TableDriven))
         throw std::runtime_error("Stage B (--iterate-tensor) requires a "
                                  "table-driven inventory");
       ordering = orderingSummary(inventory);
@@ -2405,8 +2461,37 @@ int main(int argc, char **argv) {
         tableConsumed = joinList(consumed);
         tableIgnored = joinList(ignored);
       }
-      if (inventory.prescription == OrderingPrescription::PPIInspired ||
-          inventory.prescription == OrderingPrescription::TableDriven) {
+      if (inventory.forceSet) {
+        // New force-set inventories are authoritative for the H0 force and
+        // many-body terms. Set 0/1 use the common SU(4) NN strength/range
+        // in the spin-local convention (spinMev = 0); Set 2 uses the
+        // zero-strength basis-scale force with separableH0.
+        Interaction basisForce;
+        if (*inventory.forceSet == ForceSetId::Set2) {
+          basisForce = makeInteraction("spin-local", fx.kernelForce.rangeFm,
+                                       0.0, 0.0, true, true, true);
+        } else {
+          const InventoryTerm *nn = nullptr;
+          for (const InventoryTerm &term : inventory.terms)
+            if (term.kind == InventoryKind::NNCommon && isIterated(term))
+              nn = &term;
+          if (nn == nullptr)
+            throw std::logic_error("force-set inventory has no H0 NNCommon");
+          basisForce = makeInteraction("spin-local", nn->rangeFm, nn->strength,
+                                       0.0, true, true, true);
+        }
+        basisForce.terms.clear();
+        for (const InventoryTerm &term : inventory.terms) {
+          if (!isIterated(term))
+            continue;
+          if (term.kind == InventoryKind::Scalar3NF)
+            basisForce.terms.push_back({3, term.kappaFm2, term.strength});
+          else if (term.kind == InventoryKind::Model4NF)
+            basisForce.terms.push_back({4, term.kappaFm2, term.strength});
+        }
+        solveForce = basisForce;
+      } else if (inventory.prescription == OrderingPrescription::PPIInspired ||
+                 inventory.prescription == OrderingPrescription::TableDriven) {
         // The PPI-inspired and table-driven H0 NN forces come from the
         // inventory (separable terms / designated tables); the fixture
         // supplies only the basis scale R (X/R widths) and any explicit
@@ -2417,7 +2502,9 @@ int main(int argc, char **argv) {
         solveForce = basisForce;
       }
       displayForce = fx.force;
-      displayForce.kind = "perturbative:" + ordering->prescription;
+      displayForce.kind = forceSetMode
+                              ? "perturbative:set" + ordering->forceSet
+                              : "perturbative:" + ordering->prescription;
       const auto ptStart = clock::now();
       const std::string ptSectorText =
           clusterPt
@@ -2524,6 +2611,14 @@ int main(int argc, char **argv) {
         row.prescription = ordering->prescription;
         row.fourNf = ordering->fourNf;
         row.iteration = ordering->iteration;
+        if (forceSetMode) {
+          row.forceSet = ordering->forceSet;
+          row.h0Model = ordering->h0Model;
+          row.parameterSet = inventory.parameterSet;
+          row.threeNf = ordering->threeNf;
+          row.pairH0 = pairForceRecord(inventory, InventoryPlacement::H0);
+          row.pairW1 = pairForceRecord(inventory, InventoryPlacement::W1);
+        }
         row.eH0Mev = lv.e0;
         row.eW1Mev = lv.e0 + lv.e1;
         row.eW2Mev = lv.cumulative;
@@ -2667,12 +2762,25 @@ int main(int argc, char **argv) {
       record << " mode=perturbative inventory_sha256="
              << sha256File(*opt.inventoryPath)
              << " inventory_tables=" << *inventoryManifest
-             << " inventory_tables_sha256=" << *inventoryTablesHash
-             << " prescription=" << ordering->prescription
-             << " iterated=" << ordering->iterated << " w1=" << ordering->w1
-             << " w2=" << ordering->w2 << " 4nf=" << ordering->fourNf
-             << " iteration=" << ordering->iteration
-             << " ordering=" << ordering->compact() << " pt_solver="
+             << " inventory_tables_sha256=" << *inventoryTablesHash;
+      if (forceSetMode) {
+        record << " force_set=" << ordering->forceSet
+               << " h0_model=" << ordering->h0Model
+               << " parameter_set=" << forceSetParameterSet
+               << " iterated=" << ordering->iterated << " w1=" << ordering->w1
+               << " w2=" << ordering->w2 << " three_nf=" << ordering->threeNf
+               << " four_nf=" << ordering->fourNf << " pair_h0=" << pairH0Record
+               << " pair_w1=" << pairW1Record
+               << " iteration=" << ordering->iteration
+               << " ordering=" << ordering->compact();
+      } else {
+        record << " prescription=" << ordering->prescription
+               << " iterated=" << ordering->iterated << " w1=" << ordering->w1
+               << " w2=" << ordering->w2 << " 4nf=" << ordering->fourNf
+               << " iteration=" << ordering->iteration
+               << " ordering=" << ordering->compact();
+      }
+      record << " pt_solver="
              << (opt.ptOptions.solver == PerturbationSolver::ConjugateGradient
                      ? "cg"
                      : "dense")
