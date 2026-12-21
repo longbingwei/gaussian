@@ -1,3 +1,14 @@
+# 2026-12-21: R111 Address remaining plan audit issues
+
+- Updated `docs/force-set-refactor-plan.md` for the blocking and medium
+  audit items: added the first-cut A=2 W1 capability (S-wave 1S0/3S1
+  allowed; SD/3P0 contacts and non-S-wave table blocks rejected), fixed
+  the Set-1 pair/table label collision (`pair-w1`/`table-w1` up to
+  `inventory_tables` labels), added representative required
+  `DerivativeContact` lines to the inventory skeleton, corrected the
+  staging A=2 wording, and extended the A=5,6 component policy to W1
+  table/contact sources.
+
 # 2026-12-21: R110 Apply realization and test-label corrections to plan
 
 - Updated `docs/force-set-refactor-plan.md` after the second plan audit:

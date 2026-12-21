@@ -177,6 +177,21 @@ New-schema prescription summary:
   separable-pair terms require it.
 - A=2 has no 3NF/4NF; A=2 W1 4NF is not present.
 
+First-cut A=2 W1 capability:
+
+- **Allowed:** `1S0`/`3S1` `SeparablePair` W1 terms, `1S0`/`3S1`
+  `DerivativeContact` W1 terms, and S-wave `1S0`/`3S1`
+  `NNTablePotential` W1 blocks for Set 1.
+- **Rejected with an explicit capability error:** `SD`/`3P0` contacts
+  and any `SD`/`DS`/`D3D1` or higher partial-wave W1 table block at A=2.
+- A=2 W1 table/contact sources use the same channel-resolved A=2 basis:
+  S-wave table blocks via `momentumExplicitPairOperator`, S-wave
+  contacts via `eftContactTable` S-wave blocks. A=2 L=1/L=2 channels are
+  out of scope for the first implementation.
+- The A=2 reference remains channel-resolved for the two S-wave
+  channels; no degenerate-subspace diagonalization is required for the
+  first-cut operators.
+
 ### E. W1-only table source and record behavior
 
 - Keep `TablePotentialSet` and `tablePotentialSetFromInventory` for the
@@ -192,8 +207,9 @@ New-schema prescription summary:
   `h0_table_sha256=` (empty), `pieces=incremental`, plus
   `consumed_blocks`/`ignored_blocks` from the W1 table coverage.
 - `inventory_tables`/`inventory_tables_sha256` use the W1 table label
-  (`nn-w1:<sha>`) and no H0 entry. Legacy table-driven records remain
-  unchanged.
+  (`table-w1:<sha>`) and no H0 entry. The pair term label is
+  `pair-w1`, so the Set-1 W1 labels are `pair-w1` and `table-w1`.
+  Legacy table-driven records remain unchanged.
 
 ### F. Multi-placement record and CSV schema
 
@@ -230,6 +246,11 @@ New force-set mode:
   reject cross-component terms in the selected-component path. Future
   tensor/rank-2 operators that mix components are rejected with an
   explicit capability message.
+- The same component-diagonal check applies to W1 table and W1 contact
+  sources: any nonzero off-diagonal cluster-component block in a
+  selected-component run is rejected with an explicit capability error.
+  A=5/6 selected-component support covers only component-diagonal
+  table/contact blocks; all-component table/contact support is later.
 - All-component A=6 support is later work: either loop over the six
   components or add a full component-space driver. Set 0/1/2 first
   support selected components for A=5,6 and all components for the
@@ -312,7 +333,8 @@ label assignment. No new Set-N cases are added to the catch-all tests.
 - The table term is not a `FittedShift` and has no base term.
 - CLI/provenance: `--force-set 1`, `--nn-table-w1 PATH` (job key
   `nn_table_w1`), `force_set=1`, `parameter_set=<ID>`,
-  `nn_tables=w1:<sha>`, `w1=...,nn-w1`, empty `h0_table_sha256`.
+  `nn_tables=w1:<sha>`, `w1=...,pair-w1,table-w1`, empty
+  `h0_table_sha256`.
 
 ### Set 2: separable central + spin-spin H0
 
@@ -407,18 +429,25 @@ force_set = 0
 parameter_set = set0-v1
 h0_model = su4-common
 term label=nn-h0 kind=NNCommon placement=H0 strength=... range_fm=...
-term label=nn-w1 kind=SeparablePair placement=W1 \
+term label=pair-w1 kind=SeparablePair placement=W1 \
      singlet_strength=... triplet_strength=... range_fm=... \
      regulator=... source=...
+term label=c2s-w1 kind=DerivativeContact channel=1S0 placement=W1 \
+     strength=... regulator=... source=... table=...
+term label=c2sd-w1 kind=DerivativeContact channel=SD placement=W1 \
+     strength=... regulator=... source=... table=...
 term label=3nf-w1 kind=Scalar3NF placement=W1 \
      kappa_fm2=... strength=... regulator=... source=...
 term label=4nf-w1 kind=Model4NF placement=W1 \
      kappa_fm2=... strength=... regulator=... source=...
 ```
 
-Set 1 adds `term label=nn-w1 kind=NNTablePotential placement=W1
-strength=1 table=nn_w1.txt ...` and no H0 table. Set 2 replaces the H0
-`NNCommon` term with `kind=SeparablePair placement=H0`.
+The contact lines above are representative; the file must list the
+complete applicable contact channel set. Set 1 adds
+`term label=table-w1 kind=NNTablePotential placement=W1 strength=1
+table=nn_w1.txt ...` and no H0 table. Set 2 replaces the H0 `NNCommon`
+term with `kind=SeparablePair placement=H0` (label `pair-h0` or similar
+non-colliding label).
 
 - Pair terms use canonical `singlet_strength`/`triplet_strength` and a
   common `range_fm`; a `vc`/`vsigma` input pair is accepted only through
@@ -481,8 +510,9 @@ with labels `set0`/`set1`/`set2` plus `examples`.
 3. **W1 separable-pair source:** factor the explicit separable-pair
    helper, add `SectorOperatorGroup::separablePair`, wire A=3,4 W1
    sources and add Set-0 A3A4 golden rows.
-4. **A=2 channel path:** add the two-channel reference/source path and
-   Set-0/Set-2 A=2 tests (including degenerate SU4 H0 handling).
+4. **A=2 channel path:** add the two-channel channel-resolved reference
+   and S-wave-only W1 source path; add Set-0/Set-2 A=2 tests and reject
+   A=2 SD/3P0 contacts and non-S-wave table blocks.
 5. **Set 1:** add W1-only table descriptor/record fields and golden
    A=3,4/A=5,6 selected-component rows.
 6. **Set 2:** wire `SeparableSingletTriplet` H0 for A=3,4, A=5,6
@@ -503,5 +533,6 @@ with labels `set0`/`set1`/`set2` plus `examples`.
 - The exact per-A applicable W1 `DerivativeContact` channel set must be
   frozen with the implementation capability matrix; required contact
   terms are already mandatory, but their channel list is per-system.
+  A=2 is fixed to the S-wave 1S0/3S1 set for the first cut.
 - Label assignments in this document are the initial map; CMake changes
   must keep labels synchronized with the test binaries.
