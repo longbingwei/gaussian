@@ -1,3 +1,17 @@
+# 2026-12-21: R109 Expand force-set refactor plan with resolved interfaces
+
+- Expanded `docs/force-set-refactor-plan.md` per the plan audit:
+  resolved the new-schema/legacy-prescription split, `SeparablePair`
+  term fields and placement validation, new-schema `FittedShift` rejection,
+  W1 separable-pair `SectorOperatorGroup` representation, A=2 two-channel
+  reference/source design, W1-only incremental table path, exact
+  many-body/pair record and 47-column CSV additions, A=5,6 component
+  policy, initial existing-test label assignments and concrete staging.
+- Added the Set-1 W1 table record fields (`nn_tables=w1:<sha>`,
+  `w1_table_sha256`, empty `h0_table_sha256`, `pieces=incremental`) and
+  clarified the Set-1 heading as Set-0 structure plus independent W1
+  table and explicit parameters.
+
 # 2026-12-21: R108 Move force-set plan to docs root and add amendment checklist
 
 - Moved `docs/archive/force-set-refactor-plan.md` to
