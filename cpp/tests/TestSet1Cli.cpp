@@ -70,6 +70,13 @@ std::string readFirstLine(const fs::path &path) {
   return line;
 }
 
+std::string readText(const fs::path &path) {
+  std::ifstream in(path);
+  std::ostringstream text;
+  text << in.rdbuf();
+  return text.str();
+}
+
 void writeDeuteronFixture(const fs::path &path) {
   writeFile(path, "# fewbody-cg basis fixture v4\n"
                   "system deuteron\n"
@@ -155,10 +162,12 @@ int main() {
   {
     const fs::path csv = dir / "out.csv";
     const fs::path rec = dir / "out.record";
+    const fs::path rep = dir / "out.report";
     const std::string cmd =
         bin + " deuteron --basis \"" + fixture.string() + "\" --inventory \"" +
         inv.string() + "\" --force-set 1 --no-w1-3nf --no-w1-4nf --csv \"" +
-        csv.string() + "\" --record \"" + rec.string() + "\"" + quiet;
+        csv.string() + "\" --record \"" + rec.string() + "\" --pt-report \"" +
+        rep.string() + "\"" + quiet;
     CHECK(std::system(cmd.c_str()) == 0);
     const auto rows = readCsv(csv);
     CHECK(rows.size() == 3);
@@ -184,8 +193,8 @@ int main() {
     CHECK(r.find(" force_set=1 ") != std::string::npos);
     CHECK(r.find(" parameter_set=set1-cli ") != std::string::npos);
     CHECK(r.find(" w1=c1s0-w1,c3s1-w1,pair-w1,table-w1 ") != std::string::npos);
-    CHECK(r.find("table-w1:") != std::string::npos);
-    CHECK(r.find(" inventory_tables=c1s0-w1:") != std::string::npos);
+    CHECK(r.find(" inventory_tables=table-w1:") != std::string::npos);
+    CHECK(r.find(" inventory_tables=c1s0-w1:") == std::string::npos);
     CHECK(r.find(" nn_tables=w1:") != std::string::npos);
     CHECK(r.find(" w1_table_sha256=" + w1Sha) != std::string::npos);
     CHECK(r.find(" h0_table_sha256=") != std::string::npos);
@@ -195,6 +204,14 @@ int main() {
     CHECK(r.find(" ignored_blocks=none ") != std::string::npos);
     CHECK(r.find(" prescription=") == std::string::npos);
     CHECK(r.find(" status=ok") != std::string::npos);
+    const std::string report = readText(rep);
+    CHECK(report.find("pieces=incremental") != std::string::npos);
+    CHECK(report.find("table W1 label=table-w1") != std::string::npos);
+    CHECK(report.find("block 1S0 consumed max_abs=") != std::string::npos);
+    CHECK(report.find("consumed_blocks=1S0,3S1 ignored_blocks=none") !=
+          std::string::npos);
+    CHECK(report.find("inventory_tables=table-w1:") != std::string::npos);
+    CHECK(report.find("tables=none (force_set 1)") == std::string::npos);
   }
   // --nn-table-w1 supplies a missing W1 table term.
   {

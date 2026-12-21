@@ -50,8 +50,10 @@ TableCoverage tableCoverage(const NNTable &table, int orbitalL = 0);
 
 // O44 Set-1 standalone W1 table source: one incremental W1 momentum table
 // with no H0 table (the legacy TablePotentialSet remains the H0/W1/W2
-// table-driven path). Coverage is the full-table block report; the
-// per-system capability matrix is validated when translating the inventory.
+// table-driven path). Coverage defaults to the full-table block report;
+// the per-system capability matrix is validated when translating the
+// inventory and the CLI narrows coverage to the selected system/channel
+// mode for records/reports.
 struct TableW1Source {
   std::string label;
   std::shared_ptr<const NNTable> table;

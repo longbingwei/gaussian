@@ -6,10 +6,23 @@
 
 namespace gausscode {
 
+// Particle permutation labels in lexicographic order and the pair count
+// for algorithms that only need antisymmetrizer metadata, including the
+// A=2 channel paths that use SpinIsospinSpace for their spin/isospin
+// projectors and never the coupled internal algebra.
+struct PermutationLabels {
+  int particles{0};
+  int pairs{0};
+  std::vector<std::vector<int>> labels;
+};
+
+PermutationLabels particlePermutationLabels(int particles);
+
 // Coupled spin/isospin algebra of internal.py for the local L=0 triton
-// and alpha (CG_FewBody [eq:internal-basis], [eq:antisymmetrizer]): the
-// basis columns are the pair-12 singlet and triplet coupled to S=1/2
-// (A=3) or S=0 (A=4); the same table serves as the isospin basis.
+// and alpha (A=3,4; CG_FewBody [eq:internal-basis],
+// [eq:antisymmetrizer]): the basis columns are the pair-12 singlet and
+// triplet coupled to S=1/2 (A=3) or S=0 (A=4); the same table serves as
+// the isospin basis.
 struct InternalAlgebra {
   int particles{0};
   int pairs{0};
@@ -32,7 +45,7 @@ struct InternalAlgebra {
   std::vector<double> signs;
 };
 
-InternalAlgebra internalAlgebra(int particles);
+InternalAlgebra internalAlgebra(int particles); // A=3,4
 
 } // namespace gausscode
 

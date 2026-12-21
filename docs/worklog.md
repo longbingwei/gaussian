@@ -1,3 +1,24 @@
+# 2026-12-22: R123 Audit fix: Set-1 provenance, Stage-B guard, report, A=2 algebra
+
+- Force-set table manifests now contain only designated
+  `NNTablePotential` terms (`inventory_tables=table-w1:<sha>` for Set 1;
+  `none` for Set 0/2), excluding contact source tables while legacy
+  records keep every attached table.
+- Rejected force-set `--iterate-tensor` up front with a clear Stage-B
+  error; stored mode-specific W1 table coverage on the CLI `TableW1Source`
+  and extended `--pt-report` to print `table W1` provenance and per-block
+  coverage when no legacy `TablePotentialSet` is present.
+- Removed the placeholder `internalAlgebra(2)` data: `internalAlgebra` is
+  now A=3,4 only and the A=2 explicit/channel paths use the new
+  `particlePermutationLabels` helper for permutation labels and pair
+  count. Updated `TestSpinLocal`, Set-0/1 inventory/CLI tests, and docs.
+- Gates: targeted Set-0/1/SpinLocal/ExplicitSector/OperatorInventory
+  tests passed; full native CTest `-LE heavy` 53/53 and `-L heavy` 4/4
+  passed; legacy Python `unittest` 23/23 and
+  `legacy/scripts/check_examples.py` passed (using `.venv/bin/python`;
+  the system Python lacks `threadpoolctl`); `git diff --check` and
+  clang-format dry-run clean.
+
 # 2026-12-22: R124 Audit fix: stale CSV column and generated-PDF docs
 
 - Updated living documentation for the 47-column perturbative CSV (README,

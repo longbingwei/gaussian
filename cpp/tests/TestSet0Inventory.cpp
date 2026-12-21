@@ -169,6 +169,8 @@ int main() {
     CHECK(read.h0Model && *read.h0Model == H0Model::Su4Common);
     CHECK(read.parameterSet == "set0-v1");
     CHECK(orderingRecord(read) == modelRecord);
+    CHECK(inventoryTableManifest(read) == "none");
+    CHECK(inventoryTableHash(read).size() == 64);
     // vc/vsigma conversion into canonical singlet/triplet fields.
     std::string vcText = set0Text("", tablePath.string());
     const std::string pairLine =

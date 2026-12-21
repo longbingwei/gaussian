@@ -272,7 +272,8 @@ exp(-r_ij^2/R^2)`:
   (`S'=3/2` triton, `S'=2` alpha; 5/6 reference blocks including L=0).
   New force-set inventories (`force_set=0|1|2`) run the Stage-A
   explicit/cluster/channel driver with stage selection implicit (no
-  Stage-B coupled reference); Set 1 uses the standalone W1 table only.
+  Stage-B coupled reference); `--iterate-tensor` is rejected for
+  force-set inventories. Set 1 uses the standalone W1 table only.
 - Options: `--pt-solver dense|cg`, `--pt-cg-tol T`,
   `--pt-cg-max-iterations N`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
@@ -368,10 +369,13 @@ for every set/system: `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
   deuteron paths are unchanged.
 - **Set-1 standalone W1 table:** `table-w1` is incremental with no H0
   table; `--nn-table-w1 PATH` (job `nn_table_w1`) supplies or overrides
-  it. Set-1 records write `nn_tables=w1:<sha>`, `w1_table_sha256=<sha>`,
-  empty `h0_table_sha256=`, `pieces=incremental`, and W1
-  `consumed_blocks`/`ignored_blocks`; CSV fills `pieces`, empty
-  `h0_table_sha256`, `w1_table_sha256`, and block columns. W1 table
+  it. Set-1 records write `inventory_tables=table-w1:<sha>` (no H0 or
+  contact source-table entries), `nn_tables=w1:<sha>`,
+  `w1_table_sha256=<sha>`, empty `h0_table_sha256=`,
+  `pieces=incremental`, and W1 `consumed_blocks`/`ignored_blocks`; CSV
+  fills `pieces`, empty `h0_table_sha256`, `w1_table_sha256`, and block
+  columns. `--pt-report` prints the `table W1` provenance, per-block
+  mode-specific coverage, and the same consumed/ignored lists. W1 table
   block capabilities: A=2 only S-wave 1S0/3S1; A=3,4 named
   1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar; A=5 P full
   linear-kernel set; A=5/6 S/L0 only 1S0/3S1; A=5/6 SD response S-wave

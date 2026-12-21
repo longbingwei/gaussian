@@ -1895,6 +1895,7 @@ void writePerturbativeReport(
     const std::string &inventoryPath, const OperatorInventory &inventory,
     const OrderingSummary &ordering,
     const std::shared_ptr<const TablePotentialSet> &tables,
+    const std::shared_ptr<const TableW1Source> &w1Table,
     const std::string &consumed, const std::string &ignored,
     const std::vector<PerturbativeRow> &rows,
     const std::vector<PerturbativeLevel> &levels) {
@@ -1915,6 +1916,26 @@ void writePerturbativeReport(
      << " inventory_tables_sha256=" << inventoryTableHash(inventory) << "\n";
   os << "code_version=" << codeVersion() << " code_commit=" << codeCommit()
      << "\n";
+  auto writeTable = [&](const char *slot, const std::string &label,
+                        const NNTable &t, const TableCoverage &cov) {
+    os << "table " << slot << " label=" << (label.empty() ? "-" : label)
+       << " preset=" << (t.preset.empty() ? "-" : t.preset)
+       << " sha256=" << (t.sha256.empty() ? "-" : t.sha256)
+       << " parameters_sha256="
+       << (t.parametersSha256.empty() ? "-" : t.parametersSha256)
+       << " regulator=" << (t.regulator.empty() ? "-" : t.regulator)
+       << " gaussian_power=" << t.gaussianPower << " nz=" << t.nz
+       << " lambda_reg=" << formatDouble(t.lambdaRegMev)
+       << " channels=" << (t.channels.empty() ? "-" : t.channels) << "\n";
+    os << "  producer=" << (t.producer.empty() ? "-" : t.producer)
+       << " job=" << (t.job.empty() ? "-" : t.job)
+       << " code_version=" << (t.codeVersion.empty() ? "-" : t.codeVersion)
+       << " code_commit=" << (t.codeCommit.empty() ? "-" : t.codeCommit)
+       << "\n";
+    for (const TableBlockInfo &b : cov.blocks)
+      os << "  block " << b.name << " " << (b.consumed ? "consumed" : "ignored")
+         << " max_abs=" << formatDouble(b.maxAbs) << "\n";
+  };
   if (tables) {
     os << "pieces=" << tablePiecesName(tables->pieces) << "\n";
     const char *names[3] = {"H0", "W1", "W2"};
@@ -1922,27 +1943,13 @@ void writePerturbativeReport(
       if (!tables->table[k])
         continue;
       const NNTable &t = *tables->table[k];
-      os << "table " << names[k]
-         << " label=" << (tables->label[k].empty() ? "-" : tables->label[k])
-         << " preset=" << (t.preset.empty() ? "-" : t.preset)
-         << " sha256=" << (t.sha256.empty() ? "-" : t.sha256)
-         << " parameters_sha256="
-         << (t.parametersSha256.empty() ? "-" : t.parametersSha256)
-         << " regulator=" << (t.regulator.empty() ? "-" : t.regulator)
-         << " gaussian_power=" << t.gaussianPower << " nz=" << t.nz
-         << " lambda_reg=" << formatDouble(t.lambdaRegMev)
-         << " channels=" << (t.channels.empty() ? "-" : t.channels) << "\n";
-      os << "  producer=" << (t.producer.empty() ? "-" : t.producer)
-         << " job=" << (t.job.empty() ? "-" : t.job)
-         << " code_version=" << (t.codeVersion.empty() ? "-" : t.codeVersion)
-         << " code_commit=" << (t.codeCommit.empty() ? "-" : t.codeCommit)
-         << "\n";
-      const TableCoverage cov = tableCoverage(t);
-      for (const TableBlockInfo &b : cov.blocks)
-        os << "  block " << b.name << " "
-           << (b.consumed ? "consumed" : "ignored")
-           << " max_abs=" << formatDouble(b.maxAbs) << "\n";
+      writeTable(names[k], tables->label[k], t, tableCoverage(t));
     }
+    os << "consumed_blocks=" << consumed << " ignored_blocks=" << ignored
+       << "\n";
+  } else if (w1Table && w1Table->table) {
+    os << "pieces=" << tablePiecesName(w1Table->pieces) << "\n";
+    writeTable("W1", w1Table->label, *w1Table->table, w1Table->coverage);
     os << "consumed_blocks=" << consumed << " ignored_blocks=" << ignored
        << "\n";
   } else if (!ordering.forceSet.empty()) {
@@ -2406,22 +2413,26 @@ int main(int argc, char **argv) {
         pairH0Record = pairForceRecord(inventory, InventoryPlacement::H0);
         pairW1Record = pairForceRecord(inventory, InventoryPlacement::W1);
         if (*inventory.forceSet == ForceSetId::Set1) {
-          w1TableSource = std::make_shared<TableW1Source>(
+          auto w1Source = std::make_shared<TableW1Source>(
               tableW1SourceFromInventory(inventory));
           const bool l0Only =
               fx.particles == 2 || ((fx.particles == 5 || fx.particles == 6) &&
                                     clusterChannel.empty() &&
                                     !(fx.particles == 5 && ptOrbitalL == 1));
-          const TableCoverage cov =
-              l0Only ? tableCoverage(*w1TableSource->table, 1)
-                     : tableCoverage(*w1TableSource->table, 0);
+          const TableCoverage cov = l0Only ? tableCoverage(*w1Source->table, 1)
+                                           : tableCoverage(*w1Source->table, 0);
+          w1Source->coverage = cov;
           tableConsumed = cov.consumedText();
           tableIgnored = cov.ignoredText();
+          w1TableSource = w1Source;
         }
       }
+      if (perturbativeStageB && forceSetMode)
+        throw std::invalid_argument(
+            "--iterate-tensor (Stage B) is not supported with force-set "
+            "inventories (legacy table-driven only)");
       if (perturbativeStageB &&
-          (!forceSetMode &&
-           inventory.prescription != OrderingPrescription::TableDriven))
+          inventory.prescription != OrderingPrescription::TableDriven)
         throw std::runtime_error("Stage B (--iterate-tensor) requires a "
                                  "table-driven inventory");
       ordering = orderingSummary(inventory);
@@ -2693,8 +2704,8 @@ int main(int argc, char **argv) {
           throw std::runtime_error("cannot write " + *opt.ptReportPath);
         writePerturbativeReport(rep, command, ptSectorText, *opt.basisPath,
                                 fx.basisHash, *opt.inventoryPath, inventory,
-                                *ordering, tableSet, tableConsumed,
-                                tableIgnored, ptRows, ptLevels);
+                                *ordering, tableSet, w1TableSource,
+                                tableConsumed, tableIgnored, ptRows, ptLevels);
       }
       timings.solveMs =
           std::chrono::duration<double, std::milli>(clock::now() - ptStart)

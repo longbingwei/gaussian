@@ -77,7 +77,8 @@ CTest targets:
   pairs and incidence annihilation, A=6 valence-exchange ket lists
   (360 vs 720 entries), reduced versus full slots.
 - `TestSpinLocal` — coupled spin/isospin algebra (`INTERNAL`
-  orthogonal, Σ σ_i·σ_j = −3/−6, orthogonal permutation actions),
+  orthogonal, Σ σ_i·σ_j = −3/−6, orthogonal permutation actions; A=2
+  rejects `internalAlgebra` and uses `particlePermutationLabels`),
   closed-form inverse/determinant against Cholesky, single-shape trapped
   ground state (rank 1, E = 1.5 (A−1) h0 exactly).
 - `TestIterative` — overflow-checked sizes and memory estimates
@@ -109,8 +110,10 @@ CTest targets:
   (`set0|set1|set2;fast;inventory`) — O44 fast schema gates for the
   force-set inventory reader/validation (`force_set`/`h0_model`/
   `parameter_set`, `SeparablePair` canonical and `vc`/`vsigma` input,
-  Set-1 W1 table and `nn_table_w1` override, W1-only disable flags,
-  Set-2 separable H0), ordering records and 47-column CSV provenance.
+  Set-1 W1 table and `nn_table_w1` override, force-set `--term`/
+  `--term-w1` many-body overrides, W1-only disable flags, Set-2
+  separable H0, force-set table manifest filtering), ordering records
+  and 47-column CSV provenance.
 - `TestSet0A3A4` (`set0;slow;a3a4`) — Set-0 triton/alpha explicit-sector
   golden rows through `sectorSpecFromInventory`: W1 separable
   central+spin-spin pair source, contacts, 3NF/4NF, pair-only direct
@@ -126,12 +129,15 @@ CTest targets:
   capability rejections.
 - `TestSet0Cli`, `TestSet2Cli` (`set0|set2;fast;cli`) — fast deuteron
   `--inventory --force-set` CLI gates (two channel rows, 47-column CSV,
-  force-set record fields, golden energies/radii) and mismatch/missing-
-  flag/SD-contact/legacy-inventory/missing-H0 error exits.
+  force-set record fields, golden energies/radii), triton `--term`/
+  `--term-w1`/job-key overrides and Stage-B rejection, and
+  mismatch/missing-flag/SD-contact/legacy-inventory/missing-H0 error
+  exits.
 - `TestSet1Cli` (`set1;fast;cli`) — Set-1 deuteron CLI gate for the
-  standalone incremental W1 table (`nn_tables=w1:<sha>`,
-  `w1_table_sha256`, empty `h0_table_sha256`, `pieces=incremental`,
-  consumed/ignored blocks), `--nn-table-w1` supply path, and
+  standalone incremental W1 table (`inventory_tables=table-w1:<sha>`,
+  `nn_tables=w1:<sha>`, `w1_table_sha256`, empty `h0_table_sha256`,
+  `pieces=incremental`, consumed/ignored blocks), `--pt-report` W1 table
+  provenance/coverage, `--nn-table-w1` supply path, and
   non-S-wave/mismatch error exits.
 - `TestSet1A3A4`, `TestSet1A5A6` (`set1;slow;a3a4`/`a5a6`) — Set-1
   golden triton/alpha rows with the W1 table source (removing the table

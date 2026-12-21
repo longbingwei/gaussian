@@ -494,9 +494,9 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
   out.N = out.dim * n;
   const Geometry geo(A);
   const auto &jac = geo.jacobiT();
-  const InternalAlgebra alg = internalAlgebra(A);
-  out.nperm = (int)alg.labels.size();
-  out.npair = alg.pairs;
+  const PermutationLabels perms = particlePermutationLabels(A);
+  out.nperm = (int)perms.labels.size();
+  out.npair = perms.pairs;
   out.dets.resize((size_t)n);
   for (int i = 0; i < n; ++i) {
     double inv[9];
@@ -512,7 +512,7 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
       (out.linear || out.quadratic) ? (size_t)out.nperm * n * d : 0, 0.0);
   for (int q = 0; q < out.nperm; ++q) {
     double O[9] = {};
-    permutationRotation(jac, alg.labels[(size_t)q], A, d, O);
+    permutationRotation(jac, perms.labels[(size_t)q], A, d, O);
     for (int j = 0; j < n; ++j) {
       const double *B = &basis.widths[(size_t)j * d * d];
       double OB[9] = {}, R[9] = {};
@@ -547,7 +547,7 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
   out.permBlocks.resize((size_t)out.nperm);
   for (int q = 0; q < out.nperm; ++q)
     out.permBlocks[(size_t)q] =
-        sp.permutationMatrix(alg.labels[(size_t)q], true);
+        sp.permutationMatrix(perms.labels[(size_t)q], true);
   // Pair spin-isospin projectors times the signed permutation action, for
   // the (0,1) singlet and (1,0) triplet channels and the scalar identity.
   out.pairBlocks.resize(4);
@@ -847,9 +847,9 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   const int dim = sp.dim;
   const Geometry geo(A);
   const auto &jac = geo.jacobiT();
-  const InternalAlgebra alg = internalAlgebra(A);
-  const int npair = alg.pairs;
-  const int nperm = (int)alg.labels.size();
+  const PermutationLabels perms = particlePermutationLabels(A);
+  const int npair = perms.pairs;
+  const int nperm = (int)perms.labels.size();
   const CartesianWeight w20 = solidHarmonicWeight(0);
 
   std::vector<double> edges((size_t)npair * d * d);
@@ -935,7 +935,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   std::vector<std::vector<MatrixD>> protonBlocks(
       nperm, std::vector<MatrixD>(A, MatrixD((size_t)dim * dim)));
   for (int q = 0; q < nperm; ++q) {
-    const auto &lab = alg.labels[q];
+    const auto &lab = perms.labels[q];
     double O[9] = {};
     permutationRotation(jac, lab, A, d, O);
     for (int k = 0; k < n; ++k) {

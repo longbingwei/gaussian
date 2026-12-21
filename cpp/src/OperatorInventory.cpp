@@ -920,9 +920,13 @@ std::string tableFingerprint(const NNTable &table) {
 
 std::string inventoryTableManifest(const OperatorInventory &inventory) {
   std::vector<std::string> entries;
-  for (const InventoryTerm &term : inventory.terms)
-    if (term.table)
-      entries.push_back(term.label + ":" + tableFingerprint(*term.table));
+  for (const InventoryTerm &term : inventory.terms) {
+    if (!term.table)
+      continue;
+    if (inventory.forceSet && term.kind != InventoryKind::NNTablePotential)
+      continue;
+    entries.push_back(term.label + ":" + tableFingerprint(*term.table));
+  }
   std::sort(entries.begin(), entries.end());
   if (entries.empty())
     return "none";

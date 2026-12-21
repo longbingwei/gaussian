@@ -389,10 +389,13 @@ A=5,6.
   blocks, optional trap and no 3NF/4NF.
 - **Set-1 table:** `table-w1` is an independent incremental W1
   perturbation (no H0 table, no recalibration). `--nn-table-w1 PATH`
-  supplies or overrides it. Records carry `nn_tables=w1:<sha>`,
-  `w1_table_sha256=<sha>`, empty `h0_table_sha256=`,
-  `pieces=incremental`, and W1 coverage; the CSV has 47 columns with
-  `force_set,h0_model,parameter_set,three_nf,pair_h0,pair_w1` appended.
+  supplies or overrides it. Records carry
+  `inventory_tables=table-w1:<sha>` (no H0/contact entries),
+  `nn_tables=w1:<sha>`, `w1_table_sha256=<sha>`, empty
+  `h0_table_sha256=`, `pieces=incremental`, and W1 coverage; the CSV has
+  47 columns with
+  `force_set,h0_model,parameter_set,three_nf,pair_h0,pair_w1` appended,
+  and `--pt-report` includes `table W1` provenance/coverage.
 - **W1-only disable flags:** `--no-w1-3nf` and `--no-w1-4nf` remove the
   corresponding required W1 term before validation; zero strength is a
   present term and is distinct from disabled/absent.

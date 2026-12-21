@@ -106,10 +106,12 @@ int main() {
           "3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,csd-w1,pair-w1,table-w1");
     CHECK(pairForceRecord(inv, InventoryPlacement::H0) == pairH0);
     CHECK(pairForceRecord(inv, InventoryPlacement::W1) == pairW1);
-    // The table manifest includes the W1 table and contact tables, no H0.
+    // Force-set manifest is the designated W1 table only: no H0 entry and
+    // no contact source tables.
     const std::string manifest = inventoryTableManifest(inv);
-    CHECK(manifest.find("table-w1:") != std::string::npos);
-    CHECK(manifest.find("c1s0-w1:") != std::string::npos);
+    CHECK(manifest.rfind("table-w1:", 0) == 0);
+    CHECK(manifest.find(',') == std::string::npos);
+    CHECK(manifest.find("c1s0-w1:") == std::string::npos);
     CHECK(inventoryTableHash(inv).size() == 64);
 
     // Record/CSV row columns.

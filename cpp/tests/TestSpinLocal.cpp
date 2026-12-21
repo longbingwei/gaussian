@@ -31,6 +31,22 @@ double rowDot4(const double *A, const double *B, int i, int j) {
 } // namespace
 
 int main() {
+  // InternalAlgebra is A=3,4 only; the A=2 channel path uses the
+  // permutation-label helper instead of placeholder internal data.
+  {
+    bool threw = false;
+    try {
+      (void)internalAlgebra(2);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    const PermutationLabels perms = particlePermutationLabels(2);
+    CHECK(perms.particles == 2 && perms.pairs == 1);
+    CHECK(perms.labels.size() == 2 &&
+          perms.labels[0] == std::vector<int>({0, 1}) &&
+          perms.labels[1] == std::vector<int>({1, 0}));
+  }
   // INTERNAL is orthogonal.
   const InternalAlgebra a3 = internalAlgebra(3);
   const InternalAlgebra a4 = internalAlgebra(4);

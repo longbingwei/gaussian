@@ -34,37 +34,27 @@ std::array<double, 4> permutationAction(const InternalAlgebra &alg,
 
 } // namespace
 
+PermutationLabels particlePermutationLabels(int particles) {
+  if (particles < 2)
+    throw std::invalid_argument("particlePermutationLabels supports A >= 2");
+  PermutationLabels out;
+  out.particles = particles;
+  out.pairs = particles * (particles - 1) / 2;
+  std::vector<int> perm(particles);
+  std::iota(perm.begin(), perm.end(), 0);
+  do {
+    out.labels.push_back(perm);
+  } while (std::next_permutation(perm.begin(), perm.end()));
+  return out;
+}
+
 InternalAlgebra internalAlgebra(int particles) {
-  if (particles != 2 && particles != 3 && particles != 4)
+  if (particles != 3 && particles != 4)
     throw std::invalid_argument(
-        "The spin-local internal algebra supports A=2..4");
+        "The spin-local internal algebra supports A=3,4");
   InternalAlgebra out;
   out.particles = particles;
   out.pairs = particles * (particles - 1) / 2;
-  if (particles == 2) {
-    // O44 A=2 channel path: the explicit-sector matrices use only the
-    // permutation labels and pair count; the pair spin-isospin projectors
-    // come from SpinIsospinSpace. Keep the remaining fields well-formed.
-    out.internal.fill(0.0);
-    for (int i = 0; i < 4; ++i)
-      out.internal[(size_t)i * 4 + (size_t)i] = 1.0;
-    for (int code = 0; code < 4; ++code) {
-      std::vector<int> word(2);
-      for (int i = 0; i < 2; ++i)
-        word[(size_t)i] = (code >> (2 - 1 - i)) & 1;
-      out.words.push_back(word);
-      out.coupled.push_back({0.0, 0.0});
-    }
-    out.sigmaPairs.push_back({0.0, 0.0, 0.0, 0.0});
-    out.labels = {{0, 1}, {1, 0}};
-    out.permutationActions = {{1.0, 0.0, 0.0, 1.0}, {1.0, 0.0, 0.0, 1.0}};
-    std::array<double, 16> ident{};
-    for (int i = 0; i < 4; ++i)
-      ident[(size_t)i * 4 + (size_t)i] = 1.0;
-    out.signedActions = {ident, ident};
-    out.signs = {1.0, -1.0};
-    return out;
-  }
   // Columns of INTERNAL (legacy spin_local.INTERNAL): pair-12 singlet and
   // triplet basis states coupled to the total spin, normalized by sqrt(2).
   const double s2 = std::sqrt(2.0);

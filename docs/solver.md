@@ -1791,7 +1791,8 @@ ordering data model (O33):
   the driver overlap tolerance is also the perturbation
   `ptOptions.overlapTolerance`.
 - CSV (`Csv.h/.cpp`): `PerturbativeRow`, `perturbativeCsvHeader()` and
-  `writePerturbativeLevels()` write 41 CRLF columns:
+  `writePerturbativeLevels()` write 47 CRLF columns (41 legacy plus the
+  six force-set provenance columns):
   `system,channel,h0_mev,index,shapes,reference_rank,total_rank,
   response_dimension,e0_mev,e1_mev,e2_direct_mev,e2_iter_mev,e2_mev,
   cumulative_mev,matter_radius_fm,delta_matter_radius_fm,
@@ -1814,10 +1815,15 @@ ordering data model (O33):
   basis/force hashes, traps, levels, sector, tolerance, constants, memory
   limit, job source and status. `ordering=` is the full canonical record
   string in token-safe form (semicolon separators, no spaces);
-  `inventory_tables` lists every attached NN table with its SHA-256
-  (`none` when absent) and `inventory_tables_sha256` hashes that manifest,
-  so a changed table changes the record. The separate ordering fields
-  identify every iterated H0 term and the 4NF placement directly; an
+  `inventory_tables` lists every attached NN table for legacy
+  prescriptions with its SHA-256 (`none` when absent); force-set
+  inventories include only the designated `NNTablePotential` terms
+  (Set 1: `table-w1:<sha>`, no H0/contact entries; Set 0/2: `none`), and
+  `inventory_tables_sha256` hashes that manifest, so a changed table
+  changes the record. Set-1 `--pt-report` prints the `table W1`
+  provenance with mode-specific per-block coverage. The separate
+  ordering fields identify every iterated H0 term and the 4NF placement
+  directly; an
   iterated 4NF appears in `iterated=` and `4nf=H0`, while a W2 term makes
   `iteration=W1+W2`. Table-driven runs append `pieces=`,
   `tensor_mode=`, `d_wave_probability=`, `nn_tables=h0:<sha>,w1:<sha>,

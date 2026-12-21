@@ -226,11 +226,15 @@ struct InventoryReadOptions {
   std::optional<std::vector<ForceTerm>> w1ManyBodyTerms;
 };
 
-// Manifest and combined SHA-256 of all NN tables attached to the inventory
-// terms. Entries are sorted by term label as `label:sha256` and joined with
-// commas (`none` when no term owns a table); the hash is SHA-256 of that
-// manifest. A table with an empty NNTable::sha256 gets a deterministic
-// content fingerprint from its grid and blocks.
+// Manifest and combined SHA-256 of the inventory NN tables. For legacy
+// prescriptions this includes every attached term table; for force-set
+// inventories it includes only the designated NNTablePotential terms
+// (Set 1: the single `table-w1:<sha>` entry, no H0 entry; Set 0/2:
+// `none`), excluding contact/OPE tables attached to source terms. Entries
+// are sorted by term label as `label:sha256` and joined with commas
+// (`none` when absent); the hash is SHA-256 of that manifest. A table with
+// an empty NNTable::sha256 gets a deterministic content fingerprint from
+// its grid and blocks.
 std::string inventoryTableManifest(const OperatorInventory &inventory);
 std::string inventoryTableHash(const OperatorInventory &inventory);
 

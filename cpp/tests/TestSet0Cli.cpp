@@ -230,6 +230,8 @@ int main() {
     CHECK(r.find(" pair_h0=common:-30.0,range:2.0 ") != std::string::npos);
     CHECK(r.find(" pair_w1=singlet:-12.0,triplet:-6.0,range:1.7 ") !=
           std::string::npos);
+    CHECK(r.find(" inventory_tables=none inventory_tables_sha256=") !=
+          std::string::npos);
     CHECK(r.find(" prescription=") == std::string::npos);
     CHECK(r.find(" status=ok") != std::string::npos);
   }
@@ -298,6 +300,14 @@ int main() {
     CHECK(h0Record.find(" iterated=3nf-h0,nn-h0 ") != std::string::npos);
     if (!baseRow.empty() && !h0Row.empty()) {
       CHECK(std::fabs(std::stod(h0Row[8]) - std::stod(baseRow[8])) > 1e-4);
+    }
+
+    // Stage B is legacy table-driven only and is rejected up front for
+    // force-set inventories.
+    {
+      const fs::path sbCsv = dir / "triton_stageb.csv";
+      const fs::path sbRec = dir / "triton_stageb.rec";
+      CHECK(runTriton(invFull.string(), "--iterate-tensor", sbCsv, sbRec) != 0);
     }
 
     // Job key term_w1 uses the same W1 override.
