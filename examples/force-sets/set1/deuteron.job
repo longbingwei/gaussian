@@ -1,0 +1,11 @@
+# A=2 deuteron Set-1 force-set example (run from repo root).
+system = deuteron
+basis = examples/force-sets/fixtures/deuteron.txt
+inventory = examples/force-sets/set1/deuteron.inv
+force_set = 1
+omega0 = 0.5
+levels = 1
+no_w1_3nf = yes
+no_w1_4nf = yes
+# csv = out.csv
+# record = out.rec

@@ -1,11 +1,12 @@
 # Force-set refactor plan
 
-Status: active design plan (O44), accepted 2026-12-21; implementation
-not started. This document records the agreed direction, the resolved
-interface decisions from the plan audit, the Set 0/1/2 definitions,
-parameter-input and provenance rules, the test hierarchy and committed
-job examples. The current implementation is described in `forces.md`,
-`manual.md`, `solver.md` and `testing.md`.
+Status: implemented (O44, R114–R120, 2026-12-22). This document records
+the agreed direction, the resolved interface decisions from the plan
+audit, the Set 0/1/2 definitions, parameter-input and provenance rules,
+the test hierarchy and committed job examples. The current
+implementation is described in `forces.md`, `manual.md`, `solver.md` and
+`testing.md`; legacy PPI/table-driven paths remain intact and
+all-component A=6 perturbation remains future work.
 
 ## Goals
 

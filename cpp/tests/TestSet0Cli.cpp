@@ -182,10 +182,10 @@ int main() {
   // contact capability rejection, and legacy inventory on deuteron.
   {
     const std::string base = bin + " deuteron --basis \"" + fixture.string() +
-                             "\" --inventory \"" + inv.string() + "\" " + quiet;
-    CHECK(std::system(
-              (base + "--force-set 1 --no-w1-3nf --no-w1-4nf").c_str()) != 0);
-    CHECK(std::system((base + "--force-set 0").c_str()) != 0);
+                             "\" --inventory \"" + inv.string() + "\" ";
+    CHECK(std::system((base + "--force-set 1 --no-w1-3nf --no-w1-4nf" + quiet)
+                          .c_str()) != 0);
+    CHECK(std::system((base + "--force-set 0" + quiet).c_str()) != 0);
 
     std::string withSD = set0InventoryText();
     withSD += "term label=csd-w1 kind=DerivativeContact channel=SD "

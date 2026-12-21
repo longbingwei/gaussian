@@ -1,0 +1,9 @@
+# A=3 triton Set-2 force-set example (run from repo root).
+system = triton
+basis = examples/force-sets/fixtures/triton.txt
+inventory = examples/force-sets/set2/set2.inv
+force_set = 2
+omega0 = 0.0
+levels = 1
+# csv = out.csv
+# record = out.rec

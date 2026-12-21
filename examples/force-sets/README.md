@@ -1,0 +1,40 @@
+# Force-set examples
+
+Committed tiny examples for the declarative force-set schema (`force_set =
+0|1|2`, O44). Each set directory contains:
+
+- `fixtures/` (shared): tiny spin-local basis fixtures for A=2–6.
+- `tables/contact.txt` (shared): small analytic derivative-contact table.
+- `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
+  `a6.inv`: resolved per-system inventories (contacts are complete for each
+  system/channel mode; Set 1 adds `table-w1` referencing `nn_w1.txt`).
+- `{deuteron,triton,alpha,nalpha,a6}.job`: runnable jobs from the
+  repository root.
+
+Set 1 uses one standalone incremental W1 table, `set1/nn_w1.txt` (S-wave
+1S0/3S1 blocks), with no H0 table. Set 2 uses an independent separable
+central+spin-spin H0 (`pair-h0`) and W1 (`pair-w1`). Set 0 uses the
+SU(4)-common separable H0 (`nn-h0`). Deuterons use the S-wave
+channel-resolved path (`1S0`/`3S1` rows per trap) and pass
+`--no-w1-3nf/--no-w1-4nf` semantics through the job keys.
+
+## Run
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+build/gausscode job examples/force-sets/set0/triton.job
+build/gausscode job examples/force-sets/set1/deuteron.job
+build/gausscode job examples/force-sets/set2/nalpha.job
+```
+
+Override outputs on the command line:
+
+```bash
+build/gausscode job examples/force-sets/set0/deuteron.job \
+  csv=/tmp/2h.csv record=/tmp/2h.rec
+```
+
+The three example tests `TestSet0Examples`, `TestSet1Examples`,
+`TestSet2Examples` run all five jobs per set with temporary CSV/record
+outputs and verify the `status=ok` records and 47-column force-set CSV.

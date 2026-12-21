@@ -1,0 +1,19 @@
+# fewbody-cg basis fixture v4
+# Tiny spin-local A=5 cluster fixture for force-set examples.
+system n-alpha
+A 5
+channel S
+force spin-local 2.0 0.0 0.0
+kernel_force spin-local 2.0 0.0 0.0
+physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 fpi=92.4 massP=938.27208943 r_proton=0.84075 r2_neutron=-0.1155
+overlap_tolerance 1e-8
+diagonal_floor 0.0
+traps 20.0
+levels 1
+shapes 2
+widths
+0.5 0.01 0.0 0.0 0.01 0.7 0.01 0.0 0.0 0.01 0.6 0.01 0.0 0.0 0.01 0.8
+0.012 -0.001 0.0 0.0 -0.001 0.016 0.0 0.0 0.0 0.0 0.014 0.0 0.0 0.0 0.0 0.018
+directions
+0.1 0.2 0.3 0.4
+0.2 0.1 0.4 0.3

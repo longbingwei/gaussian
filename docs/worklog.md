@@ -1,3 +1,23 @@
+# 2026-12-22: R120 Force-set split 7: committed example tiers and completion
+
+- Added committed force-set example tiers under `examples/force-sets/`:
+  shared tiny A=2–6 spin-local fixtures, small analytic contact table,
+  per-system inventories (complete applicable contact sets; Set 1 adds
+  `set1/nn_w1.txt` standalone S-wave W1 table), and five jobs per set
+  (`deuteron/triton/alpha/nalpha/a6`) runnable from the repository root.
+  Added `examples/force-sets/README.md` and pointers in `examples/README.md`.
+- Added `TestSet0Examples`, `TestSet1Examples`, `TestSet2Examples`
+  (`setN;examples;fast;cli`) running all five jobs per set with temporary
+  CSV/record outputs and checking 47-column rows, `force_set`,
+  `status=ok`, and Set-1 W1 table record fields. The legacy
+  PPI/table-driven paths and old catch-all tests remain intact for
+  legacy compatibility; all-component A=6 perturbation remains future
+  work per the accepted interface resolution.
+- Updated manual/forces/testing docs and the force-set plan status.
+  Gates: all 15 example jobs pass; `TestSet0/1/2Examples`,
+  `check-set0/1/2` (fast labels), and Set-N test suites pass;
+  `git diff --check` clean; changed C++ formatted.
+
 # 2026-12-22: R119 Force-set split 6: Set-2 explicit and cluster golden rows
 
 - Verified Set-2 `SeparableSingletTriplet` H0 wiring through

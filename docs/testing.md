@@ -142,6 +142,10 @@ CTest targets:
   separable central+spin-spin H0 golden triton/alpha rows, A=5 S/A=6 L0
   selected-component golden rows, independent W1 pair scaling, and
   A=5 SD-response smoke with the complete contact set.
+- `TestSet0Examples`, `TestSet1Examples`, `TestSet2Examples`
+  (`setN;examples;fast;cli`) — run all five `examples/force-sets/setN/*.job`
+  files from the repository root with temporary outputs and verify the
+  A=2–6 rows, 47-column CSV, `status=ok` record and Set-1 W1 table fields.
 - `TestCli` — the binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of

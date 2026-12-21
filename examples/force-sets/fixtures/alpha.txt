@@ -1,0 +1,20 @@
+# fewbody-cg basis fixture v4
+# Tiny spin-local A=4 fixture for force-set examples (X/R widths).
+system alpha
+A 4
+channel 0
+sector 0 0 0 0 1
+force spin-local 2.0 0.0 0.0
+kernel_force spin-local 2.0 0.0 0.0
+physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 fpi=92.4 massP=938.27208943 r_proton=0.84075 r2_neutron=-0.1155
+overlap_tolerance 1e-8
+diagonal_floor 0.0
+traps 0.0
+levels 1
+shapes 2
+widths
+0.9 0.25 0.1 0.25 1.1 0.15 0.1 0.15 0.8
+0.6 -0.15 0.05 -0.15 1.3 0.1 0.05 0.1 1.0
+directions
+1.0 0.0 0.0
+0.0 1.0 0.0

@@ -1,0 +1,9 @@
+# A=5 nalpha Set-2 force-set example (run from repo root).
+system = n-alpha
+basis = examples/force-sets/fixtures/nalpha.txt
+inventory = examples/force-sets/set2/nalpha.inv
+force_set = 2
+omega0 = 20.0
+levels = 1
+# csv = out.csv
+# record = out.rec

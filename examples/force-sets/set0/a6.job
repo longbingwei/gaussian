@@ -1,0 +1,9 @@
+# A=6 a6 Set-0 force-set example (run from repo root).
+system = a6
+basis = examples/force-sets/fixtures/a6.txt
+inventory = examples/force-sets/set0/a6.inv
+force_set = 0
+omega0 = 20.0
+levels = 1
+# csv = out.csv
+# record = out.rec

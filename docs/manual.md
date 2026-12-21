@@ -329,7 +329,9 @@ exp(-r_ij^2/R^2)`:
   1S0/3S1; A=3,4 named 1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar;
   A=5 P allows the full linear-kernel set; A=5/6 S/L0 allow only
   1S0/3S1; A=5/6 SD response allows S-wave plus SD/DS/D3D1 and
-  L0<->L2 scalar/pw blocks (rejecting 3P0/L=1-only blocks).
+  L0<->L2 scalar/pw blocks (rejecting 3P0/L=1-only blocks). Runnable
+  committed examples for all three sets and A=2-6 live in
+  `examples/force-sets/` (see its README).
 
 ### Inventory term kinds
 

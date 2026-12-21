@@ -175,10 +175,10 @@ int main() {
   // Error exits: wrong force-set selector, missing W1 flags, missing H0 pair.
   {
     const std::string base = bin + " deuteron --basis \"" + fixture.string() +
-                             "\" --inventory \"" + inv.string() + "\" " + quiet;
-    CHECK(std::system(
-              (base + "--force-set 0 --no-w1-3nf --no-w1-4nf").c_str()) != 0);
-    CHECK(std::system((base + "--force-set 2").c_str()) != 0);
+                             "\" --inventory \"" + inv.string() + "\" ";
+    CHECK(std::system((base + "--force-set 0 --no-w1-3nf --no-w1-4nf" + quiet)
+                          .c_str()) != 0);
+    CHECK(std::system((base + "--force-set 2" + quiet).c_str()) != 0);
     std::string noH0 = set2InventoryText();
     const std::string line =
         "term label=pair-h0 kind=SeparablePair placement=H0 "
