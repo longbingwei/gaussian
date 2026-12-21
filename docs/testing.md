@@ -705,7 +705,7 @@ CTest targets:
   source/W2 direct expectations, canonical matter radius, S-wave table
   W1 source, SU4-study inventory mapping (3NF FittedShift + 4NF W1) and
   an `n-alpha --channel S --term ... --inventory` CLI row (record
-  `4nf=W1`, CSV 41 columns, energy matching the API). R88 adds
+  `4nf=W1`, CSV 47 columns, energy matching the API). R88 adds
   `clusterPairTransitionBlocks` reduction checks (1S0/3S1 sums vs
   `clusterPairBlocks`, ~1e-18), A=5 P-channel 3P0/pw/scalar linear
   cluster table kernel symmetry/linearity/explicit-term parity and a
@@ -936,8 +936,9 @@ Build/check the theory note without leaving LaTeX intermediates:
     docs/build_note.sh
 
 The script compiles `docs/CG_FewBody.tex` twice in a temporary
-directory, fails on LaTeX errors/unresolved references, updates
-`docs/CG_FewBody.pdf` on success, and verifies the `eq:` label
+directory, fails on LaTeX errors/unresolved references, updates the local
+generated `docs/CG_FewBody.pdf` on success (ignored by Git; run the script
+to create it in a fresh clone), and verifies the `eq:` label
 cross-check over `cpp`, `legacy/fewbody_cg` and `legacy/tests`.
 
 ## Target force acceptance matrix (R101)

@@ -318,8 +318,9 @@ the L=0-lowest assumption) while the schema-v5 L=2 basis can still drive
 the response SVM. Record and report fields add `l2_shapes`,
 `l2_reference_blocks` (and `l2_rank` in SVM records).
 
-Perturbative CSV output has its own 41-column header
-(`Csv.h`/`perturbativeCsvHeader`): system, channel, h0_mev, index,
+Perturbative CSV output has its own 47-column header
+(`Csv.h`/`perturbativeCsvHeader`): the 41 legacy columns are system,
+channel, h0_mev, index,
 shapes, reference_rank, total_rank, response_dimension, e0_mev, e1_mev,
 e2_direct_mev, e2_iter_mev, e2_mev, cumulative_mev, matter_radius_fm,
 delta_matter_radius_fm, point_proton_radius_fm,
@@ -328,7 +329,9 @@ has_w2, w2_deferred_terms, prescription, four_nf, iteration,
 response_svm, response_svm_kets, e_h0_mev, e_w1_mev, e_w2_mev,
 delta_e_w1_mev, delta_e_w2_mev, d_wave_probability, tensor_mode,
 pieces, h0_table_sha256, w1_table_sha256, w2_table_sha256,
-consumed_blocks, ignored_blocks, reference_blocks. The run
+consumed_blocks, ignored_blocks, reference_blocks; the six appended
+force-set columns are force_set, h0_model, parameter_set, three_nf,
+pair_h0, pair_w1 (empty for legacy rows). The run
 record adds `mode=perturbative`, `inventory_sha256`, the table manifest
 `inventory_tables=label:sha256,...` with its combined
 `inventory_tables_sha256`, the ordering fields `prescription`, `iterated`,
@@ -475,9 +478,10 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   parameters per capability.
 - [`docs/solver.md`](docs/solver.md) — C++ solver/architecture memo.
 - [`docs/kernels.md`](docs/kernels.md) — `GaussianKernel.cpp` walkthrough.
-- [`docs/CG_FewBody.tex`](docs/CG_FewBody.tex) ·
-  [`docs/CG_FewBody.pdf`](docs/CG_FewBody.pdf) — mathematical theory note;
-  code comments cite its `eq:` labels.
+- [`docs/CG_FewBody.tex`](docs/CG_FewBody.tex) — mathematical theory note
+  source; code comments cite its `eq:` labels. The compiled
+  `docs/CG_FewBody.pdf` is generated locally by `docs/build_note.sh` and
+  ignored by Git.
 - [`docs/testing.md`](docs/testing.md) — native build, CTest and
   reference-data gates.
 - [`docs/codestyle.md`](docs/codestyle.md) — style, equation references
@@ -489,4 +493,5 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
 - [`legacy/README.md`](legacy/README.md) — legacy Python reference.
 
 Build the note cleanly with `docs/build_note.sh` (compiles in a
-temporary directory, checks labels and updates `docs/CG_FewBody.pdf`).
+temporary directory, checks labels and updates the local generated
+`docs/CG_FewBody.pdf`, which is ignored by Git).

@@ -1,3 +1,14 @@
+# 2026-12-22: R124 Audit fix: stale CSV column and generated-PDF docs
+
+- Updated living documentation for the 47-column perturbative CSV (README,
+  `docs/solver.md`, `docs/testing.md`), distinguishing the 41 legacy
+  columns from the six appended force-set provenance columns.
+- Updated README, `docs/README.md`, and `docs/testing.md` to describe
+  `docs/CG_FewBody.pdf` as a local generated artifact built by
+  `docs/build_note.sh` and ignored by Git rather than a committed link.
+- Gates: native `gausscode` target build check and `git diff --check`
+  clean (documentation-only change).
+
 # 2026-12-22: R122 Audit fix: consistent force-set CLI many-body overrides
 
 - Added `--term-w1` and job key `term_w1`, and `InventoryReadOptions`

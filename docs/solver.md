@@ -1079,8 +1079,9 @@ ordering data model (O33):
 - CLI `--response-svm` / job key `response_svm` in the perturbative path
   builds each trap system, runs `selectResponseSvm(system, {})`, solves
   with the selected response, and writes the selected response dimension
-  in the CSV/record. CSV header is now 41 columns (27 at R49 plus the
-  R58 placement/table columns).
+  in the CSV/record. CSV header is now 47 columns (27 at R49, plus the
+  R58 placement/table columns and the six O44 force-set provenance
+  columns).
   Records add `response_svm=on|off`; selected runs also add per-trap
   lists `response_svm_status=h0:status,...`,
   `response_svm_kets=h0:n,...` and `response_svm_candidates=h0:m,...`;
@@ -1826,7 +1827,7 @@ ordering data model (O33):
   cleaned up): SU4-study inventory through a job file (`pt_solver=cg`,
   `pt_cg_tol=1e-11`, `pt_cg_max_iterations=200`) reproduces the triton
   pins (-5.137711/3.577105/-0.970023 MeV and radii) and alpha pins
-  (-16.611703/7.177907/-2.150025 MeV and radii) with all 41 columns and
+  (-16.611703/7.177907/-2.150025 MeV and radii) with all 47 columns and
   record ordering fields (including `ordering=`); explicit W2 placement
   of `c2s` gives
   `W1+W2`, `has_w2=true` and `e2 = e2_direct + e2_iter`; PPI-inspired
@@ -1838,7 +1839,7 @@ ordering data model (O33):
   nn-triplet-h0`, `4nf=H0`, W1 six terms); error paths cover
   non-L=0/missing sectors, wrong system, levels > 1, `--nn-table` with
   `--inventory`, and malformed inventory text. R58 adds the table-driven
-  pionlessG_600 run (41 columns, record and `--pt-report` fields, ignored
+  pionlessG_600 run (47 columns, record and `--pt-report` fields, ignored
   fixture force, constants mismatch rejection, and coverage warning vs
   `--nn-require-coverage` failure on a table with a non-zero scalar
   block).
@@ -2327,8 +2328,9 @@ reduction are described in `kernels.md`.
     candidates stop the greedy run without adding a budget error. The
     perturbative CLI `--response-svm`/job key `response_svm` solves the
     selected response through `solvePerturbativeSystemWithResponse`; the
-    perturbative CSV has 41 columns (R58 appended the placement/table
-    columns after response-SVM status/kets).
+    perturbative CSV has 47 columns (R58 appended the placement/table
+    columns after response-SVM status/kets; O44 appended six force-set
+    provenance columns).
 19d. P8c: production-basis convergence gates use native small bases and
     publish fixed-vs-SVM and response-budget tables in `testing.md`; they
     are not fitted production tables and do not re-baseline `examples/`.
