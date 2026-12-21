@@ -18,6 +18,7 @@ number is in [`forces.md`](forces.md); build and run basics are in
 Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--overlap-tolerance T`, `--sector L,twoS,twoJ,twoT,parity`,
 `--term b,kappa,g` (repeatable),
+`--term-w1 b,kappa,g` (repeatable force-set W1 override),
 `--separable-pair GS,RS,GT,RT` (direct-H0 separable singlet/triplet
 pair force; see below), `--eigen dense|lanczos`,
 `--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
@@ -276,8 +277,14 @@ exp(-r_ij^2/R^2)`:
   `--pt-cg-max-iterations N`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
   PATH`, `--omega0`, `--csv`, `--record`, `--force-set 0|1|2`,
+  `--term b,kappa,g`, `--term-w1 b,kappa,g`,
   `--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH` (job keys
-  `force_set`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`).
+  `force_set`, `term`, `term_w1`, `no_w1_3nf`, `no_w1_4nf`,
+  `nn_table_w1`). For force-set inventories `--term`/`term` replaces the
+  H0 `Scalar3NF`/`Model4NF` list, `--term-w1`/`term_w1` replaces the W1
+  list (same body-rank label is kept when overriding an existing term),
+  and the W1 disable flags remove matching terms after these overrides;
+  pair and contact parameters remain inventory-only.
 - A=2 deuteron perturbative runs require a spin-local basis fixture,
   no `--sector`, and a force-set inventory (`--force-set 0|1|2`); each
   trap yields one CSV row for channel `1S0` (`twoS=0,twoT=2`) and one
@@ -327,8 +334,11 @@ the file's `force_set` when supplied. Example Set-0 inventory skeleton:
     term label=4nf-w1 kind=Model4NF placement=W1 kappa_fm2=1.2 strength=1.5 regulator=none source=model
 
 H0/W1 many-body parameters are taken from the resolved inventory; use
-`--no-w1-3nf`/`--no-w1-4nf` only when the corresponding W1 term is
-intentionally absent/removed (for example A=2). Set 1 adds
+`--term b,kappa,g` (job key `term`) to override the H0 many-body list and
+`--term-w1 b,kappa,g` (job key `term_w1`) to override the W1 list.
+`--no-w1-3nf`/`--no-w1-4nf` remove the corresponding W1 term after these
+overrides and are used when the term is intentionally absent/disabled
+(for example A=2). Set 1 adds
 `term label=table-w1 kind=NNTablePotential placement=W1 strength=1
 regulator=... source=... table=nn_w1.txt`; Set 2 replaces the H0
 `NNCommon` term with `kind=SeparablePair placement=H0`.
@@ -599,7 +609,7 @@ Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
 `nn_table`, `sector`, `inventory`, `force_set`, `no_w1_3nf`,
-`no_w1_4nf`, `nn_table_w1`, `pt_solver`, `pt_cg_tol`,
+`term_w1`, `no_w1_4nf`, `nn_table_w1`, `pt_solver`, `pt_cg_tol`,
 `pt_cg_max_iterations`, `response_svm`, `response_candidates`,
 `pt_report`, `nn_require_coverage`, `iterate_tensor`, `stage_b` (alias
 for `iterate_tensor`).

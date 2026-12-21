@@ -984,6 +984,76 @@ TableW1Source tableW1SourceFromInventory(const OperatorInventory &inventory) {
 
 namespace {
 
+std::string uniqueTermLabel(const OperatorInventory &inventory,
+                            const std::string &base) {
+  auto used = [&](const std::string &candidate) {
+    for (const InventoryTerm &term : inventory.terms)
+      if (term.label == candidate)
+        return true;
+    return false;
+  };
+  if (!used(base))
+    return base;
+  for (int n = 2;; ++n) {
+    const std::string candidate = base + "-" + std::to_string(n);
+    if (!used(candidate))
+      return candidate;
+  }
+}
+
+// CLI/job --term (H0) and --term-w1 (W1) override the resolved force-set
+// many-body list for that placement: replace every Scalar3NF/Model4NF term
+// and keep an existing same-kind label so value-only overrides preserve the
+// ordering record labels. Validation runs after disable flags are applied.
+void applyForceSetManyBodyOverride(OperatorInventory &inventory,
+                                   InventoryPlacement placement,
+                                   const std::vector<ForceTerm> &terms,
+                                   const char *what) {
+  std::string oldThree, oldFour;
+  for (const InventoryTerm &term : inventory.terms) {
+    if (!term.placement || *term.placement != placement)
+      continue;
+    if (term.kind == InventoryKind::Scalar3NF && oldThree.empty())
+      oldThree = term.label;
+    if (term.kind == InventoryKind::Model4NF && oldFour.empty())
+      oldFour = term.label;
+  }
+  for (const ForceTerm &term : terms)
+    if (term.bodyRank != 3 && term.bodyRank != 4)
+      throw std::invalid_argument(std::string(what) +
+                                  " force-set override expects body rank 3 "
+                                  "or 4");
+  inventory.terms.erase(
+      std::remove_if(inventory.terms.begin(), inventory.terms.end(),
+                     [&](const InventoryTerm &term) {
+                       if (!term.placement || *term.placement != placement)
+                         return false;
+                       return term.kind == InventoryKind::Scalar3NF ||
+                              term.kind == InventoryKind::Model4NF;
+                     }),
+      inventory.terms.end());
+  for (const ForceTerm &overrideTerm : terms) {
+    const bool three = overrideTerm.bodyRank == 3;
+    const InventoryKind kind =
+        three ? InventoryKind::Scalar3NF : InventoryKind::Model4NF;
+    InventoryTerm term;
+    const std::string &oldLabel = three ? oldThree : oldFour;
+    const char *suffix = placement == InventoryPlacement::H0 ? "h0" : "w1";
+    term.label =
+        !oldLabel.empty()
+            ? oldLabel
+            : uniqueTermLabel(inventory,
+                              std::string(three ? "3nf-" : "4nf-") + suffix);
+    term.kind = kind;
+    term.placement = placement;
+    term.kappaFm2 = overrideTerm.kappa;
+    term.strength = overrideTerm.strengthMev;
+    term.regulator = "none";
+    term.source = "cli";
+    inventory.terms.push_back(std::move(term));
+  }
+}
+
 constexpr const char *kInventoryHeader = "gausscode operator inventory v1";
 
 std::string trim(const std::string &s) {
@@ -1364,13 +1434,19 @@ OperatorInventory readOperatorInventory(const std::string &path,
           target->source = "nn-table";
       }
     }
+    if (options.h0ManyBodyTerms)
+      applyForceSetManyBodyOverride(inv, InventoryPlacement::H0,
+                                    *options.h0ManyBodyTerms, "--term");
+    if (options.w1ManyBodyTerms)
+      applyForceSetManyBodyOverride(inv, InventoryPlacement::W1,
+                                    *options.w1ManyBodyTerms, "--term-w1");
     if (options.noW1ThreeNf)
       inv.noW1ThreeNf = true;
     if (options.noW1FourNf)
       inv.noW1FourNf = true;
     applyW1DisableFlags(inv);
   } else if (options.forceSet || options.noW1ThreeNf || options.noW1FourNf ||
-             options.nnTableW1Path) {
+             options.nnTableW1Path || options.w1ManyBodyTerms) {
     throw std::runtime_error(
         "readOperatorInventory: force-set overrides require a force_set "
         "inventory");

@@ -1,3 +1,20 @@
+# 2026-12-22: R122 Audit fix: consistent force-set CLI many-body overrides
+
+- Added `--term-w1` and job key `term_w1`, and `InventoryReadOptions`
+  `h0ManyBodyTerms`/`w1ManyBodyTerms`. For force-set inventories `--term`
+  replaces the H0 `Scalar3NF`/`Model4NF` list and `--term-w1` replaces the
+  W1 list before disable flags and validation, keeping an existing
+  same-body-rank label (otherwise `3nf-h0`/`4nf-h0`/`3nf-w1`/`4nf-w1`)
+  and requiring body rank 3 or 4. Legacy inventories keep the existing
+  `--term` reference-force semantics and reject `--term-w1`. Updated CLI
+  usage and `docs/manual.md`/`docs/forces.md`/plan override documentation.
+- Added `TestSet0Inventory` override/supply/partial/rank checks and
+  `TestSet0Cli` triton baseline vs W1 override, missing-term supply, H0
+  override ordering, job-key `term_w1`, and legacy/rank rejection gates.
+  Gates: `TestSet0Inventory`, `TestSet0Cli`, `TestSet1Inventory`,
+  `TestSet2Inventory`, `TestOperatorInventory` passed; `git diff --check`
+  and clang-format dry-run clean.
+
 # 2026-12-22: R121 Sync forces/manual to completed force-set implementation
 
 - Rewrote the `docs/forces.md` target-set notes as the final O44 set

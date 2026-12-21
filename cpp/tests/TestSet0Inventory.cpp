@@ -190,6 +190,112 @@ int main() {
     CHECK(pairForceRecord(vc, InventoryPlacement::W1) ==
           "singlet:4.0,triplet:2.0,range:1.77479439");
 
+    // CLI/job --term (H0) and --term-w1 (W1) overrides replace the
+    // placement's many-body list, keep existing same-kind labels, and are
+    // applied before disable flags and validation.
+    {
+      std::string h0Text = set0Text();
+      h0Text += "term label=my-3nf-h0 kind=Scalar3NF placement=H0 "
+                "kappa_fm2=2.5 strength=-1.0 regulator=none source=test\n";
+      writeFile(dir / "set0_h0.inv", h0Text);
+      InventoryReadOptions opt;
+      opt.h0ManyBodyTerms =
+          std::vector<ForceTerm>{{3, 3.0, -7.0}, {4, 2.5, -1.5}};
+      const OperatorInventory overridden =
+          readOperatorInventory((dir / "set0_h0.inv").string(), opt);
+      const OrderingSummary summary = orderingSummary(overridden);
+      CHECK(summary.threeNf == "H0,W1");
+      CHECK(summary.fourNf == "H0,W1");
+      CHECK(summary.iterated == "4nf-h0,my-3nf-h0,nn-h0");
+      int h0Three = 0, h0Four = 0;
+      for (const InventoryTerm &term : overridden.terms) {
+        if (term.placement != InventoryPlacement::H0)
+          continue;
+        if (term.kind == InventoryKind::Scalar3NF) {
+          ++h0Three;
+          CHECK(term.label == "my-3nf-h0");
+          CHECK_CLOSE(term.kappaFm2, 3.0, 1e-14);
+          CHECK_CLOSE(term.strength, -7.0, 1e-14);
+          CHECK(term.source == "cli");
+        } else if (term.kind == InventoryKind::Model4NF) {
+          ++h0Four;
+          CHECK(term.label == "4nf-h0");
+          CHECK_CLOSE(term.kappaFm2, 2.5, 1e-14);
+          CHECK_CLOSE(term.strength, -1.5, 1e-14);
+          CHECK(term.source == "cli");
+        }
+      }
+      CHECK(h0Three == 1 && h0Four == 1);
+
+      InventoryReadOptions optW1;
+      optW1.w1ManyBodyTerms =
+          std::vector<ForceTerm>{{3, 2.5, -6.0}, {4, 1.1, 3.0}};
+      const OperatorInventory w1 =
+          readOperatorInventory((dir / "set0.inv").string(), optW1);
+      CHECK(orderingRecord(w1).find("w1=3nf-w1,4nf-w1,") != std::string::npos);
+      int w1Three = 0, w1Four = 0;
+      for (const InventoryTerm &term : w1.terms) {
+        if (term.placement != InventoryPlacement::W1)
+          continue;
+        if (term.kind == InventoryKind::Scalar3NF) {
+          ++w1Three;
+          CHECK(term.label == "3nf-w1");
+          CHECK_CLOSE(term.kappaFm2, 2.5, 1e-14);
+          CHECK_CLOSE(term.strength, -6.0, 1e-14);
+        } else if (term.kind == InventoryKind::Model4NF) {
+          ++w1Four;
+          CHECK(term.label == "4nf-w1");
+          CHECK_CLOSE(term.kappaFm2, 1.1, 1e-14);
+          CHECK_CLOSE(term.strength, 3.0, 1e-14);
+        }
+      }
+      CHECK(w1Three == 1 && w1Four == 1);
+
+      // An override may supply missing required W1 terms.
+      std::string noW1Many = set0Text();
+      const std::string line3 =
+          "term label=3nf-w1 kind=Scalar3NF placement=W1 kappa_fm2=2.0 "
+          "strength=-5.0 regulator=none source=model\n";
+      const std::string line4 =
+          "term label=4nf-w1 kind=Model4NF placement=W1 kappa_fm2=1.5 "
+          "strength=2.0 regulator=none source=model\n";
+      noW1Many.erase(noW1Many.find(line3), line3.size());
+      noW1Many.erase(noW1Many.find(line4), line4.size());
+      writeFile(dir / "set0_no_many.inv", noW1Many);
+      expectInvalid(
+          [&] {
+            (void)readOperatorInventory((dir / "set0_no_many.inv").string());
+          },
+          "needs one W1 Scalar3NF");
+      const OperatorInventory supplied =
+          readOperatorInventory((dir / "set0_no_many.inv").string(), optW1);
+      CHECK(orderingRecord(supplied).find("w1=3nf-w1,4nf-w1,") !=
+            std::string::npos);
+
+      // A partial W1 override still needs the other required term/disable.
+      InventoryReadOptions partial;
+      partial.w1ManyBodyTerms = std::vector<ForceTerm>{{3, 2.5, -6.0}};
+      expectInvalid(
+          [&] {
+            (void)readOperatorInventory((dir / "set0.inv").string(), partial);
+          },
+          "needs one W1 Model4NF");
+      partial.noW1FourNf = true;
+      const OperatorInventory partialOk =
+          readOperatorInventory((dir / "set0.inv").string(), partial);
+      CHECK(orderingRecord(partialOk).find("3nf=W1; 4nf=none") !=
+            std::string::npos);
+
+      // Body rank 2 is not representable as Scalar3NF/Model4NF.
+      InventoryReadOptions badRank;
+      badRank.h0ManyBodyTerms = std::vector<ForceTerm>{{2, 2.0, -1.0}};
+      expectInvalid(
+          [&] {
+            (void)readOperatorInventory((dir / "set0.inv").string(), badRank);
+          },
+          "body rank 3 or 4");
+    }
+
     // W1 disable flags remove the corresponding terms before validation.
     {
       std::string no3 = set0Text();

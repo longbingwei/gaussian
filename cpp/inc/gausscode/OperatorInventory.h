@@ -208,13 +208,22 @@ void applyW1DisableFlags(OperatorInventory &inventory);
 // Optional overrides applied while reading an inventory file: the CLI/job
 // `--force-set` must match the file's force_set, the W1-only disable flags
 // remove the corresponding W1 terms, and `--nn-table-w1` overrides (or
-// supplies) the Set-1 W1 NNTablePotential. The returned inventory is
+// supplies) the Set-1 W1 NNTablePotential. For force-set inventories
+// `h0ManyBodyTerms` (`--term`) and `w1ManyBodyTerms` (`--term-w1`) replace
+// the Scalar3NF/Model4NF terms in the matching placement before the disable
+// flags and validation; a replacement keeps the existing label of the
+// same body rank when one is present (otherwise `3nf-h0`, `4nf-h0`,
+// `3nf-w1`, `4nf-w1`). H0 overrides are ignored for legacy inventories
+// (the CLI applies legacy `--term` to the reference force directly); W1
+// overrides require a force-set inventory. The returned inventory is
 // already order-resolved and validated.
 struct InventoryReadOptions {
   std::optional<ForceSetId> forceSet;
   bool noW1ThreeNf{false};
   bool noW1FourNf{false};
   std::optional<std::string> nnTableW1Path;
+  std::optional<std::vector<ForceTerm>> h0ManyBodyTerms;
+  std::optional<std::vector<ForceTerm>> w1ManyBodyTerms;
 };
 
 // Manifest and combined SHA-256 of all NN tables attached to the inventory

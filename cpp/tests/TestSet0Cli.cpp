@@ -92,6 +92,30 @@ void writeDeuteronFixture(const fs::path &path) {
                   "0\n0\n0\n0\n");
 }
 
+void writeTritonFixture(const fs::path &path) {
+  writeFile(path, "# fewbody-cg basis fixture v4\n"
+                  "system triton\n"
+                  "A 3\n"
+                  "channel 0\n"
+                  "sector 0 1 1 1 1\n"
+                  "force spin-local 2.0 0.0 0.0\n"
+                  "kernel_force spin-local 2.0 0.0 0.0\n"
+                  "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+                  "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+                  "r2_neutron=-0.1155\n"
+                  "overlap_tolerance 1e-8\n"
+                  "diagonal_floor 0.0\n"
+                  "traps 0.0\n"
+                  "levels 1\n"
+                  "shapes 2\n"
+                  "widths\n"
+                  "1.1 0.4 0.4 0.9\n"
+                  "0.7 -0.25 -0.25 1.3\n"
+                  "directions\n"
+                  "1.0 0.0\n"
+                  "0.6 0.8\n");
+}
+
 void writeContactTable(const fs::path &path) {
   const EftRegulator reg{600.0, 2, 197.3269804};
   const RadialGrid grid = glTailGrid(16, 8, reg.lambdaFm());
@@ -99,6 +123,37 @@ void writeContactTable(const fs::path &path) {
   cc.c2sMevFm5 = 1.0;
   cc.c2tMevFm5 = 1.0;
   writeNNTable(path.string(), eftContactTable(grid, cc, reg));
+}
+
+std::string set0TritonInventoryText(bool withManyBody) {
+  std::string text =
+      "gausscode operator inventory v1\n"
+      "force_set = 0\n"
+      "parameter_set = set0-cli-triton\n"
+      "h0_model = su4-common\n"
+      "term label=nn-h0 kind=NNCommon placement=H0 strength=-30.0 "
+      "range_fm=2.0 regulator=none source=test\n"
+      "term label=pair-w1 kind=SeparablePair placement=W1 "
+      "singlet_strength=-12.0 triplet_strength=-6.0 range_fm=1.7 "
+      "regulator=separable source=test\n"
+      "term label=c1s0-w1 kind=DerivativeContact channel=1S0 placement=W1 "
+      "strength=-0.5 regulator=gaussian2:Lambda=600MeV "
+      "source=analytic-contacts table=contact.txt\n"
+      "term label=c3s1-w1 kind=DerivativeContact channel=3S1 placement=W1 "
+      "strength=-0.5 regulator=gaussian2:Lambda=600MeV "
+      "source=analytic-contacts table=contact.txt\n"
+      "term label=csd-w1 kind=DerivativeContact channel=SD placement=W1 "
+      "strength=0.3 regulator=gaussian2:Lambda=600MeV "
+      "source=analytic-contacts table=contact.txt\n"
+      "term label=cp0-w1 kind=DerivativeContact channel=3P0 placement=W1 "
+      "strength=0.1 regulator=gaussian2:Lambda=600MeV "
+      "source=analytic-contacts table=contact.txt\n";
+  if (withManyBody)
+    text += "term label=3nf-w1 kind=Scalar3NF placement=W1 kappa_fm2=2.0 "
+            "strength=-4.0 regulator=none source=test\n"
+            "term label=4nf-w1 kind=Model4NF placement=W1 kappa_fm2=1.2 "
+            "strength=1.5 regulator=none source=test\n";
+  return text;
 }
 
 std::string set0InventoryText() {
@@ -178,6 +233,93 @@ int main() {
     CHECK(r.find(" prescription=") == std::string::npos);
     CHECK(r.find(" status=ok") != std::string::npos);
   }
+  // Force-set --term (H0) / --term-w1 (W1) overrides and job key term_w1.
+  {
+    const fs::path tfixture = dir / "triton.txt";
+    const fs::path invFull = dir / "set0_triton.inv";
+    const fs::path invNoMany = dir / "set0_triton_no_many.inv";
+    writeTritonFixture(tfixture);
+    writeFile(invFull, set0TritonInventoryText(true));
+    writeFile(invNoMany, set0TritonInventoryText(false));
+    auto runTriton = [&](const std::string &invPath, const std::string &extra,
+                         const fs::path &csv, const fs::path &rec) {
+      const std::string cmd =
+          bin + " triton --basis \"" + tfixture.string() + "\" --inventory \"" +
+          invPath + "\" --force-set 0 " + extra + " --csv \"" + csv.string() +
+          "\" --record \"" + rec.string() + "\"" + quiet;
+      return std::system(cmd.c_str());
+    };
+    auto readRow = [&](const fs::path &csv) {
+      const auto rows = readCsv(csv);
+      CHECK(rows.size() == 2 && rows[1].size() == 47);
+      if (rows.size() == 2 && rows[1].size() == 47)
+        return rows[1];
+      return std::vector<std::string>();
+    };
+
+    const fs::path baseCsv = dir / "triton_base.csv";
+    const fs::path baseRec = dir / "triton_base.rec";
+    CHECK(runTriton(invFull.string(), "", baseCsv, baseRec) == 0);
+    const auto baseRow = readRow(baseCsv);
+    const std::string baseRecord = readFirstLine(baseRec);
+    CHECK(baseRecord.find(" w1=3nf-w1,4nf-w1,") != std::string::npos);
+    CHECK(baseRecord.find(" three_nf=W1 four_nf=W1 ") != std::string::npos);
+
+    const std::string w1Override = "--term-w1 3,2.0,-8.0 --term-w1 4,1.2,3.0";
+    const fs::path w1Csv = dir / "triton_w1.csv";
+    const fs::path w1Rec = dir / "triton_w1.rec";
+    CHECK(runTriton(invFull.string(), w1Override, w1Csv, w1Rec) == 0);
+    const auto w1Row = readRow(w1Csv);
+    const std::string w1Record = readFirstLine(w1Rec);
+    CHECK(w1Record.find(" w1=3nf-w1,4nf-w1,") != std::string::npos);
+    if (!baseRow.empty() && !w1Row.empty()) {
+      CHECK_CLOSE(std::stod(w1Row[8]), std::stod(baseRow[8]), 1e-9);
+      CHECK(std::fabs(std::stod(w1Row[9]) - std::stod(baseRow[9])) > 1e-4);
+    }
+
+    // The same override supplies missing W1 many-body terms.
+    const fs::path supplyCsv = dir / "triton_supply.csv";
+    const fs::path supplyRec = dir / "triton_supply.rec";
+    CHECK(runTriton(invNoMany.string(), w1Override, supplyCsv, supplyRec) == 0);
+    const auto supplyRow = readRow(supplyCsv);
+    if (!w1Row.empty() && !supplyRow.empty()) {
+      CHECK_CLOSE(std::stod(supplyRow[8]), std::stod(w1Row[8]), 1e-9);
+      CHECK_CLOSE(std::stod(supplyRow[9]), std::stod(w1Row[9]), 1e-9);
+    }
+
+    // --term overrides/adds the H0 many-body terms and shows up in the
+    // ordering record.
+    const fs::path h0Csv = dir / "triton_h0.csv";
+    const fs::path h0Rec = dir / "triton_h0.rec";
+    CHECK(runTriton(invFull.string(), "--term 3,2.0,-5.0", h0Csv, h0Rec) == 0);
+    const auto h0Row = readRow(h0Csv);
+    const std::string h0Record = readFirstLine(h0Rec);
+    CHECK(h0Record.find(" three_nf=H0,W1 four_nf=W1 ") != std::string::npos);
+    CHECK(h0Record.find(" iterated=3nf-h0,nn-h0 ") != std::string::npos);
+    if (!baseRow.empty() && !h0Row.empty()) {
+      CHECK(std::fabs(std::stod(h0Row[8]) - std::stod(baseRow[8])) > 1e-4);
+    }
+
+    // Job key term_w1 uses the same W1 override.
+    const fs::path job = dir / "triton.job";
+    const fs::path jobCsv = dir / "triton_job.csv";
+    const fs::path jobRec = dir / "triton_job.rec";
+    writeFile(job, "system = triton\n"
+                   "basis = " +
+                       tfixture.string() + "\ninventory = " + invFull.string() +
+                       "\nforce_set = 0\n"
+                       "term_w1 = 3,2.0,-8.0 4,1.2,3.0\n"
+                       "csv = " +
+                       jobCsv.string() + "\nrecord = " + jobRec.string() +
+                       "\n");
+    const std::string jobCmd = bin + " job \"" + job.string() + "\"" + quiet;
+    CHECK(std::system(jobCmd.c_str()) == 0);
+    const auto jobRow = readRow(jobCsv);
+    if (!w1Row.empty() && !jobRow.empty()) {
+      CHECK_CLOSE(std::stod(jobRow[8]), std::stod(w1Row[8]), 1e-9);
+      CHECK_CLOSE(std::stod(jobRow[9]), std::stod(w1Row[9]), 1e-9);
+    }
+  }
   // Error exits: force-set mismatch, missing W1-only disable flags, SD
   // contact capability rejection, and legacy inventory on deuteron.
   {
@@ -207,10 +349,22 @@ int main() {
               "term label=c1s0-w1 kind=DerivativeContact channel=1S0 "
               "strength=-0.5 regulator=gaussian2:Lambda=600MeV "
               "source=analytic-contacts table=contact.txt\n");
-    const std::string legacyCmd = bin + " deuteron --basis \"" +
-                                  fixture.string() + "\" --inventory \"" +
-                                  legacy.string() + "\" " + quiet;
-    CHECK(std::system(legacyCmd.c_str()) != 0);
+    const std::string legacyBase = bin + " deuteron --basis \"" +
+                                   fixture.string() + "\" --inventory \"" +
+                                   legacy.string() + "\" ";
+    CHECK(std::system((legacyBase + quiet).c_str()) != 0);
+    // Legacy inventories reject --term-w1; force-set H0 overrides must be
+    // 3NF/4NF projector terms (body rank 3 or 4).
+    CHECK(std::system((legacyBase +
+                       "--no-w1-3nf --no-w1-4nf --term-w1 "
+                       "3,2.0,-4.0" +
+                       quiet)
+                          .c_str()) != 0);
+    CHECK(std::system((base +
+                       "--force-set 0 --no-w1-3nf --no-w1-4nf "
+                       "--term 2,2.0,-4.0" +
+                       quiet)
+                          .c_str()) != 0);
   }
 
   fs::remove_all(dir);

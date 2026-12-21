@@ -491,11 +491,14 @@ Layering:
   are reproducible run configurations.
 - CLI selection: `--force-set 0|1|2` (job key `force_set`) selects the
   new force-set path together with `--inventory FILE`. Existing
-  `--term`/`--term-w1`, `--no-w1-3nf`, `--no-w1-4nf` and
-  `--nn-table-w1` remain explicit overrides. No new pair-force CLI
-  override flags are added in the first implementation; pair parameters
-  live only in the inventory/parameter file. Legacy `--separable-pair`
-  remains unchanged for legacy runs.
+  `--term`/`--term-w1` (job keys `term`/`term_w1`),
+  `--no-w1-3nf`, `--no-w1-4nf` and `--nn-table-w1` remain explicit
+  overrides: `--term` replaces the H0 `Scalar3NF`/`Model4NF` list,
+  `--term-w1` replaces the W1 list before the disable flags and
+  validation, and labels are preserved for same-body-rank replacements.
+  No new pair-force CLI override flags are added in the first
+  implementation; pair parameters live only in the inventory/parameter
+  file. Legacy `--separable-pair` remains unchanged for legacy runs.
 - New inventory file skeleton:
 
 ```text

@@ -396,6 +396,12 @@ A=5,6.
 - **W1-only disable flags:** `--no-w1-3nf` and `--no-w1-4nf` remove the
   corresponding required W1 term before validation; zero strength is a
   present term and is distinct from disabled/absent.
+- **CLI/job many-body overrides:** `--term b,kappa,g` (job `term`) and
+  `--term-w1 b,kappa,g` (job `term_w1`) replace the H0 or W1
+  `Scalar3NF`/`Model4NF` list in a force-set inventory before the disable
+  flags and validation (preserving an existing same-body-rank label when
+  one is present). Pair and contact parameters have no CLI override and
+  stay inventory-only.
 - **A=5,6 component policy:** perturbation runs use one selected
   internal cluster component (A=5 components 0..3, A=6 components 0..5);
   W1 pair/table/contact sources must be component-diagonal in that

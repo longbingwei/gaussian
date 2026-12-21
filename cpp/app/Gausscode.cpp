@@ -45,6 +45,7 @@ void usage(std::ostream &os) {
         "                 cluster L=2 / coupled S-D orbital solve)\n"
         "                 [--overlap-tolerance T] [--sector "
         "L,twoS,twoJ,twoT,parity] [--term b,kappa,g]...\n"
+        "                 [--term-w1 b,kappa,g]... (force-set W1 override)\n"
         "                 [--separable-pair GS,RS,GT,RT] (direct-H0 "
         "separable singlet/triplet 2NF)\n"
         "                 explicit sector: A=3,4 spin-local L=0 or L=2; "
@@ -54,7 +55,9 @@ void usage(std::ostream &os) {
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
         "                 [--nn-table PATH] [--profile]\n"
-        "                 [--inventory FILE] [--pt-solver dense|cg]\n"
+        "                 [--inventory FILE] [--force-set 0|1|2]\n"
+        "                 [--no-w1-3nf] [--no-w1-4nf] [--nn-table-w1 PATH]\n"
+        "                 [--pt-solver dense|cg]\n"
         "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
         "                 [--response-svm] [--response-candidates FILE]\n"
         "                 [--pt-report PATH] [--nn-require-coverage]\n"
@@ -252,7 +255,7 @@ struct Options {
   std::optional<ForceSetId> forceSet;
   bool noW1ThreeNf = false, noW1FourNf = false;
   std::optional<std::string> nnTableW1Path;
-  std::vector<ForceTerm> cliTerms;
+  std::vector<ForceTerm> cliTerms, cliTermsW1;
   std::optional<SeparablePairForce> separablePair;
   double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
   PhysConst physConst;
@@ -336,6 +339,8 @@ void parseFlags(const std::string &command,
       opt.channelArg = value();
     } else if (a == "--term") {
       opt.cliTerms.push_back(parseTerm(value(), a));
+    } else if (a == "--term-w1") {
+      opt.cliTermsW1.push_back(parseTerm(value(), a));
     } else if (a == "--separable-pair") {
       opt.separablePair = parseSeparablePair(value(), a);
     } else if (a == "--eigen") {
@@ -383,37 +388,22 @@ std::string parseJob(const JobFile &job, Options &opt) {
   static const char *constantKeys[] = {
       "hbarC", "mN",  "massN", "mpi",      "massPi",
       "gA",    "fpi", "massP", "r_proton", "r2_neutron"};
-  static const char *nativeKeys[] = {"system",
-                                     "basis",
-                                     "omega0",
-                                     "levels",
-                                     "channel",
-                                     "overlap_tolerance",
-                                     "term",
-                                     "separable_pair",
-                                     "eigensolver",
-                                     "lanczos_tol",
-                                     "lanczos_restarts",
-                                     "max_memory_gb",
-                                     "csv",
-                                     "record",
-                                     "profile",
-                                     "nn_table",
-                                     "sector",
-                                     "inventory",
-                                     "force_set",
-                                     "no_w1_3nf",
-                                     "no_w1_4nf",
-                                     "nn_table_w1",
-                                     "pt_solver",
-                                     "pt_cg_tol",
-                                     "pt_cg_max_iterations",
-                                     "response_svm",
-                                     "response_candidates",
-                                     "pt_report",
-                                     "nn_require_coverage",
-                                     "iterate_tensor",
-                                     "stage_b"};
+  static const char *nativeKeys[] = {"system",         "basis",
+                                     "omega0",         "levels",
+                                     "channel",        "overlap_tolerance",
+                                     "term",           "term_w1",
+                                     "separable_pair", "eigensolver",
+                                     "lanczos_tol",    "lanczos_restarts",
+                                     "max_memory_gb",  "csv",
+                                     "record",         "profile",
+                                     "nn_table",       "sector",
+                                     "inventory",      "force_set",
+                                     "no_w1_3nf",      "no_w1_4nf",
+                                     "nn_table_w1",    "pt_solver",
+                                     "pt_cg_tol",      "pt_cg_max_iterations",
+                                     "response_svm",   "response_candidates",
+                                     "pt_report",      "nn_require_coverage",
+                                     "iterate_tensor", "stage_b"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -468,6 +458,9 @@ std::string parseJob(const JobFile &job, Options &opt) {
   if (job.has("term"))
     for (const std::string &token : splitWords(job.get("term", "")))
       opt.cliTerms.push_back(parseTerm(token, "term"));
+  if (job.has("term_w1"))
+    for (const std::string &token : splitWords(job.get("term_w1", "")))
+      opt.cliTermsW1.push_back(parseTerm(token, "term_w1"));
   if (job.has("separable_pair"))
     opt.separablePair =
         parseSeparablePair(job.get("separable_pair", ""), "separable_pair");
@@ -2109,6 +2102,9 @@ int main(int argc, char **argv) {
     if (opt.iterateTensor && !perturbative)
       throw std::invalid_argument(
           "--iterate-tensor requires --inventory (perturbative runs)");
+    if (!perturbative && !opt.cliTermsW1.empty())
+      throw std::invalid_argument(
+          "--term-w1 requires --inventory (force-set perturbative runs)");
     if (perturbative && command != "deuteron" && command != "triton" &&
         command != "alpha" && command != "n-alpha" && command != "a6")
       throw std::invalid_argument(
@@ -2394,6 +2390,10 @@ int main(int argc, char **argv) {
       invOptions.noW1ThreeNf = opt.noW1ThreeNf;
       invOptions.noW1FourNf = opt.noW1FourNf;
       invOptions.nnTableW1Path = opt.nnTableW1Path;
+      if (!opt.cliTerms.empty())
+        invOptions.h0ManyBodyTerms = opt.cliTerms;
+      if (!opt.cliTermsW1.empty())
+        invOptions.w1ManyBodyTerms = opt.cliTermsW1;
       const OperatorInventory inventory =
           readOperatorInventory(*opt.inventoryPath, invOptions);
       forceSetMode = inventory.forceSet.has_value();
