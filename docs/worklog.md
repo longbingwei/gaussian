@@ -1,3 +1,17 @@
+# 2026-12-22: R129 Link Force sets section to manual and sync manual
+
+- Added manual links throughout the `docs/forces.md` Force sets section:
+  intro pointers to force-set schema/perturbative options, a `manual`
+  column on the force-set capability matrix, links for derivative
+  contacts, trap, Set-1 table, disable flags, CLI/job overrides and
+  A=5,6 components, and updated the earlier capability table links for
+  force-set rows.
+- Updated `docs/manual.md` with back-links to `forces.md` set definitions
+  and capability matrix, clarified the A=2 `1S0`/`3S1` contact wording,
+  and linked the Set-1/Momentum-space and force-set capability notes.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
+
 # 2026-12-22: R128 Define Set 0/1/2 derivative contacts as 1S0/3S1 only
 
 - Updated `docs/forces.md` and `docs/manual.md` so every predefined

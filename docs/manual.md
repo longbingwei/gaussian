@@ -42,8 +42,10 @@ optional trap, `--nn-table` 3S1 S-S block and basis/SVM paths. New
 force-set perturbative runs (`--inventory` with `force_set = 0|1|2`)
 use the spin-local-basis channel-resolved two-channel path (`1S0` and
 `3S1` rows per trap), with S-wave separable H0/W1 pair terms, S-wave
-derivative contacts and (Set 1) S-wave W1 table blocks; see the
-perturbative section. The solve command has no `--force/--range/--strength`
+`1S0`/`3S1` derivative contacts and (Set 1) S-wave W1 table blocks; see
+the perturbative section and
+[`forces.md#force-sets-o44`](forces.md#force-sets-o44). The solve
+command has no `--force/--range/--strength`
 flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 `job` reads fdv2-style `key = value` files (see below).
 
@@ -240,7 +242,8 @@ exp(-r_ij^2/R^2)`:
   supported for A=5,6 selected-component S/P/SD runs: required `1S0`/
   `3S1` derivative contacts, W1 `SeparablePair` and
   `Scalar3NF`/`Model4NF` (unless disabled), optional H0 many-body terms,
-  and Set-1 W1 table blocks per the capability matrix below.
+  and Set-1 W1 table blocks per the
+  [force-set capability matrix](forces.md#force-set-capability-matrix).
   All-component A=6 perturbation is deferred.
   Stage B (`--iterate-tensor`, legacy `table-driven` only; not the new
   force-set schema) is supported for A=5,6 cluster perturbation with
@@ -316,6 +319,9 @@ exp(-r_ij^2/R^2)`:
 ### Force-set schema and sets (O44)
 
 Set 0/1/2 are the declarative force-set schema selected by `force_set`.
+The set definitions and per-A capability matrix are in
+[`forces.md#force-sets-o44`](forces.md#force-sets-o44) and
+[`forces.md#force-set-capability-matrix`](forces.md#force-set-capability-matrix).
 The legacy `prescription = su4-study|ppi-inspired|table-driven` interface
 is separate and is not an alias for Set 1/2; the legacy sections in this
 manual remain for compatibility.
@@ -385,7 +391,9 @@ new schema. The harmonic trap stays in H0 for every set/system:
   fills `pieces`, empty `h0_table_sha256`, `w1_table_sha256`, and block
   columns. `--pt-report` prints the `table W1` provenance, per-block
   mode-specific coverage, and the same consumed/ignored lists. W1 table
-  block capabilities: A=2 only S-wave 1S0/3S1; A=3,4 named
+  block capabilities (also in the
+  [force-set capability matrix](forces.md#force-set-capability-matrix)):
+  A=2 only S-wave 1S0/3S1; A=3,4 named
   1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar; A=5 P full
   linear-kernel set; A=5/6 S/L0 only 1S0/3S1; A=5/6 SD response S-wave
   plus SD/DS/D3D1 and L0<->L2 scalar/pw (rejecting 3P0/L=1-only blocks
@@ -525,8 +533,9 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   `placement=W1` with an attached incremental table (no H0 table);
   `--nn-table-w1 PATH` supplies or overrides it. W1 table blocks are
   appended to the explicit/cluster/channel W1 source groups; the
-  per-system/channel block capability and record/CSV provenance are
-  described in the force-set section above.
+  per-system/channel block capability and record/CSV provenance are in
+  the [force-set section](manual.md#force-set-schema-and-sets-o44) and
+  [`forces.md#force-set-capability-matrix`](forces.md#force-set-capability-matrix).
 - Legacy table-driven PT: `NNTablePotential` terms with explicit
   `placement=H0|W1|W2` and `table=PATH`; `pieces = incremental` (each
   designated table is the perturbation piece at its slot) or

@@ -138,13 +138,13 @@ The last column links to the CLI manual.
 | capability | A=2 | A=3 | A=4 | A=5 | A=6 | manual |
 |---|---|---|---|---|---|---|
 | SU(4) separable/local Gaussian 2NF in H0 (dense, legacy) | yes | yes | yes | yes | yes | [link](manual.md#su4-pair-forces) |
-| SU(4)-common separable force-set H0 (`NNCommon`, Set 0/1) | yes | yes | yes | yes | yes | [link](manual.md#perturbative-runs-and-inventories) |
-| separable central+spin-spin force-set H0 (`SeparablePair`, Set 2) | yes | yes | yes | yes | yes | [link](manual.md#perturbative-runs-and-inventories) |
-| W1 separable singlet/triplet pair (`SeparablePair`) | yes | yes | yes | yes | yes | [link](manual.md#perturbative-runs-and-inventories) |
-| W1 scalar separable 3NF/4NF (`Scalar3NF`/`Model4NF`, optional flag disable) | no (A=2 has no 3NF/4NF) | yes (4NF zero) | yes | yes | yes | [link](manual.md#perturbative-runs-and-inventories) |
+| SU(4)-common separable force-set H0 (`NNCommon`, Set 0/1) | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
+| separable central+spin-spin force-set H0 (`SeparablePair`, Set 2) | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
+| W1 separable singlet/triplet pair (`SeparablePair`) | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
+| W1 scalar separable 3NF/4NF (`Scalar3NF`/`Model4NF`, optional flag disable) | no (A=2 has no 3NF/4NF) | yes (4NF zero) | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | W1 derivative contacts | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
 | Set-1 standalone incremental W1 nn2b table | 1S0/3S1 | named/pw/scalar | named/pw/scalar | S: 1S0/3S1; P: full linear set; SD: SD/L0<->L2 | L0: 1S0/3S1; SD: SD/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
-| force-set perturbative driver (`--inventory --force-set 0|1|2`) | yes (channel 1S0/3S1) | yes | yes | selected-component S/P/SD | selected-component L0/SD | [link](manual.md#perturbative-runs-and-inventories) |
+| force-set perturbative driver (`--inventory --force-set 0|1|2`) | yes (channel 1S0/3S1) | yes | yes | selected-component S/P/SD | selected-component L0/SD | [link](manual.md#force-set-schema-and-sets-o44) |
 | SU(4) scalar separable 3NF in H0 (legacy/direct) | n/a | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | SU(4) scalar separable 4NF in H0 (legacy/direct) | n/a | n/a (zero) | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | separable singlet + triplet S-wave 2NF (direct dense/SVM/PPI) | no direct dense (channel path) | yes | yes | yes (dense/SVM S/P/D/SD; PPI/force-set) | yes (dense/SVM L=0/D/SD; PPI/force-set) | [link](manual.md#spin-local-force-and-explicit-sectors) |
@@ -353,6 +353,11 @@ and direct-solver capabilities.
 ## Force sets (O44)
 
 Set 0/1/2 are the declarative force-set schema selected by `force_set`.
+The CLI inventory schema, overrides, A=2/A=5,6 channel rules and
+record/CSV details are in
+[`manual.md#force-set-schema-and-sets-o44`](manual.md#force-set-schema-and-sets-o44);
+general perturbative options are in
+[`manual.md#perturbative-runs-and-inventories`](manual.md#perturbative-runs-and-inventories).
 All strengths and ranges are supplied externally in a resolved
 inventory; no parameter is inherited silently between sets or
 placements. The legacy
@@ -370,25 +375,26 @@ All pair terms use separable Gaussian regulators. H0 3NF/4NF terms are
 absent by default; explicit zero strength is present, while disabling a
 required W1 3NF/4NF removes the term. `FittedShift` and W2 terms are
 rejected in the new schema. Every Set 0/1/2 W1 uses the same two
-derivative contacts, `1S0` and `3S1`, for all systems; `3P0` and `SD`
-contact channels remain legacy-path capabilities and are not part of the
-predefined sets. The harmonic trap remains in H0 for every set and
-system (never W1/W2): `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
+[derivative contacts](manual.md#derivative-contacts-and-ope), `1S0` and
+`3S1`, for all systems; `3P0` and `SD` contact channels remain
+legacy-path capabilities and are not part of the predefined sets. The
+harmonic [trap](manual.md#trap) remains in H0 for every set and system
+(never W1/W2): `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
 
 ### Force-set capability matrix
 
-| capability | A=2 | A=3 | A=4 | A=5 | A=6 |
-|---|---|---|---|---|---|
-| H0 Set 0/1 SU(4)-common separable 2NF | yes | yes | yes | yes | yes |
-| H0 Set 1 independent parameters | yes | yes | yes | yes | yes |
-| H0 Set 2 separable central+spin-spin | yes | yes | yes | yes | yes |
-| W1 separable central+spin-spin source | yes | yes | yes | yes | yes |
-| W1 derivative contacts | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 |
-| W1 3NF/4NF | n/a (rejected) | required unless disabled; 4NF zero | required unless disabled | required unless disabled | required unless disabled |
-| Set-1 W1 table blocks | 1S0/3S1 | named 1S0/3S1/SD/DS/D3D1/3P0 + valid pw/scalar | same | S: 1S0/3S1; P: full linear set; SD: SD/DS/D3D1/L0<->L2 | L0: 1S0/3S1; SD: SD/DS/D3D1/L0<->L2 |
-| per trap CSV rows | 2 (`1S0`,`3S1`) | 1 | 1 | 1 | 1 |
-| selected cluster components | n/a | n/a | n/a | 0..3 | 0..5 |
-| all-component perturbative A=6 | n/a | n/a | n/a | n/a | deferred (no CLI mode) |
+| capability | A=2 | A=3 | A=4 | A=5 | A=6 | manual |
+|---|---|---|---|---|---|---|
+| H0 Set 0/1 SU(4)-common separable 2NF | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
+| H0 Set 1 independent parameters | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
+| H0 Set 2 separable central+spin-spin | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
+| W1 separable central+spin-spin source | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
+| W1 derivative contacts | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
+| W1 3NF/4NF | n/a (rejected) | required unless disabled; 4NF zero | required unless disabled | required unless disabled | required unless disabled | [link](manual.md#many-body-projectors) |
+| Set-1 W1 table blocks | 1S0/3S1 | named 1S0/3S1/SD/DS/D3D1/3P0 + valid pw/scalar | same | S: 1S0/3S1; P: full linear set; SD: SD/DS/D3D1/L0<->L2 | L0: 1S0/3S1; SD: SD/DS/D3D1/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
+| per trap CSV rows | 2 (`1S0`,`3S1`) | 1 | 1 | 1 | 1 | [link](manual.md#trap) |
+| selected cluster components | n/a | n/a | n/a | 0..3 | 0..5 | [link](manual.md#force-set-schema-and-sets-o44) |
+| all-component perturbative A=6 | n/a | n/a | n/a | n/a | deferred (no CLI mode) | [link](manual.md#force-set-schema-and-sets-o44) |
 
 - **A=2 channel path:** the radial `d=1` basis is resolved into the two
   coupled S-wave channels `(S,T)=(0,1)` (`1S0`, `twoS=0,twoT=2`) and
@@ -396,7 +402,8 @@ system (never W1/W2): `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
   degenerate between channels; the central+spin-spin W1 source is
   channel-diagonal, so channel-resolved references are sufficient. A=2
   supports S-wave separable pair/contact terms, S-wave Set-1 table
-  blocks, optional trap and no 3NF/4NF.
+  blocks, optional trap and no 3NF/4NF; see
+  [`manual.md#force-set-schema-and-sets-o44`](manual.md#force-set-schema-and-sets-o44).
 - **Set-1 table:** `table-w1` is an independent incremental W1
   perturbation (no H0 table, no recalibration). `--nn-table-w1 PATH`
   supplies or overrides it. Records carry
@@ -405,22 +412,27 @@ system (never W1/W2): `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
   `h0_table_sha256=`, `pieces=incremental`, and W1 coverage; the CSV has
   47 columns with
   `force_set,h0_model,parameter_set,three_nf,pair_h0,pair_w1` appended,
-  and `--pt-report` includes `table W1` provenance/coverage.
+  and `--pt-report` includes `table W1` provenance/coverage; see
+  [`manual.md#momentum-space-nn-tables`](manual.md#momentum-space-nn-tables).
 - **W1-only disable flags:** `--no-w1-3nf` and `--no-w1-4nf` remove the
   corresponding required W1 term before validation; zero strength is a
-  present term and is distinct from disabled/absent.
+  present term and is distinct from disabled/absent; see
+  [`manual.md#perturbative-runs-and-inventories`](manual.md#perturbative-runs-and-inventories).
 - **CLI/job many-body overrides:** `--term b,kappa,g` (job `term`) and
   `--term-w1 b,kappa,g` (job `term_w1`) replace the H0 or W1
   `Scalar3NF`/`Model4NF` list in a force-set inventory before the disable
   flags and validation (preserving an existing same-body-rank label when
   one is present). Pair and contact parameters have no CLI override and
-  stay inventory-only.
+  stay inventory-only; see
+  [`manual.md#perturbative-runs-and-inventories`](manual.md#perturbative-runs-and-inventories)
+  and [`manual.md#job-files-and-constants`](manual.md#job-files-and-constants).
 - **A=5,6 component policy:** perturbation runs use one selected
   internal cluster component (A=5 components 0..3, A=6 components 0..5);
   W1 pair/table/contact sources must be component-diagonal in that
   path, and cross-component blocks are rejected with an explicit
   capability error. The coupled `SD` response keeps the selected L=0
-  reference plus a five-component quadratic L=2 response block.
+  reference plus a five-component quadratic L=2 response block; see
+  [`manual.md#force-set-schema-and-sets-o44`](manual.md#force-set-schema-and-sets-o44).
 - **Tests/examples:** `TestSet0/1/2Inventory` (fast schema),
   `TestSet0/1/2Cli` (fast CLI), `TestSet0/1/2A2`/`A3A4`/`A5A6` (slow
   golden rows), and `TestSet0/1/2Examples` (`examples/force-sets/`).
