@@ -405,9 +405,11 @@ CTest targets:
   A=5/A=6 SU4 LO+3NF+4NF, spin-local central+spin+3NF+4NF and contact-table
   dense S/P/D/SD rows, direct separable H0+3NF/4NF dense S/P/D/SD rows
   with `clusterSpinReferenceStates`/`clusterOrbitalReferenceStates` and
-  SVM initial-energy parity; table-driven Stage A/B zero-tensor parity
+  SVM initial-energy parity; A=3/4 NLO scalar 3NF `FittedShift` W1
+  source/level rows; table-driven Stage A/B zero-tensor parity
   (E0 9.769235, E1 -0.256333, E2 -0.000944 MeV, r_m 1.87546) with
-  source-name check; production PPIG400 inventory record/source check.
+  source-name check; production PPIG400 inventory record/source check
+  including `3nf-lo-nlo`.
 - `TestProductionBasis` — P8c production-basis hand-off: small native
   reference convergence rows with equal-dimension controls (A=2 fixed
   15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10
@@ -428,13 +430,16 @@ CTest targets:
   alpha block kept) and a6 fixtures. Small-basis
   reproducibility/convergence gates, not fitted production tables; see the
   P8c table in `solver.md`. R100 adds the PPIG400 production PPI fit
-  gates: fit parameter/conversion anchors, validated 16-term H0/W1/W2
-  production inventory (`ppiProductionFit`/`ppiProductionInventory`),
-  N2LO contact-table polynomial check, committed production fixture
+  gates: fit parameter/conversion anchors, validated production H0/W1/W2
+  inventory (`ppiProductionFit`/`ppiProductionInventory`), N2LO
+  contact-table polynomial check, committed production fixture
   `cpp/tests/fixtures/ppi/triton_ppig400.txt` (12 shapes, `sep_pair` +
-  3NF, E0 -7.103094343 MeV), N=80 triton binding fit row
-  (-8.4818 MeV), and N=4/6 NLO/N2LO perturbative rows (E0 -5.809210/
-  -6.050136, E1 -0.751579/0.119491, E2 4.812657/3.636658 MeV).
+  LO 3NF, E0 -7.103094343 MeV), and N=80 triton binding fit row
+  (-8.4818 MeV). R104 adds the NLO 3NF `FittedShift` in W1
+  (`3nf-lo-nlo`, `delta g3 = -8.976018381 MeV`, 17-term inventory),
+  pins the N=80 NLO anchor E0 + E1 = -8.4818 MeV and updates the N=4/6
+  NLO/N2LO rows (E0 -5.809210/-6.050136, E1 -1.980615/-1.287847,
+  E2 5.320861/4.555672 MeV).
 - `TestResponseSvm` — P8b-1/P8b-2 response-state SVM: 87 orthonormal
   candidates from the triton spin-local P6 tensor benchmark (all-pairs
   orthonormality; non-orthogonal candidate rejection); 5-ket greedy
@@ -894,24 +899,28 @@ system/channel variants (including CLI, SVM and Stage B).
 | Set 1 LO SU(4) separable 2NF + 3NF | TF SU4 LO+3NF+4NF; PpiH0 equal-strength; Cli/Replay | TF; PpiH0; Cli/Replay | TF SU4 S/P/a6 rows; Cluster SU4/CLI | TF SU4; Cluster SU4/CLI |
 | Set 1 NLO central + spin-spin (1S0 != 3S1) | TF spin-local explicit; Sector/PpiH0 | TF; Sector/PpiH0 | TF spin-local+3NF/4NF S/P; Cluster R76/R79/R99 | TF L=0; Cluster R76/R99 |
 | Set 1 NLO two-derivative 2NF | TF contact H0; PT/OP W1 contacts | TF; PT/OP | TF contact-table dense S/P/D/SD; Cluster R77/R92 | TF contact-table dense L=0/D/SD; Cluster R77/R92 |
+| Set 1 NLO scalar 3NF shift (W1) | TF A=3 3NF-W1; PB N=80 anchor + N=4/6 | TF A=4 3NF-W1 | Cluster R95 A=5 PPI shift-3nf W1 | Cluster R95 A=6 PPI shift-3nf W1 |
 | Set 1 NLO separable 4NF (H0) | TF body-rank>A zero check | TF 4NF H0-only shift | TF terms34 + Cluster R84/R99 active-term check | TF terms34 + Cluster R84/R99 |
 | Set 1 NLO nn2b tables | TF table H0; PT/OP table-driven; Cli | TF table H0; PT/OP; Cli | TF contact-table dense S/P/D/SD; Cluster R88/R92/R95 | TF contact-table dense L=0/D/SD; Cluster R92/R95 |
 | Set 2 LO central + spin-spin 2NF + 3NF | TF spin-local explicit + TF separable H0; Sector | TF spin-local + separable H0; Sector | TF spin-local + TF separable H0 S/P; CLI/SVM R99 | TF spin-local + separable H0; CLI/SVM R99 |
 | Set 2 NLO two-derivative 2NF | TF W1 contact sources (c2-nlo/c2sd-nlo); PpiH0/OP | TF/PpiH0/OP | TF contact-table dense direct; Cluster R88/R92/R97 | TF contact-table dense direct; Cluster R92/R97 |
+| Set 2 NLO scalar 3NF shift (W1) | TF A=3 3NF-W1; PB N=80 anchor + N=4/6 | TF A=4 3NF-W1 | Cluster R95 A=5 PPI shift-3nf W1 | Cluster R95 A=6 PPI shift-3nf W1 |
 | Set 2 NLO separable 4NF (H0) | TF zero check | TF 4NF H0-only + terms34 | TF terms34 + Cluster R99 | TF terms34 + Cluster R99 |
 | Set 2 NLO nn2b tables | TF table H0/W1; OP/PT | TF; OP/PT | TF dense table rows; Cluster PPI/Stage B R95/R96 | TF dense table rows; Cluster PPI/Stage B R95/R96 |
 | table-driven Stage A/B parity | TF zero-tensor A/B parity; PT | PT/Cluster | Cluster R96; SVM Stage B | Cluster R96; SVM Stage B |
-| PPI production fit/fixture | PB fit anchors + triton fixture/N=80 row + N=4/6 rows | PB fit anchors (shared parameters) | A=5,6 cluster PPI inventory path tested in Cluster R95/R99; production LECs/tables reusable | same |
+| PPI production fit/fixture | PB fit anchors (incl. NLO 3NF W1 shift) + triton fixture/N=80 rows + N=4/6 rows | PB fit anchors (shared parameters) | A=5,6 cluster PPI inventory path tested in Cluster R95/R99; production LECs/tables reusable | same |
 | SVM/CLI parity anchors | SVM R99/R94; Cluster R99/R96; Cli R99/Basis | same | SVM R99/R94/R96; Cluster R99/R96/R95 | SVM R99/R94/R96; Cluster R99/R96/R95 |
 
 Notes: Set 2 LO at A=3,4 has two equivalent direct H0 representations
 covered in TF: spin-local `V_c+V_sigma sigma.sigma` + scalar terms and
 the R99 analytic separable singlet/triplet `SeparablePairForce` + scalar
 terms. Set 2 A=5,6 direct dense rows cover S/P/D/SD via
-`Interaction::separablePair` and fixture/CLI/SVM paths; O33 production
-PPI fit rows use `PpiProduction` with PPIG400 Gaussian LECs and the
-fitted scalar 3NF. L=1 reference policy is pinned by the R70 coverage
-checks in OP/Cli and documented in forces/manual/solver.
+`Interaction::separablePair` and fixture/CLI/SVM paths; the NLO 3NF
+shift is a W1 source in both target sets (explicit A=3,4 and cluster
+A=5,6; production preset in PB). O33 production PPI fit rows use
+`PpiProduction` with PPIG400 Gaussian LECs, the fitted LO scalar 3NF
+and its NLO W1 `FittedShift`. L=1 reference policy is pinned by the R70
+coverage checks in OP/Cli and documented in forces/manual/solver.
 
 ## P8 production-basis convergence (R50)
 
@@ -959,7 +968,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~388 s (R101: cluster ~137 s, svm ~80 s, target-forces ~66 s, perturbative-levels ~26 s, explicit-momentum ~17 s, production ~4 s, operator-inventory ~2 s, ppi-h0 ~2 s, cluster PPI/StageB included; heavy label separate row) |
+| native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~429 s (R104: cluster ~145 s, svm ~81 s, target-forces ~74 s, perturbative-levels ~25 s, explicit-momentum ~16 s, production ~5 s, operator-inventory ~2 s, ppi-h0 ~3 s, cluster PPI/StageB included; heavy label separate row) |
 | native CTest heavy label (`-L heavy`, 4 tests incl. setup) | ~122 s (R101: export heavy 37 s, replay heavy 34 s, CLI heavy 43 s) |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~31 s on R101 (solver 6 s, job files 20 s) |

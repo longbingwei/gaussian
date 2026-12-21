@@ -208,6 +208,10 @@ PpiProductionFit ppiProductionFit() {
   f.threeBodyKappaFm2 = std::pow(f.cutoffMev / f.hbarC, 2);
   // Fit to B(3H) = 8.4818 MeV on trialShapes(3, spin range R, 80, 38603).
   f.threeBodyStrengthMev = 36.506591799;
+  // NLO W1 FittedShift of the scalar 3NF: fit on the same N=80 basis so
+  // that E0 + E1 = -8.4818 MeV with all production W1 two-body terms and
+  // this many-body shift (E0 = LO pair + LO 3NF; E1 = W1 expectation).
+  f.threeBodyNloShiftMev = -8.976018381;
   f.source = "fdv2-chengdu-ppi400-gaussian2-pwa";
   return f;
 }
@@ -258,6 +262,14 @@ OperatorInventory ppiProductionInventory(const RadialGrid &grid,
   t3.kappaFm2 = fit.threeBodyKappaFm2;
   t3.source = "gausscode-triton-binding-fit-B3-8.4818MeV";
   inv.terms.push_back(t3);
+
+  // NLO W1: FittedShift of the scalar 3NF at the same kappa, fitted on
+  // the declared N=80 production basis to hold B(3H) at NLO.
+  InventoryTerm sh3 = base("3nf-lo-nlo", InventoryKind::FittedShift, "", 1,
+                           fit.threeBodyNloShiftMev);
+  sh3.shifts = "3nf-lo";
+  sh3.source = "gausscode-triton-binding-nlo-fit-B3-8.4818MeV";
+  inv.terms.push_back(sh3);
 
   // NLO W1: OPE (central/tensor/3P0) with the Gaussian power-2 cutoff.
   const NNTable opeCentral =

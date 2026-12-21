@@ -16,6 +16,7 @@
 
 #include "gausscode/BasisGen.h"
 #include "gausscode/EftOperators.h"
+#include "gausscode/ExplicitMomentum.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Momentum.h"
@@ -23,6 +24,7 @@
 #include "gausscode/PpiProduction.h"
 #include "gausscode/PhysConst.h"
 #include "gausscode/ResponseSvm.h"
+#include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"
 
@@ -60,6 +62,25 @@ Basis makeBasis(int A, const std::vector<std::vector<double>> &w,
     b.widths.insert(b.widths.end(), x.begin(), x.end());
   b.directions = dir;
   return b;
+}
+
+// Expectation of a primitive matrix in the retained ground state c = C z.
+double retainedExpectation(const ExplicitSectorStates &st,
+                           const std::vector<double> &prim) {
+  const int n = st.map.inputShapes, rank = st.map.rank;
+  const std::vector<double> &z = st.vectors[0];
+  std::vector<double> c((size_t)n, 0.0);
+  for (int a = 0; a < n; ++a)
+    for (int r = 0; r < rank; ++r)
+      c[(size_t)a] += st.map.C[(size_t)a * rank + r] * z[(size_t)r];
+  double e = 0.0;
+  for (int a = 0; a < n; ++a) {
+    double row = 0.0;
+    for (int b = 0; b < n; ++b)
+      row += prim[(size_t)a * n + b] * c[(size_t)b];
+    e += c[(size_t)a] * row;
+  }
+  return e;
 }
 
 } // namespace
@@ -350,13 +371,13 @@ int main() {
     CHECK_CLOSE(fit.lo.tripletRangeFm, fit.rangeFm, 0.0);
     CHECK_CLOSE(fit.threeBodyKappaFm2, std::pow(fit.cutoffMev / fit.hbarC, 2),
                 1e-14);
-    CHECK(fit.threeBodyStrengthMev > 0.0 &&
+    CHECK(fit.threeBodyStrengthMev > 0.0 && fit.threeBodyNloShiftMev < 0.0 &&
           fit.source == "fdv2-chengdu-ppi400-gaussian2-pwa");
     std::printf("  PPI production fit: Lambda %d MeV R %.9f gs %.9f gt %.9f "
-                "g3 %.9f kappa3 %.9f\n",
+                "g3 %.9f dg3nlo %.9f kappa3 %.9f\n",
                 fit.cutoffMev, fit.rangeFm, fit.lo.singletMev,
                 fit.lo.tripletMev, fit.threeBodyStrengthMev,
-                fit.threeBodyKappaFm2);
+                fit.threeBodyNloShiftMev, fit.threeBodyKappaFm2);
 
     const RadialGrid grid =
         glTailGrid(16, 8, static_cast<double>(fit.cutoffMev) / fit.hbarC);
@@ -364,12 +385,24 @@ int main() {
     const std::string rec = orderingRecord(inv);
     CHECK(rec == "prescription=ppi-inspired; "
                  "iterated=3nf-lo(LO),nn-lo-singlet(LO),nn-lo-triplet(LO); "
-                 "w1=c2s-nlo(NLO),c2sd-nlo(NLO),c2t-nlo(NLO),cp0-nlo(NLO),"
-                 "nn-lo-singlet-nlo(NLO),nn-lo-triplet-nlo(NLO),ope-3p0(NLO),"
-                 "ope-central(NLO),ope-tensor(NLO); "
+                 "w1=3nf-lo-nlo(NLO),c2s-nlo(NLO),c2sd-nlo(NLO),c2t-nlo(NLO),"
+                 "cp0-nlo(NLO),nn-lo-singlet-nlo(NLO),nn-lo-triplet-nlo(NLO),"
+                 "ope-3p0(NLO),ope-central(NLO),ope-tensor(NLO); "
                  "w2=c-n2lo-1s0(N2LO),c-n2lo-3p0(N2LO),c-n2lo-3s1(N2LO),"
                  "c-n2lo-sd(N2LO); 4nf=none; iteration=W1+W2");
-    CHECK(inv.terms.size() == 16);
+    CHECK(inv.terms.size() == 17);
+    const InventoryTerm *shift3 = nullptr;
+    for (const InventoryTerm &term : inv.terms)
+      if (term.label == "3nf-lo-nlo")
+        shift3 = &term;
+    CHECK(shift3 != nullptr && shift3->kind == InventoryKind::FittedShift &&
+          shift3->order == 1 && shift3->shifts == "3nf-lo" &&
+          shift3->placement == InventoryPlacement::W1);
+    if (shift3 != nullptr) {
+      CHECK_CLOSE(shift3->strength, fit.threeBodyNloShiftMev, 1e-15);
+      CHECK(shift3->kappaFm2 == 0.0);
+      CHECK(shift3->source == "gausscode-triton-binding-nlo-fit-B3-8.4818MeV");
+    }
     // Check one production contact table value against the raw fitted LEC
     // polynomial: 1S0 N2LO Cs4 + Cs5 Q^2 + Cs6 p'^2 p^2.
     const InventoryTerm *n2s = nullptr;
@@ -417,6 +450,50 @@ int main() {
     const ExplicitSectorStates stFit =
         explicitSectorStates(3, b80, lo, 1, 1, 0.0, 1e-8, pc, 0);
     CHECK_CLOSE(stFit.values[0], -8.4818, 5e-6);
+    // NLO anchor: all W1 pair terms plus the 3NF FittedShift give
+    // E0 + E1 = -8.4818 MeV on the declared N=80 production basis.
+    {
+      PerturbativeSectorSpec anchor;
+      anchor.particles = 3;
+      anchor.basis0 = b80;
+      anchor.basis2 = b80;
+      anchor.force = spin;
+      anchor.force.terms = lo.terms;
+      anchor.twoS = 1;
+      anchor.twoT = 1;
+      anchor.overlapTolerance = 1e-8;
+      anchor.physConst = pc;
+      const PerturbativeSectorSpec filled =
+          sectorSpecFromInventory(inv, anchor);
+      Basis phys = b80;
+      const double r2 = fit.rangeFm * fit.rangeFm;
+      for (double &w : phys.widths)
+        w /= r2;
+      const SpinIsospinSpace space = spinIsospinSpace(3, 1, 1);
+      double e1 = 0.0, e1Shift3 = 0.0;
+      for (const SectorOperatorGroup &g : filled.w1) {
+        double val = 0.0;
+        if (!g.pairTerms.empty()) {
+          const NNTable &gridTable = *g.pairTerms.front().table;
+          const std::vector<double> prim = momentumExplicitPairOperator(
+              3, phys, space, gridTable, g.pairTerms);
+          val = retainedExpectation(stFit, prim);
+        }
+        if (!g.manyBodyTerms.empty()) {
+          const std::vector<double> prim = explicitSectorManyBodyOperator(
+              3, b80, g.manyBodyTerms, fit.rangeFm, 1, 1, 0);
+          val = retainedExpectation(stFit, prim);
+        }
+        e1 += val;
+        if (g.name == "3nf-lo-nlo")
+          e1Shift3 = val;
+      }
+      CHECK(std::fabs(e1Shift3) > 1e-4);
+      CHECK_CLOSE(stFit.values[0] + e1, -8.4818, 1e-7);
+      std::printf("  PPI NLO anchor N=80: E0 %.9f E1 %.9f (3NF shift %.9f) "
+                  "total %.9f\n",
+                  stFit.values[0], e1, e1Shift3, stFit.values[0] + e1);
+    }
     // Production NLO/N2LO perturbative rows on the declared small bases.
     for (int N : {4, 6}) {
       Basis b0 = trialShapes(3, spin, N, 38603, pc);
@@ -442,8 +519,18 @@ int main() {
         CHECK_CLOSE(filled.separableH0->singletMev, fit.lo.singletMev, 1e-13);
         CHECK_CLOSE(filled.separableH0->tripletRangeFm, fit.rangeFm, 1e-13);
       }
-      bool sawOpe3p0 = false;
+      bool sawOpe3p0 = false, sawShift3 = false;
       for (const SectorOperatorGroup &g : filled.w1) {
+        if (g.name == "3nf-lo-nlo") {
+          sawShift3 = true;
+          CHECK(g.manyBodyTerms.size() == 1);
+          if (!g.manyBodyTerms.empty()) {
+            CHECK(g.manyBodyTerms[0].bodyRank == 3);
+            CHECK_CLOSE(g.manyBodyTerms[0].kappa, fit.threeBodyKappaFm2, 1e-14);
+            CHECK_CLOSE(g.manyBodyTerms[0].strengthMev,
+                        fit.threeBodyNloShiftMev, 1e-15);
+          }
+        }
         if (g.name != "ope-3p0")
           continue;
         sawOpe3p0 = true;
@@ -453,16 +540,21 @@ int main() {
           CHECK(t.lp == 1 && t.l == 1 && t.s == 1 && t.j == 0 && t.t == 1);
         }
       }
-      CHECK(sawOpe3p0);
+      CHECK(sawOpe3p0 && sawShift3);
       const PerturbativeLevel lv = perturbSector(filled);
+      bool sawShift3Source = false;
+      for (const std::string &nm : lv.sourceNames)
+        if (nm == "3nf-lo-nlo")
+          sawShift3Source = true;
+      CHECK(sawShift3Source);
       if (N == 4) {
         CHECK_CLOSE(lv.e0, -5.809210, 1e-5);
-        CHECK_CLOSE(lv.e1, -0.751579, 2e-5);
-        CHECK_CLOSE(lv.e2, 4.812657, 2e-5);
+        CHECK_CLOSE(lv.e1, -1.980615, 2e-5);
+        CHECK_CLOSE(lv.e2, 5.320861, 2e-5);
       } else {
         CHECK_CLOSE(lv.e0, -6.050136, 2e-5);
-        CHECK_CLOSE(lv.e1, 0.119491, 2e-5);
-        CHECK_CLOSE(lv.e2, 3.636658, 2e-5);
+        CHECK_CLOSE(lv.e1, -1.287847, 2e-5);
+        CHECK_CLOSE(lv.e2, 4.555672, 2e-5);
       }
       // The H0 energy equals the direct explicit-sector solve with the same
       // production force and 3NF term.

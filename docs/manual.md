@@ -98,14 +98,16 @@ C(A,b) subsets):
   (default 1). Repeatable; values are copied into the fixture `term`
   line and matched against inventory H0 terms.
 - Works in the SU(4) spatial solvers and, through the inventory, in the
-  A=3,4 perturbative driver: `Scalar3NF` is H0; `Model4NF` may be H0,
+  A=3,4 explicit perturbative driver and the A=5,6 cluster perturbative
+  driver (L=0 reference block): `Scalar3NF` is H0; `Model4NF` may be H0,
   W1 or W2 (perturbative placement needs `order >= 1`), and a
   `FittedShift` of `Scalar3NF`/`Model4NF` adds a delta-strength
   projector in W1/W2 at the base `kappa_fm2` (a zero shift
   `kappa_fm2` inherits the base value; a nonzero one must match it).
-  The SU(4) scalar W1/W2 source matrices are verified against an
-  independent projected-subset reference and full-Hamiltonian Taylor
-  and finite-difference solves in `TestPpiH0`.
+  The NLO 3NF target term is `FittedShift` of `Scalar3NF` in W1. The
+  SU(4) scalar W1/W2 source matrices are verified against an independent
+  projected-subset reference and full-Hamiltonian Taylor and
+  finite-difference solves in `TestPpiH0`.
 
 ## Spin-local force and explicit sectors
 
@@ -175,12 +177,14 @@ exp(-r_ij^2/R^2)`:
   perturbative driver; R96 adds table-driven cluster Stage B
   (`--channel SD --iterate-tensor`) with a coupled L=0/L=2 reference
   group, dense W1/W2 sources and block radii.
-  For A=5,6 the target NLO terms are entered directly into this dense H0
-  (spin-local central+spin-spin, scalar `--term` projectors, NN-table
-  blocks/contacts in the selected S/P/D/SD channel). An optional
-  single-component perturbative W1/W2 driver is also available (R87, see
-  the perturbative section) for scalar and L=0 pair sources; target
-  Set 1/2 still use direct H0.
+  For A=5,6 the target NLO two-body and 4NF terms are entered directly
+  into this dense H0 (spin-local central+spin-spin, scalar `--term`
+  projectors, NN-table blocks/contacts in the selected S/P/D/SD
+  channel). The target NLO scalar 3NF shift is instead a W1 source in
+  the cluster perturbative driver (single selected component or the L=0
+  reference block of the coupled SD response path). The single-component
+  perturbative W1/W2 driver is available (R87, see the perturbative
+  section) for scalar and L=0 pair sources.
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
   units; `--family trial|compact`, `--shapes`, `--seed`). For A=5,6 use
   `basis import --kind spin-local` with physical fm^-2 widths and
@@ -214,9 +218,10 @@ exp(-r_ij^2/R^2)`:
   force must match the common SU4 `NNCommon` with `spinMev=0`),
   `ppi-inspired` (R95: analytic separable singlet/triplet pair H0 in the
   selected S/P/SD channel, zero-strength spin-local basis force, scalar
-  3NF/4NF H0 terms and separable NN/3NF/4NF `FittedShift` sources; the
-  API also accepts `spec.force.separablePair` as the same H0 when
-  `spec.separableH0` is unset, while table-driven H0 rejects both) and
+  3NF/4NF H0 terms and separable NN/3NF/4NF `FittedShift` sources,
+  including the target NLO scalar 3NF shift in W1; the API also accepts
+  `spec.force.separablePair` as the same H0 when `spec.separableH0` is
+  unset, while table-driven H0 rejects both) and
   `table-driven` (LO table H0; A=5 P accepts higher partial-wave table
   pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only; A=5,6
   cluster table-driven Stage A/B is available through SD/`--iterate-tensor`).
@@ -303,20 +308,23 @@ the fitted LO 1S0/3S1 contacts map to `SeparablePairForce` strengths at
 `g_t = -56.114488569 MeV`), and one scalar separable 3NF at
 `kappa = Lambda^2 = 4.109103140 fm^-2` is fitted to
 `B(3H) = 8.4818 MeV` on `trialShapes(3, spin-local range R, 80 shapes,
-seed 38603)` (`g_3 = 36.506591799 MeV`). The returned ordered
-`ppi-inspired` inventory contains H0 (`nn-lo-singlet`, `nn-lo-triplet`,
-`3nf-lo`), W1 OPE central/tensor/3P0 plus NLO constant shifts and
+seed 38603)` (`g_3 = 36.506591799 MeV`). Its NLO `FittedShift` in W1
+(`3nf-lo-nlo`, same `kappa`) has `delta g_3 = -8.976018381 MeV`, fitted
+on the same N=80 basis so that the NLO energy `E0 + E1 = -8.4818 MeV`
+(the LO 3NF stays iterated in H0). The returned ordered `ppi-inspired`
+inventory contains H0 (`nn-lo-singlet`, `nn-lo-triplet`, `3nf-lo`), W1
+`3nf-lo-nlo` plus OPE central/tensor/3P0, NLO constant shifts and
 derivative contacts (1S0/3S1 Q^2, SD, 3P0), and W2 full N2LO
 1S0/3S1/SD/3P0 contact tables. Every term carries a provenance
 `source`/`regulator` string; `sectorSpecFromInventory` needs a
 zero-strength `spin-local` basis spec with `force.terms` matching the
-returned 3NF term. The committed production fixture
+returned LO 3NF term. The committed production fixture
 `cpp/tests/fixtures/ppi/triton_ppig400.txt` stores the production
-triton pair/term force and 12 trial shapes; `TestProductionBasis` pins
-the fit anchors, fixture row, N=80 triton binding row and N=4/6
-NLO/N2LO rows. Production 4NF, cutoff refits and uncertainty estimates
-remain calibration follow-ups under O26; 4NF placement stays
-configurable in the PPI inventory.
+triton pair/LO-term force and 12 trial shapes; `TestProductionBasis`
+pins the fit anchors (including the NLO 3NF W1 shift), fixture row,
+N=80 LO/NLO binding rows and N=4/6 NLO/N2LO rows. Production 4NF,
+cutoff refits and uncertainty estimates remain calibration follow-ups
+under O26; 4NF placement stays configurable in the PPI inventory.
 
 ## Derivative contacts and OPE
 

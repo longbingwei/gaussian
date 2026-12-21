@@ -21,12 +21,14 @@ namespace gausscode {
 //
 // The separable H0 pair strengths are equivalent to the fitted LO
 // contacts C_s(1) with the normalized Gaussian projector of range
-// R = 2 hbarC/Lambda = 0.986634902 fm; the scalar 3NF strength is fitted
-// to the triton binding energy B(3H) = 8.4818 MeV on the declared
+// R = 2 hbarC/Lambda = 0.986634902 fm; the scalar 3NF LO strength is
+// fitted to the triton binding energy B(3H) = 8.4818 MeV on the declared
 // production trial basis (trialShapes(3, spin-local range R, 80 shapes,
 // seed 38603), free space h0 = 0), with projector kappa = Lambda^2 in
-// fm^-2. The NLO/N2LO contact arrays are retained verbatim so the
-// production inventory and provenance record are self-contained.
+// fm^-2. Its NLO FittedShift in W1 is fitted on the same basis so that
+// E0 + E1 = -8.4818 MeV at NLO (the LO 3NF remains iterated in H0). The
+// NLO/N2LO contact arrays are retained verbatim so the production
+// inventory and provenance record are self-contained.
 struct PpiProductionFit {
   int cutoffMev{400};
   double hbarC{197.3269804};
@@ -40,7 +42,8 @@ struct PpiProductionFit {
   std::array<double, 3> p30Cs{};     // 3P0 Cs1..Cs3
   double threeBodyKappaFm2{0.0};
   double threeBodyStrengthMev{0.0};
-  std::string source; // provenance string for the inventory terms
+  double threeBodyNloShiftMev{0.0}; // NLO W1 FittedShift delta strength
+  std::string source;               // provenance string for the inventory terms
 };
 
 // The production fit constants described above.
@@ -49,7 +52,8 @@ PpiProductionFit ppiProductionFit();
 // Complete ordered PPI-inspired production inventory on `grid`:
 //   H0: NNSinglet + NNTriplet (fitted PPIG400 separable LO) + Scalar3NF
 //       (fitted to triton binding);
-//   W1: OPE central/tensor/3P0 (Gaussian power 2, Lambda = 400 MeV),
+//   W1: FittedShift of Scalar3NF (`3nf-lo-nlo`, NLO delta strength),
+//       OPE central/tensor/3P0 (Gaussian power 2, Lambda = 400 MeV),
 //       NLO contact shifts of the separable LO strengths (Cs2 constants)
 //       and NLO derivative contacts (Cs3 1S0/3S1 Q^2, Cs4 SD/3P0);
 //   W2: N2LO derivative contacts for 1S0, 3S1, SD and 3P0 (Cs4..Cs9).

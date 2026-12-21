@@ -273,6 +273,82 @@ int main() {
   }
 
   // ---------------------------------------------------------------------
+  // Set 1/2 A=3,4 NLO scalar 3NF shift in W1: SU(4)-study inventory with
+  // Scalar3NF in H0 and its FittedShift in W1 (base kappa inherited).
+  // ---------------------------------------------------------------------
+  {
+    Interaction nn =
+        makeInteraction("spin-local", R, -17.0, 0.0, true, true, true);
+    nn.terms = {{3, 2.0, -5.0, 1}};
+    OperatorInventory inv;
+    inv.prescription = OrderingPrescription::SU4Study;
+    InventoryTerm nnc;
+    nnc.label = "nn-common";
+    nnc.kind = InventoryKind::NNCommon;
+    nnc.strength = -17.0;
+    nnc.rangeFm = R;
+    nnc.fitted = true;
+    nnc.regulator = "gaussian";
+    nnc.source = "target";
+    inv.terms.push_back(nnc);
+    InventoryTerm t3;
+    t3.label = "3nf";
+    t3.kind = InventoryKind::Scalar3NF;
+    t3.strength = -5.0;
+    t3.kappaFm2 = 2.0;
+    t3.fitted = true;
+    t3.regulator = "gaussian";
+    t3.source = "target";
+    inv.terms.push_back(t3);
+    InventoryTerm sh3;
+    sh3.label = "3nf-nlo";
+    sh3.kind = InventoryKind::FittedShift;
+    sh3.order = 1;
+    sh3.strength = -0.8;
+    sh3.fitted = true;
+    sh3.shifts = "3nf";
+    sh3.regulator = "gaussian";
+    sh3.source = "target";
+    inv.terms.push_back(sh3);
+    applyOrdering(inv);
+    validateInventory(inv);
+
+    PerturbativeSectorSpec sp3;
+    sp3.particles = 3;
+    sp3.basis0 = tri0;
+    sp3.basis2 = tri2;
+    sp3.force = nn;
+    sp3.twoS = 1;
+    sp3.twoT = 1;
+    sp3.overlapTolerance = tol;
+    sp3.physConst = pc;
+    const PerturbativeLevel l3 =
+        perturbSector(sectorSpecFromInventory(inv, sp3));
+    CHECK(l3.sourceNames.size() == 1 && l3.sourceNames[0] == "3nf-nlo");
+    CHECK_CLOSE(l3.e0, 8.392803, 2e-6);
+    CHECK_CLOSE(l3.e1, -0.073517, 2e-6);
+    CHECK_CLOSE(l3.e2, -0.000015, 2e-6);
+    PerturbativeSectorSpec sp4;
+    sp4.particles = 4;
+    sp4.basis0 = alp0;
+    sp4.basis2 = alp2;
+    sp4.force = nn;
+    sp4.twoS = 0;
+    sp4.twoT = 0;
+    sp4.overlapTolerance = tol;
+    sp4.physConst = pc;
+    const PerturbativeLevel l4 =
+        perturbSector(sectorSpecFromInventory(inv, sp4));
+    CHECK(l4.sourceNames.size() == 1 && l4.sourceNames[0] == "3nf-nlo");
+    CHECK_CLOSE(l4.e0, 7.014299, 2e-6);
+    CHECK_CLOSE(l4.e1, -0.273550, 2e-6);
+    CHECK_CLOSE(l4.e2, -0.000714, 2e-6);
+    std::printf("  Set1/2 A=3/4 NLO 3NF W1: A3 E0 %.6f E1 %.6f E2 %.6f | "
+                "A4 E0 %.6f E1 %.6f E2 %.6f\n",
+                l3.e0, l3.e1, l3.e2, l4.e0, l4.e1, l4.e2);
+  }
+
+  // ---------------------------------------------------------------------
   // Set 1/2 A=5,6 direct dense target interactions: spin-local
   // central+spin + scalar 3NF/4NF + NN contact table in S/P/D/SD; direct
   // separable singlet/triplet H0 + 4NF in S/P/D/SD; alpha reference/SVM
@@ -447,6 +523,7 @@ int main() {
     CHECK(rec.find("prescription=ppi-inspired") == 0);
     CHECK(rec.find("iterated=3nf-lo(LO),nn-lo-singlet(LO),"
                    "nn-lo-triplet(LO)") != std::string::npos);
+    CHECK(rec.find("w1=3nf-lo-nlo(NLO),") != std::string::npos);
     CHECK(rec.find("ope-3p0(NLO)") != std::string::npos);
     CHECK(rec.find("c-n2lo-1s0(N2LO)") != std::string::npos);
   }

@@ -1,3 +1,41 @@
+# 2026-12-21: R104 NLO scalar 3NF shift in W1
+
+- `PpiProduction.h/.cpp`: added `threeBodyNloShiftMev` and the W1
+  `FittedShift` `3nf-lo-nlo` of the fitted LO scalar 3NF `3nf-lo`
+  (same `kappa = Lambda^2 = 4.109103140 fm^-2`), with
+  `delta g3 = -8.976018381 MeV` fitted on the declared N=80 production
+  basis so that `E0 + E1 = -8.4818 MeV` at NLO (E0 is the LO pair +
+  LO 3NF reference; E1 includes all production W1 two-body terms and the
+  NLO 3NF shift). Source provenance
+  `gausscode-triton-binding-nlo-fit-B3-8.4818MeV`; the production
+  inventory is now 17 terms (H0 unchanged, W1 adds `3nf-lo-nlo`, W2
+  unchanged; production fixture remains the LO H0 force).
+- `TestProductionBasis`: pins the new fit constant, 17-term inventory
+  record, `3nf-lo-nlo` kind/placement/source/base-kappa inheritance,
+  N=80 NLO anchor (using direct W1 pair/many-body expectations on the
+  retained LO state), and updated N=4/6 rows: E0 -5.809210/-6.050136,
+  E1 -1.980615/-1.287847, E2 5.320861/4.555672 MeV.
+- `TestTargetForces`: adds A=3/4 NLO scalar 3NF W1 source/level pins
+  (E0/E1/E2 A3 8.392803/-0.073517/-0.000015, A4
+  7.014299/-0.273550/-0.000714 MeV) and checks `3nf-lo-nlo(NLO)` in the
+  production ordering record.
+- Docs: `docs/forces.md` adds the NLO scalar 3NF W1 row to target Set 1
+  and Set 2 (A=3,4 explicit; A=5,6 cluster W1 L=0 block) and documents
+  the production fit; `docs/manual.md` updates many-body projector,
+  A=5/6 target placement and production preset text; `docs/testing.md`
+  adds the target acceptance rows and production rows; `docs/solver.md`,
+  `docs/open-items.md` (O26/R104) and README synchronized. Strict PT
+  placement: the LO 3NF remains iterated in H0, while the declared NLO
+  3NF is only a W1 perturbation.
+- Gates (GNU 15.2.0 + OpenMP default build): default CTest 35/35
+  (429.39 s; TestProductionBasis 4.57 s, TestTargetForces 73.56 s),
+  heavy CTest 4/4 (192.21 s), legacy unittest 23/23 (42.27 s),
+  `check_examples.py` OK (79.8 s, max |dE| = max |dr| = 0),
+  GCC/OpenMP-off portability build of `gausscode` +
+  `TestProductionBasis`/`TestTargetForces` and both tests passed (only
+  pre-existing ignored-pragma/sign warnings); clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-21: R103 CG_FewBody note terminology and implementation sync
 
 - `docs/CG_FewBody.tex`: removed stale “proposed / not yet implemented”

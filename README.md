@@ -401,7 +401,9 @@ projectors in H0, the L=2 diagonal momentum-table pair kernel
 (`momentumExplicitQuadraticPairOperator`) and the PPI-inspired inventory
 in the driver (`TestPpiH0`); R100 adds the production PPIG400 fit
 preset/inventory/fixture (`PpiProduction.h`), OPE/DerivativeContact
-`3P0` L=1 sources and documented L=1 reference policy (O33 closed).
+`3P0` L=1 sources and documented L=1 reference policy (O33 closed);
+R104 adds the production NLO scalar 3NF `FittedShift` in W1 and the
+target Set 1/2 NLO 3NF rows.
 P6c-3 adds the inventory text reader, the
 perturbative CLI/CSV/record path (`--inventory`, reduced-solver flags,
 27-column perturbative CSV and ordering fields in the run record) and

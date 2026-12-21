@@ -425,7 +425,7 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   records `response_shapes_status/selected/candidates`;
   `TestCli` SU4 run E2Iter -1.999998 MeV (base pin -0.970023).
 - P8c: production-basis hand-off: `TestProductionBasis` (34th default
-  test, ~4.1 s with R100 production rows) exercises native `compactBasis`/`trialShapes` reference
+  test, ~4.6 s with R104 production rows) exercises native `compactBasis`/`trialShapes` reference
   SVM selection against fixed-basis solves at full and equal dimension for
   A=2..4 SU4 and spin-local explicit A=3, and the response-SVM budget
   table (5/10/20/unlimited ket selections vs full P6 E2Iter);
@@ -739,7 +739,8 @@ ordering data model (O33):
   optional model 4NF, W1/W2 explicitly selected corrections (order <= 1 ->
   W1, order 2 -> W2); PPI-inspired H0 = independent singlet and triplet
   separable NN strengths + scalar 3NF, W1 = OPE, derivative contacts,
-  order-specific fitted shifts, model 4NF at NLO. `setFourBodyPlacement`
+  order-specific fitted shifts (including any NLO `FittedShift` of the
+  scalar 3NF), model 4NF at NLO. `setFourBodyPlacement`
   moves the single model 4NF to H0 (iterated), W1 or W2; an iterated 4NF
   is listed in the record.
 - Table-driven sets (P6d-1, R57): `TablePotential.h/.cpp` holds
@@ -1023,7 +1024,7 @@ ordering data model (O33):
 
 ### Production-basis hand-off (P8c)
 
-- `TestProductionBasis` (34th default test, ~4.1 s with R100): small native
+- `TestProductionBasis` (34th default test, ~4.6 s with R104): small native
   production-style bases:
   - SU(4) reference, with equal-dimension fixed control `fixed@SVM`:
     A=2 fixed 15/10 -0.575866664, fixed@SVM 12/9 -0.575056675, SVM 12/10
@@ -1059,13 +1060,15 @@ ordering data model (O33):
 
 - `TestTargetForces` (new default test): consolidated Set 1/Set 2
   regression matrix across A=3..6 with pinned energies/radii/source
-  names, direct dense S/P/D/SD parity, SVM initial-energy parity,
-  `PpiProduction` inventory record/source checks and table-driven Stage
+  names, A=3/4 NLO 3NF `FittedShift` W1 source/level checks, direct dense
+  S/P/D/SD parity, SVM initial-energy parity, `PpiProduction` inventory
+  record/source checks (including `3nf-lo-nlo`) and table-driven Stage
   A/B zero-tensor parity.
 - `TestProductionBasis` section 5 covers `PpiProduction` fit anchors
   (PPIG400 Gaussian PWA LECs, exact separable conversion, triton-fitted
-  scalar 3NF), production inventory record/polynomial, committed triton
-  fixture row, N=80 binding row and N=4/6 NLO/N2LO rows.
+  LO scalar 3NF and NLO W1 3NF shift `delta g3 = -8.976018381 MeV`),
+  production inventory record/polynomial, committed triton fixture row,
+  N=80 LO/NLO binding rows and N=4/6 NLO/N2LO rows.
 - `docs/testing.md` publishes the target acceptance matrix and the
   S-wave-only L=1 reference policy (O42) is documented in forces/manual/
   solver.
@@ -2264,7 +2267,9 @@ reduction are described in `kernels.md`.
     `spec.force.terms`); R85 adds perturbative Model4NF and 3NF/4NF
     FittedShift sources through `SectorOperatorGroup::manyBodyTerms`;
     R97 maps `DerivativeContact channel=3P0` to the L=1 3P0 pair-wave
-    source. R100 closes O33 with the production PPIG400 fit preset, inventory, fixture and rows (`PpiProduction.h`).
+    source. R100 closes O33 with the production PPIG400 fit preset,
+    inventory, fixture and rows (`PpiProduction.h`); R104 adds the NLO
+    scalar 3NF `FittedShift` in W1 to that inventory and the target rows.
 17. P6c-2b: the PPI-inspired H0 uses analytic separable singlet/triplet
     Gaussian projectors (`SeparablePairForce`, L=0 and L=2,
     [eq:quadratic-pair-element]) and scalar separable 2..4-body projectors
@@ -2299,7 +2304,9 @@ reduction are described in `kernels.md`.
     accepts Model4NF in W1/W2 and many-body FittedShifts; R97 maps
     `DerivativeContact channel=3P0` to the L=1 3P0 pair-wave source;
     R100 closes O33 with the production PPIG400 fit preset/inventory/
-    fixture/rows (`PpiProduction.h`).
+    fixture/rows (`PpiProduction.h`); R104 adds its NLO scalar 3NF
+    `FittedShift` (`3nf-lo-nlo`) in W1, fitted to hold `B(3H)` at NLO on
+    the declared N=80 basis, and the target Set 1/2 W1 rows.
 19. P8a-1/P8a-2: native basis streams are deterministic splitmix64/Halton
     (not NumPy/SciPy bit copies); prescribed compact seeds are always
     emitted and larger counts extend without reordering. Reference SVM
@@ -2346,7 +2353,10 @@ reduction are described in `kernels.md`.
     L=1 reference H0 policy is S-wave-only by design: ignored P/D/F/
     scalar/`pw:` LO blocks are reported/warned and `--nn-require-coverage`
     fails; dynamical L=1 response and Stage A/B pair-wave sources consume
-    them.
+    them. R104 adds the NLO scalar 3NF `FittedShift` (`3nf-lo-nlo`) in
+    W1 at the same `kappa`, `delta g3 = -8.976018381 MeV`, fitted on the
+    same N=80 basis to hold `E0 + E1 = -8.4818 MeV`; target Set 1/2 now
+    include this NLO 3NF W1 row (A=3,4 explicit; A=5,6 cluster W1).
 19f. O24 (R52-R55): reference SVM covers trapped channels (A=5 S/P with
     SvmOptions.ell, A=6 [42] with primitive scale/floor); observable
     tolerance tracks the matter radius of the target state; excited-state
