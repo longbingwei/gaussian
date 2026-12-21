@@ -1,3 +1,15 @@
+# 2026-12-22: R127 Save CG-v2 clean force-set plan under docs
+
+- Added `docs/cgv2.md` recording the revised fresh-start plan with directory
+  and namespace `cgv2`: clean Set 0/1/2 data model, parser/override rules,
+  schema and capability validation, adapter to `PerturbativeSectorSpec`,
+  record/manifest contract, staged F1-F5 test plan, and explicit legacy
+  exclusions. Indexed it in `docs/README.md`.
+- Note: uncommitted WIP F1 scaffold under `cgv2/` and the temporary root
+  `add_subdirectory(cgv2)` hook remain outside this documentation commit.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
+
 # 2026-12-22: R126 Update Set 0/1/2 docs and retire legacy target Set 1/2 text
 
 - Clarified in `docs/forces.md` and `docs/manual.md` that Set 0/1/2 are
