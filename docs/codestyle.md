@@ -148,28 +148,39 @@ register. Rules:
 
 ## Commit gates by change type
 
-Keep the heavier runs for the changes that can move numbers or output:
+Scope the checks to the affected code; reserve the full suite for changes
+that can move shared numerical results or alter generated outputs.
 
 - comment/doc-only changes need the native build
   (`cmake --build build --target gausscode`), and
   `docs/build_note.sh` if the note or label index changed; if comments in
   the shared kernel changed, also compile the legacy kernel
   (`cd legacy && python -c "from fewbody_cg.backend import load_kernel; load_kernel()"`);
-- mechanical renames (symbols, files, formatting) need the build plus
-  the affected native and legacy tests, and the format checks;
-- changes that can alter program output (CSV columns, CLI text,
-  `examples/*.csv`) add the reference-data check
-  (`python legacy/scripts/check_examples.py`) and native `TestCli`;
-  CLI changes also update `docs/forces.md` and `docs/manual.md`;
-- numerical or logic changes, and the final check before landing or
-  pushing, run the full `python -m unittest discover -s tests` from
-  `legacy/`, the full native CTest (`-LE heavy` and `-L heavy`) plus the
-  reference-data check and the docs check when applicable.
+  other documentation-only changes do not need legacy tests or the
+  reference-data check;
+- mechanical renames (symbols, files, formatting) need the build, the
+  affected native tests, and the format checks; run affected legacy tests
+  only when `legacy/` paths change;
+- output-affecting changes (CSV columns, CLI text, record/report fields,
+  `examples/*.csv`) need the affected native CLI/record/report tests (for
+  example `TestCli` and the relevant `TestSet*Cli`); CLI changes also
+  update `docs/forces.md` and `docs/manual.md`. Run the reference-data
+  check (`python legacy/scripts/check_examples.py`) when committed
+  reference rows or output formats are affected;
+- changes touching shared numerical behavior (kernel, operators, solvers,
+  perturbation engine, or shared reference conventions) or altering
+  generated outputs require the full gates before landing: the full
+  native CTest (`-LE heavy` and `-L heavy`), the full legacy suite
+  (`cd legacy && python -m unittest discover -s tests`), the
+  reference-data check, and `docs/build_note.sh` when the note or label
+  index changed. Use the repository Python (`.venv/bin/python` when
+  present) so legacy dependencies are available.
 
 For iteration, run a subset by name, e.g.
 `ctest --test-dir build -R TestCli` or from `legacy/`
-`python -m unittest discover -s tests -k deuteron`; it is a convenience
-only: the full gates remain for numeric/logic changes.
+`python -m unittest discover -s tests -k deuteron`; scoped gates are
+sufficient for ordinary changes, while shared numerical changes and
+generated-output changes keep the full gates above.
 
 ## Commit messages
 

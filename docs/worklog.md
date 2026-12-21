@@ -1,3 +1,14 @@
+# 2026-12-22: R125 Scope codestyle gates to affected tests
+
+- Updated `docs/codestyle.md` so ordinary changes run affected native
+  tests and format checks only; legacy tests run only when `legacy/`
+  paths change; output-affecting changes run the affected CLI/record/
+  report tests and update the CLI docs; full native/legacy/reference-data
+  gates remain for shared numerical behavior or generated-output changes.
+- Noted using the repository `.venv/bin/python` when present for legacy
+  dependencies. Gates: native `gausscode` target build and
+  `git diff --check` clean (documentation-only change).
+
 # 2026-12-22: R123 Audit fix: Set-1 provenance, Stage-B guard, report, A=2 algebra
 
 - Force-set table manifests now contain only designated
