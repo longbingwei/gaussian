@@ -562,7 +562,9 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
   return out;
 }
 
-std::vector<double> explicitSectorSeparablePairMatrix(
+} // namespace
+
+std::vector<double> explicitSeparablePairPotential(
     int particles, const Basis &basis, double rangeScaleFm, int twoS, int twoT,
     int orbitalL, const SeparablePairForce &separable) {
   if (!std::isfinite(rangeScaleFm) || !(rangeScaleFm > 0.0))
@@ -658,6 +660,8 @@ std::vector<double> explicitSectorSeparablePairMatrix(
     }
   return out;
 }
+
+namespace {
 
 std::vector<double> explicitSectorManyBodyMatrix(
     int particles, const Basis &basis, const std::vector<ForceTerm> &terms,
@@ -782,7 +786,7 @@ ExplicitSpinPrimitive buildExplicitSpinPrimitive(
                force.spinMev * m.spin[k] + cTrap * out.rhoPhys[k];
   }
   if (separable != nullptr) {
-    const std::vector<double> v = explicitSectorSeparablePairMatrix(
+    const std::vector<double> v = explicitSeparablePairPotential(
         particles, basis, force.rangeFm, twoS, twoT, orbitalL, *separable);
     for (size_t k = 0; k < out.h.size(); ++k)
       out.h[k] += v[k];

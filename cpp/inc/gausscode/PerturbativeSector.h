@@ -42,6 +42,10 @@ struct SectorOperatorGroup {
   // the L=0 reference and each L=2 channel; the reference source drives E1
   // and E2Iter, and W2 contributes its direct <0|W2|0> expectation.
   std::vector<ForceTerm> manyBodyTerms;
+  // O44: standalone separable singlet/triplet pair source in W1 (force-set
+  // SeparablePair term). H0 SeparablePair terms map to
+  // PerturbativeSectorSpec::separableH0 instead, never here.
+  std::optional<SeparablePairForce> separablePair;
 };
 
 struct PerturbativeSectorSpec {

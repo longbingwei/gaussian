@@ -286,7 +286,12 @@ exp(-r_ij^2/R^2)`:
   W1 `DerivativeContact` terms and W1 `Scalar3NF`/`Model4NF` unless
   disabled by `--no-w1-3nf`/`--no-w1-4nf`; Set 1 adds one incremental W1
   `NNTablePotential` (`--nn-table-w1 PATH` overrides or supplies it).
-  Set 2 replaces H0 `NNCommon` with an H0 `SeparablePair`.
+  Set 2 replaces H0 `NNCommon` with an H0 `SeparablePair`. The W1
+  `SeparablePair` source enters A=3,4 explicit sectors (Stage A and
+  Stage B dense sources) and A=5,6 selected-component S/P and coupled
+  `SD` response drivers; A=5,6 selected-component mode requires the
+  source to be component-diagonal (cross-component pair sources are
+  rejected).
   `FittedShift` and W2 terms are rejected in the new schema. H0
   `Scalar3NF`/`Model4NF` are optional and absent unless listed. New
   force-set records carry `force_set`, `h0_model`, `parameter_set`,

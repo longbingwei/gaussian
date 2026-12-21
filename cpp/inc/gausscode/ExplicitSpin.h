@@ -77,6 +77,15 @@ std::vector<double> explicitSectorHamiltonian(
     const SeparablePairForce *separable, int twoS, int twoT, double h0Mev,
     const PhysConst &pc, int orbitalL);
 
+// O44: primitive matrix (MeV) of a standalone separable singlet/triplet
+// pair force in an explicit (S,T) sector, orbitalL 0, 1 or 2. This is the
+// same separable-pair kernel used by explicitSectorHamiltonian for the H0
+// separable model; forcePair source preserves the H0 X/R width convention
+// with rangeScaleFm = Interaction::rangeFm.
+std::vector<double> explicitSeparablePairPotential(
+    int particles, const Basis &basis, double rangeScaleFm, int twoS, int twoT,
+    int orbitalL, const SeparablePairForce &separable);
+
 // Scalar separable many-body projector sum (body rank 2..4, kappa in fm^-2,
 // strength in MeV) in the explicit (S,T) primitive basis, orbitalL 0, 1 or
 // 2 (the same convention and layout as explicitSectorHamiltonian). The

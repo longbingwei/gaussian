@@ -72,6 +72,7 @@ notes are in O37. Next: P9/P10 (O25/O26) as prioritized. New development is in `
 
 | id | item | outcome |
 |---|---|---|
+| R116 | Force-set split 3: W1 `separablePair` source in explicit A=3,4 Stage A/B and cluster A=5,6 selected-component/SD-response via shared helpers; `TestSet0A3A4` golden rows and `TestSet0A5A6` SD/source tests; direct W1 Scalar3NF inventory mapping | working tree, 2026-12-21 |
 | R115 | Force-set split 2: force-set inventory schema/reader (`force_set`/`h0_model`/`parameter_set`, `SeparablePair` canonical+`vc`/`vsigma`, W1-only disable flags, `InventoryReadOptions`, `--force-set`/`--nn-table-w1`), ordering/record fields, 47-column CSV, `TestSet0/1/2Inventory` fast gates, manual/forces/testing docs | working tree, 2026-12-21 |
 | R114 | Force-set split 1: CTest label infrastructure and `check-set0/1/2`/`-full` targets; committed `examples/jobs` A=2–6 smoke jobs and README; `TestExampleJobs` gate; `.gitignore` exception; examples/testing docs updated | working tree, 2026-12-21 |
 | R113 | Force-set refactor plan implementation notes: shared A=5/6 selected-component/SD-response `separablePair` W1 helper, per-A/channel Set-1 W1 table block matrix, and retained harmonic-oscillator trap included in H0 for all Set 0/1/2 and A=2-6 with existing trap rules | working tree, 2026-12-21 |

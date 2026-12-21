@@ -111,6 +111,13 @@ CTest targets:
   `parameter_set`, `SeparablePair` canonical and `vc`/`vsigma` input,
   Set-1 W1 table and `nn_table_w1` override, W1-only disable flags,
   Set-2 separable H0), ordering records and 47-column CSV provenance.
+- `TestSet0A3A4` (`set0;slow;a3a4`) — Set-0 triton/alpha explicit-sector
+  golden rows through `sectorSpecFromInventory`: W1 separable
+  central+spin-spin pair source, contacts, 3NF/4NF, pair-only direct
+  expectation and zero-strength control.
+- `TestSet0A5A6` (`set0;slow;a5a6`) — A=5,6 selected-component and
+  coupled `SD` response W1 `separablePair` source parity, direct
+  expectation, independent W1 scaling, and component-range checks.
 - `TestCli` — the binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of

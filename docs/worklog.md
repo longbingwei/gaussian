@@ -1,3 +1,25 @@
+# 2026-12-21: R116 Force-set split 3: W1 separable-pair source realization
+
+- Added `SectorOperatorGroup::separablePair` (W1 only), exposed
+  `explicitSeparablePairPotential` (the shared explicit A=3,4 kernel),
+  and mapped inventory `SeparablePair` W1 terms to the group field in
+  `sectorSpecFromInventory` with canonical singlet/triplet/range
+  provenance. Wired explicit A=3,4 Stage A and Stage B dense sources,
+  plus A=5,6 selected-component S/P and coupled `SD` response sources
+  through a shared `clusterSeparablePairComponentMatrix` helper (with
+  explicit cross-component rejection). Direct W1 `Scalar3NF` mapping in
+  `sectorSpecFromInventory` was also added.
+- Added `TestSet0A3A4` (`set0;slow;a3a4`) with triton/alpha golden rows
+  (E0 -5.137711208/-16.611703081, E1 -9.432693801/-19.355326798, E2
+  -0.242990473/-0.718800810 MeV), pair-only direct expectation parity
+  and zero-strength control; added `TestSet0A5A6` (`set0;slow;a5a6`)
+  covering A=5/6 selected-component and SD-response pair sources,
+  direct expectations, independent W1 scaling and component bounds.
+  Updated manual/testing docs.
+- Gates: full build clean; `TestSet0A3A4` and `TestSet0A5A6` passed;
+  `TestOperatorInventory`/`TestSet0Inventory` regression checked;
+  `git diff --check` clean; changed C++ formatted.
+
 # 2026-12-21: R115 Force-set split 2: inventory/schema foundation
 
 - Added force-set metadata (`forceSet`, `h0Model`, `parameterSet`,

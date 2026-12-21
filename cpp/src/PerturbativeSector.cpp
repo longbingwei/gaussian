@@ -784,10 +784,16 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
       validateTensorTerms(group.tensorTerms, what);
       validateTensorTerms(group.pairWaveTerms, what);
       validateManyBodyTerms(group.manyBodyTerms, what);
+      if (group.separablePair)
+        validateSeparablePairForce(*group.separablePair);
     }
   };
   validateGroups(data.w1Groups, "buildPerturbativeSystem W1");
   validateGroups(data.w2Groups, "buildPerturbativeSystem W2");
+  for (const SectorOperatorGroup &group : data.w2Groups)
+    if (group.separablePair)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: separablePair source supports W1 only");
 
   // Maximal partner spin S'=A/2 (the R61a coupled transform domain).
   const std::vector<int> allowedSpins = allowedRank2Spins(A, spec.twoS);
@@ -1083,6 +1089,19 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
       for (int b = 1; b < out.space.blockCount; ++b)
         addBlockMatrix(dense, dim, out.space.offsets[(size_t)b], rank2, loc2);
     }
+    if (group.separablePair) {
+      const std::vector<double> prim0 =
+          explicitSeparablePairPotential(A, spec.basis0, out.rangeFm, out.twoS,
+                                         out.twoT, 0, *group.separablePair);
+      const std::vector<double> loc0 = retainedCongruence(data.map0, prim0);
+      addBlockMatrix(dense, dim, 0, rank0, loc0);
+      const std::vector<double> prim2 = explicitSeparablePairPotential(
+          A, spec.basis2, out.rangeFm, data.twoSp, out.twoT, 2,
+          *group.separablePair);
+      const std::vector<double> loc2 = retainedCongruence(data.map2, prim2);
+      for (int b = 1; b < out.space.blockCount; ++b)
+        addBlockMatrix(dense, dim, out.space.offsets[(size_t)b], rank2, loc2);
+    }
     return dense;
   };
 
@@ -1094,7 +1113,9 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
         const bool hasTensor = !group.tensorTerms.empty();
         const bool hasPairWave = !group.pairWaveTerms.empty();
         const bool hasManyBody = !group.manyBodyTerms.empty();
-        if (!hasPair && !hasTensor && !hasPairWave && !hasManyBody)
+        const bool hasSeparable = group.separablePair.has_value();
+        if (!hasPair && !hasTensor && !hasPairWave && !hasManyBody &&
+            !hasSeparable)
           continue;
         if ((pass == 0 && !hasPair) || (pass == 1 && hasPair))
           continue;
@@ -1227,6 +1248,8 @@ void validateClusterGroups(const std::vector<SectorOperatorGroup> &groups,
     validateTensorTerms(group.tensorTerms, what);
     validateTensorTerms(group.pairWaveTerms, what);
     validateManyBodyTerms(group.manyBodyTerms, what);
+    if (group.separablePair)
+      validateSeparablePairForce(*group.separablePair);
     if (!coupledL2 && !group.tensorTerms.empty())
       throw std::invalid_argument(
           std::string(what) +
@@ -1250,6 +1273,52 @@ void validateClusterGroups(const std::vector<SectorOperatorGroup> &groups,
             "(s=1,t=0) channel");
     }
   }
+}
+
+// O44: W1 separable-pair source matrix on one selected internal cluster
+// component. The full primitive matrix is built with the same
+// buildClusterSeparablePairPotential kernel as the direct H0 paths; any
+// nonzero off-diagonal internal-component block is rejected (the
+// central+spin-spin separable pair is expected to be component-diagonal,
+// and selected-component mode cannot consume cross-component sources).
+std::vector<double> clusterSeparablePairComponentMatrix(
+    int particles, const Basis &basis, const SeparablePairForce &separable,
+    int orbitalL, int component, const char *what) {
+  validateSeparablePairForce(separable);
+  const auto states = clusterInternalStates(particles);
+  const int nint = (int)states.size();
+  if (component < 0 || component >= nint)
+    throw std::invalid_argument(std::string(what) +
+                                ": invalid cluster component");
+  const int n = basis.shapes;
+  const int Nfull = nint * n;
+  const std::vector<double> full =
+      buildClusterSeparablePairPotential(particles, basis, separable, orbitalL);
+  if ((int)full.size() != Nfull * Nfull)
+    throw std::logic_error(std::string(what) +
+                           ": separable pair primitive size mismatch");
+  double scale = 0.0;
+  for (double v : full)
+    scale = std::max(scale, std::fabs(v));
+  for (int a = 0; a < nint; ++a)
+    for (int b = 0; b < nint; ++b)
+      if (a != b)
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < n; ++j)
+            if (std::fabs(
+                    full[(size_t)(a * n + i) * Nfull + (size_t)(b * n + j)]) >
+                1e-9 * std::max(1.0, scale))
+              throw std::invalid_argument(
+                  std::string(what) +
+                  ": W1 separable pair source mixes internal cluster "
+                  "components; selected-component mode requires "
+                  "component-diagonal W1 sources");
+  std::vector<double> out((size_t)n * n, 0.0);
+  for (int i = 0; i < n; ++i)
+    for (int j = 0; j < n; ++j)
+      out[(size_t)i * n + j] = full[(size_t)(component * n + i) * Nfull +
+                                    (size_t)(component * n + j)];
+  return out;
 }
 
 // O30 R96: A=5,6 cluster Stage B coupled reference. The coupled group
@@ -1544,6 +1613,10 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
                         true);
   validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2", A, 0,
                         true);
+  for (const SectorOperatorGroup &group : w2Groups)
+    if (group.separablePair)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: separablePair source supports W1 only");
 
   auto quadraticFull = [&](const NNTable &tab,
                            const std::vector<ExplicitTensorTerm> &terms) {
@@ -1692,6 +1765,22 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
               prim0[(size_t)(comp * n + i) * Nfull + (size_t)(comp * n + j)];
       addBlock(0, rank0, retainedCongruence(out.referenceStates.map, s0));
     }
+    if (group.separablePair) {
+      const std::vector<double> s0 = clusterSeparablePairComponentMatrix(
+          A, basis, *group.separablePair, 0, comp, "A=5,6 cluster Stage B");
+      addBlock(0, rank0, retainedCongruence(out.referenceStates.map, s0));
+      std::vector<double> prim2((size_t)N2full * N2full, 0.0);
+      for (int ic = 0; ic < nint; ++ic) {
+        const std::vector<double> slice = clusterSeparablePairComponentMatrix(
+            A, basis2, *group.separablePair, 2, ic, "A=5,6 cluster Stage B");
+        for (int c = 0; c < 5; ++c)
+          for (int i = 0; i < n2; ++i)
+            for (int j = 0; j < n2; ++j)
+              prim2[(size_t)(c * N2 + ic * n2 + i) * N2full +
+                    (size_t)(c * N2 + ic * n2 + j)] = slice[(size_t)i * n2 + j];
+      }
+      addBlock(off1, rank2, retainedCongruence(st2.map, prim2));
+    }
     for (int r = 0; r < dim; ++r)
       for (int col = r + 1; col < dim; ++col) {
         const double v = 0.5 * (dense[(size_t)r * dim + (size_t)col] +
@@ -1705,7 +1794,8 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
     std::vector<DenseSourceTerm> terms;
     for (const SectorOperatorGroup &group : groups) {
       if (group.pairTerms.empty() && group.pairWaveTerms.empty() &&
-          group.tensorTerms.empty() && group.manyBodyTerms.empty())
+          group.tensorTerms.empty() && group.manyBodyTerms.empty() &&
+          !group.separablePair)
         continue;
       DenseSourceTerm term;
       term.name = group.name;
@@ -1973,6 +2063,10 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
   validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2", A, 0,
                         true);
   for (const SectorOperatorGroup &group : w2Groups)
+    if (group.separablePair)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: separablePair source supports W1 only");
+  for (const SectorOperatorGroup &group : w2Groups)
     out.w2DeferredTerms +=
         (int)group.tensorTerms.size() + (int)group.pairWaveTerms.size();
 
@@ -2034,12 +2128,21 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
       for (size_t z = 0; z < Mfull.size(); ++z)
         Mfull[z] += pv[z];
     }
+    if (group.separablePair) {
+      const std::vector<double> sel = clusterSeparablePairComponentMatrix(
+          A, basis, *group.separablePair, 0, comp, "A=5,6 cluster SD response");
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          Mfull[(size_t)(comp * n + i) * Nfull + (size_t)(comp * n + j)] +=
+              sel[(size_t)i * n + j];
+    }
     return sliceComponent(Mfull, "perturbation operator");
   };
   auto addRefTerms = [&](const std::vector<SectorOperatorGroup> &groups,
                          std::vector<SourceTerm> &terms) {
     for (const SectorOperatorGroup &group : groups) {
-      if (group.pairTerms.empty() && group.manyBodyTerms.empty())
+      if (group.pairTerms.empty() && group.manyBodyTerms.empty() &&
+          !group.separablePair)
         continue;
       std::vector<double> M = makeRefMatrix(group);
       PrimitiveApply apply = [M, Nref](const std::vector<double> &c) {
@@ -2331,6 +2434,10 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
                         spec.orbitalL);
   validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2", A,
                         spec.orbitalL);
+  for (const SectorOperatorGroup &group : w2Groups)
+    if (group.separablePair)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: separablePair source supports W1 only");
 
   const int N = out.referenceStates.map.inputShapes;
   const std::uint64_t hBasis = basisFingerprint(basis);
@@ -2383,13 +2490,22 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       for (size_t z = 0; z < Mfull.size(); ++z)
         Mfull[z] += pv[z];
     }
+    if (group.separablePair) {
+      const std::vector<double> sel = clusterSeparablePairComponentMatrix(
+          A, basis, *group.separablePair, spec.orbitalL, comp,
+          "A=5,6 cluster perturbative driver");
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+          Mfull[(size_t)(comp * n + i) * Nfull + (size_t)(comp * n + j)] +=
+              sel[(size_t)i * n + j];
+    }
     return sliceComponent(Mfull, "perturbation operator");
   };
   auto addClusterTerms = [&](const std::vector<SectorOperatorGroup> &groups,
                              std::vector<SourceTerm> &terms) {
     for (const SectorOperatorGroup &group : groups) {
       if (group.pairTerms.empty() && group.pairWaveTerms.empty() &&
-          group.manyBodyTerms.empty())
+          group.manyBodyTerms.empty() && !group.separablePair)
         continue;
       std::vector<double> M = makePrimitiveMatrix(group);
       PrimitiveApply apply = [M, N](const std::vector<double> &c) {
@@ -2572,10 +2688,16 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       validateTensorTerms(group.tensorTerms, what);
       validateTensorTerms(group.pairWaveTerms, what);
       validateManyBodyTerms(group.manyBodyTerms, what);
+      if (group.separablePair)
+        validateSeparablePairForce(*group.separablePair);
     }
   };
   validateGroups(w1Groups, "buildPerturbativeSystem W1");
   validateGroups(w2Groups, "buildPerturbativeSystem W2");
+  for (const SectorOperatorGroup &group : w2Groups)
+    if (group.separablePair)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: separablePair source supports W1 only");
   for (const SectorOperatorGroup &group : w2Groups)
     out.w2DeferredTerms +=
         (int)group.tensorTerms.size() + (int)group.pairWaveTerms.size();
@@ -2638,6 +2760,36 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
           {group.name, 0, 0, op, group.operatorId, hBasis0, hBasis0});
     }
   };
+  auto addSeparablePairTerms =
+      [&](const std::vector<SectorOperatorGroup> &groups,
+          std::vector<SourceTerm> &terms) {
+        for (const SectorOperatorGroup &group : groups) {
+          if (!group.separablePair)
+            continue;
+          const std::vector<double> M = explicitSeparablePairPotential(
+              A, spec.basis0, spec.force.rangeFm, spec.twoS, spec.twoT, 0,
+              *group.separablePair);
+          if ((int)M.size() != rowsL0 * rowsL0)
+            throw std::logic_error(
+                "buildPerturbativeSystem: separable pair source matrix size "
+                "mismatch");
+          PrimitiveApply apply = [M, rowsL0](const std::vector<double> &c) {
+            if ((int)c.size() != rowsL0)
+              throw std::invalid_argument(
+                  "separable pair source: ket coefficient size mismatch");
+            std::vector<double> outv((size_t)rowsL0, 0.0);
+            for (int r = 0; r < rowsL0; ++r) {
+              double sum = 0.0;
+              for (int col = 0; col < rowsL0; ++col)
+                sum += M[(size_t)r * rowsL0 + col] * c[(size_t)col];
+              outv[(size_t)r] = sum;
+            }
+            return outv;
+          };
+          terms.push_back(
+              {group.name, 0, 0, apply, group.operatorId, hBasis0, hBasis0});
+        }
+      };
   auto addTensorTerms = [&](const std::vector<SectorOperatorGroup> &groups,
                             std::vector<SourceTerm> &terms) {
     for (const SectorOperatorGroup &group : groups) {
@@ -2723,6 +2875,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   };
   addPairTerms(w1Groups, w1Terms);
   addPairTerms(w2Groups, w2Terms);
+  addSeparablePairTerms(w1Groups, w1Terms);
   addTensorTerms(w1Groups, w1Terms);
   addPairWaveTerms(w1Groups, w1Terms);
   addManyBodyTerms(w1Groups, w1Terms);

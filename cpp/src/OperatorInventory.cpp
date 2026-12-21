@@ -1440,14 +1440,29 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
       baseKind = shiftBase->kind;
     }
     SectorOperatorGroup group;
-    if (term.kind == InventoryKind::Model4NF) {
+    if (term.kind == InventoryKind::Scalar3NF ||
+        term.kind == InventoryKind::Model4NF) {
       group.name = term.label;
       group.operatorId = operatorId(term);
-      group.manyBodyTerms.push_back({4, term.kappaFm2, term.strength});
+      group.manyBodyTerms.push_back(
+          {term.kind == InventoryKind::Scalar3NF ? 3 : 4, term.kappaFm2,
+           term.strength});
     } else if (term.kind == InventoryKind::SeparablePair) {
-      throw std::invalid_argument(
-          "sectorSpecFromInventory: W1 SeparablePair source is not yet "
-          "realized in this split");
+      group.name = term.label;
+      std::ostringstream id;
+      id.precision(12);
+      id << "inventory|" << term.label << "|" << term.source << "|"
+         << term.regulator << "|gs=" << formatDouble(*term.singletStrengthMev)
+         << ",gt=" << formatDouble(*term.tripletStrengthMev)
+         << ",R=" << formatDouble(term.rangeFm);
+      group.operatorId = id.str();
+      SeparablePairForce sep;
+      sep.singletMev = *term.singletStrengthMev;
+      sep.singletRangeFm = term.rangeFm;
+      sep.tripletMev = *term.tripletStrengthMev;
+      sep.tripletRangeFm = term.rangeFm;
+      validateSeparablePairForce(sep);
+      group.separablePair = sep;
     } else if (term.kind == InventoryKind::FittedShift &&
                (baseKind == InventoryKind::Scalar3NF ||
                 baseKind == InventoryKind::Model4NF)) {
