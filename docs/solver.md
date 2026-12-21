@@ -1049,13 +1049,13 @@ ordering data model (O33):
 - Module/where rows: `TestProductionBasis` plus `PpiProduction.h/.cpp`
   (`ppiProductionFit`, `ppiProductionInventory`), the committed
   `cpp/tests/fixtures/ppi/triton_ppig400.txt` fixture, `TestTargetForces`
-  (consolidated Set 1/Set 2 matrix), and `TestOperatorInventory`
+  (legacy target-force matrix), and `TestOperatorInventory`
   (`OPE channel=3P0` mapping).
 
-### Target-force matrix and production PPI fit (R100/R101)
+### Legacy target-force matrix and production PPI fit (R100/R101)
 
-- `TestTargetForces` (new default test): consolidated Set 1/Set 2
-  regression matrix across A=3..6 with pinned energies/radii/source
+- `TestTargetForces` (new default test): legacy target-force regression
+  matrix across A=3..6 with pinned energies/radii/source
   names, A=3/4 W1 3NF `FittedShift` W1 source/level checks, direct dense
   S/P/D/SD parity, SVM initial-energy parity, `PpiProduction` inventory
   record/source checks (including `3nf-w1`) and table-driven Stage
@@ -2310,7 +2310,7 @@ reduction are described in `kernels.md`.
     R100 closes O33 with the production PPIG400 fit preset/inventory/
     fixture/rows (`PpiProduction.h`); R104 adds its W1 scalar 3NF
     `FittedShift` (`3nf-w1`) in W1, fitted to hold `B(3H)` at W1 on
-    the declared N=80 basis, and the target Set 1/2 W1 rows.
+    the declared N=80 basis, and the legacy W1 regression rows.
 19. P8a-1/P8a-2: native basis streams are deterministic splitmix64/Halton
     (not NumPy/SciPy bit copies); prescribed compact seeds are always
     emitted and larger counts extend without reordering. Reference SVM
@@ -2360,8 +2360,9 @@ reduction are described in `kernels.md`.
     fails; dynamical L=1 response and Stage A/B pair-wave sources consume
     them. R104 adds the W1 scalar 3NF `FittedShift` (`3nf-w1`) in
     W1 at the same `kappa`, `delta g3 = -8.976018381 MeV`, fitted on the
-    same N=80 basis to hold `E0 + E1 = -8.4818 MeV`; target Set 1/2 now
-    include this W1 3NF W1 row (A=3,4 explicit; A=5,6 cluster W1).
+    same N=80 basis to hold `E0 + E1 = -8.4818 MeV`; the legacy
+    target-force rows now include this W1 3NF row (A=3,4 explicit;
+    A=5,6 cluster W1).
 19f. O24 (R52-R55): reference SVM covers trapped channels (A=5 S/P with
     SvmOptions.ell, A=6 [42] with primitive scale/floor); observable
     tolerance tracks the matter radius of the target state; excited-state

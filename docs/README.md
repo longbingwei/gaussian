@@ -10,7 +10,7 @@ memos live in `../legacy/` (`../legacy/README.md`,
 
 | document | scope | status |
 |---|---|---|
-| `forces.md` | force and interaction capability map: models, retained HO trap, A=3,4,5,6 support, target force sets, pair-wave coverage; links to `manual.md` | current |
+| `forces.md` | force and interaction capability map: models, retained HO trap, A=2–6 support, force sets Set 0/1/2 and legacy paths, pair-wave coverage; links to `manual.md` | current |
 | `manual.md` | physics manual: CLI commands, options and parameters for each force model, trap, perturbation inventory, tables, basis and SVM | current |
 | `solver.md` | native solver memo: ground rules, physics conventions, C++ module map, calculation pipeline, fixtures, validation, performance, change map, decisions index | current |
 | `kernels.md` | `cpp/src/GaussianKernel.cpp` walkthrough in loop order: framework and the eight kernel slots, scalar block, separable and local pair branches, L=1 block, OpenMP layout and memory (O10–O14) | current |

@@ -160,6 +160,10 @@ The last column links to the CLI manual.
 | explicit spin-isospin sectors (S,T; L=0/1/2) | no (channel path L=0 only) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | retained HO trap (H0 only; never W1/W2) | yes optional (`h0 >= 0`) | yes optional (`h0 >= 0`) | yes optional (`h0 >= 0`) | mandatory (`h0 > 0`) | mandatory (`h0 > 0`) | [link](manual.md#trap) |
 
+Rows naming a force-set schema capability are the current Set 0/1/2
+interface; the remaining rows document the separate legacy `prescription`
+and direct-solver capabilities.
+
 ## Per-system notes
 
 ### A=2 (deuteron)
@@ -182,16 +186,16 @@ The last column links to the CLI manual.
   table 3S1 block, dense or Lanczos.
 - Explicit spin-local solver and SVM: L=0 (and L=1, L=2) sectors, all
   (2S, 2T) sectors; dense only.
-- Perturbative driver (L=0 reference): `su4-study` (local SU(4) H0 with
-  common NN strength, `NNCommon`, optional 3NF/4NF H0), `ppi-inspired`
-  (separable singlet/triplet H0 + 3NF in H0, 4NF fits W1 by default),
-  `table-driven` (designated H0/W1/W2 nn2b tables, optional 3NF in H0,
-  no 4NF). W1/W2 accept OPE, derivative contacts, `FittedShift` of
-  fitted singlet/triplet/OPE/contact/3NF terms, `Model4NF` (accepted but
-  its body rank exceeds A, so the matrix element is zero) and generic
-  pair-wave table blocks. The target 3NF shift is `FittedShift` of
-  `Scalar3NF` in W1; the production PPIG400 inventory includes `3nf-w1`
-  fitted to hold `B(3H)` with E0 + E1.
+- Legacy inventory prescriptions (L=0 reference): `su4-study` (local
+  SU(4) H0 with common NN strength, `NNCommon`, optional 3NF/4NF H0),
+  `ppi-inspired` (separable singlet/triplet H0 + 3NF in H0, 4NF fits W1
+  by default), `table-driven` (designated H0/W1/W2 nn2b tables, optional
+  3NF in H0, no 4NF). W1/W2 accept OPE, derivative contacts,
+  `FittedShift` of fitted singlet/triplet/OPE/contact/3NF terms,
+  `Model4NF` (accepted but its body rank exceeds A, so the matrix
+  element is zero) and generic pair-wave table blocks. The W1 scalar
+  3NF shift is `FittedShift` of `Scalar3NF` in W1; the production PPIG400
+  inventory includes `3nf-w1` fitted to hold `B(3H)` with E0 + E1.
 - `su4-study` cannot express spin-split corrections: `NNSinglet`/
   `NNTriplet` are forbidden and `NNCommon` has no shift mapping. Use
   `ppi-inspired` with equal singlet/triplet strengths for an
@@ -214,12 +218,13 @@ The last column links to the CLI manual.
 - Same solver and inventory options as A=3, plus 4NF in H0 for every
   prescription (`Model4NF`, placement H0; table-driven forbids it).
 - Spin-split corrections and derivative contacts work as for A=3.
-- 4NF in W1/W2 and `FittedShift` of `Scalar3NF`/`Model4NF` (delta
-  strength at the base kappa) remain supported in the legacy
-  `prescription` path. In the force-set schema H0 3NF/4NF are optional,
-  W1 3NF/4NF are required unless disabled by `--no-w1-3nf`/`--no-w1-4nf`,
-  and `FittedShift`/W2 are rejected; A=4 follows the same Set 0/1/2
-  realization as A=3 with a nonzero 4NF matrix element.
+- Legacy prescription path: 4NF in W1/W2 and `FittedShift` of
+  `Scalar3NF`/`Model4NF` (delta strength at the base kappa) remain
+  supported in the legacy `prescription` path. In the force-set schema
+  H0 3NF/4NF are optional, W1 3NF/4NF are required unless disabled by
+  `--no-w1-3nf`/`--no-w1-4nf`, and `FittedShift`/W2 are rejected; A=4
+  follows the same Set 0/1/2 realization as A=3 with a nonzero 4NF
+  matrix element.
 - Stage B iterated tensor (`--iterate-tensor`, table-driven) uses the
   maximal partner spin S'=2 with all five L=2 total-J transforms
   J'=0, 1, 2, 3, 4 (6 reference blocks including L=0); the named H0
@@ -262,8 +267,9 @@ The last column links to the CLI manual.
   is unset (PPI inventory remains exclusive with table H0).
   The A=4 alpha reference uses the same explicit spin-local separable
   path, including scalar terms and trap-matched widths at A=6.
-  The spin-local perturbative driver (`--inventory`, R87/R88) works in
-  one selected internal cluster component channel (default component 0):
+  The legacy spin-local perturbative driver (`--inventory`, R87/R88)
+  works in one selected internal cluster component channel (default
+  component 0):
   S/P orbital channels, scalar many-body and L=0 1S0/3S1 W1/W2 sources,
   plus A=5 P-channel higher partial-wave table/pair-wave sources,
   `su4-study`, `ppi-inspired` and table-driven inventories (R95);
@@ -312,8 +318,9 @@ The last column links to the CLI manual.
 - Dense L=0 spin-local cluster solve (`V_c + V_sigma sigma.sigma`,
   physical fm^-2 widths; R76) with scalar 3NF/4NF terms and L=0
   1S0/3S1 S-wave NN tables/contacts (R77); spin-local reference SVM
-  (`svm a6`, L=0/D/SD) is supported (R86/R94), and the spin-local perturbative
-  driver (`--inventory`, R87) supports one selected internal cluster
+  (`svm a6`, L=0/D/SD) is supported (R86/R94), and the legacy spin-local
+  perturbative driver (`--inventory`, R87) supports one selected internal
+  cluster
   component (component 0 is S=1,T=0; components 3..5 are S=0,T=1),
   scalar many-body and L=0 1S0/3S1 W1/W2 sources, `su4-study` and
   table-driven inventories.
@@ -346,11 +353,13 @@ The last column links to the CLI manual.
 
 ## Force sets (O44)
 
-The declarative force-set schema replaces the old target-set notes. All
-strengths and ranges are supplied externally in a resolved inventory;
-no parameter is inherited silently between sets or placements. The
-legacy `prescription = su4-study|ppi-inspired|table-driven` path remains
-available unchanged.
+Set 0/1/2 are the declarative force-set schema selected by `force_set`.
+All strengths and ranges are supplied externally in a resolved
+inventory; no parameter is inherited silently between sets or
+placements. The legacy
+`prescription = su4-study|ppi-inspired|table-driven` path is a separate
+compatibility interface and is not an alias for Set 1/2; its descriptions
+below remain unchanged.
 
 | set | H0 | W1 |
 |---|---|---|
@@ -455,9 +464,9 @@ A=5,6.
 - O33: closed by R100 (many-body W1/W2 sources R85; 3P0 L=1 derivative
   contacts and OPE channel mapped to L=1 `3P0` pair-wave sources R97/R100;
   production PPIG400 PPI fit preset/inventory/fixture/rows R100).
-  R104 adds the production W1 scalar 3NF `FittedShift` and its target
-  rows; broader calibration/cutoff refits and 4NF/uncertainty choices
-  stay in O26.
+  R104 adds the production W1 scalar 3NF `FittedShift` and its
+  regression rows; broader calibration/cutoff refits and 4NF/uncertainty
+  choices stay in O26.
 - O42: L=1 reference H0 limitation (closed by R70; policy documented in
   R100).
 - O43: Stage B diagonal pair-wave blocks and cache hardening (closed by

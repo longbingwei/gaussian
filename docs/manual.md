@@ -110,8 +110,9 @@ C(A,b) subsets):
   W1 or W2, and a `FittedShift` of `Scalar3NF`/`Model4NF` adds a
   delta-strength projector in W1/W2 at the base `kappa_fm2` (a zero
   shift `kappa_fm2` inherits the base value; a nonzero one must match
-  it). The target 3NF shift is `FittedShift` of `Scalar3NF` in W1. The
-  SU(4) scalar W1/W2 source matrices are verified against an independent
+  it). The W1 scalar 3NF shift is `FittedShift` of `Scalar3NF` in W1.
+  The SU(4) scalar W1/W2 source matrices are verified against an
+  independent
   projected-subset reference and full-Hamiltonian Taylor and
   finite-difference solves in `TestPpiH0`.
 
@@ -185,10 +186,10 @@ exp(-r_ij^2/R^2)`:
   group, dense W1/W2 sources and block radii.
   For A=5,6 the direct dense-H0 model inputs are the spin-local
   central+spin-spin force, scalar `--term` projectors, and NN-table
-  blocks/contacts in the selected S/P/D/SD channel. The target scalar
-  3NF shift is a W1 source in the cluster perturbative driver (single
-  selected component or the L=0 reference block of the coupled SD
-  response path). The single-component perturbative W1/W2 driver is
+  blocks/contacts in the selected S/P/D/SD channel. The W1 scalar 3NF
+  shift is a cluster perturbative source (single selected component or
+  the L=0 reference block of the coupled SD response path). The
+  single-component perturbative W1/W2 driver is
   available (R87, see the perturbative section) for scalar and L=0 pair
   sources.
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
@@ -229,7 +230,7 @@ exp(-r_ij^2/R^2)`:
   `ppi-inspired` (R95: analytic separable singlet/triplet pair H0 in the
   selected S/P/SD channel, zero-strength spin-local basis force, scalar
   3NF/4NF H0 terms and separable NN/3NF/4NF `FittedShift` sources,
-  including the target scalar 3NF shift in W1; the API also accepts
+  including the W1 scalar 3NF shift; the API also accepts
   `spec.force.separablePair` as the same H0 when `spec.separableH0` is
   unset, while table-driven H0 rejects both) and
   `table-driven` (H0 table in H0; A=5 P accepts higher partial-wave
@@ -313,6 +314,11 @@ exp(-r_ij^2/R^2)`:
   double counting or kind/placement mismatches.
 
 ### Force-set schema and sets (O44)
+
+Set 0/1/2 are the declarative force-set schema selected by `force_set`.
+The legacy `prescription = su4-study|ppi-inspired|table-driven` interface
+is separate and is not an alias for Set 1/2; the legacy sections in this
+manual remain for compatibility.
 
 New force-set inventories use `force_set = 0|1|2`, `parameter_set = ID`
 and `h0_model = su4-common | separable-singlet-triplet` in place of
@@ -419,7 +425,7 @@ perturbations; `table-driven` takes one H0 and optional W1/W2
 singlet/triplet terms). `NNCommon` has no shift mapping: spin-split
 corrections require `ppi-inspired`.
 
-### Production PPI fit preset (R100)
+### Legacy production PPI fit preset (R100)
 
 `PpiProduction.h` exposes `ppiProductionFit()` and
 `ppiProductionInventory(grid, angularOrder)`. The preset uses the

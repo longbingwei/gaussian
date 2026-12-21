@@ -456,9 +456,10 @@ CTest targets:
   `TestPerturbativeLevels`. R70 checks `tableCoverage(table, orbitalL=1)`
   marks only 1S0/3S1 consumed, reports all other blocks as ignored and
   rejects other orbital L values.
-- `TestTargetForces` — consolidated target-force regression matrix
-  (R101): pins and parity-checks Set 1/Set 2 rows of `forces.md` across
-  A=3–6 and S/P/D/SD channels: A=3/4 SU(4) separable H0+3NF+4NF
+- `TestTargetForces` — legacy target-force regression matrix (R101):
+  pins and parity-checks the pre-force-set direct-H0, PPI and
+  table-driven rows across A=3–6 and S/P/D/SD channels: A=3/4 SU(4)
+  separable H0+3NF+4NF
   (-7.130167537/-24.773633090 MeV), spin-local central+spin+3NF+4NF
   (-1.131565/-12.490340 MeV, matter/proton radii), derivative-contact and
   nn2b-table H0 rows, 4NF H0-only shift, A=3/4 separable singlet/triplet
@@ -947,43 +948,27 @@ generated `docs/CG_FewBody.pdf` on success (ignored by Git; run the script
 to create it in a fresh clone), and verifies the `eq:` label
 cross-check over `cpp`, `legacy/fewbody_cg` and `legacy/tests`.
 
-## Target force acceptance matrix (R101)
+## Force-set acceptance matrix (O44)
 
-The Set 1 and Set 2 rows of [`forces.md`](forces.md) map to the
-following automated gates (all default CTest unless noted). `TF` is
-`TestTargetForces`; `Cluster`, `SVM`, `PT`, `OP`, `PB`, `CLI` denote
-`TestCluster`, `TestSvm`, `TestPerturbativeLevels`, `TestOperatorInventory`,
-`TestProductionBasis`, `TestCli`. Every pinned energy/radius/source row
-below is checked by `TestTargetForces`; the other tests cover the
-system/channel variants (including CLI, SVM and Stage B).
+The Set 0/1/2 definitions in [`forces.md`](forces.md) map to the
+following native gates (`TestSet0/1/2Inventory` are fast schema/reader/
+record/CSV gates; `TestSet0/1/2Cli` are fast CLI gates;
+`TestSet0/1/2A2`, `A3A4` and `A5A6` are the slow golden numerical rows;
+`TestSet0/1/2Examples` run the committed `examples/force-sets/` jobs).
 
-| target row | A=3 | A=4 | A=5 | A=6 |
-|---|---|---|---|---|
-| Set 1 H0 SU(4) separable 2NF + 3NF | TF SU4 H0+3NF+4NF; PpiH0 equal-strength; Cli/Replay | TF; PpiH0; Cli/Replay | TF SU4 S/P/a6 rows; Cluster SU4/CLI | TF SU4; Cluster SU4/CLI |
-| Set 1 central + spin-spin (1S0 != 3S1) | TF spin-local explicit; Sector/PpiH0 | TF; Sector/PpiH0 | TF spin-local+3NF/4NF S/P; Cluster R76/R79/R99 | TF L=0; Cluster R76/R99 |
-| Set 1 two-derivative 2NF | TF contact H0; PT/OP W1 contacts | TF; PT/OP | TF contact-table dense S/P/D/SD; Cluster R77/R92 | TF contact-table dense L=0/D/SD; Cluster R77/R92 |
-| Set 1 scalar 3NF shift (W1) | TF A=3 3NF-W1; PB N=80 anchor + N=4/6 | TF A=4 3NF-W1 | Cluster R95 A=5 PPI shift-3nf W1 | Cluster R95 A=6 PPI shift-3nf W1 |
-| Set 1 scalar 4NF model (H0) | TF body-rank>A zero check | TF 4NF H0-only shift | TF terms34 + Cluster R84/R99 active-term check | TF terms34 + Cluster R84/R99 |
-| Set 1 nn2b tables | TF table H0; PT/OP table-driven; Cli | TF table H0; PT/OP; Cli | TF contact-table dense S/P/D/SD; Cluster R88/R92/R95 | TF contact-table dense L=0/D/SD; Cluster R92/R95 |
-| Set 2 H0 central + spin-spin 2NF + 3NF | TF spin-local explicit + TF separable H0; Sector | TF spin-local + separable H0; Sector | TF spin-local + TF separable H0 S/P; CLI/SVM R99 | TF spin-local + separable H0; CLI/SVM R99 |
-| Set 2 two-derivative 2NF | TF W1 contact sources (c2s-w1/c2sd-w1); PpiH0/OP | TF/PpiH0/OP | TF contact-table dense direct; Cluster R88/R92/R97 | TF contact-table dense direct; Cluster R92/R97 |
-| Set 2 scalar 3NF shift (W1) | TF A=3 3NF-W1; PB N=80 anchor + N=4/6 | TF A=4 3NF-W1 | Cluster R95 A=5 PPI shift-3nf W1 | Cluster R95 A=6 PPI shift-3nf W1 |
-| Set 2 scalar 4NF model (H0) | TF zero check | TF 4NF H0-only + terms34 | TF terms34 + Cluster R99 | TF terms34 + Cluster R99 |
-| Set 2 nn2b tables | TF table H0/W1; OP/PT | TF; OP/PT | TF dense table rows; Cluster PPI/Stage B R95/R96 | TF dense table rows; Cluster PPI/Stage B R95/R96 |
-| table-driven Stage A/B parity | TF zero-tensor A/B parity; PT | PT/Cluster | Cluster R96; SVM Stage B | Cluster R96; SVM Stage B |
-| PPI production fit/fixture | PB fit anchors (incl. W1 3NF shift) + triton fixture/N=80 rows + N=4/6 rows | PB fit anchors (shared parameters) | A=5,6 cluster PPI inventory path tested in Cluster R95/R99; production LECs/tables reusable | same |
-| SVM/CLI parity anchors | SVM R99/R94; Cluster R99/R96; Cli R99/Basis | same | SVM R99/R94/R96; Cluster R99/R96/R95 | SVM R99/R94/R96; Cluster R99/R96/R95 |
+| gate | Set 0 | Set 1 | Set 2 |
+|---|---|---|---|
+| inventory/schema/records | `TestSet0Inventory` | `TestSet1Inventory` | `TestSet2Inventory` |
+| A=2 channel path | `TestSet0A2`, `TestSet0Cli` | `TestSet1Cli` (A=2 W1 table) | `TestSet2A2`, `TestSet2Cli` |
+| A=3/4 explicit sectors | `TestSet0A3A4` | `TestSet1A3A4` | `TestSet2A3A4` |
+| A=5/6 selected component / SD | `TestSet0A5A6` | `TestSet1A5A6` | `TestSet2A5A6` |
+| committed examples A=2–6 | `TestSet0Examples` | `TestSet1Examples` | `TestSet2Examples` |
 
-Notes: Set 2 H0 at A=3,4 has two equivalent direct H0 representations
-covered in TF: spin-local `V_c+V_sigma sigma.sigma` + scalar terms and
-the R99 analytic separable singlet/triplet `SeparablePairForce` + scalar
-terms. Set 2 A=5,6 direct dense rows cover S/P/D/SD via
-`Interaction::separablePair` and fixture/CLI/SVM paths; the W1 3NF
-shift is a W1 source in both target sets (explicit A=3,4 and cluster
-A=5,6; production preset in PB). O33 production PPI fit rows use
-`PpiProduction` with PPIG400 Gaussian LECs, the fitted H0 scalar 3NF
-and its W1 `FittedShift`. L=1 reference policy is pinned by the R70
-coverage checks in OP/Cli and documented in forces/manual/solver.
+`TestTargetForces`, `TestProductionBasis`, and the PPI/table-driven test
+sections remain the legacy `prescription` regression matrix; they are
+not the acceptance gates for the force-set Set 0/1/2 definitions. The
+L=1 reference policy is pinned by the R70 coverage checks in OP/Cli and
+documented in forces/manual/solver.
 
 ## P8 production-basis convergence (R50)
 

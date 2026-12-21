@@ -406,8 +406,8 @@ projectors in H0, the L=2 diagonal momentum-table pair kernel
 in the driver (`TestPpiH0`); R100 adds the production PPIG400 fit
 preset/inventory/fixture (`PpiProduction.h`), OPE/DerivativeContact
 `3P0` L=1 sources and documented L=1 reference policy (O33 closed);
-R104 adds the production W1 scalar 3NF `FittedShift` and the target
-Set 1/2 W1 3NF rows.
+R104 adds the production W1 scalar 3NF `FittedShift` and the legacy
+target-force W1 3NF rows.
 P6c-3 adds the inventory text reader, the
 perturbative CLI/CSV/record path (`--inventory`, reduced-solver flags,
 27-column perturbative CSV and ordering fields in the run record) and
@@ -473,7 +473,7 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
 - [`docs/README.md`](docs/README.md) — documentation index, reading
   order and conventions.
 - [`docs/forces.md`](docs/forces.md) — force/interaction capability map
-  by particle number, trap and target force sets.
+  by particle number, trap and force sets (Set 0/1/2 plus legacy paths).
 - [`docs/manual.md`](docs/manual.md) — physics manual: CLI options and
   parameters per capability.
 - [`docs/solver.md`](docs/solver.md) — C++ solver/architecture memo.

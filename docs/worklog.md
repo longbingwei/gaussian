@@ -1,3 +1,18 @@
+# 2026-12-22: R126 Update Set 0/1/2 docs and retire legacy target Set 1/2 text
+
+- Clarified in `docs/forces.md` and `docs/manual.md` that Set 0/1/2 are
+  the `force_set` schema and that legacy `prescription` paths are separate
+  compatibility interfaces, not aliases for Set 1/2. Relabeled legacy
+  per-system/PPI descriptions, removed ambiguous target-set wording, and
+  documented the Set 0/1/2 capability scope.
+- Retired the old R101 target-force Set 1/Set 2 description in
+  `docs/testing.md` and replaced it with the current Set 0/1/2 acceptance
+  matrix; updated stale target Set 1/2 wording in `docs/solver.md`,
+  `README.md`, and `docs/README.md`. `TestTargetForces`, production PPI
+  and table-driven gates remain documented as legacy regression coverage.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
+
 # 2026-12-22: R125 Scope codestyle gates to affected tests
 
 - Updated `docs/codestyle.md` so ordinary changes run affected native
