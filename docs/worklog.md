@@ -1,3 +1,17 @@
+# 2026-12-22: R121 Sync forces/manual to completed force-set implementation
+
+- Rewrote the `docs/forces.md` target-set notes as the final O44 set
+  definitions (Set 0/1/2 operator content, optional H0 and required W1
+  many-body terms with `--no-w1-3nf/--no-w1-4nf`, Set-1 standalone W1
+  table, Set-2 separable H0/W1), added the A=2 capability column and
+  force-set capability matrix, updated A=2–6 per-system force-set notes
+  and register pointers, and noted trap/A=2 two-row behavior.
+- Updated `docs/manual.md` with the A=2 perturbative command, the
+  force-set schema section and inventory skeleton, set table, capability
+  bullets, record/CSV fields, A=5,6 force-set prescription notes,
+  Set-1 W1 table documentation, legacy-only `FittedShift`/Stage B
+  distinction, and updated inventory term-kind notes. No code changes.
+
 # 2026-12-22: R120 Force-set split 7: committed example tiers and completion
 
 - Added committed force-set example tiers under `examples/force-sets/`:

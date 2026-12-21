@@ -72,6 +72,7 @@ notes are in O37. Next: P9/P10 (O25/O26) as prioritized. New development is in `
 
 | id | item | outcome |
 |---|---|---|
+| R121 | Sync `docs/forces.md` and `docs/manual.md` to the completed O44 force-set implementation: final Set 0/1/2 definitions, A=2 capability column/matrix, force-set schema and inventory skeleton, Set-1 W1 table and record/CSV docs, A=5/6 component policy/legacy boundaries | working tree, 2026-12-22 |
 | R120 | Force-set split 7/completion: committed `examples/force-sets/set0/1/2` pieces (tiny shared A=2–6 fixtures, contact table, per-system inventories, Set-1 `nn_w1.txt`, five jobs per set), README, `TestSet0/1/2Examples` (`setN;examples;fast;cli`), plan status; legacy paths retained | working tree, 2026-12-22 |
 | R119 | Force-set split 6: Set-2 separable H0/W1 wiring verified across A=2 channel, A=3,4 explicit and A=5,6 selected/SD cluster paths; `TestSet2A3A4`/`TestSet2A5A6` golden rows and SD smoke; docs | working tree, 2026-12-22 |
 | R118 | Force-set split 5: standalone Set-1 W1 `TableW1Source` (no H0 table), per-A/channel W1 table block capability matrix, explicit/cluster W1 table group append, Set-1 record/CSV fields, `TestSet1Cli`, `TestSet1A3A4`, `TestSet1A5A6` | working tree, 2026-12-22 |

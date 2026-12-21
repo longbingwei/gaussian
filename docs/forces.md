@@ -5,9 +5,9 @@ the particle numbers (A=2 deuteron, A=3, 4, 5 n-alpha, 6) the native
 C++ tree supports. The CLI parameters for each capability are in
 [`manual.md`](manual.md); solver architecture and module map are in
 [`solver.md`](solver.md); open gaps are tracked in
-[`open-items.md`](open-items.md) (O21 active; O33 closed by R100; O30 closed by R96). Code
-comments are canonical for interfaces; this memo is the capability
-index.
+[`open-items.md`](open-items.md) (O21 active; O30 closed by R96; O33
+closed by R100; O44 closed by R120). Code comments are canonical for
+interfaces; this memo is the capability index.
 
 ## Glossary: H0/W1/W2 placements
 
@@ -51,13 +51,13 @@ index.
 | SU(4) local 2NF | local Gaussian pair potential | `Interaction` kind `local` | 2-6 |
 | SU(4) scalar 3NF | Gaussian separable projector summed over 3-subsets | `ForceTerm` b=3; `Scalar3NF` | 3-6 |
 | SU(4) scalar 4NF | Gaussian separable projector summed over 4-subsets | `ForceTerm` b=4; `Model4NF` | 4-6 |
-| spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)` | `Interaction` kind `spin-local` | 3-6 (A=5 S, A=6 L=0) |
-| separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `Interaction::separablePair`; `NNSinglet`, `NNTriplet` | 3–6 (A=3,4 explicit; A=5,6 direct dense/SVM S/P/D/SD; PPI perturbative) |
-| nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2–6 (SU(4) path 3S1 S only at A=5,6; spin-local dense/PT generic blocks) |
-| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 3–6 (A=5,6 perturbative P/suitable cluster channels) |
+| spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)`; also zero-strength spin-local basis fixtures for force-set explicit/cluster/channel drivers | `Interaction` kind `spin-local` | 3-6 dense/legacy (A=5 S, A=6 L=0); A=2 force-set uses the channel path basis |
+| separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors; Set 0/1 `NNCommon` maps to the equal-strength SU(4)-common separable projector | `SeparablePairForce`; `Interaction::separablePair`; `NNSinglet`, `NNTriplet`; `SeparablePair` | 2–6 (A=2 channel path; A=3,4 explicit; A=5,6 direct dense/SVM/perturbative; Set 0/1/2) |
+| nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential`; `TableW1Source` | 2–6 (Set-1 standalone incremental W1 table; legacy table-driven H0/W1/W2; dense/PT generic blocks) |
+| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 2–6 (A=2 S-wave 1S0/3S1; A=3,4 all four; A=5,6 per S/P/SD capability matrix) |
 | static OPE | central, tensor and 3P0 partial-wave blocks, Gaussian leg regulator | `OPE`; `eftOpeTable`; `eftOpeChannelBlocks` | 3–6 (A=5,6 table blocks/PPI; 3P0 pair-wave source) |
-| fitted shifts | perturbation correction of a fitted term | `FittedShift` | 3–6 (A=5,6 perturbative PPI/table paths; legacy inventory schema only) |
-| force-set inventory schema | declarative Set 0/1/2 H0/W1 pair + many-body placements | `force_set`, `h0_model`, `parameter_set`, `SeparablePair` | Set 0/1 SU(4)-common separable H0, Set 2 separable central+spin-spin H0, W1 separable pair; A=2-6 wired (A=2 S-wave first cut); Set-1 standalone incremental W1 table source wired |
+| fitted shifts | perturbation correction of a fitted term | `FittedShift` | 3–6 legacy inventory schema only (PPI/table paths); rejected in force-set schema |
+| force-set inventory schema | declarative Set 0/1/2 H0/W1 pair + many-body placements | `force_set`, `h0_model`, `parameter_set`, `SeparablePair` | A=2-6; Set 0/1 SU(4)-common separable H0, Set 2 separable central+spin-spin H0, W1 separable pair; Set-1 standalone incremental W1 table |
 | A=2 force-set channel path | channel-resolved 1S0/3S1 radial Gaussian H0 + W1 separable pair/contacts | `PerturbativeSector` A=2 explicit channel, CLI deuteron `--inventory` | A=2 S-wave first cut (no 3NF/4NF, no SD/3P0 contacts/non-S-wave blocks); legacy dense deuteron unchanged |
 | Set-1 W1 table source | standalone incremental W1 nn2b table (no H0 table) | `TableW1Source`; `--nn-table-w1`; `table-w1` inventory term | A=2 S-wave; A=3/4 full named/pw/scalar; A=5/6 S/L0 S-wave; A=5 P full; A=5/6 SD S-wave+SD/L0<->L2; record/CSV W1 table provenance |
 | Set-2 separable H0/W1 | independent central+spin-spin separable 2NF in H0 and W1 | `force_set=2`; H0/W1 `SeparablePair`; `spec.separableH0` | A=2 channel path, A=3,4 explicit sectors, A=5,6 selected-component/SD-response cluster paths; golden rows in `TestSet2A2`/`TestSet2A3A4`/`TestSet2A5A6` |
@@ -123,46 +123,58 @@ The trap is the intrinsic hyperradial confinement
 `rho^2 = tr(X^T X)` in the mass-scaled Jacobi coordinates. It is always
 part of H0, never of W1 or W2. A=2, 3, 4 accept `h0 >= 0` (free space
 uses 0); A=5, 6 require `h0 > 0`. In perturbative runs the trap enters
-the L=0 reference and the L=1/L=2 response blocks; every trap in the
-list produces one output row. The basis width scale `h/K` is a basis
-parameter independent of the trap `h0`. See
+the L=0 reference, the A=2 channel matrices and the L=1/L=2 response
+blocks; every trap in the list produces one output row (A=2 produces one
+`1S0` and one `3S1` row per trap). The basis width scale `h/K` is a
+basis parameter independent of the trap `h0`. See
 [`manual.md#trap`](manual.md#trap).
 
 ## Capability table
 
 `yes` = supported; `H0 only` = iterated in the reference Hamiltonian
-only; `no` = rejected. The last column links to the CLI manual.
+only; `n/a` = not applicable/absent in that system; `no` = rejected.
+The last column links to the CLI manual.
 
-| capability | A=3 | A=4 | A=5 | A=6 | manual |
-|---|---|---|---|---|---|
-| SU(4) separable/local Gaussian 2NF in H0 | yes | yes | yes | yes | [link](manual.md#su4-pair-forces) |
-| SU(4) scalar separable 3NF in H0 | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
-| SU(4) scalar separable 4NF in H0 | n/a | yes | yes | yes | [link](manual.md#many-body-projectors) |
-| separable singlet + triplet S-wave 2NF | yes | yes | yes (direct dense/SVM S/P/D/SD; PPI perturbative S/P/SD) | yes (direct dense/SVM L=0/D/SD; PPI perturbative S/P/SD) | [link](manual.md#spin-local-force-and-explicit-sectors) |
-| local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | yes (S/P/D/SD, dense) | yes (L=0/D/SD, dense) | [link](manual.md#spin-local-force-and-explicit-sectors) |
-| W1 shift of singlet/triplet strength | yes | yes | yes (PPI perturbative) | yes (PPI perturbative) | [link](manual.md#inventory-term-kinds) |
-| two-derivative contacts 1S0/3S1/SD | yes | yes | table blocks (S/P/D/SD) | table blocks (L=0/D/SD) | [link](manual.md#derivative-contacts-and-ope) |
-| static OPE central/tensor | yes | yes | table blocks (S/P/D/SD) | table blocks (L=0/D/SD) | [link](manual.md#derivative-contacts-and-ope) |
-| 3NF coupling shift (`FittedShift` in W1; W2 optional) | yes | yes | yes (cluster W1, L=0 block) | yes (cluster W1, L=0 block) | [link](manual.md#perturbative-runs-and-inventories) |
-| 4NF as perturbation (W1/W2) | n/a (zero) | yes | yes (L=0 reference block) | yes (L=0 reference block) | [link](manual.md#perturbative-runs-and-inventories) |
-| nn2b table, SU(4) path (`--nn-table`) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
-| nn2b table, spin-local `--nn-table` | yes | yes | yes (S/P/D/SD dense; generic blocks) | yes (L=0/D/SD dense; generic blocks) | [link](manual.md#momentum-space-nn-tables) |
-| nn2b table, table-driven PT (Stage A/B) | yes | yes | yes (cluster S/P/SD) | yes (cluster S/P/SD) | [link](manual.md#perturbative-runs-and-inventories) |
-| spin-local reference SVM | yes | yes | yes (S/P/D/SD) | yes (L=0/D/SD) | [link](manual.md#reference-and-response-svm) |
-| perturbation theory (`--inventory`) | yes | yes | yes (single cluster component S/P; SD L=2 response) | yes (single component L=0; SD L=2 response) | [link](manual.md#perturbative-runs-and-inventories) |
-| explicit spin-isospin sectors (S,T; L=0/1/2) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
-| retained HO trap, optional | yes | yes | mandatory | mandatory | [link](manual.md#trap) |
+| capability | A=2 | A=3 | A=4 | A=5 | A=6 | manual |
+|---|---|---|---|---|---|---|
+| SU(4) separable/local Gaussian 2NF in H0 (dense, legacy) | yes | yes | yes | yes | yes | [link](manual.md#su4-pair-forces) |
+| SU(4)-common separable force-set H0 (`NNCommon`, Set 0/1) | yes | yes | yes | yes | yes | [link](manual.md#perturbative-runs-and-inventories) |
+| separable central+spin-spin force-set H0 (`SeparablePair`, Set 2) | yes | yes | yes | yes | yes | [link](manual.md#perturbative-runs-and-inventories) |
+| W1 separable singlet/triplet pair (`SeparablePair`) | yes | yes | yes | yes | yes | [link](manual.md#perturbative-runs-and-inventories) |
+| W1 scalar separable 3NF/4NF (`Scalar3NF`/`Model4NF`, optional flag disable) | no (A=2 has no 3NF/4NF) | yes (4NF zero) | yes | yes | yes | [link](manual.md#perturbative-runs-and-inventories) |
+| W1 two-derivative contacts | 1S0/3S1 only | 1S0/3S1/3P0/SD | 1S0/3S1/3P0/SD | S: 1S0/3S1; P: +3P0; SD: +SD | L0: 1S0/3S1; SD: +SD | [link](manual.md#derivative-contacts-and-ope) |
+| Set-1 standalone incremental W1 nn2b table | 1S0/3S1 | named/pw/scalar | named/pw/scalar | S: 1S0/3S1; P: full linear set; SD: SD/L0<->L2 | L0: 1S0/3S1; SD: SD/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
+| force-set perturbative driver (`--inventory --force-set 0|1|2`) | yes (channel 1S0/3S1) | yes | yes | selected-component S/P/SD | selected-component L0/SD | [link](manual.md#perturbative-runs-and-inventories) |
+| SU(4) scalar separable 3NF in H0 (legacy/direct) | n/a | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
+| SU(4) scalar separable 4NF in H0 (legacy/direct) | n/a | n/a (zero) | yes | yes | yes | [link](manual.md#many-body-projectors) |
+| separable singlet + triplet S-wave 2NF (direct dense/SVM/PPI) | no direct dense (channel path) | yes | yes | yes (dense/SVM S/P/D/SD; PPI/force-set) | yes (dense/SVM L=0/D/SD; PPI/force-set) | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| local spin-local `V_c + V_sigma sigma.sigma` | no (zero-strength basis fixture only) | yes (dense) | yes (dense) | yes (S/P/D/SD, dense) | yes (L=0/D/SD, dense) | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| W1 shift of singlet/triplet strength (`FittedShift`, legacy) | n/a | yes | yes | yes (PPI perturbative) | yes (PPI perturbative) | [link](manual.md#inventory-term-kinds) |
+| static OPE central/tensor/3P0 | no | yes | yes | table blocks/PPI/P/SD sources | table blocks/PPI/SD sources | [link](manual.md#derivative-contacts-and-ope) |
+| 3NF/4NF coupling shift (`FittedShift` legacy) | n/a | yes | yes | yes (cluster W1, L=0) | yes (cluster W1, L=0) | [link](manual.md#perturbative-runs-and-inventories) |
+| 4NF as perturbation (legacy W1/W2) | n/a | n/a (zero) | yes | yes (L=0 reference block) | yes (L=0 reference block) | [link](manual.md#perturbative-runs-and-inventories) |
+| nn2b table, SU(4) direct `--nn-table` | yes (3S1 S-S) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
+| nn2b table, spin-local `--nn-table` | no direct dense | yes | yes | yes (S/P/D/SD dense; generic blocks) | yes (L=0/D/SD dense; generic blocks) | [link](manual.md#momentum-space-nn-tables) |
+| nn2b table, legacy table-driven PT (Stage A/B) | n/a | yes | yes | yes (cluster S/P/SD) | yes (cluster S/P/SD) | [link](manual.md#perturbative-runs-and-inventories) |
+| spin-local reference SVM | no | yes | yes | yes (S/P/D/SD) | yes (L=0/D/SD) | [link](manual.md#reference-and-response-svm) |
+| explicit spin-isospin sectors (S,T; L=0/1/2) | no (channel path L=0 only) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| retained HO trap (H0 only; never W1/W2) | yes optional (`h0 >= 0`) | yes optional (`h0 >= 0`) | yes optional (`h0 >= 0`) | mandatory (`h0 > 0`) | mandatory (`h0 > 0`) | [link](manual.md#trap) |
 
 ## Per-system notes
 
 ### A=2 (deuteron)
 
-- SU(4) solver: separable/local 2NF (`force` line, `solveNucleus`),
-  optional trap (`h0 >= 0`), NN table 3S1 S-S block (`--nn-table`) and
-  spatial SVM with the same force/table paths; basis generation/import
-  use the generic A=2 `d=1` width files.
-- No spin-local explicit sectors, no many-body projectors and no
-  perturbative driver (O33/O30).
+- Legacy dense solver: SU(4) separable/local 2NF (`force` line,
+  `solveNucleus`), optional trap (`h0 >= 0`), NN table 3S1 S-S block
+  (`--nn-table`) and spatial SVM with the same force/table paths; basis
+  generation/import use the generic A=2 `d=1` width files.
+- Force-set perturbative path (`--inventory` with `force_set = 0|1|2`,
+  spin-local X/R basis fixture): channel-resolved `1S0` and `3S1`
+  two-channel reference (`twoS=0,twoT=2` and `twoS=2,twoT=0`), S-wave
+  separable H0/W1 pair terms, S-wave 1S0/3S1 derivative contacts, and
+  (Set 1) S-wave W1 table blocks. The trap remains in H0 both channels
+  (`h0 >= 0`). A=2 has no 3NF/4NF, no SD/3P0 contacts and no non-S-wave
+  W1 table blocks; the legacy dense solver is unchanged.
 
 ### A=3 (triton)
 
@@ -186,8 +198,15 @@ only; `no` = rejected. The last column links to the CLI manual.
   SU(4)-symmetric H0.
 - 3NF/4NF W1/W2 sources use the same scalar projector matrices as H0;
   Taylor/Cauchy-circle and direct source-element checks cover them.
-- Stage B iterated tensor (`--iterate-tensor`, table-driven) uses the
-  maximal partner spin S'=3/2 with the four L=2 total-J transforms
+- Force-set path (`--inventory --force-set 0|1|2`): Set 0/1 map
+  `NNCommon` to the separable SU(4)-common H0; Set 2 uses the H0
+  `SeparablePair`; W1 has the independent `SeparablePair` central+spin-
+  spin source, required complete 1S0/3S1/3P0/SD contacts, and required
+  W1 `Scalar3NF`/`Model4NF` unless disabled with `--no-w1-3nf`/
+  `--no-w1-4nf`; H0 3NF/4NF are optional; Set 1 adds one standalone
+  incremental W1 table. `FittedShift`/W2 are rejected in the new schema.
+- Stage B iterated tensor (`--iterate-tensor`, legacy table-driven) uses
+  the maximal partner spin S'=3/2 with the four L=2 total-J transforms
   J'=1/2, 3/2, 5/2, 7/2 (5 reference blocks including L=0).
 
 ### A=4 (alpha)
@@ -196,10 +215,11 @@ only; `no` = rejected. The last column links to the CLI manual.
   prescription (`Model4NF`, placement H0; table-driven forbids it).
 - Spin-split corrections and derivative contacts work as for A=3.
 - 4NF in W1/W2 and `FittedShift` of `Scalar3NF`/`Model4NF` (delta
-  strength at the base kappa) are supported by the perturbative driver;
-  target Set 1/2 place the 4NF directly in H0 and the scalar 3NF shift
-  in W1 (`FittedShift` of `Scalar3NF`), with W1 as the target placement
-  and W2 available for further perturbations.
+  strength at the base kappa) remain supported in the legacy
+  `prescription` path. In the force-set schema H0 3NF/4NF are optional,
+  W1 3NF/4NF are required unless disabled by `--no-w1-3nf`/`--no-w1-4nf`,
+  and `FittedShift`/W2 are rejected; A=4 follows the same Set 0/1/2
+  realization as A=3 with a nonzero 4NF matrix element.
 - Stage B iterated tensor (`--iterate-tensor`, table-driven) uses the
   maximal partner spin S'=2 with all five L=2 total-J transforms
   J'=0, 1, 2, 3, 4 (6 reference blocks including L=0); the named H0
@@ -252,6 +272,16 @@ only; `no` = rejected. The last column links to the CLI manual.
   separable NN coupling `FittedShift` sources; R96 adds table-driven
   cluster Stage B (`--channel SD --iterate-tensor`, coupled L=0/L=2
   reference group, dense W1/W2, block radii, certified gap).
+- Force-set path (`--inventory --force-set 0|1|2`, selected cluster
+  component): Set 0/1 use the separable SU(4)-common `NNCommon` H0 and
+  Set 2 the H0 `SeparablePair`; W1 contains the independent
+  `SeparablePair` source, complete contacts (`1S0`/`3S1` for S,
+  `1S0`/`3S1`/`3P0` for P, `1S0`/`3S1`/`SD` for SD response), required
+  W1 `Scalar3NF`/`Model4NF` unless disabled, and for Set 1 one standalone
+  incremental W1 table (`1S0`/`3S1` in S/L0; named/pw/scalar in P;
+  S-wave + SD/DS/D3D1 and L0<->L2 scalar/pw in SD, with 3P0/L=1-only
+  blocks rejected in SD). Cross-component sources are rejected in
+  selected-component mode.
 - Dense quadratic L=2 (D) and coupled L=0/L=2 (SD) cluster orbital
   solves (R92): `solveClusterOrbital` and CLI `--channel D|SD` assemble
   the five solid-harmonic L=2 components from `buildClusterSpinMatrices`
@@ -287,6 +317,15 @@ only; `no` = rejected. The last column links to the CLI manual.
   component (component 0 is S=1,T=0; components 3..5 are S=0,T=1),
   scalar many-body and L=0 1S0/3S1 W1/W2 sources, `su4-study` and
   table-driven inventories.
+- Force-set path (`--inventory --force-set 0|1|2`, selected cluster
+  component): Set 0/1 use the separable SU(4)-common `NNCommon` H0 and
+  Set 2 the H0 `SeparablePair`; W1 has the independent `SeparablePair`,
+  complete contacts (`1S0`/`3S1` for L0, `1S0`/`3S1`/`SD` for SD
+  response), required W1 `Scalar3NF`/`Model4NF` unless disabled, and
+  Set-1 incremental W1 table blocks (`1S0`/`3S1` in L0; S-wave plus
+  SD/DS/D3D1 and L0<->L2 scalar/pw in SD; 3P0/L1-only rejected). All-
+  component A=6 perturbation remains future work; selected components
+  0..5 are supported.
 - Dense quadratic L=2 (D) and coupled L=0/L=2 (SD) cluster orbital
   solves (R92) use the same `solveClusterOrbital`/CLI `--channel D|SD`
   path as A=5, with the A=6 primitive scale F and diagonal floor; scalar
@@ -305,80 +344,67 @@ only; `no` = rejected. The last column links to the CLI manual.
   reference group with H0 table scalar-quadratic coupling, dense W1/W2
   and certified gap; O30 closed).
 
-## Target force sets
+## Force sets (O44)
 
-### Set 1: SU(4)-invariant H0
+The declarative force-set schema replaces the old target-set notes. All
+strengths and ranges are supplied externally in a resolved inventory;
+no parameter is inherited silently between sets or placements. The
+legacy `prescription = su4-study|ppi-inspired|table-driven` path remains
+available unchanged.
 
-H0: separable SU(4) 2NF + scalar separable 3NF. W1/W2 sources:
-spin-split central/spin-spin 2NF, two-derivative 2NF, scalar 3NF
-coupling shift in W1, separable scalar 4NF, and nn2b table pieces.
+| set | H0 | W1 |
+|---|---|---|
+| Set 0 (`force_set=0`, `h0_model=su4-common`) | one `NNCommon` SU(4)-common separable Gaussian 2NF (equal singlet/triplet strengths and common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | one `SeparablePair` central+spin-spin separable 2NF (independent singlet/triplet strengths, common `R_W1`); complete applicable `DerivativeContact` set; required `Scalar3NF`/`Model4NF` unless removed by `--no-w1-3nf`/`--no-w1-4nf`; no table |
+| Set 1 (`force_set=1`, `h0_model=su4-common`) | same operator structure as Set 0 with an independent explicit parameter set `p1` | Set-0 W1 terms plus exactly one independent incremental `NNTablePotential` (`table-w1`, no H0 table) |
+| Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); complete applicable contacts; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
 
-| requirement | A=3 | A=4 | A=5 | A=6 |
-|---|---|---|---|---|
-| H0 separable SU(4) 2NF + 3NF | H0 | H0 | H0 | H0 |
-| central + spin-spin (1S0 != 3S1) | W1 `FittedShift` | W1 `FittedShift` | H0 direct (S) | H0 direct (L=0) |
-| two-derivative 2NF | W1 contacts | W1 contacts | H0 direct (S) | H0 direct (L=0) |
-| scalar 3NF shift | W1 | W1 | cluster W1 | cluster W1 |
-| scalar 4NF model | n/a | H0 model | H0 model | H0 model |
-| nn2b tables | W1 table-driven | W1 table-driven | H0 direct S/P/D/SD | H0 direct L=0/D/SD |
+All pair terms use separable Gaussian regulators. H0 3NF/4NF terms are
+absent by default; explicit zero strength is present, while disabling a
+required W1 3NF/4NF removes the term. `FittedShift` and W2 terms are
+rejected in the new schema. The harmonic trap remains in H0 for every
+set and system (never W1/W2): `h0 >= 0` for A=2,3,4 and `h0 > 0` for
+A=5,6.
 
-At A=5,6 the spin-local `V_c+V_sigma sigma.sigma` force, the
-independent separable singlet/triplet pair force
-(`Interaction::separablePair`, fixture `separable_pair`, CLI
-`--separable-pair`, R99), scalar 3NF/4NF `--term` projectors, and
-NN-table blocks (including derivative contacts) are direct dense-H0
-model terms in the S/P channels and dense D/SD orbital channels (R92);
-A=5 P-channel 3P0/L>0 table blocks use the linear cluster kernel (R88),
-and the D/SD channels consume all named/pw/scalar table blocks through
-the scalar-quadratic and quadratic-quadratic cluster kernels. The
-optional `SD` perturbative response adds an L=2 response block around
-the L=0 reference (R93); the cluster L=2/SD reference SVM landed in R94,
-the PPI-inspired cluster perturbative inventory in R95 and the cluster
-Stage B coupled reference in R96. The W1 scalar 3NF shift is the
-perturbative entry at A=5,6: it is placed in W1 via the cluster driver
-on the L=0 reference block (single selected cluster component or the
-L=0 reference block of the coupled SD path). At A=3,4 the spin-split
-pair term is `FittedShift` of `NNSinglet` and `NNTriplet` in W1
-(ppi-inspired; equal H0 strengths give the SU(4) limit); the scalar 3NF
-shift is `FittedShift` of `Scalar3NF` in W1, with the production PPIG400
-preset fitting `3nf-w1` to hold `B(3H)` with E0 + E1 (R104). The
-two-derivative terms are momentum-space regulated contacts (no
-position-space derivative force). Table-driven sets cannot combine with
-`Model4NF` or `NNSinglet`/`NNTriplet`. The perturbative driver also
-accepts `Model4NF` in W1/W2 and `FittedShift` of `Scalar3NF` in W2.
+### Force-set capability matrix
 
-### Set 2: SU(4)-breaking H0
+| capability | A=2 | A=3 | A=4 | A=5 | A=6 |
+|---|---|---|---|---|---|
+| H0 Set 0/1 SU(4)-common separable 2NF | yes | yes | yes | yes | yes |
+| H0 Set 1 independent parameters | yes | yes | yes | yes | yes |
+| H0 Set 2 separable central+spin-spin | yes | yes | yes | yes | yes |
+| W1 separable central+spin-spin source | yes | yes | yes | yes | yes |
+| W1 contacts allowed | 1S0/3S1 | 1S0/3S1/3P0/SD | 1S0/3S1/3P0/SD | S: 1S0/3S1; P: +3P0; SD: +SD | L0: 1S0/3S1; SD: +SD |
+| W1 3NF/4NF | n/a (rejected) | required unless disabled; 4NF zero | required unless disabled | required unless disabled | required unless disabled |
+| Set-1 W1 table blocks | 1S0/3S1 | named 1S0/3S1/SD/DS/D3D1/3P0 + valid pw/scalar | same | S: 1S0/3S1; P: full linear set; SD: SD/DS/D3D1/L0<->L2 | L0: 1S0/3S1; SD: SD/DS/D3D1/L0<->L2 |
+| per trap CSV rows | 2 (`1S0`,`3S1`) | 1 | 1 | 1 | 1 |
+| selected cluster components | n/a | n/a | n/a | 0..3 | 0..5 |
+| all-component perturbative A=6 | n/a | n/a | n/a | n/a | deferred (no CLI mode) |
 
-H0: separable central + spin-spin 2NF and separable Gaussian 3NF.
-W1/W2 sources: two-derivative central/spin-spin terms, separable scalar
-4NF, scalar 3NF shift in W1, and nn2b table pieces.
-
-| requirement | A=3 | A=4 | A=5 | A=6 |
-|---|---|---|---|---|
-| H0 central + spin-spin 2NF + 3NF | H0 | H0 | H0 direct (S) | H0 direct (L=0) |
-| two-derivative 2NF | W1 contacts | W1 contacts | H0 direct (S) | H0 direct (L=0) |
-| scalar 3NF shift | W1 | W1 | cluster W1 | cluster W1 |
-| scalar 4NF model | n/a | H0 model | H0 model | H0 model |
-| nn2b tables | W1 table-driven | W1 table-driven | H0 direct S/P/D/SD | H0 direct L=0/D/SD |
-
-At A=5,6 the Set 2 two-body/4NF entries follow the same direct dense-H0
-semantics as Set 1 (the scalar 3NF shift is in W1 through the cluster
-perturbative driver, as for Set 1): the spin-local
-`V_c+V_sigma sigma.sigma` force and the independent separable
-singlet/triplet H0 (`SeparablePairForce` in `Interaction::separablePair`,
-fixture `separable_pair`, CLI `--separable-pair`) both enter the dense
-S/P/D/SD channels and reference SVM (R99), with scalar 3NF/4NF `--term`
-projectors and table/contact blocks through the linear and quadratic
-cluster kernels (R88/R92). Pair-strength shifts are represented by
-the combined separable H0 strengths in the dense model solve (and match
-the PPI `FittedShift` W1 expectation in R99). Optional SD perturbative
-L=2 response (R93), cluster L=2/SD reference SVM (R94), PPI-inspired
-cluster perturbation (R95) and cluster Stage B coupled reference (R96)
-remain available. At A=3,4 this is the `ppi-inspired` prescription:
-`NNSinglet` + `NNTriplet` + `Scalar3NF` in H0; W1 takes
-`DerivativeContact` (1S0, 3S1, SD), `OPE`, fitted pair shifts, and the
-scalar 3NF `FittedShift` (the production PPIG400 inventory includes
-`3nf-w1`, R104).
+- **A=2 channel path:** the radial `d=1` basis is resolved into the two
+  coupled S-wave channels `(S,T)=(0,1)` (`1S0`, `twoS=0,twoT=2`) and
+  `(1,0)` (`3S1`, `twoS=2,twoT=0`). The SU(4)-common Set-0/1 H0 is
+  degenerate between channels; the central+spin-spin W1 source is
+  channel-diagonal, so channel-resolved references are sufficient. A=2
+  supports S-wave separable pair/contact terms, S-wave Set-1 table
+  blocks, optional trap and no 3NF/4NF.
+- **Set-1 table:** `table-w1` is an independent incremental W1
+  perturbation (no H0 table, no recalibration). `--nn-table-w1 PATH`
+  supplies or overrides it. Records carry `nn_tables=w1:<sha>`,
+  `w1_table_sha256=<sha>`, empty `h0_table_sha256=`,
+  `pieces=incremental`, and W1 coverage; the CSV has 47 columns with
+  `force_set,h0_model,parameter_set,three_nf,pair_h0,pair_w1` appended.
+- **W1-only disable flags:** `--no-w1-3nf` and `--no-w1-4nf` remove the
+  corresponding required W1 term before validation; zero strength is a
+  present term and is distinct from disabled/absent.
+- **A=5,6 component policy:** perturbation runs use one selected
+  internal cluster component (A=5 components 0..3, A=6 components 0..5);
+  W1 pair/table/contact sources must be component-diagonal in that
+  path, and cross-component blocks are rejected with an explicit
+  capability error. The coupled `SD` response keeps the selected L=0
+  reference plus a five-component quadratic L=2 response block.
+- **Tests/examples:** `TestSet0/1/2Inventory` (fast schema),
+  `TestSet0/1/2Cli` (fast CLI), `TestSet0/1/2A2`/`A3A4`/`A5A6` (slow
+  golden rows), and `TestSet0/1/2Examples` (`examples/force-sets/`).
 
 ## Pair-wave kernels and coverage
 
@@ -427,3 +453,9 @@ scalar 3NF `FittedShift` (the production PPIG400 inventory includes
   R100).
 - O43: Stage B diagonal pair-wave blocks and cache hardening (closed by
   R72); R73 added independent pair-wave reference/consistency gates.
+- O44: force-set refactor closed by R114–R120: declarative Set 0/1/2
+  schema/reader, A=2 channel path, A=3–6 explicit/cluster realization,
+  Set-1 standalone W1 table, Set-2 separable H0/W1, record/CSV fields,
+  layered Set-N test labels/check targets and committed
+  `examples/force-sets/` tiers; legacy PPI/table-driven paths retained,
+  all-component A=6 perturbation remains future work.

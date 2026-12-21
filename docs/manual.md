@@ -21,8 +21,7 @@ Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--separable-pair GS,RS,GT,RT` (direct-H0 separable singlet/triplet
 pair force; see below), `--eigen dense|lanczos`,
 `--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
-`--csv PATH`, `--record PATH`, `--nn-table PATH`, `--separable-pair
-GS,RS,GT,RT`, `--profile`.
+`--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
 `--channel S|P|both` exists for `n-alpha` (`--channel S|P` in `svm`);
 `n-alpha` and `a6` also accept the cluster orbital channels `--channel
 D|SD`: for dense solves (R92) `D` is the five-component quadratic L=2
@@ -32,9 +31,11 @@ around the L=0 reference, while `D` remains dense-only; for reference
 SVM (R94) `svm n-alpha|a6 --channel D|SD` selects the dense R92
 quadratic reference objective. `--sector` selects
 explicit spin-local sectors for A=3,4 or SU(4) cluster partners for
-A=5,6; `--inventory` is supported for triton/alpha explicit sectors and
-(R87) n-alpha/a6 spin-local cluster perturbation in one selected
-internal component (see the perturbative section).
+A=5,6. `--inventory` selects the perturbative driver for deuteron
+(force-set channel path), triton/alpha explicit sectors and n-alpha/a6
+spin-local cluster perturbation in one selected internal component; see
+the perturbative section for legacy prescriptions and the new
+`force_set` schema.
 The deuteron (A=2) dense path uses the SU(4) separable/local 2NF,
 optional trap, `--nn-table` 3S1 S-S block and basis/SVM paths. New
 force-set perturbative runs (`--inventory` with `force_set = 0|1|2`)
@@ -55,9 +56,11 @@ The retained harmonic-oscillator trap is the intrinsic hyperradial term
   replaces the earlier list; overrides the fixture `traps` line). Each
   value produces one CSV row with column `h0_mev`. A=2, 3, 4 accept
   `h0 >= 0`; A=5, 6 require `h0 > 0` (`--omega0 0` is rejected).
-- Perturbative solve: one row per trap; the trap enters the L=0
-  reference, the Stage A L=2 channels and the Stage B coupled L=2
-  partners; W1/W2 carry no trap.
+- Perturbative solve: one row per trap (A=2 yields one `1S0` and one
+  `3S1` row per trap); the trap enters the L=0 reference, the A=2
+  channel matrices, the Stage A L=2 channels and the Stage B coupled L=2
+  partners; W1/W2 carry no trap. A=2,3,4 accept `h0 >= 0`; A=5,6 require
+  `h0 > 0`.
 - Basis generation: `gausscode basis <system> --out FILE --traps MW ...`
   (traps also drive the A=5/A=6 cluster widths and are written to the
   fixture `traps` line; A=5, 6 default and require positive values).
@@ -190,8 +193,11 @@ exp(-r_ij^2/R^2)`:
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
   units; `--family trial|compact`, `--shapes`, `--seed`). For A=5,6 use
   `basis import --kind spin-local` with physical fm^-2 widths and
-  `--alpha-widths`; the SVM trial generator also emits anisotropic
-  pair-deformed physical widths for those systems.
+  `--alpha-widths`; A=2 force-set perturbative runs use a spin-local
+  X/R basis fixture (for example via `basis import deuteron --kind
+  spin-local --widths ...` or a committed fixture). The SVM trial
+  generator also emits anisotropic pair-deformed physical widths for
+  A=5,6.
 - Explicit-sector SVM: `gausscode svm triton|alpha --basis FILE --out
   FILE ...` with a fixture carrying `sector` (v4) or via the explicit
   sector defaults; options `--level K`, `--seeds S1,S2,...`,
@@ -201,6 +207,7 @@ exp(-r_ij^2/R^2)`:
 
 ## Perturbative runs and inventories
 
+    gausscode deuteron --basis FILE --inventory FILE --force-set 0|1|2 [options]
     gausscode triton|alpha --basis FILE --sector 0,1,1,1,1 \
         --inventory FILE [options]
     gausscode n-alpha|a6 --basis FILE --channel S|P|SD --inventory FILE [options]
@@ -216,7 +223,7 @@ exp(-r_ij^2/R^2)`:
   It runs one selected internal cluster component (`clusterComponent=0`
   in the API; A=6 component 0 is the S=1,T=0 block, components 3..5 the
   S=0,T=1 block) because the cluster H0 is internally degenerate.
-  Supported inventory prescriptions are `su4-study` (fixture spin-local
+  Legacy inventory prescriptions are `su4-study` (fixture spin-local
   force must match the common SU4 `NNCommon` with `spinMev=0`),
   `ppi-inspired` (R95: analytic separable singlet/triplet pair H0 in the
   selected S/P/SD channel, zero-strength spin-local basis force, scalar
@@ -227,15 +234,20 @@ exp(-r_ij^2/R^2)`:
   `table-driven` (H0 table in H0; A=5 P accepts higher partial-wave
   table pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only;
   A=5,6 cluster table-driven Stage A/B is available through
-  SD/`--iterate-tensor`).
-  Stage B (`--iterate-tensor`, table-driven only) is supported for
-  A=5,6 cluster perturbation with `--channel SD` (or with the default
-  channel promoted to SD): it builds the selected single-component L=0
-  block plus the retained five-component quadratic L=2 orbital block,
-  couples them with the H0 table scalar-quadratic blocks, diagonalizes
-  the dense coupled H0, and uses dense W1/W2 sources, block rho
-  operators and the certified gap; W2 tensor/pair-wave terms are kept
-  (not deferred).
+  SD/`--iterate-tensor`). The new `force_set = 0|1|2` schema is also
+  supported for A=5,6 selected-component S/P/SD runs: complete contacts
+  (`1S0`/`3S1` for S, plus `3P0` for P, plus `SD` for SD), W1
+  `SeparablePair` and `Scalar3NF`/`Model4NF` (unless disabled), optional
+  H0 many-body terms, and Set-1 W1 table blocks per the capability
+  matrix below. All-component A=6 perturbation is deferred.
+  Stage B (`--iterate-tensor`, legacy `table-driven` only; not the new
+  force-set schema) is supported for A=5,6 cluster perturbation with
+  `--channel SD` (or with the default channel promoted to SD): it builds
+  the selected single-component L=0 block plus the retained five-component
+  quadratic L=2 orbital block, couples them with the H0 table
+  scalar-quadratic blocks, diagonalizes the dense coupled H0, and uses
+  dense W1/W2 sources, block rho operators and the certified gap; W2
+  tensor/pair-wave terms are kept (not deferred).
   `--channel SD` (R93) selects the coupled perturbative response: the
   reference stays the single-component L=0 block and a quadratic L=2
   response block is added (basis2 uses a v5 `l2Basis` when present, else
@@ -251,12 +263,15 @@ exp(-r_ij^2/R^2)`:
   `pairWaveTerms` (3P0/SD/DS/D3D1/pw/scalar via
   `buildClusterLinearPairWavePotential`), and reports the cluster matter
   radius in `matterRadiusFm`.
-- Reference mode: `su4-study`, `ppi-inspired`, `table-driven`.
+- Legacy reference modes: `su4-study`, `ppi-inspired`, `table-driven`.
   Stage A (default, `tensor_mode=perturbative`) or Stage B with
   `--iterate-tensor` (aliases `--iterate_tensor`, `--stage-b`; job keys
-  `iterate_tensor`/`stage_b`). Stage B requires a table-driven inventory
-  and maximal partner spin `S'=A/2` (`S'=3/2` triton, `S'=2` alpha; 5/6
-  reference blocks including L=0).
+  `iterate_tensor`/`stage_b`). Stage B requires a legacy table-driven
+  inventory with an H0 table and maximal partner spin `S'=A/2`
+  (`S'=3/2` triton, `S'=2` alpha; 5/6 reference blocks including L=0).
+  New force-set inventories (`force_set=0|1|2`) run the Stage-A
+  explicit/cluster/channel driver with stage selection implicit (no
+  Stage-B coupled reference); Set 1 uses the standalone W1 table only.
 - Options: `--pt-solver dense|cg`, `--pt-cg-tol T`,
   `--pt-cg-max-iterations N`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
@@ -289,63 +304,96 @@ exp(-r_ij^2/R^2)`:
   `readOperatorInventory` validates and throws on unknown terms,
   double counting or kind/placement mismatches.
 
-  New force-set inventories (O44, schema `force_set = 0|1|2`) use
-  `force_set`, `parameter_set = ID` and `h0_model = su4-common |
-  separable-singlet-triplet` in place of `prescription` (mutually
-  exclusive with `prescription`; every term states `placement=`). The
-  `SeparablePair` kind takes `singlet_strength`/`triplet_strength` and a
-  common `range_fm` (or `vc`/`vsigma`, converted once as
-  `singlet = Vc - 3 Vsigma`, `triplet = Vc + Vsigma`); `strength=` is
-  rejected. Set 0/1 map one H0 `NNCommon` to the SU(4)-common
-  separable Gaussian pair force (equal singlet/triplet strengths and
-  common range) in the explicit/cluster/channel drivers; Set 1 requires
-  one H0 `NNCommon`, one W1 `SeparablePair`,
-  W1 `DerivativeContact` terms and W1 `Scalar3NF`/`Model4NF` unless
-  disabled by `--no-w1-3nf`/`--no-w1-4nf`; Set 1 adds one incremental W1
-  `NNTablePotential` (`--nn-table-w1 PATH` overrides or supplies it).
-  Set 2 replaces H0 `NNCommon` with an H0 `SeparablePair`. The W1
-  `SeparablePair` source enters A=3,4 explicit sectors (Stage A and
-  Stage B dense sources) and A=5,6 selected-component S/P and coupled
-  `SD` response drivers; A=5,6 selected-component mode requires the
-  source to be component-diagonal (cross-component pair sources are
-  rejected). Set 2's H0 `SeparablePair` maps to the explicit/cluster/A=2
-  reference Hamiltonian (`spec.separableH0`), independent of the W1
-  `SeparablePair` source and contacts; golden A=3,4 and A=5,6
-  selected-component rows are covered by `TestSet2A3A4`/`TestSet2A5A6`.
-  `FittedShift` and W2 terms are rejected in the new schema. H0
-  `Scalar3NF`/`Model4NF` are optional and absent unless listed. New
-  force-set records carry `force_set`, `h0_model`, `parameter_set`,
-  `three_nf`, `four_nf` (placement list), `pair_h0`, `pair_w1`; the
-  perturbative CSV appends `force_set,h0_model,parameter_set,three_nf,
-  pair_h0,pair_w1` after the 41 legacy columns (47 total; `prescription`
-  is empty and `four_nf` carries the placement list). Set 1 uses one
-  standalone incremental W1 `NNTablePotential` table (no H0 table);
-  `--nn-table-w1 PATH` supplies or overrides it. Set-1 records write
-  `nn_tables=w1:<sha>`, `w1_table_sha256=<sha>`, empty
-  `h0_table_sha256=`, `pieces=incremental`, and the W1
+### Force-set schema and sets (O44)
+
+New force-set inventories use `force_set = 0|1|2`, `parameter_set = ID`
+and `h0_model = su4-common | separable-singlet-triplet` in place of
+`prescription` (mutually exclusive with `prescription`; every term states
+`placement=`, no legacy placement defaults). The `SeparablePair` kind
+takes canonical `singlet_strength`/`triplet_strength` and a common
+`range_fm`, or `vc`/`vsigma` converted once as `singlet = Vc - 3 Vsigma`,
+`triplet = Vc + Vsigma`; `strength=` and `channel=` are rejected. `--force-set 0|1|2` must match
+the file's `force_set` when supplied. Example Set-0 inventory skeleton:
+
+    gausscode operator inventory v1
+    force_set = 0
+    parameter_set = set0-v1
+    h0_model = su4-common
+    term label=nn-h0 kind=NNCommon placement=H0 strength=-17.0 range_fm=2.0 regulator=none source=model
+    term label=pair-w1 kind=SeparablePair placement=W1 singlet_strength=-12.0 triplet_strength=-6.0 range_fm=1.7 regulator=separable source=model
+    term label=c1s0-w1 kind=DerivativeContact channel=1S0 placement=W1 strength=-0.5 regulator=gaussian2:Lambda=600MeV source=analytic-contacts table=contact.txt
+    term label=c3s1-w1 kind=DerivativeContact channel=3S1 placement=W1 strength=-0.5 regulator=gaussian2:Lambda=600MeV source=analytic-contacts table=contact.txt
+    term label=3nf-w1 kind=Scalar3NF placement=W1 kappa_fm2=2.0 strength=-4.0 regulator=none source=model
+    term label=4nf-w1 kind=Model4NF placement=W1 kappa_fm2=1.2 strength=1.5 regulator=none source=model
+
+H0/W1 many-body parameters are taken from the resolved inventory; use
+`--no-w1-3nf`/`--no-w1-4nf` only when the corresponding W1 term is
+intentionally absent/removed (for example A=2). Set 1 adds
+`term label=table-w1 kind=NNTablePotential placement=W1 strength=1
+regulator=... source=... table=nn_w1.txt`; Set 2 replaces the H0
+`NNCommon` term with `kind=SeparablePair placement=H0`.
+
+| set | H0 | W1 |
+|---|---|---|
+| Set 0 (`force_set=0`, `h0_model=su4-common`) | one `NNCommon` SU(4)-common separable Gaussian 2NF (equal singlet/triplet strengths, common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | one `SeparablePair` central+spin-spin separable 2NF (independent singlet/triplet strengths, common `R_W1`); complete applicable `DerivativeContact` set; required `Scalar3NF`/`Model4NF` unless removed by `--no-w1-3nf`/`--no-w1-4nf`; no table |
+| Set 1 (`force_set=1`, `h0_model=su4-common`) | same structure as Set 0 with independent explicit parameters | Set-0 W1 terms plus exactly one standalone incremental `NNTablePotential` (`table-w1`; no H0 table) |
+| Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); complete applicable contacts; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
+
+All pair terms use separable Gaussian regulators; all strengths and
+ranges are supplied externally. H0 3NF/4NF are optional and absent unless
+listed; W1 3NF/4NF are required unless disabled (`--no-w1-3nf` /
+`--no-w1-4nf` remove the corresponding term before validation; explicit
+zero strength is present and distinct from disabled). `FittedShift` and
+W2 terms are rejected in the new schema. The harmonic trap stays in H0
+for every set/system: `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
+
+- **A=2 channel path:** a spin-local X/R basis fixture, no `--sector`,
+  and `force_set` inventory; each trap yields one `1S0` row
+  (`twoS=0,twoT=2`) and one `3S1` row (`twoS=2,twoT=0`). The radial
+  `d=1` basis is channel resolved; Set 0/1 map `NNCommon` to the
+  equal-strength separable H0, Set 2 uses the H0 `SeparablePair`. Only
+  S-wave 1S0/3S1 contacts and (Set 1) S-wave 1S0/3S1 table blocks are
+  accepted; SD/3P0 contacts and non-S-wave table blocks are rejected;
+  3NF/4NF are absent (pass `--no-w1-3nf --no-w1-4nf`). Legacy dense
+  deuteron paths are unchanged.
+- **Set-1 standalone W1 table:** `table-w1` is incremental with no H0
+  table; `--nn-table-w1 PATH` (job `nn_table_w1`) supplies or overrides
+  it. Set-1 records write `nn_tables=w1:<sha>`, `w1_table_sha256=<sha>`,
+  empty `h0_table_sha256=`, `pieces=incremental`, and W1
   `consumed_blocks`/`ignored_blocks`; CSV fills `pieces`, empty
-  `h0_table_sha256`, `w1_table_sha256`, and the block columns. The W1
-  table block capability is per system/channel: A=2 only S-wave
-  1S0/3S1; A=3,4 named 1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar;
-  A=5 P allows the full linear-kernel set; A=5/6 S/L0 allow only
-  1S0/3S1; A=5/6 SD response allows S-wave plus SD/DS/D3D1 and
-  L0<->L2 scalar/pw blocks (rejecting 3P0/L=1-only blocks). Runnable
-  committed examples for all three sets and A=2-6 live in
-  `examples/force-sets/` (see its README).
+  `h0_table_sha256`, `w1_table_sha256`, and block columns. W1 table
+  block capabilities: A=2 only S-wave 1S0/3S1; A=3,4 named
+  1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar; A=5 P full
+  linear-kernel set; A=5/6 S/L0 only 1S0/3S1; A=5/6 SD response S-wave
+  plus SD/DS/D3D1 and L0<->L2 scalar/pw (rejecting 3P0/L=1-only blocks
+  and malformed/out-of-coverage blocks).
+- **A=5,6 component policy:** perturbation runs use one selected
+  internal cluster component (A=5 components 0..3, A=6 components 0..5);
+  W1 pair/table/contact sources must be component-diagonal in that
+  path, and cross-component blocks are rejected with an explicit
+  capability error. All-component A=6 perturbation remains future work.
+- **Records/CSV:** new force-set records carry `force_set`, `h0_model`,
+  `parameter_set`, `three_nf`, `four_nf` (placement list), `pair_h0`,
+  `pair_w1`; the perturbative CSV appends
+  `force_set,h0_model,parameter_set,three_nf,pair_h0,pair_w1` after the
+  41 legacy columns (47 total; `prescription` is empty and `four_nf`
+  carries the placement list). Runnable committed examples for all three
+  sets and A=2-6 live in `examples/force-sets/` (see its README).
+
 
 ### Inventory term kinds
 
 | kind | keys | placement | notes |
 |---|---|---|---|
-| `NNCommon` | `strength`, `range_fm`, `fitted=yes` | H0 | `su4-study` H0; Set 0/1 H0 in force-set schema |
-| `SeparablePair` | `singlet_strength`, `triplet_strength` (or `vc`/`vsigma`), `range_fm` | H0/W1 | new force-set schema: one per placement; Set 0/1 W1, Set 2 H0+W1; no `strength=` |
-| `NNSinglet`, `NNTriplet` | `strength`, `range_fm` | H0 | `ppi-inspired` only; separable 1S0/3S1 projectors |
-| `Scalar3NF` | `kappa_fm2`, `strength` | H0 | matched to `--term 3,kappa,strength` |
-| `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0 | H0 iterated (matched to `--term 4,...`); W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` (A=4 nonzero; A=3 accepted but body rank > A) |
-| `OPE` | `channel=central\|tensor\|3P0`, `strength`, `table=` | W1/W2 | analytic OPE table; `3P0` maps the table `p30` block to an L=1 pair-wave source (`pairWaveTerms`, l'=l=1, s=1, j=0, t=1) |
-| `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `strength`, `table=` | W1/W2 | analytic contact table |
-| `FittedShift` | `shifts=LABEL`, `channel=`, `strength`, `table=`, optional `kappa_fm2` | W1/W2 | shifts a fitted term in an earlier placement (`NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact`/`Scalar3NF`/`Model4NF`); NNSinglet/NNTriplet need an attached unit separable table; many-body shifts use the base kappa and need no table |
-| `NNTablePotential` | `placement=H0\|W1\|W2`, `strength=1`, `table=` | explicit | `table-driven` only; designated H0/W1/W2 table pieces |
+| `NNCommon` | `strength`, `range_fm`, `fitted=yes` | H0 | `su4-study` H0; Set 0/1 H0 in force-set schema (maps to SU(4)-common separable pair) |
+| `SeparablePair` | `singlet_strength`, `triplet_strength` (or `vc`/`vsigma`), `range_fm` | H0/W1 | force-set schema: one per placement; Set 0/1 W1, Set 2 H0+W1; no `strength=` or channel |
+| `NNSinglet`, `NNTriplet` | `strength`, `range_fm` | H0 | `ppi-inspired` legacy only; separable 1S0/3S1 projectors |
+| `Scalar3NF` | `kappa_fm2`, `strength`, `placement=H0\|W1` | H0/W1 | legacy H0 matched to `--term 3,kappa,strength`; force-set H0 optional, W1 required unless `--no-w1-3nf` |
+| `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0/W1/W2 | legacy H0 or W1/W2; force-set H0 optional, W1 required unless `--no-w1-4nf`; A=3 zero matrix element, A=2 rejected; legacy W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` |
+| `OPE` | `channel=central\|tensor\|3P0`, `strength`, `table=` | W1/W2 | legacy analytic OPE table; `3P0` maps the table `p30` block to an L=1 pair-wave source (`pairWaveTerms`, l'=l=1, s=1, j=0, t=1) |
+| `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `strength`, `table=` | W1/W2 | legacy W1/W2; force-set W1 required complete applicable channel set (A=2 only 1S0/3S1; A=3/4 all four; A=5/6 per S/P/SD matrix) |
+| `FittedShift` | `shifts=LABEL`, `channel=`, `strength`, `table=`, optional `kappa_fm2` | W1/W2 | legacy prescription only; rejected in force-set schema; shifts a fitted term in an earlier placement (`NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact`/`Scalar3NF`/`Model4NF`); NNSinglet/NNTriplet need an attached unit separable table; many-body shifts use the base kappa and need no table |
+| `NNTablePotential` | `placement=H0\|W1\|W2`, `strength=1`, `table=` | explicit | legacy `table-driven` H0/W1/W2 pieces; Set 1 standalone incremental W1 `table-w1` only (no H0 table; `--nn-table-w1` override/supply); Set 0/2 reject |
 
 Prescription defaults: `su4-study` takes exactly one `NNCommon` and
 optional `Scalar3NF`/`Model4NF` (H0), with optional W1/W2 perturbations
@@ -419,7 +467,11 @@ Example inventory terms:
 A `DerivativeContact` term multiplies the attached table's matching block
 by `strength` (coeff `C2s = strength` in MeV fm^5); `channel=3P0`
 multiplies the `p30` block and enters as an L=1 `3P0` pair-wave source
-(`pairWaveTerms`). `OPE channel=3P0` uses the same L=1 mapping on the
+(`pairWaveTerms`). In the force-set schema contacts are required W1 terms
+and the parameter file must list the complete applicable channel set for
+the system (A=2: 1S0/3S1; A=3,4: 1S0/3S1/3P0/SD; A=5 S: 1S0/3S1; A=5 P:
++3P0; A=5/6 SD response: +SD; A=6 L0: 1S0/3S1); missing or disallowed
+channels are validation/capability errors. `OPE channel=3P0` uses the same L=1 mapping on the
 attached OPE table's `p30` block. `FittedShift` of
 `NNSinglet`/`NNTriplet` multiplies the attached unit table's `s1s0` /
 `s3s1` block by the shift in MeV.
@@ -446,7 +498,13 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   spin-local SVM accepts L=0 1S0/3S1 blocks; the optional A=5,6
   perturbative driver takes its tables from `--inventory`). Non-zero
   ignored blocks warn.
-- Table-driven PT: `NNTablePotential` terms with explicit
+- Set-1 standalone W1 table: a single `NNTablePotential` term
+  `placement=W1` with an attached incremental table (no H0 table);
+  `--nn-table-w1 PATH` supplies or overrides it. W1 table blocks are
+  appended to the explicit/cluster/channel W1 source groups; the
+  per-system/channel block capability and record/CSV provenance are
+  described in the force-set section above.
+- Legacy table-driven PT: `NNTablePotential` terms with explicit
   `placement=H0|W1|W2` and `table=PATH`; `pieces = incremental` (each
   designated table is the perturbation piece at its slot) or
   `cumulative` (each designated table is the potential through its
