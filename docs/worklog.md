@@ -1,3 +1,18 @@
+# 2026-12-21: R102 Default GNU g++ and OpenMP build
+
+- `CMakeLists.txt`: before `project()`, select GNU `g++` (searching
+  `/opt/local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`) when
+  `CMAKE_CXX_COMPILER` and environment `CXX` are unset; report the
+  selected compiler. OpenMP stays ON by default: GNU/other compilers use
+  `find_package(OpenMP)` (`-fopenmp`, libgomp); Apple clang keeps the
+  existing explicit libomp branch. Fresh default configure selected
+  GNU 15.2.0 (`/opt/local/bin/g++`) with OpenMP `-fopenmp`
+  (`/opt/local/lib/gcc15/libgomp.dylib`); full build succeeded and
+  `TestTargetForces`, `TestProductionBasis`, `TestOperatorInventory`,
+  `TestPerturbation` passed under GCC/OpenMP.
+- Docs: README and `docs/testing.md` build/options text updated for the
+  GNU g++/OpenMP defaults and compiler override.
+
 # 2026-12-21: R101 Phase 3 target-force regression matrix and gates
 
 - Added `cpp/tests/TestTargetForces.cpp` (registered in `CMakeLists.txt`

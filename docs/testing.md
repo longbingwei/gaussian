@@ -33,8 +33,11 @@ reference suite cover, and how long they take. The gate policy is in
     ctest --test-dir build --output-on-failure -LE heavy
     ctest --test-dir build -L heavy --output-on-failure   # scans, ~2.5 min
 
-CMake options: `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; libomp on
-macOS), `-DGAUSSCODE_NATIVE=ON` (`-march=native`),
+CMake defaults to GNU `g++` (when available, unless `CXX` or
+`-DCMAKE_CXX_COMPILER=...` overrides it) and `-DGAUSSCODE_OPENMP=ON`
+(GNU `-fopenmp`/libgomp; Apple clang remains supported explicitly with
+libomp). Other CMake options: `-DGAUSSCODE_OPENMP=ON|OFF`,
+`-DGAUSSCODE_NATIVE=ON` (`-march=native`),
 `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` (opt-in fdv2 tests and
 `ExportNN`), `-DGAUSSCODE_FDV2_CXX=...` (libstdc++ compiler for fdv2,
 default system `g++` on Linux / MacPorts `g++` on macOS),

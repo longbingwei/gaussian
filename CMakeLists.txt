@@ -1,5 +1,21 @@
 cmake_minimum_required(VERSION 3.20)
+
+# Default to GNU g++ when available (and the user did not explicitly select
+# a compiler through -DCMAKE_CXX_COMPILER or the CXX environment variable).
+# On macOS this avoids Apple clang's separate libomp setup; on Linux g++ is
+# the usual system compiler. A missing g++ falls back to CMake's default.
+if(NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
+  find_program(GAUSSCODE_DEFAULT_GXX
+               NAMES g++ g++-15 g++-14 g++-13 g++-12
+               HINTS /opt/local/bin /opt/homebrew/bin /usr/local/bin)
+  if(GAUSSCODE_DEFAULT_GXX)
+    set(CMAKE_CXX_COMPILER "${GAUSSCODE_DEFAULT_GXX}" CACHE FILEPATH
+        "C++ compiler (defaults to GNU g++ when available)")
+  endif()
+endif()
+
 project(gausscode VERSION 0.4.0 LANGUAGES CXX)
+message(STATUS "C++ compiler: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} (${CMAKE_CXX_COMPILER})")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,7 +63,7 @@ if(GAUSSCODE_NATIVE)
   list(APPEND GAUSSCODE_COMPILE_FLAGS "-march=native")
 endif()
 if(GAUSSCODE_OPENMP)
-  if(APPLE)
+  if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     find_library(GAUSSCODE_OMP_LIB omp
                  HINTS /opt/local/lib/libomp /opt/homebrew/opt/libomp/lib /usr/local/opt/libomp/lib)
     find_path(GAUSSCODE_OMP_INC omp.h
@@ -62,7 +78,11 @@ if(GAUSSCODE_OPENMP)
   else()
     find_package(OpenMP)
     if(OpenMP_CXX_FOUND)
-      list(APPEND GAUSSCODE_LINK_LIBS OpenMP::OpenMP_CXX)
+      list(APPEND GAUSSCODE_COMPILE_FLAGS ${OpenMP_CXX_FLAGS})
+      list(APPEND GAUSSCODE_LINK_LIBS ${OpenMP_CXX_LIBRARIES})
+      message(STATUS "OpenMP: ${OpenMP_CXX_FLAGS} (${OpenMP_CXX_LIBRARIES})")
+    else()
+      message(STATUS "OpenMP: not found, serial build")
     endif()
   endif()
 endif()

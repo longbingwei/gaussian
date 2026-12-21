@@ -21,11 +21,14 @@ reference implementation remain the replay control and live under
 
 Requirements: CMake ≥ 3.20, a C++17 compiler, BLAS/LAPACK and LAPACKE
 (on macOS with MacPorts: `lapack +openblas`; on Linux:
-`liblapacke-dev libopenblas-dev`), optionally OpenMP. Python 3 with
-NumPy, SciPy and threadpoolctl is only needed for the fixture-generation
-CTest bridge (`ExportFixtures`), which calls the legacy reference
-script; without those dependencies the native build and the tests that
-do not need generated fixtures still work.
+`liblapacke-dev libopenblas-dev`). CMake selects GNU `g++` when one is
+available (unless `-DCMAKE_CXX_COMPILER=...` or `CXX` selects another
+compiler) and enables OpenMP by default: GNU g++ uses `-fopenmp` and
+libgomp, while Apple clang remains supported explicitly with libomp.
+Python 3 with NumPy, SciPy and threadpoolctl is only needed for the
+fixture-generation CTest bridge (`ExportFixtures`), which calls the
+legacy reference script; without those dependencies the native build
+and the tests that do not need generated fixtures still work.
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --parallel
@@ -34,7 +37,9 @@ do not need generated fixtures still work.
 
 Useful CMake options:
 
-- `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; libomp on macOS);
+- `-DGAUSSCODE_OPENMP=ON|OFF` (default ON; GNU g++ `-fopenmp`/libgomp,
+  Apple clang + libomp fallback; `-DCMAKE_CXX_COMPILER=...` or `CXX`
+  overrides the default GNU g++ selection);
 - `-DGAUSSCODE_NATIVE=ON` (`-march=native`, host-specific rounding);
 - `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` enables the opt-in fdv2
   consistency test (`TestPhysConstFdv2`), the `ExportNN` producer and
@@ -44,9 +49,9 @@ Useful CMake options:
 - `-DPython3_EXECUTABLE=/path/to/python` selects the interpreter used
   for the legacy fixture generator.
 
-The default CTest set takes about 60 s; the heavy scan fixtures (A=6 at
-902/1102 shapes, default n-alpha) run under the CTest label `heavy`
-(~2.5 min). See [`docs/testing.md`](docs/testing.md) for the full test
+The default CTest set takes about 6–7 min; the heavy scan fixtures (A=6
+at 902/1102 shapes, default n-alpha) run under the CTest label `heavy`
+(~2 min). See [`docs/testing.md`](docs/testing.md) for the full test
 inventory, fixture protocol and validation notes.
 
 ## Run
