@@ -1,3 +1,15 @@
+# 2026-12-21: R110 Apply realization and test-label corrections to plan
+
+- Updated `docs/force-set-refactor-plan.md` after the second plan audit:
+  added the per-A H0/reference/W1 realization matrix (explicit/cluster
+  spin-isospin references for W1, pure SU4 spatial only for H0-only/
+  legacy checks), explicit `forceSet` internal dispatch, standalone
+  `TableW1Source` + table-only `appendTableGroups` overload, required W1
+  derivative-contact semantics, H0-vs-W1 `SeparablePair` mapping, A=2
+  channel-diagonal clarification, A=5/A=6 component ranges, new
+  Set-0/1/2 test binaries and labels, and `--force-set 0|1|2` CLI
+  selection.
+
 # 2026-12-21: R109 Expand force-set refactor plan with resolved interfaces
 
 - Expanded `docs/force-set-refactor-plan.md` per the plan audit:

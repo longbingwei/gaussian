@@ -69,6 +69,13 @@ in the next section.
   `separable-singlet-triplet`.
 - `OperatorInventory` gains optional `forceSet`, `h0Model` and
   `parameterSet` metadata. Legacy fields remain untouched.
+- Internal dispatch is explicit: `validateInventory`,
+  `orderingSummary`/`orderingRecord`, `sectorSpecFromInventory` and
+  `tablePotentialSetFromInventory` check `forceSet` first. When
+  `forceSet` is present they use the new force-set rules and ignore the
+  legacy `prescription`/`prescription` defaults; when absent they run
+  the unchanged legacy path. New force-set files never populate
+  `prescription`.
 - Legacy inventory files, `FittedShift`, table-driven H0 and PPI-style
   inventories keep working through the legacy path; no legacy parse
   behavior is silently changed.
@@ -106,7 +113,13 @@ New inventory kind `SeparablePair`:
   in Set 1; Set 0/2 reject `NNTablePotential`; cumulative W1 tables are
   rejected because they imply an H0 table.
 - `DerivativeContact` and other existing W1 term kinds retain their
-  existing placement/channel rules.
+  existing placement/channel rules, with one addition: the Set-0/1/2
+  two-derivative contacts are required W1 terms, not implicit optional
+  extras. The parameter file must supply the complete applicable
+  contact channel set for the system; a missing required contact term is
+  a validation error. The first implementation has no
+  `--no-w1-contacts` flag; applicable channels are defined by the
+  system capability matrix in the implementation notes.
 
 New-schema prescription summary:
 
@@ -119,7 +132,11 @@ New-schema prescription summary:
 ### C. W1 separable-pair source representation
 
 - Add `std::optional<SeparablePairForce> separablePair` to
-  `SectorOperatorGroup` (one per placement/group).
+  `SectorOperatorGroup` (one per W1 group). A `SeparablePair` term with
+  placement H0 is the Set-2 H0 model and maps to
+  `PerturbativeSectorSpec::separableH0` (or the explicit/cluster H0
+  builder), **not** to `SectorOperatorGroup::separablePair`. Only W1
+  `SeparablePair` terms populate that group field.
 - Factor the separable-pair primitive matrix builder out of the
   `explicitSectorStates` separable H0 overload:
   `explicitSeparablePairPotential(...)` uses the same
@@ -150,10 +167,11 @@ New-schema prescription summary:
 - Build radial H0 matrices for kinetic, trap and the `SeparablePair`
   rank-one projector using the same separable-pair kernel as A=3,4;
   build W1 `SeparablePair` source matrices with the W1 parameters.
-- The SU(4)-common Set-0/1 H0 is degenerate between the A=2 channels;
-  use a channel-resolved reference (or diagonalize the W1 pair operator
-  in the degenerate reference subspace) rather than feeding a degenerate
-  reference into the nondegenerate response solver.
+- The SU(4)-common Set-0/1 H0 is degenerate between the A=2 channels,
+  but the central+spin-spin `SeparablePair` W1 operator is channel-
+  diagonal in the A=2 singlet/triplet channels. A channel-resolved
+  reference is therefore sufficient; degenerate-subspace diagonalization
+  is only needed for a future W1 operator that mixes the channels.
 - Existing `solveNucleus` A=2 legacy SU(4) path remains unchanged; new
   force-set runs dispatch to the channel path when Set 2 H0 or W1
   separable-pair terms require it.
@@ -163,10 +181,12 @@ New-schema prescription summary:
 
 - Keep `TablePotentialSet` and `tablePotentialSetFromInventory` for the
   legacy table-driven H0 path.
-- Add a standalone W1 table source descriptor (label, table, coverage,
-  provenance) for Set 1; it does not require `table[0]`.
-- Reuse the existing `appendTableGroups` construction for W1 table
-  blocks; no H0 table is synthesized.
+- Add a standalone `TableW1Source` descriptor (label, table, pieces,
+  coverage, consumed/ignored blocks, provenance) for Set 1; it does not
+  require `table[0]`.
+- Factor a table-only `appendTableGroups(table, placementLabel, groups)`
+  overload for W1 table blocks; the existing `TablePotentialSet` overload
+  remains for legacy table-driven H0 sets. No H0 table is synthesized.
 - Record for Set 1:
   `nn_tables=w1:<sha>`, `w1_table_sha256=<sha>`,
   `h0_table_sha256=` (empty), `pieces=incremental`, plus
@@ -205,7 +225,7 @@ New force-set mode:
 
 - Central + spin-spin separable pair terms are diagonal in the cluster
   internal components (`clusterInternalStates(5/6)`); the selected-
-  component driver accepts component 0..5.
+  component driver accepts component 0..3 for A=5 and 0..5 for A=6.
 - Validate the W1 pair source for nonzero off-diagonal component blocks;
   reject cross-component terms in the selected-component path. Future
   tensor/rank-2 operators that mix components are rejected with an
@@ -227,6 +247,27 @@ Add CTest labels and targets:
   `ctest -L setN -LE "slow|heavy"`; `check-setN-full` runs
   `ctest -L setN`. Add `TestExampleJobs` with
   `examples;fast;cli` and `FIXTURES_REQUIRED deuteron_fixtures`.
+
+New force-set test binaries and labels:
+
+| test | labels |
+|---|---|
+| `TestSet0Inventory` | `set0;fast;inventory` |
+| `TestSet0Cli` | `set0;fast;cli` |
+| `TestSet0A2` | `set0;slow;a2` |
+| `TestSet0A3A4` | `set0;slow;a3a4` |
+| `TestSet0A5A6` | `set0;slow;a5a6` |
+| `TestSet1Inventory` | `set1;fast;inventory` |
+| `TestSet1Cli` | `set1;fast;cli` |
+| `TestSet1A2` | `set1;slow;a2` |
+| `TestSet1A3A4` | `set1;slow;a3a4` |
+| `TestSet1A5A6` | `set1;slow;a5a6` |
+| `TestSet2Inventory` | `set2;fast;inventory` |
+| `TestSet2Cli` | `set2;fast;cli` |
+| `TestSet2A2` | `set2;slow;a2` |
+| `TestSet2A3A4` | `set2;slow;a3a4` |
+| `TestSet2A5A6` | `set2;slow;a5a6` |
+| `TestExampleJobs` | `examples;fast;cli` |
 
 Initial existing-test assignment:
 
@@ -328,14 +369,23 @@ Layering:
    - Preserve legacy `prescription` parsing and `FittedShift`/PPI/table
      behavior; new `force_set` parsing uses the rules in this document.
 3. **Solver/operator realization**
-   - H0: Set 0/1 use the existing SU(4) spatial solver; Set 2 uses the
-     explicit A=3,4 spin-isospin separable path, cluster separable H0
-     for A=5,6, and the new A=2 channel path.
-   - W1: `SectorOperatorGroup::separablePair` plus the factored explicit
-     and cluster separable-pair source builders; W1 many-body terms use
-     `SectorOperatorGroup::manyBodyTerms`.
-   - A=5,6 selected-component W1 starts first; all A=6 components are
-     later work.
+
+   Realization matrix for new force-set perturbation runs:
+
+   | A | H0 model/reference realization | W1 pair source realization |
+   |---|---|---|
+   | 2 | new two-channel path; SU4-common Set 0/1 or `separableH0` Set 2 | A=2 channel W1 source matrices |
+   | 3,4 | explicit spin-isospin sectors; zero-spin spin-local basis force for SU4-common Set 0/1 or `separableH0` for Set 2 | factored explicit `explicitSeparablePairPotential` -> `SectorOperatorGroup::separablePair` |
+   | 5,6 | cluster spin-isospin components; zero-spin spin-local basis force for SU4-common Set 0/1 or `separableH0` for Set 2 | `buildClusterSeparablePairPotential` in selected component -> W1 group |
+
+   - The pure SU(4) spatial solver is used for H0-only/legacy checks,
+     not as the perturbative reference when W1 contains the
+     spin-dependent central+spin-spin pair term.
+   - W1 many-body terms use `SectorOperatorGroup::manyBodyTerms`;
+     H0 `SeparablePair` (Set 2) maps to `separableH0`/the explicit or
+     cluster H0 builder, never to a W1 group.
+   - A=5,6 selected-component W1 starts first (A=5 components 0..3,
+     A=6 components 0..5); all A=6 components are later work.
    - Keep old table-driven/PPI/direct-H0 branches until equivalence,
      then retire duplicates.
 
@@ -344,6 +394,11 @@ Layering:
 - Primary input is a complete resolved force-set inventory file
   emitted by external fitting code. CLI flags are overrides; job files
   are reproducible run configurations.
+- CLI selection: `--force-set 0|1|2` (job key `force_set`) selects the
+  new force-set path together with `--inventory FILE`. Existing
+  `--term`/`--term-w1`, `--no-w1-3nf`, `--no-w1-4nf` and
+  `--nn-table-w1` remain explicit overrides; pair parameters stay in
+  the inventory file.
 - New inventory file skeleton:
 
 ```text
@@ -445,5 +500,8 @@ with labels `set0`/`set1`/`set2` plus `examples`.
   driver task after selected-component Set 0/1/2 work.
 - Existing table-driven/PPI paths must remain functional while new
   force-set paths are introduced; do not remove table code.
+- The exact per-A applicable W1 `DerivativeContact` channel set must be
+  frozen with the implementation capability matrix; required contact
+  terms are already mandatory, but their channel list is per-system.
 - Label assignments in this document are the initial map; CMake changes
   must keep labels synchronized with the test binaries.
