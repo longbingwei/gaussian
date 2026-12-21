@@ -5,7 +5,7 @@ the particle numbers (A=2 deuteron, A=3, 4, 5 n-alpha, 6) the native
 C++ tree supports. The CLI parameters for each capability are in
 [`manual.md`](manual.md); solver architecture and module map are in
 [`solver.md`](solver.md); open gaps are tracked in
-[`open-items.md`](open-items.md) (O21 active; O33 open; O30 closed by R96). Code
+[`open-items.md`](open-items.md) (O21 active; O33 closed by R100; O30 closed by R96). Code
 comments are canonical for interfaces; this memo is the capability
 index.
 
@@ -57,12 +57,53 @@ index.
 | separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `Interaction::separablePair`; `NNSinglet`, `NNTriplet` | 3–6 (A=3,4 explicit; A=5,6 direct dense/SVM S/P/D/SD; PPI perturbative) |
 | nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2–6 (SU(4) path 3S1 S only at A=5,6; spin-local dense/PT generic blocks) |
 | derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 3–6 (A=5,6 perturbative P/suitable cluster channels) |
-| static OPE | central and tensor, Gaussian leg regulator | `OPE` | 3–6 (A=5,6 table blocks/PPI) |
+| static OPE | central, tensor and 3P0 partial-wave blocks, Gaussian leg regulator | `OPE`; `eftOpeTable`; `eftOpeChannelBlocks` | 3–6 (A=5,6 table blocks/PPI; 3P0 pair-wave source) |
 | fitted shifts | order-specific correction of a fitted term | `FittedShift` | 3–6 (A=5,6 perturbative PPI/table paths) |
 
 The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
 separable Gaussian projectors. There is no spin-isospin-dependent 3NF,
 no position-space tensor or spin-orbit force, and no Coulomb force.
+
+## Production PPI fit (R100)
+
+`PpiProduction.h/.cpp` provides the production PPI-inspired Gaussian fit
+used for production rows and the committed production fixture:
+
+- **Cutoff/regulator**: Lambda = 400 MeV, Gaussian power 2, standard
+  gausscode constants (`hbarC = 197.3269804 MeV fm`, `mN = 939 MeV`).
+  The 1S0/3S1/3P0 momentum-space LECs through N2LO are the legacy
+  PPIG400 fit to Nijmegen partial-wave phase shifts stored in
+  `nnscat/src/pots/chengdu_data.f90` (`ppi1s0_400_para`,
+  `ppi3s1_400_para`, `ppi3p0_400_para`); they are converted once with
+  `(hbar c)^3/m_N` to the Y-projected table convention.
+- **LO separable H0**: the two fitted LO contacts map exactly to
+  normalized Gaussian separable pair strengths at range
+  `R = 2 hbarC/Lambda = 0.986634902 fm` (`projectorFromContact`), with
+  independent singlet/triplet values (`g_s = -40.489485162 MeV`,
+  `g_t = -56.114488569 MeV`). This is the R99 direct
+  `SeparablePairForce` representation.
+- **LO scalar 3NF**: one scalar separable 3NF projector with
+  `kappa = Lambda^2 = 4.109103140 fm^-2`, strength fitted to the triton
+  binding energy `B(3H) = 8.4818 MeV` on the declared production trial
+  basis `trialShapes(3, spin-local range R, 80 shapes, seed 38603)` in
+  free space (`h0 = 0`), giving `g_3 = 36.506591799 MeV`.
+- **NLO W1**: OPE central, tensor and 3P0 tables (same Gaussian power/
+  cutoff), NLO constant shifts of the fitted separable singlet/triplet
+  strengths (`FittedShift` of `NNSinglet`/`NNTriplet`), and NLO
+  derivative contacts (1S0/3S1 Q^2, SD mixing, 3P0 p'p).
+- **N2LO W2**: full N2LO 1S0/3S1/SD/3P0 contact kernels from the fitted
+  PPIG400 Cs4..Cs9/Cs2..Cs3 arrays as operator tables on the production
+  grid.
+- **Inventory/fixture/rows**: `ppiProductionFit()` and
+  `ppiProductionInventory(grid, angularOrder)` return the ordered,
+  validated `ppi-inspired` inventory with provenance source strings;
+  `cpp/tests/fixtures/ppi/triton_ppig400.txt` is the committed
+  production triton fixture (separable pair + 3NF term, 12 trial shapes);
+  `TestProductionBasis` pins the production fit anchors, fixture row,
+  N=80 triton binding row and N=4/6 NLO/N2LO perturbative rows.
+  Production 4NF, cutoff/refit scans and uncertainty estimates remain
+  calibration follow-ups under O26; the PPI inventory keeps 4NF
+  placement configurable.
 
 ## Harmonic-oscillator trap
 
@@ -333,9 +374,15 @@ SD), `OPE` and `FittedShift` terms.
   (L,S) change as the tensor force by another route.
 - The 3P0 interaction acts through L=1 spectator P-waves at L=0/L=1; a
   total-J/component-aware L=1 reference H0 is not implemented (O42).
-- `tableCoverage` reports the Stage C blocks as consumed for the L=0
-  consumers; the separate `svm --l1-reference` H0 consumes only the LO
-  1S0/3S1 S-wave blocks and reports the rest as ignored.
+- **L=1 reference policy (decision, R100)**: the separate
+  `svm --l1-reference` reference H0 is intentionally S-wave-only (LO
+  1S0/3S1 blocks). All P/D/F/scalar/`pw:` LO blocks in the same table are
+  reported as ignored by `tableCoverage(table, orbitalL=1)`, a non-zero
+  ignored block warns, and `--nn-require-coverage` makes the run fail;
+  no component-aware P-wave L=1 reference H0 is planned. Dynamical L=1
+  response/Stage A/B pair-wave sources and the A=5 P linear cluster
+  kernel still consume the full 3P0/`pw:`/`scalar:` blocks (including
+  OPE 3P0 and `DerivativeContact channel=3P0`).
 
 ## Register pointers
 
@@ -346,9 +393,12 @@ SD), `OPE` and `FittedShift` terms.
   perturbative response R93, L=2/SD reference SVM R94, PPI-inspired
   cluster inventory R95 and table-driven cluster Stage B coupled
   reference R96).
-- O33: PPI production fits remain open (many-body W1/W2 sources closed
-  by R85; 3P0 L=1 derivative contacts mapped to L=1 `3P0` pair-wave
-  sources in R97).
-- O42: L=1 reference H0 limitation (closed by R70).
+- O33: closed by R100 (many-body W1/W2 sources R85; 3P0 L=1 derivative
+  contacts and OPE channel mapped to L=1 `3P0` pair-wave sources R97/R100;
+  production PPIG400 PPI fit preset/inventory/fixture/rows R100).
+  Broader calibration/cutoff refits and 4NF/uncertainty choices stay in
+  O26.
+- O42: L=1 reference H0 limitation (closed by R70; policy documented in
+  R100).
 - O43: Stage B diagonal pair-wave blocks and cache hardening (closed by
   R72); R73 added independent pair-wave reference/consistency gates.

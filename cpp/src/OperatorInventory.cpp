@@ -85,6 +85,13 @@ SectorOperatorGroup makeGroup(const InventoryTerm &term,
     if (term.channel == "central") {
       group.pairTerms = {{&table.s1s0, 0, 0, 1, term.strength, &table},
                          {&table.s3s1, 0, 1, 0, term.strength, &table}};
+    } else if (term.channel == "3P0") {
+      if (table.p30.empty())
+        throw std::invalid_argument("sectorSpecFromInventory: OPE 3P0 term '" +
+                                    term.label +
+                                    "' needs a non-empty p30 block");
+      group.pairWaveTerms = {
+          {&table.p30, 1, 1, 1, 0, 1, term.strength, &table}};
     } else {
       group.tensorTerms = {{&table.sd, 0, 2, 1, 1, 0, term.strength, &table},
                            {&table.ds, 2, 0, 1, 1, 0, term.strength, &table},
@@ -270,9 +277,10 @@ void validateInventory(const OperatorInventory &inventory) {
     case InventoryKind::OPE:
       if (!perturbative)
         throw std::invalid_argument(id + "(OPE) must be placed in W1 or W2");
-      if (term.channel != "central" && term.channel != "tensor")
+      if (term.channel != "central" && term.channel != "tensor" &&
+          term.channel != "3P0")
         throw std::invalid_argument(
-            id + "(OPE) needs channel \"central\" or \"tensor\"");
+            id + "(OPE) needs channel \"central\", \"tensor\" or \"3P0\"");
       break;
     case InventoryKind::DerivativeContact:
       if (!perturbative)

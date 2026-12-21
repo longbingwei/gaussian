@@ -2161,6 +2161,47 @@ int main() {
         p.orbitalL = 1;
         const PerturbativeLevel lvp = perturbSector(p);
         CHECK(std::isfinite(lvp.e0) && std::isfinite(lvp.e1));
+        // O33 Phase 2: a 3P0 DerivativeContact reaches the cluster A=5
+        // P and SD pair-wave source paths through the inventory.
+        OperatorInventory withCp0 = inv;
+        InventoryTerm cp0;
+        cp0.label = "cp0";
+        cp0.kind = InventoryKind::DerivativeContact;
+        cp0.channel = "3P0";
+        cp0.order = 1;
+        cp0.strength = 0.1;
+        cp0.fitted = true;
+        cp0.regulator = "gaussian2:Lambda=600MeV";
+        cp0.source = "test";
+        cp0.table = std::make_shared<NNTable>(
+            eftContactTable(hgrid, EftContactCoefficients{0.0, 0.0, 1.0, 0.0},
+                            EftRegulator{600.0, 2, pc.hbarC}));
+        withCp0.terms.push_back(cp0);
+        applyOrdering(withCp0);
+        validateInventory(withCp0);
+        PerturbativeSectorSpec pCp0Spec = base;
+        pCp0Spec.orbitalL = 1;
+        const PerturbativeSectorSpec pCp0 =
+            sectorSpecFromInventory(withCp0, pCp0Spec);
+        const SectorOperatorGroup *cp0Group = nullptr;
+        for (const SectorOperatorGroup &g : pCp0.w1)
+          if (g.name == "cp0")
+            cp0Group = &g;
+        CHECK(cp0Group != nullptr && cp0Group->pairWaveTerms.size() == 1);
+        const PerturbativeLevel lvP = perturbSector(
+            withCp0.terms.size() == inv.terms.size() + 1 ? pCp0 : pCp0);
+        bool sawP = false;
+        for (const std::string &nm : lvP.sourceNames)
+          if (nm == "cp0")
+            sawP = true;
+        CHECK(sawP && std::isfinite(lvP.e1) && std::isfinite(lvP.e2));
+        PerturbativeSectorSpec sdCp0Spec = pCp0;
+        sdCp0Spec.clusterChannel = "SD";
+        const PerturbativeLevel lvSdCp0 = perturbSector(sdCp0Spec);
+        CHECK(std::isfinite(lvSdCp0.e1) && std::isfinite(lvSdCp0.e2));
+        std::printf("  A=5 3P0 inventory source: P E1 %.6f E2 %.6f | SD "
+                    "E1 %.6f\n",
+                    lvP.e1, lvP.e2, lvSdCp0.e1);
       }
     }
 

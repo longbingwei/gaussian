@@ -6,7 +6,7 @@ number is in [`forces.md`](forces.md); build and run basics are in
 [`../README.md`](../README.md); fixtures in
 [`solver.md`](solver.md). Canonical interfaces: `Interaction.h`,
 `OperatorInventory.h`, `Momentum.h`, `EftOperators.h`, `Fixture.h`,
-`Svm.h`, `PerturbativeSector.h`.
+`Svm.h`, `PerturbativeSector.h`, `PpiProduction.h`.
 
 ## Systems and solve commands
 
@@ -276,7 +276,7 @@ exp(-r_ij^2/R^2)`:
 | `NNSinglet`, `NNTriplet` | `strength`, `range_fm` | H0 | `ppi-inspired` only; separable 1S0/3S1 projectors |
 | `Scalar3NF` | `kappa_fm2`, `strength` | H0 | matched to `--term 3,kappa,strength` |
 | `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2`, `order>=1` for W1/W2 | H0 | H0 iterated (matched to `--term 4,...`); W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` (A=4 nonzero; A=3 accepted but body rank > A) |
-| `OPE` | `channel=central\|tensor`, `strength`, `table=` | W1/W2 | analytic OPE table |
+| `OPE` | `channel=central\|tensor\|3P0`, `strength`, `table=` | W1/W2 | analytic OPE table; `3P0` maps the table `p30` block to an L=1 pair-wave source (`pairWaveTerms`, l'=l=1, s=1, j=0, t=1) |
 | `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `order>=1`, `strength`, `table=` | W1/W2 | analytic contact table |
 | `FittedShift` | `shifts=LABEL`, `order>=1`, `channel=`, `strength`, `table=`, optional `kappa_fm2` | W1/W2 | shifts a lower-order fitted `NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact`/`Scalar3NF`/`Model4NF` term; NNSinglet/NNTriplet need an attached unit separable table; many-body shifts use the base kappa and need no table |
 | `NNTablePotential` | `order=0\|1\|2`, `strength=1`, `table=` | H0/W1/W2 by order | `table-driven` only; LO/NLO/N2LO pieces |
@@ -290,6 +290,33 @@ perturbations; `table-driven` takes one order-0 and optional order-1/2
 `NNTablePotential` terms plus optional `Scalar3NF` (no 4NF, no
 singlet/triplet terms). `NNCommon` has no shift mapping: NLO
 spin-spin corrections require `ppi-inspired`.
+
+### Production PPI fit preset (R100)
+
+`PpiProduction.h` exposes `ppiProductionFit()` and
+`ppiProductionInventory(grid, angularOrder)`. The preset uses the
+Gaussian power-2 PPIG400 fit to Nijmegen partial-wave phase shifts
+(`Lambda = 400 MeV`, legacy LECs in
+`nnscat/src/pots/chengdu_data.f90`, converted with `(hbar c)^3/m_N`):
+the fitted LO 1S0/3S1 contacts map to `SeparablePairForce` strengths at
+`R = 2 hbarC/Lambda = 0.986634902 fm` (`g_s = -40.489485162 MeV`,
+`g_t = -56.114488569 MeV`), and one scalar separable 3NF at
+`kappa = Lambda^2 = 4.109103140 fm^-2` is fitted to
+`B(3H) = 8.4818 MeV` on `trialShapes(3, spin-local range R, 80 shapes,
+seed 38603)` (`g_3 = 36.506591799 MeV`). The returned ordered
+`ppi-inspired` inventory contains H0 (`nn-lo-singlet`, `nn-lo-triplet`,
+`3nf-lo`), W1 OPE central/tensor/3P0 plus NLO constant shifts and
+derivative contacts (1S0/3S1 Q^2, SD, 3P0), and W2 full N2LO
+1S0/3S1/SD/3P0 contact tables. Every term carries a provenance
+`source`/`regulator` string; `sectorSpecFromInventory` needs a
+zero-strength `spin-local` basis spec with `force.terms` matching the
+returned 3NF term. The committed production fixture
+`cpp/tests/fixtures/ppi/triton_ppig400.txt` stores the production
+triton pair/term force and 12 trial shapes; `TestProductionBasis` pins
+the fit anchors, fixture row, N=80 triton binding row and N=4/6
+NLO/N2LO rows. Production 4NF, cutoff refits and uncertainty estimates
+remain calibration follow-ups under O26; 4NF placement stays
+configurable in the PPI inventory.
 
 ## Derivative contacts and OPE
 
@@ -321,8 +348,10 @@ Example inventory terms:
 A `DerivativeContact` term multiplies the attached table's matching block
 by `strength` (coeff `C2s = strength` in MeV fm^5); `channel=3P0`
 multiplies the `p30` block and enters as an L=1 `3P0` pair-wave source
-(`pairWaveTerms`). `FittedShift` of `NNSinglet`/`NNTriplet` multiplies
-the attached unit table's `s1s0` / `s3s1` block by the shift in MeV.
+(`pairWaveTerms`). `OPE channel=3P0` uses the same L=1 mapping on the
+attached OPE table's `p30` block. `FittedShift` of
+`NNSinglet`/`NNTriplet` multiplies the attached unit table's `s1s0` /
+`s3s1` block by the shift in MeV.
 
 ## Momentum-space NN tables
 
@@ -354,8 +383,15 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   reported by `tableCoverage`: it consumes 1S0/3S1/SD/DS/D3D1, 3P0,
   valid `pw:` blocks with l <= 6 and `scalar:<l>` with l <= 6; other
   blocks are reported as ignored, a non-zero ignored block warns and
-  `--nn-require-coverage` fails the run. `--l1-reference` H0 consumes
-  only 1S0/3S1 and ignores the rest.
+  `--nn-require-coverage` fails the run.
+- **L=1 reference policy (R100)**: `--l1-reference` is deliberately an
+  S-wave-only reference H0 (1S0/3S1). P/D/F/scalar/`pw:` LO blocks in
+  the same table are reported as ignored by `tableCoverage(table, 1)`,
+  warn when nonzero, and fail under `--nn-require-coverage`; no
+  total-J/component-aware P-wave L=1 reference H0 is planned (O42).
+  Dynamical L=1 response and Stage A/B pair-wave sources still consume
+  the full 3P0/`pw:`/`scalar:` blocks, including OPE `channel=3P0` and
+  `DerivativeContact channel=3P0` (`pairWaveTerms`).
 - Stage B extras: `--iterate-tensor` (`--stage-b`, job key
   `iterate_tensor`/`stage_b`) requires a table-driven inventory and
   builds L=2(J') diagonal pair-wave blocks for all coupled transforms;

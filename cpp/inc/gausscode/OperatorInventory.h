@@ -115,8 +115,8 @@ void setFourBodyPlacement(OperatorInventory &inventory,
 //    Scalar3NF needs kappaFm2 > 0, order 0, placement H0; Model4NF needs
 //    kappaFm2 > 0 and any placement (order >= 1 in W1/W2; at most one in
 //    the inventory); OPE
-//    channel "central"/"tensor" and DerivativeContact channel "1S0"/"3S1"/
-//    "3P0"/"SD" (order >= 1) live in W1 or W2;
+//    channel "central"/"tensor"/"3P0" and DerivativeContact channel
+//    "1S0"/"3S1"/"3P0"/"SD" (order >= 1) live in W1 or W2;
 //  - prescription rules: SU4Study requires one NNCommon (order 0, H0) and
 //    forbids NNSinglet/NNTriplet; PPIInspired requires one NNSinglet, one
 //    NNTriplet and one Scalar3NF (all order 0, H0) and forbids NNCommon;
@@ -239,7 +239,8 @@ double projectorFromContact(double contactMevFm3, double rangeFm);
 // non-H0 term (group name = term label):
 //  - OPE "central": pair terms on the table's 1S0 (l=0,s=0,t=1) and 3S1
 //    (l=0,s=1,t=0) blocks; OPE "tensor": tensor terms on sd (0<-2), ds
-//    (2<-0) and d3d1 (2<-2) with s=1, j=1, t=0;
+//    (2<-0) and d3d1 (2<-2) with s=1, j=1, t=0; OPE "3P0": one L=1
+//    pair-wave term on the table p30 block (l'=l=1, s=1, j=0, t=1);
 //  - DerivativeContact "1S0"/"3S1": the corresponding pair term; "SD": the
 //    sd and ds tensor terms; "3P0" is rejected (needs L=1 channels);
 //  - FittedShift: same mapping as its base OPE/DerivativeContact term on
@@ -266,9 +267,8 @@ double projectorFromContact(double contactMevFm3, double rangeFm);
 // NNSinglet/NNTriplet (a pair term on the shift's attached unit separable
 // table in the s1s0/s3s1 block), and FittedShift of OPE/contacts.
 // Rejected with std::invalid_argument: H0 separable NN kinds in the
-// SU(4) study (validation), 3P0 contacts (need L=1 channels), OPE/contact
-// terms without an attached table, and H0 many-body terms missing from
-// spec.force.terms.
+// SU(4) study (validation), OPE/contact terms without an attached table,
+// and H0 many-body terms missing from spec.force.terms.
 PerturbativeSectorSpec
 sectorSpecFromInventory(const OperatorInventory &inventory,
                         PerturbativeSectorSpec spec);

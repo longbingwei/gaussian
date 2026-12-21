@@ -2241,7 +2241,7 @@ reduction are described in `kernels.md`.
     `spec.force.terms`); R85 adds perturbative Model4NF and 3NF/4NF
     FittedShift sources through `SectorOperatorGroup::manyBodyTerms`;
     R97 maps `DerivativeContact channel=3P0` to the L=1 3P0 pair-wave
-    source. PPI production fits remain open (O33).
+    source. R100 closes O33 with the production PPIG400 fit preset, inventory, fixture and rows (`PpiProduction.h`).
 17. P6c-2b: the PPI-inspired H0 uses analytic separable singlet/triplet
     Gaussian projectors (`SeparablePairForce`, L=0 and L=2,
     [eq:quadratic-pair-element]) and scalar separable 2..4-body projectors
@@ -2275,7 +2275,8 @@ reduction are described in `kernels.md`.
     (including an iterated 4NF) and table contents are identified. R85
     accepts Model4NF in W1/W2 and many-body FittedShifts; R97 maps
     `DerivativeContact channel=3P0` to the L=1 3P0 pair-wave source;
-    PPI production fits remain open (O33).
+    R100 closes O33 with the production PPIG400 fit preset/inventory/
+    fixture/rows (`PpiProduction.h`).
 19. P8a-1/P8a-2: native basis streams are deterministic splitmix64/Halton
     (not NumPy/SciPy bit copies); prescribed compact seeds are always
     emitted and larger counts extend without reordering. Reference SVM
@@ -2305,6 +2306,24 @@ reduction are described in `kernels.md`.
     publish fixed-vs-SVM and response-budget tables in `testing.md`; they
     are not fitted production tables and do not re-baseline `examples/`.
     The committed legacy reference rows remain fixture replay.
+20. R100 (O33 closed): `PpiProduction.h/.cpp` provides the Gaussian
+    power-2 PPIG400 fit to Nijmegen PWA LECs from
+    `nnscat/src/pots/chengdu_data.f90` (1S0/3S1/3P0 through N2LO,
+    converted by `(hbar c)^3/m_N`), maps the fitted LO contacts to
+    `SeparablePairForce` at `R = 2 hbarC/400 MeV`, fits one scalar 3NF to
+    `B(3H) = 8.4818 MeV` on `trialShapes(3, spin-local range R, 80,
+    38603)` (`kappa = (400 MeV/hbarC)^2`, `g3 = 36.506591799 MeV`), and
+    builds a complete validated `ppi-inspired` inventory (H0 LO pair+3NF,
+    W1 OPE central/tensor/3P0 + constant shifts + derivative contacts,
+    W2 N2LO 1S0/3S1/SD/3P0 contacts). `OPE channel=3P0` maps to an L=1
+    `3P0` `pairWaveTerms` source on table `p30` (matching R97's
+    `DerivativeContact` mapping). The committed fixture
+    `cpp/tests/fixtures/ppi/triton_ppig400.txt` and
+    `TestProductionBasis` production rows pin the fit/fixture/rows.
+    L=1 reference H0 policy is S-wave-only by design: ignored P/D/F/
+    scalar/`pw:` LO blocks are reported/warned and `--nn-require-coverage`
+    fails; dynamical L=1 response and Stage A/B pair-wave sources consume
+    them.
 19f. O24 (R52-R55): reference SVM covers trapped channels (A=5 S/P with
     SvmOptions.ell, A=6 [42] with primitive scale/floor); observable
     tolerance tracks the matter radius of the target state; excited-state

@@ -1,3 +1,46 @@
+# 2026-12-21: R100 O33 production PPI fit and EFT/operator coverage
+
+- `PpiProduction.h/.cpp` (new core module): `ppiProductionFit()` records
+  the PPIG400 Gaussian power-2 fit (cutoff 400 MeV, `hbarC=197.3269804`,
+  `mN=939`) to the legacy nnscat/chengdu_data PWA LECs for 1S0/3S1/3P0
+  through N2LO; the fitted LO contacts are converted by
+  `(hbar c)^3/mN` and mapped exactly to `SeparablePairForce` at
+  `R = 2 hbarC/Lambda = 0.986634902 fm` (`g_s = -40.489485162 MeV`,
+  `g_t = -56.114488569 MeV`). One scalar separable 3NF is fitted to
+  `B(3H) = 8.4818 MeV` with projector
+  `kappa = (400 MeV/hbarC)^2 = 4.109103140 fm^-2` on the declared
+  production trial basis `trialShapes(3, spin-local range R, 80 shapes,
+  seed 38603)` (`g3 = 36.506591799 MeV`).
+- `ppiProductionInventory(grid, angularOrder)` builds and validates the
+  complete ordered `ppi-inspired` inventory: H0 NNSinglet/NNTriplet +
+  Scalar3NF; W1 OPE central/tensor/3P0, NLO constant shifts of singlet/
+  triplet separable strengths, NLO Q^2/SD/3P0 derivative contacts; W2
+  full N2LO 1S0/3S1/SD/3P0 contact kernels. All terms carry provenance
+  source/regulator strings.
+- `OperatorInventory`: `OPE` accepts `channel=3P0` and maps the attached
+  table's `p30` block to an L=1 `pairWaveTerms` source
+  (`lp=l=1,s=1,j=0,t=1`), matching the R97 DerivativeContact mapping;
+  malformed OPE channels remain rejected. `TestOperatorInventory` covers
+  both mappings. `TestCluster` checks a `3P0` DerivativeContact reaches
+  the cluster A=5 P and SD inventory source paths.
+- Committed production fixture `cpp/tests/fixtures/ppi/triton_ppig400.txt`
+  (schema v4, sector 0 1 1 1 1, spin-local fixture with `separable_pair`
+  and `term` 3NF line, 12 trial shapes). `TestProductionBasis` section 5
+  pins fit/conversion anchors, inventory record/contact polynomial,
+  fixture H0 row, N=80 binding fit row and N=4/6 NLO/N2LO perturbative
+  rows (~3.4 s total).
+- L=1 reference policy (O42) documented in forces/manual/solver: the
+  separate `--l1-reference` H0 is deliberately S-wave-only; ignored
+  P/D/F/scalar/`pw:` LO blocks are reported, warn when nonzero and fail
+  with `--nn-require-coverage`; no component-aware P-wave L=1 reference
+  H0 is planned, while dynamical L=1 response and Stage A/B pair-wave
+  sources still consume 3P0/pw/scalar blocks.
+- O33 closed (broader cutoff refits, production 4NF and uncertainty
+  estimates remain O26 calibration follow-ups).
+- Checks: `TestOperatorInventory`, `TestProductionBasis`, `TestPpiH0`,
+  `TestPerturbativeLevels` pass; clang-format dry-run and
+  `git diff --check` clean. Full gates follow with Phase 3.
+
 # 2026-12-21: R99 Direct separable singlet/triplet pair H0 at A=5,6
 
 - `Interaction.h/.cpp`: moved `SeparablePairForce` from `ExplicitSpin.h`
@@ -15,7 +58,7 @@
   field where only the explicit-sector path is defined.
 - `PerturbativeSector.cpp`: cluster S/P/SD drivers accept
   `spec.force.separablePair` when `spec.separableH0` is unset, while
-  table-driven H0 rejects both (plain `SepalPairForce` H0 semantics).
+  table-driven H0 rejects both (plain `SeparablePairForce` H0 semantics).
 - `Fixture.cpp` / `Gausscode.cpp`: optional `separable_pair <gs> <rs>
   <gt> <rt>` fixture line (validated, duplicate/malformed rejected);
   `--separable-pair GS,RS,GT,RT` on solve/SVM/basis commands and job key

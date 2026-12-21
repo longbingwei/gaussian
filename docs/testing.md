@@ -362,7 +362,9 @@ CTest targets:
   force mismatch); 3NF/4NF H0 record and many-body-term mismatch
   rejection, 4NF placement H0/W1/W2 with W1/W2 driver acceptance
   (zero matrix on A=3; R85); FittedShift rules and W2 shift mapping;
-  3P0 and missing-table rejections; explicit W2 placement
+  3P0 and missing-table rejections (R100 adds valid `DerivativeContact`
+  `3P0` and `OPE` `3P0` pair-wave mappings and rejects malformed OPE
+  channels); explicit W2 placement
   (e2Direct = E1 of that term, e2Iter loses its quadratic-form share);
   PPI-inspired ordering/record (independent singlet/triplet, 3NF, shifts,
   4NF at W1; equal strengths valid) and table manifest/hash changes.
@@ -377,7 +379,9 @@ CTest targets:
   header, grid, channels, preset, regulator, gaussian_power, nz,
   lambda_reg, physconst, missing S-wave, cumulative without NLO,
   difference block mismatch, pieces errors). The PPI-inspired driver path is covered by
-  `TestPpiH0`. R58 adds scalar/pw-block differences (scalar:0..2
+  `TestPpiH0`. R100 adds `OPE channel=3P0` mapping to L=1
+  `pairWaveTerms` (including malformed-channel rejection). R58 adds
+  scalar/pw-block differences (scalar:0..2
   coverage of `localGaussianTable`, `tableDifference` on scalar and pw
   blocks with mismatch rejections), incremental N2LO without NLO, and
   non-table-driven set rejection. R62a adds directly assembled
@@ -406,7 +410,14 @@ CTest targets:
   4-shape budget); CLI `svm` round-trips generated n-alpha (channel P,
   alpha block kept) and a6 fixtures. Small-basis
   reproducibility/convergence gates, not fitted production tables; see the
-  P8c table in `solver.md`.
+  P8c table in `solver.md`. R100 adds the PPIG400 production PPI fit
+  gates: fit parameter/conversion anchors, validated 16-term H0/W1/W2
+  production inventory (`ppiProductionFit`/`ppiProductionInventory`),
+  N2LO contact-table polynomial check, committed production fixture
+  `cpp/tests/fixtures/ppi/triton_ppig400.txt` (12 shapes, `sep_pair` +
+  3NF, E0 -7.103094343 MeV), N=80 triton binding fit row
+  (-8.4818 MeV), and N=4/6 NLO/N2LO perturbative rows (E0 -5.809210/
+  -6.050136, E1 -0.751579/0.119491, E2 4.812657/3.636658 MeV).
 - `TestResponseSvm` — P8b-1/P8b-2 response-state SVM: 87 orthonormal
   candidates from the triton spin-local P6 tensor benchmark (all-pairs
   orthonormality; non-orthogonal candidate rejection); 5-ket greedy

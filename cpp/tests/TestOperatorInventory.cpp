@@ -683,6 +683,59 @@ int main() {
             std::isfinite(lvCp0.e2));
     }
 
+    // OPE 3P0 channel: L=1 pair-wave source on the table p30 block.
+    {
+      const auto opeP30 =
+          eftOpeChannelBlocks(grid, EftOpeConstants{}, reg,
+                              {PairChannel{1, 1, 0, 1}}, EftOpePart::Both, 8);
+      CHECK(opeP30.size() == 1 && opeP30[0].lp == 1 && opeP30[0].l == 1);
+      NNTable opePTable;
+      opePTable.p = grid.p;
+      opePTable.w = grid.w;
+      opePTable.p30 = opeP30[0].values;
+      OperatorInventory withOpeP = su4Inventory();
+      InventoryTerm op = baseTerm("ope-3p0", InventoryKind::OPE, "3P0", 0, 1.0);
+      op.regulator = gaussReg;
+      op.source = "analytic-ope";
+      op.table = std::make_shared<NNTable>(opePTable);
+      withOpeP.terms.push_back(op);
+      applyOrdering(withOpeP);
+      validateInventory(withOpeP);
+      const PerturbativeSectorSpec filled =
+          sectorSpecFromInventory(withOpeP, triSpec);
+      const SectorOperatorGroup *g = nullptr;
+      for (const SectorOperatorGroup &candidate : filled.w1)
+        if (candidate.name == "ope-3p0")
+          g = &candidate;
+      CHECK(g != nullptr);
+      if (g != nullptr) {
+        CHECK(g->pairTerms.empty() && g->tensorTerms.empty());
+        CHECK(g->pairWaveTerms.size() == 1);
+        const ExplicitTensorTerm &term = g->pairWaveTerms.front();
+        CHECK(term.lp == 1 && term.l == 1 && term.s == 1 && term.j == 0 &&
+              term.t == 1);
+        CHECK(term.table != nullptr &&
+              term.table->p30.size() == opePTable.p30.size());
+      }
+      const PerturbativeLevel lv = perturbSector(filled);
+      bool saw = false;
+      for (const std::string &nm : lv.sourceNames)
+        if (nm == "ope-3p0")
+          saw = true;
+      CHECK(saw && std::isfinite(lv.e0) && std::isfinite(lv.e1) &&
+            std::isfinite(lv.e2));
+      // A malformed OPE channel is still rejected.
+      OperatorInventory bad = su4Inventory();
+      InventoryTerm opBad =
+          baseTerm("ope-bad", InventoryKind::OPE, "3P1", 0, 1.0);
+      opBad.regulator = gaussReg;
+      opBad.source = "analytic-ope";
+      opBad.table = std::make_shared<NNTable>(opePTable);
+      bad.terms.push_back(opBad);
+      applyOrdering(bad);
+      expectInvalid([&] { validateInventory(bad); }, "OPE");
+    }
+
     // Table-coupled term without an attached table.
     {
       OperatorInventory noTable = su4Inventory();

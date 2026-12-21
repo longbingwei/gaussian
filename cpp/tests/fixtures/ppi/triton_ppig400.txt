@@ -1,0 +1,48 @@
+# fewbody-cg basis fixture v4
+# gausscode 0.4.0 commit e3a8a299-dirty
+system triton
+A 3
+channel 0
+sector 0 1 1 1 1
+force spin-local 0.986634902 0.0 0.0
+kernel_force spin-local 0.986634902 0.0 0.0
+separable_pair -40.489485161846 0.986634902 -56.114488568916 0.986634902
+term 3 4.1091031403058107 36.506591799 1
+physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 fpi=92.4 massP=938.27208943 r_proton=0.84075 r2_neutron=-0.1155
+overlap_tolerance 1e-08
+diagonal_floor 0.0
+traps 0.0
+levels 1
+shapes 12
+generator native-basisgen-v1
+generator_family trial
+generator_seed 38603
+generator_requested 12
+basis_hash f0a3ed5723fcffdd01b95e7652b553734f94c96545c9377d8772b417101f1b57
+widths
+1.0 0.0 0.0 1.0
+0.12 0.0 0.0 0.12
+0.28 0.0 0.0 0.28
+0.5 0.0 0.0 0.5
+0.76 0.0 0.0 0.76
+1.22 0.0 0.0 1.22
+1.7 0.0 0.0 1.7
+2.7 0.0 0.0 2.7
+4.5 0.0 0.0 4.5
+0.14300000000000013 0.0 0.0 0.55
+0.2860000000000001 0.0 0.0 0.55
+0.4345000000000001 0.0 0.0 0.55
+directions
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+0.0 0.0
+expected 0

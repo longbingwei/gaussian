@@ -107,6 +107,7 @@ add_library(gausscode_core STATIC
   cpp/src/Perturbation.cpp
   cpp/src/PerturbativeSector.cpp
   cpp/src/OperatorInventory.cpp
+  cpp/src/PpiProduction.cpp
   cpp/src/TablePotential.cpp
   cpp/src/TablePotential.cpp
   cpp/src/Projector.cpp
