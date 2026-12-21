@@ -1,3 +1,56 @@
+# 2026-12-22: R118 Force-set split 5: Set-1 standalone W1 table source
+
+- Added `TableW1Source` (`TablePotential.h`) and
+  `tableW1SourceFromInventory`, stored as `PerturbativeSectorSpec::tableW1`
+  for validated Set-1 force-set inventories (no H0 table). Added the
+  per-system/channel first-cut W1 table block capability matrix
+  (A=2 S-wave, A=3/4 named/pw/scalar, A=5/6 S/L0 S-wave, A=5 P full,
+  A=5/6 SD S-wave+SD/L0<->L2, malformed/out-of-coverage rejection) and
+  appended W1 table blocks through the factored explicit/cluster table
+  group builders.
+- Added Set-1 record/CSV provenance in the CLI: `nn_tables=w1:<sha>`,
+  `w1_table_sha256=<sha>`, empty `h0_table_sha256=`, `pieces=incremental`,
+  W1 `consumed_blocks`/`ignored_blocks`, and CSV `pieces`/sha/block
+  columns; `--nn-table-w1` supply/override path verified.
+- Added `TestSet1Cli` (`set1;fast;cli`), `TestSet1A3A4` golden rows
+  (triton E0 -6.654347842, E1 -12.364468559, E2 -0.204341572; alpha
+  -21.848213356/-25.282226718/-0.633987749 MeV), and `TestSet1A5A6`
+  selected-component golden rows (n-alpha S 161.179669559/-55.551869550/
+  -26.811220538; a6 L0 191.409466952/-116.313263075/-12.520024297 MeV)
+  plus SD-response table-source smoke and capability rejections. Updated
+  manual/forces/testing docs.
+- Gates: full build clean; all Set-1 tests passed; Set-0/2 regression
+  and `TestTargetForces` passed; `git diff --check` clean; changed C++
+  formatted.
+
+# 2026-12-22: R117 Force-set split 4: A=2 channel path and separable Set-0/1 H0
+
+- Added A=2 support to the explicit spin-isospin kernel: `internalAlgebra(2)`
+  permutation labels, `inverseDeterminant` d=1, A=2! prefactor, and L=0-only
+  capability guard; extended `PerturbativeSector` A=2 reference/build/solve
+  and radii (point-proton equals matter, Z=1 charge radius) and memory
+  estimates. Set 0/1 inventory `NNCommon` now maps to the SU(4)-common
+  separable Gaussian H0 (`spec.separableH0`, equal singlet/triplet
+  strength/range) with a zero-strength spin-local basis force, matching
+  the target force definition; Set 2 keeps the H0 `SeparablePair` mapping.
+- Added force-set capability validation (`validateForceSetCapabilities`):
+  per-A contact completeness and channel matrix (A=2 only 1S0/3S1; A=3/4
+  all four; A=5/6 per S/P/SD modes), A=2 rejects 3NF/4NF, SD/3P0 contacts,
+  tensor/pair-wave groups and non-S-wave table blocks (the L=0 explicit
+  kernel rejects L>0). CLI deuteron perturbative runs now loop the 1S0/3S1
+  channel cases per trap, use force-set separable H0 and require a
+  force-set inventory (legacy dense deuteron unchanged).
+- Added `TestSet0A2`, `TestSet2A2` (`set0|set2;slow;a2`) with golden
+  channel energies/radii and independent dense-deuteron H0 parity, plus
+  `TestSet0Cli`, `TestSet2Cli` (`set0|set2;fast;cli`) deuteron CLI gates.
+  Updated `TestSet0A3A4` for the separable Set-0 H0 (new pins E0
+  -36.641608043/-80.524644824 MeV) and `TestSet0A5A6` to the separable H0.
+  Updated manual/forces/testing docs.
+- Gates: full build clean; `TestSet0A3A4`, `TestSet0A5A6`, `TestSet0A2`,
+  `TestSet2A2`, `TestSet0Cli`, `TestSet2Cli` passed; legacy
+  `TestOperatorInventory`/`TestSet0/1/2Inventory` regression checked;
+  `git diff --check` clean; changed C++ formatted.
+
 # 2026-12-21: R116 Force-set split 3: W1 separable-pair source realization
 
 - Added `SectorOperatorGroup::separablePair` (W1 only), exposed

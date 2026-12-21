@@ -133,8 +133,8 @@ int main() {
   inv.terms.push_back(t4);
   validateInventory(inv);
 
-  const Interaction force = makeInteraction("spin-local", nn.rangeFm,
-                                            nn.strength, 0.0, true, true, true);
+  const Interaction force =
+      makeInteraction("spin-local", nn.rangeFm, 0.0, 0.0, true, true, true);
   const std::vector<std::vector<double>> W3 = {{1.1, 0.4, 0.4, 0.9},
                                                {0.7, -0.25, -0.25, 1.3}};
   const Basis tri0 = makeBasis(3, W3, {0, 0, 0, 0});
@@ -157,10 +157,10 @@ int main() {
     double pinE2;
     double pinDRm;
   };
-  Case cases[2] = {{"triton", 3, 1, 1, &tri0, &tri2, -5.137711208, -9.432693801,
-                    -0.242990473, -0.016839914},
-                   {"alpha", 4, 0, 0, &alp0, &alp2, -16.611703081,
-                    -19.355326798, -0.718800810, -0.019180385}};
+  Case cases[2] = {{"triton", 3, 1, 1, &tri0, &tri2, -36.641608043,
+                    -9.633037904, -0.096816662, -0.001344711},
+                   {"alpha", 4, 0, 0, &alp0, &alp2, -80.524644824,
+                    -20.203542976, -0.207005956, 0.004200152}};
 
   for (Case &c : cases) {
     PerturbativeSectorSpec base;
@@ -174,6 +174,13 @@ int main() {
     base.overlapTolerance = tol;
     base.physConst = pc;
     const PerturbativeSectorSpec spec = sectorSpecFromInventory(inv, base);
+    CHECK(spec.separableH0.has_value());
+    if (spec.separableH0) {
+      CHECK_CLOSE(spec.separableH0->singletMev, nn.strength, 1e-14);
+      CHECK_CLOSE(spec.separableH0->tripletMev, nn.strength, 1e-14);
+      CHECK_CLOSE(spec.separableH0->singletRangeFm, nn.rangeFm, 1e-14);
+      CHECK_CLOSE(spec.separableH0->tripletRangeFm, nn.rangeFm, 1e-14);
+    }
     CHECK(spec.w1.size() == 7);
     CHECK(spec.w1[0].name == "pair-w1" && spec.w1[0].separablePair.has_value());
     CHECK(!spec.w1[0].operatorId.empty());

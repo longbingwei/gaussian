@@ -415,6 +415,164 @@ void validateForceSetInventory(const OperatorInventory &inventory) {
         "Set 0/1/2 needs at least one W1 DerivativeContact term");
 }
 
+bool containsString(const std::vector<std::string> &items,
+                    const std::string &value) {
+  return std::find(items.begin(), items.end(), value) != items.end();
+}
+
+void validateForceSetW1Table(const NNTable &table, int A, int orbitalL,
+                             const std::string &clusterChannel) {
+  const bool sdResponse = (A == 5 || A == 6) && clusterChannel == "SD";
+  const bool l0Only =
+      A == 2 || ((A == 5 || A == 6) && !sdResponse && orbitalL == 0);
+  const bool fullP = A == 5 && !sdResponse && orbitalL == 1;
+  const bool fullExplicit = A == 3 || A == 4;
+  auto reject = [&](const std::string &name) {
+    throw std::invalid_argument(
+        "force-set A=" + std::to_string(A) +
+        " first-cut capability: W1 table block '" + name +
+        "' is not supported in this system/channel mode");
+  };
+  auto allowNamed = [&](const std::string &name) {
+    if (A == 2 || l0Only)
+      return name == "1S0" || name == "3S1";
+    if (sdResponse)
+      return name == "1S0" || name == "3S1" || name == "SD" || name == "DS" ||
+             name == "D3D1";
+    return true; // A=3,4 or A=5 P: all named blocks allowed
+  };
+  auto checkNamed = [&](const std::vector<double> &block,
+                        const std::string &name) {
+    if (!block.empty() && !allowNamed(name))
+      reject(name);
+  };
+  checkNamed(table.s1s0, "1S0");
+  checkNamed(table.s3s1, "3S1");
+  checkNamed(table.sd, "SD");
+  checkNamed(table.ds, "DS");
+  checkNamed(table.d3d1, "D3D1");
+  checkNamed(table.p30, "3P0");
+  for (size_t l = 0; l < table.scalar.size(); ++l) {
+    if (table.scalar[l].empty())
+      continue;
+    const std::string name = "scalar:" + std::to_string(l);
+    if (A == 2 || l0Only)
+      reject(name);
+    if (l > 6)
+      reject(name);
+    if (sdResponse && l != 0 && l != 2)
+      reject(name);
+  }
+  for (const PWBlock &b : table.pw) {
+    if (b.values.empty())
+      continue;
+    const std::string name = "pw:" + std::to_string(b.lp) + "," +
+                             std::to_string(b.l) + "," + std::to_string(b.s) +
+                             "," + std::to_string(b.j) + "," +
+                             std::to_string(b.t);
+    if (A == 2 || l0Only)
+      reject(name);
+    const bool pwOk = b.lp >= 0 && b.l >= 0 && b.lp <= 6 && b.l <= 6 &&
+                      b.s >= 0 && b.s <= 1 && b.j >= 0 && b.t >= 0 &&
+                      b.t <= 1 && b.j >= std::abs(b.lp - b.s) &&
+                      b.j <= b.lp + b.s && b.j >= std::abs(b.l - b.s) &&
+                      b.j <= b.l + b.s && ((b.lp + b.s + b.t) % 2) == 1 &&
+                      ((b.l + b.s + b.t) % 2) == 1;
+    if (!pwOk)
+      reject(name);
+    if (sdResponse) {
+      const bool involvesL0OrL2 =
+          b.lp == 0 || b.l == 0 || b.lp == 2 || b.l == 2;
+      if (!involvesL0OrL2)
+        reject(name);
+    }
+  }
+  (void)fullP;
+  (void)fullExplicit;
+}
+
+void validateForceSetCapabilities(const OperatorInventory &inventory,
+                                  const PerturbativeSectorSpec &spec) {
+  const int A = spec.particles;
+  if (A < 2 || A > 6)
+    throw std::invalid_argument(
+        "force-set perturbative driver supports A=2..6");
+  std::vector<std::string> allowed, required;
+  if (A == 2) {
+    allowed = {"1S0", "3S1"};
+    required = {"1S0", "3S1"};
+  } else if (A == 3 || A == 4) {
+    allowed = {"1S0", "3S1", "3P0", "SD"};
+    required = {"1S0", "3S1", "3P0", "SD"};
+  } else if (A == 5) {
+    if (!spec.clusterChannel.empty()) {
+      if (spec.clusterChannel != "SD")
+        throw std::invalid_argument(
+            "force-set A=5 cluster channel must be SD or empty");
+      allowed = {"1S0", "3S1", "SD"};
+      required = allowed;
+    } else if (spec.orbitalL == 1) {
+      allowed = {"1S0", "3S1", "3P0"};
+      required = allowed;
+    } else if (spec.orbitalL == 0) {
+      allowed = {"1S0", "3S1"};
+      required = allowed;
+    } else {
+      throw std::invalid_argument(
+          "force-set A=5 supports orbitalL 0 (S) or 1 (P)");
+    }
+  } else {
+    if (spec.orbitalL != 0)
+      throw std::invalid_argument(
+          "force-set A=6 supports L=0 (default or SD response)");
+    if (!spec.clusterChannel.empty() && spec.clusterChannel != "SD")
+      throw std::invalid_argument(
+          "force-set A=6 cluster channel must be SD or empty");
+    if (spec.clusterChannel == "SD") {
+      allowed = {"1S0", "3S1", "SD"};
+      required = allowed;
+    } else {
+      allowed = {"1S0", "3S1"};
+      required = allowed;
+    }
+  }
+  std::vector<std::string> present;
+  bool haveManyBody = false;
+  for (const InventoryTerm &term : inventory.terms) {
+    if (term.kind == InventoryKind::DerivativeContact) {
+      present.push_back(term.channel);
+      if (!containsString(allowed, term.channel))
+        throw std::invalid_argument(
+            "force-set A=" + std::to_string(A) +
+            " first-cut capability: W1 DerivativeContact channel '" +
+            term.channel + "' is not supported in this system/channel mode");
+    } else if (term.kind == InventoryKind::Scalar3NF ||
+               term.kind == InventoryKind::Model4NF) {
+      haveManyBody = true;
+    }
+  }
+  if (A == 2 && haveManyBody)
+    throw std::invalid_argument(
+        "force-set A=2 has no 3NF/4NF terms in the first-cut capability");
+  for (const std::string &ch : required)
+    if (!containsString(present, ch))
+      throw std::invalid_argument(
+          "force-set A=" + std::to_string(A) +
+          " requires a W1 DerivativeContact term for channel '" + ch +
+          "' (complete applicable contact set)");
+  if (inventory.forceSet && *inventory.forceSet == ForceSetId::Set1) {
+    const InventoryTerm *tableTerm = nullptr;
+    for (const InventoryTerm &term : inventory.terms)
+      if (term.kind == InventoryKind::NNTablePotential)
+        tableTerm = &term;
+    if (tableTerm == nullptr || !tableTerm->table)
+      throw std::invalid_argument(
+          "force-set Set 1 needs a W1 NNTablePotential table");
+    validateForceSetW1Table(*tableTerm->table, A, spec.orbitalL,
+                            spec.clusterChannel);
+  }
+}
+
 } // namespace
 
 void validateInventory(const OperatorInventory &inventory) {
@@ -799,6 +957,29 @@ tablePotentialSetFromInventory(const OperatorInventory &inventory) {
   for (int k = 0; k < 3; ++k)
     set.label[k] = labels[k];
   return set;
+}
+
+TableW1Source tableW1SourceFromInventory(const OperatorInventory &inventory) {
+  validateInventory(inventory);
+  if (!inventory.forceSet || *inventory.forceSet != ForceSetId::Set1)
+    throw std::invalid_argument(
+        "tableW1SourceFromInventory: only Set-1 force-set inventories have a "
+        "W1 table source");
+  const InventoryTerm *tableTerm = nullptr;
+  for (const InventoryTerm &term : inventory.terms)
+    if (term.kind == InventoryKind::NNTablePotential) {
+      if (tableTerm != nullptr)
+        throw std::logic_error("multiple Set-1 NNTablePotential terms");
+      tableTerm = &term;
+    }
+  if (tableTerm == nullptr || !tableTerm->table)
+    throw std::logic_error("Set-1 inventory has no W1 table term");
+  TableW1Source out;
+  out.label = tableTerm->label;
+  out.table = tableTerm->table;
+  out.pieces = inventory.pieces;
+  out.coverage = tableCoverage(*tableTerm->table);
+  return out;
 }
 
 namespace {
@@ -1238,6 +1419,12 @@ PerturbativeSectorSpec
 sectorSpecFromInventory(const OperatorInventory &inventory,
                         PerturbativeSectorSpec spec) {
   validateInventory(inventory);
+  if (inventory.forceSet) {
+    validateForceSetCapabilities(inventory, spec);
+    if (*inventory.forceSet == ForceSetId::Set1)
+      spec.tableW1 = std::make_shared<TableW1Source>(
+          tableW1SourceFromInventory(inventory));
+  }
 
   // Scalar separable many-body H0 terms of the inventory (Scalar3NF body
   // rank 3, Model4NF body rank 4) must match spec.force.terms.
@@ -1312,10 +1499,15 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
       validateSeparablePairForce(sep);
       spec.separableH0 = sep;
     } else {
-      if (spec.separableH0)
+      // Set 0/1: SU(4) common separable Gaussian 2NF with equal singlet and
+      // triplet strengths/ranges at the NNCommon strength/range. The
+      // fixture/spec force is the zero-strength spin-local basis force.
+      if (spec.force.kind != "spin-local" || spec.force.strengthMev != 0.0 ||
+          spec.force.spinMev != 0.0 || !std::isfinite(spec.force.rangeFm) ||
+          !(spec.force.rangeFm > 0.0))
         throw std::invalid_argument(
-            "sectorSpecFromInventory: the Set-0/1 H0 does not use the "
-            "separable singlet/triplet H0 (separableH0)");
+            "sectorSpecFromInventory: the Set-0/1 H0 needs the zero-strength "
+            "spin-local basis force (strengthMev = spinMev = 0)");
       const InventoryTerm *nn = nullptr;
       for (const InventoryTerm &term : inventory.terms)
         if (isIterated(term) && term.kind == InventoryKind::NNCommon)
@@ -1323,16 +1515,13 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
       if (nn == nullptr)
         throw std::logic_error(
             "sectorSpecFromInventory: missing NNCommon term");
-      if (spec.force.spinMev != 0.0)
-        throw std::invalid_argument(
-            "sectorSpecFromInventory: the Set-0/1 H0 needs spinMev = 0 "
-            "(common NN strength)");
-      if (!near(spec.force.strengthMev, nn->strength) ||
-          !near(spec.force.rangeFm, nn->rangeFm))
-        throw std::invalid_argument(
-            "sectorSpecFromInventory: H0 force strength/range does not match "
-            "inventory term '" +
-            nn->label + "'");
+      SeparablePairForce sep;
+      sep.singletMev = nn->strength;
+      sep.singletRangeFm = nn->rangeFm;
+      sep.tripletMev = nn->strength;
+      sep.tripletRangeFm = nn->rangeFm;
+      validateSeparablePairForce(sep);
+      spec.separableH0 = sep;
     }
   } else if (inventory.prescription == OrderingPrescription::SU4Study) {
     if (spec.separableH0)

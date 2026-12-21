@@ -118,6 +118,26 @@ CTest targets:
 - `TestSet0A5A6` (`set0;slow;a5a6`) — A=5,6 selected-component and
   coupled `SD` response W1 `separablePair` source parity, direct
   expectation, independent W1 scaling, and component-range checks.
+- `TestSet0A2`, `TestSet2A2` (`set0|set2;slow;a2`) — A=2 two-channel
+  `1S0`/`3S1` channel-resolved H0/W1 tests: Set-0 SU(4)-common separable
+  H0 parity with the dense deuteron solver, Set-2 independent separable
+  central+spin-spin H0/W1, W1 pair-only expectations, channel contact
+  selection, trap optionality, radii/charge radius, and S-wave-only
+  capability rejections.
+- `TestSet0Cli`, `TestSet2Cli` (`set0|set2;fast;cli`) — fast deuteron
+  `--inventory --force-set` CLI gates (two channel rows, 47-column CSV,
+  force-set record fields, golden energies/radii) and mismatch/missing-
+  flag/SD-contact/legacy-inventory/missing-H0 error exits.
+- `TestSet1Cli` (`set1;fast;cli`) — Set-1 deuteron CLI gate for the
+  standalone incremental W1 table (`nn_tables=w1:<sha>`,
+  `w1_table_sha256`, empty `h0_table_sha256`, `pieces=incremental`,
+  consumed/ignored blocks), `--nn-table-w1` supply path, and
+  non-S-wave/mismatch error exits.
+- `TestSet1A3A4`, `TestSet1A5A6` (`set1;slow;a3a4`/`a5a6`) — Set-1
+  golden triton/alpha rows with the W1 table source (removing the table
+  changes E1/E2 but not E0), block coverage/capability rejection, and
+  A=5 S/A=6 L0 selected-component golden rows plus A=5 SD-response
+  table-source smoke.
 - `TestCli` — the binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of

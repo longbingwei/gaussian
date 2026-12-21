@@ -35,9 +35,13 @@ explicit spin-local sectors for A=3,4 or SU(4) cluster partners for
 A=5,6; `--inventory` is supported for triton/alpha explicit sectors and
 (R87) n-alpha/a6 spin-local cluster perturbation in one selected
 internal component (see the perturbative section).
-The deuteron (A=2) uses the SU(4) separable/local 2NF, optional trap,
-`--nn-table` 3S1 S-S block and basis/SVM paths; it has no spin-local or
-perturbative driver. The solve command has no `--force/--range/--strength`
+The deuteron (A=2) dense path uses the SU(4) separable/local 2NF,
+optional trap, `--nn-table` 3S1 S-S block and basis/SVM paths. New
+force-set perturbative runs (`--inventory` with `force_set = 0|1|2`)
+use the spin-local-basis channel-resolved two-channel path (`1S0` and
+`3S1` rows per trap), with S-wave separable H0/W1 pair terms, S-wave
+derivative contacts and (Set 1) S-wave W1 table blocks; see the
+perturbative section. The solve command has no `--force/--range/--strength`
 flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 `job` reads fdv2-style `key = value` files (see below).
 
@@ -259,6 +263,16 @@ exp(-r_ij^2/R^2)`:
   PATH`, `--omega0`, `--csv`, `--record`, `--force-set 0|1|2`,
   `--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH` (job keys
   `force_set`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`).
+- A=2 deuteron perturbative runs require a spin-local basis fixture,
+  no `--sector`, and a force-set inventory (`--force-set 0|1|2`); each
+  trap yields one CSV row for channel `1S0` (`twoS=0,twoT=2`) and one
+  for `3S1` (`twoS=2,twoT=0`). The radial `d=1` basis is channel
+  resolved; Set 0/1 use the SU(4)-common separable H0 (`NNCommon` mapped
+  to equal singlet/triplet strengths) and Set 2 uses the H0
+  `SeparablePair`. A=2 supports only S-wave 1S0/3S1 contacts (SD/3P0
+  rejected), S-wave table blocks (Set 1), no 3NF/4NF (`--no-w1-3nf
+  --no-w1-4nf`), and `h0 >= 0`. The legacy dense deuteron solver is
+  unchanged.
 - Inventory text (`gausscode operator inventory v1`):
 
       gausscode operator inventory v1
@@ -282,7 +296,10 @@ exp(-r_ij^2/R^2)`:
   `SeparablePair` kind takes `singlet_strength`/`triplet_strength` and a
   common `range_fm` (or `vc`/`vsigma`, converted once as
   `singlet = Vc - 3 Vsigma`, `triplet = Vc + Vsigma`); `strength=` is
-  rejected. Set 0/1 require one H0 `NNCommon`, one W1 `SeparablePair`,
+  rejected. Set 0/1 map one H0 `NNCommon` to the SU(4)-common
+  separable Gaussian pair force (equal singlet/triplet strengths and
+  common range) in the explicit/cluster/channel drivers; Set 1 requires
+  one H0 `NNCommon`, one W1 `SeparablePair`,
   W1 `DerivativeContact` terms and W1 `Scalar3NF`/`Model4NF` unless
   disabled by `--no-w1-3nf`/`--no-w1-4nf`; Set 1 adds one incremental W1
   `NNTablePotential` (`--nn-table-w1 PATH` overrides or supplies it).
@@ -298,7 +315,18 @@ exp(-r_ij^2/R^2)`:
   `three_nf`, `four_nf` (placement list), `pair_h0`, `pair_w1`; the
   perturbative CSV appends `force_set,h0_model,parameter_set,three_nf,
   pair_h0,pair_w1` after the 41 legacy columns (47 total; `prescription`
-  is empty and `four_nf` carries the placement list).
+  is empty and `four_nf` carries the placement list). Set 1 uses one
+  standalone incremental W1 `NNTablePotential` table (no H0 table);
+  `--nn-table-w1 PATH` supplies or overrides it. Set-1 records write
+  `nn_tables=w1:<sha>`, `w1_table_sha256=<sha>`, empty
+  `h0_table_sha256=`, `pieces=incremental`, and the W1
+  `consumed_blocks`/`ignored_blocks`; CSV fills `pieces`, empty
+  `h0_table_sha256`, `w1_table_sha256`, and the block columns. The W1
+  table block capability is per system/channel: A=2 only S-wave
+  1S0/3S1; A=3,4 named 1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar;
+  A=5 P allows the full linear-kernel set; A=5/6 S/L0 allow only
+  1S0/3S1; A=5/6 SD response allows S-wave plus SD/DS/D3D1 and
+  L0<->L2 scalar/pw blocks (rejecting 3P0/L=1-only blocks).
 
 ### Inventory term kinds
 

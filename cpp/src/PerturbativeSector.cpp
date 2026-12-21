@@ -961,8 +961,11 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
 ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec,
                                          int orbitalL) {
   const int A = spec.particles;
-  if (A != 3 && A != 4)
-    throw std::invalid_argument("buildReferenceSpace supports A=3,4");
+  if (A < 2 || A > 4)
+    throw std::invalid_argument("buildReferenceSpace supports A=2..4");
+  if (A == 2 && orbitalL != 0)
+    throw std::invalid_argument(
+        "A=2 explicit channel path supports L=0 only in the first cut");
   if (spec.force.kind != "spin-local")
     throw std::invalid_argument(
         "buildReferenceSpace: explicit sectors require the spin-local "
@@ -1609,6 +1612,17 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
     if (ts.w2)
       appendClusterTableGroups(*ts.w2, w2Label, "W2", A, 0, true, w2Groups);
   }
+  if (spec.tableW1) {
+    if (!spec.tableW1->table ||
+        spec.tableW1->pieces != TablePieces::Incremental)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: cluster W1 table source requires an "
+          "incremental table");
+    const std::string label =
+        spec.tableW1->label.empty() ? "table-w1" : spec.tableW1->label;
+    appendClusterTableGroups(*spec.tableW1->table, label, "W1", A, 0, true,
+                             w1Groups);
+  }
   validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1", A, 0,
                         true);
   validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2", A, 0,
@@ -2058,6 +2072,17 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
     if (ts.w2)
       appendClusterTableGroups(*ts.w2, w2Label, "W2", A, 0, true, w2Groups);
   }
+  if (spec.tableW1) {
+    if (!spec.tableW1->table ||
+        spec.tableW1->pieces != TablePieces::Incremental)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: cluster W1 table source requires an "
+          "incremental table");
+    const std::string label =
+        spec.tableW1->label.empty() ? "table-w1" : spec.tableW1->label;
+    appendClusterTableGroups(*spec.tableW1->table, label, "W1", A, 0, true,
+                             w1Groups);
+  }
   validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1", A, 0,
                         true);
   validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2", A, 0,
@@ -2430,6 +2455,17 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       appendClusterTableGroups(*ts.w2, w2Label, "W2", A, spec.orbitalL, false,
                                w2Groups);
   }
+  if (spec.tableW1) {
+    if (!spec.tableW1->table ||
+        spec.tableW1->pieces != TablePieces::Incremental)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: cluster W1 table source requires an "
+          "incremental table");
+    const std::string label =
+        spec.tableW1->label.empty() ? "table-w1" : spec.tableW1->label;
+    appendClusterTableGroups(*spec.tableW1->table, label, "W1", A,
+                             spec.orbitalL, false, w1Groups);
+  }
   validateClusterGroups(w1Groups, "buildPerturbativeSystem cluster W1", A,
                         spec.orbitalL);
   validateClusterGroups(w2Groups, "buildPerturbativeSystem cluster W2", A,
@@ -2553,8 +2589,8 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   if (spec.iterateTensor)
     return buildIteratedSystem(spec);
   const int A = spec.particles;
-  if (A != 3 && A != 4)
-    throw std::invalid_argument("buildPerturbativeSystem: supports A=3,4");
+  if (A < 2 || A > 4)
+    throw std::invalid_argument("buildPerturbativeSystem: supports A=2..4");
   if (spec.force.kind != "spin-local")
     throw std::invalid_argument(
         "buildPerturbativeSystem: explicit sectors require the spin-local "
@@ -2573,9 +2609,17 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       throw std::invalid_argument(
           "buildPerturbativeSystem: basis does not match the sector");
   }
-  if ((int)spec.basis2.directions.size() != spec.basis2.shapes * d)
+  if (A != 2 && (int)spec.basis2.directions.size() != spec.basis2.shapes * d)
     throw std::invalid_argument(
         "buildPerturbativeSystem: L=2 basis requires directions");
+  if (A == 2 && !spec.basis2.directions.empty() &&
+      (int)spec.basis2.directions.size() != spec.basis2.shapes * d)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: A=2 basis directions size mismatch");
+  if (A == 2 && !spec.force.terms.empty())
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: A=2 has no 3NF/4NF terms in the force-set "
+        "schema");
   const bool tableDriven = spec.tables != nullptr;
   if (tableDriven)
     validateTableH0(spec);
@@ -2672,6 +2716,18 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     if (ts.w2)
       appendTableGroups(*ts.w2, w2Label, "W2", true, true, w2Groups, anyTensor);
   }
+  if (spec.tableW1) {
+    if (!spec.tableW1->table)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: W1 table source needs a table");
+    if (spec.tableW1->pieces != TablePieces::Incremental)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: W1 table source must be incremental");
+    const std::string label =
+        spec.tableW1->label.empty() ? "table-w1" : spec.tableW1->label;
+    appendTableGroups(*spec.tableW1->table, label, "W1", true, true, w1Groups,
+                      anyTensor);
+  }
   out.tensorMode = anyTensor ? "perturbative" : "none";
   out.dWaveProbability = 0.0; // Stage A reference is pure L=0
   out.referenceBlocks = 1;
@@ -2690,6 +2746,25 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       validateManyBodyTerms(group.manyBodyTerms, what);
       if (group.separablePair)
         validateSeparablePairForce(*group.separablePair);
+      if (A == 2) {
+        if (!group.tensorTerms.empty())
+          throw std::invalid_argument(
+              "A=2 first-cut capability: SD/tensor W1 contacts and table "
+              "blocks are not supported (only 1S0/3S1 S-wave)");
+        if (!group.pairWaveTerms.empty())
+          throw std::invalid_argument(
+              "A=2 first-cut capability: 3P0/1P1 W1 contacts and table "
+              "blocks are not supported (only 1S0/3S1 S-wave)");
+        if (!group.manyBodyTerms.empty())
+          throw std::invalid_argument(
+              "A=2 has no 3NF/4NF terms in the force-set schema");
+        for (const ExplicitPairTerm &term : group.pairTerms)
+          if (term.l != 0 ||
+              !((term.s == 0 && term.t == 1) || (term.s == 1 && term.t == 0)))
+            throw std::invalid_argument(
+                "A=2 first-cut capability: only 1S0 (s=0,t=1) and 3S1 "
+                "(s=1,t=0) S-wave pair terms are supported");
+      }
     }
   };
   validateGroups(w1Groups, "buildPerturbativeSystem W1");
@@ -2974,8 +3049,8 @@ PerturbativeLevel
 solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
                                     const std::vector<double> &response,
                                     int responseKets) {
-  if (system.particles < 3 || system.particles > 6)
-    throw std::invalid_argument("solvePerturbativeSystem: supports A=3..6");
+  if (system.particles < 2 || system.particles > 6)
+    throw std::invalid_argument("solvePerturbativeSystem: supports A=2..6");
   const int blockCount = system.space.blockCount;
   if (system.referenceStates.rank < 1 ||
       (int)system.reference.size() != system.space.dim ||
@@ -3045,7 +3120,8 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
   const double A = (double)system.particles;
   const double R2 = system.rangeFm * system.rangeFm;
   const bool haveProton = system.particles == 3 && system.twoT == 1;
-  const bool protonFromMatter = system.particles == 4 && system.twoT == 0;
+  const bool protonFromMatter =
+      (system.particles == 4 && system.twoT == 0) || system.particles == 2;
   double rho0 = 0.0, rho1 = 0.0;
   std::vector<double> z, psi0;
   if (!system.rhoBlocks.empty()) {
@@ -3097,7 +3173,8 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
     lv.pointProtonRadius = lv.matterRadius;
   }
   if (lv.pointProtonRadius) {
-    const int protons = system.particles == 3 ? 1 : 2;
+    const int protons =
+        (system.particles == 2 || system.particles == 3) ? 1 : 2;
     const int neutrons = system.particles - protons;
     const double rpp0 = lv.pointProtonRadius->r;
     const double rch0 =

@@ -91,12 +91,18 @@ int main() {
     const int nint = A == 5 ? 4 : 6;
     const Basis basis = anisotropicBasis(A);
     const Interaction force =
-        makeInteraction("spin-local", 2.0, -10.0, 0.0, true, true, true);
+        makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    SeparablePairForce h0Pair;
+    h0Pair.singletMev = -10.0;
+    h0Pair.tripletMev = -10.0;
+    h0Pair.singletRangeFm = 2.0;
+    h0Pair.tripletRangeFm = 2.0;
     PerturbativeSectorSpec base;
     base.particles = A;
     base.basis0 = basis;
     base.basis2 = basis;
     base.force = force;
+    base.separableH0 = h0Pair;
     base.h0Mev = 20.0;
     base.overlapTolerance = tol;
     base.physConst = pc;

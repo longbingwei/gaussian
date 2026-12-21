@@ -57,7 +57,9 @@ index.
 | derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 3–6 (A=5,6 perturbative P/suitable cluster channels) |
 | static OPE | central, tensor and 3P0 partial-wave blocks, Gaussian leg regulator | `OPE`; `eftOpeTable`; `eftOpeChannelBlocks` | 3–6 (A=5,6 table blocks/PPI; 3P0 pair-wave source) |
 | fitted shifts | perturbation correction of a fitted term | `FittedShift` | 3–6 (A=5,6 perturbative PPI/table paths; legacy inventory schema only) |
-| force-set inventory schema | declarative Set 0/1/2 H0/W1 pair + many-body placements | `force_set`, `h0_model`, `parameter_set`, `SeparablePair` | inventory/record layer (O44): Set 0/1 SU(4) H0, Set 2 separable H0, W1 separable pair and Set-1 W1 table; solver wiring lands in subsequent splits |
+| force-set inventory schema | declarative Set 0/1/2 H0/W1 pair + many-body placements | `force_set`, `h0_model`, `parameter_set`, `SeparablePair` | Set 0/1 SU(4)-common separable H0, Set 2 separable central+spin-spin H0, W1 separable pair; A=2-6 wired (A=2 S-wave first cut); Set-1 standalone incremental W1 table source wired |
+| A=2 force-set channel path | channel-resolved 1S0/3S1 radial Gaussian H0 + W1 separable pair/contacts | `PerturbativeSector` A=2 explicit channel, CLI deuteron `--inventory` | A=2 S-wave first cut (no 3NF/4NF, no SD/3P0 contacts/non-S-wave blocks); legacy dense deuteron unchanged |
+| Set-1 W1 table source | standalone incremental W1 nn2b table (no H0 table) | `TableW1Source`; `--nn-table-w1`; `table-w1` inventory term | A=2 S-wave; A=3/4 full named/pw/scalar; A=5/6 S/L0 S-wave; A=5 P full; A=5/6 SD S-wave+SD/L0<->L2; record/CSV W1 table provenance |
 
 The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
 separable Gaussian projectors. There is no spin-isospin-dependent 3NF,

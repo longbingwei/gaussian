@@ -234,6 +234,11 @@ std::string inventoryTableHash(const OperatorInventory &inventory);
 TablePotentialSet
 tablePotentialSetFromInventory(const OperatorInventory &inventory);
 
+// O44 Set-1 standalone W1 table descriptor from a validated force-set
+// inventory: exactly one NNTablePotential W1 term, incremental pieces, no
+// H0 table. Throws std::invalid_argument for other force sets/prescriptions.
+TableW1Source tableW1SourceFromInventory(const OperatorInventory &inventory);
+
 // P6c-3 inventory text file reader (`gausscode operator inventory v1`).
 // Format (one item per line, '#' starts a comment; blank lines ignored):
 //

@@ -50,6 +50,10 @@ std::array<double, 16> internalBlock(const double *internal, const double *left,
 // The spin-local assembly calls this in its innermost kernel loop, so it
 // avoids LAPACK/Cholesky overhead for d=2,3 (pin against numpy.linalg).
 double inverseDeterminant(const double *m, int d, double *inverse) {
+  if (d == 1) {
+    inverse[0] = 1.0 / m[0];
+    return m[0];
+  }
   if (d == 2) {
     const double a = m[0], b = m[1], c = m[2], e = m[3];
     const double det = a * e - b * c;
@@ -85,7 +89,7 @@ double inverseDeterminant(const double *m, int d, double *inverse) {
     return det;
   }
   throw std::invalid_argument(
-      "inverseDeterminant supports 2x2 and 3x3 matrices");
+      "inverseDeterminant supports 1x1, 2x2 and 3x3 matrices");
 }
 
 // Assemble the spin-local A=3,4 matrices in the 4n-dimensional internal

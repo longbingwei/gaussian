@@ -2109,10 +2109,10 @@ int main(int argc, char **argv) {
     if (opt.iterateTensor && !perturbative)
       throw std::invalid_argument(
           "--iterate-tensor requires --inventory (perturbative runs)");
-    if (perturbative && command != "triton" && command != "alpha" &&
-        command != "n-alpha" && command != "a6")
+    if (perturbative && command != "deuteron" && command != "triton" &&
+        command != "alpha" && command != "n-alpha" && command != "a6")
       throw std::invalid_argument(
-          "perturbative runs support triton, alpha, n-alpha and a6 "
+          "perturbative runs support deuteron, triton, alpha, n-alpha and a6 "
           "(--inventory)");
     if (opt.responseSvm && !perturbative)
       throw std::invalid_argument(
@@ -2238,15 +2238,17 @@ int main(int argc, char **argv) {
         responseCandidateBasis = cf.hasL2Basis ? cf.l2Basis : cf.basis;
         haveResponseCandidates = true;
       }
-      if (sector && fx.kernelForce.kind == "spin-local" &&
-          (fx.particles == 3 || fx.particles == 4)) {
+      if (fx.kernelForce.kind == "spin-local" &&
+          (fx.particles == 2 ||
+           (sector && (fx.particles == 3 || fx.particles == 4)))) {
         const Basis estimateBasis2 =
             haveResponseCandidates
                 ? concatBasis(perturbativeBasis2, responseCandidateBasis)
                 : perturbativeBasis2;
         estimate = estimatePerturbativeMemory(
-            fx.particles, fx.basis, estimateBasis2, solveForce, sector->twoS,
-            sector->twoT, perturbativeStageB);
+            fx.particles, fx.basis, estimateBasis2, solveForce,
+            fx.particles == 2 ? 0 : sector->twoS,
+            fx.particles == 2 ? 2 : sector->twoT, perturbativeStageB);
       } else {
         Interaction estimateForce = solveForce;
         estimateForce.terms.clear();
@@ -2296,15 +2298,18 @@ int main(int argc, char **argv) {
     std::vector<PerturbativeRow> ptRows;
     std::vector<PerturbativeLevel> ptLevels;
     std::shared_ptr<const TablePotentialSet> tableSet;
+    std::shared_ptr<const TableW1Source> w1TableSource;
     std::string tableConsumed = "none", tableIgnored = "none";
     bool forceSetMode = false;
     std::string forceSetParameterSet;
     std::string pairH0Record = "none", pairW1Record = "none";
     if (perturbative) {
       const bool clusterPt = fx.particles == 5 || fx.particles == 6;
-      if (!clusterPt && fx.particles != 3 && fx.particles != 4)
+      if (!clusterPt && fx.particles != 2 && fx.particles != 3 &&
+          fx.particles != 4)
         throw std::invalid_argument(
-            "perturbative runs support A=3..6 explicit/cluster sectors");
+            "perturbative runs support A=2..6 explicit/channel/cluster "
+            "sectors");
       int ptOrbitalL = 0;
       std::string clusterChannel;
       if (clusterPt) {
@@ -2353,6 +2358,17 @@ int main(int argc, char **argv) {
           // The cluster sector line is SU(4) metadata; --channel controls
           // the spin-local A=5 S/P reference.
         }
+      } else if (fx.particles == 2) {
+        if (sector)
+          throw std::invalid_argument(
+              "deuteron perturbative runs use the channel-resolved A=2 path "
+              "and do not take --sector");
+        if (perturbativeStageB)
+          throw std::invalid_argument(
+              "--iterate-tensor is not supported for A=2 (no L=2 Stage B)");
+        if (opt.responseSvm || !opt.responseCandidatesPath.empty())
+          throw std::invalid_argument(
+              "response SVM is not supported for the A=2 channel path");
       } else {
         if (!sector)
           throw std::invalid_argument(
@@ -2381,10 +2397,27 @@ int main(int argc, char **argv) {
       const OperatorInventory inventory =
           readOperatorInventory(*opt.inventoryPath, invOptions);
       forceSetMode = inventory.forceSet.has_value();
+      if (fx.particles == 2 && !forceSetMode)
+        throw std::invalid_argument(
+            "deuteron perturbative runs require a force_set inventory "
+            "(Set 0/1/2 channel path)");
       if (forceSetMode) {
         forceSetParameterSet = inventory.parameterSet;
         pairH0Record = pairForceRecord(inventory, InventoryPlacement::H0);
         pairW1Record = pairForceRecord(inventory, InventoryPlacement::W1);
+        if (*inventory.forceSet == ForceSetId::Set1) {
+          w1TableSource = std::make_shared<TableW1Source>(
+              tableW1SourceFromInventory(inventory));
+          const bool l0Only =
+              fx.particles == 2 || ((fx.particles == 5 || fx.particles == 6) &&
+                                    clusterChannel.empty() &&
+                                    !(fx.particles == 5 && ptOrbitalL == 1));
+          const TableCoverage cov =
+              l0Only ? tableCoverage(*w1TableSource->table, 1)
+                     : tableCoverage(*w1TableSource->table, 0);
+          tableConsumed = cov.consumedText();
+          tableIgnored = cov.ignoredText();
+        }
       }
       if (perturbativeStageB &&
           (!forceSetMode &&
@@ -2462,24 +2495,12 @@ int main(int argc, char **argv) {
         tableIgnored = joinList(ignored);
       }
       if (inventory.forceSet) {
-        // New force-set inventories are authoritative for the H0 force and
-        // many-body terms. Set 0/1 use the common SU(4) NN strength/range
-        // in the spin-local convention (spinMev = 0); Set 2 uses the
-        // zero-strength basis-scale force with separableH0.
-        Interaction basisForce;
-        if (*inventory.forceSet == ForceSetId::Set2) {
-          basisForce = makeInteraction("spin-local", fx.kernelForce.rangeFm,
-                                       0.0, 0.0, true, true, true);
-        } else {
-          const InventoryTerm *nn = nullptr;
-          for (const InventoryTerm &term : inventory.terms)
-            if (term.kind == InventoryKind::NNCommon && isIterated(term))
-              nn = &term;
-          if (nn == nullptr)
-            throw std::logic_error("force-set inventory has no H0 NNCommon");
-          basisForce = makeInteraction("spin-local", nn->rangeFm, nn->strength,
-                                       0.0, true, true, true);
-        }
+        // New force-set inventories are authoritative for the H0 pair force
+        // and many-body terms (Set 0/1 map NNCommon to the common separable
+        // H0 force, Set 2 supplies the H0 SeparablePair). The fixture
+        // supplies the zero-strength spin-local basis scale.
+        Interaction basisForce = makeInteraction(
+            "spin-local", fx.kernelForce.rangeFm, 0.0, 0.0, true, true, true);
         basisForce.terms.clear();
         for (const InventoryTerm &term : inventory.terms) {
           if (!isIterated(term))
@@ -2507,137 +2528,164 @@ int main(int argc, char **argv) {
                               : "perturbative:" + ordering->prescription;
       const auto ptStart = clock::now();
       const std::string ptSectorText =
-          clusterPt
-              ? (fx.particles == 5 ? (clusterChannel.empty()
-                                          ? (ptOrbitalL == 0 ? "A=5 cluster S"
-                                                             : "A=5 cluster P")
-                                          : "A=5 cluster " + clusterChannel)
-                                   : (clusterChannel.empty()
-                                          ? "A=6 cluster L=0"
-                                          : "A=6 cluster " + clusterChannel))
-              : sectorLabel(*sector);
+          fx.particles == 2
+              ? std::string("A=2 channels")
+              : (clusterPt ? (fx.particles == 5
+                                  ? (clusterChannel.empty()
+                                         ? (ptOrbitalL == 0 ? "A=5 cluster S"
+                                                            : "A=5 cluster P")
+                                         : "A=5 cluster " + clusterChannel)
+                                  : (clusterChannel.empty()
+                                         ? "A=6 cluster L=0"
+                                         : "A=6 cluster " + clusterChannel))
+                           : sectorLabel(*sector));
       for (double trap : traps) {
-        PerturbativeSectorSpec spec;
-        spec.particles = fx.particles;
-        spec.basis0 = fx.basis;
-        spec.basis2 = perturbativeBasis2;
-        spec.force = solveForce;
-        spec.twoS = clusterPt ? 0 : sector->twoS;
-        spec.twoT = clusterPt ? 0 : sector->twoT;
-        spec.orbitalL = clusterPt ? ptOrbitalL : 0;
-        spec.clusterChannel = clusterChannel;
-        spec.clusterComponent = 0;
-        spec.h0Mev = trap;
-        spec.overlapTolerance = cut;
-        spec.physConst = opt.physConst;
-        spec.ptOptions = opt.ptOptions;
-        spec.ptOptions.overlapTolerance = cut;
-        PerturbativeSectorSpec enriched =
-            sectorSpecFromInventory(inventory, spec);
-        enriched.iterateTensor = perturbativeStageB;
-        PerturbativeSystem system = buildPerturbativeSystem(enriched);
-        PerturbativeLevel lv;
-        PerturbativeRow row;
-        if (haveResponseCandidates) {
-          ResponseShapeSvmOptions sopt;
-          const ResponseShapeSvmResult sres =
-              selectResponseShapes(enriched, responseCandidateBasis, sopt);
-          system = sres.system;
-          lv = sres.level;
-          const ResponseSvmResult &sel = sres.ketSelection;
-          if (sel.responseKets == 0 && lv.pt.insufficientBasis)
-            throw std::runtime_error(
-                "response SVM selected no response kets while the source is "
-                "not symmetry zero (h0=" +
-                formatDouble(trap) + ")");
-          row.responseSvm = svmStatusName(sel.status);
-          row.responseSvmKets = sel.responseKets;
-          const std::string tag = formatDouble(trap) + ":";
-          responseSvmStatus.push_back(tag + svmStatusName(sel.status));
-          responseSvmKets.push_back(tag + std::to_string(sel.responseKets));
-          responseSvmCandidates.push_back(tag +
-                                          std::to_string(sel.fullResponseKets));
-          responseShapeStatus.push_back(tag + svmStatusName(sres.status));
-          responseShapeSelected.push_back(tag +
-                                          std::to_string(sres.selected.size()));
-          responseShapeCandidates.push_back(
-              tag + std::to_string(responseCandidateBasis.shapes));
-        } else if (opt.responseSvm) {
-          ResponseSvmOptions ropt;
-          const ResponseSvmResult sel = selectResponseSvm(system, ropt);
-          lv = solvePerturbativeSystemWithResponse(system, sel.response,
-                                                   sel.responseKets);
-          if (sel.responseKets == 0 && lv.pt.insufficientBasis)
-            throw std::runtime_error(
-                "response SVM selected no response kets while the source is "
-                "not symmetry zero (h0=" +
-                formatDouble(trap) + ")");
-          row.responseSvm = svmStatusName(sel.status);
-          row.responseSvmKets = sel.responseKets;
-          const std::string tag = formatDouble(trap) + ":";
-          responseSvmStatus.push_back(tag + svmStatusName(sel.status));
-          responseSvmKets.push_back(tag + std::to_string(sel.responseKets));
-          responseSvmCandidates.push_back(tag +
-                                          std::to_string(sel.fullResponseKets));
+        struct ChannelCase {
+          int twoS;
+          int twoT;
+          std::string label;
+        };
+        std::vector<ChannelCase> cases;
+        if (fx.particles == 2) {
+          cases = {{0, 2, "1S0"}, {2, 0, "3S1"}};
         } else {
-          lv = solvePerturbativeSystem(system);
+          cases = {{clusterPt ? 0 : sector->twoS, clusterPt ? 0 : sector->twoT,
+                    ptSectorText}};
         }
-        row.system = command;
-        row.channel = ptSectorText;
-        row.h0Mev = trap;
-        row.index = 0;
-        row.shapes = fx.basis.shapes;
-        row.referenceRank = system.referenceStates.rank;
-        row.totalRank = system.space.dim;
-        row.responseDimension = lv.responseDimension;
-        row.e0Mev = lv.e0;
-        row.e1Mev = lv.e1;
-        row.e2DirectMev = lv.e2Direct;
-        row.e2IterMev = lv.e2Iter;
-        row.e2Mev = lv.e2;
-        row.cumulativeMev = lv.cumulative;
-        row.matterRadiusFm = lv.matterRadius.r;
-        row.deltaMatterRadiusFm = lv.matterRadius.delta;
-        if (lv.pointProtonRadius) {
-          row.pointProtonRadiusFm = lv.pointProtonRadius->r;
-          row.deltaPointProtonRadiusFm = lv.pointProtonRadius->delta;
+        for (const ChannelCase &cc : cases) {
+          PerturbativeSectorSpec spec;
+          spec.particles = fx.particles;
+          spec.basis0 = fx.basis;
+          spec.basis2 = perturbativeBasis2;
+          spec.force = solveForce;
+          spec.twoS = cc.twoS;
+          spec.twoT = cc.twoT;
+          spec.orbitalL = clusterPt ? ptOrbitalL : 0;
+          spec.clusterChannel = clusterChannel;
+          spec.clusterComponent = 0;
+          spec.h0Mev = trap;
+          spec.overlapTolerance = cut;
+          spec.physConst = opt.physConst;
+          spec.ptOptions = opt.ptOptions;
+          spec.ptOptions.overlapTolerance = cut;
+          PerturbativeSectorSpec enriched =
+              sectorSpecFromInventory(inventory, spec);
+          enriched.iterateTensor = perturbativeStageB;
+          PerturbativeSystem system = buildPerturbativeSystem(enriched);
+          PerturbativeLevel lv;
+          PerturbativeRow row;
+          if (haveResponseCandidates) {
+            ResponseShapeSvmOptions sopt;
+            const ResponseShapeSvmResult sres =
+                selectResponseShapes(enriched, responseCandidateBasis, sopt);
+            system = sres.system;
+            lv = sres.level;
+            const ResponseSvmResult &sel = sres.ketSelection;
+            if (sel.responseKets == 0 && lv.pt.insufficientBasis)
+              throw std::runtime_error(
+                  "response SVM selected no response kets while the source is "
+                  "not symmetry zero (h0=" +
+                  formatDouble(trap) + ")");
+            row.responseSvm = svmStatusName(sel.status);
+            row.responseSvmKets = sel.responseKets;
+            const std::string tag = formatDouble(trap) + ":";
+            responseSvmStatus.push_back(tag + svmStatusName(sel.status));
+            responseSvmKets.push_back(tag + std::to_string(sel.responseKets));
+            responseSvmCandidates.push_back(
+                tag + std::to_string(sel.fullResponseKets));
+            responseShapeStatus.push_back(tag + svmStatusName(sres.status));
+            responseShapeSelected.push_back(
+                tag + std::to_string(sres.selected.size()));
+            responseShapeCandidates.push_back(
+                tag + std::to_string(responseCandidateBasis.shapes));
+          } else if (opt.responseSvm) {
+            ResponseSvmOptions ropt;
+            const ResponseSvmResult sel = selectResponseSvm(system, ropt);
+            lv = solvePerturbativeSystemWithResponse(system, sel.response,
+                                                     sel.responseKets);
+            if (sel.responseKets == 0 && lv.pt.insufficientBasis)
+              throw std::runtime_error(
+                  "response SVM selected no response kets while the source is "
+                  "not symmetry zero (h0=" +
+                  formatDouble(trap) + ")");
+            row.responseSvm = svmStatusName(sel.status);
+            row.responseSvmKets = sel.responseKets;
+            const std::string tag = formatDouble(trap) + ":";
+            responseSvmStatus.push_back(tag + svmStatusName(sel.status));
+            responseSvmKets.push_back(tag + std::to_string(sel.responseKets));
+            responseSvmCandidates.push_back(
+                tag + std::to_string(sel.fullResponseKets));
+          } else {
+            lv = solvePerturbativeSystem(system);
+          }
+          row.system = command;
+          row.channel = cc.label;
+          row.h0Mev = trap;
+          row.index = 0;
+          row.shapes = fx.basis.shapes;
+          row.referenceRank = system.referenceStates.rank;
+          row.totalRank = system.space.dim;
+          row.responseDimension = lv.responseDimension;
+          row.e0Mev = lv.e0;
+          row.e1Mev = lv.e1;
+          row.e2DirectMev = lv.e2Direct;
+          row.e2IterMev = lv.e2Iter;
+          row.e2Mev = lv.e2;
+          row.cumulativeMev = lv.cumulative;
+          row.matterRadiusFm = lv.matterRadius.r;
+          row.deltaMatterRadiusFm = lv.matterRadius.delta;
+          if (lv.pointProtonRadius) {
+            row.pointProtonRadiusFm = lv.pointProtonRadius->r;
+            row.deltaPointProtonRadiusFm = lv.pointProtonRadius->delta;
+          }
+          if (lv.chargeRadius) {
+            row.chargeRadiusFm = lv.chargeRadius->r;
+            row.deltaChargeRadiusFm = lv.chargeRadius->delta;
+          }
+          row.hasW2 = lv.hasW2;
+          row.w2DeferredTerms = lv.w2DeferredTerms;
+          row.prescription = ordering->prescription;
+          row.fourNf = ordering->fourNf;
+          row.iteration = ordering->iteration;
+          if (forceSetMode) {
+            row.forceSet = ordering->forceSet;
+            row.h0Model = ordering->h0Model;
+            row.parameterSet = inventory.parameterSet;
+            row.threeNf = ordering->threeNf;
+            row.pairH0 = pairForceRecord(inventory, InventoryPlacement::H0);
+            row.pairW1 = pairForceRecord(inventory, InventoryPlacement::W1);
+          }
+          row.eH0Mev = lv.e0;
+          row.eW1Mev = lv.e0 + lv.e1;
+          row.eW2Mev = lv.cumulative;
+          row.deltaW1Mev = lv.e1;
+          row.deltaW2Mev = lv.e2;
+          row.dWaveProbability = lv.dWaveProbability;
+          row.tensorMode = system.tensorMode;
+          row.pieces =
+              tableSet ? tablePiecesName(tableSet->pieces)
+                       : (w1TableSource ? tablePiecesName(w1TableSource->pieces)
+                                        : "");
+          row.h0TableSha256 =
+              tableSet && tableSet->table[0] ? tableSet->table[0]->sha256 : "";
+          if (tableSet) {
+            row.w1TableSha256 =
+                tableSet->table[1] ? tableSet->table[1]->sha256 : "";
+            row.w2TableSha256 =
+                tableSet->table[2] ? tableSet->table[2]->sha256 : "";
+          } else if (w1TableSource && w1TableSource->table) {
+            row.w1TableSha256 = w1TableSource->table->sha256.empty()
+                                    ? tableContentDigest(*w1TableSource->table)
+                                    : w1TableSource->table->sha256;
+          }
+          row.consumedBlocks =
+              (tableSet || w1TableSource) ? tableConsumed : "none";
+          row.ignoredBlocks =
+              (tableSet || w1TableSource) ? tableIgnored : "none";
+          row.referenceBlocks = lv.referenceBlocks;
+          ptRows.push_back(std::move(row));
+          ptLevels.push_back(lv);
         }
-        if (lv.chargeRadius) {
-          row.chargeRadiusFm = lv.chargeRadius->r;
-          row.deltaChargeRadiusFm = lv.chargeRadius->delta;
-        }
-        row.hasW2 = lv.hasW2;
-        row.w2DeferredTerms = lv.w2DeferredTerms;
-        row.prescription = ordering->prescription;
-        row.fourNf = ordering->fourNf;
-        row.iteration = ordering->iteration;
-        if (forceSetMode) {
-          row.forceSet = ordering->forceSet;
-          row.h0Model = ordering->h0Model;
-          row.parameterSet = inventory.parameterSet;
-          row.threeNf = ordering->threeNf;
-          row.pairH0 = pairForceRecord(inventory, InventoryPlacement::H0);
-          row.pairW1 = pairForceRecord(inventory, InventoryPlacement::W1);
-        }
-        row.eH0Mev = lv.e0;
-        row.eW1Mev = lv.e0 + lv.e1;
-        row.eW2Mev = lv.cumulative;
-        row.deltaW1Mev = lv.e1;
-        row.deltaW2Mev = lv.e2;
-        row.dWaveProbability = lv.dWaveProbability;
-        row.tensorMode = system.tensorMode;
-        row.pieces = tableSet ? tablePiecesName(tableSet->pieces) : "";
-        row.h0TableSha256 =
-            tableSet && tableSet->table[0] ? tableSet->table[0]->sha256 : "";
-        row.w1TableSha256 =
-            tableSet && tableSet->table[1] ? tableSet->table[1]->sha256 : "";
-        row.w2TableSha256 =
-            tableSet && tableSet->table[2] ? tableSet->table[2]->sha256 : "";
-        row.consumedBlocks = tableSet ? tableConsumed : "none";
-        row.ignoredBlocks = tableSet ? tableIgnored : "none";
-        row.referenceBlocks = lv.referenceBlocks;
-        ptRows.push_back(std::move(row));
-        ptLevels.push_back(lv);
       }
       if (opt.ptReportPath) {
         std::ofstream rep(*opt.ptReportPath);
@@ -2826,6 +2874,30 @@ int main(int argc, char **argv) {
                << " nn_parameters=h0:" << paramOrDash(tableSet->table[0])
                << ",w1:" << paramOrDash(tableSet->table[1])
                << ",w2:" << paramOrDash(tableSet->table[2])
+               << " consumed_blocks=" << tableConsumed
+               << " ignored_blocks=" << tableIgnored << " reference_blocks="
+               << (ptRows.empty() ? 1 : ptRows.front().referenceBlocks);
+        if (perturbativeStageB || fx.hasL2Basis)
+          record << " l2_shapes=" << perturbativeBasis2.shapes
+                 << " l2_reference_blocks="
+                 << (ptRows.empty() ? 0 : ptRows.front().referenceBlocks - 1);
+        if (fx.hasL1Basis)
+          record << " l1_shapes=" << fx.l1Basis.shapes;
+      } else if (w1TableSource) {
+        auto tableSha = [](const std::shared_ptr<const NNTable> &t) {
+          if (!t)
+            return std::string("-");
+          return t->sha256.empty() ? tableContentDigest(*t) : t->sha256;
+        };
+        record << " pieces=" << tablePiecesName(w1TableSource->pieces)
+               << " tensor_mode="
+               << (ptRows.empty() ? "none" : ptRows.front().tensorMode)
+               << " d_wave_probability="
+               << formatDouble(ptRows.empty() ? 0.0
+                                              : ptRows.front().dWaveProbability)
+               << " nn_tables=w1:" << tableSha(w1TableSource->table)
+               << " w1_table_sha256=" << tableSha(w1TableSource->table)
+               << " h0_table_sha256="
                << " consumed_blocks=" << tableConsumed
                << " ignored_blocks=" << tableIgnored << " reference_blocks="
                << (ptRows.empty() ? 1 : ptRows.front().referenceBlocks);

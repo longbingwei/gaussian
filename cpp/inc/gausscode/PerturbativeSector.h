@@ -77,6 +77,9 @@ struct PerturbativeSectorSpec {
   // P6d-3 (R61b): iterateTensor selects Stage B, which requires tables and
   // iterates the H0 tensor in the coupled L=0/L=2 reference group.
   std::shared_ptr<const TablePotentialSet> tables;
+  // O44 Set-1 standalone incremental W1 table source (no H0 table). The
+  // table blocks are appended to W1 in buildPerturbativeSystem.
+  std::shared_ptr<const TableW1Source> tableW1;
   bool iterateTensor{false};
   double h0Mev{0.0}; // trap hbar omega0 in MeV (0 = free)
   int twoS{1};       // reference (S,T) sector, doubled

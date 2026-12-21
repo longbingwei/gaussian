@@ -465,8 +465,11 @@ struct SeparableSetup {
 
 SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
                                      int twoS, int twoT, int orbitalL) {
-  if (particles != 3 && particles != 4)
-    throw std::invalid_argument("explicit sector matrices support A=3,4");
+  if (particles < 2 || particles > 4)
+    throw std::invalid_argument("explicit sector matrices support A=2..4");
+  if (particles == 2 && orbitalL != 0)
+    throw std::invalid_argument(
+        "A=2 explicit channel path supports L=0 only in the first cut");
   if (orbitalL != 0 && orbitalL != 1 && orbitalL != 2)
     throw std::invalid_argument(
         "explicit sector matrices support L=0, L=1 and L=2");
@@ -594,7 +597,7 @@ std::vector<double> explicitSeparablePairPotential(
   double w2 = 0.0;
   for (int z = 0; z < 9; ++z)
     w2 += w20[(size_t)z] * w20[(size_t)z];
-  const double factorial = A == 3 ? 6.0 : 24.0;
+  const double factorial = A == 2 ? 2.0 : (A == 3 ? 6.0 : 24.0);
   const Geometry geo(A);
   const auto &frames = geo.frames();
   std::vector<double> zero5(5, 0.0);
@@ -679,7 +682,7 @@ std::vector<double> explicitSectorManyBodyMatrix(
   double w2 = 0.0;
   for (int z = 0; z < 9; ++z)
     w2 += w20[(size_t)z] * w20[(size_t)z];
-  const double factorial = A == 3 ? 6.0 : 24.0;
+  const double factorial = A == 2 ? 2.0 : (A == 3 ? 6.0 : 24.0);
   std::vector<double> zero5(5, 0.0);
   std::vector<double> out((size_t)st.N * st.N, 0.0);
   for (int i = 0; i < n; ++i) {
@@ -821,8 +824,11 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
                                                    int twoT, int orbitalL,
                                                    int twoMS, int twoMT) {
   const int A = particles, d = A - 1, n = basis.shapes;
-  if (A != 3 && A != 4)
-    throw std::invalid_argument("explicit sector matrices support A=3,4");
+  if (A < 2 || A > 4)
+    throw std::invalid_argument("explicit sector matrices support A=2..4");
+  if (A == 2 && orbitalL != 0)
+    throw std::invalid_argument(
+        "A=2 explicit channel path supports L=0 only in the first cut");
   if (orbitalL != 0 && orbitalL != 1 && orbitalL != 2)
     throw std::invalid_argument(
         "explicit sector matrices support L=0, L=1 and L=2");
@@ -872,7 +878,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
         squares[(size_t)i * d * d + a * d + b] = s;
       }
   }
-  const double factorial = A == 3 ? 6.0 : 24.0;
+  const double factorial = A == 2 ? 2.0 : (A == 3 ? 6.0 : 24.0);
   const std::vector<double> shapeScale =
       quadratic ? l2ShapeNormalization(basis, d, n)
                 : (linear ? l1ShapeNormalization(basis, d, n)
@@ -1472,7 +1478,7 @@ std::vector<double> explicitOrbitalTransition(
   const auto &jac = geo.jacobiT();
   const InternalAlgebra alg = internalAlgebra(A);
   const int nperm = (int)alg.labels.size();
-  const double factorial = A == 3 ? 6.0 : 24.0;
+  const double factorial = A == 2 ? 2.0 : (A == 3 ? 6.0 : 24.0);
   const CartesianWeight wket = insertion.weight;
   const std::vector<double> shapeScaleK = l2ShapeNormalization(ketBasis, d, nK);
   std::vector<double> detsB(nB), detsK(nK);

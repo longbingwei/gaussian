@@ -95,9 +95,18 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
   MemoryEstimate e;
   const std::size_t n = static_cast<std::size_t>(basis.shapes);
   if (force.kind == "spin-local") {
-    if (particles != 3 && particles != 4 && particles != 5 && particles != 6)
+    if (particles != 2 && particles != 3 && particles != 4 && particles != 5 &&
+        particles != 6)
       throw std::invalid_argument(
-          "The spin-local memory estimate supports A=3..6");
+          "The spin-local memory estimate supports A=2..6");
+    if (particles == 2) {
+      const std::size_t N = n;
+      const std::size_t sq =
+          checkedProduct3(N, N, 8, "spin-local A=2 matrices");
+      e.operatorBytes = (5 + 3 + 3 + 4 + 2) * sq;
+      e.workspaceBytes = symEigenWorkspaceBytes((int)N);
+      return e;
+    }
     const std::size_t components =
         particles == 3 || particles == 4 ? 4 : (particles == 5 ? 4 : 6);
     const std::size_t N = components * n;
@@ -172,9 +181,12 @@ MemoryEstimate estimatePerturbativeMemory(int particles, const Basis &basis0,
                                           const Basis &basis2,
                                           const Interaction &force, int twoS,
                                           int twoT, bool iterateTensor) {
-  if (particles != 3 && particles != 4)
+  if (particles < 2 || particles > 4)
     throw std::invalid_argument(
-        "estimatePerturbativeMemory supports A=3,4 explicit sectors");
+        "estimatePerturbativeMemory supports A=2..4 explicit sectors");
+  if (particles == 2 && iterateTensor)
+    throw std::invalid_argument(
+        "estimatePerturbativeMemory: A=2 has no Stage B coupled reference");
   if (force.kind != "spin-local")
     throw std::invalid_argument(
         "estimatePerturbativeMemory requires the spin-local basis force");
@@ -201,8 +213,14 @@ MemoryEstimate estimatePerturbativeMemory(int particles, const Basis &basis0,
       12 * squareBytes(N0, "perturbative reference matrices") +
       2 * force.terms.size() *
           squareBytes(N0, "perturbative reference many-body blocks");
-  const int parity = particles % 2;
   std::size_t maxN = N0;
+  if (particles == 2) {
+    if (maxN <= static_cast<std::size_t>(std::numeric_limits<int>::max()))
+      e.workspaceBytes = std::max(
+          e.workspaceBytes, symEigenWorkspaceBytes(static_cast<int>(maxN)));
+    return e;
+  }
+  const int parity = particles % 2;
   std::size_t maxN2 = 0;
   for (int twoSp = parity; twoSp <= particles; twoSp += 2) {
     if (std::abs(twoS - 4) > twoSp || twoSp > twoS + 4)
