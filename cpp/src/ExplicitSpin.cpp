@@ -764,6 +764,10 @@ ExplicitSpinPrimitive buildExplicitSpinPrimitive(
   if (!std::isfinite(force.rangeFm) || !(force.rangeFm > 0.0) ||
       !std::isfinite(force.strengthMev) || !std::isfinite(force.spinMev))
     throw std::invalid_argument("explicit sector: invalid force");
+  if (separable == nullptr && force.separablePair)
+    separable = &*force.separablePair;
+  if (separable != nullptr)
+    validateSeparablePairForce(*separable);
   ExplicitSpinPrimitive out;
   out.m = buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL);
   const ExplicitSectorMatrices &m = out.m;
@@ -1134,9 +1138,10 @@ ExplicitSectorStates explicitSectorStatesImpl(
     const PhysConst &pc, int orbitalL) {
   if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
     throw std::invalid_argument("explicitSectorStates: invalid tolerance");
-  if (separable != nullptr && tables != nullptr)
-    throw std::invalid_argument(
-        "explicitSectorStates: separableH0 and table H0 are exclusive");
+  if (separable == nullptr && force.separablePair)
+    separable = &*force.separablePair;
+  if (separable != nullptr)
+    validateSeparablePairForce(*separable);
   ExplicitSpinPrimitive prim = buildExplicitSpinPrimitive(
       particles, basis, force, separable, twoS, twoT, h0Mev, pc, orbitalL);
   if (tables != nullptr) {

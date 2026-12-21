@@ -54,7 +54,7 @@ index.
 | SU(4) scalar 3NF | Gaussian separable projector summed over 3-subsets | `ForceTerm` b=3; `Scalar3NF` | 3-6 |
 | SU(4) scalar 4NF | Gaussian separable projector summed over 4-subsets | `ForceTerm` b=4; `Model4NF` | 4-6 |
 | spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)` | `Interaction` kind `spin-local` | 3-6 (A=5 S, A=6 L=0) |
-| separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `NNSinglet`, `NNTriplet` | 3–6 (A=5,6 PPI perturbative) |
+| separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors | `SeparablePairForce`; `Interaction::separablePair`; `NNSinglet`, `NNTriplet` | 3–6 (A=3,4 explicit; A=5,6 direct dense/SVM S/P/D/SD; PPI perturbative) |
 | nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential` | 2–6 (SU(4) path 3S1 S only at A=5,6; spin-local dense/PT generic blocks) |
 | derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 3–6 (A=5,6 perturbative P/suitable cluster channels) |
 | static OPE | central and tensor, Gaussian leg regulator | `OPE` | 3–6 (A=5,6 table blocks/PPI) |
@@ -86,7 +86,7 @@ only; `no` = rejected. The last column links to the CLI manual.
 | SU(4) separable/local Gaussian 2NF | yes | yes | yes | yes | [link](manual.md#su4-pair-forces) |
 | SU(4) scalar separable 3NF in H0 | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | SU(4) scalar separable 4NF in H0 | n/a | yes | yes | yes | [link](manual.md#many-body-projectors) |
-| separable singlet + triplet S-wave 2NF | yes | yes | yes (PPI perturbative S/P/SD) | yes (PPI perturbative S/P/SD) | [link](manual.md#spin-local-force-and-explicit-sectors) |
+| separable singlet + triplet S-wave 2NF | yes | yes | yes (direct dense/SVM S/P/D/SD; PPI perturbative S/P/SD) | yes (direct dense/SVM L=0/D/SD; PPI perturbative S/P/SD) | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | local spin-local `V_c + V_sigma sigma.sigma` | yes (dense) | yes (dense) | yes (S/P/D/SD, dense) | yes (L=0/D/SD, dense) | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | NLO shift of singlet/triplet strength | yes | yes | yes (PPI perturbative) | yes (PPI perturbative) | [link](manual.md#inventory-term-kinds) |
 | two-derivative contacts 1S0/3S1/SD | yes | yes | table blocks (S/P/D/SD) | table blocks (L=0/D/SD) | [link](manual.md#derivative-contacts-and-ope) |
@@ -175,6 +175,16 @@ only; `no` = rejected. The last column links to the CLI manual.
   and supports scalar terms and L=0 1S0/3S1 tables (R86); R94 adds the
   dense quadratic `D` and coupled `SD` cluster reference SVM
   (`--channel D|SD`, v5 `l2Basis` or primary nonzero directions).
+  R99 adds the direct separable singlet/triplet pair H0
+  (`force.separablePair` / fixture `separable_pair` /
+  `--separable-pair`) to the dense S/P/D/SD solves and the S/P/D/SD
+  reference SVM, independently of scalar 3NF/4NF `--term` projectors and
+  the spin-local central/spin parameters; combined independent
+  singlet/triplet strengths represent direct NLO shifts, and the
+  perturbative driver consumes `force.separablePair` when
+  `separableH0` is unset (PPI inventory remains exclusive with table H0).
+  The A=4 alpha reference uses the same explicit spin-local separable
+  path, including scalar terms and trap-matched widths at A=6.
   The spin-local perturbative driver (`--inventory`, R87/R88) works in
   one selected internal cluster component channel (default component 0):
   S/P orbital channels, scalar many-body and L=0 1S0/3S1 W1/W2 sources,
@@ -224,7 +234,10 @@ only; `no` = rejected. The last column links to the CLI manual.
   solves (R92) use the same `solveClusterOrbital`/CLI `--channel D|SD`
   path as A=5, with the A=6 primitive scale F and diagonal floor; scalar
   many-body terms enter the SD L=0 block and generic table blocks enter
-  through the L=2 quadratic kernels.
+  through the L=2 quadratic kernels. R99 adds the direct separable
+  singlet/triplet pair H0 (`force.separablePair` / `--separable-pair`) to
+  the dense L=0/D/SD solves and reference SVM, including scalar 3NF/4NF
+  H0 terms and the trap-matched alpha reference.
 - Coupled `SD` cluster perturbative response (R93) uses the same
   `clusterChannel="SD"` path at A=6: L=0 reference plus L=2 response
   block, generic table/tensor W1 cross sources, deferred W2 cross terms;
@@ -254,9 +267,11 @@ tables.
 
 At A=5,6 the NLO entries are direct dense-H0 terms (not a W1/W2
 perturbative driver): the spin-local `V_c+V_sigma sigma.sigma` force,
-scalar 3NF/4NF `--term` projectors, and NN-table blocks (including
-derivative contacts) in the S/P channels and the dense D/SD orbital
-channels (R92); A=5 P-channel 3P0/L>0 table blocks use the linear
+the independent separable singlet/triplet pair force
+(`Interaction::separablePair`, fixture `separable_pair`, CLI
+`--separable-pair`, R99), scalar 3NF/4NF `--term` projectors, and
+NN-table blocks (including derivative contacts) in the S/P channels and
+the dense D/SD orbital channels (R92); A=5 P-channel 3P0/L>0 table blocks use the linear
 cluster kernel (R88), and the D/SD channels consume all named/pw/scalar
 table blocks through the scalar-quadratic and quadratic-quadratic
 cluster kernels. The optional `SD` perturbative response adds an L=2
@@ -285,11 +300,17 @@ NLO from nn2b tables.
 | NLO from nn2b tables | yes | yes | yes (S/P/D/SD dense) | yes (L=0/D/SD dense) |
 
 At A=5,6 the Set 2 entries follow the same direct dense-H0 semantics as
-Set 1 (spin-local S/P/D/SD channels, table/contact blocks through the
-linear and quadratic cluster kernels; R88/R92) with optional SD
-perturbative L=2 response (R93) and cluster L=2/SD reference SVM
-(R94), PPI-inspired cluster perturbation (R95) and cluster Stage B
-coupled reference (R96). At A=3,4 this is the
+Set 1: the spin-local `V_c+V_sigma sigma.sigma` force and the independent
+separable singlet/triplet H0 (`SeparablePairForce` in
+`Interaction::separablePair`, fixture `separable_pair`, CLI
+`--separable-pair`) both enter the dense S/P/D/SD channels and reference
+SVM (R99), with scalar 3NF/4NF `--term` projectors and table/contact
+blocks through the linear and quadratic cluster kernels (R88/R92). NLO
+singlet/triplet strength shifts are the combined separable strengths
+(and match the PPI `FittedShift` W1 expectation in R99). Optional SD
+perturbative L=2 response (R93), cluster L=2/SD reference SVM (R94),
+PPI-inspired cluster perturbation (R95) and cluster Stage B coupled
+reference (R96) remain available. At A=3,4 this is the
 `ppi-inspired` prescription as it stands: LO is `NNSinglet` +
 `NNTriplet` + `Scalar3NF` in H0; W1 takes `DerivativeContact` (1S0, 3S1,
 SD), `OPE` and `FittedShift` terms.

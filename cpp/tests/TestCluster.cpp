@@ -9,7 +9,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <numeric>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -166,6 +168,11 @@ void writeFixtureV4(const fs::path &path, const std::string &system, int A,
   for (const char *key : {"force", "kernel_force"})
     out << key << " " << force.kind << " " << force.rangeFm << " "
         << force.strengthMev << " " << force.spinMev << "\n";
+  if (force.separablePair)
+    out << "separable_pair " << force.separablePair->singletMev << " "
+        << force.separablePair->singletRangeFm << " "
+        << force.separablePair->tripletMev << " "
+        << force.separablePair->tripletRangeFm << "\n";
   out << "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
          "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
          "r2_neutron=-0.1155\n";
@@ -2415,6 +2422,575 @@ int main() {
     }
     fs::remove_all(tmp);
     std::printf("  A=5 cluster Stage B CLI OK\n");
+  }
+
+  // R99: direct dense / SVM / CLI separable singlet/triplet H0 at A=5,6
+  // (Set 2 direct target path): analytic SeparablePairForce in
+  // force.separablePair with scalar 3NF/4NF H0 terms, S/P/D/SD channels,
+  // NLO combined-strength/shift parity, SU(4) alpha-reference limit,
+  // fixture round-trip and CLI/job plumbing.
+  {
+    const PhysConst pc;
+    auto anis = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 2;
+      const int d = b.dim;
+      b.widths.assign((size_t)2 * d * d, 0.0);
+      b.directions.assign((size_t)2 * d, 0.0);
+      for (int s = 0; s < 2; ++s) {
+        double *B = &b.widths[(size_t)s * d * d];
+        for (int a = 0; a < d; ++a)
+          for (int c = 0; c < d; ++c)
+            B[a * d + c] = (a == c) ? (1.0 + 0.13 * a + 0.07 * s)
+                                    : 0.015 * (a + c + 1) +
+                                          0.004 * (s + 1) * (a + 1) * (c + 1);
+        for (int a = 0; a < d; ++a)
+          b.directions[(size_t)s * d + a] = 0.11 * (a + 1) * (s + 1);
+      }
+      return b;
+    };
+    const SeparablePairForce sep{-17.0, 1.8, -9.0, 1.25};
+    const std::vector<ForceTerm> h0terms = {{3, 2.0, -5.0, 1},
+                                            {4, 0.3, -1.0, 1}};
+    // Validation and separable additivity of independent singlet/triplet
+    // strengths/ranges.
+    {
+      auto expectBad = [](const SeparablePairForce &bad) {
+        bool threw = false;
+        try {
+          validateSeparablePairForce(bad);
+        } catch (const std::invalid_argument &) {
+          threw = true;
+        }
+        return threw;
+      };
+      CHECK(expectBad(SeparablePairForce{1.0, 0.0, 0.0, 0.0}));
+      CHECK(expectBad(SeparablePairForce{0.0, 0.0, 1.0, -1.0}));
+      CHECK(expectBad(SeparablePairForce{
+          std::numeric_limits<double>::infinity(), 1.0, 0.0, 0.0}));
+      validateSeparablePairForce(SeparablePairForce{0.0, 0.0, 0.0, 0.0});
+      const Basis b5 = truncateBasis(anis(5), 1);
+      const Basis b6 = truncateBasis(anis(6), 1);
+      for (int A : {5, 6}) {
+        const Basis &b = A == 5 ? b5 : b6;
+        for (int ell : {0, 1}) {
+          if (ell == 1 && A != 5)
+            continue;
+          const auto both = buildClusterSeparablePairPotential(A, b, sep, ell);
+          const auto onlyS = buildClusterSeparablePairPotential(
+              A, b, SeparablePairForce{-17.0, 1.8, 0.0, 0.0}, ell);
+          const auto onlyT = buildClusterSeparablePairPotential(
+              A, b, SeparablePairForce{0.0, 0.0, -9.0, 1.25}, ell);
+          double diff = 0.0, scale = 0.0;
+          for (size_t z = 0; z < both.size(); ++z) {
+            diff = std::max(diff, std::fabs(both[z] - onlyS[z] - onlyT[z]));
+            scale = std::max(scale, std::fabs(both[z]));
+          }
+          CHECK(scale > 1e-8);
+          CHECK(diff < 1e-12 * std::max(1.0, scale));
+        }
+      }
+    }
+    for (int A : {5, 6}) {
+      const Basis b = truncateBasis(anis(A), 1);
+      const Basis a4 = smallBasis(4, 2);
+      Interaction fz =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      fz.separablePair = sep;
+      fz.terms = h0terms;
+      const double floor = A == 6 ? 1e-8 : 0.0;
+      // Primitive H0 parity for L=0 (A=5,6) and L=1 (A=5).
+      for (int ell : {0, 1}) {
+        if (ell == 1 && A != 5)
+          continue;
+        const ExplicitSectorStates st =
+            clusterSpinReferenceStates(A, b, fz, ell, 20.0, 1e-8, floor, pc);
+        const ClusterSpinMatrices m =
+            buildClusterSpinMatrices(A, b, 2.0, pc, ell);
+        const int n = b.shapes, nint = m.components;
+        const int N = nint * n;
+        std::vector<double> hPrim((size_t)N * N, 0.0);
+        const double cTrap = 20.0 * 20.0 / (2.0 * pc.K());
+        const std::vector<double> mb =
+            buildClusterManyBodyPotential(A, b, fz, ell);
+        const std::vector<double> sp2 =
+            buildClusterSeparablePairPotential(A, b, sep, ell);
+        for (size_t z = 0; z < hPrim.size(); ++z)
+          hPrim[z] = m.kinetic[z] + cTrap * m.rho[z] + mb[z] + sp2[z];
+        std::vector<double> scale;
+        if (A == 6) {
+          scale.resize((size_t)N);
+          for (int a = 0; a < nint; ++a)
+            for (int j = 0; j < n; ++j)
+              scale[(size_t)a * n + j] = primitiveNormalization(
+                  &b.widths[(size_t)j * b.dim * b.dim], b.dim);
+        }
+        const CanonicalResult can = canonicalize(
+            m.overlap, {hPrim}, 1e-8, floor, A == 6 ? &scale : nullptr);
+        const RetainedEigenSystem eig =
+            retainedEigenSystem(can.operators[0], can.map.rank);
+        CHECK_CLOSE(st.values[0], eig.values[0],
+                    1e-8 * std::max(1.0, std::fabs(eig.values[0])));
+        // Both the separable pair and the many-body terms are active.
+        Interaction fNoSep = fz;
+        fNoSep.separablePair.reset();
+        CHECK(
+            clusterSpinReferenceStates(A, b, fNoSep, ell, 20.0, 1e-8, floor, pc)
+                .values[0] > st.values[0] + 1e-8);
+        Interaction fNoTerm = fz;
+        fNoTerm.terms.clear();
+        CHECK(clusterSpinReferenceStates(A, b, fNoTerm, ell, 20.0, 1e-8, floor,
+                                         pc)
+                  .values[0] > st.values[0] + 1e-8);
+        if (ell == 0)
+          std::printf("  A=%d direct separable L0 parity E0 %.6f\n", A,
+                      st.values[0]);
+      }
+      // L=2 (D) and coupled L=0/L=2 (SD) direct dense paths.
+      const ExplicitSectorStates sdD =
+          clusterOrbitalReferenceStates(A, b, b, fz, false, 20.0, 1e-8, pc);
+      const ExplicitSectorStates sd =
+          clusterOrbitalReferenceStates(A, b, b, fz, true, 20.0, 1e-8, pc);
+      Interaction fNoSep = fz;
+      fNoSep.separablePair.reset();
+      const ExplicitSectorStates sd0 =
+          clusterOrbitalReferenceStates(A, b, b, fNoSep, false, 20.0, 1e-8, pc);
+      CHECK(sdD.rank >= 1 && sd.rank >= 1 && std::isfinite(sdD.values[0]) &&
+            std::isfinite(sd.values[0]));
+      CHECK(sdD.values[0] < sd0.values[0] - 1e-8);
+      const SolveResult rD =
+          solveClusterOrbital(A, {20.0}, fz, b, b, a4, 1, 1e-8, "D");
+      const SolveResult rSD =
+          solveClusterOrbital(A, {20.0}, fz, b, b, a4, 1, 1e-8, "SD");
+      CHECK(rD.levels.size() == 1 && rSD.levels.size() == 1);
+      CHECK(std::isfinite(rD.levels[0].energyMev) &&
+            std::isfinite(rSD.levels[0].energyMev));
+      CHECK_CLOSE(rD.levels[0].energyMev, sdD.values[0],
+                  1e-8 * std::max(1.0, std::fabs(sdD.values[0])));
+      CHECK_CLOSE(rSD.levels[0].energyMev, sd.values[0],
+                  1e-8 * std::max(1.0, std::fabs(sd.values[0])));
+      const SolveResult rS = A == 5
+                                 ? solveNalpha({20.0}, fz, b, a4, 1, 1e-8, "S")
+                                 : solveA6({20.0}, fz, b, a4, 1, 1e-8);
+      CHECK(rS.levels.size() == 1 && rS.levels[0].relativeEnergyMev);
+      if (A == 5) {
+        const SolveResult rP = solveNalpha({20.0}, fz, b, a4, 1, 1e-8, "P");
+        CHECK(rP.levels.size() == 1 && rP.levels[0].relativeEnergyMev &&
+              std::isfinite(*rP.levels[0].relativeEnergyMev));
+      }
+      std::printf("  A=%d direct separable D/SD: %.6f / %.6f (rel %.6f SD "
+                  "%.6f)\n",
+                  A, rD.levels[0].energyMev, rSD.levels[0].energyMev,
+                  *rS.levels[0].relativeEnergyMev, sd.values[0]);
+
+      // NLO singlet/triplet strength shifts in direct H0: finite-difference
+      // derivative matches the primitive expectation, and the PPI W1
+      // FittedShift pair source matches the same direct separable operator
+      // in the selected cluster component.
+      const double delta = 1e-4;
+      const ExplicitSectorStates st0 =
+          clusterSpinReferenceStates(A, b, fz, 0, 20.0, 1e-8, floor, pc);
+      const int Nfull = st0.map.inputShapes;
+      const int rank = st0.rank;
+      std::vector<double> cFull((size_t)Nfull, 0.0);
+      for (int a = 0; a < Nfull; ++a)
+        for (int k = 0; k < rank; ++k)
+          cFull[(size_t)a] +=
+              st0.map.C[(size_t)a * rank + k] * st0.vectors[0][(size_t)k];
+      for (int ch = 0; ch < 2; ++ch) {
+        SeparablePairForce shift{};
+        Interaction fp = fz, fm = fz;
+        if (ch == 0) {
+          shift = SeparablePairForce{delta, 1.8, 0.0, 0.0};
+          fp.separablePair->singletMev += delta;
+          fm.separablePair->singletMev -= delta;
+        } else {
+          shift = SeparablePairForce{0.0, 0.0, delta, 1.25};
+          fp.separablePair->tripletMev += delta;
+          fm.separablePair->tripletMev -= delta;
+        }
+        const double ep =
+            clusterSpinReferenceStates(A, b, fp, 0, 20.0, 1e-8, floor, pc)
+                .values[0];
+        const double em =
+            clusterSpinReferenceStates(A, b, fm, 0, 20.0, 1e-8, floor, pc)
+                .values[0];
+        const double fdDeriv = (ep - em) / (2.0 * delta);
+        const std::vector<double> vShift =
+            buildClusterSeparablePairPotential(A, b, shift, 0);
+        double expect = 0.0;
+        for (int a = 0; a < Nfull; ++a)
+          for (int c = 0; c < Nfull; ++c)
+            expect += cFull[(size_t)a] * vShift[(size_t)a * Nfull + c] *
+                      cFull[(size_t)c];
+        CHECK_CLOSE(fdDeriv * delta, expect,
+                    1e-4 * std::max(1.0, std::fabs(expect)));
+      }
+      {
+        const RadialGrid grid = glTailGrid(32, 16, 8.0);
+        const NNTable us = separableTable(grid, 1.0, 1.8);
+        const NNTable ut = separableTable(grid, 1.0, 1.25);
+        PerturbativeSectorSpec ps;
+        ps.particles = A;
+        ps.basis0 = b;
+        ps.basis2 = b;
+        ps.force =
+            makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+        ps.force.terms = h0terms;
+        ps.h0Mev = 20.0;
+        ps.overlapTolerance = 1e-8;
+        ps.physConst = pc;
+        ps.clusterComponent = 0;
+        ps.separableH0 = sep;
+        SectorOperatorGroup gs;
+        gs.name = "shift-singlet";
+        gs.operatorId = "test|shift-singlet";
+        gs.pairTerms = {{&us.s1s0, 0, 0, 1, delta, &us}};
+        SectorOperatorGroup gt;
+        gt.name = "shift-triplet";
+        gt.operatorId = "test|shift-triplet";
+        gt.pairTerms = {{&ut.s3s1, 0, 1, 0, delta, &ut}};
+        ps.w1 = {gs, gt};
+        const PerturbativeSystem sys = buildPerturbativeSystem(ps);
+        const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+        const int n = b.shapes;
+        const int nint = A == 5 ? 4 : 6;
+        auto sliceComp = [&](const std::vector<double> &full) {
+          std::vector<double> out((size_t)n * n, 0.0);
+          for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j)
+              out[(size_t)i * n + j] =
+                  full[(size_t)(0 * n + i) * (nint * n) + (size_t)(0 * n + j)];
+          return out;
+        };
+        const SeparablePairForce shiftSum{delta, 1.8, delta, 1.25};
+        const std::vector<double> vPpi =
+            sliceComp(buildClusterSeparablePairPotential(A, b, shiftSum, 0));
+        const int r = sys.referenceStates.rank;
+        const int N = sys.referenceStates.map.inputShapes;
+        std::vector<double> c((size_t)N, 0.0);
+        for (int a = 0; a < N; ++a)
+          for (int k = 0; k < r; ++k)
+            c[(size_t)a] += sys.referenceStates.map.C[(size_t)a * r + k] *
+                            sys.referenceStates.vectors[0][(size_t)k];
+        double expect = 0.0;
+        for (int a = 0; a < N; ++a)
+          for (int cc = 0; cc < N; ++cc)
+            expect += c[(size_t)a] * vPpi[(size_t)a * N + cc] * c[(size_t)cc];
+        CHECK_CLOSE(lv.e1, expect, 1e-6 * std::max(1.0, std::fabs(expect)));
+        // The direct force.separablePair fallback in the perturbative
+        // cluster driver gives the same reference energy as separableH0.
+        PerturbativeSectorSpec direct = ps;
+        direct.w1.clear();
+        direct.separableH0.reset();
+        direct.force.separablePair = sep;
+        const PerturbativeSystem sysD = buildPerturbativeSystem(direct);
+        const PerturbativeLevel lvD = solvePerturbativeSystem(sysD);
+        CHECK_CLOSE(lvD.e0, lv.e0, 1e-9 * std::max(1.0, std::fabs(lv.e0)));
+        std::printf("  A=%d NLO shift parity: PPI E1 %.6f direct expect "
+                    "%.6f, direct-H0 E0 %.6f\n",
+                    A, lv.e1, expect, lvD.e0);
+      }
+    }
+
+    // Equal-strength/equal-range SU(4) limit: A=3,4 explicit sectors with
+    // 3NF+4NF match the SU(4) separable path; A=5,6 alpha references
+    // (including 3NF/4NF and trap-width handling) match the SU(4) alpha
+    // ground.
+    {
+      const double g = -17.0, R = 1.0;
+      SeparablePairForce eq{g, R, g, R};
+      const std::vector<ForceTerm> terms = {{3, 2.0, -5.0, 1},
+                                            {4, 0.3, -1.0, 1}};
+      for (int A : {3, 4}) {
+        const Basis b = smallBasis(A, 1);
+        Interaction fsp =
+            makeInteraction("spin-local", R, 0.0, 0.0, true, true, true);
+        fsp.separablePair = eq;
+        fsp.terms = terms;
+        Interaction fsu =
+            makeInteraction("separable", R, g, 0.0, true, true, true);
+        fsu.terms = terms;
+        const int twoS = A == 3 ? 1 : 0;
+        const int twoT = A == 3 ? 1 : 0;
+        const ExplicitSectorStates st =
+            explicitSectorStates(A, b, fsp, twoS, twoT, 0.0, 1e-8, pc, 0);
+        const ExplicitSectorStates stPtr =
+            explicitSectorStates(A, b, fsp, eq, twoS, twoT, 0.0, 1e-8, pc, 0);
+        CHECK_CLOSE(stPtr.values[0], st.values[0],
+                    1e-12 * std::max(1.0, std::fabs(st.values[0])));
+        const SolveResult su =
+            solveNucleus(A, {0.0}, fsu, b, 1, 1e-8, "0", 0.0);
+        CHECK_CLOSE(st.values[0], su.levels[0].energyMev,
+                    1e-8 * std::max(1.0, std::fabs(su.levels[0].energyMev)));
+        std::printf("  SU4 equal-strength A=%d explicit %.9f (SU4 %.9f)\n", A,
+                    st.values[0], su.levels[0].energyMev);
+      }
+      const double gAlpha = -17.0, RAlpha = 1.8;
+      SeparablePairForce eqA{gAlpha, RAlpha, gAlpha, RAlpha};
+      for (int A : {5, 6}) {
+        const Basis b = truncateBasis(anis(A), 1);
+        const Basis a4 = smallBasis(4, 2);
+        Interaction fsp =
+            makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+        fsp.separablePair = eqA;
+        fsp.terms = terms;
+        Interaction fsu =
+            makeInteraction("separable", RAlpha, gAlpha, 0.0, true, true, true);
+        fsu.terms = terms;
+        const SolveResult sp =
+            A == 5 ? solveNalpha({20.0}, fsp, b, a4, 1, 1e-8, "S")
+                   : solveA6({20.0}, fsp, b, a4, 1, 1e-8);
+        const SolveResult su =
+            A == 5 ? solveNalpha({20.0}, fsu, b, a4, 1, 1e-8, "S")
+                   : solveA6({20.0}, fsu, b, a4, 1, 1e-8);
+        CHECK(sp.levels.size() == 1 && su.levels.size() == 1 &&
+              sp.levels[0].alphaEnergyMev && su.levels[0].alphaEnergyMev);
+        CHECK_CLOSE(*sp.levels[0].alphaEnergyMev, *su.levels[0].alphaEnergyMev,
+                    1e-8 *
+                        std::max(1.0, std::fabs(*sp.levels[0].alphaEnergyMev)));
+        std::printf("  SU4 equal-strength A=%d alpha reference %.9f\n", A,
+                    *sp.levels[0].alphaEnergyMev);
+      }
+    }
+
+    // Fixture read/write, malformed-line rejection, CLI dense and job
+    // plumbing for direct separable-pair H0.
+    {
+      const fs::path tmp =
+          fs::temp_directory_path() / ("gausscode_test_cluster_sep_direct_" +
+                                       std::to_string((long long)getpid()));
+      fs::create_directories(tmp);
+      const Basis a4 = smallBasis(4, 2);
+      Interaction base =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      base.separablePair = sep;
+      for (int A : {5, 6}) {
+        const Basis b = truncateBasis(anis(A), 1);
+        Interaction fz = base;
+        fz.terms = h0terms;
+        const std::string sysName = A == 5 ? "n-alpha" : "a6";
+        const fs::path fx = tmp / (sysName + "_sep.txt");
+        writeFixtureV4(fx, sysName, A, A == 5 ? "S" : "0+ [42]", "", fz, b, a4,
+                       {20.0}, 1, 1e-8, A == 6 ? 1e-8 : 0.0);
+        const Fixture loaded = readFixture(fx);
+        CHECK(loaded.kernelForce.separablePair.has_value());
+        if (loaded.kernelForce.separablePair) {
+          CHECK_CLOSE(loaded.kernelForce.separablePair->singletMev, -17.0,
+                      1e-14);
+          CHECK_CLOSE(loaded.kernelForce.separablePair->tripletRangeFm, 1.25,
+                      1e-14);
+        }
+        // Without CLI terms, the fixture sep line is consumed directly.
+        Interaction sepOnly = base;
+        if (A == 5) {
+          const SolveResult apiSep =
+              solveNalpha({20.0}, sepOnly, b, a4, 1, 1e-8, "S");
+          const fs::path csvSep = tmp / "cli_sep_only.csv";
+          const std::string cmd = std::string("\"") + GAUSSCODE_BINARY +
+                                  "\" n-alpha --basis \"" + fx.string() +
+                                  "\" --channel S --csv \"" + csvSep.string() +
+                                  "\" > /dev/null 2>&1";
+          CHECK(std::system(cmd.c_str()) == 0);
+          std::ifstream in(csvSep);
+          std::string hdr, dat;
+          std::getline(in, hdr);
+          std::getline(in, dat);
+          const auto row = splitCsvLine(dat);
+          CHECK(row.size() == 16);
+          if (row.size() == 16) {
+            CHECK_CLOSE(
+                std::stod(row[6]), apiSep.levels[0].energyMev,
+                1e-8 * std::max(1.0, std::fabs(apiSep.levels[0].energyMev)));
+            CHECK(row[12].find("+sep") != std::string::npos);
+          }
+        }
+        // CLI with --separable-pair override and scalar 3NF/4NF terms for
+        // all dense channels.
+        SeparablePairForce over{-18.0, 1.9, -8.0, 1.3};
+        Interaction fzCli = fz;
+        fzCli.separablePair = over;
+        std::vector<std::string> channels;
+        if (A == 5)
+          channels = {"S", "P", "D", "SD"};
+        else
+          channels = {"", "D", "SD"};
+        for (const std::string &ch : channels) {
+          SolveResult api;
+          if (ch == "D" || ch == "SD")
+            api = solveClusterOrbital(A, {20.0}, fzCli, b, b, a4, 1, 1e-8, ch);
+          else if (A == 5)
+            api = solveNalpha({20.0}, fzCli, b, a4, 1, 1e-8,
+                              ch.empty() ? "S" : ch);
+          else
+            api = solveA6({20.0}, fzCli, b, a4, 1, 1e-8);
+          const fs::path csv = tmp / ("cli_" + std::to_string(A) + "_" +
+                                      (ch.empty() ? "L0" : ch) + ".csv");
+          std::string cmd = std::string("\"") + GAUSSCODE_BINARY + "\" " +
+                            sysName + " --basis \"" + fx.string() + "\"";
+          if (!ch.empty())
+            cmd += " --channel " + ch;
+          cmd += " --separable-pair -18,1.9,-8,1.3"
+                 " --term 3,2,-5 --term 4,0.3,-1 --csv \"" +
+                 csv.string() + "\" > /dev/null 2>&1";
+          CHECK(std::system(cmd.c_str()) == 0);
+          std::ifstream in(csv);
+          std::string hdr, dat;
+          std::getline(in, hdr);
+          std::getline(in, dat);
+          const auto row = splitCsvLine(dat);
+          CHECK(row.size() == 16);
+          if (row.size() == 16) {
+            CHECK_CLOSE(std::stod(row[6]), api.levels[0].energyMev,
+                        1e-8 *
+                            std::max(1.0, std::fabs(api.levels[0].energyMev)));
+            CHECK(row[12].find("+sep") != std::string::npos);
+            CHECK(row[12].find("+3b") != std::string::npos &&
+                  row[12].find("+4b") != std::string::npos);
+          }
+        }
+        // Record carries the separable force provenance and hash.
+        if (A == 5) {
+          const fs::path rec1 = tmp / "rec1.txt";
+          const fs::path rec2 = tmp / "rec2.txt";
+          const std::string baseCmd = std::string("\"") + GAUSSCODE_BINARY +
+                                      "\" n-alpha --basis \"" + fx.string() +
+                                      "\" --channel S --separable-pair ";
+          CHECK(std::system((baseCmd + "-17,1.8,-9,1.25 --record \"" +
+                             rec1.string() + "\" --csv \"" +
+                             (tmp / "r1.csv").string() + "\" > /dev/null 2>&1")
+                                .c_str()) == 0);
+          CHECK(std::system((baseCmd + "-18,1.9,-9,1.25 --record \"" +
+                             rec2.string() + "\" --csv \"" +
+                             (tmp / "r2.csv").string() + "\" > /dev/null 2>&1")
+                                .c_str()) == 0);
+          auto field = [](const std::string &line, const std::string &key) {
+            const std::string item = " " + key + "=";
+            const size_t p0 = line.find(item);
+            if (p0 == std::string::npos)
+              return std::string();
+            const size_t b = p0 + item.size();
+            const size_t e = line.find(' ', b);
+            return line.substr(b, e == std::string::npos ? e : e - b);
+          };
+          std::ifstream in1(rec1), in2(rec2);
+          std::string l1, l2;
+          std::getline(in1, l1);
+          std::getline(in2, l2);
+          CHECK(field(l1, "force").find("+sep") != std::string::npos);
+          CHECK(!field(l1, "force_sha256").empty());
+          CHECK(field(l1, "force_sha256") != field(l2, "force_sha256"));
+        }
+      }
+      // Malformed separable_pair fixture lines and bad CLI values.
+      {
+        const Basis b = truncateBasis(anis(5), 1);
+        Interaction fz = base;
+        const fs::path fx = tmp / "n5_sep.txt";
+        writeFixtureV4(fx, "n-alpha", 5, "S", "", fz, b, a4, {20.0}, 1, 1e-8,
+                       0.0);
+        std::string content;
+        {
+          std::ifstream in(fx);
+          std::stringstream ss;
+          ss << in.rdbuf();
+          content = ss.str();
+        }
+        auto expectBadFixture = [&](const std::string &repl) {
+          const fs::path bad = tmp / "bad_fixture.txt";
+          const std::string needle = "separable_pair";
+          const size_t pos = content.find(needle);
+          CHECK(pos != std::string::npos);
+          const size_t eol = content.find('\n', pos);
+          std::string out =
+              content.substr(0, pos) + repl +
+              content.substr(eol == std::string::npos ? eol : eol);
+          {
+            std::ofstream o(bad);
+            o << out;
+          }
+          bool threw = false;
+          try {
+            (void)readFixture(bad);
+          } catch (const std::exception &) {
+            threw = true;
+          }
+          return threw;
+        };
+        CHECK(expectBadFixture("separable_pair -17 1.8 -9"));
+        CHECK(expectBadFixture("separable_pair -17 0 -9 1.25"));
+        CHECK(expectBadFixture(
+            "separable_pair -17 1.8 -9 1.25\nseparable_pair -10 1.5 0 0"));
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" n-alpha --basis \"" + fx.string() +
+                           "\" --separable-pair -17,1.8,-9 --csv \"" +
+                           (tmp / "bad.csv").string() + "\" > /dev/null 2>&1")
+                              .c_str()) != 0);
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" n-alpha --basis \"" + fx.string() +
+                           "\" --separable-pair -17,0,-9,1.25 --csv \"" +
+                           (tmp / "bad.csv").string() + "\" > /dev/null 2>&1")
+                              .c_str()) != 0);
+        // --separable-pair with an inventory (PPI H0 defines it there).
+        const fs::path inv = tmp / "ppi.inv";
+        {
+          std::ofstream o(inv);
+          o << "gausscode operator inventory v1\n"
+               "prescription = ppi-inspired\n"
+               "term label=nn-lo-singlet kind=NNSinglet order=0 strength=-17 "
+               "range_fm=1.8 fitted=yes regulator=separable source=test\n"
+               "term label=nn-lo-triplet kind=NNTriplet order=0 strength=-9 "
+               "range_fm=1.25 fitted=yes regulator=separable source=test\n";
+        }
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" n-alpha --basis \"" + fx.string() +
+                           "\" --channel S --separable-pair -17,1.8,-9,1.25 "
+                           "--inventory \"" +
+                           inv.string() + "\" --csv \"" +
+                           (tmp / "badpt.csv").string() + "\" > /dev/null 2>&1")
+                              .c_str()) != 0);
+      }
+      // Job key separable_pair matches the flag invocation byte-for-byte.
+      {
+        const Basis b = truncateBasis(anis(5), 1);
+        Interaction fz =
+            makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+        const fs::path fx = tmp / "n5_job.txt";
+        writeFixtureV4(fx, "n-alpha", 5, "S", "", fz, b, a4, {20.0}, 1, 1e-8,
+                       0.0);
+        const fs::path csvFlag = tmp / "job_flag.csv";
+        const fs::path csvJob = tmp / "job_job.csv";
+        const fs::path job = tmp / "n5.job";
+        {
+          std::ofstream o(job);
+          o << "system = n-alpha\n"
+            << "basis = " << fx.string() << "\n"
+            << "channel = S\n"
+            << "separable_pair = -17,1.8,-9,1.25\n"
+            << "csv = " << csvJob.string() << "\n";
+        }
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY +
+                           "\" n-alpha --basis \"" + fx.string() +
+                           "\" --channel S --separable-pair -17,1.8,-9,1.25 "
+                           "--csv \"" +
+                           csvFlag.string() + "\" > /dev/null 2>&1")
+                              .c_str()) == 0);
+        CHECK(std::system((std::string("\"") + GAUSSCODE_BINARY + "\" job \"" +
+                           job.string() + "\" > /dev/null 2>&1")
+                              .c_str()) == 0);
+        auto slurp = [](const fs::path &path) {
+          std::ifstream in(path);
+          std::stringstream ss;
+          ss << in.rdbuf();
+          return ss.str();
+        };
+        CHECK(slurp(csvFlag) == slurp(csvJob));
+      }
+      fs::remove_all(tmp);
+      std::printf("  A=5,6 direct separable-pair CLI/job/fixture parity OK\n");
+    }
   }
 
   return gausscode_test::finish("TestCluster");

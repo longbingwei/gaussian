@@ -1,3 +1,43 @@
+# 2026-12-21: R99 Direct separable singlet/triplet pair H0 at A=5,6
+
+- `Interaction.h/.cpp`: moved `SeparablePairForce` from `ExplicitSpin.h`
+  to the shared force header, added `validateSeparablePairForce` and an
+  optional `Interaction::separablePair` field independent of the base
+  range/strength/spin parameters.
+- `ExplicitSpin.cpp`: explicit A=3,4 sector H0 consumes `force.separablePair`
+  as a fallback (allowing combined separable + NN-table/scalar-term H0),
+  and `alphaGrounds` builds the A=4 spin-local alpha reference with the
+  separable pair plus terms/table/trap-matched widths.
+- `Solver.cpp`: A=5,6 `clusterSpinProblem` (S and A=5 P) and
+  `clusterOrbitalProblem` (D/SD) add the analytic separable pair H0;
+  `solveNalpha`/`solveA6`/`solveClusterOrbital`/reference/SVM paths
+  consume it automatically. `spinProblem` rejects the direct separable
+  field where only the explicit-sector path is defined.
+- `PerturbativeSector.cpp`: cluster S/P/SD drivers accept
+  `spec.force.separablePair` when `spec.separableH0` is unset, while
+  table-driven H0 rejects both (plain `SepalPairForce` H0 semantics).
+- `Fixture.cpp` / `Gausscode.cpp`: optional `separable_pair <gs> <rs>
+  <gt> <rt>` fixture line (validated, duplicate/malformed rejected);
+  `--separable-pair GS,RS,GT,RT` on solve/SVM/basis commands and job key
+  `separable_pair`; rejected with `--inventory` (PPI inventories define
+  H0); CSV/record label `+sep`, `force_sha256` includes the four
+  values, and SVM checkpoint option hashes include them.
+- Tests (`TestCluster`): validation/additivity, A=5,6 direct dense
+  L=0/P/D/SD primitive and reference parity with 3NF/4NF terms, NLO
+  singlet/triplet finite-difference derivative vs direct expectation and
+  PPI W1 `FittedShift` parity, equal-strength SU(4) limits at explicit
+  A=3/4 and A=5/6 alpha reference, fixture round-trip/malformed lines,
+  CLI dense S/P/D/SD, job-file byte parity and record provenance.
+  (`TestSvm`): direct A=5,6 L=0/P(A=5)/D/SD API SVM parity and CLI SVM
+  for all channels with `force.separablePair`.
+- Docs: `forces.md` capability/target tables and `manual.md` force,
+  CLI, basis, SVM and job-key sections updated.
+- Targeted checks: `TestCluster` (133.7 s), `TestSvm` (77.1 s),
+  `TestExplicitSector`, `TestExplicitMomentum`, `TestJobFile`,
+  `TestPerturbativeLevels`, `TestOperatorInventory`, `TestPpiH0` passed;
+  clang-format dry-run and `git diff --check` clean.
+- Remaining O33 item: PPI production fits (Phase 2).
+
 # 2026-12-21: R98 Documentation sync after R95–R97
 
 - Synced `docs/forces.md` capability tables and force-model rows with the

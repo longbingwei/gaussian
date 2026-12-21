@@ -57,20 +57,7 @@ MetricMap explicitSectorMap(int particles, const Basis &basis, int twoS,
                             int twoT, double overlapTolerance, int orbitalL = 0,
                             double diagonalFloor = 0.0);
 
-// P6c-2b: PPI-inspired LO separable NN pair force in the explicit sector:
-// normalized Gaussian projectors |phi_R><phi_R| with
-// phi_R(r) = (2/(pi R^2))^{3/4} exp(-r^2/R^2) in the pair separation
-// r_ij ([eq:separable-force]), with independent strengths (MeV) and ranges
-// (fm) in the singlet (P^{0,1}) and triplet (P^{1,0}) pair spin-isospin
-// channels; a zero strength disables the channel. The equal-strength,
-// equal-range case g_s = g_t = g, R_s = R_t = R recovers the SU(4)
-// common-strength separable force on the SU(4)-singlet spatial band.
-struct SeparablePairForce {
-  double singletMev{0.0};
-  double singletRangeFm{0.0};
-  double tripletMev{0.0};
-  double tripletRangeFm{0.0};
-};
+// P6c-2b: SeparablePairForce is defined in Interaction.h.
 
 // P6c-2b: primitive H0 matrix (dim*shapes)^2 in MeV of an explicit (S,T)
 // sector, orbitalL 0, 1 or 2 for the primitive matrices, with the

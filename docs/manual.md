@@ -17,9 +17,12 @@ number is in [`forces.md`](forces.md); build and run basics are in
 `deuteron` A=2, `triton` A=3, `alpha` A=4, `n-alpha` A=5, `a6` A=6.
 Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--overlap-tolerance T`, `--sector L,twoS,twoJ,twoT,parity`,
-`--term b,kappa,g[,order]` (repeatable), `--eigen dense|lanczos`,
+`--term b,kappa,g[,order]` (repeatable),
+`--separable-pair GS,RS,GT,RT` (direct-H0 separable singlet/triplet
+pair force; see below), `--eigen dense|lanczos`,
 `--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
-`--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
+`--csv PATH`, `--record PATH`, `--nn-table PATH`, `--separable-pair
+GS,RS,GT,RT`, `--profile`.
 `--channel S|P|both` exists for `n-alpha` (`--channel S|P` in `svm`);
 `n-alpha` and `a6` also accept the cluster orbital channels `--channel
 D|SD`: for dense solves (R92) `D` is the five-component quadratic L=2
@@ -64,6 +67,7 @@ The SU(4)-symmetric pair force is carried by the fixture force line:
 
     force <kind> <range_fm> <strength_mev> <spin_mev>
     kernel_force <kind> <range_fm> <strength_mev> <spin_mev>
+    separable_pair <gs_mev> <rs_fm> <gt_mev> <rt_fm>   # optional
 
 `kind = separable` (separable Gaussian projector, default R=1.77479439,
 g=-16.95832788) or `kind = local` (local Gaussian, default R=2.06472,
@@ -76,6 +80,10 @@ g=-33.801424); `spin_mev` must be 0. Used by A=2..6 (`solveNucleus`,
 or write one with `basis import` (below). Programmatic manufactured
 tables and forces (`separableTable`, `localGaussianTable`,
 `makeInteraction`) are described in `Momentum.h` / `Interaction.h`.
+The optional `separable_pair` line (and the equivalent
+`Interaction::separablePair` field) adds an analytic PPI-inspired
+separable singlet/triplet pair force independent of the base force
+parameters; it is documented with the spin-local direct H0 below.
 
 ## Many-body projectors
 
@@ -107,6 +115,28 @@ exp(-r_ij^2/R^2)`:
     force spin-local <range_fm> <Vc_mev> <Vsigma_mev>
     // defaults R=2.06472, Vc=-38.814608, Vsigma=-5.013184
 
+- Direct separable singlet/triplet pair H0 (R99): `SeparablePairForce`
+  has independent Gaussian projectile strengths/ranges for the
+  `1S0` (P^{0,1}) and `3S1` (P^{1,0}) pair channels:
+  `separable_pair <gs_mev> <rs_fm> <gt_mev> <rt_fm>` in the fixture
+  (applied to both `force` and `kernel_force`), or `--separable-pair
+  GS,RS,GT,RT` / job key `separable_pair` on solve/SVM/basis commands.
+  A zero strength disables its channel; a nonzero channel requires a
+  positive range. The force seeds the A=3,4 explicit-sector and A=4
+  alpha-reference H0 and the A=5,6 dense/SVM S (L=0), P (A=5 L=1), D
+  (L=2) and SD (L=0/L=2) cluster paths, independently of the base
+  `spin-local` `strength_mev`/`spin_mev`, scalar `--term` 3NF/4NF
+  projectors and NN-table blocks. Equal singlet/triplet strengths and
+  ranges recover the SU(4) separable limit on the explicit A=3,4 band
+  and the alpha reference; independent combined strengths encode NLO
+  singlet/triplet shifts directly in H0 and match the PPI
+  `FittedShift` W1 expectation in `TestCluster`. The direct-H0 option
+  is rejected with `--inventory` (PPI inventories define their
+  separable H0 through the inventory); the API
+  `PerturbativeSectorSpec::force.separablePair` fallback is also
+  consumed when `separableH0` is unset (but table H0 remains exclusive).
+  CSV/record force labels append `+sep`; `force_sha256` and SVM
+  checkpoint option hashes include the four values.
 - Dense solve: `gausscode triton|alpha --basis FILE --sector
   L,twoS,twoJ,twoT,parity`; `L = 0, 1, 2` (L=1 linear and L=2 quadratic
   primitives). Separate v6 `l1Basis` / v5 `l2Basis` are selected when
@@ -126,6 +156,10 @@ exp(-r_ij^2/R^2)`:
   `SD` adds the L=0 spin-local/table block and the scalar-quadratic
   S-D coupling. The quadratic basis requires nonzero directions (a
   schema-v5 `l2Basis` when present, else the primary basis directions).
+  The same dense/SVM paths consume `force.separablePair` (fixture
+  `separable_pair` or `--separable-pair`/job key `separable_pair`) for
+  the direct separable singlet/triplet H0 in S/P (A=5), L=0 (A=6) and
+  D/SD channels, alongside scalar 3NF/4NF `--term` projectors.
   A=5,6 spin-local reference SVM (`svm n-alpha` channel `S|P`, `svm a6`)
   uses physical widths and accepts scalar terms and L=0 1S0/3S1 tables
   (`--nn-table`); trial candidate shapes are anisotropic pair-deformed
@@ -180,7 +214,9 @@ exp(-r_ij^2/R^2)`:
   force must match the common SU4 `NNCommon` with `spinMev=0`),
   `ppi-inspired` (R95: analytic separable singlet/triplet pair H0 in the
   selected S/P/SD channel, zero-strength spin-local basis force, scalar
-  3NF/4NF H0 terms and separable NN/3NF/4NF `FittedShift` sources) and
+  3NF/4NF H0 terms and separable NN/3NF/4NF `FittedShift` sources; the
+  API also accepts `spec.force.separablePair` as the same H0 when
+  `spec.separableH0` is unset, while table-driven H0 rejects both) and
   `table-driven` (LO table H0; A=5 P accepts higher partial-wave table
   pieces via `pairWaveTerms`, while S/L0 accept L0 1S0/3S1 only; A=5,6
   cluster table-driven Stage A/B is available through SD/`--iterate-tensor`).
@@ -335,7 +371,8 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 - `gausscode basis <system> --out FILE [--kind separable|local|spin-local]
   [--family compact|trial] [--shapes N] [--seed N] [--range FM]
-  [--strength MEV] [--spin-strength MEV] [--alpha-shapes N]
+  [--strength MEV] [--spin-strength MEV] [--separable-pair GS,RS,GT,RT]
+  [--alpha-shapes N]
   [--core-shapes N] [--relative-widths N] [--traps MW ...] [--levels N]
   [--overlap-tolerance T] [--add-shapes FILE [--add-directions FILE]]`.
   A=3,4 use compact/trial shapes; A=5,6 build cluster products from an
@@ -344,7 +381,8 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   [--directions FILE] [--alpha-widths FILE] [--l2-widths FILE
   --l2-directions FILE] [--l1-widths FILE --l1-directions FILE]
   [--kind ...] [--range ...] [--strength ...] [--spin-strength ...]
-  [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]`. Writes schema
+  [--separable-pair GS,RS,GT,RT] [--sector L,twoS,twoJ,twoT,parity]
+  [--traps MW ...]`. Writes schema
   v3/v4/v5/v6 fixtures (v4 adds `sector`; v5 `l2Basis` for Stage B;
   v6 `l1Basis` for L=1); `--sector` and the v5/v6 L=2/L=1 blocks require
   `--kind spin-local` on A=3,4; A=5,6 `spin-local` imports use physical
@@ -362,7 +400,9 @@ Options: `--shapes N`, `--batch B`, `--max-batches N`, `--seed N`,
 `--level K` (subspace objective, default 0), `--checkpoint PATH`,
 `--resume`, `--candidates FILE [--native-stream]`, `--record PATH`,
 `--channel S|P|D|SD` (n-alpha; a6 accepts D|SD; D/SD select the dense
-cluster quadratic L=2/SD reference SVM), `--inventory FILE` (table-driven H0 = LO
+cluster quadratic L=2/SD reference SVM), `--separable-pair GS,RS,GT,RT`
+(direct-H0 separable singlet/triplet pair force; rejected with
+`--inventory`), `--inventory FILE` (table-driven H0 = LO
 table; A=3,4 spin-local fixture, and A=5,6 Stage B cluster with
 `--channel SD --iterate-tensor`), `--nn-table FILE` (SU(4) L=0 3S1
 block; spin-local A=5,6 cluster SVM accepts L=0 1S0 and/or 3S1 blocks,
@@ -388,7 +428,7 @@ lives in the perturbative solve (`--response-svm`, `--response-candidates FILE`)
 comments, `&` continuation, last occurrence wins; command-line
 `key=value` overrides; precedence command line, job, fixture, default.
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
-`overlap_tolerance`, `term`, `eigensolver`, `lanczos_tol`,
+`overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
 `nn_table`, `sector`, `inventory`, `pt_solver`, `pt_cg_tol`,
 `pt_cg_max_iterations`, `response_svm`, `response_candidates`,

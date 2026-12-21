@@ -237,8 +237,9 @@ void appendTableGroups(const NNTable &table, const std::string &label,
 void validateTableH0(const PerturbativeSectorSpec &spec) {
   const TablePotentialSet &ts = *spec.tables;
   validateTablePotentialSet(ts);
-  if (spec.separableH0)
-    throw std::invalid_argument("table H0 does not use separableH0");
+  if (spec.separableH0 || spec.force.separablePair)
+    throw std::invalid_argument(
+        "table H0 does not use separableH0/separablePair");
   if (spec.force.kind != "spin-local")
     throw std::invalid_argument(
         "table H0 needs the spin-local convention force");
@@ -1782,7 +1783,11 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
   std::shared_ptr<const NNTable> refNN = spec.force.nn;
   if (!refNN && !spec.force.nnTable.empty())
     refNN = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
-  if (spec.separableH0 && (tableDriven || refNN))
+  const SeparablePairForce *sepForce =
+      spec.separableH0
+          ? &*spec.separableH0
+          : (spec.force.separablePair ? &*spec.force.separablePair : nullptr);
+  if (sepForce && (tableDriven || refNN))
     throw std::invalid_argument(
         "A=5,6 cluster perturbation: separableH0 and table H0 are exclusive");
   const auto clusterStates = clusterInternalStates(A);
@@ -1807,9 +1812,9 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += mb[z];
   }
-  if (spec.separableH0) {
+  if (sepForce) {
     const std::vector<double> pv =
-        buildClusterSeparablePairPotential(A, basis, *spec.separableH0, 0);
+        buildClusterSeparablePairPotential(A, basis, *sepForce, 0);
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += pv[z];
   }
@@ -1886,7 +1891,7 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
 
   ExplicitSectorStates st2 = clusterOrbitalReferenceStates(
       A, basis, basis2, orbitalForce, false, spec.h0Mev, spec.overlapTolerance,
-      spec.physConst, spec.separableH0 ? &*spec.separableH0 : nullptr);
+      spec.physConst, sepForce);
   if (st2.rank < 1)
     throw std::runtime_error(
         "buildPerturbativeSystem: empty cluster L=2 response space");
@@ -2157,7 +2162,11 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   std::shared_ptr<const NNTable> refNN = spec.force.nn;
   if (!refNN && !spec.force.nnTable.empty())
     refNN = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
-  if (spec.separableH0 && (tableDriven || refNN))
+  const SeparablePairForce *sepForce =
+      spec.separableH0
+          ? &*spec.separableH0
+          : (spec.force.separablePair ? &*spec.force.separablePair : nullptr);
+  if (sepForce && (tableDriven || refNN))
     throw std::invalid_argument(
         "A=5,6 cluster perturbation: separableH0 and table H0 are exclusive");
   const auto clusterStates = clusterInternalStates(A);
@@ -2182,9 +2191,9 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += mb[z];
   }
-  if (spec.separableH0) {
-    const std::vector<double> pv = buildClusterSeparablePairPotential(
-        A, basis, *spec.separableH0, spec.orbitalL);
+  if (sepForce) {
+    const std::vector<double> pv =
+        buildClusterSeparablePairPotential(A, basis, *sepForce, spec.orbitalL);
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += pv[z];
   }

@@ -137,6 +137,8 @@ Fixture readFixture(const std::string &path) {
   // Presence flags distinguish missing mandatory sections from empty values.
   bool haveWidths = false, haveDirections = false;
   bool haveForce = false, haveKernelForce = false, haveSystem = false;
+  bool haveSepPair = false;
+  SeparablePairForce sepPair;
   bool havePhysConst = false;
   bool haveAlphaWidths = false, haveAlphaDirections = false;
   bool haveL2Widths = false, haveL2Directions = false;
@@ -231,6 +233,18 @@ Fixture readFixture(const std::string &path) {
       term.order = t.size() == 5 ? toInt(t[4]) : 1;
       validateForceTerm(term);
       fx.terms.push_back(term);
+    } else if (key == "separable_pair") {
+      if (haveSepPair)
+        throw std::runtime_error("duplicate separable_pair line: " + path);
+      if (t.size() != 5)
+        throw std::runtime_error("separable_pair line needs gs rs gt rt: " +
+                                 path);
+      sepPair.singletMev = toDouble(t[1]);
+      sepPair.singletRangeFm = toDouble(t[2]);
+      sepPair.tripletMev = toDouble(t[3]);
+      sepPair.tripletRangeFm = toDouble(t[4]);
+      validateSeparablePairForce(sepPair);
+      haveSepPair = true;
     } else if (key == "generator") {
       fx.generator = t.at(1);
     } else if (key == "generator_family") {
@@ -632,6 +646,10 @@ Fixture readFixture(const std::string &path) {
   }
   fx.kernelForce.terms = fx.terms;
   fx.force.terms = fx.terms;
+  if (haveSepPair) {
+    fx.kernelForce.separablePair = sepPair;
+    fx.force.separablePair = sepPair;
+  }
   return fx;
 }
 

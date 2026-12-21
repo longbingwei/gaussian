@@ -206,6 +206,10 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
                     double overlapTolerance, double diagonalFloor,
                     bool keepPrimitive, SolveTimings &tm,
                     const PhysConst &physConst) {
+  if (force.separablePair)
+    throw std::invalid_argument(
+        "spinProblem: separable pair H0 requires the explicit spin-isospin "
+        "sector path (A=3,4 explicit sectors or alpha reference)");
   // Spin-local primitive matrices (in X/R units) and physical restoration:
   // kinetic K/R^2, rho^2 and proton insertion R^2, potential central/spin
   // strengths times the dimensionless matrices ([eq:spin-units]).
@@ -305,6 +309,13 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
     for (size_t k = 0; k < size; ++k)
       ops.potential[k] += vNN[k];
   }
+  if (force.separablePair) {
+    validateSeparablePairForce(*force.separablePair);
+    const std::vector<double> vSep = buildClusterSeparablePairPotential(
+        particles, basis, *force.separablePair, ell);
+    for (size_t k = 0; k < size; ++k)
+      ops.potential[k] += vSep[k];
+  }
   std::vector<double> scale;
   if (particles == 6) {
     const int n = basis.shapes;
@@ -344,6 +355,11 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
     throw std::invalid_argument("clusterOrbitalProblem supports A=5,6");
   if (force.kind != "spin-local")
     throw std::invalid_argument("clusterOrbitalProblem requires spin-local");
+  const SeparablePairForce *sepForce =
+      separable ? separable
+                : (force.separablePair ? &*force.separablePair : nullptr);
+  if (sepForce)
+    validateSeparablePairForce(*sepForce);
   const auto checkBasis = [&](const Basis &b, bool needDir) {
     if (b.particles != A || b.dim != d || b.shapes < 1 ||
         (int)b.widths.size() != b.shapes * d * d)
@@ -421,9 +437,9 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
       for (size_t z = 0; z < h0loc.size(); ++z)
         h0loc[z] += pv[z];
     }
-    if (separable) {
+    if (sepForce) {
       const std::vector<double> pv =
-          buildClusterSeparablePairPotential(A, basis0, *separable, 0);
+          buildClusterSeparablePairPotential(A, basis0, *sepForce, 0);
       for (size_t z = 0; z < h0loc.size(); ++z)
         h0loc[z] += pv[z];
     }
@@ -435,9 +451,9 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
   for (size_t z = 0; z < h2loc.size(); ++z)
     h2loc[z] = m2.kinetic[z] + force.strengthMev * m2.central[z] +
                force.spinMev * m2.spin[z];
-  if (separable) {
+  if (sepForce) {
     const std::vector<double> pv =
-        buildClusterSeparablePairPotential(A, basis2, *separable, 2);
+        buildClusterSeparablePairPotential(A, basis2, *sepForce, 2);
     for (size_t z = 0; z < h2loc.size(); ++z)
       h2loc[z] += pv[z];
   }
@@ -1058,7 +1074,8 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
   }
   SolveTimings ignored;
   if (force.kind == "spin-local" &&
-      (!force.terms.empty() || force.nn || !force.nnTable.empty())) {
+      (!force.terms.empty() || force.nn || !force.nnTable.empty() ||
+       force.separablePair.has_value())) {
     // The A=4 explicit spin-isospin sector path supports spin-local forces
     // together with scalar many-body terms and an S-wave NN table; use the
     // same physical->X/R width conversion as the plain spinProblem branch.
@@ -1081,6 +1098,9 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
         tables.table[0] = nn;
         tables.label[0] = "lo";
         st = explicitSectorStates(4, xb, force, tables, 0, 0, h0,
+                                  overlapTolerance, physConst);
+      } else if (force.separablePair) {
+        st = explicitSectorStates(4, xb, force, *force.separablePair, 0, 0, h0,
                                   overlapTolerance, physConst);
       } else {
         st = explicitSectorStates(4, xb, force, 0, 0, h0, overlapTolerance,

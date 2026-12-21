@@ -280,8 +280,13 @@ std::string svmOptionsHash(int particles, const Interaction &force,
      << ";etol=" << opt.energyTolerance << ";rtol=" << opt.residualTolerance
      << ";otol=" << opt.overlapTolerance << ";floor=" << opt.diagonalFloor
      << ";force=" << force.kind << ',' << force.rangeFm << ','
-     << force.strengthMev << ',' << force.spinMev
-     << ";pc=" << opt.physConst.hbarC << ',' << opt.physConst.massN << ','
+     << force.strengthMev << ',' << force.spinMev;
+  if (force.separablePair) {
+    const SeparablePairForce &sp = *force.separablePair;
+    os << ";sep=" << sp.singletMev << ',' << sp.singletRangeFm << ','
+       << sp.tripletMev << ',' << sp.tripletRangeFm;
+  }
+  os << ";pc=" << opt.physConst.hbarC << ',' << opt.physConst.massN << ','
      << opt.physConst.massPi << ',' << opt.physConst.gA << ','
      << opt.physConst.fpi << ',' << opt.physConst.massP << ','
      << opt.physConst.protonChargeRadiusFm << ','

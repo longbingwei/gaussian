@@ -45,6 +45,8 @@ void usage(std::ostream &os) {
         "                 cluster L=2 / coupled S-D orbital solve)\n"
         "                 [--overlap-tolerance T] [--sector "
         "L,twoS,twoJ,twoT,parity] [--term b,kappa,g[,order]]...\n"
+        "                 [--separable-pair GS,RS,GT,RT] (direct-H0 "
+        "separable singlet/triplet 2NF)\n"
         "                 explicit sector: A=3,4 spin-local L=0 or L=2; "
         "A=5,6 SU(4)\n"
         "                 cluster partners (J/parity/T labels)\n"
@@ -182,6 +184,20 @@ Sector parseSector(const std::string &text, int particles,
   return s;
 }
 
+SeparablePairForce parseSeparablePair(const std::string &token,
+                                      const std::string &what) {
+  const std::vector<std::string> parts = splitComma(token);
+  if (parts.size() != 4)
+    throw std::runtime_error(what + " expects gs,rs,gt,rt (MeV,fm,MeV,fm)");
+  SeparablePairForce sep;
+  sep.singletMev = parseDouble(parts[0], what);
+  sep.singletRangeFm = parseDouble(parts[1], what);
+  sep.tripletMev = parseDouble(parts[2], what);
+  sep.tripletRangeFm = parseDouble(parts[3], what);
+  validateSeparablePairForce(sep);
+  return sep;
+}
+
 // Eigensolver names accepted by --eigen and the job key eigensolver.
 EigenSolver parseSolver(const std::string &choice, const std::string &what) {
   if (choice == "dense")
@@ -223,6 +239,7 @@ struct Options {
   PerturbationOptions ptOptions;
   bool iterateTensor = false; // P6d-3 Stage B iterated-tensor driver
   std::vector<ForceTerm> cliTerms;
+  std::optional<SeparablePairForce> separablePair;
   double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
   PhysConst physConst;
   std::string jobSource = "-";
@@ -297,6 +314,8 @@ void parseFlags(const std::string &command,
       opt.channelArg = value();
     } else if (a == "--term") {
       opt.cliTerms.push_back(parseTerm(value(), a));
+    } else if (a == "--separable-pair") {
+      opt.separablePair = parseSeparablePair(value(), a);
     } else if (a == "--eigen") {
       opt.eigen.solver = parseSolver(value(), a);
     } else if (a == "--lanczos-tol") {
@@ -342,19 +361,33 @@ std::string parseJob(const JobFile &job, Options &opt) {
   static const char *constantKeys[] = {
       "hbarC", "mN",  "massN", "mpi",      "massPi",
       "gA",    "fpi", "massP", "r_proton", "r2_neutron"};
-  static const char *nativeKeys[] = {"system",         "basis",
-                                     "omega0",         "levels",
-                                     "channel",        "overlap_tolerance",
-                                     "term",           "eigensolver",
-                                     "lanczos_tol",    "lanczos_restarts",
-                                     "max_memory_gb",  "csv",
-                                     "record",         "profile",
-                                     "nn_table",       "sector",
-                                     "inventory",      "pt_solver",
-                                     "pt_cg_tol",      "pt_cg_max_iterations",
-                                     "response_svm",   "response_candidates",
-                                     "pt_report",      "nn_require_coverage",
-                                     "iterate_tensor", "stage_b"};
+  static const char *nativeKeys[] = {"system",
+                                     "basis",
+                                     "omega0",
+                                     "levels",
+                                     "channel",
+                                     "overlap_tolerance",
+                                     "term",
+                                     "separable_pair",
+                                     "eigensolver",
+                                     "lanczos_tol",
+                                     "lanczos_restarts",
+                                     "max_memory_gb",
+                                     "csv",
+                                     "record",
+                                     "profile",
+                                     "nn_table",
+                                     "sector",
+                                     "inventory",
+                                     "pt_solver",
+                                     "pt_cg_tol",
+                                     "pt_cg_max_iterations",
+                                     "response_svm",
+                                     "response_candidates",
+                                     "pt_report",
+                                     "nn_require_coverage",
+                                     "iterate_tensor",
+                                     "stage_b"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -409,6 +442,9 @@ std::string parseJob(const JobFile &job, Options &opt) {
   if (job.has("term"))
     for (const std::string &token : splitWords(job.get("term", "")))
       opt.cliTerms.push_back(parseTerm(token, "term"));
+  if (job.has("separable_pair"))
+    opt.separablePair =
+        parseSeparablePair(job.get("separable_pair", ""), "separable_pair");
   if (job.has("eigensolver"))
     opt.eigen.solver = parseSolver(job.get("eigensolver", ""), "eigensolver");
   if (job.has("lanczos_tol")) {
@@ -641,6 +677,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
            "[--family compact|trial]\n"
            "       [--shapes N] [--seed N] [--range FM] [--strength MEV] "
            "[--spin-strength MEV]\n"
+           "       [--separable-pair GS,RS,GT,RT]\n"
            "       [--alpha-shapes N] [--core-shapes N] "
            "[--relative-widths N]\n"
            "       [--traps MW ...] [--levels N] [--overlap-tolerance T]\n"
@@ -665,6 +702,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
   std::string family;
   double range = 0.0, strength = 0.0, spinStrength = 0.0;
   bool hasRange = false, hasStrength = false, hasSpinStrength = false;
+  std::optional<SeparablePairForce> sepPair;
   int shapes = -1;
   uint64_t seed = 0;
   bool hasSeed = false;
@@ -703,6 +741,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
     } else if (a == "--spin-strength") {
       spinStrength = parseDouble(value(i, a), a);
       hasSpinStrength = true;
+    } else if (a == "--separable-pair") {
+      sepPair = parseSeparablePair(value(i, a), a);
     } else if (a == "--shapes") {
       shapes = parseInt(value(i, a), a);
     } else if (a == "--alpha-shapes") {
@@ -820,10 +860,12 @@ int runBasisCommand(const std::vector<std::string> &args) {
                      : (particles == 4 ? 817 : (particles == 5 ? 991 : 1669)));
   }
   Interaction baseForce = defaultInteraction(kind);
-  const Interaction force = makeInteraction(
+  Interaction force = makeInteraction(
       kind, hasRange ? range : baseForce.rangeFm,
       hasStrength ? strength : baseForce.strengthMev,
       hasSpinStrength ? spinStrength : baseForce.spinMev, true, true, true);
+  if (sepPair)
+    force.separablePair = *sepPair;
   const PhysConst pc;
   Basis basis;
   Basis alphaStore;
@@ -1000,6 +1042,14 @@ void writeFixtureFile(const std::string &outPath, const FixtureSpec &spec) {
   };
   writeForce("force", spec.force);
   writeForce("kernel_force", spec.kernelForce);
+  const std::optional<SeparablePairForce> &sepPair =
+      spec.kernelForce.separablePair ? spec.kernelForce.separablePair
+                                     : spec.force.separablePair;
+  if (sepPair)
+    out << "separable_pair " << formatDouble(sepPair->singletMev) << " "
+        << formatDouble(sepPair->singletRangeFm) << " "
+        << formatDouble(sepPair->tripletMev) << " "
+        << formatDouble(sepPair->tripletRangeFm) << "\n";
   for (const ForceTerm &t : spec.terms)
     out << "term " << t.bodyRank << " " << formatDouble(t.kappa) << " "
         << formatDouble(t.strengthMev) << " " << t.order << "\n";
@@ -1137,6 +1187,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
            "       [--level K] (excited-state subspace objective, default 0)\n"
            "       [--channel S|P|D|SD] (n-alpha; D/SD cluster L=2)\n"
            "       [--channel D|SD] (a6 cluster L=2)\n"
+           "       [--separable-pair GS,RS,GT,RT] (direct-H0 separable "
+           "2NF)\n"
            "       [--max-batches N] [--checkpoint PATH] [--resume]\n"
            "       [--inventory FILE] (table-driven H0 = LO table, triton/"
            "alpha)\n"
@@ -1153,6 +1205,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
     throw std::invalid_argument("svm command supports A=2..6 systems");
   std::string basisPath, outPath, recordPath, checkpointPath, candidatesPath;
   std::string inventoryPath, nnTablePath;
+  std::optional<SeparablePairForce> svmSepPair;
   std::optional<PerturbativeSectorSpec> svmSpec;
   std::shared_ptr<const TablePotentialSet> svmTables;
   std::shared_ptr<const NNTable> svmNN;
@@ -1243,6 +1296,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
     } else if (a == "--iterate-tensor" || a == "--iterate_tensor" ||
                a == "--stage-b") {
       iterateTensor = true;
+    } else if (a == "--separable-pair") {
+      svmSepPair = parseSeparablePair(value(i, a), a);
     } else if (a == "--l1-reference" || a == "--l1_reference") {
       l1Reference = true;
     } else {
@@ -1269,6 +1324,8 @@ int runSvmCommand(const std::vector<std::string> &args) {
   if (fx.kernelForce.nn || !fx.kernelForce.nnTable.empty())
     throw std::runtime_error("SVM does not support NN tables yet");
   Interaction force = fx.kernelForce;
+  if (svmSepPair)
+    force.separablePair = *svmSepPair;
   const bool spinLocal = force.kind == "spin-local";
   const bool stageB = iterateTensor;
   const bool clusterL2Svm =
@@ -1405,6 +1462,10 @@ int runSvmCommand(const std::vector<std::string> &args) {
     }
     if (!spinLocal)
       throw std::runtime_error("svm --inventory requires a spin-local fixture");
+    if (svmSepPair || force.separablePair)
+      throw std::runtime_error(
+          "svm --separable-pair is a direct-H0 option; --inventory defines "
+          "the H0 force separately");
     if (!clusterInventory && sector.L != 0 && !(l1Reference && sector.L == 1))
       throw std::runtime_error(
           "svm --inventory requires the L=0 explicit fixture sector");
@@ -1672,7 +1733,7 @@ int runSvmCommand(const std::vector<std::string> &args) {
   spec.channel = fx.channel;
   spec.sectorLine = sectorLine;
   spec.force = svmSpec ? force : fx.force;
-  spec.kernelForce = svmSpec ? force : fx.kernelForce;
+  spec.kernelForce = force;
   spec.physConst = pc;
   spec.overlapTolerance = fx.overlapTolerance;
   spec.diagonalFloor = fx.diagonalFloor;
@@ -2018,11 +2079,17 @@ int main(int argc, char **argv) {
       throw std::invalid_argument(
           "--response-svm is only supported with --inventory "
           "(perturbative runs)");
+    if ((opt.separablePair || fx.kernelForce.separablePair) && perturbative)
+      throw std::invalid_argument(
+          "--separable-pair is a direct-H0 option; PPI inventories define "
+          "the separable H0 through --inventory");
     // Build the assembly force: fixture terms followed by --term/job terms
     // (all validated earlier); attach the optional momentum-space NN table.
     Interaction solveForce = fx.kernelForce;
     solveForce.terms.insert(solveForce.terms.end(), opt.cliTerms.begin(),
                             opt.cliTerms.end());
+    if (opt.separablePair)
+      solveForce.separablePair = *opt.separablePair;
     std::shared_ptr<const NNTable> nn;
     if (opt.nnTablePath) {
       if (perturbative)
@@ -2100,6 +2167,8 @@ int main(int argc, char **argv) {
           label += "+" + std::to_string(b) + "b";
         displayForce.kind = label;
       }
+      if (solveForce.separablePair)
+        displayForce.kind += "+sep";
       if (nn)
         displayForce.kind += "+nn";
     }
@@ -2563,6 +2632,13 @@ int main(int argc, char **argv) {
         ";range=" + formatDouble(solveForce.rangeFm) +
         ";strength=" + formatDouble(solveForce.strengthMev) +
         ";spin=" + formatDouble(solveForce.spinMev);
+    if (solveForce.separablePair) {
+      const SeparablePairForce &sp = *solveForce.separablePair;
+      forceText += ";separable_pair=" + formatDouble(sp.singletMev) + ":" +
+                   formatDouble(sp.singletRangeFm) + ":" +
+                   formatDouble(sp.tripletMev) + ":" +
+                   formatDouble(sp.tripletRangeFm);
+    }
     for (const ForceTerm &t : solveForce.terms)
       forceText += ";term=" + std::to_string(t.bodyRank) + ":" +
                    formatDouble(t.kappa) + ":" + formatDouble(t.strengthMev) +

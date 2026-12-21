@@ -50,6 +50,8 @@ Interaction makeInteraction(const std::string &kind, double rangeFm,
   if (f.kind != "spin-local" && f.spinMev != 0.0)
     throw std::invalid_argument(
         "A spin strength requires the spin-local force");
+  if (f.separablePair)
+    validateSeparablePairForce(*f.separablePair);
   return f;
 }
 
@@ -65,6 +67,18 @@ void validateForceTerm(const ForceTerm &term) {
     throw std::invalid_argument("force parameters must be finite");
   if (term.order < 1)
     throw std::invalid_argument("the perturbative order must be positive");
+}
+
+void validateSeparablePairForce(const SeparablePairForce &separable) {
+  for (double v : {separable.singletMev, separable.singletRangeFm,
+                   separable.tripletMev, separable.tripletRangeFm})
+    if (!std::isfinite(v))
+      throw std::invalid_argument(
+          "separable pair force parameters must be finite");
+  if (separable.singletMev != 0.0 && !(separable.singletRangeFm > 0.0))
+    throw std::invalid_argument("separable pair force: invalid singlet range");
+  if (separable.tripletMev != 0.0 && !(separable.tripletRangeFm > 0.0))
+    throw std::invalid_argument("separable pair force: invalid triplet range");
 }
 
 // The kernel treats the separable rank-one SU(4) projector differently from

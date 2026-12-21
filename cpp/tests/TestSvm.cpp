@@ -536,6 +536,102 @@ int main() {
     }
   }
 
+  // 5b5. R99: A=5,6 direct dependent-singlet/triplet separable H0 SVM
+  // for L=0, A=5 L=1, L=2 (D) and coupled L=0/L=2 (SD), including scalar
+  // many-body H0 terms in the API reference path.
+  {
+    const PhysConst pc3;
+    auto anisSvm = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 1;
+      const int d = b.dim;
+      b.widths.assign((size_t)d * d, 0.0);
+      b.directions.assign((size_t)d, 0.0);
+      for (int a = 0; a < d; ++a) {
+        b.widths[(size_t)a * d + a] = 1.0 + 0.13 * a;
+        b.directions[(size_t)a] = 0.11 * (a + 1);
+        for (int c = 0; c < d; ++c)
+          if (a != c)
+            b.widths[(size_t)a * d + c] = 0.015 * (a + c + 1);
+      }
+      return b;
+    };
+    for (int A : {5, 6}) {
+      const Basis b = anisSvm(A);
+      Basis cand = b;
+      for (double &w : cand.widths)
+        w *= 1.2;
+      SvmBasisGenerator gen = [cand](int batch, uint64_t) {
+        return batch == 0 ? cand : Basis{};
+      };
+      Interaction fsep =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      fsep.separablePair = SeparablePairForce{-17.0, 1.8, -9.0, 1.25};
+      fsep.terms = {{3, 2.0, -5.0, 1}};
+      SvmOptions opt;
+      opt.maxShapes = 2;
+      opt.batchSize = 1;
+      opt.maxBatches = 1;
+      opt.trapMev = 20.0;
+      opt.overlapTolerance = 1e-8;
+      opt.physConst = pc3;
+      const double floor = A == 6 ? 1e-8 : 0.0;
+      // L=0 S (A=5) / L=0 [42] (A=6).
+      const SvmResult res = explicitReferenceSvm(A, fsep, b, gen, 0, 0, opt);
+      const ExplicitSectorStates st0 =
+          clusterSpinReferenceStates(A, b, fsep, 0, 20.0, 1e-8, floor, pc3);
+      const ExplicitSectorStates st1 = clusterSpinReferenceStates(
+          A, res.basis, fsep, 0, 20.0, 1e-8, floor, pc3);
+      CHECK(res.accepted >= 1);
+      CHECK_CLOSE(res.initialEnergy, st0.values[0],
+                  1e-10 * std::max(1.0, std::fabs(st0.values[0])));
+      CHECK_CLOSE(res.finalEnergy, st1.values[0],
+                  1e-10 * std::max(1.0, std::fabs(st1.values[0])));
+      std::printf("  A=%d direct separable-pair SVM L0: E %.9f -> %.9f\n", A,
+                  res.initialEnergy, res.finalEnergy);
+      // A=5 L=1 (P) channel.
+      if (A == 5) {
+        SvmOptions optP = opt;
+        optP.ell = 1;
+        const SvmResult resP =
+            explicitReferenceSvm(A, fsep, b, gen, 0, 0, optP);
+        const ExplicitSectorStates p0 =
+            clusterSpinReferenceStates(A, b, fsep, 1, 20.0, 1e-8, 0.0, pc3);
+        const ExplicitSectorStates p1 = clusterSpinReferenceStates(
+            A, resP.basis, fsep, 1, 20.0, 1e-8, 0.0, pc3);
+        CHECK(resP.accepted >= 1);
+        CHECK_CLOSE(resP.initialEnergy, p0.values[0],
+                    1e-10 * std::max(1.0, std::fabs(p0.values[0])));
+        CHECK_CLOSE(resP.finalEnergy, p1.values[0],
+                    1e-10 * std::max(1.0, std::fabs(p1.values[0])));
+        std::printf("  A=5 direct separable-pair SVM P: E %.9f -> %.9f\n",
+                    resP.initialEnergy, resP.finalEnergy);
+      }
+      // L=2 D and coupled L=0/L=2 SD reference paths.
+      for (const std::string &ch : {std::string("D"), std::string("SD")}) {
+        SvmOptions optL2 = opt;
+        optL2.clusterChannel = ch;
+        optL2.l2Basis = b;
+        const SvmResult resL2 =
+            explicitReferenceSvm(A, fsep, b, gen, 0, 0, optL2);
+        const bool includeL0 = ch == "SD";
+        const ExplicitSectorStates ref0 = clusterOrbitalReferenceStates(
+            A, b, b, fsep, includeL0, 20.0, 1e-8, pc3);
+        const ExplicitSectorStates ref1 = clusterOrbitalReferenceStates(
+            A, resL2.basis, resL2.l2Basis, fsep, includeL0, 20.0, 1e-8, pc3);
+        CHECK(resL2.accepted >= 1);
+        CHECK_CLOSE(resL2.initialEnergy, ref0.values[0],
+                    1e-10 * std::max(1.0, std::fabs(ref0.values[0])));
+        CHECK_CLOSE(resL2.finalEnergy, ref1.values[0],
+                    1e-10 * std::max(1.0, std::fabs(ref1.values[0])));
+        std::printf("  A=%d direct separable-pair SVM %s: E %.9f -> %.9f\n", A,
+                    ch.c_str(), resL2.initialEnergy, resL2.finalEnergy);
+      }
+    }
+  }
+
   // 5c. Observable radius tracking/tolerance and seed repeats (R53).
   {
     const Basis all = compactBasis(3, 13, 513, sep, pc);
@@ -1608,6 +1704,80 @@ int main() {
         CHECK(rsline.find(" l2_shapes=") != std::string::npos);
         std::printf("  CLI A=%d cluster Stage B %s SVM OK\n", A,
                     (A == 5 ? "n-alpha" : "a6"));
+
+        // R99: CLI direct separable-pair SVM for all direct cluster
+        // channels (force.separablePair override).
+        {
+          Interaction fsepCli = fin.kernelForce;
+          fsepCli.separablePair = SeparablePairForce{-17.0, 1.8, -9.0, 1.25};
+          std::vector<std::string> svmChannels;
+          if (A == 5)
+            svmChannels = {"S", "P", "D", "SD"};
+          else
+            svmChannels = {"", "D", "SD"};
+          auto recordField = [](const std::string &line,
+                                const std::string &key) {
+            const std::string item = " " + key + "=";
+            const size_t p0 = line.find(item);
+            if (p0 == std::string::npos)
+              return std::string();
+            const size_t b = p0 + item.size();
+            const size_t e = line.find(' ', b);
+            return line.substr(b, e == std::string::npos ? e : e - b);
+          };
+          for (const std::string &ch : svmChannels) {
+            const std::string tag = ch.empty() ? "L0" : ch;
+            const fs::path sbSepOut =
+                dir / ("seppair_out" + std::to_string(A) + tag + ".txt");
+            const fs::path sbSepRec =
+                dir / ("seppair_rec" + std::to_string(A) + tag + ".txt");
+            std::string sepCmd =
+                std::string("\"") + GAUSSCODE_BINARY + "\" svm " +
+                (A == 5 ? "n-alpha" : "a6") + " --basis \"" + inF.string() +
+                "\" --out \"" + sbSepOut.string() +
+                "\" --separable-pair -17,1.8,-9,1.25 --shapes 2 --batch 1 "
+                "--seed 991 --record \"" +
+                sbSepRec.string() + "\"";
+            if (!ch.empty())
+              sepCmd += " --channel " + ch;
+            sepCmd += " > /dev/null 2>&1";
+            CHECK(std::system(sepCmd.c_str()) == 0);
+            const Fixture fsep = readFixture(sbSepOut.string());
+            CHECK(fsep.kernelForce.separablePair.has_value());
+            if (fsep.kernelForce.separablePair) {
+              CHECK_CLOSE(fsep.kernelForce.separablePair->singletMev, -17.0,
+                          1e-14);
+              CHECK_CLOSE(fsep.kernelForce.separablePair->tripletMev, -9.0,
+                          1e-14);
+            }
+            double expected = 0.0;
+            if (ch == "D" || ch == "SD") {
+              const bool includeL0 = ch == "SD";
+              expected = clusterOrbitalReferenceStates(A, fin.basis, fin.basis,
+                                                       fsepCli, includeL0, 20.0,
+                                                       1e-8, pc)
+                             .values[0];
+            } else {
+              const int ell = ch == "P" ? 1 : 0;
+              expected =
+                  clusterSpinReferenceStates(A, fin.basis, fsepCli, ell, 20.0,
+                                             1e-8, A == 6 ? 1e-8 : 0.0, pc)
+                      .values[0];
+            }
+            std::ifstream rsinp(sbSepRec);
+            std::string rslsep;
+            std::getline(rsinp, rslsep);
+            CHECK(rslsep.find(" status=") != std::string::npos);
+            const double got = std::stod(recordField(rslsep, "initial_energy"));
+            CHECK_CLOSE(got, expected,
+                        1e-9 * std::max(1.0, std::fabs(expected)));
+            if (ch == "D" || ch == "SD")
+              CHECK(fsep.hasL2Basis && fsep.l2Basis.shapes == 2);
+          }
+          std::printf("  CLI A=%d direct separable-pair SVM (all channels) "
+                      "OK\n",
+                      A);
+        }
       }
     }
 

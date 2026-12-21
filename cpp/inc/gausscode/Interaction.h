@@ -2,6 +2,7 @@
 #define GAUSSCODE_INTERACTION_H
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,24 @@ struct ForceTerm {
   int order{1};
 };
 
+// PPI-inspired LO separable NN pair force: normalized Gaussian pair
+// projectors |phi_R><phi_R| with phi_R(r) = (2/(pi R^2))^{3/4}
+// exp(-r^2/R^2) in the pair separation r_ij ([eq:separable-force]),
+// independent strengths (MeV) and ranges (fm) in the singlet (P^{0,1}) and
+// triplet (P^{1,0}) channels; zero strength disables a channel. The
+// equal-strength/equal-range case recovers the SU(4) common-strength
+// separable force on the SU(4)-singlet spatial band.
+struct SeparablePairForce {
+  double singletMev{0.0};
+  double singletRangeFm{0.0};
+  double tripletMev{0.0};
+  double tripletRangeFm{0.0};
+};
+
+// Validate a separable singlet/triplet pair force (finite, positive ranges
+// when a channel is enabled).
+void validateSeparablePairForce(const SeparablePairForce &separable);
+
 // Pair force of CG_FewBody [eq:separable-force] / [eq:local-force], with
 // the optional many-body projector terms added to the potential (SU(4)
 // path only).
@@ -35,6 +54,11 @@ struct Interaction {
   // mixing is deferred to P4b.
   std::string nnTable;
   std::shared_ptr<const NNTable> nn;
+  // O30/R99: optional analytic separable singlet/triplet pair H0 added in
+  // the A=5,6 cluster and explicit-sector paths; it is independent of the
+  // local spin-local strength/spin parameters and can be combined with
+  // scalar terms and an NN table.
+  std::optional<SeparablePairForce> separablePair;
 };
 
 // Default parameters of the three built-in kinds (model.DEFAULT_FORCES).
