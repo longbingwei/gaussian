@@ -49,6 +49,5 @@ dist/
 *.fdb_latexmk
 *.toc
 
-# README links to the compiled mathematical note.
-!docs/CG_FewBody.pdf
+# Generated PDFs/notes are kept local only; build with docs/build_note.sh.
 .venv/
