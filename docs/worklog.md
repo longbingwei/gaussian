@@ -1,3 +1,13 @@
+# 2026-12-21: R112 Record contact matrix and CMake/test details in plan
+
+- Updated `docs/force-set-refactor-plan.md` to freeze the per-A first-cut
+  W1 `DerivativeContact` capability matrix (A=2 S-wave only; A=3,4 all
+  four; A=5/6 channel-specific S/P/SD contacts), add concrete CMake
+  label/check-target/TestExampleJobs implementation details, state that
+  pair-force CLI overrides are intentionally absent in the first cut
+  (parameter file authoritative), and state that no all-component A=6
+  perturbative CLI mode is exposed initially.
+
 # 2026-12-21: R111 Address remaining plan audit issues
 
 - Updated `docs/force-set-refactor-plan.md` for the blocking and medium

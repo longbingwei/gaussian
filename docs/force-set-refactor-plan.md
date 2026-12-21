@@ -118,8 +118,19 @@ New inventory kind `SeparablePair`:
   extras. The parameter file must supply the complete applicable
   contact channel set for the system; a missing required contact term is
   a validation error. The first implementation has no
-  `--no-w1-contacts` flag; applicable channels are defined by the
-  system capability matrix in the implementation notes.
+  `--no-w1-contacts` flag.
+
+Per-A first-cut W1 `DerivativeContact` capability matrix:
+
+| A / channel | allowed contacts | rejected in first cut |
+|---|---|---|
+| A=2 | `1S0`, `3S1` | `SD`, `3P0` |
+| A=3,4 explicit sectors | `1S0`, `3S1`, `3P0`, `SD` | none among the four |
+| A=5 S (L=0) | `1S0`, `3S1` | `3P0`, `SD` (use P/SD channel) |
+| A=5 P (L=1) | `1S0`, `3S1`, `3P0` | `SD` (use SD response path) |
+| A=5 SD response | `1S0`, `3S1`, `SD` | `3P0` (use P channel) |
+| A=6 L=0 | `1S0`, `3S1` | `3P0`, `SD` (use SD response path) |
+| A=6 SD response | `1S0`, `3S1`, `SD` | `3P0` (needs future L=1 support) |
 
 New-schema prescription summary:
 
@@ -254,7 +265,8 @@ New force-set mode:
 - All-component A=6 support is later work: either loop over the six
   components or add a full component-space driver. Set 0/1/2 first
   support selected components for A=5,6 and all components for the
-  dense H0 cluster solves.
+  dense H0 cluster solves. The first implementation exposes no
+  all-component A=6 perturbative CLI mode.
 
 ### H. Test labels, check targets and existing-test assignment
 
@@ -305,6 +317,26 @@ Initial existing-test assignment:
 `legacy` is reserved for tests that only exercise legacy PPI/table
 paths once those are split; initially the table above is the complete
 label assignment. No new Set-N cases are added to the catch-all tests.
+
+CMake implementation details:
+
+- Extend `gausscode_add_test` (or add a sibling helper) to accept
+  `LABELS` and set `set_tests_properties(`${name}` PROPERTIES LABELS
+  "...")`; register the new Set-0/1/2 binaries and `TestExampleJobs`
+  with the labels above.
+- Set `TestExampleJobs` properties `FIXTURES_REQUIRED deuteron_fixtures`
+  and `WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}`; compile-in
+  `GAUSSCODE_BINARY` and `GAUSSCODE_SOURCE_DIR` as for existing CLI
+  tests. It passes temp `csv`/`record` overrides and checks exit status
+  and `status=ok`.
+- Add custom targets `check-set0`, `check-set1`, `check-set2` that run
+  `ctest --test-dir ${CMAKE_BINARY_DIR} -L setN -LE "slow|heavy"
+  --output-on-failure` and depend on the corresponding fast test
+  targets; add `check-setN-full` running `-L setN`.
+- Add `ExportFixtures`/`ExportHeavyFixtures` labels `setup;fast` and
+  `setup;heavy`; keep existing fixture requirements intact.
+- No automatic label inference from test names; labels live in the
+  CMake registration alongside each test.
 
 ## Force-set definitions
 
@@ -419,8 +451,10 @@ Layering:
 - CLI selection: `--force-set 0|1|2` (job key `force_set`) selects the
   new force-set path together with `--inventory FILE`. Existing
   `--term`/`--term-w1`, `--no-w1-3nf`, `--no-w1-4nf` and
-  `--nn-table-w1` remain explicit overrides; pair parameters stay in
-  the inventory file.
+  `--nn-table-w1` remain explicit overrides. No new pair-force CLI
+  override flags are added in the first implementation; pair parameters
+  live only in the inventory/parameter file. Legacy `--separable-pair`
+  remains unchanged for legacy runs.
 - New inventory file skeleton:
 
 ```text
@@ -523,11 +557,12 @@ with labels `set0`/`set1`/`set2` plus `examples`.
 
 ## Open decisions / risks
 
-- Exact CLI override syntax for pair-force fields is optional; the
-  parameter file is authoritative. Legacy `--separable-pair` remains
-  unchanged initially.
+- Pair-force CLI override syntax is intentionally absent in the first
+  implementation; the parameter file is authoritative. Legacy
+  `--separable-pair` remains unchanged initially.
 - All-component A=6 perturbative support remains a separate larger
-  driver task after selected-component Set 0/1/2 work.
+  driver task after selected-component Set 0/1/2 work; no CLI mode is
+  exposed for it initially.
 - Existing table-driven/PPI paths must remain functional while new
   force-set paths are introduced; do not remove table code.
 - The exact per-A applicable W1 `DerivativeContact` channel set must be

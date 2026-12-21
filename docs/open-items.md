@@ -72,6 +72,7 @@ notes are in O37. Next: P9/P10 (O25/O26) as prioritized. New development is in `
 
 | id | item | outcome |
 |---|---|---|
+| R112 | Force-set refactor plan remaining checklist details: per-A W1 contact capability matrix, CMake label/check-target/TestExampleJobs implementation notes, explicit no pair-force CLI overrides in first cut, and no all-component A=6 perturbative CLI mode initially | working tree, 2026-12-21 |
 | R111 | Force-set refactor plan remaining audit fixes: A=2 S-wave-only W1 capability and rejection of SD/3P0/non-S-wave table blocks, distinct `pair-w1`/`table-w1` labels, required-contact skeleton lines, staging wording, and A=5,6 table/contact component-diagonal policy | working tree, 2026-12-21 |
 | R110 | Force-set refactor plan updated with second-audit corrections: per-A realization matrix, explicit `forceSet` dispatch, standalone W1 table source/overload, required W1 contacts, H0/W1 `SeparablePair` mapping, channel-diagonal A=2 wording, A=5/6 component ranges, new test labels and general `--force-set` selection | working tree, 2026-12-21 |
 | R109 | Force-set refactor plan expanded with resolved interface decisions: force-set/legacy-prescription split, `SeparablePair` schema and placements, new-schema `FittedShift` rejection, W1 separable-pair `SectorOperatorGroup` representation, A=2 two-channel design, W1-only table/record fields, 47-column CSV/record additions, A=5,6 component policy, existing-test label map and concrete staging | working tree, 2026-12-21 |
