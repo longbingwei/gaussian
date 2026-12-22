@@ -274,7 +274,7 @@ std::string quantumContextRecord(const QuantumContext &context) {
 }
 
 BackendCapabilities cgv1BackendCapabilities() {
-  return BackendCapabilities{false, true, false};
+  return BackendCapabilities{true, true, false};
 }
 
 SystemContext systemContext(const QuantumContext &context) {

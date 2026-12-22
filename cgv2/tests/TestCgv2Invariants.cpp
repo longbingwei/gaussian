@@ -49,6 +49,23 @@ void checkClose(double got, double want, double tol, const char *expr,
 #define CHECK_CLOSE(got, want, tol)                                            \
   checkClose((got), (want), (tol), #got, __LINE__)
 
+template <typename Fn> void expectThrow(const Fn &fn, const char *fragment) {
+  bool threw = false;
+  std::string message;
+  try {
+    fn();
+  } catch (const std::exception &e) {
+    threw = true;
+    message = e.what();
+  }
+  check(threw, "expected exception", __LINE__);
+  if (threw && message.find(fragment) == std::string::npos) {
+    std::printf("FAIL %s:%d: message '%s' does not contain '%s'\n", __FILE__,
+                __LINE__, message.c_str(), fragment);
+    ++failures;
+  }
+}
+
 double maxAbs(const std::vector<double> &values) {
   double out = 0.0;
   for (double value : values)
@@ -106,7 +123,8 @@ ResolvedForceSet loadSet(const fs::path &root, const char *set) {
 
 gs::PerturbativeSectorSpec makeSpec(const ResolvedForceSet &forceSet,
                                     const gs::Fixture &fx, int A, int twoS,
-                                    int twoT, int component) {
+                                    int twoT, int component,
+                                    std::optional<int> twoMT = std::nullopt) {
   gs::PerturbativeSectorSpec base;
   base.particles = A;
   base.basis0 = fx.basis;
@@ -120,6 +138,7 @@ gs::PerturbativeSectorSpec makeSpec(const ResolvedForceSet &forceSet,
   QuantumContext ctx;
   ctx.particles = A;
   ctx.orbitalL = 0;
+  ctx.twoMT = twoMT;
   if (A == 5 || A == 6)
     ctx.clusterComponent = component;
   return adaptForceSet(forceSet, ctx, base);
@@ -498,6 +517,94 @@ gs::PerturbativeLevel trapCase(const fs::path &root, int A) {
   return lv;
 }
 
+void checkMT(const fs::path &root) {
+  const gs::Fixture fx = gs::readFixture(
+      (root / "examples" / "force-sets" / "fixtures" / "triton.txt").string());
+  const ResolvedForceSet fs = loadSet(root, "set0");
+  auto run = [&](std::optional<int> mt) {
+    const gs::PerturbativeSectorSpec spec = makeSpec(fs, fx, 3, 1, 1, 0, mt);
+    return gs::solvePerturbativeSystem(gs::buildPerturbativeSystem(spec));
+  };
+  const gs::PerturbativeLevel base = run(std::nullopt);
+  const gs::PerturbativeLevel triton = run(-1);
+  const gs::PerturbativeLevel helion = run(1);
+  CHECK(base.pointProtonRadius.has_value());
+  CHECK(triton.pointProtonRadius.has_value());
+  CHECK(helion.pointProtonRadius.has_value());
+  if (!base.pointProtonRadius || !triton.pointProtonRadius ||
+      !helion.pointProtonRadius)
+    return;
+  // Unset keeps the legacy triton (M_T = -1/2) insertion.
+  CHECK_CLOSE(triton.e0, base.e0, 1e-10);
+  CHECK_CLOSE(triton.e1, base.e1, 1e-10);
+  CHECK_CLOSE(triton.e2, base.e2, 1e-10);
+  CHECK_CLOSE(triton.matterRadius.r, base.matterRadius.r, 1e-10);
+  CHECK_CLOSE(triton.matterRadius.delta, base.matterRadius.delta, 1e-10);
+  CHECK_CLOSE(triton.pointProtonRadius->r, base.pointProtonRadius->r, 1e-9);
+  CHECK_CLOSE(triton.pointProtonRadius->delta, base.pointProtonRadius->delta,
+              1e-9);
+  // Helion shares the spatial state and differs only in Z/N.
+  CHECK_CLOSE(helion.e0, base.e0, 1e-9);
+  CHECK_CLOSE(helion.e1, base.e1, 1e-9);
+  CHECK_CLOSE(helion.e2, base.e2, 1e-9);
+  CHECK_CLOSE(helion.matterRadius.r, base.matterRadius.r, 1e-9);
+  const double rm = base.matterRadius.r;
+  const double rpH = base.pointProtonRadius->r;
+  const double rpHe = helion.pointProtonRadius->r;
+  CHECK_CLOSE(rpHe * rpHe, 0.5 * (3.0 * rm * rm - rpH * rpH), 1e-7);
+  const double dRm = base.matterRadius.delta;
+  const double drH = base.pointProtonRadius->delta;
+  const double drHe = helion.pointProtonRadius->delta;
+  CHECK_CLOSE(2.0 * rpHe * drHe, 3.0 * rm * dRm - rpH * drH, 1e-7);
+  CHECK(base.chargeRadius.has_value() && helion.chargeRadius.has_value());
+  if (base.chargeRadius && helion.chargeRadius)
+    CHECK(std::fabs(helion.chargeRadius->r - base.chargeRadius->r) > 1e-3);
+  // Export carries the twoMT context.
+  const gs::PerturbativeSectorSpec heSpec = makeSpec(fs, fx, 3, 1, 1, 0, 1);
+  const gs::PerturbativeSystem heSystem = gs::buildPerturbativeSystem(heSpec);
+  const gs::PerturbativeLevel heLv = gs::solvePerturbativeSystem(heSystem);
+  const double r2 = heSpec.force.rangeFm * heSpec.force.rangeFm;
+  gs::Basis physical = heSpec.basis0;
+  for (double &width : physical.widths)
+    width /= r2;
+  StateExport exported = perturbativeReferenceExport(heSystem, &heLv, 0);
+  exported.basis = physical;
+  exported.context.particles = 3;
+  exported.context.orbitalL = 0;
+  exported.twoS = 1;
+  exported.twoT = 1;
+  exported.twoJ = 1;
+  exported.parity = 1;
+  exported.permutationConvention = "perturbative-reference";
+  exported.spinIsospinConvention = "spin-local";
+  const std::string text = stateExportText(exported);
+  CHECK(text.find("twoMT 1\n") != std::string::npos);
+  CHECK(stateExportText(parseStateExportText(text)) == text);
+  // A=4 T=0 explicit twoMT=0 matches the legacy r_pp = r_m path.
+  {
+    const gs::Fixture alpha = gs::readFixture(
+        (root / "examples" / "force-sets" / "fixtures" / "alpha.txt").string());
+    const gs::PerturbativeSectorSpec legacy = makeSpec(fs, alpha, 4, 0, 0, 0);
+    const gs::PerturbativeSectorSpec explicitMt =
+        makeSpec(fs, alpha, 4, 0, 0, 0, 0);
+    CHECK(explicitMt.twoMT.has_value() && *explicitMt.twoMT == 0);
+    const gs::PerturbativeLevel lvLegacy = gs::perturbSector(legacy);
+    const gs::PerturbativeLevel lvMt = gs::perturbSector(explicitMt);
+    CHECK_CLOSE(lvMt.e0, lvLegacy.e0, 1e-10);
+    CHECK_CLOSE(lvMt.e1, lvLegacy.e1, 1e-10);
+    CHECK(lvMt.pointProtonRadius.has_value());
+    if (lvMt.pointProtonRadius)
+      CHECK_CLOSE(lvMt.pointProtonRadius->r, lvMt.matterRadius.r, 1e-9);
+  }
+  // Invalid magnetic labels / sectors are rejected.
+  expectThrow([&] { (void)makeSpec(fs, fx, 3, 1, 1, 0, 0); }, "twoMT");
+  expectThrow([&] { (void)run(3); }, "twoMT");
+  gs::PerturbativeSectorSpec cluster = makeSpec(fs, fx, 3, 1, 1, 0);
+  cluster.twoMT = 1;
+  cluster.particles = 5;
+  expectThrow([&] { (void)gs::buildPerturbativeSystem(cluster); }, "twoMT");
+}
+
 } // namespace
 
 int main() {
@@ -519,6 +626,7 @@ int main() {
   checkScaling(root, {"set2", 4, 0});
   checkSymmetry(root);
   checkManyBodyKernels(root);
+  checkMT(root);
   trapCase(root, 3);
   trapCase(root, 4);
   if (failures == 0)

@@ -313,11 +313,18 @@ exp(-r_ij^2/R^2)`:
   `--pt-cg-max-iterations N`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
   PATH`, `--omega0`, `--csv`, `--record`, `--format csv|table`,
-  `--force-set 0|1|2`,
+  `--two-mt M` (A=3,4 explicit Stage A), `--force-set 0|1|2`,
   `--term b,kappa,g`, `--term-w1 b,kappa,g`,
   `--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH` (job keys
   `force_set`, `term`, `term_w1`, `no_w1_3nf`, `no_w1_4nf`,
-  `nn_table_w1`). For force-set inventories `--term`/`term` replaces the
+  `nn_table_w1`, `two_mt`).
+- A=3/4 explicit perturbative M_T (R178): `--two-mt M` (job key
+  `two_mt`) selects the physical twice-`M_T` for the one-body
+  proton/neutron observables: `A=3, T=1/2` accepts `1` (3He, Z=2) and
+  `-1` (3H, Z=1); `A=4, T=0` accepts `0`; unset keeps the legacy 3H
+  charge-conjugate triton insertion and the `r_pp = r_m` alpha path. The
+  record gains `two_mt=M` when set; CSV columns are unchanged. Stage B
+  and A=2/5/6 reject the option. For force-set inventories `--term`/`term` replaces the
   H0 `Scalar3NF`/`Model4NF` list, `--term-w1`/`term_w1` replaces the W1
   list (same body-rank label is kept when overriding an existing term),
   and the W1 disable flags remove matching terms after these overrides;
@@ -728,8 +735,8 @@ fixture, default.
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `format`,
-`profile`,
-`nn_table`, `sector`, `inventory`, `force_set`, `no_w1_3nf`,
+`profile`, `nn_table`, `sector`, `two_mt`, `inventory`, `force_set`,
+`no_w1_3nf`,
 `term_w1`, `no_w1_4nf`, `nn_table_w1`, `pt_solver`, `pt_cg_tol`,
 `pt_cg_max_iterations`, `response_svm`, `response_candidates`,
 `pt_report`, `nn_require_coverage`, `iterate_tensor`, `stage_b` (alias

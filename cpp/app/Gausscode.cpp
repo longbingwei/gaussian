@@ -45,7 +45,7 @@ void usage(std::ostream &os) {
         "                 [--channel S|P|both|D|SD] (D/SD: n-alpha/a6 dense\n"
         "                 cluster L=2 / coupled S-D orbital solve)\n"
         "                 [--overlap-tolerance T] [--sector "
-        "L,twoS,twoJ,twoT,parity] [--term b,kappa,g]...\n"
+        "L,twoS,twoJ,twoT,parity] [--two-mt M] [--term b,kappa,g]...\n"
         "                 [--term-w1 b,kappa,g]... (force-set W1 override)\n"
         "                 [--separable-pair GS,RS,GT,RT] (direct-H0 "
         "separable singlet/triplet 2NF)\n"
@@ -257,6 +257,7 @@ struct Options {
   std::optional<std::string> nnTablePath, inventoryPath, ptReportPath;
   bool requireCoverage = false;
   std::optional<Sector> sectorArg;
+  std::optional<int> twoMT; // O50/R178: A=3,4 explicit perturbative M_T
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
   bool profile = false;
@@ -333,6 +334,8 @@ void parseFlags(const std::string &command,
     } else if (a == "--overlap-tolerance") {
       opt.overlapTolerance = parseDouble(value(), a);
       opt.hasOverlapTolerance = true;
+    } else if (a == "--two-mt") {
+      opt.twoMT = parseInt(value(), a);
     } else if (a == "--sector") {
       opt.sectorArg = parseSector(value(), particleCount(command), a);
     } else if (a == "--cutoff") {
@@ -405,39 +408,23 @@ std::string parseJob(const JobFile &job, Options &opt) {
   static const char *constantKeys[] = {
       "hbarC", "mN",  "massN", "mpi",      "massPi",
       "gA",    "fpi", "massP", "r_proton", "r2_neutron"};
-  static const char *nativeKeys[] = {"system",
-                                     "basis",
-                                     "omega0",
-                                     "levels",
-                                     "channel",
-                                     "overlap_tolerance",
-                                     "term",
-                                     "term_w1",
-                                     "separable_pair",
-                                     "eigensolver",
-                                     "lanczos_tol",
-                                     "lanczos_restarts",
-                                     "max_memory_gb",
-                                     "csv",
-                                     "record",
-                                     "format",
-                                     "profile",
-                                     "nn_table",
-                                     "sector",
-                                     "inventory",
-                                     "force_set",
-                                     "no_w1_3nf",
-                                     "no_w1_4nf",
-                                     "nn_table_w1",
-                                     "pt_solver",
-                                     "pt_cg_tol",
-                                     "pt_cg_max_iterations",
-                                     "response_svm",
-                                     "response_candidates",
-                                     "pt_report",
-                                     "nn_require_coverage",
-                                     "iterate_tensor",
-                                     "stage_b"};
+  static const char *nativeKeys[] = {"system",         "basis",
+                                     "omega0",         "levels",
+                                     "channel",        "overlap_tolerance",
+                                     "term",           "term_w1",
+                                     "separable_pair", "eigensolver",
+                                     "lanczos_tol",    "lanczos_restarts",
+                                     "max_memory_gb",  "csv",
+                                     "record",         "format",
+                                     "profile",        "nn_table",
+                                     "sector",         "two_mt",
+                                     "inventory",      "force_set",
+                                     "no_w1_3nf",      "no_w1_4nf",
+                                     "nn_table_w1",    "pt_solver",
+                                     "pt_cg_tol",      "pt_cg_max_iterations",
+                                     "response_svm",   "response_candidates",
+                                     "pt_report",      "nn_require_coverage",
+                                     "iterate_tensor", "stage_b"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -560,6 +547,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
   if (job.has("sector"))
     opt.sectorArg =
         parseSector(job.get("sector", ""), particleCount(system), "sector");
+  if (job.has("two_mt"))
+    opt.twoMT = parseInt(job.get("two_mt", ""), "two_mt");
   opt.profile = job.flag("profile", false);
   opt.physConst = physConstFromJob(job);
   opt.jobSource = job.srcName();
@@ -2160,6 +2149,10 @@ int main(int argc, char **argv) {
           "Use a positive level count and an overlap tolerance between zero "
           "and one");
     const bool perturbative = opt.inventoryPath.has_value();
+    if (opt.twoMT && !perturbative)
+      throw std::invalid_argument(
+          "--two-mt/two_mt is only supported for A=3,4 perturbative "
+          "explicit-sector runs");
     if (opt.iterateTensor && !perturbative)
       throw std::invalid_argument(
           "--iterate-tensor requires --inventory (perturbative runs)");
@@ -2367,6 +2360,15 @@ int main(int argc, char **argv) {
         throw std::invalid_argument(
             "perturbative runs support A=2..6 explicit/channel/cluster "
             "sectors");
+      if (opt.twoMT) {
+        if (fx.particles != 3 && fx.particles != 4)
+          throw std::invalid_argument(
+              "--two-mt/two_mt is only supported for A=3,4 explicit "
+              "perturbative runs");
+        if (perturbativeStageB)
+          throw std::invalid_argument(
+              "two_mt supports the Stage A explicit path only");
+      }
       int ptOrbitalL = 0;
       std::string clusterChannel;
       if (clusterPt) {
@@ -2628,6 +2630,7 @@ int main(int argc, char **argv) {
           spec.orbitalL = clusterPt ? ptOrbitalL : 0;
           spec.clusterChannel = clusterChannel;
           spec.clusterComponent = 0;
+          spec.twoMT = opt.twoMT;
           spec.h0Mev = trap;
           spec.overlapTolerance = cut;
           spec.physConst = opt.physConst;
@@ -2887,6 +2890,8 @@ int main(int argc, char **argv) {
              << sha256File(*opt.inventoryPath)
              << " inventory_tables=" << *inventoryManifest
              << " inventory_tables_sha256=" << *inventoryTablesHash;
+      if (opt.twoMT)
+        record << " two_mt=" << *opt.twoMT;
       if (forceSetMode) {
         record << " force_set=" << ordering->forceSet
                << " h0_model=" << ordering->h0Model

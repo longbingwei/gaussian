@@ -61,6 +61,12 @@ struct PerturbativeSectorSpec {
   // unused). Empty keeps the legacy S/P single-component path.
   int orbitalL{0};
   int clusterComponent{0};
+  // O50/R178: optional physical twice-M_T for the A=3,4 explicit-sector
+  // point-proton insertion (A=2/5/6 and Stage B reject it). Unset keeps the
+  // legacy charge-conjugate A=3 T=1/2 triton insertion; set evaluates the
+  // proton projector directly in the (M_S=S, M_T) space and uses
+  // Z = (A + M_T)/2 for the charge radius.
+  std::optional<int> twoMT;
   std::string clusterChannel;
   Interaction force; // spin-local convention H0 force (spinMev = 0 for SU(4))
   // P6c-2b: optional PPI-inspired separable singlet/triplet NN pair force in
@@ -106,6 +112,7 @@ struct PerturbativeSystem {
   int particles{0};
   int twoS{0};
   int twoT{0};
+  std::optional<int> twoMT;
   double rangeFm{1.0};
   double h0Mev{0.0};
   double overlapTolerance{1e-8};

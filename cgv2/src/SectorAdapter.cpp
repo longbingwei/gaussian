@@ -96,6 +96,8 @@ adaptForceSet(const ResolvedForceSet &spec, const QuantumContext &context,
   base.clusterChannel = context.clusterChannel;
   if (context.clusterComponent)
     base.clusterComponent = *context.clusterComponent;
+  if (context.twoMT)
+    base.twoMT = *context.twoMT;
   base.force.terms.clear();
   for (const gausscode::ForceSetManyBodyMaterial &body : material.h0ManyBody)
     base.force.terms.push_back(

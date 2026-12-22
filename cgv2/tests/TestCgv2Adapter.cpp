@@ -116,6 +116,18 @@ void compareLevel(const gs::PerturbativeLevel &got,
   CHECK_CLOSE(got.e2, want.e2, 1e-8);
   CHECK_CLOSE(got.matterRadius.r, want.matterRadius.r, 1e-8);
   CHECK_CLOSE(got.matterRadius.delta, want.matterRadius.delta, 1e-8);
+  CHECK(got.pointProtonRadius.has_value() ==
+        want.pointProtonRadius.has_value());
+  if (got.pointProtonRadius && want.pointProtonRadius) {
+    CHECK_CLOSE(got.pointProtonRadius->r, want.pointProtonRadius->r, 1e-8);
+    CHECK_CLOSE(got.pointProtonRadius->delta, want.pointProtonRadius->delta,
+                1e-8);
+  }
+  CHECK(got.chargeRadius.has_value() == want.chargeRadius.has_value());
+  if (got.chargeRadius && want.chargeRadius) {
+    CHECK_CLOSE(got.chargeRadius->r, want.chargeRadius->r, 1e-8);
+    CHECK_CLOSE(got.chargeRadius->delta, want.chargeRadius->delta, 1e-8);
+  }
   std::printf("  %s: E0 %.6f E1 %.6f E2 %.6f sources %zu\n", what, got.e0,
               got.e1, got.e2, got.sourceNames.size());
 }
@@ -123,6 +135,7 @@ void compareLevel(const gs::PerturbativeLevel &got,
 void compareForceSetFields(const gs::PerturbativeSectorSpec &got,
                            const gs::PerturbativeSectorSpec &want,
                            const char *what) {
+  CHECK(got.twoMT == want.twoMT);
   CHECK(got.separableH0.has_value() == want.separableH0.has_value());
   if (got.separableH0 && want.separableH0) {
     CHECK_CLOSE(got.separableH0->singletMev, want.separableH0->singletMev,
@@ -249,10 +262,13 @@ int main() {
     QuantumContext badCtx = ctx;
     badCtx.twoMT = -99;
     CHECK(!checkForceSetContext(set0, badCtx, 1).ok);
-    // Current cgv1 backend does not advertise explicit twoMT: reject.
+    // R178: the cgv1 backend advertises explicit A=3/4 twoMT.
     const CapabilityResult twoMt =
         checkForceSetContext(set0, ctx, 1, cgv1BackendCapabilities());
-    CHECK(!twoMt.ok && twoMt.message.find("twoMT") != std::string::npos);
+    CHECK(twoMt.ok);
+    BackendCapabilities noMt = cgv1BackendCapabilities();
+    noMt.supportsExplicitMT = false;
+    CHECK(!checkForceSetContext(set0, ctx, 1, noMt).ok);
     BackendCapabilities withMt = cgv1BackendCapabilities();
     withMt.supportsExplicitMT = true;
     CHECK(checkForceSetContext(set0, ctx, 1, withMt).ok);
@@ -262,7 +278,6 @@ int main() {
     badCtx.twoMT = 1;
     CHECK(!checkForceSetContext(set0, badCtx, 1, withMt).ok);
 
-    // A=3/4 twoMT remains capability-rejected by the cgv1 backend.
     QuantumContext validMt;
     validMt.particles = 3;
     validMt.twoMT = 1;
@@ -270,7 +285,14 @@ int main() {
     validMt.twoMT = 3;
     CHECK(!checkForceSetContext(set0, validMt, 1, withMt).ok);
     CHECK(
-        !checkForceSetContext(set0, validMt, 1, cgv1BackendCapabilities()).ok);
+        checkForceSetContext(set0, validMt, 1, cgv1BackendCapabilities()).ok ==
+        false);
+    validMt.twoMT = 1;
+    CHECK(checkForceSetContext(set0, validMt, 1, cgv1BackendCapabilities()).ok);
+    QuantumContext alphaMt;
+    alphaMt.particles = 4;
+    alphaMt.twoMT = 0;
+    CHECK(checkForceSetContext(set0, alphaMt, 0, cgv1BackendCapabilities()).ok);
 
     QuantumContext clusterCtx;
     clusterCtx.particles = 5;
@@ -429,6 +451,24 @@ int main() {
       compareForceSetFields(got, want, name.c_str());
       compareLevel(gs::perturbSector(got), gs::perturbSector(want),
                    name.c_str());
+      // R178: A=3 physical M_T passes through the adapter and the cgv1
+      // oracle gives identical energies, radii and charge radii.
+      for (const std::optional<int> &mt :
+           {std::optional<int>{}, std::optional<int>{-1},
+            std::optional<int>{1}}) {
+        base.twoMT = mt;
+        ctx.twoMT = mt;
+        const gs::PerturbativeSectorSpec wantMt =
+            gs::sectorSpecFromInventory(oracleInv, base);
+        const gs::PerturbativeSectorSpec gotMt =
+            adaptForceSet(cgv2Spec, ctx, base);
+        CHECK(gotMt.twoMT == mt);
+        compareForceSetFields(gotMt, wantMt, name.c_str());
+        const std::string label =
+            std::string(name) + (mt ? " MT=" + std::to_string(*mt) : "");
+        compareLevel(gs::perturbSector(gotMt), gs::perturbSector(wantMt),
+                     label.c_str());
+      }
     }
   }
 

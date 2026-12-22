@@ -1,3 +1,32 @@
+# 2026-12-22: R178 A=3/4 M_T backend amendment (O50)
+
+- cgv1 backend: `PerturbativeSectorSpec::twoMT` / `PerturbativeSystem::twoMT`
+  (Stage A explicit A=3/4 only; A=2/5/6, Stage B/tables and invalid
+  |twoMT|/parity rejected). `buildExplicitSectorMatrices` gained a
+  `directProton` mode that fills unnormalized proton/neutron projector
+  matrices in the highest-weight space (legacy `proton` insertion
+  unchanged); `buildPerturbativeSystem` combines them by isospin symmetry
+  for the physical M_T (`Z=(A+M_T)/2`; alpha twoT=0 uses 1/Z, Z=0 skips
+  the proton radius) so the reference map/H0 stay M-independent.
+- cgv1 CLI/job: `--two-mt M` and job key `two_mt` (A=3/4 explicit
+  perturbative Stage A only), record field `two_mt=M` when set; CSV
+  columns unchanged.
+- cgv2: `cgv1BackendCapabilities().supportsExplicitMT = true`;
+  `adaptForceSet` passes `context.twoMT`; `perturbativeReferenceExport`
+  copies it into the export context.
+- Tests: `TestCgv2Adapter` capability expectations + A=3 M_T oracle
+  parity (-1/+1) with radii; `TestCgv2Invariants` legacy parity at
+  twoMT=-1, charge symmetry for 3He, alpha twoMT=0 r_pp=r_m, twoMT
+  export context, invalid labels; `TestSet0A3A4` A=3/4 M_T parity and
+  charge symmetry; `TestSet0Cli` `--two-mt 1`/job `two_mt=1`/record and
+  `--two-mt 0`/Stage B rejections.
+- Docs: manual (perturbative options, A=3/4 M_T paragraph, job keys),
+  forces (A=3 note, O50 pointer), cgv2.md/README (`supportsExplicitMT`,
+  backend amendment), testing.md, O50 detail.
+- Gates: full build OK; affected tests 12/12 in 32.38 s; clang-format
+  dry-run and `git diff --check` clean; full check-all at end of batch
+  (R180).
+
 # 2026-12-22: R177 Independent cgv2 invariant tests
 
 - Added `cgv2/tests/TestCgv2Invariants.cpp` (`cgv2;slow;invariants`,

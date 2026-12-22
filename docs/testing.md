@@ -202,7 +202,8 @@ CTest targets:
   cgv1 oracle parity, coefficient-level state export validation, frozen
   Set 0/1/2 regression rows and oracle-free invariants (reference-space
   identities, perturbation arithmetic, W1 scaling, SU(4) degeneracy,
-  many-body kernel PSD, exact trap limit, export consistency).
+  many-body kernel PSD, exact trap limit, export consistency, A=3/4
+  `M_T` legacy parity and charge symmetry).
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,

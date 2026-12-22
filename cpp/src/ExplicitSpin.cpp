@@ -822,7 +822,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
                                                    const Basis &basis, int twoS,
                                                    int twoT, int orbitalL,
-                                                   int twoMS, int twoMT) {
+                                                   int twoMS, int twoMT,
+                                                   bool directProton) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A < 2 || A > 4)
     throw std::invalid_argument("explicit sector matrices support A=2..4");
@@ -904,20 +905,37 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   // elements. Only T = 1/2 (twoT == 1) carries the physical triton
   // isospin; other sectors have no proton radius.
   const bool haveProton = A == 3 && twoT == 1;
+  const bool haveProjectors = directProton;
   std::vector<MatrixD> protonOps(A, MatrixD((size_t)dim * dim, 0.0));
+  std::vector<MatrixD> protonDirectOps(A, MatrixD((size_t)dim * dim, 0.0));
+  std::vector<MatrixD> neutronDirectOps(A, MatrixD((size_t)dim * dim, 0.0));
   std::vector<double> protonWeights((size_t)A * d * d, 0.0);
-  if (haveProton) {
+  if (haveProton || haveProjectors) {
     const int wordCount = sp.wordCount;
     for (int e = 0; e < A; ++e) {
       for (int a = 0; a < dim; ++a)
         for (int b = 0; b < dim; ++b) {
-          double sum = 0.0;
+          double legacySum = 0.0, protonSum = 0.0, neutronSum = 0.0;
           for (int sw = 0; sw < wordCount; ++sw)
-            for (int iw = 0; iw < wordCount; ++iw)
-              if ((iw >> e) & 1)
-                sum += sp.basis[a][(size_t)sw * wordCount + iw] *
-                       sp.basis[b][(size_t)sw * wordCount + iw];
-          protonOps[e][(size_t)a * dim + b] = sum;
+            for (int iw = 0; iw < wordCount; ++iw) {
+              const double v = sp.basis[a][(size_t)sw * wordCount + iw] *
+                               sp.basis[b][(size_t)sw * wordCount + iw];
+              const bool isNeutron = ((iw >> e) & 1) != 0;
+              if (haveProton && isNeutron)
+                legacySum += v;
+              if (haveProjectors) {
+                if (isNeutron)
+                  neutronSum += v;
+                else
+                  protonSum += v;
+              }
+            }
+          if (haveProton)
+            protonOps[e][(size_t)a * dim + b] = legacySum;
+          if (haveProjectors) {
+            protonDirectOps[e][(size_t)a * dim + b] = protonSum;
+            neutronDirectOps[e][(size_t)a * dim + b] = neutronSum;
+          }
         }
       for (int a = 0; a < d; ++a)
         for (int b = 0; b < d; ++b)
@@ -934,6 +952,14 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       nperm, std::vector<MatrixD>(npair, MatrixD((size_t)dim * dim)));
   std::vector<std::vector<MatrixD>> protonBlocks(
       nperm, std::vector<MatrixD>(A, MatrixD((size_t)dim * dim)));
+  std::vector<std::vector<MatrixD>> protonDirectBlocks;
+  std::vector<std::vector<MatrixD>> neutronDirectBlocks;
+  if (haveProjectors) {
+    protonDirectBlocks.assign(
+        nperm, std::vector<MatrixD>(A, MatrixD((size_t)dim * dim)));
+    neutronDirectBlocks.assign(
+        nperm, std::vector<MatrixD>(A, MatrixD((size_t)dim * dim)));
+  }
   for (int q = 0; q < nperm; ++q) {
     const auto &lab = perms.labels[q];
     double O[9] = {};
@@ -974,6 +1000,13 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
     if (haveProton)
       for (int e = 0; e < A; ++e)
         protonBlocks[q][e] = multiply(protonOps[e], permBlocks[q], dim);
+    if (haveProjectors)
+      for (int e = 0; e < A; ++e) {
+        protonDirectBlocks[q][e] =
+            multiply(protonDirectOps[e], permBlocks[q], dim);
+        neutronDirectBlocks[q][e] =
+            multiply(neutronDirectOps[e], permBlocks[q], dim);
+      }
   }
 
   const int N = dim * n;
@@ -990,6 +1023,10 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   out.spin.assign(size, 0.0);
   if (haveProton)
     out.proton.assign(size, 0.0);
+  if (haveProjectors) {
+    out.protonProjector.assign(size, 0.0);
+    out.neutronProjector.assign(size, 0.0);
+  }
   const int d2 = dim * dim;
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
@@ -1000,7 +1037,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
           std::pow(std::pow(2.0, d) * std::sqrt(dets[i] * dets[j]), 1.5) /
           factorial * shapeScale[i] * shapeScale[j];
       MatrixD bS(d2, 0.0), bT(d2, 0.0), bR(d2, 0.0), bC(d2, 0.0),
-          bSpin(d2, 0.0), bP(d2, 0.0);
+          bSpin(d2, 0.0), bP(d2, 0.0), bPP(d2, 0.0), bPN(d2, 0.0);
       for (int q = 0; q < nperm; ++q) {
         const double *rot = &rotated[((size_t)q * n + j) * d * d];
         const double *uq = (linear || quadratic)
@@ -1068,7 +1105,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
         for (int p = 0; p < npair; ++p)
           for (int k = 0; k < d2; ++k)
             bSpin[k] += f[p] * spinBlocks[q][p][k];
-        if (haveProton) {
+        if (haveProton || haveProjectors) {
           for (int e = 0; e < A; ++e) {
             double spatial = 0.0;
             if (quadratic) {
@@ -1085,8 +1122,14 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
               spatial = 3.0 * dp;
             }
             const double weight = ov * spatial;
-            for (int k = 0; k < d2; ++k)
-              bP[k] += weight * protonBlocks[q][e][k];
+            for (int k = 0; k < d2; ++k) {
+              if (haveProton)
+                bP[k] += weight * protonBlocks[q][e][k];
+              if (haveProjectors) {
+                bPP[k] += weight * protonDirectBlocks[q][e][k];
+                bPN[k] += weight * neutronDirectBlocks[q][e][k];
+              }
+            }
           }
         }
       }
@@ -1106,6 +1149,10 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       store(out.spin, bSpin);
       if (haveProton)
         store(out.proton, bP);
+      if (haveProjectors) {
+        store(out.protonProjector, bPP);
+        store(out.neutronProjector, bPN);
+      }
     }
   }
   auto symmetrize = [&](std::vector<double> &M) {
@@ -1123,6 +1170,10 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   symmetrize(out.spin);
   if (haveProton)
     symmetrize(out.proton);
+  if (haveProjectors) {
+    symmetrize(out.protonProjector);
+    symmetrize(out.neutronProjector);
+  }
   return out;
 }
 

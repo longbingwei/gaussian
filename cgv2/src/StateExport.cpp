@@ -459,6 +459,7 @@ perturbativeReferenceExport(const gausscode::PerturbativeSystem &system,
   out.state = st;
   out.context.particles = system.particles;
   out.context.orbitalL = orbitalL;
+  out.context.twoMT = system.twoMT;
   out.twoS = system.twoS;
   out.twoT = system.twoT;
   out.twoJ = system.twoS;

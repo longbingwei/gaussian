@@ -232,5 +232,88 @@ int main() {
     CHECK_CLOSE(lv.matterRadius.delta, c.pinDRm, 2e-5);
   }
 
+  // R178: explicit A=3/4 M_T. Unset keeps the legacy triton insertion;
+  // twoMT=-1 reproduces it directly; twoMT=+1 gives the charge-conjugate
+  // helion radii with the same matter radius/energies.
+  {
+    PerturbativeSectorSpec base;
+    base.particles = 3;
+    base.basis0 = tri0;
+    base.basis2 = tri2;
+    base.force = force;
+    base.twoS = 1;
+    base.twoT = 1;
+    base.h0Mev = 0.0;
+    base.overlapTolerance = tol;
+    base.physConst = pc;
+    auto runMt = [&](std::optional<int> mt) {
+      PerturbativeSectorSpec withMt = sectorSpecFromInventory(inv, base);
+      withMt.twoMT = mt;
+      return perturbSector(withMt);
+    };
+    const PerturbativeLevel legacy = runMt(std::nullopt);
+    const PerturbativeLevel triton = runMt(-1);
+    const PerturbativeLevel helion = runMt(1);
+    CHECK(legacy.pointProtonRadius.has_value());
+    CHECK(triton.pointProtonRadius.has_value());
+    CHECK(helion.pointProtonRadius.has_value());
+    if (legacy.pointProtonRadius && triton.pointProtonRadius &&
+        helion.pointProtonRadius) {
+      CHECK_CLOSE(triton.e0, legacy.e0, 1e-10);
+      CHECK_CLOSE(triton.e1, legacy.e1, 1e-10);
+      CHECK_CLOSE(triton.pointProtonRadius->r, legacy.pointProtonRadius->r,
+                  1e-9);
+      CHECK_CLOSE(triton.pointProtonRadius->delta,
+                  legacy.pointProtonRadius->delta, 1e-9);
+      CHECK_CLOSE(helion.e0, legacy.e0, 1e-9);
+      CHECK_CLOSE(helion.e1, legacy.e1, 1e-9);
+      CHECK_CLOSE(helion.matterRadius.r, legacy.matterRadius.r, 1e-9);
+      const double rm = legacy.matterRadius.r;
+      const double rpH = legacy.pointProtonRadius->r;
+      const double rpHe = helion.pointProtonRadius->r;
+      CHECK_CLOSE(rpHe * rpHe, 0.5 * (3.0 * rm * rm - rpH * rpH), 1e-7);
+      CHECK(legacy.chargeRadius.has_value() && helion.chargeRadius.has_value());
+      if (legacy.chargeRadius && helion.chargeRadius)
+        CHECK(std::fabs(helion.chargeRadius->r - legacy.chargeRadius->r) >
+              1e-3);
+      std::printf("  M_T triton rpp %.9f helion rpp %.9f rm %.9f\n", rpH, rpHe,
+                  rm);
+    }
+    bool threw = false;
+    try {
+      (void)runMt(0);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+
+    PerturbativeSectorSpec alphaBase = base;
+    alphaBase.particles = 4;
+    alphaBase.basis0 = alp0;
+    alphaBase.basis2 = alp2;
+    alphaBase.twoS = 0;
+    alphaBase.twoT = 0;
+    PerturbativeSectorSpec alphaMt = sectorSpecFromInventory(inv, alphaBase);
+    alphaMt.twoMT = 0;
+    const PerturbativeLevel lvAlphaMt = perturbSector(alphaMt);
+    const PerturbativeLevel lvAlpha =
+        perturbSector(sectorSpecFromInventory(inv, alphaBase));
+    CHECK_CLOSE(lvAlphaMt.e0, lvAlpha.e0, 1e-10);
+    CHECK_CLOSE(lvAlphaMt.e1, lvAlpha.e1, 1e-10);
+    CHECK(lvAlphaMt.pointProtonRadius.has_value());
+    if (lvAlphaMt.pointProtonRadius)
+      CHECK_CLOSE(lvAlphaMt.pointProtonRadius->r, lvAlphaMt.matterRadius.r,
+                  1e-9);
+    threw = false;
+    try {
+      PerturbativeSectorSpec badAlpha = sectorSpecFromInventory(inv, alphaBase);
+      badAlpha.twoMT = 2;
+      (void)perturbSector(badAlpha);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
+
   return gausscode_test::finish("TestSet0A3A4");
 }

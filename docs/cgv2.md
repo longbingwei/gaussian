@@ -622,11 +622,13 @@ requirements instead of assuming conservation silently.
   BackendCapabilities)` returns a structured `CapabilityResult`/explicit
   capability error; both public queries and validation use it.
   Unsupported quantum contexts are rejected in the adapter. Any cgv1
-  backend change requires a separate plan amendment. Currently the cgv1
-  `PerturbativeSectorSpec` has `clusterComponent` but no explicit
-  `twoMT`, so A=3/4 `twoMT` and M_T-dependent proton/neutron observables
-  are capability-rejected in cgv2 until a backend amendment is approved
-  (or O50 records that limitation).
+  backend change requires a separate plan amendment. R178 supplies that
+  amendment: `PerturbativeSectorSpec::twoMT` retains the A=3/4 physical
+  `M_T`, the proton/neutron one-body insertions are combined in the
+  highest-weight reference space by isospin symmetry with
+  `Z = (A + M_T)/2` charge radii, and `cgv1BackendCapabilities()`
+  advertises `supportsExplicitMT = true` (Stage A A=3/4 explicit
+  perturbative path; Stage B and A=2/5/6 reject `twoMT`).
 - **Observable character:** the minimal first scope includes a separate
   proton/neutron insertion character so M_T and charge-radius selection
   is explicit; it is not part of the force/Hamiltonian character.
@@ -797,9 +799,11 @@ Committed in R157:
 2. O50 quantum numbers/observables: required `clusterComponent` for
    A=5/6; optional `twoMT` for A=3/4 in `QuantumContext`; minimal
    proton/neutron `ObservableCharacter`; admissibility validation;
-   record-only `quantumContextRecord`. A=3/4 `twoMT` and
-   \(M_T\)-dependent observables remain capability-rejected until a
-   separate cgv1 backend amendment is approved.
+   record-only `quantumContextRecord`. R178 adds the cgv1 backend
+   amendment (`PerturbativeSectorSpec::twoMT`, direct proton/neutron
+   insertions, `Z=(A+M_T)/2` charge radii, `supportsExplicitMT = true`),
+   enabling A=3/4 `twoMT` and M_T-dependent observables through the
+   adapter.
 3. O51 coefficient-level state export: `StateExport`/`writeStateFile`
    writes a separate deterministic state file (v2 after R160) with
    `RetainedState` `z`/`c`, complete map fields, basis fingerprint,

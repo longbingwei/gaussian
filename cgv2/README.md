@@ -32,7 +32,9 @@ Current stages (F1-F5):
     through the neutral `gausscode::ForceSetMaterialize` seam
   - `OperatorCharacter`/`ObservableCharacter`, structured
     `CapabilityResult`, conservative `BackendCapabilities` rejection
-    (including table-contaminated base configurations)
+    (including table-contaminated base configurations), and the R178
+    `supportsExplicitMT = true` / `twoMT` pass-through for A=3/4
+    explicit Stage A runs
   - oracle parity against the cgv1 force-set path (A=2, A=3, A=5/6
     selected-component and SD smoke)
 - `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)
@@ -71,7 +73,8 @@ Current stages (F1-F5):
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,
   many-body kernel PSD, exact single-shape trap limit and export
-  consistency (R177).
+  consistency (R177), plus A=3/4 `M_T` legacy parity, charge symmetry and
+  twoMT export context (R178).
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
 parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2

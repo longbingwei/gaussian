@@ -39,9 +39,16 @@ struct ExplicitSectorMatrices {
   int shapes{0};
   int internalDim{0};
   std::vector<double> overlap, kinetic, rho, central, spin;
-  // A=3 T=1/2 point-proton insertion ([eq:point-proton]) by charge
-  // symmetry; empty for other isospin sectors.
+  // Legacy A=3 T=1/2 physical-triton point-proton insertion
+  // ([eq:point-proton]) by charge symmetry: the neutron projector (bit 1)
+  // of the highest-weight space, empty for other isospin sectors.
   std::vector<double> proton;
+  // Unnormalized one-body nucleon projectors sum_{i in p/n} r_i^2 (X/R
+  // units) in the current (twoMS, twoMT) space, filled when
+  // directProton=true (O50/R178). The perturbative driver combines them
+  // for the requested physical M_T.
+  std::vector<double> protonProjector;
+  std::vector<double> neutronProjector;
 };
 
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
@@ -50,7 +57,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
                                                    const Basis &basis, int twoS,
                                                    int twoT, int orbitalL,
-                                                   int twoMS, int twoMT);
+                                                   int twoMS, int twoMT,
+                                                   bool directProton = false);
 
 // Canonical metric map of an explicit sector (overlap only), for the
 // rectangular Blocks transition API of plan sec. 2.
