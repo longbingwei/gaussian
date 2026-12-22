@@ -2,6 +2,7 @@
 // antisymmetrizer weights matching the SU(4) [41]/[42] projectors, partner
 // resolution, spectrum parity with explicit weights and CLI sector labels.
 #include "TestHarness.h"
+#include "TestSections.h"
 
 #include <algorithm>
 #include <cmath>
@@ -234,34 +235,68 @@ void checkSameLevels(const SolveResult &a, const SolveResult &b,
 
 } // namespace
 
-int main() {
-  // 1. Explicit cluster states: orthonormal, S^2 and T^2 eigenstates.
-  for (int A : {5, 6}) {
-    const auto states = clusterInternalStates(A);
-    const int expected = A == 5 ? 4 : 6;
-    CHECK((int)states.size() == expected);
-    std::vector<int> id(A);
-    std::iota(id.begin(), id.end(), 0);
-    for (int a = 0; a < expected; ++a) {
-      const ClusterInternalState &sa = states[a];
-      CHECK(sa.particles == A);
-      double norm2 = 0.0;
-      for (double v : sa.amplitudes)
-        norm2 += v * v;
-      CHECK_CLOSE(norm2, 1.0, 1e-12);
-      const double S = 0.5 * sa.twoS, T = 0.5 * sa.twoT;
-      CHECK_CLOSE(pairSum(sa, true), 2.0 * S * (S + 1.0) - 1.5 * A, 1e-12);
-      CHECK_CLOSE(pairSum(sa, false), 2.0 * T * (T + 1.0) - 1.5 * A, 1e-12);
-      for (int b = 0; b < expected; ++b)
-        CHECK_CLOSE(clusterPermutationOverlap(sa, states[b], id),
-                    a == b ? 1.0 : 0.0, 1e-12);
+int main(int argc, char **argv) {
+  const std::vector<std::string> sections = {
+      "states",     "solves",         "l2",  "pt",       "pt_ppi", "pt_stageb5",
+      "pt_stageb6", "pt_stageb6_ref", "cli", "separable"};
+  const gausscode_test::SectionSelection selection =
+      gausscode_test::parseSectionSelection(argc, argv, sections);
+  if (!selection.valid) {
+    std::fprintf(stderr, "TestCluster: %s\n", selection.error.c_str());
+    return 2;
+  }
+  if (selection.list) {
+    gausscode_test::printSections(sections);
+    return 0;
+  }
+  const fs::path dir = fixtureDirectory();
+  const fs::path nalphaPath = dir / "nalpha_reduced.txt";
+  const fs::path a6Path = dir / "a6_free.txt";
+  Fixture nalphaFx, a6Fx;
+  Basis nalphaBasis, nalphaAlpha, a6Basis, a6Alpha;
+  const bool haveNalpha = fs::exists(nalphaPath);
+  const bool haveA6 = fs::exists(a6Path);
+  if (selection.run("solves") || selection.run("cli")) {
+    if (haveNalpha) {
+      nalphaFx = readFixture(nalphaPath.string());
+      nalphaBasis = truncateBasis(nalphaFx.basis, 60);
+      nalphaAlpha = truncateBasis(nalphaFx.alphaBasis, 30);
+    }
+    if (haveA6) {
+      a6Fx = readFixture(a6Path.string());
+      a6Basis = truncateBasis(a6Fx.basis, 30);
+      a6Alpha = truncateBasis(a6Fx.alphaBasis, 12);
     }
   }
-  std::printf("  cluster internal states A=5 (4) and A=6 (6) OK\n");
+  gausscode_test::runSelectedSection(selection, "states", [&]() {
+    // 1. Explicit cluster states: orthonormal, S^2 and T^2 eigenstates.
+    for (int A : {5, 6}) {
+      const auto states = clusterInternalStates(A);
+      const int expected = A == 5 ? 4 : 6;
+      CHECK((int)states.size() == expected);
+      std::vector<int> id(A);
+      std::iota(id.begin(), id.end(), 0);
+      for (int a = 0; a < expected; ++a) {
+        const ClusterInternalState &sa = states[a];
+        CHECK(sa.particles == A);
+        double norm2 = 0.0;
+        for (double v : sa.amplitudes)
+          norm2 += v * v;
+        CHECK_CLOSE(norm2, 1.0, 1e-12);
+        const double S = 0.5 * sa.twoS, T = 0.5 * sa.twoT;
+        CHECK_CLOSE(pairSum(sa, true), 2.0 * S * (S + 1.0) - 1.5 * A, 1e-12);
+        CHECK_CLOSE(pairSum(sa, false), 2.0 * T * (T + 1.0) - 1.5 * A, 1e-12);
+        for (int b = 0; b < expected; ++b)
+          CHECK_CLOSE(clusterPermutationOverlap(sa, states[b], id),
+                      a == b ? 1.0 : 0.0, 1e-12);
+      }
+    }
+    std::printf("  cluster internal states A=5 (4) and A=6 (6) OK\n");
+  });
 
   // 2. Explicit antisymmetrizer weights reproduce the SU(4) [41]/[42]
   //    projector weights up to the constants 1/4 (A=5) and 1/9 (A=6).
-  {
+  gausscode_test::runSelectedSection(selection, "states", [&]() {
     const SpatialWeights sw5 = spatialWeights(5);
     const auto st5 = clusterInternalStates(5);
     const std::vector<double> w5 = explicitClusterWeights(5, 0);
@@ -308,12 +343,12 @@ int main() {
     for (int comp = 1; comp < 6; ++comp)
       CHECK(maxAbsDifference(explicitClusterWeights(6, comp), w6) < 1e-13);
     std::printf("  explicit weights match [41]/[42] projectors (1/4, 1/9)\n");
-  }
+  });
 
   // 2b. Cluster pair spin-isospin blocks: permutation identity matches the
   //     explicit antisymmetrizer weights; the summed spin-spin operator
   //     reproduces the total-S relation on every cluster component.
-  {
+  gausscode_test::runSelectedSection(selection, "states", [&]() {
     for (int A : {5, 6}) {
       const auto states = clusterInternalStates(A);
       const int nint = (int)states.size();
@@ -387,12 +422,12 @@ int main() {
       std::printf("  cluster pair transition blocks: 1S0 %.1e 3S1-sum %.1e\n",
                   d0, d3);
     }
-  }
+  });
 
   // 2c. A=5,6 spin-local cluster solver: central limit matches the SU(4)
   //     local path, A=5 components stay degenerate, and A=6 splits the
   //     (S,T)=(1,0)/(0,1) partners by the total-spin sigma.sigma factor.
-  {
+  gausscode_test::runSelectedSection(selection, "solves", [&]() {
     const Basis a4 = smallBasis(4, 1);
     auto anisotropic = [](int A) {
       Basis b;
@@ -480,12 +515,12 @@ int main() {
     CHECK_CLOSE(dE, expected, 1e-8 * std::max(1.0, expected));
     std::printf("  A=5,6 spin-local central parity and A=6 splitting %.6f\n",
                 dE);
-  }
+  });
 
   // 2d. A=5,6 cluster NN-table S-wave potential (O30 phase 3): linearity,
   //     block additivity, symmetry, derivative-contact table solve and
   //     scalar many-body terms in the spin-local cluster path.
-  {
+  gausscode_test::runSelectedSection(selection, "solves", [&]() {
     auto anisotropic = [](int A) {
       Basis b;
       b.particles = A;
@@ -592,12 +627,12 @@ int main() {
         *s6.levels[0].relativeEnergyMev, *l6.levels[0].relativeEnergyMev,
         1e-7 * std::max(1.0, std::fabs(*l6.levels[0].relativeEnergyMev)));
     std::printf("  A=5,6 cluster NN table and many-body terms parity OK\n");
-  }
+  });
 
   // 2e. O30 phase 4 target-set smoke: combined spin-local central+spin,
   //     scalar 3NF and S-wave NN-table/contact potential in one A=5/A=6
   //     H0, plus the CLI path with --term and --nn-table.
-  {
+  gausscode_test::runSelectedSection(selection, "solves", [&]() {
     auto anisotropic = [](int A) {
       Basis b;
       b.particles = A;
@@ -680,11 +715,11 @@ int main() {
     CHECK(!dP.empty());
     fs::remove_all(tmp);
     std::printf("  A=5,6 combined spin-local+3NF+NN target smoke OK\n");
-  }
+  });
 
   // 2f. A=5 P-channel linear NN-table potential (O30 phase 5): linearity,
   //     symmetry and finite solve shift.
-  {
+  gausscode_test::runSelectedSection(selection, "solves", [&]() {
     Basis b;
     b.particles = 5;
     b.dim = 4;
@@ -799,10 +834,10 @@ int main() {
     CHECK(std::fabs(*r1.levels[0].relativeEnergyMev -
                     *r0.levels[0].relativeEnergyMev) > 1e-10);
     std::printf("  A=5 P-channel linear NN table smoke OK\n");
-  }
+  });
 
   // 3. Partner resolution.
-  {
+  gausscode_test::runSelectedSection(selection, "states", [&]() {
     const auto p50 = clusterSectorPartners(5, 0);
     CHECK(p50.size() == 1);
     if (!p50.empty())
@@ -829,10 +864,10 @@ int main() {
     CHECK(!isClusterSector(Sector{5, 2, 1, 3, 1, 1}));  // L=2
     CHECK(!isClusterSector(Sector{6, 1, 1, 1, 1, -1})); // A=6 L=1
     CHECK(!isClusterSector(Sector{6, 0, 2, 0, 2, 1}));  // wrong J
-  }
+  });
 
   // 4. Kernel-level proportionality of explicit vs SU(4) weights.
-  {
+  gausscode_test::runSelectedSection(selection, "states", [&]() {
     const auto w5 = explicitClusterWeights(5, 0);
     const Basis b5 = smallBasis(5, 2);
     for (const char *kind : {"separable", "local"}) {
@@ -884,12 +919,12 @@ int main() {
             1e-11 * scaleBroken);
     }
     std::printf("  explicit-weight kernel slots match SU(4) (1/4, 1/9)\n");
-  }
+  });
 
   // 5. Memory estimate: the entry count follows ketLists, keeping the
   //    valence-exchange reduction for tau-invariant overrides and the full
   //    lists for non-invariant ones.
-  {
+  gausscode_test::runSelectedSection(selection, "states", [&]() {
     const SpatialWeights sw = spatialWeights(6);
     const Basis b = smallBasis(6, 2);
     const auto w6 = explicitClusterWeights(6, 0);
@@ -902,55 +937,44 @@ int main() {
     // Same entry count as the materialised lists.
     const KetLists kl = ketLists(6, b.shapes, b.widths, &broken);
     CHECK((int)kl.weights.size() == b.shapes * (int)sw.labels.size());
-  }
+  });
 
-  // 6. Spectrum parity on truncated generated fixtures.
-  const fs::path dir = fixtureDirectory();
-  const fs::path nalphaPath = dir / "nalpha_reduced.txt";
-  const fs::path a6Path = dir / "a6_free.txt";
-  Fixture nalphaFx, a6Fx;
-  Basis nalphaBasis, nalphaAlpha, a6Basis, a6Alpha;
-  bool haveNalpha = fs::exists(nalphaPath);
-  if (haveNalpha) {
-    nalphaFx = readFixture(nalphaPath.string());
-    nalphaBasis = truncateBasis(nalphaFx.basis, 60);
-    nalphaAlpha = truncateBasis(nalphaFx.alphaBasis, 30);
-    const auto w5 = explicitClusterWeights(5, 0);
-    const SolveResult def =
-        solveNalpha(nalphaFx.traps, nalphaFx.kernelForce, nalphaBasis,
-                    nalphaAlpha, 1, nalphaFx.overlapTolerance, "both");
-    const SolveResult exp =
-        solveNalpha(nalphaFx.traps, nalphaFx.kernelForce, nalphaBasis,
-                    nalphaAlpha, 1, nalphaFx.overlapTolerance, "both", nullptr,
-                    nullptr, EigenOptions{}, nullptr, nalphaFx.physConst, &w5);
-    checkSameLevels(def, exp, 1e-8);
-    std::printf("  n-alpha explicit weights parity (%zu rows)\n",
-                exp.levels.size());
-  } else {
-    std::printf("  nalpha_reduced.txt missing: parity test skipped\n");
-  }
-  bool haveA6 = fs::exists(a6Path);
-  if (haveA6) {
-    a6Fx = readFixture(a6Path.string());
-    a6Basis = truncateBasis(a6Fx.basis, 30);
-    a6Alpha = truncateBasis(a6Fx.alphaBasis, 12);
-    const auto w6 = explicitClusterWeights(6, 0);
-    const SolveResult def = solveA6(a6Fx.traps, a6Fx.kernelForce, a6Basis,
-                                    a6Alpha, 1, a6Fx.overlapTolerance);
-    const SolveResult exp =
-        solveA6(a6Fx.traps, a6Fx.kernelForce, a6Basis, a6Alpha, 1,
-                a6Fx.overlapTolerance, nullptr, nullptr, EigenOptions{},
-                nullptr, a6Fx.physConst, &w6);
-    checkSameLevels(def, exp, 1e-8);
-    std::printf("  A=6 explicit weights parity (%zu rows)\n",
-                exp.levels.size());
-  } else {
-    std::printf("  a6_free.txt missing: parity test skipped\n");
-  }
+  gausscode_test::runSelectedSection(selection, "solves", [&]() {
+    // 6. Spectrum parity on truncated generated fixtures.
+    if (haveNalpha) {
+      const auto w5 = explicitClusterWeights(5, 0);
+      const SolveResult def =
+          solveNalpha(nalphaFx.traps, nalphaFx.kernelForce, nalphaBasis,
+                      nalphaAlpha, 1, nalphaFx.overlapTolerance, "both");
+      const SolveResult exp = solveNalpha(
+          nalphaFx.traps, nalphaFx.kernelForce, nalphaBasis, nalphaAlpha, 1,
+          nalphaFx.overlapTolerance, "both", nullptr, nullptr, EigenOptions{},
+          nullptr, nalphaFx.physConst, &w5);
+      checkSameLevels(def, exp, 1e-8);
+      std::printf("  n-alpha explicit weights parity (%zu rows)\n",
+                  exp.levels.size());
+    } else {
+      std::printf("  nalpha_reduced.txt missing: parity test skipped\n");
+    }
+    if (haveA6) {
+      const auto w6 = explicitClusterWeights(6, 0);
+      const SolveResult def = solveA6(a6Fx.traps, a6Fx.kernelForce, a6Basis,
+                                      a6Alpha, 1, a6Fx.overlapTolerance);
+      const SolveResult exp =
+          solveA6(a6Fx.traps, a6Fx.kernelForce, a6Basis, a6Alpha, 1,
+                  a6Fx.overlapTolerance, nullptr, nullptr, EigenOptions{},
+                  nullptr, a6Fx.physConst, &w6);
+      checkSameLevels(def, exp, 1e-8);
+      std::printf("  A=6 explicit weights parity (%zu rows)\n",
+                  exp.levels.size());
+    } else {
+      std::printf("  a6_free.txt missing: parity test skipped\n");
+    }
+  });
 
   // 7. CLI sector labels for n-alpha and a6 (v4 fixture sector line and
   //    --sector; invalid partners rejected).
-  {
+  gausscode_test::runSelectedSection(selection, "cli", [&]() {
     const fs::path tmp =
         fs::temp_directory_path() /
         ("gausscode_test_cluster_" + std::to_string((long long)getpid()));
@@ -1064,12 +1088,12 @@ int main() {
       std::printf("  a6 CLI sector labels (%zu rows)\n", rowsSect.size());
     }
     fs::remove_all(tmp);
-  }
+  });
 
   // 2f. O30 Phase C.2: A=5,6 spin-local perturbative W1/W2 driver (single
   // internal cluster component channel, scalar many-body and S-wave table
   // sources, A=5 P channel, inventory mapping and radius observable).
-  {
+  gausscode_test::runSelectedSection(selection, "l2", [&]() {
     auto anis = [](int A) {
       Basis b;
       b.particles = A;
@@ -1364,6 +1388,32 @@ int main() {
                     rsd.levels[0].energyMev);
       }
     }
+  });
+
+  gausscode_test::runSelectedSection(selection, "pt", [&]() {
+    auto anis = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 2;
+      const int d = b.dim;
+      b.widths.assign((size_t)2 * d * d, 0.0);
+      b.directions.assign((size_t)2 * d, 0.0);
+      for (int s = 0; s < 2; ++s) {
+        double *B = &b.widths[(size_t)s * d * d];
+        for (int a = 0; a < d; ++a)
+          for (int c = 0; c < d; ++c)
+            B[a * d + c] = (a == c) ? (1.0 + 0.13 * a + 0.07 * s)
+                                    : 0.015 * (a + c + 1) +
+                                          0.004 * (s + 1) * (a + 1) * (c + 1);
+        for (int a = 0; a < d; ++a)
+          b.directions[(size_t)s * d + a] = 0.11 * (a + 1) * (s + 1);
+      }
+      return b;
+    };
+    const PhysConst pc;
+    const Interaction spin =
+        makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
     const ForceTerm t3{3, 0.5, -1.5};
     const ForceTerm t4{4, 0.4, 2.5};
     auto quad = [](const std::vector<double> &M, int n,
@@ -1926,12 +1976,12 @@ int main() {
       std::printf("  A=5,6 cluster inventory CLI PT OK\n");
       fs::remove_all(tmp);
     }
-  }
+  });
 
   // 2g. O30 R95: PPI-inspired cluster inventory (analytic separable pair
   // H0, zero-strength spin-local basis force, scalar many-body H0 terms,
   // separable NN coupling FittedShifts and cluster perturbative sources).
-  {
+  gausscode_test::runSelectedSection(selection, "pt_ppi", [&]() {
     const PhysConst pc;
     auto anis = [](int A) {
       Basis b;
@@ -2285,12 +2335,12 @@ int main() {
     }
     fs::remove_all(tmp);
     std::printf("  A=5,6 PPI cluster inventory API/CLI OK\n");
-  }
+  });
 
   // 2h. O30 R96: cluster Stage B coupled L=0/L=2 reference (table-driven
   // H0 tensor/cross, dense W1/W2 sources, radii/rho blocks,
   // certified gap and CLI --channel SD --iterate-tensor).
-  {
+  gausscode_test::runSelectedSection(selection, "pt_stageb5", [&]() {
     const PhysConst pc;
     auto anis = [](int A) {
       Basis b;
@@ -2335,7 +2385,7 @@ int main() {
     auto tset = std::make_shared<TablePotentialSet>(makeTablePotentialSet(
         TablePieces::Incremental, std::make_shared<NNTable>(h0),
         std::make_shared<NNTable>(w1), std::make_shared<NNTable>(w2)));
-    for (int A : {5, 6}) {
+    for (int A : {5}) {
       const Basis b = truncateBasis(anis(A), 1);
       PerturbativeSectorSpec spec;
       spec.particles = A;
@@ -2455,14 +2505,200 @@ int main() {
     }
     fs::remove_all(tmp);
     std::printf("  A=5 cluster Stage B CLI OK\n");
-  }
+  });
+
+  // A=6 cluster Stage B API checks.
+  gausscode_test::runSelectedSection(selection, "pt_stageb6", [&]() {
+    const PhysConst pc;
+    auto anis = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 2;
+      const int d = b.dim;
+      b.widths.assign((size_t)2 * d * d, 0.0);
+      b.directions.assign((size_t)2 * d, 0.0);
+      for (int s = 0; s < 2; ++s) {
+        double *B = &b.widths[(size_t)s * d * d];
+        for (int a = 0; a < d; ++a)
+          for (int c = 0; c < d; ++c)
+            B[a * d + c] = (a == c) ? (1.0 + 0.13 * a + 0.07 * s)
+                                    : 0.015 * (a + c + 1) +
+                                          0.004 * (s + 1) * (a + 1) * (c + 1);
+        for (int a = 0; a < d; ++a)
+          b.directions[(size_t)s * d + a] = 0.11 * (a + 1) * (s + 1);
+      }
+      return b;
+    };
+    NNTable h0;
+    h0.p = {0.4, 0.8};
+    h0.w = {0.2, 0.15};
+    h0.s1s0 = {0.5, 0.1, 0.1, 0.3};
+    h0.s3s1 = {0.3, -0.05, -0.05, 0.2};
+    h0.sd = {1.0, 0.2, 0.2, 0.5};
+    h0.ds = h0.sd;
+    h0.d3d1 = {0.8, 0.2, 0.2, 0.6};
+    NNTable w1 = h0;
+    w1.s1s0 = {0.2, 0.05, 0.05, 0.1};
+    w1.s3s1 = {0.1, -0.02, -0.02, 0.07};
+    w1.sd = {0.3, 0.05, 0.05, 0.15};
+    w1.ds = w1.sd;
+    w1.d3d1 = {0.25, 0.05, 0.05, 0.2};
+    NNTable w2 = w1;
+    w2.s1s0 = {0.05, 0.01, 0.01, 0.03};
+    w2.s3s1 = {0.04, -0.01, -0.01, 0.02};
+    w2.sd = {0.07, 0.01, 0.01, 0.04};
+    w2.ds = w2.sd;
+    w2.d3d1 = {0.06, 0.01, 0.01, 0.05};
+    auto tset = std::make_shared<TablePotentialSet>(makeTablePotentialSet(
+        TablePieces::Incremental, std::make_shared<NNTable>(h0),
+        std::make_shared<NNTable>(w1), std::make_shared<NNTable>(w2)));
+    for (int A : {6}) {
+      const Basis b = truncateBasis(anis(A), 1);
+      PerturbativeSectorSpec spec;
+      spec.particles = A;
+      spec.basis0 = b;
+      spec.basis2 = b;
+      spec.force =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      spec.h0Mev = 20.0;
+      spec.overlapTolerance = 1e-8;
+      spec.physConst = pc;
+      spec.clusterChannel = "SD";
+      spec.tables = tset;
+      spec.iterateTensor = true;
+      const PerturbativeSystem sys = buildPerturbativeSystem(spec);
+      CHECK(sys.tensorMode == "iterated");
+      CHECK(sys.referenceBlocks == 2);
+      CHECK(sys.space.blockCount == 2);
+      CHECK(sys.referenceBlock == -1);
+      CHECK(sys.w2DeferredTerms == 0);
+      CHECK((int)sys.rhoBlocks.size() == 2);
+      CHECK(!sys.w1.sources.empty());
+      CHECK(!sys.w2SourceNames.empty());
+      CHECK(std::isfinite(sys.dWaveProbability) &&
+            sys.dWaveProbability >= 0.0 && sys.dWaveProbability <= 1.0);
+      if (A == 6)
+        CHECK(sys.dWaveProbability > 1e-8);
+      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      CHECK(std::isfinite(lv.e0) && std::isfinite(lv.e1) &&
+            std::isfinite(lv.e2));
+      CHECK(lv.hasW2);
+      CHECK(lv.certifiedGap > 0.0);
+      CHECK(lv.referenceBlocks == 2);
+      CHECK(std::fabs(lv.dWaveProbability - sys.dWaveProbability) < 1e-12);
+      CHECK(lv.matterRadius.r > 0.0 && std::isfinite(lv.matterRadius.r));
+      CHECK_CLOSE(lv.e0 + lv.e1 + 0.0, lv.cumulative - lv.e2, 1e-8);
+      CHECK_CLOSE(lv.e0, 288.76591188662189,
+                  1e-8 * std::max(1.0, 288.76591188662189));
+      CHECK_CLOSE(lv.dWaveProbability, 1.6958005297031496e-06, 1e-12);
+      CHECK_CLOSE(lv.matterRadius.r, 1.1171793708259192,
+                  1e-8 * std::max(1.0, 1.1171793708259192));
+      // Stage B requires tables and the SD channel.
+      bool threw = false;
+      try {
+        PerturbativeSectorSpec bad = spec;
+        bad.tables = nullptr;
+        (void)buildPerturbativeSystem(bad);
+      } catch (const std::invalid_argument &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        PerturbativeSectorSpec bad = spec;
+        bad.clusterChannel = "D";
+        (void)buildPerturbativeSystem(bad);
+      } catch (const std::invalid_argument &) {
+        threw = true;
+      }
+      CHECK(threw);
+      std::printf("  A=%d cluster Stage B: dim %d dwave %.3e E0 %.6f "
+                  "E1 %.6f E2 %.6f gap %.3e r %.5f\n",
+                  A, sys.space.dim, sys.dWaveProbability, lv.e0, lv.e1, lv.e2,
+                  lv.certifiedGap, lv.matterRadius.r);
+    }
+  });
+
+  // A=6 cluster Stage B reference-group checks.
+  gausscode_test::runSelectedSection(selection, "pt_stageb6_ref", [&]() {
+    const PhysConst pc;
+    auto anis = [](int A) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 2;
+      const int d = b.dim;
+      b.widths.assign((size_t)2 * d * d, 0.0);
+      b.directions.assign((size_t)2 * d, 0.0);
+      for (int s = 0; s < 2; ++s) {
+        double *B = &b.widths[(size_t)s * d * d];
+        for (int a = 0; a < d; ++a)
+          for (int c = 0; c < d; ++c)
+            B[a * d + c] = (a == c) ? (1.0 + 0.13 * a + 0.07 * s)
+                                    : 0.015 * (a + c + 1) +
+                                          0.004 * (s + 1) * (a + 1) * (c + 1);
+        for (int a = 0; a < d; ++a)
+          b.directions[(size_t)s * d + a] = 0.11 * (a + 1) * (s + 1);
+      }
+      return b;
+    };
+    NNTable h0;
+    h0.p = {0.4, 0.8};
+    h0.w = {0.2, 0.15};
+    h0.s1s0 = {0.5, 0.1, 0.1, 0.3};
+    h0.s3s1 = {0.3, -0.05, -0.05, 0.2};
+    h0.sd = {1.0, 0.2, 0.2, 0.5};
+    h0.ds = h0.sd;
+    h0.d3d1 = {0.8, 0.2, 0.2, 0.6};
+    NNTable w1 = h0;
+    w1.s1s0 = {0.2, 0.05, 0.05, 0.1};
+    w1.s3s1 = {0.1, -0.02, -0.02, 0.07};
+    w1.sd = {0.3, 0.05, 0.05, 0.15};
+    w1.ds = w1.sd;
+    w1.d3d1 = {0.25, 0.05, 0.05, 0.2};
+    NNTable w2 = w1;
+    w2.s1s0 = {0.05, 0.01, 0.01, 0.03};
+    w2.s3s1 = {0.04, -0.01, -0.01, 0.02};
+    w2.sd = {0.07, 0.01, 0.01, 0.04};
+    w2.ds = w2.sd;
+    w2.d3d1 = {0.06, 0.01, 0.01, 0.05};
+    auto tset = std::make_shared<TablePotentialSet>(makeTablePotentialSet(
+        TablePieces::Incremental, std::make_shared<NNTable>(h0),
+        std::make_shared<NNTable>(w1), std::make_shared<NNTable>(w2)));
+    for (int A : {6}) {
+      const Basis b = truncateBasis(anis(A), 1);
+      PerturbativeSectorSpec spec;
+      spec.particles = A;
+      spec.basis0 = b;
+      spec.basis2 = b;
+      spec.force =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      spec.h0Mev = 20.0;
+      spec.overlapTolerance = 1e-8;
+      spec.physConst = pc;
+      spec.clusterChannel = "SD";
+      spec.tables = tset;
+      spec.iterateTensor = true;
+      const ReferenceGroup rg = buildReferenceGroup(spec);
+      CHECK(rg.referenceBlocks == 2);
+      CHECK(rg.space.blockCount == 2);
+      CHECK(rg.gap > 0.0 && std::isfinite(rg.gap));
+      CHECK((int)rg.eigenvalues.size() == rg.space.dim);
+      CHECK_CLOSE(rg.groundEnergy, 288.76591188662189,
+                  1e-8 * std::max(1.0, 288.76591188662189));
+      CHECK_CLOSE(rg.dWaveProbability, 1.6958005297031496e-06, 1e-12);
+      CHECK_CLOSE(rg.matterRadiusFm, 1.1171793708259192,
+                  1e-8 * std::max(1.0, 1.1171793708259192));
+    }
+  });
 
   // R99: direct dense / SVM / CLI separable singlet/triplet H0 at A=5,6
   // (Set 2 direct target path): analytic SeparablePairForce in
   // force.separablePair with scalar 3NF/4NF H0 terms, S/P/D/SD channels,
   // W1 combined-strength/shift parity, SU(4) alpha-reference limit,
   // fixture round-trip and CLI/job plumbing.
-  {
+  gausscode_test::runSelectedSection(selection, "separable", [&]() {
     const PhysConst pc;
     auto anis = [](int A) {
       Basis b;
@@ -3022,7 +3258,7 @@ int main() {
       fs::remove_all(tmp);
       std::printf("  A=5,6 direct separable-pair CLI/job/fixture parity OK\n");
     }
-  }
+  });
 
   return gausscode_test::finish("TestCluster");
 }

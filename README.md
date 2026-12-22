@@ -32,7 +32,9 @@ and the tests that do not need generated fixtures still work.
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --parallel
-    ctest --test-dir build --output-on-failure -LE heavy
+    cmake --build build --target check-full      # parallel default suite
+    cmake --build build --target check-heavy     # heavy scans
+    ctest --test-dir build --output-on-failure -LE heavy   # serial debug
     ctest --test-dir build -L heavy --output-on-failure
 
 Useful CMake options:

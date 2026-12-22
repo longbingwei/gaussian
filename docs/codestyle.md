@@ -190,13 +190,18 @@ that can move shared numerical results or alter generated outputs.
 - changes touching shared numerical behavior (kernel, operators, solvers,
   perturbation engine, or shared reference conventions) or altering
   generated outputs require the full gates before landing: the full
-  native CTest (`-LE heavy` and `-L heavy`), the full legacy suite
-  (`cd legacy && python -m unittest discover -s tests`), the
+  native CTest (`check-full` / `ctest -j4 -LE heavy` for the parallel
+  default suite and `check-heavy` / `ctest -j4 -L heavy`; plain serial
+  `ctest -LE heavy` remains available for debugging), the full legacy
+  suite (`cd legacy && python -m unittest discover -s tests`), the
   reference-data check, clang-format dry-run on changed C++ files, the
   GCC/OpenMP-off portability build when touching C++ build paths, and
   `docs/build_note.sh` when the note or label index changed. Use the
   repository Python (`.venv/bin/python` when present) so legacy
-  dependencies are available.
+  dependencies are available. The aggregate section oracles
+  (`check-target-all`, `check-svm-all`, `check-cluster-all`) are manual
+  cross-checks; the section-filtered CTest entries are the default
+  gate.
 
 For iteration, run a subset by name, e.g.
 `ctest --test-dir build -R TestCli` or from `legacy/`

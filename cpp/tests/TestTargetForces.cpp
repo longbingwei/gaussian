@@ -5,6 +5,7 @@
 // zero-tensor parity, API/SVM/CLI parity anchors, and pinned energies,
 // radii and source names.
 #include "TestHarness.h"
+#include "TestSections.h"
 
 #include <algorithm>
 #include <cmath>
@@ -82,7 +83,20 @@ Basis scaleWidths(const Basis &b, double factor) {
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  const std::vector<std::string> sections = {
+      "a3a4", "a5a6", "a5a6_d5", "a5a6_d6", "a5a6_sd6", "a5a6_sep", "stageab"};
+  const gausscode_test::SectionSelection selection =
+      gausscode_test::parseSectionSelection(argc, argv, sections);
+  if (!selection.valid) {
+    std::fprintf(stderr, "TestTargetForces: %s\n", selection.error.c_str());
+    return 2;
+  }
+  if (selection.list) {
+    gausscode_test::printSections(sections);
+    return 0;
+  }
+
   const PhysConst pc;
   const double tol = 1e-8;
   const EftRegulator reg{600.0, 2, pc.hbarC};
@@ -108,7 +122,7 @@ int main() {
   // Set 1 A=3,4: SU(4) separable H0 + scalar 3NF/4NF, spin-local
   // central+spin direct sector, derivative contacts and table blocks.
   // ---------------------------------------------------------------------
-  {
+  gausscode_test::runSelectedSection(selection, "a3a4", [&]() {
     Interaction su =
         makeInteraction("separable", R, -17.0, 0.0, true, true, true);
     su.terms = terms34;
@@ -210,13 +224,13 @@ int main() {
     CHECK_CLOSE(t4.values[0], 10.486896, 2e-6);
     std::printf("  Set1/2 A=3/4 nn2b-table H0: %.6f %.6f\n", t3.values[0],
                 t4.values[0]);
-  }
+  });
 
   // ---------------------------------------------------------------------
   // Set 2 A=3,4: direct separable singlet/triplet H0 + 3NF/4NF and
   // PPI-style W1 derivative-contact/OPE source names and parity.
   // ---------------------------------------------------------------------
-  {
+  gausscode_test::runSelectedSection(selection, "a3a4", [&]() {
     SeparablePairForce sep;
     sep.singletMev = -17.0;
     sep.singletRangeFm = R;
@@ -270,13 +284,13 @@ int main() {
                 "dr %.5f sources %s,%s\n",
                 lv.e0, lv.e1, lv.e2, lv.matterRadius.r, lv.matterRadius.delta,
                 lv.sourceNames[0].c_str(), lv.sourceNames[1].c_str());
-  }
+  });
 
   // ---------------------------------------------------------------------
   // Set 1/2 A=3,4 scalar 3NF shift in W1: SU(4)-study inventory with
   // Scalar3NF in H0 and its FittedShift in W1 (base kappa inherited).
   // ---------------------------------------------------------------------
-  {
+  gausscode_test::runSelectedSection(selection, "a3a4", [&]() {
     Interaction nn =
         makeInteraction("spin-local", R, -17.0, 0.0, true, true, true);
     nn.terms = {{3, 2.0, -5.0}};
@@ -345,7 +359,7 @@ int main() {
     std::printf("  Set1/2 A=3/4 3NF W1: A3 E0 %.6f E1 %.6f E2 %.6f | "
                 "A4 E0 %.6f E1 %.6f E2 %.6f\n",
                 l3.e0, l3.e1, l3.e2, l4.e0, l4.e1, l4.e2);
-  }
+  });
 
   // ---------------------------------------------------------------------
   // Set 1/2 A=5,6 direct dense target interactions: spin-local
@@ -353,7 +367,7 @@ int main() {
   // separable singlet/triplet H0 + 4NF in S/P/D/SD; alpha reference/SVM
   // parity anchors.
   // ---------------------------------------------------------------------
-  {
+  gausscode_test::runSelectedSection(selection, "a5a6", [&]() {
     const Basis b5 = clusterBasis(5);
     const Basis b6 = clusterBasis(6);
     const Basis a4 = alphaBasis();
@@ -410,34 +424,88 @@ int main() {
                     *s5p.levels[0].relativeEnergyMev) > 1e-5);
     CHECK(std::fabs(*t6.levels[0].relativeEnergyMev -
                     *s6.levels[0].relativeEnergyMev) > 1e-5);
+    CHECK_CLOSE(*t5.levels[0].relativeEnergyMev, 10.345486, 2e-6);
+    CHECK_CLOSE(*t5p.levels[0].relativeEnergyMev, -3.211203, 2e-6);
+    CHECK_CLOSE(*t6.levels[0].relativeEnergyMev, -68.518915, 2e-6);
+    std::printf("  Set1/2 A=5/6 contact-table S/P/A6: S rel %.6f P rel %.6f "
+                "a6 rel %.6f\n",
+                *t5.levels[0].relativeEnergyMev,
+                *t5p.levels[0].relativeEnergyMev,
+                *t6.levels[0].relativeEnergyMev);
+  });
+
+  // A=5 contact-table D/SD orbital dense rows.
+  gausscode_test::runSelectedSection(selection, "a5a6_d5", [&]() {
+    const Basis b5 = clusterBasis(5);
+    const Basis a4 = alphaBasis();
+    Interaction spin = makeInteraction("spin-local", 2.0, -38.814608, -5.013184,
+                                       true, true, true);
+    spin.terms = terms34;
+    EftContactCoefficients cc;
+    cc.c2sMevFm5 = 1.0;
+    cc.c2tMevFm5 = -0.5;
+    const NNTable contact = eftContactTable(glTailGrid(8, 4, 4.0), cc, reg);
+    Interaction spinT = spin;
+    spinT.nn = std::make_shared<NNTable>(contact);
     const SolveResult d5 =
         solveClusterOrbital(5, {20.0}, spinT, b5, b5, a4, 1, tol, "D");
     const SolveResult sd5 =
         solveClusterOrbital(5, {20.0}, spinT, b5, b5, a4, 1, tol, "SD");
-    const SolveResult d6 =
-        solveClusterOrbital(6, {20.0}, spinT, b6, b6, a4, 1, tol, "D");
-    const SolveResult sd6 =
-        solveClusterOrbital(6, {20.0}, spinT, b6, b6, a4, 1, tol, "SD");
     CHECK(std::isfinite(d5.levels[0].energyMev) &&
-          std::isfinite(sd5.levels[0].energyMev) &&
-          std::isfinite(d6.levels[0].energyMev) &&
-          std::isfinite(sd6.levels[0].energyMev));
-    CHECK_CLOSE(*t5.levels[0].relativeEnergyMev, 10.345486, 2e-6);
-    CHECK_CLOSE(*t5p.levels[0].relativeEnergyMev, -3.211203, 2e-6);
-    CHECK_CLOSE(*t6.levels[0].relativeEnergyMev, -68.518915, 2e-6);
+          std::isfinite(sd5.levels[0].energyMev));
     CHECK_CLOSE(d5.levels[0].energyMev, 67.0240, 2e-4);
     CHECK_CLOSE(sd5.levels[0].energyMev, 5.1037, 2e-4);
-    CHECK_CLOSE(d6.levels[0].energyMev, -0.4379, 2e-4);
-    CHECK_CLOSE(sd6.levels[0].energyMev, -75.9057, 2e-4);
-    std::printf("  Set1/2 A=5/6 contact-table dense: S rel %.6f P rel %.6f "
-                "a6 rel %.6f D/SD5 %.4f/%.4f D/SD6 %.4f/%.4f\n",
-                *t5.levels[0].relativeEnergyMev,
-                *t5p.levels[0].relativeEnergyMev,
-                *t6.levels[0].relativeEnergyMev, d5.levels[0].energyMev,
-                sd5.levels[0].energyMev, d6.levels[0].energyMev,
-                sd6.levels[0].energyMev);
+    std::printf("  Set1/2 A=5 contact-table D/SD: %.4f/%.4f\n",
+                d5.levels[0].energyMev, sd5.levels[0].energyMev);
+  });
 
-    // Set 2 direct separable singlet/triplet H0 + 3NF/4NF.
+  // A=6 contact-table D orbital dense row.
+  gausscode_test::runSelectedSection(selection, "a5a6_d6", [&]() {
+    const Basis b6 = clusterBasis(6);
+    const Basis a4 = alphaBasis();
+    Interaction spin = makeInteraction("spin-local", 2.0, -38.814608, -5.013184,
+                                       true, true, true);
+    spin.terms = terms34;
+    EftContactCoefficients cc;
+    cc.c2sMevFm5 = 1.0;
+    cc.c2tMevFm5 = -0.5;
+    const NNTable contact = eftContactTable(glTailGrid(8, 4, 4.0), cc, reg);
+    Interaction spinT = spin;
+    spinT.nn = std::make_shared<NNTable>(contact);
+    const SolveResult d6 =
+        solveClusterOrbital(6, {20.0}, spinT, b6, b6, a4, 1, tol, "D");
+    CHECK(std::isfinite(d6.levels[0].energyMev));
+    CHECK_CLOSE(d6.levels[0].energyMev, -0.4379, 2e-4);
+    std::printf("  Set1/2 A=6 contact-table D: %.4f\n", d6.levels[0].energyMev);
+  });
+
+  // A=6 contact-table SD orbital dense row.
+  gausscode_test::runSelectedSection(selection, "a5a6_sd6", [&]() {
+    const Basis b6 = clusterBasis(6);
+    const Basis a4 = alphaBasis();
+    Interaction spin = makeInteraction("spin-local", 2.0, -38.814608, -5.013184,
+                                       true, true, true);
+    spin.terms = terms34;
+    EftContactCoefficients cc;
+    cc.c2sMevFm5 = 1.0;
+    cc.c2tMevFm5 = -0.5;
+    const NNTable contact = eftContactTable(glTailGrid(8, 4, 4.0), cc, reg);
+    Interaction spinT = spin;
+    spinT.nn = std::make_shared<NNTable>(contact);
+    const SolveResult sd6 =
+        solveClusterOrbital(6, {20.0}, spinT, b6, b6, a4, 1, tol, "SD");
+    CHECK(std::isfinite(sd6.levels[0].energyMev));
+    CHECK_CLOSE(sd6.levels[0].energyMev, -75.9057, 2e-4);
+    std::printf("  Set1/2 A=6 contact-table SD: %.4f\n",
+                sd6.levels[0].energyMev);
+  });
+
+  // Set 2 direct separable singlet/triplet H0 + 3NF/4NF in S/P/D/SD and
+  // SVM initial-energy parity with the direct dense references.
+  gausscode_test::runSelectedSection(selection, "a5a6_sep", [&]() {
+    const Basis b5 = clusterBasis(5);
+    const Basis b6 = clusterBasis(6);
+    const Basis a4 = alphaBasis();
     SeparablePairForce sep;
     sep.singletMev = -17.0;
     sep.singletRangeFm = 1.8;
@@ -511,9 +579,11 @@ int main() {
                 *e6.levels[0].relativeEnergyMev, ed5.levels[0].energyMev,
                 esd5.levels[0].energyMev, ed6.levels[0].energyMev,
                 esd6.levels[0].energyMev);
+  });
 
-    // Table-driven Stage A vs Stage B zero-tensor parity with a small
-    // production-style PPI fit inventory source name check.
+  // Table-driven Stage A vs Stage B zero-tensor parity with a small
+  // production-style PPI fit inventory source name check.
+  gausscode_test::runSelectedSection(selection, "stageab", [&]() {
     const PpiProductionFit fit = ppiProductionFit();
     const RadialGrid pgrid =
         glTailGrid(16, 8, static_cast<double>(fit.cutoffMev) / fit.hbarC);
@@ -525,10 +595,8 @@ int main() {
     CHECK(rec.find("w1=3nf-w1,") != std::string::npos);
     CHECK(rec.find("ope-3p0") != std::string::npos);
     CHECK(rec.find("c-w2-1s0") != std::string::npos);
-  }
 
-  // Table-driven Stage A vs Stage B zero-tensor parity (A=3 small basis).
-  {
+    // Table-driven Stage A vs Stage B zero-tensor parity (A=3 small basis).
     NNTable h0 = separableTable(grid, -8.0, 1.5);
     h0.preset = "manufactured";
     h0.regulator = "gaussian";
@@ -578,7 +646,7 @@ int main() {
     std::printf("  Table-driven Stage A/B zero-tensor parity: E0 %.6f E1 "
                 "%.6f E2 %.6f r_m %.5f\n",
                 a.e0, a.e1, a.e2, a.matterRadius.r);
-  }
+  });
 
   return gausscode_test::finish("TestTargetForces");
 }

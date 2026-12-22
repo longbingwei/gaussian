@@ -1,3 +1,52 @@
+# 2026-12-22: R165 Implement section-filtered native test split
+
+- Added `cpp/tests/TestSections.h` (`--section`/`--list-sections` parsing,
+  section timing helper) and `cmake/CheckTestSections.cmake` with the
+  `TestSectionManifest` CTest gate; split `TestTargetForces`, `TestSvm`
+  and `TestCluster` into section-filtered CTest entries sharing one
+  binary per test (27 section entries; aggregate oracles remain
+  `check-target-all`, `check-svm-all`, `check-cluster-all`).
+- Added CMake `check-fast`, `check-full` (`OMP_NUM_THREADS=1 ctest -j4
+  -LE heavy`), `check-heavy`, `check-target`, `check-svm`, `check-cluster`
+  targets; kept existing Set/CLI labels and fixture requirements.
+- Validation: split section tests and aggregate oracles all pass;
+  `TestSectionManifest` passes; default native CTest 83/83 in
+  `201.70 s` (~3m 22s) with `check-full` (baseline `490.6 s` serial);
+  heavy 4/4 in `117.27 s` with `check-heavy`; legacy unittest 23/23 in
+  `25.336 s`; reference-data check OK in `50.4 s`; aggregate oracles
+  `TestTargetForces`, `TestSvm` and `TestCluster` all pass; clang-format
+  dry-run and `git diff --check` clean.
+- Updated `docs/test-suite-split-plan.md` status/outcome/post-implementation
+  audit, `docs/testing.md` labels/targets/measured times, `docs/codestyle.md`
+  full-gate commands, `README.md` build/test commands, and closed O52.
+- Documentation-plan batch R163/R164 is included with this code split.
+
+# 2026-12-22: R164 Absorb test-split plan feedback refinements
+
+- Updated `docs/test-suite-split-plan.md`: Phase 0 now benchmarks
+  `ctest -j4` on the existing monoliths before splitting and updates the
+  normal full-gate command if parallel-safe; rollout reordered to
+  benchmark -> `TestTargetForces` pilot -> `TestSvm` -> `TestCluster`
+  -> fixtures/parallel tuning -> validation; wall-time targets scoped to
+  native default (~2–3 min) versus full gate (~4–5 min); coverage check
+  strengthened with a `--list-sections`/CTest-entry script, split-test
+  isolation and aggregate oracle; parallel-baseline caveat added to the
+  critical audit.
+- Added open item O52 in `docs/open-items.md`, updated the `docs/README.md`
+  register range/reading order, and linked the plan there.
+- Documentation-only change; left uncommitted per policy. `git diff
+  --check` clean; native build not required for docs-only edits.
+
+# 2026-12-22: R163 Draft test-suite split plan and critical audit
+
+- Added `docs/test-suite-split-plan.md`: section-filtered single-binary
+  approach for `TestCluster`, `TestSvm` and `TestTargetForces`, with
+  pilot ordering, labels, fixture/parallel-safety phases, acceptance
+  criteria and a critical audit of the plan.
+- Linked the plan from `docs/README.md`.
+- Documentation-only change; left uncommitted per policy. `git diff
+  --check` clean; native build not required for docs-only edits.
+
 # 2026-12-22: R162 Address residual CG-v2 audit findings
 
 - Extended `validateStateExport` with structural/physical checks:
