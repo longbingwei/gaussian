@@ -3,11 +3,12 @@
 Status: compact tiered design plan. The Set 0/1/2 physics contract,
 schema/provenance rules and binding invariants are binding; candidate
 architecture interfaces and future goals are hypotheses until tested by a
-second implementation or a spike charter. Implementation has not started
-beyond an uncommitted experimental `cgv2/` scaffold. The directory and C++
-namespace for the trial implementation are `cgv2`. This plan distills the
-declarative Set 0/1/2 force-set model from the current codebase and makes
-the physics explicit before implementation details are fixed.
+second implementation or a spike charter. The F1 `cgv2/` force-set core
+is committed; F2 capability validation and F3 adapter parity remain to be
+implemented. The directory and C++ namespace for the trial implementation
+are `cgv2`. This plan distills the declarative Set 0/1/2 force-set model
+from the current codebase and makes the physics explicit before
+implementation details are fixed.
 
 ## Planning guideline
 
@@ -576,6 +577,7 @@ may not reintroduce ad hoc set/A dispatch in the solver core or bypass
 capability declarations.
 
 The current implementation is the aligned oracle for Set 0/1/2 physics
-after R133. The experimental `cgv2/` scaffold remains uncommitted until
-its F1 stage compiles and passes its tests. Set 3, A=7/8 and symmetry
-spikes are separate O46/O25 work, not prerequisites for F1-F3.
+after R133. The F1 `cgv2/` force-set parser/schema core is committed and
+passes `TestCgv2ForceSet`; F2 capability validation and F3 adapter parity
+remain open under O48. Set 3, A=7/8 and symmetry spikes are separate
+O46/O25 work, not prerequisites for F1-F3.

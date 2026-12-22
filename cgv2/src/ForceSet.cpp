@@ -1,0 +1,796 @@
+// Clean Set 0/1/2 force-set schema: parser, canonicalization, validation
+// and provenance records. The operator kernels remain in gausscode; this
+// module deliberately has no legacy prescription code.
+#include "cgv2/ForceSet.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "gausscode/Csv.h"
+#include "gausscode/Hash.h"
+#include "gausscode/Momentum.h"
+#include "gausscode/TablePotential.h"
+
+namespace cgv2 {
+
+namespace {
+
+constexpr const char *kInventoryHeader = "gausscode operator inventory v1";
+
+bool near(double a, double b) {
+  return std::fabs(a - b) <=
+         1e-12 * std::max({1.0, std::fabs(a), std::fabs(b)});
+}
+
+std::string trim(const std::string &s) {
+  size_t b = 0, e = s.size();
+  while (b < e && std::isspace(static_cast<unsigned char>(s[b])))
+    ++b;
+  while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1])))
+    --e;
+  return s.substr(b, e - b);
+}
+
+std::vector<std::string> splitWords(const std::string &s) {
+  std::istringstream in(s);
+  std::vector<std::string> out;
+  std::string word;
+  while (in >> word)
+    out.push_back(word);
+  return out;
+}
+
+double parseDouble(const std::string &s, const std::string &where) {
+  size_t used = 0;
+  double value = 0.0;
+  try {
+    value = std::stod(s, &used);
+  } catch (const std::exception &) {
+    throw std::runtime_error(where + ": expected a number, got '" + s + "'");
+  }
+  if (used != s.size())
+    throw std::runtime_error(where + ": expected a number, got '" + s + "'");
+  return value;
+}
+
+ForceSet parseForceSet(const std::string &s, const std::string &where) {
+  if (s == "0" || s == "set0" || s == "Set0")
+    return ForceSet::Set0;
+  if (s == "1" || s == "set1" || s == "Set1")
+    return ForceSet::Set1;
+  if (s == "2" || s == "set2" || s == "Set2")
+    return ForceSet::Set2;
+  throw std::runtime_error(where + ": unknown force_set '" + s +
+                           "' (use 0, 1 or 2)");
+}
+
+H0Model parseH0Model(const std::string &s, const std::string &where) {
+  if (s == "su4-common" || s == "Su4Common")
+    return H0Model::Su4Common;
+  if (s == "separable-singlet-triplet" || s == "SeparableSingletTriplet")
+    return H0Model::SeparableSingletTriplet;
+  throw std::runtime_error(where + ": unknown h0_model '" + s +
+                           "' (use su4-common or separable-singlet-triplet)");
+}
+
+std::string lower(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return s;
+}
+
+Placement parsePlacement(const std::string &s, const std::string &where) {
+  const std::string v = lower(s);
+  if (v == "h0")
+    return Placement::H0;
+  if (v == "w1")
+    return Placement::W1;
+  if (v == "w2")
+    throw std::runtime_error(
+        where + ": placement W2 is not supported by the cgv2 force-set schema");
+  if (v == "auto")
+    throw std::runtime_error(
+        where + ": placement=auto is not allowed in the cgv2 force-set schema");
+  throw std::runtime_error(where + ": unknown placement '" + s +
+                           "' (use H0 or W1)");
+}
+
+ContactChannel parseContactChannel(const std::string &s,
+                                   const std::string &where) {
+  if (s == "1S0")
+    return ContactChannel::OneS0;
+  if (s == "3S1")
+    return ContactChannel::ThreeS1;
+  throw std::runtime_error(where + ": unknown contact channel '" + s +
+                           "' (use 1S0 or 3S1)");
+}
+
+std::string tableFingerprint(const gausscode::NNTable &table) {
+  return table.sha256.empty() ? gausscode::tableContentDigest(table)
+                              : table.sha256;
+}
+
+struct RawTerm {
+  std::string label;
+  std::string kind;
+  std::string channel;
+  std::string placement;
+  double strength{1.0};
+  bool haveStrength{false};
+  double rangeFm{0.0};
+  bool haveRange{false};
+  double kappaFm2{0.0};
+  bool haveKappa{false};
+  std::optional<double> singletStrength;
+  std::optional<double> tripletStrength;
+  std::optional<double> vc;
+  std::optional<double> vsigma;
+  std::string regulator;
+  std::string source;
+  std::shared_ptr<const gausscode::NNTable> table;
+  bool haveTable{false};
+};
+
+std::string uniqueLabel(const ResolvedForceSet &spec, const std::string &base) {
+  auto used = [&](const std::string &candidate) {
+    if (candidate == spec.h0Pair.label || candidate == spec.w1Pair.label)
+      return true;
+    if (spec.h0ThreeNf && spec.h0ThreeNf->label == candidate)
+      return true;
+    if (spec.h0FourNf && spec.h0FourNf->label == candidate)
+      return true;
+    if (spec.w1ThreeNf && spec.w1ThreeNf->label == candidate)
+      return true;
+    if (spec.w1FourNf && spec.w1FourNf->label == candidate)
+      return true;
+    if (spec.w1Table && spec.w1Table->label == candidate)
+      return true;
+    for (const ContactTerm &contact : spec.contacts)
+      if (contact.label == candidate)
+        return true;
+    return false;
+  };
+  if (!used(base))
+    return base;
+  for (int n = 2;; ++n) {
+    const std::string candidate = base + "-" + std::to_string(n);
+    if (!used(candidate))
+      return candidate;
+  }
+}
+
+// Replacement of one placement's many-body list. Existing labels for the
+// same body rank are preserved; otherwise canonical labels are used.
+void applyManyBodyOverride(ResolvedForceSet &spec, Placement placement,
+                           const std::vector<ManyBodyInput> &terms) {
+  std::optional<ManyBodyTerm> &three =
+      placement == Placement::H0 ? spec.h0ThreeNf : spec.w1ThreeNf;
+  std::optional<ManyBodyTerm> &four =
+      placement == Placement::H0 ? spec.h0FourNf : spec.w1FourNf;
+  const std::string oldThree = three ? three->label : std::string();
+  const std::string oldFour = four ? four->label : std::string();
+  const std::string suffix = placement == Placement::H0 ? "h0" : "w1";
+
+  bool seenThree = false, seenFour = false;
+  for (const ManyBodyInput &input : terms) {
+    if (input.bodyRank != 3 && input.bodyRank != 4)
+      throw std::invalid_argument(
+          "force-set many-body override expects body rank 3 or 4");
+    if (!std::isfinite(input.kappaFm2) || !(input.kappaFm2 > 0.0) ||
+        !std::isfinite(input.strength))
+      throw std::invalid_argument(
+          "force-set many-body override needs finite strength and "
+          "kappa_fm2 > 0");
+    if (input.bodyRank == 3) {
+      if (seenThree)
+        throw std::invalid_argument(
+            "force-set many-body override has duplicate body rank 3");
+      seenThree = true;
+    } else {
+      if (seenFour)
+        throw std::invalid_argument(
+            "force-set many-body override has duplicate body rank 4");
+      seenFour = true;
+    }
+  }
+
+  three.reset();
+  four.reset();
+  for (const ManyBodyInput &input : terms) {
+    ManyBodyTerm term;
+    term.bodyRank = input.bodyRank;
+    term.kappaFm2 = input.kappaFm2;
+    term.strength = input.strength;
+    term.regulator = "none";
+    term.source = "cli";
+    if (input.bodyRank == 3)
+      term.label =
+          !oldThree.empty() ? oldThree : uniqueLabel(spec, "3nf-" + suffix);
+    else
+      term.label =
+          !oldFour.empty() ? oldFour : uniqueLabel(spec, "4nf-" + suffix);
+    if (input.bodyRank == 3)
+      three = std::move(term);
+    else
+      four = std::move(term);
+  }
+}
+
+} // namespace
+
+std::string forceSetName(ForceSet set) {
+  switch (set) {
+  case ForceSet::Set0:
+    return "0";
+  case ForceSet::Set1:
+    return "1";
+  case ForceSet::Set2:
+    return "2";
+  }
+  throw std::logic_error("cgv2: unknown force set");
+}
+
+std::string h0ModelName(H0Model model) {
+  switch (model) {
+  case H0Model::Su4Common:
+    return "su4-common";
+  case H0Model::SeparableSingletTriplet:
+    return "separable-singlet-triplet";
+  }
+  throw std::logic_error("cgv2: unknown H0 model");
+}
+
+std::string contactChannelName(ContactChannel channel) {
+  switch (channel) {
+  case ContactChannel::OneS0:
+    return "1S0";
+  case ContactChannel::ThreeS1:
+    return "3S1";
+  }
+  throw std::logic_error("cgv2: unknown contact channel");
+}
+
+PairStrength pairFromCentralSpin(double vc, double vsigma, double rangeFm) {
+  if (!std::isfinite(vc) || !std::isfinite(vsigma) || !std::isfinite(rangeFm))
+    throw std::invalid_argument(
+        "cgv2: pair strengths and range must be finite");
+  PairStrength out;
+  out.singlet = vc - 3.0 * vsigma;
+  out.triplet = vc + vsigma;
+  out.rangeFm = rangeFm;
+  return out;
+}
+
+ResolvedForceSet readForceSetInventory(const std::string &path,
+                                       const ReadOptions &options) {
+  std::ifstream in(path);
+  if (!in)
+    throw std::runtime_error("cgv2 readForceSetInventory: cannot open '" +
+                             path + "'");
+  const std::filesystem::path base = std::filesystem::path(path).parent_path();
+  ResolvedForceSet spec;
+  bool haveHeader = false;
+  bool haveForceSet = false, haveH0Model = false, haveParameterSet = false;
+  std::vector<RawTerm> rawTerms;
+  int lineNo = 0;
+  std::string line;
+  while (std::getline(in, line)) {
+    ++lineNo;
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    const size_t hash = line.find('#');
+    if (hash != std::string::npos)
+      line.erase(hash);
+    line = trim(line);
+    if (line.empty())
+      continue;
+    const std::string where =
+        "cgv2 readForceSetInventory: " + path + ":" + std::to_string(lineNo);
+    if (!haveHeader) {
+      if (line != kInventoryHeader)
+        throw std::runtime_error(where + ": expected header '" +
+                                 kInventoryHeader + "', got '" + line + "'");
+      haveHeader = true;
+      continue;
+    }
+    const std::vector<std::string> words = splitWords(line);
+    if (!words.empty() && words[0] == "term") {
+      RawTerm term;
+      std::vector<std::string> seenKeys;
+      bool haveLabel = false, haveKind = false;
+      for (size_t i = 1; i < words.size(); ++i) {
+        const std::string &token = words[i];
+        const size_t eq = token.find('=');
+        if (eq == std::string::npos || eq == 0 || eq + 1 >= token.size())
+          throw std::runtime_error(
+              where + ": term field expects key=value, got '" + token + "'");
+        const std::string key = token.substr(0, eq);
+        const std::string val = token.substr(eq + 1);
+        if (std::find(seenKeys.begin(), seenKeys.end(), key) != seenKeys.end())
+          throw std::runtime_error(where + ": duplicate term field '" + key +
+                                   "'");
+        seenKeys.push_back(key);
+        if (key == "fitted" || key == "shifts")
+          throw std::runtime_error(
+              where + ": legacy field '" + key +
+              "' is not supported by the cgv2 force-set schema");
+        if (key == "label") {
+          term.label = val;
+          haveLabel = true;
+        } else if (key == "kind") {
+          term.kind = val;
+          haveKind = true;
+        } else if (key == "channel") {
+          term.channel = val == "-" ? std::string() : val;
+        } else if (key == "placement") {
+          term.placement = val;
+        } else if (key == "strength") {
+          term.strength = parseDouble(val, where);
+          term.haveStrength = true;
+        } else if (key == "range_fm") {
+          term.rangeFm = parseDouble(val, where);
+          term.haveRange = true;
+        } else if (key == "kappa_fm2") {
+          term.kappaFm2 = parseDouble(val, where);
+          term.haveKappa = true;
+        } else if (key == "singlet_strength") {
+          term.singletStrength = parseDouble(val, where);
+        } else if (key == "triplet_strength") {
+          term.tripletStrength = parseDouble(val, where);
+        } else if (key == "vc") {
+          term.vc = parseDouble(val, where);
+        } else if (key == "vsigma") {
+          term.vsigma = parseDouble(val, where);
+        } else if (key == "regulator") {
+          term.regulator = val;
+        } else if (key == "source") {
+          term.source = val;
+        } else if (key == "table") {
+          const std::filesystem::path tablePath =
+              std::filesystem::path(val).is_absolute()
+                  ? std::filesystem::path(val)
+                  : base / val;
+          term.table = std::make_shared<const gausscode::NNTable>(
+              gausscode::readNNTable(tablePath.string()));
+          term.haveTable = true;
+        } else {
+          throw std::runtime_error(where + ": unknown term field '" + key +
+                                   "'");
+        }
+      }
+      if (!haveLabel || !haveKind)
+        throw std::runtime_error(where +
+                                 ": term needs label=... and kind=... fields");
+      rawTerms.push_back(std::move(term));
+    } else {
+      const size_t eq = line.find('=');
+      if (eq == std::string::npos)
+        throw std::runtime_error(where + ": expected key = value or term line");
+      const std::string key = trim(line.substr(0, eq));
+      const std::string val = trim(line.substr(eq + 1));
+      if (key == "prescription")
+        throw std::runtime_error(
+            where + ": legacy prescription is not supported by the cgv2 "
+                    "force-set schema; use force_set = 0|1|2");
+      if (key == "force_set") {
+        if (haveForceSet)
+          throw std::runtime_error(where + ": duplicate force_set line");
+        spec.set = parseForceSet(val, where);
+        haveForceSet = true;
+      } else if (key == "h0_model") {
+        if (haveH0Model)
+          throw std::runtime_error(where + ": duplicate h0_model line");
+        spec.h0Model = parseH0Model(val, where);
+        haveH0Model = true;
+      } else if (key == "parameter_set") {
+        if (haveParameterSet)
+          throw std::runtime_error(where + ": duplicate parameter_set line");
+        spec.parameterSet = val;
+        haveParameterSet = true;
+      } else if (key == "pieces") {
+        if (val != "incremental")
+          throw std::runtime_error(
+              where + ": force-set schema only supports pieces = incremental");
+      } else {
+        throw std::runtime_error(where + ": unknown inventory key '" + key +
+                                 "'");
+      }
+    }
+  }
+  if (!haveHeader)
+    throw std::runtime_error("cgv2 readForceSetInventory: missing header '" +
+                             std::string(kInventoryHeader) + "' in " + path);
+  if (!haveForceSet || !haveH0Model || !haveParameterSet)
+    throw std::runtime_error(
+        "cgv2 readForceSetInventory: force_set, parameter_set and h0_model "
+        "are required in " +
+        path);
+
+  auto setPair = [&](const RawTerm &raw, Placement placement) {
+    const bool canonical =
+        raw.singletStrength.has_value() || raw.tripletStrength.has_value();
+    const bool central = raw.vc.has_value() || raw.vsigma.has_value();
+    if (raw.haveStrength)
+      throw std::runtime_error(
+          "cgv2 force-set: kind SeparablePair does not take strength=...");
+    if (canonical && central)
+      throw std::runtime_error(
+          "cgv2 force-set: SeparablePair mixes singlet/triplet and vc/vsigma");
+    if (!canonical && !central)
+      throw std::runtime_error(
+          "cgv2 force-set: SeparablePair needs singlet_strength and "
+          "triplet_strength (or vc and vsigma)");
+    PairTerm term;
+    term.label = raw.label;
+    term.regulator = raw.regulator;
+    term.source = raw.source;
+    if (canonical) {
+      if (!raw.singletStrength || !raw.tripletStrength)
+        throw std::runtime_error(
+            "cgv2 force-set: SeparablePair needs both singlet_strength and "
+            "triplet_strength");
+      term.value.singlet = *raw.singletStrength;
+      term.value.triplet = *raw.tripletStrength;
+      term.value.rangeFm = raw.rangeFm;
+    } else {
+      if (!raw.vc || !raw.vsigma)
+        throw std::runtime_error(
+            "cgv2 force-set: SeparablePair needs both vc and vsigma");
+      term.value = pairFromCentralSpin(*raw.vc, *raw.vsigma, raw.rangeFm);
+    }
+    if (!raw.haveRange)
+      throw std::runtime_error("cgv2 force-set: SeparablePair needs range_fm");
+    if (placement == Placement::H0) {
+      if (!spec.h0Pair.label.empty())
+        throw std::runtime_error(
+            "cgv2 force-set: duplicate H0 SeparablePair term");
+      spec.h0Pair = term;
+    } else {
+      if (!spec.w1Pair.label.empty())
+        throw std::runtime_error(
+            "cgv2 force-set: duplicate W1 SeparablePair term");
+      spec.w1Pair = term;
+    }
+  };
+
+  auto setManyBody = [&](const RawTerm &raw, Placement placement, bool three) {
+    if (!raw.haveKappa)
+      throw std::runtime_error(
+          "cgv2 force-set: many-body term needs kappa_fm2");
+    ManyBodyTerm term;
+    term.label = raw.label;
+    term.bodyRank = three ? 3 : 4;
+    term.kappaFm2 = raw.kappaFm2;
+    term.strength = raw.strength;
+    term.regulator = raw.regulator;
+    term.source = raw.source;
+    std::optional<ManyBodyTerm> &slot =
+        placement == Placement::H0 ? (three ? spec.h0ThreeNf : spec.h0FourNf)
+                                   : (three ? spec.w1ThreeNf : spec.w1FourNf);
+    if (slot)
+      throw std::runtime_error(
+          "cgv2 force-set: duplicate many-body term in placement");
+    slot = std::move(term);
+  };
+
+  for (const RawTerm &raw : rawTerms) {
+    const Placement placement = parsePlacement(raw.placement, "cgv2 term");
+    if (raw.label.empty())
+      throw std::runtime_error("cgv2 force-set: term needs a label");
+    if (raw.kind == "NNCommon") {
+      if (placement != Placement::H0)
+        throw std::runtime_error("cgv2 force-set: NNCommon must be in H0");
+      if (!raw.channel.empty())
+        throw std::runtime_error("cgv2 force-set: NNCommon takes no channel");
+      if (!raw.haveRange)
+        throw std::runtime_error("cgv2 force-set: NNCommon needs range_fm");
+      if (!spec.h0Pair.label.empty())
+        throw std::runtime_error("cgv2 force-set: duplicate H0 pair term");
+      spec.h0Pair.label = raw.label;
+      spec.h0Pair.value.singlet = raw.strength;
+      spec.h0Pair.value.triplet = raw.strength;
+      spec.h0Pair.value.rangeFm = raw.rangeFm;
+      spec.h0Pair.regulator = raw.regulator;
+      spec.h0Pair.source = raw.source;
+    } else if (raw.kind == "SeparablePair") {
+      setPair(raw, placement);
+    } else if (raw.kind == "Scalar3NF") {
+      setManyBody(raw, placement, true);
+    } else if (raw.kind == "Model4NF") {
+      setManyBody(raw, placement, false);
+    } else if (raw.kind == "DerivativeContact") {
+      if (placement != Placement::W1)
+        throw std::runtime_error(
+            "cgv2 force-set: DerivativeContact must be in W1");
+      if (!raw.haveTable)
+        throw std::runtime_error(
+            "cgv2 force-set: DerivativeContact needs a table");
+      ContactTerm term;
+      term.label = raw.label;
+      term.channel = parseContactChannel(raw.channel, "cgv2 contact");
+      term.strength = raw.strength;
+      term.table = raw.table;
+      term.regulator = raw.regulator;
+      term.source = raw.source;
+      spec.contacts.push_back(std::move(term));
+    } else if (raw.kind == "NNTablePotential") {
+      if (placement != Placement::W1)
+        throw std::runtime_error(
+            "cgv2 force-set: NNTablePotential must be in W1");
+      if (!raw.channel.empty())
+        throw std::runtime_error(
+            "cgv2 force-set: NNTablePotential takes no channel");
+      if (!raw.haveTable)
+        throw std::runtime_error(
+            "cgv2 force-set: NNTablePotential needs a table");
+      if (raw.haveStrength && !near(raw.strength, 1.0))
+        throw std::runtime_error(
+            "cgv2 force-set: NNTablePotential does not take a strength "
+            "(must be 1)");
+      if (spec.w1Table)
+        throw std::runtime_error(
+            "cgv2 force-set: duplicate W1 NNTablePotential term");
+      TableTerm term;
+      term.label = raw.label;
+      term.table = raw.table;
+      term.regulator = raw.regulator;
+      term.source = raw.source;
+      spec.w1Table = std::move(term);
+    } else {
+      throw std::runtime_error(
+          "cgv2 force-set: kind '" + raw.kind +
+          "' is not supported in the cgv2 Set 0/1/2 schema");
+    }
+  }
+
+  if (options.expectedSet && *options.expectedSet != spec.set)
+    throw std::runtime_error("cgv2 readForceSetInventory: expected force_set " +
+                             forceSetName(*options.expectedSet) +
+                             ", file has " + forceSetName(spec.set));
+  if (options.h0ManyBodyOverride)
+    applyManyBodyOverride(spec, Placement::H0, *options.h0ManyBodyOverride);
+  if (options.w1ManyBodyOverride)
+    applyManyBodyOverride(spec, Placement::W1, *options.w1ManyBodyOverride);
+  if (options.w1TablePath) {
+    if (spec.set != ForceSet::Set1)
+      throw std::runtime_error(
+          "cgv2 readForceSetInventory: w1TablePath is only valid for Set 1");
+    const std::filesystem::path tablePath(*options.w1TablePath);
+    auto table = std::make_shared<const gausscode::NNTable>(
+        gausscode::readNNTable(tablePath.string()));
+    if (spec.w1Table) {
+      spec.w1Table->table = table;
+    } else {
+      TableTerm term;
+      term.label = "table-w1";
+      term.table = table;
+      term.regulator = table->regulator.empty() ? "nn-table" : table->regulator;
+      term.source = "nn-table";
+      spec.w1Table = std::move(term);
+    }
+  }
+  spec.noW1ThreeNf = options.disableW1ThreeNf;
+  spec.noW1FourNf = options.disableW1FourNf;
+  if (spec.noW1ThreeNf)
+    spec.w1ThreeNf.reset();
+  if (spec.noW1FourNf)
+    spec.w1FourNf.reset();
+
+  validateForceSetSchema(spec);
+  return spec;
+}
+
+void validateForceSetSchema(const ResolvedForceSet &spec) {
+  if (spec.parameterSet.empty())
+    throw std::invalid_argument(
+        "cgv2 force-set schema: parameter_set is required");
+  if (spec.parameterSet.find_first_of(" \t\r\n,;=") != std::string::npos)
+    throw std::invalid_argument(
+        "cgv2 force-set schema: parameter_set must be a single token");
+  const H0Model expectedH0 = spec.set == ForceSet::Set2
+                                 ? H0Model::SeparableSingletTriplet
+                                 : H0Model::Su4Common;
+  if (spec.h0Model != expectedH0)
+    throw std::invalid_argument(
+        "cgv2 force-set schema: h0_model does not match force_set");
+
+  std::vector<std::string> labels;
+  auto checkProvenance = [&](const std::string &label, const std::string &what,
+                             const std::string &regulator,
+                             const std::string &source) {
+    if (label.empty())
+      throw std::invalid_argument("cgv2 force-set schema: " + what +
+                                  " needs a label");
+    if (label.find_first_of(" \t\r\n,;=") != std::string::npos)
+      throw std::invalid_argument("cgv2 force-set schema: label '" + label +
+                                  "' contains whitespace or separators");
+    if (std::find(labels.begin(), labels.end(), label) != labels.end())
+      throw std::invalid_argument("cgv2 force-set schema: duplicate label '" +
+                                  label + "'");
+    labels.push_back(label);
+    if (regulator.empty() || source.empty())
+      throw std::invalid_argument("cgv2 force-set schema: term '" + label +
+                                  "' needs regulator and source provenance");
+  };
+  auto checkPair = [&](const PairTerm &term, const std::string &what) {
+    checkProvenance(term.label, what, term.regulator, term.source);
+    if (!std::isfinite(term.value.singlet) ||
+        !std::isfinite(term.value.triplet) ||
+        !std::isfinite(term.value.rangeFm) || !(term.value.rangeFm > 0.0))
+      throw std::invalid_argument("cgv2 force-set schema: " + what +
+                                  " needs finite strengths and range_fm > 0");
+  };
+  checkPair(spec.h0Pair, "H0 pair");
+  if (spec.w1Pair.label.empty())
+    throw std::invalid_argument(
+        "cgv2 force-set schema: W1 SeparablePair is required");
+  checkPair(spec.w1Pair, "W1 pair");
+  if (spec.set != ForceSet::Set2 &&
+      !near(spec.h0Pair.value.singlet, spec.h0Pair.value.triplet))
+    throw std::invalid_argument(
+        "cgv2 force-set schema: Set 0/1 H0 pair must be NNCommon with equal "
+        "singlet/triplet strengths");
+
+  auto checkManyBody = [&](const std::optional<ManyBodyTerm> &term,
+                           int expectedRank, const std::string &what) {
+    if (!term)
+      return;
+    checkProvenance(term->label, what, term->regulator, term->source);
+    if (term->bodyRank != expectedRank)
+      throw std::invalid_argument("cgv2 force-set schema: " + what +
+                                  " has wrong body rank");
+    if (!std::isfinite(term->kappaFm2) || !(term->kappaFm2 > 0.0) ||
+        !std::isfinite(term->strength))
+      throw std::invalid_argument("cgv2 force-set schema: " + what +
+                                  " needs kappa_fm2 > 0 and finite strength");
+  };
+  checkManyBody(spec.h0ThreeNf, 3, "H0 Scalar3NF");
+  checkManyBody(spec.h0FourNf, 4, "H0 Model4NF");
+  checkManyBody(spec.w1ThreeNf, 3, "W1 Scalar3NF");
+  checkManyBody(spec.w1FourNf, 4, "W1 Model4NF");
+  if (spec.noW1ThreeNf && spec.w1ThreeNf)
+    throw std::invalid_argument(
+        "cgv2 force-set schema: no_w1_3nf is set but W1 Scalar3NF is present");
+  if (!spec.noW1ThreeNf && !spec.w1ThreeNf)
+    throw std::invalid_argument(
+        "cgv2 force-set schema: Set 0/1/2 needs one W1 Scalar3NF unless "
+        "disabled");
+  if (spec.noW1FourNf && spec.w1FourNf)
+    throw std::invalid_argument(
+        "cgv2 force-set schema: no_w1_4nf is set but W1 Model4NF is present");
+  if (!spec.noW1FourNf && !spec.w1FourNf)
+    throw std::invalid_argument(
+        "cgv2 force-set schema: Set 0/1/2 needs one W1 Model4NF unless "
+        "disabled");
+
+  std::vector<ContactChannel> seenChannels;
+  for (const ContactTerm &term : spec.contacts) {
+    checkProvenance(term.label, "DerivativeContact", term.regulator,
+                    term.source);
+    if (!std::isfinite(term.strength))
+      throw std::invalid_argument(
+          "cgv2 force-set schema: contact strength must be finite");
+    if (!term.table)
+      throw std::invalid_argument("cgv2 force-set schema: contact '" +
+                                  term.label + "' needs an attached NNTable");
+    if (std::find(seenChannels.begin(), seenChannels.end(), term.channel) !=
+        seenChannels.end())
+      throw std::invalid_argument(
+          "cgv2 force-set schema: duplicate DerivativeContact channel '" +
+          contactChannelName(term.channel) + "'");
+    seenChannels.push_back(term.channel);
+  }
+  const bool haveOneS0 = std::find(seenChannels.begin(), seenChannels.end(),
+                                   ContactChannel::OneS0) != seenChannels.end();
+  const bool haveThreeS1 =
+      std::find(seenChannels.begin(), seenChannels.end(),
+                ContactChannel::ThreeS1) != seenChannels.end();
+  if (!haveOneS0 || !haveThreeS1)
+    throw std::invalid_argument(
+        "cgv2 force-set schema: Set 0/1/2 needs exactly one 1S0 and one 3S1 "
+        "W1 DerivativeContact");
+  if (spec.set == ForceSet::Set1) {
+    if (!spec.w1Table || !spec.w1Table->table)
+      throw std::invalid_argument(
+          "cgv2 force-set schema: Set 1 needs exactly one W1 "
+          "NNTablePotential table");
+    checkProvenance(spec.w1Table->label, "W1 NNTablePotential",
+                    spec.w1Table->regulator, spec.w1Table->source);
+  } else if (spec.w1Table) {
+    throw std::invalid_argument(
+        "cgv2 force-set schema: Set 0/2 does not use NNTablePotential");
+  }
+}
+
+std::string OrderingSummary::str() const {
+  return "force_set=" + forceSet + "; h0_model=" + h0Model +
+         "; iterated=" + iterated + "; w1=" + w1 + "; w2=" + w2 +
+         "; 3nf=" + threeNf + "; 4nf=" + fourNf + "; iteration=" + iteration;
+}
+
+OrderingSummary orderingSummary(const ResolvedForceSet &spec) {
+  validateForceSetSchema(spec);
+  auto joinSorted = [](std::vector<std::string> items) {
+    if (items.empty())
+      return std::string("none");
+    std::sort(items.begin(), items.end());
+    std::string out = items.front();
+    for (size_t i = 1; i < items.size(); ++i)
+      out += "," + items[i];
+    return out;
+  };
+  OrderingSummary out;
+  out.forceSet = forceSetName(spec.set);
+  out.h0Model = h0ModelName(spec.h0Model);
+  std::vector<std::string> h0 = {spec.h0Pair.label};
+  if (spec.h0ThreeNf)
+    h0.push_back(spec.h0ThreeNf->label);
+  if (spec.h0FourNf)
+    h0.push_back(spec.h0FourNf->label);
+  std::vector<std::string> w1 = {spec.w1Pair.label};
+  for (const ContactTerm &contact : spec.contacts)
+    w1.push_back(contact.label);
+  if (spec.w1ThreeNf)
+    w1.push_back(spec.w1ThreeNf->label);
+  if (spec.w1FourNf)
+    w1.push_back(spec.w1FourNf->label);
+  if (spec.w1Table)
+    w1.push_back(spec.w1Table->label);
+  out.iterated = joinSorted(h0);
+  out.w1 = joinSorted(w1);
+  out.w2 = "none";
+  auto placements = [](bool h0Present, bool w1Present) {
+    if (h0Present && w1Present)
+      return std::string("H0,W1");
+    if (h0Present)
+      return std::string("H0");
+    if (w1Present)
+      return std::string("W1");
+    return std::string("none");
+  };
+  out.threeNf =
+      placements(spec.h0ThreeNf.has_value(), spec.w1ThreeNf.has_value());
+  out.fourNf = placements(spec.h0FourNf.has_value(), spec.w1FourNf.has_value());
+  out.iteration = "W1-only";
+  return out;
+}
+
+std::string orderingRecord(const ResolvedForceSet &spec) {
+  return orderingSummary(spec).str();
+}
+
+std::string pairForceRecord(const ResolvedForceSet &spec, Placement placement) {
+  validateForceSetSchema(spec);
+  if (placement == Placement::H0) {
+    if (spec.set == ForceSet::Set2)
+      return "singlet:" + gausscode::formatDouble(spec.h0Pair.value.singlet) +
+             ",triplet:" + gausscode::formatDouble(spec.h0Pair.value.triplet) +
+             ",range:" + gausscode::formatDouble(spec.h0Pair.value.rangeFm);
+    return "common:" + gausscode::formatDouble(spec.h0Pair.value.singlet) +
+           ",range:" + gausscode::formatDouble(spec.h0Pair.value.rangeFm);
+  }
+  return "singlet:" + gausscode::formatDouble(spec.w1Pair.value.singlet) +
+         ",triplet:" + gausscode::formatDouble(spec.w1Pair.value.triplet) +
+         ",range:" + gausscode::formatDouble(spec.w1Pair.value.rangeFm);
+}
+
+std::string inventoryTableManifest(const ResolvedForceSet &spec) {
+  validateForceSetSchema(spec);
+  if (spec.set == ForceSet::Set1 && spec.w1Table && spec.w1Table->table)
+    return spec.w1Table->label + ":" + tableFingerprint(*spec.w1Table->table);
+  return "none";
+}
+
+std::string inventoryTableHash(const ResolvedForceSet &spec) {
+  return gausscode::sha256Hex(inventoryTableManifest(spec));
+}
+
+} // namespace cgv2

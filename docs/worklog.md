@@ -1,3 +1,21 @@
+# 2026-12-22: R137 Commit cleaned CG-v2 F1 force-set core
+
+- Cleaned and committed the `cgv2/` F1 scaffold with the root
+  `add_subdirectory(cgv2)` hook: fixed the `PairTerm` range access in
+  schema validation, reduced `ContactChannel` and parsing/naming to
+  `1S0`/`3S1` only, and required exactly one of each contact in
+  `validateForceSetSchema`.
+- Updated `TestCgv2ForceSet` for the two-contact Set 0/1/2 examples,
+  rejected legacy `SD` contacts, checked missing required contacts and
+  corrected duplicate-contact/schema checks; removed an unused helper.
+- Updated `cgv2/README.md` to link the canonical compact plan
+  `docs/cgv2.md`, describe the F1 scope and list F2/F3 as next stages.
+  Updated `docs/cgv2.md` branch status and registered F2/F3 as O48.
+- Gates: `cmake --build build --target TestCgv2ForceSet`,
+  `ctest --test-dir build -R TestCgv2ForceSet` passed; clang-format
+  dry-run and `git diff --check` clean; native `gausscode` target build
+  passed.
+
 # 2026-12-22: R136 Record CLI UI and job-runner design plan
 
 - Added `docs/cli-ui-plan.md` recording the agreed UI direction: keep

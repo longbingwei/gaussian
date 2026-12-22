@@ -393,3 +393,5 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
 elseif(GAUSSCODE_NN2B_DIR)
   message(STATUS "GAUSSCODE_NN2B_DIR is set but ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a is missing: TestPhysConstFdv2/ExportNN skipped")
 endif()
+
+add_subdirectory(cgv2)
