@@ -32,8 +32,17 @@ and the tests that do not need generated fixtures still work.
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --parallel
-    ctest --test-dir build --output-on-failure -LE heavy
+    cmake --build build --target check-fast      # quick iteration subset
+    cmake --build build --target check-default   # parallel default suite
+    cmake --build build --target check-heavy     # heavy scans
+    cmake --build build --target check-all       # complete landing gate
+    ctest --test-dir build --output-on-failure -LE heavy   # serial debug
     ctest --test-dir build -L heavy --output-on-failure
+
+`check-full` remains an alias for `check-default`. Pass `--parallel 12`
+to a gate command to rebuild stale test programs in parallel; native
+CTest entries run with one OpenMP thread each, while the Python fixture
+generators and heavy scans keep the default environment.
 
 Useful CMake options:
 
@@ -47,12 +56,16 @@ Useful CMake options:
   compiler used to link fdv2's `libnn2b.a` (system `g++` on Linux,
   MacPorts `g++` on macOS by default);
 - `-DPython3_EXECUTABLE=/path/to/python` selects the interpreter used
-  for the legacy fixture generator.
+  for the legacy fixture generator;
+- `-DGAUSSCODE_CTEST_JOBS=N` sets the parallel CTest jobs for
+  `check-default`, `check-heavy` and `check-all` (default 12).
 
-The default CTest set takes about 6–7 min; the heavy scan fixtures (A=6
-at 902/1102 shapes, default n-alpha) run under the CTest label `heavy`
-(~2 min). See [`docs/testing.md`](docs/testing.md) for the full test
-inventory, fixture protocol and validation notes.
+With the default 12 CTest jobs the parallel default suite
+(`check-default`, 82 tests) takes about 2 min, the heavy scan fixtures
+(A=6 at 902/1102 shapes, default n-alpha; label `heavy`) about 2 min,
+and the complete landing gate `check-all` about 5 min. See
+[`docs/testing.md`](docs/testing.md) for the full test inventory,
+fixture protocol and validation notes.
 
 ## Run
 
@@ -68,7 +81,9 @@ Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
 (repeatable many-body Gaussian separable projector terms for the SU(4)
 path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--lanczos-restarts N`, `--max-memory-gb X`, `--csv PATH`,
-`--record PATH`, `--nn-table PATH`, `--inventory FILE`,
+`--record PATH`, `--format csv|table` (default `csv`; `table` prints a
+compact aligned table to stdout, job key `format`), `--nn-table PATH`,
+`--inventory FILE`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
 `--response-svm`, `--response-candidates FILE`, `--pt-report PATH`,
 `--nn-require-coverage`, `--iterate-tensor`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
@@ -76,6 +91,13 @@ and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
 is the default and faster at current ranks. `gausscode --version` prints
 the build-time version and git commit; run records, written fixtures and
 SVM checkpoints carry the same provenance.
+`--format table` (or job key/flag `format=table`) prints compact
+human-readable tables; `scripts/gausscode_report.py` reads and compares
+CSV output and `scripts/gausscode_run.py` runs presets/job files with
+per-run outputs (see [`docs/manual.md`](docs/manual.md)). The thin Set
+0/1/2 `gausscode-cgv2` CLI (`capabilities`, `run`) builds to
+`build/cgv2/gausscode-cgv2` (`--target gausscode-cgv2`).
+
 `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
 generates a native reference fixture (P8a-1/P8a-3; `--kind
 separable|local|spin-local`, `--family compact|trial`, `--shapes N`,
@@ -476,12 +498,19 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   by particle number, trap and force sets (Set 0/1/2 plus legacy paths).
 - [`docs/manual.md`](docs/manual.md) — physics manual: CLI options and
   parameters per capability.
+- [`docs/physics.tex`](docs/physics.tex) — physics-only LaTeX reference:
+  conventions and interaction definitions, starting with the separable
+  Gaussian 2NF central/spin-spin and singlet-triplet forms, scattering
+  length and effective range.
+- [`docs/cli-ui-plan.md`](docs/cli-ui-plan.md) — agreed CLI UI and
+  job-runner design: native table output, Python CSV report and a2–a6
+  job-runner presets (not yet implemented).
 - [`docs/solver.md`](docs/solver.md) — C++ solver/architecture memo.
 - [`docs/kernels.md`](docs/kernels.md) — `GaussianKernel.cpp` walkthrough.
 - [`docs/CG_FewBody.tex`](docs/CG_FewBody.tex) — mathematical theory note
-  source; code comments cite its `eq:` labels. The compiled
-  `docs/CG_FewBody.pdf` is generated locally by `docs/build_note.sh` and
-  ignored by Git.
+  source; code comments cite the `eq:` labels in the LaTeX notes. The
+  compiled `docs/CG_FewBody.pdf` and `docs/physics.pdf` are generated
+  locally by `docs/build_note.sh` and ignored by Git.
 - [`docs/testing.md`](docs/testing.md) — native build, CTest and
   reference-data gates.
 - [`docs/codestyle.md`](docs/codestyle.md) — style, equation references
@@ -492,6 +521,7 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   generating commands.
 - [`legacy/README.md`](legacy/README.md) — legacy Python reference.
 
-Build the note cleanly with `docs/build_note.sh` (compiles in a
-temporary directory, checks labels and updates the local generated
-`docs/CG_FewBody.pdf`, which is ignored by Git).
+Build the notes cleanly with `docs/build_note.sh` (compiles in a
+temporary directory, checks labels across both notes and updates the
+local generated `docs/CG_FewBody.pdf` and `docs/physics.pdf`, which are
+ignored by Git).

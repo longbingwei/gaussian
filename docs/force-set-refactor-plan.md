@@ -289,7 +289,8 @@ New force-set mode:
   components or add a full component-space driver. Set 0/1/2 first
   support selected components for A=5,6 and all components for the
   dense H0 cluster solves. The first implementation exposes no
-  all-component A=6 perturbative CLI mode.
+  all-component A=6 perturbative CLI mode. Design note for O45:
+  `docs/a6-all-component-plan.md` (R169, pending review).
 
 ### H. Test labels, check targets and existing-test assignment
 

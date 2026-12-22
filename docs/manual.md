@@ -22,7 +22,8 @@ Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--separable-pair GS,RS,GT,RT` (direct-H0 separable singlet/triplet
 pair force; see below), `--eigen dense|lanczos`,
 `--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
-`--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
+`--csv PATH`, `--record PATH`, `--format csv|table`, `--nn-table PATH`,
+`--profile`.
 `--channel S|P|both` exists for `n-alpha` (`--channel S|P` in `svm`);
 `n-alpha` and `a6` also accept the cluster orbital channels `--channel
 D|SD`: for dense solves (R92) `D` is the five-component quadratic L=2
@@ -48,6 +49,36 @@ the perturbative section and
 command has no `--force/--range/--strength`
 flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 `job` reads fdv2-style `key = value` files (see below).
+
+## Output formats (O47)
+
+Solve and `job` output is CSV by default (`--format csv`, unchanged
+16- or 47-column rows, CRLF endings). `--format table` (job key
+`format = table`; `--format csv|table` is also accepted as a `job` CLI
+flag and overrides the job key or `format=...` override) prints a
+compact aligned text table to stdout:
+
+- dense solves: `system`, `channel`, `h0_mev`, `index`, `shapes`, `rank`,
+  `energy_mev`, `matter_radius_fm`, plus any optional column present in
+  the rows (`alpha_energy_mev`, `relative_energy_mev`,
+  `point_proton_radius_fm`, `charge_radius_fm`); a `force:` footer
+  carries the force kind and parameters;
+- perturbative solves: the compact energy/radius breakdown (`e0_mev`,
+  `e1_mev`, `e2_direct_mev`, `e2_iter_mev`, `e2_mev`, `cumulative_mev`,
+  `matter_radius_fm`, `delta_matter_radius_fm`, optional proton/charge
+  radii and deltas, optional response-SVM columns) followed by
+  `provenance:` footer lines (force-set or prescription fields,
+  iteration, tensor mode, pieces and truncated table SHA-256 values,
+  D-wave probability, W2 flags and reference blocks).
+
+Missing optional cells print `-`; numbers use six fixed decimals; the
+renderer consumes the solver row structs directly (no CSV parsing).
+`--csv PATH` always writes canonical CSV to the file, also when
+`--format table` prints the table to stdout. CSV contents, headers,
+record fields, `--pt-report` text and `--record` output are unchanged;
+full provenance stays in `--record`/`--pt-report`. Table output covers
+solve and `job` commands; `svm`, `basis` and `ExportNN` keep their
+existing output.
 
 ## Trap
 
@@ -281,11 +312,19 @@ exp(-r_ij^2/R^2)`:
 - Options: `--pt-solver dense|cg`, `--pt-cg-tol T`,
   `--pt-cg-max-iterations N`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
-  PATH`, `--omega0`, `--csv`, `--record`, `--force-set 0|1|2`,
+  PATH`, `--omega0`, `--csv`, `--record`, `--format csv|table`,
+  `--two-mt M` (A=3,4 explicit Stage A), `--force-set 0|1|2`,
   `--term b,kappa,g`, `--term-w1 b,kappa,g`,
   `--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH` (job keys
   `force_set`, `term`, `term_w1`, `no_w1_3nf`, `no_w1_4nf`,
-  `nn_table_w1`). For force-set inventories `--term`/`term` replaces the
+  `nn_table_w1`, `two_mt`).
+- A=3/4 explicit perturbative M_T (R178): `--two-mt M` (job key
+  `two_mt`) selects the physical twice-`M_T` for the one-body
+  proton/neutron observables: `A=3, T=1/2` accepts `1` (3He, Z=2) and
+  `-1` (3H, Z=1); `A=4, T=0` accepts `0`; unset keeps the legacy 3H
+  charge-conjugate triton insertion and the `r_pp = r_m` alpha path. The
+  record gains `two_mt=M` when set; CSV columns are unchanged. Stage B
+  and A=2/5/6 reject the option. For force-set inventories `--term`/`term` replaces the
   H0 `Scalar3NF`/`Model4NF` list, `--term-w1`/`term_w1` replaces the W1
   list (same body-rank label is kept when overriding an existing term),
   and the W1 disable flags remove matching terms after these overrides;
@@ -622,15 +661,120 @@ and records `cluster_channel`, `l2_shapes`, `l2_rank` (plus
 `svm_channel`). Checkpoints store the L=2 basis. Response-SVM selection
 lives in the perturbative solve (`--response-svm`, `--response-candidates FILE`).
 
+## Python report (O47)
+
+`scripts/gausscode_report.py` is a standalone post-processing tool
+(standard library core, no solver invocation, no legacy imports):
+
+    python scripts/gausscode_report.py FILE [FILE ...] [options]
+
+It reads gausscode CSV files by header name (both the 16-column dense
+and 47-column perturbative schemas):
+
+- `--columns name1,name2,...` selects and reorders columns;
+- `--filter col=value[,value]` is repeatable and matches by exact text
+  or numeric value (for example `--filter shapes=902 --filter
+  h0_mev=0.5`);
+- `--sort col[:asc|desc]` is repeatable and numeric-aware (also sorts
+  `--compare` delta rows when given with `--compare`);
+- `--format text|markdown` selects aligned text (default) or a Markdown
+  table;
+- `--list-columns` prints the first file's column names;
+- `--compare FILE_A FILE_B` aligns rows on the key columns (default
+  `system`, `channel`, `h0_mev`, `index`; override with `--key
+  c1,c2,...`) and prints `d_<column>` numeric deltas with a
+  `summary: max |d_<column>| = ...` line; non-numeric common columns
+  are skipped;
+- multiple files without `--compare` stack rows in order and prepend a
+  `source` column when the headers match;
+- `--plot x_col,y_col --plot-out PATH` optionally writes an X/Y plot
+  when matplotlib is installed (first file only; uses the filtered and
+  sorted rows before `--columns` selection).
+
+Errors (unknown columns, missing files, mismatched keys) exit 2 with a
+message on stderr.
+
+## Python job runner (O47)
+
+`scripts/gausscode_run.py` is a thin runner around `gausscode job`
+(job files stay the source of truth; no physics defaults are parsed):
+
+    python scripts/gausscode_run.py TARGET [TARGET ...] --out DIR \
+        [--binary PATH] [--record] [--threads N] [--workers N] \
+        [--dry-run] [--fail-fast] [key=value ...]
+
+- Targets are presets (`a2`/`deuteron`, `a3`/`triton`, `a4`/`alpha`,
+  `a5`/`nalpha`, `a6`) mapping to `examples/jobs/*.job`, or explicit
+  `.job` paths; `--job FILE` (repeatable) overrides positional preset
+  targets.
+- Trailing `key=value` overrides are forwarded unchanged to `gausscode
+  job`; the runner appends `csv=<run>/output.csv`, `format=table` and
+  (with `--record`) `record=<run>/record.txt` so each run writes into
+  `DIR/<target>/` (`output.csv`, `record.txt`, `job.txt`, `command.txt`,
+  `run.log`). `DIR/summary.json` records status, return code, command
+  and output paths.
+- Preflight checks the binary (`cmake --build build --parallel`) and the
+  job's `basis` fixture; a missing generated fixture prints the setup
+  command (`ctest --test-dir build -R ExportFixtures`) instead of
+  generating data.
+- `--dry-run` prints the exact command/environment without creating
+  files; `--threads N` sets `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS=1`
+  is the default for child runs, and `--workers N` runs independent
+  targets in parallel (with `OMP_NUM_THREADS=1` unless `--threads` is
+  given). `--fail-fast` stops at the first failed target (remaining
+  targets are reported as skipped); the default continues and exits
+  nonzero if any target failed.
+
+## cgv2 CLI (`gausscode-cgv2`)
+
+Thin Set 0/1/2 front end over the cgv2 force-set reader/adapter (built at
+`build/cgv2/gausscode-cgv2`; `cmake --build build --target
+gausscode-cgv2`):
+
+    gausscode-cgv2 capabilities --inventory FILE [options]
+    gausscode-cgv2 run --inventory FILE --basis FILE [options]
+
+`capabilities` reads a `force_set = 0|1|2` inventory, validates it and
+prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
+`operator_character`, `context` (`quantumContextRecord`) and
+`capability: ok` or the capability message (exit 0/2). `--particles A`
+is required without `--basis`; `--two-t T` supplies twice-T when
+checking `--two-mt M`.
+
+`run` materializes the resolved force set through the cgv2 adapter and
+solves the Stage A perturbative driver. It emits the same 47-column CSV
+as the cgv1 force-set path (`--format table` prints the human table to
+stdout; `--csv PATH` always writes CSV) and an optional `--record PATH`
+line (`record: mode=cgv2 ... force_set=... h0_model=... parameter_set=...
+iterated=... w1=... w2=... three_nf=... four_nf=... pair_h0=...
+pair_w1=... iteration=... ordering=... context=... [state_file=...
+state_sha256=...] status=ok`). `--state FILE` (R180; single-channel
+A=3..6 runs) writes a v3 state file containing the reference state and
+first-order `psi1` (`perturbativeReferenceExport` + `writeStateFile`)
+and adds the `state_file`/`state_sha256` fields to the record; A=2
+multi-channel runs reject it. Options:
+`--force-set 0|1|2` (expected set), `--no-w1-3nf`, `--no-w1-4nf`,
+`--nn-table-w1 PATH`, `--term b,kappa,g` / `--term-w1 b,kappa,g`
+(repeatable inventory overrides), `--particles A`, `--orbital-l L`,
+`--channel SD` (A=5/6), `--component N` (A=5/6), `--two-mt M` (A=3/4),
+`--sector L,twoS,twoJ,twoT,parity` (A=3/4 override), `--trap H0`,
+`--overlap-tolerance T`, `--state FILE`. A=2 runs yield `1S0` and
+`3S1` rows; A=3/4 use the explicit L=0 sector; A=5/6 require
+`--component`. Errors exit 2 with a `gausscode-cgv2:` message. The cgv1
+`gausscode` CLI (including its `--force-set` path) is unchanged.
+
 ## Job files and constants
 
-`gausscode job FILE [key=value ...]`: `key = value` lines, `#`
-comments, `&` continuation, last occurrence wins; command-line
-`key=value` overrides; precedence command line, job, fixture, default.
+`gausscode job FILE [key=value ...] [--format csv|table]`: `key = value`
+lines, `#` comments, `&` continuation, last occurrence wins;
+command-line `key=value` overrides; `--format` sets the stdout format
+(CLI wins over the job key/override); precedence command line, job,
+fixture, default.
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
-`lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
-`nn_table`, `sector`, `inventory`, `force_set`, `no_w1_3nf`,
+`lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `format`,
+`profile`, `nn_table`, `sector`, `two_mt`, `inventory`, `force_set`,
+`no_w1_3nf`,
 `term_w1`, `no_w1_4nf`, `nn_table_w1`, `pt_solver`, `pt_cg_tol`,
 `pt_cg_max_iterations`, `response_svm`, `response_candidates`,
 `pt_report`, `nn_require_coverage`, `iterate_tensor`, `stage_b` (alias

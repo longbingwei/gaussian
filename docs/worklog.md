@@ -1,3 +1,989 @@
+# 2026-12-22: R180 cgv2 CLI state export (O54)
+
+- `gausscode-cgv2 run --state FILE`: for single-channel A=3..6 runs,
+  builds a v3 `StateExport` via `perturbativeReferenceExport(system, &lv,
+  orbitalL)` with the basis matching `referenceStates.map.basisHash`
+  (physical B/R^2 explicit basis or fixture cluster basis), context
+  labels from the fixture sector or cluster component, sector/cgv2
+  conventions, and reference/psi1 fields; writes the file with
+  `writeStateFile` and appends `state_file=... state_sha256=...` to the
+  record. A=2 multi-channel and non-`run` commands reject `--state`;
+  mismatched basis hashes throw.
+- `TestCgv2Cli` covers A=3 twoMT state round-trip (v3 header, twoMT 1,
+  psi1 dimension, channel match, record pointer/hash), A=5 cluster state
+  metadata (`clusterComponent 1`, `Cluster.h`), and A=2 rejection.
+- Docs: `manual.md` cgv2 section (`--state`, record fields),
+  `docs/cgv2.md` O51/R180 note (generic `supportsStateExport` remains
+  conservative false; multi-block/Stage B export remains follow-up),
+  `cgv2/README.md`, `docs/forces.md`, `docs/open-items.md` (O54 done,
+  O51 detail), `docs/testing.md` (TestCgv2Cli state coverage and
+  check-fast count/timing).
+- Gates: full build OK; cgv2 suite 7/7 in `19.46 s`; `check-all
+  --parallel 12` passed end to end in `298.72 s` (~4m 59s): default
+  87/87 `116.12 s`, heavy 4/4 `112.95 s`, legacy 23/23 `22.074 s`,
+  reference data OK `43.7 s`. clang-format dry-run and `git diff --check`
+  clean; no cgv1 numerical changes in R180.
+
+# 2026-12-22: R179 Thin gausscode-cgv2 CLI core (O54)
+
+- Added `cgv2/app/GausscodeCgv2.cpp` and target `gausscode-cgv2`
+  (built to `build/cgv2/gausscode-cgv2`, added to gate dependencies):
+  `capabilities --inventory FILE [options]` prints force_set, ordering,
+  pair records, operator character, quantum context and capability result
+  (exit 0/2); `run --inventory FILE --basis FILE [options]` materializes
+  through `readForceSetInventory`/`adaptForceSet`, solves Stage A
+  Set 0/1/2 runs and emits 47-column CSV (or `--format table`),
+  optional `record: mode=cgv2 ...` line; supports `--force-set`,
+  `--no-w1-3nf`/`--no-w1-4nf`, `--nn-table-w1`, `--term`/`--term-w1`,
+  `--particles`, `--orbital-l`, `--channel SD`, `--component`,
+  `--two-mt`, `--two-t`, `--sector`, `--trap`, `--overlap-tolerance`;
+  `--state` rejected until R180.
+- Added `TestCgv2Cli` (`cgv2;fast;cli`): capabilities ok/rejected
+  contexts, A=2/A=3/A=5 golden-row CSV/record/table checks, `--two-mt`
+  charge-radii/context check, error exits; registered in cgv2 CMake
+  (OpenMP pin, gate dependencies).
+- Docs: `docs/manual.md` "cgv2 CLI", `docs/cgv2.md`/`cgv2/README.md`
+  (thin CLI supersedes F4/F5 library-only wording), `docs/forces.md`,
+  `docs/testing.md`, `README.md`, O54 (active) and docs index.
+- Gates: full build OK; cgv2 suite 7/7 in `20.32 s`; `check-fast
+  --parallel 12` 47/47 in `55.94 s` ctest (`58.30 s` wall);
+  clang-format dry-run and `git diff --check` clean.
+
+# 2026-12-22: R178 A=3/4 M_T backend amendment (O50)
+
+- cgv1 backend: `PerturbativeSectorSpec::twoMT` / `PerturbativeSystem::twoMT`
+  (Stage A explicit A=3/4 only; A=2/5/6, Stage B/tables and invalid
+  |twoMT|/parity rejected). `buildExplicitSectorMatrices` gained a
+  `directProton` mode that fills unnormalized proton/neutron projector
+  matrices in the highest-weight space (legacy `proton` insertion
+  unchanged); `buildPerturbativeSystem` combines them by isospin symmetry
+  for the physical M_T (`Z=(A+M_T)/2`; alpha twoT=0 uses 1/Z, Z=0 skips
+  the proton radius) so the reference map/H0 stay M-independent.
+- cgv1 CLI/job: `--two-mt M` and job key `two_mt` (A=3/4 explicit
+  perturbative Stage A only), record field `two_mt=M` when set; CSV
+  columns unchanged.
+- cgv2: `cgv1BackendCapabilities().supportsExplicitMT = true`;
+  `adaptForceSet` passes `context.twoMT`; `perturbativeReferenceExport`
+  copies it into the export context.
+- Tests: `TestCgv2Adapter` capability expectations + A=3 M_T oracle
+  parity (-1/+1) with radii; `TestCgv2Invariants` legacy parity at
+  twoMT=-1, charge symmetry for 3He, alpha twoMT=0 r_pp=r_m, twoMT
+  export context, invalid labels; `TestSet0A3A4` A=3/4 M_T parity and
+  charge symmetry; `TestSet0Cli` `--two-mt 1`/job `two_mt=1`/record and
+  `--two-mt 0`/Stage B rejections.
+- Docs: manual (perturbative options, A=3/4 M_T paragraph, job keys),
+  forces (A=3 note, O50 pointer), cgv2.md/README (`supportsExplicitMT`,
+  backend amendment), testing.md, O50 detail.
+- Gates: full build OK; affected tests 12/12 in 32.38 s; clang-format
+  dry-run and `git diff --check` clean; full check-all at end of batch
+  (R180).
+
+# 2026-12-22: R177 Independent cgv2 invariant tests
+
+- Added `cgv2/tests/TestCgv2Invariants.cpp` (`cgv2;slow;invariants`,
+  `TestCgv2Invariants`): through-adapter oracle-free checks for the
+  section-1 cases (set0 A=3, set2 A=4, set0 A=5 component 1) covering
+  symmetric H0, reference eigen residual/norm, response orthonormality,
+  `C^T N C = I`, perturbation arithmetic (`e2 = e2Direct + e2Iter`,
+  cumulative, norm split, source split symmetry, `psi1 ⊥ reference`,
+  residuals), W1 lambda-scaling linearity/zero control, SU(4)
+  degeneracy/sensitivity (triton [21] partners and alpha (2,0)/(0,2),
+  including the (1,1) spectrum containment check), many-body kernel
+  symmetry/PSD/zero control, the exact single-shape trap limit for A=3
+  and A=4, and `perturbativeReferenceExport` psi1 consistency/round-trip.
+- Registered in `cgv2/CMakeLists.txt` (OpenMP pin list updated); docs
+  updated (`docs/testing.md` label/test list, `docs/cgv2.md` testing
+  strategy, `cgv2/README.md`).
+- Gates: full build OK; cgv2 suite 6/6 in `15.62 s` (`TestCgv2Invariants`
+  `0.21 s`); clang-format dry-run and `git diff --check` clean. No
+  production code or reference-data changes.
+
+# 2026-12-22: R176 Address two audits of R168–R175
+
+- cgv2 O51: `perturbativeReferenceExport` now rejects coupled Stage B
+  (`referenceBlock != 0`) systems, takes `orbitalL` (setting
+  `context.orbitalL` and parity `(-1)^orbitalL`) and documents that the
+  remaining S/T/J/convention labels are caller-filled; v3 combined basis
+  and `psi1` are documented as metadata on top of the single `MetricMap`
+  (multi-block maps/Stage B remain follow-up). Tests cover Stage B
+  rejection and orbitalL=1 export/round-trip; docs updated
+  (`docs/cgv2.md`, `cgv2/README.md`, O51).
+- O47: `scripts/gausscode_report.py` applies `--sort` to `--compare`
+  delta rows and passes the filtered/sorted rows to `--plot` (before
+  `--columns` selection); tests added. `gausscode job FILE --format
+  csv|table` / `--format=VALUE` is now accepted (CLI overrides job
+  key/override), `TestReport` covers flag/override/invalid value, and
+  manual/usage updated. Removed dead `resolve_basis` from
+  `scripts/gausscode_run.py`; new scripts made executable; TableOutput
+  `fixed6` falls back to `formatDouble` on truncation; explicit-sector
+  `discardedResidual = 0` documented.
+- Gates/infra: `check-set0/1/2` and `-full` now run with `-j$N`
+  (`check-set0` 3/3 `2.77 s`, `check-set0-full` 6/6 `6.09 s` ctest at
+  12 jobs); docs/register refreshed (README tools pointer, `forces.md`
+  O47 done, O51/O52/O53 current counts, `testing.md` measured table R175
+  check-all, split-plan status/R176 note).
+- Gates: build OK; targeted CLI/script/cgv2 tests pass; `check-all
+  --parallel 12` passed end to end in `293.16 s` (~4m 53s): default 85/85
+  `114.54 s`, heavy 4/4 `109.58 s`, legacy 23/23 `22.080 s`, reference
+  data OK `43.2 s`. clang-format dry-run and `git diff --check` clean.
+
+# 2026-12-22: R175 cgv2 O51 state format v3 and perturbative export
+
+- Extended `cgv2::StateExport` with state file v3 (v2 files stay
+  byte-identical for exports without the new fields and remain readable):
+  optional `basisBlocks` (label/particles/dim/shapes/components, widths,
+  directions) describing combined cluster L=0/L=2 bases and the
+  `alpha-core` reference basis (particles 4, dim 3) with
+  `combinedBasisConvention`, validated against the primary basis and
+  summed to `map.inputShapes`; optional perturbative first-order
+  response fields `psi1Dimension`/`psi1Scale`/`psi1Direction` stored as a
+  nonnegative scale times a normalized direction.
+- Added `perturbativeReferenceExport(system, level)` (reference eigenstate
+  RetainedState from `referenceStates`, c = C z, retained residual, E0,
+  plus attached `psi1` when a solved level is given).
+- Extended `parseStateExportText`/`readStateFile` for v3 (repeated block
+  records, duplicate/missing/unknown checks, block compatibility and
+  psi1 validation) and added round-trip/validation/perturbative-export
+  tests to `TestCgv2StateExport`; updated `docs/cgv2.md`,
+  `cgv2/README.md`, O51 and the testing check-fast test count.
+- Gates: build OK; `TestCgv2StateExport` passes; `check-all --parallel
+  12` passed end to end in `290.27 s` (~4m 50s): default 85/85 `114.52 s`,
+  heavy 4/4 `108.39 s`, legacy 23/23 `21.713 s`, reference data OK
+  `42.1 s`. clang-format dry-run and `git diff --check` clean.
+
+# 2026-12-22: R174 cgv2 O51 state reader and explicit-sector retrieval
+
+- Added `parseStateExportText`/`readStateFile` to `cgv2/StateExport`
+  (strict v2 reader: header/duplicate/missing/unknown/invalid-number
+  checks, map dimensions and basis-fingerprint checks, then
+  `validateStateExport`; `stateExportText(parseStateExportText(text))`
+  reproduces the canonical text).
+- cgv1 backend amendment: `solveExplicitSpinSector` and
+  `solveExplicitSector` accept an optional trailing
+  `std::vector<RetainedState> *states`; A=3/4 explicit solves append
+  retained states (map + basisHash, z, c = C z, energy, retained
+  eigenproblem residual, system/channel/index/h0) for state export.
+- Tests in `TestCgv2StateExport`: reader round-trip from text and file,
+  malformed/missing/duplicate/unknown/invalid-field rejections, A=3
+  explicit-sector retrieval checks (normalized z, c = C z, residual,
+  energy, map basisHash) plus export/parse round-trip. Docs updated
+  (`docs/cgv2.md`, `cgv2/README.md`, O51; supportsStateExport remains
+  conservative false).
+- Gates: full build OK; `TestCgv2StateExport`, `TestCgv2GoldenRows`,
+  `TestExplicitSector` pass; `check-fast --parallel 12` 46/46 in
+  `49.70 s` ctest; clang-format dry-run and `git diff --check` clean.
+
+# 2026-12-22: R173 O47 Python job runner
+
+- Added `scripts/gausscode_run.py`: presets a2/deuteron, a3/triton,
+  a4/alpha, a5/nalpha, a6 -> examples/jobs/*.job, job paths and `--job`
+  override; trailing key=value passthrough; binary and basis preflight
+  (missing fixture prints `ctest --test-dir build -R ExportFixtures`);
+  per-run output dir with output.csv, optional record.txt, job.txt,
+  command.txt, run.log and batch summary.json; `--dry-run`,
+  `--threads`, `--workers`, `--fail-fast`; OPENBLAS_NUM_THREADS=1
+  default and OMP_NUM_THREADS=1 under --workers unless --threads.
+- Added `TestGausscodeRun` (`shared;fast;cli`) using a fake binary and
+  temp job files; docs updated (manual "Python job runner (O47)",
+  testing.md, cli-ui-plan done, O47 done, docs index).
+- Gates: TestGausscodeRun (9 tests) and TestGausscodeReport pass;
+  check-fast --parallel 12 passed 46/46 in 49.63 s ctest (54.52 s
+  target wall); git diff --check clean; no C++ or reference-data
+  changes.
+
+# 2026-12-22: R172 Parallelize check-fast (R168 audit fix)
+
+- R168 pinned every native test to `OMP_NUM_THREADS=1`; the serial
+  `check-fast` target then ran single-threaded and took `165.20 s` ctest
+  for 45/45 tests (the R168 worklog `62.0 s` measurement predated the
+  pin). `check-fast` now runs `ctest -j$N -LE "slow|heavy"` like the
+  other gates; measured `46.48 s` ctest and `48.29 s` ctest (`53.26 s`
+  target wall with `--parallel 12`) for 45/45 tests at 12 jobs, including
+  the R170/R171 report gates.
+- Updated `docs/testing.md`, split plan (R172 audit-fix section,
+  acceptance criteria), O53 detail. No C++ or reference-data changes;
+  `git diff --check` clean.
+
+# 2026-12-22: R171 O47 Python CSV report
+
+- Added `scripts/gausscode_report.py` (standard library core, no solver
+  or legacy imports): header-name CSV reader for 16/47-column rows,
+  `--columns`, repeatable `--filter COL=V[,V]` (text or numeric match),
+  repeatable numeric-aware `--sort COL[:asc|desc]`, `--format
+  text|markdown` aligned tables, `--compare` on key columns with
+  `d_<column>` deltas and max-abs summary, multi-file stacking with a
+  `source` column, `--list-columns`, optional matplotlib `--plot`, and
+  exit-2 error handling.
+- Added `scripts/tests/test_gausscode_report.py` and CMake test
+  `TestGausscodeReport` (`shared;fast;cli`) using committed
+  `examples/deuteron.csv`/`a6_convergence.csv` and synthetic 47-column
+  rows; docs updated (manual "Python report (O47)", testing.md,
+  cli-ui-plan status, O47, docs index).
+- Gates: `TestGausscodeReport` passes (10 tests); `check-fast
+  --parallel 12` passed 45/45 in `165.20 s` ctest — the serial fast
+  suite is now single-threaded due to the R168 per-test OpenMP pin, so
+  the check-fast target itself will be parallelized in R172 (parallel
+  run here: `46.48 s`, 45/45). `git diff --check` clean; no C++ or
+  reference-data changes.
+
+# 2026-12-22: R170 O47 native table output
+
+- Added `gausscode/TableOutput.h` / `TableOutput.cpp` with deterministic
+  fixed-width renderers for `LevelRow` and `PerturbativeRow` (six fixed
+  decimals, optional columns only when present, `-` for missing cells,
+  dense `force:` footer, perturbative `provenance:` footer with
+  force-set/prescription fields and truncated table hashes).
+- Added `--format csv|table` to solve commands and job key
+  `format = csv|table`; default stays CSV (header/rows/CRLF
+  byte-identical), `--csv PATH` always writes CSV to the file while
+  `--format table` prints the table to stdout; `--record`/`--pt-report`
+  unchanged.
+- Added `TestReport` (`shared;fast;cli`) covering renderer layout,
+  optional/missing cells, provenance/force footers, byte-identical CSV,
+  table/CSV combination, job key and invalid values, and perturbative
+  table/CSV value parity; docs updated (`manual.md`, `forces.md`,
+  `testing.md`, README, cli-ui-plan status, O47 active).
+- Gates: `TestReport`, `TestJobFile`, `TestSet0/1/2Cli` pass; `check-all
+  --parallel 12` passed end to end in `306.60 s`: default 83/83
+  `121.71 s`, heavy 4/4 `115.38 s`, legacy 23/23 `22.161 s`, reference
+  data OK `43.3 s`. clang-format dry-run and `git diff --check` clean. No
+  numerical or reference-data changes.
+
+# 2026-12-22: R169 O45 all-component A=6 design note
+
+- Added `docs/a6-all-component-plan.md` (O45): audit of the
+  selected-component cluster perturbative driver (`sliceComponent`
+  rejection, CLI `clusterComponent = 0`, Stage A/B component use),
+  component/multiplet structure (A=6 0..2 (1,0), 3..5 (0,1); A=5 four
+  (1/2,1/2) components), recommendation of the component-loop driver
+  over one shared full-matrix build with multiplet symmetry checks
+  (exact for component-diagonal H0/W1, including SU(4)-degenerate H0
+  with component-diagonal W1), deferred full component-space
+  degenerate driver for cross-component W1, validation plan (`pt_all6`
+  section, full-H0 spectrum check, SU(4) limit, A=5, rejection, CLI
+  round-trip), CLI/record/CSV design (channel-string identity
+  preferred; `all` record fields only in all mode), staging and open
+  decisions D1-D5.
+- Set O45 to active pending review; linked the note from
+  `docs/README.md` and `docs/force-set-refactor-plan.md` sec. G.
+- Documentation-only change committed as explicitly planned; no
+  production code changes. O45 implementation parked until review;
+  next planned steps are O47 (R170-R172) and cgv2 O51 (R173-R174).
+
+# 2026-12-22: R168 Gate follow-ups
+
+- Extended the gate dependencies to `check-set0/1/2` and
+  `check-set0/1/2-full`; registered and closed O53. Recorded the agreed
+  autonomous sequence: R168 gate polish -> R169 O45 design note (parked
+  pending review) -> R170-R172 O47 CLI UI -> R173-R174 cgv2 O51.
+- Moved the OpenMP pin from a global `cmake -E env OMP_NUM_THREADS=1` on
+  `check-default` to per-test `ENVIRONMENT` entries appended for
+  top-level native tests and the five cgv2 tests; `ExportFixtures`,
+  `ExportHeavyFixtures` and heavy-labelled tests keep the default
+  environment, so `check-default` is plain `ctest -j$N -LE heavy`.
+  `ExportFixtures` now runs in ~15.6 s instead of ~25 s.
+- Gate invocations with `--parallel 12` rebuild stale test programs in
+  parallel and cut the Makefile dependency-check overhead from ~9.6 s to
+  ~2.3 s (documented in README/testing/codestyle/split plan).
+- Gates: `check-default` 82/82 at 12 jobs in `116.40 s` and `115.43 s`
+  ctest (wall `118.85 s` and `117.60 s`) vs R167 `129.0–129.4 s`;
+  `check-fast` 43/43 in `62.00 s` ctest (`64.48 s` wall, steady state;
+  the first post-commit run relinked 58 executables and took `92.41 s`
+  total with ctest `86.98 s` under transient load); `check-all
+  --parallel 12` passed end to end in `299.50 s` (~5m 00s): default
+  82/82 `117.81 s`, heavy 4/4 `111.67 s`, legacy 23/23 `22.572 s`,
+  reference data OK `43.4 s`. `TestSectionManifest` passed.
+  `git diff --check` clean; CMake/docs only (no C++ changes), no
+  production or reference-data changes.
+
+# 2026-12-22: R167 Gate integration: check-default, check-all, 12-job default
+
+- Renamed `check-full` to `check-default`; `check-full` remains an alias
+  (echoes an alias notice and depends on `check-default`). Updated
+  README, `docs/testing.md`, `docs/codestyle.md`, the split plan and O52;
+  R165/R166 worklog entries keep the historical name.
+- Added `GAUSSCODE_CTEST_JOBS` (default 12) for `check-default`
+  (`OMP_NUM_THREADS=1 ctest -j$N -LE heavy`), `check-heavy`
+  (`ctest -j$N -L heavy`) and `check-all`.
+- Added `check-all`, the sequential complete landing gate
+  (`check-default`, `check-heavy`, legacy unittest suite,
+  `legacy/scripts/check_examples.py`), defined only when the Python
+  fixture dependencies are found.
+- Gate targets (`check-fast`, `check-default`, `check-heavy`,
+  `check-all`) now build every test-program dependency first (59 targets
+  in the local fdv2-enabled build: 51 test registrations, `gausscode`,
+  `TestPhysConstFdv2Build`, `ExportNNBuild` and the five cgv2 tests;
+  56 without the fdv2 opt-in). Touching `TestKernel.cpp` rebuilt it
+  before CTest started.
+- Gates: `check-default` 82/82 at 12 jobs in `129.44 s` ctest and (via
+  the `check-full` alias) `128.99 s`; 8 jobs `134.13 s`; target wall
+  `138.58 s` including ~9.6 s Makefile dependency check (R166 4-job
+  baseline `184.0 s`). The first 12-job run also rebuilt the
+  version-stamped library and tests (65 objects, 59 links), so its
+  `371.70 s` wall is not a timing sample. `check-fast` 43/43 in
+  `57.52 s` ctest (`67.35 s` wall). `check-all` passed end to end in
+  `316.32 s` (~5m 16s): default 82/82 `127.58 s`, heavy 4/4 `111.73 s`,
+  legacy 23/23 `22.537 s`, reference data OK `43.9 s`.
+  `TestSectionManifest` passed in the default-suite runs; `git diff
+  --check` clean; no C++ changes (clang-format dry-run not applicable).
+  No production or reference-data changes.
+
+# 2026-12-22: R166 Address test-split audit findings
+
+- Restored the A=6 Stage B in-process cross-check: merged
+  `TestClusterPtStageB6Ref` back into `TestClusterPtStageB6`, removed the
+  pinned reference values, and documented the retained single ~52 s
+  section as the exception to the ~40 s target.
+- Added explicit executable `DEPENDS` to `check-target`/`check-svm`/
+  `check-cluster` and `check-target-all`/`check-svm-all`/`check-cluster-all`.
+- Strengthened `cmake/CheckTestSections.cmake`: verifies exact executable
+  and section arguments, unique manifest test names, single registration,
+  and rejects orphan/duplicate CTest entries for the three executables.
+- Updated `docs/test-suite-split-plan.md` phase/section counts, timing
+  expectations (~6m 17s full gate, 82-test default suite), `check-full`
+  OMP environment documentation, `docs/testing.md`, `docs/codestyle.md`
+  and O52; default native suite `check-full` passes 82/82 in `184.0 s`.
+- Test-only/CMake/docs change; shared numerical behavior and reference
+  data unchanged. Gates: `check-full` 82/82 in `184.0 s`; `check-fast`
+  43/43 in `61.65 s`; `check-target` 79.14 s, `check-svm` 89.72 s,
+  `check-cluster` 218.81 s; aggregate custom targets `check-target-all`
+  71.95 s, `check-svm-all` 82.24 s, `check-cluster-all` 149.30 s all
+  passed; manifest, clang-format dry-run and `git diff --check` clean.
+  R165 heavy 4/4 (`117.3 s`), legacy 23/23 (`25.3 s`) and reference-data
+  check (`50.4 s`) remain unaffected.
+
+
+- Added `cpp/tests/TestSections.h` (`--section`/`--list-sections` parsing,
+  section timing helper) and `cmake/CheckTestSections.cmake` with the
+  `TestSectionManifest` CTest gate; split `TestTargetForces`, `TestSvm`
+  and `TestCluster` into section-filtered CTest entries sharing one
+  binary per test (27 section entries; aggregate oracles remain
+  `check-target-all`, `check-svm-all`, `check-cluster-all`).
+- Added CMake `check-fast`, `check-full` (`OMP_NUM_THREADS=1 ctest -j4
+  -LE heavy`), `check-heavy`, `check-target`, `check-svm`, `check-cluster`
+  targets; kept existing Set/CLI labels and fixture requirements.
+- Validation: split section tests and aggregate oracles all pass;
+  `TestSectionManifest` passes; default native CTest 83/83 in
+  `201.70 s` (~3m 22s) with `check-full` (baseline `490.6 s` serial);
+  heavy 4/4 in `117.27 s` with `check-heavy`; legacy unittest 23/23 in
+  `25.336 s`; reference-data check OK in `50.4 s`; aggregate oracles
+  `TestTargetForces`, `TestSvm` and `TestCluster` all pass; clang-format
+  dry-run and `git diff --check` clean.
+- Updated `docs/test-suite-split-plan.md` status/outcome/post-implementation
+  audit, `docs/testing.md` labels/targets/measured times, `docs/codestyle.md`
+  full-gate commands, `README.md` build/test commands, and closed O52.
+- Documentation-plan batch R163/R164 is included with this code split.
+
+# 2026-12-22: R164 Absorb test-split plan feedback refinements
+
+- Updated `docs/test-suite-split-plan.md`: Phase 0 now benchmarks
+  `ctest -j4` on the existing monoliths before splitting and updates the
+  normal full-gate command if parallel-safe; rollout reordered to
+  benchmark -> `TestTargetForces` pilot -> `TestSvm` -> `TestCluster`
+  -> fixtures/parallel tuning -> validation; wall-time targets scoped to
+  native default (~2–3 min) versus full gate (~4–5 min); coverage check
+  strengthened with a `--list-sections`/CTest-entry script, split-test
+  isolation and aggregate oracle; parallel-baseline caveat added to the
+  critical audit.
+- Added open item O52 in `docs/open-items.md`, updated the `docs/README.md`
+  register range/reading order, and linked the plan there.
+- Documentation-only change; left uncommitted per policy. `git diff
+  --check` clean; native build not required for docs-only edits.
+
+# 2026-12-22: R163 Draft test-suite split plan and critical audit
+
+- Added `docs/test-suite-split-plan.md`: section-filtered single-binary
+  approach for `TestCluster`, `TestSvm` and `TestTargetForces`, with
+  pilot ordering, labels, fixture/parallel-safety phases, acceptance
+  criteria and a critical audit of the plan.
+- Linked the plan from `docs/README.md`.
+- Documentation-only change; left uncommitted per policy. `git diff
+  --check` clean; native build not required for docs-only edits.
+
+# 2026-12-22: R162 Address residual CG-v2 audit findings
+
+- Extended `validateStateExport` with structural/physical checks:
+  orbitalL 0..2, S-L `twoJ` triangle, parity/orbitalL consistency,
+  positive map scale and ascending positive spectrum, overlap tolerance
+  in `(0,1)`, nonnegative diagonal floor, non-empty single-line
+  system/channel, nonnegative index/residuals; `writeStateFile` now checks
+  flush and close status. Added matching rejection tests, strict-basis
+  directions test, A=3 twoMT export test, and direct seam rejection tests
+  for `iterateTensor`/`force.separablePair` plus adapter iterateTensor.
+- Documented the `ForceSetMaterialize` contamination rejection contract
+  in its public header and clarified `OperatorCharacter.rotation`,
+  `isospin` and `separatesLS` semantics (total-J scalar; conservative
+  table L/S separation).
+- Updated `docs/cgv2.md`, `cgv2/README.md` and `docs/open-items.md` O51
+  with the R162 validation scope and seam/character notes.
+- Gates: all five `TestCgv2*` targets and native `gausscode` target
+  passed; clang-format dry-run and `git diff --check` clean.
+
+# 2026-12-22: R161 Address CG-v2 audit follow-ups and status docs
+
+- Fixed `forceSetCharacter` parity combination so even/odd contributions
+  produce `Mixed` instead of the odd-only-table edge case reporting
+  `Odd`; added a 3P0-only table force-set test.
+- Fixed the `CHECK_CLOSE` relative-tolerance double scaling in
+  `TestCgv2GoldenRows` and `TestCgv2Adapter`, restoring the intended
+  2e-5 golden tolerance and 1e-9/1e-8 oracle tolerances.
+- Extended `validateStateExport` with normalized `z` and `c = C z`
+  checks; added tests for both, A=5/6 export metadata, and quoted/
+  escaped record paths. Documented the strict full-`Basis` directions
+  requirement and that convention tokens name rather than encode the
+  permutation/spin-isospin conventions.
+- Extended the shared `ForceSetMaterialize` seam to reject contaminated
+  base runs (`tables`, `iterateTensor`, `force.nn`/`nnTable`,
+  `force.separablePair`) for both the cgv1 translator and cgv2 adapter,
+  and rejected base `force.separablePair` in the adapter capability
+  check.
+- Clarified `checkStateExportCapability` as a query-only helper (no
+  current adapter state-retrieval path), updated `docs/cgv2.md` stale
+  F1-F3 status text and the current structure/flow section, updated
+  `cgv2/README.md`, `docs/open-items.md` O51, and added cgv2 targets to
+  `docs/testing.md`.
+- Gates: all five `TestCgv2*` targets plus `TestOperatorInventory` and
+  `TestSet0/1/2Inventory` passed; full native default CTest 58/58, heavy
+  4/4, legacy unittest 23/23, `legacy/scripts/check_examples.py` OK
+  (0 error), clang-format dry-run and `git diff --check` clean.
+
+# 2026-12-22: R160 Correct CG-v2 state export capability and metadata
+
+- Corrected `cgv1BackendCapabilities().supportsStateExport` to false and
+  added conservative `checkStateExportCapability`; `StateExport` is a
+  serializer for caller-provided retained states, not a claimed
+  adapter/backend state-retrieval path.
+- Extended `StateExport` to state format v2 with complete `MetricMap`
+  metadata (`selected`, tolerance/floor, `ids`, `scale`, `spectrum`, `C`),
+  computed basis fingerprint, explicit permutation/spin-isospin/cluster
+  convention tokens and `validateStateExport` dimension/value/hash checks;
+  `stateExportRecord` quotes and escapes paths with whitespace/quoting
+  characters.
+- Set `MetricMap::basisHash` in the dense, spin-local and cluster problem
+  builders so retained states carry a verified basis fingerprint; expanded
+  `TestCgv2StateExport` with A=5 metadata, validation rejections, spaced
+  paths, capability and hash checks.
+- Updated `docs/cgv2.md` (O51 section/status and directory layout),
+  `cgv2/README.md`, and `docs/open-items.md` O48/O51; O51 remains open
+  for explicit/perturbative retrieval, combined cluster/alpha-core basis
+  metadata, a reader round-trip and coordinate-space evaluation.
+- Gates: all five `TestCgv2*` targets passed; full native default CTest
+  58/58, heavy 4/4, legacy unittest 23/23, `legacy/scripts/check_examples.py`
+  OK (0 error), clang-format dry-run and `git diff --check` clean.
+
+# 2026-12-22: R159 Address CG-v2 F3/F4 audit findings (adapter and character)
+
+- Hardened the F3 adapter: `checkAdapterCapability`/`adaptForceSet` now
+  reject table-contaminated base configurations (`base.tables`,
+  `base.force.nn`/`nnTable`) instead of letting them mix with the
+  force-set perturbation assembly; added rejection tests.
+- Fixed `operatorCharacter(TableTerm)` to derive parity from present
+  table blocks (`3P0`/odd-`l` scalar/pw -> odd, mixed even/odd -> mixed)
+  and documented the isospin-scalar assumption from `NNTable` channel
+  content; added odd/mixed parity tests.
+- Narrowed capability validation exception handling to
+  `std::invalid_argument`, removed the unreachable duplicate force-set H0
+  branch in `cpp/src/OperatorInventory.cpp` after the neutral seam early
+  return, and corrected cgv2 test speed labels (`TestCgv2Adapter` and
+  `TestCgv2GoldenRows` are `slow`).
+- Updated the `docs/cgv2.md` symmetry/F3/F5 notes. Gates:
+  `TestCgv2Adapter`, `TestCgv2Capabilities`, `TestOperatorInventory` and
+  `TestSet0/1/2Inventory` passed; clang-format dry-run and
+  `git diff --check` clean.
+
+# 2026-12-22: R158 CG-v2 F5 golden rows and promotion decision
+
+- Added `TestCgv2GoldenRows`: freezes 18 Set 0/1/2 golden rows through the
+  cgv2 F3/F4 adapter path on the committed `examples/force-sets` fixtures
+  and bases across A=2..6 (A=2 1S0/3S1 channels, A=5/6 selected
+  components), checking E0/E1/E2 and matter radii.
+- F5 decision: keep cgv1 `gausscode_core` as numerical oracle/backend;
+  keep cgv2 as the canonical library-only Set 0/1/2 force-set front end
+  (no cgv2 CLI); do not retire cgv1 legacy modules. Adapter uses the same
+  cgv1 kernels/perturbation engine through the neutral materialization
+  seam; no separate cgv2 solver/memory model (18-row golden test ~8 s).
+- Updated `docs/cgv2.md` F5 status/decision and `cgv2/README.md` F1-F5
+  summary.
+- Gates: `TestCgv2GoldenRows` passed; final audit after F3-F5: native full
+  default CTest 58/58, heavy 4/4, legacy unittest 23/23,
+  `legacy/scripts/check_examples.py` OK (0 error), clang-format dry-run and
+  `git diff --check` clean.
+
+# 2026-12-22: R157 CG-v2 F4 quantum context and state export
+
+- Added O50 library features: required `clusterComponent` for A=5/6,
+  optional `twoMT` context/admissibility validation, `quantumContextRecord`
+  and conservative capability rejection of A=3/4 explicit `twoMT` pending
+  a backend amendment; exposed proton/neutron observable character.
+- Added O51 coefficient-level state export (`StateExport`, deterministic
+  text state file with basis/context/sector metadata and SHA-256 record
+  pointer) and set `BackendCapabilities::supportsStateExport`.
+- Added `TestCgv2StateExport` and extended `TestCgv2Adapter` capability
+  tests; updated `docs/cgv2.md`, `cgv2/README.md`, `docs/open-items.md`.
+- Gates: all four `TestCgv2*` targets passed; clang-format dry-run and
+  `git diff --check` clean.
+
+# 2026-12-22: R156 CG-v2 F3 adapter parity and capability contract
+
+- Added the neutral cgv1 materialization seam
+  `gausscode::ForceSetMaterialization`/`materializeForceSet` and routed
+  the cgv1 force-set translator through it; existing Set 0/1/2 outputs
+  unchanged.
+- Added cgv2 F3 `SectorAdapter` (`ResolvedForceSet` + `QuantumContext` ->
+  `PerturbativeSectorSpec`), conservative capability/quantum-context
+  contract (`OperatorCharacter`, `ObservableCharacter`, `QuantumContext`,
+  `BackendCapabilities`, `CapabilityResult`, `checkForceSetContext`), and
+  oracle-parity test `TestCgv2Adapter` for A=2, A=3 explicit, A=5/6
+  selected-component and SD smoke paths.
+- Updated `docs/cgv2.md`, `cgv2/README.md`, `docs/open-items.md` O48,
+  and included the pending R155 F1-F5 plan in the staged commit.
+- Gates: `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2Adapter`
+  passed; affected cgv1 Set inventory/CLI/examples/A2/A3A4/A5A6 and
+  `TestOperatorInventory` passed; clang-format dry-run and
+  `git diff --check` clean.
+
+# 2026-12-22: R155 Save cgv2 F1 -> F5 phased plan
+
+- Expanded the `docs/cgv2.md` implementation staging into the full
+  F1 -> F5 plan: F1/F2 committed status; F3 adapter parity with the
+  approved neutral materialization seam and shared conservative
+  capability contract; F4 library-only interface with O50 quantum
+  numbers/observable character (A=3/4 `twoMT` capability-rejected until
+  backend amendment) and O51 wavefunction output; F5 freeze/promotion
+  decision. Recorded the library-only F4 decision (no cgv2 CLI).
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R154 Align workflow documentation and gate policy
+
+- Resolved workflow-doc inconsistencies: clarified AGENTS/codestyle
+  comment-only commit handling, added the `cgv2/` code-scope exception,
+  aligned the codestyle/testing gate matrix (scoped output tests,
+  reference-data checks, clang-format, GCC/OpenMP-off portability, docs
+  updates), clarified worklog-vs-archive history, updated memo length and
+  status/line-length rules, and added a plan amendment for the O48
+  neutral materialization seam from cgv1.
+- Updated `docs/README.md` open-items range/prefix, reading order and memo
+  policy; updated `docs/cgv2.md` and O48 details for the approved F3 seam;
+  aligned `docs/testing.md` with `docs/codestyle.md`.
+- The pending documentation batch (R145–R154) is committed at the user's
+  explicit request; gates: native `gausscode` target build and
+  `git diff --check` clean.
+
+# 2026-12-22: R153 Document cgv1 fdv2-style refactoring assessment
+
+- Added `docs/refacCGv1.md` as a discussion/assessment note covering the
+  current cgv1/cgv2/legacy structure, the shared `gausscode_core`
+  backend, what fdv2-style refactoring means, the incremental/prospective
+  assessment, corrected risk-by-slice table, staged recommendations and
+  audit corrections (including the corrected A=5/6 branch count of 42 and
+  the distinction between F3 basic parity and symmetry/M_T extension).
+  The note includes both the full refactoring assessment and the full
+  audit report alongside the condensed summary.
+- Linked the note from `docs/README.md` and the fdv2 lessons section of
+  `docs/cgv2.md`.
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R152 Document current cgv2/cgv1/legacy structure
+
+- Added "Current structure and shared backend" to `docs/cgv2.md`:
+  three-tree roles, `gausscode_core` contents linked by cgv2, current
+  F1/F2 direct use of core utility types (no operator/perturbation calls
+  yet), planned F3 mapping to `PerturbativeSectorSpec` without
+  `OperatorInventory` internals, legacy oracle/fixture role, and no
+  cgv2 solver/basis/CLI.
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R151 Record cgv2 wavefunction output open item
+
+- Added cgv2-marked open item O51 in `docs/open-items.md` for
+  coefficient-level wavefunction output: separate state file plus record
+  pointer/hash for `RetainedState` `z`/`c`, map/basis hash, energy and
+  residuals, with full basis, permutation/spin-isospin, sector/component
+  and `M_T` metadata; conservative F3
+  `BackendCapabilities::supportsStateExport`; no CSV column changes;
+  A=3/4 explicit-sector and perturbative reference/`psi1` export gaps
+  noted; coordinate-space evaluation deferred.
+- Added a "Wavefunction output (O51, open)" design note in
+  `docs/cgv2.md` and a pointer in `cgv2/README.md`.
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R150 Record cgv2 symmetry/conservation inquiry design
+
+- Recorded the approved symmetry/conservation inquiry design for cgv2:
+  fold the minimal capability contract into O48 (F3 adapter) and O50
+  (M_T/quantum numbers). Use `OperatorCharacter` derived from pair,
+  many-body, contact/table force contributions and table block metadata;
+  a `QuantumContext` extending `SystemContext` with explicit `twoMT` and
+  required `clusterComponent`; conservative `BackendCapabilities` with
+  structured `CapabilityResult` rejection; and minimal separate
+  proton/neutron observable character. Generic `SymmetryProfile`/
+  `coupledSectors`/Wigner-Eckart machinery remains a candidate after the
+  O25 spike; provenance is record-only and CSV columns stay unchanged.
+- Adapter boundary: F3 exposes only capabilities the cgv1 backend can
+  guarantee and rejects unsupported contexts; any cgv1 backend change
+  requires a separate plan amendment. Currently cgv1
+  `PerturbativeSectorSpec` has `clusterComponent` but no explicit
+  `twoMT`, so A=3/4 `twoMT` and M_T-dependent proton/neutron observables
+  are capability-blocked in cgv2 until such an amendment (or O50 records
+  the limitation).
+- Updated `docs/cgv2.md` (authority tiers, A=5/6 component policy,
+  capability-validation context, new "Symmetry and conservation inquiry"
+  section, F3 staging), `cgv2/README.md`, `docs/open-items.md` O48/O50
+  (cgv2-prefixed) and `docs/README.md`.
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R149 Record terminology rule against bare "term"
+
+- Added a `docs/codestyle.md` rule: avoid an unqualified `term` as an
+  identifier or prose noun when the specific kind is known; write
+  `forceTerm`, `pairTerm`, `manyBodyTerm`, `contactTerm`, `tableTerm`,
+  etc. Compound type names with the kind in the prefix (`InventoryTerm`,
+  `ForceTerm`, `PairTerm`, `ManyBodyTerm`, `ContactTerm`, `TableTerm`)
+  remain fine, "operator contribution" names a placement-neutral summand,
+  and existing external CLI/inventory spellings (`--term`, `--term-w1`,
+  `term_w1`, inventory `term` line) remain fixed.
+- Per the documentation-only policy this edit remains uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R148 Record cgv2 open-item marking rule and plan register pointer
+
+- Added the workflow rule to `AGENTS.md` and the `docs/open-items.md`
+  header: cgv2-related open items are marked with the `cgv2` prefix
+  (renamed O48 heading from CG-v2 to cgv2; O50 already marked).
+- Added a pointer from `docs/cgv2.md` to `docs/open-items.md` for open
+  items/status and the cgv2 prefix convention.
+- Per the documentation-only policy these edits remain uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R147 Correct cgv2 SD orbitalL capability wording
+
+- Checked this morning's documentation and doc-comment changes for
+  cgv1/cgv2/legacy scope and factual consistency. R144's wording that
+  A=5/A=6 `clusterChannel = "SD"` ignores `orbitalL` matching the cgv1
+  snapshot is inaccurate: capability validation ignores `orbitalL` for
+  A=5 with SD but still requires `orbitalL=0` for A=6, matching the cgv1
+  capability snapshot; the SD response itself uses the L=0 reference.
+  Corrected the comment in `cgv2/inc/cgv2/Capabilities.h` and the
+  `TestCgv2Capabilities` comment; no behavior change.
+- No other cgv1/cgv2 scope mixups found in the morning doc changes.
+  Noted that `docs/cgv2.md` still carries the pre-decision
+  `clusterComponent` default 0 and `SystemContext` has no component/M_T
+  fields (tracked in R146/O50), and that `docs/cli-ui-plan.md` is
+  explicitly scoped to the native cgv1 CLI/tooling.
+- Per the documentation-only policy this correction and the pending
+  R146/R145 edits remain uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R146 Record cgv2 M_T/quantum-number plan and audit
+
+- Recorded the preceding physics/CLI discussion for the cgv2 force-set
+  layer: A=5/6 SD response is the selected-component L=0 reference plus
+  the quadratic L=2 response (W1 L0<->L2 sources; W2 cross terms
+  deferred); the per-system J/T/M_T flexibility table was answered. User
+  directive for cgv2: add M_T, expose good L/J/S quantum numbers through
+  the CLI/run context, reject inaccessible/not-good values, and document
+  L/J/S limitations in headers or cpp.
+- User decisions for cgv2: A=3/4 explicit sectors use
+  `--sector L,twoS,twoJ,twoT,parity[,twoMT]` (optional sixth field;
+  fixture `sector` line optional 7th token; job key `sector`), with the
+  five-field form keeping the highest-weight default; A=5/6 M_T is
+  exposed only through required `--cluster-component N` (job
+  `cluster_component`, no silent default; A=5 components 0..3 =
+  up-p/up-n/down-p/down-n, A=6 0..2 = (S,T)=(1,0) M_S=1,0,-1 and 3..5 =
+  (0,1) M_T=+1,0,-1); committed examples use n-alpha component 1
+  (M_T=-1/2) and a6 component 0 (T=0, J=1). Reject `twoMT` for A=2 and
+  A=5/6 and `--cluster-component` on dense/SU(4)/direct-SVM paths; reject
+  or validate A=5/6 perturbative `--sector` (currently silently ignored).
+- cgv2 plan audit corrections: `SystemContext` currently carries only
+  `{particles, orbitalL, clusterChannel}` and `docs/cgv2.md` still says
+  `clusterComponent` defaults to 0; the cgv2 capability/run context must
+  carry the component/M_T selection explicitly and reject invalid or
+  unsupported values. The cgv1 backend remains the reusable numerical
+  oracle/F3 adapter target, with these audit constraints to carry into
+  that adapter/backend work: do not change CSV columns (fixed 16/47
+  contract; record-only provenance), separate `hasTwoMT` from the value
+  and preserve the default triton neutron-projector/charge-conjugation
+  path bit-for-bit, explicit A=3 M_T=+1/2 uses the actual proton
+  projector and Z=2/N=1 charge radius (A=4 T=0 unchanged), propagate
+  `twoMT` through all highest-weight spin-isospin spaces and L=2/coupled
+  builders and `PerturbativeSystem`, serialize optional M_T in SVM/`basis`
+  sector lines, fix the stale `PerturbativeSector.h` clusterComponent
+  comment (used in SD/Stage B), add limitation comments to `Sector.h`,
+  `ExplicitSpin.h`, `PerturbativeSector.h`, `Cluster.h`, and update
+  `docs/cgv2.md`, `manual.md`, `forces.md`, `solver.md` with the cgv2
+  adapter/backend splits; update affected tests, force-set jobs and CLI
+  fixtures.
+- Status: plan/audit only, no code changes; cgv2 implementation/adapter
+  splits pending. The symmetry-inquiry API discussion remains a separate
+  follow-up record.
+- Per the documentation-only policy this record and the pending R145 edits
+  remain uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R145 Clarify documentation-only commit policy
+
+- Clarified in `AGENTS.md`, `docs/codestyle.md` and `docs/cgv2.md` that
+  a documentation-only change means a batch with no code change;
+  documentation accompanying code commits with that split, and advance
+  documentation edits may stay uncommitted and be included in the next
+  code-related commit.
+- Per the policy these documentation-only edits remain uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R144 Tighten CG-v2 F2 capability validation and coverage
+
+- `validateForceSetCapabilities` now runs `validateForceSetSchema` before
+  capability checks, so direct calls reject schema-invalid inputs (for
+  example Set 0/2 with a W1 table) instead of relying on callers.
+- Documented that A=5/A=6 `clusterChannel = "SD"` ignores `orbitalL` and
+  uses the L=0 reference, matching the cgv1 snapshot; added coverage for
+  this behavior.
+- Added missing-table and D-wave named block (`DS`/`D3D1`) acceptance and
+  rejection tests, and changed `TestCgv2Capabilities` labels to
+  `cgv2;fast;capability`. Removed an unused include.
+- Gates: `TestCgv2ForceSet` and `TestCgv2Capabilities` passed; native
+  `gausscode` build, clang-format dry-run and `git diff --check` passed.
+
+# 2026-12-22: R143 Add CG-v2 F2 capability validation
+
+- Added `cgv2/inc/cgv2/Capabilities.h` and
+  `cgv2/src/Capabilities.cpp` implementing `SystemContext` and
+  `validateForceSetCapabilities`: A=2..6 mode rules (A=5 S/P/SD, A=6
+  L0/SD), required `1S0`/`3S1` W1 contacts for every mode, A=2 3NF/4NF
+  rejection, and the current Set-1 W1 table block capability matrix
+  (named, scalar and pw blocks with malformed/out-of-coverage rejection).
+- Added `cgv2/tests/TestCgv2Capabilities.cpp` covering all valid
+  Set 0/1/2 modes, invalid systems/modes, A=2 many-body rejection,
+  missing contacts and Set-1 table block acceptance/rejection; wired the
+  source into `cgv2_force_sets` and registered the test in
+  `cgv2/CMakeLists.txt` with labels `cgv2;fast;inventory`.
+- Updated `cgv2/README.md`, `docs/cgv2.md` and `docs/open-items.md`:
+  F1/F2 status, committed directory tree, planned F3 adapter layout,
+  and O48 changed to active for remaining F3 adapter parity.
+- Gates: `TestCgv2ForceSet` and `TestCgv2Capabilities` passed; native
+  `gausscode` target build, clang-format dry-run and `git diff --check`
+  passed.
+
+# 2026-12-22: R142 Commit accumulated workflow, physics-note and audit docs
+
+- Committed the pending documentation, tooling and code-comment updates
+  from R139-R141 at the user's request: docs-only commit policy, the
+  LaTeX `docs/physics.tex` note and `Physics [eq:...]` code citations,
+  two-note label/build checks, cgv1/cgv2/legacy terminology, UI/runner
+  plan clarifications, cgv2 status, register O47/O48/O49 updates and
+  build-script failure handling.
+- Gates: native `gausscode` target build, `docs/build_note.sh` (both
+  notes compiled, label check OK), clang-format dry-run on touched
+  C++/cgv2 comments and `git diff --check` passed; `TestCgv2ForceSet`
+  remains green from R137.
+
+# 2026-12-22: R141 Apply UI, directory and terminology audit fixes
+
+- Applied cgv1/cgv2/legacy terminology in `docs/cgv2.md`,
+  `cgv2/README.md` and `docs/cli-ui-plan.md`: cgv1 is the current native
+  C++ implementation, cgv2 the experimental tree, and legacy the frozen
+  Python reference under `legacy/`.
+- Updated `cgv2/README.md` to state that scalar 3NF/4NF physics is
+  implemented in cgv1 and F2/F3 are parked under O48; updated
+  `docs/cli-ui-plan.md` scope notes (solve/job only; `svm`/`basis`/
+  `ExportNN` out of scope), runner preset note (smoke jobs; force-set
+  jobs via `--job`), and frozen-Python wording.
+- Updated `docs/README.md`, `README.md` and `docs/codestyle.md` for the
+  two-note label convention (`CG_FewBody [eq:...]`,
+  `Physics [eq:...]`). Updated `docs/open-items.md` O47/O44 wording and
+  added O47/O48 to the planned-order note; added O49 for numerical
+  validation of the separable-Gaussian a/r_e formulas.
+- Hardened `docs/build_note.sh` pdflatex failure reporting for both
+  passes while still building both notes and checking unique labels.
+- Gates: native `gausscode` target build, `docs/build_note.sh` (both
+  notes compiled, label check OK), clang-format dry-run on touched
+  C++/cgv2 comments and `git diff --check` passed. Per policy these
+  documentation/tooling changes remain uncommitted.
+
+# 2026-12-22: R140 Record cgv2 directory layout and physics.tex note
+
+- Added the planned `cgv2/` directory layout (committed F1 tree and
+  illustrative F2/F3 additions) to `docs/cgv2.md`, retaining the
+  no-`cgv2/app`/no-`cgv2/docs` notes and deferred adapter naming.
+- Created `docs/physics.tex` as a physics-only LaTeX companion to
+  `docs/CG_FewBody.tex`: units/channel conventions, normalized separable
+  Gaussian pair projector, channel singlet/triplet form, common-range
+  central/spin-spin form, linear transform between central/spin-spin and
+  singlet/triplet strengths, SU(4)-common limit, scattering length
+  `eq:sep-pair-a`, effective range `eq:sep-pair-re`, and scalar separable
+  3NF/4NF forms `eq:sep-many-force` (subset geometry, normalized Gaussian
+  and subset-summed rank-one projector). The note contains no codebase,
+  inventory or implementation references.
+- Added `Physics [eq:...]` citations in the relevant C++/cgv2 comments
+  (`Interaction.h`, `OperatorInventory.h/.cpp`, `cgv2/ForceSet.h/.cpp`)
+  for the separable projector/channel/spin forms, singlet-triplet
+  transform and many-body projector. Updated `docs/build_note.sh` to
+  compile both notes, enforce unique labels across them and check
+  citations including `cgv2/`; updated `docs/codestyle.md` for the
+  two-note convention.
+- Linked `physics.tex` from `docs/README.md` and `README.md` and pointed
+  the `CG_FewBody.tex` abstract to `docs/physics.tex`. Replaced the
+  initial Markdown draft. Per the docs-commit policy these edits remain
+  uncommitted.
+- Gates: native `gausscode` target build, `docs/build_note.sh` (both
+  notes compiled, label check OK) and `git diff --check` passed.
+
+# 2026-12-22: R139 Disallow documentation-only commits without request
+
+- Updated `AGENTS.md`, `docs/codestyle.md` and the `docs/cgv2.md`
+  planning guideline: documentation-only changes are not committed
+  unless the user explicitly asks for a documentation commit; batch them
+  with the accompanying code/feature/plan change or leave them
+  uncommitted in the working tree.
+- Per the new rule this workflow-doc edit is left uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
+
+# 2026-12-22: R138 Decouple future work in open-items from cgv2 experiment
+
+- Parked O48 (cgv2 F2/F3) pending a decision to continue the
+  experimental cgv2 track; F1 remains committed in R137.
+- Removed cgv2 dependency/ownership wording from O46 (Set 3) and O25
+  (A=7/8 and symmetry spikes), keeping the `docs/cgv2.md` future-spike
+  notes as reference only and independent of the cgv2 experiment.
+- Synced the `docs/cgv2.md` branch-status wording.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only update).
+
+# 2026-12-22: R137 Commit cleaned CG-v2 F1 force-set core
+
+- Cleaned and committed the `cgv2/` F1 scaffold with the root
+  `add_subdirectory(cgv2)` hook: fixed the `PairTerm` range access in
+  schema validation, reduced `ContactChannel` and parsing/naming to
+  `1S0`/`3S1` only, and required exactly one of each contact in
+  `validateForceSetSchema`.
+- Updated `TestCgv2ForceSet` for the two-contact Set 0/1/2 examples,
+  rejected legacy `SD` contacts, checked missing required contacts and
+  corrected duplicate-contact/schema checks; removed an unused helper.
+- Updated `cgv2/README.md` to link the canonical compact plan
+  `docs/cgv2.md`, describe the F1 scope and list F2/F3 as next stages.
+  Updated `docs/cgv2.md` branch status and registered F2/F3 as O48.
+- Gates: `cmake --build build --target TestCgv2ForceSet`,
+  `ctest --test-dir build -R TestCgv2ForceSet` passed; clang-format
+  dry-run and `git diff --check` clean; native `gausscode` target build
+  passed.
+
+# 2026-12-22: R136 Record CLI UI and job-runner design plan
+
+- Added `docs/cli-ui-plan.md` recording the agreed UI direction: keep
+  C++ as the source of truth and canonical CSV/record output, add a
+  native `--format csv|table` renderer (default CSV unchanged), add a
+  standalone Python CSV analysis report (`scripts/gausscode_report.py`),
+  and add one thin Python job-runner dispatcher
+  (`scripts/gausscode_run.py`) with a2/deuteron, a3/triton, a4/alpha,
+  a5/nalpha and a6 presets mapped to committed example jobs.
+- Documented the split between native rendering, Python analysis and
+  job orchestration; the fdv2 output/script lessons; preservation of
+  legacy CSV as compatibility oracle; no legacy `fewbody_cg` imports;
+  preflight/run-directory/thread/batch behavior; staged C++ -> report ->
+  runner implementation; and deferred JSON/generic `--output`.
+- Registered O47 and linked the plan from `docs/README.md` and
+  `README.md`.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation/planning-only update).
+
+# 2026-12-22: R135 Recast CG-v2 memo as compact tiered plan
+
+- Recast `docs/cgv2.md` (877 -> 581 lines) around authority tiers:
+  binding Set 0/1/2 physics/schema/validation, binding invariants with a
+  deferred API, and candidate architecture/spikes. Separated
+  `ResolvedForceSet` from run configuration without mandating a universal
+  `CalculationSpec`, replaced the generic feature-policy grammar with
+  typed `SetDefinition` records and composition helpers, softened the
+  absolute A-branch rule to declared system/capability specializations,
+  and labeled the A=5/A=6 capability matrix as the current backend
+  snapshot.
+- Compressed the candidate architecture into a responsibility sketch and
+  pending-interface table; made direct projected-matrix evaluation the
+  first symmetry path and removed mandatory tensor/Wigner-Eckart
+  machinery. Phrased Set 3's no-solver-branch result as an expectation
+  verified by its spike, and added explicit spike-charter requirements.
+- Archived the full fdv2 review at
+  `docs/archive/cgv2-fdv2-review.md`, kept a short adopted/rejected
+  lessons summary with a link, updated the docs/archive indexes, and added
+  parked spike entries O46 (Set 3) and O25 pointer details (A=7/8,
+  O(d)/O(3d)).
+- Extended the CG-v2 testing strategy with independent analytic/invariant
+  tests beyond legacy oracle parity. The uncommitted `cgv2/` scaffold and
+  root CMake hook remain untouched.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (substantive documentation/plan update).
+
+# 2026-12-22: R134 Add normative CG-v2 target architecture and profile grammar
+
+- Consolidated the CG-v2 architecture discussion into `docs/cgv2.md`:
+  added the five-layer target architecture and responsibilities, concrete
+  `ForceSetProfile` feature-policy grammar with Set 0/1/2/3 profiles,
+  schema-vs-capability validation split, mandatory extension seams versus
+  deferred implementation choices, explicit O(d)/O(3d) symmetry/operator
+  semantics, and future-goal walkthroughs with feasibility gates for
+  Set 3, A=7/8 and symmetry-adapted CG.
+- Marked the suggested layout/staging outline as non-normative so type
+  names and file layout stay deferred while the mandatory seams remain
+  binding. Recorded that R133 synced the 1S0/3S1-only contact removal onto
+  this branch, making the current implementation the aligned oracle.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (substantive plan/documentation update).
+
+# 2026-12-22: R133 Sync 1S0/3S1-only Set 0/1/2 contacts onto fresh
+
+- Ported the R130 force-set contact changes from `dev` onto `fresh` so the
+  branch carrying the CG-v2 plan matches its 1S0/3S1-only physics contract:
+  force-set schema/capability validation now requires only `1S0` and `3S1`
+  `DerivativeContact` channels for every Set 0/1/2 system/mode; removed
+  `csd-w1`/`cp0-w1` from committed force-set example inventories and
+  updated `examples/force-sets/README.md`.
+- Updated the Set-0/1/2 inventory/capability/CLI/A2/A3A4/A5A6 tests and
+  explicit E2 pins to Set0 -0.096758195/-0.206882333, Set1
+  -0.203024502/-0.631032707, Set2 -0.227455483/-0.791280969 MeV.
+  `docs/forces.md` and `docs/manual.md` already matched between branches;
+  `cgv2/` and the root `add_subdirectory(cgv2)` hook stay uncommitted.
+- Gates: affected native tests (all Set inventory/A2/A3A4/A5A6/Cli/Examples
+  plus `TestOperatorInventory` and `TestCli`) passed;
+  `legacy/scripts/check_examples.py` passed; clang-format dry-run and
+  `git diff --check` clean.
+
+# 2026-12-22: R132 Record fdv2 architecture review in CG-v2 memo
+
+- Added the `Reference architecture: critical lessons from fdv2`
+  section to `docs/cgv2.md`, documenting the `nn2b`/`nd3b` patterns
+  worth borrowing (rule-driven provider/resolver/materialization,
+  raw-operator to solver-space adapters, composable wrappers, stateless
+  applies/context/runner ownership, pluggable solver, standalone tests)
+  and the structures not to inherit as the core (fixed A=2/3 partial-wave
+  layouts, momentum-space-only primitives, EFT orders as force-set
+  semantics, stringly channel dispatch, fixed dense 3N layouts).
+- Recorded the hybrid decision: fdv2-inspired profile/adapter discipline
+  plus `cgv2`'s generic SystemSpec/BasisSpec/SymmetryProvider/
+  BlockOperator/backend registry.
+- Gates: native `gausscode` target build and `git diff --check`.
+
+# 2026-12-22: R131 Physics-first CG-v2 plan and doc-commit policy
+
+- Rewrote `docs/cgv2.md` as a detailed physics-first Set 0/1/2 plan:
+  explicit pair/many-body/contact/trap operators, canonical singlet/triplet
+  strengths, `1S0`/`3S1`-only Set contacts with `3P0`/`SD` excluded from
+  the sets (while distinguishing Set-1 W1 table blocks), per-system
+  A=2/3-4/5-6 realizations, overrides/provenance, legacy boundary,
+  validation rules and oracle-parity tests. Added the planning guideline
+  that implementation details may be deferred while the physics contract
+  stays explicit.
+- Updated `AGENTS.md` and `docs/codestyle.md` so tiny documentation-only
+  edits are not committed standalone; small doc edits must be batched
+  with the adjacent code/feature/plan split or a substantive docs update.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation/planning change).
+
 # 2026-12-22: R130 Remove 3P0/SD contacts from Set 0/1/2 W1
 
 - Restricted the force-set schema and capability validation to the
@@ -16,6 +1002,48 @@
   `TestOperatorInventory`, `TestCli` and
   `legacy/scripts/check_examples.py` passed; `git diff --check` and
   clang-format dry-run clean.
+
+# 2026-12-22: R129 Link Force sets section to manual and sync manual
+
+- Added manual links throughout the `docs/forces.md` Force sets section:
+  intro pointers to force-set schema/perturbative options, a `manual`
+  column on the force-set capability matrix, links for derivative
+  contacts, trap, Set-1 table, disable flags, CLI/job overrides and
+  A=5,6 components, and updated the earlier capability table links for
+  force-set rows.
+- Updated `docs/manual.md` with back-links to `forces.md` set definitions
+  and capability matrix, clarified the A=2 `1S0`/`3S1` contact wording,
+  and linked the Set-1/Momentum-space and force-set capability notes.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
+
+# 2026-12-22: R128 Define Set 0/1/2 derivative contacts as 1S0/3S1 only
+
+- Updated `docs/forces.md` and `docs/manual.md` so every predefined
+  Set 0/1/2 W1 uses only the `1S0` and `3S1` `DerivativeContact` terms
+  for all systems/channel modes; removed the requirement for `3P0`/`SD`
+  contacts in A=3/4, A=5 P and SD-response modes and documented those
+  channels as legacy-path capabilities. Updated the force-set Set tables,
+  capability matrices, A=3/A=5/A=6 notes, A=2 wording, derivative-contact
+  section and inventory term-kind note.
+- Synced the active CG-v2 plan (`docs/cgv2.md`) contact matrix and
+  adapter note to the same `1S0`/`3S1`-only predefined-set definition.
+  Follow-up needed if the existing implementation/examples should also
+  enforce/reject the old 3P0/SD contact requirements.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
+
+# 2026-12-22: R127 Save CG-v2 clean force-set plan under docs
+
+- Added `docs/cgv2.md` recording the revised fresh-start plan with directory
+  and namespace `cgv2`: clean Set 0/1/2 data model, parser/override rules,
+  schema and capability validation, adapter to `PerturbativeSectorSpec`,
+  record/manifest contract, staged F1-F5 test plan, and explicit legacy
+  exclusions. Indexed it in `docs/README.md`.
+- Note: uncommitted WIP F1 scaffold under `cgv2/` and the temporary root
+  `add_subdirectory(cgv2)` hook remain outside this documentation commit.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
 
 # 2026-12-22: R126 Update Set 0/1/2 docs and retire legacy target Set 1/2 text
 

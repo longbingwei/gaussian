@@ -12,6 +12,7 @@
 #include "Orbital.h"
 #include "PhysConst.h"
 #include "Sector.h"
+#include "Solver.h"
 #include "TablePotential.h"
 
 namespace gausscode {
@@ -38,9 +39,16 @@ struct ExplicitSectorMatrices {
   int shapes{0};
   int internalDim{0};
   std::vector<double> overlap, kinetic, rho, central, spin;
-  // A=3 T=1/2 point-proton insertion ([eq:point-proton]) by charge
-  // symmetry; empty for other isospin sectors.
+  // Legacy A=3 T=1/2 physical-triton point-proton insertion
+  // ([eq:point-proton]) by charge symmetry: the neutron projector (bit 1)
+  // of the highest-weight space, empty for other isospin sectors.
   std::vector<double> proton;
+  // Unnormalized one-body nucleon projectors sum_{i in p/n} r_i^2 (X/R
+  // units) in the current (twoMS, twoMT) space, filled when
+  // directProton=true (O50/R178). The perturbative driver combines them
+  // for the requested physical M_T.
+  std::vector<double> protonProjector;
+  std::vector<double> neutronProjector;
 };
 
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
@@ -49,7 +57,8 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
 ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
                                                    const Basis &basis, int twoS,
                                                    int twoT, int orbitalL,
-                                                   int twoMS, int twoMT);
+                                                   int twoMS, int twoMT,
+                                                   bool directProton = false);
 
 // Canonical metric map of an explicit sector (overlap only), for the
 // rectangular Blocks transition API of plan sec. 2.
@@ -163,12 +172,17 @@ struct ExplicitLevel {
 // Solve the explicit sector with a spin-local force: physical units
 // T = K/R^2 * T/K, rho^2 = R^2 * rho^2_dimless and V = V_c*central +
 // V_sigma*spin, plus the trap h0^2/(2K) rho^2. The generalized problem is
-// canonicalized with overlapTolerance.
+// canonicalized with overlapTolerance. When `states` is non-null, one
+// RetainedState per returned level is appended (map with basisHash, z, c =
+// C z, energy, retained eigenproblem residual, discardedResidual = 0
+// because the solve is retained-space only; system/channel are filled by
+// solveExplicitSector, which knows the Sector label).
 std::vector<ExplicitLevel>
 solveExplicitSpinSector(int particles, const Basis &basis,
                         const Interaction &force, int twoS, int twoT,
                         double h0Mev, int levels, double overlapTolerance,
-                        const PhysConst &pc = PhysConst{}, int orbitalL = 0);
+                        const PhysConst &pc = PhysConst{}, int orbitalL = 0,
+                        std::vector<RetainedState> *states = nullptr);
 
 // Cross-basis spin-isospin blocks between two explicit sector bases of the
 // same A (plan sec. 2 rectangular block convention):

@@ -1,0 +1,134 @@
+# cgv2: clean Set 0/1/2 force-set core
+
+Experimental CG-v2 tree implementing the compact tiered plan in
+[`docs/cgv2.md`](../docs/cgv2.md). The directory and namespace are
+`cgv2`; the numerical/operator backend remains the existing cgv1
+`gausscode` core, while this layer owns the clean Set 0/1/2 schema and
+has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
+Stage B, or W2 code.
+
+Current stages (F1-F5, plus R179 thin CLI):
+
+- `inc/cgv2/ForceSet.h`, `src/ForceSet.cpp` (F1)
+  - canonical Set 0/1/2 data model (`PairStrength`, `ManyBodyTerm`,
+    `ContactTerm`, `TableTerm`, `ResolvedForceSet`)
+  - force-set-only inventory parser (`gausscode operator inventory v1`
+    with `force_set`, `parameter_set`, `h0_model`)
+  - `vc`/`vsigma` -> singlet/triplet conversion at the parser boundary
+  - `1S0`/`3S1`-only `DerivativeContact` schema validation
+  - schema validation, CLI/job override semantics (`--term`,
+    `--term-w1`, W1 disable flags, `--nn-table-w1`)
+  - canonical ordering, pair-record and table-manifest helpers
+- `inc/cgv2/Capabilities.h`, `src/Capabilities.cpp` (F2)
+  - `SystemContext` and per-system/mode capability validation
+  - A=2..6 mode rules, required `1S0`/`3S1` contacts, A=2 many-body
+    rejection and Set-1 W1 table block capability matrix
+  - `OperatorCharacter` table parity derived from present block orbital
+    labels; `forceSetCharacter` combines even/odd parity to `Mixed`;
+    query-only conservative `checkStateExportCapability`
+    (`supportsStateExport` is false on the current cgv1 descriptor)
+- `inc/cgv2/SectorAdapter.h`, `src/SectorAdapter.cpp` (F3)
+  - `ResolvedForceSet` + `QuantumContext` -> `gausscode::PerturbativeSectorSpec`
+    through the neutral `gausscode::ForceSetMaterialize` seam
+  - `OperatorCharacter`/`ObservableCharacter`, structured
+    `CapabilityResult`, conservative `BackendCapabilities` rejection
+    (including table-contaminated base configurations), and the R178
+    `supportsExplicitMT = true` / `twoMT` pass-through for A=3/4
+    explicit Stage A runs
+  - oracle parity against the cgv1 force-set path (A=2, A=3, A=5/6
+    selected-component and SD smoke)
+- `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)
+  - coefficient-level retained-state export (v2, v3 when combined basis
+    blocks or psi1 fields are used) with complete `MetricMap` fields,
+    basis fingerprint, basis/context metadata, convention tokens,
+    normalized-`z`/`c = C z`, map spectrum/scale, system/channel,
+    index/residual, S-L/parity and basis-hash validation, deterministic
+    SHA-256 pointer for records, and a strict reader
+    (`parseStateExportText`/`readStateFile`, v2/v3 round-trip; R174);
+    A=3/4 explicit-sector states can be retrieved via the optional
+    `solveExplicitSector` retained-state pointer (R174); v3 adds
+    combined cluster L=0/L=2 and `alpha-core` basis blocks with
+    `combinedBasisConvention` plus Stage A single-reference-block
+    perturbative reference/`psi1` export via
+    `perturbativeReferenceExport` (R175; R176 rejects coupled Stage B
+    references, adds the `orbitalL`/parity parameter and notes the
+    single-`MetricMap` multi-block limitation; O51 remains open for
+    multi-block/Stage B export, explicit ordering tokens and the
+    coordinate-space evaluator)
+- `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
+  parsing, canonical records, overrides and schema rejections.
+- `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
+  rejections and Set-1 W1 table block rules.
+- `tests/TestCgv2Adapter.cpp` covers the inquiry contract and adapter
+  oracle parity.
+- `tests/TestCgv2StateExport.cpp` covers the O51 state export format,
+  complete map/basis metadata, convention/structural/physical validation,
+  A=3 twoMT, A=5/6 metadata, strict basis directions, quoted record paths
+  and hash.
+- `tests/TestCgv2GoldenRows.cpp` freezes 18 Set 0/1/2 rows on the
+  committed `examples/force-sets` fixtures through the F3/F4 adapter path
+  (F5 promotion/oracle decision: cgv2 library front end canonical for
+  Set 0/1/2; cgv1 remains the numerical oracle/backend; the thin R179
+  CLI is the user-facing cgv2 front end).
+- `app/GausscodeCgv2.cpp` (R179) provides the thin `gausscode-cgv2`
+  CLI: `capabilities --inventory FILE [options]` (ordering, pair
+  records, operator character, context, capability result) and
+  `run --inventory FILE --basis FILE [options]` (Stage A Set 0/1/2
+  rows as 47-column CSV/table, optional record and `--state FILE`
+  reference/psi1 export with record pointer/hash, R180). The cgv1
+  `gausscode` CLI and its force-set path are unchanged.
+- `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run paths, golden
+  rows, record/table output, `--two-mt`, `--state` export (A=3 twoMT and
+  A=5 cluster round-trips, record pointer/hash, A=2 rejection) and error
+  exits.
+- `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
+  the adapter: reference/response identities, `C^T N C = I`, perturbation
+  arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,
+  many-body kernel PSD, exact single-shape trap limit and export
+  consistency (R177), plus A=3/4 `M_T` legacy parity, charge symmetry and
+  twoMT export context (R178).
+
+The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
+parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2
+validates system/mode capability without operator assembly. F3 maps
+the resolved force set to the cgv1 perturbation spec and compares
+against the cgv1 oracle.
+
+The symmetry/conservation capability inquiry contract is folded into
+F3/O48 and O50: `OperatorCharacter` derived from pair, many-body,
+contact and table force contributions and table block metadata; a
+`QuantumContext` extending `SystemContext` with explicit `twoMT` and
+required `clusterComponent`; conservative `BackendCapabilities` with
+structured `CapabilityResult` rejection; and minimal proton/neutron
+observable character. Generic coupling/Wigner-Eckart machinery is
+deferred; see [`docs/cgv2.md`](../docs/cgv2.md) and O48/O50 in
+[`docs/open-items.md`](../docs/open-items.md).
+
+Open item O51 covers coefficient-level wavefunction export: separate
+state file plus record pointer/hash for retained coefficients, complete
+map fields, basis fingerprint, energy/residuals and full
+basis/sector/component metadata with convention tokens and no CSV column
+changes. Validation checks normalized `z`, `c = C z`, map/spectrum/scale
+invariants, system/channel lines, index/residuals, S-L/parity labels and
+the basis hash; the convention tokens name the conventions rather than
+encoding permutation weights or spin-isospin component ordering.
+`BackendCapabilities::supportsStateExport` is conservative false and
+`checkStateExportCapability` is query-only because the adapter/backend
+retrieval path is not wired; R174 adds the v2 reader round-trip and
+A=3/4 explicit-sector state retrieval (cgv1 pointer), and R175 adds
+state file v3 (combined cluster L=0/L=2 and alpha-core basis blocks,
+perturbative `psi1` fields and `perturbativeReferenceExport`); R176
+restricts the perturbative export to single reference-block Stage A
+systems and adds the `orbitalL` parameter; multi-block/Stage B maps,
+explicit ordering metadata and coordinate-space evaluation remain open
+follow-ups.
+
+## Build and run
+
+```bash
+cmake -S . -B build
+cmake --build build --target gausscode-cgv2 TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants TestCgv2Cli
+ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport|GoldenRows|Invariants|Cli)' --output-on-failure
+./build/cgv2/gausscode-cgv2 capabilities --inventory examples/force-sets/set0/set0.inv --particles 3 --two-t 1
+./build/cgv2/gausscode-cgv2 run --inventory examples/force-sets/set0/set0.inv --basis examples/force-sets/fixtures/triton.txt
+```

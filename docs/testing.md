@@ -1,28 +1,36 @@
 # Testing, gates and reference data
 
 How the change gates are run, what the native CTest suite and the legacy
-reference suite cover, and how long they take. The gate policy is in
-`codestyle.md`; the solver architecture and validation summary are in
+reference suite cover, and how long they take. The gate policy is owned
+by `codestyle.md`; this section is the command-level summary and must
+match it. The solver architecture and validation summary are in
 `solver.md` sec. 7; the reference rows and generating commands are in
 `../examples/README.md`.
 
 ## Gate matrix
 
-- Comments/docs only: native build check (configure/build target or
+- Comments/docs only: native build check (configure/build target; compile
+  the legacy kernel via
   `python -c "from fewbody_cg.backend import load_kernel; load_kernel()"`
-  in `legacy/` if the shared kernel comments changed) plus
-  `docs/build_note.sh` when the note or label index changed.
+  in `legacy/` if shared kernel comments changed) plus
+  `docs/build_note.sh` when the note or label index changed; other
+  documentation-only changes do not need legacy tests or the
+  reference-data check.
 - Mechanical renames (symbols, files, formatting): native build plus the
   affected CTest targets, legacy kernel load if `legacy/` paths changed,
   and the format checks.
-- Output-affecting changes (CSV columns, CLI text, `examples/*.csv`):
-  native CTest default set and the reference-data check
-  (`legacy/scripts/check_examples.py`).
-- Numeric or logic changes, and the final check before landing or
-  pushing: full native CTest (default + heavy), full legacy Python suite
-  (`legacy/tests`), reference-data check, clang-format dry-run on
-  changed C++ files, and the GCC/OpenMP-off portability build when
-  touching C++ build paths.
+- Output-affecting changes (CSV columns, CLI text, record/report fields,
+  `examples/*.csv`): the affected native CLI/record/report tests (for
+  example `TestCli` and the relevant `TestSet*Cli`) and the reference-data
+  check (`legacy/scripts/check_examples.py`) when committed reference rows
+  or output formats are affected; CLI changes also update `docs/forces.md`
+  and `docs/manual.md`.
+- Numeric or shared-behavior changes, generated-output changes, and the
+  final check before landing (and before any push the user explicitly
+  requests): full native CTest (default + heavy), full legacy Python suite
+  (`legacy/tests`), reference-data check, clang-format dry-run on changed
+  C++ files, the GCC/OpenMP-off portability build when touching C++ build
+  paths, and `docs/build_note.sh` when the note or label index changed.
 
 ## Native build and tests
 
@@ -30,8 +38,20 @@ reference suite cover, and how long they take. The gate policy is in
           -DPython3_EXECUTABLE=/path/to/python-with-deps \
           -DGAUSSCODE_NN2B_DIR=../faddeev/fdv2
     cmake --build build --parallel
-    ctest --test-dir build --output-on-failure -LE heavy
-    ctest --test-dir build -L heavy --output-on-failure   # scans, ~2.5 min
+    cmake --build build --target check-fast               # quick subset (parallel)
+    cmake --build build --target check-default            # parallel default suite
+    cmake --build build --target check-heavy              # heavy scans, ~2 min
+    cmake --build build --target check-all                # complete landing gate
+    ctest --test-dir build --output-on-failure -LE heavy  # serial debugging
+    ctest --test-dir build -L heavy --output-on-failure
+
+Pass `--parallel 12` with a gate command to rebuild stale test programs
+in parallel and cut the Makefile dependency-check overhead to ~2–3 s
+(serial: ~10 s). Native CTest entries (top-level and cgv2) carry
+`OMP_NUM_THREADS=1` in their test environment; the Python fixture
+generators (`ExportFixtures`, `ExportHeavyFixtures`) and the heavy scans
+keep the default environment. A single binary run directly still uses
+the default OpenMP thread count for multi-threaded debugging.
 
 CMake defaults to GNU `g++` (when available, unless `CXX` or
 `-DCMAKE_CXX_COMPILER=...` overrides it) and `-DGAUSSCODE_OPENMP=ON`
@@ -41,7 +61,9 @@ libomp). Other CMake options: `-DGAUSSCODE_OPENMP=ON|OFF`,
 `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` (opt-in fdv2 tests and
 `ExportNN`), `-DGAUSSCODE_FDV2_CXX=...` (libstdc++ compiler for fdv2,
 default system `g++` on Linux / MacPorts `g++` on macOS),
-`-DPython3_EXECUTABLE=...` (legacy fixture-generator bridge). The
+`-DPython3_EXECUTABLE=...` (legacy fixture-generator bridge),
+`-DGAUSSCODE_CTEST_JOBS=N` (parallel CTest jobs for `check-default`,
+`check-heavy` and `check-all`; default 12). The
 portability gate uses GCC (`/opt/local/bin/g++-mp-15` on this macOS
 host) with `-DGAUSSCODE_OPENMP=OFF` and builds `gausscode`, `ExportNN`
 and the test executables without warnings beyond ignored `#pragma omp`.
@@ -55,14 +77,35 @@ the Python dependencies they are skipped by CMake and the committed
 small fixtures in `cpp/tests/fixtures/` still run.
 
 CTest labels are orthogonal: ownership `set0`/`set1`/`set2`/`shared`/
-`legacy`, speed `fast`/`slow`/`heavy`, capability `inventory`/`cli`/
-`a2`/`a3a4`/`a5a6`/`all6`/`examples`, plus `setup` for fixture
-generators. New Set-0/1/2 tests and labels are introduced with the
-force-set refactor (`force-set-refactor-plan.md`, O44). CMake also
-defines `check-set0`, `check-set1`, `check-set2` (fast:
-`ctest -L setN -LE "slow|heavy"`) and `check-setN-full` (`ctest -L
-setN`) custom targets; the example gate is
-`ctest --test-dir build -L examples -LE slow`.
+`legacy`, speed `fast`/`slow`/`heavy`, section group `cluster`/`svm`/
+`target`, capability `inventory`/`cli`/`a2`/`a3a4`/`a5a6`/`all6`/
+`examples`/`core`/`states`/`solves`/`l2`/`pt`/`separable`/`stageab`/
+`table`/`svmcluster`/`manifest`/`invariants`, plus `setup` for fixture generators. New Set-0/1/2 tests and labels are introduced
+with the force-set refactor (`force-set-refactor-plan.md`, O44).
+
+The monolithic `TestCluster`, `TestSvm` and `TestTargetForces`
+executables are split into section-filtered CTest entries sharing one
+binary per file (`--section`; `--list-sections` prints the manifest;
+no arguments is the aggregate oracle). `TestSectionManifest` checks the
+manifest against the CTest registrations. Aggregate oracles are manual
+custom targets (`check-target-all`, `check-svm-all`, `check-cluster-all`)
+and are not part of the default suite. CMake defines the gate ladder:
+`check-fast` (`ctest -j$N -LE "slow|heavy"`), `check-default`
+(`ctest -j$N -LE heavy`; native tests carry `OMP_NUM_THREADS=1` per
+test), `check-heavy` (`ctest -j$N -L heavy`, default Python/OpenMP
+environment), and `check-all` (complete landing gate: `check-default`,
+`check-heavy`, the legacy Python suite and
+`legacy/scripts/check_examples.py`, sequentially). `N` is the
+`GAUSSCODE_CTEST_JOBS` cache variable (default 12). `check-full` is kept
+as an alias for `check-default`. The gate targets (including
+`check-set0/1/2` and `check-setN-full`) build all test programs first so
+stale binaries cannot pass a gate; run the build with `--parallel 12` to
+keep the dependency check cheap. `check-all` is defined only when the
+Python fixture dependencies (numpy, scipy, threadpoolctl) are found.
+Label targets `check-target`, `check-svm`, `check-cluster`,
+`check-set0`, `check-set1`, `check-set2` (fast: `ctest -j$N -L setN -LE
+"slow|heavy"`) and `check-setN-full` (`ctest -j$N -L setN`) remain; the
+example gate is `ctest --test-dir build -L examples -LE slow`.
 
 CTest targets:
 
@@ -152,6 +195,39 @@ CTest targets:
   (`setN;examples;fast;cli`) — run all five `examples/force-sets/setN/*.job`
   files from the repository root with temporary outputs and verify the
   A=2–6 rows, 47-column CSV, `status=ok` record and Set-1 W1 table fields.
+- `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
+  (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
+  (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`),
+  `TestCgv2Invariants` (`cgv2;slow;invariants`) and `TestCgv2Cli`
+  (`cgv2;fast;cli`) — cgv2 schema/capability, cgv1 oracle parity,
+  coefficient-level state export validation, frozen Set 0/1/2 regression
+  rows, oracle-free invariants (reference-space identities, perturbation
+  arithmetic, W1 scaling, SU(4) degeneracy, many-body kernel PSD, exact
+  trap limit, export consistency, A=3/4 `M_T` legacy parity and charge
+  symmetry) and the thin `gausscode-cgv2` CLI (`capabilities`, `run`,
+  golden rows, record/table, `--two-mt`, `--state` reference/psi1 export
+  and record pointer/hash, error exits).
+- `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
+  `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
+  `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,
+  `TestTargetForcesStageAB` (`shared;slow;target;...`) —
+  section-filtered entries of `TestTargetForces`; `TestTargetForces`
+  with no arguments is the aggregate oracle via `check-target-all`.
+- `TestSvmCore`, `TestSvmReference`, `TestSvmClusterSpin`,
+  `TestSvmClusterL2`, `TestSvmClusterStageB`, `TestSvmClusterSep`,
+  `TestSvmTable`, `TestSvmCli`, `TestSvmCliCluster`, `TestSvmL1`
+  (`shared;slow;svm;...`) — section-filtered entries of `TestSvm`;
+  aggregate via `check-svm-all`.
+- `TestClusterStates`, `TestClusterSolves`, `TestClusterL2`,
+  `TestClusterPt`, `TestClusterPtPpi`, `TestClusterPtStageB5`,
+  `TestClusterPtStageB6`, `TestClusterCli`, `TestClusterSeparable`
+  (`shared;slow;cluster;...`) — section-filtered entries of
+  `TestCluster`; `TestClusterPtStageB6` stays one section (~52 s) to keep
+  the A=6 Stage B reference-group cross-check in-process; aggregate via
+  `check-cluster-all`.
+- `TestSectionManifest` (`shared;fast;manifest`) — compares each
+  monolithic test executable's `--list-sections` output with the
+  generated section manifest and CTest registrations.
 - `TestCli` — the binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of
@@ -203,6 +279,26 @@ CTest targets:
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields.
+- `TestReport` (`shared;fast;cli`) — O47 output-format gate: table
+  renderer layout (aligned columns, six fixed decimals, optional
+  columns, `-` for missing cells, force/provenance footers), default
+  CSV byte-identical to `--format csv`, `--format table` with and
+  without `--csv PATH` (file stays CSV), `format` job key, job-mode
+  `--format` flag and invalid value rejection, and perturbative table
+  values matching the CSV.
+- `TestGausscodeReport` (`shared;fast;cli`) — O47 Python report gate
+  (`scripts/tests/test_gausscode_report.py`): reads the committed 16-
+  and synthetic 47-column CSV examples by header name, filters, selects,
+  sorts and renders text/Markdown, compares two files with numeric
+  deltas, stacks multiple files with a `source` column, rejects unknown
+  columns/keys, and exercises the CLI via subprocess.
+- `TestGausscodeRun` (`shared;fast;cli`) — O47 runner gate
+  (`scripts/tests/test_gausscode_run.py`): preset aliases/job parsing,
+  missing-basis preflight setup command, `--dry-run` command printing
+  and `--job` override, real runs with a fake binary (output.csv,
+  job.txt, command.txt, run.log, summary.json, env overrides), failure
+  continue vs `--fail-fast`, `--workers 2` env pinning, and usage
+  errors.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.
@@ -1010,14 +1106,20 @@ E2Iter -1.132973563 MeV):
 
 ## Measured run times
 
-Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
-2.5.5, SciPy 1.18.1; kernel built with Apple clang + libomp (OpenMP,
-8 threads) unless noted:
+Intel i9-9980HK (8 cores, 16 threads), macOS 26.7.1, 2026-12-22;
+Python 3.14.7 (`.venv`), NumPy 2.5.5, SciPy 1.18.1; R165–R167 gate
+times use MacPorts GNU g++ 15.2.0 with libgomp (OpenMP). Older rows
+(R101–R104) used Apple clang + libomp (8 threads):
 
 | gate | real |
 |---|---:|
+| native CTest default set (R165/R166 split sections, 82 tests, `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`) | `184.0 s` (~3m 04s); slowest serial sections: `TestClusterPtStageB6` 51.6 s (retained cross-check section), `TestSvmClusterStageB` 38.6 s, `TestClusterPtPpi` 36.2 s, `TestTargetForcesA5A6D6`/`SD6` 32.2/32.8 s; `TestSectionManifest` 0.3 s; previous serial R161 baseline `490.6 s` |
+| native CTest default set (R167 `check-default`, 82 tests, global `OMP_NUM_THREADS=1`, `ctest -j12 -LE heavy`; `GAUSSCODE_CTEST_JOBS` default 12) | `129.4 s` / `129.0 s` ctest (~2m 09s) in two 12-job runs; 8 jobs `134.1 s`; target wall `138.6 s` including the test-program dependency check; slowest under 12-job load: `TestPerturbativeLevels` 93.7 s, `TestSvmClusterStageB` 92.0 s, `TestClusterPtStageB6` 83.3 s, `TestCli` 79.7 s; R166 4-job baseline `184.0 s` |
+| native CTest default set (R168 `check-default`, 82 tests, native tests pinned to `OMP_NUM_THREADS=1` per test, `ctest -j12 -LE heavy`, `--parallel 12`) | `116.4 s` / `115.4 s` ctest (~1m 56s); target wall `118.9 s` / `117.6 s`; `ExportFixtures` 15.6 s multi-threaded (was 25.0 s); slowest under load: `TestPerturbativeLevels` 97.4 s, `TestSvmClusterStageB` 96.3 s, `TestClusterPtStageB6` 94.6 s, `TestCli` 92.8 s |
+| `check-fast` (`ctest -j$N -LE "slow\|heavy"`, 47 tests incl. report/runner/tooling/cgv2-CLI gates) | R179: `55.9 s` ctest at 12 jobs (`58.3 s` wall); R172: `46.5–48.3 s` ctest at 12 jobs (parallel, 45/45 at that time; `53.3 s` target wall with `--parallel 12`); R168 serial target `165.2 s` after the per-test OpenMP pin (pre-pin `57.5–62.0 s` ctest, 43 tests) |
+| `check-all` (landing gate at 12 jobs: `check-default`, `check-heavy`, legacy unittest, `check_examples.py`) | R175: `290.3 s` (~4m 50s) with `--parallel 12` and 85 default tests: `check-default` 114.5 s, `check-heavy` 4/4 108.4 s, legacy 23/23 21.7 s, reference data OK 42.1 s, plus build/command overhead; R168: `299.5 s` (~5m 00s, 82 default tests); R167: `316.3 s` (~5m 16s) |
 | native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~429 s (R104: cluster ~145 s, svm ~81 s, target-forces ~74 s, perturbative-levels ~25 s, explicit-momentum ~16 s, production ~5 s, operator-inventory ~2 s, ppi-h0 ~3 s, cluster PPI/StageB included; heavy label separate row) |
-| native CTest heavy label (`-L heavy`, 4 tests incl. setup) | ~122 s (R101: export heavy 37 s, replay heavy 34 s, CLI heavy 43 s) |
+| native CTest heavy label (`-L heavy`, 4 tests incl. setup) | `111.7 s` R167/R168 `check-heavy` phase at `-j12` (4/4; heavy scans keep the default OpenMP environment); `117.3 s` R165 with `check-heavy` (`-j4`: ExportFixtures 14.6 s, ExportHeavyFixtures 40.7 s, TestReplayHeavy 55.6 s, TestCliHeavy 76.5 s); R101 serial ~122 s |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~31 s on R101 (solver 6 s, job files 20 s) |
 | `legacy`: `tests.test_solver` with `FEWBODY_CG_OPENMP=0` | 13 s (6 s with OpenMP) |
@@ -1027,9 +1129,13 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 | `legacy`: `fewbody-cg a6 --omega0 0.25 0.5 1 2 4 8 --levels 2 --core-shapes 10 --relative-widths 7 --compact-shapes 600` | 20 s (was 63 s) |
 | reference-data regeneration (`legacy/scripts/check_examples.py`, 14 CLI runs + comparison) | ~55 s on R101 (deuteron 6 s; charge radii 11 s; a6 38 s) |
 
-Numbers fluctuate by ~15% between runs on this laptop. The separable
-kernel branch is memory-bound (blocking, A=6 valence exchange); the
-local and L=1 branches are compute-bound and gain ~1.2–1.3× from the
-opt-in native flags. Linux builds default to OpenMP. Re-measure after
-changes that alter the suite mix or the kernel and update this table
-with the machine and date.
+Numbers fluctuate by ~15% between runs on this laptop. Gate targets
+verify the test-program dependencies before running, which adds ~10 s
+to target wall time on the Makefile generator when the tree is already
+up to date; `--parallel 12` cuts that to ~2.3 s (the ctest times above
+exclude it). The separable kernel
+branch is memory-bound (blocking, A=6 valence exchange); the local and
+L=1 branches are compute-bound and gain ~1.2–1.3× from the opt-in
+native flags. Linux builds default to OpenMP. Re-measure after changes
+that alter the suite mix or the kernel and update this table with the
+machine and date.

@@ -280,11 +280,12 @@ OperatorInventory readOperatorInventory(const std::string &path);
 OperatorInventory readOperatorInventory(const std::string &path,
                                         const InventoryReadOptions &options);
 
-// Spin decomposition of a spin-dependent separable/contact strength in
-// the paper's convention (plan sec. 7):
+// Spin decomposition of a spin-dependent separable/contact strength:
 //   V = (C_s + C_t sigma_1.sigma_2) P_R,
 //   C_0^s = C_s - 3 C_t (singlet, sigma_1.sigma_2 = -3),
 //   C_0^t = C_s + C_t   (triplet, sigma_1.sigma_2 = +1).
+// Physics [eq:sep-pair-spin]: central plus spin-spin separable form.
+// Physics [eq:sep-pair-transform]: singlet/triplet linear transform.
 // Units follow the inputs (MeV for normalized projectors, MeV fm^3 for
 // unnormalized contacts). The equal-strength limit C_0^s = C_0^t = g is
 // the SU(4) common strength (C_s = g, C_t = 0).

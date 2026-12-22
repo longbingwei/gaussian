@@ -31,6 +31,7 @@
 #include "gausscode/ResponseSvm.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"
+#include "gausscode/TableOutput.h"
 #include "gausscode/Version.h"
 
 using namespace gausscode;
@@ -44,7 +45,7 @@ void usage(std::ostream &os) {
         "                 [--channel S|P|both|D|SD] (D/SD: n-alpha/a6 dense\n"
         "                 cluster L=2 / coupled S-D orbital solve)\n"
         "                 [--overlap-tolerance T] [--sector "
-        "L,twoS,twoJ,twoT,parity] [--term b,kappa,g]...\n"
+        "L,twoS,twoJ,twoT,parity] [--two-mt M] [--term b,kappa,g]...\n"
         "                 [--term-w1 b,kappa,g]... (force-set W1 override)\n"
         "                 [--separable-pair GS,RS,GT,RT] (direct-H0 "
         "separable singlet/triplet 2NF)\n"
@@ -54,7 +55,7 @@ void usage(std::ostream &os) {
         "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
-        "                 [--nn-table PATH] [--profile]\n"
+        "                 [--format csv|table] [--nn-table PATH] [--profile]\n"
         "                 [--inventory FILE] [--force-set 0|1|2]\n"
         "                 [--no-w1-3nf] [--no-w1-4nf] [--nn-table-w1 PATH]\n"
         "                 [--pt-solver dense|cg]\n"
@@ -88,7 +89,8 @@ void usage(std::ostream &os) {
         "                 [--iterate-tensor] (Stage B table-driven)\n"
         "                 [--l1-reference] (separate v6 L=1 reference SVM)\n"
         "       gausscode --version\n"
-        "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
+        "       gausscode job FILE [key=value ...] [--format csv|table]\n"
+        "                 (job file, or stdin)\n"
         "Native dense solver on a basis fixture; `basis` generates native\n"
         "fixtures (legacy/scripts/export_basis.py fixtures remain the "
         "reference control).\n";
@@ -232,6 +234,18 @@ PerturbationSolver parsePerturbationSolver(const std::string &choice,
   throw std::runtime_error(what + " expects dense or cg");
 }
 
+// Human-readable stdout format (O47): csv is the default and unchanged.
+enum class OutputFormat { Csv, Table };
+
+OutputFormat parseOutputFormat(const std::string &choice,
+                               const std::string &what) {
+  if (choice == "csv")
+    return OutputFormat::Csv;
+  if (choice == "table")
+    return OutputFormat::Table;
+  throw std::runtime_error(what + " expects csv or table");
+}
+
 // Parsed CLI/job options. Optional fields track whether the user supplied a
 // value; fixture values fill the rest later in main. maxMemoryGb is -1 for
 // the default policy (75% of physical RAM), 0 for no cap, positive in GiB.
@@ -239,9 +253,11 @@ PerturbationSolver parsePerturbationSolver(const std::string &choice,
 // flag mode.
 struct Options {
   std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
+  OutputFormat format = OutputFormat::Csv;
   std::optional<std::string> nnTablePath, inventoryPath, ptReportPath;
   bool requireCoverage = false;
   std::optional<Sector> sectorArg;
+  std::optional<int> twoMT; // O50/R178: A=3,4 explicit perturbative M_T
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
   bool profile = false;
@@ -277,6 +293,8 @@ void parseFlags(const std::string &command,
       opt.basisPath = value();
     } else if (a == "--csv") {
       opt.csvPath = value();
+    } else if (a == "--format") {
+      opt.format = parseOutputFormat(value(), a);
     } else if (a == "--nn-table") {
       opt.nnTablePath = value();
     } else if (a == "--record") {
@@ -316,6 +334,8 @@ void parseFlags(const std::string &command,
     } else if (a == "--overlap-tolerance") {
       opt.overlapTolerance = parseDouble(value(), a);
       opt.hasOverlapTolerance = true;
+    } else if (a == "--two-mt") {
+      opt.twoMT = parseInt(value(), a);
     } else if (a == "--sector") {
       opt.sectorArg = parseSector(value(), particleCount(command), a);
     } else if (a == "--cutoff") {
@@ -395,8 +415,9 @@ std::string parseJob(const JobFile &job, Options &opt) {
                                      "separable_pair", "eigensolver",
                                      "lanczos_tol",    "lanczos_restarts",
                                      "max_memory_gb",  "csv",
-                                     "record",         "profile",
-                                     "nn_table",       "sector",
+                                     "record",         "format",
+                                     "profile",        "nn_table",
+                                     "sector",         "two_mt",
                                      "inventory",      "force_set",
                                      "no_w1_3nf",      "no_w1_4nf",
                                      "nn_table_w1",    "pt_solver",
@@ -484,6 +505,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
   }
   if (job.has("csv"))
     opt.csvPath = job.get("csv", "");
+  if (job.has("format"))
+    opt.format = parseOutputFormat(job.get("format", ""), "format");
   if (job.has("nn_table"))
     opt.nnTablePath = job.get("nn_table", "");
   if (job.has("inventory"))
@@ -524,6 +547,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
   if (job.has("sector"))
     opt.sectorArg =
         parseSector(job.get("sector", ""), particleCount(system), "sector");
+  if (job.has("two_mt"))
+    opt.twoMT = parseInt(job.get("two_mt", ""), "two_mt");
   opt.profile = job.flag("profile", false);
   opt.physConst = physConstFromJob(job);
   opt.jobSource = job.srcName();
@@ -2063,9 +2088,27 @@ int main(int argc, char **argv) {
     if (command == "job") {
       JobFile job;
       const std::vector<std::string> tokens(args.begin() + 1, args.end());
-      if (!job.loadCli(tokens))
+      // Accept --format in job mode as well (it overrides the job key and
+      // key=value overrides, matching CLI-over-job precedence).
+      std::optional<OutputFormat> cliFormat;
+      std::vector<std::string> jobTokens;
+      for (size_t i = 0; i < tokens.size(); ++i) {
+        const std::string &token = tokens[i];
+        if (token == "--format") {
+          if (i + 1 >= tokens.size())
+            throw std::runtime_error("--format needs a value");
+          cliFormat = parseOutputFormat(tokens[++i], "--format");
+        } else if (token.rfind("--format=", 0) == 0) {
+          cliFormat = parseOutputFormat(token.substr(9), "--format");
+        } else {
+          jobTokens.push_back(token);
+        }
+      }
+      if (!job.loadCli(jobTokens))
         return 2;
       command = parseJob(job, opt);
+      if (cliFormat)
+        opt.format = *cliFormat;
     } else {
       // Flag mode: validate the system name before parsing its options.
       if (command != "deuteron" && command != "triton" && command != "alpha" &&
@@ -2106,6 +2149,10 @@ int main(int argc, char **argv) {
           "Use a positive level count and an overlap tolerance between zero "
           "and one");
     const bool perturbative = opt.inventoryPath.has_value();
+    if (opt.twoMT && !perturbative)
+      throw std::invalid_argument(
+          "--two-mt/two_mt is only supported for A=3,4 perturbative "
+          "explicit-sector runs");
     if (opt.iterateTensor && !perturbative)
       throw std::invalid_argument(
           "--iterate-tensor requires --inventory (perturbative runs)");
@@ -2313,6 +2360,15 @@ int main(int argc, char **argv) {
         throw std::invalid_argument(
             "perturbative runs support A=2..6 explicit/channel/cluster "
             "sectors");
+      if (opt.twoMT) {
+        if (fx.particles != 3 && fx.particles != 4)
+          throw std::invalid_argument(
+              "--two-mt/two_mt is only supported for A=3,4 explicit "
+              "perturbative runs");
+        if (perturbativeStageB)
+          throw std::invalid_argument(
+              "two_mt supports the Stage A explicit path only");
+      }
       int ptOrbitalL = 0;
       std::string clusterChannel;
       if (clusterPt) {
@@ -2574,6 +2630,7 @@ int main(int argc, char **argv) {
           spec.orbitalL = clusterPt ? ptOrbitalL : 0;
           spec.clusterChannel = clusterChannel;
           spec.clusterComponent = 0;
+          spec.twoMT = opt.twoMT;
           spec.h0Mev = trap;
           spec.overlapTolerance = cut;
           spec.physConst = opt.physConst;
@@ -2760,19 +2817,30 @@ int main(int argc, char **argv) {
     }
     // CSV goes to stdout unless --csv PATH was given (binary mode keeps the
     // CRLF line endings emitted by writeLevels/writePerturbativeLevels).
+    // --format table writes the human-readable table to stdout instead; with
+    // --csv PATH the file still receives CSV (O47).
     const auto t2 = clock::now();
-    std::ostream *out = &std::cout;
     std::ofstream file;
     if (opt.csvPath) {
       file.open(*opt.csvPath, std::ios::binary);
       if (!file)
         throw std::runtime_error("cannot write " + *opt.csvPath);
-      out = &file;
+      if (perturbative)
+        writePerturbativeLevels(file, ptRows);
+      else
+        writeLevels(file, result.levels, displayForce);
     }
-    if (perturbative)
-      writePerturbativeLevels(*out, ptRows);
-    else
-      writeLevels(*out, result.levels, displayForce);
+    if (opt.format == OutputFormat::Table) {
+      if (perturbative)
+        writePerturbativeTable(std::cout, ptRows);
+      else
+        writeLevelTable(std::cout, result.levels, displayForce);
+    } else if (!opt.csvPath) {
+      if (perturbative)
+        writePerturbativeLevels(std::cout, ptRows);
+      else
+        writeLevels(std::cout, result.levels, displayForce);
+    }
     const auto t3 = clock::now();
     // Run record (plan sec. 2): force and basis hashes, trap grid, solver,
     // requested roots, overlap tolerance, constants, job source, memory
@@ -2822,6 +2890,8 @@ int main(int argc, char **argv) {
              << sha256File(*opt.inventoryPath)
              << " inventory_tables=" << *inventoryManifest
              << " inventory_tables_sha256=" << *inventoryTablesHash;
+      if (opt.twoMT)
+        record << " two_mt=" << *opt.twoMT;
       if (forceSetMode) {
         record << " force_set=" << ordering->forceSet
                << " h0_model=" << ordering->h0Model

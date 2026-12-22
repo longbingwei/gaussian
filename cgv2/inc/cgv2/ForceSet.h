@@ -1,0 +1,141 @@
+#ifndef CGV2_FORCESET_H
+#define CGV2_FORCESET_H
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "gausscode/Momentum.h"
+
+namespace cgv2 {
+
+// Clean force-set model (CG-v2 experiment): Set 0/1/2 only, with no
+// legacy prescription, FittedShift, OPE, W2 or cumulative-table state.
+// The numerical operator layer remains gausscode; this module owns the
+// declarative schema, resolution, validation and provenance records.
+
+enum class ForceSet { Set0, Set1, Set2 };
+enum class H0Model { Su4Common, SeparableSingletTriplet };
+enum class Placement { H0, W1 };
+enum class ContactChannel { OneS0, ThreeS1 };
+
+std::string forceSetName(ForceSet set);
+std::string h0ModelName(H0Model model);
+std::string contactChannelName(ContactChannel channel);
+
+// Canonical singlet/triplet pair strength with a common range (fm).
+// Physics [eq:sep-pair-transform]: singlet = V_c - 3 V_sigma,
+// triplet = V_c + V_sigma.
+struct PairStrength {
+  double singlet{0.0};
+  double triplet{0.0};
+  double rangeFm{0.0};
+};
+
+PairStrength pairFromCentralSpin(double vc, double vsigma, double rangeFm);
+
+struct PairTerm {
+  std::string label;
+  PairStrength value;
+  std::string regulator;
+  std::string source;
+};
+
+// Physics [eq:sep-many-force]: scalar separable 3NF/4NF projector term.
+struct ManyBodyTerm {
+  std::string label;
+  int bodyRank{3};
+  double kappaFm2{0.0};
+  double strength{0.0};
+  std::string regulator;
+  std::string source;
+};
+
+struct ContactTerm {
+  std::string label;
+  ContactChannel channel{ContactChannel::OneS0};
+  double strength{0.0};
+  std::shared_ptr<const gausscode::NNTable> table;
+  std::string regulator;
+  std::string source;
+};
+
+struct TableTerm {
+  std::string label;
+  std::shared_ptr<const gausscode::NNTable> table;
+  std::string regulator;
+  std::string source;
+};
+
+// Resolved Set 0/1/2 inventory. Pair strengths are canonical singlet and
+// triplet; NNCommon in Set 0/1 H0 is represented by equal singlet and
+// triplet strengths. H0 many-body terms are optional; W1 3NF/4NF terms
+// are required unless the matching disable flag removed them.
+struct ResolvedForceSet {
+  ForceSet set{ForceSet::Set0};
+  H0Model h0Model{H0Model::Su4Common};
+  std::string parameterSet;
+  bool noW1ThreeNf{false};
+  bool noW1FourNf{false};
+
+  PairTerm h0Pair;
+  std::optional<ManyBodyTerm> h0ThreeNf;
+  std::optional<ManyBodyTerm> h0FourNf;
+
+  PairTerm w1Pair;
+  std::optional<ManyBodyTerm> w1ThreeNf;
+  std::optional<ManyBodyTerm> w1FourNf;
+
+  std::vector<ContactTerm> contacts;
+  std::optional<TableTerm> w1Table;
+};
+
+// Input form for CLI/job --term and --term-w1 overrides.
+struct ManyBodyInput {
+  int bodyRank{3};
+  double kappaFm2{0.0};
+  double strength{0.0};
+};
+
+struct ReadOptions {
+  std::optional<ForceSet> expectedSet;
+  bool disableW1ThreeNf{false};
+  bool disableW1FourNf{false};
+  std::optional<std::string> w1TablePath;
+  std::optional<std::vector<ManyBodyInput>> h0ManyBodyOverride;
+  std::optional<std::vector<ManyBodyInput>> w1ManyBodyOverride;
+};
+
+// Read a force-set-only inventory (`gausscode operator inventory v1` with
+// `force_set`/`parameter_set`/`h0_model`). Table paths resolve relative to
+// the inventory file. Rejects legacy prescriptions and unsupported kinds.
+ResolvedForceSet readForceSetInventory(const std::string &path,
+                                       const ReadOptions &options = {});
+
+// Schema-only validation (set structure, labels, provenance, finite values,
+// pair/contact/table placement rules and required W1 many-body terms).
+void validateForceSetSchema(const ResolvedForceSet &spec);
+
+struct OrderingSummary {
+  std::string forceSet;
+  std::string h0Model;
+  std::string iterated;
+  std::string w1;
+  std::string w2;
+  std::string threeNf;
+  std::string fourNf;
+  std::string iteration;
+  std::string str() const;
+};
+
+// Canonical force-set ordering record and provenance helpers.
+OrderingSummary orderingSummary(const ResolvedForceSet &spec);
+std::string orderingRecord(const ResolvedForceSet &spec);
+std::string pairForceRecord(const ResolvedForceSet &spec, Placement placement);
+std::string inventoryTableManifest(const ResolvedForceSet &spec);
+std::string inventoryTableHash(const ResolvedForceSet &spec);
+
+} // namespace cgv2
+
+#endif

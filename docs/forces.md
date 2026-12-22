@@ -209,6 +209,10 @@ and direct-solver capabilities.
   W1 `Scalar3NF`/`Model4NF` unless disabled with `--no-w1-3nf`/
   `--no-w1-4nf`; H0 3NF/4NF are optional; Set 1 adds one standalone
   incremental W1 table. `FittedShift`/W2 are rejected in the new schema.
+  Explicit A=3/4 `M_T`: `--two-mt M` / job key `two_mt` selects the
+  physical isospin projection of the one-body radii (`1` = 3He Z=2,
+  `-1` = 3H Z=1 for triton; `0` for alpha; unset keeps the legacy 3H
+  insertion), with a `two_mt=` record field and unchanged CSV columns.
 - Stage B iterated tensor (`--iterate-tensor`, legacy table-driven) uses
   the maximal partner spin S'=3/2 with the four L=2 total-J transforms
   J'=1/2, 3/2, 5/2, 7/2 (5 reference blocks including L=0).
@@ -490,3 +494,24 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   layered Set-N test labels/check targets and committed
   `examples/force-sets/` tiers; legacy PPI/table-driven paths retained,
   all-component A=6 perturbation remains future work.
+- O50: cgv2 M_T and quantum-number exposure closed (R157/R178):
+  `QuantumContext`/`quantumContextRecord`/`ObservableCharacter`; R178
+  adds `PerturbativeSectorSpec::twoMT`, the cgv1 `--two-mt`/`two_mt`
+  CLI/job input and record field, direct A=3/4 M_T proton/neutron
+  insertions in the highest-weight reference space, and enables
+  `supportsExplicitMT` in the cgv1 backend descriptor.
+- O54: cgv2 thin CLI (`gausscode-cgv2`, R179–R180): `capabilities` and
+  `run` over the Set 0/1/2 reader/adapter with 47-column CSV/table,
+  record and `--state FILE` reference/psi1 export (state file v3 plus
+  record pointer/hash; single-channel A=3..6); see `manual.md` "cgv2 CLI
+  (`gausscode-cgv2`)" and `cgv2.md`.
+- O47: CLI output/UI done (R170–R173, audit fixes R176): native
+  `--format csv|table` (job key `format`, also `job --format`) table
+  output with default CSV/record unchanged (`TestReport`); standalone
+  Python CSV report `scripts/gausscode_report.py` (16/47-column reader,
+  select/filter/sort, text/Markdown, compare deltas, optional plot;
+  `TestGausscodeReport`); thin job runner `scripts/gausscode_run.py`
+  (presets, preflight, per-run outputs, `summary.json`;
+  `TestGausscodeRun`); see `manual.md` "Output formats (O47)",
+  "Python report (O47)", "Python job runner (O47)" and
+  `cli-ui-plan.md`.

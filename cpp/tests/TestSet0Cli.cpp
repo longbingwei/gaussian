@@ -323,6 +323,53 @@ int main() {
       CHECK_CLOSE(std::stod(jobRow[8]), std::stod(w1Row[8]), 1e-9);
       CHECK_CLOSE(std::stod(jobRow[9]), std::stod(w1Row[9]), 1e-9);
     }
+
+    // R178: --two-mt 1 exposes the physical A=3 helion (Z=2, N=1)
+    // proton/charge radii; charge symmetry relates it to the triton row.
+    {
+      const fs::path heCsv = dir / "triton_he.csv";
+      const fs::path heRec = dir / "triton_he.rec";
+      CHECK(runTriton(invFull.string(), "--two-mt 1", heCsv, heRec) == 0);
+      const auto heRow = readRow(heCsv);
+      CHECK(readFirstLine(heRec).find(" two_mt=1 ") != std::string::npos);
+      if (!baseRow.empty() && !heRow.empty()) {
+        const double rmH = std::stod(baseRow[14]);
+        const double rpH = std::stod(baseRow[16]);
+        const double rchH = std::stod(baseRow[18]);
+        const double rmHe = std::stod(heRow[14]);
+        const double rpHe = std::stod(heRow[16]);
+        const double rchHe = std::stod(heRow[18]);
+        CHECK_CLOSE(rmHe, rmH, 1e-8);
+        CHECK_CLOSE(rpHe * rpHe, 0.5 * (3.0 * rmH * rmH - rpH * rpH), 1e-7);
+        CHECK(std::fabs(rchHe - rchH) > 1e-3);
+      }
+      const fs::path badCsv = dir / "triton_bad_mt.csv";
+      const fs::path badRec = dir / "triton_bad_mt.rec";
+      CHECK(runTriton(invFull.string(), "--two-mt 0", badCsv, badRec) != 0);
+      CHECK(runTriton(invFull.string(), "--two-mt 1 --iterate-tensor", badCsv,
+                      badRec) != 0);
+      // Job key two_mt mirrors the flag.
+      const fs::path mtJob = dir / "triton_mt.job";
+      const fs::path mtJobCsv = dir / "triton_mt_job.csv";
+      const fs::path mtJobRec = dir / "triton_mt_job.rec";
+      writeFile(mtJob, "system = triton\n"
+                       "basis = " +
+                           tfixture.string() +
+                           "\ninventory = " + invFull.string() +
+                           "\nforce_set = 0\n"
+                           "two_mt = 1\n"
+                           "csv = " +
+                           mtJobCsv.string() +
+                           "\nrecord = " + mtJobRec.string() + "\n");
+      const std::string mtCmd = bin + " job \"" + mtJob.string() + "\"" + quiet;
+      CHECK(std::system(mtCmd.c_str()) == 0);
+      const auto mtRow = readRow(mtJobCsv);
+      CHECK(readFirstLine(mtJobRec).find(" two_mt=1 ") != std::string::npos);
+      if (!heRow.empty() && !mtRow.empty()) {
+        CHECK_CLOSE(std::stod(mtRow[14]), std::stod(heRow[14]), 1e-9);
+        CHECK_CLOSE(std::stod(mtRow[16]), std::stod(heRow[16]), 1e-9);
+      }
+    }
   }
   // Error exits: force-set mismatch, missing W1-only disable flags, SD
   // contact capability rejection, and legacy inventory on deuteron.

@@ -1,0 +1,187 @@
+# CLI output and job-runner design plan
+
+Status: agreed design plan (O47, 2026-12-22); implemented: native table
+output R170, Python report R171, Python job runner R173 (audit fixes
+R176: job-mode `--format`, compare sorting and filtered plotting). This plan
+covers human-readable CLI output, Python report tooling and job-runner
+conveniences. It does not change the physics contract, solver drivers or
+canonical CSV/record formats.
+
+## Goals and non-goals
+
+Goals:
+
+- make interactive results readable without parsing 16- or 47-column
+  CSV rows by eye;
+- keep the existing CSV and run-record formats stable for golden rows,
+  scripts and provenance;
+- keep the C++ CLI as the single source of truth for physics, job
+  parsing, canonical output and record writing;
+- add Python only for analysis, multi-run reporting and orchestration.
+
+Non-goals:
+
+- no Python wrapper around the solve path or replacement of
+  `gausscode job`;
+- no import of the frozen `legacy/fewbody_cg` package in new tooling;
+- no duplicate physics defaults or parameter parsing in Python;
+- no JSON format until a concrete consumer needs structured metadata
+  beyond CSV.
+
+## Layer split
+
+```text
+C++ gausscode CLI
+  |- canonical physics run and job-file parsing
+  |- machine output: CSV, run record, --pt-report
+  `- explicit human output: --format table
+Python analysis tooling
+  |- scripts/gausscode_report.py: inspect/filter/compare CSV outputs
+  `- scripts/gausscode_run.py: presets, invocation, logs, batch summary
+```
+
+The existing cgv1 CSV is a machine format and remains the
+compatibility/oracle format. It should not be replaced by a Python
+front end.
+
+## Native human-readable output
+
+Add explicit format selection to the solve and `job` CLI:
+
+```text
+gausscode ... --format csv     # existing default, unchanged
+gausscode ... --format table   # compact human output
+```
+
+- Job key `format = csv | table` mirrors the flag.
+- The default remains `csv`, preserving existing scripts and reference
+  tests.
+- `--csv PATH` continues to write CSV as before. `--format table`
+  writes to stdout initially; a generic `--output PATH` is deferred.
+- A separate C++ renderer (for example `Report`/`TableOutput`) consumes
+  `LevelRow` and `PerturbativeRow` directly. It must not parse CSV or
+  recompute physics.
+- Dense-solve tables show used columns: system, channel, `h0_mev`,
+  index, shapes, rank, energy, matter radius and any present optional
+  alpha/relative energy or proton/charge radii.
+- Perturbative tables show the compact energy/radius breakdown
+  (`E0`, `E1`, `E2` direct/iterated/total, cumulative, radii and deltas),
+  with force-set/table provenance summarized in a short header or footer
+  instead of repeating all 47 CSV columns per row.
+- Full provenance stays in `--record` and `--pt-report`; CSV column
+  order, values, CRLF endings and record fields remain byte-for-byte
+  unchanged.
+- Formatting is deterministic: aligned columns, units in headers, stable
+  precision and pinned tests. Exact column widths and header/footer
+  wording are implementation choices pinned by those tests.
+- This first pass covers solve and `job` output; human output for `svm`,
+  `basis` and `ExportNN` is out of scope unless added as a later item.
+
+## Python analysis report
+
+Add `scripts/gausscode_report.py` as a standalone post-processing tool:
+
+- read existing CSV by header name, supporting both 16-column solve
+  rows and 47-column perturbative rows;
+- select or reorder columns, filter by system/channel/trap, sort and
+  render aligned text/Markdown tables;
+- compare multiple CSV files and summarize deltas or convergence scans;
+- optional plotting when NumPy/matplotlib are available;
+- standard-library core, no `legacy/fewbody_cg` imports, no solver
+  invocation.
+
+This follows the role of `../faddeev/fdv2/nn2b/script/phase.py`: a
+companion reader/presenter for saved output, not a CLI wrapper.
+
+## Python job runner
+
+Add one thin runner, `scripts/gausscode_run.py`, rather than separate
+shell scripts such as `a3.sh` or `a4.sh`. Python gives cross-platform
+subprocess/path handling, dry-run, batch summaries and shared CSV
+handling; shell remains appropriate only for repository-local pinned
+example generation.
+
+Presets map system aliases to committed example jobs:
+
+| preset | job |
+|---|---|
+| `a2`, `deuteron` | `examples/jobs/deuteron.job` |
+| `a3`, `triton` | `examples/jobs/triton.job` |
+| `a4`, `alpha` | `examples/jobs/alpha.job` |
+| `a5`, `nalpha` | `examples/jobs/nalpha.job` |
+| `a6` | `examples/jobs/a6.job` |
+
+Rules:
+
+- Job files remain the source of truth; the preset table stores only
+  aliases/job paths to the smoke jobs in `examples/jobs`, never physics
+  defaults. Force-set and other jobs are selected with `--job FILE`.
+- `--job FILE` overrides the preset. Trailing `key=value` arguments are
+  forwarded unchanged to `gausscode job`.
+- Preflight checks the binary and basis fixture. Missing generated
+  fixtures print the exact setup command instead of silently generating
+  data; a later `--prepare` option may run fixture generation explicitly.
+- Each run uses an explicit output directory and writes the canonical
+  CSV, optional record, resolved job/command snapshot, log and optional
+  batch `summary.json`. Console output uses native `format=table` once
+  available.
+- `--threads N` sets `OMP_NUM_THREADS`; `OPENBLAS_NUM_THREADS=1` is the
+  default for stable runs. Multiple targets run sequentially by default;
+  optional `--workers N` runs independent jobs in parallel without
+  oversubscribing OpenMP.
+- Support `--dry-run`, batch status summary and nonzero exit if any job
+  fails; continuing after failure is the default, with an optional
+  fail-fast mode.
+- The runner stays thin: no physics parameter parsing, no CSV schema
+  logic, no frozen-Python/legacy imports and no replacement of
+  `gausscode job`.
+
+## fdv2 and legacy lessons
+
+Borrow from fdv2:
+
+- separation of drivers from rendering (`OutputSink`, `NdOutput`,
+  `PhaseTable`);
+- explicit format/verbose/output controls with text/JSON parity tests;
+- Python companion scripts for human tables, comparisons and plots;
+- job-file-centric configuration and reproducible environment pinning
+  (`gen_examples.sh`), plus Python subprocess/batch orchestration
+  (`benchmark_n2lo.py`).
+
+Do not copy:
+
+- fdv2's legacy verbose report layout or multi-executable organization;
+- the shell example generator as a general user job runner;
+- the frozen Python `legacy/fewbody_cg/cli.py` as a UI foundation.
+
+Use the existing cgv1 CSV only as the compatibility schema/oracle.
+
+## Staged implementation
+
+1. **Native table output (C++):** done in R170 (`TableOutput.h/.cpp`,
+   `--format csv|table`, job key `format`, `TestReport`, docs); default
+   CSV and `--csv PATH` remain unchanged.
+2. **Python analysis report:** done in R171: `scripts/gausscode_report.py`
+   (header-name 16/47-column reader, select/filter/sort, text/Markdown
+   tables, two-file `--compare` deltas, multi-file stacking, optional
+   matplotlib plot) with `TestGausscodeReport` tests using committed
+   examples; see `manual.md` "Python report (O47)".
+3. **Python job runner:** done in R173: `scripts/gausscode_run.py` with
+   presets, `--job` override, `key=value` passthrough, binary/basis
+   preflight with the exact fixture setup command, per-run output
+   directory (`output.csv`, optional `record.txt`, `job.txt`,
+   `command.txt`, `run.log`), `summary.json`, `--dry-run`, `--threads`/
+   `--workers`, `--fail-fast` and `TestGausscodeRun` tests; see
+   `manual.md` "Python job runner (O47)".
+4. **Deferred:** `--format json` and generic `--output PATH` only when a
+   concrete consumer or workflow requires them.
+
+Acceptance checks for the implemented tooling:
+
+- table output values match the corresponding CSV rows and keep all
+  provenance in record/report outputs;
+- existing golden rows and record/CSV tests are unchanged;
+- Python scripts handle both dense and perturbative CSV headers without
+  importing frozen-Python code;
+- runner commands can be printed with `--dry-run`, reproduce the exact
+  job invocation and leave committed examples untouched.

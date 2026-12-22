@@ -3,6 +3,7 @@
 // acceptance/monotonicity, dependent/residual rejection, status reporting
 // and deterministic checkpoint/restart.
 #include "TestHarness.h"
+#include "TestSections.h"
 
 #include <algorithm>
 #include <cmath>
@@ -63,11 +64,25 @@ double directEnergy(int A, const Interaction &force, const Basis &basis,
 
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  const std::vector<std::string> sections = {
+      "core",           "reference",   "cluster_spin", "cluster_l2",
+      "cluster_stageb", "cluster_sep", "table",        "cli",
+      "cli_cluster",    "l1"};
+  const gausscode_test::SectionSelection selection =
+      gausscode_test::parseSectionSelection(argc, argv, sections);
+  if (!selection.valid) {
+    std::fprintf(stderr, "TestSvm: %s\n", selection.error.c_str());
+    return 2;
+  }
+  if (selection.list) {
+    gausscode_test::printSections(sections);
+    return 0;
+  }
   const PhysConst pc;
   const Interaction sep = defaultInteraction("separable");
   // 1. Candidate rows agree with the full union spatial matrices.
-  {
+  gausscode_test::runSelectedSection(selection, "core", [&]() {
     const Basis all = compactBasis(3, 15, 513, sep, pc);
     const Basis accepted = rangeBasis(all, 0, 9);
     const Basis candidates = rangeBasis(all, 9, 6);
@@ -99,9 +114,9 @@ int main() {
     CHECK(worstN < 1e-14 && worstH < 1e-14);
     std::printf("  candidate rows vs full union: max diffs %.1e / %.1e\n",
                 worstN, worstH);
-  }
+  });
   // 2. Full-pool SVM reaches the fixed-basis Ritz energy on A=3 and A=4.
-  {
+  gausscode_test::runSelectedSection(selection, "core", [&]() {
     for (int A : {3, 4}) {
       const Basis all = compactBasis(A, 12, A == 3 ? 513 : 817, sep, pc);
       const Basis initial = rangeBasis(all, 0, 9);
@@ -141,9 +156,9 @@ int main() {
                   A, res.accepted, res.initialEnergy, res.finalEnergy, full,
                   own, res.map.rank);
     }
-  }
+  });
   // 3. Partial budget, dependent candidate rejection and stagnation status.
-  {
+  gausscode_test::runSelectedSection(selection, "core", [&]() {
     const Basis all = compactBasis(3, 15, 513, sep, pc);
     const Basis initial = rangeBasis(all, 0, 9);
     const Basis pool = rangeBasis(all, 9, 6);
@@ -174,9 +189,9 @@ int main() {
     std::printf("  partial accepted %d; dependency rejection batches %d "
                 "(rejected %d)\n",
                 partial.accepted, rejected.batches, rejected.rejected);
-  }
+  });
   // 4. Determinism and checkpoint/restart parity.
-  {
+  gausscode_test::runSelectedSection(selection, "core", [&]() {
     const Basis all = compactBasis(3, 15, 513, sep, pc);
     const Basis initial = rangeBasis(all, 0, 9);
     const Basis pool = rangeBasis(all, 9, 6);
@@ -242,9 +257,9 @@ int main() {
                 "%.9f)\n",
                 first.basis.shapes, resumed.basis.shapes, resumed.finalEnergy,
                 uninterrupted.finalEnergy);
-  }
+  });
   // 5. SU(4) many-body terms enter candidate rows and SVM evaluation.
-  {
+  gausscode_test::runSelectedSection(selection, "core", [&]() {
     Interaction withTerm = sep;
     withTerm.terms.push_back({3, 1.0, -1.0});
     const Basis all = compactBasis(3, 12, 513, withTerm, pc);
@@ -263,9 +278,9 @@ int main() {
     CHECK_CLOSE(res.finalEnergy, full, 1e-8 * std::max(1.0, std::fabs(full)));
     std::printf("  many-body term SVM: E %.9f (full %.9f)\n", res.finalEnergy,
                 full);
-  }
+  });
   // 5b. Spin-local explicit-sector reference SVM (X/R widths).
-  {
+  gausscode_test::runSelectedSection(selection, "reference", [&]() {
     const Interaction spin = defaultInteraction("spin-local");
     const Basis all = trialShapes(3, spin, 12, 38603, pc);
     const Basis initial = rangeBasis(all, 0, 9);
@@ -291,12 +306,12 @@ int main() {
                 "(%d shapes, rank %d)\n",
                 res.accepted, res.initialEnergy, res.finalEnergy,
                 res.basis.shapes, res.map.rank);
-  }
+  });
   // 5b2. O30/C: A=5,6 spin-local cluster reference SVM (physical fm^-2
   // widths, trap included). The selected basis must match the direct
   // clusterSpinReferenceStates solve and the full solveNalpha/solveA6
   // energy on the same basis.
-  {
+  gausscode_test::runSelectedSection(selection, "cluster_spin", [&]() {
     const Interaction spin = defaultInteraction("spin-local");
     for (int A : {5, 6}) {
       const Basis all = trialShapes(A, spin, 2, A == 5 ? 991 : 1669, pc);
@@ -367,9 +382,9 @@ int main() {
                   "%.9f\n",
                   res.accepted, res.initialEnergy, res.finalEnergy);
     }
-  }
+  });
   // 5b3. O30 R94: A=5,6 cluster quadratic L=2 / coupled SD reference SVM.
-  {
+  gausscode_test::runSelectedSection(selection, "cluster_l2", [&]() {
     const Interaction spin = defaultInteraction("spin-local");
     for (int A : {5, 6}) {
       const Basis all = trialShapes(A, spin, 3, A == 5 ? 991 : 1669, pc);
@@ -445,10 +460,10 @@ int main() {
         }
       }
     }
-  }
+  });
 
   // 5b4. O30 R96: A=5,6 cluster Stage B coupled reference SVM.
-  {
+  gausscode_test::runSelectedSection(selection, "cluster_stageb", [&]() {
     const PhysConst pc2;
     auto synth = [&](int A, const Basis &b, double scale) {
       NNTable t;
@@ -534,12 +549,12 @@ int main() {
                   A, res.initialEnergy, res.finalEnergy, res.l2Rank,
                   res.finalDWaveProbability);
     }
-  }
+  });
 
   // 5b5. R99: A=5,6 direct dependent-singlet/triplet separable H0 SVM
   // for L=0, A=5 L=1, L=2 (D) and coupled L=0/L=2 (SD), including scalar
   // many-body H0 terms in the API reference path.
-  {
+  gausscode_test::runSelectedSection(selection, "cluster_sep", [&]() {
     const PhysConst pc3;
     auto anisSvm = [](int A) {
       Basis b;
@@ -630,10 +645,10 @@ int main() {
                     ch.c_str(), resL2.initialEnergy, resL2.finalEnergy);
       }
     }
-  }
+  });
 
   // 5c. Observable radius tracking/tolerance and seed repeats (R53).
-  {
+  gausscode_test::runSelectedSection(selection, "core", [&]() {
     const Basis all = compactBasis(3, 13, 513, sep, pc);
     const Basis initial = rangeBasis(all, 0, 9);
     const Basis pool = rangeBasis(all, 9, 4);
@@ -719,9 +734,9 @@ int main() {
                 *std::max_element(seedEnergies.begin(), seedEnergies.end()),
                 spread);
     CHECK(spread >= 0.0 && spread < 0.2);
-  }
+  });
   // 5d. Excited-state subspace objective (R54).
-  {
+  gausscode_test::runSelectedSection(selection, "core", [&]() {
     const Basis all = compactBasis(3, 12, 513, sep, pc);
     const Basis initial = rangeBasis(all, 0, 9);
     const Basis pool = rangeBasis(all, 9, 3);
@@ -784,12 +799,12 @@ int main() {
                 "%.9f -> %.9f\n",
                 sres.initialEnergy, sres.finalEnergy, sres.initialObjective,
                 sres.finalObjective);
-  }
+  });
 
   // 5e. P6d-2 (R59): reference SVM against a table-driven H0 (Stage A: H0
   // table L=0 reference). Monotonicity, fixed-basis parity with the driver,
   // checkpoint restore parity and table-change options-hash rejection.
-  {
+  gausscode_test::runSelectedSection(selection, "table", [&]() {
     const std::string nnPath = std::string(GAUSSCODE_SOURCE_DIR) +
                                "/cpp/tests/fixtures/nn/pionlessG_600_h0.txt";
     const NNTable h0 = readNNTable(nnPath);
@@ -911,11 +926,11 @@ int main() {
                 "(%d shapes, rank %d)\n",
                 res.accepted, res.initialEnergy, res.finalEnergy,
                 res.basis.shapes, res.map.rank);
-  }
+  });
 
   // 5f. P6d-3 (R62): Stage B coupled reference SVM with separate L=2
   // shapes, checkpoint parity and table-change rejection.
-  {
+  gausscode_test::runSelectedSection(selection, "table", [&]() {
     const RadialGrid tg = glTailGrid(6, 2, 6.0);
     const EftRegulator treg{600.0, 2, pc.hbarC};
     auto withProv = [&](NNTable t) {
@@ -1130,10 +1145,10 @@ int main() {
                 res.accepted, res.initialEnergy, res.finalEnergy,
                 res.basis.shapes, res.l2Basis.shapes,
                 res.finalDWaveProbability);
-  }
+  });
 
   // 5g. R63: SU(4) spatial SVM with an NN table in the 3S1 S-S channel.
-  {
+  gausscode_test::runSelectedSection(selection, "table", [&]() {
     const RadialGrid g = glTailGrid(64, 48, 12.0);
     const Interaction plain = defaultInteraction("separable");
     const NNTable table = separableTable(g, plain.strengthMev, plain.rangeFm);
@@ -1257,10 +1272,10 @@ int main() {
     fs::remove(ck);
     std::printf("  spatial NN SVM: E %.9f -> %.9f (plain %.9f)\n",
                 nnRes.initialEnergy, nnRes.finalEnergy, plainRes.finalEnergy);
-  }
+  });
 
   // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.
-  {
+  gausscode_test::runSelectedSection(selection, "cli", [&]() {
     const fs::path dir =
         fs::temp_directory_path() /
         ("gausscode_test_svm_cli_" + std::to_string((long long)getpid()));
@@ -1517,6 +1532,25 @@ int main() {
     std::printf("  CLI spin-local svm: E %.9f -> %.9f (%d shapes)\n", se0, se1,
                 sfo.basis.shapes);
 
+    fs::remove_all(dir);
+    std::printf("  CLI svm: E %.9f -> %.9f (%d shapes)\n", eInit, eOut,
+                fxOut.basis.shapes);
+  });
+
+  // Cluster and table-H0 CLI checks.
+  gausscode_test::runSelectedSection(selection, "cli_cluster", [&]() {
+    const fs::path dir =
+        fs::temp_directory_path() / ("gausscode_test_svm_cli_cluster_" +
+                                     std::to_string((long long)getpid()));
+    fs::create_directories(dir);
+    const fs::path spinInit = dir / "spin_init.txt";
+    const std::string spinBasisCmd =
+        std::string("\"") + GAUSSCODE_BINARY + "\" basis triton --out \"" +
+        spinInit.string() +
+        "\" --kind spin-local --family trial --shapes 9 --seed 38603 "
+        "--traps 0 > /dev/null 2>&1";
+    CHECK(std::system(spinBasisCmd.c_str()) == 0);
+    const Fixture sfi = readFixture(spinInit.string());
     // O30/C: A=5,6 spin-local cluster SVM through basis import + svm.
     for (int A : {5, 6}) {
       const int d = A - 1;
@@ -1874,11 +1908,9 @@ int main() {
     }
 
     fs::remove_all(dir);
-    std::printf("  CLI svm: E %.9f -> %.9f (%d shapes)\n", eInit, eOut,
-                fxOut.basis.shapes);
-  }
+  });
   // R67: separate L=1 (odd-parity) explicit reference SVM and L=1 solve.
-  {
+  gausscode_test::runSelectedSection(selection, "l1", [&]() {
     Interaction force =
         makeInteraction("spin-local", 1.8, -8.0, 0.0, true, true, true);
     Basis init;
@@ -1999,6 +2031,6 @@ int main() {
                 "solveExplicitSector %.9f MeV\n",
                 r.initialEnergy, r.finalEnergy, r.basis.shapes,
                 sr.levels[0].energyMev);
-  }
+  });
   return gausscode_test::finish("TestSvm");
 }

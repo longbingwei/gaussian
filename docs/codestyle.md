@@ -20,6 +20,16 @@ https://rat.readthedocs.io/en/latest/programmer_style.html
 - Plain-data struct fields are lowerCamelCase (`width`, `direction`,
   `prefactor`); constants use a `k` prefix (`kK`, `kHbarC`) and class
   data members an `f` prefix (`fParticles`), as in fdv2.
+- Avoid an unqualified `term` as an identifier or prose noun when the
+  specific kind is known: name the object (`forceTerm`, `pairTerm`,
+  `manyBodyTerm`, `contactTerm`, `tableTerm`, `tensorTerm`, ...). Do not
+  use a bare `term` variable/parameter to stand for a particular operator
+  family. Compound type names whose prefix supplies the kind
+  (`InventoryTerm`, `ForceTerm`, `PairTerm`, `ManyBodyTerm`,
+  `ContactTerm`, `TableTerm`) are fine, and use "operator contribution"
+  for a placement-neutral solver-facing summand. Existing external
+  CLI/inventory spellings (`--term`, `--term-w1`, `term_w1`, the
+  inventory `term` line) remain fixed interface names.
 - Public headers live under `cpp/inc/gausscode/` (following the fdv2
   `inc/` convention; the `gausscode/` subdirectory keeps header names
   distinct from fdv2's `JobFile.h`/`PhysConst.h` when both are included
@@ -58,39 +68,43 @@ do not mass-reformat it.
 
 ## Equation references
 
-Theory lives in `docs/CG_FewBody.tex` (the note). Code comments cite
-its LaTeX `\label`s rather than equation numbers or file/line
-references:
+Theory lives in two LaTeX notes: `docs/CG_FewBody.tex` (the CG basis,
+matrix-element and implementation note) and `docs/physics.tex` (the
+physics-only definitions and conventions note). Code comments cite their
+LaTeX `\label`s rather than equation numbers or file/line references:
 
     // CG_FewBody [eq:scalar]: N, t = T/(K N) and s = rho^2/N.
+    // Physics [eq:sep-pair-transform]: singlet/triplet linear transform.
 
 Rules: one line; the exact label (or several, comma separated) in
 square brackets; a colon and a short description; place it next to the
 code that implements the equation. Labels are API: once cited from
 code they must not be renamed.
 
-Citations resolve to the note. Every `[eq:...]` name must exist as a
-`\label{eq:...}` in `CG_FewBody.tex`; a dangling citation is a defect —
-restore the lost equation or align the name with an existing label,
-never invent a duplicate definition. Formulas from an external
-reference are cited by source and equation number.
+Citations resolve to the notes. Every `[eq:...]` name must exist as a
+`\label{eq:...}` in exactly one of the two notes; labels are unique
+across the notes. A dangling citation is a defect — restore the lost
+equation or align the name with an existing label, never invent a
+duplicate definition. Formulas from an external reference are cited by
+source and equation number.
 
-The appendix of the note carries the label -> code index; every
-`\label{eq:...}` is cited at least once in `cpp/`,
-`legacy/fewbody_cg/` or `legacy/tests/`. Re-run the cross-check
+The appendix of the CG note carries the label -> code index; every
+`\label{eq:...}` in either note is cited at least once in `cpp/`,
+`cgv2/`, `legacy/fewbody_cg/` or `legacy/tests/`. Re-run the cross-check
 from the repository root after editing either side:
 
     for l in $(grep -rhoE --include='*.cpp' --include='*.h' --include='*.py' \
-      '\[eq:[A-Za-z0-9-]+\]' cpp legacy/fewbody_cg legacy/tests | sort -u | tr -d '[]'); do
-      grep -q "\\\\label{$l}" docs/CG_FewBody.tex || echo "MISSING $l"; done
-    for l in $(grep -oE '\\label\{eq:[A-Za-z0-9-]+\}' docs/CG_FewBody.tex | sed 's/\\label{\(.*\)}/\1/' | sort -u); do
+      '\[eq:[A-Za-z0-9-]+\]' cpp cgv2 legacy/fewbody_cg legacy/tests | sort -u | tr -d '[]'); do
+      grep -q "\\\\label{$l}" docs/CG_FewBody.tex docs/physics.tex || echo "MISSING $l"; done
+    for l in $(grep -hoE '\\label\{eq:[A-Za-z0-9-]+\}' docs/CG_FewBody.tex docs/physics.tex | sed 's/\\label{\(.*\)}/\1/' | sort -u); do
       grep -rq --include='*.cpp' --include='*.h' --include='*.py' "\[$l\]" \
-        cpp legacy/fewbody_cg legacy/tests || echo "uncited: $l"; done
+        cpp cgv2 legacy/fewbody_cg legacy/tests || echo "uncited: $l"; done
 
-`docs/build_note.sh` runs this check together with the clean PDF build.
-The note-only labels reserved for future EFT phases (currently
-`eq:ope-global-vector`, `eq:ope-schwinger` and `eq:ope-source`) are
-listed there; any other uncited label fails the check.
+`docs/build_note.sh` runs this check together with the clean PDF builds
+for both notes. The note-only labels (physics-only formulas and reserved
+future EFT phases: `eq:sep-pair-a`, `eq:sep-pair-re`,
+`eq:ope-global-vector`, `eq:ope-schwinger`, `eq:ope-source`) are listed
+there; any other uncited label fails the check.
 
 Buffers and matrix storage are documented next to the data layout they
 describe: the `cpp/src/GaussianKernel.cpp` header (input buffers, eight
@@ -123,19 +137,25 @@ Living documents (`README.md`, `docs/forces.md`, `docs/manual.md`,
 `docs/solver.md`, `docs/codestyle.md`, `docs/testing.md`,
 `docs/kernels.md`) describe the new C++ code as it stands; the frozen
 Python reference memos live in `legacy/docs/` and are snapshots exempt
-from the length policy. Living memos stay <= ~300 lines:
-architecture, conventions, indexes, with pointers into the code and the
-register. Rules:
+from the length policy. Short memos/indexes (`docs/README.md`,
+`docs/codestyle.md`, `docs/kernels.md`) stay <= ~300 lines; the large
+reference manuals (`README.md`, `docs/forces.md`, `docs/manual.md`,
+`docs/solver.md`, `docs/testing.md`) are maintained as reference
+documents and may exceed that target while keeping scope notes, module
+maps and pointers into the code and register. Rules:
 
 - code comments are canonical for interfaces; a memo indexes them, it
   does not duplicate member-level detail;
 - prose wraps at ~80 columns; ASCII diagrams and tables may extend to
-  100 columns;
-- status lives in `docs/open-items.md` only; memos point at IDs, not the
-  other way round;
-- history (session logs, implementation plans, validation narratives,
-  commit lists, resolved records) goes to `docs/archive/` and is not
-  edited; the reference-data guide stays next to the data
+  100 columns; register tables (`docs/open-items.md`) and dated worklog
+  entries may exceed these limits;
+- status lives in `docs/open-items.md` only; memos point at IDs. Plan
+  and assessment documents may carry a short status line, but current
+  work status remains in the register;
+- `docs/worklog.md` is the current dated handoff and gate record
+  (appended, preserving earlier entries); frozen historical snapshots
+  (superseded plans, audits and reviews) go to `docs/archive/` and are
+  not edited; the reference-data guide stays next to the data
   (`examples/README.md`);
 - `docs/README.md` is the documentation index; `../README.md` covers the
   native build, CLI and layout; `legacy/README.md` covers the legacy
@@ -170,11 +190,24 @@ that can move shared numerical results or alter generated outputs.
 - changes touching shared numerical behavior (kernel, operators, solvers,
   perturbation engine, or shared reference conventions) or altering
   generated outputs require the full gates before landing: the full
-  native CTest (`-LE heavy` and `-L heavy`), the full legacy suite
-  (`cd legacy && python -m unittest discover -s tests`), the
-  reference-data check, and `docs/build_note.sh` when the note or label
-  index changed. Use the repository Python (`.venv/bin/python` when
-  present) so legacy dependencies are available.
+  native CTest (`check-default` / `ctest -j$N -LE heavy`, with
+  `GAUSSCODE_CTEST_JOBS` defaulting to 12 and native CTest entries
+  pinned to `OMP_NUM_THREADS=1`, for the parallel default suite and
+  `check-heavy` / `ctest -j$N -L heavy`; `check-all` chains the default
+  suite, heavy suite, legacy suite and reference-data check in sequence
+  as the one-command landing gate and should be built with
+  `--parallel 12`; `check-full` is an alias for `check-default`; plain
+  serial `ctest -LE heavy` remains available for debugging), the full
+  legacy suite (`cd legacy && python -m unittest discover -s tests`),
+  the reference-data check, clang-format dry-run on changed C++ files,
+  the GCC/OpenMP-off portability build when touching C++ build paths,
+  and
+  `docs/build_note.sh` when the note or label index changed. Use the
+  repository Python (`.venv/bin/python` when present) so legacy
+  dependencies are available. The aggregate section oracles
+  (`check-target-all`, `check-svm-all`, `check-cluster-all`) are manual
+  cross-checks; the section-filtered CTest entries are the default
+  gate.
 
 For iteration, run a subset by name, e.g.
 `ctest --test-dir build -R TestCli` or from `legacy/`
@@ -194,6 +227,16 @@ file lists and gate results live in the dated worklog entry
   file-by-file list or a test log);
 - a pointer line: `Details and gate results: docs/worklog.md (R52).`
 
+A documentation-only change is a batch with no code change. Do not commit
+such a batch unless the user explicitly asks for a documentation commit.
+Documentation edits accompanying a code/feature change are committed with
+that split; documentation edits made in advance may stay uncommitted and
+be included in the next code-related commit.
+
+Code-related changes are committed automatically with their completed
+code/feature split; do not wait for a separate commit request. Comment-only
+edits in source/header files follow the documentation-only commit policy
+(no commit unless the user asks) and still require the native build gate.
 Completed splits are committed locally as they finish (see `AGENTS.md`);
 do not push unless the user explicitly requests it. Do not rewrite pushed
 commits; when a split is still local, fix its message before landing it.

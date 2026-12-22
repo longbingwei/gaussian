@@ -2584,6 +2584,19 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
 } // namespace
 
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
+  if (spec.twoMT) {
+    if (spec.particles != 3 && spec.particles != 4)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: twoMT is only supported for A=3,4");
+    if (std::abs(*spec.twoMT) > spec.twoT ||
+        ((spec.twoT - *spec.twoMT) % 2) != 0)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: invalid twoMT magnetic quantum number");
+    if (spec.iterateTensor || spec.tables)
+      throw std::invalid_argument(
+          "buildPerturbativeSystem: twoMT supports the Stage A explicit path "
+          "only");
+  }
   if (spec.particles == 5 || spec.particles == 6)
     return buildClusterSpinPerturbativeSystem(spec);
   if (spec.iterateTensor)
@@ -2654,14 +2667,46 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
 
   // Reference L=0 sector and its insertion matrices (shared builder).
   out.referenceStates = buildReferenceSpace(spec);
+  out.twoMT = spec.twoMT;
   const int rank0 = out.referenceStates.rank;
   {
+    const bool directMT = spec.twoMT.has_value();
+    // The reference map lives in the highest-weight spin-isospin space;
+    // direct M_T observables are linear combinations of the proton and
+    // neutron projectors evaluated in that same space (Wigner-Eckart /
+    // isospin symmetry), so the map and H0 stay untouched.
     const ExplicitSectorMatrices m0 =
-        buildExplicitSectorMatrices(A, spec.basis0, spec.twoS, spec.twoT, 0);
-    const bool haveProton = A == 3 && spec.twoT == 1;
+        directMT
+            ? buildExplicitSectorMatrices(A, spec.basis0, spec.twoS, spec.twoT,
+                                          0, spec.twoS, spec.twoT, true)
+            : buildExplicitSectorMatrices(A, spec.basis0, spec.twoS, spec.twoT,
+                                          0);
+    int protons = 0;
+    if (directMT)
+      protons = (A + *spec.twoMT) / 2;
+    const bool haveLegacyProton = A == 3 && spec.twoT == 1;
+    const bool haveDirectProton = directMT && protons >= 1;
+    const bool haveProton = directMT ? haveDirectProton : haveLegacyProton;
     std::vector<std::vector<double>> ops = {m0.rho};
-    if (haveProton)
+    if (haveDirectProton) {
+      const int twoT = spec.twoT;
+      const int twoMT = *spec.twoMT;
+      double cPlus = 0.0, cMinus = 0.0;
+      if (twoT == 0) {
+        cPlus = 1.0 / (double)protons;
+      } else {
+        const double denom = (double)twoT * (double)(A + twoMT);
+        cPlus = (double)(twoT + twoMT) / denom;
+        cMinus = (double)(twoT - twoMT) / denom;
+      }
+      std::vector<double> protonPrim(m0.protonProjector.size(), 0.0);
+      for (size_t k = 0; k < protonPrim.size(); ++k)
+        protonPrim[k] =
+            cPlus * m0.protonProjector[k] + cMinus * m0.neutronProjector[k];
+      ops.push_back(std::move(protonPrim));
+    } else if (!directMT && haveLegacyProton) {
       ops.push_back(m0.proton);
+    }
     const CanonicalResult can =
         canonicalize(m0.overlap, ops, spec.overlapTolerance, 0.0);
     if (can.map.rank != rank0)
@@ -3119,7 +3164,8 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
   const int rank0 = system.referenceStates.rank;
   const double A = (double)system.particles;
   const double R2 = system.rangeFm * system.rangeFm;
-  const bool haveProton = system.particles == 3 && system.twoT == 1;
+  const bool haveProton = !system.protonRetained.empty() ||
+                          (system.particles == 3 && system.twoT == 1);
   const bool protonFromMatter =
       (system.particles == 4 && system.twoT == 0) || system.particles == 2;
   double rho0 = 0.0, rho1 = 0.0;
@@ -3174,13 +3220,17 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
   }
   if (lv.pointProtonRadius) {
     const int protons =
-        (system.particles == 2 || system.particles == 3) ? 1 : 2;
+        system.twoMT
+            ? (system.particles + *system.twoMT) / 2
+            : ((system.particles == 2 || system.particles == 3) ? 1 : 2);
     const int neutrons = system.particles - protons;
-    const double rpp0 = lv.pointProtonRadius->r;
-    const double rch0 =
-        oneBodyChargeRadius(rpp0, protons, neutrons, system.physConst);
-    lv.chargeRadius =
-        RadiusValue{rch0, (rpp0 / rch0) * lv.pointProtonRadius->delta};
+    if (protons >= 1) {
+      const double rpp0 = lv.pointProtonRadius->r;
+      const double rch0 =
+          oneBodyChargeRadius(rpp0, protons, neutrons, system.physConst);
+      lv.chargeRadius =
+          RadiusValue{rch0, (rpp0 / rch0) * lv.pointProtonRadius->delta};
+    }
   }
   lv.pt = pt;
   return lv;

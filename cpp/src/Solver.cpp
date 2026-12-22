@@ -195,8 +195,11 @@ Problem buildProblem(int particles, const Basis &basis,
   const auto t2 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
-  return canonicalProblem(particles, ops, nullptr, ell, overlapTolerance,
-                          diagonalFloor, primitiveScale, keepPrimitive, tm);
+  Problem p =
+      canonicalProblem(particles, ops, nullptr, ell, overlapTolerance,
+                       diagonalFloor, primitiveScale, keepPrimitive, tm);
+  p.map.basisHash = basisFingerprint(basis);
+  return p;
 }
 
 // Spin-local A=3,4 path (spin_local.build_matrices and
@@ -250,9 +253,11 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
   const auto t2 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
-  return canonicalProblem(particles, ops, particles == 3 ? &proton : nullptr, 0,
-                          overlapTolerance, diagonalFloor, nullptr,
-                          keepPrimitive, tm);
+  Problem p = canonicalProblem(
+      particles, ops, particles == 3 ? &proton : nullptr, 0, overlapTolerance,
+      diagonalFloor, nullptr, keepPrimitive, tm);
+  p.map.basisHash = basisFingerprint(basis);
+  return p;
 }
 
 // Spin-dependent A=5,6 cluster path (O30): physical Gaussian bases with
@@ -331,9 +336,11 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
   const auto t2 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
-  return canonicalProblem(particles, ops, nullptr, ell, overlapTolerance,
-                          diagonalFloor, particles == 6 ? &scale : nullptr,
-                          keepPrimitive, tm);
+  Problem p = canonicalProblem(particles, ops, nullptr, ell, overlapTolerance,
+                               diagonalFloor, particles == 6 ? &scale : nullptr,
+                               keepPrimitive, tm);
+  p.map.basisHash = basisFingerprint(basis);
+  return p;
 }
 
 // O30: coupled A=5,6 cluster L=0/L=2 or L=2-only primitive problem.

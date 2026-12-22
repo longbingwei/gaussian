@@ -138,7 +138,9 @@ add_library(gausscode_core STATIC
   cpp/src/Svm.cpp
   cpp/src/Version.cpp
   cpp/src/Fixture.cpp
+  cpp/src/ForceSetMaterialize.cpp
   cpp/src/Csv.cpp
+  cpp/src/TableOutput.cpp
   cpp/src/GaussianKernel.cpp)
 target_include_directories(gausscode_core PUBLIC
   cpp/inc ${CMAKE_BINARY_DIR}/generated
@@ -152,8 +154,7 @@ target_link_libraries(gausscode PRIVATE gausscode_core)
 
 enable_testing()
 
-function(gausscode_add_test name)
-  cmake_parse_arguments(ARG "" "" "LABELS" ${ARGN})
+function(gausscode_add_test_executable name)
   add_executable(${name} cpp/tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE gausscode_core)
   target_compile_options(${name} PRIVATE -Wall -Wextra)
@@ -161,6 +162,12 @@ function(gausscode_add_test name)
     GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
     GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>")
+  set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
+endfunction()
+
+function(gausscode_add_test name)
+  cmake_parse_arguments(ARG "" "" "LABELS" ${ARGN})
+  gausscode_add_test_executable(${name})
   add_test(NAME ${name} COMMAND ${name})
   if(ARG_LABELS)
     set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
@@ -183,9 +190,10 @@ gausscode_add_test(TestEftOperators LABELS "shared;fast")
 gausscode_add_test(TestExplicitSector LABELS "shared;fast")
 gausscode_add_test(TestExplicitMomentum LABELS "shared;slow")
 gausscode_add_test(TestJobFile LABELS "shared;fast;cli")
+gausscode_add_test(TestReport LABELS "shared;fast;cli")
 gausscode_add_test(TestMomentum LABELS "shared;fast")
 gausscode_add_test(TestOrbital LABELS "shared;fast")
-gausscode_add_test(TestCluster LABELS "shared;slow")
+gausscode_add_test_executable(TestCluster)
 gausscode_add_test(TestSector LABELS "shared;fast")
 gausscode_add_test(TestSpinTensor LABELS "shared;fast")
 gausscode_add_test(TestExplicitTensor LABELS "shared;fast")
@@ -211,21 +219,133 @@ gausscode_add_test(TestSet1Examples LABELS "set1;examples;fast;cli")
 gausscode_add_test(TestSet2Examples LABELS "set2;examples;fast;cli")
 gausscode_add_test(TestPpiH0 LABELS "shared;fast")
 gausscode_add_test(TestBasisGen LABELS "shared;fast")
-gausscode_add_test(TestSvm LABELS "shared;slow")
+gausscode_add_test_executable(TestSvm)
 gausscode_add_test(TestResponseSvm LABELS "shared;fast")
 gausscode_add_test(TestProductionBasis LABELS "shared;fast")
 gausscode_add_test(TestTaylor LABELS "shared;fast")
-gausscode_add_test(TestTargetForces LABELS "shared;slow")
+gausscode_add_test_executable(TestTargetForces)
 gausscode_add_test(TestExampleJobs LABELS "examples;fast;cli")
+
+# Section-filtered CTest entries for the three monolithic numerical tests.
+# The aggregate binaries are not registered as default CTest tests; they are
+# available through the manual check-*-all custom targets below.
+set(GAUSSCODE_SECTION_TESTS
+  "TestTargetForces|a3a4|TestTargetForcesA3A4|shared,slow,target,a3a4"
+  "TestTargetForces|a5a6|TestTargetForcesA5A6|shared,slow,target,a5a6"
+  "TestTargetForces|a5a6_d5|TestTargetForcesA5A6D5|shared,slow,target,a5a6"
+  "TestTargetForces|a5a6_d6|TestTargetForcesA5A6D6|shared,slow,target,a5a6"
+  "TestTargetForces|a5a6_sd6|TestTargetForcesA5A6SD6|shared,slow,target,a5a6"
+  "TestTargetForces|a5a6_sep|TestTargetForcesA5A6Sep|shared,slow,target,a5a6"
+  "TestTargetForces|stageab|TestTargetForcesStageAB|shared,slow,target,stageab"
+  "TestSvm|core|TestSvmCore|shared,slow,svm,core"
+  "TestSvm|reference|TestSvmReference|shared,slow,svm,reference"
+  "TestSvm|cluster_spin|TestSvmClusterSpin|shared,slow,svm,svmcluster"
+  "TestSvm|cluster_l2|TestSvmClusterL2|shared,slow,svm,svmcluster"
+  "TestSvm|cluster_stageb|TestSvmClusterStageB|shared,slow,svm,svmcluster"
+  "TestSvm|cluster_sep|TestSvmClusterSep|shared,slow,svm,svmcluster"
+  "TestSvm|table|TestSvmTable|shared,slow,svm,table"
+  "TestSvm|cli|TestSvmCli|shared,slow,svm,cli"
+  "TestSvm|cli_cluster|TestSvmCliCluster|shared,slow,svm,cli"
+  "TestSvm|l1|TestSvmL1|shared,slow,svm,l1"
+  "TestCluster|states|TestClusterStates|shared,slow,cluster,states"
+  "TestCluster|solves|TestClusterSolves|shared,slow,cluster,solves"
+  "TestCluster|l2|TestClusterL2|shared,slow,cluster,l2"
+  "TestCluster|pt|TestClusterPt|shared,slow,cluster,pt"
+  "TestCluster|pt_ppi|TestClusterPtPpi|shared,slow,cluster,pt"
+  "TestCluster|pt_stageb5|TestClusterPtStageB5|shared,slow,cluster,pt"
+  "TestCluster|pt_stageb6|TestClusterPtStageB6|shared,slow,cluster,pt"
+  "TestCluster|cli|TestClusterCli|shared,slow,cluster,cli"
+  "TestCluster|separable|TestClusterSeparable|shared,slow,cluster,separable")
+set(CLUSTER_SECTION_TESTS
+  TestClusterStates TestClusterSolves TestClusterL2 TestClusterPt
+  TestClusterPtPpi TestClusterPtStageB5 TestClusterPtStageB6
+  TestClusterCli TestClusterSeparable)
+set(GAUSSCODE_SECTION_MANIFEST "")
+foreach(spec IN LISTS GAUSSCODE_SECTION_TESTS)
+  string(REPLACE "|" ";" parts "${spec}")
+  list(GET parts 0 exe)
+  list(GET parts 1 section)
+  list(GET parts 2 testname)
+  list(GET parts 3 labels_text)
+  string(REPLACE "," ";" labels "${labels_text}")
+  add_test(NAME ${testname} COMMAND ${exe} --section ${section})
+  set_tests_properties(${testname} PROPERTIES LABELS "${labels}")
+  string(APPEND GAUSSCODE_SECTION_MANIFEST
+    "${exe}|${section}|${testname}|${labels_text}\n")
+endforeach()
+file(WRITE ${CMAKE_BINARY_DIR}/test_section_manifest.txt
+  "${GAUSSCODE_SECTION_MANIFEST}")
+add_test(NAME TestSectionManifest
+  COMMAND ${CMAKE_COMMAND}
+    -DMANIFEST=${CMAKE_BINARY_DIR}/test_section_manifest.txt
+    -DCTEST_FILE=${CMAKE_BINARY_DIR}/CTestTestfile.cmake
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}
+    -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestSections.cmake)
+set_tests_properties(TestSectionManifest PROPERTIES
+  LABELS "shared;fast;manifest")
+
+set(GAUSSCODE_CTEST_JOBS "12" CACHE STRING
+    "Parallel ctest jobs for check-default, check-heavy and check-all")
+set(GAUSSCODE_CTEST_DEFAULT_COMMAND
+    ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+    -j${GAUSSCODE_CTEST_JOBS} -LE heavy --output-on-failure)
+set(GAUSSCODE_CTEST_HEAVY_COMMAND
+    ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+    -j${GAUSSCODE_CTEST_JOBS} -L heavy --output-on-failure)
+
+add_custom_target(check-target
+  COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+          -L target --output-on-failure
+  DEPENDS TestTargetForces
+  VERBATIM)
+add_custom_target(check-svm
+  COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+          -L svm --output-on-failure
+  DEPENDS TestSvm
+  VERBATIM)
+add_custom_target(check-cluster
+  COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+          -L cluster --output-on-failure
+  DEPENDS TestCluster
+  VERBATIM)
+add_custom_target(check-fast
+  COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+          -j${GAUSSCODE_CTEST_JOBS} -LE "slow|heavy" --output-on-failure
+  VERBATIM)
+add_custom_target(check-default
+  COMMAND ${GAUSSCODE_CTEST_DEFAULT_COMMAND}
+  VERBATIM)
+# Kept as an alias (R167): check-full was renamed check-default.
+add_custom_target(check-full
+  COMMAND ${CMAKE_COMMAND} -E echo
+          "check-full is an alias for check-default"
+  VERBATIM)
+add_dependencies(check-full check-default)
+add_custom_target(check-heavy
+  COMMAND ${GAUSSCODE_CTEST_HEAVY_COMMAND}
+  VERBATIM)
+add_custom_target(check-target-all
+  COMMAND $<TARGET_FILE:TestTargetForces>
+  DEPENDS TestTargetForces
+  VERBATIM)
+add_custom_target(check-svm-all
+  COMMAND $<TARGET_FILE:TestSvm>
+  DEPENDS TestSvm
+  VERBATIM)
+add_custom_target(check-cluster-all
+  COMMAND $<TARGET_FILE:TestCluster>
+  DEPENDS TestCluster
+  VERBATIM)
 
 foreach(N 0 1 2)
   add_custom_target(check-set${N}
     COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-            -L set${N} -LE "slow|heavy" --output-on-failure
+            -j${GAUSSCODE_CTEST_JOBS} -L set${N} -LE "slow|heavy"
+            --output-on-failure
     VERBATIM)
   add_custom_target(check-set${N}-full
     COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-            -L set${N} --output-on-failure
+            -j${GAUSSCODE_CTEST_JOBS} -L set${N} --output-on-failure
     VERBATIM)
 endforeach()
 
@@ -235,6 +355,7 @@ if(Python3_Interpreter_FOUND)
     COMMAND ${Python3_EXECUTABLE} -c "import numpy, scipy, threadpoolctl"
     RESULT_VARIABLE GAUSSCODE_PY_OK OUTPUT_QUIET ERROR_QUIET)
   if(GAUSSCODE_PY_OK EQUAL 0)
+    set(GAUSSCODE_PY_DEPS_OK TRUE)
     add_test(NAME ExportFixtures
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/legacy/scripts/export_basis.py
               --large --out ${CMAKE_BINARY_DIR}/fixtures)
@@ -255,7 +376,7 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(TestJobFile PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
-    set_tests_properties(TestCluster PROPERTIES
+    set_tests_properties(${CLUSTER_SECTION_TESTS} PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
     set_tests_properties(TestExampleJobs PROPERTIES
@@ -282,6 +403,19 @@ if(Python3_Interpreter_FOUND)
   else()
     message(STATUS "legacy reference Python deps missing: fixture generation tests skipped")
   endif()
+  # O47 Python tooling tests (standard library core; no fixture export).
+  add_test(NAME TestGausscodeReport
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_report.py)
+  set_tests_properties(TestGausscodeReport PROPERTIES
+    LABELS "shared;fast;cli"
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  add_test(NAME TestGausscodeRun
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_run.py)
+  set_tests_properties(TestGausscodeRun PROPERTIES
+    LABELS "shared;fast;cli"
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endif()
 
 # Opt-in consistency check against fdv2's PhysConst and JobFile: needs the
@@ -392,4 +526,52 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
   endif()
 elseif(GAUSSCODE_NN2B_DIR)
   message(STATUS "GAUSSCODE_NN2B_DIR is set but ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a is missing: TestPhysConstFdv2/ExportNN skipped")
+endif()
+
+add_subdirectory(cgv2)
+
+# Native tests use one OpenMP thread each under parallel CTest; the Python
+# fixture generators and heavy scans keep the default environment (the
+# legacy kernel export and heavy scans are OpenMP-sensitive).
+get_property(_gausscode_tests DIRECTORY PROPERTY TESTS)
+foreach(_test IN LISTS _gausscode_tests)
+  get_property(_labels TEST ${_test} PROPERTY LABELS)
+  if(_labels MATCHES "heavy" OR _test MATCHES "^Export")
+    continue()
+  endif()
+  set_property(TEST ${_test} APPEND PROPERTY ENVIRONMENT "OMP_NUM_THREADS=1")
+endforeach()
+
+# Gate targets build every test program before running so stale binaries
+# cannot pass a gate. Program targets are collected at registration; the
+# cgv2 tests live in the subdirectory added above.
+get_property(GAUSSCODE_GATE_DEPENDS GLOBAL PROPERTY GAUSSCODE_TEST_PROGRAMS)
+list(APPEND GAUSSCODE_GATE_DEPENDS gausscode)
+foreach(_extra TestPhysConstFdv2Build ExportNNBuild gausscode-cgv2
+        TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
+        TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
+        TestCgv2Cli)
+  if(TARGET ${_extra})
+    list(APPEND GAUSSCODE_GATE_DEPENDS ${_extra})
+  endif()
+endforeach()
+list(REMOVE_DUPLICATES GAUSSCODE_GATE_DEPENDS)
+foreach(_gate check-fast check-default check-heavy
+        check-set0 check-set1 check-set2
+        check-set0-full check-set1-full check-set2-full)
+  add_dependencies(${_gate} ${GAUSSCODE_GATE_DEPENDS})
+endforeach()
+
+if(GAUSSCODE_PY_DEPS_OK)
+  add_custom_target(check-all
+    COMMAND ${GAUSSCODE_CTEST_DEFAULT_COMMAND}
+    COMMAND ${GAUSSCODE_CTEST_HEAVY_COMMAND}
+    COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_SOURCE_DIR}/legacy
+            ${Python3_EXECUTABLE} -m unittest discover -s tests
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/legacy/scripts/check_examples.py
+    VERBATIM)
+  add_dependencies(check-all ${GAUSSCODE_GATE_DEPENDS})
+else()
+  message(STATUS "legacy Python deps missing: check-all target skipped")
 endif()

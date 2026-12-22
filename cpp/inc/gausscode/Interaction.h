@@ -10,10 +10,11 @@
 
 namespace gausscode {
 
-// Many-body Gaussian separable projector term (plan sec. 5 P3,
-// CG_FewBody [eq:multi-sep-force]): bodyRank b in 2..4, kappa = Lambda^2
-// in fm^-2 and strength g in MeV. Placement in H0, W1 or W2 is carried
-// by the operator inventory / driver group, not by this term.
+// Many-body Gaussian separable projector term (plan sec. 5 P3):
+// bodyRank b in 2..4, kappa = Lambda^2 in fm^-2 and strength g in MeV.
+// Physics [eq:sep-many-force]: scalar separable b-body projector.
+// Placement in H0, W1 or W2 is carried by the operator inventory /
+// driver group, not by this term.
 struct ForceTerm {
   int bodyRank{2};
   double kappa{0.0};
@@ -22,8 +23,10 @@ struct ForceTerm {
 
 // PPI-inspired separable NN pair force: normalized Gaussian pair
 // projectors |phi_R><phi_R| with phi_R(r) = (2/(pi R^2))^{3/4}
-// exp(-r^2/R^2) in the pair separation r_ij ([eq:separable-force]),
-// independent strengths (MeV) and ranges (fm) in the singlet (P^{0,1}) and
+// exp(-r^2/R^2) in the pair separation r_ij.
+// Physics [eq:sep-pair-projector]: normalized Gaussian pair projector.
+// Physics [eq:sep-pair-channels]: independent singlet/triplet channels.
+// Independent strengths (MeV) and ranges (fm) in the singlet (P^{0,1}) and
 // triplet (P^{1,0}) channels; zero strength disables a channel. The
 // equal-strength/equal-range case recovers the SU(4) common-strength
 // separable force on the SU(4)-singlet spatial band.
