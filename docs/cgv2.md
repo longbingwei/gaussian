@@ -4,8 +4,10 @@ Status: compact tiered design plan. The Set 0/1/2 physics contract,
 schema/provenance rules and binding invariants are binding; candidate
 architecture interfaces and future goals are hypotheses until tested by a
 second implementation or a spike charter. The F1 `cgv2/` force-set core,
-F2 capability validation, F3 adapter/capability parity and F4 library
-quantum/state features are committed; F5 is next. The
+F2 capability validation, F3 adapter/capability parity, F4 library
+quantum/state features and F5 golden-row freeze are committed. The
+promotion decision keeps the cgv2 library front end canonical for Set
+0/1/2 while cgv1 remains the numerical oracle/backend. The
 symmetry/conservation capability inquiry contract is folded into
 O48/O50 (see "Symmetry and conservation inquiry"). The directory and C++
 namespace for the trial implementation are `cgv2`. This plan distills the
@@ -458,6 +460,10 @@ be layered and compare against it:
    trapped limits and block-apply adjointness. Oracle parity is a
    migration gate for Set 0/1/2 only; it is not validation for Set 3,
    A=7/8 or symmetry adaptation.
+6. **cgv2-path golden rows:** `TestCgv2GoldenRows` freezes the committed
+   `examples/force-sets` Set 0/1/2 rows through the F3/F4 adapter path
+   (A=2..6); `TestCgv2Adapter` checks oracle parity, and
+   `TestCgv2StateExport` checks coefficient-level state export.
 
 cgv1 remains the numerical oracle for Set 0/1/2 migration. It is not
 modified by cgv2 development except for explicitly approved, narrow plan
@@ -753,13 +759,26 @@ Committed in R157:
 4. No duplicate physics defaults or solver logic in cgv2; no generic
    `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
 
-### F5 - freeze and promotion decision (next)
+### F5 - freeze and promotion decision (committed R158)
 
-Freeze golden rows/examples through the cgv2 path, compare
-performance/memory with cgv1, and decide whether to promote cgv2, keep
-cgv1 as oracle, or retire selected cgv1 legacy modules. The broader
-fdv2-style cgv1 refactor remains an optional spike-driven follow-up, not
-a prerequisite for F1-F5.
+Committed in R158:
+- **Golden-row freeze:** `TestCgv2GoldenRows` pins 18 rows through the
+  cgv2 adapter path for Set 0/1/2 on the committed `examples/force-sets`
+  fixtures/bases across A=2..6 (including A=2 1S0/3S1 channels and A=5/6
+  selected components), freezing E0/E1/E2 and matter radii.
+- **Oracle/backend decision:** keep cgv1 `gausscode_core` as the
+  numerical oracle and operator/perturbation backend; the cgv2 library
+  front end is canonical for the clean Set 0/1/2 contract. Do not retire
+  cgv1 legacy modules in F5, and keep cgv2 library-only (no CLI) per the
+  F4 decision.
+- **Performance/memory:** the adapter uses the existing cgv1 assembly and
+  perturbation engine through the neutral materialization seam; no
+  separate cgv2 solver or memory model exists. The 18-row golden test
+  runs in about 8 s on the current machine; memory estimation remains
+  the cgv1 estimate.
+- Coordinate-space state evaluation and explicit/perturbative state
+  retrieval remain follow-ups; the broader fdv2-style cgv1 refactor
+  remains an optional spike-driven follow-up, not part of F1-F5.
 
 ### Planned directory layout
 

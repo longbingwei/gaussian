@@ -1,3 +1,21 @@
+# 2026-12-22: R158 CG-v2 F5 golden rows and promotion decision
+
+- Added `TestCgv2GoldenRows`: freezes 18 Set 0/1/2 golden rows through the
+  cgv2 F3/F4 adapter path on the committed `examples/force-sets` fixtures
+  and bases across A=2..6 (A=2 1S0/3S1 channels, A=5/6 selected
+  components), checking E0/E1/E2 and matter radii.
+- F5 decision: keep cgv1 `gausscode_core` as numerical oracle/backend;
+  keep cgv2 as the canonical library-only Set 0/1/2 force-set front end
+  (no cgv2 CLI); do not retire cgv1 legacy modules. Adapter uses the same
+  cgv1 kernels/perturbation engine through the neutral materialization
+  seam; no separate cgv2 solver/memory model (18-row golden test ~8 s).
+- Updated `docs/cgv2.md` F5 status/decision and `cgv2/README.md` F1-F5
+  summary.
+- Gates: `TestCgv2GoldenRows` passed; final audit after F3-F5: native full
+  default CTest 58/58, heavy 4/4, legacy unittest 23/23,
+  `legacy/scripts/check_examples.py` OK (0 error), clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-22: R157 CG-v2 F4 quantum context and state export
 
 - Added O50 library features: required `clusterComponent` for A=5/6,

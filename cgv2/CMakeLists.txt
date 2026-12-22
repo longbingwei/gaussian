@@ -38,3 +38,12 @@ target_compile_definitions(TestCgv2StateExport PRIVATE
 add_test(NAME TestCgv2StateExport COMMAND TestCgv2StateExport)
 set_tests_properties(TestCgv2StateExport PROPERTIES
   LABELS "cgv2;fast;state")
+
+add_executable(TestCgv2GoldenRows tests/TestCgv2GoldenRows.cpp)
+target_link_libraries(TestCgv2GoldenRows PRIVATE cgv2_force_sets gausscode_core)
+target_compile_options(TestCgv2GoldenRows PRIVATE -Wall -Wextra)
+target_compile_definitions(TestCgv2GoldenRows PRIVATE
+  CGV2_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME TestCgv2GoldenRows COMMAND TestCgv2GoldenRows)
+set_tests_properties(TestCgv2GoldenRows PROPERTIES
+  LABELS "cgv2;golden")

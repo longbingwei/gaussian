@@ -7,7 +7,7 @@ Experimental CG-v2 tree implementing the compact tiered plan in
 has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
 Stage B, or W2 code.
 
-Current stages (F1-F4):
+Current stages (F1-F5):
 
 - `inc/cgv2/ForceSet.h`, `src/ForceSet.cpp` (F1)
   - canonical Set 0/1/2 data model (`PairStrength`, `ManyBodyTerm`,
@@ -41,6 +41,10 @@ Current stages (F1-F4):
   oracle parity.
 - `tests/TestCgv2StateExport.cpp` covers the O51 state export format and
   hash.
+- `tests/TestCgv2GoldenRows.cpp` freezes 18 Set 0/1/2 rows on the
+  committed `examples/force-sets` fixtures through the F3/F4 adapter path
+  (F5 promotion/oracle decision: cgv2 library front end canonical for
+  Set 0/1/2; cgv1 remains the numerical oracle/backend; no cgv2 CLI).
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
 parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2
@@ -68,6 +72,6 @@ column changes. Coordinate-space evaluation is deferred.
 
 ```bash
 cmake -S . -B build
-cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport
-ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport)' --output-on-failure
+cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport TestCgv2GoldenRows
+ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport|GoldenRows)' --output-on-failure
 ```
