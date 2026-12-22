@@ -4,6 +4,7 @@
 #include "cgv2/Capabilities.h"
 #include "cgv2/ForceSet.h"
 #include "cgv2/SectorAdapter.h"
+#include "cgv2/StateExport.h"
 
 #include <cmath>
 #include <cstdio>
@@ -256,9 +257,8 @@ int main(int argc, char **argv) {
     if (particles < 2 || particles > 6)
       throw std::runtime_error(
           "--particles A (A=2..6) or --basis FILE is required");
-    if (opt.statePath)
-      throw std::runtime_error(
-          "--state is not supported yet (state export is a follow-up)");
+    if (opt.statePath && opt.command != "run")
+      throw std::runtime_error("--state is only valid with run");
     std::optional<gs::Sector> sector;
     if (sectorText)
       sector = parseSector(*sectorText, particles, "--sector");
@@ -346,12 +346,16 @@ int main(int argc, char **argv) {
         label = opt.channel == "SD" ? "A=6 cluster SD" : "A=6 cluster L=0";
       cases = {{twoS, twoT, label}};
     }
+    if (opt.statePath && cases.size() != 1)
+      throw std::runtime_error(
+          "--state requires a single-channel run (A=3..6)");
     const double trap =
         opt.trap ? *opt.trap : (fx->traps.empty() ? 0.0 : fx->traps[0]);
     const double tol =
         opt.overlapTolerance ? *opt.overlapTolerance : fx->overlapTolerance;
     const OrderingSummary ord = orderingSummary(fs);
     std::vector<gs::PerturbativeRow> rows;
+    std::optional<StateExportFile> stateFile;
     for (const Case &cc : cases) {
       gs::PerturbativeSectorSpec base;
       base.particles = particles;
@@ -414,6 +418,59 @@ int main(int argc, char **argv) {
       row.consumedBlocks = "none";
       row.ignoredBlocks = "none";
       row.referenceBlocks = lv.referenceBlocks;
+      if (opt.statePath) {
+        // The reference map is tagged with its basis fingerprint (physical
+        // widths B/R^2 for the explicit sectors, the fixture basis for the
+        // cluster paths); select the matching basis for the export.
+        const std::uint64_t mapHash = system.referenceStates.map.basisHash;
+        gs::Basis exportBasis = fx->basis;
+        bool matched = gs::basisFingerprint(exportBasis) == mapHash;
+        if (!matched) {
+          const double r2 = fx->kernelForce.rangeFm * fx->kernelForce.rangeFm;
+          gs::Basis physical = fx->basis;
+          for (double &width : physical.widths)
+            width /= r2;
+          if (gs::basisFingerprint(physical) == mapHash) {
+            exportBasis = physical;
+            matched = true;
+          }
+        }
+        if (!matched)
+          throw std::runtime_error(
+              "state export: reference map basis hash does not match the "
+              "fixture basis");
+        StateExport ex = perturbativeReferenceExport(system, &lv, ctx.orbitalL);
+        ex.basis = exportBasis;
+        ex.context = ctx;
+        if (particles == 3 || particles == 4) {
+          ex.twoS = sector->twoS;
+          ex.twoT = sector->twoT;
+          ex.twoJ = sector->twoJ;
+          ex.parity = sector->parity;
+          ex.permutationConvention = "explicit-spin-isospin";
+          ex.spinIsospinConvention = "spin-local";
+        } else if (particles == 5) {
+          ex.twoS = 1;
+          ex.twoT = 1;
+          ex.twoJ = 1;
+          ex.parity = (ctx.orbitalL & 1) ? -1 : 1;
+          ex.permutationConvention = "cluster-internal";
+          ex.spinIsospinConvention = "cluster";
+          ex.clusterConvention = "Cluster.h";
+        } else {
+          const int component = ctx.clusterComponent.value_or(0);
+          ex.twoS = component < 3 ? 2 : 0;
+          ex.twoT = component < 3 ? 0 : 2;
+          ex.twoJ = component < 3 ? 2 : 0;
+          ex.parity = (ctx.orbitalL & 1) ? -1 : 1;
+          ex.permutationConvention = "cluster-internal";
+          ex.spinIsospinConvention = "cluster";
+          ex.clusterConvention = "Cluster.h";
+        }
+        ex.state.system = row.system;
+        ex.state.channel = row.channel;
+        stateFile = writeStateFile(*opt.statePath, ex);
+      }
       rows.push_back(std::move(row));
     }
     std::ofstream file;
@@ -442,7 +499,10 @@ int main(int argc, char **argv) {
              << " pair_h0=" << pairForceRecord(fs, Placement::H0)
              << " pair_w1=" << pairForceRecord(fs, Placement::W1)
              << " iteration=" << ord.iteration << " ordering=" << ord.str()
-             << " context=" << quantumContextRecord(ctx) << " status=ok\n";
+             << " context=" << quantumContextRecord(ctx);
+      if (stateFile)
+        record << " " << stateExportRecord(*stateFile);
+      record << " status=ok\n";
       record.flush();
       if (!record)
         throw std::runtime_error("write failed for " + *opt.recordPath);

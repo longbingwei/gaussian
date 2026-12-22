@@ -747,16 +747,21 @@ as the cgv1 force-set path (`--format table` prints the human table to
 stdout; `--csv PATH` always writes CSV) and an optional `--record PATH`
 line (`record: mode=cgv2 ... force_set=... h0_model=... parameter_set=...
 iterated=... w1=... w2=... three_nf=... four_nf=... pair_h0=...
-pair_w1=... iteration=... ordering=... context=... status=ok`). Options:
+pair_w1=... iteration=... ordering=... context=... [state_file=...
+state_sha256=...] status=ok`). `--state FILE` (R180; single-channel
+A=3..6 runs) writes a v3 state file containing the reference state and
+first-order `psi1` (`perturbativeReferenceExport` + `writeStateFile`)
+and adds the `state_file`/`state_sha256` fields to the record; A=2
+multi-channel runs reject it. Options:
 `--force-set 0|1|2` (expected set), `--no-w1-3nf`, `--no-w1-4nf`,
 `--nn-table-w1 PATH`, `--term b,kappa,g` / `--term-w1 b,kappa,g`
 (repeatable inventory overrides), `--particles A`, `--orbital-l L`,
 `--channel SD` (A=5/6), `--component N` (A=5/6), `--two-mt M` (A=3/4),
 `--sector L,twoS,twoJ,twoT,parity` (A=3/4 override), `--trap H0`,
-`--overlap-tolerance T`. A=2 runs yield `1S0` and `3S1` rows; A=3/4
-use the explicit L=0 sector; A=5/6 require `--component`. Errors exit 2
-with a `gausscode-cgv2:` message. The cgv1 `gausscode` CLI (including
-its `--force-set` path) is unchanged.
+`--overlap-tolerance T`, `--state FILE`. A=2 runs yield `1S0` and
+`3S1` rows; A=3/4 use the explicit L=0 sector; A=5/6 require
+`--component`. Errors exit 2 with a `gausscode-cgv2:` message. The cgv1
+`gausscode` CLI (including its `--force-set` path) is unchanged.
 
 ## Job files and constants
 

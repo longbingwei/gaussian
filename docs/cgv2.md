@@ -686,6 +686,12 @@ blocks and `psi1` are metadata on top of the single `MetricMap` (whose
 `basisHash` remains the primary-basis fingerprint); multi-block retained
 maps (for example Stage B `directSumRetained` blocks) and per-block
 `psi1` coefficients are not representable and remain follow-up work.
+R180 wires the thin CLI `gausscode-cgv2 run --state FILE` to
+`perturbativeReferenceExport`/`writeStateFile` (single-channel A=3..6
+reference/psi1, labels from the fixture sector or cluster component,
+record pointer/hash); the generic `supportsStateExport` capability
+remains conservative false because there is no generic per-path adapter
+retrieval entry point yet.
 
 - **Conservative capability:** `cgv1BackendCapabilities().supportsStateExport`
   is false; `checkStateExportCapability` is a query helper for future
@@ -905,6 +911,7 @@ multi-block map export, explicit permutation/spin-isospin ordering tokens
 and coordinate-space evaluation (the reader and A=3/4 explicit-sector
 retrieval landed in R174; state file v3 with combined basis blocks and
 single-block Stage A perturbative reference/`psi1` export landed in
-R175, with the Stage B/orbitalL audit fixes in R176). Set 3, A=7/8 and
+R175, with the Stage B/orbitalL audit fixes in R176; the thin CLI state
+export landed in R180). Set 3, A=7/8 and
 symmetry spikes are separate O46/O25 work, independent of the cgv2
 experiment.

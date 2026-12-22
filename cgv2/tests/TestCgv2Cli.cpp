@@ -10,7 +10,12 @@
 
 #include <unistd.h>
 
+#include "cgv2/StateExport.h"
+#include "gausscode/Hash.h"
+
 namespace fs = std::filesystem;
+using namespace cgv2;
+namespace gs = gausscode;
 
 namespace {
 
@@ -233,7 +238,56 @@ int main() {
     CHECK(record.find(";clusterComponent=1 ") != std::string::npos);
   }
 
-  // 5. Error exits: schema/capability/CLI errors name the problem.
+  // 5. run --state FILE: reference/psi1 export, labels and record pointer.
+  {
+    const fs::path state = dir / "state.txt";
+    const fs::path stateRec = dir / "state.rec";
+    const Golden g3 = {"set0", 3, 0};
+    CHECK(runCapture(runArgs(root, g3, csv, stateRec,
+                             "--two-mt 1 --state \"" + state.string() + "\""),
+                     out, err) == 0);
+    const std::string text = readAll(state);
+    CHECK(text.rfind("gausscode-cgv2-state v3\n", 0) == 0);
+    CHECK(text.find("twoMT 1\n") != std::string::npos);
+    CHECK(text.find("clusterConvention -\n") != std::string::npos);
+    const StateExport parsed = parseStateExportText(text);
+    CHECK(stateExportText(parsed) == text);
+    CHECK(parsed.psi1Dimension > 0);
+    CHECK(parsed.context.particles == 3 && parsed.context.twoMT.has_value() &&
+          *parsed.context.twoMT == 1);
+    const auto rows = readCsv(csv);
+    CHECK(rows.size() == 2 && rows[1].size() == 47);
+    if (rows.size() == 2 && rows[1].size() == 47)
+      CHECK(parsed.state.channel == rows[1][1]);
+    const std::string record = readAll(stateRec);
+    CHECK(record.find(" state_file=" + state.string() +
+                      " state_sha256=" + gs::sha256Hex(text) +
+                      " status=ok\n") != std::string::npos);
+    // Cluster A=5 state carries cluster metadata.
+    const fs::path naState = dir / "na_state.txt";
+    const Golden g5 = {"set1", 5, 1};
+    CHECK(runCapture(runArgs(root, g5, csv, rec,
+                             "--state \"" + naState.string() + "\""),
+                     out, err) == 0);
+    const std::string naText = readAll(naState);
+    CHECK(naText.rfind("gausscode-cgv2-state v3\n", 0) == 0);
+    CHECK(naText.find("clusterComponent 1\n") != std::string::npos);
+    CHECK(naText.find("clusterConvention Cluster.h\n") != std::string::npos);
+    const StateExport naParsed = parseStateExportText(naText);
+    CHECK(stateExportText(naParsed) == naText);
+    CHECK(naParsed.context.particles == 5 &&
+          naParsed.context.clusterComponent.has_value() &&
+          *naParsed.context.clusterComponent == 1);
+    // Multi-channel A=2 runs reject --state.
+    const Golden g2 = {"set0", 2, 0};
+    CHECK(runCapture(
+              runArgs(root, g2, csv, rec,
+                      "--state \"" + (dir / "bad_state.txt").string() + "\""),
+              out, err) != 0);
+    CHECK(readAll(err).find("single-channel") != std::string::npos);
+  }
+
+  // 6. Error exits: schema/capability/CLI errors name the problem.
   {
     CHECK(runCapture(
               "run --inventory \"" + (base / "set0" / "set0.inv").string() +

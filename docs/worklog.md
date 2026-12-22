@@ -1,3 +1,29 @@
+# 2026-12-22: R180 cgv2 CLI state export (O54)
+
+- `gausscode-cgv2 run --state FILE`: for single-channel A=3..6 runs,
+  builds a v3 `StateExport` via `perturbativeReferenceExport(system, &lv,
+  orbitalL)` with the basis matching `referenceStates.map.basisHash`
+  (physical B/R^2 explicit basis or fixture cluster basis), context
+  labels from the fixture sector or cluster component, sector/cgv2
+  conventions, and reference/psi1 fields; writes the file with
+  `writeStateFile` and appends `state_file=... state_sha256=...` to the
+  record. A=2 multi-channel and non-`run` commands reject `--state`;
+  mismatched basis hashes throw.
+- `TestCgv2Cli` covers A=3 twoMT state round-trip (v3 header, twoMT 1,
+  psi1 dimension, channel match, record pointer/hash), A=5 cluster state
+  metadata (`clusterComponent 1`, `Cluster.h`), and A=2 rejection.
+- Docs: `manual.md` cgv2 section (`--state`, record fields),
+  `docs/cgv2.md` O51/R180 note (generic `supportsStateExport` remains
+  conservative false; multi-block/Stage B export remains follow-up),
+  `cgv2/README.md`, `docs/forces.md`, `docs/open-items.md` (O54 done,
+  O51 detail), `docs/testing.md` (TestCgv2Cli state coverage and
+  check-fast count/timing).
+- Gates: full build OK; cgv2 suite 7/7 in `19.46 s`; `check-all
+  --parallel 12` passed end to end in `298.72 s` (~4m 59s): default
+  87/87 `116.12 s`, heavy 4/4 `112.95 s`, legacy 23/23 `22.074 s`,
+  reference data OK `43.7 s`. clang-format dry-run and `git diff --check`
+  clean; no cgv1 numerical changes in R180.
+
 # 2026-12-22: R179 Thin gausscode-cgv2 CLI core (O54)
 
 - Added `cgv2/app/GausscodeCgv2.cpp` and target `gausscode-cgv2`

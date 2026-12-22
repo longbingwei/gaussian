@@ -74,10 +74,13 @@ Current stages (F1-F5, plus R179 thin CLI):
   CLI: `capabilities --inventory FILE [options]` (ordering, pair
   records, operator character, context, capability result) and
   `run --inventory FILE --basis FILE [options]` (Stage A Set 0/1/2
-  rows as 47-column CSV/table, optional record). The cgv1 `gausscode`
-  CLI and its force-set path are unchanged.
+  rows as 47-column CSV/table, optional record and `--state FILE`
+  reference/psi1 export with record pointer/hash, R180). The cgv1
+  `gausscode` CLI and its force-set path are unchanged.
 - `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run paths, golden
-  rows, record/table output, `--two-mt` and error exits.
+  rows, record/table output, `--two-mt`, `--state` export (A=3 twoMT and
+  A=5 cluster round-trips, record pointer/hash, A=2 rejection) and error
+  exits.
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,
