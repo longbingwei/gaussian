@@ -1,3 +1,17 @@
+# 2026-12-22: R157 CG-v2 F4 quantum context and state export
+
+- Added O50 library features: required `clusterComponent` for A=5/6,
+  optional `twoMT` context/admissibility validation, `quantumContextRecord`
+  and conservative capability rejection of A=3/4 explicit `twoMT` pending
+  a backend amendment; exposed proton/neutron observable character.
+- Added O51 coefficient-level state export (`StateExport`, deterministic
+  text state file with basis/context/sector metadata and SHA-256 record
+  pointer) and set `BackendCapabilities::supportsStateExport`.
+- Added `TestCgv2StateExport` and extended `TestCgv2Adapter` capability
+  tests; updated `docs/cgv2.md`, `cgv2/README.md`, `docs/open-items.md`.
+- Gates: all four `TestCgv2*` targets passed; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-22: R156 CG-v2 F3 adapter parity and capability contract
 
 - Added the neutral cgv1 materialization seam

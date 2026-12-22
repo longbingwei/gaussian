@@ -79,6 +79,7 @@ OperatorCharacter operatorCharacter(const ContactTerm &contact);
 OperatorCharacter operatorCharacter(const TableTerm &table);
 OperatorCharacter forceSetCharacter(const ResolvedForceSet &spec);
 ObservableCharacter observableCharacter(ObservableKind kind);
+std::string quantumContextRecord(const QuantumContext &context);
 
 BackendCapabilities cgv1BackendCapabilities();
 SystemContext systemContext(const QuantumContext &context);

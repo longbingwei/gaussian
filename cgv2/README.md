@@ -7,7 +7,7 @@ Experimental CG-v2 tree implementing the compact tiered plan in
 has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
 Stage B, or W2 code.
 
-Current stages (F1-F3):
+Current stages (F1-F4):
 
 - `inc/cgv2/ForceSet.h`, `src/ForceSet.cpp` (F1)
   - canonical Set 0/1/2 data model (`PairStrength`, `ManyBodyTerm`,
@@ -30,12 +30,17 @@ Current stages (F1-F3):
     `CapabilityResult`, conservative `BackendCapabilities` rejection
   - oracle parity against the cgv1 force-set path (A=2, A=3, A=5/6
     selected-component and SD smoke)
+- `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)
+  - coefficient-level retained-state export with basis/context metadata
+    and deterministic SHA-256 pointer for records
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
 - `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
   rejections and Set-1 W1 table block rules.
 - `tests/TestCgv2Adapter.cpp` covers the inquiry contract and adapter
   oracle parity.
+- `tests/TestCgv2StateExport.cpp` covers the O51 state export format and
+  hash.
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
 parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2
@@ -63,6 +68,6 @@ column changes. Coordinate-space evaluation is deferred.
 
 ```bash
 cmake -S . -B build
-cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
-ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter)' --output-on-failure
+cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport
+ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport)' --output-on-failure
 ```

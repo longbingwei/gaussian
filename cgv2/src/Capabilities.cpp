@@ -4,6 +4,7 @@
 #include "cgv2/Capabilities.h"
 
 #include <cstdlib>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -215,8 +216,21 @@ ObservableCharacter observableCharacter(ObservableKind kind) {
   return ObservableCharacter{kind, IsospinCharacter::TzConserving, true};
 }
 
+std::string quantumContextRecord(const QuantumContext &context) {
+  std::ostringstream os;
+  os << "particles=" << context.particles << ";orbitalL=" << context.orbitalL
+     << ";clusterChannel="
+     << (context.clusterChannel.empty() ? "none" : context.clusterChannel)
+     << ";twoMT="
+     << (context.twoMT ? std::to_string(*context.twoMT) : std::string("none"))
+     << ";clusterComponent="
+     << (context.clusterComponent ? std::to_string(*context.clusterComponent)
+                                  : std::string("none"));
+  return os.str();
+}
+
 BackendCapabilities cgv1BackendCapabilities() {
-  return BackendCapabilities{false, true, false};
+  return BackendCapabilities{false, true, true};
 }
 
 SystemContext systemContext(const QuantumContext &context) {
@@ -247,10 +261,11 @@ CapabilityResult checkForceSetContext(const ResolvedForceSet &spec,
           false, "cgv2 capability: cgv1 backend does not support explicit "
                  "twoMT"};
   }
-  if (context.clusterComponent) {
-    if (context.particles != 5 && context.particles != 6)
-      return CapabilityResult{
-          false, "cgv2 capability: clusterComponent is only valid for A=5,6"};
+  if (context.particles == 5 || context.particles == 6) {
+    if (!context.clusterComponent)
+      return CapabilityResult{false,
+                              "cgv2 capability: A=5,6 requires an explicit "
+                              "clusterComponent"};
     const int nint = context.particles == 5 ? 4 : 6;
     if (*context.clusterComponent < 0 || *context.clusterComponent >= nint)
       return CapabilityResult{
@@ -260,6 +275,9 @@ CapabilityResult checkForceSetContext(const ResolvedForceSet &spec,
       return CapabilityResult{
           false, "cgv2 capability: backend does not support explicit cluster "
                  "component"};
+  } else if (context.clusterComponent) {
+    return CapabilityResult{
+        false, "cgv2 capability: clusterComponent is only valid for A=5,6"};
   }
   return CapabilityResult{true, ""};
 }

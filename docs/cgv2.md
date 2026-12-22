@@ -4,14 +4,15 @@ Status: compact tiered design plan. The Set 0/1/2 physics contract,
 schema/provenance rules and binding invariants are binding; candidate
 architecture interfaces and future goals are hypotheses until tested by a
 second implementation or a spike charter. The F1 `cgv2/` force-set core,
-F2 capability validation and F3 adapter/capability parity are committed;
-F4 is next. The symmetry/conservation capability inquiry contract is
-folded into O48/O50 (see "Symmetry and conservation inquiry"). The
-directory and C++ namespace for the trial implementation are `cgv2`.
-This plan distills the declarative Set 0/1/2 force-set model from the
-cgv1 implementation and makes the physics explicit before implementation
-details are fixed. Open items and their status are tracked in
-[`open-items.md`](open-items.md) (cgv2 items carry the `cgv2` prefix).
+F2 capability validation, F3 adapter/capability parity and F4 library
+quantum/state features are committed; F5 is next. The
+symmetry/conservation capability inquiry contract is folded into
+O48/O50 (see "Symmetry and conservation inquiry"). The directory and C++
+namespace for the trial implementation are `cgv2`. This plan distills the
+declarative Set 0/1/2 force-set model from the cgv1 implementation and
+makes the physics explicit before implementation details are fixed. Open
+items and their status are tracked in [`open-items.md`](open-items.md)
+(cgv2 items carry the `cgv2` prefix).
 
 Terminology: **cgv1** is the current native C++ implementation in
 `cpp/` and the `gausscode` CLI; **cgv2** is this experimental force-set
@@ -733,28 +734,26 @@ Committed in R156:
 4. Existing Set 0/1/2 rows remain unchanged, CSV columns are unchanged,
    provenance is record-only.
 
-### F4 - library-only interface, quantum context and state output
+### F4 - library-only interface, quantum context and state output (committed R157)
 
-After F3 parity, with no cgv2 CLI before the F5 decision (next):
-
-1. Expose only the library/adapter API needed by tests and the F5
-   evaluation.
-2. O50 quantum numbers and observables: required `clusterComponent` for
-   A=5/6, optional `twoMT` for A=3/4 in the context model, minimal
-   proton/neutron observable character, admissibility validation,
-   record-only context summary. A=3/4 `twoMT` and \(M_T\)-dependent
-   observables remain capability-rejected until a separate cgv1 backend
-   amendment is approved.
-3. O51 wavefunction output: coefficient-level state export
-   (`RetainedState` `z`/`c`, map/basis hash, energy/residuals, complete
-   basis/permutation/spin-isospin/sector/component/`M_T` metadata) in a
-   separate state file plus record pointer/hash;
+Committed in R157:
+1. Library/adapter API only; no cgv2 CLI before the F5 decision.
+2. O50 quantum numbers/observables: required `clusterComponent` for
+   A=5/6; optional `twoMT` for A=3/4 in `QuantumContext`; minimal
+   proton/neutron `ObservableCharacter`; admissibility validation;
+   record-only `quantumContextRecord`. A=3/4 `twoMT` and
+   \(M_T\)-dependent observables remain capability-rejected until a
+   separate cgv1 backend amendment is approved.
+3. O51 coefficient-level state export: `StateExport`/`writeStateFile`
+   writes a separate deterministic state file with `RetainedState`
+   `z`/`c`, map/basis hash, energy/residuals, basis and
+   sector/component/`M_T` metadata, plus a record pointer/hash;
    `BackendCapabilities::supportsStateExport`; coordinate-space
    evaluation deferred.
-4. No duplicate physics defaults or solver logic in cgv2; no gated
-   generic `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
+4. No duplicate physics defaults or solver logic in cgv2; no generic
+   `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
 
-### F5 - freeze and promotion decision
+### F5 - freeze and promotion decision (next)
 
 Freeze golden rows/examples through the cgv2 path, compare
 performance/memory with cgv1, and decide whether to promote cgv2, keep

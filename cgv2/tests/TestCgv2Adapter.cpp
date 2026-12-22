@@ -220,11 +220,23 @@ int main() {
     badCtx.twoMT = 1;
     CHECK(!checkForceSetContext(set0, badCtx, 1, withMt).ok);
 
+    // A=3/4 twoMT remains capability-rejected by the cgv1 backend.
+    QuantumContext validMt;
+    validMt.particles = 3;
+    validMt.twoMT = 1;
+    CHECK(checkForceSetContext(set0, validMt, 1, withMt).ok);
+    validMt.twoMT = 3;
+    CHECK(!checkForceSetContext(set0, validMt, 1, withMt).ok);
+    CHECK(
+        !checkForceSetContext(set0, validMt, 1, cgv1BackendCapabilities()).ok);
+
     QuantumContext clusterCtx;
     clusterCtx.particles = 5;
     clusterCtx.clusterComponent = 3;
     CHECK(checkForceSetContext(set0, clusterCtx, 0).ok);
     clusterCtx.clusterComponent = 4;
+    CHECK(!checkForceSetContext(set0, clusterCtx, 0).ok);
+    clusterCtx.clusterComponent.reset();
     CHECK(!checkForceSetContext(set0, clusterCtx, 0).ok);
     clusterCtx.particles = 6;
     clusterCtx.clusterComponent = 5;
@@ -234,6 +246,13 @@ int main() {
     clusterCtx.clusterComponent = 0;
     clusterCtx.particles = 3;
     CHECK(!checkForceSetContext(set0, clusterCtx, 1).ok);
+
+    const std::string record =
+        quantumContextRecord(QuantumContext{5, 0, "SD", std::nullopt, 2});
+    CHECK(record.find("particles=5") != std::string::npos);
+    CHECK(record.find("clusterChannel=SD") != std::string::npos);
+    CHECK(record.find("twoMT=none") != std::string::npos);
+    CHECK(record.find("clusterComponent=2") != std::string::npos);
   }
 
   // 2. Oracle parity: A=2 Set 0/1/2 with tiny radial basis.
