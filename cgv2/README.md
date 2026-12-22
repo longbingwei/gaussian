@@ -40,8 +40,12 @@ Current stages (F1-F5):
     `MetricMap` fields, basis fingerprint, basis/context metadata,
     convention tokens, normalized-`z`/`c = C z`, map spectrum/scale,
     system/channel, index/residual, S-L/parity and basis-hash validation,
-    and deterministic SHA-256 pointer for records (O51 remains open for
-    retrieval/evaluator and explicit weight/ordering metadata work)
+    deterministic SHA-256 pointer for records, and a strict v2 reader
+    (`parseStateExportText`/`readStateFile`, round-trip; R174); A=3/4
+    explicit-sector states can be retrieved via the optional
+    `solveExplicitSector` retained-state pointer (O51 remains open for
+    perturbative reference/`psi1` export, combined cluster/alpha-core
+    basis metadata, explicit weight/ordering metadata and the evaluator)
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
 - `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
@@ -83,9 +87,11 @@ the basis hash; the convention tokens name the conventions rather than
 encoding permutation weights or spin-isospin component ordering.
 `BackendCapabilities::supportsStateExport` is conservative false and
 `checkStateExportCapability` is query-only because the adapter/backend
-retrieval path is not wired; explicit/perturbative retrieval, combined
-cluster/alpha-core basis metadata, a reader round-trip and
-coordinate-space evaluation remain open follow-ups.
+retrieval path is not wired; R174 adds the v2 reader round-trip and
+A=3/4 explicit-sector state retrieval (cgv1 pointer), while perturbative
+reference/`psi1` export, combined cluster/alpha-core basis metadata,
+explicit ordering metadata and coordinate-space evaluation remain open
+follow-ups.
 
 ## Build and run
 

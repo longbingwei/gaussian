@@ -3,10 +3,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -299,6 +302,290 @@ std::string stateExportText(const StateExport &exported) {
   appendVector(os, "state_z", state.z);
   appendVector(os, "state_c", state.c);
   return os.str();
+}
+
+namespace {
+
+[[noreturn]] void fail(const std::string &message) {
+  throw std::invalid_argument("cgv2 state export: " + message);
+}
+
+int parseIntField(const std::string &token, const std::string &key) {
+  if (token.empty())
+    fail("missing integer for field '" + key + "'");
+  char *end = nullptr;
+  errno = 0;
+  const long value = std::strtol(token.c_str(), &end, 10);
+  if (errno != 0 || end != token.c_str() + token.size() || value < INT_MIN ||
+      value > INT_MAX)
+    fail("invalid integer in field '" + key + "': '" + token + "'");
+  return (int)value;
+}
+
+double parseDoubleField(const std::string &token, const std::string &key) {
+  if (token.empty())
+    fail("missing number for field '" + key + "'");
+  char *end = nullptr;
+  errno = 0;
+  const double value = std::strtod(token.c_str(), &end);
+  if (end != token.c_str() + token.size() || end == token.c_str())
+    fail("invalid number in field '" + key + "': '" + token + "'");
+  return value;
+}
+
+std::uint64_t parseHashField(const std::string &token, const std::string &key) {
+  if (token.empty() || token[0] == '-' || token[0] == '+')
+    fail("invalid hash in field '" + key + "': '" + token + "'");
+  char *end = nullptr;
+  errno = 0;
+  const unsigned long long value = std::strtoull(token.c_str(), &end, 10);
+  if (errno != 0 || end != token.c_str() + token.size() || end == token.c_str())
+    fail("invalid hash in field '" + key + "': '" + token + "'");
+  return (std::uint64_t)value;
+}
+
+std::vector<std::string> splitTokens(const std::string &rest) {
+  std::istringstream in(rest);
+  std::vector<std::string> out;
+  std::string token;
+  while (in >> token)
+    out.push_back(token);
+  return out;
+}
+
+} // namespace
+
+StateExport parseStateExportText(const std::string &text) {
+  std::istringstream stream(text);
+  std::string line;
+  if (!std::getline(stream, line))
+    fail("empty state file");
+  if (!line.empty() && line.back() == '\r')
+    line.pop_back();
+  if (line != "gausscode-cgv2-state v2")
+    fail("unsupported state file header: '" + line + "'");
+  StateExport out;
+  std::set<std::string> seen;
+  int mapRows = -1;
+  int mapCols = -1;
+  std::uint64_t fileFingerprint = 0;
+  auto scalar = [&](const std::string &key, const std::string &rest) {
+    const auto tokens = splitTokens(rest);
+    if (tokens.size() != 1)
+      fail("field '" + key + "' expects one value");
+    return tokens[0];
+  };
+  auto parseDoubles = [&](const std::string &key, const std::string &rest) {
+    const auto tokens = splitTokens(rest);
+    if (tokens.empty())
+      fail("field '" + key + "' is empty");
+    const int n = parseIntField(tokens[0], key);
+    if (n < 0 || (int)tokens.size() != n + 1)
+      fail("field '" + key + "' expects " + std::to_string(n) + " values");
+    std::vector<double> values;
+    values.reserve((size_t)n);
+    for (int i = 0; i < n; ++i)
+      values.push_back(parseDoubleField(tokens[(size_t)i + 1], key));
+    return values;
+  };
+  auto parseInts = [&](const std::string &key, const std::string &rest) {
+    const auto tokens = splitTokens(rest);
+    if (tokens.empty())
+      fail("field '" + key + "' is empty");
+    const int n = parseIntField(tokens[0], key);
+    if (n < 0 || (int)tokens.size() != n + 1)
+      fail("field '" + key + "' expects " + std::to_string(n) + " values");
+    std::vector<int> values;
+    values.reserve((size_t)n);
+    for (int i = 0; i < n; ++i)
+      values.push_back(parseIntField(tokens[(size_t)i + 1], key));
+    return values;
+  };
+  auto parseMatrix = [&](const std::string &key, const std::string &rest) {
+    const auto tokens = splitTokens(rest);
+    if (tokens.size() < 2)
+      fail("field '" + key + "' expects rows cols and values");
+    const int rows = parseIntField(tokens[0], key);
+    const int cols = parseIntField(tokens[1], key);
+    if (rows < 0 || cols < 0 ||
+        (long long)rows * cols != (long long)tokens.size() - 2)
+      fail("field '" + key + "' value count does not match its dimensions");
+    std::vector<double> values;
+    values.reserve((size_t)rows * (size_t)cols);
+    for (size_t i = 2; i < tokens.size(); ++i)
+      values.push_back(parseDoubleField(tokens[i], key));
+    mapRows = rows;
+    mapCols = cols;
+    return values;
+  };
+
+  while (std::getline(stream, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    if (line.empty())
+      fail("empty line in state file");
+    const size_t space = line.find(' ');
+    const std::string key = line.substr(0, space);
+    const std::string rest =
+        space == std::string::npos ? std::string() : line.substr(space + 1);
+    if (!seen.insert(key).second)
+      fail("duplicate field '" + key + "'");
+    auto single = [&]() { return scalar(key, rest); };
+    if (key == "particles")
+      out.context.particles = parseIntField(single(), key);
+    else if (key == "orbitalL")
+      out.context.orbitalL = parseIntField(single(), key);
+    else if (key == "clusterChannel") {
+      const std::string value = single();
+      if (value == "-")
+        out.context.clusterChannel.clear();
+      else
+        out.context.clusterChannel = value;
+    } else if (key == "twoMT") {
+      const std::string value = single();
+      if (value == "-")
+        out.context.twoMT.reset();
+      else
+        out.context.twoMT = parseIntField(value, key);
+    } else if (key == "clusterComponent") {
+      const std::string value = single();
+      if (value == "-")
+        out.context.clusterComponent.reset();
+      else
+        out.context.clusterComponent = parseIntField(value, key);
+    } else if (key == "permutationConvention")
+      out.permutationConvention = single();
+    else if (key == "spinIsospinConvention")
+      out.spinIsospinConvention = single();
+    else if (key == "clusterConvention") {
+      const std::string value = single();
+      out.clusterConvention = value == "-" ? std::string() : value;
+    } else if (key == "twoS")
+      out.twoS = parseIntField(single(), key);
+    else if (key == "twoT")
+      out.twoT = parseIntField(single(), key);
+    else if (key == "twoJ")
+      out.twoJ = parseIntField(single(), key);
+    else if (key == "parity")
+      out.parity = parseIntField(single(), key);
+    else if (key == "system") {
+      if (rest.empty())
+        fail("field 'system' must not be empty");
+      out.state.system = rest;
+    } else if (key == "channel") {
+      if (rest.empty())
+        fail("field 'channel' must not be empty");
+      out.state.channel = rest;
+    } else if (key == "h0_mev")
+      out.state.h0Mev = parseDoubleField(single(), key);
+    else if (key == "index")
+      out.state.index = parseIntField(single(), key);
+    else if (key == "energy_mev")
+      out.state.energyMev = parseDoubleField(single(), key);
+    else if (key == "residual")
+      out.state.residual = parseDoubleField(single(), key);
+    else if (key == "retained_residual")
+      out.state.retainedResidual = parseDoubleField(single(), key);
+    else if (key == "discarded_residual")
+      out.state.discardedResidual = parseDoubleField(single(), key);
+    else if (key == "map_input_shapes")
+      out.state.map.inputShapes = parseIntField(single(), key);
+    else if (key == "map_selected")
+      out.state.map.selected = parseIntField(single(), key);
+    else if (key == "map_rank")
+      out.state.map.rank = parseIntField(single(), key);
+    else if (key == "map_overlap_tolerance")
+      out.state.map.overlapTolerance = parseDoubleField(single(), key);
+    else if (key == "map_diagonal_floor")
+      out.state.map.diagonalFloor = parseDoubleField(single(), key);
+    else if (key == "map_basis_hash")
+      out.state.map.basisHash = parseHashField(single(), key);
+    else if (key == "basis_fingerprint")
+      fileFingerprint = parseHashField(single(), key);
+    else if (key == "map_ids")
+      out.state.map.ids = parseInts(key, rest);
+    else if (key == "map_scale")
+      out.state.map.scale = parseDoubles(key, rest);
+    else if (key == "map_spectrum")
+      out.state.map.spectrum = parseDoubles(key, rest);
+    else if (key == "map_C")
+      out.state.map.C = parseMatrix(key, rest);
+    else if (key == "basis_particles")
+      out.basis.particles = parseIntField(single(), key);
+    else if (key == "basis_dim")
+      out.basis.dim = parseIntField(single(), key);
+    else if (key == "basis_shapes")
+      out.basis.shapes = parseIntField(single(), key);
+    else if (key == "basis_widths")
+      out.basis.widths = parseDoubles(key, rest);
+    else if (key == "basis_directions")
+      out.basis.directions = parseDoubles(key, rest);
+    else if (key == "state_z")
+      out.state.z = parseDoubles(key, rest);
+    else if (key == "state_c")
+      out.state.c = parseDoubles(key, rest);
+    else
+      fail("unknown field '" + key + "'");
+  }
+  static const char *required[] = {"particles",
+                                   "orbitalL",
+                                   "clusterChannel",
+                                   "twoMT",
+                                   "clusterComponent",
+                                   "permutationConvention",
+                                   "spinIsospinConvention",
+                                   "clusterConvention",
+                                   "twoS",
+                                   "twoT",
+                                   "twoJ",
+                                   "parity",
+                                   "system",
+                                   "channel",
+                                   "h0_mev",
+                                   "index",
+                                   "energy_mev",
+                                   "residual",
+                                   "retained_residual",
+                                   "discarded_residual",
+                                   "map_input_shapes",
+                                   "map_selected",
+                                   "map_rank",
+                                   "map_overlap_tolerance",
+                                   "map_diagonal_floor",
+                                   "map_basis_hash",
+                                   "basis_fingerprint",
+                                   "map_ids",
+                                   "map_scale",
+                                   "map_spectrum",
+                                   "map_C",
+                                   "basis_particles",
+                                   "basis_dim",
+                                   "basis_shapes",
+                                   "basis_widths",
+                                   "basis_directions",
+                                   "state_z",
+                                   "state_c"};
+  for (const char *name : required)
+    if (!seen.count(name))
+      fail(std::string("missing field '") + name + "'");
+  validateStateExport(out);
+  if (mapRows != out.state.map.inputShapes || mapCols != out.state.map.rank)
+    fail("map_C dimensions do not match map_input_shapes/map_rank");
+  if (fileFingerprint != gausscode::basisFingerprint(out.basis))
+    fail("basis_fingerprint does not match the basis");
+  return out;
+}
+
+StateExport readStateFile(const std::string &path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in)
+    throw std::runtime_error("cgv2 readStateFile: cannot read '" + path + "'");
+  std::ostringstream buffer;
+  buffer << in.rdbuf();
+  if (in.bad())
+    throw std::runtime_error("cgv2 readStateFile: read failed for '" + path +
+                             "'");
+  return parseStateExportText(buffer.str());
 }
 
 StateExportFile writeStateFile(const std::string &path,

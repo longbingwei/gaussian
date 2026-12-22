@@ -1,3 +1,25 @@
+# 2026-12-22: R174 cgv2 O51 state reader and explicit-sector retrieval
+
+- Added `parseStateExportText`/`readStateFile` to `cgv2/StateExport`
+  (strict v2 reader: header/duplicate/missing/unknown/invalid-number
+  checks, map dimensions and basis-fingerprint checks, then
+  `validateStateExport`; `stateExportText(parseStateExportText(text))`
+  reproduces the canonical text).
+- cgv1 backend amendment: `solveExplicitSpinSector` and
+  `solveExplicitSector` accept an optional trailing
+  `std::vector<RetainedState> *states`; A=3/4 explicit solves append
+  retained states (map + basisHash, z, c = C z, energy, retained
+  eigenproblem residual, system/channel/index/h0) for state export.
+- Tests in `TestCgv2StateExport`: reader round-trip from text and file,
+  malformed/missing/duplicate/unknown/invalid-field rejections, A=3
+  explicit-sector retrieval checks (normalized z, c = C z, residual,
+  energy, map basisHash) plus export/parse round-trip. Docs updated
+  (`docs/cgv2.md`, `cgv2/README.md`, O51; supportsStateExport remains
+  conservative false).
+- Gates: full build OK; `TestCgv2StateExport`, `TestCgv2GoldenRows`,
+  `TestExplicitSector` pass; `check-fast --parallel 12` 46/46 in
+  `49.70 s` ctest; clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-22: R173 O47 Python job runner
 
 - Added `scripts/gausscode_run.py`: presets a2/deuteron, a3/triton,

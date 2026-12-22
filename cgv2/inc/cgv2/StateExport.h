@@ -60,6 +60,14 @@ std::string stateExportText(const StateExport &state);
 StateExportFile writeStateFile(const std::string &path,
                                const StateExport &state);
 
+// Parse a state file text (v2 for now) into a validated StateExport; the
+// round-trip stateExportText(parseStateExportText(text)) reproduces the
+// canonical text. Throws std::invalid_argument naming malformed, unknown,
+// duplicate or missing fields and validation failures. readStateFile reads
+// the file and throws std::runtime_error on I/O failure.
+StateExport parseStateExportText(const std::string &text);
+StateExport readStateFile(const std::string &path);
+
 // Record-only pointer/hash line for the exported state; paths containing
 // whitespace/quote/backslash characters are quoted and escaped.
 std::string stateExportRecord(const StateExportFile &file);

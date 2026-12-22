@@ -1272,13 +1272,14 @@ std::vector<double> explicitSectorManyBodyOperator(
                                       twoS, twoT, orbitalL);
 }
 
-std::vector<ExplicitLevel>
-solveExplicitSpinSector(int particles, const Basis &basis,
-                        const Interaction &force, int twoS, int twoT,
-                        double h0Mev, int levels, double overlapTolerance,
-                        const PhysConst &pc, int orbitalL) {
+std::vector<ExplicitLevel> solveExplicitSpinSector(
+    int particles, const Basis &basis, const Interaction &force, int twoS,
+    int twoT, double h0Mev, int levels, double overlapTolerance,
+    const PhysConst &pc, int orbitalL, std::vector<RetainedState> *states) {
   if (levels < 1 || !(overlapTolerance > 0.0 && overlapTolerance < 1.0))
     throw std::invalid_argument("solveExplicitSpinSector: invalid options");
+  if (states)
+    states->clear();
   const ExplicitSpinPrimitive prim = buildExplicitSpinPrimitive(
       particles, basis, force, nullptr, twoS, twoT, h0Mev, pc, orbitalL);
   const ExplicitSectorMatrices &m = prim.m;
@@ -1330,6 +1331,35 @@ solveExplicitSpinSector(int particles, const Basis &basis,
       pp = rM;
     }
     out.push_back({values[k], rM, pp, rank});
+    if (states) {
+      RetainedState st;
+      st.energyMev = values[k];
+      st.h0Mev = h0Mev;
+      st.index = k;
+      st.map = can.map;
+      st.map.basisHash = basisFingerprint(basis);
+      st.z.assign(z, z + rank);
+      st.c.assign((size_t)can.map.inputShapes, 0.0);
+      for (int a = 0; a < can.map.inputShapes; ++a) {
+        double sum = 0.0;
+        for (int r = 0; r < rank; ++r)
+          sum += can.map.C[(size_t)a * rank + r] * z[r];
+        st.c[(size_t)a] = sum;
+      }
+      const std::vector<double> &h = can.operators[0];
+      double res2 = 0.0;
+      for (int i = 0; i < rank; ++i) {
+        double sum = 0.0;
+        for (int j = 0; j < rank; ++j)
+          sum += h[(size_t)i * rank + j] * z[j];
+        sum -= values[k] * z[i];
+        res2 += sum * sum;
+      }
+      st.residual = std::sqrt(res2);
+      st.retainedResidual = st.residual;
+      st.discardedResidual = 0.0;
+      states->push_back(std::move(st));
+    }
   }
   return out;
 }
@@ -1339,7 +1369,8 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
                                 const std::vector<double> &traps, int levels,
                                 double overlapTolerance, const Sector &sector,
                                 SolveTimings *timings,
-                                const PhysConst &physConst) {
+                                const PhysConst &physConst,
+                                std::vector<RetainedState> *states) {
   validateSector(sector);
   if (sector.particles != particles)
     throw std::invalid_argument(
@@ -1360,10 +1391,13 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
   SolveTimings &tm = timings ? *timings : local;
   const auto t0 = std::chrono::steady_clock::now();
   SolveResult result;
+  if (states)
+    states->clear();
   for (size_t t = 0; t < traps.size(); ++t) {
+    std::vector<RetainedState> trapStates;
     const auto levelsOut = solveExplicitSpinSector(
         particles, basis, force, sector.twoS, sector.twoT, traps[t], levels,
-        overlapTolerance, physConst, sector.L);
+        overlapTolerance, physConst, sector.L, states ? &trapStates : nullptr);
     for (int i = 0; i < (int)levelsOut.size(); ++i) {
       const ExplicitLevel &lv = levelsOut[i];
       LevelRow row;
@@ -1383,6 +1417,14 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
       }
       result.levels.push_back(row);
       result.rank = lv.rank;
+    }
+    if (states) {
+      for (RetainedState &st : trapStates) {
+        st.system = particles == 3 ? "triton" : "alpha";
+        st.channel = sectorLabel(sector);
+        st.h0Mev = traps[t];
+        states->push_back(std::move(st));
+      }
     }
   }
   tm.solveMs += std::chrono::duration<double, std::milli>(

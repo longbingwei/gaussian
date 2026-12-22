@@ -12,6 +12,7 @@
 #include "Orbital.h"
 #include "PhysConst.h"
 #include "Sector.h"
+#include "Solver.h"
 #include "TablePotential.h"
 
 namespace gausscode {
@@ -163,12 +164,16 @@ struct ExplicitLevel {
 // Solve the explicit sector with a spin-local force: physical units
 // T = K/R^2 * T/K, rho^2 = R^2 * rho^2_dimless and V = V_c*central +
 // V_sigma*spin, plus the trap h0^2/(2K) rho^2. The generalized problem is
-// canonicalized with overlapTolerance.
+// canonicalized with overlapTolerance. When `states` is non-null, one
+// RetainedState per returned level is appended (map with basisHash, z, c =
+// C z, energy, retained eigenproblem residual; system/channel are filled by
+// solveExplicitSector, which knows the Sector label).
 std::vector<ExplicitLevel>
 solveExplicitSpinSector(int particles, const Basis &basis,
                         const Interaction &force, int twoS, int twoT,
                         double h0Mev, int levels, double overlapTolerance,
-                        const PhysConst &pc = PhysConst{}, int orbitalL = 0);
+                        const PhysConst &pc = PhysConst{}, int orbitalL = 0,
+                        std::vector<RetainedState> *states = nullptr);
 
 // Cross-basis spin-isospin blocks between two explicit sector bases of the
 // same A (plan sec. 2 rectangular block convention):

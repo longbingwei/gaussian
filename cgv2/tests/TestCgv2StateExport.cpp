@@ -1,6 +1,7 @@
 // CG-v2 O51: coefficient-level retained-state export tests.
 #include "cgv2/StateExport.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -120,6 +121,54 @@ int main() {
   std::string read((std::istreambuf_iterator<char>(in)),
                    std::istreambuf_iterator<char>());
   CHECK(read == text);
+  {
+    const StateExport parsed = parseStateExportText(text);
+    CHECK(stateExportText(parsed) == text);
+    CHECK(parsed.state.map.C == exported.state.map.C);
+    CHECK(parsed.state.map.ids == exported.state.map.ids);
+    CHECK(parsed.basis.widths == exported.basis.widths);
+    CHECK(parsed.basis.directions == exported.basis.directions);
+    CHECK(parsed.context.particles == 2);
+    CHECK(parsed.permutationConvention == "su4-exchange");
+    const StateExport fromFile = readStateFile(path.string());
+    CHECK(stateExportText(fromFile) == text);
+  }
+  {
+    auto replaceFirst = [](std::string value, const std::string &from,
+                           const std::string &to) {
+      const size_t pos = value.find(from);
+      if (pos != std::string::npos)
+        value.replace(pos, from.size(), to);
+      return value;
+    };
+    expectThrow(
+        [&] { (void)parseStateExportText("gausscode-cgv2-state v9\n"); },
+        "unsupported state file header");
+    expectThrow([&] { (void)parseStateExportText(""); }, "empty state file");
+    expectThrow(
+        [&] { (void)parseStateExportText(replaceFirst(text, "twoJ 2\n", "")); },
+        "missing field 'twoJ'");
+    expectThrow(
+        [&] {
+          (void)parseStateExportText(
+              replaceFirst(text, "twoS 2\n", "twoS 2\ntwoS 2\n"));
+        },
+        "duplicate field 'twoS'");
+    expectThrow([&] { (void)parseStateExportText(text + "unknown_field 1\n"); },
+                "unknown field 'unknown_field'");
+    expectThrow(
+        [&] {
+          (void)parseStateExportText(
+              replaceFirst(text, "index 0\n", "index x\n"));
+        },
+        "invalid integer in field 'index'");
+    expectThrow(
+        [&] {
+          (void)parseStateExportText(
+              replaceFirst(text, "particles 2\n", "particles 7\n"));
+        },
+        "particles must be A=2..6");
+  }
   const std::string record = stateExportRecord(file);
   CHECK(record ==
         "state_file=" + path.string() + " state_sha256=" + file.sha256);
@@ -382,6 +431,61 @@ int main() {
     bad3.context.twoMT = 0;
     expectThrow([&] { stateExportText(bad3); },
                 "invalid twoMT magnetic quantum number");
+  }
+
+  // R174: A=3 explicit-sector retained-state retrieval and round-trip.
+  {
+    gs::Basis b3;
+    b3.particles = 3;
+    b3.dim = 2;
+    b3.shapes = 2;
+    b3.widths = {1.0, 0.0, 0.0, 1.0, 0.8, 0.1, 0.1, 1.2};
+    b3.directions.assign(4, 0.0);
+    const gs::Interaction spin =
+        gs::makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
+    gs::Sector sector{3, 0, 1, 1, 1, 1};
+    std::vector<gs::RetainedState> explicitStates;
+    const gs::SolveResult explicitRes = gs::solveExplicitSector(
+        3, b3, spin, {0.0}, 1, 1e-8, sector, nullptr, pc, &explicitStates);
+    CHECK(explicitRes.levels.size() == 1);
+    CHECK(explicitStates.size() == 1);
+    if (!explicitStates.empty()) {
+      const gs::RetainedState &st = explicitStates[0];
+      CHECK(st.system == "triton");
+      CHECK(st.channel == gs::sectorLabel(sector));
+      CHECK(st.map.basisHash == gs::basisFingerprint(b3));
+      CHECK((int)st.z.size() == st.map.rank);
+      CHECK((int)st.c.size() == st.map.inputShapes);
+      CHECK(std::fabs(st.energyMev - explicitRes.levels[0].energyMev) < 1e-12);
+      double norm2 = 0.0;
+      for (double value : st.z)
+        norm2 += value * value;
+      CHECK(std::fabs(norm2 - 1.0) <= 1e-8);
+      for (int a = 0; a < st.map.inputShapes; ++a) {
+        double cz = 0.0;
+        for (int r = 0; r < st.map.rank; ++r)
+          cz += st.map.C[(size_t)a * st.map.rank + r] * st.z[(size_t)r];
+        CHECK(std::fabs(cz - st.c[(size_t)a]) <=
+              1e-9 * std::max(1.0, std::fabs(cz)));
+      }
+      CHECK(st.residual >= 0.0 && st.residual < 1e-8);
+      StateExport ex;
+      ex.state = st;
+      ex.basis = b3;
+      ex.context.particles = 3;
+      ex.context.orbitalL = 0;
+      ex.twoS = sector.twoS;
+      ex.twoT = sector.twoT;
+      ex.twoJ = sector.twoJ;
+      ex.parity = sector.parity;
+      ex.permutationConvention = "explicit-sector";
+      ex.spinIsospinConvention = "highest-weight";
+      const std::string t3 = stateExportText(ex);
+      const StateExport back = parseStateExportText(t3);
+      CHECK(stateExportText(back) == t3);
+      CHECK(back.state.energyMev == st.energyMev);
+      CHECK(back.state.map.C == st.map.C);
+    }
   }
 
   fs::remove_all(dir);

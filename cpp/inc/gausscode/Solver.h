@@ -159,13 +159,16 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
 // Explicit A=3,4 spin-isospin sector solve (P4b-3) with a spin-local
 // force on dimensionless X/R spin-local widths. L=0 scalar primitives and
 // L=2 quadratic global-vector primitives (basis directions) are
-// supported; A=5,6 preserve the SU(4) paths and are rejected here.
+// supported; A=5,6 preserve the SU(4) paths and are rejected here. When
+// `states` is non-null, the retained states of every trap and level are
+// appended (system/channel from the Sector label) for state export (O51).
 SolveResult solveExplicitSector(int particles, const Basis &basis,
                                 const Interaction &force,
                                 const std::vector<double> &traps, int levels,
                                 double overlapTolerance, const Sector &sector,
                                 SolveTimings *timings = nullptr,
-                                const PhysConst &physConst = PhysConst{});
+                                const PhysConst &physConst = PhysConst{},
+                                std::vector<RetainedState> *states = nullptr);
 
 // Trapped n-alpha S/P levels (A=5 SU(4), slots of L=0 or L=1),
 // referenced to the alpha ground of the same trap from alphaBasis
