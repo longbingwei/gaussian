@@ -3,7 +3,6 @@
 // ResolvedForceSet is supported by the current capability snapshot.
 #include "cgv2/Capabilities.h"
 
-#include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
@@ -97,6 +96,7 @@ void validateW1Table(const gausscode::NNTable &table, int particles,
 
 void validateForceSetCapabilities(const ResolvedForceSet &spec,
                                   const SystemContext &context) {
+  validateForceSetSchema(spec);
   const int particles = context.particles;
   if (particles < 2 || particles > 6)
     throw std::invalid_argument(

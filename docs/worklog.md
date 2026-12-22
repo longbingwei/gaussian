@@ -1,3 +1,17 @@
+# 2026-12-22: R144 Tighten CG-v2 F2 capability validation and coverage
+
+- `validateForceSetCapabilities` now runs `validateForceSetSchema` before
+  capability checks, so direct calls reject schema-invalid inputs (for
+  example Set 0/2 with a W1 table) instead of relying on callers.
+- Documented that A=5/A=6 `clusterChannel = "SD"` ignores `orbitalL` and
+  uses the L=0 reference, matching the cgv1 snapshot; added coverage for
+  this behavior.
+- Added missing-table and D-wave named block (`DS`/`D3D1`) acceptance and
+  rejection tests, and changed `TestCgv2Capabilities` labels to
+  `cgv2;fast;capability`. Removed an unused include.
+- Gates: `TestCgv2ForceSet` and `TestCgv2Capabilities` passed; native
+  `gausscode` build, clang-format dry-run and `git diff --check` passed.
+
 # 2026-12-22: R143 Add CG-v2 F2 capability validation
 
 - Added `cgv2/inc/cgv2/Capabilities.h` and

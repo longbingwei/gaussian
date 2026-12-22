@@ -18,4 +18,4 @@ target_compile_options(TestCgv2Capabilities PRIVATE -Wall -Wextra)
 target_compile_definitions(TestCgv2Capabilities PRIVATE
   CGV2_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME TestCgv2Capabilities COMMAND TestCgv2Capabilities)
-set_tests_properties(TestCgv2Capabilities PROPERTIES LABELS "cgv2;fast;inventory")
+set_tests_properties(TestCgv2Capabilities PROPERTIES LABELS "cgv2;fast;capability")

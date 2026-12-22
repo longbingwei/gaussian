@@ -51,7 +51,6 @@ SystemContext context(int particles, int orbitalL = 0,
 }
 
 void validateAll(const ResolvedForceSet &spec, const SystemContext &ctx) {
-  validateForceSetSchema(spec);
   validateForceSetCapabilities(spec, ctx);
 }
 
@@ -159,6 +158,23 @@ int main() {
 
   // 4. Set-1 W1 table block capability matrix.
   {
+    ResolvedForceSet missingTable = set1;
+    missingTable.w1Table.reset();
+    expectThrow([&] { validateForceSetCapabilities(missingTable, context(3)); },
+                "Set 1 needs exactly one W1 NNTablePotential table");
+  }
+  {
+    ResolvedForceSet bad = set0;
+    bad.w1Table = set1.w1Table;
+    expectThrow([&] { validateForceSetCapabilities(bad, context(3)); },
+                "Set 0/2 does not use NNTablePotential");
+  }
+  {
+    // SD response selects the coupled channel; orbitalL is ignored.
+    validateForceSetCapabilities(set1, context(5, 1, "SD"));
+    validateForceSetCapabilities(set1, context(6, 0, "SD"));
+  }
+  {
     auto table = tableCopy(set1);
     table->sd = table->s1s0;
     const ResolvedForceSet withSD = withTable(set1A2, table);
@@ -173,6 +189,23 @@ int main() {
                 "W1 table block 'SD'");
     expectThrow([&] { validateForceSetCapabilities(withSD, context(6, 0)); },
                 "W1 table block 'SD'");
+  }
+  {
+    auto table = tableCopy(set1);
+    table->ds = table->s1s0;
+    table->d3d1 = table->s1s0;
+    const ResolvedForceSet withD = withTable(set1A2, table);
+    validateForceSetCapabilities(withD, context(3));
+    validateForceSetCapabilities(withD, context(4));
+    validateForceSetCapabilities(withD, context(5, 1));
+    validateForceSetCapabilities(withD, context(5, 0, "SD"));
+    validateForceSetCapabilities(withD, context(6, 0, "SD"));
+    expectThrow([&] { validateForceSetCapabilities(withD, context(2)); },
+                "W1 table block 'DS'");
+    expectThrow([&] { validateForceSetCapabilities(withD, context(5, 0)); },
+                "W1 table block 'DS'");
+    expectThrow([&] { validateForceSetCapabilities(withD, context(6, 0)); },
+                "W1 table block 'DS'");
   }
   {
     auto table = tableCopy(set1);

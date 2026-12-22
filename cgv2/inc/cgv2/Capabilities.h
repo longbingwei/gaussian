@@ -11,18 +11,19 @@ namespace cgv2 {
 // A=5 uses orbitalL 0 (S) or 1 (P) with an empty clusterChannel, or
 // clusterChannel "SD" for the coupled S-D response. A=6 uses orbitalL 0
 // with an empty clusterChannel or "SD". A=2..4 have no extra mode fields.
+// When clusterChannel is "SD", orbitalL is ignored (SD response uses the
+// L=0 reference), matching the cgv1 capability snapshot.
 struct SystemContext {
   int particles{0};
   int orbitalL{0};
   std::string clusterChannel;
 };
 
-// Validate a resolved Set 0/1/2 force set against the current system/mode
-// capability snapshot. The caller is expected to have run
-// validateForceSetSchema(spec) first. Throws std::invalid_argument with
-// "cgv2 capability: ..." messages for unsupported systems/modes, absent
-// required contacts, forbidden A=2 many-body terms or malformed/unsupported
-// Set-1 W1 table blocks.
+// Validate schema and then the resolved Set 0/1/2 force set against the
+// current system/mode capability snapshot. Throws std::invalid_argument
+// with schema or "cgv2 capability: ..." messages for invalid schemas,
+// unsupported systems/modes, absent required contacts, forbidden A=2
+// many-body terms or malformed/unsupported Set-1 W1 table blocks.
 void validateForceSetCapabilities(const ResolvedForceSet &spec,
                                   const SystemContext &context);
 
