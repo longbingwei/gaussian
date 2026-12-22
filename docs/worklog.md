@@ -1,3 +1,23 @@
+# 2026-12-22: R159 Address CG-v2 F3/F4 audit findings (adapter and character)
+
+- Hardened the F3 adapter: `checkAdapterCapability`/`adaptForceSet` now
+  reject table-contaminated base configurations (`base.tables`,
+  `base.force.nn`/`nnTable`) instead of letting them mix with the
+  force-set perturbation assembly; added rejection tests.
+- Fixed `operatorCharacter(TableTerm)` to derive parity from present
+  table blocks (`3P0`/odd-`l` scalar/pw -> odd, mixed even/odd -> mixed)
+  and documented the isospin-scalar assumption from `NNTable` channel
+  content; added odd/mixed parity tests.
+- Narrowed capability validation exception handling to
+  `std::invalid_argument`, removed the unreachable duplicate force-set H0
+  branch in `cpp/src/OperatorInventory.cpp` after the neutral seam early
+  return, and corrected cgv2 test speed labels (`TestCgv2Adapter` and
+  `TestCgv2GoldenRows` are `slow`).
+- Updated the `docs/cgv2.md` symmetry/F3/F5 notes. Gates:
+  `TestCgv2Adapter`, `TestCgv2Capabilities`, `TestOperatorInventory` and
+  `TestSet0/1/2Inventory` passed; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-22: R158 CG-v2 F5 golden rows and promotion decision
 
 - Added `TestCgv2GoldenRows`: freezes 18 Set 0/1/2 golden rows through the

@@ -1582,67 +1582,7 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
         "sectorSpecFromInventory: spec.force.terms does not match the H0 "
         "many-body terms of the inventory");
 
-  if (inventory.forceSet) {
-    const ForceSetId fs = *inventory.forceSet;
-    const InventoryTerm *h0Pair = nullptr;
-    for (const InventoryTerm &term : inventory.terms) {
-      if (!isIterated(term))
-        continue;
-      if (term.kind == InventoryKind::SeparablePair) {
-        h0Pair = &term;
-        continue;
-      }
-      if (term.kind == InventoryKind::NNCommon)
-        continue;
-      if (term.kind == InventoryKind::Scalar3NF ||
-          term.kind == InventoryKind::Model4NF)
-        continue; // matched against spec.force.terms above
-      throw std::invalid_argument("sectorSpecFromInventory: H0 term '" +
-                                  term.label + "' (" + kindName(term.kind) +
-                                  ") is not supported in the force-set H0");
-    }
-    if (fs == ForceSetId::Set2) {
-      if (spec.force.kind != "spin-local" || spec.force.strengthMev != 0.0 ||
-          spec.force.spinMev != 0.0)
-        throw std::invalid_argument(
-            "sectorSpecFromInventory: the Set-2 H0 needs the zero-strength "
-            "spin-local basis force (strengthMev = spinMev = 0); the NN "
-            "force comes from the H0 SeparablePair term");
-      if (h0Pair == nullptr)
-        throw std::logic_error("sectorSpecFromInventory: missing H0 pair");
-      SeparablePairForce sep;
-      sep.singletMev = *h0Pair->singletStrengthMev;
-      sep.singletRangeFm = h0Pair->rangeFm;
-      sep.tripletMev = *h0Pair->tripletStrengthMev;
-      sep.tripletRangeFm = h0Pair->rangeFm;
-      validateSeparablePairForce(sep);
-      spec.separableH0 = sep;
-    } else {
-      // Set 0/1: SU(4) common separable Gaussian 2NF with equal singlet and
-      // triplet strengths/ranges at the NNCommon strength/range. The
-      // fixture/spec force is the zero-strength spin-local basis force.
-      if (spec.force.kind != "spin-local" || spec.force.strengthMev != 0.0 ||
-          spec.force.spinMev != 0.0 || !std::isfinite(spec.force.rangeFm) ||
-          !(spec.force.rangeFm > 0.0))
-        throw std::invalid_argument(
-            "sectorSpecFromInventory: the Set-0/1 H0 needs the zero-strength "
-            "spin-local basis force (strengthMev = spinMev = 0)");
-      const InventoryTerm *nn = nullptr;
-      for (const InventoryTerm &term : inventory.terms)
-        if (isIterated(term) && term.kind == InventoryKind::NNCommon)
-          nn = &term;
-      if (nn == nullptr)
-        throw std::logic_error(
-            "sectorSpecFromInventory: missing NNCommon term");
-      SeparablePairForce sep;
-      sep.singletMev = nn->strength;
-      sep.singletRangeFm = nn->rangeFm;
-      sep.tripletMev = nn->strength;
-      sep.tripletRangeFm = nn->rangeFm;
-      validateSeparablePairForce(sep);
-      spec.separableH0 = sep;
-    }
-  } else if (inventory.prescription == OrderingPrescription::SU4Study) {
+  if (inventory.prescription == OrderingPrescription::SU4Study) {
     if (spec.separableH0)
       throw std::invalid_argument(
           "sectorSpecFromInventory: the SU(4) study inventory does not use "

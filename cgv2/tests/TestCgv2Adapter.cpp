@@ -13,9 +13,11 @@
 
 #include "gausscode/Basis.h"
 #include "gausscode/Interaction.h"
+#include "gausscode/Momentum.h"
 #include "gausscode/OperatorInventory.h"
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/TablePotential.h"
 
 namespace fs = std::filesystem;
 using namespace cgv2;
@@ -197,9 +199,43 @@ int main() {
     tensorTerm.label = "sd";
     tensorTerm.table = std::make_shared<gs::NNTable>(tensor);
     CHECK(!operatorCharacter(tensorTerm).separatesLS);
+    CHECK(operatorCharacter(tensorTerm).parity == ParityCharacter::Even);
     ResolvedForceSet setTensor = set0;
     setTensor.w1Table = tensorTerm;
     CHECK(!forceSetCharacter(setTensor).separatesLS);
+
+    gs::NNTable pOnly;
+    pOnly.p30 = {1.0};
+    TableTerm pOnlyTerm;
+    pOnlyTerm.label = "p30";
+    pOnlyTerm.table = std::make_shared<gs::NNTable>(pOnly);
+    CHECK(operatorCharacter(pOnlyTerm).parity == ParityCharacter::Odd);
+    gs::NNTable mixedTable = sWave;
+    mixedTable.p30 = {1.0};
+    TableTerm mixedTerm;
+    mixedTerm.label = "mixed";
+    mixedTerm.table = std::make_shared<gs::NNTable>(mixedTable);
+    CHECK(operatorCharacter(mixedTerm).parity == ParityCharacter::Mixed);
+    gs::NNTable oddScalar;
+    oddScalar.scalar.resize(2);
+    oddScalar.scalar[1] = {1.0};
+    TableTerm oddScalarTerm;
+    oddScalarTerm.label = "scalar1";
+    oddScalarTerm.table = std::make_shared<gs::NNTable>(oddScalar);
+    CHECK(operatorCharacter(oddScalarTerm).parity == ParityCharacter::Odd);
+    gs::NNTable oddPW;
+    gs::PWBlock pWaveBlock;
+    pWaveBlock.lp = 1;
+    pWaveBlock.l = 1;
+    pWaveBlock.s = 0;
+    pWaveBlock.j = 1;
+    pWaveBlock.t = 0;
+    pWaveBlock.values = {1.0};
+    oddPW.pw.push_back(pWaveBlock);
+    TableTerm oddPWTerm;
+    oddPWTerm.label = "pw1";
+    oddPWTerm.table = std::make_shared<gs::NNTable>(oddPW);
+    CHECK(operatorCharacter(oddPWTerm).parity == ParityCharacter::Odd);
 
     QuantumContext ctx;
     ctx.particles = 3;
@@ -247,12 +283,40 @@ int main() {
     clusterCtx.particles = 3;
     CHECK(!checkForceSetContext(set0, clusterCtx, 1).ok);
 
+    BackendCapabilities noCluster = cgv1BackendCapabilities();
+    noCluster.supportsClusterComponent = false;
+    QuantumContext clusterCap;
+    clusterCap.particles = 5;
+    clusterCap.clusterComponent = 0;
+    CHECK(!checkForceSetContext(set0, clusterCap, 0, noCluster).ok);
+
     const std::string record =
         quantumContextRecord(QuantumContext{5, 0, "SD", std::nullopt, 2});
     CHECK(record.find("particles=5") != std::string::npos);
     CHECK(record.find("clusterChannel=SD") != std::string::npos);
     CHECK(record.find("twoMT=none") != std::string::npos);
     CHECK(record.find("clusterComponent=2") != std::string::npos);
+  }
+
+  // 1b. Adapter rejects table-contaminated base run configuration.
+  {
+    const ResolvedForceSet set0 =
+        readForceSetInventory((examples / "set0" / "set0.inv").string());
+    gs::PerturbativeSectorSpec base;
+    base.particles = 3;
+    base.tables = std::make_shared<gs::TablePotentialSet>();
+    QuantumContext ctx;
+    ctx.particles = 3;
+    const CapabilityResult tableCap = checkAdapterCapability(set0, ctx, base);
+    CHECK(!tableCap.ok);
+    CHECK(tableCap.message.find("base run tables") != std::string::npos);
+    expectThrow([&] { adaptForceSet(set0, ctx, base); }, "base run tables");
+
+    base.tables.reset();
+    base.force =
+        gs::makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    base.force.nn = std::make_shared<gs::NNTable>();
+    expectThrow([&] { adaptForceSet(set0, ctx, base); }, "base run NN table");
   }
 
   // 2. Oracle parity: A=2 Set 0/1/2 with tiny radial basis.

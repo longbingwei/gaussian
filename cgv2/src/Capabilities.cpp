@@ -165,15 +165,56 @@ OperatorCharacter operatorCharacter(const TableTerm &table) {
   if (!table.table)
     return out;
   const gausscode::NNTable &t = *table.table;
+  // NN tables contain isospin-conserving t=0/1 channel blocks and no
+  // charge-dependent blocks, so the isospin character stays scalar.
+  // Parity follows the orbital labels of every present block; an odd-
+  // parity block (3P0 or odd-l scalar/pw) must not report Even.
   bool separatesLS = true;
-  if (present(t.sd) || present(t.ds) || present(t.d3d1) || present(t.p30))
+  bool seenParity = false;
+  bool mixedParity = false;
+  ParityCharacter parity = ParityCharacter::Even;
+  auto addBlock = [&](int lp, int l) {
+    if ((lp & 1) != (l & 1)) {
+      mixedParity = true;
+      return;
+    }
+    const ParityCharacter p =
+        (l & 1) ? ParityCharacter::Odd : ParityCharacter::Even;
+    if (!seenParity) {
+      parity = p;
+      seenParity = true;
+    } else if (parity != p) {
+      mixedParity = true;
+    }
+  };
+  if (present(t.s1s0)) {
+    addBlock(0, 0);
+  }
+  if (present(t.s3s1)) {
+    addBlock(0, 0);
+  }
+  if (present(t.sd) || present(t.ds) || present(t.d3d1)) {
+    addBlock(0, 2);
     separatesLS = false;
-  for (const std::vector<double> &block : t.scalar)
-    if (present(block))
+  }
+  if (present(t.p30)) {
+    addBlock(1, 1);
+    separatesLS = false;
+  }
+  for (size_t l = 0; l < t.scalar.size(); ++l)
+    if (present(t.scalar[l])) {
+      addBlock((int)l, (int)l);
       separatesLS = false;
+    }
   for (const gausscode::PWBlock &block : t.pw)
-    if (present(block.values))
+    if (present(block.values)) {
+      addBlock(block.lp, block.l);
       separatesLS = false;
+    }
+  if (mixedParity)
+    out.parity = ParityCharacter::Mixed;
+  else if (seenParity)
+    out.parity = parity;
   out.separatesLS = separatesLS;
   return out;
 }
@@ -243,7 +284,7 @@ CapabilityResult checkForceSetContext(const ResolvedForceSet &spec,
                                       const BackendCapabilities &caps) {
   try {
     validateForceSetCapabilities(spec, systemContext(context));
-  } catch (const std::exception &e) {
+  } catch (const std::invalid_argument &e) {
     return CapabilityResult{false, e.what()};
   }
   if (context.twoMT) {

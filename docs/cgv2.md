@@ -592,7 +592,11 @@ requirements instead of assuming conservation silently.
   contributions) and separately for observables such as proton/neutron
   insertions. Derive the character from the contribution kind and table
   block labels `(lp,l,s,j,t)`; do not keep duplicate mutable character
-  fields in `ResolvedForceSet`.
+  fields in `ResolvedForceSet`. Table parity is derived from the present
+  block orbital labels (so `3P0`/odd-`l` blocks are odd or mixed, not
+  even); isospin remains scalar because `NNTable` has only
+  isospin-conserving `t=0/1` channel blocks and no charge-dependent
+  content.
 - **Current Set 0/1/2 content:** pair, many-body and `1S0`/`3S1`
   contact contributions are rotational scalars, parity-even,
   isospin-scalar and permutation-covariant, conserving total J, parity,
@@ -739,6 +743,11 @@ Committed in R156:
    `checkForceSetContext`; unsupported contexts are rejected explicitly.
 4. Existing Set 0/1/2 rows remain unchanged, CSV columns are unchanged,
    provenance is record-only.
+5. Audit hardening R159: the adapter rejects table-contaminated base
+   configurations (`base.tables`, `base.force.nn`/`nnTable`), table
+   character derives parity from the present table blocks, capability
+   validation catches only validation exceptions, and the unreachable
+   duplicate force-set H0 branch in `OperatorInventory.cpp` was removed.
 
 ### F4 - library-only interface, quantum context and state output (committed R157)
 
@@ -765,7 +774,8 @@ Committed in R158:
 - **Golden-row freeze:** `TestCgv2GoldenRows` pins 18 rows through the
   cgv2 adapter path for Set 0/1/2 on the committed `examples/force-sets`
   fixtures/bases across A=2..6 (including A=2 1S0/3S1 channels and A=5/6
-  selected components), freezing E0/E1/E2 and matter radii.
+  selected components), freezing E0/E1/E2 and matter radii as a
+  regression freeze; F3 oracle parity is the independent cross-check.
 - **Oracle/backend decision:** keep cgv1 `gausscode_core` as the
   numerical oracle and operator/perturbation backend; the cgv2 library
   front end is canonical for the clean Set 0/1/2 contract. Do not retire

@@ -28,7 +28,7 @@ target_compile_options(TestCgv2Adapter PRIVATE -Wall -Wextra)
 target_compile_definitions(TestCgv2Adapter PRIVATE
   CGV2_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME TestCgv2Adapter COMMAND TestCgv2Adapter)
-set_tests_properties(TestCgv2Adapter PROPERTIES LABELS "cgv2;fast;adapter")
+set_tests_properties(TestCgv2Adapter PROPERTIES LABELS "cgv2;slow;adapter")
 
 add_executable(TestCgv2StateExport tests/TestCgv2StateExport.cpp)
 target_link_libraries(TestCgv2StateExport PRIVATE cgv2_force_sets gausscode_core)
@@ -46,4 +46,4 @@ target_compile_definitions(TestCgv2GoldenRows PRIVATE
   CGV2_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME TestCgv2GoldenRows COMMAND TestCgv2GoldenRows)
 set_tests_properties(TestCgv2GoldenRows PROPERTIES
-  LABELS "cgv2;golden")
+  LABELS "cgv2;slow;golden")
