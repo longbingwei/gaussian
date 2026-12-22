@@ -251,13 +251,12 @@ set(GAUSSCODE_SECTION_TESTS
   "TestCluster|pt_ppi|TestClusterPtPpi|shared,slow,cluster,pt"
   "TestCluster|pt_stageb5|TestClusterPtStageB5|shared,slow,cluster,pt"
   "TestCluster|pt_stageb6|TestClusterPtStageB6|shared,slow,cluster,pt"
-  "TestCluster|pt_stageb6_ref|TestClusterPtStageB6Ref|shared,slow,cluster,pt"
   "TestCluster|cli|TestClusterCli|shared,slow,cluster,cli"
   "TestCluster|separable|TestClusterSeparable|shared,slow,cluster,separable")
 set(CLUSTER_SECTION_TESTS
   TestClusterStates TestClusterSolves TestClusterL2 TestClusterPt
   TestClusterPtPpi TestClusterPtStageB5 TestClusterPtStageB6
-  TestClusterPtStageB6Ref TestClusterCli TestClusterSeparable)
+  TestClusterCli TestClusterSeparable)
 set(GAUSSCODE_SECTION_MANIFEST "")
 foreach(spec IN LISTS GAUSSCODE_SECTION_TESTS)
   string(REPLACE "|" ";" parts "${spec}")
@@ -285,14 +284,17 @@ set_tests_properties(TestSectionManifest PROPERTIES
 add_custom_target(check-target
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
           -L target --output-on-failure
+  DEPENDS TestTargetForces
   VERBATIM)
 add_custom_target(check-svm
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
           -L svm --output-on-failure
+  DEPENDS TestSvm
   VERBATIM)
 add_custom_target(check-cluster
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
           -L cluster --output-on-failure
+  DEPENDS TestCluster
   VERBATIM)
 add_custom_target(check-fast
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
@@ -309,12 +311,15 @@ add_custom_target(check-heavy
   VERBATIM)
 add_custom_target(check-target-all
   COMMAND $<TARGET_FILE:TestTargetForces>
+  DEPENDS TestTargetForces
   VERBATIM)
 add_custom_target(check-svm-all
   COMMAND $<TARGET_FILE:TestSvm>
+  DEPENDS TestSvm
   VERBATIM)
 add_custom_target(check-cluster-all
   COMMAND $<TARGET_FILE:TestCluster>
+  DEPENDS TestCluster
   VERBATIM)
 
 foreach(N 0 1 2)

@@ -19,14 +19,15 @@ gates: `TestCluster`, `TestSvm` and `TestTargetForces`.
   `OMP_NUM_THREADS=1` with `ctest -j4` to avoid OpenMP oversubscription
   (the heavy fixture setup is Python/OpenMP-sensitive, so `check-heavy`
   keeps the default environment).
-- Measured R165 result: default native suite is 83 tests and runs in
-  `201.8 s` (~3m 22s) with `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`,
+- Measured R166 result: default native suite is 82 tests and runs in
+  `184.0 s` (~3m 04s) with `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`,
   down from `490.6 s` (serial); `TestSectionManifest` passes. The
-  slowest split entries in serial isolation are `TestSvmClusterStageB`
+  slowest split entries in serial isolation are `TestClusterPtStageB6`
+  (51.6 s, retained single cross-check section), `TestSvmClusterStageB`
   (38.6 s), `TestClusterPtPpi` (36.2 s), and
-  `TestTargetForcesA5A6D6`/`SD6` (32.2/32.8 s), all below the ~40 s
-  target. Parallelism without `OMP_NUM_THREADS=1` was slower because of
-  OpenMP thread oversubscription.
+  `TestTargetForcesA5A6D6`/`SD6` (32.2/32.8 s). Parallelism without
+  `OMP_NUM_THREADS=1` was slower because of OpenMP thread
+  oversubscription.
 - The final section map and measured times are recorded below and in
   `docs/testing.md`.
 
@@ -49,9 +50,9 @@ total only `15.5 s` and are not the target of this work.
 
 Full-gate scope matters for timing targets: the native default suite is
 only one part. Even if the native default suite becomes parallel and
-fast, the full gate also includes heavy tests (~125 s serial), legacy
-tests (~22 s) and reference data (~48 s), so a realistic full-gate wall
-time is ~4–5 min, not 2–3 min.
+fast, the full gate also includes heavy tests (~117 s), legacy tests
+(~25 s) and reference data (~50 s); measured full-gate test time is
+~6m 17s, not 2–3 min.
 
 ## Feedback incorporated
 
@@ -78,8 +79,8 @@ time is ~4–5 min, not 2–3 min.
    can immediately reduce native-default wall time; update the normal
    full-gate command first if that works.
 8. **Scope wall-time targets explicitly.** ~2–3 min applies to the native
-   default suite under `-j`; a full gate including heavy, legacy and
-   reference data has a realistic ~4–5 min floor.
+   default suite under `-j`; the measured full gate including heavy,
+   legacy and reference data is ~6m 17s of test time.
 9. **Strengthen coverage checks.** Compare `--list-sections` output with
    registered CTest entries via a script/check, use split tests as
    isolation checks, and retain the aggregate oracle for internal
@@ -171,8 +172,7 @@ requires it.
 | `TestClusterPt` | `pt` | Cluster perturbative W1/W2/SD response driver (including embedded CLI checks) |
 | `TestClusterPtPpi` | `pt_ppi` | PPI-inspired cluster inventory API/CLI checks |
 | `TestClusterPtStageB5` | `pt_stageb5` | A=5 cluster Stage B coupled-reference API and CLI checks |
-| `TestClusterPtStageB6` | `pt_stageb6` | A=6 cluster Stage B system/solve checks |
-| `TestClusterPtStageB6Ref` | `pt_stageb6_ref` | A=6 cluster Stage B independent reference-group checks |
+| `TestClusterPtStageB6` | `pt_stageb6` | A=6 cluster Stage B system/solve and reference-group cross-checks (single section for semantic equivalence) |
 | `TestClusterCli` | `cli` | CLI sector-label fixture cases for n-alpha/a6 |
 | `TestClusterSeparable` | `separable` | Direct separable singlet/triplet H0, SU(4) equal-strength limit, shift parity and direct separable CLI checks |
 
@@ -208,8 +208,9 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
 ### Phase 1 — CMake/test harness support and `TestTargetForces` pilot
 
 1. Add `TestSections.h` and section functions; add CMake section-test
-   helper; register `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
-   `TestTargetForcesStageAB`.
+   helper; register the final seven `TestTargetForces` entries in the
+   section map above (A3A4, A5A6, A5A6D5, A5A6D6, A5A6SD6, A5A6Sep,
+   StageAB; expanded from the initial three during measurement).
 2. Add manual aggregate target `check-target-all`.
 3. Run aggregate and split entries; verify identical coverage/results
    (split runs also prove section isolation).
@@ -217,18 +218,21 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
 
 ### Phase 2 — `TestSvm`
 
-1. Register the five sections above (split `TestSvmCli` further only if
-   measured > ~30 s).
+1. Register the final ten SVM entries in the section map above (the
+   cluster SVM blocks and cluster CLI cases were split out during
+   measurement because the combined section exceeded ~40 s).
 2. Ensure CLI tests use unique temp directories and do not share files.
 3. Verify aggregate vs split coverage and measure.
 
 ### Phase 3 — `TestCluster`
 
 1. Move repeated basis/kernel helpers into test support.
-2. Register the six sections above; keep sections that share expensive
-   setup together if splitting duplicates too much setup.
+2. Register the final nine cluster entries in the section map above;
+   keep A=6 Stage B as one section because splitting its system/solve
+   and reference-group work would remove the direct cross-check.
 3. Verify aggregate vs split coverage and measure; split further only
-   when a section remains above the runtime target.
+   when a section remains above the runtime target, except the retained
+   A=6 Stage B cross-check section.
 
 ### Phase 4 — Fixtures, parallel tuning and gate targets
 
@@ -240,8 +244,8 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
 3. Add custom targets:
    - `check-fast`: `ctest -LE "slow|heavy"`
    - `check-cluster`, `check-svm`, `check-target`
-   - `check-full`: `ctest -j4 -LE heavy`
-   - `check-heavy`: `ctest -j4 -L heavy`
+   - `check-full`: `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`
+   - `check-heavy`: `ctest -j4 -L heavy` (default Python/OpenMP env)
 4. Keep plain `ctest -LE heavy` as a serial debugging command; document
    `check-full` as the normal full gate.
 
@@ -261,12 +265,16 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
 - Aggregate and split runs both pass with no golden/reference changes;
   split runs prove section isolation.
 - No production code changes.
-- Slowest split CTest entry is below ~40 s on the current machine.
-- Native default `ctest -j4 -LE heavy` wall-clock target is ~2–3 min on
-  the current machine (measured, not assumed).
+- Slowest split CTest entry is below ~40 s on the current machine,
+  except the retained A=6 Stage B cross-check section (~57 s) where a
+  single section preserves the in-process `rg` vs `sys`/`lv` checks.
+- Native default `OMP_NUM_THREADS=1 ctest -j4 -LE heavy` measured
+  `~3m 22s` (~202 s) on the current machine, slightly above the early
+  ~2–3 min estimate.
 - Full gate including heavy, legacy and reference data is realistically
-  ~4–5 min; verify by measurement rather than promising a lower bound.
-- `check-fast` remains ~77 s or faster.
+  ~6–7 min (measured ~6m 17s test time); verify by measurement rather
+  than promising a lower bound.
+- `check-fast` remains ~77 s or faster (measured ~60 s).
 - Full gates pass.
 
 ## Risks and mitigations
@@ -301,11 +309,12 @@ This plan is intentionally conservative, but it has weaknesses to watch:
    duplication. The plan needs per-section timing before fixing the
    section count; merging small sections may beat splitting them.
 3. **The measured 2–3 min target is for the native default suite, not
-   the full gate.** Heavy tests (~125 s), legacy (~22 s) and reference
-   data (~48 s) remain; a full gate also includes setup tests and
-   potential OpenMP contention, so its realistic floor is ~4–5 min.
-   Real speedup depends on core count and test thread behavior; measure
-   before promising a wall-time target.
+   the full gate.** Heavy tests (~117 s), legacy (~25 s) and reference
+   data (~50 s) remain; a full gate also includes setup tests and
+   potential OpenMP contention, so the measured full-gate time is
+   ~6m 17s rather than the early ~4–5 min estimate. Real speedup depends
+   on core count and test thread behavior; measure before promising a
+   wall-time target.
 4. **Same binary with many CTest entries needs naming discipline.**
    `ctest -R TestCluster` will match every section entry; `ctest -L
    cluster` should be the documented group selector. The aggregate
@@ -341,11 +350,12 @@ This plan is intentionally conservative, but it has weaknesses to watch:
 ## Post-implementation audit (R165)
 
 - `TestSectionManifest` verifies executable section names against the
-  generated manifest and CTest entries; it cannot verify internal check
-  coverage. Split targets and aggregate oracles both pass, and the full
-  default suite is 83/83.
+  generated manifest and CTest entries, and rejects orphan/duplicate
+  CTest registrations for the three section-filtered executables; it
+  cannot verify internal check coverage. Split targets and aggregate
+  oracles both pass, and the full default suite is 82/82.
 - Measured wall time with `OMP_NUM_THREADS=1 ctest -j4 -LE heavy` is
-  `201.8 s` (~3m 22s), down from `490.6 s` serial. Most of the remaining
+  `184.0 s` (~3m 04s), down from `490.6 s` serial. Most of the remaining
   time is contention among large sections plus tests outside the split
   (`TestPerturbativeLevels` and `TestCli` can stretch under parallel
   load). Running `-j4` without limiting OpenMP was slower due to thread
@@ -354,11 +364,12 @@ This plan is intentionally conservative, but it has weaknesses to watch:
   work rises slightly because section processes duplicate setup (for
   example, A=5/A=6 repeated table/basis construction). This is the
   expected tradeoff for parallelism.
-- `TestClusterPtStageB6` and `TestClusterPtStageB6Ref` split the
-  expensive A=6 Stage B build and reference-group work into two
-  processes. To keep them independent, the reference-group checks pin
-  the measured reference values instead of comparing in-process with
-  `PerturbativeLevel`; this is a test-semantics compromise to review if
-  the Stage B implementation changes.
+- `TestClusterPtStageB6` remains one section (~52 s) so the A=6 Stage B
+  reference group is compared in-process against `sys`/`lv` values; this
+  is the documented exception to the ~40 s section target. Splitting it
+  into two sections would require dropping or pinning that cross-check.
+- Aggregate/label custom targets now declare executable `DEPENDS`, and
+  `TestSectionManifest` also rejects orphan/duplicate CTest registrations
+  for the three section-filtered executables.
 - This implementation keeps the split mechanism test-only: no
   production code changes, no CSV/reference-data changes.

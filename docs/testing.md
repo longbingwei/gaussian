@@ -39,7 +39,7 @@ match it. The solver architecture and validation summary are in
           -DGAUSSCODE_NN2B_DIR=../faddeev/fdv2
     cmake --build build --parallel
     cmake --build build --target check-full              # parallel default suite
-    cmake --build build --target check-heavy             # heavy scans, ~2.5 min
+    cmake --build build --target check-heavy             # heavy scans, ~2 min
     ctest --test-dir build --output-on-failure -LE heavy # serial debugging
     ctest --test-dir build -L heavy --output-on-failure
 
@@ -78,9 +78,10 @@ no arguments is the aggregate oracle). `TestSectionManifest` checks the
 manifest against the CTest registrations. Aggregate oracles are manual
 custom targets (`check-target-all`, `check-svm-all`, `check-cluster-all`)
 and are not part of the default suite. CMake defines `check-fast`
-(`ctest -LE "slow|heavy"`), `check-full` (`ctest -j4 -LE heavy`),
-`check-heavy` (`ctest -j4 -L heavy`), `check-target`, `check-svm`,
-`check-cluster`, plus `check-set0`, `check-set1`, `check-set2` (fast:
+(`ctest -LE "slow|heavy"`), `check-full`
+(`OMP_NUM_THREADS=1 ctest -j4 -LE heavy`), `check-heavy`
+(`ctest -j4 -L heavy`), `check-target`, `check-svm`, `check-cluster`,
+plus `check-set0`, `check-set1`, `check-set2` (fast:
 `ctest -L setN -LE "slow|heavy"`) and `check-setN-full` (`ctest -L
 setN`); the example gate is `ctest --test-dir build -L examples -LE
 slow`.
@@ -191,9 +192,11 @@ CTest targets:
   aggregate via `check-svm-all`.
 - `TestClusterStates`, `TestClusterSolves`, `TestClusterL2`,
   `TestClusterPt`, `TestClusterPtPpi`, `TestClusterPtStageB5`,
-  `TestClusterPtStageB6`, `TestClusterPtStageB6Ref`, `TestClusterCli`,
-  `TestClusterSeparable` (`shared;slow;cluster;...`) — section-filtered
-  entries of `TestCluster`; aggregate via `check-cluster-all`.
+  `TestClusterPtStageB6`, `TestClusterCli`, `TestClusterSeparable`
+  (`shared;slow;cluster;...`) — section-filtered entries of
+  `TestCluster`; `TestClusterPtStageB6` stays one section (~52 s) to keep
+  the A=6 Stage B reference-group cross-check in-process; aggregate via
+  `check-cluster-all`.
 - `TestSectionManifest` (`shared;fast;manifest`) — compares each
   monolithic test executable's `--list-sections` output with the
   generated section manifest and CTest registrations.
@@ -1061,7 +1064,7 @@ Intel i9-9980HK (16 threads), macOS, 2026-12-19; Python 3.14.7, NumPy
 
 | gate | real |
 |---|---:|
-| native CTest default set (R165 split sections, 83 tests, `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`) | `201.8 s` (~3m 22s); slowest serial sections: `TestSvmClusterStageB` 38.6 s, `TestClusterPtPpi` 36.2 s, `TestTargetForcesA5A6D6`/`SD6` 32.2/32.8 s; `TestSectionManifest` 0.3 s; previous serial R161 baseline `490.6 s` |
+| native CTest default set (R165/R166 split sections, 82 tests, `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`) | `184.0 s` (~3m 04s); slowest serial sections: `TestClusterPtStageB6` 51.6 s (retained cross-check section), `TestSvmClusterStageB` 38.6 s, `TestClusterPtPpi` 36.2 s, `TestTargetForcesA5A6D6`/`SD6` 32.2/32.8 s; `TestSectionManifest` 0.3 s; previous serial R161 baseline `490.6 s` |
 | native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~429 s (R104: cluster ~145 s, svm ~81 s, target-forces ~74 s, perturbative-levels ~25 s, explicit-momentum ~16 s, production ~5 s, operator-inventory ~2 s, ppi-h0 ~3 s, cluster PPI/StageB included; heavy label separate row) |
 | native CTest heavy label (`-L heavy`, 4 tests incl. setup) | `117.3 s` R165 with `check-heavy` (`-j4`: ExportFixtures 14.6 s, ExportHeavyFixtures 40.7 s, TestReplayHeavy 55.6 s, TestCliHeavy 76.5 s); R101 serial ~122 s |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |

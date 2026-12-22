@@ -190,9 +190,10 @@ that can move shared numerical results or alter generated outputs.
 - changes touching shared numerical behavior (kernel, operators, solvers,
   perturbation engine, or shared reference conventions) or altering
   generated outputs require the full gates before landing: the full
-  native CTest (`check-full` / `ctest -j4 -LE heavy` for the parallel
-  default suite and `check-heavy` / `ctest -j4 -L heavy`; plain serial
-  `ctest -LE heavy` remains available for debugging), the full legacy
+  native CTest (`check-full` / `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`
+  for the parallel default suite and `check-heavy` /
+  `ctest -j4 -L heavy`; plain serial `ctest -LE heavy` remains available
+  for debugging), the full legacy
   suite (`cd legacy && python -m unittest discover -s tests`), the
   reference-data check, clang-format dry-run on changed C++ files, the
   GCC/OpenMP-off portability build when touching C++ build paths, and

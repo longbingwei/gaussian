@@ -237,8 +237,8 @@ void checkSameLevels(const SolveResult &a, const SolveResult &b,
 
 int main(int argc, char **argv) {
   const std::vector<std::string> sections = {
-      "states",     "solves",         "l2",  "pt",       "pt_ppi", "pt_stageb5",
-      "pt_stageb6", "pt_stageb6_ref", "cli", "separable"};
+      "states",     "solves",     "l2",  "pt",       "pt_ppi",
+      "pt_stageb5", "pt_stageb6", "cli", "separable"};
   const gausscode_test::SectionSelection selection =
       gausscode_test::parseSectionSelection(argc, argv, sections);
   if (!selection.valid) {
@@ -2589,11 +2589,16 @@ int main(int argc, char **argv) {
       CHECK(std::fabs(lv.dWaveProbability - sys.dWaveProbability) < 1e-12);
       CHECK(lv.matterRadius.r > 0.0 && std::isfinite(lv.matterRadius.r));
       CHECK_CLOSE(lv.e0 + lv.e1 + 0.0, lv.cumulative - lv.e2, 1e-8);
-      CHECK_CLOSE(lv.e0, 288.76591188662189,
-                  1e-8 * std::max(1.0, 288.76591188662189));
-      CHECK_CLOSE(lv.dWaveProbability, 1.6958005297031496e-06, 1e-12);
-      CHECK_CLOSE(lv.matterRadius.r, 1.1171793708259192,
-                  1e-8 * std::max(1.0, 1.1171793708259192));
+      const ReferenceGroup rg = buildReferenceGroup(spec);
+      CHECK(rg.referenceBlocks == 2);
+      CHECK(rg.space.blockCount == 2);
+      CHECK(rg.gap > 0.0 && std::isfinite(rg.gap));
+      CHECK((int)rg.eigenvalues.size() == rg.space.dim);
+      CHECK_CLOSE(rg.groundEnergy, lv.e0,
+                  1e-8 * std::max(1.0, std::fabs(lv.e0)));
+      CHECK_CLOSE(rg.dWaveProbability, sys.dWaveProbability, 1e-12);
+      CHECK_CLOSE(rg.matterRadiusFm, lv.matterRadius.r,
+                  1e-8 * std::max(1.0, lv.matterRadius.r));
       // Stage B requires tables and the SD channel.
       bool threw = false;
       try {
@@ -2617,79 +2622,6 @@ int main(int argc, char **argv) {
                   "E1 %.6f E2 %.6f gap %.3e r %.5f\n",
                   A, sys.space.dim, sys.dWaveProbability, lv.e0, lv.e1, lv.e2,
                   lv.certifiedGap, lv.matterRadius.r);
-    }
-  });
-
-  // A=6 cluster Stage B reference-group checks.
-  gausscode_test::runSelectedSection(selection, "pt_stageb6_ref", [&]() {
-    const PhysConst pc;
-    auto anis = [](int A) {
-      Basis b;
-      b.particles = A;
-      b.dim = A - 1;
-      b.shapes = 2;
-      const int d = b.dim;
-      b.widths.assign((size_t)2 * d * d, 0.0);
-      b.directions.assign((size_t)2 * d, 0.0);
-      for (int s = 0; s < 2; ++s) {
-        double *B = &b.widths[(size_t)s * d * d];
-        for (int a = 0; a < d; ++a)
-          for (int c = 0; c < d; ++c)
-            B[a * d + c] = (a == c) ? (1.0 + 0.13 * a + 0.07 * s)
-                                    : 0.015 * (a + c + 1) +
-                                          0.004 * (s + 1) * (a + 1) * (c + 1);
-        for (int a = 0; a < d; ++a)
-          b.directions[(size_t)s * d + a] = 0.11 * (a + 1) * (s + 1);
-      }
-      return b;
-    };
-    NNTable h0;
-    h0.p = {0.4, 0.8};
-    h0.w = {0.2, 0.15};
-    h0.s1s0 = {0.5, 0.1, 0.1, 0.3};
-    h0.s3s1 = {0.3, -0.05, -0.05, 0.2};
-    h0.sd = {1.0, 0.2, 0.2, 0.5};
-    h0.ds = h0.sd;
-    h0.d3d1 = {0.8, 0.2, 0.2, 0.6};
-    NNTable w1 = h0;
-    w1.s1s0 = {0.2, 0.05, 0.05, 0.1};
-    w1.s3s1 = {0.1, -0.02, -0.02, 0.07};
-    w1.sd = {0.3, 0.05, 0.05, 0.15};
-    w1.ds = w1.sd;
-    w1.d3d1 = {0.25, 0.05, 0.05, 0.2};
-    NNTable w2 = w1;
-    w2.s1s0 = {0.05, 0.01, 0.01, 0.03};
-    w2.s3s1 = {0.04, -0.01, -0.01, 0.02};
-    w2.sd = {0.07, 0.01, 0.01, 0.04};
-    w2.ds = w2.sd;
-    w2.d3d1 = {0.06, 0.01, 0.01, 0.05};
-    auto tset = std::make_shared<TablePotentialSet>(makeTablePotentialSet(
-        TablePieces::Incremental, std::make_shared<NNTable>(h0),
-        std::make_shared<NNTable>(w1), std::make_shared<NNTable>(w2)));
-    for (int A : {6}) {
-      const Basis b = truncateBasis(anis(A), 1);
-      PerturbativeSectorSpec spec;
-      spec.particles = A;
-      spec.basis0 = b;
-      spec.basis2 = b;
-      spec.force =
-          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
-      spec.h0Mev = 20.0;
-      spec.overlapTolerance = 1e-8;
-      spec.physConst = pc;
-      spec.clusterChannel = "SD";
-      spec.tables = tset;
-      spec.iterateTensor = true;
-      const ReferenceGroup rg = buildReferenceGroup(spec);
-      CHECK(rg.referenceBlocks == 2);
-      CHECK(rg.space.blockCount == 2);
-      CHECK(rg.gap > 0.0 && std::isfinite(rg.gap));
-      CHECK((int)rg.eigenvalues.size() == rg.space.dim);
-      CHECK_CLOSE(rg.groundEnergy, 288.76591188662189,
-                  1e-8 * std::max(1.0, 288.76591188662189));
-      CHECK_CLOSE(rg.dWaveProbability, 1.6958005297031496e-06, 1e-12);
-      CHECK_CLOSE(rg.matterRadiusFm, 1.1171793708259192,
-                  1e-8 * std::max(1.0, 1.1171793708259192));
     }
   });
 

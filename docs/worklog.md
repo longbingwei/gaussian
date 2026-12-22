@@ -1,4 +1,27 @@
-# 2026-12-22: R165 Implement section-filtered native test split
+# 2026-12-22: R166 Address test-split audit findings
+
+- Restored the A=6 Stage B in-process cross-check: merged
+  `TestClusterPtStageB6Ref` back into `TestClusterPtStageB6`, removed the
+  pinned reference values, and documented the retained single ~52 s
+  section as the exception to the ~40 s target.
+- Added explicit executable `DEPENDS` to `check-target`/`check-svm`/
+  `check-cluster` and `check-target-all`/`check-svm-all`/`check-cluster-all`.
+- Strengthened `cmake/CheckTestSections.cmake`: verifies exact executable
+  and section arguments, unique manifest test names, single registration,
+  and rejects orphan/duplicate CTest entries for the three executables.
+- Updated `docs/test-suite-split-plan.md` phase/section counts, timing
+  expectations (~6m 17s full gate, 82-test default suite), `check-full`
+  OMP environment documentation, `docs/testing.md`, `docs/codestyle.md`
+  and O52; default native suite `check-full` passes 82/82 in `184.0 s`.
+- Test-only/CMake/docs change; shared numerical behavior and reference
+  data unchanged. Gates: `check-full` 82/82 in `184.0 s`; `check-fast`
+  43/43 in `61.65 s`; `check-target` 79.14 s, `check-svm` 89.72 s,
+  `check-cluster` 218.81 s; aggregate custom targets `check-target-all`
+  71.95 s, `check-svm-all` 82.24 s, `check-cluster-all` 149.30 s all
+  passed; manifest, clang-format dry-run and `git diff --check` clean.
+  R165 heavy 4/4 (`117.3 s`), legacy 23/23 (`25.3 s`) and reference-data
+  check (`50.4 s`) remain unaffected.
+
 
 - Added `cpp/tests/TestSections.h` (`--section`/`--list-sections` parsing,
   section timing helper) and `cmake/CheckTestSections.cmake` with the
