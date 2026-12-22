@@ -500,11 +500,12 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   CLI/job input and record field, direct A=3/4 M_T proton/neutron
   insertions in the highest-weight reference space, and enables
   `supportsExplicitMT` in the cgv1 backend descriptor.
-- O54: cgv2 thin CLI (`gausscode-cgv2`, R179–R180): `capabilities` and
-  `run` over the Set 0/1/2 reader/adapter with 47-column CSV/table,
-  record and `--state FILE` reference/psi1 export (state file v3 plus
-  record pointer/hash; single-channel A=3..6); see `manual.md` "cgv2 CLI
-  (`gausscode-cgv2`)" and `cgv2.md`.
+- O54: cgv2 thin CLI (`gausscode-cgv2`, R179–R181): `capabilities` and
+  `run` over the Set 0/1/2 reader/adapter with 47-column CSV/table
+  (full-row parity with the cgv1 force-set path, including Set-1 table
+  provenance), compact provenance record and `--state FILE` reference/psi1
+  export (state file v3 plus record pointer/hash; single-channel A=3..6);
+  see `manual.md` "cgv2 CLI (`gausscode-cgv2`)" and `cgv2.md`.
 - O47: CLI output/UI done (R170–R173, audit fixes R176): native
   `--format csv|table` (job key `format`, also `job --format`) table
   output with default CSV/record unchanged (`TestReport`); standalone

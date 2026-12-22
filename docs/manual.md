@@ -738,30 +738,53 @@ gausscode-cgv2`):
 prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
 `operator_character`, `context` (`quantumContextRecord`) and
 `capability: ok` or the capability message (exit 0/2). `--particles A`
-is required without `--basis`; `--two-t T` supplies twice-T when
-checking `--two-mt M`.
+is required without `--basis`. `--two-t T` sets the reference twice-T
+used with `--two-mt M`; without it the value comes from the fixture/
+`--sector`, or the ground-state value (A=3: 1, A=4: 0).
 
 `run` materializes the resolved force set through the cgv2 adapter and
-solves the Stage A perturbative driver. It emits the same 47-column CSV
-as the cgv1 force-set path (`--format table` prints the human table to
-stdout; `--csv PATH` always writes CSV) and an optional `--record PATH`
-line (`record: mode=cgv2 ... force_set=... h0_model=... parameter_set=...
+solves the Stage A perturbative driver. Rows have the cgv1 47-column
+layout and match the cgv1 force-set path field for field for the same
+input, including the Set-1 table provenance columns (`pieces`,
+`w1_table_sha256`, `consumed_blocks`, `ignored_blocks`). `--format table`
+prints the human table to stdout; `--csv PATH` always writes CSV; without
+either, stdout is CSV. Options: `--force-set 0|1|2` (expected set),
+`--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH`, `--term b,kappa,g` /
+`--term-w1 b,kappa,g` (repeatable inventory overrides), `--particles A`,
+`--orbital-l 0|1` (A=5 only; A=6 and A=2..4 reject non-zero),
+`--channel SD` (A=5/6), `--component N` (A=5/6, required),
+`--two-mt M` (A=3/4 run), `--sector L,twoS,twoJ,twoT,parity` (A=3/4;
+A=2 and A=5/6 reject it), `--trap H0`, `--overlap-tolerance T`,
+`--state FILE`. `--two-t` is capabilities-only. A=2 runs yield `1S0` and
+`3S1` rows; A=3/4 use the explicit L=0 sector from `--basis` or
+`--sector`; A=5/6 require `--component`. The committed
+`examples/force-sets` fixtures have no L=2 block, so the coupled
+`--channel SD` solve rejects them (as the cgv1 CLI does) with `cluster
+reference is not the lowest retained state`; SD needs a fixture whose
+L=0 reference is the lowest retained state. Errors exit 2 with a
+`gausscode-cgv2:` message.
+
+`--record PATH` writes one line of space-separated `key=value` tokens
+with no whitespace inside values: `record: mode=cgv2 basis_sha256=...
+basis_hash=... inventory_sha256=... inventory_tables=...
+inventory_tables_sha256=... traps=... levels=1 [sector=L,twoS,twoJ,twoT,
+parity] overlap_tolerance=... force_set=... h0_model=... parameter_set=...
 iterated=... w1=... w2=... three_nf=... four_nf=... pair_h0=...
-pair_w1=... iteration=... ordering=... context=... [state_file=...
-state_sha256=...] status=ok`). `--state FILE` (R180; single-channel
-A=3..6 runs) writes a v3 state file containing the reference state and
-first-order `psi1` (`perturbativeReferenceExport` + `writeStateFile`)
-and adds the `state_file`/`state_sha256` fields to the record; A=2
-multi-channel runs reject it. Options:
-`--force-set 0|1|2` (expected set), `--no-w1-3nf`, `--no-w1-4nf`,
-`--nn-table-w1 PATH`, `--term b,kappa,g` / `--term-w1 b,kappa,g`
-(repeatable inventory overrides), `--particles A`, `--orbital-l L`,
-`--channel SD` (A=5/6), `--component N` (A=5/6), `--two-mt M` (A=3/4),
-`--sector L,twoS,twoJ,twoT,parity` (A=3/4 override), `--trap H0`,
-`--overlap-tolerance T`, `--state FILE`. A=2 runs yield `1S0` and
-`3S1` rows; A=3/4 use the explicit L=0 sector; A=5/6 require
-`--component`. Errors exit 2 with a `gausscode-cgv2:` message. The cgv1
-`gausscode` CLI (including its `--force-set` path) is unchanged.
+pair_w1=... iteration=... ordering=... context=... [pieces=... tensor_mode=...
+d_wave_probability=... nn_tables=w1:... w1_table_sha256=...
+h0_table_sha256= consumed_blocks=... ignored_blocks=...]
+reference_blocks=... physconst=... [state_file=... state_sha256=...]
+status=ok code_version=... code_commit=...`. The `ordering` value is the
+compact `;`-separated form (the `capabilities` display keeps `"; "`),
+`sector` appears for A=3/4, and the Set-1 table fields appear when a W1
+table is present.
+
+`--state FILE` (R180; single-channel A=3..6 Stage A runs) writes a v3
+state file containing the reference state and first-order `psi1`
+(`perturbativeReferenceExport` + `writeStateFile`) and adds the
+`state_file`/`state_sha256` record fields; A=2 multi-channel runs reject
+it. The cgv1 `gausscode` CLI (including its `--force-set` path) is
+unchanged.
 
 ## Job files and constants
 

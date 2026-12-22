@@ -205,8 +205,9 @@ CTest targets:
   arithmetic, W1 scaling, SU(4) degeneracy, many-body kernel PSD, exact
   trap limit, export consistency, A=3/4 `M_T` legacy parity and charge
   symmetry) and the thin `gausscode-cgv2` CLI (`capabilities`, `run`,
-  golden rows, record/table, `--two-mt`, `--state` reference/psi1 export
-  and record pointer/hash, error exits).
+  golden rows, record/table, `--two-mt`, `--trap`, `--term-w1`, `--state`
+  reference/psi1 export and record pointer/hash, full-row cgv1 CLI parity
+  across Sets 0/1/2 and A=2..6, option-rejection contract, error exits).
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,

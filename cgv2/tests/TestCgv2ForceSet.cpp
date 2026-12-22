@@ -72,16 +72,21 @@ fs::path tempDir() {
   return dir;
 }
 
+// Record form: compact (no spaces after ';'); the display form keeps `"; "`.
 const std::string kSet0Record =
-    "force_set=0; h0_model=su4-common; iterated=nn-h0; "
-    "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1; "
-    "w2=none; 3nf=W1; 4nf=W1; iteration=W1-only";
+    "force_set=0;h0_model=su4-common;iterated=nn-h0;"
+    "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1;"
+    "w2=none;3nf=W1;4nf=W1;iteration=W1-only";
 const std::string kSet1Record =
-    "force_set=1; h0_model=su4-common; iterated=nn-h0; "
-    "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1,table-w1; "
-    "w2=none; 3nf=W1; 4nf=W1; iteration=W1-only";
+    "force_set=1;h0_model=su4-common;iterated=nn-h0;"
+    "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1,table-w1;"
+    "w2=none;3nf=W1;4nf=W1;iteration=W1-only";
 const std::string kSet2Record =
-    "force_set=2; h0_model=separable-singlet-triplet; iterated=pair-h0; "
+    "force_set=2;h0_model=separable-singlet-triplet;iterated=pair-h0;"
+    "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1;"
+    "w2=none;3nf=W1;4nf=W1;iteration=W1-only";
+const std::string kSet0Display =
+    "force_set=0; h0_model=su4-common; iterated=nn-h0; "
     "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1; "
     "w2=none; 3nf=W1; 4nf=W1; iteration=W1-only";
 
@@ -108,6 +113,8 @@ int main() {
   CHECK(set0.contacts.size() == 2);
   CHECK(!set0.w1Table);
   CHECK(orderingRecord(set0) == kSet0Record);
+  CHECK(orderingSummary(set0).str() == kSet0Display);
+  CHECK(orderingRecord(set0).find(' ') == std::string::npos);
   CHECK(pairForceRecord(set0, Placement::H0) == "common:-17.0,range:2.0");
   CHECK(pairForceRecord(set0, Placement::W1) ==
         "singlet:-12.0,triplet:-6.0,range:1.7");
@@ -122,6 +129,9 @@ int main() {
   CHECK(manifest1.rfind("table-w1:", 0) == 0);
   CHECK(manifest1.find(',') == std::string::npos);
   CHECK(inventoryTableHash(set1).size() == 64);
+  CHECK(w1TableFingerprint(set1).size() == 64);
+  CHECK(manifest1 == "table-w1:" + w1TableFingerprint(set1));
+  CHECK(w1TableFingerprint(set0).empty());
   CHECK(orderingRecord(set1) == kSet1Record);
 
   const ResolvedForceSet set2 =

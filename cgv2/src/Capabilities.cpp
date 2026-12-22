@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "gausscode/Momentum.h"
+#include "gausscode/TablePotential.h"
 
 namespace cgv2 {
 
@@ -119,6 +120,14 @@ void validateForceSetCapabilities(const ResolvedForceSet &spec,
     if (!context.clusterChannel.empty() && context.clusterChannel != "SD")
       throw std::invalid_argument(
           withParticles(particles, "cluster channel must be SD or empty"));
+  } else {
+    // A=2..4 explicit reference sectors have no orbital or cluster channel.
+    if (context.orbitalL != 0)
+      throw std::invalid_argument(
+          withParticles(particles, "explicit sectors use orbitalL=0 only"));
+    if (!context.clusterChannel.empty())
+      throw std::invalid_argument(
+          withParticles(particles, "explicit sectors have no cluster channel"));
   }
 
   bool haveOneS0 = false;
@@ -258,6 +267,31 @@ OperatorCharacter forceSetCharacter(const ResolvedForceSet &spec) {
 
 ObservableCharacter observableCharacter(ObservableKind kind) {
   return ObservableCharacter{kind, IsospinCharacter::TzConserving, true};
+}
+
+TableProvenance tableProvenance(const ResolvedForceSet &spec,
+                                const SystemContext &context) {
+  validateForceSetSchema(spec);
+  TableProvenance out;
+  out.consumedBlocks = "none";
+  out.ignoredBlocks = "none";
+  if (spec.set != ForceSet::Set1 || !spec.w1Table || !spec.w1Table->table)
+    return out;
+  // Force-set Set 1 is always incremental (no cumulative-table state in the
+  // cgv2 schema). Coverage follows the cgv1 force-set rule: A=2, A=5/6 S and
+  // the A=5 P reference consume only the S-wave blocks; other modes use the
+  // full explicit-sector coverage.
+  out.pieces = "incremental";
+  out.w1TableSha256 = w1TableFingerprint(spec);
+  const bool l0Only = context.particles == 2 ||
+                      ((context.particles == 5 || context.particles == 6) &&
+                       context.clusterChannel.empty() &&
+                       !(context.particles == 5 && context.orbitalL == 1));
+  const gausscode::TableCoverage coverage =
+      gausscode::tableCoverage(*spec.w1Table->table, l0Only ? 1 : 0);
+  out.consumedBlocks = coverage.consumedText();
+  out.ignoredBlocks = coverage.ignoredText();
+  return out;
 }
 
 std::string quantumContextRecord(const QuantumContext &context) {

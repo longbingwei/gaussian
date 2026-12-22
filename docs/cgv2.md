@@ -129,7 +129,10 @@ cgv2 owns no solver or basis generator; its core is library-only. R179
 adds a thin `gausscode-cgv2` CLI (`cgv2/app/GausscodeCgv2.cpp`) with
 `capabilities` and `run` over the existing reader/adapter, per the
 2026-12-22 interface decision (superseding the F4/F5 library-only
-wording). The conservative F3 adapter exposes only what
+wording); R181 aligns its 47-column rows and record provenance with the
+cgv1 force-set path and pins the option-validation contract (A=5/6
+reject `--sector`, `run` rejects `--two-t`, A=2..4 reject `--orbital-l`
+and cluster channels). The conservative F3 adapter exposes only what
 `gausscode_core` can guarantee and rejects unsupported quantum/symmetry
 contexts (O48/O50); wavefunction output is tracked as O51.
 

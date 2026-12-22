@@ -1,3 +1,46 @@
+# 2026-12-22: R181 Audit fixes: CLI provenance parity and option contract
+
+- Audit of R177–R180 (git-range review plus cgv1/cgv2 CLI probes)
+  found the cgv2 CLI row provenance and record line did not match the
+  cgv1 force-set path, option restrictions were partly dead or missing,
+  and export/capability semantics needed closure (addressed here and in
+  R182).
+- Provenance: added `OrderingSummary::compact()` (record form without
+  `"; "`; `str()` keeps the display form) and made `orderingRecord()`
+  return it; added `w1TableFingerprint()` and
+  `cgv2::tableProvenance()` (incremental pieces, Set-1 W1 table
+  fingerprint, `tableCoverage` consumed/ignored blocks following the
+  cgv1 system/channel rule). The CLI now fills `pieces`,
+  `w1_table_sha256`, `consumed_blocks` and `ignored_blocks` in the
+  47-column rows; all R181 parity rows match cgv1 field for field.
+- Record: one line of space-separated `key=value` tokens with no
+  whitespace in values; adds `inventory_tables`,
+  `inventory_tables_sha256`, `traps`, `levels=1`, `sector` (A=3/4),
+  `overlap_tolerance`, the compact `ordering`, Set-1 `pieces`/
+  `tensor_mode`/`d_wave_probability`/`nn_tables`/`w1_table_sha256`/
+  `h0_table_sha256`/`consumed_blocks`/`ignored_blocks`,
+  `reference_blocks`, `physconst`, `code_version` and `code_commit`.
+- Option contract: `validateForceSetCapabilities` rejects orbitalL != 0
+  and cluster channels for A=2..4 (A=6 already requires L=0); the CLI
+  rejects `--sector` for A=5/6 (previously unreachable dead check),
+  `--two-t` in `run`, and defaults the `capabilities` twice-T to the
+  ground-state value (A=3: 1, A=4: 0) when no fixture/sector/`--two-t`
+  is given; removed the unused `Options::sector` field, stale comment,
+  unused `<cstdio>` include and bare `term` identifier.
+- Tests: `TestCgv2ForceSet` pins the compact record form and
+  `w1TableFingerprint`; `TestCgv2Capabilities` covers the A=2..4 mode
+  rejections and `tableProvenance` (committed tables and an SD-block
+  copy for the mode-dependent coverage); `TestCgv2Cli` adds full-row
+  parity against the cgv1 CLI (`CGV1_BINARY`) for Sets 0/1/2 across
+  A=2..6, stdout CSV, `--trap`, `--term-w1`, record field checks with a
+  space-free-line invariant and the option-rejection cases.
+- Docs: `docs/manual.md` cgv2 CLI section (parity, option restrictions,
+  SD fixture limitation, record fields), `docs/cgv2.md`, `cgv2/README.md`,
+  `docs/forces.md`, `docs/testing.md`, O54 detail.
+- Gates: full build OK; cgv2 suite 7/7 in `22.97 s`; `check-fast
+  --parallel 12` 47/47 in `52.22 s` ctest (`54.48 s` wall); clang-format
+  dry-run and `git diff --check` clean. No cgv1 changes.
+
 # 2026-12-22: R180 cgv2 CLI state export (O54)
 
 - `gausscode-cgv2 run --state FILE`: for single-channel A=3..6 runs,

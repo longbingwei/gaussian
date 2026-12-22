@@ -1,4 +1,6 @@
-// CG-v2 R179: thin `gausscode-cgv2` CLI (capabilities + run) tests.
+// CG-v2 R179: thin `gausscode-cgv2` CLI (capabilities + run) tests. R181
+// adds full-row parity against the cgv1 CLI, provenance record/column
+// checks, stdout CSV and the option-rejection contract.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -83,14 +85,26 @@ std::vector<std::vector<std::string>> readCsv(const fs::path &path) {
   return rows;
 }
 
-int runCapture(const std::string &args, const fs::path &out,
-               const fs::path &err, const fs::path &cwd = fs::path()) {
-  const std::string bin = std::string("\"") + CGV2_BINARY + "\"";
+int runCapture(const std::string &binary, const std::string &args,
+               const fs::path &out, const fs::path &err,
+               const fs::path &cwd = fs::path()) {
+  const std::string bin = std::string("\"") + binary + "\"";
   std::string cmd = bin + " " + args;
   if (!cwd.empty())
     cmd = "cd \"" + cwd.string() + "\" && " + cmd;
   cmd += " > \"" + out.string() + "\" 2> \"" + err.string() + "\"";
   return std::system(cmd.c_str());
+}
+
+// Value of a `key=value` token in the single-line record (space separated).
+std::string recordField(const std::string &record, const std::string &key) {
+  std::istringstream in(record);
+  std::string token;
+  const std::string prefix = key + "=";
+  while (in >> token)
+    if (token.rfind(prefix, 0) == 0)
+      return token.substr(prefix.size());
+  return "";
 }
 
 struct Golden {
@@ -99,16 +113,21 @@ struct Golden {
   int component;
 };
 
+std::string fixturePath(const fs::path &base, int A) {
+  return (base / "fixtures" /
+          (A == 2   ? "deuteron.txt"
+           : A == 3 ? "triton.txt"
+           : A == 4 ? "alpha.txt"
+           : A == 5 ? "nalpha.txt"
+                    : "a6.txt"))
+      .string();
+}
+
 std::string runArgs(const fs::path &root, const Golden &g, const fs::path &csv,
                     const fs::path &rec, const std::string &extra) {
   const std::string base = (root / "examples" / "force-sets").string();
   std::string args = "run --inventory \"" + base + "/" + g.set + "/" + g.set +
-                     ".inv\" --basis \"" + base + "/fixtures/" +
-                     (g.A == 2   ? "deuteron.txt"
-                      : g.A == 3 ? "triton.txt"
-                      : g.A == 4 ? "alpha.txt"
-                      : g.A == 5 ? "nalpha.txt"
-                                 : "a6.txt") +
+                     ".inv\" --basis \"" + fixturePath(base, g.A) +
                      "\" --force-set " + g.set;
   if (g.A == 2)
     args += " --no-w1-3nf --no-w1-4nf";
@@ -118,6 +137,49 @@ std::string runArgs(const fs::path &root, const Golden &g, const fs::path &csv,
   if (extra.size())
     args += " " + extra;
   return args;
+}
+
+// Full 47-column row parity against the cgv1 force-set CLI for the same
+// input (R181): catches lost provenance columns as well as numerics.
+void checkParity(const fs::path &root, const fs::path &dir, const char *set,
+                 int A, int component) {
+  const fs::path base = root / "examples" / "force-sets";
+  const char *system = A == 2   ? "deuteron"
+                       : A == 3 ? "triton"
+                       : A == 4 ? "alpha"
+                       : A == 5 ? "n-alpha"
+                                : "a6";
+  const fs::path gcsv = dir / "cgv1.csv";
+  const fs::path ccsv = dir / "cgv2.csv";
+  const fs::path out = dir / "out.txt";
+  const fs::path err = dir / "err.txt";
+  const std::string setStr(set);
+  std::string common =
+      "--inventory \"" + (base / setStr / (setStr + ".inv")).string() +
+      "\" --basis \"" + fixturePath(base, A) + "\" --force-set " + setStr;
+  if (A == 2)
+    common += " --no-w1-3nf --no-w1-4nf";
+  CHECK(runCapture(CGV1_BINARY,
+                   std::string(system) + " " + common + " --csv \"" +
+                       gcsv.string() + "\"",
+                   out, err) == 0);
+  std::string cgv2args = "run " + common;
+  if (A == 5 || A == 6)
+    cgv2args += " --component " + std::to_string(component);
+  cgv2args += " --csv \"" + ccsv.string() + "\"";
+  CHECK(runCapture(CGV2_BINARY, cgv2args, out, err) == 0);
+  const auto want = readCsv(gcsv);
+  const auto got = readCsv(ccsv);
+  CHECK(want.size() == got.size());
+  CHECK(want == got);
+  if (want != got && want.size() == got.size() && want.size() >= 2 &&
+      want[1].size() == got[1].size()) {
+    for (size_t k = 0; k < want[1].size(); ++k)
+      if (want[1][k] != got[1][k])
+        std::printf("  parity %s A=%d column %zu '%s': cgv1 '%s' cgv2 '%s'\n",
+                    set, A, k, want[0][k].c_str(), want[1][k].c_str(),
+                    got[1][k].c_str());
+  }
 }
 
 } // namespace
@@ -134,40 +196,66 @@ int main() {
   const fs::path csv = dir / "out.csv";
   const fs::path rec = dir / "out.rec";
   const fs::path base = root / "examples" / "force-sets";
+  const std::string cgv2 = CGV2_BINARY;
 
-  // 1. capabilities: valid A=3 twoMT and rejected capability contexts.
+  // 1. capabilities: valid A=3 twoMT (default ground-state twoT) and
+  // rejected capability contexts.
   {
     const std::string args = "capabilities --inventory \"" +
                              (base / "set0" / "set0.inv").string() +
                              "\" --particles 3 --two-t 1 --two-mt 1";
-    CHECK(runCapture(args, out, err) == 0);
+    CHECK(runCapture(cgv2, args, out, err) == 0);
     const std::string text = readAll(out);
     CHECK(text.find("force_set: 0\n") != std::string::npos);
+    CHECK(text.find("ordering: force_set=0; h0_model=su4-common;") !=
+          std::string::npos);
     CHECK(text.find("capability: ok\n") != std::string::npos);
     CHECK(text.find("context: particles=3;orbitalL=0;clusterChannel=none;"
                     "twoMT=1;clusterComponent=none\n") != std::string::npos);
     CHECK(text.find("operator_character: rotation=scalar parity=even") !=
           std::string::npos);
-    CHECK(runCapture("capabilities --inventory \"" +
+    // Without --two-t the A=3 ground-state twice-T (1) is used.
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
+                         (base / "set0" / "set0.inv").string() +
+                         "\" --particles 3 --two-mt 1",
+                     out, err) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
                          (base / "set0" / "set0.inv").string() +
                          "\" --particles 3 --two-t 1 --two-mt 0",
                      out, err) != 0);
     CHECK(readAll(out).find("capability: cgv2 capability:") !=
           std::string::npos);
-    CHECK(runCapture("capabilities --inventory \"" +
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
                          (base / "set0" / "set0.inv").string() +
                          "\" --particles 5",
                      out, err) != 0);
-    CHECK(runCapture("capabilities --inventory \"" +
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
                          (base / "set0" / "set0.inv").string() +
                          "\" --particles 3 --force-set 1",
                      out, err) != 0);
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
+                         (base / "set0" / "set0.inv").string() +
+                         "\" --basis \"" + fixturePath(base, 3) +
+                         "\" --two-mt 1",
+                     out, err) == 0);
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
+                         (base / "set0" / "set0.inv").string() +
+                         "\" --particles 3 --orbital-l 1",
+                     out, err) != 0);
   }
 
-  // 2. run A=2 set0 (two channels): CSV matches golden rows + record.
+  // 2. run A=2 set0 (two channels): CSV matches golden rows, stdout CSV
+  // matches the --csv file, and the record line is compact/complete.
   {
     const Golden g = {"set0", 2, 0};
-    CHECK(runCapture(runArgs(root, g, csv, rec, ""), out, err) == 0);
+    CHECK(runCapture(cgv2, runArgs(root, g, csv, rec, ""), out, err) == 0);
     const auto rows = readCsv(csv);
     CHECK(rows.size() == 3 && rows[1].size() == 47 && rows[2].size() == 47);
     if (rows.size() == 3 && rows[1].size() == 47 && rows[2].size() == 47) {
@@ -178,20 +266,49 @@ int main() {
       CHECK_CLOSE(std::stod(rows[1][14]), 1.977100308, 2e-5);
       CHECK_CLOSE(std::stod(rows[2][9]), -2.463045905, 2e-5);
       CHECK_CLOSE(std::stod(rows[2][12]), -0.456060129, 2e-5);
+      CHECK(rows[1][34] == "" && rows[1][36] == ""); // no W1 table
+      CHECK(rows[1][38] == "none" && rows[1][39] == "none");
+      CHECK(rows[1][40] == "1");
     }
+    // Default stdout is the 47-column CSV.
+    const fs::path stdoutCsv = dir / "stdout.csv";
+    CHECK(runCapture(cgv2,
+                     "run --inventory \"" +
+                         (base / "set0" / "set0.inv").string() +
+                         "\" --basis \"" + fixturePath(base, 2) +
+                         "\" --force-set 0 --no-w1-3nf --no-w1-4nf",
+                     stdoutCsv, err) == 0);
+    CHECK(readCsv(stdoutCsv) == rows);
     const std::string record = readAll(rec);
     CHECK(record.find("record: mode=cgv2 ") == 0);
-    CHECK(record.find(" force_set=0 ") != std::string::npos);
-    CHECK(record.find(" h0_model=su4-common ") != std::string::npos);
-    CHECK(record.find(" parameter_set=example-set0-") != std::string::npos);
-    CHECK(record.find(" status=ok\n") != std::string::npos);
+    CHECK(record.find("; ") == std::string::npos);
+    CHECK(recordField(record, "mode") == "cgv2");
+    CHECK(recordField(record, "force_set") == "0");
+    CHECK(recordField(record, "h0_model") == "su4-common");
+    CHECK(recordField(record, "parameter_set") == "example-set0-triton");
+    CHECK(recordField(record, "traps") == "0.5");
+    CHECK(recordField(record, "levels") == "1");
+    CHECK(recordField(record, "sector").empty());
+    CHECK(recordField(record, "overlap_tolerance") == "1e-08");
+    // A=2 disables the W1 3NF/4NF terms (--no-w1-3nf --no-w1-4nf).
+    CHECK(recordField(record, "ordering") ==
+          "force_set=0;h0_model=su4-common;iterated=nn-h0;"
+          "w1=c1s0-w1,c3s1-w1,pair-w1;w2=none;3nf=none;4nf=none;"
+          "iteration=W1-only");
+    CHECK(recordField(record, "inventory_tables") == "none");
+    CHECK(recordField(record, "reference_blocks") == "1");
+    CHECK(recordField(record, "physconst").rfind("hbarC:", 0) == 0);
+    CHECK(recordField(record, "status") == "ok");
+    CHECK(!recordField(record, "code_version").empty());
+    CHECK(!recordField(record, "code_commit").empty());
   }
 
-  // 3. run A=3 set0 with table output: CSV + golden row + provenance footer.
+  // 3. run A=3 set0 with table output: CSV + golden row + provenance footer,
+  // sector/overlap record fields and the twoMT charge-radius difference.
   {
     const Golden g = {"set0", 3, 0};
-    CHECK(runCapture(runArgs(root, g, csv, rec, "--format table"), out, err) ==
-          0);
+    CHECK(runCapture(cgv2, runArgs(root, g, csv, rec, "--format table"), out,
+                     err) == 0);
     const auto rows = readCsv(csv);
     CHECK(rows.size() == 2 && rows[1].size() == 47);
     if (rows.size() == 2 && rows[1].size() == 47) {
@@ -204,11 +321,18 @@ int main() {
     CHECK(table.find("e0_mev") != std::string::npos);
     CHECK(table.find("provenance: force_set=0 h0_model=su4-common") !=
           std::string::npos);
+    const std::string record = readAll(rec);
+    CHECK(record.find("; ") == std::string::npos);
+    CHECK(recordField(record, "sector") == "0,1,1,1,1");
+    CHECK(recordField(record, "traps") == "0.0");
+    CHECK(recordField(record, "context") ==
+          "particles=3;orbitalL=0;clusterChannel=none;twoMT=none;"
+          "clusterComponent=none");
     // twoMT=+1 changes the charge radius (Z=2) and is recorded.
     const fs::path heCsv = dir / "he.csv";
     const fs::path heRec = dir / "he.rec";
-    CHECK(runCapture(runArgs(root, g, heCsv, heRec, "--two-mt 1"), out, err) ==
-          0);
+    CHECK(runCapture(cgv2, runArgs(root, g, heCsv, heRec, "--two-mt 1"), out,
+                     err) == 0);
     const auto heRows = readCsv(heCsv);
     CHECK(heRows.size() == 2 && heRows[1].size() == 47);
     if (rows.size() == 2 && heRows.size() == 2 && rows[1].size() == 47 &&
@@ -217,13 +341,28 @@ int main() {
       CHECK(std::fabs(std::stod(heRows[1][18]) - std::stod(rows[1][18])) >
             1e-3);
     }
-    CHECK(readAll(heRec).find("twoMT=1") != std::string::npos);
+    CHECK(recordField(readAll(heRec), "context").find("twoMT=1") !=
+          std::string::npos);
+    // --trap overrides the fixture trap and is recorded.
+    const fs::path trapCsv = dir / "trap.csv";
+    const fs::path trapRec = dir / "trap.rec";
+    CHECK(runCapture(cgv2, runArgs(root, g, trapCsv, trapRec, "--trap 5.0"),
+                     out, err) == 0);
+    const auto trapRows = readCsv(trapCsv);
+    CHECK(trapRows.size() == 2 && trapRows[1].size() == 47);
+    if (trapRows.size() == 2 && trapRows[1].size() == 47) {
+      CHECK_CLOSE(std::stod(trapRows[1][2]), 5.0, 1e-12);
+      CHECK(std::fabs(std::stod(trapRows[1][8]) - std::stod(rows[1][8])) >
+            1e-3);
+    }
+    CHECK(recordField(readAll(trapRec), "traps") == "5.0");
   }
 
-  // 4. run A=5 set1 component 1: golden row + record context.
+  // 4. run A=5 set1 component 1: golden row, table provenance columns and
+  // record fields.
   {
     const Golden g = {"set1", 5, 1};
-    CHECK(runCapture(runArgs(root, g, csv, rec, ""), out, err) == 0);
+    CHECK(runCapture(cgv2, runArgs(root, g, csv, rec, ""), out, err) == 0);
     const auto rows = readCsv(csv);
     CHECK(rows.size() == 2 && rows[1].size() == 47);
     if (rows.size() == 2 && rows[1].size() == 47) {
@@ -231,11 +370,33 @@ int main() {
       CHECK_CLOSE(std::stod(rows[1][9]), -21.274625156, 2e-5);
       CHECK_CLOSE(std::stod(rows[1][12]), -0.000002415, 2e-5);
       CHECK_CLOSE(std::stod(rows[1][14]), 1.574861905, 2e-5);
+      CHECK(rows[1][34] == "incremental");
+      CHECK(rows[1][36].size() == 64);
+      CHECK(rows[1][38] == "1S0,3S1");
+      CHECK(rows[1][39] == "none");
     }
     const std::string record = readAll(rec);
-    CHECK(record.find(" force_set=1 ") != std::string::npos);
-    CHECK(record.find(" parameter_set=example-set1-") != std::string::npos);
-    CHECK(record.find(";clusterComponent=1 ") != std::string::npos);
+    CHECK(record.find("; ") == std::string::npos);
+    CHECK(recordField(record, "force_set") == "1");
+    CHECK(recordField(record, "parameter_set") == "example-set1-triton");
+    CHECK(recordField(record, "pieces") == "incremental");
+    CHECK(recordField(record, "w1_table_sha256").size() == 64);
+    CHECK(recordField(record, "consumed_blocks") == "1S0,3S1");
+    CHECK(recordField(record, "ignored_blocks") == "none");
+    CHECK(recordField(record, "inventory_tables") ==
+          "table-w1:" + recordField(record, "w1_table_sha256"));
+    CHECK(recordField(record, "context").find(";clusterComponent=1") !=
+          std::string::npos);
+    // W1 many-body override (--term-w1) replaces the W1 3NF/4NF terms.
+    const fs::path ovCsv = dir / "override.csv";
+    const fs::path ovRec = dir / "override.rec";
+    const Golden g2 = {"set0", 2, 0};
+    CHECK(runCapture(cgv2,
+                     runArgs(root, g2, ovCsv, ovRec,
+                             "--term-w1 3,2.0,-5.0 --term-w1 4,1.2,1.5"),
+                     out, err) == 0);
+    CHECK(readCsv(ovCsv).size() == 3);
+    CHECK(readAll(ovRec).find("record: mode=cgv2 ") == 0);
   }
 
   // 5. run --state FILE: reference/psi1 export, labels and record pointer.
@@ -243,7 +404,8 @@ int main() {
     const fs::path state = dir / "state.txt";
     const fs::path stateRec = dir / "state.rec";
     const Golden g3 = {"set0", 3, 0};
-    CHECK(runCapture(runArgs(root, g3, csv, stateRec,
+    CHECK(runCapture(cgv2,
+                     runArgs(root, g3, csv, stateRec,
                              "--two-mt 1 --state \"" + state.string() + "\""),
                      out, err) == 0);
     const std::string text = readAll(state);
@@ -260,13 +422,15 @@ int main() {
     if (rows.size() == 2 && rows[1].size() == 47)
       CHECK(parsed.state.channel == rows[1][1]);
     const std::string record = readAll(stateRec);
-    CHECK(record.find(" state_file=" + state.string() +
-                      " state_sha256=" + gs::sha256Hex(text) +
-                      " status=ok\n") != std::string::npos);
+    CHECK(record.find("; ") == std::string::npos);
+    CHECK(recordField(record, "state_file") == state.string());
+    CHECK(recordField(record, "state_sha256") == gs::sha256Hex(text));
+    CHECK(recordField(record, "status") == "ok");
     // Cluster A=5 state carries cluster metadata.
     const fs::path naState = dir / "na_state.txt";
     const Golden g5 = {"set1", 5, 1};
-    CHECK(runCapture(runArgs(root, g5, csv, rec,
+    CHECK(runCapture(cgv2,
+                     runArgs(root, g5, csv, rec,
                              "--state \"" + naState.string() + "\""),
                      out, err) == 0);
     const std::string naText = readAll(naState);
@@ -281,34 +445,73 @@ int main() {
     // Multi-channel A=2 runs reject --state.
     const Golden g2 = {"set0", 2, 0};
     CHECK(runCapture(
+              cgv2,
               runArgs(root, g2, csv, rec,
                       "--state \"" + (dir / "bad_state.txt").string() + "\""),
               out, err) != 0);
     CHECK(readAll(err).find("single-channel") != std::string::npos);
   }
 
-  // 6. Error exits: schema/capability/CLI errors name the problem.
+  // 6. Full-row parity against the cgv1 force-set CLI for all systems/sets
+  // (R181), including the table-driven Set 1 provenance columns.
+  checkParity(root, dir, "set1", 2, 0);
+  checkParity(root, dir, "set0", 3, 0);
+  checkParity(root, dir, "set1", 4, 0);
+  checkParity(root, dir, "set2", 5, 1);
+  checkParity(root, dir, "set0", 6, 0);
+
+  // 7. Error exits: schema/capability/CLI errors name the problem.
   {
     CHECK(runCapture(
+              cgv2,
               "run --inventory \"" + (base / "set0" / "set0.inv").string() +
-                  "\" --basis \"" +
-                  (base / "fixtures" / "triton.txt").string() + "\" --two-mt 0",
+                  "\" --basis \"" + fixturePath(base, 3) + "\" --two-mt 0",
               out, err) != 0);
     CHECK(readAll(err).find("twoMT") != std::string::npos);
-    CHECK(runCapture("run --inventory \"" +
-                         (base / "set0" / "set0.inv").string() +
-                         "\" --basis \"" +
-                         (base / "fixtures" / "nalpha.txt").string() +
-                         "\" --component 9",
-                     out, err) != 0);
+    CHECK(runCapture(
+              cgv2,
+              "run --inventory \"" + (base / "set0" / "set0.inv").string() +
+                  "\" --basis \"" + fixturePath(base, 5) + "\" --component 9",
+              out, err) != 0);
     CHECK(readAll(err).find("clusterComponent") != std::string::npos);
-    CHECK(runCapture("run --basis \"" +
-                         (base / "fixtures" / "triton.txt").string() + "\"",
-                     out, err) != 0);
+    CHECK(runCapture(cgv2, "run --basis \"" + fixturePath(base, 3) + "\"", out,
+                     err) != 0);
     CHECK(readAll(err).find("--inventory") != std::string::npos);
-    CHECK(runCapture("capabilities --inventory \"" +
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
                          (dir / "missing.inv").string() + "\" --particles 3",
                      out, err) != 0);
+    // R181 option restrictions.
+    CHECK(runCapture(cgv2, runArgs(root, {"set0", 3, 0}, csv, rec, "--two-t 1"),
+                     out, err) != 0);
+    CHECK(readAll(err).find("--two-t") != std::string::npos);
+    CHECK(runCapture(
+              cgv2,
+              runArgs(root, {"set0", 5, 1}, csv, rec, "--sector 0,1,1,1,1"),
+              out, err) != 0);
+    CHECK(readAll(err).find("not --sector") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     runArgs(root, {"set0", 3, 0}, csv, rec, "--orbital-l 1"),
+                     out, err) != 0);
+    CHECK(readAll(err).find("orbitalL=0") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     runArgs(root, {"set0", 5, 1}, csv, rec, "--channel SD"),
+                     out, err) != 0);
+    CHECK(readAll(err).find("lowest retained state") != std::string::npos);
+    CHECK(runCapture(
+              cgv2,
+              "run --inventory \"" + (base / "set0" / "set0.inv").string() +
+                  "\" --basis \"" + fixturePath(base, 3) + "\" --format json",
+              out, err) != 0);
+    CHECK(readAll(err).find("--format expects csv or table") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "bogus --inventory \"" +
+                         (base / "set0" / "set0.inv").string() + "\"",
+                     out, err) != 0);
+    CHECK(readAll(err).find("unknown command") != std::string::npos);
+    CHECK(runCapture(cgv2, "--help", out, err) == 0);
+    CHECK(readAll(out).find("usage: gausscode-cgv2 run") != std::string::npos);
   }
 
   fs::remove_all(dir);

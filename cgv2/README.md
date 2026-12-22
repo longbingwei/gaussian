@@ -75,12 +75,20 @@ Current stages (F1-F5, plus R179 thin CLI):
   records, operator character, context, capability result) and
   `run --inventory FILE --basis FILE [options]` (Stage A Set 0/1/2
   rows as 47-column CSV/table, optional record and `--state FILE`
-  reference/psi1 export with record pointer/hash, R180). The cgv1
-  `gausscode` CLI and its force-set path are unchanged.
+  reference/psi1 export with record pointer/hash, R180). R181 adds
+  full-row parity with the cgv1 force-set CLI (including Set-1 table
+  provenance columns), the compact record `ordering` value with
+  `traps`/`sector`/`overlap_tolerance`/`physconst`/`code_version`/
+  `code_commit`/table fields, stdout CSV checks and the option
+  restrictions (A=5/6 reject `--sector`, `run` rejects `--two-t`, A=2..4
+  reject `--orbital-l`/cluster channels, capabilities defaults `--two-t`
+  to the A=3/4 ground-state value). The cgv1 `gausscode` CLI and its
+  force-set path are unchanged.
 - `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run paths, golden
-  rows, record/table output, `--two-mt`, `--state` export (A=3 twoMT and
-  A=5 cluster round-trips, record pointer/hash, A=2 rejection) and error
-  exits.
+  rows, record/table output, `--two-mt`, `--trap`, `--term-w1`, `--state`
+  export (A=3 twoMT and A=5 cluster round-trips, record pointer/hash, A=2
+  rejection), full-row parity with the cgv1 CLI for Sets 0/1/2 across
+  A=2..6 and the option-rejection contract (R181).
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,

@@ -57,7 +57,9 @@ target_link_libraries(TestCgv2Cli PRIVATE cgv2_force_sets gausscode_core)
 target_compile_options(TestCgv2Cli PRIVATE -Wall -Wextra)
 target_compile_definitions(TestCgv2Cli PRIVATE
   CGV2_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
-  CGV2_BINARY="$<TARGET_FILE:gausscode-cgv2>")
+  CGV2_BINARY="$<TARGET_FILE:gausscode-cgv2>"
+  CGV1_BINARY="$<TARGET_FILE:gausscode>")
+add_dependencies(TestCgv2Cli gausscode-cgv2 gausscode)
 add_test(NAME TestCgv2Cli COMMAND TestCgv2Cli)
 set_tests_properties(TestCgv2Cli PROPERTIES LABELS "cgv2;fast;cli")
 

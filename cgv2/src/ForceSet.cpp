@@ -718,6 +718,12 @@ std::string OrderingSummary::str() const {
          "; 3nf=" + threeNf + "; 4nf=" + fourNf + "; iteration=" + iteration;
 }
 
+std::string OrderingSummary::compact() const {
+  return "force_set=" + forceSet + ";h0_model=" + h0Model +
+         ";iterated=" + iterated + ";w1=" + w1 + ";w2=" + w2 +
+         ";3nf=" + threeNf + ";4nf=" + fourNf + ";iteration=" + iteration;
+}
+
 OrderingSummary orderingSummary(const ResolvedForceSet &spec) {
   validateForceSetSchema(spec);
   auto joinSorted = [](std::vector<std::string> items) {
@@ -766,7 +772,7 @@ OrderingSummary orderingSummary(const ResolvedForceSet &spec) {
 }
 
 std::string orderingRecord(const ResolvedForceSet &spec) {
-  return orderingSummary(spec).str();
+  return orderingSummary(spec).compact();
 }
 
 std::string pairForceRecord(const ResolvedForceSet &spec, Placement placement) {
@@ -793,6 +799,12 @@ std::string inventoryTableManifest(const ResolvedForceSet &spec) {
 
 std::string inventoryTableHash(const ResolvedForceSet &spec) {
   return gausscode::sha256Hex(inventoryTableManifest(spec));
+}
+
+std::string w1TableFingerprint(const ResolvedForceSet &spec) {
+  if (spec.set != ForceSet::Set1 || !spec.w1Table || !spec.w1Table->table)
+    return "";
+  return tableFingerprint(*spec.w1Table->table);
 }
 
 } // namespace cgv2

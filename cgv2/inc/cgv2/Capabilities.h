@@ -80,6 +80,17 @@ struct CapabilityResult {
   explicit operator bool() const { return ok; }
 };
 
+// Table provenance for the row/record fields (mirrors the cgv1 force-set
+// path): the Set-1 W1 table is always incremental, and its block coverage is
+// derived for the selected system/channel mode. Sets without a W1 table
+// return empty pieces/fingerprint and "none" consumed/ignored blocks.
+struct TableProvenance {
+  std::string pieces;
+  std::string w1TableSha256;
+  std::string consumedBlocks;
+  std::string ignoredBlocks;
+};
+
 OperatorCharacter operatorCharacter(const PairTerm &pair);
 OperatorCharacter operatorCharacter(const ManyBodyTerm &manyBody);
 OperatorCharacter operatorCharacter(const ContactTerm &contact);
@@ -87,6 +98,8 @@ OperatorCharacter operatorCharacter(const TableTerm &table);
 OperatorCharacter forceSetCharacter(const ResolvedForceSet &spec);
 ObservableCharacter observableCharacter(ObservableKind kind);
 std::string quantumContextRecord(const QuantumContext &context);
+TableProvenance tableProvenance(const ResolvedForceSet &spec,
+                                const SystemContext &context);
 
 BackendCapabilities cgv1BackendCapabilities();
 SystemContext systemContext(const QuantumContext &context);
