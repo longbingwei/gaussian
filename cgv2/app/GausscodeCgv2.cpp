@@ -259,6 +259,8 @@ int main(int argc, char **argv) {
           "--particles A (A=2..6) or --basis FILE is required");
     if (opt.statePath && opt.command != "run")
       throw std::runtime_error("--state is only valid with run");
+    if (opt.statePath && !checkStateExportCapability().ok)
+      throw std::runtime_error(checkStateExportCapability().message);
     if (opt.command == "run" && opt.twoT)
       throw std::runtime_error(
           "--two-t is only valid with capabilities (run takes twice-T from "
@@ -452,16 +454,21 @@ int main(int argc, char **argv) {
         ex.basis = exportBasis;
         ex.context = ctx;
         if (particles == 3 || particles == 4) {
+          // The exported coefficients are the explicit highest-weight
+          // (M_S=S, M_T=T) reference map; context.twoMT is the observable
+          // projection, not a different coefficient space (R178/R182).
           ex.twoS = sector->twoS;
           ex.twoT = sector->twoT;
           ex.twoJ = sector->twoJ;
           ex.parity = sector->parity;
-          ex.permutationConvention = "explicit-spin-isospin";
-          ex.spinIsospinConvention = "spin-local";
+          ex.permutationConvention = "explicit-sector";
+          ex.spinIsospinConvention = "highest-weight";
         } else if (particles == 5) {
           ex.twoS = 1;
           ex.twoT = 1;
-          ex.twoJ = 1;
+          // L=0: J = S = 1/2. L=1: the driver does not split the
+          // degenerate J=1/2,3/2 P-wave partners; record the lowest J.
+          ex.twoJ = std::abs(ex.twoS - 2 * ctx.orbitalL);
           ex.parity = (ctx.orbitalL & 1) ? -1 : 1;
           ex.permutationConvention = "cluster-internal";
           ex.spinIsospinConvention = "cluster";
@@ -470,7 +477,7 @@ int main(int argc, char **argv) {
           const int component = ctx.clusterComponent.value_or(0);
           ex.twoS = component < 3 ? 2 : 0;
           ex.twoT = component < 3 ? 0 : 2;
-          ex.twoJ = component < 3 ? 2 : 0;
+          ex.twoJ = ex.twoS;
           ex.parity = (ctx.orbitalL & 1) ? -1 : 1;
           ex.permutationConvention = "cluster-internal";
           ex.spinIsospinConvention = "cluster";

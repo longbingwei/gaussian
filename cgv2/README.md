@@ -25,8 +25,10 @@ Current stages (F1-F5, plus R179 thin CLI):
     rejection and Set-1 W1 table block capability matrix
   - `OperatorCharacter` table parity derived from present block orbital
     labels; `forceSetCharacter` combines even/odd parity to `Mixed`;
-    query-only conservative `checkStateExportCapability`
-    (`supportsStateExport` is false on the current cgv1 descriptor)
+    `checkStateExportCapability` (the current cgv1 descriptor advertises
+    `supportsStateExport = true` for the Stage A single-reference-block
+    perturbative export, R182); `tableProvenance` for the row/record
+    pieces/fingerprint/coverage fields (R181)
 - `inc/cgv2/SectorAdapter.h`, `src/SectorAdapter.cpp` (F3)
   - `ResolvedForceSet` + `QuantumContext` -> `gausscode::PerturbativeSectorSpec`
     through the neutral `gausscode::ForceSetMaterialize` seam
@@ -86,15 +88,17 @@ Current stages (F1-F5, plus R179 thin CLI):
   force-set path are unchanged.
 - `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run paths, golden
   rows, record/table output, `--two-mt`, `--trap`, `--term-w1`, `--state`
-  export (A=3 twoMT and A=5 cluster round-trips, record pointer/hash, A=2
-  rejection), full-row parity with the cgv1 CLI for Sets 0/1/2 across
-  A=2..6 and the option-rejection contract (R181).
+  export (A=3 twoMT and A=5 cluster round-trips, record pointer/hash,
+  highest-weight labels, A=2 rejection), full-row parity with the cgv1
+  CLI for Sets 0/1/2 across A=2..6 and the option-rejection contract
+  (R181/R182).
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,
   many-body kernel PSD, exact single-shape trap limit and export
-  consistency (R177), plus A=3/4 `M_T` legacy parity, charge symmetry and
-  twoMT export context (R178).
+  consistency (R177), A=3/4 `M_T` legacy parity, charge symmetry and
+  twoMT export context (R178), and direct `|T,M_T>` evaluations without
+  the highest-weight combination (R182).
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
 parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2
@@ -120,16 +124,19 @@ changes. Validation checks normalized `z`, `c = C z`, map/spectrum/scale
 invariants, system/channel lines, index/residuals, S-L/parity labels and
 the basis hash; the convention tokens name the conventions rather than
 encoding permutation weights or spin-isospin component ordering.
-`BackendCapabilities::supportsStateExport` is conservative false and
-`checkStateExportCapability` is query-only because the adapter/backend
-retrieval path is not wired; R174 adds the v2 reader round-trip and
-A=3/4 explicit-sector state retrieval (cgv1 pointer), and R175 adds
-state file v3 (combined cluster L=0/L=2 and alpha-core basis blocks,
-perturbative `psi1` fields and `perturbativeReferenceExport`); R176
-restricts the perturbative export to single reference-block Stage A
-systems and adds the `orbitalL` parameter; multi-block/Stage B maps,
-explicit ordering metadata and coordinate-space evaluation remain open
-follow-ups.
+R174 adds the v2 reader round-trip and A=3/4 explicit-sector state
+retrieval (cgv1 pointer); R175 adds state file v3 (combined cluster
+L=0/L=2 and alpha-core basis blocks, perturbative `psi1` fields and
+`perturbativeReferenceExport`); R176 restricts the perturbative export
+to single reference-block Stage A systems and adds the `orbitalL`
+parameter; R180 wires the thin CLI `--state`; R182 flips
+`supportsStateExport` to true for the Stage A single-reference-block
+path (the CLI gates `--state` on `checkStateExportCapability`), slices
+`psi1` to the reference block (`psi1Dimension` equals the exported map
+rank), documents the convention-token vocabulary and that A=3/4
+coefficients stay in the highest-weight space while `twoMT` is the
+observable projection; multi-block/Stage B maps, explicit ordering
+metadata and coordinate-space evaluation remain open follow-ups.
 
 ## Build and run
 

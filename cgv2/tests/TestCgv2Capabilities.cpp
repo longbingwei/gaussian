@@ -89,6 +89,11 @@ int main() {
   const ResolvedForceSet set2A2 = readForceSetInventory(
       (examples / "set2" / "set2.inv").string(), disableMany);
 
+  // R182: every schema-valid Set 0/1/2 force contribution is isospin-scalar,
+  // the precondition for the explicit twoMT highest-weight combination.
+  for (const ResolvedForceSet *spec : {&set0, &set1, &set2})
+    CHECK(forceSetCharacter(*spec).isospin == IsospinCharacter::Scalar);
+
   // 1. Valid current modes for every set.
   for (const ResolvedForceSet *spec : {&set0, &set1, &set2}) {
     for (int particles = 2; particles <= 6; ++particles) {

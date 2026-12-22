@@ -308,7 +308,7 @@ std::string quantumContextRecord(const QuantumContext &context) {
 }
 
 BackendCapabilities cgv1BackendCapabilities() {
-  return BackendCapabilities{true, true, false};
+  return BackendCapabilities{true, true, true};
 }
 
 SystemContext systemContext(const QuantumContext &context) {
@@ -332,6 +332,11 @@ CapabilityResult checkForceSetContext(const ResolvedForceSet &spec,
     return CapabilityResult{false, e.what()};
   }
   if (context.twoMT) {
+    // The physical M_T combination assumes an isospin-scalar force set
+    // (charge symmetry); every schema-valid Set 0/1/2 contribution is
+    // isospin-scalar today (forceSetCharacter(...).isospin == Scalar is
+    // asserted by TestCgv2Capabilities). A future Tz-conserving term kind
+    // would need an explicit rejection here.
     if (context.particles == 2 || context.particles == 5 ||
         context.particles == 6)
       return CapabilityResult{false,

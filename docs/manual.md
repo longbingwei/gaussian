@@ -779,12 +779,20 @@ compact `;`-separated form (the `capabilities` display keeps `"; "`),
 `sector` appears for A=3/4, and the Set-1 table fields appear when a W1
 table is present.
 
-`--state FILE` (R180; single-channel A=3..6 Stage A runs) writes a v3
-state file containing the reference state and first-order `psi1`
-(`perturbativeReferenceExport` + `writeStateFile`) and adds the
-`state_file`/`state_sha256` record fields; A=2 multi-channel runs reject
-it. The cgv1 `gausscode` CLI (including its `--force-set` path) is
-unchanged.
+`--state FILE` (R180; single-channel A=3..6 Stage A runs, gated on
+`checkStateExportCapability`) writes a v3 state file containing the
+reference state and the reference-block slice of the first-order `psi1`
+(`perturbativeReferenceExport` + `writeStateFile`; `psi1_dimension`
+equals the exported map rank) and adds the `state_file`/`state_sha256`
+record fields; A=2 multi-channel runs reject it. A=3/4 exports use the
+`explicit-sector`/`highest-weight` convention tokens: the coefficients
+are the highest-weight `(M_S=S, M_T=T)` reference coefficients, and
+`--two-mt M` is recorded in the context and `twoMT` line as the physical
+observable projection, not a different coefficient space. A=5/6 exports
+use `cluster-internal`/`cluster`/`Cluster.h`; an A=5 P-wave export
+records the lowest allowed `twoJ` (the driver does not split the
+degenerate J=1/2,3/2 partners). The cgv1 `gausscode` CLI (including its
+`--force-set` path) is unchanged.
 
 ## Job files and constants
 

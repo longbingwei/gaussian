@@ -62,10 +62,14 @@ struct PerturbativeSectorSpec {
   int orbitalL{0};
   int clusterComponent{0};
   // O50/R178: optional physical twice-M_T for the A=3,4 explicit-sector
-  // point-proton insertion (A=2/5/6 and Stage B reject it). Unset keeps the
-  // legacy charge-conjugate A=3 T=1/2 triton insertion; set evaluates the
-  // proton projector directly in the (M_S=S, M_T) space and uses
-  // Z = (A + M_T)/2 for the charge radius.
+  // point-proton insertion (A=2/5/6, Stage B and table-driven Stage A
+  // reject it). Unset keeps the legacy charge-conjugate A=3 T=1/2 triton
+  // insertion; set combines the unnormalized proton/neutron projectors of
+  // the highest-weight (M_S=S, M_T=T) reference space with the Wigner-
+  // Eckart weights c_pm = (twoT +- twoMT)/(twoT*(A + twoMT))
+  // (c_p = 1/protons for twoT == 0) and uses Z = (A + twoMT)/2 for the
+  // charge radius. The combination is exact for isospin-scalar forces
+  // (charge symmetry), which all Set 0/1/2 force sets satisfy.
   std::optional<int> twoMT;
   std::string clusterChannel;
   Interaction force; // spin-local convention H0 force (spinMev = 0 for SU(4))

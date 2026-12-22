@@ -412,6 +412,10 @@ int main() {
     CHECK(text.rfind("gausscode-cgv2-state v3\n", 0) == 0);
     CHECK(text.find("twoMT 1\n") != std::string::npos);
     CHECK(text.find("clusterConvention -\n") != std::string::npos);
+    CHECK(text.find("permutationConvention explicit-sector\n") !=
+          std::string::npos);
+    CHECK(text.find("spinIsospinConvention highest-weight\n") !=
+          std::string::npos);
     const StateExport parsed = parseStateExportText(text);
     CHECK(stateExportText(parsed) == text);
     CHECK(parsed.psi1Dimension > 0);

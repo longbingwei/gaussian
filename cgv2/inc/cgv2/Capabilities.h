@@ -64,6 +64,12 @@ struct QuantumContext {
   int particles{0};
   int orbitalL{0};
   std::string clusterChannel;
+  // Physical observable twice-M_T projection for A=3/4 explicit sectors
+  // (unset keeps the legacy triton charge-conjugate insertion). The
+  // underlying reference coefficients stay in the highest-weight
+  // (M_S=S, M_T=T) space; the M_T combination is exact for isospin-scalar
+  // force sets, which every schema-valid Set 0/1/2 force contribution
+  // currently is (forceSetCharacter(...).isospin == Scalar).
   std::optional<int> twoMT;
   std::optional<int> clusterComponent;
 };
@@ -104,12 +110,12 @@ TableProvenance tableProvenance(const ResolvedForceSet &spec,
 BackendCapabilities cgv1BackendCapabilities();
 SystemContext systemContext(const QuantumContext &context);
 
-// Conservative backend state-export capability query. The cgv1 descriptor
-// advertises false because the adapter/backend state-retrieval path is not
-// wired (A=3/4 explicit-sector and perturbative states are gaps); the
-// coefficient-level StateExport utility remains available for
-// caller-provided retained states. This is a query helper for future
-// adapter state-export paths; no current adapter path calls it.
+// Backend state-export capability query. The cgv1 descriptor advertises
+// true for the Stage A single-reference-block perturbative path exported
+// through perturbativeReferenceExport/writeStateFile (used by
+// `gausscode-cgv2 run --state`); coupled Stage B and multi-block retained
+// maps are rejected by the exporter itself. checkStateExportCapability is
+// the conservative gate callers check before requesting an export.
 CapabilityResult checkStateExportCapability(
     const BackendCapabilities &caps = cgv1BackendCapabilities());
 

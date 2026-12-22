@@ -1,3 +1,54 @@
+# 2026-12-22: R182 Audit fixes: capability and state-export semantics
+
+- Capability: `cgv1BackendCapabilities().supportsStateExport` is now
+  true for the Stage A single-reference-block perturbative export
+  (`perturbativeReferenceExport`/`writeStateFile`), the CLI `--state`
+  path checks `checkStateExportCapability()`, and the stale
+  "retrieval path is not wired" comments in `Capabilities.h`,
+  `cgv2/README.md` and `docs/cgv2.md` were rewritten; coupled Stage B/
+  multi-block maps remain rejected by the exporter.
+- State export: `perturbativeReferenceExport` slices `psi1` to the
+  reference block (block 0, length `referenceStates.rank`; requires
+  block-0 offset 0 and dimension rank for multi-block spaces) so L=2
+  response components with no exported map are dropped;
+  `validateStateExport` requires `psi1Dimension == map.rank`; the CLI
+  uses the R174 explicit-sector tokens (`explicit-sector`/
+  `highest-weight`) for A=3/4 (R180 had introduced `explicit-spin-isospin`/
+  `spin-local`), records the lowest allowed `twoJ` for A=5 P-wave, and
+  `StateExport.h` documents the convention-token vocabulary, the
+  highest-weight coefficient vs observable-`twoMT` distinction, the
+  landed v3 features and the v2/v3 reader.
+- `twoMT` precondition: the physical `M_T` combination assumes an
+  isospin-scalar force set. All schema-valid Set 0/1/2 contributions are
+  isospin-scalar today (`forceSetCharacter(...).isospin == Scalar`), so
+  the audit guard is documented in `Capabilities.h`/
+  `PerturbativeSector.h` (and next to the capability check) and pinned
+  by a `TestCgv2Capabilities` assertion rather than a dead rejection
+  branch; a future Tz-conserving term kind must add the explicit
+  rejection.
+- Independent `M_T` test: `TestCgv2Invariants` now evaluates the proton
+  projector directly in a `|T,M_T>` space (8-argument
+  `buildExplicitSectorMatrices(..., twoMS, twoMT, true)` canonicalized and
+  contracted with the reference vector) and compares it with the
+  highest-weight combination: helion `M_T=+1/2` (Z=2 normalization) and
+  multiplicity-one intermediate sectors A=3 `(S,T)=(3/2,3/2)` with
+  `twoMT=±1` and A=4 `(S,T)=(0,1)` with `twoMT=0` (direct r_pp equals the
+  combination and, for A=4, r_m). The A=3 `T=1/2` `M_T=-1/2` direct
+  contraction is not usable because the spin-isospin multiplicity basis
+  is M-dependent (4-dimensional per `(M_S,M_T)`), so the triton `M_T=-1/2`
+  remains covered by the exact legacy-parity test.
+- Docs: `AGENTS.md` code scope (`cgv2/app/`), root `README.md` layout,
+  `docs/manual.md` `--state` paragraph (highest-weight coefficients,
+  observable `--two-mt`, P-wave `twoJ`, capability gate), `docs/cgv2.md`
+  structure/F4/O51 notes, `cgv2/README.md`, `docs/testing.md`,
+  `docs/open-items.md` O51/O54 details.
+- Gates: full build OK; cgv2 suite 7/7 in `21.16 s`; full `check-all
+  --parallel 12` passed end to end in `294.70 s` (~4m 55s): default
+  87/87 `115.03 s`, heavy 4/4 `110.60 s`, legacy 23/23 `22.179 s`,
+  reference data OK `43.0 s`; clang-format dry-run and `git diff --check`
+  clean. No cgv1 numerical changes (only a comment in
+  `PerturbativeSector.h`).
+
 # 2026-12-22: R181 Audit fixes: CLI provenance parity and option contract
 
 - Audit of R177–R180 (git-range review plus cgv1/cgv2 CLI probes)

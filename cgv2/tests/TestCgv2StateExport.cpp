@@ -192,11 +192,13 @@ int main() {
   CHECK(stateExportRecord(quotedFile) ==
         "state_file=\"" + escapedPath + "\" state_sha256=" + quotedFile.sha256);
 
-  CHECK(!cgv1BackendCapabilities().supportsStateExport);
-  CHECK(!checkStateExportCapability().ok);
-  BackendCapabilities withState = cgv1BackendCapabilities();
-  withState.supportsStateExport = true;
-  CHECK(checkStateExportCapability(withState).ok);
+  // R182: the cgv1 descriptor advertises the Stage A single-reference-block
+  // export path; a backend without it is still rejected by the query.
+  CHECK(cgv1BackendCapabilities().supportsStateExport);
+  CHECK(checkStateExportCapability().ok);
+  BackendCapabilities noState = cgv1BackendCapabilities();
+  noState.supportsStateExport = false;
+  CHECK(!checkStateExportCapability(noState).ok);
 
   // Validation rejects inconsistent shape/fingerprint/convention data.
   {
@@ -625,10 +627,15 @@ int main() {
     pe.spinIsospinConvention = "spin-local";
     const std::string pt = stateExportText(pe);
     CHECK(pt.rfind("gausscode-cgv2-state v3\n", 0) == 0);
-    CHECK(pe.psi1Dimension == psys.space.dim);
+    const int rank0 = psys.referenceStates.rank;
+    CHECK((int)lv.pt.psi1.size() == psys.space.dim);
+    CHECK(pe.psi1Dimension == rank0);
     CHECK(pe.psi1Scale > 0.0);
-    CHECK(pt.find("psi1_dimension " + std::to_string(psys.space.dim) + "\n") !=
+    CHECK(pt.find("psi1_dimension " + std::to_string(rank0) + "\n") !=
           std::string::npos);
+    for (int i = 0; i < rank0; ++i)
+      CHECK(std::fabs(pe.psi1Scale * pe.psi1Direction[(size_t)i] -
+                      lv.pt.psi1[(size_t)i]) < 1e-12);
     const StateExport pback = parseStateExportText(pt);
     CHECK(stateExportText(pback) == pt);
     CHECK(pback.psi1Dimension == pe.psi1Dimension);
@@ -636,6 +643,39 @@ int main() {
     CHECK(pback.psi1Direction == pe.psi1Direction);
     CHECK(std::fabs(pback.state.energyMev - lv.e0) < 1e-10);
     CHECK(pback.state.map.C == psys.referenceStates.map.C);
+    // A psi1 vector longer than the exported map rank is rejected.
+    {
+      StateExport bad = pe;
+      bad.psi1Dimension += 1;
+      bad.psi1Direction.push_back(0.0);
+      expectThrow([&] { stateExportText(bad); },
+                  "psi1Dimension must equal the exported map rank");
+    }
+    // R182: multi-block retained spaces export only the reference-block
+    // slice of psi1 (block 0); components in L=2 blocks are dropped.
+    {
+      gs::PerturbativeSystem multi = psys;
+      multi.space.blockCount = 2;
+      multi.space.offsets = {0, rank0, rank0 + 2};
+      multi.space.dim = rank0 + 2;
+      gs::PerturbativeLevel lvMulti = lv;
+      lvMulti.pt.psi1.assign((size_t)rank0 + 2, 0.0);
+      for (int i = 0; i < rank0; ++i)
+        lvMulti.pt.psi1[(size_t)i] = lv.pt.psi1[(size_t)i];
+      lvMulti.pt.psi1[(size_t)rank0] = 0.7;
+      lvMulti.pt.psi1[(size_t)rank0 + 1] = -0.7;
+      StateExport slice = perturbativeReferenceExport(multi, &lvMulti);
+      CHECK(slice.psi1Dimension == rank0);
+      for (int i = 0; i < rank0; ++i)
+        CHECK(std::fabs(slice.psi1Scale * slice.psi1Direction[(size_t)i] -
+                        lv.pt.psi1[(size_t)i]) < 1e-12);
+      // Block 0 must be the reference block of dimension rank.
+      gs::PerturbativeSystem badBlock = multi;
+      badBlock.space.offsets = {0, rank0 + 1, rank0 + 2};
+      expectThrow(
+          [&] { (void)perturbativeReferenceExport(badBlock, &lvMulti); },
+          "reference block is not block 0");
+    }
     // Stage B coupled references are rejected.
     gs::PerturbativeSystem coupled = psys;
     coupled.referenceBlock = -1;

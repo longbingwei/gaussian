@@ -91,7 +91,8 @@ The three code trees have distinct roles:
   cgv2 link dependency.
 - `cgv2/` is the declarative force-set layer. `cgv2_force_sets`
   (`cgv2/inc/cgv2/`, `cgv2/src/`) links against `gausscode_core` through
-  `cgv2/CMakeLists.txt`.
+  `cgv2/CMakeLists.txt`; the thin `gausscode-cgv2` CLI lives in
+  `cgv2/app/` (R179) and links the same library.
 
 `gausscode_core` owns the numerical and operator backend: basis/fixture/
 job/constants/CSV/hash/version/memory utilities; geometry, symmetry,
@@ -692,16 +693,23 @@ maps (for example Stage B `directSumRetained` blocks) and per-block
 R180 wires the thin CLI `gausscode-cgv2 run --state FILE` to
 `perturbativeReferenceExport`/`writeStateFile` (single-channel A=3..6
 reference/psi1, labels from the fixture sector or cluster component,
-record pointer/hash); the generic `supportsStateExport` capability
-remains conservative false because there is no generic per-path adapter
-retrieval entry point yet.
+record pointer/hash); R181 aligns the row/record provenance with the
+cgv1 force-set path. R182 slices `psi1` to the reference block
+(`psi1Dimension` must equal the exported map rank; L=2-block components
+have no exported map and are dropped), documents the convention-token
+vocabulary and the `twoMT` observable-vs-highest-weight semantics in
+`StateExport.h` (A=3/4 exports carry the highest-weight coefficients;
+`twoMT` is the physical projection), and flips
+`cgv1BackendCapabilities().supportsStateExport` to true for the Stage A
+single-reference-block path.
 
-- **Conservative capability:** `cgv1BackendCapabilities().supportsStateExport`
-  is false; `checkStateExportCapability` is a query helper for future
-  adapter state-export paths and no current adapter path calls it.
-  `StateExport` is a serializer for caller-provided retained states; the
-  R174 explicit-sector retrieval path is a cgv1 solver output pointer,
-  not yet wired through a cgv2 adapter state-export entry point.
+- **Capability:** `cgv1BackendCapabilities().supportsStateExport` is true
+  for the Stage A single-reference-block perturbative export
+  (`perturbativeReferenceExport` through `gausscode-cgv2 run --state`);
+  coupled Stage B and multi-block retained maps are rejected by the
+  exporter. `checkStateExportCapability` gates the CLI `--state`
+  request. `StateExport` remains a serializer for caller-provided
+  retained states plus the one perturbative reference exporter.
 - **Open follow-ups:** coupled Stage B/multi-block retained map and
   per-block `psi1` export, explicit permutation weights/spin-isospin
   component ordering tokens (the conventions are named, not encoded) and
@@ -826,18 +834,22 @@ Committed in R157:
    convention tokens and a quoted record pointer/hash; validation checks
    normalized `z`, `c = C z`, map/spectrum/scale invariants, system/channel
    lines, index/residuals, S-L/parity labels and the basis hash (R161/R162);
-   `BackendCapabilities::supportsStateExport` remains conservative false
-   because the adapter/backend retrieval path is not wired; R174 adds
-   the v2 reader (`parseStateExportText`/`readStateFile`) and the
-   `solveExplicitSector` retained-state pointer for A=3/4 explicit-sector
-   retrieval; R175 adds state file v3 (combined cluster/alpha-core basis
-   blocks and perturbative psi1 fields) and
-   `perturbativeReferenceExport`; R176 restricts the perturbative export
-   to single reference-block Stage A systems (Stage B rejected), adds the
-   `orbitalL` parameter/parity and documents the single-`MetricMap`
-   multi-block limitation; O51 stays open for coupled Stage B/multi-block
-   map export, explicit permutation/spin-isospin ordering tokens and
-   coordinate-space evaluation.
+   `BackendCapabilities::supportsStateExport` is true from R182 for the
+   Stage A single-reference-block perturbative export (the `twoMT`
+   combination assumes isospin-scalar force sets, which all Set 0/1/2
+   contributions are); R174 adds the v2 reader
+   (`parseStateExportText`/`readStateFile`) and the `solveExplicitSector`
+   retained-state pointer for A=3/4 explicit-sector retrieval; R175 adds
+   state file v3 (combined cluster/alpha-core basis blocks and
+   perturbative psi1 fields) and `perturbativeReferenceExport`; R176
+   restricts the perturbative export to single reference-block Stage A
+   systems (Stage B rejected), adds the `orbitalL` parameter/parity and
+   documents the single-`MetricMap` multi-block limitation; R182 slices
+   `psi1` to the reference block, documents the token vocabulary and
+   `twoMT` observable semantics, and gates the CLI `--state` on
+   `checkStateExportCapability`; O51 stays open for coupled
+   Stage B/multi-block map export, explicit permutation/spin-isospin
+   ordering tokens and coordinate-space evaluation.
 4. No duplicate physics defaults or solver logic in cgv2; no generic
    `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
 
