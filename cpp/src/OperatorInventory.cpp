@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "gausscode/Csv.h"
+#include "gausscode/ForceSetMaterialize.h"
 #include "gausscode/Hash.h"
 
 namespace gausscode {
@@ -1482,9 +1483,66 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
   validateInventory(inventory);
   if (inventory.forceSet) {
     validateForceSetCapabilities(inventory, spec);
-    if (*inventory.forceSet == ForceSetId::Set1)
-      spec.tableW1 = std::make_shared<TableW1Source>(
-          tableW1SourceFromInventory(inventory));
+    ForceSetMaterialization material;
+    switch (*inventory.forceSet) {
+    case ForceSetId::Set0:
+      material.set = ForceSetMaterialKind::Set0;
+      break;
+    case ForceSetId::Set1:
+      material.set = ForceSetMaterialKind::Set1;
+      break;
+    case ForceSetId::Set2:
+      material.set = ForceSetMaterialKind::Set2;
+      break;
+    }
+    for (const InventoryTerm &term : inventory.terms) {
+      const bool inH0 =
+          term.placement && *term.placement == InventoryPlacement::H0;
+      const bool inW1 =
+          term.placement && *term.placement == InventoryPlacement::W1;
+      if (term.kind == InventoryKind::NNCommon) {
+        material.h0Pair = {term.label,   term.strength,  term.strength,
+                           term.rangeFm, term.regulator, term.source};
+      } else if (term.kind == InventoryKind::SeparablePair) {
+        if (!term.singletStrengthMev || !term.tripletStrengthMev)
+          throw std::logic_error(
+              "sectorSpecFromInventory: SeparablePair lacks strengths");
+        ForceSetPairMaterial pair{
+            term.label,   *term.singletStrengthMev, *term.tripletStrengthMev,
+            term.rangeFm, term.regulator,           term.source};
+        if (inH0)
+          material.h0Pair = std::move(pair);
+        else if (inW1)
+          material.w1Pair = std::move(pair);
+      } else if (term.kind == InventoryKind::Scalar3NF ||
+                 term.kind == InventoryKind::Model4NF) {
+        ForceSetManyBodyMaterial body{
+            term.label,     term.kind == InventoryKind::Scalar3NF ? 3 : 4,
+            term.kappaFm2,  term.strength,
+            term.regulator, term.source};
+        if (inH0)
+          material.h0ManyBody.push_back(std::move(body));
+        else if (inW1)
+          material.w1ManyBody.push_back(std::move(body));
+      } else if (term.kind == InventoryKind::DerivativeContact) {
+        if (!inW1)
+          throw std::invalid_argument(
+              "sectorSpecFromInventory: DerivativeContact must be in W1");
+        material.w1Contacts.push_back({term.label, term.channel, term.strength,
+                                       term.table, term.regulator,
+                                       term.source});
+      } else if (term.kind == InventoryKind::NNTablePotential) {
+        if (!inW1)
+          throw std::invalid_argument(
+              "sectorSpecFromInventory: NNTablePotential must be in W1");
+        if (!term.table)
+          throw std::invalid_argument(
+              "sectorSpecFromInventory: NNTablePotential needs a table");
+        material.w1Table = ForceSetTableMaterial{term.label, term.table,
+                                                 term.regulator, term.source};
+      }
+    }
+    return materializeForceSet(material, spec);
   }
 
   // Scalar separable many-body H0 terms of the inventory (Scalar3NF body

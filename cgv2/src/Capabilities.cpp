@@ -147,4 +147,121 @@ void validateForceSetCapabilities(const ResolvedForceSet &spec,
   }
 }
 
+OperatorCharacter operatorCharacter(const PairTerm &) {
+  return OperatorCharacter{};
+}
+
+OperatorCharacter operatorCharacter(const ManyBodyTerm &) {
+  return OperatorCharacter{};
+}
+
+OperatorCharacter operatorCharacter(const ContactTerm &) {
+  return OperatorCharacter{};
+}
+
+OperatorCharacter operatorCharacter(const TableTerm &table) {
+  OperatorCharacter out;
+  if (!table.table)
+    return out;
+  const gausscode::NNTable &t = *table.table;
+  bool separatesLS = true;
+  if (present(t.sd) || present(t.ds) || present(t.d3d1) || present(t.p30))
+    separatesLS = false;
+  for (const std::vector<double> &block : t.scalar)
+    if (present(block))
+      separatesLS = false;
+  for (const gausscode::PWBlock &block : t.pw)
+    if (present(block.values))
+      separatesLS = false;
+  out.separatesLS = separatesLS;
+  return out;
+}
+
+OperatorCharacter forceSetCharacter(const ResolvedForceSet &spec) {
+  OperatorCharacter out;
+  auto combine = [&](const OperatorCharacter &c) {
+    if (c.rotation != RotationalCharacter::Scalar)
+      out.rotation = RotationalCharacter::NonScalar;
+    if (c.parity != ParityCharacter::Even) {
+      out.parity = out.parity == ParityCharacter::Even ? c.parity
+                                                       : ParityCharacter::Mixed;
+    }
+    if (c.isospin == IsospinCharacter::Breaking ||
+        (c.isospin == IsospinCharacter::TzConserving &&
+         out.isospin == IsospinCharacter::Scalar))
+      out.isospin = c.isospin;
+    out.permutationSymmetric =
+        out.permutationSymmetric && c.permutationSymmetric;
+    out.separatesLS = out.separatesLS && c.separatesLS;
+  };
+  combine(operatorCharacter(spec.h0Pair));
+  if (spec.h0ThreeNf)
+    combine(operatorCharacter(*spec.h0ThreeNf));
+  if (spec.h0FourNf)
+    combine(operatorCharacter(*spec.h0FourNf));
+  combine(operatorCharacter(spec.w1Pair));
+  if (spec.w1ThreeNf)
+    combine(operatorCharacter(*spec.w1ThreeNf));
+  if (spec.w1FourNf)
+    combine(operatorCharacter(*spec.w1FourNf));
+  for (const ContactTerm &contact : spec.contacts)
+    combine(operatorCharacter(contact));
+  if (spec.w1Table)
+    combine(operatorCharacter(*spec.w1Table));
+  return out;
+}
+
+ObservableCharacter observableCharacter(ObservableKind kind) {
+  return ObservableCharacter{kind, IsospinCharacter::TzConserving, true};
+}
+
+BackendCapabilities cgv1BackendCapabilities() {
+  return BackendCapabilities{false, true, false};
+}
+
+SystemContext systemContext(const QuantumContext &context) {
+  return SystemContext{context.particles, context.orbitalL,
+                       context.clusterChannel};
+}
+
+CapabilityResult checkForceSetContext(const ResolvedForceSet &spec,
+                                      const QuantumContext &context, int twoT,
+                                      const BackendCapabilities &caps) {
+  try {
+    validateForceSetCapabilities(spec, systemContext(context));
+  } catch (const std::exception &e) {
+    return CapabilityResult{false, e.what()};
+  }
+  if (context.twoMT) {
+    if (context.particles == 2 || context.particles == 5 ||
+        context.particles == 6)
+      return CapabilityResult{false,
+                              "cgv2 capability: twoMT is not valid for A=" +
+                                  std::to_string(context.particles)};
+    if (twoT < 0 || std::abs(*context.twoMT) > twoT ||
+        ((twoT - *context.twoMT) % 2) != 0)
+      return CapabilityResult{
+          false, "cgv2 capability: invalid twoMT magnetic quantum number"};
+    if (!caps.supportsExplicitMT)
+      return CapabilityResult{
+          false, "cgv2 capability: cgv1 backend does not support explicit "
+                 "twoMT"};
+  }
+  if (context.clusterComponent) {
+    if (context.particles != 5 && context.particles != 6)
+      return CapabilityResult{
+          false, "cgv2 capability: clusterComponent is only valid for A=5,6"};
+    const int nint = context.particles == 5 ? 4 : 6;
+    if (*context.clusterComponent < 0 || *context.clusterComponent >= nint)
+      return CapabilityResult{
+          false, "cgv2 capability: invalid clusterComponent for A=" +
+                     std::to_string(context.particles)};
+    if (!caps.supportsClusterComponent)
+      return CapabilityResult{
+          false, "cgv2 capability: backend does not support explicit cluster "
+                 "component"};
+  }
+  return CapabilityResult{true, ""};
+}
+
 } // namespace cgv2

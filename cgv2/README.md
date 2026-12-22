@@ -7,7 +7,7 @@ Experimental CG-v2 tree implementing the compact tiered plan in
 has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
 Stage B, or W2 code.
 
-Current stages (F1-F2):
+Current stages (F1-F3):
 
 - `inc/cgv2/ForceSet.h`, `src/ForceSet.cpp` (F1)
   - canonical Set 0/1/2 data model (`PairStrength`, `ManyBodyTerm`,
@@ -23,15 +23,25 @@ Current stages (F1-F2):
   - `SystemContext` and per-system/mode capability validation
   - A=2..6 mode rules, required `1S0`/`3S1` contacts, A=2 many-body
     rejection and Set-1 W1 table block capability matrix
+- `inc/cgv2/SectorAdapter.h`, `src/SectorAdapter.cpp` (F3)
+  - `ResolvedForceSet` + `QuantumContext` -> `gausscode::PerturbativeSectorSpec`
+    through the neutral `gausscode::ForceSetMaterialize` seam
+  - `OperatorCharacter`/`ObservableCharacter`, structured
+    `CapabilityResult`, conservative `BackendCapabilities` rejection
+  - oracle parity against the cgv1 force-set path (A=2, A=3, A=5/6
+    selected-component and SD smoke)
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
 - `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
   rejections and Set-1 W1 table block rules.
+- `tests/TestCgv2Adapter.cpp` covers the inquiry contract and adapter
+  oracle parity.
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
 parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2
-validates system/mode capability without operator assembly. F3 adapter
-parity to `gausscode::PerturbativeSectorSpec` is the remaining O48 work.
+validates system/mode capability without operator assembly. F3 maps
+the resolved force set to the cgv1 perturbation spec and compares
+against the cgv1 oracle.
 
 The symmetry/conservation capability inquiry contract is folded into
 F3/O48 and O50: `OperatorCharacter` derived from pair, many-body,
@@ -53,6 +63,6 @@ column changes. Coordinate-space evaluation is deferred.
 
 ```bash
 cmake -S . -B build
-cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities
-ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet)' --output-on-failure
+cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
+ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter)' --output-on-failure
 ```

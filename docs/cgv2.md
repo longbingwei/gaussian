@@ -3,16 +3,15 @@
 Status: compact tiered design plan. The Set 0/1/2 physics contract,
 schema/provenance rules and binding invariants are binding; candidate
 architecture interfaces and future goals are hypotheses until tested by a
-second implementation or a spike charter. The F1 `cgv2/` force-set core
-and F2 capability validation are committed; F3 adapter parity remains
-the active continuation under O48. The symmetry/conservation capability
-inquiry contract is folded into O48/O50 (see "Symmetry and conservation
-inquiry"). The directory and C++ namespace for the trial implementation
-are `cgv2`. This plan distills the declarative Set 0/1/2 force-set model
-from the cgv1 implementation and makes the physics explicit before
-implementation details are fixed. Open items and their status are
-tracked in [`open-items.md`](open-items.md) (cgv2 items carry the `cgv2`
-prefix).
+second implementation or a spike charter. The F1 `cgv2/` force-set core,
+F2 capability validation and F3 adapter/capability parity are committed;
+F4 is next. The symmetry/conservation capability inquiry contract is
+folded into O48/O50 (see "Symmetry and conservation inquiry"). The
+directory and C++ namespace for the trial implementation are `cgv2`.
+This plan distills the declarative Set 0/1/2 force-set model from the
+cgv1 implementation and makes the physics explicit before implementation
+details are fixed. Open items and their status are tracked in
+[`open-items.md`](open-items.md) (cgv2 items carry the `cgv2` prefix).
 
 Terminology: **cgv1** is the current native C++ implementation in
 `cpp/` and the `gausscode` CLI; **cgv2** is this experimental force-set
@@ -121,11 +120,11 @@ cgv2 inventory
   -> rows, records and diagnostics
 ```
 
-cgv2 owns no solver, basis generator or CLI; F4 is an optional thin
-interface only after F3 parity. The conservative F3 adapter exposes only
-what `gausscode_core` can guarantee and rejects unsupported
-quantum/symmetry contexts (O48/O50); wavefunction output is tracked as
-O51.
+cgv2 owns no solver, basis generator or CLI; F4 is a library-only
+interface after F3 parity (no cgv2 CLI before the F5 decision). The
+conservative F3 adapter exposes only what `gausscode_core` can guarantee
+and rejects unsupported quantum/symmetry contexts (O48/O50); wavefunction
+output is tracked as O51.
 
 ## Notation and conventions
 
@@ -702,33 +701,70 @@ operator-backend branch; the spike verifies that expectation.
 
 ## Implementation staging and branch status
 
-Current scope:
+The staged plan runs F1 -> F5:
 
-1. **F1 core model:** `ResolvedForceSet`, typed Set 0/1/2 `SetDefinition`
-   records, canonical pair/contact/many-body/table data, provenance and
-   overrides, ordering/pair/manifest helpers. No generic policy engine.
-   Committed in R137.
-2. **F2 capability table:** schema/capability validation, `1S0`/`3S1`
-   contacts for all current modes, A=2 many-body rules, Set-1 table block
-   matrix and malformed/out-of-coverage errors; current mode matrix is the
-   backend capability snapshot. Committed in R143.
-3. **F3 adapter parity:** extract a neutral materialization seam from
-   cgv1 `sectorSpecFromInventory` (the approved narrow cgv1 amendment),
-   then map `ResolvedForceSet` to `PerturbativeSectorSpec` without
-   `OperatorInventory` internals; compare with cgv1 as oracle; own the
-   shared conservative capability/quantum-context interface
-   (`OperatorCharacter`, `QuantumContext`, `BackendCapabilities`,
-   `CapabilityResult`) and reject unsupported contexts. F3 remains
-   independently shippable; O50 adds explicit `twoMT`/required cluster
-   component and proton/neutron observable character on top. Remaining
-   O48 work.
-4. **F4 optional thin interface:** only after parity.
-5. **F5 freeze golden rows/examples and decide promotion or retirement
-   of cgv1 legacy modules.**
+### F1 - core model (committed R137)
+
+`ResolvedForceSet`, typed Set 0/1/2 `SetDefinition` records, canonical
+pair/contact/many-body/table data, provenance and overrides,
+ordering/pair/manifest helpers. No generic policy engine.
+
+### F2 - capability table (committed R143)
+
+Schema/capability validation, `1S0`/`3S1` contacts for all current modes,
+A=2 many-body rules, Set-1 table block matrix and malformed/
+out-of-coverage errors; the current mode matrix is the backend capability
+snapshot.
+
+### F3 - adapter parity and shared capability contract (committed R156)
+
+Committed in R156:
+1. Extracted the neutral `gausscode::ForceSetMaterialization` seam from
+   cgv1 `sectorSpecFromInventory`; the cgv1 translator and cgv2 adapter
+   share it.
+2. Added `SectorAdapter` mapping `ResolvedForceSet` + `QuantumContext` to
+   `gausscode::PerturbativeSectorSpec` without `OperatorInventory`
+   internals, with oracle parity against cgv1 for A=2, A=3 explicit and
+   A=5/6 selected-component/SD smoke paths (`TestCgv2Adapter`).
+3. Added the minimal conservative capability/quantum-context interface:
+   `OperatorCharacter`, `ObservableCharacter`, `QuantumContext`,
+   `BackendCapabilities`, structured `CapabilityResult` rejection and
+   `checkForceSetContext`; unsupported contexts are rejected explicitly.
+4. Existing Set 0/1/2 rows remain unchanged, CSV columns are unchanged,
+   provenance is record-only.
+
+### F4 - library-only interface, quantum context and state output
+
+After F3 parity, with no cgv2 CLI before the F5 decision (next):
+
+1. Expose only the library/adapter API needed by tests and the F5
+   evaluation.
+2. O50 quantum numbers and observables: required `clusterComponent` for
+   A=5/6, optional `twoMT` for A=3/4 in the context model, minimal
+   proton/neutron observable character, admissibility validation,
+   record-only context summary. A=3/4 `twoMT` and \(M_T\)-dependent
+   observables remain capability-rejected until a separate cgv1 backend
+   amendment is approved.
+3. O51 wavefunction output: coefficient-level state export
+   (`RetainedState` `z`/`c`, map/basis hash, energy/residuals, complete
+   basis/permutation/spin-isospin/sector/component/`M_T` metadata) in a
+   separate state file plus record pointer/hash;
+   `BackendCapabilities::supportsStateExport`; coordinate-space
+   evaluation deferred.
+4. No duplicate physics defaults or solver logic in cgv2; no gated
+   generic `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
+
+### F5 - freeze and promotion decision
+
+Freeze golden rows/examples through the cgv2 path, compare
+performance/memory with cgv1, and decide whether to promote cgv2, keep
+cgv1 as oracle, or retire selected cgv1 legacy modules. The broader
+fdv2-style cgv1 refactor remains an optional spike-driven follow-up, not
+a prerequisite for F1-F5.
 
 ### Planned directory layout
 
-Committed F1/F2 tree:
+Committed F1-F3 tree:
 
 ```text
 cgv2/
@@ -737,32 +773,24 @@ cgv2/
 ├── inc/
 │   └── cgv2/
 │       ├── ForceSet.h
-│       └── Capabilities.h
+│       ├── Capabilities.h
+│       └── SectorAdapter.h
 ├── src/
 │   ├── ForceSet.cpp
-│   └── Capabilities.cpp
+│   ├── Capabilities.cpp
+│   └── SectorAdapter.cpp
 └── tests/
     ├── TestCgv2ForceSet.cpp
-    └── TestCgv2Capabilities.cpp
-```
-
-Planned F3 additions (adapter names are illustrative because exact API
-spelling is deferred):
-
-```text
-cgv2/
-├── inc/cgv2/SectorAdapter.h       # F3 (name illustrative)
-├── src/SectorAdapter.cpp          # F3 (name illustrative)
-└── tests/TestCgv2Adapter.cpp      # F3 (name illustrative)
+    ├── TestCgv2Capabilities.cpp
+    └── TestCgv2Adapter.cpp
 ```
 
 Keep headers under `cgv2/inc/cgv2/` with the `cgv2/` include prefix and
 keep one focused test target per stage under labels `cgv2;fast;...`. F2/F3
 may extend the existing `cgv2_force_sets` library or add a target; that is
 an implementation choice. No `cgv2/app/` or `cgv2/docs/` directory is
-planned now: F4 is an optional thin interface only after parity, and the
-canonical plan remains `docs/cgv2.md` with local status in
-`cgv2/README.md`.
+planned now: F4 is library-only after F3 parity, and the canonical plan
+remains `docs/cgv2.md` with local status in `cgv2/README.md`.
 
 Deferred implementation details: exact type/header names, parser helpers,
 table loading/ownership, cache/layout, test target names and optional CLI

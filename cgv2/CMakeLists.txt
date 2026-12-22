@@ -1,4 +1,5 @@
-add_library(cgv2_force_sets STATIC src/ForceSet.cpp src/Capabilities.cpp)
+add_library(cgv2_force_sets STATIC
+  src/ForceSet.cpp src/Capabilities.cpp src/SectorAdapter.cpp)
 target_include_directories(cgv2_force_sets PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/inc)
 target_link_libraries(cgv2_force_sets PUBLIC gausscode_core)
@@ -19,3 +20,11 @@ target_compile_definitions(TestCgv2Capabilities PRIVATE
   CGV2_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME TestCgv2Capabilities COMMAND TestCgv2Capabilities)
 set_tests_properties(TestCgv2Capabilities PROPERTIES LABELS "cgv2;fast;capability")
+
+add_executable(TestCgv2Adapter tests/TestCgv2Adapter.cpp)
+target_link_libraries(TestCgv2Adapter PRIVATE cgv2_force_sets gausscode_core)
+target_compile_options(TestCgv2Adapter PRIVATE -Wall -Wextra)
+target_compile_definitions(TestCgv2Adapter PRIVATE
+  CGV2_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME TestCgv2Adapter COMMAND TestCgv2Adapter)
+set_tests_properties(TestCgv2Adapter PROPERTIES LABELS "cgv2;fast;adapter")

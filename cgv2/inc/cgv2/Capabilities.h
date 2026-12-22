@@ -1,6 +1,7 @@
 #ifndef CGV2_CAPABILITIES_H
 #define CGV2_CAPABILITIES_H
 
+#include <optional>
 #include <string>
 
 #include "cgv2/ForceSet.h"
@@ -27,6 +28,69 @@ struct SystemContext {
 // many-body terms or malformed/unsupported Set-1 W1 table blocks.
 void validateForceSetCapabilities(const ResolvedForceSet &spec,
                                   const SystemContext &context);
+
+// Minimal conservative symmetry/conservation inquiry contract (O48/O50).
+// Basis labels (L,S,J,T,M_T, parity) are kinematic; this character
+// describes what the force-set contributions preserve by construction.
+// It is derived from the contribution kind/table block metadata, never
+// stored redundantly in ResolvedForceSet.
+enum class RotationalCharacter { Scalar, NonScalar };
+enum class ParityCharacter { Even, Odd, Mixed };
+enum class IsospinCharacter { Scalar, TzConserving, Breaking };
+enum class ObservableKind { Proton, Neutron };
+
+struct OperatorCharacter {
+  RotationalCharacter rotation{RotationalCharacter::Scalar};
+  ParityCharacter parity{ParityCharacter::Even};
+  IsospinCharacter isospin{IsospinCharacter::Scalar};
+  bool permutationSymmetric{true};
+  bool separatesLS{true};
+};
+
+struct ObservableCharacter {
+  ObservableKind kind{ObservableKind::Proton};
+  IsospinCharacter isospin{IsospinCharacter::TzConserving};
+  bool conservesTz{true};
+};
+
+struct QuantumContext {
+  int particles{0};
+  int orbitalL{0};
+  std::string clusterChannel;
+  std::optional<int> twoMT;
+  std::optional<int> clusterComponent;
+};
+
+struct BackendCapabilities {
+  bool supportsExplicitMT{false};
+  bool supportsClusterComponent{true};
+  bool supportsStateExport{false};
+};
+
+struct CapabilityResult {
+  bool ok{true};
+  std::string message;
+  explicit operator bool() const { return ok; }
+};
+
+OperatorCharacter operatorCharacter(const PairTerm &pair);
+OperatorCharacter operatorCharacter(const ManyBodyTerm &manyBody);
+OperatorCharacter operatorCharacter(const ContactTerm &contact);
+OperatorCharacter operatorCharacter(const TableTerm &table);
+OperatorCharacter forceSetCharacter(const ResolvedForceSet &spec);
+ObservableCharacter observableCharacter(ObservableKind kind);
+
+BackendCapabilities cgv1BackendCapabilities();
+SystemContext systemContext(const QuantumContext &context);
+
+// Check force-set mode compatibility plus the additional quantum context
+// fields. `twoT` is the reference sector twice-isospin (needed when
+// twoMT is present). Explicit `twoMT` is rejected for A=2/A=5/A=6 and,
+// under the conservative cgv1 adapter, rejected whenever the backend
+// capability does not advertise it.
+CapabilityResult checkForceSetContext(
+    const ResolvedForceSet &spec, const QuantumContext &context, int twoT,
+    const BackendCapabilities &caps = cgv1BackendCapabilities());
 
 } // namespace cgv2
 

@@ -138,6 +138,7 @@ add_library(gausscode_core STATIC
   cpp/src/Svm.cpp
   cpp/src/Version.cpp
   cpp/src/Fixture.cpp
+  cpp/src/ForceSetMaterialize.cpp
   cpp/src/Csv.cpp
   cpp/src/GaussianKernel.cpp)
 target_include_directories(gausscode_core PUBLIC

@@ -1,3 +1,34 @@
+# 2026-12-22: R156 CG-v2 F3 adapter parity and capability contract
+
+- Added the neutral cgv1 materialization seam
+  `gausscode::ForceSetMaterialization`/`materializeForceSet` and routed
+  the cgv1 force-set translator through it; existing Set 0/1/2 outputs
+  unchanged.
+- Added cgv2 F3 `SectorAdapter` (`ResolvedForceSet` + `QuantumContext` ->
+  `PerturbativeSectorSpec`), conservative capability/quantum-context
+  contract (`OperatorCharacter`, `ObservableCharacter`, `QuantumContext`,
+  `BackendCapabilities`, `CapabilityResult`, `checkForceSetContext`), and
+  oracle-parity test `TestCgv2Adapter` for A=2, A=3 explicit, A=5/6
+  selected-component and SD smoke paths.
+- Updated `docs/cgv2.md`, `cgv2/README.md`, `docs/open-items.md` O48,
+  and included the pending R155 F1-F5 plan in the staged commit.
+- Gates: `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2Adapter`
+  passed; affected cgv1 Set inventory/CLI/examples/A2/A3A4/A5A6 and
+  `TestOperatorInventory` passed; clang-format dry-run and
+  `git diff --check` clean.
+
+# 2026-12-22: R155 Save cgv2 F1 -> F5 phased plan
+
+- Expanded the `docs/cgv2.md` implementation staging into the full
+  F1 -> F5 plan: F1/F2 committed status; F3 adapter parity with the
+  approved neutral materialization seam and shared conservative
+  capability contract; F4 library-only interface with O50 quantum
+  numbers/observable character (A=3/4 `twoMT` capability-rejected until
+  backend amendment) and O51 wavefunction output; F5 freeze/promotion
+  decision. Recorded the library-only F4 decision (no cgv2 CLI).
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
 # 2026-12-22: R154 Align workflow documentation and gate policy
 
 - Resolved workflow-doc inconsistencies: clarified AGENTS/codestyle
