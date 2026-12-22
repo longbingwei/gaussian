@@ -664,9 +664,16 @@ blocks with per-block components, summed primitive dimension equal to
 `map.inputShapes`, validated against the primary basis) with
 `combinedBasisConvention`, and optional perturbative response fields
 `psi1Dimension`/`psi1Scale`/`psi1Direction` (normalized direction plus
-scale); `perturbativeReferenceExport(system, level)` builds a v3
-skeleton from a perturbative system's reference eigenstate and attaches
-`level.pt.psi1` when a solved level is given.
+scale); `perturbativeReferenceExport(system, level, orbitalL)` builds a
+StateExport skeleton from a single reference-block Stage A perturbative
+system's reference eigenstate (v3 when psi1 or basis blocks are
+attached, v2 otherwise), rejects coupled Stage B (`referenceBlock != 0`)
+systems, sets `context.orbitalL` and parity `(-1)^orbitalL`, and attaches
+`level.pt.psi1` when a solved level is given. The v3 combined basis
+blocks and `psi1` are metadata on top of the single `MetricMap` (whose
+`basisHash` remains the primary-basis fingerprint); multi-block retained
+maps (for example Stage B `directSumRetained` blocks) and per-block
+`psi1` coefficients are not representable and remain follow-up work.
 
 - **Conservative capability:** `cgv1BackendCapabilities().supportsStateExport`
   is false; `checkStateExportCapability` is a query helper for future
@@ -674,7 +681,8 @@ skeleton from a perturbative system's reference eigenstate and attaches
   `StateExport` is a serializer for caller-provided retained states; the
   R174 explicit-sector retrieval path is a cgv1 solver output pointer,
   not yet wired through a cgv2 adapter state-export entry point.
-- **Open follow-ups:** explicit permutation weights/spin-isospin
+- **Open follow-ups:** coupled Stage B/multi-block retained map and
+  per-block `psi1` export, explicit permutation weights/spin-isospin
   component ordering tokens (the conventions are named, not encoded) and
   coordinate-space evaluation/density-grid output. `OperatorInventory`
   and wavefunction provenance remain separate from the force-set
@@ -799,9 +807,12 @@ Committed in R157:
    `solveExplicitSector` retained-state pointer for A=3/4 explicit-sector
    retrieval; R175 adds state file v3 (combined cluster/alpha-core basis
    blocks and perturbative psi1 fields) and
-   `perturbativeReferenceExport`; O51 stays open for explicit
-   permutation/spin-isospin ordering tokens and coordinate-space
-   evaluation.
+   `perturbativeReferenceExport`; R176 restricts the perturbative export
+   to single reference-block Stage A systems (Stage B rejected), adds the
+   `orbitalL` parameter/parity and documents the single-`MetricMap`
+   multi-block limitation; O51 stays open for coupled Stage B/multi-block
+   map export, explicit permutation/spin-isospin ordering tokens and
+   coordinate-space evaluation.
 4. No duplicate physics defaults or solver logic in cgv2; no generic
    `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
 
@@ -867,9 +878,11 @@ may not reintroduce ad hoc set/A dispatch in the solver core or bypass
 capability declarations.
 
 cgv1 is the aligned oracle for Set 0/1/2 physics after R133. F1-F5 are
-committed; O48/O50 are done and O51 remains open for explicit
-permutation/spin-isospin ordering tokens and coordinate-space evaluation
-(the reader and A=3/4 explicit-sector retrieval landed in R174; state
-file v3 with combined basis blocks and perturbative reference/`psi1`
-export landed in R175). Set 3, A=7/8 and symmetry spikes are separate
-O46/O25 work, independent of the cgv2 experiment.
+committed; O48/O50 are done and O51 remains open for coupled Stage B/
+multi-block map export, explicit permutation/spin-isospin ordering tokens
+and coordinate-space evaluation (the reader and A=3/4 explicit-sector
+retrieval landed in R174; state file v3 with combined basis blocks and
+single-block Stage A perturbative reference/`psi1` export landed in
+R175, with the Stage B/orbitalL audit fixes in R176). Set 3, A=7/8 and
+symmetry spikes are separate O46/O25 work, independent of the cgv2
+experiment.

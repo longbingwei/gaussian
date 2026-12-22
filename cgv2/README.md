@@ -46,9 +46,13 @@ Current stages (F1-F5):
     A=3/4 explicit-sector states can be retrieved via the optional
     `solveExplicitSector` retained-state pointer (R174); v3 adds
     combined cluster L=0/L=2 and `alpha-core` basis blocks with
-    `combinedBasisConvention` plus perturbative reference/`psi1` export
-    via `perturbativeReferenceExport` (R175; O51 remains open for
-    explicit ordering tokens and the coordinate-space evaluator)
+    `combinedBasisConvention` plus Stage A single-reference-block
+    perturbative reference/`psi1` export via
+    `perturbativeReferenceExport` (R175; R176 rejects coupled Stage B
+    references, adds the `orbitalL`/parity parameter and notes the
+    single-`MetricMap` multi-block limitation; O51 remains open for
+    multi-block/Stage B export, explicit ordering tokens and the
+    coordinate-space evaluator)
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
 - `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
@@ -93,7 +97,9 @@ encoding permutation weights or spin-isospin component ordering.
 retrieval path is not wired; R174 adds the v2 reader round-trip and
 A=3/4 explicit-sector state retrieval (cgv1 pointer), and R175 adds
 state file v3 (combined cluster L=0/L=2 and alpha-core basis blocks,
-perturbative `psi1` fields and `perturbativeReferenceExport`), while
+perturbative `psi1` fields and `perturbativeReferenceExport`); R176
+restricts the perturbative export to single reference-block Stage A
+systems and adds the `orbitalL` parameter; multi-block/Stage B maps,
 explicit ordering metadata and coordinate-space evaluation remain open
 follow-ups.
 

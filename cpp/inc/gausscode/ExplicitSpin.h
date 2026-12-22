@@ -166,7 +166,8 @@ struct ExplicitLevel {
 // V_sigma*spin, plus the trap h0^2/(2K) rho^2. The generalized problem is
 // canonicalized with overlapTolerance. When `states` is non-null, one
 // RetainedState per returned level is appended (map with basisHash, z, c =
-// C z, energy, retained eigenproblem residual; system/channel are filled by
+// C z, energy, retained eigenproblem residual, discardedResidual = 0
+// because the solve is retained-space only; system/channel are filled by
 // solveExplicitSector, which knows the Sector label).
 std::vector<ExplicitLevel>
 solveExplicitSpinSector(int particles, const Basis &basis,

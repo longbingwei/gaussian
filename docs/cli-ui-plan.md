@@ -1,7 +1,8 @@
 # CLI output and job-runner design plan
 
 Status: agreed design plan (O47, 2026-12-22); implemented: native table
-output R170, Python report R171, Python job runner R173. This plan
+output R170, Python report R171, Python job runner R173 (audit fixes
+R176: job-mode `--format`, compare sorting and filtered plotting). This plan
 covers human-readable CLI output, Python report tooling and job-runner
 conveniences. It does not change the physics contract, solver drivers or
 canonical CSV/record formats.

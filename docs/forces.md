@@ -490,7 +490,13 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   layered Set-N test labels/check targets and committed
   `examples/force-sets/` tiers; legacy PPI/table-driven paths retained,
   all-component A=6 perturbation remains future work.
-- O47: CLI output/UI active: native `--format csv|table` (job key
-  `format`) table output implemented in R170 with default CSV/record
-  unchanged; Python CSV report and job runner remain (R171/R172); see
-  `manual.md` "Output formats (O47)" and `cli-ui-plan.md`.
+- O47: CLI output/UI done (R170–R173, audit fixes R176): native
+  `--format csv|table` (job key `format`, also `job --format`) table
+  output with default CSV/record unchanged (`TestReport`); standalone
+  Python CSV report `scripts/gausscode_report.py` (16/47-column reader,
+  select/filter/sort, text/Markdown, compare deltas, optional plot;
+  `TestGausscodeReport`); thin job runner `scripts/gausscode_run.py`
+  (presets, preflight, per-run outputs, `summary.json`;
+  `TestGausscodeRun`); see `manual.md` "Output formats (O47)",
+  "Python report (O47)", "Python job runner (O47)" and
+  `cli-ui-plan.md`.

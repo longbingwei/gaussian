@@ -340,11 +340,12 @@ add_custom_target(check-cluster-all
 foreach(N 0 1 2)
   add_custom_target(check-set${N}
     COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-            -L set${N} -LE "slow|heavy" --output-on-failure
+            -j${GAUSSCODE_CTEST_JOBS} -L set${N} -LE "slow|heavy"
+            --output-on-failure
     VERBATIM)
   add_custom_target(check-set${N}-full
     COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-            -L set${N} --output-on-failure
+            -j${GAUSSCODE_CTEST_JOBS} -L set${N} --output-on-failure
     VERBATIM)
 endforeach()
 

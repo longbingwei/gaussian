@@ -89,7 +89,8 @@ void usage(std::ostream &os) {
         "                 [--iterate-tensor] (Stage B table-driven)\n"
         "                 [--l1-reference] (separate v6 L=1 reference SVM)\n"
         "       gausscode --version\n"
-        "       gausscode job FILE [key=value ...]   (job file, or stdin)\n"
+        "       gausscode job FILE [key=value ...] [--format csv|table]\n"
+        "                 (job file, or stdin)\n"
         "Native dense solver on a basis fixture; `basis` generates native\n"
         "fixtures (legacy/scripts/export_basis.py fixtures remain the "
         "reference control).\n";
@@ -2098,9 +2099,27 @@ int main(int argc, char **argv) {
     if (command == "job") {
       JobFile job;
       const std::vector<std::string> tokens(args.begin() + 1, args.end());
-      if (!job.loadCli(tokens))
+      // Accept --format in job mode as well (it overrides the job key and
+      // key=value overrides, matching CLI-over-job precedence).
+      std::optional<OutputFormat> cliFormat;
+      std::vector<std::string> jobTokens;
+      for (size_t i = 0; i < tokens.size(); ++i) {
+        const std::string &token = tokens[i];
+        if (token == "--format") {
+          if (i + 1 >= tokens.size())
+            throw std::runtime_error("--format needs a value");
+          cliFormat = parseOutputFormat(tokens[++i], "--format");
+        } else if (token.rfind("--format=", 0) == 0) {
+          cliFormat = parseOutputFormat(token.substr(9), "--format");
+        } else {
+          jobTokens.push_back(token);
+        }
+      }
+      if (!job.loadCli(jobTokens))
         return 2;
       command = parseJob(job, opt);
+      if (cliFormat)
+        opt.format = *cliFormat;
     } else {
       // Flag mode: validate the system name before parsing its options.
       if (command != "deuteron" && command != "triton" && command != "alpha" &&

@@ -11,11 +11,14 @@ namespace gausscode {
 namespace {
 
 // Six fixed decimals; -0.0 is normalized so the sign never shows up.
+// Values too large for the fixed buffer fall back to shortest round-trip.
 std::string fixed6(double value) {
   if (value == 0.0)
     value = 0.0;
-  char buf[64];
-  std::snprintf(buf, sizeof buf, "%.6f", value);
+  char buf[512];
+  const int written = std::snprintf(buf, sizeof buf, "%.6f", value);
+  if (written < 0 || written >= (int)sizeof buf)
+    return formatDouble(value);
   return buf;
 }
 

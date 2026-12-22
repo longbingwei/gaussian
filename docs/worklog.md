@@ -1,3 +1,32 @@
+# 2026-12-22: R176 Address two audits of R168–R175
+
+- cgv2 O51: `perturbativeReferenceExport` now rejects coupled Stage B
+  (`referenceBlock != 0`) systems, takes `orbitalL` (setting
+  `context.orbitalL` and parity `(-1)^orbitalL`) and documents that the
+  remaining S/T/J/convention labels are caller-filled; v3 combined basis
+  and `psi1` are documented as metadata on top of the single `MetricMap`
+  (multi-block maps/Stage B remain follow-up). Tests cover Stage B
+  rejection and orbitalL=1 export/round-trip; docs updated
+  (`docs/cgv2.md`, `cgv2/README.md`, O51).
+- O47: `scripts/gausscode_report.py` applies `--sort` to `--compare`
+  delta rows and passes the filtered/sorted rows to `--plot` (before
+  `--columns` selection); tests added. `gausscode job FILE --format
+  csv|table` / `--format=VALUE` is now accepted (CLI overrides job
+  key/override), `TestReport` covers flag/override/invalid value, and
+  manual/usage updated. Removed dead `resolve_basis` from
+  `scripts/gausscode_run.py`; new scripts made executable; TableOutput
+  `fixed6` falls back to `formatDouble` on truncation; explicit-sector
+  `discardedResidual = 0` documented.
+- Gates/infra: `check-set0/1/2` and `-full` now run with `-j$N`
+  (`check-set0` 3/3 `2.77 s`, `check-set0-full` 6/6 `6.09 s` ctest at
+  12 jobs); docs/register refreshed (README tools pointer, `forces.md`
+  O47 done, O51/O52/O53 current counts, `testing.md` measured table R175
+  check-all, split-plan status/R176 note).
+- Gates: build OK; targeted CLI/script/cgv2 tests pass; `check-all
+  --parallel 12` passed end to end in `293.16 s` (~4m 53s): default 85/85
+  `114.54 s`, heavy 4/4 `109.58 s`, legacy 23/23 `22.080 s`, reference
+  data OK `43.2 s`. clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-22: R175 cgv2 O51 state format v3 and perturbative export
 
 - Extended `cgv2::StateExport` with state file v3 (v2 files stay

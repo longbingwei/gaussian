@@ -419,6 +419,22 @@ int main() {
     const fs::path jobOut = dir / "job_table.txt";
     CHECK(runCapture(bin, "job \"" + job.string() + "\"", jobOut, err) == "0");
     CHECK(readAll(jobOut) == readAll(tableOut));
+    // --format is accepted in job mode and overrides the job key.
+    const fs::path csvKeyJob = dir / "csvformat.job";
+    writeFile(csvKeyJob, "system = deuteron\nbasis = " + fixture.string() +
+                             "\nformat = csv\n");
+    const fs::path flagOut = dir / "job_flag_table.txt";
+    CHECK(runCapture(bin, "job \"" + csvKeyJob.string() + "\" --format table",
+                     flagOut, err) == "0");
+    CHECK(readAll(flagOut) == readAll(tableOut));
+    const fs::path eqOut = dir / "job_flag_eq_table.txt";
+    CHECK(runCapture(bin, "job \"" + csvKeyJob.string() + "\" --format=table",
+                     eqOut, err) == "0");
+    CHECK(readAll(eqOut) == readAll(tableOut));
+    CHECK(runCapture(bin, "job \"" + csvKeyJob.string() + "\" --format xml",
+                     flagOut, err) != "0");
+    CHECK(readAll(err).find("--format expects csv or table") !=
+          std::string::npos);
     const fs::path badJob = dir / "bad.job";
     writeFile(badJob, "system = deuteron\nbasis = " + fixture.string() +
                           "\nformat = xml\n");

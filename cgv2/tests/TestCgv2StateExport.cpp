@@ -636,6 +636,25 @@ int main() {
     CHECK(pback.psi1Direction == pe.psi1Direction);
     CHECK(std::fabs(pback.state.energyMev - lv.e0) < 1e-10);
     CHECK(pback.state.map.C == psys.referenceStates.map.C);
+    // Stage B coupled references are rejected.
+    gs::PerturbativeSystem coupled = psys;
+    coupled.referenceBlock = -1;
+    expectThrow([&] { (void)perturbativeReferenceExport(coupled, &lv); },
+                "coupled multi-block perturbative reference export");
+    // orbitalL selects the context field and parity for non-L=0 references.
+    StateExport peP = perturbativeReferenceExport(psys, &lv, 1);
+    peP.basis = b3Phys;
+    peP.context.particles = 3;
+    peP.twoS = 1;
+    peP.twoT = 1;
+    peP.twoJ = 1;
+    peP.permutationConvention = "perturbative-reference";
+    peP.spinIsospinConvention = "spin-local";
+    const std::string pp = stateExportText(peP);
+    CHECK(pp.find("orbitalL 1\n") != std::string::npos);
+    CHECK(pp.find("parity -1\n") != std::string::npos);
+    const StateExport ppBack = parseStateExportText(pp);
+    CHECK(stateExportText(ppBack) == pp);
   }
 
   fs::remove_all(dir);

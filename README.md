@@ -91,6 +91,11 @@ and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
 is the default and faster at current ranks. `gausscode --version` prints
 the build-time version and git commit; run records, written fixtures and
 SVM checkpoints carry the same provenance.
+`--format table` (or job key/flag `format=table`) prints compact
+human-readable tables; `scripts/gausscode_report.py` reads and compares
+CSV output and `scripts/gausscode_run.py` runs presets/job files with
+per-run outputs (see [`docs/manual.md`](docs/manual.md)).
+
 `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
 generates a native reference fixture (P8a-1/P8a-3; `--kind
 separable|local|spin-local`, `--family compact|trial`, `--shapes N`,

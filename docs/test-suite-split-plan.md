@@ -1,6 +1,6 @@
 # Test-suite split plan
 
-Status: implemented (R165; gate integration R167).
+Status: implemented (R165; gate integration R167; follow-ups R168/R172/R176).
 
 Purpose: reduce full-gate wall time and make targeted test runs practical
 without dropping coverage or changing production code. The plan targets
@@ -85,6 +85,10 @@ gates: `TestCluster`, `TestSvm` and `TestTargetForces`.
   target wall). `check-all` passed end to end in `299.5 s` (~5m 00s):
   default `117.8 s`, heavy 4/4 `111.7 s`, legacy 23/23 `22.6 s`,
   reference data OK `43.4 s`.
+- R176 runs `check-set0/1/2` and `check-setN-full` with `-j$N` like the
+  other gate targets (measured `check-set0` 3/3 in `2.77 s` and
+  `check-set0-full` 6/6 in `6.09 s` ctest at 12 jobs with
+  `--parallel 12`).
 
 ## Baseline (R161 full gates)
 

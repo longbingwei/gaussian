@@ -308,7 +308,8 @@ def main(argv=None):
             else:
                 header, rows = combine_tables(tables)
             rows = filter_rows(header, rows, args.filter)
-            rows = sort_rows(header, rows, args.sort)
+        rows = sort_rows(header, rows, args.sort)
+        plot_header, plot_rows = header, rows
         if args.columns:
             columns = [part.strip() for part in args.columns.split(",")]
             header, rows = select_columns(header, rows, columns)
@@ -318,7 +319,7 @@ def main(argv=None):
             if "," not in args.plot:
                 raise ValueError("--plot expects XCOL,YCOL")
             x_name, y_name = [part.strip() for part in args.plot.split(",", 1)]
-            plot_columns(tables[0][1], tables[0][2], x_name, y_name,
+            plot_columns(plot_header, plot_rows, x_name, y_name,
                          args.plot_out)
         renderer = render_markdown if args.format == "markdown" else render_text
         print(renderer(header, rows))

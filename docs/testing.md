@@ -103,8 +103,8 @@ stale binaries cannot pass a gate; run the build with `--parallel 12` to
 keep the dependency check cheap. `check-all` is defined only when the
 Python fixture dependencies (numpy, scipy, threadpoolctl) are found.
 Label targets `check-target`, `check-svm`, `check-cluster`,
-`check-set0`, `check-set1`, `check-set2` (fast: `ctest -L setN -LE
-"slow|heavy"`) and `check-setN-full` (`ctest -L setN`) remain; the
+`check-set0`, `check-set1`, `check-set2` (fast: `ctest -j$N -L setN -LE
+"slow|heavy"`) and `check-setN-full` (`ctest -j$N -L setN`) remain; the
 example gate is `ctest --test-dir build -L examples -LE slow`.
 
 CTest targets:
@@ -276,8 +276,9 @@ CTest targets:
   renderer layout (aligned columns, six fixed decimals, optional
   columns, `-` for missing cells, force/provenance footers), default
   CSV byte-identical to `--format csv`, `--format table` with and
-  without `--csv PATH` (file stays CSV), `format` job key and invalid
-  value rejection, and perturbative table values matching the CSV.
+  without `--csv PATH` (file stays CSV), `format` job key, job-mode
+  `--format` flag and invalid value rejection, and perturbative table
+  values matching the CSV.
 - `TestGausscodeReport` (`shared;fast;cli`) — O47 Python report gate
   (`scripts/tests/test_gausscode_report.py`): reads the committed 16-
   and synthetic 47-column CSV examples by header name, filters, selects,
@@ -1109,7 +1110,7 @@ times use MacPorts GNU g++ 15.2.0 with libgomp (OpenMP). Older rows
 | native CTest default set (R167 `check-default`, 82 tests, global `OMP_NUM_THREADS=1`, `ctest -j12 -LE heavy`; `GAUSSCODE_CTEST_JOBS` default 12) | `129.4 s` / `129.0 s` ctest (~2m 09s) in two 12-job runs; 8 jobs `134.1 s`; target wall `138.6 s` including the test-program dependency check; slowest under 12-job load: `TestPerturbativeLevels` 93.7 s, `TestSvmClusterStageB` 92.0 s, `TestClusterPtStageB6` 83.3 s, `TestCli` 79.7 s; R166 4-job baseline `184.0 s` |
 | native CTest default set (R168 `check-default`, 82 tests, native tests pinned to `OMP_NUM_THREADS=1` per test, `ctest -j12 -LE heavy`, `--parallel 12`) | `116.4 s` / `115.4 s` ctest (~1m 56s); target wall `118.9 s` / `117.6 s`; `ExportFixtures` 15.6 s multi-threaded (was 25.0 s); slowest under load: `TestPerturbativeLevels` 97.4 s, `TestSvmClusterStageB` 96.3 s, `TestClusterPtStageB6` 94.6 s, `TestCli` 92.8 s |
 | `check-fast` (`ctest -j$N -LE "slow\|heavy"`, 46 tests incl. report/runner/tooling gates) | R172: `46.5–48.3 s` ctest at 12 jobs (parallel, 45/45 at that time; `53.3 s` target wall with `--parallel 12`); R168 serial target `165.2 s` after the per-test OpenMP pin (pre-pin `57.5–62.0 s` ctest, 43 tests) |
-| `check-all` (landing gate at 12 jobs: `check-default`, `check-heavy`, legacy unittest, `check_examples.py`) | R168: `299.5 s` (~5m 00s) with `--parallel 12`; phases `check-default` 117.8 s, `check-heavy` 111.7 s, legacy 23/23 22.6 s, reference data OK 43.4 s, plus build/command overhead; R167: `316.3 s` (~5m 16s) |
+| `check-all` (landing gate at 12 jobs: `check-default`, `check-heavy`, legacy unittest, `check_examples.py`) | R175: `290.3 s` (~4m 50s) with `--parallel 12` and 85 default tests: `check-default` 114.5 s, `check-heavy` 4/4 108.4 s, legacy 23/23 21.7 s, reference data OK 42.1 s, plus build/command overhead; R168: `299.5 s` (~5m 00s, 82 default tests); R167: `316.3 s` (~5m 16s) |
 | native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~429 s (R104: cluster ~145 s, svm ~81 s, target-forces ~74 s, perturbative-levels ~25 s, explicit-momentum ~16 s, production ~5 s, operator-inventory ~2 s, ppi-h0 ~3 s, cluster PPI/StageB included; heavy label separate row) |
 | native CTest heavy label (`-L heavy`, 4 tests incl. setup) | `111.7 s` R167/R168 `check-heavy` phase at `-j12` (4/4; heavy scans keep the default OpenMP environment); `117.3 s` R165 with `check-heavy` (`-j4`: ExportFixtures 14.6 s, ExportHeavyFixtures 40.7 s, TestReplayHeavy 55.6 s, TestCliHeavy 76.5 s); R101 serial ~122 s |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |

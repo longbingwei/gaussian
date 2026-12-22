@@ -98,17 +98,23 @@ StateExportFile writeStateFile(const std::string &path,
 StateExport parseStateExportText(const std::string &text);
 StateExport readStateFile(const std::string &path);
 
-// O51 perturbative reference/psi1 export (v3): build a StateExport skeleton
-// from the reference eigenstate of a gausscode perturbative system
+// O51 perturbative reference/psi1 export: build a StateExport skeleton from
+// the reference eigenstate of a gausscode perturbative system
 // (referenceStates map/eigenpairs, c = C z, retained residual, E0) and,
 // when `level` is given, attach the first-order response level.pt.psi1 as
-// normalized direction plus scale. The caller fills basis/context/labels/
-// convention tokens and optional combined basis blocks; `basis` must be
-// the basis matching the reference map's basisHash (for the perturbative
-// drivers this is the physical-width basis B/R^2 used to tag the map).
-StateExport perturbativeReferenceExport(
-    const gausscode::PerturbativeSystem &system,
-    const gausscode::PerturbativeLevel *level = nullptr);
+// normalized direction plus scale (state file v3 when psi1 or basis blocks
+// are present, v2 otherwise). Only single reference-block Stage A systems
+// (`referenceBlock == 0`) are supported; coupled Stage B systems throw
+// std::invalid_argument. `orbitalL` sets context.orbitalL and parity
+// (-1)^orbitalL; the defaults twoJ = twoS and the caller-filled basis/
+// context/labels/convention tokens must be completed for non-L=0 or
+// non-default references. `basis` must match the reference map's
+// basisHash (for the perturbative drivers this is the physical-width
+// basis B/R^2 used to tag the map).
+StateExport
+perturbativeReferenceExport(const gausscode::PerturbativeSystem &system,
+                            const gausscode::PerturbativeLevel *level = nullptr,
+                            int orbitalL = 0);
 
 // Record-only pointer/hash line for the exported state; paths containing
 // whitespace/quote/backslash characters are quoted and escaped.

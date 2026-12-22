@@ -402,7 +402,15 @@ std::string stateExportText(const StateExport &exported) {
 
 StateExport
 perturbativeReferenceExport(const gausscode::PerturbativeSystem &system,
-                            const gausscode::PerturbativeLevel *level) {
+                            const gausscode::PerturbativeLevel *level,
+                            int orbitalL) {
+  if (system.referenceBlock != 0)
+    throw std::invalid_argument(
+        "cgv2 state export: coupled multi-block perturbative reference export "
+        "(Stage B) is not supported");
+  if (orbitalL < 0)
+    throw std::invalid_argument(
+        "cgv2 state export: orbitalL must be nonnegative");
   const gausscode::ExplicitSectorStates &ref = system.referenceStates;
   if (ref.rank < 1 || ref.vectors.empty() ||
       (int)ref.vectors[0].size() != ref.rank)
@@ -450,11 +458,11 @@ perturbativeReferenceExport(const gausscode::PerturbativeSystem &system,
   StateExport out;
   out.state = st;
   out.context.particles = system.particles;
-  out.context.orbitalL = 0;
+  out.context.orbitalL = orbitalL;
   out.twoS = system.twoS;
   out.twoT = system.twoT;
   out.twoJ = system.twoS;
-  out.parity = 1;
+  out.parity = (orbitalL & 1) ? -1 : 1;
   out.permutationConvention = "perturbative-reference";
   out.spinIsospinConvention = "spin-local";
   if (level) {

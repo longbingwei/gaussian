@@ -84,17 +84,6 @@ def resolve_target(name):
     return path.stem, path
 
 
-def resolve_basis(job_path):
-    values = parse_job_values(job_path)
-    basis = values.get("basis")
-    if not basis:
-        return None
-    path = Path(basis)
-    if not path.is_absolute():
-        path = ROOT / path
-    return path
-
-
 def preflight_binary(binary):
     if not binary.is_file() or not os.access(binary, os.X_OK):
         return (f"missing gausscode binary: {binary}; build it with: "

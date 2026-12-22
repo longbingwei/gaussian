@@ -240,6 +240,59 @@ class ReportTests(unittest.TestCase):
                 report.plot_columns(header, rows, "h0_mev", "energy_mev", out)
                 self.assertGreater(out.stat().st_size, 0)
 
+    def test_compare_sort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            header = ["system", "channel", "h0_mev", "index", "energy_mev"]
+            first = tmp / "a.csv"
+            second = tmp / "b.csv"
+            write_headers_and_rows(first, header, [
+                ["x", "0", "0.5", "0", "-1.0"],
+                ["x", "1", "0.5", "0", "-2.0"],
+            ])
+            write_headers_and_rows(second, header, [
+                ["x", "0", "0.5", "0", "-0.5"],
+                ["x", "1", "0.5", "0", "-4.0"],
+            ])
+            code, out, err = run_main(
+                [str(first), str(second), "--compare",
+                 "--sort", "d_energy_mev:asc"])
+            self.assertEqual(code, 0, err)
+            lines = out.splitlines()
+            self.assertEqual(len(lines), 4)
+            self.assertIn("-2", lines[1])
+            self.assertIn("0.5", lines[2])
+            self.assertTrue(lines[3].startswith("summary: max |d_energy_mev|"))
+
+    def test_plot_uses_filtered_sorted_rows(self):
+        captured = {}
+        original = report.plot_columns
+
+        def fake(header, rows, x_name, y_name, out_path):
+            captured["header"] = list(header)
+            captured["rows"] = [list(row) for row in rows]
+            captured["xy"] = (x_name, y_name)
+
+        report.plot_columns = fake
+        try:
+            code, _, err = run_main(
+                [str(ROOT / "examples" / "a6_convergence.csv"),
+                 "--filter", "shapes=412",
+                 "--sort", "energy_mev",
+                 "--columns", "system,energy_mev",
+                 "--plot", "h0_mev,energy_mev",
+                 "--plot-out", "unused.png"])
+        finally:
+            report.plot_columns = original
+        self.assertEqual(code, 0, err)
+        self.assertEqual(captured["xy"], ("h0_mev", "energy_mev"))
+        self.assertEqual(len(captured["rows"]), 12)
+        header = captured["header"]
+        self.assertIn("h0_mev", header)
+        idx = header.index("energy_mev")
+        energies = [float(row[idx]) for row in captured["rows"]]
+        self.assertEqual(energies, sorted(energies))
+
     def test_no_legacy_import(self):
         source = SCRIPT.read_text()
         self.assertNotIn("fewbody_cg", source)

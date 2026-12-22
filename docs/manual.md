@@ -54,7 +54,9 @@ flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 
 Solve and `job` output is CSV by default (`--format csv`, unchanged
 16- or 47-column rows, CRLF endings). `--format table` (job key
-`format = table`) prints a compact aligned text table to stdout:
+`format = table`; `--format csv|table` is also accepted as a `job` CLI
+flag and overrides the job key or `format=...` override) prints a
+compact aligned text table to stdout:
 
 - dense solves: `system`, `channel`, `h0_mev`, `index`, `shapes`, `rank`,
   `energy_mev`, `matter_radius_fm`, plus any optional column present in
@@ -666,7 +668,8 @@ and 47-column perturbative schemas):
 - `--filter col=value[,value]` is repeatable and matches by exact text
   or numeric value (for example `--filter shapes=902 --filter
   h0_mev=0.5`);
-- `--sort col[:asc|desc]` is repeatable and numeric-aware;
+- `--sort col[:asc|desc]` is repeatable and numeric-aware (also sorts
+  `--compare` delta rows when given with `--compare`);
 - `--format text|markdown` selects aligned text (default) or a Markdown
   table;
 - `--list-columns` prints the first file's column names;
@@ -678,7 +681,8 @@ and 47-column perturbative schemas):
 - multiple files without `--compare` stack rows in order and prepend a
   `source` column when the headers match;
 - `--plot x_col,y_col --plot-out PATH` optionally writes an X/Y plot
-  when matplotlib is installed (first file only).
+  when matplotlib is installed (first file only; uses the filtered and
+  sorted rows before `--columns` selection).
 
 Errors (unknown columns, missing files, mismatched keys) exit 2 with a
 message on stderr.
@@ -716,9 +720,11 @@ message on stderr.
 
 ## Job files and constants
 
-`gausscode job FILE [key=value ...]`: `key = value` lines, `#`
-comments, `&` continuation, last occurrence wins; command-line
-`key=value` overrides; precedence command line, job, fixture, default.
+`gausscode job FILE [key=value ...] [--format csv|table]`: `key = value`
+lines, `#` comments, `&` continuation, last occurrence wins;
+command-line `key=value` overrides; `--format` sets the stdout format
+(CLI wins over the job key/override); precedence command line, job,
+fixture, default.
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `format`,
