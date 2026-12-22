@@ -32,10 +32,14 @@ and the tests that do not need generated fixtures still work.
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --parallel
-    cmake --build build --target check-full      # parallel default suite
+    cmake --build build --target check-fast      # quick iteration subset
+    cmake --build build --target check-default   # parallel default suite
     cmake --build build --target check-heavy     # heavy scans
+    cmake --build build --target check-all       # complete landing gate
     ctest --test-dir build --output-on-failure -LE heavy   # serial debug
     ctest --test-dir build -L heavy --output-on-failure
+
+`check-full` remains an alias for `check-default`.
 
 Useful CMake options:
 
@@ -49,12 +53,16 @@ Useful CMake options:
   compiler used to link fdv2's `libnn2b.a` (system `g++` on Linux,
   MacPorts `g++` on macOS by default);
 - `-DPython3_EXECUTABLE=/path/to/python` selects the interpreter used
-  for the legacy fixture generator.
+  for the legacy fixture generator;
+- `-DGAUSSCODE_CTEST_JOBS=N` sets the parallel CTest jobs for
+  `check-default`, `check-heavy` and `check-all` (default 12).
 
-The default CTest set takes about 6–7 min; the heavy scan fixtures (A=6
-at 902/1102 shapes, default n-alpha) run under the CTest label `heavy`
-(~2 min). See [`docs/testing.md`](docs/testing.md) for the full test
-inventory, fixture protocol and validation notes.
+With the default 12 CTest jobs the parallel default suite
+(`check-default`, 82 tests) takes about 2m 20s, the heavy scan fixtures
+(A=6 at 902/1102 shapes, default n-alpha; label `heavy`) about 2 min,
+and the complete landing gate `check-all` about 5m 16s. See
+[`docs/testing.md`](docs/testing.md) for the full test inventory,
+fixture protocol and validation notes.
 
 ## Run
 

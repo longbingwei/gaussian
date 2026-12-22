@@ -1,6 +1,6 @@
 # Test-suite split plan
 
-Status: implemented (R165).
+Status: implemented (R165; gate integration R167).
 
 Purpose: reduce full-gate wall time and make targeted test runs practical
 without dropping coverage or changing production code. The plan targets
@@ -14,11 +14,13 @@ gates: `TestCluster`, `TestSvm` and `TestTargetForces`.
 - Split the three monolithic binaries into section-filtered CTest entries
   (no separate executables); aggregate modes remain available through the
   manual `check-target-all`, `check-svm-all`, `check-cluster-all` targets.
-- Added `check-fast`, `check-full`, `check-heavy`, `check-target`,
-  `check-svm` and `check-cluster` custom targets; `check-full` sets
-  `OMP_NUM_THREADS=1` with `ctest -j4` to avoid OpenMP oversubscription
-  (the heavy fixture setup is Python/OpenMP-sensitive, so `check-heavy`
-  keeps the default environment).
+- Added `check-fast`, `check-default` (`check-full` alias), `check-heavy`,
+  `check-target`, `check-svm` and `check-cluster` custom targets;
+  `check-default` sets `OMP_NUM_THREADS=1` (to avoid OpenMP
+  oversubscription) and runs `ctest -j${GAUSSCODE_CTEST_JOBS}`, while
+  the heavy fixture setup is Python/OpenMP-sensitive, so `check-heavy`
+  keeps the default environment. R167 added the 12-job default,
+  `check-all` and build dependencies for the gate targets.
 - Measured R166 result: default native suite is 82 tests and runs in
   `184.0 s` (~3m 04s) with `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`,
   down from `490.6 s` (serial); `TestSectionManifest` passes. The
@@ -30,6 +32,34 @@ gates: `TestCluster`, `TestSvm` and `TestTargetForces`.
   oversubscription.
 - The final section map and measured times are recorded below and in
   `docs/testing.md`.
+
+## Gate integration (R167)
+
+- Renamed the parallel default-suite target `check-full` to
+  `check-default`; `check-full` remains as an alias that runs
+  `check-default`. R165/R166 worklog entries keep the historical name.
+- Added the `GAUSSCODE_CTEST_JOBS` cache variable (default 12) feeding
+  `check-default` (`OMP_NUM_THREADS=1 ctest -j$N -LE heavy`),
+  `check-heavy` (`ctest -j$N -L heavy`) and `check-all`.
+- Added `check-all`, the complete landing gate: `check-default`,
+  `check-heavy`, the legacy unittest suite and
+  `legacy/scripts/check_examples.py`, run sequentially; it is defined
+  only when the Python fixture dependencies are found.
+- Gate targets (`check-fast`, `check-default`, `check-heavy`,
+  `check-all`) build all test programs before running: dependencies are
+  collected at test registration plus `gausscode`, the fdv2/ExportNN
+  targets and the five cgv2 test targets. A touched test source is
+  rebuilt before CTest starts.
+- Measured R167 result: default suite 82/82 in `129.4 s` and
+  `129.0 s` at 12 jobs (`8` jobs: `134.1 s`; R166 4-job baseline
+  `184.0 s`), target wall `138.6 s` including the dependency check;
+  `check-fast` 43/43 in `57.5 s` ctest (`67.4 s` target wall);
+  `check-all` passed end to end in `316.3 s` (~5m 16s): default
+  `127.6 s`, heavy 4/4 `111.7 s`, legacy 23/23 `22.5 s`, reference data
+  OK `43.9 s`. At 12 jobs the default suite is limited by the fixture
+  chain and SMT contention (under 12-job load
+  `TestPerturbativeLevels` 93.7 s, `TestSvmClusterStageB` 92.0 s,
+  `TestClusterPtStageB6` 83.3 s, `TestCli` 79.7 s).
 
 ## Baseline (R161 full gates)
 
@@ -52,7 +82,8 @@ Full-gate scope matters for timing targets: the native default suite is
 only one part. Even if the native default suite becomes parallel and
 fast, the full gate also includes heavy tests (~117 s), legacy tests
 (~25 s) and reference data (~50 s); measured full-gate test time is
-~6m 17s, not 2–3 min.
+~6m 17s at 4 jobs (R166) and ~5m 16s via `check-all` at 12 jobs (R167),
+not 2–3 min.
 
 ## Feedback incorporated
 
@@ -80,7 +111,8 @@ fast, the full gate also includes heavy tests (~117 s), legacy tests
    full-gate command first if that works.
 8. **Scope wall-time targets explicitly.** ~2–3 min applies to the native
    default suite under `-j`; the measured full gate including heavy,
-   legacy and reference data is ~6m 17s of test time.
+   legacy and reference data is ~6m 17s of test time at 4 jobs (R166)
+   and ~5m 16s via `check-all` at 12 jobs (R167).
 9. **Strengthen coverage checks.** Compare `--list-sections` output with
    registered CTest entries via a script/check, use split tests as
    isolation checks, and retain the aggregate oracle for internal
@@ -244,10 +276,14 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
 3. Add custom targets:
    - `check-fast`: `ctest -LE "slow|heavy"`
    - `check-cluster`, `check-svm`, `check-target`
-   - `check-full`: `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`
-   - `check-heavy`: `ctest -j4 -L heavy` (default Python/OpenMP env)
+   - `check-default` (`check-full` alias): `OMP_NUM_THREADS=1 ctest
+     -j$N -LE heavy` with `N = GAUSSCODE_CTEST_JOBS` (default 12)
+   - `check-heavy`: `ctest -j$N -L heavy` (default Python/OpenMP env)
+   - `check-all`: `check-default`, `check-heavy`, legacy unittest and
+     `check_examples.py` in sequence (defined when Python deps exist)
 4. Keep plain `ctest -LE heavy` as a serial debugging command; document
-   `check-full` as the normal full gate.
+   `check-default` as the normal full gate. Gate targets build the test
+   programs before running, so stale binaries cannot pass a gate.
 
 ### Phase 5 — Validation and documentation
 
@@ -268,13 +304,15 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
 - Slowest split CTest entry is below ~40 s on the current machine,
   except the retained A=6 Stage B cross-check section (~57 s) where a
   single section preserves the in-process `rg` vs `sys`/`lv` checks.
-- Native default `OMP_NUM_THREADS=1 ctest -j4 -LE heavy` measured
-  `~3m 22s` (~202 s) on the current machine, slightly above the early
-  ~2–3 min estimate.
-- Full gate including heavy, legacy and reference data is realistically
-  ~6–7 min (measured ~6m 17s test time); verify by measurement rather
-  than promising a lower bound.
-- `check-fast` remains ~77 s or faster (measured ~60 s).
+- Native default `OMP_NUM_THREADS=1 ctest -j12 -LE heavy` measured
+  `129.0–129.4 s` (~2m 09s) at the R167 default (R166 4-job baseline
+  `184.0 s`; 8 jobs `134.1 s`); gate target wall `138.6 s` including the
+  test-program dependency check.
+- Full gate `check-all` including heavy, legacy and reference data
+  measured `316.3 s` (~5m 16s) at 12 jobs (R166 4-job phases summed to
+  ~6m 17s); verify by measurement rather than promising a lower bound.
+- `check-fast` remains ~77 s or faster (measured `57.5 s` ctest, `67.4 s`
+  target wall).
 - Full gates pass.
 
 ## Risks and mitigations
@@ -312,9 +350,9 @@ This plan is intentionally conservative, but it has weaknesses to watch:
    the full gate.** Heavy tests (~117 s), legacy (~25 s) and reference
    data (~50 s) remain; a full gate also includes setup tests and
    potential OpenMP contention, so the measured full-gate time is
-   ~6m 17s rather than the early ~4–5 min estimate. Real speedup depends
-   on core count and test thread behavior; measure before promising a
-   wall-time target.
+   ~5m 16s via `check-all` at 12 jobs (R166 4-job phases ~6m 17s) rather
+   than the early ~4–5 min estimate. Real speedup depends on core count
+   and test thread behavior; measure before promising a wall-time target.
 4. **Same binary with many CTest entries needs naming discipline.**
    `ctest -R TestCluster` will match every section entry; `ctest -L
    cluster` should be the documented group selector. The aggregate
@@ -347,19 +385,35 @@ This plan is intentionally conservative, but it has weaknesses to watch:
     `docs/testing.md` and `docs/README.md`, and should be reviewed when
     timing changes.
 
-## Post-implementation audit (R165)
+## Post-implementation audit (R165–R167)
 
 - `TestSectionManifest` verifies executable section names against the
   generated manifest and CTest entries, and rejects orphan/duplicate
   CTest registrations for the three section-filtered executables; it
   cannot verify internal check coverage. Split targets and aggregate
   oracles both pass, and the full default suite is 82/82.
-- Measured wall time with `OMP_NUM_THREADS=1 ctest -j4 -LE heavy` is
-  `184.0 s` (~3m 04s), down from `490.6 s` serial. Most of the remaining
-  time is contention among large sections plus tests outside the split
-  (`TestPerturbativeLevels` and `TestCli` can stretch under parallel
-  load). Running `-j4` without limiting OpenMP was slower due to thread
-  oversubscription; `check-full` therefore sets `OMP_NUM_THREADS=1`.
+- Measured wall time with `OMP_NUM_THREADS=1 ctest -j4 -LE heavy` (R166)
+  is `184.0 s` (~3m 04s), down from `490.6 s` serial. Most of the
+  remaining time is contention among large sections plus tests outside
+  the split (`TestPerturbativeLevels` and `TestCli` can stretch under
+  parallel load). Running `-j4` without limiting OpenMP was slower due
+  to thread oversubscription; `check-default` (then `check-full`)
+  therefore sets `OMP_NUM_THREADS=1`. R167 raises the default to 12
+  jobs; the extra four slots are SMT siblings on this 8-core host and
+  only shave ~5 s off the 8-job time (`129 s` vs `134 s`), while
+  individual tests stretch under load.
+- The gate targets now declare executable dependencies; the Makefile
+  generator checks every test-program target before CTest starts (59
+  targets in the fdv2-enabled local build, 56 without the fdv2 opt-in),
+  which adds ~10 s to target wall time when the tree is up to date. This
+  is the price of preventing stale binaries from passing a gate; the
+  reported ctest times exclude it.
+- At 12 jobs the default suite is partly bound by the fixture chain:
+  `ExportFixtures` runs with `OMP_NUM_THREADS=1` (~25 s) and every
+  cluster section, `TestCli` and the replay tests wait for it. A faster
+  parallel fixture export (per-test OpenMP environment, ~15 s in the
+  heavy run) was considered for R167 but not adopted; it remains a
+  follow-up if the fixture chain becomes the dominant limit.
 - Serial section times are all below ~40 s in isolation, but total CPU
   work rises slightly because section processes duplicate setup (for
   example, A=5/A=6 repeated table/basis construction). This is the
@@ -368,8 +422,10 @@ This plan is intentionally conservative, but it has weaknesses to watch:
   reference group is compared in-process against `sys`/`lv` values; this
   is the documented exception to the ~40 s section target. Splitting it
   into two sections would require dropping or pinning that cross-check.
-- Aggregate/label custom targets now declare executable `DEPENDS`, and
-  `TestSectionManifest` also rejects orphan/duplicate CTest registrations
-  for the three section-filtered executables.
+- Aggregate/label custom targets declare executable `DEPENDS`,
+  `TestSectionManifest` rejects orphan/duplicate CTest registrations for
+  the three section-filtered executables, and the gate targets
+  (`check-fast`, `check-default`, `check-heavy`, `check-all`) build all
+  test programs first.
 - This implementation keeps the split mechanism test-only: no
   production code changes, no CSV/reference-data changes.

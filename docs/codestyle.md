@@ -190,11 +190,14 @@ that can move shared numerical results or alter generated outputs.
 - changes touching shared numerical behavior (kernel, operators, solvers,
   perturbation engine, or shared reference conventions) or altering
   generated outputs require the full gates before landing: the full
-  native CTest (`check-full` / `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`
-  for the parallel default suite and `check-heavy` /
-  `ctest -j4 -L heavy`; plain serial `ctest -LE heavy` remains available
-  for debugging), the full legacy
-  suite (`cd legacy && python -m unittest discover -s tests`), the
+  native CTest (`check-default` / `OMP_NUM_THREADS=1 ctest -j$N -LE
+  heavy`, with `GAUSSCODE_CTEST_JOBS` defaulting to 12, for the parallel
+  default suite and `check-heavy` / `ctest -j$N -L heavy`; `check-all`
+  chains the default suite, heavy suite, legacy suite and reference-data
+  check in sequence as the one-command landing gate; `check-full` is an
+  alias for `check-default`; plain serial `ctest -LE heavy` remains
+  available for debugging), the full legacy suite
+  (`cd legacy && python -m unittest discover -s tests`), the
   reference-data check, clang-format dry-run on changed C++ files, the
   GCC/OpenMP-off portability build when touching C++ build paths, and
   `docs/build_note.sh` when the note or label index changed. Use the

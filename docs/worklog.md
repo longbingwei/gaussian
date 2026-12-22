@@ -1,3 +1,35 @@
+# 2026-12-22: R167 Gate integration: check-default, check-all, 12-job default
+
+- Renamed `check-full` to `check-default`; `check-full` remains an alias
+  (echoes an alias notice and depends on `check-default`). Updated
+  README, `docs/testing.md`, `docs/codestyle.md`, the split plan and O52;
+  R165/R166 worklog entries keep the historical name.
+- Added `GAUSSCODE_CTEST_JOBS` (default 12) for `check-default`
+  (`OMP_NUM_THREADS=1 ctest -j$N -LE heavy`), `check-heavy`
+  (`ctest -j$N -L heavy`) and `check-all`.
+- Added `check-all`, the sequential complete landing gate
+  (`check-default`, `check-heavy`, legacy unittest suite,
+  `legacy/scripts/check_examples.py`), defined only when the Python
+  fixture dependencies are found.
+- Gate targets (`check-fast`, `check-default`, `check-heavy`,
+  `check-all`) now build every test-program dependency first (59 targets
+  in the local fdv2-enabled build: 51 test registrations, `gausscode`,
+  `TestPhysConstFdv2Build`, `ExportNNBuild` and the five cgv2 tests;
+  56 without the fdv2 opt-in). Touching `TestKernel.cpp` rebuilt it
+  before CTest started.
+- Gates: `check-default` 82/82 at 12 jobs in `129.44 s` ctest and (via
+  the `check-full` alias) `128.99 s`; 8 jobs `134.13 s`; target wall
+  `138.58 s` including ~9.6 s Makefile dependency check (R166 4-job
+  baseline `184.0 s`). The first 12-job run also rebuilt the
+  version-stamped library and tests (65 objects, 59 links), so its
+  `371.70 s` wall is not a timing sample. `check-fast` 43/43 in
+  `57.52 s` ctest (`67.35 s` wall). `check-all` passed end to end in
+  `316.32 s` (~5m 16s): default 82/82 `127.58 s`, heavy 4/4 `111.73 s`,
+  legacy 23/23 `22.537 s`, reference data OK `43.9 s`.
+  `TestSectionManifest` passed in the default-suite runs; `git diff
+  --check` clean; no C++ changes (clang-format dry-run not applicable).
+  No production or reference-data changes.
+
 # 2026-12-22: R166 Address test-split audit findings
 
 - Restored the A=6 Stage B in-process cross-check: merged

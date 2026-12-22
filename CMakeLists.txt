@@ -161,6 +161,7 @@ function(gausscode_add_test_executable name)
     GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
     GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>")
+  set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
 endfunction()
 
 function(gausscode_add_test name)
@@ -281,6 +282,16 @@ add_test(NAME TestSectionManifest
 set_tests_properties(TestSectionManifest PROPERTIES
   LABELS "shared;fast;manifest")
 
+set(GAUSSCODE_CTEST_JOBS "12" CACHE STRING
+    "Parallel ctest jobs for check-default, check-heavy and check-all")
+set(GAUSSCODE_CTEST_DEFAULT_COMMAND
+    ${CMAKE_COMMAND} -E env OMP_NUM_THREADS=1
+    ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+    -j${GAUSSCODE_CTEST_JOBS} -LE heavy --output-on-failure)
+set(GAUSSCODE_CTEST_HEAVY_COMMAND
+    ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+    -j${GAUSSCODE_CTEST_JOBS} -L heavy --output-on-failure)
+
 add_custom_target(check-target
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
           -L target --output-on-failure
@@ -300,14 +311,17 @@ add_custom_target(check-fast
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
           -LE "slow|heavy" --output-on-failure
   VERBATIM)
-add_custom_target(check-full
-  COMMAND ${CMAKE_COMMAND} -E env OMP_NUM_THREADS=1
-          ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-          -j4 -LE heavy --output-on-failure
+add_custom_target(check-default
+  COMMAND ${GAUSSCODE_CTEST_DEFAULT_COMMAND}
   VERBATIM)
+# Kept as an alias (R167): check-full was renamed check-default.
+add_custom_target(check-full
+  COMMAND ${CMAKE_COMMAND} -E echo
+          "check-full is an alias for check-default"
+  VERBATIM)
+add_dependencies(check-full check-default)
 add_custom_target(check-heavy
-  COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-          -j4 -L heavy --output-on-failure
+  COMMAND ${GAUSSCODE_CTEST_HEAVY_COMMAND}
   VERBATIM)
 add_custom_target(check-target-all
   COMMAND $<TARGET_FILE:TestTargetForces>
@@ -339,6 +353,7 @@ if(Python3_Interpreter_FOUND)
     COMMAND ${Python3_EXECUTABLE} -c "import numpy, scipy, threadpoolctl"
     RESULT_VARIABLE GAUSSCODE_PY_OK OUTPUT_QUIET ERROR_QUIET)
   if(GAUSSCODE_PY_OK EQUAL 0)
+    set(GAUSSCODE_PY_DEPS_OK TRUE)
     add_test(NAME ExportFixtures
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/legacy/scripts/export_basis.py
               --large --out ${CMAKE_BINARY_DIR}/fixtures)
@@ -499,3 +514,34 @@ elseif(GAUSSCODE_NN2B_DIR)
 endif()
 
 add_subdirectory(cgv2)
+
+# Gate targets build every test program before running so stale binaries
+# cannot pass a gate. Program targets are collected at registration; the
+# cgv2 tests live in the subdirectory added above.
+get_property(GAUSSCODE_GATE_DEPENDS GLOBAL PROPERTY GAUSSCODE_TEST_PROGRAMS)
+list(APPEND GAUSSCODE_GATE_DEPENDS gausscode)
+foreach(_extra TestPhysConstFdv2Build ExportNNBuild
+        TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
+        TestCgv2StateExport TestCgv2GoldenRows)
+  if(TARGET ${_extra})
+    list(APPEND GAUSSCODE_GATE_DEPENDS ${_extra})
+  endif()
+endforeach()
+list(REMOVE_DUPLICATES GAUSSCODE_GATE_DEPENDS)
+foreach(_gate check-fast check-default check-heavy)
+  add_dependencies(${_gate} ${GAUSSCODE_GATE_DEPENDS})
+endforeach()
+
+if(GAUSSCODE_PY_DEPS_OK)
+  add_custom_target(check-all
+    COMMAND ${GAUSSCODE_CTEST_DEFAULT_COMMAND}
+    COMMAND ${GAUSSCODE_CTEST_HEAVY_COMMAND}
+    COMMAND ${CMAKE_COMMAND} -E chdir ${CMAKE_SOURCE_DIR}/legacy
+            ${Python3_EXECUTABLE} -m unittest discover -s tests
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/legacy/scripts/check_examples.py
+    VERBATIM)
+  add_dependencies(check-all ${GAUSSCODE_GATE_DEPENDS})
+else()
+  message(STATUS "legacy Python deps missing: check-all target skipped")
+endif()
