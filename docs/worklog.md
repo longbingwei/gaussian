@@ -1,3 +1,23 @@
+# 2026-12-22: R143 Add CG-v2 F2 capability validation
+
+- Added `cgv2/inc/cgv2/Capabilities.h` and
+  `cgv2/src/Capabilities.cpp` implementing `SystemContext` and
+  `validateForceSetCapabilities`: A=2..6 mode rules (A=5 S/P/SD, A=6
+  L0/SD), required `1S0`/`3S1` W1 contacts for every mode, A=2 3NF/4NF
+  rejection, and the current Set-1 W1 table block capability matrix
+  (named, scalar and pw blocks with malformed/out-of-coverage rejection).
+- Added `cgv2/tests/TestCgv2Capabilities.cpp` covering all valid
+  Set 0/1/2 modes, invalid systems/modes, A=2 many-body rejection,
+  missing contacts and Set-1 table block acceptance/rejection; wired the
+  source into `cgv2_force_sets` and registered the test in
+  `cgv2/CMakeLists.txt` with labels `cgv2;fast;inventory`.
+- Updated `cgv2/README.md`, `docs/cgv2.md` and `docs/open-items.md`:
+  F1/F2 status, committed directory tree, planned F3 adapter layout,
+  and O48 changed to active for remaining F3 adapter parity.
+- Gates: `TestCgv2ForceSet` and `TestCgv2Capabilities` passed; native
+  `gausscode` target build, clang-format dry-run and `git diff --check`
+  passed.
+
 # 2026-12-22: R142 Commit accumulated workflow, physics-note and audit docs
 
 - Committed the pending documentation, tooling and code-comment updates

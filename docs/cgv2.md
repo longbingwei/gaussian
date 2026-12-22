@@ -4,11 +4,11 @@ Status: compact tiered design plan. The Set 0/1/2 physics contract,
 schema/provenance rules and binding invariants are binding; candidate
 architecture interfaces and future goals are hypotheses until tested by a
 second implementation or a spike charter. The F1 `cgv2/` force-set core
-is committed; F2 capability validation and F3 adapter parity are parked
-continuation slices under O48. The directory and C++ namespace for the
-trial implementation are `cgv2`. This plan distills the declarative Set
-0/1/2 force-set model from the cgv1 implementation and makes the physics
-explicit before implementation details are fixed.
+and F2 capability validation are committed; F3 adapter parity remains
+the active continuation under O48. The directory and C++ namespace for
+the trial implementation are `cgv2`. This plan distills the declarative
+Set 0/1/2 force-set model from the cgv1 implementation and makes the
+physics explicit before implementation details are fixed.
 
 Terminology: **cgv1** is the current native C++ implementation in
 `cpp/` and the `gausscode` CLI; **cgv2** is this experimental force-set
@@ -565,36 +565,21 @@ Current scope:
 1. **F1 core model:** `ResolvedForceSet`, typed Set 0/1/2 `SetDefinition`
    records, canonical pair/contact/many-body/table data, provenance and
    overrides, ordering/pair/manifest helpers. No generic policy engine.
+   Committed in R137.
 2. **F2 capability table:** schema/capability validation, `1S0`/`3S1`
    contacts for all current modes, A=2 many-body rules, Set-1 table block
    matrix and malformed/out-of-coverage errors; current mode matrix is the
-   backend capability snapshot.
+   backend capability snapshot. Committed in R143.
 3. **F3 adapter parity:** map `ResolvedForceSet` to the existing
    `PerturbativeSectorSpec` without `OperatorInventory` internals; compare
-   with cgv1 as oracle.
+   with cgv1 as oracle. Remaining O48 work.
 4. **F4 optional thin interface:** only after parity.
 5. **F5 freeze golden rows/examples and decide promotion or retirement
    of cgv1 legacy modules.**
 
 ### Planned directory layout
 
-Committed F1 tree:
-
-```text
-cgv2/
-├── README.md
-├── CMakeLists.txt
-├── inc/
-│   └── cgv2/
-│       └── ForceSet.h
-├── src/
-│   └── ForceSet.cpp
-└── tests/
-    └── TestCgv2ForceSet.cpp
-```
-
-Planned F2/F3 additions (F2 names follow `cgv2/README.md`; F3 adapter
-names are illustrative because exact API spelling is deferred):
+Committed F1/F2 tree:
 
 ```text
 cgv2/
@@ -603,16 +588,23 @@ cgv2/
 ├── inc/
 │   └── cgv2/
 │       ├── ForceSet.h
-│       ├── Capabilities.h       # F2
-│       └── SectorAdapter.h      # F3 (name illustrative)
+│       └── Capabilities.h
 ├── src/
 │   ├── ForceSet.cpp
-│   ├── Capabilities.cpp         # F2
-│   └── SectorAdapter.cpp        # F3 (name illustrative)
+│   └── Capabilities.cpp
 └── tests/
     ├── TestCgv2ForceSet.cpp
-    ├── TestCgv2Capabilities.cpp # F2
-    └── TestCgv2Adapter.cpp      # F3 (name illustrative)
+    └── TestCgv2Capabilities.cpp
+```
+
+Planned F3 additions (adapter names are illustrative because exact API
+spelling is deferred):
+
+```text
+cgv2/
+├── inc/cgv2/SectorAdapter.h       # F3 (name illustrative)
+├── src/SectorAdapter.cpp          # F3 (name illustrative)
+└── tests/TestCgv2Adapter.cpp      # F3 (name illustrative)
 ```
 
 Keep headers under `cgv2/inc/cgv2/` with the `cgv2/` include prefix and
@@ -630,7 +622,8 @@ may not reintroduce ad hoc set/A dispatch in the solver core or bypass
 capability declarations.
 
 cgv1 is the aligned oracle for Set 0/1/2 physics
-after R133. The F1 `cgv2/` force-set parser/schema core is committed and
-passes `TestCgv2ForceSet`; continuation to F2 capability validation and
-F3 adapter parity is parked under O48. Set 3, A=7/8 and symmetry spikes
-are separate O46/O25 work, independent of the cgv2 experiment.
+after R133. The F1 `cgv2/` force-set parser/schema core and F2 capability
+validation are committed and pass `TestCgv2ForceSet` and
+`TestCgv2Capabilities`; F3 adapter parity remains active under O48.
+Set 3, A=7/8 and symmetry spikes are separate O46/O25 work, independent
+of the cgv2 experiment.

@@ -7,9 +7,9 @@ Experimental CG-v2 tree implementing the compact tiered plan in
 has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
 Stage B, or W2 code.
 
-Current stage (F1):
+Current stages (F1-F2):
 
-- `inc/cgv2/ForceSet.h`, `src/ForceSet.cpp`
+- `inc/cgv2/ForceSet.h`, `src/ForceSet.cpp` (F1)
   - canonical Set 0/1/2 data model (`PairStrength`, `ManyBodyTerm`,
     `ContactTerm`, `TableTerm`, `ResolvedForceSet`)
   - force-set-only inventory parser (`gausscode operator inventory v1`
@@ -19,19 +19,24 @@ Current stage (F1):
   - schema validation, CLI/job override semantics (`--term`,
     `--term-w1`, W1 disable flags, `--nn-table-w1`)
   - canonical ordering, pair-record and table-manifest helpers
+- `inc/cgv2/Capabilities.h`, `src/Capabilities.cpp` (F2)
+  - `SystemContext` and per-system/mode capability validation
+  - A=2..6 mode rules, required `1S0`/`3S1` contacts, A=2 many-body
+    rejection and Set-1 W1 table block capability matrix
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
+- `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
+  rejections and Set-1 W1 table block rules.
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
-parses the corresponding `Scalar3NF`/`Model4NF` inventory terms.
-If the experimental track continues (O48, parked), the next stages are
-the F2 capability matrix (`Capabilities.h/.cpp`) and F3 adapter to
-`gausscode::PerturbativeSectorSpec` with oracle-parity tests.
+parses the corresponding `Scalar3NF`/`Model4NF` inventory terms. F2
+validates system/mode capability without operator assembly. F3 adapter
+parity to `gausscode::PerturbativeSectorSpec` is the remaining O48 work.
 
 ## Build and run
 
 ```bash
 cmake -S . -B build
-cmake --build build --target TestCgv2ForceSet
-ctest --test-dir build -R TestCgv2ForceSet --output-on-failure
+cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities
+ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet)' --output-on-failure
 ```
