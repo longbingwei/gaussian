@@ -1,9 +1,12 @@
 # CG-v2 clean force-set plan
 
-Status: detailed design plan (not yet implemented). The directory and C++
-namespace for the trial implementation are `cgv2`. This plan distills the
-declarative Set 0/1/2 force-set model from the current codebase and makes
-the physics explicit before fixing implementation details.
+Status: detailed design plan (physics contract and target architecture);
+implementation has not started beyond an uncommitted experimental `cgv2/`
+scaffold. The directory and C++ namespace for the trial implementation are
+`cgv2`. This plan distills the declarative Set 0/1/2 force-set model from
+the current codebase, makes the physics explicit, and defines the
+extension seams needed for future sets, particle numbers and symmetry
+bases.
 
 ## Planning guideline
 
@@ -363,6 +366,318 @@ be layered and compare against it:
 The current implementation remains the numerical oracle and is not
 modified by `cgv2` development.
 
+## Target architecture
+
+This section defines the normative extension seams. Concrete type and
+function names, file layout and target names are implementation choices
+unless a contract below specifically requires a concept.
+
+### Layer overview
+
+```text
+1. Force-set profile / schema / provenance layer
+   ForceSetProfile registry, feature policy validation, inventory parser,
+   canonicalization, CLI/job overrides, ordering/record/CSV helpers
+                         |
+                         v
+2. Resolved model layer
+   ResolvedModel { SystemSpec, BasisSpec, TrapSpec,
+                   vector<OperatorContribution>, provenance }
+                         |
+                         v
+3. Representation and symmetry layer
+   GeometryProvider, ExchangeProvider, SpinIsospinRepresentation,
+   SpatialSymmetrySpec, PrimitiveSpace, SymmetryAdapter,
+   BasisTransform/SpaceMap
+                         |
+                         v
+4. Operator implementation and assembly layer
+   OperatorFamily/OperatorTensorSpec, RawKernelEvaluator registry,
+   AssemblyBackend registry, explicit composition wrappers,
+   SolverOperatorSpace/BlockOperator
+                         |
+                         v
+5. Driver / solver / observables / output layer
+   ReferenceResponseSpec, PerturbationDriver, solver backend registry,
+   radii/observables, generic records/CSV/report
+```
+
+Dependencies point downward only. Lower layers do not know set IDs, CLI
+flag names or legacy prescription names; they receive resolved
+capabilities and representation descriptors.
+
+### Layer responsibilities
+
+#### 1. Force-set profile / schema / provenance layer
+
+- Owns named `ForceSetProfile` definitions and their feature policies.
+- Reads inventory, CLI and job inputs once and canonicalizes them into
+  typed values (singlet/triplet strengths, ranges, many-body kappa and
+  strength, contact channels, table references).
+- Applies override precedence and disable flags.
+- Owns ordering, pair-force, manifest, record and CSV provenance fields.
+- Does not assemble matrices or know particle-number backend details.
+
+#### 2. Resolved model layer
+
+- `SystemSpec` describes particle number, geometry dimension, particles,
+  trap constraints and exchange/spin-isospin representation needs.
+- `BasisSpec` describes primitive-family parameters and the
+  spatial/spin symmetry sector or irrep.
+- `OperatorContribution` describes one physical operator by placement
+  (`H0`/`W1`/future `W2`), `OperatorFamily`, `ChannelSpec`,
+  radial/regulator/table specification, canonical coupling data and
+  provenance.
+- `ResolvedModel` is a pure value object with no solver state and no
+  legacy operator-inventory objects.
+
+#### 3. Representation and symmetry layer
+
+Mandatory services:
+
+- **`GeometryProvider`**: generic \(A\), \(d=A-1\) Jacobi geometry,
+  lexicographic pair lists, mass-scaled coordinates and generated pair
+  frames for any \(A\) without compile-time fixed array limits.
+- **`ExchangeProvider`**: action of particle permutations and the group
+  algebra suited to the system and representation. It may use explicit
+  permutation enumeration for small \(A\), representation matrices/Young
+  or spin-isospin Schur-Weyl bases, or cluster/valence exchange for
+  larger \(A\). The solver core must not assume an \(A!\) loop is always
+  feasible.
+- **`SpinIsospinRepresentation`**: arbitrary sectors/irreps, coupling
+  multiplicities and multiplicities needed by cluster, selected-component
+  or symmetry-adapted bases.
+- **`SpatialSymmetrySpec` / `SymmetryAdapter`**: optional spatial group
+  and irrep choice (trivial, O(d), O(3d), subgroups), with representation
+  projection/adaptation of raw primitives.
+- **`PrimitiveSpace`**: general coordinate-space CG primitive description:
+  Gaussian rate/covariance tensor (structured \(B\otimes I_3\) or general
+  spatial covariance), optional polynomial/harmonic tensor labels, and
+  arbitrary dimension \(d\). Current scalar/linear/quadratic CG primitives
+  are special cases.
+- **`BasisTransform` / `SpaceMap`**: maps raw primitive spaces to adapted
+  sector/block spaces, generalizing the current overlap `MetricMap`.
+
+#### 4. Operator implementation and assembly layer
+
+Mandatory contracts:
+
+- **`OperatorFamily` / `OperatorTensorSpec`**: identifies pair separable,
+  pair table/contact, scalar many-body, tensor/pair-wave and similar
+  families, together with their transformation, parity and channel
+  behavior under the representation.
+- **`RawKernelEvaluator` registry**: evaluates raw primitive matrix
+  elements for an operator family and representation. Current Gaussian
+  kernels are the first implementation; projected/harmonic evaluators can
+  be added.
+- **`AssemblyBackend` registry**: keyed by a capability tuple
+  `(system/geometry, primitive space, symmetry sector, operator family)`;
+  declares which systems, modes, tables and contacts it supports and
+  returns `SolverOperatorSpace`/`BlockOperator` objects.
+- **Composition wrappers**: explicit sum/scaled/placement/table/regulator
+  wrappers. The ordering between projection, adaptation, regulation and
+  operator composition is explicit and tested, never implicit.
+- **`BlockOperator`**: general block dimensions and sector labels; no
+  fixed \(2\times2\) partial-wave matrices and no fixed 3N channel-major
+  layouts.
+
+#### 5. Driver / solver / observables / output layer
+
+- Builds reference and response sectors from `ReferenceResponseSpec`
+  (sector labels, block decomposition, selected points and symmetry
+  irreps).
+- Assembles H0, W1 and future W2 operator blocks through the backend
+  registry.
+- Solves through a pluggable solver backend and computes radii/observables
+  through representation-generic insertion operators.
+- Produces generic records/CSV/report output keyed by registered set,
+  system, basis and symmetry IDs.
+
+### Profile and feature grammar (concrete)
+
+A force-set profile is an explicit list of feature policies, not a hidden
+inheritance hierarchy. Composition helpers may share definitions, but the
+resolved profile states every requirement:
+
+```text
+ForceSetProfile {
+  id: string                         // "0", "1", "2", future "3", ...
+  h0Model: H0ModelPolicy             // required H0 pair model
+  features: {
+    PairPolicy(placement, kind, required, model)
+    ContactPolicy(placement, channels={1S0,3S1}, cardinality)
+    ManyBodyPolicy(placement, bodyRank, required, disableFlag)
+    TablePolicy(placement, pieces=incremental, required,
+                allowedBlocksByMode)
+    ...
+  }
+  capabilities: capability-profile reference
+}
+```
+
+Concrete current profiles:
+
+```text
+Set 0 = [
+  H0 PairPol(NNCommon, required, SU4-common separable),
+  H0 ManyBodyPol(3NF, optional), H0 ManyBodyPol(4NF, optional),
+  W1 PairPol(SeparablePair, required, independent singlet/triplet),
+  W1 ContactPol({1S0,3S1}, required),
+  W1 ManyBodyPol(3NF, required unless disabled),
+  W1 ManyBodyPol(4NF, required unless disabled),
+  no W1 table
+]
+
+Set 1 = Set 0 + W1 TablePol(incremental, required,
+                            table capability matrix)
+
+Set 2 = Set 0 with H0 PairPol(SeparablePair, independent singlet/triplet),
+        same W1 pair/contacts/many-body, no W1 table
+
+Set 3 (future) = Set 2 + W1 TablePol(incremental, required, same table
+                 capability policy unless a new profile overrides it)
+```
+
+Validation is split into two classes:
+
+- **Profile/schema validation** checks cardinality, allowed fields,
+  placement, required/optional/disable status, canonical values,
+  label/provenance and table/contact structural rules.
+- **Capability validation** queries a registry for
+  `(SystemProfile, BasisSpec/SymmetrySpec, BackendCapabilities)` and
+  checks supported particle numbers/modes, required contact channels
+  (`1S0`, `3S1`), supported table blocks, component policy and trap
+  constraints. The capability matrix is derived from this tuple, not
+  from ad hoc `if (A == ...)` branches.
+- A missing backend/system/symmetry capability is a capability error; it
+  must not be hidden in an ad hoc solver-side condition.
+
+### Mandatory extension seams versus deferred implementation details
+
+These seams are mandatory in the plan even though concrete API spelling
+may be deferred:
+
+1. Force-set profiles as data/feature policies, not solver enums.
+2. `OperatorContribution` separating family, channel, placement, radial
+   data, coupling and provenance.
+3. A-generic `SystemSpec` and `GeometryProvider`.
+4. `ExchangeProvider` with representation-based and scalable exchange.
+5. General `PrimitiveSpace` and `SymmetryAdapter`/`BasisTransform`.
+6. General `BlockOperator` and explicit wrapper ordering.
+7. Backend and capability registries.
+
+Deferred implementation choices:
+
+- exact class/struct/function names and header/package splits;
+- parser helpers, table loading, ownership/lifetime representation;
+- solver/cache layout and performance optimizations;
+- test executable names and file layout;
+- optional thin CLI wrapper details.
+
+Deferred choices may be decided during implementation, but they must not
+remove or bypass the mandatory seams.
+
+### Symmetry semantics for O(d)/O(3d)-adapted CG
+
+- **Physical symmetries** of the problem (global spatial rotations O(3),
+  parity, particle permutations, isospin) are properties of the
+  Hamiltonian and its operators.
+- **O(d)/O(3d) adaptation** is a choice of variational primitive space and
+  representation, not an assertion that the physical Hamiltonian is
+  invariant under the full adaptation group. O(d) acts on the Jacobi
+  coordinate index space \(d=A-1\); O(3d) acts on the flattened relative
+  spatial coordinates.
+- Each `OperatorContribution` carries an `OperatorTensorSpec` describing
+  its transformation under the relevant symmetry group (scalar,
+  rank/tensor, parity, channel). Scalar operators act within a sector;
+  tensor/partial-wave operators may couple different irreps.
+- When symmetry-reduced matrix elements are available, the assembler may
+  use selection rules/Wigner-Eckart; otherwise it computes raw matrix
+  elements and projects them into adapted blocks.
+- W1/W2 tensor or partial-wave operators may couple different irreps.
+  Response sectors are therefore labelled by irreps and coupling
+  multiplicities, not only by a fixed orbital-\(L\) slot.
+- Projection order is explicit: raw operator evaluation, symmetry
+  adaptation, regulator/contact/table wrapping and sector assembly are
+  separate steps with tests proving the chosen ordering for each operator
+  family.
+
+### Future-goal walkthroughs and feasibility gates
+
+Architecture support is not the same as implementation readiness. The
+following walkthroughs distinguish registry-level extension (no new solver
+or set branch) from the research/backend work required before a capability
+is claimed as production-ready.
+
+#### Set 3 = Set 2 + W1 table
+
+- Implementation touchpoints: profile registry, capability/table policy,
+  record/CSV documentation and golden tests. No solver or operator
+  backend should need a Set-3 branch.
+- Acceptance tests:
+  1. Set 3 without its table has the same H0/W1 operator content as
+     Set 2;
+  2. adding the table changes E1/E2 (and W1 response) but not E0;
+  3. table override/coverage/manifest semantics match the generic W1
+     table feature;
+  4. Set 0/1/2 and legacy behavior is unchanged.
+
+#### Adding A=7/8
+
+- Touchpoints:
+  - register `SystemProfile` entries for A=7/8 with trap policy,
+    geometry dimension and supported backends;
+  - add `GeometryProvider`/`ExchangeProvider` and spin-isospin
+    representations needed by those systems;
+  - add basis-family/primitive representation and assembly backend;
+  - declare contact/table capabilities for the new backend;
+  - expose system names through the system registry and CLI mapping.
+- The force-set profile/parser/records and generic perturbation driver
+  remain unchanged; Set 0/1/2 physics contracts are system-independent.
+- Feasibility gates before production:
+  1. **geometry/fixture gate:** dimension-generic geometry, pair frames,
+     overlap/kinetic/Pauli-null smoke on a tiny A=7 basis;
+  2. **exchange gate:** scalable permutation/spin-isospin provider
+     verified against explicit enumeration on A=3/4 and assessed for
+     A=7/8 without constructing all permutations;
+  3. **backend gate:** one A=7 assembly backend produces finite H0,
+     response space, W1 sources and radii with bounded memory;
+  4. **capability gate:** the contact/table matrix explicitly declares
+     what is supported for A=7/8; unsupported features fail cleanly.
+
+#### Symmetry-adapted O(d)/O(3d) CG
+
+- Touchpoints:
+  - add `SpatialSymmetrySpec`/irrep labels to `BasisSpec`;
+  - extend `PrimitiveSpace` to general width/polynomial/harmonic data;
+  - implement `SymmetryAdapter` projectors/adapted-basis construction
+    and `BasisTransform` maps;
+  - adapt `BlockOperator`, response-sector labels and observable
+    insertions to symmetry blocks;
+  - add operator tensor descriptors/selection rules where available,
+    with a direct projected-matrix fallback.
+- Feasibility gates:
+  1. **trivial-symmetry regression:** the adapted path with trivial
+     sector reproduces current A=2-6 reference numbers;
+  2. **projector gate:** symmetry projectors are idempotent/Hermitian
+     and adapted spaces obey expected closure/transformation properties;
+  3. **analytic/low-dimensional gate:** O(d)/O(3d)-adapted CG basis in
+     a solvable harmonic/zero-potential test matches direct projection;
+  4. **operator gate:** scalar and tensor operator blocks satisfy the
+     declared coupling/selection rules and agree with direct projection;
+  5. **performance gate:** memory and apply complexity are bounded for
+     the targeted basis sizes.
+
+### Implementation and branch status note
+
+The branch carrying this memo must keep the legacy implementation and the
+documented physics contract synchronized. The R130 contact-removal
+changes (`1S0`/`3S1` only for Set 0/1/2; `3P0`/`SD` contacts legacy-only)
+are synced onto this branch so the current implementation is the aligned
+oracle for the plan above. The experimental `cgv2/` scaffold remains
+uncommitted until its F1 stage compiles and passes its tests. Legacy paths
+remain testable and are not part of the `cgv2` contract.
+
 ## Reference architecture: critical lessons from fdv2
 
 We reviewed `../faddeev/fdv2` (`nn2b`, `nd3b`, and shared `inc/`) as an
@@ -516,10 +831,13 @@ declarative rules, typed resolution, basis adapters, composable
 operators and solver boundaries; do not inherit its fixed-A
 momentum-space partial-wave structures as the core of `cgv2`.**
 
-## Implementation outline and deferred details
+## Non-normative implementation outline and deferred details
 
-Suggested fresh layout (names are implementation choices, not physics
-requirements):
+This section is a suggested execution plan; names and file layout are
+implementation choices, not physics or architecture requirements. The
+mandatory seams in "Target architecture" remain binding.
+
+Suggested fresh layout:
 
 ```text
 cgv2/

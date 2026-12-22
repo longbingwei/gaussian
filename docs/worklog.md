@@ -1,3 +1,19 @@
+# 2026-12-22: R134 Add normative CG-v2 target architecture and profile grammar
+
+- Consolidated the CG-v2 architecture discussion into `docs/cgv2.md`:
+  added the five-layer target architecture and responsibilities, concrete
+  `ForceSetProfile` feature-policy grammar with Set 0/1/2/3 profiles,
+  schema-vs-capability validation split, mandatory extension seams versus
+  deferred implementation choices, explicit O(d)/O(3d) symmetry/operator
+  semantics, and future-goal walkthroughs with feasibility gates for
+  Set 3, A=7/8 and symmetry-adapted CG.
+- Marked the suggested layout/staging outline as non-normative so type
+  names and file layout stay deferred while the mandatory seams remain
+  binding. Recorded that R133 synced the 1S0/3S1-only contact removal onto
+  this branch, making the current implementation the aligned oracle.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (substantive plan/documentation update).
+
 # 2026-12-22: R133 Sync 1S0/3S1-only Set 0/1/2 contacts onto fresh
 
 - Ported the R130 force-set contact changes from `dev` onto `fresh` so the
