@@ -24,8 +24,9 @@ memos live in `../legacy/` (`../legacy/README.md`,
 | `cgv2.md` | compact tiered CG-v2 plan: normative Set 0/1/2 physics/schema/validation, binding invariants, candidate architecture, symmetry/conservation capability inquiry design, parked Set-3/A=7-8/symmetry spikes and staged oracle-parity tests | plan |
 | `refacCGv1.md` | discussion/assessment note: current cgv1/cgv2/legacy structure, fdv2-style refactoring prospect, risk slices and audit corrections | assessment |
 | `cli-ui-plan.md` | agreed CLI UI design (O47): native CSV/table output, standalone Python CSV analysis report, and one job-runner dispatcher with a2–a6 presets; not yet implemented | plan |
-| `test-suite-split-plan.md` | plan and implementation record for splitting the monolithic `TestCluster`, `TestSvm` and `TestTargetForces` tests into section-filtered CTest entries with parallel full-gate support (R165; gate integration R167) | plan |
-| `open-items.md` | living register of open work (O01–O52; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
+| `test-suite-split-plan.md` | plan and implementation record for splitting the monolithic `TestCluster`, `TestSvm` and `TestTargetForces` tests into section-filtered CTest entries with parallel full-gate support (R165; gate integration R167; follow-ups R168) | plan |
+| `a6-all-component-plan.md` | O45 design note for all-component A=6 perturbation: selected-component driver audit, component/multiplet structure, component-loop vs full-driver options, validation plan, CLI/record/CSV design and open decisions (R169, pending review) | plan |
+| `open-items.md` | living register of open work (O01–O53; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
 | `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note), `audit.md` (audit of that plan, 2026-12-17) and `cgv2-fdv2-review.md` (CG-v2 fdv2 architecture review snapshot, 2026-12-22); historical records, not current documentation | archive |
 | `../legacy/README.md` | frozen legacy Python reference: install/run/Python interface, legacy job files and tests | legacy |
@@ -62,7 +63,8 @@ Git.
   `force-set-refactor-plan.md`; cgv2 plan: `cgv2.md`; cgv1 structure and
   refactoring assessment: `refacCGv1.md`; CLI output/runner design:
   `cli-ui-plan.md`; test-suite split plan: `test-suite-split-plan.md`;
-  session history: `worklog.md`.
+  all-component A=6 design: `a6-all-component-plan.md`; session
+  history: `worklog.md`.
 
 ## Conventions
 

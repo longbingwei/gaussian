@@ -1,3 +1,24 @@
+# 2026-12-22: R169 O45 all-component A=6 design note
+
+- Added `docs/a6-all-component-plan.md` (O45): audit of the
+  selected-component cluster perturbative driver (`sliceComponent`
+  rejection, CLI `clusterComponent = 0`, Stage A/B component use),
+  component/multiplet structure (A=6 0..2 (1,0), 3..5 (0,1); A=5 four
+  (1/2,1/2) components), recommendation of the component-loop driver
+  over one shared full-matrix build with multiplet symmetry checks
+  (exact for component-diagonal H0/W1, including SU(4)-degenerate H0
+  with component-diagonal W1), deferred full component-space
+  degenerate driver for cross-component W1, validation plan (`pt_all6`
+  section, full-H0 spectrum check, SU(4) limit, A=5, rejection, CLI
+  round-trip), CLI/record/CSV design (channel-string identity
+  preferred; `all` record fields only in all mode), staging and open
+  decisions D1-D5.
+- Set O45 to active pending review; linked the note from
+  `docs/README.md` and `docs/force-set-refactor-plan.md` sec. G.
+- Documentation-only change committed as explicitly planned; no
+  production code changes. O45 implementation parked until review;
+  next planned steps are O47 (R170-R172) and cgv2 O51 (R173-R174).
+
 # 2026-12-22: R168 Gate follow-ups
 
 - Extended the gate dependencies to `check-set0/1/2` and
