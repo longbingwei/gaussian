@@ -38,7 +38,7 @@ match it. The solver architecture and validation summary are in
           -DPython3_EXECUTABLE=/path/to/python-with-deps \
           -DGAUSSCODE_NN2B_DIR=../faddeev/fdv2
     cmake --build build --parallel
-    cmake --build build --target check-fast               # quick subset
+    cmake --build build --target check-fast               # quick subset (parallel)
     cmake --build build --target check-default            # parallel default suite
     cmake --build build --target check-heavy              # heavy scans, ~2 min
     cmake --build build --target check-all                # complete landing gate
@@ -90,7 +90,7 @@ no arguments is the aggregate oracle). `TestSectionManifest` checks the
 manifest against the CTest registrations. Aggregate oracles are manual
 custom targets (`check-target-all`, `check-svm-all`, `check-cluster-all`)
 and are not part of the default suite. CMake defines the gate ladder:
-`check-fast` (`ctest -LE "slow|heavy"`, serial), `check-default`
+`check-fast` (`ctest -j$N -LE "slow|heavy"`), `check-default`
 (`ctest -j$N -LE heavy`; native tests carry `OMP_NUM_THREADS=1` per
 test), `check-heavy` (`ctest -j$N -L heavy`, default Python/OpenMP
 environment), and `check-all` (complete landing gate: `check-default`,
@@ -1101,7 +1101,7 @@ times use MacPorts GNU g++ 15.2.0 with libgomp (OpenMP). Older rows
 | native CTest default set (R165/R166 split sections, 82 tests, `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`) | `184.0 s` (~3m 04s); slowest serial sections: `TestClusterPtStageB6` 51.6 s (retained cross-check section), `TestSvmClusterStageB` 38.6 s, `TestClusterPtPpi` 36.2 s, `TestTargetForcesA5A6D6`/`SD6` 32.2/32.8 s; `TestSectionManifest` 0.3 s; previous serial R161 baseline `490.6 s` |
 | native CTest default set (R167 `check-default`, 82 tests, global `OMP_NUM_THREADS=1`, `ctest -j12 -LE heavy`; `GAUSSCODE_CTEST_JOBS` default 12) | `129.4 s` / `129.0 s` ctest (~2m 09s) in two 12-job runs; 8 jobs `134.1 s`; target wall `138.6 s` including the test-program dependency check; slowest under 12-job load: `TestPerturbativeLevels` 93.7 s, `TestSvmClusterStageB` 92.0 s, `TestClusterPtStageB6` 83.3 s, `TestCli` 79.7 s; R166 4-job baseline `184.0 s` |
 | native CTest default set (R168 `check-default`, 82 tests, native tests pinned to `OMP_NUM_THREADS=1` per test, `ctest -j12 -LE heavy`, `--parallel 12`) | `116.4 s` / `115.4 s` ctest (~1m 56s); target wall `118.9 s` / `117.6 s`; `ExportFixtures` 15.6 s multi-threaded (was 25.0 s); slowest under load: `TestPerturbativeLevels` 97.4 s, `TestSvmClusterStageB` 96.3 s, `TestClusterPtStageB6` 94.6 s, `TestCli` 92.8 s |
-| `check-fast` (`ctest -LE "slow\|heavy"`, 43 tests, serial) | R168: `62.0 s` ctest, `64.5 s` target wall with `--parallel 12`; R167: `57.5 s` ctest, `67.4 s` wall (serial dependency check); R166 `61.65 s` |
+| `check-fast` (`ctest -j$N -LE "slow\|heavy"`, 45 tests incl. report/tooling gates) | R172: `46.5–48.3 s` ctest at 12 jobs (parallel, 45/45; `53.3 s` target wall with `--parallel 12`); R168 serial target `165.2 s` after the per-test OpenMP pin (pre-pin `57.5–62.0 s` ctest, 43 tests) |
 | `check-all` (landing gate at 12 jobs: `check-default`, `check-heavy`, legacy unittest, `check_examples.py`) | R168: `299.5 s` (~5m 00s) with `--parallel 12`; phases `check-default` 117.8 s, `check-heavy` 111.7 s, legacy 23/23 22.6 s, reference data OK 43.4 s, plus build/command overhead; R167: `316.3 s` (~5m 16s) |
 | native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~429 s (R104: cluster ~145 s, svm ~81 s, target-forces ~74 s, perturbative-levels ~25 s, explicit-momentum ~16 s, production ~5 s, operator-inventory ~2 s, ppi-h0 ~3 s, cluster PPI/StageB included; heavy label separate row) |
 | native CTest heavy label (`-L heavy`, 4 tests incl. setup) | `111.7 s` R167/R168 `check-heavy` phase at `-j12` (4/4; heavy scans keep the default OpenMP environment); `117.3 s` R165 with `check-heavy` (`-j4`: ExportFixtures 14.6 s, ExportHeavyFixtures 40.7 s, TestReplayHeavy 55.6 s, TestCliHeavy 76.5 s); R101 serial ~122 s |

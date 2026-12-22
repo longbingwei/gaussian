@@ -1,3 +1,16 @@
+# 2026-12-22: R172 Parallelize check-fast (R168 audit fix)
+
+- R168 pinned every native test to `OMP_NUM_THREADS=1`; the serial
+  `check-fast` target then ran single-threaded and took `165.20 s` ctest
+  for 45/45 tests (the R168 worklog `62.0 s` measurement predated the
+  pin). `check-fast` now runs `ctest -j$N -LE "slow|heavy"` like the
+  other gates; measured `46.48 s` ctest and `48.29 s` ctest (`53.26 s`
+  target wall with `--parallel 12`) for 45/45 tests at 12 jobs, including
+  the R170/R171 report gates.
+- Updated `docs/testing.md`, split plan (R172 audit-fix section,
+  acceptance criteria), O53 detail. No C++ or reference-data changes;
+  `git diff --check` clean.
+
 # 2026-12-22: R171 O47 Python CSV report
 
 - Added `scripts/gausscode_report.py` (standard library core, no solver

@@ -310,7 +310,7 @@ add_custom_target(check-cluster
   VERBATIM)
 add_custom_target(check-fast
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-          -LE "slow|heavy" --output-on-failure
+          -j${GAUSSCODE_CTEST_JOBS} -LE "slow|heavy" --output-on-failure
   VERBATIM)
 add_custom_target(check-default
   COMMAND ${GAUSSCODE_CTEST_DEFAULT_COMMAND}

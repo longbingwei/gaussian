@@ -299,7 +299,7 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
    split; tune the worker count and `OMP_NUM_THREADS`; use
    `RESOURCE_LOCK`/`RUN_SERIAL` only where tests genuinely share a file.
 3. Add custom targets:
-   - `check-fast`: `ctest -LE "slow|heavy"`
+   - `check-fast`: `ctest -j$N -LE "slow|heavy"`
    - `check-cluster`, `check-svm`, `check-target`
    - `check-default` (`check-full` alias): `ctest -j$N -LE heavy` with
      `N = GAUSSCODE_CTEST_JOBS` (default 12) and native tests pinned to
@@ -318,6 +318,17 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
    reference-data check, clang-format dry-run and `git diff --check`.
 3. Update `docs/testing.md` (targets/labels/commands/timings),
    `docs/codestyle.md` (gate commands), `README.md` and a worklog record.
+
+## Check-fast audit fix (R172)
+
+- R168 pinned every native test to `OMP_NUM_THREADS=1`, which made the
+  serial `check-fast` target single-threaded: 45/45 tests passed but
+  took `165.2 s` on the loaded machine (the `62.0 s` R168
+  `check-fast` measurement predated the pin). `check-fast` now runs
+  `ctest -j$N -LE "slow|heavy"` like the other gates; measured
+  `46.5–48.3 s` ctest for 45/45 tests at 12 jobs (`53.3 s` target
+  wall with `--parallel 12`, including the R170/R171 `TestReport` and
+  `TestGausscodeReport` gates).
 
 ## Acceptance criteria
 
@@ -339,8 +350,9 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
   measured `316.3 s` (~5m 16s) at 12 jobs in R167 (R166 4-job phases
   summed to ~6m 17s); verify by measurement rather than promising a
   lower bound.
-- `check-fast` remains ~77 s or faster (measured `62.0 s` ctest, `64.5 s`
-  target wall).
+- `check-fast` remains ~77 s or faster (measured R172 `46.5–48.3 s`
+  ctest at 12 jobs, 45 tests; R168 serial target `165.2 s` after the
+  per-test OpenMP pin).
 - Full gates pass.
 
 ## Risks and mitigations
