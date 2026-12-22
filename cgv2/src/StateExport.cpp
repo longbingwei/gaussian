@@ -171,9 +171,78 @@ void validateStateExport(const StateExport &exported) {
           "map spectrum size mismatch");
   require((int)map.C.size() == map.inputShapes * map.rank,
           "map C size does not match inputShapes*rank");
-  require(map.inputShapes >= basis.shapes &&
-              map.inputShapes % basis.shapes == 0,
-          "map inputShapes is not compatible with basis shapes");
+  const bool combinedBlocks = !exported.basisBlocks.empty();
+  if (!combinedBlocks) {
+    require(exported.combinedBasisConvention.empty(),
+            "combinedBasisConvention requires basisBlocks");
+    require(map.inputShapes >= basis.shapes &&
+                map.inputShapes % basis.shapes == 0,
+            "map inputShapes is not compatible with basis shapes");
+  } else {
+    require(context.particles == 5 || context.particles == 6,
+            "basisBlocks are only supported for A=5,6 cluster exports");
+    require(tokenOk(exported.combinedBasisConvention),
+            "basisBlocks require a non-empty combinedBasisConvention token");
+    std::set<std::string> labels;
+    long long total = 0;
+    for (size_t i = 0; i < exported.basisBlocks.size(); ++i) {
+      const BasisBlock &block = exported.basisBlocks[i];
+      require(tokenOk(block.label),
+              "basis block label must be a non-empty single token");
+      require(labels.insert(block.label).second,
+              "duplicate basis block label '" + block.label + "'");
+      require(block.components >= 1, "basis block components must be positive");
+      const bool alphaCore = block.label == "alpha-core";
+      if (alphaCore)
+        require(block.basis.particles == 4 && block.basis.dim == 3,
+                "alpha-core block requires particles 4 and dim 3");
+      else
+        require(block.basis.particles == context.particles &&
+                    block.basis.dim == context.particles - 1,
+                "basis block particles/dim do not match the context");
+      require(block.basis.shapes >= 1, "basis block shapes must be positive");
+      require((int)block.basis.widths.size() ==
+                  block.basis.shapes * block.basis.dim * block.basis.dim,
+              "basis block widths size does not match shapes*dim*dim");
+      require((int)block.basis.directions.size() ==
+                  block.basis.shapes * block.basis.dim,
+              "basis block directions size does not match shapes*dim");
+      require(finiteVector(block.basis.widths) &&
+                  finiteVector(block.basis.directions),
+              "basis block arrays contain non-finite values");
+      if (i == 0) {
+        const gausscode::Basis &b = block.basis;
+        require(b.particles == basis.particles && b.dim == basis.dim &&
+                    b.shapes == basis.shapes && b.widths == basis.widths &&
+                    b.directions == basis.directions,
+                "first basis block must match the primary basis");
+      }
+      total += (long long)block.basis.shapes * block.components;
+    }
+    require(total == (long long)map.inputShapes,
+            "basis block dimensions do not sum to map inputShapes");
+  }
+  require(exported.psi1Dimension >= 0, "psi1Dimension must be nonnegative");
+  require(std::isfinite(exported.psi1Scale) && exported.psi1Scale >= 0.0,
+          "psi1Scale must be finite and nonnegative");
+  if (exported.psi1Dimension == 0) {
+    require(exported.psi1Scale == 0.0, "psi1Scale requires psi1Dimension > 0");
+    require(exported.psi1Direction.empty(),
+            "psi1Direction requires psi1Dimension > 0");
+  } else {
+    require((int)exported.psi1Direction.size() == exported.psi1Dimension,
+            "psi1Direction size does not match psi1Dimension");
+    require(finiteVector(exported.psi1Direction),
+            "psi1Direction contains non-finite values");
+    double psiNorm2 = 0.0;
+    for (double value : exported.psi1Direction)
+      psiNorm2 += value * value;
+    if (exported.psi1Scale == 0.0)
+      require(psiNorm2 == 0.0, "zero psi1Scale requires a zero psi1Direction");
+    else
+      require(std::fabs(psiNorm2 - 1.0) <= 1e-8,
+              "psi1Direction is not normalized");
+  }
   require(finiteVector(map.scale) && finiteVector(map.spectrum) &&
               finiteVector(map.C),
           "map arrays contain non-finite values");
@@ -243,8 +312,9 @@ std::string stateExportText(const StateExport &exported) {
   validateStateExport(exported);
   const gausscode::RetainedState &state = exported.state;
   const gausscode::MetricMap &map = state.map;
+  const bool v3 = !exported.basisBlocks.empty() || exported.psi1Dimension > 0;
   std::ostringstream os;
-  os << "gausscode-cgv2-state v2\n";
+  os << (v3 ? "gausscode-cgv2-state v3\n" : "gausscode-cgv2-state v2\n");
   os << "particles " << exported.context.particles << '\n';
   os << "orbitalL " << exported.context.orbitalL << '\n';
   os << "clusterChannel "
@@ -301,7 +371,109 @@ std::string stateExportText(const StateExport &exported) {
   appendVector(os, "basis_directions", exported.basis.directions);
   appendVector(os, "state_z", state.z);
   appendVector(os, "state_c", state.c);
+  if (v3) {
+    os << "psi1_dimension " << exported.psi1Dimension << '\n';
+    os << "psi1_scale " << gausscode::formatDouble(exported.psi1Scale) << '\n';
+    appendVector(os, "psi1_direction", exported.psi1Direction);
+    os << "combinedBasisConvention "
+       << (exported.combinedBasisConvention.empty()
+               ? "-"
+               : exported.combinedBasisConvention)
+       << '\n';
+    os << "basis_block_count " << exported.basisBlocks.size() << '\n';
+    for (const BasisBlock &block : exported.basisBlocks) {
+      os << "basis_block " << block.label << ' ' << block.basis.particles << ' '
+         << block.basis.dim << ' ' << block.basis.shapes << ' '
+         << block.components << '\n';
+      os << "basis_block_widths " << block.label << ' '
+         << block.basis.widths.size();
+      for (double value : block.basis.widths)
+        os << ' ' << gausscode::formatDouble(value);
+      os << '\n';
+      os << "basis_block_directions " << block.label << ' '
+         << block.basis.directions.size();
+      for (double value : block.basis.directions)
+        os << ' ' << gausscode::formatDouble(value);
+      os << '\n';
+    }
+  }
   return os.str();
+}
+
+StateExport
+perturbativeReferenceExport(const gausscode::PerturbativeSystem &system,
+                            const gausscode::PerturbativeLevel *level) {
+  const gausscode::ExplicitSectorStates &ref = system.referenceStates;
+  if (ref.rank < 1 || ref.vectors.empty() ||
+      (int)ref.vectors[0].size() != ref.rank)
+    throw std::invalid_argument(
+        "cgv2 state export: perturbative system has no reference eigenstate");
+  const int rank = ref.rank;
+  gausscode::RetainedState st;
+  st.map = ref.map;
+  if (st.map.basisHash == 0)
+    throw std::invalid_argument(
+        "cgv2 state export: perturbative reference map has no basisHash");
+  st.z = ref.vectors[0];
+  st.c.assign((size_t)st.map.inputShapes, 0.0);
+  for (int a = 0; a < st.map.inputShapes; ++a) {
+    double sum = 0.0;
+    for (int r = 0; r < rank; ++r)
+      sum += st.map.C[(size_t)a * rank + r] * st.z[(size_t)r];
+    st.c[(size_t)a] = sum;
+  }
+  const double e0 = ref.values.empty() ? 0.0 : ref.values[0];
+  const std::vector<double> &h = ref.h0;
+  if ((int)h.size() != rank * rank)
+    throw std::invalid_argument(
+        "cgv2 state export: perturbative reference H0 size mismatch");
+  double res2 = 0.0;
+  for (int i = 0; i < rank; ++i) {
+    double sum = 0.0;
+    for (int j = 0; j < rank; ++j)
+      sum += h[(size_t)i * rank + j] * st.z[(size_t)j];
+    sum -= e0 * st.z[(size_t)i];
+    res2 += sum * sum;
+  }
+  st.energyMev = e0;
+  st.h0Mev = system.h0Mev;
+  st.index = 0;
+  st.residual = std::sqrt(res2);
+  st.retainedResidual = st.residual;
+  st.discardedResidual = 0.0;
+  static const char *names[] = {"",      "",        "deuteron", "triton",
+                                "alpha", "n-alpha", "a6"};
+  st.system = system.particles >= 2 && system.particles <= 6
+                  ? names[system.particles]
+                  : std::string("system");
+  st.channel = "reference";
+  StateExport out;
+  out.state = st;
+  out.context.particles = system.particles;
+  out.context.orbitalL = 0;
+  out.twoS = system.twoS;
+  out.twoT = system.twoT;
+  out.twoJ = system.twoS;
+  out.parity = 1;
+  out.permutationConvention = "perturbative-reference";
+  out.spinIsospinConvention = "spin-local";
+  if (level) {
+    const std::vector<double> &psi1 = level->pt.psi1;
+    if ((int)psi1.size() != system.space.dim)
+      throw std::invalid_argument(
+          "cgv2 state export: psi1 dimension does not match the retained "
+          "space dimension");
+    out.psi1Dimension = (int)psi1.size();
+    double norm2 = 0.0;
+    for (double value : psi1)
+      norm2 += value * value;
+    out.psi1Scale = std::sqrt(norm2);
+    out.psi1Direction.assign(psi1.size(), 0.0);
+    if (out.psi1Scale > 0.0)
+      for (size_t i = 0; i < psi1.size(); ++i)
+        out.psi1Direction[i] = psi1[i] / out.psi1Scale;
+  }
+  return out;
 }
 
 namespace {
@@ -362,12 +534,20 @@ StateExport parseStateExportText(const std::string &text) {
     fail("empty state file");
   if (!line.empty() && line.back() == '\r')
     line.pop_back();
-  if (line != "gausscode-cgv2-state v2")
+  int version = 0;
+  if (line == "gausscode-cgv2-state v2")
+    version = 2;
+  else if (line == "gausscode-cgv2-state v3")
+    version = 3;
+  else
     fail("unsupported state file header: '" + line + "'");
   StateExport out;
   std::set<std::string> seen;
   int mapRows = -1;
   int mapCols = -1;
+  int expectedBlocks = -1;
+  std::vector<bool> blockWidthsDone;
+  std::vector<bool> blockDirectionsDone;
   std::uint64_t fileFingerprint = 0;
   auto scalar = [&](const std::string &key, const std::string &rest) {
     const auto tokens = splitTokens(rest);
@@ -428,9 +608,20 @@ StateExport parseStateExportText(const std::string &text) {
     const std::string key = line.substr(0, space);
     const std::string rest =
         space == std::string::npos ? std::string() : line.substr(space + 1);
-    if (!seen.insert(key).second)
+    const bool blockLine = key == "basis_block" ||
+                           key == "basis_block_widths" ||
+                           key == "basis_block_directions";
+    if (!blockLine && !seen.insert(key).second)
       fail("duplicate field '" + key + "'");
+    if (blockLine)
+      seen.insert(key);
     auto single = [&]() { return scalar(key, rest); };
+    if (version < 3 &&
+        (key == "psi1_dimension" || key == "psi1_scale" ||
+         key == "psi1_direction" || key == "combinedBasisConvention" ||
+         key == "basis_block_count" || key == "basis_block" ||
+         key == "basis_block_widths" || key == "basis_block_directions"))
+      fail("unknown field '" + key + "'");
     if (key == "particles")
       out.context.particles = parseIntField(single(), key);
     else if (key == "orbitalL")
@@ -524,7 +715,59 @@ StateExport parseStateExportText(const std::string &text) {
       out.state.z = parseDoubles(key, rest);
     else if (key == "state_c")
       out.state.c = parseDoubles(key, rest);
-    else
+    else if (key == "psi1_dimension")
+      out.psi1Dimension = parseIntField(single(), key);
+    else if (key == "psi1_scale")
+      out.psi1Scale = parseDoubleField(single(), key);
+    else if (key == "psi1_direction")
+      out.psi1Direction = parseDoubles(key, rest);
+    else if (key == "combinedBasisConvention") {
+      const std::string value = single();
+      out.combinedBasisConvention = value == "-" ? std::string() : value;
+    } else if (key == "basis_block_count")
+      expectedBlocks = parseIntField(single(), key);
+    else if (key == "basis_block") {
+      const auto tokens = splitTokens(rest);
+      if (tokens.size() != 5)
+        fail("field 'basis_block' expects label particles dim shapes "
+             "components");
+      BasisBlock block;
+      block.label = tokens[0];
+      block.basis.particles = parseIntField(tokens[1], key);
+      block.basis.dim = parseIntField(tokens[2], key);
+      block.basis.shapes = parseIntField(tokens[3], key);
+      block.components = parseIntField(tokens[4], key);
+      out.basisBlocks.push_back(std::move(block));
+      blockWidthsDone.push_back(false);
+      blockDirectionsDone.push_back(false);
+    } else if (key == "basis_block_widths" || key == "basis_block_directions") {
+      const auto tokens = splitTokens(rest);
+      if (tokens.size() < 2)
+        fail("field '" + key + "' expects a label and count");
+      if (out.basisBlocks.empty() || out.basisBlocks.back().label != tokens[0])
+        fail("field '" + key +
+             "' label does not match the preceding "
+             "basis_block");
+      const int n = parseIntField(tokens[1], key);
+      if (n < 0 || (int)tokens.size() != n + 2)
+        fail("field '" + key + "' expects " + std::to_string(n) + " values");
+      std::vector<double> values;
+      values.reserve((size_t)n);
+      for (int i = 0; i < n; ++i)
+        values.push_back(parseDoubleField(tokens[(size_t)i + 2], key));
+      if (key == "basis_block_widths") {
+        if (blockWidthsDone.back())
+          fail("duplicate basis_block_widths for block '" + tokens[0] + "'");
+        blockWidthsDone.back() = true;
+        out.basisBlocks.back().basis.widths = std::move(values);
+      } else {
+        if (blockDirectionsDone.back())
+          fail("duplicate basis_block_directions for block '" + tokens[0] +
+               "'");
+        blockDirectionsDone.back() = true;
+        out.basisBlocks.back().basis.directions = std::move(values);
+      }
+    } else
       fail("unknown field '" + key + "'");
   }
   static const char *required[] = {"particles",
@@ -568,6 +811,17 @@ StateExport parseStateExportText(const std::string &text) {
   for (const char *name : required)
     if (!seen.count(name))
       fail(std::string("missing field '") + name + "'");
+  if (version == 3) {
+    static const char *requiredV3[] = {
+        "psi1_dimension", "psi1_scale", "psi1_direction",
+        "combinedBasisConvention", "basis_block_count"};
+    for (const char *name : requiredV3)
+      if (!seen.count(name))
+        fail(std::string("missing field '") + name + "'");
+    if (expectedBlocks != (int)out.basisBlocks.size())
+      fail("basis_block_count does not match the number of basis_block "
+           "records");
+  }
   validateStateExport(out);
   if (mapRows != out.state.map.inputShapes || mapCols != out.state.map.rank)
     fail("map_C dimensions do not match map_input_shapes/map_rank");

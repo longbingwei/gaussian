@@ -488,6 +488,156 @@ int main() {
     }
   }
 
+  // R175: v3 combined cluster/alpha-core basis metadata and round-trip.
+  {
+    auto makeBasis = [](int A, int shapes) {
+      gs::Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = shapes;
+      b.widths.assign((size_t)shapes * b.dim * b.dim, 0.0);
+      for (int sh = 0; sh < shapes; ++sh)
+        for (int a = 0; a < b.dim; ++a)
+          b.widths[((size_t)sh * b.dim + a) * b.dim + a] = 0.5 + 0.1 * sh;
+      b.directions.assign((size_t)shapes * b.dim, 0.0);
+      for (int sh = 0; sh < shapes; ++sh)
+        b.directions[(size_t)sh * b.dim] = 1.0;
+      return b;
+    };
+    const gs::Basis b5 = makeBasis(5, 1);
+    const gs::Basis b5l2 = makeBasis(5, 2);
+    const gs::Basis bAlpha = makeBasis(4, 1);
+    const int total = 4 * 1 + 4 * 2 + 1 * 1;
+    gs::RetainedState st5;
+    st5.system = "n-alpha";
+    st5.channel = "S";
+    st5.h0Mev = 20.0;
+    st5.index = 0;
+    st5.energyMev = -1.0;
+    st5.residual = 0.0;
+    st5.retainedResidual = 0.0;
+    st5.discardedResidual = 0.0;
+    st5.map.inputShapes = total;
+    st5.map.selected = 1;
+    st5.map.rank = 1;
+    st5.map.ids = {0};
+    st5.map.scale = {1.0};
+    st5.map.spectrum = {1.0};
+    st5.map.overlapTolerance = 1e-8;
+    st5.map.diagonalFloor = 0.0;
+    st5.map.C.assign((size_t)total, 0.0);
+    st5.map.C[0] = 1.0;
+    st5.map.basisHash = gs::basisFingerprint(b5);
+    st5.z = {1.0};
+    st5.c.assign((size_t)total, 0.0);
+    st5.c[0] = 1.0;
+    StateExport e5;
+    e5.state = st5;
+    e5.basis = b5;
+    e5.context.particles = 5;
+    e5.context.orbitalL = 0;
+    e5.context.clusterComponent = 0;
+    e5.twoS = 1;
+    e5.twoT = 1;
+    e5.twoJ = 1;
+    e5.parity = 1;
+    e5.permutationConvention = "cluster-internal";
+    e5.spinIsospinConvention = "cluster";
+    e5.clusterConvention = "Cluster.h";
+    e5.combinedBasisConvention = "block-L0-L2-alpha";
+    e5.basisBlocks = {
+        {"L0", b5, 4}, {"L2", b5l2, 4}, {"alpha-core", bAlpha, 1}};
+    const std::string t5 = stateExportText(e5);
+    CHECK(t5.rfind("gausscode-cgv2-state v3\n", 0) == 0);
+    CHECK(t5.find("combinedBasisConvention block-L0-L2-alpha\n") !=
+          std::string::npos);
+    CHECK(t5.find("basis_block_count 3\n") != std::string::npos);
+    CHECK(t5.find("basis_block alpha-core 4 3 1 1\n") != std::string::npos);
+    const StateExport back5 = parseStateExportText(t5);
+    CHECK(stateExportText(back5) == t5);
+    CHECK(back5.basisBlocks.size() == 3);
+    CHECK(back5.basisBlocks[1].label == "L2");
+    CHECK(back5.basisBlocks[1].basis.directions == b5l2.directions);
+    CHECK(back5.combinedBasisConvention == "block-L0-L2-alpha");
+    StateExport bad5 = e5;
+    bad5.basisBlocks.pop_back();
+    expectThrow([&] { stateExportText(bad5); },
+                "basis block dimensions do not sum to map inputShapes");
+    bad5 = e5;
+    bad5.basisBlocks[0].basis.widths[0] += 0.1;
+    expectThrow([&] { stateExportText(bad5); }, "first basis block must match");
+    bad5 = e5;
+    bad5.combinedBasisConvention.clear();
+    expectThrow([&] { stateExportText(bad5); }, "combinedBasisConvention");
+    bad5 = e5;
+    bad5.basisBlocks[1].label = "L0";
+    expectThrow([&] { stateExportText(bad5); }, "duplicate basis block label");
+    expectThrow(
+        [&] { (void)parseStateExportText(text + "basis_block_count 0\n"); },
+        "unknown field 'basis_block_count'");
+  }
+
+  // R175: perturbative reference/psi1 export (v3) round-trip.
+  {
+    gs::Basis b3;
+    b3.particles = 3;
+    b3.dim = 2;
+    b3.shapes = 2;
+    b3.widths = {1.0, 0.0, 0.0, 1.0, 0.8, 0.1, 0.1, 1.2};
+    b3.directions = {1.0, 0.0, 0.0, 1.0};
+    const gs::Interaction spin =
+        gs::makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
+    gs::PerturbativeSectorSpec spec;
+    spec.particles = 3;
+    spec.basis0 = b3;
+    spec.basis2 = b3;
+    spec.force = spin;
+    spec.h0Mev = 20.0;
+    spec.overlapTolerance = 1e-8;
+    spec.physConst = pc;
+    spec.twoS = 1;
+    spec.twoT = 1;
+    gs::SectorOperatorGroup group;
+    group.name = "sep-w1";
+    group.operatorId = "test|sep-w1";
+    gs::SeparablePairForce sep;
+    sep.singletMev = -5.0;
+    sep.singletRangeFm = 1.5;
+    sep.tripletMev = -8.0;
+    sep.tripletRangeFm = 1.5;
+    group.separablePair = sep;
+    spec.w1 = {group};
+    const gs::PerturbativeSystem psys = gs::buildPerturbativeSystem(spec);
+    const gs::PerturbativeLevel lv = gs::solvePerturbativeSystem(psys);
+    StateExport pe = perturbativeReferenceExport(psys, &lv);
+    gs::Basis b3Phys = b3;
+    const double r2 = spin.rangeFm * spin.rangeFm;
+    for (double &width : b3Phys.widths)
+      width /= r2;
+    pe.basis = b3Phys;
+    pe.context.particles = 3;
+    pe.context.orbitalL = 0;
+    pe.twoS = 1;
+    pe.twoT = 1;
+    pe.twoJ = 1;
+    pe.parity = 1;
+    pe.permutationConvention = "perturbative-reference";
+    pe.spinIsospinConvention = "spin-local";
+    const std::string pt = stateExportText(pe);
+    CHECK(pt.rfind("gausscode-cgv2-state v3\n", 0) == 0);
+    CHECK(pe.psi1Dimension == psys.space.dim);
+    CHECK(pe.psi1Scale > 0.0);
+    CHECK(pt.find("psi1_dimension " + std::to_string(psys.space.dim) + "\n") !=
+          std::string::npos);
+    const StateExport pback = parseStateExportText(pt);
+    CHECK(stateExportText(pback) == pt);
+    CHECK(pback.psi1Dimension == pe.psi1Dimension);
+    CHECK(std::fabs(pback.psi1Scale - pe.psi1Scale) < 1e-12);
+    CHECK(pback.psi1Direction == pe.psi1Direction);
+    CHECK(std::fabs(pback.state.energyMev - lv.e0) < 1e-10);
+    CHECK(pback.state.map.C == psys.referenceStates.map.C);
+  }
+
   fs::remove_all(dir);
 
   if (failures == 0)

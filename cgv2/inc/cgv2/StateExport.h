@@ -1,10 +1,13 @@
 #ifndef CGV2_STATEEXPORT_H
 #define CGV2_STATEEXPORT_H
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 #include "cgv2/Capabilities.h"
 #include "gausscode/Basis.h"
+#include "gausscode/PerturbativeSector.h"
 #include "gausscode/Solver.h"
 
 namespace cgv2 {
@@ -19,6 +22,17 @@ namespace cgv2 {
 // with one basis; combined L=0+L=2 cluster bases, the alpha-core reference
 // basis, explicit-sector/perturbative retrieval, a reconstruction reader
 // and coordinate-space evaluation remain follow-ups under O51.
+// One block of a combined primitive basis (state file v3): the block
+// label is a single token (for example "L0", "L2" or "alpha-core"),
+// basis carries the widths/directions and components is the multiplicity
+// of that basis in the combined primitive space (for example the cluster
+// internal-component count).
+struct BasisBlock {
+  std::string label;
+  gausscode::Basis basis;
+  int components{1};
+};
+
 struct StateExport {
   gausscode::RetainedState state;
   gausscode::Basis basis;
@@ -35,6 +49,22 @@ struct StateExport {
   // A=5/6 cluster internal-component/alpha-core convention token; required
   // for A=5/6 and optional otherwise.
   std::string clusterConvention;
+  // v3 combined cluster/alpha-core basis metadata (optional; A=5/6
+  // only when non-empty). Blocks describe the full primitive space in
+  // order: basisBlocks[0].basis must equal `basis`, later blocks carry
+  // the combined L=2 cluster basis or the alpha-core reference basis
+  // (label "alpha-core" with particles 4, dim 3). The sum of
+  // basis.shapes * components over the blocks must equal
+  // state.map.inputShapes; combinedBasisConvention is a required token
+  // when blocks are present.
+  std::vector<BasisBlock> basisBlocks;
+  std::string combinedBasisConvention;
+  // v3 perturbative first-order response (optional): psi1 in the retained
+  // space is stored as a nonnegative scale times a normalized direction;
+  // psi1Dimension == 0 means absent.
+  int psi1Dimension{0};
+  double psi1Scale{0.0};
+  std::vector<double> psi1Direction;
 };
 
 struct StateExportFile {
@@ -67,6 +97,18 @@ StateExportFile writeStateFile(const std::string &path,
 // the file and throws std::runtime_error on I/O failure.
 StateExport parseStateExportText(const std::string &text);
 StateExport readStateFile(const std::string &path);
+
+// O51 perturbative reference/psi1 export (v3): build a StateExport skeleton
+// from the reference eigenstate of a gausscode perturbative system
+// (referenceStates map/eigenpairs, c = C z, retained residual, E0) and,
+// when `level` is given, attach the first-order response level.pt.psi1 as
+// normalized direction plus scale. The caller fills basis/context/labels/
+// convention tokens and optional combined basis blocks; `basis` must be
+// the basis matching the reference map's basisHash (for the perturbative
+// drivers this is the physical-width basis B/R^2 used to tag the map).
+StateExport perturbativeReferenceExport(
+    const gausscode::PerturbativeSystem &system,
+    const gausscode::PerturbativeLevel *level = nullptr);
 
 // Record-only pointer/hash line for the exported state; paths containing
 // whitespace/quote/backslash characters are quoted and escaped.

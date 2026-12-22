@@ -1,3 +1,27 @@
+# 2026-12-22: R175 cgv2 O51 state format v3 and perturbative export
+
+- Extended `cgv2::StateExport` with state file v3 (v2 files stay
+  byte-identical for exports without the new fields and remain readable):
+  optional `basisBlocks` (label/particles/dim/shapes/components, widths,
+  directions) describing combined cluster L=0/L=2 bases and the
+  `alpha-core` reference basis (particles 4, dim 3) with
+  `combinedBasisConvention`, validated against the primary basis and
+  summed to `map.inputShapes`; optional perturbative first-order
+  response fields `psi1Dimension`/`psi1Scale`/`psi1Direction` stored as a
+  nonnegative scale times a normalized direction.
+- Added `perturbativeReferenceExport(system, level)` (reference eigenstate
+  RetainedState from `referenceStates`, c = C z, retained residual, E0,
+  plus attached `psi1` when a solved level is given).
+- Extended `parseStateExportText`/`readStateFile` for v3 (repeated block
+  records, duplicate/missing/unknown checks, block compatibility and
+  psi1 validation) and added round-trip/validation/perturbative-export
+  tests to `TestCgv2StateExport`; updated `docs/cgv2.md`,
+  `cgv2/README.md`, O51 and the testing check-fast test count.
+- Gates: build OK; `TestCgv2StateExport` passes; `check-all --parallel
+  12` passed end to end in `290.27 s` (~4m 50s): default 85/85 `114.52 s`,
+  heavy 4/4 `108.39 s`, legacy 23/23 `21.713 s`, reference data OK
+  `42.1 s`. clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-22: R174 cgv2 O51 state reader and explicit-sector retrieval
 
 - Added `parseStateExportText`/`readStateFile` to `cgv2/StateExport`

@@ -657,7 +657,16 @@ spin-isospin component ordering. CSV columns remain unchanged
 failures throw; `stateExportText(parseStateExportText(text))` reproduces
 the canonical text) and an optional retained-state output pointer on
 `gausscode::solveExplicitSector` so A=3/4 explicit-sector states can be
-retrieved and exported.
+retrieved and exported. R175 adds state file v3 (written only when its
+fields are used; v2 stays byte-identical and readable): optional
+`basisBlocks` (combined L=0/L=2 cluster and `alpha-core` reference basis
+blocks with per-block components, summed primitive dimension equal to
+`map.inputShapes`, validated against the primary basis) with
+`combinedBasisConvention`, and optional perturbative response fields
+`psi1Dimension`/`psi1Scale`/`psi1Direction` (normalized direction plus
+scale); `perturbativeReferenceExport(system, level)` builds a v3
+skeleton from a perturbative system's reference eigenstate and attaches
+`level.pt.psi1` when a solved level is given.
 
 - **Conservative capability:** `cgv1BackendCapabilities().supportsStateExport`
   is false; `checkStateExportCapability` is a query helper for future
@@ -665,9 +674,8 @@ retrieved and exported.
   `StateExport` is a serializer for caller-provided retained states; the
   R174 explicit-sector retrieval path is a cgv1 solver output pointer,
   not yet wired through a cgv2 adapter state-export entry point.
-- **Open follow-ups:** perturbative reference/`psi1` export, combined
-  L=0+L=2 cluster bases and the alpha-core reference basis convention,
-  explicit permutation weights/spin-isospin component ordering, and
+- **Open follow-ups:** explicit permutation weights/spin-isospin
+  component ordering tokens (the conventions are named, not encoded) and
   coordinate-space evaluation/density-grid output. `OperatorInventory`
   and wavefunction provenance remain separate from the force-set
   schema.
@@ -789,9 +797,11 @@ Committed in R157:
    because the adapter/backend retrieval path is not wired; R174 adds
    the v2 reader (`parseStateExportText`/`readStateFile`) and the
    `solveExplicitSector` retained-state pointer for A=3/4 explicit-sector
-   retrieval; O51 stays open for perturbative reference/`psi1` export,
-   combined cluster/alpha-core basis metadata, explicit
-   permutation/spin-isospin ordering and coordinate-space evaluation.
+   retrieval; R175 adds state file v3 (combined cluster/alpha-core basis
+   blocks and perturbative psi1 fields) and
+   `perturbativeReferenceExport`; O51 stays open for explicit
+   permutation/spin-isospin ordering tokens and coordinate-space
+   evaluation.
 4. No duplicate physics defaults or solver logic in cgv2; no generic
    `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
 
@@ -857,9 +867,9 @@ may not reintroduce ad hoc set/A dispatch in the solver core or bypass
 capability declarations.
 
 cgv1 is the aligned oracle for Set 0/1/2 physics after R133. F1-F5 are
-committed; O48/O50 are done and O51 remains open for perturbative
-reference/`psi1` export, combined cluster/alpha-core basis metadata,
-explicit permutation/spin-isospin ordering and coordinate-space
-evaluation (the reader and A=3/4 explicit-sector retrieval landed in
-R174). Set 3, A=7/8 and symmetry spikes are separate O46/O25 work,
-independent of the cgv2 experiment.
+committed; O48/O50 are done and O51 remains open for explicit
+permutation/spin-isospin ordering tokens and coordinate-space evaluation
+(the reader and A=3/4 explicit-sector retrieval landed in R174; state
+file v3 with combined basis blocks and perturbative reference/`psi1`
+export landed in R175). Set 3, A=7/8 and symmetry spikes are separate
+O46/O25 work, independent of the cgv2 experiment.

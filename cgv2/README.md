@@ -36,16 +36,19 @@ Current stages (F1-F5):
   - oracle parity against the cgv1 force-set path (A=2, A=3, A=5/6
     selected-component and SD smoke)
 - `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)
-  - coefficient-level retained-state export (v2) with complete
-    `MetricMap` fields, basis fingerprint, basis/context metadata,
-    convention tokens, normalized-`z`/`c = C z`, map spectrum/scale,
-    system/channel, index/residual, S-L/parity and basis-hash validation,
-    deterministic SHA-256 pointer for records, and a strict v2 reader
-    (`parseStateExportText`/`readStateFile`, round-trip; R174); A=3/4
-    explicit-sector states can be retrieved via the optional
-    `solveExplicitSector` retained-state pointer (O51 remains open for
-    perturbative reference/`psi1` export, combined cluster/alpha-core
-    basis metadata, explicit weight/ordering metadata and the evaluator)
+  - coefficient-level retained-state export (v2, v3 when combined basis
+    blocks or psi1 fields are used) with complete `MetricMap` fields,
+    basis fingerprint, basis/context metadata, convention tokens,
+    normalized-`z`/`c = C z`, map spectrum/scale, system/channel,
+    index/residual, S-L/parity and basis-hash validation, deterministic
+    SHA-256 pointer for records, and a strict reader
+    (`parseStateExportText`/`readStateFile`, v2/v3 round-trip; R174);
+    A=3/4 explicit-sector states can be retrieved via the optional
+    `solveExplicitSector` retained-state pointer (R174); v3 adds
+    combined cluster L=0/L=2 and `alpha-core` basis blocks with
+    `combinedBasisConvention` plus perturbative reference/`psi1` export
+    via `perturbativeReferenceExport` (R175; O51 remains open for
+    explicit ordering tokens and the coordinate-space evaluator)
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
 - `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
@@ -88,8 +91,9 @@ encoding permutation weights or spin-isospin component ordering.
 `BackendCapabilities::supportsStateExport` is conservative false and
 `checkStateExportCapability` is query-only because the adapter/backend
 retrieval path is not wired; R174 adds the v2 reader round-trip and
-A=3/4 explicit-sector state retrieval (cgv1 pointer), while perturbative
-reference/`psi1` export, combined cluster/alpha-core basis metadata,
+A=3/4 explicit-sector state retrieval (cgv1 pointer), and R175 adds
+state file v3 (combined cluster L=0/L=2 and alpha-core basis blocks,
+perturbative `psi1` fields and `perturbativeReferenceExport`), while
 explicit ordering metadata and coordinate-space evaluation remain open
 follow-ups.
 
