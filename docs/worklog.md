@@ -1,3 +1,30 @@
+# 2026-12-22: R135 Recast CG-v2 memo as compact tiered plan
+
+- Recast `docs/cgv2.md` (877 -> 581 lines) around authority tiers:
+  binding Set 0/1/2 physics/schema/validation, binding invariants with a
+  deferred API, and candidate architecture/spikes. Separated
+  `ResolvedForceSet` from run configuration without mandating a universal
+  `CalculationSpec`, replaced the generic feature-policy grammar with
+  typed `SetDefinition` records and composition helpers, softened the
+  absolute A-branch rule to declared system/capability specializations,
+  and labeled the A=5/A=6 capability matrix as the current backend
+  snapshot.
+- Compressed the candidate architecture into a responsibility sketch and
+  pending-interface table; made direct projected-matrix evaluation the
+  first symmetry path and removed mandatory tensor/Wigner-Eckart
+  machinery. Phrased Set 3's no-solver-branch result as an expectation
+  verified by its spike, and added explicit spike-charter requirements.
+- Archived the full fdv2 review at
+  `docs/archive/cgv2-fdv2-review.md`, kept a short adopted/rejected
+  lessons summary with a link, updated the docs/archive indexes, and added
+  parked spike entries O46 (Set 3) and O25 pointer details (A=7/8,
+  O(d)/O(3d)).
+- Extended the CG-v2 testing strategy with independent analytic/invariant
+  tests beyond legacy oracle parity. The uncommitted `cgv2/` scaffold and
+  root CMake hook remain untouched.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (substantive documentation/plan update).
+
 # 2026-12-22: R134 Add normative CG-v2 target architecture and profile grammar
 
 - Consolidated the CG-v2 architecture discussion into `docs/cgv2.md`:

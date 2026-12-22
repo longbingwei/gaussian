@@ -19,10 +19,10 @@ memos live in `../legacy/` (`../legacy/README.md`,
 | `codestyle.md` | coding style: C++ naming/format (`cpp/` incl. `GaussianKernel.cpp`), legacy Python conventions (`legacy/`), equation references, memo policy, commit gates; enforcement via `../.clang-format` | current |
 | `testing.md` | change gates, native CTest inventory, build/options, NN producer, reference-data protocol, legacy reference suite pointer, measured run times | current |
 | `force-set-refactor-plan.md` | active force-set refactor plan (O44): Set 0/1/2 definitions, separable pair/many-body placement rules, parameter-file input, committed job examples and layered Set-0/1/2 test hierarchy; accepted amendment checklist | plan |
-| `cgv2.md` | clean CG-v2 force-set plan: `cgv2` directory/namespace, Set 0/1/2 model, parser/overrides, capability matrix, adapter, record/manifest contract and staged oracle-parity tests | plan |
+| `cgv2.md` | compact tiered CG-v2 plan: normative Set 0/1/2 physics/schema/validation, binding invariants, candidate architecture, parked Set-3/A=7-8/symmetry spikes and staged oracle-parity tests | plan |
 | `open-items.md` | living register of open work (O01.., O15–O29 for the C++/EFT plan) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
-| `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note) and `audit.md` (audit of that plan, 2026-12-17); historical records, not current documentation | archive |
+| `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note), `audit.md` (audit of that plan, 2026-12-17) and `cgv2-fdv2-review.md` (CG-v2 fdv2 architecture review snapshot, 2026-12-22); historical records, not current documentation | archive |
 | `../legacy/README.md` | frozen legacy Python reference: install/run/Python interface, legacy job files and tests | legacy |
 | `../legacy/docs/solver.md`, `../legacy/docs/testing.md` | legacy Python solver memo and reference-suite notes | legacy |
 | `../examples/deuteron.csv` | 2H rows: three default forces and two calibrated local Gaussians | reference |
