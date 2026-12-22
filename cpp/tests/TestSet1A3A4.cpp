@@ -97,10 +97,8 @@ OperatorInventory set1Inventory() {
     const char *channel;
     double strength;
   };
-  const ContactDef contacts[4] = {{"c1s0-w1", "1S0", -0.5},
-                                  {"c3s1-w1", "3S1", -0.5},
-                                  {"csd-w1", "SD", 0.3},
-                                  {"cp0-w1", "3P0", 0.1}};
+  const ContactDef contacts[2] = {{"c1s0-w1", "1S0", -0.5},
+                                  {"c3s1-w1", "3S1", -0.5}};
   for (const ContactDef &c : contacts) {
     InventoryTerm t;
     t.label = c.label;
@@ -172,9 +170,9 @@ int main() {
     double pinE0, pinE1, pinE2, pinRm, pinDRm;
   };
   Case cases[2] = {{"triton", 3, 1, 1, &tri0, &tri2, -6.654347842,
-                    -12.364468559, -0.204341572, 1.847488439, -0.012576938},
+                    -12.364468559, -0.203024502, 1.847488439, -0.012576938},
                    {"alpha", 4, 0, 0, &alp0, &alp2, -21.848213356,
-                    -25.282226718, -0.633987749, 1.955462531, -0.020363392}};
+                    -25.282226718, -0.631032707, 1.955462531, -0.020363392}};
   for (Case &c : cases) {
     PerturbativeSectorSpec base;
     base.particles = c.A;

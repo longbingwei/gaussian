@@ -6,8 +6,9 @@ Committed tiny examples for the declarative force-set schema (`force_set =
 - `fixtures/` (shared): tiny spin-local basis fixtures for A=2–6.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
-  `a6.inv`: resolved per-system inventories (contacts are complete for each
-  system/channel mode; Set 1 adds `table-w1` referencing `nn_w1.txt`).
+  `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
+  derivative contacts for every set; Set 1 adds `table-w1` referencing
+  `nn_w1.txt`).
 - `{deuteron,triton,alpha,nalpha,a6}.job`: runnable jobs from the
   repository root.
 

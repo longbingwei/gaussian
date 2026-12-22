@@ -299,17 +299,15 @@ int main() {
     sd.source = "analytic-contacts";
     sd.table = table;
     withSD.terms.push_back(sd);
-    validateInventory(withSD);
-    expectInvalid([&] { (void)sectorSpecFromInventory(withSD, base); },
-                  "A=2 first-cut capability");
+    expectInvalid([&] { (void)validateInventory(withSD); },
+                  "DerivativeContact needs channel 1S0 or 3S1");
     OperatorInventory withP = inv;
     InventoryTerm p30 = sd;
     p30.label = "cp0-w1";
     p30.channel = "3P0";
     withP.terms.push_back(p30);
-    validateInventory(withP);
-    expectInvalid([&] { (void)sectorSpecFromInventory(withP, base); },
-                  "A=2 first-cut capability");
+    expectInvalid([&] { (void)validateInventory(withP); },
+                  "DerivativeContact needs channel 1S0 or 3S1");
 
     OperatorInventory missing = inv;
     missing.terms.erase(missing.terms.end() - 1); // drop c3s1-w1

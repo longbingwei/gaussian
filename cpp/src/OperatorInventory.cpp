@@ -335,10 +335,10 @@ void validateForceSetInventory(const OperatorInventory &inventory) {
       if (p != InventoryPlacement::W1)
         throw std::invalid_argument(
             id + "DerivativeContact must be placed in W1 in force-set schema");
-      if (term.channel != "1S0" && term.channel != "3S1" &&
-          term.channel != "3P0" && term.channel != "SD")
+      if (term.channel != "1S0" && term.channel != "3S1")
         throw std::invalid_argument(
-            id + "DerivativeContact needs channel 1S0, 3S1, 3P0 or SD");
+            id + "DerivativeContact needs channel 1S0 or 3S1 in the "
+                 "force-set schema");
       if (!term.table)
         throw std::invalid_argument(id + "DerivativeContact needs a table");
       ++contactsW1;
@@ -497,44 +497,24 @@ void validateForceSetCapabilities(const OperatorInventory &inventory,
   if (A < 2 || A > 6)
     throw std::invalid_argument(
         "force-set perturbative driver supports A=2..6");
-  std::vector<std::string> allowed, required;
-  if (A == 2) {
-    allowed = {"1S0", "3S1"};
-    required = {"1S0", "3S1"};
-  } else if (A == 3 || A == 4) {
-    allowed = {"1S0", "3S1", "3P0", "SD"};
-    required = {"1S0", "3S1", "3P0", "SD"};
-  } else if (A == 5) {
+  const std::vector<std::string> allowed = {"1S0", "3S1"};
+  const std::vector<std::string> required = {"1S0", "3S1"};
+  if (A == 5) {
     if (!spec.clusterChannel.empty()) {
       if (spec.clusterChannel != "SD")
         throw std::invalid_argument(
             "force-set A=5 cluster channel must be SD or empty");
-      allowed = {"1S0", "3S1", "SD"};
-      required = allowed;
-    } else if (spec.orbitalL == 1) {
-      allowed = {"1S0", "3S1", "3P0"};
-      required = allowed;
-    } else if (spec.orbitalL == 0) {
-      allowed = {"1S0", "3S1"};
-      required = allowed;
-    } else {
+    } else if (spec.orbitalL != 0 && spec.orbitalL != 1) {
       throw std::invalid_argument(
           "force-set A=5 supports orbitalL 0 (S) or 1 (P)");
     }
-  } else {
+  } else if (A == 6) {
     if (spec.orbitalL != 0)
       throw std::invalid_argument(
           "force-set A=6 supports L=0 (default or SD response)");
     if (!spec.clusterChannel.empty() && spec.clusterChannel != "SD")
       throw std::invalid_argument(
           "force-set A=6 cluster channel must be SD or empty");
-    if (spec.clusterChannel == "SD") {
-      allowed = {"1S0", "3S1", "SD"};
-      required = allowed;
-    } else {
-      allowed = {"1S0", "3S1"};
-      required = allowed;
-    }
   }
   std::vector<std::string> present;
   bool haveManyBody = false;

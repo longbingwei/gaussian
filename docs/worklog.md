@@ -1,3 +1,21 @@
+# 2026-12-22: R133 Sync 1S0/3S1-only Set 0/1/2 contacts onto fresh
+
+- Ported the R130 force-set contact changes from `dev` onto `fresh` so the
+  branch carrying the CG-v2 plan matches its 1S0/3S1-only physics contract:
+  force-set schema/capability validation now requires only `1S0` and `3S1`
+  `DerivativeContact` channels for every Set 0/1/2 system/mode; removed
+  `csd-w1`/`cp0-w1` from committed force-set example inventories and
+  updated `examples/force-sets/README.md`.
+- Updated the Set-0/1/2 inventory/capability/CLI/A2/A3A4/A5A6 tests and
+  explicit E2 pins to Set0 -0.096758195/-0.206882333, Set1
+  -0.203024502/-0.631032707, Set2 -0.227455483/-0.791280969 MeV.
+  `docs/forces.md` and `docs/manual.md` already matched between branches;
+  `cgv2/` and the root `add_subdirectory(cgv2)` hook stay uncommitted.
+- Gates: affected native tests (all Set inventory/A2/A3A4/A5A6/Cli/Examples
+  plus `TestOperatorInventory` and `TestCli`) passed;
+  `legacy/scripts/check_examples.py` passed; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-22: R132 Record fdv2 architecture review in CG-v2 memo
 
 - Added the `Reference architecture: critical lessons from fdv2`

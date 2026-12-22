@@ -45,8 +45,6 @@ OperatorInventory set2Inventory() {
   EftContactCoefficients cc;
   cc.c2sMevFm5 = 1.0;
   cc.c2tMevFm5 = 1.0;
-  cc.cp0MevFm5 = 1.0;
-  cc.c2sdMevFm5 = 1.0;
   const NNTable contact = eftContactTable(grid, cc, reg);
   auto table = std::make_shared<NNTable>(contact);
 
@@ -81,10 +79,8 @@ OperatorInventory set2Inventory() {
     const char *channel;
     double strength;
   };
-  const ContactDef contacts[4] = {{"c1s0-w1", "1S0", -0.4},
-                                  {"c3s1-w1", "3S1", -0.4},
-                                  {"csd-w1", "SD", 0.2},
-                                  {"cp0-w1", "3P0", 0.1}};
+  const ContactDef contacts[2] = {{"c1s0-w1", "1S0", -0.4},
+                                  {"c3s1-w1", "3S1", -0.4}};
   for (const ContactDef &c : contacts) {
     InventoryTerm t;
     t.label = c.label;
@@ -148,9 +144,9 @@ int main() {
     double pinE0, pinE1, pinE2, pinRm, pinDRm;
   };
   Case cases[2] = {{"triton", 3, 1, 1, &tri0, &tri2, -8.710961067,
-                    -12.680092516, -0.227495460, 2.089297617, -0.005181652},
+                    -12.680092516, -0.227455483, 2.089297617, -0.005181652},
                    {"alpha", 4, 0, 0, &alp0, &alp2, -23.871965571,
-                    -25.433730951, -0.791374018, 2.204596071, -0.015114755}};
+                    -25.433730951, -0.791280969, 2.204596071, -0.015114755}};
   for (Case &c : cases) {
     PerturbativeSectorSpec base;
     base.particles = c.A;
@@ -174,7 +170,7 @@ int main() {
     CHECK(sourceIndex(lv, "pair-w1") >= 0);
     CHECK(sourceIndex(lv, "3nf-w1") >= 0);
     CHECK(sourceIndex(lv, "4nf-w1") >= 0);
-    CHECK(lv.sourceNames.size() == 7);
+    CHECK(lv.sourceNames.size() == 5);
 
     // H0 is independent of W1: changing W1 pair strengths leaves E0 fixed.
     PerturbativeSectorSpec changed = spec;
