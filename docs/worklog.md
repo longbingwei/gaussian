@@ -1,3 +1,25 @@
+# 2026-12-22: R171 O47 Python CSV report
+
+- Added `scripts/gausscode_report.py` (standard library core, no solver
+  or legacy imports): header-name CSV reader for 16/47-column rows,
+  `--columns`, repeatable `--filter COL=V[,V]` (text or numeric match),
+  repeatable numeric-aware `--sort COL[:asc|desc]`, `--format
+  text|markdown` aligned tables, `--compare` on key columns with
+  `d_<column>` deltas and max-abs summary, multi-file stacking with a
+  `source` column, `--list-columns`, optional matplotlib `--plot`, and
+  exit-2 error handling.
+- Added `scripts/tests/test_gausscode_report.py` and CMake test
+  `TestGausscodeReport` (`shared;fast;cli`) using committed
+  `examples/deuteron.csv`/`a6_convergence.csv` and synthetic 47-column
+  rows; docs updated (manual "Python report (O47)", testing.md,
+  cli-ui-plan status, O47, docs index).
+- Gates: `TestGausscodeReport` passes (10 tests); `check-fast
+  --parallel 12` passed 45/45 in `165.20 s` ctest — the serial fast
+  suite is now single-threaded due to the R168 per-test OpenMP pin, so
+  the check-fast target itself will be parallelized in R172 (parallel
+  run here: `46.48 s`, 45/45). `git diff --check` clean; no C++ or
+  reference-data changes.
+
 # 2026-12-22: R170 O47 native table output
 
 - Added `gausscode/TableOutput.h` / `TableOutput.cpp` with deterministic

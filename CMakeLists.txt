@@ -402,6 +402,13 @@ if(Python3_Interpreter_FOUND)
   else()
     message(STATUS "legacy reference Python deps missing: fixture generation tests skipped")
   endif()
+  # O47 Python tooling tests (standard library core; no fixture export).
+  add_test(NAME TestGausscodeReport
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_report.py)
+  set_tests_properties(TestGausscodeReport PROPERTIES
+    LABELS "shared;fast;cli"
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endif()
 
 # Opt-in consistency check against fdv2's PhysConst and JobFile: needs the

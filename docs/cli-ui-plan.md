@@ -1,10 +1,10 @@
 # CLI output and job-runner design plan
 
 Status: agreed design plan (O47, 2026-12-22); native table output
-implemented in R170, Python report and job runner pending. This plan
-covers human-readable CLI output, Python report tooling and job-runner
-conveniences. It does not change the physics contract, solver drivers or
-canonical CSV/record formats.
+implemented in R170, Python report in R171, Python job runner pending
+(R172). This plan covers human-readable CLI output, Python report
+tooling and job-runner conveniences. It does not change the physics
+contract, solver drivers or canonical CSV/record formats.
 
 ## Goals and non-goals
 
@@ -160,8 +160,11 @@ Use the existing cgv1 CSV only as the compatibility schema/oracle.
 1. **Native table output (C++):** done in R170 (`TableOutput.h/.cpp`,
    `--format csv|table`, job key `format`, `TestReport`, docs); default
    CSV and `--csv PATH` remain unchanged.
-2. **Python analysis report:** `scripts/gausscode_report.py` with CSV
-   reader/table/compare tests using committed examples.
+2. **Python analysis report:** done in R171: `scripts/gausscode_report.py`
+   (header-name 16/47-column reader, select/filter/sort, text/Markdown
+   tables, two-file `--compare` deltas, multi-file stacking, optional
+   matplotlib plot) with `TestGausscodeReport` tests using committed
+   examples; see `manual.md` "Python report (O47)".
 3. **Python job runner:** `scripts/gausscode_run.py` with preset,
    override, dry-run, output-directory and batch-summary tests.
 4. **Deferred:** `--format json` and generic `--output PATH` only when a

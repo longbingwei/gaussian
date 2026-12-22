@@ -652,6 +652,37 @@ and records `cluster_channel`, `l2_shapes`, `l2_rank` (plus
 `svm_channel`). Checkpoints store the L=2 basis. Response-SVM selection
 lives in the perturbative solve (`--response-svm`, `--response-candidates FILE`).
 
+## Python report (O47)
+
+`scripts/gausscode_report.py` is a standalone post-processing tool
+(standard library core, no solver invocation, no legacy imports):
+
+    python scripts/gausscode_report.py FILE [FILE ...] [options]
+
+It reads gausscode CSV files by header name (both the 16-column dense
+and 47-column perturbative schemas):
+
+- `--columns name1,name2,...` selects and reorders columns;
+- `--filter col=value[,value]` is repeatable and matches by exact text
+  or numeric value (for example `--filter shapes=902 --filter
+  h0_mev=0.5`);
+- `--sort col[:asc|desc]` is repeatable and numeric-aware;
+- `--format text|markdown` selects aligned text (default) or a Markdown
+  table;
+- `--list-columns` prints the first file's column names;
+- `--compare FILE_A FILE_B` aligns rows on the key columns (default
+  `system`, `channel`, `h0_mev`, `index`; override with `--key
+  c1,c2,...`) and prints `d_<column>` numeric deltas with a
+  `summary: max |d_<column>| = ...` line; non-numeric common columns
+  are skipped;
+- multiple files without `--compare` stack rows in order and prepend a
+  `source` column when the headers match;
+- `--plot x_col,y_col --plot-out PATH` optionally writes an X/Y plot
+  when matplotlib is installed (first file only).
+
+Errors (unknown columns, missing files, mismatched keys) exit 2 with a
+message on stderr.
+
 ## Job files and constants
 
 `gausscode job FILE [key=value ...]`: `key = value` lines, `#`
