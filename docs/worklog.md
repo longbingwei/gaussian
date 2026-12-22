@@ -1,3 +1,22 @@
+# 2026-12-22: R136 Record CLI UI and job-runner design plan
+
+- Added `docs/cli-ui-plan.md` recording the agreed UI direction: keep
+  C++ as the source of truth and canonical CSV/record output, add a
+  native `--format csv|table` renderer (default CSV unchanged), add a
+  standalone Python CSV analysis report (`scripts/gausscode_report.py`),
+  and add one thin Python job-runner dispatcher
+  (`scripts/gausscode_run.py`) with a2/deuteron, a3/triton, a4/alpha,
+  a5/nalpha and a6 presets mapped to committed example jobs.
+- Documented the split between native rendering, Python analysis and
+  job orchestration; the fdv2 output/script lessons; preservation of
+  legacy CSV as compatibility oracle; no legacy `fewbody_cg` imports;
+  preflight/run-directory/thread/batch behavior; staged C++ -> report ->
+  runner implementation; and deferred JSON/generic `--output`.
+- Registered O47 and linked the plan from `docs/README.md` and
+  `README.md`.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation/planning-only update).
+
 # 2026-12-22: R135 Recast CG-v2 memo as compact tiered plan
 
 - Recast `docs/cgv2.md` (877 -> 581 lines) around authority tiers:

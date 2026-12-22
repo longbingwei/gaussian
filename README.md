@@ -476,6 +476,9 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   by particle number, trap and force sets (Set 0/1/2 plus legacy paths).
 - [`docs/manual.md`](docs/manual.md) — physics manual: CLI options and
   parameters per capability.
+- [`docs/cli-ui-plan.md`](docs/cli-ui-plan.md) — agreed CLI UI and
+  job-runner design: native table output, Python CSV report and a2–a6
+  job-runner presets (not yet implemented).
 - [`docs/solver.md`](docs/solver.md) — C++ solver/architecture memo.
 - [`docs/kernels.md`](docs/kernels.md) — `GaussianKernel.cpp` walkthrough.
 - [`docs/CG_FewBody.tex`](docs/CG_FewBody.tex) — mathematical theory note

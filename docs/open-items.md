@@ -38,6 +38,12 @@ the end.
 |---|---|---|---|
 | O09 | A=5 seed pair factors in `legacy/fewbody_cg/model.seed_frequency` (`5/8+3q^2/16`, `3/4` separable; `1-q/2+5q^2/16`, `1-q/4` local) are configuration estimates, not exact projected expectations (measured single spherical P state: 0.606 separable vs 0.608 estimate; 0.371 local vs 0.370) | open | derive or replace with the exact `[41]` pair factors; the note (`eq:spherical-energy`) flags them as estimates |
 
+## CLI and output
+
+| id | item | status | details |
+|---|---|---|---|
+| O47 | CLI human-readable UI and Python tooling: native `--format csv\|table` with `format` job key (default CSV unchanged), standalone CSV analysis report (`scripts/gausscode_report.py`) and one thin job-runner dispatcher with a2/a3/a4/a5/a6 presets (`scripts/gausscode_run.py`); no legacy imports or solver wrapper | open | design and staging in `docs/cli-ui-plan.md` |
+
 ## C++ migration and EFT plan (archive/CG_CPP_Plan.md, audit.md)
 
 Phases P0–P10 of the audited plan. Read the plan and its audit
