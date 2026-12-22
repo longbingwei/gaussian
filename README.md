@@ -476,15 +476,19 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   by particle number, trap and force sets (Set 0/1/2 plus legacy paths).
 - [`docs/manual.md`](docs/manual.md) — physics manual: CLI options and
   parameters per capability.
+- [`docs/physics.tex`](docs/physics.tex) — physics-only LaTeX reference:
+  conventions and interaction definitions, starting with the separable
+  Gaussian 2NF central/spin-spin and singlet-triplet forms, scattering
+  length and effective range.
 - [`docs/cli-ui-plan.md`](docs/cli-ui-plan.md) — agreed CLI UI and
   job-runner design: native table output, Python CSV report and a2–a6
   job-runner presets (not yet implemented).
 - [`docs/solver.md`](docs/solver.md) — C++ solver/architecture memo.
 - [`docs/kernels.md`](docs/kernels.md) — `GaussianKernel.cpp` walkthrough.
 - [`docs/CG_FewBody.tex`](docs/CG_FewBody.tex) — mathematical theory note
-  source; code comments cite its `eq:` labels. The compiled
-  `docs/CG_FewBody.pdf` is generated locally by `docs/build_note.sh` and
-  ignored by Git.
+  source; code comments cite the `eq:` labels in the LaTeX notes. The
+  compiled `docs/CG_FewBody.pdf` and `docs/physics.pdf` are generated
+  locally by `docs/build_note.sh` and ignored by Git.
 - [`docs/testing.md`](docs/testing.md) — native build, CTest and
   reference-data gates.
 - [`docs/codestyle.md`](docs/codestyle.md) — style, equation references
@@ -495,6 +499,7 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   generating commands.
 - [`legacy/README.md`](legacy/README.md) — legacy Python reference.
 
-Build the note cleanly with `docs/build_note.sh` (compiles in a
-temporary directory, checks labels and updates the local generated
-`docs/CG_FewBody.pdf`, which is ignored by Git).
+Build the notes cleanly with `docs/build_note.sh` (compiles in a
+temporary directory, checks labels across both notes and updates the
+local generated `docs/CG_FewBody.pdf` and `docs/physics.pdf`, which are
+ignored by Git).

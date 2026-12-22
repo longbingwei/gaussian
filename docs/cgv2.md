@@ -7,14 +7,20 @@ second implementation or a spike charter. The F1 `cgv2/` force-set core
 is committed; F2 capability validation and F3 adapter parity are parked
 continuation slices under O48. The directory and C++ namespace for the
 trial implementation are `cgv2`. This plan distills the declarative Set
-0/1/2 force-set model from the current codebase and makes the physics
+0/1/2 force-set model from the cgv1 implementation and makes the physics
 explicit before implementation details are fixed.
+
+Terminology: **cgv1** is the current native C++ implementation in
+`cpp/` and the `gausscode` CLI; **cgv2** is this experimental force-set
+layer in `cgv2/`; **legacy** means the frozen Python reference under
+`legacy/`. "cgv1 legacy modes" refers to older cgv1 prescriptions and
+paths retained as oracle/reference paths.
 
 ## Planning guideline
 
 Write the physics specification before the code design. State every
 operator family, channel, placement, per-system capability and boundary
-with the legacy code explicitly; do not rely on shorthand such as
+with the cgv1 code explicitly; do not rely on shorthand such as
 "complete applicable contacts" without listing the channels.
 
 Implementation details may be deferred while the plan is carried out.
@@ -29,10 +35,10 @@ implementation or a measured spike demonstrates the seam. Speculative
 future-goal interfaces are recorded as candidates, not normative
 contracts.
 
-Documentation should move with the code it describes. Do not create a
-standalone commit for only a few lines of documentation; batch small doc
-edits with the adjacent code/feature/plan split or a substantive doc
-update.
+Documentation should move with the code it describes. Do not commit
+documentation-only changes unless the user explicitly asks for a
+documentation commit; batch them with the adjacent code/feature/plan
+change or leave them uncommitted in the working tree.
 
 ## Scope and boundary
 
@@ -47,14 +53,14 @@ update.
 
 The following are **outside** Set 0/1/2 and outside `cgv2`:
 
-- legacy `prescription = su4-study|ppi-inspired|table-driven`;
+- cgv1 legacy `prescription = su4-study|ppi-inspired|table-driven`;
 - `FittedShift`, `OPE`, `NNSinglet`/`NNTriplet`;
 - table-driven Stage B / `--iterate-tensor`;
 - `W2` and cumulative-table conventions;
 - local spin-local `V_c + V_sigma sigma_i.sigma_j` as a Set model;
 - `3P0` and `SD` **DerivativeContact** interactions.
 
-Legacy behavior remains available in the existing implementation while
+cgv1 legacy behavior remains available in cgv1 while
 `cgv2` is developed and used as an oracle. All-component A=6
 perturbation remains deferred (O45); this plan covers selected-component
 A=5/6 perturbation only.
@@ -90,7 +96,7 @@ change the set-independent Set 0/1/2 physics contract.
   singlet/triplet strengths, never raw `vc`/`vsigma`.
 - The local spin-local force
   \((V_c+V_\sigma\sigma_{12})e^{-r_{ij}^2/R^2}\) is a separate
-  legacy/direct-dense model and is **not** the Set 2 H0 pair force.
+  cgv1 legacy/direct-dense model and is **not** the Set 2 H0 pair force.
   Set 2 H0 is a separable Gaussian projector model.
 - A `DerivativeContact` term is a two-derivative momentum-space contact
   attached to its table channel:
@@ -178,7 +184,7 @@ channels. This rule is set-independent and system-mode-independent:
   strength/provenance.
 - `3P0` and `SD` **contact** terms are not part of Set 0/1/2 and are
   rejected in the force-set schema/capability validation. They remain
-  legacy-prescription capabilities only.
+  cgv1 legacy-prescription capabilities only.
 - Do not confuse contact channels with Set-1 W1 table blocks: `3P0`/`SD`
   table blocks can appear in a Set-1 W1 momentum-space table where the
   per-mode table capability permits them (see below).
@@ -274,7 +280,7 @@ Allowed term kinds are only:
 - `DerivativeContact` (W1, only channels `1S0`/`3S1`);
 - `NNTablePotential` (Set 1 W1 only, strength 1, incremental).
 
-`prescription`, legacy kinds, `fitted`, `shifts`, `W2`,
+`prescription`, cgv1 legacy kinds, `fitted`, `shifts`, `W2`,
 `pieces=cumulative` and unknown fields are rejected with explicit
 errors.
 
@@ -288,7 +294,7 @@ errors.
   `iteration=W1-only`.
 - Force-set CSV provenance appends
   `force_set,h0_model,parameter_set,three_nf,pair_h0,pair_w1` after the
-  41 legacy columns (47 total).
+  41 cgv1 columns (47 total).
 - `--pt-report` includes `table W1` label/provenance and per-block
   mode-specific coverage for Set 1.
 
@@ -304,12 +310,12 @@ errors.
 - replacement preserves an existing same-body-rank label, otherwise uses
   canonical `3nf-h0`, `4nf-h0`, `3nf-w1`, `4nf-w1`;
 - pair and contact parameters have no CLI overrides and stay
-  inventory-only; `--separable-pair` is legacy direct-H0 only;
+  inventory-only; `--separable-pair` is cgv1 legacy direct-H0 only;
 - precedence is CLI overrides > job file > inventory/parameter file.
 
-## Legacy boundary
+## cgv1 legacy boundary
 
-The following remain in the existing implementation and must not leak
+The following remain in cgv1 and must not leak
 into the Set 0/1/2 model:
 
 - `prescription = su4-study|ppi-inspired|table-driven` inventories;
@@ -318,10 +324,10 @@ into the Set 0/1/2 model:
 - table-driven H0/W2 and Stage B (`--iterate-tensor`);
 - PPI production fit preset and local spin-local `V_c+V_\sigma` Set
   assumptions;
-- legacy dense/SVM paths except as the reusable operator backend.
+- cgv1 legacy dense/SVM paths except as the reusable operator backend.
 
-The legacy paths remain testable and serve as numerical oracle references;
-they are not aliases for Set 1/2.
+The cgv1 legacy paths remain testable and serve as numerical oracle
+references; they are not aliases for Set 1/2.
 
 ## Validation contract
 
@@ -361,14 +367,14 @@ explicit backend specializations, not in ad hoc schema/CLI dispatch.
 
 ## Testing and conformance strategy
 
-While the current implementation remains available, `cgv2` tests should
+While cgv1 remains available, `cgv2` tests should
 be layered and compare against it:
 
 1. **Schema/parser tests:** parse committed
    `examples/force-sets/set{0,1,2}` inventories; verify canonical pair
    values, `1S0`/`3S1` contacts, many-body terms, Set-1 table and
    records/manifests. Test `vc`/`vsigma` conversion, zero-vs-disabled,
-   overrides, legacy/W2/FittedShift/cumulative/3P0/SD contact
+   overrides, cgv1 legacy/W2/FittedShift/cumulative/3P0/SD contact
    rejections.
 2. **Capability tests:** verify `1S0`/`3S1` contact requirement for all
    A/modes, A=2 many-body rejection, Set-1 table block matrix and
@@ -380,17 +386,17 @@ be layered and compare against it:
    Pin one A=2 row, one A=3/4 explicit row and one A=5/6 selected
    component/SD smoke.
 4. **Example/CLI tests:** run committed Set 0/1/2 example jobs through a
-   thin fresh interface if added; retain legacy reference checks until
+   thin fresh interface if added; retain cgv1 reference checks until
    promotion.
 
-5. **Independent invariant tests:** beyond legacy parity, test Gaussian
+5. **Independent invariant tests:** beyond cgv1 parity, test Gaussian
    and operator identities, Pauli-null projections, overlap/kinetic
    consistency, projector idempotence/Hermiticity, exact harmonic or
    trapped limits and block-apply adjointness. Oracle parity is a
    migration gate for Set 0/1/2 only; it is not validation for Set 3,
    A=7/8 or symmetry adaptation.
 
-The current implementation remains the numerical oracle for Set 0/1/2
+cgv1 remains the numerical oracle for Set 0/1/2
 migration and is not modified by `cgv2` development.
 
 ## Architecture: tiers and binding invariants
@@ -526,7 +532,7 @@ operator-backend branch; the spike verifies that expectation.
 - Without its table, the contribution list and E0 match Set 2.
 - Adding the table changes E1/E2 and W1 response but not E0.
 - Records/CSV/provenance follow the generic W1 table feature.
-- Set 0/1/2 and legacy rows are unchanged within charter tolerances.
+- Set 0/1/2 and cgv1 rows are unchanged within charter tolerances.
 
 ### A=7/8 pilot (O25)
 
@@ -565,10 +571,57 @@ Current scope:
    backend capability snapshot.
 3. **F3 adapter parity:** map `ResolvedForceSet` to the existing
    `PerturbativeSectorSpec` without `OperatorInventory` internals; compare
-   with the current implementation as oracle.
+   with cgv1 as oracle.
 4. **F4 optional thin interface:** only after parity.
 5. **F5 freeze golden rows/examples and decide promotion or retirement
-   of legacy modules.**
+   of cgv1 legacy modules.**
+
+### Planned directory layout
+
+Committed F1 tree:
+
+```text
+cgv2/
+├── README.md
+├── CMakeLists.txt
+├── inc/
+│   └── cgv2/
+│       └── ForceSet.h
+├── src/
+│   └── ForceSet.cpp
+└── tests/
+    └── TestCgv2ForceSet.cpp
+```
+
+Planned F2/F3 additions (F2 names follow `cgv2/README.md`; F3 adapter
+names are illustrative because exact API spelling is deferred):
+
+```text
+cgv2/
+├── README.md
+├── CMakeLists.txt
+├── inc/
+│   └── cgv2/
+│       ├── ForceSet.h
+│       ├── Capabilities.h       # F2
+│       └── SectorAdapter.h      # F3 (name illustrative)
+├── src/
+│   ├── ForceSet.cpp
+│   ├── Capabilities.cpp         # F2
+│   └── SectorAdapter.cpp        # F3 (name illustrative)
+└── tests/
+    ├── TestCgv2ForceSet.cpp
+    ├── TestCgv2Capabilities.cpp # F2
+    └── TestCgv2Adapter.cpp      # F3 (name illustrative)
+```
+
+Keep headers under `cgv2/inc/cgv2/` with the `cgv2/` include prefix and
+keep one focused test target per stage under labels `cgv2;fast;...`. F2/F3
+may extend the existing `cgv2_force_sets` library or add a target; that is
+an implementation choice. No `cgv2/app/` or `cgv2/docs/` directory is
+planned now: F4 is an optional thin interface only after parity, and the
+canonical plan remains `docs/cgv2.md` with local status in
+`cgv2/README.md`.
 
 Deferred implementation details: exact type/header names, parser helpers,
 table loading/ownership, cache/layout, test target names and optional CLI
@@ -576,7 +629,7 @@ structure. Deferred choices must preserve the binding invariants; they
 may not reintroduce ad hoc set/A dispatch in the solver core or bypass
 capability declarations.
 
-The current implementation is the aligned oracle for Set 0/1/2 physics
+cgv1 is the aligned oracle for Set 0/1/2 physics
 after R133. The F1 `cgv2/` force-set parser/schema core is committed and
 passes `TestCgv2ForceSet`; continuation to F2 capability validation and
 F3 adapter parity is parked under O48. Set 3, A=7/8 and symmetry spikes

@@ -25,8 +25,8 @@ std::string h0ModelName(H0Model model);
 std::string contactChannelName(ContactChannel channel);
 
 // Canonical singlet/triplet pair strength with a common range (fm).
-// Central/spin-spin input converts once as singlet = Vc - 3 Vsigma,
-// triplet = Vc + Vsigma ([eq:projector-contact] convention).
+// Physics [eq:sep-pair-transform]: singlet = V_c - 3 V_sigma,
+// triplet = V_c + V_sigma.
 struct PairStrength {
   double singlet{0.0};
   double triplet{0.0};
@@ -42,6 +42,7 @@ struct PairTerm {
   std::string source;
 };
 
+// Physics [eq:sep-many-force]: scalar separable 3NF/4NF projector term.
 struct ManyBodyTerm {
   std::string label;
   int bodyRank{3};

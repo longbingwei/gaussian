@@ -258,6 +258,8 @@ std::string contactChannelName(ContactChannel channel) {
   throw std::logic_error("cgv2: unknown contact channel");
 }
 
+// Physics [eq:sep-pair-transform]: singlet = V_c - 3 V_sigma,
+// triplet = V_c + V_sigma.
 PairStrength pairFromCentralSpin(double vc, double vsigma, double rangeFm) {
   if (!std::isfinite(vc) || !std::isfinite(vsigma) || !std::isfinite(rangeFm))
     throw std::invalid_argument(

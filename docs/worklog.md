@@ -1,3 +1,78 @@
+# 2026-12-22: R142 Commit accumulated workflow, physics-note and audit docs
+
+- Committed the pending documentation, tooling and code-comment updates
+  from R139-R141 at the user's request: docs-only commit policy, the
+  LaTeX `docs/physics.tex` note and `Physics [eq:...]` code citations,
+  two-note label/build checks, cgv1/cgv2/legacy terminology, UI/runner
+  plan clarifications, cgv2 status, register O47/O48/O49 updates and
+  build-script failure handling.
+- Gates: native `gausscode` target build, `docs/build_note.sh` (both
+  notes compiled, label check OK), clang-format dry-run on touched
+  C++/cgv2 comments and `git diff --check` passed; `TestCgv2ForceSet`
+  remains green from R137.
+
+# 2026-12-22: R141 Apply UI, directory and terminology audit fixes
+
+- Applied cgv1/cgv2/legacy terminology in `docs/cgv2.md`,
+  `cgv2/README.md` and `docs/cli-ui-plan.md`: cgv1 is the current native
+  C++ implementation, cgv2 the experimental tree, and legacy the frozen
+  Python reference under `legacy/`.
+- Updated `cgv2/README.md` to state that scalar 3NF/4NF physics is
+  implemented in cgv1 and F2/F3 are parked under O48; updated
+  `docs/cli-ui-plan.md` scope notes (solve/job only; `svm`/`basis`/
+  `ExportNN` out of scope), runner preset note (smoke jobs; force-set
+  jobs via `--job`), and frozen-Python wording.
+- Updated `docs/README.md`, `README.md` and `docs/codestyle.md` for the
+  two-note label convention (`CG_FewBody [eq:...]`,
+  `Physics [eq:...]`). Updated `docs/open-items.md` O47/O44 wording and
+  added O47/O48 to the planned-order note; added O49 for numerical
+  validation of the separable-Gaussian a/r_e formulas.
+- Hardened `docs/build_note.sh` pdflatex failure reporting for both
+  passes while still building both notes and checking unique labels.
+- Gates: native `gausscode` target build, `docs/build_note.sh` (both
+  notes compiled, label check OK), clang-format dry-run on touched
+  C++/cgv2 comments and `git diff --check` passed. Per policy these
+  documentation/tooling changes remain uncommitted.
+
+# 2026-12-22: R140 Record cgv2 directory layout and physics.tex note
+
+- Added the planned `cgv2/` directory layout (committed F1 tree and
+  illustrative F2/F3 additions) to `docs/cgv2.md`, retaining the
+  no-`cgv2/app`/no-`cgv2/docs` notes and deferred adapter naming.
+- Created `docs/physics.tex` as a physics-only LaTeX companion to
+  `docs/CG_FewBody.tex`: units/channel conventions, normalized separable
+  Gaussian pair projector, channel singlet/triplet form, common-range
+  central/spin-spin form, linear transform between central/spin-spin and
+  singlet/triplet strengths, SU(4)-common limit, scattering length
+  `eq:sep-pair-a`, effective range `eq:sep-pair-re`, and scalar separable
+  3NF/4NF forms `eq:sep-many-force` (subset geometry, normalized Gaussian
+  and subset-summed rank-one projector). The note contains no codebase,
+  inventory or implementation references.
+- Added `Physics [eq:...]` citations in the relevant C++/cgv2 comments
+  (`Interaction.h`, `OperatorInventory.h/.cpp`, `cgv2/ForceSet.h/.cpp`)
+  for the separable projector/channel/spin forms, singlet-triplet
+  transform and many-body projector. Updated `docs/build_note.sh` to
+  compile both notes, enforce unique labels across them and check
+  citations including `cgv2/`; updated `docs/codestyle.md` for the
+  two-note convention.
+- Linked `physics.tex` from `docs/README.md` and `README.md` and pointed
+  the `CG_FewBody.tex` abstract to `docs/physics.tex`. Replaced the
+  initial Markdown draft. Per the docs-commit policy these edits remain
+  uncommitted.
+- Gates: native `gausscode` target build, `docs/build_note.sh` (both
+  notes compiled, label check OK) and `git diff --check` passed.
+
+# 2026-12-22: R139 Disallow documentation-only commits without request
+
+- Updated `AGENTS.md`, `docs/codestyle.md` and the `docs/cgv2.md`
+  planning guideline: documentation-only changes are not committed
+  unless the user explicitly asks for a documentation commit; batch them
+  with the accompanying code/feature/plan change or leave them
+  uncommitted in the working tree.
+- Per the new rule this workflow-doc edit is left uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only change).
+
 # 2026-12-22: R138 Decouple future work in open-items from cgv2 experiment
 
 - Parked O48 (cgv2 F2/F3) pending a decision to continue the

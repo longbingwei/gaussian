@@ -38,7 +38,7 @@ Python analysis tooling
   `- scripts/gausscode_run.py: presets, invocation, logs, batch summary
 ```
 
-The existing legacy CSV is a machine format and remains the
+The existing cgv1 CSV is a machine format and remains the
 compatibility/oracle format. It should not be replaced by a Python
 front end.
 
@@ -70,7 +70,10 @@ gausscode ... --format table   # compact human output
   order, values, CRLF endings and record fields remain byte-for-byte
   unchanged.
 - Formatting is deterministic: aligned columns, units in headers, stable
-  precision and pinned tests.
+  precision and pinned tests. Exact column widths and header/footer
+  wording are implementation choices pinned by those tests.
+- This first pass covers solve and `job` output; human output for `svm`,
+  `basis` and `ExportNN` is out of scope unless added as a later item.
 
 ## Python analysis report
 
@@ -109,7 +112,8 @@ Presets map system aliases to committed example jobs:
 Rules:
 
 - Job files remain the source of truth; the preset table stores only
-  aliases/job paths, never physics defaults.
+  aliases/job paths to the smoke jobs in `examples/jobs`, never physics
+  defaults. Force-set and other jobs are selected with `--job FILE`.
 - `--job FILE` overrides the preset. Trailing `key=value` arguments are
   forwarded unchanged to `gausscode job`.
 - Preflight checks the binary and basis fixture. Missing generated
@@ -127,7 +131,8 @@ Rules:
   fails; continuing after failure is the default, with an optional
   fail-fast mode.
 - The runner stays thin: no physics parameter parsing, no CSV schema
-  logic, no legacy imports and no replacement of `gausscode job`.
+  logic, no frozen-Python/legacy imports and no replacement of
+  `gausscode job`.
 
 ## fdv2 and legacy lessons
 
@@ -145,9 +150,9 @@ Do not copy:
 
 - fdv2's legacy verbose report layout or multi-executable organization;
 - the shell example generator as a general user job runner;
-- the legacy Python `cli.py` as a UI foundation.
+- the frozen Python `legacy/fewbody_cg/cli.py` as a UI foundation.
 
-Use the legacy CSV only as the compatibility schema/oracle.
+Use the existing cgv1 CSV only as the compatibility schema/oracle.
 
 ## Staged implementation
 
@@ -167,6 +172,6 @@ Acceptance checks for the implemented tooling:
   provenance in record/report outputs;
 - existing golden rows and record/CSV tests are unchanged;
 - Python scripts handle both dense and perturbative CSV headers without
-  importing legacy code;
+  importing frozen-Python code;
 - runner commands can be printed with `--dry-run`, reproduce the exact
   job invocation and leave committed examples untouched.

@@ -58,39 +58,43 @@ do not mass-reformat it.
 
 ## Equation references
 
-Theory lives in `docs/CG_FewBody.tex` (the note). Code comments cite
-its LaTeX `\label`s rather than equation numbers or file/line
-references:
+Theory lives in two LaTeX notes: `docs/CG_FewBody.tex` (the CG basis,
+matrix-element and implementation note) and `docs/physics.tex` (the
+physics-only definitions and conventions note). Code comments cite their
+LaTeX `\label`s rather than equation numbers or file/line references:
 
     // CG_FewBody [eq:scalar]: N, t = T/(K N) and s = rho^2/N.
+    // Physics [eq:sep-pair-transform]: singlet/triplet linear transform.
 
 Rules: one line; the exact label (or several, comma separated) in
 square brackets; a colon and a short description; place it next to the
 code that implements the equation. Labels are API: once cited from
 code they must not be renamed.
 
-Citations resolve to the note. Every `[eq:...]` name must exist as a
-`\label{eq:...}` in `CG_FewBody.tex`; a dangling citation is a defect —
-restore the lost equation or align the name with an existing label,
-never invent a duplicate definition. Formulas from an external
-reference are cited by source and equation number.
+Citations resolve to the notes. Every `[eq:...]` name must exist as a
+`\label{eq:...}` in exactly one of the two notes; labels are unique
+across the notes. A dangling citation is a defect — restore the lost
+equation or align the name with an existing label, never invent a
+duplicate definition. Formulas from an external reference are cited by
+source and equation number.
 
-The appendix of the note carries the label -> code index; every
-`\label{eq:...}` is cited at least once in `cpp/`,
-`legacy/fewbody_cg/` or `legacy/tests/`. Re-run the cross-check
+The appendix of the CG note carries the label -> code index; every
+`\label{eq:...}` in either note is cited at least once in `cpp/`,
+`cgv2/`, `legacy/fewbody_cg/` or `legacy/tests/`. Re-run the cross-check
 from the repository root after editing either side:
 
     for l in $(grep -rhoE --include='*.cpp' --include='*.h' --include='*.py' \
-      '\[eq:[A-Za-z0-9-]+\]' cpp legacy/fewbody_cg legacy/tests | sort -u | tr -d '[]'); do
-      grep -q "\\\\label{$l}" docs/CG_FewBody.tex || echo "MISSING $l"; done
-    for l in $(grep -oE '\\label\{eq:[A-Za-z0-9-]+\}' docs/CG_FewBody.tex | sed 's/\\label{\(.*\)}/\1/' | sort -u); do
+      '\[eq:[A-Za-z0-9-]+\]' cpp cgv2 legacy/fewbody_cg legacy/tests | sort -u | tr -d '[]'); do
+      grep -q "\\\\label{$l}" docs/CG_FewBody.tex docs/physics.tex || echo "MISSING $l"; done
+    for l in $(grep -hoE '\\label\{eq:[A-Za-z0-9-]+\}' docs/CG_FewBody.tex docs/physics.tex | sed 's/\\label{\(.*\)}/\1/' | sort -u); do
       grep -rq --include='*.cpp' --include='*.h' --include='*.py' "\[$l\]" \
-        cpp legacy/fewbody_cg legacy/tests || echo "uncited: $l"; done
+        cpp cgv2 legacy/fewbody_cg legacy/tests || echo "uncited: $l"; done
 
-`docs/build_note.sh` runs this check together with the clean PDF build.
-The note-only labels reserved for future EFT phases (currently
-`eq:ope-global-vector`, `eq:ope-schwinger` and `eq:ope-source`) are
-listed there; any other uncited label fails the check.
+`docs/build_note.sh` runs this check together with the clean PDF builds
+for both notes. The note-only labels (physics-only formulas and reserved
+future EFT phases: `eq:sep-pair-a`, `eq:sep-pair-re`,
+`eq:ope-global-vector`, `eq:ope-schwinger`, `eq:ope-source`) are listed
+there; any other uncited label fails the check.
 
 Buffers and matrix storage are documented next to the data layout they
 describe: the `cpp/src/GaussianKernel.cpp` header (input buffers, eight
@@ -194,15 +198,15 @@ file lists and gate results live in the dated worklog entry
   file-by-file list or a test log);
 - a pointer line: `Details and gate results: docs/worklog.md (R52).`
 
-Do not create a standalone commit for only a few lines of documentation.
-Batch small documentation edits with the accompanying code/feature/plan
-split, or leave them in the working tree until a substantive docs update.
-Standalone documentation commits are reserved for substantial plan or
-reference updates.
+Do not commit documentation-only changes unless the user explicitly asks
+for a documentation commit. Batch documentation edits with the
+accompanying code/feature/plan change, or leave them uncommitted in the
+working tree.
 
-Completed splits are committed locally as they finish (see `AGENTS.md`);
-do not push unless the user explicitly requests it. Do not rewrite pushed
-commits; when a split is still local, fix its message before landing it.
+Completed code/feature splits are committed locally as they finish (see
+`AGENTS.md`); do not push unless the user explicitly requests it. Do not
+rewrite pushed commits; when a split is still local, fix its message
+before landing it.
 
 ## Enforcement
 

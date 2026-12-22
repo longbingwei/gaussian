@@ -3,12 +3,14 @@
 ## Workflow
 
 - Keep an active split in the local working tree while work is in progress.
-- After each completed split, review the diff, run the applicable checks in
-  `docs/codestyle.md`, and commit the split locally with `git add` and
-  `git commit`. Keep commits focused and do not stage unrelated user files.
-- Do not commit changes that are only a few lines of documentation; batch
-  small documentation edits with the accompanying code/feature/plan change
-  or wait for a substantive documentation update.
+- After each completed code/feature split, review the diff, run the
+  applicable checks in `docs/codestyle.md`, and commit the split locally
+  with `git add` and `git commit`. Keep commits focused and do not stage
+  unrelated user files.
+- Do not commit documentation-only changes unless the user explicitly asks
+  for a documentation commit. Batch documentation edits with the
+  accompanying code/feature/plan change, or leave them uncommitted in the
+  working tree.
 - Do not run `git push` unless the user explicitly requests it. Passing
   checks does not authorize a push.
 - Commit messages follow `docs/codestyle.md`: subject ending with the record

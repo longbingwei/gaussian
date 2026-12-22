@@ -1,0 +1,188 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm,booktabs,array}
+\usepackage{xcolor}
+\usepackage[colorlinks,linkcolor=teal,citecolor=teal,urlcolor=teal]{hyperref}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\vc}[1]{\bm{#1}}
+\title{Physics reference}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\noindent
+This note records physics definitions, conventions and relations without
+correlated-Gaussian basis construction, matrix-element evaluation or
+implementation details. It is a companion to the full theory note
+\texttt{CG\_FewBody.tex}. Current coverage is the separable Gaussian
+two-nucleon force, in its central/spin-spin and singlet/triplet forms,
+and the scalar separable three- and four-nucleon forces; further
+interactions will be added as the split proceeds.
+
+\section{Conventions}
+
+Energies are in MeV and lengths in fm; \(K=\hbar^2/m_N\) has units
+\(\mathrm{MeV\,fm^2}\). Let \(A\) be the particle number and
+\(\vc r_{ij}=\vc r_i-\vc r_j\) the relative separation of pair \(ij\),
+with \(r_{ij}=|\vc r_{ij}|\).
+
+The Pauli spin matrices are \(\vc\sigma_i\), and
+\(\vc S_i=\vc\sigma_i/2\) is the pair spin operator. The spin-spin
+operator is
+\[
+  \vc\sigma_i\cdot\vc\sigma_j
+  =4\,\vc S_i\cdot\vc S_j.
+\]
+The two S-wave nucleon--nucleon pair channels are:
+
+\begin{center}
+\begin{tabular}{lccc}
+ \toprule
+ channel & pair spin \(S\) & pair isospin \(T\)
+         & \(\vc\sigma_i\cdot\vc\sigma_j\)\\
+ \midrule
+ \(^{1}S_0\) & 0 & 1 & \(-3\)\\
+ \(^{3}S_1\) & 1 & 0 & \(+1\)\\
+ \bottomrule
+\end{tabular}
+\end{center}
+
+Let \(P^{0,1}_{ij}\) and \(P^{1,0}_{ij}\) denote the corresponding
+spin--isospin channel projectors.
+
+\section{Separable Gaussian two-nucleon force}
+
+Define the normalized relative pair form factor at range \(R>0\):
+\begin{equation}
+ \varphi_R(\vc r)=\left(\frac{2}{\pi R^2}\right)^{3/4}
+   e^{-r^2/R^2},
+ \qquad
+ \int \dd^3r\,|\varphi_R(\vc r)|^2=1,
+ \qquad
+ \widehat P_{ij,R}
+ =|\varphi_R^{(ij)}\rangle\langle\varphi_R^{(ij)}|.
+ \label{eq:sep-pair-projector}
+\end{equation}
+The rank-one pair projector \(\widehat P_{ij,R}\) acts on the relative
+coordinate \(\vc r_{ij}\), leaving the spectator coordinates fixed. It
+is a nonlocal (rank-one separable) interaction in the pair coordinate,
+in contrast to a multiplicative local Gaussian \(e^{-r_{ij}^2/R^2}\).
+
+\subsection{Channel (singlet/triplet) form}
+
+When the two channels have independent strengths and ranges, the
+separable pair interaction is
+\begin{equation}
+ V^{\mathrm{sep}}_{ij}
+ =g_s\,\widehat P_{ij,R_s}P^{0,1}_{ij}
+  +g_t\,\widehat P_{ij,R_t}P^{1,0}_{ij},
+ \label{eq:sep-pair-channels}
+\end{equation}
+where \(g_s\) is the \(^{1}S_0\) singlet strength, \(g_t\) is the
+\(^{3}S_1\) triplet strength (both in MeV), and \(R_s,R_t\) are ranges in
+fm. A zero strength means that channel is absent.
+
+\subsection{Central plus spin-spin form}
+
+When both channels share a common range \(R_s=R_t=R\), the same operator
+on the two S-wave channels can be written as
+\begin{equation}
+ V^{\mathrm{sep}}_{ij}
+ =\bigl(V_c+V_\sigma\,\vc\sigma_i\cdot\vc\sigma_j\bigr)
+   \widehat P_{ij,R},
+ \qquad
+ g_s=V_c-3V_\sigma,\qquad
+ g_t=V_c+V_\sigma,
+ \label{eq:sep-pair-spin}
+\end{equation}
+with \(V_c\) the central spin-independent strength and \(V_\sigma\) the
+spin-spin strength, both in MeV. The linear transform between the two
+decompositions is
+\begin{equation}
+ \begin{pmatrix}g_s\\ g_t\end{pmatrix}
+ =
+ \begin{pmatrix}1&-3\\ 1&1\end{pmatrix}
+ \begin{pmatrix}V_c\\ V_\sigma\end{pmatrix},
+ \qquad
+ \begin{pmatrix}V_c\\ V_\sigma\end{pmatrix}
+ =
+ \frac14
+ \begin{pmatrix}1&3\\ -1&1\end{pmatrix}
+ \begin{pmatrix}g_s\\ g_t\end{pmatrix},
+ \label{eq:sep-pair-transform}
+\end{equation}
+or, explicitly,
+\[
+ V_c=\frac{g_s+3g_t}{4},\qquad
+ V_\sigma=\frac{g_t-g_s}{4}.
+\]
+The transform requires a common range for the two channels; if
+\(R_s\neq R_t\), use Eq.~\eqref{eq:sep-pair-channels} with two
+projectors.
+
+The equal-strength, common-range limit \(g_s=g_t=g\) gives
+\(V_\sigma=0\) and \(V_c=g\), i.e.\ the SU(4)-common separable pair
+interaction. The local multiplicative Gaussian
+\((V_c+V_\sigma\vc\sigma_i\cdot\vc\sigma_j)e^{-r_{ij}^2/R^2}\) uses
+the same channel decomposition at the level of its spin operator, but
+its radial operator is local rather than the separable projector
+\(\widehat P_{ij,R}\).
+
+\subsection{Low-energy S-wave observables}
+
+For a single spin-independent channel with strength \(g\) and range
+\(R\), the zero-energy S-wave scattering length is
+\begin{equation}
+ a=\frac{\sqrt{\pi/2}\,R^3 g}{K+gR^2},
+ \label{eq:sep-pair-a}
+\end{equation}
+in the convention
+\(k\cot\delta_0=-1/a+r_e k^2/2+\cdots\). Expanding the on-shell
+S-wave amplitude to \(O(k^2)\) gives the effective range
+\begin{equation}
+ r_e=\sqrt{\frac{2}{\pi}}\left(R-\frac{K}{gR}\right).
+ \label{eq:sep-pair-re}
+\end{equation}
+For a spin-dependent channel with \(R_s=R_t=R\), these formulas apply
+with \(g\) replaced by the corresponding channel strength \(g_s\) or
+\(g_t\); if the ranges differ, each channel uses its own \(g\) and
+\(R\). In the SU(4)-common limit \(g_s=g_t=g\), both the
+\(^{1}S_0\) and \(^{3}S_1\) channels have the same scattering length
+and effective range.
+
+\section{Separable Gaussian three- and four-nucleon forces}
+
+Let \(X\) be the \(d\times3\) matrix of mass-scaled Jacobi coordinates
+(\(d=A-1\)). For a subset \(I\) of \(b=3\) or \(4\) particles, choose a
+\(d\times(b-1)\) matrix \(U_I\) with orthonormal columns spanning the
+internal Jacobi subspace of \(I\), and define
+\[
+ Y_I=U_I^T X,\qquad D_I=I-U_IU_I^T.
+\]
+The subset hyperradius satisfies
+\begin{equation}
+ \tr(Y_I^T Y_I)=\frac1b\sum_{i<j\in I}r_{ij}^2.
+\end{equation}
+The normalized isotropic Gaussian in the subset internal coordinates and
+the scalar separable \(b\)-body interaction are
+\begin{align}
+ \phi_b(Y)&=\left(\frac{\kappa_b}{\pi}\right)^{3(b-1)/4}
+   e^{-\kappa_b\tr(Y^TY)/2},
+ \notag\\
+ V_b&=g_b\sum_{|I|=b}\widehat P_I,\qquad
+ \widehat P_I=|\phi_b\rangle\langle\phi_b|\otimes I_{\rm spec}.
+ \label{eq:sep-many-force}
+\end{align}
+The sum runs once over every unordered subset of \(b\) particles;
+\(g_b\) is the strength in MeV and \(\kappa_b>0\) is the width in
+inverse length squared. The projector acts on the subset internal
+coordinates and leaves the spectator coordinates fixed. These
+interactions are spin and isospin independent and hence SU(4)
+invariant. The \(b=3\) term is the scalar separable 3NF and the \(b=4\)
+term is the scalar separable 4NF; for \(b=2\), \(U_I=n_{ij}\) and
+\(\kappa_2=4/R^2\) recover the pair projector of
+Eq.~\eqref{eq:sep-pair-projector}.
+
+\end{document}

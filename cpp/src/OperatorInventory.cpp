@@ -1440,6 +1440,7 @@ OperatorInventory readOperatorInventory(const std::string &path,
     (void)tablePotentialSetFromInventory(inv);
   return inv;
 }
+// Physics [eq:sep-pair-transform]: singlet/triplet <-> central/spin-spin.
 SingletTripletStrengths singletTripletFromSpin(double cSpinIndependent,
                                                double cSpinSpin) {
   SingletTripletStrengths out;

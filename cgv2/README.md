@@ -2,9 +2,10 @@
 
 Experimental CG-v2 tree implementing the compact tiered plan in
 [`docs/cgv2.md`](../docs/cgv2.md). The directory and namespace are
-`cgv2`; the numerical/operator backend remains the existing `gausscode`
-core, while this layer owns the clean Set 0/1/2 schema and has no legacy
-`prescription`, `FittedShift`, PPI, table-driven Stage B, or W2 code.
+`cgv2`; the numerical/operator backend remains the existing cgv1
+`gausscode` core, while this layer owns the clean Set 0/1/2 schema and
+has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
+Stage B, or W2 code.
 
 Current stage (F1):
 
@@ -21,8 +22,11 @@ Current stage (F1):
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
 
-Next stages: F2 capability matrix (`Capabilities.h/.cpp`) and F3 adapter
-to `gausscode::PerturbativeSectorSpec` with oracle-parity tests.
+The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
+parses the corresponding `Scalar3NF`/`Model4NF` inventory terms.
+If the experimental track continues (O48, parked), the next stages are
+the F2 capability matrix (`Capabilities.h/.cpp`) and F3 adapter to
+`gausscode::PerturbativeSectorSpec` with oracle-parity tests.
 
 ## Build and run
 
