@@ -1,3 +1,18 @@
+# 2026-12-22: R132 Record fdv2 architecture review in CG-v2 memo
+
+- Added the `Reference architecture: critical lessons from fdv2`
+  section to `docs/cgv2.md`, documenting the `nn2b`/`nd3b` patterns
+  worth borrowing (rule-driven provider/resolver/materialization,
+  raw-operator to solver-space adapters, composable wrappers, stateless
+  applies/context/runner ownership, pluggable solver, standalone tests)
+  and the structures not to inherit as the core (fixed A=2/3 partial-wave
+  layouts, momentum-space-only primitives, EFT orders as force-set
+  semantics, stringly channel dispatch, fixed dense 3N layouts).
+- Recorded the hybrid decision: fdv2-inspired profile/adapter discipline
+  plus `cgv2`'s generic SystemSpec/BasisSpec/SymmetryProvider/
+  BlockOperator/backend registry.
+- Gates: native `gausscode` target build and `git diff --check`.
+
 # 2026-12-22: R131 Physics-first CG-v2 plan and doc-commit policy
 
 - Rewrote `docs/cgv2.md` as a detailed physics-first Set 0/1/2 plan:
