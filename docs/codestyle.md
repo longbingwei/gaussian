@@ -20,6 +20,16 @@ https://rat.readthedocs.io/en/latest/programmer_style.html
 - Plain-data struct fields are lowerCamelCase (`width`, `direction`,
   `prefactor`); constants use a `k` prefix (`kK`, `kHbarC`) and class
   data members an `f` prefix (`fParticles`), as in fdv2.
+- Avoid an unqualified `term` as an identifier or prose noun when the
+  specific kind is known: name the object (`forceTerm`, `pairTerm`,
+  `manyBodyTerm`, `contactTerm`, `tableTerm`, `tensorTerm`, ...). Do not
+  use a bare `term` variable/parameter to stand for a particular operator
+  family. Compound type names whose prefix supplies the kind
+  (`InventoryTerm`, `ForceTerm`, `PairTerm`, `ManyBodyTerm`,
+  `ContactTerm`, `TableTerm`) are fine, and use "operator contribution"
+  for a placement-neutral solver-facing summand. Existing external
+  CLI/inventory spellings (`--term`, `--term-w1`, `term_w1`, the
+  inventory `term` line) remain fixed interface names.
 - Public headers live under `cpp/inc/gausscode/` (following the fdv2
   `inc/` convention; the `gausscode/` subdirectory keeps header names
   distinct from fdv2's `JobFile.h`/`PhysConst.h` when both are included
@@ -127,19 +137,25 @@ Living documents (`README.md`, `docs/forces.md`, `docs/manual.md`,
 `docs/solver.md`, `docs/codestyle.md`, `docs/testing.md`,
 `docs/kernels.md`) describe the new C++ code as it stands; the frozen
 Python reference memos live in `legacy/docs/` and are snapshots exempt
-from the length policy. Living memos stay <= ~300 lines:
-architecture, conventions, indexes, with pointers into the code and the
-register. Rules:
+from the length policy. Short memos/indexes (`docs/README.md`,
+`docs/codestyle.md`, `docs/kernels.md`) stay <= ~300 lines; the large
+reference manuals (`README.md`, `docs/forces.md`, `docs/manual.md`,
+`docs/solver.md`, `docs/testing.md`) are maintained as reference
+documents and may exceed that target while keeping scope notes, module
+maps and pointers into the code and register. Rules:
 
 - code comments are canonical for interfaces; a memo indexes them, it
   does not duplicate member-level detail;
 - prose wraps at ~80 columns; ASCII diagrams and tables may extend to
-  100 columns;
-- status lives in `docs/open-items.md` only; memos point at IDs, not the
-  other way round;
-- history (session logs, implementation plans, validation narratives,
-  commit lists, resolved records) goes to `docs/archive/` and is not
-  edited; the reference-data guide stays next to the data
+  100 columns; register tables (`docs/open-items.md`) and dated worklog
+  entries may exceed these limits;
+- status lives in `docs/open-items.md` only; memos point at IDs. Plan
+  and assessment documents may carry a short status line, but current
+  work status remains in the register;
+- `docs/worklog.md` is the current dated handoff and gate record
+  (appended, preserving earlier entries); frozen historical snapshots
+  (superseded plans, audits and reviews) go to `docs/archive/` and are
+  not edited; the reference-data guide stays next to the data
   (`examples/README.md`);
 - `docs/README.md` is the documentation index; `../README.md` covers the
   native build, CLI and layout; `legacy/README.md` covers the legacy
@@ -176,9 +192,11 @@ that can move shared numerical results or alter generated outputs.
   generated outputs require the full gates before landing: the full
   native CTest (`-LE heavy` and `-L heavy`), the full legacy suite
   (`cd legacy && python -m unittest discover -s tests`), the
-  reference-data check, and `docs/build_note.sh` when the note or label
-  index changed. Use the repository Python (`.venv/bin/python` when
-  present) so legacy dependencies are available.
+  reference-data check, clang-format dry-run on changed C++ files, the
+  GCC/OpenMP-off portability build when touching C++ build paths, and
+  `docs/build_note.sh` when the note or label index changed. Use the
+  repository Python (`.venv/bin/python` when present) so legacy
+  dependencies are available.
 
 For iteration, run a subset by name, e.g.
 `ctest --test-dir build -R TestCli` or from `legacy/`
@@ -198,15 +216,19 @@ file lists and gate results live in the dated worklog entry
   file-by-file list or a test log);
 - a pointer line: `Details and gate results: docs/worklog.md (R52).`
 
-Do not commit documentation-only changes unless the user explicitly asks
-for a documentation commit. Batch documentation edits with the
-accompanying code/feature/plan change, or leave them uncommitted in the
-working tree.
+A documentation-only change is a batch with no code change. Do not commit
+such a batch unless the user explicitly asks for a documentation commit.
+Documentation edits accompanying a code/feature change are committed with
+that split; documentation edits made in advance may stay uncommitted and
+be included in the next code-related commit.
 
-Completed code/feature splits are committed locally as they finish (see
-`AGENTS.md`); do not push unless the user explicitly requests it. Do not
-rewrite pushed commits; when a split is still local, fix its message
-before landing it.
+Code-related changes are committed automatically with their completed
+code/feature split; do not wait for a separate commit request. Comment-only
+edits in source/header files follow the documentation-only commit policy
+(no commit unless the user asks) and still require the native build gate.
+Completed splits are committed locally as they finish (see `AGENTS.md`);
+do not push unless the user explicitly requests it. Do not rewrite pushed
+commits; when a split is still local, fix its message before landing it.
 
 ## Enforcement
 

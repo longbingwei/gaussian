@@ -3,14 +3,19 @@
 ## Workflow
 
 - Keep an active split in the local working tree while work is in progress.
-- After each completed code/feature split, review the diff, run the
-  applicable checks in `docs/codestyle.md`, and commit the split locally
-  with `git add` and `git commit`. Keep commits focused and do not stage
-  unrelated user files.
-- Do not commit documentation-only changes unless the user explicitly asks
-  for a documentation commit. Batch documentation edits with the
-  accompanying code/feature/plan change, or leave them uncommitted in the
-  working tree.
+- Code-related changes are committed automatically as part of their
+  completed split: after each completed code/feature split, review the
+  diff, run the applicable checks in `docs/codestyle.md`, and commit the
+  split locally with `git add` and `git commit`. Keep commits focused and
+  do not stage unrelated user files.
+- A documentation-only change means a batch with no code change. Do not
+  commit such a batch unless the user explicitly asks for a documentation
+  commit. Documentation edits accompanying a code/feature change are
+  committed with that split; documentation edits made in advance may stay
+  uncommitted and be included in the next code-related commit.
+- Comment-only edits in source/header files follow the documentation-only
+  commit policy (no commit unless the user asks) and still require the
+  native build gate in `docs/codestyle.md`.
 - Do not run `git push` unless the user explicitly requests it. Passing
   checks does not authorize a push.
 - Commit messages follow `docs/codestyle.md`: subject ending with the record
@@ -19,6 +24,8 @@
 - Whenever a CLI change is added (new subcommand, option, job key, force
   kind, inventory term or solver mode), update `docs/forces.md` (capability
   map) and `docs/manual.md` (CLI parameters) in the same change.
+- Whenever an open item concerns the cgv2 experiment, mark it explicitly
+  as `cgv2` in `docs/open-items.md` (prefix the item text with `cgv2`).
 
 ## Session continuity
 
@@ -35,6 +42,9 @@
   `cpp/inc/gausscode/`, sources in `cpp/src/`, CLI in `cpp/app/`, tests in
   `cpp/tests/`, tools in `cpp/tools/`). Keep headers under `inc/` (fdv2
   convention) and keep the `gausscode/` include prefix.
+- The experimental cgv2 force-set layer lives in `cgv2/` (headers in
+  `cgv2/inc/cgv2/`, sources in `cgv2/src/`, tests in `cgv2/tests/`); `cpp/`
+  remains cgv1 and the reusable numerical backend.
 - `legacy/` is the frozen Python reference implementation (`legacy/fewbody_cg/`,
   `legacy/tests/`, `legacy/scripts/`, `legacy/docs/`). Do not add features
   there unless needed for fixture/reference generation; its Python style is

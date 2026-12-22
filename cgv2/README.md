@@ -29,9 +29,25 @@ Current stages (F1-F2):
   rejections and Set-1 W1 table block rules.
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
-parses the corresponding `Scalar3NF`/`Model4NF` inventory terms. F2
+parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2
 validates system/mode capability without operator assembly. F3 adapter
 parity to `gausscode::PerturbativeSectorSpec` is the remaining O48 work.
+
+The symmetry/conservation capability inquiry contract is folded into
+F3/O48 and O50: `OperatorCharacter` derived from pair, many-body,
+contact and table force contributions and table block metadata; a
+`QuantumContext` extending `SystemContext` with explicit `twoMT` and
+required `clusterComponent`; conservative `BackendCapabilities` with
+structured `CapabilityResult` rejection; and minimal proton/neutron
+observable character. Generic coupling/Wigner-Eckart machinery is
+deferred; see [`docs/cgv2.md`](../docs/cgv2.md) and O48/O50 in
+[`docs/open-items.md`](../docs/open-items.md).
+
+Open item O51 covers coefficient-level wavefunction export: separate
+state file plus record pointer/hash for retained coefficients, map/basis
+hash, energy/residuals and full basis/sector/component metadata, with a
+conservative `BackendCapabilities::supportsStateExport` check and no CSV
+column changes. Coordinate-space evaluation is deferred.
 
 ## Build and run
 

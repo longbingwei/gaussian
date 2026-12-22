@@ -11,8 +11,9 @@ namespace cgv2 {
 // A=5 uses orbitalL 0 (S) or 1 (P) with an empty clusterChannel, or
 // clusterChannel "SD" for the coupled S-D response. A=6 uses orbitalL 0
 // with an empty clusterChannel or "SD". A=2..4 have no extra mode fields.
-// When clusterChannel is "SD", orbitalL is ignored (SD response uses the
-// L=0 reference), matching the cgv1 capability snapshot.
+// For A=5 with clusterChannel "SD", orbitalL is ignored by the capability
+// check (as in the cgv1 capability snapshot); A=6 still requires
+// orbitalL=0. The SD response itself uses the L=0 reference.
 struct SystemContext {
   int particles{0};
   int orbitalL{0};

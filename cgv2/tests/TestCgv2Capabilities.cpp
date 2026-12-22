@@ -170,7 +170,8 @@ int main() {
                 "Set 0/2 does not use NNTablePotential");
   }
   {
-    // SD response selects the coupled channel; orbitalL is ignored.
+    // A=5 SD ignores orbitalL in capability validation; A=6 still requires
+    // orbitalL=0; the SD response itself uses the L=0 reference.
     validateForceSetCapabilities(set1, context(5, 1, "SD"));
     validateForceSetCapabilities(set1, context(6, 0, "SD"));
   }

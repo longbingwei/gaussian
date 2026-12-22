@@ -21,9 +21,10 @@ memos live in `../legacy/` (`../legacy/README.md`,
 | `codestyle.md` | coding style: C++ naming/format (`cpp/` incl. `GaussianKernel.cpp`), legacy Python conventions (`legacy/`), equation references, memo policy, commit gates; enforcement via `../.clang-format` | current |
 | `testing.md` | change gates, native CTest inventory, build/options, NN producer, reference-data protocol, legacy reference suite pointer, measured run times | current |
 | `force-set-refactor-plan.md` | active force-set refactor plan (O44): Set 0/1/2 definitions, separable pair/many-body placement rules, parameter-file input, committed job examples and layered Set-0/1/2 test hierarchy; accepted amendment checklist | plan |
-| `cgv2.md` | compact tiered CG-v2 plan: normative Set 0/1/2 physics/schema/validation, binding invariants, candidate architecture, parked Set-3/A=7-8/symmetry spikes and staged oracle-parity tests | plan |
+| `cgv2.md` | compact tiered CG-v2 plan: normative Set 0/1/2 physics/schema/validation, binding invariants, candidate architecture, symmetry/conservation capability inquiry design, parked Set-3/A=7-8/symmetry spikes and staged oracle-parity tests | plan |
+| `refacCGv1.md` | discussion/assessment note: current cgv1/cgv2/legacy structure, fdv2-style refactoring prospect, risk slices and audit corrections | assessment |
 | `cli-ui-plan.md` | agreed CLI UI design (O47): native CSV/table output, standalone Python CSV analysis report, and one job-runner dispatcher with a2–a6 presets; not yet implemented | plan |
-| `open-items.md` | living register of open work (O01.., O15–O29 for the C++/EFT plan) with pointers; resolved records are indexed | current |
+| `open-items.md` | living register of open work (O01–O51; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
 | `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note), `audit.md` (audit of that plan, 2026-12-17) and `cgv2-fdv2-review.md` (CG-v2 fdv2 architecture review snapshot, 2026-12-22); historical records, not current documentation | archive |
 | `../legacy/README.md` | frozen legacy Python reference: install/run/Python interface, legacy job files and tests | legacy |
@@ -57,7 +58,8 @@ Git.
 - Reference data and legacy comparison: `../examples/README.md`,
   `../legacy/docs/testing.md` and `../legacy/README.md`.
 - Open work: `open-items.md`; active force-set plan:
-  `force-set-refactor-plan.md`; CLI output/runner design:
+  `force-set-refactor-plan.md`; cgv2 plan: `cgv2.md`; cgv1 structure and
+  refactoring assessment: `refacCGv1.md`; CLI output/runner design:
   `cli-ui-plan.md`; session history: `worklog.md`.
 
 ## Conventions
@@ -68,10 +70,15 @@ Git.
 - The LaTeX notes' `eq:` labels are API: comments cite them as
   `CG_FewBody [eq:label]: description` or
   `Physics [eq:label]: description` (see `codestyle.md`).
-- Memo policy: living memos stay <= ~300 lines; status lives in
-  `open-items.md` only; history goes to `docs/archive/` (see
-  `archive/README.md`); reference data stay next to
-  `examples/README.md`; legacy Python notes live under `legacy/docs/`.
+- Memo policy: short memos/indexes (`docs/README.md`, `codestyle.md`,
+  `kernels.md`) stay <= ~300 lines; large reference manuals (`README.md`,
+  `forces.md`, `manual.md`, `solver.md`, `testing.md`) may exceed that
+  target while keeping scope notes, module maps and pointers. Status lives
+  in `open-items.md` only (plan/assessment documents may carry a short
+  status line); current handoff records live in `worklog.md`, while frozen
+  historical snapshots live in `docs/archive/` (see `archive/README.md`);
+  reference data stay next to `examples/README.md`; legacy Python notes
+  live under `legacy/docs/`.
 - The notes are built from `CG_FewBody.tex` and `physics.tex` with
   `build_note.sh`; LaTeX intermediates are created in a temporary
   directory and never kept in `docs/`.

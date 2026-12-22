@@ -1,3 +1,184 @@
+# 2026-12-22: R154 Align workflow documentation and gate policy
+
+- Resolved workflow-doc inconsistencies: clarified AGENTS/codestyle
+  comment-only commit handling, added the `cgv2/` code-scope exception,
+  aligned the codestyle/testing gate matrix (scoped output tests,
+  reference-data checks, clang-format, GCC/OpenMP-off portability, docs
+  updates), clarified worklog-vs-archive history, updated memo length and
+  status/line-length rules, and added a plan amendment for the O48
+  neutral materialization seam from cgv1.
+- Updated `docs/README.md` open-items range/prefix, reading order and memo
+  policy; updated `docs/cgv2.md` and O48 details for the approved F3 seam;
+  aligned `docs/testing.md` with `docs/codestyle.md`.
+- The pending documentation batch (R145–R154) is committed at the user's
+  explicit request; gates: native `gausscode` target build and
+  `git diff --check` clean.
+
+# 2026-12-22: R153 Document cgv1 fdv2-style refactoring assessment
+
+- Added `docs/refacCGv1.md` as a discussion/assessment note covering the
+  current cgv1/cgv2/legacy structure, the shared `gausscode_core`
+  backend, what fdv2-style refactoring means, the incremental/prospective
+  assessment, corrected risk-by-slice table, staged recommendations and
+  audit corrections (including the corrected A=5/6 branch count of 42 and
+  the distinction between F3 basic parity and symmetry/M_T extension).
+  The note includes both the full refactoring assessment and the full
+  audit report alongside the condensed summary.
+- Linked the note from `docs/README.md` and the fdv2 lessons section of
+  `docs/cgv2.md`.
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R152 Document current cgv2/cgv1/legacy structure
+
+- Added "Current structure and shared backend" to `docs/cgv2.md`:
+  three-tree roles, `gausscode_core` contents linked by cgv2, current
+  F1/F2 direct use of core utility types (no operator/perturbation calls
+  yet), planned F3 mapping to `PerturbativeSectorSpec` without
+  `OperatorInventory` internals, legacy oracle/fixture role, and no
+  cgv2 solver/basis/CLI.
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R151 Record cgv2 wavefunction output open item
+
+- Added cgv2-marked open item O51 in `docs/open-items.md` for
+  coefficient-level wavefunction output: separate state file plus record
+  pointer/hash for `RetainedState` `z`/`c`, map/basis hash, energy and
+  residuals, with full basis, permutation/spin-isospin, sector/component
+  and `M_T` metadata; conservative F3
+  `BackendCapabilities::supportsStateExport`; no CSV column changes;
+  A=3/4 explicit-sector and perturbative reference/`psi1` export gaps
+  noted; coordinate-space evaluation deferred.
+- Added a "Wavefunction output (O51, open)" design note in
+  `docs/cgv2.md` and a pointer in `cgv2/README.md`.
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R150 Record cgv2 symmetry/conservation inquiry design
+
+- Recorded the approved symmetry/conservation inquiry design for cgv2:
+  fold the minimal capability contract into O48 (F3 adapter) and O50
+  (M_T/quantum numbers). Use `OperatorCharacter` derived from pair,
+  many-body, contact/table force contributions and table block metadata;
+  a `QuantumContext` extending `SystemContext` with explicit `twoMT` and
+  required `clusterComponent`; conservative `BackendCapabilities` with
+  structured `CapabilityResult` rejection; and minimal separate
+  proton/neutron observable character. Generic `SymmetryProfile`/
+  `coupledSectors`/Wigner-Eckart machinery remains a candidate after the
+  O25 spike; provenance is record-only and CSV columns stay unchanged.
+- Adapter boundary: F3 exposes only capabilities the cgv1 backend can
+  guarantee and rejects unsupported contexts; any cgv1 backend change
+  requires a separate plan amendment. Currently cgv1
+  `PerturbativeSectorSpec` has `clusterComponent` but no explicit
+  `twoMT`, so A=3/4 `twoMT` and M_T-dependent proton/neutron observables
+  are capability-blocked in cgv2 until such an amendment (or O50 records
+  the limitation).
+- Updated `docs/cgv2.md` (authority tiers, A=5/6 component policy,
+  capability-validation context, new "Symmetry and conservation inquiry"
+  section, F3 staging), `cgv2/README.md`, `docs/open-items.md` O48/O50
+  (cgv2-prefixed) and `docs/README.md`.
+- Per documentation-only policy uncommitted; gates: native `gausscode`
+  target build and `git diff --check` clean.
+
+# 2026-12-22: R149 Record terminology rule against bare "term"
+
+- Added a `docs/codestyle.md` rule: avoid an unqualified `term` as an
+  identifier or prose noun when the specific kind is known; write
+  `forceTerm`, `pairTerm`, `manyBodyTerm`, `contactTerm`, `tableTerm`,
+  etc. Compound type names with the kind in the prefix (`InventoryTerm`,
+  `ForceTerm`, `PairTerm`, `ManyBodyTerm`, `ContactTerm`, `TableTerm`)
+  remain fine, "operator contribution" names a placement-neutral summand,
+  and existing external CLI/inventory spellings (`--term`, `--term-w1`,
+  `term_w1`, inventory `term` line) remain fixed.
+- Per the documentation-only policy this edit remains uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R148 Record cgv2 open-item marking rule and plan register pointer
+
+- Added the workflow rule to `AGENTS.md` and the `docs/open-items.md`
+  header: cgv2-related open items are marked with the `cgv2` prefix
+  (renamed O48 heading from CG-v2 to cgv2; O50 already marked).
+- Added a pointer from `docs/cgv2.md` to `docs/open-items.md` for open
+  items/status and the cgv2 prefix convention.
+- Per the documentation-only policy these edits remain uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R147 Correct cgv2 SD orbitalL capability wording
+
+- Checked this morning's documentation and doc-comment changes for
+  cgv1/cgv2/legacy scope and factual consistency. R144's wording that
+  A=5/A=6 `clusterChannel = "SD"` ignores `orbitalL` matching the cgv1
+  snapshot is inaccurate: capability validation ignores `orbitalL` for
+  A=5 with SD but still requires `orbitalL=0` for A=6, matching the cgv1
+  capability snapshot; the SD response itself uses the L=0 reference.
+  Corrected the comment in `cgv2/inc/cgv2/Capabilities.h` and the
+  `TestCgv2Capabilities` comment; no behavior change.
+- No other cgv1/cgv2 scope mixups found in the morning doc changes.
+  Noted that `docs/cgv2.md` still carries the pre-decision
+  `clusterComponent` default 0 and `SystemContext` has no component/M_T
+  fields (tracked in R146/O50), and that `docs/cli-ui-plan.md` is
+  explicitly scoped to the native cgv1 CLI/tooling.
+- Per the documentation-only policy this correction and the pending
+  R146/R145 edits remain uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R146 Record cgv2 M_T/quantum-number plan and audit
+
+- Recorded the preceding physics/CLI discussion for the cgv2 force-set
+  layer: A=5/6 SD response is the selected-component L=0 reference plus
+  the quadratic L=2 response (W1 L0<->L2 sources; W2 cross terms
+  deferred); the per-system J/T/M_T flexibility table was answered. User
+  directive for cgv2: add M_T, expose good L/J/S quantum numbers through
+  the CLI/run context, reject inaccessible/not-good values, and document
+  L/J/S limitations in headers or cpp.
+- User decisions for cgv2: A=3/4 explicit sectors use
+  `--sector L,twoS,twoJ,twoT,parity[,twoMT]` (optional sixth field;
+  fixture `sector` line optional 7th token; job key `sector`), with the
+  five-field form keeping the highest-weight default; A=5/6 M_T is
+  exposed only through required `--cluster-component N` (job
+  `cluster_component`, no silent default; A=5 components 0..3 =
+  up-p/up-n/down-p/down-n, A=6 0..2 = (S,T)=(1,0) M_S=1,0,-1 and 3..5 =
+  (0,1) M_T=+1,0,-1); committed examples use n-alpha component 1
+  (M_T=-1/2) and a6 component 0 (T=0, J=1). Reject `twoMT` for A=2 and
+  A=5/6 and `--cluster-component` on dense/SU(4)/direct-SVM paths; reject
+  or validate A=5/6 perturbative `--sector` (currently silently ignored).
+- cgv2 plan audit corrections: `SystemContext` currently carries only
+  `{particles, orbitalL, clusterChannel}` and `docs/cgv2.md` still says
+  `clusterComponent` defaults to 0; the cgv2 capability/run context must
+  carry the component/M_T selection explicitly and reject invalid or
+  unsupported values. The cgv1 backend remains the reusable numerical
+  oracle/F3 adapter target, with these audit constraints to carry into
+  that adapter/backend work: do not change CSV columns (fixed 16/47
+  contract; record-only provenance), separate `hasTwoMT` from the value
+  and preserve the default triton neutron-projector/charge-conjugation
+  path bit-for-bit, explicit A=3 M_T=+1/2 uses the actual proton
+  projector and Z=2/N=1 charge radius (A=4 T=0 unchanged), propagate
+  `twoMT` through all highest-weight spin-isospin spaces and L=2/coupled
+  builders and `PerturbativeSystem`, serialize optional M_T in SVM/`basis`
+  sector lines, fix the stale `PerturbativeSector.h` clusterComponent
+  comment (used in SD/Stage B), add limitation comments to `Sector.h`,
+  `ExplicitSpin.h`, `PerturbativeSector.h`, `Cluster.h`, and update
+  `docs/cgv2.md`, `manual.md`, `forces.md`, `solver.md` with the cgv2
+  adapter/backend splits; update affected tests, force-set jobs and CLI
+  fixtures.
+- Status: plan/audit only, no code changes; cgv2 implementation/adapter
+  splits pending. The symmetry-inquiry API discussion remains a separate
+  follow-up record.
+- Per the documentation-only policy this record and the pending R145 edits
+  remain uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
+# 2026-12-22: R145 Clarify documentation-only commit policy
+
+- Clarified in `AGENTS.md`, `docs/codestyle.md` and `docs/cgv2.md` that
+  a documentation-only change means a batch with no code change;
+  documentation accompanying code commits with that split, and advance
+  documentation edits may stay uncommitted and be included in the next
+  code-related commit.
+- Per the policy these documentation-only edits remain uncommitted.
+- Gates: native `gausscode` target build and `git diff --check` clean.
+
 # 2026-12-22: R144 Tighten CG-v2 F2 capability validation and coverage
 
 - `validateForceSetCapabilities` now runs `validateForceSetSchema` before

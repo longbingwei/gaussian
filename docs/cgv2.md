@@ -5,10 +5,14 @@ schema/provenance rules and binding invariants are binding; candidate
 architecture interfaces and future goals are hypotheses until tested by a
 second implementation or a spike charter. The F1 `cgv2/` force-set core
 and F2 capability validation are committed; F3 adapter parity remains
-the active continuation under O48. The directory and C++ namespace for
-the trial implementation are `cgv2`. This plan distills the declarative
-Set 0/1/2 force-set model from the cgv1 implementation and makes the
-physics explicit before implementation details are fixed.
+the active continuation under O48. The symmetry/conservation capability
+inquiry contract is folded into O48/O50 (see "Symmetry and conservation
+inquiry"). The directory and C++ namespace for the trial implementation
+are `cgv2`. This plan distills the declarative Set 0/1/2 force-set model
+from the cgv1 implementation and makes the physics explicit before
+implementation details are fixed. Open items and their status are
+tracked in [`open-items.md`](open-items.md) (cgv2 items carry the `cgv2`
+prefix).
 
 Terminology: **cgv1** is the current native C++ implementation in
 `cpp/` and the `gausscode` CLI; **cgv2** is this experimental force-set
@@ -35,10 +39,11 @@ implementation or a measured spike demonstrates the seam. Speculative
 future-goal interfaces are recorded as candidates, not normative
 contracts.
 
-Documentation should move with the code it describes. Do not commit
-documentation-only changes unless the user explicitly asks for a
-documentation commit; batch them with the adjacent code/feature/plan
-change or leave them uncommitted in the working tree.
+Documentation should move with the code it describes. Do not commit a
+documentation-only batch (one with no code change) unless the user
+explicitly asks for a documentation commit; documentation edits
+accompanying a code/feature change commit with that split, and advance
+documentation edits may be carried into the next code-related commit.
 
 ## Scope and boundary
 
@@ -69,6 +74,58 @@ Set 3, A=7/8 and symmetry-adapted O(d)/O(3d) CG are future goals outside
 the current F1-F3 scope. Their candidate scope and spike conditions are
 recorded below and tracked under O46 and O25 (both parked); they do not
 change the set-independent Set 0/1/2 physics contract.
+
+## Current structure and shared backend
+
+The three code trees have distinct roles:
+
+- `legacy/` is the frozen Python reference implementation and fixture/
+  reference-row oracle. It is not linked into cgv2; it supplies fixtures,
+  scripts and reference checks.
+- `cpp/` is the cgv1 native C++17 implementation. Its reusable library
+  `gausscode_core` consists of `cpp/inc/gausscode/` and `cpp/src/`; the
+  `gausscode` CLI (`cpp/app/`), table exporter (`cpp/tools/`) and cgv1
+  tests (`cpp/tests/`) are separate front ends/tests, not part of the
+  cgv2 link dependency.
+- `cgv2/` is the declarative force-set layer. `cgv2_force_sets`
+  (`cgv2/inc/cgv2/`, `cgv2/src/`) links against `gausscode_core` through
+  `cgv2/CMakeLists.txt`.
+
+`gausscode_core` owns the numerical and operator backend: basis/fixture/
+job/constants/CSV/hash/version/memory utilities; geometry, symmetry,
+overlap canonicalization and the Gaussian kernel; spin-isospin, orbital,
+cluster and explicit-sector operator modules; force, table and EFT
+modules; dense solvers; the perturbation engine (`Perturbation`,
+`PerturbativeSector`, `Taylor`, `ResponseSvm`); SVM/basis generation; and
+observables.
+
+Current cgv2 code contains only F1 schema/resolution (`ForceSet`) and F2
+capability validation (`Capabilities`). F1/F2 currently reuse a small
+subset of the core through utility types (`NNTable` from
+`gausscode/Momentum.h`, `TablePotential`, `Csv`, `Hash`) and do not call
+the operator or perturbation engine yet. The planned F3 adapter maps
+`ResolvedForceSet` plus `QuantumContext` directly to
+`gausscode::PerturbativeSectorSpec` and the perturbation driver without
+using `OperatorInventory` internals; the cgv1 legacy prescriptions
+remain oracle/reference paths.
+
+The intended flow is:
+
+```text
+cgv2 inventory
+  -> ResolvedForceSet
+  -> capability validation
+  -> F3 adapter (planned)
+  -> gausscode::PerturbativeSectorSpec
+  -> gausscode perturbation / dense / SVM engine
+  -> rows, records and diagnostics
+```
+
+cgv2 owns no solver, basis generator or CLI; F4 is an optional thin
+interface only after F3 parity. The conservative F3 adapter exposes only
+what `gausscode_core` can guarantee and rejects unsupported
+quantum/symmetry contexts (O48/O50); wavefunction output is tracked as
+O51.
 
 ## Notation and conventions
 
@@ -245,9 +302,13 @@ block support.
   named/pw/scalar). No 3P0/SD contacts.
 - **A=5 (n-alpha), A=6 (a6):** selected internal cluster component
   only:
-  - A=5 has four orthonormal internal components (indices 0..3);
-  - A=6 has six components (0..5: `(S,T)=(1,0)` 0..2 and `(0,1)` 3..5);
-  - the selected component is `clusterComponent`, default 0;
+  - A=5 has four orthonormal internal components (indices 0..3;
+    components 0..3 are up-proton, up-neutron, down-proton, down-neutron);
+  - A=6 has six components (0..5: `(S,T)=(1,0)` 0..2 and `(0,1)` 3..5;
+    3..5 carry `M_T=+1,0,-1`);
+  - the selected component is `clusterComponent`, required explicitly
+    (no silent default); A=3/4 explicit sectors may carry an optional
+    `twoMT`, while A=5/6 M_T is selected through the component;
   - S/P (A=5), L0 (A=6) and coupled SD response select the orbital mode;
   - W1 pair/table/contact sources must be component-diagonal; any
     nonzero cross-component block is a capability error;
@@ -348,7 +409,9 @@ references; they are not aliases for Set 1/2.
 
 ### Capability validation
 
-Given `SystemContext { particles, orbitalL, clusterChannel }`:
+Given the F2 `SystemContext { particles, orbitalL, clusterChannel }`
+(the F3/O50 extension is `QuantumContext` with explicit `twoMT` and
+required `clusterComponent`; see "Symmetry and conservation inquiry"):
 
 - validate A=2..6 and valid mode combinations (A=5 S/P/SD, A=6
   L0/SD);
@@ -396,8 +459,11 @@ be layered and compare against it:
    migration gate for Set 0/1/2 only; it is not validation for Set 3,
    A=7/8 or symmetry adaptation.
 
-cgv1 remains the numerical oracle for Set 0/1/2
-migration and is not modified by `cgv2` development.
+cgv1 remains the numerical oracle for Set 0/1/2 migration. It is not
+modified by cgv2 development except for explicitly approved, narrow plan
+amendments such as the F3 neutral materialization-seam extraction
+(tracked under O48); any other backend change requires a separate plan
+amendment.
 
 ## Architecture: tiers and binding invariants
 
@@ -406,8 +472,8 @@ migration and is not modified by `cgv2` development.
 | tier | content |
 |---|---|
 | **Binding now** | Set 0/1/2 physics contract; schema, overrides and provenance; `1S0`/`3S1` contact policy; capability-validation semantics; oracle migration parity for Set 0/1/2 plus independent analytic/invariant tests. |
-| **Binding constraints, API deferred** | `ResolvedForceSet` separate from run configuration; placement-neutral operator contributions; solver/assembly core receives resolved contributions and capabilities rather than schema/CLI set IDs; system-dependent behavior declared via system/capability descriptors or explicit backend specializations; explicit capability failures; basis/symmetry adaptation as a transform; no fixed 2×2 or 3N layouts. |
-| **Candidate until a spike proves it** | Named service interfaces (`GeometryProvider`, `ExchangeProvider`, `RawKernelEvaluator`, `AssemblyBackend`, `BlockOperator`), backend registries, general `PrimitiveSpace`, `OperatorTensorSpec`/Wigner-Eckart machinery, composition wrappers, and Set 3/A=7/8 production support. |
+| **Binding constraints, API deferred** | `ResolvedForceSet` separate from run configuration; placement-neutral operator contributions; solver/assembly core receives resolved contributions and capabilities rather than schema/CLI set IDs; system-dependent behavior declared via system/capability descriptors or explicit backend specializations; explicit capability failures; basis/symmetry adaptation as a transform; operator-contribution character and quantum-context capability contract (`OperatorCharacter`, `QuantumContext`, `BackendCapabilities`, structured rejection) with conservative F3 adapter boundary and separate observable character; no fixed 2×2 or 3N layouts. |
+| **Candidate until a spike proves it** | Named service interfaces (`GeometryProvider`, `ExchangeProvider`, `RawKernelEvaluator`, `AssemblyBackend`, `BlockOperator`), backend registries, general `PrimitiveSpace`, `OperatorTensorSpec`/Wigner-Eckart machinery, generic `SymmetryProfile`/`coupledSectors` and numerical symmetry inference, composition wrappers, and Set 3/A=7/8 production support. |
 
 The candidate items are design hypotheses, not commitments. A candidate
 seam becomes binding only after a second concrete implementation or a
@@ -507,6 +573,80 @@ adaptation symmetry.
   permutation coupling are spike questions; add reduced-matrix-element
   machinery only when direct projection demonstrates a concrete need.
 
+### Symmetry and conservation inquiry
+
+Basis labels (`L,S,J,T,M_T`, parity) are kinematic; whether the
+Hamiltonian is block-diagonal in them is a property of the force-set
+contributions. The O48 F3 adapter and O50 M_T/quantum-number work own
+the minimal inquiry contract; solver paths must validate declared
+requirements instead of assuming conservation silently.
+
+- **Operator character:** attach/query an `OperatorCharacter` for each
+  cgv2 operator contribution (pair, many-body, contact and table force
+  contributions) and separately for observables such as proton/neutron
+  insertions. Derive the character from the contribution kind and table
+  block labels `(lp,l,s,j,t)`; do not keep duplicate mutable character
+  fields in `ResolvedForceSet`.
+- **Current Set 0/1/2 content:** pair, many-body and `1S0`/`3S1`
+  contact contributions are rotational scalars, parity-even,
+  isospin-scalar and permutation-covariant, conserving total J, parity,
+  T and T_z; L and S are separately conserved only for scalar S-wave
+  contributions. Set-1 table contributions may mix L and S according to
+  their blocks while preserving total J, parity and T by construction.
+  Do not claim universal L/S conservation.
+- **Quantum context:** extend the run context from `SystemContext` to a
+  `QuantumContext` carrying `particles`, `orbitalL`, `clusterChannel`,
+  optional `twoMT` (A=3/4; rejected for A=2 and A=5/6) and required
+  `clusterComponent` (A=5/6), plus any exposed sector labels; validate
+  magnetic/component admissibility at the capability boundary.
+- **Backend capabilities and rejection:** the F3 adapter declares a
+  `BackendCapabilities` descriptor covering only what the cgv1 backend
+  can guarantee. `validateCapability(ResolvedForceSet, QuantumContext,
+  BackendCapabilities)` returns a structured `CapabilityResult`/explicit
+  capability error; both public queries and validation use it.
+  Unsupported quantum contexts are rejected in the adapter. Any cgv1
+  backend change requires a separate plan amendment. Currently the cgv1
+  `PerturbativeSectorSpec` has `clusterComponent` but no explicit
+  `twoMT`, so A=3/4 `twoMT` and M_T-dependent proton/neutron observables
+  are capability-rejected in cgv2 until a backend amendment is approved
+  (or O50 records that limitation).
+- **Observable character:** the minimal first scope includes a separate
+  proton/neutron insertion character so M_T and charge-radius selection
+  is explicit; it is not part of the force/Hamiltonian character.
+  Proton/neutron radii remain observables, not force-set contributions.
+- **Provenance:** record the selected quantum context and symmetry/
+  capability summary in the run record only; CSV columns remain
+  unchanged (16/47-column contract).
+- **Deferred:** a generic `SymmetryProfile`, `coupledSectors` query,
+  Wigner-Eckart/`OperatorTensorSpec` machinery, and numerical inference
+  for opaque matrices remain candidates after the O25 direct-projection
+  spike. Current table block metadata is sufficient for conservative
+  capability checks; do not build a generic coupling engine now.
+
+### Wavefunction output (O51, open)
+
+Not part of current F1-F3 acceptance. The numerical backend already
+computes retained states (`RetainedState` with `z`, `c = C z`, map/basis
+hash, energy and residuals) and perturbation results expose `psi1`;
+cgv2 does not expose state output yet.
+
+- **First scope:** coefficient-level state export to a separate state
+  file plus a record pointer/hash: retained and primitive coefficients,
+  retained map/basis hash, energy/residuals, and the complete basis,
+  permutation/spin-isospin, sector/component and `M_T` context. A bare
+  coefficient vector is ambiguous without the basis and projector
+  conventions.
+- The conservative F3 adapter declares
+  `BackendCapabilities::supportsStateExport` and rejects unsupported
+  quantum contexts; CSV columns remain unchanged (16/47-column
+  contract).
+- A=3/4 explicit-sector state retrieval (`solveExplicitSector` currently
+  does not take a retained-state output pointer) and perturbative
+  reference/`psi1` export are implementation gaps under the same item.
+- Coordinate-space evaluation or density-grid output is deferred until
+  the coefficient export format is fixed. `OperatorInventory` and
+  wavefunction provenance remain separate from the force-set schema.
+
 ### fdv2 lessons
 
 Borrow fdv2's separation of declarative rules, typed resolution, explicit
@@ -515,7 +655,9 @@ ownership, typed boundaries and standalone tests. Do not inherit its
 fixed A=2/A=3 momentum-space partial-wave structures, EFT order slots as
 force-set semantics, stringly channel dispatch or fixed dense 3N layouts
 as the `cgv2` foundation. The full review is archived at
-[archive/cgv2-fdv2-review.md](archive/cgv2-fdv2-review.md).
+[archive/cgv2-fdv2-review.md](archive/cgv2-fdv2-review.md); the current
+structure and refactoring prospect are assessed in
+[refacCGv1.md](refacCGv1.md).
 
 ## Future spikes (parked)
 
@@ -570,9 +712,16 @@ Current scope:
    contacts for all current modes, A=2 many-body rules, Set-1 table block
    matrix and malformed/out-of-coverage errors; current mode matrix is the
    backend capability snapshot. Committed in R143.
-3. **F3 adapter parity:** map `ResolvedForceSet` to the existing
-   `PerturbativeSectorSpec` without `OperatorInventory` internals; compare
-   with cgv1 as oracle. Remaining O48 work.
+3. **F3 adapter parity:** extract a neutral materialization seam from
+   cgv1 `sectorSpecFromInventory` (the approved narrow cgv1 amendment),
+   then map `ResolvedForceSet` to `PerturbativeSectorSpec` without
+   `OperatorInventory` internals; compare with cgv1 as oracle; own the
+   shared conservative capability/quantum-context interface
+   (`OperatorCharacter`, `QuantumContext`, `BackendCapabilities`,
+   `CapabilityResult`) and reject unsupported contexts. F3 remains
+   independently shippable; O50 adds explicit `twoMT`/required cluster
+   component and proton/neutron observable character on top. Remaining
+   O48 work.
 4. **F4 optional thin interface:** only after parity.
 5. **F5 freeze golden rows/examples and decide promotion or retirement
    of cgv1 legacy modules.**

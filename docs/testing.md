@@ -1,28 +1,36 @@
 # Testing, gates and reference data
 
 How the change gates are run, what the native CTest suite and the legacy
-reference suite cover, and how long they take. The gate policy is in
-`codestyle.md`; the solver architecture and validation summary are in
+reference suite cover, and how long they take. The gate policy is owned
+by `codestyle.md`; this section is the command-level summary and must
+match it. The solver architecture and validation summary are in
 `solver.md` sec. 7; the reference rows and generating commands are in
 `../examples/README.md`.
 
 ## Gate matrix
 
-- Comments/docs only: native build check (configure/build target or
+- Comments/docs only: native build check (configure/build target; compile
+  the legacy kernel via
   `python -c "from fewbody_cg.backend import load_kernel; load_kernel()"`
-  in `legacy/` if the shared kernel comments changed) plus
-  `docs/build_note.sh` when the note or label index changed.
+  in `legacy/` if shared kernel comments changed) plus
+  `docs/build_note.sh` when the note or label index changed; other
+  documentation-only changes do not need legacy tests or the
+  reference-data check.
 - Mechanical renames (symbols, files, formatting): native build plus the
   affected CTest targets, legacy kernel load if `legacy/` paths changed,
   and the format checks.
-- Output-affecting changes (CSV columns, CLI text, `examples/*.csv`):
-  native CTest default set and the reference-data check
-  (`legacy/scripts/check_examples.py`).
-- Numeric or logic changes, and the final check before landing or
-  pushing: full native CTest (default + heavy), full legacy Python suite
-  (`legacy/tests`), reference-data check, clang-format dry-run on
-  changed C++ files, and the GCC/OpenMP-off portability build when
-  touching C++ build paths.
+- Output-affecting changes (CSV columns, CLI text, record/report fields,
+  `examples/*.csv`): the affected native CLI/record/report tests (for
+  example `TestCli` and the relevant `TestSet*Cli`) and the reference-data
+  check (`legacy/scripts/check_examples.py`) when committed reference rows
+  or output formats are affected; CLI changes also update `docs/forces.md`
+  and `docs/manual.md`.
+- Numeric or shared-behavior changes, generated-output changes, and the
+  final check before landing (and before any push the user explicitly
+  requests): full native CTest (default + heavy), full legacy Python suite
+  (`legacy/tests`), reference-data check, clang-format dry-run on changed
+  C++ files, the GCC/OpenMP-off portability build when touching C++ build
+  paths, and `docs/build_note.sh` when the note or label index changed.
 
 ## Native build and tests
 
