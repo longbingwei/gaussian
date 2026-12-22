@@ -31,6 +31,7 @@
 #include "gausscode/ResponseSvm.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"
+#include "gausscode/TableOutput.h"
 #include "gausscode/Version.h"
 
 using namespace gausscode;
@@ -54,7 +55,7 @@ void usage(std::ostream &os) {
         "                 [--eigen dense|lanczos]\n"
         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
-        "                 [--nn-table PATH] [--profile]\n"
+        "                 [--format csv|table] [--nn-table PATH] [--profile]\n"
         "                 [--inventory FILE] [--force-set 0|1|2]\n"
         "                 [--no-w1-3nf] [--no-w1-4nf] [--nn-table-w1 PATH]\n"
         "                 [--pt-solver dense|cg]\n"
@@ -232,6 +233,18 @@ PerturbationSolver parsePerturbationSolver(const std::string &choice,
   throw std::runtime_error(what + " expects dense or cg");
 }
 
+// Human-readable stdout format (O47): csv is the default and unchanged.
+enum class OutputFormat { Csv, Table };
+
+OutputFormat parseOutputFormat(const std::string &choice,
+                               const std::string &what) {
+  if (choice == "csv")
+    return OutputFormat::Csv;
+  if (choice == "table")
+    return OutputFormat::Table;
+  throw std::runtime_error(what + " expects csv or table");
+}
+
 // Parsed CLI/job options. Optional fields track whether the user supplied a
 // value; fixture values fill the rest later in main. maxMemoryGb is -1 for
 // the default policy (75% of physical RAM), 0 for no cap, positive in GiB.
@@ -239,6 +252,7 @@ PerturbationSolver parsePerturbationSolver(const std::string &choice,
 // flag mode.
 struct Options {
   std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
+  OutputFormat format = OutputFormat::Csv;
   std::optional<std::string> nnTablePath, inventoryPath, ptReportPath;
   bool requireCoverage = false;
   std::optional<Sector> sectorArg;
@@ -277,6 +291,8 @@ void parseFlags(const std::string &command,
       opt.basisPath = value();
     } else if (a == "--csv") {
       opt.csvPath = value();
+    } else if (a == "--format") {
+      opt.format = parseOutputFormat(value(), a);
     } else if (a == "--nn-table") {
       opt.nnTablePath = value();
     } else if (a == "--record") {
@@ -388,22 +404,39 @@ std::string parseJob(const JobFile &job, Options &opt) {
   static const char *constantKeys[] = {
       "hbarC", "mN",  "massN", "mpi",      "massPi",
       "gA",    "fpi", "massP", "r_proton", "r2_neutron"};
-  static const char *nativeKeys[] = {"system",         "basis",
-                                     "omega0",         "levels",
-                                     "channel",        "overlap_tolerance",
-                                     "term",           "term_w1",
-                                     "separable_pair", "eigensolver",
-                                     "lanczos_tol",    "lanczos_restarts",
-                                     "max_memory_gb",  "csv",
-                                     "record",         "profile",
-                                     "nn_table",       "sector",
-                                     "inventory",      "force_set",
-                                     "no_w1_3nf",      "no_w1_4nf",
-                                     "nn_table_w1",    "pt_solver",
-                                     "pt_cg_tol",      "pt_cg_max_iterations",
-                                     "response_svm",   "response_candidates",
-                                     "pt_report",      "nn_require_coverage",
-                                     "iterate_tensor", "stage_b"};
+  static const char *nativeKeys[] = {"system",
+                                     "basis",
+                                     "omega0",
+                                     "levels",
+                                     "channel",
+                                     "overlap_tolerance",
+                                     "term",
+                                     "term_w1",
+                                     "separable_pair",
+                                     "eigensolver",
+                                     "lanczos_tol",
+                                     "lanczos_restarts",
+                                     "max_memory_gb",
+                                     "csv",
+                                     "record",
+                                     "format",
+                                     "profile",
+                                     "nn_table",
+                                     "sector",
+                                     "inventory",
+                                     "force_set",
+                                     "no_w1_3nf",
+                                     "no_w1_4nf",
+                                     "nn_table_w1",
+                                     "pt_solver",
+                                     "pt_cg_tol",
+                                     "pt_cg_max_iterations",
+                                     "response_svm",
+                                     "response_candidates",
+                                     "pt_report",
+                                     "nn_require_coverage",
+                                     "iterate_tensor",
+                                     "stage_b"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -484,6 +517,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
   }
   if (job.has("csv"))
     opt.csvPath = job.get("csv", "");
+  if (job.has("format"))
+    opt.format = parseOutputFormat(job.get("format", ""), "format");
   if (job.has("nn_table"))
     opt.nnTablePath = job.get("nn_table", "");
   if (job.has("inventory"))
@@ -2760,19 +2795,30 @@ int main(int argc, char **argv) {
     }
     // CSV goes to stdout unless --csv PATH was given (binary mode keeps the
     // CRLF line endings emitted by writeLevels/writePerturbativeLevels).
+    // --format table writes the human-readable table to stdout instead; with
+    // --csv PATH the file still receives CSV (O47).
     const auto t2 = clock::now();
-    std::ostream *out = &std::cout;
     std::ofstream file;
     if (opt.csvPath) {
       file.open(*opt.csvPath, std::ios::binary);
       if (!file)
         throw std::runtime_error("cannot write " + *opt.csvPath);
-      out = &file;
+      if (perturbative)
+        writePerturbativeLevels(file, ptRows);
+      else
+        writeLevels(file, result.levels, displayForce);
     }
-    if (perturbative)
-      writePerturbativeLevels(*out, ptRows);
-    else
-      writeLevels(*out, result.levels, displayForce);
+    if (opt.format == OutputFormat::Table) {
+      if (perturbative)
+        writePerturbativeTable(std::cout, ptRows);
+      else
+        writeLevelTable(std::cout, result.levels, displayForce);
+    } else if (!opt.csvPath) {
+      if (perturbative)
+        writePerturbativeLevels(std::cout, ptRows);
+      else
+        writeLevels(std::cout, result.levels, displayForce);
+    }
     const auto t3 = clock::now();
     // Run record (plan sec. 2): force and basis hashes, trap grid, solver,
     // requested roots, overlap tolerance, constants, job source, memory

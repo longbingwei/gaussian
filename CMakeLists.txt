@@ -140,6 +140,7 @@ add_library(gausscode_core STATIC
   cpp/src/Fixture.cpp
   cpp/src/ForceSetMaterialize.cpp
   cpp/src/Csv.cpp
+  cpp/src/TableOutput.cpp
   cpp/src/GaussianKernel.cpp)
 target_include_directories(gausscode_core PUBLIC
   cpp/inc ${CMAKE_BINARY_DIR}/generated
@@ -189,6 +190,7 @@ gausscode_add_test(TestEftOperators LABELS "shared;fast")
 gausscode_add_test(TestExplicitSector LABELS "shared;fast")
 gausscode_add_test(TestExplicitMomentum LABELS "shared;slow")
 gausscode_add_test(TestJobFile LABELS "shared;fast;cli")
+gausscode_add_test(TestReport LABELS "shared;fast;cli")
 gausscode_add_test(TestMomentum LABELS "shared;fast")
 gausscode_add_test(TestOrbital LABELS "shared;fast")
 gausscode_add_test_executable(TestCluster)

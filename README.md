@@ -81,7 +81,9 @@ Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
 (repeatable many-body Gaussian separable projector terms for the SU(4)
 path), `--eigen dense|lanczos`, `--lanczos-tol T`,
 `--lanczos-restarts N`, `--max-memory-gb X`, `--csv PATH`,
-`--record PATH`, `--nn-table PATH`, `--inventory FILE`,
+`--record PATH`, `--format csv|table` (default `csv`; `table` prints a
+compact aligned table to stdout, job key `format`), `--nn-table PATH`,
+`--inventory FILE`,
 `--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
 `--response-svm`, `--response-candidates FILE`, `--pt-report PATH`,
 `--nn-require-coverage`, `--iterate-tensor`, `--profile`. The solve checks a memory preflight (default 75% of RAM)

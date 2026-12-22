@@ -22,7 +22,8 @@ Common options: `--omega0 MW ...` (traps), `--levels N`,
 `--separable-pair GS,RS,GT,RT` (direct-H0 separable singlet/triplet
 pair force; see below), `--eigen dense|lanczos`,
 `--lanczos-tol T`, `--lanczos-restarts N`, `--max-memory-gb X`,
-`--csv PATH`, `--record PATH`, `--nn-table PATH`, `--profile`.
+`--csv PATH`, `--record PATH`, `--format csv|table`, `--nn-table PATH`,
+`--profile`.
 `--channel S|P|both` exists for `n-alpha` (`--channel S|P` in `svm`);
 `n-alpha` and `a6` also accept the cluster orbital channels `--channel
 D|SD`: for dense solves (R92) `D` is the five-component quadratic L=2
@@ -48,6 +49,34 @@ the perturbative section and
 command has no `--force/--range/--strength`
 flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 `job` reads fdv2-style `key = value` files (see below).
+
+## Output formats (O47)
+
+Solve and `job` output is CSV by default (`--format csv`, unchanged
+16- or 47-column rows, CRLF endings). `--format table` (job key
+`format = table`) prints a compact aligned text table to stdout:
+
+- dense solves: `system`, `channel`, `h0_mev`, `index`, `shapes`, `rank`,
+  `energy_mev`, `matter_radius_fm`, plus any optional column present in
+  the rows (`alpha_energy_mev`, `relative_energy_mev`,
+  `point_proton_radius_fm`, `charge_radius_fm`); a `force:` footer
+  carries the force kind and parameters;
+- perturbative solves: the compact energy/radius breakdown (`e0_mev`,
+  `e1_mev`, `e2_direct_mev`, `e2_iter_mev`, `e2_mev`, `cumulative_mev`,
+  `matter_radius_fm`, `delta_matter_radius_fm`, optional proton/charge
+  radii and deltas, optional response-SVM columns) followed by
+  `provenance:` footer lines (force-set or prescription fields,
+  iteration, tensor mode, pieces and truncated table SHA-256 values,
+  D-wave probability, W2 flags and reference blocks).
+
+Missing optional cells print `-`; numbers use six fixed decimals; the
+renderer consumes the solver row structs directly (no CSV parsing).
+`--csv PATH` always writes canonical CSV to the file, also when
+`--format table` prints the table to stdout. CSV contents, headers,
+record fields, `--pt-report` text and `--record` output are unchanged;
+full provenance stays in `--record`/`--pt-report`. Table output covers
+solve and `job` commands; `svm`, `basis` and `ExportNN` keep their
+existing output.
 
 ## Trap
 
@@ -281,7 +310,8 @@ exp(-r_ij^2/R^2)`:
 - Options: `--pt-solver dense|cg`, `--pt-cg-tol T`,
   `--pt-cg-max-iterations N`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
-  PATH`, `--omega0`, `--csv`, `--record`, `--force-set 0|1|2`,
+  PATH`, `--omega0`, `--csv`, `--record`, `--format csv|table`,
+  `--force-set 0|1|2`,
   `--term b,kappa,g`, `--term-w1 b,kappa,g`,
   `--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH` (job keys
   `force_set`, `term`, `term_w1`, `no_w1_3nf`, `no_w1_4nf`,
@@ -629,7 +659,8 @@ comments, `&` continuation, last occurrence wins; command-line
 `key=value` overrides; precedence command line, job, fixture, default.
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
-`lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `profile`,
+`lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `format`,
+`profile`,
 `nn_table`, `sector`, `inventory`, `force_set`, `no_w1_3nf`,
 `term_w1`, `no_w1_4nf`, `nn_table_w1`, `pt_solver`, `pt_cg_tol`,
 `pt_cg_max_iterations`, `response_svm`, `response_candidates`,

@@ -1,3 +1,26 @@
+# 2026-12-22: R170 O47 native table output
+
+- Added `gausscode/TableOutput.h` / `TableOutput.cpp` with deterministic
+  fixed-width renderers for `LevelRow` and `PerturbativeRow` (six fixed
+  decimals, optional columns only when present, `-` for missing cells,
+  dense `force:` footer, perturbative `provenance:` footer with
+  force-set/prescription fields and truncated table hashes).
+- Added `--format csv|table` to solve commands and job key
+  `format = csv|table`; default stays CSV (header/rows/CRLF
+  byte-identical), `--csv PATH` always writes CSV to the file while
+  `--format table` prints the table to stdout; `--record`/`--pt-report`
+  unchanged.
+- Added `TestReport` (`shared;fast;cli`) covering renderer layout,
+  optional/missing cells, provenance/force footers, byte-identical CSV,
+  table/CSV combination, job key and invalid values, and perturbative
+  table/CSV value parity; docs updated (`manual.md`, `forces.md`,
+  `testing.md`, README, cli-ui-plan status, O47 active).
+- Gates: `TestReport`, `TestJobFile`, `TestSet0/1/2Cli` pass; `check-all
+  --parallel 12` passed end to end in `306.60 s`: default 83/83
+  `121.71 s`, heavy 4/4 `115.38 s`, legacy 23/23 `22.161 s`, reference
+  data OK `43.3 s`. clang-format dry-run and `git diff --check` clean. No
+  numerical or reference-data changes.
+
 # 2026-12-22: R169 O45 all-component A=6 design note
 
 - Added `docs/a6-all-component-plan.md` (O45): audit of the

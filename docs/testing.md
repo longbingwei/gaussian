@@ -272,6 +272,12 @@ CTest targets:
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields.
+- `TestReport` (`shared;fast;cli`) — O47 output-format gate: table
+  renderer layout (aligned columns, six fixed decimals, optional
+  columns, `-` for missing cells, force/provenance footers), default
+  CSV byte-identical to `--format csv`, `--format table` with and
+  without `--csv PATH` (file stays CSV), `format` job key and invalid
+  value rejection, and perturbative table values matching the CSV.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.
