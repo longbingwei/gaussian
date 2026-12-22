@@ -66,7 +66,10 @@ struct ForceSetMaterialization {
 // spin-local basis force, trap, quantum-number sector, tolerances and
 // options); the force-set fields (separableH0, tableW1, w1/w2 groups) are
 // replaced. H0 many-body terms in `spec.force.terms` must match
-// material.h0ManyBody.
+// material.h0ManyBody. Contaminated base configuration is rejected with
+// std::invalid_argument: spec.tables, spec.iterateTensor, spec.force.nn,
+// non-empty spec.force.nnTable and spec.force.separablePair are not part
+// of the Set 0/1/2 materialization contract.
 PerturbativeSectorSpec
 materializeForceSet(const ForceSetMaterialization &material,
                     PerturbativeSectorSpec spec);

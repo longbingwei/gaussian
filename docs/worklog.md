@@ -1,3 +1,22 @@
+# 2026-12-22: R162 Address residual CG-v2 audit findings
+
+- Extended `validateStateExport` with structural/physical checks:
+  orbitalL 0..2, S-L `twoJ` triangle, parity/orbitalL consistency,
+  positive map scale and ascending positive spectrum, overlap tolerance
+  in `(0,1)`, nonnegative diagonal floor, non-empty single-line
+  system/channel, nonnegative index/residuals; `writeStateFile` now checks
+  flush and close status. Added matching rejection tests, strict-basis
+  directions test, A=3 twoMT export test, and direct seam rejection tests
+  for `iterateTensor`/`force.separablePair` plus adapter iterateTensor.
+- Documented the `ForceSetMaterialize` contamination rejection contract
+  in its public header and clarified `OperatorCharacter.rotation`,
+  `isospin` and `separatesLS` semantics (total-J scalar; conservative
+  table L/S separation).
+- Updated `docs/cgv2.md`, `cgv2/README.md` and `docs/open-items.md` O51
+  with the R162 validation scope and seam/character notes.
+- Gates: all five `TestCgv2*` targets and native `gausscode` target
+  passed; clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-22: R161 Address CG-v2 audit follow-ups and status docs
 
 - Fixed `forceSetCharacter` parity combination so even/odd contributions

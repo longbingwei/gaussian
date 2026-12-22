@@ -117,10 +117,18 @@ void validateStateExport(const StateExport &exported) {
   require(finiteVector(basis.widths) && finiteVector(basis.directions),
           "basis arrays contain non-finite values");
 
+  require(context.orbitalL >= 0 && context.orbitalL <= 2,
+          "orbitalL must be 0, 1 or 2");
   require(exported.twoS >= 0 && exported.twoT >= 0 && exported.twoJ >= 0,
           "spin/isospin/angular-momentum labels must be nonnegative");
   require(exported.parity == 1 || exported.parity == -1,
           "parity must be +1 or -1");
+  const int twoL = 2 * context.orbitalL;
+  require(std::abs(exported.twoS - twoL) <= exported.twoJ &&
+              exported.twoJ <= exported.twoS + twoL,
+          "twoJ violates the S-L triangle");
+  require(exported.parity == ((context.orbitalL & 1) ? -1 : 1),
+          "parity does not match orbitalL");
   require(tokenOk(exported.permutationConvention),
           "permutationConvention must be a non-empty single token");
   require(tokenOk(exported.spinIsospinConvention),
@@ -166,9 +174,19 @@ void validateStateExport(const StateExport &exported) {
   require(finiteVector(map.scale) && finiteVector(map.spectrum) &&
               finiteVector(map.C),
           "map arrays contain non-finite values");
-  require(std::isfinite(map.overlapTolerance) &&
-              std::isfinite(map.diagonalFloor),
-          "map tolerance/floor must be finite");
+  for (double value : map.scale)
+    require(value > 0.0, "map scale entries must be positive");
+  for (size_t i = 0; i < map.spectrum.size(); ++i) {
+    require(map.spectrum[i] > 0.0, "map spectrum eigenvalues must be positive");
+    if (i > 0)
+      require(map.spectrum[i] >= map.spectrum[i - 1],
+              "map spectrum must be ascending");
+  }
+  require(std::isfinite(map.overlapTolerance) && map.overlapTolerance > 0.0 &&
+              map.overlapTolerance < 1.0,
+          "map overlapTolerance must be in (0,1)");
+  require(std::isfinite(map.diagonalFloor) && map.diagonalFloor >= 0.0,
+          "map diagonalFloor must be nonnegative");
   std::vector<bool> seen((size_t)map.inputShapes, false);
   for (int id : map.ids) {
     require(id >= 0 && id < map.inputShapes, "map id is out of range");
@@ -176,6 +194,14 @@ void validateStateExport(const StateExport &exported) {
     seen[(size_t)id] = true;
   }
 
+  auto singleLine = [](const std::string &value) {
+    return !value.empty() && value.find_first_of("\r\n") == std::string::npos;
+  };
+  require(singleLine(state.system),
+          "state system must be a non-empty single line");
+  require(singleLine(state.channel),
+          "state channel must be a non-empty single line");
+  require(state.index >= 0, "state index must be nonnegative");
   require((int)state.z.size() == map.rank,
           "state z size does not match map rank");
   require((int)state.c.size() == map.inputShapes,
@@ -201,6 +227,9 @@ void validateStateExport(const StateExport &exported) {
               std::isfinite(state.retainedResidual) &&
               std::isfinite(state.discardedResidual),
           "state diagnostics must be finite");
+  require(state.residual >= 0.0 && state.retainedResidual >= 0.0 &&
+              state.discardedResidual >= 0.0,
+          "state residuals must be nonnegative");
   const std::uint64_t fingerprint = gausscode::basisFingerprint(basis);
   require(map.basisHash != 0, "map basisHash must be nonzero");
   require(map.basisHash == fingerprint,
@@ -280,8 +309,13 @@ StateExportFile writeStateFile(const std::string &path,
     throw std::runtime_error("cgv2 writeStateFile: cannot write '" + path +
                              "'");
   out << text;
+  out.flush();
   if (!out)
     throw std::runtime_error("cgv2 writeStateFile: write failed for '" + path +
+                             "'");
+  out.close();
+  if (out.fail())
+    throw std::runtime_error("cgv2 writeStateFile: close failed for '" + path +
                              "'");
   return StateExportFile{path, gausscode::sha256Hex(text)};
 }

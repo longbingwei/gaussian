@@ -203,6 +203,68 @@ int main() {
     bad.state.z[0] = std::numeric_limits<double>::quiet_NaN();
     expectThrow([&] { stateExportText(bad); }, "non-finite");
   }
+  {
+    StateExport bad = exported;
+    bad.basis.directions.clear();
+    expectThrow([&] { stateExportText(bad); }, "basis directions size");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.system.clear();
+    expectThrow([&] { stateExportText(bad); }, "state system");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.channel = "bad\nline";
+    expectThrow([&] { stateExportText(bad); }, "state channel");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.index = -1;
+    expectThrow([&] { stateExportText(bad); }, "state index");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.residual = -1.0;
+    expectThrow([&] { stateExportText(bad); }, "state residuals");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.map.scale[0] = 0.0;
+    expectThrow([&] { stateExportText(bad); }, "map scale entries");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.map.spectrum[0] = -1.0;
+    expectThrow([&] { stateExportText(bad); }, "map spectrum eigenvalues");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.map.overlapTolerance = 0.0;
+    expectThrow([&] { stateExportText(bad); }, "map overlapTolerance");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.map.diagonalFloor = -1.0;
+    expectThrow([&] { stateExportText(bad); }, "map diagonalFloor");
+  }
+  {
+    StateExport bad = exported;
+    bad.twoJ = 0;
+    expectThrow([&] { stateExportText(bad); },
+                "twoJ violates the S-L triangle");
+  }
+  {
+    StateExport bad = exported;
+    bad.parity = -1;
+    expectThrow([&] { stateExportText(bad); },
+                "parity does not match orbitalL");
+  }
+  {
+    StateExport bad = exported;
+    bad.context.orbitalL = 3;
+    expectThrow([&] { stateExportText(bad); }, "orbitalL");
+  }
 
   // A=5/6 cluster metadata is serialized and required.
   auto checkClusterExport = [&](int A, int component) {
@@ -268,6 +330,59 @@ int main() {
   };
   checkClusterExport(5, 2);
   checkClusterExport(6, 5);
+
+  // A=3 twoMT metadata is accepted when admissible and rejected otherwise.
+  {
+    gs::Basis b3;
+    b3.particles = 3;
+    b3.dim = 2;
+    b3.shapes = 1;
+    b3.widths.assign(4, 0.0);
+    for (int a = 0; a < 2; ++a)
+      b3.widths[(size_t)a * 2 + a] = 0.5;
+    b3.directions.assign(2, 0.0);
+    gs::RetainedState st3;
+    st3.system = "triton";
+    st3.channel = "0";
+    st3.h0Mev = 0.0;
+    st3.index = 0;
+    st3.energyMev = -1.0;
+    st3.residual = 0.0;
+    st3.retainedResidual = 0.0;
+    st3.discardedResidual = 0.0;
+    st3.map.inputShapes = 1;
+    st3.map.selected = 1;
+    st3.map.rank = 1;
+    st3.map.ids = {0};
+    st3.map.scale = {1.0};
+    st3.map.spectrum = {1.0};
+    st3.map.overlapTolerance = 1e-8;
+    st3.map.diagonalFloor = 0.0;
+    st3.map.C = {1.0};
+    st3.map.basisHash = gs::basisFingerprint(b3);
+    st3.z = {1.0};
+    st3.c = {1.0};
+    StateExport e3;
+    e3.state = st3;
+    e3.basis = b3;
+    e3.context.particles = 3;
+    e3.context.twoMT = 1;
+    e3.twoS = 1;
+    e3.twoT = 1;
+    e3.twoJ = 1;
+    e3.parity = 1;
+    e3.permutationConvention = "su4-exchange";
+    e3.spinIsospinConvention = "su4";
+    CHECK(stateExportText(e3).find("twoMT 1\n") != std::string::npos);
+    StateExport bad3 = e3;
+    bad3.context.twoMT = 2;
+    expectThrow([&] { stateExportText(bad3); },
+                "invalid twoMT magnetic quantum number");
+    bad3 = e3;
+    bad3.context.twoMT = 0;
+    expectThrow([&] { stateExportText(bad3); },
+                "invalid twoMT magnetic quantum number");
+  }
 
   fs::remove_all(dir);
 

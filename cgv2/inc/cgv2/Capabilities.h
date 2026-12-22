@@ -40,10 +40,17 @@ enum class IsospinCharacter { Scalar, TzConserving, Breaking };
 enum class ObservableKind { Proton, Neutron };
 
 struct OperatorCharacter {
+  // Scalar means the contribution preserves total J (table tensor blocks
+  // are scalar in this total-J sense); NonScalar flags a contribution that
+  // does not preserve total J.
   RotationalCharacter rotation{RotationalCharacter::Scalar};
   ParityCharacter parity{ParityCharacter::Even};
+  // Scalar means isospin-invariant/conserving for the force contribution;
+  // Breaking is reserved for isospin-nonconserving content.
   IsospinCharacter isospin{IsospinCharacter::Scalar};
   bool permutationSymmetric{true};
+  // True only when L and S are known to be conserved separately; generic
+  // table blocks are conservatively reported false.
   bool separatesLS{true};
 };
 

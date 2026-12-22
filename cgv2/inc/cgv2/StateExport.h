@@ -42,10 +42,13 @@ struct StateExportFile {
   std::string sha256;
 };
 
-// Validate dimensions, finite values, map invariants, normalized z,
-// c = C z, basis fingerprint and quantum-context/convention completeness.
-// Enforces the full Basis invariant including directions even for L=0;
-// throws std::invalid_argument naming the inconsistent field.
+// Validate dimensions, finite values, map invariants (positive scale and
+// ascending positive spectrum, tolerance/floor), normalized z, c = C z,
+// non-empty single-line system/channel, nonnegative index/residuals,
+// S-L twoJ triangle and parity/orbitalL consistency, basis fingerprint and
+// quantum-context/convention completeness. Enforces the full Basis
+// invariant including directions even for L=0; throws std::invalid_argument
+// naming the inconsistent field.
 void validateStateExport(const StateExport &state);
 
 // Deterministic text serialization of one retained state; validates first

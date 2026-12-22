@@ -643,12 +643,16 @@ file format v2): retained state `z`/`c`, energy/residuals, complete
 `basisFingerprint`, quantum context/sector labels, and explicit
 permutation/spin-isospin/cluster convention tokens.
 `validateStateExport` checks dimensions, finite values, normalized `z`,
-`c = C z`, map invariants, the full `Basis` invariant (including
-directions even for L=0) and the basis hash; `writeStateFile` writes a
-separate deterministic state file and the record line carries the quoted
-path and SHA-256. The convention tokens name the conventions; they do not
-encode permutation weights or spin-isospin component ordering. CSV
-columns remain unchanged (16/47-column contract).
+`c = C z`, map invariants (positive scale, ascending positive spectrum,
+tolerance in `(0,1)`, nonnegative floor), non-empty single-line
+system/channel, nonnegative index/residuals, the S-L `twoJ` triangle and
+parity/orbitalL consistency, the full `Basis` invariant (including
+directions even for L=0) and the basis hash; `writeStateFile` checks
+write/close status and writes a separate deterministic state file, and
+the record line carries the quoted path and SHA-256. The convention
+tokens name the conventions; they do not encode permutation weights or
+spin-isospin component ordering. CSV columns remain unchanged
+(16/47-column contract).
 
 - **Conservative capability:** `cgv1BackendCapabilities().supportsStateExport`
   is false; `checkStateExportCapability` is a query helper for future
@@ -750,11 +754,15 @@ Committed in R156:
    `checkForceSetContext`; unsupported contexts are rejected explicitly.
 4. Existing Set 0/1/2 rows remain unchanged, CSV columns are unchanged,
    provenance is record-only.
-5. Audit hardening R159: the adapter rejects table-contaminated base
-   configurations (`base.tables`, `base.force.nn`/`nnTable`), table
-   character derives parity from the present table blocks, capability
-   validation catches only validation exceptions, and the unreachable
-   duplicate force-set H0 branch in `OperatorInventory.cpp` was removed.
+5. Audit hardening R159/R161/R162: the adapter and shared materialization
+   seam reject table-contaminated base configurations (`tables`,
+   `iterateTensor`, `force.nn`/`nnTable`, `force.separablePair`); table
+   character derives parity from the present table blocks and combines
+   even/odd contributions to `Mixed`; capability validation catches only
+   validation exceptions; the unreachable duplicate force-set H0 branch
+   in `OperatorInventory.cpp` was removed; the seam header documents the
+   rejection contract and `OperatorCharacter` documents its
+   `rotation`/`isospin`/`separatesLS` semantics.
 
 ### F4 - library-only interface, quantum context and state output (committed R157)
 
@@ -771,7 +779,8 @@ Committed in R157:
    `RetainedState` `z`/`c`, complete map fields, basis fingerprint,
    energy/residuals, basis and sector/component/`M_T` metadata, explicit
    convention tokens and a quoted record pointer/hash; validation checks
-   normalized `z`, `c = C z` and the basis hash (R161);
+   normalized `z`, `c = C z`, map/spectrum/scale invariants, system/channel
+   lines, index/residuals, S-L/parity labels and the basis hash (R161/R162);
    `BackendCapabilities::supportsStateExport` remains conservative false
    because the adapter/backend retrieval path is not wired; O51 stays
    open for explicit/perturbative retrieval, combined cluster/alpha-core

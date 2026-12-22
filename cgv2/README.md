@@ -38,8 +38,9 @@ Current stages (F1-F5):
 - `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)
   - coefficient-level retained-state export (v2) with complete
     `MetricMap` fields, basis fingerprint, basis/context metadata,
-    convention tokens, normalized-`z`/`c = C z`/basis-hash validation and
-    deterministic SHA-256 pointer for records (O51 remains open for
+    convention tokens, normalized-`z`/`c = C z`, map spectrum/scale,
+    system/channel, index/residual, S-L/parity and basis-hash validation,
+    and deterministic SHA-256 pointer for records (O51 remains open for
     retrieval/evaluator and explicit weight/ordering metadata work)
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
@@ -48,8 +49,9 @@ Current stages (F1-F5):
 - `tests/TestCgv2Adapter.cpp` covers the inquiry contract and adapter
   oracle parity.
 - `tests/TestCgv2StateExport.cpp` covers the O51 state export format,
-  complete map/basis metadata, convention validation, A=5 metadata,
-  quoted record paths and hash.
+  complete map/basis metadata, convention/structural/physical validation,
+  A=3 twoMT, A=5/6 metadata, strict basis directions, quoted record paths
+  and hash.
 - `tests/TestCgv2GoldenRows.cpp` freezes 18 Set 0/1/2 rows on the
   committed `examples/force-sets` fixtures through the F3/F4 adapter path
   (F5 promotion/oracle decision: cgv2 library front end canonical for
@@ -75,9 +77,10 @@ Open item O51 covers coefficient-level wavefunction export: separate
 state file plus record pointer/hash for retained coefficients, complete
 map fields, basis fingerprint, energy/residuals and full
 basis/sector/component metadata with convention tokens and no CSV column
-changes. Validation checks normalized `z`, `c = C z` and the basis hash;
-the convention tokens name the conventions rather than encoding
-permutation weights or spin-isospin component ordering.
+changes. Validation checks normalized `z`, `c = C z`, map/spectrum/scale
+invariants, system/channel lines, index/residuals, S-L/parity labels and
+the basis hash; the convention tokens name the conventions rather than
+encoding permutation weights or spin-isospin component ordering.
 `BackendCapabilities::supportsStateExport` is conservative false and
 `checkStateExportCapability` is query-only because the adapter/backend
 retrieval path is not wired; explicit/perturbative retrieval, combined

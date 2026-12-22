@@ -328,18 +328,29 @@ int main() {
     base.force.separablePair = gs::SeparablePairForce{1.0, 1.0, 1.0, 1.0};
     expectThrow([&] { adaptForceSet(set0, ctx, base); },
                 "base run separable pair");
+    base.force.separablePair.reset();
+    base.iterateTensor = true;
+    expectThrow([&] { adaptForceSet(set0, ctx, base); }, "iterateTensor");
+    base.iterateTensor = false;
 
     // The neutral seam also rejects contaminated base configuration for
     // the cgv1 force-set translator.
     const gs::ForceSetMaterialization material = forceSetMaterialization(set0);
-    base.force.separablePair.reset();
     base.tables = std::make_shared<gs::TablePotentialSet>();
     expectThrow([&] { gs::materializeForceSet(material, base); },
                 "base run tables");
     base.tables.reset();
+    base.iterateTensor = true;
+    expectThrow([&] { gs::materializeForceSet(material, base); },
+                "iterateTensor");
+    base.iterateTensor = false;
     base.force.nn = std::make_shared<gs::NNTable>();
     expectThrow([&] { gs::materializeForceSet(material, base); },
                 "base run NN table");
+    base.force.nn.reset();
+    base.force.separablePair = gs::SeparablePairForce{1.0, 1.0, 1.0, 1.0};
+    expectThrow([&] { gs::materializeForceSet(material, base); },
+                "base run separable pair");
   }
 
   // 2. Oracle parity: A=2 Set 0/1/2 with tiny radial basis.
