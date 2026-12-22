@@ -16,6 +16,10 @@ Current stages (F1-F5, plus R179 thin CLI):
     with `force_set`, `parameter_set`, `h0_model`)
   - `vc`/`vsigma` -> singlet/triplet conversion at the parser boundary
   - `1S0`/`3S1`-only `DerivativeContact` schema validation
+  - strict term rules (R183): `NNCommon` only Set 0/1 H0, H0
+    `SeparablePair` only Set 2, `channel=` only on `DerivativeContact`,
+    explicit `strength=` required on `NNCommon`/`DerivativeContact`/
+    `Scalar3NF`/`Model4NF` (no silent 1.0 default)
   - schema validation, CLI/job override semantics (`--term`,
     `--term-w1`, W1 disable flags, `--nn-table-w1`)
   - canonical ordering, pair-record and table-manifest helpers

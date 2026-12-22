@@ -423,6 +423,9 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
     if (raw.haveStrength)
       throw std::runtime_error(
           "cgv2 force-set: kind SeparablePair does not take strength=...");
+    if (!raw.channel.empty())
+      throw std::runtime_error(
+          "cgv2 force-set: SeparablePair takes no channel");
     if (canonical && central)
       throw std::runtime_error(
           "cgv2 force-set: SeparablePair mixes singlet/triplet and vc/vsigma");
@@ -467,6 +470,12 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
     if (!raw.haveKappa)
       throw std::runtime_error(
           "cgv2 force-set: many-body term needs kappa_fm2");
+    if (!raw.haveStrength)
+      throw std::runtime_error(
+          "cgv2 force-set: many-body term needs strength=");
+    if (!raw.channel.empty())
+      throw std::runtime_error(
+          "cgv2 force-set: many-body term takes no channel");
     ManyBodyTerm term;
     term.label = raw.label;
     term.bodyRank = three ? 3 : 4;
@@ -490,8 +499,14 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
     if (raw.kind == "NNCommon") {
       if (placement != Placement::H0)
         throw std::runtime_error("cgv2 force-set: NNCommon must be in H0");
+      if (spec.set == ForceSet::Set2)
+        throw std::runtime_error(
+            "cgv2 force-set: NNCommon is only valid for Set 0/1 H0; Set 2 "
+            "H0 uses SeparablePair");
       if (!raw.channel.empty())
         throw std::runtime_error("cgv2 force-set: NNCommon takes no channel");
+      if (!raw.haveStrength)
+        throw std::runtime_error("cgv2 force-set: NNCommon needs strength=");
       if (!raw.haveRange)
         throw std::runtime_error("cgv2 force-set: NNCommon needs range_fm");
       if (!spec.h0Pair.label.empty())
@@ -503,6 +518,10 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
       spec.h0Pair.regulator = raw.regulator;
       spec.h0Pair.source = raw.source;
     } else if (raw.kind == "SeparablePair") {
+      if (placement == Placement::H0 && spec.set != ForceSet::Set2)
+        throw std::runtime_error(
+            "cgv2 force-set: H0 SeparablePair is only valid for Set 2; "
+            "Set 0/1 H0 uses NNCommon");
       setPair(raw, placement);
     } else if (raw.kind == "Scalar3NF") {
       setManyBody(raw, placement, true);
@@ -515,6 +534,9 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
       if (!raw.haveTable)
         throw std::runtime_error(
             "cgv2 force-set: DerivativeContact needs a table");
+      if (!raw.haveStrength)
+        throw std::runtime_error(
+            "cgv2 force-set: DerivativeContact needs strength=");
       ContactTerm term;
       term.label = raw.label;
       term.channel = parseContactChannel(raw.channel, "cgv2 contact");

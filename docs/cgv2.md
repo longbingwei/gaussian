@@ -351,6 +351,12 @@ Allowed term kinds are only:
 - `DerivativeContact` (W1, only channels `1S0`/`3S1`);
 - `NNTablePotential` (Set 1 W1 only, strength 1, incremental).
 
+Term kinds are bound to their set/placement: `NNCommon` is accepted
+only as Set 0/1 H0, and H0 `SeparablePair` only for Set 2. `channel=` is
+accepted only on `DerivativeContact`. `strength=` is required explicitly
+on `NNCommon`, `DerivativeContact`, `Scalar3NF` and `Model4NF` (a missing
+value is rejected, not defaulted; `strength=0.0` is a present value).
+
 `prescription`, cgv1 legacy kinds, `fitted`, `shifts`, `W2`,
 `pieces=cumulative` and unknown fields are rejected with explicit
 errors.
@@ -415,7 +421,12 @@ references; they are not aliases for Set 1/2.
   `3P0`/`SD` contact rejected;
 - Set 1 exactly one W1 `NNTablePotential`; Set 0/2 reject any table
   potential;
-- `NNCommon`/`SeparablePair` placement and field restrictions.
+- `NNCommon` only Set 0/1 H0; H0 `SeparablePair` only Set 2;
+- `channel=` only on `DerivativeContact`;
+- explicit `strength=` required on `NNCommon`, `DerivativeContact`,
+  `Scalar3NF` and `Model4NF` (missing rejected; zero is present);
+  `SeparablePair` takes singlet/triplet or `vc`/`vsigma` and no
+  `strength=`.
 
 ### Capability validation
 

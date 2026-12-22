@@ -326,7 +326,133 @@ int main() {
             "unknown contact channel 'SD'");
   }
 
-  // 5. Programmatic schema checks.
+  // 5. R183 strict reader: explicit strength=, kind-by-set/placement and
+  // channel restrictions, explicit zero strength as a present value.
+  {
+    auto badText = [&](const std::string &text, const char *fragment) {
+      writeFile(dir / "strict.inv", text);
+      expectThrow(
+          [&] { (void)readForceSetInventory((dir / "strict.inv").string()); },
+          fragment);
+    };
+    const std::string contact = (examples / "tables" / "contact.txt").string();
+    const std::string validH0 =
+        "term label=nn-h0 kind=NNCommon placement=H0 strength=-10.0 "
+        "range_fm=2.0 regulator=none source=x\n";
+    // Missing strength= is rejected (no silent 1.0 default).
+    badText("gausscode operator inventory v1\n"
+            "force_set = 0\n"
+            "parameter_set = s\n"
+            "h0_model = su4-common\n"
+            "term label=nn-h0 kind=NNCommon placement=H0 range_fm=2.0 "
+            "regulator=none source=x\n",
+            "NNCommon needs strength=");
+    badText("gausscode operator inventory v1\n"
+            "force_set = 0\n"
+            "parameter_set = s\n"
+            "h0_model = su4-common\n" +
+                validH0 +
+                "term label=c1s0-w1 kind=DerivativeContact channel=1S0 "
+                "placement=W1 regulator=none source=x table=" +
+                contact + "\n",
+            "DerivativeContact needs strength=");
+    badText("gausscode operator inventory v1\n"
+            "force_set = 0\n"
+            "parameter_set = s\n"
+            "h0_model = su4-common\n" +
+                validH0 +
+                "term label=3nf-w1 kind=Scalar3NF placement=W1 "
+                "kappa_fm2=2.0 regulator=none source=x\n",
+            "many-body term needs strength=");
+    badText("gausscode operator inventory v1\n"
+            "force_set = 0\n"
+            "parameter_set = s\n"
+            "h0_model = su4-common\n" +
+                validH0 +
+                "term label=4nf-w1 kind=Model4NF placement=W1 "
+                "kappa_fm2=1.2 regulator=none source=x\n",
+            "many-body term needs strength=");
+    // Kind-by-set/placement: NNCommon only Set 0/1 H0, H0 SeparablePair only
+    // Set 2.
+    badText("gausscode operator inventory v1\n"
+            "force_set = 0\n"
+            "parameter_set = s\n"
+            "h0_model = su4-common\n"
+            "term label=pair-h0 kind=SeparablePair placement=H0 "
+            "singlet_strength=-17.0 triplet_strength=-17.0 range_fm=2.0 "
+            "regulator=separable source=x\n",
+            "only valid for Set 2");
+    badText("gausscode operator inventory v1\n"
+            "force_set = 2\n"
+            "parameter_set = s\n"
+            "h0_model = separable-singlet-triplet\n"
+            "term label=nn-h0 kind=NNCommon placement=H0 strength=-17.0 "
+            "range_fm=2.0 regulator=none source=x\n",
+            "NNCommon is only valid for Set 0/1");
+    // channel= is only accepted on DerivativeContact.
+    badText("gausscode operator inventory v1\n"
+            "force_set = 0\n"
+            "parameter_set = s\n"
+            "h0_model = su4-common\n" +
+                validH0 +
+                "term label=pair-w1 kind=SeparablePair placement=W1 "
+                "channel=1S0 singlet_strength=-12.0 triplet_strength=-6.0 "
+                "range_fm=1.7 regulator=separable source=x\n",
+            "SeparablePair takes no channel");
+    badText("gausscode operator inventory v1\n"
+            "force_set = 0\n"
+            "parameter_set = s\n"
+            "h0_model = su4-common\n" +
+                validH0 +
+                "term label=3nf-w1 kind=Scalar3NF placement=W1 channel=1S0 "
+                "kappa_fm2=2.0 strength=-4.0 regulator=none source=x\n",
+            "many-body term takes no channel");
+    // Explicit zero strength is a present value (not absence).
+    {
+      const std::string text =
+          "gausscode operator inventory v1\n"
+          "force_set = 0\n"
+          "parameter_set = zero\n"
+          "h0_model = su4-common\n"
+          "term label=nn-h0 kind=NNCommon placement=H0 strength=0.0 "
+          "range_fm=2.0 regulator=none source=x\n"
+          "term label=pair-w1 kind=SeparablePair placement=W1 "
+          "singlet_strength=0.0 triplet_strength=0.0 range_fm=1.7 "
+          "regulator=separable source=x\n"
+          "term label=c1s0-w1 kind=DerivativeContact channel=1S0 "
+          "placement=W1 strength=0.0 regulator=none source=x table=" +
+          contact +
+          "\n"
+          "term label=c3s1-w1 kind=DerivativeContact channel=3S1 "
+          "placement=W1 strength=0.0 regulator=none source=x table=" +
+          contact +
+          "\n"
+          "term label=3nf-w1 kind=Scalar3NF placement=W1 kappa_fm2=2.0 "
+          "strength=0.0 regulator=none source=x\n"
+          "term label=4nf-w1 kind=Model4NF placement=W1 kappa_fm2=1.2 "
+          "strength=0.0 regulator=none source=x\n";
+      writeFile(dir / "zero.inv", text);
+      const ResolvedForceSet z =
+          readForceSetInventory((dir / "zero.inv").string());
+      CHECK_CLOSE(z.h0Pair.value.singlet, 0.0, 1e-14);
+      CHECK_CLOSE(z.w1Pair.value.triplet, 0.0, 1e-14);
+      CHECK(z.contacts.size() == 2);
+      if (z.contacts.size() == 2) {
+        CHECK(z.contacts[0].strength == 0.0);
+        CHECK(z.contacts[1].strength == 0.0);
+      }
+      CHECK(z.w1ThreeNf && z.w1ThreeNf->strength == 0.0);
+      CHECK(z.w1FourNf && z.w1FourNf->strength == 0.0);
+      ReadOptions dis;
+      dis.disableW1ThreeNf = true;
+      const ResolvedForceSet removed =
+          readForceSetInventory((dir / "zero.inv").string(), dis);
+      CHECK(!removed.w1ThreeNf && removed.noW1ThreeNf);
+      CHECK(removed.w1FourNf && removed.w1FourNf->strength == 0.0);
+    }
+  }
+
+  // 6. Programmatic schema checks.
   {
     ResolvedForceSet bad = set0;
     bad.h0Model = H0Model::SeparableSingletTriplet;

@@ -1,3 +1,35 @@
+# 2026-12-22: R183 Audit fix: strict cgv2 force-set schema rules
+
+- Goal-map audit of `docs/cgv2.md` found schema rules stated in the
+  plan but not enforced by the cgv2 reader: missing `strength=` was
+  silently defaulted to 1.0, `NNCommon`/H0 `SeparablePair` kinds were
+  not bound to their sets (equal-strength `SeparablePair` accepted as
+  Set 0/1 H0, `NNCommon` accepted as Set 2 H0), and `channel=` was
+  silently ignored on `SeparablePair` and many-body terms.
+- Reader fixes (`cgv2/src/ForceSet.cpp`): `strength=` is now required
+  explicitly on `NNCommon`, `DerivativeContact`, `Scalar3NF` and
+  `Model4NF` (missing rejected; `strength=0.0` stays a present value);
+  `NNCommon` only accepted for Set 0/1 H0 and H0 `SeparablePair` only for
+  Set 2; `channel=` rejected on `SeparablePair` and many-body terms.
+  Committed inventories, `NNTablePotential` (`strength=1` if supplied)
+  and `SeparablePair` `vc`/`vsigma` inputs are unchanged.
+- Tests (`TestCgv2ForceSet` section 5): rejections for each missing
+  `strength=` kind, both kind/set mismatches and both `channel=`
+  cases, plus a positive explicit-zero-strength inventory checking
+  zero-valued H0/W1 pair, contacts and many-body terms are retained and
+  the disable flags still remove terms.
+- Docs: `docs/cgv2.md` inventory-schema and schema-validation sections
+  state the strict rules; `cgv2/README.md` F1 bullet notes them.
+  Other audit items (multi-trap CLI, A=6 component coverage, doc drift)
+  were not selected for this split.
+- Gates: full build OK; cgv2 suite 7/7 in `25.89 s`; set/example tests
+  17/17 in `46.76 s`; full `check-all --parallel 12` passed end to end
+  in `317.69 s` (~5m 18s): default 87/87 `131.44 s`, heavy 4/4
+  `112.66 s`, legacy 23/23 `23.931 s`, reference data OK `45.6 s`;
+  clang-format dry-run and `git diff --check` clean. CLI probes confirm
+  the three audit cases now exit 2 and the committed Set 0 inventory is
+  unchanged.
+
 # 2026-12-22: R182 Audit fixes: capability and state-export semantics
 
 - Capability: `cgv1BackendCapabilities().supportsStateExport` is now
