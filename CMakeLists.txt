@@ -547,9 +547,10 @@ endforeach()
 # cgv2 tests live in the subdirectory added above.
 get_property(GAUSSCODE_GATE_DEPENDS GLOBAL PROPERTY GAUSSCODE_TEST_PROGRAMS)
 list(APPEND GAUSSCODE_GATE_DEPENDS gausscode)
-foreach(_extra TestPhysConstFdv2Build ExportNNBuild
+foreach(_extra TestPhysConstFdv2Build ExportNNBuild gausscode-cgv2
         TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
-        TestCgv2StateExport TestCgv2GoldenRows)
+        TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
+        TestCgv2Cli)
   if(TARGET ${_extra})
     list(APPEND GAUSSCODE_GATE_DEPENDS ${_extra})
   endif()

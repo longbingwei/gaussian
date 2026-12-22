@@ -725,6 +725,39 @@ message on stderr.
   targets are reported as skipped); the default continues and exits
   nonzero if any target failed.
 
+## cgv2 CLI (`gausscode-cgv2`)
+
+Thin Set 0/1/2 front end over the cgv2 force-set reader/adapter (built at
+`build/cgv2/gausscode-cgv2`; `cmake --build build --target
+gausscode-cgv2`):
+
+    gausscode-cgv2 capabilities --inventory FILE [options]
+    gausscode-cgv2 run --inventory FILE --basis FILE [options]
+
+`capabilities` reads a `force_set = 0|1|2` inventory, validates it and
+prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
+`operator_character`, `context` (`quantumContextRecord`) and
+`capability: ok` or the capability message (exit 0/2). `--particles A`
+is required without `--basis`; `--two-t T` supplies twice-T when
+checking `--two-mt M`.
+
+`run` materializes the resolved force set through the cgv2 adapter and
+solves the Stage A perturbative driver. It emits the same 47-column CSV
+as the cgv1 force-set path (`--format table` prints the human table to
+stdout; `--csv PATH` always writes CSV) and an optional `--record PATH`
+line (`record: mode=cgv2 ... force_set=... h0_model=... parameter_set=...
+iterated=... w1=... w2=... three_nf=... four_nf=... pair_h0=...
+pair_w1=... iteration=... ordering=... context=... status=ok`). Options:
+`--force-set 0|1|2` (expected set), `--no-w1-3nf`, `--no-w1-4nf`,
+`--nn-table-w1 PATH`, `--term b,kappa,g` / `--term-w1 b,kappa,g`
+(repeatable inventory overrides), `--particles A`, `--orbital-l L`,
+`--channel SD` (A=5/6), `--component N` (A=5/6), `--two-mt M` (A=3/4),
+`--sector L,twoS,twoJ,twoT,parity` (A=3/4 override), `--trap H0`,
+`--overlap-tolerance T`. A=2 runs yield `1S0` and `3S1` rows; A=3/4
+use the explicit L=0 sector; A=5/6 require `--component`. Errors exit 2
+with a `gausscode-cgv2:` message. The cgv1 `gausscode` CLI (including
+its `--force-set` path) is unchanged.
+
 ## Job files and constants
 
 `gausscode job FILE [key=value ...] [--format csv|table]`: `key = value`

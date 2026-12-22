@@ -197,13 +197,15 @@ CTest targets:
   A=2–6 rows, 47-column CSV, `status=ok` record and Set-1 W1 table fields.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
-  (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`) and
-  `TestCgv2Invariants` (`cgv2;slow;invariants`) — cgv2 schema/capability,
-  cgv1 oracle parity, coefficient-level state export validation, frozen
-  Set 0/1/2 regression rows and oracle-free invariants (reference-space
-  identities, perturbation arithmetic, W1 scaling, SU(4) degeneracy,
-  many-body kernel PSD, exact trap limit, export consistency, A=3/4
-  `M_T` legacy parity and charge symmetry).
+  (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`),
+  `TestCgv2Invariants` (`cgv2;slow;invariants`) and `TestCgv2Cli`
+  (`cgv2;fast;cli`) — cgv2 schema/capability, cgv1 oracle parity,
+  coefficient-level state export validation, frozen Set 0/1/2 regression
+  rows, oracle-free invariants (reference-space identities, perturbation
+  arithmetic, W1 scaling, SU(4) degeneracy, many-body kernel PSD, exact
+  trap limit, export consistency, A=3/4 `M_T` legacy parity and charge
+  symmetry) and the thin `gausscode-cgv2` CLI (`capabilities`, `run`,
+  golden rows, record/table, `--two-mt`, error exits).
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,

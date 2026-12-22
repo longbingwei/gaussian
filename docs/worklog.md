@@ -1,3 +1,28 @@
+# 2026-12-22: R179 Thin gausscode-cgv2 CLI core (O54)
+
+- Added `cgv2/app/GausscodeCgv2.cpp` and target `gausscode-cgv2`
+  (built to `build/cgv2/gausscode-cgv2`, added to gate dependencies):
+  `capabilities --inventory FILE [options]` prints force_set, ordering,
+  pair records, operator character, quantum context and capability result
+  (exit 0/2); `run --inventory FILE --basis FILE [options]` materializes
+  through `readForceSetInventory`/`adaptForceSet`, solves Stage A
+  Set 0/1/2 runs and emits 47-column CSV (or `--format table`),
+  optional `record: mode=cgv2 ...` line; supports `--force-set`,
+  `--no-w1-3nf`/`--no-w1-4nf`, `--nn-table-w1`, `--term`/`--term-w1`,
+  `--particles`, `--orbital-l`, `--channel SD`, `--component`,
+  `--two-mt`, `--two-t`, `--sector`, `--trap`, `--overlap-tolerance`;
+  `--state` rejected until R180.
+- Added `TestCgv2Cli` (`cgv2;fast;cli`): capabilities ok/rejected
+  contexts, A=2/A=3/A=5 golden-row CSV/record/table checks, `--two-mt`
+  charge-radii/context check, error exits; registered in cgv2 CMake
+  (OpenMP pin, gate dependencies).
+- Docs: `docs/manual.md` "cgv2 CLI", `docs/cgv2.md`/`cgv2/README.md`
+  (thin CLI supersedes F4/F5 library-only wording), `docs/forces.md`,
+  `docs/testing.md`, `README.md`, O54 (active) and docs index.
+- Gates: full build OK; cgv2 suite 7/7 in `20.32 s`; `check-fast
+  --parallel 12` 47/47 in `55.94 s` ctest (`58.30 s` wall);
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-22: R178 A=3/4 M_T backend amendment (O50)
 
 - cgv1 backend: `PerturbativeSectorSpec::twoMT` / `PerturbativeSystem::twoMT`

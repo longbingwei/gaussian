@@ -94,7 +94,9 @@ SVM checkpoints carry the same provenance.
 `--format table` (or job key/flag `format=table`) prints compact
 human-readable tables; `scripts/gausscode_report.py` reads and compares
 CSV output and `scripts/gausscode_run.py` runs presets/job files with
-per-run outputs (see [`docs/manual.md`](docs/manual.md)).
+per-run outputs (see [`docs/manual.md`](docs/manual.md)). The thin Set
+0/1/2 `gausscode-cgv2` CLI (`capabilities`, `run`) builds to
+`build/cgv2/gausscode-cgv2` (`--target gausscode-cgv2`).
 
 `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
 generates a native reference fixture (P8a-1/P8a-3; `--kind

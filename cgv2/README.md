@@ -7,7 +7,7 @@ Experimental CG-v2 tree implementing the compact tiered plan in
 has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
 Stage B, or W2 code.
 
-Current stages (F1-F5):
+Current stages (F1-F5, plus R179 thin CLI):
 
 - `inc/cgv2/ForceSet.h`, `src/ForceSet.cpp` (F1)
   - canonical Set 0/1/2 data model (`PairStrength`, `ManyBodyTerm`,
@@ -68,7 +68,16 @@ Current stages (F1-F5):
 - `tests/TestCgv2GoldenRows.cpp` freezes 18 Set 0/1/2 rows on the
   committed `examples/force-sets` fixtures through the F3/F4 adapter path
   (F5 promotion/oracle decision: cgv2 library front end canonical for
-  Set 0/1/2; cgv1 remains the numerical oracle/backend; no cgv2 CLI).
+  Set 0/1/2; cgv1 remains the numerical oracle/backend; the thin R179
+  CLI is the user-facing cgv2 front end).
+- `app/GausscodeCgv2.cpp` (R179) provides the thin `gausscode-cgv2`
+  CLI: `capabilities --inventory FILE [options]` (ordering, pair
+  records, operator character, context, capability result) and
+  `run --inventory FILE --basis FILE [options]` (Stage A Set 0/1/2
+  rows as 47-column CSV/table, optional record). The cgv1 `gausscode`
+  CLI and its force-set path are unchanged.
+- `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run paths, golden
+  rows, record/table output, `--two-mt` and error exits.
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,
@@ -115,6 +124,8 @@ follow-ups.
 
 ```bash
 cmake -S . -B build
-cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
-ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport|GoldenRows|Invariants)' --output-on-failure
+cmake --build build --target gausscode-cgv2 TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants TestCgv2Cli
+ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport|GoldenRows|Invariants|Cli)' --output-on-failure
+./build/cgv2/gausscode-cgv2 capabilities --inventory examples/force-sets/set0/set0.inv --particles 3 --two-t 1
+./build/cgv2/gausscode-cgv2 run --inventory examples/force-sets/set0/set0.inv --basis examples/force-sets/fixtures/triton.txt
 ```

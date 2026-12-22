@@ -125,10 +125,13 @@ cgv2 inventory
   -> rows, records and diagnostics
 ```
 
-cgv2 owns no solver, basis generator or CLI; it is library-only. The
-conservative F3 adapter exposes only what `gausscode_core` can guarantee
-and rejects unsupported quantum/symmetry contexts (O48/O50); wavefunction
-output is tracked as O51.
+cgv2 owns no solver or basis generator; its core is library-only. R179
+adds a thin `gausscode-cgv2` CLI (`cgv2/app/GausscodeCgv2.cpp`) with
+`capabilities` and `run` over the existing reader/adapter, per the
+2026-12-22 interface decision (superseding the F4/F5 library-only
+wording). The conservative F3 adapter exposes only what
+`gausscode_core` can guarantee and rejects unsupported quantum/symmetry
+contexts (O48/O50); wavefunction output is tracked as O51.
 
 ## Notation and conventions
 
@@ -451,9 +454,10 @@ be layered and compare against it:
    `separableH0`, W1 source names, E0/E1/E2 and Set-1 table metadata.
    Pin one A=2 row, one A=3/4 explicit row and one A=5/6 selected
    component/SD smoke.
-4. **Example/CLI tests:** run committed Set 0/1/2 example jobs through a
-   thin fresh interface if added; retain cgv1 reference checks until
-   promotion.
+4. **Example/CLI tests:** `TestCgv2Cli` (R179) exercises the thin
+   `gausscode-cgv2` CLI (`capabilities`, `run`) on the committed Set
+   0/1/2 fixtures/inventories and compares rows with the golden values;
+   retain cgv1 reference checks until promotion.
 
 5. **Independent invariant tests:** beyond cgv1 parity, test Gaussian
    and operator identities, Pauli-null projections, overlap/kinetic
@@ -795,7 +799,9 @@ Committed in R156:
 ### F4 - library-only interface, quantum context and state output (committed R157)
 
 Committed in R157:
-1. Library/adapter API only; no cgv2 CLI before the F5 decision.
+1. Library/adapter API only at R157; the thin `gausscode-cgv2` CLI
+   (`capabilities` + `run`) is added in R179 per the later interface
+   decision.
 2. O50 quantum numbers/observables: required `clusterComponent` for
    A=5/6; optional `twoMT` for A=3/4 in `QuantumContext`; minimal
    proton/neutron `ObservableCharacter`; admissibility validation;
@@ -837,8 +843,9 @@ Committed in R158:
 - **Oracle/backend decision:** keep cgv1 `gausscode_core` as the
   numerical oracle and operator/perturbation backend; the cgv2 library
   front end is canonical for the clean Set 0/1/2 contract. Do not retire
-  cgv1 legacy modules in F5, and keep cgv2 library-only (no CLI) per the
-  F4 decision.
+  cgv1 legacy modules in F5, and kept cgv2 library-only at R158; R179
+  adds the thin `gausscode-cgv2` CLI per the 2026-12-22 decision while
+  cgv1 remains the oracle/backend.
 - **Performance/memory:** the adapter uses the existing cgv1 assembly and
   perturbation engine through the neutral materialization seam; no
   separate cgv2 solver or memory model exists. The 18-row golden test
@@ -867,19 +874,24 @@ cgv2/
 │   ├── Capabilities.cpp
 │   ├── SectorAdapter.cpp
 │   └── StateExport.cpp
+├── app/
+│   └── GausscodeCgv2.cpp
 └── tests/
     ├── TestCgv2ForceSet.cpp
     ├── TestCgv2Capabilities.cpp
     ├── TestCgv2Adapter.cpp
     ├── TestCgv2StateExport.cpp
-    └── TestCgv2GoldenRows.cpp
+    ├── TestCgv2GoldenRows.cpp
+    ├── TestCgv2Invariants.cpp
+    └── TestCgv2Cli.cpp
 ```
 
 Keep headers under `cgv2/inc/cgv2/` with the `cgv2/` include prefix and
-keep one focused test target under labels `cgv2;...` (the adapter and
-golden tests are labelled `slow`). No `cgv2/app/` or `cgv2/docs/`
-directory is planned now: cgv2 stays library-only, and the canonical
-plan remains `docs/cgv2.md` with local status in `cgv2/README.md`.
+keep one focused test target under labels `cgv2;...` (the adapter,
+golden and invariant tests are labelled `slow`). The thin CLI lives in
+`cgv2/app/GausscodeCgv2.cpp` (R179); no `cgv2/docs/` directory is
+planned — the canonical plan remains `docs/cgv2.md` with local status in
+`cgv2/README.md`.
 
 Deferred implementation details: exact type/header names, parser helpers,
 table loading/ownership, cache/layout, test target names and optional CLI
