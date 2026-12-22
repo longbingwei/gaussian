@@ -10,8 +10,13 @@
 namespace cgv2 {
 
 // O51 coefficient-level wavefunction output. A bare coefficient vector is
-// ambiguous without the basis and quantum context, so the export carries
-// the retained state, basis definition, quantum context and sector labels.
+// ambiguous without the basis, retained metric map and conventions, so the
+// export carries the retained state (z/c, map, energy/residuals), basis
+// definition, quantum context, sector labels and explicit convention
+// tokens. This is a self-describing serializer for a caller-provided
+// retained state with one basis; combined L=0+L=2 cluster bases, the
+// alpha-core reference basis, explicit-sector/perturbative retrieval and
+// coordinate-space evaluation remain follow-ups under O51.
 struct StateExport {
   gausscode::RetainedState state;
   gausscode::Basis basis;
@@ -20,6 +25,14 @@ struct StateExport {
   int twoT{0};
   int twoJ{0};
   int parity{1};
+  // Single-token convention labels needed to interpret z/c ordering:
+  // permutation/projector convention (e.g. "su4-exchange") and
+  // spin-isospin ordering (e.g. "su4"). Required and validated.
+  std::string permutationConvention;
+  std::string spinIsospinConvention;
+  // A=5/6 cluster internal-component/alpha-core convention token; required
+  // for A=5/6 and optional otherwise.
+  std::string clusterConvention;
 };
 
 struct StateExportFile {
@@ -27,15 +40,22 @@ struct StateExportFile {
   std::string sha256;
 };
 
-// Deterministic text serialization of one retained state; no CSV columns
-// are affected. Coordinate-space evaluation is intentionally deferred.
+// Validate dimensions, finite values, map invariants, basis fingerprint and
+// quantum-context/convention completeness. Throws std::invalid_argument
+// naming the inconsistent field.
+void validateStateExport(const StateExport &state);
+
+// Deterministic text serialization of one retained state; validates first
+// and writes no CSV columns. Coordinate-space evaluation is intentionally
+// deferred.
 std::string stateExportText(const StateExport &state);
 
 // Write the state file and return its path plus SHA-256 for the run record.
 StateExportFile writeStateFile(const std::string &path,
                                const StateExport &state);
 
-// Record-only pointer/hash line for the exported state.
+// Record-only pointer/hash line for the exported state; paths containing
+// whitespace/quote/backslash characters are quoted and escaped.
 std::string stateExportRecord(const StateExportFile &file);
 
 } // namespace cgv2

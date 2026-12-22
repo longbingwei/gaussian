@@ -271,12 +271,19 @@ std::string quantumContextRecord(const QuantumContext &context) {
 }
 
 BackendCapabilities cgv1BackendCapabilities() {
-  return BackendCapabilities{false, true, true};
+  return BackendCapabilities{false, true, false};
 }
 
 SystemContext systemContext(const QuantumContext &context) {
   return SystemContext{context.particles, context.orbitalL,
                        context.clusterChannel};
+}
+
+CapabilityResult checkStateExportCapability(const BackendCapabilities &caps) {
+  if (!caps.supportsStateExport)
+    return CapabilityResult{
+        false, "cgv2 capability: backend does not support state export"};
+  return CapabilityResult{true, ""};
 }
 
 CapabilityResult checkForceSetContext(const ResolvedForceSet &spec,

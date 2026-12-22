@@ -1,3 +1,27 @@
+# 2026-12-22: R160 Correct CG-v2 state export capability and metadata
+
+- Corrected `cgv1BackendCapabilities().supportsStateExport` to false and
+  added conservative `checkStateExportCapability`; `StateExport` is a
+  serializer for caller-provided retained states, not a claimed
+  adapter/backend state-retrieval path.
+- Extended `StateExport` to state format v2 with complete `MetricMap`
+  metadata (`selected`, tolerance/floor, `ids`, `scale`, `spectrum`, `C`),
+  computed basis fingerprint, explicit permutation/spin-isospin/cluster
+  convention tokens and `validateStateExport` dimension/value/hash checks;
+  `stateExportRecord` quotes and escapes paths with whitespace/quoting
+  characters.
+- Set `MetricMap::basisHash` in the dense, spin-local and cluster problem
+  builders so retained states carry a verified basis fingerprint; expanded
+  `TestCgv2StateExport` with A=5 metadata, validation rejections, spaced
+  paths, capability and hash checks.
+- Updated `docs/cgv2.md` (O51 section/status and directory layout),
+  `cgv2/README.md`, and `docs/open-items.md` O48/O51; O51 remains open
+  for explicit/perturbative retrieval, combined cluster/alpha-core basis
+  metadata, a reader round-trip and coordinate-space evaluation.
+- Gates: all five `TestCgv2*` targets passed; full native default CTest
+  58/58, heavy 4/4, legacy unittest 23/23, `legacy/scripts/check_examples.py`
+  OK (0 error), clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-22: R159 Address CG-v2 F3/F4 audit findings (adapter and character)
 
 - Hardened the F3 adapter: `checkAdapterCapability`/`adaptForceSet` now

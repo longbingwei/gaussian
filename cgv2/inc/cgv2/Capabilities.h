@@ -84,6 +84,14 @@ std::string quantumContextRecord(const QuantumContext &context);
 BackendCapabilities cgv1BackendCapabilities();
 SystemContext systemContext(const QuantumContext &context);
 
+// Conservative backend state-export capability check. The cgv1 descriptor
+// advertises false because the adapter/backend state-retrieval path is not
+// wired (A=3/4 explicit-sector and perturbative states are gaps); the
+// coefficient-level StateExport utility remains available for
+// caller-provided retained states.
+CapabilityResult checkStateExportCapability(
+    const BackendCapabilities &caps = cgv1BackendCapabilities());
+
 // Check force-set mode compatibility plus the additional quantum context
 // fields. `twoT` is the reference sector twice-isospin (needed when
 // twoMT is present). Explicit `twoMT` is rejected for A=2/A=5/A=6 and,

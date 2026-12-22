@@ -635,27 +635,28 @@ requirements instead of assuming conservation silently.
 
 ### Wavefunction output (O51, open)
 
-Not part of current F1-F3 acceptance. The numerical backend already
-computes retained states (`RetainedState` with `z`, `c = C z`, map/basis
-hash, energy and residuals) and perturbation results expose `psi1`;
-cgv2 does not expose state output yet.
+Coefficient-level serialization is implemented in `StateExport` (state
+file format v2): retained state `z`/`c`, energy/residuals, complete
+`MetricMap` fields (`inputShapes`, `selected`, `rank`, `ids`, `scale`,
+`spectrum`, tolerance/floor and `C`), basis widths/directions plus
+`basisFingerprint`, quantum context/sector labels, and explicit
+permutation/spin-isospin/cluster convention tokens.
+`validateStateExport` checks dimensions, finite values, map invariants
+and the basis hash; `writeStateFile` writes a separate deterministic
+state file and the record line carries the quoted path and SHA-256. CSV
+columns remain unchanged (16/47-column contract).
 
-- **First scope:** coefficient-level state export to a separate state
-  file plus a record pointer/hash: retained and primitive coefficients,
-  retained map/basis hash, energy/residuals, and the complete basis,
-  permutation/spin-isospin, sector/component and `M_T` context. A bare
-  coefficient vector is ambiguous without the basis and projector
-  conventions.
-- The conservative F3 adapter declares
-  `BackendCapabilities::supportsStateExport` and rejects unsupported
-  quantum contexts; CSV columns remain unchanged (16/47-column
-  contract).
-- A=3/4 explicit-sector state retrieval (`solveExplicitSector` currently
-  does not take a retained-state output pointer) and perturbative
-  reference/`psi1` export are implementation gaps under the same item.
-- Coordinate-space evaluation or density-grid output is deferred until
-  the coefficient export format is fixed. `OperatorInventory` and
-  wavefunction provenance remain separate from the force-set schema.
+- **Conservative capability:** `cgv1BackendCapabilities().supportsStateExport`
+  is false and `checkStateExportCapability` rejects unsupported backend
+  paths; `StateExport` is a serializer for caller-provided retained
+  states, not a wired adapter/backend state-retrieval path.
+- **Open follow-ups:** A=3/4 explicit-sector state retrieval
+  (`solveExplicitSector` currently does not take a retained-state output
+  pointer), perturbative reference/`psi1` export, combined L=0+L=2
+  cluster bases and the alpha-core reference basis convention, a
+  reader/reconstruction round-trip, and coordinate-space
+  evaluation/density-grid output. `OperatorInventory` and wavefunction
+  provenance remain separate from the force-set schema.
 
 ### fdv2 lessons
 
@@ -760,11 +761,14 @@ Committed in R157:
    \(M_T\)-dependent observables remain capability-rejected until a
    separate cgv1 backend amendment is approved.
 3. O51 coefficient-level state export: `StateExport`/`writeStateFile`
-   writes a separate deterministic state file with `RetainedState`
-   `z`/`c`, map/basis hash, energy/residuals, basis and
-   sector/component/`M_T` metadata, plus a record pointer/hash;
-   `BackendCapabilities::supportsStateExport`; coordinate-space
-   evaluation deferred.
+   writes a separate deterministic state file (v2 after R160) with
+   `RetainedState` `z`/`c`, complete map fields, basis fingerprint,
+   energy/residuals, basis and sector/component/`M_T` metadata, explicit
+   convention tokens and a quoted record pointer/hash;
+   `BackendCapabilities::supportsStateExport` remains conservative false
+   because the adapter/backend retrieval path is not wired; O51 stays
+   open for explicit/perturbative retrieval, combined cluster/alpha-core
+   basis metadata, a reader and coordinate-space evaluation.
 4. No duplicate physics defaults or solver logic in cgv2; no generic
    `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
 
@@ -790,9 +794,9 @@ Committed in R158:
   retrieval remain follow-ups; the broader fdv2-style cgv1 refactor
   remains an optional spike-driven follow-up, not part of F1-F5.
 
-### Planned directory layout
+### Committed directory layout
 
-Committed F1-F3 tree:
+Committed F1-F5 tree:
 
 ```text
 cgv2/
@@ -802,23 +806,26 @@ cgv2/
 │   └── cgv2/
 │       ├── ForceSet.h
 │       ├── Capabilities.h
-│       └── SectorAdapter.h
+│       ├── SectorAdapter.h
+│       └── StateExport.h
 ├── src/
 │   ├── ForceSet.cpp
 │   ├── Capabilities.cpp
-│   └── SectorAdapter.cpp
+│   ├── SectorAdapter.cpp
+│   └── StateExport.cpp
 └── tests/
     ├── TestCgv2ForceSet.cpp
     ├── TestCgv2Capabilities.cpp
-    └── TestCgv2Adapter.cpp
+    ├── TestCgv2Adapter.cpp
+    ├── TestCgv2StateExport.cpp
+    └── TestCgv2GoldenRows.cpp
 ```
 
 Keep headers under `cgv2/inc/cgv2/` with the `cgv2/` include prefix and
-keep one focused test target per stage under labels `cgv2;fast;...`. F2/F3
-may extend the existing `cgv2_force_sets` library or add a target; that is
-an implementation choice. No `cgv2/app/` or `cgv2/docs/` directory is
-planned now: F4 is library-only after F3 parity, and the canonical plan
-remains `docs/cgv2.md` with local status in `cgv2/README.md`.
+keep one focused test target under labels `cgv2;...` (the adapter and
+golden tests are labelled `slow`). No `cgv2/app/` or `cgv2/docs/`
+directory is planned now: cgv2 stays library-only, and the canonical
+plan remains `docs/cgv2.md` with local status in `cgv2/README.md`.
 
 Deferred implementation details: exact type/header names, parser helpers,
 table loading/ownership, cache/layout, test target names and optional CLI
@@ -826,9 +833,8 @@ structure. Deferred choices must preserve the binding invariants; they
 may not reintroduce ad hoc set/A dispatch in the solver core or bypass
 capability declarations.
 
-cgv1 is the aligned oracle for Set 0/1/2 physics
-after R133. The F1 `cgv2/` force-set parser/schema core and F2 capability
-validation are committed and pass `TestCgv2ForceSet` and
-`TestCgv2Capabilities`; F3 adapter parity remains active under O48.
-Set 3, A=7/8 and symmetry spikes are separate O46/O25 work, independent
-of the cgv2 experiment.
+cgv1 is the aligned oracle for Set 0/1/2 physics after R133. F1-F5 are
+committed; O48/O50 are done and O51 remains open for explicit/
+perturbative retrieval, combined cluster/alpha-core basis metadata, a
+reader and coordinate-space evaluation. Set 3, A=7/8 and symmetry spikes
+are separate O46/O25 work, independent of the cgv2 experiment.

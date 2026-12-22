@@ -1,16 +1,49 @@
 // CG-v2 O51: coefficient-level retained-state export.
 #include "cgv2/StateExport.h"
 
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "gausscode/Csv.h"
 #include "gausscode/Hash.h"
 
 namespace cgv2 {
 namespace {
+
+void require(bool condition, const std::string &message) {
+  if (!condition)
+    throw std::invalid_argument("cgv2 state export: " + message);
+}
+
+bool finiteVector(const std::vector<double> &values) {
+  for (double value : values)
+    if (!std::isfinite(value))
+      return false;
+  return true;
+}
+
+bool tokenOk(const std::string &value) {
+  if (value.empty())
+    return false;
+  for (unsigned char c : value)
+    if (std::isspace(c) || c == '=' || c == ';')
+      return false;
+  return true;
+}
+
+void appendIntVector(std::ostringstream &os, const std::string &name,
+                     const std::vector<int> &values) {
+  os << name << ' ' << values.size();
+  for (int value : values)
+    os << ' ' << value;
+  os << '\n';
+}
 
 void appendVector(std::ostringstream &os, const std::string &name,
                   const std::vector<double> &values) {
@@ -20,13 +53,147 @@ void appendVector(std::ostringstream &os, const std::string &name,
   os << '\n';
 }
 
+void appendMatrix(std::ostringstream &os, const std::string &name, int rows,
+                  int cols, const std::vector<double> &values) {
+  os << name << ' ' << rows << ' ' << cols;
+  for (double value : values)
+    os << ' ' << gausscode::formatDouble(value);
+  os << '\n';
+}
+
+std::string recordToken(const std::string &value) {
+  bool quote = value.empty();
+  for (unsigned char c : value)
+    if (std::isspace(c) || c == '"' || c == '\\')
+      quote = true;
+  if (!quote)
+    return value;
+  std::string out = "\"";
+  for (char c : value) {
+    if (c == '"' || c == '\\')
+      out += '\\';
+    if (c == '\n') {
+      out += "\\n";
+      continue;
+    }
+    if (c == '\r') {
+      out += "\\r";
+      continue;
+    }
+    if (c == '\t') {
+      out += "\\t";
+      continue;
+    }
+    out += c;
+  }
+  out += '"';
+  return out;
+}
+
 } // namespace
 
+void validateStateExport(const StateExport &exported) {
+  const QuantumContext &context = exported.context;
+  const gausscode::Basis &basis = exported.basis;
+  const gausscode::RetainedState &state = exported.state;
+  const gausscode::MetricMap &map = state.map;
+
+  require(context.particles >= 2 && context.particles <= 6,
+          "particles must be A=2..6");
+  require(basis.particles == context.particles,
+          "basis particles do not match context particles");
+  require(basis.dim == context.particles - 1,
+          "basis dim does not match particles");
+  require(basis.shapes >= 1, "basis shapes must be positive");
+  require((int)basis.widths.size() == basis.shapes * basis.dim * basis.dim,
+          "basis widths size does not match shapes*dim*dim");
+  require((int)basis.directions.size() == basis.shapes * basis.dim,
+          "basis directions size does not match shapes*dim");
+  require(finiteVector(basis.widths) && finiteVector(basis.directions),
+          "basis arrays contain non-finite values");
+
+  require(exported.twoS >= 0 && exported.twoT >= 0 && exported.twoJ >= 0,
+          "spin/isospin/angular-momentum labels must be nonnegative");
+  require(exported.parity == 1 || exported.parity == -1,
+          "parity must be +1 or -1");
+  require(tokenOk(exported.permutationConvention),
+          "permutationConvention must be a non-empty single token");
+  require(tokenOk(exported.spinIsospinConvention),
+          "spinIsospinConvention must be a non-empty single token");
+
+  if (context.particles == 5 || context.particles == 6) {
+    require(context.clusterComponent.has_value(),
+            "A=5,6 requires an explicit clusterComponent");
+    const int nint = context.particles == 5 ? 4 : 6;
+    require(*context.clusterComponent >= 0 && *context.clusterComponent < nint,
+            "invalid clusterComponent for A=5,6");
+    require(tokenOk(exported.clusterConvention),
+            "A=5,6 requires a non-empty clusterConvention token");
+  } else {
+    require(!context.clusterComponent.has_value(),
+            "clusterComponent is only valid for A=5,6");
+    require(exported.clusterConvention.empty() ||
+                tokenOk(exported.clusterConvention),
+            "clusterConvention must be empty or a single token");
+  }
+
+  if (context.twoMT) {
+    require(context.particles == 3 || context.particles == 4,
+            "twoMT is only valid for A=3,4");
+    require(std::abs(*context.twoMT) <= exported.twoT &&
+                ((exported.twoT - *context.twoMT) % 2) == 0,
+            "invalid twoMT magnetic quantum number");
+  }
+
+  require(map.inputShapes >= 1, "map inputShapes must be positive");
+  require(map.rank >= 1, "map rank must be positive");
+  require(map.selected >= map.rank, "map selected must be at least rank");
+  require(map.selected <= map.inputShapes, "map selected exceeds inputShapes");
+  require((int)map.ids.size() == map.selected, "map ids size mismatch");
+  require((int)map.scale.size() == map.selected, "map scale size mismatch");
+  require((int)map.spectrum.size() == map.selected,
+          "map spectrum size mismatch");
+  require((int)map.C.size() == map.inputShapes * map.rank,
+          "map C size does not match inputShapes*rank");
+  require(map.inputShapes >= basis.shapes &&
+              map.inputShapes % basis.shapes == 0,
+          "map inputShapes is not compatible with basis shapes");
+  require(finiteVector(map.scale) && finiteVector(map.spectrum) &&
+              finiteVector(map.C),
+          "map arrays contain non-finite values");
+  require(std::isfinite(map.overlapTolerance) &&
+              std::isfinite(map.diagonalFloor),
+          "map tolerance/floor must be finite");
+  std::vector<bool> seen((size_t)map.inputShapes, false);
+  for (int id : map.ids) {
+    require(id >= 0 && id < map.inputShapes, "map id is out of range");
+    require(!seen[(size_t)id], "map ids contain a duplicate");
+    seen[(size_t)id] = true;
+  }
+
+  require((int)state.z.size() == map.rank,
+          "state z size does not match map rank");
+  require((int)state.c.size() == map.inputShapes,
+          "state c size does not match map inputShapes");
+  require(finiteVector(state.z) && finiteVector(state.c),
+          "state coefficients contain non-finite values");
+  require(std::isfinite(state.h0Mev) && std::isfinite(state.energyMev) &&
+              std::isfinite(state.residual) &&
+              std::isfinite(state.retainedResidual) &&
+              std::isfinite(state.discardedResidual),
+          "state diagnostics must be finite");
+  const std::uint64_t fingerprint = gausscode::basisFingerprint(basis);
+  require(map.basisHash != 0, "map basisHash must be nonzero");
+  require(map.basisHash == fingerprint,
+          "map basisHash does not match the basis fingerprint");
+}
+
 std::string stateExportText(const StateExport &exported) {
+  validateStateExport(exported);
   const gausscode::RetainedState &state = exported.state;
   const gausscode::MetricMap &map = state.map;
   std::ostringstream os;
-  os << "gausscode-cgv2-state v1\n";
+  os << "gausscode-cgv2-state v2\n";
   os << "particles " << exported.context.particles << '\n';
   os << "orbitalL " << exported.context.orbitalL << '\n';
   os << "clusterChannel "
@@ -43,6 +210,11 @@ std::string stateExportText(const StateExport &exported) {
              ? std::to_string(*exported.context.clusterComponent)
              : std::string("-"))
      << '\n';
+  os << "permutationConvention " << exported.permutationConvention << '\n';
+  os << "spinIsospinConvention " << exported.spinIsospinConvention << '\n';
+  os << "clusterConvention "
+     << (exported.clusterConvention.empty() ? "-" : exported.clusterConvention)
+     << '\n';
   os << "twoS " << exported.twoS << '\n';
   os << "twoT " << exported.twoT << '\n';
   os << "twoJ " << exported.twoJ << '\n';
@@ -58,8 +230,19 @@ std::string stateExportText(const StateExport &exported) {
   os << "discarded_residual "
      << gausscode::formatDouble(state.discardedResidual) << '\n';
   os << "map_input_shapes " << map.inputShapes << '\n';
+  os << "map_selected " << map.selected << '\n';
   os << "map_rank " << map.rank << '\n';
+  os << "map_overlap_tolerance "
+     << gausscode::formatDouble(map.overlapTolerance) << '\n';
+  os << "map_diagonal_floor " << gausscode::formatDouble(map.diagonalFloor)
+     << '\n';
   os << "map_basis_hash " << map.basisHash << '\n';
+  os << "basis_fingerprint " << gausscode::basisFingerprint(exported.basis)
+     << '\n';
+  appendIntVector(os, "map_ids", map.ids);
+  appendVector(os, "map_scale", map.scale);
+  appendVector(os, "map_spectrum", map.spectrum);
+  appendMatrix(os, "map_C", map.inputShapes, map.rank, map.C);
   os << "basis_particles " << exported.basis.particles << '\n';
   os << "basis_dim " << exported.basis.dim << '\n';
   os << "basis_shapes " << exported.basis.shapes << '\n';
@@ -85,7 +268,8 @@ StateExportFile writeStateFile(const std::string &path,
 }
 
 std::string stateExportRecord(const StateExportFile &file) {
-  return "state_file=" + file.path + " state_sha256=" + file.sha256;
+  return "state_file=" + recordToken(file.path) +
+         " state_sha256=" + file.sha256;
 }
 
 } // namespace cgv2

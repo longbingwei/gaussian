@@ -23,24 +23,31 @@ Current stages (F1-F5):
   - `SystemContext` and per-system/mode capability validation
   - A=2..6 mode rules, required `1S0`/`3S1` contacts, A=2 many-body
     rejection and Set-1 W1 table block capability matrix
+  - `OperatorCharacter` table parity derived from present block orbital
+    labels; conservative `checkStateExportCapability` (`supportsStateExport`
+    is false on the current cgv1 descriptor)
 - `inc/cgv2/SectorAdapter.h`, `src/SectorAdapter.cpp` (F3)
   - `ResolvedForceSet` + `QuantumContext` -> `gausscode::PerturbativeSectorSpec`
     through the neutral `gausscode::ForceSetMaterialize` seam
   - `OperatorCharacter`/`ObservableCharacter`, structured
     `CapabilityResult`, conservative `BackendCapabilities` rejection
+    (including table-contaminated base configurations)
   - oracle parity against the cgv1 force-set path (A=2, A=3, A=5/6
     selected-component and SD smoke)
 - `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)
-  - coefficient-level retained-state export with basis/context metadata
-    and deterministic SHA-256 pointer for records
+  - coefficient-level retained-state export (v2) with complete
+    `MetricMap` fields, basis fingerprint, basis/context metadata,
+    convention tokens, consistency validation and deterministic SHA-256
+    pointer for records (O51 remains open for retrieval/evaluator work)
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
 - `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
   rejections and Set-1 W1 table block rules.
 - `tests/TestCgv2Adapter.cpp` covers the inquiry contract and adapter
   oracle parity.
-- `tests/TestCgv2StateExport.cpp` covers the O51 state export format and
-  hash.
+- `tests/TestCgv2StateExport.cpp` covers the O51 state export format,
+  complete map/basis metadata, convention validation, A=5 metadata,
+  quoted record paths and hash.
 - `tests/TestCgv2GoldenRows.cpp` freezes 18 Set 0/1/2 rows on the
   committed `examples/force-sets` fixtures through the F3/F4 adapter path
   (F5 promotion/oracle decision: cgv2 library front end canonical for
@@ -63,10 +70,14 @@ deferred; see [`docs/cgv2.md`](../docs/cgv2.md) and O48/O50 in
 [`docs/open-items.md`](../docs/open-items.md).
 
 Open item O51 covers coefficient-level wavefunction export: separate
-state file plus record pointer/hash for retained coefficients, map/basis
-hash, energy/residuals and full basis/sector/component metadata, with a
-conservative `BackendCapabilities::supportsStateExport` check and no CSV
-column changes. Coordinate-space evaluation is deferred.
+state file plus record pointer/hash for retained coefficients, complete
+map fields, basis fingerprint, energy/residuals and full
+basis/sector/component metadata with explicit convention tokens and no
+CSV column changes. `BackendCapabilities::supportsStateExport` is
+conservative false because the adapter/backend retrieval path is not
+wired; explicit/perturbative retrieval, combined cluster/alpha-core
+basis metadata, a reader round-trip and coordinate-space evaluation
+remain open follow-ups.
 
 ## Build and run
 
