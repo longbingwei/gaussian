@@ -194,6 +194,12 @@ file lists and gate results live in the dated worklog entry
   file-by-file list or a test log);
 - a pointer line: `Details and gate results: docs/worklog.md (R52).`
 
+Do not create a standalone commit for only a few lines of documentation.
+Batch small documentation edits with the accompanying code/feature/plan
+split, or leave them in the working tree until a substantive docs update.
+Standalone documentation commits are reserved for substantial plan or
+reference updates.
+
 Completed splits are committed locally as they finish (see `AGENTS.md`);
 do not push unless the user explicitly requests it. Do not rewrite pushed
 commits; when a split is still local, fix its message before landing it.

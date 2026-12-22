@@ -1,3 +1,19 @@
+# 2026-12-22: R131 Physics-first CG-v2 plan and doc-commit policy
+
+- Rewrote `docs/cgv2.md` as a detailed physics-first Set 0/1/2 plan:
+  explicit pair/many-body/contact/trap operators, canonical singlet/triplet
+  strengths, `1S0`/`3S1`-only Set contacts with `3P0`/`SD` excluded from
+  the sets (while distinguishing Set-1 W1 table blocks), per-system
+  A=2/3-4/5-6 realizations, overrides/provenance, legacy boundary,
+  validation rules and oracle-parity tests. Added the planning guideline
+  that implementation details may be deferred while the physics contract
+  stays explicit.
+- Updated `AGENTS.md` and `docs/codestyle.md` so tiny documentation-only
+  edits are not committed standalone; small doc edits must be batched
+  with the adjacent code/feature/plan split or a substantive docs update.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation/planning change).
+
 # 2026-12-22: R129 Link Force sets section to manual and sync manual
 
 - Added manual links throughout the `docs/forces.md` Force sets section:
