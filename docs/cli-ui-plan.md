@@ -1,10 +1,10 @@
 # CLI output and job-runner design plan
 
-Status: agreed design plan (O47, 2026-12-22); native table output
-implemented in R170, Python report in R171, Python job runner pending
-(R172). This plan covers human-readable CLI output, Python report
-tooling and job-runner conveniences. It does not change the physics
-contract, solver drivers or canonical CSV/record formats.
+Status: agreed design plan (O47, 2026-12-22); implemented: native table
+output R170, Python report R171, Python job runner R173. This plan
+covers human-readable CLI output, Python report tooling and job-runner
+conveniences. It does not change the physics contract, solver drivers or
+canonical CSV/record formats.
 
 ## Goals and non-goals
 
@@ -165,8 +165,13 @@ Use the existing cgv1 CSV only as the compatibility schema/oracle.
    tables, two-file `--compare` deltas, multi-file stacking, optional
    matplotlib plot) with `TestGausscodeReport` tests using committed
    examples; see `manual.md` "Python report (O47)".
-3. **Python job runner:** `scripts/gausscode_run.py` with preset,
-   override, dry-run, output-directory and batch-summary tests.
+3. **Python job runner:** done in R173: `scripts/gausscode_run.py` with
+   presets, `--job` override, `key=value` passthrough, binary/basis
+   preflight with the exact fixture setup command, per-run output
+   directory (`output.csv`, optional `record.txt`, `job.txt`,
+   `command.txt`, `run.log`), `summary.json`, `--dry-run`, `--threads`/
+   `--workers`, `--fail-fast` and `TestGausscodeRun` tests; see
+   `manual.md` "Python job runner (O47)".
 4. **Deferred:** `--format json` and generic `--output PATH` only when a
    concrete consumer or workflow requires them.
 

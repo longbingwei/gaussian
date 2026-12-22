@@ -683,6 +683,37 @@ and 47-column perturbative schemas):
 Errors (unknown columns, missing files, mismatched keys) exit 2 with a
 message on stderr.
 
+## Python job runner (O47)
+
+`scripts/gausscode_run.py` is a thin runner around `gausscode job`
+(job files stay the source of truth; no physics defaults are parsed):
+
+    python scripts/gausscode_run.py TARGET [TARGET ...] --out DIR \
+        [--binary PATH] [--record] [--threads N] [--workers N] \
+        [--dry-run] [--fail-fast] [key=value ...]
+
+- Targets are presets (`a2`/`deuteron`, `a3`/`triton`, `a4`/`alpha`,
+  `a5`/`nalpha`, `a6`) mapping to `examples/jobs/*.job`, or explicit
+  `.job` paths; `--job FILE` (repeatable) overrides positional preset
+  targets.
+- Trailing `key=value` overrides are forwarded unchanged to `gausscode
+  job`; the runner appends `csv=<run>/output.csv`, `format=table` and
+  (with `--record`) `record=<run>/record.txt` so each run writes into
+  `DIR/<target>/` (`output.csv`, `record.txt`, `job.txt`, `command.txt`,
+  `run.log`). `DIR/summary.json` records status, return code, command
+  and output paths.
+- Preflight checks the binary (`cmake --build build --parallel`) and the
+  job's `basis` fixture; a missing generated fixture prints the setup
+  command (`ctest --test-dir build -R ExportFixtures`) instead of
+  generating data.
+- `--dry-run` prints the exact command/environment without creating
+  files; `--threads N` sets `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS=1`
+  is the default for child runs, and `--workers N` runs independent
+  targets in parallel (with `OMP_NUM_THREADS=1` unless `--threads` is
+  given). `--fail-fast` stops at the first failed target (remaining
+  targets are reported as skipped); the default continues and exits
+  nonzero if any target failed.
+
 ## Job files and constants
 
 `gausscode job FILE [key=value ...]`: `key = value` lines, `#`

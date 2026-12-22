@@ -1,3 +1,21 @@
+# 2026-12-22: R173 O47 Python job runner
+
+- Added `scripts/gausscode_run.py`: presets a2/deuteron, a3/triton,
+  a4/alpha, a5/nalpha, a6 -> examples/jobs/*.job, job paths and `--job`
+  override; trailing key=value passthrough; binary and basis preflight
+  (missing fixture prints `ctest --test-dir build -R ExportFixtures`);
+  per-run output dir with output.csv, optional record.txt, job.txt,
+  command.txt, run.log and batch summary.json; `--dry-run`,
+  `--threads`, `--workers`, `--fail-fast`; OPENBLAS_NUM_THREADS=1
+  default and OMP_NUM_THREADS=1 under --workers unless --threads.
+- Added `TestGausscodeRun` (`shared;fast;cli`) using a fake binary and
+  temp job files; docs updated (manual "Python job runner (O47)",
+  testing.md, cli-ui-plan done, O47 done, docs index).
+- Gates: TestGausscodeRun (9 tests) and TestGausscodeReport pass;
+  check-fast --parallel 12 passed 46/46 in 49.63 s ctest (54.52 s
+  target wall); git diff --check clean; no C++ or reference-data
+  changes.
+
 # 2026-12-22: R172 Parallelize check-fast (R168 audit fix)
 
 - R168 pinned every native test to `OMP_NUM_THREADS=1`; the serial

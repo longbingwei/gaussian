@@ -284,6 +284,13 @@ CTest targets:
   sorts and renders text/Markdown, compares two files with numeric
   deltas, stacks multiple files with a `source` column, rejects unknown
   columns/keys, and exercises the CLI via subprocess.
+- `TestGausscodeRun` (`shared;fast;cli`) — O47 runner gate
+  (`scripts/tests/test_gausscode_run.py`): preset aliases/job parsing,
+  missing-basis preflight setup command, `--dry-run` command printing
+  and `--job` override, real runs with a fake binary (output.csv,
+  job.txt, command.txt, run.log, summary.json, env overrides), failure
+  continue vs `--fail-fast`, `--workers 2` env pinning, and usage
+  errors.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.
