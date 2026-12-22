@@ -160,6 +160,11 @@ CTest targets:
   (`setN;examples;fast;cli`) — run all five `examples/force-sets/setN/*.job`
   files from the repository root with temporary outputs and verify the
   A=2–6 rows, 47-column CSV, `status=ok` record and Set-1 W1 table fields.
+- `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
+  (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
+  (`cgv2;slow;adapter`) and `TestCgv2GoldenRows` (`cgv2;slow;golden`) —
+  cgv2 schema/capability, cgv1 oracle parity, coefficient-level state
+  export validation and the frozen Set 0/1/2 regression rows.
 - `TestCli` — the binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of

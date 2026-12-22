@@ -221,12 +221,15 @@ OperatorCharacter operatorCharacter(const TableTerm &table) {
 
 OperatorCharacter forceSetCharacter(const ResolvedForceSet &spec) {
   OperatorCharacter out;
+  bool seenParity = false;
   auto combine = [&](const OperatorCharacter &c) {
     if (c.rotation != RotationalCharacter::Scalar)
       out.rotation = RotationalCharacter::NonScalar;
-    if (c.parity != ParityCharacter::Even) {
-      out.parity = out.parity == ParityCharacter::Even ? c.parity
-                                                       : ParityCharacter::Mixed;
+    if (!seenParity) {
+      out.parity = c.parity;
+      seenParity = true;
+    } else if (out.parity != c.parity) {
+      out.parity = ParityCharacter::Mixed;
     }
     if (c.isospin == IsospinCharacter::Breaking ||
         (c.isospin == IsospinCharacter::TzConserving &&

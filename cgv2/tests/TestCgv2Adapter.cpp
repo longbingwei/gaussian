@@ -36,6 +36,8 @@ void check(bool cond, const char *expr, int line) {
 
 void checkClose(double got, double want, double tol, const char *expr,
                 int line) {
+  // tol is relative to max(1, |want|); callers pass the relative tolerance,
+  // not a pre-scaled value.
   if (!(std::fabs(got - want) <= tol * std::max(1.0, std::fabs(want)))) {
     std::printf("FAIL %s:%d: %s: got %.12g want %.12g\n", __FILE__, line, expr,
                 got, want);
@@ -109,9 +111,9 @@ std::vector<std::string> sourceNames(const gs::PerturbativeLevel &lv) {
 void compareLevel(const gs::PerturbativeLevel &got,
                   const gs::PerturbativeLevel &want, const char *what) {
   CHECK(sourceNames(got) == sourceNames(want));
-  CHECK_CLOSE(got.e0, want.e0, 1e-9 * std::max(1.0, std::fabs(want.e0)));
-  CHECK_CLOSE(got.e1, want.e1, 1e-8 * std::max(1.0, std::fabs(want.e1)));
-  CHECK_CLOSE(got.e2, want.e2, 1e-8 * std::max(1.0, std::fabs(want.e2)));
+  CHECK_CLOSE(got.e0, want.e0, 1e-9);
+  CHECK_CLOSE(got.e1, want.e1, 1e-8);
+  CHECK_CLOSE(got.e2, want.e2, 1e-8);
   CHECK_CLOSE(got.matterRadius.r, want.matterRadius.r, 1e-8);
   CHECK_CLOSE(got.matterRadius.delta, want.matterRadius.delta, 1e-8);
   std::printf("  %s: E0 %.6f E1 %.6f E2 %.6f sources %zu\n", what, got.e0,
@@ -236,6 +238,10 @@ int main() {
     oddPWTerm.label = "pw1";
     oddPWTerm.table = std::make_shared<gs::NNTable>(oddPW);
     CHECK(operatorCharacter(oddPWTerm).parity == ParityCharacter::Odd);
+    CHECK(forceSetCharacter(set1).parity == ParityCharacter::Even);
+    ResolvedForceSet setP30 = set1;
+    setP30.w1Table = pOnlyTerm;
+    CHECK(forceSetCharacter(setP30).parity == ParityCharacter::Mixed);
 
     QuantumContext ctx;
     ctx.particles = 3;
@@ -317,6 +323,23 @@ int main() {
         gs::makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
     base.force.nn = std::make_shared<gs::NNTable>();
     expectThrow([&] { adaptForceSet(set0, ctx, base); }, "base run NN table");
+
+    base.force.nn.reset();
+    base.force.separablePair = gs::SeparablePairForce{1.0, 1.0, 1.0, 1.0};
+    expectThrow([&] { adaptForceSet(set0, ctx, base); },
+                "base run separable pair");
+
+    // The neutral seam also rejects contaminated base configuration for
+    // the cgv1 force-set translator.
+    const gs::ForceSetMaterialization material = forceSetMaterialization(set0);
+    base.force.separablePair.reset();
+    base.tables = std::make_shared<gs::TablePotentialSet>();
+    expectThrow([&] { gs::materializeForceSet(material, base); },
+                "base run tables");
+    base.tables.reset();
+    base.force.nn = std::make_shared<gs::NNTable>();
+    expectThrow([&] { gs::materializeForceSet(material, base); },
+                "base run NN table");
   }
 
   // 2. Oracle parity: A=2 Set 0/1/2 with tiny radial basis.

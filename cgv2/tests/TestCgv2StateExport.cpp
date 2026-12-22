@@ -131,6 +131,18 @@ int main() {
   CHECK(spacedRecord == "state_file=\"" + spacedPath.string() +
                             "\" state_sha256=" + spacedFile.sha256);
 
+  const fs::path quotedPath = dir / "state \"file\".txt";
+  const StateExportFile quotedFile =
+      writeStateFile(quotedPath.string(), exported);
+  std::string escapedPath;
+  for (char c : quotedPath.string()) {
+    if (c == '"' || c == '\\')
+      escapedPath += '\\';
+    escapedPath += c;
+  }
+  CHECK(stateExportRecord(quotedFile) ==
+        "state_file=\"" + escapedPath + "\" state_sha256=" + quotedFile.sha256);
+
   CHECK(!cgv1BackendCapabilities().supportsStateExport);
   CHECK(!checkStateExportCapability().ok);
   BackendCapabilities withState = cgv1BackendCapabilities();
@@ -152,6 +164,18 @@ int main() {
     StateExport bad = exported;
     bad.state.map.C.pop_back();
     expectThrow([&] { stateExportText(bad); }, "map C size");
+  }
+  {
+    StateExport bad = exported;
+    bad.state.c[0] += 1.0;
+    expectThrow([&] { stateExportText(bad); },
+                "state c does not match map C times state z");
+  }
+  {
+    StateExport bad = exported;
+    for (double &value : bad.state.z)
+      value *= 2.0;
+    expectThrow([&] { stateExportText(bad); }, "state z is not normalized");
   }
   {
     StateExport bad = exported;
@@ -180,65 +204,70 @@ int main() {
     expectThrow([&] { stateExportText(bad); }, "non-finite");
   }
 
-  // A=5 cluster metadata is serialized and required.
-  {
-    gs::Basis b5;
-    b5.particles = 5;
-    b5.dim = 4;
-    b5.shapes = 1;
-    b5.widths.assign(16, 0.0);
-    for (int a = 0; a < 4; ++a)
-      b5.widths[(size_t)a * 4 + a] = 0.5;
-    b5.directions.assign(4, 0.0);
-    gs::RetainedState st5;
-    st5.system = "n-alpha";
-    st5.channel = "S";
-    st5.h0Mev = 20.0;
-    st5.index = 0;
-    st5.energyMev = -1.0;
-    st5.residual = 0.0;
-    st5.retainedResidual = 0.0;
-    st5.discardedResidual = 0.0;
-    st5.map.inputShapes = 1;
-    st5.map.selected = 1;
-    st5.map.rank = 1;
-    st5.map.ids = {0};
-    st5.map.scale = {1.0};
-    st5.map.spectrum = {1.0};
-    st5.map.overlapTolerance = 1e-8;
-    st5.map.diagonalFloor = 0.0;
-    st5.map.C = {1.0};
-    st5.map.basisHash = gs::basisFingerprint(b5);
-    st5.z = {1.0};
-    st5.c = {1.0};
-    StateExport e5;
-    e5.state = st5;
-    e5.basis = b5;
-    e5.context.particles = 5;
-    e5.context.orbitalL = 0;
-    e5.context.clusterComponent = 2;
-    e5.twoS = 1;
-    e5.twoT = 1;
-    e5.twoJ = 1;
-    e5.parity = 1;
-    e5.permutationConvention = "cluster-internal";
-    e5.spinIsospinConvention = "cluster";
-    e5.clusterConvention = "Cluster.h";
-    const std::string t5 = stateExportText(e5);
-    CHECK(t5.find("particles 5\n") != std::string::npos);
-    CHECK(t5.find("clusterComponent 2\n") != std::string::npos);
-    CHECK(t5.find("clusterConvention Cluster.h\n") != std::string::npos);
-    CHECK(t5.find("map_C 1 1 1.0\n") != std::string::npos);
+  // A=5/6 cluster metadata is serialized and required.
+  auto checkClusterExport = [&](int A, int component) {
+    const int dim = A - 1;
+    gs::Basis bA;
+    bA.particles = A;
+    bA.dim = dim;
+    bA.shapes = 1;
+    bA.widths.assign((size_t)dim * dim, 0.0);
+    for (int a = 0; a < dim; ++a)
+      bA.widths[(size_t)a * dim + a] = 0.5;
+    bA.directions.assign((size_t)dim, 0.0);
+    gs::RetainedState stA;
+    stA.system = A == 5 ? "n-alpha" : "a6";
+    stA.channel = "S";
+    stA.h0Mev = 20.0;
+    stA.index = 0;
+    stA.energyMev = -1.0;
+    stA.residual = 0.0;
+    stA.retainedResidual = 0.0;
+    stA.discardedResidual = 0.0;
+    stA.map.inputShapes = 1;
+    stA.map.selected = 1;
+    stA.map.rank = 1;
+    stA.map.ids = {0};
+    stA.map.scale = {1.0};
+    stA.map.spectrum = {1.0};
+    stA.map.overlapTolerance = 1e-8;
+    stA.map.diagonalFloor = 0.0;
+    stA.map.C = {1.0};
+    stA.map.basisHash = gs::basisFingerprint(bA);
+    stA.z = {1.0};
+    stA.c = {1.0};
+    StateExport eA;
+    eA.state = stA;
+    eA.basis = bA;
+    eA.context.particles = A;
+    eA.context.orbitalL = 0;
+    eA.context.clusterComponent = component;
+    eA.twoS = 1;
+    eA.twoT = 1;
+    eA.twoJ = 1;
+    eA.parity = 1;
+    eA.permutationConvention = "cluster-internal";
+    eA.spinIsospinConvention = "cluster";
+    eA.clusterConvention = "Cluster.h";
+    const std::string tA = stateExportText(eA);
+    CHECK(tA.find("particles " + std::to_string(A) + "\n") !=
+          std::string::npos);
+    CHECK(tA.find("clusterComponent " + std::to_string(component) + "\n") !=
+          std::string::npos);
+    CHECK(tA.find("clusterConvention Cluster.h\n") != std::string::npos);
+    CHECK(tA.find("map_C 1 1 1.0\n") != std::string::npos);
 
-    StateExport bad5 = e5;
-    bad5.context.clusterComponent.reset();
-    expectThrow([&] { stateExportText(bad5); },
+    StateExport badA = eA;
+    badA.context.clusterComponent.reset();
+    expectThrow([&] { stateExportText(badA); },
                 "requires an explicit clusterComponent");
-    bad5 = e5;
-    bad5.clusterConvention.clear();
-    expectThrow([&] { stateExportText(bad5); },
+    badA = eA;
+    badA.clusterConvention.clear();
+    expectThrow([&] { stateExportText(badA); },
                 "requires a non-empty clusterConvention");
-  }
+  };
+  checkClusterExport(5, 2);
+  checkClusterExport(6, 5);
 
   fs::remove_all(dir);
 

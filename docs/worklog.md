@@ -1,3 +1,31 @@
+# 2026-12-22: R161 Address CG-v2 audit follow-ups and status docs
+
+- Fixed `forceSetCharacter` parity combination so even/odd contributions
+  produce `Mixed` instead of the odd-only-table edge case reporting
+  `Odd`; added a 3P0-only table force-set test.
+- Fixed the `CHECK_CLOSE` relative-tolerance double scaling in
+  `TestCgv2GoldenRows` and `TestCgv2Adapter`, restoring the intended
+  2e-5 golden tolerance and 1e-9/1e-8 oracle tolerances.
+- Extended `validateStateExport` with normalized `z` and `c = C z`
+  checks; added tests for both, A=5/6 export metadata, and quoted/
+  escaped record paths. Documented the strict full-`Basis` directions
+  requirement and that convention tokens name rather than encode the
+  permutation/spin-isospin conventions.
+- Extended the shared `ForceSetMaterialize` seam to reject contaminated
+  base runs (`tables`, `iterateTensor`, `force.nn`/`nnTable`,
+  `force.separablePair`) for both the cgv1 translator and cgv2 adapter,
+  and rejected base `force.separablePair` in the adapter capability
+  check.
+- Clarified `checkStateExportCapability` as a query-only helper (no
+  current adapter state-retrieval path), updated `docs/cgv2.md` stale
+  F1-F3 status text and the current structure/flow section, updated
+  `cgv2/README.md`, `docs/open-items.md` O51, and added cgv2 targets to
+  `docs/testing.md`.
+- Gates: all five `TestCgv2*` targets plus `TestOperatorInventory` and
+  `TestSet0/1/2Inventory` passed; full native default CTest 58/58, heavy
+  4/4, legacy unittest 23/23, `legacy/scripts/check_examples.py` OK
+  (0 error), clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-22: R160 Correct CG-v2 state export capability and metadata
 
 - Corrected `cgv1BackendCapabilities().supportsStateExport` to false and

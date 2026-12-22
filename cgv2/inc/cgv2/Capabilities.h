@@ -84,11 +84,12 @@ std::string quantumContextRecord(const QuantumContext &context);
 BackendCapabilities cgv1BackendCapabilities();
 SystemContext systemContext(const QuantumContext &context);
 
-// Conservative backend state-export capability check. The cgv1 descriptor
+// Conservative backend state-export capability query. The cgv1 descriptor
 // advertises false because the adapter/backend state-retrieval path is not
 // wired (A=3/4 explicit-sector and perturbative states are gaps); the
 // coefficient-level StateExport utility remains available for
-// caller-provided retained states.
+// caller-provided retained states. This is a query helper for future
+// adapter state-export paths; no current adapter path calls it.
 CapabilityResult checkStateExportCapability(
     const BackendCapabilities &caps = cgv1BackendCapabilities());
 

@@ -76,6 +76,10 @@ checkAdapterCapability(const ResolvedForceSet &spec,
     return CapabilityResult{
         false, "cgv2 capability: base run NN table is not supported by the "
                "Set 0/1/2 adapter"};
+  if (base.force.separablePair)
+    return CapabilityResult{
+        false, "cgv2 capability: base run separable pair is not supported by "
+               "the Set 0/1/2 adapter"};
   return checkForceSetContext(spec, context, base.twoT, caps);
 }
 

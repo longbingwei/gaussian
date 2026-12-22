@@ -1,6 +1,8 @@
 // CG-v2 O51: coefficient-level retained-state export.
 #include "cgv2/StateExport.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -107,6 +109,9 @@ void validateStateExport(const StateExport &exported) {
   require(basis.shapes >= 1, "basis shapes must be positive");
   require((int)basis.widths.size() == basis.shapes * basis.dim * basis.dim,
           "basis widths size does not match shapes*dim*dim");
+  // Export enforces the full Basis invariant (directions present even for
+  // L=0); callers exporting L=0 cluster states must retain the fixture
+  // direction block.
   require((int)basis.directions.size() == basis.shapes * basis.dim,
           "basis directions size does not match shapes*dim");
   require(finiteVector(basis.widths) && finiteVector(basis.directions),
@@ -177,6 +182,20 @@ void validateStateExport(const StateExport &exported) {
           "state c size does not match map inputShapes");
   require(finiteVector(state.z) && finiteVector(state.c),
           "state coefficients contain non-finite values");
+  double zNorm2 = 0.0;
+  for (double value : state.z)
+    zNorm2 += value * value;
+  require(std::fabs(zNorm2 - 1.0) <= 1e-8, "state z is not normalized");
+  for (int a = 0; a < map.inputShapes; ++a) {
+    double cz = 0.0;
+    for (int k = 0; k < map.rank; ++k)
+      cz += map.C[(size_t)a * map.rank + k] * state.z[(size_t)k];
+    const double tol =
+        1e-9 *
+        std::max(1.0, std::max(std::fabs(cz), std::fabs(state.c[(size_t)a])));
+    require(std::fabs(cz - state.c[(size_t)a]) <= tol,
+            "state c does not match map C times state z");
+  }
   require(std::isfinite(state.h0Mev) && std::isfinite(state.energyMev) &&
               std::isfinite(state.residual) &&
               std::isfinite(state.retainedResidual) &&

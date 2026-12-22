@@ -73,7 +73,7 @@ perturbation remains deferred (O45); this plan covers selected-component
 A=5/6 perturbation only.
 
 Set 3, A=7/8 and symmetry-adapted O(d)/O(3d) CG are future goals outside
-the current F1-F3 scope. Their candidate scope and spike conditions are
+the current F1-F5 scope. Their candidate scope and spike conditions are
 recorded below and tracked under O46 and O25 (both parked); they do not
 change the set-independent Set 0/1/2 physics contract.
 
@@ -101,30 +101,31 @@ modules; dense solvers; the perturbation engine (`Perturbation`,
 `PerturbativeSector`, `Taylor`, `ResponseSvm`); SVM/basis generation; and
 observables.
 
-Current cgv2 code contains only F1 schema/resolution (`ForceSet`) and F2
-capability validation (`Capabilities`). F1/F2 currently reuse a small
-subset of the core through utility types (`NNTable` from
-`gausscode/Momentum.h`, `TablePotential`, `Csv`, `Hash`) and do not call
-the operator or perturbation engine yet. The planned F3 adapter maps
-`ResolvedForceSet` plus `QuantumContext` directly to
-`gausscode::PerturbativeSectorSpec` and the perturbation driver without
-using `OperatorInventory` internals; the cgv1 legacy prescriptions
-remain oracle/reference paths.
+Current cgv2 code implements F1 schema/resolution (`ForceSet`), F2
+capability validation (`Capabilities`), the F3 adapter (`SectorAdapter`),
+the F4/O51 coefficient-level serializer (`StateExport`) and F5 golden-row
+tests. The adapter maps `ResolvedForceSet` plus `QuantumContext` to
+`gausscode::PerturbativeSectorSpec` through the shared
+`ForceSetMaterialize` seam and the perturbation driver without using
+`OperatorInventory` internals; the cgv1 legacy prescriptions remain
+oracle/reference paths. The operator character, quantum-context and
+state-export capability queries remain conservative; O51 remains open
+for explicit/perturbative state retrieval, combined cluster/alpha-core
+basis metadata, a reader and coordinate-space evaluation.
 
-The intended flow is:
+The flow is:
 
 ```text
 cgv2 inventory
   -> ResolvedForceSet
   -> capability validation
-  -> F3 adapter (planned)
+  -> F3 adapter
   -> gausscode::PerturbativeSectorSpec
   -> gausscode perturbation / dense / SVM engine
   -> rows, records and diagnostics
 ```
 
-cgv2 owns no solver, basis generator or CLI; F4 is a library-only
-interface after F3 parity (no cgv2 CLI before the F5 decision). The
+cgv2 owns no solver, basis generator or CLI; it is library-only. The
 conservative F3 adapter exposes only what `gausscode_core` can guarantee
 and rejects unsupported quantum/symmetry contexts (O48/O50); wavefunction
 output is tracked as O51.
@@ -641,19 +642,24 @@ file format v2): retained state `z`/`c`, energy/residuals, complete
 `spectrum`, tolerance/floor and `C`), basis widths/directions plus
 `basisFingerprint`, quantum context/sector labels, and explicit
 permutation/spin-isospin/cluster convention tokens.
-`validateStateExport` checks dimensions, finite values, map invariants
-and the basis hash; `writeStateFile` writes a separate deterministic
-state file and the record line carries the quoted path and SHA-256. CSV
+`validateStateExport` checks dimensions, finite values, normalized `z`,
+`c = C z`, map invariants, the full `Basis` invariant (including
+directions even for L=0) and the basis hash; `writeStateFile` writes a
+separate deterministic state file and the record line carries the quoted
+path and SHA-256. The convention tokens name the conventions; they do not
+encode permutation weights or spin-isospin component ordering. CSV
 columns remain unchanged (16/47-column contract).
 
 - **Conservative capability:** `cgv1BackendCapabilities().supportsStateExport`
-  is false and `checkStateExportCapability` rejects unsupported backend
-  paths; `StateExport` is a serializer for caller-provided retained
-  states, not a wired adapter/backend state-retrieval path.
+  is false; `checkStateExportCapability` is a query helper for future
+  adapter state-export paths and no current adapter path calls it.
+  `StateExport` is a serializer for caller-provided retained states, not
+  a wired adapter/backend state-retrieval path.
 - **Open follow-ups:** A=3/4 explicit-sector state retrieval
   (`solveExplicitSector` currently does not take a retained-state output
   pointer), perturbative reference/`psi1` export, combined L=0+L=2
-  cluster bases and the alpha-core reference basis convention, a
+  cluster bases and the alpha-core reference basis convention, explicit
+  permutation weights/spin-isospin component ordering, a
   reader/reconstruction round-trip, and coordinate-space
   evaluation/density-grid output. `OperatorInventory` and wavefunction
   provenance remain separate from the force-set schema.
@@ -672,7 +678,7 @@ structure and refactoring prospect are assessed in
 
 ## Future spikes (parked)
 
-These are not part of current F1-F3 acceptance. Each spike starts with a
+These are not part of current F1-F5 acceptance. Each spike starts with a
 short charter fixing test geometry, numerical tolerances, memory/runtime
 ceiling and pass/fail before work begins. The scope below is not itself a
 finished gate; O46 tracks Set 3 and O25 tracks A=7/8 and O(d)/O(3d).
@@ -764,11 +770,13 @@ Committed in R157:
    writes a separate deterministic state file (v2 after R160) with
    `RetainedState` `z`/`c`, complete map fields, basis fingerprint,
    energy/residuals, basis and sector/component/`M_T` metadata, explicit
-   convention tokens and a quoted record pointer/hash;
+   convention tokens and a quoted record pointer/hash; validation checks
+   normalized `z`, `c = C z` and the basis hash (R161);
    `BackendCapabilities::supportsStateExport` remains conservative false
    because the adapter/backend retrieval path is not wired; O51 stays
    open for explicit/perturbative retrieval, combined cluster/alpha-core
-   basis metadata, a reader and coordinate-space evaluation.
+   basis metadata, explicit permutation/spin-isospin ordering, a reader
+   and coordinate-space evaluation.
 4. No duplicate physics defaults or solver logic in cgv2; no generic
    `SymmetryProfile`/`coupledSectors`/Wigner-Eckart machinery.
 

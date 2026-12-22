@@ -26,6 +26,8 @@ void check(bool cond, const char *expr, int line) {
 }
 void checkClose(double got, double want, double tol, const char *expr,
                 int line) {
+  // tol is relative to max(1, |want|); callers pass the relative tolerance,
+  // not a pre-scaled value.
   if (!(std::fabs(got - want) <= tol * std::max(1.0, std::fabs(want)))) {
     std::printf("FAIL %s:%d: %s: got %.12g want %.12g\n", __FILE__, line, expr,
                 got, want);
@@ -138,9 +140,9 @@ int main() {
     const gs::PerturbativeLevel lv = runCase(root, g);
     const std::string label =
         std::string(g.set) + " A=" + std::to_string(g.A) + " " + g.channel;
-    CHECK_CLOSE(lv.e0, g.e0, 2e-5 * std::max(1.0, std::fabs(g.e0)));
-    CHECK_CLOSE(lv.e1, g.e1, 2e-5 * std::max(1.0, std::fabs(g.e1)));
-    CHECK_CLOSE(lv.e2, g.e2, 2e-5 * std::max(1.0, std::fabs(g.e2)));
+    CHECK_CLOSE(lv.e0, g.e0, 2e-5);
+    CHECK_CLOSE(lv.e1, g.e1, 2e-5);
+    CHECK_CLOSE(lv.e2, g.e2, 2e-5);
     CHECK_CLOSE(lv.matterRadius.r, g.rm, 2e-5);
     std::printf("  %s: E0 %.9f E1 %.9f E2 %.9f r %.9f\n", label.c_str(), lv.e0,
                 lv.e1, lv.e2, lv.matterRadius.r);

@@ -24,8 +24,9 @@ Current stages (F1-F5):
   - A=2..6 mode rules, required `1S0`/`3S1` contacts, A=2 many-body
     rejection and Set-1 W1 table block capability matrix
   - `OperatorCharacter` table parity derived from present block orbital
-    labels; conservative `checkStateExportCapability` (`supportsStateExport`
-    is false on the current cgv1 descriptor)
+    labels; `forceSetCharacter` combines even/odd parity to `Mixed`;
+    query-only conservative `checkStateExportCapability`
+    (`supportsStateExport` is false on the current cgv1 descriptor)
 - `inc/cgv2/SectorAdapter.h`, `src/SectorAdapter.cpp` (F3)
   - `ResolvedForceSet` + `QuantumContext` -> `gausscode::PerturbativeSectorSpec`
     through the neutral `gausscode::ForceSetMaterialize` seam
@@ -37,8 +38,9 @@ Current stages (F1-F5):
 - `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)
   - coefficient-level retained-state export (v2) with complete
     `MetricMap` fields, basis fingerprint, basis/context metadata,
-    convention tokens, consistency validation and deterministic SHA-256
-    pointer for records (O51 remains open for retrieval/evaluator work)
+    convention tokens, normalized-`z`/`c = C z`/basis-hash validation and
+    deterministic SHA-256 pointer for records (O51 remains open for
+    retrieval/evaluator and explicit weight/ordering metadata work)
 - `tests/TestCgv2ForceSet.cpp` covers committed `examples/force-sets/`
   parsing, canonical records, overrides and schema rejections.
 - `tests/TestCgv2Capabilities.cpp` covers valid modes, capability
@@ -72,12 +74,15 @@ deferred; see [`docs/cgv2.md`](../docs/cgv2.md) and O48/O50 in
 Open item O51 covers coefficient-level wavefunction export: separate
 state file plus record pointer/hash for retained coefficients, complete
 map fields, basis fingerprint, energy/residuals and full
-basis/sector/component metadata with explicit convention tokens and no
-CSV column changes. `BackendCapabilities::supportsStateExport` is
-conservative false because the adapter/backend retrieval path is not
-wired; explicit/perturbative retrieval, combined cluster/alpha-core
-basis metadata, a reader round-trip and coordinate-space evaluation
-remain open follow-ups.
+basis/sector/component metadata with convention tokens and no CSV column
+changes. Validation checks normalized `z`, `c = C z` and the basis hash;
+the convention tokens name the conventions rather than encoding
+permutation weights or spin-isospin component ordering.
+`BackendCapabilities::supportsStateExport` is conservative false and
+`checkStateExportCapability` is query-only because the adapter/backend
+retrieval path is not wired; explicit/perturbative retrieval, combined
+cluster/alpha-core basis metadata, a reader round-trip and
+coordinate-space evaluation remain open follow-ups.
 
 ## Build and run
 

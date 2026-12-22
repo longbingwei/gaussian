@@ -75,6 +75,25 @@ bool sameForceTerm(const ForceTerm &a, const ForceTerm &b) {
 PerturbativeSectorSpec
 materializeForceSet(const ForceSetMaterialization &material,
                     PerturbativeSectorSpec spec) {
+  // Set 0/1/2 has no table-driven H0, base NN table, separablePair base
+  // field or Stage B iterateTensor; reject contaminated run configuration
+  // here so both the cgv1 translator and cgv2 adapter share the guard.
+  if (spec.tables)
+    throw std::invalid_argument(
+        "materializeForceSet: base run tables are not supported by the "
+        "Set 0/1/2 materialization");
+  if (spec.iterateTensor)
+    throw std::invalid_argument(
+        "materializeForceSet: Stage B iterateTensor is not supported by the "
+        "Set 0/1/2 materialization");
+  if (spec.force.nn || !spec.force.nnTable.empty())
+    throw std::invalid_argument(
+        "materializeForceSet: base run NN table is not supported by the "
+        "Set 0/1/2 materialization");
+  if (spec.force.separablePair)
+    throw std::invalid_argument(
+        "materializeForceSet: base run separable pair is not supported by the "
+        "Set 0/1/2 materialization");
   // H0 many-body terms must match the run spec's force contributions.
   std::vector<ForceTerm> expected;
   expected.reserve(material.h0ManyBody.size());

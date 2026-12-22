@@ -12,11 +12,13 @@ namespace cgv2 {
 // O51 coefficient-level wavefunction output. A bare coefficient vector is
 // ambiguous without the basis, retained metric map and conventions, so the
 // export carries the retained state (z/c, map, energy/residuals), basis
-// definition, quantum context, sector labels and explicit convention
-// tokens. This is a self-describing serializer for a caller-provided
-// retained state with one basis; combined L=0+L=2 cluster bases, the
-// alpha-core reference basis, explicit-sector/perturbative retrieval and
-// coordinate-space evaluation remain follow-ups under O51.
+// definition, quantum context, sector labels and convention tokens. The
+// tokens name the conventions; they do not encode permutation weights or
+// spin-isospin component ordering, so consumers must know the named
+// convention. This is a serializer for a caller-provided retained state
+// with one basis; combined L=0+L=2 cluster bases, the alpha-core reference
+// basis, explicit-sector/perturbative retrieval, a reconstruction reader
+// and coordinate-space evaluation remain follow-ups under O51.
 struct StateExport {
   gausscode::RetainedState state;
   gausscode::Basis basis;
@@ -40,9 +42,10 @@ struct StateExportFile {
   std::string sha256;
 };
 
-// Validate dimensions, finite values, map invariants, basis fingerprint and
-// quantum-context/convention completeness. Throws std::invalid_argument
-// naming the inconsistent field.
+// Validate dimensions, finite values, map invariants, normalized z,
+// c = C z, basis fingerprint and quantum-context/convention completeness.
+// Enforces the full Basis invariant including directions even for L=0;
+// throws std::invalid_argument naming the inconsistent field.
 void validateStateExport(const StateExport &state);
 
 // Deterministic text serialization of one retained state; validates first
