@@ -1,3 +1,23 @@
+# 2026-12-22: R177 Independent cgv2 invariant tests
+
+- Added `cgv2/tests/TestCgv2Invariants.cpp` (`cgv2;slow;invariants`,
+  `TestCgv2Invariants`): through-adapter oracle-free checks for the
+  section-1 cases (set0 A=3, set2 A=4, set0 A=5 component 1) covering
+  symmetric H0, reference eigen residual/norm, response orthonormality,
+  `C^T N C = I`, perturbation arithmetic (`e2 = e2Direct + e2Iter`,
+  cumulative, norm split, source split symmetry, `psi1 ⊥ reference`,
+  residuals), W1 lambda-scaling linearity/zero control, SU(4)
+  degeneracy/sensitivity (triton [21] partners and alpha (2,0)/(0,2),
+  including the (1,1) spectrum containment check), many-body kernel
+  symmetry/PSD/zero control, the exact single-shape trap limit for A=3
+  and A=4, and `perturbativeReferenceExport` psi1 consistency/round-trip.
+- Registered in `cgv2/CMakeLists.txt` (OpenMP pin list updated); docs
+  updated (`docs/testing.md` label/test list, `docs/cgv2.md` testing
+  strategy, `cgv2/README.md`).
+- Gates: full build OK; cgv2 suite 6/6 in `15.62 s` (`TestCgv2Invariants`
+  `0.21 s`); clang-format dry-run and `git diff --check` clean. No
+  production code or reference-data changes.
+
 # 2026-12-22: R176 Address two audits of R168–R175
 
 - cgv2 O51: `perturbativeReferenceExport` now rejects coupled Stage B

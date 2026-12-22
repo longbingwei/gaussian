@@ -48,7 +48,16 @@ add_test(NAME TestCgv2GoldenRows COMMAND TestCgv2GoldenRows)
 set_tests_properties(TestCgv2GoldenRows PROPERTIES
   LABELS "cgv2;slow;golden")
 
+add_executable(TestCgv2Invariants tests/TestCgv2Invariants.cpp)
+target_link_libraries(TestCgv2Invariants PRIVATE cgv2_force_sets gausscode_core)
+target_compile_options(TestCgv2Invariants PRIVATE -Wall -Wextra)
+target_compile_definitions(TestCgv2Invariants PRIVATE
+  CGV2_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME TestCgv2Invariants COMMAND TestCgv2Invariants)
+set_tests_properties(TestCgv2Invariants PROPERTIES
+  LABELS "cgv2;slow;invariants")
+
 # Match the top-level native-test OpenMP pin.
 set_property(TEST TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
-  TestCgv2StateExport TestCgv2GoldenRows
+  TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
   APPEND PROPERTY ENVIRONMENT "OMP_NUM_THREADS=1")

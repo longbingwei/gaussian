@@ -458,13 +458,19 @@ be layered and compare against it:
 5. **Independent invariant tests:** beyond cgv1 parity, test Gaussian
    and operator identities, Pauli-null projections, overlap/kinetic
    consistency, projector idempotence/Hermiticity, exact harmonic or
-   trapped limits and block-apply adjointness. Oracle parity is a
-   migration gate for Set 0/1/2 only; it is not validation for Set 3,
-   A=7/8 or symmetry adaptation.
+   trapped limits and block-apply adjointness. `TestCgv2Invariants`
+   (R177) implements the through-adapter invariants: reference/response
+   space identities (symmetric H0, eigen residual, response
+   orthogonality, `C^T N C = I`), perturbation arithmetic identities, W1
+   scaling linearity, SU(4) degeneracy/sensitivity, many-body kernel
+   symmetry/PSD, the exact single-shape trap limit and state-export
+   consistency. Oracle parity is a migration gate for Set 0/1/2 only; it
+   is not validation for Set 3, A=7/8 or symmetry adaptation.
 6. **cgv2-path golden rows:** `TestCgv2GoldenRows` freezes the committed
    `examples/force-sets` Set 0/1/2 rows through the F3/F4 adapter path
-   (A=2..6); `TestCgv2Adapter` checks oracle parity, and
-   `TestCgv2StateExport` checks coefficient-level state export.
+   (A=2..6); `TestCgv2Adapter` checks oracle parity,
+   `TestCgv2StateExport` checks coefficient-level state export and
+   `TestCgv2Invariants` checks the independent invariants above.
 
 cgv1 remains the numerical oracle for Set 0/1/2 migration. It is not
 modified by cgv2 development except for explicitly approved, narrow plan

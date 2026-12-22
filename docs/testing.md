@@ -80,7 +80,7 @@ CTest labels are orthogonal: ownership `set0`/`set1`/`set2`/`shared`/
 `legacy`, speed `fast`/`slow`/`heavy`, section group `cluster`/`svm`/
 `target`, capability `inventory`/`cli`/`a2`/`a3a4`/`a5a6`/`all6`/
 `examples`/`core`/`states`/`solves`/`l2`/`pt`/`separable`/`stageab`/
-`table`/`svmcluster`/`manifest`, plus `setup` for fixture generators. New Set-0/1/2 tests and labels are introduced
+`table`/`svmcluster`/`manifest`/`invariants`, plus `setup` for fixture generators. New Set-0/1/2 tests and labels are introduced
 with the force-set refactor (`force-set-refactor-plan.md`, O44).
 
 The monolithic `TestCluster`, `TestSvm` and `TestTargetForces`
@@ -197,9 +197,12 @@ CTest targets:
   A=2–6 rows, 47-column CSV, `status=ok` record and Set-1 W1 table fields.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
-  (`cgv2;slow;adapter`) and `TestCgv2GoldenRows` (`cgv2;slow;golden`) —
-  cgv2 schema/capability, cgv1 oracle parity, coefficient-level state
-  export validation and the frozen Set 0/1/2 regression rows.
+  (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`) and
+  `TestCgv2Invariants` (`cgv2;slow;invariants`) — cgv2 schema/capability,
+  cgv1 oracle parity, coefficient-level state export validation, frozen
+  Set 0/1/2 regression rows and oracle-free invariants (reference-space
+  identities, perturbation arithmetic, W1 scaling, SU(4) degeneracy,
+  many-body kernel PSD, exact trap limit, export consistency).
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,

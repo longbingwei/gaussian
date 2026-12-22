@@ -67,6 +67,11 @@ Current stages (F1-F5):
   committed `examples/force-sets` fixtures through the F3/F4 adapter path
   (F5 promotion/oracle decision: cgv2 library front end canonical for
   Set 0/1/2; cgv1 remains the numerical oracle/backend; no cgv2 CLI).
+- `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
+  the adapter: reference/response identities, `C^T N C = I`, perturbation
+  arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,
+  many-body kernel PSD, exact single-shape trap limit and export
+  consistency (R177).
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
 parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2
@@ -107,6 +112,6 @@ follow-ups.
 
 ```bash
 cmake -S . -B build
-cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport TestCgv2GoldenRows
-ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport|GoldenRows)' --output-on-failure
+cmake --build build --target TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
+ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport|GoldenRows|Invariants)' --output-on-failure
 ```
