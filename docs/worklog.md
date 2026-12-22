@@ -1,3 +1,14 @@
+# 2026-12-22: R138 Decouple future work in open-items from cgv2 experiment
+
+- Parked O48 (cgv2 F2/F3) pending a decision to continue the
+  experimental cgv2 track; F1 remains committed in R137.
+- Removed cgv2 dependency/ownership wording from O46 (Set 3) and O25
+  (A=7/8 and symmetry spikes), keeping the `docs/cgv2.md` future-spike
+  notes as reference only and independent of the cgv2 experiment.
+- Synced the `docs/cgv2.md` branch-status wording.
+- Gates: native `gausscode` target build and `git diff --check` clean
+  (documentation-only update).
+
 # 2026-12-22: R137 Commit cleaned CG-v2 F1 force-set core
 
 - Cleaned and committed the `cgv2/` F1 scaffold with the root
