@@ -39,7 +39,10 @@ and the tests that do not need generated fixtures still work.
     ctest --test-dir build --output-on-failure -LE heavy   # serial debug
     ctest --test-dir build -L heavy --output-on-failure
 
-`check-full` remains an alias for `check-default`.
+`check-full` remains an alias for `check-default`. Pass `--parallel 12`
+to a gate command to rebuild stale test programs in parallel; native
+CTest entries run with one OpenMP thread each, while the Python fixture
+generators and heavy scans keep the default environment.
 
 Useful CMake options:
 
@@ -58,9 +61,9 @@ Useful CMake options:
   `check-default`, `check-heavy` and `check-all` (default 12).
 
 With the default 12 CTest jobs the parallel default suite
-(`check-default`, 82 tests) takes about 2m 20s, the heavy scan fixtures
+(`check-default`, 82 tests) takes about 2 min, the heavy scan fixtures
 (A=6 at 902/1102 shapes, default n-alpha; label `heavy`) about 2 min,
-and the complete landing gate `check-all` about 5m 16s. See
+and the complete landing gate `check-all` about 5 min. See
 [`docs/testing.md`](docs/testing.md) for the full test inventory,
 fixture protocol and validation notes.
 

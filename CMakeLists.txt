@@ -285,7 +285,6 @@ set_tests_properties(TestSectionManifest PROPERTIES
 set(GAUSSCODE_CTEST_JOBS "12" CACHE STRING
     "Parallel ctest jobs for check-default, check-heavy and check-all")
 set(GAUSSCODE_CTEST_DEFAULT_COMMAND
-    ${CMAKE_COMMAND} -E env OMP_NUM_THREADS=1
     ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
     -j${GAUSSCODE_CTEST_JOBS} -LE heavy --output-on-failure)
 set(GAUSSCODE_CTEST_HEAVY_COMMAND
@@ -515,6 +514,18 @@ endif()
 
 add_subdirectory(cgv2)
 
+# Native tests use one OpenMP thread each under parallel CTest; the Python
+# fixture generators and heavy scans keep the default environment (the
+# legacy kernel export and heavy scans are OpenMP-sensitive).
+get_property(_gausscode_tests DIRECTORY PROPERTY TESTS)
+foreach(_test IN LISTS _gausscode_tests)
+  get_property(_labels TEST ${_test} PROPERTY LABELS)
+  if(_labels MATCHES "heavy" OR _test MATCHES "^Export")
+    continue()
+  endif()
+  set_property(TEST ${_test} APPEND PROPERTY ENVIRONMENT "OMP_NUM_THREADS=1")
+endforeach()
+
 # Gate targets build every test program before running so stale binaries
 # cannot pass a gate. Program targets are collected at registration; the
 # cgv2 tests live in the subdirectory added above.
@@ -528,7 +539,9 @@ foreach(_extra TestPhysConstFdv2Build ExportNNBuild
   endif()
 endforeach()
 list(REMOVE_DUPLICATES GAUSSCODE_GATE_DEPENDS)
-foreach(_gate check-fast check-default check-heavy)
+foreach(_gate check-fast check-default check-heavy
+        check-set0 check-set1 check-set2
+        check-set0-full check-set1-full check-set2-full)
   add_dependencies(${_gate} ${GAUSSCODE_GATE_DEPENDS})
 endforeach()
 

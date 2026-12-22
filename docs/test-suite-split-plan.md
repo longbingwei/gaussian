@@ -16,11 +16,13 @@ gates: `TestCluster`, `TestSvm` and `TestTargetForces`.
   manual `check-target-all`, `check-svm-all`, `check-cluster-all` targets.
 - Added `check-fast`, `check-default` (`check-full` alias), `check-heavy`,
   `check-target`, `check-svm` and `check-cluster` custom targets;
-  `check-default` sets `OMP_NUM_THREADS=1` (to avoid OpenMP
-  oversubscription) and runs `ctest -j${GAUSSCODE_CTEST_JOBS}`, while
-  the heavy fixture setup is Python/OpenMP-sensitive, so `check-heavy`
-  keeps the default environment. R167 added the 12-job default,
-  `check-all` and build dependencies for the gate targets.
+  `check-default` runs `ctest -j${GAUSSCODE_CTEST_JOBS}` and native
+  CTest entries carry `OMP_NUM_THREADS=1` per test (R168), while the
+  Python fixture generators and `check-heavy` keep the default
+  environment. R167 added the 12-job default, `check-all` and build
+  dependencies for the gate targets; R168 added `check-set*`
+  dependencies, per-test OpenMP pinning and the `--parallel` gate
+  invocation.
 - Measured R166 result: default native suite is 82 tests and runs in
   `184.0 s` (~3m 04s) with `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`,
   down from `490.6 s` (serial); `TestSectionManifest` passes. The
@@ -60,6 +62,29 @@ gates: `TestCluster`, `TestSvm` and `TestTargetForces`.
   chain and SMT contention (under 12-job load
   `TestPerturbativeLevels` 93.7 s, `TestSvmClusterStageB` 92.0 s,
   `TestClusterPtStageB6` 83.3 s, `TestCli` 79.7 s).
+
+## Gate follow-ups (R168)
+
+- Extended the gate dependencies to `check-set0/1/2` and
+  `check-set0/1/2-full` (same 59 dependency targets as the other gate
+  targets).
+- Moved the OpenMP pin from the `check-default` command to per-test
+  `ENVIRONMENT` entries appended for top-level native tests and the
+  five cgv2 tests (`OMP_NUM_THREADS=1`); `ExportFixtures`,
+  `ExportHeavyFixtures` and heavy-labelled tests keep the default
+  environment. `ExportFixtures` runs in ~15.6 s instead of ~25 s, and
+  `check-default` is plain `ctest -j$N -LE heavy`.
+- `cmake --build build --target <gate> --parallel 12` rebuilds stale
+  test programs in parallel and cuts the Makefile dependency-check
+  overhead from ~10 s to ~2.3 s.
+- Measured R168 result: default suite 82/82 at 12 jobs in `116.4 s` and
+  `115.4 s` ctest (`~1m 56s`), target wall `118.9 s` and `117.6 s` with
+  `--parallel 12`; slowest under load `TestPerturbativeLevels` 97.4 s,
+  `TestSvmClusterStageB` 96.3 s, `TestClusterPtStageB6` 94.6 s,
+  `TestCli` 92.8 s. `check-fast` 43/43 in `62.0 s` ctest (`64.5 s`
+  target wall). `check-all` passed end to end in `299.5 s` (~5m 00s):
+  default `117.8 s`, heavy 4/4 `111.7 s`, legacy 23/23 `22.6 s`,
+  reference data OK `43.4 s`.
 
 ## Baseline (R161 full gates)
 
@@ -276,8 +301,9 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
 3. Add custom targets:
    - `check-fast`: `ctest -LE "slow|heavy"`
    - `check-cluster`, `check-svm`, `check-target`
-   - `check-default` (`check-full` alias): `OMP_NUM_THREADS=1 ctest
-     -j$N -LE heavy` with `N = GAUSSCODE_CTEST_JOBS` (default 12)
+   - `check-default` (`check-full` alias): `ctest -j$N -LE heavy` with
+     `N = GAUSSCODE_CTEST_JOBS` (default 12) and native tests pinned to
+     `OMP_NUM_THREADS=1` per test
    - `check-heavy`: `ctest -j$N -L heavy` (default Python/OpenMP env)
    - `check-all`: `check-default`, `check-heavy`, legacy unittest and
      `check_examples.py` in sequence (defined when Python deps exist)
@@ -304,14 +330,16 @@ Labels: add `cluster`, `svm`, `target`, plus capability labels `cli`,
 - Slowest split CTest entry is below ~40 s on the current machine,
   except the retained A=6 Stage B cross-check section (~57 s) where a
   single section preserves the in-process `rg` vs `sys`/`lv` checks.
-- Native default `OMP_NUM_THREADS=1 ctest -j12 -LE heavy` measured
-  `129.0–129.4 s` (~2m 09s) at the R167 default (R166 4-job baseline
-  `184.0 s`; 8 jobs `134.1 s`); gate target wall `138.6 s` including the
-  test-program dependency check.
+- Native default `ctest -j12 -LE heavy` (native tests pinned to one
+  OpenMP thread) measured `115.4–116.4 s` (~1m 56s) at the R168 default
+  (R167: `129.0–129.4 s`; R166 4-job `184.0 s`); gate target wall
+  `117.6–118.9 s` including the test-program dependency check with
+  `--parallel 12`.
 - Full gate `check-all` including heavy, legacy and reference data
-  measured `316.3 s` (~5m 16s) at 12 jobs (R166 4-job phases summed to
-  ~6m 17s); verify by measurement rather than promising a lower bound.
-- `check-fast` remains ~77 s or faster (measured `57.5 s` ctest, `67.4 s`
+  measured `316.3 s` (~5m 16s) at 12 jobs in R167 (R166 4-job phases
+  summed to ~6m 17s); verify by measurement rather than promising a
+  lower bound.
+- `check-fast` remains ~77 s or faster (measured `62.0 s` ctest, `64.5 s`
   target wall).
 - Full gates pass.
 
@@ -402,18 +430,22 @@ This plan is intentionally conservative, but it has weaknesses to watch:
   jobs; the extra four slots are SMT siblings on this 8-core host and
   only shave ~5 s off the 8-job time (`129 s` vs `134 s`), while
   individual tests stretch under load.
-- The gate targets now declare executable dependencies; the Makefile
+- The gate targets declare executable dependencies; the Makefile
   generator checks every test-program target before CTest starts (59
   targets in the fdv2-enabled local build, 56 without the fdv2 opt-in),
-  which adds ~10 s to target wall time when the tree is up to date. This
-  is the price of preventing stale binaries from passing a gate; the
-  reported ctest times exclude it.
+  which adds ~10 s to target wall time serially and ~2.3 s with
+  `--parallel 12` when the tree is up to date. This is the price of
+  preventing stale binaries from passing a gate; the reported ctest
+  times exclude it. R168 extends the same dependency list to the
+  `check-set*` targets.
 - At 12 jobs the default suite is partly bound by the fixture chain:
-  `ExportFixtures` runs with `OMP_NUM_THREADS=1` (~25 s) and every
-  cluster section, `TestCli` and the replay tests wait for it. A faster
-  parallel fixture export (per-test OpenMP environment, ~15 s in the
-  heavy run) was considered for R167 but not adopted; it remains a
-  follow-up if the fixture chain becomes the dominant limit.
+  `ExportFixtures` ran with `OMP_NUM_THREADS=1` (~25 s) and every
+  cluster section, `TestCli` and the replay tests waited for it. R168
+  moves the pin to per-test environments so the Python export runs
+  multi-threaded (~15.6 s) while native tests stay single-threaded and
+  heavy scans keep the default environment; the default suite dropped
+  by ~13 s. The remaining tail is dominated by the long sections under
+  12-job load (`TestClusterPtStageB6` ~94.5 s, `TestCli` ~92.8 s).
 - Serial section times are all below ~40 s in isolation, but total CPU
   work rises slightly because section processes duplicate setup (for
   example, A=5/A=6 repeated table/basis construction). This is the

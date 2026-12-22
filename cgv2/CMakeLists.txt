@@ -47,3 +47,8 @@ target_compile_definitions(TestCgv2GoldenRows PRIVATE
 add_test(NAME TestCgv2GoldenRows COMMAND TestCgv2GoldenRows)
 set_tests_properties(TestCgv2GoldenRows PROPERTIES
   LABELS "cgv2;slow;golden")
+
+# Match the top-level native-test OpenMP pin.
+set_property(TEST TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
+  TestCgv2StateExport TestCgv2GoldenRows
+  APPEND PROPERTY ENVIRONMENT "OMP_NUM_THREADS=1")

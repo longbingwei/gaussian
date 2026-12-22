@@ -1,3 +1,29 @@
+# 2026-12-22: R168 Gate follow-ups
+
+- Extended the gate dependencies to `check-set0/1/2` and
+  `check-set0/1/2-full`; registered and closed O53. Recorded the agreed
+  autonomous sequence: R168 gate polish -> R169 O45 design note (parked
+  pending review) -> R170-R172 O47 CLI UI -> R173-R174 cgv2 O51.
+- Moved the OpenMP pin from a global `cmake -E env OMP_NUM_THREADS=1` on
+  `check-default` to per-test `ENVIRONMENT` entries appended for
+  top-level native tests and the five cgv2 tests; `ExportFixtures`,
+  `ExportHeavyFixtures` and heavy-labelled tests keep the default
+  environment, so `check-default` is plain `ctest -j$N -LE heavy`.
+  `ExportFixtures` now runs in ~15.6 s instead of ~25 s.
+- Gate invocations with `--parallel 12` rebuild stale test programs in
+  parallel and cut the Makefile dependency-check overhead from ~9.6 s to
+  ~2.3 s (documented in README/testing/codestyle/split plan).
+- Gates: `check-default` 82/82 at 12 jobs in `116.40 s` and `115.43 s`
+  ctest (wall `118.85 s` and `117.60 s`) vs R167 `129.0–129.4 s`;
+  `check-fast` 43/43 in `62.00 s` ctest (`64.48 s` wall, steady state;
+  the first post-commit run relinked 58 executables and took `92.41 s`
+  total with ctest `86.98 s` under transient load); `check-all
+  --parallel 12` passed end to end in `299.50 s` (~5m 00s): default
+  82/82 `117.81 s`, heavy 4/4 `111.67 s`, legacy 23/23 `22.572 s`,
+  reference data OK `43.4 s`. `TestSectionManifest` passed.
+  `git diff --check` clean; CMake/docs only (no C++ changes), no
+  production or reference-data changes.
+
 # 2026-12-22: R167 Gate integration: check-default, check-all, 12-job default
 
 - Renamed `check-full` to `check-default`; `check-full` remains an alias

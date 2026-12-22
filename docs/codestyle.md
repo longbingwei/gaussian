@@ -190,16 +190,18 @@ that can move shared numerical results or alter generated outputs.
 - changes touching shared numerical behavior (kernel, operators, solvers,
   perturbation engine, or shared reference conventions) or altering
   generated outputs require the full gates before landing: the full
-  native CTest (`check-default` / `OMP_NUM_THREADS=1 ctest -j$N -LE
-  heavy`, with `GAUSSCODE_CTEST_JOBS` defaulting to 12, for the parallel
-  default suite and `check-heavy` / `ctest -j$N -L heavy`; `check-all`
-  chains the default suite, heavy suite, legacy suite and reference-data
-  check in sequence as the one-command landing gate; `check-full` is an
-  alias for `check-default`; plain serial `ctest -LE heavy` remains
-  available for debugging), the full legacy suite
-  (`cd legacy && python -m unittest discover -s tests`), the
-  reference-data check, clang-format dry-run on changed C++ files, the
-  GCC/OpenMP-off portability build when touching C++ build paths, and
+  native CTest (`check-default` / `ctest -j$N -LE heavy`, with
+  `GAUSSCODE_CTEST_JOBS` defaulting to 12 and native CTest entries
+  pinned to `OMP_NUM_THREADS=1`, for the parallel default suite and
+  `check-heavy` / `ctest -j$N -L heavy`; `check-all` chains the default
+  suite, heavy suite, legacy suite and reference-data check in sequence
+  as the one-command landing gate and should be built with
+  `--parallel 12`; `check-full` is an alias for `check-default`; plain
+  serial `ctest -LE heavy` remains available for debugging), the full
+  legacy suite (`cd legacy && python -m unittest discover -s tests`),
+  the reference-data check, clang-format dry-run on changed C++ files,
+  the GCC/OpenMP-off portability build when touching C++ build paths,
+  and
   `docs/build_note.sh` when the note or label index changed. Use the
   repository Python (`.venv/bin/python` when present) so legacy
   dependencies are available. The aggregate section oracles

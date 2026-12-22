@@ -45,6 +45,14 @@ match it. The solver architecture and validation summary are in
     ctest --test-dir build --output-on-failure -LE heavy  # serial debugging
     ctest --test-dir build -L heavy --output-on-failure
 
+Pass `--parallel 12` with a gate command to rebuild stale test programs
+in parallel and cut the Makefile dependency-check overhead to ~2–3 s
+(serial: ~10 s). Native CTest entries (top-level and cgv2) carry
+`OMP_NUM_THREADS=1` in their test environment; the Python fixture
+generators (`ExportFixtures`, `ExportHeavyFixtures`) and the heavy scans
+keep the default environment. A single binary run directly still uses
+the default OpenMP thread count for multi-threaded debugging.
+
 CMake defaults to GNU `g++` (when available, unless `CXX` or
 `-DCMAKE_CXX_COMPILER=...` overrides it) and `-DGAUSSCODE_OPENMP=ON`
 (GNU `-fopenmp`/libgomp; Apple clang remains supported explicitly with
@@ -83,19 +91,21 @@ manifest against the CTest registrations. Aggregate oracles are manual
 custom targets (`check-target-all`, `check-svm-all`, `check-cluster-all`)
 and are not part of the default suite. CMake defines the gate ladder:
 `check-fast` (`ctest -LE "slow|heavy"`, serial), `check-default`
-(`OMP_NUM_THREADS=1 ctest -j$N -LE heavy`), `check-heavy`
-(`ctest -j$N -L heavy`, default Python/OpenMP environment), and
-`check-all` (complete landing gate: `check-default`, `check-heavy`, the
-legacy Python suite and `legacy/scripts/check_examples.py`,
-sequentially). `N` is the `GAUSSCODE_CTEST_JOBS` cache variable (default
-12). `check-full` is kept as an alias for `check-default`. The gate
-targets build all test programs first so stale binaries cannot pass a
-gate. `check-all` is defined only when the Python fixture dependencies
-(numpy, scipy, threadpoolctl) are found. Label targets `check-target`,
-`check-svm`, `check-cluster`, `check-set0`, `check-set1`, `check-set2`
-(fast: `ctest -L setN -LE "slow|heavy"`) and `check-setN-full` (`ctest
--L setN`) remain; the example gate is `ctest --test-dir build -L
-examples -LE slow`.
+(`ctest -j$N -LE heavy`; native tests carry `OMP_NUM_THREADS=1` per
+test), `check-heavy` (`ctest -j$N -L heavy`, default Python/OpenMP
+environment), and `check-all` (complete landing gate: `check-default`,
+`check-heavy`, the legacy Python suite and
+`legacy/scripts/check_examples.py`, sequentially). `N` is the
+`GAUSSCODE_CTEST_JOBS` cache variable (default 12). `check-full` is kept
+as an alias for `check-default`. The gate targets (including
+`check-set0/1/2` and `check-setN-full`) build all test programs first so
+stale binaries cannot pass a gate; run the build with `--parallel 12` to
+keep the dependency check cheap. `check-all` is defined only when the
+Python fixture dependencies (numpy, scipy, threadpoolctl) are found.
+Label targets `check-target`, `check-svm`, `check-cluster`,
+`check-set0`, `check-set1`, `check-set2` (fast: `ctest -L setN -LE
+"slow|heavy"`) and `check-setN-full` (`ctest -L setN`) remain; the
+example gate is `ctest --test-dir build -L examples -LE slow`.
 
 CTest targets:
 
@@ -1077,11 +1087,12 @@ times use MacPorts GNU g++ 15.2.0 with libgomp (OpenMP). Older rows
 | gate | real |
 |---|---:|
 | native CTest default set (R165/R166 split sections, 82 tests, `OMP_NUM_THREADS=1 ctest -j4 -LE heavy`) | `184.0 s` (~3m 04s); slowest serial sections: `TestClusterPtStageB6` 51.6 s (retained cross-check section), `TestSvmClusterStageB` 38.6 s, `TestClusterPtPpi` 36.2 s, `TestTargetForcesA5A6D6`/`SD6` 32.2/32.8 s; `TestSectionManifest` 0.3 s; previous serial R161 baseline `490.6 s` |
-| native CTest default set (R167 `check-default`, 82 tests, `OMP_NUM_THREADS=1 ctest -j12 -LE heavy`; `GAUSSCODE_CTEST_JOBS` default 12) | `129.4 s` / `129.0 s` ctest (~2m 09s) in two 12-job runs; 8 jobs `134.1 s`; target wall `138.6 s` including the test-program dependency check; slowest under 12-job load: `TestPerturbativeLevels` 93.7 s, `TestSvmClusterStageB` 92.0 s, `TestClusterPtStageB6` 83.3 s, `TestCli` 79.7 s; R166 4-job baseline `184.0 s` |
-| `check-fast` (`ctest -LE "slow\|heavy"`, 43 tests, serial) | R167: `57.5 s` ctest, `67.4 s` target wall (incl. dependency check); R166 `61.65 s` |
-| `check-all` (landing gate at 12 jobs: `check-default`, `check-heavy`, legacy unittest, `check_examples.py`) | R167: `316.3 s` (~5m 16s) total; phases `check-default` 127.6 s, `check-heavy` 111.7 s, legacy 23/23 22.5 s, reference data OK 43.9 s, plus command/dependency-check overhead |
+| native CTest default set (R167 `check-default`, 82 tests, global `OMP_NUM_THREADS=1`, `ctest -j12 -LE heavy`; `GAUSSCODE_CTEST_JOBS` default 12) | `129.4 s` / `129.0 s` ctest (~2m 09s) in two 12-job runs; 8 jobs `134.1 s`; target wall `138.6 s` including the test-program dependency check; slowest under 12-job load: `TestPerturbativeLevels` 93.7 s, `TestSvmClusterStageB` 92.0 s, `TestClusterPtStageB6` 83.3 s, `TestCli` 79.7 s; R166 4-job baseline `184.0 s` |
+| native CTest default set (R168 `check-default`, 82 tests, native tests pinned to `OMP_NUM_THREADS=1` per test, `ctest -j12 -LE heavy`, `--parallel 12`) | `116.4 s` / `115.4 s` ctest (~1m 56s); target wall `118.9 s` / `117.6 s`; `ExportFixtures` 15.6 s multi-threaded (was 25.0 s); slowest under load: `TestPerturbativeLevels` 97.4 s, `TestSvmClusterStageB` 96.3 s, `TestClusterPtStageB6` 94.6 s, `TestCli` 92.8 s |
+| `check-fast` (`ctest -LE "slow\|heavy"`, 43 tests, serial) | R168: `62.0 s` ctest, `64.5 s` target wall with `--parallel 12`; R167: `57.5 s` ctest, `67.4 s` wall (serial dependency check); R166 `61.65 s` |
+| `check-all` (landing gate at 12 jobs: `check-default`, `check-heavy`, legacy unittest, `check_examples.py`) | R168: `299.5 s` (~5m 00s) with `--parallel 12`; phases `check-default` 117.8 s, `check-heavy` 111.7 s, legacy 23/23 22.6 s, reference data OK 43.4 s, plus build/command overhead; R167: `316.3 s` (~5m 16s) |
 | native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~429 s (R104: cluster ~145 s, svm ~81 s, target-forces ~74 s, perturbative-levels ~25 s, explicit-momentum ~16 s, production ~5 s, operator-inventory ~2 s, ppi-h0 ~3 s, cluster PPI/StageB included; heavy label separate row) |
-| native CTest heavy label (`-L heavy`, 4 tests incl. setup) | `111.7 s` R167 `check-heavy` phase at `-j12` (4/4); `117.3 s` R165 with `check-heavy` (`-j4`: ExportFixtures 14.6 s, ExportHeavyFixtures 40.7 s, TestReplayHeavy 55.6 s, TestCliHeavy 76.5 s); R101 serial ~122 s |
+| native CTest heavy label (`-L heavy`, 4 tests incl. setup) | `111.7 s` R167/R168 `check-heavy` phase at `-j12` (4/4; heavy scans keep the default OpenMP environment); `117.3 s` R165 with `check-heavy` (`-j4`: ExportFixtures 14.6 s, ExportHeavyFixtures 40.7 s, TestReplayHeavy 55.6 s, TestCliHeavy 76.5 s); R101 serial ~122 s |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~31 s on R101 (solver 6 s, job files 20 s) |
 | `legacy`: `tests.test_solver` with `FEWBODY_CG_OPENMP=0` | 13 s (6 s with OpenMP) |
@@ -1094,7 +1105,8 @@ times use MacPorts GNU g++ 15.2.0 with libgomp (OpenMP). Older rows
 Numbers fluctuate by ~15% between runs on this laptop. Gate targets
 verify the test-program dependencies before running, which adds ~10 s
 to target wall time on the Makefile generator when the tree is already
-up to date (the ctest times above exclude it). The separable kernel
+up to date; `--parallel 12` cuts that to ~2.3 s (the ctest times above
+exclude it). The separable kernel
 branch is memory-bound (blocking, A=6 valence exchange); the local and
 L=1 branches are compute-bound and gain ~1.2–1.3× from the opt-in
 native flags. Linux builds default to OpenMP. Re-measure after changes
