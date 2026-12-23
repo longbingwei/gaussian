@@ -1,3 +1,21 @@
+# 2026-12-22: R185 Re-check fix: restore the A=6 Stage B regression anchor
+
+- Re-check of the unchecked R166 fixes found that the merged `pt_stageb6`
+  section replaced the pre-R166 `pt_stageb6_ref` absolute pins with a
+  `buildReferenceGroup` cross-check that shares
+  `buildClusterStageBSystem` with `buildPerturbativeSystem` (a
+  common-mode drift would pass), and no other absolute anchor for the
+  A=6 values existed in the repo.
+- Re-ran the merged A=6 Stage B inputs and restored the three removed
+  absolute pins: `rg.groundEnergy` `288.76591188662189` (relative 1e-8),
+  `rg.dWaveProbability` `1.6958005297031496e-06` (absolute 1e-12),
+  `rg.matterRadiusFm` `1.1171793708259192` (relative 1e-8). Current
+  values match the pins; the R166 cross-checks remain alongside them.
+- Gates: `TestCluster --section pt_stageb6` passed in `55.67 s`
+  (section exception to the 40 s target); clang-format dry-run and
+  `git diff --check` clean; test-only change. Full `check-all` at the
+  end of the R185–R187 re-check batch.
+
 # 2026-12-22: R184 Audit fix: adapter twoMT authority and contact table blocks
 
 - Implementation audit of cgv2 (`ForceSet`, `Capabilities`,

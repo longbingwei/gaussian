@@ -2599,6 +2599,17 @@ int main(int argc, char **argv) {
       CHECK_CLOSE(rg.dWaveProbability, sys.dWaveProbability, 1e-12);
       CHECK_CLOSE(rg.matterRadiusFm, lv.matterRadius.r,
                   1e-8 * std::max(1.0, lv.matterRadius.r));
+      // R185: absolute A=6 anchor restored from the pre-R166
+      // pt_stageb6_ref section. The reference-group cross-check above
+      // shares buildClusterStageBSystem with buildPerturbativeSystem, so
+      // these pinned values are what catches common-mode drift.
+      if (A == 6) {
+        CHECK_CLOSE(rg.groundEnergy, 288.76591188662189,
+                    1e-8 * std::max(1.0, 288.76591188662189));
+        CHECK_CLOSE(rg.dWaveProbability, 1.6958005297031496e-06, 1e-12);
+        CHECK_CLOSE(rg.matterRadiusFm, 1.1171793708259192,
+                    1e-8 * std::max(1.0, 1.1171793708259192));
+      }
       // Stage B requires tables and the SD channel.
       bool threw = false;
       try {
