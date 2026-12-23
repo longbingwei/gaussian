@@ -152,7 +152,12 @@ def _review_text(plan, state):
     lines.append(f"  binary              {plan.binary} "
                  + ("[ok]" if plan.binary_exists else "[MISSING]"))
     if plan.probe_command is not None:
-        lines.append(f"  probe               exit {plan.probe_returncode}")
+        if plan.probe_supported is False:
+            lines.append(
+                "  probe               unsupported binary (job --check did "
+                "not print a capabilities block)")
+        else:
+            lines.append(f"  probe               exit {plan.probe_returncode}")
     elif plan.probe_skipped:
         lines.append(f"  probe               skipped ({plan.probe_skipped})")
     for problem in plan.problems:
@@ -205,45 +210,52 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
             plan, full_text = _generated_plan(values, state, binary)
             print(_review_text(plan, state))
             if not plan.ok:
-                print("probe failed; change a field or quit.")
+                print("preflight failed; change a field or quit.")
                 state = _change_menu(state, input_func)
                 continue
-            try:
-                answer = input_func(
-                    "Run? [Y/n, c=change, q=quit]: ").strip().lower()
-            except EOFError:
-                print()
-                return 0
-            if answer in ("", "y", "yes"):
+            action = None
+            while True:
                 try:
-                    result = _run_generated(state, full_text, binary, force,
-                                            cwd)
-                except UIError as exc:
-                    print(f"gausscode_ui: {exc}", file=sys.stderr)
-                    state = _change_menu(state, input_func)
-                    continue
-                print(render.format_run_result(result), end="")
-                if not result.ok:
-                    return 2
-                try:
-                    again = input_func(
-                        "Again with changed parameters? [y/N]: ").strip().lower()
+                    answer = input_func(
+                        "Run? [Y/n, c=change, q=quit]: ").strip().lower()
                 except EOFError:
                     print()
                     return 0
-                if again in ("y", "yes"):
-                    state = _change_menu(state, input_func)
+                if answer in ("", "y", "yes"):
+                    action = "run"
+                    break
+                if answer in ("n", "no", "q", "quit"):
+                    return 0
+                if answer in ("c", "change"):
+                    action = "change"
+                    break
+                if answer == "?":
+                    print("  Enter/y runs; n exits; c changes one field; "
+                          "q quits.")
                     continue
-                return 0
-            if answer in ("n", "no", "q", "quit"):
-                return 0
-            if answer in ("c", "change"):
+                print("  enter y, n, c or q")
+            if action == "change":
                 state = _change_menu(state, input_func)
                 continue
-            if answer == "?":
-                print("  Enter/y runs; n exits; c changes one field; q quits.")
+            try:
+                result = _run_generated(state, full_text, binary, force, cwd)
+            except UIError as exc:
+                print(f"gausscode_ui: {exc}", file=sys.stderr)
+                state = _change_menu(state, input_func)
                 continue
-            print("  enter y, n, c or q")
+            print(render.format_run_result(result), end="")
+            if not result.ok:
+                return 2
+            try:
+                again = input_func(
+                    "Again with changed parameters? [y/N]: ").strip().lower()
+            except EOFError:
+                print()
+                return 0
+            if again in ("y", "yes"):
+                state = _change_menu(state, input_func)
+                continue
+            return 0
     except _Quit:
         print("bye")
         return 0

@@ -131,7 +131,7 @@ def build_parser():
 def _cmd_describe(args):
     plan = deps.inspect_job(args.job, binary=args.binary,
                             probe=not args.no_probe)
-    print(render.render_manifest(plan), end="")
+    print(render.render_manifest(plan, compact=True), end="")
     return 0 if plan.ok else 2
 
 
@@ -173,7 +173,10 @@ def _cmd_new(args):
             f"job file already exists: {out} (use --force to overwrite)")
     if out.exists() and out.is_dir():
         raise UIError(f"job output path is a directory: {out}")
-    out.write_text(text)
+    try:
+        out.write_text(text)
+    except OSError as exc:
+        raise UIError(f"cannot write {out}: {exc}")
     print(f"wrote {out}")
     print(f"next: ./scripts/gausscode_ui.py describe {out}")
     return 0

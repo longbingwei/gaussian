@@ -757,28 +757,37 @@ UI yet". Exit codes are 0 (ok) and 2 (any problem). Every command has
 
 `describe` lists every dependency of the job - job file, basis fixture,
 cgv2 inventory, inventory `table=` paths resolved relative to the
-inventory directory, optional `nn_table_w1`/`nn_table` - with absolute
-paths, existence and SHA-256, plus the binary, job options, output
-redirect note, the exact run command and, for cgv2 jobs (a job with an
-`inventory` key), the verbatim output of
-`gausscode-cgv2 job JOB --check`. The probe is skipped when an input or
-binary is missing or with `--no-probe`; dense cgv1 jobs (no `inventory`
-key) have file checks only. Missing generated fixtures hint
+inventory directory, optional `nn_table_w1`/`nn_table` - with
+repo-relative paths (absolute when outside the repository), existence
+and a 12-character SHA-256 prefix on screen, plus the binary, job
+options, output redirect note, the exact run command and, for cgv2 jobs
+(a job with an `inventory` key), the verbatim output of
+`gausscode-cgv2 job JOB --check`. A probe that exits 0 without printing a
+capabilities block (for example a cgv1 binary passed with `--binary`) is
+reported as an unsupported binary, not as ok. The probe is skipped when
+an input or binary is missing or with `--no-probe`; dense cgv1 jobs (no
+`inventory` key) have file checks only. Missing generated fixtures hint
 `ctest --test-dir build -R ExportFixtures`; missing binaries hint
 `cmake --build build --target gausscode-cgv2` or `... --target
 gausscode`.
 
 `run` does not re-run the probe: it writes `job.txt` (snapshot) and
-`manifest.txt` (inputs, hashes and command) into the run directory
-before starting, invokes `[binary, "job", JOB, csv=<dir>/out.csv,
-record=<dir>/out.rec, format=table]` with absolute paths, captures the
-log in `run.log` and prints the selected summary columns (`channel`,
-`e0_mev`, `e1_mev`, `e2_mev`, `cumulative_mev`, `matter_radius_fm`,
-`charge_radius_fm`, `pair_h0`, `pair_w1` for 47-column force-set rows;
-`channel`, `h0_mev`, `energy_mev`, `matter_radius_fm`,
-`charge_radius_fm`, `force`, `range_fm`, `strength_mev` for 16-column
-dense rows) through `scripts/gausscode_report.py`. The default directory
-is `runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
+`manifest.txt` (absolute inputs, full hashes, command, `preflight: ok`,
+plus `run: exit N`, `result: ok|failed` and `csv: written|missing`
+appended after the run) into the run directory before starting, invokes
+`[binary, "job", JOB, csv=<dir>/out.csv, record=<dir>/out.rec,
+format=table]` with absolute paths and captures the log in `run.log`.
+The summary copies the selected CSV values verbatim (no rounding or
+reformatting), one `label: value` line per quantity with one block per
+channel separated by a blank line, preceded by `stop_at: <level>` for
+force-set rows. Selected columns: `channel`, `e0_mev`, `e1_mev`,
+`e2_mev`, `cumulative_mev`, `matter_radius_fm`, `delta_matter_radius_fm`,
+`point_proton_radius_fm`, `charge_radius_fm`, `delta_charge_radius_fm`,
+`pair_h0`, `pair_w1` (47-column force-set rows; CSV read by header with
+`scripts/gausscode_report.read_csv`); `channel`, `h0_mev`, `energy_mev`,
+`matter_radius_fm`, `charge_radius_fm`, `force`, `range_fm`,
+`strength_mev` (16-column dense rows). The default directory is
+`runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
 resolved against the caller's cwd and must not already exist unless
 `--force` is given. `csv`/`record` job keys are redirected into the run
 directory; on failure the log tail is printed and the exit code is 2.
@@ -789,22 +798,27 @@ directory; on failure the log tail is printed and the exit code is 2.
 `--basis`, `--trap` (job key `omega0`), `--stop-at` and
 `--overlap-tolerance` (only given optional keys are written) and emits
 the job with a commented dependency manifest header; `--out JOB` writes
-a file (refusing to overwrite without `--force`), otherwise the text goes
-to stdout. It never runs the job.
+a file (refusing to overwrite without `--force`, reporting write errors
+as exit 2), otherwise the text goes to stdout. It never runs the job.
 
 `interactive [--job BASE]` (default: set0 template) asks for set,
 inventory (advanced override), basis, trap (`hbar*w0` in MeV, job key
 `omega0`), stop-at (default `W2`), overlap tolerance (empty shows
-`(fixture default)`) and run directory. Each field shows its default;
-Enter keeps it, `?` shows help, `q` quits. Changing `set` rewrites both
-`force_set` and the default inventory; editing `inventory` alone leaves
-`force_set` unchanged so the probe reports the mismatch. The review
-prints the fields and the `job --check` output; a failed probe returns to
-the numbered change-field menu. On `Run? [Y/n, c=change, q=quit]` the
-generated job is written to `<run dir>/job.txt` with the dependency
-header and used as the input job; after the summary, `Again with changed
-parameters? [y/N]` loops back to the change-field menu. EOF exits
-cleanly; `readline` is enabled only when stdin is a terminal.
+`(fixture default)`) and run directory. `--job BASE` must be a force-set
+deuteron job (an `inventory` key); dense base jobs and base jobs with
+`state` are rejected. Keys of `BASE` outside the form fields (for
+example `nn_table_w1`) are preserved; `csv`/`record` output keys are
+dropped (redirected into the run directory). Each field shows its
+default; Enter keeps it, `?` shows help, `q` quits. Changing `set`
+rewrites both `force_set` and the default inventory; editing `inventory`
+alone leaves `force_set` unchanged so the probe reports the mismatch. The
+review prints the fields and the `job --check` output; a failed preflight
+returns to the numbered change-field menu. On `Run? [Y/n, c=change,
+q=quit]` invalid input or `?` re-prompts in place without re-running the
+probe; the generated job is written to `<run dir>/job.txt` with the
+dependency header and used as the input job. After the summary, `Again
+with changed parameters? [y/N]` loops back to the change-field menu.
+EOF exits cleanly; `readline` is enabled only when stdin is a terminal.
 
 ## cgv2 CLI (`gausscode-cgv2`)
 
@@ -867,6 +881,8 @@ required. Command-line `key=value` overrides beat the file and
 override). Other keys, including cgv1-only keys and physical-constant
 keys (the fixture supplies `physconst`), are rejected with the known-key
 list; `two_t` is not a job key (`--two-t` stays a `capabilities` flag).
+Unknown `--options` in job mode are rejected with `unrecognized option`
+(only `--format`, `--check` and `--help`/`-h` are accepted).
 All 15 committed `examples/force-sets/set{0,1,2}/*.job` files produce
 byte-identical CSV through `gausscode job` and `gausscode-cgv2 job`; the
 A=5/6 jobs need the explicit cgv2 `component = N` key (`component=0`
@@ -918,7 +934,8 @@ degenerate J=1/2,3/2 partners). The cgv1 `gausscode` CLI (including its
 lines, `#` comments, `&` continuation, last occurrence wins;
 command-line `key=value` overrides; `--format` sets the stdout format
 (CLI wins over the job key/override); precedence command line, job,
-fixture, default.
+fixture, default. Other `--options` are rejected with `unrecognized
+option` (job mode accepts only `--format` and `--help`/`-h`).
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `format`,

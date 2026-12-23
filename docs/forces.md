@@ -517,7 +517,9 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   compact provenance record, `--check` full adapter preflight with no
   writes, and `--state FILE` reference/psi1 export (state file v3 plus
   record pointer/hash; single-channel A=3..6); see `manual.md` "cgv2 CLI
-  (`gausscode-cgv2`)" and `cgv2.md`.
+  (`gausscode-cgv2`)" and `cgv2.md`; R192 rejects unknown `--options`
+  in job mode (only `--format`, `--check` and `--help`/`-h` are
+  accepted; cgv1 `gausscode job` has the same rejection).
 - O47: CLI output/UI done (R170–R173, audit fixes R176): native
   `--format csv|table` (job key `format`, also `job --format`) table
   output with default CSV/record unchanged (`TestReport`); standalone

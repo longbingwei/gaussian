@@ -8,7 +8,7 @@ coded in Python); the form only edits individual keys.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -36,6 +36,7 @@ class FormState:
     stop_at: str
     overlap_tolerance: str
     run_dir: str
+    base_values: dict = field(default_factory=dict)
 
 
 def default_inventory(set_number):
@@ -120,6 +121,7 @@ def initial_state(set_number="0", now=None):
         stop_at=values.get("stop_at", "W2"),
         overlap_tolerance=values.get("overlap_tolerance", ""),
         run_dir=str(ROOT / "runs" / f"set{set_num}-deuteron-{stamp}"),
+        base_values=dict(values),
     )
 
 
@@ -139,6 +141,12 @@ def state_from_job(job_path, now=None):
         raise UIError(
             f"system '{system}' is not supported by the UI yet "
             "(deuteron first)")
+    if "state" in values:
+        raise UIError("job key 'state' is not supported by the UI yet")
+    if "inventory" not in values:
+        raise UIError(
+            "interactive edits force-set deuteron jobs (a job with an "
+            "'inventory' key); dense jobs are describe/run only")
     try:
         set_num = validate_set(values.get("force_set", "0"))
     except ValueError as exc:
@@ -154,24 +162,21 @@ def state_from_job(job_path, now=None):
         stop_at=values.get("stop_at", "W2"),
         overlap_tolerance=values.get("overlap_tolerance", ""),
         run_dir=str(ROOT / "runs" / f"{parent}-{resolved.stem}-{stamp}"),
+        base_values=dict(values),
     )
 
 
 def build_values(state):
-    """Build job values from the template plus the editable form fields."""
-    template = base_values(state.set_number)
+    """Build job values from the base job (template or --job) plus fields."""
+    if state.base_values:
+        base = dict(state.base_values)
+    else:
+        base = base_values(state.set_number)
     values = {}
-    for key, value in template.items():
-        if key == "force_set":
-            values[key] = state.set_number
-        elif key == "inventory":
-            values[key] = state.inventory
-        elif key == "basis":
-            values[key] = state.basis
-        elif key == "omega0":
-            values[key] = state.omega0
-        else:
-            values[key] = value
+    for key, value in base.items():
+        if key in ("csv", "record", "state"):
+            continue
+        values[key] = value
     values.setdefault("system", "deuteron")
     values.setdefault("levels", "1")
     values["force_set"] = state.set_number
@@ -181,6 +186,8 @@ def build_values(state):
     values["stop_at"] = state.stop_at
     if state.overlap_tolerance:
         values["overlap_tolerance"] = state.overlap_tolerance
+    else:
+        values.pop("overlap_tolerance", None)
     return values
 
 

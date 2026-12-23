@@ -2123,6 +2123,11 @@ int main(int argc, char **argv) {
           cliFormat = parseOutputFormat(tokens[++i], "--format");
         } else if (token.rfind("--format=", 0) == 0) {
           cliFormat = parseOutputFormat(token.substr(9), "--format");
+        } else if (token == "--help" || token == "-h") {
+          usage(std::cout);
+          return 0;
+        } else if (token.rfind("--", 0) == 0) {
+          throw std::runtime_error("unrecognized option '" + token + "'");
         } else {
           jobTokens.push_back(token);
         }

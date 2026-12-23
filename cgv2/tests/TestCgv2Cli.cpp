@@ -861,6 +861,11 @@ int main() {
     CHECK(runCapture(cgv2, "job", out, err, root) != 0);
     CHECK(readAll(err).find("job FILE is required") != std::string::npos);
     CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --bogus",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("unrecognized option '--bogus'") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
                      "job \"" + (dir / "missing.job").string() + "\" --check",
                      out, err, root) != 0);
     CHECK(readAll(err).find("cannot open") != std::string::npos);

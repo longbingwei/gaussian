@@ -14,7 +14,9 @@ from .deps import ROOT  # noqa: E402
 
 FORCE_SET_COLUMNS = [
     "channel", "e0_mev", "e1_mev", "e2_mev", "cumulative_mev",
-    "matter_radius_fm", "charge_radius_fm", "pair_h0", "pair_w1",
+    "matter_radius_fm", "delta_matter_radius_fm",
+    "point_proton_radius_fm", "charge_radius_fm", "delta_charge_radius_fm",
+    "pair_h0", "pair_w1",
 ]
 DENSE_COLUMNS = [
     "channel", "h0_mev", "energy_mev", "matter_radius_fm",
@@ -34,28 +36,58 @@ def _binary_label(backend):
     return "gausscode-cgv2 job" if backend == "cgv2" else "gausscode job"
 
 
+def _display_command(command, plan, compact):
+    if not compact:
+        return shlex.join(command)
+    pretty = []
+    for arg in command:
+        if plan.job_path is not None and arg == str(plan.job_path):
+            pretty.append(display_path(plan.job_path))
+        elif arg == str(plan.binary):
+            pretty.append(display_path(plan.binary))
+        else:
+            pretty.append(arg)
+    return shlex.join(pretty)
+
+
 def render_manifest(plan, command=None, run_dir=None, template=None,
-                    include_probe=True):
-    """Render the human-readable dependency manifest."""
+                    include_probe=True, compact=False):
+    """Render the human-readable dependency manifest.
+
+    `compact` is for screen output (describe): repo-relative paths and a
+    12-character SHA-256 prefix.  Saved manifest.txt files use the full
+    absolute paths and full hashes.
+    """
     lines = []
-    job_display = str(plan.job_path) if plan.job_path else "(generated job)"
+    if plan.job_path:
+        job_display = (display_path(plan.job_path) if compact
+                       else str(plan.job_path))
+    else:
+        job_display = "(generated job)"
     lines.append(f"job: {job_display}")
     if template:
-        lines.append(f"template: {template}")
+        lines.append(f"template: {display_path(template)}")
     lines.append(f"system: {plan.system}")
     lines.append(f"backend: {plan.backend} ({_binary_label(plan.backend)})")
     binary_status = "ok" if plan.binary_exists else "MISSING"
-    lines.append(f"binary: {plan.binary} [{binary_status}]")
+    binary_display = (display_path(plan.binary) if compact
+                      else str(plan.binary))
+    lines.append(f"binary: {binary_display} [{binary_status}]")
     if not plan.binary_exists:
         lines.append(f"  hint: {plan.build_hint}")
     if plan.deps:
         lines.append("dependencies:")
         for dep in plan.deps:
-            target = str(dep.path) if dep.path else "(no job key)"
+            if dep.path is None:
+                target = "(no job key)"
+            else:
+                target = display_path(dep.path) if compact else str(dep.path)
             status = "ok" if dep.exists else "MISSING"
             line = f"  {dep.role:<17} {target}  {status}"
             if dep.sha256:
-                line += f"  sha256={dep.sha256}"
+                digest = (dep.sha256[:12] + "..." if compact
+                          else dep.sha256)
+                line += f"  sha256={digest}"
             lines.append(line)
             if not dep.exists and dep.hint:
                 lines.append(f"    hint: {dep.hint}")
@@ -68,12 +100,18 @@ def render_manifest(plan, command=None, run_dir=None, template=None,
     if run_dir is not None:
         lines.append(f"output dir: {run_dir}")
     if command is not None:
-        lines.append("run command: " + shlex.join(command))
+        lines.append("run command: "
+                     + _display_command(command, plan, compact))
     if include_probe:
         if plan.probe_command is not None:
-            lines.append(
-                f"probe: {shlex.join(plan.probe_command)} "
-                f"-> exit {plan.probe_returncode}")
+            if plan.probe_supported is False:
+                lines.append(
+                    "probe: unsupported binary (job --check did not print "
+                    "a capabilities block)")
+            else:
+                lines.append(
+                    f"probe: {_display_command(plan.probe_command, plan, compact)} "
+                    f"-> exit {plan.probe_returncode}")
             if plan.probe_stdout.strip():
                 lines.append(plan.probe_stdout.rstrip("\n"))
             if plan.probe_stderr.strip():
@@ -82,7 +120,7 @@ def render_manifest(plan, command=None, run_dir=None, template=None,
             lines.append(f"probe: skipped ({plan.probe_skipped})")
     for problem in plan.problems:
         lines.append(f"problem: {problem}")
-    lines.append("status: ok" if plan.ok else "status: preflight failed")
+    lines.append("preflight: ok" if plan.ok else "preflight: failed")
     return "\n".join(lines) + "\n"
 
 
@@ -141,17 +179,24 @@ def format_run_result(result):
 
 
 def summary_text(csv_path, values, backend):
-    """Render the selected deuteron columns from a canonical CSV file."""
+    """Render selected results as `label: value` lines, verbatim from CSV.
+
+    One quantity per line with no rounding or reformatting; one block per
+    channel, separated by a blank line.
+    """
     header, rows = gausscode_report.read_csv(str(csv_path))
     if "e0_mev" in header:
         columns = FORCE_SET_COLUMNS
     else:
         columns = DENSE_COLUMNS
     columns = [name for name in columns if name in header]
-    selected_header, selected_rows = gausscode_report.select_columns(
-        header, rows, columns)
-    text = gausscode_report.render_text(selected_header, selected_rows)
+    index = {name: header.index(name) for name in columns}
+    blocks = []
+    for row in rows:
+        lines = [f"{name}: {row[index[name]]}" for name in columns]
+        blocks.append("\n".join(lines))
+    body = "\n\n".join(blocks) + "\n"
     if backend == "cgv2":
         stop = values.get("stop_at", "W2")
-        return f"stop_at: {stop}\n{text}\n"
-    return text + "\n"
+        return f"stop_at: {stop}\n\n{body}"
+    return body

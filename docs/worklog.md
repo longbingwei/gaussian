@@ -1,3 +1,46 @@
+# 2026-12-23: R192 UI audit fixes, job-mode option rejection and per-line summary
+
+- C++ job-mode option rejection: `gausscode-cgv2 job` and cgv1
+  `gausscode job` now reject unknown `--options` (only `--format`,
+  `--check` (cgv2) and `--help`/`-h` are accepted; previously
+  `JobFile::loadCli` ignored them as extra job paths and ran the job).
+  `gausscode job --help` prints usage. Tests: `TestCgv2Cli` (`--bogus`),
+  `TestJobFile` (`--bogus` with no csv output, `job --help`).
+- Python UI audit fixes (`scripts/gausscode_ui/`):
+  - probe guard in `deps.build_plan`: exit-0 probe stdout must be a
+    capabilities block (first `force_set:`, last `capability:`); a cgv1
+    binary passed via `--binary` is reported as an unsupported binary
+    (never ok); native `--check` failures keep their message.
+  - `interactive --job` preserves non-form keys of the base job (for
+    example `nn_table_w1`), drops `csv`/`record`, rejects dense base jobs
+    and base jobs with `state`.
+  - `deuteron new --out` write errors report exit 2 (no traceback).
+  - `Run?` prompt loops locally: invalid input or `?` no longer re-runs
+    the probe or reprints the review; preflight-failure wording.
+  - `run.execute` appends `run: exit N`, `result: ok|failed`,
+    `csv: written|missing` to `manifest.txt`; manifest preflight line is
+    `preflight: ok|failed`.
+  - summary prints one `label: value` line per quantity with values
+    copied verbatim from the CSV (no rounding), one block per channel,
+    blank line between blocks, `stop_at:` header; added
+    `delta_matter_radius_fm`, `point_proton_radius_fm`,
+    `delta_charge_radius_fm`.
+  - console `describe` manifest compact: repo-relative paths and
+    12-character SHA-256 prefix (with `...`), compact probe command;
+    saved `manifest.txt` keeps absolute paths and full hashes.
+- Tests: `TestGausscodeUi` 40 tests (probe guard, base-job preservation,
+  dense/state base rejection, missing `--out` directory, `Run?`
+  no-reprobe, manifest run results, exact summary layout/verbatim
+  values, compact describe vs full manifest, `job --bogus`).
+- Docs: manual (job sections unknown options, UI manifest/summary/
+  interactive rules), `cli-ui-plan.md`, `testing.md`, `forces.md`,
+  `open-items.md` (O54/O55; remaining minor follow-ups recorded),
+  worklog.
+- Gates: `TestCgv2Cli`, `TestJobFile`, `TestGausscodeUi` passed; full
+  `check-all --parallel 12` passed in 349.08 s (default 88/88 148.87 s,
+  heavy 4/4 120.50 s, legacy 23/23 25.689 s, reference data OK 49.7 s);
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-23: R191 deuteron-first Python UI layer
 
 - Added `scripts/gausscode_ui.py` (executable stdlib-only launcher) and

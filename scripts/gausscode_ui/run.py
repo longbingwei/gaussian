@@ -96,6 +96,10 @@ def execute(plan, run_dir, input_job):
             command, cwd=str(ROOT), env=env, stdout=stream,
             stderr=subprocess.STDOUT)
     ok = completed.returncode == 0 and csv_path.is_file()
+    with open(manifest_path, "a") as stream:
+        stream.write(f"run: exit {completed.returncode}\n")
+        stream.write(f"result: {'ok' if ok else 'failed'}\n")
+        stream.write(f"csv: {'written' if csv_path.is_file() else 'missing'}\n")
     result = RunResult(
         ok=ok,
         directory=run_dir,

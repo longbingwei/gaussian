@@ -212,7 +212,8 @@ CTest targets:
   `component=0`), `--check` equals `capabilities` on success and writes
   nothing, `--check` rejects adapter/materialization and A=2 `state`
   errors, key/flag equivalence, overrides/`--format` precedence,
-  unknown/constant/`two_t`/levels/`omega0`/system rejections and record
+  unknown/constant/`two_t`/levels/`omega0`/system rejections, unknown
+  `--options` in job mode (`--bogus` rejected) and record
   `job=`; golden rows, record/table, `--two-mt`, `--stop-at H0|W1|W2`
   (including H0 v2 state), `--trap`, `--term-w1`, `--state`
   reference/psi1 export and record pointer/hash, full-row cgv1 CLI parity
@@ -288,7 +289,9 @@ CTest targets:
   provenance and `--inventory` rejection.
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
-  record fields.
+  record fields; R192 also checks that unknown `--options` in job mode
+  are rejected (`unrecognized option '--bogus'`, no output written) and
+  `job --help` prints the usage.
 - `TestReport` (`shared;fast;cli`) — O47 output-format gate: table
   renderer layout (aligned columns, six fixed decimals, optional
   columns, `-` for missing cells, force/provenance footers), default
@@ -321,11 +324,16 @@ CTest targets:
   existing-directory refusal/`--force`, failure log tail, relative
   `--out` from a foreign cwd, default run-dir naming, dense summary),
   `deuteron new` (template/override keys, dependency header, hashes,
-  stdout/`--out`/overwrite, invalid values), both summary schemas, and
-  scripted interactive sessions (defaults/review/run, change-field and
-  again loops, set-rewrites-inventory, invalid input/`?`/EOF, probe
-  failure returning to the menu, missing binary, base-job editing) using
-  fake binaries only (no `build/` dependency).
+  stdout/`--out`/overwrite, invalid values, missing output directory
+  error), both summary layouts (exact verbatim `label: value` blocks),
+  console manifest compaction vs full saved manifest, and scripted
+  interactive sessions (defaults/review/run, change-field and again
+  loops, set-rewrites-inventory, invalid input/`?`/EOF, probe failure
+  returning to the menu, missing binary, base-job editing, base-job key
+  preservation, dense/`state` base rejection, Run? invalid input without
+  re-probing) using fake binaries only (no `build/` dependency). R192
+  adds the probe guard test (a fake binary printing CSV on `--check` is
+  rejected) and manifest run-result checks.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

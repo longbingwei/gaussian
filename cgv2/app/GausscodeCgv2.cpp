@@ -344,6 +344,8 @@ int main(int argc, char **argv) {
         } else if (token == "--help" || token == "-h") {
           usage(std::cout);
           return 0;
+        } else if (token.rfind("--", 0) == 0) {
+          throw std::runtime_error("unrecognized option '" + token + "'");
         } else {
           jobTokens.push_back(token);
         }

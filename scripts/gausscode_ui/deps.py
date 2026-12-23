@@ -111,6 +111,7 @@ class JobPlan:
     problems: list = field(default_factory=list)
     probe_command: Optional[list] = None
     probe_returncode: Optional[int] = None
+    probe_supported: Optional[bool] = None
     probe_stdout: str = ""
     probe_stderr: str = ""
     probe_skipped: str = ""
@@ -127,14 +128,15 @@ class JobPlan:
     @property
     def probe_ok(self):
         return (self.probe_command is not None
-                and self.probe_returncode == 0)
+                and self.probe_returncode == 0
+                and self.probe_supported is True)
 
     @property
     def ok(self):
         if self.problems:
             return False
         if self.backend == "cgv2" and self.probe_command is not None:
-            return self.probe_returncode == 0
+            return self.probe_ok
         return True
 
 
@@ -147,6 +149,13 @@ def _file_dep(role, raw, root=ROOT, missing_hint=""):
     return FileDep(role=role, raw=raw, path=path, exists=exists,
                    sha256=sha256_file(path) if exists else "",
                    hint="" if exists else missing_hint)
+
+
+def _is_capabilities_block(text):
+    """True when probe stdout looks like the `job --check` block."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return (len(lines) >= 2 and lines[0].startswith("force_set:")
+            and lines[-1].startswith("capability:"))
 
 
 def inventory_table_paths(inventory_path):
@@ -259,7 +268,17 @@ def build_plan(values, job_path, job_arg, binary=None, cwd=None, probe=True):
             plan.probe_returncode = result.returncode
             plan.probe_stdout = result.stdout
             plan.probe_stderr = result.stderr
-            if result.returncode != 0:
+            if _is_capabilities_block(result.stdout):
+                plan.probe_supported = True
+            if result.returncode == 0 and not _is_capabilities_block(
+                    result.stdout):
+                # A binary that ignores --check (for example cgv1, which
+                # runs the job instead) must never be treated as passing.
+                plan.probe_supported = False
+                plan.problems.append(
+                    "binary does not support 'job --check' (use "
+                    f"gausscode-cgv2): {binary_path}")
+            elif result.returncode != 0:
                 plan.problems.append(
                     f"cgv2 job --check failed (exit {result.returncode})")
     else:
