@@ -141,8 +141,12 @@ std::string runArgs(const fs::path &root, const Golden &g, const fs::path &csv,
 
 // Full 47-column row parity against the cgv1 force-set CLI for the same
 // input (R181): catches lost provenance columns as well as numerics.
+// Extra per-CLI arguments cover mode/option overlaps that have different
+// spellings in the two front ends (R188: A=5 P-wave, --sector override).
 void checkParity(const fs::path &root, const fs::path &dir, const char *set,
-                 int A, int component) {
+                 int A, int component,
+                 const std::string &cgv1Extra = std::string(),
+                 const std::string &cgv2Extra = std::string()) {
   const fs::path base = root / "examples" / "force-sets";
   const char *system = A == 2   ? "deuteron"
                        : A == 3 ? "triton"
@@ -159,13 +163,16 @@ void checkParity(const fs::path &root, const fs::path &dir, const char *set,
       "\" --basis \"" + fixturePath(base, A) + "\" --force-set " + setStr;
   if (A == 2)
     common += " --no-w1-3nf --no-w1-4nf";
-  CHECK(runCapture(CGV1_BINARY,
-                   std::string(system) + " " + common + " --csv \"" +
-                       gcsv.string() + "\"",
-                   out, err) == 0);
+  std::string cgv1args =
+      std::string(system) + " " + common + " --csv \"" + gcsv.string() + "\"";
+  if (!cgv1Extra.empty())
+    cgv1args += " " + cgv1Extra;
+  CHECK(runCapture(CGV1_BINARY, cgv1args, out, err) == 0);
   std::string cgv2args = "run " + common;
   if (A == 5 || A == 6)
     cgv2args += " --component " + std::to_string(component);
+  if (!cgv2Extra.empty())
+    cgv2args += " " + cgv2Extra;
   cgv2args += " --csv \"" + ccsv.string() + "\"";
   CHECK(runCapture(CGV2_BINARY, cgv2args, out, err) == 0);
   const auto want = readCsv(gcsv);
@@ -356,6 +363,18 @@ int main() {
             1e-3);
     }
     CHECK(recordField(readAll(trapRec), "traps") == "5.0");
+    // R188: an explicit --sector override changes the sector label and is
+    // recorded in the record line.
+    const fs::path secCsv = dir / "sector.csv";
+    const fs::path secRec = dir / "sector.rec";
+    CHECK(runCapture(cgv2,
+                     runArgs(root, g, secCsv, secRec, "--sector 0,3,3,3,1"),
+                     out, err) == 0);
+    CHECK(recordField(readAll(secRec), "sector") == "0,3,3,3,1");
+    const auto secRows = readCsv(secCsv);
+    CHECK(secRows.size() == 2 && secRows[1].size() == 47);
+    if (secRows.size() == 2 && secRows[1].size() == 47)
+      CHECK(secRows[1][1].find("T=3/2") != std::string::npos);
   }
 
   // 4. run A=5 set1 component 1: golden row, table provenance columns and
@@ -463,6 +482,11 @@ int main() {
   checkParity(root, dir, "set1", 4, 0);
   checkParity(root, dir, "set2", 5, 1);
   checkParity(root, dir, "set0", 6, 0);
+  // R188: A=5 P-wave parity (cgv1 --channel P, cgv2 --orbital-l 1) and an
+  // explicit A=3 --sector override parity.
+  checkParity(root, dir, "set0", 5, 1, "--channel P", "--orbital-l 1");
+  checkParity(root, dir, "set0", 3, 0, "--sector 0,3,3,3,1",
+              "--sector 0,3,3,3,1");
 
   // 7. Error exits: schema/capability/CLI errors name the problem.
   {

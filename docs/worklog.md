@@ -1,3 +1,35 @@
+# 2026-12-22: R188 Re-check P2/P3: R181 coverage gaps and R165 worklog heading
+
+- P2 R176: `gausscode_report.py --compare --sort`/`--plot` reviewed and the
+  21 script tests pass (`TestGausscodeReport`, `TestGausscodeRun`);
+  `gausscode job --format` precedence probed (job key, `--format`,
+  `format=` override, invalid value) and covered by `TestReport`;
+  `fixed6` uses a 512-byte buffer with fallback; the
+  `perturbativeReferenceExport` Stage B/orbitalL changes are covered by
+  R176/R182/R187 tests. No findings.
+- P2 R181: two coverage gaps fixed in `TestCgv2Cli`: full-row parity for
+  the A=5 P-wave (`--channel P` vs `--orbital-l 1`) and for an explicit
+  A=3 `--sector 0,3,3,3,1` override, plus a record/row check of the
+  overridden sector (`sector=0,3,3,3,1`, channel label `T=3/2`). SD
+  table coverage was already unit-tested in `TestCgv2Capabilities`.
+  `TestCgv2Cli` now runs 8.76 s.
+- P2 R122/R123: CLI/job force-set `--term-w1`/`term_w1` override
+  precedence probed; Set-1 manifest, upfront Stage-B rejection and the
+  A=2 algebra (`internalAlgebra(2)` rejected, `particlePermutationLabels`
+  used for A=2 paths) re-checked; targeted `TestSet0/1Cli`,
+  `TestSpinLocal`, `TestSet0/1Inventory`, `TestReport`, `TestCli` pass
+  8/8 in `68.60 s`. No findings.
+- P3: R162 state-export validation reviewed (sound; tests pass); R172
+  gate infrastructure exercised by every gate run; R183/R184 probes at
+  HEAD still reject missing `strength=` and Set-0 H0 `SeparablePair`;
+  R124/R141/R163 doc-only fixes consistent (16/47-column wording,
+  terminology, split-plan status). Restored the missing R165 worklog
+  heading (its bullets had been folded into the R166 entry).
+- Gates: build OK; `TestCgv2Cli` passed (`8.76 s`); cgv2 suite 7/7 in
+  `21.92 s`; clang-format dry-run and `git diff --check` clean.
+  Test/doc-only change; full `check-all` from R187 still covers the
+  production code.
+
 # 2026-12-22: R187 Re-check fix: R182 state-export semantics
 
 - Re-check of the R182 state-export changes: a hand-built combined-basis
@@ -570,6 +602,7 @@
   R165 heavy 4/4 (`117.3 s`), legacy 23/23 (`25.3 s`) and reference-data
   check (`50.4 s`) remain unaffected.
 
+# 2026-12-22: R165 Split monolithic native tests into section-filtered CTest entries
 
 - Added `cpp/tests/TestSections.h` (`--section`/`--list-sections` parsing,
   section timing helper) and `cmake/CheckTestSections.cmake` with the
