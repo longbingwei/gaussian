@@ -1,3 +1,16 @@
+# 2026-12-23: R194 relative binary path in the interactive review
+
+- The interactive review `binary` line and the missing-binary error now
+  use `display_path` (repo-relative inside the repository, absolute
+  outside), completing the R193 screen-filename rule; `describe`, options,
+  probe command and the generated job dependency header already did.
+- Test: `TestGausscodeUi` `test_review_and_missing_binary_use_relative_paths`
+  (binary under a repo-relative build directory and a missing binary
+  message; 46 tests total).
+- Docs: `manual.md`, O55 detail, worklog.
+- Gates: `TestGausscodeUi` 11.03 s; `check-fast --parallel 12` passed
+  48/48; `py_compile` and `git diff --check` clean; no C++ changes.
+
 # 2026-12-23: R193 interactive set reset and relative screen filenames
 
 - Interactive form: changing `set` now resets the base values to the new

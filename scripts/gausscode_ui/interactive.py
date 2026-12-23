@@ -163,7 +163,7 @@ def _review_text(plan, state):
     for attr, label, kind, help_text in FIELDS:
         lines.append(f"  {label:<19} "
                      f"{_field_display(attr, getattr(state, attr))}")
-    lines.append(f"  binary              {plan.binary} "
+    lines.append(f"  binary              {display_path(plan.binary)} "
                  + ("[ok]" if plan.binary_exists else "[MISSING]"))
     if plan.probe_command is not None:
         if plan.probe_supported is False:
@@ -203,8 +203,8 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
     binary_path = deps.resolve_binary(binary, "cgv2", cwd)
     if not (binary_path.is_file() and os.access(binary_path, os.X_OK)):
         raise UIError(
-            f"missing cgv2 binary: {binary_path}\n  build it with: "
-            f"{deps.BUILD_HINTS['cgv2']}")
+            f"missing cgv2 binary: {display_path(binary_path)}\n"
+            f"  build it with: {deps.BUILD_HINTS['cgv2']}")
     if base_job:
         try:
             state = deuteron.state_from_job(

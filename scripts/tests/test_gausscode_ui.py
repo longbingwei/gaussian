@@ -987,6 +987,28 @@ class TestInteractive(UIBase):
         self.assertIn("missing cgv2 binary", err)
         self.assertIn("cmake --build build --target gausscode-cgv2", err)
 
+    def test_review_and_missing_binary_use_relative_paths(self):
+        original = deps.ROOT
+        build_dir = self.tmp / "build" / "cgv2"
+        build_dir.mkdir(parents=True)
+        binary, _ = make_fake(build_dir)
+        run_dir = self.tmp / "int10"
+        answers = ["", "", "", "", "", "", str(run_dir), "q"]
+        try:
+            deps.ROOT = self.tmp
+            code, out, _ = self.run_session(answers, binary)
+            self.assertEqual(code, 0)
+            self.assertIn(
+                "  binary              build/cgv2/fake_gausscode [ok]", out)
+            missing = build_dir / "missing_binary"
+            code, _, err = call_cli(
+                ["interactive", "--binary", str(missing)])
+            self.assertEqual(code, 2)
+            self.assertIn("missing cgv2 binary: build/cgv2/missing_binary",
+                          err)
+        finally:
+            deps.ROOT = original
+
     def test_base_job_editing(self):
         binary, _ = make_fake(self.tmp)
         base = self.write_text(

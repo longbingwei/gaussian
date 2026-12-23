@@ -765,8 +765,9 @@ path-valued keys use the same relative display rule), output redirect
 note, the exact run command and, for cgv2 jobs (a job with an `inventory`
 key), the verbatim output of `gausscode-cgv2 job JOB --check`. All
 filenames printed on screen - manifest, options, probe command, problems,
-`run` paths and the interactive `run dir` - are repo-relative when inside
-the repository and absolute otherwise; the saved `manifest.txt` keeps
+`run` paths, the interactive review `binary` line and the interactive
+`run dir` (and missing-binary message) - are repo-relative when inside the
+repository and absolute otherwise; the saved `manifest.txt` keeps
 absolute paths and full hashes, and the native `job=` record stays as
 passed. A probe that exits 0 without printing a capabilities block (for
 example a cgv1 binary passed with `--binary`) is reported as an
