@@ -1,3 +1,39 @@
+# 2026-12-22: R189 Perturbation stop levels H0/W1/W2
+
+- Added `PerturbationStop { H0, W1, W2 }` to `PerturbativeSectorSpec`/
+  `PerturbativeSystem` (`perturbationStopName`/`parsePerturbationStop`,
+  default `W2`; copied by `buildPerturbativeSystem` for the explicit,
+  cluster and Stage B builders).
+- Solver (`solvePerturbativeSystemWithResponse`): `H0` computes the
+  reference E0/residual/stationarity and reference radii only (no W1
+  source evaluation or response solve; E1 = E2 = 0, zero `psi1`,
+  `responseDimension = 0`, zero delta radii, no W2 fields); `W1` runs
+  the first-order solve and keeps E1, `psi1`, `e1Split` and the
+  first-order radius deltas while zeroing E2Direct/E2Iter/E2,
+  `sourceSplit` and the W2 fields (`cumulative = E0 + E1`); `W2` is the
+  unchanged full second-order result.
+- CLI: `--stop-at H0|W1|W2` on cgv1 `gausscode` perturbative runs (job
+  key `stop_at`) and `gausscode-cgv2 run`; record field
+  `stop_at=H0|W1|W2` in both CLIs. Perturbative-only; `H0`/`W1` rejected
+  with `--response-svm`/`--response-candidates` (cgv1); cgv2
+  `capabilities` rejects `--stop-at`. CSV columns and state contract
+  unchanged (47 columns); cgv2 `--state` with `H0` writes a v2
+  reference-only state (no `psi1`), `W1`/`W2` keep v3.
+- Tests: `TestCgv2Invariants` (`checkPerturbationStops`: A=3 triton
+  H0/W1/W2, dense/CG W1 parity, A=4 alpha and A=5 cluster H0 stops);
+  `TestCgv2Cli` (row/record checks, H0/W1 state headers, invalid level,
+  capabilities rejection); `TestCgv2Adapter` (stop passthrough);
+  `TestSet0Cli` (`--stop-at`, job `stop_at`, dense and response-SVM
+  rejections).
+- Docs: `manual.md` (perturbative options, stop-level paragraph, cgv2
+  CLI options/record/`--state`, job keys), `forces.md`, `cgv2.md`,
+  `cgv2/README.md`, `testing.md`, O54 detail.
+- Gates: full build OK; targeted tests 19/19 in `66.80 s`; full
+  `check-all --parallel 12` passed end to end in `315.30 s` (~5m 15s):
+  default 87/87 `139.55 s`, heavy 4/4 `107.23 s`, legacy 23/23
+  `21.682 s`, reference data OK `42.7 s`; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-22: R188 Re-check P2/P3: R181 coverage gaps and R165 worklog heading
 
 - P2 R176: `gausscode_report.py --compare --sort`/`--plot` reviewed and the

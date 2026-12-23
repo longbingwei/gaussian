@@ -215,7 +215,11 @@ and direct-solver capabilities.
   insertion), with a `two_mt=` record field and unchanged CSV columns.
   Perturbative A=5/6 cluster runs reject an explicit `--sector`/`sector`
   instead of silently ignoring it (R186); fixture `sector` lines remain
-  SU(4) metadata only.
+  SU(4) metadata only. Perturbative runs take `--stop-at H0|W1|W2`/job
+  `stop_at` (default `W2`, R189) to stop at the H0 reference (zero E1/E2
+  and radius deltas, no response solve), after first-order W1 (E1, psi1,
+  first-order deltas; E2 = 0) or at full second order; recorded as
+  `stop_at=...`; incompatible with response-SVM selection.
 - Stage B iterated tensor (`--iterate-tensor`, legacy table-driven) uses
   the maximal partner spin S'=3/2 with the four L=2 total-J transforms
   J'=1/2, 3/2, 5/2, 7/2 (5 reference blocks including L=0).

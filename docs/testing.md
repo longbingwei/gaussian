@@ -204,10 +204,12 @@ CTest targets:
   rows, oracle-free invariants (reference-space identities, perturbation
   arithmetic, W1 scaling, SU(4) degeneracy, many-body kernel PSD, exact
   trap limit, reference-block `psi1` slice, A=3/4 `M_T` legacy parity,
-  charge symmetry and direct `|T,M_T>` checks for intermediate `M_T`
-  without the highest-weight combination) and the thin `gausscode-cgv2`
+  charge symmetry, direct `|T,M_T>` checks for intermediate `M_T`
+  without the highest-weight combination and H0/W1/W2 stop levels) and
+  the thin `gausscode-cgv2`
   CLI (`capabilities`, `run`,
-  golden rows, record/table, `--two-mt`, `--trap`, `--term-w1`, `--state`
+  golden rows, record/table, `--two-mt`, `--stop-at H0|W1|W2`
+  (including H0 v2 state), `--trap`, `--term-w1`, `--state`
   reference/psi1 export and record pointer/hash, full-row cgv1 CLI parity
   across Sets 0/1/2 and A=2..6, option-rejection contract, error exits).
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,

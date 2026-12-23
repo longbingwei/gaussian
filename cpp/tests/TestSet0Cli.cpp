@@ -394,6 +394,46 @@ int main() {
         CHECK_CLOSE(std::stod(mtRow[14]), std::stod(heRow[14]), 1e-9);
         CHECK_CLOSE(std::stod(mtRow[16]), std::stod(heRow[16]), 1e-9);
       }
+      // R189: --stop-at H0/W1 and job key stop_at.
+      {
+        const fs::path h0Csv = dir / "triton_stop_h0.csv";
+        const fs::path h0Rec = dir / "triton_stop_h0.rec";
+        CHECK(runTriton(invFull.string(), "--stop-at H0", h0Csv, h0Rec) == 0);
+        const auto h0 = readRow(h0Csv);
+        CHECK(readFirstLine(h0Rec).find(" stop_at=H0 ") != std::string::npos);
+        const fs::path w1Csv = dir / "triton_stop_w1.csv";
+        const fs::path w1Rec = dir / "triton_stop_w1.rec";
+        CHECK(runTriton(invFull.string(), "--stop-at W1", w1Csv, w1Rec) == 0);
+        const auto w1 = readRow(w1Csv);
+        CHECK(readFirstLine(w1Rec).find(" stop_at=W1 ") != std::string::npos);
+        if (!baseRow.empty() && !h0.empty() && !w1.empty()) {
+          CHECK_CLOSE(std::stod(h0[8]), std::stod(baseRow[8]), 1e-12);
+          CHECK(std::stod(h0[9]) == 0.0 && std::stod(h0[12]) == 0.0);
+          CHECK(h0[7] == "0");
+          CHECK_CLOSE(std::stod(w1[9]), std::stod(baseRow[9]), 1e-12);
+          CHECK(std::stod(w1[12]) == 0.0);
+          CHECK_CLOSE(std::stod(w1[13]),
+                      std::stod(baseRow[8]) + std::stod(baseRow[9]), 1e-9);
+        }
+        const fs::path stopJob = dir / "triton_stop.job";
+        const fs::path stopJobCsv = dir / "triton_stop_job.csv";
+        const fs::path stopJobRec = dir / "triton_stop_job.rec";
+        writeFile(
+            stopJob,
+            "system = triton\n"
+            "basis = " +
+                tfixture.string() + "\ninventory = " + invFull.string() +
+                "\nforce_set = 0\nstop_at = H0\ncsv = " + stopJobCsv.string() +
+                "\nrecord = " + stopJobRec.string() + "\n");
+        const std::string stopCmd =
+            bin + " job \"" + stopJob.string() + "\"" + quiet;
+        CHECK(std::system(stopCmd.c_str()) == 0);
+        CHECK(readFirstLine(stopJobRec).find(" stop_at=H0 ") !=
+              std::string::npos);
+        const auto stopRow = readRow(stopJobCsv);
+        if (!h0.empty() && !stopRow.empty())
+          CHECK_CLOSE(std::stod(stopRow[8]), std::stod(h0[8]), 1e-12);
+      }
     }
   }
   // Error exits: force-set mismatch, missing W1-only disable flags, SD
@@ -404,6 +444,15 @@ int main() {
     CHECK(std::system((base + "--force-set 1 --no-w1-3nf --no-w1-4nf" + quiet)
                           .c_str()) != 0);
     CHECK(std::system((base + "--force-set 0" + quiet).c_str()) != 0);
+    // R189: --stop-at is perturbative-only and requires W2 with response SVM.
+    CHECK(std::system((bin + " deuteron --basis \"" + fixture.string() +
+                       "\" --stop-at H0" + quiet)
+                          .c_str()) != 0);
+    CHECK(std::system((base +
+                       "--force-set 0 --no-w1-3nf --no-w1-4nf "
+                       "--stop-at H0 --response-svm" +
+                       quiet)
+                          .c_str()) != 0);
 
     std::string withSD = set0InventoryText();
     withSD += "term label=csd-w1 kind=DerivativeContact channel=SD "

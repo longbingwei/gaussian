@@ -297,6 +297,7 @@ int main() {
     CHECK(recordField(record, "levels") == "1");
     CHECK(recordField(record, "sector").empty());
     CHECK(recordField(record, "overlap_tolerance") == "1e-08");
+    CHECK(recordField(record, "stop_at") == "W2");
     // A=2 disables the W1 3NF/4NF terms (--no-w1-3nf --no-w1-4nf).
     CHECK(recordField(record, "ordering") ==
           "force_set=0;h0_model=su4-common;iterated=nn-h0;"
@@ -475,6 +476,81 @@ int main() {
     CHECK(readAll(err).find("single-channel") != std::string::npos);
   }
 
+  // 5b. --stop-at H0|W1|W2 (R189): stop levels and state-export mode.
+  {
+    const Golden g = {"set0", 3, 0};
+    const fs::path fullCsv = dir / "stop_full.csv";
+    const fs::path fullRec = dir / "stop_full.rec";
+    CHECK(runCapture(cgv2, runArgs(root, g, fullCsv, fullRec, ""), out, err) ==
+          0);
+    const auto full = readCsv(fullCsv);
+    CHECK(full.size() == 2 && full[1].size() == 47);
+    const fs::path h0Csv = dir / "stop_h0.csv";
+    const fs::path h0Rec = dir / "stop_h0.rec";
+    CHECK(runCapture(cgv2, runArgs(root, g, h0Csv, h0Rec, "--stop-at H0"), out,
+                     err) == 0);
+    const auto h0 = readCsv(h0Csv);
+    CHECK(h0.size() == 2 && h0[1].size() == 47);
+    if (full.size() == 2 && full[1].size() == 47 && h0.size() == 2 &&
+        h0[1].size() == 47) {
+      CHECK_CLOSE(std::stod(h0[1][8]), std::stod(full[1][8]), 1e-12);
+      CHECK(std::stod(h0[1][9]) == 0.0);
+      CHECK(std::stod(h0[1][12]) == 0.0);
+      CHECK_CLOSE(std::stod(h0[1][13]), std::stod(h0[1][8]), 1e-12);
+      CHECK(h0[1][7] == "0");
+      CHECK(std::stod(h0[1][15]) == 0.0);
+      CHECK(std::stod(h0[1][17]) == 0.0);
+      CHECK(std::stod(h0[1][19]) == 0.0);
+    }
+    CHECK(recordField(readAll(h0Rec), "stop_at") == "H0");
+    const fs::path w1Csv = dir / "stop_w1.csv";
+    const fs::path w1Rec = dir / "stop_w1.rec";
+    CHECK(runCapture(cgv2, runArgs(root, g, w1Csv, w1Rec, "--stop-at W1"), out,
+                     err) == 0);
+    const auto w1 = readCsv(w1Csv);
+    CHECK(w1.size() == 2 && w1[1].size() == 47);
+    if (full.size() == 2 && full[1].size() == 47 && w1.size() == 2 &&
+        w1[1].size() == 47) {
+      CHECK_CLOSE(std::stod(w1[1][8]), std::stod(full[1][8]), 1e-12);
+      CHECK_CLOSE(std::stod(w1[1][9]), std::stod(full[1][9]), 1e-12);
+      CHECK(std::stod(w1[1][10]) == 0.0 && std::stod(w1[1][11]) == 0.0 &&
+            std::stod(w1[1][12]) == 0.0);
+      CHECK_CLOSE(std::stod(w1[1][13]),
+                  std::stod(full[1][8]) + std::stod(full[1][9]), 1e-9);
+      CHECK(w1[1][7] == full[1][7]);
+      CHECK_CLOSE(std::stod(w1[1][15]), std::stod(full[1][15]), 1e-12);
+      CHECK_CLOSE(std::stod(w1[1][17]), std::stod(full[1][17]), 1e-12);
+      CHECK_CLOSE(std::stod(w1[1][19]), std::stod(full[1][19]), 1e-12);
+    }
+    CHECK(recordField(readAll(w1Rec), "stop_at") == "W1");
+    CHECK(recordField(readAll(fullRec), "stop_at") == "W2");
+    // --state: H0 stop exports the reference only (v2, no psi1); W1 keeps
+    // the first-order v3 state.
+    const fs::path h0State = dir / "stop_h0.state";
+    const fs::path h0StateCsv = dir / "stop_h0_state.csv";
+    const fs::path h0StateRec = dir / "stop_h0_state.rec";
+    CHECK(
+        runCapture(cgv2,
+                   runArgs(root, g, h0StateCsv, h0StateRec,
+                           "--stop-at H0 --state \"" + h0State.string() + "\""),
+                   out, err) == 0);
+    const std::string h0Text = readAll(h0State);
+    CHECK(h0Text.rfind("gausscode-cgv2-state v2\n", 0) == 0);
+    CHECK(h0Text.find("psi1_dimension") == std::string::npos);
+    CHECK(parseStateExportText(h0Text).psi1Dimension == 0);
+    const fs::path w1State = dir / "stop_w1.state";
+    const fs::path w1StateCsv = dir / "stop_w1_state.csv";
+    const fs::path w1StateRec = dir / "stop_w1_state.rec";
+    CHECK(
+        runCapture(cgv2,
+                   runArgs(root, g, w1StateCsv, w1StateRec,
+                           "--stop-at W1 --state \"" + w1State.string() + "\""),
+                   out, err) == 0);
+    const std::string w1Text = readAll(w1State);
+    CHECK(w1Text.rfind("gausscode-cgv2-state v3\n", 0) == 0);
+    CHECK(parseStateExportText(w1Text).psi1Dimension > 0);
+  }
+
   // 6. Full-row parity against the cgv1 force-set CLI for all systems/sets
   // (R181), including the table-driven Set 1 provenance columns.
   checkParity(root, dir, "set1", 2, 0);
@@ -533,6 +609,16 @@ int main() {
               out, err) != 0);
     CHECK(readAll(err).find("--format expects csv or table") !=
           std::string::npos);
+    CHECK(runCapture(cgv2,
+                     runArgs(root, {"set0", 3, 0}, csv, rec, "--stop-at H9"),
+                     out, err) != 0);
+    CHECK(readAll(err).find("H0, W1 or W2") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
+                         (base / "set0" / "set0.inv").string() +
+                         "\" --particles 3 --stop-at H0",
+                     out, err) != 0);
+    CHECK(readAll(err).find("only valid with run") != std::string::npos);
     CHECK(runCapture(cgv2,
                      "bogus --inventory \"" +
                          (base / "set0" / "set0.inv").string() + "\"",

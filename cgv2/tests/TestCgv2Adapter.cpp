@@ -136,6 +136,7 @@ void compareForceSetFields(const gs::PerturbativeSectorSpec &got,
                            const gs::PerturbativeSectorSpec &want,
                            const char *what) {
   CHECK(got.twoMT == want.twoMT);
+  CHECK(got.stop == want.stop);
   CHECK(got.separableH0.has_value() == want.separableH0.has_value());
   if (got.separableH0 && want.separableH0) {
     CHECK_CLOSE(got.separableH0->singletMev, want.separableH0->singletMev,
@@ -490,6 +491,21 @@ int main() {
         const gs::PerturbativeSectorSpec cleanInvalid =
             adaptForceSet(cgv2Spec, ctxNoMt, staleBase);
         CHECK(!cleanInvalid.twoMT.has_value());
+      }
+      // R189: the perturbation stop level passes through the adapter.
+      {
+        gs::PerturbativeSectorSpec stopBase = base;
+        stopBase.twoMT.reset();
+        stopBase.stop = gs::PerturbationStop::W1;
+        const gs::PerturbativeSectorSpec wantStop =
+            gs::sectorSpecFromInventory(oracleInv, stopBase);
+        QuantumContext ctxStop;
+        ctxStop.particles = 3;
+        const gs::PerturbativeSectorSpec gotStop =
+            adaptForceSet(cgv2Spec, ctxStop, stopBase);
+        CHECK(gotStop.stop == gs::PerturbationStop::W1);
+        compareForceSetFields(gotStop, wantStop,
+                              (std::string(name) + " stop").c_str());
       }
     }
   }

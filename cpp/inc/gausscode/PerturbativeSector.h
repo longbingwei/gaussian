@@ -48,6 +48,21 @@ struct SectorOperatorGroup {
   std::optional<SeparablePairForce> separablePair;
 };
 
+// Perturbation stop level for the perturbative driver (R189):
+//   H0 - reference only: E0 and the reference radii with no W1 source
+//        evaluation and no response solve; E1 = E2 = 0, psi1 = 0,
+//        responseDimension = 0.
+//   W1 - through first order: E0 + E1 with psi1 and the first-order radius
+//        corrections; E2 (direct W2 and iterated W1) = 0.
+//   W2 - full second order (default): E0 + E1 + E2.
+// For Set 0/1/2 W2 means the iterated W1 second-order term E2Iter (the sets
+// carry no explicit W2 operator); legacy table-driven sets with a W2 piece
+// also add the direct expectation E2Direct. Response-SVM/response-candidate
+// selection minimizes E2 and requires W2.
+enum class PerturbationStop { H0, W1, W2 };
+std::string perturbationStopName(PerturbationStop stop);
+PerturbationStop parsePerturbationStop(const std::string &text);
+
 struct PerturbativeSectorSpec {
   int particles{3};
   Basis basis0; // L=0 scalar primitives (spin-local X/R widths)
@@ -102,6 +117,7 @@ struct PerturbativeSectorSpec {
   std::vector<SectorOperatorGroup> w1;
   std::vector<SectorOperatorGroup> w2;
   PerturbationOptions ptOptions{};
+  PerturbationStop stop{PerturbationStop::W2};
 };
 
 // Assembled retained system of one sector: the enlarged block-diagonal
@@ -145,6 +161,7 @@ struct PerturbativeSystem {
   std::optional<double> w2Direct;
   int w2DeferredTerms{0};
   PerturbationOptions ptOptions{};
+  PerturbationStop stop{PerturbationStop::W2};
   // P6d table-driven provenance (null/"none"/1 for other prescriptions):
   // the designated table set, the tensor treatment ("perturbative" Stage A
   // or "iterated" Stage B), the reference D-wave weight (0 in Stage A),

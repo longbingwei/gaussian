@@ -133,7 +133,10 @@ adds a thin `gausscode-cgv2` CLI (`cgv2/app/GausscodeCgv2.cpp`) with
 wording); R181 aligns its 47-column rows and record provenance with the
 cgv1 force-set path and pins the option-validation contract (A=5/6
 reject `--sector`, `run` rejects `--two-t`, A=2..4 reject `--orbital-l`
-and cluster channels). The conservative F3 adapter exposes only what
+and cluster channels); R189 adds `--stop-at H0|W1|W2` (record
+`stop_at=`) to stop at the reference, after first-order W1 or at full
+second order, with `--state` writing a v2 reference-only state for
+`H0`. The conservative F3 adapter exposes only what
 `gausscode_core` can guarantee and rejects unsupported quantum/symmetry
 contexts (O48/O50); wavefunction output is tracked as O51.
 

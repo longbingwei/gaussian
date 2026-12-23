@@ -38,8 +38,9 @@ void usage(std::ostream &os) {
         "  --orbital-l 0|1 (A=5), --channel SD (A=5,6), --component N "
         "(A=5,6),\n"
         "  --two-mt M (A=3,4 run), --two-t T (capabilities), --sector L,twoS,\n"
-        "  twoJ,twoT,parity (A=3,4), --trap H0, --overlap-tolerance T,\n"
-        "  --format csv|table, --csv PATH, --record PATH, --state PATH\n";
+        "  twoJ,twoT,parity (A=3,4), --stop-at H0|W1|W2, --trap H0,\n"
+        "  --overlap-tolerance T, --format csv|table, --csv PATH,\n"
+        "  --record PATH, --state PATH\n";
 }
 
 struct Options {
@@ -58,6 +59,8 @@ struct Options {
   std::optional<int> component;
   std::optional<int> twoMT;
   std::optional<int> twoT;
+  gs::PerturbationStop stopAt{gs::PerturbationStop::W2};
+  bool stopAtSet{false};
   std::optional<double> trap;
   std::optional<double> overlapTolerance;
   std::string format{"csv"};
@@ -206,6 +209,9 @@ int main(int argc, char **argv) {
         opt.twoMT = parseInt(value(), arg);
       } else if (arg == "--two-t") {
         opt.twoT = parseInt(value(), arg);
+      } else if (arg == "--stop-at") {
+        opt.stopAt = gs::parsePerturbationStop(value());
+        opt.stopAtSet = true;
       } else if (arg == "--trap") {
         opt.trap = parseDouble(value(), arg);
       } else if (arg == "--overlap-tolerance") {
@@ -265,6 +271,8 @@ int main(int argc, char **argv) {
       throw std::runtime_error(
           "--two-t is only valid with capabilities (run takes twice-T from "
           "the fixture sector or --sector)");
+    if (opt.stopAtSet && opt.command != "run")
+      throw std::runtime_error("--stop-at is only valid with run");
     std::optional<gs::Sector> sector;
     if (sectorText)
       sector = parseSector(*sectorText, particles, "--sector");
@@ -376,6 +384,7 @@ int main(int argc, char **argv) {
       base.h0Mev = trap;
       base.overlapTolerance = tol;
       base.physConst = fx->physConst;
+      base.stop = opt.stopAt;
       const gs::PerturbativeSectorSpec spec = adaptForceSet(fs, ctx, base);
       const gs::PerturbativeSystem system = gs::buildPerturbativeSystem(spec);
       const gs::PerturbativeLevel lv = gs::solvePerturbativeSystem(system);
@@ -450,7 +459,12 @@ int main(int argc, char **argv) {
           throw std::runtime_error(
               "state export: reference map basis hash does not match the "
               "fixture basis");
-        StateExport ex = perturbativeReferenceExport(system, &lv, ctx.orbitalL);
+        // Stopping at H0 leaves no first-order state: export the reference
+        // only (state file v2, no psi1).
+        const gs::PerturbativeLevel *exportLevel =
+            opt.stopAt == gs::PerturbationStop::H0 ? nullptr : &lv;
+        StateExport ex =
+            perturbativeReferenceExport(system, exportLevel, ctx.orbitalL);
         ex.basis = exportBasis;
         ex.context = ctx;
         if (particles == 3 || particles == 4) {
@@ -516,6 +530,7 @@ int main(int argc, char **argv) {
         record << " sector=" << sector->L << ',' << sector->twoS << ','
                << sector->twoJ << ',' << sector->twoT << ',' << sector->parity;
       record << " overlap_tolerance=" << gs::formatDouble(tol)
+             << " stop_at=" << gs::perturbationStopName(opt.stopAt)
              << " force_set=" << ord.forceSet << " h0_model=" << ord.h0Model
              << " parameter_set=" << fs.parameterSet
              << " iterated=" << ord.iterated << " w1=" << ord.w1

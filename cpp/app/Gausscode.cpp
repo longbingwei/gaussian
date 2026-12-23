@@ -58,7 +58,7 @@ void usage(std::ostream &os) {
         "                 [--format csv|table] [--nn-table PATH] [--profile]\n"
         "                 [--inventory FILE] [--force-set 0|1|2]\n"
         "                 [--no-w1-3nf] [--no-w1-4nf] [--nn-table-w1 PATH]\n"
-        "                 [--pt-solver dense|cg]\n"
+        "                 [--stop-at H0|W1|W2] [--pt-solver dense|cg]\n"
         "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
         "                 [--response-svm] [--response-candidates FILE]\n"
         "                 [--pt-report PATH] [--nn-require-coverage]\n"
@@ -258,6 +258,7 @@ struct Options {
   bool requireCoverage = false;
   std::optional<Sector> sectorArg;
   std::optional<int> twoMT; // O50/R178: A=3,4 explicit perturbative M_T
+  PerturbationStop stopAt{PerturbationStop::W2}; // R189 perturbation stop
   std::vector<double> omega;
   bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
   bool profile = false;
@@ -334,6 +335,8 @@ void parseFlags(const std::string &command,
     } else if (a == "--overlap-tolerance") {
       opt.overlapTolerance = parseDouble(value(), a);
       opt.hasOverlapTolerance = true;
+    } else if (a == "--stop-at") {
+      opt.stopAt = parsePerturbationStop(value());
     } else if (a == "--two-mt") {
       opt.twoMT = parseInt(value(), a);
     } else if (a == "--sector") {
@@ -408,23 +411,41 @@ std::string parseJob(const JobFile &job, Options &opt) {
   static const char *constantKeys[] = {
       "hbarC", "mN",  "massN", "mpi",      "massPi",
       "gA",    "fpi", "massP", "r_proton", "r2_neutron"};
-  static const char *nativeKeys[] = {"system",         "basis",
-                                     "omega0",         "levels",
-                                     "channel",        "overlap_tolerance",
-                                     "term",           "term_w1",
-                                     "separable_pair", "eigensolver",
-                                     "lanczos_tol",    "lanczos_restarts",
-                                     "max_memory_gb",  "csv",
-                                     "record",         "format",
-                                     "profile",        "nn_table",
-                                     "sector",         "two_mt",
-                                     "inventory",      "force_set",
-                                     "no_w1_3nf",      "no_w1_4nf",
-                                     "nn_table_w1",    "pt_solver",
-                                     "pt_cg_tol",      "pt_cg_max_iterations",
-                                     "response_svm",   "response_candidates",
-                                     "pt_report",      "nn_require_coverage",
-                                     "iterate_tensor", "stage_b"};
+  static const char *nativeKeys[] = {"system",
+                                     "basis",
+                                     "omega0",
+                                     "levels",
+                                     "channel",
+                                     "overlap_tolerance",
+                                     "term",
+                                     "term_w1",
+                                     "separable_pair",
+                                     "eigensolver",
+                                     "lanczos_tol",
+                                     "lanczos_restarts",
+                                     "max_memory_gb",
+                                     "csv",
+                                     "record",
+                                     "format",
+                                     "profile",
+                                     "nn_table",
+                                     "sector",
+                                     "two_mt",
+                                     "inventory",
+                                     "force_set",
+                                     "no_w1_3nf",
+                                     "no_w1_4nf",
+                                     "nn_table_w1",
+                                     "stop_at",
+                                     "pt_solver",
+                                     "pt_cg_tol",
+                                     "pt_cg_max_iterations",
+                                     "response_svm",
+                                     "response_candidates",
+                                     "pt_report",
+                                     "nn_require_coverage",
+                                     "iterate_tensor",
+                                     "stage_b"};
   auto contains = [](const char *const *list, size_t n,
                      const std::string &key) {
     for (size_t k = 0; k < n; ++k)
@@ -549,6 +570,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
         parseSector(job.get("sector", ""), particleCount(system), "sector");
   if (job.has("two_mt"))
     opt.twoMT = parseInt(job.get("two_mt", ""), "two_mt");
+  if (job.has("stop_at"))
+    opt.stopAt = parsePerturbationStop(job.get("stop_at", ""));
   opt.profile = job.flag("profile", false);
   opt.physConst = physConstFromJob(job);
   opt.jobSource = job.srcName();
@@ -2156,6 +2179,13 @@ int main(int argc, char **argv) {
     if (opt.iterateTensor && !perturbative)
       throw std::invalid_argument(
           "--iterate-tensor requires --inventory (perturbative runs)");
+    if (opt.stopAt != PerturbationStop::W2 && !perturbative)
+      throw std::invalid_argument(
+          "--stop-at/stop_at is only supported for perturbative runs");
+    if (opt.stopAt != PerturbationStop::W2 && opt.responseSvm)
+      throw std::invalid_argument(
+          "--stop-at H0|W1 cannot be combined with --response-svm/"
+          "--response-candidates (response selection uses E2)");
     if (!perturbative && !opt.cliTermsW1.empty())
       throw std::invalid_argument(
           "--term-w1 requires --inventory (force-set perturbative runs)");
@@ -2637,6 +2667,7 @@ int main(int argc, char **argv) {
           spec.clusterChannel = clusterChannel;
           spec.clusterComponent = 0;
           spec.twoMT = opt.twoMT;
+          spec.stop = opt.stopAt;
           spec.h0Mev = trap;
           spec.overlapTolerance = cut;
           spec.physConst = opt.physConst;
@@ -2895,7 +2926,8 @@ int main(int argc, char **argv) {
       record << " mode=perturbative inventory_sha256="
              << sha256File(*opt.inventoryPath)
              << " inventory_tables=" << *inventoryManifest
-             << " inventory_tables_sha256=" << *inventoryTablesHash;
+             << " inventory_tables_sha256=" << *inventoryTablesHash
+             << " stop_at=" << perturbationStopName(opt.stopAt);
       if (opt.twoMT)
         record << " two_mt=" << *opt.twoMT;
       if (forceSetMode) {

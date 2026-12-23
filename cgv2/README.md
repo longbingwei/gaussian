@@ -90,21 +90,24 @@ Current stages (F1-F5, plus R179 thin CLI):
   `code_commit`/table fields, stdout CSV checks and the option
   restrictions (A=5/6 reject `--sector`, `run` rejects `--two-t`, A=2..4
   reject `--orbital-l`/cluster channels, capabilities defaults `--two-t`
-  to the A=3/4 ground-state value). The cgv1 `gausscode` CLI and its
-  force-set path are unchanged.
+  to the A=3/4 ground-state value); R189 adds `--stop-at H0|W1|W2`
+  (record `stop_at=`, default `W2`) and writes a v2 reference-only state
+  for `H0` (`--state`). The cgv1 `gausscode` CLI and its force-set path
+  are unchanged.
 - `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run paths, golden
-  rows, record/table output, `--two-mt`, `--trap`, `--term-w1`, `--state`
-  export (A=3 twoMT and A=5 cluster round-trips, record pointer/hash,
-  highest-weight labels, A=2 rejection), full-row parity with the cgv1
-  CLI for Sets 0/1/2 across A=2..6 and the option-rejection contract
-  (R181/R182).
+  rows, record/table output, `--two-mt`, `--stop-at H0|W1|W2`, `--trap`,
+  `--term-w1`, `--state` export (A=3 twoMT and A=5 cluster round-trips,
+  record pointer/hash, highest-weight labels, H0-stop v2 reference state,
+  A=2 rejection), full-row parity with the cgv1 CLI for Sets 0/1/2 across
+  A=2..6 and the option-rejection contract (R181/R182/R189).
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,
   many-body kernel PSD, exact single-shape trap limit and export
   consistency (R177), A=3/4 `M_T` legacy parity, charge symmetry and
-  twoMT export context (R178), and direct `|T,M_T>` evaluations without
-  the highest-weight combination (R182).
+  twoMT export context (R178), direct `|T,M_T>` evaluations without
+  the highest-weight combination (R182) and H0/W1/W2 stop levels
+  (R189).
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
 parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2

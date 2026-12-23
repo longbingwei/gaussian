@@ -717,6 +717,7 @@ buildStageBReferenceData(const PerturbativeSectorSpec &spec) {
   out.physConst = spec.physConst;
   out.ptOptions = spec.ptOptions;
   out.tables = spec.tables;
+  out.stop = spec.stop;
   const PhysConst &pc = out.physConst;
   const double R2 = spec.force.rangeFm * spec.force.rangeFm;
 
@@ -2583,6 +2584,29 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
 
 } // namespace
 
+std::string perturbationStopName(PerturbationStop stop) {
+  switch (stop) {
+  case PerturbationStop::H0:
+    return "H0";
+  case PerturbationStop::W1:
+    return "W1";
+  case PerturbationStop::W2:
+    return "W2";
+  }
+  throw std::logic_error("gausscode: unknown perturbation stop level");
+}
+
+PerturbationStop parsePerturbationStop(const std::string &text) {
+  if (text == "H0" || text == "h0" || text == "0")
+    return PerturbationStop::H0;
+  if (text == "W1" || text == "w1" || text == "1")
+    return PerturbationStop::W1;
+  if (text == "W2" || text == "w2" || text == "2")
+    return PerturbationStop::W2;
+  throw std::invalid_argument(
+      "perturbation stop level must be H0, W1 or W2, got '" + text + "'");
+}
+
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   if (spec.twoMT) {
     if (spec.particles != 3 && spec.particles != 4)
@@ -2597,10 +2621,16 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
           "buildPerturbativeSystem: twoMT supports the Stage A explicit path "
           "only");
   }
-  if (spec.particles == 5 || spec.particles == 6)
-    return buildClusterSpinPerturbativeSystem(spec);
-  if (spec.iterateTensor)
-    return buildIteratedSystem(spec);
+  if (spec.particles == 5 || spec.particles == 6) {
+    PerturbativeSystem out = buildClusterSpinPerturbativeSystem(spec);
+    out.stop = spec.stop;
+    return out;
+  }
+  if (spec.iterateTensor) {
+    PerturbativeSystem out = buildIteratedSystem(spec);
+    out.stop = spec.stop;
+    return out;
+  }
   const int A = spec.particles;
   if (A < 2 || A > 4)
     throw std::invalid_argument("buildPerturbativeSystem: supports A=2..4");
@@ -2647,6 +2677,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   out.physConst = spec.physConst;
   out.ptOptions = spec.ptOptions;
   out.tables = spec.tables;
+  out.stop = spec.stop;
   const PhysConst &pc = out.physConst;
   const double R2 = spec.force.rangeFm * spec.force.rangeFm;
 
@@ -3132,9 +3163,66 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
       (int)response.size() != system.space.dim * responseKets)
     throw std::invalid_argument(
         "solvePerturbativeSystemWithResponse: response size mismatch");
-  PerturbationResult pt = perturbSecondOrder(
-      system.space, system.reference, system.w1.sources, response, responseKets,
-      system.w2Direct, system.ptOptions);
+  PerturbationResult pt;
+  switch (system.stop) {
+  case PerturbationStop::H0: {
+    // Reference only: E0, reference residual/stationarity and the reference
+    // radii; no W1 source evaluation and no response solve. psi1 stays a
+    // zero vector so the radius code below yields delta r = 0.
+    const int dim = system.space.dim;
+    std::vector<double> h0Ref((size_t)dim, 0.0);
+    for (int i = 0; i < dim; ++i) {
+      double sum = 0.0;
+      for (int j = 0; j < dim; ++j)
+        sum += system.space.h0[(size_t)i * dim + (size_t)j] *
+               system.reference[(size_t)j];
+      h0Ref[(size_t)i] = sum;
+    }
+    for (int i = 0; i < dim; ++i)
+      pt.e0 += system.reference[(size_t)i] * h0Ref[(size_t)i];
+    double res2 = 0.0;
+    for (int i = 0; i < dim; ++i) {
+      const double r = h0Ref[(size_t)i] - pt.e0 * system.reference[(size_t)i];
+      res2 += r * r;
+    }
+    pt.referenceResidual = std::sqrt(res2);
+    double h0Norm2 = 0.0;
+    for (double value : h0Ref)
+      h0Norm2 += value * value;
+    pt.stationary =
+        pt.referenceResidual <= system.ptOptions.stationarityTolerance *
+                                    std::max(1.0, std::sqrt(h0Norm2));
+    if (!pt.stationary && system.ptOptions.requireStationary)
+      throw std::runtime_error(
+          "perturbation: reference is not an eigenstate of H0 in the "
+          "retained space (residual " +
+          std::to_string(pt.referenceResidual) + " MeV)");
+    pt.e0PlusE1 = pt.e0;
+    pt.cumulative = pt.e0;
+    pt.psi1.assign((size_t)dim, 0.0);
+    break;
+  }
+  case PerturbationStop::W1:
+  case PerturbationStop::W2:
+    pt = perturbSecondOrder(system.space, system.reference, system.w1.sources,
+                            response, responseKets, system.w2Direct,
+                            system.ptOptions);
+    if (system.stop == PerturbationStop::W1) {
+      // Stop after the first-order W1 correction: keep E1, psi1, the
+      // source overlap split and the first-order radii; zero all
+      // second-order terms (direct W2 and iterated W1).
+      pt.e2Direct = 0.0;
+      pt.e2Iter = 0.0;
+      pt.e2 = 0.0;
+      pt.cumulative = pt.e0PlusE1;
+      pt.hasW2 = false;
+      std::fill(pt.sourceSplit.begin(), pt.sourceSplit.end(), 0.0);
+    }
+    break;
+  default:
+    throw std::invalid_argument(
+        "solvePerturbativeSystem: invalid perturbation stop level");
+  }
   PerturbativeLevel lv;
   lv.e0 = pt.e0;
   lv.e1 = pt.e1;
@@ -3155,8 +3243,10 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
   lv.sourceSplit = pt.sourceSplit;
   lv.dWaveProbability = system.dWaveProbability;
   lv.referenceBlocks = system.referenceBlocks;
-  lv.w2SourceNames = system.w2SourceNames;
-  lv.w2DirectSplit = system.w2DirectSplit;
+  if (system.stop == PerturbationStop::W2) {
+    lv.w2SourceNames = system.w2SourceNames;
+    lv.w2DirectSplit = system.w2DirectSplit;
+  }
 
   // Radii: r_m = sqrt(<rho^2>/A), delta r = delta <r^2> / (2 r). Stage A
   // uses block 0 only; Stage B sums the block-local insertion matrices over

@@ -313,14 +313,24 @@ exp(-r_ij^2/R^2)`:
   Stage-B coupled reference); `--iterate-tensor` is rejected for
   force-set inventories. Set 1 uses the standalone W1 table only.
 - Options: `--pt-solver dense|cg`, `--pt-cg-tol T`,
-  `--pt-cg-max-iterations N`, `--response-svm`,
+  `--pt-cg-max-iterations N`, `--stop-at H0|W1|W2`, `--response-svm`,
   `--response-candidates FILE`, `--nn-require-coverage`, `--pt-report
   PATH`, `--omega0`, `--csv`, `--record`, `--format csv|table`,
   `--two-mt M` (A=3,4 explicit Stage A), `--force-set 0|1|2`,
   `--term b,kappa,g`, `--term-w1 b,kappa,g`,
   `--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH` (job keys
   `force_set`, `term`, `term_w1`, `no_w1_3nf`, `no_w1_4nf`,
-  `nn_table_w1`, `two_mt`).
+  `nn_table_w1`, `two_mt`, `stop_at`).
+- Perturbation stop level (R189): `--stop-at H0|W1|W2` (job key
+  `stop_at`, default `W2`) stops the perturbative driver at the
+  reference (`H0`: E0 and reference radii only, E1 = E2 = 0,
+  `response_dimension` 0, no W1 source evaluation or response solve),
+  after the first-order W1 correction (`W1`: E0 + E1 with `psi1` and the
+  first-order radius corrections, E2 = 0) or at full second order (`W2`:
+  E0 + E1 + E2; for Sets 0/1/2 E2 is the iterated W1 term). CSV columns
+  are unchanged and the record gains `stop_at=H0|W1|W2`. The option is
+  perturbative-only and cannot be combined with `--response-svm`/
+  `--response-candidates` (response selection minimizes E2).
 - A=3/4 explicit perturbative M_T (R178): `--two-mt M` (job key
   `two_mt`) selects the physical twice-`M_T` for the one-body
   proton/neutron observables: `A=3, T=1/2` accepts `1` (3He, Z=2) and
@@ -757,8 +767,13 @@ either, stdout is CSV. Options: `--force-set 0|1|2` (expected set),
 `--orbital-l 0|1` (A=5 only; A=6 and A=2..4 reject non-zero),
 `--channel SD` (A=5/6), `--component N` (A=5/6, required),
 `--two-mt M` (A=3/4 run), `--sector L,twoS,twoJ,twoT,parity` (A=3/4;
-A=2 and A=5/6 reject it), `--trap H0`, `--overlap-tolerance T`,
-`--state FILE`. `--two-t` is capabilities-only. A=2 runs yield `1S0` and
+A=2 and A=5/6 reject it), `--stop-at H0|W1|W2` (run; default `W2`),
+`--trap H0`, `--overlap-tolerance T`, `--state FILE`. `--two-t` is
+capabilities-only and `--stop-at` is run-only; `--stop-at H0` keeps E0
+and the reference radii
+only (E1 = E2 = 0, `response_dimension` 0, zero radius deltas), `W1`
+keeps the first-order correction (E1, `psi1`, first-order radius deltas;
+E2 = 0) and `W2` is the full second-order result. A=2 runs yield `1S0` and
 `3S1` rows; A=3/4 use the explicit L=0 sector from `--basis` or
 `--sector`; A=5/6 require `--component`. The committed
 `examples/force-sets` fixtures have no L=2 block, so the coupled
@@ -771,8 +786,9 @@ L=0 reference is the lowest retained state. Errors exit 2 with a
 with no whitespace inside values: `record: mode=cgv2 basis_sha256=...
 basis_hash=... inventory_sha256=... inventory_tables=...
 inventory_tables_sha256=... traps=... levels=1 [sector=L,twoS,twoJ,twoT,
-parity] overlap_tolerance=... force_set=... h0_model=... parameter_set=...
-iterated=... w1=... w2=... three_nf=... four_nf=... pair_h0=...
+parity] overlap_tolerance=... stop_at=H0|W1|W2 force_set=... h0_model=...
+parameter_set=... iterated=... w1=... w2=... three_nf=... four_nf=...
+pair_h0=...
 pair_w1=... iteration=... ordering=... context=... [pieces=... tensor_mode=...
 d_wave_probability=... nn_tables=w1:... w1_table_sha256=...
 h0_table_sha256= consumed_blocks=... ignored_blocks=...]
@@ -787,7 +803,9 @@ table is present.
 reference state and the reference-block slice of the first-order `psi1`
 (`perturbativeReferenceExport` + `writeStateFile`; `psi1_dimension`
 equals the exported map rank) and adds the `state_file`/`state_sha256`
-record fields; A=2 multi-channel runs reject it. A=3/4 exports use the
+record fields; A=2 multi-channel runs reject it. With `--stop-at H0`
+there is no first-order state, so `--state` writes a v2 reference-only
+state file (no `psi1` terms); `W1`/`W2` export v3. A=3/4 exports use the
 `explicit-sector`/`highest-weight` convention tokens: the coefficients
 are the highest-weight `(M_S=S, M_T=T)` reference coefficients, and
 `--two-mt M` is recorded in the context and `twoMT` line as the physical
@@ -807,7 +825,8 @@ fixture, default.
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `format`,
-`profile`, `nn_table`, `sector`, `two_mt`, `inventory`, `force_set`,
+`profile`, `nn_table`, `sector`, `two_mt`, `stop_at`, `inventory`,
+`force_set`,
 `no_w1_3nf`,
 `term_w1`, `no_w1_4nf`, `nn_table_w1`, `pt_solver`, `pt_cg_tol`,
 `pt_cg_max_iterations`, `response_svm`, `response_candidates`,
