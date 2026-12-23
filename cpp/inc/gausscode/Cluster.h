@@ -24,7 +24,11 @@ struct ClusterInternalState {
 };
 
 // The four (A=5) or six (A=6) SU(4) components of the cluster internal
-// space, orthonormal and ordered by (S,T) and magnetic components.
+// space, orthonormal and ordered by (S,T) and magnetic components. There is
+// no separate M_T field: A=5 components 0..3 are up-proton, up-neutron,
+// down-proton, down-neutron; A=6 components 0..2 are (S,T)=(1,0) with
+// M_S=+1,0,-1 and 3..5 are (0,1) with M_T=+1,0,-1. Selected-component
+// drivers read one `clusterComponent` index (all-component A=6 is O45).
 std::vector<ClusterInternalState> clusterInternalStates(int particles);
 
 // <bra| U_p |ket> for the permutation p (old i -> new p[i]) acting on both

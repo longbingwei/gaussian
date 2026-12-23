@@ -53,12 +53,15 @@ struct PerturbativeSectorSpec {
   Basis basis0; // L=0 scalar primitives (spin-local X/R widths)
   Basis basis2; // L=2 quadratic primitives with global directions
   // O30/C (A=5,6 cluster spin-local driver only): orbital channel 0 (S) or
-  // 1 (A=5 P), and internal cluster component index (A=5 0..3 identical;
-  // A=6 0..2 = S=1,T=0 and 3..5 = S=0,T=1). Ignored by the A=3,4 driver.
-  // O30 R93: clusterChannel = "D" or "SD" selects the full coupled
-  // quadratic L=2 (D) or L=0+L=2 (SD) cluster space using basis0/basis2
-  // and all internal components (orbitalL must be 0; clusterComponent is
-  // unused). Empty keeps the legacy S/P single-component path.
+  // 1 (A=5 P), and selected internal cluster component index (A=5 0..3
+  // identical; A=6 0..2 = S=1,T=0 and 3..5 = S=0,T=1). Ignored by the
+  // A=3,4 driver.
+  // O30 R93/R146/R186: clusterChannel = "SD" selects the selected-component
+  // coupled L=0+L=2 cluster response using basis0/basis2 (orbitalL must be
+  // 0) and reads clusterComponent; Stage B (`iterateTensor`) also uses
+  // clusterComponent. "D" is a dense/SVM channel only (rejected by the
+  // perturbative cluster driver). Empty keeps the S/P single-component
+  // path.
   int orbitalL{0};
   int clusterComponent{0};
   // O50/R178: optional physical twice-M_T for the A=3,4 explicit-sector

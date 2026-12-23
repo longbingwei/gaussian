@@ -213,6 +213,9 @@ and direct-solver capabilities.
   physical isospin projection of the one-body radii (`1` = 3He Z=2,
   `-1` = 3H Z=1 for triton; `0` for alpha; unset keeps the legacy 3H
   insertion), with a `two_mt=` record field and unchanged CSV columns.
+  Perturbative A=5/6 cluster runs reject an explicit `--sector`/`sector`
+  instead of silently ignoring it (R186); fixture `sector` lines remain
+  SU(4) metadata only.
 - Stage B iterated tensor (`--iterate-tensor`, legacy table-driven) uses
   the maximal partner spin S'=3/2 with the four L=2 total-J transforms
   J'=1/2, 3/2, 5/2, 7/2 (5 reference blocks including L=0).

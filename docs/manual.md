@@ -33,7 +33,10 @@ around the L=0 reference, while `D` remains dense-only; for reference
 SVM (R94) `svm n-alpha|a6 --channel D|SD` selects the dense R92
 quadratic reference objective. `--sector` selects
 explicit spin-local sectors for A=3,4 or SU(4) cluster partners for
-A=5,6. `--inventory` selects the perturbative driver for deuteron
+A=5,6; perturbative `--inventory` A=5,6 cluster runs reject an explicit
+`--sector`/`sector` (R186; a fixture `sector` line stays SU(4) metadata
+only), so A=3,4 is the only perturbative sector option. `--inventory`
+selects the perturbative driver for deuteron
 (force-set channel path), triton/alpha explicit sectors and n-alpha/a6
 spin-local cluster perturbation in one selected internal component; see
 the perturbative section for legacy prescriptions and the new

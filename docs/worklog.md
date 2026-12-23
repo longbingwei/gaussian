@@ -1,3 +1,28 @@
+# 2026-12-22: R186 Re-check fix: close the R146 leftovers
+
+- cgv1 perturbative `--sector`: `gausscode n-alpha|a6 --inventory ...
+  --sector L,twoS,twoJ,twoT,parity` was silently ignored (probe showed
+  rows identical to no `--sector`). The perturbative cluster path now
+  rejects an explicit `--sector`/`sector` with a clear message; fixture
+  `sector` lines stay SU(4) metadata only (as for A=5 P). `TestSet0Cli`
+  adds a temporary `n-alpha` fixture and checks the rejection message;
+  manual/forces updated.
+- Comments: `PerturbativeSector.h` no longer says `clusterComponent` is
+  unused for `SD` (the selected-component coupled L=0+L=2 response and
+  Stage B both read it; `D` is dense/SVM only). Added limitation notes
+  to `Sector.h` (kinematic labels, no M_T field; `twoMT` is the
+  perturbative observable projection) and `Cluster.h` (component order
+  and magnetic labels, selected-component only, all-component A=6 O45).
+- O50 closure: SVM/basis sector lines carry no `M_T` because those
+  spaces are M-independent and the physical projection is the separate
+  `--two-mt`/`two_mt` run option (R178 superseded the R146
+  sixth-`--sector`-field serialization); noted in the O50 detail.
+- Gates: `TestSet0Cli` passed; `gausscode` target build OK; probes: the
+  A=5 `--sector` run now exits non-zero with `do not take --sector`, the
+  A=3 perturbative `--sector` still runs; clang-format dry-run and
+  `git diff --check` clean. Full `check-all` at the end of the
+  R185–R187 re-check batch.
+
 # 2026-12-22: R185 Re-check fix: restore the A=6 Stage B regression anchor
 
 - Re-check of the unchecked R166 fixes found that the merged `pt_stageb6`

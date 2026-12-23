@@ -2201,7 +2201,8 @@ int main(int argc, char **argv) {
         throw std::runtime_error(
             "sector particle count does not match fixture A");
       if (perturbative) {
-        // Validated by the explicit-sector perturbation dispatch below.
+        // Validated by the explicit-sector perturbation dispatch below
+        // (A=5,6 explicit --sector is rejected there; R186).
       } else if (clusterSectorMode) {
         if (!isClusterSector(*sector))
           throw std::runtime_error(
@@ -2369,6 +2370,11 @@ int main(int argc, char **argv) {
           throw std::invalid_argument(
               "two_mt supports the Stage A explicit path only");
       }
+      if (clusterPt && opt.sectorArg)
+        throw std::invalid_argument(
+            "perturbative A=5,6 cluster runs do not take --sector/sector "
+            "(use --channel S|P|SD; a fixture sector line stays SU(4) "
+            "metadata only)");
       int ptOrbitalL = 0;
       std::string clusterChannel;
       if (clusterPt) {

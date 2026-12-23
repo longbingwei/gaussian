@@ -116,6 +116,31 @@ void writeTritonFixture(const fs::path &path) {
                   "0.6 0.8\n");
 }
 
+void writeNalphaFixture(const fs::path &path) {
+  writeFile(path, "# fewbody-cg basis fixture v4\n"
+                  "system n-alpha\n"
+                  "A 5\n"
+                  "channel S\n"
+                  "force spin-local 2.0 0.0 0.0\n"
+                  "kernel_force spin-local 2.0 0.0 0.0\n"
+                  "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+                  "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+                  "r2_neutron=-0.1155\n"
+                  "overlap_tolerance 1e-8\n"
+                  "diagonal_floor 0.0\n"
+                  "traps 20.0\n"
+                  "levels 1\n"
+                  "shapes 2\n"
+                  "widths\n"
+                  "0.5 0.01 0.0 0.0 0.01 0.7 0.01 0.0 0.0 0.01 0.6 0.01 0.0 "
+                  "0.0 0.01 0.8\n"
+                  "0.012 -0.001 0.0 0.0 -0.001 0.016 0.0 0.0 0.0 0.0 0.014 "
+                  "0.0 0.0 0.0 0.0 0.018\n"
+                  "directions\n"
+                  "0.1 0.2 0.3 0.4\n"
+                  "0.2 0.1 0.4 0.3\n");
+}
+
 void writeContactTable(const fs::path &path) {
   const EftRegulator reg{600.0, 2, 197.3269804};
   const RadialGrid grid = glTailGrid(16, 8, reg.lambdaFm());
@@ -390,6 +415,24 @@ int main() {
         bin + " deuteron --basis \"" + fixture.string() + "\" --inventory \"" +
         sdInv.string() + "\" --force-set 0 --no-w1-3nf --no-w1-4nf " + quiet;
     CHECK(std::system(sdCmd.c_str()) != 0);
+
+    // R186: perturbative A=5/6 cluster runs reject an explicit --sector
+    // (previously silently ignored); a fixture sector line stays SU(4)
+    // metadata only.
+    {
+      const fs::path nalpha = dir / "nalpha.txt";
+      writeNalphaFixture(nalpha);
+      const fs::path secErr = dir / "sector.err";
+      const std::string sectorCmd =
+          bin + " n-alpha --basis \"" + nalpha.string() + "\" --inventory \"" +
+          inv.string() + "\" --force-set 0 --sector " + "0,1,1,1,1 2> \"" +
+          secErr.string() + "\"";
+      CHECK(std::system(sectorCmd.c_str()) != 0);
+      std::ifstream in(secErr);
+      std::ostringstream errText;
+      errText << in.rdbuf();
+      CHECK(errText.str().find("do not take --sector") != std::string::npos);
+    }
 
     const fs::path legacy = dir / "legacy.inv";
     writeFile(legacy,
