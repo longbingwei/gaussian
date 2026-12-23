@@ -1,3 +1,24 @@
+# 2026-12-22: R187 Re-check fix: R182 state-export semantics
+
+- Re-check of the R182 state-export changes: a hand-built combined-basis
+  v3 export (`basisBlocks` L0/L2/alpha-core with `map.rank == 1`) plus
+  `psi1` (`psi1Dimension == map.rank`) now validates and round-trips, so
+  the `psi1Dimension == map.rank` rule is coherent for combined maps.
+- Pinned the reader behavior for pre-R182 v3 text carrying a multi-block
+  `psi1` (`psi1_dimension 2` over a rank-1 map): it is rejected with
+  `psi1Dimension must equal the exported map rank`, while single-block
+  exports are unaffected; documented in `StateExport.h` and
+  `docs/cgv2.md`.
+- `supportsStateExport = true` scope checked: matches the Stage A
+  single-reference-block perturbative export exposed by the CLI (Stage B
+  rejected; multi-block psi1 sliced to the reference block by R182).
+- Gates: targeted run 8/8 (`TestCgv2*` + `TestSet0Cli`) in `28.27 s`;
+  full build OK; full `check-all --parallel 12` (end of the R185–R187
+  re-check batch) passed end to end in `322.41 s` (~5m 22s): default
+  87/87 `124.64 s`, heavy 4/4 `121.87 s`, legacy 23/23 `25.518 s`,
+  reference data OK `46.4 s`; clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-22: R186 Re-check fix: close the R146 leftovers
 
 - cgv1 perturbative `--sector`: `gausscode n-alpha|a6 --inventory ...

@@ -577,6 +577,37 @@ int main() {
     expectThrow(
         [&] { (void)parseStateExportText(text + "basis_block_count 0\n"); },
         "unknown field 'basis_block_count'");
+    // R187: combined-basis v3 with psi1 over the retained combined map
+    // (psi1Dimension == map.rank) is coherent and round-trips.
+    StateExport e5psi = e5;
+    e5psi.psi1Dimension = 1;
+    e5psi.psi1Scale = 2.0;
+    e5psi.psi1Direction = {1.0};
+    const std::string t5psi = stateExportText(e5psi);
+    CHECK(t5psi.find("psi1_dimension 1\n") != std::string::npos);
+    const StateExport back5psi = parseStateExportText(t5psi);
+    CHECK(stateExportText(back5psi) == t5psi);
+    CHECK(back5psi.basisBlocks.size() == 3);
+    CHECK(back5psi.psi1Dimension == 1);
+    // Pre-R182 multi-block psi1 (dimension != map rank) is rejected with
+    // the pinned message, both in memory and when read from old text.
+    StateExport badPsi = e5psi;
+    badPsi.psi1Dimension = 2;
+    badPsi.psi1Direction = {0.6, 0.8};
+    expectThrow([&] { stateExportText(badPsi); },
+                "psi1Dimension must equal the exported map rank");
+    std::string oldFile = t5psi;
+    const std::string dimLine = "psi1_dimension 1\n";
+    const std::string dirLine = "psi1_direction 1 1.0\n";
+    const size_t at = oldFile.find(dimLine);
+    const size_t at2 = oldFile.find(dirLine);
+    CHECK(at != std::string::npos && at2 != std::string::npos);
+    if (at != std::string::npos && at2 != std::string::npos) {
+      oldFile.replace(at2, dirLine.size(), "psi1_direction 2 0.6 0.8\n");
+      oldFile.replace(at, dimLine.size(), "psi1_dimension 2\n");
+      expectThrow([&] { (void)parseStateExportText(oldFile); },
+                  "psi1Dimension must equal the exported map rank");
+    }
   }
 
   // R175: perturbative reference/psi1 export (v3) round-trip.

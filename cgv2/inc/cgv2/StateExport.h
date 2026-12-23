@@ -107,8 +107,10 @@ StateExportFile writeStateFile(const std::string &path,
 // Parse a state file text (v2 or v3) into a validated StateExport; the
 // round-trip stateExportText(parseStateExportText(text)) reproduces the
 // canonical text. Throws std::invalid_argument naming malformed, unknown,
-// duplicate or missing fields and validation failures. readStateFile reads
-// the file and throws std::runtime_error on I/O failure.
+// duplicate or missing fields and validation failures. Pre-R182 v3 files
+// carrying a multi-block psi1 (psi1Dimension != map rank) are rejected;
+// single-block exports (psi1Dimension == rank) are unaffected. readStateFile
+// reads the file and throws std::runtime_error on I/O failure.
 StateExport parseStateExportText(const std::string &text);
 StateExport readStateFile(const std::string &path);
 

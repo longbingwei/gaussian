@@ -715,7 +715,11 @@ vocabulary and the `twoMT` observable-vs-highest-weight semantics in
 `StateExport.h` (A=3/4 exports carry the highest-weight coefficients;
 `twoMT` is the physical projection), and flips
 `cgv1BackendCapabilities().supportsStateExport` to true for the Stage A
-single-reference-block path.
+single-reference-block path. R187 re-check: combined-basis v3 with `psi1`
+(`psi1Dimension == map.rank`) round-trips; pre-R182 v3 files with
+multi-block `psi1` (`psi1Dimension != map.rank`) are rejected with the
+pinned message while single-block files are unaffected; the Stage A
+single-reference-block scope of the capability matches the CLI.
 
 - **Capability:** `cgv1BackendCapabilities().supportsStateExport` is true
   for the Stage A single-reference-block perturbative export
