@@ -47,6 +47,11 @@ std::string readAll(const fs::path &path) {
   return ss.str();
 }
 
+void writeText(const fs::path &path, const std::string &text) {
+  std::ofstream out(path);
+  out << text;
+}
+
 std::vector<std::vector<std::string>> readCsv(const fs::path &path) {
   std::vector<std::vector<std::string>> rows;
   std::ifstream in(path);
@@ -563,6 +568,305 @@ int main() {
   checkParity(root, dir, "set0", 5, 1, "--channel P", "--orbital-l 1");
   checkParity(root, dir, "set0", 3, 0, "--sector 0,3,3,3,1",
               "--sector 0,3,3,3,1");
+
+  // 6b. Native job command (R190): committed-job parity, --check
+  // preflight, key/flag equivalence, overrides/precedence and rejections.
+  {
+    // All 15 committed force-set jobs: cgv2 job CSV matches cgv1 job; the
+    // A=5/6 jobs need the explicit component=0 override on cgv2; --check
+    // passes for every job.
+    const char *systems[] = {"deuteron", "triton", "alpha", "nalpha", "a6"};
+    for (const char *set : {"set0", "set1", "set2"}) {
+      for (const char *sys : systems) {
+        const std::string rel =
+            std::string("examples/force-sets/") + set + "/" + sys + ".job";
+        const std::string extra =
+            (std::string(sys) == "nalpha" || std::string(sys) == "a6")
+                ? " component=0"
+                : "";
+        const fs::path gcsv = dir / "job_cgv1.csv";
+        const fs::path ccsv = dir / "job_cgv2.csv";
+        const fs::path crec = dir / "job_cgv2.rec";
+        CHECK(runCapture(CGV1_BINARY,
+                         "job \"" + rel + "\" csv=\"" + gcsv.string() + "\"",
+                         out, err, root) == 0);
+        CHECK(runCapture(cgv2,
+                         "job \"" + rel + "\"" + extra + " csv=\"" +
+                             ccsv.string() + "\" record=\"" + crec.string() +
+                             "\"",
+                         out, err, root) == 0);
+        CHECK(readCsv(gcsv) == readCsv(ccsv));
+        CHECK(recordField(readAll(crec), "job") == rel);
+        CHECK(runCapture(cgv2, "job \"" + rel + "\"" + extra + " --check", out,
+                         err, root) == 0);
+        CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+      }
+    }
+
+    // --check equals capabilities for the same options (and run flag mode
+    // also records job=-).
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check",
+                     out, err, root) == 0);
+    const std::string checkText = readAll(out);
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
+                         (base / "set0" / "deuteron.inv").string() +
+                         "\" --basis \"" + fixturePath(base, 2) +
+                         "\" --force-set 0 --no-w1-3nf --no-w1-4nf",
+                     out, err) == 0);
+    CHECK(checkText == readAll(out));
+    CHECK(runCapture(cgv2, runArgs(root, {"set0", 2, 0}, csv, rec, ""), out,
+                     err) == 0);
+    CHECK(recordField(readAll(rec), "job") == "-");
+
+    // --check writes nothing even when output/state keys are present and
+    // ignores format=table.
+    const fs::path checkCsv = dir / "check.csv";
+    const fs::path checkRec = dir / "check.rec";
+    const fs::path checkState = dir / "check.state";
+    CHECK(runCapture(
+              cgv2,
+              "job \"examples/force-sets/set0/triton.job\" --check csv=\"" +
+                  checkCsv.string() + "\" record=\"" + checkRec.string() +
+                  "\" state=\"" + checkState.string() + "\" --format table",
+              out, err, root) == 0);
+    CHECK(!fs::exists(checkCsv) && !fs::exists(checkRec) &&
+          !fs::exists(checkState));
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+    CHECK(readAll(out).find("system,channel") == std::string::npos);
+
+    // --check validates the adapter/materialization, not only the
+    // capabilities table, and validates state like run.
+    const fs::path badFx = dir / "bad_deuteron.txt";
+    {
+      std::string text = readAll(base / "fixtures" / "deuteron.txt");
+      const std::string good = "kernel_force spin-local 2.0 0.0 0.0";
+      const size_t pos = text.find(good);
+      CHECK(pos != std::string::npos);
+      if (pos != std::string::npos)
+        text.replace(pos, good.size(), "kernel_force spin-local 2.0 -5.0 0.0");
+      writeText(badFx, text);
+    }
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set2/deuteron.job\" basis=\"" +
+                         badFx.string() + "\" --check",
+                     out, err, root) != 0);
+    CHECK(readAll(out).find("capability: materializeForceSet") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "state=\"" +
+                         (dir / "bad.state").string() + "\"",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("single-channel") != std::string::npos);
+    CHECK(!fs::exists(dir / "bad.state"));
+
+    // Key/flag equivalence: job keys produce the same CSV as the flags.
+    auto checkJobFlags = [&](const char *jobRel,
+                             const std::string &jobOverrides,
+                             const std::string &runArgsText) {
+      const fs::path a = dir / "key_job.csv";
+      const fs::path b = dir / "key_flag.csv";
+      CHECK(runCapture(cgv2,
+                       "job \"" + std::string(jobRel) + "\" " + jobOverrides +
+                           " csv=\"" + a.string() + "\"",
+                       out, err, root) == 0);
+      CHECK(runCapture(cgv2, runArgsText + " --csv \"" + b.string() + "\"", out,
+                       err) == 0);
+      CHECK(readCsv(a) == readCsv(b));
+    };
+    const std::string inv0 =
+        "\"" + (base / "set0" / "set0.inv").string() + "\"";
+    const std::string inv1 =
+        "\"" + (base / "set1" / "set1.inv").string() + "\"";
+    const std::string invNalpha =
+        "\"" + (base / "set0" / "nalpha.inv").string() + "\"";
+    const std::string fx3 = "\"" + fixturePath(base, 3) + "\"";
+    const std::string fx5 = "\"" + fixturePath(base, 5) + "\"";
+    checkJobFlags("examples/force-sets/set0/triton.job",
+                  "stop_at=W1 overlap_tolerance=1e-6",
+                  "run --inventory " + inv0 + " --basis " + fx3 +
+                      " --force-set 0 --stop-at W1 --overlap-tolerance 1e-6");
+    checkJobFlags("examples/force-sets/set0/triton.job",
+                  "sector=0,3,3,3,1 two_mt=1",
+                  "run --inventory " + inv0 + " --basis " + fx3 +
+                      " --force-set 0 --sector 0,3,3,3,1 --two-mt 1");
+    checkJobFlags("examples/force-sets/set0/triton.job", "omega0=2.0",
+                  "run --inventory " + inv0 + " --basis " + fx3 +
+                      " --force-set 0 --trap 2.0");
+    checkJobFlags(
+        "examples/force-sets/set0/triton.job",
+        "\"term_w1=3,2.0,-5.0 4,1.2,1.5\"",
+        "run --inventory " + inv0 + " --basis " + fx3 +
+            " --force-set 0 --term-w1 3,2.0,-5.0 --term-w1 4,1.2,1.5");
+    checkJobFlags("examples/force-sets/set0/triton.job",
+                  "\"term=3,2.0,-5.0 4,1.2,1.5\"",
+                  "run --inventory " + inv0 + " --basis " + fx3 +
+                      " --force-set 0 --term 3,2.0,-5.0 --term 4,1.2,1.5");
+    const std::string nnW1 =
+        "\"" + (base / "set1" / "nn_w1.txt").string() + "\"";
+    checkJobFlags("examples/force-sets/set1/triton.job", "nn_table_w1=" + nnW1,
+                  "run --inventory " + inv1 + " --basis " + fx3 +
+                      " --force-set 1 --nn-table-w1 " + nnW1);
+    checkJobFlags("examples/force-sets/set0/nalpha.job",
+                  "component=1 orbital_l=1",
+                  "run --inventory " + invNalpha + " --basis " + fx5 +
+                      " --force-set 0 --trap 20.0 --component 1 --orbital-l 1");
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/nalpha.job\" component=1 "
+                     "channel=SD",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("lowest retained state") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/triton.job\" --check "
+                     "particles=3",
+                     out, err, root) == 0);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/triton.job\" --check "
+                     "particles=4",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("does not match the fixture") != std::string::npos);
+
+    // state job key equals --state.
+    const fs::path stateJob = dir / "state_job.state";
+    const fs::path stateFlag = dir / "state_flag.state";
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/triton.job\" state=\"" +
+                         stateJob.string() + "\"",
+                     out, err, root) == 0);
+    CHECK(runCapture(cgv2,
+                     "run --inventory " + inv0 + " --basis " + fx3 +
+                         " --force-set 0 --state \"" + stateFlag.string() +
+                         "\"",
+                     out, err) == 0);
+    CHECK(readAll(stateJob) == readAll(stateFlag));
+
+    // Overrides beat the file; --format beats both; format=table with a
+    // job key override.
+    const fs::path ovCsv = dir / "job_ov.csv";
+    const fs::path ovRec = dir / "job_ov.rec";
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" omega0=2.0"
+                     " csv=\"" +
+                         ovCsv.string() + "\" record=\"" + ovRec.string() +
+                         "\"",
+                     out, err, root) == 0);
+    CHECK(recordField(readAll(ovRec), "traps") == "2.0");
+    CHECK(recordField(readAll(ovRec), "job") ==
+          "examples/force-sets/set0/deuteron.job");
+    const auto ovRows = readCsv(ovCsv);
+    CHECK(ovRows.size() == 3 && ovRows[1].size() == 47 &&
+          std::stod(ovRows[1][2]) == 2.0);
+    const fs::path fmtJob = dir / "fmt.job";
+    writeText(fmtJob, "system = deuteron\n"
+                      "basis = examples/force-sets/fixtures/deuteron.txt\n"
+                      "inventory = examples/force-sets/set0/deuteron.inv\n"
+                      "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+                      "no_w1_3nf = yes\nno_w1_4nf = yes\nformat = table\n");
+    CHECK(runCapture(cgv2, "job \"" + fmtJob.string() + "\"", out, err, root) ==
+          0);
+    CHECK(readAll(out).find("e0_mev") != std::string::npos);
+    CHECK(runCapture(cgv2, "job \"" + fmtJob.string() + "\" --format csv", out,
+                     err, root) == 0);
+    CHECK(readAll(out).rfind("system,channel,", 0) == 0);
+    CHECK(runCapture(cgv2, "job \"" + fmtJob.string() + "\" format=csv", out,
+                     err, root) == 0);
+    CHECK(readAll(out).rfind("system,channel,", 0) == 0);
+    CHECK(runCapture(
+              cgv2, "job \"" + fmtJob.string() + "\" format=table --format csv",
+              out, err, root) == 0);
+    CHECK(readAll(out).rfind("system,channel,", 0) == 0);
+
+    // Rejections: unknown/cgv1-only/constant/two_t keys, levels, omega0
+    // list, system mismatch, missing keys/file.
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "bogus=1",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("unknown job key 'bogus'") != std::string::npos);
+    CHECK(readAll(err).find("known keys:") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "iterate_tensor=yes",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("unknown job key 'iterate_tensor'") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "mN=940",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("fixture supplies physconst") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "two_t=1",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("two_t") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "levels=2",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("must be 1") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "\"omega0=1 2\"",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("single value") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "trap=1.0",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("unknown job key 'trap'") != std::string::npos);
+    const std::string body =
+        "basis = examples/force-sets/fixtures/deuteron.txt\n"
+        "inventory = examples/force-sets/set0/deuteron.inv\n"
+        "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+        "no_w1_3nf = yes\nno_w1_4nf = yes\n";
+    const fs::path mismatch = dir / "mismatch.job";
+    writeText(mismatch, "system = triton\n" + body);
+    CHECK(runCapture(cgv2, "job \"" + mismatch.string() + "\" --check", out,
+                     err, root) != 0);
+    CHECK(readAll(err).find("does not match the fixture system") !=
+          std::string::npos);
+    const fs::path badSys = dir / "badsys.job";
+    writeText(badSys, "system = helium\n" + body);
+    CHECK(runCapture(cgv2, "job \"" + badSys.string() + "\" --check", out, err,
+                     root) != 0);
+    CHECK(readAll(err).find("expects deuteron, triton, alpha, n-alpha or a6") !=
+          std::string::npos);
+    const fs::path noBasis = dir / "nobasis.job";
+    writeText(noBasis, "system = deuteron\n"
+                       "inventory = examples/force-sets/set0/deuteron.inv\n"
+                       "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+                       "no_w1_3nf = yes\nno_w1_4nf = yes\n");
+    CHECK(runCapture(cgv2, "job \"" + noBasis.string() + "\"", out, err,
+                     root) != 0);
+    CHECK(readAll(err).find("job requires the key 'basis'") !=
+          std::string::npos);
+    const fs::path noInv = dir / "noinv.job";
+    writeText(noInv, "system = deuteron\n"
+                     "basis = examples/force-sets/fixtures/deuteron.txt\n"
+                     "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+                     "no_w1_3nf = yes\nno_w1_4nf = yes\n");
+    CHECK(runCapture(cgv2, "job \"" + noInv.string() + "\"", out, err, root) !=
+          0);
+    CHECK(readAll(err).find("job requires the key 'inventory'") !=
+          std::string::npos);
+    const fs::path noSys = dir / "nosys.job";
+    writeText(noSys, body);
+    CHECK(runCapture(cgv2, "job \"" + noSys.string() + "\"", out, err, root) !=
+          0);
+    CHECK(readAll(err).find("job requires the key 'system'") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2, "job", out, err, root) != 0);
+    CHECK(readAll(err).find("job FILE is required") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"" + (dir / "missing.job").string() + "\" --check",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("cannot open") != std::string::npos);
+    CHECK(runCapture(cgv2, "job --help", out, err) == 0);
+    CHECK(readAll(out).find("gausscode-cgv2 job FILE") != std::string::npos);
+  }
 
   // 7. Error exits: schema/capability/CLI errors name the problem.
   {

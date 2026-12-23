@@ -1,3 +1,41 @@
+# 2026-12-23: R190 native `gausscode-cgv2 job` command
+
+- Added `gausscode-cgv2 job FILE [key=value ...] [--format csv|table]
+  [--check]` (`cgv2/app/GausscodeCgv2.cpp`), reading cgv1-style job
+  files through `gausscode::JobFile`: shared keys `system`, `basis`,
+  `inventory`, `force_set`, `omega0` (single trap), `levels` (must be
+  1), `overlap_tolerance`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`,
+  `term`/`term_w1` (whitespace-separated lists), `sector`, `two_mt`,
+  `stop_at`, `channel`, `csv`, `record`, `format`, plus cgv2-only
+  `particles`, `orbital_l`, `component`, `state`; `system` is required
+  and must match the fixture, `basis`/`inventory` are required; unknown
+  keys (including cgv1-only keys and physical-constant keys) and
+  `two_t` are rejected; `key=value` overrides beat the file and
+  `--format` beats both.
+- `--check` runs the same validation as `run` up to `adaptForceSet`
+  (capability + adapter/materialization checks and the `state`
+  single-channel rule) without solving or writing csv/record/state; its
+  printed capabilities block is byte-identical to `capabilities` on
+  success with the verdict on the last line (exit 0/2). The record line
+  gains `job=<path>` in job mode and `job=-` in flag mode.
+- Tests (`TestCgv2Cli`): CSV parity with `gausscode job` for all 15
+  committed `examples/force-sets/set{0,1,2}/*.job` files (A=2..4 as-is,
+  A=5/6 with the explicit `component=0`), `--check` equals capabilities
+  and writes nothing, `--check` rejects the Set-2 bad-fixture
+  materialization error and A=2 `state`, key/flag equivalence
+  (stop_at, overlap_tolerance, sector, two_mt, omega0, term/term_w1
+  lists, nn_table_w1, component/orbital_l, particles, state, channel
+  rejection), override/`--format` precedence, unknown/constant/`two_t`/
+  levels/omega0/system/missing-key rejections, `job` usage.
+- Docs: `manual.md` (job section, key table, precedence, `--check`,
+  record `job=`), `forces.md` (O54), `cgv2.md`, `cgv2/README.md`,
+  `testing.md`, `open-items.md` (O54 detail; O50 stale
+  `cluster_component` corrected to `component`).
+- Gates: `TestCgv2Cli` 28.23 s; full `check-all --parallel 12` passed
+  in 356.32 s (default 87/87 152.63 s, heavy 4/4 122.28 s, legacy 23/23
+  26.614 s, reference data OK 50.6 s); clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-22: R189 Perturbation stop levels H0/W1/W2
 
 - Added `PerturbationStop { H0, W1, W2 }` to `PerturbativeSectorSpec`/

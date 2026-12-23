@@ -7,7 +7,7 @@ Experimental CG-v2 tree implementing the compact tiered plan in
 has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
 Stage B, or W2 code.
 
-Current stages (F1-F5, plus R179 thin CLI):
+Current stages (F1-F5, plus R179/R190 thin CLI):
 
 - `inc/cgv2/ForceSet.h`, `src/ForceSet.cpp` (F1)
   - canonical Set 0/1/2 data model (`PairStrength`, `ManyBodyTerm`,
@@ -92,14 +92,21 @@ Current stages (F1-F5, plus R179 thin CLI):
   reject `--orbital-l`/cluster channels, capabilities defaults `--two-t`
   to the A=3/4 ground-state value); R189 adds `--stop-at H0|W1|W2`
   (record `stop_at=`, default `W2`) and writes a v2 reference-only state
-  for `H0` (`--state`). The cgv1 `gausscode` CLI and its force-set path
-  are unchanged.
-- `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run paths, golden
-  rows, record/table output, `--two-mt`, `--stop-at H0|W1|W2`, `--trap`,
-  `--term-w1`, `--state` export (A=3 twoMT and A=5 cluster round-trips,
-  record pointer/hash, highest-weight labels, H0-stop v2 reference state,
-  A=2 rejection), full-row parity with the cgv1 CLI for Sets 0/1/2 across
-  A=2..6 and the option-rejection contract (R181/R182/R189).
+  for `H0` (`--state`); R190 adds `job FILE [key=value ...]
+  [--format csv|table] [--check]` (cgv1-style job files: shared keys
+  plus cgv2-only `particles`/`orbital_l`/`channel`/`component`/`state`,
+  strict unknown-key rejection, record `job=`, and `--check` running the
+  full run validation through the adapter without solving or writing).
+  The cgv1 `gausscode` CLI and its force-set path are unchanged.
+- `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run/job paths,
+  golden rows, record/table output, `--two-mt`, `--stop-at H0|W1|W2`,
+  `--trap`, `--term-w1`, `--state` export (A=3 twoMT and A=5 cluster
+  round-trips, record pointer/hash, highest-weight labels, H0-stop v2
+  reference state, A=2 rejection), full-row parity with the cgv1 CLI for
+  Sets 0/1/2 across A=2..6, committed-job parity for all 15
+  `examples/force-sets/setN/*.job` files (A=5/6 with `component=0`),
+  `--check` adapter preflight and key/flag equivalence, and the
+  option/key rejection contract (R181/R182/R189/R190).
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,

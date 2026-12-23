@@ -746,6 +746,7 @@ gausscode-cgv2`):
 
     gausscode-cgv2 capabilities --inventory FILE [options]
     gausscode-cgv2 run --inventory FILE --basis FILE [options]
+    gausscode-cgv2 job FILE [key=value ...] [--format csv|table] [--check]
 
 `capabilities` reads a `force_set = 0|1|2` inventory, validates it and
 prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
@@ -782,6 +783,33 @@ reference is not the lowest retained state`; SD needs a fixture whose
 L=0 reference is the lowest retained state. Errors exit 2 with a
 `gausscode-cgv2:` message.
 
+`job FILE [key=value ...] [--format csv|table] [--check]` reads a
+cgv1-style job file (`key = value`, `#` comments, `&` continuation, the
+last occurrence of a key wins) using the shared key names `system`,
+`basis`, `inventory`, `force_set`, `omega0` (one trap; a list is
+rejected), `levels` (must be 1), `overlap_tolerance`, `no_w1_3nf`,
+`no_w1_4nf`, `nn_table_w1`, `term` and `term_w1` (whitespace-separated
+`b,kappa,g` lists on one line, as in cgv1), `sector`, `two_mt`,
+`stop_at`, `channel`, `csv`, `record`, `format`, plus the cgv2-only keys
+`particles`, `orbital_l`, `component` and `state`. `system` is required
+(one of `deuteron`, `triton`, `alpha`, `n-alpha`, `a6`) and must match
+the fixture's `system` line when present; `basis` and `inventory` are
+required. Command-line `key=value` overrides beat the file and
+`--format` beats both (so `--format` overrides a `format=` key or
+override). Other keys, including cgv1-only keys and physical-constant
+keys (the fixture supplies `physconst`), are rejected with the known-key
+list; `two_t` is not a job key (`--two-t` stays a `capabilities` flag).
+All 15 committed `examples/force-sets/set{0,1,2}/*.job` files produce
+byte-identical CSV through `gausscode job` and `gausscode-cgv2 job`; the
+A=5/6 jobs need the explicit cgv2 `component = N` key (`component=0`
+matches the cgv1 default; cgv1 warns about the unknown key and ignores
+it). `--check` performs the same validation as a run - inventory,
+fixture, capability, adapter/materialization and the `--state`
+single-channel rule - without solving or writing `csv`/`record`/`state`,
+and prints the same `capabilities` block (byte-identical on success);
+its final line carries the verdict (`capability: ok` or the error
+message) and the exit code is 0/2.
+
 `--record PATH` writes one line of space-separated `key=value` tokens
 with no whitespace inside values: `record: mode=cgv2 basis_sha256=...
 basis_hash=... inventory_sha256=... inventory_tables=...
@@ -793,10 +821,11 @@ pair_w1=... iteration=... ordering=... context=... [pieces=... tensor_mode=...
 d_wave_probability=... nn_tables=w1:... w1_table_sha256=...
 h0_table_sha256= consumed_blocks=... ignored_blocks=...]
 reference_blocks=... physconst=... [state_file=... state_sha256=...]
-status=ok code_version=... code_commit=...`. The `ordering` value is the
-compact `;`-separated form (the `capabilities` display keeps `"; "`),
-`sector` appears for A=3/4, and the Set-1 table fields appear when a W1
-table is present.
+job=PATH|- status=ok code_version=... code_commit=...`. The `ordering`
+value is the compact `;`-separated form (the `capabilities` display keeps
+`"; "`), `sector` appears for A=3/4, the Set-1 table fields appear when a
+W1 table is present, and `job` is the job-file path (or `job=-` in flag
+mode).
 
 `--state FILE` (R180; single-channel A=3..6 Stage A runs, gated on
 `checkStateExportCapability`) writes a v3 state file containing the

@@ -207,8 +207,13 @@ CTest targets:
   charge symmetry, direct `|T,M_T>` checks for intermediate `M_T`
   without the highest-weight combination and H0/W1/W2 stop levels) and
   the thin `gausscode-cgv2`
-  CLI (`capabilities`, `run`,
-  golden rows, record/table, `--two-mt`, `--stop-at H0|W1|W2`
+  CLI (`capabilities`, `run`, R190 `job`: committed-job CSV parity with
+  `gausscode job` for all 15 `setN/*.job` files (A=5/6 with
+  `component=0`), `--check` equals `capabilities` on success and writes
+  nothing, `--check` rejects adapter/materialization and A=2 `state`
+  errors, key/flag equivalence, overrides/`--format` precedence,
+  unknown/constant/`two_t`/levels/`omega0`/system rejections and record
+  `job=`; golden rows, record/table, `--two-mt`, `--stop-at H0|W1|W2`
   (including H0 v2 state), `--trap`, `--term-w1`, `--state`
   reference/psi1 export and record pointer/hash, full-row cgv1 CLI parity
   across Sets 0/1/2 and A=2..6, option-rejection contract, error exits).
