@@ -129,7 +129,7 @@ def execute(plan, run_dir, input_job):
 def _preflight_error(plan):
     lines = ["job preflight failed:"]
     for problem in plan.problems:
-        lines.append(f"  {problem}")
+        lines.append(f"  {problem.text(compact=True)}")
     if not plan.binary_exists:
         lines.append(f"  hint: {plan.build_hint}")
     for dep in plan.deps:

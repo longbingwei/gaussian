@@ -178,8 +178,10 @@ deliberately narrow for the first trial:
   message.
 - **Commands:** `describe JOB [--no-probe] [--binary PATH]` (dependency
   manifest, run command, probe output; screen output uses repo-relative
-  paths and a 12-character SHA-256 prefix, saved manifests keep absolute
-  paths and full hashes), `run JOB [--out DIR] [--force] [--binary PATH]`
+  paths everywhere - manifest, one `  key = value` option per line under
+  an `options:` heading, probe command, problems - and a 12-character
+  SHA-256 prefix, saved manifests keep absolute paths and full hashes,
+  the native `job=` record stays absolute), `run JOB [--out DIR] [--force] [--binary PATH]`
   (manifest and `job.txt` snapshot before the run, appended
   `run: exit N`/`result: ok|failed`/`csv: written|missing`, `out.csv`/
   `out.rec`/`run.log`, per-line `label: value` summary copied verbatim
@@ -190,7 +192,9 @@ deliberately narrow for the first trial:
   quit, probe review, change-field menu, run/again loop; generated job
   written to `<run dir>/job.txt`; `--job` edits force-set deuteron jobs
   only, preserves non-form keys and drops `csv`/`record`; dense or
-  `state` base jobs are rejected).
+  `state` base jobs are rejected; changing `set` resets the base to the
+  new template, dropping base-only keys; keeping the set preserves them;
+  the run dir is stored absolute but displayed relative).
 - **Run directory:** defaults to `runs/<parent>-<stem>-<timestamp>/`
   (git-ignored) or an exact `--out DIR` resolved against the caller's
   cwd; an existing directory is refused unless `--force`. `csv`/`record`

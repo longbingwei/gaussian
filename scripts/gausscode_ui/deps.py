@@ -58,6 +58,15 @@ def resolve_root_path(value, root=ROOT):
     return Path(os.path.normpath(str(Path(root) / path)))
 
 
+def display_path(path):
+    """Repo-relative path for screen output; absolute when outside the repo."""
+    path = Path(path)
+    try:
+        return str(path.resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
 def resolve_job_path(job_arg, cwd=None):
     """Job path lookup: as given (cwd-relative) first, then repo-root-relative."""
     path = Path(job_arg)
@@ -93,6 +102,20 @@ class FileDep:
     exists: bool = False
     sha256: str = ""
     hint: str = ""
+
+
+@dataclass
+class Problem:
+    """A preflight problem: message plus an optional path."""
+
+    message: str
+    path: Optional[Path] = None
+
+    def text(self, compact=False):
+        if self.path is None:
+            return self.message
+        target = display_path(self.path) if compact else str(self.path)
+        return f"{self.message}: {target}"
 
 
 @dataclass
@@ -232,10 +255,9 @@ def build_plan(values, job_path, job_arg, binary=None, cwd=None, probe=True):
     problems = []
     for dep in deps:
         if not dep.exists:
-            target = str(dep.path) if dep.path else "(none)"
-            problems.append(f"missing {dep.role}: {target}")
+            problems.append(Problem(f"missing {dep.role}", dep.path))
     if not binary_exists:
-        problems.append(f"missing {backend} binary: {binary_path}")
+        problems.append(Problem(f"missing {backend} binary", binary_path))
 
     plan = JobPlan(
         job_arg=job_arg,
@@ -275,12 +297,12 @@ def build_plan(values, job_path, job_arg, binary=None, cwd=None, probe=True):
                 # A binary that ignores --check (for example cgv1, which
                 # runs the job instead) must never be treated as passing.
                 plan.probe_supported = False
-                plan.problems.append(
+                plan.problems.append(Problem(
                     "binary does not support 'job --check' (use "
-                    f"gausscode-cgv2): {binary_path}")
+                    "gausscode-cgv2)", binary_path))
             elif result.returncode != 0:
-                plan.problems.append(
-                    f"cgv2 job --check failed (exit {result.returncode})")
+                plan.problems.append(Problem(
+                    f"cgv2 job --check failed (exit {result.returncode})"))
     else:
         plan.probe_skipped = "not available for cgv1 dense jobs"
     return plan

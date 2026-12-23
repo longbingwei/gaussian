@@ -759,17 +759,25 @@ UI yet". Exit codes are 0 (ok) and 2 (any problem). Every command has
 cgv2 inventory, inventory `table=` paths resolved relative to the
 inventory directory, optional `nn_table_w1`/`nn_table` - with
 repo-relative paths (absolute when outside the repository), existence
-and a 12-character SHA-256 prefix on screen, plus the binary, job
-options, output redirect note, the exact run command and, for cgv2 jobs
-(a job with an `inventory` key), the verbatim output of
-`gausscode-cgv2 job JOB --check`. A probe that exits 0 without printing a
-capabilities block (for example a cgv1 binary passed with `--binary`) is
-reported as an unsupported binary, not as ok. The probe is skipped when
-an input or binary is missing or with `--no-probe`; dense cgv1 jobs (no
-`inventory` key) have file checks only. Missing generated fixtures hint
+and a 12-character SHA-256 prefix on screen, plus the binary, the job
+options (one `  key = value` line each under an `options:` heading;
+path-valued keys use the same relative display rule), output redirect
+note, the exact run command and, for cgv2 jobs (a job with an `inventory`
+key), the verbatim output of `gausscode-cgv2 job JOB --check`. All
+filenames printed on screen - manifest, options, probe command, problems,
+`run` paths and the interactive `run dir` - are repo-relative when inside
+the repository and absolute otherwise; the saved `manifest.txt` keeps
+absolute paths and full hashes, and the native `job=` record stays as
+passed. A probe that exits 0 without printing a capabilities block (for
+example a cgv1 binary passed with `--binary`) is reported as an
+unsupported binary, not as ok. The probe is skipped when an input or
+binary is missing or with `--no-probe`; dense cgv1 jobs (no `inventory`
+key) have file checks only. Missing generated fixtures hint
 `ctest --test-dir build -R ExportFixtures`; missing binaries hint
 `cmake --build build --target gausscode-cgv2` or `... --target
-gausscode`.
+gausscode`. Problem lines use the relative display path on screen
+(`missing basis fixture: examples/...`) and absolute paths in the saved
+manifest.
 
 `run` does not re-run the probe: it writes `job.txt` (snapshot) and
 `manifest.txt` (absolute inputs, full hashes, command, `preflight: ok`,
@@ -791,6 +799,9 @@ force-set rows. Selected columns: `channel`, `e0_mev`, `e1_mev`,
 resolved against the caller's cwd and must not already exist unless
 `--force` is given. `csv`/`record` job keys are redirected into the run
 directory; on failure the log tail is printed and the exit code is 2.
+The printed `saved:` block uses repo-relative names for files under the
+repository (for example `runs/set0-deuteron-.../out.csv`) and absolute
+names for outside directories such as temporary `--out` targets.
 
 `deuteron new` starts from the committed
 `examples/force-sets/setN/deuteron.job` template (the A=2 `no_w1_3nf`/
@@ -800,6 +811,9 @@ directory; on failure the log tail is printed and the exit code is 2.
 the job with a commented dependency manifest header; `--out JOB` writes
 a file (refusing to overwrite without `--force`, reporting write errors
 as exit 2), otherwise the text goes to stdout. It never runs the job.
+The `next:` hint prints `./scripts/gausscode_ui.py describe <job>` from
+the repository root (an absolute launcher path from another cwd) with the
+job path relative when it is inside the repository.
 
 `interactive [--job BASE]` (default: set0 template) asks for set,
 inventory (advanced override), basis, trap (`hbar*w0` in MeV, job key
@@ -810,9 +824,14 @@ deuteron job (an `inventory` key); dense base jobs and base jobs with
 example `nn_table_w1`) are preserved; `csv`/`record` output keys are
 dropped (redirected into the run directory). Each field shows its
 default; Enter keeps it, `?` shows help, `q` quits. Changing `set`
-rewrites both `force_set` and the default inventory; editing `inventory`
-alone leaves `force_set` unchanged so the probe reports the mismatch. The
-review prints the fields and the `job --check` output; a failed preflight
+rewrites both `force_set` and the default inventory and resets the base
+to the new set's template (dropping base-only keys such as
+`nn_table_w1` from the old base); keeping the set unchanged preserves a
+custom inventory and the base's extra keys; editing `inventory` alone
+leaves `force_set` unchanged so the probe reports the mismatch. The run
+directory is stored as an absolute path but displayed relative when it is
+inside the repository. The review prints the fields and the
+`job --check` output (problem lines use relative paths); a failed preflight
 returns to the numbered change-field menu. On `Run? [Y/n, c=change,
 q=quit]` invalid input or `?` re-prompts in place without re-running the
 probe; the generated job is written to `<run dir>/job.txt` with the

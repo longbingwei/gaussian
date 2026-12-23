@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 from . import deps, deuteron, render, run
-from .deps import ROOT, UIError
+from .deps import ROOT, UIError, display_path
 
 
 class _Quit(Exception):
@@ -49,6 +49,12 @@ def _display(value):
     return value if value != "" else "(fixture default)"
 
 
+def _field_display(attr, value):
+    if attr == "run_dir" and value:
+        return display_path(value)
+    return _display(value)
+
+
 def _ask(label, current, display_text, help_text, validate, input_func):
     while True:
         try:
@@ -71,13 +77,19 @@ def _ask(label, current, display_text, help_text, validate, input_func):
 
 def _prompt_field(state, attr, label, kind, help_text, input_func):
     current = getattr(state, attr)
-    display = _display(current)
+    display = _field_display(attr, current)
     if kind == "set":
         value = _ask(label, current, display, help_text,
                      deuteron.validate_set, input_func)
+        if value == state.set_number:
+            return state
+        # Switching the set rewrites the default inventory and resets the
+        # base to the new template, dropping base-only keys such as
+        # nn_table_w1 that may not belong to the new set.
         return dataclasses.replace(
             state, set_number=value,
-            inventory=deuteron.default_inventory(value))
+            inventory=deuteron.default_inventory(value),
+            base_values=deuteron.base_values(value))
     if kind == "text":
         validate = lambda text: deuteron.validate_nonempty(label, text)
     elif kind == "trap":
@@ -104,7 +116,8 @@ def _change_menu(state, input_func):
     print("Change which field?")
     aliases = {}
     for index, (attr, label, kind, help_text) in enumerate(FIELDS, 1):
-        print(f"  {index}) {label} = {_display(getattr(state, attr))}")
+        print(f"  {index}) {label} = "
+              f"{_field_display(attr, getattr(state, attr))}")
         aliases[str(index)] = attr
         aliases[attr] = attr
         aliases[label.split(" (", 1)[0]] = attr
@@ -148,7 +161,8 @@ def _generated_plan(values, state, binary):
 def _review_text(plan, state):
     lines = ["Review"]
     for attr, label, kind, help_text in FIELDS:
-        lines.append(f"  {label:<19} {_display(getattr(state, attr))}")
+        lines.append(f"  {label:<19} "
+                     f"{_field_display(attr, getattr(state, attr))}")
     lines.append(f"  binary              {plan.binary} "
                  + ("[ok]" if plan.binary_exists else "[MISSING]"))
     if plan.probe_command is not None:
@@ -161,7 +175,7 @@ def _review_text(plan, state):
     elif plan.probe_skipped:
         lines.append(f"  probe               skipped ({plan.probe_skipped})")
     for problem in plan.problems:
-        lines.append(f"  problem             {problem}")
+        lines.append(f"  problem             {problem.text(compact=True)}")
     text = "\n".join(lines)
     if plan.probe_stdout.strip():
         text += "\n" + plan.probe_stdout.rstrip("\n")
@@ -178,7 +192,8 @@ def _run_generated(state, full_text, binary, force, cwd):
                            str(run_dir / "job.txt"), binary=binary, cwd=cwd,
                            probe=False)
     if not plan.ok:
-        raise UIError("job preflight failed: " + "; ".join(plan.problems))
+        raise UIError("job preflight failed: " + "; ".join(
+            problem.text(compact=True) for problem in plan.problems))
     return run.execute_generated(plan, full_text, run_dir)
 
 

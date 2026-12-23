@@ -1,3 +1,33 @@
+# 2026-12-23: R193 interactive set reset and relative screen filenames
+
+- Interactive form: changing `set` now resets the base values to the new
+  committed template as well as rewriting `force_set` and the default
+  inventory, dropping base-only keys (for example `nn_table_w1` from a
+  set-1 base when switching to set 0, which previously left the probe
+  failing with no way to remove the key); keeping the set unchanged
+  preserves a custom inventory and the base's extra keys.
+- Relative filenames on screen: `deps.display_path` (repo-relative inside
+  the repository, absolute outside) is used for the `describe` manifest,
+  options, probe command, problem lines, the `run` `saved:` block and the
+  interactive run-dir display (stored absolute); the `next:` hint uses
+  `./scripts/gausscode_ui.py` at the repository root and an absolute
+  launcher otherwise with a relative job path. Problems are structured
+  (`deps.Problem` message + path) so compact and full rendering do not use
+  string surgery. Saved `manifest.txt` keeps absolute paths and full
+  hashes; the native `job=` record is unchanged.
+- `describe` options are printed one `  key = value` line per option under
+  an `options:` heading (path-valued keys compacted when absolute under
+  the repository).
+- Tests: `TestGausscodeUi` 45 tests (set-change reset and custom-inventory
+  preservation, relative run-dir display and review problems, per-line
+  options with compact path values, relative problem paths on screen vs
+  absolute in saved manifests, relative preflight errors, `next:` hint
+  forms, relative/absolute `saved:` formatting).
+- Docs: manual, `cli-ui-plan.md`, `testing.md`, O55 detail, worklog.
+- Gates: `TestGausscodeUi` 10.97 s; `check-fast --parallel 12` passed
+  48/48 in 56.28 s ctest (61.81 s wall); `py_compile` and
+  `git diff --check` clean; no C++ changes.
+
 # 2026-12-23: R192 UI audit fixes, job-mode option rejection and per-line summary
 
 - C++ job-mode option rejection: `gausscode-cgv2 job` and cgv1

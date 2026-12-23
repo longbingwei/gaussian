@@ -333,7 +333,13 @@ CTest targets:
   preservation, dense/`state` base rejection, Run? invalid input without
   re-probing) using fake binaries only (no `build/` dependency). R192
   adds the probe guard test (a fake binary printing CSV on `--check` is
-  rejected) and manifest run-result checks.
+  rejected) and manifest run-result checks. R193 adds set-change base
+  reset (base-only `nn_table_w1` dropped when switching sets), custom
+  inventory preservation when the set is unchanged, relative run-dir
+  display/default, relative review problems, per-line options with
+  compact absolute path values, relative problem paths on screen vs
+  absolute in saved manifests, relative preflight errors, the `next:`
+  hint forms, and the relative-vs-absolute `saved:` block.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

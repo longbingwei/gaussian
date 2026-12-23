@@ -10,7 +10,7 @@ if str(_SCRIPTS) not in sys.path:
 
 import gausscode_report  # noqa: E402
 
-from .deps import ROOT  # noqa: E402
+from .deps import ROOT, display_path  # noqa: E402
 
 FORCE_SET_COLUMNS = [
     "channel", "e0_mev", "e1_mev", "e2_mev", "cumulative_mev",
@@ -22,14 +22,6 @@ DENSE_COLUMNS = [
     "channel", "h0_mev", "energy_mev", "matter_radius_fm",
     "charge_radius_fm", "force", "range_fm", "strength_mev",
 ]
-
-
-def display_path(path):
-    """Repo-root-relative display path for generated comments."""
-    try:
-        return str(Path(path).resolve().relative_to(ROOT))
-    except ValueError:
-        return str(path)
 
 
 def _binary_label(backend):
@@ -92,8 +84,13 @@ def render_manifest(plan, command=None, run_dir=None, template=None,
             if not dep.exists and dep.hint:
                 lines.append(f"    hint: {dep.hint}")
     if plan.options:
-        joined = " ".join(f"{key}={value}" for key, value in plan.options)
-        lines.append(f"options: {joined}")
+        lines.append("options:")
+        for key, value in plan.options:
+            shown = value
+            if compact and key in ("basis", "inventory", "nn_table_w1",
+                                   "nn_table") and Path(value).is_absolute():
+                shown = display_path(value)
+            lines.append(f"  {key} = {shown}")
     if plan.output_keys:
         lines.append("job outputs (redirected to run dir): "
                      + ", ".join(plan.output_keys))
@@ -119,7 +116,7 @@ def render_manifest(plan, command=None, run_dir=None, template=None,
         elif plan.probe_skipped:
             lines.append(f"probe: skipped ({plan.probe_skipped})")
     for problem in plan.problems:
-        lines.append(f"problem: {problem}")
+        lines.append(f"problem: {problem.text(compact)}")
     lines.append("preflight: ok" if plan.ok else "preflight: failed")
     return "\n".join(lines) + "\n"
 
@@ -153,12 +150,12 @@ def format_run_result(result):
     """Format the console summary and saved paths for a run result."""
     if result.ok:
         lines = [
-            f"saved: {result.directory}",
-            f"  job       {result.job_path}",
-            f"  manifest  {result.manifest_path}",
-            f"  csv       {result.csv_path}",
-            f"  record    {result.record_path}",
-            f"  log       {result.log_path}",
+            f"saved: {display_path(result.directory)}",
+            f"  job       {display_path(result.job_path)}",
+            f"  manifest  {display_path(result.manifest_path)}",
+            f"  csv       {display_path(result.csv_path)}",
+            f"  record    {display_path(result.record_path)}",
+            f"  log       {display_path(result.log_path)}",
         ]
         text = "\n".join(lines) + "\n"
         if result.summary:
@@ -167,8 +164,9 @@ def format_run_result(result):
             text += f"warning: {result.error}\n"
         return text
     lines = [
-        f"run failed (exit {result.returncode}): {result.directory}",
-        f"  log       {result.log_path}",
+        f"run failed (exit {result.returncode}): "
+        f"{display_path(result.directory)}",
+        f"  log       {display_path(result.log_path)}",
     ]
     if result.error:
         lines.append(f"  reason    {result.error}")

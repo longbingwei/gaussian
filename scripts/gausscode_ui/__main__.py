@@ -178,7 +178,11 @@ def _cmd_new(args):
     except OSError as exc:
         raise UIError(f"cannot write {out}: {exc}")
     print(f"wrote {out}")
-    print(f"next: ./scripts/gausscode_ui.py describe {out}")
+    launcher = Path(__file__).resolve().parents[1] / "gausscode_ui.py"
+    launcher_text = ("./scripts/gausscode_ui.py"
+                     if Path.cwd().resolve() == deps.ROOT
+                     else str(launcher))
+    print(f"next: {launcher_text} describe {deps.display_path(out)}")
     return 0
 
 
