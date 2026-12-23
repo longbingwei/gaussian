@@ -454,6 +454,25 @@ int main() {
 
   // 6. Programmatic schema checks.
   {
+    // R184: a DerivativeContact table must carry the contact's channel block.
+    ResolvedForceSet bad = set0;
+    CHECK(bad.contacts.size() == 2);
+    if (bad.contacts.size() == 2) {
+      auto no1s0 = std::make_shared<gausscode::NNTable>(*bad.contacts[0].table);
+      no1s0->s1s0.clear();
+      bad.contacts[0].table = no1s0;
+      expectThrow([&] { validateForceSetSchema(bad); },
+                  "table has no 1S0 block");
+      ResolvedForceSet bad3 = set0;
+      auto no3s1 =
+          std::make_shared<gausscode::NNTable>(*bad3.contacts[1].table);
+      no3s1->s3s1.clear();
+      bad3.contacts[1].table = no3s1;
+      expectThrow([&] { validateForceSetSchema(bad3); },
+                  "table has no 3S1 block");
+    }
+  }
+  {
     ResolvedForceSet bad = set0;
     bad.h0Model = H0Model::SeparableSingletTriplet;
     expectThrow([&] { validateForceSetSchema(bad); },

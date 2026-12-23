@@ -540,6 +540,15 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
       ContactTerm term;
       term.label = raw.label;
       term.channel = parseContactChannel(raw.channel, "cgv2 contact");
+      // The attached table must carry the contact's channel block; a table
+      // built without it would otherwise act as a silent zero operator.
+      const bool haveBlock = term.channel == ContactChannel::OneS0
+                                 ? !raw.table->s1s0.empty()
+                                 : !raw.table->s3s1.empty();
+      if (!haveBlock)
+        throw std::runtime_error("cgv2 force-set: DerivativeContact '" +
+                                 raw.label + "' table has no " +
+                                 contactChannelName(term.channel) + " block");
       term.strength = raw.strength;
       term.table = raw.table;
       term.regulator = raw.regulator;
@@ -705,6 +714,13 @@ void validateForceSetSchema(const ResolvedForceSet &spec) {
     if (!term.table)
       throw std::invalid_argument("cgv2 force-set schema: contact '" +
                                   term.label + "' needs an attached NNTable");
+    const bool haveBlock = term.channel == ContactChannel::OneS0
+                               ? !term.table->s1s0.empty()
+                               : !term.table->s3s1.empty();
+    if (!haveBlock)
+      throw std::invalid_argument("cgv2 force-set schema: contact '" +
+                                  term.label + "' table has no " +
+                                  contactChannelName(term.channel) + " block");
     if (std::find(seenChannels.begin(), seenChannels.end(), term.channel) !=
         seenChannels.end())
       throw std::invalid_argument(

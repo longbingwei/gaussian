@@ -19,7 +19,8 @@ Current stages (F1-F5, plus R179 thin CLI):
   - strict term rules (R183): `NNCommon` only Set 0/1 H0, H0
     `SeparablePair` only Set 2, `channel=` only on `DerivativeContact`,
     explicit `strength=` required on `NNCommon`/`DerivativeContact`/
-    `Scalar3NF`/`Model4NF` (no silent 1.0 default)
+    `Scalar3NF`/`Model4NF` (no silent 1.0 default); contact tables must
+    carry the contact's channel block (R184)
   - schema validation, CLI/job override semantics (`--term`,
     `--term-w1`, W1 disable flags, `--nn-table-w1`)
   - canonical ordering, pair-record and table-manifest helpers
@@ -40,7 +41,8 @@ Current stages (F1-F5, plus R179 thin CLI):
     `CapabilityResult`, conservative `BackendCapabilities` rejection
     (including table-contaminated base configurations), and the R178
     `supportsExplicitMT = true` / `twoMT` pass-through for A=3/4
-    explicit Stage A runs
+    explicit Stage A runs (R184: the adapter is authoritative over a
+    preseeded `base.twoMT`)
   - oracle parity against the cgv1 force-set path (A=2, A=3, A=5/6
     selected-component and SD smoke)
 - `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)

@@ -469,6 +469,28 @@ int main() {
         compareLevel(gs::perturbSector(gotMt), gs::perturbSector(wantMt),
                      label.c_str());
       }
+      // R184: the adapter is authoritative over a preseeded base.twoMT; an
+      // unset context clears it so the capability check and the recorded
+      // context cannot be bypassed.
+      {
+        gs::PerturbativeSectorSpec staleBase = base;
+        staleBase.twoMT = 1;
+        QuantumContext ctxNoMt;
+        ctxNoMt.particles = 3;
+        const gs::PerturbativeSectorSpec clean =
+            adaptForceSet(cgv2Spec, ctxNoMt, staleBase);
+        CHECK(!clean.twoMT.has_value());
+        compareForceSetFields(clean, want,
+                              (std::string(name) + " stale").c_str());
+        compareLevel(gs::perturbSector(clean), gs::perturbSector(want),
+                     (std::string(name) + " stale").c_str());
+        // An invalid preseed (twoMT=0 is not admissible for A=3 T=1/2) is
+        // cleared as well instead of leaking past the capability boundary.
+        staleBase.twoMT = 0;
+        const gs::PerturbativeSectorSpec cleanInvalid =
+            adaptForceSet(cgv2Spec, ctxNoMt, staleBase);
+        CHECK(!cleanInvalid.twoMT.has_value());
+      }
     }
   }
 

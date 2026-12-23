@@ -419,6 +419,9 @@ references; they are not aliases for Set 1/2.
 - W1 3NF/4NF required unless disabled; disabled term must be absent;
 - exactly one W1 `1S0` and one W1 `3S1` contact; duplicate or any
   `3P0`/`SD` contact rejected;
+- each `DerivativeContact` table must carry a non-empty block for the
+  contact's channel (`1S0`/`3S1`), rejected in the reader, schema and the
+  shared materialization seam;
 - Set 1 exactly one W1 `NNTablePotential`; Set 0/2 reject any table
   potential;
 - `NNCommon` only Set 0/1 H0; H0 `SeparablePair` only Set 2;
@@ -822,7 +825,10 @@ Committed in R156:
    validation exceptions; the unreachable duplicate force-set H0 branch
    in `OperatorInventory.cpp` was removed; the seam header documents the
    rejection contract and `OperatorCharacter` documents its
-   `rotation`/`isospin`/`separatesLS` semantics.
+   `rotation`/`isospin`/`separatesLS` semantics. R184 makes the adapter
+   authoritative over a preseeded `base.twoMT` (an unset context clears
+   it) and rejects `DerivativeContact` tables lacking their channel
+   block in the reader, schema and seam.
 
 ### F4 - library-only interface, quantum context and state output (committed R157)
 

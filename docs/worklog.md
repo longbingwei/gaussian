@@ -1,3 +1,31 @@
+# 2026-12-22: R184 Audit fix: adapter twoMT authority and contact table blocks
+
+- Implementation audit of cgv2 (`ForceSet`, `Capabilities`,
+  `SectorAdapter`, `StateExport`, CLI, shared materialization seam)
+  found two library-level gaps; both fixed here (other audit notes —
+  CLI strictness, multi-trap fixtures, A=6 component coverage, stale
+  docs — were not selected).
+- M1: `adaptForceSet` was only assigning `base.twoMT` when
+  `context.twoMT` was set, so a caller-preseeded `base.twoMT` bypassed
+  the capability check and the recorded context. The adapter is now
+  authoritative (`base.twoMT = context.twoMT`), clearing stale values.
+  `TestCgv2Adapter` checks that preseeded valid and invalid values
+  (`twoMT=1`, `twoMT=0` on A=3) are cleared and the clean spec matches
+  the no-`M_T` oracle.
+- M2: a `DerivativeContact` whose attached table lacked its channel
+  block was accepted by the reader/schema and would act as a silent
+  zero operator. The reader, `validateForceSetSchema` and the shared
+  `materializeForceSet` seam now reject a table without a non-empty
+  `1S0`/`3S1` block for the contact's channel. `TestCgv2ForceSet` adds
+  programmatic schema cases for both channels.
+- Docs: `docs/cgv2.md` schema-validation list and F3 audit-hardening
+  note; `cgv2/README.md` F1/F3 bullets.
+- Gates: full build OK; cgv2 suite 7/7 in `24.80 s`; full `check-all
+  --parallel 12` passed end to end in `298.28 s` (~4m 58s): default
+  87/87 `117.46 s`, heavy 4/4 `108.26 s`, legacy 23/23 `23.264 s`,
+  reference data OK `45.5 s`; clang-format dry-run and `git diff --check`
+  clean. No numerical changes; committed inventories unchanged.
+
 # 2026-12-22: R183 Audit fix: strict cgv2 force-set schema rules
 
 - Goal-map audit of `docs/cgv2.md` found schema rules stated in the
