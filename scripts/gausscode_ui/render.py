@@ -176,11 +176,19 @@ def format_run_result(result):
     return text
 
 
+def _summary_label(name):
+    """Display label: capitalize the MeV unit suffix, keep CSV names intact."""
+    if name.endswith("_mev"):
+        return name[:-4] + "_MeV"
+    return name
+
+
 def summary_text(csv_path, values, backend):
     """Render selected results as `label: value` lines, verbatim from CSV.
 
     One quantity per line with no rounding or reformatting; one block per
-    channel, separated by a blank line.
+    channel, separated by a blank line. CSV headers stay lowercase
+    (`e0_mev`); the displayed MeV suffix is `_MeV`.
     """
     header, rows = gausscode_report.read_csv(str(csv_path))
     if "e0_mev" in header:
@@ -191,7 +199,8 @@ def summary_text(csv_path, values, backend):
     index = {name: header.index(name) for name in columns}
     blocks = []
     for row in rows:
-        lines = [f"{name}: {row[index[name]]}" for name in columns]
+        lines = [f"{_summary_label(name)}: {row[index[name]]}"
+                 for name in columns]
         blocks.append("\n".join(lines))
     body = "\n\n".join(blocks) + "\n"
     if backend == "cgv2":

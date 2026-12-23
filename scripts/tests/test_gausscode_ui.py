@@ -468,7 +468,7 @@ class TestRun(UIBase):
         self.assertEqual(cwd, str(ROOT))
         self.assertIn("saved:", out)
         self.assertIn("channel: 1S0", out)
-        self.assertIn("e0_mev: -1.7320140142485791", out)
+        self.assertIn("e0_MeV: -1.7320140142485791", out)
         self.assertIn("stop_at: W2", out)
 
     def test_run_overrides_job_output_keys(self):
@@ -553,7 +553,7 @@ class TestRun(UIBase):
             ["run", str(job_path), "--out", str(out_dir), "--binary",
              str(binary)])
         self.assertEqual(code, 0, err)
-        self.assertIn("energy_mev", out)
+        self.assertIn("energy_MeV", out)
         self.assertIn("separable", out)
         self.assertNotIn("stop_at:", out)
 
@@ -656,10 +656,10 @@ class TestSummaryAndRender(UIBase):
             "stop_at: W1\n"
             "\n"
             "channel: 1S0\n"
-            "e0_mev: -1.7320140142485791\n"
-            "e1_mev: -4.81016373379207\n"
-            "e2_mev: -1.6795240695036349\n"
-            "cumulative_mev: -8.221701817544284\n"
+            "e0_MeV: -1.7320140142485791\n"
+            "e1_MeV: -4.81016373379207\n"
+            "e2_MeV: -1.6795240695036349\n"
+            "cumulative_MeV: -8.221701817544284\n"
             "matter_radius_fm: 1.9771003077897762\n"
             "delta_matter_radius_fm: -0.6981636559612908\n"
             "point_proton_radius_fm: 1.9771003077897762\n"
@@ -669,10 +669,10 @@ class TestSummaryAndRender(UIBase):
             "pair_w1: singlet:-12.0,triplet:-6.0,range:1.7\n"
             "\n"
             "channel: 3S1\n"
-            "e0_mev: -1.7320140142485791\n"
-            "e1_mev: -2.463045905082972\n"
-            "e2_mev: -0.45606012910340715\n"
-            "cumulative_mev: -4.651120048434958\n"
+            "e0_MeV: -1.7320140142485791\n"
+            "e1_MeV: -2.463045905082972\n"
+            "e2_MeV: -0.45606012910340715\n"
+            "cumulative_MeV: -4.651120048434958\n"
             "matter_radius_fm: 1.9771003077897762\n"
             "delta_matter_radius_fm: -0.35193865224824405\n"
             "point_proton_radius_fm: 1.9771003077897762\n"
@@ -688,22 +688,22 @@ class TestSummaryAndRender(UIBase):
         text = render.summary_text(csv_path, {}, "cgv1")
         expected = (
             "channel: 1S0\n"
-            "h0_mev: 0.0\n"
-            "energy_mev: -2.224\n"
+            "h0_MeV: 0.0\n"
+            "energy_MeV: -2.224\n"
             "matter_radius_fm: 1.977\n"
             "charge_radius_fm: 2.129\n"
             "force: separable\n"
             "range_fm: 1.77\n"
-            "strength_mev: -16.96\n"
+            "strength_MeV: -16.96\n"
             "\n"
             "channel: 3S1\n"
-            "h0_mev: 0.0\n"
-            "energy_mev: -2.224\n"
+            "h0_MeV: 0.0\n"
+            "energy_MeV: -2.224\n"
             "matter_radius_fm: 1.977\n"
             "charge_radius_fm: 2.129\n"
             "force: separable\n"
             "range_fm: 1.77\n"
-            "strength_mev: -16.96\n"
+            "strength_MeV: -16.96\n"
         )
         self.assertEqual(text, expected)
 

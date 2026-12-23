@@ -795,7 +795,10 @@ force-set rows. Selected columns: `channel`, `e0_mev`, `e1_mev`,
 `pair_h0`, `pair_w1` (47-column force-set rows; CSV read by header with
 `scripts/gausscode_report.read_csv`); `channel`, `h0_mev`, `energy_mev`,
 `matter_radius_fm`, `charge_radius_fm`, `force`, `range_fm`,
-`strength_mev` (16-column dense rows). The default directory is
+`strength_mev` (16-column dense rows). Display labels capitalize the unit
+suffix (`e0_MeV`, `e1_MeV`, `e2_MeV`, `cumulative_MeV`, `h0_MeV`,
+`energy_MeV`, `strength_MeV`); CSV headers and the canonical output keep
+the lowercase `_mev` names. The default directory is
 `runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
 resolved against the caller's cwd and must not already exist unless
 `--force` is given. `csv`/`record` job keys are redirected into the run

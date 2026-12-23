@@ -1,3 +1,15 @@
+# 2026-12-23: R195 MeV unit labels in the UI summary
+
+- `render.summary_text` now prints `_MeV` labels (`e0_MeV`, `e1_MeV`,
+  `e2_MeV`, `cumulative_MeV`, `h0_MeV`, `energy_MeV`, `strength_MeV`) via
+  a `_summary_label` helper; values stay verbatim from the CSV and CSV
+  headers keep the lowercase `_mev` names (golden/reference format
+  unchanged). Covers both force-set and dense summaries.
+- Tests: `TestGausscodeUi` expected summary layouts updated (46 tests).
+- Docs: `manual.md` (label capitalization note), O55 detail, worklog.
+- Gates: `TestGausscodeUi` 11.60 s; `check-fast --parallel 12` passed
+  48/48; `py_compile` and `git diff --check` clean; no C++ changes.
+
 # 2026-12-23: R194 relative binary path in the interactive review
 
 - The interactive review `binary` line and the missing-binary error now
