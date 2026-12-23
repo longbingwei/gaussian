@@ -43,8 +43,8 @@
   `cpp/tests/`, tools in `cpp/tools/`). Keep headers under `inc/` (fdv2
   convention) and keep the `gausscode/` include prefix.
 - The experimental cgv2 force-set layer lives in `cgv2/` (headers in
-  `cgv2/inc/cgv2/`, sources in `cgv2/src/`, tests in `cgv2/tests/`); `cpp/`
-  remains cgv1 and the reusable numerical backend.
+  `cgv2/inc/cgv2/`, sources in `cgv2/src/`, thin CLI in `cgv2/app/`, tests
+  in `cgv2/tests/`); `cpp/` remains cgv1 and the reusable numerical backend.
 - `legacy/` is the frozen Python reference implementation (`legacy/fewbody_cg/`,
   `legacy/tests/`, `legacy/scripts/`, `legacy/docs/`). Do not add features
   there unless needed for fixture/reference generation; its Python style is

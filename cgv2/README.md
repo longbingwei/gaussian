@@ -16,6 +16,11 @@ Current stages (F1-F5, plus R179 thin CLI):
     with `force_set`, `parameter_set`, `h0_model`)
   - `vc`/`vsigma` -> singlet/triplet conversion at the parser boundary
   - `1S0`/`3S1`-only `DerivativeContact` schema validation
+  - strict term rules (R183): `NNCommon` only Set 0/1 H0, H0
+    `SeparablePair` only Set 2, `channel=` only on `DerivativeContact`,
+    explicit `strength=` required on `NNCommon`/`DerivativeContact`/
+    `Scalar3NF`/`Model4NF` (no silent 1.0 default); contact tables must
+    carry the contact's channel block (R184)
   - schema validation, CLI/job override semantics (`--term`,
     `--term-w1`, W1 disable flags, `--nn-table-w1`)
   - canonical ordering, pair-record and table-manifest helpers
@@ -25,8 +30,10 @@ Current stages (F1-F5, plus R179 thin CLI):
     rejection and Set-1 W1 table block capability matrix
   - `OperatorCharacter` table parity derived from present block orbital
     labels; `forceSetCharacter` combines even/odd parity to `Mixed`;
-    query-only conservative `checkStateExportCapability`
-    (`supportsStateExport` is false on the current cgv1 descriptor)
+    `checkStateExportCapability` (the current cgv1 descriptor advertises
+    `supportsStateExport = true` for the Stage A single-reference-block
+    perturbative export, R182); `tableProvenance` for the row/record
+    pieces/fingerprint/coverage fields (R181)
 - `inc/cgv2/SectorAdapter.h`, `src/SectorAdapter.cpp` (F3)
   - `ResolvedForceSet` + `QuantumContext` -> `gausscode::PerturbativeSectorSpec`
     through the neutral `gausscode::ForceSetMaterialize` seam
@@ -34,7 +41,8 @@ Current stages (F1-F5, plus R179 thin CLI):
     `CapabilityResult`, conservative `BackendCapabilities` rejection
     (including table-contaminated base configurations), and the R178
     `supportsExplicitMT = true` / `twoMT` pass-through for A=3/4
-    explicit Stage A runs
+    explicit Stage A runs (R184: the adapter is authoritative over a
+    preseeded `base.twoMT`)
   - oracle parity against the cgv1 force-set path (A=2, A=3, A=5/6
     selected-component and SD smoke)
 - `inc/cgv2/StateExport.h`, `src/StateExport.cpp` (F4/O51)
@@ -75,18 +83,31 @@ Current stages (F1-F5, plus R179 thin CLI):
   records, operator character, context, capability result) and
   `run --inventory FILE --basis FILE [options]` (Stage A Set 0/1/2
   rows as 47-column CSV/table, optional record and `--state FILE`
-  reference/psi1 export with record pointer/hash, R180). The cgv1
-  `gausscode` CLI and its force-set path are unchanged.
+  reference/psi1 export with record pointer/hash, R180). R181 adds
+  full-row parity with the cgv1 force-set CLI (including Set-1 table
+  provenance columns), the compact record `ordering` value with
+  `traps`/`sector`/`overlap_tolerance`/`physconst`/`code_version`/
+  `code_commit`/table fields, stdout CSV checks and the option
+  restrictions (A=5/6 reject `--sector`, `run` rejects `--two-t`, A=2..4
+  reject `--orbital-l`/cluster channels, capabilities defaults `--two-t`
+  to the A=3/4 ground-state value); R189 adds `--stop-at H0|W1|W2`
+  (record `stop_at=`, default `W2`) and writes a v2 reference-only state
+  for `H0` (`--state`). The cgv1 `gausscode` CLI and its force-set path
+  are unchanged.
 - `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run paths, golden
-  rows, record/table output, `--two-mt`, `--state` export (A=3 twoMT and
-  A=5 cluster round-trips, record pointer/hash, A=2 rejection) and error
-  exits.
+  rows, record/table output, `--two-mt`, `--stop-at H0|W1|W2`, `--trap`,
+  `--term-w1`, `--state` export (A=3 twoMT and A=5 cluster round-trips,
+  record pointer/hash, highest-weight labels, H0-stop v2 reference state,
+  A=2 rejection), full-row parity with the cgv1 CLI for Sets 0/1/2 across
+  A=2..6 and the option-rejection contract (R181/R182/R189).
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,
   many-body kernel PSD, exact single-shape trap limit and export
-  consistency (R177), plus A=3/4 `M_T` legacy parity, charge symmetry and
-  twoMT export context (R178).
+  consistency (R177), A=3/4 `M_T` legacy parity, charge symmetry and
+  twoMT export context (R178), direct `|T,M_T>` evaluations without
+  the highest-weight combination (R182) and H0/W1/W2 stop levels
+  (R189).
 
 The scalar separable 3NF/4NF forms are implemented in cgv1; F1 only
 parses the corresponding `Scalar3NF`/`Model4NF` inventory entries. F2
@@ -112,16 +133,19 @@ changes. Validation checks normalized `z`, `c = C z`, map/spectrum/scale
 invariants, system/channel lines, index/residuals, S-L/parity labels and
 the basis hash; the convention tokens name the conventions rather than
 encoding permutation weights or spin-isospin component ordering.
-`BackendCapabilities::supportsStateExport` is conservative false and
-`checkStateExportCapability` is query-only because the adapter/backend
-retrieval path is not wired; R174 adds the v2 reader round-trip and
-A=3/4 explicit-sector state retrieval (cgv1 pointer), and R175 adds
-state file v3 (combined cluster L=0/L=2 and alpha-core basis blocks,
-perturbative `psi1` fields and `perturbativeReferenceExport`); R176
-restricts the perturbative export to single reference-block Stage A
-systems and adds the `orbitalL` parameter; multi-block/Stage B maps,
-explicit ordering metadata and coordinate-space evaluation remain open
-follow-ups.
+R174 adds the v2 reader round-trip and A=3/4 explicit-sector state
+retrieval (cgv1 pointer); R175 adds state file v3 (combined cluster
+L=0/L=2 and alpha-core basis blocks, perturbative `psi1` fields and
+`perturbativeReferenceExport`); R176 restricts the perturbative export
+to single reference-block Stage A systems and adds the `orbitalL`
+parameter; R180 wires the thin CLI `--state`; R182 flips
+`supportsStateExport` to true for the Stage A single-reference-block
+path (the CLI gates `--state` on `checkStateExportCapability`), slices
+`psi1` to the reference block (`psi1Dimension` equals the exported map
+rank), documents the convention-token vocabulary and that A=3/4
+coefficients stay in the highest-weight space while `twoMT` is the
+observable projection; multi-block/Stage B maps, explicit ordering
+metadata and coordinate-space evaluation remain open follow-ups.
 
 ## Build and run
 

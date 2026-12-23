@@ -48,24 +48,46 @@ struct SectorOperatorGroup {
   std::optional<SeparablePairForce> separablePair;
 };
 
+// Perturbation stop level for the perturbative driver (R189):
+//   H0 - reference only: E0 and the reference radii with no W1 source
+//        evaluation and no response solve; E1 = E2 = 0, psi1 = 0,
+//        responseDimension = 0.
+//   W1 - through first order: E0 + E1 with psi1 and the first-order radius
+//        corrections; E2 (direct W2 and iterated W1) = 0.
+//   W2 - full second order (default): E0 + E1 + E2.
+// For Set 0/1/2 W2 means the iterated W1 second-order term E2Iter (the sets
+// carry no explicit W2 operator); legacy table-driven sets with a W2 piece
+// also add the direct expectation E2Direct. Response-SVM/response-candidate
+// selection minimizes E2 and requires W2.
+enum class PerturbationStop { H0, W1, W2 };
+std::string perturbationStopName(PerturbationStop stop);
+PerturbationStop parsePerturbationStop(const std::string &text);
+
 struct PerturbativeSectorSpec {
   int particles{3};
   Basis basis0; // L=0 scalar primitives (spin-local X/R widths)
   Basis basis2; // L=2 quadratic primitives with global directions
   // O30/C (A=5,6 cluster spin-local driver only): orbital channel 0 (S) or
-  // 1 (A=5 P), and internal cluster component index (A=5 0..3 identical;
-  // A=6 0..2 = S=1,T=0 and 3..5 = S=0,T=1). Ignored by the A=3,4 driver.
-  // O30 R93: clusterChannel = "D" or "SD" selects the full coupled
-  // quadratic L=2 (D) or L=0+L=2 (SD) cluster space using basis0/basis2
-  // and all internal components (orbitalL must be 0; clusterComponent is
-  // unused). Empty keeps the legacy S/P single-component path.
+  // 1 (A=5 P), and selected internal cluster component index (A=5 0..3
+  // identical; A=6 0..2 = S=1,T=0 and 3..5 = S=0,T=1). Ignored by the
+  // A=3,4 driver.
+  // O30 R93/R146/R186: clusterChannel = "SD" selects the selected-component
+  // coupled L=0+L=2 cluster response using basis0/basis2 (orbitalL must be
+  // 0) and reads clusterComponent; Stage B (`iterateTensor`) also uses
+  // clusterComponent. "D" is a dense/SVM channel only (rejected by the
+  // perturbative cluster driver). Empty keeps the S/P single-component
+  // path.
   int orbitalL{0};
   int clusterComponent{0};
   // O50/R178: optional physical twice-M_T for the A=3,4 explicit-sector
-  // point-proton insertion (A=2/5/6 and Stage B reject it). Unset keeps the
-  // legacy charge-conjugate A=3 T=1/2 triton insertion; set evaluates the
-  // proton projector directly in the (M_S=S, M_T) space and uses
-  // Z = (A + M_T)/2 for the charge radius.
+  // point-proton insertion (A=2/5/6, Stage B and table-driven Stage A
+  // reject it). Unset keeps the legacy charge-conjugate A=3 T=1/2 triton
+  // insertion; set combines the unnormalized proton/neutron projectors of
+  // the highest-weight (M_S=S, M_T=T) reference space with the Wigner-
+  // Eckart weights c_pm = (twoT +- twoMT)/(twoT*(A + twoMT))
+  // (c_p = 1/protons for twoT == 0) and uses Z = (A + twoMT)/2 for the
+  // charge radius. The combination is exact for isospin-scalar forces
+  // (charge symmetry), which all Set 0/1/2 force sets satisfy.
   std::optional<int> twoMT;
   std::string clusterChannel;
   Interaction force; // spin-local convention H0 force (spinMev = 0 for SU(4))
@@ -95,6 +117,7 @@ struct PerturbativeSectorSpec {
   std::vector<SectorOperatorGroup> w1;
   std::vector<SectorOperatorGroup> w2;
   PerturbationOptions ptOptions{};
+  PerturbationStop stop{PerturbationStop::W2};
 };
 
 // Assembled retained system of one sector: the enlarged block-diagonal
@@ -138,6 +161,7 @@ struct PerturbativeSystem {
   std::optional<double> w2Direct;
   int w2DeferredTerms{0};
   PerturbationOptions ptOptions{};
+  PerturbationStop stop{PerturbationStop::W2};
   // P6d table-driven provenance (null/"none"/1 for other prescriptions):
   // the designated table set, the tensor treatment ("perturbative" Stage A
   // or "iterated" Stage B), the reference D-wave weight (0 in Stage A),

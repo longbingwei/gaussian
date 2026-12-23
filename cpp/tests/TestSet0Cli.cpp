@@ -116,6 +116,31 @@ void writeTritonFixture(const fs::path &path) {
                   "0.6 0.8\n");
 }
 
+void writeNalphaFixture(const fs::path &path) {
+  writeFile(path, "# fewbody-cg basis fixture v4\n"
+                  "system n-alpha\n"
+                  "A 5\n"
+                  "channel S\n"
+                  "force spin-local 2.0 0.0 0.0\n"
+                  "kernel_force spin-local 2.0 0.0 0.0\n"
+                  "physconst hbarC=197.3269804 mN=939.0 mpi=138.03 gA=1.29 "
+                  "fpi=92.4 massP=938.27208943 r_proton=0.84075 "
+                  "r2_neutron=-0.1155\n"
+                  "overlap_tolerance 1e-8\n"
+                  "diagonal_floor 0.0\n"
+                  "traps 20.0\n"
+                  "levels 1\n"
+                  "shapes 2\n"
+                  "widths\n"
+                  "0.5 0.01 0.0 0.0 0.01 0.7 0.01 0.0 0.0 0.01 0.6 0.01 0.0 "
+                  "0.0 0.01 0.8\n"
+                  "0.012 -0.001 0.0 0.0 -0.001 0.016 0.0 0.0 0.0 0.0 0.014 "
+                  "0.0 0.0 0.0 0.0 0.018\n"
+                  "directions\n"
+                  "0.1 0.2 0.3 0.4\n"
+                  "0.2 0.1 0.4 0.3\n");
+}
+
 void writeContactTable(const fs::path &path) {
   const EftRegulator reg{600.0, 2, 197.3269804};
   const RadialGrid grid = glTailGrid(16, 8, reg.lambdaFm());
@@ -369,6 +394,46 @@ int main() {
         CHECK_CLOSE(std::stod(mtRow[14]), std::stod(heRow[14]), 1e-9);
         CHECK_CLOSE(std::stod(mtRow[16]), std::stod(heRow[16]), 1e-9);
       }
+      // R189: --stop-at H0/W1 and job key stop_at.
+      {
+        const fs::path h0Csv = dir / "triton_stop_h0.csv";
+        const fs::path h0Rec = dir / "triton_stop_h0.rec";
+        CHECK(runTriton(invFull.string(), "--stop-at H0", h0Csv, h0Rec) == 0);
+        const auto h0 = readRow(h0Csv);
+        CHECK(readFirstLine(h0Rec).find(" stop_at=H0 ") != std::string::npos);
+        const fs::path w1Csv = dir / "triton_stop_w1.csv";
+        const fs::path w1Rec = dir / "triton_stop_w1.rec";
+        CHECK(runTriton(invFull.string(), "--stop-at W1", w1Csv, w1Rec) == 0);
+        const auto w1 = readRow(w1Csv);
+        CHECK(readFirstLine(w1Rec).find(" stop_at=W1 ") != std::string::npos);
+        if (!baseRow.empty() && !h0.empty() && !w1.empty()) {
+          CHECK_CLOSE(std::stod(h0[8]), std::stod(baseRow[8]), 1e-12);
+          CHECK(std::stod(h0[9]) == 0.0 && std::stod(h0[12]) == 0.0);
+          CHECK(h0[7] == "0");
+          CHECK_CLOSE(std::stod(w1[9]), std::stod(baseRow[9]), 1e-12);
+          CHECK(std::stod(w1[12]) == 0.0);
+          CHECK_CLOSE(std::stod(w1[13]),
+                      std::stod(baseRow[8]) + std::stod(baseRow[9]), 1e-9);
+        }
+        const fs::path stopJob = dir / "triton_stop.job";
+        const fs::path stopJobCsv = dir / "triton_stop_job.csv";
+        const fs::path stopJobRec = dir / "triton_stop_job.rec";
+        writeFile(
+            stopJob,
+            "system = triton\n"
+            "basis = " +
+                tfixture.string() + "\ninventory = " + invFull.string() +
+                "\nforce_set = 0\nstop_at = H0\ncsv = " + stopJobCsv.string() +
+                "\nrecord = " + stopJobRec.string() + "\n");
+        const std::string stopCmd =
+            bin + " job \"" + stopJob.string() + "\"" + quiet;
+        CHECK(std::system(stopCmd.c_str()) == 0);
+        CHECK(readFirstLine(stopJobRec).find(" stop_at=H0 ") !=
+              std::string::npos);
+        const auto stopRow = readRow(stopJobCsv);
+        if (!h0.empty() && !stopRow.empty())
+          CHECK_CLOSE(std::stod(stopRow[8]), std::stod(h0[8]), 1e-12);
+      }
     }
   }
   // Error exits: force-set mismatch, missing W1-only disable flags, SD
@@ -379,6 +444,15 @@ int main() {
     CHECK(std::system((base + "--force-set 1 --no-w1-3nf --no-w1-4nf" + quiet)
                           .c_str()) != 0);
     CHECK(std::system((base + "--force-set 0" + quiet).c_str()) != 0);
+    // R189: --stop-at is perturbative-only and requires W2 with response SVM.
+    CHECK(std::system((bin + " deuteron --basis \"" + fixture.string() +
+                       "\" --stop-at H0" + quiet)
+                          .c_str()) != 0);
+    CHECK(std::system((base +
+                       "--force-set 0 --no-w1-3nf --no-w1-4nf "
+                       "--stop-at H0 --response-svm" +
+                       quiet)
+                          .c_str()) != 0);
 
     std::string withSD = set0InventoryText();
     withSD += "term label=csd-w1 kind=DerivativeContact channel=SD "
@@ -390,6 +464,24 @@ int main() {
         bin + " deuteron --basis \"" + fixture.string() + "\" --inventory \"" +
         sdInv.string() + "\" --force-set 0 --no-w1-3nf --no-w1-4nf " + quiet;
     CHECK(std::system(sdCmd.c_str()) != 0);
+
+    // R186: perturbative A=5/6 cluster runs reject an explicit --sector
+    // (previously silently ignored); a fixture sector line stays SU(4)
+    // metadata only.
+    {
+      const fs::path nalpha = dir / "nalpha.txt";
+      writeNalphaFixture(nalpha);
+      const fs::path secErr = dir / "sector.err";
+      const std::string sectorCmd =
+          bin + " n-alpha --basis \"" + nalpha.string() + "\" --inventory \"" +
+          inv.string() + "\" --force-set 0 --sector " + "0,1,1,1,1 2> \"" +
+          secErr.string() + "\"";
+      CHECK(std::system(sectorCmd.c_str()) != 0);
+      std::ifstream in(secErr);
+      std::ostringstream errText;
+      errText << in.rdbuf();
+      CHECK(errText.str().find("do not take --sector") != std::string::npos);
+    }
 
     const fs::path legacy = dir / "legacy.inv";
     writeFile(legacy,

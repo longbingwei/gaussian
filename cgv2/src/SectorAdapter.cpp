@@ -96,8 +96,10 @@ adaptForceSet(const ResolvedForceSet &spec, const QuantumContext &context,
   base.clusterChannel = context.clusterChannel;
   if (context.clusterComponent)
     base.clusterComponent = *context.clusterComponent;
-  if (context.twoMT)
-    base.twoMT = *context.twoMT;
+  // The adapter is authoritative over a preseeded base.twoMT: an unset
+  // context must clear it, otherwise the capability check and the recorded
+  // context would not see the M_T used by the driver (R184).
+  base.twoMT = context.twoMT;
   base.force.terms.clear();
   for (const gausscode::ForceSetManyBodyMaterial &body : material.h0ManyBody)
     base.force.terms.push_back(

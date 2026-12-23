@@ -1,3 +1,289 @@
+# 2026-12-22: R189 Perturbation stop levels H0/W1/W2
+
+- Added `PerturbationStop { H0, W1, W2 }` to `PerturbativeSectorSpec`/
+  `PerturbativeSystem` (`perturbationStopName`/`parsePerturbationStop`,
+  default `W2`; copied by `buildPerturbativeSystem` for the explicit,
+  cluster and Stage B builders).
+- Solver (`solvePerturbativeSystemWithResponse`): `H0` computes the
+  reference E0/residual/stationarity and reference radii only (no W1
+  source evaluation or response solve; E1 = E2 = 0, zero `psi1`,
+  `responseDimension = 0`, zero delta radii, no W2 fields); `W1` runs
+  the first-order solve and keeps E1, `psi1`, `e1Split` and the
+  first-order radius deltas while zeroing E2Direct/E2Iter/E2,
+  `sourceSplit` and the W2 fields (`cumulative = E0 + E1`); `W2` is the
+  unchanged full second-order result.
+- CLI: `--stop-at H0|W1|W2` on cgv1 `gausscode` perturbative runs (job
+  key `stop_at`) and `gausscode-cgv2 run`; record field
+  `stop_at=H0|W1|W2` in both CLIs. Perturbative-only; `H0`/`W1` rejected
+  with `--response-svm`/`--response-candidates` (cgv1); cgv2
+  `capabilities` rejects `--stop-at`. CSV columns and state contract
+  unchanged (47 columns); cgv2 `--state` with `H0` writes a v2
+  reference-only state (no `psi1`), `W1`/`W2` keep v3.
+- Tests: `TestCgv2Invariants` (`checkPerturbationStops`: A=3 triton
+  H0/W1/W2, dense/CG W1 parity, A=4 alpha and A=5 cluster H0 stops);
+  `TestCgv2Cli` (row/record checks, H0/W1 state headers, invalid level,
+  capabilities rejection); `TestCgv2Adapter` (stop passthrough);
+  `TestSet0Cli` (`--stop-at`, job `stop_at`, dense and response-SVM
+  rejections).
+- Docs: `manual.md` (perturbative options, stop-level paragraph, cgv2
+  CLI options/record/`--state`, job keys), `forces.md`, `cgv2.md`,
+  `cgv2/README.md`, `testing.md`, O54 detail.
+- Gates: full build OK; targeted tests 19/19 in `66.80 s`; full
+  `check-all --parallel 12` passed end to end in `315.30 s` (~5m 15s):
+  default 87/87 `139.55 s`, heavy 4/4 `107.23 s`, legacy 23/23
+  `21.682 s`, reference data OK `42.7 s`; clang-format dry-run and
+  `git diff --check` clean.
+
+# 2026-12-22: R188 Re-check P2/P3: R181 coverage gaps and R165 worklog heading
+
+- P2 R176: `gausscode_report.py --compare --sort`/`--plot` reviewed and the
+  21 script tests pass (`TestGausscodeReport`, `TestGausscodeRun`);
+  `gausscode job --format` precedence probed (job key, `--format`,
+  `format=` override, invalid value) and covered by `TestReport`;
+  `fixed6` uses a 512-byte buffer with fallback; the
+  `perturbativeReferenceExport` Stage B/orbitalL changes are covered by
+  R176/R182/R187 tests. No findings.
+- P2 R181: two coverage gaps fixed in `TestCgv2Cli`: full-row parity for
+  the A=5 P-wave (`--channel P` vs `--orbital-l 1`) and for an explicit
+  A=3 `--sector 0,3,3,3,1` override, plus a record/row check of the
+  overridden sector (`sector=0,3,3,3,1`, channel label `T=3/2`). SD
+  table coverage was already unit-tested in `TestCgv2Capabilities`.
+  `TestCgv2Cli` now runs 8.76 s.
+- P2 R122/R123: CLI/job force-set `--term-w1`/`term_w1` override
+  precedence probed; Set-1 manifest, upfront Stage-B rejection and the
+  A=2 algebra (`internalAlgebra(2)` rejected, `particlePermutationLabels`
+  used for A=2 paths) re-checked; targeted `TestSet0/1Cli`,
+  `TestSpinLocal`, `TestSet0/1Inventory`, `TestReport`, `TestCli` pass
+  8/8 in `68.60 s`. No findings.
+- P3: R162 state-export validation reviewed (sound; tests pass); R172
+  gate infrastructure exercised by every gate run; R183/R184 probes at
+  HEAD still reject missing `strength=` and Set-0 H0 `SeparablePair`;
+  R124/R141/R163 doc-only fixes consistent (16/47-column wording,
+  terminology, split-plan status). Restored the missing R165 worklog
+  heading (its bullets had been folded into the R166 entry).
+- Gates: build OK; `TestCgv2Cli` passed (`8.76 s`); cgv2 suite 7/7 in
+  `21.92 s`; clang-format dry-run and `git diff --check` clean.
+  Test/doc-only change; full `check-all` from R187 still covers the
+  production code.
+
+# 2026-12-22: R187 Re-check fix: R182 state-export semantics
+
+- Re-check of the R182 state-export changes: a hand-built combined-basis
+  v3 export (`basisBlocks` L0/L2/alpha-core with `map.rank == 1`) plus
+  `psi1` (`psi1Dimension == map.rank`) now validates and round-trips, so
+  the `psi1Dimension == map.rank` rule is coherent for combined maps.
+- Pinned the reader behavior for pre-R182 v3 text carrying a multi-block
+  `psi1` (`psi1_dimension 2` over a rank-1 map): it is rejected with
+  `psi1Dimension must equal the exported map rank`, while single-block
+  exports are unaffected; documented in `StateExport.h` and
+  `docs/cgv2.md`.
+- `supportsStateExport = true` scope checked: matches the Stage A
+  single-reference-block perturbative export exposed by the CLI (Stage B
+  rejected; multi-block psi1 sliced to the reference block by R182).
+- Gates: targeted run 8/8 (`TestCgv2*` + `TestSet0Cli`) in `28.27 s`;
+  full build OK; full `check-all --parallel 12` (end of the R185–R187
+  re-check batch) passed end to end in `322.41 s` (~5m 22s): default
+  87/87 `124.64 s`, heavy 4/4 `121.87 s`, legacy 23/23 `25.518 s`,
+  reference data OK `46.4 s`; clang-format dry-run and `git diff --check`
+  clean.
+
+# 2026-12-22: R186 Re-check fix: close the R146 leftovers
+
+- cgv1 perturbative `--sector`: `gausscode n-alpha|a6 --inventory ...
+  --sector L,twoS,twoJ,twoT,parity` was silently ignored (probe showed
+  rows identical to no `--sector`). The perturbative cluster path now
+  rejects an explicit `--sector`/`sector` with a clear message; fixture
+  `sector` lines stay SU(4) metadata only (as for A=5 P). `TestSet0Cli`
+  adds a temporary `n-alpha` fixture and checks the rejection message;
+  manual/forces updated.
+- Comments: `PerturbativeSector.h` no longer says `clusterComponent` is
+  unused for `SD` (the selected-component coupled L=0+L=2 response and
+  Stage B both read it; `D` is dense/SVM only). Added limitation notes
+  to `Sector.h` (kinematic labels, no M_T field; `twoMT` is the
+  perturbative observable projection) and `Cluster.h` (component order
+  and magnetic labels, selected-component only, all-component A=6 O45).
+- O50 closure: SVM/basis sector lines carry no `M_T` because those
+  spaces are M-independent and the physical projection is the separate
+  `--two-mt`/`two_mt` run option (R178 superseded the R146
+  sixth-`--sector`-field serialization); noted in the O50 detail.
+- Gates: `TestSet0Cli` passed; `gausscode` target build OK; probes: the
+  A=5 `--sector` run now exits non-zero with `do not take --sector`, the
+  A=3 perturbative `--sector` still runs; clang-format dry-run and
+  `git diff --check` clean. Full `check-all` at the end of the
+  R185–R187 re-check batch.
+
+# 2026-12-22: R185 Re-check fix: restore the A=6 Stage B regression anchor
+
+- Re-check of the unchecked R166 fixes found that the merged `pt_stageb6`
+  section replaced the pre-R166 `pt_stageb6_ref` absolute pins with a
+  `buildReferenceGroup` cross-check that shares
+  `buildClusterStageBSystem` with `buildPerturbativeSystem` (a
+  common-mode drift would pass), and no other absolute anchor for the
+  A=6 values existed in the repo.
+- Re-ran the merged A=6 Stage B inputs and restored the three removed
+  absolute pins: `rg.groundEnergy` `288.76591188662189` (relative 1e-8),
+  `rg.dWaveProbability` `1.6958005297031496e-06` (absolute 1e-12),
+  `rg.matterRadiusFm` `1.1171793708259192` (relative 1e-8). Current
+  values match the pins; the R166 cross-checks remain alongside them.
+- Gates: `TestCluster --section pt_stageb6` passed in `55.67 s`
+  (section exception to the 40 s target); clang-format dry-run and
+  `git diff --check` clean; test-only change. Full `check-all` at the
+  end of the R185–R187 re-check batch.
+
+# 2026-12-22: R184 Audit fix: adapter twoMT authority and contact table blocks
+
+- Implementation audit of cgv2 (`ForceSet`, `Capabilities`,
+  `SectorAdapter`, `StateExport`, CLI, shared materialization seam)
+  found two library-level gaps; both fixed here (other audit notes —
+  CLI strictness, multi-trap fixtures, A=6 component coverage, stale
+  docs — were not selected).
+- M1: `adaptForceSet` was only assigning `base.twoMT` when
+  `context.twoMT` was set, so a caller-preseeded `base.twoMT` bypassed
+  the capability check and the recorded context. The adapter is now
+  authoritative (`base.twoMT = context.twoMT`), clearing stale values.
+  `TestCgv2Adapter` checks that preseeded valid and invalid values
+  (`twoMT=1`, `twoMT=0` on A=3) are cleared and the clean spec matches
+  the no-`M_T` oracle.
+- M2: a `DerivativeContact` whose attached table lacked its channel
+  block was accepted by the reader/schema and would act as a silent
+  zero operator. The reader, `validateForceSetSchema` and the shared
+  `materializeForceSet` seam now reject a table without a non-empty
+  `1S0`/`3S1` block for the contact's channel. `TestCgv2ForceSet` adds
+  programmatic schema cases for both channels.
+- Docs: `docs/cgv2.md` schema-validation list and F3 audit-hardening
+  note; `cgv2/README.md` F1/F3 bullets.
+- Gates: full build OK; cgv2 suite 7/7 in `24.80 s`; full `check-all
+  --parallel 12` passed end to end in `298.28 s` (~4m 58s): default
+  87/87 `117.46 s`, heavy 4/4 `108.26 s`, legacy 23/23 `23.264 s`,
+  reference data OK `45.5 s`; clang-format dry-run and `git diff --check`
+  clean. No numerical changes; committed inventories unchanged.
+
+# 2026-12-22: R183 Audit fix: strict cgv2 force-set schema rules
+
+- Goal-map audit of `docs/cgv2.md` found schema rules stated in the
+  plan but not enforced by the cgv2 reader: missing `strength=` was
+  silently defaulted to 1.0, `NNCommon`/H0 `SeparablePair` kinds were
+  not bound to their sets (equal-strength `SeparablePair` accepted as
+  Set 0/1 H0, `NNCommon` accepted as Set 2 H0), and `channel=` was
+  silently ignored on `SeparablePair` and many-body terms.
+- Reader fixes (`cgv2/src/ForceSet.cpp`): `strength=` is now required
+  explicitly on `NNCommon`, `DerivativeContact`, `Scalar3NF` and
+  `Model4NF` (missing rejected; `strength=0.0` stays a present value);
+  `NNCommon` only accepted for Set 0/1 H0 and H0 `SeparablePair` only for
+  Set 2; `channel=` rejected on `SeparablePair` and many-body terms.
+  Committed inventories, `NNTablePotential` (`strength=1` if supplied)
+  and `SeparablePair` `vc`/`vsigma` inputs are unchanged.
+- Tests (`TestCgv2ForceSet` section 5): rejections for each missing
+  `strength=` kind, both kind/set mismatches and both `channel=`
+  cases, plus a positive explicit-zero-strength inventory checking
+  zero-valued H0/W1 pair, contacts and many-body terms are retained and
+  the disable flags still remove terms.
+- Docs: `docs/cgv2.md` inventory-schema and schema-validation sections
+  state the strict rules; `cgv2/README.md` F1 bullet notes them.
+  Other audit items (multi-trap CLI, A=6 component coverage, doc drift)
+  were not selected for this split.
+- Gates: full build OK; cgv2 suite 7/7 in `25.89 s`; set/example tests
+  17/17 in `46.76 s`; full `check-all --parallel 12` passed end to end
+  in `317.69 s` (~5m 18s): default 87/87 `131.44 s`, heavy 4/4
+  `112.66 s`, legacy 23/23 `23.931 s`, reference data OK `45.6 s`;
+  clang-format dry-run and `git diff --check` clean. CLI probes confirm
+  the three audit cases now exit 2 and the committed Set 0 inventory is
+  unchanged.
+
+# 2026-12-22: R182 Audit fixes: capability and state-export semantics
+
+- Capability: `cgv1BackendCapabilities().supportsStateExport` is now
+  true for the Stage A single-reference-block perturbative export
+  (`perturbativeReferenceExport`/`writeStateFile`), the CLI `--state`
+  path checks `checkStateExportCapability()`, and the stale
+  "retrieval path is not wired" comments in `Capabilities.h`,
+  `cgv2/README.md` and `docs/cgv2.md` were rewritten; coupled Stage B/
+  multi-block maps remain rejected by the exporter.
+- State export: `perturbativeReferenceExport` slices `psi1` to the
+  reference block (block 0, length `referenceStates.rank`; requires
+  block-0 offset 0 and dimension rank for multi-block spaces) so L=2
+  response components with no exported map are dropped;
+  `validateStateExport` requires `psi1Dimension == map.rank`; the CLI
+  uses the R174 explicit-sector tokens (`explicit-sector`/
+  `highest-weight`) for A=3/4 (R180 had introduced `explicit-spin-isospin`/
+  `spin-local`), records the lowest allowed `twoJ` for A=5 P-wave, and
+  `StateExport.h` documents the convention-token vocabulary, the
+  highest-weight coefficient vs observable-`twoMT` distinction, the
+  landed v3 features and the v2/v3 reader.
+- `twoMT` precondition: the physical `M_T` combination assumes an
+  isospin-scalar force set. All schema-valid Set 0/1/2 contributions are
+  isospin-scalar today (`forceSetCharacter(...).isospin == Scalar`), so
+  the audit guard is documented in `Capabilities.h`/
+  `PerturbativeSector.h` (and next to the capability check) and pinned
+  by a `TestCgv2Capabilities` assertion rather than a dead rejection
+  branch; a future Tz-conserving term kind must add the explicit
+  rejection.
+- Independent `M_T` test: `TestCgv2Invariants` now evaluates the proton
+  projector directly in a `|T,M_T>` space (8-argument
+  `buildExplicitSectorMatrices(..., twoMS, twoMT, true)` canonicalized and
+  contracted with the reference vector) and compares it with the
+  highest-weight combination: helion `M_T=+1/2` (Z=2 normalization) and
+  multiplicity-one intermediate sectors A=3 `(S,T)=(3/2,3/2)` with
+  `twoMT=±1` and A=4 `(S,T)=(0,1)` with `twoMT=0` (direct r_pp equals the
+  combination and, for A=4, r_m). The A=3 `T=1/2` `M_T=-1/2` direct
+  contraction is not usable because the spin-isospin multiplicity basis
+  is M-dependent (4-dimensional per `(M_S,M_T)`), so the triton `M_T=-1/2`
+  remains covered by the exact legacy-parity test.
+- Docs: `AGENTS.md` code scope (`cgv2/app/`), root `README.md` layout,
+  `docs/manual.md` `--state` paragraph (highest-weight coefficients,
+  observable `--two-mt`, P-wave `twoJ`, capability gate), `docs/cgv2.md`
+  structure/F4/O51 notes, `cgv2/README.md`, `docs/testing.md`,
+  `docs/open-items.md` O51/O54 details.
+- Gates: full build OK; cgv2 suite 7/7 in `21.16 s`; full `check-all
+  --parallel 12` passed end to end in `294.70 s` (~4m 55s): default
+  87/87 `115.03 s`, heavy 4/4 `110.60 s`, legacy 23/23 `22.179 s`,
+  reference data OK `43.0 s`; clang-format dry-run and `git diff --check`
+  clean. No cgv1 numerical changes (only a comment in
+  `PerturbativeSector.h`).
+
+# 2026-12-22: R181 Audit fixes: CLI provenance parity and option contract
+
+- Audit of R177–R180 (git-range review plus cgv1/cgv2 CLI probes)
+  found the cgv2 CLI row provenance and record line did not match the
+  cgv1 force-set path, option restrictions were partly dead or missing,
+  and export/capability semantics needed closure (addressed here and in
+  R182).
+- Provenance: added `OrderingSummary::compact()` (record form without
+  `"; "`; `str()` keeps the display form) and made `orderingRecord()`
+  return it; added `w1TableFingerprint()` and
+  `cgv2::tableProvenance()` (incremental pieces, Set-1 W1 table
+  fingerprint, `tableCoverage` consumed/ignored blocks following the
+  cgv1 system/channel rule). The CLI now fills `pieces`,
+  `w1_table_sha256`, `consumed_blocks` and `ignored_blocks` in the
+  47-column rows; all R181 parity rows match cgv1 field for field.
+- Record: one line of space-separated `key=value` tokens with no
+  whitespace in values; adds `inventory_tables`,
+  `inventory_tables_sha256`, `traps`, `levels=1`, `sector` (A=3/4),
+  `overlap_tolerance`, the compact `ordering`, Set-1 `pieces`/
+  `tensor_mode`/`d_wave_probability`/`nn_tables`/`w1_table_sha256`/
+  `h0_table_sha256`/`consumed_blocks`/`ignored_blocks`,
+  `reference_blocks`, `physconst`, `code_version` and `code_commit`.
+- Option contract: `validateForceSetCapabilities` rejects orbitalL != 0
+  and cluster channels for A=2..4 (A=6 already requires L=0); the CLI
+  rejects `--sector` for A=5/6 (previously unreachable dead check),
+  `--two-t` in `run`, and defaults the `capabilities` twice-T to the
+  ground-state value (A=3: 1, A=4: 0) when no fixture/sector/`--two-t`
+  is given; removed the unused `Options::sector` field, stale comment,
+  unused `<cstdio>` include and bare `term` identifier.
+- Tests: `TestCgv2ForceSet` pins the compact record form and
+  `w1TableFingerprint`; `TestCgv2Capabilities` covers the A=2..4 mode
+  rejections and `tableProvenance` (committed tables and an SD-block
+  copy for the mode-dependent coverage); `TestCgv2Cli` adds full-row
+  parity against the cgv1 CLI (`CGV1_BINARY`) for Sets 0/1/2 across
+  A=2..6, stdout CSV, `--trap`, `--term-w1`, record field checks with a
+  space-free-line invariant and the option-rejection cases.
+- Docs: `docs/manual.md` cgv2 CLI section (parity, option restrictions,
+  SD fixture limitation, record fields), `docs/cgv2.md`, `cgv2/README.md`,
+  `docs/forces.md`, `docs/testing.md`, O54 detail.
+- Gates: full build OK; cgv2 suite 7/7 in `22.97 s`; `check-fast
+  --parallel 12` 47/47 in `52.22 s` ctest (`54.48 s` wall); clang-format
+  dry-run and `git diff --check` clean. No cgv1 changes.
+
 # 2026-12-22: R180 cgv2 CLI state export (O54)
 
 - `gausscode-cgv2 run --state FILE`: for single-channel A=3..6 runs,
@@ -352,6 +638,7 @@
   R165 heavy 4/4 (`117.3 s`), legacy 23/23 (`25.3 s`) and reference-data
   check (`50.4 s`) remain unaffected.
 
+# 2026-12-22: R165 Split monolithic native tests into section-filtered CTest entries
 
 - Added `cpp/tests/TestSections.h` (`--section`/`--list-sections` parsing,
   section timing helper) and `cmake/CheckTestSections.cmake` with the

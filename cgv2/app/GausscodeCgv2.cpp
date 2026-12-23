@@ -7,7 +7,6 @@
 #include "cgv2/StateExport.h"
 
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -23,6 +22,7 @@
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/Sector.h"
 #include "gausscode/TableOutput.h"
+#include "gausscode/Version.h"
 
 using namespace cgv2;
 namespace gs = gausscode;
@@ -35,8 +35,10 @@ void usage(std::ostream &os) {
         "Options: --force-set 0|1|2, --no-w1-3nf, --no-w1-4nf,\n"
         "  --nn-table-w1 PATH, --term b,kappa,g (repeatable),\n"
         "  --term-w1 b,kappa,g (repeatable), --particles A,\n"
-        "  --orbital-l L, --channel SD, --component N, --two-mt M,\n"
-        "  --two-t T, --sector L,twoS,twoJ,twoT,parity, --trap H0,\n"
+        "  --orbital-l 0|1 (A=5), --channel SD (A=5,6), --component N "
+        "(A=5,6),\n"
+        "  --two-mt M (A=3,4 run), --two-t T (capabilities), --sector L,twoS,\n"
+        "  twoJ,twoT,parity (A=3,4), --stop-at H0|W1|W2, --trap H0,\n"
         "  --overlap-tolerance T, --format csv|table, --csv PATH,\n"
         "  --record PATH, --state PATH\n";
 }
@@ -57,7 +59,8 @@ struct Options {
   std::optional<int> component;
   std::optional<int> twoMT;
   std::optional<int> twoT;
-  std::optional<gs::Sector> sector;
+  gs::PerturbationStop stopAt{gs::PerturbationStop::W2};
+  bool stopAtSet{false};
   std::optional<double> trap;
   std::optional<double> overlapTolerance;
   std::string format{"csv"};
@@ -103,11 +106,12 @@ ManyBodyInput parseTerm(const std::string &text, const std::string &what) {
   if (first == std::string::npos || second == std::string::npos ||
       text.find(',', second + 1) != std::string::npos)
     throw std::runtime_error(what + " expects b,kappa,g");
-  ManyBodyInput term;
-  term.bodyRank = parseInt(text.substr(0, first), what);
-  term.kappaFm2 = parseDouble(text.substr(first + 1, second - first - 1), what);
-  term.strength = parseDouble(text.substr(second + 1), what);
-  return term;
+  ManyBodyInput manyBodyTerm;
+  manyBodyTerm.bodyRank = parseInt(text.substr(0, first), what);
+  manyBodyTerm.kappaFm2 =
+      parseDouble(text.substr(first + 1, second - first - 1), what);
+  manyBodyTerm.strength = parseDouble(text.substr(second + 1), what);
+  return manyBodyTerm;
 }
 
 gs::Sector parseSector(const std::string &text, int particles,
@@ -156,7 +160,6 @@ int main(int argc, char **argv) {
         throw std::runtime_error("unknown command '" + opt.command +
                                  "' (use run or capabilities)");
     }
-    // Re-parse options without the placeholder path for --sector.
     for (int i = 2; i < argc; ++i) {
       std::string arg = argv[i];
       std::string inlineValue;
@@ -206,6 +209,9 @@ int main(int argc, char **argv) {
         opt.twoMT = parseInt(value(), arg);
       } else if (arg == "--two-t") {
         opt.twoT = parseInt(value(), arg);
+      } else if (arg == "--stop-at") {
+        opt.stopAt = gs::parsePerturbationStop(value());
+        opt.stopAtSet = true;
       } else if (arg == "--trap") {
         opt.trap = parseDouble(value(), arg);
       } else if (arg == "--overlap-tolerance") {
@@ -259,6 +265,14 @@ int main(int argc, char **argv) {
           "--particles A (A=2..6) or --basis FILE is required");
     if (opt.statePath && opt.command != "run")
       throw std::runtime_error("--state is only valid with run");
+    if (opt.statePath && !checkStateExportCapability().ok)
+      throw std::runtime_error(checkStateExportCapability().message);
+    if (opt.command == "run" && opt.twoT)
+      throw std::runtime_error(
+          "--two-t is only valid with capabilities (run takes twice-T from "
+          "the fixture sector or --sector)");
+    if (opt.stopAtSet && opt.command != "run")
+      throw std::runtime_error("--stop-at is only valid with run");
     std::optional<gs::Sector> sector;
     if (sectorText)
       sector = parseSector(*sectorText, particles, "--sector");
@@ -282,6 +296,10 @@ int main(int argc, char **argv) {
         twoT = *opt.twoT;
       else if (sector)
         twoT = sector->twoT;
+      else if (particles == 3)
+        twoT = 1; // A=3 ground-state sector T=1/2
+      else if (particles == 4)
+        twoT = 0; // A=4 T=0 ground state
       const CapabilityResult result =
           checkForceSetContext(fs, ctx, twoT, cgv1BackendCapabilities());
       const OrderingSummary ord = orderingSummary(fs);
@@ -333,10 +351,8 @@ int main(int argc, char **argv) {
         throw std::runtime_error("--channel is only valid for A=5,6");
       cases = {{sector->twoS, sector->twoT, gs::sectorLabel(*sector)}};
     } else {
-      if (sector && opt.sector)
+      if (sectorText)
         throw std::runtime_error("A=5,6 use --component, not --sector");
-      const int twoS = sector ? sector->twoS : 0;
-      const int twoT = sector ? sector->twoT : 0;
       std::string label;
       if (particles == 5)
         label = opt.channel == "SD"
@@ -344,7 +360,7 @@ int main(int argc, char **argv) {
                     : (opt.orbitalL == 1 ? "A=5 cluster P" : "A=5 cluster S");
       else
         label = opt.channel == "SD" ? "A=6 cluster SD" : "A=6 cluster L=0";
-      cases = {{twoS, twoT, label}};
+      cases = {{0, 0, label}};
     }
     if (opt.statePath && cases.size() != 1)
       throw std::runtime_error(
@@ -354,6 +370,7 @@ int main(int argc, char **argv) {
     const double tol =
         opt.overlapTolerance ? *opt.overlapTolerance : fx->overlapTolerance;
     const OrderingSummary ord = orderingSummary(fs);
+    const TableProvenance tableProv = tableProvenance(fs, systemContext(ctx));
     std::vector<gs::PerturbativeRow> rows;
     std::optional<StateExportFile> stateFile;
     for (const Case &cc : cases) {
@@ -367,6 +384,7 @@ int main(int argc, char **argv) {
       base.h0Mev = trap;
       base.overlapTolerance = tol;
       base.physConst = fx->physConst;
+      base.stop = opt.stopAt;
       const gs::PerturbativeSectorSpec spec = adaptForceSet(fs, ctx, base);
       const gs::PerturbativeSystem system = gs::buildPerturbativeSystem(spec);
       const gs::PerturbativeLevel lv = gs::solvePerturbativeSystem(system);
@@ -415,8 +433,10 @@ int main(int argc, char **argv) {
       row.deltaW2Mev = lv.e2;
       row.dWaveProbability = lv.dWaveProbability;
       row.tensorMode = system.tensorMode;
-      row.consumedBlocks = "none";
-      row.ignoredBlocks = "none";
+      row.pieces = tableProv.pieces;
+      row.w1TableSha256 = tableProv.w1TableSha256;
+      row.consumedBlocks = tableProv.consumedBlocks;
+      row.ignoredBlocks = tableProv.ignoredBlocks;
       row.referenceBlocks = lv.referenceBlocks;
       if (opt.statePath) {
         // The reference map is tagged with its basis fingerprint (physical
@@ -439,20 +459,30 @@ int main(int argc, char **argv) {
           throw std::runtime_error(
               "state export: reference map basis hash does not match the "
               "fixture basis");
-        StateExport ex = perturbativeReferenceExport(system, &lv, ctx.orbitalL);
+        // Stopping at H0 leaves no first-order state: export the reference
+        // only (state file v2, no psi1).
+        const gs::PerturbativeLevel *exportLevel =
+            opt.stopAt == gs::PerturbationStop::H0 ? nullptr : &lv;
+        StateExport ex =
+            perturbativeReferenceExport(system, exportLevel, ctx.orbitalL);
         ex.basis = exportBasis;
         ex.context = ctx;
         if (particles == 3 || particles == 4) {
+          // The exported coefficients are the explicit highest-weight
+          // (M_S=S, M_T=T) reference map; context.twoMT is the observable
+          // projection, not a different coefficient space (R178/R182).
           ex.twoS = sector->twoS;
           ex.twoT = sector->twoT;
           ex.twoJ = sector->twoJ;
           ex.parity = sector->parity;
-          ex.permutationConvention = "explicit-spin-isospin";
-          ex.spinIsospinConvention = "spin-local";
+          ex.permutationConvention = "explicit-sector";
+          ex.spinIsospinConvention = "highest-weight";
         } else if (particles == 5) {
           ex.twoS = 1;
           ex.twoT = 1;
-          ex.twoJ = 1;
+          // L=0: J = S = 1/2. L=1: the driver does not split the
+          // degenerate J=1/2,3/2 P-wave partners; record the lowest J.
+          ex.twoJ = std::abs(ex.twoS - 2 * ctx.orbitalL);
           ex.parity = (ctx.orbitalL & 1) ? -1 : 1;
           ex.permutationConvention = "cluster-internal";
           ex.spinIsospinConvention = "cluster";
@@ -461,7 +491,7 @@ int main(int argc, char **argv) {
           const int component = ctx.clusterComponent.value_or(0);
           ex.twoS = component < 3 ? 2 : 0;
           ex.twoT = component < 3 ? 0 : 2;
-          ex.twoJ = component < 3 ? 2 : 0;
+          ex.twoJ = ex.twoS;
           ex.parity = (ctx.orbitalL & 1) ? -1 : 1;
           ex.permutationConvention = "cluster-internal";
           ex.spinIsospinConvention = "cluster";
@@ -488,9 +518,19 @@ int main(int argc, char **argv) {
       std::ofstream record(*opt.recordPath);
       if (!record)
         throw std::runtime_error("cannot write " + *opt.recordPath);
+      // Record format: one line `record: ...` of space-separated key=value
+      // tokens (no whitespace inside values; ordering uses the compact form).
       record << "record: mode=cgv2 basis_sha256=" << gs::sha256File(opt.basis)
              << " basis_hash=" << (fx->basisHash.empty() ? "-" : fx->basisHash)
              << " inventory_sha256=" << gs::sha256File(opt.inventory)
+             << " inventory_tables=" << inventoryTableManifest(fs)
+             << " inventory_tables_sha256=" << inventoryTableHash(fs)
+             << " traps=" << gs::formatDouble(trap) << " levels=1";
+      if (sector)
+        record << " sector=" << sector->L << ',' << sector->twoS << ','
+               << sector->twoJ << ',' << sector->twoT << ',' << sector->parity;
+      record << " overlap_tolerance=" << gs::formatDouble(tol)
+             << " stop_at=" << gs::perturbationStopName(opt.stopAt)
              << " force_set=" << ord.forceSet << " h0_model=" << ord.h0Model
              << " parameter_set=" << fs.parameterSet
              << " iterated=" << ord.iterated << " w1=" << ord.w1
@@ -498,11 +538,26 @@ int main(int argc, char **argv) {
              << " four_nf=" << orNone(ord.fourNf)
              << " pair_h0=" << pairForceRecord(fs, Placement::H0)
              << " pair_w1=" << pairForceRecord(fs, Placement::W1)
-             << " iteration=" << ord.iteration << " ordering=" << ord.str()
+             << " iteration=" << ord.iteration << " ordering=" << ord.compact()
              << " context=" << quantumContextRecord(ctx);
+      if (fs.w1Table) {
+        record << " pieces=" << tableProv.pieces
+               << " tensor_mode=" << rows.front().tensorMode
+               << " d_wave_probability="
+               << gs::formatDouble(rows.front().dWaveProbability)
+               << " nn_tables=w1:" << tableProv.w1TableSha256
+               << " w1_table_sha256=" << tableProv.w1TableSha256
+               << " h0_table_sha256= consumed_blocks="
+               << tableProv.consumedBlocks
+               << " ignored_blocks=" << tableProv.ignoredBlocks;
+      }
+      record << " reference_blocks=" << rows.front().referenceBlocks
+             << " physconst=";
+      fx->physConst.dump(record);
       if (stateFile)
         record << " " << stateExportRecord(*stateFile);
-      record << " status=ok\n";
+      record << " status=ok code_version=" << gs::codeVersion()
+             << " code_commit=" << gs::codeCommit() << "\n";
       record.flush();
       if (!record)
         throw std::runtime_error("write failed for " + *opt.recordPath);

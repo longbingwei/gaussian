@@ -213,6 +213,13 @@ and direct-solver capabilities.
   physical isospin projection of the one-body radii (`1` = 3He Z=2,
   `-1` = 3H Z=1 for triton; `0` for alpha; unset keeps the legacy 3H
   insertion), with a `two_mt=` record field and unchanged CSV columns.
+  Perturbative A=5/6 cluster runs reject an explicit `--sector`/`sector`
+  instead of silently ignoring it (R186); fixture `sector` lines remain
+  SU(4) metadata only. Perturbative runs take `--stop-at H0|W1|W2`/job
+  `stop_at` (default `W2`, R189) to stop at the H0 reference (zero E1/E2
+  and radius deltas, no response solve), after first-order W1 (E1, psi1,
+  first-order deltas; E2 = 0) or at full second order; recorded as
+  `stop_at=...`; incompatible with response-SVM selection.
 - Stage B iterated tensor (`--iterate-tensor`, legacy table-driven) uses
   the maximal partner spin S'=3/2 with the four L=2 total-J transforms
   J'=1/2, 3/2, 5/2, 7/2 (5 reference blocks including L=0).
@@ -500,11 +507,12 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   CLI/job input and record field, direct A=3/4 M_T proton/neutron
   insertions in the highest-weight reference space, and enables
   `supportsExplicitMT` in the cgv1 backend descriptor.
-- O54: cgv2 thin CLI (`gausscode-cgv2`, R179–R180): `capabilities` and
-  `run` over the Set 0/1/2 reader/adapter with 47-column CSV/table,
-  record and `--state FILE` reference/psi1 export (state file v3 plus
-  record pointer/hash; single-channel A=3..6); see `manual.md` "cgv2 CLI
-  (`gausscode-cgv2`)" and `cgv2.md`.
+- O54: cgv2 thin CLI (`gausscode-cgv2`, R179–R181): `capabilities` and
+  `run` over the Set 0/1/2 reader/adapter with 47-column CSV/table
+  (full-row parity with the cgv1 force-set path, including Set-1 table
+  provenance), compact provenance record and `--state FILE` reference/psi1
+  export (state file v3 plus record pointer/hash; single-channel A=3..6);
+  see `manual.md` "cgv2 CLI (`gausscode-cgv2`)" and `cgv2.md`.
 - O47: CLI output/UI done (R170–R173, audit fixes R176): native
   `--format csv|table` (job key `format`, also `job --format`) table
   output with default CSV/record unchanged (`TestReport`); standalone

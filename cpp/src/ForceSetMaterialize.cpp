@@ -191,8 +191,14 @@ materializeForceSet(const ForceSetMaterialization &material,
         contact.label, contact.source, contact.regulator, contact.strengthMev);
     const NNTable &table = *contact.table;
     if (contact.channel == "1S0") {
+      if (table.s1s0.empty())
+        throw std::invalid_argument("materializeForceSet: W1 contact '" +
+                                    contact.label + "' table has no 1S0 block");
       group.pairTerms = {{&table.s1s0, 0, 0, 1, contact.strengthMev, &table}};
     } else if (contact.channel == "3S1") {
+      if (table.s3s1.empty())
+        throw std::invalid_argument("materializeForceSet: W1 contact '" +
+                                    contact.label + "' table has no 3S1 block");
       group.pairTerms = {{&table.s3s1, 0, 1, 0, contact.strengthMev, &table}};
     } else {
       throw std::invalid_argument(

@@ -136,6 +136,7 @@ void compareForceSetFields(const gs::PerturbativeSectorSpec &got,
                            const gs::PerturbativeSectorSpec &want,
                            const char *what) {
   CHECK(got.twoMT == want.twoMT);
+  CHECK(got.stop == want.stop);
   CHECK(got.separableH0.has_value() == want.separableH0.has_value());
   if (got.separableH0 && want.separableH0) {
     CHECK_CLOSE(got.separableH0->singletMev, want.separableH0->singletMev,
@@ -468,6 +469,43 @@ int main() {
             std::string(name) + (mt ? " MT=" + std::to_string(*mt) : "");
         compareLevel(gs::perturbSector(gotMt), gs::perturbSector(wantMt),
                      label.c_str());
+      }
+      // R184: the adapter is authoritative over a preseeded base.twoMT; an
+      // unset context clears it so the capability check and the recorded
+      // context cannot be bypassed.
+      {
+        gs::PerturbativeSectorSpec staleBase = base;
+        staleBase.twoMT = 1;
+        QuantumContext ctxNoMt;
+        ctxNoMt.particles = 3;
+        const gs::PerturbativeSectorSpec clean =
+            adaptForceSet(cgv2Spec, ctxNoMt, staleBase);
+        CHECK(!clean.twoMT.has_value());
+        compareForceSetFields(clean, want,
+                              (std::string(name) + " stale").c_str());
+        compareLevel(gs::perturbSector(clean), gs::perturbSector(want),
+                     (std::string(name) + " stale").c_str());
+        // An invalid preseed (twoMT=0 is not admissible for A=3 T=1/2) is
+        // cleared as well instead of leaking past the capability boundary.
+        staleBase.twoMT = 0;
+        const gs::PerturbativeSectorSpec cleanInvalid =
+            adaptForceSet(cgv2Spec, ctxNoMt, staleBase);
+        CHECK(!cleanInvalid.twoMT.has_value());
+      }
+      // R189: the perturbation stop level passes through the adapter.
+      {
+        gs::PerturbativeSectorSpec stopBase = base;
+        stopBase.twoMT.reset();
+        stopBase.stop = gs::PerturbationStop::W1;
+        const gs::PerturbativeSectorSpec wantStop =
+            gs::sectorSpecFromInventory(oracleInv, stopBase);
+        QuantumContext ctxStop;
+        ctxStop.particles = 3;
+        const gs::PerturbativeSectorSpec gotStop =
+            adaptForceSet(cgv2Spec, ctxStop, stopBase);
+        CHECK(gotStop.stop == gs::PerturbationStop::W1);
+        compareForceSetFields(gotStop, wantStop,
+                              (std::string(name) + " stop").c_str());
       }
     }
   }

@@ -232,6 +232,8 @@ void validateStateExport(const StateExport &exported) {
   } else {
     require((int)exported.psi1Direction.size() == exported.psi1Dimension,
             "psi1Direction size does not match psi1Dimension");
+    require(exported.psi1Dimension == map.rank,
+            "psi1Dimension must equal the exported map rank");
     require(finiteVector(exported.psi1Direction),
             "psi1Direction contains non-finite values");
     double psiNorm2 = 0.0;
@@ -472,15 +474,29 @@ perturbativeReferenceExport(const gausscode::PerturbativeSystem &system,
       throw std::invalid_argument(
           "cgv2 state export: psi1 dimension does not match the retained "
           "space dimension");
-    out.psi1Dimension = (int)psi1.size();
+    // Only the reference-block slice of psi1 acts on the exported
+    // reference map (`referenceBlock == 0`, so block 0 at offset 0 with
+    // dimension rank). Components in other retained blocks (L=2 response
+    // channels) have no exported map and are omitted, so psi1Dimension
+    // equals the exported map rank.
+    if (system.space.blockCount > 1) {
+      if ((int)system.space.offsets.size() != system.space.blockCount + 1 ||
+          system.space.offsets[0] != 0 || system.space.offsets[1] != rank)
+        throw std::invalid_argument(
+            "cgv2 state export: reference block is not block 0");
+    } else if (system.space.dim != rank) {
+      throw std::invalid_argument(
+          "cgv2 state export: reference space dimension mismatch");
+    }
+    out.psi1Dimension = rank;
     double norm2 = 0.0;
-    for (double value : psi1)
-      norm2 += value * value;
+    for (int i = 0; i < rank; ++i)
+      norm2 += psi1[(size_t)i] * psi1[(size_t)i];
     out.psi1Scale = std::sqrt(norm2);
-    out.psi1Direction.assign(psi1.size(), 0.0);
+    out.psi1Direction.assign((size_t)rank, 0.0);
     if (out.psi1Scale > 0.0)
-      for (size_t i = 0; i < psi1.size(); ++i)
-        out.psi1Direction[i] = psi1[i] / out.psi1Scale;
+      for (int i = 0; i < rank; ++i)
+        out.psi1Direction[(size_t)i] = psi1[(size_t)i] / out.psi1Scale;
   }
   return out;
 }

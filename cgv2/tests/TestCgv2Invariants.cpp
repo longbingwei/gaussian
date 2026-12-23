@@ -19,6 +19,7 @@
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Interaction.h"
+#include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/PerturbativeSector.h"
@@ -321,12 +322,14 @@ void checkExportConsistency(const Run &run) {
   CHECK(stateExportText(parsed) == text);
   CHECK_CLOSE(exported.state.energyMev, run.level.e0, 1e-10);
   const std::vector<double> &psi1 = run.level.pt.psi1;
-  CHECK(exported.psi1Dimension == (int)psi1.size());
+  const int rank0 = run.system.referenceStates.rank;
+  CHECK((int)psi1.size() == run.system.space.dim);
+  CHECK(exported.psi1Dimension == rank0);
   double maxErr = 0.0;
-  for (size_t i = 0; i < psi1.size(); ++i)
-    maxErr = std::max(
-        maxErr,
-        std::fabs(exported.psi1Scale * exported.psi1Direction[i] - psi1[i]));
+  for (int i = 0; i < rank0; ++i)
+    maxErr = std::max(maxErr, std::fabs(exported.psi1Scale *
+                                            exported.psi1Direction[(size_t)i] -
+                                        psi1[(size_t)i]));
   CHECK(maxErr <= 1e-11 * std::max(1.0, maxAbs(psi1)));
 }
 
@@ -517,6 +520,34 @@ gs::PerturbativeLevel trapCase(const fs::path &root, int A) {
   return lv;
 }
 
+// R182: independent M_T check. Build the proton projector directly in the
+// |T, M_T> space (twoMS = S, twoMT = M) with the 8-argument explicit-sector
+// builder and contract it with the reference retained vector (the
+// reference coefficients are M-independent for isospin-scalar forces). No
+// highest-weight linear combination is used.
+double directPointProtonRadiusSquared(const gs::PerturbativeSectorSpec &spec,
+                                      const std::vector<double> &z, int twoMT) {
+  const gs::ExplicitSectorMatrices m =
+      gs::buildExplicitSectorMatrices(spec.particles, spec.basis0, spec.twoS,
+                                      spec.twoT, 0, spec.twoS, twoMT, true);
+  const gs::CanonicalResult can = gs::canonicalize(
+      m.overlap, {m.protonProjector}, spec.overlapTolerance, 0.0);
+  const int n = (int)z.size();
+  CHECK(can.map.rank == n);
+  if (can.map.rank != n)
+    return -1.0;
+  const std::vector<double> &P = can.operators[0];
+  double p0 = 0.0;
+  for (int i = 0; i < n; ++i)
+    for (int j = 0; j < n; ++j)
+      p0 += z[(size_t)i] * P[(size_t)i * n + j] * z[(size_t)j];
+  const int protons = (spec.particles + twoMT) / 2;
+  if (protons < 1)
+    return -1.0;
+  const double r2 = spec.force.rangeFm * spec.force.rangeFm;
+  return r2 * p0 / (double)protons;
+}
+
 void checkMT(const fs::path &root) {
   const gs::Fixture fx = gs::readFixture(
       (root / "examples" / "force-sets" / "fixtures" / "triton.txt").string());
@@ -559,6 +590,61 @@ void checkMT(const fs::path &root) {
   CHECK(base.chargeRadius.has_value() && helion.chargeRadius.has_value());
   if (base.chargeRadius && helion.chargeRadius)
     CHECK(std::fabs(helion.chargeRadius->r - base.chargeRadius->r) > 1e-3);
+  // R182: direct evaluation in the |T, M_T> space without the highest-weight
+  // combination. Highest weight (twoMT = +twoT) is the space of the
+  // reference map itself: helion M_T = +1/2 checks the Z = 2 normalization.
+  // Intermediate M_T uses spin-isospin irreps with multiplicity one per
+  // (M_S, M_T) so the retained reference vector is shared across M_T:
+  // A=3 (S,T) = (3/2,3/2) (twoT = 3, twoMT = 1) and A=4 (S,T) = (0,1)
+  // (twoT = 2, twoMT = 0).
+  {
+    const gs::PerturbativeSectorSpec specHe = makeSpec(fs, fx, 3, 1, 1, 0, 1);
+    const gs::PerturbativeSystem sysHe = gs::buildPerturbativeSystem(specHe);
+    const gs::PerturbativeLevel lvHe = gs::solvePerturbativeSystem(sysHe);
+    CHECK(lvHe.pointProtonRadius.has_value());
+    if (lvHe.pointProtonRadius) {
+      const double r2 = directPointProtonRadiusSquared(
+          specHe, sysHe.referenceStates.vectors[0], 1);
+      CHECK(r2 > 0.0);
+      if (r2 > 0.0)
+        CHECK_CLOSE(std::sqrt(r2), lvHe.pointProtonRadius->r, 1e-7);
+    }
+  }
+  for (int mt : {1, -1}) {
+    const gs::PerturbativeSectorSpec spec = makeSpec(fs, fx, 3, 3, 3, 0, mt);
+    const gs::PerturbativeSystem sys = gs::buildPerturbativeSystem(spec);
+    const gs::PerturbativeLevel lv = gs::solvePerturbativeSystem(sys);
+    CHECK(lv.pointProtonRadius.has_value());
+    if (!lv.pointProtonRadius)
+      continue;
+    const double r2 = directPointProtonRadiusSquared(
+        spec, sys.referenceStates.vectors[0], mt);
+    CHECK(r2 > 0.0);
+    if (r2 > 0.0) {
+      CHECK_CLOSE(std::sqrt(r2), lv.pointProtonRadius->r, 1e-7);
+      std::printf("  A=3 T=3/2 twoMT=%d direct rpp %.9f combo %.9f\n", mt,
+                  std::sqrt(r2), lv.pointProtonRadius->r);
+    }
+  }
+  {
+    const gs::Fixture alpha = gs::readFixture(
+        (root / "examples" / "force-sets" / "fixtures" / "alpha.txt").string());
+    const gs::PerturbativeSectorSpec spec = makeSpec(fs, alpha, 4, 0, 2, 0, 0);
+    const gs::PerturbativeSystem sys = gs::buildPerturbativeSystem(spec);
+    const gs::PerturbativeLevel lv = gs::solvePerturbativeSystem(sys);
+    CHECK(lv.pointProtonRadius.has_value());
+    if (lv.pointProtonRadius) {
+      const double r2Direct = directPointProtonRadiusSquared(
+          spec, sys.referenceStates.vectors[0], 0);
+      CHECK(r2Direct > 0.0);
+      if (r2Direct > 0.0) {
+        CHECK_CLOSE(std::sqrt(r2Direct), lv.pointProtonRadius->r, 1e-7);
+        std::printf("  A=4 T=1 twoMT=0 direct rpp %.9f combo %.9f\n",
+                    std::sqrt(r2Direct), lv.pointProtonRadius->r);
+      }
+      CHECK_CLOSE(lv.pointProtonRadius->r, lv.matterRadius.r, 1e-7);
+    }
+  }
   // Export carries the twoMT context.
   const gs::PerturbativeSectorSpec heSpec = makeSpec(fs, fx, 3, 1, 1, 0, 1);
   const gs::PerturbativeSystem heSystem = gs::buildPerturbativeSystem(heSpec);
@@ -605,6 +691,108 @@ void checkMT(const fs::path &root) {
   expectThrow([&] { (void)gs::buildPerturbativeSystem(cluster); }, "twoMT");
 }
 
+// R189: H0/W1/W2 stop levels. H0 stops at the reference (E1 = E2 = 0,
+// no W1 source evaluation or response solve, zero delta radii); W1 keeps
+// E1, psi1 and the first-order radius corrections with E2 = 0; W2 is the
+// full default.
+void checkPerturbationStops(const fs::path &root) {
+  auto solveSpec = [](gs::PerturbativeSectorSpec spec) {
+    return gs::solvePerturbativeSystem(gs::buildPerturbativeSystem(spec));
+  };
+  const gs::Fixture tri = gs::readFixture(
+      (root / "examples" / "force-sets" / "fixtures" / "triton.txt").string());
+  const ResolvedForceSet fs = loadSet(root, "set0");
+  const gs::PerturbativeSectorSpec base = makeSpec(fs, tri, 3, 1, 1, 0);
+  const gs::PerturbativeLevel full = solveSpec(base);
+  gs::PerturbativeSectorSpec w1Spec = base;
+  w1Spec.stop = gs::PerturbationStop::W1;
+  gs::PerturbativeSectorSpec h0Spec = base;
+  h0Spec.stop = gs::PerturbationStop::H0;
+  const gs::PerturbativeLevel w1 = solveSpec(w1Spec);
+  const gs::PerturbativeLevel h0 = solveSpec(h0Spec);
+  // H0 stop: reference only.
+  CHECK_CLOSE(h0.e0, full.e0, 1e-12);
+  CHECK(h0.e1 == 0.0 && h0.e2 == 0.0);
+  CHECK(h0.e2Direct == 0.0 && h0.e2Iter == 0.0);
+  CHECK_CLOSE(h0.cumulative, h0.e0, 1e-12);
+  CHECK(h0.responseDimension == 0);
+  CHECK(h0.sourceNames.empty() && h0.sourceSplit.empty());
+  CHECK(!h0.hasW2);
+  CHECK(h0.w2SourceNames.empty() && h0.w2DirectSplit.empty());
+  CHECK(!h0.pt.psi1.empty() && maxAbs(h0.pt.psi1) == 0.0);
+  CHECK_CLOSE(h0.matterRadius.r, full.matterRadius.r, 1e-12);
+  CHECK(h0.matterRadius.delta == 0.0);
+  CHECK(h0.pointProtonRadius && full.pointProtonRadius);
+  if (h0.pointProtonRadius && full.pointProtonRadius) {
+    CHECK_CLOSE(h0.pointProtonRadius->r, full.pointProtonRadius->r, 1e-12);
+    CHECK(h0.pointProtonRadius->delta == 0.0);
+  }
+  CHECK(h0.chargeRadius && full.chargeRadius);
+  if (h0.chargeRadius && full.chargeRadius) {
+    CHECK_CLOSE(h0.chargeRadius->r, full.chargeRadius->r, 1e-12);
+    CHECK(h0.chargeRadius->delta == 0.0);
+  }
+  // W1 stop: first-order correction kept, second-order terms zero.
+  CHECK_CLOSE(w1.e0, full.e0, 1e-12);
+  CHECK_CLOSE(w1.e1, full.e1, 1e-12);
+  CHECK(w1.e2Direct == 0.0 && w1.e2Iter == 0.0 && w1.e2 == 0.0);
+  CHECK_CLOSE(w1.cumulative, w1.e0 + w1.e1, 1e-12);
+  CHECK(w1.responseDimension == full.responseDimension);
+  CHECK(w1.sourceNames == full.sourceNames && !w1.sourceNames.empty());
+  CHECK(maxAbs(w1.sourceSplit) == 0.0);
+  CHECK(!w1.hasW2);
+  CHECK(w1.w2SourceNames.empty() && w1.w2DirectSplit.empty());
+  CHECK(w1.pt.psi1 == full.pt.psi1);
+  CHECK_CLOSE(w1.matterRadius.r, full.matterRadius.r, 1e-12);
+  CHECK_CLOSE(w1.matterRadius.delta, full.matterRadius.delta, 1e-12);
+  CHECK(w1.pointProtonRadius && full.pointProtonRadius);
+  if (w1.pointProtonRadius && full.pointProtonRadius) {
+    CHECK_CLOSE(w1.pointProtonRadius->delta, full.pointProtonRadius->delta,
+                1e-12);
+  }
+  CHECK(w1.chargeRadius && full.chargeRadius);
+  if (w1.chargeRadius && full.chargeRadius) {
+    CHECK_CLOSE(w1.chargeRadius->delta, full.chargeRadius->delta, 1e-12);
+  }
+  // W1 stop agrees between dense and CG solvers.
+  gs::PerturbativeSectorSpec cgW1 = w1Spec;
+  cgW1.ptOptions.solver = gs::PerturbationSolver::ConjugateGradient;
+  const gs::PerturbativeLevel cg = solveSpec(cgW1);
+  CHECK_CLOSE(cg.e1, w1.e1, 1e-8);
+  CHECK(cg.e2 == 0.0);
+  CHECK_CLOSE(cg.matterRadius.delta, w1.matterRadius.delta, 1e-7);
+  // A=4 alpha H0 stop: reference radii with zero delta.
+  {
+    const gs::Fixture alpha = gs::readFixture(
+        (root / "examples" / "force-sets" / "fixtures" / "alpha.txt").string());
+    const gs::PerturbativeSectorSpec baseA = makeSpec(fs, alpha, 4, 0, 0, 0);
+    const gs::PerturbativeLevel fullA = solveSpec(baseA);
+    gs::PerturbativeSectorSpec h0A = baseA;
+    h0A.stop = gs::PerturbationStop::H0;
+    const gs::PerturbativeLevel lv = solveSpec(h0A);
+    CHECK_CLOSE(lv.e0, fullA.e0, 1e-12);
+    CHECK(lv.e1 == 0.0 && lv.e2 == 0.0 && lv.responseDimension == 0);
+    CHECK_CLOSE(lv.matterRadius.r, fullA.matterRadius.r, 1e-12);
+    CHECK(lv.matterRadius.delta == 0.0);
+    CHECK(lv.pointProtonRadius && lv.pointProtonRadius->delta == 0.0);
+  }
+  // A=5 cluster H0 stop goes through the cluster builder.
+  {
+    const gs::Fixture na = gs::readFixture(
+        (root / "examples" / "force-sets" / "fixtures" / "nalpha.txt")
+            .string());
+    const gs::PerturbativeSectorSpec baseA = makeSpec(fs, na, 5, 0, 0, 1);
+    const gs::PerturbativeLevel fullA = solveSpec(baseA);
+    gs::PerturbativeSectorSpec h0A = baseA;
+    h0A.stop = gs::PerturbationStop::H0;
+    const gs::PerturbativeLevel lv = solveSpec(h0A);
+    CHECK_CLOSE(lv.e0, fullA.e0, 1e-12);
+    CHECK(lv.e1 == 0.0 && lv.e2 == 0.0 && lv.responseDimension == 0);
+    CHECK_CLOSE(lv.matterRadius.r, fullA.matterRadius.r, 1e-12);
+    CHECK(lv.matterRadius.delta == 0.0);
+  }
+}
+
 } // namespace
 
 int main() {
@@ -627,6 +815,7 @@ int main() {
   checkSymmetry(root);
   checkManyBodyKernels(root);
   checkMT(root);
+  checkPerturbationStops(root);
   trapCase(root, 3);
   trapCase(root, 4);
   if (failures == 0)

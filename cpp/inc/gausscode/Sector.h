@@ -10,6 +10,11 @@ namespace gausscode {
 // Total intrinsic sector (A, L, S, J, T, parity) for the explicit
 // orbital/spin/isospin path of P4b. Spin, isospin and J are stored doubled
 // (twoS = 2S, etc.); parity is +1 or -1 and equals (-1)^L.
+// Limitation: `Sector` is kinematic only and carries no M_S/M_T field. The
+// explicit-sector basis defaults to the highest weights (M_S=S, M_T=T);
+// the perturbative A=3/4 `twoMT` projection is an observable/run option
+// (`PerturbativeSectorSpec::twoMT`, `--two-mt`), not a sector label. For
+// A=5/6 the dense/SVM cluster sector line is SU(4)-partner metadata.
 struct Sector {
   int particles{0};
   int L{0};

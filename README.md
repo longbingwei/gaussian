@@ -482,6 +482,7 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
     cpp/app/             gausscode CLI
     cpp/tests/           native CTest targets and small fixtures (incl. nn/)
     cpp/tools/           ExportNN producer
+    cgv2/                cgv2 force-set layer and gausscode-cgv2 CLI
     legacy/fewbody_cg/   frozen Python reference package
     legacy/tests/        legacy Python unittest suite
     legacy/scripts/      fixture writer and reference-data checker

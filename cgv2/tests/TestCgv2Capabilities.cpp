@@ -89,6 +89,11 @@ int main() {
   const ResolvedForceSet set2A2 = readForceSetInventory(
       (examples / "set2" / "set2.inv").string(), disableMany);
 
+  // R182: every schema-valid Set 0/1/2 force contribution is isospin-scalar,
+  // the precondition for the explicit twoMT highest-weight combination.
+  for (const ResolvedForceSet *spec : {&set0, &set1, &set2})
+    CHECK(forceSetCharacter(*spec).isospin == IsospinCharacter::Scalar);
+
   // 1. Valid current modes for every set.
   for (const ResolvedForceSet *spec : {&set0, &set1, &set2}) {
     for (int particles = 2; particles <= 6; ++particles) {
@@ -124,6 +129,17 @@ int main() {
               "supports L=0");
   expectThrow([&] { validateForceSetCapabilities(set0, context(6, 0, "P")); },
               "cluster channel must be SD or empty");
+  // A=2..4 explicit sectors have no orbital or cluster-channel mode.
+  expectThrow([&] { validateForceSetCapabilities(set0, context(2, 1)); },
+              "orbitalL=0 only");
+  expectThrow([&] { validateForceSetCapabilities(set0, context(3, 1)); },
+              "orbitalL=0 only");
+  expectThrow([&] { validateForceSetCapabilities(set0, context(4, 1)); },
+              "orbitalL=0 only");
+  expectThrow([&] { validateForceSetCapabilities(set0, context(3, 0, "SD")); },
+              "no cluster channel");
+  expectThrow([&] { validateForceSetCapabilities(set0, context(4, 0, "P")); },
+              "no cluster channel");
 
   // 3. A=2 many-body rejects and required contacts.
   expectThrow([&] { validateForceSetCapabilities(set0, context(2)); },
@@ -310,6 +326,47 @@ int main() {
       } else {
         validateForceSetCapabilities(set1, context(particles));
       }
+    }
+  }
+
+  // 5. R181 table provenance (row/record pieces, fingerprint, coverage).
+  {
+    const std::string fingerprint = w1TableFingerprint(set1);
+    CHECK(fingerprint.size() == 64);
+    for (const ResolvedForceSet *spec : {&set0, &set2}) {
+      const TableProvenance p = tableProvenance(*spec, context(3));
+      CHECK(p.pieces.empty());
+      CHECK(p.w1TableSha256.empty());
+      CHECK(p.consumedBlocks == "none");
+      CHECK(p.ignoredBlocks == "none");
+    }
+    for (const SystemContext &ctx :
+         {context(2), context(3), context(4), context(5, 0), context(5, 1),
+          context(5, 0, "SD"), context(6, 0), context(6, 0, "SD")}) {
+      const ResolvedForceSet &spec = ctx.particles == 2 ? set1A2 : set1;
+      const TableProvenance p = tableProvenance(spec, ctx);
+      CHECK(p.pieces == "incremental");
+      CHECK(p.w1TableSha256 == fingerprint);
+      CHECK(p.consumedBlocks == "1S0,3S1");
+      CHECK(p.ignoredBlocks == "none");
+    }
+    // Mode-dependent coverage: the committed table has no D-wave blocks, so
+    // add an SD block to see the S-wave-only modes ignore it.
+    auto table = tableCopy(set1);
+    table->sd = table->s1s0;
+    const ResolvedForceSet withSD = withTable(set1A2, table);
+    const TableProvenance a2 = tableProvenance(withSD, context(2));
+    CHECK(a2.consumedBlocks == "1S0,3S1");
+    CHECK(a2.ignoredBlocks == "SD");
+    const TableProvenance a5s = tableProvenance(withSD, context(5, 0));
+    CHECK(a5s.consumedBlocks == "1S0,3S1");
+    CHECK(a5s.ignoredBlocks == "SD");
+    for (const SystemContext &ctx :
+         {context(3), context(4), context(5, 1), context(5, 0, "SD"),
+          context(6, 0, "SD")}) {
+      const TableProvenance p = tableProvenance(withSD, ctx);
+      CHECK(p.consumedBlocks == "1S0,3S1,SD");
+      CHECK(p.ignoredBlocks == "none");
     }
   }
 

@@ -126,15 +126,23 @@ struct OrderingSummary {
   std::string threeNf;
   std::string fourNf;
   std::string iteration;
+  // Human-readable display form (`"; "` separators) and compact record form
+  // (`";"` without spaces, so the value stays one token in a space-separated
+  // `key=value` record line).
   std::string str() const;
+  std::string compact() const;
 };
 
 // Canonical force-set ordering record and provenance helpers.
 OrderingSummary orderingSummary(const ResolvedForceSet &spec);
+// Compact record form of orderingSummary(spec).
 std::string orderingRecord(const ResolvedForceSet &spec);
 std::string pairForceRecord(const ResolvedForceSet &spec, Placement placement);
 std::string inventoryTableManifest(const ResolvedForceSet &spec);
 std::string inventoryTableHash(const ResolvedForceSet &spec);
+// Content fingerprint of the Set-1 W1 table (`NNTable::sha256`, falling back
+// to the content digest); empty for sets without a W1 table.
+std::string w1TableFingerprint(const ResolvedForceSet &spec);
 
 } // namespace cgv2
 
