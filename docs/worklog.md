@@ -1,3 +1,41 @@
+# 2026-12-23: R191 deuteron-first Python UI layer
+
+- Added `scripts/gausscode_ui.py` (executable stdlib-only launcher) and
+  `scripts/gausscode_ui/`: `job.py` (JobFile-compatible discovery reader),
+  `deps.py` (path discovery/hashes, cgv2/cgv1 backend rule, `job --check`
+  probe, hints), `render.py` (manifest, dependency header, summary through
+  `gausscode_report.py`), `run.py` (single-job run glue: run dir,
+  job/manifest snapshots, log, absolute csv/record overrides), `deuteron.py`
+  (committed `setN` templates, form fields/validation), `interactive.py`
+  (form/review/change-field/run loop) and `__main__.py` (`describe`, `run`,
+  `deuteron new`, `interactive`, all with `--help`).
+- Rules: deuteron only; `inventory` selects cgv2 (with `job --check`
+  probe), otherwise dense cgv1 (file checks only); `state` rejected for
+  now; job path cwd then repo root, job-relative paths resolve against
+  repo root and child cwd is repo root; default run dir
+  `runs/<parent>-<stem>-<timestamp>/` (git-ignored), `--out` resolved
+  against caller cwd and refused unless `--force`; csv/record redirected
+  into run dir; exit 0/2. `deuteron new` and interactive start from the
+  committed deuteron templates (no A=2 schema flags in Python) and write a
+  dependency comment header; interactive shows defaults, `?` help, `q`
+  quit, probe failure returns to the numbered change-field menu, generated
+  job becomes `<run dir>/job.txt`.
+- Tests: `scripts/tests/test_gausscode_ui.py` (35 tests, fake binaries
+  only) and CTest `TestGausscodeUi` (`shared;fast;cli`); covers `--help`,
+  reader parity, discovery/hashes/backend rule/probe/output-hint rules,
+  run argv/cwd/overrides/refusal/failure, new options/header/overwrite,
+  summary schemas and scripted interactive sessions.
+- Docs: `manual.md` "Python UI (`gausscode_ui`)", `cli-ui-plan.md` UI
+  section + non-goals update, `testing.md`, `README.md` tooling pointer,
+  O55 register entry, `.gitignore` `runs/`.
+- Trial: `gausscode_ui.py run` on committed set0/1/2 deuteron jobs
+  reproduces the known rows (set0 E0 -1.732014, E1 -4.810164/-2.463046,
+  E2 -1.679524/-0.456060; set1 E1 -7.103065/-4.755948, E2 -3.765263/
+  -2.137299; set2 E0 -3.394389/+0.799636, E1 -7.057974/-1.728102,
+  E2 -2.356730/-0.533783); interactive session smoke passes.
+- Gates: TestGausscodeUi 7.77 s; check-fast --parallel 12 passed 48/48 in
+  56.38 s ctest (62.26 s wall); git diff --check clean; no C++ changes.
+
 # 2026-12-23: R190 native `gausscode-cgv2 job` command
 
 - Added `gausscode-cgv2 job FILE [key=value ...] [--format csv|table]

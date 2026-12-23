@@ -95,8 +95,13 @@ SVM checkpoints carry the same provenance.
 human-readable tables; `scripts/gausscode_report.py` reads and compares
 CSV output and `scripts/gausscode_run.py` runs presets/job files with
 per-run outputs (see [`docs/manual.md`](docs/manual.md)). The thin Set
-0/1/2 `gausscode-cgv2` CLI (`capabilities`, `run`) builds to
-`build/cgv2/gausscode-cgv2` (`--target gausscode-cgv2`).
+0/1/2 `gausscode-cgv2` CLI (`capabilities`, `run`, `job`) builds to
+`build/cgv2/gausscode-cgv2` (`--target gausscode-cgv2`). For deuteron
+jobs the standard-library Python UI `./scripts/gausscode_ui.py`
+(`describe`, `run`, `deuteron new`, `interactive`) lists every
+dependency, preflights cgv2 jobs with `gausscode-cgv2 job --check`, runs
+into `runs/<name>-<timestamp>/` and prints a selected summary table (see
+[`docs/manual.md`](docs/manual.md)).
 
 `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
 generates a native reference fixture (P8a-1/P8a-3; `--kind
@@ -487,7 +492,7 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
     legacy/tests/        legacy Python unittest suite
     legacy/scripts/      fixture writer and reference-data checker
     legacy/docs/         legacy Python solver/testing notes
-    scripts/             standalone tooling (count_lines.py)
+    scripts/             standalone tooling (gausscode_report.py, gausscode_run.py, gausscode_ui.py)
     examples/            committed reference CSV rows and commands
     docs/                C++-first docs, theory note, register and worklog
 

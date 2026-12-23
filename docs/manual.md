@@ -738,6 +738,74 @@ message on stderr.
   targets are reported as skipped); the default continues and exits
   nonzero if any target failed.
 
+## Python UI (`gausscode_ui`)
+
+`scripts/gausscode_ui.py` (executable, standard library only) is the
+deuteron-first UI over the native job commands. It works from any
+working directory: job paths are tried against the current directory and
+then the repository root, job-internal paths resolve against the
+repository root, and the native child runs with the repository root as
+its cwd. Only `system = deuteron` jobs are supported for now; other
+systems and the `state` job key are rejected with "not supported by the
+UI yet". Exit codes are 0 (ok) and 2 (any problem). Every command has
+`--help` with examples.
+
+    ./scripts/gausscode_ui.py describe JOB [--no-probe] [--binary PATH]
+    ./scripts/gausscode_ui.py run JOB [--out DIR] [--force] [--binary PATH]
+    ./scripts/gausscode_ui.py deuteron new --set 0|1|2 [options] [--out JOB]
+    ./scripts/gausscode_ui.py interactive [--job BASE]
+
+`describe` lists every dependency of the job - job file, basis fixture,
+cgv2 inventory, inventory `table=` paths resolved relative to the
+inventory directory, optional `nn_table_w1`/`nn_table` - with absolute
+paths, existence and SHA-256, plus the binary, job options, output
+redirect note, the exact run command and, for cgv2 jobs (a job with an
+`inventory` key), the verbatim output of
+`gausscode-cgv2 job JOB --check`. The probe is skipped when an input or
+binary is missing or with `--no-probe`; dense cgv1 jobs (no `inventory`
+key) have file checks only. Missing generated fixtures hint
+`ctest --test-dir build -R ExportFixtures`; missing binaries hint
+`cmake --build build --target gausscode-cgv2` or `... --target
+gausscode`.
+
+`run` does not re-run the probe: it writes `job.txt` (snapshot) and
+`manifest.txt` (inputs, hashes and command) into the run directory
+before starting, invokes `[binary, "job", JOB, csv=<dir>/out.csv,
+record=<dir>/out.rec, format=table]` with absolute paths, captures the
+log in `run.log` and prints the selected summary columns (`channel`,
+`e0_mev`, `e1_mev`, `e2_mev`, `cumulative_mev`, `matter_radius_fm`,
+`charge_radius_fm`, `pair_h0`, `pair_w1` for 47-column force-set rows;
+`channel`, `h0_mev`, `energy_mev`, `matter_radius_fm`,
+`charge_radius_fm`, `force`, `range_fm`, `strength_mev` for 16-column
+dense rows) through `scripts/gausscode_report.py`. The default directory
+is `runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
+resolved against the caller's cwd and must not already exist unless
+`--force` is given. `csv`/`record` job keys are redirected into the run
+directory; on failure the log tail is printed and the exit code is 2.
+
+`deuteron new` starts from the committed
+`examples/force-sets/setN/deuteron.job` template (the A=2 `no_w1_3nf`/
+`no_w1_4nf` keys come from the template), applies `--set`, `--inventory`,
+`--basis`, `--trap` (job key `omega0`), `--stop-at` and
+`--overlap-tolerance` (only given optional keys are written) and emits
+the job with a commented dependency manifest header; `--out JOB` writes
+a file (refusing to overwrite without `--force`), otherwise the text goes
+to stdout. It never runs the job.
+
+`interactive [--job BASE]` (default: set0 template) asks for set,
+inventory (advanced override), basis, trap (`hbar*w0` in MeV, job key
+`omega0`), stop-at (default `W2`), overlap tolerance (empty shows
+`(fixture default)`) and run directory. Each field shows its default;
+Enter keeps it, `?` shows help, `q` quits. Changing `set` rewrites both
+`force_set` and the default inventory; editing `inventory` alone leaves
+`force_set` unchanged so the probe reports the mismatch. The review
+prints the fields and the `job --check` output; a failed probe returns to
+the numbered change-field menu. On `Run? [Y/n, c=change, q=quit]` the
+generated job is written to `<run dir>/job.txt` with the dependency
+header and used as the input job; after the summary, `Again with changed
+parameters? [y/N]` loops back to the change-field menu. EOF exits
+cleanly; `readline` is enabled only when stdin is a terminal.
+
 ## cgv2 CLI (`gausscode-cgv2`)
 
 Thin Set 0/1/2 front end over the cgv2 force-set reader/adapter (built at

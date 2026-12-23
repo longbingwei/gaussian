@@ -2,9 +2,10 @@
 
 Status: agreed design plan (O47, 2026-12-22); implemented: native table
 output R170, Python report R171, Python job runner R173 (audit fixes
-R176: job-mode `--format`, compare sorting and filtered plotting). This plan
-covers human-readable CLI output, Python report tooling and job-runner
-conveniences. It does not change the physics contract, solver drivers or
+R176: job-mode `--format`, compare sorting and filtered plotting), and the
+deuteron-first Python UI layer R191 (O55). This plan covers human-readable
+CLI output, Python report tooling, job-runner conventions and the UI
+layer. It does not change the physics contract, solver drivers or
 canonical CSV/record formats.
 
 ## Goals and non-goals
@@ -17,14 +18,17 @@ Goals:
   scripts and provenance;
 - keep the C++ CLI as the single source of truth for physics, job
   parsing, canonical output and record writing;
-- add Python only for analysis, multi-run reporting and orchestration.
+- add Python only for analysis, multi-run reporting, dependency
+  display/preflight and orchestration.
 
 Non-goals:
 
-- no Python wrapper around the solve path or replacement of
-  `gausscode job`;
+- no Python reimplementation of the solve path or replacement of
+  `gausscode job`/`gausscode-cgv2 job`; Python invokes the native job
+  commands instead of translating keys into flags;
 - no import of the frozen `legacy/fewbody_cg` package in new tooling;
-- no duplicate physics defaults or parameter parsing in Python;
+- no duplicate physics defaults or fixture/inventory schema parsing in
+  Python (dependency discovery is lexical only);
 - no JSON format until a concrete consumer needs structured metadata
   beyond CSV.
 
@@ -37,7 +41,9 @@ C++ gausscode CLI
   `- explicit human output: --format table
 Python analysis tooling
   |- scripts/gausscode_report.py: inspect/filter/compare CSV outputs
-  `- scripts/gausscode_run.py: presets, invocation, logs, batch summary
+  |- scripts/gausscode_run.py: presets, invocation, logs, batch summary
+  `- scripts/gausscode_ui.py: deuteron dependency manifest,
+     `job --check` preflight, run directory and interactive form
 ```
 
 The existing cgv1 CSV is a machine format and remains the
@@ -136,6 +142,55 @@ Rules:
   logic, no frozen-Python/legacy imports and no replacement of
   `gausscode job`.
 
+## Python UI layer (deuteron first, R191)
+
+`scripts/gausscode_ui.py` (executable launcher, standard library only) and
+`scripts/gausscode_ui/` are the user-facing deuteron UI. The layer is
+deliberately narrow for the first trial:
+
+- **Delegation rules:** the UI never reimplements physics or translates
+  job keys into flags; `gausscode-cgv2 job` (force-set jobs, key
+  `inventory` present) and `gausscode job` (dense jobs) are the only
+  execution paths. Gaussian basis generation is delegated to the native
+  `gausscode basis`/`basis import` commands; the UI starts jobs from the
+  committed `examples/force-sets/setN/deuteron.job` templates so no A=2
+  schema rules or physics defaults live in Python.
+- **Discovery only:** Python reads the job file with `JobFile`
+  conventions (`#` comments, `&` continuation, last key wins), collects
+  `basis`, `inventory`, optional `nn_table_w1`/`nn_table`, and `table=`
+  tokens on inventory lines resolved relative to the inventory directory,
+  checks existence and computes SHA-256. No fixture/inventory schema is
+  parsed; semantic validation is delegated to
+  `gausscode-cgv2 job FILE --check` (capability plus adapter/materialization
+  checks, no solve, no writes; output identical to `capabilities` on
+  success).
+- **Paths and conventions:** job paths are tried against the caller's cwd
+  and then the repository root; job-relative paths resolve against the
+  repository root and the native child runs with the repository root as
+  cwd (same rule as `gausscode_run.py`). Only `system = deuteron` is
+  supported; other systems and the `state` job key are rejected with
+  "not supported by the UI yet". Exit codes are 0 (ok) and 2 (usage,
+  dependency, preflight or run problem).
+- **Commands:** `describe JOB [--no-probe] [--binary PATH]` (dependency
+  manifest, run command, probe output), `run JOB [--out DIR] [--force]
+  [--binary PATH]` (manifest and `job.txt` snapshot before the run,
+  `out.csv`/`out.rec`/`run.log`, selected summary columns read through
+  `gausscode_report.py`), `deuteron new --set 0|1|2 [--trap] [--stop-at]
+  [--overlap-tolerance] [--inventory] [--basis] [--out JOB]` (template +
+  dependency comment header) and `interactive [--job BASE]` (defaults
+  shown, Enter keeps, `?` help, `q` quit, probe review, change-field
+  menu, run/again loop; generated job written to `<run dir>/job.txt`).
+- **Run directory:** defaults to `runs/<parent>-<stem>-<timestamp>/`
+  (git-ignored) or an exact `--out DIR` resolved against the caller's
+  cwd; an existing directory is refused unless `--force`. `csv`/`record`
+  job keys are redirected into the run directory.
+- **Later phases:** U2 fixture library and `list` (reverse dependents,
+  recipes using the native basis generators); U3 expansion to other
+  systems and `state` output. `gausscode_run.py` is superseded pending
+  the deuteron trial and is removed (script, test, CMake entry, docs)
+  once the UI covers the need; the job-reader duplication is accepted
+  until then.
+
 ## fdv2 and legacy lessons
 
 Borrow from fdv2:
@@ -173,7 +228,14 @@ Use the existing cgv1 CSV only as the compatibility schema/oracle.
    `command.txt`, `run.log`), `summary.json`, `--dry-run`, `--threads`/
    `--workers`, `--fail-fast` and `TestGausscodeRun` tests; see
    `manual.md` "Python job runner (O47)".
-4. **Deferred:** `--format json` and generic `--output PATH` only when a
+4. **Python UI layer (deuteron first):** done in R191:
+   `scripts/gausscode_ui/` and `scripts/gausscode_ui.py` (`describe`,
+   `run`, `deuteron new`, `interactive`) over `gausscode-cgv2 job` and
+   `gausscode job` with dependency manifest, `--check` probe, run
+   directory, selected summary and `TestGausscodeUi`; see `manual.md`
+   "Python UI (`gausscode_ui`)". Fixture library/`list`, other systems
+   and retiring `gausscode_run.py` are follow-ups.
+5. **Deferred:** `--format json` and generic `--output PATH` only when a
    concrete consumer or workflow requires them.
 
 Acceptance checks for the implemented tooling:

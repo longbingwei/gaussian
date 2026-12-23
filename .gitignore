@@ -51,3 +51,6 @@ dist/
 
 # Generated PDFs/notes are kept local only; build with docs/build_note.sh.
 .venv/
+
+# Python UI default run directories (scripts/gausscode_ui.py run).
+runs/

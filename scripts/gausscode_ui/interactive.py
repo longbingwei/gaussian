@@ -1,0 +1,255 @@
+"""Interactive deuteron form for gausscode_ui (R191).
+
+A line-based wizard over the deuteron template: each field shows its
+default, Enter keeps it, `?` shows help, `q` quits.  The review step runs
+`gausscode-cgv2 job FILE --check` through the normal dependency plan; a
+failed probe returns to the change-field menu.  The generated job is
+written to <run dir>/job.txt (with a dependency comment header) and is
+the job passed to the native `job` command.
+"""
+
+import dataclasses
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+from . import deps, deuteron, render, run
+from .deps import ROOT, UIError
+
+
+class _Quit(Exception):
+    pass
+
+
+class _Eof(Exception):
+    pass
+
+
+FIELDS = [
+    ("set_number", "set", "set",
+     "Force set 0|1|2; rewrites inventory to "
+     "examples/force-sets/setN/deuteron.inv"),
+    ("inventory", "inventory", "text",
+     "Force-set inventory path (relative to repo root); advanced override"),
+    ("basis", "basis", "text",
+     "Basis fixture path (relative to repo root)"),
+    ("omega0", "trap (hbar*w0, MeV)", "trap",
+     "Trap strength in MeV (job key omega0)"),
+    ("stop_at", "stop-at", "stop",
+     "Perturbation stop level H0|W1|W2 (default W2)"),
+    ("overlap_tolerance", "overlap-tolerance", "tolerance",
+     "Positive overlap tolerance; empty = fixture default"),
+    ("run_dir", "run dir", "path",
+     "Output directory (job.txt, manifest.txt, run.log, out.csv, out.rec)"),
+]
+
+
+def _display(value):
+    return value if value != "" else "(fixture default)"
+
+
+def _ask(label, current, display_text, help_text, validate, input_func):
+    while True:
+        try:
+            raw = input_func(f"{label} [{display_text}]: ")
+        except EOFError:
+            raise _Eof()
+        text = raw.strip()
+        if text == "?":
+            print(f"  {help_text}")
+            continue
+        if text in ("q", "Q"):
+            raise _Quit()
+        if text == "":
+            text = current
+        try:
+            return validate(text)
+        except ValueError as exc:
+            print(f"  {exc}")
+
+
+def _prompt_field(state, attr, label, kind, help_text, input_func):
+    current = getattr(state, attr)
+    display = _display(current)
+    if kind == "set":
+        value = _ask(label, current, display, help_text,
+                     deuteron.validate_set, input_func)
+        return dataclasses.replace(
+            state, set_number=value,
+            inventory=deuteron.default_inventory(value))
+    if kind == "text":
+        validate = lambda text: deuteron.validate_nonempty(label, text)
+    elif kind == "trap":
+        validate = deuteron.validate_trap
+    elif kind == "stop":
+        validate = deuteron.validate_stop_at
+    elif kind == "tolerance":
+        validate = deuteron.validate_tolerance
+    else:  # path
+        validate = lambda text: deuteron.validate_nonempty("run dir", text)
+    value = _ask(label, current, display, help_text, validate, input_func)
+    return dataclasses.replace(state, **{attr: value})
+
+
+def _full_form(state, input_func):
+    print("gausscode UI - deuteron (Enter keeps the default; ? shows help; "
+          "q quits)")
+    for attr, label, kind, help_text in FIELDS:
+        state = _prompt_field(state, attr, label, kind, help_text, input_func)
+    return state
+
+
+def _change_menu(state, input_func):
+    print("Change which field?")
+    aliases = {}
+    for index, (attr, label, kind, help_text) in enumerate(FIELDS, 1):
+        print(f"  {index}) {label} = {_display(getattr(state, attr))}")
+        aliases[str(index)] = attr
+        aliases[attr] = attr
+        aliases[label.split(" (", 1)[0]] = attr
+        aliases[label] = attr
+    print("  q) quit")
+    while True:
+        try:
+            raw = input_func("> ")
+        except EOFError:
+            raise _Eof()
+        text = raw.strip()
+        if text in ("q", "Q"):
+            raise _Quit()
+        if text == "?":
+            print("  enter a field number or name, or q to quit")
+            continue
+        attr = aliases.get(text)
+        if attr is None:
+            print("  choose a field number or name, or q")
+            continue
+        for field_attr, label, kind, help_text in FIELDS:
+            if field_attr == attr:
+                return _prompt_field(state, attr, label, kind, help_text,
+                                     input_func)
+
+
+def _generated_plan(values, state, binary):
+    template = deuteron.template_path(state.set_number)
+    base_plan = deps.build_plan(values, None, "generated job", binary=binary,
+                                probe=False)
+    full_text = (render.dependency_header(base_plan, template=template)
+                 + deuteron.job_body(values))
+    with tempfile.TemporaryDirectory() as tmp:
+        temp_job = Path(tmp) / "job.txt"
+        temp_job.write_text(full_text)
+        plan = deps.inspect_job(str(temp_job), binary=binary, probe=True,
+                                cwd=ROOT)
+    return plan, full_text
+
+
+def _review_text(plan, state):
+    lines = ["Review"]
+    for attr, label, kind, help_text in FIELDS:
+        lines.append(f"  {label:<19} {_display(getattr(state, attr))}")
+    lines.append(f"  binary              {plan.binary} "
+                 + ("[ok]" if plan.binary_exists else "[MISSING]"))
+    if plan.probe_command is not None:
+        lines.append(f"  probe               exit {plan.probe_returncode}")
+    elif plan.probe_skipped:
+        lines.append(f"  probe               skipped ({plan.probe_skipped})")
+    for problem in plan.problems:
+        lines.append(f"  problem             {problem}")
+    text = "\n".join(lines)
+    if plan.probe_stdout.strip():
+        text += "\n" + plan.probe_stdout.rstrip("\n")
+    if plan.probe_stderr.strip():
+        text += "\n" + plan.probe_stderr.rstrip("\n")
+    return text
+
+
+def _run_generated(state, full_text, binary, force, cwd):
+    out_dir = Path(state.run_dir)
+    values = deuteron.build_values(state)
+    run_dir = run.prepare_run_dir(out_dir, cwd=cwd, force=force)
+    plan = deps.build_plan(values, run_dir / "job.txt",
+                           str(run_dir / "job.txt"), binary=binary, cwd=cwd,
+                           probe=False)
+    if not plan.ok:
+        raise UIError("job preflight failed: " + "; ".join(plan.problems))
+    return run.execute_generated(plan, full_text, run_dir)
+
+
+def run_interactive(base_job=None, binary=None, force=False, cwd=None,
+                    input_func=input):
+    """Run one interactive deuteron session; return an exit code (0/2)."""
+    binary_path = deps.resolve_binary(binary, "cgv2", cwd)
+    if not (binary_path.is_file() and os.access(binary_path, os.X_OK)):
+        raise UIError(
+            f"missing cgv2 binary: {binary_path}\n  build it with: "
+            f"{deps.BUILD_HINTS['cgv2']}")
+    if base_job:
+        try:
+            state = deuteron.state_from_job(
+                deps.resolve_job_path(base_job, cwd))
+        except ValueError as exc:
+            raise UIError(str(exc))
+    else:
+        state = deuteron.initial_state("0")
+    if sys.stdin.isatty():
+        try:
+            import readline  # noqa: F401
+        except ImportError:
+            pass
+    try:
+        state = _full_form(state, input_func)
+        while True:
+            values = deuteron.build_values(state)
+            plan, full_text = _generated_plan(values, state, binary)
+            print(_review_text(plan, state))
+            if not plan.ok:
+                print("probe failed; change a field or quit.")
+                state = _change_menu(state, input_func)
+                continue
+            try:
+                answer = input_func(
+                    "Run? [Y/n, c=change, q=quit]: ").strip().lower()
+            except EOFError:
+                print()
+                return 0
+            if answer in ("", "y", "yes"):
+                try:
+                    result = _run_generated(state, full_text, binary, force,
+                                            cwd)
+                except UIError as exc:
+                    print(f"gausscode_ui: {exc}", file=sys.stderr)
+                    state = _change_menu(state, input_func)
+                    continue
+                print(render.format_run_result(result), end="")
+                if not result.ok:
+                    return 2
+                try:
+                    again = input_func(
+                        "Again with changed parameters? [y/N]: ").strip().lower()
+                except EOFError:
+                    print()
+                    return 0
+                if again in ("y", "yes"):
+                    state = _change_menu(state, input_func)
+                    continue
+                return 0
+            if answer in ("n", "no", "q", "quit"):
+                return 0
+            if answer in ("c", "change"):
+                state = _change_menu(state, input_func)
+                continue
+            if answer == "?":
+                print("  Enter/y runs; n exits; c changes one field; q quits.")
+                continue
+            print("  enter y, n, c or q")
+    except _Quit:
+        print("bye")
+        return 0
+    except _Eof:
+        print()
+        return 0
+    except KeyboardInterrupt:
+        print()
+        return 2
