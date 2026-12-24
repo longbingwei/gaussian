@@ -216,6 +216,9 @@ def _format_pair_value(text):
     if set(parts) == {"singlet", "triplet", "range"}:
         return (f"g_s = {parts['singlet']} MeV, "
                 f"g_t = {parts['triplet']} MeV, R = {parts['range']} fm")
+    if set(parts) == {"singlet", "triplet", "range_s", "range_t"}:
+        return (f"g_s = {parts['singlet']} MeV, R_s = {parts['range_s']} fm; "
+                f"g_t = {parts['triplet']} MeV, R_t = {parts['range_t']} fm")
     return text
 
 

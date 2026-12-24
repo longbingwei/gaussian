@@ -380,7 +380,7 @@ below remain unchanged.
 |---|---|---|
 | Set 0 (`force_set=0`, `h0_model=su4-common`) | one `NNCommon` SU(4)-common separable Gaussian 2NF (equal singlet/triplet strengths and common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | one `SeparablePair` central+spin-spin separable 2NF (independent singlet/triplet strengths, common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required `Scalar3NF`/`Model4NF` unless removed by `--no-w1-3nf`/`--no-w1-4nf`; no table |
 | Set 1 (`force_set=1`, `h0_model=su4-common`) | same operator structure as Set 0 with an independent explicit parameter set `p1` | Set-0 W1 terms plus exactly one independent incremental `NNTablePotential` (`table-w1`, no H0 table) |
-| Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
+| Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common or independent singlet/triplet `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
 
 All pair terms use separable Gaussian regulators. H0 3NF/4NF terms are
 absent by default; explicit zero strength is present, while disabling a
@@ -520,6 +520,15 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   (`gausscode-cgv2`)" and `cgv2.md`; R192 rejects unknown `--options`
   in job mode (only `--format`, `--check` and `--help`/`-h` are
   accepted; cgv1 `gausscode job` has the same rejection).
+- O56: scattering-length/effective-range H0 pair targets and independent
+  pair ranges (R199): `NNCommon` common `a_fm`/`re_fm` (+ optional
+  `range_fm`) and Set-2 H0 `SeparablePair` per-channel
+  `singlet_{a,re,range}_fm`/`triplet_{a,re,range}_fm` (exactly two of
+  `{a, r_e, R}` per channel, attractive branch, resolved with the
+  fixture `physconst`; W1 targets rejected); Set-2 H0 independent
+  `R_s`/`R_t` with `pair_h0` record `range_s`/`range_t`; job/CLI
+  overrides `pair_h0_*`; capabilities `pair_targets`/`pair_observables`
+  lines; core resolver in `SeparableScattering.h` (`TestSeparableScattering`).
 - O47: CLI output/UI done (R170–R173, audit fixes R176): native
   `--format csv|table` (job key `format`, also `job --format`) table
   output with default CSV/record unchanged (`TestReport`); standalone

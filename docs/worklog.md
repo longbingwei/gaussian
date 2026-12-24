@@ -1,3 +1,47 @@
+# 2026-12-24: R199 scattering-length/effective-range H0 targets and independent pair ranges
+
+- Core: added `cpp/inc/gausscode/SeparableScattering.h`/`.cpp` with the
+  forward `a`/`r_e` formulas (citing `Physics [eq:sep-pair-a]`/`[eq:sep-pair-re]`)
+  and `resolveSeparableTargets` (exactly two of `{a, r_e, R}`, attractive
+  branch default, explicit repulsive branch, feasibility errors), plus
+  `TestSeparableScattering` (`shared;fast`): Wolfram reference values,
+  round-trips including repulsive/near-unitary points, fixed-R
+  inversion, special and infeasible cases. Removed the two labels from
+  the `docs/build_note.sh` note-only allowlist.
+- cgv2 schema/reader/records: `PairStrength` now carries per-channel
+  `singletRangeFm`/`tripletRangeFm`; `PairScatteringTargets` provenance;
+  `ReadOptions::physConst` (default constants) and `PairTargetOverrides`.
+  `NNCommon` accepts common `a_fm`/`re_fm` (+ optional `range_fm`);
+  Set-2 H0 `SeparablePair` accepts per-channel
+  `singlet_*`/`triplet_*` `{a,re,range}_fm` and independent
+  `singlet_range_fm`/`triplet_range_fm`; W1 targets and target/strength
+  mixing are rejected; W1 requires a common range. Targets resolve at
+  the reader boundary with K from the fixture `physconst`. Equal ranges
+  keep the existing `pair_h0`/`pair_w1` strings; unequal ranges use
+  `singlet:..,triplet:..,range_s:..,range_t:..`. New `pair_targets=`
+  record token and `pair_targets:`/`pair_observables:` capability lines.
+- CLI/seam: fixture read precedes inventory so constants are available;
+  `pair_h0_*` job keys and `--pair-h0-*-fm` flags override the H0 pair;
+  `ForceSetPairMaterial`/materialization/adapter pass per-channel ranges
+  (Backend `SeparablePairForce` already supported them); cgv1 legacy
+  inventory initializers updated.
+- UI: interactive dynamic H0 target fields (common `H0 a/r_e/R (fm)` for
+  Sets 0/1; per-channel `H0 1S0`/`H0 3S1` for Set 2; empty/none unsets;
+  set change clears targets), `deuteron new` target flags
+  (`--a/--re/--R`, `--singlet-*`, `--triplet-*`), pair display for
+  `range_s`/`range_t` (`g_s = .., R_s = ..; g_t = .., R_t = ..`).
+- Tests: `TestSeparableScattering`; `TestCgv2ForceSet` target/range
+  forms, overrides, rejections, constants dependence, provenance;
+  `TestCgv2Cli` target job keys vs flags, record/CSV, Set-2 independent
+  ranges; `TestGausscodeUi` 51 tests (target fields, Set-2 channel
+  fields, set-change clearing, new flags, unequal pair formatting).
+- Docs: manual, forces (O56), cgv2.md, cgv2/README, testing, open-items
+  (O49 label citation, O56), build_note allowlist, worklog.
+- Gates: targeted 11/11 passed (75.67 s); full `check-all --parallel 12`
+  passed in 329.61 s (default 89/89 146.24 s, heavy 4/4 112.80 s, legacy
+  23/23 23.342 s, reference data OK 42.9 s); clang-format dry-run and
+  `git diff --check` clean; `docs/build_note.sh` label check OK.
+
 # 2026-12-24: R198 close O49 with one-off Wolfram Language scattering checks
 
 - Added one-off Wolfram Language validation scripts under `scripts/oneoff/`

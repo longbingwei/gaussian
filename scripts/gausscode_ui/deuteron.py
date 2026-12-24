@@ -36,7 +36,34 @@ class FormState:
     stop_at: str
     overlap_tolerance: str
     run_dir: str
+    h0_a: str = ""
+    h0_re: str = ""
+    h0_range: str = ""
+    h0_singlet_a: str = ""
+    h0_singlet_re: str = ""
+    h0_singlet_R: str = ""
+    h0_triplet_a: str = ""
+    h0_triplet_re: str = ""
+    h0_triplet_R: str = ""
     base_values: dict = field(default_factory=dict)
+
+
+TARGET_JOB_KEYS = {
+    "h0_a": "pair_h0_a_fm",
+    "h0_re": "pair_h0_re_fm",
+    "h0_range": "pair_h0_range_fm",
+    "h0_singlet_a": "pair_h0_singlet_a_fm",
+    "h0_singlet_re": "pair_h0_singlet_re_fm",
+    "h0_singlet_R": "pair_h0_singlet_range_fm",
+    "h0_triplet_a": "pair_h0_triplet_a_fm",
+    "h0_triplet_re": "pair_h0_triplet_re_fm",
+    "h0_triplet_R": "pair_h0_triplet_range_fm",
+}
+TARGET_ATTRS_COMMON = ("h0_a", "h0_re", "h0_range")
+TARGET_ATTRS_CHANNEL = (
+    "h0_singlet_a", "h0_singlet_re", "h0_singlet_R",
+    "h0_triplet_a", "h0_triplet_re", "h0_triplet_R",
+)
 
 
 def default_inventory(set_number):
@@ -87,6 +114,22 @@ def validate_stop_at(text):
     return value
 
 
+def validate_target(text):
+    """Target value in fm; empty or 'none' unsets it."""
+    text = text.strip()
+    if text == "" or text.lower() in ("none", "-"):
+        return ""
+    try:
+        value = float(text)
+    except ValueError:
+        raise ValueError(
+            "target expects a finite number in fm (empty or none unsets)")
+    if not math.isfinite(value):
+        raise ValueError(
+            "target expects a finite number in fm (empty or none unsets)")
+    return text
+
+
 def validate_tolerance(text):
     text = text.strip()
     if not text:
@@ -108,6 +151,11 @@ def _timestamp(now=None):
     return (now or datetime.now()).strftime("%Y%m%d-%H%M%S")
 
 
+def _target_state(values):
+    return {attr: values.get(key, "")
+            for attr, key in TARGET_JOB_KEYS.items()}
+
+
 def initial_state(set_number="0", now=None):
     """Form state seeded from the committed setN deuteron template job."""
     values = base_values(set_number)
@@ -122,6 +170,7 @@ def initial_state(set_number="0", now=None):
         overlap_tolerance=values.get("overlap_tolerance", ""),
         run_dir=str(ROOT / "runs" / f"set{set_num}-deuteron-{stamp}"),
         base_values=dict(values),
+        **_target_state(values),
     )
 
 
@@ -163,6 +212,7 @@ def state_from_job(job_path, now=None):
         overlap_tolerance=values.get("overlap_tolerance", ""),
         run_dir=str(ROOT / "runs" / f"{parent}-{resolved.stem}-{stamp}"),
         base_values=dict(values),
+        **_target_state(values),
     )
 
 
@@ -172,9 +222,10 @@ def build_values(state):
         base = dict(state.base_values)
     else:
         base = base_values(state.set_number)
+    target_keys = set(TARGET_JOB_KEYS.values())
     values = {}
     for key, value in base.items():
-        if key in ("csv", "record", "state"):
+        if key in ("csv", "record", "state") or key in target_keys:
             continue
         values[key] = value
     values.setdefault("system", "deuteron")
@@ -188,11 +239,19 @@ def build_values(state):
         values["overlap_tolerance"] = state.overlap_tolerance
     else:
         values.pop("overlap_tolerance", None)
+    attrs = (TARGET_ATTRS_CHANNEL if state.set_number == "2"
+             else TARGET_ATTRS_COMMON)
+    for attr in attrs:
+        value = getattr(state, attr)
+        if value:
+            values[TARGET_JOB_KEYS[attr]] = value
     return values
 
 
 def new_values(set_number="0", inventory=None, basis=None, trap=None,
-               stop_at=None, overlap_tolerance=None):
+               stop_at=None, overlap_tolerance=None, a=None, re=None, R=None,
+               singlet_a=None, singlet_re=None, singlet_R=None, triplet_a=None,
+               triplet_re=None, triplet_R=None):
     """Build job values for `deuteron new` (only given keys are overridden)."""
     values = base_values(set_number)
     values["force_set"] = set_number
@@ -206,6 +265,18 @@ def new_values(set_number="0", inventory=None, basis=None, trap=None,
         values["stop_at"] = stop_at
     if overlap_tolerance is not None:
         values["overlap_tolerance"] = overlap_tolerance
+    overrides = {
+        "pair_h0_a_fm": a, "pair_h0_re_fm": re, "pair_h0_range_fm": R,
+        "pair_h0_singlet_a_fm": singlet_a,
+        "pair_h0_singlet_re_fm": singlet_re,
+        "pair_h0_singlet_range_fm": singlet_R,
+        "pair_h0_triplet_a_fm": triplet_a,
+        "pair_h0_triplet_re_fm": triplet_re,
+        "pair_h0_triplet_range_fm": triplet_R,
+    }
+    for key, value in overrides.items():
+        if value is not None:
+            values[key] = value
     return values
 
 

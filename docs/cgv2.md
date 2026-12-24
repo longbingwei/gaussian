@@ -157,12 +157,16 @@ contexts (O48/O50); wavefunction output is tracked as O51.
   \(\widehat P_R = |\varphi_R\rangle\langle\varphi_R|\) with
   \(\varphi_R(r)=\left(2/(\pi R^2)\right)^{3/4}e^{-r^2/R^2}\).
 - Pair strengths in Set 0/1/2 are canonical singlet/triplet strengths
-  with a **common range** per term:
-  - `h0Pair`: Set 0/1 common pair or Set 2 separable pair;
-  - `w1Pair`: independent W1 separable pair for every set.
+  with per-channel ranges (`singletRangeFm`, `tripletRangeFm`, equal in
+  the common-range case):
+  - `h0Pair`: Set 0/1 common pair (single `g`, single `R`) or Set 2
+    separable pair (independent `g_s`/`g_t`, common or independent
+    `R_s`/`R_t`); Set-2 H0 also accepts scattering targets (R199);
+  - `w1Pair`: independent W1 separable pair with a common range for
+    every set.
 - Central/spin-spin input is written
-  \((V_c+V_\sigma \sigma_{12})P_R\). If supplied in that form, it is
-  converted once to canonical strengths:
+  \((V_c+V_\sigma \sigma_{12})P_R\) and requires a common range. If
+  supplied in that form, it is converted once to canonical strengths:
   \[
     g_s = V_c - 3V_\sigma,\qquad g_t = V_c + V_\sigma .
   \]
@@ -192,7 +196,7 @@ contexts (O48/O50); wavefunction output is tracked as O51.
 |---|---|---|---|---|---|---|
 | **Set 0** | one `NNCommon` SU(4)-common separable pair: equal singlet/triplet strengths \(g_s=g_t=g\), common \(R_{H0}\) | optional `Scalar3NF` and optional `Model4NF` | one independent `SeparablePair` with singlet/triplet strengths and common \(R_{W1}\) | exactly one `1S0` and one `3S1` `DerivativeContact` | required `Scalar3NF`/`Model4NF` unless removed by disable flags | none |
 | **Set 1** | same operator structure as Set 0, independent explicit parameter set | same as Set 0 | same as Set 0, independent parameters | same as Set 0 | same as Set 0 | exactly one incremental `NNTablePotential` W1 table, no H0 table |
-| **Set 2** | one `SeparablePair` with independent singlet/triplet strengths and common \(R_{H0}\) | optional `Scalar3NF` and optional `Model4NF` | independent `SeparablePair` with common \(R_{W1}\) | exactly one `1S0` and one `3S1` `DerivativeContact` | required `Scalar3NF`/`Model4NF` unless removed by disable flags | none |
+| **Set 2** | one `SeparablePair` with independent singlet/triplet strengths and common or independent \(R_{H0}\) | optional `Scalar3NF` and optional `Model4NF` | independent `SeparablePair` with common \(R_{W1}\) | exactly one `1S0` and one `3S1` `DerivativeContact` | required `Scalar3NF`/`Model4NF` unless removed by disable flags | none |
 
 All sets share the same pair/contact/many-body placement contract;
 neither H0 nor W1 inherits values silently from another set or placement.
@@ -209,10 +213,21 @@ neither H0 nor W1 inherits values silently from another set or placement.
   band.
 - Set 2 H0 `SeparablePair`:
   \[
-    V_{H0}^{(2)} = g_s \widehat P_{R_{H0}}P^{0,1}
-                  + g_t \widehat P_{R_{H0}}P^{1,0}.
+    V_{H0}^{(2)} = g_s \widehat P_{R_s}P^{0,1}
+                  + g_t \widehat P_{R_t}P^{1,0}.
   \]
-  \(g_s\) and \(g_t\) are independent; the range is common.
+  \(g_s\) and \(g_t\) are independent; the ranges are common by default
+  and may be independent (`singlet_range_fm`/`triplet_range_fm`).
+- H0 pair scattering targets (R199): `NNCommon` accepts a common
+  `a_fm` and/or `re_fm` with optional `range_fm`; Set-2 H0
+  `SeparablePair` accepts per-channel `singlet_*`/`triplet_*`
+  `{a,re,range}_fm`, with exactly two of `{a, r_e, R}` per channel (the
+  attractive branch is the default). They resolve at the reader boundary
+  with \(K=(\hbar c)^2/m_N\) from the run `PhysConst`, using
+  `gausscode::resolveSeparableTargets` (`SeparableScattering.h`); the
+  recorded `pair_targets` token and capabilities `pair_targets`/
+  `pair_observables` lines preserve provenance, while canonical
+  `pair_h0`/`pair_w1` use `range_s`/`range_t` for unequal ranges.
 - Every set's W1 `SeparablePair` is independent of H0:
   \(g_s^{W1},g_t^{W1},R_{W1}\), even when numerical values coincide.
 - `strength=` and `channel=` are not accepted for `SeparablePair`; use

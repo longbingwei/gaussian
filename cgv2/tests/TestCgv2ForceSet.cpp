@@ -2,6 +2,8 @@
 // override semantics and record/manifest provenance.
 #include "cgv2/ForceSet.h"
 
+#include "gausscode/SeparableScattering.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -104,10 +106,12 @@ int main() {
   CHECK(set0.parameterSet == "example-set0-triton");
   CHECK_CLOSE(set0.h0Pair.value.singlet, -17.0, 1e-14);
   CHECK_CLOSE(set0.h0Pair.value.triplet, -17.0, 1e-14);
-  CHECK_CLOSE(set0.h0Pair.value.rangeFm, 2.0, 1e-14);
+  CHECK_CLOSE(set0.h0Pair.value.singletRangeFm, 2.0, 1e-14);
+  CHECK_CLOSE(set0.h0Pair.value.tripletRangeFm, 2.0, 1e-14);
   CHECK_CLOSE(set0.w1Pair.value.singlet, -12.0, 1e-14);
   CHECK_CLOSE(set0.w1Pair.value.triplet, -6.0, 1e-14);
-  CHECK_CLOSE(set0.w1Pair.value.rangeFm, 1.7, 1e-14);
+  CHECK_CLOSE(set0.w1Pair.value.singletRangeFm, 1.7, 1e-14);
+  CHECK_CLOSE(set0.w1Pair.value.tripletRangeFm, 1.7, 1e-14);
   CHECK(!set0.h0ThreeNf && !set0.h0FourNf);
   CHECK(set0.w1ThreeNf && set0.w1FourNf);
   CHECK(set0.contacts.size() == 2);
@@ -140,7 +144,8 @@ int main() {
   CHECK(set2.h0Model == H0Model::SeparableSingletTriplet);
   CHECK_CLOSE(set2.h0Pair.value.singlet, -20.0, 1e-14);
   CHECK_CLOSE(set2.h0Pair.value.triplet, -11.0, 1e-14);
-  CHECK_CLOSE(set2.h0Pair.value.rangeFm, 2.0, 1e-14);
+  CHECK_CLOSE(set2.h0Pair.value.singletRangeFm, 2.0, 1e-14);
+  CHECK_CLOSE(set2.h0Pair.value.tripletRangeFm, 2.0, 1e-14);
   CHECK_CLOSE(set2.w1Pair.value.singlet, -15.0, 1e-14);
   CHECK_CLOSE(set2.w1Pair.value.triplet, -7.0, 1e-14);
   CHECK(set2.w1Table == std::nullopt);
@@ -450,6 +455,205 @@ int main() {
       CHECK(!removed.w1ThreeNf && removed.noW1ThreeNf);
       CHECK(removed.w1FourNf && removed.w1FourNf->strength == 0.0);
     }
+  }
+
+  // 5b. R199: H0 pair scattering-length/effective-range targets and
+  // independent singlet/triplet ranges.
+  {
+    auto readText = [](const fs::path &path) {
+      std::ifstream in(path);
+      std::ostringstream ss;
+      ss << in.rdbuf();
+      return ss.str();
+    };
+    auto writeInventory = [&](const std::string &name, const char *setName,
+                              const std::string &linePrefix,
+                              const std::string &newLine) {
+      std::string text =
+          readText(examples / setName / (std::string(setName) + ".inv"));
+      const std::string rel = "../tables/contact.txt";
+      const std::string abs = (examples / "tables" / "contact.txt").string();
+      size_t pos = 0;
+      while ((pos = text.find(rel, pos)) != std::string::npos) {
+        text.replace(pos, rel.size(), abs);
+        pos += abs.size();
+      }
+      std::istringstream lines(text);
+      std::ostringstream out;
+      std::string line;
+      bool replaced = false;
+      while (std::getline(lines, line)) {
+        if (!replaced && line.rfind(linePrefix, 0) == 0) {
+          out << newLine << "\n";
+          replaced = true;
+        } else {
+          out << line << "\n";
+        }
+      }
+      CHECK(replaced);
+      writeFile(dir / name, out.str());
+      return (dir / name).string();
+    };
+
+    // Set 0 NNCommon common targets (a, r_e) resolve to the committed
+    // g = -17, R = 2 pair.
+    const std::string t0 = writeInventory(
+        "target0.inv", "set0", "term label=nn-h0",
+        "term label=nn-h0 kind=NNCommon placement=H0 "
+        "a_fm=6.424212294744347 re_fm=2.568893813594401 regulator=none "
+        "source=example");
+    const ResolvedForceSet target0 = readForceSetInventory(t0);
+    CHECK_CLOSE(target0.h0Pair.value.singlet, -17.0, 1e-9);
+    CHECK_CLOSE(target0.h0Pair.value.triplet, -17.0, 1e-9);
+    CHECK_CLOSE(target0.h0Pair.value.singletRangeFm, 2.0, 1e-9);
+    CHECK_CLOSE(target0.h0Pair.value.tripletRangeFm, 2.0, 1e-9);
+    CHECK(target0.h0Pair.targets.active && target0.h0Pair.targets.common);
+    CHECK(pairTargetsRecord(target0, Placement::H0) ==
+          "common:a=6.424212294744347,re=2.568893813594401");
+    CHECK(pairTargetsRecord(target0, Placement::W1).empty());
+    const std::string obs0 =
+        pairObservablesRecord(target0, gausscode::PhysConst{});
+    CHECK(obs0.rfind("h0:common:a=6.424212294744347,re=2.568893813594401", 0) ==
+          0);
+    // Same targets with fixed range_fm = 2.0 and with alternate constants.
+    const std::string t0r = writeInventory(
+        "target0r.inv", "set0", "term label=nn-h0",
+        "term label=nn-h0 kind=NNCommon placement=H0 "
+        "a_fm=6.424212294744347 range_fm=2.0 regulator=none source=example");
+    const ResolvedForceSet target0r = readForceSetInventory(t0r);
+    CHECK_CLOSE(target0r.h0Pair.value.singlet, -17.0, 1e-9);
+    CHECK(pairTargetsRecord(target0r, Placement::H0) ==
+          "common:a=6.424212294744347,R=2.0");
+    ReadOptions alt;
+    alt.physConst.hbarC = 197.3;
+    alt.physConst.massN = 940.0;
+    const ResolvedForceSet target0alt = readForceSetInventory(t0, alt);
+    CHECK(pairForceRecord(target0alt, Placement::H0) !=
+          pairForceRecord(target0, Placement::H0));
+    CHECK_CLOSE(gausscode::separableScatteringLength(
+                    target0alt.h0Pair.value.singlet,
+                    target0alt.h0Pair.value.singletRangeFm,
+                    gausscode::separableK(alt.physConst)),
+                6.424212294744347, 1e-9);
+
+    // Set 2 independent per-channel (a, r_e) targets resolve to separate
+    // singlet/triplet ranges.
+    const std::string t2 = writeInventory(
+        "target2.inv", "set2", "term label=pair-h0",
+        "term label=pair-h0 kind=SeparablePair placement=H0 "
+        "singlet_a_fm=-18.9 singlet_re_fm=2.75 triplet_a_fm=5.42 "
+        "triplet_re_fm=1.753 regulator=separable source=example");
+    const ResolvedForceSet target2 = readForceSetInventory(t2);
+    CHECK_CLOSE(target2.h0Pair.value.singlet, -14.000115604428974, 1e-9);
+    CHECK_CLOSE(target2.h0Pair.value.singletRangeFm, 1.634704319833562, 1e-9);
+    CHECK_CLOSE(target2.h0Pair.value.triplet, -35.454494915992925, 1e-9);
+    CHECK_CLOSE(target2.h0Pair.value.tripletRangeFm, 1.2913285762859965, 1e-9);
+    CHECK(pairTargetsRecord(target2, Placement::H0) ==
+          "singlet:a=-18.9,re=2.75;triplet:a=5.42,re=1.753");
+    const std::string rec2 = pairForceRecord(target2, Placement::H0);
+    CHECK(rec2.find("range_s:") != std::string::npos);
+    CHECK(rec2.find("range_t:") != std::string::npos);
+    const std::string obs2 =
+        pairObservablesRecord(target2, gausscode::PhysConst{});
+    CHECK(obs2.rfind("h0:singlet:a=-18.9,re=2.7", 0) == 0);
+    CHECK(obs2.find(";triplet:a=5.42,re=1.75") != std::string::npos);
+
+    // Set 2 independent ranges with strengths directly (no targets).
+    const std::string ts2 = writeInventory(
+        "ranges2.inv", "set2", "term label=pair-h0",
+        "term label=pair-h0 kind=SeparablePair placement=H0 "
+        "singlet_strength=-20.0 triplet_strength=-11.0 "
+        "singlet_range_fm=1.6 triplet_range_fm=1.3 regulator=separable "
+        "source=example");
+    const ResolvedForceSet ranges2 = readForceSetInventory(ts2);
+    CHECK_CLOSE(ranges2.h0Pair.value.singletRangeFm, 1.6, 1e-14);
+    CHECK_CLOSE(ranges2.h0Pair.value.tripletRangeFm, 1.3, 1e-14);
+    CHECK(!ranges2.h0Pair.targets.active);
+    CHECK(pairForceRecord(ranges2, Placement::H0) ==
+          "singlet:-20.0,triplet:-11.0,range_s:1.6,range_t:1.3");
+
+    // Job-style H0 target overrides (replace the inventory pair).
+    ReadOptions ov0;
+    ov0.h0PairTargets = PairTargetOverrides{};
+    ov0.h0PairTargets->aFm = -10.886322436605914;
+    ov0.h0PairTargets->rangeFm = 1.7;
+    const ResolvedForceSet over0 =
+        readForceSetInventory((examples / "set0" / "set0.inv").string(), ov0);
+    CHECK_CLOSE(over0.h0Pair.value.singlet, -12.0, 1e-9);
+    CHECK_CLOSE(over0.h0Pair.value.singletRangeFm, 1.7, 1e-9);
+    CHECK(pairTargetsRecord(over0, Placement::H0) ==
+          "common:a=-10.886322436605914,R=1.7");
+    ReadOptions ov2;
+    ov2.h0PairTargets = PairTargetOverrides{};
+    ov2.h0PairTargets->singletA = -18.9;
+    ov2.h0PairTargets->singletRe = 2.75;
+    ov2.h0PairTargets->tripletA = 5.42;
+    ov2.h0PairTargets->tripletRe = 1.753;
+    const ResolvedForceSet over2 =
+        readForceSetInventory((examples / "set2" / "set2.inv").string(), ov2);
+    CHECK_CLOSE(over2.h0Pair.value.singlet, target2.h0Pair.value.singlet, 1e-9);
+    CHECK_CLOSE(over2.h0Pair.value.triplet, target2.h0Pair.value.triplet, 1e-9);
+    CHECK(pairTargetsRecord(over2, Placement::H0) ==
+          "singlet:a=-18.9,re=2.75;triplet:a=5.42,re=1.753");
+
+    // Rejections: targets on W1, mixing targets with strengths, common
+    // targets on Set 2, per-channel targets on NNCommon, incomplete targets,
+    // and W1 per-channel ranges.
+    const std::string w1Target =
+        writeInventory("w1target.inv", "set0", "term label=pair-w1",
+                       "term label=pair-w1 kind=SeparablePair placement=W1 "
+                       "singlet_a_fm=-2.0 singlet_re_fm=2.0 triplet_a_fm=5.0 "
+                       "triplet_re_fm=1.7 regulator=separable source=example");
+    expectThrow([&] { (void)readForceSetInventory(w1Target); },
+                "W1 SeparablePair does not take scattering targets");
+    const std::string mixed = writeInventory(
+        "mixed.inv", "set0", "term label=nn-h0",
+        "term label=nn-h0 kind=NNCommon placement=H0 a_fm=6.4 "
+        "strength=-17.0 range_fm=2.0 regulator=none source=example");
+    expectThrow([&] { (void)readForceSetInventory(mixed); },
+                "NNCommon mixes targets with strength=");
+    const std::string none =
+        writeInventory("none.inv", "set0", "term label=nn-h0",
+                       "term label=nn-h0 kind=NNCommon placement=H0 a_fm=6.4 "
+                       "regulator=none source=example");
+    expectThrow([&] { (void)readForceSetInventory(none); },
+                "needs exactly two of a_fm, re_fm, range_fm");
+    const std::string perCommon = writeInventory(
+        "percommon.inv", "set0", "term label=nn-h0",
+        "term label=nn-h0 kind=NNCommon placement=H0 singlet_a_fm=1.0 "
+        "singlet_re_fm=2.0 regulator=none source=example");
+    expectThrow([&] { (void)readForceSetInventory(perCommon); },
+                "NNCommon targets use a_fm/re_fm");
+    const std::string w1Range = writeInventory(
+        "w1range.inv", "set0", "term label=pair-w1",
+        "term label=pair-w1 kind=SeparablePair placement=W1 "
+        "singlet_strength=-12.0 triplet_strength=-6.0 "
+        "singlet_range_fm=1.7 triplet_range_fm=1.8 regulator=separable "
+        "source=example");
+    expectThrow([&] { (void)readForceSetInventory(w1Range); },
+                "W1 SeparablePair uses a common range_fm");
+    ReadOptions badOv;
+    badOv.h0PairTargets = PairTargetOverrides{};
+    badOv.h0PairTargets->aFm = 1.0;
+    badOv.h0PairTargets->reFm = 2.0;
+    expectThrow(
+        [&] {
+          (void)readForceSetInventory((examples / "set2" / "set2.inv").string(),
+                                      badOv);
+        },
+        "Set 2 H0 target overrides use");
+    ReadOptions badOv2;
+    badOv2.h0PairTargets = PairTargetOverrides{};
+    badOv2.h0PairTargets->singletA = 1.0;
+    badOv2.h0PairTargets->singletRe = 2.0;
+    badOv2.h0PairTargets->tripletA = 1.0;
+    badOv2.h0PairTargets->tripletRe = 2.0;
+    expectThrow(
+        [&] {
+          (void)readForceSetInventory((examples / "set0" / "set0.inv").string(),
+                                      badOv2);
+        },
+        "Set 0/1 H0 target overrides use");
   }
 
   // 6. Programmatic schema checks.

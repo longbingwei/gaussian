@@ -105,6 +105,21 @@ def build_parser():
                        help="perturbation stop level")
     p_new.add_argument("--overlap-tolerance",
                        help="positive overlap tolerance")
+    p_new.add_argument("--a", help="common H0 pair scattering length in fm")
+    p_new.add_argument("--re", help="common H0 pair effective range in fm")
+    p_new.add_argument("--R", help="fixed common H0 pair range in fm")
+    p_new.add_argument("--singlet-a",
+                       help="1S0 H0 pair scattering length in fm (Set 2)")
+    p_new.add_argument("--singlet-re",
+                       help="1S0 H0 pair effective range in fm (Set 2)")
+    p_new.add_argument("--singlet-R",
+                       help="1S0 H0 pair fixed range in fm (Set 2)")
+    p_new.add_argument("--triplet-a",
+                       help="3S1 H0 pair scattering length in fm (Set 2)")
+    p_new.add_argument("--triplet-re",
+                       help="3S1 H0 pair effective range in fm (Set 2)")
+    p_new.add_argument("--triplet-R",
+                       help="3S1 H0 pair fixed range in fm (Set 2)")
     p_new.add_argument("--out", metavar="JOB", help="job file to write")
     p_new.add_argument("--force", action="store_true",
                        help="overwrite an existing --out file")
@@ -151,13 +166,25 @@ def _cmd_new(args):
                    if args.stop_at is not None else None)
         tolerance = (deuteron.validate_tolerance(args.overlap_tolerance)
                      if args.overlap_tolerance is not None else None)
+        targets = {
+            name: (deuteron.validate_target(value) or None)
+            for name, value in (
+                ("a", args.a), ("re", args.re), ("R", args.R),
+                ("singlet_a", args.singlet_a),
+                ("singlet_re", args.singlet_re),
+                ("singlet_R", args.singlet_R),
+                ("triplet_a", args.triplet_a),
+                ("triplet_re", args.triplet_re),
+                ("triplet_R", args.triplet_R))
+            if value is not None
+        }
     except ValueError as exc:
         raise UIError(str(exc))
     if tolerance == "":
         raise UIError("overlap-tolerance must be a positive number")
     values = deuteron.new_values(
         set_number, inventory=args.inventory, basis=args.basis,
-        trap=trap, stop_at=stop_at, overlap_tolerance=tolerance)
+        trap=trap, stop_at=stop_at, overlap_tolerance=tolerance, **targets)
     template = deuteron.template_path(set_number)
     base_plan = deps.build_plan(values, None, "generated job", probe=False)
     text = (render.dependency_header(base_plan, template=template)

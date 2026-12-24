@@ -26,7 +26,7 @@ class _Eof(Exception):
     pass
 
 
-FIELDS = [
+FIELDS_PRE = [
     ("set_number", "force set", "set",
      "Force set 0|1|2; rewrites inventory to "
      "examples/force-sets/setN/deuteron.inv"),
@@ -40,9 +40,50 @@ FIELDS = [
      "Perturbation stop level H0|W1|W2 (default W2)"),
     ("overlap_tolerance", "overlap tolerance", "tolerance",
      "Positive overlap tolerance; empty = fixture default"),
-    ("run_dir", "run directory", "path",
-     "Output directory (job.txt, manifest.txt, run.log, out.csv, out.rec)"),
 ]
+
+RUN_DIR_FIELD = (
+    "run_dir", "run directory", "path",
+    "Output directory (job.txt, manifest.txt, run.log, out.csv, out.rec)")
+
+TARGET_FIELDS_COMMON = [
+    ("h0_a", "H0 a (fm)", "target",
+     "Common H0 pair scattering length a in fm; enter none to unset "
+     "(needs two of a, r_e, R)"),
+    ("h0_re", "H0 r_e (fm)", "target",
+     "Common H0 pair effective range r_e in fm; enter none to unset"),
+    ("h0_range", "H0 R (fm)", "target",
+     "Fixed common H0 pair range R in fm; enter none to unset "
+     "(omit to solve R from a and r_e)"),
+]
+
+TARGET_FIELDS_CHANNEL = [
+    ("h0_singlet_a", "H0 1S0 a (fm)", "target",
+     "1S0 H0 pair scattering length a in fm; enter none to unset "
+     "(needs two of a, r_e, R)"),
+    ("h0_singlet_re", "H0 1S0 r_e (fm)", "target",
+     "1S0 H0 pair effective range r_e in fm; enter none to unset"),
+    ("h0_singlet_R", "H0 1S0 R (fm)", "target",
+     "Fixed 1S0 H0 pair range R in fm; enter none to unset "
+     "(omit to solve from a and r_e)"),
+    ("h0_triplet_a", "H0 3S1 a (fm)", "target",
+     "3S1 H0 pair scattering length a in fm; enter none to unset "
+     "(needs two of a, r_e, R)"),
+    ("h0_triplet_re", "H0 3S1 r_e (fm)", "target",
+     "3S1 H0 pair effective range r_e in fm; enter none to unset"),
+    ("h0_triplet_R", "H0 3S1 R (fm)", "target",
+     "Fixed 3S1 H0 pair range R in fm; enter none to unset "
+     "(omit to solve from a and r_e)"),
+]
+
+
+def _target_fields(state):
+    return (TARGET_FIELDS_CHANNEL if state.set_number == "2"
+            else TARGET_FIELDS_COMMON)
+
+
+def _fields(state):
+    return list(FIELDS_PRE) + list(_target_fields(state)) + [RUN_DIR_FIELD]
 
 
 def _display(value):
@@ -50,6 +91,8 @@ def _display(value):
 
 
 def _field_display(attr, value):
+    if attr in deuteron.TARGET_JOB_KEYS:
+        return value if value != "" else "(unset)"
     if attr == "run_dir" and value:
         return display_path(value)
     return _display(value)
@@ -83,13 +126,15 @@ def _prompt_field(state, attr, label, kind, help_text, input_func):
                      deuteron.validate_set, input_func)
         if value == state.set_number:
             return state
-        # Switching the set rewrites the default inventory and resets the
-        # base to the new template, dropping base-only keys such as
-        # nn_table_w1 that may not belong to the new set.
+        # Switching the set rewrites the default inventory, resets the base
+        # to the new template (dropping base-only keys such as nn_table_w1)
+        # and clears H0 targets because their common/per-channel form changes.
+        cleared = {attr: "" for attr in deuteron.TARGET_JOB_KEYS}
         return dataclasses.replace(
             state, set_number=value,
             inventory=deuteron.default_inventory(value),
-            base_values=deuteron.base_values(value))
+            base_values=deuteron.base_values(value),
+            **cleared)
     if kind == "text":
         validate = lambda text: deuteron.validate_nonempty(label, text)
     elif kind == "trap":
@@ -98,6 +143,8 @@ def _prompt_field(state, attr, label, kind, help_text, input_func):
         validate = deuteron.validate_stop_at
     elif kind == "tolerance":
         validate = deuteron.validate_tolerance
+    elif kind == "target":
+        validate = deuteron.validate_target
     else:  # path
         validate = lambda text: deuteron.validate_nonempty("run dir", text)
     value = _ask(label, current, display, help_text, validate, input_func)
@@ -107,13 +154,17 @@ def _prompt_field(state, attr, label, kind, help_text, input_func):
 def _full_form(state, input_func):
     print("gausscode UI - deuteron (Enter keeps the default; ? shows help; "
           "q quits)")
-    for attr, label, kind, help_text in FIELDS:
+    for attr, label, kind, help_text in FIELDS_PRE:
         state = _prompt_field(state, attr, label, kind, help_text, input_func)
+    for attr, label, kind, help_text in _target_fields(state):
+        state = _prompt_field(state, attr, label, kind, help_text, input_func)
+    state = _prompt_field(state, *RUN_DIR_FIELD, input_func)
     return state
 
 
 def _change_menu(state, input_func):
     print("Change which field?")
+    fields = _fields(state)
     aliases = {
         "set": "set_number",
         "trap": "omega0",
@@ -121,7 +172,7 @@ def _change_menu(state, input_func):
         "overlap-tolerance": "overlap_tolerance",
         "run dir": "run_dir",
     }
-    for index, (attr, label, kind, help_text) in enumerate(FIELDS, 1):
+    for index, (attr, label, kind, help_text) in enumerate(fields, 1):
         print(f"  {index}) {label} = "
               f"{_field_display(attr, getattr(state, attr))}")
         aliases[str(index)] = attr
@@ -144,7 +195,7 @@ def _change_menu(state, input_func):
         if attr is None:
             print("  choose a field number or name, or q")
             continue
-        for field_attr, label, kind, help_text in FIELDS:
+        for field_attr, label, kind, help_text in fields:
             if field_attr == attr:
                 return _prompt_field(state, attr, label, kind, help_text,
                                      input_func)
@@ -166,7 +217,7 @@ def _generated_plan(values, state, binary):
 
 def _review_text(plan, state):
     lines = ["Review"]
-    for attr, label, kind, help_text in FIELDS:
+    for attr, label, kind, help_text in _fields(state):
         lines.append(f"  {label:<19} "
                      f"{_field_display(attr, getattr(state, attr))}")
     lines.append(f"  binary              {display_path(plan.binary)} "

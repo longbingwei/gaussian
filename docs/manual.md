@@ -382,9 +382,12 @@ New force-set inventories use `force_set = 0|1|2`, `parameter_set = ID`
 and `h0_model = su4-common | separable-singlet-triplet` in place of
 `prescription` (mutually exclusive with `prescription`; every term states
 `placement=`, no legacy placement defaults). The `SeparablePair` kind
-takes canonical `singlet_strength`/`triplet_strength` and a common
-`range_fm`, or `vc`/`vsigma` converted once as `singlet = Vc - 3 Vsigma`,
-`triplet = Vc + Vsigma`; `strength=` and `channel=` are rejected. `--force-set 0|1|2` must match
+takes canonical `singlet_strength`/`triplet_strength` with `range_fm` (or
+per-channel `singlet_range_fm`/`triplet_range_fm` for Set-2 H0), or
+`vc`/`vsigma` converted once as `singlet = Vc - 3 Vsigma`,
+`triplet = Vc + Vsigma` (this transform requires a common `range_fm`);
+`strength=` and `channel=` are rejected. W1 pair terms keep a common
+`range_fm`. `--force-set 0|1|2` must match
 the file's `force_set` when supplied. Example Set-0 inventory skeleton:
 
     gausscode operator inventory v1
@@ -408,11 +411,32 @@ overrides and are used when the term is intentionally absent/disabled
 regulator=... source=... table=nn_w1.txt`; Set 2 replaces the H0
 `NNCommon` term with `kind=SeparablePair placement=H0`.
 
+**H0 pair scattering targets and independent ranges (R199).** The H0
+pair can be specified by low-energy observables instead of strengths:
+`NNCommon` (Set 0/1) accepts a common `a_fm` and/or `re_fm` with
+optional `range_fm`; `SeparablePair` (Set 2 H0) accepts per-channel
+`singlet_a_fm`, `singlet_re_fm`, `singlet_range_fm`, `triplet_a_fm`,
+`triplet_re_fm`, `triplet_range_fm` (a common `range_fm` supplies `R`
+for a channel that omits its own). Exactly two of `{a, r_e, R}` are
+required per channel/common set; targets cannot be mixed with strengths
+or `vc`/`vsigma`; W1 targets are rejected (W1 is a perturbative
+placement). The inversion uses `K = (hbarC)^2/mN` from the fixture
+`physconst` (default constants when no basis is given), the attractive
+branch (`g < 0`) by default, and rejects targets with no separable
+Gaussian solution (for example `a = 0` with finite `r_e`, or
+`0 <= 2a/(pi r_e) <= 1`). Example Set-2 H0 term:
+`term label=pair-h0 kind=SeparablePair placement=H0 singlet_a_fm=-18.9
+singlet_re_fm=2.75 triplet_a_fm=5.42 triplet_re_fm=1.753
+regulator=separable source=model`. Set-2 H0 `SeparablePair` strengths
+may also be given with independent `singlet_range_fm`/`triplet_range_fm`
+directly. `pairForceRecord` keeps `...range:R` for equal ranges and
+emits `singlet:gs,triplet:gt,range_s:Rs,range_t:Rt` when they differ.
+
 | set | H0 | W1 |
 |---|---|---|
 | Set 0 (`force_set=0`, `h0_model=su4-common`) | one `NNCommon` SU(4)-common separable Gaussian 2NF (equal singlet/triplet strengths, common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | one `SeparablePair` central+spin-spin separable 2NF (independent singlet/triplet strengths, common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required `Scalar3NF`/`Model4NF` unless removed by `--no-w1-3nf`/`--no-w1-4nf`; no table |
 | Set 1 (`force_set=1`, `h0_model=su4-common`) | same structure as Set 0 with independent explicit parameters | Set-0 W1 terms plus exactly one standalone incremental `NNTablePotential` (`table-w1`; no H0 table) |
-| Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
+| Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common or independent singlet/triplet `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
 
 All pair terms use separable Gaussian regulators; all strengths and
 ranges are supplied externally. H0 3NF/4NF are optional and absent unless
@@ -468,8 +492,8 @@ new schema. The harmonic trap stays in H0 for every set/system:
 
 | kind | keys | placement | notes |
 |---|---|---|---|
-| `NNCommon` | `strength`, `range_fm`, `fitted=yes` | H0 | `su4-study` H0; Set 0/1 H0 in force-set schema (maps to SU(4)-common separable pair) |
-| `SeparablePair` | `singlet_strength`, `triplet_strength` (or `vc`/`vsigma`), `range_fm` | H0/W1 | force-set schema: one per placement; Set 0/1 W1, Set 2 H0+W1; no `strength=` or channel |
+| `NNCommon` | `strength`, `range_fm`, `fitted=yes`; or H0 targets `a_fm`/`re_fm` (+ optional `range_fm`) | H0 | `su4-study` H0; Set 0/1 H0 in force-set schema (maps to SU(4)-common separable pair); targets resolve to equal singlet/triplet strengths and a common range |
+| `SeparablePair` | `singlet_strength`, `triplet_strength` (or `vc`/`vsigma`), `range_fm` (or Set-2 H0 `singlet_range_fm`/`triplet_range_fm`); or Set-2 H0 `singlet_a_fm`/`singlet_re_fm`/`singlet_range_fm`/`triplet_a_fm`/`triplet_re_fm`/`triplet_range_fm` | H0/W1 | force-set schema: one per placement; Set 0/1 W1, Set 2 H0+W1; no `strength=` or channel; targets only for H0; W1 requires a common `range_fm` |
 | `NNSinglet`, `NNTriplet` | `strength`, `range_fm` | H0 | `ppi-inspired` legacy only; separable 1S0/3S1 projectors |
 | `Scalar3NF` | `kappa_fm2`, `strength`, `placement=H0\|W1` | H0/W1 | legacy H0 matched to `--term 3,kappa,strength`; force-set H0 optional, W1 required unless `--no-w1-3nf` |
 | `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0/W1/W2 | legacy H0 or W1/W2; force-set H0 optional, W1 required unless `--no-w1-4nf`; A=3 zero matrix element, A=2 rejected; legacy W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` |
@@ -801,8 +825,10 @@ read by header with `scripts/gausscode_report.read_csv`); `channel`,
 `strength_mev` `g_MeV` (16-column dense rows). Pair values are formatted
 for display with physics symbols and units: `common:<g>,range:<R>` →
 `g_s = g_t = <g> MeV, R = <R> fm`, `singlet:<g_s>,triplet:<g_t>,range:<R>`
-→ `g_s = <g_s> MeV, g_t = <g_t> MeV, R = <R> fm` (values themselves
-unchanged). CSV headers, record tokens and job keys keep the lowercase
+→ `g_s = <g_s> MeV, g_t = <g_t> MeV, R = <R> fm`, and
+`singlet:<g_s>,triplet:<g_t>,range_s:<Rs>,range_t:<Rt>` →
+`g_s = <g_s> MeV, R_s = <Rs> fm; g_t = <g_t> MeV, R_t = <Rt> fm`
+(values themselves unchanged). CSV headers, record tokens and job keys keep the lowercase
 machine names (`e0_mev`, `pair_h0`, ...). The default directory is
 `runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
 resolved against the caller's cwd and must not already exist unless
@@ -815,8 +841,11 @@ names for outside directories such as temporary `--out` targets.
 `deuteron new` starts from the committed
 `examples/force-sets/setN/deuteron.job` template (the A=2 `no_w1_3nf`/
 `no_w1_4nf` keys come from the template), applies `--set`, `--inventory`,
-`--basis`, `--trap` (job key `omega0`), `--stop-at` and
-`--overlap-tolerance` (only given optional keys are written) and emits
+`--basis`, `--trap` (job key `omega0`), `--stop-at`,
+`--overlap-tolerance` and the H0 pair target flags `--a`/`--re`/`--R`
+(Sets 0/1) or `--singlet-a`/`--singlet-re`/`--singlet-R` and
+`--triplet-a`/`--triplet-re`/`--triplet-R` (Set 2) (only given optional
+keys are written) and emits
 the job with a commented dependency manifest header; `--out JOB` writes
 a file (refusing to overwrite without `--force`, reporting write errors
 as exit 2), otherwise the text goes to stdout. It never runs the job.
@@ -827,7 +856,12 @@ job path relative when it is inside the repository.
 `interactive [--job BASE]` (default: set0 template) asks for `force set`
 (0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
 (h0 = ħω0, job key `omega0`), `stop level` (default `W2`), `overlap
-tolerance` (empty shows `(fixture default)`) and `run directory`.
+tolerance` (empty shows `(fixture default)`), the optional H0 pair
+target fields (`H0 a/r_e/R (fm)` for Sets 0/1; `H0 1S0 ...` and
+`H0 3S1 ...` for Set 2; `(unset)` by default, enter `none` to unset)
+and `run directory`. Target values are written as the matching
+`pair_h0_*` job keys and validated by the native `job --check`; the
+review shows the native `pair_targets`/`pair_observables` lines.
 `--job BASE` must be a force-set
 deuteron job (an `inventory` key); dense base jobs and base jobs with
 `state` are rejected. Keys of `BASE` outside the form fields (for
@@ -862,7 +896,10 @@ gausscode-cgv2`):
 `capabilities` reads a `force_set = 0|1|2` inventory, validates it and
 prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
 `operator_character`, `context` (`quantumContextRecord`) and
-`capability: ok` or the capability message (exit 0/2). `--particles A`
+`capability: ok` or the capability message (exit 0/2). When the H0 pair
+is specified by scattering targets it also prints `pair_targets: ...`
+(the raw targets) and `pair_observables: ...` (the forward `a` and `r_e`
+of the resolved pair). `--particles A`
 is required without `--basis`. `--two-t T` sets the reference twice-T
 used with `--two-mt M`; without it the value comes from the fixture/
 `--sector`, or the ground-state value (A=3: 1, A=4: 0).
@@ -880,7 +917,10 @@ either, stdout is CSV. Options: `--force-set 0|1|2` (expected set),
 `--channel SD` (A=5/6), `--component N` (A=5/6, required),
 `--two-mt M` (A=3/4 run), `--sector L,twoS,twoJ,twoT,parity` (A=3/4;
 A=2 and A=5/6 reject it), `--stop-at H0|W1|W2` (run; default `W2`),
-`--trap H0`, `--overlap-tolerance T`, `--state FILE`. `--two-t` is
+`--trap H0`, `--overlap-tolerance T`, `--state FILE`, and the H0 pair
+target overrides `--pair-h0-a-fm`, `--pair-h0-re-fm`,
+`--pair-h0-range-fm` (Sets 0/1 common) and `--pair-h0-singlet-{a,re,range}-fm`,
+`--pair-h0-triplet-{a,re,range}-fm` (Set 2 per channel). `--two-t` is
 capabilities-only and `--stop-at` is run-only; `--stop-at H0` keeps E0
 and the reference radii
 only (E1 = E2 = 0, `response_dimension` 0, zero radius deltas), `W1`
@@ -902,7 +942,14 @@ rejected), `levels` (must be 1), `overlap_tolerance`, `no_w1_3nf`,
 `no_w1_4nf`, `nn_table_w1`, `term` and `term_w1` (whitespace-separated
 `b,kappa,g` lists on one line, as in cgv1), `sector`, `two_mt`,
 `stop_at`, `channel`, `csv`, `record`, `format`, plus the cgv2-only keys
-`particles`, `orbital_l`, `component` and `state`. `system` is required
+`particles`, `orbital_l`, `component`, `state` and the H0 pair target
+overrides `pair_h0_a_fm`, `pair_h0_re_fm`, `pair_h0_range_fm`,
+`pair_h0_singlet_a_fm`, `pair_h0_singlet_re_fm`,
+`pair_h0_singlet_range_fm`, `pair_h0_triplet_a_fm`,
+`pair_h0_triplet_re_fm`, `pair_h0_triplet_range_fm`. Target overrides
+replace the inventory H0 pair specification (resolved with the fixture
+`physconst`; Set 0/1 use the common keys, Set 2 the per-channel keys,
+with the same exactly-two-of-{a, r_e, R} rule). `system` is required
 (one of `deuteron`, `triton`, `alpha`, `n-alpha`, `a6`) and must match
 the fixture's `system` line when present; `basis` and `inventory` are
 required. Command-line `key=value` overrides beat the file and
@@ -930,15 +977,19 @@ inventory_tables_sha256=... traps=... levels=1 [sector=L,twoS,twoJ,twoT,
 parity] overlap_tolerance=... stop_at=H0|W1|W2 force_set=... h0_model=...
 parameter_set=... iterated=... w1=... w2=... three_nf=... four_nf=...
 pair_h0=...
-pair_w1=... iteration=... ordering=... context=... [pieces=... tensor_mode=...
+pair_w1=... [pair_targets=...] iteration=... ordering=... context=...
+[pieces=... tensor_mode=...
 d_wave_probability=... nn_tables=w1:... w1_table_sha256=...
 h0_table_sha256= consumed_blocks=... ignored_blocks=...]
 reference_blocks=... physconst=... [state_file=... state_sha256=...]
 job=PATH|- status=ok code_version=... code_commit=...`. The `ordering`
 value is the compact `;`-separated form (the `capabilities` display keeps
 `"; "`), `sector` appears for A=3/4, the Set-1 table fields appear when a
-W1 table is present, and `job` is the job-file path (or `job=-` in flag
-mode).
+W1 table is present, `pair_targets` appears when the H0 pair was
+specified by scattering targets, and `job` is the job-file path (or
+`job=-` in flag mode). With independent singlet/triplet ranges the
+`pair_h0`/`pair_w1` value uses `range_s:<Rs>,range_t:<Rt>` instead of
+`range:<R>`; equal ranges keep the previous forms.
 
 `--state FILE` (R180; single-channel A=3..6 Stage A runs, gated on
 `checkStateExportCapability`) writes a v3 state file containing the
