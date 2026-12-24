@@ -180,7 +180,7 @@ SUMMARY_LABELS = {
     "e0_mev": "E0_MeV",
     "e1_mev": "E1_MeV",
     "e2_mev": "E2_MeV",
-    "cumulative_mev": "E_cum_MeV",
+    "cumulative_mev": "E_cumulative_MeV",
     "matter_radius_fm": "r_m_fm",
     "delta_matter_radius_fm": "Δr_m_fm",
     "point_proton_radius_fm": "r_p_fm",

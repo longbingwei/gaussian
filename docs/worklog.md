@@ -1,3 +1,11 @@
+# 2026-12-24: R197 rename summary label E_cum_MeV -> E_cumulative_MeV
+
+- Renamed the UI force-set summary label for `cumulative_mev` from
+  `E_cum_MeV` to `E_cumulative_MeV` (`render.SUMMARY_LABELS`, tests, docs);
+  CSV headers and values unchanged.
+- Gates: `TestGausscodeUi` 47 tests; `check-fast --parallel 12` passed
+  48/48; `py_compile` and `git diff --check` clean; no C++ changes.
+
 # 2026-12-24: R196 physics-symbol labels in the UI summary and form
 
 - `render.summary_text` now maps CSV columns to physics display labels:
