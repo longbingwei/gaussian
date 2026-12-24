@@ -1,3 +1,33 @@
+# 2026-12-24: R221 remove A=3 UI Z and L restrictions
+
+- `scripts/gausscode_ui/a3.py`: `a3 new`/`a3 interactive` now accept
+  `Z=0..3` (`two_mt=2Z-3`: -3/-1/+1/+3 for 3n/3H/3He/3p), `L=0..2`,
+  `S=1/2|3/2`, `J=1/2..7/2` (default stretched `J=L+S`), and
+  `T=1/2|3/2`; `Z=0/3` require `T=3/2` and default to it in `a3 new`
+  when `--t` is omitted. Added `--j`; interactive auto-promotes T when
+  Z becomes 0/3 and auto-adjusts J to stretched J=L+S when L/S change
+  makes the current J invalid. Base-job parsing accepts L=0..2, any
+  valid J and `two_mt=-3,-1,1,3`, and rejects inconsistent sector/two_mt.
+- `scripts/gausscode_ui/__main__.py`, `interactive.py`, `__init__.py`,
+  `deps.py`: help/docstrings default and field text updated for the
+  expanded A=3 surface; `interactive.py` applies form-level sector
+  validation and companion-field updates through the optional
+  `validate_field`/`field_updates` hooks.
+- Docs: `docs/ui.md` documents Z=0..3, L=0..2, J default/override,
+  interactive auto-adjust rules, the L=1 3n basis example and that UI
+  L>0 jobs still need a direction-bearing basis; `docs/manual.md`,
+  `docs/forces.md`, `docs/testing.md` and `docs/cli-ui-plan.md` updated
+  for the new A=3 UI options/tests.
+- Tests: `TestGausscodeUi` 85 tests pass, including Z=0..3/L=0..2/J
+  generation, 3n L=1 (`sector=1,1,3,3,-1`, `two_mt=-3`), interactive
+  T/J auto-adjust, L=1 base-job editing and inconsistent sector
+  rejection. Native smoke: UI-generated 3n L=1 job on a 32-shape
+  direction-bearing basis passed `gausscode-cgv2 job --check`
+  (`capability: ok`, context `orbitalL=1;twoMT=-3`) and H0 solve.
+- Gates: `ctest --test-dir build -R '^TestGausscodeUi$'` passed
+  (30.30 s); `py_compile`, markdown link check and `git diff --check`
+  clean (Python/docs-only split).
+
 # 2026-12-24: R220 fitted H0 3NF default in shared Set-0/1 inventories
 
 - Applied the fitted H0 scalar 3NF to the shared Set-0/1 example

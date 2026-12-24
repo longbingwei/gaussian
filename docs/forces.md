@@ -211,8 +211,11 @@ and direct-solver capabilities.
   `--no-w1-4nf`; H0 3NF/4NF are optional in the schema, and the shipped
   shared Set-0/1 example inventories `set0.inv`/`set1.inv` include a
   fitted H0 scalar 3NF `3nf-h0` (see "Fitted H0 3NF example default"
-  below); Set 1 adds one standalone incremental W1 table. `FittedShift`/
-  W2 are rejected in the new schema.
+  below); Set 1 adds one standalone incremental W1 table. The Python UI
+  helper `scripts/gausscode_ui.py a3 new` exposes the same A=3
+  Z=0..3 (`two_mt=2Z-3`), L=0..2, S=1/2|3/2, J=1/2..7/2, T=1/2|3/2
+  sector fields (Z=0/3 require T=3/2). `FittedShift`/W2 are rejected in
+  the new schema.
   Explicit A=3/4 `M_T`: `--two-mt M` / job key `two_mt` selects the
   physical isospin projection of the one-body radii (`1` = 3He Z=2,
   `-1` = 3H Z=1 for triton; `0` for alpha; unset keeps the legacy 3H

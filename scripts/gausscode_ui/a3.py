@@ -1,9 +1,10 @@
-"""A=3 (triton/3He) templates, fields and validation (R206/R207).
+"""A=3 (3n/3H/3He/3p) templates, fields and validation (R206/R207/R221).
 
 A=3 uses the committed setN/triton.job templates and setN/setN.inv
-inventories. The reference sector is explicit (L=0, S=1/2|3/2,
-T=1/2|3/2); Z selects the proton/neutron composition via the native
-`two_mt = 2*M_T = 2*Z - A` projection (Z=1 is 3H, Z=2 is 3He).
+inventories. The reference sector is explicit (L=0,1,2; S=1/2|3/2;
+J=1/2,3/2,5/2,7/2; T=1/2|3/2); Z selects the proton/neutron composition
+via the native `two_mt = 2*M_T = 2*Z - A` projection (Z=0,1,2,3 for
+3n, 3H, 3He, 3p; Z=0 or 3 requires T=3/2).
 """
 
 from dataclasses import dataclass, field
@@ -16,7 +17,7 @@ from .job import read_job
 
 KEY = "a3"
 MANY_BODY = True
-TITLE = "A=3 triton/3He"
+TITLE = "A=3 triton/3He/3n/3p"
 HEADER_LABEL = "A=3"
 SYSTEM = "triton"
 TEMPLATE_ROOT = ROOT / "examples" / "force-sets"
@@ -45,17 +46,18 @@ job_body = deuteron.job_body
 
 EXTRA_FIELDS = [
     ("z", "Z (protons)", "z",
-     "Number of protons: 1 (3H/triton) or 2 (3He/helion); maps to "
-     "two_mt = 2*Z - 3"),
+     "Number of protons: 0 (3n), 1 (3H/triton), 2 (3He/helion) or 3 (3p); "
+     "maps to two_mt = 2*Z - 3; Z=0/3 requires T=3/2"),
     ("l", "L (orbital)", "l",
-     "Total orbital angular momentum L (integer); the UI currently "
-     "supports L=0 only (J=S, parity +; native cgv2 accepts L=0..2 "
-     "via --sector)"),
+     "Total orbital angular momentum L = 0, 1 or 2; parity = (-1)^L"),
     ("s", "S (total spin)", "s",
-     "Total spin S = 1/2 or 3/2 for the H0 reference sector "
-     "(J=S when L=0)"),
+     "Total spin S = 1/2 or 3/2 for the H0 reference sector"),
+    ("j", "J (total angular momentum)", "j",
+     "Total angular momentum J = 1/2, 3/2, 5/2 or 7/2; changes to L/S "
+     "auto-adjust J to stretched J=L+S when needed"),
     ("t", "T (isospin)", "t",
-     "Total isospin T = 1/2 or 3/2 (default 1/2; composition is set by Z)"),
+     "Total isospin T = 1/2 or 3/2 (Z=0/3 requires T=3/2; composition is "
+     "set by Z)"),
 ]
 
 
@@ -74,6 +76,7 @@ class FormState:
     z: str = "1"
     l: str = "0"
     s: str = "1/2"
+    j: str = "1/2"
     t: str = "1/2"
     h0_three_nf: str = ""
     h0_four_nf: str = ""
@@ -93,8 +96,8 @@ class FormState:
 
 def validate_z(text):
     text = str(text).strip()
-    if text not in ("1", "2"):
-        raise ValueError("Z expects 1 (3H) or 2 (3He)")
+    if text not in ("0", "1", "2", "3"):
+        raise ValueError("Z expects 0 (3n), 1 (3H), 2 (3He) or 3 (3p)")
     return text
 
 
@@ -103,13 +106,9 @@ def validate_l(text):
     try:
         value = int(text)
     except ValueError:
-        raise ValueError("L expects an integer (the UI supports L=0 only)")
-    if text != str(value):
-        raise ValueError("L expects an integer (the UI supports L=0 only)")
-    if value != 0:
-        raise ValueError(
-            f"L={value} is not supported by the UI yet (L=0 only; native "
-            "cgv2 accepts L=0..2 via --sector)")
+        raise ValueError("L expects 0, 1 or 2")
+    if text != str(value) or value not in (0, 1, 2):
+        raise ValueError("L expects 0, 1 or 2")
     return str(value)
 
 
@@ -128,6 +127,100 @@ def validate_t(text):
     return _validate_spin(text, "T")
 
 
+_TWO_FROM_J = {"1/2": 1, "3/2": 3, "5/2": 5, "7/2": 7}
+_J_FROM_TWO = {value: key for key, value in _TWO_FROM_J.items()}
+
+
+def validate_j(text):
+    text = str(text).strip()
+    if text not in _TWO_FROM_J:
+        raise ValueError("J expects 1/2, 3/2, 5/2 or 7/2")
+    return text
+
+
+def _two_spin(text):
+    return 1 if text == "1/2" else 3
+
+
+def stretched_j(l, s):
+    """Return the stretched coupling J=L+S as a half-integer string."""
+    return _J_FROM_TWO[2 * int(l) + _two_spin(s)]
+
+
+def _j_allowed(l, s, j):
+    two_l = 2 * int(l)
+    two_s = _two_spin(s)
+    two_j = _TWO_FROM_J[j]
+    return (abs(two_l - two_s) <= two_j <= two_l + two_s and
+            (two_j - two_l - two_s) % 2 == 0)
+
+
+def _valid_j_text(l, s):
+    two_l = 2 * int(l)
+    two_s = _two_spin(s)
+    values = range(abs(two_l - two_s), two_l + two_s + 1, 2)
+    return ", ".join(_J_FROM_TWO[value] for value in values)
+
+
+def sector_values_from_fields(z, l, s, j, t):
+    """Validate the A=3 sector fields and return the sector tuple."""
+    two_mt = 2 * int(z) - 3
+    two_l = 2 * int(l)
+    two_s = _two_spin(s)
+    two_j = _TWO_FROM_J[j]
+    two_t = _two_spin(t)
+    if not _j_allowed(l, s, j):
+        raise ValueError(
+            f"J={j} is not allowed for L={l}, S={s} "
+            f"(valid: {_valid_j_text(l, s)})")
+    if abs(two_mt) > two_t:
+        raise ValueError(
+            f"Z={z} (two_mt={two_mt}) requires T=3/2")
+    parity = 1 if int(l) % 2 == 0 else -1
+    return int(l), two_s, two_j, two_t, parity
+
+
+def _candidate_fields(state, attr, value):
+    values = {
+        "z": state.z, "l": state.l, "s": state.s,
+        "j": state.j, "t": state.t,
+    }
+    values[attr] = value
+    if attr == "z" and abs(2 * int(value) - 3) > _two_spin(values["t"]):
+        values["t"] = "3/2"
+    if attr in ("l", "s") and not _j_allowed(
+            values["l"], values["s"], values["j"]):
+        values["j"] = stretched_j(values["l"], values["s"])
+    return values
+
+
+SECTOR_FIELDS = ("z", "l", "s", "j", "t")
+
+
+def validate_field(state, attr, text):
+    """Interactive validator: validate one field and its sector coupling."""
+    validators = {
+        "z": validate_z, "l": validate_l, "s": validate_s,
+        "j": validate_j, "t": validate_t,
+    }
+    value = validators[attr](text)
+    values = _candidate_fields(state, attr, value)
+    sector_values_from_fields(values["z"], values["l"], values["s"],
+                              values["j"], values["t"])
+    return value
+
+
+def field_updates(state, attr, value):
+    """Companion fields auto-adjusted after a validated interactive edit."""
+    values = _candidate_fields(state, attr, value)
+    updates = {}
+    if attr == "z" and values["t"] != state.t:
+        updates["t"] = values["t"]
+    if attr in ("l", "s") and values["j"] != state.j:
+        updates["j"] = values["j"]
+    return updates
+
+
 def extra_fields(state):
     return list(EXTRA_FIELDS) + manybody.fields(state.stop_at)
 
@@ -137,12 +230,8 @@ def two_mt_value(z):
 
 
 def sector_values(state):
-    l = int(state.l)
-    two_s = 1 if state.s == "1/2" else 3
-    two_j = two_s  # L=0 -> J=S
-    two_t = 1 if state.t == "1/2" else 3
-    parity = 1 if l % 2 == 0 else -1
-    return l, two_s, two_j, two_t, parity
+    return sector_values_from_fields(
+        state.z, state.l, state.s, state.j, state.t)
 
 
 def sector_text(state):
@@ -183,6 +272,7 @@ def _target_state(values):
 def _sector_state(values):
     l = "0"
     s = "1/2"
+    j = "1/2"
     t = "1/2"
     if "sector" in values:
         parts = [part.strip() for part in values["sector"].split(",")]
@@ -192,17 +282,18 @@ def _sector_state(values):
             il, two_s, two_j, two_t, parity = (int(p) for p in parts)
         except ValueError:
             raise UIError("job key 'sector' expects five integers")
-        if il != 0:
-            raise UIError(
-                "A=3 interactive supports L=0 only (UI limit; native cgv2 "
-                "accepts L=0..2 via --sector)")
+        if il not in (0, 1, 2):
+            raise UIError("job sector L must be 0, 1 or 2")
         if two_s not in (1, 3) or two_t not in (1, 3):
             raise UIError("job sector S and T must be 1/2 or 3/2")
-        if two_j != two_s or parity != 1:
-            raise UIError(
-                "job sector must have J=S and positive parity for L=0")
+        if two_j not in _J_FROM_TWO:
+            raise UIError("job sector twoJ must be 1/2, 3/2, 5/2 or 7/2")
+        expected_parity = 1 if il % 2 == 0 else -1
+        if parity != expected_parity:
+            raise UIError("job sector parity must be (-1)^L")
         l = str(il)
         s = "1/2" if two_s == 1 else "3/2"
+        j = _J_FROM_TWO[two_j]
         t = "1/2" if two_t == 1 else "3/2"
     z = "1"
     if "two_mt" in values:
@@ -210,14 +301,16 @@ def _sector_state(values):
             two_mt = int(values["two_mt"])
         except ValueError:
             raise UIError("job key 'two_mt' expects an integer")
-        if two_mt == -1:
-            z = "1"
-        elif two_mt == 1:
-            z = "2"
-        else:
+        if two_mt not in (-3, -1, 1, 3):
             raise UIError(
-                "A=3 job key 'two_mt' supports -1 (Z=1) or 1 (Z=2)")
-    return {"z": z, "l": l, "s": s, "t": t}
+                "A=3 job key 'two_mt' supports -3 (Z=0), -1 (Z=1), "
+                "1 (Z=2) or 3 (Z=3)")
+        z = str((two_mt + 3) // 2)
+    try:
+        sector_values_from_fields(z, l, s, j, t)
+    except ValueError as exc:
+        raise UIError(f"job sector/two_mt inconsistent: {exc}")
+    return {"z": z, "l": l, "s": s, "j": j, "t": t}
 
 
 def initial_state(set_number="0", now=None):
@@ -322,18 +415,20 @@ def build_values(state):
 
 def new_values(set_number="0", inventory=None, basis=None, trap=None,
                stop_at=None, overlap_tolerance=None, z="1", l="0", s="1/2",
-               t="1/2", a=None, re=None, R=None, singlet_a=None,
+               j=None, t="1/2", a=None, re=None, R=None, singlet_a=None,
                singlet_re=None, singlet_R=None, triplet_a=None,
                triplet_re=None, triplet_R=None):
     """Build job values for `a3 new` (only given keys are overridden)."""
     z = validate_z(z)
     l = validate_l(l)
     s = validate_s(s)
+    j = validate_j(j) if j is not None else stretched_j(l, s)
     t = validate_t(t)
+    sector_values_from_fields(z, l, s, j, t)
     state = FormState(
         set_number=set_number, inventory="", basis="", omega0="", stop_at="",
         overlap_tolerance="", overlap_default="", run_dir="", z=z, l=l, s=s,
-        t=t)
+        j=j, t=t)
     values = base_values(set_number)
     values["force_set"] = set_number
     values["basis"] = DEFAULT_BASIS if basis is None else basis

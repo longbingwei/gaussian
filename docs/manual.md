@@ -860,8 +860,12 @@ A=2/A=3 bases and the basis tutorial.
 
 UI-generated deuteron and A=3 jobs default to `stop_at = H0`; the A=3
 interactive form hides W1 many-body prompts at `H0` and restores them at
-`W1`/`W2`. The UI rejects unsupported systems and the `state` job key;
-exit codes are 0 (ok) and 2 (any problem).
+`W1`/`W2`. A=3 options accept `--z 0|1|2|3` (3n/3H/3He/3p;
+`two_mt=2Z-3`), `--l 0|1|2`, `--s 1/2|3/2`, `--j 1/2|3/2|5/2|7/2`
+(default stretched `J=L+S`) and `--t 1/2|3/2` (`Z=0|3` require
+`T=3/2` and default to it when `--t` is omitted). The UI rejects
+unsupported systems and the `state` job key; exit codes are 0 (ok) and
+2 (any problem).
 
 ## cgv2 CLI (`gausscode-cgv2`)
 

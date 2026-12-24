@@ -2,8 +2,8 @@
 
 `scripts/gausscode_ui.py` is the standard-library-only Python UI over the
 native `gausscode-cgv2 job` and `gausscode job` commands. It supports
-deuteron (A=2) and A=3 triton/3He force-set jobs, and dense cgv1 jobs for
-`describe`/`run`. The native binaries own all physics, job parsing,
+deuteron (A=2) and A=3 (3n/3H/3He/3p) force-set jobs, and dense cgv1
+jobs for `describe`/`run`. The native binaries own all physics, job parsing,
 validation, and canonical CSV/record output; the UI discovers
 dependencies, checks paths and hashes, delegates semantic preflight to
 `job --check`, runs jobs into a run directory, and renders a selected
@@ -182,7 +182,7 @@ and prepends the commented dependency header. It does not run the job.
   the repository root (an absolute launcher path from another cwd) with
   the job path relative when it is inside the repository.
 
-### `a3 new` (A=3 triton/3He job scaffolding)
+### `a3 new` (A=3 3n/3H/3He/3p job scaffolding)
 
 ```bash
 ./scripts/gausscode_ui.py a3 new --set 0|1|2 [options] [--out JOB] [--force]
@@ -190,20 +190,26 @@ and prepends the commented dependency header. It does not run the job.
 
 Starts from `examples/force-sets/setN/triton.job` and
 `examples/force-sets/setN/setN.inv`. Default basis: committed realistic
-`examples/force-sets/bases/triton.txt` (320 native trial shapes).
+`examples/force-sets/bases/triton.txt` (320 native trial shapes); for
+`L>0` pass an L>0 basis with nonzero directions (see the basis
+tutorial below).
 
-Defaults are `Z=1` (3H), `L=0`, `S=1/2`, `T=1/2`; `J=S` and parity `+`
-for `L=0`. A=3-specific options:
+Defaults are `Z=1` (3H), `L=0`, `S=1/2`, `J=1/2` (`J=L+S`), `T=1/2`;
+parity is `(-1)^L`. A=3-specific options:
 
-- `--z 1|2` — protons `1` (3H) or `2` (3He); writes
-  `two_mt = 2*Z - 3` (`-1` for 3H, `+1` for 3He).
-- `--l 0` — integer orbital L; the UI currently supports only `0`
-  (`L≠0` is rejected with a clear error). The native `gausscode-cgv2`
-  CLI supports A=3/4 reference L=0,1,2 via `--sector` with a nonzero
-  direction basis; UI support for L>0 is a separate follow-up.
-- `--s 1/2|3/2`, `--t 1/2|3/2` — total spin/isospin of the explicit H0
-  reference sector; writes `sector = L,twoS,twoJ,twoT,parity` (for
-  example `0,1,1,1,1` or `0,3,3,3,1`).
+- `--z 0|1|2|3` — protons `0` (3n), `1` (3H), `2` (3He) or `3` (3p);
+  writes `two_mt = 2*Z - 3` (`-3`, `-1`, `+1`, `+3`). `Z=0`/`3` require
+  `T=3/2` (`--t` defaults to `3/2` for them when omitted; an explicit
+  `T=1/2` is rejected).
+- `--l 0|1|2` — integer orbital L; parity is `+` for `L=0,2` and `-`
+  for `L=1`. `L>0` requires a basis fixture with nonzero directions,
+  generated with `basis create triton --orbital-l 1|2`.
+- `--s 1/2|3/2`, `--t 1/2|3/2`, `--j 1/2|3/2|5/2|7/2` — total spin,
+  isospin and angular momentum of the explicit H0 reference sector;
+  writes `sector = L,twoS,twoJ,twoT,parity` (for example
+  `0,1,1,1,1` for 3H, `1,1,3,3,-1` for 3n L=1 S=1/2 J=3/2, or
+  `0,3,3,3,1` for S=3/2). `--j` defaults to stretched `J=L+S`; an
+  explicit `J` must satisfy the `L,S` triangle rule.
 - `--h0-3nf`, `--h0-4nf`, `--w1-3nf`, `--w1-4nf` —
   `KAPPA,STRENGTH` (fm^-2, MeV) or `none` to disable. Numeric overrides
   query the inventory (`gausscode-cgv2 manybody`) to preserve unspecified
@@ -224,9 +230,10 @@ Native isospin convention (canonical comments in
 `cpp/inc/gausscode/Sector.h` and `PerturbativeSector.h`): a single
 nucleon has `M_T = +1/2` for a proton and `-1/2` for a neutron, so
 `two_mt = 2*M_T = 2*Z - A` and `Z = (A + two_mt)/2`; for A=3,
-`two_mt=-1` is 3H (`Z=1`) and `two_mt=+1` is 3He (`Z=2`). `T` selects
-total isospin, not composition; with `Z=1|2` both `T=1/2` and `T=3/2`
-map to `two_mt=±1`, and `T=3/2` is a different isospin sector.
+`two_mt=-3` is 3n (`Z=0`), `two_mt=-1` is 3H (`Z=1`), `two_mt=+1` is
+3He (`Z=2`) and `two_mt=+3` is 3p (`Z=3`). `T` selects total isospin,
+not composition: `Z=1|2` allow both `T=1/2` and `T=3/2`, while `Z=0|3`
+require `T=3/2`.
 
 ### `interactive [--job BASE] [--force] [--binary PATH]`
 
@@ -246,8 +253,11 @@ Common fields, in order:
 6. `overlap tolerance` — empty uses the fixture's `overlap_tolerance`
    (displayed concretely, e.g. `[1e-08]`; missing/invalid falls back to
    native `1e-8`; editing `basis` refreshes it)
-7. A=3 only: `Z (protons)`, `L (orbital)`, `S (total spin)`,
-   `T (isospin)`
+7. A=3 only: `Z (protons)` (0–3), `L (orbital)` (0–2),
+   `S (total spin)`, `J (total angular momentum)` (1/2–7/2),
+   `T (isospin)`; changing `Z` to 0/3 promotes `T` to 3/2, and
+   changing `L`/`S` auto-adjusts `J` to stretched `J=L+S` when the
+   current `J` is not allowed
 8. A=3 only: many-body terms `H0 3NF`, `H0 4NF` and, unless stopped at
    `H0`, `W1 3NF`, `W1 4NF` — `kappa,strength` or `no`, defaulted from
    the inventory query and `--job` overrides
@@ -389,8 +399,17 @@ A=3 native trial base:
 ```
 
 For an L>0 reference, generate deterministic nonzero directions and an
-optional sector line. L=2 example (for L=1 use
-`--orbital-l 1 --sector 1,1,1,1,-1`):
+optional sector line. L=1 3n example:
+
+```bash
+./scripts/gausscode_ui.py basis create triton \
+    --out build/basis/triton_l1.txt \
+    --kind spin-local --family trial --shapes 320 --seed 513 \
+    --range 2.0 --strength 0 --spin-strength 0 --traps 0 \
+    --orbital-l 1 --sector 1,1,3,3,-1
+```
+
+L=2 example:
 
 ```bash
 ./scripts/gausscode_ui.py basis create triton \
@@ -420,10 +439,11 @@ Check `basis check deuteron` / `basis check triton`, then use a base via
 `a3 new --basis build/basis/triton.txt` or the interactive `basis`
 field. For A=3, `a3 new`/`interactive` write the `sector` key, so a
 generated fixture without a fixture `sector` line works; a raw job needs
-`sector=0,1,1,1,1`. For L=1/2 bases, run with `gausscode-cgv2 run ...
---sector ...` (the UI `a3` form still accepts L=0 only). Increase
-`--shapes` (or widths count for A=2) and keep the seed fixed to study
-convergence; use a new filename to compare and `basis refresh` to
+`sector=...`. For L=1/2, generate a basis with `--orbital-l`/
+`--sector` and pass it with `--basis` (the UI supports L=0,1,2, Z=0..3
+and writes the matching sector; direct native runs use `--sector`).
+Increase `--shapes` (or widths count for A=2) and keep the seed fixed
+to study convergence; use a new filename to compare and `basis refresh` to
 overwrite intentionally. Legacy/dense replay fixtures
 (`ctest --test-dir build -R ExportFixtures[Heavy]` or
 `.venv/bin/python legacy/scripts/export_basis.py --large --out
@@ -473,9 +493,11 @@ Then run:
 
 The shape count is read from the basis fixture; `--shapes 320` is only
 a `basis create` generation option. The UI `a3 new`/`interactive` forms
-still accept L=0 only; L=1/2 runs use the native `gausscode-cgv2`
-command. L>0 currently supports central Set 0/1/2 W1 sources only
-(tensor/P-wave `L'≠L` response is parked in O57).
+also accept L=0–2 and Z=0–3 and emit the matching `sector`/`two_mt`
+(for this L=2 3H example, `a3 new --set 0 --l 2 --s 1/2 --t 1/2
+--basis build/basis/triton_l2.txt` defaults to stretched `J=5/2`;
+add `--j 3/2` for `J=3/2`). L>0 currently supports central Set 0/1/2 W1
+sources only (tensor/P-wave `L'≠L` response is parked in O57).
 
 ## Inputs, defaults, and job rules
 
@@ -504,8 +526,9 @@ command. L>0 currently supports central Set 0/1/2 W1 sources only
 binaries and temporary directories, with no `build/` dependency. It
 covers dependency discovery, hashes, backend selection, probe/preflight,
 run directories, summary formatting, generated jobs, interactive
-sessions, basis management, A=3 fields, many-body prompts, and default
-bases. Run it standalone with:
+sessions, basis management, A=3 fields (Z=0–3, L=0–2, J auto-adjust and
+3n L=1 jobs), many-body prompts, and default bases. Run it standalone
+with:
 
 ```bash
 python3 scripts/tests/test_gausscode_ui.py

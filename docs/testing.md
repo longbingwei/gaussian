@@ -424,7 +424,12 @@ CTest targets:
   moves the UI reference into the dedicated `docs/ui.md` manual; R216
   adds committed-realistic `basis list`/`check` roles, `basis import`
   forwarding/refusal/error cases and `basis create --orbital-l/--sector`
-  pass-through (R215 native directions are covered in `TestBasisGen`).
+  pass-through (R215 native directions are covered in `TestBasisGen`);
+  R221 removes the A=3 Z=1|2 and L=0-only limits: tests cover Z=0..3
+  (`two_mt=-3,-1,1,3`), L=0..2 with `J=1/2..7/2` defaults/override,
+  3n L=1 job generation (`sector=1,1,3,3,-1`, `two_mt=-3`), interactive
+  J/T auto-adjust, L=1 base-job editing and inconsistent sector/
+  `two_mt` rejection.
 - `TestFitH03nf` (`shared;fast;cli`) — R219 standard-library fitter gate
   (`scripts/tests/test_fit_h0_3nf.py`) using a fake `gausscode-cgv2`
   binary: inventory-derived `force_set` and `kappa = 4/R_H0^2`, positive

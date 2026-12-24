@@ -11,7 +11,7 @@ parsed here; semantic validation is delegated to
 Backend rule: a job with an `inventory` key runs on `gausscode-cgv2 job`
 (with the probe); a job without one is the dense `gausscode job` path
 (file checks only).  Supported systems are `deuteron` (A=2) and
-`triton` (A=3).
+`triton` (A=3: 3n/3H/3He/3p).
 """
 
 import hashlib

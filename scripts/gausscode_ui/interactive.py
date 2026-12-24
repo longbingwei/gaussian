@@ -29,7 +29,8 @@ class _Eof(Exception):
 
 SYSTEM_FIELD = (
     "system", "system", "system",
-    "System to study: deuteron (A=2) or a3 (A=3 triton/3He; triton alias)")
+    "System to study: deuteron (A=2) or a3 (A=3 triton/3He/3n/3p; "
+    "triton alias)")
 
 _SYSTEM_ALIASES = {
     "deuteron": "deuteron", "a2": "deuteron", "d": "deuteron",
@@ -245,8 +246,13 @@ def _prompt_field(state, attr, label, kind, help_text, input_func,
         validate = getattr(form, f"validate_{kind}")
     else:  # path
         validate = lambda text: form.validate_nonempty("run dir", text)
+    if (hasattr(form, "validate_field") and
+            attr in getattr(form, "SECTOR_FIELDS", ())):
+        validate = lambda text: form.validate_field(state, attr, text)
     value = _ask(label, current, display, help_text, validate, input_func)
     updates = {attr: value}
+    if hasattr(form, "field_updates"):
+        updates.update(form.field_updates(state, attr, value))
     if attr == "basis":
         updates["overlap_default"] = deps.fixture_overlap_tolerance(value)
     return dataclasses.replace(state, **updates)

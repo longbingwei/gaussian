@@ -17,11 +17,12 @@ Commands (see `gausscode_ui.py --help`):
       Guided form over the deuteron template: defaults shown, Enter keeps,
       `?` help, `q` quit, probe review, change-field menu and run loop.
   a3 new --set 0|1|2 [options] [--out JOB] [--force]
-      Emit an A=3 (triton/3He) force-set job with Z (two_mt), L/S/T sector,
-      native default H0 pair targets and a dependency comment header.
+      Emit an A=3 (3n/3H/3He/3p) force-set job with Z (two_mt), L/S/J/T
+      sector, native default H0 pair targets and a dependency comment
+      header.
   a3 interactive [--job BASE]
-      Guided A=3 form over the triton templates with Z/L/S/T and H0 target
-      fields, review and run loop.
+      Guided A=3 form over the triton templates with Z/L/S/J/T and H0
+      target fields, review and run loop.
   basis list|check|create|import|refresh ...
       Discover and check committed realistic/example and native basis
       fixtures, and create/import/refresh native bases with `gausscode
@@ -44,6 +45,7 @@ EPILOG = """examples:
   ./scripts/gausscode_ui.py deuteron new --set 1 --stop-at W1 --out /tmp/d.job
   ./scripts/gausscode_ui.py interactive
   ./scripts/gausscode_ui.py a3 new --set 0 --z 2 --s 3/2 --t 1/2
+  ./scripts/gausscode_ui.py a3 new --set 0 --z 0 --l 1 --s 1/2 --t 3/2
   ./scripts/gausscode_ui.py a3 interactive
   ./scripts/gausscode_ui.py basis list
   ./scripts/gausscode_ui.py basis create deuteron --shapes 12
@@ -155,7 +157,8 @@ def build_parser():
         "interactive",
         help="guided form (deuteron default, optional A=3) with run loop",
         description="Interactive wizard. The first prompt selects the "
-                    "system: deuteron (A=2, default) or a3 (A=3 triton/3He); "
+                    "system: deuteron (A=2, default) or a3 (A=3 "
+                    "triton/3He/3n/3p); "
                     "the form then shows the chosen system's fields. Each "
                     "field shows its default; Enter keeps it, ? shows help, "
                     "q quits. The review runs job --check and a failed probe "
@@ -172,12 +175,12 @@ def build_parser():
 
     p_a3 = sub.add_parser(
         "a3",
-        help="A=3 (triton/3He) job scaffolding and interactive form",
+        help="A=3 (3n/3H/3He/3p) job scaffolding and interactive form",
         description="A=3 helpers over the committed setN/triton.job "
-                    "templates and setN/setN.inv inventories; Z selects "
-                    "3H (1) or 3He (2) via two_mt, and L/S/T select the "
-                    "explicit H0 reference sector (the UI supports L=0 "
-                    "only; native cgv2 accepts L=0..2 via --sector).",
+                    "templates and setN/setN.inv inventories; Z=0..3 "
+                    "selects 3n/3H/3He/3p via two_mt=2Z-3 (Z=0/3 require "
+                    "T=3/2), and L=0..2, S=1/2|3/2, J=1/2..7/2, T=1/2|3/2 "
+                    "select the explicit H0 reference sector.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     a3_sub = p_a3.add_subparsers(dest="action", metavar="ACTION")
@@ -185,11 +188,12 @@ def build_parser():
         "new",
         help="write an A=3 force-set job with a dependency header",
         description="Start from the committed setN/triton.job template, "
-                    "apply Z/L/S/T, target and other overrides, and emit "
+                    "apply Z/L/S/J/T, target and other overrides, and emit "
                     "the job with a commented dependency manifest. Defaults: "
-                    "Z=1 (3H), L=0, S=1/2, T=1/2; with no target flags it "
-                    "queries native defaults unless --no-default-targets is "
-                    "given. Writes `sector` and `two_mt` explicitly.",
+                    "Z=1 (3H), L=0, S=1/2, J=L+S=1/2, T=1/2 (T defaults to "
+                    "3/2 when Z=0 or 3); with no target flags it queries "
+                    "native defaults unless --no-default-targets is given. "
+                    "Writes `sector` and `two_mt` explicitly.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p_a3_new.add_argument("--set", dest="set_number", choices=("0", "1", "2"),
@@ -203,14 +207,16 @@ def build_parser():
                           help="perturbation stop level (default H0)")
     p_a3_new.add_argument("--overlap-tolerance",
                           help="positive overlap tolerance")
-    p_a3_new.add_argument("--z", help="protons Z=1 (3H) or 2 (3He) "
-                                     "(default 1; writes two_mt = 2Z-3)")
-    p_a3_new.add_argument("--l", help="integer orbital L (the UI supports "
-                                     "0 only; native cgv2 accepts 0..2 via "
-                                     "--sector; default 0)")
+    p_a3_new.add_argument("--z", help="protons Z=0 (3n), 1 (3H), 2 (3He) "
+                                     "or 3 (3p) (default 1; writes "
+                                     "two_mt = 2Z-3; Z=0/3 need T=3/2)")
+    p_a3_new.add_argument("--l", help="orbital L=0, 1 or 2 (default 0; "
+                                     "L>0 needs a basis with directions)")
     p_a3_new.add_argument("--s", help="total spin S=1/2 or 3/2 (default 1/2)")
-    p_a3_new.add_argument("--t", help="total isospin T=1/2 or 3/2 "
-                                     "(default 1/2)")
+    p_a3_new.add_argument("--j", help="total angular momentum J=1/2, 3/2, "
+                                     "5/2 or 7/2 (default stretched J=L+S)")
+    p_a3_new.add_argument("--t", help="total isospin T=1/2 or 3/2 (default "
+                                     "1/2, or 3/2 when Z=0/3)")
     for option, label in (
             ("--h0-3nf", "H0 3NF"), ("--h0-4nf", "H0 4NF"),
             ("--w1-3nf", "W1 3NF"), ("--w1-4nf", "W1 4NF")):
@@ -247,11 +253,11 @@ def build_parser():
     p_a3_int = a3_sub.add_parser(
         "interactive",
         help="guided A=3 form with defaults, review and run loop",
-        description="Interactive A=3 (triton/3He) wizard over the setN "
+        description="Interactive A=3 (3n/3H/3He/3p) wizard over the setN "
                     "triton templates. Fields include Z (protons), L "
-                    "(orbital, UI 0 only; native cgv2 accepts 0..2 via "
-                    "--sector), S (total spin), T (isospin), H0 targets, "
-                    "trap, stop level and run directory.",
+                    "(orbital 0..2), S (total spin), J (total angular "
+                    "momentum), T (isospin), H0 targets, trap, stop level "
+                    "and run directory.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p_a3_int.add_argument("--job", metavar="BASE",
@@ -446,7 +452,13 @@ def _cmd_a3_new(args):
         z = a3.validate_z(args.z if args.z is not None else "1")
         l = a3.validate_l(args.l if args.l is not None else "0")
         s = a3.validate_s(args.s if args.s is not None else "1/2")
-        t = a3.validate_t(args.t if args.t is not None else "1/2")
+        j = (a3.validate_j(args.j) if args.j is not None
+             else a3.stretched_j(l, s))
+        if args.t is not None:
+            t = a3.validate_t(args.t)
+        else:
+            t = "3/2" if z in ("0", "3") else "1/2"
+        a3.sector_values_from_fields(z, l, s, j, t)
         many_body = {}
         for attr, value in (
                 ("h0_three_nf", args.h0_3nf),
@@ -458,7 +470,7 @@ def _cmd_a3_new(args):
     except ValueError as exc:
         raise UIError(str(exc))
     return _cmd_new(args, form=a3,
-                    extra_values={"z": z, "l": l, "s": s, "t": t},
+                    extra_values={"z": z, "l": l, "s": s, "j": j, "t": t},
                     many_body_overrides=many_body)
 
 
