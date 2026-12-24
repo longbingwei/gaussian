@@ -1,6 +1,7 @@
 """Deuteron-first Python UI for gausscode (R191, O55).
 
-The UI is a thin, standard-library-only layer over the native CLIs.  It
+The UI is a thin, standard-library-only layer over the native CLIs for
+deuteron (A=2) and triton/3He (A=3) deuteron-first jobs.  It
 never translates job keys into command-line flags: it discovers the files
 a job depends on, displays them, asks `gausscode-cgv2 job FILE --check`
 for semantic validation, runs the native `job` command into a run
@@ -12,11 +13,13 @@ job.py          gausscode::JobFile-compatible reader (discovery only)
 deps.py         path discovery, SHA-256, backend rule, --check probe
 render.py       manifest, dependency header and summary tables
 run.py          thin run glue: run dir, snapshots, log, native job call
-deuteron.py     deuteron templates and field validation (isolation point)
-interactive.py  guided form with defaults, review and change-field menu
+deuteron.py     deuteron templates and field validation (A=2)
+a3.py           A=3 triton/3He templates, Z/two_mt and sector fields
+interactive.py  shared guided form with defaults, review and change menu
 basis.py        native basis fixture discovery, check and generation
 __main__.py     argparse CLI (`describe`, `run`, `deuteron new`,
-                `interactive`, `basis list|check|create|refresh`)
+                `interactive`, `a3 new|interactive`,
+                `basis list|check|create|refresh`)
 
 Deuteron job dependencies
 -------------------------

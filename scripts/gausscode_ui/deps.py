@@ -30,7 +30,7 @@ BUILD_HINTS = {
     "cgv1": "cmake --build build --target gausscode",
 }
 FIXTURE_HINT = "ctest --test-dir build -R ExportFixtures"
-SUPPORTED_SYSTEMS = ("deuteron",)
+SUPPORTED_SYSTEMS = ("deuteron", "triton")
 OUTPUT_KEYS = ("csv", "record", "state")
 
 
@@ -252,7 +252,7 @@ def build_plan(values, job_path, job_arg, binary=None, cwd=None, probe=True):
     if system not in SUPPORTED_SYSTEMS:
         raise UIError(
             f"system '{system}' is not supported by the UI yet "
-            "(deuteron first)")
+            "(supported: deuteron, triton)")
     if "state" in values:
         raise UIError("job key 'state' is not supported by the UI yet")
     backend = "cgv2" if "inventory" in values else "cgv1"

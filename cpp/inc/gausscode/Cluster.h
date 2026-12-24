@@ -14,7 +14,8 @@ namespace gausscode {
 // (S,T) = (1/2,1/2), four components) or an antisymmetric valence pair
 // (A=6, internal [2211] = SU(4) 6-plet, (S,T) = (1,0) and (0,1), six
 // components). Single-nucleon states are labeled q = 2*spinBit + isoBit
-// with bit 0 = +1/2 (up/proton) and bit 1 = -1/2 (down/neutron); the
+// with bit 0 = +1/2 (up/proton, canonical isospin convention in Sector.h)
+// and bit 1 = -1/2 (down/neutron); the
 // product basis is index spinWord * 2^A + isospinWord as in
 // SpinIsospinSpace.
 struct ClusterInternalState {

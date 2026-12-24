@@ -16,6 +16,12 @@ Commands (see `gausscode_ui.py --help`):
   interactive [--job BASE]
       Guided form over the deuteron template: defaults shown, Enter keeps,
       `?` help, `q` quit, probe review, change-field menu and run loop.
+  a3 new --set 0|1|2 [options] [--out JOB] [--force]
+      Emit an A=3 (triton/3He) force-set job with Z (two_mt), L/S/T sector,
+      native default H0 pair targets and a dependency comment header.
+  a3 interactive [--job BASE]
+      Guided A=3 form over the triton templates with Z/L/S/T and H0 target
+      fields, review and run loop.
   basis list|check|create|refresh ...
       Discover and check committed/native basis fixtures, and create or
       refresh native bases with `gausscode basis` under build/basis.
@@ -27,7 +33,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import basis, deps, deuteron, interactive, render, run
+from . import a3, basis, deps, deuteron, interactive, render, run
 from .deps import UIError
 
 EPILOG = """examples:
@@ -35,6 +41,8 @@ EPILOG = """examples:
   ./scripts/gausscode_ui.py run examples/force-sets/set0/deuteron.job
   ./scripts/gausscode_ui.py deuteron new --set 1 --stop-at W1 --out /tmp/d.job
   ./scripts/gausscode_ui.py interactive
+  ./scripts/gausscode_ui.py a3 new --set 0 --z 2 --s 3/2 --t 1/2
+  ./scripts/gausscode_ui.py a3 interactive
   ./scripts/gausscode_ui.py basis list
   ./scripts/gausscode_ui.py basis create deuteron --shapes 12
 Relative job paths are tried against the current directory and then the
@@ -154,6 +162,84 @@ def build_parser():
                        help="overwrite an existing run directory")
     p_int.add_argument("--binary", help="native binary override")
 
+    p_a3 = sub.add_parser(
+        "a3",
+        help="A=3 (triton/3He) job scaffolding and interactive form",
+        description="A=3 helpers over the committed setN/triton.job "
+                    "templates and setN/setN.inv inventories; Z selects "
+                    "3H (1) or 3He (2) via two_mt, and L/S/T select the "
+                    "explicit H0 reference sector (L=0 supported).",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    a3_sub = p_a3.add_subparsers(dest="action", metavar="ACTION")
+    p_a3_new = a3_sub.add_parser(
+        "new",
+        help="write an A=3 force-set job with a dependency header",
+        description="Start from the committed setN/triton.job template, "
+                    "apply Z/L/S/T, target and other overrides, and emit "
+                    "the job with a commented dependency manifest. Defaults: "
+                    "Z=1 (3H), L=0, S=1/2, T=1/2; with no target flags it "
+                    "queries native defaults unless --no-default-targets is "
+                    "given. Writes `sector` and `two_mt` explicitly.",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_a3_new.add_argument("--set", dest="set_number", choices=("0", "1", "2"),
+                          default="0",
+                          help="force set 0|1|2 (default 0)")
+    p_a3_new.add_argument("--inventory", help="inventory path override")
+    p_a3_new.add_argument("--basis", help="basis fixture path override")
+    p_a3_new.add_argument("--trap", help="trap hbar*w0 in MeV (job key omega0)")
+    p_a3_new.add_argument("--stop-at", choices=("H0", "W1", "W2"),
+                          help="perturbation stop level")
+    p_a3_new.add_argument("--overlap-tolerance",
+                          help="positive overlap tolerance")
+    p_a3_new.add_argument("--z", help="protons Z=1 (3H) or 2 (3He) "
+                                     "(default 1; writes two_mt = 2Z-3)")
+    p_a3_new.add_argument("--l", help="integer orbital L (cgv2 Stage A "
+                                     "supports 0 only; default 0)")
+    p_a3_new.add_argument("--s", help="total spin S=1/2 or 3/2 (default 1/2)")
+    p_a3_new.add_argument("--t", help="total isospin T=1/2 or 3/2 (default 1/2)")
+    p_a3_new.add_argument("--a", help="common H0 pair scattering length in fm")
+    p_a3_new.add_argument("--re",
+                          help="common H0 pair effective range in fm")
+    p_a3_new.add_argument("--R", help="fixed common H0 pair range in fm")
+    p_a3_new.add_argument("--singlet-a",
+                          help="1S0 H0 pair scattering length in fm (Set 2)")
+    p_a3_new.add_argument("--singlet-re",
+                          help="1S0 H0 pair effective range in fm (Set 2)")
+    p_a3_new.add_argument("--singlet-R",
+                          help="1S0 H0 pair fixed range in fm (Set 2)")
+    p_a3_new.add_argument("--triplet-a",
+                          help="3S1 H0 pair scattering length in fm (Set 2)")
+    p_a3_new.add_argument("--triplet-re",
+                          help="3S1 H0 pair effective range in fm (Set 2)")
+    p_a3_new.add_argument("--triplet-R",
+                          help="3S1 H0 pair fixed range in fm (Set 2)")
+    p_a3_new.add_argument("--no-default-targets", action="store_true",
+                          help="keep the template strengths (skip the native "
+                               "default H0 pair targets query; no binary "
+                               "needed)")
+    p_a3_new.add_argument("--binary",
+                          help="native binary override for defaults")
+    p_a3_new.add_argument("--out", metavar="JOB", help="job file to write")
+    p_a3_new.add_argument("--force", action="store_true",
+                          help="overwrite an existing --out file")
+
+    p_a3_int = a3_sub.add_parser(
+        "interactive",
+        help="guided A=3 form with defaults, review and run loop",
+        description="Interactive A=3 (triton/3He) wizard over the setN "
+                    "triton templates. Fields include Z (protons), L "
+                    "(orbital, 0 only), S (total spin), T (isospin), H0 "
+                    "targets, trap, stop level and run directory.",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    p_a3_int.add_argument("--job", metavar="BASE",
+                          help="base A=3 job to edit (system = triton)")
+    p_a3_int.add_argument("--force", action="store_true",
+                          help="overwrite an existing run directory")
+    p_a3_int.add_argument("--binary", help="native binary override")
+
     p_basis = sub.add_parser(
         "basis",
         help="list, check and create native basis fixtures",
@@ -213,7 +299,7 @@ def build_parser():
         p.add_argument("--dir", metavar="DIR",
                        help="native basis directory for the default output")
         p.add_argument("--binary", help="native binary override")
-    return parser, p_deut, p_basis
+    return parser, p_deut, p_basis, p_a3
 
 
 def _cmd_describe(args):
@@ -230,17 +316,17 @@ def _cmd_run(args):
     return 0 if result.ok else 2
 
 
-def _cmd_new(args):
+def _cmd_new(args, form=deuteron, extra_values=None):
     try:
-        set_number = deuteron.validate_set(args.set_number)
-        trap = (deuteron.validate_trap(args.trap)
+        set_number = form.validate_set(args.set_number)
+        trap = (form.validate_trap(args.trap)
                 if args.trap is not None else None)
-        stop_at = (deuteron.validate_stop_at(args.stop_at)
+        stop_at = (form.validate_stop_at(args.stop_at)
                    if args.stop_at is not None else None)
-        tolerance = (deuteron.validate_tolerance(args.overlap_tolerance)
+        tolerance = (form.validate_tolerance(args.overlap_tolerance)
                      if args.overlap_tolerance is not None else None)
         targets = {
-            name: (deuteron.validate_target(value) or None)
+            name: (form.validate_target(value) or None)
             for name, value in (
                 ("a", args.a), ("re", args.re), ("R", args.R),
                 ("singlet_a", args.singlet_a),
@@ -259,20 +345,25 @@ def _cmd_new(args):
         value is not None for value in (
             args.a, args.re, args.R, args.singlet_a, args.singlet_re,
             args.singlet_R, args.triplet_a, args.triplet_re, args.triplet_R))
-    values = deuteron.new_values(
-        set_number, inventory=args.inventory, basis=args.basis,
-        trap=trap, stop_at=stop_at, overlap_tolerance=tolerance, **targets)
+    kwargs = dict(
+        inventory=args.inventory, basis=args.basis, trap=trap,
+        stop_at=stop_at, overlap_tolerance=tolerance, **targets)
+    if extra_values:
+        kwargs.update(extra_values)
+    values = form.new_values(set_number, **kwargs)
     if not explicit_targets and not args.no_default_targets:
-        defaults = deuteron.native_default_targets(
+        defaults = form.native_default_targets(
             args.binary, set_number,
             extra_hint="or pass --no-default-targets to keep the template "
                        "strengths")
         for attr, value in defaults.items():
-            values[deuteron.TARGET_JOB_KEYS[attr]] = value
-    template = deuteron.template_path(set_number)
+            values[form.TARGET_JOB_KEYS[attr]] = value
+    template = form.template_path(set_number)
     base_plan = deps.build_plan(values, None, "generated job", probe=False)
-    text = (render.dependency_header(base_plan, template=template)
-            + deuteron.job_body(values))
+    text = (render.dependency_header(
+        base_plan, template=template,
+        label=getattr(form, "HEADER_LABEL", "deuteron"))
+        + form.job_body(values))
     if args.out is None:
         print(text, end="")
         return 0
@@ -297,6 +388,18 @@ def _cmd_new(args):
     return 0
 
 
+def _cmd_a3_new(args):
+    try:
+        z = a3.validate_z(args.z if args.z is not None else "1")
+        l = a3.validate_l(args.l if args.l is not None else "0")
+        s = a3.validate_s(args.s if args.s is not None else "1/2")
+        t = a3.validate_t(args.t if args.t is not None else "1/2")
+    except ValueError as exc:
+        raise UIError(str(exc))
+    return _cmd_new(args, form=a3,
+                    extra_values={"z": z, "l": l, "s": s, "t": t})
+
+
 def _cmd_basis(args, extras):
     if args.basis_action == "list":
         print(basis.list_text(args.dir, args.all, args.full_hash,
@@ -319,7 +422,7 @@ def _cmd_basis(args, extras):
 
 
 def main(argv=None):
-    parser, p_deut, p_basis = build_parser()
+    parser, p_deut, p_basis, p_a3 = build_parser()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     forward_native = (len(raw_argv) >= 2 and raw_argv[0] == "basis" and
                       raw_argv[1] in ("create", "refresh"))
@@ -351,6 +454,17 @@ def main(argv=None):
         if args.command == "interactive":
             return interactive.run_interactive(
                 base_job=args.job, binary=args.binary, force=args.force)
+        if args.command == "a3":
+            if args.action is None:
+                p_a3.print_help(sys.stderr)
+                return 2
+            if args.action == "new":
+                return _cmd_a3_new(args)
+            if args.action == "interactive":
+                return interactive.run_interactive(
+                    base_job=args.job, binary=args.binary, force=args.force,
+                    form=a3)
+            parser.error(f"unknown a3 action '{args.action}'")
         parser.error(f"unknown command '{args.command}'")
     except UIError as exc:
         print(f"gausscode_ui: {exc}", file=sys.stderr)

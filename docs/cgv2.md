@@ -687,7 +687,7 @@ requirements instead of assuming conservation silently.
   amendment: `PerturbativeSectorSpec::twoMT` retains the A=3/4 physical
   `M_T`, the proton/neutron one-body insertions are combined in the
   highest-weight reference space by isospin symmetry with
-  `Z = (A + M_T)/2` charge radii, and `cgv1BackendCapabilities()`
+  `Z = (A + twoMT)/2 = A/2 + M_T` charge radii, and `cgv1BackendCapabilities()`
   advertises `supportsExplicitMT = true` (Stage A A=3/4 explicit
   perturbative path; Stage B and A=2/5/6 reject `twoMT`).
 - **Observable character:** the minimal first scope includes a separate
@@ -884,7 +884,7 @@ Committed in R157:
    proton/neutron `ObservableCharacter`; admissibility validation;
    record-only `quantumContextRecord`. R178 adds the cgv1 backend
    amendment (`PerturbativeSectorSpec::twoMT`, direct proton/neutron
-   insertions, `Z=(A+M_T)/2` charge radii, `supportsExplicitMT = true`),
+   insertions, `Z=(A+twoMT)/2` charge radii, `supportsExplicitMT = true`),
    enabling A=3/4 `twoMT` and M_T-dependent observables through the
    adapter.
 3. O51 coefficient-level state export: `StateExport`/`writeStateFile`

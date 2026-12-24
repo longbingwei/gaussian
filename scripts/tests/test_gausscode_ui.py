@@ -23,7 +23,7 @@ if str(SCRIPTS) not in sys.path:
 
 from gausscode_ui import __main__ as ui_main  # noqa: E402
 from gausscode_ui import (  # noqa: E402
-    basis, deps, deuteron, interactive, job, render, run)
+    a3, basis, deps, deuteron, interactive, job, render, run)
 
 SET0_JOB = ROOT / "examples" / "force-sets" / "set0" / "deuteron.job"
 SET1_JOB = ROOT / "examples" / "force-sets" / "set1" / "deuteron.job"
@@ -189,6 +189,9 @@ class TestHelpAndUsage(UIBase):
             ["deuteron", "--help"],
             ["deuteron", "new", "--help"],
             ["interactive", "--help"],
+            ["a3", "--help"],
+            ["a3", "new", "--help"],
+            ["a3", "interactive", "--help"],
             ["basis", "--help"],
             ["basis", "list", "--help"],
             ["basis", "check", "--help"],
@@ -428,17 +431,16 @@ class TestDiscovery(UIBase):
 
     def test_unsupported_system_and_state_rejected(self):
         binary, _ = make_fake(self.tmp)
-        triton = self.write_text(
-            "triton.job",
-            "system = triton\n"
+        helium = self.write_text(
+            "helium.job",
+            "system = helium\n"
             "basis = examples/force-sets/fixtures/triton.txt\n"
             "inventory = examples/force-sets/set0/set0.inv\n"
             "force_set = 0\nomega0 = 0.0\nlevels = 1\n")
         code, _, err = call_cli(
-            ["describe", str(triton), "--no-probe", "--binary", str(binary)])
+            ["describe", str(helium), "--no-probe", "--binary", str(binary)])
         self.assertEqual(code, 2)
-        self.assertIn("system 'triton' is not supported by the UI yet",
-                      err)
+        self.assertIn("system 'helium' is not supported by the UI yet", err)
         state_job = self.write_text(
             "state.job",
             self.deuteron_job_text() + "state = state.txt\n")
@@ -791,6 +793,164 @@ class TestNew(UIBase):
         self.assertEqual(code, 0, err)
         self.assertIn("capability: ok", out)
         self.assertTrue(args_log.exists())
+
+
+class TestA3(UIBase):
+    def test_a3_new_defaults_and_sectors(self):
+        code, out, err = call_cli(
+            ["a3", "new", "--set", "0", "--no-default-targets"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("# gausscode_ui generated A=3 job", out)
+        self.assertIn(
+            "# template: examples/force-sets/set0/triton.job", out)
+        values = job.read_job(self.write_text("a3_0.job", out))
+        self.assertEqual(values["system"], "triton")
+        self.assertEqual(values["inventory"],
+                         "examples/force-sets/set0/set0.inv")
+        self.assertEqual(values["basis"],
+                         "examples/force-sets/fixtures/triton.txt")
+        self.assertEqual(values["sector"], "0,1,1,1,1")
+        self.assertEqual(values["two_mt"], "-1")
+        self.assertNotIn("pair_h0_a_fm", values)
+        code, out, err = call_cli(
+            ["a3", "new", "--set", "2", "--z", "2", "--s", "3/2",
+             "--t", "3/2", "--no-default-targets"])
+        self.assertEqual(code, 0, err)
+        values = job.read_job(self.write_text("a3_2.job", out))
+        self.assertEqual(values["inventory"],
+                         "examples/force-sets/set2/set2.inv")
+        self.assertEqual(values["sector"], "0,3,3,3,1")
+        self.assertEqual(values["two_mt"], "1")
+        code, out, err = call_cli(
+            ["a3", "new", "--set", "0", "--z", "1", "--s", "1/2",
+             "--t", "3/2", "--no-default-targets"])
+        self.assertEqual(code, 0, err)
+        values = job.read_job(self.write_text("a3_t32.job", out))
+        self.assertEqual(values["sector"], "0,1,1,3,1")
+        self.assertEqual(values["two_mt"], "-1")
+        for args, fragment in (
+                (["a3", "new", "--l", "1"], "L=1 is not supported"),
+                (["a3", "new", "--l", "0.5"], "L expects an integer"),
+                (["a3", "new", "--z", "3"], "Z expects 1"),
+                (["a3", "new", "--s", "1"], "S expects 1/2 or 3/2"),
+                (["a3", "new", "--t", "2"], "T expects 1/2 or 3/2")):
+            code, _, err = call_cli(args)
+            self.assertEqual(code, 2, args)
+            self.assertIn(fragment, err)
+
+    def test_a3_new_defaults_query_and_explicit_targets(self):
+        binary, args_log = make_fake(self.tmp)
+        code, out, err = call_cli(
+            ["a3", "new", "--set", "0", "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        values = job.read_job(self.write_text("a3_def.job", out))
+        self.assertEqual(values["pair_h0_a_fm"], "14.04720563349528")
+        self.assertEqual(values["pair_h0_re_fm"], "2.2165")
+        self.assertIn("defaults --force-set 0", args_log.read_text())
+        missing = self.tmp / "missing_binary"
+        code, out, err = call_cli(
+            ["a3", "new", "--set", "0", "--z", "2", "--a", "6.4",
+             "--re", "2.5", "--binary", str(missing)])
+        self.assertEqual(code, 0, err)
+        values = job.read_job(self.write_text("a3_exp.job", out))
+        self.assertEqual(values["pair_h0_a_fm"], "6.4")
+        self.assertEqual(values["pair_h0_re_fm"], "2.5")
+        self.assertEqual(values["two_mt"], "1")
+        code, _, err = call_cli(
+            ["a3", "new", "--set", "0", "--binary", str(missing)])
+        self.assertEqual(code, 2)
+        self.assertIn("missing cgv2 binary", err)
+        self.assertIn("--no-default-targets", err)
+
+    def test_a3_interactive_defaults_and_change(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "a3_int0"
+        answers = [""] * 12 + [str(run_dir), "", "n"]
+        script = ScriptedInput(answers)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, form=a3)
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertIn("gausscode UI - A=3 triton/3He", text)
+        for prompt in (
+                "Z (protons) [1]: ",
+                "L (orbital) [0]: ",
+                "S (total spin) [1/2]: ",
+                "T (isospin) [1/2]: "):
+            self.assertIn(prompt, script.prompts)
+        self.assertIn("H0 a (fm) [14.04720563349528]: ", script.prompts)
+        values = job.read_job(run_dir / "job.txt")
+        self.assertEqual(values["system"], "triton")
+        self.assertEqual(values["sector"], "0,1,1,1,1")
+        self.assertEqual(values["two_mt"], "-1")
+        self.assertEqual(values["pair_h0_a_fm"], "14.04720563349528")
+        run_dir2 = self.tmp / "a3_int1"
+        answers = [""] * 12 + [str(run_dir2), "c", "z", "2", "y", "n"]
+        script = ScriptedInput(answers)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, form=a3)
+        self.assertEqual(code, 0)
+        values = job.read_job(run_dir2 / "job.txt")
+        self.assertEqual(values["two_mt"], "1")
+
+    def test_a3_interactive_base_job_and_system_check(self):
+        binary, _ = make_fake(self.tmp)
+        base = self.write_text(
+            "a3_base.job",
+            "system = triton\n"
+            "basis = examples/force-sets/fixtures/triton.txt\n"
+            "inventory = examples/force-sets/set0/set0.inv\n"
+            "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
+            "sector = 0,3,3,3,1\ntwo_mt = 1\n")
+        script = ScriptedInput([""] * 12 + ["q"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, base_job=str(base),
+                form=a3)
+        self.assertEqual(code, 0)
+        for prompt in (
+                "Z (protons) [2]: ",
+                "L (orbital) [0]: ",
+                "S (total spin) [3/2]: ",
+                "T (isospin) [3/2]: "):
+            self.assertIn(prompt, script.prompts)
+        code, _, err = call_cli(
+            ["a3", "interactive", "--job", str(SET0_JOB), "--binary",
+             str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("a3 interactive edits triton jobs", err)
+
+    def test_a3_state_set_change_and_defaults(self):
+        state = a3.initial_state("0")
+        changed = dataclasses.replace(
+            state, set_number="2", inventory=a3.default_inventory("2"),
+            base_values=a3.base_values("2"), z="2", s="3/2", t="1/2")
+        values = a3.build_values(changed)
+        self.assertEqual(values["inventory"],
+                         "examples/force-sets/set2/set2.inv")
+        self.assertEqual(values["sector"], "0,3,3,1,1")
+        self.assertEqual(values["two_mt"], "1")
+
+    def test_triton_job_discovery_and_run(self):
+        binary, _ = make_fake(self.tmp)
+        code, out, err = call_cli(
+            ["describe", "examples/force-sets/set0/triton.job",
+             "--no-probe", "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("job: examples/force-sets/set0/triton.job", out)
+        self.assertIn("system = triton", out)
+        out_dir = self.tmp / "triton_run"
+        code, out, err = call_cli(
+            ["run", "examples/force-sets/set0/triton.job", "--out",
+             str(out_dir), "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("stop level: W2", out)
+        self.assertIn("E0_MeV:", out)
 
 
 class TestBasis(UIBase):

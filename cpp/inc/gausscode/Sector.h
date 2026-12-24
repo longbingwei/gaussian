@@ -35,6 +35,14 @@ std::string sectorLabel(const Sector &sector);
 // is ordered |spin> x |isospin> with the spin word as the outer index.
 // A=2..4 is supported in P4b.
 //
+// Isospin convention (canonical):
+// CG_FewBody [eq:point-proton]: tau_z = +1 for a proton, so a single
+// nucleon has T = 1/2, M_T = +1/2 for a proton and M_T = -1/2 for a
+// neutron (opposite sign to the older T_z = (N - Z)/2 convention), i.e.
+// M_T = (Z - N)/2 = Z - A/2, twoMT = 2 M_T and Z = (A + twoMT)/2. For
+// A=3, T = 1/2: twoMT = +1 is 3He (Z = 2) and twoMT = -1 is 3H (Z = 1).
+// Cluster.h and PerturbativeSector.h use this same convention.
+//
 // Pair projectors are built from the pair exchange operator and therefore
 // automatically include the correct pair antisymmetry/symmetry for s,t in
 // {0,1}; permutation matrices use the full signed action when requested.

@@ -203,7 +203,10 @@ deliberately narrow for the first trial:
   only, preserves non-form keys and drops `csv`/`record`; dense or
   `state` base jobs are rejected; changing `set` resets the base to the
   new template, dropping base-only keys; keeping the set preserves them;
-  the run dir is stored absolute but displayed relative); `basis
+  the run dir is stored absolute but displayed relative); `a3 new` and
+  `a3 interactive` cover A=3 triton/3He over `setN/triton.job` with
+  `Z` (`two_mt=2Z-3`), `L=0`, `S=1/2|3/2`, `T=1/2|3/2` and the same H0
+  target/default logic (`describe`/`run` accept `system=triton`); `basis
   list|check|create|refresh` discovers committed example fixtures and
   native bases (`build/basis`; legacy `build/fixtures` with `--all`,
   `--no-hash` to skip hashing), checks hashes/binary/committed examples,

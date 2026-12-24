@@ -88,6 +88,11 @@ struct PerturbativeSectorSpec {
   // (c_p = 1/protons for twoT == 0) and uses Z = (A + twoMT)/2 for the
   // charge radius. The combination is exact for isospin-scalar forces
   // (charge symmetry), which all Set 0/1/2 force sets satisfy.
+  //
+  // Isospin convention (canonical definition in Sector.h): M_T = +1/2 for
+  // a proton and -1/2 for a neutron, so twoMT = 2 M_T = 2*Z - A and
+  // Z = (A + twoMT)/2; for A=3, T=1/2, twoMT=+1 is 3He (Z=2) and
+  // twoMT=-1 is 3H (Z=1).
   std::optional<int> twoMT;
   std::string clusterChannel;
   Interaction force; // spin-local convention H0 force (spinMev = 0 for SU(4))

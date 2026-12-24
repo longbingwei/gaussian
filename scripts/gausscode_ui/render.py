@@ -121,10 +121,10 @@ def render_manifest(plan, command=None, run_dir=None, template=None,
     return "\n".join(lines) + "\n"
 
 
-def dependency_header(plan, template=None):
+def dependency_header(plan, template=None, label="deuteron"):
     """Commented dependency block prepended to UI-generated job files."""
     lines = [
-        "# gausscode_ui generated deuteron job",
+        f"# gausscode_ui generated {label} job",
         "# dependencies (refresh with `gausscode_ui.py describe JOB`):",
     ]
     if template:

@@ -1,3 +1,37 @@
+# 2026-12-24: R206 A=3 triton/3He UI and canonical isospin convention
+
+- Added A=3 support to `gausscode-ui`: `a3 new` and `a3 interactive` over
+  `examples/force-sets/setN/triton.job` templates, `setN/setN.inv`
+  inventories and `fixtures/triton.txt`; `describe`/`run` now accept
+  `system = triton`. Fields: `Z` (protons 1=3H, 2=3He; writes
+  `two_mt = 2Z - 3`), integer `L` (cgv2 Stage A supports L=0 only),
+  `S=1/2|3/2`, `T=1/2|3/2` (default 1/2), writing `sector =
+  L,twoS,twoJ,twoT,parity` with `J=S` and parity `+` for L=0; same H0
+  target defaults/prefill, conditional `R`, set-change reset and
+  dependency header (label `A=3`). `a3 interactive --job` accepts only
+  triton jobs and reads `two_mt`/`sector`.
+- `scripts/gausscode_ui/a3.py` holds A=3 templates/validators/state;
+  `interactive.py` now takes a form module (default `deuteron`) and
+  extra sector fields; `deps.SUPPORTED_SYSTEMS` includes `triton`;
+  `render.dependency_header` accepts a label.
+- Canonical isospin convention documented in C++ headers: `Sector.h`
+  (`M_T=+1/2` proton, `-1/2` neutron, `M_T=(Z-N)/2=Z-A/2`,
+  `twoMT=2M_T`, `Z=(A+twoMT)/2`, A=3 ±1 = 3He/3H) with `[eq:point-proton]`
+  citation, cross-referenced in `PerturbativeSector.h` and `Cluster.h`.
+  Synced `docs/cgv2.md` (`Z=(A+twoMT)/2` formula), manual A=3 section,
+  cli-ui-plan, testing, open-items O55, module docstring.
+- Tests: `TestA3` covers `a3 new` defaults/sectors/Z mapping/invalid
+  L/Z/S/T, target defaults/explicit skip/missing binary, `a3
+  interactive` defaults and Z change, triton base-job parsing and
+  deuteron rejection, set-change state, triton `describe`/`run`, and
+  updated unsupported-system test (`TestGausscodeUi` 74 tests).
+- Gates: `TestGausscodeUi` 74 tests in 22.49 s; `py_compile`,
+  `git diff --check`, `clang-format --dry-run --Werror` on the three
+  changed headers clean; comment-only native build gate
+  `cmake --build build --target gausscode` passed; real
+  `gausscode-cgv2 job --check` and `stop_at=H0` triton run smoke with
+  `a3 new --z 2` succeeded in a temporary directory (removed).
+
 # 2026-12-24: R205 audit fixes for basis command and R203 carry-over
 
 - `scripts/gausscode_ui/basis.py`/`__main__.py`: `basis list` now lists

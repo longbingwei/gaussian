@@ -796,16 +796,18 @@ deuteron-first UI over the native job commands. It works from any
 working directory: job paths are tried against the current directory and
 then the repository root, job-internal paths resolve against the
 repository root, and the native child runs with the repository root as
-its cwd. Only `system = deuteron` jobs are supported for now; other
-systems and the `state` job key are rejected with "not supported by the
-UI yet". Exit codes are 0 (ok) and 2 (any problem). Every command has
-`--help` with examples.
+its cwd. `system = deuteron` and `system = triton` (A=3) jobs are
+supported; other systems and the `state` job key are rejected with "not
+supported by the UI yet". Exit codes are 0 (ok) and 2 (any problem).
+Every command has `--help` with examples.
 
     ./scripts/gausscode_ui.py describe JOB [--no-probe] [--binary PATH]
     ./scripts/gausscode_ui.py run JOB [--out DIR] [--force] [--binary PATH]
     ./scripts/gausscode_ui.py deuteron new --set 0|1|2 [options] [--out JOB]
     ./scripts/gausscode_ui.py interactive [--job BASE]
-    ./scripts/gausscode_ui.py basis list [--dir DIR] [--all] [--full-hash]
+    ./scripts/gausscode_ui.py a3 new --set 0|1|2 [options] [--out JOB]
+    ./scripts/gausscode_ui.py a3 interactive [--job BASE]
+    ./scripts/gausscode_ui.py basis list [--dir DIR] [--all] [--full-hash] [--no-hash]
     ./scripts/gausscode_ui.py basis check [SYSTEM] [--out FILE] [--dir DIR] [--binary PATH]
     ./scripts/gausscode_ui.py basis create|refresh SYSTEM [--out FILE] [--dir DIR] [--binary PATH] [native options...]
 
@@ -934,6 +936,34 @@ probe; the generated job is written to `<run dir>/job.txt` with the
 dependency header and used as the input job. After the summary, `Again
 with changed parameters? [y/N]` loops back to the change-field menu.
 EOF exits cleanly; `readline` is enabled only when stdin is a terminal.
+
+### A=3 triton/3He (`a3 new`, `a3 interactive`)
+
+A=3 uses the committed `setN/triton.job` templates, `setN/setN.inv`
+inventories and `examples/force-sets/fixtures/triton.txt`, and works
+with `describe`/`run` like the deuteron path. Native isospin convention
+(canonical comment in `cpp/inc/gausscode/Sector.h` and
+`PerturbativeSector.h`; theory note `[eq:point-proton]`): a single
+nucleon has `M_T = +1/2` for a proton and `-1/2` for a neutron, so
+`two_mt = 2*M_T = 2*Z - A` and `Z = (A + two_mt)/2`; for A=3 `T=1/2`
+`two_mt=-1` is 3H (Z=1) and `two_mt=+1` is 3He (Z=2).
+
+    ./scripts/gausscode_ui.py a3 new --set 0|1|2 [--z 1|2] [--l 0]
+        [--s 1/2|3/2] [--t 1/2|3/2] [options] [--out JOB] [--force]
+    ./scripts/gausscode_ui.py a3 interactive [--job BASE] [--force] [--binary PATH]
+
+Defaults are `Z=1` (3H), `L=0`, `S=1/2`, `T=1/2`; `J=S` and parity `+`
+for `L=0`. `Z=1|2` maps to `two_mt=-1|+1`; `T=1/2|3/2` sets `twoT` in
+the sector (total isospin, not composition; with `Z=1|2` both T values
+use `two_mt=±1`). The emitted `sector` is `L,twoS,twoJ,twoT,parity`
+(for example `0,1,1,1,1` or `0,3,3,3,1`); `two_mt` and `sector` are
+always written explicitly. `L` is an integer; cgv2 Stage A currently
+rejects nonzero `L` (`cgv2 runs use the L=0 explicit reference
+sector`), so only `L=0` is accepted for now. `a3 new` and `a3
+interactive` support the same H0 target fields/defaults as deuteron
+(`pair_h0_*`, conditional `R`, `--no-default-targets`). `a3
+interactive --job BASE` accepts only `system = triton` jobs and reads
+`two_mt`/`sector` into `Z/L/S/T`.
 
 ### Basis management (`basis`)
 

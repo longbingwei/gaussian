@@ -392,7 +392,11 @@ CTest targets:
   standard argparse diagnostics, lists any-suffix native files, adds
   `--no-hash`, rejects ambiguous `SYSTEM`+`--out` and `--out`+`--dir`,
   reports `created` on missing refreshes, and adds R203 carry-over tests
-  (clearing `a` to trigger `R`, active `R` change-menu listing).
+  (clearing `a` to trigger `R`, active `R` change-menu listing); R206
+  adds A=3 UI tests (`a3 new` defaults/sectors/Z mapping/L validation/
+  target defaults, `a3 interactive` defaults and Z change, triton base
+  job parsing and deuteron rejection, set-change state, triton
+  `describe`/`run`).
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.
