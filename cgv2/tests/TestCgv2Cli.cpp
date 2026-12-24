@@ -304,6 +304,9 @@ int main() {
     CHECK(recordField(record, "overlap_tolerance") == "1e-08");
     CHECK(recordField(record, "stop_at") == "W2");
     // A=2 disables the W1 3NF/4NF terms (--no-w1-3nf --no-w1-4nf).
+    CHECK(recordField(record, "pair_observables") ==
+          "h0:common:a=6.424212294744346,re=2.5688938135944013");
+    CHECK(recordField(record, "pair_targets").empty());
     CHECK(recordField(record, "ordering") ==
           "force_set=0;h0_model=su4-common;iterated=nn-h0;"
           "w1=c1s0-w1,c3s1-w1,pair-w1;w2=none;3nf=none;4nf=none;"
@@ -908,6 +911,21 @@ int main() {
                      out, err, root) == 0);
     CHECK(recordField(readAll(tgtRec), "pair_targets") ==
           "common:a=6.424212294744347,re=2.568893813594401");
+    CHECK(recordField(readAll(tgtRec), "pair_observables") ==
+          "h0:common:a=6.424212294744347,re=2.5688938135944013");
+    // Partial job targets are rejected (never merged with inventory R/g).
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "pair_h0_a_fm=6.4",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("needs exactly two of a_fm, re_fm, range_fm") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set2/deuteron.job\" --check "
+                     "pair_h0_singlet_a_fm=-18.9 pair_h0_triplet_a_fm=5.42",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("needs exactly two of a_fm, re_fm, range_fm") !=
+          std::string::npos);
     const auto tgtRows = readCsv(tgtCsv);
     CHECK(tgtRows.size() == 3 && tgtRows[1].size() == 47);
     if (tgtRows.size() == 3 && tgtRows[1].size() == 47)
@@ -941,6 +959,10 @@ int main() {
     }
     CHECK(recordField(readAll(set2Rec), "pair_targets") ==
           "singlet:a=-18.9,re=2.75;triplet:a=5.42,re=1.753");
+    const std::string set2Obs =
+        recordField(readAll(set2Rec), "pair_observables");
+    CHECK(set2Obs.rfind("h0:singlet:a=-18.9,re=2.7", 0) == 0);
+    CHECK(set2Obs.find(";triplet:a=5.42,re=1.75") != std::string::npos);
     // Common targets on Set 2 and per-channel targets on Set 0/1 reject.
     CHECK(runCapture(cgv2,
                      "job \"examples/force-sets/set2/deuteron.job\" --check "

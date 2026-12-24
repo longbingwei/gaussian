@@ -61,13 +61,15 @@ def call_cli(argv):
 
 def make_fake(directory, csv_text=FORCE_SET_CSV,
               probe_text="force_set: 0\ncapability: ok\n", probe_exit=0,
-              run_exit=0):
+              run_exit=0, record_text="record: mode=cgv2 status=ok\n"):
     directory = Path(directory)
     args_log = directory / "fake_args.log"
     probe_file = directory / "fake_probe.txt"
     probe_file.write_text(probe_text)
     csv_file = directory / "fake_csv.txt"
     csv_file.write_text(csv_text)
+    record_file = directory / "fake_record.txt"
+    record_file.write_text(record_text)
     binary = directory / "fake_gausscode"
     lines = [
         "#!/bin/sh",
@@ -90,7 +92,7 @@ def make_fake(directory, csv_text=FORCE_SET_CSV,
     if run_exit == 0:
         lines += [
             f'cat "{csv_file}" > "$csv"',
-            "printf 'record: mode=cgv2 status=ok\\n' > \"$rec\"",
+            f'cat "{record_file}" > "$rec"',
         ]
     else:
         lines.append('echo "fake native failure" >&2')
@@ -470,6 +472,24 @@ class TestRun(UIBase):
         self.assertIn("channel: 1S0", out)
         self.assertIn("E0_MeV: -1.7320140142485791", out)
         self.assertIn("stop level: W2", out)
+        self.assertNotIn("H0 a/r_e:", out)
+
+    def test_run_summary_shows_pair_observables_from_record(self):
+        record = ("record: mode=cgv2 "
+                  "pair_observables=h0:common:a=6.424212294744346,"
+                  "re=2.5688938135944013 status=ok\n")
+        binary, _ = make_fake(self.tmp, record_text=record)
+        out_dir = self.tmp / "run-obs"
+        code, out, err = call_cli(
+            ["run", str(SET0_JOB), "--out", str(out_dir), "--binary",
+             str(binary)])
+        self.assertEqual(code, 0, err)
+        line = ("H0 a/r_e: a = 6.424212294744346 fm, "
+                "r_e = 2.5688938135944013 fm\n")
+        self.assertEqual(out.count(line), 2)
+        self.assertIn(
+            "pair_W1: g_s = -12.0 MeV, g_t = -6.0 MeV, R = 1.7 fm\n" + line,
+            out)
 
     def test_run_overrides_job_output_keys(self):
         binary, _ = make_fake(self.tmp)
@@ -751,6 +771,28 @@ class TestSummaryAndRender(UIBase):
                 "singlet:-14.0,triplet:-35.5,range_s:1.635,range_t:1.291"),
             "g_s = -14.0 MeV, R_s = 1.635 fm; "
             "g_t = -35.5 MeV, R_t = 1.291 fm")
+
+    def test_summary_observables_common_and_set2_record_tokens(self):
+        csv_path = self.write_text("force.csv", FORCE_SET_CSV)
+        common = (
+            "record: mode=cgv2 "
+            "pair_observables=h0:common:a=6.424212294744346,"
+            "re=2.5688938135944013 status=ok\n")
+        text = render.summary_text(csv_path, {"stop_at": "W2"}, "cgv2",
+                                   record_text=common)
+        line = ("H0 a/r_e: a = 6.424212294744346 fm, "
+                "r_e = 2.5688938135944013 fm\n")
+        self.assertEqual(text.count(line), 2)
+        self.assertEqual(
+            render._format_observables(
+                "h0:singlet:a=-18.9,re=2.75;triplet:a=5.42,re=1.753"),
+            "1S0 a = -18.9 fm, r_e = 2.75 fm; "
+            "3S1 a = 5.42 fm, r_e = 1.753 fm")
+        self.assertEqual(render._format_observables("mystery"), "")
+        self.assertEqual(render._record_field("", "pair_observables"), "")
+        # Without the record token no observables line is emitted.
+        plain = render.summary_text(csv_path, {"stop_at": "W2"}, "cgv2")
+        self.assertNotIn("H0 a/r_e:", plain)
 
     def test_format_run_result_relative_and_absolute(self):
         def make_result(directory):

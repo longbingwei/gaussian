@@ -323,10 +323,9 @@ void printCapabilitiesBlock(std::ostream &os, const ResolvedForceSet &fs,
   os << "pair_h0: " << pairForceRecord(fs, Placement::H0) << "\n";
   os << "pair_w1: " << pairForceRecord(fs, Placement::W1) << "\n";
   const std::string targets = pairTargetsRecord(fs, Placement::H0);
-  if (!targets.empty()) {
+  if (!targets.empty())
     os << "pair_targets: " << targets << "\n";
-    os << "pair_observables: " << pairObservablesRecord(fs, pc) << "\n";
-  }
+  os << "pair_observables: " << pairObservablesRecord(fs, pc) << "\n";
   os << "operator_character: rotation="
      << (oc.rotation == RotationalCharacter::Scalar ? "scalar" : "non-scalar")
      << " parity="
@@ -842,7 +841,8 @@ int main(int argc, char **argv) {
       const std::string h0Targets = pairTargetsRecord(fs, Placement::H0);
       if (!h0Targets.empty())
         record << " pair_targets=" << h0Targets;
-      record << " iteration=" << ord.iteration << " ordering=" << ord.compact()
+      record << " pair_observables=" << pairObservablesRecord(fs, physConst)
+             << " iteration=" << ord.iteration << " ordering=" << ord.compact()
              << " context=" << quantumContextRecord(ctx);
       if (fs.w1Table) {
         record << " pieces=" << tableProv.pieces

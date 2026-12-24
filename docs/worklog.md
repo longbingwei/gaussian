@@ -1,3 +1,27 @@
+# 2026-12-24: R201 symmetric g/R <-> a/r_e observables and precedence contract
+
+- cgv2 CLI: `pair_observables:` is now printed for every resolved H0 pair
+  in `capabilities`/`job --check` (strengths or targets; `pair_targets:`
+  only when targets were used), and every run record carries the
+  `pair_observables=` token. Precedence documented and tested: same-term
+  target/strength mixing rejected; job `pair_h0_*` overrides replace the
+  inventory H0 pair (strengths or targets) entirely; partial job targets
+  fail the exactly-two rule and never fall back to inventory `R`/`g`;
+  there are no strength job keys.
+- UI: `run` reads `pair_observables=` from `out.rec` and each summary
+  channel block gains `H0 a/r_e: a = <a> fm, r_e = <r_e> fm` (or
+  `1S0 ...; 3S1 ...` for Set 2); no line when the record token is absent.
+  Form remains targets-only.
+- Tests: `TestCgv2Cli` strength-based/target-based observables and partial
+  job-target rejection; `TestCgv2ForceSet` override replacement of
+  inventory targets and no-fallback partial overrides; `TestGausscodeUi`
+  common/Set-2 record tokens and fake-record run summary.
+- Gates: `TestCgv2ForceSet`, `TestCgv2Cli` passed; `TestGausscodeUi` 53
+  tests in 14.24 s; full `check-all --parallel 12` passed in 346.42 s
+  (default 89/89 154.65 s, heavy 4/4 116.80 s, legacy 23/23 23.300 s,
+  reference data OK); clang-format dry-run, `git diff --check` and
+  `docs/build_note.sh` label check clean.
+
 # 2026-12-24: R200 R199 audit fixes: attractive-only branch, a=0, provenance, clamp
 
 - Core `resolveSeparableTargets`: the `r_e = 0` case now follows the branch

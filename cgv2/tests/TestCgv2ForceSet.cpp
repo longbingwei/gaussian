@@ -621,6 +621,69 @@ int main() {
     CHECK_CLOSE(over2.h0Pair.value.triplet, target2.h0Pair.value.triplet, 1e-9);
     CHECK(pairTargetsRecord(over2, Placement::H0) ==
           "singlet:a=-18.9,re=2.75;triplet:a=5.42,re=1.753");
+    // Strength-based Set-0 H0 pair exposes forward a/r_e (R201).
+    {
+      const std::string obsStrength =
+          pairObservablesRecord(set0, gausscode::PhysConst{});
+      CHECK(obsStrength ==
+            "h0:common:a=6.424212294744346,re=2.5688938135944013");
+    }
+    // Job target overrides replace inventory targets too (R201).
+    const ResolvedForceSet overTarget0 = readForceSetInventory(t0, ov0);
+    CHECK_CLOSE(overTarget0.h0Pair.value.singlet, -12.0, 1e-9);
+    CHECK_CLOSE(overTarget0.h0Pair.value.singletRangeFm, 1.7, 1e-9);
+    CHECK(pairTargetsRecord(overTarget0, Placement::H0) ==
+          "common:a=-10.886322436605914,R=1.7");
+    ReadOptions dist2;
+    dist2.h0PairTargets = PairTargetOverrides{};
+    dist2.h0PairTargets->singletA = -20.0;
+    dist2.h0PairTargets->singletRe = 2.5;
+    dist2.h0PairTargets->tripletA = 6.0;
+    dist2.h0PairTargets->tripletRe = 1.8;
+    const ResolvedForceSet overTarget2 = readForceSetInventory(t2, dist2);
+    CHECK(pairTargetsRecord(overTarget2, Placement::H0) ==
+          "singlet:a=-20.0,re=2.5;triplet:a=6.0,re=1.8");
+    const std::string obsOver2 =
+        pairObservablesRecord(overTarget2, gausscode::PhysConst{});
+    CHECK(obsOver2.rfind("h0:singlet:a=-20.0,re=2.5", 0) == 0);
+    CHECK(obsOver2.find(";triplet:a=6.0,re=1.8") != std::string::npos);
+    CHECK(obsOver2.find("h0:singlet:a=-18.9") == std::string::npos);
+    CHECK(overTarget2.h0Pair.value.singlet != target2.h0Pair.value.singlet);
+    CHECK(overTarget2.h0Pair.value.triplet != target2.h0Pair.value.triplet);
+    // Partial job targets never merge with inventory strengths/ranges.
+    ReadOptions partial0;
+    partial0.h0PairTargets = PairTargetOverrides{};
+    partial0.h0PairTargets->aFm = 6.4;
+    expectThrow(
+        [&] {
+          (void)readForceSetInventory((examples / "set0" / "set0.inv").string(),
+                                      partial0);
+        },
+        "needs exactly two of a_fm, re_fm, range_fm");
+    expectThrow([&] { (void)readForceSetInventory(t0, partial0); },
+                "needs exactly two of a_fm, re_fm, range_fm");
+    ReadOptions partial2;
+    partial2.h0PairTargets = PairTargetOverrides{};
+    partial2.h0PairTargets->singletA = -18.9;
+    partial2.h0PairTargets->tripletA = 5.42;
+    expectThrow(
+        [&] {
+          (void)readForceSetInventory((examples / "set2" / "set2.inv").string(),
+                                      partial2);
+        },
+        "needs exactly two of a_fm, re_fm, range_fm");
+    expectThrow([&] { (void)readForceSetInventory(t2, partial2); },
+                "needs exactly two of a_fm, re_fm, range_fm");
+    ReadOptions partial2b;
+    partial2b.h0PairTargets = PairTargetOverrides{};
+    partial2b.h0PairTargets->singletA = -18.9;
+    partial2b.h0PairTargets->singletRe = 2.75;
+    expectThrow(
+        [&] {
+          (void)readForceSetInventory((examples / "set2" / "set2.inv").string(),
+                                      partial2b);
+        },
+        "needs exactly two of a_fm, re_fm, range_fm");
 
     // Rejections: targets on W1, mixing targets with strengths, common
     // targets on Set 2, per-channel targets on NNCommon, incomplete targets,

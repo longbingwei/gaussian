@@ -431,7 +431,18 @@ degenerate free pair (`g = 0`, `r_e` undefined; specify strengths
 directly). For Set-2 targets with a common `range_fm`, `pair_targets`
 records it as a leading `R=<fm>;` before the channel segments, and
 `pair_observables` clamps tiny round-off magnitudes (`<= 1e-12 fm`,
-relative to a display of forward values) to `0.0`. Example Set-2 H0 term:
+relative to a display of forward values) to `0.0`. Mixing targets and
+strengths in the same term is rejected (no silent precedence). Job/CLI
+`pair_h0_*` overrides replace the inventory H0 pair entirely, whether it
+was given by strengths or targets; partial override sets are rejected by
+the exactly-two rule and never fall back to the inventory `R`/`g`.
+There are no strength job keys. The resolved H0 pair always exposes its
+forward observables (R201): `capabilities`/`job --check` print
+`pair_observables: h0:common:a=...,re=...` (or `h0:singlet:a=...,re=...;
+triplet:a=...,re=...` for Set 2) for both target- and strength-specified
+pairs, and every run record carries `pair_observables=...`;
+`pair_targets` appears only when targets were used. Example Set-2 H0
+term:
 `term label=pair-h0 kind=SeparablePair placement=H0 singlet_a_fm=-18.9
 singlet_re_fm=2.75 triplet_a_fm=5.42 triplet_re_fm=1.753
 regulator=separable source=model`. Set-2 H0 `SeparablePair` strengths
@@ -835,7 +846,11 @@ for display with physics symbols and units: `common:<g>,range:<R>` →
 → `g_s = <g_s> MeV, g_t = <g_t> MeV, R = <R> fm`, and
 `singlet:<g_s>,triplet:<g_t>,range_s:<Rs>,range_t:<Rt>` →
 `g_s = <g_s> MeV, R_s = <Rs> fm; g_t = <g_t> MeV, R_t = <Rt> fm`
-(values themselves unchanged). CSV headers, record tokens and job keys keep the lowercase
+(values themselves unchanged). When the native record carries
+`pair_observables=...` (every cgv2 run), each channel block also ends
+with `H0 a/r_e: a = <a> fm, r_e = <r_e> fm` (or `1S0 a = ... fm,
+r_e = ... fm; 3S1 a = ... fm, r_e = ... fm` for Set 2), derived from the
+record rather than the CSV. CSV headers, record tokens and job keys keep the lowercase
 machine names (`e0_mev`, `pair_h0`, ...). The default directory is
 `runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
 resolved against the caller's cwd and must not already exist unless
@@ -903,10 +918,11 @@ gausscode-cgv2`):
 `capabilities` reads a `force_set = 0|1|2` inventory, validates it and
 prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
 `operator_character`, `context` (`quantumContextRecord`) and
-`capability: ok` or the capability message (exit 0/2). When the H0 pair
-is specified by scattering targets it also prints `pair_targets: ...`
-(the raw targets) and `pair_observables: ...` (the forward `a` and `r_e`
-of the resolved pair). `--particles A`
+`capability: ok` or the capability message (exit 0/2). It always prints
+`pair_observables: ...` for the resolved H0 pair (forward `a` and `r_e`,
+for both strength- and target-specified pairs) and, when the H0 pair was
+specified by scattering targets, also `pair_targets: ...` (the raw
+targets). `--particles A`
 is required without `--basis`. `--two-t T` sets the reference twice-T
 used with `--two-mt M`; without it the value comes from the fixture/
 `--sector`, or the ground-state value (A=3: 1, A=4: 0).
@@ -984,7 +1000,8 @@ inventory_tables_sha256=... traps=... levels=1 [sector=L,twoS,twoJ,twoT,
 parity] overlap_tolerance=... stop_at=H0|W1|W2 force_set=... h0_model=...
 parameter_set=... iterated=... w1=... w2=... three_nf=... four_nf=...
 pair_h0=...
-pair_w1=... [pair_targets=...] iteration=... ordering=... context=...
+pair_w1=... [pair_targets=...] pair_observables=... iteration=...
+ordering=... context=...
 [pieces=... tensor_mode=...
 d_wave_probability=... nn_tables=w1:... w1_table_sha256=...
 h0_table_sha256= consumed_blocks=... ignored_blocks=...]
@@ -993,7 +1010,8 @@ job=PATH|- status=ok code_version=... code_commit=...`. The `ordering`
 value is the compact `;`-separated form (the `capabilities` display keeps
 `"; "`), `sector` appears for A=3/4, the Set-1 table fields appear when a
 W1 table is present, `pair_targets` appears when the H0 pair was
-specified by scattering targets, and `job` is the job-file path (or
+specified by scattering targets, `pair_observables` is always present
+(forward `a`/`r_e` of the resolved H0 pair), and `job` is the job-file path (or
 `job=-` in flag mode). With independent singlet/triplet ranges the
 `pair_h0`/`pair_w1` value uses `range_s:<Rs>,range_t:<Rt>` instead of
 `range:<R>`; equal ranges keep the previous forms.

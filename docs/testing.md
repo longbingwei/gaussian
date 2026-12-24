@@ -221,11 +221,14 @@ CTest targets:
   R199 adds H0 pair scattering-target inventory/job/flag tests
   (`pair_targets`/`pair_observables` capabilities lines, record token,
   independent `range_s`/`range_t` Set-2 pair runs, target override
-  rejections). `TestCgv2ForceSet` covers the target/range parser rules
-  (common vs per-channel, exactly-two targets, mixing and W1 target
-  rejections, constants dependence, provenance records including the
-  Set-2 common-range `R=..;` prefix, attractive-only branch and `a = 0`
-  rejections, forward-observable round-off clamp).
+  rejections); R201 checks always-on strength-based `pair_observables`
+  and partial-target rejection. `TestCgv2ForceSet` covers the
+  target/range parser rules (common vs per-channel, exactly-two targets,
+  mixing and W1 target rejections, constants dependence, provenance
+  records including the Set-2 common-range `R=..;` prefix,
+  attractive-only branch and `a = 0` rejections, forward-observable
+  round-off clamp, inventory-targets + job-targets replacement, partial
+  job-target rejection with no inventory fallback).
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,
@@ -365,7 +368,9 @@ CTest targets:
   `R` and MeV/fm units. R199 adds interactive H0 target fields (common
   for Sets 0/1, per-channel for Set 2), target clearing on set change,
   `deuteron new` target flags, and unequal-range pair formatting
-  (`range_s`/`range_t` → `g_s`, `R_s`; `g_t`, `R_t`).
+  (`range_s`/`range_t` → `g_s`, `R_s`; `g_t`, `R_t`). R201 adds the
+  summary `H0 a/r_e:` line derived from the `pair_observables=` record
+  token (common and Set-2 tokens, absent without the token).
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

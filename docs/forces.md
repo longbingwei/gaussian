@@ -531,7 +531,12 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   lines; core resolver in `SeparableScattering.h` (`TestSeparableScattering`);
   schema/job inputs accept the attractive branch only and reject
   repulsive-only targets (`a > 0`, `r_e <= 0`) and `a = 0`; Set-2 common
-  `range_fm` targets record `R=..;` in `pair_targets`.
+  `range_fm` targets record `R=..;` in `pair_targets`; R201 always emits
+  `pair_observables` (capabilities line and record token) for the
+  resolved H0 pair (strengths or targets), documents/tests that job
+  `pair_h0_*` overrides replace the inventory H0 pair entirely and that
+  partial overrides are rejected without fallback; the UI summary shows
+  `H0 a/r_e:` from the record token.
 - O47: CLI output/UI done (R170–R173, audit fixes R176): native
   `--format csv|table` (job key `format`, also `job --format`) table
   output with default CSV/record unchanged (`TestReport`); standalone

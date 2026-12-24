@@ -226,9 +226,15 @@ neither H0 nor W1 inherits values silently from another set or placement.
   rejected). They resolve at the reader boundary
   with \(K=(\hbar c)^2/m_N\) from the run `PhysConst`, using
   `gausscode::resolveSeparableTargets` (`SeparableScattering.h`); the
-  recorded `pair_targets` token and capabilities `pair_targets`/
-  `pair_observables` lines preserve provenance, while canonical
-  `pair_h0`/`pair_w1` use `range_s`/`range_t` for unequal ranges.
+  recorded `pair_targets` token (only when targets were used) preserves
+  provenance, while canonical `pair_h0`/`pair_w1` use `range_s`/`range_t`
+  for unequal ranges. Since R201 the capabilities/`job --check`
+  `pair_observables` line and the record `pair_observables=` token are
+  emitted for every resolved H0 pair (strengths or targets). Same-term
+  target/strength mixing is rejected, job `pair_h0_*` overrides replace
+  the inventory H0 pair entirely (strengths or targets), and partial job
+  targets are rejected by the exactly-two rule with no fallback to
+  inventory `R`/`g`; there are no strength job keys.
 - Every set's W1 `SeparablePair` is independent of H0:
   \(g_s^{W1},g_t^{W1},R_{W1}\), even when numerical values coincide.
 - `strength=` and `channel=` are not accepted for `SeparablePair`; use
