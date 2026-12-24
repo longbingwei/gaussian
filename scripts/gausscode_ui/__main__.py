@@ -16,6 +16,9 @@ Commands (see `gausscode_ui.py --help`):
   interactive [--job BASE]
       Guided form over the deuteron template: defaults shown, Enter keeps,
       `?` help, `q` quit, probe review, change-field menu and run loop.
+  basis list|check|create|refresh ...
+      Discover and check committed/native basis fixtures, and create or
+      refresh native bases with `gausscode basis` under build/basis.
 
 Exit codes: 0 = ok, 2 = any usage, dependency, preflight or run problem.
 """
@@ -24,7 +27,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import deps, deuteron, interactive, render, run
+from . import basis, deps, deuteron, interactive, render, run
 from .deps import UIError
 
 EPILOG = """examples:
@@ -32,6 +35,8 @@ EPILOG = """examples:
   ./scripts/gausscode_ui.py run examples/force-sets/set0/deuteron.job
   ./scripts/gausscode_ui.py deuteron new --set 1 --stop-at W1 --out /tmp/d.job
   ./scripts/gausscode_ui.py interactive
+  ./scripts/gausscode_ui.py basis list
+  ./scripts/gausscode_ui.py basis create deuteron --shapes 12
 Relative job paths are tried against the current directory and then the
 repository root; job-internal paths resolve against the repository root."""
 
@@ -148,7 +153,63 @@ def build_parser():
     p_int.add_argument("--force", action="store_true",
                        help="overwrite an existing run directory")
     p_int.add_argument("--binary", help="native binary override")
-    return parser, p_deut
+
+    p_basis = sub.add_parser(
+        "basis",
+        help="list, check and create native basis fixtures",
+        description="Discover committed force-set example fixtures and "
+                    "native-generated bases, check them, or create/refresh "
+                    "a fixture with native `gausscode basis`.",
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    basis_sub = p_basis.add_subparsers(dest="basis_action", metavar="ACTION")
+
+    p_basis_list = basis_sub.add_parser(
+        "list", help="list committed and generated basis fixtures",
+        description="List committed force-set example fixtures and "
+                    "native-generated bases in --dir (default build/basis); "
+                    "--all also lists read-only legacy CTest fixtures. "
+                    "Only paths, sizes and SHA-256 hashes are inspected.")
+    p_basis_list.add_argument("--dir", metavar="DIR",
+                              help="native basis directory (default: "
+                                   "build/basis)")
+    p_basis_list.add_argument("--all", action="store_true",
+                              help="also list legacy build/fixtures sets")
+    p_basis_list.add_argument("--full-hash", action="store_true",
+                              help="show full SHA-256 hashes")
+
+    p_basis_check = basis_sub.add_parser(
+        "check", help="check the native binary and basis fixtures",
+        description="Check the native `gausscode` binary, committed example "
+                    "fixtures, and an optional native basis (SYSTEM or "
+                    "--out). Missing inputs exit 2.")
+    p_basis_check.add_argument("system", nargs="?", choices=basis.SYSTEMS,
+                               help="check this system's native basis")
+    p_basis_check.add_argument("--out", metavar="FILE",
+                               help="check this fixture file")
+    p_basis_check.add_argument("--dir", metavar="DIR",
+                               help="native basis directory (default: "
+                                    "build/basis)")
+    p_basis_check.add_argument("--binary", help="native binary override")
+
+    for action, help_text in (
+            ("create", "create a native basis fixture with gausscode basis"),
+            ("refresh", "refresh an existing native basis fixture")):
+        p = basis_sub.add_parser(
+            action, help=help_text,
+            description="Run native `gausscode basis SYSTEM --out FILE` "
+                        "(default build/basis/<system>.txt). Native basis "
+                        "options such as --kind/--shapes/--seed/--traps are "
+                        "forwarded verbatim after the UI options.")
+        p.add_argument("system", choices=basis.SYSTEMS,
+                       help="basis system")
+        p.add_argument("--out", metavar="FILE",
+                       help="output fixture path (default: "
+                            "build/basis/<system>.txt)")
+        p.add_argument("--dir", metavar="DIR",
+                       help="native basis directory for the default output")
+        p.add_argument("--binary", help="native binary override")
+    return parser, p_deut, p_basis
 
 
 def _cmd_describe(args):
@@ -232,13 +293,42 @@ def _cmd_new(args):
     return 0
 
 
+def _cmd_basis(args, extras):
+    if args.basis_action == "list":
+        print(basis.list_text(args.dir, args.all, args.full_hash), end="")
+        return 0
+    if args.basis_action == "check":
+        code, text = basis.check_text(
+            system=args.system, out_arg=args.out, dir_arg=args.dir,
+            binary=args.binary)
+        print(text, end="")
+        return code
+    refresh = args.basis_action == "refresh"
+    result = basis.generate_basis(
+        args.system, out_arg=args.out, dir_arg=args.dir, binary=args.binary,
+        refresh=refresh, native_args=extras)
+    if result.output:
+        print(result.output)
+    print(basis.format_generated(result, refresh=refresh), end="")
+    return 0
+
+
 def main(argv=None):
-    parser, p_deut = build_parser()
-    args = parser.parse_args(argv)
+    parser, p_deut, p_basis = build_parser()
+    args, extras = parser.parse_known_args(argv)
     try:
         if args.command is None:
             parser.print_help(sys.stderr)
             return 2
+        if args.command == "basis":
+            if args.basis_action is None:
+                p_basis.print_help(sys.stderr)
+                return 2
+            if args.basis_action in ("list", "check") and extras:
+                parser.error("unrecognized arguments: " + " ".join(extras))
+            return _cmd_basis(args, extras)
+        if extras:
+            parser.error("unrecognized arguments: " + " ".join(extras))
         if args.command == "describe":
             return _cmd_describe(args)
         if args.command == "run":

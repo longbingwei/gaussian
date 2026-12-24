@@ -22,7 +22,8 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from gausscode_ui import __main__ as ui_main  # noqa: E402
-from gausscode_ui import deps, deuteron, interactive, job, render, run  # noqa: E402
+from gausscode_ui import (  # noqa: E402
+    basis, deps, deuteron, interactive, job, render, run)
 
 SET0_JOB = ROOT / "examples" / "force-sets" / "set0" / "deuteron.job"
 SET1_JOB = ROOT / "examples" / "force-sets" / "set1" / "deuteron.job"
@@ -57,6 +58,34 @@ def call_cli(argv):
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else 2
     return code, out.getvalue(), err.getvalue()
+
+
+def make_fake_basis(directory, exit_code=0):
+    directory = Path(directory)
+    args_log = directory / "basis_args.log"
+    binary = directory / "fake_gausscode"
+    lines = [
+        "#!/bin/sh",
+        f'printf "%s|cwd=%s\\n" "$*" "$PWD" >> "{args_log}"',
+        'if [ "$1" = "basis" ]; then',
+        '  out=""',
+        '  prev=""',
+        '  for arg in "$@"; do',
+        '    if [ "$prev" = "--out" ]; then out="$arg"; fi',
+        '    prev="$arg"',
+        '  done',
+        f"  if [ {exit_code} -ne 0 ]; then",
+        '    echo "fake basis failure" >&2',
+        f"    exit {exit_code}",
+        "  fi",
+        "  printf '# fake basis %s\\n' \"$*\" > \"$out\"",
+        "  exit 0",
+        "fi",
+        "exit 2",
+    ]
+    binary.write_text("\n".join(lines) + "\n")
+    binary.chmod(0o755)
+    return binary, args_log
 
 
 def make_fake(directory, csv_text=FORCE_SET_CSV,
@@ -160,6 +189,11 @@ class TestHelpAndUsage(UIBase):
             ["deuteron", "--help"],
             ["deuteron", "new", "--help"],
             ["interactive", "--help"],
+            ["basis", "--help"],
+            ["basis", "list", "--help"],
+            ["basis", "check", "--help"],
+            ["basis", "create", "--help"],
+            ["basis", "refresh", "--help"],
         ]
         for argv in commands:
             code, out, _ = call_cli(argv)
@@ -757,6 +791,132 @@ class TestNew(UIBase):
         self.assertEqual(code, 0, err)
         self.assertIn("capability: ok", out)
         self.assertTrue(args_log.exists())
+
+
+class TestBasis(UIBase):
+    def test_list_roles_hashes_and_all(self):
+        native = self.tmp / "native"
+        native.mkdir()
+        native_file = native / "deuteron.txt"
+        native_file.write_text("# fake basis\n")
+        committed = ROOT / "examples/force-sets/fixtures/deuteron.txt"
+        committed_hash = deps.sha256_file(committed)
+        code, out, err = call_cli(["basis", "list", "--dir", str(native)])
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            f"committed example     examples/force-sets/fixtures/deuteron.txt"
+            f"  bytes={committed.stat().st_size}  "
+            f"sha256={committed_hash[:12]}...", out)
+        self.assertIn(
+            f"native generated      {native_file}  "
+            f"bytes={native_file.stat().st_size}  "
+            f"sha256={deps.sha256_file(native_file)[:12]}...", out)
+        self.assertNotIn("# legacy generated", out)
+        code, out, err = call_cli(
+            ["basis", "list", "--dir", str(native), "--all", "--full-hash"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("# legacy generated:", out)
+        self.assertIn("# legacy generated (heavy):", out)
+        self.assertIn(deps.sha256_file(native_file), out)
+        code, out, err = call_cli(
+            ["basis", "list", "--dir", str(self.tmp / "missing")])
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            "(none; use `gausscode_ui.py basis create SYSTEM`)", out)
+
+    def test_check_present_missing_and_binary(self):
+        binary, _ = make_fake_basis(self.tmp)
+        native = self.tmp / "native"
+        code, out, err = call_cli(
+            ["basis", "check", "deuteron", "--dir", str(native),
+             "--binary", str(binary)])
+        self.assertEqual(code, 2, err)
+        self.assertIn("committed examples 5/5 ok", out)
+        self.assertIn("[MISSING]", out)
+        self.assertIn("hint: gausscode_ui.py basis create deuteron", out)
+        native.mkdir()
+        target = native / "deuteron.txt"
+        target.write_text("# checked basis\n")
+        code, out, err = call_cli(
+            ["basis", "check", "deuteron", "--dir", str(native),
+             "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"basis {target} [ok]", out)
+        self.assertIn(deps.sha256_file(target), out)
+        code, out, err = call_cli(["basis", "check"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("native dir", out)
+        missing = self.tmp / "missing_binary"
+        code, out, err = call_cli(
+            ["basis", "check", "--binary", str(missing)])
+        self.assertEqual(code, 2, err)
+        self.assertIn(f"binary {missing} [MISSING]", out)
+        self.assertIn("cmake --build build --target gausscode", out)
+
+    def test_create_refuses_existing_and_refresh_forwards_options(self):
+        binary, args_log = make_fake_basis(self.tmp)
+        native = self.tmp / "native"
+        code, out, err = call_cli(
+            ["basis", "create", "deuteron", "--dir", str(native),
+             "--binary", str(binary), "--shapes", "5", "--seed", "7"])
+        self.assertEqual(code, 0, err)
+        target = native / "deuteron.txt"
+        self.assertTrue(target.is_file())
+        self.assertIn(f"wrote {target}", out)
+        first_hash = deps.sha256_file(target)
+        log = args_log.read_text()
+        self.assertIn(
+            f"basis deuteron --out {target} --shapes 5 --seed 7|cwd={ROOT}",
+            log)
+        code, _, err = call_cli(
+            ["basis", "create", "deuteron", "--dir", str(native),
+             "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("already exists", err)
+        self.assertIn("basis refresh", err)
+        self.assertEqual(first_hash, deps.sha256_file(target))
+        code, out, err = call_cli(
+            ["basis", "refresh", "deuteron", "--dir", str(native),
+             "--binary", str(binary), "--shapes", "8"])
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"refreshed {target}", out)
+        self.assertIn(f"(previous sha256={first_hash[:12]}...)", out)
+        self.assertNotEqual(first_hash, deps.sha256_file(target))
+
+    def test_create_out_path_parent_and_errors(self):
+        binary, args_log = make_fake_basis(self.tmp)
+        target = self.tmp / "sub" / "triton.txt"
+        code, out, err = call_cli(
+            ["basis", "create", "triton", "--out", str(target),
+             "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertTrue(target.is_file())
+        self.assertIn(f"wrote {target}", out)
+        self.assertIn(f"--out {target}", args_log.read_text())
+        missing = self.tmp / "missing_binary"
+        code, _, err = call_cli(
+            ["basis", "create", "deuteron", "--out",
+             str(self.tmp / "x.txt"), "--binary", str(missing)])
+        self.assertEqual(code, 2)
+        self.assertIn("missing gausscode binary", err)
+        self.assertIn("cmake --build build --target gausscode", err)
+        fail_dir = self.tmp / "fail"
+        fail_dir.mkdir()
+        failing, _ = make_fake_basis(fail_dir, exit_code=2)
+        code, _, err = call_cli(
+            ["basis", "create", "deuteron", "--out",
+             str(self.tmp / "f.txt"), "--binary", str(failing)])
+        self.assertEqual(code, 2)
+        self.assertIn("gausscode basis deuteron failed (exit 2)", err)
+        self.assertIn("fake basis failure", err)
+
+    def test_basis_usage_errors(self):
+        code, _, err = call_cli(["basis"])
+        self.assertEqual(code, 2)
+        self.assertIn("ACTION", err)
+        code, _, err = call_cli(["basis", "list", "--bogus"])
+        self.assertEqual(code, 2)
+        self.assertIn("unrecognized arguments", err)
 
 
 class TestSummaryAndRender(UIBase):

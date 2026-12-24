@@ -14,8 +14,9 @@ render.py       manifest, dependency header and summary tables
 run.py          thin run glue: run dir, snapshots, log, native job call
 deuteron.py     deuteron templates and field validation (isolation point)
 interactive.py  guided form with defaults, review and change-field menu
+basis.py        native basis fixture discovery, check and generation
 __main__.py     argparse CLI (`describe`, `run`, `deuteron new`,
-                `interactive`)
+                `interactive`, `basis list|check|create|refresh`)
 
 Deuteron job dependencies
 -------------------------
@@ -39,8 +40,11 @@ Dense path (no `inventory` key -> cgv1 backend):
 
   executable   build/gausscode (cmake --build build --target gausscode)
   job file     `system = deuteron`
-  basis        fixture file from the `basis` key (the dense deuteron smoke
-               fixture is generated: ctest --test-dir build -R ExportFixtures)
+  basis        fixture file from the `basis` key (the committed force-set
+               example fixture lives under examples/force-sets/fixtures;
+               dense smoke fixtures are generated: ctest --test-dir build
+               -R ExportFixtures; native bases can be managed with
+               `basis list|check|create|refresh` under build/basis)
   optional     `nn_table` job key
   validation   file checks only (no native preflight for dense jobs)
 

@@ -382,7 +382,12 @@ CTest targets:
   prompt conditional (asked only when exactly one of `a`/`r_e` is set or
   `R` is already set), hiding inactive unset `R` from the form, menu and
   review, with tests for common/Set-2 conditional prompts, `none`
-  clearing, base `a`+`R` jobs, and menu hiding.
+  clearing, base `a`+`R` jobs, and menu hiding; R204 adds `basis`
+  command tests with a fake native binary (committed/native/legacy list
+  roles and hashes, `--all`/`--full-hash`, `check` present/missing/
+  missing-binary hints, `create` default/`--out`/parent creation/
+  existing refusal, `refresh` overwrite with old/new hash, forwarded
+  native options, native failure text, and usage errors).
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

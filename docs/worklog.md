@@ -1,3 +1,32 @@
+# 2026-12-24: R204 basis management command over native gausscode basis
+
+- Added `scripts/gausscode_ui/basis.py` and `gausscode_ui.py basis
+  list|check|create|refresh`: discovers committed force-set example
+  fixtures (`examples/force-sets/fixtures`), native bases under
+  `build/basis` (default; `--dir` overrides) and, with `--all`, read-only
+  legacy CTest fixtures under `build/fixtures`/`build/fixtures/heavy`,
+  reporting roles, bytes and SHA-256 hashes (no fixture parsing).
+  `check` verifies the native `build/gausscode` binary, the five
+  committed examples and an optional SYSTEM/`--out` fixture (missing
+  required inputs exit 2 with hints). `create`/`refresh` run native
+  `gausscode basis SYSTEM --out FILE` from the repository root, default
+  `build/basis/<system>.txt` (`n-alpha` -> `nalpha.txt`), forward unknown
+  native options verbatim, refuse overwrite on `create`, and report
+  old/new hashes on `refresh`.
+- Documented basis ownership (committed R120 tiny examples, legacy CTest
+  `ExportFixtures`/`ExportHeavyFixtures`, native `gausscode basis`) in
+  manual "Basis management", cli-ui-plan, testing, open-items O55,
+  examples/force-sets/README and module docstring.
+- Tests: `TestBasis` with a fake native binary and temp directories
+  covers list roles/hashes/`--all`/`--full-hash`, check present/missing/
+  missing-binary hints, create default/`--out`/parent creation/existing
+  refusal, refresh old/new hash, forwarded native options, native failure
+  output and usage errors (`TestGausscodeUi` 66 tests).
+- Gates: `TestGausscodeUi` 66 tests in 20.06 s; `py_compile` and
+  `git diff --check` clean; real `build/gausscode basis deuteron --shapes
+  4` smoke via `basis create`/`check`/`list` in a temporary directory
+  (removed).
+
 # 2026-12-24: R203 conditional fixed-range R prompt in interactive form
 
 - `scripts/gausscode_ui/interactive.py`: `R` is now prompted only when
