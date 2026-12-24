@@ -1,0 +1,50 @@
+"""Deuteron-first Python UI for gausscode (R191, O55).
+
+The UI is a thin, standard-library-only layer over the native CLIs.  It
+never translates job keys into command-line flags: it discovers the files
+a job depends on, displays them, asks `gausscode-cgv2 job FILE --check`
+for semantic validation, runs the native `job` command into a run
+directory and renders the selected result columns.
+
+Modules
+-------
+job.py          gausscode::JobFile-compatible reader (discovery only)
+deps.py         path discovery, SHA-256, backend rule, --check probe
+render.py       manifest, dependency header and summary tables
+run.py          thin run glue: run dir, snapshots, log, native job call
+deuteron.py     deuteron templates and field validation (isolation point)
+interactive.py  guided form with defaults, review and change-field menu
+__main__.py     argparse CLI (`describe`, `run`, `deuteron new`,
+                `interactive`)
+
+Deuteron job dependencies
+-------------------------
+Force-set path (job has an `inventory` key -> cgv2 backend):
+
+  executable   build/cgv2/gausscode-cgv2
+               (cmake --build build --target gausscode-cgv2)
+  job file     `system = deuteron`
+  basis        fixture file from the `basis` key (Gaussian basis, traps,
+               physical constants, basis-scale kernel_force)
+  inventory    force-set inventory from the `inventory` key (Set 0/1/2)
+  tables       `table=` paths on inventory lines, resolved relative to the
+               inventory directory (contact tables, Set-1 W1 table)
+  optional     `nn_table_w1` job key (Set-1 W1 table override)
+  outputs      `csv` and `record` job keys are ignored and redirected into
+               the run directory (`output.csv`/`out.rec`); `state` is not
+               supported by the UI yet
+  validation   `gausscode-cgv2 job JOB --check` (semantic preflight)
+
+Dense path (no `inventory` key -> cgv1 backend):
+
+  executable   build/gausscode (cmake --build build --target gausscode)
+  job file     `system = deuteron`
+  basis        fixture file from the `basis` key (the dense deuteron smoke
+               fixture is generated: ctest --test-dir build -R ExportFixtures)
+  optional     `nn_table` job key
+  validation   file checks only (no native preflight for dense jobs)
+
+In both paths relative job paths resolve against the repository root and
+the native child process runs with the repository root as its working
+directory; the manifest prints absolute paths.
+"""

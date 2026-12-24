@@ -1,0 +1,1048 @@
+#!/usr/bin/env python3
+"""Tests for the deuteron-first Python UI (R191, O55).
+
+Standard-library unittest with fake native binaries; the tests do not
+depend on a built `build/` tree or generated fixtures.  Real-binary
+behaviour is covered by the native TestCgv2Cli job-command tests.
+"""
+
+import contextlib
+import dataclasses
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from gausscode_ui import __main__ as ui_main  # noqa: E402
+from gausscode_ui import deps, deuteron, interactive, job, render, run  # noqa: E402
+
+SET0_JOB = ROOT / "examples" / "force-sets" / "set0" / "deuteron.job"
+SET1_JOB = ROOT / "examples" / "force-sets" / "set1" / "deuteron.job"
+SET2_JOB = ROOT / "examples" / "force-sets" / "set2" / "deuteron.job"
+
+FORCE_SET_CSV = (
+    "channel,e0_mev,e1_mev,e2_mev,cumulative_mev,matter_radius_fm,"
+    "delta_matter_radius_fm,point_proton_radius_fm,charge_radius_fm,"
+    "delta_charge_radius_fm,pair_h0,pair_w1\n"
+    "1S0,-1.7320140142485791,-4.81016373379207,-1.6795240695036349,"
+    "-8.221701817544284,1.9771003077897762,-0.6981636559612908,"
+    "1.9771003077897762,2.129191998805561,-0.6482926762185137,"
+    "\"common:-17.0,range:2.0\",\"singlet:-12.0,triplet:-6.0,range:1.7\"\n"
+    "3S1,-1.7320140142485791,-2.463045905082972,-0.45606012910340715,"
+    "-4.651120048434958,1.9771003077897762,-0.35193865224824405,"
+    "1.9771003077897762,2.129191998805561,-0.3274713331514744,"
+    "\"common:-17.0,range:2.0\",\"singlet:-12.0,triplet:-6.0,range:1.7\"\n"
+)
+DENSE_CSV = (
+    "channel,h0_mev,energy_mev,matter_radius_fm,charge_radius_fm,force,"
+    "range_fm,strength_mev\n"
+    "1S0,0.0,-2.224,1.977,2.129,separable,1.77,-16.96\n"
+    "3S1,0.0,-2.224,1.977,2.129,separable,1.77,-16.96\n"
+)
+
+
+def call_cli(argv):
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ui_main.main(argv)
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 2
+    return code, out.getvalue(), err.getvalue()
+
+
+def make_fake(directory, csv_text=FORCE_SET_CSV,
+              probe_text="force_set: 0\ncapability: ok\n", probe_exit=0,
+              run_exit=0):
+    directory = Path(directory)
+    args_log = directory / "fake_args.log"
+    probe_file = directory / "fake_probe.txt"
+    probe_file.write_text(probe_text)
+    csv_file = directory / "fake_csv.txt"
+    csv_file.write_text(csv_text)
+    binary = directory / "fake_gausscode"
+    lines = [
+        "#!/bin/sh",
+        f'printf "%s|cwd=%s\\n" "$*" "$PWD" >> "{args_log}"',
+        'for arg in "$@"; do',
+        '  if [ "$arg" = "--check" ]; then',
+        f'    cat "{probe_file}"',
+        f"    exit {probe_exit}",
+        "  fi",
+        "done",
+        'csv=""',
+        'rec=""',
+        'for arg in "$@"; do',
+        '  case "$arg" in',
+        '    csv=*) csv="${arg#csv=}" ;;',
+        '    record=*) rec="${arg#record=}" ;;',
+        "  esac",
+        "done",
+    ]
+    if run_exit == 0:
+        lines += [
+            f'cat "{csv_file}" > "$csv"',
+            "printf 'record: mode=cgv2 status=ok\\n' > \"$rec\"",
+        ]
+    else:
+        lines.append('echo "fake native failure" >&2')
+    lines.append(f"exit {run_exit}")
+    binary.write_text("\n".join(lines) + "\n")
+    binary.chmod(0o755)
+    return binary, args_log
+
+
+class ScriptedInput:
+    def __init__(self, answers):
+        self.answers = iter(answers)
+        self.prompts = []
+
+    def __call__(self, prompt=""):
+        self.prompts.append(prompt)
+        try:
+            return next(self.answers)
+        except StopIteration:
+            raise EOFError
+
+
+class UIBase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name).resolve()
+
+    def write_text(self, name, text):
+        path = self.tmp / name
+        path.write_text(text)
+        return path
+
+    def deuteron_job_text(self, **overrides):
+        values = job.read_job(SET0_JOB)
+        values.update(overrides)
+        return "".join(f"{key} = {value}\n" for key, value in values.items())
+
+
+class TestHelpAndUsage(UIBase):
+    def test_help_every_command(self):
+        commands = [
+            ["--help"],
+            ["describe", "--help"],
+            ["run", "--help"],
+            ["deuteron", "--help"],
+            ["deuteron", "new", "--help"],
+            ["interactive", "--help"],
+        ]
+        for argv in commands:
+            code, out, _ = call_cli(argv)
+            self.assertEqual(code, 0, argv)
+            self.assertIn("usage:", out, argv)
+        code, out, _ = call_cli(["--help"])
+        self.assertIn("describe", out)
+        self.assertIn("deuteron", out)
+        self.assertIn("gausscode_ui.py run examples/force-sets/set0/deuteron.job",
+                      out)
+
+    def test_no_command_and_empty_deuteron(self):
+        code, _, err = call_cli([])
+        self.assertEqual(code, 2)
+        self.assertIn("usage:", err)
+        code, _, err = call_cli(["deuteron"])
+        self.assertEqual(code, 2)
+        self.assertIn("usage:", err)
+
+
+class TestJobReader(UIBase):
+    def test_comments_continuation_last_wins(self):
+        path = self.write_text(
+            "test.job",
+            "# comment\n"
+            "system = deuteron # trailing comment\n"
+            "basis = a &\n"
+            "  b\n"
+            "inventory = first\n"
+            "inventory = second\n"
+            "noequals line\n"
+            "empty =\n"
+        )
+        values = job.read_job(path)
+        self.assertEqual(values["system"], "deuteron")
+        self.assertEqual(values["basis"], "a b")
+        self.assertEqual(values["inventory"], "second")
+        self.assertNotIn("noequals line", values)
+        self.assertEqual(set(values), {"system", "basis", "inventory"})
+
+
+class TestDiscovery(UIBase):
+    def test_committed_deuteron_jobs(self):
+        binary, _ = make_fake(self.tmp)
+        for set_number, path in (("0", SET0_JOB), ("1", SET1_JOB),
+                                 ("2", SET2_JOB)):
+            plan = deps.inspect_job(str(path), binary=str(binary),
+                                    probe=False)
+            self.assertEqual(plan.backend, "cgv2")
+            self.assertEqual(plan.system, "deuteron")
+            self.assertTrue(plan.ok)
+            roles = [(dep.role, str(dep.path)) for dep in plan.deps]
+            self.assertIn(
+                ("basis fixture",
+                 str(ROOT / "examples/force-sets/fixtures/deuteron.txt")),
+                roles)
+            self.assertIn(
+                ("inventory",
+                 str(ROOT / f"examples/force-sets/set{set_number}/"
+                            "deuteron.inv")),
+                roles)
+            self.assertIn(
+                ("table",
+                 str(ROOT / "examples/force-sets/tables/contact.txt")),
+                roles)
+            table_paths = [dep.path for dep in plan.deps
+                           if dep.role == "table"]
+            if set_number == "1":
+                self.assertIn(
+                    ROOT / "examples/force-sets/set1/nn_w1.txt",
+                    table_paths)
+            for dep in plan.deps:
+                self.assertEqual(len(dep.sha256), 64)
+
+    def test_nn_table_w1_override_listed(self):
+        path = self.write_text(
+            "job.txt",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "inventory = examples/force-sets/set1/deuteron.inv\n"
+            "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n"
+            "nn_table_w1 = examples/force-sets/set1/nn_w1.txt\n")
+        binary, _ = make_fake(self.tmp)
+        plan = deps.inspect_job(str(path), binary=str(binary), probe=False)
+        roles = [(dep.role, dep.path) for dep in plan.deps]
+        self.assertIn(("w1 table override",
+                       ROOT / "examples/force-sets/set1/nn_w1.txt"), roles)
+
+    def test_describe_probe_and_exit_codes(self):
+        binary, args_log = make_fake(
+            self.tmp, probe_text="force_set: 0\ncapability: ok\n")
+        code, out, _ = call_cli(
+            ["describe", str(SET0_JOB), "--binary", str(binary)])
+        self.assertEqual(code, 0)
+        self.assertIn("backend: cgv2", out)
+        self.assertIn("basis fixture", out)
+        self.assertIn("job: examples/force-sets/set0/deuteron.job", out)
+        fixture_hash = deps.sha256_file(
+            ROOT / "examples/force-sets/fixtures/deuteron.txt")
+        self.assertIn("sha256=" + fixture_hash[:12] + "...", out)
+        self.assertNotIn(fixture_hash, out)
+        self.assertIn("force_set: 0", out)
+        self.assertIn("preflight: ok", out)
+        self.assertIn("job examples/force-sets/set0/deuteron.job --check",
+                      out)
+        lines = args_log.read_text().splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(
+            lines[0],
+            f"job {SET0_JOB} --check|cwd={ROOT}")
+
+    def test_describe_probe_guard_wrong_binary(self):
+        # A binary that ignores --check and prints CSV must never count as ok.
+        binary, _ = make_fake(self.tmp, probe_text=FORCE_SET_CSV, probe_exit=0)
+        code, out, _ = call_cli(
+            ["describe", str(SET0_JOB), "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("unsupported binary", out)
+        self.assertIn("does not support 'job --check'", out)
+        self.assertIn("preflight: failed", out)
+
+    def test_describe_probe_failure(self):
+        binary, _ = make_fake(
+            self.tmp, probe_text="capability: broken\n", probe_exit=2)
+        code, out, _ = call_cli(
+            ["describe", str(SET0_JOB), "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("capability: broken", out)
+        self.assertIn("cgv2 job --check failed", out)
+        self.assertIn("preflight: failed", out)
+
+    def test_no_probe_and_missing_binary_hint(self):
+        missing = self.tmp / "missing_binary"
+        code, out, _ = call_cli(
+            ["describe", str(SET0_JOB), "--no-probe", "--binary",
+             str(missing)])
+        self.assertEqual(code, 2)
+        self.assertIn("MISSING", out)
+        self.assertIn("cmake --build build --target gausscode-cgv2", out)
+        self.assertIn("probe: skipped (disabled by --no-probe)", out)
+
+    def test_missing_fixture_hint_and_skipped_probe(self):
+        job_path = self.write_text(
+            "job.txt",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/missing.txt\n"
+            "inventory = examples/force-sets/set0/deuteron.inv\n"
+            "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n")
+        binary, args_log = make_fake(self.tmp)
+        code, out, _ = call_cli(
+            ["describe", str(job_path), "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("missing basis fixture", out)
+        self.assertIn("ctest --test-dir build -R ExportFixtures", out)
+        self.assertIn("probe: skipped (required inputs missing)", out)
+        self.assertFalse(args_log.exists())
+
+    def test_describe_options_problem_layout_and_relative_paths(self):
+        binary, _ = make_fake(self.tmp)
+        code, out, _ = call_cli(
+            ["describe", str(SET0_JOB), "--no-probe", "--binary",
+             str(binary)])
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "options:\n"
+            "  system = deuteron\n"
+            "  basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "  inventory = examples/force-sets/set0/deuteron.inv\n",
+            out)
+        self.assertNotIn("options: system", out)
+        absolute_fixture = ROOT / "examples/force-sets/fixtures/deuteron.txt"
+        abs_job = self.write_text(
+            "abs_basis.job",
+            self.deuteron_job_text(basis=str(absolute_fixture)))
+        code, out, _ = call_cli(
+            ["describe", str(abs_job), "--no-probe", "--binary",
+             str(binary)])
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "  basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "  inventory = examples/force-sets/set0/deuteron.inv\n", out)
+        missing_job = self.write_text(
+            "missing.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/missing.txt\n"
+            "inventory = examples/force-sets/set0/deuteron.inv\n"
+            "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n")
+        code, out, _ = call_cli(
+            ["describe", str(missing_job), "--no-probe", "--binary",
+             str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn(
+            "problem: missing basis fixture: "
+            "examples/force-sets/fixtures/missing.txt", out)
+        plan = deps.inspect_job(str(missing_job), binary=str(binary),
+                                probe=False)
+        full = render.render_manifest(plan, include_probe=False)
+        self.assertIn(
+            "problem: missing basis fixture: " +
+            str(ROOT / "examples/force-sets/fixtures/missing.txt"), full)
+        code, _, err = call_cli(
+            ["run", str(missing_job), "--out", str(self.tmp / "never"),
+             "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn(
+            "missing basis fixture: examples/force-sets/fixtures/missing.txt",
+            err)
+
+    def test_dense_backend_rule_and_nn_table(self):
+        job_path = self.write_text(
+            "dense.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "nn_table = examples/force-sets/set1/nn_w1.txt\n"
+            "omega0 = 0.0\nlevels = 1\n")
+        binary, _ = make_fake(self.tmp, csv_text=DENSE_CSV)
+        plan = deps.inspect_job(str(job_path), binary=str(binary), probe=False)
+        self.assertEqual(plan.backend, "cgv1")
+        roles = [(dep.role, dep.path) for dep in plan.deps]
+        self.assertIn(("nn table",
+                       ROOT / "examples/force-sets/set1/nn_w1.txt"), roles)
+        code, out, _ = call_cli(
+            ["describe", str(job_path), "--no-probe", "--binary",
+             str(binary)])
+        self.assertEqual(code, 0)
+        self.assertIn("backend: cgv1", out)
+        self.assertIn(
+            "probe: skipped (not available for cgv1 dense jobs)", out)
+
+    def test_unsupported_system_and_state_rejected(self):
+        binary, _ = make_fake(self.tmp)
+        triton = self.write_text(
+            "triton.job",
+            "system = triton\n"
+            "basis = examples/force-sets/fixtures/triton.txt\n"
+            "inventory = examples/force-sets/set0/set0.inv\n"
+            "force_set = 0\nomega0 = 0.0\nlevels = 1\n")
+        code, _, err = call_cli(
+            ["describe", str(triton), "--no-probe", "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("system 'triton' is not supported by the UI yet",
+                      err)
+        state_job = self.write_text(
+            "state.job",
+            self.deuteron_job_text() + "state = state.txt\n")
+        code, _, err = call_cli(
+            ["describe", str(state_job), "--no-probe", "--binary",
+             str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("job key 'state' is not supported by the UI yet", err)
+
+    def test_job_path_repo_root_fallback_from_foreign_cwd(self):
+        binary, _ = make_fake(self.tmp)
+        previous = Path.cwd()
+        try:
+            os.chdir(self.tmp)
+            code, out, err = call_cli(
+                ["describe", "examples/force-sets/set0/deuteron.job",
+                 "--no-probe", "--binary", str(binary)])
+        finally:
+            os.chdir(previous)
+        self.assertEqual(code, 0, err)
+        self.assertIn("job: examples/force-sets/set0/deuteron.job", out)
+        code, _, err = call_cli(
+            ["describe", "examples/force-sets/set0/missing.job",
+             "--no-probe", "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("job file not found", err)
+
+    def test_dense_missing_binary_hint_and_launcher(self):
+        job_path = self.write_text(
+            "dense.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "omega0 = 0.0\nlevels = 1\n")
+        missing = self.tmp / "missing_binary"
+        code, out, _ = call_cli(
+            ["describe", str(job_path), "--no-probe", "--binary",
+             str(missing)])
+        self.assertEqual(code, 2)
+        self.assertIn("cmake --build build --target gausscode", out)
+        binary, _ = make_fake(self.tmp)
+        launcher = SCRIPTS / "gausscode_ui.py"
+        self.assertTrue(os.access(launcher, os.X_OK))
+        completed = subprocess.run(
+            [sys.executable, str(launcher), "describe", str(SET0_JOB),
+             "--no-probe", "--binary", str(binary)],
+            cwd=str(self.tmp), capture_output=True, text=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn("job: examples/force-sets/set0/deuteron.job",
+                      completed.stdout)
+        self.assertIn("preflight: ok", completed.stdout)
+
+
+class TestRun(UIBase):
+    def test_run_outputs_command_and_cwd(self):
+        binary, args_log = make_fake(self.tmp)
+        out_dir = self.tmp / "run0"
+        code, out, err = call_cli(
+            ["run", str(SET0_JOB), "--out", str(out_dir), "--binary",
+             str(binary)])
+        self.assertEqual(code, 0, err)
+        for name in ("job.txt", "manifest.txt", "run.log", "out.csv",
+                     "out.rec"):
+            self.assertTrue((out_dir / name).is_file(), name)
+        self.assertEqual((out_dir / "job.txt").read_text(),
+                         SET0_JOB.read_text())
+        manifest = (out_dir / "manifest.txt").read_text()
+        self.assertIn(f"job: {SET0_JOB}", manifest)
+        fixture_hash = deps.sha256_file(
+            ROOT / "examples/force-sets/fixtures/deuteron.txt")
+        self.assertIn(f"sha256={fixture_hash}", manifest)
+        self.assertIn("run command:", manifest)
+        self.assertIn("preflight: ok", manifest)
+        self.assertIn("run: exit 0", manifest)
+        self.assertIn("result: ok", manifest)
+        self.assertIn("csv: written", manifest)
+        self.assertNotIn("probe:", manifest)
+        command, cwd = args_log.read_text().strip().split("|cwd=", 1)
+        self.assertEqual(
+            command,
+            f"job {SET0_JOB} csv={out_dir / 'out.csv'} "
+            f"record={out_dir / 'out.rec'} format=table")
+        self.assertEqual(cwd, str(ROOT))
+        self.assertIn("saved:", out)
+        self.assertIn("channel: 1S0", out)
+        self.assertIn("E0_MeV: -1.7320140142485791", out)
+        self.assertIn("stop level: W2", out)
+
+    def test_run_overrides_job_output_keys(self):
+        binary, _ = make_fake(self.tmp)
+        outside_csv = self.tmp / "outside.csv"
+        outside_rec = self.tmp / "outside.rec"
+        job_path = self.write_text(
+            "job.txt",
+            self.deuteron_job_text(csv=str(outside_csv),
+                                   record=str(outside_rec)))
+        out_dir = self.tmp / "run1"
+        code, _, err = call_cli(
+            ["run", str(job_path), "--out", str(out_dir), "--binary",
+             str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertTrue((out_dir / "out.csv").is_file())
+        self.assertTrue((out_dir / "out.rec").is_file())
+        self.assertFalse(outside_csv.exists())
+        self.assertFalse(outside_rec.exists())
+
+    def test_run_refuses_existing_directory_and_force(self):
+        binary, _ = make_fake(self.tmp)
+        out_dir = self.tmp / "run2"
+        out_dir.mkdir()
+        (out_dir / "keep.txt").write_text("x")
+        code, _, err = call_cli(
+            ["run", str(SET0_JOB), "--out", str(out_dir), "--binary",
+             str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("already exists", err)
+        code, _, err = call_cli(
+            ["run", str(SET0_JOB), "--out", str(out_dir), "--force",
+             "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertTrue((out_dir / "out.csv").is_file())
+
+    def test_run_failure_prints_log_tail(self):
+        binary, _ = make_fake(self.tmp, run_exit=3)
+        out_dir = self.tmp / "run3"
+        code, out, _ = call_cli(
+            ["run", str(SET0_JOB), "--out", str(out_dir), "--binary",
+             str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("run failed (exit 3)", out)
+        self.assertIn("fake native failure", out)
+        self.assertTrue((out_dir / "run.log").is_file())
+        manifest = (out_dir / "manifest.txt").read_text()
+        self.assertIn("run: exit 3", manifest)
+        self.assertIn("result: failed", manifest)
+        self.assertIn("csv: missing", manifest)
+
+    def test_relative_out_resolves_against_caller_cwd(self):
+        binary, _ = make_fake(self.tmp)
+        caller = self.tmp / "caller"
+        caller.mkdir()
+        previous = Path.cwd()
+        try:
+            os.chdir(caller)
+            code, out, err = call_cli(
+                ["run", str(SET0_JOB), "--out", "relative-run", "--binary",
+                 str(binary)])
+        finally:
+            os.chdir(previous)
+        self.assertEqual(code, 0, err)
+        self.assertTrue((caller / "relative-run" / "out.csv").is_file())
+
+    def test_default_run_dir_naming(self):
+        path = run.default_run_dir(SET0_JOB)
+        self.assertEqual(path.parent, ROOT / "runs")
+        self.assertTrue(path.name.startswith("set0-deuteron-"))
+        self.assertEqual(len(path.name.rsplit("-", 1)[-1]), 6)
+
+    def test_dense_run_summary(self):
+        binary, _ = make_fake(self.tmp, csv_text=DENSE_CSV)
+        job_path = self.write_text(
+            "dense.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "omega0 = 0.0\nlevels = 1\n")
+        out_dir = self.tmp / "dense-run"
+        code, out, err = call_cli(
+            ["run", str(job_path), "--out", str(out_dir), "--binary",
+             str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("E_MeV", out)
+        self.assertIn("separable", out)
+        self.assertNotIn("stop level:", out)
+
+
+class TestNew(UIBase):
+    def test_new_stdout_header_and_keys(self):
+        code, out, err = call_cli(
+            ["deuteron", "new", "--set", "1", "--stop-at", "W1"])
+        self.assertEqual(code, 0, err)
+        header = [line for line in out.splitlines()
+                  if line.startswith("#")]
+        self.assertTrue(header)
+        self.assertTrue(all(line.startswith("#") for line in header))
+        self.assertIn(
+            "# template: examples/force-sets/set1/deuteron.job", header)
+        self.assertTrue(any(
+            line.startswith("# basis fixture: "
+                            "examples/force-sets/fixtures/deuteron.txt "
+                            "sha256=") for line in header))
+        self.assertTrue(any(
+            line.startswith("# inventory: examples/force-sets/set1/"
+                            "deuteron.inv sha256=") for line in header))
+        self.assertTrue(any(
+            line.startswith("# table: examples/force-sets/set1/nn_w1.txt")
+            for line in header))
+        path = self.write_text("new.job", out)
+        values = job.read_job(path)
+        self.assertEqual(values["force_set"], "1")
+        self.assertEqual(values["inventory"],
+                         "examples/force-sets/set1/deuteron.inv")
+        self.assertEqual(values["stop_at"], "W1")
+        self.assertEqual(values["omega0"], "0.5")
+        self.assertEqual(values["no_w1_3nf"], "yes")
+        self.assertEqual(values["no_w1_4nf"], "yes")
+        self.assertEqual(values["levels"], "1")
+        self.assertNotIn("overlap_tolerance", values)
+
+    def test_new_options_out_and_overwrite(self):
+        out_path = self.tmp / "custom.job"
+        code, out, err = call_cli(
+            ["deuteron", "new", "--set", "2", "--inventory",
+             "examples/force-sets/set2/deuteron.inv", "--basis",
+             "examples/force-sets/fixtures/deuteron.txt", "--trap", "2.0",
+             "--stop-at", "H0", "--overlap-tolerance", "1e-6", "--out",
+             str(out_path)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("wrote", out)
+        launcher = ("./scripts/gausscode_ui.py"
+                    if Path.cwd().resolve() == ROOT
+                    else str(SCRIPTS / "gausscode_ui.py"))
+        self.assertIn(f"next: {launcher} describe {out_path}", out)
+        values = job.read_job(out_path)
+        self.assertEqual(values["force_set"], "2")
+        self.assertEqual(values["omega0"], "2.0")
+        self.assertEqual(values["stop_at"], "H0")
+        self.assertEqual(values["overlap_tolerance"], "1e-6")
+        code, _, err = call_cli(
+            ["deuteron", "new", "--out", str(out_path)])
+        self.assertEqual(code, 2)
+        self.assertIn("already exists", err)
+        code, _, err = call_cli(
+            ["deuteron", "new", "--out", str(out_path), "--force"])
+        self.assertEqual(code, 0, err)
+
+    def test_new_invalid_values(self):
+        code, _, err = call_cli(["deuteron", "new", "--trap", "-1"])
+        self.assertEqual(code, 2)
+        self.assertIn("non-negative", err)
+        code, _, err = call_cli(
+            ["deuteron", "new", "--overlap-tolerance", "0"])
+        self.assertEqual(code, 2)
+        self.assertIn("positive", err)
+        code, _, _ = call_cli(["deuteron", "new", "--stop-at", "W9"])
+        self.assertEqual(code, 2)
+        missing = self.tmp / "missing_dir" / "job.txt"
+        code, _, err = call_cli(["deuteron", "new", "--out", str(missing)])
+        self.assertEqual(code, 2)
+        self.assertIn("cannot write", err)
+        self.assertNotIn("Traceback", err)
+
+    def test_new_job_passes_discovery_probe_with_fake(self):
+        binary, args_log = make_fake(self.tmp)
+        out_path = self.tmp / "probe.job"
+        code, _, err = call_cli(
+            ["deuteron", "new", "--set", "1", "--stop-at", "W1", "--out",
+             str(out_path)])
+        self.assertEqual(code, 0, err)
+        code, out, err = call_cli(
+            ["describe", str(out_path), "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("capability: ok", out)
+        self.assertTrue(args_log.exists())
+
+
+class TestSummaryAndRender(UIBase):
+    def test_force_set_summary_layout_and_verbatim_values(self):
+        csv_path = self.write_text("force.csv", FORCE_SET_CSV)
+        text = render.summary_text(csv_path, {"stop_at": "W1"}, "cgv2")
+        expected = (
+            "stop level: W1\n"
+            "\n"
+            "channel: 1S0\n"
+            "E0_MeV: -1.7320140142485791\n"
+            "E1_MeV: -4.81016373379207\n"
+            "E2_MeV: -1.6795240695036349\n"
+            "E_cumulative_MeV: -8.221701817544284\n"
+            "r_m_fm: 1.9771003077897762\n"
+            "Δr_m_fm: -0.6981636559612908\n"
+            "r_p_fm: 1.9771003077897762\n"
+            "r_ch_fm: 2.129191998805561\n"
+            "Δr_ch_fm: -0.6482926762185137\n"
+            "pair_H0: g_s = g_t = -17.0 MeV, R = 2.0 fm\n"
+            "pair_W1: g_s = -12.0 MeV, g_t = -6.0 MeV, R = 1.7 fm\n"
+            "\n"
+            "channel: 3S1\n"
+            "E0_MeV: -1.7320140142485791\n"
+            "E1_MeV: -2.463045905082972\n"
+            "E2_MeV: -0.45606012910340715\n"
+            "E_cumulative_MeV: -4.651120048434958\n"
+            "r_m_fm: 1.9771003077897762\n"
+            "Δr_m_fm: -0.35193865224824405\n"
+            "r_p_fm: 1.9771003077897762\n"
+            "r_ch_fm: 2.129191998805561\n"
+            "Δr_ch_fm: -0.3274713331514744\n"
+            "pair_H0: g_s = g_t = -17.0 MeV, R = 2.0 fm\n"
+            "pair_W1: g_s = -12.0 MeV, g_t = -6.0 MeV, R = 1.7 fm\n"
+        )
+        self.assertEqual(text, expected)
+
+    def test_dense_summary_layout(self):
+        csv_path = self.write_text("dense.csv", DENSE_CSV)
+        text = render.summary_text(csv_path, {}, "cgv1")
+        expected = (
+            "channel: 1S0\n"
+            "h0_MeV: 0.0\n"
+            "E_MeV: -2.224\n"
+            "r_m_fm: 1.977\n"
+            "r_ch_fm: 2.129\n"
+            "force: separable\n"
+            "R_fm: 1.77\n"
+            "g_MeV: -16.96\n"
+            "\n"
+            "channel: 3S1\n"
+            "h0_MeV: 0.0\n"
+            "E_MeV: -2.224\n"
+            "r_m_fm: 1.977\n"
+            "r_ch_fm: 2.129\n"
+            "force: separable\n"
+            "R_fm: 1.77\n"
+            "g_MeV: -16.96\n"
+        )
+        self.assertEqual(text, expected)
+
+    def test_pair_formatting_common_singlet_triplet_and_fallback(self):
+        csv_text = (
+            "channel,e0_mev,e1_mev,e2_mev,cumulative_mev,matter_radius_fm,"
+            "charge_radius_fm,pair_h0,pair_w1\n"
+            "1S0,-3.394,-7.058,-2.357,-12.809,1.786,1.953,"
+            "\"singlet:-20.0,triplet:-11.0,range:2.0\","
+            "\"singlet:-15.0,triplet:-7.0,range:1.7\"\n"
+        )
+        csv_path = self.write_text("set2.csv", csv_text)
+        text = render.summary_text(csv_path, {"stop_at": "W2"}, "cgv2")
+        self.assertIn(
+            "pair_H0: g_s = -20.0 MeV, g_t = -11.0 MeV, R = 2.0 fm\n", text)
+        self.assertIn(
+            "pair_W1: g_s = -15.0 MeV, g_t = -7.0 MeV, R = 1.7 fm\n", text)
+        self.assertEqual(render._format_pair_value("mystery"), "mystery")
+
+    def test_format_run_result_relative_and_absolute(self):
+        def make_result(directory):
+            return run.RunResult(
+                ok=True, directory=directory,
+                job_path=ROOT / "examples/force-sets/set0/deuteron.job",
+                manifest_path=directory / "manifest.txt",
+                log_path=directory / "run.log",
+                csv_path=directory / "out.csv",
+                record_path=directory / "out.rec",
+                command=[], returncode=0, summary="stop_at: W2\n")
+        repo_dir = ROOT / "runs" / "set0-deuteron-x"
+        text = render.format_run_result(make_result(repo_dir))
+        self.assertIn("saved: runs/set0-deuteron-x", text)
+        self.assertIn("job       examples/force-sets/set0/deuteron.job", text)
+        self.assertIn("manifest  runs/set0-deuteron-x/manifest.txt", text)
+        self.assertIn("csv       runs/set0-deuteron-x/out.csv", text)
+        temp_dir = self.tmp / "out"
+        text = render.format_run_result(make_result(temp_dir))
+        self.assertIn(f"saved: {temp_dir}", text)
+        self.assertIn(f"csv       {temp_dir / 'out.csv'}", text)
+
+    def test_generated_header_is_comments_only(self):
+        values = deuteron.new_values("0")
+        plan = deps.build_plan(values, None, "generated job", probe=False)
+        header = render.dependency_header(
+            plan, template="examples/force-sets/set0/deuteron.job")
+        self.assertTrue(all(line.startswith("#")
+                            for line in header.splitlines()))
+        text = header + deuteron.job_body(values)
+        path = self.write_text("parsed.job", text)
+        parsed = job.read_job(path)
+        self.assertEqual(parsed, values)
+
+    def test_set_rewrites_inventory_but_manual_inventory_does_not(self):
+        state = deuteron.initial_state("0")
+        changed = dataclasses.replace(
+            state, set_number="1",
+            inventory=deuteron.default_inventory("1"))
+        values = deuteron.build_values(changed)
+        self.assertEqual(values["force_set"], "1")
+        self.assertEqual(values["inventory"],
+                         "examples/force-sets/set1/deuteron.inv")
+        custom = dataclasses.replace(state, inventory="custom/my.inv")
+        values = deuteron.build_values(custom)
+        self.assertEqual(values["force_set"], "0")
+        self.assertEqual(values["inventory"], "custom/my.inv")
+
+    def test_build_values_preserves_base_keys_and_drops_outputs(self):
+        state = deuteron.initial_state("1")
+        base = dict(state.base_values)
+        base["nn_table_w1"] = "examples/force-sets/set1/nn_w1.txt"
+        base["csv"] = "ignored.csv"
+        base["record"] = "ignored.rec"
+        state = dataclasses.replace(state, base_values=base)
+        values = deuteron.build_values(state)
+        self.assertEqual(values["nn_table_w1"],
+                         "examples/force-sets/set1/nn_w1.txt")
+        self.assertNotIn("csv", values)
+        self.assertNotIn("record", values)
+
+
+class TestInteractive(UIBase):
+    def run_session(self, answers, binary, **kwargs):
+        script = ScriptedInput(answers)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, **kwargs)
+        return code, out.getvalue(), script
+
+    def test_defaults_review_and_run(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "int0"
+        answers = ["", "", "", "", "", "", str(run_dir), "", "n"]
+        code, out, script = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("gausscode UI - deuteron", out)
+        self.assertIn("Review", out)
+        self.assertIn("probe               exit 0", out)
+        self.assertIn("capability: ok", out)
+        self.assertIn("saved:", out)
+        self.assertIn("1S0", out)
+        self.assertTrue((run_dir / "job.txt").is_file())
+        self.assertTrue((run_dir / "out.csv").is_file())
+        self.assertIn("trap (ħω0, MeV) [0.5]: ", script.prompts)
+        self.assertIn("stop level [W2]: ", script.prompts)
+        self.assertIn("overlap tolerance [(fixture default)]: ",
+                      script.prompts)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertIn("# gausscode_ui generated deuteron job", job_txt)
+        self.assertIn("stop_at = W2", job_txt)
+
+    def test_change_field_loop_and_again(self):
+        binary, _ = make_fake(self.tmp)
+        run1 = self.tmp / "int1"
+        run2 = self.tmp / "int2"
+        answers = [
+            "", "", "", "", "", "", str(run1),
+            "y",
+            "y", "7", str(run2),
+            "c", "4", "2.0",
+            "y", "n",
+        ]
+        code, out, _ = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("Change which field?", out)
+        self.assertIn("omega0 = 0.5", (run1 / "job.txt").read_text())
+        self.assertIn("omega0 = 2.0", (run2 / "job.txt").read_text())
+        self.assertEqual(out.count("saved:"), 2)
+
+    def test_set_rewrites_inventory_prompt(self):
+        binary, _ = make_fake(self.tmp)
+        answers = ["1", "", "", "", "", "", "", "q"]
+        code, out, script = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "inventory [examples/force-sets/set1/deuteron.inv]: ",
+            script.prompts)
+        self.assertIn("examples/force-sets/set1/deuteron.inv", out)
+
+    def test_invalid_value_help_and_eof(self):
+        binary, _ = make_fake(self.tmp)
+        answers = ["9", "?", ""]
+        code, out, script = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("set expects 0, 1 or 2", out)
+        self.assertIn("Force set 0|1|2", out)
+        self.assertIn("force set [0]: ", script.prompts)
+
+    def test_probe_failure_returns_to_change_menu(self):
+        binary, _ = make_fake(
+            self.tmp, probe_text="capability: broken\n", probe_exit=2)
+        run_dir = self.tmp / "int3"
+        answers = [
+            "", "", "", "", "", "", str(run_dir),
+            "4", "2.0",
+            "q",
+        ]
+        code, out, _ = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("preflight failed; change a field or quit.", out)
+        self.assertIn("capability: broken", out)
+        self.assertIn("Change which field?", out)
+        self.assertFalse(run_dir.exists())
+
+    def test_run_prompt_invalid_input_does_not_reprobe(self):
+        binary, args_log = make_fake(self.tmp)
+        run_dir = self.tmp / "int5"
+        answers = [
+            "", "", "", "", "", "", str(run_dir),
+            "zzz", "?", "y", "n",
+        ]
+        code, out, _ = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("Review"), 1)
+        self.assertEqual(out.count("capability: ok"), 1)
+        probe_calls = [line for line in args_log.read_text().splitlines()
+                       if "--check" in line]
+        self.assertEqual(len(probe_calls), 1)
+        self.assertEqual(out.count("enter y, n, c or q"), 1)
+        self.assertTrue((run_dir / "out.csv").is_file())
+
+    def test_base_job_preserves_extra_keys(self):
+        binary, _ = make_fake(self.tmp)
+        base = self.write_text(
+            "base_extra.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "inventory = examples/force-sets/set1/deuteron.inv\n"
+            "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n"
+            "nn_table_w1 = examples/force-sets/set1/nn_w1.txt\n"
+            "csv = ignored.csv\n")
+        run_dir = self.tmp / "int6"
+        answers = ["", "", "", "", "", "", str(run_dir), "y", "n"]
+        code, out, _ = self.run_session(answers, binary, base_job=str(base))
+        self.assertEqual(code, 0)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertIn("nn_table_w1 = examples/force-sets/set1/nn_w1.txt",
+                      job_txt)
+        self.assertNotIn("csv =", job_txt)
+
+    def test_set_change_resets_base_and_drops_stale_keys(self):
+        binary, _ = make_fake(self.tmp)
+        base = self.write_text(
+            "base_set1.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "inventory = examples/force-sets/set1/deuteron.inv\n"
+            "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n"
+            "nn_table_w1 = examples/force-sets/set1/nn_w1.txt\n")
+        run_dir = self.tmp / "int7"
+        answers = [
+            "0", "", "", "", "", "", str(run_dir), "y", "n",
+        ]
+        code, out, _ = self.run_session(answers, binary, base_job=str(base))
+        self.assertEqual(code, 0)
+        self.assertIn("probe               exit 0", out)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertNotIn("nn_table_w1", job_txt)
+        self.assertIn("force_set = 0", job_txt)
+        self.assertIn("inventory = examples/force-sets/set0/deuteron.inv",
+                      job_txt)
+
+    def test_base_job_custom_inventory_kept_when_set_unchanged(self):
+        binary, _ = make_fake(self.tmp)
+        base = self.write_text(
+            "custom_inv.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "inventory = examples/force-sets/set2/deuteron.inv\n"
+            "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n")
+        run_dir = self.tmp / "int8"
+        answers = ["", "", "", "", "", "", str(run_dir), "y", "n"]
+        code, _, _ = self.run_session(answers, binary, base_job=str(base))
+        self.assertEqual(code, 0)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertIn("inventory = examples/force-sets/set2/deuteron.inv",
+                      job_txt)
+
+    def test_run_dir_display_relative_for_default_and_review_problem(self):
+        binary, _ = make_fake(self.tmp)
+        code, out, script = self.run_session(
+            ["", "", "", "", "", "", "", "q"], binary)
+        self.assertEqual(code, 0)
+        self.assertIn("run directory       runs/set0-deuteron-", out)
+        self.assertTrue(any(prompt.startswith(
+            "run directory [runs/set0-deuteron-") for prompt in script.prompts))
+        missing = self.write_text(
+            "missing_base.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/missing.txt\n"
+            "inventory = examples/force-sets/set0/deuteron.inv\n"
+            "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n")
+        run_dir = self.tmp / "int9"
+        answers = ["", "", "", "", "", "", str(run_dir), "q"]
+        code, out, _ = self.run_session(answers, binary,
+                                        base_job=str(missing))
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "problem             missing basis fixture: "
+            "examples/force-sets/fixtures/missing.txt", out)
+        self.assertIn("preflight failed; change a field or quit.", out)
+
+    def test_base_job_dense_and_state_rejected(self):
+        binary, _ = make_fake(self.tmp)
+        dense = self.write_text(
+            "dense_base.job",
+            "system = deuteron\n"
+            "basis = build/fixtures/deuteron_separable.txt\n"
+            "omega0 = 0.0\nlevels = 1\n")
+        code, _, err = call_cli(
+            ["interactive", "--job", str(dense), "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("force-set deuteron jobs", err)
+        state_base = self.write_text(
+            "state_base.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "inventory = examples/force-sets/set0/deuteron.inv\n"
+            "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n"
+            "state = state.txt\n")
+        code, _, err = call_cli(
+            ["interactive", "--job", str(state_base), "--binary",
+             str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("job key 'state' is not supported", err)
+
+    def test_missing_binary_exit_2(self):
+        missing = self.tmp / "missing"
+        code, _, err = call_cli(
+            ["interactive", "--binary", str(missing)])
+        self.assertEqual(code, 2)
+        self.assertIn("missing cgv2 binary", err)
+        self.assertIn("cmake --build build --target gausscode-cgv2", err)
+
+    def test_review_and_missing_binary_use_relative_paths(self):
+        original = deps.ROOT
+        build_dir = self.tmp / "build" / "cgv2"
+        build_dir.mkdir(parents=True)
+        binary, _ = make_fake(build_dir)
+        run_dir = self.tmp / "int10"
+        answers = ["", "", "", "", "", "", str(run_dir), "q"]
+        try:
+            deps.ROOT = self.tmp
+            code, out, _ = self.run_session(answers, binary)
+            self.assertEqual(code, 0)
+            self.assertIn(
+                "  binary              build/cgv2/fake_gausscode [ok]", out)
+            missing = build_dir / "missing_binary"
+            code, _, err = call_cli(
+                ["interactive", "--binary", str(missing)])
+            self.assertEqual(code, 2)
+            self.assertIn("missing cgv2 binary: build/cgv2/missing_binary",
+                          err)
+        finally:
+            deps.ROOT = original
+
+    def test_base_job_editing(self):
+        binary, _ = make_fake(self.tmp)
+        base = self.write_text(
+            "base.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "inventory = examples/force-sets/set1/deuteron.inv\n"
+            "force_set = 1\nomega0 = 2.0\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n")
+        run_dir = self.tmp / "int4"
+        answers = ["", "", "", "", "", "", str(run_dir), "", "n"]
+        code, out, _ = self.run_session(answers, binary, base_job=str(base))
+        self.assertEqual(code, 0)
+        self.assertIn("Review", out)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertIn("force_set = 1", job_txt)
+        self.assertIn("omega0 = 2.0", job_txt)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

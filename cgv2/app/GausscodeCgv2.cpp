@@ -1,11 +1,15 @@
 // Thin cgv2 CLI (R179): Set 0/1/2 capabilities inquiry and perturbative
-// runs through the cgv2 force-set reader/adapter. Library-only backend logic
-// stays in cgv2; CSV/table/record reuse the existing gausscode helpers.
+// runs through the cgv2 force-set reader/adapter. R190 adds `job FILE`
+// (shared cgv1 job keys; `--check` runs the same validation as a run
+// without solving or writing). Library-only backend logic stays in cgv2;
+// CSV/table/record reuse the existing gausscode helpers.
 #include "cgv2/Capabilities.h"
 #include "cgv2/ForceSet.h"
 #include "cgv2/SectorAdapter.h"
 #include "cgv2/StateExport.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -19,6 +23,7 @@
 #include "gausscode/Csv.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Hash.h"
+#include "gausscode/JobFile.h"
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/Sector.h"
 #include "gausscode/TableOutput.h"
@@ -32,6 +37,8 @@ namespace {
 void usage(std::ostream &os) {
   os << "usage: gausscode-cgv2 run --inventory FILE --basis FILE [options]\n"
         "       gausscode-cgv2 capabilities --inventory FILE [options]\n"
+        "       gausscode-cgv2 job FILE [key=value ...] [--format csv|table]\n"
+        "         [--check]\n"
         "Options: --force-set 0|1|2, --no-w1-3nf, --no-w1-4nf,\n"
         "  --nn-table-w1 PATH, --term b,kappa,g (repeatable),\n"
         "  --term-w1 b,kappa,g (repeatable), --particles A,\n"
@@ -45,6 +52,8 @@ void usage(std::ostream &os) {
 
 struct Options {
   std::string command;
+  std::string jobSource{"-"};
+  std::string system;
   std::string inventory;
   std::string basis;
   std::optional<ForceSet> forceSet;
@@ -59,6 +68,7 @@ struct Options {
   std::optional<int> component;
   std::optional<int> twoMT;
   std::optional<int> twoT;
+  std::optional<std::string> sectorText;
   gs::PerturbationStop stopAt{gs::PerturbationStop::W2};
   bool stopAtSet{false};
   std::optional<double> trap;
@@ -67,6 +77,7 @@ struct Options {
   std::optional<std::string> csvPath;
   std::optional<std::string> recordPath;
   std::optional<std::string> statePath;
+  bool check{false};
 };
 
 int parseInt(const std::string &text, const std::string &what) {
@@ -138,6 +149,159 @@ std::string orNone(const std::string &value) {
   return value.empty() ? "none" : value;
 }
 
+// Job-file key contract (R190). The shared keys follow cgv1 job-file
+// names; the cgv2-only keys mirror the remaining run options. `term` and
+// `term_w1` are whitespace-separated lists on one line (cgv1 syntax),
+// `omega0` carries a single trap, and `system` is checked against the
+// fixture. Anything else is rejected: silently ignoring a cgv1-only key
+// that changes physics would be worse than an error.
+const char *kKnownJobKeys =
+    "system, basis, inventory, force_set, omega0, levels, overlap_tolerance, "
+    "no_w1_3nf, no_w1_4nf, nn_table_w1, term, term_w1, sector, two_mt, "
+    "stop_at, channel, csv, record, format, particles, orbital_l, component, "
+    "state";
+
+bool isPhysConstKey(const std::string &key) {
+  static const char *keys[] = {"hbarC",    "mN",        "massN", "mpi",
+                               "massPi",   "gA",        "fpi",   "massP",
+                               "r_proton", "r2_neutron"};
+  for (const char *k : keys)
+    if (key == k)
+      return true;
+  return false;
+}
+
+bool parseJobFlag(const std::string &value) {
+  std::string v = value;
+  std::transform(v.begin(), v.end(), v.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  return v == "on" || v == "true" || v == "yes";
+}
+
+std::string parseJobSystem(const std::string &text, const std::string &what) {
+  if (text == "deuteron" || text == "triton" || text == "alpha" ||
+      text == "n-alpha" || text == "a6")
+    return text;
+  throw std::runtime_error(
+      what + " expects deuteron, triton, alpha, n-alpha or a6: '" + text + "'");
+}
+
+double parseSingleNumber(const std::string &text, const std::string &what) {
+  std::istringstream in(text);
+  std::vector<std::string> tokens;
+  std::string token;
+  while (in >> token)
+    tokens.push_back(token);
+  if (tokens.size() != 1)
+    throw std::runtime_error(what + " expects a single value");
+  return parseDouble(tokens.front(), what);
+}
+
+std::vector<ManyBodyInput> parseTermList(const std::string &text,
+                                         const std::string &what) {
+  std::istringstream in(text);
+  std::vector<ManyBodyInput> terms;
+  std::string token;
+  while (in >> token)
+    terms.push_back(parseTerm(token, what));
+  if (terms.empty())
+    throw std::runtime_error(what + " expects at least one b,kappa,g term");
+  return terms;
+}
+
+void applyJobKey(const std::string &key, const std::string &value,
+                 Options &opt) {
+  if (key == "system") {
+    opt.system = parseJobSystem(value, "job key 'system'");
+  } else if (key == "basis") {
+    opt.basis = value;
+  } else if (key == "inventory") {
+    opt.inventory = value;
+  } else if (key == "force_set") {
+    opt.forceSet = parseForceSet(value, "job key 'force_set'");
+  } else if (key == "omega0") {
+    opt.trap = parseSingleNumber(value, "job key 'omega0'");
+  } else if (key == "levels") {
+    const int levels = parseInt(value, "job key 'levels'");
+    if (levels != 1)
+      throw std::runtime_error(
+          "job key 'levels' must be 1 (cgv2 solves one level)");
+  } else if (key == "overlap_tolerance") {
+    opt.overlapTolerance = parseDouble(value, "job key 'overlap_tolerance'");
+  } else if (key == "no_w1_3nf") {
+    opt.noW1ThreeNf = parseJobFlag(value);
+  } else if (key == "no_w1_4nf") {
+    opt.noW1FourNf = parseJobFlag(value);
+  } else if (key == "nn_table_w1") {
+    opt.w1Table = value;
+  } else if (key == "term") {
+    for (const ManyBodyInput &term : parseTermList(value, "job key 'term'"))
+      opt.h0Terms.push_back(term);
+  } else if (key == "term_w1") {
+    for (const ManyBodyInput &term : parseTermList(value, "job key 'term_w1'"))
+      opt.w1Terms.push_back(term);
+  } else if (key == "sector") {
+    opt.sectorText = value;
+  } else if (key == "two_mt") {
+    opt.twoMT = parseInt(value, "job key 'two_mt'");
+  } else if (key == "stop_at") {
+    opt.stopAt = gs::parsePerturbationStop(value);
+    opt.stopAtSet = true;
+  } else if (key == "channel") {
+    opt.channel = value;
+  } else if (key == "csv") {
+    opt.csvPath = value;
+  } else if (key == "record") {
+    opt.recordPath = value;
+  } else if (key == "format") {
+    if (value != "csv" && value != "table")
+      throw std::runtime_error("job key 'format' expects csv or table");
+    opt.format = value;
+  } else if (key == "particles") {
+    opt.particles = parseInt(value, "job key 'particles'");
+  } else if (key == "orbital_l") {
+    opt.orbitalL = parseInt(value, "job key 'orbital_l'");
+  } else if (key == "component") {
+    opt.component = parseInt(value, "job key 'component'");
+  } else if (key == "state") {
+    opt.statePath = value;
+  } else if (key == "two_t") {
+    throw std::runtime_error(
+        "job key 'two_t' is not supported by cgv2 job files (--two-t is a "
+        "capabilities-only flag)");
+  } else if (isPhysConstKey(key)) {
+    throw std::runtime_error("job key '" + key +
+                             "' is not supported by cgv2 job files (the "
+                             "fixture supplies physconst)");
+  } else {
+    throw std::runtime_error("unknown job key '" + key +
+                             "' (known keys: " + kKnownJobKeys + ")");
+  }
+}
+
+void printCapabilitiesBlock(std::ostream &os, const ResolvedForceSet &fs,
+                            const QuantumContext &ctx,
+                            const CapabilityResult &result) {
+  const OrderingSummary ord = orderingSummary(fs);
+  const OperatorCharacter oc = forceSetCharacter(fs);
+  os << "force_set: " << forceSetName(fs.set) << "\n";
+  os << "ordering: " << ord.str() << "\n";
+  os << "pair_h0: " << pairForceRecord(fs, Placement::H0) << "\n";
+  os << "pair_w1: " << pairForceRecord(fs, Placement::W1) << "\n";
+  os << "operator_character: rotation="
+     << (oc.rotation == RotationalCharacter::Scalar ? "scalar" : "non-scalar")
+     << " parity="
+     << (oc.parity == ParityCharacter::Even
+             ? "even"
+             : (oc.parity == ParityCharacter::Odd ? "odd" : "mixed"))
+     << " isospin="
+     << (oc.isospin == IsospinCharacter::Scalar ? "scalar" : "tz-conserving")
+     << "\n";
+  os << "context: " << quantumContextRecord(ctx) << "\n";
+  os << "capability: " << (result.ok ? std::string("ok") : result.message)
+     << "\n";
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -145,7 +309,6 @@ int main(int argc, char **argv) {
     Options opt;
     // --sector is stored as text and parsed once --particles/--basis
     // determine A.
-    std::optional<std::string> sectorText;
     {
       if (argc < 2) {
         usage(std::cerr);
@@ -156,87 +319,138 @@ int main(int argc, char **argv) {
         usage(std::cout);
         return 0;
       }
-      if (opt.command != "run" && opt.command != "capabilities")
+      if (opt.command != "run" && opt.command != "capabilities" &&
+          opt.command != "job")
         throw std::runtime_error("unknown command '" + opt.command +
-                                 "' (use run or capabilities)");
+                                 "' (use run, capabilities or job)");
     }
-    for (int i = 2; i < argc; ++i) {
-      std::string arg = argv[i];
-      std::string inlineValue;
-      bool hasInline = false;
-      if (arg.rfind("--", 0) == 0) {
-        const size_t eq = arg.find('=');
-        if (eq != std::string::npos) {
-          inlineValue = arg.substr(eq + 1);
-          arg = arg.substr(0, eq);
-          hasInline = true;
+    if (opt.command == "job") {
+      // Job mode: `job FILE [key=value ...] [--format csv|table] [--check]`.
+      // Strip --format/--check before JobFile::loadCli (which treats bare
+      // tokens as job paths); CLI key=value overrides beat the file and
+      // --format beats both, matching cgv1 job mode.
+      std::vector<std::string> jobTokens;
+      std::optional<std::string> cliFormat;
+      for (int i = 2; i < argc; ++i) {
+        const std::string token = argv[i];
+        if (token == "--check") {
+          opt.check = true;
+        } else if (token == "--format") {
+          if (i + 1 >= argc)
+            throw std::runtime_error("--format needs a value");
+          cliFormat = argv[++i];
+        } else if (token.rfind("--format=", 0) == 0) {
+          cliFormat = token.substr(9);
+        } else if (token == "--help" || token == "-h") {
+          usage(std::cout);
+          return 0;
+        } else if (token.rfind("--", 0) == 0) {
+          throw std::runtime_error("unrecognized option '" + token + "'");
+        } else {
+          jobTokens.push_back(token);
         }
       }
-      auto value = [&]() -> std::string {
-        if (hasInline)
-          return inlineValue;
-        if (i + 1 >= argc)
-          throw std::runtime_error(arg + " needs a value");
-        return argv[++i];
-      };
-      if (arg == "--sector") {
-        sectorText = value();
-      } else if (arg == "--inventory") {
-        opt.inventory = value();
-      } else if (arg == "--basis") {
-        opt.basis = value();
-      } else if (arg == "--force-set") {
-        opt.forceSet = parseForceSet(value(), arg);
-      } else if (arg == "--no-w1-3nf") {
-        opt.noW1ThreeNf = true;
-      } else if (arg == "--no-w1-4nf") {
-        opt.noW1FourNf = true;
-      } else if (arg == "--nn-table-w1") {
-        opt.w1Table = value();
-      } else if (arg == "--term") {
-        opt.h0Terms.push_back(parseTerm(value(), arg));
-      } else if (arg == "--term-w1") {
-        opt.w1Terms.push_back(parseTerm(value(), arg));
-      } else if (arg == "--particles") {
-        opt.particles = parseInt(value(), arg);
-      } else if (arg == "--orbital-l") {
-        opt.orbitalL = parseInt(value(), arg);
-      } else if (arg == "--channel") {
-        opt.channel = value();
-      } else if (arg == "--component") {
-        opt.component = parseInt(value(), arg);
-      } else if (arg == "--two-mt") {
-        opt.twoMT = parseInt(value(), arg);
-      } else if (arg == "--two-t") {
-        opt.twoT = parseInt(value(), arg);
-      } else if (arg == "--stop-at") {
-        opt.stopAt = gs::parsePerturbationStop(value());
-        opt.stopAtSet = true;
-      } else if (arg == "--trap") {
-        opt.trap = parseDouble(value(), arg);
-      } else if (arg == "--overlap-tolerance") {
-        opt.overlapTolerance = parseDouble(value(), arg);
-      } else if (arg == "--format") {
-        opt.format = value();
-        if (opt.format != "csv" && opt.format != "table")
-          throw std::runtime_error("--format expects csv or table");
-      } else if (arg == "--csv") {
-        opt.csvPath = value();
-      } else if (arg == "--record") {
-        opt.recordPath = value();
-      } else if (arg == "--state") {
-        opt.statePath = value();
-      } else if (arg == "--help" || arg == "-h") {
-        usage(std::cout);
-        return 0;
-      } else {
-        throw std::runtime_error("unrecognized option '" + arg + "'");
+      if (cliFormat && *cliFormat != "csv" && *cliFormat != "table")
+        throw std::runtime_error("--format expects csv or table");
+      bool haveJobFile = false;
+      for (const std::string &token : jobTokens)
+        if (token.find('=') == std::string::npos)
+          haveJobFile = true;
+      if (!haveJobFile)
+        throw std::runtime_error("job FILE is required");
+      gs::JobFile job;
+      if (!job.loadCli(jobTokens))
+        return 2;
+      opt.jobSource = job.srcName();
+      for (const auto &kv : job.all())
+        applyJobKey(kv.first, kv.second, opt);
+      if (cliFormat)
+        opt.format = *cliFormat;
+    } else {
+      for (int i = 2; i < argc; ++i) {
+        std::string arg = argv[i];
+        std::string inlineValue;
+        bool hasInline = false;
+        if (arg.rfind("--", 0) == 0) {
+          const size_t eq = arg.find('=');
+          if (eq != std::string::npos) {
+            inlineValue = arg.substr(eq + 1);
+            arg = arg.substr(0, eq);
+            hasInline = true;
+          }
+        }
+        auto value = [&]() -> std::string {
+          if (hasInline)
+            return inlineValue;
+          if (i + 1 >= argc)
+            throw std::runtime_error(arg + " needs a value");
+          return argv[++i];
+        };
+        if (arg == "--sector") {
+          opt.sectorText = value();
+        } else if (arg == "--inventory") {
+          opt.inventory = value();
+        } else if (arg == "--basis") {
+          opt.basis = value();
+        } else if (arg == "--force-set") {
+          opt.forceSet = parseForceSet(value(), arg);
+        } else if (arg == "--no-w1-3nf") {
+          opt.noW1ThreeNf = true;
+        } else if (arg == "--no-w1-4nf") {
+          opt.noW1FourNf = true;
+        } else if (arg == "--nn-table-w1") {
+          opt.w1Table = value();
+        } else if (arg == "--term") {
+          opt.h0Terms.push_back(parseTerm(value(), arg));
+        } else if (arg == "--term-w1") {
+          opt.w1Terms.push_back(parseTerm(value(), arg));
+        } else if (arg == "--particles") {
+          opt.particles = parseInt(value(), arg);
+        } else if (arg == "--orbital-l") {
+          opt.orbitalL = parseInt(value(), arg);
+        } else if (arg == "--channel") {
+          opt.channel = value();
+        } else if (arg == "--component") {
+          opt.component = parseInt(value(), arg);
+        } else if (arg == "--two-mt") {
+          opt.twoMT = parseInt(value(), arg);
+        } else if (arg == "--two-t") {
+          opt.twoT = parseInt(value(), arg);
+        } else if (arg == "--stop-at") {
+          opt.stopAt = gs::parsePerturbationStop(value());
+          opt.stopAtSet = true;
+        } else if (arg == "--trap") {
+          opt.trap = parseDouble(value(), arg);
+        } else if (arg == "--overlap-tolerance") {
+          opt.overlapTolerance = parseDouble(value(), arg);
+        } else if (arg == "--format") {
+          opt.format = value();
+          if (opt.format != "csv" && opt.format != "table")
+            throw std::runtime_error("--format expects csv or table");
+        } else if (arg == "--csv") {
+          opt.csvPath = value();
+        } else if (arg == "--record") {
+          opt.recordPath = value();
+        } else if (arg == "--state") {
+          opt.statePath = value();
+        } else if (arg == "--help" || arg == "-h") {
+          usage(std::cout);
+          return 0;
+        } else {
+          throw std::runtime_error("unrecognized option '" + arg + "'");
+        }
       }
     }
     if (opt.inventory.empty())
-      throw std::runtime_error("--inventory FILE is required");
-    if (opt.command == "run" && opt.basis.empty())
-      throw std::runtime_error("--basis FILE is required for run");
+      throw std::runtime_error(opt.command == "job"
+                                   ? "job requires the key 'inventory'"
+                                   : "--inventory FILE is required");
+    if ((opt.command == "run" || opt.command == "job") && opt.basis.empty())
+      throw std::runtime_error(opt.command == "run"
+                                   ? "--basis FILE is required for run"
+                                   : "job requires the key 'basis'");
+    if (opt.command == "job" && opt.system.empty())
+      throw std::runtime_error("job requires the key 'system'");
 
     ReadOptions read;
     read.expectedSet = opt.forceSet;
@@ -252,6 +466,11 @@ int main(int argc, char **argv) {
     std::optional<gs::Fixture> fx;
     if (!opt.basis.empty())
       fx = gs::readFixture(opt.basis);
+    if (opt.command == "job" && fx && !fx->system.empty() &&
+        fx->system != opt.system)
+      throw std::runtime_error("job key 'system' ('" + opt.system +
+                               "') does not match the fixture system '" +
+                               fx->system + "'");
     int particles = 0;
     if (fx)
       particles = fx->particles;
@@ -263,19 +482,19 @@ int main(int argc, char **argv) {
     if (particles < 2 || particles > 6)
       throw std::runtime_error(
           "--particles A (A=2..6) or --basis FILE is required");
-    if (opt.statePath && opt.command != "run")
+    if (opt.statePath && opt.command == "capabilities")
       throw std::runtime_error("--state is only valid with run");
     if (opt.statePath && !checkStateExportCapability().ok)
       throw std::runtime_error(checkStateExportCapability().message);
-    if (opt.command == "run" && opt.twoT)
+    if (opt.command != "capabilities" && opt.twoT)
       throw std::runtime_error(
           "--two-t is only valid with capabilities (run takes twice-T from "
           "the fixture sector or --sector)");
-    if (opt.stopAtSet && opt.command != "run")
+    if (opt.stopAtSet && opt.command == "capabilities")
       throw std::runtime_error("--stop-at is only valid with run");
     std::optional<gs::Sector> sector;
-    if (sectorText)
-      sector = parseSector(*sectorText, particles, "--sector");
+    if (opt.sectorText)
+      sector = parseSector(*opt.sectorText, particles, "--sector");
     else if (fx && fx->hasSector) {
       sector = fx->sector;
       if (sector->particles == 0)
@@ -290,43 +509,29 @@ int main(int argc, char **argv) {
     if (opt.component)
       ctx.clusterComponent = *opt.component;
 
-    if (opt.command == "capabilities") {
-      int twoT = 0;
+    auto capabilityTwoT = [&]() {
       if (opt.twoT)
-        twoT = *opt.twoT;
-      else if (sector)
-        twoT = sector->twoT;
-      else if (particles == 3)
-        twoT = 1; // A=3 ground-state sector T=1/2
-      else if (particles == 4)
-        twoT = 0; // A=4 T=0 ground state
-      const CapabilityResult result =
-          checkForceSetContext(fs, ctx, twoT, cgv1BackendCapabilities());
-      const OrderingSummary ord = orderingSummary(fs);
-      const OperatorCharacter oc = forceSetCharacter(fs);
-      std::cout << "force_set: " << forceSetName(fs.set) << "\n";
-      std::cout << "ordering: " << ord.str() << "\n";
-      std::cout << "pair_h0: " << pairForceRecord(fs, Placement::H0) << "\n";
-      std::cout << "pair_w1: " << pairForceRecord(fs, Placement::W1) << "\n";
-      std::cout << "operator_character: rotation="
-                << (oc.rotation == RotationalCharacter::Scalar ? "scalar"
-                                                               : "non-scalar")
-                << " parity="
-                << (oc.parity == ParityCharacter::Even
-                        ? "even"
-                        : (oc.parity == ParityCharacter::Odd ? "odd" : "mixed"))
-                << " isospin="
-                << (oc.isospin == IsospinCharacter::Scalar ? "scalar"
-                                                           : "tz-conserving")
-                << "\n";
-      std::cout << "context: " << quantumContextRecord(ctx) << "\n";
-      std::cout << "capability: "
-                << (result.ok ? std::string("ok") : result.message) << "\n";
+        return *opt.twoT;
+      if (sector)
+        return sector->twoT;
+      if (particles == 3)
+        return 1; // A=3 ground-state sector T=1/2
+      if (particles == 4)
+        return 0; // A=4 T=0 ground state
+      return 0;
+    };
+
+    if (opt.command == "capabilities") {
+      const CapabilityResult result = checkForceSetContext(
+          fs, ctx, capabilityTwoT(), cgv1BackendCapabilities());
+      printCapabilitiesBlock(std::cout, fs, ctx, result);
       return result.ok ? 0 : 2;
     }
 
     if (!fx)
-      throw std::runtime_error("--basis FILE is required for run");
+      throw std::runtime_error(opt.command == "run"
+                                   ? "--basis FILE is required for run"
+                                   : "job requires the key 'basis'");
     struct Case {
       int twoS;
       int twoT;
@@ -351,7 +556,7 @@ int main(int argc, char **argv) {
         throw std::runtime_error("--channel is only valid for A=5,6");
       cases = {{sector->twoS, sector->twoT, gs::sectorLabel(*sector)}};
     } else {
-      if (sectorText)
+      if (opt.sectorText)
         throw std::runtime_error("A=5,6 use --component, not --sector");
       std::string label;
       if (particles == 5)
@@ -369,11 +574,7 @@ int main(int argc, char **argv) {
         opt.trap ? *opt.trap : (fx->traps.empty() ? 0.0 : fx->traps[0]);
     const double tol =
         opt.overlapTolerance ? *opt.overlapTolerance : fx->overlapTolerance;
-    const OrderingSummary ord = orderingSummary(fs);
-    const TableProvenance tableProv = tableProvenance(fs, systemContext(ctx));
-    std::vector<gs::PerturbativeRow> rows;
-    std::optional<StateExportFile> stateFile;
-    for (const Case &cc : cases) {
+    auto makeBase = [&](const Case &cc) {
       gs::PerturbativeSectorSpec base;
       base.particles = particles;
       base.basis0 = fx->basis;
@@ -385,11 +586,39 @@ int main(int argc, char **argv) {
       base.overlapTolerance = tol;
       base.physConst = fx->physConst;
       base.stop = opt.stopAt;
-      const gs::PerturbativeSectorSpec spec = adaptForceSet(fs, ctx, base);
+      return base;
+    };
+    if (opt.command == "job" && opt.check) {
+      // Authoritative job preflight: the same validation as a run
+      // (capability check plus adapter/materialization) without solving or
+      // writing anything. The printed block matches `capabilities` on ok.
+      CapabilityResult result = checkForceSetContext(fs, ctx, capabilityTwoT(),
+                                                     cgv1BackendCapabilities());
+      if (result.ok) {
+        try {
+          for (const Case &cc : cases)
+            (void)adaptForceSet(fs, ctx, makeBase(cc));
+        } catch (const std::exception &error) {
+          result = CapabilityResult{false, error.what()};
+        }
+      }
+      printCapabilitiesBlock(std::cout, fs, ctx, result);
+      return result.ok ? 0 : 2;
+    }
+    const OrderingSummary ord = orderingSummary(fs);
+    const TableProvenance tableProv = tableProvenance(fs, systemContext(ctx));
+    std::vector<gs::PerturbativeRow> rows;
+    std::optional<StateExportFile> stateFile;
+    const std::string systemName =
+        fx->system.empty() ? (opt.system.empty() ? "system" : opt.system)
+                           : fx->system;
+    for (const Case &cc : cases) {
+      const gs::PerturbativeSectorSpec spec =
+          adaptForceSet(fs, ctx, makeBase(cc));
       const gs::PerturbativeSystem system = gs::buildPerturbativeSystem(spec);
       const gs::PerturbativeLevel lv = gs::solvePerturbativeSystem(system);
       gs::PerturbativeRow row;
-      row.system = fx->system.empty() ? "system" : fx->system;
+      row.system = systemName;
       row.channel = cc.channel;
       row.h0Mev = trap;
       row.index = 0;
@@ -556,7 +785,8 @@ int main(int argc, char **argv) {
       fx->physConst.dump(record);
       if (stateFile)
         record << " " << stateExportRecord(*stateFile);
-      record << " status=ok code_version=" << gs::codeVersion()
+      record << " job=" << opt.jobSource
+             << " status=ok code_version=" << gs::codeVersion()
              << " code_commit=" << gs::codeCommit() << "\n";
       record.flush();
       if (!record)

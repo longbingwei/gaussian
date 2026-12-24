@@ -136,7 +136,12 @@ reject `--sector`, `run` rejects `--two-t`, A=2..4 reject `--orbital-l`
 and cluster channels); R189 adds `--stop-at H0|W1|W2` (record
 `stop_at=`) to stop at the reference, after first-order W1 or at full
 second order, with `--state` writing a v2 reference-only state for
-`H0`. The conservative F3 adapter exposes only what
+`H0`; R190 adds `job FILE [key=value ...] [--format csv|table]
+[--check]` (cgv1-style job files with the shared keys plus cgv2-only
+`particles`/`orbital_l`/`channel`/`component`/`state`, strict
+unknown-key rejection, record `job=`, and `--check` running the full
+run validation through the adapter without solving or writing). The
+conservative F3 adapter exposes only what
 `gausscode_core` can guarantee and rejects unsupported quantum/symmetry
 contexts (O48/O50); wavefunction output is tracked as O51.
 
@@ -476,9 +481,12 @@ be layered and compare against it:
    Pin one A=2 row, one A=3/4 explicit row and one A=5/6 selected
    component/SD smoke.
 4. **Example/CLI tests:** `TestCgv2Cli` (R179) exercises the thin
-   `gausscode-cgv2` CLI (`capabilities`, `run`) on the committed Set
-   0/1/2 fixtures/inventories and compares rows with the golden values;
-   retain cgv1 reference checks until promotion.
+   `gausscode-cgv2` CLI (`capabilities`, `run`, R190 `job`) on the
+   committed Set 0/1/2 fixtures/inventories and compares rows with the
+   golden values; R190 adds committed-job CSV parity against
+   `gausscode job`, `--check` adapter preflight, job-key/flag
+   equivalence and rejections; retain cgv1 reference checks until
+   promotion.
 
 5. **Independent invariant tests:** beyond cgv1 parity, test Gaussian
    and operator identities, Pauli-null projections, overlap/kinetic

@@ -1,3 +1,209 @@
+# 2026-12-24: R197 rename summary label E_cum_MeV -> E_cumulative_MeV
+
+- Renamed the UI force-set summary label for `cumulative_mev` from
+  `E_cum_MeV` to `E_cumulative_MeV` (`render.SUMMARY_LABELS`, tests, docs);
+  CSV headers and values unchanged.
+- Gates: `TestGausscodeUi` 47 tests; `check-fast --parallel 12` passed
+  48/48; `py_compile` and `git diff --check` clean; no C++ changes.
+
+# 2026-12-24: R196 physics-symbol labels in the UI summary and form
+
+- `render.summary_text` now maps CSV columns to physics display labels:
+  force-set `channel`, `E0_MeV`, `E1_MeV`, `E2_MeV`, `E_cum_MeV`,
+  `r_m_fm`, `Δr_m_fm`, `r_p_fm`, `r_ch_fm`, `Δr_ch_fm`, `pair_H0`,
+  `pair_W1` under a `stop level:` header; dense `channel`, `h0_MeV`,
+  `E_MeV`, `r_m_fm`, `r_ch_fm`, `force`, `R_fm`, `g_MeV`. Pair records
+  are formatted for display with symbols and units: `common:<g>,range:<R>`
+  -> `g_s = g_t = <g> MeV, R = <R> fm`; `singlet:<gs>,triplet:<gt>,
+  range:<R>` -> `g_s = <gs> MeV, g_t = <gt> MeV, R = <R> fm` (verbatim
+  numbers, raw fallback on unknown tokens). Values stay verbatim; CSV
+  headers, record tokens and job keys keep lowercase machine names.
+- Interactive form labels: `force set`, `inventory`, `basis`,
+  `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`, `run directory`;
+  old short aliases (`set`, `trap`, `stop-at`, `overlap-tolerance`,
+  `run dir`) still accepted in the change-field menu; validation messages
+  use `stop level`/`overlap tolerance`.
+- Tests: `TestGausscodeUi` 47 tests (physics labels in both summaries,
+  pair formatting common/singlet-triplet/fallback, updated interactive
+  prompts and review labels).
+- Docs: `manual.md`, `cli-ui-plan.md`, `testing.md`, O55 detail, worklog.
+- Gates: `TestGausscodeUi` 11.36 s; `check-fast --parallel 12` passed
+  48/48; `py_compile` and `git diff --check` clean; no C++ changes.
+
+# 2026-12-23: R195 MeV unit labels in the UI summary
+
+- `render.summary_text` now prints `_MeV` labels (`e0_MeV`, `e1_MeV`,
+  `e2_MeV`, `cumulative_MeV`, `h0_MeV`, `energy_MeV`, `strength_MeV`) via
+  a `_summary_label` helper; values stay verbatim from the CSV and CSV
+  headers keep the lowercase `_mev` names (golden/reference format
+  unchanged). Covers both force-set and dense summaries.
+- Tests: `TestGausscodeUi` expected summary layouts updated (46 tests).
+- Docs: `manual.md` (label capitalization note), O55 detail, worklog.
+- Gates: `TestGausscodeUi` 11.60 s; `check-fast --parallel 12` passed
+  48/48; `py_compile` and `git diff --check` clean; no C++ changes.
+
+# 2026-12-23: R194 relative binary path in the interactive review
+
+- The interactive review `binary` line and the missing-binary error now
+  use `display_path` (repo-relative inside the repository, absolute
+  outside), completing the R193 screen-filename rule; `describe`, options,
+  probe command and the generated job dependency header already did.
+- Test: `TestGausscodeUi` `test_review_and_missing_binary_use_relative_paths`
+  (binary under a repo-relative build directory and a missing binary
+  message; 46 tests total).
+- Docs: `manual.md`, O55 detail, worklog.
+- Gates: `TestGausscodeUi` 11.03 s; `check-fast --parallel 12` passed
+  48/48; `py_compile` and `git diff --check` clean; no C++ changes.
+
+# 2026-12-23: R193 interactive set reset and relative screen filenames
+
+- Interactive form: changing `set` now resets the base values to the new
+  committed template as well as rewriting `force_set` and the default
+  inventory, dropping base-only keys (for example `nn_table_w1` from a
+  set-1 base when switching to set 0, which previously left the probe
+  failing with no way to remove the key); keeping the set unchanged
+  preserves a custom inventory and the base's extra keys.
+- Relative filenames on screen: `deps.display_path` (repo-relative inside
+  the repository, absolute outside) is used for the `describe` manifest,
+  options, probe command, problem lines, the `run` `saved:` block and the
+  interactive run-dir display (stored absolute); the `next:` hint uses
+  `./scripts/gausscode_ui.py` at the repository root and an absolute
+  launcher otherwise with a relative job path. Problems are structured
+  (`deps.Problem` message + path) so compact and full rendering do not use
+  string surgery. Saved `manifest.txt` keeps absolute paths and full
+  hashes; the native `job=` record is unchanged.
+- `describe` options are printed one `  key = value` line per option under
+  an `options:` heading (path-valued keys compacted when absolute under
+  the repository).
+- Tests: `TestGausscodeUi` 45 tests (set-change reset and custom-inventory
+  preservation, relative run-dir display and review problems, per-line
+  options with compact path values, relative problem paths on screen vs
+  absolute in saved manifests, relative preflight errors, `next:` hint
+  forms, relative/absolute `saved:` formatting).
+- Docs: manual, `cli-ui-plan.md`, `testing.md`, O55 detail, worklog.
+- Gates: `TestGausscodeUi` 10.97 s; `check-fast --parallel 12` passed
+  48/48 in 56.28 s ctest (61.81 s wall); `py_compile` and
+  `git diff --check` clean; no C++ changes.
+
+# 2026-12-23: R192 UI audit fixes, job-mode option rejection and per-line summary
+
+- C++ job-mode option rejection: `gausscode-cgv2 job` and cgv1
+  `gausscode job` now reject unknown `--options` (only `--format`,
+  `--check` (cgv2) and `--help`/`-h` are accepted; previously
+  `JobFile::loadCli` ignored them as extra job paths and ran the job).
+  `gausscode job --help` prints usage. Tests: `TestCgv2Cli` (`--bogus`),
+  `TestJobFile` (`--bogus` with no csv output, `job --help`).
+- Python UI audit fixes (`scripts/gausscode_ui/`):
+  - probe guard in `deps.build_plan`: exit-0 probe stdout must be a
+    capabilities block (first `force_set:`, last `capability:`); a cgv1
+    binary passed via `--binary` is reported as an unsupported binary
+    (never ok); native `--check` failures keep their message.
+  - `interactive --job` preserves non-form keys of the base job (for
+    example `nn_table_w1`), drops `csv`/`record`, rejects dense base jobs
+    and base jobs with `state`.
+  - `deuteron new --out` write errors report exit 2 (no traceback).
+  - `Run?` prompt loops locally: invalid input or `?` no longer re-runs
+    the probe or reprints the review; preflight-failure wording.
+  - `run.execute` appends `run: exit N`, `result: ok|failed`,
+    `csv: written|missing` to `manifest.txt`; manifest preflight line is
+    `preflight: ok|failed`.
+  - summary prints one `label: value` line per quantity with values
+    copied verbatim from the CSV (no rounding), one block per channel,
+    blank line between blocks, `stop_at:` header; added
+    `delta_matter_radius_fm`, `point_proton_radius_fm`,
+    `delta_charge_radius_fm`.
+  - console `describe` manifest compact: repo-relative paths and
+    12-character SHA-256 prefix (with `...`), compact probe command;
+    saved `manifest.txt` keeps absolute paths and full hashes.
+- Tests: `TestGausscodeUi` 40 tests (probe guard, base-job preservation,
+  dense/state base rejection, missing `--out` directory, `Run?`
+  no-reprobe, manifest run results, exact summary layout/verbatim
+  values, compact describe vs full manifest, `job --bogus`).
+- Docs: manual (job sections unknown options, UI manifest/summary/
+  interactive rules), `cli-ui-plan.md`, `testing.md`, `forces.md`,
+  `open-items.md` (O54/O55; remaining minor follow-ups recorded),
+  worklog.
+- Gates: `TestCgv2Cli`, `TestJobFile`, `TestGausscodeUi` passed; full
+  `check-all --parallel 12` passed in 349.08 s (default 88/88 148.87 s,
+  heavy 4/4 120.50 s, legacy 23/23 25.689 s, reference data OK 49.7 s);
+  clang-format dry-run and `git diff --check` clean.
+
+# 2026-12-23: R191 deuteron-first Python UI layer
+
+- Added `scripts/gausscode_ui.py` (executable stdlib-only launcher) and
+  `scripts/gausscode_ui/`: `job.py` (JobFile-compatible discovery reader),
+  `deps.py` (path discovery/hashes, cgv2/cgv1 backend rule, `job --check`
+  probe, hints), `render.py` (manifest, dependency header, summary through
+  `gausscode_report.py`), `run.py` (single-job run glue: run dir,
+  job/manifest snapshots, log, absolute csv/record overrides), `deuteron.py`
+  (committed `setN` templates, form fields/validation), `interactive.py`
+  (form/review/change-field/run loop) and `__main__.py` (`describe`, `run`,
+  `deuteron new`, `interactive`, all with `--help`).
+- Rules: deuteron only; `inventory` selects cgv2 (with `job --check`
+  probe), otherwise dense cgv1 (file checks only); `state` rejected for
+  now; job path cwd then repo root, job-relative paths resolve against
+  repo root and child cwd is repo root; default run dir
+  `runs/<parent>-<stem>-<timestamp>/` (git-ignored), `--out` resolved
+  against caller cwd and refused unless `--force`; csv/record redirected
+  into run dir; exit 0/2. `deuteron new` and interactive start from the
+  committed deuteron templates (no A=2 schema flags in Python) and write a
+  dependency comment header; interactive shows defaults, `?` help, `q`
+  quit, probe failure returns to the numbered change-field menu, generated
+  job becomes `<run dir>/job.txt`.
+- Tests: `scripts/tests/test_gausscode_ui.py` (35 tests, fake binaries
+  only) and CTest `TestGausscodeUi` (`shared;fast;cli`); covers `--help`,
+  reader parity, discovery/hashes/backend rule/probe/output-hint rules,
+  run argv/cwd/overrides/refusal/failure, new options/header/overwrite,
+  summary schemas and scripted interactive sessions.
+- Docs: `manual.md` "Python UI (`gausscode_ui`)", `cli-ui-plan.md` UI
+  section + non-goals update, `testing.md`, `README.md` tooling pointer,
+  O55 register entry, `.gitignore` `runs/`.
+- Trial: `gausscode_ui.py run` on committed set0/1/2 deuteron jobs
+  reproduces the known rows (set0 E0 -1.732014, E1 -4.810164/-2.463046,
+  E2 -1.679524/-0.456060; set1 E1 -7.103065/-4.755948, E2 -3.765263/
+  -2.137299; set2 E0 -3.394389/+0.799636, E1 -7.057974/-1.728102,
+  E2 -2.356730/-0.533783); interactive session smoke passes.
+- Gates: TestGausscodeUi 7.77 s; check-fast --parallel 12 passed 48/48 in
+  56.38 s ctest (62.26 s wall); git diff --check clean; no C++ changes.
+
+# 2026-12-23: R190 native `gausscode-cgv2 job` command
+
+- Added `gausscode-cgv2 job FILE [key=value ...] [--format csv|table]
+  [--check]` (`cgv2/app/GausscodeCgv2.cpp`), reading cgv1-style job
+  files through `gausscode::JobFile`: shared keys `system`, `basis`,
+  `inventory`, `force_set`, `omega0` (single trap), `levels` (must be
+  1), `overlap_tolerance`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`,
+  `term`/`term_w1` (whitespace-separated lists), `sector`, `two_mt`,
+  `stop_at`, `channel`, `csv`, `record`, `format`, plus cgv2-only
+  `particles`, `orbital_l`, `component`, `state`; `system` is required
+  and must match the fixture, `basis`/`inventory` are required; unknown
+  keys (including cgv1-only keys and physical-constant keys) and
+  `two_t` are rejected; `key=value` overrides beat the file and
+  `--format` beats both.
+- `--check` runs the same validation as `run` up to `adaptForceSet`
+  (capability + adapter/materialization checks and the `state`
+  single-channel rule) without solving or writing csv/record/state; its
+  printed capabilities block is byte-identical to `capabilities` on
+  success with the verdict on the last line (exit 0/2). The record line
+  gains `job=<path>` in job mode and `job=-` in flag mode.
+- Tests (`TestCgv2Cli`): CSV parity with `gausscode job` for all 15
+  committed `examples/force-sets/set{0,1,2}/*.job` files (A=2..4 as-is,
+  A=5/6 with the explicit `component=0`), `--check` equals capabilities
+  and writes nothing, `--check` rejects the Set-2 bad-fixture
+  materialization error and A=2 `state`, key/flag equivalence
+  (stop_at, overlap_tolerance, sector, two_mt, omega0, term/term_w1
+  lists, nn_table_w1, component/orbital_l, particles, state, channel
+  rejection), override/`--format` precedence, unknown/constant/`two_t`/
+  levels/omega0/system/missing-key rejections, `job` usage.
+- Docs: `manual.md` (job section, key table, precedence, `--check`,
+  record `job=`), `forces.md` (O54), `cgv2.md`, `cgv2/README.md`,
+  `testing.md`, `open-items.md` (O54 detail; O50 stale
+  `cluster_component` corrected to `component`).
+- Gates: `TestCgv2Cli` 28.23 s; full `check-all --parallel 12` passed
+  in 356.32 s (default 87/87 152.63 s, heavy 4/4 122.28 s, legacy 23/23
+  26.614 s, reference data OK 50.6 s); clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-22: R189 Perturbation stop levels H0/W1/W2
 
 - Added `PerturbationStop { H0, W1, W2 }` to `PerturbativeSectorSpec`/

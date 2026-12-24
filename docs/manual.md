@@ -738,6 +738,117 @@ message on stderr.
   targets are reported as skipped); the default continues and exits
   nonzero if any target failed.
 
+## Python UI (`gausscode_ui`)
+
+`scripts/gausscode_ui.py` (executable, standard library only) is the
+deuteron-first UI over the native job commands. It works from any
+working directory: job paths are tried against the current directory and
+then the repository root, job-internal paths resolve against the
+repository root, and the native child runs with the repository root as
+its cwd. Only `system = deuteron` jobs are supported for now; other
+systems and the `state` job key are rejected with "not supported by the
+UI yet". Exit codes are 0 (ok) and 2 (any problem). Every command has
+`--help` with examples.
+
+    ./scripts/gausscode_ui.py describe JOB [--no-probe] [--binary PATH]
+    ./scripts/gausscode_ui.py run JOB [--out DIR] [--force] [--binary PATH]
+    ./scripts/gausscode_ui.py deuteron new --set 0|1|2 [options] [--out JOB]
+    ./scripts/gausscode_ui.py interactive [--job BASE]
+
+`describe` lists every dependency of the job - job file, basis fixture,
+cgv2 inventory, inventory `table=` paths resolved relative to the
+inventory directory, optional `nn_table_w1`/`nn_table` - with
+repo-relative paths (absolute when outside the repository), existence
+and a 12-character SHA-256 prefix on screen, plus the binary, the job
+options (one `  key = value` line each under an `options:` heading;
+path-valued keys use the same relative display rule), output redirect
+note, the exact run command and, for cgv2 jobs (a job with an `inventory`
+key), the verbatim output of `gausscode-cgv2 job JOB --check`. All
+filenames printed on screen - manifest, options, probe command, problems,
+`run` paths, the interactive review `binary` line and the interactive
+`run dir` (and missing-binary message) - are repo-relative when inside the
+repository and absolute otherwise; the saved `manifest.txt` keeps
+absolute paths and full hashes, and the native `job=` record stays as
+passed. A probe that exits 0 without printing a capabilities block (for
+example a cgv1 binary passed with `--binary`) is reported as an
+unsupported binary, not as ok. The probe is skipped when an input or
+binary is missing or with `--no-probe`; dense cgv1 jobs (no `inventory`
+key) have file checks only. Missing generated fixtures hint
+`ctest --test-dir build -R ExportFixtures`; missing binaries hint
+`cmake --build build --target gausscode-cgv2` or `... --target
+gausscode`. Problem lines use the relative display path on screen
+(`missing basis fixture: examples/...`) and absolute paths in the saved
+manifest.
+
+`run` does not re-run the probe: it writes `job.txt` (snapshot) and
+`manifest.txt` (absolute inputs, full hashes, command, `preflight: ok`,
+plus `run: exit N`, `result: ok|failed` and `csv: written|missing`
+appended after the run) into the run directory before starting, invokes
+`[binary, "job", JOB, csv=<dir>/out.csv, record=<dir>/out.rec,
+format=table]` with absolute paths and captures the log in `run.log`.
+The summary copies the selected CSV values verbatim (no rounding or
+reformatting), one physics `label: value` line per quantity with one
+block per channel separated by a blank line, preceded by `stop level:
+<level>` for force-set rows. Selected CSV columns and their display
+labels: `channel`; `e0_mev` `E0_MeV`, `e1_mev` `E1_MeV`, `e2_mev`
+`E2_MeV`, `cumulative_mev` `E_cumulative_MeV`, `matter_radius_fm` `r_m_fm`,
+`delta_matter_radius_fm` `Δr_m_fm`, `point_proton_radius_fm` `r_p_fm`,
+`charge_radius_fm` `r_ch_fm`, `delta_charge_radius_fm` `Δr_ch_fm`,
+`pair_h0` `pair_H0`, `pair_w1` `pair_W1` (47-column force-set rows; CSV
+read by header with `scripts/gausscode_report.read_csv`); `channel`,
+`h0_mev` `h0_MeV`, `energy_mev` `E_MeV`, `matter_radius_fm` `r_m_fm`,
+`charge_radius_fm` `r_ch_fm`, `force`, `range_fm` `R_fm`,
+`strength_mev` `g_MeV` (16-column dense rows). Pair values are formatted
+for display with physics symbols and units: `common:<g>,range:<R>` →
+`g_s = g_t = <g> MeV, R = <R> fm`, `singlet:<g_s>,triplet:<g_t>,range:<R>`
+→ `g_s = <g_s> MeV, g_t = <g_t> MeV, R = <R> fm` (values themselves
+unchanged). CSV headers, record tokens and job keys keep the lowercase
+machine names (`e0_mev`, `pair_h0`, ...). The default directory is
+`runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
+resolved against the caller's cwd and must not already exist unless
+`--force` is given. `csv`/`record` job keys are redirected into the run
+directory; on failure the log tail is printed and the exit code is 2.
+The printed `saved:` block uses repo-relative names for files under the
+repository (for example `runs/set0-deuteron-.../out.csv`) and absolute
+names for outside directories such as temporary `--out` targets.
+
+`deuteron new` starts from the committed
+`examples/force-sets/setN/deuteron.job` template (the A=2 `no_w1_3nf`/
+`no_w1_4nf` keys come from the template), applies `--set`, `--inventory`,
+`--basis`, `--trap` (job key `omega0`), `--stop-at` and
+`--overlap-tolerance` (only given optional keys are written) and emits
+the job with a commented dependency manifest header; `--out JOB` writes
+a file (refusing to overwrite without `--force`, reporting write errors
+as exit 2), otherwise the text goes to stdout. It never runs the job.
+The `next:` hint prints `./scripts/gausscode_ui.py describe <job>` from
+the repository root (an absolute launcher path from another cwd) with the
+job path relative when it is inside the repository.
+
+`interactive [--job BASE]` (default: set0 template) asks for `force set`
+(0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
+(h0 = ħω0, job key `omega0`), `stop level` (default `W2`), `overlap
+tolerance` (empty shows `(fixture default)`) and `run directory`.
+`--job BASE` must be a force-set
+deuteron job (an `inventory` key); dense base jobs and base jobs with
+`state` are rejected. Keys of `BASE` outside the form fields (for
+example `nn_table_w1`) are preserved; `csv`/`record` output keys are
+dropped (redirected into the run directory). Each field shows its
+default; Enter keeps it, `?` shows help, `q` quits. Changing `set`
+rewrites both `force_set` and the default inventory and resets the base
+to the new set's template (dropping base-only keys such as
+`nn_table_w1` from the old base); keeping the set unchanged preserves a
+custom inventory and the base's extra keys; editing `inventory` alone
+leaves `force_set` unchanged so the probe reports the mismatch. The run
+directory is stored as an absolute path but displayed relative when it is
+inside the repository. The review prints the fields and the
+`job --check` output (problem lines use relative paths); a failed preflight
+returns to the numbered change-field menu. On `Run? [Y/n, c=change,
+q=quit]` invalid input or `?` re-prompts in place without re-running the
+probe; the generated job is written to `<run dir>/job.txt` with the
+dependency header and used as the input job. After the summary, `Again
+with changed parameters? [y/N]` loops back to the change-field menu.
+EOF exits cleanly; `readline` is enabled only when stdin is a terminal.
+
 ## cgv2 CLI (`gausscode-cgv2`)
 
 Thin Set 0/1/2 front end over the cgv2 force-set reader/adapter (built at
@@ -746,6 +857,7 @@ gausscode-cgv2`):
 
     gausscode-cgv2 capabilities --inventory FILE [options]
     gausscode-cgv2 run --inventory FILE --basis FILE [options]
+    gausscode-cgv2 job FILE [key=value ...] [--format csv|table] [--check]
 
 `capabilities` reads a `force_set = 0|1|2` inventory, validates it and
 prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
@@ -782,6 +894,35 @@ reference is not the lowest retained state`; SD needs a fixture whose
 L=0 reference is the lowest retained state. Errors exit 2 with a
 `gausscode-cgv2:` message.
 
+`job FILE [key=value ...] [--format csv|table] [--check]` reads a
+cgv1-style job file (`key = value`, `#` comments, `&` continuation, the
+last occurrence of a key wins) using the shared key names `system`,
+`basis`, `inventory`, `force_set`, `omega0` (one trap; a list is
+rejected), `levels` (must be 1), `overlap_tolerance`, `no_w1_3nf`,
+`no_w1_4nf`, `nn_table_w1`, `term` and `term_w1` (whitespace-separated
+`b,kappa,g` lists on one line, as in cgv1), `sector`, `two_mt`,
+`stop_at`, `channel`, `csv`, `record`, `format`, plus the cgv2-only keys
+`particles`, `orbital_l`, `component` and `state`. `system` is required
+(one of `deuteron`, `triton`, `alpha`, `n-alpha`, `a6`) and must match
+the fixture's `system` line when present; `basis` and `inventory` are
+required. Command-line `key=value` overrides beat the file and
+`--format` beats both (so `--format` overrides a `format=` key or
+override). Other keys, including cgv1-only keys and physical-constant
+keys (the fixture supplies `physconst`), are rejected with the known-key
+list; `two_t` is not a job key (`--two-t` stays a `capabilities` flag).
+Unknown `--options` in job mode are rejected with `unrecognized option`
+(only `--format`, `--check` and `--help`/`-h` are accepted).
+All 15 committed `examples/force-sets/set{0,1,2}/*.job` files produce
+byte-identical CSV through `gausscode job` and `gausscode-cgv2 job`; the
+A=5/6 jobs need the explicit cgv2 `component = N` key (`component=0`
+matches the cgv1 default; cgv1 warns about the unknown key and ignores
+it). `--check` performs the same validation as a run - inventory,
+fixture, capability, adapter/materialization and the `--state`
+single-channel rule - without solving or writing `csv`/`record`/`state`,
+and prints the same `capabilities` block (byte-identical on success);
+its final line carries the verdict (`capability: ok` or the error
+message) and the exit code is 0/2.
+
 `--record PATH` writes one line of space-separated `key=value` tokens
 with no whitespace inside values: `record: mode=cgv2 basis_sha256=...
 basis_hash=... inventory_sha256=... inventory_tables=...
@@ -793,10 +934,11 @@ pair_w1=... iteration=... ordering=... context=... [pieces=... tensor_mode=...
 d_wave_probability=... nn_tables=w1:... w1_table_sha256=...
 h0_table_sha256= consumed_blocks=... ignored_blocks=...]
 reference_blocks=... physconst=... [state_file=... state_sha256=...]
-status=ok code_version=... code_commit=...`. The `ordering` value is the
-compact `;`-separated form (the `capabilities` display keeps `"; "`),
-`sector` appears for A=3/4, and the Set-1 table fields appear when a W1
-table is present.
+job=PATH|- status=ok code_version=... code_commit=...`. The `ordering`
+value is the compact `;`-separated form (the `capabilities` display keeps
+`"; "`), `sector` appears for A=3/4, the Set-1 table fields appear when a
+W1 table is present, and `job` is the job-file path (or `job=-` in flag
+mode).
 
 `--state FILE` (R180; single-channel A=3..6 Stage A runs, gated on
 `checkStateExportCapability`) writes a v3 state file containing the
@@ -821,7 +963,8 @@ degenerate J=1/2,3/2 partners). The cgv1 `gausscode` CLI (including its
 lines, `#` comments, `&` continuation, last occurrence wins;
 command-line `key=value` overrides; `--format` sets the stdout format
 (CLI wins over the job key/override); precedence command line, job,
-fixture, default.
+fixture, default. Other `--options` are rejected with `unrecognized
+option` (job mode accepts only `--format` and `--help`/`-h`).
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `format`,

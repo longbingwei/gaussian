@@ -215,6 +215,19 @@ int main() {
                << "\nmN = 940\nmassN = 941\n";
     }
     CHECK(run("job \"" + jobFile.string() + "\"") != 0);
+    {
+      const fs::path bogusErr = tempPath("bogus_err.txt");
+      const fs::path bogusCsv = tempPath("bogus.csv");
+      CHECK(run("job \"" + jobFile.string() + "\" --bogus csv=\"" +
+                bogusCsv.string() + "\" 2> \"" + bogusErr.string() + "\"") !=
+            0);
+      CHECK(readAll(bogusErr).find("unrecognized option '--bogus'") !=
+            std::string::npos);
+      CHECK(!fs::exists(bogusCsv));
+      CHECK(run("job --help > \"" + bogusErr.string() + "\"") == 0);
+      CHECK(readAll(bogusErr).find("gausscode job FILE") != std::string::npos);
+      fs::remove(bogusErr);
+    }
     fs::remove(errFile);
     fs::remove(outCsv);
   }
