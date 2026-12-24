@@ -1,3 +1,25 @@
+# 2026-12-24: R211 commit realistic bases, UI defaults and basis tutorial
+
+- Committed realistic spin-local force-set bases under
+  `examples/force-sets/bases/`: `deuteron.txt` (160 isotropic X/R widths
+  `0.05..30` via native `basis import`, sha256 `89cadb59f0c8...`) and
+  `triton.txt` (native trial family, 320 shapes, seed 513, sha256
+  `125c012a6d91...`). Both have zero base force `force spin-local 2.0 0.0
+  0.0`, `traps 0.0`, `overlap_tolerance 1e-08`.
+- UI defaults (`deuteron.DEFAULT_BASIS`, `a3.DEFAULT_BASIS`,
+  `initial_state` and `new_values`) now point to the committed bases;
+  `state_from_job` still preserves an explicit base-job basis, and the
+  tiny `examples/force-sets/fixtures/` files remain for the committed
+  example jobs/tests.
+- Added the manual tutorial "Tutorial: realistic force-set bases for A=2
+  and A=3" covering native trial generation, A=2 import limitation/grid,
+  `basis list/check/create/refresh`, generated A=3 sector handling and
+  legacy/dense fixture separation; updated examples README,
+  cli-ui-plan, testing, open-items O55.
+- Tests updated for the new default basis paths/overlap display
+  (`TestGausscodeUi` 82 tests in 29.39 s); `py_compile` and
+  `git diff --check` clean (no C++ changes).
+
 # 2026-12-24: R210 show fixture default overlap tolerance in interactive form
 
 - Added `deps.fixture_overlap_tolerance(path)` (display-only read of the

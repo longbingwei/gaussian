@@ -25,7 +25,7 @@ BASE_JOBS = {
     "1": TEMPLATE_ROOT / "set1" / "triton.job",
     "2": TEMPLATE_ROOT / "set2" / "triton.job",
 }
-DEFAULT_BASIS = "examples/force-sets/fixtures/triton.txt"
+DEFAULT_BASIS = "examples/force-sets/bases/triton.txt"
 STOP_LEVELS = deuteron.STOP_LEVELS
 TARGET_JOB_KEYS = deuteron.TARGET_JOB_KEYS
 TARGET_ATTRS_COMMON = deuteron.TARGET_ATTRS_COMMON
@@ -223,7 +223,7 @@ def initial_state(set_number="0", now=None):
     """Form state seeded from the committed setN triton template job."""
     values = base_values(set_number)
     set_num = validate_set(values.get("force_set", set_number))
-    basis = values.get("basis", DEFAULT_BASIS)
+    basis = DEFAULT_BASIS
     return FormState(
         set_number=set_num,
         inventory=values.get("inventory", default_inventory(set_num)),
@@ -335,10 +335,9 @@ def new_values(set_number="0", inventory=None, basis=None, trap=None,
         t=t)
     values = base_values(set_number)
     values["force_set"] = set_number
+    values["basis"] = DEFAULT_BASIS if basis is None else basis
     if inventory is not None:
         values["inventory"] = inventory
-    if basis is not None:
-        values["basis"] = basis
     if trap is not None:
         values["omega0"] = trap
     if stop_at is not None:

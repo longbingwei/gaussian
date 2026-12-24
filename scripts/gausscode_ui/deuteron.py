@@ -26,7 +26,7 @@ BASE_JOBS = {
     "1": TEMPLATE_ROOT / "set1" / "deuteron.job",
     "2": TEMPLATE_ROOT / "set2" / "deuteron.job",
 }
-DEFAULT_BASIS = "examples/force-sets/fixtures/deuteron.txt"
+DEFAULT_BASIS = "examples/force-sets/bases/deuteron.txt"
 STOP_LEVELS = ("H0", "W1", "W2")
 
 
@@ -200,7 +200,7 @@ def initial_state(set_number="0", now=None):
     """Form state seeded from the committed setN deuteron template job."""
     values = base_values(set_number)
     set_num = validate_set(values.get("force_set", set_number))
-    basis = values.get("basis", DEFAULT_BASIS)
+    basis = DEFAULT_BASIS
     return FormState(
         set_number=set_num,
         inventory=values.get("inventory", default_inventory(set_num)),
@@ -297,10 +297,9 @@ def new_values(set_number="0", inventory=None, basis=None, trap=None,
     """Build job values for `deuteron new` (only given keys are overridden)."""
     values = base_values(set_number)
     values["force_set"] = set_number
+    values["basis"] = DEFAULT_BASIS if basis is None else basis
     if inventory is not None:
         values["inventory"] = inventory
-    if basis is not None:
-        values["basis"] = basis
     if trap is not None:
         values["omega0"] = trap
     if stop_at is not None:

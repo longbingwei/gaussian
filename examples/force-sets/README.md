@@ -4,11 +4,16 @@ Committed tiny examples for the declarative force-set schema (`force_set =
 0|1|2`, O44). Each set directory contains:
 
 - `fixtures/` (shared): tiny hand-authored spin-local basis fixtures for
-  A=2–6 (added with R120; no generator metadata). New basis fixtures can
-  be generated with native `gausscode basis`; `scripts/gausscode_ui.py
-  basis list|check|create|refresh` manages native bases under
-  `build/basis` and lists these committed fixtures/read-only legacy
-  `build/fixtures` sets.
+  A=2–6 used by the example jobs/tests (added with R120; no generator
+  metadata). New basis fixtures can be generated with native `gausscode
+  basis`; `scripts/gausscode_ui.py basis list|check|create|refresh`
+  manages native bases under `build/basis` and lists these committed
+  fixtures/read-only legacy `build/fixtures` sets.
+- `bases/` (shared): committed realistic spin-local force-set bases used
+  by the UI defaults: `deuteron.txt` (160 isotropic X/R widths via native
+  `basis import`) and `triton.txt` (native trial family, 320 shapes, seed
+  513). Both use zero base force (`force spin-local 2.0 0.0 0.0`) and
+  `traps 0.0`; see the basis tutorial in `docs/manual.md`.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`

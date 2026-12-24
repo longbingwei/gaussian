@@ -653,7 +653,7 @@ class TestNew(UIBase):
             "# template: examples/force-sets/set1/deuteron.job", header)
         self.assertTrue(any(
             line.startswith("# basis fixture: "
-                            "examples/force-sets/fixtures/deuteron.txt "
+                            "examples/force-sets/bases/deuteron.txt "
                             "sha256=") for line in header))
         self.assertTrue(any(
             line.startswith("# inventory: examples/force-sets/set1/"
@@ -814,7 +814,7 @@ class TestA3(UIBase):
         self.assertEqual(values["inventory"],
                          "examples/force-sets/set0/set0.inv")
         self.assertEqual(values["basis"],
-                         "examples/force-sets/fixtures/triton.txt")
+                         "examples/force-sets/bases/triton.txt")
         self.assertEqual(values["sector"], "0,1,1,1,1")
         self.assertEqual(values["two_mt"], "-1")
         self.assertNotIn("pair_h0_a_fm", values)
@@ -1467,7 +1467,10 @@ class TestInteractive(UIBase):
         self.assertTrue((run_dir / "out.csv").is_file())
         self.assertIn("trap (ħω0, MeV) [0.5]: ", script.prompts)
         self.assertIn("stop level [W2]: ", script.prompts)
-        self.assertIn("overlap tolerance [1e-8]: ", script.prompts)
+        self.assertIn(
+            "basis [examples/force-sets/bases/deuteron.txt]: ",
+            script.prompts)
+        self.assertIn("overlap tolerance [1e-08]: ", script.prompts)
         self.assertIn("H0 a (fm) [14.04720563349528]: ",
                       script.prompts)
         self.assertIn("H0 r_e (fm) [2.2165]: ", script.prompts)
@@ -1524,7 +1527,9 @@ class TestInteractive(UIBase):
         no_line.write_text("system deuteron\n")
         self.assertEqual(deps.fixture_overlap_tolerance(no_line), "1e-8")
         state = deuteron.initial_state("0")
-        self.assertEqual(state.overlap_default, "1e-8")
+        self.assertEqual(state.overlap_default, "1e-08")
+        self.assertEqual(
+            state.basis, "examples/force-sets/bases/deuteron.txt")
         edited = interactive._prompt_field(
             state, "basis", "basis", "text", "",
             lambda prompt="": str(custom), None, deuteron)

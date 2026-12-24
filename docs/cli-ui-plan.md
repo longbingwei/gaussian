@@ -197,7 +197,8 @@ deliberately narrow for the first trial:
   switches system; the explicit `a3 interactive` shortcut skips the
   prompt; form fields `force set`, `inventory`,
   `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`
-  (displays the fixture's value, e.g. `[1e-8]`), H0 pair
+  (displays the fixture's value, e.g. `[1e-8]`; UI default bases live in
+  `examples/force-sets/bases/`), H0 pair
   targets prefilled from native defaults unless the base job has explicit
   targets, fixed-range `R` prompted only when exactly one of `a`/`r_e`
   is set (or `R` is already set), `run directory`; defaults shown,

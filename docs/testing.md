@@ -405,7 +405,9 @@ CTest targets:
   R209 adds numeric H0/W1 many-body prompt/default/override/flag tests
   and base-job `term`/`no_*` defaults; R210 checks the displayed fixture
   overlap tolerance (`1e-8`, custom `2.5e-9`, missing/fallback, basis
-  edit refresh).
+  edit refresh); R211 points the UI defaults at the committed realistic
+  bases under `examples/force-sets/bases/` and adds the manual basis
+  tutorial.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

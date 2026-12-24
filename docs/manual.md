@@ -1043,6 +1043,71 @@ fixture parsing):
   as cwd), while `--out`/`--dir` resolve against the caller's cwd.
   Systems are `deuteron`, `triton`, `alpha`, `n-alpha` and `a6`.
 
+#### Tutorial: realistic force-set bases for A=2 and A=3
+
+The committed `examples/force-sets/fixtures/*.txt` files are tiny smoke
+fixtures used by the example jobs/tests. The UI defaults instead point to
+the committed realistic spin-local bases under `examples/force-sets/bases/`:
+
+- `examples/force-sets/bases/deuteron.txt` — 160 isotropic X/R widths
+  spanning `0.05..30` (generated with `basis import`);
+- `examples/force-sets/bases/triton.txt` — native trial family, 320
+  shapes, seed 513.
+
+Both use `force spin-local 2.0 0.0 0.0` (zero base force; the force-set
+inventory supplies the pair force), `traps 0.0` and
+`overlap_tolerance 1e-08`. This is required for the Set 0/1/2
+explicit-sector path.
+
+**A=3 (native trial generator):**
+
+```bash
+./scripts/gausscode_ui.py basis create triton \
+    --kind spin-local --family trial --shapes 320 --seed 513 \
+    --range 2.0 --strength 0 --spin-strength 0 --traps 0
+```
+
+This writes `build/basis/triton.txt` (or use `--out FILE`). The native
+trial generator has no A=2 spin-local mode, so A=2 needs `basis import`:
+
+**A=2 (widths import):**
+
+```bash
+python3 - <<'PY' > /tmp/deuteron_widths.txt
+n, lo, hi = 160, 0.05, 30.0
+for i in range(n):
+    print(repr(lo * (hi / lo) ** (i / (n - 1))))
+PY
+./build/gausscode basis import deuteron \
+    --out build/basis/deuteron.txt \
+    --kind spin-local --range 2.0 --strength 0 --spin-strength 0 \
+    --traps 0 --widths /tmp/deuteron_widths.txt
+rm -f /tmp/deuteron_widths.txt
+```
+
+`gausscode_ui.py basis create` forwards generation options to `gausscode
+basis <system>`; `basis import` (A=2 spin-local and custom-width bases) is
+invoked through the native CLI directly. `basis create` refuses to
+overwrite; use `basis refresh` to regenerate and report old/new hashes.
+Check and list the results with:
+
+```bash
+./scripts/gausscode_ui.py basis list
+./scripts/gausscode_ui.py basis check deuteron
+./scripts/gausscode_ui.py basis check triton
+```
+
+To use a generated/committed basis, pass `--basis FILE` to
+`deuteron new`/`a3 new` or edit the `basis` field in `interactive`. The UI
+`a3` commands write the `sector = ...` key explicitly, so a generated
+A=3 fixture without a `sector` line works with `a3 new`/`a3 interactive`
+(use `sector=0,1,1,1,1` if editing a raw job). Always run `describe` or
+`a3 new ...` preflight (`job --check`) before a long solve. The dense
+legacy replay fixtures (`ctest --test-dir build -R ExportFixtures`, or
+`.venv/bin/python legacy/scripts/export_basis.py --large --out
+build/fixtures`) are separate: they are generated replay data with their
+own force and are not a drop-in spin-local force-set basis.
+
 ## cgv2 CLI (`gausscode-cgv2`)
 
 Thin Set 0/1/2 front end over the cgv2 force-set reader/adapter (built at
