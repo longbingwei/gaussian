@@ -120,7 +120,7 @@ def build_parser():
     p_new.add_argument("--basis", help="basis fixture path override")
     p_new.add_argument("--trap", help="trap hbar*w0 in MeV (job key omega0)")
     p_new.add_argument("--stop-at", choices=("H0", "W1", "W2"),
-                       help="perturbation stop level")
+                       help="perturbation stop level (default H0)")
     p_new.add_argument("--overlap-tolerance",
                        help="positive overlap tolerance")
     p_new.add_argument("--a", help="common H0 pair scattering length in fm")
@@ -194,7 +194,7 @@ def build_parser():
     p_a3_new.add_argument("--trap",
                           help="trap hbar*w0 in MeV (job key omega0)")
     p_a3_new.add_argument("--stop-at", choices=("H0", "W1", "W2"),
-                          help="perturbation stop level")
+                          help="perturbation stop level (default H0)")
     p_a3_new.add_argument("--overlap-tolerance",
                           help="positive overlap tolerance")
     p_a3_new.add_argument("--z", help="protons Z=1 (3H) or 2 (3He) "

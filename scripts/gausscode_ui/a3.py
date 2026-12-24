@@ -129,7 +129,7 @@ def validate_t(text):
 
 
 def extra_fields(state):
-    return list(EXTRA_FIELDS) + manybody.fields()
+    return list(EXTRA_FIELDS) + manybody.fields(state.stop_at)
 
 
 def two_mt_value(z):
@@ -229,7 +229,7 @@ def initial_state(set_number="0", now=None):
         inventory=values.get("inventory", default_inventory(set_num)),
         basis=basis,
         omega0=values.get("omega0", "0.0"),
-        stop_at=values.get("stop_at", "W2"),
+        stop_at=values.get("stop_at", "H0"),
         overlap_tolerance=values.get("overlap_tolerance", ""),
         overlap_default=fixture_overlap_tolerance(basis),
         run_dir=default_run_dir(set_num, now),
@@ -274,7 +274,7 @@ def state_from_job(job_path, now=None):
         inventory=values.get("inventory", default_inventory(set_num)),
         basis=basis,
         omega0=values.get("omega0", "0.0"),
-        stop_at=values.get("stop_at", "W2"),
+        stop_at=values.get("stop_at", "H0"),
         overlap_tolerance=values.get("overlap_tolerance", ""),
         overlap_default=fixture_overlap_tolerance(basis),
         run_dir=str(ROOT / "runs" / f"{parent}-{resolved.stem}-{stamp}"),
@@ -342,6 +342,8 @@ def new_values(set_number="0", inventory=None, basis=None, trap=None,
         values["omega0"] = trap
     if stop_at is not None:
         values["stop_at"] = stop_at
+    elif "stop_at" not in values:
+        values["stop_at"] = "H0"
     if overlap_tolerance is not None:
         values["overlap_tolerance"] = overlap_tolerance
     values["sector"] = sector_text(state)

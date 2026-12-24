@@ -885,7 +885,7 @@ names for outside directories such as temporary `--out` targets.
 `deuteron new` starts from the committed
 `examples/force-sets/setN/deuteron.job` template (the A=2 `no_w1_3nf`/
 `no_w1_4nf` keys come from the template), applies `--set`, `--inventory`,
-`--basis`, `--trap` (job key `omega0`), `--stop-at`,
+`--basis`, `--trap` (job key `omega0`), `--stop-at` (default `H0`),
 `--overlap-tolerance` and the H0 pair target flags `--a`/`--re`/`--R`
 (Sets 0/1) or `--singlet-a`/`--singlet-re`/`--singlet-R` and
 `--triplet-a`/`--triplet-re`/`--triplet-R` (Set 2) (only given optional
@@ -906,7 +906,9 @@ job path relative when it is inside the repository.
 `interactive [--job BASE]` first asks `system [deuteron]:` (Enter keeps
 deuteron; `a3`/`triton` selects the A=3 form) and then asks for `force
 set` (0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
-(h0 = ħω0, job key `omega0`), `stop level` (default `W2`), `overlap
+(h0 = ħω0, job key `omega0`), `stop level` (default `H0`; when `H0`,
+the W1 many-body prompts are skipped and state-derived W1 keys are
+omitted), `overlap
 tolerance` (empty uses and displays the selected fixture's
 `overlap_tolerance`, e.g. `[1e-8]`, falling back to the native default
 `1e-8` if absent/invalid; editing `basis` refreshes the displayed
@@ -989,18 +991,22 @@ interactive --job BASE` accepts only `system = triton` jobs and reads
 `two_mt`/`sector` into `Z/L/S/T`; unlike `interactive`, this explicit
 A=3 shortcut does not prompt for the system.
 
-`a3 interactive` also prompts the four 3NF/4NF many-body terms as
+`a3 interactive` prompts the 3NF/4NF many-body terms as
 `H0 3NF (kappa,strength)`, `H0 4NF`, `W1 3NF` and `W1 4NF`, with
 defaults from `gausscode-cgv2 manybody` for the selected inventory and
-any `--job BASE` `term`/`term_w1`/`no_*` overrides. Enter keeps the
+any `--job BASE` `term`/`term_w1`/`no_*` overrides. When `stop level` is
+`H0`, the W1 3NF/4NF prompts are skipped (and hidden from the
+change-field menu/review), and generated jobs omit state-derived W1
+keys; choosing `W1`/`W2` reveals them again. Enter keeps the
 default, `no` disables, and `kappa,strength` sets/overrides; numeric
 terms are written as `term`/`term_w1` (`b,kappa,strength` lists), while
 `no` writes `no_h0_* = yes`/`no_w1_* = yes`. For the committed A=3
 inventories H0 3NF/4NF default to `no` (absent) and W1 3NF/4NF default
-to their inventory values. `a3 new` flags `--h0-3nf`, `--h0-4nf`,
-`--w1-3nf` and `--w1-4nf` take `KAPPA,STRENGTH` or `none`; numeric flags
-query the inventory to preserve unspecified terms (the native binary is
-required), while `none`-only flags need no query.
+to their inventory values. `a3 new` defaults to `stop_at = H0`; flags
+`--h0-3nf`, `--h0-4nf`, `--w1-3nf` and `--w1-4nf` take
+`KAPPA,STRENGTH` or `none`; numeric flags query the inventory to
+preserve unspecified terms (the native binary is required), while
+`none`-only flags need no query.
 
 ### Basis management (`basis`)
 

@@ -196,7 +196,8 @@ deliberately narrow for the first trial:
   `deuteron` default and `a3`/`triton` option; the change menu also
   switches system; the explicit `a3 interactive` shortcut skips the
   prompt; form fields `force set`, `inventory`,
-  `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`
+  `basis`, `trap (ħω0, MeV)`, `stop level` (default `H0`; H0 hides the
+  W1 3NF/4NF prompts and omits state-derived W1 keys), `overlap tolerance`
   (displays the fixture's value, e.g. `[1e-8]`; UI default bases live in
   `examples/force-sets/bases/`), H0 pair
   targets prefilled from native defaults unless the base job has explicit

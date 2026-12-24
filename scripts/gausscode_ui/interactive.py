@@ -47,7 +47,7 @@ FIELDS_PRE = [
     ("omega0", "trap (ħω0, MeV)", "trap",
      "Trap strength h0 = ħω0 in MeV (job key omega0)"),
     ("stop_at", "stop level", "stop",
-     "Perturbation stop level H0|W1|W2 (default W2)"),
+     "Perturbation stop level H0|W1|W2 (default H0)"),
     ("overlap_tolerance", "overlap tolerance", "tolerance",
      "Positive overlap tolerance; empty uses the fixture default shown "
      "in brackets"),

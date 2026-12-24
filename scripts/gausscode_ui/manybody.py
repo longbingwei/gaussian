@@ -28,11 +28,14 @@ def _attrs_for(placement):
     return [term for term in TERMS if term[4] == placement]
 
 
-def fields():
-    return [(attr, f"{label} (kappa,strength)", "manybody",
-             f"{label} as kappa_fm2,strength_MeV or no to disable; "
-             "default from the inventory query")
-            for attr, label, _disable, _rank, _placement, _qkey in TERMS]
+def fields(stop_at=None):
+    out = [(attr, f"{label} (kappa,strength)", "manybody",
+            f"{label} as kappa_fm2,strength_MeV or no to disable; "
+            "default from the inventory query")
+           for attr, label, _disable, _rank, _placement, _qkey in TERMS]
+    if str(stop_at or "").strip().upper() == "H0":
+        out = [field for field in out if not field[0].startswith("w1_")]
+    return out
 
 
 def parse_pair(text, what="many-body"):
@@ -164,7 +167,10 @@ def apply_values(values, state):
     state_values = {attr: getattr(state, attr, "") for attr in ATTRS}
     if not any(state_values.values()):
         return values
-    for placement, term_key in _TERM_KEYS.items():
+    stop_at = str(getattr(state, "stop_at", "")).strip().upper()
+    placements = ["h0"] if stop_at == "H0" else ["h0", "w1"]
+    for placement in placements:
+        term_key = _TERM_KEYS[placement]
         values.pop(term_key, None)
         for term in _attrs_for(placement):
             values.pop(term[2], None)

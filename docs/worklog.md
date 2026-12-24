@@ -1,3 +1,19 @@
+# 2026-12-24: R212 interactive stop default H0 and skip W1 prompts
+
+- UI stop-level default changed to `H0` for `deuteron`/`a3`
+  `initial_state`, `state_from_job` fallback, and `new_values` when the
+  template has no `stop_at`; form/CLI help updated.
+- `manybody.fields(stop_at)` hides `W1 3NF`/`W1 4NF` fields when
+  `stop_at == H0`; `manybody.apply_values` skips W1 placement while at
+  H0 (omitting state-derived `term_w1`/`no_w1_*` keys, preserving base
+  keys); choosing W1/W2 in the change menu reveals them again.
+- Tests updated/added for H0 defaults, skipped W1 prompts, W1 prompts
+  present at stop W1, W1 key omission at H0 (`TestGausscodeUi` 82 tests).
+- Docs: manual dry/wet stop-level and A=3 many-body prompt text,
+  cli-ui-plan, testing, open-items O55.
+- Gates: `TestGausscodeUi` 82 tests in 28.28 s; `py_compile` and
+  `git diff --check` clean (no C++ changes).
+
 # 2026-12-24: R211 commit realistic bases, UI defaults and basis tutorial
 
 - Committed realistic spin-local force-set bases under

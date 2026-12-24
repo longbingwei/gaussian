@@ -727,6 +727,7 @@ class TestNew(UIBase):
         self.assertEqual(code, 0, err)
         path = self.write_text("new_def0.job", out)
         values = job.read_job(path)
+        self.assertEqual(values["stop_at"], "H0")
         self.assertEqual(values["pair_h0_a_fm"], "14.04720563349528")
         self.assertEqual(values["pair_h0_re_fm"], "2.2165")
         self.assertNotIn("pair_h0_range_fm", values)
@@ -815,6 +816,7 @@ class TestA3(UIBase):
                          "examples/force-sets/set0/set0.inv")
         self.assertEqual(values["basis"],
                          "examples/force-sets/bases/triton.txt")
+        self.assertEqual(values["stop_at"], "H0")
         self.assertEqual(values["sector"], "0,1,1,1,1")
         self.assertEqual(values["two_mt"], "-1")
         self.assertNotIn("pair_h0_a_fm", values)
@@ -871,7 +873,7 @@ class TestA3(UIBase):
     def test_a3_interactive_defaults_and_change(self):
         binary, _ = make_fake(self.tmp)
         run_dir = self.tmp / "a3_int0"
-        answers = [""] * 16 + [str(run_dir), "", "n"]
+        answers = [""] * 14 + [str(run_dir), "", "n"]
         script = ScriptedInput(answers)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -886,21 +888,24 @@ class TestA3(UIBase):
                 "S (total spin) [1/2]: ",
                 "T (isospin) [1/2]: ",
                 "H0 3NF (kappa,strength) [no]: ",
-                "H0 4NF (kappa,strength) [no]: ",
-                "W1 3NF (kappa,strength) [2.0,-4.0]: ",
-                "W1 4NF (kappa,strength) [1.2,1.5]: "):
+                "H0 4NF (kappa,strength) [no]: "):
             self.assertIn(prompt, script.prompts)
+        self.assertIn("stop level [H0]: ", script.prompts)
+        self.assertNotIn("W1 3NF", " ".join(script.prompts))
+        self.assertNotIn("W1 4NF", " ".join(script.prompts))
         self.assertIn("H0 a (fm) [14.04720563349528]: ", script.prompts)
         values = job.read_job(run_dir / "job.txt")
         self.assertEqual(values["system"], "triton")
         self.assertEqual(values["sector"], "0,1,1,1,1")
         self.assertEqual(values["two_mt"], "-1")
+        self.assertEqual(values["stop_at"], "H0")
         self.assertEqual(values["pair_h0_a_fm"], "14.04720563349528")
         self.assertEqual(values["no_h0_3nf"], "yes")
         self.assertEqual(values["no_h0_4nf"], "yes")
-        self.assertEqual(values["term_w1"], "3,2.0,-4.0 4,1.2,1.5")
+        self.assertNotIn("term_w1", values)
+        self.assertNotIn("no_w1_3nf", values)
         run_dir2 = self.tmp / "a3_int1"
-        answers = [""] * 16 + [str(run_dir2), "c", "z", "2", "y", "n"]
+        answers = [""] * 14 + [str(run_dir2), "c", "z", "2", "y", "n"]
         script = ScriptedInput(answers)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -914,7 +919,7 @@ class TestA3(UIBase):
         binary, _ = make_fake(self.tmp)
         run_dir = self.tmp / "a3_mb"
         answers = (
-            [""] * 10 +
+            [""] * 4 + ["W1", ""] + [""] * 4 +
             ["2.5,-5.5", "no", "no", "1.5,2.0"] +
             [""] * 2 +
             [str(run_dir), "", "n"])
@@ -972,7 +977,7 @@ class TestA3(UIBase):
             "system = triton\n"
             "basis = examples/force-sets/fixtures/triton.txt\n"
             "inventory = examples/force-sets/set0/set0.inv\n"
-            "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
+            "force_set = 0\nomega0 = 0.0\nlevels = 1\nstop_at = W1\n"
             "term = 3,2.5,-5.5\nno_w1_4nf = yes\n")
         script = ScriptedInput([""] * 16 + ["q"])
         out = io.StringIO()
@@ -997,7 +1002,7 @@ class TestA3(UIBase):
             "inventory = examples/force-sets/set0/set0.inv\n"
             "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
             "sector = 0,3,3,3,1\ntwo_mt = 1\n")
-        script = ScriptedInput([""] * 16 + ["q"])
+        script = ScriptedInput([""] * 14 + ["q"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = interactive.run_interactive(
@@ -1009,9 +1014,9 @@ class TestA3(UIBase):
                 "L (orbital) [0]: ",
                 "S (total spin) [3/2]: ",
                 "T (isospin) [3/2]: ",
-                "H0 3NF (kappa,strength) [no]: ",
-                "W1 3NF (kappa,strength) [2.0,-4.0]: "):
+                "H0 3NF (kappa,strength) [no]: "):
             self.assertIn(prompt, script.prompts)
+        self.assertNotIn("W1 3NF", " ".join(script.prompts))
         code, _, err = call_cli(
             ["a3", "interactive", "--job", str(SET0_JOB), "--binary",
              str(binary)])
@@ -1050,7 +1055,7 @@ class TestA3(UIBase):
         binary, _ = make_fake(self.tmp)
         run_dir = self.tmp / "unified_a3"
         script = ScriptedInput(
-            ["a3"] + [""] * 16 + [str(run_dir), "", "n"])
+            ["a3"] + [""] * 14 + [str(run_dir), "", "n"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = interactive.run_interactive(
@@ -1061,8 +1066,7 @@ class TestA3(UIBase):
         self.assertIn("gausscode UI - A=3 triton/3He", text)
         self.assertIn("Z (protons) [1]: ", script.prompts)
         self.assertIn("T (isospin) [1/2]: ", script.prompts)
-        self.assertIn("W1 3NF (kappa,strength) [2.0,-4.0]: ",
-                      script.prompts)
+        self.assertNotIn("W1 3NF", " ".join(script.prompts))
         values = job.read_job(run_dir / "job.txt")
         self.assertEqual(values["system"], "triton")
         self.assertEqual(values["sector"], "0,1,1,1,1")
@@ -1082,7 +1086,7 @@ class TestA3(UIBase):
         self.assertIn("Change which field?", text)
         self.assertIn("Z (protons)", text)
         base_run = self.tmp / "unified_triton_base"
-        script = ScriptedInput([""] * 17 + [str(base_run), "", "n"])
+        script = ScriptedInput([""] * 15 + [str(base_run), "", "n"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = interactive.run_interactive(
@@ -1466,7 +1470,7 @@ class TestInteractive(UIBase):
         self.assertTrue((run_dir / "job.txt").is_file())
         self.assertTrue((run_dir / "out.csv").is_file())
         self.assertIn("trap (ħω0, MeV) [0.5]: ", script.prompts)
-        self.assertIn("stop level [W2]: ", script.prompts)
+        self.assertIn("stop level [H0]: ", script.prompts)
         self.assertIn(
             "basis [examples/force-sets/bases/deuteron.txt]: ",
             script.prompts)
@@ -1478,7 +1482,7 @@ class TestInteractive(UIBase):
         self.assertNotIn("H0 R (fm)", out)
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("# gausscode_ui generated deuteron job", job_txt)
-        self.assertIn("stop_at = W2", job_txt)
+        self.assertIn("stop_at = H0", job_txt)
         self.assertIn("pair_h0_a_fm = 14.04720563349528", job_txt)
         self.assertIn("pair_h0_re_fm = 2.2165", job_txt)
 
