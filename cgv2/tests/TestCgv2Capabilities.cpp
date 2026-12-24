@@ -129,16 +129,22 @@ int main() {
               "supports L=0");
   expectThrow([&] { validateForceSetCapabilities(set0, context(6, 0, "P")); },
               "cluster channel must be SD or empty");
-  // A=2..4 explicit sectors have no orbital or cluster-channel mode.
+  // A=2 keeps L=0; A=3,4 explicit sectors accept L=1,2.
   expectThrow([&] { validateForceSetCapabilities(set0, context(2, 1)); },
-              "orbitalL=0 only");
-  expectThrow([&] { validateForceSetCapabilities(set0, context(3, 1)); },
-              "orbitalL=0 only");
-  expectThrow([&] { validateForceSetCapabilities(set0, context(4, 1)); },
-              "orbitalL=0 only");
+              "deuteron channel path uses orbitalL=0");
+  validateForceSetCapabilities(set0, context(3, 1));
+  validateForceSetCapabilities(set0, context(3, 2));
+  validateForceSetCapabilities(set0, context(4, 1));
+  validateForceSetCapabilities(set0, context(4, 2));
+  expectThrow([&] { validateForceSetCapabilities(set0, context(3, 3)); },
+              "orbitalL 0, 1 or 2");
+  expectThrow([&] { validateForceSetCapabilities(set0, context(4, -1)); },
+              "orbitalL 0, 1 or 2");
   expectThrow([&] { validateForceSetCapabilities(set0, context(3, 0, "SD")); },
               "no cluster channel");
   expectThrow([&] { validateForceSetCapabilities(set0, context(4, 0, "P")); },
+              "no cluster channel");
+  expectThrow([&] { validateForceSetCapabilities(set0, context(3, 1, "SD")); },
               "no cluster channel");
 
   // 3. A=2 many-body rejects and required contacts.
@@ -202,6 +208,10 @@ int main() {
     validateForceSetCapabilities(withSD, context(6, 0, "SD"));
     expectThrow([&] { validateForceSetCapabilities(withSD, context(2)); },
                 "W1 table block 'SD'");
+    expectThrow([&] { validateForceSetCapabilities(withSD, context(3, 1)); },
+                "W1 table block 'SD'");
+    expectThrow([&] { validateForceSetCapabilities(withSD, context(4, 2)); },
+                "W1 table block 'SD'");
     expectThrow([&] { validateForceSetCapabilities(withSD, context(5, 0)); },
                 "W1 table block 'SD'");
     expectThrow([&] { validateForceSetCapabilities(withSD, context(6, 0)); },
@@ -219,6 +229,10 @@ int main() {
     validateForceSetCapabilities(withD, context(6, 0, "SD"));
     expectThrow([&] { validateForceSetCapabilities(withD, context(2)); },
                 "W1 table block 'DS'");
+    expectThrow([&] { validateForceSetCapabilities(withD, context(3, 1)); },
+                "W1 table block 'DS'");
+    expectThrow([&] { validateForceSetCapabilities(withD, context(4, 1)); },
+                "W1 table block 'DS'");
     expectThrow([&] { validateForceSetCapabilities(withD, context(5, 0)); },
                 "W1 table block 'DS'");
     expectThrow([&] { validateForceSetCapabilities(withD, context(6, 0)); },
@@ -231,6 +245,10 @@ int main() {
     validateForceSetCapabilities(withP30, context(3));
     validateForceSetCapabilities(withP30, context(5, 1));
     expectThrow([&] { validateForceSetCapabilities(withP30, context(2)); },
+                "W1 table block '3P0'");
+    expectThrow([&] { validateForceSetCapabilities(withP30, context(3, 1)); },
+                "W1 table block '3P0'");
+    expectThrow([&] { validateForceSetCapabilities(withP30, context(4, 2)); },
                 "W1 table block '3P0'");
     expectThrow(
         [&] { validateForceSetCapabilities(withP30, context(5, 0, "SD")); },
@@ -248,6 +266,9 @@ int main() {
     expectThrow([&] { validateForceSetCapabilities(withScalar, context(3)); },
                 "W1 table block 'scalar:7'");
     expectThrow(
+        [&] { validateForceSetCapabilities(withScalar, context(3, 1)); },
+        "W1 table block 'scalar:0'");
+    expectThrow(
         [&] { validateForceSetCapabilities(withScalar, context(5, 0, "SD")); },
         "W1 table block 'scalar:1'");
   }
@@ -258,6 +279,9 @@ int main() {
     table->scalar[2] = table->s1s0;
     const ResolvedForceSet withScalar = withTable(set1A2, table);
     validateForceSetCapabilities(withScalar, context(3));
+    expectThrow(
+        [&] { validateForceSetCapabilities(withScalar, context(4, 2)); },
+        "W1 table block 'scalar:0'");
     validateForceSetCapabilities(withScalar, context(5, 0, "SD"));
     validateForceSetCapabilities(withScalar, context(6, 0, "SD"));
   }

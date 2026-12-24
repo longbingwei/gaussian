@@ -11,7 +11,9 @@ namespace cgv2 {
 // System/mode context for force-set capability checks.
 // A=5 uses orbitalL 0 (S) or 1 (P) with an empty clusterChannel, or
 // clusterChannel "SD" for the coupled S-D response. A=6 uses orbitalL 0
-// with an empty clusterChannel or "SD". A=2..4 have no extra mode fields.
+// with an empty clusterChannel or "SD". A=3,4 use orbitalL 0, 1 or 2 for
+// the explicit reference sector; L>0 currently accepts only central
+// S-wave W1 sources (L'=L response). A=2 has no orbital or cluster mode.
 // For A=5 with clusterChannel "SD", orbitalL is ignored by the capability
 // check (as in the cgv1 capability snapshot); A=6 still requires
 // orbitalL=0. The SD response itself uses the L=0 reference.

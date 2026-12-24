@@ -38,7 +38,8 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   - canonical ordering, pair-record and table-manifest helpers
 - `inc/cgv2/Capabilities.h`, `src/Capabilities.cpp` (F2)
   - `SystemContext` and per-system/mode capability validation
-  - A=2..6 mode rules, required `1S0`/`3S1` contacts, A=2 many-body
+  - A=2..6 mode rules (A=3/4 reference L=0,1,2; L>0 central S-wave
+    Set-1 tables only), required `1S0`/`3S1` contacts, A=2 many-body
     rejection and Set-1 W1 table block capability matrix
   - `OperatorCharacter` table parity derived from present block orbital
     labels; `forceSetCharacter` combines even/odd parity to `Mixed`;
@@ -102,7 +103,13 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   `code_commit`/table fields, stdout CSV checks and the option
   restrictions (A=5/6 reject `--sector`, `run` rejects `--two-t`, A=2..4
   reject `--orbital-l`/cluster channels, capabilities defaults `--two-t`
-  to the A=3/4 ground-state value); R189 adds `--stop-at H0|W1|W2`
+  to the A=3/4 ground-state value; A=3/4 take reference L from
+  `--sector`/fixture sector, with L=0,1,2 supported); R214 adds native
+  A=3/4 explicit L=1/2 central force-set support (separable
+  central+spin-spin pair, `1S0`/`3S1` contacts, 3NF/4NF, S-wave Set-1
+  tables; L'=L response only, nonzero reference-basis directions,
+  primary/`l1Basis`/`l2Basis` selection, state export); L'≠L
+  tensor/pair-wave response is parked in O57. R189 adds `--stop-at H0|W1|W2`
   (record `stop_at=`, default `W2`) and writes a v2 reference-only state
   for `H0` (`--state`); R190 adds `job FILE [key=value ...]
   [--format csv|table] [--check]` (cgv1-style job files: shared keys
@@ -128,7 +135,8 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   `--check` adapter preflight and key/flag equivalence, and the
   option/key rejection contract (R181/R182/R189/R190); R199 adds
   scattering-target inventory/job/flag tests and independent-range
-  Set-2 runs.
+  Set-2 runs; R214 adds A=3/4 L=1/2 capabilities/run/job/state tests,
+  Set-1 S-wave L>0 coverage, zero-direction rejection and L=3 rejection.
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,

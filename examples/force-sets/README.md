@@ -13,7 +13,7 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   by the UI defaults: `deuteron.txt` (160 isotropic X/R widths via native
   `basis import`) and `triton.txt` (native trial family, 320 shapes, seed
   513). Both use zero base force (`force spin-local 2.0 0.0 0.0`) and
-  `traps 0.0`; see the basis tutorial in `docs/manual.md`.
+  `traps 0.0`; see the basis tutorial in `docs/ui.md`.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`

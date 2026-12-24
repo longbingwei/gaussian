@@ -1020,7 +1020,130 @@ int main() {
           std::string::npos);
   }
 
-  // 6e. R209: many-body query and H0 3NF/4NF disable flags.
+  // 6e. R214: A=3/4 explicit L=1/2 central force-set runs and state export.
+  {
+    auto makeLFixture = [&](const char *system, int A, const char *sector,
+                            const std::string &name) {
+      const fs::path w = dir / (name + "_w.txt");
+      const fs::path d = dir / (name + "_d.txt");
+      std::ostringstream ws, ds;
+      if (A == 3) {
+        ws << "1.0 0.0 0.0 1.0\n1.2 0.1 0.1 0.9\n";
+        ds << "1.0 0.0\n0.6 0.8\n";
+      } else {
+        ws << "1.0 0.1 0.0 0.1 1.0 0.0 0.0 0.0 1.1\n"
+              "1.2 0.0 0.1 0.0 0.9 0.1 0.1 0.1 1.0\n";
+        ds << "1.0 0.2 0.0\n0.1 0.9 0.3\n";
+      }
+      writeText(w, ws.str());
+      writeText(d, ds.str());
+      const fs::path fx = dir / (name + ".txt");
+      const std::string args =
+          std::string("basis import ") + system + " --out \"" + fx.string() +
+          "\" --kind spin-local --range 2.0 --strength 0 --spin-strength 0 "
+          "--traps 0 --widths \"" +
+          w.string() + "\" --directions \"" + d.string() + "\" --sector " +
+          sector;
+      CHECK(runCapture(CGV1_BINARY, args, out, err, root) == 0);
+      return fx.string();
+    };
+    struct LCase {
+      const char *system;
+      int A;
+      int L;
+      const char *sector;
+      const char *name;
+    };
+    const LCase cases[] = {
+        {"triton", 3, 1, "1,1,1,1,-1", "triton_l1"},
+        {"triton", 3, 2, "2,1,3,1,1", "triton_l2"},
+        {"alpha", 4, 1, "1,0,2,0,-1", "alpha_l1"},
+        {"alpha", 4, 2, "2,0,4,0,1", "alpha_l2"},
+    };
+    for (const LCase &tc : cases) {
+      const std::string fx = makeLFixture(tc.system, tc.A, tc.sector, tc.name);
+      const std::string inv = (base / "set0" / "set0.inv").string();
+      // capabilities
+      std::string cap = "capabilities --inventory \"" + inv + "\" --basis \"" +
+                        fx + "\" --force-set 0 --sector " + tc.sector;
+      CHECK(runCapture(cgv2, cap, out, err, root) == 0);
+      const std::string capText = readAll(out);
+      CHECK(capText.find("capability: ok\n") != std::string::npos);
+      CHECK(capText.find("orbitalL=" + std::to_string(tc.L) + ";") !=
+            std::string::npos);
+      // run with W2 and state export
+      const fs::path lcsv = dir / (std::string(tc.name) + ".csv");
+      const fs::path lrec = dir / (std::string(tc.name) + ".rec");
+      const fs::path lstate = dir / (std::string(tc.name) + ".state");
+      std::string run = "run --inventory \"" + inv + "\" --basis \"" + fx +
+                        "\" --force-set 0 --sector " + tc.sector +
+                        " --stop-at W2 --csv \"" + lcsv.string() +
+                        "\" --record \"" + lrec.string() + "\" --state \"" +
+                        lstate.string() + "\"";
+      CHECK(runCapture(cgv2, run, out, err, root) == 0);
+      const auto rows = readCsv(lcsv);
+      CHECK(rows.size() == 2 && rows[1].size() == 47);
+      if (rows.size() == 2 && rows[1].size() == 47)
+        CHECK(rows[1][1].find(std::string("L=") + std::to_string(tc.L)) !=
+              std::string::npos);
+      CHECK(recordField(readAll(lrec), "sector") == tc.sector);
+      CHECK(recordField(readAll(lrec), "context")
+                .find("orbitalL=" + std::to_string(tc.L) + ";") !=
+            std::string::npos);
+      const std::string stateText = readAll(lstate);
+      CHECK(stateText.rfind("gausscode-cgv2-state v3\n", 0) == 0);
+      CHECK(stateText.find("orbitalL " + std::to_string(tc.L) + "\n") !=
+            std::string::npos);
+      // job --check with the same fixture and sector
+      const fs::path job = dir / (std::string(tc.name) + ".job");
+      std::ostringstream js;
+      js << "system = " << tc.system << "\n"
+         << "basis = " << fx << "\n"
+         << "inventory = " << inv << "\n"
+         << "force_set = 0\n"
+         << "sector = " << tc.sector << "\n"
+         << "stop_at = W2\n";
+      writeText(job, js.str());
+      CHECK(runCapture(cgv2, "job \"" + job.string() + "\" --check", out, err,
+                       root) == 0);
+      CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+    }
+    // Set 1 S-wave table at L=1.
+    {
+      const std::string fx =
+          makeLFixture("triton", 3, "1,1,1,1,-1", "triton_l1_set1");
+      const fs::path rec = dir / "triton_l1_set1.rec";
+      std::string args = "run --inventory \"" +
+                         (base / "set1" / "set1.inv").string() +
+                         "\" --basis \"" + fx +
+                         "\" --force-set 1 --sector 1,1,1,1,-1 --record \"" +
+                         rec.string() + "\"";
+      CHECK(runCapture(cgv2, args, out, err, root) == 0);
+      const std::string text = readAll(rec);
+      CHECK(text.find("pieces=incremental") != std::string::npos);
+      CHECK(recordField(text, "context").find("orbitalL=1;") !=
+            std::string::npos);
+    }
+    // Zero-direction fixture is rejected for L>0.
+    CHECK(runCapture(
+              cgv2,
+              "run --inventory \"" + (base / "set0" / "set0.inv").string() +
+                  "\" --basis \"" + (base / "bases" / "triton.txt").string() +
+                  "\" --force-set 0 --sector 1,1,1,1,-1",
+              out, err, root) != 0);
+    CHECK(readAll(err).find("requires nonzero directions") !=
+          std::string::npos);
+    // L=3 is rejected.
+    CHECK(runCapture(cgv2,
+                     "run --inventory \"" +
+                         (base / "set0" / "set0.inv").string() +
+                         "\" --basis \"" + (dir / "triton_l1.txt").string() +
+                         "\" --force-set 0 --sector 3,1,5,1,-1",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("L=0, 1 or 2") != std::string::npos);
+  }
+
+  // 6f. R209: many-body query and H0 3NF/4NF disable flags.
   {
     CHECK(
         runCapture(cgv2,
@@ -1086,7 +1209,7 @@ int main() {
     CHECK(runCapture(cgv2,
                      runArgs(root, {"set0", 3, 0}, csv, rec, "--orbital-l 1"),
                      out, err) != 0);
-    CHECK(readAll(err).find("orbitalL=0") != std::string::npos);
+    CHECK(readAll(err).find("--orbital-l is A=5 only") != std::string::npos);
     CHECK(runCapture(cgv2,
                      runArgs(root, {"set0", 5, 1}, csv, rec, "--channel SD"),
                      out, err) != 0);

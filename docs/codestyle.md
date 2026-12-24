@@ -134,13 +134,13 @@ convention in place (the note's notation table and appendix, the
 ## Memos and documents
 
 Living documents (`README.md`, `docs/forces.md`, `docs/manual.md`,
-`docs/solver.md`, `docs/codestyle.md`, `docs/testing.md`,
+`docs/ui.md`, `docs/solver.md`, `docs/codestyle.md`, `docs/testing.md`,
 `docs/kernels.md`) describe the new C++ code as it stands; the frozen
 Python reference memos live in `legacy/docs/` and are snapshots exempt
 from the length policy. Short memos/indexes (`docs/README.md`,
 `docs/codestyle.md`, `docs/kernels.md`) stay <= ~300 lines; the large
 reference manuals (`README.md`, `docs/forces.md`, `docs/manual.md`,
-`docs/solver.md`, `docs/testing.md`) are maintained as reference
+`docs/ui.md`, `docs/solver.md`, `docs/testing.md`) are maintained as reference
 documents and may exceed that target while keeping scope notes, module
 maps and pointers into the code and register. Rules:
 

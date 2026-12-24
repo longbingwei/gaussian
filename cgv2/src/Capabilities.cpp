@@ -26,8 +26,11 @@ void validateW1Table(const gausscode::NNTable &table, int particles,
                      int orbitalL, const std::string &clusterChannel) {
   const bool sdResponse =
       (particles == 5 || particles == 6) && clusterChannel == "SD";
-  const bool l0Only = particles == 2 || ((particles == 5 || particles == 6) &&
-                                         !sdResponse && orbitalL == 0);
+  const bool explicitL0Only =
+      (particles == 3 || particles == 4) && orbitalL > 0;
+  const bool l0Only =
+      particles == 2 || explicitL0Only ||
+      ((particles == 5 || particles == 6) && !sdResponse && orbitalL == 0);
   auto reject = [&](const std::string &name) {
     throw std::invalid_argument(withParticles(
         particles, "W1 table block '" + name +
@@ -120,11 +123,20 @@ void validateForceSetCapabilities(const ResolvedForceSet &spec,
     if (!context.clusterChannel.empty() && context.clusterChannel != "SD")
       throw std::invalid_argument(
           withParticles(particles, "cluster channel must be SD or empty"));
-  } else {
-    // A=2..4 explicit reference sectors have no orbital or cluster channel.
+  } else if (particles == 2) {
     if (context.orbitalL != 0)
       throw std::invalid_argument(
-          withParticles(particles, "explicit sectors use orbitalL=0 only"));
+          withParticles(particles, "deuteron channel path uses orbitalL=0"));
+    if (!context.clusterChannel.empty())
+      throw std::invalid_argument(
+          withParticles(particles, "explicit sectors have no cluster channel"));
+  } else {
+    // A=3,4 explicit reference sectors support L=0,1 or 2; L>0 is
+    // restricted to central S-wave sources (validated in the table and
+    // perturbative driver checks).
+    if (context.orbitalL < 0 || context.orbitalL > 2)
+      throw std::invalid_argument(withParticles(
+          particles, "explicit sectors support orbitalL 0, 1 or 2"));
     if (!context.clusterChannel.empty())
       throw std::invalid_argument(
           withParticles(particles, "explicit sectors have no cluster channel"));
@@ -283,7 +295,10 @@ TableProvenance tableProvenance(const ResolvedForceSet &spec,
   // full explicit-sector coverage.
   out.pieces = "incremental";
   out.w1TableSha256 = w1TableFingerprint(spec);
-  const bool l0Only = context.particles == 2 ||
+  const bool explicitL0Only =
+      (context.particles == 3 || context.particles == 4) &&
+      context.orbitalL > 0;
+  const bool l0Only = context.particles == 2 || explicitL0Only ||
                       ((context.particles == 5 || context.particles == 6) &&
                        context.clusterChannel.empty() &&
                        !(context.particles == 5 && context.orbitalL == 1));

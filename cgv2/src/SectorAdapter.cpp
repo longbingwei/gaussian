@@ -84,6 +84,26 @@ checkAdapterCapability(const ResolvedForceSet &spec,
     return CapabilityResult{
         false, "cgv2 capability: base run separable pair is not supported by "
                "the Set 0/1/2 adapter"};
+  if ((context.particles == 3 || context.particles == 4) &&
+      context.orbitalL > 0) {
+    const gausscode::Basis &basis = base.basis0;
+    if ((int)basis.directions.size() != basis.shapes * basis.dim)
+      return CapabilityResult{
+          false,
+          "cgv2 capability: A=3,4 L>0 reference basis requires directions"};
+    for (int i = 0; i < basis.shapes; ++i) {
+      double norm2 = 0.0;
+      for (int k = 0; k < basis.dim; ++k) {
+        const double v = basis.directions[(size_t)i * basis.dim + k];
+        norm2 += v * v;
+      }
+      if (!(norm2 > 0.0))
+        return CapabilityResult{
+            false,
+            "cgv2 capability: A=3,4 L>0 reference basis requires nonzero "
+            "directions"};
+    }
+  }
   return checkForceSetContext(spec, context, base.twoT, caps);
 }
 

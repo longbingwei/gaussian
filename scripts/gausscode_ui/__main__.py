@@ -171,7 +171,8 @@ def build_parser():
         description="A=3 helpers over the committed setN/triton.job "
                     "templates and setN/setN.inv inventories; Z selects "
                     "3H (1) or 3He (2) via two_mt, and L/S/T select the "
-                    "explicit H0 reference sector (L=0 supported).",
+                    "explicit H0 reference sector (the UI supports L=0 "
+                    "only; native cgv2 accepts L=0..2 via --sector).",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     a3_sub = p_a3.add_subparsers(dest="action", metavar="ACTION")
@@ -199,8 +200,9 @@ def build_parser():
                           help="positive overlap tolerance")
     p_a3_new.add_argument("--z", help="protons Z=1 (3H) or 2 (3He) "
                                      "(default 1; writes two_mt = 2Z-3)")
-    p_a3_new.add_argument("--l", help="integer orbital L (cgv2 Stage A "
-                                     "supports 0 only; default 0)")
+    p_a3_new.add_argument("--l", help="integer orbital L (the UI supports "
+                                     "0 only; native cgv2 accepts 0..2 via "
+                                     "--sector; default 0)")
     p_a3_new.add_argument("--s", help="total spin S=1/2 or 3/2 (default 1/2)")
     p_a3_new.add_argument("--t", help="total isospin T=1/2 or 3/2 "
                                      "(default 1/2)")
@@ -242,8 +244,9 @@ def build_parser():
         help="guided A=3 form with defaults, review and run loop",
         description="Interactive A=3 (triton/3He) wizard over the setN "
                     "triton templates. Fields include Z (protons), L "
-                    "(orbital, 0 only), S (total spin), T (isospin), H0 "
-                    "targets, trap, stop level and run directory.",
+                    "(orbital, UI 0 only; native cgv2 accepts 0..2 via "
+                    "--sector), S (total spin), T (isospin), H0 targets, "
+                    "trap, stop level and run directory.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p_a3_int.add_argument("--job", metavar="BASE",

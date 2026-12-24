@@ -48,7 +48,7 @@ void usage(std::ostream &os) {
         "  --orbital-l 0|1 (A=5), --channel SD (A=5,6), --component N "
         "(A=5,6),\n"
         "  --two-mt M (A=3,4 run), --two-t T (capabilities), --sector L,twoS,\n"
-        "  twoJ,twoT,parity (A=3,4), --stop-at H0|W1|W2, --trap H0,\n"
+        "  twoJ,twoT,parity (A=3,4; L=0,1,2), --stop-at H0|W1|W2, --trap H0,\n"
         "  --overlap-tolerance T, --format csv|table, --csv PATH,\n"
         "  --record PATH, --state PATH,\n"
         "  --pair-h0-a-fm/--pair-h0-re-fm/--pair-h0-range-fm A,\n"
@@ -626,9 +626,15 @@ int main(int argc, char **argv) {
         sector->particles = particles;
     }
 
+    if ((particles == 3 || particles == 4) && opt.orbitalL != 0)
+      throw std::runtime_error(
+          "A=3,4 explicit sectors take L from --sector/sector; "
+          "--orbital-l is A=5 only");
+
     QuantumContext ctx;
     ctx.particles = particles;
-    ctx.orbitalL = opt.orbitalL;
+    ctx.orbitalL = (particles == 3 || particles == 4) ? (sector ? sector->L : 0)
+                                                      : opt.orbitalL;
     ctx.clusterChannel = opt.channel;
     ctx.twoMT = opt.twoMT;
     if (opt.component)
@@ -676,9 +682,9 @@ int main(int argc, char **argv) {
       if (!sector)
         throw std::runtime_error(
             "A=3,4 cgv2 runs require a fixture sector or --sector");
-      if (sector->L != 0)
+      if (sector->L < 0 || sector->L > 2)
         throw std::runtime_error(
-            "cgv2 runs use the L=0 explicit reference sector");
+            "A=3,4 cgv2 runs support explicit reference L=0, 1 or 2");
       if (!opt.channel.empty())
         throw std::runtime_error("--channel is only valid for A=5,6");
       cases = {{sector->twoS, sector->twoT, gs::sectorLabel(*sector)}};
@@ -701,11 +707,22 @@ int main(int argc, char **argv) {
         opt.trap ? *opt.trap : (fx->traps.empty() ? 0.0 : fx->traps[0]);
     const double tol =
         opt.overlapTolerance ? *opt.overlapTolerance : fx->overlapTolerance;
+    const gs::Basis *refBasis = &fx->basis;
+    if ((particles == 3 || particles == 4) && sector) {
+      if (sector->L == 1 && fx->hasL1Basis)
+        refBasis = &fx->l1Basis;
+      else if (sector->L == 2 && fx->hasL2Basis)
+        refBasis = &fx->l2Basis;
+    }
     auto makeBase = [&](const Case &cc) {
       gs::PerturbativeSectorSpec base;
       base.particles = particles;
-      base.basis0 = fx->basis;
-      base.basis2 = fx->hasL2Basis ? fx->l2Basis : fx->basis;
+      base.basis0 = *refBasis;
+      base.basis2 =
+          ((particles == 3 || particles == 4) && sector && sector->L > 0)
+              ? *refBasis
+              : (fx->hasL2Basis ? fx->l2Basis : fx->basis);
+      base.orbitalL = ctx.orbitalL;
       base.force = fx->kernelForce;
       base.twoS = cc.twoS;
       base.twoT = cc.twoT;
@@ -749,7 +766,7 @@ int main(int argc, char **argv) {
       row.channel = cc.channel;
       row.h0Mev = trap;
       row.index = 0;
-      row.shapes = fx->basis.shapes;
+      row.shapes = refBasis->shapes;
       row.referenceRank = system.referenceStates.rank;
       row.totalRank = system.space.dim;
       row.responseDimension = lv.responseDimension;
@@ -797,13 +814,13 @@ int main(int argc, char **argv) {
       if (opt.statePath) {
         // The reference map is tagged with its basis fingerprint (physical
         // widths B/R^2 for the explicit sectors, the fixture basis for the
-        // cluster paths); select the matching basis for the export.
+        // cluster paths); select the matching reference basis for export.
         const std::uint64_t mapHash = system.referenceStates.map.basisHash;
-        gs::Basis exportBasis = fx->basis;
+        gs::Basis exportBasis = *refBasis;
         bool matched = gs::basisFingerprint(exportBasis) == mapHash;
         if (!matched) {
           const double r2 = fx->kernelForce.rangeFm * fx->kernelForce.rangeFm;
-          gs::Basis physical = fx->basis;
+          gs::Basis physical = *refBasis;
           for (double &width : physical.widths)
             width /= r2;
           if (gs::basisFingerprint(physical) == mapHash) {

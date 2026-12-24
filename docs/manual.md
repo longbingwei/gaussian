@@ -253,8 +253,13 @@ exp(-r_ij^2/R^2)`:
 - Triton/alpha requires a `spin-local` fixture (X/R widths) with
   `directions` for the L=2 channels (a schema-v5 `l2Basis` supplies a
   separate L=2 basis when present; otherwise the primary block is used
-  as `basis2`), an L=0 sector (`--sector` or fixture `sector`),
-  `--levels 1`; no Lanczos, no `--nn-table`.
+  as `basis2`), an explicit reference sector (`--sector` or fixture
+  `sector`; L=0,1,2 in cgv2) and `--levels 1`; no Lanczos, no
+  `--nn-table`. L=1/2 references use primary/`l1Basis`/`l2Basis`
+  nonzero directions and accept only central L'=L W1 sources (separable
+  central+spin-spin pair, `1S0`/`3S1` contacts, 3NF/4NF and S-wave
+  `1S0`/`3S1` Set-1 table blocks); tensor/pair-wave L'≠L response is
+  parked in O57.
 - A=5,6 cluster perturbation (R87/R93) requires a spin-local fixture with
   physical fm^-2 widths and `--levels 1` (no Lanczos, no `--sector`
   requirement; A=5 selects `--channel S` or `P`, default S; A=6 is L=0).
@@ -504,8 +509,9 @@ new schema. The harmonic trap stays in H0 for every set/system:
   mode-specific coverage, and the same consumed/ignored lists. W1 table
   block capabilities (also in the
   [force-set capability matrix](forces.md#force-set-capability-matrix)):
-  A=2 only S-wave 1S0/3S1; A=3,4 named
-  1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar; A=5 P full
+  A=2 only S-wave 1S0/3S1; A=3,4 L=0 named
+  1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar, and A=3,4 L=1/2 only
+  1S0/3S1; A=5 P full
   linear-kernel set; A=5/6 S/L0 only 1S0/3S1; A=5/6 SD response S-wave
   plus SD/DS/D3D1 and L0<->L2 scalar/pw (rejecting 3P0/L=1-only blocks
   and malformed/out-of-coverage blocks).
@@ -799,15 +805,10 @@ message on stderr.
 
 ## Python UI (`gausscode_ui`)
 
-`scripts/gausscode_ui.py` (executable, standard library only) is the
-deuteron-first UI over the native job commands. It works from any
-working directory: job paths are tried against the current directory and
-then the repository root, job-internal paths resolve against the
-repository root, and the native child runs with the repository root as
-its cwd. `system = deuteron` and `system = triton` (A=3) jobs are
-supported; other systems and the `state` job key are rejected with "not
-supported by the UI yet". Exit codes are 0 (ok) and 2 (any problem).
-Every command has `--help` with examples.
+The standard-library Python UI over the native job commands has its own
+manual: [`ui.md`](ui.md). It covers `describe`, `run`, `deuteron new`,
+`a3 new`, `interactive`/`a3 interactive`, `basis list|check|create|refresh`,
+the committed realistic A=2/A=3 bases and the basis tutorial.
 
     ./scripts/gausscode_ui.py describe JOB [--no-probe] [--binary PATH]
     ./scripts/gausscode_ui.py run JOB [--out DIR] [--force] [--binary PATH]
@@ -815,304 +816,12 @@ Every command has `--help` with examples.
     ./scripts/gausscode_ui.py interactive [--job BASE]
     ./scripts/gausscode_ui.py a3 new --set 0|1|2 [options] [--out JOB]
     ./scripts/gausscode_ui.py a3 interactive [--job BASE]
-    ./scripts/gausscode_ui.py basis list [--dir DIR] [--all] [--full-hash] [--no-hash]
-    ./scripts/gausscode_ui.py basis check [SYSTEM] [--out FILE] [--dir DIR] [--binary PATH]
-    ./scripts/gausscode_ui.py basis create|refresh SYSTEM [--out FILE] [--dir DIR] [--binary PATH] [native options...]
+    ./scripts/gausscode_ui.py basis list|check|create|refresh ...
 
-`describe` lists every dependency of the job - job file, basis fixture,
-cgv2 inventory, inventory `table=` paths resolved relative to the
-inventory directory, optional `nn_table_w1`/`nn_table` - with
-repo-relative paths (absolute when outside the repository), existence
-and a 12-character SHA-256 prefix on screen, plus the binary, the job
-options (one `  key = value` line each under an `options:` heading;
-path-valued keys use the same relative display rule), output redirect
-note, the exact run command and, for cgv2 jobs (a job with an `inventory`
-key), the verbatim output of `gausscode-cgv2 job JOB --check`. All
-filenames printed on screen - manifest, options, probe command, problems,
-`run` paths, the interactive review `binary` line and the interactive
-`run dir` (and missing-binary message) - are repo-relative when inside the
-repository and absolute otherwise; the saved `manifest.txt` keeps
-absolute paths and full hashes, and the native `job=` record stays as
-passed. A probe that exits 0 without printing a capabilities block (for
-example a cgv1 binary passed with `--binary`) is reported as an
-unsupported binary, not as ok. The probe is skipped when an input or
-binary is missing or with `--no-probe`; dense cgv1 jobs (no `inventory`
-key) have file checks only. Missing generated fixtures hint
-`ctest --test-dir build -R ExportFixtures`; missing binaries hint
-`cmake --build build --target gausscode-cgv2` or `... --target
-gausscode`. Problem lines use the relative display path on screen
-(`missing basis fixture: examples/...`) and absolute paths in the saved
-manifest.
-
-`run` does not re-run the probe: it writes `job.txt` (snapshot) and
-`manifest.txt` (absolute inputs, full hashes, command, `preflight: ok`,
-plus `run: exit N`, `result: ok|failed` and `csv: written|missing`
-appended after the run) into the run directory before starting, invokes
-`[binary, "job", JOB, csv=<dir>/out.csv, record=<dir>/out.rec,
-format=table]` with absolute paths and captures the log in `run.log`.
-The summary copies the selected CSV values verbatim (no rounding or
-reformatting), one physics `label: value` line per quantity with one
-block per channel separated by a blank line, preceded by `stop level:
-<level>` for force-set rows. Selected CSV columns and their display
-labels: `channel`; `e0_mev` `E0_MeV`, `e1_mev` `E1_MeV`, `e2_mev`
-`E2_MeV`, `cumulative_mev` `E_cumulative_MeV`, `matter_radius_fm` `r_m_fm`,
-`delta_matter_radius_fm` `Δr_m_fm`, `point_proton_radius_fm` `r_p_fm`,
-`charge_radius_fm` `r_ch_fm`, `delta_charge_radius_fm` `Δr_ch_fm`,
-`pair_h0` `pair_H0`, `pair_w1` `pair_W1` (47-column force-set rows; CSV
-read by header with `scripts/gausscode_report.read_csv`); `channel`,
-`h0_mev` `h0_MeV`, `energy_mev` `E_MeV`, `matter_radius_fm` `r_m_fm`,
-`charge_radius_fm` `r_ch_fm`, `force`, `range_fm` `R_fm`,
-`strength_mev` `g_MeV` (16-column dense rows). Pair values are formatted
-for display with physics symbols and units: `common:<g>,range:<R>` →
-`g_s = g_t = <g> MeV, R = <R> fm`, `singlet:<g_s>,triplet:<g_t>,range:<R>`
-→ `g_s = <g_s> MeV, g_t = <g_t> MeV, R = <R> fm`, and
-`singlet:<g_s>,triplet:<g_t>,range_s:<Rs>,range_t:<Rt>` →
-`g_s = <g_s> MeV, R_s = <Rs> fm; g_t = <g_t> MeV, R_t = <Rt> fm`
-(values themselves unchanged). When the native record carries
-`pair_observables=...` (every cgv2 run), each channel block also ends
-with `H0 a/r_e: a = <a> fm, r_e = <r_e> fm` (or `1S0 a = ... fm,
-r_e = ... fm; 3S1 a = ... fm, r_e = ... fm` for Set 2), derived from the
-record rather than the CSV. CSV headers, record tokens and job keys keep the lowercase
-machine names (`e0_mev`, `pair_h0`, ...). The default directory is
-`runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
-resolved against the caller's cwd and must not already exist unless
-`--force` is given. `csv`/`record` job keys are redirected into the run
-directory; on failure the log tail is printed and the exit code is 2.
-The printed `saved:` block uses repo-relative names for files under the
-repository (for example `runs/set0-deuteron-.../out.csv`) and absolute
-names for outside directories such as temporary `--out` targets.
-
-`deuteron new` starts from the committed
-`examples/force-sets/setN/deuteron.job` template (the A=2 `no_w1_3nf`/
-`no_w1_4nf` keys come from the template), applies `--set`, `--inventory`,
-`--basis`, `--trap` (job key `omega0`), `--stop-at` (default `H0`),
-`--overlap-tolerance` and the H0 pair target flags `--a`/`--re`/`--R`
-(Sets 0/1) or `--singlet-a`/`--singlet-re`/`--singlet-R` and
-`--triplet-a`/`--triplet-re`/`--triplet-R` (Set 2) (only given optional
-keys are written) and emits
-the job with a commented dependency manifest header. With no target
-flags it queries `gausscode-cgv2 defaults --force-set N` (via
-`--binary PATH` when given; a missing binary is exit 2 with the build
-hint and the `--no-default-targets` alternative) and writes the set's
-default target keys; explicit target flags skip that query, and
-`--no-default-targets` keeps the template strengths without needing a
-binary. `--out JOB` writes
-a file (refusing to overwrite without `--force`, reporting write errors
-as exit 2), otherwise the text goes to stdout. It never runs the job.
-The `next:` hint prints `./scripts/gausscode_ui.py describe <job>` from
-the repository root (an absolute launcher path from another cwd) with the
-job path relative when it is inside the repository.
-
-`interactive [--job BASE]` first asks `system [deuteron]:` (Enter keeps
-deuteron; `a3`/`triton` selects the A=3 form) and then asks for `force
-set` (0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
-(h0 = ħω0, job key `omega0`), `stop level` (default `H0`; when `H0`,
-the W1 many-body prompts are skipped and state-derived W1 keys are
-omitted), `overlap
-tolerance` (empty uses and displays the selected fixture's
-`overlap_tolerance`, e.g. `[1e-8]`, falling back to the native default
-`1e-8` if absent/invalid; editing `basis` refreshes the displayed
-default), the H0 pair
-target fields (`H0 a/r_e (fm)` plus conditional fixed-range `H0 R (fm)`
-for Sets 0/1; `H0 1S0 ...` and `H0 3S1 ...` for Set 2; prefilled from the
-native defaults for the
-current set after the binary check; enter `none` to unset) and `run
-directory`. Target values are written as
-the matching `pair_h0_*` job keys and validated by the native
-`job --check`; the review shows the native `pair_targets`/
-`pair_observables` lines. Fixed-range `R` is prompted only when exactly
-one of `a`/`r_e` is set for that common/channel pair (or `R` already has
-a value from `--job BASE`): with both prefilled defaults `R` is not
-asked, and clearing one of `a`/`r_e` with `none` makes the `R` prompt
-appear, preserving the `a`+`R`/`r_e`+`R` workflow. The change-field menu
-and review omit an inactive unset `R`. Explicit target keys from
-`--job BASE` are kept as given (they are not mixed with default-filled
-companions); changing `set` clears the targets and prefills the new
-set's defaults; clearing all target fields with `none` falls back to
-the inventory H0 strengths.
-The A=3 form adds `Z (protons)`, `L (orbital)`, `S (total spin)` and
-`T (isospin)` after the common fields. The change-field menu includes
-`system`; switching system resets to the new system's template,
-inventory, basis and target defaults, keeping the current `force set`.
-`--job BASE` accepts deuteron or triton force-set jobs (the system
-prompt defaults to the job's system) and must have an `inventory` key;
-dense base jobs and base jobs with `state` are rejected. The overlap
-default is read from the fixture's `overlap_tolerance` line for display
-only; all fixture validation remains native. Keys of `BASE` outside the
-form fields (for
-example `nn_table_w1`) are preserved; `csv`/`record` output keys are
-dropped (redirected into the run directory). Each field shows its
-default; Enter keeps it, `?` shows help, `q` quits. Changing `set`
-rewrites both `force_set` and the default inventory and resets the base
-to the new set's template (dropping base-only keys such as
-`nn_table_w1` from the old base); keeping the set unchanged preserves a
-custom inventory and the base's extra keys; editing `inventory` alone
-leaves `force_set` unchanged so the probe reports the mismatch. The run
-directory is stored as an absolute path but displayed relative when it is
-inside the repository. The review prints the fields and the
-`job --check` output (problem lines use relative paths); a failed preflight
-returns to the numbered change-field menu. On `Run? [Y/n, c=change,
-q=quit]` invalid input or `?` re-prompts in place without re-running the
-probe; the generated job is written to `<run dir>/job.txt` with the
-dependency header and used as the input job. After the summary, `Again
-with changed parameters? [y/N]` refreshes the run directory to a new
-timestamped default (`runs/setN-deuteron-<timestamp>` or
-`runs/setN-triton-<timestamp>`, with `-2`, `-3`, ... if that path already
-exists or equals the previous directory) and loops back to the
-change-field menu, where it can still be edited.
-EOF exits cleanly; `readline` is enabled only when stdin is a terminal.
-
-### A=3 triton/3He (`a3 new`, `a3 interactive`)
-
-A=3 uses the committed `setN/triton.job` templates, `setN/setN.inv`
-inventories and `examples/force-sets/fixtures/triton.txt`, and works
-with `describe`/`run` like the deuteron path. Native isospin convention
-(canonical comment in `cpp/inc/gausscode/Sector.h` and
-`PerturbativeSector.h`; theory note `[eq:point-proton]`): a single
-nucleon has `M_T = +1/2` for a proton and `-1/2` for a neutron, so
-`two_mt = 2*M_T = 2*Z - A` and `Z = (A + two_mt)/2`; for A=3 `T=1/2`
-`two_mt=-1` is 3H (Z=1) and `two_mt=+1` is 3He (Z=2).
-
-    ./scripts/gausscode_ui.py a3 new --set 0|1|2 [--z 1|2] [--l 0]
-        [--s 1/2|3/2] [--t 1/2|3/2] [options] [--out JOB] [--force]
-    ./scripts/gausscode_ui.py a3 interactive [--job BASE] [--force] [--binary PATH]
-
-Defaults are `Z=1` (3H), `L=0`, `S=1/2`, `T=1/2`; `J=S` and parity `+`
-for `L=0`. `Z=1|2` maps to `two_mt=-1|+1`; `T=1/2|3/2` sets `twoT` in
-the sector (total isospin, not composition; with `Z=1|2` both T values
-use `two_mt=±1`). The emitted `sector` is `L,twoS,twoJ,twoT,parity`
-(for example `0,1,1,1,1` or `0,3,3,3,1`); `two_mt` and `sector` are
-always written explicitly. `L` is an integer; cgv2 Stage A currently
-rejects nonzero `L` (`cgv2 runs use the L=0 explicit reference
-sector`), so only `L=0` is accepted for now. `a3 new` and `a3
-interactive` support the same H0 target fields/defaults as deuteron
-(`pair_h0_*`, conditional `R`, `--no-default-targets`). `a3
-interactive --job BASE` accepts only `system = triton` jobs and reads
-`two_mt`/`sector` into `Z/L/S/T`; unlike `interactive`, this explicit
-A=3 shortcut does not prompt for the system.
-
-`a3 interactive` prompts the 3NF/4NF many-body terms as
-`H0 3NF (kappa,strength)`, `H0 4NF`, `W1 3NF` and `W1 4NF`, with
-defaults from `gausscode-cgv2 manybody` for the selected inventory and
-any `--job BASE` `term`/`term_w1`/`no_*` overrides. When `stop level` is
-`H0`, the W1 3NF/4NF prompts are skipped (and hidden from the
-change-field menu/review), and generated jobs omit state-derived W1
-keys; choosing `W1`/`W2` reveals them again. Enter keeps the
-default, `no` disables, and `kappa,strength` sets/overrides; numeric
-terms are written as `term`/`term_w1` (`b,kappa,strength` lists), while
-`no` writes `no_h0_* = yes`/`no_w1_* = yes`. For the committed A=3
-inventories H0 3NF/4NF default to `no` (absent) and W1 3NF/4NF default
-to their inventory values. `a3 new` defaults to `stop_at = H0`; flags
-`--h0-3nf`, `--h0-4nf`, `--w1-3nf` and `--w1-4nf` take
-`KAPPA,STRENGTH` or `none`; numeric flags query the inventory to
-preserve unspecified terms (the native binary is required), while
-`none`-only flags need no query.
-
-### Basis management (`basis`)
-
-Basis fixtures have three origins: the committed tiny force-set example
-fixtures under `examples/force-sets/fixtures` (hand-authored with the
-force-set examples in R120, no generator metadata), legacy replay
-fixtures generated by `legacy/scripts/export_basis.py` via CTest
-`ExportFixtures`/`ExportHeavyFixtures` (`build/fixtures`,
-`build/fixtures/heavy`), and native fixtures generated by
-`gausscode basis <system> --out FILE` (P8a-1 BasisGen). The UI `basis`
-command manages the native generated set under `build/basis`
-(git-ignored) and inspects paths, sizes and SHA-256 hashes only (no
-fixture parsing):
-
-- `basis list [--dir DIR] [--all] [--full-hash] [--no-hash]` lists
-  committed examples and native bases in `--dir` (default
-  `build/basis`); native directories list regular files with any suffix,
-  while committed/legacy sets glob `*.txt`. `--all` also lists the
-  read-only legacy `build/fixtures` and `build/fixtures/heavy` sets;
-  `--no-hash` skips SHA-256 hashing for faster large listings.
-- `basis check [SYSTEM] [--out FILE] [--dir DIR] [--binary PATH]` checks
-  the native `build/gausscode` binary (missing hint `cmake --build build
-  --target gausscode`), the five committed examples, and an optional
-  native fixture (`SYSTEM` default path or `--out`; passing both
-  `SYSTEM` and `--out` is rejected). Missing required inputs exit 2 with
-  a `basis create` hint; an empty native directory is informational.
-- `basis create SYSTEM [--out FILE] [--dir DIR] [--binary PATH]
-  [native options...]` runs native `gausscode basis SYSTEM --out FILE`
-  from the repository root, defaulting to `build/basis/<system>.txt`
-  (`n-alpha` maps to `nalpha.txt`), creating parent directories, and
-  refusing to overwrite an existing file. `--out` and `--dir` cannot be
-  combined.
-- `basis refresh ...` overwrites an existing fixture and reports the
-  previous SHA-256 prefix; refreshing a missing file reports `created`.
-- Unknown `--*` options after the UI options are forwarded verbatim in
-  order to native `gausscode basis` (for example `--kind`,
-  `--family`, `--shapes`, `--seed`, `--traps`, `--levels`); native
-  validates them. Relative paths inside forwarded native options resolve
-  against the repository root (the child runs with the repository root
-  as cwd), while `--out`/`--dir` resolve against the caller's cwd.
-  Systems are `deuteron`, `triton`, `alpha`, `n-alpha` and `a6`.
-
-#### Tutorial: realistic force-set bases for A=2 and A=3
-
-The committed `examples/force-sets/fixtures/*.txt` files are tiny smoke
-fixtures used by the example jobs/tests. The UI defaults instead point to
-the committed realistic spin-local bases under `examples/force-sets/bases/`:
-
-- `examples/force-sets/bases/deuteron.txt` — 160 isotropic X/R widths
-  spanning `0.05..30` (generated with `basis import`);
-- `examples/force-sets/bases/triton.txt` — native trial family, 320
-  shapes, seed 513.
-
-Both use `force spin-local 2.0 0.0 0.0` (zero base force; the force-set
-inventory supplies the pair force), `traps 0.0` and
-`overlap_tolerance 1e-08`. This is required for the Set 0/1/2
-explicit-sector path.
-
-**A=3 (native trial generator):**
-
-```bash
-./scripts/gausscode_ui.py basis create triton \
-    --kind spin-local --family trial --shapes 320 --seed 513 \
-    --range 2.0 --strength 0 --spin-strength 0 --traps 0
-```
-
-This writes `build/basis/triton.txt` (or use `--out FILE`). The native
-trial generator has no A=2 spin-local mode, so A=2 needs `basis import`:
-
-**A=2 (widths import):**
-
-```bash
-python3 - <<'PY' > /tmp/deuteron_widths.txt
-n, lo, hi = 160, 0.05, 30.0
-for i in range(n):
-    print(repr(lo * (hi / lo) ** (i / (n - 1))))
-PY
-./build/gausscode basis import deuteron \
-    --out build/basis/deuteron.txt \
-    --kind spin-local --range 2.0 --strength 0 --spin-strength 0 \
-    --traps 0 --widths /tmp/deuteron_widths.txt
-rm -f /tmp/deuteron_widths.txt
-```
-
-`gausscode_ui.py basis create` forwards generation options to `gausscode
-basis <system>`; `basis import` (A=2 spin-local and custom-width bases) is
-invoked through the native CLI directly. `basis create` refuses to
-overwrite; use `basis refresh` to regenerate and report old/new hashes.
-Check and list the results with:
-
-```bash
-./scripts/gausscode_ui.py basis list
-./scripts/gausscode_ui.py basis check deuteron
-./scripts/gausscode_ui.py basis check triton
-```
-
-To use a generated/committed basis, pass `--basis FILE` to
-`deuteron new`/`a3 new` or edit the `basis` field in `interactive`. The UI
-`a3` commands write the `sector = ...` key explicitly, so a generated
-A=3 fixture without a `sector` line works with `a3 new`/`a3 interactive`
-(use `sector=0,1,1,1,1` if editing a raw job). Always run `describe` or
-`a3 new ...` preflight (`job --check`) before a long solve. The dense
-legacy replay fixtures (`ctest --test-dir build -R ExportFixtures`, or
-`.venv/bin/python legacy/scripts/export_basis.py --large --out
-build/fixtures`) are separate: they are generated replay data with their
-own force and are not a drop-in spin-local force-set basis.
+UI-generated deuteron and A=3 jobs default to `stop_at = H0`; the A=3
+interactive form hides W1 many-body prompts at `H0` and restores them at
+`W1`/`W2`. The UI rejects unsupported systems and the `state` job key;
+exit codes are 0 (ok) and 2 (any problem).
 
 ## cgv2 CLI (`gausscode-cgv2`)
 
@@ -1153,10 +862,12 @@ either, stdout is CSV. Options: `--force-set 0|1|2` (expected set),
 `--no-h0-3nf`, `--no-h0-4nf`, `--no-w1-3nf`, `--no-w1-4nf`,
 `--nn-table-w1 PATH`, `--term b,kappa,g` /
 `--term-w1 b,kappa,g` (repeatable inventory overrides), `--particles A`,
-`--orbital-l 0|1` (A=5 only; A=6 and A=2..4 reject non-zero),
+`--orbital-l 0|1` (A=5 only; A=6 and A=2..4 reject non-zero; A=3/4
+take L from `--sector`),
 `--channel SD` (A=5/6), `--component N` (A=5/6, required),
 `--two-mt M` (A=3/4 run), `--sector L,twoS,twoJ,twoT,parity` (A=3/4;
-A=2 and A=5/6 reject it), `--stop-at H0|W1|W2` (run; default `W2`),
+L=0,1,2, with L>0 central-only and requiring nonzero reference-basis
+directions; A=2 and A=5/6 reject it), `--stop-at H0|W1|W2` (run; default `W2`),
 `--trap H0`, `--overlap-tolerance T`, `--state FILE`, and the H0 pair
 target overrides `--pair-h0-a-fm`, `--pair-h0-re-fm`,
 `--pair-h0-range-fm` (Sets 0/1 common) and `--pair-h0-singlet-{a,re,range}-fm`,
@@ -1166,8 +877,9 @@ and the reference radii
 only (E1 = E2 = 0, `response_dimension` 0, zero radius deltas), `W1`
 keeps the first-order correction (E1, `psi1`, first-order radius deltas;
 E2 = 0) and `W2` is the full second-order result. A=2 runs yield `1S0` and
-`3S1` rows; A=3/4 use the explicit L=0 sector from `--basis` or
-`--sector`; A=5/6 require `--component`. The committed
+`3S1` rows; A=3/4 use the explicit reference sector L=0/1/2 from
+`--basis` or `--sector` (L=1/2 use the primary/l1/l2 reference basis
+with nonzero directions); A=5/6 require `--component`. The committed
 `examples/force-sets` fixtures have no L=2 block, so the coupled
 `--channel SD` solve rejects them (as the cgv1 CLI does) with `cluster
 reference is not the lowest retained state`; SD needs a fixture whose

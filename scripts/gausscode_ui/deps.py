@@ -10,7 +10,8 @@ parsed here; semantic validation is delegated to
 
 Backend rule: a job with an `inventory` key runs on `gausscode-cgv2 job`
 (with the probe); a job without one is the dense `gausscode job` path
-(file checks only).  Only `system = deuteron` is supported for now.
+(file checks only).  Supported systems are `deuteron` (A=2) and
+`triton` (A=3).
 """
 
 import hashlib

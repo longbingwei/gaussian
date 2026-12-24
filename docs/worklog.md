@@ -1,3 +1,64 @@
+# 2026-12-24: R214 native cgv2 A=3/4 central L>0 reference sectors
+
+- `PerturbativeSector.*`: use `PerturbativeSectorSpec::orbitalL` as the
+  A=3/4 reference L (0/1/2); pass it to `buildReferenceSpace`, insertion
+  matrices, separable-pair and many-body W1 sources; dispatch W1 table
+  pair terms to L=0/L=1/L=2 `ExplicitMomentum` operators; set
+  `dWaveProbability` to 1 only for an L=2 reference; keep the L=0 path
+  unchanged. L>0 uses the reference block alone as response space and
+  rejects tensor/pair-wave W1 groups and non-S-wave pair terms
+  (`L'=L` central-only).
+- `cgv2`: allow A=3/4 orbitalL 0/1/2 in capability checks and CLI
+  (`--sector` L=0/1/2); `--orbital-l` remains A=5-only. Select the
+  reference basis from `l1Basis`/`l2Basis`/primary, use it for rows and
+  state export, set `basis2` to the reference basis for L>0, and
+  validate nonzero directions in `adaptForceSet` (also covers
+  `job --check`). For A=3/4 L>0 Set-1 table blocks are restricted to
+  `1S0`/`3S1`; cgv1 `OperatorInventory` capability checks are aligned.
+- Tests: `TestPerturbativeLevels` adds A=3/4 L=1/2 H0/E1/E2/radius/
+  `twoMT`/stop/rejection cases; `TestCgv2Capabilities` and
+  `TestCgv2Adapter` add L>0 capability/oracle/direction cases;
+  `TestCgv2Cli` adds A=3/4 L=1/2 capabilities/run/job/state-export,
+  Set-1 S-wave, zero-direction and L=3 rejection cases.
+- Docs/register: `cgv2.md`, `forces.md`, `manual.md`, `solver.md`,
+  `testing.md`, `cgv2/README.md`, O54 and O57 (parked L'≠L response);
+  UI text/docs now say the UI supports L=0 only while native cgv2
+  accepts L=0..2 via `--sector`. This code split also includes the
+  pending R213 dedicated Python UI manual (`docs/ui.md` and links).
+- Gates: targeted 10/10 tests passed (`TestPerturbativeLevels`,
+  `TestExplicitSector`, `TestOperatorInventory`, all seven `TestCgv2*`)
+  in 107.93 s; `TestGausscodeUi` 82 tests in 68.99 s; full
+  `check-all --parallel 12` passed (default 89/89 in 160.34 s, heavy
+  4/4 in 123.01 s, legacy 23/23 in 23.96 s, reference data OK 45.4 s);
+  `clang-format --dry-run -Werror` on changed C++ files clean;
+  `py_compile`, markdown link check and `git diff --check` clean.
+
+# 2026-12-24: R213 dedicated Python UI manual
+
+- Added `docs/ui.md` as the dedicated `gausscode_ui` manual: scope and
+  requirements, quick start, command reference (`describe`, `run`,
+  `deuteron new`, `a3 new`, `interactive`/`a3 interactive`, `basis`),
+  summary labels/pair formatting, generated-job defaults and stop-H0
+  W1 prompt rules, A=3 isospin/many-body rules, H0 target rules,
+  system/set reset behavior, basis tutorial, and testing notes.
+- Corrected the interactive system-switch reset description: switching
+  system resets the whole form to the new system's template/defaults
+  (keeping only the force set), including inventory, basis, trap, stop
+  level, overlap tolerance, many-body/target fields, base-only keys and
+  run directory.
+- Replaced the long UI section in `docs/manual.md` with a short pointer
+  and command list; indexed `docs/ui.md` in `docs/README.md`,
+  `README.md`, `docs/codestyle.md` and `examples/force-sets/README.md`;
+  updated `docs/cli-ui-plan.md` supported-systems wording and manual
+  pointer; noted R213 in `docs/testing.md` and O55.
+- Per documentation-only policy this batch was left uncommitted;
+  included with the R214 code split.
+- Also corrected the stale `scripts/gausscode_ui/deps.py` module
+  docstring (`deuteron` and `triton` are supported); comment-only.
+- Gates: `cmake --build build --target gausscode`; internal markdown
+  link check; `py_compile` on the comment-only docstring edit;
+  `git diff --check` clean (no behavior changes).
+
 # 2026-12-24: R212 interactive stop default H0 and skip W1 prompts
 
 - UI stop-level default changed to `H0` for `deuteron`/`a3`

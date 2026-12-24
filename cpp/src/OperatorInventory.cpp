@@ -424,8 +424,9 @@ bool containsString(const std::vector<std::string> &items,
 void validateForceSetW1Table(const NNTable &table, int A, int orbitalL,
                              const std::string &clusterChannel) {
   const bool sdResponse = (A == 5 || A == 6) && clusterChannel == "SD";
-  const bool l0Only =
-      A == 2 || ((A == 5 || A == 6) && !sdResponse && orbitalL == 0);
+  const bool explicitL0Only = (A == 3 || A == 4) && orbitalL > 0;
+  const bool l0Only = A == 2 || explicitL0Only ||
+                      ((A == 5 || A == 6) && !sdResponse && orbitalL == 0);
   const bool fullP = A == 5 && !sdResponse && orbitalL == 1;
   const bool fullExplicit = A == 3 || A == 4;
   auto reject = [&](const std::string &name) {
@@ -516,6 +517,17 @@ void validateForceSetCapabilities(const OperatorInventory &inventory,
     if (!spec.clusterChannel.empty() && spec.clusterChannel != "SD")
       throw std::invalid_argument(
           "force-set A=6 cluster channel must be SD or empty");
+  } else if (A == 3 || A == 4) {
+    if (spec.orbitalL < 0 || spec.orbitalL > 2)
+      throw std::invalid_argument(
+          "force-set A=" + std::to_string(A) +
+          " explicit sectors support orbitalL 0, 1 or 2");
+    if (!spec.clusterChannel.empty())
+      throw std::invalid_argument("force-set A=" + std::to_string(A) +
+                                  " explicit sectors have no cluster channel");
+  } else if (A == 2 && spec.orbitalL != 0) {
+    throw std::invalid_argument(
+        "force-set A=2 deuteron channel path uses orbitalL=0");
   }
   std::vector<std::string> present;
   bool haveManyBody = false;

@@ -1771,5 +1771,183 @@ int main() {
     }
   }
 
+  // 7. A=3/4 explicit L=1/2 references with central S-wave force-set W1
+  // sources (separable spin-spin, 1S0/3S1 contacts, scalar many-body).
+  {
+    SeparablePairForce sepW1;
+    sepW1.singletMev = -12.0;
+    sepW1.tripletMev = -6.0;
+    sepW1.singletRangeFm = 1.7;
+    sepW1.tripletRangeFm = 1.7;
+    auto makeLSpec = [&](int A, const Basis &basis, int L, int twoS, int twoT) {
+      PerturbativeSectorSpec spec;
+      spec.particles = A;
+      spec.basis0 = basis;
+      spec.basis2 = basis; // central L>0 path has no L=2 response block
+      spec.orbitalL = L;
+      spec.force =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      spec.force.terms.push_back({3, 2.0, -4.0});
+      spec.separableH0 = sepW1;
+      spec.twoS = twoS;
+      spec.twoT = twoT;
+      spec.h0Mev = 0.0;
+      spec.overlapTolerance = tol;
+      spec.physConst = pc;
+      SectorOperatorGroup contacts;
+      contacts.name = "contacts";
+      contacts.operatorId = "contacts|l>0";
+      contacts.pairTerms = {{&cent.s1s0, 0, 0, 1, 1.0, &cent},
+                            {&cent.s3s1, 0, 1, 0, 1.0, &cent}};
+      SectorOperatorGroup sepGroup;
+      sepGroup.name = "pair-w1";
+      sepGroup.operatorId = "pair-w1|l>0";
+      sepGroup.separablePair = sepW1;
+      SectorOperatorGroup many;
+      many.name = "many-w1";
+      many.operatorId = "many-w1|l>0";
+      many.manyBodyTerms = {{3, 2.0, -4.0}};
+      spec.w1 = {contacts, sepGroup, many};
+      return spec;
+    };
+    struct LCase {
+      int A;
+      const Basis *basis;
+      int L;
+      int twoS;
+      int twoT;
+    };
+    const std::vector<LCase> cases = {{3, &tri1, 1, 1, 1},
+                                      {3, &tri2, 2, 1, 1},
+                                      {4, &alp2, 1, 0, 0},
+                                      {4, &alp2, 2, 0, 0}};
+    for (const LCase &tc : cases) {
+      PerturbativeSectorSpec spec =
+          makeLSpec(tc.A, *tc.basis, tc.L, tc.twoS, tc.twoT);
+      const PerturbativeSystem sys = buildPerturbativeSystem(spec);
+      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      const ExplicitSectorStates ref = buildReferenceSpace(spec, tc.L);
+      CHECK(sys.space.blockCount == 1);
+      CHECK(sys.referenceStates.rank == ref.rank);
+      CHECK(lv.responseDimension == ref.rank - 1);
+      CHECK_CLOSE(lv.e0, ref.values[0],
+                  1e-10 * std::max(1.0, std::fabs(ref.values[0])));
+      CHECK_CLOSE(lv.dWaveProbability, tc.L == 2 ? 1.0 : 0.0, 1e-14);
+      double e1sum = 0.0;
+      for (const PerturbationSource &src : sys.w1.sources)
+        e1sum += dotv(sys.reference, src.values);
+      CHECK_CLOSE(lv.e1, e1sum, 1e-10 * std::max(1.0, std::fabs(lv.e1)));
+      CHECK(std::fabs(lv.e1) > 1e-10);
+      CHECK(std::isfinite(lv.e2));
+      CHECK(!lv.sourceNames.empty());
+      const double h = 1e-4;
+      const double ep =
+          lowestPerturbedEnergy(sys.space.h0, sys.space.dim, sys.reference,
+                                sys.w1.sources, sys.w2Direct, h);
+      const double em =
+          lowestPerturbedEnergy(sys.space.h0, sys.space.dim, sys.reference,
+                                sys.w1.sources, sys.w2Direct, -h);
+      const double e1fd = (ep - em) / (2.0 * h);
+      const double e2fd = (ep + em - 2.0 * lv.e0) / (2.0 * h * h);
+      CHECK_CLOSE(e1fd, lv.e1, 1e-5 * std::max(1.0, std::fabs(lv.e1)));
+      CHECK_CLOSE(e2fd, lv.e2, 1e-3 * std::max(1.0, std::fabs(lv.e2)));
+
+      // The separable spin-spin W1 source equals its direct retained
+      // matrix element in the L>0 reference.
+      PerturbativeSectorSpec sepSpec = spec;
+      sepSpec.w1.clear();
+      sepSpec.w1.push_back({"pair-w1", "pair-w1|l>0", {}, {}, {}, {}, sepW1});
+      const PerturbativeSystem sepSys = buildPerturbativeSystem(sepSpec);
+      const PerturbativeLevel sepLv = solvePerturbativeSystem(sepSys);
+      const std::vector<double> Msep = explicitSeparablePairPotential(
+          tc.A, sepSpec.basis0, sepSpec.force.rangeFm, tc.twoS, tc.twoT, tc.L,
+          sepW1);
+      const int rank = sepSys.referenceStates.rank;
+      const int nprim = sepSys.referenceStates.map.inputShapes;
+      const std::vector<double> &z = sepSys.referenceStates.vectors[0];
+      std::vector<double> c((size_t)nprim, 0.0);
+      for (int a = 0; a < nprim; ++a)
+        for (int r = 0; r < rank; ++r)
+          c[(size_t)a] +=
+              sepSys.referenceStates.map.C[(size_t)a * rank + r] * z[(size_t)r];
+      double direct = 0.0;
+      for (int a = 0; a < nprim; ++a)
+        for (int b = 0; b < nprim; ++b)
+          direct += c[(size_t)a] * Msep[(size_t)a * nprim + b] * c[(size_t)b];
+      CHECK_CLOSE(sepLv.e1, direct, 1e-9 * std::max(1.0, std::fabs(direct)));
+
+      // Stop levels.
+      PerturbativeSectorSpec stopSpec = spec;
+      stopSpec.stop = PerturbationStop::H0;
+      const PerturbativeLevel lvH =
+          solvePerturbativeSystem(buildPerturbativeSystem(stopSpec));
+      CHECK(lvH.e1 == 0.0 && lvH.e2 == 0.0);
+      stopSpec.stop = PerturbationStop::W1;
+      const PerturbativeLevel lvW =
+          solvePerturbativeSystem(buildPerturbativeSystem(stopSpec));
+      CHECK(lvW.e1 == lv.e1 && lvW.e2 == 0.0);
+
+      std::printf("  A=%d L=%d: E0 %.9f E1 %.9f E2 %.9f MeV\n", tc.A, tc.L,
+                  lv.e0, lv.e1, lv.e2);
+    }
+
+    // A=3 twoMT proton insertion at L=1.
+    {
+      PerturbativeSectorSpec spec = makeLSpec(3, tri1, 1, 1, 1);
+      spec.twoMT = -1;
+      const PerturbativeLevel lv =
+          solvePerturbativeSystem(buildPerturbativeSystem(spec));
+      CHECK(lv.pointProtonRadius.has_value());
+      CHECK(lv.chargeRadius.has_value());
+      CHECK(std::isfinite(lv.pointProtonRadius->r));
+    }
+
+    // L>0 rejects tensor/pair-wave and non-S-wave pair terms.
+    {
+      PerturbativeSectorSpec bad = makeLSpec(3, tri1, 1, 1, 1);
+      SectorOperatorGroup tensor;
+      tensor.name = "bad-tensor";
+      tensor.operatorId = "bad-tensor";
+      tensor.tensorTerms = {{&cent.s1s0, 0, 2, 1, 1, 0, 1.0, &cent}};
+      bad.w1.push_back(tensor);
+      bool threw = false;
+      try {
+        (void)buildPerturbativeSystem(bad);
+      } catch (const std::invalid_argument &e) {
+        threw =
+            std::string(e.what()).find("tensor/pair-wave") != std::string::npos;
+      }
+      CHECK(threw);
+      bad = makeLSpec(3, tri1, 1, 1, 1);
+      SectorOperatorGroup pw;
+      pw.name = "bad-pw";
+      pw.operatorId = "bad-pw";
+      pw.pairWaveTerms = {{&cent.s1s0, 1, 1, 1, 0, 1, 1.0, &cent}};
+      bad.w1.push_back(pw);
+      threw = false;
+      try {
+        (void)buildPerturbativeSystem(bad);
+      } catch (const std::invalid_argument &e) {
+        threw =
+            std::string(e.what()).find("tensor/pair-wave") != std::string::npos;
+      }
+      CHECK(threw);
+      bad = makeLSpec(3, tri1, 1, 1, 1);
+      SectorOperatorGroup pairL;
+      pairL.name = "bad-pair-l";
+      pairL.operatorId = "bad-pair-l";
+      pairL.pairTerms = {{&cent.s1s0, 1, 0, 1, 1.0, &cent}};
+      bad.w1.push_back(pairL);
+      threw = false;
+      try {
+        (void)buildPerturbativeSystem(bad);
+      } catch (const std::invalid_argument &e) {
+        threw =
+            std::string(e.what()).find("only l=0 S-wave") != std::string::npos;
+      }
+      CHECK(threw);
+    }
+  }
+
   return gausscode_test::finish("TestPerturbativeLevels");
 }

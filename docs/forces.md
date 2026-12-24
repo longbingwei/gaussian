@@ -402,7 +402,7 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
 | W1 separable central+spin-spin source | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | W1 derivative contacts | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
 | W1 3NF/4NF | n/a (rejected) | required unless disabled; 4NF zero | required unless disabled | required unless disabled | required unless disabled | [link](manual.md#many-body-projectors) |
-| Set-1 W1 table blocks | 1S0/3S1 | named 1S0/3S1/SD/DS/D3D1/3P0 + valid pw/scalar | same | S: 1S0/3S1; P: full linear set; SD: SD/DS/D3D1/L0<->L2 | L0: 1S0/3S1; SD: SD/DS/D3D1/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
+| Set-1 W1 table blocks | 1S0/3S1 | L=0: named 1S0/3S1/SD/DS/D3D1/3P0 + valid pw/scalar; L>0: 1S0/3S1 | same | S: 1S0/3S1; P: full linear set; SD: SD/DS/D3D1/L0<->L2 | L0: 1S0/3S1; SD: SD/DS/D3D1/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
 | per trap CSV rows | 2 (`1S0`,`3S1`) | 1 | 1 | 1 | 1 | [link](manual.md#trap) |
 | selected cluster components | n/a | n/a | n/a | 0..3 | 0..5 | [link](manual.md#force-set-schema-and-sets-o44) |
 | all-component perturbative A=6 | n/a | n/a | n/a | n/a | deferred (no CLI mode) | [link](manual.md#force-set-schema-and-sets-o44) |
@@ -415,6 +415,13 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   supports S-wave separable pair/contact terms, S-wave Set-1 table
   blocks, optional trap and no 3NF/4NF; see
   [`manual.md#force-set-schema-and-sets-o44`](manual.md#force-set-schema-and-sets-o44).
+- **A=3,4 explicit reference L:** the native cgv2 force-set path supports
+  reference `L=0,1,2`. L=0 keeps the full named/pw/scalar Set-1 table
+  and L=2 tensor/pair-wave response; L=1/2 requires a reference basis
+  with nonzero directions (primary block or v6/v5 `l1Basis`/`l2Basis`)
+  and accepts only central `L'=L` W1 sources: separable central+spin-spin
+  pair, `1S0`/`3S1` contacts, 3NF/4NF and S-wave `1S0`/`3S1` Set-1 table
+  blocks. P-wave/SD/tensor response at L>0 is parked in O57.
 - **Set-1 table:** `table-w1` is an independent incremental W1
   perturbation (no H0 table, no recalibration). `--nn-table-w1 PATH`
   supplies or overrides it. Records carry

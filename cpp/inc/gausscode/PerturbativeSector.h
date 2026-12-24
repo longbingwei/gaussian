@@ -16,9 +16,10 @@
 namespace gausscode {
 
 // P6c-1 explicit-sector perturbation driver (plan sec. 8): retained space
-// of the L=0 reference sector plus every allowed L=2 tensor channel,
-// first-order sources from pair (L=0) and tensor/S-D operator groups,
-// first-order radii and their corrections.
+// of the reference sector (L=0 reference plus every allowed L=2 tensor
+// channel for L=0; A=3,4 L=1/2 references use the reference block alone
+// with central S-wave sources only), first-order sources from pair (L=0)
+// and tensor/S-D operator groups, first-order radii and their corrections.
 //
 // One named operator group. PairL0 terms are diagonal L=0 pair kernels on
 // one channel-complete table (the driver evaluates them with the
@@ -65,12 +66,16 @@ PerturbationStop parsePerturbationStop(const std::string &text);
 
 struct PerturbativeSectorSpec {
   int particles{3};
-  Basis basis0; // L=0 scalar primitives (spin-local X/R widths)
+  Basis basis0; // reference primitives (spin-local X/R widths; L=0 unless
+                // orbitalL=1/2 for A=3,4 with nonzero directions)
   Basis basis2; // L=2 quadratic primitives with global directions
+                // (used for L=0 reference tensor/pair-wave response)
   // O30/C (A=5,6 cluster spin-local driver only): orbital channel 0 (S) or
   // 1 (A=5 P), and selected internal cluster component index (A=5 0..3
-  // identical; A=6 0..2 = S=1,T=0 and 3..5 = S=0,T=1). Ignored by the
-  // A=3,4 driver.
+  // identical; A=6 0..2 = S=1,T=0 and 3..5 = S=0,T=1). For A=3,4 this is
+  // the reference orbitalL 0, 1 or 2 (L=1/2 requires nonzero basis0
+  // directions and central S-wave sources only). Ignored by the A=5,6
+  // cluster branches except for their explicit channel rules.
   // O30 R93/R146/R186: clusterChannel = "SD" selects the selected-component
   // coupled L=0+L=2 cluster response using basis0/basis2 (orbitalL must be
   // 0) and reads clusterComponent; Stage B (`iterateTensor`) also uses
@@ -126,9 +131,11 @@ struct PerturbativeSectorSpec {
 };
 
 // Assembled retained system of one sector: the enlarged block-diagonal
-// space (reference L=0 block followed by one shared set of rank-2 L=2
-// channels), the embedded reference, the retained response complement, the
-// W1 sources and the direct W2 expectation (<0|W2|0>). In Stage A W2
+// space (reference block, followed for L=0 references by one shared set of
+// rank-2 L=2 channels; L=1/2 references keep the reference block only
+// because only central L'=L sources are accepted), the embedded reference,
+// the retained response complement, the W1 sources and the direct W2
+// expectation (<0|W2|0>). In Stage A W2
 // tensor terms have no second-order direct piece (they couple the
 // reference to L=2 states only) and enter at third order; they are
 // validated and counted in w2DeferredTerms (counting expanded tensor and
@@ -232,11 +239,11 @@ struct ReferenceGroup {
 };
 ReferenceGroup buildReferenceGroup(const PerturbativeSectorSpec &spec);
 
-// P6d-2 (R58/R59): retained L=0 reference sector states of a spec
-// (canonical map, H0, eigenpairs) from the spin-local force, the separable
-// H0, or the designated H0 table (with the same table/separable/constants
-// validation as buildPerturbativeSystem). Shared by buildPerturbativeSystem
-// and the table-H0 reference SVM.
+// P6d-2 (R58/R59): retained reference sector states of a spec (canonical
+// map, H0, eigenpairs; A=3,4 orbitalL 0/1/2, A=2/5/6 L=0) from the
+// spin-local force, the separable H0, or the designated H0 table (with the
+// same table/separable/constants validation as buildPerturbativeSystem).
+// Shared by buildPerturbativeSystem and the table-H0 reference SVM.
 ExplicitSectorStates buildReferenceSpace(const PerturbativeSectorSpec &spec,
                                          int orbitalL = 0);
 PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec);

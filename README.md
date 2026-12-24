@@ -97,11 +97,12 @@ CSV output and `scripts/gausscode_run.py` runs presets/job files with
 per-run outputs (see [`docs/manual.md`](docs/manual.md)). The thin Set
 0/1/2 `gausscode-cgv2` CLI (`capabilities`, `run`, `job`) builds to
 `build/cgv2/gausscode-cgv2` (`--target gausscode-cgv2`). For deuteron
-jobs the standard-library Python UI `./scripts/gausscode_ui.py`
-(`describe`, `run`, `deuteron new`, `interactive`) lists every
-dependency, preflights cgv2 jobs with `gausscode-cgv2 job --check`, runs
-into `runs/<name>-<timestamp>/` and prints a selected summary table (see
-[`docs/manual.md`](docs/manual.md)).
+and A=3 triton/3He force-set jobs the standard-library Python UI
+`./scripts/gausscode_ui.py` (`describe`, `run`, `deuteron new`,
+`a3 new`, `interactive`, `basis`) lists every dependency, preflights
+cgv2 jobs with `gausscode-cgv2 job --check`, runs into
+`runs/<name>-<timestamp>/`, prints a selected summary table and manages
+basis fixtures (see [`docs/ui.md`](docs/ui.md)).
 
 `gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
 generates a native reference fixture (P8a-1/P8a-3; `--kind
@@ -504,6 +505,9 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   by particle number, trap and force sets (Set 0/1/2 plus legacy paths).
 - [`docs/manual.md`](docs/manual.md) — physics manual: CLI options and
   parameters per capability.
+- [`docs/ui.md`](docs/ui.md) — Python UI manual: `gausscode_ui`
+  commands, generated jobs, interactive form, basis management and
+  defaults.
 - [`docs/physics.tex`](docs/physics.tex) — physics-only LaTeX reference:
   conventions and interaction definitions, starting with the separable
   Gaussian 2NF central/spin-spin and singlet-triplet forms, scattering

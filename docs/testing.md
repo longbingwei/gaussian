@@ -225,7 +225,10 @@ CTest targets:
   and partial-target rejection; R202 checks `defaults --force-set 0|1|2`
   output and the `pair_default_targets:` capabilities line; R209 checks
   H0 3NF/4NF disable flags/keys, `manybody` query output and
-  override-then-disable ordering. `TestCgv2ForceSet` covers the
+  override-then-disable ordering; R214 adds A=3/4 L=1/L=2 capabilities,
+  run, job `--check` and state-export cases, Set-1 S-wave L=1 coverage,
+  zero-direction rejection, L=3 rejection and `--orbital-l` A=5-only
+  wording. `TestCgv2ForceSet` covers the
   target/range parser rules (common vs per-channel, exactly-two targets,
   mixing and W1 target rejections, constants dependence, provenance
   records including the Set-2 common-range `R=..;` prefix,
@@ -408,7 +411,8 @@ CTest targets:
   edit refresh); R211 points the UI defaults at the committed realistic
   bases under `examples/force-sets/bases/` and adds the manual basis
   tutorial; R212 changes the UI stop-level default to `H0`, skips W1
-  many-body prompts/keys at `H0`, and restores them at `W1`/`W2`.
+  many-body prompts/keys at `H0`, and restores them at `W1`/`W2`; R213
+  moves the UI reference into the dedicated `docs/ui.md` manual.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.
@@ -616,7 +620,12 @@ CTest targets:
   Stage B W2 `scalar:0` diagonal expectation on an L=2-admixed reference
   (nonzero) versus a pure L=0 reference (zero). R85 adds Stage B
   scalar many-body W1 3NF shift + W2 4NF parity with Stage A on the
-  zero-tensor alpha set (E2 equal, W2 direct named and nonzero).
+  zero-tensor alpha set (E2 equal, W2 direct named and nonzero);
+  R214 adds A=3/4 L=1/2 central-force-set reference tests (E0 parity
+  vs `buildReferenceSpace`, separable spin-spin/contact/many-body W1
+  sources, finite-difference E1/E2, radii/twoMT, `stop_at` levels,
+  `d_wave_probability` 0/1 and rejection of tensor/pair-wave/non-S-wave
+  pair terms at L>0).
 - `TestOperatorInventory` — P6c-2a operator inventory and ordering
   prescription (O33 data model): C0/projector conversions (C_0^s = C_s -
   3 C_t, C_0^t = C_s + C_t, equal-strength SU(4) limit, C_0 = sqrt(2/pi)

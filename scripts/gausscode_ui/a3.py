@@ -48,8 +48,9 @@ EXTRA_FIELDS = [
      "Number of protons: 1 (3H/triton) or 2 (3He/helion); maps to "
      "two_mt = 2*Z - 3"),
     ("l", "L (orbital)", "l",
-     "Total orbital angular momentum L (integer); cgv2 Stage A currently "
-     "supports L=0 only (J=S, parity +)"),
+     "Total orbital angular momentum L (integer); the UI currently "
+     "supports L=0 only (J=S, parity +; native cgv2 accepts L=0..2 "
+     "via --sector)"),
     ("s", "S (total spin)", "s",
      "Total spin S = 1/2 or 3/2 for the H0 reference sector "
      "(J=S when L=0)"),
@@ -102,14 +103,13 @@ def validate_l(text):
     try:
         value = int(text)
     except ValueError:
-        raise ValueError(
-            "L expects an integer (cgv2 Stage A supports L=0 only)")
+        raise ValueError("L expects an integer (the UI supports L=0 only)")
     if text != str(value):
-        raise ValueError(
-            "L expects an integer (cgv2 Stage A supports L=0 only)")
+        raise ValueError("L expects an integer (the UI supports L=0 only)")
     if value != 0:
         raise ValueError(
-            f"L={value} is not supported by cgv2 Stage A yet (L=0 only)")
+            f"L={value} is not supported by the UI yet (L=0 only; native "
+            "cgv2 accepts L=0..2 via --sector)")
     return str(value)
 
 
@@ -194,7 +194,8 @@ def _sector_state(values):
             raise UIError("job key 'sector' expects five integers")
         if il != 0:
             raise UIError(
-                "A=3 interactive supports L=0 only (cgv2 Stage A limit)")
+                "A=3 interactive supports L=0 only (UI limit; native cgv2 "
+                "accepts L=0..2 via --sector)")
         if two_s not in (1, 3) or two_t not in (1, 3):
             raise UIError("job sector S and T must be 1/2 or 3/2")
         if two_j != two_s or parity != 1:

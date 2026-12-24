@@ -2634,6 +2634,13 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   const int A = spec.particles;
   if (A < 2 || A > 4)
     throw std::invalid_argument("buildPerturbativeSystem: supports A=2..4");
+  const int refL = (A == 3 || A == 4) ? spec.orbitalL : 0;
+  if (refL < 0 || refL > 2)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: A=3,4 reference orbitalL must be 0, 1 or 2");
+  if (A == 2 && spec.orbitalL != 0)
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: A=2 channel path supports orbitalL=0 only");
   if (spec.force.kind != "spin-local")
     throw std::invalid_argument(
         "buildPerturbativeSystem: explicit sectors require the spin-local "
@@ -2696,8 +2703,9 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
                                 orbitalL);
   };
 
-  // Reference L=0 sector and its insertion matrices (shared builder).
-  out.referenceStates = buildReferenceSpace(spec);
+  // Reference orbital sector and its insertion matrices (shared builder).
+  // A=3,4 support L=0,1,2; A=2 keeps the S-wave channel path.
+  out.referenceStates = buildReferenceSpace(spec, refL);
   out.twoMT = spec.twoMT;
   const int rank0 = out.referenceStates.rank;
   {
@@ -2709,9 +2717,9 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     const ExplicitSectorMatrices m0 =
         directMT
             ? buildExplicitSectorMatrices(A, spec.basis0, spec.twoS, spec.twoT,
-                                          0, spec.twoS, spec.twoT, true)
+                                          refL, spec.twoS, spec.twoT, true)
             : buildExplicitSectorMatrices(A, spec.basis0, spec.twoS, spec.twoT,
-                                          0);
+                                          refL);
     int protons = 0;
     if (directMT)
       protons = (A + *spec.twoMT) / 2;
@@ -2763,15 +2771,16 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   const std::uint64_t hBasis2 = basisFingerprint(basis2Phys);
   out.referenceStates.map.basisHash = hBasis0;
 
-  // Enlarged retained space: reference block then the L=2 channels.
+  // Enlarged retained space: reference block then (for an L=0 reference
+  // with tensor/pair-wave sources) the L=2 response channels.
   std::vector<RetainedBlock> blocks;
   RetainedBlock refBlock;
-  refBlock.label = "L=0";
+  refBlock.label = "L=" + std::to_string(refL);
   refBlock.map = out.referenceStates.map;
   refBlock.h0 = out.referenceStates.h0;
   blocks.push_back(refBlock);
-  const SpinIsospinSpace l0Space = spinIsospinSpace(A, spec.twoS, spec.twoT);
-  const int rowsL0 = l0Space.dim * spec.basis0.shapes;
+  const SpinIsospinSpace refSpace = spinIsospinSpace(A, spec.twoS, spec.twoT);
+  const int rowsRef = refSpace.dim * spec.basis0.shapes;
 
   // P6d-2: table groups. The W1/W2 pieces (tables->w1/w2, already the
   // W1-H0 / W2-W1 differences for cumulative sets) contribute pair and
@@ -2805,7 +2814,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
                       anyTensor);
   }
   out.tensorMode = anyTensor ? "perturbative" : "none";
-  out.dWaveProbability = 0.0; // Stage A reference is pure L=0
+  out.dWaveProbability = refL == 2 ? 1.0 : 0.0;
   out.referenceBlocks = 1;
 
   // Validate every group of W1 and W2 up front; W2 tensor terms are counted
@@ -2822,6 +2831,18 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       validateManyBodyTerms(group.manyBodyTerms, what);
       if (group.separablePair)
         validateSeparablePairForce(*group.separablePair);
+      if (refL > 0) {
+        if (!group.tensorTerms.empty() || !group.pairWaveTerms.empty())
+          throw std::invalid_argument(
+              std::string(what) +
+              ": tensor/pair-wave W1 sources are not supported at "
+              "reference L>0 (only L'=L central sources)");
+        for (const ExplicitPairTerm &term : group.pairTerms)
+          if (term.l != 0)
+            throw std::invalid_argument(
+                std::string(what) +
+                ": reference L>0 supports only l=0 S-wave pair terms");
+      }
       if (A == 2) {
         if (!group.tensorTerms.empty())
           throw std::invalid_argument(
@@ -2899,6 +2920,33 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   }
 
   std::vector<SourceTerm> w1Terms, w2Terms;
+  auto pairApply = [&](const Basis &basis, const SpinIsospinSpace &space,
+                       const NNTable &table,
+                       const std::vector<ExplicitPairTerm> &terms) {
+    std::vector<double> op;
+    if (refL == 0)
+      op = momentumExplicitPairOperator(A, basis, space, table, terms);
+    else if (refL == 1)
+      op = momentumExplicitLinearPairOperator(A, basis, space, table, terms, 0);
+    else
+      op = momentumExplicitQuadraticPairOperator(A, basis, space, table, terms,
+                                                 0);
+    const int N = space.dim * basis.shapes;
+    return PrimitiveApply(
+        [op = std::move(op), N](const std::vector<double> &c) {
+          if ((int)c.size() != N)
+            throw std::invalid_argument(
+                "pair source: ket coefficient size mismatch");
+          std::vector<double> out((size_t)N, 0.0);
+          for (int r = 0; r < N; ++r) {
+            double sum = 0.0;
+            for (int col = 0; col < N; ++col)
+              sum += op[(size_t)r * N + col] * c[(size_t)col];
+            out[(size_t)r] = sum;
+          }
+          return out;
+        });
+  };
   auto addPairTerms = [&](const std::vector<SectorOperatorGroup> &groups,
                           std::vector<SourceTerm> &terms) {
     for (const SectorOperatorGroup &group : groups) {
@@ -2906,7 +2954,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
         continue;
       const NNTable &table = *group.pairTerms.front().table;
       const PrimitiveApply op =
-          explicitPairApply(A, basis0Phys, l0Space, table, group.pairTerms);
+          pairApply(basis0Phys, refSpace, table, group.pairTerms);
       terms.push_back(
           {group.name, 0, 0, op, group.operatorId, hBasis0, hBasis0});
     }
@@ -2918,21 +2966,21 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
           if (!group.separablePair)
             continue;
           const std::vector<double> M = explicitSeparablePairPotential(
-              A, spec.basis0, spec.force.rangeFm, spec.twoS, spec.twoT, 0,
+              A, spec.basis0, spec.force.rangeFm, spec.twoS, spec.twoT, refL,
               *group.separablePair);
-          if ((int)M.size() != rowsL0 * rowsL0)
+          if ((int)M.size() != rowsRef * rowsRef)
             throw std::logic_error(
                 "buildPerturbativeSystem: separable pair source matrix size "
                 "mismatch");
-          PrimitiveApply apply = [M, rowsL0](const std::vector<double> &c) {
-            if ((int)c.size() != rowsL0)
+          PrimitiveApply apply = [M, rowsRef](const std::vector<double> &c) {
+            if ((int)c.size() != rowsRef)
               throw std::invalid_argument(
                   "separable pair source: ket coefficient size mismatch");
-            std::vector<double> outv((size_t)rowsL0, 0.0);
-            for (int r = 0; r < rowsL0; ++r) {
+            std::vector<double> outv((size_t)rowsRef, 0.0);
+            for (int r = 0; r < rowsRef; ++r) {
               double sum = 0.0;
-              for (int col = 0; col < rowsL0; ++col)
-                sum += M[(size_t)r * rowsL0 + col] * c[(size_t)col];
+              for (int col = 0; col < rowsRef; ++col)
+                sum += M[(size_t)r * rowsRef + col] * c[(size_t)col];
               outv[(size_t)r] = sum;
             }
             return outv;
@@ -2955,9 +3003,9 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
         const SpinIsospinSpace ketSpace =
             spinIsospinSpace(A, ch.twoSp, spec.twoT, ch.twoMSp, spec.twoT);
         const PrimitiveApply apply = explicitTensorApply(
-            kernel, basis0Phys, l0Space, basis2Phys, ketSpace, ch.c);
+            kernel, basis0Phys, refSpace, basis2Phys, ketSpace, ch.c);
         terms.push_back({group.name, ch.block, 0,
-                         transposedPrimitiveApply(apply, rowsL0, ch.colsL2),
+                         transposedPrimitiveApply(apply, rowsRef, ch.colsL2),
                          group.operatorId, hBasis2, hBasis0});
       }
     }
@@ -2972,9 +3020,9 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
         const SpinIsospinSpace ketSpace =
             spinIsospinSpace(A, ch.twoSp, spec.twoT, ch.twoMSp, spec.twoT);
         const std::vector<double> M = explicitPairWavePrimitiveQuadratic(
-            A, basis0Phys, l0Space, basis2Phys, ketSpace, table,
+            A, basis0Phys, refSpace, basis2Phys, ketSpace, table,
             group.pairWaveTerms, ch.c);
-        const int rows = rowsL0, cols = ch.colsL2;
+        const int rows = rowsRef, cols = ch.colsL2;
         PrimitiveApply apply = [M, rows, cols](const std::vector<double> &c) {
           if ((int)c.size() != cols)
             throw std::invalid_argument(
@@ -2989,7 +3037,7 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
           return out;
         };
         terms.push_back({group.name, ch.block, 0,
-                         transposedPrimitiveApply(apply, rowsL0, ch.colsL2),
+                         transposedPrimitiveApply(apply, rowsRef, ch.colsL2),
                          group.operatorId, hBasis2, hBasis0});
       }
     }
@@ -3000,22 +3048,22 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       if (group.manyBodyTerms.empty())
         continue;
       // The scalar projector preserves L and spin, so W1/W2 acting on the
-      // pure-L=0 reference has support only on the reference block.
+      // pure-L reference has support only on the reference block.
       const std::vector<double> M = explicitSectorManyBodyOperator(
           A, spec.basis0, group.manyBodyTerms, spec.force.rangeFm, spec.twoS,
-          spec.twoT, 0);
-      if ((int)M.size() != rowsL0 * rowsL0)
+          spec.twoT, refL);
+      if ((int)M.size() != rowsRef * rowsRef)
         throw std::logic_error(
             "buildPerturbativeSystem: many-body source matrix size mismatch");
-      PrimitiveApply apply = [M, rowsL0](const std::vector<double> &c) {
-        if ((int)c.size() != rowsL0)
+      PrimitiveApply apply = [M, rowsRef](const std::vector<double> &c) {
+        if ((int)c.size() != rowsRef)
           throw std::invalid_argument(
               "many-body source: ket coefficient size mismatch");
-        std::vector<double> out((size_t)rowsL0, 0.0);
-        for (int r = 0; r < rowsL0; ++r) {
+        std::vector<double> out((size_t)rowsRef, 0.0);
+        for (int r = 0; r < rowsRef; ++r) {
           double sum = 0.0;
-          for (int col = 0; col < rowsL0; ++col)
-            sum += M[(size_t)r * rowsL0 + col] * c[(size_t)col];
+          for (int col = 0; col < rowsRef; ++col)
+            sum += M[(size_t)r * rowsRef + col] * c[(size_t)col];
           out[(size_t)r] = sum;
         }
         return out;

@@ -510,6 +510,69 @@ int main() {
     }
   }
 
+  // 3b. A=3/4 L=1/2 central-force-set adapter parity and direction guard.
+  {
+    const std::vector<std::vector<double>> W3 = {{1.1, 0.4, 0.4, 0.9},
+                                                 {0.7, -0.25, -0.25, 1.3}};
+    const std::vector<std::vector<double>> W4 = {
+        {0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8},
+        {0.6, -0.15, 0.05, -0.15, 1.3, 0.1, 0.05, 0.1, 1.0}};
+    const gs::Basis tri1 = makeBasis(3, W3, {1.0, 0.0, 0.6, 0.8});
+    const gs::Basis tri0 = makeBasis(3, W3, {0, 0, 0, 0});
+    const gs::Basis alp = makeBasis(4, W4, {1, 0, 0, 0, 1, 0});
+    const ResolvedForceSet cgv2Spec =
+        readForceSetInventory((examples / "set0" / "set0.inv").string());
+    const gs::OperatorInventory oracleInv =
+        gs::readOperatorInventory((examples / "set0" / "set0.inv").string());
+    for (int A : {3, 4}) {
+      const gs::Basis &basis = A == 3 ? tri1 : alp;
+      for (int L : {1, 2}) {
+        gs::PerturbativeSectorSpec base;
+        base.particles = A;
+        base.basis0 = basis;
+        base.basis2 = basis;
+        base.orbitalL = L;
+        base.force =
+            gs::makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+        base.twoS = A == 3 ? 1 : 0;
+        base.twoT = A == 3 ? 1 : 0;
+        base.h0Mev = 0.0;
+        base.overlapTolerance = tol;
+        base.physConst = pc;
+        QuantumContext ctx;
+        ctx.particles = A;
+        ctx.orbitalL = L;
+        const gs::PerturbativeSectorSpec got =
+            adaptForceSet(cgv2Spec, ctx, base);
+        CHECK(got.orbitalL == L);
+        const gs::PerturbativeSectorSpec want =
+            gs::sectorSpecFromInventory(oracleInv, base);
+        const std::string label =
+            "A=" + std::to_string(A) + " L=" + std::to_string(L);
+        compareForceSetFields(got, want, label.c_str());
+        compareLevel(gs::perturbSector(got), gs::perturbSector(want),
+                     label.c_str());
+      }
+    }
+    gs::PerturbativeSectorSpec base;
+    base.particles = 3;
+    base.basis0 = tri0;
+    base.basis2 = tri0;
+    base.orbitalL = 1;
+    base.force =
+        gs::makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    base.twoS = 1;
+    base.twoT = 1;
+    base.h0Mev = 0.0;
+    base.overlapTolerance = tol;
+    base.physConst = pc;
+    QuantumContext ctx;
+    ctx.particles = 3;
+    ctx.orbitalL = 1;
+    expectThrow([&] { (void)adaptForceSet(cgv2Spec, ctx, base); },
+                "nonzero directions");
+  }
+
   // 4. Oracle parity: A=5/6 selected-component and SD cluster smoke.
   {
     const ResolvedForceSet cgv2Spec =

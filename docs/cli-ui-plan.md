@@ -167,10 +167,10 @@ deliberately narrow for the first trial:
 - **Paths and conventions:** job paths are tried against the caller's cwd
   and then the repository root; job-relative paths resolve against the
   repository root and the native child runs with the repository root as
-  cwd (same rule as `gausscode_run.py`). Only `system = deuteron` is
-  supported; other systems and the `state` job key are rejected with
-  "not supported by the UI yet". Exit codes are 0 (ok) and 2 (usage,
-  dependency, preflight or run problem).
+  cwd (same rule as `gausscode_run.py`). Supported systems are
+  `deuteron` (A=2) and `triton` (A=3); other systems and the `state`
+  job key are rejected with "not supported by the UI yet". Exit codes
+  are 0 (ok) and 2 (usage, dependency, preflight or run problem).
 - **Probe guard (R192):** a probe that exits 0 without printing a
   capabilities block (first line `force_set:`, last `capability:`) is
   rejected as an unsupported binary (for example cgv1 passed via
@@ -276,9 +276,10 @@ Use the existing cgv1 CSV only as the compatibility schema/oracle.
    `scripts/gausscode_ui/` and `scripts/gausscode_ui.py` (`describe`,
    `run`, `deuteron new`, `interactive`) over `gausscode-cgv2 job` and
    `gausscode job` with dependency manifest, `--check` probe, run
-   directory, selected summary and `TestGausscodeUi`; see `manual.md`
-   "Python UI (`gausscode_ui`)". Fixture library/`list`, other systems
-   and retiring `gausscode_run.py` are follow-ups.
+   directory, selected summary and `TestGausscodeUi`; see
+   [`ui.md`](ui.md) for the dedicated Python UI manual. Fixture
+   library/`list`, other systems and retiring `gausscode_run.py` are
+   follow-ups.
 5. **Deferred:** `--format json` and generic `--output PATH` only when a
    concrete consumer or workflow requires them.
 

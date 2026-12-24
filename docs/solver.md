@@ -652,20 +652,24 @@ P6c); `Perturbation.h` gains the observable helpers:
   returns `r = sqrt(r2)` and `delta r = delta r2 / (2 r)` for positive
   mean-square radii.
 - `SectorOperatorGroup {name, operatorId, pairTerms, tensorTerms}`: pair
-  terms are diagonal L=0 kernels on one table, evaluated with
+  terms are diagonal kernels on one table, evaluated with
   `ExplicitMomentum` on the physical widths `B/R^2` derived from the
-  sector basis; tensor terms are `ExplicitTensorTerm` transitions on one
-  table. Terms of a group sum into one source name; every piece keeps its
-  own strength. `buildPerturbativeSystem(spec)` builds the retained space
-  (L=0 reference block plus one shared set of allowed rank-2 L=2 channels
+  sector basis (L=0/1/2 dispatch); tensor terms are `ExplicitTensorTerm`
+  transitions on one table. Terms of a group sum into one source name;
+  every piece keeps its own strength. `buildPerturbativeSystem(spec)`
+  builds the retained space: for an L=0 reference, the reference block
+  plus one shared set of allowed rank-2 L=2 channels
   `|2S - 4| <= 2S' <= 2S + 4` over M', c, to which every W1 tensor group
-  attaches its sources so multiple tensor groups interfere correctly), the
-  embedded reference, the full retained response complement, the W1
-  sources and the direct W2 expectation (reference-block pair terms only).
-  W2 tensor terms have no second-order direct piece: they are validated
-  and counted in `w2DeferredTerms` (entering at third order) without
-  adding blocks. It validates tables, bases and the spin-local force and
-  requires the reference to be the lowest retained state.
+  attaches its sources so multiple tensor groups interfere correctly;
+  for A=3/4 L=1/2 references, only the reference block (central L'=L
+  sources; tensor/pair-wave/non-S-wave pair terms are rejected and L'≠L
+  response is parked in O57). The builder also embeds the reference,
+  forms the full retained response complement, W1 sources and direct W2
+  expectation (reference-block pair terms only). W2 tensor terms have no
+  second-order direct piece: they are validated and counted in
+  `w2DeferredTerms` (entering at third order) without adding blocks. It
+  validates tables, bases and the spin-local force and requires the
+  reference to be the lowest retained state.
 - `solvePerturbativeSystem(system)` runs `perturbSecondOrder` (the
   certified `RetainedSpace` overload) and adds the radii: r_m =
   sqrt(<rho^2>/A), point proton radius only for physical isospin content
@@ -1890,7 +1894,7 @@ ordering data model (O33):
 | `inc/gausscode/ExplicitMomentum.h`, `src/ExplicitMomentum.cpp` | P5-2 explicit-sector L=0 momentum pair operators: pair spin-isospin projectors, normalized spectral kernel, Blocks adapter |
 | `inc/gausscode/Orbital.h`, `src/Orbital.cpp` | L=2 quadratic global-vector Wick moments: overlap/kinetic/rho/pair and transition kernels |
 | `inc/gausscode/Cluster.h`, `src/Cluster.cpp`, `src/ClusterSpin.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster pair spin-isospin blocks, spin-local/quadratic cluster matrices, sector partners |
-| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=2 S,T sector matrices, retained sector states, spin-isospin blocks, rectangular L=0<->L=2 transition |
+| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=1/L=2 S,T sector matrices, retained sector states, spin-isospin blocks, rectangular L=0<->L=2 transition |
 | `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
@@ -1981,7 +1985,7 @@ legacy fixtures remain the reference-row control.
 | A=2 D/P-wave radial orbitals | `DWave.*` | `TestDWave` |
 | Pair-level EFT operators (contacts, OPE) | `EftOperators.*` | `TestEftOperators`, `TestNNProducer` |
 | Explicit-sector momentum pair operators (P5-2) | `ExplicitMomentum.*` | `TestExplicitMomentum` |
-| Explicit A=3,4 S,T sectors (L=0/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
+| Explicit A=3,4 S,T sectors (L=0/L=1/L=2) / orbital transitions | `Orbital.*`, `ExplicitSpin.*`, `Sector.*` | `TestOrbital`, `TestExplicitSector` |
 | Pair spin rank-2 tensors / all-M spin-isospin spaces (P5-3a) | `Sector.*`, `ExplicitSpin.*` | `TestSpinTensor` |
 | L=0<->L=2 spin rank-2 tensor transitions (P5-3b) | `ExplicitTensor.*`, `ExplicitSpin.*` | `TestExplicitTensor` |
 | Perturbation theory engine (P6a/P6b) | `Perturbation.*`, `Blocks.*`, `ExplicitSpin.*` | `TestPerturbation`, `TestBlocks` |

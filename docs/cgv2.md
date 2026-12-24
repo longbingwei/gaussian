@@ -133,7 +133,9 @@ adds a thin `gausscode-cgv2` CLI (`cgv2/app/GausscodeCgv2.cpp`) with
 wording); R181 aligns its 47-column rows and record provenance with the
 cgv1 force-set path and pins the option-validation contract (A=5/6
 reject `--sector`, `run` rejects `--two-t`, A=2..4 reject `--orbital-l`
-and cluster channels); R189 adds `--stop-at H0|W1|W2` (record
+and cluster channels; A=3/4 take explicit reference `L` from
+`--sector`/fixture sector, with L=0,1,2 supported and L>0 central-only);
+R189 adds `--stop-at H0|W1|W2` (record
 `stop_at=`) to stop at the reference, after first-order W1 or at full
 second order, with `--state` writing a v2 reference-only state for
 `H0`; R190 adds `job FILE [key=value ...] [--format csv|table]
@@ -302,7 +304,8 @@ by the inventory term `table-w1`; `--nn-table-w1 PATH` (job
 | A / mode | allowed W1 table blocks | rejected |
 |---|---|---|
 | A=2 | `1S0`, `3S1` | `SD`, `DS`, `D3D1`, `3P0`, non-S-wave `pw:`/`scalar:` |
-| A=3,4 explicit | named `1S0`/`3S1`/`SD`/`DS`/`D3D1`/`3P0` and valid `pw:`/`scalar:` within coverage | malformed/unknown blocks; strict coverage failures |
+| A=3,4 explicit L=0 | named `1S0`/`3S1`/`SD`/`DS`/`D3D1`/`3P0` and valid `pw:`/`scalar:` within coverage | malformed/unknown blocks; strict coverage failures |
+| A=3,4 explicit L=1/2 | `1S0`, `3S1` only (central L'=L path; O57) | `SD`/`DS`/`D3D1`/`3P0`, non-S-wave `pw:`/`scalar:` |
 | A=5 S | `1S0`, `3S1` | higher partial-wave blocks |
 | A=5 P | `1S0`, `3S1`, `3P0`, `SD`/`DS`/`D3D1`, valid `pw:`/`scalar:` via linear cluster kernel | malformed/out-of-range blocks |
 | A=5 SD response | `1S0`, `3S1`, `SD`, `DS`, `D3D1`, L0↔L2 `scalar:`/`pw:` blocks | `3P0`/L=1-only blocks; malformed/out-of-range blocks |
@@ -327,9 +330,10 @@ block support.
   \]
 - A=2,3,4 accept \(h_0\ge 0\) (free space allowed); A=5,6 require
   \(h_0>0\).
-- In perturbation runs the trap enters the L=0 reference, A=2 channel
-  matrices and L=1/L=2 response blocks; each trap produces one row per
-  channel (A=2 gives `1S0` and `3S1` rows per trap).
+- In perturbation runs the trap enters the reference (L=0, or L=1/2
+  for A=3/4), A=2 channel matrices and the L=2 response blocks used by
+  L=0 tensor/pair-wave sources; each trap produces one row per channel
+  (A=2 gives `1S0` and `3S1` rows per trap).
 - Trap values come from the fixture/run context, not from Set 0/1/2
   pair or contact parameters.
 
@@ -341,11 +345,18 @@ block support.
   channels; Set 2 H0 splits them. The W1 separable pair and the
   `1S0`/`3S1` contacts are channel-diagonal; no 3NF/4NF; Set-1 table
   blocks are S-wave only. Legacy dense deuteron solver is unchanged.
-- **A=3,4 (triton/alpha):** explicit spin-isospin sectors; L=0 reference
-  with L=2 response channels. H0 uses the explicit/cluster basis
-  convention; W1 sources are the separable pair, `1S0`/`3S1` contacts,
-  required 3NF/4NF (unless disabled), and Set-1 table blocks (A=3/4 full
-  named/pw/scalar). No 3P0/SD contacts.
+- **A=3,4 (triton/alpha):** explicit spin-isospin sectors with reference
+  `L=0,1,2`; an L=0 reference keeps the L=2 response channels for
+  tensor/pair-wave sources, while L=1/2 references are central-only
+  (`L'=L`) and use the reference block's excited states as response
+  space. L>0 requires nonzero basis directions and a reference basis
+  supplied by the primary fixture block or `l1Basis`/`l2Basis` (v6/v5).
+  H0 uses the explicit/cluster basis convention; W1 sources are the
+  separable central+spin-spin pair, `1S0`/`3S1` contacts, required
+  3NF/4NF (unless disabled), and Set-1 table blocks (full named/pw/scalar
+  at L=0, S-wave `1S0`/`3S1` only at L>0). No 3P0/SD contacts. L'≠L
+  response kernels for L>0 are parked in O57 until such W1 terms are
+  added.
 - **A=5 (n-alpha), A=6 (a6):** selected internal cluster component
   only:
   - A=5 has four orthonormal internal components (indices 0..3;
