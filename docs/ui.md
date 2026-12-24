@@ -52,7 +52,7 @@ summary.
 ./scripts/gausscode_ui.py interactive
 
 # Generate a new A=3 force-set job from a template
-./scripts/gausscode_ui.py a3 new --set 0 --stop-at H0 --out /tmp/a3.job
+./scripts/gausscode_ui.py a3 new --set 0 --stop-at H0 --out build/a3.job
 
 # List and check basis fixtures
 ./scripts/gausscode_ui.py basis list
@@ -277,10 +277,12 @@ the form, change-field menu and review, and state-derived W1 keys
 (`term_w1`/`no_w1_*`) are omitted from the generated job; choosing
 `W1`/`W2` reveals them again. H0 3NF/4NF prompts remain. A=3 many-body
 defaults come from `gausscode-cgv2 manybody` for the selected inventory
-and any `--job` `term`/`term_w1`/`no_*` overrides; committed A=3
-inventories have no H0 3NF/4NF (default `no`) and W1 terms
-`2.0,-4.0`/`1.2,1.5`. The committed A=2 templates carry
-`no_w1_3nf`/`no_w1_4nf`.
+and any `--job` `term`/`term_w1`/`no_*` overrides; the shared Set-0/1
+A=3 inventories `setN/setN.inv` include a fitted H0 3NF (default
+`1.0,12.1012896718457`), Set-2 A=3 has no H0 3NF (default `no`), and
+all W1 terms default to `2.0,-4.0`/`1.2,1.5`. The committed A=2
+templates carry `no_w1_3nf`/`no_w1_4nf` and use per-system
+`deuteron.inv` inventories without many-body terms.
 
 The review runs `gausscode-cgv2 job --check`; a failed preflight returns
 to the change-field menu. `Run? [Y/n, c=change, q=quit]` runs or changes
@@ -386,15 +388,16 @@ A=3 native trial base:
     --range 2.0 --strength 0 --spin-strength 0 --traps 0
 ```
 
-For an L=1 reference, generate deterministic nonzero directions and an
-optional sector line:
+For an L>0 reference, generate deterministic nonzero directions and an
+optional sector line. L=2 example (for L=1 use
+`--orbital-l 1 --sector 1,1,1,1,-1`):
 
 ```bash
 ./scripts/gausscode_ui.py basis create triton \
-    --out build/basis/triton_l1.txt \
+    --out build/basis/triton_l2.txt \
     --kind spin-local --family trial --shapes 320 --seed 513 \
     --range 2.0 --strength 0 --spin-strength 0 --traps 0 \
-    --orbital-l 1 --sector 1,1,1,1,-1
+    --orbital-l 2 --sector 2,1,3,1,1
 ```
 
 A=2 has no native spin-local generator; generate an isotropic X/R width
@@ -426,6 +429,53 @@ overwrite intentionally. Legacy/dense replay fixtures
 `.venv/bin/python legacy/scripts/export_basis.py --large --out
 build/fixtures`) are separate replay data and not a drop-in
 zero-strength spin-local force-set basis.
+
+#### Example: 3H in a trap at L=2
+
+The native `gausscode-cgv2` CLI can run an L=2 3H reference in a trap.
+Generate an L=2 basis with nonzero directions and the desired sector as
+above, then run (the trap is `--trap H0` in MeV; `two-mt -1` selects
+3H, `Z=1`):
+
+```bash
+./build/cgv2/gausscode-cgv2 run \
+    --inventory examples/force-sets/set0/set0.inv \
+    --basis build/basis/triton_l2.txt \
+    --force-set 0 \
+    --sector 2,1,3,1,1 \
+    --two-mt -1 \
+    --trap 5.0 \
+    --stop-at W2 \
+    --format table
+```
+
+`2,1,3,1,1` is `L,twoS,twoJ,twoT,parity` = L=2, S=1/2, J=3/2, T=1/2,
+parity +; use `2,1,5,1,1` for J=5/2. Save the equivalent job file as
+`build/3h_l2.job`:
+
+```text
+system = triton
+basis = build/basis/triton_l2.txt
+inventory = examples/force-sets/set0/set0.inv
+force_set = 0
+sector = 2,1,3,1,1
+two_mt = -1
+omega0 = 5.0
+stop_at = W2
+```
+
+Then run:
+
+```bash
+./build/cgv2/gausscode-cgv2 job build/3h_l2.job --check
+./build/cgv2/gausscode-cgv2 job build/3h_l2.job --format table
+```
+
+The shape count is read from the basis fixture; `--shapes 320` is only
+a `basis create` generation option. The UI `a3 new`/`interactive` forms
+still accept L=0 only; L=1/2 runs use the native `gausscode-cgv2`
+command. L>0 currently supports central Set 0/1/2 W1 sources only
+(tensor/P-wave `L'≠L` response is parked in O57).
 
 ## Inputs, defaults, and job rules
 

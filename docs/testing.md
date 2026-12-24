@@ -195,9 +195,12 @@ CTest targets:
   (`setN;examples;fast;cli`) — run all five `examples/force-sets/setN/*.job`
   files from the repository root with temporary outputs and verify the
   A=2–6 rows, 47-column CSV, `status=ok` record and Set-1 W1 table fields.
+  R220 updates the expected Set-0/1 triton/alpha rows for the fitted H0
+  `3nf-h0` default in the shared `setN.inv` inventories.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
-  (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`),
+  (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220
+  Set-0/1 A=3/4 rows include the fitted H0 3NF),
   `TestCgv2Invariants` (`cgv2;slow;invariants`) and `TestCgv2Cli`
   (`cgv2;fast;cli`) — cgv2 schema/capability, cgv1 oracle parity,
   coefficient-level state export validation, frozen Set 0/1/2 regression
@@ -228,7 +231,10 @@ CTest targets:
   override-then-disable ordering; R214 adds A=3/4 L=1/L=2 capabilities,
   run, job `--check` and state-export cases, Set-1 S-wave L=1 coverage,
   zero-direction rejection, L=3 rejection and `--orbital-l` A=5-only
-  wording; R217 also checks capabilities L>0 direction rejection.
+  wording; R217 also checks capabilities L>0 direction rejection;
+  R220 updates shared Set-0/1 golden rows and `manybody` output for the
+  fitted `3nf-h0` default (`h0_3nf = 1.0,12.1012896718457`) and routes
+  A=2 tests through the per-system `deuteron.inv` inventories.
   `TestCgv2ForceSet` covers the
   target/range parser rules (common vs per-channel, exactly-two targets,
   mixing and W1 target rejections, constants dependence, provenance
@@ -237,7 +243,9 @@ CTest targets:
   round-off clamp, inventory-targets + job-targets replacement, partial
   job-target rejection with no inventory fallback, native default target
   values/SU(4) average/per-channel resolution, and H0/W1 many-body
-  disable-flag removal after overrides).
+  disable-flag removal after overrides); R220 pins the fitted `3nf-h0`
+  in shared Set-0/1 inventories and updates ordering/disable
+  expectations.
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,
@@ -417,6 +425,12 @@ CTest targets:
   adds committed-realistic `basis list`/`check` roles, `basis import`
   forwarding/refusal/error cases and `basis create --orbital-l/--sector`
   pass-through (R215 native directions are covered in `TestBasisGen`).
+- `TestFitH03nf` (`shared;fast;cli`) — R219 standard-library fitter gate
+  (`scripts/tests/test_fit_h0_3nf.py`) using a fake `gausscode-cgv2`
+  binary: inventory-derived `force_set` and `kappa = 4/R_H0^2`, positive
+  bisection target with ready-to-paste `3nf-h0` term output, explicit
+  `--force-set`/`--kappa` overrides with negative-strength direction, and
+  missing-`kappa`/non-executable-binary errors.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

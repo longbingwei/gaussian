@@ -18,7 +18,16 @@ Committed tiny examples for the declarative force-set schema (`force_set =
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
   derivative contacts for every set; Set 1 adds `table-w1` referencing
-  `nn_w1.txt`).
+  `nn_w1.txt`). The shared Set-0/1 `setN.inv` inventories (used by the
+  triton and alpha jobs) include a fitted H0 scalar 3NF
+  `3nf-h0` (`kappa_fm2=1.0`, `strength=12.1012896718457`,
+  `source=fit-B3H-8.4818MeV`) calibrated to the free-space 3H H0 energy
+  `E0 = -8.4818 MeV` on `bases/triton.txt`; `deuteron.inv` (A=2) omits
+  all many-body terms. Refit with `python3 scripts/fit_h0_3nf.py
+  --inventory examples/force-sets/set0/set0.inv --basis
+  examples/force-sets/bases/triton.txt --target -8.4818 --tol 1e-9`.
+  The fit calibrates H0 only; the example W1 terms are not refitted, so
+  the full W2 result remains overbound. Set-2 inventories have no H0 3NF.
 - `{deuteron,triton,alpha,nalpha,a6}.job`: runnable jobs from the
   repository root.
 

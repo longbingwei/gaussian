@@ -128,11 +128,19 @@ std::string fixturePath(const fs::path &base, int A) {
       .string();
 }
 
+std::string inventoryPath(const fs::path &base, const char *set, int A) {
+  const std::string name = A == 2   ? "deuteron.inv"
+                           : A == 5 ? "nalpha.inv"
+                           : A == 6 ? "a6.inv"
+                                    : std::string(set) + ".inv";
+  return (base / set / name).string();
+}
+
 std::string runArgs(const fs::path &root, const Golden &g, const fs::path &csv,
                     const fs::path &rec, const std::string &extra) {
-  const std::string base = (root / "examples" / "force-sets").string();
-  std::string args = "run --inventory \"" + base + "/" + g.set + "/" + g.set +
-                     ".inv\" --basis \"" + fixturePath(base, g.A) +
+  const fs::path base = root / "examples" / "force-sets";
+  std::string args = "run --inventory \"" + inventoryPath(base, g.set, g.A) +
+                     "\" --basis \"" + fixturePath(base, g.A) +
                      "\" --force-set " + g.set;
   if (g.A == 2)
     args += " --no-w1-3nf --no-w1-4nf";
@@ -163,9 +171,9 @@ void checkParity(const fs::path &root, const fs::path &dir, const char *set,
   const fs::path out = dir / "out.txt";
   const fs::path err = dir / "err.txt";
   const std::string setStr(set);
-  std::string common =
-      "--inventory \"" + (base / setStr / (setStr + ".inv")).string() +
-      "\" --basis \"" + fixturePath(base, A) + "\" --force-set " + setStr;
+  std::string common = "--inventory \"" + inventoryPath(base, set, A) +
+                       "\" --basis \"" + fixturePath(base, A) +
+                       "\" --force-set " + setStr;
   if (A == 2)
     common += " --no-w1-3nf --no-w1-4nf";
   std::string cgv1args =
@@ -286,7 +294,7 @@ int main() {
     const fs::path stdoutCsv = dir / "stdout.csv";
     CHECK(runCapture(cgv2,
                      "run --inventory \"" +
-                         (base / "set0" / "set0.inv").string() +
+                         (base / "set0" / "deuteron.inv").string() +
                          "\" --basis \"" + fixturePath(base, 2) +
                          "\" --force-set 0 --no-w1-3nf --no-w1-4nf",
                      stdoutCsv, err) == 0);
@@ -297,7 +305,7 @@ int main() {
     CHECK(recordField(record, "mode") == "cgv2");
     CHECK(recordField(record, "force_set") == "0");
     CHECK(recordField(record, "h0_model") == "su4-common");
-    CHECK(recordField(record, "parameter_set") == "example-set0-triton");
+    CHECK(recordField(record, "parameter_set") == "example-set0-deuteron");
     CHECK(recordField(record, "traps") == "0.5");
     CHECK(recordField(record, "levels") == "1");
     CHECK(recordField(record, "sector").empty());
@@ -328,10 +336,10 @@ int main() {
     const auto rows = readCsv(csv);
     CHECK(rows.size() == 2 && rows[1].size() == 47);
     if (rows.size() == 2 && rows[1].size() == 47) {
-      CHECK_CLOSE(std::stod(rows[1][8]), -10.586904882, 2e-5);
-      CHECK_CLOSE(std::stod(rows[1][9]), -10.078706963, 2e-5);
-      CHECK_CLOSE(std::stod(rows[1][12]), -0.186206450, 2e-5);
-      CHECK_CLOSE(std::stod(rows[1][14]), 2.075704272, 2e-5);
+      CHECK_CLOSE(std::stod(rows[1][8]), -7.692873815, 2e-5);
+      CHECK_CLOSE(std::stod(rows[1][9]), -10.021776566, 2e-5);
+      CHECK_CLOSE(std::stod(rows[1][12]), -0.216670513, 2e-5);
+      CHECK_CLOSE(std::stod(rows[1][14]), 2.080383270, 2e-5);
     }
     const std::string table = readAll(out);
     CHECK(table.find("e0_mev") != std::string::npos);
@@ -406,7 +414,7 @@ int main() {
     const std::string record = readAll(rec);
     CHECK(record.find("; ") == std::string::npos);
     CHECK(recordField(record, "force_set") == "1");
-    CHECK(recordField(record, "parameter_set") == "example-set1-triton");
+    CHECK(recordField(record, "parameter_set") == "example-set1-nalpha");
     CHECK(recordField(record, "pieces") == "incremental");
     CHECK(recordField(record, "w1_table_sha256").size() == 64);
     CHECK(recordField(record, "consumed_blocks") == "1S0,3S1");
@@ -1182,7 +1190,8 @@ int main() {
         runCapture(cgv2,
                    "manybody --inventory \"examples/force-sets/set0/set0.inv\"",
                    out, err, root) == 0);
-    CHECK(readAll(out) == "h0_3nf = none\nh0_4nf = none\n"
+    CHECK(readAll(out) == "h0_3nf = 1.0,12.1012896718457\n"
+                          "h0_4nf = none\n"
                           "w1_3nf = 2.0,-4.0\nw1_4nf = 1.2,1.5\n");
     CHECK(
         runCapture(cgv2,

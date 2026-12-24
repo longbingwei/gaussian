@@ -387,12 +387,12 @@ int main() {
       opts.disableW1ThreeNf = true;
       opts.disableW1FourNf = true;
       const ResolvedForceSet cgv2Spec = readForceSetInventory(
-          (examples / name / (name + ".inv")).string(), opts);
+          (examples / name / "deuteron.inv").string(), opts);
       gs::InventoryReadOptions oracleOpts;
       oracleOpts.noW1ThreeNf = true;
       oracleOpts.noW1FourNf = true;
       const gs::OperatorInventory oracleInv = gs::readOperatorInventory(
-          (examples / name / (name + ".inv")).string(), oracleOpts);
+          (examples / name / "deuteron.inv").string(), oracleOpts);
       for (int channel = 0; channel < 2; ++channel) {
         gs::PerturbativeSectorSpec base;
         base.particles = 2;
@@ -439,6 +439,8 @@ int main() {
       base.basis2 = tri2;
       base.force = gs::makeInteraction("spin-local", 1.77479439, 0.0, 0.0, true,
                                        true, true);
+      if (set != ForceSet::Set2)
+        base.force.terms.push_back({3, 1.0, 12.1012896718457});
       base.twoS = 1;
       base.twoT = 1;
       base.h0Mev = 0.0;
@@ -534,6 +536,7 @@ int main() {
         base.orbitalL = L;
         base.force =
             gs::makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+        base.force.terms.push_back({3, 1.0, 12.1012896718457});
         base.twoS = A == 3 ? 1 : 0;
         base.twoT = A == 3 ? 1 : 0;
         base.h0Mev = 0.0;
@@ -561,6 +564,7 @@ int main() {
     base.orbitalL = 1;
     base.force =
         gs::makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    base.force.terms.push_back({3, 1.0, 12.1012896718457});
     base.twoS = 1;
     base.twoT = 1;
     base.h0Mev = 0.0;
@@ -575,11 +579,12 @@ int main() {
 
   // 4. Oracle parity: A=5/6 selected-component and SD cluster smoke.
   {
-    const ResolvedForceSet cgv2Spec =
-        readForceSetInventory((examples / "set0" / "set0.inv").string());
-    const gs::OperatorInventory oracleInv =
-        gs::readOperatorInventory((examples / "set0" / "set0.inv").string());
     for (int A : {5, 6}) {
+      const std::string invName = A == 5 ? "nalpha.inv" : "a6.inv";
+      const ResolvedForceSet cgv2Spec =
+          readForceSetInventory((examples / "set0" / invName).string());
+      const gs::OperatorInventory oracleInv =
+          gs::readOperatorInventory((examples / "set0" / invName).string());
       const int comp = A == 5 ? 1 : 0;
       for (bool sd : {false, true}) {
         const gs::Basis b = anis(A);

@@ -208,8 +208,11 @@ and direct-solver capabilities.
   `SeparablePair`; W1 has the independent `SeparablePair` central+spin-
   spin source, required 1S0/3S1 derivative contacts, and required
   W1 `Scalar3NF`/`Model4NF` unless disabled with `--no-w1-3nf`/
-  `--no-w1-4nf`; H0 3NF/4NF are optional; Set 1 adds one standalone
-  incremental W1 table. `FittedShift`/W2 are rejected in the new schema.
+  `--no-w1-4nf`; H0 3NF/4NF are optional in the schema, and the shipped
+  shared Set-0/1 example inventories `set0.inv`/`set1.inv` include a
+  fitted H0 scalar 3NF `3nf-h0` (see "Fitted H0 3NF example default"
+  below); Set 1 adds one standalone incremental W1 table. `FittedShift`/
+  W2 are rejected in the new schema.
   Explicit A=3/4 `M_T`: `--two-mt M` / job key `two_mt` selects the
   physical isospin projection of the one-body radii (`1` = 3He Z=2,
   `-1` = 3H Z=1 for triton; `0` for alpha; unset keeps the legacy 3H
@@ -383,12 +386,24 @@ below remain unchanged.
 | Set 1 (`force_set=1`, `h0_model=su4-common`) | same operator structure as Set 0 with an independent explicit parameter set `p1` | Set-0 W1 terms plus exactly one independent incremental `NNTablePotential` (`table-w1`, no H0 table) |
 | Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common or independent singlet/triplet `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
 
-All pair terms use separable Gaussian regulators. H0 3NF/4NF terms are
-absent by default; explicit zero strength is present, while disabling a
-required W1 3NF/4NF removes the term. `FittedShift` and W2 terms are
-rejected in the new schema. Every Set 0/1/2 W1 uses the same two
-[derivative contacts](manual.md#derivative-contacts-and-ope), `1S0` and
-`3S1`, for all systems; `3P0` and `SD` contact channels remain
+All pair terms use separable Gaussian regulators. In the schema, H0
+3NF/4NF terms are absent unless listed; explicit zero strength is present,
+while disabling a required W1 3NF/4NF removes the term. **Fitted H0 3NF
+example default (R219/R220):** the shipped shared Set-0/1 inventories
+`examples/force-sets/set0/set0.inv` and `set1/set1.inv` (used by the
+Set-0/1 triton and alpha jobs) include
+`term label=3nf-h0 kind=Scalar3NF placement=H0 kappa_fm2=1.0
+strength=12.1012896718457 regulator=none source=fit-B3H-8.4818MeV`.
+This one-parameter strength was fitted with `scripts/fit_h0_3nf.py` to
+the H0-only free-space 3H target `E0 = -8.4818 MeV` on the committed
+320-shape triton basis; `kappa = (2/R_H0)^2 = 1.0 fm^-2` matches the
+2NF `R_H0 = 2.0 fm`. The fit calibrates H0 only: the example W1 values
+remain uncalibrated, so the full W2 result is overbound. Per-system A=2
+deuteron inventories omit all many-body terms, and `--no-h0-3nf` removes
+the fitted default when an H0-only 2NF run is wanted. `FittedShift` and
+W2 terms are rejected in the new schema. Every Set 0/1/2 W1 uses the
+same two [derivative contacts](manual.md#derivative-contacts-and-ope),
+`1S0` and `3S1`, for all systems; `3P0` and `SD` contact channels remain
 legacy-path capabilities and are not part of the predefined sets. The
 harmonic [trap](manual.md#trap) remains in H0 for every set and system
 (never W1/W2): `h0 >= 0` for A=2,3,4 and `h0 > 0` for A=5,6.
@@ -403,6 +418,7 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
 | W1 separable central+spin-spin source | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | W1 derivative contacts | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
 | W1 3NF/4NF | n/a (rejected) | required unless disabled; 4NF zero | required unless disabled | required unless disabled | required unless disabled | [link](manual.md#many-body-projectors) |
+| H0 3NF example default | n/a | Set 0/1 fitted `3nf-h0` in shared `setN.inv`; Set 2 none | Set 0/1 fitted `3nf-h0` in shared `setN.inv`; Set 2 none | none in per-system `nalpha.inv` | none in per-system `a6.inv` | [link](manual.md#force-set-schema-and-sets-o44) |
 | Set-1 W1 table blocks | 1S0/3S1 | L=0: named 1S0/3S1/SD/DS/D3D1/3P0 + valid pw/scalar; L>0: 1S0/3S1 | same | S: 1S0/3S1; P: full linear set; SD: SD/DS/D3D1/L0<->L2 | L0: 1S0/3S1; SD: SD/DS/D3D1/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
 | per trap CSV rows | 2 (`1S0`,`3S1`) | 1 | 1 | 1 | 1 | [link](manual.md#trap) |
 | selected cluster components | n/a | n/a | n/a | 0..3 | 0..5 | [link](manual.md#force-set-schema-and-sets-o44) |
@@ -435,9 +451,12 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   [`manual.md#momentum-space-nn-tables`](manual.md#momentum-space-nn-tables).
 - **H0/W1 disable flags:** `--no-h0-3nf`/`--no-h0-4nf` and
   `--no-w1-3nf`/`--no-w1-4nf` remove the corresponding H0/W1 term before
-  validation; `manybody --inventory FILE [--basis FILE]` prints effective
-  H0/W1 3NF/4NF terms; zero strength is a present term and is distinct
-  from disabled/absent; see
+  validation (so `--no-h0-3nf` removes the fitted `3nf-h0` default from
+  shared Set-0/1 inventories); `manybody --inventory FILE [--basis FILE]`
+  prints effective H0/W1 3NF/4NF terms
+  (`h0_3nf = 1.0,12.1012896718457` for shared `set0.inv`/`set1.inv`);
+  zero strength is a present term and is distinct from disabled/absent;
+  see
   [`manual.md#perturbative-runs-and-inventories`](manual.md#perturbative-runs-and-inventories).
 - **CLI/job many-body overrides:** `--term b,kappa,g` (job `term`) and
   `--term-w1 b,kappa,g` (job `term_w1`) replace the H0 or W1

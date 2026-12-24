@@ -77,17 +77,16 @@ int main() {
   const ResolvedForceSet set2 =
       readForceSetInventory((examples / "set2" / "set2.inv").string());
 
-  // A=2 needs the W1 many-body terms disabled; the examples include them
-  // for triton, so use explicit disables for the valid A=2 cases.
-  ReadOptions disableMany;
-  disableMany.disableW1ThreeNf = true;
-  disableMany.disableW1FourNf = true;
+  // A=2 uses the deuteron inventories with W1 3NF/4NF explicitly disabled.
+  ReadOptions disableA2;
+  disableA2.disableW1ThreeNf = true;
+  disableA2.disableW1FourNf = true;
   const ResolvedForceSet set0A2 = readForceSetInventory(
-      (examples / "set0" / "set0.inv").string(), disableMany);
+      (examples / "set0" / "deuteron.inv").string(), disableA2);
   const ResolvedForceSet set1A2 = readForceSetInventory(
-      (examples / "set1" / "set1.inv").string(), disableMany);
+      (examples / "set1" / "deuteron.inv").string(), disableA2);
   const ResolvedForceSet set2A2 = readForceSetInventory(
-      (examples / "set2" / "set2.inv").string(), disableMany);
+      (examples / "set2" / "deuteron.inv").string(), disableA2);
 
   // R182: every schema-valid Set 0/1/2 force contribution is isospin-scalar,
   // the precondition for the explicit twoMT highest-weight combination.

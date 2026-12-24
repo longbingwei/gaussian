@@ -1,3 +1,31 @@
+# 2026-12-24: R220 fitted H0 3NF default in shared Set-0/1 inventories
+
+- Applied the fitted H0 scalar 3NF to the shared Set-0/1 example
+  inventories `examples/force-sets/set0/set0.inv` and
+  `examples/force-sets/set1/set1.inv` (used by the Set-0/1 triton and
+  alpha jobs): `term label=3nf-h0 kind=Scalar3NF placement=H0
+  kappa_fm2=1.0 strength=12.1012896718457 regulator=none
+  source=fit-B3H-8.4818MeV`. The free-space 3H H0 target is
+  `E0 = -8.4818 MeV`; `kappa = (2/R_H0)^2 = 1.0 fm^-2` matches the 2NF
+  `R_H0 = 2.0 fm`. The calibration is H0-only; the example W1 terms are
+  unrefitted and the full W2 result remains overbound.
+- Updated cgv2 tests and golden rows for the shared Set-0/1 A=3/4
+  outputs and `manybody` output, routed A=2 tests through the per-system
+  `deuteron.inv` inventories, and used per-system `nalpha.inv`/`a6.inv`
+  for A=5/6 adapter/CLI tests; refreshed `TestCgv2ForceSet` fitted-term,
+  ordering and disable expectations.
+- Docs: `forces.md`, `manual.md`, `cgv2.md`, `testing.md`, `ui.md` and
+  `examples/force-sets/README.md` document the fitted default, fitter
+  usage and H0-only caveat; carried the R218 UI-manual L=2 3H trap
+  example and concrete `build/` paths into this code commit.
+- Tests/gates: targeted `TestFitH03nf`, `TestGausscodeUi`,
+  `TestSet0Examples`, `TestSet1Examples` and the five affected
+  `TestCgv2*` tests passed 9/9; full `check-all --parallel 12` passed
+  (default 90/90 in 141.19 s, heavy 4/4 in 111.65 s, legacy 23/23 in
+  22.74 s, reference data OK 43.8 s); `clang-format --dry-run -Werror`
+  on changed C++ files, `py_compile`, markdown link check and
+  `git diff --check` clean.
+
 # 2026-12-24: R219 reproducible H0 3NF fitter
 
 - Added `scripts/fit_h0_3nf.py`, a standard-library Python driver around

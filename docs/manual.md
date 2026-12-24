@@ -421,6 +421,35 @@ and disable flags supplied. Set 1 adds
 regulator=... source=... table=nn_w1.txt`; Set 2 replaces the H0
 `NNCommon` term with `kind=SeparablePair placement=H0`.
 
+**Fitted H0 3NF default (R219/R220).** The shared Set-0/1 example
+inventories `examples/force-sets/set0/set0.inv` and
+`examples/force-sets/set1/set1.inv` (used by the Set-0/1 triton and
+alpha jobs) include:
+
+    term label=3nf-h0 kind=Scalar3NF placement=H0 kappa_fm2=1.0 strength=12.1012896718457 regulator=none source=fit-B3H-8.4818MeV
+
+The strength is a one-parameter fit to the free-space 3H H0 target
+`E0 = -8.4818 MeV` (`sector = 0,1,1,1,1`, `two_mt = -1`, `--stop-at H0`)
+on the committed 320-shape triton basis. The kappa matches the 2NF H0
+range, `kappa = (2/R_H0)^2 = 1.0 fm^-2` for `R_H0 = 2.0 fm`. Refit or
+verify with the standard-library driver (it delegates all physics to
+native `gausscode-cgv2 run --stop-at H0 --term 3,KAPPA,STRENGTH`):
+
+    python3 scripts/fit_h0_3nf.py --inventory examples/force-sets/set0/set0.inv --basis examples/force-sets/bases/triton.txt --target -8.4818 --tol 1e-9
+
+Fitter options: `--inventory` and `--basis` (required), `--force-set
+0|1|2` (default from inventory), `--kappa` (default `4/R_H0^2` from the
+inventory `nn-h0` `range_fm`), `--sector` (default `0,1,1,1,1`),
+`--two-mt` (default `-1`, 3H), `--trap` (default `0`, free space),
+`--target` (default `-8.4818` MeV), `--tol` (default `1e-6` MeV),
+`--max-iter`, `--initial-step`, and `--binary`. It prints the fitted
+strength, achieved `e0_mev`, evaluation counts, and the ready-to-paste
+inventory term line. The calibration is H0-only: the example W1 terms
+are not refitted, so the full W2 result remains overbound. A=2 uses the
+per-system `deuteron.inv` inventories (no 3NF/4NF); pass `--no-h0-3nf`
+to remove the fitted term from shared Set-0/1 inventories for an H0-only
+2NF run.
+
 **H0 pair scattering targets and independent ranges (R199).** The H0
 pair can be specified by low-energy observables instead of strengths:
 `NNCommon` (Set 0/1) accepts a common `a_fm` and/or `re_fm` with
@@ -479,8 +508,11 @@ emits `singlet:gs,triplet:gt,range_s:Rs,range_t:Rt` when they differ.
 | Set 2 (`force_set=2`, `h0_model=separable-singlet-triplet`) | one `SeparablePair` central+spin-spin separable 2NF (common or independent singlet/triplet `R_H0`); optional H0 `Scalar3NF`/`Model4NF` | independent `SeparablePair` (common `R_W1`); `1S0`/`3S1` `DerivativeContact` terms; required W1 `Scalar3NF`/`Model4NF` unless disabled; no table |
 
 All pair terms use separable Gaussian regulators; all strengths and
-ranges are supplied externally. H0 3NF/4NF are optional and absent unless
-listed; W1 3NF/4NF are required unless disabled (`--no-h0-3nf` /
+ranges are supplied externally. H0 3NF/4NF are optional in the schema and
+absent unless listed; the shipped shared Set-0/1 example inventories
+`examples/force-sets/set0/set0.inv` and `set1/set1.inv` include a fitted
+H0 `3nf-h0` term (see "Fitted H0 3NF default" below). W1 3NF/4NF are
+required unless disabled (`--no-h0-3nf` /
 `--no-h0-4nf` and `--no-w1-3nf`/`--no-w1-4nf` remove the corresponding
 term before validation; explicit zero strength is present and distinct
 from disabled). Every Set 0/1/2 W1

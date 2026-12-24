@@ -76,21 +76,21 @@ fs::path tempDir() {
 
 // Record form: compact (no spaces after ';'); the display form keeps `"; "`.
 const std::string kSet0Record =
-    "force_set=0;h0_model=su4-common;iterated=nn-h0;"
+    "force_set=0;h0_model=su4-common;iterated=3nf-h0,nn-h0;"
     "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1;"
-    "w2=none;3nf=W1;4nf=W1;iteration=W1-only";
+    "w2=none;3nf=H0,W1;4nf=W1;iteration=W1-only";
 const std::string kSet1Record =
-    "force_set=1;h0_model=su4-common;iterated=nn-h0;"
+    "force_set=1;h0_model=su4-common;iterated=3nf-h0,nn-h0;"
     "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1,table-w1;"
-    "w2=none;3nf=W1;4nf=W1;iteration=W1-only";
+    "w2=none;3nf=H0,W1;4nf=W1;iteration=W1-only";
 const std::string kSet2Record =
     "force_set=2;h0_model=separable-singlet-triplet;iterated=pair-h0;"
     "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1;"
     "w2=none;3nf=W1;4nf=W1;iteration=W1-only";
 const std::string kSet0Display =
-    "force_set=0; h0_model=su4-common; iterated=nn-h0; "
+    "force_set=0; h0_model=su4-common; iterated=3nf-h0,nn-h0; "
     "w1=3nf-w1,4nf-w1,c1s0-w1,c3s1-w1,pair-w1; "
-    "w2=none; 3nf=W1; 4nf=W1; iteration=W1-only";
+    "w2=none; 3nf=H0,W1; 4nf=W1; iteration=W1-only";
 
 } // namespace
 
@@ -112,7 +112,11 @@ int main() {
   CHECK_CLOSE(set0.w1Pair.value.triplet, -6.0, 1e-14);
   CHECK_CLOSE(set0.w1Pair.value.singletRangeFm, 1.7, 1e-14);
   CHECK_CLOSE(set0.w1Pair.value.tripletRangeFm, 1.7, 1e-14);
-  CHECK(!set0.h0ThreeNf && !set0.h0FourNf);
+  CHECK(set0.h0ThreeNf && set0.h0ThreeNf->label == "3nf-h0");
+  CHECK_CLOSE(set0.h0ThreeNf->kappaFm2, 1.0, 1e-14);
+  CHECK_CLOSE(set0.h0ThreeNf->strength, 12.1012896718457, 1e-12);
+  CHECK(set0.h0ThreeNf->source == "fit-B3H-8.4818MeV");
+  CHECK(!set0.h0FourNf);
   CHECK(set0.w1ThreeNf && set0.w1FourNf);
   CHECK(set0.contacts.size() == 2);
   CHECK(!set0.w1Table);
@@ -127,6 +131,9 @@ int main() {
   const ResolvedForceSet set1 =
       readForceSetInventory((examples / "set1" / "set1.inv").string());
   CHECK(set1.set == ForceSet::Set1);
+  CHECK(set1.h0ThreeNf && set1.h0ThreeNf->label == "3nf-h0");
+  CHECK_CLOSE(set1.h0ThreeNf->kappaFm2, 1.0, 1e-14);
+  CHECK_CLOSE(set1.h0ThreeNf->strength, 12.1012896718457, 1e-12);
   CHECK(set1.w1Table && set1.w1Table->table);
   CHECK(set1.w1Table->label == "table-w1");
   const std::string manifest1 = inventoryTableManifest(set1);
@@ -182,7 +189,8 @@ int main() {
     const ResolvedForceSet dis =
         readForceSetInventory((examples / "set0" / "set0.inv").string(), opt);
     CHECK(!dis.w1ThreeNf && dis.noW1ThreeNf);
-    CHECK(orderingSummary(dis).threeNf == "none");
+    CHECK(dis.h0ThreeNf.has_value());
+    CHECK(orderingSummary(dis).threeNf == "H0");
     CHECK(orderingRecord(dis).find("w1=4nf-w1,") != std::string::npos);
   }
   {
@@ -894,7 +902,7 @@ int main() {
     zero.w1ThreeNf->strength = 0.0;
     zero.w1FourNf->strength = 0.0;
     validateForceSetSchema(zero);
-    CHECK(orderingSummary(zero).threeNf == "W1");
+    CHECK(orderingSummary(zero).threeNf == "H0,W1");
   }
 
   fs::remove_all(dir);
