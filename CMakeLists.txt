@@ -424,6 +424,12 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TestGausscodeUi PROPERTIES
     LABELS "shared;fast;cli"
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  add_test(NAME TestFitH03nf
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/scripts/tests/test_fit_h0_3nf.py)
+  set_tests_properties(TestFitH03nf PROPERTIES
+    LABELS "shared;fast;cli"
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endif()
 
 # Opt-in consistency check against fdv2's PhysConst and JobFile: needs the

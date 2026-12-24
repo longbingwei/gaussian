@@ -1,3 +1,35 @@
+# 2026-12-24: R219 reproducible H0 3NF fitter
+
+- Added `scripts/fit_h0_3nf.py`, a standard-library Python driver around
+  native `gausscode-cgv2 run --stop-at H0 --term 3,KAPPA,STRENGTH`:
+  derives `force_set` and `kappa = 4/R_H0^2` from the inventory
+  (`--force-set`/`--kappa` override), brackets then bisects one
+  `Scalar3NF` strength to a target `e0_mev` (default free-space 3H
+  `-8.4818 MeV`, sector `0,1,1,1,1`, `two_mt=-1`), and prints the fitted
+  value plus a ready-to-paste `3nf-h0` inventory term; no physics or
+  fixture parsing in Python.
+- Added `scripts/tests/test_fit_h0_3nf.py` (fake binary) covering
+  inventory-derived force set/kappa, positive fit output, override and
+  negative-direction fit, missing range/binary errors; registered as
+  `TestFitH03nf` (`shared;fast;cli`) in `CMakeLists.txt`.
+- Actual Set-0 fit on the committed 320-shape triton basis:
+  `kappa_fm2=1.0`, `strength=12.1012896718457`,
+  `E0=-8.48179999957391 MeV`.
+- Gates: `TestFitH03nf` 3/3 passed; `py_compile` and `git diff --check`
+  clean (Python/CMake-only split; full `check-all` run recorded under
+  R220).
+
+# 2026-12-24: R218 UI manual 3H trap L=2 example
+
+- `docs/ui.md`: replaced the tutorial's L=1 basis focus with an L=2
+  trial-basis example and added an "Example: 3H in a trap at L=2"
+  section with native `gausscode-cgv2 run` and job-file commands
+  (`--two-mt -1`, `--trap 5.0`, sector `2,1,3,1,1`, job key `omega0`),
+  using concrete `build/3h_l2.job` / `build/a3.job` paths rather than
+  temporary/placeholder job files, noting shape count comes from the
+  fixture and UI `a3` forms remain L=0-only.
+- Documentation-only change; left uncommitted per policy.
+
 # 2026-12-24: R217 address R213-R216 audit findings
 
 - Native fixture reader: sector L>0 direction validation now checks the
