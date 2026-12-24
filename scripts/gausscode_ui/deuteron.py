@@ -15,6 +15,10 @@ from pathlib import Path
 from .deps import ROOT, UIError, query_cgv2_defaults
 from .job import read_job
 
+KEY = "deuteron"
+TITLE = "deuteron"
+HEADER_LABEL = "deuteron"
+SYSTEM = "deuteron"
 TEMPLATE_ROOT = ROOT / "examples" / "force-sets"
 BASE_JOBS = {
     "0": TEMPLATE_ROOT / "set0" / "deuteron.job",

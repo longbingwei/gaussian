@@ -895,8 +895,9 @@ The `next:` hint prints `./scripts/gausscode_ui.py describe <job>` from
 the repository root (an absolute launcher path from another cwd) with the
 job path relative when it is inside the repository.
 
-`interactive [--job BASE]` (default: set0 template) asks for `force set`
-(0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
+`interactive [--job BASE]` first asks `system [deuteron]:` (Enter keeps
+deuteron; `a3`/`triton` selects the A=3 form) and then asks for `force
+set` (0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
 (h0 = ħω0, job key `omega0`), `stop level` (default `W2`), `overlap
 tolerance` (empty shows `(fixture default)`), the H0 pair
 target fields (`H0 a/r_e (fm)` plus conditional fixed-range `H0 R (fm)`
@@ -916,9 +917,14 @@ and review omit an inactive unset `R`. Explicit target keys from
 companions); changing `set` clears the targets and prefills the new
 set's defaults; clearing all target fields with `none` falls back to
 the inventory H0 strengths.
-`--job BASE` must be a force-set
-deuteron job (an `inventory` key); dense base jobs and base jobs with
-`state` are rejected. Keys of `BASE` outside the form fields (for
+The A=3 form adds `Z (protons)`, `L (orbital)`, `S (total spin)` and
+`T (isospin)` after the common fields. The change-field menu includes
+`system`; switching system resets to the new system's template,
+inventory, basis and target defaults, keeping the current `force set`.
+`--job BASE` accepts deuteron or triton force-set jobs (the system
+prompt defaults to the job's system) and must have an `inventory` key;
+dense base jobs and base jobs with `state` are rejected. Keys of `BASE`
+outside the form fields (for
 example `nn_table_w1`) are preserved; `csv`/`record` output keys are
 dropped (redirected into the run directory). Each field shows its
 default; Enter keeps it, `?` shows help, `q` quits. Changing `set`
@@ -963,7 +969,8 @@ sector`), so only `L=0` is accepted for now. `a3 new` and `a3
 interactive` support the same H0 target fields/defaults as deuteron
 (`pair_h0_*`, conditional `R`, `--no-default-targets`). `a3
 interactive --job BASE` accepts only `system = triton` jobs and reads
-`two_mt`/`sector` into `Z/L/S/T`.
+`two_mt`/`sector` into `Z/L/S/T`; unlike `interactive`, this explicit
+A=3 shortcut does not prompt for the system.
 
 ### Basis management (`basis`)
 

@@ -396,7 +396,9 @@ CTest targets:
   adds A=3 UI tests (`a3 new` defaults/sectors/Z mapping/L validation/
   target defaults, `a3 interactive` defaults and Z change, triton base
   job parsing and deuteron rejection, set-change state, triton
-  `describe`/`run`).
+  `describe`/`run`); R207 adds unified `interactive` system-prompt tests
+  (default deuteron, choose `a3`, change-menu switch, triton base-job
+  prompt default `a3`).
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

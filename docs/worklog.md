@@ -1,3 +1,19 @@
+# 2026-12-24: R207 unified interactive system prompt (deuteron default)
+
+- `gausscode_ui.py interactive` now prompts `system [deuteron]: ` before
+  the form; Enter keeps deuteron, `a3`/`triton` selects A=3. The
+  change-field menu includes `system` (switching resets template,
+  inventory, basis and target defaults while keeping the force set);
+  `interactive --job BASE` accepts deuteron or triton jobs and defaults
+  the prompt to the job's system. `a3 interactive` remains the explicit
+  A=3 shortcut without the prompt.
+- Tests: unified prompt default deuteron, choose a3, change-menu switch,
+  triton base-job prompt default (`TestGausscodeUi` 77 tests).
+- Docs: manual interactive section, cli-ui-plan, testing, open-items
+  O55, module docstring.
+- Gates: `TestGausscodeUi` 77 tests in 25.88 s; `py_compile` and
+  `git diff --check` clean (no C++ changes in this split).
+
 # 2026-12-24: R206 A=3 triton/3He UI and canonical isospin convention
 
 - Added A=3 support to `gausscode-ui`: `a3 new` and `a3 interactive` over

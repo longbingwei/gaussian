@@ -14,8 +14,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import deps, deuteron, render, run
+from . import a3, deps, deuteron, render, run
 from .deps import ROOT, UIError, display_path
+from .job import read_job
 
 
 class _Quit(Exception):
@@ -25,6 +26,15 @@ class _Quit(Exception):
 class _Eof(Exception):
     pass
 
+
+SYSTEM_FIELD = (
+    "system", "system", "system",
+    "System to study: deuteron (A=2) or a3 (A=3 triton/3He; triton alias)")
+
+_SYSTEM_ALIASES = {
+    "deuteron": "deuteron", "a2": "deuteron", "d": "deuteron",
+    "a3": "a3", "triton": "a3", "3h": "a3", "3he": "a3",
+}
 
 FIELDS_PRE = [
     ("set_number", "force set", "set",
@@ -113,8 +123,24 @@ def _extra_fields(state, form):
     return list(getter(state)) if getter is not None else []
 
 
-def _fields(state, form):
-    return (list(FIELDS_PRE) + _extra_fields(state, form) +
+def _form_key(form):
+    return getattr(form, "KEY", "deuteron")
+
+
+def _form_for_key(key):
+    return a3 if key == "a3" else deuteron
+
+
+def validate_system(text):
+    value = text.strip().lower()
+    if value not in _SYSTEM_ALIASES:
+        raise ValueError("system expects deuteron or a3")
+    return _SYSTEM_ALIASES[value]
+
+
+def _fields(state, form, include_system=False):
+    prefix = [SYSTEM_FIELD] if include_system else []
+    return (prefix + list(FIELDS_PRE) + _extra_fields(state, form) +
             list(_target_fields(state)) + [RUN_DIR_FIELD])
 
 
@@ -123,6 +149,8 @@ def _display(value):
 
 
 def _field_display(attr, value, form):
+    if attr == "system":
+        return _form_key(form)
     if attr in form.TARGET_JOB_KEYS:
         return value if value != "" else "(unset)"
     if attr == "run_dir" and value:
@@ -162,6 +190,20 @@ def _prefill_targets(state, defaults, form):
     updates = {attr: value for attr, value in defaults.items()
                if attr in attrs and value}
     return dataclasses.replace(state, **updates) if updates else state
+
+
+def _prompt_system(state, form, input_func, defaults_for_set):
+    current = _form_key(form)
+    value = _ask("system", current, current, SYSTEM_FIELD[3],
+                 validate_system, input_func)
+    if value == current:
+        return state, form
+    new_form = _form_for_key(value)
+    new_state = new_form.initial_state(state.set_number)
+    if defaults_for_set is not None:
+        new_state = _prefill_targets(
+            new_state, defaults_for_set(state.set_number), new_form)
+    return new_state, new_form
 
 
 def _prompt_field(state, attr, label, kind, help_text, input_func,
@@ -204,7 +246,11 @@ def _prompt_field(state, attr, label, kind, help_text, input_func,
     return dataclasses.replace(state, **{attr: value})
 
 
-def _full_form(state, input_func, defaults_for_set, form):
+def _full_form(state, input_func, defaults_for_set, form,
+               include_system=False):
+    if include_system:
+        state, form = _prompt_system(
+            state, form, input_func, defaults_for_set)
     print(f"gausscode UI - {getattr(form, 'TITLE', 'deuteron')} "
           "(Enter keeps the default; ? shows help; q quits)")
     for attr, label, kind, help_text in FIELDS_PRE:
@@ -222,13 +268,15 @@ def _full_form(state, input_func, defaults_for_set, form):
                               defaults_for_set, form)
     state = _prompt_field(state, *RUN_DIR_FIELD, input_func,
                           defaults_for_set, form)
-    return state
+    return state, form
 
 
-def _change_menu(state, input_func, defaults_for_set, form):
+def _change_menu(state, input_func, defaults_for_set, form,
+                 include_system=False):
     print("Change which field?")
-    fields = _fields(state, form)
+    fields = _fields(state, form, include_system)
     aliases = {
+        "system": "system",
         "set": "set_number",
         "trap": "omega0",
         "stop-at": "stop_at",
@@ -236,8 +284,10 @@ def _change_menu(state, input_func, defaults_for_set, form):
         "run dir": "run_dir",
     }
     for index, (attr, label, kind, help_text) in enumerate(fields, 1):
+        value = (_form_key(form) if attr == "system"
+                 else getattr(state, attr))
         print(f"  {index}) {label} = "
-              f"{_field_display(attr, getattr(state, attr), form)}")
+              f"{_field_display(attr, value, form)}")
         aliases[str(index)] = attr
         aliases[attr] = attr
         aliases[label.split(" (", 1)[0]] = attr
@@ -258,10 +308,14 @@ def _change_menu(state, input_func, defaults_for_set, form):
         if attr is None:
             print("  choose a field number or name, or q")
             continue
+        if attr == "system" and include_system:
+            return _prompt_system(state, form, input_func, defaults_for_set)
         for field_attr, label, kind, help_text in fields:
             if field_attr == attr:
-                return _prompt_field(state, attr, label, kind, help_text,
-                                     input_func, defaults_for_set, form)
+                state = _prompt_field(
+                    state, attr, label, kind, help_text, input_func,
+                    defaults_for_set, form)
+                return state, form
 
 
 def _generated_plan(values, state, binary, form):
@@ -280,11 +334,13 @@ def _generated_plan(values, state, binary, form):
     return plan, full_text
 
 
-def _review_text(plan, state, form):
+def _review_text(plan, state, form, include_system=False):
     lines = ["Review"]
-    for attr, label, kind, help_text in _fields(state, form):
+    for attr, label, kind, help_text in _fields(state, form, include_system):
+        value = (_form_key(form) if attr == "system"
+                 else getattr(state, attr))
         lines.append(f"  {label:<19} "
-                     f"{_field_display(attr, getattr(state, attr), form)}")
+                     f"{_field_display(attr, value, form)}")
     lines.append(f"  binary              {display_path(plan.binary)} "
                  + ("[ok]" if plan.binary_exists else "[MISSING]"))
     if plan.probe_command is not None:
@@ -320,8 +376,9 @@ def _run_generated(state, full_text, binary, force, cwd, form):
 
 
 def run_interactive(base_job=None, binary=None, force=False, cwd=None,
-                    input_func=input, form=None):
+                    input_func=input, form=None, prompt_system=False):
     """Run one interactive form session (deuteron or A=3); exit 0/2."""
+    include_system = prompt_system
     if form is None:
         form = deuteron
     binary_path = deps.resolve_binary(binary, "cgv2", cwd)
@@ -330,9 +387,19 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
             f"missing cgv2 binary: {display_path(binary_path)}\n"
             f"  build it with: {deps.BUILD_HINTS['cgv2']}")
     if base_job:
+        resolved = deps.resolve_job_path(base_job, cwd)
+        if include_system:
+            try:
+                base_values = read_job(resolved)
+            except OSError as exc:
+                raise UIError(f"cannot read job file {resolved}: {exc}")
+            system = base_values.get("system", "")
+            if system in ("triton",):
+                form = a3
+            elif system in ("deuteron",):
+                form = deuteron
         try:
-            state = form.state_from_job(
-                deps.resolve_job_path(base_job, cwd))
+            state = form.state_from_job(resolved)
         except ValueError as exc:
             raise UIError(str(exc))
     else:
@@ -351,15 +418,16 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
         except ImportError:
             pass
     try:
-        state = _full_form(state, input_func, defaults_for_set, form)
+        state, form = _full_form(
+            state, input_func, defaults_for_set, form, include_system)
         while True:
             values = form.build_values(state)
             plan, full_text = _generated_plan(values, state, binary, form)
-            print(_review_text(plan, state, form))
+            print(_review_text(plan, state, form, include_system))
             if not plan.ok:
                 print("preflight failed; change a field or quit.")
-                state = _change_menu(
-                    state, input_func, defaults_for_set, form)
+                state, form = _change_menu(
+                    state, input_func, defaults_for_set, form, include_system)
                 continue
             action = None
             while True:
@@ -383,16 +451,16 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                     continue
                 print("  enter y, n, c or q")
             if action == "change":
-                state = _change_menu(
-                    state, input_func, defaults_for_set, form)
+                state, form = _change_menu(
+                    state, input_func, defaults_for_set, form, include_system)
                 continue
             try:
                 result = _run_generated(
                     state, full_text, binary, force, cwd, form)
             except UIError as exc:
                 print(f"gausscode_ui: {exc}", file=sys.stderr)
-                state = _change_menu(
-                    state, input_func, defaults_for_set, form)
+                state, form = _change_menu(
+                    state, input_func, defaults_for_set, form, include_system)
                 continue
             print(render.format_run_result(result), end="")
             if not result.ok:
@@ -404,8 +472,8 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                 print()
                 return 0
             if again in ("y", "yes"):
-                state = _change_menu(
-                    state, input_func, defaults_for_set, form)
+                state, form = _change_menu(
+                    state, input_func, defaults_for_set, form, include_system)
                 continue
             return 0
     except _Quit:

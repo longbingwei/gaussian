@@ -936,6 +936,68 @@ class TestA3(UIBase):
         self.assertEqual(values["sector"], "0,3,3,1,1")
         self.assertEqual(values["two_mt"], "1")
 
+    def test_unified_interactive_system_prompt_default_deuteron(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "unified_def"
+        script = ScriptedInput([""] * 9 + [str(run_dir), "", "n"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, prompt_system=True)
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertEqual(script.prompts[0], "system [deuteron]: ")
+        self.assertIn("gausscode UI - deuteron", text)
+        self.assertNotIn("Z (protons)", " ".join(script.prompts))
+        values = job.read_job(run_dir / "job.txt")
+        self.assertEqual(values["system"], "deuteron")
+        self.assertNotIn("sector", values)
+
+    def test_unified_interactive_system_prompt_choose_a3(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "unified_a3"
+        script = ScriptedInput(
+            ["a3"] + [""] * 12 + [str(run_dir), "", "n"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, prompt_system=True)
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertEqual(script.prompts[0], "system [deuteron]: ")
+        self.assertIn("gausscode UI - A=3 triton/3He", text)
+        self.assertIn("Z (protons) [1]: ", script.prompts)
+        self.assertIn("T (isospin) [1/2]: ", script.prompts)
+        values = job.read_job(run_dir / "job.txt")
+        self.assertEqual(values["system"], "triton")
+        self.assertEqual(values["sector"], "0,1,1,1,1")
+        self.assertEqual(values["two_mt"], "-1")
+
+    def test_unified_interactive_change_menu_and_base_job_system(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "unified_menu"
+        script = ScriptedInput(
+            [""] * 9 + [str(run_dir), "c", "system", "a3", "q"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, prompt_system=True)
+        self.assertEqual(code, 0)
+        text = out.getvalue()
+        self.assertIn("Change which field?", text)
+        self.assertIn("Z (protons)", text)
+        base_run = self.tmp / "unified_triton_base"
+        script = ScriptedInput([""] * 13 + [str(base_run), "", "n"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, prompt_system=True,
+                base_job=str(ROOT / "examples/force-sets/set0/triton.job"))
+        self.assertEqual(code, 0)
+        self.assertEqual(script.prompts[0], "system [a3]: ")
+        values = job.read_job(base_run / "job.txt")
+        self.assertEqual(values["system"], "triton")
+
     def test_triton_job_discovery_and_run(self):
         binary, _ = make_fake(self.tmp)
         code, out, err = call_cli(

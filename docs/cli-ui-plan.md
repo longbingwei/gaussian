@@ -192,7 +192,10 @@ deliberately narrow for the first trial:
   [--no-default-targets] [--binary PATH] [--out JOB]` (template + native
   default H0 pair targets + dependency comment header; explicit target
   flags skip the defaults query) and
-  `interactive [--job BASE]` (form fields `force set`, `inventory`,
+  `interactive [--job BASE]` (first prompts `system [deuteron]` with
+  `deuteron` default and `a3`/`triton` option; the change menu also
+  switches system; the explicit `a3 interactive` shortcut skips the
+  prompt; form fields `force set`, `inventory`,
   `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`, H0 pair
   targets prefilled from native defaults unless the base job has explicit
   targets, fixed-range `R` prompted only when exactly one of `a`/`r_e`

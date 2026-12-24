@@ -147,17 +147,19 @@ def build_parser():
 
     p_int = sub.add_parser(
         "interactive",
-        help="guided deuteron form with defaults, review and run loop",
-        description="Interactive deuteron wizard. Each field shows its "
-                    "default; Enter keeps it, ? shows help, q quits. The "
-                    "review runs job --check and a failed probe returns to "
-                    "the change-field menu. The generated job is written to "
-                    "<run dir>/job.txt.",
+        help="guided form (deuteron default, optional A=3) with run loop",
+        description="Interactive wizard. The first prompt selects the "
+                    "system: deuteron (A=2, default) or a3 (A=3 triton/3He); "
+                    "the form then shows the chosen system's fields. Each "
+                    "field shows its default; Enter keeps it, ? shows help, "
+                    "q quits. The review runs job --check and a failed probe "
+                    "returns to the change-field menu. The generated job is "
+                    "written to <run dir>/job.txt.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p_int.add_argument("--job", metavar="BASE",
-                       help="base job to edit (default: set0 deuteron "
-                            "template)")
+                       help="base deuteron or triton job to edit (default: "
+                            "set0 deuteron template)")
     p_int.add_argument("--force", action="store_true",
                        help="overwrite an existing run directory")
     p_int.add_argument("--binary", help="native binary override")
@@ -453,7 +455,8 @@ def main(argv=None):
             parser.error(f"unknown deuteron action '{args.action}'")
         if args.command == "interactive":
             return interactive.run_interactive(
-                base_job=args.job, binary=args.binary, force=args.force)
+                base_job=args.job, binary=args.binary, force=args.force,
+                prompt_system=True)
         if args.command == "a3":
             if args.action is None:
                 p_a3.print_help(sys.stderr)

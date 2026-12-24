@@ -14,6 +14,7 @@ from . import deuteron
 from .deps import ROOT, UIError
 from .job import read_job
 
+KEY = "a3"
 TITLE = "A=3 triton/3He"
 HEADER_LABEL = "A=3"
 SYSTEM = "triton"
