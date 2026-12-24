@@ -1147,7 +1147,8 @@ int main() {
       CHECK(recordField(text, "context").find("orbitalL=1;") !=
             std::string::npos);
     }
-    // Zero-direction fixture is rejected for L>0.
+    // Zero-direction fixture is rejected for L>0 by both run and
+    // capabilities.
     CHECK(runCapture(
               cgv2,
               "run --inventory \"" + (base / "set0" / "set0.inv").string() +
@@ -1155,6 +1156,15 @@ int main() {
                   "\" --force-set 0 --sector 1,1,1,1,-1",
               out, err, root) != 0);
     CHECK(readAll(err).find("requires nonzero directions") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
+                         (base / "set0" / "set0.inv").string() +
+                         "\" --basis \"" +
+                         (base / "bases" / "triton.txt").string() +
+                         "\" --force-set 0 --sector 1,1,1,1,-1",
+                     out, err, root) != 0);
+    CHECK(readAll(out).find("requires nonzero directions") !=
           std::string::npos);
     // L=3 is rejected.
     CHECK(runCapture(cgv2,

@@ -228,7 +228,8 @@ CTest targets:
   override-then-disable ordering; R214 adds A=3/4 L=1/L=2 capabilities,
   run, job `--check` and state-export cases, Set-1 S-wave L=1 coverage,
   zero-direction rejection, L=3 rejection and `--orbital-l` A=5-only
-  wording. `TestCgv2ForceSet` covers the
+  wording; R217 also checks capabilities L>0 direction rejection.
+  `TestCgv2ForceSet` covers the
   target/range parser rules (common vs per-channel, exactly-two targets,
   mixing and W1 target rejections, constants dependence, provenance
   records including the Set-2 common-range `R=..;` prefix,
@@ -412,11 +413,10 @@ CTest targets:
   bases under `examples/force-sets/bases/` and adds the manual basis
   tutorial; R212 changes the UI stop-level default to `H0`, skips W1
   many-body prompts/keys at `H0`, and restores them at `W1`/`W2`; R213
-  moves the UI reference into the dedicated `docs/ui.md` manual; R215
-  adds native L>0 trial-direction/`--orbital-l`/`--sector` checks; R216
+  moves the UI reference into the dedicated `docs/ui.md` manual; R216
   adds committed-realistic `basis list`/`check` roles, `basis import`
   forwarding/refusal/error cases and `basis create --orbital-l/--sector`
-  pass-through.
+  pass-through (R215 native directions are covered in `TestBasisGen`).
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.
@@ -810,7 +810,8 @@ CTest targets:
   directions), n-alpha import with `--alpha-widths`; invalid
   family/kind/shape options rejected; R215 adds generated L=1/L=2 trial
   fixtures with nonzero directions and sector lines, `--sector`-implied
-  orbitalL, and `--orbital-l` mismatch/import/generation rejections.
+  orbitalL, and `--orbital-l` mismatch/import/generation rejections;
+  R217 adds the v6 zero-primary/L=1 reference import validation.
   R62 adds schema-v5 import with
   `--l2-widths/--l2-directions`, `l2Basis` parsing and SPD/direction
   checks, `fixtureBasisHash(basis, l2)` coverage, missing-direction and

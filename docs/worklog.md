@@ -1,3 +1,30 @@
+# 2026-12-24: R217 address R213-R216 audit findings
+
+- Native fixture reader: sector L>0 direction validation now checks the
+  selected `l1Basis`/`l2Basis` reference block when present instead of
+  always requiring nonzero primary-block directions; a v6 fixture with a
+  zero-direction primary L=0 block and valid L=1 block is valid.
+- cgv2 CLI: `capabilities` with `--basis` now applies the same L>0
+  reference-basis direction validation as `run`/`job --check`; shared
+  helper selects primary/l1/l2 reference basis.
+- UI: `basis create`/`refresh` declare `--orbital-l`/`--sector` and
+  forward them; `basis import` declares required `--widths` and forwards
+  it; help/docstrings and `docs/ui.md` command heading/tutorial (including
+  `gausscode-cgv2 run ... --sector`) updated.
+- Docs: clarified cgv1 perturbative runs remain L=0 while cgv2 accepts
+  L=0,1,2; updated trap/reference and solver `explicitSectorStates`
+  wording; moved R215 note to `TestBasisGen`; added `basis import` to
+  `manual.md` command summaries.
+- Tests: `TestCgv2Cli` checks capabilities zero-direction rejection;
+  `TestBasisGen` checks v6 zero-primary/l1 reference import;
+  `TestGausscodeUi` 83 tests pass.
+- Gates: targeted `TestBasisGen` + `TestCgv2Cli` 2/2 passed (32.83 s);
+  `TestGausscodeUi` 83 tests passed (29.06 s); full
+  `check-all --parallel 12` passed (default 89/89 in 140.39 s, heavy
+  4/4 in 110.01 s, legacy 23/23 in 22.44 s, reference data OK 43.5 s);
+  `clang-format --dry-run -Werror` on changed C++ files clean;
+  `py_compile`, markdown link check and `git diff --check` clean.
+
 # 2026-12-24: R216 UI basis wrapper for realistic/imported bases
 
 - `scripts/gausscode_ui/basis.py`: `basis list` now includes committed

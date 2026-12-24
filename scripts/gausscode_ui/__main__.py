@@ -22,9 +22,10 @@ Commands (see `gausscode_ui.py --help`):
   a3 interactive [--job BASE]
       Guided A=3 form over the triton templates with Z/L/S/T and H0 target
       fields, review and run loop.
-  basis list|check|create|refresh ...
-      Discover and check committed/native basis fixtures, and create or
-      refresh native bases with `gausscode basis` under build/basis.
+  basis list|check|create|import|refresh ...
+      Discover and check committed realistic/example and native basis
+      fixtures, and create/import/refresh native bases with `gausscode
+      basis` under build/basis.
 
 Exit codes: 0 = ok, 2 = any usage, dependency, preflight or run problem.
 """
@@ -319,15 +320,22 @@ def build_parser():
         p.add_argument("--dir", metavar="DIR",
                        help="native basis directory for the default output")
         p.add_argument("--binary", help="native binary override")
+        p.add_argument("--orbital-l", choices=("0", "1", "2"),
+                       help="generate L>0 trial directions/sector support "
+                            "(forwarded to gausscode basis)")
+        p.add_argument("--sector", metavar="L,twoS,twoJ,twoT,parity",
+                       help="sector line to write (forwarded to gausscode "
+                            "basis)")
     p_basis_import = basis_sub.add_parser(
         "import",
         help="import a basis fixture with gausscode basis import",
         description="Run native `gausscode basis import SYSTEM --out FILE` "
-                    "(default build/basis/<system>.txt). Pass --widths and "
-                    "optional native import options (--directions, --sector, "
-                    "--l1-widths/--l1-directions, --l2-widths/--l2-directions, "
-                    "--kind, ...) after the UI options; relative paths inside "
-                    "them resolve against the repository root.")
+                    "(default build/basis/<system>.txt), passing --widths "
+                    "and optional native import options (--directions, "
+                    "--sector, --l1-widths/--l1-directions, "
+                    "--l2-widths/--l2-directions, --kind, ...); relative "
+                    "paths inside forwarded options resolve against the "
+                    "repository root.")
     p_basis_import.add_argument("system", choices=basis.SYSTEMS,
                                 help="basis system")
     p_basis_import.add_argument("--out", metavar="FILE",
@@ -337,6 +345,9 @@ def build_parser():
                                 help="native basis directory for the "
                                      "default output")
     p_basis_import.add_argument("--binary", help="native binary override")
+    p_basis_import.add_argument("--widths", metavar="FILE", required=True,
+                                help="widths file (forwarded to gausscode "
+                                     "basis import)")
     return parser, p_deut, p_basis, p_a3
 
 
@@ -463,17 +474,23 @@ def _cmd_basis(args, extras):
         print(text, end="")
         return code
     if args.basis_action == "import":
+        native_args = ["--widths", args.widths] + list(extras)
         result = basis.import_basis(
             args.system, out_arg=args.out, dir_arg=args.dir,
-            binary=args.binary, native_args=extras)
+            binary=args.binary, native_args=native_args)
         if result.output:
             print(result.output)
         print(basis.format_generated(result), end="")
         return 0
     refresh = args.basis_action == "refresh"
+    native_args = list(extras)
+    if getattr(args, "orbital_l", None) is not None:
+        native_args.extend(["--orbital-l", args.orbital_l])
+    if getattr(args, "sector", None) is not None:
+        native_args.extend(["--sector", args.sector])
     result = basis.generate_basis(
         args.system, out_arg=args.out, dir_arg=args.dir, binary=args.binary,
-        refresh=refresh, native_args=extras)
+        refresh=refresh, native_args=native_args)
     if result.output:
         print(result.output)
     print(basis.format_generated(result, refresh=refresh), end="")

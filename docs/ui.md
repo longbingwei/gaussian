@@ -317,7 +317,7 @@ Interactive state rules:
   when it is inside the repository. `EOF` exits cleanly; `readline` is
   enabled only on a terminal; Ctrl-C exits 2.
 
-### `basis list|check|create|refresh`
+### `basis list|check|create|import|refresh`
 
 The committed force-set examples under `examples/force-sets/fixtures/`
 are tiny smoke fixtures; the committed realistic bases live under
@@ -417,7 +417,7 @@ Check `basis check deuteron` / `basis check triton`, then use a base via
 `a3 new --basis build/basis/triton.txt` or the interactive `basis`
 field. For A=3, `a3 new`/`interactive` write the `sector` key, so a
 generated fixture without a fixture `sector` line works; a raw job needs
-`sector=0,1,1,1,1`. For L=1/2 bases, run with `gausscode-cgv2
+`sector=0,1,1,1,1`. For L=1/2 bases, run with `gausscode-cgv2 run ...
 --sector ...` (the UI `a3` form still accepts L=0 only). Increase
 `--shapes` (or widths count for A=2) and keep the seed fixed to study
 convergence; use a new filename to compare and `basis refresh` to

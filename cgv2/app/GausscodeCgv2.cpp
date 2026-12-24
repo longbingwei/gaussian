@@ -126,6 +126,40 @@ ForceSet parseForceSet(const std::string &text, const std::string &what) {
   throw std::runtime_error(what + " expects 0, 1 or 2");
 }
 
+const gs::Basis *selectReferenceBasis(const gs::Fixture &fx, int particles,
+                                      const std::optional<gs::Sector> &sector) {
+  const gs::Basis *refBasis = &fx.basis;
+  if ((particles == 3 || particles == 4) && sector) {
+    if (sector->L == 1 && fx.hasL1Basis)
+      refBasis = &fx.l1Basis;
+    else if (sector->L == 2 && fx.hasL2Basis)
+      refBasis = &fx.l2Basis;
+  }
+  return refBasis;
+}
+
+CapabilityResult checkReferenceBasisDirections(const gs::Basis &basis,
+                                               int particles, int orbitalL) {
+  if ((particles != 3 && particles != 4) || orbitalL <= 0)
+    return CapabilityResult{true, ""};
+  if ((int)basis.directions.size() != basis.shapes * basis.dim)
+    return CapabilityResult{
+        false,
+        "cgv2 capability: A=3,4 L>0 reference basis requires directions"};
+  for (int i = 0; i < basis.shapes; ++i) {
+    double norm2 = 0.0;
+    for (int k = 0; k < basis.dim; ++k) {
+      const double v = basis.directions[(size_t)i * basis.dim + k];
+      norm2 += v * v;
+    }
+    if (!(norm2 > 0.0))
+      return CapabilityResult{
+          false, "cgv2 capability: A=3,4 L>0 reference basis requires nonzero "
+                 "directions"};
+  }
+  return CapabilityResult{true, ""};
+}
+
 ManyBodyInput parseTerm(const std::string &text, const std::string &what) {
   const size_t first = text.find(',');
   const size_t second = first == std::string::npos ? std::string::npos
@@ -655,8 +689,16 @@ int main(int argc, char **argv) {
     const gs::PhysConst physConst = fx ? fx->physConst : gs::PhysConst{};
 
     if (opt.command == "capabilities") {
-      const CapabilityResult result = checkForceSetContext(
-          fs, ctx, capabilityTwoT(), cgv1BackendCapabilities());
+      CapabilityResult result = checkForceSetContext(fs, ctx, capabilityTwoT(),
+                                                     cgv1BackendCapabilities());
+      if (result.ok && fx) {
+        const gs::Basis *refBasis =
+            selectReferenceBasis(*fx, particles, sector);
+        const CapabilityResult basisResult =
+            checkReferenceBasisDirections(*refBasis, particles, ctx.orbitalL);
+        if (!basisResult.ok)
+          result = basisResult;
+      }
       printCapabilitiesBlock(std::cout, fs, ctx, result, physConst);
       return result.ok ? 0 : 2;
     }
@@ -707,13 +749,7 @@ int main(int argc, char **argv) {
         opt.trap ? *opt.trap : (fx->traps.empty() ? 0.0 : fx->traps[0]);
     const double tol =
         opt.overlapTolerance ? *opt.overlapTolerance : fx->overlapTolerance;
-    const gs::Basis *refBasis = &fx->basis;
-    if ((particles == 3 || particles == 4) && sector) {
-      if (sector->L == 1 && fx->hasL1Basis)
-        refBasis = &fx->l1Basis;
-      else if (sector->L == 2 && fx->hasL2Basis)
-        refBasis = &fx->l2Basis;
-    }
+    const gs::Basis *refBasis = selectReferenceBasis(*fx, particles, sector);
     auto makeBase = [&](const Case &cc) {
       gs::PerturbativeSectorSpec base;
       base.particles = particles;

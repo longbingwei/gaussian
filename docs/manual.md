@@ -94,10 +94,10 @@ The retained harmonic-oscillator trap is the intrinsic hyperradial term
   value produces one CSV row with column `h0_mev`. A=2, 3, 4 accept
   `h0 >= 0`; A=5, 6 require `h0 > 0` (`--omega0 0` is rejected).
 - Perturbative solve: one row per trap (A=2 yields one `1S0` and one
-  `3S1` row per trap); the trap enters the L=0 reference, the A=2
-  channel matrices, the Stage A L=2 channels and the Stage B coupled L=2
-  partners; W1/W2 carry no trap. A=2,3,4 accept `h0 >= 0`; A=5,6 require
-  `h0 > 0`.
+  `3S1` row per trap); the trap enters the reference sector (L=0, or
+  L=1/2 for A=3,4 in cgv2), the A=2 channel matrices, the Stage A L=2
+  channels and the Stage B coupled L=2 partners; W1/W2 carry no trap.
+  A=2,3,4 accept `h0 >= 0`; A=5,6 require `h0 > 0`.
 - Basis generation: `gausscode basis <system> --out FILE --traps MW ...`
   (traps also drive the A=5/A=6 cluster widths and are written to the
   fixture `traps` line; A=5, 6 default and require positive values).
@@ -254,8 +254,9 @@ exp(-r_ij^2/R^2)`:
   `directions` for the L=2 channels (a schema-v5 `l2Basis` supplies a
   separate L=2 basis when present; otherwise the primary block is used
   as `basis2`), an explicit reference sector (`--sector` or fixture
-  `sector`; L=0,1,2 in cgv2) and `--levels 1`; no Lanczos, no
-  `--nn-table`. L=1/2 references use primary/`l1Basis`/`l2Basis`
+  `sector`; these cgv1 perturbative runs use L=0 only, while the cgv2
+  CLI accepts L=0,1,2) and `--levels 1`; no Lanczos, no `--nn-table`.
+  In the cgv2 CLI, L=1/2 references use primary/`l1Basis`/`l2Basis`
   nonzero directions and accept only central L'=L W1 sources (separable
   central+spin-spin pair, `1S0`/`3S1` contacts, 3NF/4NF and S-wave
   `1S0`/`3S1` Set-1 table blocks); tensor/pair-wave L'≠L response is
@@ -813,8 +814,9 @@ message on stderr.
 
 The standard-library Python UI over the native job commands has its own
 manual: [`ui.md`](ui.md). It covers `describe`, `run`, `deuteron new`,
-`a3 new`, `interactive`/`a3 interactive`, `basis list|check|create|refresh`,
-the committed realistic A=2/A=3 bases and the basis tutorial.
+`a3 new`, `interactive`/`a3 interactive`,
+`basis list|check|create|import|refresh`, the committed realistic
+A=2/A=3 bases and the basis tutorial.
 
     ./scripts/gausscode_ui.py describe JOB [--no-probe] [--binary PATH]
     ./scripts/gausscode_ui.py run JOB [--out DIR] [--force] [--binary PATH]
@@ -822,7 +824,7 @@ the committed realistic A=2/A=3 bases and the basis tutorial.
     ./scripts/gausscode_ui.py interactive [--job BASE]
     ./scripts/gausscode_ui.py a3 new --set 0|1|2 [options] [--out JOB]
     ./scripts/gausscode_ui.py a3 interactive [--job BASE]
-    ./scripts/gausscode_ui.py basis list|check|create|refresh ...
+    ./scripts/gausscode_ui.py basis list|check|create|import|refresh ...
 
 UI-generated deuteron and A=3 jobs default to `stop_at = H0`; the A=3
 interactive form hides W1 many-body prompts at `H0` and restores them at

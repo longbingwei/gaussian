@@ -308,8 +308,9 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
 - `ExplicitSpin::explicitSectorStates` exposes the retained map, H0 and
   eigenpairs of an explicit (S,T) sector (shared primitive builder with
   `solveExplicitSpinSector`): trapped kinetic H0 for a zero-strength force
-  with range 1 fm, or the spin-local H0 force with all active interactions
-  in the L=0 reference and L=2 response sectors.
+  with range 1 fm, or the spin-local H0 force in the reference sector
+  (L=0, or L=1/2 for A=3,4) and the L=2 response sectors used by L=0
+  tensor/pair-wave sources.
 - Tests in `TestPerturbation`: four plan vectors (E2 -1.25 with W2, -1.5
   iterated; missing excitation -0.25; nonstationary residual 0.2
   re-solved E1 -0.196116; signed interference -0.125/-1.125) in
@@ -497,10 +498,11 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   (deterministic bounded minimization of the spherical Gaussian energy),
   `compactBasis` (A=2..6 prescribed + splitmix64 pair/compact families;
   actual emitted length frozen, nested extension property),
-  `trialShapes` (spin-local X/R families with Halton points), CLI `basis`
-  subcommand writing fixture v4 with `generator`/`generator_family`/
-  `generator_seed`/`generator_requested` fields and solver run-record
-  provenance; `TestBasisGen` (31st default test, ~0.14 s: 12 legacy
+  `trialShapes` (spin-local X/R families with Halton points; R215 adds
+  deterministic L=1/L=2 directions), CLI `basis` subcommand writing
+  fixture v4 with `generator`/`generator_family`/`generator_seed`/
+  `generator_requested` fields and solver run-record provenance;
+  `TestBasisGen` (31st default test, ~0.14 s: 12 legacy
   seedFrequency references worst rel 2.4e-7, SPD/determinism/nested
   extension, CLI fixture write/read + solve parity + provenance, invalid
   option exits). Fixture replay remains the legacy reference control.

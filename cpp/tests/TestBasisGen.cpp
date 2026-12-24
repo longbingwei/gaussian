@@ -561,6 +561,24 @@ int main() {
         CHECK(vfx.schemaVersion == 6 && vfx.hasL1Basis && !vfx.hasL2Basis &&
               vfx.l1Basis.particles == 3 && vfx.l1Basis.dim == 2 &&
               vfx.l1Basis.shapes == 2 && allSpd(vfx.l1Basis));
+        // A v6 l1Basis supplies the L=1 reference even when the primary
+        // L=0 block has zero directions.
+        const fs::path l0zero = dir / "v6_l0zero.txt";
+        {
+          std::ofstream out(l0zero);
+          out << "0 0\n";
+        }
+        const fs::path v6zero = dir / "v6_zero_primary.txt";
+        CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                          v6zero.string() + "\" --widths \"" + l0w.string() +
+                          "\" --directions \"" + l0zero.string() +
+                          "\" --sector 1,1,1,1,-1 --l1-widths \"" +
+                          l1w.string() + "\" --l1-directions \"" +
+                          l1d.string() + "\"") == 0);
+        const Fixture zfx = readFixture(v6zero.string());
+        CHECK(zfx.hasSector && zfx.sector.L == 1 && zfx.hasL1Basis &&
+              zfx.shapes == 1 && zfx.l1Basis.shapes == 2 && allSpd(zfx.basis) &&
+              allSpd(zfx.l1Basis));
         CHECK(vfx.basisHash ==
               fixtureBasisHash(vfx.basis, nullptr, &vfx.l1Basis));
         CHECK(vfx.basisHash != fixtureBasisHash(vfx.basis));

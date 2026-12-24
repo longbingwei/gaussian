@@ -608,12 +608,18 @@ Fixture readFixture(const std::string &path) {
   if (!havePhysConst)
     throw std::runtime_error("missing physconst line (schema v3): " + path);
   // Explicit sectors with orbital angular momentum need nonzero global
-  // vectors in the directions block (L=2 quadratic primitives).
+  // vectors; a schema-v5/v6 l1Basis/l2Basis is the reference block when
+  // present, otherwise the primary basis block is used.
   if (fx.hasSector && fx.sector.L > 0) {
-    for (int i = 0; i < fx.shapes; ++i) {
+    const Basis *refBasis = &fx.basis;
+    if (fx.sector.L == 1 && fx.hasL1Basis)
+      refBasis = &fx.l1Basis;
+    else if (fx.sector.L == 2 && fx.hasL2Basis)
+      refBasis = &fx.l2Basis;
+    for (int i = 0; i < refBasis->shapes; ++i) {
       double norm2 = 0.0;
-      for (int a = 0; a < fx.dim; ++a) {
-        const double v = fx.basis.directions[(size_t)i * fx.dim + a];
+      for (int a = 0; a < refBasis->dim; ++a) {
+        const double v = refBasis->directions[(size_t)i * refBasis->dim + a];
         norm2 += v * v;
       }
       if (!(norm2 > 0.0))

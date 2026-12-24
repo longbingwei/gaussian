@@ -123,9 +123,10 @@ The trap is the intrinsic hyperradial confinement
 `rho^2 = tr(X^T X)` in the mass-scaled Jacobi coordinates. It is always
 part of H0, never of W1 or W2. A=2, 3, 4 accept `h0 >= 0` (free space
 uses 0); A=5, 6 require `h0 > 0`. In perturbative runs the trap enters
-the L=0 reference, the A=2 channel matrices and the L=1/L=2 response
-blocks; every trap in the list produces one output row (A=2 produces one
-`1S0` and one `3S1` row per trap). The basis width scale `h/K` is a
+the reference sector (L=0, or L=1/2 for A=3,4 in cgv2), the A=2 channel
+matrices and the L=1/L=2 response blocks; every trap in the list
+produces one output row (A=2 produces one `1S0` and one `3S1` row per
+trap). The basis width scale `h/K` is a
 basis parameter independent of the trap `h0`. See
 [`manual.md#trap`](manual.md#trap).
 

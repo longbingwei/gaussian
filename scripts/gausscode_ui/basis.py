@@ -1,10 +1,11 @@
-"""Native basis fixture discovery and management (R204).
+"""Native basis fixture discovery and management (R204/R216).
 
-Thin wrapper around the native `gausscode basis` command: discovers
-committed force-set example fixtures and native-generated bases (plus
-optional read-only legacy CTest fixtures), checks them, and creates or
-refreshes native fixtures under build/basis. No fixture parsing: only
-paths, sizes and SHA-256 hashes are inspected.
+Thin wrapper around the native `gausscode basis`/`basis import` commands:
+discovers committed realistic bases, committed force-set example fixtures
+and native-generated bases (plus optional read-only legacy CTest
+fixtures), checks them, and creates/imports/refreshes native fixtures
+under build/basis. No fixture parsing: only paths, sizes and SHA-256
+hashes are inspected.
 """
 
 from dataclasses import dataclass
@@ -127,7 +128,8 @@ def list_text(dir_arg=None, include_all=False, full_hash=False,
 
 
 def check_text(system=None, out_arg=None, dir_arg=None, binary=None):
-    """Check native binary, committed examples and an optional basis file."""
+    """Check native binary, committed realistic/example bases and an
+    optional basis file."""
     if system is not None and out_arg is not None:
         raise UIError("basis check takes SYSTEM or --out, not both")
     lines = []
