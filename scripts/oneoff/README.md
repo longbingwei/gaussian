@@ -30,5 +30,6 @@ wolframscript -file scripts/oneoff/sep_pair_scattering_numeric.wl
   the nonlocal radial equation for `a`.
 
 Both scripts exit nonzero on any failed check and print `PASS`/`FAIL`
-lines. The formulas remain note-only (`docs/build_note.sh` allowlist)
-because no production code computes them yet.
+lines. Since R199 both formulas are cited from production code
+(`cpp/inc/gausscode/SeparableScattering.h`) and are no longer in the
+`docs/build_note.sh` note-only allowlist.

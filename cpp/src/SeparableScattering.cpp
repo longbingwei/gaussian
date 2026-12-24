@@ -80,6 +80,10 @@ resolveSeparableTargets(const SeparableScatteringTarget &target, double K,
   if (target.rangeFm &&
       (!std::isfinite(*target.rangeFm) || !(*target.rangeFm > 0.0)))
     throw std::invalid_argument(what + ": range_fm must be finite and > 0");
+  if (target.aFm && *target.aFm == 0.0)
+    throw std::invalid_argument(
+        what + ": a_fm = 0 gives a free pair (g = 0, r_e undefined); "
+               "specify strengths directly");
 
   auto finish = [&](double g, double R) {
     if (!std::isfinite(g) || !std::isfinite(R) || !(R > 0.0))
@@ -132,17 +136,21 @@ resolveSeparableTargets(const SeparableScatteringTarget &target, double K,
   const double a = *target.aFm;
   const double re = *target.reFm;
   if (re == 0.0) {
-    // r_e = 0 implies x = 1, a = c_a R/2.
-    if (!(a > 0.0))
-      throw std::invalid_argument(what +
-                                  ": re_fm = 0 with a_fm <= 0 has no solution");
-    const double R = 2.0 * a / kCA;
-    const double g = K / (R * R);
-    return finish(g, R);
+    // r_e = 0 implies x = 1 (g > 0), a = c_a R/2: a repulsive-branch
+    // solution only, so the default attractive branch rejects it.
+    if (a > 0.0) {
+      if (!target.repulsiveBranch)
+        throw std::invalid_argument(
+            what + ": targets have only a repulsive-branch solution "
+                   "(g > 0)");
+      const double R = 2.0 * a / kCA;
+      const double g = K / (R * R);
+      return finish(g, R);
+    }
+    throw std::invalid_argument(
+        what + ": no separable Gaussian pair reproduces a_fm=" + num(a) +
+        ", re_fm=0");
   }
-  if (a == 0.0)
-    throw std::invalid_argument(what +
-                                ": a_fm = 0 with finite re_fm has no solution");
   const double q = 2.0 * a / (kPi * re);
   if (!std::isfinite(q))
     throw std::invalid_argument(what +
@@ -175,9 +183,8 @@ resolveSeparableTargets(const SeparableScatteringTarget &target, double K,
             what + ": no separable Gaussian pair reproduces a_fm=" + num(a) +
             ", re_fm=" + num(re));
       }
-      throw std::invalid_argument(what +
-                                  ": targets require the repulsive branch "
-                                  "(g > 0); set branch=repulsive");
+      throw std::invalid_argument(
+          what + ": targets have only a repulsive-branch solution (g > 0)");
     }
   }
   try {

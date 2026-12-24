@@ -421,10 +421,17 @@ for a channel that omits its own). Exactly two of `{a, r_e, R}` are
 required per channel/common set; targets cannot be mixed with strengths
 or `vc`/`vsigma`; W1 targets are rejected (W1 is a perturbative
 placement). The inversion uses `K = (hbarC)^2/mN` from the fixture
-`physconst` (default constants when no basis is given), the attractive
-branch (`g < 0`) by default, and rejects targets with no separable
-Gaussian solution (for example `a = 0` with finite `r_e`, or
-`0 <= 2a/(pi r_e) <= 1`). Example Set-2 H0 term:
+`physconst` (default constants when no basis is given) and accepts only
+the attractive branch (`g < 0`): targets whose only solution is
+repulsive (`a > 0` with `r_e <= 0`, including `r_e = 0`) are rejected
+with `targets have only a repulsive-branch solution (g > 0)`, and
+targets with no separable Gaussian solution (for example
+`0 <= 2a/(pi r_e) <= 1`) are rejected too. `a_fm = 0` is rejected as a
+degenerate free pair (`g = 0`, `r_e` undefined; specify strengths
+directly). For Set-2 targets with a common `range_fm`, `pair_targets`
+records it as a leading `R=<fm>;` before the channel segments, and
+`pair_observables` clamps tiny round-off magnitudes (`<= 1e-12 fm`,
+relative to a display of forward values) to `0.0`. Example Set-2 H0 term:
 `term label=pair-h0 kind=SeparablePair placement=H0 singlet_a_fm=-18.9
 singlet_re_fm=2.75 triplet_a_fm=5.42 triplet_re_fm=1.753
 regulator=separable source=model`. Set-2 H0 `SeparablePair` strengths

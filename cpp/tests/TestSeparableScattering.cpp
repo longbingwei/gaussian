@@ -79,19 +79,34 @@ int main() {
     u.rangeFm = 1.7;
     const SeparablePairSolution su = resolveSeparableTargets(u, K);
     CHECK_CLOSE(su.strengthMev, -12.0, 1e-9);
+    // a = 0 is rejected (free pair, r_e undefined).
     SeparableScatteringTarget v;
     v.aFm = 0.0;
     v.rangeFm = 2.0;
-    const SeparablePairSolution sv = resolveSeparableTargets(v, K);
-    CHECK_CLOSE(sv.strengthMev, 0.0, 1e-14);
+    CHECK(throwsInvalid([&] { (void)resolveSeparableTargets(v, K); }));
   }
 
   // 4. Special/feasibility cases.
+  std::string lastMessage;
+  auto captureThrow = [&](const std::function<void()> &fn) {
+    lastMessage.clear();
+    try {
+      fn();
+      return false;
+    } catch (const std::invalid_argument &e) {
+      lastMessage = e.what();
+      return true;
+    }
+  };
   {
-    // r_e = 0 with a > 0.
+    // r_e = 0 with a > 0 is a repulsive-branch-only solution.
     SeparableScatteringTarget t;
     t.aFm = 1.0;
     t.reFm = 0.0;
+    CHECK(captureThrow([&] { (void)resolveSeparableTargets(t, K); }));
+    CHECK(lastMessage.find("repulsive-branch") != std::string::npos);
+    CHECK(lastMessage.find("set branch") == std::string::npos);
+    t.repulsiveBranch = true;
     const SeparablePairSolution s = resolveSeparableTargets(t, K);
     CHECK_CLOSE(separableScatteringLength(s.strengthMev, s.rangeFm, K), 1.0,
                 1e-9);
@@ -103,7 +118,9 @@ int main() {
     SeparableScatteringTarget t;
     t.aFm = 1.0;
     t.reFm = -1.0;
-    CHECK(throwsInvalid([&] { (void)resolveSeparableTargets(t, K); }));
+    CHECK(captureThrow([&] { (void)resolveSeparableTargets(t, K); }));
+    CHECK(lastMessage.find("repulsive-branch") != std::string::npos);
+    CHECK(lastMessage.find("set branch") == std::string::npos);
     t.repulsiveBranch = true;
     const SeparablePairSolution s = resolveSeparableTargets(t, K);
     CHECK(s.strengthMev > 0.0);
@@ -130,7 +147,8 @@ int main() {
     SeparableScatteringTarget zeroA;
     zeroA.aFm = 0.0;
     zeroA.reFm = 2.0;
-    CHECK(throwsInvalid([&] { (void)resolveSeparableTargets(zeroA, K); }));
+    CHECK(captureThrow([&] { (void)resolveSeparableTargets(zeroA, K); }));
+    CHECK(lastMessage.find("free pair") != std::string::npos);
     SeparableScatteringTarget infeasible;
     infeasible.aFm = 1.0;
     infeasible.reFm = 10.0;

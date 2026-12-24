@@ -223,7 +223,9 @@ CTest targets:
   independent `range_s`/`range_t` Set-2 pair runs, target override
   rejections). `TestCgv2ForceSet` covers the target/range parser rules
   (common vs per-channel, exactly-two targets, mixing and W1 target
-  rejections, constants dependence, provenance records).
+  rejections, constants dependence, provenance records including the
+  Set-2 common-range `R=..;` prefix, attractive-only branch and `a = 0`
+  rejections, forward-observable round-off clamp).
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,
@@ -299,7 +301,9 @@ CTest targets:
   one-off Wolfram scripts under `scripts/oneoff`): forward `a`/`r_e`
   reference values, (g,R) round-trips including repulsive and
   near-unitary points, fixed-R inversion, `r_e = 0`/`a = 0`/singular and
-  infeasible-band rejections, repulsive-branch selection.
+  infeasible-band rejections, repulsive-branch selection (including
+  `r_e = 0` rejected on the default attractive branch and accepted with
+  `repulsiveBranch = true`).
 - `TestJobFile` — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields; R192 also checks that unknown `--options` in job mode

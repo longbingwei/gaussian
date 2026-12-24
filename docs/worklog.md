@@ -1,3 +1,29 @@
+# 2026-12-24: R200 R199 audit fixes: attractive-only branch, a=0, provenance, clamp
+
+- Core `resolveSeparableTargets`: the `r_e = 0` case now follows the branch
+  rule (only a repulsive solution exists, so the default attractive branch
+  rejects it; `repulsiveBranch = true` returns it), the repulsive-only
+  error text drops the nonexistent `set branch=repulsive` suggestion
+  (`targets have only a repulsive-branch solution (g > 0)`), and any
+  `a_fm = 0` target is rejected as a free pair (`strength = 0`, `r_e`
+  undefined; specify strengths directly).
+- cgv2: Set-2 target terms with a common `range_fm` now store it in
+  `PairScatteringTargets.rangeFm` and `pairTargetsRecord` emits a leading
+  `R=<fm>;` segment; `pairObservablesRecord` clamps round-off magnitudes
+  `<= 1e-12 fm` to `0.0` (tested with the `g = K/R^2` zero-effective-range
+  point). Tests updated/added for the new rejections and provenance.
+- Docs: `scripts/oneoff/README.md` no longer says the formulas are
+  note-only (they are cited by `SeparableScattering.h` since R199);
+  manual/cgv2.md/README/forces/open-items/testing updated for
+  attractive-only targets, `a = 0` rejection, common-range provenance and
+  the display clamp.
+- Gates: `TestSeparableScattering`, `TestCgv2ForceSet`, `TestCgv2Cli`
+  passed; `TestGausscodeUi` 51 tests in 13.00 s; full
+  `check-all --parallel 12` passed in 337.37 s (default 89/89 151.92 s,
+  heavy 4/4 112.83 s, legacy 23/23 22.904 s, reference data OK);
+  clang-format dry-run, `git diff --check` and `docs/build_note.sh`
+  label check clean.
+
 # 2026-12-24: R199 scattering-length/effective-range H0 targets and independent pair ranges
 
 - Core: added `cpp/inc/gausscode/SeparableScattering.h`/`.cpp` with the

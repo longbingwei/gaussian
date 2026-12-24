@@ -24,7 +24,7 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   - R199: H0 pair scattering targets (`a_fm`/`re_fm` common for
     `NNCommon`, per-channel `singlet_*`/`triplet_*` `{a,re,range}_fm`
     for Set-2 H0; exactly two of `{a, r_e, R}` per channel, attractive
-    branch, resolved with the run `PhysConst`) and independent
+    branch only, `a = 0` rejected, resolved with the run `PhysConst`) and independent
     singlet/triplet ranges for Set-2 H0; W1 targets rejected;
     `pair_targets`/`pair_observables` provenance; core resolver in
     `cpp/inc/gausscode/SeparableScattering.h`

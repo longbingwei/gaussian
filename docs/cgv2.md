@@ -221,8 +221,9 @@ neither H0 nor W1 inherits values silently from another set or placement.
 - H0 pair scattering targets (R199): `NNCommon` accepts a common
   `a_fm` and/or `re_fm` with optional `range_fm`; Set-2 H0
   `SeparablePair` accepts per-channel `singlet_*`/`triplet_*`
-  `{a,re,range}_fm`, with exactly two of `{a, r_e, R}` per channel (the
-  attractive branch is the default). They resolve at the reader boundary
+  `{a,re,range}_fm`, with exactly two of `{a, r_e, R}` per channel
+  (attractive branch only; repulsive-only and `a = 0` targets are
+  rejected). They resolve at the reader boundary
   with \(K=(\hbar c)^2/m_N\) from the run `PhysConst`, using
   `gausscode::resolveSeparableTargets` (`SeparableScattering.h`); the
   recorded `pair_targets` token and capabilities `pair_targets`/

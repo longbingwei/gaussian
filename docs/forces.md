@@ -528,7 +528,10 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   fixture `physconst`; W1 targets rejected); Set-2 H0 independent
   `R_s`/`R_t` with `pair_h0` record `range_s`/`range_t`; job/CLI
   overrides `pair_h0_*`; capabilities `pair_targets`/`pair_observables`
-  lines; core resolver in `SeparableScattering.h` (`TestSeparableScattering`).
+  lines; core resolver in `SeparableScattering.h` (`TestSeparableScattering`);
+  schema/job inputs accept the attractive branch only and reject
+  repulsive-only targets (`a > 0`, `r_e <= 0`) and `a = 0`; Set-2 common
+  `range_fm` targets record `R=..;` in `pair_targets`.
 - O47: CLI output/UI done (R170–R173, audit fixes R176): native
   `--format csv|table` (job key `format`, also `job --format`) table
   output with default CSV/record unchanged (`TestReport`); standalone

@@ -518,6 +518,8 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
       term.targets.tripletA = raw.tripletA;
       term.targets.tripletRe = raw.tripletRe;
       term.targets.tripletRange = raw.tripletRange;
+      if (raw.haveRange)
+        term.targets.rangeFm = raw.rangeFm;
     } else if (canonical) {
       if (!raw.singletStrength || !raw.tripletStrength)
         throw std::runtime_error(
@@ -831,6 +833,8 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
       rec.tripletA = ov.tripletA;
       rec.tripletRe = ov.tripletRe;
       rec.tripletRange = ov.tripletRange;
+      if (ov.rangeFm)
+        rec.rangeFm = ov.rangeFm;
       spec.h0Pair.targets = rec;
     }
   }
@@ -1105,7 +1109,11 @@ std::string pairTargetsRecord(const ResolvedForceSet &spec,
       targetField("a", term.targets.tripletA),
       targetField("re", term.targets.tripletRe),
       targetField("R", term.targets.tripletRange)};
-  return "singlet:" + joinParts(singlet, ",") +
+  const std::string prefix =
+      term.targets.rangeFm
+          ? "R=" + gausscode::formatDouble(*term.targets.rangeFm) + ";"
+          : "";
+  return prefix + "singlet:" + joinParts(singlet, ",") +
          ";triplet:" + joinParts(triplet, ",");
 }
 
@@ -1114,11 +1122,15 @@ std::string pairObservablesRecord(const ResolvedForceSet &spec,
   validateForceSetSchema(spec);
   const double K = gausscode::separableK(pc);
   auto channel = [&](double g, double R) {
+    auto clean = [](double value) {
+      return std::fabs(value) <= 1e-12 ? 0.0 : value;
+    };
     return "a=" +
            gausscode::formatDouble(
-               gausscode::separableScatteringLength(g, R, K)) +
+               clean(gausscode::separableScatteringLength(g, R, K))) +
            ",re=" +
-           gausscode::formatDouble(gausscode::separableEffectiveRange(g, R, K));
+           gausscode::formatDouble(
+               clean(gausscode::separableEffectiveRange(g, R, K)));
   };
   if (spec.set == ForceSet::Set2)
     return "h0:singlet:" +

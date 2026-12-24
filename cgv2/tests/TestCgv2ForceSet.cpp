@@ -572,6 +572,32 @@ int main() {
     CHECK(pairForceRecord(ranges2, Placement::H0) ==
           "singlet:-20.0,triplet:-11.0,range_s:1.6,range_t:1.3");
 
+    // Set 2 targets with a common range_fm (a + R per channel): the raw
+    // common range is preserved in pair_targets.
+    const std::string t2r =
+        writeInventory("target2r.inv", "set2", "term label=pair-h0",
+                       "term label=pair-h0 kind=SeparablePair placement=H0 "
+                       "singlet_a_fm=-18.9 triplet_a_fm=5.42 range_fm=2.0 "
+                       "regulator=separable source=example");
+    const ResolvedForceSet target2r = readForceSetInventory(t2r);
+    CHECK(pairTargetsRecord(target2r, Placement::H0) ==
+          "R=2.0;singlet:a=-18.9;triplet:a=5.42");
+    CHECK_CLOSE(target2r.h0Pair.value.singletRangeFm, 2.0, 1e-12);
+    CHECK_CLOSE(target2r.h0Pair.value.tripletRangeFm, 2.0, 1e-12);
+
+    // Forward observables clamp tiny round-off values to 0.0.
+    {
+      const gausscode::PhysConst pc;
+      const double K = gausscode::separableK(pc);
+      ResolvedForceSet r0 = set0;
+      r0.h0Pair.value.singlet = K / 4.0;
+      r0.h0Pair.value.triplet = K / 4.0;
+      r0.h0Pair.value.singletRangeFm = 2.0;
+      r0.h0Pair.value.tripletRangeFm = 2.0;
+      const std::string obs0 = pairObservablesRecord(r0, pc);
+      CHECK(obs0.find("re=0.0") != std::string::npos);
+    }
+
     // Job-style H0 target overrides (replace the inventory pair).
     ReadOptions ov0;
     ov0.h0PairTargets = PairTargetOverrides{};
@@ -618,6 +644,24 @@ int main() {
                        "regulator=none source=example");
     expectThrow([&] { (void)readForceSetInventory(none); },
                 "needs exactly two of a_fm, re_fm, range_fm");
+    const std::string repOnly = writeInventory(
+        "reponly.inv", "set0", "term label=nn-h0",
+        "term label=nn-h0 kind=NNCommon placement=H0 a_fm=1.0 re_fm=-1.0 "
+        "regulator=none source=example");
+    expectThrow([&] { (void)readForceSetInventory(repOnly); },
+                "repulsive-branch solution (g > 0)");
+    const std::string reZero = writeInventory(
+        "rezero.inv", "set0", "term label=nn-h0",
+        "term label=nn-h0 kind=NNCommon placement=H0 a_fm=1.0 re_fm=0.0 "
+        "regulator=none source=example");
+    expectThrow([&] { (void)readForceSetInventory(reZero); },
+                "repulsive-branch solution (g > 0)");
+    const std::string zeroA = writeInventory(
+        "zeroa.inv", "set0", "term label=nn-h0",
+        "term label=nn-h0 kind=NNCommon placement=H0 a_fm=0.0 range_fm=2.0 "
+        "regulator=none source=example");
+    expectThrow([&] { (void)readForceSetInventory(zeroA); },
+                "a_fm = 0 gives a free pair");
     const std::string perCommon = writeInventory(
         "percommon.inv", "set0", "term label=nn-h0",
         "term label=nn-h0 kind=NNCommon placement=H0 singlet_a_fm=1.0 "
