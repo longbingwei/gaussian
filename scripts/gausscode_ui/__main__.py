@@ -33,7 +33,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import a3, basis, deps, deuteron, interactive, render, run
+from . import (a3, basis, deps, deuteron, interactive, manybody, render,
+               run)
 from .deps import UIError
 
 EPILOG = """examples:
@@ -190,7 +191,8 @@ def build_parser():
                           help="force set 0|1|2 (default 0)")
     p_a3_new.add_argument("--inventory", help="inventory path override")
     p_a3_new.add_argument("--basis", help="basis fixture path override")
-    p_a3_new.add_argument("--trap", help="trap hbar*w0 in MeV (job key omega0)")
+    p_a3_new.add_argument("--trap",
+                          help="trap hbar*w0 in MeV (job key omega0)")
     p_a3_new.add_argument("--stop-at", choices=("H0", "W1", "W2"),
                           help="perturbation stop level")
     p_a3_new.add_argument("--overlap-tolerance",
@@ -200,7 +202,15 @@ def build_parser():
     p_a3_new.add_argument("--l", help="integer orbital L (cgv2 Stage A "
                                      "supports 0 only; default 0)")
     p_a3_new.add_argument("--s", help="total spin S=1/2 or 3/2 (default 1/2)")
-    p_a3_new.add_argument("--t", help="total isospin T=1/2 or 3/2 (default 1/2)")
+    p_a3_new.add_argument("--t", help="total isospin T=1/2 or 3/2 "
+                                     "(default 1/2)")
+    for option, label in (
+            ("--h0-3nf", "H0 3NF"), ("--h0-4nf", "H0 4NF"),
+            ("--w1-3nf", "W1 3NF"), ("--w1-4nf", "W1 4NF")):
+        p_a3_new.add_argument(
+            option, metavar="KAPPA,STRENGTH|none",
+            help=f"{label} override (kappa_fm2,strength_MeV) or none to "
+                 "disable; unspecified terms follow the inventory")
     p_a3_new.add_argument("--a", help="common H0 pair scattering length in fm")
     p_a3_new.add_argument("--re",
                           help="common H0 pair effective range in fm")
@@ -318,7 +328,8 @@ def _cmd_run(args):
     return 0 if result.ok else 2
 
 
-def _cmd_new(args, form=deuteron, extra_values=None):
+def _cmd_new(args, form=deuteron, extra_values=None,
+             many_body_overrides=None):
     try:
         set_number = form.validate_set(args.set_number)
         trap = (form.validate_trap(args.trap)
@@ -353,6 +364,9 @@ def _cmd_new(args, form=deuteron, extra_values=None):
     if extra_values:
         kwargs.update(extra_values)
     values = form.new_values(set_number, **kwargs)
+    if many_body_overrides:
+        values = manybody.apply_cli_overrides(
+            values, many_body_overrides, binary_arg=args.binary)
     if not explicit_targets and not args.no_default_targets:
         defaults = form.native_default_targets(
             args.binary, set_number,
@@ -396,10 +410,19 @@ def _cmd_a3_new(args):
         l = a3.validate_l(args.l if args.l is not None else "0")
         s = a3.validate_s(args.s if args.s is not None else "1/2")
         t = a3.validate_t(args.t if args.t is not None else "1/2")
+        many_body = {}
+        for attr, value in (
+                ("h0_three_nf", args.h0_3nf),
+                ("h0_four_nf", args.h0_4nf),
+                ("w1_three_nf", args.w1_3nf),
+                ("w1_four_nf", args.w1_4nf)):
+            if value is not None:
+                many_body[attr] = manybody.validate_value(value)
     except ValueError as exc:
         raise UIError(str(exc))
     return _cmd_new(args, form=a3,
-                    extra_values={"z": z, "l": l, "s": s, "t": t})
+                    extra_values={"z": z, "l": l, "s": s, "t": t},
+                    many_body_overrides=many_body)
 
 
 def _cmd_basis(args, extras):

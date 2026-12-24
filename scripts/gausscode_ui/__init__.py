@@ -15,6 +15,7 @@ render.py       manifest, dependency header and summary tables
 run.py          thin run glue: run dir, snapshots, log, native job call
 deuteron.py     deuteron templates and field validation (A=2)
 a3.py           A=3 triton/3He templates, Z/two_mt and sector fields
+manybody.py     shared H0/W1 3NF/4NF numeric fields + native query
 interactive.py  shared guided form (system prompt default deuteron)
 basis.py        native basis fixture discovery, check and generation
 __main__.py     argparse CLI (`describe`, `run`, `deuteron new`,

@@ -223,15 +223,17 @@ CTest targets:
   independent `range_s`/`range_t` Set-2 pair runs, target override
   rejections); R201 checks always-on strength-based `pair_observables`
   and partial-target rejection; R202 checks `defaults --force-set 0|1|2`
-  output and the `pair_default_targets:` capabilities line.
-  `TestCgv2ForceSet` covers the target/range parser rules (common vs
-  per-channel, exactly-two targets, mixing and W1 target rejections,
-  constants dependence, provenance records including the Set-2
-  common-range `R=..;` prefix, attractive-only branch and `a = 0`
-  rejections, forward-observable round-off clamp, inventory-targets +
-  job-targets replacement, partial job-target rejection with no
-  inventory fallback, and the native default target values/SU(4)
-  average/per-channel resolution).
+  output and the `pair_default_targets:` capabilities line; R209 checks
+  H0 3NF/4NF disable flags/keys, `manybody` query output and
+  override-then-disable ordering. `TestCgv2ForceSet` covers the
+  target/range parser rules (common vs per-channel, exactly-two targets,
+  mixing and W1 target rejections, constants dependence, provenance
+  records including the Set-2 common-range `R=..;` prefix,
+  attractive-only branch and `a = 0` rejections, forward-observable
+  round-off clamp, inventory-targets + job-targets replacement, partial
+  job-target rejection with no inventory fallback, native default target
+  values/SU(4) average/per-channel resolution, and H0/W1 many-body
+  disable-flag removal after overrides).
 - `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,
@@ -399,7 +401,9 @@ CTest targets:
   `describe`/`run`); R207 adds unified `interactive` system-prompt tests
   (default deuteron, choose `a3`, change-menu switch, triton base-job
   prompt default `a3`); R208 adds again-refresh test (new timestamped
-  default run dir in change menu, existing/previous-path `-2` suffix).
+  default run dir in change menu, existing/previous-path `-2` suffix);
+  R209 adds numeric H0/W1 many-body prompt/default/override/flag tests
+  and base-job `term`/`no_*` defaults.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

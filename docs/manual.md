@@ -404,9 +404,13 @@ the file's `force_set` when supplied. Example Set-0 inventory skeleton:
 H0/W1 many-body parameters are taken from the resolved inventory; use
 `--term b,kappa,g` (job key `term`) to override the H0 many-body list and
 `--term-w1 b,kappa,g` (job key `term_w1`) to override the W1 list.
-`--no-w1-3nf`/`--no-w1-4nf` remove the corresponding W1 term after these
-overrides and are used when the term is intentionally absent/disabled
-(for example A=2). Set 1 adds
+`--no-h0-3nf`/`--no-h0-4nf` and `--no-w1-3nf`/`--no-w1-4nf` remove the
+corresponding H0/W1 term after these overrides and are used when the term
+is intentionally absent/disabled (for example A=2 disables both W1
+terms). `gausscode-cgv2 manybody --inventory FILE [--basis FILE]` prints
+the effective inventory terms (`h0_3nf`, `h0_4nf`, `w1_3nf`, `w1_4nf` as
+`kappa_fm2,strength_MeV` or `none`), applying any `--term`/`--term-w1`
+and disable flags supplied. Set 1 adds
 `term label=table-w1 kind=NNTablePotential placement=W1 strength=1
 regulator=... source=... table=nn_w1.txt`; Set 2 replaces the H0
 `NNCommon` term with `kind=SeparablePair placement=H0`.
@@ -451,7 +455,10 @@ per-channel experimental values. `gausscode-cgv2 defaults --force-set
 0|1|2` prints job-style lines (`force_set = N` plus `pair_h0_a_fm`/
 `pair_h0_re_fm`, or the four `pair_h0_singlet_*`/`pair_h0_triplet_*`
 keys) without an inventory or basis, and `capabilities`/`job --check`
-print `pair_default_targets: ...` for the set. Example Set-2 H0 term:
+print `pair_default_targets: ...` for the set. `manybody --inventory
+FILE [--basis FILE]` prints `h0_3nf`, `h0_4nf`, `w1_3nf` and `w1_4nf`
+as `kappa_fm2,strength_MeV` or `none` (with `--term`/`--term-w1` and
+`--no-h0-*`/`--no-w1-*` applied when supplied). Example Set-2 H0 term:
 `term label=pair-h0 kind=SeparablePair placement=H0 singlet_a_fm=-18.9
 singlet_re_fm=2.75 triplet_a_fm=5.42 triplet_re_fm=1.753
 regulator=separable source=model`. Set-2 H0 `SeparablePair` strengths
@@ -467,9 +474,10 @@ emits `singlet:gs,triplet:gt,range_s:Rs,range_t:Rt` when they differ.
 
 All pair terms use separable Gaussian regulators; all strengths and
 ranges are supplied externally. H0 3NF/4NF are optional and absent unless
-listed; W1 3NF/4NF are required unless disabled (`--no-w1-3nf` /
-`--no-w1-4nf` remove the corresponding term before validation; explicit
-zero strength is present and distinct from disabled). Every Set 0/1/2 W1
+listed; W1 3NF/4NF are required unless disabled (`--no-h0-3nf` /
+`--no-h0-4nf` and `--no-w1-3nf`/`--no-w1-4nf` remove the corresponding
+term before validation; explicit zero strength is present and distinct
+from disabled). Every Set 0/1/2 W1
 uses only the `1S0` and `3S1` derivative-contact channels for all
 systems; the `3P0` and `SD` derivative-contact channels remain
 legacy-path capabilities. `FittedShift` and W2 terms are rejected in the
@@ -976,6 +984,19 @@ interactive --job BASE` accepts only `system = triton` jobs and reads
 `two_mt`/`sector` into `Z/L/S/T`; unlike `interactive`, this explicit
 A=3 shortcut does not prompt for the system.
 
+`a3 interactive` also prompts the four 3NF/4NF many-body terms as
+`H0 3NF (kappa,strength)`, `H0 4NF`, `W1 3NF` and `W1 4NF`, with
+defaults from `gausscode-cgv2 manybody` for the selected inventory and
+any `--job BASE` `term`/`term_w1`/`no_*` overrides. Enter keeps the
+default, `no` disables, and `kappa,strength` sets/overrides; numeric
+terms are written as `term`/`term_w1` (`b,kappa,strength` lists), while
+`no` writes `no_h0_* = yes`/`no_w1_* = yes`. For the committed A=3
+inventories H0 3NF/4NF default to `no` (absent) and W1 3NF/4NF default
+to their inventory values. `a3 new` flags `--h0-3nf`, `--h0-4nf`,
+`--w1-3nf` and `--w1-4nf` take `KAPPA,STRENGTH` or `none`; numeric flags
+query the inventory to preserve unspecified terms (the native binary is
+required), while `none`-only flags need no query.
+
 ### Basis management (`basis`)
 
 Basis fixtures have three origins: the committed tiny force-set example
@@ -1027,6 +1048,7 @@ gausscode-cgv2`):
     gausscode-cgv2 run --inventory FILE --basis FILE [options]
     gausscode-cgv2 job FILE [key=value ...] [--format csv|table] [--check]
     gausscode-cgv2 defaults --force-set 0|1|2
+    gausscode-cgv2 manybody --inventory FILE [--basis FILE]
 
 `capabilities` reads a `force_set = 0|1|2` inventory, validates it and
 prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
@@ -1052,7 +1074,8 @@ input, including the Set-1 table provenance columns (`pieces`,
 `w1_table_sha256`, `consumed_blocks`, `ignored_blocks`). `--format table`
 prints the human table to stdout; `--csv PATH` always writes CSV; without
 either, stdout is CSV. Options: `--force-set 0|1|2` (expected set),
-`--no-w1-3nf`, `--no-w1-4nf`, `--nn-table-w1 PATH`, `--term b,kappa,g` /
+`--no-h0-3nf`, `--no-h0-4nf`, `--no-w1-3nf`, `--no-w1-4nf`,
+`--nn-table-w1 PATH`, `--term b,kappa,g` /
 `--term-w1 b,kappa,g` (repeatable inventory overrides), `--particles A`,
 `--orbital-l 0|1` (A=5 only; A=6 and A=2..4 reject non-zero),
 `--channel SD` (A=5/6), `--component N` (A=5/6, required),
@@ -1079,8 +1102,9 @@ L=0 reference is the lowest retained state. Errors exit 2 with a
 cgv1-style job file (`key = value`, `#` comments, `&` continuation, the
 last occurrence of a key wins) using the shared key names `system`,
 `basis`, `inventory`, `force_set`, `omega0` (one trap; a list is
-rejected), `levels` (must be 1), `overlap_tolerance`, `no_w1_3nf`,
-`no_w1_4nf`, `nn_table_w1`, `term` and `term_w1` (whitespace-separated
+rejected), `levels` (must be 1), `overlap_tolerance`, `no_h0_3nf`,
+`no_h0_4nf`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`, `term` and
+`term_w1` (whitespace-separated
 `b,kappa,g` lists on one line, as in cgv1), `sector`, `two_mt`,
 `stop_at`, `channel`, `csv`, `record`, `format`, plus the cgv2-only keys
 `particles`, `orbital_l`, `component`, `state` and the H0 pair target

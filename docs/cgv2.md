@@ -415,8 +415,10 @@ errors.
 
 - `--term b,kappa,g` / job `term` replaces the H0 many-body list;
 - `--term-w1 b,kappa,g` / job `term_w1` replaces the W1 many-body list;
-- `--no-w1-3nf` / `--no-w1-4nf` remove the matching W1 term after
-  overrides;
+- `--no-h0-3nf` / `--no-h0-4nf` and `--no-w1-3nf` / `--no-w1-4nf`
+  remove the matching H0/W1 term after overrides;
+- `manybody --inventory FILE [--basis FILE]` prints effective H0/W1
+  3NF/4NF `kappa_fm2,strength_MeV` pairs (or `none`);
 - `--nn-table-w1 PATH` / job `nn_table_w1` supplies/overrides the Set-1
   W1 table;
 - `--force-set 0|1|2` must match the file if supplied;

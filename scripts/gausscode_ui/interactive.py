@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import a3, deps, deuteron, render, run
+from . import a3, deps, deuteron, manybody, render, run
 from .deps import ROOT, UIError, display_path
 from .job import read_job
 
@@ -192,7 +192,7 @@ def _prefill_targets(state, defaults, form):
     return dataclasses.replace(state, **updates) if updates else state
 
 
-def _prompt_system(state, form, input_func, defaults_for_set):
+def _prompt_system(state, form, input_func, prefill_state):
     current = _form_key(form)
     value = _ask("system", current, current, SYSTEM_FIELD[3],
                  validate_system, input_func)
@@ -200,14 +200,13 @@ def _prompt_system(state, form, input_func, defaults_for_set):
         return state, form
     new_form = _form_for_key(value)
     new_state = new_form.initial_state(state.set_number)
-    if defaults_for_set is not None:
-        new_state = _prefill_targets(
-            new_state, defaults_for_set(state.set_number), new_form)
+    if prefill_state is not None:
+        new_state = prefill_state(new_state, new_form)
     return new_state, new_form
 
 
 def _prompt_field(state, attr, label, kind, help_text, input_func,
-                  defaults_for_set, form):
+                  prefill_state, form):
     current = getattr(state, attr)
     display = _field_display(attr, current, form)
     if kind == "set":
@@ -224,9 +223,8 @@ def _prompt_field(state, attr, label, kind, help_text, input_func,
             inventory=form.default_inventory(value),
             base_values=form.base_values(value),
             **cleared)
-        if defaults_for_set is not None:
-            new_state = _prefill_targets(
-                new_state, defaults_for_set(value), form)
+        if prefill_state is not None:
+            new_state = prefill_state(new_state, form)
         return new_state
     if kind == "text":
         validate = lambda text: form.validate_nonempty(label, text)
@@ -246,32 +244,32 @@ def _prompt_field(state, attr, label, kind, help_text, input_func,
     return dataclasses.replace(state, **{attr: value})
 
 
-def _full_form(state, input_func, defaults_for_set, form,
+def _full_form(state, input_func, prefill_state, form,
                include_system=False):
     if include_system:
         state, form = _prompt_system(
-            state, form, input_func, defaults_for_set)
+            state, form, input_func, prefill_state)
     print(f"gausscode UI - {getattr(form, 'TITLE', 'deuteron')} "
           "(Enter keeps the default; ? shows help; q quits)")
     for attr, label, kind, help_text in FIELDS_PRE:
         state = _prompt_field(state, attr, label, kind, help_text, input_func,
-                              defaults_for_set, form)
+                              prefill_state, form)
     for attr, label, kind, help_text in _extra_fields(state, form):
         state = _prompt_field(state, attr, label, kind, help_text, input_func,
-                              defaults_for_set, form)
+                              prefill_state, form)
     for attr, label, kind, help_text in _all_target_fields(state):
         if attr in RANGE_PAIRS:
             a_attr, re_attr = RANGE_PAIRS[attr]
             if not _range_active(state, a_attr, re_attr, attr):
                 continue
         state = _prompt_field(state, attr, label, kind, help_text, input_func,
-                              defaults_for_set, form)
+                              prefill_state, form)
     state = _prompt_field(state, *RUN_DIR_FIELD, input_func,
-                          defaults_for_set, form)
+                          prefill_state, form)
     return state, form
 
 
-def _change_menu(state, input_func, defaults_for_set, form,
+def _change_menu(state, input_func, prefill_state, form,
                  include_system=False):
     print("Change which field?")
     fields = _fields(state, form, include_system)
@@ -309,12 +307,12 @@ def _change_menu(state, input_func, defaults_for_set, form,
             print("  choose a field number or name, or q")
             continue
         if attr == "system" and include_system:
-            return _prompt_system(state, form, input_func, defaults_for_set)
+            return _prompt_system(state, form, input_func, prefill_state)
         for field_attr, label, kind, help_text in fields:
             if field_attr == attr:
                 state = _prompt_field(
                     state, attr, label, kind, help_text, input_func,
-                    defaults_for_set, form)
+                    prefill_state, form)
                 return state, form
 
 
@@ -418,13 +416,20 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
     else:
         state = form.initial_state("0")
 
-    def defaults_for_set(set_number):
-        return form.native_default_targets(
-            binary_path, set_number, cwd=cwd,
+    def prefill_state(state, form):
+        targets = form.native_default_targets(
+            binary_path, state.set_number, cwd=cwd,
             extra_hint="interactive requires the native defaults query")
+        state = _prefill_targets(state, targets, form)
+        if getattr(form, "MANY_BODY", False):
+            query = manybody.query_manybody(
+                binary_path, state.inventory, state.basis, cwd=cwd,
+                extra_hint="interactive requires the native manybody query")
+            state = dataclasses.replace(
+                state, **manybody.defaults(query, state.base_values))
+        return state
 
-    state = _prefill_targets(
-        state, defaults_for_set(state.set_number), form)
+    state = prefill_state(state, form)
     if sys.stdin.isatty():
         try:
             import readline  # noqa: F401
@@ -432,7 +437,7 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
             pass
     try:
         state, form = _full_form(
-            state, input_func, defaults_for_set, form, include_system)
+            state, input_func, prefill_state, form, include_system)
         while True:
             values = form.build_values(state)
             plan, full_text = _generated_plan(values, state, binary, form)
@@ -440,7 +445,7 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
             if not plan.ok:
                 print("preflight failed; change a field or quit.")
                 state, form = _change_menu(
-                    state, input_func, defaults_for_set, form, include_system)
+                    state, input_func, prefill_state, form, include_system)
                 continue
             action = None
             while True:
@@ -465,7 +470,7 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                 print("  enter y, n, c or q")
             if action == "change":
                 state, form = _change_menu(
-                    state, input_func, defaults_for_set, form, include_system)
+                    state, input_func, prefill_state, form, include_system)
                 continue
             try:
                 result = _run_generated(
@@ -473,7 +478,7 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
             except UIError as exc:
                 print(f"gausscode_ui: {exc}", file=sys.stderr)
                 state, form = _change_menu(
-                    state, input_func, defaults_for_set, form, include_system)
+                    state, input_func, prefill_state, form, include_system)
                 continue
             print(render.format_run_result(result), end="")
             if not result.ok:
@@ -488,7 +493,7 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                 state = dataclasses.replace(
                     state, run_dir=_fresh_run_dir(state, form))
                 state, form = _change_menu(
-                    state, input_func, defaults_for_set, form, include_system)
+                    state, input_func, prefill_state, form, include_system)
                 continue
             return 0
     except _Quit:

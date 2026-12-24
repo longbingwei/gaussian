@@ -104,6 +104,11 @@ def make_fake(directory, csv_text=FORCE_SET_CSV,
     lines = [
         "#!/bin/sh",
         f'printf "%s|cwd=%s\\n" "$*" "$PWD" >> "{args_log}"',
+        'if [ "$1" = "manybody" ]; then',
+        "  printf 'h0_3nf = none\\nh0_4nf = none\\n"
+        "w1_3nf = 2.0,-4.0\\nw1_4nf = 1.2,1.5\\n'",
+        "  exit 0",
+        "fi",
         'if [ "$1" = "defaults" ]; then',
         '  setnum="0"',
         '  prev=""',
@@ -866,7 +871,7 @@ class TestA3(UIBase):
     def test_a3_interactive_defaults_and_change(self):
         binary, _ = make_fake(self.tmp)
         run_dir = self.tmp / "a3_int0"
-        answers = [""] * 12 + [str(run_dir), "", "n"]
+        answers = [""] * 16 + [str(run_dir), "", "n"]
         script = ScriptedInput(answers)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -879,7 +884,11 @@ class TestA3(UIBase):
                 "Z (protons) [1]: ",
                 "L (orbital) [0]: ",
                 "S (total spin) [1/2]: ",
-                "T (isospin) [1/2]: "):
+                "T (isospin) [1/2]: ",
+                "H0 3NF (kappa,strength) [no]: ",
+                "H0 4NF (kappa,strength) [no]: ",
+                "W1 3NF (kappa,strength) [2.0,-4.0]: ",
+                "W1 4NF (kappa,strength) [1.2,1.5]: "):
             self.assertIn(prompt, script.prompts)
         self.assertIn("H0 a (fm) [14.04720563349528]: ", script.prompts)
         values = job.read_job(run_dir / "job.txt")
@@ -887,8 +896,11 @@ class TestA3(UIBase):
         self.assertEqual(values["sector"], "0,1,1,1,1")
         self.assertEqual(values["two_mt"], "-1")
         self.assertEqual(values["pair_h0_a_fm"], "14.04720563349528")
+        self.assertEqual(values["no_h0_3nf"], "yes")
+        self.assertEqual(values["no_h0_4nf"], "yes")
+        self.assertEqual(values["term_w1"], "3,2.0,-4.0 4,1.2,1.5")
         run_dir2 = self.tmp / "a3_int1"
-        answers = [""] * 12 + [str(run_dir2), "c", "z", "2", "y", "n"]
+        answers = [""] * 16 + [str(run_dir2), "c", "z", "2", "y", "n"]
         script = ScriptedInput(answers)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -897,6 +909,84 @@ class TestA3(UIBase):
         self.assertEqual(code, 0)
         values = job.read_job(run_dir2 / "job.txt")
         self.assertEqual(values["two_mt"], "1")
+
+    def test_a3_manybody_prompt_overrides(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "a3_mb"
+        answers = (
+            [""] * 10 +
+            ["2.5,-5.5", "no", "no", "1.5,2.0"] +
+            [""] * 2 +
+            [str(run_dir), "", "n"])
+        script = ScriptedInput(answers)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, form=a3)
+        self.assertEqual(code, 0)
+        values = job.read_job(run_dir / "job.txt")
+        self.assertEqual(values["term"], "3,2.5,-5.5")
+        self.assertEqual(values["no_h0_4nf"], "yes")
+        self.assertNotIn("no_h0_3nf", values)
+        self.assertEqual(values["no_w1_3nf"], "yes")
+        self.assertEqual(values["term_w1"], "4,1.5,2.0")
+        self.assertNotIn("no_w1_4nf", values)
+
+    def test_a3_new_manybody_flags(self):
+        binary, _ = make_fake(self.tmp)
+        code, out, err = call_cli(
+            ["a3", "new", "--set", "0", "--no-default-targets",
+             "--binary", str(binary), "--h0-3nf", "2.5,-5.5",
+             "--w1-3nf", "none"])
+        self.assertEqual(code, 0, err)
+        values = job.read_job(self.write_text("a3_mb0.job", out))
+        self.assertEqual(values["term"], "3,2.5,-5.5")
+        self.assertEqual(values["no_h0_4nf"], "yes")
+        self.assertNotIn("no_h0_3nf", values)
+        self.assertEqual(values["no_w1_3nf"], "yes")
+        self.assertNotIn("term_w1", values)
+        code, out, err = call_cli(
+            ["a3", "new", "--set", "0", "--no-default-targets",
+             "--h0-3nf", "none"])
+        self.assertEqual(code, 0, err)
+        values = job.read_job(self.write_text("a3_mb1.job", out))
+        self.assertEqual(values["no_h0_3nf"], "yes")
+        self.assertNotIn("term", values)
+        self.assertNotIn("no_h0_4nf", values)
+        missing = self.tmp / "missing_binary"
+        code, _, err = call_cli(
+            ["a3", "new", "--set", "0", "--no-default-targets",
+             "--binary", str(missing), "--w1-3nf", "2.5,-5.5"])
+        self.assertEqual(code, 2)
+        self.assertIn("native manybody query", err)
+        code, _, err = call_cli(
+            ["a3", "new", "--set", "0", "--no-default-targets",
+             "--h0-3nf", "abc"])
+        self.assertEqual(code, 2)
+        self.assertIn("expects kappa_fm2,strength or no", err)
+
+    def test_a3_base_job_manybody_overrides(self):
+        binary, _ = make_fake(self.tmp)
+        base = self.write_text(
+            "a3_mb_base.job",
+            "system = triton\n"
+            "basis = examples/force-sets/fixtures/triton.txt\n"
+            "inventory = examples/force-sets/set0/set0.inv\n"
+            "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
+            "term = 3,2.5,-5.5\nno_w1_4nf = yes\n")
+        script = ScriptedInput([""] * 16 + ["q"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script, base_job=str(base),
+                form=a3)
+        self.assertEqual(code, 0)
+        for prompt in (
+                "H0 3NF (kappa,strength) [2.5,-5.5]: ",
+                "H0 4NF (kappa,strength) [no]: ",
+                "W1 3NF (kappa,strength) [2.0,-4.0]: ",
+                "W1 4NF (kappa,strength) [no]: "):
+            self.assertIn(prompt, script.prompts)
 
     def test_a3_interactive_base_job_and_system_check(self):
         binary, _ = make_fake(self.tmp)
@@ -907,7 +997,7 @@ class TestA3(UIBase):
             "inventory = examples/force-sets/set0/set0.inv\n"
             "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
             "sector = 0,3,3,3,1\ntwo_mt = 1\n")
-        script = ScriptedInput([""] * 12 + ["q"])
+        script = ScriptedInput([""] * 16 + ["q"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = interactive.run_interactive(
@@ -918,7 +1008,9 @@ class TestA3(UIBase):
                 "Z (protons) [2]: ",
                 "L (orbital) [0]: ",
                 "S (total spin) [3/2]: ",
-                "T (isospin) [3/2]: "):
+                "T (isospin) [3/2]: ",
+                "H0 3NF (kappa,strength) [no]: ",
+                "W1 3NF (kappa,strength) [2.0,-4.0]: "):
             self.assertIn(prompt, script.prompts)
         code, _, err = call_cli(
             ["a3", "interactive", "--job", str(SET0_JOB), "--binary",
@@ -958,7 +1050,7 @@ class TestA3(UIBase):
         binary, _ = make_fake(self.tmp)
         run_dir = self.tmp / "unified_a3"
         script = ScriptedInput(
-            ["a3"] + [""] * 12 + [str(run_dir), "", "n"])
+            ["a3"] + [""] * 16 + [str(run_dir), "", "n"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = interactive.run_interactive(
@@ -969,6 +1061,8 @@ class TestA3(UIBase):
         self.assertIn("gausscode UI - A=3 triton/3He", text)
         self.assertIn("Z (protons) [1]: ", script.prompts)
         self.assertIn("T (isospin) [1/2]: ", script.prompts)
+        self.assertIn("W1 3NF (kappa,strength) [2.0,-4.0]: ",
+                      script.prompts)
         values = job.read_job(run_dir / "job.txt")
         self.assertEqual(values["system"], "triton")
         self.assertEqual(values["sector"], "0,1,1,1,1")
@@ -988,7 +1082,7 @@ class TestA3(UIBase):
         self.assertIn("Change which field?", text)
         self.assertIn("Z (protons)", text)
         base_run = self.tmp / "unified_triton_base"
-        script = ScriptedInput([""] * 13 + [str(base_run), "", "n"])
+        script = ScriptedInput([""] * 17 + [str(base_run), "", "n"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = interactive.run_interactive(

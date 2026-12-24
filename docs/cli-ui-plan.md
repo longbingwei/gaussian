@@ -209,8 +209,11 @@ deliberately narrow for the first trial:
   new template, dropping base-only keys; keeping the set preserves them;
   the run dir is stored absolute but displayed relative); `a3 new` and
   `a3 interactive` cover A=3 triton/3He over `setN/triton.job` with
-  `Z` (`two_mt=2Z-3`), `L=0`, `S=1/2|3/2`, `T=1/2|3/2` and the same H0
-  target/default logic (`describe`/`run` accept `system=triton`); `basis
+  `Z` (`two_mt=2Z-3`), `L=0`, `S=1/2|3/2`, `T=1/2|3/2`, numeric
+  `H0/W1 3NF/4NF (kappa,strength)` prompts (defaults from native
+  `manybody`, `no` disables, `a3 new --h0-3nf/...` overrides) and the
+  same H0 target/default logic (`describe`/`run` accept
+  `system=triton`); `basis
   list|check|create|refresh` discovers committed example fixtures and
   native bases (`build/basis`; legacy `build/fixtures` with `--all`,
   `--no-hash` to skip hashing), checks hashes/binary/committed examples,

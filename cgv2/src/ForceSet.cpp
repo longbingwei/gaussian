@@ -755,6 +755,10 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
       spec.w1Table = std::move(term);
     }
   }
+  if (options.disableH0ThreeNf)
+    spec.h0ThreeNf.reset();
+  if (options.disableH0FourNf)
+    spec.h0FourNf.reset();
   spec.noW1ThreeNf = options.disableW1ThreeNf;
   spec.noW1FourNf = options.disableW1FourNf;
   if (spec.noW1ThreeNf)

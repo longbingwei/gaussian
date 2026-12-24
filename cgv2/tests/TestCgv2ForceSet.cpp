@@ -187,6 +187,35 @@ int main() {
   }
   {
     ReadOptions opt;
+    opt.h0ManyBodyOverride =
+        std::vector<ManyBodyInput>{{3, 2.5, -5.5}, {4, 1.3, 2.5}};
+    opt.disableH0ThreeNf = true;
+    const ResolvedForceSet dis =
+        readForceSetInventory((examples / "set0" / "set0.inv").string(), opt);
+    CHECK(!dis.h0ThreeNf && dis.h0FourNf);
+    CHECK_CLOSE(dis.h0FourNf->strength, 2.5, 1e-14);
+    CHECK(orderingSummary(dis).threeNf == "W1");
+    CHECK(orderingSummary(dis).fourNf == "H0,W1");
+    ReadOptions four;
+    four.h0ManyBodyOverride = opt.h0ManyBodyOverride;
+    four.disableH0FourNf = true;
+    const ResolvedForceSet dis4 =
+        readForceSetInventory((examples / "set0" / "set0.inv").string(), four);
+    CHECK(dis4.h0ThreeNf && !dis4.h0FourNf);
+    CHECK(orderingSummary(dis4).threeNf == "H0,W1");
+    CHECK(orderingSummary(dis4).fourNf == "W1");
+    ReadOptions both;
+    both.h0ManyBodyOverride = opt.h0ManyBodyOverride;
+    both.disableH0ThreeNf = true;
+    both.disableH0FourNf = true;
+    const ResolvedForceSet disBoth =
+        readForceSetInventory((examples / "set0" / "set0.inv").string(), both);
+    CHECK(!disBoth.h0ThreeNf && !disBoth.h0FourNf);
+    CHECK(orderingSummary(disBoth).threeNf == "W1");
+    CHECK(orderingSummary(disBoth).fourNf == "W1");
+  }
+  {
+    ReadOptions opt;
     opt.w1TablePath = (examples / "set1" / "nn_w1.txt").string();
     const ResolvedForceSet s =
         readForceSetInventory((examples / "set1" / "set1.inv").string(), opt);

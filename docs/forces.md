@@ -425,9 +425,11 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   `force_set,h0_model,parameter_set,three_nf,pair_h0,pair_w1` appended,
   and `--pt-report` includes `table W1` provenance/coverage; see
   [`manual.md#momentum-space-nn-tables`](manual.md#momentum-space-nn-tables).
-- **W1-only disable flags:** `--no-w1-3nf` and `--no-w1-4nf` remove the
-  corresponding required W1 term before validation; zero strength is a
-  present term and is distinct from disabled/absent; see
+- **H0/W1 disable flags:** `--no-h0-3nf`/`--no-h0-4nf` and
+  `--no-w1-3nf`/`--no-w1-4nf` remove the corresponding H0/W1 term before
+  validation; `manybody --inventory FILE [--basis FILE]` prints effective
+  H0/W1 3NF/4NF terms; zero strength is a present term and is distinct
+  from disabled/absent; see
   [`manual.md#perturbative-runs-and-inventories`](manual.md#perturbative-runs-and-inventories).
 - **CLI/job many-body overrides:** `--term b,kappa,g` (job `term`) and
   `--term-w1 b,kappa,g` (job `term_w1`) replace the H0 or W1

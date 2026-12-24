@@ -40,7 +40,9 @@ void usage(std::ostream &os) {
         "       gausscode-cgv2 job FILE [key=value ...] [--format csv|table]\n"
         "         [--check]\n"
         "       gausscode-cgv2 defaults --force-set 0|1|2\n"
-        "Options: --force-set 0|1|2, --no-w1-3nf, --no-w1-4nf,\n"
+        "       gausscode-cgv2 manybody --inventory FILE [--basis FILE]\n"
+        "Options: --force-set 0|1|2, --no-h0-3nf, --no-h0-4nf,\n"
+        "  --no-w1-3nf, --no-w1-4nf,\n"
         "  --nn-table-w1 PATH, --term b,kappa,g (repeatable),\n"
         "  --term-w1 b,kappa,g (repeatable), --particles A,\n"
         "  --orbital-l 0|1 (A=5), --channel SD (A=5,6), --component N "
@@ -60,6 +62,8 @@ struct Options {
   std::string inventory;
   std::string basis;
   std::optional<ForceSet> forceSet;
+  bool noH0ThreeNf{false};
+  bool noH0FourNf{false};
   bool noW1ThreeNf{false};
   bool noW1FourNf{false};
   std::optional<std::string> w1Table;
@@ -169,7 +173,8 @@ std::string orNone(const std::string &value) {
 // that changes physics would be worse than an error.
 const char *kKnownJobKeys =
     "system, basis, inventory, force_set, omega0, levels, overlap_tolerance, "
-    "no_w1_3nf, no_w1_4nf, nn_table_w1, term, term_w1, sector, two_mt, "
+    "no_h0_3nf, no_h0_4nf, no_w1_3nf, no_w1_4nf, nn_table_w1, term, term_w1, "
+    "sector, two_mt, "
     "stop_at, channel, csv, record, format, particles, orbital_l, component, "
     "state, pair_h0_a_fm, pair_h0_re_fm, pair_h0_range_fm, "
     "pair_h0_singlet_a_fm, pair_h0_singlet_re_fm, pair_h0_singlet_range_fm, "
@@ -242,6 +247,10 @@ void applyJobKey(const std::string &key, const std::string &value,
           "job key 'levels' must be 1 (cgv2 solves one level)");
   } else if (key == "overlap_tolerance") {
     opt.overlapTolerance = parseDouble(value, "job key 'overlap_tolerance'");
+  } else if (key == "no_h0_3nf") {
+    opt.noH0ThreeNf = parseJobFlag(value);
+  } else if (key == "no_h0_4nf") {
+    opt.noH0FourNf = parseJobFlag(value);
   } else if (key == "no_w1_3nf") {
     opt.noW1ThreeNf = parseJobFlag(value);
   } else if (key == "no_w1_4nf") {
@@ -360,9 +369,11 @@ int main(int argc, char **argv) {
         return 0;
       }
       if (opt.command != "run" && opt.command != "capabilities" &&
-          opt.command != "job" && opt.command != "defaults")
-        throw std::runtime_error("unknown command '" + opt.command +
-                                 "' (use run, capabilities, job or defaults)");
+          opt.command != "job" && opt.command != "defaults" &&
+          opt.command != "manybody")
+        throw std::runtime_error(
+            "unknown command '" + opt.command +
+            "' (use run, capabilities, job, defaults or manybody)");
     }
     if (opt.command == "job") {
       // Job mode: `job FILE [key=value ...] [--format csv|table] [--check]`.
@@ -434,6 +445,10 @@ int main(int argc, char **argv) {
           opt.basis = value();
         } else if (arg == "--force-set") {
           opt.forceSet = parseForceSet(value(), arg);
+        } else if (arg == "--no-h0-3nf") {
+          opt.noH0ThreeNf = true;
+        } else if (arg == "--no-h0-4nf") {
+          opt.noH0FourNf = true;
         } else if (arg == "--no-w1-3nf") {
           opt.noW1ThreeNf = true;
         } else if (arg == "--no-w1-4nf") {
@@ -537,6 +552,8 @@ int main(int argc, char **argv) {
 
     ReadOptions read;
     read.expectedSet = opt.forceSet;
+    read.disableH0ThreeNf = opt.noH0ThreeNf;
+    read.disableH0FourNf = opt.noH0FourNf;
     read.disableW1ThreeNf = opt.noW1ThreeNf;
     read.disableW1FourNf = opt.noW1FourNf;
     read.w1TablePath = opt.w1Table;
@@ -558,6 +575,22 @@ int main(int argc, char **argv) {
     if (targetOverrides.any())
       read.h0PairTargets = targetOverrides;
     const ResolvedForceSet fs = readForceSetInventory(opt.inventory, read);
+    if (opt.command == "manybody") {
+      auto printTerm = [](const char *key,
+                          const std::optional<ManyBodyTerm> &term) {
+        std::cout << key << " = ";
+        if (!term)
+          std::cout << "none\n";
+        else
+          std::cout << gs::formatDouble(term->kappaFm2) << ","
+                    << gs::formatDouble(term->strength) << "\n";
+      };
+      printTerm("h0_3nf", fs.h0ThreeNf);
+      printTerm("h0_4nf", fs.h0FourNf);
+      printTerm("w1_3nf", fs.w1ThreeNf);
+      printTerm("w1_4nf", fs.w1FourNf);
+      return 0;
+    }
     if (opt.command == "job" && fx && !fx->system.empty() &&
         fx->system != opt.system)
       throw std::runtime_error("job key 'system' ('" + opt.system +

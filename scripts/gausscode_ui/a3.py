@@ -10,11 +10,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import deuteron
+from . import deuteron, manybody
 from .deps import ROOT, UIError
 from .job import read_job
 
 KEY = "a3"
+MANY_BODY = True
 TITLE = "A=3 triton/3He"
 HEADER_LABEL = "A=3"
 SYSTEM = "triton"
@@ -39,6 +40,7 @@ validate_trap = deuteron.validate_trap
 validate_stop_at = deuteron.validate_stop_at
 validate_target = deuteron.validate_target
 validate_tolerance = deuteron.validate_tolerance
+validate_manybody = manybody.validate_value
 job_body = deuteron.job_body
 
 EXTRA_FIELDS = [
@@ -71,6 +73,10 @@ class FormState:
     l: str = "0"
     s: str = "1/2"
     t: str = "1/2"
+    h0_three_nf: str = ""
+    h0_four_nf: str = ""
+    w1_three_nf: str = ""
+    w1_four_nf: str = ""
     h0_a: str = ""
     h0_re: str = ""
     h0_range: str = ""
@@ -95,9 +101,11 @@ def validate_l(text):
     try:
         value = int(text)
     except ValueError:
-        raise ValueError("L expects an integer (cgv2 Stage A supports L=0 only)")
+        raise ValueError(
+            "L expects an integer (cgv2 Stage A supports L=0 only)")
     if text != str(value):
-        raise ValueError("L expects an integer (cgv2 Stage A supports L=0 only)")
+        raise ValueError(
+            "L expects an integer (cgv2 Stage A supports L=0 only)")
     if value != 0:
         raise ValueError(
             f"L={value} is not supported by cgv2 Stage A yet (L=0 only)")
@@ -120,7 +128,7 @@ def validate_t(text):
 
 
 def extra_fields(state):
-    return list(EXTRA_FIELDS)
+    return list(EXTRA_FIELDS) + manybody.fields()
 
 
 def two_mt_value(z):
@@ -303,14 +311,14 @@ def build_values(state):
         value = getattr(state, attr)
         if value:
             values[TARGET_JOB_KEYS[attr]] = value
-    return values
+    return manybody.apply_values(values, state)
 
 
 def new_values(set_number="0", inventory=None, basis=None, trap=None,
                stop_at=None, overlap_tolerance=None, z="1", l="0", s="1/2",
                t="1/2", a=None, re=None, R=None, singlet_a=None,
-               singlet_re=None, singlet_R=None, triplet_a=None, triplet_re=None,
-               triplet_R=None):
+               singlet_re=None, singlet_R=None, triplet_a=None,
+               triplet_re=None, triplet_R=None):
     """Build job values for `a3 new` (only given keys are overridden)."""
     z = validate_z(z)
     l = validate_l(l)

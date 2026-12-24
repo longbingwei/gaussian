@@ -1,3 +1,30 @@
+# 2026-12-24: R209 numeric H0/W1 3NF/4NF controls and manybody query
+
+- Native cgv2: added `ReadOptions::disableH0ThreeNf`/`disableH0FourNf`;
+  `no_h0_3nf`/`no_h0_4nf` job keys and `--no-h0-3nf`/`--no-h0-4nf` flags
+  remove H0 3NF/4NF after `term`/`term_w1` overrides (symmetric with W1).
+  Added `gausscode-cgv2 manybody --inventory FILE [--basis FILE]`
+  printing `h0_3nf`/`h0_4nf`/`w1_3nf`/`w1_4nf` as
+  `kappa_fm2,strength_MeV` or `none` (applying `--term`/`--term-w1` and
+  disable flags when supplied). Tests in `TestCgv2ForceSet`/`TestCgv2Cli`.
+- UI: added `manybody.py` shared helper and four numeric A=3 prompts
+  `H0 3NF/4NF`, `W1 3NF/4NF` as `kappa,strength` or `no`; defaults come
+  from the native `manybody` query for the inventory and any `--job BASE`
+  `term`/`term_w1`/`no_*` overrides (committed A=3: H0 default `no`, W1
+  show inventory values). Numeric values are written as `term`/`term_w1`
+  lists; `no` writes `no_h0_*`/`no_w1_* = yes`. `a3 new` gets
+  `--h0-3nf/--h0-4nf/--w1-3nf/--w1-4nf KAPPA,STRENGTH|none`; numeric
+  flags query the inventory to preserve unspecified terms, `none`-only
+  flags need no query. Deuteron/A=2 hides the fields and keeps its
+  template keys.
+- Docs: manual many-body/A=3/cgv2 sections, cgv2.md, forces.md,
+  cli-ui-plan, testing, open-items O55, module docstring.
+- Gates: `TestCgv2ForceSet`, `TestCgv2Cli` passed; `TestGausscodeUi` 81
+  tests in 25.14 s; full `check-all --parallel 12` passed in 365.18 s
+  (default 89/89 149.34 s, heavy 4/4 112.85 s, legacy 23/23 23.301 s);
+  clang-format dry-run on changed C++ files, `py_compile` and
+  `git diff --check` clean.
+
 # 2026-12-24: R208 refresh run directory on interactive "Again"
 
 - Added `default_run_dir(set_number, now=None)` to `deuteron.py`

@@ -698,6 +698,12 @@ int main() {
     checkJobFlags("examples/force-sets/set0/triton.job", "omega0=2.0",
                   "run --inventory " + inv0 + " --basis " + fx3 +
                       " --force-set 0 --trap 2.0");
+    checkJobFlags("examples/force-sets/set0/triton.job",
+                  "term=3,2.5,-5.5 4,1.3,2.5 no_h0_3nf=yes "
+                  "no_h0_4nf=yes",
+                  "run --inventory " + inv0 + " --basis " + fx3 +
+                      " --force-set 0 --term 3,2.5,-5.5 --term 4,1.3,2.5 "
+                      "--no-h0-3nf --no-h0-4nf");
     checkJobFlags(
         "examples/force-sets/set0/triton.job",
         "\"term_w1=3,2.0,-5.0 4,1.2,1.5\"",
@@ -1012,6 +1018,39 @@ int main() {
     CHECK(readAll(out).find("pair_default_targets: singlet:a=-23.739,"
                             "re=2.68;triplet:a=5.42,re=1.753\n") !=
           std::string::npos);
+  }
+
+  // 6e. R209: many-body query and H0 3NF/4NF disable flags.
+  {
+    CHECK(
+        runCapture(cgv2,
+                   "manybody --inventory \"examples/force-sets/set0/set0.inv\"",
+                   out, err, root) == 0);
+    CHECK(readAll(out) == "h0_3nf = none\nh0_4nf = none\n"
+                          "w1_3nf = 2.0,-4.0\nw1_4nf = 1.2,1.5\n");
+    CHECK(
+        runCapture(cgv2,
+                   "manybody --inventory \"examples/force-sets/set0/set0.inv\" "
+                   "--term 3,2.5,-5.5 --no-w1-3nf",
+                   out, err, root) == 0);
+    CHECK(readAll(out) == "h0_3nf = 2.5,-5.5\nh0_4nf = none\n"
+                          "w1_3nf = none\nw1_4nf = 1.2,1.5\n");
+    CHECK(
+        runCapture(cgv2,
+                   "manybody --inventory \"examples/force-sets/set0/set0.inv\" "
+                   "--basis examples/force-sets/fixtures/triton.txt "
+                   "--term 3,2.5,-5.5 --no-h0-3nf",
+                   out, err, root) == 0);
+    CHECK(readAll(out) == "h0_3nf = none\nh0_4nf = none\n"
+                          "w1_3nf = 2.0,-4.0\nw1_4nf = 1.2,1.5\n");
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/triton.job\" --check "
+                     "term=3,2.5,-5.5 no_h0_3nf=yes",
+                     out, err, root) == 0);
+    const std::string checkOut = readAll(out);
+    CHECK(checkOut.find("iterated=nn-h0") != std::string::npos);
+    CHECK(checkOut.find("3nf-h0") == std::string::npos);
+    CHECK(checkOut.find("3nf=W1;") != std::string::npos);
   }
 
   // 7. Error exits: schema/capability/CLI errors name the problem.

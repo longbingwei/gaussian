@@ -156,6 +156,8 @@ struct ManyBodyInput {
 
 struct ReadOptions {
   std::optional<ForceSet> expectedSet;
+  bool disableH0ThreeNf{false};
+  bool disableH0FourNf{false};
   bool disableW1ThreeNf{false};
   bool disableW1FourNf{false};
   std::optional<std::string> w1TablePath;
