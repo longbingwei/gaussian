@@ -1,3 +1,29 @@
+# 2026-12-24: R198 close O49 with one-off Wolfram Language scattering checks
+
+- Added one-off Wolfram Language validation scripts under `scripts/oneoff/`
+  (standalone, not part of CTest/CMake or `check-*`, documented in
+  `scripts/oneoff/README.md`):
+  - `sep_pair_scattering_symbolic.wl` derives `a` and `r_e` from the
+    momentum-space Lippmann-Schwinger T matrix of the normalized Gaussian
+    separable pair projector (`eq:sep-pair-projector` with `K = hbar^2/m_N`)
+    and reproduces `Physics [eq:sep-pair-a]` / `[eq:sep-pair-re]` exactly;
+    it also checks coordinate/momentum normalization, the Born limit, the
+    unitary threshold denominator `K + g R^2`, and the per-channel
+    `g -> g_s, g_t` substitution (all PASS).
+  - `sep_pair_scattering_numeric.wl` evaluates the PV loop integral
+    numerically at small `k` (singularity subtracted) and fits
+    `k cot(delta_0)` for `a`/`r_e`; matches the closed forms for the
+    committed Set 0/1/2 pair values, a repulsive point, a near-unitary
+    point, alternate `hbarC`/`mN` constants and a scaling pair (relative
+    errors down to `~1e-17`–`1e-23`), and checks `a` with a
+    coordinate-space zero-energy finite-difference solve (`~1e-4` at
+    `npts=400`); 26 PASS checks, 0 failures, runtime ~6.9 s.
+- Closed O49 in `docs/open-items.md` (`done`, details above); the two
+  equation labels remain in the `docs/build_note.sh` note-only allowlist
+  because no production code computes them yet.
+- Gates: both scripts run under `wolframscript` and exit 0; no test files,
+  CMake targets or C++ code changed; `git diff --check` clean.
+
 # 2026-12-24: R197 rename summary label E_cum_MeV -> E_cumulative_MeV
 
 - Renamed the UI force-set summary label for `cumulative_mev` from
