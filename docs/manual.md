@@ -897,8 +897,9 @@ job path relative when it is inside the repository.
 (0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
 (h0 = ħω0, job key `omega0`), `stop level` (default `W2`), `overlap
 tolerance` (empty shows `(fixture default)`), the H0 pair
-target fields (`H0 a/r_e/R (fm)` for Sets 0/1; `H0 1S0 ...` and
-`H0 3S1 ...` for Set 2; prefilled from the native defaults for the
+target fields (`H0 a/r_e (fm)` plus conditional fixed-range `H0 R (fm)`
+for Sets 0/1; `H0 1S0 ...` and `H0 3S1 ...` for Set 2; prefilled from the
+native defaults for the
 current set after the binary check; enter `none` to unset) and `run
 directory`. Target values are written as
 the matching `pair_h0_*` job keys and validated by the native
@@ -947,28 +948,33 @@ command manages the native generated set under `build/basis`
 (git-ignored) and inspects paths, sizes and SHA-256 hashes only (no
 fixture parsing):
 
-- `basis list [--dir DIR] [--all] [--full-hash]` lists committed
-  examples and native bases in `--dir` (default `build/basis`);
-  `--all` also lists the read-only legacy `build/fixtures` and
-  `build/fixtures/heavy` sets.
+- `basis list [--dir DIR] [--all] [--full-hash] [--no-hash]` lists
+  committed examples and native bases in `--dir` (default
+  `build/basis`); native directories list regular files with any suffix,
+  while committed/legacy sets glob `*.txt`. `--all` also lists the
+  read-only legacy `build/fixtures` and `build/fixtures/heavy` sets;
+  `--no-hash` skips SHA-256 hashing for faster large listings.
 - `basis check [SYSTEM] [--out FILE] [--dir DIR] [--binary PATH]` checks
   the native `build/gausscode` binary (missing hint `cmake --build build
   --target gausscode`), the five committed examples, and an optional
-  native fixture (`SYSTEM` default path or `--out`). Missing required
-  inputs exit 2 with a `basis create` hint; an empty native directory is
-  informational.
+  native fixture (`SYSTEM` default path or `--out`; passing both
+  `SYSTEM` and `--out` is rejected). Missing required inputs exit 2 with
+  a `basis create` hint; an empty native directory is informational.
 - `basis create SYSTEM [--out FILE] [--dir DIR] [--binary PATH]
   [native options...]` runs native `gausscode basis SYSTEM --out FILE`
   from the repository root, defaulting to `build/basis/<system>.txt`
   (`n-alpha` maps to `nalpha.txt`), creating parent directories, and
-  refusing to overwrite an existing file.
+  refusing to overwrite an existing file. `--out` and `--dir` cannot be
+  combined.
 - `basis refresh ...` overwrites an existing fixture and reports the
-  previous SHA-256 prefix.
+  previous SHA-256 prefix; refreshing a missing file reports `created`.
 - Unknown `--*` options after the UI options are forwarded verbatim in
   order to native `gausscode basis` (for example `--kind`,
   `--family`, `--shapes`, `--seed`, `--traps`, `--levels`); native
-  validates them. Systems are `deuteron`, `triton`, `alpha`, `n-alpha`
-  and `a6`.
+  validates them. Relative paths inside forwarded native options resolve
+  against the repository root (the child runs with the repository root
+  as cwd), while `--out`/`--dir` resolve against the caller's cwd.
+  Systems are `deuteron`, `triton`, `alpha`, `n-alpha` and `a6`.
 
 ## cgv2 CLI (`gausscode-cgv2`)
 

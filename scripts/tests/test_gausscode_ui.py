@@ -799,18 +799,21 @@ class TestBasis(UIBase):
         native.mkdir()
         native_file = native / "deuteron.txt"
         native_file.write_text("# fake basis\n")
+        other_file = native / "custom.dat"
+        other_file.write_text("# custom suffix basis\n")
         committed = ROOT / "examples/force-sets/fixtures/deuteron.txt"
         committed_hash = deps.sha256_file(committed)
         code, out, err = call_cli(["basis", "list", "--dir", str(native)])
         self.assertEqual(code, 0, err)
         self.assertIn(
-            f"committed example     examples/force-sets/fixtures/deuteron.txt"
+            f"committed example      examples/force-sets/fixtures/deuteron.txt"
             f"  bytes={committed.stat().st_size}  "
             f"sha256={committed_hash[:12]}...", out)
         self.assertIn(
-            f"native generated      {native_file}  "
+            f"native generated       {native_file}  "
             f"bytes={native_file.stat().st_size}  "
             f"sha256={deps.sha256_file(native_file)[:12]}...", out)
+        self.assertIn(f"native generated       {other_file}", out)
         self.assertNotIn("# legacy generated", out)
         code, out, err = call_cli(
             ["basis", "list", "--dir", str(native), "--all", "--full-hash"])
@@ -818,6 +821,11 @@ class TestBasis(UIBase):
         self.assertIn("# legacy generated:", out)
         self.assertIn("# legacy generated (heavy):", out)
         self.assertIn(deps.sha256_file(native_file), out)
+        code, out, err = call_cli(
+            ["basis", "list", "--dir", str(native), "--no-hash"])
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"bytes={native_file.stat().st_size}", out)
+        self.assertNotIn("sha256=", out)
         code, out, err = call_cli(
             ["basis", "list", "--dir", str(self.tmp / "missing")])
         self.assertEqual(code, 0, err)
@@ -843,9 +851,29 @@ class TestBasis(UIBase):
         self.assertEqual(code, 0, err)
         self.assertIn(f"basis {target} [ok]", out)
         self.assertIn(deps.sha256_file(target), out)
-        code, out, err = call_cli(["basis", "check"])
+        code, out, err = call_cli(
+            ["basis", "check", "--out", str(target), "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"basis {target} [ok]", out)
+        missing_file = self.tmp / "missing.txt"
+        code, out, err = call_cli(
+            ["basis", "check", "--out", str(missing_file),
+             "--binary", str(binary)])
+        self.assertEqual(code, 2, err)
+        self.assertIn(f"basis {missing_file} [MISSING]", out)
+        self.assertIn("basis create SYSTEM --out", out)
+        code, _, err = call_cli(
+            ["basis", "check", "deuteron", "--out", str(target),
+             "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("takes SYSTEM or --out, not both", err)
+        empty = self.tmp / "empty"
+        code, out, err = call_cli(
+            ["basis", "check", "--binary", str(binary), "--dir", str(empty)])
         self.assertEqual(code, 0, err)
         self.assertIn("native dir", out)
+        self.assertIn("missing; use `gausscode_ui.py basis create SYSTEM`",
+                      out)
         missing = self.tmp / "missing_binary"
         code, out, err = call_cli(
             ["basis", "check", "--binary", str(missing)])
@@ -862,7 +890,7 @@ class TestBasis(UIBase):
         self.assertEqual(code, 0, err)
         target = native / "deuteron.txt"
         self.assertTrue(target.is_file())
-        self.assertIn(f"wrote {target}", out)
+        self.assertIn(f"created {target}", out)
         first_hash = deps.sha256_file(target)
         log = args_log.read_text()
         self.assertIn(
@@ -882,6 +910,13 @@ class TestBasis(UIBase):
         self.assertIn(f"refreshed {target}", out)
         self.assertIn(f"(previous sha256={first_hash[:12]}...)", out)
         self.assertNotEqual(first_hash, deps.sha256_file(target))
+        new_target = self.tmp / "new_refresh.txt"
+        code, out, err = call_cli(
+            ["basis", "refresh", "deuteron", "--out", str(new_target),
+             "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"created {new_target}", out)
+        self.assertNotIn("previous sha256", out)
 
     def test_create_out_path_parent_and_errors(self):
         binary, args_log = make_fake_basis(self.tmp)
@@ -891,8 +926,13 @@ class TestBasis(UIBase):
              "--binary", str(binary)])
         self.assertEqual(code, 0, err)
         self.assertTrue(target.is_file())
-        self.assertIn(f"wrote {target}", out)
+        self.assertIn(f"created {target}", out)
         self.assertIn(f"--out {target}", args_log.read_text())
+        code, _, err = call_cli(
+            ["basis", "create", "triton", "--out", str(target),
+             "--dir", str(self.tmp), "--binary", str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("takes --out or --dir, not both", err)
         missing = self.tmp / "missing_binary"
         code, _, err = call_cli(
             ["basis", "create", "deuteron", "--out",
@@ -915,6 +955,9 @@ class TestBasis(UIBase):
         self.assertEqual(code, 2)
         self.assertIn("ACTION", err)
         code, _, err = call_cli(["basis", "list", "--bogus"])
+        self.assertEqual(code, 2)
+        self.assertIn("unrecognized arguments", err)
+        code, _, err = call_cli(["--bogus"])
         self.assertEqual(code, 2)
         self.assertIn("unrecognized arguments", err)
 
@@ -1193,6 +1236,42 @@ class TestInteractive(UIBase):
         self.assertIn("pair_h0_a_fm = 14.04720563349528", job_txt)
         self.assertIn("pair_h0_range_fm = 2.0", job_txt)
         self.assertNotIn("pair_h0_re_fm", job_txt)
+
+    def test_conditional_range_prompt_after_clearing_a(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "int_range_clear_a"
+        answers = (
+            [""] * 6 + ["none", "", "2.0"] +
+            [str(run_dir), "", "n"]
+        )
+        code, out, script = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("H0 a (fm) [14.04720563349528]: ", script.prompts)
+        self.assertIn("H0 r_e (fm) [2.2165]: ", script.prompts)
+        self.assertIn("H0 R (fm) [(unset)]: ", script.prompts)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertNotIn("pair_h0_a_fm", job_txt)
+        self.assertIn("pair_h0_re_fm = 2.2165", job_txt)
+        self.assertIn("pair_h0_range_fm = 2.0", job_txt)
+
+    def test_change_menu_shows_active_range(self):
+        binary, _ = make_fake(self.tmp)
+        base = self.write_text(
+            "base_range.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "inventory = examples/force-sets/set0/deuteron.inv\n"
+            "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n"
+            "pair_h0_a_fm = 6.424212294744347\n"
+            "pair_h0_range_fm = 2.0\n")
+        run_dir = self.tmp / "int_menu_range"
+        answers = [""] * 9 + [str(run_dir), "c", "q"]
+        code, out, _ = self.run_session(
+            answers, binary, base_job=str(base))
+        self.assertEqual(code, 0)
+        self.assertIn("Change which field?", out)
+        self.assertIn("H0 R (fm) = 2.0", out)
 
     def test_set2_conditional_range_prompt_per_channel(self):
         binary, _ = make_fake(self.tmp)

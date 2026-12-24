@@ -205,10 +205,12 @@ deliberately narrow for the first trial:
   new template, dropping base-only keys; keeping the set preserves them;
   the run dir is stored absolute but displayed relative); `basis
   list|check|create|refresh` discovers committed example fixtures and
-  native bases (`build/basis`; legacy `build/fixtures` with `--all`),
-  checks hashes/binary/committed examples, and runs native `gausscode
-  basis SYSTEM --out FILE` with pass-through native options (create
-  refuses existing, refresh overwrites and reports the old hash).
+  native bases (`build/basis`; legacy `build/fixtures` with `--all`,
+  `--no-hash` to skip hashing), checks hashes/binary/committed examples,
+  and runs native `gausscode basis SYSTEM --out FILE` with pass-through
+  native options (create refuses existing, refresh overwrites and reports
+  the old hash; `--out`/`--dir` and `SYSTEM`+`--out` ambiguities are
+  rejected).
 - **Run directory:** defaults to `runs/<parent>-<stem>-<timestamp>/`
   (git-ignored) or an exact `--out DIR` resolved against the caller's
   cwd; an existing directory is refused unless `--force`. `csv`/`record`

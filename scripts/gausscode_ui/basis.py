@@ -65,14 +65,24 @@ class GeneratedBasis:
     output: str = ""
 
 
-def _entry_line(role, path, full_hash=False):
+def _entry_line(role, path, full_hash=False, hash_files=True):
     size = path.stat().st_size
-    digest = deps.sha256_file(path)
-    return (f"{role:<21} {deps.display_path(path)}  bytes={size}  "
-            f"sha256={_shown_hash(digest, full_hash)}")
+    line = f"{role:<22} {deps.display_path(path)}  bytes={size}"
+    if hash_files:
+        digest = deps.sha256_file(path)
+        line += f"  sha256={_shown_hash(digest, full_hash)}"
+    return line
 
 
-def list_text(dir_arg=None, include_all=False, full_hash=False):
+def _native_files(directory):
+    """Regular files in the managed native basis directory (any suffix)."""
+    if not directory.is_dir():
+        return []
+    return sorted(path for path in directory.iterdir() if path.is_file())
+
+
+def list_text(dir_arg=None, include_all=False, full_hash=False,
+              no_hash=False):
     """Discover committed, native-generated and legacy-generated bases."""
     lines = []
     committed = (sorted(COMMITTED_DIR.glob("*.txt"))
@@ -82,14 +92,16 @@ def list_text(dir_arg=None, include_all=False, full_hash=False):
             f"# committed examples: {deps.display_path(COMMITTED_DIR)}"
             " (missing)")
     for path in committed:
-        lines.append(_entry_line("committed example", path, full_hash))
+        lines.append(_entry_line("committed example", path, full_hash,
+                                 hash_files=not no_hash))
     native_dir = _resolve_dir(dir_arg)
     lines.append(f"# native generated: {deps.display_path(native_dir)}")
-    native = sorted(native_dir.glob("*.txt")) if native_dir.is_dir() else []
+    native = _native_files(native_dir)
     if not native:
         lines.append("  (none; use `gausscode_ui.py basis create SYSTEM`)")
     for path in native:
-        lines.append(_entry_line("native generated", path, full_hash))
+        lines.append(_entry_line("native generated", path, full_hash,
+                                 hash_files=not no_hash))
     if include_all:
         for legacy_dir, role, hint in LEGACY_DIRS:
             lines.append(f"# {role}: {deps.display_path(legacy_dir)}")
@@ -98,12 +110,15 @@ def list_text(dir_arg=None, include_all=False, full_hash=False):
             if not files:
                 lines.append(f"  (missing; run `{hint}`)")
             for path in files:
-                lines.append(_entry_line(role, path, full_hash))
+                lines.append(_entry_line(role, path, full_hash,
+                                         hash_files=not no_hash))
     return "\n".join(lines) + "\n"
 
 
 def check_text(system=None, out_arg=None, dir_arg=None, binary=None):
     """Check native binary, committed examples and an optional basis file."""
+    if system is not None and out_arg is not None:
+        raise UIError("basis check takes SYSTEM or --out, not both")
     lines = []
     ok = True
     binary_path = deps.resolve_binary(binary, "cgv1")
@@ -140,8 +155,7 @@ def check_text(system=None, out_arg=None, dir_arg=None, binary=None):
             lines.append(f"  hint: {hint}")
             ok = False
     else:
-        files = (sorted(native_dir.glob("*.txt"))
-                 if native_dir.is_dir() else [])
+        files = _native_files(native_dir)
         if files:
             lines.append(f"native dir {deps.display_path(native_dir)} "
                          f"({len(files)} file(s)) [ok]")
@@ -156,6 +170,8 @@ def generate_basis(system, out_arg=None, dir_arg=None, binary=None,
                    refresh=False, native_args=()):
     """Run native `gausscode basis` to create or refresh one fixture."""
     system_file_name(system)
+    if out_arg is not None and dir_arg is not None:
+        raise UIError("basis create/refresh takes --out or --dir, not both")
     binary_path = deps.resolve_binary(binary, "cgv1")
     if not (binary_path.is_file() and os.access(binary_path, os.X_OK)):
         raise UIError(
@@ -208,10 +224,11 @@ def generate_basis(system, out_arg=None, dir_arg=None, binary=None,
 
 def format_generated(result, refresh=False, full_hash=False):
     shown = _shown_hash(result.sha256, full_hash)
-    action = "refreshed" if refresh else "wrote"
+    refreshed = refresh and bool(result.old_sha256)
+    action = "refreshed" if refreshed else "created"
     line = (f"{action} {deps.display_path(result.path)}  "
             f"bytes={result.size}  sha256={shown}")
-    if refresh and result.old_sha256:
+    if refreshed:
         old = _shown_hash(result.old_sha256, full_hash)
         line += f"  (previous sha256={old})"
     return line + "\n"

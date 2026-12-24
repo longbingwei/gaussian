@@ -1,3 +1,24 @@
+# 2026-12-24: R205 audit fixes for basis command and R203 carry-over
+
+- `scripts/gausscode_ui/basis.py`/`__main__.py`: `basis list` now lists
+  any regular file in the managed native directory (committed/legacy
+  keep `*.txt`), adds `--no-hash`, aligns the role column to 22 chars,
+  and `format_generated` reports `created` (including `refresh` on a
+  missing file) or `refreshed` with previous hash. `basis check` rejects
+  `SYSTEM`+`--out`; `create`/`refresh` reject `--out`+`--dir`.
+- `main` uses `parse_known_args` only for `basis create/refresh` and
+  restores standard `parse_args` diagnostics (subcommand usage and
+  `unrecognized arguments`) for all other commands/top-level options.
+- Docs: manual basis section and interactive field wording (conditional
+  `R`), cli-ui-plan, testing, open-items O55.
+- Tests: default `basis check` test now uses fake binary + temp dir (no
+  `build/` dependency); added `--out` check/missing tests, any-suffix
+  discovery, `--no-hash`, ambiguity rejections, refresh-missing
+  `created`, top-level `--bogus` diagnostic, clearing `a` to trigger `R`,
+  and active `R` change-menu listing (`TestGausscodeUi` 68 tests).
+- Gates: `TestGausscodeUi` 68 tests in 20.51 s; `py_compile` and
+  `git diff --check` clean.
+
 # 2026-12-24: R204 basis management command over native gausscode basis
 
 - Added `scripts/gausscode_ui/basis.py` and `gausscode_ui.py basis

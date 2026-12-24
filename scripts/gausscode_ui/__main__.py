@@ -177,6 +177,8 @@ def build_parser():
                               help="also list legacy build/fixtures sets")
     p_basis_list.add_argument("--full-hash", action="store_true",
                               help="show full SHA-256 hashes")
+    p_basis_list.add_argument("--no-hash", action="store_true",
+                              help="skip SHA-256 hashing (faster with --all)")
 
     p_basis_check = basis_sub.add_parser(
         "check", help="check the native binary and basis fixtures",
@@ -200,7 +202,9 @@ def build_parser():
             description="Run native `gausscode basis SYSTEM --out FILE` "
                         "(default build/basis/<system>.txt). Native basis "
                         "options such as --kind/--shapes/--seed/--traps are "
-                        "forwarded verbatim after the UI options.")
+                        "forwarded verbatim after the UI options; relative "
+                        "paths inside them resolve against the repository "
+                        "root.")
         p.add_argument("system", choices=basis.SYSTEMS,
                        help="basis system")
         p.add_argument("--out", metavar="FILE",
@@ -295,7 +299,8 @@ def _cmd_new(args):
 
 def _cmd_basis(args, extras):
     if args.basis_action == "list":
-        print(basis.list_text(args.dir, args.all, args.full_hash), end="")
+        print(basis.list_text(args.dir, args.all, args.full_hash,
+                              args.no_hash), end="")
         return 0
     if args.basis_action == "check":
         code, text = basis.check_text(
@@ -315,7 +320,14 @@ def _cmd_basis(args, extras):
 
 def main(argv=None):
     parser, p_deut, p_basis = build_parser()
-    args, extras = parser.parse_known_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    forward_native = (len(raw_argv) >= 2 and raw_argv[0] == "basis" and
+                      raw_argv[1] in ("create", "refresh"))
+    if forward_native:
+        args, extras = parser.parse_known_args(raw_argv)
+    else:
+        args = parser.parse_args(raw_argv)
+        extras = []
     try:
         if args.command is None:
             parser.print_help(sys.stderr)
@@ -324,11 +336,7 @@ def main(argv=None):
             if args.basis_action is None:
                 p_basis.print_help(sys.stderr)
                 return 2
-            if args.basis_action in ("list", "check") and extras:
-                parser.error("unrecognized arguments: " + " ".join(extras))
             return _cmd_basis(args, extras)
-        if extras:
-            parser.error("unrecognized arguments: " + " ".join(extras))
         if args.command == "describe":
             return _cmd_describe(args)
         if args.command == "run":

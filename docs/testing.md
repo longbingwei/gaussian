@@ -387,7 +387,12 @@ CTest targets:
   roles and hashes, `--all`/`--full-hash`, `check` present/missing/
   missing-binary hints, `create` default/`--out`/parent creation/
   existing refusal, `refresh` overwrite with old/new hash, forwarded
-  native options, native failure text, and usage errors).
+  native options, native failure text, and usage errors); R205 fixes
+  test hermeticity (fake binary/temp dir for default `check`), restores
+  standard argparse diagnostics, lists any-suffix native files, adds
+  `--no-hash`, rejects ambiguous `SYSTEM`+`--out` and `--out`+`--dir`,
+  reports `created` on missing refreshes, and adds R203 carry-over tests
+  (clearing `a` to trigger `R`, active `R` change-menu listing).
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.
