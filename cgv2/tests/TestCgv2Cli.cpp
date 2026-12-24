@@ -1108,6 +1108,29 @@ int main() {
                        root) == 0);
       CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
     }
+    // Native generated L=1 trial basis runs directly through cgv2.
+    {
+      const fs::path gen = dir / "triton_l1_generated.txt";
+      CHECK(runCapture(CGV1_BINARY,
+                       "basis triton --out \"" + gen.string() +
+                           "\" --kind spin-local --family trial --shapes 3 "
+                           "--seed 513 --range 2.0 --strength 0 "
+                           "--spin-strength 0 --traps 0 --orbital-l 1 "
+                           "--sector 1,1,1,1,-1",
+                       out, err, root) == 0);
+      const fs::path gcsv = dir / "triton_l1_generated.csv";
+      CHECK(runCapture(cgv2,
+                       "run --inventory \"" +
+                           (base / "set0" / "set0.inv").string() +
+                           "\" --basis \"" + gen.string() +
+                           "\" --force-set 0 --sector 1,1,1,1,-1 --csv \"" +
+                           gcsv.string() + "\"",
+                       out, err, root) == 0);
+      const auto grows = readCsv(gcsv);
+      CHECK(grows.size() == 2 && grows[1].size() == 47);
+      if (grows.size() == 2 && grows[1].size() == 47)
+        CHECK(grows[1][1].find("L=1") != std::string::npos);
+    }
     // Set 1 S-wave table at L=1.
     {
       const std::string fx =

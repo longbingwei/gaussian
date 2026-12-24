@@ -790,7 +790,8 @@ CTest targets:
   against 12 legacy references (worst relative 2.37e-7); `compactBasis`
   A=2..5 shape counts, SPD, determinism, nested extension (first nine
   shapes fixed) and A=5 36-shape extension; `trialShapes` exact count,
-  SPD, determinism and seed dependence; cluster `clusterBasis`/pair
+  SPD, determinism, seed dependence and R215 L=1/L=2 deterministic unit
+  directions (A=3,4; invalid L/A rejected); cluster `clusterBasis`/pair
   sources, `alphaSubset`/`clusterCore`, and A=6 `a6Basis` counts/SPD;
   generated n-alpha/a6 fixtures solve through the CLI; legacy-pinned
   values for cluster products, both `clusterPairSources` branches and the
@@ -803,7 +804,10 @@ CTest targets:
   fixture -> CLI solve equals the API solve), symmetric-indefinite
   rejection, `--add-shapes`, spin-local sector imports (L=2 requires
   directions), n-alpha import with `--alpha-widths`; invalid
-  family/kind/shape options rejected. R62 adds schema-v5 import with
+  family/kind/shape options rejected; R215 adds generated L=1/L=2 trial
+  fixtures with nonzero directions and sector lines, `--sector`-implied
+  orbitalL, and `--orbital-l` mismatch/import/generation rejections.
+  R62 adds schema-v5 import with
   `--l2-widths/--l2-directions`, `l2Basis` parsing and SPD/direction
   checks, `fixtureBasisHash(basis, l2)` coverage, missing-direction and
   v4-with-l2-key rejections; R62b adds tampered `basis_hash` rejection on

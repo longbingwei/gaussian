@@ -1,3 +1,24 @@
+# 2026-12-24: R215 native L>0 trial basis generation
+
+- `BasisGen`: `trialShapes` gains optional `orbitalL` (default 0); for
+  spin-local A=3,4 with L=1/2 it fills deterministic unit global
+  directions from a separate seeded stream, while L=0 keeps zero
+  directions. Invalid L/A combinations reject.
+- `gausscode basis`: add `--orbital-l 0|1|2` and generated `--sector`;
+  L>0 requires spin-local trial A=3,4, `--sector` implies the matching
+  L when `--orbital-l` is omitted, mismatch/import/generation cases
+  reject, and the written fixture carries the requested sector and
+  nonzero directions. Existing import L>0 direction validation now
+  checks the selected l1/l2 block when present.
+- Tests/docs: `TestBasisGen` adds L=1/L=2 direction and CLI/sector
+  checks; `TestCgv2Cli` runs a generated L=1 trial base; `manual.md`
+  and `testing.md` document the generation flags.
+- Gates: targeted `TestBasisGen` + `TestCgv2Cli` 2/2 passed (33.15 s);
+  full `check-all --parallel 12` passed (default 89/89 in 146.68 s,
+  heavy 4/4 in 117.25 s, legacy 23/23 in 24.31 s, reference data OK
+  47.4 s); `clang-format --dry-run -Werror` on changed C++ files clean;
+  `git diff --check` clean.
+
 # 2026-12-24: R214 native cgv2 A=3/4 central L>0 reference sectors
 
 - `PerturbativeSector.*`: use `PerturbativeSectorSpec::orbitalL` as the

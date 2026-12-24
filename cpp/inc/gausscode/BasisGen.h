@@ -29,9 +29,12 @@ Basis compactBasis(int particles, int count, uint64_t seed,
                    const PhysConst &physConst = PhysConst{});
 // Spin-local X/R trial family for A=3,4: reference, eight isotropic scales,
 // 24 pair-deformed shapes and deterministic Halton/Sobol-like families;
-// returns exactly `count` shapes (count >= 1).
+// returns exactly `count` shapes (count >= 1). orbitalL=1/2 fills nonzero
+// deterministic global directions for the linear/quadratic primitives
+// (A=3,4 only); orbitalL=0 keeps the zero-direction L=0 convention.
 Basis trialShapes(int particles, const Interaction &force, int count,
-                  uint64_t seed, const PhysConst &physConst = PhysConst{});
+                  uint64_t seed, const PhysConst &physConst = PhysConst{},
+                  int orbitalL = 0);
 
 // P8a-3 trapped-channel native families:
 //  - clusterBasis: A=5 products diag(B_alpha, h_j/K) with directions along

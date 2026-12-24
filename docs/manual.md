@@ -691,9 +691,15 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
   [--strength MEV] [--spin-strength MEV] [--separable-pair GS,RS,GT,RT]
   [--alpha-shapes N]
   [--core-shapes N] [--relative-widths N] [--traps MW ...] [--levels N]
-  [--overlap-tolerance T] [--add-shapes FILE [--add-directions FILE]]`.
+  [--overlap-tolerance T] [--add-shapes FILE [--add-directions FILE]]
+  [--orbital-l 0|1|2] [--sector L,twoS,twoJ,twoT,parity]`.
   A=3,4 use compact/trial shapes; A=5,6 build cluster products from an
-  A=4 alpha core and require positive traps.
+  A=4 alpha core and require positive traps. For spin-local A=3,4 trial
+  generation, `--orbital-l 1|2` fills deterministic nonzero global
+  directions for the linear/quadratic primitives and can write a matching
+  `sector` line via `--sector`; giving `--sector` with L>0 implies
+  `--orbital-l=L` when omitted. `--orbital-l` is not accepted by
+  `basis import` (use `--directions`/`--l1-*`/`--l2-*` there).
 - `gausscode basis import <system> --out FILE --widths FILE
   [--directions FILE] [--alpha-widths FILE] [--l2-widths FILE
   --l2-directions FILE] [--l1-widths FILE --l1-directions FILE]

@@ -75,6 +75,8 @@ void usage(std::ostream &os) {
         "                 [--traps MW ...] [--levels N] "
         "[--overlap-tolerance T]\n"
         "                 [--add-shapes FILE [--add-directions FILE]]\n"
+        "                 [--orbital-l 0|1|2] "
+        "[--sector L,twoS,twoJ,twoT,parity]\n"
         "       gausscode basis import <system> --out FILE --widths FILE\n"
         "                 [--directions FILE] [--alpha-widths FILE]\n"
         "                 [--l2-widths FILE --l2-directions FILE] (v5)\n"
@@ -755,6 +757,7 @@ int runBasisCommand(const std::vector<std::string> &args) {
            "[--relative-widths N]\n"
            "       [--traps MW ...] [--levels N] [--overlap-tolerance T]\n"
            "       [--add-shapes FILE [--add-directions FILE]]\n"
+           "       [--orbital-l 0|1|2] [--sector L,twoS,twoJ,twoT,parity]\n"
            "       gausscode basis import <system> --out FILE --widths FILE\n"
            "       [--directions FILE] [--alpha-widths FILE] [--kind ...]\n"
            "       [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]\n"
@@ -784,6 +787,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
   int levels = 1;
   double overlapTolerance = 1e-8;
   int alphaShapes = -1, coreShapes = -1, relativeWidths = -1;
+  int orbitalL = 0;
+  bool hasOrbitalL = false;
   std::string widthsPath, directionsPath, addShapesPath, addDirectionsPath,
       alphaWidthsPath, sectorText, l2WidthsPath, l2DirectionsPath, l1WidthsPath,
       l1DirectionsPath;
@@ -824,6 +829,11 @@ int runBasisCommand(const std::vector<std::string> &args) {
       coreShapes = parseInt(value(i, a), a);
     } else if (a == "--relative-widths") {
       relativeWidths = parseInt(value(i, a), a);
+    } else if (a == "--orbital-l") {
+      orbitalL = parseInt(value(i, a), a);
+      hasOrbitalL = true;
+      if (orbitalL < 0 || orbitalL > 2)
+        throw std::runtime_error("--orbital-l expects 0, 1 or 2");
     } else if (a == "--seed") {
       parseSeedFlag(value(i, a), seed, hasSeed);
     } else if (a == "--traps") {
@@ -868,7 +878,17 @@ int runBasisCommand(const std::vector<std::string> &args) {
   }
   if (outPath.empty())
     throw std::runtime_error("--out FILE is required");
+  std::optional<Sector> sectorOpt;
+  if (!sectorText.empty()) {
+    if (kind != "spin-local" || particles > 4)
+      throw std::runtime_error(
+          "--sector is only supported for spin-local A=3,4 bases");
+    sectorOpt = parseSector(sectorText, particles, "--sector");
+  }
   if (importMode) {
+    if (hasOrbitalL)
+      throw std::runtime_error(
+          "basis import takes --sector/--directions, not --orbital-l");
     if (widthsPath.empty())
       throw std::runtime_error("basis import requires --widths FILE");
     if (!family.empty() || shapes >= 0 || hasSeed)
@@ -897,6 +917,17 @@ int runBasisCommand(const std::vector<std::string> &args) {
     if (kind == "spin-local" && family != "trial")
       throw std::runtime_error(
           "spin-local basis generation requires --family trial");
+    if (orbitalL != 0) {
+      if (kind != "spin-local" || (particles != 3 && particles != 4))
+        throw std::runtime_error(
+            "--orbital-l > 0 requires --kind spin-local and A=3,4");
+      if (family != "trial")
+        throw std::runtime_error("--orbital-l > 0 requires --family trial");
+      if (sectorOpt && sectorOpt->L != orbitalL)
+        throw std::runtime_error("--sector L does not match --orbital-l");
+    } else if (sectorOpt && sectorOpt->L > 0) {
+      orbitalL = sectorOpt->L;
+    }
   }
   if (kind == "spin-local" && particles != 3 && particles != 4 && !importMode)
     throw std::runtime_error(
@@ -1009,29 +1040,9 @@ int runBasisCommand(const std::vector<std::string> &args) {
     } else if (!alphaWidthsPath.empty()) {
       throw std::runtime_error("--alpha-widths requires n-alpha or a6");
     }
-    if (!sectorText.empty()) {
-      if (kind != "spin-local" || particles > 4)
-        throw std::runtime_error(
-            "--sector is only supported for spin-local A=3,4 imports");
-      const Sector sec = parseSector(sectorText, particles, "--sector");
-      sectorLine = std::to_string(sec.L) + " " + std::to_string(sec.twoS) +
-                   " " + std::to_string(sec.twoJ) + " " +
-                   std::to_string(sec.twoT) + " " + std::to_string(sec.parity);
-      if (sec.L > 0)
-        for (int i = 0; i < basis.shapes; ++i) {
-          double n2 = 0.0;
-          for (int k = 0; k < basis.dim; ++k) {
-            const double v = basis.directions[(size_t)i * basis.dim + k];
-            n2 += v * v;
-          }
-          if (!(n2 > 0.0))
-            throw std::runtime_error(
-                "sector L>0 requires nonzero directions for every shape");
-        }
-    }
   } else if (particles <= 4) {
     basis = family == "trial"
-                ? trialShapes(particles, force, shapes, seed, pc)
+                ? trialShapes(particles, force, shapes, seed, pc, orbitalL)
                 : compactBasis(particles, shapes, seed, force, pc);
   } else {
     alphaStore = compactBasis(4, alphaShapes, 817, force, pc);
@@ -1065,6 +1076,29 @@ int runBasisCommand(const std::vector<std::string> &args) {
     if (!addDirectionsPath.empty())
       applyDirectionsFile(extra, addDirectionsPath);
     basis = concatBasis(basis, extra);
+  }
+  if (sectorOpt) {
+    const Sector &sec = *sectorOpt;
+    sectorLine = std::to_string(sec.L) + " " + std::to_string(sec.twoS) + " " +
+                 std::to_string(sec.twoJ) + " " + std::to_string(sec.twoT) +
+                 " " + std::to_string(sec.parity);
+    if (sec.L > 0) {
+      const Basis *refBasis = &basis;
+      if (sec.L == 1 && l1Ptr)
+        refBasis = l1Ptr;
+      else if (sec.L == 2 && l2Ptr)
+        refBasis = l2Ptr;
+      for (int i = 0; i < refBasis->shapes; ++i) {
+        double n2 = 0.0;
+        for (int k = 0; k < refBasis->dim; ++k) {
+          const double v = refBasis->directions[(size_t)i * refBasis->dim + k];
+          n2 += v * v;
+        }
+        if (!(n2 > 0.0))
+          throw std::runtime_error(
+              "sector L>0 requires nonzero directions for every shape");
+      }
+    }
   }
   FixtureSpec spec;
   spec.system = system;

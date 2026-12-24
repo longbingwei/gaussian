@@ -174,7 +174,41 @@ int main() {
     CHECK_CLOSE(q.widths[1], 0.0, 1e-14);
     CHECK_CLOSE(q.widths[2], 0.0, 1e-14);
     CHECK_CLOSE(q.widths[3], qref, 1e-10 * qref);
-    std::printf("  trialShapes: exact count/SPD/seed checks passed\n");
+    for (int A : {3, 4}) {
+      const int d = A - 1;
+      for (int L : {1, 2}) {
+        const Basis bl = trialShapes(A, spin, 6, 38603, pc, L);
+        CHECK(bl.shapes == 6 && allSpd(bl));
+        for (int i = 0; i < bl.shapes; ++i) {
+          double norm2 = 0.0;
+          for (int k = 0; k < d; ++k)
+            norm2 += bl.directions[(size_t)i * d + k] *
+                     bl.directions[(size_t)i * d + k];
+          CHECK(std::fabs(norm2 - 1.0) < 1e-12);
+        }
+        const Basis again = trialShapes(A, spin, 6, 38603, pc, L);
+        CHECK(again.directions == bl.directions);
+        const Basis zero = trialShapes(A, spin, 6, 38603, pc);
+        for (double v : zero.directions)
+          CHECK(v == 0.0);
+      }
+    }
+    bool threw = false;
+    try {
+      (void)trialShapes(5, spin, 2, 38603, pc, 1);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    threw = false;
+    try {
+      (void)trialShapes(3, spin, 2, 38603, pc, 3);
+    } catch (const std::invalid_argument &) {
+      threw = true;
+    }
+    CHECK(threw);
+    std::printf(
+        "  trialShapes: exact count/SPD/seed/directions checks passed\n");
   }
   // 3b. Trapped-channel native families: cluster products, pair sources,
   // alpha subset/core selection and A=6 [42] basis.
@@ -622,6 +656,50 @@ int main() {
     CHECK(sfx.force.kind == "spin-local" && sfx.shapes == 20 &&
           sfx.generatorFamily == "trial" && sfx.generatorSeed == 38603);
     CHECK(allSpd(sfx.basis));
+    // Generated L=1/L=2 trial fixtures carry nonzero directions and sectors.
+    const fs::path l1Fixture = dir / "triton_l1_trial.txt";
+    CHECK(runBasisCli("triton --out \"" + l1Fixture.string() +
+                      "\" --kind spin-local --family trial --shapes 4 "
+                      "--seed 513 --orbital-l 1 --sector 1,1,1,1,-1") == 0);
+    const Fixture l1fx = readFixture(l1Fixture.string());
+    CHECK(l1fx.hasSector && l1fx.sector.L == 1 && l1fx.sector.twoJ == 1 &&
+          l1fx.shapes == 4 && allSpd(l1fx.basis));
+    for (int i = 0; i < l1fx.shapes; ++i) {
+      double norm2 = 0.0;
+      for (int k = 0; k < l1fx.basis.dim; ++k)
+        norm2 += l1fx.basis.directions[(size_t)i * l1fx.basis.dim + k] *
+                 l1fx.basis.directions[(size_t)i * l1fx.basis.dim + k];
+      CHECK(std::fabs(norm2 - 1.0) < 1e-12);
+    }
+    const fs::path l2Fixture = dir / "alpha_l2_trial.txt";
+    CHECK(runBasisCli("alpha --out \"" + l2Fixture.string() +
+                      "\" --kind spin-local --family trial --shapes 3 "
+                      "--seed 817 --orbital-l 2 --sector 2,0,4,0,1") == 0);
+    const Fixture l2fx = readFixture(l2Fixture.string());
+    CHECK(l2fx.hasSector && l2fx.sector.L == 2 && l2fx.sector.twoJ == 4 &&
+          l2fx.shapes == 3 && allSpd(l2fx.basis));
+    const fs::path l1Auto = dir / "triton_l1_auto.txt";
+    CHECK(runBasisCli("triton --out \"" + l1Auto.string() +
+                      "\" --kind spin-local --family trial --shapes 2 "
+                      "--seed 513 --sector 1,1,1,1,-1") == 0);
+    const Fixture l1af = readFixture(l1Auto.string());
+    CHECK(l1af.hasSector && l1af.sector.L == 1 && allSpd(l1af.basis));
+    for (double v : l1af.basis.directions)
+      CHECK(std::isfinite(v));
+    CHECK(runBasisCli("triton --out \"" + (dir / "bad_l1.txt").string() +
+                      "\" --kind spin-local --family trial --shapes 2 "
+                      "--orbital-l 1 --sector 0,1,1,1,1") != 0);
+    CHECK(runBasisCli("triton --out \"" + (dir / "bad_l2.txt").string() +
+                      "\" --kind separable --family compact --shapes 2 "
+                      "--orbital-l 1") != 0);
+    const fs::path lw = dir / "l1_import_widths.txt";
+    {
+      std::ofstream out(lw);
+      out << "1.0 0.0 0.0 1.0\n";
+    }
+    CHECK(runBasisCli("import triton --kind spin-local --out \"" +
+                      (dir / "bad_l3.txt").string() + "\" --widths \"" +
+                      lw.string() + "\" --orbital-l 1") != 0);
     // Invalid combinations / missing output.
     CHECK(runBasisCli("triton --kind separable --family trial") != 0);
     CHECK(runBasisCli("triton --out \"" + (dir / "bad.txt").string() +

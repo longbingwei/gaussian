@@ -303,11 +303,16 @@ Basis compactBasis(int particles, int count, uint64_t seed,
   return out;
 }
 Basis trialShapes(int particles, const Interaction &force, int count,
-                  uint64_t seed, const PhysConst &physConst) {
+                  uint64_t seed, const PhysConst &physConst, int orbitalL) {
   if (particles < 3 || particles > 6)
     throw std::invalid_argument("trialShapes supports A=3..6");
   if (count < 1)
     throw std::invalid_argument("trialShapes: count must be positive");
+  if (orbitalL < 0 || orbitalL > 2)
+    throw std::invalid_argument("trialShapes: orbitalL must be 0, 1 or 2");
+  if (orbitalL != 0 && particles > 4)
+    throw std::invalid_argument(
+        "trialShapes: L>0 directions support A=3,4 only");
   const Geometry geo(particles);
   const int d = particles - 1;
   const auto &pairDirs = geo.directions();
@@ -457,6 +462,25 @@ Basis trialShapes(int particles, const Interaction &force, int count,
     out.widths.insert(out.widths.end(), shapes[(size_t)k].begin(),
                       shapes[(size_t)k].end());
   out.directions.assign((size_t)count * d, 0.0);
+  if (orbitalL > 0) {
+    Rng dirRng(seed ^ 0x6a09e667f3bcc909ULL);
+    for (int i = 0; i < count; ++i) {
+      double norm2 = 0.0;
+      for (int k = 0; k < d; ++k) {
+        const double v = dirRng.normal();
+        out.directions[(size_t)i * d + k] = v;
+        norm2 += v * v;
+      }
+      if (!(norm2 > 0.0) || !std::isfinite(norm2)) {
+        for (int k = 0; k < d; ++k)
+          out.directions[(size_t)i * d + k] = k == 0 ? 1.0 : 0.0;
+        norm2 = 1.0;
+      }
+      const double inv = 1.0 / std::sqrt(norm2);
+      for (int k = 0; k < d; ++k)
+        out.directions[(size_t)i * d + k] *= inv;
+    }
+  }
   return out;
 }
 
