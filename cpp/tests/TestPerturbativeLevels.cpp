@@ -1876,12 +1876,20 @@ int main() {
           direct += c[(size_t)a] * Msep[(size_t)a * nprim + b] * c[(size_t)b];
       CHECK_CLOSE(sepLv.e1, direct, 1e-9 * std::max(1.0, std::fabs(direct)));
 
-      // Stop levels.
+      // Stop levels: H0 builds the validated reference block only and
+      // skips W1 source/response construction.
       PerturbativeSectorSpec stopSpec = spec;
       stopSpec.stop = PerturbationStop::H0;
-      const PerturbativeLevel lvH =
-          solvePerturbativeSystem(buildPerturbativeSystem(stopSpec));
+      const PerturbativeSystem sysH = buildPerturbativeSystem(stopSpec);
+      CHECK(sysH.w1.sources.empty());
+      CHECK(sysH.space.blockCount == 1);
+      CHECK(sysH.responseKets == 0 && sysH.response.empty());
+      const PerturbativeLevel lvH = solvePerturbativeSystem(sysH);
       CHECK(lvH.e1 == 0.0 && lvH.e2 == 0.0);
+      CHECK(lvH.responseDimension == 0);
+      CHECK_CLOSE(lvH.e0, lv.e0, 1e-12 * std::max(1.0, std::fabs(lv.e0)));
+      CHECK_CLOSE(lvH.matterRadius.r, lv.matterRadius.r,
+                  1e-12 * std::max(1.0, lv.matterRadius.r));
       stopSpec.stop = PerturbationStop::W1;
       const PerturbativeLevel lvW =
           solvePerturbativeSystem(buildPerturbativeSystem(stopSpec));

@@ -1133,6 +1133,8 @@ PerturbativeSystem buildIteratedSystem(const PerturbativeSectorSpec &spec) {
     return terms;
   };
 
+  if (spec.stop == PerturbationStop::H0)
+    return out;
   const std::vector<DenseSourceTerm> w1Dense = buildDenseTerms(data.w1Groups);
   const std::vector<DenseSourceTerm> w2Dense = buildDenseTerms(data.w2Groups);
   out.w1 = buildSources(out.space, out.reference, w1Dense);
@@ -1820,6 +1822,8 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
     }
     return terms;
   };
+  if (spec.stop == PerturbationStop::H0)
+    return out;
   const std::vector<DenseSourceTerm> w1Dense = buildDenseTerms(w1Groups);
   const std::vector<DenseSourceTerm> w2Dense = buildDenseTerms(w2Groups);
   out.w1 = buildSources(out.space, out.reference, w1Dense);
@@ -2224,6 +2228,8 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
           {group.name, 1, 0, apply, group.operatorId, hL2Basis, hRefBasis});
     }
   };
+  if (spec.stop == PerturbationStop::H0)
+    return out;
   std::vector<SourceTerm> w1Terms, w2Terms;
   addRefTerms(w1Groups, w1Terms);
   addCrossTerms(w1Groups, w1Terms);
@@ -2476,6 +2482,8 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       throw std::invalid_argument(
           "buildPerturbativeSystem: separablePair source supports W1 only");
 
+  if (spec.stop == PerturbationStop::H0)
+    return out;
   const int N = out.referenceStates.map.inputShapes;
   const std::uint64_t hBasis = basisFingerprint(basis);
   auto makePrimitiveMatrix = [&](const SectorOperatorGroup &group) {
@@ -2562,6 +2570,8 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
           {group.name, 0, 0, apply, group.operatorId, hBasis, hBasis});
     }
   };
+  if (spec.stop == PerturbationStop::H0)
+    return out;
   std::vector<SourceTerm> w1Terms, w2Terms;
   addClusterTerms(w1Groups, w1Terms);
   addClusterTerms(w2Groups, w2Terms);
@@ -2873,6 +2883,17 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   for (const SectorOperatorGroup &group : w2Groups)
     out.w2DeferredTerms +=
         (int)group.tensorTerms.size() + (int)group.pairWaveTerms.size();
+
+  // H0-only runs never use W1/W2 sources or response sectors; keep the
+  // validated reference block alone instead of assembling unused operators.
+  if (spec.stop == PerturbationStop::H0) {
+    out.space = directSumRetained(blocks);
+    out.referenceBlock = 0;
+    out.reference = out.space.embed(0, out.referenceStates.vectors[0]);
+    out.responseKets = 0;
+    out.response.clear();
+    return out;
+  }
 
   // One shared set of rank-2 L=2 channel blocks: every W1 tensor group
   // attaches its sources to these blocks so groups interfere.

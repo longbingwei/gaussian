@@ -1,3 +1,23 @@
+# 2026-12-25: R222 skip unused W1/W2 and response work for stop_at=H0
+
+- `cpp/src/PerturbativeSector.cpp`: when `spec.stop ==
+  PerturbationStop::H0`, the Stage-A A=2..4 builder still constructs and
+  validates the reference block and W1/W2 groups (preserving
+  `w2DeferredTerms`), then returns with the reference-only retained
+  space, empty W1 sources, `responseKets = 0` and empty response
+  vectors instead of assembling W1/W2 table operators and L=2 response
+  channels. Cluster and Stage-B builders likewise skip W1/W2 source
+  construction after their validated reference/response setup.
+- `cpp/tests/TestPerturbativeLevels.cpp`: L=1/2 stop-level coverage now
+  asserts an H0 system has empty W1 sources, one reference block, zero
+  response vectors, and the same reference E0/matter radius as the full
+  system.
+- Docs: `docs/manual.md` and `docs/cgv2.md` record that `--stop-at H0`
+  builds only the validated reference block.
+- Tests: targeted `TestPerturbativeLevels`, `TestPerturbation` and
+  `TestCgv2Cli` passed; the combined full landing gate is recorded under
+  R223.
+
 # 2026-12-24: R221 remove A=3 UI Z and L restrictions
 
 - `scripts/gausscode_ui/a3.py`: `a3 new`/`a3 interactive` now accept

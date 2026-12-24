@@ -138,7 +138,8 @@ and cluster channels; A=3/4 take explicit reference `L` from
 R189 adds `--stop-at H0|W1|W2` (record
 `stop_at=`) to stop at the reference, after first-order W1 or at full
 second order, with `--state` writing a v2 reference-only state for
-`H0`; R190 adds `job FILE [key=value ...] [--format csv|table]
+`H0` (R222 builds only the validated reference block for `H0`, skipping
+W1/W2 sources and L=2 response channels); R190 adds `job FILE [key=value ...] [--format csv|table]
 [--check]` (cgv1-style job files with the shared keys plus cgv2-only
 `particles`/`orbital_l`/`channel`/`component`/`state`, strict
 unknown-key rejection, record `job=`, and `--check` running the full

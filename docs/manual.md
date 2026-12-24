@@ -330,13 +330,15 @@ exp(-r_ij^2/R^2)`:
 - Perturbation stop level (R189): `--stop-at H0|W1|W2` (job key
   `stop_at`, default `W2`) stops the perturbative driver at the
   reference (`H0`: E0 and reference radii only, E1 = E2 = 0,
-  `response_dimension` 0, no W1 source evaluation or response solve),
-  after the first-order W1 correction (`W1`: E0 + E1 with `psi1` and the
-  first-order radius corrections, E2 = 0) or at full second order (`W2`:
-  E0 + E1 + E2; for Sets 0/1/2 E2 is the iterated W1 term). CSV columns
-  are unchanged and the record gains `stop_at=H0|W1|W2`. The option is
-  perturbative-only and cannot be combined with `--response-svm`/
-  `--response-candidates` (response selection minimizes E2).
+  `response_dimension` 0, no W1 source evaluation or response solve;
+  R222 skips W1/W2 source and L=2 response construction in this mode,
+  retaining only the validated reference block), after the first-order
+  W1 correction (`W1`: E0 + E1 with `psi1` and the first-order radius
+  corrections, E2 = 0) or at full second order (`W2`: E0 + E1 + E2; for
+  Sets 0/1/2 E2 is the iterated W1 term). CSV columns are unchanged and
+  the record gains `stop_at=H0|W1|W2`. The option is perturbative-only
+  and cannot be combined with `--response-svm`/`--response-candidates`
+  (response selection minimizes E2).
 - A=3/4 explicit perturbative M_T (R178): `--two-mt M` (job key
   `two_mt`) selects the physical twice-`M_T` for the one-body
   proton/neutron observables: `A=3, T=1/2` accepts `1` (3He, Z=2) and
