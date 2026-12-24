@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1416,6 +1417,40 @@ class TestInteractive(UIBase):
         self.assertNotIn("H0 R (fm)", " ".join(script.prompts))
         job_txt = (run_dir / "job.txt").read_text()
         self.assertNotIn("pair_h0_", job_txt)
+
+    def test_again_refreshes_run_dir_and_avoids_collision(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "int_again"
+        answers = [""] * 8 + [
+            str(run_dir), "", "y", "q"]
+        script = ScriptedInput(answers)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                binary=str(binary), input_func=script)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().count("saved:"), 1)
+        run_lines = [line for line in out.getvalue().splitlines()
+                     if "run directory =" in line]
+        self.assertTrue(run_lines)
+        self.assertIn("runs/set0-deuteron-", run_lines[-1])
+        self.assertIn("Change which field?", out.getvalue())
+        base = self.tmp / "existing_run"
+        base.mkdir()
+        state = deuteron.initial_state("0")
+        with mock.patch.object(
+                deuteron, "default_run_dir", return_value=str(base)):
+            self.assertEqual(
+                interactive._fresh_run_dir(state, deuteron),
+                f"{base}-2")
+        previous = self.tmp / "previous_run"
+        state = dataclasses.replace(state, run_dir=str(previous))
+        with mock.patch.object(
+                deuteron, "default_run_dir", return_value=str(previous)):
+            self.assertEqual(
+                interactive._fresh_run_dir(state, deuteron),
+                f"{previous}-2")
+        self.assertIn("set2-triton-", a3.default_run_dir("2"))
 
     def test_base_job_targets_stay_explicit(self):
         binary, _ = make_fake(self.tmp)

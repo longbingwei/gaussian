@@ -362,6 +362,19 @@ def _review_text(plan, state, form, include_system=False):
     return text
 
 
+def _fresh_run_dir(state, form):
+    """New timestamped default run dir, avoiding the previous/existing path."""
+    base = Path(form.default_run_dir(state.set_number))
+    candidate = base
+    counter = 2
+    previous = Path(state.run_dir) if state.run_dir else None
+    while candidate.exists() or (previous is not None and
+                                 candidate == previous):
+        candidate = base.with_name(f"{base.name}-{counter}")
+        counter += 1
+    return str(candidate)
+
+
 def _run_generated(state, full_text, binary, force, cwd, form):
     out_dir = Path(state.run_dir)
     values = form.build_values(state)
@@ -472,6 +485,8 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                 print()
                 return 0
             if again in ("y", "yes"):
+                state = dataclasses.replace(
+                    state, run_dir=_fresh_run_dir(state, form))
                 state, form = _change_menu(
                     state, input_func, defaults_for_set, form, include_system)
                 continue

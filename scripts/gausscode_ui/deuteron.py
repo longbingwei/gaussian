@@ -103,6 +103,11 @@ def default_inventory(set_number):
     return f"examples/force-sets/set{set_number}/deuteron.inv"
 
 
+def default_run_dir(set_number, now=None):
+    """Fresh default run directory for one generated deuteron job."""
+    return str(ROOT / "runs" / f"set{set_number}-deuteron-{_timestamp(now)}")
+
+
 def base_job_path(set_number):
     if set_number not in BASE_JOBS:
         raise UIError(f"force_set must be 0, 1 or 2 (got '{set_number}')")
@@ -193,7 +198,6 @@ def initial_state(set_number="0", now=None):
     """Form state seeded from the committed setN deuteron template job."""
     values = base_values(set_number)
     set_num = validate_set(values.get("force_set", set_number))
-    stamp = _timestamp(now)
     return FormState(
         set_number=set_num,
         inventory=values.get("inventory", default_inventory(set_num)),
@@ -201,7 +205,7 @@ def initial_state(set_number="0", now=None):
         omega0=values.get("omega0", "0.5"),
         stop_at=values.get("stop_at", "W2"),
         overlap_tolerance=values.get("overlap_tolerance", ""),
-        run_dir=str(ROOT / "runs" / f"set{set_num}-deuteron-{stamp}"),
+        run_dir=default_run_dir(set_num, now),
         base_values=dict(values),
         **_target_state(values),
     )

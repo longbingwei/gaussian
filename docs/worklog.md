@@ -1,3 +1,20 @@
+# 2026-12-24: R208 refresh run directory on interactive "Again"
+
+- Added `default_run_dir(set_number, now=None)` to `deuteron.py`
+  (`runs/setN-deuteron-<timestamp>`) and `a3.py`
+  (`runs/setN-triton-<timestamp>`), used by `initial_state`.
+- `interactive.py`: `_fresh_run_dir(state, form)` produces a new
+  timestamped default and appends `-2`, `-3`, ... while the path exists
+  or equals the previous run directory; on `Again with changed
+  parameters? [y/N]` = `y` the state run directory is refreshed before
+  entering the change-field menu (which can still edit it).
+- Tests: again-refresh change-menu display and existing/previous-path
+  collision suffix (`TestGausscodeUi` 78 tests).
+- Docs: manual interactive paragraph, cli-ui-plan, testing, open-items
+  O55.
+- Gates: `TestGausscodeUi` 78 tests in 26.86 s; `py_compile` and
+  `git diff --check` clean (no C++ changes).
+
 # 2026-12-24: R207 unified interactive system prompt (deuteron default)
 
 - `gausscode_ui.py interactive` now prompts `system [deuteron]: ` before

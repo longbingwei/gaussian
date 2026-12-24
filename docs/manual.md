@@ -940,7 +940,11 @@ returns to the numbered change-field menu. On `Run? [Y/n, c=change,
 q=quit]` invalid input or `?` re-prompts in place without re-running the
 probe; the generated job is written to `<run dir>/job.txt` with the
 dependency header and used as the input job. After the summary, `Again
-with changed parameters? [y/N]` loops back to the change-field menu.
+with changed parameters? [y/N]` refreshes the run directory to a new
+timestamped default (`runs/setN-deuteron-<timestamp>` or
+`runs/setN-triton-<timestamp>`, with `-2`, `-3`, ... if that path already
+exists or equals the previous directory) and loops back to the
+change-field menu, where it can still be edited.
 EOF exits cleanly; `readline` is enabled only when stdin is a terminal.
 
 ### A=3 triton/3He (`a3 new`, `a3 interactive`)

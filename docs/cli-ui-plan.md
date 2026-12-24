@@ -201,8 +201,9 @@ deliberately narrow for the first trial:
   targets, fixed-range `R` prompted only when exactly one of `a`/`r_e`
   is set (or `R` is already set), `run directory`; defaults shown,
   Enter keeps, `?` help, `q`
-  quit, probe review, change-field menu, run/again loop; generated job
-  written to `<run dir>/job.txt`; `--job` edits force-set deuteron jobs
+  quit, probe review, change-field menu, run/again loop (choosing again
+  refreshes the run dir to a new timestamped default with a collision
+  suffix); generated job written to `<run dir>/job.txt`; `--job` edits force-set deuteron jobs
   only, preserves non-form keys and drops `csv`/`record`; dense or
   `state` base jobs are rejected; changing `set` resets the base to the
   new template, dropping base-only keys; keeping the set preserves them;
