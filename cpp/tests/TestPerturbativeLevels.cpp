@@ -16,12 +16,17 @@
 #include <string>
 #include <vector>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 #include "gausscode/Basis.h"
 #include "gausscode/Blocks.h"
 #include "gausscode/EftOperators.h"
 #include "gausscode/ExplicitMomentum.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/ExplicitTensor.h"
+#include "gausscode/Fixture.h"
 #include "gausscode/Memory.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
@@ -1329,6 +1334,18 @@ int main() {
       CHECK(sysT.tensorMode == "iterated");
       CHECK(sysT.referenceBlocks == 5 && sysT.dWaveProbability > 1e-6);
       CHECK(sysT.space.blockCount == 5 && sysT.w2DeferredTerms == 0);
+      PerturbativeSectorSpec sbH0 = sb;
+      sbH0.stop = PerturbationStop::H0;
+      const PerturbativeSystem sysTH = buildPerturbativeSystem(sbH0);
+      CHECK(sysTH.w1.sources.empty());
+      CHECK(sysTH.w2SourceNames.empty() && sysTH.w2DirectSplit.empty());
+      CHECK(sysTH.space.blockCount == 5 && sysTH.referenceBlocks == 5);
+      const PerturbativeLevel lvTH = solvePerturbativeSystem(sysTH);
+      CHECK(lvTH.e1 == 0.0 && lvTH.e2 == 0.0 && lvTH.responseDimension == 0);
+      const double e0T = quadFormLocal(sysT.space.h0, sysT.space.dim,
+                                       sysT.reference, sysT.reference);
+      CHECK_CLOSE(lvTH.e0, e0T, 1e-10 * std::max(1.0, std::fabs(e0T)));
+      CHECK(lvTH.matterRadius.r > 0.0 && std::isfinite(lvTH.matterRadius.r));
       const ReferenceGroup rg = buildReferenceGroup(sb);
       CHECK(rg.particles == 3 && rg.referenceBlocks == 5);
       CHECK(rg.space.dim == sysT.space.dim);
@@ -1955,6 +1972,194 @@ int main() {
       }
       CHECK(threw);
     }
+  }
+
+  // 8. R224 systematic explicit-sector S/T/L matrix: compare dense and
+  // perturbative H0 references, serial vs parallel OpenMP, and clear
+  // Pauli-forbidden/zero-norm rejection.
+  {
+    SeparablePairForce sep;
+    sep.singletMev = -12.0;
+    sep.tripletMev = -6.0;
+    sep.singletRangeFm = 1.7;
+    sep.tripletRangeFm = 1.7;
+    Interaction denseForce =
+        makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    denseForce.separablePair = sep;
+    auto makeSpec = [&](int A, const Basis &basis, int L, int twoS, int twoT,
+                        int twoMT) {
+      PerturbativeSectorSpec spec;
+      spec.particles = A;
+      spec.basis0 = basis;
+      spec.basis2 = basis;
+      spec.orbitalL = L;
+      spec.force =
+          makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+      spec.separableH0 = sep;
+      spec.twoS = twoS;
+      spec.twoT = twoT;
+      spec.twoMT = twoMT;
+      spec.h0Mev = 3.3177;
+      spec.overlapTolerance = tol;
+      spec.physConst = pc;
+      spec.stop = PerturbationStop::H0;
+      return spec;
+    };
+#ifdef _OPENMP
+    const int originalThreads = omp_get_max_threads();
+#endif
+    int checked = 0;
+    for (int L = 0; L <= 2; ++L) {
+      const Basis &basis = L == 0 ? tri0 : (L == 1 ? tri1 : tri2);
+      const int parity = (L % 2 == 0) ? 1 : -1;
+      for (int twoS : {1, 3}) {
+        for (int twoT : {1, 3}) {
+          const int minJ = std::abs(2 * L - twoS);
+          const int maxJ = 2 * L + twoS;
+          for (int twoJ = minJ; twoJ <= maxJ; twoJ += 2) {
+            if (((twoJ - 2 * L - twoS) % 2) != 0)
+              continue;
+            for (int twoMT : (twoT == 1 ? std::vector<int>{-1, 1}
+                                        : std::vector<int>{-3, -1, 1, 3})) {
+              const PerturbativeSectorSpec spec =
+                  makeSpec(3, basis, L, twoS, twoT, twoMT);
+              const Sector sector{3, L, twoS, twoJ, twoT, parity};
+              const std::string tag =
+                  "A=3 sector " + std::to_string(L) + "," +
+                  std::to_string(twoS) + "," + std::to_string(twoJ) + "," +
+                  std::to_string(twoT) + "," + std::to_string(parity) +
+                  " mt=" + std::to_string(twoMT);
+              bool denseOk = true, cgv2Ok = true;
+              std::string denseErr, cgv2Err;
+              LevelRow denseRow;
+              try {
+                const SolveResult dense =
+                    solveExplicitSector(3, basis, denseForce, {3.3177}, 1, tol,
+                                        sector, nullptr, pc);
+                denseRow = dense.levels.at(0);
+              } catch (const std::invalid_argument &e) {
+                denseOk = false;
+                denseErr = e.what();
+              }
+              PerturbativeLevel lvSerial, lvParallel;
+              try {
+#ifdef _OPENMP
+                omp_set_num_threads(1);
+#endif
+                lvSerial =
+                    solvePerturbativeSystem(buildPerturbativeSystem(spec));
+#ifdef _OPENMP
+                omp_set_num_threads(4);
+#endif
+                lvParallel =
+                    solvePerturbativeSystem(buildPerturbativeSystem(spec));
+#ifdef _OPENMP
+                omp_set_num_threads(1);
+#endif
+              } catch (const std::invalid_argument &e) {
+                cgv2Ok = false;
+                cgv2Err = e.what();
+              }
+              CHECK(denseOk);
+              CHECK(cgv2Ok);
+              if (!denseOk || !cgv2Ok) {
+                std::printf("  R224 sector failure %s: dense '%s' cgv2 '%s'\n",
+                            tag.c_str(), denseErr.c_str(), cgv2Err.c_str());
+                continue;
+              }
+              CHECK_CLOSE(lvSerial.e0, denseRow.energyMev,
+                          1e-8 * std::max(1.0, std::fabs(denseRow.energyMev)));
+              CHECK_CLOSE(lvSerial.matterRadius.r, denseRow.matterRadiusFm,
+                          1e-8 * std::max(1.0, denseRow.matterRadiusFm));
+              CHECK_CLOSE(lvParallel.e0, lvSerial.e0,
+                          1e-9 * std::max(1.0, std::fabs(lvSerial.e0)));
+              CHECK_CLOSE(lvParallel.matterRadius.r, lvSerial.matterRadius.r,
+                          1e-9 * std::max(1.0, lvSerial.matterRadius.r));
+              ++checked;
+            }
+          }
+        }
+      }
+    }
+    // A=4 representative S=2,T=2,L=0 parity+ sector agrees too.
+    {
+      const PerturbativeSectorSpec a4 = makeSpec(4, alp0, 0, 4, 4, 0);
+      const SolveResult dense =
+          solveExplicitSector(4, alp0, denseForce, {3.3177}, 1, tol,
+                              Sector{4, 0, 4, 4, 4, 1}, nullptr, pc);
+      const PerturbativeLevel lv =
+          solvePerturbativeSystem(buildPerturbativeSystem(a4));
+      CHECK_CLOSE(lv.e0, dense.levels.at(0).energyMev,
+                  1e-8 *
+                      std::max(1.0, std::fabs(dense.levels.at(0).energyMev)));
+      CHECK_CLOSE(lv.matterRadius.r, dense.levels.at(0).matterRadiusFm,
+                  1e-8 * std::max(1.0, dense.levels.at(0).matterRadiusFm));
+    }
+    // Zero-norm guard: a sector whose spatial antisymmetrization is
+    // numerically zero must fail clearly instead of returning r_m = 0.
+    {
+      // Isotropic 2-shape basis makes 0,3,3,3,1 projected overlap empty.
+      Basis iso;
+      iso.particles = 3;
+      iso.dim = 2;
+      iso.shapes = 2;
+      iso.widths = {1.0, 0.0, 0.0, 1.0, 0.7, 0.0, 0.0, 0.7};
+      iso.directions = {0.0, 0.0, 0.0, 0.0};
+      bool denseThrew = false, cgv2Threw = false;
+      try {
+        (void)solveExplicitSector(3, iso, denseForce, {3.3177}, 1, tol,
+                                  Sector{3, 0, 3, 3, 3, 1}, nullptr, pc);
+      } catch (const std::invalid_argument &) {
+        denseThrew = true;
+      } catch (const std::runtime_error &) {
+        denseThrew = true;
+      }
+      try {
+        (void)solvePerturbativeSystem(
+            buildPerturbativeSystem(makeSpec(3, iso, 0, 3, 3, -3)));
+      } catch (const std::invalid_argument &) {
+        cgv2Threw = true;
+      } catch (const std::runtime_error &) {
+        cgv2Threw = true;
+      }
+      CHECK(denseThrew && cgv2Threw);
+
+      // Committed 320-shape isotropic-dominant basis hits the dense
+      // non-positive matter-radius guard explicitly.
+      const Fixture fx = readFixture(std::string(GAUSSCODE_SOURCE_DIR) +
+                                     "/examples/force-sets/bases/triton.txt");
+      bool denseGuard = false;
+      std::string denseGuardMsg;
+      try {
+        (void)solveExplicitSector(3, fx.basis, denseForce, {3.3177}, 1, tol,
+                                  Sector{3, 0, 3, 3, 3, 1}, nullptr, pc);
+      } catch (const std::invalid_argument &e) {
+        denseGuardMsg = e.what();
+        denseGuard = true;
+      }
+      CHECK(denseGuard);
+      CHECK(denseGuardMsg.find("Pauli-forbidden") != std::string::npos);
+
+      // cgv2's reference-radius guard: inject a zero matter-radius operator.
+      PerturbativeSystem zeroRho =
+          buildPerturbativeSystem(makeSpec(3, tri0, 0, 1, 1, -1));
+      zeroRho.rhoRetained.assign(zeroRho.rhoRetained.size(), 0.0);
+      bool cgv2Guard = false;
+      std::string cgv2GuardMsg;
+      try {
+        (void)solvePerturbativeSystem(zeroRho);
+      } catch (const std::invalid_argument &e) {
+        cgv2GuardMsg = e.what();
+        cgv2Guard = true;
+      }
+      CHECK(cgv2Guard);
+      CHECK(cgv2GuardMsg.find("Pauli-forbidden") != std::string::npos);
+    }
+#ifdef _OPENMP
+    omp_set_num_threads(originalThreads);
+#endif
+    std::printf("  R224 sector matrix: %d checked, guards passed\n", checked);
+    CHECK(checked > 0);
   }
 
   return gausscode_test::finish("TestPerturbativeLevels");

@@ -17,6 +17,9 @@
 #include <vector>
 
 #include <unistd.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #include "gausscode/Cluster.h"
 #include "gausscode/ClusterSpin.h"
@@ -1208,6 +1211,27 @@ int main(int argc, char **argv) {
         for (int c = 0; c < 5; ++c) {
           sq[(size_t)c] = buildClusterScalarQuadraticPairWavePotential(
               A, b, b, t, terms, c);
+#ifdef _OPENMP
+          if (c == 0) {
+            const int originalThreads = omp_get_max_threads();
+            omp_set_num_threads(1);
+            const auto serial = buildClusterScalarQuadraticPairWavePotential(
+                A, b, b, t, terms, 0);
+            omp_set_num_threads(4);
+            const auto parallel = buildClusterScalarQuadraticPairWavePotential(
+                A, b, b, t, terms, 0);
+            omp_set_num_threads(originalThreads);
+            CHECK(serial.size() == parallel.size());
+            double diff = 0.0, scale = 0.0;
+            for (size_t z = 0; z < std::min(serial.size(), parallel.size());
+                 ++z) {
+              diff = std::max(diff, std::fabs(serial[z] - parallel[z]));
+              scale = std::max(
+                  {scale, std::fabs(serial[z]), std::fabs(parallel[z])});
+            }
+            CHECK(diff <= 1e-12 * std::max(1.0, scale));
+          }
+#endif
           const auto &M = sq[(size_t)c];
           CHECK((int)M.size() == N2 * N2);
           double mx = 0.0;
@@ -1459,6 +1483,16 @@ int main(int argc, char **argv) {
       spec.w2 = {g2};
       const PerturbativeSystem sys = buildPerturbativeSystem(spec);
       const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      PerturbativeSectorSpec h0Spec = spec;
+      h0Spec.stop = PerturbationStop::H0;
+      const PerturbativeSystem sysH = buildPerturbativeSystem(h0Spec);
+      CHECK(sysH.w1.sources.empty());
+      CHECK(sysH.w2SourceNames.empty());
+      const PerturbativeLevel lvH = solvePerturbativeSystem(sysH);
+      CHECK(lvH.e1 == 0.0 && lvH.e2 == 0.0);
+      CHECK_CLOSE(lvH.e0, lv.e0, 1e-9 * std::max(1.0, std::fabs(lv.e0)));
+      CHECK_CLOSE(lvH.matterRadius.r, lv.matterRadius.r,
+                  1e-9 * std::max(1.0, lv.matterRadius.r));
       // Independent full-cluster H0 lowest eigenvalue (degeneracy-safe).
       const ClusterSpinMatrices cm =
           buildClusterSpinMatrices(A, b, spin.rangeFm, pc, 0);
@@ -1603,6 +1637,26 @@ int main(int argc, char **argv) {
       const std::vector<double> Mp = sliceComp(
           buildClusterLinearPairWavePotential(5, b, ptab, pg.pairWaveTerms, 0),
           4, b.shapes, 0);
+#ifdef _OPENMP
+      {
+        const int originalThreads = omp_get_max_threads();
+        omp_set_num_threads(1);
+        const auto serial = buildClusterLinearPairWavePotential(
+            5, b, ptab, pg.pairWaveTerms, 0);
+        omp_set_num_threads(4);
+        const auto parallel = buildClusterLinearPairWavePotential(
+            5, b, ptab, pg.pairWaveTerms, 0);
+        omp_set_num_threads(originalThreads);
+        CHECK(serial.size() == parallel.size());
+        double diff = 0.0, scale = 0.0;
+        for (size_t z = 0; z < std::min(serial.size(), parallel.size()); ++z) {
+          diff = std::max(diff, std::fabs(serial[z] - parallel[z]));
+          scale =
+              std::max({scale, std::fabs(serial[z]), std::fabs(parallel[z])});
+        }
+        CHECK(diff <= 1e-12 * std::max(1.0, scale));
+      }
+#endif
       const int prank = psys.referenceStates.rank;
       const int pN = psys.referenceStates.map.inputShapes;
       const auto &pC = psys.referenceStates.map.C;
@@ -1706,6 +1760,17 @@ int main(int argc, char **argv) {
           CHECK(sys.space.blockCount == 2);
           CHECK(sys.space.maps[1].inputShapes == 5 * nint * b.shapes);
           const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+          PerturbativeSectorSpec sdH0 = sd;
+          sdH0.stop = PerturbationStop::H0;
+          const PerturbativeSystem sysH = buildPerturbativeSystem(sdH0);
+          CHECK(sysH.w1.sources.empty());
+          CHECK(sysH.w2SourceNames.empty());
+          CHECK(sysH.space.blockCount == 2);
+          const PerturbativeLevel lvH = solvePerturbativeSystem(sysH);
+          CHECK(lvH.e1 == 0.0 && lvH.e2 == 0.0);
+          CHECK_CLOSE(lvH.e0, lv.e0, 1e-9 * std::max(1.0, std::fabs(lv.e0)));
+          CHECK_CLOSE(lvH.matterRadius.r, lv.matterRadius.r,
+                      1e-9 * std::max(1.0, lv.matterRadius.r));
           CHECK_CLOSE(lv.e0, lvLegacy.e0,
                       1e-8 * std::max(1.0, std::fabs(lvLegacy.e0)));
           CHECK(std::fabs(lv.e1) < 1e-10 * std::max(1.0, std::fabs(lv.e0)));
@@ -2413,6 +2478,17 @@ int main(int argc, char **argv) {
       if (A == 6)
         CHECK(sys.dWaveProbability > 1e-8);
       const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      PerturbativeSectorSpec h0Spec = spec;
+      h0Spec.stop = PerturbationStop::H0;
+      const PerturbativeSystem sysH = buildPerturbativeSystem(h0Spec);
+      CHECK(sysH.w1.sources.empty());
+      CHECK(sysH.w2SourceNames.empty());
+      CHECK(sysH.space.blockCount == 2 && sysH.referenceBlocks == 2);
+      const PerturbativeLevel lvH = solvePerturbativeSystem(sysH);
+      CHECK(lvH.e1 == 0.0 && lvH.e2 == 0.0 && lvH.responseDimension == 0);
+      CHECK_CLOSE(lvH.e0, lv.e0, 1e-9 * std::max(1.0, std::fabs(lv.e0)));
+      CHECK_CLOSE(lvH.matterRadius.r, lv.matterRadius.r,
+                  1e-9 * std::max(1.0, lv.matterRadius.r));
       CHECK(std::isfinite(lv.e0) && std::isfinite(lv.e1) &&
             std::isfinite(lv.e2));
       CHECK(lv.hasW2);
@@ -2581,6 +2657,17 @@ int main(int argc, char **argv) {
       if (A == 6)
         CHECK(sys.dWaveProbability > 1e-8);
       const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      PerturbativeSectorSpec h0Spec = spec;
+      h0Spec.stop = PerturbationStop::H0;
+      const PerturbativeSystem sysH = buildPerturbativeSystem(h0Spec);
+      CHECK(sysH.w1.sources.empty());
+      CHECK(sysH.w2SourceNames.empty());
+      CHECK(sysH.space.blockCount == 2 && sysH.referenceBlocks == 2);
+      const PerturbativeLevel lvH = solvePerturbativeSystem(sysH);
+      CHECK(lvH.e1 == 0.0 && lvH.e2 == 0.0 && lvH.responseDimension == 0);
+      CHECK_CLOSE(lvH.e0, lv.e0, 1e-9 * std::max(1.0, std::fabs(lv.e0)));
+      CHECK_CLOSE(lvH.matterRadius.r, lv.matterRadius.r,
+                  1e-9 * std::max(1.0, lv.matterRadius.r));
       CHECK(std::isfinite(lv.e0) && std::isfinite(lv.e1) &&
             std::isfinite(lv.e2));
       CHECK(lv.hasW2);

@@ -187,7 +187,11 @@ exp(-r_ij^2/R^2)`:
   primitives). Separate v6 `l1Basis` / v5 `l2Basis` are selected when
   present; legacy fixtures use the primary `directions` block for L=1, 2
   (nonzero rows required). Dense diagonalization only; `--nn-table` and
-  `--term` are rejected on this path.
+  `--term` are rejected on this path. A sector with a non-positive
+  matter-radius expectation (or a basis whose spatial antisymmetry is
+  annihilated) is rejected with a clear Pauli-forbidden/zero-norm sector
+  error instead of returning `r_m = 0`; the cgv2 H0 reference path applies
+  the same guard (R224).
 - A=5,6 dense cluster solve (R76/R77/R79/R92): `solveNalpha`/`solveA6`
   accept a `spin-local` force on physical fm^-2 widths (`basis import
   ... --kind spin-local --widths FILE --alpha-widths FILE --traps ...`),

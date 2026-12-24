@@ -1,3 +1,38 @@
+# 2026-12-25: R224 audit fixes for S/T/L validation, H0 stop and OpenMP tests
+
+- `cpp/src/ExplicitSpin.cpp`: `solveExplicitSpinSector` now rejects a
+  non-positive or non-finite matter-radius expectation with a clear
+  `Pauli-forbidden or zero-norm explicit sector` error instead of
+  returning `r_m = 0` (the dense 320-shape `0,3,3,3,1` case had produced
+  a zero-radius spurious state).
+- `cpp/src/PerturbativeSector.cpp`: restored the cheap
+  `needTensor`/`allowedRank2Spins` validation before the R222 H0 early
+  return, and added the same clear zero-radius guard in
+  `solvePerturbativeSystemWithResponse` before `radiusCorrection`.
+- `cpp/tests/TestPerturbativeLevels.cpp`: added a systematic A=3 S/T/L
+  matrix (78 valid sectors across L=0..2, S/T=1/2|3/2, all valid J and
+  twoMT) comparing dense vs cgv2 H0 and OpenMP 1 vs 4; includes an A=4
+  S=2,T=2,L=0 parity+ representative, explicit zero-norm guard checks
+  (including the committed 320-shape basis) and Stage-B H0-stop
+  assertions (empty W1 sources, unchanged reference E0/radius).
+- `cpp/tests/TestCluster.cpp`: added H0-stop assertions for A=5/6 cluster
+  Stage A, coupled SD and Stage-B paths, plus OpenMP serial-vs-parallel
+  checks for the cluster linear and scalar-quadratic pair-wave
+  primitives; `TestExplicitMomentum`/`TestExplicitTensor` add quadratic
+  and `explicitTensorPrimitive` OpenMP parity checks and restore the
+  original thread count.
+- Docs: `docs/manual.md` documents the Pauli-forbidden/zero-norm guard;
+  `docs/testing.md` records the R224 sector/zero-norm/OpenMP coverage.
+- Tests/gates: targeted `TestPerturbativeLevels` (78 A=3 sectors + A=4
+  representative + guards + Stage-B H0), `TestExplicitMomentum`,
+  `TestExplicitTensor` and direct `TestCluster` all passed (3/3 ctest
+  gate plus 0-failure full TestCluster); `OMP_NUM_THREADS=4` runs of
+  `TestExplicitMomentum` and `TestExplicitTensor` passed; full
+  `check-all --parallel 12` passed (default 90/90 in 151.91 s, heavy
+  4/4 in 110.01 s, legacy 23/23 in 22.230 s, reference data OK 43.4 s);
+  `clang-format --dry-run -Werror` on changed C++ files, markdown link
+  check and `git diff --check` clean.
+
 # 2026-12-25: R223 OpenMP for explicit-sector and table primitives
 
 - `cpp/src/ExplicitSpin.cpp`: add `#pragma omp parallel for

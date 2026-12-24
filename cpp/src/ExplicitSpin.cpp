@@ -1367,7 +1367,11 @@ std::vector<ExplicitLevel> solveExplicitSpinSector(
         s += rho[(size_t)i * rank + j] * z[j];
       rho2 += z[i] * s;
     }
-    const double rM = std::sqrt(std::max(0.0, rho2 / (double)particles));
+    if (!(rho2 > 0.0) || !std::isfinite(rho2))
+      throw std::invalid_argument(
+          "solveExplicitSpinSector: Pauli-forbidden or zero-norm explicit "
+          "sector (non-positive matter radius)");
+    const double rM = std::sqrt(rho2 / (double)particles);
     std::optional<double> pp;
     if (haveProton) {
       const auto &pMat = can.operators[2];

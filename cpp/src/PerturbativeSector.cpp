@@ -2884,6 +2884,17 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     out.w2DeferredTerms +=
         (int)group.tensorTerms.size() + (int)group.pairWaveTerms.size();
 
+  // Validate the cheap response-space feasibility before the H0 early
+  // return so unused W1 tensor terms are still rejected consistently.
+  bool needTensor = false;
+  for (const SectorOperatorGroup &group : w1Groups)
+    if (!group.tensorTerms.empty() || !group.pairWaveTerms.empty())
+      needTensor = true;
+  std::vector<int> allowedSpins = allowedRank2Spins(A, spec.twoS);
+  if (needTensor && allowedSpins.empty())
+    throw std::invalid_argument(
+        "buildPerturbativeSystem: reference spin has no rank-2 partner");
+
   // H0-only runs never use W1/W2 sources or response sectors; keep the
   // validated reference block alone instead of assembling unused operators.
   if (spec.stop == PerturbationStop::H0) {
@@ -2897,11 +2908,6 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
 
   // One shared set of rank-2 L=2 channel blocks: every W1 tensor group
   // attaches its sources to these blocks so groups interfere.
-  bool needTensor = false;
-  for (const SectorOperatorGroup &group : w1Groups)
-    if (!group.tensorTerms.empty() || !group.pairWaveTerms.empty())
-      needTensor = true;
-  std::vector<int> allowedSpins = allowedRank2Spins(A, spec.twoS);
   struct L2Channel {
     int twoSp;
     int twoMSp;
@@ -2911,9 +2917,6 @@ PerturbativeSystem buildPerturbativeSystem(const PerturbativeSectorSpec &spec) {
   };
   std::vector<L2Channel> channels;
   if (needTensor) {
-    if (allowedSpins.empty())
-      throw std::invalid_argument(
-          "buildPerturbativeSystem: reference spin has no rank-2 partner");
     std::vector<ExplicitSectorStates> ketStates;
     for (int twoSp : allowedSpins)
       ketStates.push_back(sectorStates(spec.basis2, twoSp, 2));
@@ -3351,6 +3354,10 @@ solvePerturbativeSystemWithResponse(const PerturbativeSystem &system,
     rho0 = quadForm(system.rhoRetained, rank0, z, z);
     rho1 = 2.0 * quadForm(system.rhoRetained, rank0, z, psi0);
   }
+  if (!(rho0 > 0.0) || !std::isfinite(rho0))
+    throw std::invalid_argument(
+        "solvePerturbativeSystem: Pauli-forbidden or zero-norm explicit "
+        "sector (non-positive matter radius)");
   lv.matterRadius = radiusCorrection(R2 * rho0 / A, R2 * rho1 / A);
   if (haveProton) {
     double p0 = 0.0, p1 = 0.0;

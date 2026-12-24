@@ -502,9 +502,10 @@ CTest targets:
   direction-scaling invariance (TestExplicitSector); R64d adds the A=2
   3P0 linear-linear calibration, A=3 L=1 table-H0 symmetry/component/
   direction checks, a direct double-sphere A=3 S-wave quadrature check and
-  TestPerturbativeLevels L=1 table-H0 retained parity. R222/R223 cover
-  the H0-only reference path and explicit-spin/table OpenMP loops with
-  full-gate golden-row parity.
+  TestPerturbativeLevels L=1 table-H0 retained parity. R222/R223/R224
+  cover the H0-only reference path, explicit-spin/table OpenMP loops,
+  systematic S/T/L sector parity and zero-norm guards with full-gate
+  golden-row parity.
 - `TestExplicitTensor` — P5-3b L=0<->L=2 spin rank-2 tensor / S-D
   transitions ([eq:tensor-transition], [eq:tensor-source]): validation,
   zero kernels, and rejection of mismatched term block grids, changed
@@ -889,7 +890,11 @@ CTest targets:
   on 2- and 3-shape alpha bases (E1/E2 match the driver and the driver
   E2 = E2Direct + E2Iter); R222 checks that `stop_at = H0` systems have
   empty W1 sources, one reference block, zero response vectors, and the
-  same reference E0/radius as the full W1/W2 system.
+  same reference E0/radius as the full W1/W2 system; R224 adds a
+  78-sector A=3 `L=0..2`, `S/T=1/2|3/2`, all valid `J/twoMT` matrix
+  comparing dense vs cgv2 H0 and serial vs OpenMP-4, an A=4 representative
+  sector, clear Pauli-forbidden/zero-norm guards, and cluster/Stage-B H0
+  stop checks (empty W1 sources, unchanged reference E0/radius).
 - `TestExplicitMomentum` — P5-2 explicit-sector L=0 momentum pair
   operators: validation (A, channels, blocks, strength, grid); A=2
   reduction to `pairOrbitalOperators` (1e-15); singlet pair weights
@@ -931,9 +936,10 @@ CTest targets:
   (D3D1, 3P0/3P2, 3D2, 3P2-3F2, DS/SD; worst 1.2e-9 relative), plus
   rotational-consistency gates at A=3/4 (Hermiticity, reality after
   J-coupling, M_J independence, J-block diagonality; off-diagonal
-  channels supplied in both orientations); R223 compares the L=1
-  linear-linear primitive at `omp_set_num_threads(1)` and `(4)` to
-  `1e-12` relative tolerance.
+  channels supplied in both orientations); R223/R224 compare the L=1
+  linear-linear and L=2 quadratic primitives, cluster linear/scalar-
+  quadratic pair-wave primitives and `explicitTensorPrimitive` at
+  `omp_set_num_threads(1)` and `(4)` to `1e-12` relative tolerance.
 - `TestCluster` — P4b-4 explicit A=5,6 cluster spin-isospin states
   (orthonormal, S^2/T^2 eigenstates), explicit antisymmetrizer weights
   equal to the [41]/[42] projector weights divided by 4/9 over all

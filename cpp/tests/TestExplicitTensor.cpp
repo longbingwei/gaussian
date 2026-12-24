@@ -16,6 +16,9 @@
 #include <vector>
 
 #include <lapacke.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #include "gausscode/Angular.h"
 #include "gausscode/Blocks.h"
@@ -970,6 +973,18 @@ int main() {
     const SpinIsospinSpace sp = spinIsospinSpace(2, 2, 0);
     const std::vector<double> M =
         explicitTensorPrimitive(kernel, bra, sp, ket, sp, 0);
+#ifdef _OPENMP
+    {
+      const int originalThreads = omp_get_max_threads();
+      omp_set_num_threads(1);
+      const auto serial = explicitTensorPrimitive(kernel, bra, sp, ket, sp, 0);
+      omp_set_num_threads(4);
+      const auto parallel =
+          explicitTensorPrimitive(kernel, bra, sp, ket, sp, 0);
+      omp_set_num_threads(originalThreads);
+      CHECK(relDiffD(serial, parallel) < 1e-12);
+    }
+#endif
     std::vector<PairOrbitalState> states;
     for (double b : bra.widths)
       states.push_back({b, 0});

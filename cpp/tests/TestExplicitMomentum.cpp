@@ -2288,6 +2288,29 @@ int main() {
     ExplicitTensorTerm term{&table.sd, 0, 2, 1, 1, 0, 1.0, &table};
     const std::vector<double> got = explicitPairWavePrimitiveQuadratic(
         2, bra, sp, ket, sp, table, {term}, 0);
+#ifdef _OPENMP
+    {
+      const int originalThreads = omp_get_max_threads();
+      Basis manyBra = bra;
+      manyBra.shapes = 4;
+      manyBra.widths = {0.6, 1.0, 1.7, 3.0};
+      manyBra.directions = {1.0, -0.5, 0.25, 0.75};
+      Basis manyKet = manyBra;
+      omp_set_num_threads(1);
+      const std::vector<double> serial = explicitPairWavePrimitiveQuadratic(
+          2, manyBra, sp, manyKet, sp, table, {term}, 0);
+      omp_set_num_threads(4);
+      const std::vector<double> parallel = explicitPairWavePrimitiveQuadratic(
+          2, manyBra, sp, manyKet, sp, table, {term}, 0);
+      omp_set_num_threads(originalThreads);
+      CHECK(serial.size() == parallel.size());
+      double diff = 0.0;
+      for (size_t z = 0; z < std::min(serial.size(), parallel.size()); ++z)
+        diff = std::max(diff, std::fabs(serial[z] - parallel[z]));
+      const double scale = std::max(maxAbs(serial), maxAbs(parallel));
+      CHECK(diff <= 1e-12 * std::max(1.0, scale));
+    }
+#endif
     const PairOrbitalOperators ref =
         pairOrbitalOperators({{Bi, 0}, {Bj, 2}}, table, 2, 2, 0);
     const double radial = ref.potential[(size_t)0 * 2 + 1];
@@ -2336,6 +2359,7 @@ int main() {
     CHECK_CLOSE(gotLinZ[0], 0.0, 1e-12 * std::max(1.0, std::fabs(radialP)));
 #ifdef _OPENMP
     {
+      const int originalThreads = omp_get_max_threads();
       Basis many = lin;
       many.shapes = 4;
       many.widths = {0.6, 1.0, 1.7, 3.0};
@@ -2347,7 +2371,7 @@ int main() {
       const std::vector<double> parallel =
           explicitPairWavePrimitiveLinearLinear(2, many, spP, many, spP, table,
                                                 {tP}, 0);
-      omp_set_num_threads(1);
+      omp_set_num_threads(originalThreads);
       CHECK(serial.size() == parallel.size());
       double diff = 0.0;
       for (size_t z = 0; z < std::min(serial.size(), parallel.size()); ++z)
