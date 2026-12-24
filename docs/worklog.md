@@ -1,3 +1,22 @@
+# 2026-12-24: R216 UI basis wrapper for realistic/imported bases
+
+- `scripts/gausscode_ui/basis.py`: `basis list` now includes committed
+  realistic bases under `examples/force-sets/bases/` with role
+  `committed realistic`; `basis check` checks the committed realistic
+  deuteron/triton bases; `basis import` wraps native
+  `gausscode basis import` with `--out`/`--dir`/`--binary` and verbatim
+  forwarding of `--widths`/`--directions`/`--sector`/`--l1-*`/`--l2-*`
+  options, refusing existing output.
+- `scripts/gausscode_ui/__main__.py` adds the `basis import` parser and
+  forwarding path and documents `--orbital-l`/`--sector` pass-through
+  for `basis create`; `docs/ui.md` updates roles, commands, and the
+  L=0/L=1 tutorial (UI `a3` still accepts L=0 only; native cgv2 takes
+  L=1/2 via `--sector`).
+- Tests: `TestGausscodeUi` 83 tests (new import forwarding/refusal/error
+  and realistic list/check/create pass-through cases); `py_compile`,
+  markdown link check and `git diff --check` clean (Python-only, no
+  C++ change).
+
 # 2026-12-24: R215 native L>0 trial basis generation
 
 - `BasisGen`: `trialShapes` gains optional `orbitalL` (default 0); for

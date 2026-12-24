@@ -203,6 +203,7 @@ class TestHelpAndUsage(UIBase):
             ["basis", "check", "--help"],
             ["basis", "create", "--help"],
             ["basis", "refresh", "--help"],
+            ["basis", "import", "--help"],
         ]
         for argv in commands:
             code, out, _ = call_cli(argv)
@@ -1124,8 +1125,13 @@ class TestBasis(UIBase):
         other_file.write_text("# custom suffix basis\n")
         committed = ROOT / "examples/force-sets/fixtures/deuteron.txt"
         committed_hash = deps.sha256_file(committed)
+        realistic = ROOT / "examples/force-sets/bases/triton.txt"
         code, out, err = call_cli(["basis", "list", "--dir", str(native)])
         self.assertEqual(code, 0, err)
+        self.assertIn(
+            f"committed realistic    examples/force-sets/bases/triton.txt"
+            f"  bytes={realistic.stat().st_size}  "
+            f"sha256={deps.sha256_file(realistic)[:12]}...", out)
         self.assertIn(
             f"committed example      examples/force-sets/fixtures/deuteron.txt"
             f"  bytes={committed.stat().st_size}  "
@@ -1161,6 +1167,7 @@ class TestBasis(UIBase):
              "--binary", str(binary)])
         self.assertEqual(code, 2, err)
         self.assertIn("committed examples 5/5 ok", out)
+        self.assertIn("committed realistic 2/2 ok", out)
         self.assertIn("[MISSING]", out)
         self.assertIn("hint: gausscode_ui.py basis create deuteron", out)
         native.mkdir()
@@ -1270,6 +1277,56 @@ class TestBasis(UIBase):
         self.assertEqual(code, 2)
         self.assertIn("gausscode basis deuteron failed (exit 2)", err)
         self.assertIn("fake basis failure", err)
+        l1_target = self.tmp / "triton_l1.txt"
+        code, out, err = call_cli(
+            ["basis", "create", "triton", "--out", str(l1_target),
+             "--binary", str(binary), "--kind", "spin-local",
+             "--family", "trial", "--shapes", "4", "--orbital-l", "1",
+             "--sector", "1,1,1,1,-1"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("--orbital-l 1 --sector 1,1,1,1,-1",
+                      args_log.read_text())
+
+    def test_import_forwards_native_import_options(self):
+        binary, args_log = make_fake_basis(self.tmp)
+        target = self.tmp / "triton_import.txt"
+        widths = self.tmp / "widths.txt"
+        directions = self.tmp / "directions.txt"
+        widths.write_text("1.0 0.0 0.0 1.0\n")
+        directions.write_text("1.0 0.0\n")
+        code, out, err = call_cli(
+            ["basis", "import", "triton", "--out", str(target),
+             "--binary", str(binary), "--widths", str(widths),
+             "--directions", str(directions),
+             "--sector", "1,1,1,1,-1"])
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"created {target}", out)
+        self.assertTrue(target.is_file())
+        self.assertIn(
+            f"basis import triton --out {target} --widths {widths} "
+            f"--directions {directions} --sector 1,1,1,1,-1|cwd={ROOT}",
+            args_log.read_text())
+        code, _, err = call_cli(
+            ["basis", "import", "triton", "--out", str(target),
+             "--binary", str(binary), "--widths", str(widths)])
+        self.assertEqual(code, 2)
+        self.assertIn("already exists", err)
+        self.assertIn("choose a new --out", err)
+        code, _, err = call_cli(
+            ["basis", "import", "triton", "--out", str(self.tmp / "x.txt"),
+             "--dir", str(self.tmp), "--binary", str(binary),
+             "--widths", str(widths)])
+        self.assertEqual(code, 2)
+        self.assertIn("takes --out or --dir, not both", err)
+        fail_dir = self.tmp / "fail_import"
+        fail_dir.mkdir()
+        failing, _ = make_fake_basis(fail_dir, exit_code=2)
+        code, _, err = call_cli(
+            ["basis", "import", "triton", "--out",
+             str(self.tmp / "f.txt"), "--binary", str(failing),
+             "--widths", str(widths)])
+        self.assertEqual(code, 2)
+        self.assertIn("gausscode basis import triton failed (exit 2)", err)
 
     def test_basis_usage_errors(self):
         code, _, err = call_cli(["basis"])

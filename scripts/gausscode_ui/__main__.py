@@ -46,6 +46,10 @@ EPILOG = """examples:
   ./scripts/gausscode_ui.py a3 interactive
   ./scripts/gausscode_ui.py basis list
   ./scripts/gausscode_ui.py basis create deuteron --shapes 12
+  ./scripts/gausscode_ui.py basis create triton --orbital-l 1 \
+      --sector 1,1,1,1,-1 --out build/basis/triton_l1.txt
+  ./scripts/gausscode_ui.py basis import triton --widths FILE \
+      --out build/basis/triton_import.txt
 Relative job paths are tried against the current directory and then the
 repository root; job-internal paths resolve against the repository root."""
 
@@ -257,20 +261,21 @@ def build_parser():
 
     p_basis = sub.add_parser(
         "basis",
-        help="list, check and create native basis fixtures",
-        description="Discover committed force-set example fixtures and "
-                    "native-generated bases, check them, or create/refresh "
-                    "a fixture with native `gausscode basis`.",
+        help="list, check, create, import and refresh native basis fixtures",
+        description="Discover committed realistic/example fixtures and "
+                    "native-generated bases, check them, or create/import/"
+                    "refresh a fixture with native `gausscode basis`.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     basis_sub = p_basis.add_subparsers(dest="basis_action", metavar="ACTION")
 
     p_basis_list = basis_sub.add_parser(
         "list", help="list committed and generated basis fixtures",
-        description="List committed force-set example fixtures and "
-                    "native-generated bases in --dir (default build/basis); "
-                    "--all also lists read-only legacy CTest fixtures. "
-                    "Only paths, sizes and SHA-256 hashes are inspected.")
+        description="List committed realistic bases, committed force-set "
+                    "example fixtures and native-generated bases in --dir "
+                    "(default build/basis); --all also lists read-only "
+                    "legacy CTest fixtures. Only paths, sizes and SHA-256 "
+                    "hashes are inspected.")
     p_basis_list.add_argument("--dir", metavar="DIR",
                               help="native basis directory (default: "
                                    "build/basis)")
@@ -283,9 +288,9 @@ def build_parser():
 
     p_basis_check = basis_sub.add_parser(
         "check", help="check the native binary and basis fixtures",
-        description="Check the native `gausscode` binary, committed example "
-                    "fixtures, and an optional native basis (SYSTEM or "
-                    "--out). Missing inputs exit 2.")
+        description="Check the native `gausscode` binary, committed realistic/"
+                    "example fixtures, and an optional native basis (SYSTEM "
+                    "or --out). Missing inputs exit 2.")
     p_basis_check.add_argument("system", nargs="?", choices=basis.SYSTEMS,
                                help="check this system's native basis")
     p_basis_check.add_argument("--out", metavar="FILE",
@@ -302,10 +307,10 @@ def build_parser():
             action, help=help_text,
             description="Run native `gausscode basis SYSTEM --out FILE` "
                         "(default build/basis/<system>.txt). Native basis "
-                        "options such as --kind/--shapes/--seed/--traps are "
-                        "forwarded verbatim after the UI options; relative "
-                        "paths inside them resolve against the repository "
-                        "root.")
+                        "options such as --kind/--shapes/--seed/--traps/"
+                        "--orbital-l/--sector are forwarded verbatim after "
+                        "the UI options; relative paths inside them resolve "
+                        "against the repository root.")
         p.add_argument("system", choices=basis.SYSTEMS,
                        help="basis system")
         p.add_argument("--out", metavar="FILE",
@@ -314,6 +319,24 @@ def build_parser():
         p.add_argument("--dir", metavar="DIR",
                        help="native basis directory for the default output")
         p.add_argument("--binary", help="native binary override")
+    p_basis_import = basis_sub.add_parser(
+        "import",
+        help="import a basis fixture with gausscode basis import",
+        description="Run native `gausscode basis import SYSTEM --out FILE` "
+                    "(default build/basis/<system>.txt). Pass --widths and "
+                    "optional native import options (--directions, --sector, "
+                    "--l1-widths/--l1-directions, --l2-widths/--l2-directions, "
+                    "--kind, ...) after the UI options; relative paths inside "
+                    "them resolve against the repository root.")
+    p_basis_import.add_argument("system", choices=basis.SYSTEMS,
+                                help="basis system")
+    p_basis_import.add_argument("--out", metavar="FILE",
+                                help="output fixture path (default: "
+                                     "build/basis/<system>.txt)")
+    p_basis_import.add_argument("--dir", metavar="DIR",
+                                help="native basis directory for the "
+                                     "default output")
+    p_basis_import.add_argument("--binary", help="native binary override")
     return parser, p_deut, p_basis, p_a3
 
 
@@ -439,6 +462,14 @@ def _cmd_basis(args, extras):
             binary=args.binary)
         print(text, end="")
         return code
+    if args.basis_action == "import":
+        result = basis.import_basis(
+            args.system, out_arg=args.out, dir_arg=args.dir,
+            binary=args.binary, native_args=extras)
+        if result.output:
+            print(result.output)
+        print(basis.format_generated(result), end="")
+        return 0
     refresh = args.basis_action == "refresh"
     result = basis.generate_basis(
         args.system, out_arg=args.out, dir_arg=args.dir, binary=args.binary,
@@ -453,7 +484,7 @@ def main(argv=None):
     parser, p_deut, p_basis, p_a3 = build_parser()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     forward_native = (len(raw_argv) >= 2 and raw_argv[0] == "basis" and
-                      raw_argv[1] in ("create", "refresh"))
+                      raw_argv[1] in ("create", "refresh", "import"))
     if forward_native:
         args, extras = parser.parse_known_args(raw_argv)
     else:

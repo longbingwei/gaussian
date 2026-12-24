@@ -412,7 +412,11 @@ CTest targets:
   bases under `examples/force-sets/bases/` and adds the manual basis
   tutorial; R212 changes the UI stop-level default to `H0`, skips W1
   many-body prompts/keys at `H0`, and restores them at `W1`/`W2`; R213
-  moves the UI reference into the dedicated `docs/ui.md` manual.
+  moves the UI reference into the dedicated `docs/ui.md` manual; R215
+  adds native L>0 trial-direction/`--orbital-l`/`--sector` checks; R216
+  adds committed-realistic `basis list`/`check` roles, `basis import`
+  forwarding/refusal/error cases and `basis create --orbital-l/--sector`
+  pass-through.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

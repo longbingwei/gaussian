@@ -333,35 +333,43 @@ hashes; no fixture schema is parsed.
 ./scripts/gausscode_ui.py basis check [SYSTEM] [--out FILE] [--dir DIR] [--binary PATH]
 ./scripts/gausscode_ui.py basis create SYSTEM [--out FILE] [--dir DIR] [--binary PATH] [native options...]
 ./scripts/gausscode_ui.py basis refresh SYSTEM [--out FILE] [--dir DIR] [--binary PATH] [native options...]
+./scripts/gausscode_ui.py basis import SYSTEM [--out FILE] [--dir DIR] [--binary PATH] [native import options...]
 ```
 
-- `list` shows committed example fixtures under
-  `examples/force-sets/fixtures/`, native bases in `--dir` (default
-  `build/basis`; any filename suffix), and with `--all` the read-only
-  legacy fixtures under `build/fixtures` and `build/fixtures/heavy`
-  (`*.txt`); roles, bytes, SHA-256 (12-character prefix by default;
-  `--full-hash`, or `--no-hash` to skip hashing). The committed
-  realistic bases under `examples/force-sets/bases/` are not listed
-  automatically; pass them via `--out` to `basis check` if desired.
+- `list` shows committed realistic bases under
+  `examples/force-sets/bases/` (role `committed realistic`), committed
+  example fixtures under `examples/force-sets/fixtures/`, native bases
+  in `--dir` (default `build/basis`; any filename suffix), and with
+  `--all` the read-only legacy fixtures under `build/fixtures` and
+  `build/fixtures/heavy` (`*.txt`); roles, bytes, SHA-256 (12-character
+  prefix by default; `--full-hash`, or `--no-hash` to skip hashing).
 - `check` verifies the `build/gausscode` binary, the five committed
-  example fixtures (`deuteron`, `triton`, `alpha`, `n-alpha`, `a6`), and
-  an optional `SYSTEM`/`--out` fixture (passing both is rejected).
-  Missing required inputs exit 2 with a `basis create` hint; an empty
-  native directory is informational. `--dir` selects the native
-  directory (default `build/basis`).
+  example fixtures (`deuteron`, `triton`, `alpha`, `n-alpha`, `a6`),
+  the committed realistic `deuteron`/`triton` bases, and an optional
+  `SYSTEM`/`--out` fixture (passing both is rejected). Missing required
+  inputs exit 2 with a `basis create` hint; an empty native directory is
+  informational. `--dir` selects the native directory (default
+  `build/basis`).
 - `create` runs native `gausscode basis SYSTEM --out FILE` from the
   repository root, defaulting to `build/basis/<system>.txt`
   (`n-alpha` → `nalpha.txt`), creating parent dirs, and refusing to
   overwrite. `refresh` overwrites and reports the previous and new
   hashes (refreshing a missing file reports `created`). `--out` and
-  `--dir` cannot be combined.
+  `--dir` cannot be combined. Native generation options such as
+  `--kind`, `--family`, `--shapes`, `--seed`, `--traps`, `--orbital-l`
+  and `--sector` are forwarded verbatim; L=1/2 generation uses
+  `--orbital-l 1|2` (and optionally `--sector`).
+- `import` runs native `gausscode basis import SYSTEM --out FILE`
+  (default `build/basis/<system>.txt`), creating parent dirs and
+  refusing to overwrite. Required `--widths FILE` and optional
+  `--directions`, `--sector`, `--l1-widths`/`--l1-directions`,
+  `--l2-widths`/`--l2-directions`, `--kind` and other native import
+  options are forwarded verbatim. `--out` and `--dir` cannot combine.
 - `SYSTEM` is one of `deuteron`, `triton`, `alpha`, `n-alpha`, `a6`.
   Unknown native options after UI options are forwarded verbatim in
-  order to `gausscode basis`; native validates them. Relative paths in
-  forwarded native options resolve against the repository root;
-  `--out`/`--dir` resolve against the caller's cwd.
-- `basis create` uses native generation only; custom-width/A=2
-  spin-local import uses `./build/gausscode basis import ...` directly.
+  order to `gausscode basis`/`basis import`; native validates them.
+  Relative paths in forwarded native options resolve against the
+  repository root; `--out`/`--dir` resolve against the caller's cwd.
 
 #### Tutorial: realistic A=2/A=3 force-set bases
 
@@ -378,8 +386,19 @@ A=3 native trial base:
     --range 2.0 --strength 0 --spin-strength 0 --traps 0
 ```
 
+For an L=1 reference, generate deterministic nonzero directions and an
+optional sector line:
+
+```bash
+./scripts/gausscode_ui.py basis create triton \
+    --out build/basis/triton_l1.txt \
+    --kind spin-local --family trial --shapes 320 --seed 513 \
+    --range 2.0 --strength 0 --spin-strength 0 --traps 0 \
+    --orbital-l 1 --sector 1,1,1,1,-1
+```
+
 A=2 has no native spin-local generator; generate an isotropic X/R width
-file and import it:
+file and import it through the UI wrapper:
 
 ```bash
 python3 - <<'PY' > /tmp/deuteron_widths.txt
@@ -387,7 +406,7 @@ n, lo, hi = 160, 0.05, 30.0
 for i in range(n):
     print(repr(lo * (hi / lo) ** (i / (n - 1))))
 PY
-./build/gausscode basis import deuteron \
+./scripts/gausscode_ui.py basis import deuteron \
     --out build/basis/deuteron.txt \
     --kind spin-local --range 2.0 --strength 0 --spin-strength 0 \
     --traps 0 --widths /tmp/deuteron_widths.txt
@@ -398,10 +417,12 @@ Check `basis check deuteron` / `basis check triton`, then use a base via
 `a3 new --basis build/basis/triton.txt` or the interactive `basis`
 field. For A=3, `a3 new`/`interactive` write the `sector` key, so a
 generated fixture without a fixture `sector` line works; a raw job needs
-`sector=0,1,1,1,1`. Increase `--shapes` (or widths count for A=2) and
-keep the seed fixed to study convergence; use a new filename to compare
-and `basis refresh` to overwrite intentionally. Legacy/dense replay
-fixtures (`ctest --test-dir build -R ExportFixtures[Heavy]` or
+`sector=0,1,1,1,1`. For L=1/2 bases, run with `gausscode-cgv2
+--sector ...` (the UI `a3` form still accepts L=0 only). Increase
+`--shapes` (or widths count for A=2) and keep the seed fixed to study
+convergence; use a new filename to compare and `basis refresh` to
+overwrite intentionally. Legacy/dense replay fixtures
+(`ctest --test-dir build -R ExportFixtures[Heavy]` or
 `.venv/bin/python legacy/scripts/export_basis.py --large --out
 build/fixtures`) are separate replay data and not a drop-in
 zero-strength spin-local force-set basis.

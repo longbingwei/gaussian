@@ -16,8 +16,10 @@ from . import deps
 from .deps import ROOT, UIError
 
 SYSTEMS = ("deuteron", "triton", "alpha", "n-alpha", "a6")
+REALISTIC_SYSTEMS = ("deuteron", "triton")
 DEFAULT_DIR = ROOT / "build" / "basis"
 COMMITTED_DIR = ROOT / "examples" / "force-sets" / "fixtures"
+REALISTIC_DIR = ROOT / "examples" / "force-sets" / "bases"
 LEGACY_DIRS = (
     (ROOT / "build" / "fixtures", "legacy generated",
      "ctest --test-dir build -R ExportFixtures"),
@@ -85,6 +87,15 @@ def list_text(dir_arg=None, include_all=False, full_hash=False,
               no_hash=False):
     """Discover committed, native-generated and legacy-generated bases."""
     lines = []
+    realistic = (sorted(REALISTIC_DIR.glob("*.txt"))
+                 if REALISTIC_DIR.is_dir() else [])
+    if not realistic:
+        lines.append(
+            f"# committed realistic: {deps.display_path(REALISTIC_DIR)}"
+            " (missing)")
+    for path in realistic:
+        lines.append(_entry_line("committed realistic", path, full_hash,
+                                 hash_files=not no_hash))
     committed = (sorted(COMMITTED_DIR.glob("*.txt"))
                  if COMMITTED_DIR.is_dir() else [])
     if not committed:
@@ -138,6 +149,17 @@ def check_text(system=None, out_arg=None, dir_arg=None, binary=None):
                          "[MISSING]")
             ok = False
     lines.append(f"committed examples {committed_ok}/{len(SYSTEMS)} ok")
+    realistic_ok = 0
+    for system_name in REALISTIC_SYSTEMS:
+        path = REALISTIC_DIR / system_file_name(system_name)
+        if path.is_file():
+            realistic_ok += 1
+        else:
+            lines.append(f"committed realistic {deps.display_path(path)} "
+                         "[MISSING]")
+            ok = False
+    lines.append(
+        f"committed realistic {realistic_ok}/{len(REALISTIC_SYSTEMS)} ok")
     native_dir = _resolve_dir(dir_arg)
     if out_arg is not None or system is not None:
         if out_arg is not None:
@@ -167,11 +189,12 @@ def check_text(system=None, out_arg=None, dir_arg=None, binary=None):
 
 
 def generate_basis(system, out_arg=None, dir_arg=None, binary=None,
-                   refresh=False, native_args=()):
+                   refresh=False, native_args=(), import_mode=False):
     """Run native `gausscode basis` to create or refresh one fixture."""
     system_file_name(system)
     if out_arg is not None and dir_arg is not None:
-        raise UIError("basis create/refresh takes --out or --dir, not both")
+        action = "import" if import_mode else "create/refresh"
+        raise UIError(f"basis {action} takes --out or --dir, not both")
     binary_path = deps.resolve_binary(binary, "cgv1")
     if not (binary_path.is_file() and os.access(binary_path, os.X_OK)):
         raise UIError(
@@ -185,32 +208,39 @@ def generate_basis(system, out_arg=None, dir_arg=None, binary=None,
         raise UIError(f"basis output path is a directory: "
                       f"{deps.display_path(path)}")
     if path.exists() and not refresh:
+        hint = ("choose a new --out path" if import_mode
+                else "use `basis refresh` to overwrite")
         raise UIError(
             f"basis fixture already exists: {deps.display_path(path)} "
-            "(use `basis refresh` to overwrite)")
+            f"({hint})")
     old_sha256 = deps.sha256_file(path) if path.is_file() else ""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise UIError(f"cannot create basis directory "
                       f"{deps.display_path(path.parent)}: {exc}")
-    command = [str(binary_path), "basis", system, "--out", str(path)]
+    if import_mode:
+        command = [str(binary_path), "basis", "import", system,
+                   "--out", str(path)]
+    else:
+        command = [str(binary_path), "basis", system, "--out", str(path)]
     command.extend(native_args)
     try:
         completed = subprocess.run(
             command, cwd=str(ROOT), capture_output=True, text=True)
     except OSError as exc:
         raise UIError(f"cannot run gausscode basis: {exc}")
+    label = (f"gausscode basis import {system}" if import_mode
+             else f"gausscode basis {system}")
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout).strip()
-        message = (f"gausscode basis {system} failed "
-                   f"(exit {completed.returncode})")
+        message = f"{label} failed (exit {completed.returncode})"
         if detail:
             message += f": {detail}"
         raise UIError(message)
     if not path.is_file():
         raise UIError(
-            f"gausscode basis did not write {deps.display_path(path)}")
+            f"{label} did not write {deps.display_path(path)}")
     output = "\n".join(part for part in (
         completed.stdout.strip(), completed.stderr.strip()) if part)
     return GeneratedBasis(
@@ -220,6 +250,14 @@ def generate_basis(system, out_arg=None, dir_arg=None, binary=None,
         old_sha256=old_sha256,
         output=output,
     )
+
+
+def import_basis(system, out_arg=None, dir_arg=None, binary=None,
+                 native_args=()):
+    """Run native `gausscode basis import` for one fixture."""
+    return generate_basis(system, out_arg=out_arg, dir_arg=dir_arg,
+                          binary=binary, refresh=False,
+                          native_args=native_args, import_mode=True)
 
 
 def format_generated(result, refresh=False, full_hash=False):
