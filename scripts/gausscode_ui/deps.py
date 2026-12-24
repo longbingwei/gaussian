@@ -30,6 +30,7 @@ BUILD_HINTS = {
     "cgv1": "cmake --build build --target gausscode",
 }
 FIXTURE_HINT = "ctest --test-dir build -R ExportFixtures"
+NATIVE_OVERLAP_TOLERANCE = "1e-8"
 SUPPORTED_SYSTEMS = ("deuteron", "triton")
 OUTPUT_KEYS = ("csv", "record", "state")
 
@@ -65,6 +66,36 @@ def display_path(path):
         return str(path.resolve().relative_to(ROOT))
     except ValueError:
         return str(path)
+
+
+def fixture_overlap_tolerance(path):
+    """Display-only read of the fixture's overlap_tolerance line.
+
+    This is the sole fixture-header read in the UI (for showing the
+    default in the interactive form); semantic parsing/validation stays
+    in native `job --check`. Missing/invalid values fall back to the
+    native default 1e-8.
+    """
+    if not path:
+        return NATIVE_OVERLAP_TOLERANCE
+    try:
+        text = resolve_root_path(path).read_text()
+    except (OSError, UnicodeDecodeError):
+        return NATIVE_OVERLAP_TOLERANCE
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == "overlap_tolerance":
+            try:
+                value = float(parts[1])
+            except ValueError:
+                return NATIVE_OVERLAP_TOLERANCE
+            if value > 0.0 and value < float("inf") and value == value:
+                return parts[1]
+            return NATIVE_OVERLAP_TOLERANCE
+    return NATIVE_OVERLAP_TOLERANCE
 
 
 def resolve_job_path(job_arg, cwd=None):

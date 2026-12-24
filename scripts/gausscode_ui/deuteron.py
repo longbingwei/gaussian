@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from .deps import ROOT, UIError, query_cgv2_defaults
+from .deps import (ROOT, UIError, fixture_overlap_tolerance,
+                   query_cgv2_defaults)
 from .job import read_job
 
 KEY = "deuteron"
@@ -39,6 +40,7 @@ class FormState:
     omega0: str
     stop_at: str
     overlap_tolerance: str
+    overlap_default: str
     run_dir: str
     h0_a: str = ""
     h0_re: str = ""
@@ -198,13 +200,15 @@ def initial_state(set_number="0", now=None):
     """Form state seeded from the committed setN deuteron template job."""
     values = base_values(set_number)
     set_num = validate_set(values.get("force_set", set_number))
+    basis = values.get("basis", DEFAULT_BASIS)
     return FormState(
         set_number=set_num,
         inventory=values.get("inventory", default_inventory(set_num)),
-        basis=values.get("basis", DEFAULT_BASIS),
+        basis=basis,
         omega0=values.get("omega0", "0.5"),
         stop_at=values.get("stop_at", "W2"),
         overlap_tolerance=values.get("overlap_tolerance", ""),
+        overlap_default=fixture_overlap_tolerance(basis),
         run_dir=default_run_dir(set_num, now),
         base_values=dict(values),
         **_target_state(values),
@@ -240,13 +244,15 @@ def state_from_job(job_path, now=None):
     stamp = _timestamp(now)
     resolved = path.resolve()
     parent = resolved.parent.name or "job"
+    basis = values.get("basis", DEFAULT_BASIS)
     return FormState(
         set_number=set_num,
         inventory=values.get("inventory", default_inventory(set_num)),
-        basis=values.get("basis", DEFAULT_BASIS),
+        basis=basis,
         omega0=values.get("omega0", "0.5"),
         stop_at=values.get("stop_at", "W2"),
         overlap_tolerance=values.get("overlap_tolerance", ""),
+        overlap_default=fixture_overlap_tolerance(basis),
         run_dir=str(ROOT / "runs" / f"{parent}-{resolved.stem}-{stamp}"),
         base_values=dict(values),
         **_target_state(values),

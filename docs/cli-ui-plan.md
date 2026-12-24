@@ -196,7 +196,8 @@ deliberately narrow for the first trial:
   `deuteron` default and `a3`/`triton` option; the change menu also
   switches system; the explicit `a3 interactive` shortcut skips the
   prompt; form fields `force set`, `inventory`,
-  `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`, H0 pair
+  `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`
+  (displays the fixture's value, e.g. `[1e-8]`), H0 pair
   targets prefilled from native defaults unless the base job has explicit
   targets, fixed-range `R` prompted only when exactly one of `a`/`r_e`
   is set (or `R` is already set), `run directory`; defaults shown,

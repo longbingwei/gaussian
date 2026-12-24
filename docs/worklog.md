@@ -1,3 +1,19 @@
+# 2026-12-24: R210 show fixture default overlap tolerance in interactive form
+
+- Added `deps.fixture_overlap_tolerance(path)` (display-only read of the
+  fixture `overlap_tolerance` line; missing/invalid fallback `1e-8`) and
+  `FormState.overlap_default` in deuteron/A=3; `interactive` displays the
+  concrete default (e.g. `[1e-8]`) instead of `(fixture default)` and
+  refreshes it when the `basis` field is edited. Empty input still omits
+  the job key.
+- Tests: committed fixture `1e-8`, custom `2.5e-9`, missing/line-less
+  fallback `1e-8`, basis-edit refresh, custom-fixture base-job prompt
+  (`TestGausscodeUi` 82 tests).
+- Docs: manual interactive section, cli-ui-plan, testing, open-items
+  O55.
+- Gates: `TestGausscodeUi` 82 tests in 29.01 s; `py_compile` and
+  `git diff --check` clean (no C++ changes).
+
 # 2026-12-24: R209 numeric H0/W1 3NF/4NF controls and manybody query
 
 - Native cgv2: added `ReadOptions::disableH0ThreeNf`/`disableH0FourNf`;

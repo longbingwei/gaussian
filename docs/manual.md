@@ -907,7 +907,10 @@ job path relative when it is inside the repository.
 deuteron; `a3`/`triton` selects the A=3 form) and then asks for `force
 set` (0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
 (h0 = ħω0, job key `omega0`), `stop level` (default `W2`), `overlap
-tolerance` (empty shows `(fixture default)`), the H0 pair
+tolerance` (empty uses and displays the selected fixture's
+`overlap_tolerance`, e.g. `[1e-8]`, falling back to the native default
+`1e-8` if absent/invalid; editing `basis` refreshes the displayed
+default), the H0 pair
 target fields (`H0 a/r_e (fm)` plus conditional fixed-range `H0 R (fm)`
 for Sets 0/1; `H0 1S0 ...` and `H0 3S1 ...` for Set 2; prefilled from the
 native defaults for the
@@ -931,8 +934,10 @@ The A=3 form adds `Z (protons)`, `L (orbital)`, `S (total spin)` and
 inventory, basis and target defaults, keeping the current `force set`.
 `--job BASE` accepts deuteron or triton force-set jobs (the system
 prompt defaults to the job's system) and must have an `inventory` key;
-dense base jobs and base jobs with `state` are rejected. Keys of `BASE`
-outside the form fields (for
+dense base jobs and base jobs with `state` are rejected. The overlap
+default is read from the fixture's `overlap_tolerance` line for display
+only; all fixture validation remains native. Keys of `BASE` outside the
+form fields (for
 example `nn_table_w1`) are preserved; `csv`/`record` output keys are
 dropped (redirected into the run directory). Each field shows its
 default; Enter keeps it, `?` shows help, `q` quits. Changing `set`

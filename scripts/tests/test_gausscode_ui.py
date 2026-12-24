@@ -1467,8 +1467,7 @@ class TestInteractive(UIBase):
         self.assertTrue((run_dir / "out.csv").is_file())
         self.assertIn("trap (ħω0, MeV) [0.5]: ", script.prompts)
         self.assertIn("stop level [W2]: ", script.prompts)
-        self.assertIn("overlap tolerance [(fixture default)]: ",
-                      script.prompts)
+        self.assertIn("overlap tolerance [1e-8]: ", script.prompts)
         self.assertIn("H0 a (fm) [14.04720563349528]: ",
                       script.prompts)
         self.assertIn("H0 r_e (fm) [2.2165]: ", script.prompts)
@@ -1511,6 +1510,36 @@ class TestInteractive(UIBase):
         self.assertNotIn("H0 R (fm)", " ".join(script.prompts))
         job_txt = (run_dir / "job.txt").read_text()
         self.assertNotIn("pair_h0_", job_txt)
+
+    def test_fixture_overlap_tolerance_display_and_basis_edit(self):
+        fixture = ROOT / "examples/force-sets/fixtures/deuteron.txt"
+        self.assertEqual(deps.fixture_overlap_tolerance(fixture), "1e-8")
+        custom = self.tmp / "custom_fx.txt"
+        custom.write_text(fixture.read_text().replace(
+            "overlap_tolerance 1e-8", "overlap_tolerance 2.5e-9"))
+        self.assertEqual(deps.fixture_overlap_tolerance(custom), "2.5e-9")
+        self.assertEqual(
+            deps.fixture_overlap_tolerance(self.tmp / "missing.txt"), "1e-8")
+        no_line = self.tmp / "noline.txt"
+        no_line.write_text("system deuteron\n")
+        self.assertEqual(deps.fixture_overlap_tolerance(no_line), "1e-8")
+        state = deuteron.initial_state("0")
+        self.assertEqual(state.overlap_default, "1e-8")
+        edited = interactive._prompt_field(
+            state, "basis", "basis", "text", "",
+            lambda prompt="": str(custom), None, deuteron)
+        self.assertEqual(edited.overlap_default, "2.5e-9")
+        job_path = self.write_text(
+            "custom_basis.job", self.deuteron_job_text(basis=str(custom)))
+        binary, _ = make_fake(self.tmp)
+        script = ScriptedInput([""] * 9 + ["q"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = interactive.run_interactive(
+                base_job=str(job_path), binary=str(binary),
+                input_func=script)
+        self.assertEqual(code, 0)
+        self.assertIn("overlap tolerance [2.5e-9]: ", script.prompts)
 
     def test_again_refreshes_run_dir_and_avoids_collision(self):
         binary, _ = make_fake(self.tmp)

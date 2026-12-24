@@ -49,7 +49,8 @@ FIELDS_PRE = [
     ("stop_at", "stop level", "stop",
      "Perturbation stop level H0|W1|W2 (default W2)"),
     ("overlap_tolerance", "overlap tolerance", "tolerance",
-     "Positive overlap tolerance; empty = fixture default"),
+     "Positive overlap tolerance; empty uses the fixture default shown "
+     "in brackets"),
 ]
 
 RUN_DIR_FIELD = (
@@ -148,11 +149,15 @@ def _display(value):
     return value if value != "" else "(fixture default)"
 
 
-def _field_display(attr, value, form):
+def _field_display(attr, value, form, state=None):
     if attr == "system":
         return _form_key(form)
     if attr in form.TARGET_JOB_KEYS:
         return value if value != "" else "(unset)"
+    if attr == "overlap_tolerance" and value == "":
+        default = (getattr(state, "overlap_default", "")
+                   if state is not None else "")
+        return default or deps.NATIVE_OVERLAP_TOLERANCE
     if attr == "run_dir" and value:
         return display_path(value)
     return _display(value)
@@ -208,7 +213,7 @@ def _prompt_system(state, form, input_func, prefill_state):
 def _prompt_field(state, attr, label, kind, help_text, input_func,
                   prefill_state, form):
     current = getattr(state, attr)
-    display = _field_display(attr, current, form)
+    display = _field_display(attr, current, form, state)
     if kind == "set":
         value = _ask(label, current, display, help_text,
                      form.validate_set, input_func)
@@ -241,7 +246,10 @@ def _prompt_field(state, attr, label, kind, help_text, input_func,
     else:  # path
         validate = lambda text: form.validate_nonempty("run dir", text)
     value = _ask(label, current, display, help_text, validate, input_func)
-    return dataclasses.replace(state, **{attr: value})
+    updates = {attr: value}
+    if attr == "basis":
+        updates["overlap_default"] = deps.fixture_overlap_tolerance(value)
+    return dataclasses.replace(state, **updates)
 
 
 def _full_form(state, input_func, prefill_state, form,
@@ -285,7 +293,7 @@ def _change_menu(state, input_func, prefill_state, form,
         value = (_form_key(form) if attr == "system"
                  else getattr(state, attr))
         print(f"  {index}) {label} = "
-              f"{_field_display(attr, value, form)}")
+              f"{_field_display(attr, value, form, state)}")
         aliases[str(index)] = attr
         aliases[attr] = attr
         aliases[label.split(" (", 1)[0]] = attr
@@ -338,7 +346,7 @@ def _review_text(plan, state, form, include_system=False):
         value = (_form_key(form) if attr == "system"
                  else getattr(state, attr))
         lines.append(f"  {label:<19} "
-                     f"{_field_display(attr, value, form)}")
+                     f"{_field_display(attr, value, form, state)}")
     lines.append(f"  binary              {display_path(plan.binary)} "
                  + ("[ok]" if plan.binary_exists else "[MISSING]"))
     if plan.probe_command is not None:
