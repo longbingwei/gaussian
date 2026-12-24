@@ -1,3 +1,32 @@
+# 2026-12-25: R223 OpenMP for explicit-sector and table primitives
+
+- `cpp/src/ExplicitSpin.cpp`: add `#pragma omp parallel for
+  schedule(dynamic, 1)` over bra shapes in
+  `buildExplicitSectorMatrices`; each thread writes distinct
+  symmetric pair entries and the serial symmetrization still follows.
+- `cpp/src/ExplicitTensor.cpp`: parallelize the outer bra-shape /
+  transition loops in `explicitPairWavePrimitiveLinearLinear`,
+  `explicitPairWavePrimitiveQuadratic`, the cluster linear and
+  scalar-quadratic pair-wave primitives, and `explicitTensorPrimitive`;
+  move per-kernel scratch (`skvals`, `sumBy`) into iteration-local
+  storage and keep row-disjoint `acc` writes.
+- `cpp/tests/TestExplicitMomentum.cpp`: R223 compares the L=1
+  linear-linear primitive at `omp_set_num_threads(1)` and `(4)` to
+  `1e-12` relative tolerance.
+- Docs: `docs/kernels.md` documents the additional OpenMP loops;
+  `docs/testing.md` notes the R222/R223 test coverage.
+- Benchmark: `gausscode-cgv2 job build/3n_trap_l1.job --format table`
+  (640 shapes, omega0=16.5884, stop_at H0) dropped from 42.27 s after
+  R222 (serial reference assembly) to 12.24 s with R223 (16 threads,
+  user 95.61 s), with unchanged E0=-68.38654441735227 MeV and
+  r_m=1.1170349631944032 fm; cgv1 dense direct-H0 640 levels=1 is
+  10.51 s (user 52.62 s).
+- Gates: full `check-all --parallel 12` passed (default 90/90 in
+  155.49 s, heavy 4/4 in 105.92 s, legacy 23/23 in 21.449 s,
+  reference data OK 41.8 s); `clang-format --dry-run -Werror` on
+  changed C++ files, `OMP_NUM_THREADS=4 ./build/TestExplicitMomentum`,
+  markdown link check and `git diff --check` clean.
+
 # 2026-12-25: R222 skip unused W1/W2 and response work for stop_at=H0
 
 - `cpp/src/PerturbativeSector.cpp`: when `spec.stop ==

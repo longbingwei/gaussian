@@ -1028,6 +1028,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
     out.neutronProjector.assign(size, 0.0);
   }
   const int d2 = dim * dim;
+#pragma omp parallel for schedule(dynamic, 1)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *ui =

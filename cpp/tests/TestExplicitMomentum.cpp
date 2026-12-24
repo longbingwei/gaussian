@@ -14,6 +14,9 @@
 #include <vector>
 
 #include <lapacke.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 #include <unistd.h>
 
 #include "gausscode/Blocks.h"
@@ -2331,6 +2334,28 @@ int main() {
     CHECK_CLOSE(gotLin[0], wantLin, 1e-11 * std::max(1.0, std::fabs(wantLin)));
     CHECK_CLOSE(gotLinY[0], wantLin, 1e-11 * std::max(1.0, std::fabs(wantLin)));
     CHECK_CLOSE(gotLinZ[0], 0.0, 1e-12 * std::max(1.0, std::fabs(radialP)));
+#ifdef _OPENMP
+    {
+      Basis many = lin;
+      many.shapes = 4;
+      many.widths = {0.6, 1.0, 1.7, 3.0};
+      many.directions = {1.0, -0.5, 0.25, 0.75};
+      omp_set_num_threads(1);
+      const std::vector<double> serial = explicitPairWavePrimitiveLinearLinear(
+          2, many, spP, many, spP, table, {tP}, 0);
+      omp_set_num_threads(4);
+      const std::vector<double> parallel =
+          explicitPairWavePrimitiveLinearLinear(2, many, spP, many, spP, table,
+                                                {tP}, 0);
+      omp_set_num_threads(1);
+      CHECK(serial.size() == parallel.size());
+      double diff = 0.0;
+      for (size_t z = 0; z < std::min(serial.size(), parallel.size()); ++z)
+        diff = std::max(diff, std::fabs(serial[z] - parallel[z]));
+      const double scale = std::max(maxAbs(serial), maxAbs(parallel));
+      CHECK(diff <= 1e-12 * std::max(1.0, scale));
+    }
+#endif
     // The S-wave pair block has no l=1 component for A=2.
     const SpinIsospinSpace spS0 = spinIsospinSpace(2, 0, 0);
     ExplicitTensorTerm tS0{&table.s1s0, 0, 0, 0, 0, 1, 1.0, &table};

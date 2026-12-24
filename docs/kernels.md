@@ -243,3 +243,9 @@ symmetry for `(C u)·(C v)`. `kinetic` and `trace` are the scalar
   `min(cpu, 8)` unless set; the CLI `--threads` writes it before the
   solve. `spatial_operators` runs under `threadpool_limits(limits=1)`
   (BLAS single-threaded for determinism; no measured eigh gain here).
+- **Explicit-sector and table primitives**: `ExplicitSpin.cpp`'s
+  `buildExplicitSectorMatrices` parallelizes the outer bra-shape loop
+  (row-disjoint writes, later symmetrized), and `ExplicitTensor.cpp`'s
+  L=1/L=2 pair-wave and tensor primitive loops parallelize their outer
+  bra-shape or transition loops (R223). Each thread keeps its own
+  spectral-kernel scratch buffers; serial builds ignore the pragmas.

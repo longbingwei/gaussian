@@ -1089,13 +1089,13 @@ std::vector<double> explicitPairWavePrimitiveLinearLinear(
   for (int a = 0; a < np; ++a)
     wd[a] = table.w[a] * table.p[a] * table.p[a];
   std::vector<Complex> acc((size_t)rows * cols, Complex(0.0, 0.0));
-  std::vector<double> skvals((size_t)lmaxTerm + 1);
   const double harm = 3.0 / (4.0 * kPi);
   const double overall = harm * 2.0; // per-side k^2, k=sqrt(3/(2 pi))
   for (int q = 0; q < nperm; ++q) {
     const double wq = sw.weights[q];
     for (int k = 0; k < npair; ++k) {
       const double *F = &frames[(size_t)k * d * d];
+#pragma omp parallel for schedule(dynamic, 1)
       for (int i = 0; i < nB; ++i) {
         const double *Bi = &braBasis.widths[(size_t)i * d * d];
         const double *ui = &braBasis.directions[(size_t)i * d];
@@ -1127,6 +1127,7 @@ std::vector<double> explicitPairWavePrimitiveLinearLinear(
           for (int a = 0; a < m; ++a)
             for (int b = 0; b < m; ++b)
               contraction += bra.uz[a] * Ninv[a * m + b] * ket.uz[b];
+          std::vector<double> skvals((size_t)lmaxTerm + 1);
           std::vector<Complex> sumBy(active.size() * 9, Complex(0.0, 0.0));
           for (int a = 0; a < np; ++a) {
             const double pa = table.p[a];
@@ -1353,11 +1354,12 @@ std::vector<double> buildClusterLinearPairWavePotential(
   for (const Active &at : active)
     for (const auto &cf : at.coeff)
       lmaxTerm = std::max(lmaxTerm, cf.lmaxL);
-  std::vector<double> skvals((size_t)lmaxTerm + 1);
-  std::vector<Complex> sumBy(trans.size());
+#pragma omp parallel for schedule(dynamic, 1)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *ui = &basis.directions[(size_t)i * d];
+    std::vector<double> skvals((size_t)lmaxTerm + 1);
+    std::vector<Complex> sumBy(trans.size());
     for (int j = 0; j < n; ++j) {
       for (int q = 0; q < nperm; ++q) {
         const int entry = kb.offsets[(size_t)j] + q;
@@ -1665,14 +1667,15 @@ std::vector<double> buildClusterScalarQuadraticPairWavePotential(
   std::vector<double> wd((size_t)np);
   for (int a = 0; a < np; ++a)
     wd[(size_t)a] = table.w[a] * table.p[a] * table.p[a];
-  std::vector<double> skvals((size_t)lmaxTerm + 1);
-  std::vector<Complex> sumBy(trans.size());
   std::vector<Complex> acc((size_t)rows * cols, Complex(0.0, 0.0));
   for (int q = 0; q < nperm; ++q) {
     for (int k = 0; k < npair; ++k) {
       const double *F = &frames[(size_t)k * d * d];
+#pragma omp parallel for schedule(dynamic, 1)
       for (int i = 0; i < nB; ++i) {
         const double *Bi = &braBasis.widths[(size_t)i * d * d];
+        std::vector<double> skvals((size_t)lmaxTerm + 1);
+        std::vector<Complex> sumBy(trans.size());
         for (int j = 0; j < nK; ++j) {
           const int entry = kb.offsets[(size_t)j] + q;
           const double *Brot = &kb.widths[(size_t)entry * d * d];
@@ -1944,11 +1947,11 @@ std::vector<double> explicitPairWavePrimitiveQuadratic(
   for (int a = 0; a < np; ++a)
     wd[a] = table.w[a] * table.p[a] * table.p[a];
   std::vector<Complex> acc((size_t)rows * cols, Complex(0.0, 0.0));
-  std::vector<double> skvals((size_t)lmaxTerm + 1);
   for (int q = 0; q < nperm; ++q) {
     const double wq = sw.weights[q];
     for (int k = 0; k < npair; ++k) {
       const double *F = &frames[(size_t)k * d * d];
+#pragma omp parallel for schedule(dynamic, 1)
       for (int i = 0; i < nB; ++i) {
         const double *Bi = &braBasis.widths[(size_t)i * d * d];
         for (int j = 0; j < nK; ++j) {
@@ -1995,6 +1998,7 @@ std::vector<double> explicitPairWavePrimitiveQuadratic(
           const double aB2 = alphaBra * alphaBra;
           const double aK2 = alphaKet * alphaKet;
           const double cross = 2.0 * alphaBra * alphaKet;
+          std::vector<double> skvals((size_t)lmaxTerm + 1);
           std::vector<Complex> sumBy(active.size() * 9, Complex(0.0, 0.0));
           for (int a = 0; a < np; ++a) {
             const double pa = table.p[a];
@@ -2143,6 +2147,7 @@ std::vector<double> explicitTensorPrimitive(const ExplicitTensorKernel &kernel,
           }
         blockByT[(size_t)t] = std::move(blk);
       }
+#pragma omp parallel for schedule(dynamic, 1)
       for (int i = 0; i < nB; ++i)
         for (int j = 0; j < nK; ++j) {
           const double g0 = kernel.orbital[orbIndex(0, q, k, i, j)];
