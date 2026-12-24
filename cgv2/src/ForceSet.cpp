@@ -25,6 +25,13 @@ namespace {
 
 constexpr const char *kInventoryHeader = "gausscode operator inventory v1";
 
+// Nijmegen PWA 1995 NN S-wave low-energy parameters (fm):
+// a_1S0 = -23.739, r_e,1S0 = 2.680, a_3S1 = 5.420, r_e,3S1 = 1.753.
+constexpr double kDefaultSingletAFm = -23.739;
+constexpr double kDefaultSingletReFm = 2.680;
+constexpr double kDefaultTripletAFm = 5.420;
+constexpr double kDefaultTripletReFm = 1.753;
+
 bool near(double a, double b) {
   return std::fabs(a - b) <=
          1e-12 * std::max({1.0, std::fabs(a), std::fabs(b)});
@@ -1080,6 +1087,34 @@ std::string targetField(const char *name, const std::optional<double> &value) {
 }
 
 } // namespace
+
+H0PairDefaultTargets defaultH0PairTargets(ForceSet set) {
+  H0PairDefaultTargets out;
+  out.singletAFm = kDefaultSingletAFm;
+  out.singletReFm = kDefaultSingletReFm;
+  out.tripletAFm = kDefaultTripletAFm;
+  out.tripletReFm = kDefaultTripletReFm;
+  if (set == ForceSet::Set2) {
+    out.perChannel = true;
+  } else {
+    out.perChannel = false;
+    out.aFm = 2.0 / (1.0 / out.singletAFm + 1.0 / out.tripletAFm);
+    out.reFm = 0.5 * (out.singletReFm + out.tripletReFm);
+  }
+  return out;
+}
+
+std::string pairDefaultTargetsRecord(ForceSet set) {
+  const H0PairDefaultTargets d = defaultH0PairTargets(set);
+  auto channel = [](double a, double re) {
+    return "a=" + gausscode::formatDouble(a) +
+           ",re=" + gausscode::formatDouble(re);
+  };
+  if (d.perChannel)
+    return "singlet:" + channel(d.singletAFm, d.singletReFm) +
+           ";triplet:" + channel(d.tripletAFm, d.tripletReFm);
+  return "common:" + channel(d.aFm, d.reFm);
+}
 
 std::string pairForceRecord(const ResolvedForceSet &spec, Placement placement) {
   validateForceSetSchema(spec);

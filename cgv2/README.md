@@ -28,7 +28,10 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
     singlet/triplet ranges for Set-2 H0; W1 targets rejected;
     `pair_targets`/`pair_observables` provenance (R201: `pair_observables`
     is always emitted for the resolved H0 pair, strengths or targets; job
-    target overrides replace the inventory H0 pair entirely); core resolver in
+    target overrides replace the inventory H0 pair entirely); R202 adds
+    native default H0 pair targets (`defaultH0PairTargets`/
+    `pairDefaultTargetsRecord`: Nijmegen PWA values, SU(4) average for
+    Sets 0/1, per-channel for Set 2); core resolver in
     `cpp/inc/gausscode/SeparableScattering.h`
   - schema validation, CLI/job override semantics (`--term`,
     `--term-w1`, W1 disable flags, `--nn-table-w1`)
@@ -110,8 +113,10 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   `pair_observables` capability lines and the `pair_targets=` record
   token; R201 always prints `pair_observables:`/`pair_observables=` for
   the resolved H0 pair (both strengths and targets) and tests the
-  override-replacement and partial-target rejection contract. The cgv1
-  `gausscode` CLI and its force-set path are unchanged
+  override-replacement and partial-target rejection contract; R202 adds
+  `defaults --force-set 0|1|2` (default target job keys, no inventory or
+  basis needed) and the `pair_default_targets:` capabilities line. The
+  cgv1 `gausscode` CLI and its force-set path are unchanged
   (legacy cgv1 inventories keep a single `range_fm` per `SeparablePair`).
 - `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run/job paths,
   golden rows, record/table output, `--two-mt`, `--stop-at H0|W1|W2`,

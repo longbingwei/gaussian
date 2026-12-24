@@ -74,6 +74,25 @@ def make_fake(directory, csv_text=FORCE_SET_CSV,
     lines = [
         "#!/bin/sh",
         f'printf "%s|cwd=%s\\n" "$*" "$PWD" >> "{args_log}"',
+        'if [ "$1" = "defaults" ]; then',
+        '  setnum="0"',
+        '  prev=""',
+        '  for arg in "$@"; do',
+        '    if [ "$prev" = "--force-set" ]; then setnum="$arg"; fi',
+        '    case "$arg" in --force-set=*) '
+        'setnum="${arg#--force-set=}" ;; esac',
+        '    prev="$arg"',
+        '  done',
+        '  if [ "$setnum" = "2" ]; then',
+        "    printf 'force_set = 2\\npair_h0_singlet_a_fm = -23.739\\n"
+        "pair_h0_singlet_re_fm = 2.68\\npair_h0_triplet_a_fm = 5.42\\n"
+        "pair_h0_triplet_re_fm = 1.753\\n'",
+        "  else",
+        "    printf 'force_set = %s\\npair_h0_a_fm = 14.04720563349528\\n"
+        "pair_h0_re_fm = 2.2165\\n' \"$setnum\"",
+        "  fi",
+        "  exit 0",
+        "fi",
         'for arg in "$@"; do',
         '  if [ "$arg" = "--check" ]; then',
         f'    cat "{probe_file}"',
@@ -581,7 +600,8 @@ class TestRun(UIBase):
 class TestNew(UIBase):
     def test_new_stdout_header_and_keys(self):
         code, out, err = call_cli(
-            ["deuteron", "new", "--set", "1", "--stop-at", "W1"])
+            ["deuteron", "new", "--set", "1", "--stop-at", "W1",
+             "--no-default-targets"])
         self.assertEqual(code, 0, err)
         header = [line for line in out.splitlines()
                   if line.startswith("#")]
@@ -617,8 +637,8 @@ class TestNew(UIBase):
             ["deuteron", "new", "--set", "2", "--inventory",
              "examples/force-sets/set2/deuteron.inv", "--basis",
              "examples/force-sets/fixtures/deuteron.txt", "--trap", "2.0",
-             "--stop-at", "H0", "--overlap-tolerance", "1e-6", "--out",
-             str(out_path)])
+             "--stop-at", "H0", "--overlap-tolerance", "1e-6",
+             "--no-default-targets", "--out", str(out_path)])
         self.assertEqual(code, 0, err)
         self.assertIn("wrote", out)
         launcher = ("./scripts/gausscode_ui.py"
@@ -631,11 +651,13 @@ class TestNew(UIBase):
         self.assertEqual(values["stop_at"], "H0")
         self.assertEqual(values["overlap_tolerance"], "1e-6")
         code, _, err = call_cli(
-            ["deuteron", "new", "--out", str(out_path)])
+            ["deuteron", "new", "--out", str(out_path),
+             "--no-default-targets"])
         self.assertEqual(code, 2)
         self.assertIn("already exists", err)
         code, _, err = call_cli(
-            ["deuteron", "new", "--out", str(out_path), "--force"])
+            ["deuteron", "new", "--out", str(out_path), "--force",
+             "--no-default-targets"])
         self.assertEqual(code, 0, err)
 
     def test_new_invalid_values(self):
@@ -649,15 +671,60 @@ class TestNew(UIBase):
         code, _, _ = call_cli(["deuteron", "new", "--stop-at", "W9"])
         self.assertEqual(code, 2)
         missing = self.tmp / "missing_dir" / "job.txt"
-        code, _, err = call_cli(["deuteron", "new", "--out", str(missing)])
+        code, _, err = call_cli(
+            ["deuteron", "new", "--out", str(missing),
+             "--no-default-targets"])
         self.assertEqual(code, 2)
         self.assertIn("cannot write", err)
         self.assertNotIn("Traceback", err)
 
-    def test_new_target_flags(self):
+    def test_new_defaults_query_with_fake(self):
+        binary, args_log = make_fake(self.tmp)
         code, out, err = call_cli(
-            ["deuteron", "new", "--set", "0", "--a", "6.424212294744347",
-             "--re", "2.568893813594401"])
+            ["deuteron", "new", "--set", "0", "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        path = self.write_text("new_def0.job", out)
+        values = job.read_job(path)
+        self.assertEqual(values["pair_h0_a_fm"], "14.04720563349528")
+        self.assertEqual(values["pair_h0_re_fm"], "2.2165")
+        self.assertNotIn("pair_h0_range_fm", values)
+        self.assertIn("defaults --force-set 0",
+                      args_log.read_text())
+        code, out, err = call_cli(
+            ["deuteron", "new", "--set", "2", "--binary", str(binary)])
+        self.assertEqual(code, 0, err)
+        path = self.write_text("new_def2.job", out)
+        values = job.read_job(path)
+        self.assertEqual(values["pair_h0_singlet_a_fm"], "-23.739")
+        self.assertEqual(values["pair_h0_singlet_re_fm"], "2.68")
+        self.assertEqual(values["pair_h0_triplet_a_fm"], "5.42")
+        self.assertEqual(values["pair_h0_triplet_re_fm"], "1.753")
+        self.assertNotIn("pair_h0_a_fm", values)
+        self.assertIn("defaults --force-set 2",
+                      args_log.read_text())
+
+    def test_new_no_default_targets_and_missing_binary(self):
+        code, out, err = call_cli(
+            ["deuteron", "new", "--set", "2", "--no-default-targets"])
+        self.assertEqual(code, 0, err)
+        path = self.write_text("new_nodef.job", out)
+        values = job.read_job(path)
+        for key in ("pair_h0_a_fm", "pair_h0_singlet_a_fm",
+                    "pair_h0_triplet_a_fm"):
+            self.assertNotIn(key, values)
+        missing = self.tmp / "missing_binary"
+        code, _, err = call_cli(
+            ["deuteron", "new", "--set", "0", "--binary", str(missing)])
+        self.assertEqual(code, 2)
+        self.assertIn("missing cgv2 binary", err)
+        self.assertIn("--no-default-targets", err)
+
+    def test_new_target_flags(self):
+        missing = self.tmp / "missing_binary"
+        code, out, err = call_cli(
+            ["deuteron", "new", "--set", "0", "--a",
+             "6.424212294744347", "--re", "2.568893813594401",
+             "--binary", str(missing)])
         self.assertEqual(code, 0, err)
         path = self.write_text("new_t0.job", out)
         values = job.read_job(path)
@@ -666,7 +733,7 @@ class TestNew(UIBase):
         code, out, err = call_cli(
             ["deuteron", "new", "--set", "2", "--singlet-a", "-18.9",
              "--singlet-re", "2.75", "--triplet-a", "5.42",
-             "--triplet-re", "1.753"])
+             "--triplet-re", "1.753", "--binary", str(missing)])
         self.assertEqual(code, 0, err)
         path = self.write_text("new_t2.job", out)
         values = job.read_job(path)
@@ -882,9 +949,68 @@ class TestInteractive(UIBase):
         self.assertIn("stop level [W2]: ", script.prompts)
         self.assertIn("overlap tolerance [(fixture default)]: ",
                       script.prompts)
+        self.assertIn("H0 a (fm) [14.04720563349528]: ",
+                      script.prompts)
+        self.assertIn("H0 r_e (fm) [2.2165]: ", script.prompts)
+        self.assertIn("H0 R (fm) [(unset)]: ", script.prompts)
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("# gausscode_ui generated deuteron job", job_txt)
         self.assertIn("stop_at = W2", job_txt)
+        self.assertIn("pair_h0_a_fm = 14.04720563349528", job_txt)
+        self.assertIn("pair_h0_re_fm = 2.2165", job_txt)
+
+    def test_set2_defaults_prefilled_and_set_change_requery(self):
+        binary, args_log = make_fake(self.tmp)
+        run_dir = self.tmp / "int_set2"
+        answers = (["2"] + [""] * 11 + [str(run_dir), "", "n"])
+        code, out, script = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("H0 1S0 a (fm) [-23.739]: ", script.prompts)
+        self.assertIn("H0 1S0 r_e (fm) [2.68]: ", script.prompts)
+        self.assertIn("H0 3S1 a (fm) [5.42]: ", script.prompts)
+        self.assertIn("H0 3S1 r_e (fm) [1.753]: ", script.prompts)
+        self.assertNotIn("H0 a (fm)", " ".join(script.prompts))
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertIn("pair_h0_singlet_a_fm = -23.739", job_txt)
+        self.assertIn("pair_h0_triplet_re_fm = 1.753", job_txt)
+        self.assertNotIn("pair_h0_a_fm", job_txt)
+        log = args_log.read_text()
+        self.assertIn("defaults --force-set 0", log)
+        self.assertIn("defaults --force-set 2", log)
+
+    def test_none_clears_prefilled_targets_to_inventory_strengths(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "int_clear"
+        answers = ([""] * 6 + ["none", "none", ""] +
+                   [str(run_dir), "", "n"])
+        code, out, _ = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertNotIn("pair_h0_", job_txt)
+
+    def test_base_job_targets_stay_explicit(self):
+        binary, _ = make_fake(self.tmp)
+        base = self.write_text(
+            "base_targets.job",
+            "system = deuteron\n"
+            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "inventory = examples/force-sets/set0/deuteron.inv\n"
+            "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
+            "no_w1_3nf = yes\nno_w1_4nf = yes\n"
+            "pair_h0_a_fm = 6.424212294744347\n"
+            "pair_h0_range_fm = 2.0\n")
+        run_dir = self.tmp / "int_base_targets"
+        answers = [""] * 9 + [str(run_dir), "", "n"]
+        code, out, script = self.run_session(
+            answers, binary, base_job=str(base))
+        self.assertEqual(code, 0)
+        self.assertIn("H0 a (fm) [6.424212294744347]: ", script.prompts)
+        self.assertIn("H0 r_e (fm) [(unset)]: ", script.prompts)
+        self.assertIn("H0 R (fm) [2.0]: ", script.prompts)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertIn("pair_h0_a_fm = 6.424212294744347", job_txt)
+        self.assertIn("pair_h0_range_fm = 2.0", job_txt)
+        self.assertNotIn("pair_h0_re_fm", job_txt)
 
     def test_change_field_loop_and_again(self):
         binary, _ = make_fake(self.tmp)
@@ -1051,7 +1177,8 @@ class TestInteractive(UIBase):
         ]
         code, out, script = self.run_session(answers, binary)
         self.assertEqual(code, 0)
-        self.assertIn("H0 a (fm) [(unset)]: ", script.prompts)
+        self.assertIn("H0 a (fm) [14.04720563349528]: ", script.prompts)
+        self.assertIn("H0 r_e (fm) [2.2165]: ", script.prompts)
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("pair_h0_a_fm = 6.424212294744347", job_txt)
         self.assertIn("pair_h0_re_fm = 2.568893813594401", job_txt)
@@ -1069,8 +1196,8 @@ class TestInteractive(UIBase):
         code, out, script = self.run_session(
             answers, binary, base_job=str(SET2_JOB))
         self.assertEqual(code, 0)
-        self.assertIn("H0 1S0 a (fm) [(unset)]: ", script.prompts)
-        self.assertIn("H0 3S1 r_e (fm) [(unset)]: ", script.prompts)
+        self.assertIn("H0 1S0 a (fm) [-23.739]: ", script.prompts)
+        self.assertIn("H0 3S1 r_e (fm) [1.753]: ", script.prompts)
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("pair_h0_singlet_a_fm = -18.9", job_txt)
         self.assertIn("pair_h0_singlet_re_fm = 2.75", job_txt)
@@ -1091,8 +1218,10 @@ class TestInteractive(UIBase):
         code, out, _ = self.run_session(answers, binary)
         self.assertEqual(code, 0)
         job_txt = (run_dir / "job.txt").read_text()
-        self.assertNotIn("pair_h0_a_fm", job_txt)
-        self.assertNotIn("pair_h0_re_fm", job_txt)
+        self.assertNotIn("pair_h0_a_fm = 1.0", job_txt)
+        self.assertNotIn("pair_h0_re_fm = 2.0", job_txt)
+        self.assertIn("pair_h0_a_fm = 14.04720563349528", job_txt)
+        self.assertIn("pair_h0_re_fm = 2.2165", job_txt)
         self.assertIn("force_set = 1", job_txt)
 
     def test_base_job_dense_and_state_rejected(self):

@@ -37,6 +37,24 @@ struct PairStrength {
 
 PairStrength pairFromCentralSpin(double vc, double vsigma, double rangeFm);
 
+// Default H0 pair scattering targets for each set (R202), from the
+// Nijmegen PWA 1S0/3S1 low-energy parameters: Set 0/1 use the SU(4)
+// average 1/a = (1/a_1S0 + 1/a_3S1)/2, r_e = (r_e,1S0 + r_e,3S1)/2;
+// Set 2 uses the per-channel experimental values.
+struct H0PairDefaultTargets {
+  bool perChannel{false};
+  double aFm{0.0};
+  double reFm{0.0};
+  double singletAFm{0.0};
+  double singletReFm{0.0};
+  double tripletAFm{0.0};
+  double tripletReFm{0.0};
+};
+
+H0PairDefaultTargets defaultH0PairTargets(ForceSet set);
+// `common:a=...,re=...` or `singlet:a=...,re=...;triplet:a=...,re=...`.
+std::string pairDefaultTargetsRecord(ForceSet set);
+
 // Raw scattering-length/effective-range inputs for an H0 pair term, kept
 // for provenance after resolution to canonical strengths/ranges.
 struct PairScatteringTargets {

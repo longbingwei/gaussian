@@ -39,6 +39,7 @@ void usage(std::ostream &os) {
         "       gausscode-cgv2 capabilities --inventory FILE [options]\n"
         "       gausscode-cgv2 job FILE [key=value ...] [--format csv|table]\n"
         "         [--check]\n"
+        "       gausscode-cgv2 defaults --force-set 0|1|2\n"
         "Options: --force-set 0|1|2, --no-w1-3nf, --no-w1-4nf,\n"
         "  --nn-table-w1 PATH, --term b,kappa,g (repeatable),\n"
         "  --term-w1 b,kappa,g (repeatable), --particles A,\n"
@@ -326,6 +327,7 @@ void printCapabilitiesBlock(std::ostream &os, const ResolvedForceSet &fs,
   if (!targets.empty())
     os << "pair_targets: " << targets << "\n";
   os << "pair_observables: " << pairObservablesRecord(fs, pc) << "\n";
+  os << "pair_default_targets: " << pairDefaultTargetsRecord(fs.set) << "\n";
   os << "operator_character: rotation="
      << (oc.rotation == RotationalCharacter::Scalar ? "scalar" : "non-scalar")
      << " parity="
@@ -358,9 +360,9 @@ int main(int argc, char **argv) {
         return 0;
       }
       if (opt.command != "run" && opt.command != "capabilities" &&
-          opt.command != "job")
+          opt.command != "job" && opt.command != "defaults")
         throw std::runtime_error("unknown command '" + opt.command +
-                                 "' (use run, capabilities or job)");
+                                 "' (use run, capabilities, job or defaults)");
     }
     if (opt.command == "job") {
       // Job mode: `job FILE [key=value ...] [--format csv|table] [--check]`.
@@ -496,6 +498,27 @@ int main(int argc, char **argv) {
           throw std::runtime_error("unrecognized option '" + arg + "'");
         }
       }
+    }
+    if (opt.command == "defaults") {
+      const ForceSet set = opt.forceSet.value_or(ForceSet::Set0);
+      const H0PairDefaultTargets def = defaultH0PairTargets(set);
+      const int setNumber =
+          set == ForceSet::Set2 ? 2 : (set == ForceSet::Set1 ? 1 : 0);
+      std::cout << "force_set = " << setNumber << "\n";
+      if (def.perChannel) {
+        std::cout << "pair_h0_singlet_a_fm = "
+                  << gs::formatDouble(def.singletAFm) << "\n";
+        std::cout << "pair_h0_singlet_re_fm = "
+                  << gs::formatDouble(def.singletReFm) << "\n";
+        std::cout << "pair_h0_triplet_a_fm = "
+                  << gs::formatDouble(def.tripletAFm) << "\n";
+        std::cout << "pair_h0_triplet_re_fm = "
+                  << gs::formatDouble(def.tripletReFm) << "\n";
+      } else {
+        std::cout << "pair_h0_a_fm = " << gs::formatDouble(def.aFm) << "\n";
+        std::cout << "pair_h0_re_fm = " << gs::formatDouble(def.reFm) << "\n";
+      }
+      return 0;
     }
     if (opt.inventory.empty())
       throw std::runtime_error(opt.command == "job"

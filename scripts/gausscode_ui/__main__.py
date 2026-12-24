@@ -10,8 +10,9 @@ Commands (see `gausscode_ui.py --help`):
       runs/<parent>-<stem>-<timestamp>/) with job/manifest snapshots, log
       and selected-column summary.
   deuteron new --set 0|1|2 [options] [--out JOB] [--force]
-      Emit a deuteron force-set job from the committed template with a
-      dependency comment header (stdout if --out is omitted; does not run).
+      Emit a deuteron force-set job from the committed template with the
+      native default H0 pair targets and a dependency comment header
+      (stdout if --out is omitted; does not run).
   interactive [--job BASE]
       Guided form over the deuteron template: defaults shown, Enter keeps,
       `?` help, `q` quit, probe review, change-field menu and run loop.
@@ -90,9 +91,12 @@ def build_parser():
         description="Start from the committed setN/deuteron.job template "
                     "(the A=2 schema flags come from the template), apply "
                     "overrides and emit the job with a commented dependency "
-                    "manifest. Does not run; `deuteron new --out` writes a "
-                    "file (refuses to overwrite without --force), otherwise "
-                    "prints to stdout.",
+                    "manifest. With no target flags it queries the native "
+                    "`gausscode-cgv2 defaults` for the set and writes those "
+                    "H0 target keys (use --no-default-targets to keep the "
+                    "template strengths). Does not run; `deuteron new --out` "
+                    "writes a file (refuses to overwrite without --force), "
+                    "otherwise prints to stdout.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     p_new.add_argument("--set", dest="set_number", choices=("0", "1", "2"),
@@ -120,6 +124,10 @@ def build_parser():
                        help="3S1 H0 pair effective range in fm (Set 2)")
     p_new.add_argument("--triplet-R",
                        help="3S1 H0 pair fixed range in fm (Set 2)")
+    p_new.add_argument("--no-default-targets", action="store_true",
+                       help="keep the template strengths (skip the native "
+                            "default H0 pair targets query; no binary needed)")
+    p_new.add_argument("--binary", help="native binary override for defaults")
     p_new.add_argument("--out", metavar="JOB", help="job file to write")
     p_new.add_argument("--force", action="store_true",
                        help="overwrite an existing --out file")
@@ -182,9 +190,20 @@ def _cmd_new(args):
         raise UIError(str(exc))
     if tolerance == "":
         raise UIError("overlap-tolerance must be a positive number")
+    explicit_targets = any(
+        value is not None for value in (
+            args.a, args.re, args.R, args.singlet_a, args.singlet_re,
+            args.singlet_R, args.triplet_a, args.triplet_re, args.triplet_R))
     values = deuteron.new_values(
         set_number, inventory=args.inventory, basis=args.basis,
         trap=trap, stop_at=stop_at, overlap_tolerance=tolerance, **targets)
+    if not explicit_targets and not args.no_default_targets:
+        defaults = deuteron.native_default_targets(
+            args.binary, set_number,
+            extra_hint="or pass --no-default-targets to keep the template "
+                       "strengths")
+        for attr, value in defaults.items():
+            values[deuteron.TARGET_JOB_KEYS[attr]] = value
     template = deuteron.template_path(set_number)
     base_plan = deps.build_plan(values, None, "generated job", probe=False)
     text = (render.dependency_header(base_plan, template=template)

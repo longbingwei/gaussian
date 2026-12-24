@@ -441,8 +441,17 @@ forward observables (R201): `capabilities`/`job --check` print
 `pair_observables: h0:common:a=...,re=...` (or `h0:singlet:a=...,re=...;
 triplet:a=...,re=...` for Set 2) for both target- and strength-specified
 pairs, and every run record carries `pair_observables=...`;
-`pair_targets` appears only when targets were used. Example Set-2 H0
-term:
+`pair_targets` appears only when targets were used. R202 adds native
+default H0 pair targets owned by the C++ force-set layer and derived
+from the Nijmegen PWA 1995 S-wave parameters (fm): `a_1S0 = -23.739`,
+`r_e,1S0 = 2.680`, `a_3S1 = 5.420`, `r_e,3S1 = 1.753`. Sets 0/1 use the
+SU(4) average `1/a = (1/a_1S0 + 1/a_3S1)/2` (`a = 14.04720563349528 fm`)
+and `r_e = (r_e,1S0 + r_e,3S1)/2 = 2.2165 fm`; Set 2 uses the
+per-channel experimental values. `gausscode-cgv2 defaults --force-set
+0|1|2` prints job-style lines (`force_set = N` plus `pair_h0_a_fm`/
+`pair_h0_re_fm`, or the four `pair_h0_singlet_*`/`pair_h0_triplet_*`
+keys) without an inventory or basis, and `capabilities`/`job --check`
+print `pair_default_targets: ...` for the set. Example Set-2 H0 term:
 `term label=pair-h0 kind=SeparablePair placement=H0 singlet_a_fm=-18.9
 singlet_re_fm=2.75 triplet_a_fm=5.42 triplet_re_fm=1.753
 regulator=separable source=model`. Set-2 H0 `SeparablePair` strengths
@@ -868,7 +877,13 @@ names for outside directories such as temporary `--out` targets.
 (Sets 0/1) or `--singlet-a`/`--singlet-re`/`--singlet-R` and
 `--triplet-a`/`--triplet-re`/`--triplet-R` (Set 2) (only given optional
 keys are written) and emits
-the job with a commented dependency manifest header; `--out JOB` writes
+the job with a commented dependency manifest header. With no target
+flags it queries `gausscode-cgv2 defaults --force-set N` (via
+`--binary PATH` when given; a missing binary is exit 2 with the build
+hint and the `--no-default-targets` alternative) and writes the set's
+default target keys; explicit target flags skip that query, and
+`--no-default-targets` keeps the template strengths without needing a
+binary. `--out JOB` writes
 a file (refusing to overwrite without `--force`, reporting write errors
 as exit 2), otherwise the text goes to stdout. It never runs the job.
 The `next:` hint prints `./scripts/gausscode_ui.py describe <job>` from
@@ -878,12 +893,18 @@ job path relative when it is inside the repository.
 `interactive [--job BASE]` (default: set0 template) asks for `force set`
 (0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
 (h0 = ħω0, job key `omega0`), `stop level` (default `W2`), `overlap
-tolerance` (empty shows `(fixture default)`), the optional H0 pair
+tolerance` (empty shows `(fixture default)`), the H0 pair
 target fields (`H0 a/r_e/R (fm)` for Sets 0/1; `H0 1S0 ...` and
-`H0 3S1 ...` for Set 2; `(unset)` by default, enter `none` to unset)
-and `run directory`. Target values are written as the matching
-`pair_h0_*` job keys and validated by the native `job --check`; the
-review shows the native `pair_targets`/`pair_observables` lines.
+`H0 3S1 ...` for Set 2; prefilled from the native defaults for the
+current set after the binary check, fixed-range `R` remains `(unset)`;
+enter `none` to unset) and `run directory`. Target values are written as
+the matching `pair_h0_*` job keys and validated by the native
+`job --check`; the review shows the native `pair_targets`/
+`pair_observables` lines. Explicit target keys from `--job BASE` are
+kept as given (they are not mixed with default-filled companions);
+changing `set` clears the targets and prefills the new set's defaults;
+clearing all target fields with `none` falls back to the inventory H0
+strengths.
 `--job BASE` must be a force-set
 deuteron job (an `inventory` key); dense base jobs and base jobs with
 `state` are rejected. Keys of `BASE` outside the form fields (for
@@ -914,16 +935,22 @@ gausscode-cgv2`):
     gausscode-cgv2 capabilities --inventory FILE [options]
     gausscode-cgv2 run --inventory FILE --basis FILE [options]
     gausscode-cgv2 job FILE [key=value ...] [--format csv|table] [--check]
+    gausscode-cgv2 defaults --force-set 0|1|2
 
 `capabilities` reads a `force_set = 0|1|2` inventory, validates it and
 prints `force_set`, `ordering`, `pair_h0`, `pair_w1`,
 `operator_character`, `context` (`quantumContextRecord`) and
 `capability: ok` or the capability message (exit 0/2). It always prints
 `pair_observables: ...` for the resolved H0 pair (forward `a` and `r_e`,
-for both strength- and target-specified pairs) and, when the H0 pair was
+for both strength- and target-specified pairs), `pair_default_targets:
+...` (the native default targets for the set), and, when the H0 pair was
 specified by scattering targets, also `pair_targets: ...` (the raw
 targets). `--particles A`
-is required without `--basis`. `--two-t T` sets the reference twice-T
+is required without `--basis`. `defaults --force-set 0|1|2` prints the
+native default H0 pair target job keys (`force_set = N`, then
+`pair_h0_a_fm`/`pair_h0_re_fm` for Sets 0/1 or the four per-channel keys
+for Set 2) without reading any inventory or basis; `--force-set`
+defaults to 0 when omitted. `--two-t T` sets the reference twice-T
 used with `--two-mt M`; without it the value comes from the fixture/
 `--sector`, or the ground-state value (A=3: 1, A=4: 0).
 

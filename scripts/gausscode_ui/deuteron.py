@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from .deps import ROOT, UIError
+from .deps import ROOT, UIError, query_cgv2_defaults
 from .job import read_job
 
 TEMPLATE_ROOT = ROOT / "examples" / "force-sets"
@@ -64,6 +64,35 @@ TARGET_ATTRS_CHANNEL = (
     "h0_singlet_a", "h0_singlet_re", "h0_singlet_R",
     "h0_triplet_a", "h0_triplet_re", "h0_triplet_R",
 )
+DEFAULT_TARGET_ATTRS_COMMON = ("h0_a", "h0_re")
+DEFAULT_TARGET_ATTRS_CHANNEL = (
+    "h0_singlet_a", "h0_singlet_re", "h0_triplet_a", "h0_triplet_re",
+)
+
+
+def target_attrs_for_set(set_number):
+    """Target form attributes for the set's common or per-channel fields."""
+    return TARGET_ATTRS_CHANNEL if set_number == "2" else TARGET_ATTRS_COMMON
+
+
+def native_default_targets(binary, set_number, cwd=None, extra_hint=""):
+    """Query the native defaults and return target attr -> value strings."""
+    raw = query_cgv2_defaults(
+        binary, set_number, cwd=cwd, extra_hint=extra_hint)
+    if raw.get("force_set") != str(set_number):
+        raise UIError(
+            f"cgv2 defaults reported force_set = {raw.get('force_set')} "
+            f"for requested set {set_number}")
+    attrs = (DEFAULT_TARGET_ATTRS_CHANNEL if set_number == "2"
+             else DEFAULT_TARGET_ATTRS_COMMON)
+    out = {}
+    for attr in attrs:
+        key = TARGET_JOB_KEYS[attr]
+        if key not in raw:
+            raise UIError(
+                f"cgv2 defaults for set {set_number} missing '{key}'")
+        out[attr] = raw[key]
+    return out
 
 
 def default_inventory(set_number):
@@ -239,8 +268,7 @@ def build_values(state):
         values["overlap_tolerance"] = state.overlap_tolerance
     else:
         values.pop("overlap_tolerance", None)
-    attrs = (TARGET_ATTRS_CHANNEL if state.set_number == "2"
-             else TARGET_ATTRS_COMMON)
+    attrs = target_attrs_for_set(state.set_number)
     for attr in attrs:
         value = getattr(state, attr)
         if value:

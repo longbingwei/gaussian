@@ -763,6 +763,51 @@ int main() {
         "Set 0/1 H0 target overrides use");
   }
 
+  // 5b. Native H0 pair default targets (R202).
+  {
+    const gausscode::PhysConst pc;
+    const double K = gausscode::separableK(pc);
+    const H0PairDefaultTargets d0 = defaultH0PairTargets(ForceSet::Set0);
+    const H0PairDefaultTargets d1 = defaultH0PairTargets(ForceSet::Set1);
+    CHECK(!d0.perChannel && !d1.perChannel);
+    CHECK_CLOSE(d0.aFm, 14.04720563349528, 1e-12);
+    CHECK_CLOSE(d0.reFm, 2.2165, 1e-14);
+    CHECK(d0.aFm == d1.aFm && d0.reFm == d1.reFm);
+    CHECK(pairDefaultTargetsRecord(ForceSet::Set0) ==
+          "common:a=14.04720563349528,re=2.2165");
+    CHECK(pairDefaultTargetsRecord(ForceSet::Set1) ==
+          "common:a=14.04720563349528,re=2.2165");
+    gausscode::SeparableScatteringTarget t0;
+    t0.aFm = d0.aFm;
+    t0.reFm = d0.reFm;
+    const gausscode::SeparablePairSolution s0 =
+        gausscode::resolveSeparableTargets(t0, K);
+    CHECK_CLOSE(s0.strengthMev, -21.6029055448, 1e-9);
+    CHECK_CLOSE(s0.rangeFm, 1.48772340853, 1e-9);
+    const H0PairDefaultTargets d2 = defaultH0PairTargets(ForceSet::Set2);
+    CHECK(d2.perChannel);
+    CHECK_CLOSE(d2.singletAFm, -23.739, 0.0);
+    CHECK_CLOSE(d2.singletReFm, 2.680, 0.0);
+    CHECK_CLOSE(d2.tripletAFm, 5.420, 0.0);
+    CHECK_CLOSE(d2.tripletReFm, 1.753, 0.0);
+    CHECK(pairDefaultTargetsRecord(ForceSet::Set2) ==
+          "singlet:a=-23.739,re=2.68;triplet:a=5.42,re=1.753");
+    gausscode::SeparableScatteringTarget ts;
+    ts.aFm = d2.singletAFm;
+    ts.reFm = d2.singletReFm;
+    const gausscode::SeparablePairSolution ss =
+        gausscode::resolveSeparableTargets(ts, K);
+    CHECK_CLOSE(ss.strengthMev, -14.7265522952, 1e-9);
+    CHECK_CLOSE(ss.rangeFm, 1.610935683, 1e-9);
+    gausscode::SeparableScatteringTarget tt;
+    tt.aFm = d2.tripletAFm;
+    tt.reFm = d2.tripletReFm;
+    const gausscode::SeparablePairSolution st =
+        gausscode::resolveSeparableTargets(tt, K);
+    CHECK_CLOSE(st.strengthMev, -35.454494916, 1e-9);
+    CHECK_CLOSE(st.rangeFm, 1.291328576, 1e-9);
+  }
+
   // 6. Programmatic schema checks.
   {
     // R184: a DerivativeContact table must carry the contact's channel block.

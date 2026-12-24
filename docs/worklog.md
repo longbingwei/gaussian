@@ -1,3 +1,36 @@
+# 2026-12-24: R202 native default H0 targets and prefilled UI targets
+
+- C++/cgv2: added `defaultH0PairTargets(ForceSet)` and
+  `pairDefaultTargetsRecord(ForceSet)` in `ForceSet.h`/`.cpp` using the
+  Nijmegen PWA 1995 values (fm): `a_1S0 = -23.739`, `r_e,1S0 = 2.680`,
+  `a_3S1 = 5.420`, `r_e,3S1 = 1.753`. Sets 0/1 average
+  `1/a = (1/a_1S0 + 1/a_3S1)/2` (`a = 14.04720563349528 fm`) and
+  `r_e = (r_e,1S0 + r_e,3S1)/2 = 2.2165 fm`; Set 2 uses per-channel
+  values. Added `gausscode-cgv2 defaults --force-set 0|1|2` printing
+  job-style keys (no inventory/basis) and the capabilities/
+  `job --check` `pair_default_targets:` line.
+- UI: `deps.query_cgv2_defaults` runs the native `defaults` query and
+  `deuteron.native_default_targets` validates set-specific keys.
+  `interactive` prefills empty target fields after the binary check,
+  keeps explicit `--job BASE` targets as a set, re-queries and prefills
+  on set change, and falls back to inventory strengths when all target
+  fields are cleared with `none`. `deuteron new` queries and writes the
+  set defaults when no target flags are given (requires the binary;
+  `--binary PATH` overrides), skips the query with explicit target flags,
+  and accepts `--no-default-targets` to keep template strengths without
+  a build. Fake binaries handle `defaults`; tests cover common/Set-2
+  prefill, set-change re-query, `none` clearing, explicit base targets,
+  `new` defaults, explicit-target skip, `--no-default-targets`, and
+  missing-binary errors.
+- Docs: manual (defaults command, constants and SU(4) definitions,
+  capabilities line, prefilled targets and `--no-default-targets`),
+  cgv2.md/README, forces/open-items O56, testing, cli-ui-plan, worklog.
+- Gates: `TestCgv2ForceSet`, `TestCgv2Cli` passed; `TestGausscodeUi` 58
+  tests in 17.10 s; full `check-all --parallel 12` passed in 354.83 s
+  (default 89/89 150.79 s, heavy 4/4 118.55 s, legacy 23/23 25.471 s,
+  reference data OK); clang-format dry-run, `git diff --check` and
+  `docs/build_note.sh` label check clean.
+
 # 2026-12-24: R201 symmetric g/R <-> a/r_e observables and precedence contract
 
 - cgv2 CLI: `pair_observables:` is now printed for every resolved H0 pair

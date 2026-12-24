@@ -979,6 +979,41 @@ int main() {
           std::string::npos);
   }
 
+  // 6d. R202: native H0 pair default targets.
+  {
+    CHECK(runCapture(cgv2, "defaults --force-set 0", out, err) == 0);
+    CHECK(readAll(out) == "force_set = 0\n"
+                          "pair_h0_a_fm = 14.04720563349528\n"
+                          "pair_h0_re_fm = 2.2165\n");
+    CHECK(runCapture(cgv2, "defaults --force-set 1", out, err) == 0);
+    CHECK(readAll(out) == "force_set = 1\n"
+                          "pair_h0_a_fm = 14.04720563349528\n"
+                          "pair_h0_re_fm = 2.2165\n");
+    CHECK(runCapture(cgv2, "defaults --force-set 2", out, err) == 0);
+    CHECK(readAll(out) == "force_set = 2\n"
+                          "pair_h0_singlet_a_fm = -23.739\n"
+                          "pair_h0_singlet_re_fm = 2.68\n"
+                          "pair_h0_triplet_a_fm = 5.42\n"
+                          "pair_h0_triplet_re_fm = 1.753\n");
+    CHECK(runCapture(cgv2, "defaults", out, err) == 0);
+    CHECK(readAll(out).rfind("force_set = 0\n", 0) == 0);
+    CHECK(runCapture(cgv2, "defaults --force-set 3", out, err) != 0);
+    CHECK(runCapture(cgv2, "--help", out, err) == 0);
+    CHECK(readAll(out).find("gausscode-cgv2 defaults") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check",
+                     out, err, root) == 0);
+    CHECK(readAll(out).find(
+              "pair_default_targets: common:a=14.04720563349528,re=2.2165\n") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set2/deuteron.job\" --check",
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("pair_default_targets: singlet:a=-23.739,"
+                            "re=2.68;triplet:a=5.42,re=1.753\n") !=
+          std::string::npos);
+  }
+
   // 7. Error exits: schema/capability/CLI errors name the problem.
   {
     CHECK(runCapture(

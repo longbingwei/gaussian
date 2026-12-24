@@ -92,6 +92,41 @@ def resolve_binary(binary_arg, backend, cwd=None):
     return path
 
 
+def query_cgv2_defaults(binary_arg, set_number, cwd=None, extra_hint=""):
+    """Run `gausscode-cgv2 defaults --force-set N` and parse key = value lines."""
+    binary_path = resolve_binary(binary_arg, "cgv2", cwd)
+    if not (binary_path.is_file() and os.access(binary_path, os.X_OK)):
+        message = (
+            f"missing cgv2 binary: {display_path(binary_path)}\n"
+            f"  build it with: {BUILD_HINTS['cgv2']}")
+        if extra_hint:
+            message += f"\n  {extra_hint}"
+        raise UIError(message)
+    command = [str(binary_path), "defaults", "--force-set", str(set_number)]
+    try:
+        completed = subprocess.run(
+            command, cwd=str(ROOT), capture_output=True, text=True)
+    except OSError as exc:
+        raise UIError(f"cannot run cgv2 defaults: {exc}")
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout).strip()
+        message = (f"cgv2 defaults --force-set {set_number} failed "
+                   f"(exit {completed.returncode})")
+        if detail:
+            message += f": {detail}"
+        raise UIError(message)
+    values = {}
+    for raw in completed.stdout.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if "=" not in line:
+            raise UIError(f"cgv2 defaults output is malformed: '{line}'")
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+    return values
+
+
 @dataclass
 class FileDep:
     """One file the job depends on."""

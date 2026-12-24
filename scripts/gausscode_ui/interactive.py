@@ -118,7 +118,22 @@ def _ask(label, current, display_text, help_text, validate, input_func):
             print(f"  {exc}")
 
 
-def _prompt_field(state, attr, label, kind, help_text, input_func):
+def _prefill_targets(state, defaults):
+    """Fill the current set's target fields with native defaults.
+
+    Explicit target values (for example from `interactive --job BASE`) are
+    kept as a set and never mixed with default-filled companion fields.
+    """
+    attrs = deuteron.target_attrs_for_set(state.set_number)
+    if any(getattr(state, attr) for attr in attrs):
+        return state
+    updates = {attr: value for attr, value in defaults.items()
+               if attr in attrs and value}
+    return dataclasses.replace(state, **updates) if updates else state
+
+
+def _prompt_field(state, attr, label, kind, help_text, input_func,
+                  defaults_for_set=None):
     current = getattr(state, attr)
     display = _field_display(attr, current)
     if kind == "set":
@@ -130,11 +145,14 @@ def _prompt_field(state, attr, label, kind, help_text, input_func):
         # to the new template (dropping base-only keys such as nn_table_w1)
         # and clears H0 targets because their common/per-channel form changes.
         cleared = {attr: "" for attr in deuteron.TARGET_JOB_KEYS}
-        return dataclasses.replace(
+        new_state = dataclasses.replace(
             state, set_number=value,
             inventory=deuteron.default_inventory(value),
             base_values=deuteron.base_values(value),
             **cleared)
+        if defaults_for_set is not None:
+            new_state = _prefill_targets(new_state, defaults_for_set(value))
+        return new_state
     if kind == "text":
         validate = lambda text: deuteron.validate_nonempty(label, text)
     elif kind == "trap":
@@ -151,18 +169,20 @@ def _prompt_field(state, attr, label, kind, help_text, input_func):
     return dataclasses.replace(state, **{attr: value})
 
 
-def _full_form(state, input_func):
+def _full_form(state, input_func, defaults_for_set=None):
     print("gausscode UI - deuteron (Enter keeps the default; ? shows help; "
           "q quits)")
     for attr, label, kind, help_text in FIELDS_PRE:
-        state = _prompt_field(state, attr, label, kind, help_text, input_func)
+        state = _prompt_field(state, attr, label, kind, help_text, input_func,
+                              defaults_for_set)
     for attr, label, kind, help_text in _target_fields(state):
-        state = _prompt_field(state, attr, label, kind, help_text, input_func)
-    state = _prompt_field(state, *RUN_DIR_FIELD, input_func)
+        state = _prompt_field(state, attr, label, kind, help_text, input_func,
+                              defaults_for_set)
+    state = _prompt_field(state, *RUN_DIR_FIELD, input_func, defaults_for_set)
     return state
 
 
-def _change_menu(state, input_func):
+def _change_menu(state, input_func, defaults_for_set=None):
     print("Change which field?")
     fields = _fields(state)
     aliases = {
@@ -198,7 +218,7 @@ def _change_menu(state, input_func):
         for field_attr, label, kind, help_text in fields:
             if field_attr == attr:
                 return _prompt_field(state, attr, label, kind, help_text,
-                                     input_func)
+                                     input_func, defaults_for_set)
 
 
 def _generated_plan(values, state, binary):
@@ -270,20 +290,27 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
             raise UIError(str(exc))
     else:
         state = deuteron.initial_state("0")
+
+    def defaults_for_set(set_number):
+        return deuteron.native_default_targets(
+            binary_path, set_number, cwd=cwd,
+            extra_hint="interactive requires the native defaults query")
+
+    state = _prefill_targets(state, defaults_for_set(state.set_number))
     if sys.stdin.isatty():
         try:
             import readline  # noqa: F401
         except ImportError:
             pass
     try:
-        state = _full_form(state, input_func)
+        state = _full_form(state, input_func, defaults_for_set)
         while True:
             values = deuteron.build_values(state)
             plan, full_text = _generated_plan(values, state, binary)
             print(_review_text(plan, state))
             if not plan.ok:
                 print("preflight failed; change a field or quit.")
-                state = _change_menu(state, input_func)
+                state = _change_menu(state, input_func, defaults_for_set)
                 continue
             action = None
             while True:
@@ -307,13 +334,13 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                     continue
                 print("  enter y, n, c or q")
             if action == "change":
-                state = _change_menu(state, input_func)
+                state = _change_menu(state, input_func, defaults_for_set)
                 continue
             try:
                 result = _run_generated(state, full_text, binary, force, cwd)
             except UIError as exc:
                 print(f"gausscode_ui: {exc}", file=sys.stderr)
-                state = _change_menu(state, input_func)
+                state = _change_menu(state, input_func, defaults_for_set)
                 continue
             print(render.format_run_result(result), end="")
             if not result.ok:
@@ -325,7 +352,7 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                 print()
                 return 0
             if again in ("y", "yes"):
-                state = _change_menu(state, input_func)
+                state = _change_menu(state, input_func, defaults_for_set)
                 continue
             return 0
     except _Quit:

@@ -536,7 +536,12 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   resolved H0 pair (strengths or targets), documents/tests that job
   `pair_h0_*` overrides replace the inventory H0 pair entirely and that
   partial overrides are rejected without fallback; the UI summary shows
-  `H0 a/r_e:` from the record token.
+  `H0 a/r_e:` from the record token; R202 adds native default H0 pair
+  targets (`defaultH0PairTargets`/`pairDefaultTargetsRecord`, Nijmegen
+  PWA values, Set 0/1 SU(4) average, Set 2 per-channel), `gausscode-cgv2
+  defaults --force-set N`, the `pair_default_targets:` capabilities line,
+  and UI prefilled target fields/`deuteron new` defaults (with
+  `--no-default-targets`).
 - O47: CLI output/UI done (R170–R173, audit fixes R176): native
   `--format csv|table` (job key `format`, also `job --format`) table
   output with default CSV/record unchanged (`TestReport`); standalone

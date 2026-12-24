@@ -234,7 +234,13 @@ neither H0 nor W1 inherits values silently from another set or placement.
   target/strength mixing is rejected, job `pair_h0_*` overrides replace
   the inventory H0 pair entirely (strengths or targets), and partial job
   targets are rejected by the exactly-two rule with no fallback to
-  inventory `R`/`g`; there are no strength job keys.
+  inventory `R`/`g`; there are no strength job keys. R202 adds
+  `defaultH0PairTargets(ForceSet)`/`pairDefaultTargetsRecord`: the
+  Nijmegen PWA 1995 S-wave values (`a_1S0 = -23.739`, `r_e,1S0 = 2.680`,
+  `a_3S1 = 5.420`, `r_e,3S1 = 1.753` fm), averaged with `1/a =
+  (1/a_1S0 + 1/a_3S1)/2`, `r_e = (r_e,1S0 + r_e,3S1)/2` for Sets 0/1 and
+  per-channel for Set 2; the CLI exposes them via `defaults --force-set
+  N` and the capabilities `pair_default_targets:` line.
 - Every set's W1 `SeparablePair` is independent of H0:
   \(g_s^{W1},g_t^{W1},R_{W1}\), even when numerical values coincide.
 - `strength=` and `channel=` are not accepted for `SeparablePair`; use
