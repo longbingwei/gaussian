@@ -113,8 +113,10 @@ def execute(plan, run_dir, input_job):
     )
     if ok:
         try:
+            record_text = (record_path.read_text()
+                           if record_path.is_file() else "")
             result.summary = render.summary_text(
-                csv_path, plan.values, plan.backend)
+                csv_path, plan.values, plan.backend, record_text=record_text)
         except (OSError, ValueError) as exc:
             result.error = f"summary failed: {exc}"
     else:

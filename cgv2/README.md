@@ -21,6 +21,18 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
     explicit `strength=` required on `NNCommon`/`DerivativeContact`/
     `Scalar3NF`/`Model4NF` (no silent 1.0 default); contact tables must
     carry the contact's channel block (R184)
+  - R199: H0 pair scattering targets (`a_fm`/`re_fm` common for
+    `NNCommon`, per-channel `singlet_*`/`triplet_*` `{a,re,range}_fm`
+    for Set-2 H0; exactly two of `{a, r_e, R}` per channel, attractive
+    branch only, `a = 0` rejected, resolved with the run `PhysConst`) and independent
+    singlet/triplet ranges for Set-2 H0; W1 targets rejected;
+    `pair_targets`/`pair_observables` provenance (R201: `pair_observables`
+    is always emitted for the resolved H0 pair, strengths or targets; job
+    target overrides replace the inventory H0 pair entirely); R202 adds
+    native default H0 pair targets (`defaultH0PairTargets`/
+    `pairDefaultTargetsRecord`: Nijmegen PWA values, SU(4) average for
+    Sets 0/1, per-channel for Set 2); core resolver in
+    `cpp/inc/gausscode/SeparableScattering.h`
   - schema validation, CLI/job override semantics (`--term`,
     `--term-w1`, W1 disable flags, `--nn-table-w1`)
   - canonical ordering, pair-record and table-manifest helpers
@@ -96,8 +108,16 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   [--format csv|table] [--check]` (cgv1-style job files: shared keys
   plus cgv2-only `particles`/`orbital_l`/`channel`/`component`/`state`,
   strict unknown-key rejection, record `job=`, and `--check` running the
-  full run validation through the adapter without solving or writing).
-  The cgv1 `gausscode` CLI and its force-set path are unchanged.
+  full run validation through the adapter without solving or writing);
+  R199 adds the `pair_h0_*_fm` target overrides, `pair_targets`/
+  `pair_observables` capability lines and the `pair_targets=` record
+  token; R201 always prints `pair_observables:`/`pair_observables=` for
+  the resolved H0 pair (both strengths and targets) and tests the
+  override-replacement and partial-target rejection contract; R202 adds
+  `defaults --force-set 0|1|2` (default target job keys, no inventory or
+  basis needed) and the `pair_default_targets:` capabilities line. The
+  cgv1 `gausscode` CLI and its force-set path are unchanged
+  (legacy cgv1 inventories keep a single `range_fm` per `SeparablePair`).
 - `tests/TestCgv2Cli.cpp` covers the CLI capabilities/run/job paths,
   golden rows, record/table output, `--two-mt`, `--stop-at H0|W1|W2`,
   `--trap`, `--term-w1`, `--state` export (A=3 twoMT and A=5 cluster
@@ -106,7 +126,9 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   Sets 0/1/2 across A=2..6, committed-job parity for all 15
   `examples/force-sets/setN/*.job` files (A=5/6 with `component=0`),
   `--check` adapter preflight and key/flag equivalence, and the
-  option/key rejection contract (R181/R182/R189/R190).
+  option/key rejection contract (R181/R182/R189/R190); R199 adds
+  scattering-target inventory/job/flag tests and independent-range
+  Set-2 runs.
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
   arithmetic, W1 scaling linearity, SU(4) degeneracy/sensitivity,

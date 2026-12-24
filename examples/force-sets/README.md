@@ -3,7 +3,12 @@
 Committed tiny examples for the declarative force-set schema (`force_set =
 0|1|2`, O44). Each set directory contains:
 
-- `fixtures/` (shared): tiny spin-local basis fixtures for A=2–6.
+- `fixtures/` (shared): tiny hand-authored spin-local basis fixtures for
+  A=2–6 (added with R120; no generator metadata). New basis fixtures can
+  be generated with native `gausscode basis`; `scripts/gausscode_ui.py
+  basis list|check|create|refresh` manages native bases under
+  `build/basis` and lists these committed fixtures/read-only legacy
+  `build/fixtures` sets.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`

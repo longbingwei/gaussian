@@ -21,7 +21,8 @@ struct ForceSetPairMaterial {
   std::string label;
   double singletMev{0.0};
   double tripletMev{0.0};
-  double rangeFm{0.0};
+  double singletRangeFm{0.0};
+  double tripletRangeFm{0.0};
   std::string regulator;
   std::string source;
 };

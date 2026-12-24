@@ -22,9 +22,13 @@ forceSetMaterialization(const ResolvedForceSet &spec) {
     break;
   }
   auto pair = [](const PairTerm &p) {
-    return gausscode::ForceSetPairMaterial{p.label,         p.value.singlet,
-                                           p.value.triplet, p.value.rangeFm,
-                                           p.regulator,     p.source};
+    return gausscode::ForceSetPairMaterial{p.label,
+                                           p.value.singlet,
+                                           p.value.triplet,
+                                           p.value.singletRangeFm,
+                                           p.value.tripletRangeFm,
+                                           p.regulator,
+                                           p.source};
   };
   auto body = [](const ManyBodyTerm &m) {
     return gausscode::ForceSetManyBodyMaterial{

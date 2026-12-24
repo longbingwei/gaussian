@@ -26,7 +26,7 @@ class _Eof(Exception):
     pass
 
 
-FIELDS = [
+FIELDS_PRE = [
     ("set_number", "force set", "set",
      "Force set 0|1|2; rewrites inventory to "
      "examples/force-sets/setN/deuteron.inv"),
@@ -40,9 +40,76 @@ FIELDS = [
      "Perturbation stop level H0|W1|W2 (default W2)"),
     ("overlap_tolerance", "overlap tolerance", "tolerance",
      "Positive overlap tolerance; empty = fixture default"),
-    ("run_dir", "run directory", "path",
-     "Output directory (job.txt, manifest.txt, run.log, out.csv, out.rec)"),
 ]
+
+RUN_DIR_FIELD = (
+    "run_dir", "run directory", "path",
+    "Output directory (job.txt, manifest.txt, run.log, out.csv, out.rec)")
+
+TARGET_FIELDS_COMMON = [
+    ("h0_a", "H0 a (fm)", "target",
+     "Common H0 pair scattering length a in fm; enter none to unset "
+     "(needs two of a, r_e, R)"),
+    ("h0_re", "H0 r_e (fm)", "target",
+     "Common H0 pair effective range r_e in fm; enter none to unset"),
+    ("h0_range", "H0 R (fm)", "target",
+     "Fixed common H0 pair range R in fm; enter none to unset "
+     "(omit to solve R from a and r_e)"),
+]
+
+TARGET_FIELDS_CHANNEL = [
+    ("h0_singlet_a", "H0 1S0 a (fm)", "target",
+     "1S0 H0 pair scattering length a in fm; enter none to unset "
+     "(needs two of a, r_e, R)"),
+    ("h0_singlet_re", "H0 1S0 r_e (fm)", "target",
+     "1S0 H0 pair effective range r_e in fm; enter none to unset"),
+    ("h0_singlet_R", "H0 1S0 R (fm)", "target",
+     "Fixed 1S0 H0 pair range R in fm; enter none to unset "
+     "(omit to solve from a and r_e)"),
+    ("h0_triplet_a", "H0 3S1 a (fm)", "target",
+     "3S1 H0 pair scattering length a in fm; enter none to unset "
+     "(needs two of a, r_e, R)"),
+    ("h0_triplet_re", "H0 3S1 r_e (fm)", "target",
+     "3S1 H0 pair effective range r_e in fm; enter none to unset"),
+    ("h0_triplet_R", "H0 3S1 R (fm)", "target",
+     "Fixed 3S1 H0 pair range R in fm; enter none to unset "
+     "(omit to solve from a and r_e)"),
+]
+
+
+RANGE_PAIRS = {
+    "h0_range": ("h0_a", "h0_re"),
+    "h0_singlet_R": ("h0_singlet_a", "h0_singlet_re"),
+    "h0_triplet_R": ("h0_triplet_a", "h0_triplet_re"),
+}
+
+
+def _all_target_fields(state):
+    return (TARGET_FIELDS_CHANNEL if state.set_number == "2"
+            else TARGET_FIELDS_COMMON)
+
+
+def _range_active(state, a_attr, re_attr, range_attr):
+    """True when fixed R is set or exactly one of (a, r_e) is set."""
+    if getattr(state, range_attr):
+        return True
+    return bool(getattr(state, a_attr)) != bool(getattr(state, re_attr))
+
+
+def _target_fields(state):
+    fields = []
+    for field in _all_target_fields(state):
+        attr = field[0]
+        if attr in RANGE_PAIRS:
+            a_attr, re_attr = RANGE_PAIRS[attr]
+            if not _range_active(state, a_attr, re_attr, attr):
+                continue
+        fields.append(field)
+    return fields
+
+
+def _fields(state):
+    return list(FIELDS_PRE) + list(_target_fields(state)) + [RUN_DIR_FIELD]
 
 
 def _display(value):
@@ -50,6 +117,8 @@ def _display(value):
 
 
 def _field_display(attr, value):
+    if attr in deuteron.TARGET_JOB_KEYS:
+        return value if value != "" else "(unset)"
     if attr == "run_dir" and value:
         return display_path(value)
     return _display(value)
@@ -75,7 +144,22 @@ def _ask(label, current, display_text, help_text, validate, input_func):
             print(f"  {exc}")
 
 
-def _prompt_field(state, attr, label, kind, help_text, input_func):
+def _prefill_targets(state, defaults):
+    """Fill the current set's target fields with native defaults.
+
+    Explicit target values (for example from `interactive --job BASE`) are
+    kept as a set and never mixed with default-filled companion fields.
+    """
+    attrs = deuteron.target_attrs_for_set(state.set_number)
+    if any(getattr(state, attr) for attr in attrs):
+        return state
+    updates = {attr: value for attr, value in defaults.items()
+               if attr in attrs and value}
+    return dataclasses.replace(state, **updates) if updates else state
+
+
+def _prompt_field(state, attr, label, kind, help_text, input_func,
+                  defaults_for_set=None):
     current = getattr(state, attr)
     display = _field_display(attr, current)
     if kind == "set":
@@ -83,13 +167,18 @@ def _prompt_field(state, attr, label, kind, help_text, input_func):
                      deuteron.validate_set, input_func)
         if value == state.set_number:
             return state
-        # Switching the set rewrites the default inventory and resets the
-        # base to the new template, dropping base-only keys such as
-        # nn_table_w1 that may not belong to the new set.
-        return dataclasses.replace(
+        # Switching the set rewrites the default inventory, resets the base
+        # to the new template (dropping base-only keys such as nn_table_w1)
+        # and clears H0 targets because their common/per-channel form changes.
+        cleared = {attr: "" for attr in deuteron.TARGET_JOB_KEYS}
+        new_state = dataclasses.replace(
             state, set_number=value,
             inventory=deuteron.default_inventory(value),
-            base_values=deuteron.base_values(value))
+            base_values=deuteron.base_values(value),
+            **cleared)
+        if defaults_for_set is not None:
+            new_state = _prefill_targets(new_state, defaults_for_set(value))
+        return new_state
     if kind == "text":
         validate = lambda text: deuteron.validate_nonempty(label, text)
     elif kind == "trap":
@@ -98,22 +187,34 @@ def _prompt_field(state, attr, label, kind, help_text, input_func):
         validate = deuteron.validate_stop_at
     elif kind == "tolerance":
         validate = deuteron.validate_tolerance
+    elif kind == "target":
+        validate = deuteron.validate_target
     else:  # path
         validate = lambda text: deuteron.validate_nonempty("run dir", text)
     value = _ask(label, current, display, help_text, validate, input_func)
     return dataclasses.replace(state, **{attr: value})
 
 
-def _full_form(state, input_func):
+def _full_form(state, input_func, defaults_for_set=None):
     print("gausscode UI - deuteron (Enter keeps the default; ? shows help; "
           "q quits)")
-    for attr, label, kind, help_text in FIELDS:
-        state = _prompt_field(state, attr, label, kind, help_text, input_func)
+    for attr, label, kind, help_text in FIELDS_PRE:
+        state = _prompt_field(state, attr, label, kind, help_text, input_func,
+                              defaults_for_set)
+    for attr, label, kind, help_text in _all_target_fields(state):
+        if attr in RANGE_PAIRS:
+            a_attr, re_attr = RANGE_PAIRS[attr]
+            if not _range_active(state, a_attr, re_attr, attr):
+                continue
+        state = _prompt_field(state, attr, label, kind, help_text, input_func,
+                              defaults_for_set)
+    state = _prompt_field(state, *RUN_DIR_FIELD, input_func, defaults_for_set)
     return state
 
 
-def _change_menu(state, input_func):
+def _change_menu(state, input_func, defaults_for_set=None):
     print("Change which field?")
+    fields = _fields(state)
     aliases = {
         "set": "set_number",
         "trap": "omega0",
@@ -121,7 +222,7 @@ def _change_menu(state, input_func):
         "overlap-tolerance": "overlap_tolerance",
         "run dir": "run_dir",
     }
-    for index, (attr, label, kind, help_text) in enumerate(FIELDS, 1):
+    for index, (attr, label, kind, help_text) in enumerate(fields, 1):
         print(f"  {index}) {label} = "
               f"{_field_display(attr, getattr(state, attr))}")
         aliases[str(index)] = attr
@@ -144,10 +245,10 @@ def _change_menu(state, input_func):
         if attr is None:
             print("  choose a field number or name, or q")
             continue
-        for field_attr, label, kind, help_text in FIELDS:
+        for field_attr, label, kind, help_text in fields:
             if field_attr == attr:
                 return _prompt_field(state, attr, label, kind, help_text,
-                                     input_func)
+                                     input_func, defaults_for_set)
 
 
 def _generated_plan(values, state, binary):
@@ -166,7 +267,7 @@ def _generated_plan(values, state, binary):
 
 def _review_text(plan, state):
     lines = ["Review"]
-    for attr, label, kind, help_text in FIELDS:
+    for attr, label, kind, help_text in _fields(state):
         lines.append(f"  {label:<19} "
                      f"{_field_display(attr, getattr(state, attr))}")
     lines.append(f"  binary              {display_path(plan.binary)} "
@@ -219,20 +320,27 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
             raise UIError(str(exc))
     else:
         state = deuteron.initial_state("0")
+
+    def defaults_for_set(set_number):
+        return deuteron.native_default_targets(
+            binary_path, set_number, cwd=cwd,
+            extra_hint="interactive requires the native defaults query")
+
+    state = _prefill_targets(state, defaults_for_set(state.set_number))
     if sys.stdin.isatty():
         try:
             import readline  # noqa: F401
         except ImportError:
             pass
     try:
-        state = _full_form(state, input_func)
+        state = _full_form(state, input_func, defaults_for_set)
         while True:
             values = deuteron.build_values(state)
             plan, full_text = _generated_plan(values, state, binary)
             print(_review_text(plan, state))
             if not plan.ok:
                 print("preflight failed; change a field or quit.")
-                state = _change_menu(state, input_func)
+                state = _change_menu(state, input_func, defaults_for_set)
                 continue
             action = None
             while True:
@@ -256,13 +364,13 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                     continue
                 print("  enter y, n, c or q")
             if action == "change":
-                state = _change_menu(state, input_func)
+                state = _change_menu(state, input_func, defaults_for_set)
                 continue
             try:
                 result = _run_generated(state, full_text, binary, force, cwd)
             except UIError as exc:
                 print(f"gausscode_ui: {exc}", file=sys.stderr)
-                state = _change_menu(state, input_func)
+                state = _change_menu(state, input_func, defaults_for_set)
                 continue
             print(render.format_run_result(result), end="")
             if not result.ok:
@@ -274,7 +382,7 @@ def run_interactive(base_job=None, binary=None, force=False, cwd=None,
                 print()
                 return 0
             if again in ("y", "yes"):
-                state = _change_menu(state, input_func)
+                state = _change_menu(state, input_func, defaults_for_set)
                 continue
             return 0
     except _Quit:

@@ -189,16 +189,28 @@ deliberately narrow for the first trial:
   header, and display-formatted pair records `g_s`/`g_t`/`R` with
   MeV/fm units; CSV headers keep machine names), `deuteron new --set 0|1|2
   [--trap] [--stop-at] [--overlap-tolerance] [--inventory] [--basis]
-  [--out JOB]` (template + dependency comment header) and
+  [--no-default-targets] [--binary PATH] [--out JOB]` (template + native
+  default H0 pair targets + dependency comment header; explicit target
+  flags skip the defaults query) and
   `interactive [--job BASE]` (form fields `force set`, `inventory`,
-  `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`, `run
-  directory`; defaults shown, Enter keeps, `?` help, `q` quit, probe
-  review, change-field menu, run/again loop; generated job
+  `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`, H0 pair
+  targets prefilled from native defaults unless the base job has explicit
+  targets, fixed-range `R` prompted only when exactly one of `a`/`r_e`
+  is set (or `R` is already set), `run directory`; defaults shown,
+  Enter keeps, `?` help, `q`
+  quit, probe review, change-field menu, run/again loop; generated job
   written to `<run dir>/job.txt`; `--job` edits force-set deuteron jobs
   only, preserves non-form keys and drops `csv`/`record`; dense or
   `state` base jobs are rejected; changing `set` resets the base to the
   new template, dropping base-only keys; keeping the set preserves them;
-  the run dir is stored absolute but displayed relative).
+  the run dir is stored absolute but displayed relative); `basis
+  list|check|create|refresh` discovers committed example fixtures and
+  native bases (`build/basis`; legacy `build/fixtures` with `--all`,
+  `--no-hash` to skip hashing), checks hashes/binary/committed examples,
+  and runs native `gausscode basis SYSTEM --out FILE` with pass-through
+  native options (create refuses existing, refresh overwrites and reports
+  the old hash; `--out`/`--dir` and `SYSTEM`+`--out` ambiguities are
+  rejected).
 - **Run directory:** defaults to `runs/<parent>-<stem>-<timestamp>/`
   (git-ignored) or an exact `--out DIR` resolved against the caller's
   cwd; an existing directory is refused unless `--force`. `csv`/`record`

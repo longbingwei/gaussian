@@ -1,3 +1,224 @@
+# 2026-12-24: R205 audit fixes for basis command and R203 carry-over
+
+- `scripts/gausscode_ui/basis.py`/`__main__.py`: `basis list` now lists
+  any regular file in the managed native directory (committed/legacy
+  keep `*.txt`), adds `--no-hash`, aligns the role column to 22 chars,
+  and `format_generated` reports `created` (including `refresh` on a
+  missing file) or `refreshed` with previous hash. `basis check` rejects
+  `SYSTEM`+`--out`; `create`/`refresh` reject `--out`+`--dir`.
+- `main` uses `parse_known_args` only for `basis create/refresh` and
+  restores standard `parse_args` diagnostics (subcommand usage and
+  `unrecognized arguments`) for all other commands/top-level options.
+- Docs: manual basis section and interactive field wording (conditional
+  `R`), cli-ui-plan, testing, open-items O55.
+- Tests: default `basis check` test now uses fake binary + temp dir (no
+  `build/` dependency); added `--out` check/missing tests, any-suffix
+  discovery, `--no-hash`, ambiguity rejections, refresh-missing
+  `created`, top-level `--bogus` diagnostic, clearing `a` to trigger `R`,
+  and active `R` change-menu listing (`TestGausscodeUi` 68 tests).
+- Gates: `TestGausscodeUi` 68 tests in 20.51 s; `py_compile` and
+  `git diff --check` clean.
+
+# 2026-12-24: R204 basis management command over native gausscode basis
+
+- Added `scripts/gausscode_ui/basis.py` and `gausscode_ui.py basis
+  list|check|create|refresh`: discovers committed force-set example
+  fixtures (`examples/force-sets/fixtures`), native bases under
+  `build/basis` (default; `--dir` overrides) and, with `--all`, read-only
+  legacy CTest fixtures under `build/fixtures`/`build/fixtures/heavy`,
+  reporting roles, bytes and SHA-256 hashes (no fixture parsing).
+  `check` verifies the native `build/gausscode` binary, the five
+  committed examples and an optional SYSTEM/`--out` fixture (missing
+  required inputs exit 2 with hints). `create`/`refresh` run native
+  `gausscode basis SYSTEM --out FILE` from the repository root, default
+  `build/basis/<system>.txt` (`n-alpha` -> `nalpha.txt`), forward unknown
+  native options verbatim, refuse overwrite on `create`, and report
+  old/new hashes on `refresh`.
+- Documented basis ownership (committed R120 tiny examples, legacy CTest
+  `ExportFixtures`/`ExportHeavyFixtures`, native `gausscode basis`) in
+  manual "Basis management", cli-ui-plan, testing, open-items O55,
+  examples/force-sets/README and module docstring.
+- Tests: `TestBasis` with a fake native binary and temp directories
+  covers list roles/hashes/`--all`/`--full-hash`, check present/missing/
+  missing-binary hints, create default/`--out`/parent creation/existing
+  refusal, refresh old/new hash, forwarded native options, native failure
+  output and usage errors (`TestGausscodeUi` 66 tests).
+- Gates: `TestGausscodeUi` 66 tests in 20.06 s; `py_compile` and
+  `git diff --check` clean; real `build/gausscode basis deuteron --shapes
+  4` smoke via `basis create`/`check`/`list` in a temporary directory
+  (removed).
+
+# 2026-12-24: R203 conditional fixed-range R prompt in interactive form
+
+- `scripts/gausscode_ui/interactive.py`: `R` is now prompted only when
+  exactly one of `a`/`r_e` is set for that common/Set-2 channel pair or
+  `R` already has a value (from `--job BASE`). With the prefilled native
+  `a`/`r_e` defaults `R` is not asked; clearing one with `none` makes
+  the `R` prompt appear (`a`+`R`/`r_e`+`R` workflow preserved). The
+  change-field menu and review hide an inactive unset `R` via the
+  dynamic `_target_fields`/`_range_active` list.
+- Tests: updated scripted prompt counts and added checks for no `R`
+  prompt with prefilled defaults, conditional common/Set-2 `R` prompts
+  after clearing `r_e`, `none` clearing, explicit `a`+`R` base jobs, and
+  menu/review hiding (`TestGausscodeUi` 61 tests).
+- Docs: manual interactive paragraph, cli-ui-plan, testing, open-items
+  O55, worklog.
+- Gates: `TestGausscodeUi` 61 tests in 19.17 s; `py_compile` and
+  `git diff --check` clean.
+
+# 2026-12-24: R202 native default H0 targets and prefilled UI targets
+
+- C++/cgv2: added `defaultH0PairTargets(ForceSet)` and
+  `pairDefaultTargetsRecord(ForceSet)` in `ForceSet.h`/`.cpp` using the
+  Nijmegen PWA 1995 values (fm): `a_1S0 = -23.739`, `r_e,1S0 = 2.680`,
+  `a_3S1 = 5.420`, `r_e,3S1 = 1.753`. Sets 0/1 average
+  `1/a = (1/a_1S0 + 1/a_3S1)/2` (`a = 14.04720563349528 fm`) and
+  `r_e = (r_e,1S0 + r_e,3S1)/2 = 2.2165 fm`; Set 2 uses per-channel
+  values. Added `gausscode-cgv2 defaults --force-set 0|1|2` printing
+  job-style keys (no inventory/basis) and the capabilities/
+  `job --check` `pair_default_targets:` line.
+- UI: `deps.query_cgv2_defaults` runs the native `defaults` query and
+  `deuteron.native_default_targets` validates set-specific keys.
+  `interactive` prefills empty target fields after the binary check,
+  keeps explicit `--job BASE` targets as a set, re-queries and prefills
+  on set change, and falls back to inventory strengths when all target
+  fields are cleared with `none`. `deuteron new` queries and writes the
+  set defaults when no target flags are given (requires the binary;
+  `--binary PATH` overrides), skips the query with explicit target flags,
+  and accepts `--no-default-targets` to keep template strengths without
+  a build. Fake binaries handle `defaults`; tests cover common/Set-2
+  prefill, set-change re-query, `none` clearing, explicit base targets,
+  `new` defaults, explicit-target skip, `--no-default-targets`, and
+  missing-binary errors.
+- Docs: manual (defaults command, constants and SU(4) definitions,
+  capabilities line, prefilled targets and `--no-default-targets`),
+  cgv2.md/README, forces/open-items O56, testing, cli-ui-plan, worklog.
+- Gates: `TestCgv2ForceSet`, `TestCgv2Cli` passed; `TestGausscodeUi` 58
+  tests in 17.10 s; full `check-all --parallel 12` passed in 354.83 s
+  (default 89/89 150.79 s, heavy 4/4 118.55 s, legacy 23/23 25.471 s,
+  reference data OK); clang-format dry-run, `git diff --check` and
+  `docs/build_note.sh` label check clean.
+
+# 2026-12-24: R201 symmetric g/R <-> a/r_e observables and precedence contract
+
+- cgv2 CLI: `pair_observables:` is now printed for every resolved H0 pair
+  in `capabilities`/`job --check` (strengths or targets; `pair_targets:`
+  only when targets were used), and every run record carries the
+  `pair_observables=` token. Precedence documented and tested: same-term
+  target/strength mixing rejected; job `pair_h0_*` overrides replace the
+  inventory H0 pair (strengths or targets) entirely; partial job targets
+  fail the exactly-two rule and never fall back to inventory `R`/`g`;
+  there are no strength job keys.
+- UI: `run` reads `pair_observables=` from `out.rec` and each summary
+  channel block gains `H0 a/r_e: a = <a> fm, r_e = <r_e> fm` (or
+  `1S0 ...; 3S1 ...` for Set 2); no line when the record token is absent.
+  Form remains targets-only.
+- Tests: `TestCgv2Cli` strength-based/target-based observables and partial
+  job-target rejection; `TestCgv2ForceSet` override replacement of
+  inventory targets and no-fallback partial overrides; `TestGausscodeUi`
+  common/Set-2 record tokens and fake-record run summary.
+- Gates: `TestCgv2ForceSet`, `TestCgv2Cli` passed; `TestGausscodeUi` 53
+  tests in 14.24 s; full `check-all --parallel 12` passed in 346.42 s
+  (default 89/89 154.65 s, heavy 4/4 116.80 s, legacy 23/23 23.300 s,
+  reference data OK); clang-format dry-run, `git diff --check` and
+  `docs/build_note.sh` label check clean.
+
+# 2026-12-24: R200 R199 audit fixes: attractive-only branch, a=0, provenance, clamp
+
+- Core `resolveSeparableTargets`: the `r_e = 0` case now follows the branch
+  rule (only a repulsive solution exists, so the default attractive branch
+  rejects it; `repulsiveBranch = true` returns it), the repulsive-only
+  error text drops the nonexistent `set branch=repulsive` suggestion
+  (`targets have only a repulsive-branch solution (g > 0)`), and any
+  `a_fm = 0` target is rejected as a free pair (`strength = 0`, `r_e`
+  undefined; specify strengths directly).
+- cgv2: Set-2 target terms with a common `range_fm` now store it in
+  `PairScatteringTargets.rangeFm` and `pairTargetsRecord` emits a leading
+  `R=<fm>;` segment; `pairObservablesRecord` clamps round-off magnitudes
+  `<= 1e-12 fm` to `0.0` (tested with the `g = K/R^2` zero-effective-range
+  point). Tests updated/added for the new rejections and provenance.
+- Docs: `scripts/oneoff/README.md` no longer says the formulas are
+  note-only (they are cited by `SeparableScattering.h` since R199);
+  manual/cgv2.md/README/forces/open-items/testing updated for
+  attractive-only targets, `a = 0` rejection, common-range provenance and
+  the display clamp.
+- Gates: `TestSeparableScattering`, `TestCgv2ForceSet`, `TestCgv2Cli`
+  passed; `TestGausscodeUi` 51 tests in 13.00 s; full
+  `check-all --parallel 12` passed in 337.37 s (default 89/89 151.92 s,
+  heavy 4/4 112.83 s, legacy 23/23 22.904 s, reference data OK);
+  clang-format dry-run, `git diff --check` and `docs/build_note.sh`
+  label check clean.
+
+# 2026-12-24: R199 scattering-length/effective-range H0 targets and independent pair ranges
+
+- Core: added `cpp/inc/gausscode/SeparableScattering.h`/`.cpp` with the
+  forward `a`/`r_e` formulas (citing `Physics [eq:sep-pair-a]`/`[eq:sep-pair-re]`)
+  and `resolveSeparableTargets` (exactly two of `{a, r_e, R}`, attractive
+  branch default, explicit repulsive branch, feasibility errors), plus
+  `TestSeparableScattering` (`shared;fast`): Wolfram reference values,
+  round-trips including repulsive/near-unitary points, fixed-R
+  inversion, special and infeasible cases. Removed the two labels from
+  the `docs/build_note.sh` note-only allowlist.
+- cgv2 schema/reader/records: `PairStrength` now carries per-channel
+  `singletRangeFm`/`tripletRangeFm`; `PairScatteringTargets` provenance;
+  `ReadOptions::physConst` (default constants) and `PairTargetOverrides`.
+  `NNCommon` accepts common `a_fm`/`re_fm` (+ optional `range_fm`);
+  Set-2 H0 `SeparablePair` accepts per-channel
+  `singlet_*`/`triplet_*` `{a,re,range}_fm` and independent
+  `singlet_range_fm`/`triplet_range_fm`; W1 targets and target/strength
+  mixing are rejected; W1 requires a common range. Targets resolve at
+  the reader boundary with K from the fixture `physconst`. Equal ranges
+  keep the existing `pair_h0`/`pair_w1` strings; unequal ranges use
+  `singlet:..,triplet:..,range_s:..,range_t:..`. New `pair_targets=`
+  record token and `pair_targets:`/`pair_observables:` capability lines.
+- CLI/seam: fixture read precedes inventory so constants are available;
+  `pair_h0_*` job keys and `--pair-h0-*-fm` flags override the H0 pair;
+  `ForceSetPairMaterial`/materialization/adapter pass per-channel ranges
+  (Backend `SeparablePairForce` already supported them); cgv1 legacy
+  inventory initializers updated.
+- UI: interactive dynamic H0 target fields (common `H0 a/r_e/R (fm)` for
+  Sets 0/1; per-channel `H0 1S0`/`H0 3S1` for Set 2; empty/none unsets;
+  set change clears targets), `deuteron new` target flags
+  (`--a/--re/--R`, `--singlet-*`, `--triplet-*`), pair display for
+  `range_s`/`range_t` (`g_s = .., R_s = ..; g_t = .., R_t = ..`).
+- Tests: `TestSeparableScattering`; `TestCgv2ForceSet` target/range
+  forms, overrides, rejections, constants dependence, provenance;
+  `TestCgv2Cli` target job keys vs flags, record/CSV, Set-2 independent
+  ranges; `TestGausscodeUi` 51 tests (target fields, Set-2 channel
+  fields, set-change clearing, new flags, unequal pair formatting).
+- Docs: manual, forces (O56), cgv2.md, cgv2/README, testing, open-items
+  (O49 label citation, O56), build_note allowlist, worklog.
+- Gates: targeted 11/11 passed (75.67 s); full `check-all --parallel 12`
+  passed in 329.61 s (default 89/89 146.24 s, heavy 4/4 112.80 s, legacy
+  23/23 23.342 s, reference data OK 42.9 s); clang-format dry-run and
+  `git diff --check` clean; `docs/build_note.sh` label check OK.
+
+# 2026-12-24: R198 close O49 with one-off Wolfram Language scattering checks
+
+- Added one-off Wolfram Language validation scripts under `scripts/oneoff/`
+  (standalone, not part of CTest/CMake or `check-*`, documented in
+  `scripts/oneoff/README.md`):
+  - `sep_pair_scattering_symbolic.wl` derives `a` and `r_e` from the
+    momentum-space Lippmann-Schwinger T matrix of the normalized Gaussian
+    separable pair projector (`eq:sep-pair-projector` with `K = hbar^2/m_N`)
+    and reproduces `Physics [eq:sep-pair-a]` / `[eq:sep-pair-re]` exactly;
+    it also checks coordinate/momentum normalization, the Born limit, the
+    unitary threshold denominator `K + g R^2`, and the per-channel
+    `g -> g_s, g_t` substitution (all PASS).
+  - `sep_pair_scattering_numeric.wl` evaluates the PV loop integral
+    numerically at small `k` (singularity subtracted) and fits
+    `k cot(delta_0)` for `a`/`r_e`; matches the closed forms for the
+    committed Set 0/1/2 pair values, a repulsive point, a near-unitary
+    point, alternate `hbarC`/`mN` constants and a scaling pair (relative
+    errors down to `~1e-17`–`1e-23`), and checks `a` with a
+    coordinate-space zero-energy finite-difference solve (`~1e-4` at
+    `npts=400`); 26 PASS checks, 0 failures, runtime ~6.9 s.
+- Closed O49 in `docs/open-items.md` (`done`, details above); the two
+  equation labels remain in the `docs/build_note.sh` note-only allowlist
+  because no production code computes them yet.
+- Gates: both scripts run under `wolframscript` and exit 0; no test files,
+  CMake targets or C++ code changed; `git diff --check` clean.
+
 # 2026-12-24: R197 rename summary label E_cum_MeV -> E_cumulative_MeV
 
 - Renamed the UI force-set summary label for `cumulative_mev` from

@@ -1501,15 +1501,20 @@ sectorSpecFromInventory(const OperatorInventory &inventory,
       const bool inW1 =
           term.placement && *term.placement == InventoryPlacement::W1;
       if (term.kind == InventoryKind::NNCommon) {
-        material.h0Pair = {term.label,   term.strength,  term.strength,
-                           term.rangeFm, term.regulator, term.source};
+        material.h0Pair = {term.label,   term.strength, term.strength,
+                           term.rangeFm, term.rangeFm,  term.regulator,
+                           term.source};
       } else if (term.kind == InventoryKind::SeparablePair) {
         if (!term.singletStrengthMev || !term.tripletStrengthMev)
           throw std::logic_error(
               "sectorSpecFromInventory: SeparablePair lacks strengths");
-        ForceSetPairMaterial pair{
-            term.label,   *term.singletStrengthMev, *term.tripletStrengthMev,
-            term.rangeFm, term.regulator,           term.source};
+        ForceSetPairMaterial pair{term.label,
+                                  *term.singletStrengthMev,
+                                  *term.tripletStrengthMev,
+                                  term.rangeFm,
+                                  term.rangeFm,
+                                  term.regulator,
+                                  term.source};
         if (inH0)
           material.h0Pair = std::move(pair);
         else if (inW1)

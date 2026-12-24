@@ -304,6 +304,9 @@ int main() {
     CHECK(recordField(record, "overlap_tolerance") == "1e-08");
     CHECK(recordField(record, "stop_at") == "W2");
     // A=2 disables the W1 3NF/4NF terms (--no-w1-3nf --no-w1-4nf).
+    CHECK(recordField(record, "pair_observables") ==
+          "h0:common:a=6.424212294744346,re=2.5688938135944013");
+    CHECK(recordField(record, "pair_targets").empty());
     CHECK(recordField(record, "ordering") ==
           "force_set=0;h0_model=su4-common;iterated=nn-h0;"
           "w1=c1s0-w1,c3s1-w1,pair-w1;w2=none;3nf=none;4nf=none;"
@@ -871,6 +874,144 @@ int main() {
     CHECK(readAll(err).find("cannot open") != std::string::npos);
     CHECK(runCapture(cgv2, "job --help", out, err) == 0);
     CHECK(readAll(out).find("gausscode-cgv2 job FILE") != std::string::npos);
+  }
+
+  // 6c. R199: H0 pair scattering-target job keys and flags.
+  {
+    const std::string targetArgs = "pair_h0_a_fm=6.424212294744347 "
+                                   "pair_h0_re_fm=2.568893813594401";
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check " +
+                         targetArgs,
+                     out, err, root) == 0);
+    const std::string targetCheck = readAll(out);
+    CHECK(targetCheck.find("pair_targets: common:a=6.424212294744347,"
+                           "re=2.568893813594401\n") != std::string::npos);
+    CHECK(
+        targetCheck.find("pair_observables: h0:common:a=6.424212294744347,") !=
+        std::string::npos);
+    CHECK(targetCheck.find("pair_h0: common:") != std::string::npos);
+    // Job keys and flag mode agree (including the probe block).
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
+                         (base / "set0" / "deuteron.inv").string() +
+                         "\" --basis \"" + fixturePath(base, 2) +
+                         "\" --force-set 0 --no-w1-3nf --no-w1-4nf "
+                         "--pair-h0-a-fm 6.424212294744347 "
+                         "--pair-h0-re-fm 2.568893813594401",
+                     out, err) == 0);
+    CHECK(readAll(out) == targetCheck);
+    // Record provenance and CSV value with target overrides.
+    const fs::path tgtCsv = dir / "target_run.csv";
+    const fs::path tgtRec = dir / "target_run.rec";
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" " +
+                         targetArgs + " csv=\"" + tgtCsv.string() +
+                         "\" record=\"" + tgtRec.string() + "\"",
+                     out, err, root) == 0);
+    CHECK(recordField(readAll(tgtRec), "pair_targets") ==
+          "common:a=6.424212294744347,re=2.568893813594401");
+    CHECK(recordField(readAll(tgtRec), "pair_observables") ==
+          "h0:common:a=6.424212294744347,re=2.5688938135944013");
+    // Partial job targets are rejected (never merged with inventory R/g).
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "pair_h0_a_fm=6.4",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("needs exactly two of a_fm, re_fm, range_fm") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set2/deuteron.job\" --check "
+                     "pair_h0_singlet_a_fm=-18.9 pair_h0_triplet_a_fm=5.42",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("needs exactly two of a_fm, re_fm, range_fm") !=
+          std::string::npos);
+    const auto tgtRows = readCsv(tgtCsv);
+    CHECK(tgtRows.size() == 3 && tgtRows[1].size() == 47);
+    if (tgtRows.size() == 3 && tgtRows[1].size() == 47)
+      CHECK_CLOSE(std::stod(tgtRows[1][8]), -1.732014014, 2e-5);
+
+    // Set 2 independent per-channel targets (separate singlet/triplet R).
+    const std::string set2Targets =
+        "pair_h0_singlet_a_fm=-18.9 pair_h0_singlet_re_fm=2.75 "
+        "pair_h0_triplet_a_fm=5.42 pair_h0_triplet_re_fm=1.753";
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set2/deuteron.job\" --check " +
+                         set2Targets,
+                     out, err, root) == 0);
+    const std::string set2Check = readAll(out);
+    CHECK(set2Check.find("pair_targets: singlet:a=-18.9,re=2.75;"
+                         "triplet:a=5.42,re=1.753\n") != std::string::npos);
+    CHECK(set2Check.find("range_s:") != std::string::npos);
+    CHECK(set2Check.find("range_t:") != std::string::npos);
+    const fs::path set2Csv = dir / "target_set2.csv";
+    const fs::path set2Rec = dir / "target_set2.rec";
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set2/deuteron.job\" " +
+                         set2Targets + " csv=\"" + set2Csv.string() +
+                         "\" record=\"" + set2Rec.string() + "\"",
+                     out, err, root) == 0);
+    const auto set2Rows = readCsv(set2Csv);
+    CHECK(set2Rows.size() == 3 && set2Rows[1].size() == 47);
+    if (set2Rows.size() == 3 && set2Rows[1].size() == 47) {
+      CHECK(set2Rows[1][45].find("range_s:") != std::string::npos);
+      CHECK(set2Rows[1][45].find("range_t:") != std::string::npos);
+    }
+    CHECK(recordField(readAll(set2Rec), "pair_targets") ==
+          "singlet:a=-18.9,re=2.75;triplet:a=5.42,re=1.753");
+    const std::string set2Obs =
+        recordField(readAll(set2Rec), "pair_observables");
+    CHECK(set2Obs.rfind("h0:singlet:a=-18.9,re=2.7", 0) == 0);
+    CHECK(set2Obs.find(";triplet:a=5.42,re=1.75") != std::string::npos);
+    // Common targets on Set 2 and per-channel targets on Set 0/1 reject.
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set2/deuteron.job\" --check "
+                     "pair_h0_a_fm=1.0 pair_h0_re_fm=2.0",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("Set 2 H0 target overrides use") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "pair_h0_singlet_a_fm=1.0 pair_h0_singlet_re_fm=2.0 "
+                     "pair_h0_triplet_a_fm=1.0 pair_h0_triplet_re_fm=2.0",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("Set 0/1 H0 target overrides use") !=
+          std::string::npos);
+  }
+
+  // 6d. R202: native H0 pair default targets.
+  {
+    CHECK(runCapture(cgv2, "defaults --force-set 0", out, err) == 0);
+    CHECK(readAll(out) == "force_set = 0\n"
+                          "pair_h0_a_fm = 14.04720563349528\n"
+                          "pair_h0_re_fm = 2.2165\n");
+    CHECK(runCapture(cgv2, "defaults --force-set 1", out, err) == 0);
+    CHECK(readAll(out) == "force_set = 1\n"
+                          "pair_h0_a_fm = 14.04720563349528\n"
+                          "pair_h0_re_fm = 2.2165\n");
+    CHECK(runCapture(cgv2, "defaults --force-set 2", out, err) == 0);
+    CHECK(readAll(out) == "force_set = 2\n"
+                          "pair_h0_singlet_a_fm = -23.739\n"
+                          "pair_h0_singlet_re_fm = 2.68\n"
+                          "pair_h0_triplet_a_fm = 5.42\n"
+                          "pair_h0_triplet_re_fm = 1.753\n");
+    CHECK(runCapture(cgv2, "defaults", out, err) == 0);
+    CHECK(readAll(out).rfind("force_set = 0\n", 0) == 0);
+    CHECK(runCapture(cgv2, "defaults --force-set 3", out, err) != 0);
+    CHECK(runCapture(cgv2, "--help", out, err) == 0);
+    CHECK(readAll(out).find("gausscode-cgv2 defaults") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check",
+                     out, err, root) == 0);
+    CHECK(readAll(out).find(
+              "pair_default_targets: common:a=14.04720563349528,re=2.2165\n") !=
+          std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set2/deuteron.job\" --check",
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("pair_default_targets: singlet:a=-23.739,"
+                            "re=2.68;triplet:a=5.42,re=1.753\n") !=
+          std::string::npos);
   }
 
   // 7. Error exits: schema/capability/CLI errors name the problem.

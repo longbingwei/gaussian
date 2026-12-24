@@ -39,6 +39,7 @@ void usage(std::ostream &os) {
         "       gausscode-cgv2 capabilities --inventory FILE [options]\n"
         "       gausscode-cgv2 job FILE [key=value ...] [--format csv|table]\n"
         "         [--check]\n"
+        "       gausscode-cgv2 defaults --force-set 0|1|2\n"
         "Options: --force-set 0|1|2, --no-w1-3nf, --no-w1-4nf,\n"
         "  --nn-table-w1 PATH, --term b,kappa,g (repeatable),\n"
         "  --term-w1 b,kappa,g (repeatable), --particles A,\n"
@@ -47,7 +48,9 @@ void usage(std::ostream &os) {
         "  --two-mt M (A=3,4 run), --two-t T (capabilities), --sector L,twoS,\n"
         "  twoJ,twoT,parity (A=3,4), --stop-at H0|W1|W2, --trap H0,\n"
         "  --overlap-tolerance T, --format csv|table, --csv PATH,\n"
-        "  --record PATH, --state PATH\n";
+        "  --record PATH, --state PATH,\n"
+        "  --pair-h0-a-fm/--pair-h0-re-fm/--pair-h0-range-fm A,\n"
+        "  --pair-h0-singlet-*-fm/--pair-h0-triplet-*-fm A (H0 targets)\n";
 }
 
 struct Options {
@@ -78,6 +81,15 @@ struct Options {
   std::optional<std::string> recordPath;
   std::optional<std::string> statePath;
   bool check{false};
+  std::optional<double> pairH0A;
+  std::optional<double> pairH0Re;
+  std::optional<double> pairH0Range;
+  std::optional<double> pairH0SingletA;
+  std::optional<double> pairH0SingletRe;
+  std::optional<double> pairH0SingletRange;
+  std::optional<double> pairH0TripletA;
+  std::optional<double> pairH0TripletRe;
+  std::optional<double> pairH0TripletRange;
 };
 
 int parseInt(const std::string &text, const std::string &what) {
@@ -159,7 +171,9 @@ const char *kKnownJobKeys =
     "system, basis, inventory, force_set, omega0, levels, overlap_tolerance, "
     "no_w1_3nf, no_w1_4nf, nn_table_w1, term, term_w1, sector, two_mt, "
     "stop_at, channel, csv, record, format, particles, orbital_l, component, "
-    "state";
+    "state, pair_h0_a_fm, pair_h0_re_fm, pair_h0_range_fm, "
+    "pair_h0_singlet_a_fm, pair_h0_singlet_re_fm, pair_h0_singlet_range_fm, "
+    "pair_h0_triplet_a_fm, pair_h0_triplet_re_fm, pair_h0_triplet_range_fm";
 
 bool isPhysConstKey(const std::string &key) {
   static const char *keys[] = {"hbarC",    "mN",        "massN", "mpi",
@@ -265,6 +279,26 @@ void applyJobKey(const std::string &key, const std::string &value,
     opt.component = parseInt(value, "job key 'component'");
   } else if (key == "state") {
     opt.statePath = value;
+  } else if (key == "pair_h0_a_fm") {
+    opt.pairH0A = parseDouble(value, "job key 'pair_h0_a_fm'");
+  } else if (key == "pair_h0_re_fm") {
+    opt.pairH0Re = parseDouble(value, "job key 'pair_h0_re_fm'");
+  } else if (key == "pair_h0_range_fm") {
+    opt.pairH0Range = parseDouble(value, "job key 'pair_h0_range_fm'");
+  } else if (key == "pair_h0_singlet_a_fm") {
+    opt.pairH0SingletA = parseDouble(value, "job key 'pair_h0_singlet_a_fm'");
+  } else if (key == "pair_h0_singlet_re_fm") {
+    opt.pairH0SingletRe = parseDouble(value, "job key 'pair_h0_singlet_re_fm'");
+  } else if (key == "pair_h0_singlet_range_fm") {
+    opt.pairH0SingletRange =
+        parseDouble(value, "job key 'pair_h0_singlet_range_fm'");
+  } else if (key == "pair_h0_triplet_a_fm") {
+    opt.pairH0TripletA = parseDouble(value, "job key 'pair_h0_triplet_a_fm'");
+  } else if (key == "pair_h0_triplet_re_fm") {
+    opt.pairH0TripletRe = parseDouble(value, "job key 'pair_h0_triplet_re_fm'");
+  } else if (key == "pair_h0_triplet_range_fm") {
+    opt.pairH0TripletRange =
+        parseDouble(value, "job key 'pair_h0_triplet_range_fm'");
   } else if (key == "two_t") {
     throw std::runtime_error(
         "job key 'two_t' is not supported by cgv2 job files (--two-t is a "
@@ -281,13 +315,19 @@ void applyJobKey(const std::string &key, const std::string &value,
 
 void printCapabilitiesBlock(std::ostream &os, const ResolvedForceSet &fs,
                             const QuantumContext &ctx,
-                            const CapabilityResult &result) {
+                            const CapabilityResult &result,
+                            const gs::PhysConst &pc) {
   const OrderingSummary ord = orderingSummary(fs);
   const OperatorCharacter oc = forceSetCharacter(fs);
   os << "force_set: " << forceSetName(fs.set) << "\n";
   os << "ordering: " << ord.str() << "\n";
   os << "pair_h0: " << pairForceRecord(fs, Placement::H0) << "\n";
   os << "pair_w1: " << pairForceRecord(fs, Placement::W1) << "\n";
+  const std::string targets = pairTargetsRecord(fs, Placement::H0);
+  if (!targets.empty())
+    os << "pair_targets: " << targets << "\n";
+  os << "pair_observables: " << pairObservablesRecord(fs, pc) << "\n";
+  os << "pair_default_targets: " << pairDefaultTargetsRecord(fs.set) << "\n";
   os << "operator_character: rotation="
      << (oc.rotation == RotationalCharacter::Scalar ? "scalar" : "non-scalar")
      << " parity="
@@ -320,9 +360,9 @@ int main(int argc, char **argv) {
         return 0;
       }
       if (opt.command != "run" && opt.command != "capabilities" &&
-          opt.command != "job")
+          opt.command != "job" && opt.command != "defaults")
         throw std::runtime_error("unknown command '" + opt.command +
-                                 "' (use run, capabilities or job)");
+                                 "' (use run, capabilities, job or defaults)");
     }
     if (opt.command == "job") {
       // Job mode: `job FILE [key=value ...] [--format csv|table] [--check]`.
@@ -433,6 +473,24 @@ int main(int argc, char **argv) {
           opt.recordPath = value();
         } else if (arg == "--state") {
           opt.statePath = value();
+        } else if (arg == "--pair-h0-a-fm") {
+          opt.pairH0A = parseDouble(value(), arg);
+        } else if (arg == "--pair-h0-re-fm") {
+          opt.pairH0Re = parseDouble(value(), arg);
+        } else if (arg == "--pair-h0-range-fm") {
+          opt.pairH0Range = parseDouble(value(), arg);
+        } else if (arg == "--pair-h0-singlet-a-fm") {
+          opt.pairH0SingletA = parseDouble(value(), arg);
+        } else if (arg == "--pair-h0-singlet-re-fm") {
+          opt.pairH0SingletRe = parseDouble(value(), arg);
+        } else if (arg == "--pair-h0-singlet-range-fm") {
+          opt.pairH0SingletRange = parseDouble(value(), arg);
+        } else if (arg == "--pair-h0-triplet-a-fm") {
+          opt.pairH0TripletA = parseDouble(value(), arg);
+        } else if (arg == "--pair-h0-triplet-re-fm") {
+          opt.pairH0TripletRe = parseDouble(value(), arg);
+        } else if (arg == "--pair-h0-triplet-range-fm") {
+          opt.pairH0TripletRange = parseDouble(value(), arg);
         } else if (arg == "--help" || arg == "-h") {
           usage(std::cout);
           return 0;
@@ -440,6 +498,27 @@ int main(int argc, char **argv) {
           throw std::runtime_error("unrecognized option '" + arg + "'");
         }
       }
+    }
+    if (opt.command == "defaults") {
+      const ForceSet set = opt.forceSet.value_or(ForceSet::Set0);
+      const H0PairDefaultTargets def = defaultH0PairTargets(set);
+      const int setNumber =
+          set == ForceSet::Set2 ? 2 : (set == ForceSet::Set1 ? 1 : 0);
+      std::cout << "force_set = " << setNumber << "\n";
+      if (def.perChannel) {
+        std::cout << "pair_h0_singlet_a_fm = "
+                  << gs::formatDouble(def.singletAFm) << "\n";
+        std::cout << "pair_h0_singlet_re_fm = "
+                  << gs::formatDouble(def.singletReFm) << "\n";
+        std::cout << "pair_h0_triplet_a_fm = "
+                  << gs::formatDouble(def.tripletAFm) << "\n";
+        std::cout << "pair_h0_triplet_re_fm = "
+                  << gs::formatDouble(def.tripletReFm) << "\n";
+      } else {
+        std::cout << "pair_h0_a_fm = " << gs::formatDouble(def.aFm) << "\n";
+        std::cout << "pair_h0_re_fm = " << gs::formatDouble(def.reFm) << "\n";
+      }
+      return 0;
     }
     if (opt.inventory.empty())
       throw std::runtime_error(opt.command == "job"
@@ -452,6 +531,10 @@ int main(int argc, char **argv) {
     if (opt.command == "job" && opt.system.empty())
       throw std::runtime_error("job requires the key 'system'");
 
+    std::optional<gs::Fixture> fx;
+    if (!opt.basis.empty())
+      fx = gs::readFixture(opt.basis);
+
     ReadOptions read;
     read.expectedSet = opt.forceSet;
     read.disableW1ThreeNf = opt.noW1ThreeNf;
@@ -461,11 +544,20 @@ int main(int argc, char **argv) {
       read.h0ManyBodyOverride = opt.h0Terms;
     if (!opt.w1Terms.empty())
       read.w1ManyBodyOverride = opt.w1Terms;
+    read.physConst = fx ? fx->physConst : gs::PhysConst{};
+    PairTargetOverrides targetOverrides;
+    targetOverrides.aFm = opt.pairH0A;
+    targetOverrides.reFm = opt.pairH0Re;
+    targetOverrides.rangeFm = opt.pairH0Range;
+    targetOverrides.singletA = opt.pairH0SingletA;
+    targetOverrides.singletRe = opt.pairH0SingletRe;
+    targetOverrides.singletRange = opt.pairH0SingletRange;
+    targetOverrides.tripletA = opt.pairH0TripletA;
+    targetOverrides.tripletRe = opt.pairH0TripletRe;
+    targetOverrides.tripletRange = opt.pairH0TripletRange;
+    if (targetOverrides.any())
+      read.h0PairTargets = targetOverrides;
     const ResolvedForceSet fs = readForceSetInventory(opt.inventory, read);
-
-    std::optional<gs::Fixture> fx;
-    if (!opt.basis.empty())
-      fx = gs::readFixture(opt.basis);
     if (opt.command == "job" && fx && !fx->system.empty() &&
         fx->system != opt.system)
       throw std::runtime_error("job key 'system' ('" + opt.system +
@@ -521,10 +613,12 @@ int main(int argc, char **argv) {
       return 0;
     };
 
+    const gs::PhysConst physConst = fx ? fx->physConst : gs::PhysConst{};
+
     if (opt.command == "capabilities") {
       const CapabilityResult result = checkForceSetContext(
           fs, ctx, capabilityTwoT(), cgv1BackendCapabilities());
-      printCapabilitiesBlock(std::cout, fs, ctx, result);
+      printCapabilitiesBlock(std::cout, fs, ctx, result, physConst);
       return result.ok ? 0 : 2;
     }
 
@@ -602,7 +696,7 @@ int main(int argc, char **argv) {
           result = CapabilityResult{false, error.what()};
         }
       }
-      printCapabilitiesBlock(std::cout, fs, ctx, result);
+      printCapabilitiesBlock(std::cout, fs, ctx, result, physConst);
       return result.ok ? 0 : 2;
     }
     const OrderingSummary ord = orderingSummary(fs);
@@ -766,7 +860,11 @@ int main(int argc, char **argv) {
              << " w2=" << ord.w2 << " three_nf=" << ord.threeNf
              << " four_nf=" << orNone(ord.fourNf)
              << " pair_h0=" << pairForceRecord(fs, Placement::H0)
-             << " pair_w1=" << pairForceRecord(fs, Placement::W1)
+             << " pair_w1=" << pairForceRecord(fs, Placement::W1);
+      const std::string h0Targets = pairTargetsRecord(fs, Placement::H0);
+      if (!h0Targets.empty())
+        record << " pair_targets=" << h0Targets;
+      record << " pair_observables=" << pairObservablesRecord(fs, physConst)
              << " iteration=" << ord.iteration << " ordering=" << ord.compact()
              << " context=" << quantumContextRecord(ctx);
       if (fs.w1Table) {

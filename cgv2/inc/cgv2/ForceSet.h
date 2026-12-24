@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "gausscode/Momentum.h"
+#include "gausscode/PhysConst.h"
 
 namespace cgv2 {
 
@@ -24,22 +25,77 @@ std::string forceSetName(ForceSet set);
 std::string h0ModelName(H0Model model);
 std::string contactChannelName(ContactChannel channel);
 
-// Canonical singlet/triplet pair strength with a common range (fm).
+// Canonical singlet/triplet pair strength with per-channel ranges (fm).
 // Physics [eq:sep-pair-transform]: singlet = V_c - 3 V_sigma,
-// triplet = V_c + V_sigma.
+// triplet = V_c + V_sigma (valid for a common range).
 struct PairStrength {
   double singlet{0.0};
   double triplet{0.0};
-  double rangeFm{0.0};
+  double singletRangeFm{0.0};
+  double tripletRangeFm{0.0};
 };
 
 PairStrength pairFromCentralSpin(double vc, double vsigma, double rangeFm);
+
+// Default H0 pair scattering targets for each set (R202), from the
+// Nijmegen PWA 1S0/3S1 low-energy parameters: Set 0/1 use the SU(4)
+// average 1/a = (1/a_1S0 + 1/a_3S1)/2, r_e = (r_e,1S0 + r_e,3S1)/2;
+// Set 2 uses the per-channel experimental values.
+struct H0PairDefaultTargets {
+  bool perChannel{false};
+  double aFm{0.0};
+  double reFm{0.0};
+  double singletAFm{0.0};
+  double singletReFm{0.0};
+  double tripletAFm{0.0};
+  double tripletReFm{0.0};
+};
+
+H0PairDefaultTargets defaultH0PairTargets(ForceSet set);
+// `common:a=...,re=...` or `singlet:a=...,re=...;triplet:a=...,re=...`.
+std::string pairDefaultTargetsRecord(ForceSet set);
+
+// Raw scattering-length/effective-range inputs for an H0 pair term, kept
+// for provenance after resolution to canonical strengths/ranges.
+struct PairScatteringTargets {
+  bool active{false};
+  bool common{false}; // NNCommon (Set 0/1) common targets
+  std::optional<double> aFm;
+  std::optional<double> reFm;
+  std::optional<double> rangeFm;
+  std::optional<double> singletA;
+  std::optional<double> singletRe;
+  std::optional<double> singletRange;
+  std::optional<double> tripletA;
+  std::optional<double> tripletRe;
+  std::optional<double> tripletRange;
+};
 
 struct PairTerm {
   std::string label;
   PairStrength value;
   std::string regulator;
   std::string source;
+  PairScatteringTargets targets;
+};
+
+// Job/CLI overrides for the H0 pair targets (replace the inventory H0 pair
+// specification; resolved with the run's PhysConst).
+struct PairTargetOverrides {
+  std::optional<double> aFm;
+  std::optional<double> reFm;
+  std::optional<double> rangeFm;
+  std::optional<double> singletA;
+  std::optional<double> singletRe;
+  std::optional<double> singletRange;
+  std::optional<double> tripletA;
+  std::optional<double> tripletRe;
+  std::optional<double> tripletRange;
+
+  bool any() const {
+    return aFm || reFm || rangeFm || singletA || singletRe || singletRange ||
+           tripletA || tripletRe || tripletRange;
+  }
 };
 
 // Physics [eq:sep-many-force]: scalar separable 3NF/4NF projector term.
@@ -105,6 +161,10 @@ struct ReadOptions {
   std::optional<std::string> w1TablePath;
   std::optional<std::vector<ManyBodyInput>> h0ManyBodyOverride;
   std::optional<std::vector<ManyBodyInput>> w1ManyBodyOverride;
+  // Physical constants for resolving scattering-length/effective-range
+  // targets (defaults when no fixture is supplied).
+  gausscode::PhysConst physConst{};
+  std::optional<PairTargetOverrides> h0PairTargets;
 };
 
 // Read a force-set-only inventory (`gausscode operator inventory v1` with
@@ -138,6 +198,14 @@ OrderingSummary orderingSummary(const ResolvedForceSet &spec);
 // Compact record form of orderingSummary(spec).
 std::string orderingRecord(const ResolvedForceSet &spec);
 std::string pairForceRecord(const ResolvedForceSet &spec, Placement placement);
+// Compact provenance record of the H0 pair scattering targets ("" when the
+// H0 pair is specified by strengths).
+std::string pairTargetsRecord(const ResolvedForceSet &spec,
+                              Placement placement);
+// Forward scattering observables of the resolved H0 pair
+// (`h0:common:a=...,re=...` or `h0:singlet:...;triplet:...`).
+std::string pairObservablesRecord(const ResolvedForceSet &spec,
+                                  const gausscode::PhysConst &pc);
 std::string inventoryTableManifest(const ResolvedForceSet &spec);
 std::string inventoryTableHash(const ResolvedForceSet &spec);
 // Content fingerprint of the Set-1 W1 table (`NNTable::sha256`, falling back

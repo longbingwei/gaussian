@@ -16,6 +16,7 @@
 #include "gausscode/Csv.h"
 #include "gausscode/Hash.h"
 #include "gausscode/Momentum.h"
+#include "gausscode/SeparableScattering.h"
 #include "gausscode/TablePotential.h"
 
 namespace cgv2 {
@@ -23,6 +24,13 @@ namespace cgv2 {
 namespace {
 
 constexpr const char *kInventoryHeader = "gausscode operator inventory v1";
+
+// Nijmegen PWA 1995 NN S-wave low-energy parameters (fm):
+// a_1S0 = -23.739, r_e,1S0 = 2.680, a_3S1 = 5.420, r_e,3S1 = 1.753.
+constexpr double kDefaultSingletAFm = -23.739;
+constexpr double kDefaultSingletReFm = 2.680;
+constexpr double kDefaultTripletAFm = 5.420;
+constexpr double kDefaultTripletReFm = 1.753;
 
 bool near(double a, double b) {
   return std::fabs(a - b) <=
@@ -133,6 +141,14 @@ struct RawTerm {
   std::optional<double> tripletStrength;
   std::optional<double> vc;
   std::optional<double> vsigma;
+  std::optional<double> aFm;
+  std::optional<double> reFm;
+  std::optional<double> singletA;
+  std::optional<double> singletRe;
+  std::optional<double> singletRange;
+  std::optional<double> tripletA;
+  std::optional<double> tripletRe;
+  std::optional<double> tripletRange;
   std::string regulator;
   std::string source;
   std::shared_ptr<const gausscode::NNTable> table;
@@ -267,7 +283,8 @@ PairStrength pairFromCentralSpin(double vc, double vsigma, double rangeFm) {
   PairStrength out;
   out.singlet = vc - 3.0 * vsigma;
   out.triplet = vc + vsigma;
-  out.rangeFm = rangeFm;
+  out.singletRangeFm = rangeFm;
+  out.tripletRangeFm = rangeFm;
   return out;
 }
 
@@ -351,6 +368,22 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
           term.vc = parseDouble(val, where);
         } else if (key == "vsigma") {
           term.vsigma = parseDouble(val, where);
+        } else if (key == "a_fm") {
+          term.aFm = parseDouble(val, where);
+        } else if (key == "re_fm") {
+          term.reFm = parseDouble(val, where);
+        } else if (key == "singlet_a_fm") {
+          term.singletA = parseDouble(val, where);
+        } else if (key == "singlet_re_fm") {
+          term.singletRe = parseDouble(val, where);
+        } else if (key == "singlet_range_fm") {
+          term.singletRange = parseDouble(val, where);
+        } else if (key == "triplet_a_fm") {
+          term.tripletA = parseDouble(val, where);
+        } else if (key == "triplet_re_fm") {
+          term.tripletRe = parseDouble(val, where);
+        } else if (key == "triplet_range_fm") {
+          term.tripletRange = parseDouble(val, where);
         } else if (key == "regulator") {
           term.regulator = val;
         } else if (key == "source") {
@@ -416,43 +449,124 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
         "are required in " +
         path);
 
+  const double K = gausscode::separableK(options.physConst);
+  auto hasChannelTargets = [](const RawTerm &raw) {
+    return raw.singletA || raw.singletRe || raw.tripletA || raw.tripletRe;
+  };
+  auto hasPerChannelRanges = [](const RawTerm &raw) {
+    return raw.singletRange || raw.tripletRange;
+  };
+  auto resolvePairTarget = [&](const gausscode::SeparableScatteringTarget &t,
+                               const std::string &what) {
+    return gausscode::resolveSeparableTargets(t, K, what);
+  };
+
   auto setPair = [&](const RawTerm &raw, Placement placement) {
     const bool canonical =
         raw.singletStrength.has_value() || raw.tripletStrength.has_value();
     const bool central = raw.vc.has_value() || raw.vsigma.has_value();
+    const bool targets = hasChannelTargets(raw);
+    if (raw.aFm || raw.reFm)
+      throw std::runtime_error(
+          "cgv2 force-set: SeparablePair targets use singlet_a_fm/"
+          "singlet_re_fm and triplet_a_fm/triplet_re_fm");
     if (raw.haveStrength)
       throw std::runtime_error(
           "cgv2 force-set: kind SeparablePair does not take strength=...");
     if (!raw.channel.empty())
       throw std::runtime_error(
           "cgv2 force-set: SeparablePair takes no channel");
+    if (targets && placement == Placement::W1)
+      throw std::runtime_error(
+          "cgv2 force-set: W1 SeparablePair does not take scattering targets "
+          "(W1 is a perturbative placement)");
+    if (targets && (canonical || central))
+      throw std::runtime_error(
+          "cgv2 force-set: SeparablePair mixes targets with strengths");
     if (canonical && central)
       throw std::runtime_error(
           "cgv2 force-set: SeparablePair mixes singlet/triplet and vc/vsigma");
-    if (!canonical && !central)
+    if (!canonical && !central && !targets)
       throw std::runtime_error(
           "cgv2 force-set: SeparablePair needs singlet_strength and "
-          "triplet_strength (or vc and vsigma)");
+          "triplet_strength (or vc and vsigma, or a/re targets)");
     PairTerm term;
     term.label = raw.label;
     term.regulator = raw.regulator;
     term.source = raw.source;
-    if (canonical) {
+    if (targets) {
+      gausscode::SeparableScatteringTarget singletTarget;
+      singletTarget.aFm = raw.singletA;
+      singletTarget.reFm = raw.singletRe;
+      if (raw.singletRange)
+        singletTarget.rangeFm = raw.singletRange;
+      else if (raw.haveRange)
+        singletTarget.rangeFm = raw.rangeFm;
+      gausscode::SeparableScatteringTarget tripletTarget;
+      tripletTarget.aFm = raw.tripletA;
+      tripletTarget.reFm = raw.tripletRe;
+      if (raw.tripletRange)
+        tripletTarget.rangeFm = raw.tripletRange;
+      else if (raw.haveRange)
+        tripletTarget.rangeFm = raw.rangeFm;
+      const gausscode::SeparablePairSolution singletSol = resolvePairTarget(
+          singletTarget, "cgv2 force-set: H0 SeparablePair singlet");
+      const gausscode::SeparablePairSolution tripletSol = resolvePairTarget(
+          tripletTarget, "cgv2 force-set: H0 SeparablePair triplet");
+      term.value.singlet = singletSol.strengthMev;
+      term.value.triplet = tripletSol.strengthMev;
+      term.value.singletRangeFm = singletSol.rangeFm;
+      term.value.tripletRangeFm = tripletSol.rangeFm;
+      term.targets.active = true;
+      term.targets.common = false;
+      term.targets.singletA = raw.singletA;
+      term.targets.singletRe = raw.singletRe;
+      term.targets.singletRange = raw.singletRange;
+      term.targets.tripletA = raw.tripletA;
+      term.targets.tripletRe = raw.tripletRe;
+      term.targets.tripletRange = raw.tripletRange;
+      if (raw.haveRange)
+        term.targets.rangeFm = raw.rangeFm;
+    } else if (canonical) {
       if (!raw.singletStrength || !raw.tripletStrength)
         throw std::runtime_error(
             "cgv2 force-set: SeparablePair needs both singlet_strength and "
             "triplet_strength");
+      const double singletRange = raw.singletRange
+                                      ? *raw.singletRange
+                                      : (raw.haveRange ? raw.rangeFm : 0.0);
+      const double tripletRange = raw.tripletRange
+                                      ? *raw.tripletRange
+                                      : (raw.haveRange ? raw.rangeFm : 0.0);
+      if (placement == Placement::W1) {
+        if (hasPerChannelRanges(raw))
+          throw std::runtime_error(
+              "cgv2 force-set: W1 SeparablePair uses a common range_fm");
+        if (!raw.haveRange)
+          throw std::runtime_error(
+              "cgv2 force-set: SeparablePair needs range_fm");
+      } else if (!(singletRange > 0.0) || !(tripletRange > 0.0)) {
+        throw std::runtime_error(
+            "cgv2 force-set: SeparablePair needs range_fm (or "
+            "singlet_range_fm and triplet_range_fm)");
+      }
       term.value.singlet = *raw.singletStrength;
       term.value.triplet = *raw.tripletStrength;
-      term.value.rangeFm = raw.rangeFm;
+      term.value.singletRangeFm = singletRange;
+      term.value.tripletRangeFm = tripletRange;
     } else {
+      if (hasPerChannelRanges(raw))
+        throw std::runtime_error(
+            "cgv2 force-set: SeparablePair vc/vsigma requires a common "
+            "range_fm");
       if (!raw.vc || !raw.vsigma)
         throw std::runtime_error(
             "cgv2 force-set: SeparablePair needs both vc and vsigma");
+      if (!raw.haveRange)
+        throw std::runtime_error(
+            "cgv2 force-set: SeparablePair needs range_fm");
       term.value = pairFromCentralSpin(*raw.vc, *raw.vsigma, raw.rangeFm);
     }
-    if (!raw.haveRange)
-      throw std::runtime_error("cgv2 force-set: SeparablePair needs range_fm");
     if (placement == Placement::H0) {
       if (!spec.h0Pair.label.empty())
         throw std::runtime_error(
@@ -505,18 +619,49 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
             "H0 uses SeparablePair");
       if (!raw.channel.empty())
         throw std::runtime_error("cgv2 force-set: NNCommon takes no channel");
-      if (!raw.haveStrength)
-        throw std::runtime_error("cgv2 force-set: NNCommon needs strength=");
-      if (!raw.haveRange)
-        throw std::runtime_error("cgv2 force-set: NNCommon needs range_fm");
+      if (hasChannelTargets(raw) || hasPerChannelRanges(raw))
+        throw std::runtime_error(
+            "cgv2 force-set: NNCommon targets use a_fm/re_fm (no "
+            "singlet_/triplet_ fields)");
       if (!spec.h0Pair.label.empty())
         throw std::runtime_error("cgv2 force-set: duplicate H0 pair term");
+      const bool targets = raw.aFm || raw.reFm;
+      if (targets && raw.haveStrength)
+        throw std::runtime_error(
+            "cgv2 force-set: NNCommon mixes targets with strength=");
       spec.h0Pair.label = raw.label;
-      spec.h0Pair.value.singlet = raw.strength;
-      spec.h0Pair.value.triplet = raw.strength;
-      spec.h0Pair.value.rangeFm = raw.rangeFm;
       spec.h0Pair.regulator = raw.regulator;
       spec.h0Pair.source = raw.source;
+      if (targets) {
+        gausscode::SeparableScatteringTarget target;
+        target.aFm = raw.aFm;
+        target.reFm = raw.reFm;
+        if (raw.haveRange)
+          target.rangeFm = raw.rangeFm;
+        const gausscode::SeparablePairSolution sol =
+            resolvePairTarget(target, "cgv2 force-set: NNCommon H0 pair");
+        spec.h0Pair.value.singlet = sol.strengthMev;
+        spec.h0Pair.value.triplet = sol.strengthMev;
+        spec.h0Pair.value.singletRangeFm = sol.rangeFm;
+        spec.h0Pair.value.tripletRangeFm = sol.rangeFm;
+        spec.h0Pair.targets.active = true;
+        spec.h0Pair.targets.common = true;
+        spec.h0Pair.targets.aFm = raw.aFm;
+        spec.h0Pair.targets.reFm = raw.reFm;
+        if (raw.haveRange)
+          spec.h0Pair.targets.rangeFm = raw.rangeFm;
+      } else {
+        if (!raw.haveStrength)
+          throw std::runtime_error(
+              "cgv2 force-set: NNCommon needs strength= (or a_fm/re_fm "
+              "targets)");
+        if (!raw.haveRange)
+          throw std::runtime_error("cgv2 force-set: NNCommon needs range_fm");
+        spec.h0Pair.value.singlet = raw.strength;
+        spec.h0Pair.value.triplet = raw.strength;
+        spec.h0Pair.value.singletRangeFm = raw.rangeFm;
+        spec.h0Pair.value.tripletRangeFm = raw.rangeFm;
+      }
     } else if (raw.kind == "SeparablePair") {
       if (placement == Placement::H0 && spec.set != ForceSet::Set2)
         throw std::runtime_error(
@@ -617,6 +762,90 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
   if (spec.noW1FourNf)
     spec.w1FourNf.reset();
 
+  if (options.h0PairTargets && options.h0PairTargets->any()) {
+    const PairTargetOverrides &ov = *options.h0PairTargets;
+    if (spec.h0Pair.label.empty())
+      throw std::runtime_error(
+          "cgv2 readForceSetInventory: H0 pair target overrides need an H0 "
+          "pair term");
+    const bool anyCommon = ov.aFm || ov.reFm;
+    const bool anyChannel =
+        ov.singletA || ov.singletRe || ov.tripletA || ov.tripletRe;
+    if (spec.set != ForceSet::Set2) {
+      if (anyChannel || ov.singletRange || ov.tripletRange)
+        throw std::runtime_error(
+            "cgv2 force-set: Set 0/1 H0 target overrides use pair_h0_a_fm/"
+            "pair_h0_re_fm (no singlet_/triplet_ fields)");
+      if (!anyCommon)
+        throw std::runtime_error(
+            "cgv2 force-set: Set 0/1 H0 target overrides need pair_h0_a_fm "
+            "and/or pair_h0_re_fm");
+      gausscode::SeparableScatteringTarget target;
+      target.aFm = ov.aFm;
+      target.reFm = ov.reFm;
+      if (ov.rangeFm)
+        target.rangeFm = ov.rangeFm;
+      const gausscode::SeparablePairSolution sol =
+          resolvePairTarget(target, "cgv2 force-set: H0 pair target override");
+      spec.h0Pair.value.singlet = sol.strengthMev;
+      spec.h0Pair.value.triplet = sol.strengthMev;
+      spec.h0Pair.value.singletRangeFm = sol.rangeFm;
+      spec.h0Pair.value.tripletRangeFm = sol.rangeFm;
+      PairScatteringTargets rec;
+      rec.active = true;
+      rec.common = true;
+      rec.aFm = ov.aFm;
+      rec.reFm = ov.reFm;
+      if (ov.rangeFm)
+        rec.rangeFm = ov.rangeFm;
+      spec.h0Pair.targets = rec;
+    } else {
+      if (anyCommon)
+        throw std::runtime_error(
+            "cgv2 force-set: Set 2 H0 target overrides use "
+            "pair_h0_singlet_* and pair_h0_triplet_* (not pair_h0_a_fm/"
+            "re_fm)");
+      if (!anyChannel)
+        throw std::runtime_error(
+            "cgv2 force-set: Set 2 H0 target overrides need per-channel "
+            "singlet/triplet a or re targets");
+      gausscode::SeparableScatteringTarget singletTarget;
+      singletTarget.aFm = ov.singletA;
+      singletTarget.reFm = ov.singletRe;
+      if (ov.singletRange)
+        singletTarget.rangeFm = ov.singletRange;
+      else if (ov.rangeFm)
+        singletTarget.rangeFm = ov.rangeFm;
+      gausscode::SeparableScatteringTarget tripletTarget;
+      tripletTarget.aFm = ov.tripletA;
+      tripletTarget.reFm = ov.tripletRe;
+      if (ov.tripletRange)
+        tripletTarget.rangeFm = ov.tripletRange;
+      else if (ov.rangeFm)
+        tripletTarget.rangeFm = ov.rangeFm;
+      const gausscode::SeparablePairSolution ssol = resolvePairTarget(
+          singletTarget, "cgv2 force-set: H0 pair singlet target override");
+      const gausscode::SeparablePairSolution tsol = resolvePairTarget(
+          tripletTarget, "cgv2 force-set: H0 pair triplet target override");
+      spec.h0Pair.value.singlet = ssol.strengthMev;
+      spec.h0Pair.value.triplet = tsol.strengthMev;
+      spec.h0Pair.value.singletRangeFm = ssol.rangeFm;
+      spec.h0Pair.value.tripletRangeFm = tsol.rangeFm;
+      PairScatteringTargets rec;
+      rec.active = true;
+      rec.common = false;
+      rec.singletA = ov.singletA;
+      rec.singletRe = ov.singletRe;
+      rec.singletRange = ov.singletRange;
+      rec.tripletA = ov.tripletA;
+      rec.tripletRe = ov.tripletRe;
+      rec.tripletRange = ov.tripletRange;
+      if (ov.rangeFm)
+        rec.rangeFm = ov.rangeFm;
+      spec.h0Pair.targets = rec;
+    }
+  }
+
   validateForceSetSchema(spec);
   return spec;
 }
@@ -657,9 +886,13 @@ void validateForceSetSchema(const ResolvedForceSet &spec) {
     checkProvenance(term.label, what, term.regulator, term.source);
     if (!std::isfinite(term.value.singlet) ||
         !std::isfinite(term.value.triplet) ||
-        !std::isfinite(term.value.rangeFm) || !(term.value.rangeFm > 0.0))
-      throw std::invalid_argument("cgv2 force-set schema: " + what +
-                                  " needs finite strengths and range_fm > 0");
+        !std::isfinite(term.value.singletRangeFm) ||
+        !(term.value.singletRangeFm > 0.0) ||
+        !std::isfinite(term.value.tripletRangeFm) ||
+        !(term.value.tripletRangeFm > 0.0))
+      throw std::invalid_argument(
+          "cgv2 force-set schema: " + what +
+          " needs finite strengths and positive singlet/triplet ranges");
   };
   checkPair(spec.h0Pair, "H0 pair");
   if (spec.w1Pair.label.empty())
@@ -667,10 +900,15 @@ void validateForceSetSchema(const ResolvedForceSet &spec) {
         "cgv2 force-set schema: W1 SeparablePair is required");
   checkPair(spec.w1Pair, "W1 pair");
   if (spec.set != ForceSet::Set2 &&
-      !near(spec.h0Pair.value.singlet, spec.h0Pair.value.triplet))
+      (!near(spec.h0Pair.value.singlet, spec.h0Pair.value.triplet) ||
+       !near(spec.h0Pair.value.singletRangeFm,
+             spec.h0Pair.value.tripletRangeFm)))
     throw std::invalid_argument(
         "cgv2 force-set schema: Set 0/1 H0 pair must be NNCommon with equal "
-        "singlet/triplet strengths");
+        "singlet/triplet strengths and ranges");
+  if (!near(spec.w1Pair.value.singletRangeFm, spec.w1Pair.value.tripletRangeFm))
+    throw std::invalid_argument(
+        "cgv2 force-set schema: W1 pair must use a common range");
 
   auto checkManyBody = [&](const std::optional<ManyBodyTerm> &term,
                            int expectedRank, const std::string &what) {
@@ -813,19 +1051,130 @@ std::string orderingRecord(const ResolvedForceSet &spec) {
   return orderingSummary(spec).compact();
 }
 
+namespace {
+
+std::string pairStrengthRecord(const PairStrength &value, bool commonStyle) {
+  if (commonStyle)
+    return "common:" + gausscode::formatDouble(value.singlet) +
+           ",range:" + gausscode::formatDouble(value.singletRangeFm);
+  if (near(value.singletRangeFm, value.tripletRangeFm))
+    return "singlet:" + gausscode::formatDouble(value.singlet) +
+           ",triplet:" + gausscode::formatDouble(value.triplet) +
+           ",range:" + gausscode::formatDouble(value.singletRangeFm);
+  return "singlet:" + gausscode::formatDouble(value.singlet) +
+         ",triplet:" + gausscode::formatDouble(value.triplet) +
+         ",range_s:" + gausscode::formatDouble(value.singletRangeFm) +
+         ",range_t:" + gausscode::formatDouble(value.tripletRangeFm);
+}
+
+std::string joinParts(const std::vector<std::string> &parts,
+                      const std::string &separator) {
+  std::string out;
+  for (const std::string &part : parts) {
+    if (part.empty())
+      continue;
+    if (!out.empty())
+      out += separator;
+    out += part;
+  }
+  return out;
+}
+
+std::string targetField(const char *name, const std::optional<double> &value) {
+  if (!value)
+    return "";
+  return std::string(name) + "=" + gausscode::formatDouble(*value);
+}
+
+} // namespace
+
+H0PairDefaultTargets defaultH0PairTargets(ForceSet set) {
+  H0PairDefaultTargets out;
+  out.singletAFm = kDefaultSingletAFm;
+  out.singletReFm = kDefaultSingletReFm;
+  out.tripletAFm = kDefaultTripletAFm;
+  out.tripletReFm = kDefaultTripletReFm;
+  if (set == ForceSet::Set2) {
+    out.perChannel = true;
+  } else {
+    out.perChannel = false;
+    out.aFm = 2.0 / (1.0 / out.singletAFm + 1.0 / out.tripletAFm);
+    out.reFm = 0.5 * (out.singletReFm + out.tripletReFm);
+  }
+  return out;
+}
+
+std::string pairDefaultTargetsRecord(ForceSet set) {
+  const H0PairDefaultTargets d = defaultH0PairTargets(set);
+  auto channel = [](double a, double re) {
+    return "a=" + gausscode::formatDouble(a) +
+           ",re=" + gausscode::formatDouble(re);
+  };
+  if (d.perChannel)
+    return "singlet:" + channel(d.singletAFm, d.singletReFm) +
+           ";triplet:" + channel(d.tripletAFm, d.tripletReFm);
+  return "common:" + channel(d.aFm, d.reFm);
+}
+
 std::string pairForceRecord(const ResolvedForceSet &spec, Placement placement) {
   validateForceSetSchema(spec);
-  if (placement == Placement::H0) {
-    if (spec.set == ForceSet::Set2)
-      return "singlet:" + gausscode::formatDouble(spec.h0Pair.value.singlet) +
-             ",triplet:" + gausscode::formatDouble(spec.h0Pair.value.triplet) +
-             ",range:" + gausscode::formatDouble(spec.h0Pair.value.rangeFm);
-    return "common:" + gausscode::formatDouble(spec.h0Pair.value.singlet) +
-           ",range:" + gausscode::formatDouble(spec.h0Pair.value.rangeFm);
+  if (placement == Placement::H0)
+    return pairStrengthRecord(spec.h0Pair.value, spec.set != ForceSet::Set2);
+  return pairStrengthRecord(spec.w1Pair.value, false);
+}
+
+std::string pairTargetsRecord(const ResolvedForceSet &spec,
+                              Placement placement) {
+  validateForceSetSchema(spec);
+  const PairTerm &term = placement == Placement::H0 ? spec.h0Pair : spec.w1Pair;
+  if (!term.targets.active)
+    return "";
+  if (term.targets.common) {
+    const std::vector<std::string> parts = {
+        targetField("a", term.targets.aFm),
+        targetField("re", term.targets.reFm),
+        targetField("R", term.targets.rangeFm)};
+    return "common:" + joinParts(parts, ",");
   }
-  return "singlet:" + gausscode::formatDouble(spec.w1Pair.value.singlet) +
-         ",triplet:" + gausscode::formatDouble(spec.w1Pair.value.triplet) +
-         ",range:" + gausscode::formatDouble(spec.w1Pair.value.rangeFm);
+  const std::vector<std::string> singlet = {
+      targetField("a", term.targets.singletA),
+      targetField("re", term.targets.singletRe),
+      targetField("R", term.targets.singletRange)};
+  const std::vector<std::string> triplet = {
+      targetField("a", term.targets.tripletA),
+      targetField("re", term.targets.tripletRe),
+      targetField("R", term.targets.tripletRange)};
+  const std::string prefix =
+      term.targets.rangeFm
+          ? "R=" + gausscode::formatDouble(*term.targets.rangeFm) + ";"
+          : "";
+  return prefix + "singlet:" + joinParts(singlet, ",") +
+         ";triplet:" + joinParts(triplet, ",");
+}
+
+std::string pairObservablesRecord(const ResolvedForceSet &spec,
+                                  const gausscode::PhysConst &pc) {
+  validateForceSetSchema(spec);
+  const double K = gausscode::separableK(pc);
+  auto channel = [&](double g, double R) {
+    auto clean = [](double value) {
+      return std::fabs(value) <= 1e-12 ? 0.0 : value;
+    };
+    return "a=" +
+           gausscode::formatDouble(
+               clean(gausscode::separableScatteringLength(g, R, K))) +
+           ",re=" +
+           gausscode::formatDouble(
+               clean(gausscode::separableEffectiveRange(g, R, K)));
+  };
+  if (spec.set == ForceSet::Set2)
+    return "h0:singlet:" +
+           channel(spec.h0Pair.value.singlet,
+                   spec.h0Pair.value.singletRangeFm) +
+           ";triplet:" +
+           channel(spec.h0Pair.value.triplet, spec.h0Pair.value.tripletRangeFm);
+  return "h0:common:" +
+         channel(spec.h0Pair.value.singlet, spec.h0Pair.value.singletRangeFm);
 }
 
 std::string inventoryTableManifest(const ResolvedForceSet &spec) {

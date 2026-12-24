@@ -37,8 +37,12 @@ std::string pairOperatorId(const ForceSetPairMaterial &pair) {
   id.precision(12);
   id << "inventory|" << pair.label << "|" << pair.source << "|"
      << pair.regulator << "|gs=" << formatDouble(pair.singletMev)
-     << ",gt=" << formatDouble(pair.tripletMev)
-     << ",R=" << formatDouble(pair.rangeFm);
+     << ",gt=" << formatDouble(pair.tripletMev);
+  if (near(pair.singletRangeFm, pair.tripletRangeFm))
+    id << ",R=" << formatDouble(pair.singletRangeFm);
+  else
+    id << ",Rs=" << formatDouble(pair.singletRangeFm)
+       << ",Rt=" << formatDouble(pair.tripletRangeFm);
   return id.str();
 }
 
@@ -47,9 +51,11 @@ void validatePair(const ForceSetPairMaterial &pair, const char *what) {
     throw std::invalid_argument(std::string("materializeForceSet: ") + what +
                                 " needs a label");
   if (!std::isfinite(pair.singletMev) || !std::isfinite(pair.tripletMev) ||
-      !std::isfinite(pair.rangeFm) || !(pair.rangeFm > 0.0))
-    throw std::invalid_argument(std::string("materializeForceSet: ") + what +
-                                " needs finite strengths and positive range");
+      !std::isfinite(pair.singletRangeFm) || !(pair.singletRangeFm > 0.0) ||
+      !std::isfinite(pair.tripletRangeFm) || !(pair.tripletRangeFm > 0.0))
+    throw std::invalid_argument(
+        std::string("materializeForceSet: ") + what +
+        " needs finite strengths and positive singlet/triplet ranges");
 }
 
 void validateManyBody(const ForceSetManyBodyMaterial &body, const char *what) {
@@ -134,9 +140,9 @@ materializeForceSet(const ForceSetMaterialization &material,
           "comes from the H0 SeparablePair contribution");
     SeparablePairForce sep;
     sep.singletMev = material.h0Pair.singletMev;
-    sep.singletRangeFm = material.h0Pair.rangeFm;
+    sep.singletRangeFm = material.h0Pair.singletRangeFm;
     sep.tripletMev = material.h0Pair.tripletMev;
-    sep.tripletRangeFm = material.h0Pair.rangeFm;
+    sep.tripletRangeFm = material.h0Pair.tripletRangeFm;
     validateSeparablePairForce(sep);
     spec.separableH0 = sep;
   } else {
@@ -146,15 +152,16 @@ materializeForceSet(const ForceSetMaterialization &material,
       throw std::invalid_argument(
           "materializeForceSet: the Set-0/1 H0 needs the zero-strength "
           "spin-local basis force (strengthMev = spinMev = 0)");
-    if (!near(material.h0Pair.singletMev, material.h0Pair.tripletMev))
+    if (!near(material.h0Pair.singletMev, material.h0Pair.tripletMev) ||
+        !near(material.h0Pair.singletRangeFm, material.h0Pair.tripletRangeFm))
       throw std::invalid_argument(
           "materializeForceSet: Set 0/1 common H0 pair needs equal singlet "
-          "and triplet strengths");
+          "and triplet strengths and ranges");
     SeparablePairForce sep;
     sep.singletMev = material.h0Pair.singletMev;
-    sep.singletRangeFm = material.h0Pair.rangeFm;
+    sep.singletRangeFm = material.h0Pair.singletRangeFm;
     sep.tripletMev = material.h0Pair.singletMev;
-    sep.tripletRangeFm = material.h0Pair.rangeFm;
+    sep.tripletRangeFm = material.h0Pair.singletRangeFm;
     validateSeparablePairForce(sep);
     spec.separableH0 = sep;
   }
@@ -168,9 +175,9 @@ materializeForceSet(const ForceSetMaterialization &material,
     group.operatorId = pairOperatorId(material.w1Pair);
     SeparablePairForce sep;
     sep.singletMev = material.w1Pair.singletMev;
-    sep.singletRangeFm = material.w1Pair.rangeFm;
+    sep.singletRangeFm = material.w1Pair.singletRangeFm;
     sep.tripletMev = material.w1Pair.tripletMev;
-    sep.tripletRangeFm = material.w1Pair.rangeFm;
+    sep.tripletRangeFm = material.w1Pair.tripletRangeFm;
     validateSeparablePairForce(sep);
     group.separablePair = sep;
     w1.push_back(std::move(group));

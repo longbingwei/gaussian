@@ -472,9 +472,10 @@ gs::PerturbativeLevel trapCase(const fs::path &root, int A) {
   fs.parameterSet = "invariant-trap";
   fs.noW1ThreeNf = true;
   fs.noW1FourNf = true;
-  fs.h0Pair = {"h0-pair", PairStrength{0.0, 0.0, 2.0}, "none", "invariant"};
-  fs.w1Pair = {"pair-w1", PairStrength{0.0, 0.0, 1.7}, "separable",
-               "invariant"};
+  fs.h0Pair = {"h0-pair", PairStrength{0.0, 0.0, 2.0, 2.0}, "none", "invariant",
+               PairScatteringTargets{}};
+  fs.w1Pair = {"pair-w1", PairStrength{0.0, 0.0, 1.7, 1.7}, "separable",
+               "invariant", PairScatteringTargets{}};
   fs.contacts.push_back({"c1s0-w1", ContactChannel::OneS0, 0.0, tablePtr,
                          "gaussian2:Lambda=600MeV", "invariant"});
   fs.contacts.push_back({"c3s1-w1", ContactChannel::ThreeS1, 0.0, tablePtr,

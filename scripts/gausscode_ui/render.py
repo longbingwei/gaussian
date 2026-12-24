@@ -216,17 +216,75 @@ def _format_pair_value(text):
     if set(parts) == {"singlet", "triplet", "range"}:
         return (f"g_s = {parts['singlet']} MeV, "
                 f"g_t = {parts['triplet']} MeV, R = {parts['range']} fm")
+    if set(parts) == {"singlet", "triplet", "range_s", "range_t"}:
+        return (f"g_s = {parts['singlet']} MeV, R_s = {parts['range_s']} fm; "
+                f"g_t = {parts['triplet']} MeV, R_t = {parts['range_t']} fm")
     return text
 
 
-def summary_text(csv_path, values, backend):
+def _record_field(record_text, key):
+    """Return the value of `key=...` (or `key ...`) from a native record."""
+    for line in (record_text or "").splitlines():
+        tokens = line.split()
+        for index, token in enumerate(tokens):
+            if token.startswith(key + "="):
+                return token.split("=", 1)[1]
+            if token == key:
+                return tokens[index + 1] if index + 1 < len(tokens) else ""
+    return ""
+
+
+def _format_observables(text):
+    """Format a native `pair_observables` token with physics symbols."""
+    if not text:
+        return ""
+    body = text[3:] if text.startswith("h0:") else text
+    if body.startswith("common:"):
+        parts = {}
+        for token in body[len("common:"):].split(","):
+            if "=" not in token:
+                return ""
+            key, value = token.split("=", 1)
+            parts[key] = value
+        if set(parts) != {"a", "re"}:
+            return ""
+        return f"a = {parts['a']} fm, r_e = {parts['re']} fm"
+    if body.startswith("singlet:"):
+        channels = body.split(";")
+        if len(channels) != 2 or not channels[1].startswith("triplet:"):
+            return ""
+        parts_by_channel = (
+            ("1S0", channels[0][len("singlet:"):]),
+            ("3S1", channels[1][len("triplet:"):]),
+        )
+        formatted = []
+        for label, fields in parts_by_channel:
+            parts = {}
+            for token in fields.split(","):
+                if "=" not in token:
+                    return ""
+                key, value = token.split("=", 1)
+                parts[key] = value
+            if set(parts) != {"a", "re"}:
+                return ""
+            formatted.append(
+                f"{label} a = {parts['a']} fm, r_e = {parts['re']} fm")
+        return "; ".join(formatted)
+    return ""
+
+
+def summary_text(csv_path, values, backend, record_text=""):
     """Render selected results as physics `label: value` lines.
 
     Values are copied verbatim from the CSV (no rounding or reformatting);
     one quantity per line, one block per channel separated by a blank
     line. CSV headers stay lowercase (`e0_mev`) and the native pair
     records are only formatted for display (`g_s`, `g_t`, `R` with units).
+    When the native record carries `pair_observables=...`, a derived
+    `H0 a/r_e:` line is appended to each channel block.
     """
+    observables = _format_observables(_record_field(
+        record_text, "pair_observables"))
     header, rows = gausscode_report.read_csv(str(csv_path))
     if "e0_mev" in header:
         columns = FORCE_SET_COLUMNS
@@ -242,6 +300,8 @@ def summary_text(csv_path, values, backend):
             if name in ("pair_h0", "pair_w1"):
                 value = _format_pair_value(value)
             lines.append(f"{_summary_label(name)}: {value}")
+        if observables:
+            lines.append(f"H0 a/r_e: {observables}")
         blocks.append("\n".join(lines))
     body = "\n\n".join(blocks) + "\n"
     if backend == "cgv2":

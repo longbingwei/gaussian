@@ -14,7 +14,7 @@ SEARCH_DIRS=("$ROOT/cpp" "$ROOT/cgv2" "$ROOT/legacy/fewbody_cg" \
 # label; labels are unique across the notes. Missing labels are fatal; the
 # documented note-only labels (physics-only formulas and reserved future
 # EFT phases) are reported; any other uncited label is fatal too.
-allowed_note_only=" eq:ope-global-vector eq:ope-schwinger eq:ope-source eq:sep-pair-a eq:sep-pair-re "
+allowed_note_only=" eq:ope-global-vector eq:ope-schwinger eq:ope-source "
 missing=0
 duplicates=$(grep -hoE '\\label\{eq:[A-Za-z0-9-]+\}' "${NOTE_TEX[@]}" |
   sort | uniq -d)
