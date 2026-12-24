@@ -378,7 +378,11 @@ CTest targets:
   targets, explicit-target skip, `--no-default-targets`, missing-binary
   error, interactive prefilled common/Set-2 defaults, set-change
   re-query, `none` clearing back to inventory strengths, and explicit
-  base-job targets staying untouched.
+  base-job targets staying untouched; R203 makes the fixed-range `R`
+  prompt conditional (asked only when exactly one of `a`/`r_e` is set or
+  `R` is already set), hiding inactive unset `R` from the form, menu and
+  review, with tests for common/Set-2 conditional prompts, `none`
+  clearing, base `a`+`R` jobs, and menu hiding.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

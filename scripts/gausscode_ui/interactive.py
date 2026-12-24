@@ -77,9 +77,35 @@ TARGET_FIELDS_CHANNEL = [
 ]
 
 
-def _target_fields(state):
+RANGE_PAIRS = {
+    "h0_range": ("h0_a", "h0_re"),
+    "h0_singlet_R": ("h0_singlet_a", "h0_singlet_re"),
+    "h0_triplet_R": ("h0_triplet_a", "h0_triplet_re"),
+}
+
+
+def _all_target_fields(state):
     return (TARGET_FIELDS_CHANNEL if state.set_number == "2"
             else TARGET_FIELDS_COMMON)
+
+
+def _range_active(state, a_attr, re_attr, range_attr):
+    """True when fixed R is set or exactly one of (a, r_e) is set."""
+    if getattr(state, range_attr):
+        return True
+    return bool(getattr(state, a_attr)) != bool(getattr(state, re_attr))
+
+
+def _target_fields(state):
+    fields = []
+    for field in _all_target_fields(state):
+        attr = field[0]
+        if attr in RANGE_PAIRS:
+            a_attr, re_attr = RANGE_PAIRS[attr]
+            if not _range_active(state, a_attr, re_attr, attr):
+                continue
+        fields.append(field)
+    return fields
 
 
 def _fields(state):
@@ -175,7 +201,11 @@ def _full_form(state, input_func, defaults_for_set=None):
     for attr, label, kind, help_text in FIELDS_PRE:
         state = _prompt_field(state, attr, label, kind, help_text, input_func,
                               defaults_for_set)
-    for attr, label, kind, help_text in _target_fields(state):
+    for attr, label, kind, help_text in _all_target_fields(state):
+        if attr in RANGE_PAIRS:
+            a_attr, re_attr = RANGE_PAIRS[attr]
+            if not _range_active(state, a_attr, re_attr, attr):
+                continue
         state = _prompt_field(state, attr, label, kind, help_text, input_func,
                               defaults_for_set)
     state = _prompt_field(state, *RUN_DIR_FIELD, input_func, defaults_for_set)

@@ -1,3 +1,21 @@
+# 2026-12-24: R203 conditional fixed-range R prompt in interactive form
+
+- `scripts/gausscode_ui/interactive.py`: `R` is now prompted only when
+  exactly one of `a`/`r_e` is set for that common/Set-2 channel pair or
+  `R` already has a value (from `--job BASE`). With the prefilled native
+  `a`/`r_e` defaults `R` is not asked; clearing one with `none` makes
+  the `R` prompt appear (`a`+`R`/`r_e`+`R` workflow preserved). The
+  change-field menu and review hide an inactive unset `R` via the
+  dynamic `_target_fields`/`_range_active` list.
+- Tests: updated scripted prompt counts and added checks for no `R`
+  prompt with prefilled defaults, conditional common/Set-2 `R` prompts
+  after clearing `r_e`, `none` clearing, explicit `a`+`R` base jobs, and
+  menu/review hiding (`TestGausscodeUi` 61 tests).
+- Docs: manual interactive paragraph, cli-ui-plan, testing, open-items
+  O55, worklog.
+- Gates: `TestGausscodeUi` 61 tests in 19.17 s; `py_compile` and
+  `git diff --check` clean.
+
 # 2026-12-24: R202 native default H0 targets and prefilled UI targets
 
 - C++/cgv2: added `defaultH0PairTargets(ForceSet)` and

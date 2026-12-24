@@ -934,7 +934,7 @@ class TestInteractive(UIBase):
     def test_defaults_review_and_run(self):
         binary, _ = make_fake(self.tmp)
         run_dir = self.tmp / "int0"
-        answers = ["", "", "", "", "", "", "", "", "", str(run_dir), "", "n"]
+        answers = [""] * 8 + [str(run_dir), "", "n"]
         code, out, script = self.run_session(answers, binary)
         self.assertEqual(code, 0)
         self.assertIn("gausscode UI - deuteron", out)
@@ -952,7 +952,8 @@ class TestInteractive(UIBase):
         self.assertIn("H0 a (fm) [14.04720563349528]: ",
                       script.prompts)
         self.assertIn("H0 r_e (fm) [2.2165]: ", script.prompts)
-        self.assertIn("H0 R (fm) [(unset)]: ", script.prompts)
+        self.assertNotIn("H0 R (fm)", " ".join(script.prompts))
+        self.assertNotIn("H0 R (fm)", out)
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("# gausscode_ui generated deuteron job", job_txt)
         self.assertIn("stop_at = W2", job_txt)
@@ -962,7 +963,7 @@ class TestInteractive(UIBase):
     def test_set2_defaults_prefilled_and_set_change_requery(self):
         binary, args_log = make_fake(self.tmp)
         run_dir = self.tmp / "int_set2"
-        answers = (["2"] + [""] * 11 + [str(run_dir), "", "n"])
+        answers = (["2"] + [""] * 9 + [str(run_dir), "", "n"])
         code, out, script = self.run_session(answers, binary)
         self.assertEqual(code, 0)
         self.assertIn("H0 1S0 a (fm) [-23.739]: ", script.prompts)
@@ -970,6 +971,8 @@ class TestInteractive(UIBase):
         self.assertIn("H0 3S1 a (fm) [5.42]: ", script.prompts)
         self.assertIn("H0 3S1 r_e (fm) [1.753]: ", script.prompts)
         self.assertNotIn("H0 a (fm)", " ".join(script.prompts))
+        self.assertNotIn("H0 1S0 R (fm)", " ".join(script.prompts))
+        self.assertNotIn("H0 3S1 R (fm)", " ".join(script.prompts))
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("pair_h0_singlet_a_fm = -23.739", job_txt)
         self.assertIn("pair_h0_triplet_re_fm = 1.753", job_txt)
@@ -981,10 +984,11 @@ class TestInteractive(UIBase):
     def test_none_clears_prefilled_targets_to_inventory_strengths(self):
         binary, _ = make_fake(self.tmp)
         run_dir = self.tmp / "int_clear"
-        answers = ([""] * 6 + ["none", "none", ""] +
+        answers = ([""] * 6 + ["none", "none"] +
                    [str(run_dir), "", "n"])
-        code, out, _ = self.run_session(answers, binary)
+        code, out, script = self.run_session(answers, binary)
         self.assertEqual(code, 0)
+        self.assertNotIn("H0 R (fm)", " ".join(script.prompts))
         job_txt = (run_dir / "job.txt").read_text()
         self.assertNotIn("pair_h0_", job_txt)
 
@@ -1011,15 +1015,61 @@ class TestInteractive(UIBase):
         self.assertIn("pair_h0_a_fm = 6.424212294744347", job_txt)
         self.assertIn("pair_h0_range_fm = 2.0", job_txt)
         self.assertNotIn("pair_h0_re_fm", job_txt)
+        self.assertIn("H0 R (fm)", out)
+
+    def test_conditional_range_prompt_common(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "int_range_common"
+        answers = ([
+            "", "", "", "", "", "",
+            "", "none", "2.0",
+            str(run_dir), "", "n",
+        ])
+        code, out, script = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("H0 r_e (fm) [2.2165]: ", script.prompts)
+        self.assertIn("H0 R (fm) [(unset)]: ", script.prompts)
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertIn("pair_h0_a_fm = 14.04720563349528", job_txt)
+        self.assertIn("pair_h0_range_fm = 2.0", job_txt)
+        self.assertNotIn("pair_h0_re_fm", job_txt)
+
+    def test_set2_conditional_range_prompt_per_channel(self):
+        binary, _ = make_fake(self.tmp)
+        run_dir = self.tmp / "int_range_set2"
+        answers = (
+            ["2"] + [""] * 5 +
+            ["", "none", "2.0", "", ""] +
+            [str(run_dir), "", "n"]
+        )
+        code, out, script = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("H0 1S0 R (fm) [(unset)]: ", script.prompts)
+        self.assertNotIn("H0 3S1 R (fm)", " ".join(script.prompts))
+        job_txt = (run_dir / "job.txt").read_text()
+        self.assertIn("pair_h0_singlet_a_fm = -23.739", job_txt)
+        self.assertIn("pair_h0_singlet_range_fm = 2.0", job_txt)
+        self.assertNotIn("pair_h0_singlet_re_fm", job_txt)
+        self.assertIn("pair_h0_triplet_a_fm = 5.42", job_txt)
+        self.assertIn("pair_h0_triplet_re_fm = 1.753", job_txt)
+        self.assertNotIn("pair_h0_triplet_range_fm", job_txt)
+
+    def test_change_menu_hides_inactive_range(self):
+        binary, _ = make_fake(self.tmp)
+        answers = [""] * 8 + ["", "c", "q"]
+        code, out, _ = self.run_session(answers, binary)
+        self.assertEqual(code, 0)
+        self.assertIn("Change which field?", out)
+        self.assertNotIn("H0 R (fm)", out)
 
     def test_change_field_loop_and_again(self):
         binary, _ = make_fake(self.tmp)
         run1 = self.tmp / "int1"
         run2 = self.tmp / "int2"
         answers = [
-            "", "", "", "", "", "", "", "", "", str(run1),
+            "", "", "", "", "", "", "", "", str(run1),
             "y",
-            "y", "10", str(run2),
+            "y", "9", str(run2),
             "c", "4", "2.0",
             "y", "n",
         ]
@@ -1032,7 +1082,7 @@ class TestInteractive(UIBase):
 
     def test_set_rewrites_inventory_prompt(self):
         binary, _ = make_fake(self.tmp)
-        answers = ["1"] + [""] * 9 + ["q"]
+        answers = ["1"] + [""] * 8 + ["q"]
         code, out, script = self.run_session(answers, binary)
         self.assertEqual(code, 0)
         self.assertIn(
@@ -1054,7 +1104,7 @@ class TestInteractive(UIBase):
             self.tmp, probe_text="capability: broken\n", probe_exit=2)
         run_dir = self.tmp / "int3"
         answers = [
-            "", "", "", "", "", "", "", "", "", str(run_dir),
+            "", "", "", "", "", "", "", "", str(run_dir),
             "4", "2.0",
             "q",
         ]
@@ -1069,7 +1119,7 @@ class TestInteractive(UIBase):
         binary, args_log = make_fake(self.tmp)
         run_dir = self.tmp / "int5"
         answers = [
-            "", "", "", "", "", "", "", "", "", str(run_dir),
+            "", "", "", "", "", "", "", "", str(run_dir),
             "zzz", "?", "y", "n",
         ]
         code, out, _ = self.run_session(answers, binary)
@@ -1094,7 +1144,7 @@ class TestInteractive(UIBase):
             "nn_table_w1 = examples/force-sets/set1/nn_w1.txt\n"
             "csv = ignored.csv\n")
         run_dir = self.tmp / "int6"
-        answers = ["", "", "", "", "", "", "", "", "", str(run_dir), "y", "n"]
+        answers = ["", "", "", "", "", "", "", "", str(run_dir), "y", "n"]
         code, out, _ = self.run_session(answers, binary, base_job=str(base))
         self.assertEqual(code, 0)
         job_txt = (run_dir / "job.txt").read_text()
@@ -1114,7 +1164,7 @@ class TestInteractive(UIBase):
             "nn_table_w1 = examples/force-sets/set1/nn_w1.txt\n")
         run_dir = self.tmp / "int7"
         answers = [
-            "0", "", "", "", "", "", "", "", "", str(run_dir), "y", "n",
+            "0", "", "", "", "", "", "", "", str(run_dir), "y", "n",
         ]
         code, out, _ = self.run_session(answers, binary, base_job=str(base))
         self.assertEqual(code, 0)
@@ -1135,7 +1185,7 @@ class TestInteractive(UIBase):
             "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n")
         run_dir = self.tmp / "int8"
-        answers = ["", "", "", "", "", "", "", "", "", str(run_dir), "y", "n"]
+        answers = ["", "", "", "", "", "", "", "", str(run_dir), "y", "n"]
         code, _, _ = self.run_session(answers, binary, base_job=str(base))
         self.assertEqual(code, 0)
         job_txt = (run_dir / "job.txt").read_text()
@@ -1145,7 +1195,7 @@ class TestInteractive(UIBase):
     def test_run_dir_display_relative_for_default_and_review_problem(self):
         binary, _ = make_fake(self.tmp)
         code, out, script = self.run_session(
-            [""] * 10 + ["q"], binary)
+            [""] * 9 + ["q"], binary)
         self.assertEqual(code, 0)
         self.assertIn("run directory       runs/set0-deuteron-", out)
         self.assertTrue(any(prompt.startswith(
@@ -1158,7 +1208,7 @@ class TestInteractive(UIBase):
             "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n")
         run_dir = self.tmp / "int9"
-        answers = ["", "", "", "", "", "", "", "", "", str(run_dir), "q"]
+        answers = ["", "", "", "", "", "", "", "", str(run_dir), "q"]
         code, out, _ = self.run_session(answers, binary,
                                         base_job=str(missing))
         self.assertEqual(code, 0)
@@ -1172,13 +1222,14 @@ class TestInteractive(UIBase):
         run_dir = self.tmp / "int_t0"
         answers = [
             "", "", "", "", "", "",
-            "6.424212294744347", "2.568893813594401", "",
+            "6.424212294744347", "2.568893813594401",
             str(run_dir), "y", "n",
         ]
         code, out, script = self.run_session(answers, binary)
         self.assertEqual(code, 0)
         self.assertIn("H0 a (fm) [14.04720563349528]: ", script.prompts)
         self.assertIn("H0 r_e (fm) [2.2165]: ", script.prompts)
+        self.assertNotIn("H0 R (fm)", " ".join(script.prompts))
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("pair_h0_a_fm = 6.424212294744347", job_txt)
         self.assertIn("pair_h0_re_fm = 2.568893813594401", job_txt)
@@ -1190,7 +1241,7 @@ class TestInteractive(UIBase):
         run_dir = self.tmp / "int_t2"
         answers = [
             "", "", "", "", "", "",
-            "-18.9", "2.75", "", "5.42", "1.753", "",
+            "-18.9", "2.75", "5.42", "1.753",
             str(run_dir), "y", "n",
         ]
         code, out, script = self.run_session(
@@ -1198,6 +1249,8 @@ class TestInteractive(UIBase):
         self.assertEqual(code, 0)
         self.assertIn("H0 1S0 a (fm) [-23.739]: ", script.prompts)
         self.assertIn("H0 3S1 r_e (fm) [1.753]: ", script.prompts)
+        self.assertNotIn("H0 1S0 R (fm)", " ".join(script.prompts))
+        self.assertNotIn("H0 3S1 R (fm)", " ".join(script.prompts))
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("pair_h0_singlet_a_fm = -18.9", job_txt)
         self.assertIn("pair_h0_singlet_re_fm = 2.75", job_txt)
@@ -1210,7 +1263,7 @@ class TestInteractive(UIBase):
         run_dir = self.tmp / "int_tc"
         answers = [
             "", "", "", "", "", "",
-            "1.0", "2.0", "",
+            "1.0", "2.0",
             str(run_dir),
             "c", "1", "1",
             "y", "n",
@@ -1289,7 +1342,7 @@ class TestInteractive(UIBase):
             "force_set = 1\nomega0 = 2.0\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n")
         run_dir = self.tmp / "int4"
-        answers = ["", "", "", "", "", "", "", "", "", str(run_dir), "", "n"]
+        answers = ["", "", "", "", "", "", "", "", str(run_dir), "", "n"]
         code, out, _ = self.run_session(answers, binary, base_job=str(base))
         self.assertEqual(code, 0)
         self.assertIn("Review", out)

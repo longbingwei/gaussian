@@ -896,15 +896,20 @@ job path relative when it is inside the repository.
 tolerance` (empty shows `(fixture default)`), the H0 pair
 target fields (`H0 a/r_e/R (fm)` for Sets 0/1; `H0 1S0 ...` and
 `H0 3S1 ...` for Set 2; prefilled from the native defaults for the
-current set after the binary check, fixed-range `R` remains `(unset)`;
-enter `none` to unset) and `run directory`. Target values are written as
+current set after the binary check; enter `none` to unset) and `run
+directory`. Target values are written as
 the matching `pair_h0_*` job keys and validated by the native
 `job --check`; the review shows the native `pair_targets`/
-`pair_observables` lines. Explicit target keys from `--job BASE` are
-kept as given (they are not mixed with default-filled companions);
-changing `set` clears the targets and prefills the new set's defaults;
-clearing all target fields with `none` falls back to the inventory H0
-strengths.
+`pair_observables` lines. Fixed-range `R` is prompted only when exactly
+one of `a`/`r_e` is set for that common/channel pair (or `R` already has
+a value from `--job BASE`): with both prefilled defaults `R` is not
+asked, and clearing one of `a`/`r_e` with `none` makes the `R` prompt
+appear, preserving the `a`+`R`/`r_e`+`R` workflow. The change-field menu
+and review omit an inactive unset `R`. Explicit target keys from
+`--job BASE` are kept as given (they are not mixed with default-filled
+companions); changing `set` clears the targets and prefills the new
+set's defaults; clearing all target fields with `none` falls back to
+the inventory H0 strengths.
 `--job BASE` must be a force-set
 deuteron job (an `inventory` key); dense base jobs and base jobs with
 `state` are rejected. Keys of `BASE` outside the form fields (for

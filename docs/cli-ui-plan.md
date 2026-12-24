@@ -195,7 +195,9 @@ deliberately narrow for the first trial:
   `interactive [--job BASE]` (form fields `force set`, `inventory`,
   `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`, H0 pair
   targets prefilled from native defaults unless the base job has explicit
-  targets, `run directory`; defaults shown, Enter keeps, `?` help, `q`
+  targets, fixed-range `R` prompted only when exactly one of `a`/`r_e`
+  is set (or `R` is already set), `run directory`; defaults shown,
+  Enter keeps, `?` help, `q`
   quit, probe review, change-field menu, run/again loop; generated job
   written to `<run dir>/job.txt`; `--job` edits force-set deuteron jobs
   only, preserves non-form keys and drops `csv`/`record`; dense or
