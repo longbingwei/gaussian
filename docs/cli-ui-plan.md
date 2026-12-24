@@ -184,12 +184,16 @@ deliberately narrow for the first trial:
   the native `job=` record stays absolute), `run JOB [--out DIR] [--force] [--binary PATH]`
   (manifest and `job.txt` snapshot before the run, appended
   `run: exit N`/`result: ok|failed`/`csv: written|missing`, `out.csv`/
-  `out.rec`/`run.log`, per-line `label: value` summary copied verbatim
-  from the CSV with one block per channel), `deuteron new --set 0|1|2
+  `out.rec`/`run.log`, per-line physics-symbol `label: value` summary
+  copied verbatim from the CSV with one block per channel, `stop level:`
+  header, and display-formatted pair records `g_s`/`g_t`/`R` with
+  MeV/fm units; CSV headers keep machine names), `deuteron new --set 0|1|2
   [--trap] [--stop-at] [--overlap-tolerance] [--inventory] [--basis]
   [--out JOB]` (template + dependency comment header) and
-  `interactive [--job BASE]` (defaults shown, Enter keeps, `?` help, `q`
-  quit, probe review, change-field menu, run/again loop; generated job
+  `interactive [--job BASE]` (form fields `force set`, `inventory`,
+  `basis`, `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`, `run
+  directory`; defaults shown, Enter keeps, `?` help, `q` quit, probe
+  review, change-field menu, run/again loop; generated job
   written to `<run dir>/job.txt`; `--job` edits force-set deuteron jobs
   only, preserves non-form keys and drops `csv`/`record`; dense or
   `state` base jobs are rejected; changing `set` resets the base to the

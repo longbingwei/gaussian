@@ -27,20 +27,20 @@ class _Eof(Exception):
 
 
 FIELDS = [
-    ("set_number", "set", "set",
+    ("set_number", "force set", "set",
      "Force set 0|1|2; rewrites inventory to "
      "examples/force-sets/setN/deuteron.inv"),
     ("inventory", "inventory", "text",
      "Force-set inventory path (relative to repo root); advanced override"),
     ("basis", "basis", "text",
      "Basis fixture path (relative to repo root)"),
-    ("omega0", "trap (hbar*w0, MeV)", "trap",
-     "Trap strength in MeV (job key omega0)"),
-    ("stop_at", "stop-at", "stop",
+    ("omega0", "trap (ħω0, MeV)", "trap",
+     "Trap strength h0 = ħω0 in MeV (job key omega0)"),
+    ("stop_at", "stop level", "stop",
      "Perturbation stop level H0|W1|W2 (default W2)"),
-    ("overlap_tolerance", "overlap-tolerance", "tolerance",
+    ("overlap_tolerance", "overlap tolerance", "tolerance",
      "Positive overlap tolerance; empty = fixture default"),
-    ("run_dir", "run dir", "path",
+    ("run_dir", "run directory", "path",
      "Output directory (job.txt, manifest.txt, run.log, out.csv, out.rec)"),
 ]
 
@@ -114,7 +114,13 @@ def _full_form(state, input_func):
 
 def _change_menu(state, input_func):
     print("Change which field?")
-    aliases = {}
+    aliases = {
+        "set": "set_number",
+        "trap": "omega0",
+        "stop-at": "stop_at",
+        "overlap-tolerance": "overlap_tolerance",
+        "run dir": "run_dir",
+    }
     for index, (attr, label, kind, help_text) in enumerate(FIELDS, 1):
         print(f"  {index}) {label} = "
               f"{_field_display(attr, getattr(state, attr))}")

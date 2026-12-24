@@ -339,7 +339,13 @@ CTest targets:
   display/default, relative review problems, per-line options with
   compact absolute path values, relative problem paths on screen vs
   absolute in saved manifests, relative preflight errors, the `next:`
-  hint forms, and the relative-vs-absolute `saved:` block.
+  hint forms, and the relative-vs-absolute `saved:` block. R196 updates
+  the summary/form labels to physics symbols (`E0_MeV`, `E_cum_MeV`,
+  `r_m_fm`, `Δr_m_fm`, `r_p_fm`, `r_ch_fm`, `Δr_ch_fm`, `pair_H0`/
+  `pair_W1`, dense `h0_MeV`, `E_MeV`, `R_fm`, `g_MeV`, `stop level:`;
+  form `force set`, `trap (ħω0, MeV)`, `stop level`, `overlap
+  tolerance`, `run directory`) and formats pair records with `g_s`/`g_t`/
+  `R` and MeV/fm units.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

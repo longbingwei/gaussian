@@ -176,19 +176,56 @@ def format_run_result(result):
     return text
 
 
+SUMMARY_LABELS = {
+    "e0_mev": "E0_MeV",
+    "e1_mev": "E1_MeV",
+    "e2_mev": "E2_MeV",
+    "cumulative_mev": "E_cum_MeV",
+    "matter_radius_fm": "r_m_fm",
+    "delta_matter_radius_fm": "Δr_m_fm",
+    "point_proton_radius_fm": "r_p_fm",
+    "charge_radius_fm": "r_ch_fm",
+    "delta_charge_radius_fm": "Δr_ch_fm",
+    "pair_h0": "pair_H0",
+    "pair_w1": "pair_W1",
+    "h0_mev": "h0_MeV",
+    "energy_mev": "E_MeV",
+    "range_fm": "R_fm",
+    "strength_mev": "g_MeV",
+}
+
+
 def _summary_label(name):
-    """Display label: capitalize the MeV unit suffix, keep CSV names intact."""
-    if name.endswith("_mev"):
-        return name[:-4] + "_MeV"
-    return name
+    """Physics display label for a CSV column; CSV headers stay untouched."""
+    return SUMMARY_LABELS.get(name, name)
+
+
+def _format_pair_value(text):
+    """Format a native pair record with physics symbols and units."""
+    if not text:
+        return text
+    parts = {}
+    for token in text.split(","):
+        if ":" not in token:
+            return text
+        key, value = token.split(":", 1)
+        parts[key] = value
+    if set(parts) == {"common", "range"}:
+        return (f"g_s = g_t = {parts['common']} MeV, "
+                f"R = {parts['range']} fm")
+    if set(parts) == {"singlet", "triplet", "range"}:
+        return (f"g_s = {parts['singlet']} MeV, "
+                f"g_t = {parts['triplet']} MeV, R = {parts['range']} fm")
+    return text
 
 
 def summary_text(csv_path, values, backend):
-    """Render selected results as `label: value` lines, verbatim from CSV.
+    """Render selected results as physics `label: value` lines.
 
-    One quantity per line with no rounding or reformatting; one block per
-    channel, separated by a blank line. CSV headers stay lowercase
-    (`e0_mev`); the displayed MeV suffix is `_MeV`.
+    Values are copied verbatim from the CSV (no rounding or reformatting);
+    one quantity per line, one block per channel separated by a blank
+    line. CSV headers stay lowercase (`e0_mev`) and the native pair
+    records are only formatted for display (`g_s`, `g_t`, `R` with units).
     """
     header, rows = gausscode_report.read_csv(str(csv_path))
     if "e0_mev" in header:
@@ -199,11 +236,15 @@ def summary_text(csv_path, values, backend):
     index = {name: header.index(name) for name in columns}
     blocks = []
     for row in rows:
-        lines = [f"{_summary_label(name)}: {row[index[name]]}"
-                 for name in columns]
+        lines = []
+        for name in columns:
+            value = row[index[name]]
+            if name in ("pair_h0", "pair_w1"):
+                value = _format_pair_value(value)
+            lines.append(f"{_summary_label(name)}: {value}")
         blocks.append("\n".join(lines))
     body = "\n\n".join(blocks) + "\n"
     if backend == "cgv2":
         stop = values.get("stop_at", "W2")
-        return f"stop_at: {stop}\n\n{body}"
+        return f"stop level: {stop}\n\n{body}"
     return body

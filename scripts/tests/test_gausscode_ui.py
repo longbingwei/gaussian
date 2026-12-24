@@ -468,8 +468,8 @@ class TestRun(UIBase):
         self.assertEqual(cwd, str(ROOT))
         self.assertIn("saved:", out)
         self.assertIn("channel: 1S0", out)
-        self.assertIn("e0_MeV: -1.7320140142485791", out)
-        self.assertIn("stop_at: W2", out)
+        self.assertIn("E0_MeV: -1.7320140142485791", out)
+        self.assertIn("stop level: W2", out)
 
     def test_run_overrides_job_output_keys(self):
         binary, _ = make_fake(self.tmp)
@@ -553,9 +553,9 @@ class TestRun(UIBase):
             ["run", str(job_path), "--out", str(out_dir), "--binary",
              str(binary)])
         self.assertEqual(code, 0, err)
-        self.assertIn("energy_MeV", out)
+        self.assertIn("E_MeV", out)
         self.assertIn("separable", out)
-        self.assertNotIn("stop_at:", out)
+        self.assertNotIn("stop level:", out)
 
 
 class TestNew(UIBase):
@@ -653,33 +653,33 @@ class TestSummaryAndRender(UIBase):
         csv_path = self.write_text("force.csv", FORCE_SET_CSV)
         text = render.summary_text(csv_path, {"stop_at": "W1"}, "cgv2")
         expected = (
-            "stop_at: W1\n"
+            "stop level: W1\n"
             "\n"
             "channel: 1S0\n"
-            "e0_MeV: -1.7320140142485791\n"
-            "e1_MeV: -4.81016373379207\n"
-            "e2_MeV: -1.6795240695036349\n"
-            "cumulative_MeV: -8.221701817544284\n"
-            "matter_radius_fm: 1.9771003077897762\n"
-            "delta_matter_radius_fm: -0.6981636559612908\n"
-            "point_proton_radius_fm: 1.9771003077897762\n"
-            "charge_radius_fm: 2.129191998805561\n"
-            "delta_charge_radius_fm: -0.6482926762185137\n"
-            "pair_h0: common:-17.0,range:2.0\n"
-            "pair_w1: singlet:-12.0,triplet:-6.0,range:1.7\n"
+            "E0_MeV: -1.7320140142485791\n"
+            "E1_MeV: -4.81016373379207\n"
+            "E2_MeV: -1.6795240695036349\n"
+            "E_cum_MeV: -8.221701817544284\n"
+            "r_m_fm: 1.9771003077897762\n"
+            "Δr_m_fm: -0.6981636559612908\n"
+            "r_p_fm: 1.9771003077897762\n"
+            "r_ch_fm: 2.129191998805561\n"
+            "Δr_ch_fm: -0.6482926762185137\n"
+            "pair_H0: g_s = g_t = -17.0 MeV, R = 2.0 fm\n"
+            "pair_W1: g_s = -12.0 MeV, g_t = -6.0 MeV, R = 1.7 fm\n"
             "\n"
             "channel: 3S1\n"
-            "e0_MeV: -1.7320140142485791\n"
-            "e1_MeV: -2.463045905082972\n"
-            "e2_MeV: -0.45606012910340715\n"
-            "cumulative_MeV: -4.651120048434958\n"
-            "matter_radius_fm: 1.9771003077897762\n"
-            "delta_matter_radius_fm: -0.35193865224824405\n"
-            "point_proton_radius_fm: 1.9771003077897762\n"
-            "charge_radius_fm: 2.129191998805561\n"
-            "delta_charge_radius_fm: -0.3274713331514744\n"
-            "pair_h0: common:-17.0,range:2.0\n"
-            "pair_w1: singlet:-12.0,triplet:-6.0,range:1.7\n"
+            "E0_MeV: -1.7320140142485791\n"
+            "E1_MeV: -2.463045905082972\n"
+            "E2_MeV: -0.45606012910340715\n"
+            "E_cum_MeV: -4.651120048434958\n"
+            "r_m_fm: 1.9771003077897762\n"
+            "Δr_m_fm: -0.35193865224824405\n"
+            "r_p_fm: 1.9771003077897762\n"
+            "r_ch_fm: 2.129191998805561\n"
+            "Δr_ch_fm: -0.3274713331514744\n"
+            "pair_H0: g_s = g_t = -17.0 MeV, R = 2.0 fm\n"
+            "pair_W1: g_s = -12.0 MeV, g_t = -6.0 MeV, R = 1.7 fm\n"
         )
         self.assertEqual(text, expected)
 
@@ -689,23 +689,39 @@ class TestSummaryAndRender(UIBase):
         expected = (
             "channel: 1S0\n"
             "h0_MeV: 0.0\n"
-            "energy_MeV: -2.224\n"
-            "matter_radius_fm: 1.977\n"
-            "charge_radius_fm: 2.129\n"
+            "E_MeV: -2.224\n"
+            "r_m_fm: 1.977\n"
+            "r_ch_fm: 2.129\n"
             "force: separable\n"
-            "range_fm: 1.77\n"
-            "strength_MeV: -16.96\n"
+            "R_fm: 1.77\n"
+            "g_MeV: -16.96\n"
             "\n"
             "channel: 3S1\n"
             "h0_MeV: 0.0\n"
-            "energy_MeV: -2.224\n"
-            "matter_radius_fm: 1.977\n"
-            "charge_radius_fm: 2.129\n"
+            "E_MeV: -2.224\n"
+            "r_m_fm: 1.977\n"
+            "r_ch_fm: 2.129\n"
             "force: separable\n"
-            "range_fm: 1.77\n"
-            "strength_MeV: -16.96\n"
+            "R_fm: 1.77\n"
+            "g_MeV: -16.96\n"
         )
         self.assertEqual(text, expected)
+
+    def test_pair_formatting_common_singlet_triplet_and_fallback(self):
+        csv_text = (
+            "channel,e0_mev,e1_mev,e2_mev,cumulative_mev,matter_radius_fm,"
+            "charge_radius_fm,pair_h0,pair_w1\n"
+            "1S0,-3.394,-7.058,-2.357,-12.809,1.786,1.953,"
+            "\"singlet:-20.0,triplet:-11.0,range:2.0\","
+            "\"singlet:-15.0,triplet:-7.0,range:1.7\"\n"
+        )
+        csv_path = self.write_text("set2.csv", csv_text)
+        text = render.summary_text(csv_path, {"stop_at": "W2"}, "cgv2")
+        self.assertIn(
+            "pair_H0: g_s = -20.0 MeV, g_t = -11.0 MeV, R = 2.0 fm\n", text)
+        self.assertIn(
+            "pair_W1: g_s = -15.0 MeV, g_t = -7.0 MeV, R = 1.7 fm\n", text)
+        self.assertEqual(render._format_pair_value("mystery"), "mystery")
 
     def test_format_run_result_relative_and_absolute(self):
         def make_result(directory):
@@ -791,9 +807,9 @@ class TestInteractive(UIBase):
         self.assertIn("1S0", out)
         self.assertTrue((run_dir / "job.txt").is_file())
         self.assertTrue((run_dir / "out.csv").is_file())
-        self.assertIn("trap (hbar*w0, MeV) [0.5]: ", script.prompts)
-        self.assertIn("stop-at [W2]: ", script.prompts)
-        self.assertIn("overlap-tolerance [(fixture default)]: ",
+        self.assertIn("trap (ħω0, MeV) [0.5]: ", script.prompts)
+        self.assertIn("stop level [W2]: ", script.prompts)
+        self.assertIn("overlap tolerance [(fixture default)]: ",
                       script.prompts)
         job_txt = (run_dir / "job.txt").read_text()
         self.assertIn("# gausscode_ui generated deuteron job", job_txt)
@@ -834,7 +850,7 @@ class TestInteractive(UIBase):
         self.assertEqual(code, 0)
         self.assertIn("set expects 0, 1 or 2", out)
         self.assertIn("Force set 0|1|2", out)
-        self.assertIn("set [0]: ", script.prompts)
+        self.assertIn("force set [0]: ", script.prompts)
 
     def test_probe_failure_returns_to_change_menu(self):
         binary, _ = make_fake(
@@ -934,9 +950,9 @@ class TestInteractive(UIBase):
         code, out, script = self.run_session(
             ["", "", "", "", "", "", "", "q"], binary)
         self.assertEqual(code, 0)
-        self.assertIn("run dir             runs/set0-deuteron-", out)
+        self.assertIn("run directory       runs/set0-deuteron-", out)
         self.assertTrue(any(prompt.startswith(
-            "run dir [runs/set0-deuteron-") for prompt in script.prompts))
+            "run directory [runs/set0-deuteron-") for prompt in script.prompts))
         missing = self.write_text(
             "missing_base.job",
             "system = deuteron\n"

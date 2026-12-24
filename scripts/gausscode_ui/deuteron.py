@@ -83,7 +83,7 @@ def validate_trap(text):
 def validate_stop_at(text):
     value = text.strip().upper()
     if value not in STOP_LEVELS:
-        raise ValueError("stop-at expects H0, W1 or W2")
+        raise ValueError("stop level expects H0, W1 or W2")
     return value
 
 
@@ -95,11 +95,11 @@ def validate_tolerance(text):
         value = float(text)
     except ValueError:
         raise ValueError(
-            "overlap-tolerance expects a positive number (empty = fixture "
+            "overlap tolerance expects a positive number (empty = fixture "
             "default)")
     if not math.isfinite(value) or value <= 0.0:
         raise ValueError(
-            "overlap-tolerance expects a positive finite number (empty = "
+            "overlap tolerance expects a positive finite number (empty = "
             "fixture default)")
     return text
 

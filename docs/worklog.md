@@ -1,3 +1,27 @@
+# 2026-12-24: R196 physics-symbol labels in the UI summary and form
+
+- `render.summary_text` now maps CSV columns to physics display labels:
+  force-set `channel`, `E0_MeV`, `E1_MeV`, `E2_MeV`, `E_cum_MeV`,
+  `r_m_fm`, `Δr_m_fm`, `r_p_fm`, `r_ch_fm`, `Δr_ch_fm`, `pair_H0`,
+  `pair_W1` under a `stop level:` header; dense `channel`, `h0_MeV`,
+  `E_MeV`, `r_m_fm`, `r_ch_fm`, `force`, `R_fm`, `g_MeV`. Pair records
+  are formatted for display with symbols and units: `common:<g>,range:<R>`
+  -> `g_s = g_t = <g> MeV, R = <R> fm`; `singlet:<gs>,triplet:<gt>,
+  range:<R>` -> `g_s = <gs> MeV, g_t = <gt> MeV, R = <R> fm` (verbatim
+  numbers, raw fallback on unknown tokens). Values stay verbatim; CSV
+  headers, record tokens and job keys keep lowercase machine names.
+- Interactive form labels: `force set`, `inventory`, `basis`,
+  `trap (ħω0, MeV)`, `stop level`, `overlap tolerance`, `run directory`;
+  old short aliases (`set`, `trap`, `stop-at`, `overlap-tolerance`,
+  `run dir`) still accepted in the change-field menu; validation messages
+  use `stop level`/`overlap tolerance`.
+- Tests: `TestGausscodeUi` 47 tests (physics labels in both summaries,
+  pair formatting common/singlet-triplet/fallback, updated interactive
+  prompts and review labels).
+- Docs: `manual.md`, `cli-ui-plan.md`, `testing.md`, O55 detail, worklog.
+- Gates: `TestGausscodeUi` 11.36 s; `check-fast --parallel 12` passed
+  48/48; `py_compile` and `git diff --check` clean; no C++ changes.
+
 # 2026-12-23: R195 MeV unit labels in the UI summary
 
 - `render.summary_text` now prints `_MeV` labels (`e0_MeV`, `e1_MeV`,

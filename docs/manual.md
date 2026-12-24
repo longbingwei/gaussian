@@ -787,18 +787,23 @@ appended after the run) into the run directory before starting, invokes
 `[binary, "job", JOB, csv=<dir>/out.csv, record=<dir>/out.rec,
 format=table]` with absolute paths and captures the log in `run.log`.
 The summary copies the selected CSV values verbatim (no rounding or
-reformatting), one `label: value` line per quantity with one block per
-channel separated by a blank line, preceded by `stop_at: <level>` for
-force-set rows. Selected columns: `channel`, `e0_mev`, `e1_mev`,
-`e2_mev`, `cumulative_mev`, `matter_radius_fm`, `delta_matter_radius_fm`,
-`point_proton_radius_fm`, `charge_radius_fm`, `delta_charge_radius_fm`,
-`pair_h0`, `pair_w1` (47-column force-set rows; CSV read by header with
-`scripts/gausscode_report.read_csv`); `channel`, `h0_mev`, `energy_mev`,
-`matter_radius_fm`, `charge_radius_fm`, `force`, `range_fm`,
-`strength_mev` (16-column dense rows). Display labels capitalize the unit
-suffix (`e0_MeV`, `e1_MeV`, `e2_MeV`, `cumulative_MeV`, `h0_MeV`,
-`energy_MeV`, `strength_MeV`); CSV headers and the canonical output keep
-the lowercase `_mev` names. The default directory is
+reformatting), one physics `label: value` line per quantity with one
+block per channel separated by a blank line, preceded by `stop level:
+<level>` for force-set rows. Selected CSV columns and their display
+labels: `channel`; `e0_mev` `E0_MeV`, `e1_mev` `E1_MeV`, `e2_mev`
+`E2_MeV`, `cumulative_mev` `E_cum_MeV`, `matter_radius_fm` `r_m_fm`,
+`delta_matter_radius_fm` `Δr_m_fm`, `point_proton_radius_fm` `r_p_fm`,
+`charge_radius_fm` `r_ch_fm`, `delta_charge_radius_fm` `Δr_ch_fm`,
+`pair_h0` `pair_H0`, `pair_w1` `pair_W1` (47-column force-set rows; CSV
+read by header with `scripts/gausscode_report.read_csv`); `channel`,
+`h0_mev` `h0_MeV`, `energy_mev` `E_MeV`, `matter_radius_fm` `r_m_fm`,
+`charge_radius_fm` `r_ch_fm`, `force`, `range_fm` `R_fm`,
+`strength_mev` `g_MeV` (16-column dense rows). Pair values are formatted
+for display with physics symbols and units: `common:<g>,range:<R>` →
+`g_s = g_t = <g> MeV, R = <R> fm`, `singlet:<g_s>,triplet:<g_t>,range:<R>`
+→ `g_s = <g_s> MeV, g_t = <g_t> MeV, R = <R> fm` (values themselves
+unchanged). CSV headers, record tokens and job keys keep the lowercase
+machine names (`e0_mev`, `pair_h0`, ...). The default directory is
 `runs/<parent>-<stem>-<timestamp>/` (git-ignored); `--out DIR` is
 resolved against the caller's cwd and must not already exist unless
 `--force` is given. `csv`/`record` job keys are redirected into the run
@@ -819,10 +824,11 @@ The `next:` hint prints `./scripts/gausscode_ui.py describe <job>` from
 the repository root (an absolute launcher path from another cwd) with the
 job path relative when it is inside the repository.
 
-`interactive [--job BASE]` (default: set0 template) asks for set,
-inventory (advanced override), basis, trap (`hbar*w0` in MeV, job key
-`omega0`), stop-at (default `W2`), overlap tolerance (empty shows
-`(fixture default)`) and run directory. `--job BASE` must be a force-set
+`interactive [--job BASE]` (default: set0 template) asks for `force set`
+(0|1|2), `inventory` (advanced override), `basis`, `trap (ħω0, MeV)`
+(h0 = ħω0, job key `omega0`), `stop level` (default `W2`), `overlap
+tolerance` (empty shows `(fixture default)`) and `run directory`.
+`--job BASE` must be a force-set
 deuteron job (an `inventory` key); dense base jobs and base jobs with
 `state` are rejected. Keys of `BASE` outside the form fields (for
 example `nn_table_w1`) are preserved; `csv`/`record` output keys are
