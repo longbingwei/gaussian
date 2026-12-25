@@ -323,7 +323,7 @@ by the inventory term `table-w1`; `--nn-table-w1 PATH` (job
 |---|---|---|
 | A=2 | `1S0`, `3S1` | `SD`, `DS`, `D3D1`, `3P0`, non-S-wave `pw:`/`scalar:` |
 | A=3,4 explicit L=0 | named `1S0`/`3S1`/`SD`/`DS`/`D3D1`/`3P0` and valid `pw:`/`scalar:` within coverage | malformed/unknown blocks; strict coverage failures |
-| A=3,4 explicit L=1/2 | `1S0`, `3S1` only (central L'=L path; O57) | `SD`/`DS`/`D3D1`/`3P0`, non-S-wave `pw:`/`scalar:` |
+| A=3,4 explicit L=1 or L=2 | `1S0`, `3S1` only (central L'=L path; O57) | `SD`/`DS`/`D3D1`/`3P0`, non-S-wave `pw:`/`scalar:` |
 | A=5 S | `1S0`, `3S1` | higher partial-wave blocks |
 | A=5 P | `1S0`, `3S1`, `3P0`, `SD`/`DS`/`D3D1`, valid `pw:`/`scalar:` via linear cluster kernel | malformed/out-of-range blocks |
 | A=5 SD response | `1S0`, `3S1`, `SD`, `DS`, `D3D1`, L0↔L2 `scalar:`/`pw:` blocks | `3P0`/L=1-only blocks; malformed/out-of-range blocks |
@@ -348,7 +348,7 @@ block support.
   \]
 - A=2,3,4 accept \(h_0\ge 0\) (free space allowed); A=5,6 require
   \(h_0>0\).
-- In perturbation runs the trap enters the reference (L=0, or L=1/2
+- In perturbation runs the trap enters the reference (L=0, or L=1 or L=2
   for A=3/4), A=2 channel matrices and the L=2 response blocks used by
   L=0 tensor/pair-wave sources; each trap produces one row per channel
   (A=2 gives `1S0` and `3S1` rows per trap).
@@ -365,7 +365,7 @@ block support.
   blocks are S-wave only. Legacy dense deuteron solver is unchanged.
 - **A=3,4 (triton/alpha):** explicit spin-isospin sectors with reference
   `L=0,1,2`; an L=0 reference keeps the L=2 response channels for
-  tensor/pair-wave sources, while L=1/2 references are central-only
+  tensor/pair-wave sources, while L=1 or L=2 references are central-only
   (`L'=L`) and use the reference block's excited states as response
   space. L>0 requires nonzero basis directions and a reference basis
   supplied by the primary fixture block or `l1Basis`/`l2Basis` (v6/v5).

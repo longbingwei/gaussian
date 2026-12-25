@@ -150,7 +150,7 @@ The retained harmonic-oscillator trap is the intrinsic hyperradial term
   `h0 >= 0`; A=5, 6 require `h0 > 0` (`--omega0 0` is rejected).
 - Perturbative solve: one row per trap (A=2 yields one `1S0` and one
   `3S1` row per trap); the trap enters the reference sector (L=0, or
-  L=1/2 for A=3,4 in cgv2), the A=2 channel matrices, the Stage A L=2
+  L=1 or L=2 for A=3,4 in cgv2), the A=2 channel matrices, the Stage A L=2
   channels and the Stage B coupled L=2 partners; W1/W2 carry no trap.
   A=2,3,4 accept `h0 >= 0`; A=5,6 require `h0 > 0`.
 - Basis generation: `gausscode basis <system> --out FILE --traps MW ...`
@@ -322,7 +322,7 @@ exp(-r_ij^2/R^2)`:
   as `basis2`), an explicit reference sector (`--sector` or fixture
   `sector`; these cgv1 perturbative runs use L=0 only, while the cgv2
   CLI accepts L=0,1,2) and `--levels 1`; no Lanczos, no `--nn-table`.
-  In the cgv2 CLI, L=1/2 references use primary/`l1Basis`/`l2Basis`
+  In the cgv2 CLI, L=1 or L=2 references use primary/`l1Basis`/`l2Basis`
   nonzero directions and accept only central L'=L W1 sources (separable
   central+spin-spin pair, `1S0`/`3S1` contacts, 3NF/4NF and S-wave
   `1S0`/`3S1` Set-1 table blocks); tensor/pair-wave L'≠L response is
@@ -612,7 +612,7 @@ new schema. The harmonic trap stays in H0 for every set/system:
   block capabilities (also in the
   [force-set capability matrix](forces.md#force-set-capability-matrix)):
   A=2 only S-wave 1S0/3S1; A=3,4 L=0 named
-  1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar, and A=3,4 L=1/2 only
+  1S0/3S1/SD/DS/D3D1/3P0 plus valid pw/scalar, and A=3,4 L=1 or L=2 only
   1S0/3S1; A=5 P full
   linear-kernel set; A=5/6 S/L0 only 1S0/3S1; A=5/6 SD response S-wave
   plus SD/DS/D3D1 and L0<->L2 scalar/pw (rejecting 3P0/L=1-only blocks
@@ -1025,7 +1025,7 @@ only (E1 = E2 = 0, `response_dimension` 0, zero radius deltas), `W1`
 keeps the first-order correction (E1, `psi1`, first-order radius deltas;
 E2 = 0) and `W2` is the full second-order result. A=2 runs yield `1S0` and
 `3S1` rows; A=3/4 use the explicit reference sector L=0/1/2 from
-`--basis` or `--sector` (L=1/2 use the primary/l1/l2 reference basis
+`--basis` or `--sector` (L=1 or L=2 use the primary/l1/l2 reference basis
 with nonzero directions); A=5/6 require `--component`. The committed
 `examples/force-sets` toy bases have no L=2 block, so the coupled
 `--channel SD` solve rejects them (as the cgv1 CLI does) with `cluster
@@ -1063,10 +1063,10 @@ list; `two_t` is not a job key (`--two-t` stays a `capabilities` flag).
 Unknown `--options` in job mode are rejected with `unrecognized option`
 (only `--format`, `--check` and `--help`/`-h` are accepted).
 All 15 committed `examples/force-sets/set{0,1,2}/*.job` files produce
-byte-identical CSV through `gausscode job` and `gausscode-cgv2 job`; the
-A=5/6 jobs need the explicit cgv2 `component = N` key (`component=0`
-matches the cgv1 default; cgv1 warns about the unknown key and ignores
-it). `--check` performs the same validation as a run - inventory,
+byte-identical CSV through `gausscode job` and `gausscode-cgv2 job`.
+The A=5/6 jobs include `component = 0` for cgv2 (cgv1 warns about the
+unknown key and ignores it). `--check` performs the same validation as a
+run - inventory,
 fixture, capability, adapter/materialization and the `--state`
 single-channel rule - without solving or writing `csv`/`record`/`state`,
 and prints the same `capabilities` block (byte-identical on success);

@@ -34,7 +34,9 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   bases in `toy-bases/`; override `basis=` with the realistic committed
   bases
   `examples/force-sets/bases/{deuteron,triton}.txt` (or a generated
-  system basis) for production runs. Inspect resolved options with
+  system basis) for production runs. The A=5/6 jobs include
+  `component = 0` so they run directly with cgv2 (cgv1 warns about the
+  unknown key and ignores it). Inspect resolved options with
   `build/cgv2/gausscode-cgv2 job <file> --explain` and list keys with
   `build/cgv2/gausscode-cgv2 job --keys <system>`.
 

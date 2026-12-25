@@ -211,8 +211,9 @@ CTest targets:
   without the highest-weight combination and H0/W1/W2 stop levels) and
   the thin `gausscode-cgv2`
   CLI (`capabilities`, `run`, R190 `job`: committed-job CSV parity with
-  `gausscode job` for all 15 `setN/*.job` files (A=5/6 with
-  `component=0`), `--check` equals `capabilities` on success and writes
+  `gausscode job` for all 15 `setN/*.job` files (A=5/6 jobs carry
+  `component = 0` so they run directly with cgv2), `--check` equals
+  `capabilities` on success and writes
   nothing, `--check` rejects adapter/materialization and A=2 `state`
   errors, key/flag equivalence, overrides/`--format` precedence,
   unknown/constant/`two_t`/levels/`omega0`/system rejections, unknown
@@ -677,7 +678,7 @@ CTest targets:
   (nonzero) versus a pure L=0 reference (zero). R85 adds Stage B
   scalar many-body W1 3NF shift + W2 4NF parity with Stage A on the
   zero-tensor alpha set (E2 equal, W2 direct named and nonzero);
-  R214 adds A=3/4 L=1/2 central-force-set reference tests (E0 parity
+  R214 adds A=3/4 L=1 or L=2 central-force-set reference tests (E0 parity
   vs `buildReferenceSpace`, separable spin-spin/contact/many-body W1
   sources, finite-difference E1/E2, radii/twoMT, `stop_at` levels,
   `d_wave_probability` 0/1 and rejection of tensor/pair-wave/non-S-wave

@@ -379,7 +379,7 @@ hashes; no fixture schema is parsed.
   hashes (refreshing a missing file reports `created`). `--out` and
   `--dir` cannot be combined. Native generation options such as
   `--kind`, `--family`, `--shapes`, `--seed`, `--traps`, `--orbital-l`
-  and `--sector` are forwarded verbatim; L=1/2 generation uses
+  and `--sector` are forwarded verbatim; L=1 or L=2 generation uses
   `--orbital-l 1|2` (and optionally `--sector`).
 - `import` runs native `gausscode basis import SYSTEM --out FILE`
   (default `build/basis/<system>.txt`), creating parent dirs and
@@ -449,7 +449,7 @@ Check `basis check deuteron` / `basis check triton`, then use a base via
 `a3 new --basis build/basis/triton.txt` or the interactive `basis`
 field. For A=3, `a3 new`/`interactive` write the `sector` key, so a
 generated fixture without a fixture `sector` line works; a raw job needs
-`sector=...`. For L=1/2, generate a basis with `--orbital-l`/
+`sector=...`. For L=1 or L=2, generate a basis with `--orbital-l`/
 `--sector` and pass it with `--basis` (the UI supports L=0,1,2, Z=0..3
 and writes the matching sector; direct native runs use `--sector`).
 Increase `--shapes` (or widths count for A=2) and keep the seed fixed

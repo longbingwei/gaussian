@@ -629,18 +629,14 @@ int main() {
   // 6b. Native job command (R190): committed-job parity, --check
   // preflight, key/flag equivalence, overrides/precedence and rejections.
   {
-    // All 15 committed force-set jobs: cgv2 job CSV matches cgv1 job; the
-    // A=5/6 jobs need the explicit component=0 override on cgv2; --check
-    // passes for every job.
+    // All 15 committed force-set jobs run directly with cgv2: job CSV
+    // matches cgv1 job and --check passes without extra component
+    // overrides; A=5/6 jobs carry component=0 in the job file.
     const char *systems[] = {"deuteron", "triton", "alpha", "nalpha", "a6"};
     for (const char *set : {"set0", "set1", "set2"}) {
       for (const char *sys : systems) {
         const std::string rel =
             std::string("examples/force-sets/") + set + "/" + sys + ".job";
-        const std::string extra =
-            (std::string(sys) == "nalpha" || std::string(sys) == "a6")
-                ? " component=0"
-                : "";
         const fs::path gcsv = dir / "job_cgv1.csv";
         const fs::path ccsv = dir / "job_cgv2.csv";
         const fs::path crec = dir / "job_cgv2.rec";
@@ -648,17 +644,19 @@ int main() {
                          "job \"" + rel + "\" csv=\"" + gcsv.string() + "\"",
                          out, err, root) == 0);
         CHECK(runCapture(cgv2,
-                         "job \"" + rel + "\"" + extra + " csv=\"" +
-                             ccsv.string() + "\" record=\"" + crec.string() +
-                             "\"",
+                         "job \"" + rel + "\" csv=\"" + ccsv.string() +
+                             "\" record=\"" + crec.string() + "\"",
                          out, err, root) == 0);
         CHECK(readCsv(gcsv) == readCsv(ccsv));
         CHECK(recordField(readAll(crec), "job") == rel);
-        CHECK(runCapture(cgv2, "job \"" + rel + "\"" + extra + " --check", out,
-                         err, root) == 0);
+        CHECK(runCapture(cgv2, "job \"" + rel + "\" --check", out, err, root) ==
+              0);
         CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
       }
     }
+    CHECK(runCapture(cgv2, "job \"examples/force-sets/set0/a6.job\" --explain",
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
 
     // --check equals capabilities for the same options (and run flag mode
     // also records job=-).

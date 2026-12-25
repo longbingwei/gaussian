@@ -161,10 +161,10 @@ it.
 The solver replays bases from text fixtures (schema v3/v4/v5 documented
 in `cpp/inc/gausscode/Fixture.h`; v4 adds optional explicit `sector`
 metadata and generator provenance, with `--sector` selecting A=3,4
-spin-local L=0 and L=2 sectors using either `L,twoS,twoJ,twoT,parity`
-or the named `L=0, S=1/2, J=1/2, T=1/2, parity=+` form; an L=2 sector
-uses the fixture `directions` as global vectors and requires nonzero
-rows. For
+spin-local L=0, L=1 and L=2 sectors using either `L,twoS,twoJ,twoT,parity`
+or the named `L=0, S=1/2, J=1/2, T=1/2, parity=+` form; L=1 and L=2
+sectors use the fixture `directions` as global vectors and require
+nonzero rows. For
 n-alpha and a6 the same key validates the A=5 [41] / A=6 [42] SU(4)
 cluster partners (J/parity/T) and labels the rows. Schema v5 adds optional
 `l2_shapes`, `l2_widths` and `l2_directions` for a separate L=2 quadratic

@@ -309,7 +309,7 @@ global-vector sectors ([eq:tensor-transition], [eq:tensor-source]):
   eigenpairs of an explicit (S,T) sector (shared primitive builder with
   `solveExplicitSpinSector`): trapped kinetic H0 for a zero-strength force
   with range 1 fm, or the spin-local H0 force in the reference sector
-  (L=0, or L=1/2 for A=3,4) and the L=2 response sectors used by L=0
+  (L=0, or L=1 or L=2 for A=3,4) and the L=2 response sectors used by L=0
   tensor/pair-wave sources.
 - Tests in `TestPerturbation`: four plan vectors (E2 -1.25 with W2, -1.5
   iterated; missing excitation -0.25; nonstationary residual 0.2
@@ -663,7 +663,7 @@ P6c); `Perturbation.h` gains the observable helpers:
   plus one shared set of allowed rank-2 L=2 channels
   `|2S - 4| <= 2S' <= 2S + 4` over M', c, to which every W1 tensor group
   attaches its sources so multiple tensor groups interfere correctly;
-  for A=3/4 L=1/2 references, only the reference block (central L'=L
+  for A=3/4 L=1 or L=2 references, only the reference block (central L'=L
   sources; tensor/pair-wave/non-S-wave pair terms are rejected and L'≠L
   response is parked in O57). The builder also embeds the reference,
   forms the full retained response complement, W1 sources and direct W2

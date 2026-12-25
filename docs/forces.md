@@ -123,7 +123,7 @@ The trap is the intrinsic hyperradial confinement
 `rho^2 = tr(X^T X)` in the mass-scaled Jacobi coordinates. It is always
 part of H0, never of W1 or W2. A=2, 3, 4 accept `h0 >= 0` (free space
 uses 0); A=5, 6 require `h0 > 0`. In perturbative runs the trap enters
-the reference sector (L=0, or L=1/2 for A=3,4 in cgv2), the A=2 channel
+the reference sector (L=0, or L=1 or L=2 for A=3,4 in cgv2), the A=2 channel
 matrices and the L=1/L=2 response blocks; every trap in the list
 produces one output row (A=2 produces one `1S0` and one `3S1` row per
 trap). The basis width scale `h/K` is a
@@ -437,7 +437,7 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   [`manual.md#force-set-schema-and-sets-o44`](manual.md#force-set-schema-and-sets-o44).
 - **A=3,4 explicit reference L:** the native cgv2 force-set path supports
   reference `L=0,1,2`. L=0 keeps the full named/pw/scalar Set-1 table
-  and L=2 tensor/pair-wave response; L=1/2 requires a reference basis
+  and L=2 tensor/pair-wave response; L=1 or L=2 requires a reference basis
   with nonzero directions (primary block or v6/v5 `l1Basis`/`l2Basis`)
   and accepts only central `L'=L` W1 sources: separable central+spin-spin
   pair, `1S0`/`3S1` contacts, 3NF/4NF and S-wave `1S0`/`3S1` Set-1 table

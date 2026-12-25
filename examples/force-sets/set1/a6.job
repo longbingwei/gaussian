@@ -22,9 +22,10 @@ omega0 = 20.0
 # Requested levels; the force-set/cgv2 driver supports levels = 1.
 levels = 1
 #
-# Optional A=6 cluster controls:
+# A=6 cluster control: cgv2 requires the internal cluster component;
+# cgv1 ignores `component` with a warning and uses component 0.
+component = 0
 # channel = SD           # L=0 default; SD selects coupled L=0/L=2
-# component = 0          # internal cluster component
 #
 # Set-1 W1 table override (or supply a missing table):
 # nn_table_w1 = examples/force-sets/set1/nn_w1.txt

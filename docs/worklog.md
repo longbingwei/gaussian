@@ -1,3 +1,24 @@
+# 2026-12-25: R242 fix A=5/6 example cgv2 commands and L=1/L=2 docs
+
+- The A=5/6 force-set example jobs (`examples/force-sets/set{0,1,2}/
+  {a6,nalpha}.job`) now include active `component = 0`, so direct
+  `gausscode-cgv2 job <file> --check`/`--explain`/`--format table` runs
+  succeed; cgv1 still runs them with the documented unknown-key warning.
+  Updated `TestCgv2Cli` to run all 15 committed jobs directly through
+  cgv2 without a hidden component override and to check `--explain`;
+  synced `examples/force-sets/README.md`, `docs/manual.md`,
+  `docs/testing.md` and `cgv2/README.md`.
+- Replaced the ambiguous current-doc `L=1/2` shorthand with `L=1 or
+  L=2` in `README.md`, `docs/*.md` (excluding historical worklog
+  entries) and `cgv2/README.md`, and fixed `README.md`'s `--sector`
+  wording to include L=1. Source comments were left for a separate
+  comment-only pass.
+- Checks: `TestCgv2Cli` and `TestSet0/1/2Examples` passed (4/4 in
+  37.66 s); direct cgv2 `--check` for all six A=5/6 jobs passed;
+  `clang-format --dry-run -Werror` on `cgv2/tests/TestCgv2Cli.cpp`,
+  `git diff --check` and the Markdown relative-link check (0 missing)
+  clean. No solver, CSV or record changes.
+
 # 2026-12-25: R241 clarify cgv2 many-body summary is inventory
 
 - Added a `many-body inventory:` heading and indented term/source lines

@@ -105,7 +105,7 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   reject `--orbital-l`/cluster channels, capabilities defaults `--two-t`
   to the A=3/4 ground-state value; A=3/4 take reference L from
   `--sector`/fixture sector, with L=0,1,2 supported); R214 adds native
-  A=3/4 explicit L=1/2 central force-set support (separable
+  A=3/4 explicit L=1 or L=2 central force-set support (separable
   central+spin-spin pair, `1S0`/`3S1` contacts, 3NF/4NF, S-wave Set-1
   tables; L'=L response only, nonzero reference-basis directions,
   primary/`l1Basis`/`l2Basis` selection, state export); L'≠L
@@ -131,14 +131,15 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   round-trips, record pointer/hash, highest-weight labels, H0-stop v2
   reference state, A=2 rejection), full-row parity with the cgv1 CLI for
   Sets 0/1/2 across A=2..6, committed-job parity for all 15
-  `examples/force-sets/setN/*.job` files (A=5/6 with `component=0`),
-  `--check` adapter preflight and key/flag equivalence, and the
+  `examples/force-sets/setN/*.job` files (A=5/6 jobs carry
+  `component = 0` and run directly with cgv2), `--check` adapter
+  preflight and key/flag equivalence, and the
   option/key rejection contract (R181/R182/R189/R190); R236 adds the
   compact vertical `--format table` summary and `--format wide` grid
   coverage; R238 adds named `sector` syntax (legacy positional still
   accepted); R199 adds
   scattering-target inventory/job/flag tests and independent-range
-  Set-2 runs; R214 adds A=3/4 L=1/2 capabilities/run/job/state tests,
+  Set-2 runs; R214 adds A=3/4 L=1 or L=2 capabilities/run/job/state tests,
   Set-1 S-wave L>0 coverage, zero-direction rejection and L=3 rejection.
 - `tests/TestCgv2Invariants.cpp` checks oracle-free invariants through
   the adapter: reference/response identities, `C^T N C = I`, perturbation
