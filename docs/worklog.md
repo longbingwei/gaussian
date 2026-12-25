@@ -1,3 +1,19 @@
+# 2026-12-25: R234 comment existing job-file examples
+
+- Expanded comments in all 15 `examples/force-sets/setN/*.job` files and
+  all 5 `examples/jobs/*.job` files without changing active keys or
+  values. Comments cover `system`, `basis` (including realistic-base
+  override pointers), `inventory`, `force_set`, `omega0` trap rules,
+  `levels`, A=2 `no_w1_*` flags, A=3/4 `sector`/`two_mt`, A=5/6
+  `channel`/`component`, Set-1 `nn_table_w1`, optional run/output keys
+  and dense `term`/`nn_table`/`separable_pair`/`eigen`/memory/profile
+  options, plus `job --keys` and `job --explain` pointers.
+- Updated `examples/force-sets/README.md` and `examples/jobs/README.md`
+  to mention the realistic-basis override pattern and commented examples.
+- Tests: `TestExampleJobs`, `TestSet0/1/2Examples`, `TestCgv2Cli` and
+  `TestJobFile` passed (7/7 in 35.64 s including ExportFixtures).
+- Documentation/example-only change; no solver or output changes.
+
 # 2026-12-25: R233 move cgv2 CLI source into cpp/app
 
 - `git mv cgv2/app/GausscodeCgv2.cpp cpp/app/GausscodeCgv2.cpp`; all

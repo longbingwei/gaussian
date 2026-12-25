@@ -32,5 +32,8 @@ build/gausscode job examples/jobs/triton.job \
 ```
 
 `--omega0`/`omega0` chooses the trap; A=2,3,4 accept `0` (free space),
-while A=5,6 require a positive trap. The job files are also exercised by
-the `TestExampleJobs` CTest entry (`ctest -L examples -LE slow`).
+while A=5,6 require a positive trap. Each job file carries inline
+comments documenting its active keys and optional overrides
+(`term`, `nn_table`, `separable_pair`, `eigen`, `format`, outputs, etc.).
+The job files are also exercised by the `TestExampleJobs` CTest entry
+(`ctest -L examples -LE slow`).

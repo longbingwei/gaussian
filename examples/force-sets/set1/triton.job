@@ -1,9 +1,41 @@
 # A=3 triton Set-1 force-set example (run from repo root).
+#
+# Job files use `key = value`; `#` starts a comment. CLI key=value
+# overrides beat the file. Uses the shared cgv2 force-set job format.
+# More keys/defaults: build/cgv2/gausscode-cgv2 job --keys triton
+# Inspect resolved values: build/cgv2/gausscode-cgv2 job <file> --explain
+# Validate without solving: build/cgv2/gausscode-cgv2 job <file> --check
+#
+# Job system (deuteron|triton|alpha|n-alpha|a6); must match the fixture.
 system = triton
+# Basis fixture (tiny committed example). Override with a realistic base
+# such as examples/force-sets/bases/triton.txt.
+# (L>0 explicit sectors need a direction-bearing basis).
 basis = examples/force-sets/fixtures/triton.txt
+# Force-set inventory (path relative to repository root).
+# Set 1 uses an independent parameter set; see examples/force-sets/README.md.
 inventory = examples/force-sets/set1/set1.inv
+# Force set selector (0|1|2); must match the inventory's force_set.
 force_set = 1
+# Trap hbar*omega0 in MeV (0 = free space; A=2..4 accept 0 or positive).
 omega0 = 0.0
+# Requested levels; the force-set/cgv2 driver supports levels = 1.
 levels = 1
-# csv = out.csv
-# record = out.rec
+#
+# Optional A=3/4 explicit-sector controls (fixture supplies the default):
+# sector = 0,1,1,1,1     # L,twoS,twoJ,twoT,parity
+# two_mt = -1            # physical M_T projection
+#
+# Set-1 W1 table override (or supply a missing table):
+# nn_table_w1 = examples/force-sets/set1/nn_w1.txt
+#
+# Optional run controls (uncomment; CLI key=value overrides beat these):
+# stop_at = W2             # H0|W1|W2 (default W2)
+# overlap_tolerance = 1e-08
+# format = csv             # csv|table (CLI --format overrides)
+# csv = out.csv            # redirect CSV output
+# record = out.rec         # run record with hashes/provenance
+# state = out.state        # single-channel state export
+#
+# Other inventory overrides: nn_table_w1, term/term_w1, no_h0_*/no_w1_*,
+# and pair_h0_* target keys; see `job --keys` for the full cgv2 key list.

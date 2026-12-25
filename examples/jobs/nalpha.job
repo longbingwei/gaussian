@@ -1,9 +1,28 @@
-# A=5 n-alpha reduced-fixture smoke example (positive trap required).
+# A=5 n-alpha dense smoke example (run from repo root).
+#
+# Requires generated fixtures: `ctest --test-dir build -R ExportFixtures`.
+# Job files use `key = value`; `#` starts a comment; CLI key=value
+# overrides beat the file and last occurrence wins.
+#
+# Dense job system (deuteron|triton|alpha|n-alpha|a6).
 system = n-alpha
+# Generated smoke fixture from ExportFixtures; override basis=... for production.
 basis = build/fixtures/nalpha_reduced.txt
+# Optional n-alpha channel: S|P|both|D|SD (S shown).
 channel = S
+# Trap hbar*omega0 in MeV (positive trap required for A=5/6).
 omega0 = 0.25
+# Requested levels for the dense solver (this smoke example asks for 1).
 levels = 1
-# Optional outputs:
-# csv = nalpha.csv
-# record = nalpha.rec
+#
+# Optional dense controls (uncomment; CLI key=value overrides beat these):
+# term = 3,2.0,-5.0          # scalar many-body projector b,kappa,strength
+# separable_pair = GS,RS,GT,RT  # direct-H0 separable pair force
+# nn_table = cpp/tests/fixtures/nn/mmwly_600_h0.txt  # momentum-space NN table
+# channel = P|both|SD       # override the active S channel above
+# eigen = dense|lanczos     # eigensolver (dense is the default)
+# max_memory_gb = 8         # memory preflight cap in GiB (0 disables)
+# profile = yes             # timing/memory diagnostics to stderr
+# format = csv              # csv|table (CLI --format overrides)
+# csv = out.csv
+# record = out.rec

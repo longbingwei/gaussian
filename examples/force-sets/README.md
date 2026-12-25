@@ -28,8 +28,13 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   examples/force-sets/bases/triton.txt --target -8.4818 --tol 1e-9`.
   The fit calibrates H0 only; the example W1 terms are not refitted, so
   the full W2 result remains overbound. Set-2 inventories have no H0 3NF.
-- `{deuteron,triton,alpha,nalpha,a6}.job`: runnable jobs from the
-  repository root.
+- `{deuteron,triton,alpha,nalpha,a6}.job`: commented runnable jobs from
+  the repository root. The committed examples deliberately use the tiny
+  fixtures; override `basis=` with the realistic committed bases
+  `examples/force-sets/bases/{deuteron,triton}.txt` (or a generated
+  system basis) for production runs. Inspect resolved options with
+  `build/cgv2/gausscode-cgv2 job <file> --explain` and list keys with
+  `build/cgv2/gausscode-cgv2 job --keys <system>`.
 
 Set 1 uses one standalone incremental W1 table, `set1/nn_w1.txt` (S-wave
 1S0/3S1 blocks), with no H0 table. Set 2 uses an independent separable
