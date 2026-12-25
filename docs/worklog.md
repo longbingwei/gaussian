@@ -1,3 +1,23 @@
+# 2026-12-25: R231 gausscode-legacy test/reference app
+
+- Added thin `cpp/app/GausscodeLegacy.cpp` target `gausscode-legacy`
+  using the shared Legacy mode: requires an inventory, rejects dense jobs
+  (pointer to `gausscode-direct`) and force-set jobs (pointer to
+  `gausscode-cgv2`), and preserves legacy prescription/table-driven/PPI/W2
+  paths for tests/reference only. The permanent `gausscode` facade remains
+  in-process and behavior-compatible; O59 tracks retirement evaluation.
+- Tests: new `TestLegacyApp` compares a tiny su4-study H0 legacy job CSV
+  between the facade and `gausscode-legacy` and checks routing
+  rejections; `TestLegacyApp` passed (0 failures).
+- Docs: `docs/manual.md`, `docs/testing.md`, `docs/open-items.md`
+  (O58 moved to done, O45 back to highest active follow-up),
+  `docs/README.md`, `docs/cgv1-app-split-plan.md` and `docs/worklog.md`
+  updated.
+- Full migration gates passed after R231: `check-all --parallel 12`
+  default 95/95 in 143.23 s, heavy 4/4 in 108.01 s, legacy 23/23 in
+  21.996 s, reference data OK 43.3 s; clang-format dry-run on all changed
+  C++ files and `git diff --check` clean.
+
 # 2026-12-25: R230 gausscode-direct app and facade routing
 
 - Moved the cgv1 app orchestration into
@@ -168,7 +188,8 @@
   full `check-all --parallel 12` passed (default 90/90 in 145.19 s,
   heavy 4/4 in 110.73 s, legacy 23/23 in 21.983 s, reference data OK
   43.4 s); `clang-format --dry-run -Werror` on changed C++ files and
-  `git diff --check` clean.
+  `git diff --check` clean; GCC/OpenMP-off portability build of all new
+  apps and app tests passed.
 
 # 2026-12-25: R224 audit fixes for S/T/L validation, H0 stop and OpenMP tests
 

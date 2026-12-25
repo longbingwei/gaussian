@@ -889,10 +889,14 @@ in-process entry points. The focused entry points are:
 - `gausscode-svm` — SVM driver (same arguments as `gausscode svm`; R229);
 - `gausscode-direct` — direct-Hamiltonian solves (same arguments as
   `gausscode <system>` or `gausscode job` for dense/no-inventory jobs;
-  rejects inventory/perturbative jobs with pointers to cgv2/legacy; R230).
+  rejects inventory/perturbative jobs with pointers to cgv2/legacy; R230);
+- `gausscode-legacy` — test/reference tool for legacy
+  prescription/table-driven/PPI/W2 perturbative jobs (requires an
+  inventory, rejects direct and force-set jobs; not a primary user CLI;
+  R231).
 
-`gausscode basis`, `gausscode svm` and the direct cgv1 command paths remain
-available through the facade.
+`gausscode basis`, `gausscode svm`, `gausscode-legacy` and the direct
+cgv1 command paths remain available through the permanent facade.
 
 ## cgv2 CLI (`gausscode-cgv2`)
 

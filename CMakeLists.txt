@@ -175,6 +175,10 @@ add_executable(gausscode-direct cpp/app/GausscodeDirect.cpp)
 target_link_libraries(gausscode-direct PRIVATE gausscode_cli gausscode_core)
 target_compile_options(gausscode-direct PRIVATE -Wall -Wextra)
 
+add_executable(gausscode-legacy cpp/app/GausscodeLegacy.cpp)
+target_link_libraries(gausscode-legacy PRIVATE gausscode_cli gausscode_core)
+target_compile_options(gausscode-legacy PRIVATE -Wall -Wextra)
+
 enable_testing()
 
 function(gausscode_add_test_executable name)
@@ -187,7 +191,8 @@ function(gausscode_add_test_executable name)
     GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>"
     GAUSSCODE_BASIS_BINARY="$<TARGET_FILE:gausscode-basis>"
     GAUSSCODE_SVM_BINARY="$<TARGET_FILE:gausscode-svm>"
-    GAUSSCODE_DIRECT_BINARY="$<TARGET_FILE:gausscode-direct>")
+    GAUSSCODE_DIRECT_BINARY="$<TARGET_FILE:gausscode-direct>"
+    GAUSSCODE_LEGACY_BINARY="$<TARGET_FILE:gausscode-legacy>")
   set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
 endfunction()
 
@@ -253,6 +258,8 @@ gausscode_add_test(TestSvmApp LABELS "shared;fast;cli")
 add_dependencies(TestSvmApp gausscode gausscode-svm)
 gausscode_add_test(TestDirectApp LABELS "shared;fast;cli")
 add_dependencies(TestDirectApp gausscode gausscode-direct)
+gausscode_add_test(TestLegacyApp LABELS "shared;fast;cli")
+add_dependencies(TestLegacyApp gausscode gausscode-legacy)
 gausscode_add_test_executable(TestSvm)
 gausscode_add_test(TestResponseSvm LABELS "shared;fast")
 gausscode_add_test(TestProductionBasis LABELS "shared;fast")

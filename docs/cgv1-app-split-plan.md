@@ -1,9 +1,9 @@
 # Plan: cgv2-first CLI migration and cgv1 app split
 
-Status: active plan, 2026-12-25 (O58, highest priority). This plan records
-the agreed direction and the self-consistency decisions after the UI/CLI
-discussion. O59 tracks the later evaluation of retiring the compatibility
-facade.
+Status: implemented on branch `migrat`, 2026-12-25 (O58 done,
+R226-R231). This plan records the agreed direction and the self-consistency
+decisions after the UI/CLI discussion. O59 remains open for the later
+evaluation of retiring the compatibility facade.
 
 ## Decisions
 

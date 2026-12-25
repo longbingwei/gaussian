@@ -649,6 +649,10 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
           "gausscode-legacy handles legacy perturbative jobs only; use "
           "gausscode-direct for direct-Hamiltonian solves or gausscode-cgv2 "
           "for force-set jobs");
+    if (mode == GausscodeMode::Legacy && opt.forceSet)
+      throw std::runtime_error(
+          "gausscode-legacy handles legacy prescription/table-driven jobs; "
+          "force-set jobs use gausscode-cgv2");
     using clock = std::chrono::steady_clock;
     const auto t0 = clock::now();
     // Load the replay fixture and check that it matches the requested system

@@ -329,6 +329,9 @@ CTest targets:
   record fields; R192 also checks that unknown `--options` in job mode
   are rejected (`unrecognized option '--bogus'`, no output written) and
   `job --help` prints the usage.
+- `TestLegacyApp` (`shared;fast;cli`) — R231 `gausscode-legacy`
+  test/reference app parity on a tiny su4-study H0 job, plus routing
+  rejection of direct and force-set jobs.
 - `TestDirectApp` (`shared;fast;cli`) — R230 `gausscode-direct` parity
   with the facade for dense jobs, rejection of inventory/perturbative jobs,
   and basis/SVM subcommand routing to the dedicated apps.
