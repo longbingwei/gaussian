@@ -329,6 +329,10 @@ CTest targets:
   record fields; R192 also checks that unknown `--options` in job mode
   are rejected (`unrecognized option '--bogus'`, no output written) and
   `job --help` prints the usage.
+- `TestJobSchema` (`shared;fast;cli`) — R227 shared `gausscode_cli`
+  gate: cgv2 job-key metadata uniqueness/completeness, per-front-end
+  cgv1/cgv2/physconst key policies, alias/edit-distance suggestions,
+  force-set template text, and shared scalar/sector/term parsers.
 - `TestReport` (`shared;fast;cli`) — O47 output-format gate: table
   renderer layout (aligned columns, six fixed decimals, optional
   columns, `-` for missing cells, force/provenance footers), default

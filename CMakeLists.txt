@@ -150,14 +150,21 @@ add_dependencies(gausscode_core gausscode_version)
 target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 
+add_library(gausscode_cli STATIC
+  cpp/src/Cli.cpp
+  cpp/src/JobSchema.cpp
+  cpp/src/FixtureIo.cpp)
+target_link_libraries(gausscode_cli PUBLIC gausscode_core)
+target_compile_options(gausscode_cli PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+
 add_executable(gausscode cpp/app/Gausscode.cpp)
-target_link_libraries(gausscode PRIVATE gausscode_core)
+target_link_libraries(gausscode PRIVATE gausscode_cli gausscode_core)
 
 enable_testing()
 
 function(gausscode_add_test_executable name)
   add_executable(${name} cpp/tests/${name}.cpp)
-  target_link_libraries(${name} PRIVATE gausscode_core)
+  target_link_libraries(${name} PRIVATE gausscode_cli gausscode_core)
   target_compile_options(${name} PRIVATE -Wall -Wextra)
   target_compile_definitions(${name} PRIVATE
     GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
@@ -191,6 +198,7 @@ gausscode_add_test(TestEftOperators LABELS "shared;fast")
 gausscode_add_test(TestExplicitSector LABELS "shared;fast")
 gausscode_add_test(TestExplicitMomentum LABELS "shared;slow")
 gausscode_add_test(TestJobFile LABELS "shared;fast;cli")
+gausscode_add_test(TestJobSchema LABELS "shared;fast;cli")
 gausscode_add_test(TestReport LABELS "shared;fast;cli")
 gausscode_add_test(TestSeparableScattering LABELS "shared;fast")
 gausscode_add_test(TestMomentum LABELS "shared;fast")

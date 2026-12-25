@@ -1,3 +1,28 @@
+# 2026-12-25: R227 shared gausscode_cli library and front-end policies
+
+- Added `gausscode_cli` static library (`cpp/inc/gausscode/Cli.h`,
+  `JobSchema.h`, `FixtureIo.h`; `cpp/src/Cli.cpp`, `JobSchema.cpp`,
+  `FixtureIo.cpp`): shared scalar parsers/converters (`parseDouble`,
+  `parseInt`, `splitComma/Words`, `parseTerm`, `particleCount`,
+  `parseSector`, `parseSeparablePair`, force-set/solver/format parsers),
+  cgv2 job-key metadata seed/prompts, per-front-end key policies
+  (`isCgv1NativeJobKey`, `isCgv1PythonOnlyJobKey`, `isPhysConstJobKey`,
+  `isCgv2KnownJobKey`) and shared fixture/basis I/O (`FixtureSpec`,
+  `writeFixtureFile`, `headBasis`, `geomGrid`, `parseSeedFlag`,
+  `readNumbersFile`, `checkWidthMatrix`, `basisFromWidthsFile`,
+  `applyDirectionsFile`).
+- `cpp/app/Gausscode.cpp` now uses the shared library and policy helpers;
+  `cgv2/app/GausscodeCgv2.cpp` uses shared metadata/template/suggestion
+  helpers instead of the local R226 copies. cgv1 and cgv2 option structs
+  remain separate; cgv1 warning/provenance and cgv2 strict rejection
+  policies are preserved.
+- Tests: new `TestJobSchema` covers metadata, policies, suggestions,
+  template text and shared parsers; `TestJobFile` and `TestCgv2Cli`
+  pass with unchanged behavior.
+- Checks: targeted `TestJobSchema`, `TestJobFile`, `TestCgv2Cli`
+  passed; clang-format clean. Full migration gates run before landing the
+  split series.
+
 # 2026-12-25: R226 cgv2 force-set job-file ergonomics
 
 - `cgv2/app/GausscodeCgv2.cpp`: added `template SYSTEM [--force-set N]

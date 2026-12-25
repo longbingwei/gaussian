@@ -49,7 +49,7 @@ set_tests_properties(TestCgv2GoldenRows PROPERTIES
   LABELS "cgv2;slow;golden")
 
 add_executable(gausscode-cgv2 app/GausscodeCgv2.cpp)
-target_link_libraries(gausscode-cgv2 PRIVATE cgv2_force_sets gausscode_core)
+target_link_libraries(gausscode-cgv2 PRIVATE cgv2_force_sets gausscode_cli gausscode_core)
 target_compile_options(gausscode-cgv2 PRIVATE -Wall -Wextra)
 
 add_executable(TestCgv2Cli tests/TestCgv2Cli.cpp)
