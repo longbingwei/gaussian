@@ -329,6 +329,9 @@ CTest targets:
   record fields; R192 also checks that unknown `--options` in job mode
   are rejected (`unrecognized option '--bogus'`, no output written) and
   `job --help` prints the usage.
+- `TestSvmApp` (`shared;fast;cli`) — R229 `gausscode-svm` app parity
+  against the `gausscode svm` compatibility alias (accepted fixture bytes
+  and rejection status).
 - `TestBasisCli` (`shared;fast;cli`) — R228 `gausscode-basis` app parity
   against the `gausscode basis` compatibility alias (generated fixture
   bytes for L=0 and L=1 sector cases, rejection status).

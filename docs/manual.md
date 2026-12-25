@@ -243,9 +243,12 @@ exp(-r_ij^2/R^2)`:
   spin-local --widths ...` or a committed fixture). The SVM trial
   generator also emits anisotropic pair-deformed physical widths for
   A=5,6.
-- Explicit-sector SVM: `gausscode svm triton|alpha --basis FILE --out
-  FILE ...` with a fixture carrying `sector` (v4) or via the explicit
-  sector defaults; options `--level K`, `--seeds S1,S2,...`,
+- Explicit-sector SVM: R229 extracts the driver into the standalone
+  `gausscode-svm` app; `gausscode svm` remains a compatibility alias over
+  the shared `gausscode_cli` entry point. `gausscode svm triton|alpha
+  --basis FILE --out FILE ...` with a fixture carrying `sector` (v4) or
+  via the explicit sector defaults; options `--level K`, `--seeds
+  S1,S2,...`,
   `--observable-tolerance T`, `--shapes N`, `--batch B`, `--tolerance
   T`, `--max-batches N`, `--checkpoint PATH`, `--resume`, `--candidates
   FILE`, `--record PATH`. L=1 reference: `--l1-reference` (v6 fixture).

@@ -1,3 +1,18 @@
+# 2026-12-25: R229 gausscode-svm app
+
+- Extracted `runSvmCommand` from `cpp/app/Gausscode.cpp` into
+  `cpp/src/SvmCli.cpp`/`cpp/inc/gausscode/SvmCli.h` in `gausscode_cli`.
+  Added thin `cpp/app/GausscodeSvm.cpp` target `gausscode-svm`; the
+  frozen `gausscode svm` path remains a compatibility alias calling the
+  same entry point with the original error prefix.
+- Tests: new `TestSvmApp` compares accepted fixture bytes from
+  `gausscode-svm` and `gausscode svm` and checks rejection status;
+  `TestSvm`/targeted tests pass.
+- Docs: `docs/manual.md`, `docs/testing.md` and `docs/worklog.md`
+  updated.
+- Checks: `TestSvmApp` passed (0 failures); clang-format clean. Full
+  migration gates run before landing the split series.
+
 # 2026-12-25: R228 gausscode-basis app
 
 - Extracted `runBasisCommand` from `cpp/app/Gausscode.cpp` into
