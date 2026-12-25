@@ -153,12 +153,17 @@ target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 add_library(gausscode_cli STATIC
   cpp/src/Cli.cpp
   cpp/src/JobSchema.cpp
-  cpp/src/FixtureIo.cpp)
+  cpp/src/FixtureIo.cpp
+  cpp/src/BasisCli.cpp)
 target_link_libraries(gausscode_cli PUBLIC gausscode_core)
 target_compile_options(gausscode_cli PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
 add_executable(gausscode cpp/app/Gausscode.cpp)
 target_link_libraries(gausscode PRIVATE gausscode_cli gausscode_core)
+
+add_executable(gausscode-basis cpp/app/GausscodeBasis.cpp)
+target_link_libraries(gausscode-basis PRIVATE gausscode_cli gausscode_core)
+target_compile_options(gausscode-basis PRIVATE -Wall -Wextra)
 
 enable_testing()
 
@@ -169,7 +174,8 @@ function(gausscode_add_test_executable name)
   target_compile_definitions(${name} PRIVATE
     GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
-    GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>")
+    GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>"
+    GAUSSCODE_BASIS_BINARY="$<TARGET_FILE:gausscode-basis>")
   set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
 endfunction()
 
@@ -229,6 +235,8 @@ gausscode_add_test(TestSet1Examples LABELS "set1;examples;fast;cli")
 gausscode_add_test(TestSet2Examples LABELS "set2;examples;fast;cli")
 gausscode_add_test(TestPpiH0 LABELS "shared;fast")
 gausscode_add_test(TestBasisGen LABELS "shared;fast")
+gausscode_add_test(TestBasisCli LABELS "shared;fast;cli")
+add_dependencies(TestBasisCli gausscode gausscode-basis)
 gausscode_add_test_executable(TestSvm)
 gausscode_add_test(TestResponseSvm LABELS "shared;fast")
 gausscode_add_test(TestProductionBasis LABELS "shared;fast")

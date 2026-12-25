@@ -1,3 +1,19 @@
+# 2026-12-25: R228 gausscode-basis app
+
+- Extracted `runBasisCommand` from `cpp/app/Gausscode.cpp` into
+  `cpp/src/BasisCli.cpp`/`cpp/inc/gausscode/BasisCli.h` in
+  `gausscode_cli`. Added thin `cpp/app/GausscodeBasis.cpp` target
+  `gausscode-basis`; the frozen `gausscode basis` path remains a
+  compatibility alias calling the same entry point with the original
+  error prefix.
+- Tests: new `TestBasisCli` compares generated fixture bytes from
+  `gausscode-basis` and `gausscode basis` for L=0 and L=1 sector cases and
+  checks rejection status; `TestBasisGen`/targeted tests pass.
+- Docs: `docs/manual.md`, `docs/testing.md` and `docs/worklog.md`
+  updated.
+- Checks: `TestBasisCli` passed (0 failures); clang-format clean. Full
+  migration gates run before landing the split series.
+
 # 2026-12-25: R227 shared gausscode_cli library and front-end policies
 
 - Added `gausscode_cli` static library (`cpp/inc/gausscode/Cli.h`,

@@ -233,7 +233,10 @@ exp(-r_ij^2/R^2)`:
   available (R87, see the perturbative section) for scalar and L=0 pair
   sources.
 - `basis` generation: `--kind spin-local` (A=3, 4 only; widths in X/R
-  units; `--family trial|compact`, `--shapes`, `--seed`). For A=5,6 use
+  units; `--family trial|compact`, `--shapes`, `--seed`). R228 extracts
+  this path into the standalone `gausscode-basis` app; `gausscode basis`
+  remains a compatibility alias over the shared `gausscode_cli` entry
+  point. For A=5,6 use
   `basis import --kind spin-local` with physical fm^-2 widths and
   `--alpha-widths`; A=2 force-set perturbative runs use a spin-local
   X/R basis fixture (for example via `basis import deuteron --kind

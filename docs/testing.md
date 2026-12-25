@@ -329,6 +329,9 @@ CTest targets:
   record fields; R192 also checks that unknown `--options` in job mode
   are rejected (`unrecognized option '--bogus'`, no output written) and
   `job --help` prints the usage.
+- `TestBasisCli` (`shared;fast;cli`) — R228 `gausscode-basis` app parity
+  against the `gausscode basis` compatibility alias (generated fixture
+  bytes for L=0 and L=1 sector cases, rejection status).
 - `TestJobSchema` (`shared;fast;cli`) — R227 shared `gausscode_cli`
   gate: cgv2 job-key metadata uniqueness/completeness, per-front-end
   cgv1/cgv2/physconst key policies, alias/edit-distance suggestions,
