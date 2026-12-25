@@ -1,3 +1,16 @@
+# 2026-12-25: R237 summary negative-zero and width hardening
+
+- Normalize rounded negative zero in the cgv2 `--format table` summary
+  through a summary-local `summaryFixed6` helper (`-0.000000` becomes
+  `0.000000`); the wide grid keeps its existing numeric formatting.
+- Extended `TestReport` with <=100-column line-width assertions for the
+  compact and legacy summaries and a small-negative-value regression
+  covering negative-zero normalization; updated the `TestReport` gate
+  description in `docs/testing.md`.
+- Checks: `TestReport` and `TestCgv2Cli` passed (2/2 in 37.84 s);
+  clang-format dry-run on changed C++ files and `git diff --check` clean.
+  No solver, CSV or record changes.
+
 # 2026-12-25: R236 add cgv2 table summary and wide output formats
 
 - `gausscode-cgv2` `--format` and job key `format` now accept

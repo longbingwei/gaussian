@@ -389,6 +389,24 @@ int main() {
       CHECK(second != std::string::npos &&
             text.find("r_p", second) == std::string::npos);
       CHECK(text.find("e0_mev") == std::string::npos);
+      size_t maxWidth = 0;
+      for (const std::string &line : lines(text))
+        maxWidth = std::max(maxWidth, line.size());
+      CHECK(maxWidth <= 100);
+      // Small negative values that round to zero must not print -0.000000.
+      PerturbativeRow tiny;
+      tiny.system = "a6";
+      tiny.channel = "A=6 cluster L=0";
+      tiny.e2Mev = -1e-8;
+      std::ostringstream tinyOut;
+      writePerturbativeSummary(tinyOut, {tiny}, PerturbativeSummaryContext{});
+      const std::string tinyText = tinyOut.str();
+      CHECK(tinyText.find("-0.000000") == std::string::npos);
+      CHECK(tinyText.find("0.000000 MeV\n") != std::string::npos);
+      size_t tinyWidth = 0;
+      for (const std::string &line : lines(tinyText))
+        tinyWidth = std::max(tinyWidth, line.size());
+      CHECK(tinyWidth <= 100);
       // Malformed pair records are shown verbatim (no silent data loss).
       PerturbativeRow bad;
       bad.system = "deuteron";
@@ -430,6 +448,10 @@ int main() {
     CHECK(legacyText.find(
               "provenance: prescription=su4-study four_nf=H0:3NF\n") !=
           std::string::npos);
+    size_t legacyWidth = 0;
+    for (const std::string &line : lines(legacyText))
+      legacyWidth = std::max(legacyWidth, line.size());
+    CHECK(legacyWidth <= 100);
   }
 
   // 3. CLI: default CSV byte-identical, table/CSV file behavior, job key.

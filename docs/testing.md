@@ -358,7 +358,8 @@ CTest targets:
   `--format` flag and invalid value rejection, perturbative table
   values matching the CSV, and R236 `writePerturbativeSummary` compact
   vertical summary (labels, pair formatting, optional fields, Set-2
-  observables, provenance, malformed-input fallback and legacy rows).
+  observables, provenance, malformed-input fallback, legacy rows,
+  negative-zero normalization and a <=100-column line-width check).
 - `TestGausscodeReport` (`shared;fast;cli`) — O47 Python report gate
   (`scripts/tests/test_gausscode_report.py`): reads the committed 16-
   and synthetic 47-column CSV examples by header name, filters, selects,

@@ -235,10 +235,19 @@ std::string padLeft(const std::string &text, size_t width) {
   return std::string(width - text.size(), ' ') + text;
 }
 
+// Summary values are formatted like fixed6, but a small negative value
+// that rounds to zero is shown as 0.000000 rather than -0.000000. The
+// wide table keeps its existing numeric formatting.
+std::string summaryFixed6(double value) {
+  const std::string text = fixed6(value);
+  return text == "-0.000000" ? std::string("0.000000") : text;
+}
+
 void writeSummaryNumber(std::ostream &out, const std::string &label,
                         double value, const char *unit) {
   out << "  " << padRight(label, kSummaryLabelWidth) << " "
-      << padLeft(fixed6(value), kSummaryValueWidth) << " " << unit << "\n";
+      << padLeft(summaryFixed6(value), kSummaryValueWidth) << " " << unit
+      << "\n";
 }
 
 void writeSummaryText(std::ostream &out, const std::string &label,
