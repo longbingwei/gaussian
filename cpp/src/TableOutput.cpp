@@ -269,13 +269,15 @@ std::string manyBodyKind(int bodyRank) {
 
 void writeSummaryManyBody(
     std::ostream &out, const std::vector<PerturbativeSummaryManyBody> &terms) {
+  if (terms.empty())
+    return;
+  out << "many-body inventory:\n";
   for (const PerturbativeSummaryManyBody &term : terms) {
-    out << "many-body " << term.placement << "  " << manyBodyKind(term.bodyRank)
-        << "  " << textOrDash(term.label)
-        << "  kappa=" << formatDouble(term.kappaFm2)
+    out << "  " << term.placement << "  " << manyBodyKind(term.bodyRank) << "  "
+        << textOrDash(term.label) << "  kappa=" << formatDouble(term.kappaFm2)
         << " fm^-2  g=" << formatDouble(term.strengthMev) << " MeV\n";
     if (!term.source.empty())
-      out << "                   source=" << term.source << "\n";
+      out << "           source=" << term.source << "\n";
   }
 }
 

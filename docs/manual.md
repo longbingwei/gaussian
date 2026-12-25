@@ -95,12 +95,13 @@ system: triton
 force set: 0 (su4-common, example-set0-triton)
 trap hbar*omega0: 0.0 MeV
 stop level: W2
-many-body H0  3NF  3nf-h0  kappa=1.0 fm^-2  g=12.1012896718457 MeV
-                   source=fit-B3H-8.4818MeV
-many-body W1  3NF  3nf-w1  kappa=2.0 fm^-2  g=-4.0 MeV
-                   source=example
-many-body W1  4NF  4nf-w1  kappa=1.2 fm^-2  g=1.5 MeV
-                   source=example
+many-body inventory:
+  H0  3NF  3nf-h0  kappa=1.0 fm^-2  g=12.1012896718457 MeV
+           source=fit-B3H-8.4818MeV
+  W1  3NF  3nf-w1  kappa=2.0 fm^-2  g=-4.0 MeV
+           source=example
+  W1  4NF  4nf-w1  kappa=1.2 fm^-2  g=1.5 MeV
+           source=example
 
 channel: A=3 L=0 2S+1=2 J=1/2 T=1/2 parity=+
   E0               -7.692874 MeV
@@ -125,10 +126,13 @@ provenance: iteration=W1-only tensor_mode=none has_w2=false
 Computed energies/radii use six fixed decimals with units; pair strengths
 and `H0 a/r_e` preserve the native record values, with pair parameters
 formatted as `g_s`/`g_t`/`R` (`R_s`/`R_t` for independent ranges).
-Resolved many-body terms appear before the channel block with placement,
-body rank (`3NF`/`4NF`), label, full-precision `kappa`/`g` and `source`;
-`job --explain` prints the same terms as `manybody:` lines. Optional
-proton/charge radii and response-SVM status appear only when present. Full 47-column values and complete table provenance remain in
+Resolved many-body terms appear under `many-body inventory:` before the
+channel block with placement, body rank (`3NF`/`4NF`), label,
+full-precision `kappa`/`g` and `source`; the inventory is listed even
+when `stop_at = H0` (the stop level controls evaluation, not the inventory
+contents). `job --explain` prints the same terms as `manybody:` lines.
+Optional proton/charge radii and response-SVM status appear only when
+present. Full 47-column values and complete table provenance remain in
 CSV, `--record` and `--pt-report`; `--format wide` prints the aligned
 grid in the cgv2 app as well. Table/summary output covers solve and
 `job` commands; `svm`, `basis` and `ExportNN` keep their existing

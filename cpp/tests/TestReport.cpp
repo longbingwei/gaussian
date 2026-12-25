@@ -380,14 +380,14 @@ int main() {
             std::string::npos);
       CHECK(text.find("trap hbar*omega0: 0.5 MeV\n") != std::string::npos);
       CHECK(text.find("stop level: W2\n") != std::string::npos);
-      CHECK(text.find("many-body H0  3NF  3nf-h0  kappa=1.0 fm^-2  "
+      CHECK(text.find("many-body inventory:\n") != std::string::npos);
+      CHECK(text.find("  H0  3NF  3nf-h0  kappa=1.0 fm^-2  "
                       "g=12.1012896718457 MeV\n") != std::string::npos);
-      CHECK(text.find("                   source=fit-B3H-8.4818MeV\n") !=
+      CHECK(text.find("           source=fit-B3H-8.4818MeV\n") !=
             std::string::npos);
-      CHECK(text.find("many-body W1  4NF  4nf-w1  kappa=1.2 fm^-2  "
+      CHECK(text.find("  W1  4NF  4nf-w1  kappa=1.2 fm^-2  "
                       "g=1.5 MeV\n") != std::string::npos);
-      CHECK(text.find("                   source=example\n") !=
-            std::string::npos);
+      CHECK(text.find("           source=example\n") != std::string::npos);
       CHECK(text.find("channel: 1S0\n") != std::string::npos);
       CHECK(text.find("channel: 3S1\n") != std::string::npos);
       CHECK(text.find("g_s = g_t = -30.0 MeV, R = 2.0 fm\n") !=

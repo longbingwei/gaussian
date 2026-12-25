@@ -360,7 +360,7 @@ CTest targets:
   without `--csv PATH` (file stays CSV), `format` job key, job-mode
   `--format` flag and invalid value rejection, perturbative table
   values matching the CSV, and R236 `writePerturbativeSummary` compact
-  vertical summary (labels, pair formatting, many-body terms, optional
+  vertical summary (labels, pair formatting, many-body inventory terms, optional
   fields, Set-2 observables, provenance, malformed-input fallback, legacy
   rows, negative-zero normalization and a <=100-column line-width check).
 - `TestGausscodeReport` (`shared;fast;cli`) — O47 Python report gate

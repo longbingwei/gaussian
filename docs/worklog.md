@@ -1,3 +1,17 @@
+# 2026-12-25: R241 clarify cgv2 many-body summary is inventory
+
+- Added a `many-body inventory:` heading and indented term/source lines
+  to `writePerturbativeSummary` so terms listed at `stop_at = H0` (for
+  example W1 3NF/4NF) are clearly inventory contents rather than an
+  assertion that they were evaluated. `job --explain` retains its
+  `manybody:` lines; optional audit polish was left untouched.
+- Updated `docs/manual.md` (sample and explanation), `docs/forces.md`,
+  `docs/testing.md`, and the `TestReport`/`TestCgv2Cli` assertions.
+- Checks: `TestReport` and `TestCgv2Cli` passed (2/2 in 39.38 s);
+  clang-format dry-run on changed C++ files, `git diff --check`, and the
+  Markdown relative-link check (0 missing) clean. No CSV, record or
+  numerical changes.
+
 # 2026-12-25: R240 show resolved many-body terms in cgv2 summary/explain
 
 - Extended `PerturbativeSummaryContext` with

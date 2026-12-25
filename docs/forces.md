@@ -578,8 +578,9 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   cgv2 `--format table` compact vertical summary and `--format wide`
   full-width grid output; cgv1 remains `csv|table`. R238 adds named
   `sector` syntax (`L=0, S=1/2, J=1/2, T=1/2, parity=+`, legacy
-  positional still accepted) in the shared parser/templates/explain. R240 shows resolved 3NF/4NF
-  terms in the cgv2 table summary and `job --explain`.
+  positional still accepted) in the shared parser/templates/explain. R240
+  shows resolved 3NF/4NF terms in the cgv2 table summary (under
+  `many-body inventory:`) and `job --explain`.
 - O58/O59: cgv2-first CLI migration and cgv1 app split (R226-R232
   implemented; shared `gausscode_cli`/`gausscode_apps`, focused apps and
   permanent facade; O59 evaluates facade retirement); see
