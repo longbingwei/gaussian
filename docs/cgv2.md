@@ -152,7 +152,9 @@ defaults, provenance and capability without solving/writing, `job --keys
 suggest aliases (`trap` -> `omega0`, `stop` -> `stop_at`, `protons` ->
 `two_mt`). R227 promotes the metadata seed into the shared
 `gausscode_cli` `JobSchema` library while keeping the cgv2 strict key
-policy separate from the cgv1 warning/provenance policy. The
+policy separate from the cgv1 warning/provenance policy; R232 makes the
+metadata the authoritative accepted-key set before any parser branch and
+adds a test that every metadata key has a parser. The
 conservative F3 adapter exposes only what
 `gausscode_core` can guarantee and rejects unsupported quantum/symmetry
 contexts (O48/O50); wavefunction output is tracked as O51.

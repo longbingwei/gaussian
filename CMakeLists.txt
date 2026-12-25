@@ -153,30 +153,38 @@ target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 add_library(gausscode_cli STATIC
   cpp/src/Cli.cpp
   cpp/src/JobSchema.cpp
-  cpp/src/FixtureIo.cpp
-  cpp/src/BasisCli.cpp
-  cpp/src/SvmCli.cpp
-  cpp/src/GausscodeMain.cpp)
+  cpp/src/FixtureIo.cpp)
 target_link_libraries(gausscode_cli PUBLIC gausscode_core)
 target_compile_options(gausscode_cli PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
+# App entry points live in a separate library so tests and cgv2 do not pull
+# the full cgv1 application orchestration through the shared CLI layer.
+add_library(gausscode_apps STATIC
+  cpp/src/BasisCli.cpp
+  cpp/src/SvmCli.cpp
+  cpp/src/GausscodeMain.cpp
+  cpp/src/GausscodeDirectHandler.cpp
+  cpp/src/GausscodeLegacyHandler.cpp)
+target_link_libraries(gausscode_apps PUBLIC gausscode_cli gausscode_core)
+target_compile_options(gausscode_apps PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+
 add_executable(gausscode cpp/app/Gausscode.cpp)
-target_link_libraries(gausscode PRIVATE gausscode_cli gausscode_core)
+target_link_libraries(gausscode PRIVATE gausscode_apps)
 
 add_executable(gausscode-basis cpp/app/GausscodeBasis.cpp)
-target_link_libraries(gausscode-basis PRIVATE gausscode_cli gausscode_core)
+target_link_libraries(gausscode-basis PRIVATE gausscode_apps)
 target_compile_options(gausscode-basis PRIVATE -Wall -Wextra)
 
 add_executable(gausscode-svm cpp/app/GausscodeSvm.cpp)
-target_link_libraries(gausscode-svm PRIVATE gausscode_cli gausscode_core)
+target_link_libraries(gausscode-svm PRIVATE gausscode_apps)
 target_compile_options(gausscode-svm PRIVATE -Wall -Wextra)
 
 add_executable(gausscode-direct cpp/app/GausscodeDirect.cpp)
-target_link_libraries(gausscode-direct PRIVATE gausscode_cli gausscode_core)
+target_link_libraries(gausscode-direct PRIVATE gausscode_apps)
 target_compile_options(gausscode-direct PRIVATE -Wall -Wextra)
 
 add_executable(gausscode-legacy cpp/app/GausscodeLegacy.cpp)
-target_link_libraries(gausscode-legacy PRIVATE gausscode_cli gausscode_core)
+target_link_libraries(gausscode-legacy PRIVATE gausscode_apps)
 target_compile_options(gausscode-legacy PRIVATE -Wall -Wextra)
 
 enable_testing()

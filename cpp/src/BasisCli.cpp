@@ -22,14 +22,16 @@
 
 namespace gausscode {
 
-int runBasisCommand(const std::vector<std::string> &args) {
+int runBasisCommand(const std::vector<std::string> &args,
+                    const std::string &program) {
   if (args.size() < 2)
-    throw std::runtime_error(
-        "usage: gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
-        "--out FILE ...");
+    throw std::runtime_error("usage: " + program +
+                             " <deuteron|triton|alpha|n-alpha|a6> "
+                             "--out FILE ...");
   if (args[1] == "--help" || args[1] == "-h") {
     std::cout
-        << "usage: gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
+        << "usage: " << program
+        << " <deuteron|triton|alpha|n-alpha|a6> "
            "--out FILE\n"
            "       [--kind separable|local|spin-local] "
            "[--family compact|trial]\n"
@@ -41,7 +43,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
            "       [--traps MW ...] [--levels N] [--overlap-tolerance T]\n"
            "       [--add-shapes FILE [--add-directions FILE]]\n"
            "       [--orbital-l 0|1|2] [--sector L,twoS,twoJ,twoT,parity]\n"
-           "       gausscode basis import <system> --out FILE --widths FILE\n"
+        << "       " << program
+        << " import <system> --out FILE --widths FILE\n"
            "       [--directions FILE] [--alpha-widths FILE] [--kind ...]\n"
            "       [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]\n"
            "       [--l2-widths FILE --l2-directions FILE] (v5 Stage B L=2)\n"
@@ -50,8 +53,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
   }
   const bool importMode = args[1] == "import";
   if (importMode && args.size() < 3)
-    throw std::runtime_error(
-        "usage: gausscode basis import <system> --out FILE --widths FILE");
+    throw std::runtime_error("usage: " + program +
+                             " import <system> --out FILE --widths FILE");
   const std::string system = importMode ? args[2] : args[1];
   const int particles = particleCount(system);
   if (particles < 2 || particles > 6)
@@ -187,7 +190,8 @@ int runBasisCommand(const std::vector<std::string> &args) {
         !l2DirectionsPath.empty() || !l1WidthsPath.empty() ||
         !l1DirectionsPath.empty())
       throw std::runtime_error(
-          "use `gausscode basis import` for --widths/--directions/"
+          "use `" + program +
+          " import` for --widths/--directions/"
           "--alpha-widths/--l2-widths/--l2-directions/--l1-widths/"
           "--l1-directions");
     if (!addDirectionsPath.empty() && addShapesPath.empty())

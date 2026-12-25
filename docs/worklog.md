@@ -1,3 +1,33 @@
+# 2026-12-25: R232 audit fixes for the R226-R231 migration
+
+- Decomposed the cgv1 orchestration into `gausscode_apps`
+  (`GausscodeMain.cpp` shared parsing/routing/output, new
+  `GausscodeDirectHandler.cpp` for direct memory/dispatch/display and
+  `GausscodeLegacyHandler.cpp` for legacy inventory/validation/solve/
+  pt-report), leaving `gausscode_cli` as metadata/parsers/fixture I/O;
+  apps link `gausscode_apps`, tests link only the small CLI library.
+- cgv2 key metadata is authoritative: `applyJobKey` rejects non-metadata
+  keys before the parser chain and reports metadata keys without a parser;
+  `TestCgv2Cli` drives every metadata key through a dummy job override to
+  verify a parser branch exists. `job --keys` now rejects unexpected
+  arguments with a clear message.
+- Legacy routing sniffs inventory content (`force_set =` vs
+  `prescription =`) so force-set inventories are rejected even without a
+  `force_set` job key; mode routing runs before the basis requirement.
+- App UX: basis/SVM/cgv1 usage and parse diagnostics use the invoked
+  program name; tests check app help output. Docs updated:
+  `docs/forces.md` standalone apps/routing and O58/O59 pointers,
+  `docs/manual.md`, `docs/testing.md` (current 95-test gate row and
+  R232 app checks), `docs/solver.md` library/module map, `docs/cgv2.md`
+  metadata authority, `docs/cgv1-app-split-plan.md` status, O58/README.
+- Targeted tests passed: `TestCgv2Cli`, `TestJobSchema`, `TestBasisCli`,
+  `TestSvmApp`, `TestDirectApp`, `TestLegacyApp`, `TestJobFile`.
+  Full migration gates passed: `check-all --parallel 12` default 95/95 in
+  143.01 s, heavy 4/4 in 110.50 s, legacy 23/23 in 23.537 s, reference
+  data OK 47.8 s; clang-format dry-run on changed C++ files and
+  `git diff --check` clean; GCC/OpenMP-off portability build of apps and
+  app tests passed.
+
 # 2026-12-25: R231 gausscode-legacy test/reference app
 
 - Added thin `cpp/app/GausscodeLegacy.cpp` target `gausscode-legacy`

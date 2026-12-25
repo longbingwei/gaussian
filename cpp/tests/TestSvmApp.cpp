@@ -45,6 +45,9 @@ int main() {
   CHECK(runSvm(common + " --out \"" + newOut.string() + "\"") == 0);
   CHECK(fs::exists(oldOut) && fs::exists(newOut));
   CHECK(readAll(oldOut) == readAll(newOut));
+  const fs::path help = dir / "help.txt";
+  CHECK(runSvm("--help > \"" + help.string() + "\"") == 0);
+  CHECK(readAll(help).find("usage: gausscode-svm ") != std::string::npos);
   // Rejection path preserves exit status.
   CHECK(runSvm("helium --basis " + basis + " --out \"" +
                (dir / "bad.txt").string() + "\"") != 0);

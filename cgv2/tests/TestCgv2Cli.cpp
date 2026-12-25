@@ -887,6 +887,35 @@ int main() {
             std::string::npos);
       CHECK(keys.find("stop_at = <H0|W1|W2>") != std::string::npos);
       CHECK(keys.find("pair_h0_triplet_range_fm") != std::string::npos);
+      CHECK(runCapture(cgv2, "job --keys file.job", out, err, root) != 0);
+      CHECK(
+          readAll(err).find("job --keys optional argument must be a system") !=
+          std::string::npos);
+      // Every metadata key must have a parser branch (no "no parser"/unknown
+      // error when supplied with a dummy value).
+      {
+        std::istringstream ks(keys);
+        std::string line;
+        int checkedKeys = 0;
+        while (std::getline(ks, line)) {
+          if (line.empty() || line[0] == '#')
+            continue;
+          const size_t nextEq = line.find(" = ");
+          if (nextEq == std::string::npos)
+            continue;
+          const std::string keyName = line.substr(0, nextEq);
+          (void)runCapture(cgv2,
+                           "job \"examples/force-sets/set0/deuteron.job\" "
+                           "--check " +
+                               keyName + "=__dummy__",
+                           out, err, root);
+          const std::string keyErr = readAll(err);
+          CHECK(keyErr.find("unknown job key") == std::string::npos);
+          CHECK(keyErr.find("has no parser") == std::string::npos);
+          ++checkedKeys;
+        }
+        CHECK(checkedKeys >= 30);
+      }
       // Explain resolves fixture/job values without solving or writing.
       const fs::path exCsv = dir / "explain_should_not_exist.csv";
       CHECK(runCapture(cgv2,

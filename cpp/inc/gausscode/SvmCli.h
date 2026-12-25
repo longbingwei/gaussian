@@ -9,7 +9,8 @@
 
 namespace gausscode {
 
-int runSvmCommand(const std::vector<std::string> &args);
+int runSvmCommand(const std::vector<std::string> &args,
+                  const std::string &program = "gausscode svm");
 
 } // namespace gausscode
 

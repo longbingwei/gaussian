@@ -248,6 +248,28 @@ std::vector<ManyBodyInput> parseTermList(const std::string &text,
 
 void applyJobKey(const std::string &key, const std::string &value,
                  Options &opt) {
+  // Metadata is the authoritative accepted-key set (R227/R232). Special
+  // cgv2 rejections keep their explicit messages; every other key must be
+  // present in the shared metadata before its parser branch runs.
+  if (key == "two_t") {
+    throw std::runtime_error(
+        "job key 'two_t' is not supported by cgv2 job files (--two-t is a "
+        "capabilities-only flag)");
+  }
+  if (gs::isPhysConstJobKey(key)) {
+    throw std::runtime_error("job key '" + key +
+                             "' is not supported by cgv2 job files (the "
+                             "fixture supplies physconst)");
+  }
+  if (!gs::isCgv2KnownJobKey(key)) {
+    const std::string suggestion =
+        gs::suggestJobKey(key, gs::cgv2JobKeyInfos());
+    std::string message = "unknown job key '" + key + "'";
+    if (!suggestion.empty())
+      message += " (did you mean '" + suggestion + "'?)";
+    message += " (known keys: " + gs::cgv2JobKeyNamesText() + ")";
+    throw std::runtime_error(message);
+  }
   if (key == "system") {
     opt.system = parseJobSystem(value, "job key 'system'");
   } else if (key == "basis") {
@@ -329,22 +351,9 @@ void applyJobKey(const std::string &key, const std::string &value,
   } else if (key == "pair_h0_triplet_range_fm") {
     opt.pairH0TripletRange =
         parseDouble(value, "job key 'pair_h0_triplet_range_fm'");
-  } else if (key == "two_t") {
-    throw std::runtime_error(
-        "job key 'two_t' is not supported by cgv2 job files (--two-t is a "
-        "capabilities-only flag)");
-  } else if (gs::isPhysConstJobKey(key)) {
-    throw std::runtime_error("job key '" + key +
-                             "' is not supported by cgv2 job files (the "
-                             "fixture supplies physconst)");
   } else {
-    const std::string suggestion =
-        gs::suggestJobKey(key, gs::cgv2JobKeyInfos());
-    std::string message = "unknown job key '" + key + "'";
-    if (!suggestion.empty())
-      message += " (did you mean '" + suggestion + "'?)";
-    message += " (known keys: " + gs::cgv2JobKeyNamesText() + ")";
-    throw std::runtime_error(message);
+    throw std::runtime_error("job key '" + key +
+                             "' is listed in metadata but has no parser");
   }
 }
 
@@ -522,8 +531,16 @@ int main(int argc, char **argv) {
       if (cliFormat && *cliFormat != "csv" && *cliFormat != "table")
         throw std::runtime_error("--format expects csv or table");
       if (opt.keys) {
-        if (!opt.keysSystem.empty())
-          parseJobSystem(opt.keysSystem, "job --keys system");
+        if (!jobTokens.empty())
+          throw std::runtime_error(
+              "job --keys takes at most one system argument");
+        if (!opt.keysSystem.empty() && opt.keysSystem != "deuteron" &&
+            opt.keysSystem != "triton" && opt.keysSystem != "alpha" &&
+            opt.keysSystem != "n-alpha" && opt.keysSystem != "a6")
+          throw std::runtime_error(
+              "job --keys optional argument must be a system "
+              "(deuteron, triton, alpha, n-alpha or a6), got '" +
+              opt.keysSystem + "'");
         gs::printJobKeys(std::cout, gs::cgv2JobKeyInfos());
         return 0;
       }

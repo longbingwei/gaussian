@@ -13,7 +13,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; ++i)
     args.emplace_back(argv[i]);
   try {
-    return gausscode::runSvmCommand(args);
+    return gausscode::runSvmCommand(args, "gausscode-svm");
   } catch (const std::exception &error) {
     std::cerr << "gausscode-svm: " << error.what() << "\n";
     return 2;

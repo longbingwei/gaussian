@@ -879,7 +879,7 @@ interactive form hides W1 many-body prompts at `H0` and restores them at
 unsupported systems and the `state` job key; exit codes are 0 (ok) and
 2 (any problem).
 
-## Standalone cgv1-family apps (R228-R230)
+## Standalone cgv1-family apps (R228-R232)
 
 `gausscode` remains the permanent compatibility facade over the shared
 in-process entry points. The focused entry points are:
@@ -892,8 +892,9 @@ in-process entry points. The focused entry points are:
   rejects inventory/perturbative jobs with pointers to cgv2/legacy; R230);
 - `gausscode-legacy` — test/reference tool for legacy
   prescription/table-driven/PPI/W2 perturbative jobs (requires an
-  inventory, rejects direct and force-set jobs; not a primary user CLI;
-  R231).
+  inventory; rejects direct jobs and force-set jobs, including
+  force-set inventory content even when the job omits a `force_set` key;
+  not a primary user CLI; R231/R232).
 
 `gausscode basis`, `gausscode svm`, `gausscode-legacy` and the direct
 cgv1 command paths remain available through the permanent facade.

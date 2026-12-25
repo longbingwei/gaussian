@@ -508,6 +508,29 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   kernel still consume the full 3P0/`pw:`/`scalar:` blocks (including
   OPE 3P0 and `DerivativeContact channel=3P0`).
 
+## Standalone CLI apps and routing (R226-R232)
+
+`gausscode` remains the permanent in-process compatibility facade over
+the shared entry points. The focused entry points are:
+
+- `gausscode-cgv2`: Set 0/1/2 force-set jobs (`run`, `job`, `capabilities`,
+  `template`, `job --explain`, `job --keys`, `defaults`, `manybody`);
+- `gausscode-basis`: basis generation/import (`gausscode basis` alias);
+- `gausscode-svm`: SVM driver (`gausscode svm` alias);
+- `gausscode-direct`: direct-Hamiltonian solves (dense/no-inventory jobs;
+  rejects inventory/perturbative jobs with pointers to cgv2/legacy);
+- `gausscode-legacy`: test/reference-only tool for legacy prescription/
+  table-driven/PPI/W2 perturbative jobs (requires an inventory; rejects
+  direct and force-set jobs, including force-set inventory content even
+  when the job omits a `force_set` key).
+
+The shared `gausscode_cli` library holds scalar parsers, job-key
+metadata, per-front-end key policies and fixture/basis I/O;
+`gausscode_apps` holds the app entry points and the split
+direct/legacy handlers (`GausscodeDirectHandler.cpp`,
+`GausscodeLegacyHandler.cpp`). See O58/O59 in `open-items.md` and
+`cgv1-app-split-plan.md`.
+
 ## Register pointers
 
 - O21: OPE, derivative contacts and S-D couplings (active; remaining
@@ -552,6 +575,10 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   (`gausscode-cgv2`)" and `cgv2.md`; R192 rejects unknown `--options`
   in job mode (only `--format`, `--check` and `--help`/`-h` are
   accepted; cgv1 `gausscode job` has the same rejection).
+- O58/O59: cgv2-first CLI migration and cgv1 app split (R226-R232
+  implemented; shared `gausscode_cli`/`gausscode_apps`, focused apps and
+  permanent facade; O59 evaluates facade retirement); see
+  `docs/cgv1-app-split-plan.md`.
 - O56: scattering-length/effective-range H0 pair targets and independent
   pair ranges (R199): `NNCommon` common `a_fm`/`re_fm` (+ optional
   `range_fm`) and Set-2 H0 `SeparablePair` per-channel

@@ -60,6 +60,15 @@ int main() {
   // Basis/SVM subcommands belong to their dedicated apps.
   CHECK(run(GAUSSCODE_DIRECT_BINARY, "basis --help") != 0);
   CHECK(run(GAUSSCODE_DIRECT_BINARY, "svm --help") != 0);
+  const fs::path help = dir / "help.txt";
+  CHECK(run(GAUSSCODE_DIRECT_BINARY, "--help > \"" + help.string() + "\"") ==
+        0);
+  CHECK(readAll(help).find("usage: gausscode-direct ") != std::string::npos);
+  // Routing errors precede the basis requirement.
+  CHECK(run(GAUSSCODE_DIRECT_BINARY, "job \"" + invJob.string() + "\" 2> \"" +
+                                         errFile.string() + "\"") != 0);
+  CHECK(readAll(errFile).find("handles direct-Hamiltonian solves only") !=
+        std::string::npos);
   fs::remove_all(dir);
   return gausscode_test::finish("TestDirectApp");
 }

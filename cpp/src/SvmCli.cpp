@@ -25,13 +25,16 @@
 
 namespace gausscode {
 
-int runSvmCommand(const std::vector<std::string> &args) {
+int runSvmCommand(const std::vector<std::string> &args,
+                  const std::string &program) {
   if (args.size() < 2)
-    throw std::runtime_error("usage: gausscode svm <deuteron|triton|alpha> "
+    throw std::runtime_error("usage: " + program +
+                             " <deuteron|triton|alpha> "
                              "--basis FILE --out FILE ...");
   if (args[1] == "--help" || args[1] == "-h") {
     std::cout
-        << "usage: gausscode svm <deuteron|triton|alpha|n-alpha|a6> "
+        << "usage: " << program
+        << " <deuteron|triton|alpha|n-alpha|a6> "
            "--basis FILE --out FILE\n"
            "       [--shapes N] [--batch B] [--seed N] "
            "[--tolerance T]\n"

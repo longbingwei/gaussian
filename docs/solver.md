@@ -1884,6 +1884,7 @@ ordering data model (O33):
 | `inc/gausscode/ResponseSvm.h`, `src/ResponseSvm.cpp` | P8b-1 response SVM: candidate blocks, Hylleraas functional, exact gain formula, nested greedy selection |
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Cli.h`, `src/Cli.cpp`, `JobSchema.h/.cpp`, `FixtureIo.h/.cpp` | `gausscode_cli` shared library (R227): shared scalar parsers, cgv2 job-key metadata seed, per-front-end key policies and fixture/basis I/O (`FixtureSpec`/`writeFixtureFile`, widths/directions readers) |
+| `src/BasisCli.cpp`, `SvmCli.cpp`, `GausscodeMain.cpp`, `GausscodeDirectHandler.cpp`, `GausscodeLegacyHandler.cpp`, `inc/gausscode/GausscodeInternal.h` | `gausscode_apps` library (R228-R232): basis/SVM entry points, facade dispatch, split direct-Hamiltonian and legacy-perturbative handlers |
 | `inc/gausscode/Geometry.h`, `src/Geometry.cpp` | Jacobi transform, pairs, pair frames |
 | `inc/gausscode/Basis.h` | widths/directions arrays, particles/dim/shapes |
 | `inc/gausscode/Angular.h`, `src/Angular.cpp` | pair channels `(l,s,j,t)`, validation, CG/recoupling |

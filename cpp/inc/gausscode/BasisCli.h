@@ -9,7 +9,8 @@
 
 namespace gausscode {
 
-int runBasisCommand(const std::vector<std::string> &args);
+int runBasisCommand(const std::vector<std::string> &args,
+                    const std::string &program = "gausscode basis");
 
 } // namespace gausscode
 

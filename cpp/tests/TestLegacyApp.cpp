@@ -83,6 +83,33 @@ int main() {
                                          err.string() + "\"") != 0);
   CHECK(readAll(err).find("force-set jobs use gausscode-cgv2") !=
         std::string::npos);
+  // Force-set inventory content is detected even when the job omits the
+  // force_set key.
+  const fs::path hiddenForceSet = dir / "hidden_force_set.job";
+  {
+    std::ofstream out(hiddenForceSet);
+    out << "system = triton\n"
+        << "basis = " << fixture.string() << "\n"
+        << "inventory = "
+        << (fs::path(GAUSSCODE_SOURCE_DIR) /
+            "examples/force-sets/set0/set0.inv")
+               .string()
+        << "\nsector = 0,1,1,1,1\nomega0 = 0.0\nstop_at = H0\n";
+  }
+  CHECK(run(GAUSSCODE_LEGACY_BINARY, "job \"" + hiddenForceSet.string() +
+                                         "\" 2> \"" + err.string() + "\"") !=
+        0);
+  CHECK(readAll(err).find("force-set jobs use gausscode-cgv2") !=
+        std::string::npos);
+  const fs::path help = dir / "help.txt";
+  CHECK(run(GAUSSCODE_LEGACY_BINARY, "--help > \"" + help.string() + "\"") ==
+        0);
+  CHECK(readAll(help).find("usage: gausscode-legacy ") != std::string::npos);
+  // Routing error precedes the basis requirement.
+  CHECK(run(GAUSSCODE_LEGACY_BINARY, "deuteron 2> \"" + err.string() + "\"") !=
+        0);
+  CHECK(readAll(err).find("handles legacy perturbative jobs only") !=
+        std::string::npos);
   fs::remove_all(dir);
   return gausscode_test::finish("TestLegacyApp");
 }

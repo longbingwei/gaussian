@@ -22,6 +22,7 @@
 #include "gausscode/BasisGen.h"
 #include "gausscode/Cli.h"
 #include "gausscode/Cluster.h"
+#include "gausscode/GausscodeInternal.h"
 #include "gausscode/GausscodeMain.h"
 #include "gausscode/FixtureIo.h"
 #include "gausscode/JobSchema.h"
@@ -45,102 +46,82 @@ using namespace gausscode;
 namespace {
 
 // Help text shared by --help and missing-argument diagnostics.
-void usage(std::ostream &os) {
-  os << "usage: gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
-        "                 [--omega0 MW ...] [--levels N]\n"
-        "                 [--channel S|P|both|D|SD] (D/SD: n-alpha/a6 dense\n"
-        "                 cluster L=2 / coupled S-D orbital solve)\n"
-        "                 [--overlap-tolerance T] [--sector "
-        "L,twoS,twoJ,twoT,parity] [--two-mt M] [--term b,kappa,g]...\n"
-        "                 [--term-w1 b,kappa,g]... (force-set W1 override)\n"
-        "                 [--separable-pair GS,RS,GT,RT] (direct-H0 "
-        "separable singlet/triplet 2NF)\n"
-        "                 explicit sector: A=3,4 spin-local L=0 or L=2; "
-        "A=5,6 SU(4)\n"
-        "                 cluster partners (J/parity/T labels)\n"
-        "                 [--eigen dense|lanczos]\n"
-        "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
-        "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
-        "                 [--format csv|table] [--nn-table PATH] [--profile]\n"
-        "                 [--inventory FILE] [--force-set 0|1|2]\n"
-        "                 [--no-w1-3nf] [--no-w1-4nf] [--nn-table-w1 PATH]\n"
-        "                 [--stop-at H0|W1|W2] [--pt-solver dense|cg]\n"
-        "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
-        "                 [--response-svm] [--response-candidates FILE]\n"
-        "                 [--pt-report PATH] [--nn-require-coverage]\n"
-        "                 [--iterate-tensor] (Stage B coupled reference)\n"
-        "                 --inventory FILE selects the explicit-sector\n"
-        "                 perturbative driver (triton/alpha, L=0 sector)\n"
-        "       gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
-        "--out FILE\n"
-        "                 [--kind separable|local|spin-local]\n"
-        "                 [--family compact|trial] [--shapes N] [--seed N]\n"
-        "                 [--range FM] [--strength MEV] [--spin-strength MEV]\n"
-        "                 [--alpha-shapes N] [--core-shapes N] "
-        "[--relative-widths N]\n"
-        "                 [--traps MW ...] [--levels N] "
-        "[--overlap-tolerance T]\n"
-        "                 [--add-shapes FILE [--add-directions FILE]]\n"
-        "                 [--orbital-l 0|1|2] "
-        "[--sector L,twoS,twoJ,twoT,parity]\n"
-        "       gausscode basis import <system> --out FILE --widths FILE\n"
-        "                 [--directions FILE] [--alpha-widths FILE]\n"
-        "                 [--l2-widths FILE --l2-directions FILE] (v5)\n"
-        "                 [--l1-widths FILE --l1-directions FILE] (v6)\n"
-        "                 [--kind ...] [--sector L,twoS,twoJ,twoT,parity]\n"
-        "       gausscode svm <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
-        "                 --out FILE\n"
-        "                 [--shapes N] [--batch B] [--seed N] [--tolerance T]\n"
-        "                 [--max-batches N] [--checkpoint PATH] [--resume]\n"
-        "                 [--candidates FILE [--native-stream]] "
-        "[--record PATH]\n"
-        "                 [--iterate-tensor] (Stage B table-driven)\n"
-        "                 [--l1-reference] (separate v6 L=1 reference SVM)\n"
-        "       gausscode --version\n"
-        "       gausscode job FILE [key=value ...] [--format csv|table]\n"
-        "                 (job file, or stdin)\n"
-        "Native dense solver on a basis fixture; `basis` generates native\n"
-        "fixtures (legacy/scripts/export_basis.py fixtures remain the "
-        "reference control).\n";
+void usage(std::ostream &os, const std::string &program = "gausscode") {
+  std::ostringstream out;
+  out << "usage: gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE\n"
+         "                 [--omega0 MW ...] [--levels N]\n"
+         "                 [--channel S|P|both|D|SD] (D/SD: n-alpha/a6 dense\n"
+         "                 cluster L=2 / coupled S-D orbital solve)\n"
+         "                 [--overlap-tolerance T] [--sector "
+         "L,twoS,twoJ,twoT,parity] [--two-mt M] [--term b,kappa,g]...\n"
+         "                 [--term-w1 b,kappa,g]... (force-set W1 override)\n"
+         "                 [--separable-pair GS,RS,GT,RT] (direct-H0 "
+         "separable singlet/triplet 2NF)\n"
+         "                 explicit sector: A=3,4 spin-local L=0 or L=2; "
+         "A=5,6 SU(4)\n"
+         "                 cluster partners (J/parity/T labels)\n"
+         "                 [--eigen dense|lanczos]\n"
+         "                 [--lanczos-tol T] [--lanczos-restarts N]\n"
+         "                 [--max-memory-gb X] [--csv PATH] [--record PATH]\n"
+         "                 [--format csv|table] [--nn-table PATH] [--profile]\n"
+         "                 [--inventory FILE] [--force-set 0|1|2]\n"
+         "                 [--no-w1-3nf] [--no-w1-4nf] [--nn-table-w1 PATH]\n"
+         "                 [--stop-at H0|W1|W2] [--pt-solver dense|cg]\n"
+         "                 [--pt-cg-tol T] [--pt-cg-max-iterations N]\n"
+         "                 [--response-svm] [--response-candidates FILE]\n"
+         "                 [--pt-report PATH] [--nn-require-coverage]\n"
+         "                 [--iterate-tensor] (Stage B coupled reference)\n"
+         "                 --inventory FILE selects the explicit-sector\n"
+         "                 perturbative driver (triton/alpha, L=0 sector)\n"
+         "       gausscode basis <deuteron|triton|alpha|n-alpha|a6> "
+         "--out FILE\n"
+         "                 [--kind separable|local|spin-local]\n"
+         "                 [--family compact|trial] [--shapes N] [--seed N]\n"
+         "                 [--range FM] [--strength MEV] [--spin-strength "
+         "MEV]\n"
+         "                 [--alpha-shapes N] [--core-shapes N] "
+         "[--relative-widths N]\n"
+         "                 [--traps MW ...] [--levels N] "
+         "[--overlap-tolerance T]\n"
+         "                 [--add-shapes FILE [--add-directions FILE]]\n"
+         "                 [--orbital-l 0|1|2] "
+         "[--sector L,twoS,twoJ,twoT,parity]\n"
+         "       gausscode basis import <system> --out FILE --widths FILE\n"
+         "                 [--directions FILE] [--alpha-widths FILE]\n"
+         "                 [--l2-widths FILE --l2-directions FILE] (v5)\n"
+         "                 [--l1-widths FILE --l1-directions FILE] (v6)\n"
+         "                 [--kind ...] [--sector L,twoS,twoJ,twoT,parity]\n"
+         "       gausscode svm <deuteron|triton|alpha|n-alpha|a6> --basis "
+         "FILE\n"
+         "                 --out FILE\n"
+         "                 [--shapes N] [--batch B] [--seed N] [--tolerance "
+         "T]\n"
+         "                 [--max-batches N] [--checkpoint PATH] [--resume]\n"
+         "                 [--candidates FILE [--native-stream]] "
+         "[--record PATH]\n"
+         "                 [--iterate-tensor] (Stage B table-driven)\n"
+         "                 [--l1-reference] (separate v6 L=1 reference SVM)\n"
+         "       gausscode --version\n"
+         "       gausscode job FILE [key=value ...] [--format csv|table]\n"
+         "                 (job file, or stdin)\n"
+         "Native dense solver on a basis fixture; `basis` generates native\n"
+         "fixtures (legacy/scripts/export_basis.py fixtures remain the "
+         "reference control).\n";
+  std::string text = out.str();
+  const std::string needle = "gausscode";
+  size_t pos = 0;
+  while ((pos = text.find(needle, pos)) != std::string::npos) {
+    text.replace(pos, needle.size(), program);
+    pos += program.size();
+  }
+  os << text;
 }
-
-// Parsed CLI/job options. Optional fields track whether the user supplied a
-// value; fixture values fill the rest later in main. maxMemoryGb is -1 for
-// the default policy (75% of physical RAM), 0 for no cap, positive in GiB.
-// jobSource is the job filename, "<stdin>" for stdin job mode, or "-" in
-// flag mode.
-struct Options {
-  std::optional<std::string> basisPath, csvPath, channelArg, recordPath;
-  OutputFormat format = OutputFormat::Csv;
-  std::optional<std::string> nnTablePath, inventoryPath, ptReportPath;
-  bool requireCoverage = false;
-  std::optional<Sector> sectorArg;
-  std::optional<int> twoMT; // O50/R178: A=3,4 explicit perturbative M_T
-  PerturbationStop stopAt{PerturbationStop::W2}; // R189 perturbation stop
-  std::vector<double> omega;
-  bool hasOmega = false, hasLevels = false, hasOverlapTolerance = false;
-  bool profile = false;
-  bool responseSvm = false;
-  std::string responseCandidatesPath;
-  int levels = 0;
-  double overlapTolerance = 0.0;
-  EigenOptions eigen;
-  PerturbationOptions ptOptions;
-  bool iterateTensor = false; // P6d-3 Stage B iterated-tensor driver
-  std::optional<ForceSetId> forceSet;
-  bool noW1ThreeNf = false, noW1FourNf = false;
-  std::optional<std::string> nnTableW1Path;
-  std::vector<ForceTerm> cliTerms, cliTermsW1;
-  std::optional<SeparablePairForce> separablePair;
-  double maxMemoryGb = -1.0; // -1: default (75% of physical RAM), 0: no cap
-  PhysConst physConst;
-  std::string jobSource = "-";
-};
 
 // Parse command-specific flags (args[0] is the system command). `value`
 // consumes the next argument and reports a missing value uniformly.
 void parseFlags(const std::string &command,
-                const std::vector<std::string> &args, Options &opt) {
+                const std::vector<std::string> &args, Options &opt,
+                const std::string &program) {
   for (size_t i = 1; i < args.size(); ++i) {
     const std::string &a = args[i];
     auto value = [&]() -> std::string {
@@ -244,12 +225,12 @@ void parseFlags(const std::string &command,
                a == "--stage-b") {
       opt.iterateTensor = true;
     } else if (a == "--help" || a == "-h") {
-      usage(std::cout);
+      usage(std::cout, program);
       std::exit(0);
     } else {
       // Reject force/shape flags that belong to the legacy Python front-end;
       // native basis generation is the separate `basis` subcommand.
-      std::cerr << "gausscode: unrecognized or unsupported option '" << a
+      std::cerr << program << ": unrecognized or unsupported option '" << a
                 << "' (pass --basis FILE or run the basis subcommand to "
                    "generate one)\n";
       std::exit(2);
@@ -260,7 +241,8 @@ void parseFlags(const std::string &command,
 // Convert a loaded job into Options and return its system name. Native and
 // constant keys are accepted; legacy Python-only keys warn (not used) and
 // unknown keys warn without failing so job provenance is preserved.
-std::string parseJob(const JobFile &job, Options &opt) {
+std::string parseJob(const JobFile &job, Options &opt,
+                     const std::string &program) {
   // Per-front-end cgv1 policy: native/constant keys are accepted, legacy
   // Python-only keys warn as unused, everything else warns as unknown while
   // preserving provenance. Shared key metadata lives in JobSchema.
@@ -269,10 +251,10 @@ std::string parseJob(const JobFile &job, Options &opt) {
     if (isCgv1NativeJobKey(key) || isPhysConstJobKey(key))
       continue;
     if (isCgv1PythonOnlyJobKey(key))
-      std::cerr << "gausscode: warning: job key '" << key
+      std::cerr << program << ": warning: job key '" << key
                 << "' is not used by the native front-end\n";
     else
-      std::cerr << "gausscode: warning: unknown job key '" << key << "'\n";
+      std::cerr << program << ": warning: unknown job key '" << key << "'\n";
   }
   // System is mandatory and determines which solver and option set applies.
   if (!job.has("system"))
@@ -297,7 +279,8 @@ std::string parseJob(const JobFile &job, Options &opt) {
     if (system == "n-alpha" || system == "a6")
       opt.channelArg = job.get("channel", "");
     else
-      std::cerr << "gausscode: warning: job key 'channel' is only used for "
+      std::cerr << program
+                << ": warning: job key 'channel' is only used for "
                    "n-alpha and a6\n";
   }
   if (job.has("overlap_tolerance")) {
@@ -403,154 +386,45 @@ double peakRssMb() {
 
 } // namespace
 
-// P6d-2 (R58): plain-text perturbation report (--pt-report PATH). Writes
-// the table provenance and coverage, the H0/W1/W2 definitions and, per
-// trap, the placement-resolved energies, radii, source splits and diagnostics.
-void writePerturbativeReport(
-    std::ostream &os, const std::string &command, const std::string &sectorText,
-    const std::string &basisPath, const std::string &basisHash,
-    const std::string &inventoryPath, const OperatorInventory &inventory,
-    const OrderingSummary &ordering,
-    const std::shared_ptr<const TablePotentialSet> &tables,
-    const std::shared_ptr<const TableW1Source> &w1Table,
-    const std::string &consumed, const std::string &ignored,
-    const std::vector<PerturbativeRow> &rows,
-    const std::vector<PerturbativeLevel> &levels) {
-  os << "gausscode perturbative report\n";
-  os << "system=" << command << " sector=" << sectorText << "\n";
-  os << "basis_sha256=" << sha256File(basisPath)
-     << " basis_hash=" << (basisHash.empty() ? "-" : basisHash) << "\n";
-  if (!ordering.forceSet.empty()) {
-    os << "force_set=" << ordering.forceSet << " h0_model=" << ordering.h0Model
-       << " parameter_set=" << inventory.parameterSet
-       << " ordering=" << ordering.compact() << "\n";
-  } else {
-    os << "prescription=" << ordering.prescription
-       << " ordering=" << ordering.compact() << "\n";
+namespace gausscode {
+
+namespace {
+
+// Lightweight schema sniff for routing: cgv1 force-set inventories carry a
+// top-level `force_set =` line (and no legacy `prescription =` line). The
+// full inventory parser still validates the file.
+bool inventoryIsForceSetSchema(const std::string &path) {
+  std::ifstream in(path);
+  if (!in)
+    return false;
+  bool hasForceSet = false, hasPrescription = false;
+  std::string line;
+  while (std::getline(in, line)) {
+    const size_t hash = line.find('#');
+    if (hash != std::string::npos)
+      line.erase(hash);
+    std::stringstream ss(line);
+    std::string key;
+    ss >> key;
+    if (key == "force_set")
+      hasForceSet = true;
+    else if (key == "prescription")
+      hasPrescription = true;
   }
-  os << "inventory_sha256=" << sha256File(inventoryPath)
-     << " inventory_tables=" << inventoryTableManifest(inventory)
-     << " inventory_tables_sha256=" << inventoryTableHash(inventory) << "\n";
-  os << "code_version=" << codeVersion() << " code_commit=" << codeCommit()
-     << "\n";
-  auto writeTable = [&](const char *slot, const std::string &label,
-                        const NNTable &t, const TableCoverage &cov) {
-    os << "table " << slot << " label=" << (label.empty() ? "-" : label)
-       << " preset=" << (t.preset.empty() ? "-" : t.preset)
-       << " sha256=" << (t.sha256.empty() ? "-" : t.sha256)
-       << " parameters_sha256="
-       << (t.parametersSha256.empty() ? "-" : t.parametersSha256)
-       << " regulator=" << (t.regulator.empty() ? "-" : t.regulator)
-       << " gaussian_power=" << t.gaussianPower << " nz=" << t.nz
-       << " lambda_reg=" << formatDouble(t.lambdaRegMev)
-       << " channels=" << (t.channels.empty() ? "-" : t.channels) << "\n";
-    os << "  producer=" << (t.producer.empty() ? "-" : t.producer)
-       << " job=" << (t.job.empty() ? "-" : t.job)
-       << " code_version=" << (t.codeVersion.empty() ? "-" : t.codeVersion)
-       << " code_commit=" << (t.codeCommit.empty() ? "-" : t.codeCommit)
-       << "\n";
-    for (const TableBlockInfo &b : cov.blocks)
-      os << "  block " << b.name << " " << (b.consumed ? "consumed" : "ignored")
-         << " max_abs=" << formatDouble(b.maxAbs) << "\n";
-  };
-  if (tables) {
-    os << "pieces=" << tablePiecesName(tables->pieces) << "\n";
-    const char *names[3] = {"H0", "W1", "W2"};
-    for (int k = 0; k < 3; ++k) {
-      if (!tables->table[k])
-        continue;
-      const NNTable &t = *tables->table[k];
-      writeTable(names[k], tables->label[k], t, tableCoverage(t));
-    }
-    os << "consumed_blocks=" << consumed << " ignored_blocks=" << ignored
-       << "\n";
-  } else if (w1Table && w1Table->table) {
-    os << "pieces=" << tablePiecesName(w1Table->pieces) << "\n";
-    writeTable("W1", w1Table->label, *w1Table->table, w1Table->coverage);
-    os << "consumed_blocks=" << consumed << " ignored_blocks=" << ignored
-       << "\n";
-  } else if (!ordering.forceSet.empty()) {
-    os << "tables=none (force_set " << ordering.forceSet << ")\n";
-  } else {
-    os << "tables=none (prescription " << ordering.prescription << ")\n";
-  }
-  if (!rows.empty())
-    os << "tensor_mode=" << rows.front().tensorMode
-       << " d_wave_probability=" << formatDouble(rows.front().dWaveProbability)
-       << " reference_blocks=" << rows.front().referenceBlocks
-       << " l2_reference_blocks="
-       << (rows.front().referenceBlocks > 1 ? rows.front().referenceBlocks - 1
-                                            : 0)
-       << "\n";
-  for (size_t k = 0; k < rows.size() && k < levels.size(); ++k) {
-    const PerturbativeRow &r = rows[k];
-    const PerturbativeLevel &lv = levels[k];
-    os << "level h0_mev=" << formatDouble(r.h0Mev) << " shapes=" << r.shapes
-       << " reference_rank=" << r.referenceRank << " total_rank=" << r.totalRank
-       << " response_dimension=" << r.responseDimension << "\n";
-    os << "  e_h0_mev=" << formatDouble(r.eH0Mev)
-       << " e_w1_mev=" << formatDouble(r.eW1Mev)
-       << " e_w2_mev=" << formatDouble(r.eW2Mev)
-       << " delta_e_w1_mev=" << formatDouble(r.deltaW1Mev)
-       << " delta_e_w2_mev=" << formatDouble(r.deltaW2Mev)
-       << " e2_direct_mev=" << formatDouble(r.e2DirectMev)
-       << " e2_iter_mev=" << formatDouble(r.e2IterMev) << "\n";
-    os << "  matter_radius_fm=" << formatDouble(r.matterRadiusFm)
-       << " delta_matter_radius_fm=" << formatDouble(r.deltaMatterRadiusFm);
-    if (r.pointProtonRadiusFm)
-      os << " point_proton_radius_fm=" << formatDouble(*r.pointProtonRadiusFm)
-         << " delta_point_proton_radius_fm="
-         << formatDouble(*r.deltaPointProtonRadiusFm);
-    if (r.chargeRadiusFm)
-      os << " charge_radius_fm=" << formatDouble(*r.chargeRadiusFm)
-         << " delta_charge_radius_fm=" << formatDouble(*r.deltaChargeRadiusFm);
-    os << "\n";
-    os << "  has_w2=" << (r.hasW2 ? "true" : "false")
-       << " w2_deferred_terms=" << r.w2DeferredTerms
-       << " response_svm=" << r.responseSvm
-       << " response_svm_kets=" << r.responseSvmKets << "\n";
-    const size_t n = lv.sourceNames.size();
-    os << "  e1_split:";
-    if (n == 0)
-      os << " none";
-    for (size_t a = 0; a < n && a < lv.pt.e1Split.size(); ++a)
-      os << " " << lv.sourceNames[a] << "=" << formatDouble(lv.pt.e1Split[a]);
-    os << "\n";
-    os << "  w2_direct_split:";
-    if (lv.w2SourceNames.empty())
-      os << " none";
-    for (size_t a = 0; a < lv.w2SourceNames.size(); ++a)
-      os << " " << lv.w2SourceNames[a] << "="
-         << formatDouble(lv.w2DirectSplit[a]);
-    os << "\n";
-    os << "  e2_iter_split (rows a, cols b; T_ab = s_a^T x_b):\n";
-    for (size_t a = 0; a < n; ++a) {
-      os << "    " << lv.sourceNames[a] << ":";
-      for (size_t b = 0; b < n; ++b)
-        os << " " << formatDouble(lv.sourceSplit[a * n + b]);
-      os << "\n";
-    }
-    os << "  diagnostics: reference_residual="
-       << formatDouble(lv.referenceResidual)
-       << " solve_residual=" << formatDouble(lv.solveResidual)
-       << " min_gap=" << formatDouble(lv.minGap)
-       << " certified_gap=" << formatDouble(lv.certifiedGap)
-       << " insufficient_basis=" << (lv.pt.insufficientBasis ? "true" : "false")
-       << "\n";
-  }
+  return hasForceSet && !hasPrescription;
 }
 
-namespace gausscode {
+} // namespace
 
 int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
                      const std::string &programName) {
   // Handle help before any parsing so no basis/solve attempt is required.
   if (args.empty()) {
-    usage(std::cerr);
+    usage(std::cerr, programName);
     return 2;
   }
   if (args[0] == "-h" || args[0] == "--help") {
-    usage(std::cout);
+    usage(std::cout, programName);
     return 0;
   }
   std::string command = args[0];
@@ -604,7 +478,7 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
         } else if (token.rfind("--format=", 0) == 0) {
           cliFormat = parseOutputFormat(token.substr(9), "--format");
         } else if (token == "--help" || token == "-h") {
-          usage(std::cout);
+          usage(std::cout, programName);
           return 0;
         } else if (token.rfind("--", 0) == 0) {
           throw std::runtime_error("unrecognized option '" + token + "'");
@@ -614,7 +488,7 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
       }
       if (!job.loadCli(jobTokens))
         return 2;
-      command = parseJob(job, opt);
+      command = parseJob(job, opt, programName);
       if (cliFormat)
         opt.format = *cliFormat;
     } else {
@@ -625,8 +499,30 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
                   << "' (use deuteron, triton, alpha, n-alpha or a6)\n";
         return 2;
       }
-      parseFlags(command, args, opt);
+      parseFlags(command, args, opt, programName);
     }
+  } catch (const std::exception &e) {
+    std::cerr << programName << ": " << e.what() << "\n";
+    return 2;
+  }
+  // Mode routing runs before the mandatory-basis check so app-specific
+  // routing errors are reported first.
+  try {
+    if (mode == GausscodeMode::Direct && opt.inventoryPath)
+      throw std::runtime_error(
+          "gausscode-direct handles direct-Hamiltonian solves only; use "
+          "gausscode-cgv2 for force-set jobs or gausscode-legacy for legacy "
+          "perturbative jobs");
+    if (mode == GausscodeMode::Legacy && !opt.inventoryPath)
+      throw std::runtime_error(
+          "gausscode-legacy handles legacy perturbative jobs only; use "
+          "gausscode-direct for direct-Hamiltonian solves or gausscode-cgv2 "
+          "for force-set jobs");
+    if (mode == GausscodeMode::Legacy &&
+        (opt.forceSet || inventoryIsForceSetSchema(*opt.inventoryPath)))
+      throw std::runtime_error(
+          "gausscode-legacy handles legacy prescription/table-driven jobs; "
+          "force-set jobs use gausscode-cgv2");
   } catch (const std::exception &e) {
     std::cerr << programName << ": " << e.what() << "\n";
     return 2;
@@ -639,20 +535,6 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
     return 2;
   }
   try {
-    if (mode == GausscodeMode::Direct && opt.inventoryPath)
-      throw std::runtime_error(
-          "gausscode-direct handles direct-Hamiltonian solves only; use "
-          "gausscode-cgv2 for force-set jobs or gausscode-legacy for legacy "
-          "perturbative jobs");
-    if (mode == GausscodeMode::Legacy && !opt.inventoryPath)
-      throw std::runtime_error(
-          "gausscode-legacy handles legacy perturbative jobs only; use "
-          "gausscode-direct for direct-Hamiltonian solves or gausscode-cgv2 "
-          "for force-set jobs");
-    if (mode == GausscodeMode::Legacy && opt.forceSet)
-      throw std::runtime_error(
-          "gausscode-legacy handles legacy prescription/table-driven jobs; "
-          "force-set jobs use gausscode-cgv2");
     using clock = std::chrono::steady_clock;
     const auto t0 = clock::now();
     // Load the replay fixture and check that it matches the requested system
@@ -771,587 +653,37 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
         solveBasis = &fx.l2Basis;
     }
 
-    // Build the CSV/record display label without changing the underlying
-    // force kind: append sorted active body ranks (+2b, +3b, ...) and +nn.
-    Interaction displayForce = fx.force;
-    if (!perturbative) {
-      if (!solveForce.terms.empty()) {
-        std::vector<int> ranks;
-        for (const ForceTerm &t : solveForce.terms)
-          if (t.bodyRank <= fx.particles) // b > A contributes zero
-            ranks.push_back(t.bodyRank);
-        std::sort(ranks.begin(), ranks.end());
-        ranks.erase(std::unique(ranks.begin(), ranks.end()), ranks.end());
-        std::string label = fx.force.kind;
-        for (int b : ranks)
-          label += "+" + std::to_string(b) + "b";
-        displayForce.kind = label;
-      }
-      if (solveForce.separablePair)
-        displayForce.kind += "+sep";
-      if (nn)
-        displayForce.kind += "+nn";
-    }
+    SolveInput solveInput{opt,
+                          command,
+                          fx,
+                          traps,
+                          lev,
+                          cut,
+                          nn,
+                          solveForce,
+                          solveBasis,
+                          sector,
+                          clusterSectorMode};
+    DirectSolveResult directRes;
+    PerturbativeSolveResult ptRes;
+    if (perturbative)
+      ptRes = runPerturbativeSolve(solveInput);
+    else
+      directRes = runDirectSolve(solveInput);
+    const SolveTimings &timings =
+        perturbative ? ptRes.timings : directRes.timings;
+    const MemoryEstimate &estimate =
+        perturbative ? ptRes.estimate : directRes.estimate;
+    const std::size_t &limit = perturbative ? ptRes.limit : directRes.limit;
+    const Interaction &displayForce =
+        perturbative ? ptRes.displayForce : directRes.displayForce;
+    const Interaction &recordForce =
+        perturbative ? ptRes.solveForce : solveForce;
+    const EigensolveInfo *infoPtr =
+        (!perturbative && opt.eigen.solver == EigenSolver::Lanczos)
+            ? &directRes.info
+            : nullptr;
 
-    // Memory preflight (plan sec. 4 P2): estimate and enforce the budget
-    // before any large allocation. n-alpha and a6 also solve an alpha
-    // reference basis; take the larger of the two estimates. For a6 the
-    // trap-matched alpha widths appended by solveA6 are included in shapes.
-    MemoryEstimate estimate;
-    Basis responseCandidateBasis;
-    Basis perturbativeBasis2;
-    bool haveResponseCandidates = false;
-    bool perturbativeStageB = false;
-    if (perturbative) {
-      perturbativeBasis2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
-      perturbativeStageB = opt.iterateTensor;
-      if ((fx.particles == 5 || fx.particles == 6) &&
-          !opt.responseCandidatesPath.empty())
-        throw std::runtime_error(
-            "--response-candidates is not used with A=5,6 cluster "
-            "perturbation (O30)");
-      if (!opt.responseCandidatesPath.empty()) {
-        const Fixture cf = readFixture(opt.responseCandidatesPath);
-        if (cf.particles != fx.particles || cf.basis.dim != fx.basis.dim ||
-            cf.basis.shapes < 1)
-          throw std::runtime_error(
-              "--response-candidates fixture does not match the sector");
-        responseCandidateBasis = cf.hasL2Basis ? cf.l2Basis : cf.basis;
-        haveResponseCandidates = true;
-      }
-      if (fx.kernelForce.kind == "spin-local" &&
-          (fx.particles == 2 ||
-           (sector && (fx.particles == 3 || fx.particles == 4)))) {
-        const Basis estimateBasis2 =
-            haveResponseCandidates
-                ? concatBasis(perturbativeBasis2, responseCandidateBasis)
-                : perturbativeBasis2;
-        estimate = estimatePerturbativeMemory(
-            fx.particles, fx.basis, estimateBasis2, solveForce,
-            fx.particles == 2 ? 0 : sector->twoS,
-            fx.particles == 2 ? 2 : sector->twoT, perturbativeStageB);
-      } else {
-        Interaction estimateForce = solveForce;
-        estimateForce.terms.clear();
-        estimate = estimateMemory(fx.particles, fx.basis, estimateForce);
-      }
-    } else if (command == "n-alpha" || command == "a6") {
-      if (!fx.hasAlphaBasis)
-        throw std::runtime_error("fixture has no alpha reference basis");
-      const int particles = command == "n-alpha" ? 5 : 6;
-      const MemoryEstimate main =
-          estimateMemory(particles, fx.basis, solveForce);
-      Basis alpha = fx.alphaBasis;
-      if (command == "a6") {
-        std::vector<double> unique = traps;
-        std::sort(unique.begin(), unique.end());
-        unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
-        alpha.shapes += (int)unique.size(); // trap-matched widths appended
-      }
-      const MemoryEstimate alphaEst = estimateMemory(4, alpha, solveForce);
-      estimate = main.total() >= alphaEst.total() ? main : alphaEst;
-    } else {
-      estimate = estimateMemory(fx.particles, *solveBasis, solveForce);
-    }
-    // Convert the GiB option to bytes: negative means default (75% of RAM),
-    // exactly zero disables the cap, positive is an explicit budget.
-    const std::size_t limit =
-        opt.maxMemoryGb < 0.0
-            ? defaultMemoryLimitBytes()
-            : (opt.maxMemoryGb == 0.0
-                   ? 0
-                   : static_cast<std::size_t>(opt.maxMemoryGb * 1024.0 *
-                                              1024.0 * 1024.0));
-    enforceMemoryBudget(estimate, limit);
-
-    // Dispatch by system. Lanczos statistics are collected only for the
-    // iterative path; dense solves leave infoPtr null.
-    SolveTimings timings;
-    EigensolveInfo info;
-    EigensolveInfo *infoPtr =
-        opt.eigen.solver == EigenSolver::Lanczos ? &info : nullptr;
-    SolveResult result;
-    std::optional<OrderingSummary> ordering;
-    std::optional<std::string> inventoryManifest, inventoryTablesHash;
-    std::vector<std::string> responseSvmStatus, responseSvmKets,
-        responseSvmCandidates, responseShapeStatus, responseShapeSelected,
-        responseShapeCandidates;
-    std::vector<PerturbativeRow> ptRows;
-    std::vector<PerturbativeLevel> ptLevels;
-    std::shared_ptr<const TablePotentialSet> tableSet;
-    std::shared_ptr<const TableW1Source> w1TableSource;
-    std::string tableConsumed = "none", tableIgnored = "none";
-    bool forceSetMode = false;
-    std::string forceSetParameterSet;
-    std::string pairH0Record = "none", pairW1Record = "none";
-    if (perturbative) {
-      const bool clusterPt = fx.particles == 5 || fx.particles == 6;
-      if (!clusterPt && fx.particles != 2 && fx.particles != 3 &&
-          fx.particles != 4)
-        throw std::invalid_argument(
-            "perturbative runs support A=2..6 explicit/channel/cluster "
-            "sectors");
-      if (opt.twoMT) {
-        if (fx.particles != 3 && fx.particles != 4)
-          throw std::invalid_argument(
-              "--two-mt/two_mt is only supported for A=3,4 explicit "
-              "perturbative runs");
-        if (perturbativeStageB)
-          throw std::invalid_argument(
-              "two_mt supports the Stage A explicit path only");
-      }
-      if (clusterPt && opt.sectorArg)
-        throw std::invalid_argument(
-            "perturbative A=5,6 cluster runs do not take --sector/sector "
-            "(use --channel S|P|SD; a fixture sector line stays SU(4) "
-            "metadata only)");
-      int ptOrbitalL = 0;
-      std::string clusterChannel;
-      if (clusterPt) {
-        if (fx.kernelForce.kind != "spin-local")
-          throw std::invalid_argument(
-              "A=5,6 perturbative runs require a spin-local basis fixture");
-        if (fx.particles == 5) {
-          const std::string ch = opt.channelArg ? *opt.channelArg : "S";
-          if (ch == "S") {
-            ptOrbitalL = 0;
-          } else if (ch == "P") {
-            ptOrbitalL = 1;
-          } else if (ch == "SD") {
-            clusterChannel = "SD";
-          } else if (ch == "D") {
-            throw std::invalid_argument(
-                "A=5 cluster perturbative L=2 support uses --channel SD "
-                "(coupled L=0/L=2 response); --channel D is the dense solver "
-                "without --inventory");
-          } else {
-            throw std::invalid_argument(
-                "A=5 cluster perturbative runs use --channel S, P or SD");
-          }
-        } else if (opt.channelArg) {
-          if (*opt.channelArg == "SD")
-            clusterChannel = "SD";
-          else if (*opt.channelArg == "D")
-            throw std::invalid_argument(
-                "A=6 cluster perturbative L=2 support uses --channel SD "
-                "(coupled L=0/L=2 response); --channel D is the dense solver "
-                "without --inventory");
-          else
-            throw std::invalid_argument(
-                "A=6 cluster perturbative runs use default L=0 or --channel "
-                "SD");
-        }
-        if (perturbativeStageB) {
-          if (clusterChannel.empty())
-            clusterChannel = "SD";
-          if (clusterChannel != "SD")
-            throw std::invalid_argument(
-                "A=5,6 cluster Stage B requires --channel SD");
-        }
-        if (fx.particles == 5 && ptOrbitalL == 1 && fx.hasSector &&
-            fx.sector.L > 0) {
-          // The cluster sector line is SU(4) metadata; --channel controls
-          // the spin-local A=5 S/P reference.
-        }
-      } else if (fx.particles == 2) {
-        if (sector)
-          throw std::invalid_argument(
-              "deuteron perturbative runs use the channel-resolved A=2 path "
-              "and do not take --sector");
-        if (perturbativeStageB)
-          throw std::invalid_argument(
-              "--iterate-tensor is not supported for A=2 (no L=2 Stage B)");
-        if (opt.responseSvm || !opt.responseCandidatesPath.empty())
-          throw std::invalid_argument(
-              "response SVM is not supported for the A=2 channel path");
-      } else {
-        if (!sector)
-          throw std::invalid_argument(
-              "perturbative runs require an explicit L=0 sector (--sector "
-              "L,twoS,twoJ,twoT,parity or fixture sector)");
-        if (sector->L != 0)
-          throw std::invalid_argument(
-              "perturbative runs use the L=0 reference sector (--sector)");
-      }
-      if (lev != 1)
-        throw std::invalid_argument(
-            "perturbative runs compute the ground-state level only (levels "
-            "must be 1)");
-      if (!clusterPt && fx.kernelForce.kind != "spin-local")
-        throw std::invalid_argument(
-            "perturbative runs require a spin-local basis fixture");
-      if (opt.eigen.solver == EigenSolver::Lanczos)
-        throw std::invalid_argument(
-            "perturbative runs use the perturbation driver, not the Lanczos "
-            "eigensolver");
-      InventoryReadOptions invOptions;
-      invOptions.forceSet = opt.forceSet;
-      invOptions.noW1ThreeNf = opt.noW1ThreeNf;
-      invOptions.noW1FourNf = opt.noW1FourNf;
-      invOptions.nnTableW1Path = opt.nnTableW1Path;
-      if (!opt.cliTerms.empty())
-        invOptions.h0ManyBodyTerms = opt.cliTerms;
-      if (!opt.cliTermsW1.empty())
-        invOptions.w1ManyBodyTerms = opt.cliTermsW1;
-      const OperatorInventory inventory =
-          readOperatorInventory(*opt.inventoryPath, invOptions);
-      forceSetMode = inventory.forceSet.has_value();
-      if (fx.particles == 2 && !forceSetMode)
-        throw std::invalid_argument(
-            "deuteron perturbative runs require a force_set inventory "
-            "(Set 0/1/2 channel path)");
-      if (forceSetMode) {
-        forceSetParameterSet = inventory.parameterSet;
-        pairH0Record = pairForceRecord(inventory, InventoryPlacement::H0);
-        pairW1Record = pairForceRecord(inventory, InventoryPlacement::W1);
-        if (*inventory.forceSet == ForceSetId::Set1) {
-          auto w1Source = std::make_shared<TableW1Source>(
-              tableW1SourceFromInventory(inventory));
-          const bool l0Only =
-              fx.particles == 2 || ((fx.particles == 5 || fx.particles == 6) &&
-                                    clusterChannel.empty() &&
-                                    !(fx.particles == 5 && ptOrbitalL == 1));
-          const TableCoverage cov = l0Only ? tableCoverage(*w1Source->table, 1)
-                                           : tableCoverage(*w1Source->table, 0);
-          w1Source->coverage = cov;
-          tableConsumed = cov.consumedText();
-          tableIgnored = cov.ignoredText();
-          w1TableSource = w1Source;
-        }
-      }
-      if (perturbativeStageB && forceSetMode)
-        throw std::invalid_argument(
-            "--iterate-tensor (Stage B) is not supported with force-set "
-            "inventories (legacy table-driven only)");
-      if (perturbativeStageB &&
-          inventory.prescription != OrderingPrescription::TableDriven)
-        throw std::runtime_error("Stage B (--iterate-tensor) requires a "
-                                 "table-driven inventory");
-      ordering = orderingSummary(inventory);
-      inventoryManifest = inventoryTableManifest(inventory);
-      inventoryTablesHash = inventoryTableHash(inventory);
-      if (inventory.prescription == OrderingPrescription::TableDriven) {
-        // P6d-2: validate the designated set and report partial-wave
-        // coverage (ignored non-zero blocks warn; strict mode fails).
-        tableSet = std::make_shared<TablePotentialSet>(
-            tablePotentialSetFromInventory(inventory));
-        std::vector<std::string> consumed, ignored;
-        auto addUnique = [](std::vector<std::string> &v, const std::string &s) {
-          if (std::find(v.begin(), v.end(), s) == v.end())
-            v.push_back(s);
-        };
-        for (int k = 0; k < 3; ++k) {
-          if (!tableSet->table[k])
-            continue;
-          const NNTable &t = *tableSet->table[k];
-          const TableCoverage cov = tableCoverage(t);
-          double ignoredMax = 0.0;
-          std::string ignoredNames;
-          for (const TableBlockInfo &b : cov.blocks) {
-            const bool clusterCoupledL2 = clusterPt && !clusterChannel.empty();
-            const bool clusterL0Only = clusterPt && !clusterCoupledL2 &&
-                                       !(fx.particles == 5 && ptOrbitalL == 1);
-            const bool clusterConsumed =
-                clusterPt &&
-                (clusterCoupledL2
-                     ? b.consumed
-                     : (clusterL0Only ? (b.name == "1S0" || b.name == "3S1")
-                                      : b.consumed));
-            const bool taken = clusterPt ? clusterConsumed : b.consumed;
-            if (taken) {
-              addUnique(consumed, b.name);
-            } else {
-              addUnique(ignored, b.name);
-              if (b.maxAbs > 0.0) {
-                if (!ignoredNames.empty())
-                  ignoredNames += ",";
-                ignoredNames += b.name + "(max=" + formatDouble(b.maxAbs) + ")";
-                ignoredMax = std::max(ignoredMax, b.maxAbs);
-              }
-            }
-          }
-          if (ignoredMax > 0.0) {
-            const std::string label =
-                tableSet->label[k].empty()
-                    ? (k == 0
-                           ? std::string("H0")
-                           : (k == 1 ? std::string("W1") : std::string("W2")))
-                    : tableSet->label[k];
-            const std::string msg =
-                "NN table '" + label +
-                "' has non-zero ignored blocks: " + ignoredNames;
-            if (opt.requireCoverage)
-              throw std::runtime_error("coverage check failed: " + msg +
-                                       " (nn_require_coverage=yes)");
-            std::cerr << "gausscode: warning: " << msg << "\n";
-          }
-        }
-        auto joinList = [](const std::vector<std::string> &v) {
-          if (v.empty())
-            return std::string("none");
-          std::string s = v.front();
-          for (size_t i = 1; i < v.size(); ++i)
-            s += "," + v[i];
-          return s;
-        };
-        tableConsumed = joinList(consumed);
-        tableIgnored = joinList(ignored);
-      }
-      if (inventory.forceSet) {
-        // New force-set inventories are authoritative for the H0 pair force
-        // and many-body terms (Set 0/1 map NNCommon to the common separable
-        // H0 force, Set 2 supplies the H0 SeparablePair). The fixture
-        // supplies the zero-strength spin-local basis scale.
-        Interaction basisForce = makeInteraction(
-            "spin-local", fx.kernelForce.rangeFm, 0.0, 0.0, true, true, true);
-        basisForce.terms.clear();
-        for (const InventoryTerm &term : inventory.terms) {
-          if (!isIterated(term))
-            continue;
-          if (term.kind == InventoryKind::Scalar3NF)
-            basisForce.terms.push_back({3, term.kappaFm2, term.strength});
-          else if (term.kind == InventoryKind::Model4NF)
-            basisForce.terms.push_back({4, term.kappaFm2, term.strength});
-        }
-        solveForce = basisForce;
-      } else if (inventory.prescription == OrderingPrescription::PPIInspired ||
-                 inventory.prescription == OrderingPrescription::TableDriven) {
-        // The PPI-inspired and table-driven H0 NN forces come from the
-        // inventory (separable terms / designated tables); the fixture
-        // supplies only the basis scale R (X/R widths) and any explicit
-        // many-body force terms.
-        Interaction basisForce = makeInteraction(
-            "spin-local", fx.kernelForce.rangeFm, 0.0, 0.0, true, true, true);
-        basisForce.terms = solveForce.terms;
-        solveForce = basisForce;
-      }
-      displayForce = fx.force;
-      displayForce.kind = forceSetMode
-                              ? "perturbative:set" + ordering->forceSet
-                              : "perturbative:" + ordering->prescription;
-      const auto ptStart = clock::now();
-      const std::string ptSectorText =
-          fx.particles == 2
-              ? std::string("A=2 channels")
-              : (clusterPt ? (fx.particles == 5
-                                  ? (clusterChannel.empty()
-                                         ? (ptOrbitalL == 0 ? "A=5 cluster S"
-                                                            : "A=5 cluster P")
-                                         : "A=5 cluster " + clusterChannel)
-                                  : (clusterChannel.empty()
-                                         ? "A=6 cluster L=0"
-                                         : "A=6 cluster " + clusterChannel))
-                           : sectorLabel(*sector));
-      for (double trap : traps) {
-        struct ChannelCase {
-          int twoS;
-          int twoT;
-          std::string label;
-        };
-        std::vector<ChannelCase> cases;
-        if (fx.particles == 2) {
-          cases = {{0, 2, "1S0"}, {2, 0, "3S1"}};
-        } else {
-          cases = {{clusterPt ? 0 : sector->twoS, clusterPt ? 0 : sector->twoT,
-                    ptSectorText}};
-        }
-        for (const ChannelCase &cc : cases) {
-          PerturbativeSectorSpec spec;
-          spec.particles = fx.particles;
-          spec.basis0 = fx.basis;
-          spec.basis2 = perturbativeBasis2;
-          spec.force = solveForce;
-          spec.twoS = cc.twoS;
-          spec.twoT = cc.twoT;
-          spec.orbitalL = clusterPt ? ptOrbitalL : 0;
-          spec.clusterChannel = clusterChannel;
-          spec.clusterComponent = 0;
-          spec.twoMT = opt.twoMT;
-          spec.stop = opt.stopAt;
-          spec.h0Mev = trap;
-          spec.overlapTolerance = cut;
-          spec.physConst = opt.physConst;
-          spec.ptOptions = opt.ptOptions;
-          spec.ptOptions.overlapTolerance = cut;
-          PerturbativeSectorSpec enriched =
-              sectorSpecFromInventory(inventory, spec);
-          enriched.iterateTensor = perturbativeStageB;
-          PerturbativeSystem system = buildPerturbativeSystem(enriched);
-          PerturbativeLevel lv;
-          PerturbativeRow row;
-          if (haveResponseCandidates) {
-            ResponseShapeSvmOptions sopt;
-            const ResponseShapeSvmResult sres =
-                selectResponseShapes(enriched, responseCandidateBasis, sopt);
-            system = sres.system;
-            lv = sres.level;
-            const ResponseSvmResult &sel = sres.ketSelection;
-            if (sel.responseKets == 0 && lv.pt.insufficientBasis)
-              throw std::runtime_error(
-                  "response SVM selected no response kets while the source is "
-                  "not symmetry zero (h0=" +
-                  formatDouble(trap) + ")");
-            row.responseSvm = svmStatusName(sel.status);
-            row.responseSvmKets = sel.responseKets;
-            const std::string tag = formatDouble(trap) + ":";
-            responseSvmStatus.push_back(tag + svmStatusName(sel.status));
-            responseSvmKets.push_back(tag + std::to_string(sel.responseKets));
-            responseSvmCandidates.push_back(
-                tag + std::to_string(sel.fullResponseKets));
-            responseShapeStatus.push_back(tag + svmStatusName(sres.status));
-            responseShapeSelected.push_back(
-                tag + std::to_string(sres.selected.size()));
-            responseShapeCandidates.push_back(
-                tag + std::to_string(responseCandidateBasis.shapes));
-          } else if (opt.responseSvm) {
-            ResponseSvmOptions ropt;
-            const ResponseSvmResult sel = selectResponseSvm(system, ropt);
-            lv = solvePerturbativeSystemWithResponse(system, sel.response,
-                                                     sel.responseKets);
-            if (sel.responseKets == 0 && lv.pt.insufficientBasis)
-              throw std::runtime_error(
-                  "response SVM selected no response kets while the source is "
-                  "not symmetry zero (h0=" +
-                  formatDouble(trap) + ")");
-            row.responseSvm = svmStatusName(sel.status);
-            row.responseSvmKets = sel.responseKets;
-            const std::string tag = formatDouble(trap) + ":";
-            responseSvmStatus.push_back(tag + svmStatusName(sel.status));
-            responseSvmKets.push_back(tag + std::to_string(sel.responseKets));
-            responseSvmCandidates.push_back(
-                tag + std::to_string(sel.fullResponseKets));
-          } else {
-            lv = solvePerturbativeSystem(system);
-          }
-          row.system = command;
-          row.channel = cc.label;
-          row.h0Mev = trap;
-          row.index = 0;
-          row.shapes = fx.basis.shapes;
-          row.referenceRank = system.referenceStates.rank;
-          row.totalRank = system.space.dim;
-          row.responseDimension = lv.responseDimension;
-          row.e0Mev = lv.e0;
-          row.e1Mev = lv.e1;
-          row.e2DirectMev = lv.e2Direct;
-          row.e2IterMev = lv.e2Iter;
-          row.e2Mev = lv.e2;
-          row.cumulativeMev = lv.cumulative;
-          row.matterRadiusFm = lv.matterRadius.r;
-          row.deltaMatterRadiusFm = lv.matterRadius.delta;
-          if (lv.pointProtonRadius) {
-            row.pointProtonRadiusFm = lv.pointProtonRadius->r;
-            row.deltaPointProtonRadiusFm = lv.pointProtonRadius->delta;
-          }
-          if (lv.chargeRadius) {
-            row.chargeRadiusFm = lv.chargeRadius->r;
-            row.deltaChargeRadiusFm = lv.chargeRadius->delta;
-          }
-          row.hasW2 = lv.hasW2;
-          row.w2DeferredTerms = lv.w2DeferredTerms;
-          row.prescription = ordering->prescription;
-          row.fourNf = ordering->fourNf;
-          row.iteration = ordering->iteration;
-          if (forceSetMode) {
-            row.forceSet = ordering->forceSet;
-            row.h0Model = ordering->h0Model;
-            row.parameterSet = inventory.parameterSet;
-            row.threeNf = ordering->threeNf;
-            row.pairH0 = pairForceRecord(inventory, InventoryPlacement::H0);
-            row.pairW1 = pairForceRecord(inventory, InventoryPlacement::W1);
-          }
-          row.eH0Mev = lv.e0;
-          row.eW1Mev = lv.e0 + lv.e1;
-          row.eW2Mev = lv.cumulative;
-          row.deltaW1Mev = lv.e1;
-          row.deltaW2Mev = lv.e2;
-          row.dWaveProbability = lv.dWaveProbability;
-          row.tensorMode = system.tensorMode;
-          row.pieces =
-              tableSet ? tablePiecesName(tableSet->pieces)
-                       : (w1TableSource ? tablePiecesName(w1TableSource->pieces)
-                                        : "");
-          row.h0TableSha256 =
-              tableSet && tableSet->table[0] ? tableSet->table[0]->sha256 : "";
-          if (tableSet) {
-            row.w1TableSha256 =
-                tableSet->table[1] ? tableSet->table[1]->sha256 : "";
-            row.w2TableSha256 =
-                tableSet->table[2] ? tableSet->table[2]->sha256 : "";
-          } else if (w1TableSource && w1TableSource->table) {
-            row.w1TableSha256 = w1TableSource->table->sha256.empty()
-                                    ? tableContentDigest(*w1TableSource->table)
-                                    : w1TableSource->table->sha256;
-          }
-          row.consumedBlocks =
-              (tableSet || w1TableSource) ? tableConsumed : "none";
-          row.ignoredBlocks =
-              (tableSet || w1TableSource) ? tableIgnored : "none";
-          row.referenceBlocks = lv.referenceBlocks;
-          ptRows.push_back(std::move(row));
-          ptLevels.push_back(lv);
-        }
-      }
-      if (opt.ptReportPath) {
-        std::ofstream rep(*opt.ptReportPath);
-        if (!rep)
-          throw std::runtime_error("cannot write " + *opt.ptReportPath);
-        writePerturbativeReport(rep, command, ptSectorText, *opt.basisPath,
-                                fx.basisHash, *opt.inventoryPath, inventory,
-                                *ordering, tableSet, w1TableSource,
-                                tableConsumed, tableIgnored, ptRows, ptLevels);
-      }
-      timings.solveMs =
-          std::chrono::duration<double, std::milli>(clock::now() - ptStart)
-              .count();
-    } else if (clusterSectorMode) {
-      if (command == "n-alpha") {
-        const std::string name = sector->L == 0 ? "S" : "P";
-        result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev,
-                             cut, name, &timings, nullptr, opt.eigen, infoPtr,
-                             opt.physConst);
-      } else {
-        result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
-                         &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
-      }
-      // The SU(4) matrices are J- and M-independent: the sector validates
-      // the cluster partner and labels the rows.
-      for (LevelRow &row : result.levels)
-        row.channel = sectorLabel(*sector);
-    } else if (sector) {
-      result = solveExplicitSector(fx.particles, *solveBasis, solveForce, traps,
-                                   lev, cut, *sector, &timings, opt.physConst);
-    } else if (command == "n-alpha" || command == "a6") {
-      const std::string channel =
-          opt.channelArg ? *opt.channelArg : (command == "n-alpha" ? "S" : "");
-      if (command == "a6" && opt.channelArg && channel != "D" &&
-          channel != "SD")
-        throw std::runtime_error("a6 --channel expects D or SD");
-      if (channel == "D" || channel == "SD") {
-        if (solveForce.kind != "spin-local")
-          throw std::runtime_error(
-              "cluster D/SD channels require a spin-local fixture");
-        if (sector)
-          throw std::runtime_error(
-              "--channel D|SD cannot be combined with --sector");
-        const Basis &l2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
-        result = solveClusterOrbital(
-            fx.particles, traps, solveForce, fx.basis, l2, fx.alphaBasis, lev,
-            cut, channel, &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
-      } else if (command == "n-alpha") {
-        const std::string ch = opt.channelArg ? *opt.channelArg : fx.channel;
-        result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev,
-                             cut, ch, &timings, nullptr, opt.eigen, infoPtr,
-                             opt.physConst);
-      } else {
-        result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
-                         &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
-      }
-    } else {
-      result = solveNucleus(fx.particles, traps, solveForce, fx.basis, lev, cut,
-                            fx.channel, fx.diagonalFloor, nullptr, &timings,
-                            nullptr, opt.eigen, infoPtr, opt.physConst);
-    }
     // CSV goes to stdout unless --csv PATH was given (binary mode keeps the
     // CRLF line endings emitted by writeLevels/writePerturbativeLevels).
     // --format table writes the human-readable table to stdout instead; with
@@ -1363,20 +695,20 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
       if (!file)
         throw std::runtime_error("cannot write " + *opt.csvPath);
       if (perturbative)
-        writePerturbativeLevels(file, ptRows);
+        writePerturbativeLevels(file, ptRes.rows);
       else
-        writeLevels(file, result.levels, displayForce);
+        writeLevels(file, directRes.result.levels, displayForce);
     }
     if (opt.format == OutputFormat::Table) {
       if (perturbative)
-        writePerturbativeTable(std::cout, ptRows);
+        writePerturbativeTable(std::cout, ptRes.rows);
       else
-        writeLevelTable(std::cout, result.levels, displayForce);
+        writeLevelTable(std::cout, directRes.result.levels, displayForce);
     } else if (!opt.csvPath) {
       if (perturbative)
-        writePerturbativeLevels(std::cout, ptRows);
+        writePerturbativeLevels(std::cout, ptRes.rows);
       else
-        writeLevels(std::cout, result.levels, displayForce);
+        writeLevels(std::cout, directRes.result.levels, displayForce);
     }
     const auto t3 = clock::now();
     // Run record (plan sec. 2): force and basis hashes, trap grid, solver,
@@ -1388,18 +720,18 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
     // Force provenance hash covers the resolved solveForce parameters and
     // every many-body term so any change is recorded.
     std::string forceText =
-        "kind=" + solveForce.kind +
-        ";range=" + formatDouble(solveForce.rangeFm) +
-        ";strength=" + formatDouble(solveForce.strengthMev) +
-        ";spin=" + formatDouble(solveForce.spinMev);
-    if (solveForce.separablePair) {
-      const SeparablePairForce &sp = *solveForce.separablePair;
+        "kind=" + recordForce.kind +
+        ";range=" + formatDouble(recordForce.rangeFm) +
+        ";strength=" + formatDouble(recordForce.strengthMev) +
+        ";spin=" + formatDouble(recordForce.spinMev);
+    if (recordForce.separablePair) {
+      const SeparablePairForce &sp = *recordForce.separablePair;
       forceText += ";separable_pair=" + formatDouble(sp.singletMev) + ":" +
                    formatDouble(sp.singletRangeFm) + ":" +
                    formatDouble(sp.tripletMev) + ":" +
                    formatDouble(sp.tripletRangeFm);
     }
-    for (const ForceTerm &t : solveForce.terms)
+    for (const ForceTerm &t : recordForce.terms)
       forceText += ";term=" + std::to_string(t.bodyRank) + ":" +
                    formatDouble(t.kappa) + ":" + formatDouble(t.strengthMev);
     // Record format: one line `record: ...` with basis/force hashes, traps,
@@ -1425,27 +757,30 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
     if (perturbative) {
       record << " mode=perturbative inventory_sha256="
              << sha256File(*opt.inventoryPath)
-             << " inventory_tables=" << *inventoryManifest
-             << " inventory_tables_sha256=" << *inventoryTablesHash
+             << " inventory_tables=" << *ptRes.inventoryManifest
+             << " inventory_tables_sha256=" << *ptRes.inventoryTablesHash
              << " stop_at=" << perturbationStopName(opt.stopAt);
       if (opt.twoMT)
         record << " two_mt=" << *opt.twoMT;
-      if (forceSetMode) {
-        record << " force_set=" << ordering->forceSet
-               << " h0_model=" << ordering->h0Model
-               << " parameter_set=" << forceSetParameterSet
-               << " iterated=" << ordering->iterated << " w1=" << ordering->w1
-               << " w2=" << ordering->w2 << " three_nf=" << ordering->threeNf
-               << " four_nf=" << ordering->fourNf << " pair_h0=" << pairH0Record
-               << " pair_w1=" << pairW1Record
-               << " iteration=" << ordering->iteration
-               << " ordering=" << ordering->compact();
+      if (ptRes.forceSetMode) {
+        record << " force_set=" << ptRes.ordering->forceSet
+               << " h0_model=" << ptRes.ordering->h0Model
+               << " parameter_set=" << ptRes.forceSetParameterSet
+               << " iterated=" << ptRes.ordering->iterated
+               << " w1=" << ptRes.ordering->w1 << " w2=" << ptRes.ordering->w2
+               << " three_nf=" << ptRes.ordering->threeNf
+               << " four_nf=" << ptRes.ordering->fourNf
+               << " pair_h0=" << ptRes.pairH0Record
+               << " pair_w1=" << ptRes.pairW1Record
+               << " iteration=" << ptRes.ordering->iteration
+               << " ordering=" << ptRes.ordering->compact();
       } else {
-        record << " prescription=" << ordering->prescription
-               << " iterated=" << ordering->iterated << " w1=" << ordering->w1
-               << " w2=" << ordering->w2 << " 4nf=" << ordering->fourNf
-               << " iteration=" << ordering->iteration
-               << " ordering=" << ordering->compact();
+        record << " prescription=" << ptRes.ordering->prescription
+               << " iterated=" << ptRes.ordering->iterated
+               << " w1=" << ptRes.ordering->w1 << " w2=" << ptRes.ordering->w2
+               << " 4nf=" << ptRes.ordering->fourNf
+               << " iteration=" << ptRes.ordering->iteration
+               << " ordering=" << ptRes.ordering->compact();
       }
       record << " pt_solver="
              << (opt.ptOptions.solver == PerturbationSolver::ConjugateGradient
@@ -1464,16 +799,19 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
           }
           return out;
         };
-        record << " response_svm_status=" << join(responseSvmStatus)
-               << " response_svm_kets=" << join(responseSvmKets)
-               << " response_svm_candidates=" << join(responseSvmCandidates);
-        if (!responseShapeStatus.empty())
-          record << " response_shapes_status=" << join(responseShapeStatus)
-                 << " response_shapes_selected=" << join(responseShapeSelected)
+        record << " response_svm_status=" << join(ptRes.responseSvmStatus)
+               << " response_svm_kets=" << join(ptRes.responseSvmKets)
+               << " response_svm_candidates="
+               << join(ptRes.responseSvmCandidates);
+        if (!ptRes.responseShapeStatus.empty())
+          record << " response_shapes_status="
+                 << join(ptRes.responseShapeStatus)
+                 << " response_shapes_selected="
+                 << join(ptRes.responseShapeSelected)
                  << " response_shapes_candidates="
-                 << join(responseShapeCandidates);
+                 << join(ptRes.responseShapeCandidates);
       }
-      if (tableSet) {
+      if (ptRes.tableSet) {
         auto shaOrDash = [](const std::shared_ptr<const NNTable> &t) {
           return t && !t->sha256.empty() ? t->sha256 : std::string("-");
         };
@@ -1481,49 +819,57 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
           return t && !t->parametersSha256.empty() ? t->parametersSha256
                                                    : std::string("-");
         };
-        record << " pieces=" << tablePiecesName(tableSet->pieces)
+        record << " pieces=" << tablePiecesName(ptRes.tableSet->pieces)
                << " tensor_mode="
-               << (ptRows.empty() ? "none" : ptRows.front().tensorMode)
+               << (ptRes.rows.empty() ? "none" : ptRes.rows.front().tensorMode)
                << " d_wave_probability="
-               << formatDouble(ptRows.empty() ? 0.0
-                                              : ptRows.front().dWaveProbability)
-               << " nn_tables=h0:" << shaOrDash(tableSet->table[0])
-               << ",w1:" << shaOrDash(tableSet->table[1])
-               << ",w2:" << shaOrDash(tableSet->table[2])
-               << " nn_parameters=h0:" << paramOrDash(tableSet->table[0])
-               << ",w1:" << paramOrDash(tableSet->table[1])
-               << ",w2:" << paramOrDash(tableSet->table[2])
-               << " consumed_blocks=" << tableConsumed
-               << " ignored_blocks=" << tableIgnored << " reference_blocks="
-               << (ptRows.empty() ? 1 : ptRows.front().referenceBlocks);
-        if (perturbativeStageB || fx.hasL2Basis)
-          record << " l2_shapes=" << perturbativeBasis2.shapes
+               << formatDouble(ptRes.rows.empty()
+                                   ? 0.0
+                                   : ptRes.rows.front().dWaveProbability)
+               << " nn_tables=h0:" << shaOrDash(ptRes.tableSet->table[0])
+               << ",w1:" << shaOrDash(ptRes.tableSet->table[1])
+               << ",w2:" << shaOrDash(ptRes.tableSet->table[2])
+               << " nn_parameters=h0:" << paramOrDash(ptRes.tableSet->table[0])
+               << ",w1:" << paramOrDash(ptRes.tableSet->table[1])
+               << ",w2:" << paramOrDash(ptRes.tableSet->table[2])
+               << " consumed_blocks=" << ptRes.tableConsumed
+               << " ignored_blocks=" << ptRes.tableIgnored
+               << " reference_blocks="
+               << (ptRes.rows.empty() ? 1 : ptRes.rows.front().referenceBlocks);
+        if (ptRes.perturbativeStageB || fx.hasL2Basis)
+          record << " l2_shapes=" << ptRes.perturbativeBasis2.shapes
                  << " l2_reference_blocks="
-                 << (ptRows.empty() ? 0 : ptRows.front().referenceBlocks - 1);
+                 << (ptRes.rows.empty()
+                         ? 0
+                         : ptRes.rows.front().referenceBlocks - 1);
         if (fx.hasL1Basis)
           record << " l1_shapes=" << fx.l1Basis.shapes;
-      } else if (w1TableSource) {
+      } else if (ptRes.w1TableSource) {
         auto tableSha = [](const std::shared_ptr<const NNTable> &t) {
           if (!t)
             return std::string("-");
           return t->sha256.empty() ? tableContentDigest(*t) : t->sha256;
         };
-        record << " pieces=" << tablePiecesName(w1TableSource->pieces)
+        record << " pieces=" << tablePiecesName(ptRes.w1TableSource->pieces)
                << " tensor_mode="
-               << (ptRows.empty() ? "none" : ptRows.front().tensorMode)
+               << (ptRes.rows.empty() ? "none" : ptRes.rows.front().tensorMode)
                << " d_wave_probability="
-               << formatDouble(ptRows.empty() ? 0.0
-                                              : ptRows.front().dWaveProbability)
-               << " nn_tables=w1:" << tableSha(w1TableSource->table)
-               << " w1_table_sha256=" << tableSha(w1TableSource->table)
+               << formatDouble(ptRes.rows.empty()
+                                   ? 0.0
+                                   : ptRes.rows.front().dWaveProbability)
+               << " nn_tables=w1:" << tableSha(ptRes.w1TableSource->table)
+               << " w1_table_sha256=" << tableSha(ptRes.w1TableSource->table)
                << " h0_table_sha256="
-               << " consumed_blocks=" << tableConsumed
-               << " ignored_blocks=" << tableIgnored << " reference_blocks="
-               << (ptRows.empty() ? 1 : ptRows.front().referenceBlocks);
-        if (perturbativeStageB || fx.hasL2Basis)
-          record << " l2_shapes=" << perturbativeBasis2.shapes
+               << " consumed_blocks=" << ptRes.tableConsumed
+               << " ignored_blocks=" << ptRes.tableIgnored
+               << " reference_blocks="
+               << (ptRes.rows.empty() ? 1 : ptRes.rows.front().referenceBlocks);
+        if (ptRes.perturbativeStageB || fx.hasL2Basis)
+          record << " l2_shapes=" << ptRes.perturbativeBasis2.shapes
                  << " l2_reference_blocks="
-                 << (ptRows.empty() ? 0 : ptRows.front().referenceBlocks - 1);
+                 << (ptRes.rows.empty()
+                         ? 0
+                         : ptRes.rows.front().referenceBlocks - 1);
         if (fx.hasL1Basis)
           record << " l1_shapes=" << fx.l1Basis.shapes;
       }
@@ -1563,15 +909,16 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
       std::cerr << record.str() << "\n";
       if (infoPtr) {
         double maxResidual = 0.0;
-        for (double r : info.residuals)
+        for (double r : infoPtr->residuals)
           maxResidual = std::max(maxResidual, r);
-        std::cerr << "profile lanczos: " << info.products << " products, "
-                  << info.restarts << " restarts, "
-                  << (info.fellBackToDense
+        std::cerr << "profile lanczos: " << infoPtr->products << " products, "
+                  << infoPtr->restarts << " restarts, "
+                  << (infoPtr->fellBackToDense
                           ? "fell back to dense"
-                          : (info.converged ? "converged" : "not converged"))
-                  << ", " << info.msPerProduct() << " ms/product, max residual "
-                  << maxResidual << "\n";
+                          : (infoPtr->converged ? "converged"
+                                                : "not converged"))
+                  << ", " << infoPtr->msPerProduct()
+                  << " ms/product, max residual " << maxResidual << "\n";
       }
     }
   } catch (const std::exception &e) {

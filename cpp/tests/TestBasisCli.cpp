@@ -65,6 +65,9 @@ int main() {
   CHECK(readAll(oldL1) == readAll(newL1));
 
   // Rejection paths preserve exit status.
+  const fs::path help = dir / "help.txt";
+  CHECK(runBasis("--help > \"" + help.string() + "\"") == 0);
+  CHECK(readAll(help).find("usage: gausscode-basis ") != std::string::npos);
   CHECK(runBasis("helium --out \"" + (dir / "bad.txt").string() + "\"") != 0);
   CHECK(!fs::exists(dir / "bad.txt"));
   fs::remove_all(dir);

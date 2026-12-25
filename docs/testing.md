@@ -341,10 +341,13 @@ CTest targets:
 - `TestBasisCli` (`shared;fast;cli`) — R228 `gausscode-basis` app parity
   against the `gausscode basis` compatibility alias (generated fixture
   bytes for L=0 and L=1 sector cases, rejection status).
-- `TestJobSchema` (`shared;fast;cli`) — R227 shared `gausscode_cli`
+- `TestJobSchema` (`shared;fast;cli`) — R227/R232 shared `gausscode_cli`
   gate: cgv2 job-key metadata uniqueness/completeness, per-front-end
   cgv1/cgv2/physconst key policies, alias/edit-distance suggestions,
-  force-set template text, and shared scalar/sector/term parsers.
+  force-set template text, and shared scalar/sector/term parsers; R232
+  also drives cgv2 accepted keys from metadata (each metadata key must
+  have a parser branch) and covers app help/program names, routing order
+  and metadata-driven `job --keys` diagnostics.
 - `TestReport` (`shared;fast;cli`) — O47 output-format gate: table
   renderer layout (aligned columns, six fixed decimals, optional
   columns, `-` for missing cells, force/provenance footers), default
@@ -1295,7 +1298,7 @@ times use MacPorts GNU g++ 15.2.0 with libgomp (OpenMP). Older rows
 | native CTest default set (R168 `check-default`, 82 tests, native tests pinned to `OMP_NUM_THREADS=1` per test, `ctest -j12 -LE heavy`, `--parallel 12`) | `116.4 s` / `115.4 s` ctest (~1m 56s); target wall `118.9 s` / `117.6 s`; `ExportFixtures` 15.6 s multi-threaded (was 25.0 s); slowest under load: `TestPerturbativeLevels` 97.4 s, `TestSvmClusterStageB` 96.3 s, `TestClusterPtStageB6` 94.6 s, `TestCli` 92.8 s |
 | `check-fast` (`ctest -j$N -LE "slow\|heavy"`, 49 tests incl. report/runner/UI/tooling/cgv2-CLI/scattering-resolver gates) | R191: `56.38 s` ctest at 12 jobs (`62.26 s` wall); R181: `52.2 s` ctest at 12 jobs (`54.5 s` wall); R179: `55.9 s` ctest (`58.3 s` wall); R172: `46.5–48.3 s` ctest at 12 jobs (parallel, 45/45 at that time; `53.3 s` target wall with `--parallel 12`); R168 serial target `165.2 s` after the per-test OpenMP pin (pre-pin `57.5–62.0 s` ctest, 43 tests) |
 | `check-all` (landing gate at 12 jobs: `check-default`, `check-heavy`, legacy unittest, `check_examples.py`) | R182: `294.7 s` (~4m 55s) with `--parallel 12` and 87 default tests: `check-default` 115.0 s, `check-heavy` 4/4 110.6 s, legacy 23/23 22.2 s, reference data OK 43.0 s; R175: `290.3 s` (~4m 50s) with `--parallel 12` and 85 default tests: `check-default` 114.5 s, `check-heavy` 4/4 108.4 s, legacy 23/23 21.7 s, reference data OK 42.1 s, plus build/command overhead; R168: `299.5 s` (~5m 00s, 82 default tests); R167: `316.3 s` (~5m 16s) |
-| native CTest default set (`-LE heavy`, 35 tests with fdv2: + TestAngular, TestBasisGen, TestBlocks, TestCluster, TestDWave, TestEftOperators, TestExplicitMomentum, TestExplicitSector, TestExplicitTensor, TestOperatorInventory, TestOrbital, TestPerturbation, TestPerturbativeLevels, TestPpiH0, TestProductionBasis, TestResponseSvm, TestSector, TestSpinTensor, TestSvm, TestTaylor, TestTargetForces, TestMomentum, TestNNProducer) | ~429 s (R104: cluster ~145 s, svm ~81 s, target-forces ~74 s, perturbative-levels ~25 s, explicit-momentum ~16 s, production ~5 s, operator-inventory ~2 s, ppi-h0 ~3 s, cluster PPI/StageB included; heavy label separate row) |
+| native CTest default set (`-LE heavy`, 95 tests with migration app gates included; R232 `check-all --parallel 12`) | `143.01 s` ctest default phase; heavy 4/4 `110.50 s`; legacy 23/23 `23.537 s`; reference data OK `47.8 s`; includes `TestJobSchema`, `TestBasisCli`, `TestSvmApp`, `TestDirectApp`, `TestLegacyApp` and all existing section gates |
 | native CTest heavy label (`-L heavy`, 4 tests incl. setup) | `111.7 s` R167/R168 `check-heavy` phase at `-j12` (4/4; heavy scans keep the default OpenMP environment); `117.3 s` R165 with `check-heavy` (`-j4`: ExportFixtures 14.6 s, ExportHeavyFixtures 40.7 s, TestReplayHeavy 55.6 s, TestCliHeavy 76.5 s); R101 serial ~122 s |
 | native replay: deuteron 10 ms; triton 30 ms; alpha 0.14 s; reduced n-alpha 1.7 s; a6 default 2.2 s; triton spin-local 0.36 s; alpha spin-local 1.1 s | peak RSS 9 / 30 / 116 / 319 / 774 / 291 / 425 MB |
 | `legacy`: `python -m unittest discover -s tests` (23 tests) | ~31 s on R101 (solver 6 s, job files 20 s) |
