@@ -1741,6 +1741,13 @@ ordering data model (O33):
   against an independent `Projector::directElement` linear reference.
   The spatial SVM path caches disk-backed `force.nnTable` loads by path
   and file stamp/size.
+- R225 corrects the L=1 separable pair/subset harmonic factor:
+  `separablePairSpatial` and `separableSubsetSpatial` now multiply the
+  linear Wick element by 3/(4 pi), matching the normalized-linear
+  convention of `Orbital.cpp` [eq:linear]. The missing factor had made
+  the separable pair and many-body matrix elements 4 pi/3 too large;
+  `TestExplicitSector` adds independent `directElement` pair and
+  many-body linear references at that convention.
 - R67 consumes fixture v6 `l1Basis` in a separate odd-parity L=1
   reference SVM path: `SvmOptions::referenceOrbitalL=1`,
   `buildReferenceSpace(spec, orbitalL)`, non-table explicit L=1

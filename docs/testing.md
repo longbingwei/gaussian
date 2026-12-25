@@ -505,7 +505,9 @@ CTest targets:
   TestPerturbativeLevels L=1 table-H0 retained parity. R222/R223/R224
   cover the H0-only reference path, explicit-spin/table OpenMP loops,
   systematic S/T/L sector parity and zero-norm guards with full-gate
-  golden-row parity.
+  golden-row parity. R225 fixes the L=1 separable pair/subset harmonic
+  normalization (3/(4 pi)) and adds independent `directElement` pair
+  and many-body linear references in `TestExplicitSector`.
 - `TestExplicitTensor` — P5-3b L=0<->L=2 spin rank-2 tensor / S-D
   transitions ([eq:tensor-transition], [eq:tensor-source]): validation,
   zero kernels, and rejection of mismatched term block grids, changed

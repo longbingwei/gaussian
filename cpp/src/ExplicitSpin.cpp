@@ -339,8 +339,12 @@ double separablePairSpatial(const double *Ba, const double *ua,
   double val = 0.0;
   for (int r = 0; r < dm; ++r)
     val += va[r] * x[r];
-  if (orbitalL == 1)
-    return pref * val;
+  if (orbitalL == 1) {
+    // Match the 3/(4 pi) harmonic factor of Orbital.cpp [eq:linear] for
+    // normalized linear primitives.
+    constexpr double kPi = 3.14159265358979323846264338327950288;
+    return pref * val * (3.0 / (4.0 * kPi));
+  }
   return pref * 2.0 * w2 * val * val;
 }
 
@@ -444,8 +448,12 @@ double separableSubsetSpatial(const double *Ba, const double *ua,
     val += va[a] * sol[a];
   const double base = std::pow(2.0 * kappa, 1.5 * r) * std::pow(detQa, -1.5) *
                       std::pow(detQb, -1.5) * std::pow(detN, -1.5);
-  if (orbitalL == 1)
-    return base * val;
+  if (orbitalL == 1) {
+    // Match the 3/(4 pi) harmonic factor of Orbital.cpp [eq:linear] for
+    // normalized linear primitives.
+    constexpr double kPi = 3.14159265358979323846264338327950288;
+    return base * val * (3.0 / (4.0 * kPi));
+  }
   return base * 2.0 * w2 * val * val;
 }
 

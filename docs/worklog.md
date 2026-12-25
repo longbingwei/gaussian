@@ -1,3 +1,45 @@
+# 2026-12-25: R225 fix L=1 separable pair harmonic normalization
+
+- Root cause of the 3n trap benchmark mismatch: `separablePairSpatial`
+  and `separableSubsetSpatial` in `cpp/src/ExplicitSpin.cpp` returned
+  the L=1 linear Wick bracket without the 3/(4 pi) harmonic factor used
+  by the normalized linear primitives in `Orbital.cpp` [eq:linear]
+  (`linearOverlap`/`linearKinetic`/`linearRho`). `shapeScale` carries
+  sqrt(4 pi/3) per side, so the L=1 separable pair and many-body matrix
+  elements were 4 pi/3 too strong. For the unitary 3n benchmark
+  (`hbar^2/m_N=41.4710733 MeV fm^2`, `R=1 fm`, `g2=-41.4710733 MeV`,
+  singlet-only unlike-spin S-wave, no 3NF, `L^pi=1^-`, `S=1/2`,
+  `T=3/2`) this gave `E3int=-82.816748 MeV` at x=0.02 instead of the
+  reference `+9.379206842 MeV`.
+- Fix: multiply the L=1 branches of `separablePairSpatial` and
+  `separableSubsetSpatial` by 3/(4 pi), matching the normalized-linear
+  convention and correcting both the separable singlet/triplet pair
+  path and the scalar many-body L=1 path.
+- Tests: `cpp/tests/TestExplicitSector.cpp` updates
+  `directL1ManyBodyReference` to include the 3/(4 pi) harmonic factor
+  and adds `directL1SeparablePairReference`, an independent
+  `Projector::directElement` pair reference using the public
+  spin-isospin pair projectors. `explicitSeparablePairPotential` matches
+  it for A=3 (S,T)=(1/2,1/2) and (1/2,3/2) to 2.2e-16; the A=4 L=1
+  many-body b=2/b=3 checks match to 5.6e-17/8.7e-19.
+- Benchmark rerun on `build/basis/triton_l1_320.txt` and
+  `build/basis/triton_l1_640.txt` with
+  `--sector 1,1,3,3,-1 --separable-pair -41.4710733,1.0,0.0,1.0`:
+  x=0.02 (hw=3.317685864 MeV) `E3int=9.396118` (320) / `9.390001`
+  (640) MeV vs `9.379206842`; x=0.01 (hw=1.658842932 MeV)
+  `E3int=4.670005` (320) / `4.669524` (640) MeV vs `4.659993088`.
+  These are intrinsic energies (no COM added), and the 320->640 trend
+  approaches the benchmark.
+- Docs: `docs/solver.md` R68 addendum and the `docs/testing.md`
+  `TestExplicitSector` bullet record the R225 normalization and direct
+  references.
+- Gates: targeted `TestExplicitSector`, `TestPerturbativeLevels`,
+  `TestSet0A3A4`, `TestSet2A3A4`, `TestCli`, `TestCgv2Cli` passed;
+  full `check-all --parallel 12` passed (default 90/90 in 145.19 s,
+  heavy 4/4 in 110.73 s, legacy 23/23 in 21.983 s, reference data OK
+  43.4 s); `clang-format --dry-run -Werror` on changed C++ files and
+  `git diff --check` clean.
+
 # 2026-12-25: R224 audit fixes for S/T/L validation, H0 stop and OpenMP tests
 
 - `cpp/src/ExplicitSpin.cpp`: `solveExplicitSpinSector` now rejects a

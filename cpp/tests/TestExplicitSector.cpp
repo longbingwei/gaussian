@@ -11,6 +11,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <unistd.h>
@@ -172,12 +173,145 @@ std::vector<double> directL1ManyBodyReference(int A, const Basis &basis,
         for (size_t ss = 0; ss < frames.subsets.size(); ++ss) {
           const SubsetElement e =
               directElement(Bi, ui, Rq, uq, d, frames, (int)ss, kappa, true);
-          spatial += e.linear;
+          spatial += (3.0 / (4.0 * kPi)) * e.linear;
         }
         const double coeff = strength * spatial;
         const auto &blk = permBlocks[(size_t)q];
         for (int z = 0; z < dim * dim; ++z)
           block[(size_t)z] += coeff * blk[(size_t)z];
+      }
+      for (int a = 0; a < dim; ++a)
+        for (int c = 0; c < dim; ++c) {
+          out[(size_t)(dim * i + a) * N + (dim * j + c)] =
+              pref * block[(size_t)a * dim + c];
+          out[(size_t)(dim * j + a) * N + (dim * i + c)] =
+              pref * block[(size_t)c * dim + a];
+        }
+    }
+  for (int r = 0; r < N; ++r)
+    for (int c = r + 1; c < N; ++c) {
+      const double v = 0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
+      out[(size_t)r * N + c] = out[(size_t)c * N + r] = v;
+    }
+  return out;
+}
+
+// Independent L=1 separable pair reference: pair spatial elements from
+// Projector::directElement linear elements (with the normalized-linear
+// 3/(4 pi) harmonic factor) and the public spin-isospin pair projectors.
+std::vector<double>
+directL1SeparablePairReference(int A, const Basis &basis, int twoS, int twoT,
+                               double rangeScaleFm,
+                               const SeparablePairForce &sep) {
+  constexpr double kPi = 3.14159265358979323846264338327950288;
+  const SpinIsospinSpace sp = spinIsospinSpace(A, twoS, twoT);
+  const int d = A - 1, n = basis.shapes, dim = sp.dim, N = dim * n;
+  const Geometry geo(A);
+  const auto &jac = geo.jacobiT();
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const SubsetFrames frames = subsetFrames(A, 2);
+  const int npair = (int)frames.subsets.size();
+  const double factorial = A == 3 ? 6.0 : 24.0;
+  const double r2 = rangeScaleFm * rangeScaleFm;
+  const double kappaS =
+      sep.singletMev != 0.0 && sep.singletRangeFm > 0.0
+          ? 4.0 * r2 / (sep.singletRangeFm * sep.singletRangeFm)
+          : 0.0;
+  const double kappaT =
+      sep.tripletMev != 0.0 && sep.tripletRangeFm > 0.0
+          ? 4.0 * r2 / (sep.tripletRangeFm * sep.tripletRangeFm)
+          : 0.0;
+  std::vector<double> dets((size_t)n), scales((size_t)n);
+  for (int i = 0; i < n; ++i) {
+    double inv[9];
+    dets[(size_t)i] =
+        inverseDeterminant(&basis.widths[(size_t)i * d * d], d, inv);
+    double x[4] = {};
+    solveSymmetric(&basis.widths[(size_t)i * d * d], d,
+                   &basis.directions[(size_t)i * d], x);
+    double q = 0.0;
+    for (int a = 0; a < d; ++a)
+      q += 0.5 * basis.directions[(size_t)i * d + a] * x[a];
+    scales[(size_t)i] = std::sqrt(4.0 * kPi / 3.0) / std::sqrt(q);
+  }
+  std::vector<std::vector<double>> rotated((size_t)nperm * n,
+                                           std::vector<double>(d * d));
+  std::vector<std::vector<double>> rotatedU((size_t)nperm * n,
+                                            std::vector<double>(d));
+  std::vector<std::vector<double>> permBlocks((size_t)nperm);
+  std::vector<std::vector<double>> projSinglet((size_t)npair);
+  std::vector<std::vector<double>> projTriplet((size_t)npair);
+  for (int k = 0; k < npair; ++k) {
+    projSinglet[(size_t)k] = sp.pairProjector(k, 0, 1);
+    projTriplet[(size_t)k] = sp.pairProjector(k, 1, 0);
+  }
+  for (int q = 0; q < nperm; ++q) {
+    double O[9] = {};
+    const auto &lab = sw.labels[(size_t)q];
+    for (int a = 0; a < d; ++a)
+      for (int b = 0; b < d; ++b) {
+        double sum = 0.0;
+        for (int j = 0; j < A; ++j)
+          sum += jac[(size_t)lab[(size_t)j] * d + a] * jac[(size_t)j * d + b];
+        O[a * d + b] = sum;
+      }
+    permBlocks[(size_t)q] = sp.permutationMatrix(lab, true);
+    for (int j = 0; j < n; ++j) {
+      const double *B = &basis.widths[(size_t)j * d * d];
+      double OB[9] = {}, R[9] = {};
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b)
+          for (int c = 0; c < d; ++c)
+            OB[a * d + b] += O[a * d + c] * B[c * d + b];
+      for (int a = 0; a < d; ++a)
+        for (int b = 0; b < d; ++b)
+          for (int c = 0; c < d; ++c)
+            R[a * d + b] += OB[a * d + c] * O[b * d + c];
+      std::copy_n(R, d * d, rotated[(size_t)q * n + j].data());
+      const double *u = &basis.directions[(size_t)j * d];
+      for (int a = 0; a < d; ++a) {
+        double sum = 0.0;
+        for (int b = 0; b < d; ++b)
+          sum += O[a * d + b] * u[b];
+        rotatedU[(size_t)q * n + j][a] = sum;
+      }
+    }
+  }
+  std::vector<double> out((size_t)N * N, 0.0);
+  for (int i = 0; i < n; ++i)
+    for (int j = 0; j < n; ++j) {
+      const double pref =
+          std::pow(std::pow(2.0, d) *
+                       std::sqrt(dets[(size_t)i] * dets[(size_t)j]),
+                   1.5) /
+          factorial * scales[(size_t)i] * scales[(size_t)j];
+      const double *Bi = &basis.widths[(size_t)i * d * d];
+      const double *ui = &basis.directions[(size_t)i * d];
+      std::vector<double> block((size_t)dim * dim, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const double *Rq = rotated[(size_t)q * n + j].data();
+        const double *uq = rotatedU[(size_t)q * n + j].data();
+        const auto &Q = permBlocks[(size_t)q];
+        for (int k = 0; k < npair; ++k) {
+          auto addPair = [&](double strength, double kappa,
+                             const std::vector<double> &P) {
+            if (strength == 0.0)
+              return;
+            const SubsetElement e =
+                directElement(Bi, ui, Rq, uq, d, frames, k, kappa, true);
+            const double coeff = strength * (3.0 / (4.0 * kPi)) * e.linear;
+            for (int a = 0; a < dim; ++a)
+              for (int c = 0; c < dim; ++c) {
+                double sum = 0.0;
+                for (int b = 0; b < dim; ++b)
+                  sum += P[(size_t)a * dim + b] * Q[(size_t)b * dim + c];
+                block[(size_t)a * dim + c] += coeff * sum;
+              }
+          };
+          addPair(sep.singletMev, kappaS, projSinglet[(size_t)k]);
+          addPair(sep.tripletMev, kappaT, projTriplet[(size_t)k]);
+        }
       }
       for (int a = 0; a < dim; ++a)
         for (int c = 0; c < dim; ++c) {
@@ -1053,6 +1187,20 @@ int main() {
     for (size_t k = 0; k < hsep.size(); ++k)
       sepDiff = std::max(sepDiff, std::fabs(hsep[k] - hkin[k]));
     CHECK(sepDiff > 1e-8 * std::max(1.0, kinScale));
+    for (auto [twoS, twoT] : std::vector<std::pair<int, int>>{{1, 1}, {1, 3}}) {
+      const std::vector<double> sepRef =
+          directL1SeparablePairReference(3, b1, twoS, twoT, fz.rangeFm, sep);
+      const std::vector<double> sepGot =
+          explicitSeparablePairPotential(3, b1, fz.rangeFm, twoS, twoT, 1, sep);
+      const double pairScale = std::max(
+          1.0,
+          maxAbsDifference(sepRef, std::vector<double>(sepRef.size(), 0.0)));
+      const double pairErr = maxAbsDifference(sepGot, sepRef);
+      CHECK(pairErr < 1e-11 * pairScale);
+      std::printf("  L=1 separable pair (%d,%d) direct reference: err %.2e "
+                  "scale %.2e\n",
+                  twoS, twoT, pairErr, pairScale);
+    }
     Basis badDir = b1;
     badDir.directions[0] = std::numeric_limits<double>::infinity();
     bool badDirThrew = false;
