@@ -1,3 +1,37 @@
+# 2026-12-25: cgv1 app split plan self-consistency revisions (O58/O59)
+
+- Revised `docs/cgv1-app-split-plan.md`: O58 is the umbrella
+  "cgv2-first CLI migration and cgv1 app split"; R226 is phase 0 cgv2
+  job-file ergonomics (force-set-only templates, `job --explain`,
+  diagnostics) and is not an app split. The cgv1 app is feature-frozen
+  and behavior-frozen while decomposed; `gausscode_core` stays
+  numerically unchanged; new `gausscode_cli` holds shared key
+  metadata/parsers, per-front-end policies and fixture/basis I/O.
+- Decisions: `gausscode` remains a permanent thin in-process
+  compatibility facade; O59 evaluates its retirement after the
+  O58/R231 migration; `gausscode-legacy` is test/reference-only; the
+  Python UI is frozen and deprecated; `gausscode basis` remains the
+  temporary basis-generation path until R228. W2 note: cgv2 has no
+  explicit W2 placement (`--stop-at W2` is the iterated W1 term);
+  explicit W2 is a direct first-order expectation if ever needed, so
+  legacy W2/N2LO/PPI/table-driven paths stay test/reference-only.
+- `docs/open-items.md`: expanded O58, added O59 and marked O55
+  frozen/deprecated; `docs/README.md` and `docs/ui.md` synced.
+- Documentation-only change; no code or tests. R226 is not started.
+
+# 2026-12-25: cgv1 app split plan and UI freeze (O58)
+
+- Filed `docs/cgv1-app-split-plan.md` as the active highest-priority plan
+  (O58): cgv2-first force-set CLI, shared CLI/job schema, extraction of
+  `gausscode-basis`/`gausscode-svm`/`gausscode-direct`/`gausscode-legacy`,
+  frozen cgv1 app as reference/compatibility facade, unchanged
+  `gausscode_core`, and frozen Python UI. Immediate split R226 is
+  cgv2-only job-file ergonomics (`template`, `job --explain`, diagnostics).
+- `docs/open-items.md`: added O58 at the top of Highest priority and moved
+  O45 below it; `docs/README.md` indexes the plan and lists O01-O58;
+  `docs/ui.md` records the UI freeze.
+- Documentation-only change; no code or tests. R226 is not started.
+
 # 2026-12-25: R225 fix L=1 separable pair harmonic normalization
 
 - Root cause of the 3n trap benchmark mismatch: `separablePairSpatial`

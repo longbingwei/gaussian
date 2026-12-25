@@ -22,12 +22,13 @@ memos live in `../legacy/` (`../legacy/README.md`,
 | `codestyle.md` | coding style: C++ naming/format (`cpp/` incl. `GaussianKernel.cpp`), legacy Python conventions (`legacy/`), equation references, memo policy, commit gates; enforcement via `../.clang-format` | current |
 | `testing.md` | change gates, native CTest inventory, build/options, NN producer, reference-data protocol, legacy reference suite pointer, measured run times | current |
 | `force-set-refactor-plan.md` | active force-set refactor plan (O44): Set 0/1/2 definitions, separable pair/many-body placement rules, parameter-file input, committed job examples and layered Set-0/1/2 test hierarchy; accepted amendment checklist | plan |
+| `cgv1-app-split-plan.md` | active cgv2-first CLI migration and cgv1 app split plan (O58/O59): `gausscode_cli` shared metadata/parsers/fixture I/O, per-front-end schema policies, basis/SVM/direct apps, legacy test/reference-only, permanent compatibility facade with retirement evaluation (O59), frozen/deprecated Python UI; R226 phase 0 cgv2 job-file ergonomics | plan |
 | `cgv2.md` | compact tiered CG-v2 plan: normative Set 0/1/2 physics/schema/validation, binding invariants, candidate architecture, symmetry/conservation capability inquiry design, parked Set-3/A=7-8/symmetry spikes and staged oracle-parity tests | plan |
 | `refacCGv1.md` | discussion/assessment note: current cgv1/cgv2/legacy structure, fdv2-style refactoring prospect, risk slices and audit corrections | assessment |
 | `cli-ui-plan.md` | agreed CLI UI design (O47, implemented): native CSV/table output (R170), standalone Python CSV analysis report (R171) and job-runner dispatcher with a2–a6 presets (R173) | plan |
 | `test-suite-split-plan.md` | plan and implementation record for splitting the monolithic `TestCluster`, `TestSvm` and `TestTargetForces` tests into section-filtered CTest entries with parallel full-gate support (R165; gate integration R167; follow-ups R168) | plan |
 | `a6-all-component-plan.md` | O45 design note for all-component A=6 perturbation: selected-component driver audit, component/multiplet structure, component-loop vs full-driver options, validation plan, CLI/record/CSV design and open decisions (R169, pending review) | plan |
-| `open-items.md` | living register of open work (O01–O57; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
+| `open-items.md` | living register of open work (O01–O59; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
 | `archive/README.md` | archive index: `CG_CPP_Plan.md` (C++ migration and few-body EFT plan, P0–P10, with the fdv2/nn2b producer note), `audit.md` (audit of that plan, 2026-12-17) and `cgv2-fdv2-review.md` (CG-v2 fdv2 architecture review snapshot, 2026-12-22); historical records, not current documentation | archive |
 | `../legacy/README.md` | frozen legacy Python reference: install/run/Python interface, legacy job files and tests | legacy |
@@ -62,7 +63,8 @@ Git.
   `testing.md` (native CTest, fixture bridge, reference-data protocol).
 - Reference data and legacy comparison: `../examples/README.md`,
   `../legacy/docs/testing.md` and `../legacy/README.md`.
-- Open work: `open-items.md`; active force-set plan:
+- Open work: `open-items.md`; active cgv1 app split plan:
+  `cgv1-app-split-plan.md`; active force-set plan:
   `force-set-refactor-plan.md`; cgv2 plan: `cgv2.md`; cgv1 structure and
   refactoring assessment: `refacCGv1.md`; CLI output/runner design:
   `cli-ui-plan.md`; test-suite split plan: `test-suite-split-plan.md`;

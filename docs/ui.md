@@ -1,5 +1,11 @@
 # Python UI manual (`gausscode_ui`)
 
+Status (2026-12-25): the Python UI is frozen and deprecated; no new
+systems (including A=4) are being added. It remains tested and documented
+until native replacements make retirement reasonable (O58; retirement
+evaluation O59). The active CLI direction is the cgv2-first migration in
+`cgv1-app-split-plan.md` (O58).
+
 `scripts/gausscode_ui.py` is the standard-library-only Python UI over the
 native `gausscode-cgv2 job` and `gausscode job` commands. It supports
 deuteron (A=2) and A=3 (3n/3H/3He/3p) force-set jobs, and dense cgv1
