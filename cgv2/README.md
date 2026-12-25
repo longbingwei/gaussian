@@ -137,7 +137,8 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   option/key rejection contract (R181/R182/R189/R190); R236 adds the
   compact vertical `--format table` summary and `--format wide` grid
   coverage; R238 adds named `sector` syntax (legacy positional still
-  accepted); R199 adds
+  accepted); R243 checks committed realistic A=3 L=1/L=2 examples and
+  their 320/640 bases; R199 adds
   scattering-target inventory/job/flag tests and independent-range
   Set-2 runs; R214 adds A=3/4 L=1 or L=2 capabilities/run/job/state tests,
   Set-1 S-wave L>0 coverage, zero-direction rejection and L=3 rejection.

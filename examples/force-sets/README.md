@@ -10,11 +10,22 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   basis`; `scripts/gausscode_ui.py basis list|check|create|refresh`
   manages native bases under `build/basis` and lists these committed
   toy bases/read-only legacy `build/fixtures` sets.
-- `bases/` (shared): committed realistic spin-local force-set bases used
-  by the UI defaults: `deuteron.txt` (160 isotropic X/R widths via native
-  `basis import`) and `triton.txt` (native trial family, 320 shapes, seed
-  513). Both use zero base force (`force spin-local 2.0 0.0 0.0`) and
-  `traps 0.0`; see the basis tutorial in `docs/ui.md`.
+- `bases/` (shared): committed realistic spin-local force-set bases. UI
+  defaults: `deuteron.txt` (160 isotropic X/R widths via native `basis
+  import`) and `triton.txt` (native trial family, 320 shapes, seed 513).
+  Direction-bearing A=3 trial bases: `triton_l1_320.txt`,
+  `triton_l1_640.txt` (fixture sector L=1 S=1/2 J=3/2 T=3/2 parity=-)
+  and `triton_l2_320.txt`, `triton_l2_640.txt` (fixture sector L=2
+  S=1/2 J=3/2 T=1/2 parity=+). All use zero base force
+  (`force spin-local 2.0 0.0 0.0`) and `traps 0.0`; see the basis
+  tutorial in `docs/ui.md`.
+- `realistic/` (shared): committed runnable A=3 examples
+  `triton_l1_640.job` (3n L=1 in a trap) and `triton_l2_640.job`
+  (3H L=2 in a trap), using the direction-bearing 640-shape bases and
+  named sector syntax; the matching 320-shape bases are available for
+  convergence comparisons. The Set-0 inventory's fitted H0 3NF is
+  calibrated on the 320-shape L=0 triton base, so these L>0 energies are
+  illustrative.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
@@ -55,6 +66,10 @@ cmake --build build --parallel
 build/gausscode job examples/force-sets/set0/triton.job
 build/gausscode job examples/force-sets/set1/deuteron.job
 build/gausscode job examples/force-sets/set2/nalpha.job
+build/cgv2/gausscode-cgv2 job \
+  examples/force-sets/realistic/triton_l1_640.job --format table
+build/cgv2/gausscode-cgv2 job \
+  examples/force-sets/realistic/triton_l2_640.job --format table
 ```
 
 Override outputs on the command line:

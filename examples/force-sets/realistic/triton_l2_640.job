@@ -1,0 +1,40 @@
+# A=3 triton L=2 3H trap example (run from repo root).
+#
+# Job files use `key = value`; `#` starts a comment. CLI key=value
+# overrides beat the file. Uses the shared cgv2 force-set job format.
+# More keys/defaults: build/cgv2/gausscode-cgv2 job --keys triton
+# Inspect resolved values: build/cgv2/gausscode-cgv2 job <file> --explain
+# Validate without solving: build/cgv2/gausscode-cgv2 job <file> --check
+#
+# Job system (deuteron|triton|alpha|n-alpha|a6); must match the fixture.
+system = triton
+# Committed direction-bearing L=2 triton base (native trial family, 640
+# shapes, seed 513; fixture sector L=2 S=1/2 J=3/2 T=1/2 parity=+).
+# Use examples/force-sets/bases/triton_l2_320.txt for the 320-shape
+# convergence set.
+basis = examples/force-sets/bases/triton_l2_640.txt
+# Force-set inventory (path relative to repository root); the fitted H0
+# 3NF is calibrated on the 320-shape L=0 triton base, so this L=2 energy
+# is illustrative.
+inventory = examples/force-sets/set0/set0.inv
+# Force set selector (0|1|2); must match the inventory's force_set.
+force_set = 0
+# Trap hbar*omega0 in MeV (0 = free space; A=2..4 accept 0 or positive).
+omega0 = 5.0
+# Requested levels; the force-set/cgv2 driver supports levels = 1.
+levels = 1
+# Explicit named reference sector: 3H L=2, S=1/2, J=3/2, T=1/2, parity=+.
+sector = L=2, S=1/2, J=3/2, T=1/2, parity=+
+# Physical M_T projection: 3H (Z=1, two_mt = 2Z - 3 = -1).
+two_mt = -1
+#
+# Optional run controls (uncomment; CLI key=value overrides beat these):
+# stop_at = W2             # H0|W1|W2 (default W2)
+# overlap_tolerance = 1e-08
+# format = csv             # csv|table|wide (wide: cgv2; CLI --format overrides)
+# csv = out.csv            # redirect CSV output
+# record = out.rec         # run record with hashes/provenance
+# state = out.state        # single-channel state export
+#
+# L>0 currently supports central Set 0/1/2 W1 sources only; tensor/P-wave
+# L'!=L response is parked in O57.

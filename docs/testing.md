@@ -221,7 +221,9 @@ CTest targets:
   `job=`; R236 checks the cgv2 `--format table` summary, `--format
   wide` grid and `format` metadata; R238 checks named sector job/template/
   explain coverage; R240 checks many-body term summary/`--explain` lines;
-  golden rows, record/table, `--two-mt`,
+  R243 checks the committed realistic A=3 L=1/L=2 example jobs and
+  320/640 bases via `job --check`/`--explain`; golden rows, record/table,
+  `--two-mt`,
   `--stop-at H0|W1|W2`
   (including H0 v2 state), `--trap`, `--term-w1`, `--state`
   reference/psi1 export and record pointer/hash, full-row cgv1 CLI parity

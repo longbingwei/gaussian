@@ -657,6 +657,35 @@ int main() {
     CHECK(runCapture(cgv2, "job \"examples/force-sets/set0/a6.job\" --explain",
                      out, err, root) == 0);
     CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+    // R243: committed realistic A=3 L=1/L=2 example jobs and bases.
+    struct RealisticCase {
+      const char *job;
+      const char *basis320;
+      const char *sector;
+      const char *twoMt;
+    };
+    const RealisticCase realisticCases[] = {
+        {"examples/force-sets/realistic/triton_l1_640.job",
+         "examples/force-sets/bases/triton_l1_320.txt",
+         "L=1, S=1/2, J=3/2, T=3/2, parity=-", "-3"},
+        {"examples/force-sets/realistic/triton_l2_640.job",
+         "examples/force-sets/bases/triton_l2_320.txt",
+         "L=2, S=1/2, J=3/2, T=1/2, parity=+", "-1"}};
+    for (const RealisticCase &rc : realisticCases) {
+      const std::string job = std::string("job \"") + rc.job + "\"";
+      CHECK(runCapture(cgv2, job + " --check", out, err, root) == 0);
+      CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+      CHECK(runCapture(cgv2, job + " basis=\"" + rc.basis320 + "\" --check",
+                       out, err, root) == 0);
+      CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+      CHECK(runCapture(cgv2, job + " --explain", out, err, root) == 0);
+      const std::string explanation = readAll(out);
+      CHECK(explanation.find(std::string("sector: ") + rc.sector +
+                             " (job)\n") != std::string::npos);
+      CHECK(explanation.find(std::string("two_mt: ") + rc.twoMt + "\n") !=
+            std::string::npos);
+      CHECK(explanation.find("capability: ok\n") != std::string::npos);
+    }
 
     // --check equals capabilities for the same options (and run flag mode
     // also records job=-).

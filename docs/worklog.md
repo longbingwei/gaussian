@@ -1,3 +1,28 @@
+# 2026-12-25: R243 commit realistic A=3 L=1/L=2 example jobs and bases
+
+- Committed deterministic direction-bearing triton trial bases under
+  `examples/force-sets/bases/`: `triton_l1_320.txt`, `triton_l1_640.txt`
+  (seed 513, `--orbital-l 1`, fixture sector `1 1 3 3 -1` for 3n L=1)
+  and `triton_l2_320.txt`, `triton_l2_640.txt` (seed 513,
+  `--orbital-l 2`, fixture sector `2 1 3 1 1` for 3H L=2); all use
+  zero spin-local base force and `traps 0.0`.
+- Added `examples/force-sets/realistic/triton_l1_640.job` (3n L=1 trap,
+  named sector, `two_mt = -3`) and `triton_l2_640.job` (3H L=2 trap,
+  named sector, `two_mt = -1`), using the Set-0 inventory and the
+  640-shape bases; the matching 320-shape bases are noted for
+  convergence comparisons. Both pass `job --check` and full
+  `--format table` runs.
+- Extended `TestCgv2Cli` to check both realistic jobs, both 320-shape
+  bases, named sectors and `two_mt` via `--check`/`--explain`; synced
+  `examples/force-sets/README.md`, `examples/README.md`,
+  `docs/manual.md`, `docs/forces.md`, `docs/testing.md`, `docs/ui.md`
+  and `cgv2/README.md`.
+- Checks: `TestCgv2Cli` passed (38.15 s); `TestGausscodeUi` passed
+  (85 tests in 37.596 s); direct `--check`/`--format table` runs for
+  both realistic jobs passed; `clang-format --dry-run -Werror` on
+  `TestCgv2Cli.cpp`, `git diff --check` and the Markdown relative-link
+  check (0 missing) clean. No solver, CSV or record changes.
+
 # 2026-12-25: R242 fix A=5/6 example cgv2 commands and L=1/L=2 docs
 
 - The A=5/6 force-set example jobs (`examples/force-sets/set{0,1,2}/

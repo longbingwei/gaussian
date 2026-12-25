@@ -61,7 +61,7 @@ interfaces; this memo is the capability index.
 | A=2 force-set channel path | channel-resolved 1S0/3S1 radial Gaussian H0 + W1 separable pair/contacts | `PerturbativeSector` A=2 explicit channel, CLI deuteron `--inventory` | A=2 S-wave first cut (no 3NF/4NF, no SD/3P0 contacts/non-S-wave blocks); legacy dense deuteron unchanged |
 | Set-1 W1 table source | standalone incremental W1 nn2b table (no H0 table) | `TableW1Source`; `--nn-table-w1`; `table-w1` inventory term | A=2 S-wave; A=3/4 full named/pw/scalar; A=5/6 S/L0 S-wave; A=5 P full; A=5/6 SD S-wave+SD/L0<->L2; record/CSV W1 table provenance |
 | Set-2 separable H0/W1 | independent central+spin-spin separable 2NF in H0 and W1 | `force_set=2`; H0/W1 `SeparablePair`; `spec.separableH0` | A=2 channel path, A=3,4 explicit sectors, A=5,6 selected-component/SD-response cluster paths; golden rows in `TestSet2A2`/`TestSet2A3A4`/`TestSet2A5A6` |
-| Force-set example tiers | committed tiny A=2–6 jobs, toy bases, tables and per-system inventories | `examples/force-sets/set{0,1,2}` | `TestSet0/1/2Examples` (`setN;examples;fast;cli`) |
+| Force-set example tiers | committed tiny A=2–6 jobs, toy bases, tables and per-system inventories; realistic A=3 L=1/L=2 jobs and 320/640 direction-bearing bases | `examples/force-sets/set{0,1,2}`, `examples/force-sets/realistic`, `examples/force-sets/bases` | `TestSet0/1/2Examples` (`setN;examples;fast;cli`); L=1/L=2 job `--check` in `TestCgv2Cli` |
 
 The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
 separable Gaussian projectors. There is no spin-isospin-dependent 3NF,
