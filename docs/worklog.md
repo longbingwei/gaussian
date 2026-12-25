@@ -1,3 +1,22 @@
+# 2026-12-25: R230 gausscode-direct app and facade routing
+
+- Moved the cgv1 app orchestration into
+  `cpp/src/GausscodeMain.cpp`/`cpp/inc/gausscode/GausscodeMain.h` in
+  `gausscode_cli` as `runGausscodeMain(args, mode, programName)` with
+  Facade/Direct/Legacy modes. `cpp/app/Gausscode.cpp` is now a thin
+  permanent facade; new `cpp/app/GausscodeDirect.cpp` target
+  `gausscode-direct` rejects inventory/perturbative jobs and basis/SVM
+  subcommands with pointers to the dedicated apps/cgv2/legacy.
+- Routing: no inventory -> direct; inventory -> cgv2/legacy pointer in
+  direct mode; facade preserves the legacy cgv1 behavior unchanged.
+- Tests: new `TestDirectApp` compares dense-job CSV bytes from the facade
+  and `gausscode-direct`, checks inventory-job rejection and basis/SVM
+  routing; `TestCli`/targeted tests pass.
+- Docs: `docs/manual.md`, `docs/testing.md` and `docs/worklog.md`
+  updated.
+- Checks: `TestDirectApp` passed (0 failures); clang-format clean. Full
+  migration gates run before landing the split series.
+
 # 2026-12-25: R229 gausscode-svm app
 
 - Extracted `runSvmCommand` from `cpp/app/Gausscode.cpp` into

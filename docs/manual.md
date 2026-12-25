@@ -879,6 +879,21 @@ interactive form hides W1 many-body prompts at `H0` and restores them at
 unsupported systems and the `state` job key; exit codes are 0 (ok) and
 2 (any problem).
 
+## Standalone cgv1-family apps (R228-R230)
+
+`gausscode` remains the permanent compatibility facade over the shared
+in-process entry points. The focused entry points are:
+
+- `gausscode-basis` — basis generation/import (same arguments as
+  `gausscode basis`; R228);
+- `gausscode-svm` — SVM driver (same arguments as `gausscode svm`; R229);
+- `gausscode-direct` — direct-Hamiltonian solves (same arguments as
+  `gausscode <system>` or `gausscode job` for dense/no-inventory jobs;
+  rejects inventory/perturbative jobs with pointers to cgv2/legacy; R230).
+
+`gausscode basis`, `gausscode svm` and the direct cgv1 command paths remain
+available through the facade.
+
 ## cgv2 CLI (`gausscode-cgv2`)
 
 Thin Set 0/1/2 front end over the cgv2 force-set reader/adapter (built at

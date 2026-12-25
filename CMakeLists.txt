@@ -155,7 +155,8 @@ add_library(gausscode_cli STATIC
   cpp/src/JobSchema.cpp
   cpp/src/FixtureIo.cpp
   cpp/src/BasisCli.cpp
-  cpp/src/SvmCli.cpp)
+  cpp/src/SvmCli.cpp
+  cpp/src/GausscodeMain.cpp)
 target_link_libraries(gausscode_cli PUBLIC gausscode_core)
 target_compile_options(gausscode_cli PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
@@ -170,6 +171,10 @@ add_executable(gausscode-svm cpp/app/GausscodeSvm.cpp)
 target_link_libraries(gausscode-svm PRIVATE gausscode_cli gausscode_core)
 target_compile_options(gausscode-svm PRIVATE -Wall -Wextra)
 
+add_executable(gausscode-direct cpp/app/GausscodeDirect.cpp)
+target_link_libraries(gausscode-direct PRIVATE gausscode_cli gausscode_core)
+target_compile_options(gausscode-direct PRIVATE -Wall -Wextra)
+
 enable_testing()
 
 function(gausscode_add_test_executable name)
@@ -181,7 +186,8 @@ function(gausscode_add_test_executable name)
     GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
     GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>"
     GAUSSCODE_BASIS_BINARY="$<TARGET_FILE:gausscode-basis>"
-    GAUSSCODE_SVM_BINARY="$<TARGET_FILE:gausscode-svm>")
+    GAUSSCODE_SVM_BINARY="$<TARGET_FILE:gausscode-svm>"
+    GAUSSCODE_DIRECT_BINARY="$<TARGET_FILE:gausscode-direct>")
   set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
 endfunction()
 
@@ -245,6 +251,8 @@ gausscode_add_test(TestBasisCli LABELS "shared;fast;cli")
 add_dependencies(TestBasisCli gausscode gausscode-basis)
 gausscode_add_test(TestSvmApp LABELS "shared;fast;cli")
 add_dependencies(TestSvmApp gausscode gausscode-svm)
+gausscode_add_test(TestDirectApp LABELS "shared;fast;cli")
+add_dependencies(TestDirectApp gausscode gausscode-direct)
 gausscode_add_test_executable(TestSvm)
 gausscode_add_test(TestResponseSvm LABELS "shared;fast")
 gausscode_add_test(TestProductionBasis LABELS "shared;fast")
