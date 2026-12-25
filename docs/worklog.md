@@ -1,3 +1,29 @@
+# 2026-12-26: R245 add realistic A=4 alpha L=0/L=1/L=2 examples and bases
+
+- Committed deterministic A=4 alpha trial bases under
+  `examples/force-sets/bases/`: `alpha_{160,320,640}.txt` (L=0),
+  `alpha_l1_{160,320,640}.txt` (fixture sector `1 0 2 0 -1`) and
+  `alpha_l2_{160,320,640}.txt` (fixture sector `2 0 4 0 1`); seed 817,
+  zero spin-local base force and `traps 0.0`.
+- Added realistic examples
+  `examples/force-sets/realistic/alpha_l0_640.job` (L=0 S=0 J=0 T=0
+  parity=+, free space), `alpha_l1_640.job` (L=1 S=0 J=1 T=0 parity=-,
+  trap 5.0) and `alpha_l2_640.job` (L=2 S=0 J=2 T=0 parity=+, trap
+  5.0), all with `two_mt = 0`, Set-0 inventory, 640-shape bases and the
+  commented force-override/stop-level cookbook; 160/320-shape alpha
+  bases are available as overrides.
+- Extended `TestCgv2Cli` realistic coverage for all three alpha jobs,
+  named sectors, `two_mt = 0`, and all nine alpha bases (160/320/640
+  for L=0/L=1/L=2); synced `examples/force-sets/README.md`,
+  `examples/README.md`, `docs/manual.md`, `docs/forces.md`,
+  `docs/testing.md`, `docs/ui.md` and `cgv2/README.md`.
+- Checks: `TestCgv2Cli` and `TestSet0/1/2Examples` passed (4/4 in
+  88.73 s); `TestGausscodeUi` passed (85 tests in 62.510 s); direct
+  `--format table` runs for all three alpha L=0/L=1/L=2 jobs passed;
+  `clang-format --dry-run -Werror` on `TestCgv2Cli.cpp`,
+  `git diff --check` and the Markdown relative-link check (0 missing)
+  clean. No solver, CSV or record changes.
+
 # 2026-12-25: R244 add realistic L=0/deuteron examples and override cookbook
 
 - Added `examples/force-sets/bases/triton_640.txt` (640-shape L=0 trial

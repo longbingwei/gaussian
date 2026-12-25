@@ -343,9 +343,10 @@ Interactive state rules:
 The committed force-set toy bases under `examples/force-sets/toy-bases/`
 are tiny smoke bases; the committed realistic bases live under
 `examples/force-sets/bases/` (`deuteron.txt` 160 shapes, `triton.txt`
-320 shapes, `triton_640.txt` 640 shapes, plus direction-bearing triton
-L=1/L=2 320/640-shape bases; all zero-force spin-local with
-`traps 0.0`). Native generated bases are managed under `build/basis/`
+320 shapes, `triton_640.txt` 640 shapes, direction-bearing triton
+L=1/L=2 320/640-shape bases, and alpha L=0/L=1/L=2 160/320/640-shape
+bases; all zero-force spin-local with `traps 0.0`). Native generated
+bases are managed under `build/basis/`
 (git-ignored); legacy replay fixtures live
 under `build/fixtures/` and `build/fixtures/heavy/`. The UI only
 inspects paths, sizes and SHA-256 hashes; no fixture schema is parsed.

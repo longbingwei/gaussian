@@ -1,0 +1,53 @@
+# A=4 alpha L=0 ground-state example (run from repo root).
+#
+# Job files use `key = value`; `#` starts a comment. CLI key=value
+# overrides beat the file. Uses the shared cgv2 force-set job format.
+# More keys/defaults: build/cgv2/gausscode-cgv2 job --keys alpha
+# Inspect resolved values: build/cgv2/gausscode-cgv2 job <file> --explain
+# Validate without solving: build/cgv2/gausscode-cgv2 job <file> --check
+#
+# Job system (deuteron|triton|alpha|n-alpha|a6); must match the fixture.
+system = alpha
+# Committed 640-shape realistic L=0 alpha base (native trial family,
+# seed 817; no fixture sector line, so the job sets it explicitly).
+# Use examples/force-sets/bases/alpha_160.txt or alpha_320.txt for smaller
+# convergence/check sets.
+basis = examples/force-sets/bases/alpha_640.txt
+# Force-set inventory (path relative to repository root); the shared
+# Set-0 H0 3NF is calibrated on the 320-shape L=0 triton base, so this
+# alpha energy is illustrative.
+inventory = examples/force-sets/set0/set0.inv
+# Force set selector (0|1|2); must match the inventory's force_set.
+force_set = 0
+# Trap hbar*omega0 in MeV (0 = free space; A=2..4 accept 0 or positive).
+omega0 = 0.0
+# Requested levels; the force-set/cgv2 driver supports levels = 1.
+levels = 1
+# Explicit named reference sector: alpha L=0, S=0, J=0, T=0, parity=+.
+sector = L=0, S=0, J=0, T=0, parity=+
+# Physical M_T projection: alpha has T=0 (two_mt = 0).
+two_mt = 0
+#
+# Force-parameter override examples (uncomment; CLI key=value wins):
+# Pair H0 targets replace the inventory H0 pair entirely; choose exactly
+# two of a/r_e/R (Set 2 uses pair_h0_singlet_*/pair_h0_triplet_*):
+# pair_h0_a_fm = 14.04720563349528
+# pair_h0_re_fm = 2.2165
+# # or pair_h0_a_fm + pair_h0_range_fm:
+# # pair_h0_range_fm = 2.0
+# Many-body overrides: `term` replaces the H0 list, `term_w1` replaces
+# the W1 list, and no_* removes terms after overrides:
+# term = 3,1.0,12.1012896718457
+# term_w1 = 3,2.0,-4.0 4,1.2,1.5
+# no_h0_3nf = yes
+# no_w1_3nf = yes
+# no_w1_4nf = yes
+#
+# Optional run controls (uncomment; CLI key=value overrides beat these):
+# stop_at = W2             # H0|W1|W2 (default W2); H0 keeps E1/E2 at 0
+#                          # but still lists the full H0+W1 inventory
+# overlap_tolerance = 1e-08
+# format = csv             # csv|table|wide (wide: cgv2; CLI --format overrides)
+# csv = out.csv            # redirect CSV output
+# record = out.rec         # run record with hashes/provenance
+# state = out.state        # single-channel state export

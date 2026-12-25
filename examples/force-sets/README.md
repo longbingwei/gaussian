@@ -17,20 +17,25 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   Direction-bearing A=3 trial bases: `triton_l1_320.txt`,
   `triton_l1_640.txt` (fixture sector L=1 S=1/2 J=3/2 T=3/2 parity=-)
   and `triton_l2_320.txt`, `triton_l2_640.txt` (fixture sector L=2
-  S=1/2 J=3/2 T=1/2 parity=+). All use zero base force
-  (`force spin-local 2.0 0.0 0.0`) and `traps 0.0`; see the basis
-  tutorial in `docs/ui.md`.
+  S=1/2 J=3/2 T=1/2 parity=+). A=4 alpha trial bases use seed 817:
+  `alpha_{160,320,640}.txt` (L=0), `alpha_l1_{160,320,640}.txt`
+  (fixture sector L=1 S=0 J=1 T=0 parity=-) and
+  `alpha_l2_{160,320,640}.txt` (fixture sector L=2 S=0 J=2 T=0
+  parity=+). All use zero base force (`force spin-local 2.0 0.0 0.0`)
+  and `traps 0.0`; see the basis tutorial in `docs/ui.md`.
 - `realistic/` (shared): committed runnable realistic examples:
   `deuteron_160.job` (A=2 L=0 channel path, 160 shapes),
   `triton_l0_320.job` and `triton_l0_640.job` (3H L=0 ground state),
-  `triton_l1_640.job` (3n L=1 in a trap) and `triton_l2_640.job`
-  (3H L=2 in a trap). The A=3 jobs use named sector syntax and the
-  matching 320-shape bases are available for convergence comparisons.
-  Job comments include commented force-parameter override examples
-  (`pair_h0_*` targets, `term`/`term_w1`, `no_*` flags) and the
-  `stop_at = H0` inventory note. The Set-0 inventory's fitted H0 3NF is
-  calibrated on the 320-shape L=0 triton base, so the L=1/L=2 energies
-  are illustrative.
+  `triton_l1_640.job` (3n L=1 in a trap), `triton_l2_640.job`
+  (3H L=2 in a trap), and `alpha_l0_640.job`,
+  `alpha_l1_640.job`, `alpha_l2_640.job` (A=4 L=0/L=1/L=2, with
+  160/320/640 alpha bases available for convergence comparisons).
+  The A=3/A=4 jobs use named sector syntax. Job comments include
+  commented force-parameter override examples (`pair_h0_*` targets,
+  `term`/`term_w1`, `no_*` flags) and the `stop_at = H0` inventory
+  note. The Set-0 inventory's fitted H0 3NF is calibrated on the
+  320-shape L=0 triton base, so the L>0 and alpha energies are
+  illustrative.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
@@ -79,6 +84,12 @@ build/cgv2/gausscode-cgv2 job \
   examples/force-sets/realistic/triton_l1_640.job --format table
 build/cgv2/gausscode-cgv2 job \
   examples/force-sets/realistic/triton_l2_640.job --format table
+build/cgv2/gausscode-cgv2 job \
+  examples/force-sets/realistic/alpha_l0_640.job --format table
+build/cgv2/gausscode-cgv2 job \
+  examples/force-sets/realistic/alpha_l1_640.job --format table
+build/cgv2/gausscode-cgv2 job \
+  examples/force-sets/realistic/alpha_l2_640.job --format table
 ```
 
 Override outputs on the command line:

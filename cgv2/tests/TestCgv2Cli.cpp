@@ -701,6 +701,45 @@ int main() {
     CHECK(deuteronExplanation.find("sector: none\n") != std::string::npos);
     CHECK(deuteronExplanation.find("two_mt: none\n") != std::string::npos);
     CHECK(deuteronExplanation.find("capability: ok\n") != std::string::npos);
+    // R245: committed realistic A=4 alpha L=0/L=1/L=2 jobs and 160/320/640
+    // bases.
+    struct AlphaCase {
+      const char *job;
+      const char *bases[3];
+      const char *sector;
+    };
+    const AlphaCase alphaCases[] = {
+        {"examples/force-sets/realistic/alpha_l0_640.job",
+         {"examples/force-sets/bases/alpha_160.txt",
+          "examples/force-sets/bases/alpha_320.txt",
+          "examples/force-sets/bases/alpha_640.txt"},
+         "L=0, S=0, J=0, T=0, parity=+"},
+        {"examples/force-sets/realistic/alpha_l1_640.job",
+         {"examples/force-sets/bases/alpha_l1_160.txt",
+          "examples/force-sets/bases/alpha_l1_320.txt",
+          "examples/force-sets/bases/alpha_l1_640.txt"},
+         "L=1, S=0, J=1, T=0, parity=-"},
+        {"examples/force-sets/realistic/alpha_l2_640.job",
+         {"examples/force-sets/bases/alpha_l2_160.txt",
+          "examples/force-sets/bases/alpha_l2_320.txt",
+          "examples/force-sets/bases/alpha_l2_640.txt"},
+         "L=2, S=0, J=2, T=0, parity=+"}};
+    for (const AlphaCase &ac : alphaCases) {
+      const std::string job = std::string("job \"") + ac.job + "\"";
+      CHECK(runCapture(cgv2, job + " --check", out, err, root) == 0);
+      CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+      CHECK(runCapture(cgv2, job + " --explain", out, err, root) == 0);
+      const std::string explanation = readAll(out);
+      CHECK(explanation.find(std::string("sector: ") + ac.sector +
+                             " (job)\n") != std::string::npos);
+      CHECK(explanation.find("two_mt: 0\n") != std::string::npos);
+      CHECK(explanation.find("capability: ok\n") != std::string::npos);
+      for (const char *basis : ac.bases) {
+        CHECK(runCapture(cgv2, job + " basis=\"" + basis + "\" --check", out,
+                         err, root) == 0);
+        CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+      }
+    }
 
     // --check equals capabilities for the same options (and run flag mode
     // also records job=-).
