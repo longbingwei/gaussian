@@ -119,7 +119,7 @@ struct Golden {
 };
 
 std::string fixturePath(const fs::path &base, int A) {
-  return (base / "fixtures" /
+  return (base / "toy-bases" /
           (A == 2   ? "deuteron.txt"
            : A == 3 ? "triton.txt"
            : A == 4 ? "alpha.txt"
@@ -651,7 +651,7 @@ int main() {
     // capabilities table, and validates state like run.
     const fs::path badFx = dir / "bad_deuteron.txt";
     {
-      std::string text = readAll(base / "fixtures" / "deuteron.txt");
+      std::string text = readAll(base / "toy-bases" / "deuteron.txt");
       const std::string good = "kernel_force spin-local 2.0 0.0 0.0";
       const size_t pos = text.find(good);
       CHECK(pos != std::string::npos);
@@ -777,7 +777,7 @@ int main() {
           std::stod(ovRows[1][2]) == 2.0);
     const fs::path fmtJob = dir / "fmt.job";
     writeText(fmtJob, "system = deuteron\n"
-                      "basis = examples/force-sets/fixtures/deuteron.txt\n"
+                      "basis = examples/force-sets/toy-bases/deuteron.txt\n"
                       "inventory = examples/force-sets/set0/deuteron.inv\n"
                       "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
                       "no_w1_3nf = yes\nno_w1_4nf = yes\nformat = table\n");
@@ -855,7 +855,7 @@ int main() {
                        out, err, root) == 0);
       const std::string text = readAll(tmpl);
       CHECK(text.find("system = triton\n") != std::string::npos);
-      CHECK(text.find("basis = examples/force-sets/fixtures/triton.txt\n") !=
+      CHECK(text.find("basis = examples/force-sets/toy-bases/triton.txt\n") !=
             std::string::npos);
       CHECK(text.find("inventory = examples/force-sets/set0/set0.inv\n") !=
             std::string::npos);
@@ -935,7 +935,7 @@ int main() {
       CHECK(!fs::exists(exCsv));
     }
     const std::string body =
-        "basis = examples/force-sets/fixtures/deuteron.txt\n"
+        "basis = examples/force-sets/toy-bases/deuteron.txt\n"
         "inventory = examples/force-sets/set0/deuteron.inv\n"
         "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
         "no_w1_3nf = yes\nno_w1_4nf = yes\n";
@@ -962,7 +962,7 @@ int main() {
           std::string::npos);
     const fs::path noInv = dir / "noinv.job";
     writeText(noInv, "system = deuteron\n"
-                     "basis = examples/force-sets/fixtures/deuteron.txt\n"
+                     "basis = examples/force-sets/toy-bases/deuteron.txt\n"
                      "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
                      "no_w1_3nf = yes\nno_w1_4nf = yes\n");
     CHECK(runCapture(cgv2, "job \"" + noInv.string() + "\"", out, err, root) !=
@@ -1303,7 +1303,7 @@ int main() {
     CHECK(
         runCapture(cgv2,
                    "manybody --inventory \"examples/force-sets/set0/set0.inv\" "
-                   "--basis examples/force-sets/fixtures/triton.txt "
+                   "--basis examples/force-sets/toy-bases/triton.txt "
                    "--term 3,2.5,-5.5 --no-h0-3nf",
                    out, err, root) == 0);
     CHECK(readAll(out) == "h0_3nf = none\nh0_4nf = none\n"

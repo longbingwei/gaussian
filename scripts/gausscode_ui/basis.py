@@ -1,11 +1,11 @@
-"""Native basis fixture discovery and management (R204/R216).
+"""Native basis discovery and management (R204/R216).
 
 Thin wrapper around the native `gausscode basis`/`basis import` commands:
-discovers committed realistic bases, committed force-set example fixtures
-and native-generated bases (plus optional read-only legacy CTest
-fixtures), checks them, and creates/imports/refreshes native fixtures
-under build/basis. No fixture parsing: only paths, sizes and SHA-256
-hashes are inspected.
+discovers committed realistic bases, committed force-set toy bases
+and native-generated bases (plus optional read-only legacy CTest bases),
+checks them, and creates/imports/refreshes native bases under
+build/basis. No basis parsing: only paths, sizes and SHA-256 hashes are
+inspected.
 """
 
 from dataclasses import dataclass
@@ -19,7 +19,7 @@ from .deps import ROOT, UIError
 SYSTEMS = ("deuteron", "triton", "alpha", "n-alpha", "a6")
 REALISTIC_SYSTEMS = ("deuteron", "triton")
 DEFAULT_DIR = ROOT / "build" / "basis"
-COMMITTED_DIR = ROOT / "examples" / "force-sets" / "fixtures"
+TOY_DIR = ROOT / "examples" / "force-sets" / "toy-bases"
 REALISTIC_DIR = ROOT / "examples" / "force-sets" / "bases"
 LEGACY_DIRS = (
     (ROOT / "build" / "fixtures", "legacy generated",
@@ -97,14 +97,13 @@ def list_text(dir_arg=None, include_all=False, full_hash=False,
     for path in realistic:
         lines.append(_entry_line("committed realistic", path, full_hash,
                                  hash_files=not no_hash))
-    committed = (sorted(COMMITTED_DIR.glob("*.txt"))
-                 if COMMITTED_DIR.is_dir() else [])
-    if not committed:
+    toys = (sorted(TOY_DIR.glob("*.txt")) if TOY_DIR.is_dir() else [])
+    if not toys:
         lines.append(
-            f"# committed examples: {deps.display_path(COMMITTED_DIR)}"
+            f"# committed toy bases: {deps.display_path(TOY_DIR)}"
             " (missing)")
-    for path in committed:
-        lines.append(_entry_line("committed example", path, full_hash,
+    for path in toys:
+        lines.append(_entry_line("committed toy basis", path, full_hash,
                                  hash_files=not no_hash))
     native_dir = _resolve_dir(dir_arg)
     lines.append(f"# native generated: {deps.display_path(native_dir)}")
@@ -128,7 +127,7 @@ def list_text(dir_arg=None, include_all=False, full_hash=False,
 
 
 def check_text(system=None, out_arg=None, dir_arg=None, binary=None):
-    """Check native binary, committed realistic/example bases and an
+    """Check native binary, committed realistic/toy bases and an
     optional basis file."""
     if system is not None and out_arg is not None:
         raise UIError("basis check takes SYSTEM or --out, not both")
@@ -141,16 +140,16 @@ def check_text(system=None, out_arg=None, dir_arg=None, binary=None):
         lines.append(f"binary {deps.display_path(binary_path)} [MISSING]")
         lines.append(f"  hint: {deps.BUILD_HINTS['cgv1']}")
         ok = False
-    committed_ok = 0
+    toy_ok = 0
     for system_name in SYSTEMS:
-        path = COMMITTED_DIR / system_file_name(system_name)
+        path = TOY_DIR / system_file_name(system_name)
         if path.is_file():
-            committed_ok += 1
+            toy_ok += 1
         else:
-            lines.append(f"committed example {deps.display_path(path)} "
+            lines.append(f"committed toy basis {deps.display_path(path)} "
                          "[MISSING]")
             ok = False
-    lines.append(f"committed examples {committed_ok}/{len(SYSTEMS)} ok")
+    lines.append(f"committed toy bases {toy_ok}/{len(SYSTEMS)} ok")
     realistic_ok = 0
     for system_name in REALISTIC_SYSTEMS:
         path = REALISTIC_DIR / system_file_name(system_name)
@@ -192,7 +191,7 @@ def check_text(system=None, out_arg=None, dir_arg=None, binary=None):
 
 def generate_basis(system, out_arg=None, dir_arg=None, binary=None,
                    refresh=False, native_args=(), import_mode=False):
-    """Run native `gausscode basis` to create or refresh one fixture."""
+    """Run native `gausscode basis` to create or refresh one basis."""
     system_file_name(system)
     if out_arg is not None and dir_arg is not None:
         action = "import" if import_mode else "create/refresh"
@@ -256,7 +255,7 @@ def generate_basis(system, out_arg=None, dir_arg=None, binary=None,
 
 def import_basis(system, out_arg=None, dir_arg=None, binary=None,
                  native_args=()):
-    """Run native `gausscode basis import` for one fixture."""
+    """Run native `gausscode basis import` for one basis."""
     return generate_basis(system, out_arg=out_arg, dir_arg=dir_arg,
                           binary=binary, refresh=False,
                           native_args=native_args, import_mode=True)

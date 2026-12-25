@@ -45,7 +45,7 @@ Dense path (no `inventory` key -> cgv1 backend):
   executable   build/gausscode (cmake --build build --target gausscode)
   job file     `system = deuteron`
   basis        fixture file from the `basis` key (the committed force-set
-               example fixture lives under examples/force-sets/fixtures;
+               toy basis lives under examples/force-sets/toy-bases;
                dense smoke fixtures are generated: ctest --test-dir build
                -R ExportFixtures; native bases can be managed with
                `basis list|check|create|refresh` under build/basis)

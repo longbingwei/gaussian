@@ -147,7 +147,7 @@ gs::PerturbativeSectorSpec makeSpec(const ResolvedForceSet &forceSet,
 
 Run runCase(const fs::path &root, const FixtureCase &c) {
   const fs::path fxPath =
-      root / "examples" / "force-sets" / "fixtures" / fixtureName(c.A);
+      root / "examples" / "force-sets" / "toy-bases" / fixtureName(c.A);
   const gs::Fixture fx = gs::readFixture(fxPath.string());
   Run run;
   run.forceSet = loadSet(root, c.set);
@@ -360,7 +360,7 @@ double spread(const std::vector<double> &values) {
 
 void checkSymmetry(const fs::path &root) {
   const gs::Fixture fx = gs::readFixture(
-      (root / "examples" / "force-sets" / "fixtures" / "triton.txt").string());
+      (root / "examples" / "force-sets" / "toy-bases" / "triton.txt").string());
   const ResolvedForceSet committed = loadSet(root, "set0");
   const std::vector<std::pair<int, int>> sectors = {{1, 1}, {3, 1}, {1, 3}};
   auto runSectors = [&](const ResolvedForceSet &fs) {
@@ -408,7 +408,8 @@ void checkSymmetry(const fs::path &root) {
   // A=4 alpha (S,T) = (2,0) and (0,2) partners share the [31]/[211] spectra.
   {
     const gs::Fixture alpha = gs::readFixture(
-        (root / "examples" / "force-sets" / "fixtures" / "alpha.txt").string());
+        (root / "examples" / "force-sets" / "toy-bases" / "alpha.txt")
+            .string());
     ResolvedForceSet su4 = committed;
     su4.w1Pair.value.triplet = su4.w1Pair.value.singlet;
     std::vector<double> e0, e1;
@@ -427,7 +428,7 @@ void checkSymmetry(const fs::path &root) {
 
 void checkManyBodyKernels(const fs::path &root) {
   const gs::Fixture fx = gs::readFixture(
-      (root / "examples" / "force-sets" / "fixtures" / "triton.txt").string());
+      (root / "examples" / "force-sets" / "toy-bases" / "triton.txt").string());
   const ResolvedForceSet fs = loadSet(root, "set0");
   const gs::PerturbativeSectorSpec spec = makeSpec(fs, fx, 3, 1, 1, 0);
   std::vector<gs::ForceTerm> terms;
@@ -551,7 +552,7 @@ double directPointProtonRadiusSquared(const gs::PerturbativeSectorSpec &spec,
 
 void checkMT(const fs::path &root) {
   const gs::Fixture fx = gs::readFixture(
-      (root / "examples" / "force-sets" / "fixtures" / "triton.txt").string());
+      (root / "examples" / "force-sets" / "toy-bases" / "triton.txt").string());
   const ResolvedForceSet fs = loadSet(root, "set0");
   auto run = [&](std::optional<int> mt) {
     const gs::PerturbativeSectorSpec spec = makeSpec(fs, fx, 3, 1, 1, 0, mt);
@@ -629,7 +630,8 @@ void checkMT(const fs::path &root) {
   }
   {
     const gs::Fixture alpha = gs::readFixture(
-        (root / "examples" / "force-sets" / "fixtures" / "alpha.txt").string());
+        (root / "examples" / "force-sets" / "toy-bases" / "alpha.txt")
+            .string());
     const gs::PerturbativeSectorSpec spec = makeSpec(fs, alpha, 4, 0, 2, 0, 0);
     const gs::PerturbativeSystem sys = gs::buildPerturbativeSystem(spec);
     const gs::PerturbativeLevel lv = gs::solvePerturbativeSystem(sys);
@@ -670,7 +672,8 @@ void checkMT(const fs::path &root) {
   // A=4 T=0 explicit twoMT=0 matches the legacy r_pp = r_m path.
   {
     const gs::Fixture alpha = gs::readFixture(
-        (root / "examples" / "force-sets" / "fixtures" / "alpha.txt").string());
+        (root / "examples" / "force-sets" / "toy-bases" / "alpha.txt")
+            .string());
     const gs::PerturbativeSectorSpec legacy = makeSpec(fs, alpha, 4, 0, 0, 0);
     const gs::PerturbativeSectorSpec explicitMt =
         makeSpec(fs, alpha, 4, 0, 0, 0, 0);
@@ -701,7 +704,7 @@ void checkPerturbationStops(const fs::path &root) {
     return gs::solvePerturbativeSystem(gs::buildPerturbativeSystem(spec));
   };
   const gs::Fixture tri = gs::readFixture(
-      (root / "examples" / "force-sets" / "fixtures" / "triton.txt").string());
+      (root / "examples" / "force-sets" / "toy-bases" / "triton.txt").string());
   const ResolvedForceSet fs = loadSet(root, "set0");
   const gs::PerturbativeSectorSpec base = makeSpec(fs, tri, 3, 1, 1, 0);
   const gs::PerturbativeLevel full = solveSpec(base);
@@ -765,7 +768,8 @@ void checkPerturbationStops(const fs::path &root) {
   // A=4 alpha H0 stop: reference radii with zero delta.
   {
     const gs::Fixture alpha = gs::readFixture(
-        (root / "examples" / "force-sets" / "fixtures" / "alpha.txt").string());
+        (root / "examples" / "force-sets" / "toy-bases" / "alpha.txt")
+            .string());
     const gs::PerturbativeSectorSpec baseA = makeSpec(fs, alpha, 4, 0, 0, 0);
     const gs::PerturbativeLevel fullA = solveSpec(baseA);
     gs::PerturbativeSectorSpec h0A = baseA;
@@ -780,7 +784,7 @@ void checkPerturbationStops(const fs::path &root) {
   // A=5 cluster H0 stop goes through the cluster builder.
   {
     const gs::Fixture na = gs::readFixture(
-        (root / "examples" / "force-sets" / "fixtures" / "nalpha.txt")
+        (root / "examples" / "force-sets" / "toy-bases" / "nalpha.txt")
             .string());
     const gs::PerturbativeSectorSpec baseA = makeSpec(fs, na, 5, 0, 0, 1);
     const gs::PerturbativeLevel fullA = solveSpec(baseA);

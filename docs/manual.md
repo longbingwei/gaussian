@@ -966,7 +966,7 @@ E2 = 0) and `W2` is the full second-order result. A=2 runs yield `1S0` and
 `3S1` rows; A=3/4 use the explicit reference sector L=0/1/2 from
 `--basis` or `--sector` (L=1/2 use the primary/l1/l2 reference basis
 with nonzero directions); A=5/6 require `--component`. The committed
-`examples/force-sets` fixtures have no L=2 block, so the coupled
+`examples/force-sets` toy bases have no L=2 block, so the coupled
 `--channel SD` solve rejects them (as the cgv1 CLI does) with `cluster
 reference is not the lowest retained state`; SD needs a fixture whose
 L=0 reference is the lowest retained state. Errors exit 2 with a

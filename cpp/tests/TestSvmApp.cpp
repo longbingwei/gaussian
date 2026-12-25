@@ -37,7 +37,7 @@ int main() {
   const fs::path dir = fs::temp_directory_path() / "gausscode_svm_cli_parity";
   fs::create_directories(dir);
   const std::string basis = std::string("\"") + GAUSSCODE_SOURCE_DIR +
-                            "/examples/force-sets/fixtures/triton.txt\"";
+                            "/examples/force-sets/toy-bases/triton.txt\"";
   const fs::path oldOut = dir / "old.txt";
   const fs::path newOut = dir / "new.txt";
   const std::string common = "triton --basis " + basis + " --shapes 2 --seed 7";

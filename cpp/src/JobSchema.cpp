@@ -116,15 +116,15 @@ std::string cgv2JobTemplate(const std::string &system, int setNumber) {
     const char *sector;
   };
   static const Row rows[] = {
-      {"deuteron", "examples/force-sets/fixtures/deuteron.txt", "deuteron.inv",
+      {"deuteron", "examples/force-sets/toy-bases/deuteron.txt", "deuteron.inv",
        "0.5", ""},
-      {"triton", "examples/force-sets/fixtures/triton.txt", "setN.inv", "0.0",
+      {"triton", "examples/force-sets/toy-bases/triton.txt", "setN.inv", "0.0",
        "0,1,1,1,1"},
-      {"alpha", "examples/force-sets/fixtures/alpha.txt", "setN.inv", "0.0",
+      {"alpha", "examples/force-sets/toy-bases/alpha.txt", "setN.inv", "0.0",
        "0,0,0,0,1"},
-      {"n-alpha", "examples/force-sets/fixtures/nalpha.txt", "nalpha.inv",
+      {"n-alpha", "examples/force-sets/toy-bases/nalpha.txt", "nalpha.inv",
        "20.0", ""},
-      {"a6", "examples/force-sets/fixtures/a6.txt", "a6.inv", "20.0", ""}};
+      {"a6", "examples/force-sets/toy-bases/a6.txt", "a6.inv", "20.0", ""}};
   for (const Row &row : rows)
     if (system == row.system) {
       std::string inventory = prefix + row.inventory;

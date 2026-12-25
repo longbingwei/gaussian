@@ -555,7 +555,7 @@ be layered and compare against it:
    component/SD smoke.
 4. **Example/CLI tests:** `TestCgv2Cli` (R179) exercises the thin
    `gausscode-cgv2` CLI (`capabilities`, `run`, R190 `job`) on the
-   committed Set 0/1/2 fixtures/inventories and compares rows with the
+   committed Set 0/1/2 toy bases/inventories and compares rows with the
    golden values; R190 adds committed-job CSV parity against
    `gausscode job`, `--check` adapter preflight, job-key/flag
    equivalence and rejections; retain cgv1 reference checks until
@@ -963,7 +963,7 @@ Committed in R157:
 Committed in R158:
 - **Golden-row freeze:** `TestCgv2GoldenRows` pins 18 rows through the
   cgv2 adapter path for Set 0/1/2 on the committed `examples/force-sets`
-  fixtures/bases across A=2..6 (including A=2 1S0/3S1 channels and A=5/6
+  toy/realistic bases across A=2..6 (including A=2 1S0/3S1 channels and A=5/6
   selected components), freezing E0/E1/E2 and matter radii as a
   regression freeze; F3 oracle parity is the independent cross-check.
 - **Oracle/backend decision:** keep cgv1 `gausscode_core` as the

@@ -258,7 +258,7 @@ class TestDiscovery(UIBase):
             roles = [(dep.role, str(dep.path)) for dep in plan.deps]
             self.assertIn(
                 ("basis fixture",
-                 str(ROOT / "examples/force-sets/fixtures/deuteron.txt")),
+                 str(ROOT / "examples/force-sets/toy-bases/deuteron.txt")),
                 roles)
             self.assertIn(
                 ("inventory",
@@ -282,7 +282,7 @@ class TestDiscovery(UIBase):
         path = self.write_text(
             "job.txt",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "inventory = examples/force-sets/set1/deuteron.inv\n"
             "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n"
@@ -303,7 +303,7 @@ class TestDiscovery(UIBase):
         self.assertIn("basis fixture", out)
         self.assertIn("job: examples/force-sets/set0/deuteron.job", out)
         fixture_hash = deps.sha256_file(
-            ROOT / "examples/force-sets/fixtures/deuteron.txt")
+            ROOT / "examples/force-sets/toy-bases/deuteron.txt")
         self.assertIn("sha256=" + fixture_hash[:12] + "...", out)
         self.assertNotIn(fixture_hash, out)
         self.assertIn("force_set: 0", out)
@@ -350,7 +350,7 @@ class TestDiscovery(UIBase):
         job_path = self.write_text(
             "job.txt",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/missing.txt\n"
+            "basis = examples/force-sets/toy-bases/missing.txt\n"
             "inventory = examples/force-sets/set0/deuteron.inv\n"
             "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n")
@@ -372,11 +372,11 @@ class TestDiscovery(UIBase):
         self.assertIn(
             "options:\n"
             "  system = deuteron\n"
-            "  basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "  basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "  inventory = examples/force-sets/set0/deuteron.inv\n",
             out)
         self.assertNotIn("options: system", out)
-        absolute_fixture = ROOT / "examples/force-sets/fixtures/deuteron.txt"
+        absolute_fixture = ROOT / "examples/force-sets/toy-bases/deuteron.txt"
         abs_job = self.write_text(
             "abs_basis.job",
             self.deuteron_job_text(basis=str(absolute_fixture)))
@@ -385,12 +385,12 @@ class TestDiscovery(UIBase):
              str(binary)])
         self.assertEqual(code, 0)
         self.assertIn(
-            "  basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "  basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "  inventory = examples/force-sets/set0/deuteron.inv\n", out)
         missing_job = self.write_text(
             "missing.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/missing.txt\n"
+            "basis = examples/force-sets/toy-bases/missing.txt\n"
             "inventory = examples/force-sets/set0/deuteron.inv\n"
             "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n")
@@ -400,26 +400,26 @@ class TestDiscovery(UIBase):
         self.assertEqual(code, 2)
         self.assertIn(
             "problem: missing basis fixture: "
-            "examples/force-sets/fixtures/missing.txt", out)
+            "examples/force-sets/toy-bases/missing.txt", out)
         plan = deps.inspect_job(str(missing_job), binary=str(binary),
                                 probe=False)
         full = render.render_manifest(plan, include_probe=False)
         self.assertIn(
             "problem: missing basis fixture: " +
-            str(ROOT / "examples/force-sets/fixtures/missing.txt"), full)
+            str(ROOT / "examples/force-sets/toy-bases/missing.txt"), full)
         code, _, err = call_cli(
             ["run", str(missing_job), "--out", str(self.tmp / "never"),
              "--binary", str(binary)])
         self.assertEqual(code, 2)
         self.assertIn(
-            "missing basis fixture: examples/force-sets/fixtures/missing.txt",
+            "missing basis fixture: examples/force-sets/toy-bases/missing.txt",
             err)
 
     def test_dense_backend_rule_and_nn_table(self):
         job_path = self.write_text(
             "dense.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "nn_table = examples/force-sets/set1/nn_w1.txt\n"
             "omega0 = 0.0\nlevels = 1\n")
         binary, _ = make_fake(self.tmp, csv_text=DENSE_CSV)
@@ -441,7 +441,7 @@ class TestDiscovery(UIBase):
         helium = self.write_text(
             "helium.job",
             "system = helium\n"
-            "basis = examples/force-sets/fixtures/triton.txt\n"
+            "basis = examples/force-sets/toy-bases/triton.txt\n"
             "inventory = examples/force-sets/set0/set0.inv\n"
             "force_set = 0\nomega0 = 0.0\nlevels = 1\n")
         code, _, err = call_cli(
@@ -479,7 +479,7 @@ class TestDiscovery(UIBase):
         job_path = self.write_text(
             "dense.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "omega0 = 0.0\nlevels = 1\n")
         missing = self.tmp / "missing_binary"
         code, out, _ = call_cli(
@@ -516,7 +516,7 @@ class TestRun(UIBase):
         manifest = (out_dir / "manifest.txt").read_text()
         self.assertIn(f"job: {SET0_JOB}", manifest)
         fixture_hash = deps.sha256_file(
-            ROOT / "examples/force-sets/fixtures/deuteron.txt")
+            ROOT / "examples/force-sets/toy-bases/deuteron.txt")
         self.assertIn(f"sha256={fixture_hash}", manifest)
         self.assertIn("run command:", manifest)
         self.assertIn("preflight: ok", manifest)
@@ -628,7 +628,7 @@ class TestRun(UIBase):
         job_path = self.write_text(
             "dense.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "omega0 = 0.0\nlevels = 1\n")
         out_dir = self.tmp / "dense-run"
         code, out, err = call_cli(
@@ -679,7 +679,7 @@ class TestNew(UIBase):
         code, out, err = call_cli(
             ["deuteron", "new", "--set", "2", "--inventory",
              "examples/force-sets/set2/deuteron.inv", "--basis",
-             "examples/force-sets/fixtures/deuteron.txt", "--trap", "2.0",
+             "examples/force-sets/toy-bases/deuteron.txt", "--trap", "2.0",
              "--stop-at", "H0", "--overlap-tolerance", "1e-6",
              "--no-default-targets", "--out", str(out_path)])
         self.assertEqual(code, 0, err)
@@ -1031,7 +1031,7 @@ class TestA3(UIBase):
         base = self.write_text(
             "a3_mb_base.job",
             "system = triton\n"
-            "basis = examples/force-sets/fixtures/triton.txt\n"
+            "basis = examples/force-sets/toy-bases/triton.txt\n"
             "inventory = examples/force-sets/set0/set0.inv\n"
             "force_set = 0\nomega0 = 0.0\nlevels = 1\nstop_at = W1\n"
             "term = 3,2.5,-5.5\nno_w1_4nf = yes\n")
@@ -1054,7 +1054,7 @@ class TestA3(UIBase):
         base = self.write_text(
             "a3_base.job",
             "system = triton\n"
-            "basis = examples/force-sets/fixtures/triton.txt\n"
+            "basis = examples/force-sets/toy-bases/triton.txt\n"
             "inventory = examples/force-sets/set0/set0.inv\n"
             "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
             "sector = 0,3,3,3,1\ntwo_mt = 1\n")
@@ -1106,7 +1106,7 @@ class TestA3(UIBase):
         bad = self.write_text(
             "a3_bad_mt.job",
             "system = triton\n"
-            "basis = examples/force-sets/fixtures/triton.txt\n"
+            "basis = examples/force-sets/toy-bases/triton.txt\n"
             "inventory = examples/force-sets/set0/set0.inv\n"
             "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
             "sector = 0,1,1,1,1\ntwo_mt = -3\n")
@@ -1223,7 +1223,7 @@ class TestBasis(UIBase):
         native_file.write_text("# fake basis\n")
         other_file = native / "custom.dat"
         other_file.write_text("# custom suffix basis\n")
-        committed = ROOT / "examples/force-sets/fixtures/deuteron.txt"
+        committed = ROOT / "examples/force-sets/toy-bases/deuteron.txt"
         committed_hash = deps.sha256_file(committed)
         realistic = ROOT / "examples/force-sets/bases/triton.txt"
         code, out, err = call_cli(["basis", "list", "--dir", str(native)])
@@ -1233,7 +1233,7 @@ class TestBasis(UIBase):
             f"  bytes={realistic.stat().st_size}  "
             f"sha256={deps.sha256_file(realistic)[:12]}...", out)
         self.assertIn(
-            f"committed example      examples/force-sets/fixtures/deuteron.txt"
+            f"committed toy basis    examples/force-sets/toy-bases/deuteron.txt"
             f"  bytes={committed.stat().st_size}  "
             f"sha256={committed_hash[:12]}...", out)
         self.assertIn(
@@ -1266,7 +1266,7 @@ class TestBasis(UIBase):
             ["basis", "check", "deuteron", "--dir", str(native),
              "--binary", str(binary)])
         self.assertEqual(code, 2, err)
-        self.assertIn("committed examples 5/5 ok", out)
+        self.assertIn("committed toy bases 5/5 ok", out)
         self.assertIn("committed realistic 2/2 ok", out)
         self.assertIn("[MISSING]", out)
         self.assertIn("hint: gausscode_ui.py basis create deuteron", out)
@@ -1676,7 +1676,7 @@ class TestInteractive(UIBase):
         self.assertNotIn("pair_h0_", job_txt)
 
     def test_fixture_overlap_tolerance_display_and_basis_edit(self):
-        fixture = ROOT / "examples/force-sets/fixtures/deuteron.txt"
+        fixture = ROOT / "examples/force-sets/toy-bases/deuteron.txt"
         self.assertEqual(deps.fixture_overlap_tolerance(fixture), "1e-8")
         custom = self.tmp / "custom_fx.txt"
         custom.write_text(fixture.read_text().replace(
@@ -1746,7 +1746,7 @@ class TestInteractive(UIBase):
         base = self.write_text(
             "base_targets.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "inventory = examples/force-sets/set0/deuteron.inv\n"
             "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n"
@@ -1805,7 +1805,7 @@ class TestInteractive(UIBase):
         base = self.write_text(
             "base_range.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "inventory = examples/force-sets/set0/deuteron.inv\n"
             "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n"
@@ -1922,7 +1922,7 @@ class TestInteractive(UIBase):
         base = self.write_text(
             "base_extra.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "inventory = examples/force-sets/set1/deuteron.inv\n"
             "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n"
@@ -1942,7 +1942,7 @@ class TestInteractive(UIBase):
         base = self.write_text(
             "base_set1.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "inventory = examples/force-sets/set1/deuteron.inv\n"
             "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n"
@@ -1965,7 +1965,7 @@ class TestInteractive(UIBase):
         base = self.write_text(
             "custom_inv.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "inventory = examples/force-sets/set2/deuteron.inv\n"
             "force_set = 1\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n")
@@ -1988,7 +1988,7 @@ class TestInteractive(UIBase):
         missing = self.write_text(
             "missing_base.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/missing.txt\n"
+            "basis = examples/force-sets/toy-bases/missing.txt\n"
             "inventory = examples/force-sets/set0/deuteron.inv\n"
             "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n")
@@ -1999,7 +1999,7 @@ class TestInteractive(UIBase):
         self.assertEqual(code, 0)
         self.assertIn(
             "problem             missing basis fixture: "
-            "examples/force-sets/fixtures/missing.txt", out)
+            "examples/force-sets/toy-bases/missing.txt", out)
         self.assertIn("preflight failed; change a field or quit.", out)
 
     def test_interactive_common_target_fields(self):
@@ -2076,7 +2076,7 @@ class TestInteractive(UIBase):
         state_base = self.write_text(
             "state_base.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "inventory = examples/force-sets/set0/deuteron.inv\n"
             "force_set = 0\nomega0 = 0.5\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n"
@@ -2122,7 +2122,7 @@ class TestInteractive(UIBase):
         base = self.write_text(
             "base.job",
             "system = deuteron\n"
-            "basis = examples/force-sets/fixtures/deuteron.txt\n"
+            "basis = examples/force-sets/toy-bases/deuteron.txt\n"
             "inventory = examples/force-sets/set1/deuteron.inv\n"
             "force_set = 1\nomega0 = 2.0\nlevels = 1\n"
             "no_w1_3nf = yes\nno_w1_4nf = yes\n")

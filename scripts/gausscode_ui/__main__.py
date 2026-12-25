@@ -268,10 +268,10 @@ def build_parser():
 
     p_basis = sub.add_parser(
         "basis",
-        help="list, check, create, import and refresh native basis fixtures",
-        description="Discover committed realistic/example fixtures and "
+        help="list, check, create, import and refresh basis files",
+        description="Discover committed realistic/toy bases and "
                     "native-generated bases, check them, or create/import/"
-                    "refresh a fixture with native `gausscode basis`.",
+                    "refresh a basis with native `gausscode basis`.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     basis_sub = p_basis.add_subparsers(dest="basis_action", metavar="ACTION")
@@ -279,7 +279,7 @@ def build_parser():
     p_basis_list = basis_sub.add_parser(
         "list", help="list committed and generated basis fixtures",
         description="List committed realistic bases, committed force-set "
-                    "example fixtures and native-generated bases in --dir "
+                    "toy bases and native-generated bases in --dir "
                     "(default build/basis); --all also lists read-only "
                     "legacy CTest fixtures. Only paths, sizes and SHA-256 "
                     "hashes are inspected.")
@@ -296,7 +296,7 @@ def build_parser():
     p_basis_check = basis_sub.add_parser(
         "check", help="check the native binary and basis fixtures",
         description="Check the native `gausscode` binary, committed realistic/"
-                    "example fixtures, and an optional native basis (SYSTEM "
+                    "toy bases, and an optional native basis (SYSTEM "
                     "or --out). Missing inputs exit 2.")
     p_basis_check.add_argument("system", nargs="?", choices=basis.SYSTEMS,
                                help="check this system's native basis")

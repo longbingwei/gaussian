@@ -8,10 +8,10 @@
 #
 # Job system (deuteron|triton|alpha|n-alpha|a6); must match the fixture.
 system = n-alpha
-# Basis fixture (tiny committed example). Override with a realistic base
-# such as examples/force-sets/bases/deuteron.txt/triton.txt for A=2/3, or a generated basis for this system.
-# (L>0 explicit sectors need a direction-bearing basis).
-basis = examples/force-sets/fixtures/nalpha.txt
+# Toy basis (tiny hand-authored committed example). Committed
+# realistic bases cover A=2/3; for production here override with a
+# generated basis (L>0 explicit sectors need a direction-bearing basis).
+basis = examples/force-sets/toy-bases/nalpha.txt
 # Force-set inventory (path relative to repository root).
 # Set 2 uses an independent parameter set; see examples/force-sets/README.md.
 inventory = examples/force-sets/set2/nalpha.inv

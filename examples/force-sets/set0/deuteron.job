@@ -8,10 +8,10 @@
 #
 # Job system (deuteron|triton|alpha|n-alpha|a6); must match the fixture.
 system = deuteron
-# Basis fixture (tiny committed example). Override with a realistic base
-# such as examples/force-sets/bases/deuteron.txt.
-# (L>0 explicit sectors need a direction-bearing basis).
-basis = examples/force-sets/fixtures/deuteron.txt
+# Toy basis (tiny hand-authored committed example). Override with a
+# realistic base such as examples/force-sets/bases/deuteron.txt;
+# L>0 explicit sectors need a direction-bearing basis.
+basis = examples/force-sets/toy-bases/deuteron.txt
 # Force-set inventory (path relative to repository root).
 # Set 0 uses an independent parameter set; see examples/force-sets/README.md.
 inventory = examples/force-sets/set0/deuteron.inv

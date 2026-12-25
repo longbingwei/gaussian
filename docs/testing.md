@@ -1238,7 +1238,7 @@ record/CSV gates; `TestSet0/1/2Cli` are fast CLI gates;
 | A=2 channel path | `TestSet0A2`, `TestSet0Cli` | `TestSet1Cli` (A=2 W1 table) | `TestSet2A2`, `TestSet2Cli` |
 | A=3/4 explicit sectors | `TestSet0A3A4` | `TestSet1A3A4` | `TestSet2A3A4` |
 | A=5/6 selected component / SD | `TestSet0A5A6` | `TestSet1A5A6` | `TestSet2A5A6` |
-| committed examples A=2–6 | `TestSet0Examples` | `TestSet1Examples` | `TestSet2Examples` |
+| committed example jobs A=2–6 | `TestSet0Examples` | `TestSet1Examples` | `TestSet2Examples` |
 
 `TestTargetForces`, `TestProductionBasis`, and the PPI/table-driven test
 sections remain the legacy `prescription` regression matrix; they are

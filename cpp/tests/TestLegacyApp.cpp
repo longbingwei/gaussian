@@ -71,7 +71,7 @@ int main() {
   // Dense jobs route to direct; force-set jobs route to cgv2.
   const fs::path err = dir / "err.txt";
   const fs::path dense = fs::path(GAUSSCODE_SOURCE_DIR) /
-                         "examples/force-sets/fixtures/deuteron.txt";
+                         "examples/force-sets/toy-bases/deuteron.txt";
   CHECK(run(GAUSSCODE_LEGACY_BINARY, "deuteron --basis \"" + dense.string() +
                                          "\" 2> \"" + err.string() + "\"") !=
         0);

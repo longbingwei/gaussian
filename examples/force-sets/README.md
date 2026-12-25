@@ -3,12 +3,13 @@
 Committed tiny examples for the declarative force-set schema (`force_set =
 0|1|2`, O44). Each set directory contains:
 
-- `fixtures/` (shared): tiny hand-authored spin-local basis fixtures for
+- `toy-bases/` (shared): tiny hand-authored spin-local toy bases for
   A=2–6 used by the example jobs/tests (added with R120; no generator
-  metadata). New basis fixtures can be generated with native `gausscode
+  metadata; the `toy-bases` name marks them as smoke inputs, not
+  production bases). New bases can be generated with native `gausscode
   basis`; `scripts/gausscode_ui.py basis list|check|create|refresh`
   manages native bases under `build/basis` and lists these committed
-  fixtures/read-only legacy `build/fixtures` sets.
+  toy bases/read-only legacy `build/fixtures` sets.
 - `bases/` (shared): committed realistic spin-local force-set bases used
   by the UI defaults: `deuteron.txt` (160 isotropic X/R widths via native
   `basis import`) and `triton.txt` (native trial family, 320 shapes, seed
@@ -29,8 +30,9 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   The fit calibrates H0 only; the example W1 terms are not refitted, so
   the full W2 result remains overbound. Set-2 inventories have no H0 3NF.
 - `{deuteron,triton,alpha,nalpha,a6}.job`: commented runnable jobs from
-  the repository root. The committed examples deliberately use the tiny
-  fixtures; override `basis=` with the realistic committed bases
+  the repository root. The committed examples deliberately use the toy
+  bases in `toy-bases/`; override `basis=` with the realistic committed
+  bases
   `examples/force-sets/bases/{deuteron,triton}.txt` (or a generated
   system basis) for production runs. Inspect resolved options with
   `build/cgv2/gausscode-cgv2 job <file> --explain` and list keys with

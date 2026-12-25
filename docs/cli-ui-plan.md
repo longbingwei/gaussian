@@ -218,9 +218,9 @@ deliberately narrow for the first trial:
   `manybody`, `no` disables, `a3 new --h0-3nf/...` overrides) and the
   same H0 target/default logic (`describe`/`run` accept
   `system=triton`); `basis
-  list|check|create|refresh` discovers committed example fixtures and
+  list|check|create|refresh` discovers committed toy bases and
   native bases (`build/basis`; legacy `build/fixtures` with `--all`,
-  `--no-hash` to skip hashing), checks hashes/binary/committed examples,
+  `--no-hash` to skip hashing), checks hashes/binary/committed toy bases,
   and runs native `gausscode basis SYSTEM --out FILE` with pass-through
   native options (create refuses existing, refresh overwrites and reports
   the old hash; `--out`/`--dir` and `SYSTEM`+`--out` ambiguities are

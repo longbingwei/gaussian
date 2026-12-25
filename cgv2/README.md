@@ -87,7 +87,7 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   A=3 twoMT, A=5/6 metadata, strict basis directions, quoted record paths
   and hash.
 - `tests/TestCgv2GoldenRows.cpp` freezes 18 Set 0/1/2 rows on the
-  committed `examples/force-sets` fixtures through the F3/F4 adapter path
+  committed `examples/force-sets` toy bases through the F3/F4 adapter path
   (F5 promotion/oracle decision: cgv2 library front end canonical for
   Set 0/1/2; cgv1 remains the numerical oracle/backend; the thin R179
   CLI is the user-facing cgv2 front end).
@@ -191,5 +191,5 @@ cmake -S . -B build
 cmake --build build --target gausscode-cgv2 TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants TestCgv2Cli
 ctest --test-dir build -R 'TestCgv2(Capabilities|ForceSet|Adapter|StateExport|GoldenRows|Invariants|Cli)' --output-on-failure
 ./build/cgv2/gausscode-cgv2 capabilities --inventory examples/force-sets/set0/set0.inv --particles 3 --two-t 1
-./build/cgv2/gausscode-cgv2 run --inventory examples/force-sets/set0/set0.inv --basis examples/force-sets/fixtures/triton.txt
+./build/cgv2/gausscode-cgv2 run --inventory examples/force-sets/set0/set0.inv --basis examples/force-sets/toy-bases/triton.txt
 ```

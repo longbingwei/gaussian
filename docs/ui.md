@@ -164,7 +164,7 @@ and prepends the commented dependency header. It does not run the job.
 
 - Default basis: committed realistic
   `examples/force-sets/bases/deuteron.txt` (160 shapes); the template's
-  tiny example fixture is not used unless `--basis` points to it.
+  tiny toy basis is not used unless `--basis` points to it.
 - Default stop level: `H0` when `--stop-at` is omitted and the template
   has no `stop_at` (an explicit template value is preserved).
 - Options: `--set`, `--inventory`, `--basis`, `--trap` (job key
@@ -337,8 +337,8 @@ Interactive state rules:
 
 ### `basis list|check|create|import|refresh`
 
-The committed force-set examples under `examples/force-sets/fixtures/`
-are tiny smoke fixtures; the committed realistic bases live under
+The committed force-set toy bases under `examples/force-sets/toy-bases/`
+are tiny smoke bases; the committed realistic bases live under
 `examples/force-sets/bases/` (`deuteron.txt` 160 shapes, `triton.txt`
 320 shapes; both zero-force spin-local with `traps 0.0`). Native
 generated bases are managed under `build/basis/` (git-ignored); legacy
@@ -356,13 +356,14 @@ hashes; no fixture schema is parsed.
 
 - `list` shows committed realistic bases under
   `examples/force-sets/bases/` (role `committed realistic`), committed
-  example fixtures under `examples/force-sets/fixtures/`, native bases
-  in `--dir` (default `build/basis`; any filename suffix), and with
-  `--all` the read-only legacy fixtures under `build/fixtures` and
-  `build/fixtures/heavy` (`*.txt`); roles, bytes, SHA-256 (12-character
-  prefix by default; `--full-hash`, or `--no-hash` to skip hashing).
+  toy bases under `examples/force-sets/toy-bases/`
+  (role `committed toy basis`), native bases in `--dir` (default
+  `build/basis`; any filename suffix), and with `--all` the read-only
+  legacy fixtures under `build/fixtures` and `build/fixtures/heavy`
+  (`*.txt`); roles, bytes, SHA-256 (12-character prefix by default;
+  `--full-hash`, or `--no-hash` to skip hashing).
 - `check` verifies the `build/gausscode` binary, the five committed
-  example fixtures (`deuteron`, `triton`, `alpha`, `n-alpha`, `a6`),
+  toy bases (`deuteron`, `triton`, `alpha`, `n-alpha`, `a6`),
   the committed realistic `deuteron`/`triton` bases, and an optional
   `SYSTEM`/`--out` fixture (passing both is rejected). Missing required
   inputs exit 2 with a `basis create` hint; an empty native directory is

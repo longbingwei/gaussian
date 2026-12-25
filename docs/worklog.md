@@ -1,3 +1,23 @@
+# 2026-12-25: R235 rename force-set toy-base directory
+
+- `git mv examples/force-sets/fixtures examples/force-sets/toy-bases`;
+  the five committed tiny hand-authored bases keep their file names, and
+  the directory now explicitly marks them as toy inputs. `bases/` remains
+  the realistic-base directory.
+- Updated all 15 `examples/force-sets/setN/*.job` files (basis paths and
+  toy-basis comments), `cpp/src/JobSchema.cpp` template defaults, C++
+  tests, Python UI basis discovery/roles (`committed toy basis`,
+  `committed toy bases N/5 ok`) and its tests, plus current docs and
+  READMEs. Historical worklog entries are preserved.
+- Checks: targeted build; CTest
+  `TestCgv2{Cli,GoldenRows,Invariants,Adapter,Capabilities,ForceSet,StateExport}`,
+  `TestSet0/1/2Examples`, `TestSvmApp`, `TestLegacyApp`,
+  `TestJobSchema`, `TestExampleJobs` passed (15/15 in 38.00 s);
+  `python3 scripts/tests/test_gausscode_ui.py` passed (85 tests in
+  32.78 s); clang-format dry-run on changed C++ files and
+  `git diff --check` clean.
+- No solver, numerical, or job-key behavior change.
+
 # 2026-12-25: R234 comment existing job-file examples
 
 - Expanded comments in all 15 `examples/force-sets/setN/*.job` files and

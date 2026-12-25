@@ -98,7 +98,7 @@ gs::PerturbativeLevel runCase(const fs::path &root, const Golden &g) {
                               : g.A == 6 ? "a6.inv"
                                          : set + ".inv";
   const fs::path inv = examples / set / invName;
-  const fs::path fx = examples / "fixtures" /
+  const fs::path fx = examples / "toy-bases" /
                       (g.A == 2   ? "deuteron.txt"
                        : g.A == 3 ? "triton.txt"
                        : g.A == 4 ? "alpha.txt"
