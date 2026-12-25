@@ -1,3 +1,24 @@
+# 2026-12-25: R226 cgv2 force-set job-file ergonomics
+
+- `cgv2/app/GausscodeCgv2.cpp`: added `template SYSTEM [--force-set N]
+  [--sector S] [--out FILE]` (commented runnable force-set-only template,
+  default set 0, default example basis/inventory paths, A=3/4 sector and
+  A=5/6 component lines), `job --explain` (resolved values with
+  job/fixture/default provenance, pair records and capability verdict,
+  no solve/write), `job --keys [SYSTEM]` and a key-metadata seed table
+  (R227 `gausscode_cli` input). Unknown job keys now include alias/edit-
+  distance suggestions (`trap` -> `omega0`, `stop` -> `stop_at`,
+  `protons` -> `two_mt`) plus the known-key list; `stop_at` validates
+  `H0|W1|W2` with an explicit allowed-value message.
+- Tests: `cgv2/tests/TestCgv2Cli.cpp` adds template (including A=4 L=1
+  sector override, default set, rejections and `job --check` round trip),
+  `job --keys`, `job --explain`, alias suggestions and stop_at error
+  checks; existing job tests unchanged.
+- Docs: `docs/cgv2.md`, `docs/manual.md` and `docs/worklog.md` updated.
+- Checks: `TestCgv2Cli` passed (0 failures); clang-format clean on
+  changed C++ files. Full migration gates are run before landing the
+  split series (R226-R231).
+
 # 2026-12-25: cgv1 app split plan self-consistency revisions (O58/O59)
 
 - Revised `docs/cgv1-app-split-plan.md`: O58 is the umbrella

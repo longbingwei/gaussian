@@ -882,6 +882,8 @@ gausscode-cgv2`):
     gausscode-cgv2 capabilities --inventory FILE [options]
     gausscode-cgv2 run --inventory FILE --basis FILE [options]
     gausscode-cgv2 job FILE [key=value ...] [--format csv|table] [--check]
+        [--explain] [--keys [SYSTEM]]
+    gausscode-cgv2 template SYSTEM [--force-set N] [--sector S] [--out FILE]
     gausscode-cgv2 defaults --force-set 0|1|2
     gausscode-cgv2 manybody --inventory FILE [--basis FILE]
 
@@ -936,8 +938,9 @@ reference is not the lowest retained state`; SD needs a fixture whose
 L=0 reference is the lowest retained state. Errors exit 2 with a
 `gausscode-cgv2:` message.
 
-`job FILE [key=value ...] [--format csv|table] [--check]` reads a
-cgv1-style job file (`key = value`, `#` comments, `&` continuation, the
+`job FILE [key=value ...] [--format csv|table] [--check] [--explain]
+[--keys [SYSTEM]]` reads a cgv1-style job file (`key = value`, `#`
+comments, `&` continuation, the
 last occurrence of a key wins) using the shared key names `system`,
 `basis`, `inventory`, `force_set`, `omega0` (one trap; a list is
 rejected), `levels` (must be 1), `overlap_tolerance`, `no_h0_3nf`,
@@ -971,7 +974,16 @@ fixture, capability, adapter/materialization and the `--state`
 single-channel rule - without solving or writing `csv`/`record`/`state`,
 and prints the same `capabilities` block (byte-identical on success);
 its final line carries the verdict (`capability: ok` or the error
-message) and the exit code is 0/2.
+message) and the exit code is 0/2. `--explain` prints resolved job values
+with `(job)`/`(fixture default)`/`(default)` provenance and the
+capability verdict without solving or writing; `--keys [SYSTEM]` prints
+the cgv2 job-key metadata seed (allowed/default values and help).
+`template SYSTEM [--force-set N] [--sector S] [--out FILE]` writes a
+commented force-set-only job template (for A=2..6; `--force-set` defaults
+to 0; dense/legacy templates are rejected). Unknown job keys report a
+`did you mean` suggestion when close (including `trap` -> `omega0`,
+`stop` -> `stop_at`, `protons` -> `two_mt`) and the known-key list; bad
+`stop_at` values list `H0`, `W1`, `W2`.
 
 `--record PATH` writes one line of space-separated `key=value` tokens
 with no whitespace inside values: `record: mode=cgv2 basis_sha256=...

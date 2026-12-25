@@ -834,6 +834,77 @@ int main() {
                      "trap=1.0",
                      out, err, root) != 0);
     CHECK(readAll(err).find("unknown job key 'trap'") != std::string::npos);
+    CHECK(readAll(err).find("did you mean 'omega0'") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "stop=W1",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("did you mean 'stop_at'") != std::string::npos);
+    CHECK(runCapture(cgv2,
+                     "job \"examples/force-sets/set0/deuteron.job\" --check "
+                     "stop_at=bad",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("expects H0, W1 or W2") != std::string::npos);
+
+    // R226: force-set job template, key metadata, and --explain.
+    {
+      const fs::path tmpl = dir / "r226_triton.job";
+      CHECK(runCapture(cgv2,
+                       "template triton --force-set 0 --out \"" +
+                           tmpl.string() + "\"",
+                       out, err, root) == 0);
+      const std::string text = readAll(tmpl);
+      CHECK(text.find("system = triton\n") != std::string::npos);
+      CHECK(text.find("basis = examples/force-sets/fixtures/triton.txt\n") !=
+            std::string::npos);
+      CHECK(text.find("inventory = examples/force-sets/set0/set0.inv\n") !=
+            std::string::npos);
+      CHECK(text.find("force_set = 0\n") != std::string::npos);
+      CHECK(text.find("sector = 0,1,1,1,1\n") != std::string::npos);
+      CHECK(runCapture(cgv2, "job \"" + tmpl.string() + "\" --check", out, err,
+                       root) == 0);
+      CHECK(readAll(out).find("capability: ok") != std::string::npos);
+      // Template sector override for an A=4 L=1 example.
+      CHECK(runCapture(cgv2, "template alpha --force-set 0 --sector 1,0,2,0,-1",
+                       out, err, root) == 0);
+      CHECK(readAll(out).find("sector = 1,0,2,0,-1\n") != std::string::npos);
+      // Template force-set default and rejection.
+      CHECK(runCapture(cgv2, "template alpha --sector 0,0,0,0,1", out, err,
+                       root) == 0);
+      CHECK(readAll(out).find("force_set = 0\n") != std::string::npos);
+      CHECK(runCapture(cgv2, "template alpha --force-set 3", out, err, root) !=
+            0);
+      CHECK(readAll(err).find("--force-set expects 0, 1 or 2") !=
+            std::string::npos);
+      CHECK(runCapture(cgv2, "template helium", out, err, root) != 0);
+      CHECK(
+          readAll(err).find("expects deuteron, triton, alpha, n-alpha or a6") !=
+          std::string::npos);
+      // Key metadata listing.
+      CHECK(runCapture(cgv2, "job --keys triton", out, err, root) == 0);
+      const std::string keys = readAll(out);
+      CHECK(keys.find("system = <deuteron|triton|alpha|n-alpha|a6>") !=
+            std::string::npos);
+      CHECK(keys.find("stop_at = <H0|W1|W2>") != std::string::npos);
+      CHECK(keys.find("pair_h0_triplet_range_fm") != std::string::npos);
+      // Explain resolves fixture/job values without solving or writing.
+      const fs::path exCsv = dir / "explain_should_not_exist.csv";
+      CHECK(runCapture(cgv2,
+                       "job \"examples/force-sets/set0/triton.job\" "
+                       "--explain",
+                       out, err, root) == 0);
+      const std::string explanation = readAll(out);
+      CHECK(explanation.find("job: examples/force-sets/set0/triton.job") !=
+            std::string::npos);
+      CHECK(explanation.find("system: triton\n") != std::string::npos);
+      CHECK(explanation.find("force_set: 0\n") != std::string::npos);
+      CHECK(explanation.find("omega0: 0.0 (job)\n") != std::string::npos);
+      CHECK(explanation.find("stop_at: W2 (default)\n") != std::string::npos);
+      CHECK(explanation.find("sector: 0,1,1,1,1 (fixture default)\n") !=
+            std::string::npos);
+      CHECK(explanation.find("capability: ok\n") != std::string::npos);
+      CHECK(!fs::exists(exCsv));
+    }
     const std::string body =
         "basis = examples/force-sets/fixtures/deuteron.txt\n"
         "inventory = examples/force-sets/set0/deuteron.inv\n"

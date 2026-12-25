@@ -143,7 +143,14 @@ W1/W2 sources and L=2 response channels); R190 adds `job FILE [key=value ...] [-
 [--check]` (cgv1-style job files with the shared keys plus cgv2-only
 `particles`/`orbital_l`/`channel`/`component`/`state`, strict
 unknown-key rejection, record `job=`, and `--check` running the full
-run validation through the adapter without solving or writing). The
+run validation through the adapter without solving or writing). R226 adds
+force-set job ergonomics: `template SYSTEM [--force-set N] [--sector S]
+[--out FILE]` writes a commented runnable template (force-set-only,
+`--force-set` default 0), `job FILE --explain` prints resolved values,
+defaults, provenance and capability without solving/writing, `job --keys
+[SYSTEM]` lists the key metadata seed, and unknown-key diagnostics
+suggest aliases (`trap` -> `omega0`, `stop` -> `stop_at`, `protons` ->
+`two_mt`). The metadata seed is the R227 `gausscode_cli` input. The
 conservative F3 adapter exposes only what
 `gausscode_core` can guarantee and rejects unsupported quantum/symmetry
 contexts (O48/O50); wavefunction output is tracked as O51.

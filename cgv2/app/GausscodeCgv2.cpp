@@ -38,7 +38,9 @@ void usage(std::ostream &os) {
   os << "usage: gausscode-cgv2 run --inventory FILE --basis FILE [options]\n"
         "       gausscode-cgv2 capabilities --inventory FILE [options]\n"
         "       gausscode-cgv2 job FILE [key=value ...] [--format csv|table]\n"
-        "         [--check]\n"
+        "         [--check] [--explain] [--keys [SYSTEM]]\n"
+        "       gausscode-cgv2 template SYSTEM [--force-set N] [--sector S]\n"
+        "         [--out FILE]\n"
         "       gausscode-cgv2 defaults --force-set 0|1|2\n"
         "       gausscode-cgv2 manybody --inventory FILE [--basis FILE]\n"
         "Options: --force-set 0|1|2, --no-h0-3nf, --no-h0-4nf,\n"
@@ -85,6 +87,9 @@ struct Options {
   std::optional<std::string> recordPath;
   std::optional<std::string> statePath;
   bool check{false};
+  bool explain{false};
+  bool keys{false};
+  std::string keysSystem;
   std::optional<double> pairH0A;
   std::optional<double> pairH0Re;
   std::optional<double> pairH0Range;
@@ -199,20 +204,8 @@ std::string orNone(const std::string &value) {
   return value.empty() ? "none" : value;
 }
 
-// Job-file key contract (R190). The shared keys follow cgv1 job-file
-// names; the cgv2-only keys mirror the remaining run options. `term` and
-// `term_w1` are whitespace-separated lists on one line (cgv1 syntax),
-// `omega0` carries a single trap, and `system` is checked against the
-// fixture. Anything else is rejected: silently ignoring a cgv1-only key
-// that changes physics would be worse than an error.
-const char *kKnownJobKeys =
-    "system, basis, inventory, force_set, omega0, levels, overlap_tolerance, "
-    "no_h0_3nf, no_h0_4nf, no_w1_3nf, no_w1_4nf, nn_table_w1, term, term_w1, "
-    "sector, two_mt, "
-    "stop_at, channel, csv, record, format, particles, orbital_l, component, "
-    "state, pair_h0_a_fm, pair_h0_re_fm, pair_h0_range_fm, "
-    "pair_h0_singlet_a_fm, pair_h0_singlet_re_fm, pair_h0_singlet_range_fm, "
-    "pair_h0_triplet_a_fm, pair_h0_triplet_re_fm, pair_h0_triplet_range_fm";
+// Job-file key metadata lives in the R226 seed table below; strict
+// per-front-end key policy stays in applyJobKey.
 
 bool isPhysConstKey(const std::string &key) {
   static const char *keys[] = {"hbarC",    "mN",        "massN", "mpi",
@@ -249,6 +242,165 @@ double parseSingleNumber(const std::string &text, const std::string &what) {
     throw std::runtime_error(what + " expects a single value");
   return parseDouble(tokens.front(), what);
 }
+
+struct JobKeyInfo {
+  const char *name;
+  const char *value;
+  const char *help;
+};
+
+// R226 metadata seed (R227 promotes this into gausscode_cli). The table is
+// the single source for --keys, template comments and unknown-key
+// suggestions; per-front-end policies remain in the parser/validator.
+const std::vector<JobKeyInfo> &jobKeyInfos() {
+  static const std::vector<JobKeyInfo> keys = {
+      {"system", "deuteron|triton|alpha|n-alpha|a6", "job system (required)"},
+      {"basis", "PATH", "basis fixture path (required)"},
+      {"inventory", "PATH", "force-set inventory path (required)"},
+      {"force_set", "0|1|2", "force set id (must match inventory)"},
+      {"omega0", "NUMBER", "trap hbar*omega0 in MeV (single value)"},
+      {"levels", "1", "number of levels (cgv2 supports 1)"},
+      {"overlap_tolerance", "(0,1)", "overlap tolerance (default fixture)"},
+      {"no_h0_3nf", "yes|no", "disable H0 scalar 3NF"},
+      {"no_h0_4nf", "yes|no", "disable H0 scalar 4NF"},
+      {"no_w1_3nf", "yes|no", "disable W1 scalar 3NF"},
+      {"no_w1_4nf", "yes|no", "disable W1 scalar 4NF"},
+      {"nn_table_w1", "PATH", "Set-1 W1 table override"},
+      {"term", "b,kappa_fm2,strength_MeV",
+       "H0 many-body terms (whitespace list)"},
+      {"term_w1", "b,kappa_fm2,strength_MeV",
+       "W1 many-body terms (whitespace list)"},
+      {"sector", "L,twoS,twoJ,twoT,parity", "A=3,4 explicit reference sector"},
+      {"two_mt", "INTEGER", "A=3,4 physical M_T projection"},
+      {"stop_at", "H0|W1|W2", "perturbation stop level (default W2)"},
+      {"channel", "S|P|SD", "A=5,6 cluster channel"},
+      {"csv", "PATH", "CSV output path"},
+      {"record", "PATH", "record output path"},
+      {"format", "csv|table", "stdout table format (default csv)"},
+      {"particles", "2..6", "particle count (optional with fixture)"},
+      {"orbital_l", "0|1", "A=5 orbital L"},
+      {"component", "0..5", "A=5,6 cluster component"},
+      {"state", "PATH", "state export path (single-channel run)"},
+      {"pair_h0_a_fm", "NUMBER", "Set 0/1 common H0 scattering length"},
+      {"pair_h0_re_fm", "NUMBER", "Set 0/1 common H0 effective range"},
+      {"pair_h0_range_fm", "NUMBER", "Set 0/1 common H0 range"},
+      {"pair_h0_singlet_a_fm", "NUMBER", "Set 2 1S0 H0 scattering length"},
+      {"pair_h0_singlet_re_fm", "NUMBER", "Set 2 1S0 H0 effective range"},
+      {"pair_h0_singlet_range_fm", "NUMBER", "Set 2 1S0 H0 range"},
+      {"pair_h0_triplet_a_fm", "NUMBER", "Set 2 3S1 H0 scattering length"},
+      {"pair_h0_triplet_re_fm", "NUMBER", "Set 2 3S1 H0 effective range"},
+      {"pair_h0_triplet_range_fm", "NUMBER", "Set 2 3S1 H0 range"}};
+  return keys;
+}
+
+std::string knownJobKeysText() {
+  std::string out;
+  for (const JobKeyInfo &info : jobKeyInfos()) {
+    if (!out.empty())
+      out += ", ";
+    out += info.name;
+  }
+  return out;
+}
+
+int editDistance(const std::string &a, const std::string &b) {
+  std::vector<std::vector<int>> d(a.size() + 1, std::vector<int>(b.size() + 1));
+  for (size_t i = 0; i <= a.size(); ++i)
+    d[i][0] = (int)i;
+  for (size_t j = 0; j <= b.size(); ++j)
+    d[0][j] = (int)j;
+  for (size_t i = 1; i <= a.size(); ++i)
+    for (size_t j = 1; j <= b.size(); ++j)
+      d[i][j] = std::min({d[i - 1][j] + 1, d[i][j - 1] + 1,
+                          d[i - 1][j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)});
+  return d[a.size()][b.size()];
+}
+
+std::string suggestJobKey(const std::string &key) {
+  static const std::pair<const char *, const char *> aliases[] = {
+      {"trap", "omega0"},    {"hw", "omega0"},         {"stop", "stop_at"},
+      {"protons", "two_mt"}, {"z", "two_mt"},          {"mt", "two_mt"},
+      {"csv_path", "csv"},   {"record_path", "record"}};
+  for (const auto &alias : aliases)
+    if (key == alias.first)
+      return alias.second;
+  std::string best;
+  int bestDistance = 1000;
+  for (const JobKeyInfo &info : jobKeyInfos()) {
+    const int distance = editDistance(key, info.name);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = info.name;
+    }
+  }
+  return bestDistance <= 2 ? best : std::string();
+}
+
+std::string jobTemplateSystemInfo(const std::string &system, int setNumber) {
+  if (setNumber < 0 || setNumber > 2)
+    throw std::runtime_error("force set expects 0, 1 or 2");
+  const std::string prefix =
+      "examples/force-sets/set" + std::to_string(setNumber) + "/";
+  struct Row {
+    const char *system;
+    const char *basis;
+    const char *inventory;
+    const char *omega;
+    const char *sector;
+  };
+  static const Row rows[] = {
+      {"deuteron", "examples/force-sets/fixtures/deuteron.txt", "deuteron.inv",
+       "0.5", ""},
+      {"triton", "examples/force-sets/fixtures/triton.txt", "setN.inv", "0.0",
+       "0,1,1,1,1"},
+      {"alpha", "examples/force-sets/fixtures/alpha.txt", "setN.inv", "0.0",
+       "0,0,0,0,1"},
+      {"n-alpha", "examples/force-sets/fixtures/nalpha.txt", "nalpha.inv",
+       "20.0", ""},
+      {"a6", "examples/force-sets/fixtures/a6.txt", "a6.inv", "20.0", ""}};
+  for (const Row &row : rows)
+    if (system == row.system) {
+      std::string inventory = prefix + row.inventory;
+      if (std::string(row.inventory) == "setN.inv")
+        inventory = prefix + "set" + std::to_string(setNumber) + ".inv";
+      std::string out;
+      out += "# gausscode-cgv2 force-set job template\n";
+      out += "# Allowed keys and defaults: gausscode-cgv2 job --keys " +
+             system + "\n";
+      out += "system = " + system + "\n";
+      out += "basis = " + std::string(row.basis) + "\n";
+      out += "inventory = " + inventory + "\n";
+      out += "force_set = " + std::to_string(setNumber) + "\n";
+      out += "omega0 = " + std::string(row.omega) + "\n";
+      out += "levels = 1\n";
+      if (system == "deuteron") {
+        out += "no_w1_3nf = yes\n";
+        out += "no_w1_4nf = yes\n";
+      }
+      if (std::string(row.sector).size())
+        out += "sector = " + std::string(row.sector) + "\n";
+      if (system == "n-alpha" || system == "a6") {
+        out += "component = 0\n";
+        out += "# channel = S   # S|P|SD (A=5), SD or empty (A=6)\n";
+      }
+      out += "# overlap_tolerance = 1e-08\n";
+      out += "# stop_at = W2   # H0|W1|W2\n";
+      out += "# csv = out.csv\n";
+      out += "# record = out.rec\n";
+      out += "# state = out.state   # single-channel run only\n";
+      return out;
+    }
+  throw std::runtime_error(
+      "template expects deuteron, triton, alpha, n-alpha or a6");
+}
+
+void printJobKeys(std::ostream &os) {
+  os << "# cgv2 job keys (metadata seed; per-front-end policy applies)\n";
+  for (const JobKeyInfo &info : jobKeyInfos())
+    os << info.name << " = <" << info.value << ">  # " << info.help << "\n";
+}
+
+std::string jobKeyLookupHelp() { return knownJobKeysText(); }
 
 std::vector<ManyBodyInput> parseTermList(const std::string &text,
                                          const std::string &what) {
@@ -302,6 +454,9 @@ void applyJobKey(const std::string &key, const std::string &value,
   } else if (key == "two_mt") {
     opt.twoMT = parseInt(value, "job key 'two_mt'");
   } else if (key == "stop_at") {
+    if (value != "H0" && value != "W1" && value != "W2")
+      throw std::runtime_error("job key 'stop_at' expects H0, W1 or W2 (got '" +
+                               value + "')");
     opt.stopAt = gs::parsePerturbationStop(value);
     opt.stopAtSet = true;
   } else if (key == "channel") {
@@ -351,8 +506,12 @@ void applyJobKey(const std::string &key, const std::string &value,
                              "' is not supported by cgv2 job files (the "
                              "fixture supplies physconst)");
   } else {
-    throw std::runtime_error("unknown job key '" + key +
-                             "' (known keys: " + kKnownJobKeys + ")");
+    const std::string suggestion = suggestJobKey(key);
+    std::string message = "unknown job key '" + key + "'";
+    if (!suggestion.empty())
+      message += " (did you mean '" + suggestion + "'?)";
+    message += " (known keys: " + jobKeyLookupHelp() + ")";
+    throw std::runtime_error(message);
   }
 }
 
@@ -404,10 +563,90 @@ int main(int argc, char **argv) {
       }
       if (opt.command != "run" && opt.command != "capabilities" &&
           opt.command != "job" && opt.command != "defaults" &&
-          opt.command != "manybody")
+          opt.command != "manybody" && opt.command != "template")
         throw std::runtime_error(
             "unknown command '" + opt.command +
-            "' (use run, capabilities, job, defaults or manybody)");
+            "' (use run, capabilities, job, template, defaults or manybody)");
+    }
+    if (opt.command == "template") {
+      std::string system;
+      int setNumber = 0;
+      std::optional<std::string> sectorOverride;
+      std::string outPath;
+      for (int i = 2; i < argc; ++i) {
+        std::string arg = argv[i];
+        std::string inlineValue;
+        bool hasInline = false;
+        if (arg.rfind("--", 0) == 0) {
+          const size_t eq = arg.find('=');
+          if (eq != std::string::npos) {
+            inlineValue = arg.substr(eq + 1);
+            arg = arg.substr(0, eq);
+            hasInline = true;
+          }
+        }
+        auto value = [&]() -> std::string {
+          if (hasInline)
+            return inlineValue;
+          if (i + 1 >= argc)
+            throw std::runtime_error(arg + " needs a value");
+          return argv[++i];
+        };
+        if (arg == "--help" || arg == "-h") {
+          usage(std::cout);
+          return 0;
+        } else if (arg == "--force-set") {
+          setNumber = parseInt(value(), arg);
+          if (setNumber < 0 || setNumber > 2)
+            throw std::runtime_error("--force-set expects 0, 1 or 2");
+        } else if (arg == "--sector") {
+          sectorOverride = value();
+        } else if (arg == "--out") {
+          outPath = value();
+        } else if (arg.rfind("--", 0) == 0) {
+          throw std::runtime_error("unrecognized option '" + arg + "'");
+        } else if (system.empty()) {
+          system = arg;
+        } else {
+          throw std::runtime_error("template takes one system");
+        }
+      }
+      if (system.empty())
+        throw std::runtime_error(
+            "template requires SYSTEM (deuteron|triton|alpha|n-alpha|a6)");
+      parseJobSystem(system, "template system");
+      if (sectorOverride) {
+        int particles = system == "deuteron"  ? 2
+                        : system == "triton"  ? 3
+                        : system == "alpha"   ? 4
+                        : system == "n-alpha" ? 5
+                                              : 6;
+        (void)parseSector(*sectorOverride, particles, "--sector");
+      }
+      std::string text = jobTemplateSystemInfo(system, setNumber);
+      if (sectorOverride) {
+        if (system != "triton" && system != "alpha")
+          throw std::runtime_error(
+              "--sector is only valid for A=3,4 templates");
+        const std::string line = "sector = " + *sectorOverride + "\n";
+        const size_t pos = text.find("sector = ");
+        if (pos != std::string::npos) {
+          const size_t end = text.find('\n', pos);
+          text.replace(pos, end - pos + 1, line);
+        }
+      }
+      if (outPath.empty()) {
+        std::cout << text;
+      } else {
+        std::ofstream out(outPath, std::ios::binary);
+        if (!out)
+          throw std::runtime_error("cannot write " + outPath);
+        out << text;
+        if (!out)
+          throw std::runtime_error("write failed for " + outPath);
+        std::cout << "wrote " << outPath << "\n";
+      }
+      return 0;
     }
     if (opt.command == "job") {
       // Job mode: `job FILE [key=value ...] [--format csv|table] [--check]`.
@@ -420,6 +659,18 @@ int main(int argc, char **argv) {
         const std::string token = argv[i];
         if (token == "--check") {
           opt.check = true;
+        } else if (token == "--explain") {
+          opt.explain = true;
+        } else if (token == "--keys") {
+          opt.keys = true;
+          if (i + 1 < argc) {
+            const std::string next = argv[i + 1];
+            if (next.rfind("--", 0) != 0 &&
+                next.find('=') == std::string::npos) {
+              opt.keysSystem = next;
+              ++i;
+            }
+          }
         } else if (token == "--format") {
           if (i + 1 >= argc)
             throw std::runtime_error("--format needs a value");
@@ -437,6 +688,12 @@ int main(int argc, char **argv) {
       }
       if (cliFormat && *cliFormat != "csv" && *cliFormat != "table")
         throw std::runtime_error("--format expects csv or table");
+      if (opt.keys) {
+        if (!opt.keysSystem.empty())
+          parseJobSystem(opt.keysSystem, "job --keys system");
+        printJobKeys(std::cout);
+        return 0;
+      }
       bool haveJobFile = false;
       for (const std::string &token : jobTokens)
         if (token.find('=') == std::string::npos)
@@ -768,6 +1025,56 @@ int main(int argc, char **argv) {
       base.stop = opt.stopAt;
       return base;
     };
+    const OrderingSummary ordExplain = orderingSummary(fs);
+    if (opt.command == "job" && opt.explain) {
+      CapabilityResult result = checkForceSetContext(fs, ctx, capabilityTwoT(),
+                                                     cgv1BackendCapabilities());
+      if (result.ok) {
+        try {
+          for (const Case &cc : cases)
+            (void)adaptForceSet(fs, ctx, makeBase(cc));
+        } catch (const std::exception &error) {
+          result = CapabilityResult{false, error.what()};
+        }
+      }
+      std::cout << "job: " << opt.jobSource << "\n";
+      std::cout << "system: " << (opt.system.empty() ? fx->system : opt.system)
+                << "\n";
+      std::cout << "basis: " << opt.basis << "\n";
+      std::cout << "inventory: " << opt.inventory << "\n";
+      std::cout << "force_set: " << ordExplain.forceSet << "\n";
+      std::cout << "parameter_set: " << fs.parameterSet << "\n";
+      std::cout << "omega0: " << gs::formatDouble(trap)
+                << (opt.trap ? " (job)" : " (fixture default)") << "\n";
+      std::cout << "levels: 1\n";
+      std::cout << "overlap_tolerance: " << gs::formatDouble(tol)
+                << (opt.overlapTolerance ? " (job)" : " (fixture default)")
+                << "\n";
+      std::cout << "stop_at: " << gs::perturbationStopName(opt.stopAt)
+                << (opt.stopAtSet ? " (job)" : " (default)") << "\n";
+      if (sector)
+        std::cout << "sector: " << sector->L << ',' << sector->twoS << ','
+                  << sector->twoJ << ',' << sector->twoT << ','
+                  << sector->parity
+                  << (opt.sectorText ? " (job)" : " (fixture default)") << "\n";
+      else
+        std::cout << "sector: none\n";
+      std::cout << "two_mt: "
+                << (opt.twoMT ? std::to_string(*opt.twoMT) : "none") << "\n";
+      std::cout << "channel: " << orNone(opt.channel) << "\n";
+      std::cout << "component: "
+                << (opt.component ? std::to_string(*opt.component) : "none")
+                << "\n";
+      std::cout << "format: " << opt.format << "\n";
+      std::cout << "csv: " << orNone(opt.csvPath.value_or("")) << "\n";
+      std::cout << "record: " << orNone(opt.recordPath.value_or("")) << "\n";
+      std::cout << "state: " << orNone(opt.statePath.value_or("")) << "\n";
+      std::cout << "pair_h0: " << pairForceRecord(fs, Placement::H0) << "\n";
+      std::cout << "pair_w1: " << pairForceRecord(fs, Placement::W1) << "\n";
+      std::cout << "capability: "
+                << (result.ok ? std::string("ok") : result.message) << "\n";
+      return result.ok ? 0 : 2;
+    }
     if (opt.command == "job" && opt.check) {
       // Authoritative job preflight: the same validation as a run
       // (capability check plus adapter/materialization) without solving or
