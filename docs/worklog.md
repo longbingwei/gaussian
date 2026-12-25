@@ -1,3 +1,25 @@
+# 2026-12-25: R236 add cgv2 table summary and wide output formats
+
+- `gausscode-cgv2` `--format` and job key `format` now accept
+  `csv|table|wide`: `table` prints a compact vertical summary modeled on
+  the `gausscode_ui` summary (per-channel blocks with E0/E1/E2/
+  E_cumulative and radii/deltas, formatted pair H0/W1 and H0 a/r_e,
+  optional proton/charge radii and response-SVM status, compact
+  provenance footer), `wide` preserves the aligned grid, and `csv` stays
+  the default. The `gausscode`/cgv1 `csv|table` behavior is unchanged.
+- Added `PerturbativeSummaryContext`/`writePerturbativeSummary` and
+  pair-strength/observable formatting helpers in `TableOutput`; updated
+  `JobSchema` metadata/template (`format = table   # csv|table|wide`),
+  force-set example job comments, and docs (`manual.md`, `cgv2.md`,
+  `forces.md`, `testing.md`, `cgv2/README.md`, `README.md`).
+- Checks: `TestReport`, `TestJobSchema`, `TestCgv2Cli` passed; targeted
+  CTest suite
+  `TestCgv2{Cli,GoldenRows,Invariants,Adapter,Capabilities,ForceSet,StateExport}`,
+  `TestSet0/1/2Examples`, `TestExampleJobs`, `TestReport`, `TestJobSchema`
+  passed (14/14 in 40.69 s); clang-format dry-run on changed C++ files
+  and `git diff --check` clean. No solver, CSV, record or numerical
+  changes.
+
 # 2026-12-25: R235 rename force-set toy-base directory
 
 - `git mv examples/force-sets/fixtures examples/force-sets/toy-bases`;

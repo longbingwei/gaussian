@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gausscode {
@@ -215,6 +216,233 @@ void writePerturbativeTable(std::ostream &stream,
          << " has_w2=" << (row.hasW2 ? "true" : "false")
          << " w2_deferred_terms=" << row.w2DeferredTerms
          << " reference_blocks=" << row.referenceBlocks << "\n";
+}
+
+namespace {
+
+constexpr size_t kSummaryLabelWidth = 14;
+constexpr size_t kSummaryValueWidth = 11;
+
+std::string padRight(const std::string &text, size_t width) {
+  if (text.size() >= width)
+    return text;
+  return text + std::string(width - text.size(), ' ');
+}
+
+std::string padLeft(const std::string &text, size_t width) {
+  if (text.size() >= width)
+    return text;
+  return std::string(width - text.size(), ' ') + text;
+}
+
+void writeSummaryNumber(std::ostream &out, const std::string &label,
+                        double value, const char *unit) {
+  out << "  " << padRight(label, kSummaryLabelWidth) << " "
+      << padLeft(fixed6(value), kSummaryValueWidth) << " " << unit << "\n";
+}
+
+void writeSummaryText(std::ostream &out, const std::string &label,
+                      const std::string &text) {
+  out << "  " << padRight(label, kSummaryLabelWidth) << " " << text << "\n";
+}
+
+void writeSummaryContinuation(std::ostream &out, const std::string &text) {
+  out << "  " << std::string(kSummaryLabelWidth + 1, ' ') << text << "\n";
+}
+
+using KeyValue = std::pair<std::string, std::string>;
+
+bool splitFields(const std::string &text, char separator, char assign,
+                 std::vector<KeyValue> &fields) {
+  fields.clear();
+  size_t start = 0;
+  while (true) {
+    const size_t end = text.find(separator, start);
+    const std::string token = end == std::string::npos
+                                  ? text.substr(start)
+                                  : text.substr(start, end - start);
+    if (token.empty())
+      return false;
+    const size_t eq = token.find(assign);
+    if (eq == std::string::npos || eq == 0 || eq + 1 >= token.size())
+      return false;
+    fields.emplace_back(token.substr(0, eq), token.substr(eq + 1));
+    if (end == std::string::npos)
+      return true;
+    start = end + 1;
+  }
+}
+
+bool fieldValue(const std::vector<KeyValue> &fields, const std::string &key,
+                std::string &value) {
+  bool found = false;
+  for (const KeyValue &field : fields) {
+    if (field.first != key)
+      continue;
+    if (found)
+      return false;
+    value = field.second;
+    found = true;
+  }
+  return found;
+}
+
+// Convert a pair-force record token into the UI-style display form while
+// preserving the original numeric strings. Unknown/malformed input falls
+// back to the raw record token.
+std::string formatPairStrength(const std::string &text) {
+  if (text.empty())
+    return text;
+  std::vector<KeyValue> fields;
+  if (!splitFields(text, ',', ':', fields))
+    return text;
+  std::string common, singlet, triplet, range, rangeS, rangeT;
+  const bool hasCommon = fieldValue(fields, "common", common);
+  const bool hasSinglet = fieldValue(fields, "singlet", singlet);
+  const bool hasTriplet = fieldValue(fields, "triplet", triplet);
+  const bool hasRange = fieldValue(fields, "range", range);
+  const bool hasRangeS = fieldValue(fields, "range_s", rangeS);
+  const bool hasRangeT = fieldValue(fields, "range_t", rangeT);
+  if (fields.size() == 2 && hasCommon && hasRange)
+    return "g_s = g_t = " + common + " MeV, R = " + range + " fm";
+  if (fields.size() == 3 && hasSinglet && hasTriplet && hasRange)
+    return "g_s = " + singlet + " MeV, g_t = " + triplet +
+           " MeV, R = " + range + " fm";
+  if (fields.size() == 4 && hasSinglet && hasTriplet && hasRangeS && hasRangeT)
+    return "g_s = " + singlet + " MeV, R_s = " + rangeS +
+           " fm; g_t = " + triplet + " MeV, R_t = " + rangeT + " fm";
+  return text;
+}
+
+bool parseObservableChannel(const std::string &text, std::string &a,
+                            std::string &re) {
+  std::vector<KeyValue> fields;
+  if (!splitFields(text, ',', '=', fields) || fields.size() != 2)
+    return false;
+  return fieldValue(fields, "a", a) && fieldValue(fields, "re", re);
+}
+
+// Convert a pair_observables record token (`h0:common:a=...,re=...` or
+// `h0:singlet:...;triplet:...`) to one line for a common pair or two
+// channel lines for a Set-2 pair. Unknown input is shown verbatim.
+std::vector<std::string> formatPairObservables(const std::string &text) {
+  if (text.empty())
+    return {};
+  std::string body = text;
+  if (body.rfind("h0:", 0) == 0)
+    body = body.substr(3);
+  if (body.rfind("common:", 0) == 0) {
+    std::string a, re;
+    if (parseObservableChannel(body.substr(7), a, re))
+      return {"a = " + a + " fm, r_e = " + re + " fm"};
+    return {text};
+  }
+  if (body.rfind("singlet:", 0) == 0) {
+    const size_t sep = body.find(";triplet:");
+    if (sep == std::string::npos)
+      return {text};
+    std::string singletA, singletRe, tripletA, tripletRe;
+    if (!parseObservableChannel(body.substr(8, sep - 8), singletA, singletRe) ||
+        !parseObservableChannel(body.substr(sep + 9), tripletA, tripletRe))
+      return {text};
+    return {"1S0 a = " + singletA + " fm, r_e = " + singletRe + " fm",
+            "3S1 a = " + tripletA + " fm, r_e = " + tripletRe + " fm"};
+  }
+  return {text};
+}
+
+} // namespace
+
+void writePerturbativeSummary(std::ostream &stream,
+                              const std::vector<PerturbativeRow> &rows,
+                              const PerturbativeSummaryContext &context) {
+  if (rows.empty())
+    return;
+  const PerturbativeRow &first = rows.front();
+  stream << "system: " << first.system << "\n";
+  if (!first.forceSet.empty()) {
+    stream << "force set: " << first.forceSet;
+    std::string detail = first.h0Model;
+    if (!first.parameterSet.empty()) {
+      if (!detail.empty())
+        detail += ", ";
+      detail += first.parameterSet;
+    }
+    if (!detail.empty())
+      stream << " (" << detail << ")";
+    stream << "\n";
+  } else if (!first.prescription.empty()) {
+    stream << "prescription: " << first.prescription << "\n";
+    if (!first.fourNf.empty())
+      stream << "four_nf: " << first.fourNf << "\n";
+  }
+  bool sameTrap = true;
+  for (const PerturbativeRow &row : rows)
+    if (row.h0Mev != first.h0Mev)
+      sameTrap = false;
+  if (sameTrap)
+    stream << "trap hbar*omega0: " << formatDouble(first.h0Mev) << " MeV\n";
+  if (!context.stopLevel.empty())
+    stream << "stop level: " << context.stopLevel << "\n";
+  const std::vector<std::string> observables =
+      formatPairObservables(context.pairObservables);
+  for (const PerturbativeRow &row : rows) {
+    stream << "\nchannel: " << row.channel << "\n";
+    if (!sameTrap)
+      stream << "  trap hbar*omega0: " << formatDouble(row.h0Mev) << " MeV\n";
+    writeSummaryNumber(stream, "E0", row.e0Mev, "MeV");
+    writeSummaryNumber(stream, "E1", row.e1Mev, "MeV");
+    writeSummaryNumber(stream, "E2", row.e2Mev, "MeV");
+    writeSummaryNumber(stream, "E_cumulative", row.cumulativeMev, "MeV");
+    writeSummaryNumber(stream, "r_m", row.matterRadiusFm, "fm");
+    writeSummaryNumber(stream, "dr_m", row.deltaMatterRadiusFm, "fm");
+    if (row.pointProtonRadiusFm) {
+      writeSummaryNumber(stream, "r_p", *row.pointProtonRadiusFm, "fm");
+      if (row.deltaPointProtonRadiusFm)
+        writeSummaryNumber(stream, "dr_p", *row.deltaPointProtonRadiusFm, "fm");
+    }
+    if (row.chargeRadiusFm) {
+      writeSummaryNumber(stream, "r_ch", *row.chargeRadiusFm, "fm");
+      if (row.deltaChargeRadiusFm)
+        writeSummaryNumber(stream, "dr_ch", *row.deltaChargeRadiusFm, "fm");
+    }
+    if (!row.pairH0.empty())
+      writeSummaryText(stream, "pair H0", formatPairStrength(row.pairH0));
+    if (!row.pairW1.empty())
+      writeSummaryText(stream, "pair W1", formatPairStrength(row.pairW1));
+    if (!observables.empty()) {
+      writeSummaryText(stream, "H0 a/r_e", observables.front());
+      for (size_t i = 1; i < observables.size(); ++i)
+        writeSummaryContinuation(stream, observables[i]);
+    }
+    if (!row.responseSvm.empty() && row.responseSvm != "off")
+      writeSummaryText(stream, "response SVM",
+                       row.responseSvm + " (" +
+                           std::to_string(row.responseSvmKets) + " kets)");
+  }
+  stream << "\n";
+  if (!first.forceSet.empty()) {
+    stream << "provenance: force_set=" << first.forceSet
+           << " h0_model=" << textOrDash(first.h0Model) << "\n";
+    stream << "provenance: parameter_set=" << textOrDash(first.parameterSet)
+           << " three_nf=" << textOrDash(first.threeNf) << "\n";
+    stream << "provenance: iteration=" << textOrDash(first.iteration)
+           << " tensor_mode=" << textOrDash(first.tensorMode)
+           << " has_w2=" << (first.hasW2 ? "true" : "false") << "\n";
+  } else {
+    stream << "provenance: prescription=" << textOrDash(first.prescription)
+           << " four_nf=" << textOrDash(first.fourNf) << "\n";
+    stream << "provenance: iteration=" << textOrDash(first.iteration)
+           << " tensor_mode=" << textOrDash(first.tensorMode)
+           << " has_w2=" << (first.hasW2 ? "true" : "false") << "\n";
+  }
+  if (!first.pieces.empty() || !first.h0TableSha256.empty() ||
+      !first.w1TableSha256.empty() || !first.w2TableSha256.empty()) {
+    stream << "provenance: pieces=" << textOrDash(first.pieces)
+           << " h0_table=" << shortHash(first.h0TableSha256)
+           << " w1_table=" << shortHash(first.w1TableSha256)
+           << " w2_table=" << shortHash(first.w2TableSha256) << "\n";
+  }
 }
 
 } // namespace gausscode

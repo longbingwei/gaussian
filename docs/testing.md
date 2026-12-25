@@ -217,7 +217,9 @@ CTest targets:
   errors, key/flag equivalence, overrides/`--format` precedence,
   unknown/constant/`two_t`/levels/`omega0`/system rejections, unknown
   `--options` in job mode (`--bogus` rejected) and record
-  `job=`; golden rows, record/table, `--two-mt`, `--stop-at H0|W1|W2`
+  `job=`; R236 checks the cgv2 `--format table` summary, `--format
+  wide` grid and `format` metadata; golden rows, record/table, `--two-mt`,
+  `--stop-at H0|W1|W2`
   (including H0 v2 state), `--trap`, `--term-w1`, `--state`
   reference/psi1 export and record pointer/hash, full-row cgv1 CLI parity
   across Sets 0/1/2 and A=2..6, option-rejection contract, error exits;
@@ -353,8 +355,10 @@ CTest targets:
   columns, `-` for missing cells, force/provenance footers), default
   CSV byte-identical to `--format csv`, `--format table` with and
   without `--csv PATH` (file stays CSV), `format` job key, job-mode
-  `--format` flag and invalid value rejection, and perturbative table
-  values matching the CSV.
+  `--format` flag and invalid value rejection, perturbative table
+  values matching the CSV, and R236 `writePerturbativeSummary` compact
+  vertical summary (labels, pair formatting, optional fields, Set-2
+  observables, provenance, malformed-input fallback and legacy rows).
 - `TestGausscodeReport` (`shared;fast;cli`) — O47 Python report gate
   (`scripts/tests/test_gausscode_report.py`): reads the committed 16-
   and synthetic 47-column CSV examples by header name, filters, selects,

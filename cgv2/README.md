@@ -112,7 +112,7 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   tensor/pair-wave response is parked in O57. R189 adds `--stop-at H0|W1|W2`
   (record `stop_at=`, default `W2`) and writes a v2 reference-only state
   for `H0` (`--state`); R190 adds `job FILE [key=value ...]
-  [--format csv|table] [--check]` (cgv1-style job files: shared keys
+  [--format csv|table|wide] [--check]` (cgv1-style job files: shared keys
   plus cgv2-only `particles`/`orbital_l`/`channel`/`component`/`state`,
   strict unknown-key rejection, record `job=`, and `--check` running the
   full run validation through the adapter without solving or writing);
@@ -133,7 +133,9 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   Sets 0/1/2 across A=2..6, committed-job parity for all 15
   `examples/force-sets/setN/*.job` files (A=5/6 with `component=0`),
   `--check` adapter preflight and key/flag equivalence, and the
-  option/key rejection contract (R181/R182/R189/R190); R199 adds
+  option/key rejection contract (R181/R182/R189/R190); R236 adds the
+  compact vertical `--format table` summary and `--format wide` grid
+  coverage; R199 adds
   scattering-target inventory/job/flag tests and independent-range
   Set-2 runs; R214 adds A=3/4 L=1/2 capabilities/run/job/state tests,
   Set-1 S-wave L>0 coverage, zero-direction rejection and L=3 rejection.

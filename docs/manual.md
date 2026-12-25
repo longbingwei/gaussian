@@ -56,10 +56,14 @@ flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 ## Output formats (O47)
 
 Solve and `job` output is CSV by default (`--format csv`, unchanged
-16- or 47-column rows, CRLF endings). `--format table` (job key
-`format = table`; `--format csv|table` is also accepted as a `job` CLI
-flag and overrides the job key or `format=...` override) prints a
-compact aligned text table to stdout:
+16- or 47-column rows, CRLF endings). `--csv PATH` always writes
+canonical CSV to the file; `--record PATH` and `--pt-report PATH` are
+unchanged.
+
+The cgv1 `gausscode` CLI (and its direct/legacy helper apps) uses
+`--format table` (job key `format = table`; `--format csv|table` is
+also accepted as a `job` CLI flag and overrides the job key or
+`format=...` override) for a compact aligned text table on stdout:
 
 - dense solves: `system`, `channel`, `h0_mev`, `index`, `shapes`, `rank`,
   `energy_mev`, `matter_radius_fm`, plus any optional column present in
@@ -76,12 +80,51 @@ compact aligned text table to stdout:
 
 Missing optional cells print `-`; numbers use six fixed decimals; the
 renderer consumes the solver row structs directly (no CSV parsing).
-`--csv PATH` always writes canonical CSV to the file, also when
-`--format table` prints the table to stdout. CSV contents, headers,
-record fields, `--pt-report` text and `--record` output are unchanged;
-full provenance stays in `--record`/`--pt-report`. Table output covers
-solve and `job` commands; `svm`, `basis` and `ExportNN` keep their
-existing output.
+
+The cgv2 app `gausscode-cgv2` has two human-readable modes (R236):
+
+- `--format table` (job key `format = table`) prints a compact vertical
+  summary modeled on the `gausscode_ui` summary;
+- `--format wide` (job key `format = wide`) prints the full-width
+  aligned grid above.
+
+The summary groups results by channel and prints one quantity per line:
+
+```text
+system: triton
+force set: 0 (su4-common, example-set0-triton)
+trap hbar*omega0: 0.0 MeV
+stop level: W2
+
+channel: A=3 L=0 2S+1=2 J=1/2 T=1/2 parity=+
+  E0               -7.692874 MeV
+  E1              -10.021777 MeV
+  E2               -0.216671 MeV
+  E_cumulative    -17.931321 MeV
+  r_m               2.080383 fm
+  dr_m             -0.016182 fm
+  r_p               2.080383 fm
+  dr_p              0.050331 fm
+  r_ch              2.199324 fm
+  dr_ch             0.047609 fm
+  pair H0        g_s = g_t = -17.0 MeV, R = 2.0 fm
+  pair W1        g_s = -12.0 MeV, g_t = -6.0 MeV, R = 1.7 fm
+  H0 a/r_e       a = 6.424212294744346 fm, r_e = 2.5688938135944013 fm
+
+provenance: force_set=0 h0_model=su4-common
+provenance: parameter_set=example-set0-triton three_nf=H0,W1
+provenance: iteration=W1-only tensor_mode=none has_w2=false
+```
+
+Computed energies/radii use six fixed decimals with units; pair strengths
+and `H0 a/r_e` preserve the native record values, with pair parameters
+formatted as `g_s`/`g_t`/`R` (`R_s`/`R_t` for independent ranges).
+Optional proton/charge radii and response-SVM status appear only when
+present. Full 47-column values and complete table provenance remain in
+CSV, `--record` and `--pt-report`; `--format wide` prints the aligned
+grid in the cgv2 app as well. Table/summary output covers solve and
+`job` commands; `svm`, `basis` and `ExportNN` keep their existing
+output.
 
 ## Trap
 
@@ -915,7 +958,8 @@ gausscode-cgv2`):
 
     gausscode-cgv2 capabilities --inventory FILE [options]
     gausscode-cgv2 run --inventory FILE --basis FILE [options]
-    gausscode-cgv2 job FILE [key=value ...] [--format csv|table] [--check]
+    gausscode-cgv2 job FILE [key=value ...] [--format csv|table|wide]
+        [--check]
         [--explain] [--keys [SYSTEM]]
     gausscode-cgv2 template SYSTEM [--force-set N] [--sector S] [--out FILE]
     gausscode-cgv2 defaults --force-set 0|1|2
@@ -943,8 +987,10 @@ solves the Stage A perturbative driver. Rows have the cgv1 47-column
 layout and match the cgv1 force-set path field for field for the same
 input, including the Set-1 table provenance columns (`pieces`,
 `w1_table_sha256`, `consumed_blocks`, `ignored_blocks`). `--format table`
-prints the human table to stdout; `--csv PATH` always writes CSV; without
-either, stdout is CSV. Options: `--force-set 0|1|2` (expected set),
+prints the compact vertical summary (R236), `--format wide` prints the
+full-width aligned grid, and `--format csv` is the default. `--csv PATH`
+always writes CSV; without a format stdout is CSV. Options:
+`--force-set 0|1|2` (expected set),
 `--no-h0-3nf`, `--no-h0-4nf`, `--no-w1-3nf`, `--no-w1-4nf`,
 `--nn-table-w1 PATH`, `--term b,kappa,g` /
 `--term-w1 b,kappa,g` (repeatable inventory overrides), `--particles A`,
@@ -972,7 +1018,7 @@ reference is not the lowest retained state`; SD needs a fixture whose
 L=0 reference is the lowest retained state. Errors exit 2 with a
 `gausscode-cgv2:` message.
 
-`job FILE [key=value ...] [--format csv|table] [--check] [--explain]
+`job FILE [key=value ...] [--format csv|table|wide] [--check] [--explain]
 [--keys [SYSTEM]]` reads a cgv1-style job file (`key = value`, `#`
 comments, `&` continuation, the
 last occurrence of a key wins) using the shared key names `system`,
@@ -981,9 +1027,10 @@ rejected), `levels` (must be 1), `overlap_tolerance`, `no_h0_3nf`,
 `no_h0_4nf`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`, `term` and
 `term_w1` (whitespace-separated
 `b,kappa,g` lists on one line, as in cgv1), `sector`, `two_mt`,
-`stop_at`, `channel`, `csv`, `record`, `format`, plus the cgv2-only keys
-`particles`, `orbital_l`, `component`, `state` and the H0 pair target
-overrides `pair_h0_a_fm`, `pair_h0_re_fm`, `pair_h0_range_fm`,
+`stop_at`, `channel`, `csv`, `record`, `format` (`csv|table|wide`;
+`table` is the vertical summary and `wide` the aligned grid), plus the
+cgv2-only keys `particles`, `orbital_l`, `component`, `state` and the H0
+pair target overrides `pair_h0_a_fm`, `pair_h0_re_fm`, `pair_h0_range_fm`,
 `pair_h0_singlet_a_fm`, `pair_h0_singlet_re_fm`,
 `pair_h0_singlet_range_fm`, `pair_h0_triplet_a_fm`,
 `pair_h0_triplet_re_fm`, `pair_h0_triplet_range_fm`. Target overrides

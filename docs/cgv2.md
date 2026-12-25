@@ -140,11 +140,14 @@ R189 adds `--stop-at H0|W1|W2` (record
 `stop_at=`) to stop at the reference, after first-order W1 or at full
 second order, with `--state` writing a v2 reference-only state for
 `H0` (R222 builds only the validated reference block for `H0`, skipping
-W1/W2 sources and L=2 response channels); R190 adds `job FILE [key=value ...] [--format csv|table]
-[--check]` (cgv1-style job files with the shared keys plus cgv2-only
+W1/W2 sources and L=2 response channels); R190 adds
+`job FILE [key=value ...] [--format csv|table|wide] [--check]`
+(cgv1-style job files with the shared keys plus cgv2-only
 `particles`/`orbital_l`/`channel`/`component`/`state`, strict
 unknown-key rejection, record `job=`, and `--check` running the full
-run validation through the adapter without solving or writing). R226 adds
+run validation through the adapter without solving or writing). R236
+adds cgv2 `--format table` compact vertical summary and `--format wide`
+full-width grid output (default CSV unchanged). R226 adds
 force-set job ergonomics: `template SYSTEM [--force-set N] [--sector S]
 [--out FILE]` writes a commented runnable template (force-set-only,
 `--force-set` default 0), `job FILE --explain` prints resolved values,

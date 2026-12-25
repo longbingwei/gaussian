@@ -563,7 +563,7 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   insertions in the highest-weight reference space, and enables
   `supportsExplicitMT` in the cgv1 backend descriptor.
 - O54: cgv2 thin CLI (`gausscode-cgv2`, R179–R190): `capabilities`,
-  `run` and `job FILE [key=value ...] [--format csv|table] [--check]`
+  `run` and `job FILE [key=value ...] [--format csv|table|wide] [--check]`
   (R190; shared cgv1 job keys plus cgv2-only `particles`/`orbital_l`/
   `channel`/`component`/`state`, strict unknown-key rejection and
   record `job=`) over the Set 0/1/2 reader/adapter with 47-column
@@ -574,7 +574,9 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   record pointer/hash; single-channel A=3..6); see `manual.md` "cgv2 CLI
   (`gausscode-cgv2`)" and `cgv2.md`; R192 rejects unknown `--options`
   in job mode (only `--format`, `--check` and `--help`/`-h` are
-  accepted; cgv1 `gausscode job` has the same rejection).
+  accepted; cgv1 `gausscode job` has the same rejection). R236 adds
+  cgv2 `--format table` compact vertical summary and `--format wide`
+  full-width grid output; cgv1 remains `csv|table`.
 - O58/O59: cgv2-first CLI migration and cgv1 app split (R226-R232
   implemented; shared `gausscode_cli`/`gausscode_apps`, focused apps and
   permanent facade; O59 evaluates facade retirement); see

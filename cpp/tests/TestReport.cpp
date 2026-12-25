@@ -318,6 +318,91 @@ int main() {
       CHECK(ls[5] == "provenance: d_wave_probability=0.000000 has_w2=true "
                      "w2_deferred_terms=0 reference_blocks=1");
     }
+    // R236 cgv2 summary: compact per-channel blocks, pair formatting,
+    // optional fields, Set-2 observables and provenance separation.
+    {
+      PerturbativeRow s;
+      s.system = "deuteron";
+      s.channel = "1S0";
+      s.h0Mev = 0.5;
+      s.e0Mev = -10.0;
+      s.e1Mev = -2.0;
+      s.e2Mev = -0.25;
+      s.cumulativeMev = -12.25;
+      s.matterRadiusFm = 1.4;
+      s.deltaMatterRadiusFm = 0.01;
+      s.pointProtonRadiusFm = 1.58;
+      s.deltaPointProtonRadiusFm = -0.02;
+      s.chargeRadiusFm = 1.6;
+      s.deltaChargeRadiusFm = 0.03;
+      s.forceSet = "0";
+      s.h0Model = "su4-common";
+      s.parameterSet = "set0-cli";
+      s.threeNf = "none";
+      s.pairH0 = "common:-30.0,range:2.0";
+      s.pairW1 = "singlet:-12.0,triplet:-6.0,range_s:1.6,range_t:1.8";
+      s.iteration = "none";
+      s.tensorMode = "none";
+      s.hasW2 = true;
+      s.responseSvm = "converged";
+      s.responseSvmKets = 5;
+      PerturbativeRow s2 = s;
+      s2.channel = "3S1";
+      s2.pointProtonRadiusFm.reset();
+      s2.deltaPointProtonRadiusFm.reset();
+      s2.chargeRadiusFm.reset();
+      s2.deltaChargeRadiusFm.reset();
+      PerturbativeSummaryContext ctx;
+      ctx.stopLevel = "W2";
+      ctx.pairObservables =
+          "h0:singlet:a=-18.9,re=2.75;triplet:a=5.42,re=1.753";
+      std::ostringstream summary;
+      writePerturbativeSummary(summary, {s, s2}, ctx);
+      const std::string text = summary.str();
+      CHECK(text.find("system: deuteron\n") != std::string::npos);
+      CHECK(text.find("force set: 0 (su4-common, set0-cli)\n") !=
+            std::string::npos);
+      CHECK(text.find("trap hbar*omega0: 0.5 MeV\n") != std::string::npos);
+      CHECK(text.find("stop level: W2\n") != std::string::npos);
+      CHECK(text.find("channel: 1S0\n") != std::string::npos);
+      CHECK(text.find("channel: 3S1\n") != std::string::npos);
+      CHECK(text.find("g_s = g_t = -30.0 MeV, R = 2.0 fm\n") !=
+            std::string::npos);
+      CHECK(text.find("g_s = -12.0 MeV, R_s = 1.6 fm; "
+                      "g_t = -6.0 MeV, R_t = 1.8 fm\n") != std::string::npos);
+      CHECK(text.find("1S0 a = -18.9 fm, r_e = 2.75 fm\n") !=
+            std::string::npos);
+      CHECK(text.find("3S1 a = 5.42 fm, r_e = 1.753 fm\n") !=
+            std::string::npos);
+      CHECK(text.find("response SVM") != std::string::npos);
+      CHECK(text.find("converged (5 kets)\n") != std::string::npos);
+      CHECK(text.find("provenance: force_set=0 h0_model=su4-common\n") !=
+            std::string::npos);
+      CHECK(text.find("provenance: parameter_set=set0-cli three_nf=none\n") !=
+            std::string::npos);
+      CHECK(text.find("provenance: iteration=none tensor_mode=none "
+                      "has_w2=true\n") != std::string::npos);
+      CHECK(text.find("r_p") != std::string::npos);
+      CHECK(text.find("dr_p") != std::string::npos);
+      // Optional radii are omitted from the second row.
+      const size_t second = text.find("channel: 3S1");
+      CHECK(second != std::string::npos &&
+            text.find("r_p", second) == std::string::npos);
+      CHECK(text.find("e0_mev") == std::string::npos);
+      // Malformed pair records are shown verbatim (no silent data loss).
+      PerturbativeRow bad;
+      bad.system = "deuteron";
+      bad.channel = "1S0";
+      bad.forceSet = "0";
+      bad.pairH0 = "mystery";
+      std::ostringstream badOut;
+      writePerturbativeSummary(badOut, {bad}, PerturbativeSummaryContext{});
+      CHECK(badOut.str().find("  pair H0        mystery\n") !=
+            std::string::npos);
+      std::ostringstream emptyOut;
+      writePerturbativeSummary(emptyOut, {}, PerturbativeSummaryContext{});
+      CHECK(emptyOut.str().empty());
+    }
     // Legacy prescription provenance line.
     PerturbativeRow legacy = r;
     legacy.forceSet.clear();
@@ -335,6 +420,16 @@ int main() {
     CHECK(lls.size() == 5);
     if (lls.size() == 5)
       CHECK(lls[2] == "provenance: prescription=su4-study four_nf=H0:3NF");
+    std::ostringstream legacySummary;
+    writePerturbativeSummary(legacySummary, {legacy},
+                             PerturbativeSummaryContext{});
+    const std::string legacyText = legacySummary.str();
+    CHECK(legacyText.find("prescription: su4-study\n") != std::string::npos);
+    CHECK(legacyText.find("four_nf: H0:3NF\n") != std::string::npos);
+    CHECK(legacyText.find("force set:") == std::string::npos);
+    CHECK(legacyText.find(
+              "provenance: prescription=su4-study four_nf=H0:3NF\n") !=
+          std::string::npos);
   }
 
   // 3. CLI: default CSV byte-identical, table/CSV file behavior, job key.

@@ -342,8 +342,27 @@ int main() {
       CHECK_CLOSE(std::stod(rows[1][14]), 2.080383270, 2e-5);
     }
     const std::string table = readAll(out);
-    CHECK(table.find("e0_mev") != std::string::npos);
-    CHECK(table.find("provenance: force_set=0 h0_model=su4-common") !=
+    CHECK(table.find("system: triton\n") != std::string::npos);
+    CHECK(table.find("force set: 0 (su4-common, example-set0-triton)\n") !=
+          std::string::npos);
+    CHECK(table.find("trap hbar*omega0: 0.0 MeV\n") != std::string::npos);
+    CHECK(table.find("stop level: W2\n") != std::string::npos);
+    CHECK(table.find("channel: A=3 L=0 2S+1=2 J=1/2 T=1/2 parity=+\n") !=
+          std::string::npos);
+    CHECK(table.find("E0") != std::string::npos);
+    CHECK(table.find("g_s = g_t = -17.0 MeV, R = 2.0 fm\n") !=
+          std::string::npos);
+    CHECK(
+        table.find("a = 6.424212294744346 fm, r_e = 2.5688938135944013 fm\n") !=
+        std::string::npos);
+    CHECK(table.find("provenance: force_set=0 h0_model=su4-common\n") !=
+          std::string::npos);
+    CHECK(table.find("e0_mev") == std::string::npos);
+    CHECK(runCapture(cgv2, runArgs(root, g, csv, rec, "--format wide"), out,
+                     err) == 0);
+    const std::string wide = readAll(out);
+    CHECK(wide.find("e0_mev") != std::string::npos);
+    CHECK(wide.find("provenance: force_set=0 h0_model=su4-common") !=
           std::string::npos);
     const std::string record = readAll(rec);
     CHECK(record.find("; ") == std::string::npos);
@@ -783,6 +802,14 @@ int main() {
                       "no_w1_3nf = yes\nno_w1_4nf = yes\nformat = table\n");
     CHECK(runCapture(cgv2, "job \"" + fmtJob.string() + "\"", out, err, root) ==
           0);
+    CHECK(readAll(out).find("system: deuteron\n") != std::string::npos);
+    CHECK(readAll(out).find("E0") != std::string::npos);
+    CHECK(readAll(out).find("e0_mev") == std::string::npos);
+    CHECK(runCapture(cgv2, "job \"" + fmtJob.string() + "\" format=wide", out,
+                     err, root) == 0);
+    CHECK(readAll(out).find("e0_mev") != std::string::npos);
+    CHECK(runCapture(cgv2, "job \"" + fmtJob.string() + "\" --format wide", out,
+                     err, root) == 0);
     CHECK(readAll(out).find("e0_mev") != std::string::npos);
     CHECK(runCapture(cgv2, "job \"" + fmtJob.string() + "\" --format csv", out,
                      err, root) == 0);
@@ -794,6 +821,16 @@ int main() {
               cgv2, "job \"" + fmtJob.string() + "\" format=table --format csv",
               out, err, root) == 0);
     CHECK(readAll(out).rfind("system,channel,", 0) == 0);
+    CHECK(
+        runCapture(cgv2,
+                   "job \"" + fmtJob.string() + "\" format=wide --format table",
+                   out, err, root) == 0);
+    CHECK(readAll(out).find("E0") != std::string::npos);
+    CHECK(readAll(out).find("e0_mev") == std::string::npos);
+    CHECK(runCapture(cgv2, "job \"" + fmtJob.string() + "\" --format bogus",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("--format expects csv, table or wide") !=
+          std::string::npos);
 
     // Rejections: unknown/cgv1-only/constant/two_t keys, levels, omega0
     // list, system mismatch, missing keys/file.
@@ -861,6 +898,8 @@ int main() {
             std::string::npos);
       CHECK(text.find("force_set = 0\n") != std::string::npos);
       CHECK(text.find("sector = 0,1,1,1,1\n") != std::string::npos);
+      CHECK(text.find("format = table   # csv|table|wide") !=
+            std::string::npos);
       CHECK(runCapture(cgv2, "job \"" + tmpl.string() + "\" --check", out, err,
                        root) == 0);
       CHECK(readAll(out).find("capability: ok") != std::string::npos);
@@ -886,6 +925,7 @@ int main() {
       CHECK(keys.find("system = <deuteron|triton|alpha|n-alpha|a6>") !=
             std::string::npos);
       CHECK(keys.find("stop_at = <H0|W1|W2>") != std::string::npos);
+      CHECK(keys.find("format = <csv|table|wide>") != std::string::npos);
       CHECK(keys.find("pair_h0_triplet_range_fm") != std::string::npos);
       CHECK(runCapture(cgv2, "job --keys file.job", out, err, root) != 0);
       CHECK(
@@ -1361,7 +1401,7 @@ int main() {
               "run --inventory \"" + (base / "set0" / "set0.inv").string() +
                   "\" --basis \"" + fixturePath(base, 3) + "\" --format json",
               out, err) != 0);
-    CHECK(readAll(err).find("--format expects csv or table") !=
+    CHECK(readAll(err).find("--format expects csv, table or wide") !=
           std::string::npos);
     CHECK(runCapture(cgv2,
                      runArgs(root, {"set0", 3, 0}, csv, rec, "--stop-at H9"),

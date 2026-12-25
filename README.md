@@ -92,7 +92,9 @@ is the default and faster at current ranks. `gausscode --version` prints
 the build-time version and git commit; run records, written fixtures and
 SVM checkpoints carry the same provenance.
 `--format table` (or job key/flag `format=table`) prints compact
-human-readable tables; `scripts/gausscode_report.py` reads and compares
+human-readable tables; for `gausscode-cgv2`, `table` is the compact
+vertical summary and `wide` prints the full-width aligned grid (R236);
+`scripts/gausscode_report.py` reads and compares
 CSV output and `scripts/gausscode_run.py` runs presets/job files with
 per-run outputs (see [`docs/manual.md`](docs/manual.md)). The thin Set
 0/1/2 `gausscode-cgv2` CLI (`capabilities`, `run`, `job`) builds to

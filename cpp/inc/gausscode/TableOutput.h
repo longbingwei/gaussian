@@ -2,6 +2,7 @@
 #define GAUSSCODE_TABLEOUTPUT_H
 
 #include <ostream>
+#include <string>
 #include <vector>
 
 #include "Csv.h"
@@ -20,6 +21,22 @@ void writeLevelTable(std::ostream &stream, const std::vector<LevelRow> &levels,
                      const Interaction &force);
 void writePerturbativeTable(std::ostream &stream,
                             const std::vector<PerturbativeRow> &rows);
+
+// Context for the compact cgv2 `--format table` summary (R236). The stop
+// level and H0 pair observables are run-level metadata not present in
+// PerturbativeRow; empty strings omit the corresponding lines.
+struct PerturbativeSummaryContext {
+  std::string stopLevel;
+  std::string pairObservables;
+};
+
+// Compact vertical summary for the cgv2 `--format table` mode: one
+// channel block per row with physics labels and units, pair records
+// formatted like the Python UI summary, and a short provenance footer.
+// The full 47-column values remain available through CSV and --format wide.
+void writePerturbativeSummary(std::ostream &stream,
+                              const std::vector<PerturbativeRow> &rows,
+                              const PerturbativeSummaryContext &context = {});
 
 } // namespace gausscode
 

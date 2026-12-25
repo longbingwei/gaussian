@@ -38,7 +38,8 @@ namespace {
 void usage(std::ostream &os) {
   os << "usage: gausscode-cgv2 run --inventory FILE --basis FILE [options]\n"
         "       gausscode-cgv2 capabilities --inventory FILE [options]\n"
-        "       gausscode-cgv2 job FILE [key=value ...] [--format csv|table]\n"
+        "       gausscode-cgv2 job FILE [key=value ...] [--format "
+        "csv|table|wide]\n"
         "         [--check] [--explain] [--keys [SYSTEM]]\n"
         "       gausscode-cgv2 template SYSTEM [--force-set N] [--sector S]\n"
         "         [--out FILE]\n"
@@ -52,7 +53,8 @@ void usage(std::ostream &os) {
         "(A=5,6),\n"
         "  --two-mt M (A=3,4 run), --two-t T (capabilities), --sector L,twoS,\n"
         "  twoJ,twoT,parity (A=3,4; L=0,1,2), --stop-at H0|W1|W2, --trap H0,\n"
-        "  --overlap-tolerance T, --format csv|table, --csv PATH,\n"
+        "  --overlap-tolerance T, --format csv|table|wide,\n"
+        "  --csv PATH,\n"
         "  --record PATH, --state PATH,\n"
         "  --pair-h0-a-fm/--pair-h0-re-fm/--pair-h0-range-fm A,\n"
         "  --pair-h0-singlet-*-fm/--pair-h0-triplet-*-fm A (H0 targets)\n";
@@ -205,6 +207,10 @@ std::string orNone(const std::string &value) {
   return value.empty() ? "none" : value;
 }
 
+bool isCgv2OutputFormat(const std::string &value) {
+  return value == "csv" || value == "table" || value == "wide";
+}
+
 // Job-file key metadata lives in the R226 seed table below; strict
 // per-front-end key policy stays in applyJobKey.
 
@@ -320,8 +326,8 @@ void applyJobKey(const std::string &key, const std::string &value,
   } else if (key == "record") {
     opt.recordPath = value;
   } else if (key == "format") {
-    if (value != "csv" && value != "table")
-      throw std::runtime_error("job key 'format' expects csv or table");
+    if (!isCgv2OutputFormat(value))
+      throw std::runtime_error("job key 'format' expects csv, table or wide");
     opt.format = value;
   } else if (key == "particles") {
     opt.particles = parseInt(value, "job key 'particles'");
@@ -491,7 +497,8 @@ int main(int argc, char **argv) {
       return 0;
     }
     if (opt.command == "job") {
-      // Job mode: `job FILE [key=value ...] [--format csv|table] [--check]`.
+      // Job mode: `job FILE [key=value ...] [--format csv|table|wide]
+      // [--check]`.
       // Strip --format/--check before JobFile::loadCli (which treats bare
       // tokens as job paths); CLI key=value overrides beat the file and
       // --format beats both, matching cgv1 job mode.
@@ -528,8 +535,8 @@ int main(int argc, char **argv) {
           jobTokens.push_back(token);
         }
       }
-      if (cliFormat && *cliFormat != "csv" && *cliFormat != "table")
-        throw std::runtime_error("--format expects csv or table");
+      if (cliFormat && !isCgv2OutputFormat(*cliFormat))
+        throw std::runtime_error("--format expects csv, table or wide");
       if (opt.keys) {
         if (!jobTokens.empty())
           throw std::runtime_error(
@@ -621,8 +628,8 @@ int main(int argc, char **argv) {
           opt.overlapTolerance = parseDouble(value(), arg);
         } else if (arg == "--format") {
           opt.format = value();
-          if (opt.format != "csv" && opt.format != "table")
-            throw std::runtime_error("--format expects csv or table");
+          if (!isCgv2OutputFormat(opt.format))
+            throw std::runtime_error("--format expects csv, table or wide");
         } else if (arg == "--csv") {
           opt.csvPath = value();
         } else if (arg == "--record") {
@@ -1076,10 +1083,16 @@ int main(int argc, char **argv) {
         throw std::runtime_error("cannot write " + *opt.csvPath);
       gs::writePerturbativeLevels(file, rows);
     }
-    if (opt.format == "table")
+    if (opt.format == "table") {
+      gs::PerturbativeSummaryContext summary;
+      summary.stopLevel = gs::perturbationStopName(opt.stopAt);
+      summary.pairObservables = pairObservablesRecord(fs, physConst);
+      gs::writePerturbativeSummary(std::cout, rows, summary);
+    } else if (opt.format == "wide") {
       gs::writePerturbativeTable(std::cout, rows);
-    else if (!opt.csvPath)
+    } else if (!opt.csvPath) {
       gs::writePerturbativeLevels(std::cout, rows);
+    }
     if (opt.recordPath) {
       std::ofstream record(*opt.recordPath);
       if (!record)

@@ -34,7 +34,8 @@ const std::vector<JobKeyInfo> &cgv2JobKeyInfos() {
       {"channel", "S|P|SD", "A=5,6 cluster channel"},
       {"csv", "PATH", "CSV output path"},
       {"record", "PATH", "record output path"},
-      {"format", "csv|table", "stdout table format (default csv)"},
+      {"format", "csv|table|wide",
+       "stdout format (default csv; table=summary, wide=grid)"},
       {"particles", "2..6", "particle count (optional with fixture)"},
       {"orbital_l", "0|1", "A=5 orbital L"},
       {"component", "0..5", "A=5,6 cluster component"},
@@ -152,6 +153,7 @@ std::string cgv2JobTemplate(const std::string &system, int setNumber) {
       }
       out += "# overlap_tolerance = 1e-08\n";
       out += "# stop_at = W2   # H0|W1|W2\n";
+      out += "# format = table   # csv|table|wide (table=summary, wide=grid)\n";
       out += "# csv = out.csv\n";
       out += "# record = out.rec\n";
       out += "# state = out.state   # single-channel run only\n";
