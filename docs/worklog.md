@@ -1,3 +1,29 @@
+# 2026-12-25: R244 add realistic L=0/deuteron examples and override cookbook
+
+- Added `examples/force-sets/bases/triton_640.txt` (640-shape L=0 trial
+  base, seed 513, zero base force/traps; matching 320-shape `triton.txt`).
+- Added realistic examples
+  `examples/force-sets/realistic/deuteron_160.job` (A=2 L=0 channel
+  path, 160-shape deuteron base, trap 0.5) and
+  `triton_l0_320.job`/`triton_l0_640.job` (3H L=0 named sector
+  `L=0, S=1/2, J=1/2, T=1/2, parity=+`, `two_mt = -1`, free space).
+- Added commented force-parameter override examples (pair `pair_h0_*`
+  a/r_e target keys with the exactly-two-of-a/r_e/R note, H0 `term`,
+  W1 `term_w1`, `no_h0_3nf`/`no_w1_3nf`/`no_w1_4nf`) to the realistic
+  L=0/L=1/L=2 jobs, plus the `stop_at = H0` note that the summary still
+  lists the full H0+W1 inventory.
+- Extended `TestCgv2Cli` realistic coverage for the L=0 320/640 jobs
+  and A=2 deuteron job (`job --check`/`--explain`, no-sector check);
+  synced `examples/force-sets/README.md`, `examples/README.md`,
+  `docs/manual.md`, `docs/forces.md`, `docs/testing.md`, `docs/ui.md`
+  and `cgv2/README.md`.
+- Checks: `TestCgv2Cli` and `TestSet0/1/2Examples` passed (4/4 in
+  38.49 s); `TestGausscodeUi` passed (85 tests in 34.197 s); direct
+  `--format table` runs for `deuteron_160.job`, `triton_l0_320.job`
+  and `triton_l0_640.job` passed; `clang-format --dry-run -Werror` on
+  `TestCgv2Cli.cpp`, `git diff --check` and the Markdown relative-link
+  check clean. No solver, CSV or record changes.
+
 # 2026-12-25: R243 commit realistic A=3 L=1/L=2 example jobs and bases
 
 - Committed deterministic direction-bearing triton trial bases under

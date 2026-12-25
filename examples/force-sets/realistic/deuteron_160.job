@@ -1,0 +1,42 @@
+# A=2 deuteron L=0 realistic example (run from repo root).
+#
+# Job files use `key = value`; `#` starts a comment. CLI key=value
+# overrides beat the file. Uses the shared cgv2 force-set job format.
+# More keys/defaults: build/cgv2/gausscode-cgv2 job --keys deuteron
+# Inspect resolved values: build/cgv2/gausscode-cgv2 job <file> --explain
+# Validate without solving: build/cgv2/gausscode-cgv2 job <file> --check
+#
+# Job system (deuteron|triton|alpha|n-alpha|a6); must match the fixture.
+system = deuteron
+# Committed 160-shape realistic spin-local deuteron base (isotropic X/R
+# widths via native basis import).
+basis = examples/force-sets/bases/deuteron.txt
+# Force-set inventory (path relative to repository root).
+inventory = examples/force-sets/set0/deuteron.inv
+# Force set selector (0|1|2); must match the inventory's force_set.
+force_set = 0
+# Trap hbar*omega0 in MeV (0 = free space; A=2..4 accept 0 or positive).
+omega0 = 0.5
+# Requested levels; the force-set/cgv2 driver supports levels = 1.
+levels = 1
+# A=2 has no 3NF/4NF; disable the schema-required W1 many-body terms.
+no_w1_3nf = yes
+no_w1_4nf = yes
+# A=2 uses the S-wave 1S0/3S1 channel path; there is no sector key.
+#
+# Force-parameter override examples (uncomment; CLI key=value wins):
+# Pair H0 targets replace the inventory H0 pair entirely; choose exactly
+# two of a/r_e/R (Set 2 uses singlet/triplet keys):
+# pair_h0_a_fm = 14.04720563349528
+# pair_h0_re_fm = 2.2165
+# # or pair_h0_a_fm + pair_h0_range_fm:
+# # pair_h0_range_fm = 2.0
+# A=2 has no 3NF/4NF many-body terms.
+#
+# Optional run controls (uncomment; CLI key=value overrides beat these):
+# stop_at = W2             # H0|W1|W2 (default W2)
+# overlap_tolerance = 1e-08
+# format = csv             # csv|table|wide (wide: cgv2; CLI --format overrides)
+# csv = out.csv            # redirect CSV output
+# record = out.rec         # run record with hashes/provenance
+# state = out.state        # single-channel state export

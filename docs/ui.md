@@ -343,9 +343,10 @@ Interactive state rules:
 The committed force-set toy bases under `examples/force-sets/toy-bases/`
 are tiny smoke bases; the committed realistic bases live under
 `examples/force-sets/bases/` (`deuteron.txt` 160 shapes, `triton.txt`
-320 shapes, plus direction-bearing triton L=1/L=2 320/640-shape bases;
-all zero-force spin-local with `traps 0.0`). Native generated bases are
-managed under `build/basis/` (git-ignored); legacy replay fixtures live
+320 shapes, `triton_640.txt` 640 shapes, plus direction-bearing triton
+L=1/L=2 320/640-shape bases; all zero-force spin-local with
+`traps 0.0`). Native generated bases are managed under `build/basis/`
+(git-ignored); legacy replay fixtures live
 under `build/fixtures/` and `build/fixtures/heavy/`. The UI only
 inspects paths, sizes and SHA-256 hashes; no fixture schema is parsed.
 
@@ -430,8 +431,9 @@ L=2 example:
 ```
 
 Committed versions are `examples/force-sets/bases/triton_l1_{320,640}.txt`
-and `triton_l2_{320,640}.txt`; runnable L=1/L=2 A=3 job examples are in
-`examples/force-sets/realistic/` (see `examples/force-sets/README.md`).
+and `triton_l2_{320,640}.txt`; runnable realistic A=2/A=3 examples
+(including L=0 and L=1/L=2) are in `examples/force-sets/realistic/`
+(see `examples/force-sets/README.md`).
 
 A=2 has no native spin-local generator; generate an isotropic X/R width
 file and import it through the UI wrapper:

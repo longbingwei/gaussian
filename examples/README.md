@@ -4,7 +4,7 @@ Committed job-file smoke examples for A=2–6 live in
 [`jobs/`](jobs/README.md); they run the native `gausscode job`
 subcommand against the generated `build/fixtures` set. Committed
 force-set tiers (`set0`/`set1`/`set2`, all A=2–6), realistic bases and
-A=3 L=1/L=2 example jobs live in
+A=2/A=3 L=0/L=1/L=2 example jobs live in
 [`force-sets/`](force-sets/README.md).
 
 Committed reference rows produced by the legacy Python CLI

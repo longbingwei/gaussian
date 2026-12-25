@@ -628,11 +628,13 @@ new schema. The harmonic trap stays in H0 for every set/system:
   `force_set,h0_model,parameter_set,three_nf,pair_h0,pair_w1` after the
   41 legacy columns (47 total; `prescription` is empty and `four_nf`
   carries the placement list). Runnable committed examples for all three
-  sets and A=2-6 live in `examples/force-sets/` (see its README); the
-  realistic A=3 L=1/L=2 examples are
-  `examples/force-sets/realistic/triton_l1_640.job` (3n L=1 trap) and
-  `triton_l2_640.job` (3H L=2 trap), with 320-shape bases available for
-  convergence comparisons.
+  sets and A=2-6 live in `examples/force-sets/` (see its README). The
+  realistic examples are
+  `examples/force-sets/realistic/deuteron_160.job` (A=2 L=0),
+  `triton_l0_320.job`/`triton_l0_640.job` (3H L=0),
+  `triton_l1_640.job` (3n L=1 trap) and `triton_l2_640.job` (3H L=2
+  trap), with 320-shape bases available for A=3 convergence
+  comparisons and commented force-override examples in the job files.
 
 
 ### Inventory term kinds
@@ -819,11 +821,11 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 - Widths are row-major d*d matrices (d=A-1), physical fm^-2 for the
   SU(4) paths and X/R (divided by rangeFm^2) for spin-local sectors.
 - Committed realistic bases under `examples/force-sets/bases/` include
-  the 160-shape deuteron and 320-shape L=0 triton bases plus
-  direction-bearing A=3 trial bases `triton_l1_320.txt`,
-  `triton_l1_640.txt`, `triton_l2_320.txt` and `triton_l2_640.txt`
-  (seed 513; fixture sectors 3n L=1 and 3H L=2; zero base force and
-  `traps 0.0`).
+  the 160-shape deuteron, 320-shape `triton.txt` and 640-shape
+  `triton_640.txt` L=0 bases plus direction-bearing A=3 trial bases
+  `triton_l1_320.txt`, `triton_l1_640.txt`, `triton_l2_320.txt` and
+  `triton_l2_640.txt` (seed 513; fixture sectors 3n L=1 and 3H L=2;
+  zero base force and `traps 0.0`).
 
 ## Reference and response SVM
 

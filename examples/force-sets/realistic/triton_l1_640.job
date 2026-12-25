@@ -28,8 +28,25 @@ sector = L=1, S=1/2, J=3/2, T=3/2, parity=-
 # Physical M_T projection: 3n (Z=0, two_mt = 2Z - 3 = -3).
 two_mt = -3
 #
+#
+# Force-parameter override examples (uncomment; CLI key=value wins):
+# Pair H0 targets replace the inventory H0 pair entirely; choose exactly
+# two of a/r_e/R (Set 2 uses pair_h0_singlet_*/pair_h0_triplet_*):
+# pair_h0_a_fm = 14.04720563349528
+# pair_h0_re_fm = 2.2165
+# # or pair_h0_a_fm + pair_h0_range_fm:
+# # pair_h0_range_fm = 2.0
+# Many-body overrides: `term` replaces the H0 list, `term_w1` replaces
+# the W1 list, and no_* removes terms after overrides:
+# term = 3,1.0,12.1012896718457
+# term_w1 = 3,2.0,-4.0 4,1.2,1.5
+# no_h0_3nf = yes
+# no_w1_3nf = yes
+# no_w1_4nf = yes
+#
 # Optional run controls (uncomment; CLI key=value overrides beat these):
-# stop_at = W2             # H0|W1|W2 (default W2)
+# stop_at = W2             # H0|W1|W2 (default W2); H0 keeps E1/E2 at 0
+#                          # but still lists the full H0+W1 inventory
 # overlap_tolerance = 1e-08
 # format = csv             # csv|table|wide (wide: cgv2; CLI --format overrides)
 # csv = out.csv            # redirect CSV output
