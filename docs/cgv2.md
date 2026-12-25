@@ -91,8 +91,9 @@ The three code trees have distinct roles:
   cgv2 link dependency.
 - `cgv2/` is the declarative force-set layer. `cgv2_force_sets`
   (`cgv2/inc/cgv2/`, `cgv2/src/`) links against `gausscode_core` through
-  `cgv2/CMakeLists.txt`; the thin `gausscode-cgv2` CLI lives in
-  `cgv2/app/` (R179) and links the same library.
+  `cgv2/CMakeLists.txt`; the thin `gausscode-cgv2` CLI source lives in
+  `cpp/app/GausscodeCgv2.cpp` (R233; target in `cgv2/CMakeLists.txt`,
+  binary still `build/cgv2/gausscode-cgv2`) and links the same library.
 
 `gausscode_core` owns the numerical and operator backend: basis/fixture/
 job/constants/CSV/hash/version/memory utilities; geometry, symmetry,
@@ -127,7 +128,7 @@ cgv2 inventory
 ```
 
 cgv2 owns no solver or basis generator; its core is library-only. R179
-adds a thin `gausscode-cgv2` CLI (`cgv2/app/GausscodeCgv2.cpp`) with
+adds a thin `gausscode-cgv2` CLI (`cpp/app/GausscodeCgv2.cpp`) with
 `capabilities` and `run` over the existing reader/adapter, per the
 2026-12-22 interface decision (superseding the F4/F5 library-only
 wording); R181 aligns its 47-column rows and record provenance with the
@@ -999,8 +1000,6 @@ cgv2/
 │   ├── Capabilities.cpp
 │   ├── SectorAdapter.cpp
 │   └── StateExport.cpp
-├── app/
-│   └── GausscodeCgv2.cpp
 └── tests/
     ├── TestCgv2ForceSet.cpp
     ├── TestCgv2Capabilities.cpp

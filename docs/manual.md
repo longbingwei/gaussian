@@ -899,6 +899,14 @@ in-process entry points. The focused entry points are:
 `gausscode basis`, `gausscode svm`, `gausscode-legacy` and the direct
 cgv1 command paths remain available through the permanent facade.
 
+Known non-blocking help/report limitations (O60): `gausscode-direct` and
+`gausscode-legacy` currently print the shared cgv1 usage text with only
+the program name substituted, so their `--help` still lists `basis`/`svm`
+subcommands that those apps reject; `gausscode-legacy --pt-report` still
+writes the generic `gausscode perturbative report` header. These are
+cosmetic/UX limitations; O60 also records the structural metadata-test,
+text-sniff routing and partial-decomposition notes from the R232 audit.
+
 ## cgv2 CLI (`gausscode-cgv2`)
 
 Thin Set 0/1/2 front end over the cgv2 force-set reader/adapter (built at

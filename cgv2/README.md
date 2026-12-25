@@ -91,7 +91,7 @@ Current stages (F1-F5, plus R179/R190 thin CLI):
   (F5 promotion/oracle decision: cgv2 library front end canonical for
   Set 0/1/2; cgv1 remains the numerical oracle/backend; the thin R179
   CLI is the user-facing cgv2 front end).
-- `app/GausscodeCgv2.cpp` (R179) provides the thin `gausscode-cgv2`
+- `../cpp/app/GausscodeCgv2.cpp` (R179; moved to `cpp/app` in R233) provides the thin `gausscode-cgv2`
   CLI: `capabilities --inventory FILE [options]` (ordering, pair
   records, operator character, context, capability result) and
   `run --inventory FILE --basis FILE [options]` (Stage A Set 0/1/2

@@ -1,11 +1,12 @@
 # Plan: cgv2-first CLI migration and cgv1 app split
 
 Status: implemented on branch `migrat`, 2026-12-25 (O58 done,
-R226-R232). R232 audit follow-up completed the handler-level split into
+R226-R233). R232 audit follow-up completed the handler-level split into
 `GausscodeDirectHandler.cpp`/`GausscodeLegacyHandler.cpp`, the
 `gausscode_apps` library boundary, metadata-authoritative cgv2 keys,
-content-based legacy routing and doc/help cleanup. O59 remains open for
-the later evaluation of retiring the compatibility facade.
+content-based legacy routing and doc/help cleanup. R233 moved the cgv2 CLI source into `cpp/app` while preserving the
+`build/cgv2/gausscode-cgv2` path; O59 remains open for the later
+evaluation of retiring the compatibility facade.
 
 ## Decisions
 
@@ -89,7 +90,7 @@ Both basis and SVM also use app-local fixture-writing helpers
 parsing); those helpers must move into the shared library before either
 app is extracted.
 
-`cgv2/app/GausscodeCgv2.cpp` is about 984 lines and owns the force-set
+`cpp/app/GausscodeCgv2.cpp` (moved from `cgv2/app/` in R233) is about 984 lines and owns the force-set
 front end: capabilities, run, job, defaults, manybody, state export and
 `job --check`.
 
@@ -271,9 +272,34 @@ Tests/docs:
   must have explicit owners before facade simplification.
 - **Reference-data churn:** preserve `gausscode` behavior until O59.
 
+## Residual non-blocking risks (R232 audit; O60)
+
+- **Mode-specific help:** `gausscode-direct` and `gausscode-legacy` reuse
+  the shared cgv1 usage text with only the program name substituted; the
+  help still lists `basis`/`svm` subcommands that those apps reject.
+- **Legacy report header:** `gausscode-legacy --pt-report` still writes
+  the generic `gausscode perturbative report` header.
+- **Partial source decomposition:** direct and legacy handlers are separate
+  source files, but `GausscodeMain.cpp` still owns shared parsing, routing,
+  output and record construction; further extraction of the record/output
+  layer is possible.
+- **Structural metadata coverage:** the cgv2 metadata parser-coverage test
+  checks that every metadata key has a parser branch, not the semantic
+  correctness of each parser (covered by existing tests).
+- **Text-sniff routing:** legacy routing detects `force_set =` vs
+  `prescription =` at the inventory text level; the full inventory parser
+  still validates later.
+- **Legacy binary visibility:** `gausscode-legacy` is still built as a
+  user-facing binary despite being documented as test/reference-only.
+- **Future nn2b-table compatibility (O61):** Set-1 W1 table / nn2b table
+  compatibility is deferred; no behavior change has been made.
+
 ## Open-items pointers
 
-- **O58** (highest priority): umbrella "cgv2-first CLI migration and cgv1
-  app split"; R226 phase 0 cgv2 job-file ergonomics, then R227-R231 phases.
+- **O58** (done): umbrella "cgv2-first CLI migration and cgv1 app split";
+  R226-R232 implemented and gated.
 - **O59** (open): evaluate retirement of the permanent `gausscode`
   compatibility facade after the O58/R231 migration.
+- **O60** (open): residual non-blocking R232 migration risks listed above.
+- **O61** (parked): deferred nn2b-table compatibility / Set-1 W1 table
+  policy decision.

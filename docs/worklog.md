@@ -1,3 +1,36 @@
+# 2026-12-25: R233 move cgv2 CLI source into cpp/app
+
+- `git mv cgv2/app/GausscodeCgv2.cpp cpp/app/GausscodeCgv2.cpp`; all
+  executable sources now live under `cpp/app/`. The `gausscode-cgv2`
+  target remains in `cgv2/CMakeLists.txt` with the relative source path
+  and keeps the established binary path `build/cgv2/gausscode-cgv2`.
+- `cgv2/` remains the force-set library and tests module
+  (`inc/cgv2`, `src`, `tests`). No numerical or CLI behavior change.
+- Docs synced: `AGENTS.md`, `cgv2/README.md`, `docs/cgv2.md` (layout
+  tree and paths), `docs/solver.md` module map,
+  `docs/cgv1-app-split-plan.md`, `docs/open-items.md` O54 path note and
+  the R233 worklog entry. Historical worklog entries are preserved.
+- Also included the pending docs-only O60/O61 residual-risk notes from the
+  prior documentation pass.
+- Checks: `TestCgv2Cli` passed (0 failures); `check-all --parallel 12`
+  passed (default 95/95 in 139.97 s, heavy 4/4 in 113.31 s, legacy 23/23
+  and reference data OK 46.6 s); clang-format dry-run on the moved file
+  and `git diff --check` clean.
+
+# 2026-12-25: Document non-blocking R232 migration risks (O60/O61)
+
+- Added O60 (R232 residual risks: mode-specific direct/legacy help,
+  legacy pt-report header, partial `GausscodeMain` record/output
+  decomposition, structural metadata parser-coverage test, text-sniff
+  legacy/force-set routing, and `gausscode-legacy` binary visibility) and
+  O61 (deferred nn2b-table compatibility / Set-1 W1 table policy) to
+  `docs/open-items.md`; updated the open-items range in `docs/README.md`.
+- `docs/cgv1-app-split-plan.md` gains a "Residual non-blocking risks"
+  section and O60/O61 pointers; `docs/manual.md` documents the help/report
+  limitations.
+- Documentation-only change; no code or tests; included with the next
+  code-related commit (R233).
+
 # 2026-12-25: R232 audit fixes for the R226-R231 migration
 
 - Decomposed the cgv1 orchestration into `gausscode_apps`
