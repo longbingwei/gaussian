@@ -57,7 +57,8 @@ int main() {
     std::ofstream out(job);
     out << "system = triton\nbasis = " << fixture.string()
         << "\ninventory = " << inv.string()
-        << "\nsector = 0,1,1,1,1\nomega0 = 0.0\nstop_at = H0\n";
+        << "\nsector = L=0, S=1/2, J=1/2, T=1/2, parity=+\n"
+        << "omega0 = 0.0\nstop_at = H0\n";
   }
   const fs::path facadeCsv = dir / "facade.csv";
   const fs::path legacyCsv = dir / "legacy.csv";

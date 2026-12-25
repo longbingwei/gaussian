@@ -1,3 +1,26 @@
+# 2026-12-25: R238 named sector syntax
+
+- Shared `parseSector` in `Cli.cpp` now accepts both the legacy
+  positional `L,twoS,twoJ,twoT,parity` form and the named
+  `L=0, S=1/2, J=1/2, T=1/2, parity=+` form (case-insensitive keys,
+  arbitrary field order, whitespace trimming, parity `+`/`-`/`+1`/`-1`,
+  integer/fraction/decimal half-integers; duplicate/unknown/missing
+  fields and invalid couplings rejected). Added `sectorNamedText` in
+  `Sector.h/.cpp`; removed the duplicate cgv2 local parser so
+  `gausscode`/`gausscode-cgv2` share one implementation.
+- cgv2 templates and `job --explain` emit the canonical named form;
+  `template --sector` canonicalizes input; `JobSchema` metadata and
+  usage/help text updated; force-set example comments and docs
+  (`manual.md`, `cgv2.md`, `forces.md`, `testing.md`, `ui.md`,
+  `README.md`, `cgv2/README.md`) synced.
+- Python UI `a3.py` now parses both sector forms and writes the named
+  form; its tests cover named base jobs and parity rejection.
+- Checks: `TestJobSchema`, `TestLegacyApp`, `TestCgv2Cli`, `TestBasisCli`
+  passed (4/4 in 35.02 s); `TestCli`, `TestReport`, `TestJobFile`,
+  `TestSet0/1/2Examples` passed (7/7 in 73.34 s); Python UI tests passed
+  (85 tests in 37.90 s); clang-format dry-run on changed C++ files and
+  `git diff --check` clean. No solver or numerical changes.
+
 # 2026-12-25: R237 summary negative-zero and width hardening
 
 - Normalize rounded negative zero in the cgv2 `--format table` summary

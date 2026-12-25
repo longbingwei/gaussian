@@ -399,6 +399,24 @@ int main() {
             1e-3);
     }
     CHECK(recordField(readAll(trapRec), "traps") == "5.0");
+    // R238: named sector syntax is equivalent to the legacy tuple.
+    const fs::path namedSectorJob = dir / "named_sector.job";
+    writeText(namedSectorJob,
+              "system = triton\n"
+              "basis = examples/force-sets/toy-bases/triton.txt\n"
+              "inventory = examples/force-sets/set0/set0.inv\n"
+              "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
+              "sector = L=0, S=1/2, J=1/2, T=1/2, parity=+\n");
+    CHECK(runCapture(cgv2, "job \"" + namedSectorJob.string() + "\" --check",
+                     out, err, root) == 0);
+    CHECK(runCapture(cgv2,
+                     "capabilities --inventory \"" +
+                         (base / "set0" / "set0.inv").string() +
+                         "\" --basis \"" + fixturePath(base, 3) +
+                         "\" --force-set 0 --sector "
+                         "\"L=0, S=1/2, J=1/2, T=1/2, parity=+\"",
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
     // R188: an explicit --sector override changes the sector label and is
     // recorded in the record line.
     const fs::path secCsv = dir / "sector.csv";
@@ -897,7 +915,8 @@ int main() {
       CHECK(text.find("inventory = examples/force-sets/set0/set0.inv\n") !=
             std::string::npos);
       CHECK(text.find("force_set = 0\n") != std::string::npos);
-      CHECK(text.find("sector = 0,1,1,1,1\n") != std::string::npos);
+      CHECK(text.find("sector = L=0, S=1/2, J=1/2, T=1/2, parity=+\n") !=
+            std::string::npos);
       CHECK(text.find("format = table   # csv|table|wide") !=
             std::string::npos);
       CHECK(runCapture(cgv2, "job \"" + tmpl.string() + "\" --check", out, err,
@@ -906,11 +925,19 @@ int main() {
       // Template sector override for an A=4 L=1 example.
       CHECK(runCapture(cgv2, "template alpha --force-set 0 --sector 1,0,2,0,-1",
                        out, err, root) == 0);
-      CHECK(readAll(out).find("sector = 1,0,2,0,-1\n") != std::string::npos);
+      CHECK(readAll(out).find("sector = L=1, S=0, J=1, T=0, parity=-\n") !=
+            std::string::npos);
       // Template force-set default and rejection.
       CHECK(runCapture(cgv2, "template alpha --sector 0,0,0,0,1", out, err,
                        root) == 0);
       CHECK(readAll(out).find("force_set = 0\n") != std::string::npos);
+      CHECK(runCapture(cgv2,
+                       "template triton --force-set 0 --sector "
+                       "\"L=1, S=1/2, J=3/2, T=1/2, parity=-\"",
+                       out, err, root) == 0);
+      CHECK(
+          readAll(out).find("sector = L=1, S=1/2, J=3/2, T=1/2, parity=-\n") !=
+          std::string::npos);
       CHECK(runCapture(cgv2, "template alpha --force-set 3", out, err, root) !=
             0);
       CHECK(readAll(err).find("--force-set expects 0, 1 or 2") !=
@@ -969,8 +996,8 @@ int main() {
       CHECK(explanation.find("force_set: 0\n") != std::string::npos);
       CHECK(explanation.find("omega0: 0.0 (job)\n") != std::string::npos);
       CHECK(explanation.find("stop_at: W2 (default)\n") != std::string::npos);
-      CHECK(explanation.find("sector: 0,1,1,1,1 (fixture default)\n") !=
-            std::string::npos);
+      CHECK(explanation.find("sector: L=0, S=1/2, J=1/2, T=1/2, parity=+ "
+                             "(fixture default)\n") != std::string::npos);
       CHECK(explanation.find("capability: ok\n") != std::string::npos);
       CHECK(!fs::exists(exCsv));
     }

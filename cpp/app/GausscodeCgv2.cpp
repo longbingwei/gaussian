@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "gausscode/Cli.h"
 #include "gausscode/Csv.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/Hash.h"
@@ -51,8 +52,10 @@ void usage(std::ostream &os) {
         "  --term-w1 b,kappa,g (repeatable), --particles A,\n"
         "  --orbital-l 0|1 (A=5), --channel SD (A=5,6), --component N "
         "(A=5,6),\n"
-        "  --two-mt M (A=3,4 run), --two-t T (capabilities), --sector L,twoS,\n"
-        "  twoJ,twoT,parity (A=3,4; L=0,1,2), --stop-at H0|W1|W2, --trap H0,\n"
+        "  --two-mt M (A=3,4 run), --two-t T (capabilities),\n"
+        "  --sector L,twoS,twoJ,twoT,parity or\n"
+        "    L=0,S=1/2,J=1/2,T=1/2,parity=+ (A=3,4; L=0,1,2),\n"
+        "  --stop-at H0|W1|W2, --trap H0,\n"
         "  --overlap-tolerance T, --format csv|table|wide,\n"
         "  --csv PATH,\n"
         "  --record PATH, --state PATH,\n"
@@ -181,26 +184,6 @@ ManyBodyInput parseTerm(const std::string &text, const std::string &what) {
       parseDouble(text.substr(first + 1, second - first - 1), what);
   manyBodyTerm.strength = parseDouble(text.substr(second + 1), what);
   return manyBodyTerm;
-}
-
-gs::Sector parseSector(const std::string &text, int particles,
-                       const std::string &what) {
-  std::vector<std::string> parts;
-  std::string current;
-  std::istringstream in(text);
-  while (std::getline(in, current, ','))
-    parts.push_back(current);
-  if (parts.size() != 5)
-    throw std::runtime_error(what + " expects L,twoS,twoJ,twoT,parity");
-  gs::Sector sector;
-  sector.particles = particles;
-  sector.L = parseInt(parts[0], what);
-  sector.twoS = parseInt(parts[1], what);
-  sector.twoJ = parseInt(parts[2], what);
-  sector.twoT = parseInt(parts[3], what);
-  sector.parity = parseInt(parts[4], what);
-  gs::validateSector(sector);
-  return sector;
 }
 
 std::string orNone(const std::string &value) {
@@ -420,6 +403,7 @@ int main(int argc, char **argv) {
       std::string system;
       int setNumber = 0;
       std::optional<std::string> sectorOverride;
+      std::optional<gs::Sector> parsedTemplateSector;
       std::string outPath;
       for (int i = 2; i < argc; ++i) {
         std::string arg = argv[i];
@@ -469,14 +453,16 @@ int main(int argc, char **argv) {
                         : system == "alpha"   ? 4
                         : system == "n-alpha" ? 5
                                               : 6;
-        (void)parseSector(*sectorOverride, particles, "--sector");
+        parsedTemplateSector =
+            gs::parseSector(*sectorOverride, particles, "--sector");
       }
       std::string text = gs::cgv2JobTemplate(system, setNumber);
       if (sectorOverride) {
         if (system != "triton" && system != "alpha")
           throw std::runtime_error(
               "--sector is only valid for A=3,4 templates");
-        const std::string line = "sector = " + *sectorOverride + "\n";
+        const std::string line =
+            "sector = " + gs::sectorNamedText(*parsedTemplateSector) + "\n";
         const size_t pos = text.find("sector = ");
         if (pos != std::string::npos) {
           const size_t end = text.find('\n', pos);
@@ -767,7 +753,7 @@ int main(int argc, char **argv) {
       throw std::runtime_error("--stop-at is only valid with run");
     std::optional<gs::Sector> sector;
     if (opt.sectorText)
-      sector = parseSector(*opt.sectorText, particles, "--sector");
+      sector = gs::parseSector(*opt.sectorText, particles, "--sector");
     else if (fx && fx->hasSector) {
       sector = fx->sector;
       if (sector->particles == 0)
@@ -910,9 +896,7 @@ int main(int argc, char **argv) {
       std::cout << "stop_at: " << gs::perturbationStopName(opt.stopAt)
                 << (opt.stopAtSet ? " (job)" : " (default)") << "\n";
       if (sector)
-        std::cout << "sector: " << sector->L << ',' << sector->twoS << ','
-                  << sector->twoJ << ',' << sector->twoT << ','
-                  << sector->parity
+        std::cout << "sector: " << gs::sectorNamedText(*sector)
                   << (opt.sectorText ? " (job)" : " (fixture default)") << "\n";
       else
         std::cout << "sector: none\n";

@@ -363,6 +363,13 @@ std::string sectorLabel(const Sector &sector) {
          " parity=" + (sector.parity > 0 ? "+" : "-");
 }
 
+std::string sectorNamedText(const Sector &sector) {
+  validateSector(sector);
+  return "L=" + std::to_string(sector.L) + ", S=" + halfString(sector.twoS) +
+         ", J=" + halfString(sector.twoJ) + ", T=" + halfString(sector.twoT) +
+         ", parity=" + (sector.parity > 0 ? "+" : "-");
+}
+
 SpinIsospinSpace spinIsospinSpace(int particles, int twoS, int twoT) {
   return spinIsospinSpace(particles, twoS, twoT, twoS, twoT);
 }

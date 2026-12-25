@@ -299,7 +299,8 @@ exp(-r_ij^2/R^2)`:
 ## Perturbative runs and inventories
 
     gausscode deuteron --basis FILE --inventory FILE --force-set 0|1|2 [options]
-    gausscode triton|alpha --basis FILE --sector 0,1,1,1,1 \
+    gausscode triton|alpha --basis FILE \
+        --sector "L=0, S=1/2, J=1/2, T=1/2, parity=+" \
         --inventory FILE [options]
     gausscode n-alpha|a6 --basis FILE --channel S|P|SD --inventory FILE [options]
 
@@ -484,7 +485,8 @@ alpha jobs) include:
     term label=3nf-h0 kind=Scalar3NF placement=H0 kappa_fm2=1.0 strength=12.1012896718457 regulator=none source=fit-B3H-8.4818MeV
 
 The strength is a one-parameter fit to the free-space 3H H0 target
-`E0 = -8.4818 MeV` (`sector = 0,1,1,1,1`, `two_mt = -1`, `--stop-at H0`)
+`E0 = -8.4818 MeV` (`sector = L=0, S=1/2, J=1/2, T=1/2, parity=+`,
+`two_mt = -1`, `--stop-at H0`)
 on the committed 320-shape triton basis. The kappa matches the 2NF H0
 range, `kappa = (2/R_H0)^2 = 1.0 fm^-2` for `R_H0 = 2.0 fm`. Refit or
 verify with the standard-library driver (it delegates all physics to
@@ -997,8 +999,9 @@ always writes CSV; without a format stdout is CSV. Options:
 `--orbital-l 0|1` (A=5 only; A=6 and A=2..4 reject non-zero; A=3/4
 take L from `--sector`),
 `--channel SD` (A=5/6), `--component N` (A=5/6, required),
-`--two-mt M` (A=3/4 run), `--sector L,twoS,twoJ,twoT,parity` (A=3/4;
-L=0,1,2, with L>0 central-only and requiring nonzero reference-basis
+`--two-mt M` (A=3/4 run), `--sector L,twoS,twoJ,twoT,parity` or named
+`L=0, S=1/2, J=1/2, T=1/2, parity=+` (A=3/4; L=0,1,2, with L>0
+central-only and requiring nonzero reference-basis
 directions; A=2 and A=5/6 reject it), `--stop-at H0|W1|W2` (run; default `W2`),
 `--trap H0`, `--overlap-tolerance T`, `--state FILE`, and the H0 pair
 target overrides `--pair-h0-a-fm`, `--pair-h0-re-fm`,
@@ -1026,7 +1029,8 @@ last occurrence of a key wins) using the shared key names `system`,
 rejected), `levels` (must be 1), `overlap_tolerance`, `no_h0_3nf`,
 `no_h0_4nf`, `no_w1_3nf`, `no_w1_4nf`, `nn_table_w1`, `term` and
 `term_w1` (whitespace-separated
-`b,kappa,g` lists on one line, as in cgv1), `sector`, `two_mt`,
+`b,kappa,g` lists on one line, as in cgv1), `sector` (`L,twoS,twoJ,
+twoT,parity` or named `L=0, S=1/2, J=1/2, T=1/2, parity=+`), `two_mt`,
 `stop_at`, `channel`, `csv`, `record`, `format` (`csv|table|wide`;
 `table` is the vertical summary and `wide` the aligned grid), plus the
 cgv2-only keys `particles`, `orbital_l`, `component`, `state` and the H0
@@ -1117,7 +1121,8 @@ option` (job mode accepts only `--format` and `--help`/`-h`).
 Native keys: `system`, `basis`, `omega0`, `levels`, `channel`,
 `overlap_tolerance`, `term`, `separable_pair`, `eigensolver`, `lanczos_tol`,
 `lanczos_restarts`, `max_memory_gb`, `csv`, `record`, `format`,
-`profile`, `nn_table`, `sector`, `two_mt`, `stop_at`, `inventory`,
+`profile`, `nn_table`, `sector` (`L,twoS,twoJ,twoT,parity` or named
+`L=0, S=1/2, J=1/2, T=1/2, parity=+`), `two_mt`, `stop_at`, `inventory`,
 `force_set`,
 `no_w1_3nf`,
 `term_w1`, `no_w1_4nf`, `nn_table_w1`, `pt_solver`, `pt_cg_tol`,

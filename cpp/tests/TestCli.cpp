@@ -533,7 +533,7 @@ int main() {
       jt << "system = triton\n"
          << "basis = " << su4Fixture.string() << "\n"
          << "inventory = " << su4Inventory.string() << "\n"
-         << "sector = 0,1,1,1,1\n"
+         << "sector = L=0, S=1/2, J=1/2, T=1/2, parity=+\n"
          << "omega0 = 0.0\n"
          << "csv = " << csv.string() << "\n"
          << "record = " << rec.string() << "\n"

@@ -818,7 +818,7 @@ class TestA3(UIBase):
         self.assertEqual(values["basis"],
                          "examples/force-sets/bases/triton.txt")
         self.assertEqual(values["stop_at"], "H0")
-        self.assertEqual(values["sector"], "0,1,1,1,1")
+        self.assertEqual(values["sector"], "L=0, S=1/2, J=1/2, T=1/2, parity=+")
         self.assertEqual(values["two_mt"], "-1")
         self.assertNotIn("pair_h0_a_fm", values)
         code, out, err = call_cli(
@@ -828,28 +828,28 @@ class TestA3(UIBase):
         values = job.read_job(self.write_text("a3_2.job", out))
         self.assertEqual(values["inventory"],
                          "examples/force-sets/set2/set2.inv")
-        self.assertEqual(values["sector"], "0,3,3,3,1")
+        self.assertEqual(values["sector"], "L=0, S=3/2, J=3/2, T=3/2, parity=+")
         self.assertEqual(values["two_mt"], "1")
         code, out, err = call_cli(
             ["a3", "new", "--set", "0", "--z", "1", "--s", "1/2",
              "--t", "3/2", "--no-default-targets"])
         self.assertEqual(code, 0, err)
         values = job.read_job(self.write_text("a3_t32.job", out))
-        self.assertEqual(values["sector"], "0,1,1,3,1")
+        self.assertEqual(values["sector"], "L=0, S=1/2, J=1/2, T=3/2, parity=+")
         self.assertEqual(values["two_mt"], "-1")
         code, out, err = call_cli(
             ["a3", "new", "--set", "0", "--z", "0", "--l", "1",
              "--s", "1/2", "--no-default-targets"])
         self.assertEqual(code, 0, err)
         values = job.read_job(self.write_text("a3_3n_l1.job", out))
-        self.assertEqual(values["sector"], "1,1,3,3,-1")
+        self.assertEqual(values["sector"], "L=1, S=1/2, J=3/2, T=3/2, parity=-")
         self.assertEqual(values["two_mt"], "-3")
         code, out, err = call_cli(
             ["a3", "new", "--set", "0", "--z", "3", "--l", "2",
              "--s", "3/2", "--no-default-targets"])
         self.assertEqual(code, 0, err)
         values = job.read_job(self.write_text("a3_3p_l2.job", out))
-        self.assertEqual(values["sector"], "2,3,7,3,1")
+        self.assertEqual(values["sector"], "L=2, S=3/2, J=7/2, T=3/2, parity=+")
         self.assertEqual(values["two_mt"], "3")
         code, out, err = call_cli(
             ["a3", "new", "--set", "0", "--z", "0", "--l", "1",
@@ -857,7 +857,7 @@ class TestA3(UIBase):
              "--no-default-targets"])
         self.assertEqual(code, 0, err)
         values = job.read_job(self.write_text("a3_3n_l1_j12.job", out))
-        self.assertEqual(values["sector"], "1,1,1,3,-1")
+        self.assertEqual(values["sector"], "L=1, S=1/2, J=1/2, T=3/2, parity=-")
         self.assertEqual(values["two_mt"], "-3")
         for args, fragment in (
                 (["a3", "new", "--l", "3"], "L expects 0, 1 or 2"),
@@ -925,7 +925,7 @@ class TestA3(UIBase):
         self.assertIn("H0 a (fm) [14.04720563349528]: ", script.prompts)
         values = job.read_job(run_dir / "job.txt")
         self.assertEqual(values["system"], "triton")
-        self.assertEqual(values["sector"], "0,1,1,1,1")
+        self.assertEqual(values["sector"], "L=0, S=1/2, J=1/2, T=1/2, parity=+")
         self.assertEqual(values["two_mt"], "-1")
         self.assertEqual(values["stop_at"], "H0")
         self.assertEqual(values["pair_h0_a_fm"], "14.04720563349528")
@@ -958,7 +958,7 @@ class TestA3(UIBase):
         self.assertEqual(code, 0)
         self.assertIn("T (isospin) [3/2]: ", script.prompts)
         values = job.read_job(run_dir / "job.txt")
-        self.assertEqual(values["sector"], "1,1,3,3,-1")
+        self.assertEqual(values["sector"], "L=1, S=1/2, J=3/2, T=3/2, parity=-")
         self.assertEqual(values["two_mt"], "-3")
         run_dir2 = self.tmp / "a3_l2_int"
         answers = [""] * 15 + [str(run_dir2), "c", "l", "2", "y", "n"]
@@ -969,7 +969,7 @@ class TestA3(UIBase):
                 binary=str(binary), input_func=script, form=a3)
         self.assertEqual(code, 0)
         values = job.read_job(run_dir2 / "job.txt")
-        self.assertEqual(values["sector"], "2,1,5,1,1")
+        self.assertEqual(values["sector"], "L=2, S=1/2, J=5/2, T=1/2, parity=+")
 
     def test_a3_manybody_prompt_overrides(self):
         binary, _ = make_fake(self.tmp)
@@ -1088,7 +1088,7 @@ class TestA3(UIBase):
             "basis = build/basis/triton_l1.txt\n"
             "inventory = examples/force-sets/set0/set0.inv\n"
             "force_set = 0\nomega0 = 5.0\nlevels = 1\n"
-            "sector = 1,1,3,3,-1\ntwo_mt = -3\n")
+            "sector = L=1, S=1/2, J=3/2, T=3/2, parity=-\ntwo_mt = -3\n")
         script = ScriptedInput([""] * 15 + ["q"])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -1115,6 +1115,19 @@ class TestA3(UIBase):
              str(binary)])
         self.assertEqual(code, 2)
         self.assertIn("job sector/two_mt inconsistent", err)
+        bad_named = self.write_text(
+            "a3_bad_named_sector.job",
+            "system = triton\n"
+            "basis = examples/force-sets/toy-bases/triton.txt\n"
+            "inventory = examples/force-sets/set0/set0.inv\n"
+            "force_set = 0\nomega0 = 0.0\nlevels = 1\n"
+            "sector = L=0, S=1/2, J=1/2, T=1/2, parity=-\n"
+            "two_mt = -1\n")
+        code, _, err = call_cli(
+            ["a3", "interactive", "--job", str(bad_named), "--binary",
+             str(binary)])
+        self.assertEqual(code, 2)
+        self.assertIn("parity must be (-1)^L", err)
 
     def test_a3_state_set_change_and_defaults(self):
         state = a3.initial_state("0")
@@ -1125,12 +1138,12 @@ class TestA3(UIBase):
         values = a3.build_values(changed)
         self.assertEqual(values["inventory"],
                          "examples/force-sets/set2/set2.inv")
-        self.assertEqual(values["sector"], "0,3,3,1,1")
+        self.assertEqual(values["sector"], "L=0, S=3/2, J=3/2, T=1/2, parity=+")
         self.assertEqual(values["two_mt"], "1")
         state_3n = dataclasses.replace(
             state, z="0", l="1", s="1/2", j="3/2", t="3/2")
         values = a3.build_values(state_3n)
-        self.assertEqual(values["sector"], "1,1,3,3,-1")
+        self.assertEqual(values["sector"], "L=1, S=1/2, J=3/2, T=3/2, parity=-")
         self.assertEqual(values["two_mt"], "-3")
         with self.assertRaises(ValueError):
             a3.build_values(dataclasses.replace(state, z="0", t="1/2"))
@@ -1170,7 +1183,7 @@ class TestA3(UIBase):
         self.assertNotIn("W1 3NF", " ".join(script.prompts))
         values = job.read_job(run_dir / "job.txt")
         self.assertEqual(values["system"], "triton")
-        self.assertEqual(values["sector"], "0,1,1,1,1")
+        self.assertEqual(values["sector"], "L=0, S=1/2, J=1/2, T=1/2, parity=+")
         self.assertEqual(values["two_mt"], "-1")
 
     def test_unified_interactive_change_menu_and_base_job_system(self):

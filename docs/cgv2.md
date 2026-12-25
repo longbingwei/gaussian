@@ -147,7 +147,9 @@ W1/W2 sources and L=2 response channels); R190 adds
 unknown-key rejection, record `job=`, and `--check` running the full
 run validation through the adapter without solving or writing). R236
 adds cgv2 `--format table` compact vertical summary and `--format wide`
-full-width grid output (default CSV unchanged). R226 adds
+full-width grid output (default CSV unchanged); R238 adds named sector
+syntax (`sector = L=0, S=1/2, J=1/2, T=1/2, parity=+`) while keeping
+the legacy positional form. R226 adds
 force-set job ergonomics: `template SYSTEM [--force-set N] [--sector S]
 [--out FILE]` writes a commented runnable template (force-set-only,
 `--force-set` default 0), `job FILE --explain` prints resolved values,

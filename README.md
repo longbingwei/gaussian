@@ -160,9 +160,11 @@ it.
 
 The solver replays bases from text fixtures (schema v3/v4/v5 documented
 in `cpp/inc/gausscode/Fixture.h`; v4 adds optional explicit `sector`
-metadata and generator provenance, with `--sector L,twoS,twoJ,twoT,parity`
-selecting A=3,4 spin-local L=0 and L=2 sectors; an L=2 sector uses the
-fixture `directions` as global vectors and requires nonzero rows. For
+metadata and generator provenance, with `--sector` selecting A=3,4
+spin-local L=0 and L=2 sectors using either `L,twoS,twoJ,twoT,parity`
+or the named `L=0, S=1/2, J=1/2, T=1/2, parity=+` form; an L=2 sector
+uses the fixture `directions` as global vectors and requires nonzero
+rows. For
 n-alpha and a6 the same key validates the A=5 [41] / A=6 [42] SU(4)
 cluster partners (J/parity/T) and labels the rows. Schema v5 adds optional
 `l2_shapes`, `l2_widths` and `l2_directions` for a separate L=2 quadratic
@@ -250,7 +252,8 @@ charge radius. With `-DGAUSSCODE_NN2B_DIR` the CTest
 perturbation driver for `triton` or `alpha`:
 
     build/gausscode triton --basis triton.txt --inventory su4.inv \
-        --sector 0,1,1,1,1 --pt-solver cg --csv levels.csv --record run.record
+        --sector "L=0, S=1/2, J=1/2, T=1/2, parity=+" \
+        --pt-solver cg --csv levels.csv --record run.record
 
 The fixture must use the `spin-local` basis convention (its widths are
 X/R), carry a `directions` block for the L=2 channels, and supply an L=0
@@ -330,7 +333,8 @@ A Stage B recipe is:
 
     # L=0 widths/directions and separate L=2 widths/directions
     build/gausscode basis import triton --kind spin-local --out init.txt \
-        --widths l0w.txt --directions l0d.txt --sector 0,1,1,1,1 \
+        --widths l0w.txt --directions l0d.txt \
+        --sector "L=0, S=1/2, J=1/2, T=1/2, parity=+" \
         --l2-widths l2w.txt --l2-directions l2d.txt
     build/gausscode svm triton --basis init.txt --inventory nn.inv \
         --out svm.txt --shapes 12 --batch 3 --iterate-tensor --record svm.rec

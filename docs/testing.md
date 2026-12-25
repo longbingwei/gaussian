@@ -218,7 +218,8 @@ CTest targets:
   unknown/constant/`two_t`/levels/`omega0`/system rejections, unknown
   `--options` in job mode (`--bogus` rejected) and record
   `job=`; R236 checks the cgv2 `--format table` summary, `--format
-  wide` grid and `format` metadata; golden rows, record/table, `--two-mt`,
+  wide` grid and `format` metadata; R238 checks named sector job/template/
+  explain coverage; golden rows, record/table, `--two-mt`,
   `--stop-at H0|W1|W2`
   (including H0 v2 state), `--trap`, `--term-w1`, `--state`
   reference/psi1 export and record pointer/hash, full-row cgv1 CLI parity
@@ -346,8 +347,9 @@ CTest targets:
 - `TestJobSchema` (`shared;fast;cli`) — R227/R232 shared `gausscode_cli`
   gate: cgv2 job-key metadata uniqueness/completeness, per-front-end
   cgv1/cgv2/physconst key policies, alias/edit-distance suggestions,
-  force-set template text, and shared scalar/sector/term parsers; R232
-  also drives cgv2 accepted keys from metadata (each metadata key must
+  force-set template text, and shared scalar/sector/term parsers (R238:
+  named and legacy positional sectors); R232 also drives cgv2 accepted
+  keys from metadata (each metadata key must
   have a parser branch) and covers app help/program names, routing order
   and metadata-driven `job --keys` diagnostics.
 - `TestReport` (`shared;fast;cli`) — O47 output-format gate: table
@@ -451,7 +453,8 @@ CTest targets:
   pass-through (R215 native directions are covered in `TestBasisGen`);
   R221 removes the A=3 Z=1|2 and L=0-only limits: tests cover Z=0..3
   (`two_mt=-3,-1,1,3`), L=0..2 with `J=1/2..7/2` defaults/override,
-  3n L=1 job generation (`sector=1,1,3,3,-1`, `two_mt=-3`), interactive
+  3n L=1 job generation (`sector = L=1, S=1/2, J=3/2, T=3/2, parity=-`,
+  `two_mt=-3`), interactive
   J/T auto-adjust, L=1 base-job editing and inconsistent sector/
   `two_mt` rejection.
 - `TestFitH03nf` (`shared;fast;cli`) — R219 standard-library fitter gate
@@ -1213,7 +1216,8 @@ run times. The fixture generator `legacy/scripts/export_basis.py` is
 invoked by CTest `ExportFixtures`/`ExportHeavyFixtures`; its fixture
 schema v3/v4 format (v4 adds optional `sector L twoS twoJ twoT parity`)
 is documented in `cpp/inc/gausscode/Fixture.h`; the native CLI accepts
-the same sector as `--sector L,twoS,twoJ,twoT,parity` or job key `sector`
+the same sector as `--sector L,twoS,twoJ,twoT,parity` (or named
+`L=0, S=1/2, J=1/2, T=1/2, parity=+`) or job key `sector`
 (A=3,4 explicit sectors; for n-alpha and a6 the allowed SU(4) cluster
 partners only validate and label the unchanged SU(4) rows, `TestCluster`).
 

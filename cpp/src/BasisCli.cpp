@@ -42,11 +42,13 @@ int runBasisCommand(const std::vector<std::string> &args,
            "[--relative-widths N]\n"
            "       [--traps MW ...] [--levels N] [--overlap-tolerance T]\n"
            "       [--add-shapes FILE [--add-directions FILE]]\n"
-           "       [--orbital-l 0|1|2] [--sector L,twoS,twoJ,twoT,parity]\n"
+           "       [--orbital-l 0|1|2] [--sector L,twoS,twoJ,twoT,parity or "
+           "named]\n"
         << "       " << program
         << " import <system> --out FILE --widths FILE\n"
            "       [--directions FILE] [--alpha-widths FILE] [--kind ...]\n"
-           "       [--sector L,twoS,twoJ,twoT,parity] [--traps MW ...]\n"
+           "       [--sector L,twoS,twoJ,twoT,parity or named] "
+           "[--traps MW ...]\n"
            "       [--l2-widths FILE --l2-directions FILE] (v5 Stage B L=2)\n"
            "       [--l1-widths FILE --l1-directions FILE] (v6 Stage C L=1)\n";
     return 0;

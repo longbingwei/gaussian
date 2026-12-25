@@ -9,6 +9,7 @@ via the native `two_mt = 2*M_T = 2*Z - A` projection (Z=0,1,2,3 for
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 
 from . import deuteron, manybody
@@ -235,7 +236,73 @@ def sector_values(state):
 
 
 def sector_text(state):
-    return ",".join(str(value) for value in sector_values(state))
+    """Return the canonical named sector string for a validated state."""
+    sector_values_from_fields(state.z, state.l, state.s, state.j, state.t)
+    parity = "+" if int(state.l) % 2 == 0 else "-"
+    return (f"L={state.l}, S={state.s}, J={state.j}, T={state.t}, "
+            f"parity={parity}")
+
+
+def _named_half(text, label):
+    """Parse a physical half-integer from a named sector field."""
+    try:
+        two = Fraction(text.strip()) * 2
+    except (ValueError, ZeroDivisionError):
+        raise UIError(f"job sector {label} expects a half-integer")
+    if two.denominator != 1:
+        raise UIError(f"job sector {label} expects a half-integer")
+    value = int(two)
+    if label == "J":
+        if value not in _J_FROM_TWO:
+            raise UIError("job sector twoJ must be 1/2, 3/2, 5/2 or 7/2")
+        return _J_FROM_TWO[value]
+    if value not in (1, 3):
+        raise UIError("job sector S and T must be 1/2 or 3/2")
+    return "1/2" if value == 1 else "3/2"
+
+
+def _named_sector_state(text):
+    """Parse the named `L=..., S=..., J=..., T=..., parity=+` form."""
+    fields = {}
+    for raw in text.split(","):
+        token = raw.strip()
+        if "=" not in token:
+            raise UIError(
+                "job key 'sector' named form expects L=..., S=..., J=..., "
+                "T=..., parity=...")
+        key, value = token.split("=", 1)
+        key = key.strip().lower()
+        value = value.strip()
+        if not key or not value:
+            raise UIError(
+                "job key 'sector' named form expects L=..., S=..., J=..., "
+                "T=..., parity=...")
+        if key not in ("l", "s", "j", "t", "parity"):
+            raise UIError(f"job key 'sector' has unknown field '{key}'")
+        if key in fields:
+            raise UIError(f"job key 'sector' has duplicate field '{key}'")
+        fields[key] = value
+    if set(fields) != {"l", "s", "j", "t", "parity"}:
+        raise UIError(
+            "job key 'sector' named form requires L, S, J, T and parity")
+    try:
+        l = validate_l(fields["l"])
+    except ValueError:
+        raise UIError("job sector L must be 0, 1 or 2")
+    s = _named_half(fields["s"], "S")
+    j = _named_half(fields["j"], "J")
+    t = _named_half(fields["t"], "T")
+    parity_text = fields["parity"].strip()
+    if parity_text in ("+", "+1", "1"):
+        parity = 1
+    elif parity_text in ("-", "-1"):
+        parity = -1
+    else:
+        raise UIError("job sector parity expects + or -")
+    expected = 1 if int(l) % 2 == 0 else -1
+    if parity != expected:
+        raise UIError("job sector parity must be (-1)^L")
+    return l, s, j, t
 
 
 def default_inventory(set_number):
@@ -275,26 +342,31 @@ def _sector_state(values):
     j = "1/2"
     t = "1/2"
     if "sector" in values:
-        parts = [part.strip() for part in values["sector"].split(",")]
-        if len(parts) != 5:
-            raise UIError("job key 'sector' expects L,twoS,twoJ,twoT,parity")
-        try:
-            il, two_s, two_j, two_t, parity = (int(p) for p in parts)
-        except ValueError:
-            raise UIError("job key 'sector' expects five integers")
-        if il not in (0, 1, 2):
-            raise UIError("job sector L must be 0, 1 or 2")
-        if two_s not in (1, 3) or two_t not in (1, 3):
-            raise UIError("job sector S and T must be 1/2 or 3/2")
-        if two_j not in _J_FROM_TWO:
-            raise UIError("job sector twoJ must be 1/2, 3/2, 5/2 or 7/2")
-        expected_parity = 1 if il % 2 == 0 else -1
-        if parity != expected_parity:
-            raise UIError("job sector parity must be (-1)^L")
-        l = str(il)
-        s = "1/2" if two_s == 1 else "3/2"
-        j = _J_FROM_TWO[two_j]
-        t = "1/2" if two_t == 1 else "3/2"
+        raw_sector = values["sector"]
+        if "=" in raw_sector:
+            l, s, j, t = _named_sector_state(raw_sector)
+        else:
+            parts = [part.strip() for part in raw_sector.split(",")]
+            if len(parts) != 5:
+                raise UIError(
+                    "job key 'sector' expects L,twoS,twoJ,twoT,parity")
+            try:
+                il, two_s, two_j, two_t, parity = (int(p) for p in parts)
+            except ValueError:
+                raise UIError("job key 'sector' expects five integers")
+            if il not in (0, 1, 2):
+                raise UIError("job sector L must be 0, 1 or 2")
+            if two_s not in (1, 3) or two_t not in (1, 3):
+                raise UIError("job sector S and T must be 1/2 or 3/2")
+            if two_j not in _J_FROM_TWO:
+                raise UIError("job sector twoJ must be 1/2, 3/2, 5/2 or 7/2")
+            expected_parity = 1 if il % 2 == 0 else -1
+            if parity != expected_parity:
+                raise UIError("job sector parity must be (-1)^L")
+            l = str(il)
+            s = "1/2" if two_s == 1 else "3/2"
+            j = _J_FROM_TWO[two_j]
+            t = "1/2" if two_t == 1 else "3/2"
     z = "1"
     if "two_mt" in values:
         try:

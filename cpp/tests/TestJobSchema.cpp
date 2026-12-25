@@ -80,11 +80,13 @@ int main() {
     CHECK(triton.find("inventory = examples/force-sets/set0/set0.inv\n") !=
           std::string::npos);
     CHECK(triton.find("force_set = 0\n") != std::string::npos);
-    CHECK(triton.find("sector = 0,1,1,1,1\n") != std::string::npos);
+    CHECK(triton.find("sector = L=0, S=1/2, J=1/2, T=1/2, parity=+\n") !=
+          std::string::npos);
     const std::string alpha = cgv2JobTemplate("alpha", 2);
     CHECK(alpha.find("inventory = examples/force-sets/set2/set2.inv\n") !=
           std::string::npos);
-    CHECK(alpha.find("sector = 0,0,0,0,1\n") != std::string::npos);
+    CHECK(alpha.find("sector = L=0, S=0, J=0, T=0, parity=+\n") !=
+          std::string::npos);
     const std::string deuteron = cgv2JobTemplate("deuteron", 1);
     CHECK(deuteron.find("no_w1_3nf = yes\n") != std::string::npos);
     CHECK(deuteron.find("no_w1_4nf = yes\n") != std::string::npos);
@@ -106,6 +108,37 @@ int main() {
     const Sector sector = parseSector("1,1,3,3,-1", 3, "sector");
     CHECK(sector.particles == 3 && sector.L == 1 && sector.twoS == 1 &&
           sector.twoJ == 3 && sector.twoT == 3 && sector.parity == -1);
+    const Sector named =
+        parseSector("L=0, S=1/2, J=1/2, T=1/2, parity=+", 3, "sector");
+    CHECK(named.particles == 3 && named.L == 0 && named.twoS == 1 &&
+          named.twoJ == 1 && named.twoT == 1 && named.parity == 1);
+    const Sector namedReordered =
+        parseSector("J=3/2, T=3/2, L=1, S=1/2, parity=-", 3, "sector");
+    CHECK(namedReordered.L == 1 && namedReordered.twoS == 1 &&
+          namedReordered.twoJ == 3 && namedReordered.twoT == 3 &&
+          namedReordered.parity == -1);
+    const Sector namedInteger =
+        parseSector("L=0,S=0,J=0,T=0,parity=1", 4, "sector");
+    CHECK(namedInteger.particles == 4 && namedInteger.twoS == 0 &&
+          namedInteger.twoJ == 0 && namedInteger.twoT == 0 &&
+          namedInteger.parity == 1);
+    CHECK(sectorNamedText(named) == "L=0, S=1/2, J=1/2, T=1/2, parity=+");
+    CHECK(sectorNamedText(namedReordered) ==
+          "L=1, S=1/2, J=3/2, T=3/2, parity=-");
+    CHECK(throwsRuntime([] {
+      (void)parseSector("L=0, S=1/2, J=1/2, T=1/2, parity=-", 3, "sector");
+    }));
+    CHECK(throwsRuntime(
+        [] { (void)parseSector("L=0, S=1/2, J=1/2, T=1/2", 3, "sector"); }));
+    CHECK(throwsRuntime([] {
+      (void)parseSector("L=0, S=1/2, J=1/2, T=1/2, parity=+, L=1", 3, "sector");
+    }));
+    CHECK(throwsRuntime([] {
+      (void)parseSector("L=0, S=1/2, J=1/2, T=1/2, parity=+, X=1", 3, "sector");
+    }));
+    CHECK(throwsRuntime([] {
+      (void)parseSector("L=0, S=1/3, J=1/2, T=1/2, parity=+", 3, "sector");
+    }));
   }
   return gausscode_test::finish("TestJobSchema");
 }

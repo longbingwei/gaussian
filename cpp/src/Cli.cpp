@@ -3,6 +3,9 @@
 // unchanged.
 #include "gausscode/Cli.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <sstream>
 #include <stdexcept>
 
@@ -83,9 +86,137 @@ int particleCount(const std::string &system) {
   throw std::invalid_argument("unknown system '" + system + "'");
 }
 
-// Parse "L,twoS,twoJ,twoT,parity" for an explicit A=3,4 sector.
+namespace {
+
+std::string trimSectorToken(const std::string &text) {
+  size_t begin = 0;
+  size_t end = text.size();
+  while (begin < end && std::isspace(static_cast<unsigned char>(text[begin])))
+    ++begin;
+  while (end > begin && std::isspace(static_cast<unsigned char>(text[end - 1])))
+    --end;
+  return text.substr(begin, end - begin);
+}
+
+std::string sectorFormError(const std::string &what) {
+  return what + " expects L,twoS,twoJ,twoT,parity or "
+                "L=0,S=1/2,J=1/2,T=1/2,parity=+";
+}
+
+int parseNamedSectorInt(const std::string &raw, const std::string &what) {
+  try {
+    return parseInt(trimSectorToken(raw), what);
+  } catch (const std::exception &) {
+    throw std::runtime_error(sectorFormError(what));
+  }
+}
+
+int parseNamedSectorHalf(const std::string &raw, const std::string &what) {
+  const std::string text = trimSectorToken(raw);
+  if (text.empty())
+    throw std::runtime_error(sectorFormError(what));
+  const size_t slash = text.find('/');
+  if (slash != std::string::npos) {
+    if (text.find('/', slash + 1) != std::string::npos)
+      throw std::runtime_error(sectorFormError(what));
+    int numerator = 0;
+    int denominator = 0;
+    try {
+      numerator = parseInt(trimSectorToken(text.substr(0, slash)), what);
+      denominator = parseInt(trimSectorToken(text.substr(slash + 1)), what);
+    } catch (const std::exception &) {
+      throw std::runtime_error(sectorFormError(what));
+    }
+    if (denominator <= 0 || (2 * numerator) % denominator != 0)
+      throw std::runtime_error(sectorFormError(what));
+    return (2 * numerator) / denominator;
+  }
+  if (text.find('.') != std::string::npos ||
+      text.find('e') != std::string::npos ||
+      text.find('E') != std::string::npos) {
+    double value = 0.0;
+    try {
+      value = parseDouble(text, what);
+    } catch (const std::exception &) {
+      throw std::runtime_error(sectorFormError(what));
+    }
+    const double two = 2.0 * value;
+    if (!std::isfinite(two) || std::fabs(two - std::round(two)) > 1e-9)
+      throw std::runtime_error(sectorFormError(what));
+    return static_cast<int>(std::llround(two));
+  }
+  return 2 * parseNamedSectorInt(text, what);
+}
+
+Sector parseNamedSector(const std::string &text, int particles,
+                        const std::string &what) {
+  Sector sector;
+  sector.particles = particles;
+  bool haveL = false, haveS = false, haveJ = false, haveT = false;
+  bool haveParity = false;
+  for (const std::string &raw : splitComma(text)) {
+    const std::string token = trimSectorToken(raw);
+    const size_t eq = token.find('=');
+    if (token.empty() || eq == std::string::npos || eq == 0 ||
+        eq + 1 >= token.size())
+      throw std::runtime_error(sectorFormError(what));
+    std::string key = trimSectorToken(token.substr(0, eq));
+    const std::string value = trimSectorToken(token.substr(eq + 1));
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char c) { return std::tolower(c); });
+    if (value.empty())
+      throw std::runtime_error(sectorFormError(what));
+    if (key == "l") {
+      if (haveL)
+        throw std::runtime_error(what + " has duplicate sector field 'L'");
+      sector.L = parseNamedSectorInt(value, what);
+      haveL = true;
+    } else if (key == "s") {
+      if (haveS)
+        throw std::runtime_error(what + " has duplicate sector field 'S'");
+      sector.twoS = parseNamedSectorHalf(value, what);
+      haveS = true;
+    } else if (key == "j") {
+      if (haveJ)
+        throw std::runtime_error(what + " has duplicate sector field 'J'");
+      sector.twoJ = parseNamedSectorHalf(value, what);
+      haveJ = true;
+    } else if (key == "t") {
+      if (haveT)
+        throw std::runtime_error(what + " has duplicate sector field 'T'");
+      sector.twoT = parseNamedSectorHalf(value, what);
+      haveT = true;
+    } else if (key == "parity") {
+      if (haveParity)
+        throw std::runtime_error(what + " has duplicate sector field 'parity'");
+      if (value == "+" || value == "+1" || value == "1")
+        sector.parity = 1;
+      else if (value == "-" || value == "-1")
+        sector.parity = -1;
+      else
+        throw std::runtime_error(what + " sector parity expects + or - (got '" +
+                                 value + "')");
+      haveParity = true;
+    } else {
+      throw std::runtime_error(what + " has unknown sector field '" + key +
+                               "'");
+    }
+  }
+  if (!(haveL && haveS && haveJ && haveT && haveParity))
+    throw std::runtime_error(sectorFormError(what));
+  validateSector(sector);
+  return sector;
+}
+
+} // namespace
+
+// Parse "L,twoS,twoJ,twoT,parity" (legacy doubled integers) or
+// "L=0, S=1/2, J=1/2, T=1/2, parity=+" (named physical values) for an
+// explicit A=3,4 sector.
 Sector parseSector(const std::string &text, int particles,
                    const std::string &what) {
+  if (text.find('=') != std::string::npos)
+    return parseNamedSector(text, particles, what);
   const auto parts = splitComma(text);
   if (parts.size() != 5)
     throw std::runtime_error(what + " expects L,twoS,twoJ,twoT,parity");

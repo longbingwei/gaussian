@@ -27,6 +27,8 @@ struct Sector {
 bool validSector(const Sector &sector);
 void validateSector(const Sector &sector);
 std::string sectorLabel(const Sector &sector);
+// Canonical named input form `L=0, S=1/2, J=1/2, T=1/2, parity=+`.
+std::string sectorNamedText(const Sector &sector);
 
 // Explicit spin-isospin basis for fixed total S and T at arbitrary magnetic
 // labels M_S = twoMS/2 and M_T = twoMT/2 (default: the highest weights

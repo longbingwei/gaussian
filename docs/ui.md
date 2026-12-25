@@ -212,10 +212,13 @@ parity is `(-1)^L`. A=3-specific options:
   generated with `basis create triton --orbital-l 1|2`.
 - `--s 1/2|3/2`, `--t 1/2|3/2`, `--j 1/2|3/2|5/2|7/2` — total spin,
   isospin and angular momentum of the explicit H0 reference sector;
-  writes `sector = L,twoS,twoJ,twoT,parity` (for example
-  `0,1,1,1,1` for 3H, `1,1,3,3,-1` for 3n L=1 S=1/2 J=3/2, or
-  `0,3,3,3,1` for S=3/2). `--j` defaults to stretched `J=L+S`; an
-  explicit `J` must satisfy the `L,S` triangle rule.
+  writes the named form `sector = L=0, S=1/2, J=1/2, T=1/2, parity=+`
+  (for example `L=0, S=1/2, J=1/2, T=1/2, parity=+` for 3H,
+  `L=1, S=1/2, J=3/2, T=3/2, parity=-` for 3n L=1 S=1/2 J=3/2, or
+  `L=0, S=3/2, J=3/2, T=3/2, parity=+` for S=3/2). The legacy
+  positional form `L,twoS,twoJ,twoT,parity` remains accepted. `--j`
+  defaults to stretched `J=L+S`; an explicit `J` must satisfy the
+  `L,S` triangle rule.
 - `--h0-3nf`, `--h0-4nf`, `--w1-3nf`, `--w1-4nf` —
   `KAPPA,STRENGTH` (fm^-2, MeV) or `none` to disable. Numeric overrides
   query the inventory (`gausscode-cgv2 manybody`) to preserve unspecified
@@ -413,7 +416,7 @@ optional sector line. L=1 3n example:
     --out build/basis/triton_l1.txt \
     --kind spin-local --family trial --shapes 320 --seed 513 \
     --range 2.0 --strength 0 --spin-strength 0 --traps 0 \
-    --orbital-l 1 --sector 1,1,3,3,-1
+    --orbital-l 1 --sector "L=1, S=1/2, J=3/2, T=3/2, parity=-"
 ```
 
 L=2 example:
@@ -423,7 +426,7 @@ L=2 example:
     --out build/basis/triton_l2.txt \
     --kind spin-local --family trial --shapes 320 --seed 513 \
     --range 2.0 --strength 0 --spin-strength 0 --traps 0 \
-    --orbital-l 2 --sector 2,1,3,1,1
+    --orbital-l 2 --sector "L=2, S=1/2, J=3/2, T=1/2, parity=+"
 ```
 
 A=2 has no native spin-local generator; generate an isotropic X/R width
@@ -469,23 +472,23 @@ above, then run (the trap is `--trap H0` in MeV; `two-mt -1` selects
     --inventory examples/force-sets/set0/set0.inv \
     --basis build/basis/triton_l2.txt \
     --force-set 0 \
-    --sector 2,1,3,1,1 \
+    --sector "L=2, S=1/2, J=3/2, T=1/2, parity=+" \
     --two-mt -1 \
     --trap 5.0 \
     --stop-at W2 \
     --format table
 ```
 
-`2,1,3,1,1` is `L,twoS,twoJ,twoT,parity` = L=2, S=1/2, J=3/2, T=1/2,
-parity +; use `2,1,5,1,1` for J=5/2. Save the equivalent job file as
-`build/3h_l2.job`:
+`L=2, S=1/2, J=3/2, T=1/2, parity=+` is the named sector form (the
+legacy positional form is `2,1,3,1,1`); use `J=5/2` for `2,1,5,1,1`.
+Save the equivalent job file as `build/3h_l2.job`:
 
 ```text
 system = triton
 basis = build/basis/triton_l2.txt
 inventory = examples/force-sets/set0/set0.inv
 force_set = 0
-sector = 2,1,3,1,1
+sector = L=2, S=1/2, J=3/2, T=1/2, parity=+
 two_mt = -1
 omega0 = 5.0
 stop_at = W2

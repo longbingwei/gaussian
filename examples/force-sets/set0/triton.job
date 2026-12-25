@@ -23,7 +23,7 @@ omega0 = 0.0
 levels = 1
 #
 # Optional A=3/4 explicit-sector controls (fixture supplies the default):
-# sector = 0,1,1,1,1     # L,twoS,twoJ,twoT,parity
+# sector = L=0, S=1/2, J=1/2, T=1/2, parity=+
 # two_mt = -1            # physical M_T projection
 #
 # Optional run controls (uncomment; CLI key=value overrides beat these):
