@@ -278,7 +278,7 @@ Use the existing cgv1 CSV only as the compatibility schema/oracle.
    `run`, `deuteron new`, `interactive`) over `gausscode-cgv2 job` and
    `gausscode job` with dependency manifest, `--check` probe, run
    directory, selected summary and `TestGausscodeUi`; see
-   [`ui.md`](ui.md) for the dedicated Python UI manual. Fixture
+   [`ui.md`](../ui.md) for the dedicated Python UI manual. Fixture
    library/`list`, other systems and retiring `gausscode_run.py` are
    follow-ups.
 5. **Deferred:** `--format json` and generic `--output PATH` only when a

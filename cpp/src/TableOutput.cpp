@@ -259,6 +259,26 @@ void writeSummaryContinuation(std::ostream &out, const std::string &text) {
   out << "  " << std::string(kSummaryLabelWidth + 1, ' ') << text << "\n";
 }
 
+std::string manyBodyKind(int bodyRank) {
+  if (bodyRank == 3)
+    return "3NF";
+  if (bodyRank == 4)
+    return "4NF";
+  return std::to_string(bodyRank) + " body";
+}
+
+void writeSummaryManyBody(
+    std::ostream &out, const std::vector<PerturbativeSummaryManyBody> &terms) {
+  for (const PerturbativeSummaryManyBody &term : terms) {
+    out << "many-body " << term.placement << "  " << manyBodyKind(term.bodyRank)
+        << "  " << textOrDash(term.label)
+        << "  kappa=" << formatDouble(term.kappaFm2)
+        << " fm^-2  g=" << formatDouble(term.strengthMev) << " MeV\n";
+    if (!term.source.empty())
+      out << "                   source=" << term.source << "\n";
+  }
+}
+
 using KeyValue = std::pair<std::string, std::string>;
 
 bool splitFields(const std::string &text, char separator, char assign,
@@ -393,6 +413,7 @@ void writePerturbativeSummary(std::ostream &stream,
     stream << "trap hbar*omega0: " << formatDouble(first.h0Mev) << " MeV\n";
   if (!context.stopLevel.empty())
     stream << "stop level: " << context.stopLevel << "\n";
+  writeSummaryManyBody(stream, context.manyBody);
   const std::vector<std::string> observables =
       formatPairObservables(context.pairObservables);
   for (const PerturbativeRow &row : rows) {

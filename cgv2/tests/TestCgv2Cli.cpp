@@ -347,6 +347,14 @@ int main() {
           std::string::npos);
     CHECK(table.find("trap hbar*omega0: 0.0 MeV\n") != std::string::npos);
     CHECK(table.find("stop level: W2\n") != std::string::npos);
+    CHECK(table.find("many-body H0  3NF  3nf-h0  kappa=1.0 fm^-2  "
+                     "g=12.1012896718457 MeV\n") != std::string::npos);
+    CHECK(table.find("                   source=fit-B3H-8.4818MeV\n") !=
+          std::string::npos);
+    CHECK(table.find("many-body W1  3NF  3nf-w1  kappa=2.0 fm^-2  "
+                     "g=-4.0 MeV\n") != std::string::npos);
+    CHECK(table.find("many-body W1  4NF  4nf-w1  kappa=1.2 fm^-2  "
+                     "g=1.5 MeV\n") != std::string::npos);
     CHECK(table.find("channel: A=3 L=0 2S+1=2 J=1/2 T=1/2 parity=+\n") !=
           std::string::npos);
     CHECK(table.find("E0") != std::string::npos);
@@ -998,6 +1006,16 @@ int main() {
       CHECK(explanation.find("stop_at: W2 (default)\n") != std::string::npos);
       CHECK(explanation.find("sector: L=0, S=1/2, J=1/2, T=1/2, parity=+ "
                              "(fixture default)\n") != std::string::npos);
+      CHECK(explanation.find("manybody: H0 3NF 3nf-h0 kappa=1.0 fm^-2 "
+                             "g=12.1012896718457 MeV "
+                             "source=fit-B3H-8.4818MeV\n") !=
+            std::string::npos);
+      CHECK(explanation.find("manybody: W1 3NF 3nf-w1 kappa=2.0 fm^-2 "
+                             "g=-4.0 MeV source=example\n") !=
+            std::string::npos);
+      CHECK(explanation.find("manybody: W1 4NF 4nf-w1 kappa=1.2 fm^-2 "
+                             "g=1.5 MeV source=example\n") !=
+            std::string::npos);
       CHECK(explanation.find("capability: ok\n") != std::string::npos);
       CHECK(!fs::exists(exCsv));
     }

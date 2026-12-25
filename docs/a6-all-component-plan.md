@@ -1,7 +1,7 @@
 # A=6 all-component perturbation design note (O45)
 
 Status: design note for review (R169); implementation not started.
-Register item: O45. Related: `force-set-refactor-plan.md` sec. G
+Register item: O45. Related: `archive/force-set-refactor-plan.md` sec. G
 (component policy) and O44.
 
 ## Purpose

@@ -356,6 +356,22 @@ int main() {
       ctx.stopLevel = "W2";
       ctx.pairObservables =
           "h0:singlet:a=-18.9,re=2.75;triplet:a=5.42,re=1.753";
+      PerturbativeSummaryManyBody h0Term;
+      h0Term.placement = "H0";
+      h0Term.bodyRank = 3;
+      h0Term.label = "3nf-h0";
+      h0Term.kappaFm2 = 1.0;
+      h0Term.strengthMev = 12.1012896718457;
+      h0Term.source = "fit-B3H-8.4818MeV";
+      ctx.manyBody.push_back(h0Term);
+      PerturbativeSummaryManyBody w1Term;
+      w1Term.placement = "W1";
+      w1Term.bodyRank = 4;
+      w1Term.label = "4nf-w1";
+      w1Term.kappaFm2 = 1.2;
+      w1Term.strengthMev = 1.5;
+      w1Term.source = "example";
+      ctx.manyBody.push_back(w1Term);
       std::ostringstream summary;
       writePerturbativeSummary(summary, {s, s2}, ctx);
       const std::string text = summary.str();
@@ -364,6 +380,14 @@ int main() {
             std::string::npos);
       CHECK(text.find("trap hbar*omega0: 0.5 MeV\n") != std::string::npos);
       CHECK(text.find("stop level: W2\n") != std::string::npos);
+      CHECK(text.find("many-body H0  3NF  3nf-h0  kappa=1.0 fm^-2  "
+                      "g=12.1012896718457 MeV\n") != std::string::npos);
+      CHECK(text.find("                   source=fit-B3H-8.4818MeV\n") !=
+            std::string::npos);
+      CHECK(text.find("many-body W1  4NF  4nf-w1  kappa=1.2 fm^-2  "
+                      "g=1.5 MeV\n") != std::string::npos);
+      CHECK(text.find("                   source=example\n") !=
+            std::string::npos);
       CHECK(text.find("channel: 1S0\n") != std::string::npos);
       CHECK(text.find("channel: 3S1\n") != std::string::npos);
       CHECK(text.find("g_s = g_t = -30.0 MeV, R = 2.0 fm\n") !=

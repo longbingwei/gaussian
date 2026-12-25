@@ -833,8 +833,8 @@ fixed A=2/A=3 momentum-space partial-wave structures, EFT order slots as
 force-set semantics, stringly channel dispatch or fixed dense 3N layouts
 as the `cgv2` foundation. The full review is archived at
 [archive/cgv2-fdv2-review.md](archive/cgv2-fdv2-review.md); the current
-structure and refactoring prospect are assessed in
-[refacCGv1.md](refacCGv1.md).
+structure and refactoring assessment is archived at
+[archive/refacCGv1.md](archive/refacCGv1.md).
 
 ## Future spikes (parked)
 
@@ -1018,9 +1018,9 @@ cgv2/
 Keep headers under `cgv2/inc/cgv2/` with the `cgv2/` include prefix and
 keep one focused test target under labels `cgv2;...` (the adapter,
 golden and invariant tests are labelled `slow`). The thin CLI lives in
-`cgv2/app/GausscodeCgv2.cpp` (R179); no `cgv2/docs/` directory is
-planned — the canonical plan remains `docs/cgv2.md` with local status in
-`cgv2/README.md`.
+`cpp/app/GausscodeCgv2.cpp` (R179; moved there in R233); no
+`cgv2/docs/` directory is planned — the canonical design reference
+remains `docs/cgv2.md` with local status in `cgv2/README.md`.
 
 Deferred implementation details: exact type/header names, parser helpers,
 table loading/ownership, cache/layout, test target names and optional CLI

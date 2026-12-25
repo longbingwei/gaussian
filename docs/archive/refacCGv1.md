@@ -86,7 +86,7 @@ cgv2 inventory
 ## What fdv2 style means here
 
 The detailed review is archived in
-[`archive/cgv2-fdv2-review.md`](archive/cgv2-fdv2-review.md). Useful
+[`cgv2-fdv2-review.md`](cgv2-fdv2-review.md). Useful
 patterns:
 
 1. Rule-driven separation: profile/schema -> typed resolved model ->

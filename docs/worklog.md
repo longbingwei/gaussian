@@ -1,3 +1,39 @@
+# 2026-12-25: R240 show resolved many-body terms in cgv2 summary/explain
+
+- Extended `PerturbativeSummaryContext` with
+  `PerturbativeSummaryManyBody` entries and updated
+  `writePerturbativeSummary` to list resolved H0/W1 3NF/4NF terms by
+  placement, body rank, label, full-precision kappa/strength and source.
+  `gausscode-cgv2` passes the resolved `ResolvedForceSet` terms to the
+  summary and `job --explain` prints matching `manybody:` lines; CSV,
+  record and `manybody` command behaviour are unchanged.
+- Updated `docs/manual.md`, `docs/forces.md`, `docs/testing.md` and the
+  `TestReport`/`TestCgv2Cli` assertions. This commit also includes the
+  pending R239 documentation retirement batch (archive moves, index/link
+  updates and `archive/README.md`).
+- Checks: `TestReport` and `TestCgv2Cli` passed (2/2 in 34.26 s);
+  clang-format dry-run on changed C++ files and `git diff --check` clean.
+  No CSV, record or numerical changes.
+
+# 2026-12-25: R239 retire implemented plans and assessments to docs/archive
+
+- Archived the completed/superseded plans and assessments:
+  `docs/force-set-refactor-plan.md` (implemented O44),
+  `docs/cli-ui-plan.md` (implemented O47/O55),
+  `docs/test-suite-split-plan.md` (implemented R165/R167/R168) and
+  `docs/refacCGv1.md` (assessment superseded by the cgv1 app split) to
+  `docs/archive/`; deleted the unreferenced tracked backup
+  `docs/CG_FewBodyBAK.tex`.
+- Updated `docs/archive/README.md`, `docs/README.md` (index, status
+  legend for `design`/`frozen`, reading order), root `README.md`,
+  `docs/forces.md`, `docs/ui.md`, `docs/testing.md`,
+  `docs/a6-all-component-plan.md`, `docs/cgv2.md` (archive link and stale
+  `cpp/app` path) and `docs/open-items.md` pointers. Marked `ui.md`
+  frozen/deprecated and kept `cgv1-app-split-plan.md`/`cgv2.md`/
+  `a6-all-component-plan.md` active/reference.
+- Documentation-only change; included with the next code-related commit
+  (R240). No code, tests or reference data changed in this split.
+
 # 2026-12-25: R238 named sector syntax
 
 - Shared `parseSector` in `Cli.cpp` now accepts both the legacy

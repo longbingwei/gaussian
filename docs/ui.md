@@ -549,4 +549,4 @@ other native tests; see [`testing.md`](testing.md).
 
 Related design/reference documents: [`manual.md`](manual.md) (native
 CLI/physics), [`cgv2.md`](cgv2.md) (force-set schema), and
-[`cli-ui-plan.md`](cli-ui-plan.md) (UI design history).
+[`archive/cli-ui-plan.md`](archive/cli-ui-plan.md) (historical CLI/UI design).

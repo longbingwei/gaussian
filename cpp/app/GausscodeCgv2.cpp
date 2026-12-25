@@ -194,6 +194,33 @@ bool isCgv2OutputFormat(const std::string &value) {
   return value == "csv" || value == "table" || value == "wide";
 }
 
+std::string manyBodyKind(int bodyRank) {
+  if (bodyRank == 3)
+    return "3NF";
+  if (bodyRank == 4)
+    return "4NF";
+  return std::to_string(bodyRank) + " body";
+}
+
+void printManyBodyExplain(std::ostream &os, const ResolvedForceSet &fs) {
+  auto print = [&](const char *placement,
+                   const std::optional<ManyBodyTerm> &term) {
+    if (!term)
+      return;
+    os << "manybody: " << placement << ' ' << manyBodyKind(term->bodyRank)
+       << ' ' << orNone(term->label)
+       << " kappa=" << gs::formatDouble(term->kappaFm2)
+       << " fm^-2 g=" << gs::formatDouble(term->strength) << " MeV";
+    if (!term->source.empty())
+      os << " source=" << term->source;
+    os << "\n";
+  };
+  print("H0", fs.h0ThreeNf);
+  print("H0", fs.h0FourNf);
+  print("W1", fs.w1ThreeNf);
+  print("W1", fs.w1FourNf);
+}
+
 // Job-file key metadata lives in the R226 seed table below; strict
 // per-front-end key policy stays in applyJobKey.
 
@@ -912,6 +939,7 @@ int main(int argc, char **argv) {
       std::cout << "state: " << orNone(opt.statePath.value_or("")) << "\n";
       std::cout << "pair_h0: " << pairForceRecord(fs, Placement::H0) << "\n";
       std::cout << "pair_w1: " << pairForceRecord(fs, Placement::W1) << "\n";
+      printManyBodyExplain(std::cout, fs);
       std::cout << "capability: "
                 << (result.ok ? std::string("ok") : result.message) << "\n";
       return result.ok ? 0 : 2;
@@ -1071,6 +1099,23 @@ int main(int argc, char **argv) {
       gs::PerturbativeSummaryContext summary;
       summary.stopLevel = gs::perturbationStopName(opt.stopAt);
       summary.pairObservables = pairObservablesRecord(fs, physConst);
+      auto addSummaryTerm = [&](const char *placement,
+                                const std::optional<ManyBodyTerm> &term) {
+        if (!term)
+          return;
+        gs::PerturbativeSummaryManyBody item;
+        item.placement = placement;
+        item.bodyRank = term->bodyRank;
+        item.label = term->label;
+        item.kappaFm2 = term->kappaFm2;
+        item.strengthMev = term->strength;
+        item.source = term->source;
+        summary.manyBody.push_back(item);
+      };
+      addSummaryTerm("H0", fs.h0ThreeNf);
+      addSummaryTerm("H0", fs.h0FourNf);
+      addSummaryTerm("W1", fs.w1ThreeNf);
+      addSummaryTerm("W1", fs.w1FourNf);
       gs::writePerturbativeSummary(std::cout, rows, summary);
     } else if (opt.format == "wide") {
       gs::writePerturbativeTable(std::cout, rows);

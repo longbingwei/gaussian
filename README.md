@@ -518,9 +518,8 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   conventions and interaction definitions, starting with the separable
   Gaussian 2NF central/spin-spin and singlet-triplet forms, scattering
   length and effective range.
-- [`docs/cli-ui-plan.md`](docs/cli-ui-plan.md) — agreed CLI UI and
-  job-runner design: native table output, Python CSV report and a2–a6
-  job-runner presets (not yet implemented).
+- [`docs/archive/README.md`](docs/archive/README.md) — historical plans,
+  audits and superseded design records.
 - [`docs/solver.md`](docs/solver.md) — C++ solver/architecture memo.
 - [`docs/kernels.md`](docs/kernels.md) — `GaussianKernel.cpp` walkthrough.
 - [`docs/CG_FewBody.tex`](docs/CG_FewBody.tex) — mathematical theory note

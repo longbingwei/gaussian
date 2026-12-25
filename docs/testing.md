@@ -81,7 +81,7 @@ CTest labels are orthogonal: ownership `set0`/`set1`/`set2`/`shared`/
 `target`, capability `inventory`/`cli`/`a2`/`a3a4`/`a5a6`/`all6`/
 `examples`/`core`/`states`/`solves`/`l2`/`pt`/`separable`/`stageab`/
 `table`/`svmcluster`/`manifest`/`invariants`, plus `setup` for fixture generators. New Set-0/1/2 tests and labels are introduced
-with the force-set refactor (`force-set-refactor-plan.md`, O44).
+with the force-set refactor (`archive/force-set-refactor-plan.md`, O44).
 
 The monolithic `TestCluster`, `TestSvm` and `TestTargetForces`
 executables are split into section-filtered CTest entries sharing one
@@ -219,7 +219,8 @@ CTest targets:
   `--options` in job mode (`--bogus` rejected) and record
   `job=`; R236 checks the cgv2 `--format table` summary, `--format
   wide` grid and `format` metadata; R238 checks named sector job/template/
-  explain coverage; golden rows, record/table, `--two-mt`,
+  explain coverage; R240 checks many-body term summary/`--explain` lines;
+  golden rows, record/table, `--two-mt`,
   `--stop-at H0|W1|W2`
   (including H0 v2 state), `--trap`, `--term-w1`, `--state`
   reference/psi1 export and record pointer/hash, full-row cgv1 CLI parity
@@ -359,9 +360,9 @@ CTest targets:
   without `--csv PATH` (file stays CSV), `format` job key, job-mode
   `--format` flag and invalid value rejection, perturbative table
   values matching the CSV, and R236 `writePerturbativeSummary` compact
-  vertical summary (labels, pair formatting, optional fields, Set-2
-  observables, provenance, malformed-input fallback, legacy rows,
-  negative-zero normalization and a <=100-column line-width check).
+  vertical summary (labels, pair formatting, many-body terms, optional
+  fields, Set-2 observables, provenance, malformed-input fallback, legacy
+  rows, negative-zero normalization and a <=100-column line-width check).
 - `TestGausscodeReport` (`shared;fast;cli`) — O47 Python report gate
   (`scripts/tests/test_gausscode_report.py`): reads the committed 16-
   and synthetic 47-column CSV examples by header name, filters, selects,

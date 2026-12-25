@@ -22,12 +22,23 @@ void writeLevelTable(std::ostream &stream, const std::vector<LevelRow> &levels,
 void writePerturbativeTable(std::ostream &stream,
                             const std::vector<PerturbativeRow> &rows);
 
-// Context for the compact cgv2 `--format table` summary (R236). The stop
-// level and H0 pair observables are run-level metadata not present in
-// PerturbativeRow; empty strings omit the corresponding lines.
+// One resolved many-body term included in the compact cgv2 summary.
+struct PerturbativeSummaryManyBody {
+  std::string placement;
+  int bodyRank{0};
+  std::string label;
+  double kappaFm2{0.0};
+  double strengthMev{0.0};
+  std::string source;
+};
+
+// Context for the compact cgv2 `--format table` summary (R236/R240). The
+// stop level, H0 pair observables and many-body terms are run-level
+// metadata not present in PerturbativeRow; empty values omit their lines.
 struct PerturbativeSummaryContext {
   std::string stopLevel;
   std::string pairObservables;
+  std::vector<PerturbativeSummaryManyBody> manyBody;
 };
 
 // Compact vertical summary for the cgv2 `--format table` mode: one
