@@ -20,6 +20,10 @@ struct EngineCapabilities {
   int maxParticles{4};
   bool tables{false};
   bool radii{false};
+  bool referenceSvm{true};
+  int referenceSvmMinParticles{3};
+  int referenceSvmMaxParticles{4};
+  bool responseSvm{false};
 };
 
 class Engine {

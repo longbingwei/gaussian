@@ -1,3 +1,42 @@
+# 2026-12-26: R257 reference SVM end-to-end and response-SVM boundary
+
+- Added `ReferenceSvmRunOptions`, `ResponseSvmRunOptions` and
+  `ReferenceSvmDiagnostic` to `OperatorModel.h`; `RunRequest` carries the
+  reference/response SVM options and `RunResult` carries reference-SVM
+  diagnostics. `EngineCapabilities` reports `referenceSvm` A=3..4 and
+  `responseSvm=false`; `Engine::validate` rejects A=2 reference SVM,
+  response-SVM requests and invalid SVM options.
+- Extracted `trialSvmGenerator` into `Svm.h`/`Svm.cpp` and routed the
+  native trial stream of `SvmCli` through it; the analytic engine runs
+  `explicitReferenceSvm` for A=3/4 before perturbation, uses the
+  accepted basis for the H0/response build, and records status, accepted/
+  rejected counts, batches, energies, shapes, seed and checkpoint
+  provenance.
+- Added shared runner metadata/options for both profiles: `--reference-svm`
+  (`reference_svm`), `--svm-max-shapes`, `--svm-batch-size`,
+  `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`,
+  `--svm-checkpoint`, `--svm-resume`, plus the response boundary
+  `--response-svm` and `--response-candidates`; multi-word flags have
+  temporary snake_case aliases and job keys for easy. Metadata `requires`
+  rules enforce reference/checkpoint/response dependencies; added
+  `UInt64` metadata type for seeds.
+- `RunnerServices` applies SVM options from job/CLI values, reports
+  `reference_svm`/`response_svm` capability lines, and extends records
+  with `reference_svm=on|off` plus status/count/energy/shape/seed/
+  checkpoint/resume fields and `response_svm=off|requested`.
+- Tests: extended `TestTwoRunnerEngine` (A=3 reference SVM, A=2 and
+  response rejection, diagnostics/shape/energy guards) and
+  `TestTwoRunnerCli` (metadata requires/aliases, easy and expert A=3
+  reference SVM with checkpoint/resume, job-key SVM overrides, easy/expert
+  parity, A=2 rejection, response boundary rejection, capability lines).
+- Updated `docs/manual.md`, `docs/forces.md`,
+  `examples/force-sets/README.md`.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (98 default tests, 4 heavy tests, 23 legacy Python tests and
+  `check_examples.py` OK); clang-format dry-run and `git diff --check`
+  clean. Legacy `gausscode-svm` behavior preserved; full Set-0 rows and
+  O63/O64 boundaries unchanged.
+
 # 2026-12-26: R256 close two-runner audit follow-ups
 
 - Addressed the remaining R254/R255 audit findings:

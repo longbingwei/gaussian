@@ -189,6 +189,10 @@ int main() {
   CHECK(!caps.tables && !caps.radii);
   CHECK(caps.minManyBodyRank == 3);
   CHECK(caps.maxManyBodyRank == 4 && caps.maxParticles == 4);
+  CHECK(caps.referenceSvm);
+  CHECK(caps.referenceSvmMinParticles == 3 &&
+        caps.referenceSvmMaxParticles == 4);
+  CHECK(!caps.responseSvm);
 
   // A=2 deuteron: two channel cases, no many-body terms.
   {
@@ -306,6 +310,54 @@ int main() {
       threw = true;
     }
     CHECK(threw);
+  }
+
+  // R257 reference-SVM support and response-SVM boundary.
+  {
+    const std::vector<RunCase> cases = {RunCase{1, 1, std::nullopt, "A=3 L=0"}};
+    RunRequest req = makeRequest(toy + "triton.txt", 3, cases);
+    const RunResult base = engine->solve(req);
+    CHECK(base.referenceSvm.empty());
+    bool threw = false;
+    RunRequest a2 = makeRequest(toy + "deuteron.txt", 2,
+                                {RunCase{0, 2, std::nullopt, "1S0"}});
+    a2.referenceSvm.enabled = true;
+    try {
+      engine->validate(a2);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    req.responseSvm.enabled = true;
+    threw = false;
+    try {
+      engine->validate(req);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    req.responseSvm.enabled = false;
+    req.referenceSvm.enabled = true;
+    req.referenceSvm.maxShapes = 4;
+    req.referenceSvm.batchSize = 1;
+    req.referenceSvm.maxBatches = 1;
+    req.referenceSvm.tolerance = 1e-8;
+    req.referenceSvm.seed = uint64_t{123};
+    const RunResult withSvm = engine->solve(req);
+    CHECK(withSvm.referenceSvm.size() == 1);
+    if (!withSvm.referenceSvm.empty()) {
+      const ReferenceSvmDiagnostic &diag = withSvm.referenceSvm[0];
+      CHECK(!diag.status.empty());
+      CHECK(diag.seed == 123);
+      CHECK(diag.initialShapes == base.rows[0].shapes);
+      CHECK(diag.finalShapes >= diag.initialShapes && diag.finalShapes <= 4);
+      CHECK(diag.finalEnergy <= diag.initialEnergy + 1e-8);
+      CHECK(withSvm.rows.size() == 1);
+      if (!withSvm.rows.empty())
+        CHECK(withSvm.rows[0].shapes == diag.finalShapes);
+    }
+    if (!withSvm.rows.empty() && !base.rows.empty())
+      CHECK(withSvm.rows[0].e0Mev <= base.rows[0].e0Mev + 1e-8);
   }
 
   if (failures == 0)

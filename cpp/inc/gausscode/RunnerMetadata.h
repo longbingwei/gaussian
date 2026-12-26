@@ -14,7 +14,16 @@
 namespace gausscode {
 
 enum class RunnerProfile { Easy, Expert };
-enum class RunnerValueType { Bool, String, Path, Double, Int, Choice, List };
+enum class RunnerValueType {
+  Bool,
+  String,
+  Path,
+  Double,
+  Int,
+  UInt64,
+  Choice,
+  List
+};
 
 struct RunnerCommandSpec {
   const char *name;

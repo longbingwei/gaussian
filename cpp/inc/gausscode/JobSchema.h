@@ -11,7 +11,7 @@
 
 namespace gausscode {
 
-enum class JobKeyType { Bool, String, Path, Double, Int, Choice };
+enum class JobKeyType { Bool, String, Path, Double, Int, UInt64, Choice };
 
 struct JobKeyInfo {
   const char *name;

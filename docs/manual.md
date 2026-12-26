@@ -1166,12 +1166,21 @@ High-level `gausscode-easy` (Set-0 core profile, `profile = core`):
                        [--sector L,twoS,twoJ,twoT,parity]
                        [--two-mt INTEGER] [--stop-at H0|W1|W2]
                        [--overlap-tolerance T] [--format csv|table]
-                       [--csv PATH] [--record PATH] [--check] [--explain]
+                       [--csv PATH] [--record PATH]
+                       [--reference-svm] [--svm-max-shapes N]
+                       [--svm-batch-size N] [--svm-max-batches N]
+                       [--svm-tolerance T] [--svm-seed N]
+                       [--svm-checkpoint PATH] [--svm-resume]
+                       [--response-svm] [--response-candidates PATH]
+                       [--check] [--explain]
     gausscode-easy job FILE [key=value ...] [options]
 
 Job keys are `system`, `basis`, `inventory`, `force_set`, `omega0`,
 `levels`, `sector`, `two_mt`, `stop_at`, `overlap_tolerance`, `format`,
-`csv` and `record`; CLI flags and `key=value` overrides beat the job
+`csv`, `record`, `reference_svm`, `svm_max_shapes`, `svm_batch_size`,
+`svm_max_batches`, `svm_tolerance`, `svm_seed`, `svm_checkpoint`,
+`svm_resume`, `response_svm` and `response_candidates`; CLI flags and
+`key=value` overrides beat the job
 file, and unknown keys/options are rejected with a suggestion. Job mode
 also accepts the command flags above (converted to their job keys), so
 `job FILE --omega0 0.5 --check` works; `job` requires a FILE (stdin job
@@ -1190,6 +1199,8 @@ zero/absent 4NF; A=4 uses both 3NF and 4NF. `capabilities`, `--check` and `--exp
 `EngineCapabilities`/`Engine::validateSupport`/`Engine::validate` port:
 they report the engine name, per-A operator families and body-rank
 range, reject A>4 and reject unsupported terms before solving.
+`reference_svm` is reported as `A=3..4` (or `unsupported (A=2)` for A=2);
+`response_svm` is currently reported as `unsupported (boundary only)`.
 `--check` prints the capability block without solving; `--explain`
 prints resolved inputs. Output uses the shared 47-column CSV or compact
 table. Matter, point-proton and charge radii are deferred (O64): every
@@ -1203,6 +1214,20 @@ from the temporary zero-strength-contact procedure in
 `TestTwoRunnerGolden`, which also checks source-name/source-split parity
 against the legacy zero-contact driver).
 
+`--reference-svm` enables reference-state SVM before the perturbation
+step for A=3/4 only (A=2 rejects with a clear capability error). The
+reference-SVM options `--svm-max-shapes`, `--svm-batch-size`,
+`--svm-max-batches`, `--svm-tolerance`, `--svm-seed`, `--svm-checkpoint`
+and `--svm-resume` require `--reference-svm`; `--svm-resume` also
+requires `--svm-checkpoint`. Defaults: batch size 4, tolerance `1e-8`,
+max shapes `initial + 4*batchSize`, seed 513 (A=3) or 817 (A=4).
+`--response-svm` / `--response-candidates` establish the response-SVM
+option boundary; selection is not implemented in this slice and a
+requested `--response-svm` fails with a clear capability error.
+`ReferenceSvmRunOptions`/`ResponseSvmRunOptions` and reference-SVM
+diagnostics live in `OperatorModel.h`; the candidate stream helper is
+shared with `gausscode-svm` via `trialSvmGenerator` in `Svm.h`.
+
 Low-level `gausscode-expert` (explicit analytic terms):
 
     gausscode-expert solve|perturb --basis FILE --pair-h0 GS,RS,GT,RT
@@ -1211,7 +1236,11 @@ Low-level `gausscode-expert` (explicit analytic terms):
         [--sector L,twoS,twoJ,twoT,parity] [--two-mt INTEGER]
         [--omega0 MEV] [--levels 1] [--stop-at H0|W1|W2]
         [--overlap-tolerance T] [--format csv|table] [--csv PATH]
-        [--record PATH] [--check] [--explain]
+        [--record PATH] [--reference-svm] [--svm-max-shapes N]
+        [--svm-batch-size N] [--svm-max-batches N] [--svm-tolerance T]
+        [--svm-seed N] [--svm-checkpoint PATH] [--svm-resume]
+        [--response-svm] [--response-candidates PATH]
+        [--check] [--explain]
 
 `solve` defaults to `stop-at = H0`; `perturb` defaults to
 `stop-at = W2`. The initial explicit engine supports separable pair
@@ -1223,7 +1252,13 @@ space-separated token line:
 system=... profile=core|explicit basis_sha256=... basis_hash=...
 inventory_sha256=... force_set=... h0_model=... parameter_set=...
 traps=... levels=1 stop_at=... overlap_tolerance=...
-radii=not-computed job=... status=ok code_version=... code_commit=...`
+radii=not-computed reference_svm=on|off [reference_svm_status=...
+reference_svm_accepted=... reference_svm_rejected=...
+reference_svm_batches=... reference_svm_initial_mev=...
+reference_svm_final_mev=... reference_svm_shapes=initial->final
+reference_svm_seed=... [reference_svm_checkpoint=PATH]
+[reference_svm_resumed=yes]] response_svm=off|requested job=...
+status=ok code_version=... code_commit=...`
 (no `; ` separators; expert records use `inventory_sha256=-` and
 `force_set=-`). Shared input adapters/preflight/record/output services
 live in `RunnerServices.h`; no standalone service binaries are added.

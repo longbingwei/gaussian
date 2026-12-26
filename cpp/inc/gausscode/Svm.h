@@ -115,6 +115,13 @@ using SvmBasisGenerator = std::function<Basis(int batch, uint64_t seed)>;
 SvmResult referenceSvm(int particles, const Interaction &force,
                        const Basis &initial, const SvmBasisGenerator &generator,
                        const SvmOptions &options);
+// Deterministic native trial-stream generator shared by the runner analytic
+// engine and the legacy SVM CLI. Each batch appends batchSize trialShapes
+// after the initial basis, up to maxShapes.
+SvmBasisGenerator trialSvmGenerator(int particles, const Interaction &force,
+                                    const Basis &initial,
+                                    const PhysConst &physConst, int batchSize,
+                                    int maxShapes, uint64_t seed);
 // P8a-3: spin-local A=3,4 explicit-sector reference SVM (X/R widths, L=0
 // reference sector by default; options.referenceOrbitalL=1 selects the
 // linear L=1 reference basis). Each candidate shape is a block update

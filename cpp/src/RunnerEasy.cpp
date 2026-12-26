@@ -62,6 +62,9 @@ void printCapability(const Engine &engine, const std::string &forceSetName,
     std::cout << "many_body_ranks: " << caps.minManyBodyRank << ".."
               << caps.maxManyBodyRank << "\n";
   std::cout << "radii: " << (caps.radii ? "computed" : "not-computed") << "\n";
+  std::cout << "reference_svm: "
+            << runnerReferenceSvmCapability(caps, particles) << "\n";
+  std::cout << "response_svm: " << runnerResponseSvmCapability(caps) << "\n";
   std::cout << "capability: ok\n";
 }
 
@@ -129,6 +132,12 @@ int runSet0Core(const std::map<std::string, std::string> &values,
     std::cout << "radii: "
               << (engine->capabilities().radii ? "computed" : "not-computed")
               << "\n";
+    std::cout << "reference_svm: "
+              << runnerReferenceSvmCapability(engine->capabilities(),
+                                              prep.particles)
+              << "\n";
+    std::cout << "response_svm: "
+              << runnerResponseSvmCapability(engine->capabilities()) << "\n";
     std::cout << "capability: ok\n";
     return 0;
   }
@@ -136,8 +145,8 @@ int runSet0Core(const std::map<std::string, std::string> &values,
   writeRunnerOutput(format, opt("csv"), result, prep.summary);
   if (!opt("record").empty())
     writeRunnerRecord(opt("record"), RunnerProfile::Easy, command, program,
-                      prep.request, basis, prep.basisHash, inventory,
-                      jobSource);
+                      prep.request, basis, prep.basisHash, inventory, jobSource,
+                      &result);
   return 0;
 }
 

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "gausscode/Engine.h"
 #include "gausscode/OperatorModel.h"
 #include "gausscode/RunnerMetadata.h"
 #include "gausscode/TableOutput.h"
@@ -31,6 +32,15 @@ OperatorTerm makeManyBodyScalarTerm(OperatorPlacement placement,
 
 RunStop parseRunStop(const std::string &text);
 std::string runStopName(RunStop stop);
+
+// Apply reference-SVM and response-SVM boundary options from job-key
+// values (snake_case) onto a prepared RunRequest.
+void applySvmOptionsFromValues(const std::map<std::string, std::string> &values,
+                               RunRequest &request);
+
+std::string runnerReferenceSvmCapability(const EngineCapabilities &caps,
+                                         int particles);
+std::string runnerResponseSvmCapability(const EngineCapabilities &caps);
 
 // Plain, engine-agnostic view of a core force set and optional fixture.
 struct CoreForceSetView {
@@ -84,7 +94,8 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
                        const RunRequest &request, const std::string &basisPath,
                        const std::string &basisHash,
                        const std::string &inventoryPath,
-                       const std::string &jobSource);
+                       const std::string &jobSource,
+                       const RunResult *result = nullptr);
 
 // Shared CSV/table renderer for both runner profiles. The CSV writer uses
 // explicit n/a for rows whose radiiComputed flag is false.

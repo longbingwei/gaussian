@@ -53,7 +53,11 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   W1 derivative-contact strengths set to zero (O63);
   `TestTwoRunnerGolden` regenerates that baseline, checks the rows and
   compares engine source names/splits against the legacy zero-contact
-  driver, leaving full Set-0 inventories/rows untouched.
+  driver, leaving full Set-0 inventories/rows untouched. Reference-state
+  SVM is available for A=3/4 through both runners with `--reference-svm`
+  (and snake_case `reference_svm` job keys for easy); A=2 reference SVM
+  and response SVM selection are rejected, the latter kept as an option
+  boundary until the next slice.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
   derivative contacts for every set; Set 1 adds `table-w1` referencing

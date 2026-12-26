@@ -445,6 +445,9 @@ int runSvmCommand(const std::vector<std::string> &args,
         "trapped SVM requires a positive fixture trap (traps)");
   const int poolBatches = (pool.shapes + batchSize - 1) / batchSize;
   auto makeGenerator = [&](uint64_t runSeed) -> SvmBasisGenerator {
+    if (spinLocal && pool.shapes == 0 && nativeStream)
+      return trialSvmGenerator(particles, force, initial, pc, batchSize, shapes,
+                               runSeed);
     return [initial, force, particles, pc, batchSize, runSeed, shapes,
             spinLocal, pool, poolBatches,
             nativeStream](int batch, uint64_t) -> Basis {

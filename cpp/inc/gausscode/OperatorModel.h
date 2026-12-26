@@ -6,6 +6,7 @@
 // RunResult are the service/runner boundary. Core execution specs remain
 // inside engine implementations and never leak into runner APIs.
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -52,6 +53,38 @@ struct RunCase {
   std::string channel;
 };
 
+struct ReferenceSvmRunOptions {
+  bool enabled{false};
+  int maxShapes{0}; // 0: initial shapes + 4*batchSize
+  int batchSize{4};
+  int maxBatches{0}; // 0: until maxShapes or stagnation
+  double tolerance{1e-8};
+  std::optional<uint64_t> seed;
+  std::string checkpointPath;
+  bool resume{false};
+};
+
+struct ResponseSvmRunOptions {
+  bool enabled{false};
+  std::string candidatesPath;
+};
+
+struct ReferenceSvmDiagnostic {
+  std::string channel;
+  std::string status;
+  int accepted{0};
+  int rejected{0};
+  int batches{0};
+  int spanChanges{0};
+  double initialEnergy{0.0};
+  double finalEnergy{0.0};
+  int initialShapes{0};
+  int finalShapes{0};
+  uint64_t seed{0};
+  std::string checkpointPath;
+  bool resumed{false};
+};
+
 struct RunRequest {
   int particles{0};
   std::string system;
@@ -64,6 +97,8 @@ struct RunRequest {
   PhysConst physConst{};
   OperatorSet operators;
   RunStop stop{RunStop::W2};
+  ReferenceSvmRunOptions referenceSvm;
+  ResponseSvmRunOptions responseSvm;
   std::string parameterSet;
   std::string forceSet{"0"};
   std::string h0Model{"su4-common"};
@@ -72,6 +107,7 @@ struct RunRequest {
 struct RunResult {
   std::vector<PerturbativeRow> rows;
   bool radiiComputed{false};
+  std::vector<ReferenceSvmDiagnostic> referenceSvm;
 };
 
 } // namespace gausscode

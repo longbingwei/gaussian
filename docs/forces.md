@@ -562,6 +562,16 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   `--term`/`--term-w1`). Shared output is CSV/table; radii are deferred
   (O64) with explicit `n/a` and `radii=not-computed`, and radius-
   dependent options/job keys are rejected.
+- R257 adds reference-state SVM options shared by both runners for A=3/4
+  (`--reference-svm`, `--svm-max-shapes`, `--svm-batch-size`,
+  `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`,
+  `--svm-checkpoint`, `--svm-resume`; snake_case job keys for easy).
+  `EngineCapabilities` reports reference SVM A=3..4 and the analytic
+  engine runs `explicitReferenceSvm` before the perturbation step with
+  shared `trialSvmGenerator` candidate streams, diagnostics and record
+  fields; A=2 is rejected. `--response-svm`/`--response-candidates` are
+  exposed as the response-SVM boundary and fail with a clear capability
+  error until selection is implemented (response_svm capability false).
 - Numeric golden rows for Set-0 core (`set0/core-golden.txt`) match a
   temporary copy of the default Set-0 inventory with W1 derivative-
   contact strengths set to zero (O63); energies/ranks/response/source

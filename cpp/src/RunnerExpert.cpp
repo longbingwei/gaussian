@@ -2,6 +2,7 @@
 #include "gausscode/RunnerCommands.h"
 
 #include <iostream>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -81,9 +82,16 @@ int runExpertCommand(const std::string &command,
   std::optional<int> twoMT;
   if (parsed.has("two-mt"))
     twoMT = runnerParseSingleInt(parsed.last("two-mt"), "two_mt");
-  const PreparedExplicitRun prep =
+  PreparedExplicitRun prep =
       prepareExplicitRun(basis, operators, parsed.last("sector"), twoMT,
                          omega0Override, overlapToleranceOverride, stop);
+  std::map<std::string, std::string> optionValues;
+  for (const auto &kv : parsed.values) {
+    if (kv.first == "check" || kv.first == "explain" || kv.second.empty())
+      continue;
+    optionValues[runnerFlagToJobKey(kv.first)] = kv.second.back();
+  }
+  applySvmOptionsFromValues(optionValues, prep.request);
   const std::unique_ptr<Engine> engine = makeAnalyticEngine();
   engine->validate(prep.request);
   if (parsed.has("check")) {
@@ -94,6 +102,12 @@ int runExpertCommand(const std::string &command,
     std::cout << "radii: "
               << (engine->capabilities().radii ? "computed" : "not-computed")
               << "\n";
+    std::cout << "reference_svm: "
+              << runnerReferenceSvmCapability(engine->capabilities(),
+                                              prep.particles)
+              << "\n";
+    std::cout << "response_svm: "
+              << runnerResponseSvmCapability(engine->capabilities()) << "\n";
     std::cout << "capability: ok\n";
     return 0;
   }
@@ -107,6 +121,12 @@ int runExpertCommand(const std::string &command,
     std::cout << "radii: "
               << (engine->capabilities().radii ? "computed" : "not-computed")
               << "\n";
+    std::cout << "reference_svm: "
+              << runnerReferenceSvmCapability(engine->capabilities(),
+                                              prep.particles)
+              << "\n";
+    std::cout << "response_svm: "
+              << runnerResponseSvmCapability(engine->capabilities()) << "\n";
     std::cout << "capability: ok\n";
     return 0;
   }
@@ -117,7 +137,8 @@ int runExpertCommand(const std::string &command,
   const std::string record = parsed.last("record");
   if (!record.empty())
     writeRunnerRecord(record, RunnerProfile::Expert, command, program,
-                      prep.request, basis, prep.basisHash, "-", "<cli>");
+                      prep.request, basis, prep.basisHash, "-", "<cli>",
+                      &result);
   return 0;
 }
 

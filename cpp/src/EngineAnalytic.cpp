@@ -14,6 +14,7 @@
 #include "gausscode/Interaction.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Perturbation.h"
+#include "gausscode/Svm.h"
 
 namespace gausscode {
 namespace {
@@ -162,6 +163,42 @@ ValidatedTerms validateTerms(const RunRequest &request) {
   if (basis.particles != request.particles || basis.dim != d ||
       basis.shapes < 1 || (int)basis.widths.size() != basis.shapes * d * d)
     throw std::invalid_argument("analytic engine: basis does not match system");
+  if (request.responseSvm.enabled)
+    throw std::invalid_argument(
+        "analytic engine: response SVM selection is not implemented in this "
+        "slice");
+  if (!request.responseSvm.candidatesPath.empty())
+    throw std::invalid_argument(
+        "analytic engine: response candidates require response SVM");
+  if (request.referenceSvm.enabled) {
+    if (request.particles != 3 && request.particles != 4)
+      throw std::invalid_argument(
+          "analytic engine: reference SVM supports A=3/4");
+    if (request.referenceSvm.batchSize < 1)
+      throw std::invalid_argument(
+          "analytic engine: reference SVM batch size must be positive");
+    if (request.referenceSvm.maxBatches < 0)
+      throw std::invalid_argument(
+          "analytic engine: reference SVM max batches must be nonnegative");
+    if (!(request.referenceSvm.tolerance > 0.0 &&
+          std::isfinite(request.referenceSvm.tolerance)))
+      throw std::invalid_argument(
+          "analytic engine: reference SVM tolerance must be positive");
+    if (request.referenceSvm.maxShapes < 0 ||
+        (request.referenceSvm.maxShapes != 0 &&
+         request.referenceSvm.maxShapes < basis.shapes))
+      throw std::invalid_argument(
+          "analytic engine: reference SVM max shapes must be at least the "
+          "initial basis size");
+    if (request.referenceSvm.resume &&
+        request.referenceSvm.checkpointPath.empty())
+      throw std::invalid_argument(
+          "analytic engine: reference SVM resume requires a checkpoint path");
+  } else if (request.referenceSvm.resume ||
+             !request.referenceSvm.checkpointPath.empty()) {
+    throw std::invalid_argument(
+        "analytic engine: SVM checkpoint options require reference SVM");
+  }
   return validateOperators(request.operators, request.particles);
 }
 
@@ -169,13 +206,14 @@ PerturbativeRow makeRow(const RunRequest &request, const RunCase &runCase,
                         const ExplicitSectorStates &states,
                         const RetainedSpace &space,
                         const PerturbationResult *pt,
-                        const ValidatedTerms &terms, bool w1Stop) {
+                        const ValidatedTerms &terms, bool w1Stop,
+                        int basisShapes) {
   PerturbativeRow row;
   row.system = request.system;
   row.channel = runCase.channel;
   row.h0Mev = request.h0Mev;
   row.index = 0;
-  row.shapes = request.basis0.shapes;
+  row.shapes = basisShapes;
   row.referenceRank = states.rank;
   row.totalRank = space.dim;
   row.forceSet = request.forceSet;
@@ -255,6 +293,10 @@ class AnalyticEngine final : public Engine {
     c.maxParticles = 4;
     c.tables = false;
     c.radii = false;
+    c.referenceSvm = true;
+    c.referenceSvmMinParticles = 3;
+    c.referenceSvmMaxParticles = 4;
+    c.responseSvm = false;
     return c;
   }
 
@@ -284,13 +326,57 @@ class AnalyticEngine final : public Engine {
     h0.tripletRangeFm = terms.h0Pair.tripletRangeFm;
     validateSeparablePairForce(h0);
 
+    Interaction svmForce = force;
+    svmForce.separablePair = h0;
     RunResult result;
     result.radiiComputed = false;
     for (const RunCase &runCase : request.cases) {
-      const ExplicitSectorStates states =
-          explicitSectorStates(request.particles, request.basis0, force, h0,
-                               runCase.twoS, runCase.twoT, request.h0Mev,
-                               request.overlapTolerance, request.physConst, 0);
+      Basis activeBasis = request.basis0;
+      if (request.referenceSvm.enabled) {
+        const int batch = request.referenceSvm.batchSize;
+        const int maxShapes = request.referenceSvm.maxShapes != 0
+                                  ? request.referenceSvm.maxShapes
+                                  : (int)request.basis0.shapes + 4 * batch;
+        const uint64_t seed = request.referenceSvm.seed.has_value()
+                                  ? *request.referenceSvm.seed
+                                  : (request.particles == 3 ? 513u : 817u);
+        SvmOptions svmOptions;
+        svmOptions.maxShapes = maxShapes;
+        svmOptions.batchSize = batch;
+        svmOptions.maxBatches = request.referenceSvm.maxBatches;
+        svmOptions.energyTolerance = request.referenceSvm.tolerance;
+        svmOptions.overlapTolerance = request.overlapTolerance;
+        svmOptions.trapMev = request.h0Mev;
+        svmOptions.seed = seed;
+        svmOptions.checkpointPath = request.referenceSvm.checkpointPath;
+        svmOptions.resumeCheckpoint = request.referenceSvm.resume;
+        svmOptions.physConst = request.physConst;
+        const SvmBasisGenerator generator =
+            trialSvmGenerator(request.particles, svmForce, request.basis0,
+                              request.physConst, batch, maxShapes, seed);
+        const SvmResult svm = explicitReferenceSvm(
+            request.particles, svmForce, request.basis0, generator,
+            runCase.twoS, runCase.twoT, svmOptions);
+        activeBasis = svm.basis;
+        ReferenceSvmDiagnostic diagnostic;
+        diagnostic.channel = runCase.channel;
+        diagnostic.status = svmStatusName(svm.status);
+        diagnostic.accepted = svm.accepted;
+        diagnostic.rejected = svm.rejected;
+        diagnostic.batches = svm.batches;
+        diagnostic.spanChanges = svm.spanChanges;
+        diagnostic.initialEnergy = svm.initialEnergy;
+        diagnostic.finalEnergy = svm.finalEnergy;
+        diagnostic.initialShapes = request.basis0.shapes;
+        diagnostic.finalShapes = svm.basis.shapes;
+        diagnostic.seed = seed;
+        diagnostic.checkpointPath = request.referenceSvm.checkpointPath;
+        diagnostic.resumed = request.referenceSvm.resume;
+        result.referenceSvm.push_back(diagnostic);
+      }
+      const ExplicitSectorStates states = explicitSectorStates(
+          request.particles, activeBasis, force, h0, runCase.twoS, runCase.twoT,
+          request.h0Mev, request.overlapTolerance, request.physConst, 0);
       if (states.rank < 1)
         throw std::runtime_error("analytic engine: empty reference space");
       RetainedBlock block;
@@ -301,8 +387,8 @@ class AnalyticEngine final : public Engine {
       const int dim = space.dim;
       const std::vector<double> reference = space.embed(0, states.vectors[0]);
       if (request.stop == RunStop::H0) {
-        result.rows.push_back(
-            makeRow(request, runCase, states, space, nullptr, terms, false));
+        result.rows.push_back(makeRow(request, runCase, states, space, nullptr,
+                                      terms, false, activeBasis.shapes));
         continue;
       }
       std::vector<double> response(
@@ -332,7 +418,7 @@ class AnalyticEngine final : public Engine {
         validateSeparablePairForce(w1);
         addDense(terms.w1PairLabel,
                  explicitSeparablePairPotential(
-                     request.particles, request.basis0, request.basisRangeFm,
+                     request.particles, activeBasis, request.basisRangeFm,
                      runCase.twoS, runCase.twoT, 0, w1),
                  "pair.separable:w1");
       }
@@ -344,9 +430,9 @@ class AnalyticEngine final : public Engine {
         const ForceTerm ft =
             toForceTerm(*term.manyBody, "analytic engine W1 term");
         addDense(term.label,
-                 explicitSectorManyBodyOperator(
-                     request.particles, request.basis0, {ft},
-                     request.basisRangeFm, runCase.twoS, runCase.twoT, 0),
+                 explicitSectorManyBodyOperator(request.particles, activeBasis,
+                                                {ft}, request.basisRangeFm,
+                                                runCase.twoS, runCase.twoT, 0),
                  "manybody.scalar:" + std::to_string(++mbIndex));
       }
       const SourceSet sources = buildSources(space, reference, denseTerms);
@@ -356,8 +442,8 @@ class AnalyticEngine final : public Engine {
           perturbSecondOrder(space, reference, sources.sources, response,
                              responseKets, std::nullopt, options);
       const bool w1Stop = request.stop == RunStop::W1;
-      result.rows.push_back(
-          makeRow(request, runCase, states, space, &pt, terms, w1Stop));
+      result.rows.push_back(makeRow(request, runCase, states, space, &pt, terms,
+                                    w1Stop, activeBasis.shapes));
     }
     return result;
   }

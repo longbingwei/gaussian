@@ -17,6 +17,7 @@
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
+#include "gausscode/BasisGen.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Geometry.h"
 #include "gausscode/Hash.h"
@@ -1813,6 +1814,46 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
                                     options.physConst,
                                     options.referenceOrbitalL);
       });
+}
+
+SvmBasisGenerator trialSvmGenerator(int particles, const Interaction &force,
+                                    const Basis &initial,
+                                    const PhysConst &physConst, int batchSize,
+                                    int maxShapes, uint64_t seed) {
+  if (batchSize < 1)
+    throw std::invalid_argument(
+        "trialSvmGenerator: batchSize must be positive");
+  if (maxShapes < initial.shapes)
+    throw std::invalid_argument(
+        "trialSvmGenerator: maxShapes below the initial basis");
+  if (initial.particles != particles || initial.dim != particles - 1)
+    throw std::invalid_argument("trialSvmGenerator: invalid initial basis");
+  return [initial, force, particles, physConst, batchSize, maxShapes,
+          seed](int batch, uint64_t) -> Basis {
+    const int d = particles - 1;
+    const int fullCount =
+        std::min(maxShapes, (int)initial.shapes + (batch + 1) * batchSize);
+    const Basis full =
+        trialShapes(particles, force, fullCount, seed, physConst);
+    const int first = initial.shapes + batch * batchSize;
+    Basis out;
+    out.particles = particles;
+    out.dim = d;
+    out.shapes = 0;
+    for (int k = 0;
+         k < batchSize && first + k < full.shapes && first + k < maxShapes;
+         ++k) {
+      const int idx = first + k;
+      out.widths.insert(out.widths.end(),
+                        full.widths.begin() + (size_t)idx * d * d,
+                        full.widths.begin() + (size_t)(idx + 1) * d * d);
+      out.directions.insert(out.directions.end(),
+                            full.directions.begin() + (size_t)idx * d,
+                            full.directions.begin() + (size_t)(idx + 1) * d);
+      ++out.shapes;
+    }
+    return out;
+  };
 }
 
 SvmResult explicitReferenceSvm(const PerturbativeSectorSpec &spec,
