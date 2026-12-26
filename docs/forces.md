@@ -549,7 +549,11 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   `validateSupport`/`validate`; `capabilities`, `--check` and `--explain`
   use them. A=2 rejects any scalar many-body term, A>4 is rejected,
   bodyRank must be 3 or 4, and unsupported contacts/tables/Set-1/Set-2
-  inventories are rejected by the core profile.
+  inventories are rejected by the core profile. `capabilities` accepts
+  `--particles A` as a particle-count context when no basis is given
+  (e.g. `deuteron-core.inv --particles 2`), and suppresses the body-rank
+  line for A=2; `job` requires a FILE and accepts flags before or after
+  it.
 - `gausscode-easy` (temporary high-level profile) provides `job`, `run`
   and `capabilities` for the Set-0 core profile (`profile = core`,
   contact-free `set0-core.inv`; A=2 no many-body, A=3 4NF zero/absent,
@@ -564,7 +568,8 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   splits match, radii are ignored, and target metadata is contact-free.
   Per-system `set0/{deuteron,triton,alpha}-core.inv` preserve the
   matching parameter-set provenance; `TestTwoRunnerGolden` regenerates
-  and checks the committed rows.
+  and checks the committed rows and source-name/source-split parity
+  against the legacy zero-contact driver.
 - Existing `gausscode`/`gausscode-cgv2` behavior, full Set-0 inventory,
   and O63/O64 boundaries are unchanged; see `manual.md` "Two-runner CLI"
   and `two-runner-plan.md`.

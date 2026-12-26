@@ -35,7 +35,7 @@ const std::vector<RunnerCommandSpec> kEasyCommands = {
     {"run", "run a Set-0 core job from flags", kEasyOptionList,
      "basis,inventory"},
     {"capabilities", "report supported Set-0 core capability",
-     "inventory,basis,force-set", "inventory"},
+     "inventory,basis,force-set,particles", "inventory"},
 };
 
 const std::vector<RunnerCommandSpec> kExpertCommands = {
@@ -84,6 +84,9 @@ const std::vector<RunnerFlagSpec> kEasyFlags = {
     flag("force-set", "force_set", "0", "force-set selector", true,
          RunnerValueType::Choice, "0", "0,1,2,set0,set1,set2",
          "capabilities,job,run"),
+    flag("particles", nullptr, "A",
+         "particle-count context for capability checks", true,
+         RunnerValueType::Int, nullptr, nullptr, "capabilities"),
     flag("omega0", nullptr, "MEV", "trap hbar*omega0 in MeV", true,
          RunnerValueType::Double, nullptr, nullptr, "job,run"),
     flag("levels", nullptr, "1", "number of levels", true, RunnerValueType::Int,

@@ -37,10 +37,10 @@ void printCapability(const Engine &engine, const std::string &forceSetName,
   std::cout << "force_set: " << forceSetName << "\n";
   std::cout << "profile: core\n";
   std::cout << "h0_model: " << h0ModelName << "\n";
-  if (haveFixture) {
+  if (haveFixture)
     std::cout << "system: " << system << "\n";
+  if (haveFixture || particles != 0)
     std::cout << "particles: " << particles << "\n";
-  }
   bool hasManyBody = false;
   for (const OperatorTerm &term : operators.terms)
     if (term.family == OperatorFamily::ManyBodyScalar)
@@ -58,7 +58,7 @@ void printCapability(const Engine &engine, const std::string &forceSetName,
   }
   std::cout << "\n";
   std::cout << "max_particles: " << caps.maxParticles << "\n";
-  if (caps.manyBodyScalar)
+  if (caps.manyBodyScalar && particles != 2)
     std::cout << "many_body_ranks: " << caps.minManyBodyRank << ".."
               << caps.maxManyBodyRank << "\n";
   std::cout << "radii: " << (caps.radii ? "computed" : "not-computed") << "\n";
@@ -78,8 +78,7 @@ int runCapabilities(const std::vector<std::string> &args) {
       runnerValuesFromParsed(parsed);
   const CoreForceSetView view = loadCoreForceSetView(inventory, basis, values);
   const std::unique_ptr<Engine> engine = makeAnalyticEngine();
-  engine->validateSupport(view.haveFixture ? view.particles : 0,
-                          view.operators);
+  engine->validateSupport(view.particles, view.operators);
   printCapability(*engine, view.forceSetName, view.h0ModelName, view.system,
                   view.particles, view.haveFixture, view.operators);
   return 0;
@@ -155,6 +154,14 @@ int runEasyCommand(const std::string &command,
   if (command == "job") {
     const RunnerParsedArgs parsed =
         parseRunnerArgs(RunnerProfile::Easy, args, "job");
+    bool hasJobFile = false;
+    for (const std::string &token : parsed.positional)
+      if (token.find('=') == std::string::npos) {
+        hasJobFile = true;
+        break;
+      }
+    if (!hasJobFile)
+      throw std::runtime_error("job requires a FILE");
     JobFile job;
     if (!job.loadCli(parsed.positional))
       return 2;

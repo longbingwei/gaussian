@@ -81,6 +81,7 @@ parseExpectedForceSet(const std::map<std::string, std::string> &values) {
 struct CoreLoaded {
   bool haveFixture{false};
   Fixture fixture;
+  int particleContext{0};
   cgv2::ResolvedForceSet forceSet;
   OperatorSet operators;
 };
@@ -94,18 +95,27 @@ CoreLoaded loadCoreInputs(const std::string &inventoryPath,
   if (!basisPath.empty()) {
     out.fixture = readFixture(basisPath);
     out.haveFixture = true;
+    out.particleContext = out.fixture.particles;
+  }
+  if (values.count("particles")) {
+    const int particles =
+        runnerParseSingleInt(values.at("particles"), "particles");
+    if (out.haveFixture && particles != out.fixture.particles)
+      throw std::runtime_error("particles '" + std::to_string(particles) +
+                               "' does not match fixture particles '" +
+                               std::to_string(out.fixture.particles) + "'");
+    out.particleContext = particles;
   }
   const std::optional<cgv2::ForceSet> expected = parseExpectedForceSet(values);
   cgv2::ReadOptions read;
   read.expectedSet = expected;
-  if (out.haveFixture) {
+  if (out.haveFixture)
     read.physConst = out.fixture.physConst;
-    if (out.fixture.particles == 2) {
-      read.disableH0ThreeNf = true;
-      read.disableH0FourNf = true;
-      read.disableW1ThreeNf = true;
-      read.disableW1FourNf = true;
-    }
+  if (out.particleContext == 2) {
+    read.disableH0ThreeNf = true;
+    read.disableH0FourNf = true;
+    read.disableW1ThreeNf = true;
+    read.disableW1FourNf = true;
   }
   out.forceSet = cgv2::readForceSetInventory(inventoryPath, read);
   if (!out.forceSet.coreProfile)
@@ -297,9 +307,9 @@ loadCoreForceSetView(const std::string &inventoryPath,
   view.summary.pairObservables = cgv2::pairObservablesRecord(
       loaded.forceSet,
       loaded.haveFixture ? loaded.fixture.physConst : PhysConst{});
+  view.particles = loaded.particleContext;
   if (loaded.haveFixture) {
     view.system = loaded.fixture.system;
-    view.particles = loaded.fixture.particles;
     view.haveFixture = true;
   }
   return view;

@@ -44,12 +44,16 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   The per-system core inventories preserve the matching
   `parameter_set` provenance and are used by
   `set0/{deuteron,triton,alpha}-core.job` through `build/gausscode-easy`;
-  `set0-core.inv` remains the generic shared core example. Radius output
-  is explicitly `n/a` (O64). `set0/core-golden.txt` stores the numeric
-  golden rows generated from a temporary copy of the default Set-0
-  inventory with W1 derivative-contact strengths set to zero (O63);
-  `TestTwoRunnerGolden` regenerates that baseline and checks the rows
-  automatically, leaving full Set-0 inventories/rows untouched.
+  `set0-core.inv` remains the generic shared core example. Capability
+  checks can supply the A=2 context with the deuteron toy basis
+  (`--basis PATH`) or with `--particles 2` when using
+  `deuteron-core.inv` without a basis. Radius output is explicitly
+  `n/a` (O64). `set0/core-golden.txt` stores the numeric golden rows
+  generated from a temporary copy of the default Set-0 inventory with
+  W1 derivative-contact strengths set to zero (O63);
+  `TestTwoRunnerGolden` regenerates that baseline, checks the rows and
+  compares engine source names/splits against the legacy zero-contact
+  driver, leaving full Set-0 inventories/rows untouched.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
   derivative contacts for every set; Set 1 adds `table-w1` referencing

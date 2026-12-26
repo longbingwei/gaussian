@@ -403,7 +403,15 @@ int main() {
     CHECK(capHelp.find("usage: gausscode-easy capabilities") !=
           std::string::npos);
     CHECK(capHelp.find("--inventory") != std::string::npos);
+    CHECK(capHelp.find("--particles") != std::string::npos);
     CHECK(capHelp.find("--omega0") == std::string::npos);
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "deuteron-core.job").string() +
+                         "\" --help",
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("usage: gausscode-easy job") != std::string::npos);
+    CHECK(runCapture(easy, "job --check", out, err) != 0);
+    CHECK(readAll(err).find("job requires a FILE") != std::string::npos);
     CHECK(runCapture(expert, "solver --help", out, err) != 0);
   }
 
@@ -419,7 +427,8 @@ int main() {
     CHECK(text.find("profile: core\n") != std::string::npos);
     CHECK(text.find("radii: not-computed\n") != std::string::npos);
     CHECK(text.find("capability: ok\n") != std::string::npos);
-    CHECK(text.find("many_body_ranks: 3..4\n") != std::string::npos);
+    CHECK(text.find("operators: pair.separable\n") != std::string::npos);
+    CHECK(text.find("many_body_ranks") == std::string::npos);
     // Legacy snake_case alias still resolves for one release.
     CHECK(runCapture(easy,
                      "capabilities --inventory \"" + invCore + "\" --basis \"" +
@@ -437,6 +446,47 @@ int main() {
                          (toys / "nalpha.txt").string() + "\"",
                      out, err) != 0);
     CHECK(readAll(err).find("supports A=2..4") != std::string::npos);
+
+    // Per-system core inventories and explicit particle context.
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + invDeuteron +
+                         "\" --basis \"" + (toys / "deuteron.txt").string() +
+                         "\"",
+                     out, err) == 0);
+    const std::string deuText = readAll(out);
+    CHECK(deuText.find("particles: 2\n") != std::string::npos);
+    CHECK(deuText.find("operators: pair.separable\n") != std::string::npos);
+    CHECK(deuText.find("many_body_ranks") == std::string::npos);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + invDeuteron +
+                         "\" --particles 2",
+                     out, err) == 0);
+    const std::string deuNoBasis = readAll(out);
+    CHECK(deuNoBasis.find("particles: 2\n") != std::string::npos);
+    CHECK(deuNoBasis.find("operators: pair.separable\n") != std::string::npos);
+    CHECK(runCapture(easy, "capabilities --inventory \"" + invDeuteron + "\"",
+                     out, err) != 0);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + invDeuteron +
+                         "\" --basis \"" + (toys / "deuteron.txt").string() +
+                         "\" --particles 3",
+                     out, err) != 0);
+    CHECK(readAll(err).find("does not match fixture particles") !=
+          std::string::npos);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + invTriton +
+                         "\" --basis \"" + (toys / "triton.txt").string() +
+                         "\"",
+                     out, err) == 0);
+    CHECK(readAll(out).find("operators: pair.separable,manybody.scalar\n") !=
+          std::string::npos);
+    CHECK(readAll(out).find("many_body_ranks: 3..4\n") != std::string::npos);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + invAlpha +
+                         "\" --basis \"" + (toys / "alpha.txt").string() + "\"",
+                     out, err) == 0);
+    CHECK(readAll(out).find("operators: pair.separable,manybody.scalar\n") !=
+          std::string::npos);
   }
 
   // 3. Set-0 core golden rows for A=2,3,4 via job files: numeric baseline,
@@ -540,6 +590,32 @@ int main() {
     const std::string explain = readAll(out);
     CHECK(explain.find("cases: 2\n") != std::string::npos);
     CHECK(explain.find("radii: not-computed\n") != std::string::npos);
+
+    // Job-mode CLI flags override file keys across the full option set.
+    const fs::path jobCsv = dir / "job_flags.csv";
+    const fs::path jobRec = dir / "job_flags.rec";
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "triton-core.job").string() +
+                         "\" --basis \"" + (toys / "triton.txt").string() +
+                         "\" --inventory \"" + invTriton +
+                         "\" --system triton --force-set 0 --omega0 0.0 "
+                         "--levels 1 --sector 0,1,1,1,1 --two-mt 1 "
+                         "--stop-at W1 --overlap-tolerance 1e-8 "
+                         "--format csv --csv \"" +
+                         jobCsv.string() + "\" --record \"" + jobRec.string() +
+                         "\"",
+                     out, err, root) == 0);
+    CHECK(readCsv(jobCsv).size() == 2);
+    const std::string jobRecord = readAll(jobRec);
+    CHECK(recordField(jobRecord, "program") == "gausscode-easy");
+    CHECK(recordField(jobRecord, "command") == "job");
+    CHECK(recordField(jobRecord, "system") == "triton");
+    CHECK(recordField(jobRecord, "force_set") == "0");
+    CHECK(recordField(jobRecord, "stop_at") == "W1");
+    CHECK(recordField(jobRecord, "radii") == "not-computed");
+    CHECK(recordField(jobRecord, "status") == "ok");
+    CHECK(recordField(jobRecord, "job").find("triton-core.job") !=
+          std::string::npos);
   }
 
   // 5. Radius-dependent options/job keys and standard/table inventories are
@@ -695,6 +771,27 @@ int main() {
                          "--format table",
                      out, err) == 0);
     CHECK(readAll(out).find("stop level: W1\n") != std::string::npos);
+    // Legacy snake_case aliases work through the actual expert command.
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "triton.txt").string() +
+                         "\" --pair_h0 -17,2,-17,2 --pair_w1 -12,1.7,-6,1.7 "
+                         "--term 3,1.0,12.1012896718457 --term_w1 3,2.0,-4.0 "
+                         "--term_w1 4,1.2,1.5 --sector 0,1,1,1,1 "
+                         "--two_mt 1 --omega0 0.0 --stop_at W1 "
+                         "--overlap_tolerance 1e-8 --format table",
+                     out, err) == 0);
+    CHECK(readAll(out).find("stop level: W1\n") != std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "nalpha.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("supports A=2..4") != std::string::npos);
+    CHECK(runCapture(easy,
+                     "run --basis \"" + (toys / "nalpha.txt").string() +
+                         "\" --inventory \"" + invCore +
+                         "\" --force-set 0 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("supports A=2..4") != std::string::npos);
   }
 
   fs::remove_all(dir);

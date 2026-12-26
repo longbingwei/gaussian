@@ -78,6 +78,9 @@ set_tests_properties(TestCgv2Invariants PROPERTIES
 # R255: Set-0 core golden rows are regenerated from temporary
 # zero-strength-contact copies of the default inventories.
 add_executable(TestTwoRunnerGolden ../cpp/tests/TestTwoRunnerGolden.cpp)
+target_link_libraries(TestTwoRunnerGolden PRIVATE
+  cgv2_force_sets gausscode_services gausscode_engine_analytic
+  gausscode_core)
 target_compile_options(TestTwoRunnerGolden PRIVATE -Wall -Wextra)
 target_compile_definitions(TestTwoRunnerGolden PRIVATE
   GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"

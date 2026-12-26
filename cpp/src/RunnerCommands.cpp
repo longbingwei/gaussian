@@ -16,6 +16,28 @@ bool isKnownCommand(RunnerProfile profile, const std::string &command) {
   return false;
 }
 
+bool helpRequested(RunnerProfile profile,
+                   const std::vector<std::string> &args) {
+  for (size_t i = 0; i < args.size(); ++i) {
+    const std::string &arg = args[i];
+    if (arg == "--help" || arg == "-h")
+      return true;
+    if (arg.rfind("--", 0) != 0)
+      continue;
+    std::string name = arg.substr(2);
+    bool hasInline = false;
+    const size_t eq = name.find('=');
+    if (eq != std::string::npos) {
+      name = name.substr(0, eq);
+      hasInline = true;
+    }
+    const RunnerFlagSpec *spec = findRunnerFlag(profile, name);
+    if (spec && spec->takesValue && !hasInline)
+      ++i;
+  }
+  return false;
+}
+
 } // namespace
 
 int runRunnerCommand(RunnerProfile profile,
@@ -41,7 +63,7 @@ int runRunnerCommand(RunnerProfile profile,
     return 2;
   }
   std::vector<std::string> rest(args.begin() + 1, args.end());
-  if (rest.size() == 1 && (rest[0] == "--help" || rest[0] == "-h")) {
+  if (helpRequested(profile, rest)) {
     std::cout << runnerUsage(profile, program + " " + command, command);
     return 0;
   }

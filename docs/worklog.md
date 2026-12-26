@@ -1,3 +1,31 @@
+# 2026-12-26: R256 close two-runner audit follow-ups
+
+- Addressed the remaining R254/R255 audit findings:
+  - `gausscode-easy capabilities` accepts `--particles A` as an A-context
+    when no basis is supplied; `deuteron-core.inv --particles 2` now
+    validates the A=2 contact-free inventory without a basis, and
+    `--basis`/`--particles` must agree when both are given. The
+    `many_body_ranks` line is omitted for A=2 capability output.
+  - `TestTwoRunnerGolden` now also compares engine source names and
+    source-split submatrices against the legacy zero-contact driver on
+    the inventory-based terms (filtering the temporary zero-strength
+    contact source groups from the legacy metadata).
+  - `RunnerCommands` prints command help when `--help`/`-h` appears after
+    a job file (while skipping option values), and `gausscode-easy job`
+    now requires a FILE instead of reading stdin implicitly.
+  - Expanded `TestTwoRunnerCli`: per-system core capabilities (including
+    `deuteron-core.inv --particles 2` and mismatch rejection), job-mode
+    full flag overrides, actual-command expert snake_case alias smoke,
+    expert A=5 preflight rejection, easy A=5 run preflight rejection,
+    `job FILE --help`, and missing-FILE rejection.
+- Updated `docs/manual.md`, `docs/forces.md` and
+  `examples/force-sets/README.md`.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (98 default tests, 4 heavy tests, 23 legacy Python tests and
+  `check_examples.py` all OK; this closes the R254/R255 full-gate
+  verification gap); clang-format dry-run and `git diff --check` clean.
+  No numerical reference rows or legacy runner behavior changed.
+
 # 2026-12-26: R255 core provenance inventories and golden contract test
 
 - Added per-system contact-free core inventories
