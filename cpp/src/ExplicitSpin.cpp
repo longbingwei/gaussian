@@ -478,7 +478,8 @@ struct SeparableSetup {
 };
 
 SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
-                                     int twoS, int twoT, int orbitalL) {
+                                     int twoS, int twoT, int orbitalL,
+                                     bool withPairBlocks) {
   if (particles < 2 || particles > 4)
     throw std::invalid_argument("explicit sector matrices support A=2..4");
   if (particles == 2 && orbitalL != 0)
@@ -564,39 +565,27 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
         sp.permutationMatrix(perms.labels[(size_t)q], true);
   // Pair spin-isospin projectors times the signed permutation action, for
   // the (0,1) singlet and (1,0) triplet channels and the scalar identity.
-  out.pairBlocks.resize(4);
-  for (int st = 0; st < 4; ++st) {
-    const int s = st / 2, t = st % 2;
-    out.pairBlocks[(size_t)st].resize((size_t)out.nperm * out.npair);
-    std::vector<MatrixD> proj((size_t)out.npair);
-    for (int k = 0; k < out.npair; ++k)
-      proj[(size_t)k] = sp.pairProjector(k, s, t);
-    for (int q = 0; q < out.nperm; ++q)
+  if (withPairBlocks) {
+    out.pairBlocks.resize(4);
+    for (int st = 0; st < 4; ++st) {
+      const int s = st / 2, t = st % 2;
+      out.pairBlocks[(size_t)st].resize((size_t)out.nperm * out.npair);
+      std::vector<MatrixD> proj((size_t)out.npair);
       for (int k = 0; k < out.npair; ++k)
-        out.pairBlocks[(size_t)st][((size_t)q * out.npair + k)] =
-            multiply(proj[(size_t)k], out.permBlocks[(size_t)q], out.dim);
+        proj[(size_t)k] = sp.pairProjector(k, s, t);
+      for (int q = 0; q < out.nperm; ++q)
+        for (int k = 0; k < out.npair; ++k)
+          out.pairBlocks[(size_t)st][((size_t)q * out.npair + k)] =
+              multiply(proj[(size_t)k], out.permBlocks[(size_t)q], out.dim);
+    }
   }
   return out;
 }
 
-} // namespace
-
-std::vector<double> explicitSeparablePairPotential(
-    int particles, const Basis &basis, double rangeScaleFm, int twoS, int twoT,
-    int orbitalL, const SeparablePairForce &separable) {
-  if (!std::isfinite(rangeScaleFm) || !(rangeScaleFm > 0.0))
-    throw std::invalid_argument("separable pair force: invalid basis range");
-  if (!std::isfinite(separable.singletMev) ||
-      !std::isfinite(separable.tripletMev) ||
-      !std::isfinite(separable.singletRangeFm) ||
-      !std::isfinite(separable.tripletRangeFm))
-    throw std::invalid_argument("separable pair force: non-finite parameter");
-  if (separable.singletMev != 0.0 && !(separable.singletRangeFm > 0.0))
-    throw std::invalid_argument("separable pair force: invalid singlet range");
-  if (separable.tripletMev != 0.0 && !(separable.tripletRangeFm > 0.0))
-    throw std::invalid_argument("separable pair force: invalid triplet range");
-  const SeparableSetup st =
-      prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL);
+std::vector<double>
+separablePairPotentialImpl(const SeparableSetup &st, const Basis &basis,
+                           double rangeScaleFm, int orbitalL,
+                           const SeparablePairForce &separable) {
   const int A = st.A, d = st.d, n = st.n, dim = st.dim;
   const double r2 = rangeScaleFm * rangeScaleFm;
   const double kappaS =
@@ -672,6 +661,7 @@ std::vector<double> explicitSeparablePairPotential(
         }
     }
   }
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
   for (int r = 0; r < st.N; ++r)
     for (int c = r + 1; c < st.N; ++c) {
       const double v =
@@ -682,18 +672,39 @@ std::vector<double> explicitSeparablePairPotential(
   return out;
 }
 
+} // namespace
+
+std::vector<double> explicitSeparablePairPotential(
+    int particles, const Basis &basis, double rangeScaleFm, int twoS, int twoT,
+    int orbitalL, const SeparablePairForce &separable) {
+  if (!std::isfinite(rangeScaleFm) || !(rangeScaleFm > 0.0))
+    throw std::invalid_argument("separable pair force: invalid basis range");
+  if (!std::isfinite(separable.singletMev) ||
+      !std::isfinite(separable.tripletMev) ||
+      !std::isfinite(separable.singletRangeFm) ||
+      !std::isfinite(separable.tripletRangeFm))
+    throw std::invalid_argument("separable pair force: non-finite parameter");
+  if (separable.singletMev != 0.0 && !(separable.singletRangeFm > 0.0))
+    throw std::invalid_argument("separable pair force: invalid singlet range");
+  if (separable.tripletMev != 0.0 && !(separable.tripletRangeFm > 0.0))
+    throw std::invalid_argument("separable pair force: invalid triplet range");
+  const SeparableSetup st =
+      prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, true);
+  return separablePairPotentialImpl(st, basis, rangeScaleFm, orbitalL,
+                                    separable);
+}
+
 namespace {
 
-std::vector<double> explicitSectorManyBodyMatrix(
-    int particles, const Basis &basis, const std::vector<ForceTerm> &terms,
-    double rangeScaleFm, int twoS, int twoT, int orbitalL) {
+std::vector<double> manyBodyMatrixImpl(const SeparableSetup &st,
+                                       const Basis &basis,
+                                       const std::vector<ForceTerm> &terms,
+                                       double rangeScaleFm, int orbitalL) {
   if (!(rangeScaleFm > 0.0) || !std::isfinite(rangeScaleFm))
     throw std::invalid_argument(
         "explicitSectorManyBodyOperator: range scale must be positive");
   for (const ForceTerm &term : terms)
     validateForceTerm(term);
-  const SeparableSetup st =
-      prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL);
   const int A = st.A, d = st.d, n = st.n, dim = st.dim;
   const double r2 = rangeScaleFm * rangeScaleFm;
   const CartesianWeight w20 = solidHarmonicWeight(0);
@@ -701,6 +712,21 @@ std::vector<double> explicitSectorManyBodyMatrix(
   for (int z = 0; z < 9; ++z)
     w2 += w20[(size_t)z] * w20[(size_t)z];
   const double factorial = A == 2 ? 2.0 : (A == 3 ? 6.0 : 24.0);
+  // Subset frames depend only on (A, bodyRank); build them once per term
+  // instead of inside the shape-pair/permutation loops.
+  struct TermData {
+    SubsetFrames frames;
+    double kappa;
+    double strength;
+  };
+  std::vector<TermData> activeTerms;
+  activeTerms.reserve(terms.size());
+  for (const ForceTerm &term : terms) {
+    if (term.bodyRank > A)
+      continue;
+    activeTerms.push_back(
+        {subsetFrames(A, term.bodyRank), term.kappa * r2, term.strengthMev});
+  }
   std::vector<double> zero5(5, 0.0);
   std::vector<double> out((size_t)st.N * st.N, 0.0);
   // Same element-ownership and dynamic row scheduling as
@@ -723,30 +749,27 @@ std::vector<double> explicitSectorManyBodyMatrix(
         const double *uq = (st.linear || st.quadratic)
                                ? &st.rotatedU[((size_t)q * n + j) * d]
                                : zero5.data();
-        for (const ForceTerm &term : terms) {
-          if (term.bodyRank > A)
-            continue;
-          const SubsetFrames frames = subsetFrames(A, term.bodyRank);
+        for (const TermData &term : activeTerms) {
+          const SubsetFrames &frames = term.frames;
           const int r = frames.internal, s = d - r;
           const int ns = (int)frames.subsets.size();
-          const double kappa = term.kappa * r2;
           double spatial = 0.0;
           for (int subset = 0; subset < ns; ++subset) {
             if (orbitalL == 0) {
-              const ReducedSubset ra =
-                  reducePrimitive(Bi, zero5.data(), d, frames, subset, kappa);
-              const ReducedSubset rb =
-                  reducePrimitive(Rq, zero5.data(), d, frames, subset, kappa);
+              const ReducedSubset ra = reducePrimitive(
+                  Bi, zero5.data(), d, frames, subset, term.kappa);
+              const ReducedSubset rb = reducePrimitive(
+                  Rq, zero5.data(), d, frames, subset, term.kappa);
               spatial += reducedElement(ra, rb, s, false).scalar;
             } else {
               const double *U = &frames.U[((size_t)subset * d) * r];
               const double *L = &frames.L[((size_t)subset * d) * s];
               spatial += separableSubsetSpatial(Bi, ui, Rq, uq, d, r, s, U, L,
-                                                kappa, orbitalL, w2);
+                                                term.kappa, orbitalL, w2);
             }
           }
           if (spatial != 0.0) {
-            const double coeff = term.strengthMev * spatial;
+            const double coeff = term.strength * spatial;
             const MatrixD &blk =
                 st.permBlocks[(size_t)q]; // identity spin x U_q
             for (int z = 0; z < dim * dim; ++z)
@@ -763,6 +786,7 @@ std::vector<double> explicitSectorManyBodyMatrix(
         }
     }
   }
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
   for (int r = 0; r < st.N; ++r)
     for (int c = r + 1; c < st.N; ++c) {
       const double v =
@@ -771,6 +795,14 @@ std::vector<double> explicitSectorManyBodyMatrix(
       out[(size_t)c * st.N + r] = v;
     }
   return out;
+}
+
+std::vector<double> explicitSectorManyBodyMatrix(
+    int particles, const Basis &basis, const std::vector<ForceTerm> &terms,
+    double rangeScaleFm, int twoS, int twoT, int orbitalL) {
+  const SeparableSetup st =
+      prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, false);
+  return manyBodyMatrixImpl(st, basis, terms, rangeScaleFm, orbitalL);
 }
 
 // Primitive spin-local H0 pieces of one explicit (S,T) sector in MeV; shared
@@ -800,33 +832,46 @@ ExplicitSpinPrimitive buildExplicitSpinPrimitive(
   out.m = buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL);
   const ExplicitSectorMatrices &m = out.m;
   const int N = m.internalDim * m.shapes;
+  const int shapes = m.shapes;
   const double r2 = force.rangeFm * force.rangeFm;
   const double cTrap = h0Mev * h0Mev / (2.0 * pc.K());
   out.h.assign((size_t)N * N, 0.0);
   out.rhoPhys.assign((size_t)N * N, 0.0);
-  for (size_t k = 0; k < out.h.size(); ++k) {
-    out.rhoPhys[k] = r2 * m.rho[k];
-    out.h[k] = pc.K() / r2 * m.kinetic[k] + force.strengthMev * m.central[k] +
-               force.spinMev * m.spin[k] + cTrap * out.rhoPhys[k];
+  const long long blockSize = (long long)out.h.size();
+#pragma omp parallel for schedule(static) if (shapes >= kParallelMinShapes)
+  for (long long k = 0; k < blockSize; ++k) {
+    const size_t idx = (size_t)k;
+    out.rhoPhys[idx] = r2 * m.rho[idx];
+    out.h[idx] = pc.K() / r2 * m.kinetic[idx] +
+                 force.strengthMev * m.central[idx] +
+                 force.spinMev * m.spin[idx] + cTrap * out.rhoPhys[idx];
   }
+  const bool needSetup = separable != nullptr || !force.terms.empty();
+  SeparableSetup setup;
+  if (needSetup)
+    setup = prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL,
+                                  separable != nullptr);
   if (separable != nullptr) {
-    const std::vector<double> v = explicitSeparablePairPotential(
-        particles, basis, force.rangeFm, twoS, twoT, orbitalL, *separable);
-    for (size_t k = 0; k < out.h.size(); ++k)
-      out.h[k] += v[k];
+    const std::vector<double> v = separablePairPotentialImpl(
+        setup, basis, force.rangeFm, orbitalL, *separable);
+#pragma omp parallel for schedule(static) if (shapes >= kParallelMinShapes)
+    for (long long k = 0; k < blockSize; ++k)
+      out.h[(size_t)k] += v[(size_t)k];
   }
   if (!force.terms.empty()) {
-    const std::vector<double> v = explicitSectorManyBodyMatrix(
-        particles, basis, force.terms, force.rangeFm, twoS, twoT, orbitalL);
-    for (size_t k = 0; k < out.h.size(); ++k)
-      out.h[k] += v[k];
+    const std::vector<double> v =
+        manyBodyMatrixImpl(setup, basis, force.terms, force.rangeFm, orbitalL);
+#pragma omp parallel for schedule(static) if (shapes >= kParallelMinShapes)
+    for (long long k = 0; k < blockSize; ++k)
+      out.h[(size_t)k] += v[(size_t)k];
   }
   if (particles == 3 && twoT == 1) {
     if ((int)m.proton.size() != N * N)
       throw std::logic_error("explicit proton insertion size mismatch");
     out.protonPhys.assign((size_t)N * N, 0.0);
-    for (size_t k = 0; k < out.h.size(); ++k)
-      out.protonPhys[k] = r2 * m.proton[k];
+#pragma omp parallel for schedule(static) if (shapes >= kParallelMinShapes)
+    for (long long k = 0; k < blockSize; ++k)
+      out.protonPhys[(size_t)k] = r2 * m.proton[(size_t)k];
   }
   return out;
 }

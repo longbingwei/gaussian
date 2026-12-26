@@ -1,3 +1,25 @@
+# 2026-12-26: R248 optimize remaining H0 assembly setup and combination loops
+
+- `cpp/src/ExplicitSpin.cpp`: `prepareSeparableSetup` gained a
+  `withPairBlocks` switch so many-body assembly skips unused pair blocks;
+  `buildExplicitSpinPrimitive` builds one shared setup for pair and
+  many-body assembly. Hoisted `subsetFrames(A, bodyRank)` out of the
+  shape-pair/permutation loops (once per term), parallelized the pair and
+  many-body final symmetrization loops, and parallelized the
+  `buildExplicitSpinPrimitive` `N*N` Hamiltonian/proton combination loops
+  using the same `kParallelMinShapes = 16` threshold.
+- Direct 640-shape H0 timing after R248 (OPENBLAS_NUM_THREADS=1):
+  triton 1/4/8 threads 10.95/8.12/8.01 s (R247: 12.16/8.62/8.33);
+  alpha 46.76/17.70/13.60 s (R247: 59.31/22.12/16.99).
+- `docs/open-items.md`: O62 updated to leave only non-shared setup
+  (`prepareSeparableSetup`), canonicalize/LAPACK eigensolves,
+  `buildExplicitSectorMatrices` serial prefix, and threshold tuning.
+- Gates: `TestPerturbativeLevels`, `TestPpiH0`, `TestSet0A3A4` passed
+  (3/3 in 52.53 s); full `check-all --parallel 12` passed (default 95/95
+  in 137.59 s, heavy 4/4 in 114.85 s, legacy 23/23 in 22.991 s,
+  reference data OK 43.3 s); `clang-format --dry-run -Werror` and
+  `git diff --check` clean. No CSV/record changes.
+
 # 2026-12-26: R247 parallelize H0 pair/3NF assembly and adopt direct OpenMP timing
 
 - `cpp/src/ExplicitSpin.cpp`: added one universal shape threshold
