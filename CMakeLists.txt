@@ -135,7 +135,10 @@ add_library(gausscode_core STATIC
   cpp/src/Sector.cpp
   cpp/src/Solver.cpp
   cpp/src/ResponseSvm.cpp
+  cpp/src/ResponseShapeSvm.cpp
   cpp/src/Svm.cpp
+  cpp/src/SvmInternal.cpp
+  cpp/src/SvmSpec.cpp
   cpp/src/Version.cpp
   cpp/src/Fixture.cpp
   cpp/src/ForceSetMaterialize.cpp

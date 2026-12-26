@@ -1,3 +1,39 @@
+# 2026-12-27: R266 two-runner audit fixes and link-closure split
+
+- Fixed `examples/force-sets/set0/a5a6-core-golden.txt` provenance wording
+  and made `TestTwoRunnerEngine` read the committed rows and verify them
+  (rank/response/E0/E1/E2/cumulative) against the legacy
+  `PerturbativeSector` cluster driver, in addition to its engine-vs-legacy
+  and full default-P row/source-split parity checks.
+- Split legacy dependencies out of mixed objects so the two-runner link
+  closure drops `PerturbativeSector.cpp.o` and `TablePotential.cpp.o`:
+  moved the `PerturbativeSystem`/response-shape SVM entry points to
+  `ResponseShapeSvm.cpp`, the table/Stage-B spec SVM entry points to
+  `SvmSpec.cpp`, shared checkpoint/shape/SVM helpers to
+  `SvmInternal.h/.cpp`, and `tableContentDigest` to `Momentum.cpp`.
+  `ResponseSvm.cpp` and `Svm.cpp` keep the view/spatial paths used by the
+  two-runner engines. A linker map of `gausscode-easy` confirms neither
+  legacy object is pulled.
+- Hardened `CoreForceSet` and documented its `profile = core` Set-0
+  subset: W1 `SeparablePair` `vc`/`vsigma` and common H0
+  `a_fm`/`re_fm` targets (with fixture `PhysConst`) are supported,
+  optional `pieces = incremental` is accepted, expected `force_set`
+  mismatches are reported before profile handling, and per-channel
+  target/support fields and other cgv2-only fields produce explicit
+  `profile=core` errors. Added direct value/error tests in
+  `TestTwoRunnerCli`.
+- Added explicit finite/nonzero direction validation for A=5 P bases in
+  `EngineCluster`; fixed expert A=5 `--channel S` case-label updates after
+  cluster option parsing; added expert A=5 S/A=6 L=0 golden parity and
+  negative component/channel/trap checks, plus an A=5 P zero-direction
+  engine rejection test.
+- Updated `docs/testing.md` (including the R265 `TestTwoRunnerGolden`
+  relocation/labels and R266 coverage), `docs/manual.md`,
+  `docs/forces.md` and `examples/force-sets/README.md`.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (98/98 default, 4/4 heavy, 23/23 legacy Python, reference data
+  OK); clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-27: R265 decouple two-runner services from cgv2
 
 - Added `cpp/inc/gausscode/CoreForceSet.h` and `cpp/src/CoreForceSet.cpp`:

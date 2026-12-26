@@ -128,6 +128,21 @@ ClusterRunInfo validateClusterRun(const RunRequest &request) {
       (int)basis.directions.size() != basis.shapes * d)
     throw std::invalid_argument(
         "cluster engine: cluster basis directions do not match shapes");
+  if (info.orbitalL == 1) {
+    for (int i = 0; i < basis.shapes; ++i) {
+      double n2 = 0.0;
+      for (int k = 0; k < d; ++k) {
+        const double v = basis.directions[(size_t)i * d + k];
+        if (!std::isfinite(v))
+          throw std::invalid_argument(
+              "cluster engine: A=5 P basis directions must be finite");
+        n2 += v * v;
+      }
+      if (!(std::isfinite(n2) && n2 > 0.0))
+        throw std::invalid_argument(
+            "cluster engine: A=5 P basis requires nonzero directions");
+    }
+  }
   return info;
 }
 

@@ -581,7 +581,16 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   `CoreForceSet.h/.cpp` service; `gausscode_services` no longer includes
   `cgv2/` headers or links `cgv2_force_sets`, and the two-runner
   binaries depend only on gausscode libraries (`cgv2/` and
-  `gausscode-cgv2` remain as legacy compatibility pending O66). Shared
+  `gausscode-cgv2` remain as legacy compatibility pending O66). R266
+  hardens the covered `profile = core` subset: W1 `SeparablePair`
+  `vc`/`vsigma`, common H0 `a_fm`/`re_fm` targets and
+  `pieces = incremental` are accepted; expected-set mismatches are
+  checked before profile handling; per-channel target fields and other
+  cgv2-only fields produce explicit `profile=core` errors. The legacy
+  SVM spec/Stage-B and response-shape entry points now live in
+  `SvmSpec.cpp`/`ResponseShapeSvm.cpp` and `tableContentDigest` in
+  `Momentum.cpp`, so the `gausscode-easy` link closure no longer pulls
+  `PerturbativeSector.cpp.o` or `TablePotential.cpp.o`. Shared
   output is CSV/table; radii are deferred (O64) with explicit `n/a` and
   `radii=not-computed`, and radius-dependent options/job keys are
   rejected.
@@ -626,8 +635,10 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   regenerates and checks the committed rows and source-name/source-split
   parity against the legacy zero-contact driver. R264 adds
   `set0/a5a6-core-golden.txt` for the A=5 P/S and A=6 L=0 toy cluster
-  rows; `TestTwoRunnerEngine` checks the engine against the legacy
-  cluster driver and `TestTwoRunnerCli` checks the easy CSV rows.
+  rows; `TestTwoRunnerEngine` checks those committed rows and the engine
+  against the legacy cluster driver (including full default-P
+  row/source-split parity), and `TestTwoRunnerCli` checks the easy CSV
+  rows plus expert A=5 S/A=6 L=0 parity and negative cluster controls.
 - Existing `gausscode`/`gausscode-cgv2` behavior, full Set-0 inventory,
   and O63/O64 boundaries are unchanged; see `manual.md` "Two-runner CLI"
   and `two-runner-plan.md`.

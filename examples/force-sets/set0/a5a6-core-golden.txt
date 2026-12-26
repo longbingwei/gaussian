@@ -3,9 +3,9 @@
 # A=5 S/P and A=6 L=0 rows for toy-bases/{nalpha,a6}.txt with the
 # derivative-free set0/{a5,a6}-core.inv operator sets, trap hbar*omega0=20
 # MeV, stop_at=W2, component 0 for A=5 P and A=6 L=0 and component 1 for
-# A=5 S. The values are the legacy PerturbativeSector cluster reference
-# rows (the engine implementation is checked against the legacy driver in
-# TestTwoRunnerEngine); TestTwoRunnerCli checks the easy CSV rows.
+# A=5 S. The values are verified against the legacy PerturbativeSector
+# cluster driver in TestTwoRunnerEngine; TestTwoRunnerCli checks the easy
+# CSV rows.
 #
 # Radii are ignored because the new analytic engines defer them (O64).
 #

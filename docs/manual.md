@@ -1218,8 +1218,19 @@ system lines map to canonical `a5`).
 `capabilities` accepts `--particles A` as a particle-count context when
 no basis is supplied: for example the A=2 derivative-free
 `deuteron-core.inv` works with either `--basis .../deuteron.txt` or
-`--particles 2`; if both are given they must agree. Standard/contact
-inventories, W1 tables and Set 1/2 are rejected. A=2 disables the H0/W1
+`--particles 2`; if both are given they must agree. The gausscode-owned
+`CoreForceSet` reader accepts the derivative-free Set-0 core schema
+subset: `force_set = 0`, `profile = core`, `parameter_set`,
+`h0_model = su4-common` (or `Su4Common`) and optional
+`pieces = incremental`; H0 `NNCommon` with `strength`/`range_fm` or
+common `a_fm`/`re_fm` scattering targets (plus optional `range_fm`);
+W1 `SeparablePair` with `singlet_strength`/`triplet_strength` or
+`vc`/`vsigma` and a common `range_fm`; and H0/W1 scalar `Scalar3NF`/
+`Model4NF`. Standard/contact inventories, Set 1/2 (including
+`profile=core` Set-1 files), `DerivativeContact`/`NNTablePotential`
+terms, W1 tables, per-channel target fields and other unsupported
+fields are rejected explicitly; expected `force_set` mismatches are
+reported as such. A=2 disables the H0/W1
 3NF/4NF terms; A=3 preserves 3NF activity and zero/absent 4NF; A=4 uses
 both 3NF and 4NF. `capabilities`, `--check` and `--explain` call the
 typed `EngineCapabilities`/`Engine::validateSupport`/`Engine::validate`

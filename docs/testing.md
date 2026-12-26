@@ -197,6 +197,22 @@ CTest targets:
   A=2–6 rows, 47-column CSV, `status=ok` record and Set-1 W1 table fields.
   R220 updates the expected Set-0/1 triton/alpha rows for the fitted H0
   `3nf-h0` default in the shared `setN.inv` inventories.
+- `TestTwoRunnerEngine` (`shared;fast`), `TestTwoRunnerCli`
+  (`shared;fast;cli`) and `TestTwoRunnerGolden`
+  (`shared;slow;golden;two-runner`) — two-runner contract coverage:
+  R252–R266 analytic A=2..4 and cluster A=5 S/P (P default)/A=6 L=0
+  engine parity with the legacy driver, capability/validation boundaries,
+  malformed/unsupported core-inventory errors, easy/expert CLI
+  rows/records/check/explain, and Set-0 core golden rows. R265 moved
+  `TestTwoRunnerGolden` from `cgv2/CMakeLists.txt` to the top-level
+  CMake and rewrote it onto `OperatorInventory`/`PerturbativeSector`
+  (no cgv2 headers or `gausscode-cgv2` binary). R266 adds direct checks
+  of `set0/a5a6-core-golden.txt` against the legacy cluster driver,
+  expert A=5 S/A=6 L=0 runtime parity and component/trap rejections,
+  full default-P row/source-split parity, A=5 P nonzero-direction
+  validation, and the expanded `CoreForceSet` subset (`vc`/`vsigma`,
+  common H0 `a_fm`/`re_fm` targets, `pieces = incremental`,
+  expected-set mismatch and explicit unsupported-field errors).
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

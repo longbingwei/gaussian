@@ -89,18 +89,36 @@ std::string requireField(const std::map<std::string, std::string> &fields,
   return it->second;
 }
 
+bool knownOptionalCgv2Field(const std::string &key) {
+  static const char *const known[] = {
+      "channel",       "table",           "fitted",           "shifts",
+      "singlet_a_fm",  "singlet_re_fm",   "singlet_range_fm", "triplet_a_fm",
+      "triplet_re_fm", "triplet_range_fm"};
+  for (const char *name : known)
+    if (key == name)
+      return true;
+  return false;
+}
+
 void rejectUnknownFields(const std::map<std::string, std::string> &fields,
                          const std::vector<std::string> &allowed,
                          const std::string &where) {
   for (const auto &kv : fields) {
-    if (std::find(allowed.begin(), allowed.end(), kv.first) == allowed.end())
+    if (std::find(allowed.begin(), allowed.end(), kv.first) == allowed.end()) {
+      if (knownOptionalCgv2Field(kv.first))
+        throw std::runtime_error(
+            where + ": profile=core does not support term field '" + kv.first +
+            "' (supported core terms use common strengths, vc/vsigma or "
+            "common NNCommon a_fm/re_fm targets)");
       throw std::runtime_error(where + ": unknown term field '" + kv.first +
                                "'");
+    }
   }
 }
 
 CorePairForce parsePair(const std::map<std::string, std::string> &fields,
-                        const std::string &kind, const std::string &where) {
+                        const std::string &kind, const std::string &where,
+                        const PhysConst &physConst) {
   CorePairForce pair;
   pair.label = requireField(fields, "label", where);
   pair.regulator = requireField(fields, "regulator", where);
@@ -111,23 +129,75 @@ CorePairForce parsePair(const std::map<std::string, std::string> &fields,
   if (kind == "NNCommon") {
     rejectUnknownFields(fields,
                         {"label", "kind", "placement", "strength", "range_fm",
-                         "regulator", "source"},
+                         "a_fm", "re_fm", "regulator", "source"},
                         where);
-    pair.singletMev = pair.tripletMev =
-        parseNumber(requireField(fields, "strength", where), where);
-    pair.singletRangeFm = pair.tripletRangeFm =
-        parseNumber(requireField(fields, "range_fm", where), where);
+    const bool haveStrength = fields.count("strength") != 0;
+    const bool haveA = fields.count("a_fm") != 0;
+    const bool haveRe = fields.count("re_fm") != 0;
+    if ((haveA || haveRe) && haveStrength)
+      throw std::runtime_error(where +
+                               ": NNCommon mixes targets with strength=");
+    if (haveA || haveRe) {
+      SeparableScatteringTarget target;
+      if (haveA)
+        target.aFm = parseNumber(fields.at("a_fm"), where);
+      if (haveRe)
+        target.reFm = parseNumber(fields.at("re_fm"), where);
+      if (fields.count("range_fm"))
+        target.rangeFm = parseNumber(fields.at("range_fm"), where);
+      const SeparablePairSolution sol = resolveSeparableTargets(
+          target, separableK(physConst), where + ": NNCommon H0 pair");
+      pair.singletMev = pair.tripletMev = sol.strengthMev;
+      pair.singletRangeFm = pair.tripletRangeFm = sol.rangeFm;
+    } else {
+      if (!haveStrength)
+        throw std::runtime_error(
+            where + ": NNCommon needs strength= (or a_fm/re_fm targets)");
+      pair.singletMev = pair.tripletMev =
+          parseNumber(fields.at("strength"), where);
+      pair.singletRangeFm = pair.tripletRangeFm =
+          parseNumber(requireField(fields, "range_fm", where), where);
+    }
   } else {
+    if (fields.count("a_fm") || fields.count("re_fm"))
+      throw std::runtime_error(
+          where + ": SeparablePair does not take a_fm/re_fm; use "
+                  "singlet_strength/triplet_strength or vc/vsigma");
     rejectUnknownFields(fields,
                         {"label", "kind", "placement", "singlet_strength",
-                         "triplet_strength", "range_fm", "regulator", "source"},
+                         "triplet_strength", "vc", "vsigma", "range_fm",
+                         "regulator", "source"},
                         where);
-    pair.singletMev =
-        parseNumber(requireField(fields, "singlet_strength", where), where);
-    pair.tripletMev =
-        parseNumber(requireField(fields, "triplet_strength", where), where);
-    pair.singletRangeFm = pair.tripletRangeFm =
+    const bool canonical = fields.count("singlet_strength") != 0 ||
+                           fields.count("triplet_strength") != 0;
+    const bool central = fields.count("vc") != 0 || fields.count("vsigma") != 0;
+    if (canonical && central)
+      throw std::runtime_error(
+          where + ": SeparablePair mixes singlet/triplet and vc/vsigma");
+    if (!canonical && !central)
+      throw std::runtime_error(
+          where + ": SeparablePair needs singlet_strength/triplet_strength "
+                  "or vc/vsigma");
+    const double range =
         parseNumber(requireField(fields, "range_fm", where), where);
+    if (canonical) {
+      if (!fields.count("singlet_strength") ||
+          !fields.count("triplet_strength"))
+        throw std::runtime_error(
+            where +
+            ": SeparablePair needs both singlet_strength and triplet_strength");
+      pair.singletMev = parseNumber(fields.at("singlet_strength"), where);
+      pair.tripletMev = parseNumber(fields.at("triplet_strength"), where);
+    } else {
+      if (!fields.count("vc") || !fields.count("vsigma"))
+        throw std::runtime_error(where +
+                                 ": SeparablePair needs both vc and vsigma");
+      const double vc = parseNumber(fields.at("vc"), where);
+      const double vsigma = parseNumber(fields.at("vsigma"), where);
+      pair.singletMev = vc - 3.0 * vsigma;
+      pair.tripletMev = vc + vsigma;
+    }
+    pair.singletRangeFm = pair.tripletRangeFm = range;
   }
   if (!std::isfinite(pair.singletMev) || !std::isfinite(pair.tripletMev) ||
       !std::isfinite(pair.singletRangeFm) ||
@@ -185,7 +255,7 @@ CoreForceSet readCoreForceSetInventory(const std::string &path,
 
   CoreForceSet spec;
   bool haveForceSet = false, haveProfile = false, haveParameterSet = false,
-       haveH0Model = false;
+       haveH0Model = false, havePieces = false;
   bool profileCore = false;
   int forceSetNumber = 0;
   std::string profileText = "standard";
@@ -239,6 +309,14 @@ CoreForceSet readCoreForceSetInventory(const std::string &path,
         throw std::runtime_error(where + ": duplicate h0_model");
       h0Model = value;
       haveH0Model = true;
+    } else if (key == "pieces") {
+      if (havePieces)
+        throw std::runtime_error(where + ": duplicate pieces");
+      if (value != "incremental")
+        throw std::runtime_error(
+            where + ": profile=core force-set inventory only supports "
+                    "pieces = incremental");
+      havePieces = true;
     } else {
       throw std::runtime_error(where + ": unknown inventory key '" + key + "'");
     }
@@ -250,6 +328,10 @@ CoreForceSet readCoreForceSetInventory(const std::string &path,
                              path);
   if (!haveH0Model)
     throw std::runtime_error("force-set inventory needs h0_model: " + path);
+  if (options.expectedSet && *options.expectedSet != forceSetNumber)
+    throw std::runtime_error("expected force_set " +
+                             std::to_string(*options.expectedSet) +
+                             ", file has " + std::to_string(forceSetNumber));
   if (!(haveProfile && profileCore)) {
     // Keep the historical two-runner error and avoid parsing standard
     // contact/table terms; loadCoreInputs reports the profile=core error.
@@ -259,14 +341,10 @@ CoreForceSet readCoreForceSetInventory(const std::string &path,
     spec.parameterSet = parameterSet;
     return spec;
   }
-  if (options.expectedSet && *options.expectedSet != forceSetNumber)
-    throw std::runtime_error("expected force_set " +
-                             std::to_string(*options.expectedSet) +
-                             ", file has " + std::to_string(forceSetNumber));
   if (forceSetNumber != 0)
     throw std::runtime_error(
         "two-runner core profile requires a profile=core Set-0 inventory");
-  if (h0Model != "su4-common")
+  if (h0Model != "su4-common" && h0Model != "Su4Common")
     throw std::runtime_error(
         "profile=core supports the su4-common h0_model only");
   if (parameterSet.find_first_of(" \t\r\n,;=") != std::string::npos)
@@ -299,7 +377,7 @@ CoreForceSet readCoreForceSetInventory(const std::string &path,
       if (haveH0Pair)
         throw std::runtime_error(where +
                                  ": only one H0 NNCommon pair is supported");
-      spec.h0Pair = parsePair(fields, kind, where);
+      spec.h0Pair = parsePair(fields, kind, where, options.physConst);
       haveH0Pair = true;
     } else if (kind == "SeparablePair") {
       if (place != "w1")
@@ -308,7 +386,7 @@ CoreForceSet readCoreForceSetInventory(const std::string &path,
       if (haveW1Pair)
         throw std::runtime_error(where +
                                  ": only one W1 SeparablePair is supported");
-      spec.w1Pair = parsePair(fields, kind, where);
+      spec.w1Pair = parsePair(fields, kind, where, options.physConst);
       haveW1Pair = true;
     } else if (kind == "Scalar3NF" || kind == "Model4NF") {
       CoreManyBodyForce body = parseManyBody(fields, kind, where);

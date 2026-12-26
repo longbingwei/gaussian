@@ -15,9 +15,11 @@
 #include <unistd.h>
 
 #include "gausscode/BasisService.h"
+#include "gausscode/CoreForceSet.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/RunnerMetadata.h"
 #include "gausscode/RunnerServices.h"
+#include "gausscode/SeparableScattering.h"
 
 namespace fs = std::filesystem;
 using namespace gausscode;
@@ -901,6 +903,58 @@ int main() {
     CHECK(recordField(expertRecText, "profile") == "explicit");
     CHECK(recordField(expertRecText, "channel") == "P");
     CHECK(recordField(expertRecText, "component") == "0");
+    // Expert A=5 S and A=6 L=0 parity with the golden rows.
+    const fs::path expertSCsv = dir / "cluster_expert_a5_s.csv";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "nalpha.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--pair-w1 -12,1.7,-6,1.7 "
+                         "--term-w1 3,2.0,-4.0 --term-w1 4,1.2,1.5 "
+                         "--component 1 --channel S --omega0 20.0 --csv \"" +
+                         expertSCsv.string() + "\"",
+                     out, err) == 0);
+    const auto expertSRows = readCsv(expertSCsv);
+    CHECK(expertSRows.size() == 2 && expertSRows[1].size() == 47);
+    if (expertSRows.size() == 2 && expertSRows[1].size() == 47) {
+      CHECK(expertSRows[1][1] == "A=5 cluster S");
+      CHECK_CLOSE(std::stod(expertSRows[1][8]), goldens[1].e0, 1e-9);
+      CHECK_CLOSE(std::stod(expertSRows[1][9]), goldens[1].e1, 1e-9);
+      CHECK_CLOSE(std::stod(expertSRows[1][12]), goldens[1].e2, 1e-9);
+    }
+    const fs::path expertA6Csv = dir / "cluster_expert_a6.csv";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "a6.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--pair-w1 -12,1.7,-6,1.7 "
+                         "--term-w1 3,2.0,-4.0 --term-w1 4,1.2,1.5 "
+                         "--component 0 --omega0 20.0 --csv \"" +
+                         expertA6Csv.string() + "\"",
+                     out, err) == 0);
+    const auto expertA6Rows = readCsv(expertA6Csv);
+    CHECK(expertA6Rows.size() == 2 && expertA6Rows[1].size() == 47);
+    if (expertA6Rows.size() == 2 && expertA6Rows[1].size() == 47) {
+      CHECK(expertA6Rows[1][1] == "A=6 cluster L=0");
+      CHECK_CLOSE(std::stod(expertA6Rows[1][8]), goldens[2].e0, 1e-9);
+      CHECK_CLOSE(std::stod(expertA6Rows[1][9]), goldens[2].e1, 1e-9);
+      CHECK_CLOSE(std::stod(expertA6Rows[1][12]), goldens[2].e2, 1e-9);
+    }
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "a6.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --component 6 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("component must be 0..5") != std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "a6.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --component 0 "
+                         "--channel S --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("A=6 cluster runs use L=0") != std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "a6.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --component 0 "
+                         "--omega0 0 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("positive trap") != std::string::npos);
   }
 
   // 3. Set-0 core golden rows for A=2,3,4 via job files: numeric baseline,
@@ -1098,6 +1152,152 @@ int main() {
                          "\" --particles 5",
                      out, err) != 0);
     CHECK(readAll(err).find("profile=core Set-0") != std::string::npos);
+    // R266 CoreForceSet compatibility: vc/vsigma W1 pair and common H0
+    // scattering targets match the cgv2 core-profile schema subset.
+    std::string vcText = readAll(invCore);
+    const std::string oldPair =
+        "term label=pair-w1 kind=SeparablePair placement=W1 "
+        "singlet_strength=-12.0 triplet_strength=-6.0 range_fm=1.7 "
+        "regulator=separable source=example";
+    const std::string newPair =
+        "term label=pair-w1 kind=SeparablePair placement=W1 vc=-7.5 "
+        "vsigma=1.5 range_fm=1.7 regulator=separable source=example";
+    const size_t pairPos = vcText.find(oldPair);
+    CHECK(pairPos != std::string::npos);
+    if (pairPos != std::string::npos)
+      vcText.replace(pairPos, oldPair.size(), newPair);
+    const fs::path coreVC = dir / "core-vc.inv";
+    writeText(coreVC, vcText);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreVC.string() +
+                         "\" --particles 2",
+                     out, err) == 0);
+    const CoreForceSet vcSet = readCoreForceSetInventory(coreVC.string());
+    CHECK_CLOSE(vcSet.w1Pair.singletMev, -12.0, 1e-12);
+    CHECK_CLOSE(vcSet.w1Pair.tripletMev, -6.0, 1e-12);
+    std::string targetText = readAll(invCore);
+    const std::string oldH0 =
+        "term label=nn-h0 kind=NNCommon placement=H0 strength=-17.0 "
+        "range_fm=2.0 regulator=none source=example";
+    const std::string newH0 =
+        "term label=nn-h0 kind=NNCommon placement=H0 "
+        "a_fm=-10.886322436605914 range_fm=1.7 regulator=none source=example";
+    const size_t h0Pos = targetText.find(oldH0);
+    CHECK(h0Pos != std::string::npos);
+    if (h0Pos != std::string::npos)
+      targetText.replace(h0Pos, oldH0.size(), newH0);
+    const fs::path coreTarget = dir / "core-target.inv";
+    writeText(coreTarget, targetText);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreTarget.string() +
+                         "\" --particles 2",
+                     out, err) == 0);
+    const CoreForceSet targetSet =
+        readCoreForceSetInventory(coreTarget.string());
+    SeparableScatteringTarget expectedTarget;
+    expectedTarget.aFm = -10.886322436605914;
+    expectedTarget.rangeFm = 1.7;
+    const SeparablePairSolution expectedSol =
+        resolveSeparableTargets(expectedTarget, separableK(PhysConst{}));
+    CHECK_CLOSE(targetSet.h0Pair.singletMev, expectedSol.strengthMev, 1e-12);
+    CHECK_CLOSE(targetSet.h0Pair.singletRangeFm, 1.7, 1e-12);
+    const std::string mixedH0 =
+        "term label=nn-h0 kind=NNCommon placement=H0 a_fm=-10.886322436605914 "
+        "strength=-17.0 range_fm=2.0 regulator=none source=example";
+    std::string mixedText = readAll(invCore);
+    const size_t mixPos = mixedText.find(oldH0);
+    if (mixPos != std::string::npos)
+      mixedText.replace(mixPos, oldH0.size(), mixedH0);
+    const fs::path coreMixed = dir / "core-mixed.inv";
+    writeText(coreMixed, mixedText);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreMixed.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find("NNCommon mixes targets with strength=") !=
+          std::string::npos);
+    // Per-channel target/range fields and unsupported SeparablePair target
+    // fields produce explicit profile=core errors.
+    auto writeReplaced = [&](const fs::path &path, const std::string &oldText,
+                             const std::string &newText) {
+      std::string text = readAll(invCore);
+      const size_t pos = text.find(oldText);
+      CHECK(pos != std::string::npos);
+      if (pos != std::string::npos)
+        text.replace(pos, oldText.size(), newText);
+      writeText(path, text);
+    };
+    const fs::path corePerChannelH0 = dir / "core-per-channel-h0.inv";
+    writeReplaced(
+        corePerChannelH0, oldH0,
+        "term label=nn-h0 kind=NNCommon placement=H0 singlet_a_fm=-10.0 "
+        "range_fm=1.7 regulator=none source=example");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + corePerChannelH0.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find(
+              "profile=core does not support term field 'singlet_a_fm'") !=
+          std::string::npos);
+    const fs::path corePerChannelW1 = dir / "core-per-channel-w1.inv";
+    writeReplaced(corePerChannelW1, oldPair,
+                  "term label=pair-w1 kind=SeparablePair placement=W1 "
+                  "singlet_a_fm=-12.0 triplet_a_fm=-6.0 range_fm=1.7 "
+                  "regulator=separable source=example");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + corePerChannelW1.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find(
+              "profile=core does not support term field 'singlet_a_fm'") !=
+          std::string::npos);
+    const fs::path coreW1Target = dir / "core-w1-target.inv";
+    writeReplaced(coreW1Target, oldPair,
+                  "term label=pair-w1 kind=SeparablePair placement=W1 "
+                  "a_fm=-10.886322436605914 range_fm=1.7 "
+                  "regulator=separable source=example");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreW1Target.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find("SeparablePair does not take a_fm/re_fm") !=
+          std::string::npos);
+    std::string vcMixText = readAll(invCore);
+    const size_t vcMixPos = vcMixText.find(oldPair);
+    if (vcMixPos != std::string::npos)
+      vcMixText.replace(
+          vcMixPos, oldPair.size(),
+          "term label=pair-w1 kind=SeparablePair placement=W1 vc=-7.5 "
+          "vsigma=1.5 singlet_strength=-12.0 triplet_strength=-6.0 "
+          "range_fm=1.7 regulator=separable source=example");
+    const fs::path coreVCMix = dir / "core-vc-mix.inv";
+    writeText(coreVCMix, vcMixText);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreVCMix.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find("mixes singlet/triplet and vc/vsigma") !=
+          std::string::npos);
+    // pieces=incremental is part of the supported core schema subset.
+    const fs::path corePieces = dir / "core-pieces.inv";
+    writeText(corePieces, readAll(invCore) + "pieces = incremental\n");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + corePieces.string() +
+                         "\" --particles 2",
+                     out, err) == 0);
+    const fs::path coreBadPieces = dir / "core-bad-pieces.inv";
+    writeText(coreBadPieces, readAll(invCore) + "pieces = cumulative\n");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreBadPieces.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find("pieces = incremental") != std::string::npos);
+    CHECK(
+        runCapture(easy,
+                   "capabilities --inventory \"" + invSet1 + "\" --force-set 0",
+                   out, err) != 0);
+    CHECK(readAll(err).find("expected force_set 0, file has 1") !=
+          std::string::npos);
   }
 
   // 5b. Remaining high-level run options parsed and handled.

@@ -236,6 +236,8 @@ CoreLoaded loadCoreInputs(const std::string &inventoryPath,
   const std::optional<int> expected = parseExpectedForceSet(values);
   CoreForceSetReadOptions read;
   read.expectedSet = expected;
+  if (out.haveFixture)
+    read.physConst = out.fixture.physConst;
   if (out.particleContext == 2) {
     read.disableH0ThreeNf = true;
     read.disableH0FourNf = true;
@@ -686,6 +688,10 @@ void applyClusterOptionsFromValues(
   const CoreClusterContext cluster = parseClusterContext(particles, values);
   request.clusterComponent = cluster.component;
   request.clusterChannel = cluster.channel;
+  if (particles == 5) {
+    for (RunCase &runCase : request.cases)
+      runCase.channel = "A=5 cluster " + cluster.channel;
+  }
 }
 
 std::string runnerClusterChannelToken(const RunRequest &request) {

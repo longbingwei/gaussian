@@ -1,10 +1,18 @@
 #ifndef GAUSSCODE_CORE_FORCE_SET_H
 #define GAUSSCODE_CORE_FORCE_SET_H
 
-// R265: gausscode-owned reader for the two-runner profile=core Set-0
-// force-set inventories. It covers the derivative-free core schema
-// (H0 NNCommon, W1 SeparablePair, scalar 3NF/4NF) without depending on the
-// cgv2 legacy force-set library.
+// R265/R266: gausscode-owned reader for the two-runner profile=core Set-0
+// derivative-free force-set inventories. It covers the core schema subset
+// without depending on the cgv2 legacy force-set library:
+//   - inventory keys force_set=0, profile=core, parameter_set,
+//     h0_model=su4-common (or Su4Common) and optional pieces=incremental;
+//   - H0 NNCommon from strength/range_fm or common a_fm/re_fm scattering
+//     targets (plus optional range_fm);
+//   - W1 SeparablePair from singlet_strength/triplet_strength or vc/vsigma,
+//     with a common range_fm;
+//   - H0/W1 scalar Scalar3NF and Model4NF terms.
+// Standard profiles, Set 1/2 core files, DerivativeContact/NNTablePotential
+// terms, W1 tables and per-channel target fields are rejected explicitly.
 
 #include <optional>
 #include <string>
@@ -51,11 +59,13 @@ struct CoreForceSetReadOptions {
   bool disableH0FourNf{false};
   bool disableW1ThreeNf{false};
   bool disableW1FourNf{false};
+  PhysConst physConst{};
 };
 
-// Read a profile=core Set-0 inventory. A non-core or non-Set-0 file returns
-// or throws an explicit profile=core error; contacts, W1 tables and other
-// unsupported kinds are rejected.
+// Read a profile=core Set-0 inventory. expectedSet is checked first (against
+// the parsed force_set); a non-core file returns coreProfile=false for the
+// caller's profile=core diagnostic, while non-Set-0 core files, contacts,
+// W1 tables and unsupported kinds/fields throw explicit errors.
 CoreForceSet
 readCoreForceSetInventory(const std::string &path,
                           const CoreForceSetReadOptions &options = {});

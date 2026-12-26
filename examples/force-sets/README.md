@@ -42,6 +42,9 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   `profile = core` Set-0 inventories for the two-runner slice (H0
   NNCommon, W1 separable pair + scalar 3NF/4NF; shared and alpha core
   inventories include H0 scalar 3NF; no derivative contacts/tables).
+  The gausscode-owned core reader accepts common H0 `a_fm`/`re_fm`
+  targets and W1 `vc`/`vsigma` strengths in this subset, and rejects
+  per-channel target fields and other unsupported fields explicitly.
   The per-system core inventories preserve the matching
   `parameter_set` provenance and are used by
   `set0/{deuteron,triton,alpha,a5,a6}-core.job` through

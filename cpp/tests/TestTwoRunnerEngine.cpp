@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -200,6 +202,52 @@ void compareOne(const RunRequest &req, const RunCase &runCase,
   CHECK(!row.radiiComputed);
   CHECK(row.matterRadiusFm == 0.0);
   CHECK(row.deltaMatterRadiusFm == 0.0);
+}
+
+struct ClusterGoldenRow {
+  std::string system;
+  std::string channel;
+  int referenceRank{0};
+  int totalRank{0};
+  int responseDimension{0};
+  double e0{0.0};
+  double e1{0.0};
+  double e2{0.0};
+  double cumulative{0.0};
+};
+
+std::vector<ClusterGoldenRow> readClusterGolden(const std::string &path) {
+  std::vector<ClusterGoldenRow> rows;
+  std::ifstream in(path);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty() || line[0] == '#')
+      continue;
+    std::istringstream ss(line);
+    std::vector<std::string> tokens;
+    std::string token;
+    while (ss >> token)
+      tokens.push_back(token);
+    if (tokens.size() < 9)
+      continue;
+    const size_t base = tokens.size() - 7;
+    ClusterGoldenRow row;
+    row.system = tokens[0];
+    for (size_t i = 1; i < base; ++i) {
+      if (!row.channel.empty())
+        row.channel += " ";
+      row.channel += tokens[i];
+    }
+    row.referenceRank = std::stoi(tokens[base + 0]);
+    row.totalRank = std::stoi(tokens[base + 1]);
+    row.responseDimension = std::stoi(tokens[base + 2]);
+    row.e0 = std::stod(tokens[base + 3]);
+    row.e1 = std::stod(tokens[base + 4]);
+    row.e2 = std::stod(tokens[base + 5]);
+    row.cumulative = std::stod(tokens[base + 6]);
+    rows.push_back(row);
+  }
+  return rows;
 }
 
 } // namespace
@@ -421,6 +469,56 @@ int main() {
       CHECK(result.radiiComputed == false);
     }
 
+    // R266: committed A=5 P/S and A=6 L=0 golden rows must match the
+    // legacy PerturbativeSector cluster driver (and the engine rows).
+    {
+      const std::vector<ClusterGoldenRow> golden = readClusterGolden(
+          root + "/examples/force-sets/set0/a5a6-core-golden.txt");
+      CHECK(golden.size() == 3);
+      struct GoldenCase {
+        const char *fixture;
+        int particles;
+        const char *channel;
+        const char *label;
+        int component;
+      };
+      const GoldenCase cases[] = {
+          {"nalpha.txt", 5, "P", "A=5 cluster P", 0},
+          {"nalpha.txt", 5, "S", "A=5 cluster S", 1},
+          {"a6.txt", 6, "", "A=6 cluster L=0", 0},
+      };
+      for (size_t i = 0; i < golden.size() && i < 3; ++i) {
+        const GoldenCase &gc = cases[i];
+        const std::vector<RunCase> runCases = {
+            RunCase{0, 0, std::nullopt, gc.label}};
+        RunRequest req = makeRequest(toy + gc.fixture, gc.particles, runCases);
+        req.clusterChannel = gc.channel;
+        req.clusterComponent = gc.component;
+        const PerturbativeSectorSpec spec = makeLegacySpec(req, runCases[0]);
+        const PerturbativeSystem system = buildPerturbativeSystem(spec);
+        const PerturbativeLevel lv = solvePerturbativeSystem(system);
+        const ClusterGoldenRow &g = golden[i];
+        CHECK(g.system == req.system);
+        CHECK(g.channel == runCases[0].channel);
+        CHECK(g.referenceRank == system.referenceStates.rank);
+        CHECK(g.totalRank == system.space.dim);
+        CHECK(g.responseDimension == lv.responseDimension);
+        CHECK_CLOSE(g.e0, lv.e0, 1e-10);
+        CHECK_CLOSE(g.e1, lv.e1, 1e-10);
+        CHECK_CLOSE(g.e2, lv.e2, 1e-10);
+        CHECK_CLOSE(g.cumulative, lv.cumulative, 1e-10);
+        const RunResult res = engine->solve(req);
+        CHECK(res.rows.size() == 1);
+        if (!res.rows.empty()) {
+          compareOne(req, runCases[0], res.rows[0]);
+          CHECK_CLOSE(res.rows[0].e0Mev, g.e0, 1e-9);
+          CHECK_CLOSE(res.rows[0].e1Mev, g.e1, 1e-9);
+          CHECK_CLOSE(res.rows[0].e2Mev, g.e2, 1e-9);
+          CHECK_CLOSE(res.rows[0].cumulativeMev, g.cumulative, 1e-9);
+        }
+      }
+    }
+
     // Generic derivative-free core inventory with H0 scalar 3NF exercises
     // the cluster H0 many-body branch against the legacy driver.
     {
@@ -448,6 +546,7 @@ int main() {
     CHECK(pResult.rows.size() == 1);
     if (!pResult.rows.empty()) {
       CHECK(std::isfinite(pResult.rows[0].e0Mev));
+      compareOne(pDefault, pDefault.cases[0], pResult.rows[0]);
       // Compare default-P against explicit-P parity through the legacy path.
       RunRequest explicitP = pDefault;
       explicitP.clusterChannel = "P";
@@ -490,6 +589,10 @@ int main() {
     RunRequest badChannel = pDefault;
     badChannel.clusterChannel = "SD";
     expectReject(badChannel, "cluster channel");
+    RunRequest zeroDirections = pDefault;
+    zeroDirections.basis0.directions.assign(
+        (size_t)zeroDirections.basis0.shapes * zeroDirections.basis0.dim, 0.0);
+    expectReject(zeroDirections, "nonzero directions");
     RunRequest a6Channel = makeRequest(
         toy + "a6.txt", 6, {RunCase{0, 0, std::nullopt, "A=6 cluster L=0"}});
     a6Channel.clusterComponent = 0;
