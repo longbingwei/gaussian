@@ -1,3 +1,20 @@
+# 2026-12-26: R250 add two-runner restructuring plan
+
+- Added `docs/two-runner-plan.md`: two runners (`gausscode` high-level,
+  `gausscode-expert` low-level; temporary high-level name
+  `gausscode-easy`), B-lite `OperatorTerm`/`OperatorSet` +
+  `RunRequest`/`RunResult`, metadata-driven command/option profiles,
+  replaceable analytic/legacy/next engine ports, thin Set-0 core first
+  slice with 3NF/4NF first-class, W1 derivative contacts disabled in
+  `set0-core` (full Set-0 preserved), zero-strength-contact baseline
+  procedure for golden rows, and reference-SVM initial scope with
+  response-SVM boundary.
+- Indexed `docs/two-runner-plan.md` in `docs/README.md` and marked
+  `cgv1-app-split-plan.md` as superseded for the next phase.
+- No code or numerical changes. Checks: Markdown relative-link check
+  (0 missing), `docs/two-runner-plan.md` has no lines >100 columns,
+  `git diff --check` clean.
+
 # 2026-12-26: R249 trapped unitary tetraneutron benchmark (TetraneutronBenchmark.txt)
 
 - Ran the trapped unitary 4n benchmark in `docs/TetraneutronBenchmark.txt`

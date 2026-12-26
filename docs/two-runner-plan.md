@@ -1,0 +1,495 @@
+# Plan: two-runner structure and thin B-lite first slice
+
+Status: accepted for implementation, 2026-12-26. Supersedes
+`cgv1-app-split-plan.md` for the next restructuring phase; that document
+remains the R226-R233 record.
+
+## 1. Decisions locked
+
+1. **Two runners, one implementation**
+   - `gausscode` — high-level runner for predefined force sets.
+   - `gausscode-expert` — low-level runner for explicit force terms and
+     direct control.
+   - Both are thin command profiles over one shared runner framework.
+     No duplicated parser, orchestration, SVM, basis, output or record
+     logic.
+
+2. **No standalone service CLIs**
+   - SVM, basis generation, output/report, state export and preflight are
+     services/options behind runners.
+   - No `gausscode-svm` service app in the target structure. Existing
+     binaries (`gausscode-cgv2`, `gausscode-direct`, `gausscode-legacy`,
+     `gausscode-svm`, `gausscode-basis`) become dispatch-only aliases
+     during migration.
+
+3. **B-lite is the public model**
+   - `OperatorTerm` / `OperatorSet` is the single kernel-independent
+     input IR.
+   - `RunRequest` / `RunResult` are the run envelope and result.
+   - `PerturbativeSectorSpec` and `Interaction` remain execution
+     contracts inside engine adapters, never in runner/service APIs.
+   - No new `HamiltonianSpec`. Do not keep a parallel `OperatorSpec`
+     beside `ForceSetMaterialization`; evolve or replace that seam.
+   - Scheme A is only the current legacy engine adapter, not the public
+     model.
+
+4. **Kernel backend is replaceable**
+   - `gausscode_engine_api` defines ports, capabilities and a kernel
+     registry/factory.
+   - The initial analytic backend lives in `gausscode_engine_analytic`.
+   - Current momentum/table/EFT kernels move to `gausscode_engine_legacy`
+     as an optional adapter, not linked in the initial structure.
+   - Rebuilt kernels go into `gausscode_engine_next` behind the same
+     ports.
+   - Runners and services never see `NNTable`, `TablePotentialSet`,
+     `ExplicitPairTerm`, `PerturbativeSectorSpec` or `Interaction`
+     directly.
+
+5. **Metadata drives the CLI surface**
+   - Extend the existing `gausscode_cli` job-key metadata/policy idea to
+     command and option metadata.
+   - One parser, help/usage generator, `--check`/`--explain` path,
+     conflict-rule engine and alias table.
+   - Metadata describes commands/options/policies only. Typed kernel
+     capabilities decide operator support.
+
+6. **Thin B-lite first**
+   - The first implementation slice is thin in operator/kernel scope,
+     not in the end-to-end path.
+   - Initial operators: `PairSeparable` and `ManyBodyScalar` 3NF/4NF.
+   - Initial high-level scope: Set-0 core without W1 derivative contacts.
+   - No momentum/table/EFT kernels in the initial structure.
+
+## 2. Goals and non-goals
+
+### Goals
+
+- Two usable runners with one shared implementation.
+- Set-0 core high-level runs without W1 derivative contacts.
+- Low-level explicit analytic term runs.
+- 3NF/4NF first-class from day one.
+- SVM available as runner options, not a separate service CLI.
+- Kernel-independent service/runner boundary ready for the rebuild.
+- Metadata-driven command/option/policy surface with no duplicated
+  parser/help/record code.
+- Clear compatibility path for existing binaries, scripts, examples and
+  tests.
+
+### Non-goals for the initial slice
+
+- Derivative contacts in Set-0 W1.
+- Momentum/table/EFT kernels, OPE, tensor/pair-wave, Set-1 W1 table.
+- Set-1/Set-2 support.
+- Legacy table-driven/PPI/W2 paths.
+- Full cgv2 command surface and every output/report feature.
+- A generic plugin framework before a second kernel backend exists.
+- Retiring the compatibility facade before caller parity is proven.
+
+## 3. Architecture
+
+```text
+gausscode_core
+  numerical/operator/solver algorithms
+
+gausscode_cli
+  command/option/job-key metadata, parsers, help, fixture I/O
+
+gausscode_model
+  OperatorTerm, OperatorSet, RunRequest, RunResult, result rows
+
+gausscode_engine_api
+  engine ports, KernelCapabilities, KernelRegistry/factory
+  (TableProvider reserved for later table kernels)
+
+gausscode_engine_analytic
+  initial analytic engine: PairSeparable + ManyBodyScalar 3NF/4NF
+
+gausscode_engine_legacy
+  optional adapter over current momentum/table/EFT kernels (not initial)
+
+gausscode_engine_next
+  rebuilt momentum/table/EFT kernels behind the same ports
+
+gausscode_services
+  input adapters, basis, selection, prepare/execute
+
+gausscode_output
+  RunResult renderers: CSV/table/record/report/state export
+
+gausscode_runner
+  high-level/expert command profiles, registry, dispatch
+
+gausscode / gausscode-expert
+  thin entrypoints
+
+compatibility aliases
+  dispatch-only wrappers
+```
+
+Dependency direction:
+
+```text
+core <- model <- engine_api <- services <- runner <- frontends
+```
+
+No service or runner depends on a frontend or on legacy kernel headers.
+No numerical core depends on CLI, fixture/job parsing, force-set schema or
+output formatting.
+
+## 4. Representation budget
+
+```text
+ForceSet / legacy inventory / fixture+CLI
+        | thin input adapters
+        v
+OperatorSet  (single canonical input IR)
+        | compiler / engine adapter
+        v
+PerturbativeSectorSpec | Interaction/direct request
+        | engine ports
+        v
+legacy kernels | rebuilt kernels
+        |
+        v
+RunResult
+        | renderers
+        v
+CSV / table / record / report / state
+```
+
+Allowed representations:
+
+1. external input formats: `ForceSet`, `OperatorInventory`, fixture/CLI;
+2. one canonical input IR: `OperatorSet`;
+3. one execution contract per engine: `PerturbativeSectorSpec`, direct
+   `Interaction`/request;
+4. one run envelope/result: `RunRequest`, `RunResult`;
+5. one kernel boundary: engine ports/contributions.
+
+Anything else is merged or deleted. In particular:
+
+- no `HamiltonianSpec`;
+- no parallel `OperatorSpec` beside `ForceSetMaterialization`;
+- no app-local `Options` or record builders;
+- no kernel types in service/runner headers.
+
+## 5. Initial operator scope
+
+### High-level `gausscode`
+
+Set-0 core only:
+
+| Operator | Placement | Notes |
+|---|---|---|
+| `PairSeparable` | H0 (`NNCommon`), W1 (`SeparablePair`) | analytic separable pair |
+| `ManyBodyScalar` body rank 3 (`3NF`) | H0 and W1 | `kappa` + `strength` |
+| `ManyBodyScalar` body rank 4 (`4NF`) | H0 and W1 | A=3 zero/absent, A=4 active |
+| derivative contacts | disabled initially | O63 redesign |
+| tables/OPE/tensor/momentum | not initial | add later behind engine port |
+
+Set-0 core W1 therefore contains the separable pair plus 3NF/4NF; it is
+not empty after disabling contacts.
+
+### Low-level `gausscode-expert`
+
+- Explicit analytic terms first:
+  - separable/local/spin-local pair terms;
+  - scalar many-body 3NF/4NF;
+  - direct and perturbative runs where supported.
+- SVM exposed as options:
+  - `--reference-svm` / `reference_svm`;
+  - `--response-svm` / `response_svm`;
+  - candidate, checkpoint and seed options.
+- Basis generation/import is a `basis` command or option backed by
+  `BasisService`, not a separate service binary.
+- Table/EFT/tensor/legacy kernels are added later behind the registry.
+
+### Per-A capability
+
+- A=2: no many-body terms.
+- A=3: 3NF active; 4NF zero/absent behavior preserved.
+- A=4: both 3NF and 4NF active.
+
+## 6. Derivative contacts decision
+
+**Decision:** disable the W1 derivative-contact terms in the new Set-0
+high-level profile.
+
+Consequences:
+
+- A new `set0-core` inventory/profile omits `c1s0-w1` / `c3s1-w1`;
+  the existing full Set-0 inventory remains available as a
+  legacy/reference profile and is not re-baselined silently.
+- Set-1/Set-2 and their contacts remain outside the initial scope and
+  inherit the later contact redesign.
+- The new runner capability/schema profile must accept the contact-free
+  `set0-core` inventory (the exact profile/validation mechanism is an
+  implementation detail).
+
+### Set-0 core golden rows
+
+Numeric golden rows for Set-0 core are generated with a temporary copy
+of the default Set-0 inventory in which the W1 derivative-contact
+strengths are set to `0.0`. The current solver accepts finite zero
+strengths, and the contact operator path skips zero-strength terms, so
+this gives a contact-free numerical baseline without weakening schema
+validation or adding a test-only solver harness.
+
+The target `set0-core` inventory still omits the contact terms. Because
+zero-strength contacts remain in source metadata, labels and table
+provenance, golden-row comparison should distinguish:
+
+- numeric fields (E0/E1/E2/radii), which should match the contact-free
+  computation;
+- metadata/record fields, which may still show the temporary contact
+  terms and must be defined separately for the `set0-core` profile.
+
+**Open item to file once the two-runner structure is in place:**
+Proposed **O63 (high priority)** — redesign the derivative-contact
+potential with a better analytic implementation; the current
+momentum-table/EFT contact implementation is rejected for the new
+structure; restore 1S0/3S1 contacts to Set-0 W1 only after the new design
+and validation.
+
+## 7. Naming scheme
+
+| Surface | Convention |
+|---|---|
+| Binaries | `gausscode`, `gausscode-expert` |
+| High-level commands | `job`, `run`, `capabilities`, `template`, `defaults`, `manybody` |
+| Low-level commands | `solve`, `perturb`, `basis` |
+| CLI options | kebab-case: `--reference-svm`, `--response-svm`, `--pt-solver` |
+| Job keys | snake_case: `reference_svm`, `response_svm`, `pt_solver` |
+| Operator families | C++ CamelCase; stable dot IDs in records |
+| Channels | existing tokens: `1S0`, `3S1`, `3P0`, `SD`, `DS`, `D3D1` |
+| Placement | `H0`, `W1`, `W2` |
+| Legacy labels | preserve as aliases: `c1s0-w1`, `c3s1-w1`, `nn-h0`, `pair-w1` |
+| Modules | `gausscode_*` names as above |
+
+Operator family IDs: `PairSeparable`, `ManyBodyScalar`,
+`DerivativeContact`; record IDs `pair.separable`, `manybody.scalar`,
+`contact.derivative`. `--response-candidates` / `response_candidates`
+follow the same kebab/snake convention.
+
+Canonical model naming:
+
+```text
+OperatorTerm   one operator entry
+OperatorSet    terms + table references + provenance
+RunRequest     system/basis/sector + OperatorSet + selection/run options
+RunResult      rows/observables/diagnostics/provenance
+```
+
+## 8. Initial implementation phases
+
+### Phase 0 — Architecture record and scope freeze
+
+- Ensure `docs/two-runner-plan.md` is indexed from `docs/README.md`;
+  mark `docs/cgv1-app-split-plan.md` as superseded for the next phase
+  while preserving its R226-R233 history.
+- Record the two-runner/B-lite decision, representation budget, naming
+  scheme and Set-0 core scope in `docs/worklog.md`.
+- Prepare O63 wording for the derivative-contact redesign; file it high
+  priority once the runner structure exists.
+- Adopt the new `set0-core` inventory profile and define the
+  contact-free validation mechanism before changing examples/tests.
+- Define the temporary zero-strength-contact inventory procedure for
+  Set-0 core numeric golden rows (see section 6).
+- No numerical behavior change.
+
+### Phase 1 — Metadata runner framework
+
+- Extend `gausscode_cli` metadata from job keys to command/option specs:
+  names, aliases, types, defaults, allowed values, profiles, conflicts,
+  requirements, deprecation/alias mappings.
+- Add `gausscode_runner` library:
+  - `CommandRegistry`;
+  - `CommandContext`;
+  - shared `prepare`/`execute`/`render` dispatch;
+  - profile selection (`high-level`, `expert`).
+- Keep the existing `gausscode` facade binary behavior unchanged during
+  the initial phases. Add:
+  - `gausscode-expert` (expert profile);
+  - a temporary high-level entrypoint `gausscode-easy` until Phase 5
+    promotes the high-level profile to the `gausscode` name; keep
+    `gausscode-cgv2` behavior unchanged until migration.
+- Old binaries keep their current behavior initially and become
+  dispatch-only aliases only in Phase 5; no behavior change in Phase 1.
+- Tests:
+  - metadata completeness (every option has parser/handler/help);
+  - profile command sets;
+  - help/usage generation;
+  - no duplicate parser/record builder;
+  - alias dispatch smoke.
+
+### Phase 2 — Model, engine API and analytic backend
+
+- Add `gausscode_model`:
+  - `OperatorTerm`, `OperatorSet`;
+  - `RunRequest`, `RunResult`;
+  - shared result rows.
+- Add `gausscode_engine_api`:
+  - minimal engine port (`capabilities`, reference/perturbative solve);
+  - `KernelCapabilities`;
+  - simple factory/registry (one implementation; expand later).
+- Add `gausscode_engine_analytic`:
+  - `PairSeparable`;
+  - `ManyBodyScalar` 3NF/4NF;
+  - H0/W1 placement;
+  - direct and perturbative paths needed by the thin slice.
+- Tests:
+  - operator assembly;
+  - 3NF/4NF H0 and W1;
+  - A=3 4NF zero/absent;
+  - A=4 4NF active;
+  - capability rejection for contacts/tables/EFT;
+  - engine conformance/golden matrices.
+
+### Phase 3 — Set-0 core high-level vertical slice
+
+- Add Set-0 core profile/inventory without W1 derivative contacts; keep
+  the existing full Set-0 inventory as reference.
+- Generate Set-0 core numeric golden rows from a temporary copy of the
+  Set-0 inventory with W1 derivative-contact strengths set to `0.0`;
+  store them as a new fixture with provenance, leaving full Set-0 rows
+  untouched. Compare numeric fields first and define contact-free
+  metadata expectations separately.
+- Implement high-level commands:
+  - `job`;
+  - `run`;
+  - `capabilities`;
+  - optionally `template`/`defaults`/`manybody` if metadata makes them
+    cheap.
+- Shared output via `gausscode_output`:
+  - CSV;
+  - table;
+  - record;
+  - preflight `--check`/`--explain`.
+- File O63 high priority once the runner structure is in place.
+- Tests:
+  - Set-0 core golden rows;
+  - capability rejection for disabled contacts/tables/EFT;
+  - high-level command metadata/alias tests;
+  - `check-all` gate.
+
+### Phase 4 — Low-level expert and SVM options
+
+- Implement `gausscode-expert`:
+  - `solve` for explicit analytic terms;
+  - `perturb` for explicit analytic H0/W1;
+  - `basis` command/option backed by `BasisService` (can follow if the
+    first slice is too large).
+- Add SVM as runner options:
+  - reference SVM end-to-end for the analytic engine (initial scope);
+  - response-SVM option/service boundary now; full response selection
+    is the next sub-slice, not a separate CLI.
+- Tests:
+  - high-level Set-0 core vs equivalent low-level explicit terms parity;
+  - reference SVM option/record/checkpoint smoke;
+  - response-SVM option metadata/capability tests;
+  - metadata profile tests.
+
+### Phase 5 — Migration and compatibility
+
+- Promote the high-level profile to the `gausscode` name after caller
+  parity is proven; retire the temporary `gausscode-easy` name and keep
+  the old facade only as a temporary compatibility alias if needed.
+- Add dispatch-only aliases:
+  - `gausscode-cgv2` -> `gausscode`;
+  - `gausscode-direct`/`gausscode-legacy`/`gausscode-svm`/`gausscode-basis`
+    -> `gausscode-expert` commands/options.
+- Migrate callers:
+  - `scripts/gausscode_run.py`;
+  - `scripts/gausscode_ui` (frozen/deprecated; migrate or retire);
+  - examples and docs commands;
+  - tests using `GAUSSCODE_BINARY` where appropriate.
+- Complete O59 caller inventory and parity evaluation.
+- Add state export/`--pt-report`/extra output formats only as needed for
+  parity; keep them shared services, not app-local logic.
+
+### Phase 6 — Incremental kernels (after initial structure)
+
+- Add kernels behind the engine port/registry (`gausscode_engine_next`):
+  - derivative contacts after O63 redesign;
+  - tables/Set-1 W1 table;
+  - OPE;
+  - tensor/pair-wave;
+  - Set-1/Set-2.
+- Keep the legacy A adapter optional; do not make new services depend on
+  it.
+- Contract tests: legacy-vs-next parity on common cases.
+
+### Phase 7 — Cleanup
+
+- Remove old service CLIs/aliases and the compatibility facade after
+  parity.
+- Close O59/O60/O61 as appropriate.
+- Update docs/open-items/worklog.
+
+## 9. Tests and gates
+
+- Contract tests at every boundary:
+  - input adapter -> `OperatorSet`;
+  - `OperatorSet` -> execution spec/engine;
+  - engine -> `RunResult`;
+  - `RunResult` -> CSV/table/record.
+- High-level vs low-level parity for equivalent inputs.
+- Metadata completeness and profile command tests.
+- Capability rejection for unsupported contacts/tables/EFT.
+- 3NF/4NF tests:
+  - A=3 4NF zero/absent;
+  - A=4 4NF active;
+  - H0/W1 placement;
+  - kappa/strength scaling.
+- Set-0 core numeric golden rows from the temporary zero-strength
+  contact inventory; no re-baseline of full Set-0 rows.
+- Reference SVM end-to-end; response-SVM option/metadata tests.
+- SVM option/record/checkpoint tests.
+- `clang-format`, `git diff --check`, Markdown link check, full
+  `check-all` before each landed split.
+
+## 10. Open decisions for implementation
+
+- Exact `OperatorSet` field set and whether `ForceSetMaterialization` is
+  evolved or replaced.
+- Exact contact-free validation mechanism for the `set0-core` profile.
+- Engine-port granularity: one facade vs separate direct/perturbative/
+  selection ports.
+- Response-SVM implementation split after the initial option/service
+  boundary.
+- Final option names/aliases (`--reference-svm` vs `--svm-reference`).
+- Whether the legacy A adapter is linked initially or kept optional.
+- State export/`--pt-report` timing.
+- Set-1/Set-2 contact policy after O63.
+- Which old binaries remain reference-only vs aliases.
+
+## 11. Acceptance criteria
+
+- Two runners share one runner framework; no duplicated parser/output/
+  orchestration.
+- High-level Set-0 core runs without W1 derivative contacts or
+  table/EFT kernels.
+- Low-level runner supports explicit analytic operators and SVM options.
+- 3NF and 4NF work in H0 and W1 from the start, with A=3 4NF zero/absent
+  behavior preserved.
+- Services/runners depend only on `OperatorSet`, `RunRequest`/
+  `RunResult` and engine ports.
+- Unsupported contacts/tables/EFT terms produce clear capability errors.
+- Contract tests cover input adapters, engine boundaries, metadata
+  completeness and legacy/new backend parity.
+- O63 is filed high priority once the structure is in place.
+- Existing full Set-0 behavior remains available as a reference until
+  deliberately re-baselined.
+
+## 12. Documentation and open-items updates
+
+- Add `docs/two-runner-plan.md`; index it in `docs/README.md`.
+- Mark `docs/cgv1-app-split-plan.md` as superseded for the next phase.
+- Update `docs/open-items.md`:
+  - O59 evaluation scope includes the two-runner caller inventory;
+  - O60 residuals remain;
+  - O61 Set-1 policy remains parked;
+  - add O63 derivative-contact analytic redesign (high priority, filed
+    after the runner structure exists).
+- Update `docs/worklog.md` with the architecture decision and phase
+  records.

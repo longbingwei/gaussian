@@ -24,7 +24,8 @@ memos live in `../legacy/` (`../legacy/README.md`,
 | `TrineutronBenchmark.txt` | trapped unitary trineutron benchmark specification and HO reference table (`L^pi=1^-`, `Kmass=41.4710733 MeV fm^2`) | reference |
 | `TetraneutronBenchmark.txt` | trapped unitary tetraneutron benchmark specification and correlated-Gaussian reference table (`L^pi=0^+`, 2+2 fixed-spin sector, `Kmass=41.4710733 MeV fm^2`) | reference |
 | `SU4_CG_2NF_3NF_Benchmarks.txt` | SU(4)-invariant 2NF+3NF correlated-Gaussian benchmark compilation (finite-a harder/zero-3NF/range-matched, unitary and independent-range stress tests) | reference |
-| `cgv1-app-split-plan.md` | cgv2-first CLI migration and cgv1 app split plan (O58/O59): implemented R226-R233 (`gausscode_cli`, `gausscode-basis`/`gausscode-svm`/`gausscode-direct`, test/reference-only `gausscode-legacy`, permanent in-process `gausscode` facade, frozen/deprecated Python UI); O59 evaluates facade retirement | plan |
+| `cgv1-app-split-plan.md` | cgv2-first CLI migration and cgv1 app split plan (O58/O59): implemented R226-R233 (`gausscode_cli`, `gausscode-basis`/`gausscode-svm`/`gausscode-direct`, test/reference-only `gausscode-legacy`, permanent in-process `gausscode` facade, frozen/deprecated Python UI); O59 evaluates facade retirement; superseded for the next phase by `two-runner-plan.md` | plan |
+| `two-runner-plan.md` | two-runner restructuring plan: high-level `gausscode`, low-level `gausscode-expert`, thin B-lite `OperatorSet`/engine slice, Set-0 core without W1 derivative contacts, metadata runner framework, kernel-rebuild boundary | plan |
 | `cgv2.md` | CG-v2 force-set design/spec: normative Set 0/1/2 physics/schema/validation, binding invariants, candidate architecture, symmetry/conservation capability inquiry design, parked Set-3/A=7-8/symmetry spikes and staged oracle-parity tests | design |
 | `a6-all-component-plan.md` | O45 design note for all-component A=6 perturbation: selected-component driver audit, component/multiplet structure, component-loop vs full-driver options, validation plan, CLI/record/CSV design and open decisions (R169, pending review) | plan |
 | `open-items.md` | living register of open work (O01–O62; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
@@ -67,7 +68,8 @@ reference data; `generated` = local build artifact ignored by Git.
   `TrineutronBenchmark.txt`, `TetraneutronBenchmark.txt`,
   `SU4_CG_2NF_3NF_Benchmarks.txt` and `testing.md`
   "Committed benchmark specifications".
-- Open work: `open-items.md`; active cgv1 app split plan:
+- Open work: `open-items.md`; active two-runner restructuring plan:
+  `two-runner-plan.md`; completed cgv1 app split plan:
   `cgv1-app-split-plan.md`; active all-component A=6 design:
   `a6-all-component-plan.md`; cgv2 force-set design/spec: `cgv2.md`;
   historical plans/assessments: `archive/README.md`; session history:
