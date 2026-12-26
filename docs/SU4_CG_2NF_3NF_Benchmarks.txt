@@ -1,0 +1,303 @@
+SU(4)-INVARIANT 2NF + 3NF: CORRELATED-GAUSSIAN BENCHMARKS
+========================================================
+Compiled from the prior CG calculations in this research thread, 26 Dec 2026.
+Purpose: reproduce the Hamiltonians and benchmark a separate few-body code.
+Primary benchmarks: Sections 2-3 (finite scattering length, triton and alpha).
+Additional stress tests: Sections 4-6 (unitarity, including different ranges).
+All numerical energies are intrinsic, signed energies E in MeV unless
+explicitly marked dimensionless. Binding energy B = -E. The CG results are
+variational numerical estimates, NOT experimental binding energies or
+oscillator-shell extrapolations. No 4NF, NLO derivative insertions, pions,
+Coulomb, tensor, spin-orbit, or isospin breaking in the target Hamiltonians.
+Some source archives also contain calculations of NLO corrections: use only
+the LO states/energies listed here.
+ 
+1. HAMILTONIAN AND FORCE NORMALIZATION
+-------------------------------------
+A nucleons, equal mass m, hbar^2/m = Kmass = 41.4710733 MeV fm^2.
+Do not confuse Kmass with hyperspherical grand angular momentum K.
+Use orthonormal mass-scaled Jacobi vectors x_1,...,x_(A-1):
+  x_n = sqrt(n/(n+1)) * ((r_1+...+r_n)/n - r_(n+1))
+  rho^2 = sum_n |x_n|^2 = sum_i |r_i-R_cm|^2.
+The choice of signs or orthogonal Jacobi frame does not affect energies.
+  T_int = -(Kmass/2) sum_n Laplacian_(x_n).
+  H_free = T_int + V2 + V3.
+For the optional physical HO trap, add U = (hbar*omega)^2 rho^2/(2*Kmass);
+the CM oscillator is excluded. The CG values tabulated here have omega=0.
+
+For a subset C of k particles, let q_C denote its k-1 orthonormal internal
+Jacobi vectors (dimension 3(k-1)), and s_C all remaining intrinsic spectator
+vectors. rho_C^2 = sum q_C^2 = (1/k) sum_(i<j in C) r_ij^2.
+The force is NONLOCAL and separable in the internal coordinates:
+  V_k = g_k sum_(C: |C|=k) [ |chi_(k,R_k)><chi_(k,R_k)| in q_C
+                            tensor identity on s_C ],    k=2,3.
+  chi_(k,R_k)(q_C) = [4/(pi*R_k^2)]^(3(k-1)/4)
+                      * exp(-2*rho_C^2/R_k^2).
+  integral d^(3(k-1))q_C |chi|^2 = 1.
+Equivalently the coordinate kernel for a single cluster is
+  g_k chi(q_C') chi(q_C) delta^(3(A-k))(s_C'-s_C).
+
+Important conventions:
+  * Each unordered pair and unordered triple is included ONCE. For A=3,
+    there are 3 pair terms and 1 triple; for A=4, 6 pairs and 4 triples.
+  * For a pair, q = (r_i-r_j)/sqrt(2). In the physical relative coordinate
+    r = r_i-r_j, the separately normalized form factor is
+    chi_rel(r) = [2/(pi*R_2^2)]^(3/4) exp(-r^2/R_2^2).
+    Use the appropriate measure: d^3r versus d^3q.
+  * For a triple, rho_C^2 = (r_ij^2+r_ik^2+r_jk^2)/3.
+    chi_3 = [4/(pi*R_3^2)]^(3/2) exp(-2*rho_C^2/R_3^2).
+    In A=3 this is rank one on the whole intrinsic space. In A=4 each
+    term is rank one ONLY on the triple internal space and acts as identity
+    on the spectator. Do NOT replace V3 in alpha by one four-body projector.
+  * g2, g3 are coefficients of NORMALIZED projectors, with units MeV.
+    They are not bare unnormalized C0/D0 and not local Gaussian depths.
+    g<0 attractive, g>0 repulsive. D3 = g3/E_R, E_R=Kmass/R_2^2.
+  * Both forces are spin/isospin independent (SU(4) scalars).
+    Triton: completely symmetric spatial [3], L^pi=0+, antisymmetric
+    internal state S=T=1/2, J=1/2.
+    Alpha: completely symmetric spatial [4], L^pi=0+, SU(4) singlet,
+    S=T=0, J=0. Thus use all spatial permutation weights +1/A!,
+    not a spatial antisymmetrizer. No K=0 or j=0 restriction on full CG.
+  * Most calculations have common R_2=R_3=R. Section 5 allows R_3 != R_2.
+    The older local-3NF diagnostic (Section 6) is a DIFFERENT operator.
+
+Two-body calibration (for precisely this normalized separable form):
+  a^-1 = (a_s^-1+a_t^-1)/2, a_s=-23.7 fm, a_t=+5.42 fm.
+  a = 14.054048140043761 fm.
+  g2 = -E_R / (1 - sqrt(pi/2)*R_2/a).
+  k cot(delta) = -exp(k^2 R_2^2/2)/a + k*erfi(k R_2/sqrt(2)).
+  r_e = 2*sqrt(2/pi)*R_2 - R_2^2/a.
+  At unitarity, a^-1=0, g2=-E_R and r_e=2*sqrt(2/pi)*R_2.
+The finite-a calculations with common range fit g3 to the full CG triton
+ground-state B3=8.482 MeV; alpha is a prediction, NOT fitted.
+The effective-range input for the softer reference is
+  r_e=(2.73+1.75)/2 = 2.24 fm.
+Use the smaller positive root of the effective-range equation.
+
+2. RECOMMENDED FREE-SPACE BENCHMARKS: FINITE a
+------------------------------------------------
+case                 R_2=R_3 [fm]        g2 [MeV]             g3 [MeV]              r_e [fm]       E_R [MeV]
+harder                   1.000000000000     -45.531487526673      20.498901102842     1.5246152455    41.4710733000
+zero-3NF control         1.345254199200     -26.039806287409       0.000000000000     2.0179473118    22.9158812260
+range matched            1.504661831902     -21.156379237759      -3.616018958557     2.2400000000    18.3175533983
+Note: zero-3NF control is included solely to check the pair convention.
+It is the finite-a R*=1.3452541992 fm point, not the unitary R* below.
+
+Full unrestricted symmetric CG ground-state references:
+case                  E(3H) [MeV]      E(4He) [MeV]    P_K0(3H)       P_K0(4He)
+harder                    -8.482000000     -30.100820276     0.9828333484     0.9775905350
+zero-3NF control          -8.482000000     -35.508110170     0.9911109700     0.9925512500
+range matched             -8.482000000     -37.417407784     0.9933120988     0.9952826358
+Optional symmetry diagnostics (probabilities, NOT percent):
+case                   P_j0(3H)       P_j0(4He)
+harder                 0.9949377706     not evaluated
+zero-3NF control       0.9977755752     not evaluated
+range matched          0.9984411080     0.9985211622
+P_K0 is the norm squared of the projection of the normalized full wave
+function onto O(3(A-1)) grand angular momentum K=0; P_j0 is that onto the
+Jacobi-label O(A-1) scalar projector. They are NOT weights of the lowest HO
+shell. The range-matched j probabilities were computed using level-3 CG
+states; K probabilities/energies above use level 4 (for nonzero 3NF).
+The alpha overbinding is a property of the specified Hamiltonian. Do not
+adjust g3 or add a 4NF to match the physical 28.30 MeV.
+
+For debugging an oscillator implementation: at b*=R/2 all cluster form
+factors are oscillator vacua, so V2 and V3 are exactly diagonal by total
+HO-quanta shell (not necessarily diagonal within each shell). The physical
+trap is still absent for all the CG targets. Auxiliary hbar*Omega*=4 E_R.
+case                  b* [fm]            hbar*Omega* [MeV]
+harder                  0.5000000000       165.8842932000
+zero-3NF control        0.6726270996        91.6635249039
+range matched           0.7523309160        73.2702135931
+
+3. NUMERICAL BASIS AND CONVERGENCE
+------------------------------------
+CG primitive exp[-(1/2) sum_ij B_ij x_i dot x_j], B symmetric positive
+definite (dimension A-1). Symmetrize over all A! particle permutations.
+No restriction to hyperradial/isotropic B. Solve H c=E S c.
+Normalize each symmetrized primitive by its diagonal overlap. Canonically
+orthogonalize the normalized overlap matrix, dropping eigenvalues below
+1e-10 times its largest eigenvalue. The nested meshes contain isotropic,
+pair-spectator, triple/dimer adapted and randomly correlated width matrices.
+The source uses dimensionless widths B in units 4/R_2^2, so the Gaussian
+form factor has width matrix c*I with c=1 when R_3=R_2. The kinetic energy
+and potential couplings are expressed in E_R. Random seed 20261221+A.
+
+Basis level   Nprimitive(3H)   rank(3H)   Nprimitive(4He)   rank(4He)
+2                     744           596            1198         1089
+3                    1194           792            1798         1658
+4                    1994          1089            2898         2673
+
+Nested level fit convergence (g3 refitted at EACH level to E3=-8.482):
+R [fm]        level       g3 [MeV]          E4 [MeV]         P_K0(3H)       P_K0(4He)
+ 1.000000000      2      20.498900498748     -30.1005787354     0.9828333513     0.9775950783
+ 1.000000000      3      20.498900901218     -30.1007855112     0.9828333487     0.9775912806
+ 1.000000000      4      20.498901102842     -30.1008202764     0.9828333484     0.9775905350
+ 1.504661832      2      -3.616019064487     -37.4173899330     0.9933121004     0.9952836265
+ 1.504661832      3      -3.616018985706     -37.4174055395     0.9933120990     0.9952827365
+ 1.504661832      4      -3.616018958557     -37.4174077843     0.9933120988     0.9952826358
+For an independent code, start with the FIXED level-4 g3 from Section 2.
+First reproduce the energies with those couplings unchanged; then optionally
+refit g3 to the triton and predict alpha. 1-10 keV is a sensible initial
+energy agreement goal for these two finite-a benchmarks. The extra digits
+facilitate exact input, not a claim of physical precision or mathematical
+basis-limit convergence. Hyperradial K=0 probability was evaluated through
+projection onto a 240-width radial CG mesh.
+
+Useful independent matrix-element checks (unsymmetrized normalized CGs):
+Let d=A-1, B_i/B_j in fm^-2, M=B_i+B_j. The overlap is
+  S_ij = [2^d sqrt(det B_i det B_j)/det M]^(3/2).
+  T_ij = (3*Kmass/2) tr(B_i M^-1 B_j) S_ij.
+To compute a projector on a cluster, rotate each B to the internal/
+spectator block frame. Put c=4/R_k^2, P=B_II+c I, and
+  Q=B_SS-B_SI P^-1 B_IS.
+After internal contraction against chi, the spectator Gaussian is
+proportional to exp[-s^T Q s/2]. For n=k-1 internal Jacobi vectors,
+the amplitude is
+  A_B = N_B * N_chi * (2*pi)^(3*n/2) / det(P)^(3/2),
+  N_B=(det B/pi^d)^(3/4), N_chi=(c/pi)^(3*n/4).
+The matrix element of the normalized cluster projector (no g_k) is
+  A_Bi * A_Bj * (2*pi)^(3*(d-n)/2) / det(Q_i+Q_j)^(3/2).
+For zero spectators the last factor is 1. Sum over clusters and use
+spatial permutation symmetry on bra/ket. Since H and the sum of projectors
+commute with permutations, one permutation average is sufficient.
+These formulas also specify the factor-of-two convention for B.
+ 
+4. ADDITIONAL UNITARITY TESTS: SAME SEPARABLE WIDTH IN 2NF AND 3NF
+-----------------------------------------------------------------
+In this set, a^-1=0 and g2=-E_R. D3=g3/E_R is varied. The dimensionless
+Hamiltonian H/E_R and dimensionless energy e=E/E_R depend on D3 only.
+The same Hamiltonian can be benchmarked at R=1 fm or any common R, with
+g2=-41.4710733/R^2 MeV, g3=D3*41.4710733/R^2 MeV. The historical table
+reports R_B3 after dilation to E3=-8.482 MeV:
+  R_B3=sqrt(Kmass*(-e3)/B3).
+The alpha predictions B4 below use that R_B3, same g2 & g3. They are
+LO energies before any separate 4NF/NLO energy offset. All rows use
+level-4 CG. The D3=0 entry is a useful pair-only unitary control.
+
+D3         e3 (=E3/E_R)     e4 (=E4/E_R)     R_B3 [fm]    B4 [MeV]    P_K0(3H)    P_K0(4He)
+     0      -0.180950075549    -1.020597206682    0.940595481    47.8402978   0.987245623   0.989638357
+     1      -0.060819771353    -0.249761932522    0.545313055    34.8321058   0.965780140   0.948171405
+     2      -0.028196393793    -0.115050725144    0.371296014    34.6093993   0.944804470   0.917408715
+     4      -0.013729817480    -0.058048908638    0.259093123    35.8614267   0.923531080   0.888091134
+     8      -0.008785186381    -0.037789931342    0.207252126    36.4857595   0.910608929   0.868523423
+    16      -0.006967699104    -0.030166729214    0.184573011    36.7229114   0.904173031   0.858219504
+    32      -0.006208168428    -0.026949996548    0.174222904    36.8208230   0.901058217   0.853118267
+    64      -0.005862690904    -0.025480644243    0.169305865    36.8647824   0.899537343   0.850603209
+   128      -0.005698102068    -0.024779241601    0.166912405    36.8855322   0.898787207   0.849357149
+   256      -0.005617790584    -0.024436660232    0.165731964    36.8955996   0.898414848   0.848737283
+For additional attractive-3NF checks, the independently archived trimer
+O(2) scan also includes D3=-2 and -1. Only trimer ground-state values are
+given here (no corresponding alpha ground-state row in the above data).
+D3         e3 (=E3/E_R)       R_B3 [fm]       P_K0(3H)       P_j0(3H)
+    -2      -1.031599045086     2.2458408102     0.9990749065     0.9998533275
+    -1      -0.500189966547     1.5638352259     0.9966889847     0.9992976964
+Use a single fixed row for benchmarking; the values across D3 represent
+different Hamiltonians. Large D3/hard R are more demanding and not a
+demonstration of a converged zero-range limit. Here the no-3NF unitary
+R* is about 0.940595 fm, different from the finite-a control.
+
+5. ADDITIONAL UNITARITY TESTS: INDEPENDENT 3NF RANGE
+-----------------------------------------------------
+The earlier matched-trajectory calculation also varied the triple width
+w=R_3/R_2, still using the normalized nonlocal 3NF in Section 1.
+All quantities here refer to LO, before the additional NLO 3NF/4NF
+perturbative responses contained in the original source archive.
+With any convenient NN range R_2, use g2=-E_R, g3=D3*E_R,
+R_3=w*R_2. Parameter kappa3 is defined there by
+  kappa3^2=2 B3/(3 Kmass), e3=-(3/2)*(kappa3 R_2)^2.
+Energy ratios B4/B3 are fitted, not independent predictions for these
+rows. Use the tabulated D3,w without refitting to test your code.
+Alternatively set R_2=kappa3R/sqrt(2*8.482/(3*Kmass)) to put B3=8.482
+MeV and B4=8.482*ratio. Dimensionless e3,e4 are reconstructed from the
+archived target kappa3R and actual ratio, not freshly diagonalized.
+ 
+level  kappa3 R_2   R_3/R_2        D3            e3          e4          B4/B3      P_K0(3H)     P_K0(4He)
+    4   0.10000000    0.844020089    17.808080819  -0.015000000  -0.064500000   4.300000000   0.926049198   0.892583288
+    4   0.07000000    1.080019032     5.226444703  -0.007350000  -0.031605000   4.300000000   0.905661350   0.860623067
+    4   0.05000000    1.436025727     1.594560888  -0.003750000  -0.016125000   4.299999999   0.888359971   0.831882355
+    4   0.04000000    1.736975479     0.864916848  -0.002400000  -0.010320000   4.300000000   0.878315873   0.814566516
+    4   0.03000000    2.208592014     0.462402491  -0.001350000  -0.005805000   4.300000000   0.867199793   0.795078898
+    3   0.10000000    1.529256014     0.537812594  -0.015000000  -0.050047159   3.336477246   0.927691415   0.852135300
+    3   0.07000000    1.806511460     0.428803216  -0.007350000  -0.024523108   3.336477246   0.907500917   0.816384300
+    3   0.05000000    2.175219851     0.325047468  -0.003750000  -0.012511790   3.336477246   0.890502679   0.785833125
+The physical-ratio branch (last 3 rows, level 3) uses independent LO
+3NF range and coupling, NOT the common-width finite-a case of Section 2.
+The hardest fitted rows are less CG-converged: for kappa3R=0.03 and
+ratio=4.30, L3 w=2.166562, D3=0.500529 vs L4 w=2.208592, D3=0.462402.
+These rows are optional hard-regulator stress tests, not precision
+benchmarks equivalent to the two finite-a cases.
+
+6. OLDER MIXED REGULATOR DIAGNOSTIC (OPTIONAL; EXCITED TRIMER ONLY)
+------------------------------------------------------------------
+One earlier finite-R CG trimer calculation used the same separable 2NF
+at unitarity, but a LOCAL hypercentral 3NF
+  V3_local = D3*E_R * exp(-2*rho_C^2/R^2)
+acting by multiplication (NOT a normalized rank-one kernel).
+This follows from the additive Gaussian exponent matrix shift
+4/R^2 times the 2x2 identity in the Gaussian overlap integral.
+It is an entirely different operator from the main V3; never use its
+coupling in Section 2. That run used reference R=1.77479439 fm,
+E_R=Kmass/R^2, and tabulated excited Efimov states indexed n=1,2
+(n=0 is the deepest ground state). The original local run tabulates
+x=kappa3*r_e and P_K0, not signed energies. Below e=E/E_R is reconstructed
+as -1.5*(x/(2*sqrt(2/pi)))^2, for orientation only.
+No alpha/local-3NF ground-state reference from that run is claimed.
+ 
+level   D3       n       x                     E/E_R (derived)        P_K0
+    3   -1.0       1    2.57128595545265e-02    -3.89450172124716e-04   0.8496476511
+    3   -1.0       2    1.13277952528988e-03    -7.55860979708376e-07   0.8270963442
+    3    0.0       1    2.36738270183953e-02    -3.30132350986717e-04   0.8479136947
+    3    0.0       2    1.04297722926192e-03    -6.40767975627759e-07   0.8270058037
+    3    1.0       1    2.18362059950620e-02    -2.80870100738562e-04   0.8463319304
+    3    1.0       2    9.62040172949636e-04    -5.45177043586961e-07   0.8269241287
+    3    2.0       1    2.01886608965524e-02    -2.40085632637630e-04   0.8448981623
+    3    2.0       2    8.89470910041520e-04    -4.66030824530344e-07   0.8268508388
+    3    4.0       1    1.74086616926102e-02    -1.78517960257898e-04   0.8424447429
+    3    4.0       2    7.67012541537105e-04    -3.46542157743132e-07   0.8267270366
+    3    8.0       1    1.34872252553560e-02    -1.07151034053779e-04   0.8389086356
+    3    8.0       2    5.94258687512348e-04    -2.08018626077165e-07   0.8265521094
+
+7. PROVENANCE AND REPRODUCTION
+--------------------------------
+The following paths are the numerical/source records inspected in the
+workspace, from earlier chat deliverables. The primary source code is
+shared across the first two cases and unitary CG scans.
+
+- SeparableGaussianHO_sources.zip (updated 22 Dec 2026):
+    gaussian_ho_cf/cg_fit.json, fit_cg.py, fit.log,
+    SeparableGaussianHO.tex (Hamiltonian and range-matched tables).
+  Contains the harder finite-a result. The R*=1.3452541992 control is
+  also in gaussian_od_cf/cg_reference.json and the main note.
+- RangeMatchedSU4_sources.zip (22 Dec 2026):
+    matched_range/parameters.json, cg_fit.csv, summary.json, run.py,
+    alpha_pj.json (independent O(3) Haar integration).
+- Tetramer_Expansion_sources.zip (21 Dec 2026):
+    trimer_od/tetramer_response.py, cluster_kernel.cpp,
+    coefficient_stability.py, coefficient_matched_trajectory.py,
+    tetramer_L4_cut1e-10.csv, coefficient_matched_430_L4.csv,
+    coefficient_matched_physical_ratio_L3.csv.
+  The tetramer_response.py calculation uses assemble(A,level) to create
+  canonically orthogonalized CG matrices H=T-V2, V2, V3 in E_R units,
+  where V2 and V3 are positive projector sums. Thus use
+    H(dimless)=H+(g2/E_R+1)*V2+(g3/E_R)*V3 .
+  Its default "run" also calculates NLO responses; do not confuse those
+  with the LO benchmark. fit_cg.py directly fits finite-a g3.
+- trimer_od/trimer_od_L4.csv, trimer_od_scan.py, README_O2.md
+  supply O(2) probabilities and the extra attractive unitary trimer cases.
+- HypercentralDominance_sources.zip (earlier trimer response study):
+    od_note_work/cg_check/gaussian_pt.py, local3.cpp, pt_3.csv
+  contain the older local-3NF excited-state diagnostic.
+
+Suggested testing order:
+  1. Unit-normalization of chi, both pair and triple; single-pair a,r_e.
+  2. Finite-a D3=0 control; then harder and range-matched cases at fixed
+     couplings, using all symmetric CG shapes. Verify ground-state energies.
+  3. Check convergence under basis enlargement/overlap cutoff variation.
+  4. Optional PK0/Pj0 diagnostics; then unitary and independent-width cases.
+No CG energies at nonzero external trap are asserted in this file: most
+later trap scans in this thread were HO block-fraction (NCSM-like)
+calculations, not independent CG outputs. The four primary finite-a CG ground-state energies (two cases x two
+nuclei) were re-diagonalized from the archived level-4 matrices and
+reproduced to better than 1e-6 MeV. No new CG basis optimization or
+coupling fit was performed.

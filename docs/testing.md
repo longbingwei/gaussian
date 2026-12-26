@@ -1210,6 +1210,46 @@ legacy K → fdv2 mN = 939.0); details are in `worklog.md` and
 `legacy/docs/testing.md`. With the 1e-8 default the native/Python ranks
 agree exactly in every fixture.
 
+## Committed benchmark specifications
+
+Two external benchmark specifications are committed under `docs/`; they
+are specifications, not generated reference rows:
+
+- [`TrineutronBenchmark.txt`](TrineutronBenchmark.txt) — trapped
+  unitary trineutron benchmark (three equal-mass neutrons,
+  `L^pi=1^-`, `S=1/2`, `Kmass=41.4710733 MeV fm^2`, `R=1 fm`,
+  `g2=-41.4710733 MeV`, no 3NF), with the HO reference table. Native
+  reproduction in R225 used `build/basis/triton_l1_{320,640}.txt`
+  (matching the committed `triton_l1_{320,640}.txt` widths/directions)
+  and `--separable-pair -41.4710733,1.0,0.0,1.0`: `E3int=9.396118`
+  (320) / `9.390001` (640) MeV vs reference `9.379206842` at `x=0.02`
+  (`hw=3.317685864 MeV`), and `4.670005` (320) / `4.669524` (640) vs
+  `4.659993088` at `x=0.01` (`hw=1.658842932 MeV`). R225 fixed the
+  missing L=1 separable-pair harmonic normalization (`3/(4 pi)`).
+- [`SU4_CG_2NF_3NF_Benchmarks.txt`](SU4_CG_2NF_3NF_Benchmarks.txt) —
+  SU(4)-invariant normalized separable 2NF+3NF CG benchmarks for triton
+  and alpha (finite-a harder/zero-3NF/range-matched cases plus unitary
+  and independent-range stress tests, with pair/3NF normalization and
+  matrix-element checks). A 320-shape native alpha check used
+  range-matched spin-local trial bases (`gausscode basis alpha --kind
+  spin-local --family trial --shapes 320 --seed 817 --range R_2` with
+  zero base strengths/traps), `mN=938.91799983344` in a temporary
+  fixture to match `Kmass=41.4710733`, H0 `NNCommon`/`Scalar3NF` with
+  the tabulated `g2,R_2` and `kappa=4/R_3^2,g3`, alpha sector
+  `L=0, S=0, J=0, T=0, parity=+`, `two_mt=0`, and `--stop-at H0`:
+
+  | case | target E(4He) [MeV] | 320-shape E0 [MeV] | ΔE [keV] |
+  |---|---:|---:|---:|
+  | harder (`R=1 fm`, `g3=20.498901102842`) | -30.100820276 | -30.100800265 | +0.020 |
+  | zero-3NF control (`R=1.3452541992 fm`) | -35.508110170 | -35.508104240 | +0.0059 |
+  | range matched (`R=1.504661831902 fm`, `g3=-3.616018958557`) | -37.417407784 | -37.417399120 | +0.0087 |
+
+  Pair observables matched the benchmark (for the harder case
+  `a=14.054048140045 fm`, `r_e=1.52461524551 fm`). Using the committed
+  range-2.0 `alpha_320.txt` without matching the benchmark range gave
+  `E0=-30.043015 MeV` for the harder case (~58 keV high), so the
+  320-shape basis range must follow `R_2`.
+
 ## Legacy Python reference suite
 
 The frozen Python reference lives under `legacy/`. Its 23 tests

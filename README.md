@@ -528,6 +528,10 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   locally by `docs/build_note.sh` and ignored by Git.
 - [`docs/testing.md`](docs/testing.md) — native build, CTest and
   reference-data gates.
+- [`docs/TrineutronBenchmark.txt`](docs/TrineutronBenchmark.txt) —
+  trapped unitary trineutron benchmark specification and reference table.
+- [`docs/SU4_CG_2NF_3NF_Benchmarks.txt`](docs/SU4_CG_2NF_3NF_Benchmarks.txt)
+  — SU(4)-invariant 2NF+3NF correlated-Gaussian benchmark compilation.
 - [`docs/codestyle.md`](docs/codestyle.md) — style, equation references
   and commit gates.
 - [`docs/open-items.md`](docs/open-items.md) and

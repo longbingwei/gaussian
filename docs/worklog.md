@@ -1,3 +1,22 @@
+# 2026-12-26: R246 commit and document benchmark specifications
+
+- Committed the two external benchmark sources under `docs/`:
+  `TrineutronBenchmark.txt` (trapped unitary 3n specification and HO
+  reference table) and `SU4_CG_2NF_3NF_Benchmarks.txt` (SU(4)-invariant
+  normalized separable 2NF+3NF CG benchmarks for triton/alpha).
+- Documented both in `docs/README.md` (index and reading order),
+  root `README.md` (documentation list), and `docs/testing.md`
+  "Committed benchmark specifications", including the R225 3n L=1
+  reproduction (`triton_l1_320/640` vs `9.379206842`/`4.659993088` MeV)
+  and the 320-shape A=4 alpha check: harder `-30.100800265` vs
+  `-30.100820276`, zero-3NF `-35.508104240` vs `-35.508110170`, and
+  range-matched `-37.417399120` vs `-37.417407784` MeV (+0.020,
+  +0.0059 and +0.0087 keV), with the Kmass/temporary-fixture
+  `mN=938.91799983344` and range-matched basis note.
+- Checks: `cmake --build build --target gausscode` passed; Markdown
+  relative-link check (0 missing) and `git diff --check` clean. No code
+  or solver changes.
+
 # 2026-12-26: R245 add realistic A=4 alpha L=0/L=1/L=2 examples and bases
 
 - Committed deterministic A=4 alpha trial bases under

@@ -1,0 +1,135 @@
+TRAPPED UNITARY TRINEUTRON: BENCHMARK SPECIFICATION
+=================================================
+25 December 2026
+
+Purpose: independent reproduction of the ground-state energies using a
+correlated Gaussian (CG), oscillator, or other few-body solver. The
+reference energies below were obtained by direct HO matrix calculations,
+NOT by a 3n CG calculation. No bandwidth truncation was used for the HO
+reference results. The previous CG 4n calculation used this same 2NF.
+
+1. MODEL AND INPUT PARAMETERS
+-----------------------------
+Three equal-mass neutrons in a common isotropic harmonic trap.
+Use hbar^2/m_N = 41.4710733 MeV fm^2 (exact numerical input for this benchmark).
+Particle labels: 1 and 2 spin-up, 3 spin-down; antisymmetrize under 1 <-> 2.
+Equivalently, use fully antisymmetric spin-space states with a singlet
+S-wave interaction. Do not multiply the unlike-spin interaction by an
+extra spin factor.
+
+Mass-scaled Jacobi vectors (fm):
+  x1 = (r1 - r3)/sqrt(2)
+  x2 = (r1 + r3 - 2*r2)/sqrt(6)
+The center of mass is removed.
+
+Intrinsic Hamiltonian:
+  H_int = T_int + U_int + V13 + V23
+  T_int = -(hbar^2/(2*m_N)) * (Laplacian_x1 + Laplacian_x2)
+  U_int = (m_N*omega^2/2) * (|x1|^2 + |x2|^2)
+        = (hbar*omega)^2/(2*(hbar^2/m_N)) * (|x1|^2 + |x2|^2)
+
+Rank-one NONLOCAL separable Gaussian 2NF in each unlike-spin pair ab:
+  y_ab = (r_a - r_b)/sqrt(2)
+  chi_R(y) = (4/(pi*R^2))^(3/4) * exp(-2*|y|^2/R^2)
+  integral d^3y |chi_R(y)|^2 = 1
+  V_ab(y,y') = g2 * chi_R(y) * chi_R(y')
+The operator acts as identity on the pair-adapted spectator coordinate.
+In unscaled physical relative coordinate r = r_a-r_b, the equivalent
+normalized form factor is (2/(pi*R^2))^(3/4) * exp(-|r|^2/R^2).
+Use the corresponding relative kinetic operator -hbar^2/m_N * Laplacian_r.
+This is NOT a local Gaussian potential g2*exp(-r^2/R^2).
+No same-spin S-wave interaction, no NLO/N2LO, no explicit 3NF,
+no tensor, no spin-orbit, no Coulomb.
+
+Parameter                       Value
+R (regulator range)             1.000000 fm
+g2 = -hbar^2/(m_N*R^2)         -41.4710733 MeV
+1/a_nn (unitarity)               0 fm^(-1)
+r_e = 2*sqrt(2/pi)*R              1.595769122 fm
+b_star = R/2                     0.500000 fm
+hbar*omega_star = 4*hbar^2/(m_N*R^2) = 165.8842932 MeV
+g2/(hbar*omega_star)            -0.250000000
+
+Dimensionless variables:
+  x = omega/omega_star
+  b_omega = sqrt(hbar/(m_N*omega)) = b_star/sqrt(x)
+  rho = R/b_omega = 2*sqrt(x)
+  z = (x-1)/(x+1)
+  epsilon_A = E_A,int/(hbar*omega)
+  E_A,total = E_A,int + 1.5*hbar*omega (COM in its oscillator ground state)
+
+2. TARGET SECTOR
+----------------
+L^pi = 1^-, S = 1/2. Total J^pi = 1/2^- and 3/2^- are degenerate,
+since orbital and spin rotations are independent in this model.
+The target energy is the lowest interacting eigenenergy in this sector,
+excluding the COM energy.
+
+3. NUMERICAL REFERENCE TABLE (NO BANDWIDTH TRUNCATION)
+----------------------------------------------------
+x       : omega/omega_star
+hw_MeV  : hbar*omega in MeV
+rho     : R/b_omega
+eps2    : two-neutron intrinsic energy divided by hbar*omega (cross-check)
+eps3    : three-neutron intrinsic energy divided by hbar*omega
+E3int_MeV : eps3 * hw_MeV
+E3tot_MeV : (eps3+1.5) * hw_MeV
+M       : number of full odd intrinsic HO shells, N=2m+1, 0<=m<M
+Qhyp    : cutoff on active hyperangular channels K=2q+1, 0<=q<Qhyp
+          (this is NOT a single-K projection or a total-J quantum number).
+
+The numerical table is plain whitespace-separated text.
+The stored HO ratios are rounded to 9 decimal places for reproducibility;
+digits are not a statement of proven accuracy. Compare converged CG
+energies to eps3, not to eps3+1.5, unless including the COM.
+
+         x          hw_MeV           rho          eps2          eps3       E3int_MeV       E3tot_MeV      M   Qhyp
+  1.000000   165.884293200   2.000000000   1.250000000   3.625000000   601.330562850   850.157002650    256    256
+  0.250000    41.471073300   1.000000000   0.901169168   3.123241415   129.524173638   191.730783588    256    256
+  0.100000    16.588429320   0.632455532   0.742817595   2.939537961    48.762317692    73.644961672    256    256
+  0.050000     8.294214660   0.447213595   0.665026183   2.871390566    23.815929724    36.257251714    256    256
+  0.020000     3.317685864   0.282842712   0.599721708   2.827032826     9.379206842    14.355735638   2048    128
+  0.010000     1.658842932   0.200000000   0.568650600   2.809182833     4.659993088     7.148257486   2048    128
+  0.005000     0.829421466   0.141421356   0.547558110   2.797776316     2.320535733     3.564667932   8192    256
+  0.002000     0.331768586   0.089442719   0.529503655   2.788237933     0.925049758     1.422702637   8192    256
+  0.001000     0.165884293   0.063245553   0.520652208   2.783588218     0.461753564     0.710580004   8192    256
+  0.000500     0.082942147   0.044721360   0.514496872   2.780354810     0.230608596     0.355021816  16384    512
+
+Weak-trap endpoint (x -> 0; NOT a calculation at omega=0):
+  eps2 -> 0.5
+  eps3 -> 2.772705094 (numerical cubic extrapolation in sqrt(x),
+                       using x = 0.005, 0.002, 0.001, 0.0005)
+  eps3 -> 2.772724267 (zero-range reference value)
+  E3int -> 0 MeV along the trapped gas-like branch.
+The extrapolation is not an exact finite-range calculation.
+The x=0.00025 HO result was excluded from the reference table because
+its radial cutoff was not sufficiently converged.
+
+4. CHECKS FOR INDEPENDENT IMPLEMENTATIONS
+--------------------------------------
+(a) Matched trap (x=1):
+    eps2 = 1.25 exactly
+    eps3 = 29/8 = 3.625 exactly
+    eps3,total = 5.125 exactly
+    (eps3,total denotes E3,total/(hbar*omega).)
+
+(b) Optional Faddeev/secular-matrix checks:
+    K_ij = (1-D_i)*delta_ij + X_ij, with indices i,j the L=1
+    spectator radial HO states in the physical-trap basis.
+    Direct-only (omit all X): eps3 = eps2 + 2.5 at any x.
+    Zero-range limits:
+        direct only                 3.000000000
+        diagonal K (1-D_i+X_ii; w=0) 2.780567974
+        full K                      2.772724267 (reference)
+    The bandwidth-zero result still includes exchange X_00; it is NOT
+    the direct-only result. At x=1, full K and diagonal K coincide.
+
+(c) Check variational/cutoff convergence separately for each x.
+    At weaker traps, larger oscillator bases or trap-adapted CG widths
+    are needed. Do not use the zero-range reference to tune the
+    finite-R interaction. The only tuning is the two-body unitarity
+    condition given in section 1.
+
+Source of finite-frequency 3n data: unitary_neutrons/summary.csv in
+UnitaryNeutronHO_sources.zip, also summarized in UnitaryNeutronHO.tex.
+Diagonal secular endpoint: TrineutronSecularBandwidth.tex.
