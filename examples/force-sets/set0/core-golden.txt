@@ -1,0 +1,17 @@
+# gausscode Set-0 core golden rows (R253).
+#
+# Numeric baseline generated from temporary copies of set0/deuteron.inv
+# and set0/set0.inv with the W1 derivative-contact strengths of
+# c1s0-w1/c3s1-w1 set to 0.0 (O63 redesign). The committed
+# set0/set0-core.inv omits the contacts; A=2 disables 3NF/4NF terms.
+# Radii are ignored because the initial analytic engine defers them
+# (O64). Target metadata labels are contact-free.
+#
+# Runs use toy-bases/{deuteron,triton,alpha}.txt, force_set=0,
+# fixture trap hbar*omega0, stop_at=W2 and fixture overlap_tolerance.
+# columns: system channel reference_rank total_rank response_dimension
+#          e0_mev e1_mev e2_mev cumulative_mev
+deuteron 1S0 4 4 3 -1.7320140142485791 -4.6942356574181945 -1.5470742130265083 -7.973323884693283
+deuteron 3S1 4 4 3 -1.7320140142485791 -2.3471178287090972 -0.38676855325662707 -4.465900396214304
+triton A=3 L=0 2S+1=2 J=1/2 T=1/2 parity=+ 8 8 7 -7.692873814503899 -9.91656533689926 -0.20955670184550645 -17.818995853248666
+alpha A=4 L=0 2S+1=1 J=0 T=0 parity=+ 8 8 7 -16.332086040205603 -19.481957509180006 -0.8935428766907264 -36.70758642607633

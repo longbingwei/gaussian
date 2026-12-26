@@ -1,3 +1,44 @@
+# 2026-12-26: R253 add metadata two-runner framework and Set-0 core slice
+
+- Added `cpp/inc/gausscode/RunnerMetadata.h`, `cpp/src/RunnerMetadata.cpp`:
+  shared command/option/job-key metadata and parser/usage generator for
+  `easy` (`job`, `run`, `capabilities`) and `expert` (`solve`, `perturb`)
+  profiles; `--help` works at top level and per command.
+- Added shared services `cpp/inc/gausscode/RunnerServices.h`,
+  `cpp/src/RunnerServices.cpp` (`operatorSetFromForceSet`, run-case and
+  request builders, one record builder, shared CSV/table output) and
+  `RunnerCommands.*`; no duplicate parser/record/output paths between
+  runners.
+- Added `gausscode-easy` (`cpp/app/GausscodeEasy.cpp`,
+  `cpp/src/RunnerEasy.cpp`): Set-0 core (`profile=core`,
+  `set0/set0-core.inv`) `job`/`run`/`capabilities`, A=2 no-many-body
+  option handling, explicit `n/a` radii and `radii=not-computed`
+  records, rejection of contact/standard inventories and radius-dependent
+  options/job keys.
+- Added `gausscode-expert` (`cpp/app/GausscodeExpert.cpp`,
+  `cpp/src/RunnerExpert.cpp`): explicit analytic `solve` (default H0
+  stop) and `perturb` (default W2) with separable pair and repeatable
+  scalar 3NF/4NF terms, same shared output/record path.
+- `cpp/inc/gausscode/Csv.h`, `cpp/src/Csv.cpp`, `cpp/src/TableOutput.cpp`:
+  `PerturbativeRow::radiiComputed` controls explicit `n/a` radii in CSV
+  and table output (default true keeps legacy behavior unchanged).
+- Added `examples/force-sets/set0/{deuteron,triton,alpha}-core.job`,
+  `set0/core-golden.txt` (numeric golden rows from temporary
+  zero-strength-contact inventories per O63), and updated
+  `examples/force-sets/README.md`, `docs/manual.md` (two-runner CLI
+  parameters), `docs/forces.md` (capability map).
+- `CMakeLists.txt`: `gausscode_runner` now holds the runner framework and
+  links `cgv2_force_sets`; added `gausscode-easy`/`gausscode-expert`
+  binaries and `TestTwoRunnerCli` (`cpp/tests/TestTwoRunnerCli.cpp`).
+- Checks: `TestTwoRunnerCli`, `TestTwoRunnerEngine`, `TestSet0Cli`,
+  `TestSet0Examples`, `TestCgv2ForceSet`, `TestCgv2GoldenRows`,
+  `TestCgv2Cli` and `TestCli` passed; reference-data check
+  (`python legacy/scripts/check_examples.py`) OK (reference data within
+  acceptance); clang-format dry-run and `git diff --check` clean. Full
+  Set-0 inventory, legacy
+  `gausscode`/`gausscode-cgv2` behavior and golden rows remain untouched;
+  radii deferred under O64, derivative contacts under O63.
+
 # 2026-12-26: R252 add kernel-independent operator model and Set-0 analytic engine
 
 - `cpp/inc/gausscode/OperatorModel.h`: `OperatorTerm`/`OperatorSet`

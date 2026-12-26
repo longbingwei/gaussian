@@ -61,7 +61,7 @@ interfaces; this memo is the capability index.
 | A=2 force-set channel path | channel-resolved 1S0/3S1 radial Gaussian H0 + W1 separable pair/contacts | `PerturbativeSector` A=2 explicit channel, CLI deuteron `--inventory` | A=2 S-wave first cut (no 3NF/4NF, no SD/3P0 contacts/non-S-wave blocks); legacy dense deuteron unchanged |
 | Set-1 W1 table source | standalone incremental W1 nn2b table (no H0 table) | `TableW1Source`; `--nn-table-w1`; `table-w1` inventory term | A=2 S-wave; A=3/4 full named/pw/scalar; A=5/6 S/L0 S-wave; A=5 P full; A=5/6 SD S-wave+SD/L0<->L2; record/CSV W1 table provenance |
 | Set-2 separable H0/W1 | independent central+spin-spin separable 2NF in H0 and W1 | `force_set=2`; H0/W1 `SeparablePair`; `spec.separableH0` | A=2 channel path, A=3,4 explicit sectors, A=5,6 selected-component/SD-response cluster paths; golden rows in `TestSet2A2`/`TestSet2A3A4`/`TestSet2A5A6` |
-| Force-set example tiers | committed tiny A=2–6 jobs, toy bases, tables and per-system inventories; realistic A=2/A=3/A=4 L=0/L=1/L=2 jobs and 160/320/640 realistic bases | `examples/force-sets/set{0,1,2}`, `examples/force-sets/realistic`, `examples/force-sets/bases` | `TestSet0/1/2Examples` (`setN;examples;fast;cli`); realistic A=2/A=3/A=4 job `--check` in `TestCgv2Cli` |
+| Force-set example tiers | committed tiny A=2–6 jobs, toy bases, tables and per-system inventories; realistic A=2/A=3/A=4 L=0/L=1/L=2 jobs and 160/320/640 realistic bases; contact-free Set-0 core inventory `set0-core.inv`, `{deuteron,triton,alpha}-core.job` and numeric baseline `core-golden.txt` (R253) | `examples/force-sets/set{0,1,2}`, `examples/force-sets/realistic`, `examples/force-sets/bases` | `TestSet0/1/2Examples` (`setN;examples;fast;cli`); realistic A=2/A=3/A=4 job `--check` in `TestCgv2Cli`; `TestTwoRunnerCli` core jobs/goldens |
 
 The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
 separable Gaussian projectors. There is no spin-isospin-dependent 3NF,
@@ -530,6 +530,30 @@ metadata, per-front-end key policies and fixture/basis I/O;
 direct/legacy handlers (`GausscodeDirectHandler.cpp`,
 `GausscodeLegacyHandler.cpp`). See O58/O59 in `open-items.md` and
 `cgv1-app-split-plan.md`.
+
+## Two-runner framework slice (R253)
+
+- `gausscode_runner` static library holds the shared metadata runner
+  framework, command dispatch, force-set-to-`OperatorSet` adapter,
+  run-case/request construction, preflight and record/output services
+  (`RunnerMetadata.*`, `RunnerServices.*`, `RunnerCommands.*`,
+  `RunnerEasy.cpp`, `RunnerExpert.cpp`) plus the R252 `EngineAnalytic`
+  backend. No standalone service CLIs.
+- `gausscode-easy` (temporary high-level profile) provides `job`, `run`
+  and `capabilities` for the Set-0 core profile (`profile = core`,
+  contact-free `set0-core.inv`; A=2 no many-body, A=3 4NF zero/absent,
+  A=4 3NF+4NF active). `gausscode-expert` provides explicit analytic
+  `solve`/`perturb` commands (`--pair_h0`, `--pair_w1`, repeatable
+  `--term`/`--term_w1`). Shared output is CSV/table; radii are deferred
+  (O64) with explicit `n/a` and `radii=not-computed`, and radius-
+  dependent options/job keys are rejected.
+- Numeric golden rows for Set-0 core (`set0/core-golden.txt`) match a
+  temporary copy of the default Set-0 inventory with W1 derivative-
+  contact strengths set to zero (O63); energies/ranks/response/source
+  splits match, radii are ignored, and target metadata is contact-free.
+- Existing `gausscode`/`gausscode-cgv2` behavior, full Set-0 inventory,
+  and O63/O64 boundaries are unchanged; see `manual.md` "Two-runner CLI"
+  and `two-runner-plan.md`.
 
 ## Register pointers
 

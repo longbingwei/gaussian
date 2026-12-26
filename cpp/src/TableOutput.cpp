@@ -133,8 +133,10 @@ void writePerturbativeTable(std::ostream &stream,
                             const std::vector<PerturbativeRow> &rows) {
   bool hasPointProton = false, hasCharge = false, hasResponseSvm = false;
   for (const PerturbativeRow &row : rows) {
-    hasPointProton = hasPointProton || row.pointProtonRadiusFm.has_value();
-    hasCharge = hasCharge || row.chargeRadiusFm.has_value();
+    hasPointProton = hasPointProton || row.pointProtonRadiusFm.has_value() ||
+                     !row.radiiComputed;
+    hasCharge =
+        hasCharge || row.chargeRadiusFm.has_value() || !row.radiiComputed;
     hasResponseSvm = hasResponseSvm || row.responseSvm != "off";
   }
   std::vector<std::string> headers = {
@@ -159,29 +161,36 @@ void writePerturbativeTable(std::ostream &stream,
   std::vector<std::vector<std::string>> cells;
   cells.reserve(rows.size());
   for (const PerturbativeRow &row : rows) {
-    std::vector<std::string> line = {row.system,
-                                     row.channel,
-                                     fixed6(row.h0Mev),
-                                     std::to_string(row.index),
-                                     std::to_string(row.shapes),
-                                     std::to_string(row.referenceRank),
-                                     std::to_string(row.totalRank),
-                                     std::to_string(row.responseDimension),
-                                     fixed6(row.e0Mev),
-                                     fixed6(row.e1Mev),
-                                     fixed6(row.e2DirectMev),
-                                     fixed6(row.e2IterMev),
-                                     fixed6(row.e2Mev),
-                                     fixed6(row.cumulativeMev),
-                                     fixed6(row.matterRadiusFm),
-                                     fixed6(row.deltaMatterRadiusFm)};
+    std::vector<std::string> line = {
+        row.system,
+        row.channel,
+        fixed6(row.h0Mev),
+        std::to_string(row.index),
+        std::to_string(row.shapes),
+        std::to_string(row.referenceRank),
+        std::to_string(row.totalRank),
+        std::to_string(row.responseDimension),
+        fixed6(row.e0Mev),
+        fixed6(row.e1Mev),
+        fixed6(row.e2DirectMev),
+        fixed6(row.e2IterMev),
+        fixed6(row.e2Mev),
+        fixed6(row.cumulativeMev),
+        row.radiiComputed ? fixed6(row.matterRadiusFm) : std::string("n/a"),
+        row.radiiComputed ? fixed6(row.deltaMatterRadiusFm)
+                          : std::string("n/a")};
     if (hasPointProton) {
-      line.push_back(optionalFixed6(row.pointProtonRadiusFm));
-      line.push_back(optionalFixed6(row.deltaPointProtonRadiusFm));
+      line.push_back(row.radiiComputed ? optionalFixed6(row.pointProtonRadiusFm)
+                                       : std::string("n/a"));
+      line.push_back(row.radiiComputed
+                         ? optionalFixed6(row.deltaPointProtonRadiusFm)
+                         : std::string("n/a"));
     }
     if (hasCharge) {
-      line.push_back(optionalFixed6(row.chargeRadiusFm));
-      line.push_back(optionalFixed6(row.deltaChargeRadiusFm));
+      line.push_back(row.radiiComputed ? optionalFixed6(row.chargeRadiusFm)
+                                       : std::string("n/a"));
+      line.push_back(row.radiiComputed ? optionalFixed6(row.deltaChargeRadiusFm)
+                                       : std::string("n/a"));
     }
     if (hasResponseSvm) {
       line.push_back(row.responseSvm);
@@ -426,17 +435,27 @@ void writePerturbativeSummary(std::ostream &stream,
     writeSummaryNumber(stream, "E1", row.e1Mev, "MeV");
     writeSummaryNumber(stream, "E2", row.e2Mev, "MeV");
     writeSummaryNumber(stream, "E_cumulative", row.cumulativeMev, "MeV");
-    writeSummaryNumber(stream, "r_m", row.matterRadiusFm, "fm");
-    writeSummaryNumber(stream, "dr_m", row.deltaMatterRadiusFm, "fm");
-    if (row.pointProtonRadiusFm) {
-      writeSummaryNumber(stream, "r_p", *row.pointProtonRadiusFm, "fm");
-      if (row.deltaPointProtonRadiusFm)
-        writeSummaryNumber(stream, "dr_p", *row.deltaPointProtonRadiusFm, "fm");
-    }
-    if (row.chargeRadiusFm) {
-      writeSummaryNumber(stream, "r_ch", *row.chargeRadiusFm, "fm");
-      if (row.deltaChargeRadiusFm)
-        writeSummaryNumber(stream, "dr_ch", *row.deltaChargeRadiusFm, "fm");
+    if (!row.radiiComputed) {
+      writeSummaryText(stream, "r_m", "n/a");
+      writeSummaryText(stream, "dr_m", "n/a");
+      writeSummaryText(stream, "r_p", "n/a");
+      writeSummaryText(stream, "dr_p", "n/a");
+      writeSummaryText(stream, "r_ch", "n/a");
+      writeSummaryText(stream, "dr_ch", "n/a");
+    } else {
+      writeSummaryNumber(stream, "r_m", row.matterRadiusFm, "fm");
+      writeSummaryNumber(stream, "dr_m", row.deltaMatterRadiusFm, "fm");
+      if (row.pointProtonRadiusFm) {
+        writeSummaryNumber(stream, "r_p", *row.pointProtonRadiusFm, "fm");
+        if (row.deltaPointProtonRadiusFm)
+          writeSummaryNumber(stream, "dr_p", *row.deltaPointProtonRadiusFm,
+                             "fm");
+      }
+      if (row.chargeRadiusFm) {
+        writeSummaryNumber(stream, "r_ch", *row.chargeRadiusFm, "fm");
+        if (row.deltaChargeRadiusFm)
+          writeSummaryNumber(stream, "dr_ch", *row.deltaChargeRadiusFm, "fm");
+      }
     }
     if (!row.pairH0.empty())
       writeSummaryText(stream, "pair H0", formatPairStrength(row.pairH0));

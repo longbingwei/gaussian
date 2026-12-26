@@ -1,0 +1,528 @@
+// R253: metadata-driven two-runner CLI slice tests (gausscode-easy high-level
+// Set-0 core + minimal gausscode-expert explicit analytic commands).
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <unistd.h>
+
+#include "gausscode/RunnerMetadata.h"
+
+namespace fs = std::filesystem;
+using namespace gausscode;
+
+namespace {
+
+int failures = 0;
+void check(bool cond, const char *expr, int line) {
+  if (!cond) {
+    std::printf("FAIL %s:%d: %s\n", __FILE__, line, expr);
+    ++failures;
+  }
+}
+void checkClose(double got, double want, double tol, const char *expr,
+                int line) {
+  if (!(std::fabs(got - want) <= tol * std::max(1.0, std::fabs(want)))) {
+    std::printf("FAIL %s:%d: %s: got %.12g want %.12g\n", __FILE__, line, expr,
+                got, want);
+    ++failures;
+  }
+}
+#define CHECK(expr) check((expr), #expr, __LINE__)
+#define CHECK_CLOSE(got, want, tol)                                            \
+  checkClose((got), (want), (tol), #got, __LINE__)
+
+std::string readAll(const fs::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
+void writeText(const fs::path &path, const std::string &text) {
+  std::ofstream out(path);
+  out << text;
+}
+
+std::vector<std::vector<std::string>> readCsv(const fs::path &path) {
+  std::vector<std::vector<std::string>> rows;
+  std::ifstream in(path);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    std::vector<std::string> fields;
+    std::string field;
+    bool quoted = false;
+    for (size_t i = 0; i < line.size(); ++i) {
+      const char c = line[i];
+      if (quoted) {
+        if (c == '"') {
+          if (i + 1 < line.size() && line[i + 1] == '"') {
+            field += '"';
+            ++i;
+          } else {
+            quoted = false;
+          }
+        } else {
+          field += c;
+        }
+      } else if (c == '"') {
+        quoted = true;
+      } else if (c == ',') {
+        fields.push_back(field);
+        field.clear();
+      } else {
+        field += c;
+      }
+    }
+    fields.push_back(field);
+    rows.push_back(fields);
+  }
+  return rows;
+}
+
+int runCapture(const std::string &binary, const std::string &args,
+               const fs::path &out, const fs::path &err,
+               const fs::path &cwd = fs::path()) {
+  const std::string bin = std::string("\"") + binary + "\"";
+  std::string cmd = bin + " " + args;
+  if (!cwd.empty())
+    cmd = "cd \"" + cwd.string() + "\" && " + cmd;
+  cmd += " > \"" + out.string() + "\" 2> \"" + err.string() + "\"";
+  return std::system(cmd.c_str());
+}
+
+std::string recordField(const std::string &record, const std::string &key) {
+  std::istringstream in(record);
+  std::string token;
+  const std::string prefix = key + "=";
+  while (in >> token)
+    if (token.rfind(prefix, 0) == 0)
+      return token.substr(prefix.size());
+  return "";
+}
+
+bool hasCommand(RunnerProfile profile, const std::string &name) {
+  for (const RunnerCommandSpec &cmd : runnerCommandSpecs(profile))
+    if (name == cmd.name)
+      return true;
+  return false;
+}
+
+struct GoldenRow {
+  std::string system;
+  std::string channel;
+  int referenceRank{0};
+  int totalRank{0};
+  int responseDimension{0};
+  double e0{0.0};
+  double e1{0.0};
+  double e2{0.0};
+  double cumulative{0.0};
+};
+
+std::vector<GoldenRow> readGolden(const fs::path &path) {
+  std::vector<GoldenRow> rows;
+  std::ifstream in(path);
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty() || line[0] == '#')
+      continue;
+    std::istringstream ss(line);
+    std::vector<std::string> tokens;
+    std::string token;
+    while (ss >> token)
+      tokens.push_back(token);
+    if (tokens.size() < 9)
+      continue;
+    GoldenRow row;
+    const size_t base = tokens.size() - 7;
+    row.system = tokens[0];
+    for (size_t i = 1; i < base; ++i) {
+      if (!row.channel.empty())
+        row.channel += " ";
+      row.channel += tokens[i];
+    }
+    row.referenceRank = std::stoi(tokens[base + 0]);
+    row.totalRank = std::stoi(tokens[base + 1]);
+    row.responseDimension = std::stoi(tokens[base + 2]);
+    row.e0 = std::stod(tokens[base + 3]);
+    row.e1 = std::stod(tokens[base + 4]);
+    row.e2 = std::stod(tokens[base + 5]);
+    row.cumulative = std::stod(tokens[base + 6]);
+    rows.push_back(row);
+  }
+  return rows;
+}
+
+void checkMetadata() {
+  for (RunnerProfile profile : {RunnerProfile::Easy, RunnerProfile::Expert}) {
+    const auto &commands = runnerCommandSpecs(profile);
+    const auto &flags = runnerFlagSpecs(profile);
+    const auto &keys = runnerJobKeyInfos(profile);
+    CHECK(!commands.empty());
+    CHECK(!flags.empty());
+    CHECK(!keys.empty());
+    CHECK(!runnerProfileName(profile).empty());
+    const std::string usage = runnerUsage(
+        profile, profile == RunnerProfile::Easy ? "easy" : "expert");
+    for (const RunnerCommandSpec &cmd : commands) {
+      CHECK(cmd.name && *cmd.name);
+      CHECK(cmd.summary && *cmd.summary);
+      CHECK(usage.find(cmd.name) != std::string::npos);
+    }
+    for (const JobKeyInfo &key : keys) {
+      CHECK(key.name && *key.name);
+      CHECK(key.help && *key.help);
+      CHECK(isRunnerJobKey(profile, key.name));
+      CHECK(usage.find(key.name) != std::string::npos);
+    }
+    CHECK(usage.find("--") != std::string::npos);
+    for (const RunnerFlagSpec &flag : flags) {
+      CHECK(flag.name && *flag.name);
+      CHECK(flag.help && *flag.help);
+      if (flag.takesValue)
+        CHECK(flag.valueName && *flag.valueName);
+      const std::string name = flag.name;
+      CHECK(usage.find("--" + name) != std::string::npos);
+      std::vector<std::string> args = {"--" + name};
+      if (flag.takesValue)
+        args.push_back(name == "levels" ? "1" : "value");
+      const RunnerParsedArgs parsed = parseRunnerArgs(profile, args);
+      CHECK(parsed.has(name));
+      if (flag.takesValue)
+        CHECK(parsed.last(name) == (name == "levels" ? "1" : "value"));
+      bool threw = false;
+      try {
+        (void)parseRunnerArgs(profile, {"--not-a-runner-option"});
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+    bool threw = false;
+    try {
+      (void)parseRunnerArgs(profile, {"--basis"});
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
+  CHECK(runnerProfileName(RunnerProfile::Easy) == "easy");
+  CHECK(runnerProfileName(RunnerProfile::Expert) == "expert");
+  CHECK(hasCommand(RunnerProfile::Easy, "job"));
+  CHECK(hasCommand(RunnerProfile::Easy, "run"));
+  CHECK(hasCommand(RunnerProfile::Easy, "capabilities"));
+  CHECK(!hasCommand(RunnerProfile::Easy, "solve"));
+  CHECK(hasCommand(RunnerProfile::Expert, "solve"));
+  CHECK(hasCommand(RunnerProfile::Expert, "perturb"));
+  CHECK(!hasCommand(RunnerProfile::Expert, "job"));
+  CHECK(runnerJobKeyNamesText(RunnerProfile::Easy).find("inventory") !=
+        std::string::npos);
+  CHECK(runnerJobKeyNamesText(RunnerProfile::Expert).find("pair_h0") !=
+        std::string::npos);
+}
+
+} // namespace
+
+int main() {
+  const fs::path root = fs::path(GAUSSCODE_SOURCE_DIR);
+  const fs::path base = root / "examples" / "force-sets";
+  const fs::path set0 = base / "set0";
+  const fs::path toys = base / "toy-bases";
+  const fs::path dir =
+      fs::temp_directory_path() /
+      ("gausscode_two_runner_" + std::to_string((long long)getpid()));
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  const fs::path out = dir / "out.txt";
+  const fs::path err = dir / "err.txt";
+  const fs::path csv = dir / "out.csv";
+  const fs::path rec = dir / "out.rec";
+  const std::string easy = EASY_BINARY;
+  const std::string expert = EXPERT_BINARY;
+  const std::string invCore = (set0 / "set0-core.inv").string();
+  const std::string invFull = (set0 / "set0.inv").string();
+
+  checkMetadata();
+
+  // 1. Help, usage and unknown command behavior.
+  {
+    CHECK(runCapture(easy, "--help", out, err) == 0);
+    const std::string help = readAll(out);
+    CHECK(help.find("gausscode-easy <command>") != std::string::npos);
+    CHECK(help.find("job") != std::string::npos);
+    CHECK(help.find("capabilities") != std::string::npos);
+    CHECK(runCapture(expert, "--help", out, err) == 0);
+    const std::string helpExpert = readAll(out);
+    CHECK(helpExpert.find("gausscode-expert <command>") != std::string::npos);
+    CHECK(helpExpert.find("solve") != std::string::npos);
+    CHECK(helpExpert.find("perturb") != std::string::npos);
+    CHECK(runCapture(easy, "not-a-command", out, err) != 0);
+    CHECK(runCapture(easy, "--version", out, err) == 0);
+    CHECK(readAll(out).find("gausscode-easy ") != std::string::npos);
+    CHECK(runCapture(easy, "job --help", out, err) == 0);
+    CHECK(readAll(out).find("usage: gausscode-easy job") != std::string::npos);
+    CHECK(runCapture(expert, "solver --help", out, err) != 0);
+  }
+
+  // 2. Capabilities: core profile accepted; standard/contact and non-Set-0
+  // rejected.
+  {
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + invCore + "\" --basis \"" +
+                         (toys / "deuteron.txt").string() + "\"",
+                     out, err) == 0);
+    const std::string text = readAll(out);
+    CHECK(text.find("profile: core\n") != std::string::npos);
+    CHECK(text.find("radii: not-computed\n") != std::string::npos);
+    CHECK(text.find("capability: ok\n") != std::string::npos);
+    CHECK(
+        runCapture(easy,
+                   "capabilities --inventory \"" + invCore + "\" --force_set 1",
+                   out, err) != 0);
+    CHECK(runCapture(easy, "capabilities --inventory \"" + invFull + "\"", out,
+                     err) != 0);
+    CHECK(readAll(err).find("profile=core") != std::string::npos);
+  }
+
+  // 3. Set-0 core golden rows for A=2,3,4 via job files: numeric baseline,
+  // explicit n/a radii, contact-free target labels.
+  const std::vector<GoldenRow> goldens = readGolden(set0 / "core-golden.txt");
+  CHECK(goldens.size() == 4);
+  const char *systems[] = {"deuteron", "triton", "alpha"};
+  size_t goldenIndex = 0;
+  for (const char *system : systems) {
+    const fs::path job = set0 / (std::string(system) + "-core.job");
+    const fs::path outCsv = dir / (std::string(system) + ".csv");
+    CHECK(runCapture(easy,
+                     "job \"" + job.string() + "\" csv=\"" + outCsv.string() +
+                         "\"",
+                     out, err, root) == 0);
+    const auto rows = readCsv(outCsv);
+    const int expectedRows = std::string(system) == "deuteron" ? 2 : 1;
+    CHECK((int)rows.size() == expectedRows + 1);
+    if ((int)rows.size() != expectedRows + 1)
+      continue;
+    for (int r = 1; r <= expectedRows; ++r) {
+      // Each row has the 47-column shared CSV schema.
+      CHECK(rows[r].size() == 47);
+      if (rows[r].size() != 47)
+        continue;
+      const GoldenRow &g = goldens.at(goldenIndex++);
+      CHECK(rows[r][0] == g.system);
+      CHECK(rows[r][1] == g.channel);
+      CHECK(std::stoi(rows[r][5]) == g.referenceRank);
+      CHECK(std::stoi(rows[r][6]) == g.totalRank);
+      CHECK(std::stoi(rows[r][7]) == g.responseDimension);
+      CHECK_CLOSE(std::stod(rows[r][8]), g.e0, 1e-9);
+      CHECK_CLOSE(std::stod(rows[r][9]), g.e1, 1e-9);
+      CHECK_CLOSE(std::stod(rows[r][12]), g.e2, 1e-9);
+      CHECK_CLOSE(std::stod(rows[r][13]), g.cumulative, 1e-9);
+      for (int col = 14; col <= 19; ++col)
+        CHECK(rows[r][col] == "n/a");
+      CHECK(rows[r][20] == "false");
+      if (std::string(system) == "deuteron") {
+        CHECK(rows[r][23] == "none");
+        CHECK(rows[r][44] == "none");
+      } else if (std::string(system) == "triton") {
+        CHECK(rows[r][23] == "W1");
+        CHECK(rows[r][44] == "H0,W1");
+      } else {
+        CHECK(rows[r][23] == "W1");
+        CHECK(rows[r][44] == "H0,W1");
+      }
+      for (const std::string &field : rows[r]) {
+        CHECK(field.find("c1s0-w1") == std::string::npos);
+        CHECK(field.find("c3s1-w1") == std::string::npos);
+      }
+    }
+  }
+  CHECK(goldenIndex == goldens.size());
+
+  // 4. High-level `run` with table output, explicit n/a radii, record
+  // metadata and preflight check/explain.
+  {
+    CHECK(runCapture(easy,
+                     "run --system alpha --basis \"" +
+                         (toys / "alpha.txt").string() + "\" --inventory \"" +
+                         invCore +
+                         "\" --force_set 0 --omega0 0.0 --format table "
+                         "--record \"" +
+                         rec.string() + "\"",
+                     out, err) == 0);
+    const std::string table = readAll(out);
+    CHECK(table.find("system: alpha\n") != std::string::npos);
+    CHECK(table.find("force set: 0 (su4-common, example-set0-core)\n") !=
+          std::string::npos);
+    CHECK(table.find("r_m") != std::string::npos);
+    CHECK(table.find("n/a") != std::string::npos);
+    CHECK(table.find("r_ch") != std::string::npos);
+    const std::string record = readAll(rec);
+    CHECK(record.rfind("record: mode=two-runner-easy ", 0) == 0);
+    CHECK(record.find("; ") == std::string::npos);
+    CHECK(recordField(record, "program") == "gausscode-easy");
+    CHECK(recordField(record, "command") == "run");
+    CHECK(recordField(record, "system") == "alpha");
+    CHECK(recordField(record, "profile") == "core");
+    CHECK(recordField(record, "force_set") == "0");
+    CHECK(recordField(record, "radii") == "not-computed");
+    CHECK(recordField(record, "status") == "ok");
+    CHECK(!recordField(record, "code_version").empty());
+
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "deuteron-core.job").string() +
+                         "\" --check",
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("radii: not-computed\n") != std::string::npos);
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "deuteron-core.job").string() +
+                         "\" --explain",
+                     out, err, root) == 0);
+    const std::string explain = readAll(out);
+    CHECK(explain.find("cases: 2\n") != std::string::npos);
+    CHECK(explain.find("radii: not-computed\n") != std::string::npos);
+  }
+
+  // 5. Radius-dependent options/job keys and standard contact inventories
+  // are rejected by the core profile.
+  {
+    CHECK(runCapture(easy,
+                     "run --system deuteron --basis \"" +
+                         (toys / "deuteron.txt").string() +
+                         "\" --inventory \"" + invCore +
+                         "\" --force_set 0 --matter-radius",
+                     out, err) != 0);
+    CHECK(readAll(err).find("unrecognized option") != std::string::npos);
+    const fs::path radiusJob = dir / "radius.job";
+    writeText(radiusJob, "system = deuteron\nbasis = \"" +
+                             (toys / "deuteron.txt").string() +
+                             "\"\ninventory = \"" + invCore +
+                             "\"\nforce_set = 0\nmatter_radius = 1.0\n");
+    CHECK(runCapture(easy, "job \"" + radiusJob.string() + "\"", out, err) !=
+          0);
+    CHECK(readAll(err).find("unknown job key 'matter_radius'") !=
+          std::string::npos);
+    CHECK(runCapture(easy,
+                     "run --system deuteron --basis \"" +
+                         (toys / "deuteron.txt").string() +
+                         "\" --inventory \"" + invFull + "\" --force_set 0",
+                     out, err) != 0);
+    CHECK(readAll(err).find("profile=core") != std::string::npos);
+  }
+
+  // 5b. Remaining high-level run options (levels/sector/two_mt/stop_at/
+  // overlap_tolerance) are parsed and handled.
+  {
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invCore +
+                         "\" --force_set 0 --omega0 0.0 --levels 1 "
+                         "--sector 0,1,1,1,1 --two_mt 1 --stop_at W1 "
+                         "--overlap_tolerance 1e-8 --format csv",
+                     out, err) == 0);
+    CHECK(readAll(out).find("triton,") != std::string::npos);
+    CHECK(readAll(out).find(",false,") != std::string::npos);
+  }
+
+  // 6. Low-level expert explicit analytic `perturb`: parity with high-level
+  // Set-0 core triton (energies/ranks/response/n/a radii) plus record.
+  {
+    const fs::path expertCsv = dir / "expert_triton.csv";
+    const fs::path expertRec = dir / "expert_triton.rec";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "triton.txt").string() +
+                         "\" --pair_h0 -17,2,-17,2 "
+                         "--pair_w1 -12,1.7,-6,1.7 "
+                         "--term 3,1.0,12.1012896718457 "
+                         "--term_w1 3,2.0,-4.0 --term_w1 4,1.2,1.5 "
+                         "--sector 0,1,1,1,1 --omega0 0.0 --csv \"" +
+                         expertCsv.string() + "\" --record \"" +
+                         expertRec.string() + "\"",
+                     out, err) == 0);
+    const auto expertRows = readCsv(expertCsv);
+    CHECK(expertRows.size() == 2);
+    const fs::path coreCsv = dir / "core_triton.csv";
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invCore + "\" --force_set 0 --omega0 0.0 --csv \"" +
+                         coreCsv.string() + "\"",
+                     out, err) == 0);
+    const auto coreRows = readCsv(coreCsv);
+    CHECK(expertRows.size() == 2 && coreRows.size() == 2);
+    if (expertRows.size() == 2 && coreRows.size() == 2 &&
+        expertRows[1].size() == 47 && coreRows[1].size() == 47) {
+      for (int col = 2; col <= 13; ++col)
+        CHECK(expertRows[1][col] == coreRows[1][col]);
+      for (int col = 14; col <= 19; ++col) {
+        CHECK(expertRows[1][col] == "n/a");
+        CHECK(coreRows[1][col] == "n/a");
+      }
+    }
+    const std::string record = readAll(expertRec);
+    CHECK(record.rfind("record: mode=two-runner-expert ", 0) == 0);
+    CHECK(recordField(record, "program") == "gausscode-expert");
+    CHECK(recordField(record, "command") == "perturb");
+    CHECK(recordField(record, "profile") == "explicit");
+    CHECK(recordField(record, "radii") == "not-computed");
+    CHECK(recordField(record, "inventory_sha256") == "-");
+    CHECK(recordField(record, "status") == "ok");
+  }
+
+  // 7. Expert `solve` defaults to H0; `--check`/`--explain` work.
+  {
+    const fs::path solveCsv = dir / "expert_solve.csv";
+    CHECK(runCapture(expert,
+                     "solve --basis \"" + (toys / "deuteron.txt").string() +
+                         "\" --pair_h0 -17,2,-17,2 --csv \"" +
+                         solveCsv.string() + "\"",
+                     out, err) == 0);
+    const auto rows = readCsv(solveCsv);
+    CHECK(rows.size() == 3);
+    if (rows.size() == 3 && rows[1].size() == 47) {
+      CHECK_CLOSE(std::stod(rows[1][8]), -1.7320140142485791, 1e-9);
+      CHECK_CLOSE(std::stod(rows[1][9]), 0.0, 1e-12);
+      CHECK_CLOSE(std::stod(rows[1][12]), 0.0, 1e-12);
+      CHECK_CLOSE(std::stod(rows[1][13]), std::stod(rows[1][8]), 1e-12);
+      CHECK(rows[1][7] == "0");
+      CHECK(rows[1][20] == "false");
+    }
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "deuteron.txt").string() +
+                         "\" --pair_h0 -17,2,-17,2 --check",
+                     out, err) == 0);
+    CHECK(readAll(out).find("radii: not-computed\n") != std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "deuteron.txt").string() +
+                         "\" --pair_h0 -17,2,-17,2 --explain",
+                     out, err) == 0);
+    CHECK(readAll(out).find("profile: explicit\n") != std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "triton.txt").string() +
+                         "\" --pair_h0 -17,2,-17,2 --pair_w1 -12,1.7,-6,1.7 "
+                         "--term 3,1.0,12.1012896718457 --term_w1 3,2.0,-4.0 "
+                         "--term_w1 4,1.2,1.5 --sector 0,1,1,1,1 "
+                         "--two_mt 1 --omega0 0.0 --levels 1 "
+                         "--overlap_tolerance 1e-8 --stop_at W1 "
+                         "--format table",
+                     out, err) == 0);
+    CHECK(readAll(out).find("stop level: W1\n") != std::string::npos);
+  }
+
+  fs::remove_all(dir);
+  if (failures == 0)
+    std::printf("TestTwoRunnerCli: ok (0 failures)\n");
+  else
+    std::printf("TestTwoRunnerCli: FAILED (%d failures)\n", failures);
+  return failures == 0 ? 0 : 1;
+}

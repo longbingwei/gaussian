@@ -1138,6 +1138,71 @@ records the lowest allowed `twoJ` (the driver does not split the
 degenerate J=1/2,3/2 partners). The cgv1 `gausscode` CLI (including its
 `--force-set` path) is unchanged.
 
+## Two-runner CLI (`gausscode-easy`, `gausscode-expert`)
+
+R253 adds the metadata-driven two-runner framework over the shared
+`gausscode_runner` library (no duplicated parser, request or record
+builder). Existing `gausscode` and `gausscode-cgv2` behavior is unchanged.
+The temporary high-level entrypoint is `build/gausscode-easy`; the
+low-level entrypoint is `build/gausscode-expert`. Both use the shared
+command/option/job-key metadata table (`RunnerMetadata.h`) and the same
+usage/help generator; `--help` works at top level and per command.
+
+High-level `gausscode-easy` (Set-0 core profile, `profile = core`):
+
+    gausscode-easy capabilities --inventory FILE [--basis FILE]
+                                [--force_set 0]
+    gausscode-easy run --basis FILE --inventory FILE [--system SYSTEM]
+                       [--force_set 0] [--omega0 MEV] [--levels 1]
+                       [--sector L,twoS,twoJ,twoT,parity]
+                       [--two_mt INTEGER] [--stop_at H0|W1|W2]
+                       [--overlap_tolerance T] [--format csv|table]
+                       [--csv PATH] [--record PATH] [--check] [--explain]
+    gausscode-easy job FILE [key=value ...] [--format csv|table]
+                            [--check] [--explain]
+
+Job keys are `system`, `basis`, `inventory`, `force_set`, `omega0`,
+`levels`, `sector`, `two_mt`, `stop_at`, `overlap_tolerance`, `format`,
+`csv` and `record`; `key=value` CLI overrides beat the job file and
+unknown keys/options are rejected with a suggestion. The core profile
+requires a `profile = core` Set-0 inventory such as
+`examples/force-sets/set0/set0-core.inv`; standard/contact inventories,
+W1 tables and Set 1/2 are rejected. A=2 disables the H0/W1 3NF/4NF terms;
+A=3 preserves 3NF activity and zero/absent 4NF; A=4 uses both 3NF and
+4NF. `--check` prints the capability block without solving;
+`--explain` prints resolved inputs; both report `radii: not-computed`.
+Output uses the shared 47-column CSV or compact table. Matter, point-
+proton and charge radii are deferred (O64): every radius CSV column and
+table entry prints explicit `n/a`, and records carry
+`radii=not-computed`. Radius-dependent options/job keys are rejected as
+unknown. Committed examples include
+`examples/force-sets/set0/{deuteron,triton,alpha}-core.job` and the
+numeric baseline `examples/force-sets/set0/core-golden.txt` (generated
+from the temporary zero-strength-contact procedure in
+`docs/two-runner-plan.md` sec. 6).
+
+Low-level `gausscode-expert` (explicit analytic terms):
+
+    gausscode-expert solve|perturb --basis FILE --pair_h0 GS,RS,GT,RT
+        [--pair_w1 GS,RS,GT,RT] [--term b,kappa,g]... [--term_w1 b,kappa,g]...
+        [--sector L,twoS,twoJ,twoT,parity] [--two_mt INTEGER]
+        [--omega0 MEV] [--levels 1] [--stop_at H0|W1|W2]
+        [--overlap_tolerance T] [--format csv|table] [--csv PATH]
+        [--record PATH] [--check] [--explain]
+
+`solve` defaults to `stop_at = H0`; `perturb` defaults to `stop_at = W2`.
+The initial explicit engine supports separable pair H0/W1, scalar 3NF/4NF
+H0/W1 and the same A=2..4 per-A behavior; output radii are explicit `n/a`.
+`--record PATH` writes one space-separated token line:
+`record: mode=two-runner-easy|two-runner-expert program=... command=...
+system=... profile=core|explicit basis_sha256=... basis_hash=...
+inventory_sha256=... force_set=... h0_model=... parameter_set=...
+traps=... levels=1 stop_at=... overlap_tolerance=...
+radii=not-computed job=... status=ok code_version=... code_commit=...`
+(no `; ` separators; expert records use `inventory_sha256=-`). Shared
+preflight/record/output services live in `RunnerServices.h`; no
+standalone service binaries are added.
+
 ## Job files and constants
 
 `gausscode job FILE [key=value ...] [--format csv|table]`: `key = value`

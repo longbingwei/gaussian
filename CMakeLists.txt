@@ -168,12 +168,26 @@ add_library(gausscode_apps STATIC
 target_link_libraries(gausscode_apps PUBLIC gausscode_cli gausscode_core)
 target_compile_options(gausscode_apps PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
-# R252: shared two-runner framework/engine library (no service CLIs).
+# R252/R253: shared two-runner framework/engine library (no service CLIs).
 add_library(gausscode_runner STATIC
-  cpp/src/EngineAnalytic.cpp)
+  cpp/src/EngineAnalytic.cpp
+  cpp/src/RunnerMetadata.cpp
+  cpp/src/RunnerServices.cpp
+  cpp/src/RunnerCommands.cpp
+  cpp/src/RunnerEasy.cpp
+  cpp/src/RunnerExpert.cpp)
 target_link_libraries(gausscode_runner PUBLIC gausscode_cli gausscode_core)
 target_compile_options(gausscode_runner PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
-target_include_directories(gausscode_runner PUBLIC cpp/inc ${CMAKE_BINARY_DIR}/generated)
+target_include_directories(gausscode_runner PUBLIC
+  cpp/inc ${CMAKE_BINARY_DIR}/generated cgv2/inc)
+
+add_executable(gausscode-easy cpp/app/GausscodeEasy.cpp)
+target_link_libraries(gausscode-easy PRIVATE gausscode_runner)
+target_compile_options(gausscode-easy PRIVATE -Wall -Wextra)
+
+add_executable(gausscode-expert cpp/app/GausscodeExpert.cpp)
+target_link_libraries(gausscode-expert PRIVATE gausscode_runner)
+target_compile_options(gausscode-expert PRIVATE -Wall -Wextra)
 
 add_executable(gausscode cpp/app/Gausscode.cpp)
 target_link_libraries(gausscode PRIVATE gausscode_apps)
@@ -276,6 +290,17 @@ target_compile_definitions(TestTwoRunnerEngine PRIVATE
   GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME TestTwoRunnerEngine COMMAND TestTwoRunnerEngine)
 set_tests_properties(TestTwoRunnerEngine PROPERTIES LABELS "shared;fast")
+
+add_executable(TestTwoRunnerCli cpp/tests/TestTwoRunnerCli.cpp)
+target_link_libraries(TestTwoRunnerCli PRIVATE gausscode_runner)
+target_compile_options(TestTwoRunnerCli PRIVATE -Wall -Wextra)
+target_compile_definitions(TestTwoRunnerCli PRIVATE
+  GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+  EASY_BINARY="$<TARGET_FILE:gausscode-easy>"
+  EXPERT_BINARY="$<TARGET_FILE:gausscode-expert>")
+add_dependencies(TestTwoRunnerCli gausscode-easy gausscode-expert)
+add_test(NAME TestTwoRunnerCli COMMAND TestTwoRunnerCli)
+set_tests_properties(TestTwoRunnerCli PROPERTIES LABELS "shared;fast;cli")
 gausscode_add_test(TestSvmApp LABELS "shared;fast;cli")
 add_dependencies(TestSvmApp gausscode gausscode-svm)
 gausscode_add_test(TestDirectApp LABELS "shared;fast;cli")
@@ -604,6 +629,7 @@ elseif(GAUSSCODE_NN2B_DIR)
 endif()
 
 add_subdirectory(cgv2)
+target_link_libraries(gausscode_runner PUBLIC cgv2_force_sets)
 
 # Native tests use one OpenMP thread each under parallel CTest; the Python
 # fixture generators and heavy scans keep the default environment (the
@@ -623,7 +649,7 @@ endforeach()
 get_property(GAUSSCODE_GATE_DEPENDS GLOBAL PROPERTY GAUSSCODE_TEST_PROGRAMS)
 list(APPEND GAUSSCODE_GATE_DEPENDS gausscode)
 foreach(_extra TestPhysConstFdv2Build ExportNNBuild gausscode-cgv2
-        TestTwoRunnerEngine
+        gausscode-easy gausscode-expert TestTwoRunnerEngine TestTwoRunnerCli
         TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
         TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
         TestCgv2Cli)

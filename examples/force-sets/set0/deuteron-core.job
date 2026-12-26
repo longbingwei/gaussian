@@ -1,0 +1,10 @@
+# A=2 deuteron Set-0 core two-runner example (run from repo root).
+# Backend: analytic-set0-core (PairSeparable + ManyBodyScalar, H0/W1).
+# Radii are deferred (O64): output uses n/a and record radii=not-computed.
+system = deuteron
+basis = examples/force-sets/toy-bases/deuteron.txt
+inventory = examples/force-sets/set0/set0-core.inv
+force_set = 0
+omega0 = 0.5
+levels = 1
+format = csv

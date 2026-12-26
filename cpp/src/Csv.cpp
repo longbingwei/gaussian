@@ -90,6 +90,12 @@ void writePerturbativeLevels(std::ostream &stream,
                              const std::vector<PerturbativeRow> &rows) {
   stream << perturbativeCsvHeader() << "\r\n";
   for (const PerturbativeRow &row : rows) {
+    auto radius = [&](double value) {
+      return row.radiiComputed ? formatDouble(value) : std::string("n/a");
+    };
+    auto optionalRadius = [&](const std::optional<double> &value) {
+      return row.radiiComputed ? optionalDouble(value) : std::string("n/a");
+    };
     stream << row.system << ',' << row.channel << ',' << formatDouble(row.h0Mev)
            << ',' << row.index << ',' << row.shapes << ',' << row.referenceRank
            << ',' << row.totalRank << ',' << row.responseDimension << ','
@@ -97,12 +103,12 @@ void writePerturbativeLevels(std::ostream &stream,
            << formatDouble(row.e2DirectMev) << ','
            << formatDouble(row.e2IterMev) << ',' << formatDouble(row.e2Mev)
            << ',' << formatDouble(row.cumulativeMev) << ','
-           << formatDouble(row.matterRadiusFm) << ','
-           << formatDouble(row.deltaMatterRadiusFm) << ','
-           << optionalDouble(row.pointProtonRadiusFm) << ','
-           << optionalDouble(row.deltaPointProtonRadiusFm) << ','
-           << optionalDouble(row.chargeRadiusFm) << ','
-           << optionalDouble(row.deltaChargeRadiusFm) << ','
+           << radius(row.matterRadiusFm) << ','
+           << radius(row.deltaMatterRadiusFm) << ','
+           << optionalRadius(row.pointProtonRadiusFm) << ','
+           << optionalRadius(row.deltaPointProtonRadiusFm) << ','
+           << optionalRadius(row.chargeRadiusFm) << ','
+           << optionalRadius(row.deltaChargeRadiusFm) << ','
            << (row.hasW2 ? "true" : "false") << ',' << row.w2DeferredTerms
            << ',' << row.prescription << ',' << row.fourNf << ','
            << row.iteration << ',' << row.responseSvm << ','

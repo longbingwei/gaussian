@@ -37,6 +37,15 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   320-shape L=0 triton base, so the L>0 and alpha energies are
   illustrative.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
+- `set0/set0-core.inv`: contact-free `profile = core` Set-0 inventory
+  for the initial two-runner slice (H0 NNCommon + scalar 3NF, W1
+  separable pair + scalar 3NF/4NF; no derivative contacts/tables). The
+  committed `set0/{deuteron,triton,alpha}-core.job` files run through
+  `build/gausscode-easy`, with radius output explicitly `n/a` (O64).
+  `set0/core-golden.txt` stores the numeric golden rows generated from a
+  temporary copy of the default Set-0 inventory with W1 derivative-
+  contact strengths set to zero (O63); full Set-0 inventories/rows stay
+  untouched.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
   derivative contacts for every set; Set 1 adds `table-w1` referencing

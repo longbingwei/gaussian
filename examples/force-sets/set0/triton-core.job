@@ -1,0 +1,10 @@
+# A=3 triton Set-0 core two-runner example (run from repo root).
+# Backend: analytic-set0-core (PairSeparable + ManyBodyScalar, H0/W1).
+# Radii are deferred (O64): output uses n/a and record radii=not-computed.
+system = triton
+basis = examples/force-sets/toy-bases/triton.txt
+inventory = examples/force-sets/set0/set0-core.inv
+force_set = 0
+omega0 = 0.0
+levels = 1
+format = csv
