@@ -1,5 +1,6 @@
-// Native basis generation/import CLI entry point, extracted from the cgv1
-// app in R228 so `gausscode-basis` and `gausscode basis` share one path.
+// Shared basis generation/import service entry point (R261: compiled in
+// gausscode_services). Used by gausscode-basis, `gausscode basis` and
+// `gausscode-expert basis` so all front ends share one implementation.
 #include "gausscode/BasisCli.h"
 
 #include <algorithm>

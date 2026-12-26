@@ -63,6 +63,14 @@ int runRunnerCommand(RunnerProfile profile,
     return 2;
   }
   std::vector<std::string> rest(args.begin() + 1, args.end());
+  if (profile == RunnerProfile::Expert && command == "basis") {
+    try {
+      return runExpertCommand(command, rest, program);
+    } catch (const std::exception &error) {
+      std::cerr << program << ": " << error.what() << "\n";
+      return 2;
+    }
+  }
   if (helpRequested(profile, rest)) {
     std::cout << runnerUsage(profile, program + " " + command, command);
     return 0;

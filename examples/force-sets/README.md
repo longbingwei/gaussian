@@ -61,7 +61,9 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   rejected; `response_svm_kets=0` when response SVM is off or no W1
   source exists (the latter reports converged/zero kets);
   `--response-candidates` remains the candidate-shape boundary until L=2
-  response support lands.
+  response support lands. Basis generation/import for L=0/L=1/L=2 is
+  available through `gausscode-expert basis` (shared BasisService) in
+  addition to `gausscode-basis`/`gausscode basis`.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
   derivative contacts for every set; Set 1 adds `table-w1` referencing

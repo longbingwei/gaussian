@@ -13,6 +13,7 @@
 
 #include <unistd.h>
 
+#include "gausscode/Fixture.h"
 #include "gausscode/RunnerMetadata.h"
 
 namespace fs = std::filesystem;
@@ -342,6 +343,7 @@ void checkMetadata() {
   CHECK(!hasCommand(RunnerProfile::Easy, "solve"));
   CHECK(hasCommand(RunnerProfile::Expert, "solve"));
   CHECK(hasCommand(RunnerProfile::Expert, "perturb"));
+  CHECK(hasCommand(RunnerProfile::Expert, "basis"));
   CHECK(!hasCommand(RunnerProfile::Expert, "job"));
   CHECK(runnerJobKeyNamesText(RunnerProfile::Easy).find("inventory") !=
         std::string::npos);
@@ -1146,6 +1148,69 @@ int main() {
     CHECK(
         readAll(err).find("response candidate-shape SVM is not implemented") !=
         std::string::npos);
+  }
+
+  // 9. R261 expert basis command (shared BasisService; L=0/1/2).
+  {
+    CHECK(runCapture(expert, "basis --help", out, err) == 0);
+    const std::string basisHelp = readAll(out);
+    CHECK(basisHelp.find("usage: gausscode-expert basis ") !=
+          std::string::npos);
+    CHECK(basisHelp.find("--orbital-l 0|1|2") != std::string::npos);
+    CHECK(basisHelp.find("--l1-widths") != std::string::npos);
+
+    const fs::path basisL0 = dir / "expert_basis_l0.txt";
+    CHECK(runCapture(expert,
+                     "basis triton --kind spin-local --family trial "
+                     "--shapes 4 --seed 7 --range 2.0 --strength 0 "
+                     "--spin-strength 0 --traps 0 --out \"" +
+                         basisL0.string() + "\"",
+                     out, err) == 0);
+    const Fixture fx0 = readFixture(basisL0.string());
+    CHECK(fx0.particles == 3 && fx0.basis.dim == 2 && fx0.basis.shapes == 4);
+
+    const fs::path basisL1 = dir / "expert_basis_l1.txt";
+    CHECK(runCapture(expert,
+                     "basis triton --kind spin-local --family trial "
+                     "--shapes 3 --seed 11 --range 2.0 --strength 0 "
+                     "--spin-strength 0 --traps 0 --orbital-l 1 "
+                     "--sector 1,1,3,3,-1 --out \"" +
+                         basisL1.string() + "\"",
+                     out, err) == 0);
+    const Fixture fx1 = readFixture(basisL1.string());
+    CHECK(fx1.particles == 3 && fx1.basis.shapes == 3);
+    CHECK(fx1.hasSector && fx1.sector.L == 1);
+    CHECK((int)fx1.basis.directions.size() == 3 * 2);
+
+    const fs::path basisL2 = dir / "expert_basis_l2.txt";
+    CHECK(runCapture(expert,
+                     "basis triton --kind spin-local --family trial "
+                     "--shapes 3 --seed 13 --range 2.0 --strength 0 "
+                     "--spin-strength 0 --traps 0 --orbital-l 2 "
+                     "--sector 2,1,3,1,1 --out \"" +
+                         basisL2.string() + "\"",
+                     out, err) == 0);
+    const Fixture fx2 = readFixture(basisL2.string());
+    CHECK(fx2.particles == 3 && fx2.basis.shapes == 3);
+    CHECK(fx2.hasSector && fx2.sector.L == 2);
+
+    const fs::path widths = dir / "l1_widths.txt";
+    const fs::path directions = dir / "l1_directions.txt";
+    writeText(widths, "1 0 0 1\n1 0 0 1\n");
+    writeText(directions, "1 0\n0 1\n");
+    const fs::path basisImport = dir / "expert_basis_import.txt";
+    CHECK(runCapture(expert,
+                     "basis import triton --out \"" + basisImport.string() +
+                         "\" --widths \"" + widths.string() +
+                         "\" --directions \"" + directions.string() +
+                         "\" --kind spin-local --l1-widths \"" +
+                         widths.string() + "\" --l1-directions \"" +
+                         directions.string() + "\"",
+                     out, err) == 0);
+    const Fixture fxi = readFixture(basisImport.string());
+    CHECK(fxi.particles == 3 && fxi.hasL1Basis);
+    if (fxi.hasL1Basis)
+      CHECK(fxi.l1Basis.shapes == 2 && fxi.l1Basis.dim == 2);
   }
 
   fs::remove_all(dir);

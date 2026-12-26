@@ -1,3 +1,26 @@
+# 2026-12-26: R261 add BasisService-backed gausscode-expert basis command
+
+- Moved the shared basis generation/import implementation (`BasisCli.cpp`)
+  from `gausscode_apps` into `gausscode_services`; `gausscode_apps` now
+  links the service, so `gausscode-basis`, `gausscode basis` and the new
+  `gausscode-expert basis` command share one parser/service path with no
+  duplicate implementation or new service binary.
+- Added expert metadata command `basis` with generation/import option
+  metadata (including L=0/L=1/L=2 `--orbital-l`, `--l1-*`, `--l2-*`,
+  sector, shapes, seed, traps, import paths). `RunnerCommands` routes
+  `gausscode-expert basis` (including `basis --help`) through the shared
+  basis service; `RunnerExpert` delegates with the existing CLI.
+- `TestTwoRunnerCli` now exercises expert `basis --help`, L=0 generation,
+  L=1 generation/sector/directions, L=2 generation/sector, and L=1 import
+  with `l1Basis`.
+- Updated `docs/manual.md`, `docs/forces.md`,
+  `examples/force-sets/README.md` documenting the expert basis command
+  and L=1/L=2 coverage.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (98 default tests, 4 heavy tests, 23 legacy Python tests and
+  `check_examples.py` OK); `TestBasisCli` and runner tests passed;
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-26: R260 fix response-SVM output and robustness findings
 
 - Addressed the R259 audit findings:

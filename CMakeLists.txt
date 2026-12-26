@@ -177,6 +177,7 @@ target_compile_options(gausscode_engine_analytic PRIVATE
   -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
 add_library(gausscode_services STATIC
+  cpp/src/BasisCli.cpp
   cpp/src/RunnerServices.cpp)
 target_link_libraries(gausscode_services PUBLIC
   gausscode_engine_api gausscode_cli gausscode_core)
@@ -188,12 +189,12 @@ target_compile_options(gausscode_services PRIVATE
 # App entry points live in a separate library so tests and cgv2 do not pull
 # the full cgv1 application orchestration through the shared CLI layer.
 add_library(gausscode_apps STATIC
-  cpp/src/BasisCli.cpp
   cpp/src/SvmCli.cpp
   cpp/src/GausscodeMain.cpp
   cpp/src/GausscodeDirectHandler.cpp
   cpp/src/GausscodeLegacyHandler.cpp)
-target_link_libraries(gausscode_apps PUBLIC gausscode_cli gausscode_core)
+target_link_libraries(gausscode_apps PUBLIC
+  gausscode_cli gausscode_core gausscode_services)
 target_compile_options(gausscode_apps PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
 # R254: shared two-runner command framework (no service CLIs).

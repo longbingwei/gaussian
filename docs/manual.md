@@ -796,6 +796,12 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 ## Basis generation and import
 
+`gausscode basis`, `gausscode-basis` and `gausscode-expert basis` all use
+the shared `BasisService` implementation (`BasisCli.cpp`, compiled in
+`gausscode_services`). The expert command supports the same L=0/L=1/L=2
+generation and import options, including `--orbital-l 0|1|2`,
+`--l1-widths/--l1-directions` and `--l2-widths/--l2-directions`.
+
 - `gausscode basis <system> --out FILE [--kind separable|local|spin-local]
   [--family compact|trial] [--shapes N] [--seed N] [--range FM]
   [--strength MEV] [--spin-strength MEV] [--separable-pair GS,RS,GT,RT]
@@ -1250,7 +1256,7 @@ slice” until L=2/response-shape support lands.
 diagnostics live in `OperatorModel.h`; the candidate stream helper is
 shared with `gausscode-svm` via `trialSvmGenerator` in `Svm.h`.
 
-Low-level `gausscode-expert` (explicit analytic terms):
+Low-level `gausscode-expert` (explicit analytic terms and basis service):
 
     gausscode-expert solve|perturb --basis FILE --pair-h0 GS,RS,GT,RT
         [--pair-w1 GS,RS,GT,RT] [--term b,kappa,g]...
@@ -1265,6 +1271,13 @@ Low-level `gausscode-expert` (explicit analytic terms):
         [--response-svm-gain-tolerance T]
         [--response-svm-pivot-tolerance T]
         [--response-candidates PATH] [--check] [--explain]
+    gausscode-expert basis <system> --out FILE [basis options]
+    gausscode-expert basis import <system> --out FILE --widths FILE ...
+
+`gausscode-expert basis` is the shared BasisService-backed command for
+L=0/L=1/L=2 basis generation and import; it is a command, not a standalone
+service binary, and `gausscode-basis`/`gausscode basis` remain compatibility
+paths until Phase 5.
 
 `solve` defaults to `stop-at = H0`; `perturb` defaults to
 `stop-at = W2`. The initial explicit engine supports separable pair

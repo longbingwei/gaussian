@@ -37,6 +37,11 @@ const char *kExpertOptionList =
     "svm-resume,response-svm,response-svm-max-kets,"
     "response-svm-gain-tolerance,response-svm-pivot-tolerance,"
     "response-candidates,check,explain";
+const char *kExpertBasisOptionList =
+    "out,kind,family,range,strength,spin-strength,separable-pair,shapes,"
+    "alpha-shapes,core-shapes,relative-widths,orbital-l,seed,traps,levels,"
+    "overlap-tolerance,widths,directions,add-shapes,add-directions,"
+    "alpha-widths,sector,l2-widths,l2-directions,l1-widths,l1-directions";
 
 const std::vector<RunnerCommandSpec> kEasyCommands = {
     {"job", "run a Set-0 core job file", kEasyOptionList,
@@ -52,6 +57,8 @@ const std::vector<RunnerCommandSpec> kExpertCommands = {
      "basis,pair-h0"},
     {"perturb", "run analytic perturbation theory", kExpertOptionList,
      "basis,pair-h0"},
+    {"basis", "generate or import a basis fixture", kExpertBasisOptionList,
+     "out"},
 };
 
 const std::vector<JobKeyInfo> kEasyJobKeys = {
@@ -207,17 +214,19 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
          "W1 scalar many-body term (repeatable)", true, RunnerValueType::List,
          nullptr, nullptr, "solve,perturb", nullptr, nullptr, true),
     flag("sector", nullptr, "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector",
-         true, RunnerValueType::String, nullptr, nullptr, "solve,perturb"),
+         true, RunnerValueType::String, nullptr, nullptr,
+         "solve,perturb,basis"),
     flag("two-mt", "two_mt", "INTEGER", "physical twice-M_T projection", true,
          RunnerValueType::Int, nullptr, nullptr, "solve,perturb"),
     flag("omega0", nullptr, "MEV", "trap hbar*omega0 in MeV", true,
          RunnerValueType::Double, nullptr, nullptr, "solve,perturb"),
     flag("levels", nullptr, "1", "number of levels", true, RunnerValueType::Int,
-         "1", "1", "solve,perturb"),
+         "1", "1", "solve,perturb,basis"),
     flag("stop-at", "stop_at", "H0|W1|W2", "perturbation stop level", true,
          RunnerValueType::Choice, nullptr, "H0,W1,W2", "solve,perturb"),
     flag("overlap-tolerance", "overlap_tolerance", "T", "overlap tolerance",
-         true, RunnerValueType::Double, nullptr, nullptr, "solve,perturb"),
+         true, RunnerValueType::Double, nullptr, nullptr,
+         "solve,perturb,basis"),
     flag("format", nullptr, "csv|table", "stdout format", true,
          RunnerValueType::Choice, "csv", "csv,table", "solve,perturb"),
     flag("csv", nullptr, "PATH", "CSV output path", true, RunnerValueType::Path,
@@ -270,6 +279,54 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
          RunnerValueType::Bool, nullptr, nullptr, "solve,perturb", "explain"),
     flag("explain", nullptr, "", "print resolved inputs without solving", false,
          RunnerValueType::Bool, nullptr, nullptr, "solve,perturb", "check"),
+    flag("out", nullptr, "PATH", "output basis fixture path", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("kind", nullptr, "KIND",
+         "basis interaction kind (separable|local|spin-local)", true,
+         RunnerValueType::Choice, nullptr, "separable,local,spin-local",
+         "basis"),
+    flag("family", nullptr, "FAMILY", "basis family (compact|trial)", true,
+         RunnerValueType::Choice, nullptr, "compact,trial", "basis"),
+    flag("range", nullptr, "FM", "basis interaction range", true,
+         RunnerValueType::Double, nullptr, nullptr, "basis"),
+    flag("strength", nullptr, "MEV", "basis interaction strength", true,
+         RunnerValueType::Double, nullptr, nullptr, "basis"),
+    flag("spin-strength", nullptr, "MEV", "basis spin-spin strength", true,
+         RunnerValueType::Double, nullptr, nullptr, "basis"),
+    flag("separable-pair", nullptr, "GS,RS,GT,RT", "basis separable pair force",
+         true, RunnerValueType::List, nullptr, nullptr, "basis"),
+    flag("shapes", nullptr, "N", "basis shape count", true,
+         RunnerValueType::Int, nullptr, nullptr, "basis"),
+    flag("alpha-shapes", nullptr, "N", "alpha reference shape count", true,
+         RunnerValueType::Int, nullptr, nullptr, "basis"),
+    flag("core-shapes", nullptr, "N", "cluster core shape count", true,
+         RunnerValueType::Int, nullptr, nullptr, "basis"),
+    flag("relative-widths", nullptr, "N", "cluster relative width count", true,
+         RunnerValueType::Int, nullptr, nullptr, "basis"),
+    flag("orbital-l", nullptr, "0|1|2", "basis orbital angular momentum", true,
+         RunnerValueType::Choice, nullptr, "0,1,2", "basis"),
+    flag("seed", nullptr, "UINTEGER", "basis generator seed", true,
+         RunnerValueType::UInt64, nullptr, nullptr, "basis"),
+    flag("traps", nullptr, "MW ...", "trap frequencies in MeV", true,
+         RunnerValueType::List, nullptr, nullptr, "basis"),
+    flag("widths", nullptr, "PATH", "basis widths file (import)", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("directions", nullptr, "PATH", "basis directions file (import)", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("add-shapes", nullptr, "PATH", "additional shapes widths file", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("add-directions", nullptr, "PATH", "additional shapes directions file",
+         true, RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("alpha-widths", nullptr, "PATH", "alpha reference widths file", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("l2-widths", nullptr, "PATH", "L=2 basis widths file (import)", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("l2-directions", nullptr, "PATH", "L=2 basis directions file", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("l1-widths", nullptr, "PATH", "L=1 basis widths file (import)", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
+    flag("l1-directions", nullptr, "PATH", "L=1 basis directions file", true,
+         RunnerValueType::Path, nullptr, nullptr, "basis"),
 };
 
 std::vector<std::string> splitList(const char *text) {

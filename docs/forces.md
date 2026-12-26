@@ -584,6 +584,12 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   explicit
   candidate-shape boundary until L=2 response support lands
   (responseShapeSvm capability false).
+- R261 adds `gausscode-expert basis` backed by the shared BasisService
+  implementation moved into `gausscode_services`; generation/import covers
+  L=0/L=1/L=2 (`--orbital-l 0|1|2`, `--l1-widths/--l1-directions`,
+  `--l2-widths/--l2-directions`) and delegates to the same implementation
+  as `gausscode-basis`/`gausscode basis` (no duplicate parser or new
+  service binary).
 - Numeric golden rows for Set-0 core (`set0/core-golden.txt`) match a
   temporary copy of the default Set-0 inventory with W1 derivative-
   contact strengths set to zero (O63); energies/ranks/response/source

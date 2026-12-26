@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "gausscode/BasisCli.h"
 #include "gausscode/Cli.h"
 #include "gausscode/Engine.h"
 #include "gausscode/Interaction.h"
@@ -20,6 +21,12 @@ namespace gausscode {
 int runExpertCommand(const std::string &command,
                      const std::vector<std::string> &args,
                      const std::string &program) {
+  if (command == "basis") {
+    std::vector<std::string> basisArgs;
+    basisArgs.push_back("basis");
+    basisArgs.insert(basisArgs.end(), args.begin(), args.end());
+    return runBasisCommand(basisArgs, program + " basis");
+  }
   if (command != "solve" && command != "perturb")
     throw std::runtime_error("unsupported expert command '" + command + "'");
   const RunnerParsedArgs parsed =
