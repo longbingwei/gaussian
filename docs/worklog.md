@@ -1,3 +1,28 @@
+# 2026-12-26: R251 add shared force-set core profile and set0-core inventory
+
+- `cgv2/inc/cgv2/ForceSet.h`, `cgv2/src/ForceSet.cpp`: added
+  `ResolvedForceSet::coreProfile` and an explicit `profile = core`
+  inventory line (default `standard`). The core profile supports Set 0
+  only, accepts a contact-free W1 inventory, rejects `DerivativeContact`
+  terms/W1 tables, and leaves default Set 0/1/2 contact validation
+  strict. `cgv2/tests/TestCgv2ForceSet.cpp` covers reading
+  `set0-core.inv`, rejecting a contact in core profile, rejecting Set 1
+  core, and requiring contacts in standard profile.
+- Added `examples/force-sets/set0/set0-core.inv` (Set 0, H0 NNCommon +
+  scalar 3NF, W1 separable pair + scalar 3NF/4NF, no derivative
+  contacts/tables). Existing `set0/set0.inv` remains untouched.
+- `docs/two-runner-plan.md`: recorded the shared core profile, new
+  analytic engine (not a `PerturbativeSector` wrapper), deferred radii
+  with explicit `n/a`/`radii=not-computed` (O64), and API/runtime-clean
+  old-kernel boundary for the first slice.
+- `docs/open-items.md`: added O63 (high priority derivative-contact
+  analytic redesign) and O64 (deferred radii/proton/charge-radius);
+  `docs/README.md` range updated to O01–O64; marked
+  `docs/cgv1-app-split-plan.md` superseded by the two-runner plan.
+- Checks: `TestCgv2ForceSet` passed; `clang-format --dry-run -Werror`
+  and `git diff --check` clean; Markdown relative-link check 0 missing.
+  No numerical changes.
+
 # 2026-12-26: R250 add two-runner restructuring plan
 
 - Added `docs/two-runner-plan.md`: two runners (`gausscode` high-level,

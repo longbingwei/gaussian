@@ -131,6 +131,7 @@ struct TableTerm {
 struct ResolvedForceSet {
   ForceSet set{ForceSet::Set0};
   H0Model h0Model{H0Model::Su4Common};
+  bool coreProfile{false};
   std::string parameterSet;
   bool noW1ThreeNf{false};
   bool noW1FourNf{false};

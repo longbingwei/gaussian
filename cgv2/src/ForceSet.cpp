@@ -88,6 +88,15 @@ H0Model parseH0Model(const std::string &s, const std::string &where) {
                            "' (use su4-common or separable-singlet-triplet)");
 }
 
+bool parseCoreProfile(const std::string &s, const std::string &where) {
+  if (s == "standard" || s == "default")
+    return false;
+  if (s == "core")
+    return true;
+  throw std::runtime_error(where + ": unknown profile '" + s +
+                           "' (use standard or core)");
+}
+
 std::string lower(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
     return static_cast<char>(std::tolower(c));
@@ -298,6 +307,7 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
   ResolvedForceSet spec;
   bool haveHeader = false;
   bool haveForceSet = false, haveH0Model = false, haveParameterSet = false;
+  bool haveProfile = false;
   std::vector<RawTerm> rawTerms;
   int lineNo = 0;
   std::string line;
@@ -425,6 +435,11 @@ ResolvedForceSet readForceSetInventory(const std::string &path,
           throw std::runtime_error(where + ": duplicate h0_model line");
         spec.h0Model = parseH0Model(val, where);
         haveH0Model = true;
+      } else if (key == "profile") {
+        if (haveProfile)
+          throw std::runtime_error(where + ": duplicate profile line");
+        spec.coreProfile = parseCoreProfile(val, where);
+        haveProfile = true;
       } else if (key == "parameter_set") {
         if (haveParameterSet)
           throw std::runtime_error(where + ": duplicate parameter_set line");
@@ -867,6 +882,9 @@ void validateForceSetSchema(const ResolvedForceSet &spec) {
   if (spec.h0Model != expectedH0)
     throw std::invalid_argument(
         "cgv2 force-set schema: h0_model does not match force_set");
+  if (spec.coreProfile && spec.set != ForceSet::Set0)
+    throw std::invalid_argument(
+        "cgv2 force-set schema: profile=core supports Set 0 only");
 
   std::vector<std::string> labels;
   auto checkProvenance = [&](const std::string &label, const std::string &what,
@@ -946,39 +964,50 @@ void validateForceSetSchema(const ResolvedForceSet &spec) {
         "cgv2 force-set schema: Set 0/1/2 needs one W1 Model4NF unless "
         "disabled");
 
-  std::vector<ContactChannel> seenChannels;
-  for (const ContactTerm &term : spec.contacts) {
-    checkProvenance(term.label, "DerivativeContact", term.regulator,
-                    term.source);
-    if (!std::isfinite(term.strength))
+  if (spec.coreProfile) {
+    if (!spec.contacts.empty())
       throw std::invalid_argument(
-          "cgv2 force-set schema: contact strength must be finite");
-    if (!term.table)
-      throw std::invalid_argument("cgv2 force-set schema: contact '" +
-                                  term.label + "' needs an attached NNTable");
-    const bool haveBlock = term.channel == ContactChannel::OneS0
-                               ? !term.table->s1s0.empty()
-                               : !term.table->s3s1.empty();
-    if (!haveBlock)
-      throw std::invalid_argument("cgv2 force-set schema: contact '" +
-                                  term.label + "' table has no " +
-                                  contactChannelName(term.channel) + " block");
-    if (std::find(seenChannels.begin(), seenChannels.end(), term.channel) !=
-        seenChannels.end())
+          "cgv2 force-set schema: profile=core does not support "
+          "DerivativeContact terms");
+    if (spec.w1Table)
       throw std::invalid_argument(
-          "cgv2 force-set schema: duplicate DerivativeContact channel '" +
-          contactChannelName(term.channel) + "'");
-    seenChannels.push_back(term.channel);
+          "cgv2 force-set schema: profile=core does not support W1 tables");
+  } else {
+    std::vector<ContactChannel> seenChannels;
+    for (const ContactTerm &term : spec.contacts) {
+      checkProvenance(term.label, "DerivativeContact", term.regulator,
+                      term.source);
+      if (!std::isfinite(term.strength))
+        throw std::invalid_argument(
+            "cgv2 force-set schema: contact strength must be finite");
+      if (!term.table)
+        throw std::invalid_argument("cgv2 force-set schema: contact '" +
+                                    term.label + "' needs an attached NNTable");
+      const bool haveBlock = term.channel == ContactChannel::OneS0
+                                 ? !term.table->s1s0.empty()
+                                 : !term.table->s3s1.empty();
+      if (!haveBlock)
+        throw std::invalid_argument(
+            "cgv2 force-set schema: contact '" + term.label +
+            "' table has no " + contactChannelName(term.channel) + " block");
+      if (std::find(seenChannels.begin(), seenChannels.end(), term.channel) !=
+          seenChannels.end())
+        throw std::invalid_argument(
+            "cgv2 force-set schema: duplicate DerivativeContact channel '" +
+            contactChannelName(term.channel) + "'");
+      seenChannels.push_back(term.channel);
+    }
+    const bool haveOneS0 =
+        std::find(seenChannels.begin(), seenChannels.end(),
+                  ContactChannel::OneS0) != seenChannels.end();
+    const bool haveThreeS1 =
+        std::find(seenChannels.begin(), seenChannels.end(),
+                  ContactChannel::ThreeS1) != seenChannels.end();
+    if (!haveOneS0 || !haveThreeS1)
+      throw std::invalid_argument(
+          "cgv2 force-set schema: Set 0/1/2 needs exactly one 1S0 and one 3S1 "
+          "W1 DerivativeContact");
   }
-  const bool haveOneS0 = std::find(seenChannels.begin(), seenChannels.end(),
-                                   ContactChannel::OneS0) != seenChannels.end();
-  const bool haveThreeS1 =
-      std::find(seenChannels.begin(), seenChannels.end(),
-                ContactChannel::ThreeS1) != seenChannels.end();
-  if (!haveOneS0 || !haveThreeS1)
-    throw std::invalid_argument(
-        "cgv2 force-set schema: Set 0/1/2 needs exactly one 1S0 and one 3S1 "
-        "W1 DerivativeContact");
   if (spec.set == ForceSet::Set1) {
     if (!spec.w1Table || !spec.w1Table->table)
       throw std::invalid_argument(

@@ -904,6 +904,28 @@ int main() {
     validateForceSetSchema(zero);
     CHECK(orderingSummary(zero).threeNf == "H0,W1");
   }
+  {
+    // R251: contact-free core profile for the thin two-runner slice.
+    const ResolvedForceSet core =
+        readForceSetInventory((examples / "set0" / "set0-core.inv").string());
+    CHECK(core.coreProfile);
+    CHECK(core.set == ForceSet::Set0);
+    CHECK(core.contacts.empty());
+    CHECK(!core.w1Table);
+    CHECK(core.h0ThreeNf && core.w1ThreeNf && core.w1FourNf);
+    ResolvedForceSet standard = core;
+    standard.coreProfile = false;
+    expectThrow([&] { validateForceSetSchema(standard); },
+                "exactly one 1S0 and one 3S1");
+    ResolvedForceSet set1 = core;
+    set1.set = ForceSet::Set1;
+    expectThrow([&] { validateForceSetSchema(set1); },
+                "profile=core supports Set 0 only");
+    ResolvedForceSet withContact = core;
+    withContact.contacts.push_back(set0.contacts[0]);
+    expectThrow([&] { validateForceSetSchema(withContact); },
+                "profile=core does not support DerivativeContact");
+  }
 
   fs::remove_all(dir);
   if (failures == 0)

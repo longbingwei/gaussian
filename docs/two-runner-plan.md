@@ -36,9 +36,14 @@ remains the R226-R233 record.
 4. **Kernel backend is replaceable**
    - `gausscode_engine_api` defines ports, capabilities and a kernel
      registry/factory.
-   - The initial analytic backend lives in `gausscode_engine_analytic`.
+   - The initial analytic engine lives in `gausscode_engine_analytic`
+     and uses analytic core primitives directly; it is not a wrapper
+     around `PerturbativeSector`.
    - Current momentum/table/EFT kernels move to `gausscode_engine_legacy`
-     as an optional adapter, not linked in the initial structure.
+     as an optional adapter. For the first slice the boundary is
+     API/runtime clean: old kernels may remain compiled in
+     `gausscode_core` for legacy binaries, but the new engine does not
+     call them.
    - Rebuilt kernels go into `gausscode_engine_next` behind the same
      ports.
    - Runners and services never see `NNTable`, `TablePotentialSet`,
@@ -58,7 +63,11 @@ remains the R226-R233 record.
      not in the end-to-end path.
    - Initial operators: `PairSeparable` and `ManyBodyScalar` 3NF/4NF.
    - Initial high-level scope: Set-0 core without W1 derivative contacts.
-   - No momentum/table/EFT kernels in the initial structure.
+   - Initial engine is energy-only; radii/proton/charge-radius are
+     deferred (O64), with explicit `n/a` output and
+     `radii=not-computed` records.
+   - No momentum/table/EFT kernels used by the initial engine path; old
+     kernels may remain compiled in core for legacy binaries.
 
 ## 2. Goals and non-goals
 
@@ -222,9 +231,10 @@ Consequences:
   legacy/reference profile and is not re-baselined silently.
 - Set-1/Set-2 and their contacts remain outside the initial scope and
   inherit the later contact redesign.
-- The new runner capability/schema profile must accept the contact-free
-  `set0-core` inventory (the exact profile/validation mechanism is an
-  implementation detail).
+- The shared cgv2 force-set schema gains an explicit `profile = core`
+  profile (Set-0 only) that accepts the contact-free `set0-core`
+  inventory and rejects contact/table terms; default Set 0/1/2
+  validation stays strict.
 
 ### Set-0 core golden rows
 
@@ -239,8 +249,9 @@ The target `set0-core` inventory still omits the contact terms. Because
 zero-strength contacts remain in source metadata, labels and table
 provenance, golden-row comparison should distinguish:
 
-- numeric fields (E0/E1/E2/radii), which should match the contact-free
-  computation;
+- numeric fields (E0/E1/E2/ranks/response/source splits), which should
+  match the contact-free computation; radii are ignored because the
+  initial engine defers them (O64);
 - metadata/record fields, which may still show the temporary contact
   terms and must be defined separately for the `set0-core` profile.
 
@@ -349,11 +360,16 @@ RunResult      rows/observables/diagnostics/provenance
 
 - Add Set-0 core profile/inventory without W1 derivative contacts; keep
   the existing full Set-0 inventory as reference.
+- Initial engine/output is energy-only: matter/proton/charge radii are
+  not computed; output prints explicit `n/a` and the record carries
+  `radii=not-computed`; radius-dependent options/observable tolerance are
+  rejected. File O64 for the deferred radius work.
 - Generate Set-0 core numeric golden rows from a temporary copy of the
   Set-0 inventory with W1 derivative-contact strengths set to `0.0`;
   store them as a new fixture with provenance, leaving full Set-0 rows
-  untouched. Compare numeric fields first and define contact-free
-  metadata expectations separately.
+  untouched. Compare only energies/ranks/response/source splits first
+  and ignore radius fields; define contact-free metadata expectations
+  separately.
 - Implement high-level commands:
   - `job`;
   - `run`;
@@ -442,7 +458,10 @@ RunResult      rows/observables/diagnostics/provenance
   - H0/W1 placement;
   - kappa/strength scaling.
 - Set-0 core numeric golden rows from the temporary zero-strength
-  contact inventory; no re-baseline of full Set-0 rows.
+  contact inventory; compare energies/ranks/response/source splits only,
+  ignore radius fields; no re-baseline of full Set-0 rows.
+- Explicit `n/a` radius rendering and rejection of radius-dependent
+  options in the initial engine.
 - Reference SVM end-to-end; response-SVM option/metadata tests.
 - SVM option/record/checkpoint tests.
 - `clang-format`, `git diff --check`, Markdown link check, full
@@ -452,7 +471,6 @@ RunResult      rows/observables/diagnostics/provenance
 
 - Exact `OperatorSet` field set and whether `ForceSetMaterialization` is
   evolved or replaced.
-- Exact contact-free validation mechanism for the `set0-core` profile.
 - Engine-port granularity: one facade vs separate direct/perturbative/
   selection ports.
 - Response-SVM implementation split after the initial option/service
@@ -462,22 +480,30 @@ RunResult      rows/observables/diagnostics/provenance
 - State export/`--pt-report` timing.
 - Set-1/Set-2 contact policy after O63.
 - Which old binaries remain reference-only vs aliases.
+- Exact output schema for explicit `n/a` radii and reduced initial
+  columns.
+- O64 radius/proton/charge-radius implementation timing after the Set-0
+  core vertical slice.
 
 ## 11. Acceptance criteria
 
 - Two runners share one runner framework; no duplicated parser/output/
   orchestration.
 - High-level Set-0 core runs without W1 derivative contacts or
-  table/EFT kernels.
+  table/EFT kernels used in its runtime path.
 - Low-level runner supports explicit analytic operators and SVM options.
 - 3NF and 4NF work in H0 and W1 from the start, with A=3 4NF zero/absent
   behavior preserved.
+- Initial engine is energy-only; radii output is explicit `n/a`,
+  record `radii=not-computed`, and radius-dependent options are rejected
+  (O64).
 - Services/runners depend only on `OperatorSet`, `RunRequest`/
   `RunResult` and engine ports.
 - Unsupported contacts/tables/EFT terms produce clear capability errors.
 - Contract tests cover input adapters, engine boundaries, metadata
   completeness and legacy/new backend parity.
-- O63 is filed high priority once the structure is in place.
+- O63 is filed high priority (derivative-contact redesign); O64 is filed
+  for deferred radii.
 - Existing full Set-0 behavior remains available as a reference until
   deliberately re-baselined.
 
@@ -489,7 +515,7 @@ RunResult      rows/observables/diagnostics/provenance
   - O59 evaluation scope includes the two-runner caller inventory;
   - O60 residuals remain;
   - O61 Set-1 policy remains parked;
-  - add O63 derivative-contact analytic redesign (high priority, filed
-    after the runner structure exists).
+  - O63 derivative-contact analytic redesign (high priority);
+  - O64 deferred radii/proton/charge-radius for the new analytic engine.
 - Update `docs/worklog.md` with the architecture decision and phase
   records.

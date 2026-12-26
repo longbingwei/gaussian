@@ -6,7 +6,8 @@ R226-R233). R232 audit follow-up completed the handler-level split into
 `gausscode_apps` library boundary, metadata-authoritative cgv2 keys,
 content-based legacy routing and doc/help cleanup. R233 moved the cgv2 CLI source into `cpp/app` while preserving the
 `build/cgv2/gausscode-cgv2` path; O59 remains open for the later
-evaluation of retiring the compatibility facade.
+evaluation of retiring the compatibility facade. Superseded for the next
+restructuring phase by `docs/two-runner-plan.md` (R250).
 
 ## Decisions
 
