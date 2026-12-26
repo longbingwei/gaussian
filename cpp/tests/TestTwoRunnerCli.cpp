@@ -373,6 +373,9 @@ int main() {
   const std::string expert = EXPERT_BINARY;
   const std::string invCore = (set0 / "set0-core.inv").string();
   const std::string invFull = (set0 / "set0.inv").string();
+  const std::string invDeuteron = (set0 / "deuteron-core.inv").string();
+  const std::string invTriton = (set0 / "triton-core.inv").string();
+  const std::string invAlpha = (set0 / "alpha-core.inv").string();
 
   checkMetadata();
 
@@ -471,6 +474,9 @@ int main() {
       for (int col = 14; col <= 19; ++col)
         CHECK(rows[r][col] == "n/a");
       CHECK(rows[r][20] == "false");
+      const std::string expectedParam =
+          std::string("example-set0-core-") + system;
+      CHECK(rows[r][43] == expectedParam);
       if (std::string(system) == "deuteron") {
         CHECK(rows[r][23] == "none");
         CHECK(rows[r][44] == "none");
@@ -492,14 +498,14 @@ int main() {
     CHECK(runCapture(easy,
                      "run --system alpha --basis \"" +
                          (toys / "alpha.txt").string() + "\" --inventory \"" +
-                         invCore +
+                         invAlpha +
                          "\" --force-set 0 --omega0 0.0 --format table "
                          "--record \"" +
                          rec.string() + "\"",
                      out, err) == 0);
     const std::string table = readAll(out);
     CHECK(table.find("system: alpha\n") != std::string::npos);
-    CHECK(table.find("force set: 0 (su4-common, example-set0-core)\n") !=
+    CHECK(table.find("force set: 0 (su4-common, example-set0-core-alpha)\n") !=
           std::string::npos);
     CHECK(table.find("r_m") != std::string::npos);
     CHECK(table.find("n/a") != std::string::npos);
@@ -611,7 +617,7 @@ int main() {
     CHECK(runCapture(easy,
                      "run --system triton --basis \"" +
                          (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invCore + "\" --force-set 0 --omega0 0.0 --csv \"" +
+                         invTriton + "\" --force-set 0 --omega0 0.0 --csv \"" +
                          coreCsv.string() + "\"",
                      out, err) == 0);
     const auto coreRows = readCsv(coreCsv);

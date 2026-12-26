@@ -562,6 +562,9 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   temporary copy of the default Set-0 inventory with W1 derivative-
   contact strengths set to zero (O63); energies/ranks/response/source
   splits match, radii are ignored, and target metadata is contact-free.
+  Per-system `set0/{deuteron,triton,alpha}-core.inv` preserve the
+  matching parameter-set provenance; `TestTwoRunnerGolden` regenerates
+  and checks the committed rows.
 - Existing `gausscode`/`gausscode-cgv2` behavior, full Set-0 inventory,
   and O63/O64 boundaries are unchanged; see `manual.md` "Two-runner CLI"
   and `two-runner-plan.md`.

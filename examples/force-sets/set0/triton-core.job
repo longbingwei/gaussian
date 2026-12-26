@@ -3,7 +3,7 @@
 # Radii are deferred (O64): output uses n/a and record radii=not-computed.
 system = triton
 basis = examples/force-sets/toy-bases/triton.txt
-inventory = examples/force-sets/set0/set0-core.inv
+inventory = examples/force-sets/set0/triton-core.inv
 force_set = 0
 omega0 = 0.0
 levels = 1

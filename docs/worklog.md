@@ -1,3 +1,27 @@
+# 2026-12-26: R255 core provenance inventories and golden contract test
+
+- Added per-system contact-free core inventories
+  `examples/force-sets/set0/{deuteron,triton,alpha}-core.inv` preserving
+  `example-set0-core-{deuteron,triton,alpha}` parameter-set provenance;
+  updated `set0/{deuteron,triton,alpha}-core.job` to use them. Shared
+  `set0/set0-core.inv` remains the generic core example for R251 tests
+  and capabilities.
+- Added `cpp/tests/TestTwoRunnerGolden.cpp`: regenerates the temporary
+  zero-strength derivative-contact baseline from default
+  `deuteron.inv`/`set0.inv` through `gausscode-cgv2` and compares its
+  numeric columns (energies/ranks/response; radii ignored per O64) with
+  the committed `set0/core-golden.txt`. Updated `TestTwoRunnerCli` to
+  check per-system core parameter sets in core jobs.
+- Updated `examples/force-sets/README.md`, `docs/manual.md` and
+  `docs/forces.md` for per-system core provenance and golden
+  regeneration.
+- Checks: targeted CTest `TestTwoRunnerEngine`, `TestTwoRunnerCli`,
+  `TestTwoRunnerGolden`, `TestCgv2ForceSet`, `TestCgv2GoldenRows`,
+  `TestCgv2Cli`, `TestSet0Cli`, `TestSet0Examples`, `TestJobSchema`
+  passed; `legacy/scripts/check_examples.py` OK (reference data within
+  acceptance); clang-format dry-run and `git diff --check` clean. Full
+  Set-0 inventories/rows untouched; O63/O64 boundaries unchanged.
+
 # 2026-12-26: R254 harden two-runner metadata, capabilities and layering
 
 - Addressed the R251-R253 audit findings:

@@ -3,7 +3,7 @@
 # Radii are deferred (O64): output uses n/a and record radii=not-computed.
 system = deuteron
 basis = examples/force-sets/toy-bases/deuteron.txt
-inventory = examples/force-sets/set0/set0-core.inv
+inventory = examples/force-sets/set0/deuteron-core.inv
 force_set = 0
 omega0 = 0.5
 levels = 1

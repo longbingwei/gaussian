@@ -679,6 +679,7 @@ get_property(GAUSSCODE_GATE_DEPENDS GLOBAL PROPERTY GAUSSCODE_TEST_PROGRAMS)
 list(APPEND GAUSSCODE_GATE_DEPENDS gausscode)
 foreach(_extra TestPhysConstFdv2Build ExportNNBuild gausscode-cgv2
         gausscode-easy gausscode-expert TestTwoRunnerEngine TestTwoRunnerCli
+        TestTwoRunnerGolden
         TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
         TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
         TestCgv2Cli)
