@@ -232,7 +232,7 @@ Consequences:
 - Set-1/Set-2 and their contacts remain outside the initial scope and
   inherit the later contact redesign.
 - The shared cgv2 force-set schema gains an explicit `profile = core`
-  profile (Set-0 only) that accepts the contact-free `set0-core`
+  profile (Set-0 only) that accepts the derivative-free `set0-core`
   inventory and rejects contact/table terms; default Set 0/1/2
   validation stays strict.
 
@@ -242,7 +242,7 @@ Numeric golden rows for Set-0 core are generated with a temporary copy
 of the default Set-0 inventory in which the W1 derivative-contact
 strengths are set to `0.0`. The current solver accepts finite zero
 strengths, and the contact operator path skips zero-strength terms, so
-this gives a contact-free numerical baseline without weakening schema
+this gives a derivative-free numerical baseline without weakening schema
 validation or adding a test-only solver harness.
 
 The target `set0-core` inventory still omits the contact terms. Because
@@ -250,7 +250,7 @@ zero-strength contacts remain in source metadata, labels and table
 provenance, golden-row comparison should distinguish:
 
 - numeric fields (E0/E1/E2/ranks/response/source splits), which should
-  match the contact-free computation; radii are ignored because the
+  match the derivative-free computation; radii are ignored because the
   initial engine defers them (O64);
 - metadata/record fields, which may still show the temporary contact
   terms and must be defined separately for the `set0-core` profile.
@@ -303,7 +303,7 @@ RunResult      rows/observables/diagnostics/provenance
 - Prepare O63 wording for the derivative-contact redesign; file it high
   priority once the runner structure exists.
 - Adopt the new `set0-core` inventory profile and define the
-  contact-free validation mechanism before changing examples/tests.
+  derivative-free validation mechanism before changing examples/tests.
 - Define the temporary zero-strength-contact inventory procedure for
   Set-0 core numeric golden rows (see section 6).
 - No numerical behavior change.
@@ -368,7 +368,7 @@ RunResult      rows/observables/diagnostics/provenance
   Set-0 inventory with W1 derivative-contact strengths set to `0.0`;
   store them as a new fixture with provenance, leaving full Set-0 rows
   untouched. Compare only energies/ranks/response/source splits first
-  and ignore radius fields; define contact-free metadata expectations
+  and ignore radius fields; define derivative-free metadata expectations
   separately.
 - Implement high-level commands:
   - `job`;
@@ -424,6 +424,14 @@ RunResult      rows/observables/diagnostics/provenance
   parity; keep them shared services, not app-local logic.
 
 ### Phase 6 — Incremental kernels (after initial structure)
+
+R263/R264 insert the derivative-free A=5/6 Set-0 cluster engine ahead of
+the advanced W1 kernels: canonical system name `a5` (legacy `n-alpha`
+fixtures map to `a5`), **A=5 S/P with P the default** (Pauli blocking),
+and **A=6 L=0** first; A=5/A=6 SD channels are deferred. Advanced W1
+tensor/OPE/p-wave sources and SD channels, together with the dependent
+L=2 candidate-shape response SVM (`--response-candidates`), are tracked
+as high-priority O65 until the derivative-free A=5/6 engine lands.
 
 - Add kernels behind the engine port/registry (`gausscode_engine_next`):
   - derivative contacts after O63 redesign;

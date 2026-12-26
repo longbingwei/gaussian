@@ -1,0 +1,9 @@
+gausscode operator inventory v1
+force_set = 0
+profile = core
+parameter_set = example-set0-core-a5
+h0_model = su4-common
+term label=nn-h0 kind=NNCommon placement=H0 strength=-17.0 range_fm=2.0 regulator=none source=example
+term label=pair-w1 kind=SeparablePair placement=W1 singlet_strength=-12.0 triplet_strength=-6.0 range_fm=1.7 regulator=separable source=example
+term label=3nf-w1 kind=Scalar3NF placement=W1 kappa_fm2=2.0 strength=-4.0 regulator=none source=example
+term label=4nf-w1 kind=Model4NF placement=W1 kappa_fm2=1.2 strength=1.5 regulator=none source=example

@@ -1,3 +1,52 @@
+# 2026-12-27: R263 derivative-free A=5/6 Set-0 profile and capability boundary
+
+- Added derivative-free Set-0 core inventories and jobs
+  `examples/force-sets/set0/a5-core.inv`, `a6-core.inv`,
+  `a5-core.job` and `a6-core.job` (H0 NNCommon + W1 separable pair and
+  scalar 3NF/4NF; no derivative contacts/tables). The two-runner
+  canonical A=5 system name is `a5` (legacy `n-alpha` fixture system
+  lines and job-key spellings map to `a5`; the old `gausscode`,
+  `gausscode-cgv2` and fixture naming remain unchanged for compatibility,
+  leaving proton-alpha variants for later).
+- Extended easy metadata/job keys and CLI flags with `system`
+  choices `a5`/`a6`, `--component`/`component` and
+  `--channel`/`channel` (`P|S`, **P the default** for A=5 because Pauli
+  blocking favors the P wave; S optional; A=6 starts with L=0 and rejects
+  any channel). `component` is required for A=5/6 runs (A=5 0..3,
+  A=6 0..5) and `component`/`channel` are rejected for A=2..4; SD
+  channels report a deferred error. `RunRequest` carries
+  `clusterComponent`/`clusterChannel`; A=5/6 records emit
+  `channel=P|S|L0 component=N` (also printed by `--explain` for future
+  solved runs), and A=5/6 fixture/system canonicalization uses `a5`.
+- Added the typed `EngineCapabilities::cluster` boundary
+  (`clusterMinParticles=5`, `clusterMaxParticles=6`,
+  `cluster=false` in the analytic engine). `validateSupport` validates
+  A=2..6 operator contexts; `validate`/`solve` still reject A=5/6 with
+  the explicit `A=5/6 Set-0 cluster engine is not implemented in this
+  slice` message. `capabilities` for A=5/6 validates operators and prints
+  the capability block including `cluster: unsupported (A=5..6)` and
+  `capability: unsupported (A=<A> Set-0 cluster engine is not implemented
+  in this slice)`, returning exit code 2; runs/check/explain reject with
+  the same explicit cluster-engine message.
+- Filed high-priority **O65**: advanced W1 tensor/OPE/p-wave sources and
+  A=5/A=6 SD channels are deferred until the derivative-free A=5/6 Set-0
+  cluster engine lands; the dependent L=2 candidate-shape response SVM
+  (`--response-candidates`) remains the explicit boundary error and is
+  deferred with them. Updated `docs/open-items.md`, `docs/README.md`,
+  `docs/forces.md`, `docs/manual.md`, `docs/two-runner-plan.md` and
+  `examples/force-sets/README.md`; terminology is derivative-free
+  throughout the current docs.
+- Tests: extended `TestTwoRunnerEngine` (cluster capability fields,
+  A=5/6 capability context, explicit cluster rejection, cluster-option
+  rejection on A=4) and `TestTwoRunnerCli` (a5/a6 core inventories and
+  jobs, capability report/exit-2 contract, missing/out-of-range
+  component, default P/A=5 S/A=6 L0, SD deferral, component/channel
+  rejection on A=2..4, metadata/parser coverage, direct
+  `prepareCoreRun` defaults and A=5/6 record fields).
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (default, heavy, legacy Python and `check_examples.py` OK);
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-26: R262 type BasisService and unify basis metadata/parsing
 
 - Added typed `BasisService.h`/`BasisService.cpp` (`BasisRequest`/

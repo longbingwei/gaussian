@@ -25,8 +25,9 @@ RunnerFlagSpec flag(const char *name, const char *alias, const char *valueName,
 }
 
 const char *kEasyOptionList =
-    "system,basis,inventory,force-set,omega0,levels,sector,two-mt,stop-at,"
-    "overlap-tolerance,format,csv,record,reference-svm,svm-max-shapes,"
+    "system,basis,inventory,force-set,omega0,levels,sector,two-mt,"
+    "component,channel,stop-at,overlap-tolerance,format,csv,record,"
+    "reference-svm,svm-max-shapes,"
     "svm-batch-size,svm-max-batches,svm-tolerance,svm-seed,svm-checkpoint,"
     "svm-resume,response-svm,response-svm-max-kets,"
     "response-svm-gain-tolerance,response-svm-pivot-tolerance,"
@@ -63,8 +64,9 @@ const std::vector<RunnerCommandSpec> kExpertCommands = {
 };
 
 const std::vector<JobKeyInfo> kEasyJobKeys = {
-    {"system", "deuteron|triton|alpha", "job system (must match fixture)",
-     JobKeyType::String, nullptr, "deuteron,triton,alpha"},
+    {"system", "deuteron|triton|alpha|a5|a6",
+     "job system (must match fixture; legacy n-alpha fixtures map to a5)",
+     JobKeyType::String, nullptr, "deuteron,triton,alpha,a5,a6"},
     {"basis", "PATH", "basis fixture path", JobKeyType::Path, nullptr, nullptr},
     {"inventory", "PATH", "Set-0 core force-set inventory path",
      JobKeyType::Path, nullptr, nullptr},
@@ -78,6 +80,12 @@ const std::vector<JobKeyInfo> kEasyJobKeys = {
      JobKeyType::String, nullptr, nullptr},
     {"two_mt", "INTEGER", "physical twice-M_T projection for A=3,4",
      JobKeyType::Int, nullptr, nullptr},
+    {"component", "INTEGER",
+     "A=5,6 cluster internal component index (A=5 0..3, A=6 0..5)",
+     JobKeyType::Int, nullptr, nullptr},
+    {"channel", "P|S",
+     "A=5 cluster channel (default P; A=6 first slice uses L=0)",
+     JobKeyType::Choice, "P", "P,S"},
     {"stop_at", "H0|W1|W2", "perturbation stop level (default W2)",
      JobKeyType::Choice, "W2", "H0,W1,W2"},
     {"overlap_tolerance", "T", "overlap eigenvalue tolerance",
@@ -124,7 +132,8 @@ const std::vector<JobKeyInfo> kExpertJobKeys = {};
 
 const std::vector<RunnerFlagSpec> kEasyFlags = {
     flag("system", nullptr, "SYSTEM", "job system", true,
-         RunnerValueType::String, nullptr, "deuteron,triton,alpha", "job,run"),
+         RunnerValueType::String, nullptr, "deuteron,triton,alpha,a5,a6",
+         "job,run"),
     flag("basis", nullptr, "PATH", "basis fixture path", true,
          RunnerValueType::Path, nullptr, nullptr, "capabilities,job,run"),
     flag("inventory", nullptr, "PATH", "Set-0 core force-set inventory path",
@@ -143,6 +152,12 @@ const std::vector<RunnerFlagSpec> kEasyFlags = {
          true, RunnerValueType::String, nullptr, nullptr, "job,run"),
     flag("two-mt", "two_mt", "INTEGER", "physical twice-M_T projection", true,
          RunnerValueType::Int, nullptr, nullptr, "job,run"),
+    flag("component", nullptr, "INTEGER",
+         "A=5,6 cluster internal component index (A=5 0..3, A=6 0..5)", true,
+         RunnerValueType::Int, nullptr, nullptr, "job,run"),
+    flag("channel", nullptr, "P|S",
+         "A=5 cluster channel (default P; A=6 first slice uses L=0)", true,
+         RunnerValueType::Choice, "P", "P,S", "job,run"),
     flag("stop-at", "stop_at", "H0|W1|W2", "perturbation stop level", true,
          RunnerValueType::Choice, "W2", "H0,W1,W2", "job,run"),
     flag("overlap-tolerance", "overlap_tolerance", "T", "overlap tolerance",

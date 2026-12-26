@@ -117,6 +117,69 @@ bool isDefaultSvmOptionValue(const std::string &key, const std::string &value) {
   return false;
 }
 
+// R263: canonical two-runner system naming. The legacy fixture/path names
+// (`n-alpha`) map to `a5`; A=5 P-wave is the default cluster channel.
+std::string canonicalCoreSystem(const std::string &system) {
+  if (system == "n-alpha" || system == "nalpha" || system == "a5")
+    return "a5";
+  return system;
+}
+
+struct CoreClusterContext {
+  int component{0};
+  std::string channel; // A=5: "P" or "S"; A=6: empty (L=0).
+};
+
+CoreClusterContext
+parseClusterContext(int particles,
+                    const std::map<std::string, std::string> &values) {
+  CoreClusterContext out;
+  if (particles != 5 && particles != 6) {
+    if (values.count("component"))
+      throw std::runtime_error(
+          "component is only valid for A=5,6 cluster runs");
+    if (values.count("channel"))
+      throw std::runtime_error("channel is only valid for A=5,6 cluster runs");
+    return out;
+  }
+  const auto componentIt = values.find("component");
+  if (componentIt == values.end() || componentIt->second.empty())
+    throw std::runtime_error("A=5,6 cluster runs require component");
+  out.component = runnerParseSingleInt(componentIt->second, "component");
+  const int maxComponent = particles == 5 ? 3 : 5;
+  if (out.component < 0 || out.component > maxComponent)
+    throw std::runtime_error("component must be 0.." +
+                             std::to_string(maxComponent) +
+                             " for A=" + std::to_string(particles));
+  const auto channelIt = values.find("channel");
+  const std::string channel =
+      channelIt == values.end() ? std::string() : channelIt->second;
+  if (particles == 5) {
+    if (channel.empty() || channel == "P")
+      out.channel = "P";
+    else if (channel == "S")
+      out.channel = "S";
+    else if (channel == "SD" || channel == "D")
+      throw std::runtime_error(
+          "A=5 cluster channel SD is deferred; this slice supports P "
+          "(default) and S");
+    else
+      throw std::runtime_error("A=5 cluster channel expects P or S (got '" +
+                               channel + "')");
+  } else {
+    if (!channel.empty()) {
+      if (channel == "SD" || channel == "D")
+        throw std::runtime_error(
+            "A=6 cluster channel SD is deferred; this slice uses L=0 only");
+      throw std::runtime_error(
+          "A=6 cluster runs use L=0 and do not take channel (got '" + channel +
+          "')");
+    }
+    out.channel.clear();
+  }
+  return out;
+}
+
 std::string encodeRecordToken(const std::string &text) {
   static const char *hex = "0123456789ABCDEF";
   std::string out;
@@ -224,10 +287,11 @@ PerturbativeSummaryContext makeSummaryContext(const cgv2::ResolvedForceSet &fs,
 }
 
 std::vector<RunCase> makeRunCases(int particles, const std::string &sectorText,
+                                  const std::string &clusterChannel,
                                   const Fixture &fixture,
                                   std::optional<int> twoMT) {
-  if (particles < 2 || particles > 4)
-    throw std::runtime_error("high-level runner supports A=2..4");
+  if (particles < 2 || particles > 6)
+    throw std::runtime_error("high-level runner supports A=2..6");
   if (particles == 2) {
     if (!sectorText.empty())
       throw std::runtime_error(
@@ -239,6 +303,29 @@ std::vector<RunCase> makeRunCases(int particles, const std::string &sectorText,
       throw std::runtime_error("two_mt is only supported for A=3,4");
     return {RunCase{0, 2, std::nullopt, "1S0"},
             RunCase{2, 0, std::nullopt, "3S1"}};
+  }
+  if (particles == 5 || particles == 6) {
+    if (!sectorText.empty())
+      throw std::runtime_error(
+          "A=5,6 cluster runs use component/channel, not sector");
+    if (twoMT)
+      throw std::runtime_error("two_mt is only supported for A=3,4");
+    std::string label;
+    if (particles == 5) {
+      const std::string channel =
+          clusterChannel.empty() ? std::string("P") : clusterChannel;
+      if (channel != "P" && channel != "S")
+        throw std::runtime_error("A=5 cluster channel expects P or S (got '" +
+                                 channel + "')");
+      label = "A=5 cluster " + channel;
+    } else {
+      if (!clusterChannel.empty())
+        throw std::runtime_error(
+            "A=6 cluster runs use L=0 and do not take channel (got '" +
+            clusterChannel + "')");
+      label = "A=6 cluster L=0";
+    }
+    return {RunCase{0, 0, std::nullopt, label}};
   }
   Sector sector;
   if (!sectorText.empty()) {
@@ -277,6 +364,7 @@ RunRequest makeRunRequest(const Fixture &fixture, const std::string &system,
   request.system = system;
   request.basis0 = fixture.basis;
   request.cases = cases;
+  request.clusterChannel = fixture.particles == 5 ? "P" : "";
   request.h0Mev = h0Mev;
   request.overlapTolerance = overlapTolerance;
   request.basisRangeFm = fixture.kernelForce.rangeFm;
@@ -478,6 +566,19 @@ std::string runnerResponseShapeSvmCapability(const EngineCapabilities &caps) {
   return caps.responseShapeSvm ? "supported" : "unsupported (boundary only)";
 }
 
+std::string runnerClusterCapability(const EngineCapabilities &caps,
+                                    int particles) {
+  if (!caps.cluster)
+    return "unsupported (A=" + std::to_string(caps.clusterMinParticles) + ".." +
+           std::to_string(caps.clusterMaxParticles) + ")";
+  const std::string range = "A=" + std::to_string(caps.clusterMinParticles) +
+                            ".." + std::to_string(caps.clusterMaxParticles);
+  if (particles == 0 || (particles >= caps.clusterMinParticles &&
+                         particles <= caps.clusterMaxParticles))
+    return range;
+  return "unsupported (A=" + std::to_string(particles) + ")";
+}
+
 CoreForceSetView
 loadCoreForceSetView(const std::string &inventoryPath,
                      const std::string &basisPath,
@@ -493,7 +594,7 @@ loadCoreForceSetView(const std::string &inventoryPath,
       loaded.haveFixture ? loaded.fixture.physConst : PhysConst{});
   view.particles = loaded.particleContext;
   if (loaded.haveFixture) {
-    view.system = loaded.fixture.system;
+    view.system = canonicalCoreSystem(loaded.fixture.system);
     view.haveFixture = true;
   }
   return view;
@@ -507,15 +608,17 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
     throw std::runtime_error("missing required key 'basis'");
   const CoreLoaded loaded = loadCoreInputs(inventoryPath, basisPath, values);
   const Fixture &fixture = loaded.fixture;
-  std::string system = fixture.system;
+  const std::string system = canonicalCoreSystem(fixture.system);
   if (values.count("system")) {
-    if (values.at("system") != system)
+    if (canonicalCoreSystem(values.at("system")) != system)
       throw std::runtime_error("system '" + values.at("system") +
-                               "' does not match fixture system '" + system +
-                               "'");
+                               "' does not match fixture system '" +
+                               fixture.system + "'");
   } else if (requireSystemKey) {
     throw std::runtime_error("job requires key 'system'");
   }
+  const CoreClusterContext cluster =
+      parseClusterContext(fixture.particles, values);
   double h0 = fixture.traps.empty() ? 0.0 : fixture.traps.front();
   if (values.count("omega0"))
     h0 = runnerParseSingleDouble(values.at("omega0"), "omega0");
@@ -540,12 +643,14 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
     twoMT = runnerParseSingleInt(values.at("two_mt"), "two_mt");
   const std::string sectorText =
       values.count("sector") ? values.at("sector") : std::string();
-  const std::vector<RunCase> cases =
-      makeRunCases(fixture.particles, sectorText, fixture, twoMT);
+  const std::vector<RunCase> cases = makeRunCases(
+      fixture.particles, sectorText, cluster.channel, fixture, twoMT);
   const std::string h0Model = cgv2::h0ModelName(loaded.forceSet.h0Model);
   RunRequest request =
       makeRunRequest(fixture, system, loaded.operators, cases, h0, tol, stop,
                      loaded.forceSet.parameterSet, "0", h0Model);
+  request.clusterComponent = cluster.component;
+  request.clusterChannel = cluster.channel;
   applySvmOptionsFromValues(values, request);
   PreparedCoreRun out;
   out.summary = makeSummaryContext(loaded.forceSet, request, &fixture);
@@ -579,11 +684,14 @@ prepareExplicitRun(const std::string &basisPath, const OperatorSet &operators,
   if (!(tol > 0.0 && tol < 1.0))
     throw std::runtime_error("overlap_tolerance must be between 0 and 1");
   const std::vector<RunCase> cases =
-      makeRunCases(fixture.particles, sectorText, fixture, twoMT);
+      makeRunCases(fixture.particles, sectorText,
+                   fixture.particles == 5 ? std::string("P") : std::string(),
+                   fixture, twoMT);
+  const std::string system = canonicalCoreSystem(fixture.system);
   PreparedExplicitRun out;
-  out.request = makeRunRequest(fixture, fixture.system, operators, cases, h0,
-                               tol, stop, "expert", "", "explicit");
-  out.system = fixture.system;
+  out.request = makeRunRequest(fixture, system, operators, cases, h0, tol, stop,
+                               "expert", "", "explicit");
+  out.system = system;
   out.basisHash = fixture.basisHash;
   out.particles = fixture.particles;
   return out;
@@ -600,8 +708,12 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
     throw std::runtime_error("cannot write record " + path);
   out << "record: mode=two-runner-" << runnerProfileName(profile)
       << " program=" << program << " command=" << command
-      << " system=" << request.system
-      << " profile=" << (profile == RunnerProfile::Easy ? "core" : "explicit")
+      << " system=" << request.system;
+  if (request.particles == 5 || request.particles == 6)
+    out << " channel="
+        << (request.clusterChannel.empty() ? "L0" : request.clusterChannel)
+        << " component=" << request.clusterComponent;
+  out << " profile=" << (profile == RunnerProfile::Easy ? "core" : "explicit")
       << " basis_sha256=" << sha256File(basisPath)
       << " basis_hash=" << (basisHash.empty() ? "-" : basisHash)
       << " inventory_sha256="

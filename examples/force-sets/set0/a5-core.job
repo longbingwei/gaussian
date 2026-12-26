@@ -1,0 +1,15 @@
+# A=5 a5 derivative-free Set-0 core profile example (run from repo root).
+# The a5 system name is canonical for the two-runner profiles; the shared
+# toy fixture still carries the legacy `n-alpha` system line.
+# The analytic-set0-core engine does not implement the A=5/6 cluster solve
+# yet (R263 capability slice): runs/check/explain fail explicitly until the
+# cluster engine lands. Capability output reports cluster unsupported.
+system = a5
+basis = examples/force-sets/toy-bases/nalpha.txt
+inventory = examples/force-sets/set0/a5-core.inv
+force_set = 0
+omega0 = 20.0
+levels = 1
+component = 0
+# channel = P            # P (default; Pauli blocking) or S
+format = csv

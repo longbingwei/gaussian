@@ -1176,7 +1176,8 @@ High-level `gausscode-easy` (Set-0 core profile, `profile = core`):
     gausscode-easy run --basis FILE --inventory FILE [--system SYSTEM]
                        [--force-set 0] [--omega0 MEV] [--levels 1]
                        [--sector L,twoS,twoJ,twoT,parity]
-                       [--two-mt INTEGER] [--stop-at H0|W1|W2]
+                       [--two-mt INTEGER] [--component N] [--channel P|S]
+                       [--stop-at H0|W1|W2]
                        [--overlap-tolerance T] [--format csv|table]
                        [--csv PATH] [--record PATH]
                        [--reference-svm] [--svm-max-shapes N]
@@ -1190,7 +1191,8 @@ High-level `gausscode-easy` (Set-0 core profile, `profile = core`):
     gausscode-easy job FILE [key=value ...] [options]
 
 Job keys are `system`, `basis`, `inventory`, `force_set`, `omega0`,
-`levels`, `sector`, `two_mt`, `stop_at`, `overlap_tolerance`, `format`,
+`levels`, `sector`, `two_mt`, `component`, `channel`, `stop_at`,
+`overlap_tolerance`, `format`,
 `csv`, `record`, `reference_svm`, `svm_max_shapes`, `svm_batch_size`,
 `svm_max_batches`, `svm_tolerance`, `svm_seed`, `svm_checkpoint`,
 `svm_resume`, `response_svm`, `response_svm_max_kets`,
@@ -1203,21 +1205,40 @@ also accepts the command flags above (converted to their job keys), so
 input is not supported) and `job FILE --help` prints job usage. The core
 profile requires a
 `profile = core` Set-0 inventory: `set0/set0-core.inv` is the generic
-shared example, while `set0/{deuteron,triton,alpha}-core.inv` preserve
-per-system `parameter_set` provenance for the committed core jobs.
+shared example, while `set0/{deuteron,triton,alpha,a5,a6}-core.inv`
+preserve per-system `parameter_set` provenance for the committed core
+jobs. R263 adds derivative-free `a5-core.inv`/`a6-core.inv` profiles
+for the A=5/6 cluster work; the two-runner system choices are
+`deuteron`, `triton`, `alpha`, `a5` and `a6` (legacy `n-alpha` fixture
+system lines map to canonical `a5`).
 `capabilities` accepts `--particles A` as a particle-count context when
-no basis is supplied: for example the A=2 contact-free `deuteron-core.inv`
-works with either `--basis .../deuteron.txt` or `--particles 2`; if both
-are given they must agree. Standard/contact inventories, W1 tables and
-Set 1/2 are rejected. A=2
-disables the H0/W1 3NF/4NF terms; A=3 preserves 3NF activity and
-zero/absent 4NF; A=4 uses both 3NF and 4NF. `capabilities`, `--check` and `--explain` call the typed
-`EngineCapabilities`/`Engine::validateSupport`/`Engine::validate` port:
-they report the engine name, per-A operator families and body-rank
-range, reject A>4 and reject unsupported terms before solving.
-`reference_svm` and `response_svm` are reported as `A=3..4` (or
-`unsupported (A=2)` for A=2); `response_candidate_svm` is reported as
-`unsupported (boundary only)`.
+no basis is supplied: for example the A=2 derivative-free
+`deuteron-core.inv` works with either `--basis .../deuteron.txt` or
+`--particles 2`; if both are given they must agree. Standard/contact
+inventories, W1 tables and Set 1/2 are rejected. A=2 disables the H0/W1
+3NF/4NF terms; A=3 preserves 3NF activity and zero/absent 4NF; A=4 uses
+both 3NF and 4NF. `capabilities`, `--check` and `--explain` call the
+typed `EngineCapabilities`/`Engine::validateSupport`/`Engine::validate`
+port: they report the engine name, per-A operator families and body-rank
+range, validate A=2..6 capability contexts, and reject unsupported terms
+before solving. `reference_svm` and `response_svm` are reported as
+`A=3..4` (or `unsupported (A=2)` for A=2); `response_candidate_svm` is
+reported as `unsupported (boundary only)`; `cluster` is reported as
+`unsupported (A=5..6)` until the cluster engine lands. For A=5/6,
+`capabilities` validates the inventory/operators, prints the capability
+block with `particles`/`operators`/`cluster: unsupported (A=5..6)`, ends
+with `capability: unsupported (A=<A> Set-0 cluster engine is not
+implemented in this slice)` and exits nonzero; `run`/`job`/`--check`/
+`--explain` reject with the matching cluster-engine message.
+
+A=5/6 cluster context options (R263): `--component N` is required for
+runs (`component` job key; A=5 0..3, A=6 0..5) and `--channel P|S`
+(job key `channel`) selects the A=5 orbital channel with **P the
+default** (Pauli blocking favors the P wave), S optional; A=6 starts
+with L=0 only and rejects any channel key. `component`/`channel` are
+rejected for A=2..4, and SD channels are deferred (O65). Records for
+A=5/6 emit `channel=P|S|L0` and `component=N` tokens; the capability
+slice does not yet solve A=5/6.
 `--check` prints the capability block without solving; `--explain`
 prints resolved inputs. Output uses the shared 47-column CSV or compact
 table. Matter, point-proton and charge radii are deferred (O64): every
@@ -1225,6 +1246,7 @@ radius CSV column and table entry prints explicit `n/a`, and records
 carry `radii=not-computed`. Radius-dependent options/job keys are
 rejected as unknown. Committed examples include
 `examples/force-sets/set0/{deuteron,triton,alpha}-core.job` and the
+capability-only `set0/{a5,a6}-core.job` profiles, plus the
 numeric baseline `examples/force-sets/set0/core-golden.txt` (generated
 from the temporary zero-strength-contact procedure in
 `docs/two-runner-plan.md` sec. 6 and regenerated by
@@ -1257,7 +1279,8 @@ W1 sources the response selection reports `converged` with zero selected
 kets; `response_svm_kets` is 0 whenever `response_svm` is `off`.
 `--response-candidates` remains the candidate-shape SVM boundary and
 fails with “response candidate-shape SVM is not implemented in this
-slice” until L=2/response-shape support lands.
+slice” until L=2/response-shape support lands (deferred with advanced
+W1 tensor/OPE/p-wave sources under O65).
 `ReferenceSvmRunOptions`/`ResponseSvmRunOptions` and reference-SVM
 diagnostics live in `OperatorModel.h`; the candidate stream helper is
 shared with `gausscode-svm` via `trialSvmGenerator` in `Svm.h`.
@@ -1292,7 +1315,8 @@ many-body term, and check/explain enforce the same validation as solve.
 Output radii are explicit `n/a`. `--record PATH` writes one
 space-separated token line:
 `record: mode=two-runner-easy|two-runner-expert program=... command=...
-system=... profile=core|explicit basis_sha256=... basis_hash=...
+system=... [channel=P|S|L0 component=N for A=5/6]
+profile=core|explicit basis_sha256=... basis_hash=...
 inventory_sha256=... force_set=... h0_model=... parameter_set=...
 traps=... levels=1 stop_at=... overlap_tolerance=...
 radii=not-computed reference_svm=on|off [reference_svm_status=...

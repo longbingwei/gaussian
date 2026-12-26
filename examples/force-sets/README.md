@@ -38,13 +38,23 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   illustrative.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
 - `set0/set0-core.inv` and per-system
-  `set0/{deuteron,triton,alpha}-core.inv`: contact-free `profile = core`
-  Set-0 inventories for the two-runner slice (H0 NNCommon + scalar 3NF,
-  W1 separable pair + scalar 3NF/4NF; no derivative contacts/tables).
+  `set0/{deuteron,triton,alpha,a5,a6}-core.inv`: derivative-free
+  `profile = core` Set-0 inventories for the two-runner slice (H0
+  NNCommon, W1 separable pair + scalar 3NF/4NF; shared and alpha core
+  inventories include H0 scalar 3NF; no derivative contacts/tables).
   The per-system core inventories preserve the matching
   `parameter_set` provenance and are used by
-  `set0/{deuteron,triton,alpha}-core.job` through `build/gausscode-easy`;
-  `set0-core.inv` remains the generic shared core example. Capability
+  `set0/{deuteron,triton,alpha,a5,a6}-core.job` through
+  `build/gausscode-easy`; `set0-core.inv` remains the generic shared core
+  example. The `a5`/`a6` core profiles are capability-only in R263: the
+  canonical two-runner A=5 name is `a5` (legacy `n-alpha` fixture system
+  lines map to `a5`), `component` is required (A=5 0..3, A=6 0..5), A=5
+  defaults to channel P (S optional; Pauli blocking favors P), and A=6
+  is L=0 only. `capabilities` reports `cluster: unsupported (A=5..6)` and
+  exits nonzero, while runs/`--check`/`--explain` fail with the explicit
+  cluster-engine message until the cluster engine lands (runs are not
+  solved here). SD channels, advanced W1 tensor/OPE/p-wave terms and the
+  dependent L=2 response-candidate SVM are deferred (O65). Capability
   checks can supply the A=2 context with the deuteron toy basis
   (`--basis PATH`) or with `--particles 2` when using
   `deuteron-core.inv` without a basis. Radius output is explicitly
@@ -61,7 +71,8 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   rejected; `response_svm_kets=0` when response SVM is off or no W1
   source exists (the latter reports converged/zero kets);
   `--response-candidates` remains the candidate-shape boundary until L=2
-  response support lands. Basis generation/import for L=0/L=1/L=2 is
+  response support lands (deferred with advanced W1 under O65). Basis
+  generation/import for L=0/L=1/L=2 is
   available through `gausscode-expert basis` (typed BasisService) in
   addition to `gausscode-basis`/`gausscode basis`; import covers both
   L=1 and L=2 blocks.

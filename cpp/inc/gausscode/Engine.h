@@ -27,6 +27,10 @@ struct EngineCapabilities {
   int responseSvmMinParticles{3};
   int responseSvmMaxParticles{4};
   bool responseShapeSvm{false};
+  // R263: A=5/6 derivative-free Set-0 cluster capability boundary.
+  bool cluster{false};
+  int clusterMinParticles{5};
+  int clusterMaxParticles{6};
 };
 
 class Engine {
@@ -45,7 +49,9 @@ class Engine {
 };
 
 // Initial Set-0-core analytic engine (PairSeparable + ManyBodyScalar
-// 3NF/4NF, L=0 reference block, energy-only; radii deferred to O64).
+// 3NF/4NF, L=0 reference block, energy-only; radii deferred to O64). R263
+// adds the A=5/6 cluster capability boundary (cluster=false); the cluster
+// engine follows in the next slice.
 std::unique_ptr<Engine> makeAnalyticEngine();
 
 } // namespace gausscode

@@ -8,7 +8,7 @@
 # 3NF/4NF terms. TestTwoRunnerGolden regenerates the temporary baseline
 # and checks these rows.
 # Radii are ignored because the initial analytic engine defers them
-# (O64). Target metadata labels are contact-free.
+# (O64). Target metadata labels are derivative-free.
 #
 # Runs use toy-bases/{deuteron,triton,alpha}.txt, force_set=0,
 # fixture trap hbar*omega0, stop_at=W2 and fixture overlap_tolerance.

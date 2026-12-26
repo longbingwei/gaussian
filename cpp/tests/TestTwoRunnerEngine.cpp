@@ -195,6 +195,8 @@ int main() {
   CHECK(caps.responseSvm);
   CHECK(caps.responseSvmMinParticles == 3 && caps.responseSvmMaxParticles == 4);
   CHECK(!caps.responseShapeSvm);
+  CHECK(!caps.cluster);
+  CHECK(caps.clusterMinParticles == 5 && caps.clusterMaxParticles == 6);
 
   // A=2 deuteron: two channel cases, no many-body terms.
   {
@@ -271,8 +273,10 @@ int main() {
     CHECK(threw);
   }
 
-  // R254: support/request validation covers body-rank scope and particle
-  // count without requiring a basis/sector.
+  // R254/R263: support/request validation covers body-rank scope and
+  // particle count without requiring a basis/sector; A=5/6 is a recognized
+  // cluster capability context but solve() rejects it until the cluster
+  // engine lands.
   {
     const std::vector<RunCase> cases = {RunCase{1, 1, std::nullopt, "A=3 L=0"}};
     RunRequest req = makeRequest(toy + "triton.txt", 3, cases);
@@ -281,6 +285,37 @@ int main() {
       engine->validateSupport(5, req.operators);
     } catch (const std::exception &) {
       threw = true;
+    }
+    CHECK(!threw);
+    threw = false;
+    try {
+      engine->validateSupport(7, req.operators);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    RunRequest cluster = makeRequest(
+        toy + "nalpha.txt", 5, {RunCase{0, 0, std::nullopt, "A=5 cluster P"}});
+    cluster.clusterComponent = 1;
+    cluster.clusterChannel = "P";
+    threw = false;
+    try {
+      engine->validate(cluster);
+    } catch (const std::exception &error) {
+      threw =
+          std::string(error.what()).find("cluster engine is not implemented") !=
+          std::string::npos;
+    }
+    CHECK(threw);
+    RunRequest badCluster = makeRequest(
+        toy + "alpha.txt", 4, {RunCase{0, 0, std::nullopt, "A=4 L=0"}});
+    badCluster.clusterChannel = "P";
+    threw = false;
+    try {
+      engine->validate(badCluster);
+    } catch (const std::exception &error) {
+      threw = std::string(error.what()).find("cluster component/channel") !=
+              std::string::npos;
     }
     CHECK(threw);
     OperatorTerm rank2 =

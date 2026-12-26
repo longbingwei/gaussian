@@ -31,7 +31,7 @@ runnerValuesFromParsed(const RunnerParsedArgs &parsed) {
 void printCapability(const Engine &engine, const std::string &forceSetName,
                      const std::string &h0ModelName, const std::string &system,
                      int particles, bool haveFixture,
-                     const OperatorSet &operators) {
+                     const OperatorSet &operators, bool supported = true) {
   const EngineCapabilities caps = engine.capabilities();
   std::cout << "engine: " << engine.name() << "\n";
   std::cout << "force_set: " << forceSetName << "\n";
@@ -68,7 +68,12 @@ void printCapability(const Engine &engine, const std::string &forceSetName,
             << "\n";
   std::cout << "response_candidate_svm: "
             << runnerResponseShapeSvmCapability(caps) << "\n";
-  std::cout << "capability: ok\n";
+  std::cout << "cluster: " << runnerClusterCapability(caps, particles) << "\n";
+  if (supported)
+    std::cout << "capability: ok\n";
+  else
+    std::cout << "capability: unsupported (A=" << particles
+              << " Set-0 cluster engine is not implemented in this slice)\n";
 }
 
 int runCapabilities(const std::vector<std::string> &args) {
@@ -85,9 +90,12 @@ int runCapabilities(const std::vector<std::string> &args) {
   const CoreForceSetView view = loadCoreForceSetView(inventory, basis, values);
   const std::unique_ptr<Engine> engine = makeAnalyticEngine();
   engine->validateSupport(view.particles, view.operators);
+  const EngineCapabilities caps = engine->capabilities();
+  const bool supported =
+      !((view.particles == 5 || view.particles == 6) && !caps.cluster);
   printCapability(*engine, view.forceSetName, view.h0ModelName, view.system,
-                  view.particles, view.haveFixture, view.operators);
-  return 0;
+                  view.particles, view.haveFixture, view.operators, supported);
+  return supported ? 0 : 2;
 }
 
 int runSet0Core(const std::map<std::string, std::string> &values,
@@ -127,6 +135,14 @@ int runSet0Core(const std::map<std::string, std::string> &values,
     std::cout << "profile: core\n";
     std::cout << "h0_model: " << prep.h0ModelName << "\n";
     std::cout << "parameter_set: " << prep.parameterSet << "\n";
+    if (prep.particles == 5 || prep.particles == 6) {
+      std::cout << "channel: "
+                << (prep.request.clusterChannel.empty()
+                        ? "L0"
+                        : prep.request.clusterChannel)
+                << "\n";
+      std::cout << "component: " << prep.request.clusterComponent << "\n";
+    }
     std::cout << "omega0: " << formatDouble(prep.request.h0Mev) << " MeV\n";
     std::cout << "stop_at: " << runStopName(prep.request.stop) << "\n";
     std::cout << "overlap_tolerance: "

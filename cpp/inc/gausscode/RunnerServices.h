@@ -43,6 +43,8 @@ std::string runnerReferenceSvmCapability(const EngineCapabilities &caps,
 std::string runnerResponseSvmCapability(const EngineCapabilities &caps,
                                         int particles);
 std::string runnerResponseShapeSvmCapability(const EngineCapabilities &caps);
+std::string runnerClusterCapability(const EngineCapabilities &caps,
+                                    int particles);
 
 // Plain, engine-agnostic view of a core force set and optional fixture.
 struct CoreForceSetView {

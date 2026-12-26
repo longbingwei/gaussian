@@ -93,6 +93,12 @@ struct RunRequest {
   std::string system;
   Basis basis0;
   std::vector<RunCase> cases;
+  // R263: A=5/6 cluster context. clusterComponent selects the internal
+  // cluster component (A=5 0..3, A=6 0..5). clusterChannel is "P" (A=5
+  // default, Pauli blocking favors it) or "S" for A=5 and empty for A=6
+  // L=0; SD is deferred to O65.
+  int clusterComponent{0};
+  std::string clusterChannel;
   double h0Mev{0.0};
   double overlapTolerance{1e-8};
   // X/R basis-scale range (fixture spin-local force range; zero strength).

@@ -147,8 +147,16 @@ ValidatedTerms validateOperators(const OperatorSet &operators, int particles) {
 }
 
 ValidatedTerms validateTerms(const RunRequest &request) {
+  if (request.particles == 5 || request.particles == 6)
+    throw std::invalid_argument(
+        "analytic engine: A=5/6 Set-0 cluster engine is not implemented in "
+        "this slice (analytic engine supports A=2..4)");
   if (request.particles < 2 || request.particles > 4)
     throw std::invalid_argument("analytic engine supports A=2..4");
+  if (request.clusterComponent != 0 || !request.clusterChannel.empty())
+    throw std::invalid_argument(
+        "analytic engine: cluster component/channel are only valid for "
+        "A=5/6");
   if (!(std::isfinite(request.basisRangeFm) && request.basisRangeFm > 0.0))
     throw std::invalid_argument("analytic engine: invalid basis range");
   if (!(std::isfinite(request.h0Mev) && request.h0Mev >= 0.0))
@@ -318,13 +326,20 @@ class AnalyticEngine final : public Engine {
     c.responseSvmMinParticles = 3;
     c.responseSvmMaxParticles = 4;
     c.responseShapeSvm = false;
+    c.cluster = false;
+    c.clusterMinParticles = 5;
+    c.clusterMaxParticles = 6;
     return c;
   }
 
   void validateSupport(int particles,
                        const OperatorSet &operators) const override {
-    if (particles != 0 && (particles < 2 || particles > 4))
-      throw std::invalid_argument("analytic engine supports A=2..4");
+    // R263 recognizes A=5/6 as a derivative-free Set-0 capability context
+    // (operators are validated), while solve() still rejects it until the
+    // cluster engine lands. capabilities reports cluster unsupported.
+    if (particles != 0 && (particles < 2 || particles > 6))
+      throw std::invalid_argument(
+          "analytic engine supports particle contexts A=2..6");
     (void)validateOperators(operators, particles);
   }
 
