@@ -320,6 +320,11 @@ int main() {
     RunRequest req = makeRequest(toy + "triton.txt", 3, cases);
     const RunResult base = engine->solve(req);
     CHECK(base.referenceSvm.empty());
+    CHECK(base.rows.size() == 1);
+    if (!base.rows.empty()) {
+      CHECK(base.rows[0].responseSvm == "off");
+      CHECK(base.rows[0].responseSvmKets == 0);
+    }
     bool threw = false;
     RunRequest a2 = makeRequest(toy + "deuteron.txt", 2,
                                 {RunCase{0, 2, std::nullopt, "1S0"}});
@@ -393,6 +398,63 @@ int main() {
       CHECK(row.responseDimension == row.responseSvmKets);
       CHECK(std::isfinite(row.e2Mev));
     }
+    // Default maxKets=0 selects the response span needed for full E2.
+    RunRequest responseFull = makeRequest(toy + "triton.txt", 3, cases);
+    responseFull.responseSvm.enabled = true;
+    const RunResult fullRes = engine->solve(responseFull);
+    CHECK(fullRes.rows.size() == 1);
+    if (!fullRes.rows.empty() && !base.rows.empty()) {
+      CHECK(fullRes.rows[0].responseSvmKets <= base.rows[0].responseDimension);
+      CHECK_CLOSE(fullRes.rows[0].e2Mev, base.rows[0].e2Mev, 1e-9);
+    }
+    // No W1 sources: response SVM converges with zero selected kets.
+    RunRequest noSource = makeRequest(toy + "triton.txt", 3, cases);
+    noSource.operators.terms.erase(
+        std::remove_if(noSource.operators.terms.begin(),
+                       noSource.operators.terms.end(),
+                       [](const OperatorTerm &term) {
+                         return term.placement == OperatorPlacement::W1;
+                       }),
+        noSource.operators.terms.end());
+    noSource.responseSvm.enabled = true;
+    noSource.responseSvm.maxKets = 3;
+    const RunResult noSourceRes = engine->solve(noSource);
+    CHECK(noSourceRes.rows.size() == 1);
+    if (!noSourceRes.rows.empty()) {
+      CHECK(noSourceRes.rows[0].responseSvm == "converged");
+      CHECK(noSourceRes.rows[0].responseSvmKets == 0);
+      CHECK_CLOSE(noSourceRes.rows[0].e1Mev, 0.0, 1e-12);
+      CHECK_CLOSE(noSourceRes.rows[0].e2Mev, 0.0, 1e-12);
+    }
+    // Invalid response-SVM controls are rejected before solving.
+    RunRequest bad = makeRequest(toy + "triton.txt", 3, cases);
+    bad.responseSvm.enabled = true;
+    bad.responseSvm.maxKets = -1;
+    threw = false;
+    try {
+      engine->validate(bad);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    bad.responseSvm.maxKets = 0;
+    bad.responseSvm.gainTolerance = 0.0;
+    threw = false;
+    try {
+      engine->validate(bad);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    bad.responseSvm.gainTolerance = 1e-10;
+    bad.responseSvm.pivotTolerance = 0.0;
+    threw = false;
+    try {
+      engine->validate(bad);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
   }
 
   if (failures == 0)

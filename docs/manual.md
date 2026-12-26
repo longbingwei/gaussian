@@ -1236,10 +1236,13 @@ actually read. Job files may carry default-valued `svm_*` keys with
 `reference_svm=yes`.
 `--response-svm` runs retained response-ket SVM for A=3/4 (A=2 rejects,
 and `stop_at` must be `W2`). The options `--response-svm-max-kets`
-(default 0: until gain tolerance), `--response-svm-gain-tolerance`
-(default `1e-10`) and `--response-svm-pivot-tolerance` (default `1e-12`)
-require `--response-svm`; the selected kets enter the E2 solve and the
-row/record report `response_svm` status and selected-ket count.
+(default 0: until gain tolerance; set explicitly for realistic bases),
+`--response-svm-gain-tolerance` (default `1e-10`) and
+`--response-svm-pivot-tolerance` (default `1e-12`) require
+`--response-svm`; the selected kets enter the E2 solve and the
+row/record report `response_svm` status and selected-ket count. With no
+W1 sources the response selection reports `converged` with zero selected
+kets; `response_svm_kets` is 0 whenever `response_svm` is `off`.
 `--response-candidates` remains the candidate-shape SVM boundary and
 fails with “response candidate-shape SVM is not implemented in this
 slice” until L=2/response-shape support lands.

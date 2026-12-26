@@ -591,6 +591,8 @@ int main() {
       for (int col = 14; col <= 19; ++col)
         CHECK(rows[r][col] == "n/a");
       CHECK(rows[r][20] == "false");
+      CHECK(rows[r][25] == "off");
+      CHECK(rows[r][26] == "0");
       const std::string expectedParam =
           std::string("example-set0-core-") + system;
       CHECK(rows[r][43] == expectedParam);
@@ -1030,6 +1032,67 @@ int main() {
     CHECK(!recordField(responseRecord, "response_svm_status").empty());
     CHECK(!recordField(responseRecord, "response_svm_kets").empty());
     CHECK(recordField(responseRecord, "response_svm_cases") == "1");
+
+    const fs::path jobResponseCsv = dir / "response_job.csv";
+    const fs::path jobResponseRec = dir / "response_job.rec";
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "triton-core.job").string() +
+                         "\" response_svm=yes response_svm_max_kets=3 "
+                         "--csv \"" +
+                         jobResponseCsv.string() + "\" --record \"" +
+                         jobResponseRec.string() + "\"",
+                     out, err, root) == 0);
+    const auto jobResponseRows = readCsv(jobResponseCsv);
+    CHECK(jobResponseRows.size() == 2 && jobResponseRows[1].size() == 47);
+    if (jobResponseRows.size() == 2 && jobResponseRows[1].size() == 47) {
+      CHECK(jobResponseRows[1][25] != "off");
+      CHECK(std::stoi(jobResponseRows[1][26]) <= 3);
+    }
+    CHECK(recordField(readAll(jobResponseRec), "response_svm") == "on");
+
+    const fs::path bothCsv = dir / "both_svm.csv";
+    const fs::path bothRec = dir / "both_svm.rec";
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --omega0 0.0 --reference-svm "
+                         "--svm-max-shapes 4 --svm-batch-size 1 "
+                         "--svm-max-batches 1 --svm-seed 123 --response-svm "
+                         "--response-svm-max-kets 3 --csv \"" +
+                         bothCsv.string() + "\" --record \"" +
+                         bothRec.string() + "\"",
+                     out, err) == 0);
+    const std::string bothRecord = readAll(bothRec);
+    CHECK(recordField(bothRecord, "reference_svm") == "on");
+    CHECK(recordField(bothRecord, "response_svm") == "on");
+
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "triton-core.job").string() +
+                         "\" response_svm=no response_svm_max_kets=0 "
+                         "response_svm_gain_tolerance=0.0000000001 "
+                         "response_svm_pivot_tolerance=0.000000000001 "
+                         "--check",
+                     out, err, root) == 0);
+
+    const fs::path noW1ResponseCsv = dir / "response_now1.csv";
+    const fs::path noW1ResponseRec = dir / "response_now1.rec";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "triton.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --sector 0,1,1,1,1 "
+                         "--omega0 0.0 --response-svm --csv \"" +
+                         noW1ResponseCsv.string() + "\" --record \"" +
+                         noW1ResponseRec.string() + "\"",
+                     out, err) == 0);
+    const auto noW1Rows = readCsv(noW1ResponseCsv);
+    CHECK(noW1Rows.size() == 2 && noW1Rows[1].size() == 47);
+    if (noW1Rows.size() == 2 && noW1Rows[1].size() == 47) {
+      CHECK(noW1Rows[1][25] != "off");
+      CHECK(noW1Rows[1][26] == "0");
+    }
+    const std::string noW1Record = readAll(noW1ResponseRec);
+    CHECK(recordField(noW1Record, "response_svm") == "on");
+    CHECK(recordField(noW1Record, "response_svm_kets") == "0");
 
     const fs::path expertResponseCsv = dir / "response_expert.csv";
     CHECK(runCapture(expert,

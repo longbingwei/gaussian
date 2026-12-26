@@ -76,10 +76,20 @@ bool isDefaultResponseSvmOptionValue(const std::string &key,
                                      const std::string &value) {
   if (key == "response_svm_max_kets")
     return value == "0";
-  if (key == "response_svm_gain_tolerance")
-    return value == "1e-10";
-  if (key == "response_svm_pivot_tolerance")
-    return value == "1e-12";
+  if (key == "response_svm_gain_tolerance") {
+    try {
+      return parseDouble(value, "response_svm_gain_tolerance") == 1e-10;
+    } catch (const std::exception &) {
+      return false;
+    }
+  }
+  if (key == "response_svm_pivot_tolerance") {
+    try {
+      return parseDouble(value, "response_svm_pivot_tolerance") == 1e-12;
+    } catch (const std::exception &) {
+      return false;
+    }
+  }
   return false;
 }
 

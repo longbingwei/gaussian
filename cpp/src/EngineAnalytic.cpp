@@ -241,7 +241,7 @@ PerturbativeRow makeRow(const RunRequest &request, const RunCase &runCase,
   row.pairW1 = terms.w1Pair ? pairRecord(*terms.w1Pair) : "none";
   row.radiiComputed = false;
   row.responseSvm = responseSvmStatus;
-  row.responseSvmKets = responseSvmKets;
+  row.responseSvmKets = responseSvmStatus == "off" ? 0 : responseSvmKets;
   row.tensorMode = "none";
   row.referenceBlocks = 1;
   row.iteration = "W1-only";
@@ -462,21 +462,23 @@ class AnalyticEngine final : public Engine {
       int selectedResponseKets = responseKets;
       std::string responseSvmStatus = "off";
       if (request.responseSvm.enabled) {
-        PerturbativeSystem selectionSystem;
-        selectionSystem.space = space;
-        selectionSystem.reference = reference;
-        selectionSystem.w1 = sources;
-        selectionSystem.responseKets = responseKets;
-        selectionSystem.ptOptions.overlapTolerance = request.overlapTolerance;
-        ResponseSvmOptions responseOptions;
-        responseOptions.maxKets = request.responseSvm.maxKets;
-        responseOptions.gainTolerance = request.responseSvm.gainTolerance;
-        responseOptions.pivotTolerance = request.responseSvm.pivotTolerance;
-        const ResponseSvmResult selection =
-            selectResponseSvm(selectionSystem, responseOptions);
-        selectedResponse = selection.response;
-        selectedResponseKets = selection.responseKets;
-        responseSvmStatus = svmStatusName(selection.status);
+        if (sources.sources.empty()) {
+          selectedResponse.clear();
+          selectedResponseKets = 0;
+          responseSvmStatus = svmStatusName(SvmStatus::Converged);
+        } else {
+          const ResponseSvmView view{&space, &reference, &sources.sources,
+                                     responseKets, request.overlapTolerance};
+          ResponseSvmOptions responseOptions;
+          responseOptions.maxKets = request.responseSvm.maxKets;
+          responseOptions.gainTolerance = request.responseSvm.gainTolerance;
+          responseOptions.pivotTolerance = request.responseSvm.pivotTolerance;
+          const ResponseSvmResult selection =
+              selectResponseSvm(view, responseOptions);
+          selectedResponse = selection.response;
+          selectedResponseKets = selection.responseKets;
+          responseSvmStatus = svmStatusName(selection.status);
+        }
       }
       PerturbationOptions options;
       options.overlapTolerance = request.overlapTolerance;

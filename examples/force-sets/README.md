@@ -57,8 +57,11 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   SVM is available for A=3/4 through both runners: reference-state SVM
   with `--reference-svm`, and retained response-ket SVM with
   `--response-svm` (plus `--response-svm-max-kets` etc., requiring
-  `stop_at=W2`). A=2 SVM is rejected; `--response-candidates` remains the
-  candidate-shape boundary until L=2 response support lands.
+  `stop_at=W2`; set max kets explicitly for realistic bases). A=2 SVM is
+  rejected; `response_svm_kets=0` when response SVM is off or no W1
+  source exists (the latter reports converged/zero kets);
+  `--response-candidates` remains the candidate-shape boundary until L=2
+  response support lands.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
   derivative contacts for every set; Set 1 adds `table-w1` referencing

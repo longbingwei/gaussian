@@ -32,14 +32,31 @@ struct ResponseSvmResult {
   double initialE2Iter{0.0};
   double finalE2Iter{0.0};
   double fullE2Iter{0.0}; // only computed with compareWithFull
-  double minPivot{0.0};   // smallest accepted Schur-complement pivot
+  double minPivot{0.0};   // smallest accepted Schur-pivot
   std::vector<double> selectedGains;
+};
+// Narrow engine-independent view used by the analytic runner (no full
+// PerturbativeSectorSpec/system assembly needed). compareWithFull is not
+// supported on the view overload.
+struct ResponseSvmView {
+  const RetainedSpace *space{nullptr};
+  const std::vector<double> *reference{nullptr};
+  const std::vector<PerturbationSource> *sources{nullptr};
+  int responseKets{0};
+  double overlapTolerance{1e-8};
 };
 std::vector<std::vector<double>>
 responseCandidatesFromBlocks(const PerturbativeSystem &system,
                              bool includeReferenceSectorExcited = true);
+std::vector<std::vector<double>>
+responseCandidatesFromBlocks(const ResponseSvmView &view,
+                             bool includeReferenceSectorExcited = true);
 ResponseSvmResult
 selectResponseSvm(const PerturbativeSystem &system,
+                  const ResponseSvmOptions &options = ResponseSvmOptions{},
+                  const std::vector<std::vector<double>> *candidates = nullptr);
+ResponseSvmResult
+selectResponseSvm(const ResponseSvmView &view,
                   const ResponseSvmOptions &options = ResponseSvmOptions{},
                   const std::vector<std::vector<double>> *candidates = nullptr);
 

@@ -100,7 +100,8 @@ const std::vector<JobKeyInfo> kEasyJobKeys = {
     {"response_svm", "yes|no", "enable retained response-ket SVM (A=3,4)",
      JobKeyType::Bool, "no", "yes,no"},
     {"response_svm_max_kets", "INTEGER",
-     "response SVM max selected kets (0: until gain tolerance)",
+     "response SVM max selected kets (0: until gain tolerance; set explicitly "
+     "for realistic bases)",
      JobKeyType::Int, "0", nullptr},
     {"response_svm_gain_tolerance", "T", "response SVM gain tolerance",
      JobKeyType::Double, "1e-10", nullptr},
@@ -172,8 +173,9 @@ const std::vector<RunnerFlagSpec> kEasyFlags = {
     flag("response-svm", "response_svm", "", "enable retained response-ket SVM",
          false, RunnerValueType::Bool, "no", "yes,no", "job,run"),
     flag("response-svm-max-kets", "response_svm_max_kets", "INTEGER",
-         "response SVM max selected kets (0: until gain tolerance)", true,
-         RunnerValueType::Int, "0", nullptr, "job,run", nullptr,
+         "response SVM max selected kets (0: until gain tolerance; set "
+         "explicitly for realistic bases)",
+         true, RunnerValueType::Int, "0", nullptr, "job,run", nullptr,
          "response-svm"),
     flag("response-svm-gain-tolerance", "response_svm_gain_tolerance", "T",
          "response SVM gain tolerance", true, RunnerValueType::Double, "1e-10",
@@ -250,8 +252,9 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
     flag("response-svm", "response_svm", "", "enable retained response-ket SVM",
          false, RunnerValueType::Bool, "no", "yes,no", "solve,perturb"),
     flag("response-svm-max-kets", "response_svm_max_kets", "INTEGER",
-         "response SVM max selected kets (0: until gain tolerance)", true,
-         RunnerValueType::Int, "0", nullptr, "solve,perturb", nullptr,
+         "response SVM max selected kets (0: until gain tolerance; set "
+         "explicitly for realistic bases)",
+         true, RunnerValueType::Int, "0", nullptr, "solve,perturb", nullptr,
          "response-svm"),
     flag("response-svm-gain-tolerance", "response_svm_gain_tolerance", "T",
          "response SVM gain tolerance", true, RunnerValueType::Double, "1e-10",

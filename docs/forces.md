@@ -577,8 +577,11 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   are tolerated with reference SVM off. R259 adds retained response-ket
   SVM for A=3/4 (`--response-svm`, `--response-svm-max-kets`,
   `--response-svm-gain-tolerance`, `--response-svm-pivot-tolerance`;
-  requires `stop_at=W2`), feeding selected kets into E2 and reporting
-  status/kets/case fields; `--response-candidates` remains the explicit
+  requires `stop_at=W2`, set max kets for realistic bases), feeding
+  selected kets into E2 and reporting status/kets/case fields;
+  `response_svm_kets=0` when response SVM is off, and no-W1-source runs
+  report converged with zero kets; `--response-candidates` remains the
+  explicit
   candidate-shape boundary until L=2 response support lands
   (responseShapeSvm capability false).
 - Numeric golden rows for Set-0 core (`set0/core-golden.txt`) match a

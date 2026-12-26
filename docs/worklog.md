@@ -1,3 +1,32 @@
+# 2026-12-26: R260 fix response-SVM output and robustness findings
+
+- Addressed the R259 audit findings:
+  - `response_svm_kets` is forced to `0` whenever `response_svm` is off
+    (fixed the non-SVM CSV regression where it reported the full response
+    dimension); golden core rows now assert `response_svm=off` and
+    `response_svm_kets=0`.
+  - `ResponseSvm.h`/`ResponseSvm.cpp` add a narrow `ResponseSvmView`
+    overload (`space`/`reference`/`sources`/`responseKets`/
+    `overlapTolerance`) so `EngineAnalytic` no longer constructs a partial
+    `PerturbativeSystem`; existing `PerturbativeSystem` overloads delegate
+    to the view implementation (including `compareWithFull` gating).
+  - Response SVM with no W1 sources now reports `converged` with zero
+    selected kets and zero E1/E2 instead of throwing
+    `selectResponseSvm: malformed system`.
+  - Response option defaults are compared numerically for tolerance
+    defaults when `response_svm=no` is omitted; added help/docs warning
+    to set `--response-svm-max-kets` on realistic bases.
+- Expanded tests: disabled-response `response_svm_kets=0` golden/CLI
+  checks, default `maxKets=0` E2 parity, no-W1-source response SVM,
+  invalid negative/zero response controls, response job keys, combined
+  reference+response SVM, and numeric default-tolerance job keys.
+- Updated `docs/manual.md`, `docs/forces.md`,
+  `examples/force-sets/README.md`.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (98 default tests, 4 heavy tests, 23 legacy Python tests and
+  `check_examples.py` OK); response/runner/SVM targeted subsets passed;
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-26: R259 retained response-ket SVM (Phase 4B)
 
 - Implemented retained response-ket SVM in `EngineAnalytic` for A=3/4:

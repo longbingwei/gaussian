@@ -99,11 +99,15 @@ Basis singleShapeBasis(const Basis &src, int idx) {
 } // namespace
 
 std::vector<std::vector<double>>
-responseCandidatesFromBlocks(const PerturbativeSystem &system,
+responseCandidatesFromBlocks(const ResponseSvmView &view,
                              bool includeReferenceSectorExcited) {
-  const int dim = system.space.dim;
-  const int blocks = system.space.blockCount;
-  if (blocks < 1 || (int)system.reference.size() != dim)
+  if (!view.space || !view.reference)
+    throw std::invalid_argument("responseCandidatesFromBlocks: malformed view");
+  const RetainedSpace &space = *view.space;
+  const std::vector<double> &reference = *view.reference;
+  const int dim = space.dim;
+  const int blocks = space.blockCount;
+  if (blocks < 1 || (int)reference.size() != dim)
     throw std::invalid_argument(
         "responseCandidatesFromBlocks: malformed system");
   // Same relative cutoff as the P6 response reduction: a direction whose
@@ -113,11 +117,11 @@ responseCandidatesFromBlocks(const PerturbativeSystem &system,
   // block's candidates are orthogonalized against the reference and the
   // previously accepted candidates (Stage A's disjoint blocks are unchanged
   // because the dot products are exactly zero there).
-  const double overlapTol = system.ptOptions.overlapTolerance;
+  const double overlapTol = view.overlapTolerance;
   std::vector<std::vector<double>> out;
   for (int b = 0; b < blocks; ++b) {
-    const int begin = system.space.offsets[(size_t)b];
-    const int end = system.space.offsets[(size_t)b + 1];
+    const int begin = space.offsets[(size_t)b];
+    const int end = space.offsets[(size_t)b + 1];
     if (b == 0 && !includeReferenceSectorExcited)
       continue;
     for (int i = begin; i < end; ++i) {
@@ -126,9 +130,9 @@ responseCandidatesFromBlocks(const PerturbativeSystem &system,
       // Two reorthogonalization passes (reference then accepted candidates)
       // keep the residual orthogonal to rounding noise.
       for (int pass = 0; pass < 2; ++pass) {
-        const double c = dotv(v, system.reference);
+        const double c = dotv(v, reference);
         for (int k = 0; k < dim; ++k)
-          v[(size_t)k] -= c * system.reference[(size_t)k];
+          v[(size_t)k] -= c * reference[(size_t)k];
         for (const auto &q : out) {
           const double d = dotv(q, v);
           for (int k = 0; k < dim; ++k)
@@ -147,20 +151,41 @@ responseCandidatesFromBlocks(const PerturbativeSystem &system,
   return out;
 }
 
+std::vector<std::vector<double>>
+responseCandidatesFromBlocks(const PerturbativeSystem &system,
+                             bool includeReferenceSectorExcited) {
+  const ResponseSvmView view{&system.space, &system.reference,
+                             &system.w1.sources, system.responseKets,
+                             system.ptOptions.overlapTolerance};
+  return responseCandidatesFromBlocks(view, includeReferenceSectorExcited);
+}
+
+namespace {
+
 ResponseSvmResult
-selectResponseSvm(const PerturbativeSystem &system,
-                  const ResponseSvmOptions &options,
-                  const std::vector<std::vector<double>> *candidatesIn) {
-  const int dim = system.space.dim;
+selectResponseSvmImpl(const ResponseSvmView &view,
+                      const ResponseSvmOptions &options,
+                      const std::vector<std::vector<double>> *candidatesIn,
+                      const PerturbativeSystem *fullSystem) {
+  if (!view.space || !view.reference || !view.sources)
+    throw std::invalid_argument("selectResponseSvm: malformed view");
+  const RetainedSpace &space = *view.space;
+  const std::vector<double> &reference = *view.reference;
+  const std::vector<PerturbationSource> &sources = *view.sources;
+  const int dim = space.dim;
   const std::vector<std::vector<double>> candidates =
       candidatesIn ? *candidatesIn
                    : responseCandidatesFromBlocks(
-                         system, options.includeReferenceSectorExcited);
+                         view, options.includeReferenceSectorExcited);
   const int M = (int)candidates.size();
-  if ((int)system.reference.size() != dim || system.w1.sources.empty())
+  if ((int)reference.size() != dim)
     throw std::invalid_argument("selectResponseSvm: malformed system");
+  if (sources.empty())
+    throw std::invalid_argument(
+        "selectResponseSvm: no W1 sources (response selection requires at "
+        "least one source)");
   std::vector<double> sVec((size_t)dim, 0.0);
-  for (const auto &src : system.w1.sources) {
+  for (const auto &src : sources) {
     if ((int)src.values.size() != dim)
       throw std::invalid_argument("selectResponseSvm: source size mismatch");
     for (int i = 0; i < dim; ++i)
@@ -169,8 +194,7 @@ selectResponseSvm(const PerturbativeSystem &system,
   // A = c^T (H0 - E0) c and s = c . sum_a W1_a|0> for orthonormal response
   // candidates orthogonal to the reference (CG_FewBody [eq:svm-response-gain],
   // [eq:response-solve]; E0 is the retained Rayleigh quotient).
-  const std::vector<double> ref = system.reference;
-  const double E0 = dotv(ref, matVec(system.space.h0, dim, ref));
+  const double E0 = dotv(reference, matVec(space.h0, dim, reference));
   // The rank-one gain formula and A = c^T H0 c - E0 delta assume unit,
   // mutually orthogonal candidates orthogonal to the reference.
   const double orthoTol = 1e-8;
@@ -180,7 +204,7 @@ selectResponseSvm(const PerturbativeSystem &system,
       throw std::invalid_argument("selectResponseSvm: candidate size mismatch");
     const std::vector<double> &cj = candidates[(size_t)j];
     if (std::fabs(dotv(cj, cj) - 1.0) > orthoTol ||
-        std::fabs(dotv(cj, ref)) > orthoTol)
+        std::fabs(dotv(cj, reference)) > orthoTol)
       throw std::invalid_argument(
           "selectResponseSvm: candidates must be unit and orthogonal to the "
           "reference");
@@ -188,14 +212,14 @@ selectResponseSvm(const PerturbativeSystem &system,
       if (std::fabs(dotv(cj, candidates[(size_t)b])) > orthoTol)
         throw std::invalid_argument(
             "selectResponseSvm: candidates must be mutually orthogonal");
-    Hc[(size_t)j] = matVec(system.space.h0, dim, cj);
+    Hc[(size_t)j] = matVec(space.h0, dim, cj);
   }
   std::vector<double> A((size_t)M * M, 0.0);
   for (int a = 0; a < M; ++a)
     for (int b = 0; b < M; ++b)
       A[(size_t)a * M + b] =
           dotv(candidates[(size_t)a], Hc[(size_t)b]) - (a == b ? E0 : 0.0);
-  const int nsrc = (int)system.w1.sources.size();
+  const int nsrc = (int)sources.size();
   // Per-source projections s_a[j] = c_j . (W1_a |0>); the total source
   // projection is their sum. With several sources the greedy score is the
   // sum of per-source gains so every component converges, not only the
@@ -206,13 +230,17 @@ selectResponseSvm(const PerturbativeSystem &system,
   for (int a = 0; a < nsrc; ++a)
     for (int j = 0; j < M; ++j) {
       sK[(size_t)a][(size_t)j] =
-          dotv(candidates[(size_t)j], system.w1.sources[(size_t)a].values);
+          dotv(candidates[(size_t)j], sources[(size_t)a].values);
       sTot[(size_t)j] += sK[(size_t)a][(size_t)j];
     }
   ResponseSvmResult res;
-  res.fullResponseKets = (int)system.responseKets;
-  if (options.compareWithFull)
-    res.fullE2Iter = solvePerturbativeSystem(system).e2Iter;
+  res.fullResponseKets = view.responseKets;
+  if (options.compareWithFull) {
+    if (!fullSystem)
+      throw std::invalid_argument(
+          "selectResponseSvm: compareWithFull requires a full system");
+    res.fullE2Iter = solvePerturbativeSystem(*fullSystem).e2Iter;
+  }
   res.initialE2Iter = 0.0;
   if (M == 0) {
     res.status = SvmStatus::Converged;
@@ -323,6 +351,30 @@ selectResponseSvm(const PerturbativeSystem &system,
           candidates[(size_t)selected[(size_t)j]][(size_t)i];
   return res;
 }
+
+} // namespace
+
+ResponseSvmResult
+selectResponseSvm(const ResponseSvmView &view,
+                  const ResponseSvmOptions &options,
+                  const std::vector<std::vector<double>> *candidatesIn) {
+  if (options.compareWithFull)
+    throw std::invalid_argument(
+        "selectResponseSvm: compareWithFull requires a full system");
+  return selectResponseSvmImpl(view, options, candidatesIn, nullptr);
+}
+
+ResponseSvmResult
+selectResponseSvm(const PerturbativeSystem &system,
+                  const ResponseSvmOptions &options,
+                  const std::vector<std::vector<double>> *candidatesIn) {
+  const ResponseSvmView view{&system.space, &system.reference,
+                             &system.w1.sources, system.responseKets,
+                             system.ptOptions.overlapTolerance};
+  return selectResponseSvmImpl(view, options, candidatesIn,
+                               options.compareWithFull ? &system : nullptr);
+}
+
 ResponseShapeSvmResult
 selectResponseShapes(const PerturbativeSectorSpec &baseSpec,
                      const Basis &candidates,
