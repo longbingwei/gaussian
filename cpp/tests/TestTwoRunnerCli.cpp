@@ -865,7 +865,7 @@ int main() {
   {
     const fs::path svmCsv = dir / "svm_easy.csv";
     const fs::path svmRec = dir / "svm_easy.rec";
-    const fs::path svmCkpt = dir / "svm.ckpt";
+    const fs::path svmCkpt = dir / "svm checkpoint.ckpt";
     CHECK(runCapture(easy,
                      "run --system triton --basis \"" +
                          (toys / "triton.txt").string() + "\" --inventory \"" +
@@ -888,11 +888,12 @@ int main() {
     CHECK(recordField(svmRecord, "reference_svm") == "on");
     CHECK(!recordField(svmRecord, "reference_svm_status").empty());
     CHECK(recordField(svmRecord, "reference_svm_seed") == "123");
+    CHECK(recordField(svmRecord, "reference_svm_cases") == "1");
     CHECK(recordField(svmRecord, "reference_svm_shapes").find("2->") == 0);
     CHECK(!recordField(svmRecord, "reference_svm_initial_mev").empty());
     CHECK(!recordField(svmRecord, "reference_svm_final_mev").empty());
     CHECK(recordField(svmRecord, "reference_svm_checkpoint") ==
-          svmCkpt.string());
+          (dir / "svm%20checkpoint.ckpt").string());
     CHECK(recordField(svmRecord, "response_svm") == "off");
     CHECK(fs::exists(svmCkpt));
 
@@ -909,6 +910,33 @@ int main() {
                          resumeRec.string() + "\"",
                      out, err) == 0);
     CHECK(recordField(readAll(resumeRec), "reference_svm_resumed") == "yes");
+    // Resume with changed shape cap must reject the checkpoint mismatch.
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --omega0 0.0 --reference-svm "
+                         "--svm-max-shapes 5 --svm-batch-size 1 "
+                         "--svm-max-batches 1 --svm-tolerance 1e-8 "
+                         "--svm-seed 123 --svm-checkpoint \"" +
+                         svmCkpt.string() + "\" --svm-resume",
+                     out, err) != 0);
+    CHECK(readAll(err).find("checkpoint does not match") != std::string::npos);
+    // A missing checkpoint does not claim checkpointResumed.
+    const fs::path missingRec = dir / "svm_missing.rec";
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --omega0 0.0 --reference-svm "
+                         "--svm-max-shapes 4 --svm-batch-size 1 "
+                         "--svm-max-batches 1 --svm-tolerance 1e-8 "
+                         "--svm-seed 123 --svm-checkpoint \"" +
+                         (dir / "missing.ckpt").string() +
+                         "\" --svm-resume --record \"" + missingRec.string() +
+                         "\"",
+                     out, err) == 0);
+    CHECK(recordField(readAll(missingRec), "reference_svm_resumed").empty());
 
     const fs::path jobSvmCsv = dir / "job_svm.csv";
     const fs::path jobSvmRec = dir / "job_svm.rec";
@@ -925,6 +953,13 @@ int main() {
     if (jobSvmRows.size() == 2 && jobSvmRows[1].size() == 47)
       CHECK(std::stoi(jobSvmRows[1][4]) == svmShapes);
     CHECK(recordField(readAll(jobSvmRec), "reference_svm") == "on");
+    // Default-valued svm job keys are tolerated while reference SVM is off.
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "triton-core.job").string() +
+                         "\" reference_svm=no svm_max_shapes=0 "
+                         "svm_batch_size=4 svm_max_batches=0 "
+                         "svm_tolerance=1e-8 svm_resume=no --check",
+                     out, err, root) == 0);
 
     const fs::path expertSvmCsv = dir / "svm_expert.csv";
     CHECK(runCapture(expert,

@@ -61,6 +61,7 @@ struct SvmOptions {
 };
 struct SvmResult {
   SvmStatus status{SvmStatus::Stagnated};
+  bool checkpointResumed{false};
   Basis basis;
   MetricMap map;
   std::vector<double> h0;

@@ -72,6 +72,46 @@ bool parseBoolOption(const std::string &text, const std::string &what) {
   throw std::runtime_error(what + " expects yes or no (got '" + text + "')");
 }
 
+bool isDefaultSvmOptionValue(const std::string &key, const std::string &value) {
+  if (key == "svm_max_shapes")
+    return value == "0";
+  if (key == "svm_batch_size")
+    return value == "4";
+  if (key == "svm_max_batches")
+    return value == "0";
+  if (key == "svm_tolerance") {
+    try {
+      return parseDouble(value, "svm_tolerance") == 1e-8;
+    } catch (const std::exception &) {
+      return false;
+    }
+  }
+  if (key == "svm_resume") {
+    try {
+      return !parseBoolOption(value, "svm_resume");
+    } catch (const std::exception &) {
+      return false;
+    }
+  }
+  return false;
+}
+
+std::string encodeRecordToken(const std::string &text) {
+  static const char *hex = "0123456789ABCDEF";
+  std::string out;
+  out.reserve(text.size());
+  for (unsigned char c : text) {
+    if (c <= 0x20 || c == '%') {
+      out += '%';
+      out += hex[(c >> 4) & 0xF];
+      out += hex[c & 0xF];
+    } else {
+      out += static_cast<char>(c);
+    }
+  }
+  return out;
+}
+
 std::optional<cgv2::ForceSet>
 parseExpectedForceSet(const std::map<std::string, std::string> &values) {
   const auto it = values.find("force_set");
@@ -318,8 +358,7 @@ void applySvmOptionsFromValues(const std::map<std::string, std::string> &values,
         "svm_seed", "svm_checkpoint", "svm_resume"}) {
     if (!values.count(key))
       continue;
-    if (std::string(key) == "svm_resume" &&
-        !parseBoolOption(values.at(key), key))
+    if (!referenceEnabled && isDefaultSvmOptionValue(key, values.at(key)))
       continue;
     if (!referenceEnabled)
       throw std::runtime_error(std::string(key) +
@@ -525,7 +564,8 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
       << " reference_svm=" << (request.referenceSvm.enabled ? "on" : "off");
   if (result && !result->referenceSvm.empty()) {
     const ReferenceSvmDiagnostic &diag = result->referenceSvm.front();
-    out << " reference_svm_status=" << diag.status
+    out << " reference_svm_cases=" << result->referenceSvm.size()
+        << " reference_svm_status=" << diag.status
         << " reference_svm_accepted=" << diag.accepted
         << " reference_svm_rejected=" << diag.rejected
         << " reference_svm_batches=" << diag.batches
@@ -534,9 +574,24 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
         << " reference_svm_shapes=" << diag.initialShapes << "->"
         << diag.finalShapes << " reference_svm_seed=" << diag.seed;
     if (!diag.checkpointPath.empty())
-      out << " reference_svm_checkpoint=" << diag.checkpointPath;
+      out << " reference_svm_checkpoint="
+          << encodeRecordToken(diag.checkpointPath);
     if (diag.resumed)
       out << " reference_svm_resumed=yes";
+    if (result->referenceSvm.size() > 1) {
+      out << " reference_svm_details=";
+      for (size_t i = 0; i < result->referenceSvm.size(); ++i) {
+        const ReferenceSvmDiagnostic &item = result->referenceSvm[i];
+        if (i)
+          out << ",";
+        out << i << ":" << item.status << ":" << item.accepted << ":"
+            << item.rejected << ":" << item.batches << ":"
+            << formatDouble(item.initialEnergy) << ":"
+            << formatDouble(item.finalEnergy) << ":" << item.initialShapes
+            << "->" << item.finalShapes << ":" << item.seed << ":"
+            << (item.resumed ? 1 : 0);
+      }
+    }
   }
   out << " response_svm=" << (request.responseSvm.enabled ? "requested" : "off")
       << " job=" << jobSource << " status=ok"

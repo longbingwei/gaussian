@@ -1,3 +1,33 @@
+# 2026-12-26: R258 reference-SVM provenance follow-ups
+
+- Addressed the R257 audit follow-ups:
+  - `SvmResult::checkpointResumed` is set only when `readCheckpoint`
+    actually succeeds; `EngineAnalytic` uses it for
+    `ReferenceSvmDiagnostic::resumed` and the record emits
+    `reference_svm_resumed=yes` only for a real resume.
+  - `svmOptionsHash` now covers `maxShapes`, `batchSize` and
+    `stagnationWindow` (while keeping `maxBatches` changeable on resume
+    for continuation, preserving the existing SVM CLI behavior).
+  - Record checkpoint paths are percent-encoded (`%20` etc.) so spaces
+    do not break the token record; added `reference_svm_cases` and, for
+    multiple cases, `reference_svm_details` per-case diagnostics.
+  - Default-valued `svm_*` job keys are tolerated while reference SVM is
+    off; non-default keys still require `reference_svm=yes`.
+  - Added performance guidance for `--svm-max-shapes` in help/docs.
+- Expanded `TestTwoRunnerCli`: path-with-space checkpoint encoding,
+  actual resume flag (including missing checkpoint), changed-cap
+  checkpoint rejection, `reference_svm_cases`, and default-valued SVM
+  job keys with reference SVM off.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (98 default tests, 4 heavy tests, 23 legacy Python tests and
+  `check_examples.py` OK) after keeping `maxBatches` resumable (the first
+  gate run caught that TestSvmCore intentionally raises `maxBatches` on
+  resume; the hash now covers shape/batch/stagnation controls instead).
+  Targeted `TestTwoRunnerEngine`, `TestTwoRunnerCli`,
+  `TestTwoRunnerGolden`, `TestSvmApp`, `TestSvmCore`,
+  `TestSvmReference`, `TestSvmL1` passed; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-26: R257 reference SVM end-to-end and response-SVM boundary
 
 - Added `ReferenceSvmRunOptions`, `ResponseSvmRunOptions` and

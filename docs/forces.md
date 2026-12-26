@@ -569,9 +569,15 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   `EngineCapabilities` reports reference SVM A=3..4 and the analytic
   engine runs `explicitReferenceSvm` before the perturbation step with
   shared `trialSvmGenerator` candidate streams, diagnostics and record
-  fields; A=2 is rejected. `--response-svm`/`--response-candidates` are
-  exposed as the response-SVM boundary and fail with a clear capability
-  error until selection is implemented (response_svm capability false).
+  fields; A=2 is rejected. The record reports the actual checkpoint-read
+  flag, encodes checkpoint paths in tokens, includes `reference_svm_cases`
+  (and per-case details when multiple), and the checkpoint options hash
+  covers shape/batch/stagnation controls while allowing `maxBatches` to
+  be raised for continuation. Default-valued `svm_*` job keys
+  are tolerated with reference SVM off. `--response-svm`/
+  `--response-candidates` are exposed as the response-SVM boundary and
+  fail with a clear capability error until selection is implemented
+  (response_svm capability false).
 - Numeric golden rows for Set-0 core (`set0/core-golden.txt`) match a
   temporary copy of the default Set-0 inventory with W1 derivative-
   contact strengths set to zero (O63); energies/ranks/response/source

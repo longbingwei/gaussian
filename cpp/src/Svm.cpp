@@ -280,8 +280,9 @@ std::string svmOptionsHash(int particles, const Interaction &force,
      << ";level=" << opt.targetLevel << ";obs=" << opt.observableTolerance
      << ";etol=" << opt.energyTolerance << ";rtol=" << opt.residualTolerance
      << ";otol=" << opt.overlapTolerance << ";floor=" << opt.diagonalFloor
-     << ";force=" << force.kind << ',' << force.rangeFm << ','
-     << force.strengthMev << ',' << force.spinMev;
+     << ";maxShapes=" << opt.maxShapes << ";batch=" << opt.batchSize
+     << ";stagnation=" << opt.stagnationWindow << ";force=" << force.kind << ','
+     << force.rangeFm << ',' << force.strengthMev << ',' << force.spinMev;
   if (force.separablePair) {
     const SeparablePairForce &sp = *force.separablePair;
     os << ";sep=" << sp.singletMev << ',' << sp.singletRangeFm << ','
@@ -768,6 +769,7 @@ SvmResult referenceSvm(int particles, const Interaction &force,
         std::cerr << "gausscode: warning: SVM checkpoint was written by "
                      "commit "
                   << ck.codeCommit << " (current " << codeCommit() << ")\n";
+      res.checkpointResumed = true;
       res.basis = ck.basis;
       batch = ck.batches;
       res.batches = ck.batches;
@@ -1051,6 +1053,7 @@ SvmResult runExplicitReferenceSvm(
         std::cerr << "gausscode: warning: SVM checkpoint was written by "
                      "commit "
                   << ck.codeCommit << " (current " << codeCommit() << ")\n";
+      res.checkpointResumed = true;
       res.basis = ck.basis;
       batch = ck.batches;
       res.batches = ck.batches;
@@ -1333,6 +1336,7 @@ SvmResult runStageBReferenceSvm(const PerturbativeSectorSpec &baseIn,
         std::cerr << "gausscode: warning: SVM checkpoint was written by "
                      "commit "
                   << ck.codeCommit << " (current " << codeCommit() << ")\\n";
+      res.checkpointResumed = true;
       if (!ck.hasL2Basis)
         throw std::runtime_error(
             "SVM checkpoint has no L=2 basis for a Stage B run");
@@ -1621,6 +1625,7 @@ SvmResult runClusterL2ReferenceSvm(int particles, const Interaction &force,
         std::cerr << "gausscode: warning: SVM checkpoint was written by "
                      "commit "
                   << ck.codeCommit << " (current " << codeCommit() << ")\n";
+      res.checkpointResumed = true;
       if (!ck.hasL2Basis)
         throw std::runtime_error(
             "SVM checkpoint has no L=2 basis for a cluster D/SD run");

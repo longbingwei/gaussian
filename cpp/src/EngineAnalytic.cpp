@@ -371,7 +371,7 @@ class AnalyticEngine final : public Engine {
         diagnostic.finalShapes = svm.basis.shapes;
         diagnostic.seed = seed;
         diagnostic.checkpointPath = request.referenceSvm.checkpointPath;
-        diagnostic.resumed = request.referenceSvm.resume;
+        diagnostic.resumed = svm.checkpointResumed;
         result.referenceSvm.push_back(diagnostic);
       }
       const ExplicitSectorStates states = explicitSectorStates(

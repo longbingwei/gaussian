@@ -1220,7 +1220,15 @@ reference-SVM options `--svm-max-shapes`, `--svm-batch-size`,
 `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`, `--svm-checkpoint`
 and `--svm-resume` require `--reference-svm`; `--svm-resume` also
 requires `--svm-checkpoint`. Defaults: batch size 4, tolerance `1e-8`,
-max shapes `initial + 4*batchSize`, seed 513 (A=3) or 817 (A=4).
+max shapes `initial + 4*batchSize` (up to 16 added shapes; set
+`--svm-max-shapes` explicitly for realistic bases), seed 513 (A=3) or
+817 (A=4). Resume checks the saved checkpoint options including
+`maxShapes`, `batchSize` and stagnation window; `maxBatches` may be
+raised on resume for budget continuation. The record
+`reference_svm_resumed=yes` is emitted only when a checkpoint was
+actually read. Job files may carry default-valued `svm_*` keys with
+`reference_svm=no`/omitted; non-default SVM keys still require
+`reference_svm=yes`.
 `--response-svm` / `--response-candidates` establish the response-SVM
 option boundary; selection is not implemented in this slice and a
 requested `--response-svm` fails with a clear capability error.
@@ -1256,8 +1264,10 @@ radii=not-computed reference_svm=on|off [reference_svm_status=...
 reference_svm_accepted=... reference_svm_rejected=...
 reference_svm_batches=... reference_svm_initial_mev=...
 reference_svm_final_mev=... reference_svm_shapes=initial->final
-reference_svm_seed=... [reference_svm_checkpoint=PATH]
-[reference_svm_resumed=yes]] response_svm=off|requested job=...
+reference_svm_seed=... reference_svm_cases=N
+[reference_svm_checkpoint=PERCENT_ENCODED_PATH]
+[reference_svm_resumed=yes] [reference_svm_details=...]]
+response_svm=off|requested job=...
 status=ok code_version=... code_commit=...`
 (no `; ` separators; expert records use `inventory_sha256=-` and
 `force_set=-`). Shared input adapters/preflight/record/output services
