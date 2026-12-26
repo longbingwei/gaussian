@@ -1,12 +1,19 @@
-// R253: shared services for the two-runner structure.
+// R254: shared runner services and input adapters. The force-set/cgv2 and
+// fixture details stay in this service layer; both command profiles consume
+// only OperatorSet/RunRequest and the prepared outputs below.
 #include "gausscode/RunnerServices.h"
 
+#include <cmath>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <sstream>
 #include <stdexcept>
 
+#include "cgv2/ForceSet.h"
 #include "gausscode/Cli.h"
 #include "gausscode/Csv.h"
+#include "gausscode/Fixture.h"
 #include "gausscode/Hash.h"
 #include "gausscode/TableOutput.h"
 #include "gausscode/Version.h"
@@ -14,32 +21,19 @@
 namespace gausscode {
 namespace {
 
-OperatorTerm pairTerm(OperatorPlacement placement, const std::string &label,
-                      const cgv2::PairTerm &pair) {
-  OperatorTerm term;
-  term.family = OperatorFamily::PairSeparable;
-  term.placement = placement;
-  term.label = label;
-  PairSeparableOperator p;
-  p.singletMev = pair.value.singlet;
-  p.tripletMev = pair.value.triplet;
-  p.singletRangeFm = pair.value.singletRangeFm;
-  p.tripletRangeFm = pair.value.tripletRangeFm;
-  term.pairSeparable = p;
-  return term;
+OperatorTerm cgv2PairTerm(OperatorPlacement placement, const std::string &label,
+                          const cgv2::PairTerm &pair) {
+  return makePairSeparableTerm(placement, label, pair.value.singlet,
+                               pair.value.triplet, pair.value.singletRangeFm,
+                               pair.value.tripletRangeFm);
 }
 
-OperatorTerm manyBodyTerm(OperatorPlacement placement, const std::string &label,
-                          const cgv2::ManyBodyTerm &body) {
-  OperatorTerm term;
-  term.family = OperatorFamily::ManyBodyScalar;
-  term.placement = placement;
-  term.label = label;
-  term.manyBody = ManyBodyOperator{body.bodyRank, body.kappaFm2, body.strength};
-  return term;
+OperatorTerm cgv2ManyBodyTerm(OperatorPlacement placement,
+                              const std::string &label,
+                              const cgv2::ManyBodyTerm &body) {
+  return makeManyBodyScalarTerm(placement, label, body.bodyRank, body.kappaFm2,
+                                body.strength);
 }
-
-} // namespace
 
 OperatorSet operatorSetFromForceSet(const cgv2::ResolvedForceSet &forceSet) {
   if (!forceSet.coreProfile)
@@ -50,45 +44,103 @@ OperatorSet operatorSetFromForceSet(const cgv2::ResolvedForceSet &forceSet) {
     throw std::invalid_argument(
         "two-runner core profile does not support contacts or W1 tables");
   OperatorSet out;
-  out.terms.push_back(
-      pairTerm(OperatorPlacement::H0, forceSet.h0Pair.label, forceSet.h0Pair));
+  out.terms.push_back(cgv2PairTerm(OperatorPlacement::H0, forceSet.h0Pair.label,
+                                   forceSet.h0Pair));
   if (forceSet.h0ThreeNf)
-    out.terms.push_back(manyBodyTerm(
+    out.terms.push_back(cgv2ManyBodyTerm(
         OperatorPlacement::H0, forceSet.h0ThreeNf->label, *forceSet.h0ThreeNf));
   if (forceSet.h0FourNf)
-    out.terms.push_back(manyBodyTerm(
+    out.terms.push_back(cgv2ManyBodyTerm(
         OperatorPlacement::H0, forceSet.h0FourNf->label, *forceSet.h0FourNf));
-  out.terms.push_back(
-      pairTerm(OperatorPlacement::W1, forceSet.w1Pair.label, forceSet.w1Pair));
+  out.terms.push_back(cgv2PairTerm(OperatorPlacement::W1, forceSet.w1Pair.label,
+                                   forceSet.w1Pair));
   if (forceSet.w1ThreeNf)
-    out.terms.push_back(manyBodyTerm(
+    out.terms.push_back(cgv2ManyBodyTerm(
         OperatorPlacement::W1, forceSet.w1ThreeNf->label, *forceSet.w1ThreeNf));
   if (forceSet.w1FourNf)
-    out.terms.push_back(manyBodyTerm(
+    out.terms.push_back(cgv2ManyBodyTerm(
         OperatorPlacement::W1, forceSet.w1FourNf->label, *forceSet.w1FourNf));
   return out;
 }
 
-RunStop parseRunStop(const std::string &text) {
-  if (text == "H0")
-    return RunStop::H0;
-  if (text == "W1")
-    return RunStop::W1;
-  if (text == "W2")
-    return RunStop::W2;
-  throw std::runtime_error("stop_at expects H0, W1 or W2 (got '" + text + "')");
+std::optional<cgv2::ForceSet>
+parseExpectedForceSet(const std::map<std::string, std::string> &values) {
+  const auto it = values.find("force_set");
+  if (it == values.end())
+    return std::nullopt;
+  const std::string &v = it->second;
+  if (v == "0" || v == "set0")
+    return cgv2::ForceSet::Set0;
+  if (v == "1" || v == "set1")
+    return cgv2::ForceSet::Set1;
+  if (v == "2" || v == "set2")
+    return cgv2::ForceSet::Set2;
+  throw std::runtime_error("force_set expects 0, 1 or 2 (got '" + v + "')");
 }
 
-std::string runStopName(RunStop stop) {
-  switch (stop) {
-  case RunStop::H0:
-    return "H0";
-  case RunStop::W1:
-    return "W1";
-  case RunStop::W2:
-    return "W2";
+struct CoreLoaded {
+  bool haveFixture{false};
+  Fixture fixture;
+  cgv2::ResolvedForceSet forceSet;
+  OperatorSet operators;
+};
+
+CoreLoaded loadCoreInputs(const std::string &inventoryPath,
+                          const std::string &basisPath,
+                          const std::map<std::string, std::string> &values) {
+  if (inventoryPath.empty())
+    throw std::runtime_error("missing required key 'inventory'");
+  CoreLoaded out;
+  if (!basisPath.empty()) {
+    out.fixture = readFixture(basisPath);
+    out.haveFixture = true;
   }
-  throw std::logic_error("runStopName: invalid stop");
+  const std::optional<cgv2::ForceSet> expected = parseExpectedForceSet(values);
+  cgv2::ReadOptions read;
+  read.expectedSet = expected;
+  if (out.haveFixture) {
+    read.physConst = out.fixture.physConst;
+    if (out.fixture.particles == 2) {
+      read.disableH0ThreeNf = true;
+      read.disableH0FourNf = true;
+      read.disableW1ThreeNf = true;
+      read.disableW1FourNf = true;
+    }
+  }
+  out.forceSet = cgv2::readForceSetInventory(inventoryPath, read);
+  if (!out.forceSet.coreProfile)
+    throw std::runtime_error(
+        "gausscode-easy requires a profile=core force-set inventory");
+  if (out.forceSet.set != cgv2::ForceSet::Set0)
+    throw std::runtime_error("gausscode-easy initial slice supports Set 0");
+  out.operators = operatorSetFromForceSet(out.forceSet);
+  return out;
+}
+
+PerturbativeSummaryContext makeSummaryContext(const cgv2::ResolvedForceSet &fs,
+                                              const RunRequest &request,
+                                              const Fixture *fixture) {
+  PerturbativeSummaryContext ctx;
+  ctx.stopLevel = runStopName(request.stop);
+  ctx.pairObservables = cgv2::pairObservablesRecord(
+      fs, fixture ? fixture->physConst : PhysConst{});
+  auto add = [&](const char *placement, const cgv2::ManyBodyTerm *term) {
+    if (!term)
+      return;
+    PerturbativeSummaryManyBody item;
+    item.placement = placement;
+    item.bodyRank = term->bodyRank;
+    item.label = term->label;
+    item.kappaFm2 = term->kappaFm2;
+    item.strengthMev = term->strength;
+    item.source = term->source;
+    ctx.manyBody.push_back(item);
+  };
+  add("H0", fs.h0ThreeNf ? &*fs.h0ThreeNf : nullptr);
+  add("H0", fs.h0FourNf ? &*fs.h0FourNf : nullptr);
+  add("W1", fs.w1ThreeNf ? &*fs.w1ThreeNf : nullptr);
+  add("W1", fs.w1FourNf ? &*fs.w1FourNf : nullptr);
+  return ctx;
 }
 
 std::vector<RunCase> makeRunCases(int particles, const std::string &sectorText,
@@ -157,10 +209,195 @@ RunRequest makeRunRequest(const Fixture &fixture, const std::string &system,
   return request;
 }
 
+} // namespace
+
+double runnerParseSingleDouble(const std::string &text,
+                               const std::string &what) {
+  std::istringstream in(text);
+  std::vector<std::string> tokens;
+  std::string token;
+  while (in >> token)
+    tokens.push_back(token);
+  if (tokens.size() != 1)
+    throw std::runtime_error(what + " expects one value");
+  return parseDouble(tokens.front(), what);
+}
+
+int runnerParseSingleInt(const std::string &text, const std::string &what) {
+  std::istringstream in(text);
+  std::vector<std::string> tokens;
+  std::string token;
+  while (in >> token)
+    tokens.push_back(token);
+  if (tokens.size() != 1)
+    throw std::runtime_error(what + " expects one value");
+  return parseInt(tokens.front(), what);
+}
+
+OperatorTerm makePairSeparableTerm(OperatorPlacement placement,
+                                   const std::string &label, double singletMev,
+                                   double tripletMev, double singletRangeFm,
+                                   double tripletRangeFm) {
+  OperatorTerm term;
+  term.family = OperatorFamily::PairSeparable;
+  term.placement = placement;
+  term.label = label;
+  PairSeparableOperator pair;
+  pair.singletMev = singletMev;
+  pair.tripletMev = tripletMev;
+  pair.singletRangeFm = singletRangeFm;
+  pair.tripletRangeFm = tripletRangeFm;
+  term.pairSeparable = pair;
+  return term;
+}
+
+OperatorTerm makeManyBodyScalarTerm(OperatorPlacement placement,
+                                    const std::string &label, int bodyRank,
+                                    double kappaFm2, double strengthMev) {
+  OperatorTerm term;
+  term.family = OperatorFamily::ManyBodyScalar;
+  term.placement = placement;
+  term.label = label;
+  term.manyBody = ManyBodyOperator{bodyRank, kappaFm2, strengthMev};
+  return term;
+}
+
+RunStop parseRunStop(const std::string &text) {
+  if (text == "H0")
+    return RunStop::H0;
+  if (text == "W1")
+    return RunStop::W1;
+  if (text == "W2")
+    return RunStop::W2;
+  throw std::runtime_error("stop_at expects H0, W1 or W2 (got '" + text + "')");
+}
+
+std::string runStopName(RunStop stop) {
+  switch (stop) {
+  case RunStop::H0:
+    return "H0";
+  case RunStop::W1:
+    return "W1";
+  case RunStop::W2:
+    return "W2";
+  }
+  throw std::logic_error("runStopName: invalid stop");
+}
+
+CoreForceSetView
+loadCoreForceSetView(const std::string &inventoryPath,
+                     const std::string &basisPath,
+                     const std::map<std::string, std::string> &values) {
+  const CoreLoaded loaded = loadCoreInputs(inventoryPath, basisPath, values);
+  CoreForceSetView view;
+  view.operators = loaded.operators;
+  view.forceSetName = cgv2::forceSetName(loaded.forceSet.set);
+  view.h0ModelName = cgv2::h0ModelName(loaded.forceSet.h0Model);
+  view.parameterSet = loaded.forceSet.parameterSet;
+  view.summary.pairObservables = cgv2::pairObservablesRecord(
+      loaded.forceSet,
+      loaded.haveFixture ? loaded.fixture.physConst : PhysConst{});
+  if (loaded.haveFixture) {
+    view.system = loaded.fixture.system;
+    view.particles = loaded.fixture.particles;
+    view.haveFixture = true;
+  }
+  return view;
+}
+
+PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
+                               const std::string &basisPath,
+                               const std::map<std::string, std::string> &values,
+                               bool requireSystemKey) {
+  if (basisPath.empty())
+    throw std::runtime_error("missing required key 'basis'");
+  const CoreLoaded loaded = loadCoreInputs(inventoryPath, basisPath, values);
+  const Fixture &fixture = loaded.fixture;
+  std::string system = fixture.system;
+  if (values.count("system")) {
+    if (values.at("system") != system)
+      throw std::runtime_error("system '" + values.at("system") +
+                               "' does not match fixture system '" + system +
+                               "'");
+  } else if (requireSystemKey) {
+    throw std::runtime_error("job requires key 'system'");
+  }
+  double h0 = fixture.traps.empty() ? 0.0 : fixture.traps.front();
+  if (values.count("omega0"))
+    h0 = runnerParseSingleDouble(values.at("omega0"), "omega0");
+  if (!std::isfinite(h0) || h0 < 0.0)
+    throw std::runtime_error("omega0 must be nonnegative and finite");
+  if (values.count("levels")) {
+    const int levels = runnerParseSingleInt(values.at("levels"), "levels");
+    if (levels != 1)
+      throw std::runtime_error("levels must be 1 in the high-level runner");
+  }
+  double tol = fixture.overlapTolerance;
+  if (values.count("overlap_tolerance")) {
+    tol = parseDouble(values.at("overlap_tolerance"), "overlap_tolerance");
+    if (!(tol > 0.0 && tol < 1.0))
+      throw std::runtime_error("overlap_tolerance must be between 0 and 1");
+  }
+  const RunStop stop = values.count("stop_at")
+                           ? parseRunStop(values.at("stop_at"))
+                           : RunStop::W2;
+  std::optional<int> twoMT;
+  if (values.count("two_mt"))
+    twoMT = runnerParseSingleInt(values.at("two_mt"), "two_mt");
+  const std::string sectorText =
+      values.count("sector") ? values.at("sector") : std::string();
+  const std::vector<RunCase> cases =
+      makeRunCases(fixture.particles, sectorText, fixture, twoMT);
+  const std::string h0Model = cgv2::h0ModelName(loaded.forceSet.h0Model);
+  RunRequest request =
+      makeRunRequest(fixture, system, loaded.operators, cases, h0, tol, stop,
+                     loaded.forceSet.parameterSet, "0", h0Model);
+  PreparedCoreRun out;
+  out.summary = makeSummaryContext(loaded.forceSet, request, &fixture);
+  out.forceSetName = cgv2::forceSetName(loaded.forceSet.set);
+  out.h0ModelName = h0Model;
+  out.parameterSet = loaded.forceSet.parameterSet;
+  out.system = system;
+  out.basisHash = fixture.basisHash;
+  out.particles = fixture.particles;
+  out.request = request;
+  return out;
+}
+
+PreparedExplicitRun
+prepareExplicitRun(const std::string &basisPath, const OperatorSet &operators,
+                   const std::string &sectorText, std::optional<int> twoMT,
+                   const std::optional<double> &omega0Override,
+                   const std::optional<double> &overlapToleranceOverride,
+                   RunStop stop) {
+  if (basisPath.empty())
+    throw std::runtime_error("missing required key 'basis'");
+  const Fixture fixture = readFixture(basisPath);
+  double h0 = fixture.traps.empty() ? 0.0 : fixture.traps.front();
+  if (omega0Override)
+    h0 = *omega0Override;
+  if (!std::isfinite(h0) || h0 < 0.0)
+    throw std::runtime_error("omega0 must be nonnegative and finite");
+  double tol = fixture.overlapTolerance;
+  if (overlapToleranceOverride)
+    tol = *overlapToleranceOverride;
+  if (!(tol > 0.0 && tol < 1.0))
+    throw std::runtime_error("overlap_tolerance must be between 0 and 1");
+  const std::vector<RunCase> cases =
+      makeRunCases(fixture.particles, sectorText, fixture, twoMT);
+  PreparedExplicitRun out;
+  out.request = makeRunRequest(fixture, fixture.system, operators, cases, h0,
+                               tol, stop, "expert", "", "explicit");
+  out.system = fixture.system;
+  out.basisHash = fixture.basisHash;
+  out.particles = fixture.particles;
+  return out;
+}
+
 void writeRunnerRecord(const std::string &path, RunnerProfile profile,
                        const std::string &command, const std::string &program,
-                       const RunRequest &request, const Fixture &fixture,
-                       const std::string &basisPath,
+                       const RunRequest &request, const std::string &basisPath,
+                       const std::string &basisHash,
                        const std::string &inventoryPath,
                        const std::string &jobSource) {
   std::ofstream out(path);
@@ -169,14 +406,16 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
   out << "record: mode=two-runner-" << runnerProfileName(profile)
       << " program=" << program << " command=" << command
       << " system=" << request.system
-      << " profile=" << (request.forceSet.empty() ? "explicit" : "core")
+      << " profile=" << (profile == RunnerProfile::Easy ? "core" : "explicit")
       << " basis_sha256=" << sha256File(basisPath)
-      << " basis_hash=" << (fixture.basisHash.empty() ? "-" : fixture.basisHash)
+      << " basis_hash=" << (basisHash.empty() ? "-" : basisHash)
       << " inventory_sha256="
       << (inventoryPath.empty() || inventoryPath == "-"
               ? std::string("-")
               : sha256File(inventoryPath))
-      << " force_set=" << request.forceSet << " h0_model=" << request.h0Model
+      << " force_set="
+      << (request.forceSet.empty() ? std::string("-") : request.forceSet)
+      << " h0_model=" << request.h0Model
       << " parameter_set=" << request.parameterSet
       << " traps=" << formatDouble(request.h0Mev)
       << " levels=1 stop_at=" << runStopName(request.stop)
@@ -191,7 +430,8 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
 
 void writeRunnerOutput(const std::string &format, const std::string &csvPath,
                        const RunResult &result,
-                       const PerturbativeSummaryContext &summary) {
+                       const PerturbativeSummaryContext &summary,
+                       std::ostream *stream) {
   if (format != "csv" && format != "table")
     throw std::runtime_error("format expects csv or table (got '" + format +
                              "')");
@@ -203,10 +443,11 @@ void writeRunnerOutput(const std::string &format, const std::string &csvPath,
     if (!file)
       throw std::runtime_error("write failed for " + csvPath);
   }
+  std::ostream &out = stream ? *stream : std::cout;
   if (format == "table") {
-    writePerturbativeSummary(std::cout, result.rows, summary);
+    writePerturbativeSummary(out, result.rows, summary);
   } else if (csvPath.empty()) {
-    writePerturbativeLevels(std::cout, result.rows);
+    writePerturbativeLevels(out, result.rows);
   }
 }
 

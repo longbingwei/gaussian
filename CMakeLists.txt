@@ -153,9 +153,37 @@ target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 add_library(gausscode_cli STATIC
   cpp/src/Cli.cpp
   cpp/src/JobSchema.cpp
-  cpp/src/FixtureIo.cpp)
+  cpp/src/FixtureIo.cpp
+  cpp/src/RunnerMetadata.cpp)
 target_link_libraries(gausscode_cli PUBLIC gausscode_core)
 target_compile_options(gausscode_cli PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+
+# R254: two-runner layering targets following the plan module map. The
+# model/engine API ports are header-only interfaces; the analytic engine and
+# services compile behind them; runner command modules depend on services.
+add_library(gausscode_model INTERFACE)
+target_include_directories(gausscode_model INTERFACE
+  cpp/inc ${CMAKE_BINARY_DIR}/generated)
+target_link_libraries(gausscode_model INTERFACE gausscode_core)
+
+add_library(gausscode_engine_api INTERFACE)
+target_link_libraries(gausscode_engine_api INTERFACE gausscode_model)
+
+add_library(gausscode_engine_analytic STATIC
+  cpp/src/EngineAnalytic.cpp)
+target_link_libraries(gausscode_engine_analytic PUBLIC
+  gausscode_engine_api gausscode_core)
+target_compile_options(gausscode_engine_analytic PRIVATE
+  -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+
+add_library(gausscode_services STATIC
+  cpp/src/RunnerServices.cpp)
+target_link_libraries(gausscode_services PUBLIC
+  gausscode_engine_api gausscode_cli gausscode_core)
+target_include_directories(gausscode_services PUBLIC
+  cpp/inc ${CMAKE_BINARY_DIR}/generated cgv2/inc)
+target_compile_options(gausscode_services PRIVATE
+  -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
 # App entry points live in a separate library so tests and cgv2 do not pull
 # the full cgv1 application orchestration through the shared CLI layer.
@@ -168,18 +196,18 @@ add_library(gausscode_apps STATIC
 target_link_libraries(gausscode_apps PUBLIC gausscode_cli gausscode_core)
 target_compile_options(gausscode_apps PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
-# R252/R253: shared two-runner framework/engine library (no service CLIs).
+# R254: shared two-runner command framework (no service CLIs).
 add_library(gausscode_runner STATIC
-  cpp/src/EngineAnalytic.cpp
-  cpp/src/RunnerMetadata.cpp
-  cpp/src/RunnerServices.cpp
   cpp/src/RunnerCommands.cpp
   cpp/src/RunnerEasy.cpp
   cpp/src/RunnerExpert.cpp)
-target_link_libraries(gausscode_runner PUBLIC gausscode_cli gausscode_core)
-target_compile_options(gausscode_runner PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+target_link_libraries(gausscode_runner PUBLIC
+  gausscode_services gausscode_engine_analytic gausscode_engine_api
+  gausscode_model gausscode_cli gausscode_core)
+target_compile_options(gausscode_runner PRIVATE
+  -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_include_directories(gausscode_runner PUBLIC
-  cpp/inc ${CMAKE_BINARY_DIR}/generated cgv2/inc)
+  cpp/inc ${CMAKE_BINARY_DIR}/generated)
 
 add_executable(gausscode-easy cpp/app/GausscodeEasy.cpp)
 target_link_libraries(gausscode-easy PRIVATE gausscode_runner)
@@ -284,7 +312,8 @@ gausscode_add_test(TestBasisGen LABELS "shared;fast")
 gausscode_add_test(TestBasisCli LABELS "shared;fast;cli")
 add_dependencies(TestBasisCli gausscode gausscode-basis)
 add_executable(TestTwoRunnerEngine cpp/tests/TestTwoRunnerEngine.cpp)
-target_link_libraries(TestTwoRunnerEngine PRIVATE gausscode_runner gausscode_cli gausscode_core)
+target_link_libraries(TestTwoRunnerEngine PRIVATE
+  gausscode_engine_analytic gausscode_cli gausscode_core)
 target_compile_options(TestTwoRunnerEngine PRIVATE -Wall -Wextra)
 target_compile_definitions(TestTwoRunnerEngine PRIVATE
   GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
@@ -629,7 +658,7 @@ elseif(GAUSSCODE_NN2B_DIR)
 endif()
 
 add_subdirectory(cgv2)
-target_link_libraries(gausscode_runner PUBLIC cgv2_force_sets)
+target_link_libraries(gausscode_services PUBLIC cgv2_force_sets)
 
 # Native tests use one OpenMP thread each under parallel CTest; the Python
 # fixture generators and heavy scans keep the default environment (the

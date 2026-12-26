@@ -15,6 +15,7 @@ namespace gausscode {
 struct EngineCapabilities {
   bool pairSeparable{true};
   bool manyBodyScalar{true};
+  int minManyBodyRank{3};
   int maxManyBodyRank{4};
   int maxParticles{4};
   bool tables{false};
@@ -26,6 +27,13 @@ class Engine {
   virtual ~Engine() = default;
   virtual std::string name() const = 0;
   virtual EngineCapabilities capabilities() const = 0;
+  // Validate operator content and (when particles != 0) the particle
+  // count without requiring a basis/sector/request. Used by capabilities
+  // and preflight so metadata never advertises unsupported inputs.
+  virtual void validateSupport(int particles,
+                               const OperatorSet &operators) const = 0;
+  // Full request validation used before any solve/preflight.
+  virtual void validate(const RunRequest &request) const = 0;
   virtual RunResult solve(const RunRequest &request) const = 0;
 };
 

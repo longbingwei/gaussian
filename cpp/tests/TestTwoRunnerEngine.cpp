@@ -187,6 +187,7 @@ int main() {
   const EngineCapabilities caps = engine->capabilities();
   CHECK(caps.pairSeparable && caps.manyBodyScalar);
   CHECK(!caps.tables && !caps.radii);
+  CHECK(caps.minManyBodyRank == 3);
   CHECK(caps.maxManyBodyRank == 4 && caps.maxParticles == 4);
 
   // A=2 deuteron: two channel cases, no many-body terms.
@@ -258,6 +259,49 @@ int main() {
     bool threw = false;
     try {
       (void)engine->solve(req);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
+
+  // R254: support/request validation covers body-rank scope and particle
+  // count without requiring a basis/sector.
+  {
+    const std::vector<RunCase> cases = {RunCase{1, 1, std::nullopt, "A=3 L=0"}};
+    RunRequest req = makeRequest(toy + "triton.txt", 3, cases);
+    bool threw = false;
+    try {
+      engine->validateSupport(5, req.operators);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    OperatorTerm rank2 =
+        manyBodyTerm(OperatorPlacement::H0, "rank2", 2, 1.0, 1.0);
+    req.operators.terms.push_back(rank2);
+    threw = false;
+    try {
+      engine->validate(req);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    threw = false;
+    try {
+      engine->validateSupport(3, req.operators);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    RunRequest a2 = makeRequest(toy + "deuteron.txt", 2,
+                                {RunCase{0, 2, std::nullopt, "1S0"}});
+    OperatorTerm mb =
+        manyBodyTerm(OperatorPlacement::W1, "3nf-w1", 3, 1.0, -4.0);
+    a2.operators.terms.push_back(mb);
+    threw = false;
+    try {
+      engine->validateSupport(2, a2.operators);
     } catch (const std::exception &) {
       threw = true;
     }

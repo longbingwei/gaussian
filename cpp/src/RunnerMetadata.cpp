@@ -1,94 +1,194 @@
-// R253: metadata-driven command/flag/job-key table for the two-runner
-// structure. One parser and one usage generator serve both profiles.
+// R254: metadata-driven command/flag/job-key table for the two-runner
+// structure. One parser, applicability checker and usage generator serve
+// both gausscode-easy and gausscode-expert.
 #include "gausscode/RunnerMetadata.h"
 
 #include <sstream>
 #include <stdexcept>
 
+#include "gausscode/Cli.h"
+
 namespace gausscode {
 namespace {
 
+RunnerFlagSpec flag(const char *name, const char *alias, const char *valueName,
+                    const char *help, bool takesValue, RunnerValueType type,
+                    const char *defaultValue, const char *allowedValues,
+                    const char *commands, const char *conflicts = nullptr,
+                    const char *requiresFlags = nullptr,
+                    bool repeatable = false) {
+  return RunnerFlagSpec{name,       alias,     valueName,     help,
+                        takesValue, type,      defaultValue,  allowedValues,
+                        commands,   conflicts, requiresFlags, repeatable};
+}
+
+const char *kEasyOptionList =
+    "system,basis,inventory,force-set,omega0,levels,sector,two-mt,stop-at,"
+    "overlap-tolerance,format,csv,record,check,explain";
+const char *kExpertOptionList =
+    "basis,pair-h0,pair-w1,term,term-w1,sector,two-mt,omega0,levels,stop-at,"
+    "overlap-tolerance,format,csv,record,check,explain";
+
 const std::vector<RunnerCommandSpec> kEasyCommands = {
-    {"job", "run a Set-0 core job file"},
-    {"run", "run a Set-0 core job from flags"},
-    {"capabilities", "report supported Set-0 core capability"},
+    {"job", "run a Set-0 core job file", kEasyOptionList,
+     "system,basis,inventory"},
+    {"run", "run a Set-0 core job from flags", kEasyOptionList,
+     "basis,inventory"},
+    {"capabilities", "report supported Set-0 core capability",
+     "inventory,basis,force-set", "inventory"},
 };
 
 const std::vector<RunnerCommandSpec> kExpertCommands = {
-    {"solve", "solve an explicit analytic Hamiltonian"},
-    {"perturb", "run analytic perturbation theory"},
+    {"solve", "solve an explicit analytic Hamiltonian", kExpertOptionList,
+     "basis,pair-h0"},
+    {"perturb", "run analytic perturbation theory", kExpertOptionList,
+     "basis,pair-h0"},
 };
 
 const std::vector<JobKeyInfo> kEasyJobKeys = {
-    {"system", "deuteron|triton|alpha", "job system (must match fixture)"},
-    {"basis", "PATH", "basis fixture path"},
-    {"inventory", "PATH", "Set-0 core force-set inventory path"},
-    {"force_set", "0", "force-set selector (core profile accepts 0)"},
-    {"omega0", "MEV", "trap hbar*omega0 in MeV (single value)"},
-    {"levels", "1", "number of levels (cgv2-style drivers support 1)"},
-    {"sector", "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector"},
-    {"two_mt", "INTEGER", "physical twice-M_T projection for A=3,4"},
-    {"stop_at", "H0|W1|W2", "perturbation stop level (default W2)"},
-    {"overlap_tolerance", "T", "overlap eigenvalue tolerance"},
-    {"format", "csv|table", "stdout format (default csv)"},
-    {"csv", "PATH", "CSV output path"},
-    {"record", "PATH", "run record output path"},
+    {"system", "deuteron|triton|alpha", "job system (must match fixture)",
+     JobKeyType::String, nullptr, "deuteron,triton,alpha"},
+    {"basis", "PATH", "basis fixture path", JobKeyType::Path, nullptr, nullptr},
+    {"inventory", "PATH", "Set-0 core force-set inventory path",
+     JobKeyType::Path, nullptr, nullptr},
+    {"force_set", "0", "force-set selector (core profile accepts 0)",
+     JobKeyType::Choice, "0", "0,1,2,set0,set1,set2"},
+    {"omega0", "MEV", "trap hbar*omega0 in MeV (single value)",
+     JobKeyType::Double, nullptr, nullptr},
+    {"levels", "1", "number of levels (cgv2-style drivers support 1)",
+     JobKeyType::Int, "1", "1"},
+    {"sector", "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector",
+     JobKeyType::String, nullptr, nullptr},
+    {"two_mt", "INTEGER", "physical twice-M_T projection for A=3,4",
+     JobKeyType::Int, nullptr, nullptr},
+    {"stop_at", "H0|W1|W2", "perturbation stop level (default W2)",
+     JobKeyType::Choice, "W2", "H0,W1,W2"},
+    {"overlap_tolerance", "T", "overlap eigenvalue tolerance",
+     JobKeyType::Double, nullptr, nullptr},
+    {"format", "csv|table", "stdout format (default csv)", JobKeyType::Choice,
+     "csv", "csv,table"},
+    {"csv", "PATH", "CSV output path", JobKeyType::Path, nullptr, nullptr},
+    {"record", "PATH", "run record output path", JobKeyType::Path, nullptr,
+     nullptr},
 };
 
-const std::vector<JobKeyInfo> kExpertJobKeys = {
-    {"system", "deuteron|triton|alpha", "job system (must match fixture)"},
-    {"basis", "PATH", "basis fixture path"},
-    {"pair_h0", "GS,RS,GT,RT", "H0 separable pair force"},
-    {"pair_w1", "GS,RS,GT,RT", "W1 separable pair force"},
-    {"term", "b,kappa,g", "H0 scalar many-body terms"},
-    {"term_w1", "b,kappa,g", "W1 scalar many-body terms"},
-    {"sector", "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector"},
-    {"two_mt", "INTEGER", "physical twice-M_T projection for A=3,4"},
-    {"omega0", "MEV", "trap hbar*omega0 in MeV"},
-    {"levels", "1", "number of levels"},
-    {"stop_at", "H0|W1|W2", "perturbation stop level"},
-    {"overlap_tolerance", "T", "overlap eigenvalue tolerance"},
-    {"format", "csv|table", "stdout format"},
-    {"csv", "PATH", "CSV output path"},
-    {"record", "PATH", "run record output path"},
-};
+const std::vector<JobKeyInfo> kExpertJobKeys = {};
 
 const std::vector<RunnerFlagSpec> kEasyFlags = {
-    {"system", "SYSTEM", "job system", true},
-    {"basis", "PATH", "basis fixture path", true},
-    {"inventory", "PATH", "Set-0 core force-set inventory path", true},
-    {"force_set", "0", "force-set selector", true},
-    {"omega0", "MEV", "trap hbar*omega0 in MeV", true},
-    {"levels", "1", "number of levels", true},
-    {"sector", "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector", true},
-    {"two_mt", "INTEGER", "physical twice-M_T projection", true},
-    {"stop_at", "H0|W1|W2", "perturbation stop level", true},
-    {"overlap_tolerance", "T", "overlap tolerance", true},
-    {"format", "csv|table", "stdout format", true},
-    {"csv", "PATH", "CSV output path", true},
-    {"record", "PATH", "run record path", true},
-    {"check", "", "validate without solving", false},
-    {"explain", "", "print resolved inputs without solving", false},
+    flag("system", nullptr, "SYSTEM", "job system", true,
+         RunnerValueType::String, nullptr, "deuteron,triton,alpha", "job,run"),
+    flag("basis", nullptr, "PATH", "basis fixture path", true,
+         RunnerValueType::Path, nullptr, nullptr, "capabilities,job,run"),
+    flag("inventory", nullptr, "PATH", "Set-0 core force-set inventory path",
+         true, RunnerValueType::Path, nullptr, nullptr, "capabilities,job,run"),
+    flag("force-set", "force_set", "0", "force-set selector", true,
+         RunnerValueType::Choice, "0", "0,1,2,set0,set1,set2",
+         "capabilities,job,run"),
+    flag("omega0", nullptr, "MEV", "trap hbar*omega0 in MeV", true,
+         RunnerValueType::Double, nullptr, nullptr, "job,run"),
+    flag("levels", nullptr, "1", "number of levels", true, RunnerValueType::Int,
+         "1", "1", "job,run"),
+    flag("sector", nullptr, "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector",
+         true, RunnerValueType::String, nullptr, nullptr, "job,run"),
+    flag("two-mt", "two_mt", "INTEGER", "physical twice-M_T projection", true,
+         RunnerValueType::Int, nullptr, nullptr, "job,run"),
+    flag("stop-at", "stop_at", "H0|W1|W2", "perturbation stop level", true,
+         RunnerValueType::Choice, "W2", "H0,W1,W2", "job,run"),
+    flag("overlap-tolerance", "overlap_tolerance", "T", "overlap tolerance",
+         true, RunnerValueType::Double, nullptr, nullptr, "job,run"),
+    flag("format", nullptr, "csv|table", "stdout format", true,
+         RunnerValueType::Choice, "csv", "csv,table", "job,run"),
+    flag("csv", nullptr, "PATH", "CSV output path", true, RunnerValueType::Path,
+         nullptr, nullptr, "job,run"),
+    flag("record", nullptr, "PATH", "run record path", true,
+         RunnerValueType::Path, nullptr, nullptr, "job,run"),
+    flag("check", nullptr, "", "validate without solving", false,
+         RunnerValueType::Bool, nullptr, nullptr, "job,run", "explain"),
+    flag("explain", nullptr, "", "print resolved inputs without solving", false,
+         RunnerValueType::Bool, nullptr, nullptr, "job,run", "check"),
 };
 
 const std::vector<RunnerFlagSpec> kExpertFlags = {
-    {"basis", "PATH", "basis fixture path", true},
-    {"pair_h0", "GS,RS,GT,RT", "H0 separable pair force", true},
-    {"pair_w1", "GS,RS,GT,RT", "W1 separable pair force", true},
-    {"term", "b,kappa,g", "H0 scalar many-body term (repeatable)", true},
-    {"term_w1", "b,kappa,g", "W1 scalar many-body term (repeatable)", true},
-    {"sector", "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector", true},
-    {"two_mt", "INTEGER", "physical twice-M_T projection", true},
-    {"omega0", "MEV", "trap hbar*omega0 in MeV", true},
-    {"levels", "1", "number of levels", true},
-    {"stop_at", "H0|W1|W2", "perturbation stop level", true},
-    {"overlap_tolerance", "T", "overlap tolerance", true},
-    {"format", "csv|table", "stdout format", true},
-    {"csv", "PATH", "CSV output path", true},
-    {"record", "PATH", "run record path", true},
-    {"check", "", "validate without solving", false},
-    {"explain", "", "print resolved inputs without solving", false},
+    flag("basis", nullptr, "PATH", "basis fixture path", true,
+         RunnerValueType::Path, nullptr, nullptr, "solve,perturb"),
+    flag("pair-h0", "pair_h0", "GS,RS,GT,RT", "H0 separable pair force", true,
+         RunnerValueType::List, nullptr, nullptr, "solve,perturb"),
+    flag("pair-w1", "pair_w1", "GS,RS,GT,RT", "W1 separable pair force", true,
+         RunnerValueType::List, nullptr, nullptr, "solve,perturb"),
+    flag("term", nullptr, "b,kappa,g", "H0 scalar many-body term (repeatable)",
+         true, RunnerValueType::List, nullptr, nullptr, "solve,perturb",
+         nullptr, nullptr, true),
+    flag("term-w1", "term_w1", "b,kappa,g",
+         "W1 scalar many-body term (repeatable)", true, RunnerValueType::List,
+         nullptr, nullptr, "solve,perturb", nullptr, nullptr, true),
+    flag("sector", nullptr, "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector",
+         true, RunnerValueType::String, nullptr, nullptr, "solve,perturb"),
+    flag("two-mt", "two_mt", "INTEGER", "physical twice-M_T projection", true,
+         RunnerValueType::Int, nullptr, nullptr, "solve,perturb"),
+    flag("omega0", nullptr, "MEV", "trap hbar*omega0 in MeV", true,
+         RunnerValueType::Double, nullptr, nullptr, "solve,perturb"),
+    flag("levels", nullptr, "1", "number of levels", true, RunnerValueType::Int,
+         "1", "1", "solve,perturb"),
+    flag("stop-at", "stop_at", "H0|W1|W2", "perturbation stop level", true,
+         RunnerValueType::Choice, nullptr, "H0,W1,W2", "solve,perturb"),
+    flag("overlap-tolerance", "overlap_tolerance", "T", "overlap tolerance",
+         true, RunnerValueType::Double, nullptr, nullptr, "solve,perturb"),
+    flag("format", nullptr, "csv|table", "stdout format", true,
+         RunnerValueType::Choice, "csv", "csv,table", "solve,perturb"),
+    flag("csv", nullptr, "PATH", "CSV output path", true, RunnerValueType::Path,
+         nullptr, nullptr, "solve,perturb"),
+    flag("record", nullptr, "PATH", "run record path", true,
+         RunnerValueType::Path, nullptr, nullptr, "solve,perturb"),
+    flag("check", nullptr, "", "validate without solving", false,
+         RunnerValueType::Bool, nullptr, nullptr, "solve,perturb", "explain"),
+    flag("explain", nullptr, "", "print resolved inputs without solving", false,
+         RunnerValueType::Bool, nullptr, nullptr, "solve,perturb", "check"),
 };
+
+std::vector<std::string> splitList(const char *text) {
+  std::vector<std::string> out;
+  if (!text || !*text)
+    return out;
+  std::istringstream in(text);
+  std::string item;
+  while (std::getline(in, item, ','))
+    if (!item.empty())
+      out.push_back(item);
+  return out;
+}
+
+bool contains(const std::vector<std::string> &items, const std::string &value) {
+  for (const std::string &item : items)
+    if (item == value)
+      return true;
+  return false;
+}
+
+const RunnerFlagSpec *findCanonicalFlag(RunnerProfile profile,
+                                        const std::string &name) {
+  for (const RunnerFlagSpec &spec : runnerFlagSpecs(profile))
+    if (name == spec.name)
+      return &spec;
+  return nullptr;
+}
+
+const RunnerCommandSpec *findCommand(RunnerProfile profile,
+                                     const std::string &command) {
+  for (const RunnerCommandSpec &spec : runnerCommandSpecs(profile))
+    if (command == spec.name)
+      return &spec;
+  return nullptr;
+}
+
+void validateChoice(const RunnerFlagSpec &spec, const std::string &value) {
+  if (spec.type != RunnerValueType::Choice || !spec.allowedValues)
+    return;
+  const std::vector<std::string> allowed = splitList(spec.allowedValues);
+  if (!contains(allowed, value))
+    throw std::runtime_error("--" + std::string(spec.name) +
+                             " expects one of " + spec.allowedValues +
+                             " (got '" + value + "')");
+}
 
 } // namespace
 
@@ -109,6 +209,54 @@ std::string runnerProfileName(RunnerProfile profile) {
   return profile == RunnerProfile::Easy ? "easy" : "expert";
 }
 
+std::string runnerValueTypeName(RunnerValueType type) {
+  switch (type) {
+  case RunnerValueType::Bool:
+    return "bool";
+  case RunnerValueType::String:
+    return "string";
+  case RunnerValueType::Path:
+    return "path";
+  case RunnerValueType::Double:
+    return "double";
+  case RunnerValueType::Int:
+    return "int";
+  case RunnerValueType::Choice:
+    return "choice";
+  case RunnerValueType::List:
+    return "list";
+  }
+  throw std::logic_error("runnerValueTypeName: invalid type");
+}
+
+const RunnerFlagSpec *findRunnerFlag(RunnerProfile profile,
+                                     const std::string &nameOrAlias) {
+  for (const RunnerFlagSpec &spec : runnerFlagSpecs(profile)) {
+    if (nameOrAlias == spec.name)
+      return &spec;
+    if (spec.alias && nameOrAlias == spec.alias)
+      return &spec;
+  }
+  return nullptr;
+}
+
+bool runnerFlagApplicable(RunnerProfile profile, const RunnerFlagSpec &flag,
+                          const std::string &command) {
+  if (command.empty())
+    return true;
+  if (!findCommand(profile, command))
+    return false;
+  return contains(splitList(flag.commands), command);
+}
+
+std::string runnerFlagToJobKey(const std::string &flagName) {
+  std::string out = flagName;
+  for (char &c : out)
+    if (c == '-')
+      c = '_';
+  return out;
+}
+
 bool isRunnerJobKey(RunnerProfile profile, const std::string &key) {
   for (const JobKeyInfo &info : runnerJobKeyInfos(profile))
     if (key == info.name)
@@ -126,20 +274,47 @@ std::string runnerJobKeyNamesText(RunnerProfile profile) {
   return out;
 }
 
-std::string runnerUsage(RunnerProfile profile, const std::string &program) {
+std::string runnerUsage(RunnerProfile profile, const std::string &program,
+                        const std::string &command) {
   std::ostringstream os;
-  os << "usage: " << program << " <command> [options]\n";
-  os << "commands:\n";
-  for (const RunnerCommandSpec &cmd : runnerCommandSpecs(profile))
-    os << "  " << cmd.name << "  " << cmd.summary << "\n";
+  if (command.empty()) {
+    os << "usage: " << program << " <command> [options]\n";
+    os << "commands:\n";
+    for (const RunnerCommandSpec &cmd : runnerCommandSpecs(profile))
+      os << "  " << cmd.name << "  " << cmd.summary << "\n";
+    os << "options: run '" << program
+       << " <command> --help' for command-specific options\n";
+    return os.str();
+  }
+  const RunnerCommandSpec *cmd = findCommand(profile, command);
+  if (!cmd)
+    throw std::runtime_error("unknown command '" + command + "'");
+  os << "usage: " << program << " " << cmd->name << " [options]\n";
+  os << "summary: " << cmd->summary << "\n";
+  if (cmd->required && *cmd->required)
+    os << "required: " << cmd->required << "\n";
   os << "options:\n";
   for (const RunnerFlagSpec &flag : runnerFlagSpecs(profile)) {
+    if (!runnerFlagApplicable(profile, flag, command))
+      continue;
     os << "  --" << flag.name;
     if (flag.takesValue && flag.valueName && *flag.valueName)
       os << " " << flag.valueName;
-    os << "  " << flag.help << "\n";
+    os << "  " << flag.help;
+    if (flag.alias)
+      os << " (alias --" << flag.alias << ")";
+    if (flag.defaultValue)
+      os << " [default: " << flag.defaultValue << "]";
+    if (flag.allowedValues)
+      os << " [choices: " << flag.allowedValues << "]";
+    if (flag.repeatable)
+      os << " [repeatable]";
+    os << "\n";
   }
-  os << "job keys: " << runnerJobKeyNamesText(profile) << "\n";
+  if (profile == RunnerProfile::Easy && command == "job" &&
+      !runnerJobKeyInfos(profile).empty()) {
+    os << "job keys: " << runnerJobKeyNamesText(profile) << "\n";
+  }
   return os.str();
 }
 
@@ -156,14 +331,10 @@ std::string RunnerParsedArgs::last(const std::string &name,
 }
 
 RunnerParsedArgs parseRunnerArgs(RunnerProfile profile,
-                                 const std::vector<std::string> &args) {
-  const auto &specs = runnerFlagSpecs(profile);
-  auto answer = [&](const std::string &name) -> const RunnerFlagSpec * {
-    for (const RunnerFlagSpec &spec : specs)
-      if (name == spec.name)
-        return &spec;
-    return nullptr;
-  };
+                                 const std::vector<std::string> &args,
+                                 const std::string &command) {
+  if (!command.empty() && !findCommand(profile, command))
+    throw std::runtime_error("unknown command '" + command + "'");
   RunnerParsedArgs out;
   for (size_t i = 0; i < args.size(); ++i) {
     const std::string &arg = args[i];
@@ -180,19 +351,49 @@ RunnerParsedArgs parseRunnerArgs(RunnerProfile profile,
       name = name.substr(0, eq);
       hasInline = true;
     }
-    const RunnerFlagSpec *spec = answer(name);
+    const RunnerFlagSpec *spec = findRunnerFlag(profile, name);
     if (!spec)
       throw std::runtime_error("unrecognized option '--" + name + "'");
+    if (!runnerFlagApplicable(profile, *spec, command))
+      throw std::runtime_error("option '--" + std::string(spec->name) +
+                               "' is not valid for command '" + command + "'");
     if (!spec->takesValue) {
-      out.values[name].push_back(hasInline ? inlineValue : "yes");
+      if (hasInline)
+        throw std::runtime_error("option '--" + std::string(spec->name) +
+                                 "' does not take a value");
+      out.values[spec->name].push_back("yes");
       continue;
     }
+    std::string value;
     if (hasInline) {
-      out.values[name].push_back(inlineValue);
+      value = inlineValue;
     } else {
-      if (i + 1 >= args.size())
-        throw std::runtime_error("--" + name + " needs a value");
-      out.values[name].push_back(args[++i]);
+      if (i + 1 >= args.size() || args[i + 1].rfind("--", 0) == 0)
+        throw std::runtime_error("--" + std::string(spec->name) +
+                                 " needs a value");
+      value = args[++i];
+    }
+    validateChoice(*spec, value);
+    if (spec->type == RunnerValueType::Double)
+      (void)parseDouble(value, "--" + std::string(spec->name));
+    else if (spec->type == RunnerValueType::Int)
+      (void)parseInt(value, "--" + std::string(spec->name));
+    out.values[spec->name].push_back(value);
+  }
+  for (const auto &kv : out.values) {
+    const RunnerFlagSpec *spec = findCanonicalFlag(profile, kv.first);
+    if (!spec)
+      continue;
+    for (const std::string &conflict : splitList(spec->conflicts)) {
+      if (!out.has(conflict))
+        continue;
+      throw std::runtime_error("options --" + std::string(spec->name) +
+                               " and --" + conflict + " cannot be combined");
+    }
+    for (const std::string &required : splitList(spec->requiresFlags)) {
+      if (!out.has(required))
+        throw std::runtime_error("option --" + std::string(spec->name) +
+                                 " requires --" + required);
     }
   }
   return out;

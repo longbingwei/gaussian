@@ -11,10 +11,15 @@
 
 namespace gausscode {
 
+enum class JobKeyType { Bool, String, Path, Double, Int, Choice };
+
 struct JobKeyInfo {
   const char *name;
   const char *value;
   const char *help;
+  JobKeyType type{JobKeyType::String};
+  const char *defaultValue{nullptr};
+  const char *allowedValues{nullptr};
 };
 
 const std::vector<JobKeyInfo> &cgv2JobKeyInfos();

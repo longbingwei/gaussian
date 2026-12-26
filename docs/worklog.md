@@ -1,3 +1,36 @@
+# 2026-12-26: R254 harden two-runner metadata, capabilities and layering
+
+- Addressed the R251-R253 audit findings:
+  - `RunnerMetadata.h/.cpp` moved into `gausscode_cli`; canonical CLI
+    flags are kebab-case (`--force-set`, `--two-mt`, `--stop-at`,
+    `--overlap-tolerance`, `--pair-h0`, `--pair-w1`, `--term-w1`) with
+    temporary snake_case aliases; job keys remain snake_case. Added
+    option types/defaults/choices, per-command applicability, conflicts,
+    required fields, repeatability, strict boolean inline rejection and
+    numeric/choice validation; per-command `--help` filters options and
+    expert no longer advertises dead job keys.
+  - `Engine.h`/`EngineAnalytic.cpp`: added typed `EngineCapabilities`
+    body-rank range and `validateSupport`/`validate` methods; capabilities
+    and `--check`/`--explain` use them. A>4, A=2 many-body and bodyRank
+    2/5+ are rejected before solving; capabilities report engine name,
+    per-A operator families and rank range.
+  - Split `gausscode_model`, `gausscode_engine_api`,
+    `gausscode_engine_analytic`, `gausscode_services` and
+    `gausscode_runner` targets; moved force-set/fixture input adapters
+    into `RunnerServices.cpp` so the runner headers depend only on
+    `OperatorSet`/`RunRequest`/metadata. Deduplicated single-value
+    parsers and pair/many-body term builders shared by both runners.
+  - `writeRunnerRecord` now derives profile from `RunnerProfile`, emits
+    `force_set=-` for explicit runs, and `writeRunnerOutput` accepts an
+    optional stream; job mode accepts command flags as overrides.
+- Updated `TestTwoRunnerEngine` (rank/particle validation),
+  `TestTwoRunnerCli` (metadata/completeness/aliases/conflicts/choices,
+  capability rejection, canonical flags, legacy alias smoke, expert
+  preflight rejection), `docs/manual.md`, `docs/forces.md`.
+- Checks: `TestTwoRunnerEngine`, `TestTwoRunnerCli` passed;
+  clang-format dry-run and `git diff --check` clean (full gate rerun in
+  the following split). No legacy runner behavior changed.
+
 # 2026-12-26: R253 add metadata two-runner framework and Set-0 core slice
 
 - Added `cpp/inc/gausscode/RunnerMetadata.h`, `cpp/src/RunnerMetadata.cpp`:

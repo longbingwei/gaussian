@@ -531,20 +531,31 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
 `GausscodeLegacyHandler.cpp`). See O58/O59 in `open-items.md` and
 `cgv1-app-split-plan.md`.
 
-## Two-runner framework slice (R253)
+## Two-runner framework slice (R253/R254)
 
-- `gausscode_runner` static library holds the shared metadata runner
-  framework, command dispatch, force-set-to-`OperatorSet` adapter,
-  run-case/request construction, preflight and record/output services
-  (`RunnerMetadata.*`, `RunnerServices.*`, `RunnerCommands.*`,
-  `RunnerEasy.cpp`, `RunnerExpert.cpp`) plus the R252 `EngineAnalytic`
-  backend. No standalone service CLIs.
+- The plan module map is now split into targets: `gausscode_model`
+  (INTERFACE `OperatorModel`), `gausscode_engine_api` (INTERFACE
+  `Engine` port), `gausscode_engine_analytic` (`EngineAnalytic.cpp`),
+  `gausscode_services` (input adapters, run preparation, preflight,
+  record/output), and `gausscode_runner` (command dispatch/modules);
+  metadata lives in `gausscode_cli`. No standalone service CLIs.
+- `RunnerMetadata` is the single table for both profiles: canonical
+  kebab-case CLI options with temporary snake_case aliases, snake_case
+  job keys, types/defaults/choices, per-command applicability, conflicts
+  and required fields. The parser enforces applicability, boolean inline
+  rejection, numeric/choice validation and conflicts; per-command
+  `--help` lists only valid options (expert has no job keys).
+- The engine port has typed `EngineCapabilities` plus
+  `validateSupport`/`validate`; `capabilities`, `--check` and `--explain`
+  use them. A=2 rejects any scalar many-body term, A>4 is rejected,
+  bodyRank must be 3 or 4, and unsupported contacts/tables/Set-1/Set-2
+  inventories are rejected by the core profile.
 - `gausscode-easy` (temporary high-level profile) provides `job`, `run`
   and `capabilities` for the Set-0 core profile (`profile = core`,
   contact-free `set0-core.inv`; A=2 no many-body, A=3 4NF zero/absent,
   A=4 3NF+4NF active). `gausscode-expert` provides explicit analytic
-  `solve`/`perturb` commands (`--pair_h0`, `--pair_w1`, repeatable
-  `--term`/`--term_w1`). Shared output is CSV/table; radii are deferred
+  `solve`/`perturb` commands (`--pair-h0`, `--pair-w1`, repeatable
+  `--term`/`--term-w1`). Shared output is CSV/table; radii are deferred
   (O64) with explicit `n/a` and `radii=not-computed`, and radius-
   dependent options/job keys are rejected.
 - Numeric golden rows for Set-0 core (`set0/core-golden.txt`) match a

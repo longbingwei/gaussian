@@ -41,11 +41,9 @@ int runRunnerCommand(RunnerProfile profile,
     return 2;
   }
   std::vector<std::string> rest(args.begin() + 1, args.end());
-  for (const std::string &arg : rest) {
-    if (arg == "--help" || arg == "-h") {
-      std::cout << runnerUsage(profile, program + " " + command);
-      return 0;
-    }
+  if (rest.size() == 1 && (rest[0] == "--help" || rest[0] == "-h")) {
+    std::cout << runnerUsage(profile, program + " " + command, command);
+    return 0;
   }
   try {
     return profile == RunnerProfile::Easy

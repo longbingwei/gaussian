@@ -1,43 +1,88 @@
 #ifndef GAUSSCODE_RUNNER_SERVICES_H
 #define GAUSSCODE_RUNNER_SERVICES_H
 
-// R253: shared runner services: force-set to OperatorSet adapter, run-case
-// resolution, request construction and record output. No standalone CLI.
+// R254: shared engine-agnostic services for both runner profiles. Input
+// adapters (fixture/force-set/cgv2 schema) live in the service
+// implementation; runner headers depend on OperatorModel and metadata only.
 
+#include <map>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <vector>
 
-#include "cgv2/ForceSet.h"
-#include "gausscode/Fixture.h"
 #include "gausscode/OperatorModel.h"
 #include "gausscode/RunnerMetadata.h"
-#include "gausscode/Sector.h"
 #include "gausscode/TableOutput.h"
 
 namespace gausscode {
 
-OperatorSet operatorSetFromForceSet(const cgv2::ResolvedForceSet &forceSet);
+double runnerParseSingleDouble(const std::string &text,
+                               const std::string &what);
+int runnerParseSingleInt(const std::string &text, const std::string &what);
+
+OperatorTerm makePairSeparableTerm(OperatorPlacement placement,
+                                   const std::string &label, double singletMev,
+                                   double tripletMev, double singletRangeFm,
+                                   double tripletRangeFm);
+OperatorTerm makeManyBodyScalarTerm(OperatorPlacement placement,
+                                    const std::string &label, int bodyRank,
+                                    double kappaFm2, double strengthMev);
+
 RunStop parseRunStop(const std::string &text);
 std::string runStopName(RunStop stop);
 
-std::vector<RunCase> makeRunCases(int particles, const std::string &sectorText,
-                                  const Fixture &fixture,
-                                  std::optional<int> twoMT);
+// Plain, engine-agnostic view of a core force set and optional fixture.
+struct CoreForceSetView {
+  OperatorSet operators;
+  PerturbativeSummaryContext summary;
+  std::string forceSetName;
+  std::string h0ModelName;
+  std::string parameterSet;
+  std::string system;
+  int particles{0};
+  bool haveFixture{false};
+};
 
-RunRequest makeRunRequest(const Fixture &fixture, const std::string &system,
-                          const OperatorSet &operators,
-                          const std::vector<RunCase> &cases, double h0Mev,
-                          double overlapTolerance, RunStop stop,
-                          const std::string &parameterSet,
-                          const std::string &forceSet = "0",
-                          const std::string &h0Model = "su4-common");
+CoreForceSetView
+loadCoreForceSetView(const std::string &inventoryPath,
+                     const std::string &basisPath,
+                     const std::map<std::string, std::string> &values);
+
+struct PreparedCoreRun {
+  RunRequest request;
+  PerturbativeSummaryContext summary;
+  std::string forceSetName;
+  std::string h0ModelName;
+  std::string parameterSet;
+  std::string system;
+  std::string basisHash;
+  int particles{0};
+};
+
+PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
+                               const std::string &basisPath,
+                               const std::map<std::string, std::string> &values,
+                               bool requireSystemKey);
+
+struct PreparedExplicitRun {
+  RunRequest request;
+  std::string system;
+  std::string basisHash;
+  int particles{0};
+};
+
+PreparedExplicitRun
+prepareExplicitRun(const std::string &basisPath, const OperatorSet &operators,
+                   const std::string &sectorText, std::optional<int> twoMT,
+                   const std::optional<double> &omega0Override,
+                   const std::optional<double> &overlapToleranceOverride,
+                   RunStop stop);
 
 void writeRunnerRecord(const std::string &path, RunnerProfile profile,
                        const std::string &command, const std::string &program,
-                       const RunRequest &request, const Fixture &fixture,
-                       const std::string &basisPath,
+                       const RunRequest &request, const std::string &basisPath,
+                       const std::string &basisHash,
                        const std::string &inventoryPath,
                        const std::string &jobSource);
 
@@ -45,7 +90,8 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
 // explicit n/a for rows whose radiiComputed flag is false.
 void writeRunnerOutput(const std::string &format, const std::string &csvPath,
                        const RunResult &result,
-                       const PerturbativeSummaryContext &summary = {});
+                       const PerturbativeSummaryContext &summary = {},
+                       std::ostream *stream = nullptr);
 
 } // namespace gausscode
 

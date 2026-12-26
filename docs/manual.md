@@ -1140,42 +1140,55 @@ degenerate J=1/2,3/2 partners). The cgv1 `gausscode` CLI (including its
 
 ## Two-runner CLI (`gausscode-easy`, `gausscode-expert`)
 
-R253 adds the metadata-driven two-runner framework over the shared
-`gausscode_runner` library (no duplicated parser, request or record
-builder). Existing `gausscode` and `gausscode-cgv2` behavior is unchanged.
-The temporary high-level entrypoint is `build/gausscode-easy`; the
-low-level entrypoint is `build/gausscode-expert`. Both use the shared
-command/option/job-key metadata table (`RunnerMetadata.h`) and the same
-usage/help generator; `--help` works at top level and per command.
+R253/R254 adds the metadata-driven two-runner framework over the
+`gausscode_model`, `gausscode_engine_api`, `gausscode_engine_analytic`,
+`gausscode_services` and `gausscode_runner` libraries. Existing
+`gausscode` and `gausscode-cgv2` behavior is unchanged. The temporary
+high-level entrypoint is `build/gausscode-easy`; the low-level entrypoint
+is `build/gausscode-expert`. Both use the shared command/option/job-key
+metadata table (`RunnerMetadata.h`, in `gausscode_cli`) and the same
+parser/usage generator. CLI options are canonical kebab-case with
+temporary snake_case aliases (`--force-set`/`--force_set`,
+`--two-mt`/`--two_mt`, `--stop-at`/`--stop_at`,
+`--overlap-tolerance`/`--overlap_tolerance`,
+`--pair-h0`/`--pair_h0`, `--pair-w1`/`--pair_w1`,
+`--term-w1`/`--term_w1`); job keys stay snake_case. Metadata records
+option types, defaults, allowed choices, applicable commands, conflicts,
+required fields and repeatability; per-command `--help` lists only the
+options valid for that command.
 
 High-level `gausscode-easy` (Set-0 core profile, `profile = core`):
 
     gausscode-easy capabilities --inventory FILE [--basis FILE]
-                                [--force_set 0]
+                                [--force-set 0]
     gausscode-easy run --basis FILE --inventory FILE [--system SYSTEM]
-                       [--force_set 0] [--omega0 MEV] [--levels 1]
+                       [--force-set 0] [--omega0 MEV] [--levels 1]
                        [--sector L,twoS,twoJ,twoT,parity]
-                       [--two_mt INTEGER] [--stop_at H0|W1|W2]
-                       [--overlap_tolerance T] [--format csv|table]
+                       [--two-mt INTEGER] [--stop-at H0|W1|W2]
+                       [--overlap-tolerance T] [--format csv|table]
                        [--csv PATH] [--record PATH] [--check] [--explain]
-    gausscode-easy job FILE [key=value ...] [--format csv|table]
-                            [--check] [--explain]
+    gausscode-easy job FILE [key=value ...] [options]
 
 Job keys are `system`, `basis`, `inventory`, `force_set`, `omega0`,
 `levels`, `sector`, `two_mt`, `stop_at`, `overlap_tolerance`, `format`,
-`csv` and `record`; `key=value` CLI overrides beat the job file and
-unknown keys/options are rejected with a suggestion. The core profile
-requires a `profile = core` Set-0 inventory such as
+`csv` and `record`; CLI flags and `key=value` overrides beat the job
+file, and unknown keys/options are rejected with a suggestion. Job mode
+also accepts the command flags above (converted to their job keys), so
+`job FILE --omega0 0.5 --check` works. The core profile requires a
+`profile = core` Set-0 inventory such as
 `examples/force-sets/set0/set0-core.inv`; standard/contact inventories,
 W1 tables and Set 1/2 are rejected. A=2 disables the H0/W1 3NF/4NF terms;
 A=3 preserves 3NF activity and zero/absent 4NF; A=4 uses both 3NF and
-4NF. `--check` prints the capability block without solving;
-`--explain` prints resolved inputs; both report `radii: not-computed`.
-Output uses the shared 47-column CSV or compact table. Matter, point-
-proton and charge radii are deferred (O64): every radius CSV column and
-table entry prints explicit `n/a`, and records carry
-`radii=not-computed`. Radius-dependent options/job keys are rejected as
-unknown. Committed examples include
+4NF. `capabilities`, `--check` and `--explain` call the typed
+`EngineCapabilities`/`Engine::validateSupport`/`Engine::validate` port:
+they report the engine name, per-A operator families and body-rank
+range, reject A>4 and reject unsupported terms before solving.
+`--check` prints the capability block without solving; `--explain`
+prints resolved inputs. Output uses the shared 47-column CSV or compact
+table. Matter, point-proton and charge radii are deferred (O64): every
+radius CSV column and table entry prints explicit `n/a`, and records
+carry `radii=not-computed`. Radius-dependent options/job keys are
+rejected as unknown. Committed examples include
 `examples/force-sets/set0/{deuteron,triton,alpha}-core.job` and the
 numeric baseline `examples/force-sets/set0/core-golden.txt` (generated
 from the temporary zero-strength-contact procedure in
@@ -1183,25 +1196,28 @@ from the temporary zero-strength-contact procedure in
 
 Low-level `gausscode-expert` (explicit analytic terms):
 
-    gausscode-expert solve|perturb --basis FILE --pair_h0 GS,RS,GT,RT
-        [--pair_w1 GS,RS,GT,RT] [--term b,kappa,g]... [--term_w1 b,kappa,g]...
-        [--sector L,twoS,twoJ,twoT,parity] [--two_mt INTEGER]
-        [--omega0 MEV] [--levels 1] [--stop_at H0|W1|W2]
-        [--overlap_tolerance T] [--format csv|table] [--csv PATH]
+    gausscode-expert solve|perturb --basis FILE --pair-h0 GS,RS,GT,RT
+        [--pair-w1 GS,RS,GT,RT] [--term b,kappa,g]...
+        [--term-w1 b,kappa,g]...
+        [--sector L,twoS,twoJ,twoT,parity] [--two-mt INTEGER]
+        [--omega0 MEV] [--levels 1] [--stop-at H0|W1|W2]
+        [--overlap-tolerance T] [--format csv|table] [--csv PATH]
         [--record PATH] [--check] [--explain]
 
-`solve` defaults to `stop_at = H0`; `perturb` defaults to `stop_at = W2`.
-The initial explicit engine supports separable pair H0/W1, scalar 3NF/4NF
-H0/W1 and the same A=2..4 per-A behavior; output radii are explicit `n/a`.
-`--record PATH` writes one space-separated token line:
+`solve` defaults to `stop-at = H0`; `perturb` defaults to
+`stop-at = W2`. The initial explicit engine supports separable pair
+H0/W1 and scalar 3NF/4NF H0/W1 only (bodyRank 3 or 4); A=2 rejects any
+many-body term, and check/explain enforce the same validation as solve.
+Output radii are explicit `n/a`. `--record PATH` writes one
+space-separated token line:
 `record: mode=two-runner-easy|two-runner-expert program=... command=...
 system=... profile=core|explicit basis_sha256=... basis_hash=...
 inventory_sha256=... force_set=... h0_model=... parameter_set=...
 traps=... levels=1 stop_at=... overlap_tolerance=...
 radii=not-computed job=... status=ok code_version=... code_commit=...`
-(no `; ` separators; expert records use `inventory_sha256=-`). Shared
-preflight/record/output services live in `RunnerServices.h`; no
-standalone service binaries are added.
+(no `; ` separators; expert records use `inventory_sha256=-` and
+`force_set=-`). Shared input adapters/preflight/record/output services
+live in `RunnerServices.h`; no standalone service binaries are added.
 
 ## Job files and constants
 

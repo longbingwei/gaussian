@@ -63,8 +63,8 @@ std::string pairRecord(const PairSeparableOperator &pair) {
 }
 
 ForceTerm toForceTerm(const ManyBodyOperator &body, const std::string &where) {
-  if (body.bodyRank < 2 || body.bodyRank > 4)
-    throw std::invalid_argument(where + ": bodyRank must be 2..4");
+  if (body.bodyRank < 3 || body.bodyRank > 4)
+    throw std::invalid_argument(where + ": bodyRank must be 3 or 4");
   if (!(std::isfinite(body.kappaFm2) && body.kappaFm2 > 0.0))
     throw std::invalid_argument(where + ": kappa must be positive and finite");
   if (!std::isfinite(body.strengthMev))
@@ -80,29 +80,11 @@ struct ValidatedTerms {
   std::vector<ForceTerm> w1ManyBody;
 };
 
-ValidatedTerms validateTerms(const RunRequest &request) {
-  if (request.particles < 2 || request.particles > 4)
-    throw std::invalid_argument("analytic engine supports A=2..4");
-  if (!(std::isfinite(request.basisRangeFm) && request.basisRangeFm > 0.0))
-    throw std::invalid_argument("analytic engine: invalid basis range");
-  if (!(std::isfinite(request.h0Mev) && request.h0Mev >= 0.0))
-    throw std::invalid_argument("analytic engine: invalid trap");
-  if (!(request.overlapTolerance > 0.0 && request.overlapTolerance < 1.0))
-    throw std::invalid_argument("analytic engine: invalid overlap tolerance");
-  if (request.system.empty())
-    throw std::invalid_argument("analytic engine: system is required");
-  if (request.cases.empty())
-    throw std::invalid_argument("analytic engine: at least one case required");
-  const Basis &basis = request.basis0;
-  const int d = request.particles - 1;
-  if (basis.particles != request.particles || basis.dim != d ||
-      basis.shapes < 1 || (int)basis.widths.size() != basis.shapes * d * d)
-    throw std::invalid_argument("analytic engine: basis does not match system");
-
+ValidatedTerms validateOperators(const OperatorSet &operators, int particles) {
   ValidatedTerms out;
   bool haveH0Pair = false;
   std::vector<std::string> labels;
-  for (const OperatorTerm &term : request.operators.terms) {
+  for (const OperatorTerm &term : operators.terms) {
     if (term.label.empty())
       throw std::invalid_argument("analytic engine: operator label is empty");
     if (std::find(labels.begin(), labels.end(), term.label) != labels.end())
@@ -142,7 +124,7 @@ ValidatedTerms validateTerms(const RunRequest &request) {
       if (!term.manyBody)
         throw std::invalid_argument("analytic engine: ManyBodyScalar term '" +
                                     term.label + "' lacks parameters");
-      if (request.particles == 2)
+      if (particles == 2)
         throw std::invalid_argument(
             "analytic engine: A=2 has no 3NF/4NF terms");
       ForceTerm ft = toForceTerm(*term.manyBody,
@@ -160,6 +142,27 @@ ValidatedTerms validateTerms(const RunRequest &request) {
     throw std::invalid_argument(
         "analytic engine: one H0 PairSeparable term is required");
   return out;
+}
+
+ValidatedTerms validateTerms(const RunRequest &request) {
+  if (request.particles < 2 || request.particles > 4)
+    throw std::invalid_argument("analytic engine supports A=2..4");
+  if (!(std::isfinite(request.basisRangeFm) && request.basisRangeFm > 0.0))
+    throw std::invalid_argument("analytic engine: invalid basis range");
+  if (!(std::isfinite(request.h0Mev) && request.h0Mev >= 0.0))
+    throw std::invalid_argument("analytic engine: invalid trap");
+  if (!(request.overlapTolerance > 0.0 && request.overlapTolerance < 1.0))
+    throw std::invalid_argument("analytic engine: invalid overlap tolerance");
+  if (request.system.empty())
+    throw std::invalid_argument("analytic engine: system is required");
+  if (request.cases.empty())
+    throw std::invalid_argument("analytic engine: at least one case required");
+  const Basis &basis = request.basis0;
+  const int d = request.particles - 1;
+  if (basis.particles != request.particles || basis.dim != d ||
+      basis.shapes < 1 || (int)basis.widths.size() != basis.shapes * d * d)
+    throw std::invalid_argument("analytic engine: basis does not match system");
+  return validateOperators(request.operators, request.particles);
 }
 
 PerturbativeRow makeRow(const RunRequest &request, const RunCase &runCase,
@@ -247,11 +250,23 @@ class AnalyticEngine final : public Engine {
     EngineCapabilities c;
     c.pairSeparable = true;
     c.manyBodyScalar = true;
+    c.minManyBodyRank = 3;
     c.maxManyBodyRank = 4;
     c.maxParticles = 4;
     c.tables = false;
     c.radii = false;
     return c;
+  }
+
+  void validateSupport(int particles,
+                       const OperatorSet &operators) const override {
+    if (particles != 0 && (particles < 2 || particles > 4))
+      throw std::invalid_argument("analytic engine supports A=2..4");
+    (void)validateOperators(operators, particles);
+  }
+
+  void validate(const RunRequest &request) const override {
+    (void)validateTerms(request);
   }
 
   RunResult solve(const RunRequest &request) const override {
