@@ -1,3 +1,39 @@
+# 2026-12-26: R249 trapped unitary tetraneutron benchmark (TetraneutronBenchmark.txt)
+
+- Ran the trapped unitary 4n benchmark in `docs/TetraneutronBenchmark.txt`
+  (nonlocal rank-one singlet separable 2NF `R=1 fm`,
+  `g2=-41.4710733 MeV`, `Kmass=41.4710733 MeV fm^2`, lowest
+  `L^pi=0^+` 2+2 fixed-spin sector). Mapped to Set-2 H0
+  `SeparablePair singlet=-41.4710733 triplet=0 range=1.0` with
+  zero-strength spin-local basis force (`range=2.0`), sector
+  `0,0,0,4,1` (`L=0,S=0,J=0,T=2,parity=+`), `two_mt=-4`,
+  `stop_at=H0`, and a temporary fixture with `mN=938.91799983344` to
+  match `Kmass`. Bases came from committed `examples/force-sets/bases/alpha_*.txt`
+  trial widths scaled to `qref=16x` for `x>=0.1`, with 1280/1920 shapes
+  of the unscaled `qref=1` multi-scale family at `x<=0.02`.
+- Matched trap `x=1`: `E0=974.570223 MeV`, `eps4=5.875000003` vs exact
+  `5.875` (`47/8`); table CG `E4int=974.570255041` (difference
+  `-0.032 keV`). Finite frequencies with `overlap_tolerance=1e-12`
+  (default `1e-8` drops diffuse directions; at `x=0.1`, 640 shapes gave
+  `+6.29 keV` at `1e-8` vs `+0.43 keV` at `1e-12`):
+  `(x, gausscode E4int [MeV], dE vs CG [keV])`:
+  `(1, 974.570223, -0.032)`, `(0.98, 953.016545, -0.032)`,
+  `(0.95, 920.730291, -0.029)`, `(0.9, 867.049141, -0.024)`,
+  `(0.8, 760.259781, -0.023)`, `(0.75, 707.210006, -0.022)`,
+  `(0.6, 549.907635, -0.021)`, `(0.5, 447.128939, -0.015)`,
+  `(0.25, 203.023432, -0.035)` (all 640 shapes); `(0.1, 72.836581,
+  +0.083)` (1280); `(0.02, 12.976729, +5.881)` (1920); `(0.01,
+  6.302027, +7.104)` and `(0.005, 3.089437, +10.247)` (1280).
+  Weaker traps need larger bases (benchmark CG uses 4023/6023 shapes;
+  1280-shape runs at `x=0.002` were still `+125 keV` high).
+- Direct `x=0.25` 640-shape H0 timing (`OPENBLAS_NUM_THREADS=1`):
+  13.83/5.09/3.17 s at 1/4/8 OpenMP threads, unchanged energy.
+- Docs: indexed `TetraneutronBenchmark.txt` in `docs/README.md`,
+  `README.md` and the `docs/testing.md` benchmark reproduction section;
+  committed `docs/TetraneutronBenchmark.txt` with the indices and
+  reproduction notes. No code or reference-data changes. Checks:
+  Markdown relative-link check (0 missing) and `git diff --check` clean.
+
 # 2026-12-26: R248 optimize remaining H0 assembly setup and combination loops
 
 - `cpp/src/ExplicitSpin.cpp`: `prepareSeparableSetup` gained a

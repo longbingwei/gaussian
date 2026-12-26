@@ -1214,8 +1214,8 @@ agree exactly in every fixture.
 
 ## Committed benchmark specifications
 
-Two external benchmark specifications are committed under `docs/`; they
-are specifications, not generated reference rows:
+External benchmark specifications are kept under `docs/`; they are
+specifications, not generated reference rows:
 
 - [`TrineutronBenchmark.txt`](TrineutronBenchmark.txt) — trapped
   unitary trineutron benchmark (three equal-mass neutrons,
@@ -1251,6 +1251,30 @@ are specifications, not generated reference rows:
   range-2.0 `alpha_320.txt` without matching the benchmark range gave
   `E0=-30.043015 MeV` for the harder case (~58 keV high), so the
   320-shape basis range must follow `R_2`.
+- [`TetraneutronBenchmark.txt`](TetraneutronBenchmark.txt) — trapped
+  unitary tetraneutron benchmark (`A=4`, lowest `L^pi=0^+` in the
+  2-up/2-down fixed-spin sector, `Kmass=41.4710733 MeV fm^2`, `R=1 fm`,
+  `g2=-41.4710733 MeV`, singlet-only nonlocal rank-one 2NF, no 3NF).
+  Native reproduction used the Set-2 separable H0
+  `singlet=-41.4710733, triplet=0, R=1.0` with a zero-strength
+  spin-local basis force (`range=2.0`), sector
+  `L=0, S=0, J=0, T=2, parity=+`, `two_mt=-4`, `stop_at=H0`, and a
+  temporary fixture with `mN=938.91799983344` to match `Kmass`.
+  Committed `alpha_{160,320,640}.txt` trial widths were scaled by
+  `qref=16x` (`X=R^2 B`, trap optimum `16x`) for `x>=0.1`, and the
+  unscaled `qref=1` multi-scale family was used at `x<=0.02` with
+  1280/1920 shapes. With `overlap_tolerance=1e-12` (the default `1e-8`
+  drops diffuse directions: at `x=0.1`, 640 shapes gave `+6.29 keV`
+  instead of `+0.43 keV`), the matched trap `x=1` gave
+  `E0=974.570223 MeV` (`eps4=5.875000003` vs exact `5.875`, table
+  `974.570255041 MeV`), and 640-shape results gave
+  `dE=-0.015..-0.035 keV` versus the CG table for `0.25<=x<=1`.
+  Larger bases gave `+0.083 keV` at `x=0.1` (1280 shapes),
+  `+5.88 keV` at `x=0.02` (1920 shapes), `+7.10 keV` at `x=0.01` and
+  `+10.25 keV` at `x=0.005` (1280 shapes); weaker traps need the
+  benchmark's larger 4023/6023 CG-scale bases. Direct 640-shape H0
+  timing at `x=0.25` (`OPENBLAS_NUM_THREADS=1`) was 13.83/5.09/3.17 s
+  at 1/4/8 OpenMP threads.
 
 ## Legacy Python reference suite
 

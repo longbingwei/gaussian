@@ -1,0 +1,576 @@
+TRAPPED UNITARY TETRANEUTRON: BENCHMARK SPECIFICATION
+===================================================
+26 December 2026
+
+Purpose: independent reproduction of our 4n numerical tests. Companion
+to TrineutronBenchmark.txt. The primary benchmark data are independent
+correlated-Gaussian (CG) variational energies for the SAME rank-one 2NF.
+The other sections give finite-basis HO and Faddeev-type secular-matrix
+tests, including the later separate 2+2 resummation and range extrapolation.
+No parameters are refitted as the trap is weakened.
+
+1. MODEL AND INPUT PARAMETERS
+-----------------------------
+Four equal-mass neutrons in a common isotropic harmonic trap.
+Use hbar^2/m_N = 41.4710733 MeV fm^2 (benchmark numerical input).
+Label particles 1,2 spin-up and 3,4 spin-down. Work in the 2+2 sector
+(S_z=0); antisymmetrize within the two species. Equivalently, use fully
+antisymmetric spin-space states with a singlet S-wave interaction.
+The interacting pairs are 13,14,23,24. No extra spin or pair factor.
+
+Mass-scaled intrinsic Jacobi coordinates suitable for CG:
+  y1 = (r1-r2)/sqrt(2)
+  y2 = (r3-r4)/sqrt(2)
+  y3 = (r1+r2-r3-r4)/2
+The antisymmetrizer for spatial amplitudes in the fixed-spin representation:
+  A4 = (1-P12)*(1-P34)/4.
+In these coordinates P12 reflects y1, P34 reflects y2.
+
+Intrinsic Hamiltonian:
+  H_int = T_int + U_int + V13 + V14 + V23 + V24
+  T_int = -(hbar^2/(2*m_N)) * sum_{k=1}^3 Laplacian_yk
+  U_int = (m_N*omega^2/2) * sum_{k=1}^3 |yk|^2
+        = (hbar*omega)^2/(2*(hbar^2/m_N)) * sum_{k=1}^3 |yk|^2
+
+Rank-one NONLOCAL separable Gaussian 2NF in each unlike-spin pair ab:
+  y_ab = (r_a-r_b)/sqrt(2)
+  chi_R(y) = (4/(pi*R^2))^(3/4) * exp(-2*|y|^2/R^2)
+  integral d^3y |chi_R(y)|^2 = 1
+  V_ab(y,y') = g2 * chi_R(y)*chi_R(y')
+The operator acts as identity on the pair-adapted spectator coordinates.
+In the physical relative coordinate r=r_a-r_b, the equivalent normalized
+form factor is (2/(pi*R^2))^(3/4)*exp(-|r|^2/R^2); the relative kinetic
+operator is -hbar^2/m_N * Laplacian_r.
+This is NOT a local Gaussian potential g2*exp(-r^2/R^2).
+No same-spin S-wave force, no NLO/N2LO, no explicit 3NF or 4NF,
+no tensor, no spin-orbit, no Coulomb.
+
+Parameter                       Value
+R (regulator range)             1.000000 fm
+g2 = -hbar^2/(m_N*R^2)         -41.4710733 MeV
+1/a_nn (unitarity)               0 fm^(-1)
+r_e = 2*sqrt(2/pi)*R              1.595769122 fm
+b_star = R/2                     0.500000 fm
+hbar*omega_star = 4*hbar^2/(m_N*R^2) = 165.8842932 MeV
+g2/(hbar*omega_star)            -0.250000000
+
+Dimensionless variables:
+  x = omega/omega_star
+  b_omega = sqrt(hbar/(m_N*omega)) = b_star/sqrt(x)
+  rho = R/b_omega = 2*sqrt(x)
+  z = (x-1)/(x+1)     [the code may rephase to positive z]
+  eps4 = E4,int/(hbar*omega)
+  E4,total = E4,int + 1.5*hbar*omega (COM in its oscillator ground state)
+
+Target: lowest interacting L^pi=0^+ energy in the 2-up/2-down sector,
+with COM removed. The CG solver uses fixed spin labels, not an explicit
+total-spin projection.
+
+2. INDEPENDENT CORRELATED-GAUSSIAN (CG) BENCHMARK
+------------------------------------------------
+Basis: A4 exp[-sum_{ij} B_ij * (yi/b_star).(yj/b_star)],
+where B is a positive definite real symmetric 3x3 matrix. This corresponds
+to exponent -y^T A y/2 in the usual CG notation if A=2B/b_star^2.
+Widths are trap-adapted and also sample the interaction range, including
+dimer-dimer and pair-adapted configurations. Matrix elements are analytic
+and the generalized eigenproblem is solved after overlap orthogonalization.
+Seed 20261222; relative overlap eigenvalue cutoff 1e-9; before
+orthogonalization discard basis functions with squared norm <= 1e-9.
+N_CG is the reported basis size after the norm check; rank is the
+retained orthogonalized rank. These are variational estimates, subject to
+numerical conditioning, not exact eigenvalues. The table uses the largest
+reported basis at each x. All 18 tested frequencies are included.
+hw_MeV is hbar*omega; eps4 is dimensionless. Both intrinsic and total
+energies are tabulated to prevent COM-convention errors. Digits beyond
+established convergence are supplied for implementation comparisons only.
+
+
+       x         hw_MeV          rho         eps4      E4int_MeV       E4tot_MeV  N_CG  rank
+1.000000  165.884293200  2.000000000  5.875000196  974.570255041  1223.396694841  2223  1319
+0.980000  162.566607336  1.979898987  5.862314484  953.016576856  1196.866487860  2223  1324
+0.950000  157.590078540  1.949358869  5.842565273  920.730320233  1157.115438043  2223  1331
+0.900000  149.295863880  1.897366596  5.807589996  867.049165440  1090.992961260  2223  1341
+0.800000  132.707434560  1.788854382  5.728841087  760.259803683   959.320955523  2223  1366
+0.750000  124.413219900  1.732050808  5.684363996  707.210027779   893.829857629  2223  1379
+0.600000   99.530575920  1.549193338  5.525012296  549.907655812   699.203519692  2223  1423
+0.500000   82.942146600  1.414213562  5.390853417  447.128954381   571.542174281  2223  1460
+0.250000   41.471073300  1.000000000  4.895544082  203.023467460   265.230077410  2223  1600
+0.100000   16.588429320  0.632455532  4.390801381   72.836498359    97.719142339  2223  1763
+0.020000    3.317685864  0.282842712  3.909607012   12.970847918    17.947376714  2223  1985
+0.010000    1.658842932  0.200000000  3.794767554    6.294923335     8.783187733  4023  3651
+0.005000    0.829421466  0.141421356  3.712454686    3.079189608     4.323321807  4023  3759
+0.002000    0.331768586  0.089442719  3.638488129    1.207136063     1.704788943  4023  3861
+0.001000    0.165884293  0.063245553  3.600883725    0.597330052     0.846156491  4023  3912
+0.000500    0.082942147  0.044721360  3.574191183    0.296451089     0.420864309  4023  3951
+0.000250    0.041471073  0.031622777  3.555236158    0.147439459     0.209646069  6023  5926
+0.000100    0.016588429  0.020000000  3.538628757    0.058700293     0.083582937  6023  5968
+
+
+2a. CG basis-size convergence (all recorded basis extensions)
+-------------------------------------------------------------
+Each column is eps4 for the indicated N_CG. '-' means uncomputed.
+Compare the largest sizes at the same x; this is a convergence
+diagnostic, NOT a rigorous error bar.
+
+       x       N=1023       N=1423       N=2223       N=4023       N=6023
+1.000000  5.875000600  5.875000303  5.875000196            -            -
+0.980000  5.862314857  5.862314597  5.862314484            -            -
+0.950000  5.842565737  5.842565378  5.842565273            -            -
+0.900000  5.807590399  5.807590136  5.807589996            -            -
+0.800000  5.728841513  5.728841335  5.728841087            -            -
+0.750000  5.684364730  5.684364301  5.684363996            -            -
+0.600000  5.525013233  5.525012659  5.525012296            -            -
+0.500000  5.390854797  5.390853844  5.390853417            -            -
+0.250000  4.895548764  4.895545526  4.895544082            -            -
+0.100000  4.390833543  4.390809639  4.390801381            -            -
+0.020000  3.909870759  3.909667457  3.909607012            -            -
+0.010000            -            -  3.794801279  3.794767554            -
+0.005000  3.712985238  3.712613491  3.712503468  3.712454686            -
+0.002000            -            -  3.638583995  3.638488129            -
+0.001000            -            -  3.601014831  3.600883725            -
+0.000500            -            -  3.574418410  3.574191183            -
+0.000250            -            -            -  3.555330553  3.555236158
+0.000100            -            -            -  3.538978841  3.538628757
+
+
+2b. Weak-trap extrapolation of CG data
+-------------------------------------
+Quadratic regression in sqrt(x), using the 8 points
+0.0001 <= x <= 0.02, gives
+  eps4(x) = 3.509447731 + 2.910745394*sqrt(x) - 0.573912288*x.
+  eps4(0) = 3.509447731 (fit, NOT a finite-range energy at omega=0)
+  Delta4 = eps4(0)+1.5 = 5.009447731
+The fit uses only our numerical energies; variation over fit windows
+and CG basis sizes suggests uncertainty of order 0.001 in eps4(0).
+No statistical or rigorous error bound is claimed.
+As x->0 along this gas-like branch E4,int->0 MeV.
+
+3. EXACT MATCHED-TRAP CHECK AND DIRECT HO
+----------------------------------------
+At x=1 (b_omega=b_star), the potential preserves the total intrinsic
+oscillator shell. The lowest Pauli-allowed scalar state has N=2 and
+noninteracting energy (N+9/2)*hbar*omega = 6.5*hbar*omega.
+Its spatial polynomial in like-spin Jacobi coordinates is proportional
+to (a1^dagger . a2^dagger) on the oscillator vacuum.
+Each of the four unlike-spin pair-vacuum projectors has expectation 5/8.
+Therefore the exact intrinsic result is
+  eps4(1) = 6.5 - 4*(1/4)*(5/8) = 47/8 = 5.875
+  E4,total/(hbar*omega) = 7.375.
+It is an especially useful test of nonlocal pair projection, the
+antisymmetrizer, and the factor of four in the interaction.
+The same model gives eps2(1)=1.25 exactly.
+
+Direct fixed-width HO diagonalization: all Pauli-allowed scalar states
+through the specified even Nmax. These are full-model truncated-basis
+energies, without bandwidth truncation. Nmax is not a spectator cutoff.
+The small bases are deliberately included as finite-basis verification
+targets, NOT converged physical energies at weak traps.
+
+
+Nmax : 4 (dim=5), 6 (dim=17), 8 (dim=45), 10 (dim=103), 12 (dim=211), 16 (dim=707), 20 (dim=1918)
+
+       x        Nmax=4        Nmax=6        Nmax=8      Nmax=10      Nmax=12      Nmax=16      Nmax=20
+1.000000   5.875000000   5.875000000   5.875000000  5.875000000  5.875000000  5.875000000  5.875000000
+0.980000   5.862315158   5.862314288   5.862314287  5.862314287  5.862314287  5.862314287  5.862314287
+0.950000   5.842600851   5.842565175   5.842565084  5.842565084  5.842565084  5.842565084  5.842565084
+0.900000   5.808205256   5.807596466   5.807589883  5.807589830  5.807589830  5.807589830  5.807589830
+0.800000   5.739771091   5.729366714   5.728859863  5.728841485  5.728840933  5.728840918  5.728840918
+0.750000   5.711997875   5.686544276   5.684493988  5.684370264  5.684364099  5.684363819  5.684363819
+0.600000   5.719118152   5.567224872   5.532643882  5.526174530  5.525167181  5.525014191  5.525012109
+0.500000   5.887486785   5.555450507   5.440420757  5.404074366  5.393992400  5.390988062  5.390857745
+0.250000   8.330407718   6.918869459   6.128821677  5.654541355  5.360746082  5.062473076  4.950057682
+0.100000  18.361674738  14.197033902  11.652734802  9.947751885  8.737738003  7.165489624  6.221869179
+
+
+At x>=0.6 the largest HO basis and CG agree within about 2e-7.
+At x=0.5 there is a small residual HO truncation error; for x<=0.25
+the Nmax=20 direct HO result is plainly unconverged.
+
+3a. Matched-trap perturbation checks (optional)
+-----------------------------------------------
+e = E4,int/(hbar*omega_star) = x*eps4.
+lambda = 1-x^2; H=H_star-lambda*U_star.
+Coefficients e_k through order 6 in lambda, k=0,...,6:
+  5.875, -3.25, -0.770759289176, -0.366636896761,
+  -0.220238370859, -0.149254766829, -0.108935681166.
+PT in lambda is divided by x to report eps4.
+PT in t re-expands eps4=e(lambda(t))/(1-t)^2 about t=0,
+where t=1-sqrt(x) and lambda(t)=1-(1-t)^4. It does NOT merely
+evaluate truncated e(lambda) and divide by x. PT18(t) uses the
+series through order 18 (including the constant term). These are analytic/numerical PT
+tests, not fits or converged weak-trap energies.
+
+      x        CG  HO_Nmax20    PT2_lambda    PT6_lambda     PT6_t    PT18_t
+    1.0  5.875000   5.875000      5.875000      5.875000  5.875000  5.875000
+   0.98  5.862314   5.862314      5.862338      5.862314  5.862314  5.862314
+   0.95  5.842565   5.842565      5.842945      5.842565  5.842565  5.842565
+    0.9  5.807590   5.807590      5.810751      5.807591  5.807590  5.807590
+    0.8  5.728841   5.728841      5.756387      5.728956  5.728841  5.728841
+   0.75  5.684364   5.684364      5.740796      5.684893  5.684363  5.684364
+    0.6  5.525012   5.525012      5.798828      5.537872  5.524996  5.525012
+    0.5  5.390853   5.390858      6.007896      5.449562  5.390762  5.390853
+   0.25  4.895544   4.950058      8.602799      5.985686  4.893377  4.895536
+    0.1  4.390801   6.221869     19.020788     10.902707  4.389564  4.389169
+   0.02  3.909607          -     92.807860     50.622145  3.994154  3.857992
+   0.01  3.794768          -    185.471985    100.999216  3.939276  3.702927
+  0.005  3.712455          -    370.872100    201.875860  3.915014  3.585462
+  0.002  3.638488          -    927.129938    504.603842  3.905464  3.483156
+  0.001  3.600884          -   1854.245502   1009.183167  3.905438  3.436697
+ 0.0005  3.574191          -   3708.483817   2018.354077  3.907513  3.408030
+0.00025  3.555236          -   7416.964041   4036.702024  3.910077  3.390738
+ 0.0001  3.538629          -  18542.407587  10091.750769  3.913137  3.378026
+
+
+4. REDUCED OSCILLATOR SECULAR MATRIX
+------------------------------------
+Pair-adapted Jacobi vectors:
+  x1 = (r1-r3)/sqrt(2), x2 = (r2-r4)/sqrt(2),
+  x3 = (r1+r3-r2-r4)/2.
+For pair 13 write B|s> = |chi_R>_1 x |s> (physical-trap HO basis).
+Let p be the radial quantum number of the L=0 pair oscillator 1.
+For the scalar spectator basis s=(n,m,l), couple oscillator 2 (n,l)
+and oscillator 3 (m,l) to L=0. q=n+m+l; N_sp=2q; full N=2(p+q).
+Keep q<=Q, dimension d_Q=(Q+1)*(Q+2)*(Q+3)/6.
+
+Define G0=(E-H_HO)^(-1), D=g2 B^dagger G0 B,
+X12=g2 B^dagger G0 P12 B, X34=g2 B^dagger G0 P34 B,
+Xdis=g2 B^dagger G0 P12 P34 B. The reduced equation is Kc=0:
+  K = I-D+X12+X34-Xdis.
+Here D is a diagonal matrix (in the physical-trap HO spectator basis).
+The shared exchanges X12 and X34 change one member of the pair;
+Xdis interchanges both members (two disjoint pairs).
+Bandwidth w means retaining entries with |q-q'|<=w, while
+keeping all states within each retained degenerate shell.
+w=Q is full bandwidth at fixed Q. Number of rows does NOT change with w.
+The code cancels the removable free q=0 pole at eps4=9/2 in K by
+consistent subtraction from its terms. The lowest Pauli-allowed
+noninteracting pole is eps4=13/2. All entries use the same normalized
+pair form factor. Limiting determinant calculations require convergence
+of Q and other cutoffs; bandwidth truncation is not a variational bound.
+
+4a. Early full spectator matrices (no 2+2 tail resummation)
+-----------------------------------------------------------
+The generating-function solver sums the intermediate pair oscillator
+series analytically. It retains all exchanges within q<=Q.
+The original finite-x tests below are useful as truncated-solver
+benchmarks, but become unconverged at weak traps.
+
+   x  nu_max  basis_dim      epsilon
+0.25       1          4  4.927743590
+0.25       2         10  4.900437849
+0.25       3         20  4.896680638
+0.25       4         35  4.895849725
+0.25       5         56  4.895629993
+0.25       6         84  4.895568413
+ 0.1       2         10  4.446036458
+ 0.1       4         35  4.404255664
+ 0.1       6         84  4.394854494
+ 0.1       8        165  4.392124105
+0.02       2         10  4.189732375
+0.02       4         35  4.082818867
+0.02       6         84  4.029377515
+0.02       8        165  3.995997713
+
+
+nu_max in these early CSV files is the spectator cutoff Q.
+The direct x=0 calculation gave the following values:
+
+nu_max  basis_dim      epsilon      c_sqrt_x
+     1          4  4.264719313   0.206687221
+     2         10  4.162150433  -0.143583165
+     3         20  4.115351042  -0.386385593
+     4         35  4.086652341  -0.581342344
+     5         56  4.066355550  -0.747775376
+     6         84  4.050812484  -0.894625240
+     8        165  4.027899870  -1.147875701
+    10        286  4.011320735  -1.363853971
+
+
+These x=0 values and leading sqrt(x) derivatives were NOT converged
+and are NOT physical zero-range reference targets.
+
+4b. Ordinary vs modified (full-disjoint) bandwidth at rho=0.30
+-------------------------------------------------------------
+Both use Q=20 (dim=1771), with ordinary pair radial sum p_max=1400
+and 64 quadrature nodes. In the modified scheme Xdis is always retained
+across the entire spectator matrix; only shared exchanges are banded.
+No independent 2+2 radial tail is yet resummed.
+
+ w     ordinary  full_disjoint
+ 0  4.816237105    4.318454022
+ 1  4.289855290    4.022522793
+ 2  4.165916656    3.969789621
+ 3  4.106011036              -
+ 4  4.068799913    3.948900792
+ 6  4.023084850              -
+ 8  3.995695556    3.945574999
+20  3.945306905    3.945306905
+
+
+Full-disjoint, full-bandwidth spectator convergence at other rho
+(before the improved independent radial-tail treatment):
+
+rho0   Q   dim         root          PT1          PT2          PT3
+ 0.6  20  1771  4.345736983  3.513506844  3.531210478  3.560032668
+ 0.6  24  2925  4.345729759  3.513377049  3.530094999  3.553954919
+ 0.6  28  4495  4.345728437  3.513349417  3.529817405  3.552175948
+ 0.4  20  1771  4.071825497  3.537857769  3.597112679  3.728872078
+ 0.4  24  2925  4.070934510  3.529921733  3.564544204  3.648912832
+ 0.4  28  4495  4.070563227  3.526111870  3.546348704  3.595970557
+ 0.3  20  1771  3.945306905  3.601011066  3.765920934  3.997696763
+ 0.3  24  2925  3.940248407  3.573549847  3.701911255  3.922941411
+ 0.3  28  4495  3.937379136  3.555558804  3.652159393  3.848448713
+
+
+PTk denotes the order-k local Taylor extrapolation from rho0 to rho=0,
+not the finite-rho energy. The finite roots can stabilize faster than
+their derivatives. These old weak-trap extrapolations were not converged.
+
+5. SEPARATE 2+2 RESUMMATION (IMPROVED SECULAR MATRICES)
+------------------------------------------------------
+Keep A=I-D-Xdis and S=X12+X34. The disjoint exchange preserves m
+and vanishes for l>0 in this pair tree. In the l=0 block at fixed m,
+retain active radial indices n from 0 to N22. Eliminate n>Q-m using
+the Schur complement A_eff=A_LL-A_LH*A_HH^(-1)*A_HL.
+Then K_eff=A_eff+S_Q^[w]. The cutoff Q and w apply to S only.
+N22=0 in the numerical CSVs means no extra radial tail, not n=0 alone.
+The radial pair sum has independent cutoff p_max. This procedure is
+exact within the specified two-pair radial space, with remaining
+shared cutoff and bandwidth approximations.
+Default settings in the following convergence/scan tables:
+p_max=1400, 64 quadrature nodes; all eps4 are intrinsic ratios.
+
+Full shared bandwidth w=Q: largest recorded N22 at each of these Q/rho.
+
+rho   Q  dim   w  N22      epsilon
+0.2   4   35   4  200  3.803043656
+0.2   8  165   8  200  3.796899925
+0.2  12  455  12  200  3.795768049
+0.2  16  969  16  200  3.795343548
+0.3   4   35   4  200  3.939011671
+0.3   6   84   6  120  3.935798015
+0.3   8  165   8  200  3.934692450
+0.3  12  455  12  200  3.933826556
+0.3  16  969  16  200  3.933494153
+0.4   4   35   4  200  4.074052868
+0.4   6   84   6  120  4.071908289
+0.4   8  165   8  200  4.071132844
+0.4  12  455  12  200  4.070544737
+0.4  16  969  16  200  4.070365584
+0.6   4   35   4  120  4.346764033
+0.6   6   84   6  120  4.346074847
+0.6   8  165   8  120  4.345848498
+0.6  12  455  12  120  4.345742259
+
+
+For comparison at rho=0.2 (x=0.01), the independent largest-basis CG
+value is 3.794767554. Q=16 with N22=480 gives 3.795339170.
+Use x=rho^2/4 when comparing: rho=0.30 corresponds to x=0.0225,
+not x=0.03 or x=0.3.
+
+5a. Shared bandwidth at Q=12, N22=320
+------------------------------------
+All shared bandwidths in the stored local-range scan; p_max=1400,
+64 quadrature nodes. PT1-PT3 are local zero-range endpoint estimates.
+
+rho   Q  dim   w  N22         root          PT1          PT2          PT3
+0.2  12  455   0  320  4.145610995  3.792677362  3.728270197  3.726439425
+0.2  12  455   1  320  3.886625185  3.630875293  3.616916994  3.610561086
+0.2  12  455   2  320  3.828426430  3.566756864  3.561518714  3.557504422
+0.2  12  455   4  320  3.800758352  3.527003012  3.524332794  3.523468984
+0.2  12  455   8  320  3.794962203  3.515516598  3.510753092  3.511033103
+0.2  12  455  12  320  3.795763693  3.517108248  3.511172940  3.510015058
+0.3  12  455   0  320  4.306462034  3.868624216  3.742638538  3.713623857
+0.3  12  455   1  320  4.011757153  3.642506786  3.629856132  3.613833552
+0.3  12  455   2  320  3.958404210  3.569828692  3.569010441  3.560227520
+0.3  12  455   4  320  3.937074859  3.529471760  3.526578533  3.522549868
+0.3  12  455   8  320  3.933542543  3.520846475  3.513510899  3.506459570
+0.3  12  455  12  320  3.933826556  3.522608687  3.516515898  3.507488892
+
+
+5b. Fifth-order local range extrapolations
+-----------------------------------------
+Settings: Q=w; N22=480 with p_max=1800, 96 quadrature nodes, 24
+contour points at radius 0.10 in u=(rho-rho0)/rho0; or N22=320
+with p_max=1400, 64 nodes, 20 contour points at radius 0.12.
+The entries labeled PTk are the local Taylor series evaluated at
+rho=0, not finite-trap results. Do not fit the two-body coupling to them.
+
+ rho   Q  dim   w  N22         root          PT1          PT2          PT3          PT4          PT5
+ 0.2   8  165   8  320  3.796895580  3.518914928  3.513443902  3.512544759  3.513882015  3.515958745
+ 0.2  12  455  12  320  3.795763693  3.517108248  3.511172940  3.510015058  3.511680700  3.513989845
+ 0.2  12  455  12  480  3.795763674  3.517107686  3.511164901  3.509940453  3.511177163  3.511360819
+ 0.2  16  969  16  320  3.795339189  3.516520695  3.510484752  3.509000581  3.510710577  3.513296720
+ 0.2  16  969  16  480  3.795339170  3.516520134  3.510476706  3.508925913  3.510206587  3.510665194
+0.25   8  165   8  320  3.866067091  3.521717589  3.514815294  3.511216982  3.513124261  3.513900302
+0.25  12  455  12  320  3.865079966  3.520097064  3.512901750  3.508480295  3.510353238  3.511988137
+0.25  12  455  12  480  3.865079966  3.520097064  3.512901743  3.508480196  3.510352205  3.511979780
+0.25  16  969  16  320  3.864694941  3.519497724  3.512489337  3.507653141  3.508934432  3.510985273
+ 0.3   8  165   8  320  3.934692450  3.524203611  3.517922278  3.509764769  3.511430403  3.514768669
+ 0.3  12  455  12  320  3.933826556  3.522608687  3.516515898  3.507488892  3.507751155  3.511929162
+ 0.3  12  455  12  480  3.933826556  3.522608687  3.516515898  3.507488892  3.507751155  3.511929158
+ 0.3  16  969  16  320  3.933494153  3.521894801  3.516200683  3.507374554  3.506381667  3.509693224
+
+
+Preferred provisional intrinsic extrapolation: eps4(0) about 3.51.
+PT5 with Q=16 and the larger N22 tested at rho=.2,.25,.3 yields
+roughly 3.50969--3.51099. Residual shared-cutoff and range-order
+dependence prevents an exact benchmark to all quoted digits.
+
+5c. Shared-diagonal-only with full 2+2 radial resummation
+--------------------------------------------------------
+w=0 here means ONLY diagonal shared-shell blocks, not omitting all
+exchange and not ordinary w=0. N22=480, Q=12; these are the
+higher-order w=0 results. The archived CSV records Q, w and N22;
+its auxiliary quadrature/contour settings were not separately logged.
+
+ rho   Q  dim  w  N22         root          PT1          PT2          PT3          PT4          PT5
+ 0.2  12  455  0  480  4.145610974  3.792676748  3.728261360  3.726356943  3.730763910  3.731559221
+0.25  12  455  0  480  4.229864752  3.828185717  3.732151736  3.720829012  3.729030001  3.731719119
+ 0.3  12  455  0  480  4.306462034  3.868624216  3.742638538  3.713623857  3.724945087  3.731780128
+
+
+Shared diagonal only is less accurate for 4n than the 3n diagonal
+approximation. The endpoint is around 3.73 rather than 3.51.
+
+5d. Independent spectral vs Schur implementation check
+------------------------------------------------------
+These two implementations of the exact 2+2 radial resummation use
+a COMMON pair cutoff P=N22=200, rather than p_max=1400.
+The spectral and Schur results should coincide for fixed Q,w,P.
+max_matrix_error refers to the scaled effective matrix.
+
+rho   Q  dim    P   w     spectral        schur  max_matrix_error
+0.3   4   35  200   1  4.011447742  4.011447742         5.866e-12
+0.3   4   35  200   4  3.939011681  3.939011681         4.573e-12
+0.3   8  165  200   1  4.011714899  4.011714899         5.850e-12
+0.3   8  165  200   8  3.934692460  3.934692460         4.472e-12
+0.3  12  455  200   1  4.011757162  4.011757162         5.857e-12
+0.3  12  455  200  12  3.933826566  3.933826566         4.466e-12
+0.4   4   35  200   1  4.133944487  4.133944487         4.907e-12
+0.4   4   35  200   4  4.074052868  4.074052868         3.693e-12
+0.4   8  165  200   1  4.133975484  4.133975484         4.911e-12
+0.4   8  165  200   8  4.071132844  4.071132844         3.660e-12
+0.4  12  455  200   1  4.133984039  4.133984039         4.906e-12
+0.4  12  455  200  12  4.070544737  4.070544737         3.650e-12
+0.6   4   35  200   1  4.380884305  4.380884305         2.427e-11
+0.6   4   35  200   4  4.346764033  4.346764033         1.435e-11
+0.6   8  165  200   1  4.380903682  4.380903682         2.418e-11
+0.6   8  165  200   8  4.345848498  4.345848498         1.409e-11
+0.6  12  455  200   1  4.380905268  4.380905268         2.411e-11
+0.6  12  455  200  12  4.345742259  4.345742259         1.414e-11
+
+
+5e. Additional shared-bandwidth benchmarks
+-------------------------------------------
+All 78 tested rows from the subsequent bandwidth comparison.
+N22=320 at rho=.2 and 200 at rho=.3,.4; p_max=1400,
+64 quadrature nodes. entries_shared counts stored upper-triangular
+positions including the diagonal of the shell-banded shared matrix.
+The resummed disjoint term is not counted in this number.
+The roots are finite-range eps4, not extrapolated endpoints.
+
+rho   Q   w  N22  dim  entries_shared            e
+0.4   4   0  200   35             203  4.439531164
+0.4   4   1  200   35             434  4.133944487
+0.4   4   2  200   35             560  4.087826682
+0.4   4   4  200   35             630  4.074052868
+0.4   6   0  200   84             840  4.439580770
+0.4   6   1  200   84            1974  4.133959276
+0.4   6   2  200   84            2730  4.088133561
+0.4   6   4  200   84            3437  4.072418219
+0.4   6   6  200   84            3570  4.071908289
+0.4   8   0  200  165            2541  4.439592141
+0.4   8   1  200  165            6303  4.133975484
+0.4   8   2  200  165            9075  4.088132165
+0.4   8   4  200  165           12302  4.072756522
+0.4   8   8  200  165           13695  4.071132844
+0.4  12   0  200  455           13559  4.439596398
+0.4  12   1  200  455           35672  4.133984039
+0.4  12   2  200  455           53690  4.088137157
+0.4  12   4  200  455           79254  4.072793007
+0.4  12   8  200  455          100821  4.070580700
+0.4  12  12  200  455          103740  4.070544737
+0.4  16   0  200  969           47481  4.439596896
+0.4  16   1  200  969          128877  4.133985317
+0.4  16   2  200  969          198645  4.088138932
+0.4  16   4  200  969          307166  4.072792415
+0.4  16   8  200  969          426867  4.070621136
+0.4  16  16  200  969          469965  4.070365584
+0.3   4   0  200   35             203  4.306188584
+0.3   4   1  200   35             434  4.011447733
+0.3   4   2  200   35             560  3.957751745
+0.3   4   4  200   35             630  3.939011671
+0.3   6   0  200   84             840  4.306379565
+0.3   6   1  200   84            1974  4.011640578
+0.3   6   2  200   84            2730  3.958316719
+0.3   6   4  200   84            3437  3.936544945
+0.3   6   6  200   84            3570  3.935797847
+0.3   8   0  200  165            2541  4.306434632
+0.3   8   1  200  165            6303  4.011714890
+0.3   8   2  200  165            9075  3.958367310
+0.3   8   4  200  165           12302  3.937020031
+0.3   8   8  200  165           13695  3.934692450
+0.3  12   0  200  455           13559  4.306462034
+0.3  12   1  200  455           35672  4.011757153
+0.3  12   2  200  455           53690  3.958404210
+0.3  12   4  200  455           79254  3.937074859
+0.3  12   8  200  455          100821  3.933542543
+0.3  12  12  200  455          103740  3.933826556
+0.3  16   0  200  969           47481  4.306467128
+0.3  16   1  200  969          128877  4.011765956
+0.3  16   2  200  969          198645  3.958414573
+0.3  16   4  200  969          307166  3.937071397
+0.3  16   8  200  969          426867  3.933625585
+0.3  16  16  200  969          469965  3.933494153
+0.2   4   0  320   35             203  4.144707119
+0.2   4   1  320   35             434  3.885577540
+0.2   4   2  320   35             560  3.826908403
+0.2   4   4  320   35             630  3.803039369
+0.2   6   0  320   84             840  4.145284954
+0.2   6   1  320   84            1974  3.886209293
+0.2   6   2  320   84            2730  3.827993097
+0.2   6   4  320   84            3437  3.799977931
+0.2   6   6  320   84            3570  3.798454958
+0.2   8   0  320  165            2541  4.145484339
+0.2   8   1  320  165            6303  3.886456459
+0.2   8   2  320  165            9075  3.828238452
+0.2   8   4  320  165           12302  3.800601755
+0.2   8   8  320  165           13695  3.796895580
+0.2  12   0  320  455           13559  4.145610995
+0.2  12   1  320  455           35672  3.886625185
+0.2  12   2  320  455           53690  3.828426430
+0.2  12   4  320  455           79254  3.800758352
+0.2  12   8  320  455          100821  3.794962203
+0.2  12  12  320  455          103740  3.795763693
+0.2  16   0  320  969           47481  4.145645650
+0.2  16   1  320  969          128877  3.886674172
+0.2  16   2  320  969          198645  3.828488380
+0.2  16   4  320  969          307166  3.800787899
+0.2  16   8  320  969          426867  3.795078402
+0.2  16  16  320  969          469965  3.795339189
+
+
+6. SOURCES AND REPRODUCTION
+---------------------------
+The finite-frequency CG numbers are from:
+  unitary_neutrons/cg4.csv, cg4_near.csv, cg4_weak.csv, cg4_veryweak.csv
+  implementation: unitary_neutrons/cg4.py and cg4.cpp
+  archive: UnitaryNeutronHO_sources.zip; near matched points also in
+  UnitaryTetraneutronHO_sources.zip.
+The selected full HO, early reduced, and perturbation tests:
+  tetramer_ho/ho4.csv, comparison.csv, reduced4_x*.csv, limit4*.csv
+  documentation: UnitaryTetraneutronHO.tex
+The bandwidth and 2+2 resummation tables are from the numerically
+archived tetramer_ho/band4_*.csv, ordinary_rho03_Q20.csv,
+resum22_*.csv, w0_high_*.csv, and benchmark_band/bench4.csv.
+  documentation: TrineutronSecularBandwidth.tex, sections 7 and 8
+  archives: TetraneutronSecularBandwidth_sources.zip,
+            Tetraneutron22Resummation_sources.zip,
+            BandwidthVsDirectBenchmark_sources.zip.
+
+For implementation benchmarking, use the exact matched-trap result
+first, then the CG energies and independent basis convergence at each
+finite frequency. All HO cutoff and bandwidth settings are included
+for reproducibility of the corresponding truncated calculations;
+they are not each separately converged physical predictions.
