@@ -537,7 +537,8 @@ int main() {
     CHECK(text.find("response_svm: unsupported (A=2)\n") != std::string::npos);
     CHECK(text.find("response_candidate_svm: unsupported (boundary only)\n") !=
           std::string::npos);
-    CHECK(text.find("cluster: unsupported (A=5..6)\n") != std::string::npos);
+    CHECK(text.find("cluster: A=5..6\n") != std::string::npos);
+    CHECK(text.find("max_particles: 6\n") != std::string::npos);
     // Legacy snake_case alias still resolves for one release.
     CHECK(runCapture(easy,
                      "capabilities --inventory \"" + invCore + "\" --basis \"" +
@@ -550,26 +551,23 @@ int main() {
     CHECK(runCapture(easy, "capabilities --inventory \"" + invFull + "\"", out,
                      err) != 0);
     CHECK(readAll(err).find("profile=core") != std::string::npos);
-    // R263: A=5/6 contexts report the explicit cluster capability boundary
-    // (inventory/operators validated, exit nonzero, report on stdout).
+    // R264: A=5/6 contexts are served by the cluster engine.
     CHECK(runCapture(easy,
                      "capabilities --inventory \"" + invCore + "\" --basis \"" +
                          (toys / "nalpha.txt").string() + "\"",
-                     out, err) != 0);
+                     out, err) == 0);
     const std::string a5CoreText = readAll(out);
     CHECK(a5CoreText.find("particles: 5\n") != std::string::npos);
     CHECK(a5CoreText.find("operators: pair.separable,manybody.scalar\n") !=
           std::string::npos);
-    CHECK(a5CoreText.find("cluster: unsupported (A=5..6)\n") !=
-          std::string::npos);
-    CHECK(a5CoreText.find(
-              "capability: unsupported (A=5 Set-0 cluster engine is not "
-              "implemented in this slice)\n") != std::string::npos);
+    CHECK(a5CoreText.find("cluster: A=5..6\n") != std::string::npos);
+    CHECK(a5CoreText.find("capability: ok\n") != std::string::npos);
     CHECK(
         runCapture(easy,
                    "capabilities --inventory \"" + invCore + "\" --particles 7",
                    out, err) != 0);
-    CHECK(readAll(err).find("particle contexts A=2..6") != std::string::npos);
+    CHECK(readAll(err).find("set0-core engine supports A=2..6") !=
+          std::string::npos);
 
     // Per-system core inventories and explicit particle context.
     CHECK(runCapture(easy,
@@ -614,53 +612,48 @@ int main() {
           std::string::npos);
     CHECK(readAll(out).find("reference_svm: A=3..4\n") != std::string::npos);
 
-    // R263 derivative-free A=5/6 core inventories: capabilities validate
-    // operators and report the explicit cluster boundary (exit 2).
+    // R264 derivative-free A=5/6 core inventories: capabilities succeed
+    // through the cluster capable engine.
     CHECK(runCapture(easy,
                      "capabilities --inventory \"" + invA5 + "\" --basis \"" +
                          (toys / "nalpha.txt").string() + "\"",
-                     out, err) != 0);
+                     out, err) == 0);
     const std::string a5Text = readAll(out);
     CHECK(a5Text.find("system: a5\n") != std::string::npos);
     CHECK(a5Text.find("particles: 5\n") != std::string::npos);
     CHECK(a5Text.find("operators: pair.separable,manybody.scalar\n") !=
           std::string::npos);
     CHECK(a5Text.find("many_body_ranks: 3..4\n") != std::string::npos);
+    CHECK(a5Text.find("max_particles: 6\n") != std::string::npos);
     CHECK(a5Text.find("reference_svm: unsupported (A=5)\n") !=
           std::string::npos);
-    CHECK(a5Text.find("cluster: unsupported (A=5..6)\n") != std::string::npos);
-    CHECK(
-        a5Text.find("capability: unsupported (A=5 Set-0 cluster engine is not "
-                    "implemented in this slice)\n") != std::string::npos);
+    CHECK(a5Text.find("cluster: A=5..6\n") != std::string::npos);
+    CHECK(a5Text.find("capability: ok\n") != std::string::npos);
     CHECK(runCapture(easy,
                      "capabilities --inventory \"" + invA5 + "\" --particles 5",
-                     out, err) != 0);
+                     out, err) == 0);
     CHECK(readAll(out).find("particles: 5\n") != std::string::npos);
-    CHECK(readAll(out).find("cluster: unsupported (A=5..6)\n") !=
-          std::string::npos);
+    CHECK(readAll(out).find("cluster: A=5..6\n") != std::string::npos);
     CHECK(runCapture(easy,
                      "capabilities --inventory \"" + invA6 + "\" --basis \"" +
                          (toys / "a6.txt").string() + "\"",
-                     out, err) != 0);
+                     out, err) == 0);
     const std::string a6Text = readAll(out);
     CHECK(a6Text.find("system: a6\n") != std::string::npos);
     CHECK(a6Text.find("particles: 6\n") != std::string::npos);
     CHECK(a6Text.find("operators: pair.separable,manybody.scalar\n") !=
           std::string::npos);
-    CHECK(a6Text.find("cluster: unsupported (A=5..6)\n") != std::string::npos);
-    CHECK(
-        a6Text.find("capability: unsupported (A=6 Set-0 cluster engine is not "
-                    "implemented in this slice)\n") != std::string::npos);
+    CHECK(a6Text.find("cluster: A=5..6\n") != std::string::npos);
+    CHECK(a6Text.find("capability: ok\n") != std::string::npos);
     CHECK(runCapture(easy,
                      "capabilities --inventory \"" + invA6 + "\" --particles 6",
-                     out, err) != 0);
+                     out, err) == 0);
     CHECK(readAll(out).find("particles: 6\n") != std::string::npos);
-    CHECK(readAll(out).find("cluster: unsupported (A=5..6)\n") !=
-          std::string::npos);
+    CHECK(readAll(out).find("cluster: A=5..6\n") != std::string::npos);
   }
 
-  // 2b. R263 A=5/6 cluster context plumbing: component/channel validation,
-  // explicit unsupported cluster-engine boundary, and record fields.
+  // 2b. R264 A=5/6 cluster runs: component/channel validation, real
+  // solve/record output, and golden rows.
   {
     const std::string a5Toy = (toys / "nalpha.txt").string();
     const std::string a6Toy = (toys / "a6.txt").string();
@@ -683,32 +676,26 @@ int main() {
                          "\" --force-set 0 --component 6",
                      out, err) != 0);
     CHECK(readAll(err).find("component must be 0..5") != std::string::npos);
-    // A=5 defaults to P; explicit S/P reach the cluster-engine boundary.
+    // A=5 defaults to P; explicit P/S runs succeed.
     CHECK(runCapture(easy,
                      "run --system a5 --basis \"" + a5Toy +
                          "\" --inventory \"" + invA5 +
-                         "\" --force-set 0 --component 1 --check",
-                     out, err) != 0);
-    CHECK(
-        readAll(err).find("cluster engine is not implemented in this slice") !=
-        std::string::npos);
+                         "\" --force-set 0 --omega0 20 --component 1 --check",
+                     out, err) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
     CHECK(runCapture(easy,
                      "run --system a5 --basis \"" + a5Toy +
                          "\" --inventory \"" + invA5 +
-                         "\" --force-set 0 --component 1 --channel S --check",
-                     out, err) != 0);
-    CHECK(
-        readAll(err).find("cluster engine is not implemented in this slice") !=
-        std::string::npos);
+                         "\" --force-set 0 --omega0 20 --component 1 "
+                         "--channel S --check",
+                     out, err) == 0);
     // A=6 first slice is L=0 only; any channel is rejected.
     CHECK(runCapture(easy,
                      "run --system a6 --basis \"" + a6Toy +
                          "\" --inventory \"" + invA6 +
-                         "\" --force-set 0 --component 0 --check",
-                     out, err) != 0);
-    CHECK(
-        readAll(err).find("cluster engine is not implemented in this slice") !=
-        std::string::npos);
+                         "\" --force-set 0 --omega0 20 --component 0 --check",
+                     out, err) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
     CHECK(runCapture(easy,
                      "run --system a6 --basis \"" + a6Toy +
                          "\" --inventory \"" + invA6 +
@@ -746,21 +733,17 @@ int main() {
                      out, err) != 0);
     CHECK(readAll(err).find("channel is only valid for A=5,6") !=
           std::string::npos);
-    // Committed core jobs parse their cluster keys and fail explicitly.
+    // Committed core jobs parse their cluster keys and check successfully.
     CHECK(runCapture(easy,
                      "job \"" + (set0 / "a5-core.job").string() + "\" --check",
-                     out, err, root) != 0);
-    CHECK(
-        readAll(err).find("cluster engine is not implemented in this slice") !=
-        std::string::npos);
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
     CHECK(runCapture(easy,
                      "job \"" + (set0 / "a6-core.job").string() + "\" --check",
-                     out, err, root) != 0);
-    CHECK(
-        readAll(err).find("cluster engine is not implemented in this slice") !=
-        std::string::npos);
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
 
-    // Service defaults and record fields (runs are not solved yet).
+    // Service defaults and record fields.
     std::map<std::string, std::string> a5Values = {{"system", "a5"},
                                                    {"component", "2"}};
     const PreparedCoreRun a5Prep = prepareCoreRun(invA5, a5Toy, a5Values, true);
@@ -771,12 +754,14 @@ int main() {
           a5Prep.request.cases[0].channel == "A=5 cluster P");
     std::map<std::string, std::string> legacyValues = {
         {"system", "n-alpha"}, {"component", "0"}, {"channel", "S"}};
-    const PreparedCoreRun legacyPrep =
-        prepareCoreRun(invA5, a5Toy, legacyValues, true);
-    CHECK(legacyPrep.system == "a5");
-    CHECK(legacyPrep.request.clusterChannel == "S");
-    CHECK(legacyPrep.request.cases.size() == 1 &&
-          legacyPrep.request.cases[0].channel == "A=5 cluster S");
+    bool legacyThrew = false;
+    try {
+      (void)prepareCoreRun(invA5, a5Toy, legacyValues, true);
+    } catch (const std::exception &error) {
+      legacyThrew = std::string(error.what()).find("canonical name 'a5'") !=
+                    std::string::npos;
+    }
+    CHECK(legacyThrew);
     const fs::path a5Rec = dir / "a5_cluster.rec";
     writeRunnerRecord(a5Rec.string(), RunnerProfile::Easy, "run",
                       "gausscode-easy", a5Prep.request, a5Toy, a5Prep.basisHash,
@@ -786,6 +771,13 @@ int main() {
     CHECK(recordField(a5Record, "channel") == "P");
     CHECK(recordField(a5Record, "component") == "2");
     CHECK(recordField(a5Record, "status") == "ok");
+    RunRequest emptyA5Channel = a5Prep.request;
+    emptyA5Channel.clusterChannel.clear();
+    const fs::path a5RecNorm = dir / "a5_cluster_norm.rec";
+    writeRunnerRecord(a5RecNorm.string(), RunnerProfile::Easy, "run",
+                      "gausscode-easy", emptyA5Channel, a5Toy, a5Prep.basisHash,
+                      invA5, "<cli>", nullptr);
+    CHECK(recordField(readAll(a5RecNorm), "channel") == "P");
     std::map<std::string, std::string> a6Values = {{"system", "a6"},
                                                    {"component", "5"}};
     const PreparedCoreRun a6Prep = prepareCoreRun(invA6, a6Toy, a6Values, true);
@@ -801,6 +793,114 @@ int main() {
     CHECK(recordField(a6Record, "system") == "a6");
     CHECK(recordField(a6Record, "channel") == "L0");
     CHECK(recordField(a6Record, "component") == "5");
+  }
+
+  // 2c. R264 derivative-free A=5/6 cluster golden rows via easy CLI.
+  {
+    const std::vector<GoldenRow> goldens =
+        readGolden(set0 / "a5a6-core-golden.txt");
+    CHECK(goldens.size() == 3);
+    struct ClusterGoldenRun {
+      const char *system;
+      const char *basis;
+      const char *inventory;
+      const char *component;
+      const char *channel;
+    };
+    const ClusterGoldenRun runs[] = {
+        {"a5", "nalpha.txt", "a5-core.inv", "0", "P"},
+        {"a5", "nalpha.txt", "a5-core.inv", "1", "S"},
+        {"a6", "a6.txt", "a6-core.inv", "0", nullptr},
+    };
+    for (size_t i = 0; i < goldens.size(); ++i) {
+      const ClusterGoldenRun &run = runs[i];
+      const fs::path runCsv = dir / ("cluster_" + std::string(run.system) +
+                                     "_" + std::string(run.component) + ".csv");
+      const fs::path runRec = dir / ("cluster_" + std::string(run.system) +
+                                     "_" + std::string(run.component) + ".rec");
+      std::string args = "run --system " + std::string(run.system) +
+                         " --basis \"" + (toys / run.basis).string() +
+                         "\" --inventory \"" + (set0 / run.inventory).string() +
+                         "\" --force-set 0 --omega0 20.0 --component " +
+                         run.component;
+      if (run.channel)
+        args += std::string(" --channel ") + run.channel;
+      args += " --csv \"" + runCsv.string() + "\" --record \"" +
+              runRec.string() + "\"";
+      CHECK(runCapture(easy, args, out, err) == 0);
+      const auto rows = readCsv(runCsv);
+      CHECK(rows.size() == 2);
+      if (rows.size() != 2 || rows[1].size() != 47)
+        continue;
+      const GoldenRow &g = goldens[i];
+      CHECK(rows[1][0] == g.system);
+      CHECK(rows[1][1] == g.channel);
+      CHECK(std::stoi(rows[1][5]) == g.referenceRank);
+      CHECK(std::stoi(rows[1][6]) == g.totalRank);
+      CHECK(std::stoi(rows[1][7]) == g.responseDimension);
+      CHECK_CLOSE(std::stod(rows[1][8]), g.e0, 1e-9);
+      CHECK_CLOSE(std::stod(rows[1][9]), g.e1, 1e-9);
+      CHECK_CLOSE(std::stod(rows[1][12]), g.e2, 1e-9);
+      CHECK_CLOSE(std::stod(rows[1][13]), g.cumulative, 1e-9);
+      for (int col = 14; col <= 19; ++col)
+        CHECK(rows[1][col] == "n/a");
+      CHECK(rows[1][25] == "off");
+      CHECK(rows[1][26] == "0");
+      const std::string expectedParam =
+          std::string("example-set0-core-") + run.system;
+      CHECK(rows[1][43] == expectedParam);
+      const std::string recText = readAll(runRec);
+      CHECK(recordField(recText, "system") == run.system);
+      CHECK(recordField(recText, "channel") ==
+            (run.channel ? std::string(run.channel) : std::string("L0")));
+      CHECK(recordField(recText, "component") == run.component);
+      CHECK(recordField(recText, "status") == "ok");
+    }
+    // Default A=5 job uses P component 0 and matches the P golden row.
+    const fs::path jobCsv = dir / "a5_job.csv";
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "a5-core.job").string() + "\" csv=\"" +
+                         jobCsv.string() + "\"",
+                     out, err, root) == 0);
+    const auto rows = readCsv(jobCsv);
+    CHECK(rows.size() == 2 && rows[1].size() == 47);
+    if (rows.size() == 2 && rows[1].size() == 47)
+      CHECK_CLOSE(std::stod(rows[1][8]), goldens[0].e0, 1e-9);
+    const fs::path a6JobCsv = dir / "a6_job.csv";
+    CHECK(runCapture(easy,
+                     "job \"" + (set0 / "a6-core.job").string() + "\" csv=\"" +
+                         a6JobCsv.string() + "\"",
+                     out, err, root) == 0);
+    const auto rows6 = readCsv(a6JobCsv);
+    CHECK(rows6.size() == 2 && rows6[1].size() == 47);
+    if (rows6.size() == 2 && rows6[1].size() == 47)
+      CHECK_CLOSE(std::stod(rows6[1][8]), goldens[2].e0, 1e-9);
+    // Expert A=5 cluster parity with the easy P golden row.
+    const fs::path expertCsv = dir / "cluster_expert_a5.csv";
+    const fs::path expertRec = dir / "cluster_expert_a5.rec";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "nalpha.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--pair-w1 -12,1.7,-6,1.7 "
+                         "--term-w1 3,2.0,-4.0 --term-w1 4,1.2,1.5 "
+                         "--component 0 --channel P --omega0 20.0 "
+                         "--csv \"" +
+                         expertCsv.string() + "\" --record \"" +
+                         expertRec.string() + "\"",
+                     out, err) == 0);
+    const auto expertRows = readCsv(expertCsv);
+    CHECK(expertRows.size() == 2 && expertRows[1].size() == 47);
+    if (expertRows.size() == 2 && expertRows[1].size() == 47) {
+      CHECK(expertRows[1][0] == "a5");
+      CHECK(expertRows[1][1] == "A=5 cluster P");
+      CHECK_CLOSE(std::stod(expertRows[1][8]), goldens[0].e0, 1e-9);
+      CHECK_CLOSE(std::stod(expertRows[1][9]), goldens[0].e1, 1e-9);
+      CHECK_CLOSE(std::stod(expertRows[1][12]), goldens[0].e2, 1e-9);
+    }
+    const std::string expertRecText = readAll(expertRec);
+    CHECK(recordField(expertRecText, "profile") == "explicit");
+    CHECK(recordField(expertRecText, "channel") == "P");
+    CHECK(recordField(expertRecText, "component") == "0");
   }
 
   // 3. Set-0 core golden rows for A=2,3,4 via job files: numeric baseline,
@@ -1101,17 +1201,21 @@ int main() {
                      "perturb --basis \"" + (toys / "nalpha.txt").string() +
                          "\" --pair-h0 -17,2,-17,2 --check",
                      out, err) != 0);
-    CHECK(
-        readAll(err).find("cluster engine is not implemented in this slice") !=
-        std::string::npos);
+    CHECK(readAll(err).find("A=5,6 cluster runs require component") !=
+          std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "nalpha.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --component 1 "
+                         "--channel P --check",
+                     out, err) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
+    CHECK(readAll(out).find("cluster: A=5..6\n") != std::string::npos);
     CHECK(runCapture(easy,
                      "run --basis \"" + (toys / "nalpha.txt").string() +
                          "\" --inventory \"" + invCore +
                          "\" --force-set 0 --component 0 --check",
-                     out, err) != 0);
-    CHECK(
-        readAll(err).find("cluster engine is not implemented in this slice") !=
-        std::string::npos);
+                     out, err) == 0);
+    CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
   }
 
   // 8. R257 reference SVM end-to-end, response-SVM boundary and A=2

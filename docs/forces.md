@@ -61,7 +61,7 @@ interfaces; this memo is the capability index.
 | A=2 force-set channel path | channel-resolved 1S0/3S1 radial Gaussian H0 + W1 separable pair/contacts | `PerturbativeSector` A=2 explicit channel, CLI deuteron `--inventory` | A=2 S-wave first cut (no 3NF/4NF, no SD/3P0 contacts/non-S-wave blocks); legacy dense deuteron unchanged |
 | Set-1 W1 table source | standalone incremental W1 nn2b table (no H0 table) | `TableW1Source`; `--nn-table-w1`; `table-w1` inventory term | A=2 S-wave; A=3/4 full named/pw/scalar; A=5/6 S/L0 S-wave; A=5 P full; A=5/6 SD S-wave+SD/L0<->L2; record/CSV W1 table provenance |
 | Set-2 separable H0/W1 | independent central+spin-spin separable 2NF in H0 and W1 | `force_set=2`; H0/W1 `SeparablePair`; `spec.separableH0` | A=2 channel path, A=3,4 explicit sectors, A=5,6 selected-component/SD-response cluster paths; golden rows in `TestSet2A2`/`TestSet2A3A4`/`TestSet2A5A6` |
-| Force-set example tiers | committed tiny A=2–6 jobs, toy bases, tables and per-system inventories; realistic A=2/A=3/A=4 L=0/L=1/L=2 jobs and 160/320/640 realistic bases; derivative-free Set-0 core inventory `set0-core.inv`, `{deuteron,triton,alpha}-core.job` and numeric baseline `core-golden.txt` (R253/R263), plus `a5-core.inv`/`a6-core.inv` profiles (capability-only until the cluster engine lands) | `examples/force-sets/set{0,1,2}`, `examples/force-sets/realistic`, `examples/force-sets/bases` | `TestSet0/1/2Examples` (`setN;examples;fast;cli`); realistic A=2/A=3/A=4 job `--check` in `TestCgv2Cli`; `TestTwoRunnerCli` core jobs/goldens |
+| Force-set example tiers | committed tiny A=2–6 jobs, toy bases, tables and per-system inventories; realistic A=2/A=3/A=4 L=0/L=1/L=2 jobs and 160/320/640 realistic bases; derivative-free Set-0 core inventory `set0-core.inv`, `{deuteron,triton,alpha,a5,a6}-core.job`, numeric baselines `core-golden.txt` and `a5a6-core-golden.txt` (R253/R263/R264) | `examples/force-sets/set{0,1,2}`, `examples/force-sets/realistic`, `examples/force-sets/bases` | `TestSet0/1/2Examples` (`setN;examples;fast;cli`); realistic A=2/A=3/A=4 job `--check` in `TestCgv2Cli`; `TestTwoRunnerCli` core jobs/goldens |
 
 The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
 separable Gaussian projectors. There is no spin-isospin-dependent 3NF,
@@ -547,33 +547,38 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   `--help` lists only valid options (expert has no job keys).
 - The engine port has typed `EngineCapabilities` plus
   `validateSupport`/`validate`; `capabilities`, `--check` and `--explain`
-  use them. A=2 rejects any scalar many-body term, A=5/6 is recognized as
-  a capability context with `cluster=false` (R263), bodyRank must be 3 or
-  4, and unsupported contacts/tables/Set-1/Set-2 inventories are rejected
-  by the core profile. `capabilities` accepts `--particles A` as a
-  particle-count context when no basis is given (e.g.
-  `deuteron-core.inv --particles 2`), and suppresses the body-rank line
-  for A=2; `job` requires a FILE and accepts flags before or after it.
-  For A=5/6 the capability report prints `cluster: unsupported (A=5..6)`,
-  ends with `capability: unsupported (A=<A> Set-0 cluster engine is not
-  implemented in this slice)` and exits nonzero; runs/check/explain reject
-  with the matching cluster-engine message until the cluster engine lands.
+  use a shared capability block. The combined Set-0 core engine
+  dispatches A=2..4 to the analytic branch and A=5/6 to the cluster
+  branch (`maxParticles=6`, `cluster=true`); standalone backend
+  capabilities keep their own solve limits. A=2 rejects any scalar
+  many-body term, bodyRank must be 3 or 4, and unsupported
+  contacts/tables/Set-1/Set-2 inventories are rejected by the core
+  profile. `capabilities` accepts `--particles A` as a particle-count
+  context when no basis is given (e.g. `deuteron-core.inv --particles
+  2`), and suppresses the body-rank line for A=2; `job` requires a FILE
+  and accepts flags before or after it. The capability report prints
+  `cluster: A=5..6` and `capability: ok`.
 - `gausscode-easy` (temporary high-level profile) provides `job`, `run`
   and `capabilities` for the derivative-free Set-0 core profile
   (`profile = core`, `set0-core.inv`; A=2 no many-body, A=3 4NF
-  zero/absent, A=4 3NF+4NF active; R263 adds derivative-free
-  `a5-core.inv`/`a6-core.inv` profiles). Canonical A=5 naming in the
-  two-runner profiles is `a5` (legacy `n-alpha` fixtures map to `a5`);
-  `a5` defaults to the Pauli-favored P channel (`component` required,
-  0..3; optional `channel=P|S`), while `a6` is L=0 only (`component`
-  0..5). `component`/`channel` are rejected for A=2..4; records for
-  A=5/6 carry `channel=P|S|L0 component=N`. SD channels, tensor/OPE/p-wave
-  W1 terms and the dependent L=2 response-candidate SVM are deferred
-  (O65). `gausscode-expert` provides explicit analytic
-  `solve`/`perturb` commands (`--pair-h0`, `--pair-w1`, repeatable
-  `--term`/`--term-w1`). Shared output is CSV/table; radii are deferred
-  (O64) with explicit `n/a` and `radii=not-computed`, and radius-
-  dependent options/job keys are rejected.
+  zero/absent, A=4 3NF+4NF active; R263/R264 add derivative-free
+  `a5-core.inv`/`a6-core.inv` profiles). R264 runs the A=5 (S/P,
+  **P default**) and A=6 (L=0) selected-component cluster branch using
+  analytic cluster primitives without the legacy `PerturbativeSector`
+  driver; runs require a positive trap and are energy-only. Canonical
+  A=5 naming in the two-runner profiles is `a5` (legacy `n-alpha`
+  fixture system lines map to `a5`, while user system keys must use
+  `a5`); `component` is required (A=5 0..3, A=6 0..5),
+  `channel=P|S` is optional for A=5 and rejected for A=6.
+  `component`/`channel` are rejected for A=2..4; records for A=5/6
+  carry `channel=P|S|L0 component=N`. SD channels, tensor/OPE/p-wave W1
+  terms and the dependent L=2 response-candidate SVM are deferred
+  (O65); A=5/6 reference/response SVM remain unsupported.
+  `gausscode-expert` provides explicit analytic `solve`/`perturb`
+  commands (`--pair-h0`, `--pair-w1`, repeatable `--term`/`--term-w1`,
+  plus A=5/6 `--component`/`--channel`). Shared output is CSV/table;
+  radii are deferred (O64) with explicit `n/a` and `radii=not-computed`,
+  and radius-dependent options/job keys are rejected.
 - R257 adds reference-state SVM options shared by both runners for A=3/4
   (`--reference-svm`, `--svm-max-shapes`, `--svm-batch-size`,
   `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`,
@@ -613,7 +618,10 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   derivative-free. Per-system `set0/{deuteron,triton,alpha}-core.inv`
   preserve the matching parameter-set provenance; `TestTwoRunnerGolden`
   regenerates and checks the committed rows and source-name/source-split
-  parity against the legacy zero-contact driver.
+  parity against the legacy zero-contact driver. R264 adds
+  `set0/a5a6-core-golden.txt` for the A=5 P/S and A=6 L=0 toy cluster
+  rows; `TestTwoRunnerEngine` checks the engine against the legacy
+  cluster driver and `TestTwoRunnerCli` checks the easy CSV rows.
 - Existing `gausscode`/`gausscode-cgv2` behavior, full Set-0 inventory,
   and O63/O64 boundaries are unchanged; see `manual.md` "Two-runner CLI"
   and `two-runner-plan.md`.

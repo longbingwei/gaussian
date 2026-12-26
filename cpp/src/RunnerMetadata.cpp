@@ -33,7 +33,8 @@ const char *kEasyOptionList =
     "response-svm-gain-tolerance,response-svm-pivot-tolerance,"
     "response-candidates,check,explain";
 const char *kExpertOptionList =
-    "basis,pair-h0,pair-w1,term,term-w1,sector,two-mt,omega0,levels,stop-at,"
+    "basis,pair-h0,pair-w1,term,term-w1,sector,two-mt,component,channel,"
+    "omega0,levels,stop-at,"
     "overlap-tolerance,format,csv,record,reference-svm,svm-max-shapes,"
     "svm-batch-size,svm-max-batches,svm-tolerance,svm-seed,svm-checkpoint,"
     "svm-resume,response-svm,response-svm-max-kets,"
@@ -234,6 +235,12 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
          "solve,perturb,basis"),
     flag("two-mt", "two_mt", "INTEGER", "physical twice-M_T projection", true,
          RunnerValueType::Int, nullptr, nullptr, "solve,perturb"),
+    flag("component", nullptr, "INTEGER",
+         "A=5,6 cluster internal component index (A=5 0..3, A=6 0..5)", true,
+         RunnerValueType::Int, nullptr, nullptr, "solve,perturb"),
+    flag("channel", nullptr, "P|S",
+         "A=5 cluster channel (default P; A=6 first slice uses L=0)", true,
+         RunnerValueType::Choice, "P", "P,S", "solve,perturb"),
     flag("omega0", nullptr, "MEV", "trap hbar*omega0 in MeV", true,
          RunnerValueType::Double, nullptr, nullptr, "solve,perturb"),
     flag("levels", nullptr, "1", "number of levels", true, RunnerValueType::Int,

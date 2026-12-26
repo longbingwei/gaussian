@@ -427,11 +427,13 @@ RunResult      rows/observables/diagnostics/provenance
 
 R263/R264 insert the derivative-free A=5/6 Set-0 cluster engine ahead of
 the advanced W1 kernels: canonical system name `a5` (legacy `n-alpha`
-fixtures map to `a5`), **A=5 S/P with P the default** (Pauli blocking),
-and **A=6 L=0** first; A=5/A=6 SD channels are deferred. Advanced W1
-tensor/OPE/p-wave sources and SD channels, together with the dependent
-L=2 candidate-shape response SVM (`--response-candidates`), are tracked
-as high-priority O65 until the derivative-free A=5/6 engine lands.
+fixture system lines map to `a5`; user system keys use `a5`), **A=5 S/P
+with P the default** (Pauli blocking), and **A=6 L=0**; R264 lands the
+selected-component cluster engine (energy-only) and shared capability
+block. A=5/A=6 SD channels are deferred; advanced W1 tensor/OPE/p-wave
+sources and SD channels, together with the dependent L=2 candidate-shape
+response SVM (`--response-candidates`), remain tracked as high-priority
+O65.
 
 - Add kernels behind the engine port/registry (`gausscode_engine_next`):
   - derivative contacts after O63 redesign;

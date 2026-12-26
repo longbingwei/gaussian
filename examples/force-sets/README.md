@@ -46,16 +46,19 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   `parameter_set` provenance and are used by
   `set0/{deuteron,triton,alpha,a5,a6}-core.job` through
   `build/gausscode-easy`; `set0-core.inv` remains the generic shared core
-  example. The `a5`/`a6` core profiles are capability-only in R263: the
-  canonical two-runner A=5 name is `a5` (legacy `n-alpha` fixture system
-  lines map to `a5`), `component` is required (A=5 0..3, A=6 0..5), A=5
-  defaults to channel P (S optional; Pauli blocking favors P), and A=6
-  is L=0 only. `capabilities` reports `cluster: unsupported (A=5..6)` and
-  exits nonzero, while runs/`--check`/`--explain` fail with the explicit
-  cluster-engine message until the cluster engine lands (runs are not
-  solved here). SD channels, advanced W1 tensor/OPE/p-wave terms and the
-  dependent L=2 response-candidate SVM are deferred (O65). Capability
-  checks can supply the A=2 context with the deuteron toy basis
+  example. R264 runs derivative-free A=5/A=6 cluster Set-0 through the
+  `analytic-set0-core` cluster branch: the canonical two-runner A=5 name
+  is `a5` (legacy `n-alpha` fixture system lines map to `a5`, while
+  user-supplied system keys must use `a5`), `component` is required
+  (A=5 0..3, A=6 0..5), A=5 defaults to channel P (S optional; Pauli
+  blocking favors P), and A=6 is L=0 only. `capabilities` reports
+  `cluster: A=5..6`; runs require a positive trap and are energy-only
+  (radii explicit `n/a`, O64). `a5a6-core-golden.txt` stores the
+  numeric golden rows for the committed toy-basis A=5 P/S and A=6 L=0
+  cluster runs. SD channels, advanced W1 tensor/OPE/p-wave terms and the
+  dependent L=2 response-candidate SVM are deferred (O65); A=5/6
+  reference/response SVM remain unsupported. Capability checks can
+  supply the A=2 context with the deuteron toy basis
   (`--basis PATH`) or with `--particles 2` when using
   `deuteron-core.inv` without a basis. Radius output is explicitly
   `n/a` (O64). `set0/core-golden.txt` stores the numeric golden rows
@@ -115,6 +118,8 @@ cmake --build build --parallel
 build/gausscode job examples/force-sets/set0/triton.job
 build/gausscode job examples/force-sets/set1/deuteron.job
 build/gausscode job examples/force-sets/set2/nalpha.job
+build/gausscode-easy job examples/force-sets/set0/a5-core.job
+build/gausscode-easy job examples/force-sets/set0/a6-core.job
 build/cgv2/gausscode-cgv2 job \
   examples/force-sets/realistic/deuteron_160.job --format table
 build/cgv2/gausscode-cgv2 job \

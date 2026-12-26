@@ -98,32 +98,16 @@ int runExpertCommand(const std::string &command,
       continue;
     optionValues[runnerFlagToJobKey(kv.first)] = kv.second.back();
   }
+  applyClusterOptionsFromValues(prep.particles, optionValues, prep.request);
   applySvmOptionsFromValues(optionValues, prep.request);
-  const std::unique_ptr<Engine> engine = makeAnalyticEngine();
+  const std::unique_ptr<Engine> engine = makeSet0CoreEngine();
   engine->validate(prep.request);
   if (parsed.has("check")) {
     std::cout << "engine: " << engine->name() << "\n";
     std::cout << "system: " << prep.system << "\n";
     std::cout << "particles: " << prep.particles << "\n";
     std::cout << "profile: explicit\n";
-    std::cout << "radii: "
-              << (engine->capabilities().radii ? "computed" : "not-computed")
-              << "\n";
-    std::cout << "reference_svm: "
-              << runnerReferenceSvmCapability(engine->capabilities(),
-                                              prep.particles)
-              << "\n";
-    std::cout << "response_svm: "
-              << runnerResponseSvmCapability(engine->capabilities(),
-                                             prep.particles)
-              << "\n";
-    std::cout << "response_candidate_svm: "
-              << runnerResponseShapeSvmCapability(engine->capabilities())
-              << "\n";
-    std::cout << "cluster: "
-              << runnerClusterCapability(engine->capabilities(), prep.particles)
-              << "\n";
-    std::cout << "capability: ok\n";
+    printRunnerCapability(std::cout, engine->capabilities(), prep.particles);
     return 0;
   }
   if (parsed.has("explain")) {
@@ -131,26 +115,14 @@ int runExpertCommand(const std::string &command,
     std::cout << "system: " << prep.system << "\n";
     std::cout << "basis: " << basis << "\n";
     std::cout << "profile: explicit\n";
+    if (prep.particles == 5 || prep.particles == 6) {
+      std::cout << "channel: " << runnerClusterChannelToken(prep.request)
+                << "\n";
+      std::cout << "component: " << prep.request.clusterComponent << "\n";
+    }
     std::cout << "omega0: " << formatDouble(prep.request.h0Mev) << " MeV\n";
     std::cout << "stop_at: " << runStopName(prep.request.stop) << "\n";
-    std::cout << "radii: "
-              << (engine->capabilities().radii ? "computed" : "not-computed")
-              << "\n";
-    std::cout << "reference_svm: "
-              << runnerReferenceSvmCapability(engine->capabilities(),
-                                              prep.particles)
-              << "\n";
-    std::cout << "response_svm: "
-              << runnerResponseSvmCapability(engine->capabilities(),
-                                             prep.particles)
-              << "\n";
-    std::cout << "response_candidate_svm: "
-              << runnerResponseShapeSvmCapability(engine->capabilities())
-              << "\n";
-    std::cout << "cluster: "
-              << runnerClusterCapability(engine->capabilities(), prep.particles)
-              << "\n";
-    std::cout << "capability: ok\n";
+    printRunnerCapability(std::cout, engine->capabilities(), prep.particles);
     return 0;
   }
   const RunResult result = engine->solve(prep.request);

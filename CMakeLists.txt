@@ -169,11 +169,35 @@ target_link_libraries(gausscode_model INTERFACE gausscode_core)
 add_library(gausscode_engine_api INTERFACE)
 target_link_libraries(gausscode_engine_api INTERFACE gausscode_model)
 
+# R264: shared engine helpers, A=2..4 analytic engine, A=5/6 cluster engine
+# and the combined Set-0 core engine used by both runners.
+add_library(gausscode_engine_support STATIC
+  cpp/src/EngineSupport.cpp)
+target_link_libraries(gausscode_engine_support PUBLIC
+  gausscode_engine_api gausscode_core)
+target_compile_options(gausscode_engine_support PRIVATE
+  -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+
 add_library(gausscode_engine_analytic STATIC
   cpp/src/EngineAnalytic.cpp)
 target_link_libraries(gausscode_engine_analytic PUBLIC
-  gausscode_engine_api gausscode_core)
+  gausscode_engine_support gausscode_engine_api gausscode_core)
 target_compile_options(gausscode_engine_analytic PRIVATE
+  -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+
+add_library(gausscode_engine_cluster STATIC
+  cpp/src/EngineCluster.cpp)
+target_link_libraries(gausscode_engine_cluster PUBLIC
+  gausscode_engine_support gausscode_engine_api gausscode_core)
+target_compile_options(gausscode_engine_cluster PRIVATE
+  -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+
+add_library(gausscode_engine_set0 STATIC
+  cpp/src/Set0CoreEngine.cpp)
+target_link_libraries(gausscode_engine_set0 PUBLIC
+  gausscode_engine_analytic gausscode_engine_cluster
+  gausscode_engine_api gausscode_model gausscode_core)
+target_compile_options(gausscode_engine_set0 PRIVATE
   -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
 # R262: typed basis service plus its thin metadata-driven CLI adapter.
@@ -213,7 +237,8 @@ add_library(gausscode_runner STATIC
   cpp/src/RunnerEasy.cpp
   cpp/src/RunnerExpert.cpp)
 target_link_libraries(gausscode_runner PUBLIC
-  gausscode_services gausscode_basis_service gausscode_engine_analytic
+  gausscode_services gausscode_basis_service gausscode_engine_set0
+  gausscode_engine_analytic gausscode_engine_cluster
   gausscode_engine_api gausscode_model gausscode_cli gausscode_core)
 target_compile_options(gausscode_runner PRIVATE
   -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
@@ -324,7 +349,8 @@ gausscode_add_test(TestBasisCli LABELS "shared;fast;cli")
 add_dependencies(TestBasisCli gausscode gausscode-basis)
 add_executable(TestTwoRunnerEngine cpp/tests/TestTwoRunnerEngine.cpp)
 target_link_libraries(TestTwoRunnerEngine PRIVATE
-  gausscode_engine_analytic gausscode_cli gausscode_core)
+  gausscode_engine_set0 gausscode_engine_analytic gausscode_engine_cluster
+  gausscode_cli gausscode_core)
 target_compile_options(TestTwoRunnerEngine PRIVATE -Wall -Wextra)
 target_compile_definitions(TestTwoRunnerEngine PRIVATE
   GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

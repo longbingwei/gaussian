@@ -568,15 +568,38 @@ std::string runnerResponseShapeSvmCapability(const EngineCapabilities &caps) {
 
 std::string runnerClusterCapability(const EngineCapabilities &caps,
                                     int particles) {
+  (void)particles;
   if (!caps.cluster)
     return "unsupported (A=" + std::to_string(caps.clusterMinParticles) + ".." +
            std::to_string(caps.clusterMaxParticles) + ")";
-  const std::string range = "A=" + std::to_string(caps.clusterMinParticles) +
-                            ".." + std::to_string(caps.clusterMaxParticles);
-  if (particles == 0 || (particles >= caps.clusterMinParticles &&
-                         particles <= caps.clusterMaxParticles))
-    return range;
-  return "unsupported (A=" + std::to_string(particles) + ")";
+  return "A=" + std::to_string(caps.clusterMinParticles) + ".." +
+         std::to_string(caps.clusterMaxParticles);
+}
+
+bool runnerCapabilitySupported(const EngineCapabilities &caps, int particles) {
+  if (particles == 5 || particles == 6)
+    return caps.cluster;
+  return particles == 0 || (particles >= 2 && particles <= caps.maxParticles);
+}
+
+void printRunnerCapability(std::ostream &out, const EngineCapabilities &caps,
+                           int particles) {
+  out << "radii: " << (caps.radii ? "computed" : "not-computed") << "\n";
+  out << "reference_svm: " << runnerReferenceSvmCapability(caps, particles)
+      << "\n";
+  out << "response_svm: " << runnerResponseSvmCapability(caps, particles)
+      << "\n";
+  out << "response_candidate_svm: " << runnerResponseShapeSvmCapability(caps)
+      << "\n";
+  out << "cluster: " << runnerClusterCapability(caps, particles) << "\n";
+  if (runnerCapabilitySupported(caps, particles)) {
+    out << "capability: ok\n";
+  } else if (particles == 5 || particles == 6) {
+    out << "capability: unsupported (A=" << particles
+        << " Set-0 cluster engine is not implemented in this slice)\n";
+  } else {
+    out << "capability: unsupported (A=" << particles << ")\n";
+  }
 }
 
 CoreForceSetView
@@ -610,10 +633,11 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
   const Fixture &fixture = loaded.fixture;
   const std::string system = canonicalCoreSystem(fixture.system);
   if (values.count("system")) {
-    if (canonicalCoreSystem(values.at("system")) != system)
+    if (values.at("system") != system)
       throw std::runtime_error("system '" + values.at("system") +
                                "' does not match fixture system '" +
-                               fixture.system + "'");
+                               fixture.system + "' (canonical name '" + system +
+                               "')");
   } else if (requireSystemKey) {
     throw std::runtime_error("job requires key 'system'");
   }
@@ -664,6 +688,22 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
   return out;
 }
 
+void applyClusterOptionsFromValues(
+    int particles, const std::map<std::string, std::string> &values,
+    RunRequest &request) {
+  const CoreClusterContext cluster = parseClusterContext(particles, values);
+  request.clusterComponent = cluster.component;
+  request.clusterChannel = cluster.channel;
+}
+
+std::string runnerClusterChannelToken(const RunRequest &request) {
+  if (request.particles == 5)
+    return request.clusterChannel == "S" ? "S" : "P";
+  if (request.particles == 6)
+    return "L0";
+  return "";
+}
+
 PreparedExplicitRun
 prepareExplicitRun(const std::string &basisPath, const OperatorSet &operators,
                    const std::string &sectorText, std::optional<int> twoMT,
@@ -710,8 +750,7 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
       << " program=" << program << " command=" << command
       << " system=" << request.system;
   if (request.particles == 5 || request.particles == 6)
-    out << " channel="
-        << (request.clusterChannel.empty() ? "L0" : request.clusterChannel)
+    out << " channel=" << runnerClusterChannelToken(request)
         << " component=" << request.clusterComponent;
   out << " profile=" << (profile == RunnerProfile::Easy ? "core" : "explicit")
       << " basis_sha256=" << sha256File(basisPath)

@@ -1,7 +1,5 @@
-# A=6 a6 derivative-free Set-0 core profile example (run from repo root).
-# The analytic-set0-core engine does not implement the A=5/6 cluster solve
-# yet (R263 capability slice): runs/check/explain fail explicitly until the
-# cluster engine lands. Capability output reports cluster unsupported.
+# A=6 a6 derivative-free Set-0 core example (run from repo root).
+# Backend: analytic-set0-core cluster branch (A=6 L=0, energy-only).
 system = a6
 basis = examples/force-sets/toy-bases/a6.txt
 inventory = examples/force-sets/set0/a6-core.inv

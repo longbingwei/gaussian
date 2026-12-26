@@ -80,22 +80,39 @@ void addSet0CoreTerms(OperatorSet &set, int particles) {
   }
 }
 
+void addClusterCoreTerms(OperatorSet &set) {
+  set.terms.push_back(
+      pairTerm(OperatorPlacement::H0, "nn-h0", -17.0, -17.0, 2.0));
+  set.terms.push_back(
+      pairTerm(OperatorPlacement::W1, "pair-w1", -12.0, -6.0, 1.7));
+  set.terms.push_back(
+      manyBodyTerm(OperatorPlacement::W1, "3nf-w1", 3, 2.0, -4.0));
+  set.terms.push_back(
+      manyBodyTerm(OperatorPlacement::W1, "4nf-w1", 4, 1.2, 1.5));
+}
+
 RunRequest makeRequest(const std::string &fixturePath, int particles,
                        const std::vector<RunCase> &cases) {
   const Fixture fx = readFixture(fixturePath);
   RunRequest req;
   req.particles = particles;
-  req.system = fx.system;
+  req.system = particles == 5 ? "a5" : fx.system;
   req.basis0 = fx.basis;
   req.cases = cases;
   req.h0Mev = fx.traps.empty() ? 0.0 : fx.traps.front();
   req.overlapTolerance = fx.overlapTolerance;
   req.basisRangeFm = fx.kernelForce.rangeFm;
   req.physConst = fx.physConst;
-  req.parameterSet = "example-set0-core";
+  req.parameterSet =
+      particles == 5 || particles == 6
+          ? (particles == 5 ? "example-set0-core-a5" : "example-set0-core-a6")
+          : "example-set0-core";
   req.forceSet = "0";
   req.h0Model = "su4-common";
-  addSet0CoreTerms(req.operators, particles);
+  if (particles == 5 || particles == 6)
+    addClusterCoreTerms(req.operators);
+  else
+    addSet0CoreTerms(req.operators, particles);
   return req;
 }
 
@@ -114,7 +131,16 @@ PerturbativeSectorSpec makeLegacySpec(const RunRequest &req,
   spec.twoT = runCase.twoT;
   spec.overlapTolerance = req.overlapTolerance;
   spec.physConst = req.physConst;
-  spec.stop = PerturbationStop::W2;
+  spec.stop = req.stop == RunStop::H0
+                  ? PerturbationStop::H0
+                  : (req.stop == RunStop::W1 ? PerturbationStop::W1
+                                             : PerturbationStop::W2);
+  if (req.particles == 5 || req.particles == 6) {
+    spec.clusterComponent = req.clusterComponent;
+    spec.clusterChannel.clear();
+    spec.orbitalL =
+        req.particles == 5 ? (req.clusterChannel == "S" ? 0 : 1) : 0;
+  }
 
   for (const OperatorTerm &term : req.operators.terms) {
     if (term.family == OperatorFamily::PairSeparable) {
@@ -181,22 +207,53 @@ void compareOne(const RunRequest &req, const RunCase &runCase,
 int main() {
   const std::string root = GAUSSCODE_SOURCE_DIR;
   const std::string toy = root + "/examples/force-sets/toy-bases/";
-  std::unique_ptr<Engine> engine = makeAnalyticEngine();
+  std::unique_ptr<Engine> engine = makeSet0CoreEngine();
   CHECK(engine != nullptr);
   CHECK(engine->name() == "analytic-set0-core");
   const EngineCapabilities caps = engine->capabilities();
   CHECK(caps.pairSeparable && caps.manyBodyScalar);
   CHECK(!caps.tables && !caps.radii);
   CHECK(caps.minManyBodyRank == 3);
-  CHECK(caps.maxManyBodyRank == 4 && caps.maxParticles == 4);
+  CHECK(caps.maxManyBodyRank == 4 && caps.maxParticles == 6);
   CHECK(caps.referenceSvm);
   CHECK(caps.referenceSvmMinParticles == 3 &&
         caps.referenceSvmMaxParticles == 4);
   CHECK(caps.responseSvm);
   CHECK(caps.responseSvmMinParticles == 3 && caps.responseSvmMaxParticles == 4);
   CHECK(!caps.responseShapeSvm);
-  CHECK(!caps.cluster);
+  CHECK(caps.cluster);
   CHECK(caps.clusterMinParticles == 5 && caps.clusterMaxParticles == 6);
+
+  // R264 audit fix: standalone backend capabilities keep their solve max
+  // distinct from the combined Set-0 capability context.
+  {
+    const std::unique_ptr<Engine> analytic = makeAnalyticEngine();
+    CHECK(analytic->name() == "analytic-set0-core");
+    const EngineCapabilities ac = analytic->capabilities();
+    CHECK(ac.maxParticles == 4 && !ac.cluster);
+    bool threw = false;
+    try {
+      analytic->validateSupport(
+          5, makeRequest(toy + "triton.txt", 3, {}).operators);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    const std::unique_ptr<Engine> cluster = makeClusterEngine();
+    CHECK(cluster->name() == "analytic-set0-cluster");
+    const EngineCapabilities cc = cluster->capabilities();
+    CHECK(cc.maxParticles == 6 && cc.cluster);
+    CHECK(!cc.referenceSvm && !cc.responseSvm);
+    threw = false;
+    try {
+      RunRequest alphaReq = makeRequest(
+          toy + "alpha.txt", 4, {RunCase{0, 0, std::nullopt, "A=4 L=0"}});
+      cluster->validate(alphaReq);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+  }
 
   // A=2 deuteron: two channel cases, no many-body terms.
   {
@@ -273,10 +330,9 @@ int main() {
     CHECK(threw);
   }
 
-  // R254/R263: support/request validation covers body-rank scope and
-  // particle count without requiring a basis/sector; A=5/6 is a recognized
-  // cluster capability context but solve() rejects it until the cluster
-  // engine lands.
+  // R254/R263/R264: support/request validation covers body-rank scope and
+  // particle count without requiring a basis/sector; A=5/6 now dispatches
+  // to the cluster engine and solves through the cluster primitives.
   {
     const std::vector<RunCase> cases = {RunCase{1, 1, std::nullopt, "A=3 L=0"}};
     RunRequest req = makeRequest(toy + "triton.txt", 3, cases);
@@ -292,19 +348,6 @@ int main() {
       engine->validateSupport(7, req.operators);
     } catch (const std::exception &) {
       threw = true;
-    }
-    CHECK(threw);
-    RunRequest cluster = makeRequest(
-        toy + "nalpha.txt", 5, {RunCase{0, 0, std::nullopt, "A=5 cluster P"}});
-    cluster.clusterComponent = 1;
-    cluster.clusterChannel = "P";
-    threw = false;
-    try {
-      engine->validate(cluster);
-    } catch (const std::exception &error) {
-      threw =
-          std::string(error.what()).find("cluster engine is not implemented") !=
-          std::string::npos;
     }
     CHECK(threw);
     RunRequest badCluster = makeRequest(
@@ -347,6 +390,120 @@ int main() {
       threw = true;
     }
     CHECK(threw);
+
+    // R264 derivative-free cluster engine: A=5 S/P and A=6 L=0 parity
+    // against the legacy PerturbativeSector cluster driver.
+    struct ClusterCase {
+      const char *fixture;
+      int particles;
+      const char *channel;
+      const char *label;
+      int component;
+    };
+    const ClusterCase clusterCases[] = {
+        {"nalpha.txt", 5, "P", "A=5 cluster P", 0},
+        {"nalpha.txt", 5, "P", "A=5 cluster P", 3},
+        {"nalpha.txt", 5, "S", "A=5 cluster S", 1},
+        {"a6.txt", 6, "", "A=6 cluster L=0", 0},
+        {"a6.txt", 6, "", "A=6 cluster L=0", 5},
+    };
+    for (const ClusterCase &cc : clusterCases) {
+      const std::vector<RunCase> runCases = {
+          RunCase{0, 0, std::nullopt, cc.label}};
+      RunRequest clusterReq =
+          makeRequest(toy + cc.fixture, cc.particles, runCases);
+      clusterReq.clusterChannel = cc.channel;
+      clusterReq.clusterComponent = cc.component;
+      const RunResult result = engine->solve(clusterReq);
+      CHECK(result.rows.size() == 1);
+      if (!result.rows.empty())
+        compareOne(clusterReq, runCases[0], result.rows[0]);
+      CHECK(result.radiiComputed == false);
+    }
+
+    // Generic derivative-free core inventory with H0 scalar 3NF exercises
+    // the cluster H0 many-body branch against the legacy driver.
+    {
+      RunRequest withH0 =
+          makeRequest(toy + "nalpha.txt", 5,
+                      {RunCase{0, 0, std::nullopt, "A=5 cluster P"}});
+      withH0.operators.terms.clear();
+      addSet0CoreTerms(withH0.operators, 5);
+      withH0.parameterSet = "example-set0-core";
+      withH0.clusterComponent = 1;
+      withH0.clusterChannel = "P";
+      const RunResult res = engine->solve(withH0);
+      CHECK(res.rows.size() == 1);
+      if (!res.rows.empty())
+        compareOne(withH0, withH0.cases[0], res.rows[0]);
+    }
+
+    // A=5 default channel is P; A=6 omits channel. Stop levels and invalid
+    // cluster options are checked through the cluster engine.
+    RunRequest pDefault = makeRequest(
+        toy + "nalpha.txt", 5, {RunCase{0, 0, std::nullopt, "A=5 cluster P"}});
+    pDefault.clusterComponent = 2;
+    pDefault.clusterChannel.clear();
+    const RunResult pResult = engine->solve(pDefault);
+    CHECK(pResult.rows.size() == 1);
+    if (!pResult.rows.empty()) {
+      CHECK(std::isfinite(pResult.rows[0].e0Mev));
+      // Compare default-P against explicit-P parity through the legacy path.
+      RunRequest explicitP = pDefault;
+      explicitP.clusterChannel = "P";
+      const RunResult explicitRes = engine->solve(explicitP);
+      CHECK(explicitRes.rows.size() == 1);
+      if (!explicitRes.rows.empty())
+        CHECK_CLOSE(pResult.rows[0].e2Mev, explicitRes.rows[0].e2Mev, 1e-12);
+    }
+    for (RunStop stop : {RunStop::H0, RunStop::W1}) {
+      RunRequest stopReq = pDefault;
+      stopReq.stop = stop;
+      const RunResult stopRes = engine->solve(stopReq);
+      CHECK(stopRes.rows.size() == 1);
+      if (stopRes.rows.empty())
+        continue;
+      if (stop == RunStop::H0) {
+        CHECK(stopRes.rows[0].e1Mev == 0.0);
+        CHECK(stopRes.rows[0].e2Mev == 0.0);
+        CHECK(stopRes.rows[0].responseDimension == 0);
+      } else {
+        CHECK(stopRes.rows[0].e2Mev == 0.0);
+        CHECK(!stopRes.rows[0].hasW2);
+      }
+    }
+    auto expectReject = [&](RunRequest bad, const char *needle) {
+      bool rejected = false;
+      try {
+        engine->validate(bad);
+      } catch (const std::exception &error) {
+        rejected = std::string(error.what()).find(needle) != std::string::npos;
+      }
+      CHECK(rejected);
+    };
+    RunRequest noTrap = pDefault;
+    noTrap.h0Mev = 0.0;
+    expectReject(noTrap, "positive trap");
+    RunRequest badComponent = pDefault;
+    badComponent.clusterComponent = 4;
+    expectReject(badComponent, "cluster component");
+    RunRequest badChannel = pDefault;
+    badChannel.clusterChannel = "SD";
+    expectReject(badChannel, "cluster channel");
+    RunRequest a6Channel = makeRequest(
+        toy + "a6.txt", 6, {RunCase{0, 0, std::nullopt, "A=6 cluster L=0"}});
+    a6Channel.clusterComponent = 0;
+    a6Channel.clusterChannel = "P";
+    expectReject(a6Channel, "does not take a channel");
+    RunRequest refSvm = pDefault;
+    refSvm.referenceSvm.enabled = true;
+    expectReject(refSvm, "reference SVM");
+    RunRequest respSvm = pDefault;
+    respSvm.responseSvm.enabled = true;
+    expectReject(respSvm, "response SVM");
+    RunRequest candidates = pDefault;
+    candidates.responseSvm.candidatesPath = "candidates.fixture";
+    expectReject(candidates, "response candidate-shape SVM");
   }
 
   // R257 reference-SVM support and response-SVM boundary.

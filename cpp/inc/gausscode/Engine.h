@@ -17,6 +17,9 @@ struct EngineCapabilities {
   bool manyBodyScalar{true};
   int minManyBodyRank{3};
   int maxManyBodyRank{4};
+  // Maximum particle count this engine can solve. Capability contexts below
+  // this limit may still be unsupported by a narrower backend; use
+  // Engine::validateSupport and the range fields for the typed boundary.
   int maxParticles{4};
   bool tables{false};
   bool radii{false};
@@ -48,11 +51,14 @@ class Engine {
   virtual RunResult solve(const RunRequest &request) const = 0;
 };
 
-// Initial Set-0-core analytic engine (PairSeparable + ManyBodyScalar
-// 3NF/4NF, L=0 reference block, energy-only; radii deferred to O64). R263
-// adds the A=5/6 cluster capability boundary (cluster=false); the cluster
-// engine follows in the next slice.
+// Set-0 core analytic engine (PairSeparable + ManyBodyScalar 3NF/4NF,
+// L=0 reference block, energy-only; radii deferred to O64). R264 adds the
+// A=5/6 derivative-free cluster engine: A=5 S/P (P default), A=6 L=0.
 std::unique_ptr<Engine> makeAnalyticEngine();
+std::unique_ptr<Engine> makeClusterEngine();
+// Two-runner Set-0 core engine: dispatches A=2..4 to the analytic engine
+// and A=5/6 to the cluster engine with merged capabilities.
+std::unique_ptr<Engine> makeSet0CoreEngine();
 
 } // namespace gausscode
 

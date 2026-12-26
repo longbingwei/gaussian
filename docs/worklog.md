@@ -1,3 +1,51 @@
+# 2026-12-27: R264 derivative-free A=5/6 Set-0 cluster engine and audit fixes
+
+- Added `EngineSupport.h/.cpp` (shared core operator validation, retained
+  congruence and `PerturbativeRow` construction), `EngineCluster.cpp`
+  (`analytic-set0-cluster` for A=5 S/P with **P default** and A=6 L=0
+  using analytic `ClusterSpin`/`Cluster` primitives without the legacy
+  `PerturbativeSector` driver), and `Set0CoreEngine.cpp`
+  (`makeSet0CoreEngine` dispatching A=2..4 to the analytic engine and
+  A=5/6 to the cluster engine). Engines remain energy-only with explicit
+  `n/a` radii (O64); cluster runs require a positive trap and reject
+  A=5/6 reference/response SVM and response candidates explicitly.
+- Added `makeClusterEngine`/`makeSet0CoreEngine` factories and CMake
+  targets `gausscode_engine_support`, `gausscode_engine_cluster` and
+  `gausscode_engine_set0`; both runners now use the combined Set-0
+  engine.
+- Audit fixes from R263 folded in:
+  - clarified `EngineCapabilities::maxParticles` as the engine solve
+    limit; combined engine reports `maxParticles=6`, `cluster=true`,
+    standalone analytic reports 4/false and cluster reports 6/true;
+    `validateSupport` scopes match each backend.
+  - centralized the capability block/verdict in
+    `printRunnerCapability`/`runnerCapabilitySupported`; easy and expert
+    check/explain share it, easy explain now includes the `cluster:` line
+    and no longer hardcodes `capability: ok`.
+  - resolved `n-alpha` alias asymmetry: legacy fixture system lines map
+    to canonical `a5`, but user-supplied system keys must use `a5` (the
+    old job-key spelling is rejected with the canonical name in the
+    error).
+  - normalized A=5 records/explain to channel P via
+    `runnerClusterChannelToken` (even when a direct caller left
+    `clusterChannel` empty).
+  - added expert `--component`/`--channel` metadata and parsing through
+    the shared cluster option helper; A=5/6 expert `solve`/`perturb`
+    now run the same cluster engine, and component remains required.
+- Added A=5/A=6 derivative-free cluster golden rows
+  `examples/force-sets/set0/a5a6-core-golden.txt`; `TestTwoRunnerEngine`
+  checks A=5 P/S and A=6 L=0 (plus component variation, H0 many-body,
+  stop levels and invalid options) against the legacy cluster driver,
+  and `TestTwoRunnerCli` checks easy CSV rows, default P job behavior,
+  expert A=5 parity, capabilities and record/explain fields.
+- Updated `docs/forces.md`, `docs/manual.md`, `docs/open-items.md`
+  (O65 tracks remaining advanced W1/SD/response-candidate work),
+  `docs/two-runner-plan.md`, `examples/force-sets/README.md` and the
+  `a5/a6-core.job` comments.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (default, heavy, legacy Python and `check_examples.py` OK);
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-27: R263 derivative-free A=5/6 Set-0 profile and capability boundary
 
 - Added derivative-free Set-0 core inventories and jobs

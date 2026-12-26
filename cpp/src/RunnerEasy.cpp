@@ -31,7 +31,7 @@ runnerValuesFromParsed(const RunnerParsedArgs &parsed) {
 void printCapability(const Engine &engine, const std::string &forceSetName,
                      const std::string &h0ModelName, const std::string &system,
                      int particles, bool haveFixture,
-                     const OperatorSet &operators, bool supported = true) {
+                     const OperatorSet &operators) {
   const EngineCapabilities caps = engine.capabilities();
   std::cout << "engine: " << engine.name() << "\n";
   std::cout << "force_set: " << forceSetName << "\n";
@@ -61,19 +61,7 @@ void printCapability(const Engine &engine, const std::string &forceSetName,
   if (caps.manyBodyScalar && particles != 2)
     std::cout << "many_body_ranks: " << caps.minManyBodyRank << ".."
               << caps.maxManyBodyRank << "\n";
-  std::cout << "radii: " << (caps.radii ? "computed" : "not-computed") << "\n";
-  std::cout << "reference_svm: "
-            << runnerReferenceSvmCapability(caps, particles) << "\n";
-  std::cout << "response_svm: " << runnerResponseSvmCapability(caps, particles)
-            << "\n";
-  std::cout << "response_candidate_svm: "
-            << runnerResponseShapeSvmCapability(caps) << "\n";
-  std::cout << "cluster: " << runnerClusterCapability(caps, particles) << "\n";
-  if (supported)
-    std::cout << "capability: ok\n";
-  else
-    std::cout << "capability: unsupported (A=" << particles
-              << " Set-0 cluster engine is not implemented in this slice)\n";
+  printRunnerCapability(std::cout, caps, particles);
 }
 
 int runCapabilities(const std::vector<std::string> &args) {
@@ -88,14 +76,12 @@ int runCapabilities(const std::vector<std::string> &args) {
   const std::map<std::string, std::string> values =
       runnerValuesFromParsed(parsed);
   const CoreForceSetView view = loadCoreForceSetView(inventory, basis, values);
-  const std::unique_ptr<Engine> engine = makeAnalyticEngine();
+  const std::unique_ptr<Engine> engine = makeSet0CoreEngine();
   engine->validateSupport(view.particles, view.operators);
-  const EngineCapabilities caps = engine->capabilities();
-  const bool supported =
-      !((view.particles == 5 || view.particles == 6) && !caps.cluster);
   printCapability(*engine, view.forceSetName, view.h0ModelName, view.system,
-                  view.particles, view.haveFixture, view.operators, supported);
-  return supported ? 0 : 2;
+                  view.particles, view.haveFixture, view.operators);
+  return runnerCapabilitySupported(engine->capabilities(), view.particles) ? 0
+                                                                           : 2;
 }
 
 int runSet0Core(const std::map<std::string, std::string> &values,
@@ -119,7 +105,7 @@ int runSet0Core(const std::map<std::string, std::string> &values,
     throw std::runtime_error("format expects csv or table");
   const PreparedCoreRun prep =
       prepareCoreRun(inventory, basis, values, command == "job");
-  const std::unique_ptr<Engine> engine = makeAnalyticEngine();
+  const std::unique_ptr<Engine> engine = makeSet0CoreEngine();
   engine->validate(prep.request);
   if (check) {
     printCapability(*engine, prep.forceSetName, prep.h0ModelName, prep.system,
@@ -136,10 +122,7 @@ int runSet0Core(const std::map<std::string, std::string> &values,
     std::cout << "h0_model: " << prep.h0ModelName << "\n";
     std::cout << "parameter_set: " << prep.parameterSet << "\n";
     if (prep.particles == 5 || prep.particles == 6) {
-      std::cout << "channel: "
-                << (prep.request.clusterChannel.empty()
-                        ? "L0"
-                        : prep.request.clusterChannel)
+      std::cout << "channel: " << runnerClusterChannelToken(prep.request)
                 << "\n";
       std::cout << "component: " << prep.request.clusterComponent << "\n";
     }
@@ -148,21 +131,7 @@ int runSet0Core(const std::map<std::string, std::string> &values,
     std::cout << "overlap_tolerance: "
               << formatDouble(prep.request.overlapTolerance) << "\n";
     std::cout << "cases: " << prep.request.cases.size() << "\n";
-    std::cout << "radii: "
-              << (engine->capabilities().radii ? "computed" : "not-computed")
-              << "\n";
-    std::cout << "reference_svm: "
-              << runnerReferenceSvmCapability(engine->capabilities(),
-                                              prep.particles)
-              << "\n";
-    std::cout << "response_svm: "
-              << runnerResponseSvmCapability(engine->capabilities(),
-                                             prep.particles)
-              << "\n";
-    std::cout << "response_candidate_svm: "
-              << runnerResponseShapeSvmCapability(engine->capabilities())
-              << "\n";
-    std::cout << "capability: ok\n";
+    printRunnerCapability(std::cout, engine->capabilities(), prep.particles);
     return 0;
   }
   const RunResult result = engine->solve(prep.request);
