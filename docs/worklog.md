@@ -1,3 +1,29 @@
+# 2026-12-26: R252 add kernel-independent operator model and Set-0 analytic engine
+
+- `cpp/inc/gausscode/OperatorModel.h`: `OperatorTerm`/`OperatorSet`
+  (`PairSeparable`, `ManyBodyScalar` with bodyRank 3/4), `RunRequest`/
+  `RunResult`, `RunCase`, placement/stop enums; public model carries no
+  legacy kernel types.
+- `cpp/inc/gausscode/Engine.h`, `cpp/src/EngineAnalytic.cpp`: initial
+  `analytics-set0-core` engine using existing analytic core primitives
+  (`explicitSectorStates`, `explicitSeparablePairPotential`,
+  `explicitSectorManyBodyOperator`, `buildSources`,
+  `perturbSecondOrder`) with the reference L=0 block only (no
+  `PerturbativeSector` driver/table path), energy-only; radii explicitly
+  not computed (O64). W1 supports separable pair + scalar 3NF/4NF; A=3
+  4NF zero/absent preserved; W2 placement rejected in the first slice.
+- `cpp/inc/gausscode/Csv.h`: `PerturbativeRow` gains `radiiComputed`
+  (default true for legacy rows), plus non-serialized source split
+  diagnostics.
+- `CMakeLists.txt`: new `gausscode_runner` static library and
+  `TestTwoRunnerEngine`; `cpp/tests/TestTwoRunnerEngine.cpp` compares
+  A=2 deuteron (1S0/3S1), A=3 triton (3NF active/4NF zero) and A=4 alpha
+  (3NF+4NF) energies/ranks/response/source splits against the existing
+  Stage-A driver on committed toy bases, plus H0/W1 stop and W2
+  rejection; radii marked not computed.
+- Checks: `TestTwoRunnerEngine` passed; `clang-format --dry-run
+  -Werror` and `git diff --check` clean. No legacy behavior/CSV changes.
+
 # 2026-12-26: R251 add shared force-set core profile and set0-core inventory
 
 - `cgv2/inc/cgv2/ForceSet.h`, `cgv2/src/ForceSet.cpp`: added

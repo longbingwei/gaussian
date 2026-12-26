@@ -83,6 +83,13 @@ struct PerturbativeRow {
   std::string consumedBlocks{"none"};
   std::string ignoredBlocks{"none"};
   int referenceBlocks{1};
+  // R252: new analytic engine is energy-only in the first slice; legacy
+  // rows keep radiiComputed=true and radius fields stay numeric. When false
+  // renderers print explicit n/a (O64).
+  bool radiiComputed{true};
+  // R252: engine source split diagnostics (not serialized in legacy CSV).
+  std::vector<std::string> sourceNames;
+  std::vector<double> sourceSplit;
 };
 
 // Header of the perturbative CSV (P6c-3 + P8b-2 + R58 + O44): 47 columns,

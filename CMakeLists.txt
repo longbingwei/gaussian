@@ -168,6 +168,13 @@ add_library(gausscode_apps STATIC
 target_link_libraries(gausscode_apps PUBLIC gausscode_cli gausscode_core)
 target_compile_options(gausscode_apps PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
+# R252: shared two-runner framework/engine library (no service CLIs).
+add_library(gausscode_runner STATIC
+  cpp/src/EngineAnalytic.cpp)
+target_link_libraries(gausscode_runner PUBLIC gausscode_cli gausscode_core)
+target_compile_options(gausscode_runner PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+target_include_directories(gausscode_runner PUBLIC cpp/inc ${CMAKE_BINARY_DIR}/generated)
+
 add_executable(gausscode cpp/app/Gausscode.cpp)
 target_link_libraries(gausscode PRIVATE gausscode_apps)
 
@@ -262,6 +269,13 @@ gausscode_add_test(TestPpiH0 LABELS "shared;fast")
 gausscode_add_test(TestBasisGen LABELS "shared;fast")
 gausscode_add_test(TestBasisCli LABELS "shared;fast;cli")
 add_dependencies(TestBasisCli gausscode gausscode-basis)
+add_executable(TestTwoRunnerEngine cpp/tests/TestTwoRunnerEngine.cpp)
+target_link_libraries(TestTwoRunnerEngine PRIVATE gausscode_runner gausscode_cli gausscode_core)
+target_compile_options(TestTwoRunnerEngine PRIVATE -Wall -Wextra)
+target_compile_definitions(TestTwoRunnerEngine PRIVATE
+  GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME TestTwoRunnerEngine COMMAND TestTwoRunnerEngine)
+set_tests_properties(TestTwoRunnerEngine PROPERTIES LABELS "shared;fast")
 gausscode_add_test(TestSvmApp LABELS "shared;fast;cli")
 add_dependencies(TestSvmApp gausscode gausscode-svm)
 gausscode_add_test(TestDirectApp LABELS "shared;fast;cli")
@@ -609,6 +623,7 @@ endforeach()
 get_property(GAUSSCODE_GATE_DEPENDS GLOBAL PROPERTY GAUSSCODE_TEST_PROGRAMS)
 list(APPEND GAUSSCODE_GATE_DEPENDS gausscode)
 foreach(_extra TestPhysConstFdv2Build ExportNNBuild gausscode-cgv2
+        TestTwoRunnerEngine
         TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
         TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
         TestCgv2Cli)

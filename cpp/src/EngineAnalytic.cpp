@@ -1,0 +1,357 @@
+// R252: initial analytic engine for the two-runner structure. It consumes
+// OperatorModel only (PairSeparable + ManyBodyScalar, H0/W1, L=0 reference
+// block) and uses existing analytic core primitives without the legacy
+// PerturbativeSector driver/table paths. Radii are deferred to O64.
+#include "gausscode/Engine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "gausscode/ExplicitSpin.h"
+#include "gausscode/Interaction.h"
+#include "gausscode/MetricMap.h"
+#include "gausscode/Perturbation.h"
+
+namespace gausscode {
+namespace {
+
+std::vector<double> retainedCongruence(const MetricMap &map,
+                                       const std::vector<double> &prim) {
+  const int n = map.inputShapes;
+  const int rank = map.rank;
+  if (n < 1 || rank < 1 || (int)prim.size() != n * n ||
+      (int)map.C.size() != n * rank)
+    throw std::invalid_argument("retainedCongruence: malformed map/matrix");
+  std::vector<double> temp((size_t)n * rank, 0.0);
+  for (int a = 0; a < n; ++a)
+    for (int b = 0; b < n; ++b) {
+      const double v = prim[(size_t)a * n + b];
+      if (v == 0.0)
+        continue;
+      for (int r = 0; r < rank; ++r)
+        temp[(size_t)a * rank + r] += v * map.C[(size_t)b * rank + r];
+    }
+  std::vector<double> out((size_t)rank * rank, 0.0);
+  for (int r = 0; r < rank; ++r)
+    for (int c = 0; c < rank; ++c) {
+      double sum = 0.0;
+      for (int a = 0; a < n; ++a)
+        sum += map.C[(size_t)a * rank + r] * temp[(size_t)a * rank + c];
+      out[(size_t)r * rank + c] = sum;
+    }
+  for (int r = 0; r < rank; ++r)
+    for (int c = r + 1; c < rank; ++c) {
+      const double v =
+          0.5 * (out[(size_t)r * rank + c] + out[(size_t)c * rank + r]);
+      out[(size_t)r * rank + c] = v;
+      out[(size_t)c * rank + r] = v;
+    }
+  return out;
+}
+
+std::string pairRecord(const PairSeparableOperator &pair) {
+  if (pair.singletMev == pair.tripletMev &&
+      pair.singletRangeFm == pair.tripletRangeFm)
+    return "common:" + formatDouble(pair.singletMev) +
+           ",range:" + formatDouble(pair.singletRangeFm);
+  return "singlet:" + formatDouble(pair.singletMev) +
+         ",triplet:" + formatDouble(pair.tripletMev) +
+         ",range:" + formatDouble(pair.singletRangeFm);
+}
+
+ForceTerm toForceTerm(const ManyBodyOperator &body, const std::string &where) {
+  if (body.bodyRank < 2 || body.bodyRank > 4)
+    throw std::invalid_argument(where + ": bodyRank must be 2..4");
+  if (!(std::isfinite(body.kappaFm2) && body.kappaFm2 > 0.0))
+    throw std::invalid_argument(where + ": kappa must be positive and finite");
+  if (!std::isfinite(body.strengthMev))
+    throw std::invalid_argument(where + ": strength must be finite");
+  return ForceTerm{body.bodyRank, body.kappaFm2, body.strengthMev};
+}
+
+struct ValidatedTerms {
+  PairSeparableOperator h0Pair;
+  const PairSeparableOperator *w1Pair{nullptr};
+  std::string w1PairLabel;
+  std::vector<ForceTerm> h0ManyBody;
+  std::vector<ForceTerm> w1ManyBody;
+};
+
+ValidatedTerms validateTerms(const RunRequest &request) {
+  if (request.particles < 2 || request.particles > 4)
+    throw std::invalid_argument("analytic engine supports A=2..4");
+  if (!(std::isfinite(request.basisRangeFm) && request.basisRangeFm > 0.0))
+    throw std::invalid_argument("analytic engine: invalid basis range");
+  if (!(std::isfinite(request.h0Mev) && request.h0Mev >= 0.0))
+    throw std::invalid_argument("analytic engine: invalid trap");
+  if (!(request.overlapTolerance > 0.0 && request.overlapTolerance < 1.0))
+    throw std::invalid_argument("analytic engine: invalid overlap tolerance");
+  if (request.system.empty())
+    throw std::invalid_argument("analytic engine: system is required");
+  if (request.cases.empty())
+    throw std::invalid_argument("analytic engine: at least one case required");
+  const Basis &basis = request.basis0;
+  const int d = request.particles - 1;
+  if (basis.particles != request.particles || basis.dim != d ||
+      basis.shapes < 1 || (int)basis.widths.size() != basis.shapes * d * d)
+    throw std::invalid_argument("analytic engine: basis does not match system");
+
+  ValidatedTerms out;
+  bool haveH0Pair = false;
+  std::vector<std::string> labels;
+  for (const OperatorTerm &term : request.operators.terms) {
+    if (term.label.empty())
+      throw std::invalid_argument("analytic engine: operator label is empty");
+    if (std::find(labels.begin(), labels.end(), term.label) != labels.end())
+      throw std::invalid_argument(
+          "analytic engine: duplicate operator label '" + term.label + "'");
+    labels.push_back(term.label);
+    if (term.placement == OperatorPlacement::W2)
+      throw std::invalid_argument(
+          "analytic engine: W2 terms are not supported in the first slice");
+    if (term.placement != OperatorPlacement::H0 &&
+        term.placement != OperatorPlacement::W1)
+      throw std::invalid_argument("analytic engine: invalid placement");
+    if (term.family == OperatorFamily::PairSeparable) {
+      if (!term.pairSeparable)
+        throw std::invalid_argument("analytic engine: PairSeparable term '" +
+                                    term.label + "' lacks parameters");
+      SeparablePairForce sep;
+      sep.singletMev = term.pairSeparable->singletMev;
+      sep.tripletMev = term.pairSeparable->tripletMev;
+      sep.singletRangeFm = term.pairSeparable->singletRangeFm;
+      sep.tripletRangeFm = term.pairSeparable->tripletRangeFm;
+      validateSeparablePairForce(sep);
+      if (term.placement == OperatorPlacement::H0) {
+        if (haveH0Pair)
+          throw std::invalid_argument(
+              "analytic engine: only one H0 PairSeparable term is supported");
+        out.h0Pair = *term.pairSeparable;
+        haveH0Pair = true;
+      } else {
+        if (out.w1Pair)
+          throw std::invalid_argument(
+              "analytic engine: only one W1 PairSeparable term is supported");
+        out.w1Pair = &*term.pairSeparable;
+        out.w1PairLabel = term.label;
+      }
+    } else if (term.family == OperatorFamily::ManyBodyScalar) {
+      if (!term.manyBody)
+        throw std::invalid_argument("analytic engine: ManyBodyScalar term '" +
+                                    term.label + "' lacks parameters");
+      if (request.particles == 2)
+        throw std::invalid_argument(
+            "analytic engine: A=2 has no 3NF/4NF terms");
+      ForceTerm ft = toForceTerm(*term.manyBody,
+                                 "analytic engine term '" + term.label + "'");
+      if (term.placement == OperatorPlacement::H0)
+        out.h0ManyBody.push_back(ft);
+      else
+        out.w1ManyBody.push_back(ft);
+    } else {
+      throw std::invalid_argument(
+          "analytic engine: unsupported operator family");
+    }
+  }
+  if (!haveH0Pair)
+    throw std::invalid_argument(
+        "analytic engine: one H0 PairSeparable term is required");
+  return out;
+}
+
+PerturbativeRow makeRow(const RunRequest &request, const RunCase &runCase,
+                        const ExplicitSectorStates &states,
+                        const RetainedSpace &space,
+                        const PerturbationResult *pt,
+                        const ValidatedTerms &terms, bool w1Stop) {
+  PerturbativeRow row;
+  row.system = request.system;
+  row.channel = runCase.channel;
+  row.h0Mev = request.h0Mev;
+  row.index = 0;
+  row.shapes = request.basis0.shapes;
+  row.referenceRank = states.rank;
+  row.totalRank = space.dim;
+  row.forceSet = request.forceSet;
+  row.h0Model = request.h0Model;
+  row.parameterSet = request.parameterSet;
+  row.pairH0 = pairRecord(terms.h0Pair);
+  row.pairW1 = terms.w1Pair ? pairRecord(*terms.w1Pair) : "none";
+  row.radiiComputed = false;
+  row.responseSvm = "off";
+  row.responseSvmKets = 0;
+  row.tensorMode = "none";
+  row.referenceBlocks = 1;
+  row.iteration = "W1-only";
+  row.prescription.clear();
+  row.fourNf.clear();
+  row.threeNf.clear();
+  for (const OperatorTerm &term : request.operators.terms) {
+    if (term.family != OperatorFamily::ManyBodyScalar || !term.manyBody)
+      continue;
+    const std::string placement =
+        term.placement == OperatorPlacement::H0 ? "H0" : "W1";
+    std::string &slot = term.manyBody->bodyRank == 3 ? row.threeNf : row.fourNf;
+    if (slot.empty())
+      slot = placement;
+    else if (slot.find(placement) == std::string::npos)
+      slot += "," + placement;
+  }
+  if (row.threeNf.empty())
+    row.threeNf = "none";
+  if (row.fourNf.empty())
+    row.fourNf = "none";
+  if (!pt) {
+    row.e0Mev = states.values.empty() ? 0.0 : states.values[0];
+    row.e1Mev = 0.0;
+    row.e2DirectMev = 0.0;
+    row.e2IterMev = 0.0;
+    row.e2Mev = 0.0;
+    row.cumulativeMev = row.e0Mev;
+    row.eH0Mev = row.e0Mev;
+    row.eW1Mev = row.e0Mev;
+    row.eW2Mev = row.e0Mev;
+    row.deltaW1Mev = 0.0;
+    row.deltaW2Mev = 0.0;
+    row.hasW2 = false;
+    row.responseDimension = 0;
+    return row;
+  }
+  row.e0Mev = pt->e0;
+  row.e1Mev = pt->e1;
+  row.e2DirectMev = w1Stop ? 0.0 : pt->e2Direct;
+  row.e2IterMev = w1Stop ? 0.0 : pt->e2Iter;
+  row.e2Mev = w1Stop ? 0.0 : pt->e2;
+  row.cumulativeMev = w1Stop ? pt->e0PlusE1 : pt->cumulative;
+  row.eH0Mev = pt->e0;
+  row.eW1Mev = pt->e0PlusE1;
+  row.eW2Mev = row.cumulativeMev;
+  row.deltaW1Mev = pt->e1;
+  row.deltaW2Mev = w1Stop ? 0.0 : pt->e2;
+  row.hasW2 = w1Stop ? false : pt->hasW2;
+  row.w2DeferredTerms = 0;
+  row.responseDimension = pt->responseDimension;
+  row.sourceNames = pt->sourceNames;
+  row.sourceSplit = w1Stop ? std::vector<double>(pt->sourceSplit.size(), 0.0)
+                           : pt->sourceSplit;
+  return row;
+}
+
+class AnalyticEngine final : public Engine {
+ public:
+  std::string name() const override { return "analytic-set0-core"; }
+  EngineCapabilities capabilities() const override {
+    EngineCapabilities c;
+    c.pairSeparable = true;
+    c.manyBodyScalar = true;
+    c.maxManyBodyRank = 4;
+    c.maxParticles = 4;
+    c.tables = false;
+    c.radii = false;
+    return c;
+  }
+
+  RunResult solve(const RunRequest &request) const override {
+    const ValidatedTerms terms = validateTerms(request);
+    Interaction force;
+    force.kind = "spin-local";
+    force.rangeFm = request.basisRangeFm;
+    force.strengthMev = 0.0;
+    force.spinMev = 0.0;
+    force.terms = terms.h0ManyBody;
+    SeparablePairForce h0;
+    h0.singletMev = terms.h0Pair.singletMev;
+    h0.tripletMev = terms.h0Pair.tripletMev;
+    h0.singletRangeFm = terms.h0Pair.singletRangeFm;
+    h0.tripletRangeFm = terms.h0Pair.tripletRangeFm;
+    validateSeparablePairForce(h0);
+
+    RunResult result;
+    result.radiiComputed = false;
+    for (const RunCase &runCase : request.cases) {
+      const ExplicitSectorStates states =
+          explicitSectorStates(request.particles, request.basis0, force, h0,
+                               runCase.twoS, runCase.twoT, request.h0Mev,
+                               request.overlapTolerance, request.physConst, 0);
+      if (states.rank < 1)
+        throw std::runtime_error("analytic engine: empty reference space");
+      RetainedBlock block;
+      block.label = "L=0";
+      block.map = states.map;
+      block.h0 = states.h0;
+      const RetainedSpace space = directSumRetained({block});
+      const int dim = space.dim;
+      const std::vector<double> reference = space.embed(0, states.vectors[0]);
+      if (request.stop == RunStop::H0) {
+        result.rows.push_back(
+            makeRow(request, runCase, states, space, nullptr, terms, false));
+        continue;
+      }
+      std::vector<double> response(
+          (size_t)dim * (size_t)(dim > 0 ? dim - 1 : 0), 0.0);
+      const int responseKets = dim > 0 ? dim - 1 : 0;
+      for (int k = 1; k < dim; ++k)
+        for (int i = 0; i < dim; ++i)
+          response[(size_t)i * responseKets + (size_t)(k - 1)] =
+              states.vectors[(size_t)k][(size_t)i];
+
+      std::vector<DenseSourceTerm> denseTerms;
+      auto addDense = [&](const std::string &label,
+                          const std::vector<double> &primitive,
+                          const std::string &operatorId) {
+        const std::vector<double> retained =
+            retainedCongruence(states.map, primitive);
+        if ((int)retained.size() != dim * dim)
+          throw std::logic_error("analytic engine: source size mismatch");
+        denseTerms.push_back({label, retained, operatorId});
+      };
+      if (terms.w1Pair) {
+        SeparablePairForce w1;
+        w1.singletMev = terms.w1Pair->singletMev;
+        w1.tripletMev = terms.w1Pair->tripletMev;
+        w1.singletRangeFm = terms.w1Pair->singletRangeFm;
+        w1.tripletRangeFm = terms.w1Pair->tripletRangeFm;
+        validateSeparablePairForce(w1);
+        addDense(terms.w1PairLabel,
+                 explicitSeparablePairPotential(
+                     request.particles, request.basis0, request.basisRangeFm,
+                     runCase.twoS, runCase.twoT, 0, w1),
+                 "pair.separable:w1");
+      }
+      int mbIndex = 0;
+      for (const OperatorTerm &term : request.operators.terms) {
+        if (term.family != OperatorFamily::ManyBodyScalar ||
+            term.placement != OperatorPlacement::W1 || !term.manyBody)
+          continue;
+        const ForceTerm ft =
+            toForceTerm(*term.manyBody, "analytic engine W1 term");
+        addDense(term.label,
+                 explicitSectorManyBodyOperator(
+                     request.particles, request.basis0, {ft},
+                     request.basisRangeFm, runCase.twoS, runCase.twoT, 0),
+                 "manybody.scalar:" + std::to_string(++mbIndex));
+      }
+      const SourceSet sources = buildSources(space, reference, denseTerms);
+      PerturbationOptions options;
+      options.overlapTolerance = request.overlapTolerance;
+      const PerturbationResult pt =
+          perturbSecondOrder(space, reference, sources.sources, response,
+                             responseKets, std::nullopt, options);
+      const bool w1Stop = request.stop == RunStop::W1;
+      result.rows.push_back(
+          makeRow(request, runCase, states, space, &pt, terms, w1Stop));
+    }
+    return result;
+  }
+};
+
+} // namespace
+
+std::unique_ptr<Engine> makeAnalyticEngine() {
+  return std::make_unique<AnalyticEngine>();
+}
+
+} // namespace gausscode

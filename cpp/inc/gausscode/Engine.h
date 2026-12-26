@@ -1,0 +1,38 @@
+#ifndef GAUSSCODE_ENGINE_H
+#define GAUSSCODE_ENGINE_H
+
+// R252: replaceable engine port. Runners/services depend on this interface
+// and OperatorModel only; concrete engines may reuse core analytic
+// primitives or later kernels without exposing their types.
+
+#include <memory>
+#include <string>
+
+#include "gausscode/OperatorModel.h"
+
+namespace gausscode {
+
+struct EngineCapabilities {
+  bool pairSeparable{true};
+  bool manyBodyScalar{true};
+  int maxManyBodyRank{4};
+  int maxParticles{4};
+  bool tables{false};
+  bool radii{false};
+};
+
+class Engine {
+ public:
+  virtual ~Engine() = default;
+  virtual std::string name() const = 0;
+  virtual EngineCapabilities capabilities() const = 0;
+  virtual RunResult solve(const RunRequest &request) const = 0;
+};
+
+// Initial Set-0-core analytic engine (PairSeparable + ManyBodyScalar
+// 3NF/4NF, L=0 reference block, energy-only; radii deferred to O64).
+std::unique_ptr<Engine> makeAnalyticEngine();
+
+} // namespace gausscode
+
+#endif
