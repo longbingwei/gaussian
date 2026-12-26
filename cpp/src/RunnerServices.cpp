@@ -72,6 +72,17 @@ bool parseBoolOption(const std::string &text, const std::string &what) {
   throw std::runtime_error(what + " expects yes or no (got '" + text + "')");
 }
 
+bool isDefaultResponseSvmOptionValue(const std::string &key,
+                                     const std::string &value) {
+  if (key == "response_svm_max_kets")
+    return value == "0";
+  if (key == "response_svm_gain_tolerance")
+    return value == "1e-10";
+  if (key == "response_svm_pivot_tolerance")
+    return value == "1e-12";
+  return false;
+}
+
 bool isDefaultSvmOptionValue(const std::string &key, const std::string &value) {
   if (key == "svm_max_shapes")
     return value == "0";
@@ -364,8 +375,18 @@ void applySvmOptionsFromValues(const std::map<std::string, std::string> &values,
       throw std::runtime_error(std::string(key) +
                                " requires reference_svm = yes");
   }
-  if (values.count("response_candidates") && !responseEnabled)
-    throw std::runtime_error("response_candidates requires response_svm = yes");
+  for (const char *key :
+       {"response_svm_max_kets", "response_svm_gain_tolerance",
+        "response_svm_pivot_tolerance", "response_candidates"}) {
+    if (!values.count(key))
+      continue;
+    if (!responseEnabled &&
+        isDefaultResponseSvmOptionValue(key, values.at(key)))
+      continue;
+    if (!responseEnabled)
+      throw std::runtime_error(std::string(key) +
+                               " requires response_svm = yes");
+  }
   ReferenceSvmRunOptions reference;
   reference.enabled = referenceEnabled;
   if (values.count("svm_max_shapes"))
@@ -400,6 +421,17 @@ void applySvmOptionsFromValues(const std::map<std::string, std::string> &values,
     throw std::runtime_error("svm_resume requires reference_svm = yes");
   ResponseSvmRunOptions response;
   response.enabled = responseEnabled;
+  if (values.count("response_svm_max_kets"))
+    response.maxKets = runnerParseSingleInt(values.at("response_svm_max_kets"),
+                                            "response_svm_max_kets");
+  if (values.count("response_svm_gain_tolerance"))
+    response.gainTolerance =
+        parseDouble(values.at("response_svm_gain_tolerance"),
+                    "response_svm_gain_tolerance");
+  if (values.count("response_svm_pivot_tolerance"))
+    response.pivotTolerance =
+        parseDouble(values.at("response_svm_pivot_tolerance"),
+                    "response_svm_pivot_tolerance");
   if (values.count("response_candidates"))
     response.candidatesPath = values.at("response_candidates");
   request.referenceSvm = reference;
@@ -419,8 +451,21 @@ std::string runnerReferenceSvmCapability(const EngineCapabilities &caps,
   return "unsupported (A=" + std::to_string(particles) + ")";
 }
 
-std::string runnerResponseSvmCapability(const EngineCapabilities &caps) {
-  return caps.responseSvm ? "supported" : "unsupported (boundary only)";
+std::string runnerResponseSvmCapability(const EngineCapabilities &caps,
+                                        int particles) {
+  if (!caps.responseSvm)
+    return "unsupported";
+  const std::string range =
+      "A=" + std::to_string(caps.responseSvmMinParticles) + ".." +
+      std::to_string(caps.responseSvmMaxParticles);
+  if (particles == 0 || (particles >= caps.responseSvmMinParticles &&
+                         particles <= caps.responseSvmMaxParticles))
+    return range;
+  return "unsupported (A=" + std::to_string(particles) + ")";
+}
+
+std::string runnerResponseShapeSvmCapability(const EngineCapabilities &caps) {
+  return caps.responseShapeSvm ? "supported" : "unsupported (boundary only)";
 }
 
 CoreForceSetView
@@ -593,8 +638,13 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
       }
     }
   }
-  out << " response_svm=" << (request.responseSvm.enabled ? "requested" : "off")
-      << " job=" << jobSource << " status=ok"
+  out << " response_svm=" << (request.responseSvm.enabled ? "on" : "off");
+  if (request.responseSvm.enabled && result && !result->rows.empty()) {
+    out << " response_svm_status=" << result->rows.front().responseSvm
+        << " response_svm_kets=" << result->rows.front().responseSvmKets
+        << " response_svm_cases=" << result->rows.size();
+  }
+  out << " job=" << jobSource << " status=ok"
       << " code_version=" << codeVersion() << " code_commit=" << codeCommit()
       << "\n";
   out.flush();

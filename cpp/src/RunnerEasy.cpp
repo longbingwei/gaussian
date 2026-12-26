@@ -64,7 +64,10 @@ void printCapability(const Engine &engine, const std::string &forceSetName,
   std::cout << "radii: " << (caps.radii ? "computed" : "not-computed") << "\n";
   std::cout << "reference_svm: "
             << runnerReferenceSvmCapability(caps, particles) << "\n";
-  std::cout << "response_svm: " << runnerResponseSvmCapability(caps) << "\n";
+  std::cout << "response_svm: " << runnerResponseSvmCapability(caps, particles)
+            << "\n";
+  std::cout << "response_candidate_svm: "
+            << runnerResponseShapeSvmCapability(caps) << "\n";
   std::cout << "capability: ok\n";
 }
 
@@ -137,7 +140,12 @@ int runSet0Core(const std::map<std::string, std::string> &values,
                                               prep.particles)
               << "\n";
     std::cout << "response_svm: "
-              << runnerResponseSvmCapability(engine->capabilities()) << "\n";
+              << runnerResponseSvmCapability(engine->capabilities(),
+                                             prep.particles)
+              << "\n";
+    std::cout << "response_candidate_svm: "
+              << runnerResponseShapeSvmCapability(engine->capabilities())
+              << "\n";
     std::cout << "capability: ok\n";
     return 0;
   }

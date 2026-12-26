@@ -192,7 +192,9 @@ int main() {
   CHECK(caps.referenceSvm);
   CHECK(caps.referenceSvmMinParticles == 3 &&
         caps.referenceSvmMaxParticles == 4);
-  CHECK(!caps.responseSvm);
+  CHECK(caps.responseSvm);
+  CHECK(caps.responseSvmMinParticles == 3 && caps.responseSvmMaxParticles == 4);
+  CHECK(!caps.responseShapeSvm);
 
   // A=2 deuteron: two channel cases, no many-body terms.
   {
@@ -329,6 +331,7 @@ int main() {
     }
     CHECK(threw);
     req.responseSvm.enabled = true;
+    req.responseSvm.candidatesPath = "candidates.fixture";
     threw = false;
     try {
       engine->validate(req);
@@ -336,7 +339,25 @@ int main() {
       threw = true;
     }
     CHECK(threw);
+    req.responseSvm.candidatesPath.clear();
+    req.stop = RunStop::W1;
+    threw = false;
+    try {
+      engine->validate(req);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    req.stop = RunStop::W2;
     req.responseSvm.enabled = false;
+    a2.responseSvm.enabled = true;
+    threw = false;
+    try {
+      engine->validate(a2);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
     req.referenceSvm.enabled = true;
     req.referenceSvm.maxShapes = 4;
     req.referenceSvm.batchSize = 1;
@@ -358,6 +379,20 @@ int main() {
     }
     if (!withSvm.rows.empty() && !base.rows.empty())
       CHECK(withSvm.rows[0].e0Mev <= base.rows[0].e0Mev + 1e-8);
+
+    // R259 retained response-ket SVM.
+    RunRequest responseReq = makeRequest(toy + "triton.txt", 3, cases);
+    responseReq.responseSvm.enabled = true;
+    responseReq.responseSvm.maxKets = 3;
+    const RunResult responseRes = engine->solve(responseReq);
+    CHECK(responseRes.rows.size() == 1);
+    if (!responseRes.rows.empty()) {
+      const PerturbativeRow &row = responseRes.rows[0];
+      CHECK(row.responseSvm != "off" && !row.responseSvm.empty());
+      CHECK(row.responseSvmKets >= 0 && row.responseSvmKets <= 3);
+      CHECK(row.responseDimension == row.responseSvmKets);
+      CHECK(std::isfinite(row.e2Mev));
+    }
   }
 
   if (failures == 0)

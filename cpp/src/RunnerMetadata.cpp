@@ -27,12 +27,16 @@ const char *kEasyOptionList =
     "system,basis,inventory,force-set,omega0,levels,sector,two-mt,stop-at,"
     "overlap-tolerance,format,csv,record,reference-svm,svm-max-shapes,"
     "svm-batch-size,svm-max-batches,svm-tolerance,svm-seed,svm-checkpoint,"
-    "svm-resume,response-svm,response-candidates,check,explain";
+    "svm-resume,response-svm,response-svm-max-kets,"
+    "response-svm-gain-tolerance,response-svm-pivot-tolerance,"
+    "response-candidates,check,explain";
 const char *kExpertOptionList =
     "basis,pair-h0,pair-w1,term,term-w1,sector,two-mt,omega0,levels,stop-at,"
     "overlap-tolerance,format,csv,record,reference-svm,svm-max-shapes,"
     "svm-batch-size,svm-max-batches,svm-tolerance,svm-seed,svm-checkpoint,"
-    "svm-resume,response-svm,response-candidates,check,explain";
+    "svm-resume,response-svm,response-svm-max-kets,"
+    "response-svm-gain-tolerance,response-svm-pivot-tolerance,"
+    "response-candidates,check,explain";
 
 const std::vector<RunnerCommandSpec> kEasyCommands = {
     {"job", "run a Set-0 core job file", kEasyOptionList,
@@ -93,10 +97,18 @@ const std::vector<JobKeyInfo> kEasyJobKeys = {
      JobKeyType::Path, nullptr, nullptr},
     {"svm_resume", "yes|no", "resume reference SVM checkpoint",
      JobKeyType::Bool, "no", "yes,no"},
-    {"response_svm", "yes|no", "request response-SVM selection (boundary)",
+    {"response_svm", "yes|no", "enable retained response-ket SVM (A=3,4)",
      JobKeyType::Bool, "no", "yes,no"},
-    {"response_candidates", "PATH", "response-SVM candidate source",
-     JobKeyType::Path, nullptr, nullptr},
+    {"response_svm_max_kets", "INTEGER",
+     "response SVM max selected kets (0: until gain tolerance)",
+     JobKeyType::Int, "0", nullptr},
+    {"response_svm_gain_tolerance", "T", "response SVM gain tolerance",
+     JobKeyType::Double, "1e-10", nullptr},
+    {"response_svm_pivot_tolerance", "T", "response SVM pivot tolerance",
+     JobKeyType::Double, "1e-12", nullptr},
+    {"response_candidates", "PATH",
+     "response candidate-shape SVM source (boundary)", JobKeyType::Path,
+     nullptr, nullptr},
 };
 
 const std::vector<JobKeyInfo> kExpertJobKeys = {};
@@ -157,11 +169,22 @@ const std::vector<RunnerFlagSpec> kEasyFlags = {
     flag("svm-resume", "svm_resume", "", "resume reference SVM checkpoint",
          false, RunnerValueType::Bool, "no", "yes,no", "job,run", nullptr,
          "reference-svm,svm-checkpoint"),
-    flag("response-svm", "response_svm", "", "request response-SVM selection",
+    flag("response-svm", "response_svm", "", "enable retained response-ket SVM",
          false, RunnerValueType::Bool, "no", "yes,no", "job,run"),
-    flag("response-candidates", "response_candidates", "PATH",
-         "response-SVM candidate source", true, RunnerValueType::Path, nullptr,
+    flag("response-svm-max-kets", "response_svm_max_kets", "INTEGER",
+         "response SVM max selected kets (0: until gain tolerance)", true,
+         RunnerValueType::Int, "0", nullptr, "job,run", nullptr,
+         "response-svm"),
+    flag("response-svm-gain-tolerance", "response_svm_gain_tolerance", "T",
+         "response SVM gain tolerance", true, RunnerValueType::Double, "1e-10",
          nullptr, "job,run", nullptr, "response-svm"),
+    flag("response-svm-pivot-tolerance", "response_svm_pivot_tolerance", "T",
+         "response SVM pivot tolerance", true, RunnerValueType::Double, "1e-12",
+         nullptr, "job,run", nullptr, "response-svm"),
+    flag("response-candidates", "response_candidates", "PATH",
+         "response candidate-shape SVM source (boundary)", true,
+         RunnerValueType::Path, nullptr, nullptr, "job,run", nullptr,
+         "response-svm"),
     flag("check", nullptr, "", "validate without solving", false,
          RunnerValueType::Bool, nullptr, nullptr, "job,run", "explain"),
     flag("explain", nullptr, "", "print resolved inputs without solving", false,
@@ -224,11 +247,22 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
     flag("svm-resume", "svm_resume", "", "resume reference SVM checkpoint",
          false, RunnerValueType::Bool, "no", "yes,no", "solve,perturb", nullptr,
          "reference-svm,svm-checkpoint"),
-    flag("response-svm", "response_svm", "", "request response-SVM selection",
+    flag("response-svm", "response_svm", "", "enable retained response-ket SVM",
          false, RunnerValueType::Bool, "no", "yes,no", "solve,perturb"),
-    flag("response-candidates", "response_candidates", "PATH",
-         "response-SVM candidate source", true, RunnerValueType::Path, nullptr,
+    flag("response-svm-max-kets", "response_svm_max_kets", "INTEGER",
+         "response SVM max selected kets (0: until gain tolerance)", true,
+         RunnerValueType::Int, "0", nullptr, "solve,perturb", nullptr,
+         "response-svm"),
+    flag("response-svm-gain-tolerance", "response_svm_gain_tolerance", "T",
+         "response SVM gain tolerance", true, RunnerValueType::Double, "1e-10",
          nullptr, "solve,perturb", nullptr, "response-svm"),
+    flag("response-svm-pivot-tolerance", "response_svm_pivot_tolerance", "T",
+         "response SVM pivot tolerance", true, RunnerValueType::Double, "1e-12",
+         nullptr, "solve,perturb", nullptr, "response-svm"),
+    flag("response-candidates", "response_candidates", "PATH",
+         "response candidate-shape SVM source (boundary)", true,
+         RunnerValueType::Path, nullptr, nullptr, "solve,perturb", nullptr,
+         "response-svm"),
     flag("check", nullptr, "", "validate without solving", false,
          RunnerValueType::Bool, nullptr, nullptr, "solve,perturb", "explain"),
     flag("explain", nullptr, "", "print resolved inputs without solving", false,

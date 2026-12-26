@@ -66,6 +66,9 @@ struct ReferenceSvmRunOptions {
 
 struct ResponseSvmRunOptions {
   bool enabled{false};
+  int maxKets{0}; // 0: select until gainTolerance
+  double gainTolerance{1e-10};
+  double pivotTolerance{1e-12};
   std::string candidatesPath;
 };
 

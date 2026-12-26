@@ -1171,15 +1171,19 @@ High-level `gausscode-easy` (Set-0 core profile, `profile = core`):
                        [--svm-batch-size N] [--svm-max-batches N]
                        [--svm-tolerance T] [--svm-seed N]
                        [--svm-checkpoint PATH] [--svm-resume]
-                       [--response-svm] [--response-candidates PATH]
-                       [--check] [--explain]
+                       [--response-svm] [--response-svm-max-kets N]
+                       [--response-svm-gain-tolerance T]
+                       [--response-svm-pivot-tolerance T]
+                       [--response-candidates PATH] [--check] [--explain]
     gausscode-easy job FILE [key=value ...] [options]
 
 Job keys are `system`, `basis`, `inventory`, `force_set`, `omega0`,
 `levels`, `sector`, `two_mt`, `stop_at`, `overlap_tolerance`, `format`,
 `csv`, `record`, `reference_svm`, `svm_max_shapes`, `svm_batch_size`,
 `svm_max_batches`, `svm_tolerance`, `svm_seed`, `svm_checkpoint`,
-`svm_resume`, `response_svm` and `response_candidates`; CLI flags and
+`svm_resume`, `response_svm`, `response_svm_max_kets`,
+`response_svm_gain_tolerance`, `response_svm_pivot_tolerance` and
+`response_candidates`; CLI flags and
 `key=value` overrides beat the job
 file, and unknown keys/options are rejected with a suggestion. Job mode
 also accepts the command flags above (converted to their job keys), so
@@ -1199,8 +1203,9 @@ zero/absent 4NF; A=4 uses both 3NF and 4NF. `capabilities`, `--check` and `--exp
 `EngineCapabilities`/`Engine::validateSupport`/`Engine::validate` port:
 they report the engine name, per-A operator families and body-rank
 range, reject A>4 and reject unsupported terms before solving.
-`reference_svm` is reported as `A=3..4` (or `unsupported (A=2)` for A=2);
-`response_svm` is currently reported as `unsupported (boundary only)`.
+`reference_svm` and `response_svm` are reported as `A=3..4` (or
+`unsupported (A=2)` for A=2); `response_candidate_svm` is reported as
+`unsupported (boundary only)`.
 `--check` prints the capability block without solving; `--explain`
 prints resolved inputs. Output uses the shared 47-column CSV or compact
 table. Matter, point-proton and charge radii are deferred (O64): every
@@ -1229,9 +1234,15 @@ raised on resume for budget continuation. The record
 actually read. Job files may carry default-valued `svm_*` keys with
 `reference_svm=no`/omitted; non-default SVM keys still require
 `reference_svm=yes`.
-`--response-svm` / `--response-candidates` establish the response-SVM
-option boundary; selection is not implemented in this slice and a
-requested `--response-svm` fails with a clear capability error.
+`--response-svm` runs retained response-ket SVM for A=3/4 (A=2 rejects,
+and `stop_at` must be `W2`). The options `--response-svm-max-kets`
+(default 0: until gain tolerance), `--response-svm-gain-tolerance`
+(default `1e-10`) and `--response-svm-pivot-tolerance` (default `1e-12`)
+require `--response-svm`; the selected kets enter the E2 solve and the
+row/record report `response_svm` status and selected-ket count.
+`--response-candidates` remains the candidate-shape SVM boundary and
+fails with “response candidate-shape SVM is not implemented in this
+slice” until L=2/response-shape support lands.
 `ReferenceSvmRunOptions`/`ResponseSvmRunOptions` and reference-SVM
 diagnostics live in `OperatorModel.h`; the candidate stream helper is
 shared with `gausscode-svm` via `trialSvmGenerator` in `Svm.h`.
@@ -1247,8 +1258,10 @@ Low-level `gausscode-expert` (explicit analytic terms):
         [--record PATH] [--reference-svm] [--svm-max-shapes N]
         [--svm-batch-size N] [--svm-max-batches N] [--svm-tolerance T]
         [--svm-seed N] [--svm-checkpoint PATH] [--svm-resume]
-        [--response-svm] [--response-candidates PATH]
-        [--check] [--explain]
+        [--response-svm] [--response-svm-max-kets N]
+        [--response-svm-gain-tolerance T]
+        [--response-svm-pivot-tolerance T]
+        [--response-candidates PATH] [--check] [--explain]
 
 `solve` defaults to `stop-at = H0`; `perturb` defaults to
 `stop-at = W2`. The initial explicit engine supports separable pair
@@ -1267,7 +1280,8 @@ reference_svm_final_mev=... reference_svm_shapes=initial->final
 reference_svm_seed=... reference_svm_cases=N
 [reference_svm_checkpoint=PERCENT_ENCODED_PATH]
 [reference_svm_resumed=yes] [reference_svm_details=...]]
-response_svm=off|requested job=...
+response_svm=off|on [response_svm_status=...
+response_svm_kets=... response_svm_cases=N] job=...
 status=ok code_version=... code_commit=...`
 (no `; ` separators; expert records use `inventory_sha256=-` and
 `force_set=-`). Shared input adapters/preflight/record/output services

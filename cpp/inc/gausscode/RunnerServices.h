@@ -40,7 +40,9 @@ void applySvmOptionsFromValues(const std::map<std::string, std::string> &values,
 
 std::string runnerReferenceSvmCapability(const EngineCapabilities &caps,
                                          int particles);
-std::string runnerResponseSvmCapability(const EngineCapabilities &caps);
+std::string runnerResponseSvmCapability(const EngineCapabilities &caps,
+                                        int particles);
+std::string runnerResponseShapeSvmCapability(const EngineCapabilities &caps);
 
 // Plain, engine-agnostic view of a core force set and optional fixture.
 struct CoreForceSetView {

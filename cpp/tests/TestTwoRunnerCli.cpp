@@ -491,7 +491,8 @@ int main() {
     CHECK(text.find("operators: pair.separable\n") != std::string::npos);
     CHECK(text.find("many_body_ranks") == std::string::npos);
     CHECK(text.find("reference_svm: unsupported (A=2)\n") != std::string::npos);
-    CHECK(text.find("response_svm: unsupported (boundary only)\n") !=
+    CHECK(text.find("response_svm: unsupported (A=2)\n") != std::string::npos);
+    CHECK(text.find("response_candidate_svm: unsupported (boundary only)\n") !=
           std::string::npos);
     // Legacy snake_case alias still resolves for one release.
     CHECK(runCapture(easy,
@@ -994,24 +995,94 @@ int main() {
                      out, err) != 0);
     CHECK(readAll(err).find("reference SVM supports A=3/4") !=
           std::string::npos);
-    CHECK(runCapture(easy,
-                     "run --system triton --basis \"" +
-                         (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invTriton + "\" --force-set 0 --response-svm",
-                     out, err) != 0);
-    CHECK(readAll(err).find("response SVM selection is not implemented") !=
-          std::string::npos);
-    CHECK(runCapture(expert,
-                     "perturb --basis \"" + (toys / "triton.txt").string() +
-                         "\" --pair-h0 -17,2,-17,2 --response-svm --check",
-                     out, err) != 0);
-    CHECK(readAll(err).find("response SVM selection is not implemented") !=
-          std::string::npos);
     CHECK(runCapture(easy, "capabilities --inventory \"" + invTriton + "\"",
                      out, err) == 0);
     CHECK(readAll(out).find("reference_svm: A=3..4\n") != std::string::npos);
-    CHECK(readAll(out).find("response_svm: unsupported (boundary only)\n") !=
+    CHECK(readAll(out).find("response_svm: A=3..4\n") != std::string::npos);
+    CHECK(readAll(out).find(
+              "response_candidate_svm: unsupported (boundary only)\n") !=
           std::string::npos);
+
+    // R259 retained response-ket SVM.
+    const fs::path responseCsv = dir / "response_easy.csv";
+    const fs::path responseRec = dir / "response_easy.rec";
+    CHECK(runCapture(
+              easy,
+              "run --system triton --basis \"" +
+                  (toys / "triton.txt").string() + "\" --inventory \"" +
+                  invTriton +
+                  "\" --force-set 0 --omega0 0.0 --response-svm "
+                  "--response-svm-max-kets 3 --response-svm-gain-tolerance "
+                  "1e-10 --response-svm-pivot-tolerance 1e-12 "
+                  "--csv \"" +
+                  responseCsv.string() + "\" --record \"" +
+                  responseRec.string() + "\"",
+              out, err) == 0);
+    const auto responseRows = readCsv(responseCsv);
+    CHECK(responseRows.size() == 2 && responseRows[1].size() == 47);
+    if (responseRows.size() == 2 && responseRows[1].size() == 47) {
+      CHECK(responseRows[1][25] != "off");
+      CHECK(std::stoi(responseRows[1][26]) <= 3);
+      CHECK(responseRows[1][7] == responseRows[1][26]);
+    }
+    const std::string responseRecord = readAll(responseRec);
+    CHECK(recordField(responseRecord, "response_svm") == "on");
+    CHECK(!recordField(responseRecord, "response_svm_status").empty());
+    CHECK(!recordField(responseRecord, "response_svm_kets").empty());
+    CHECK(recordField(responseRecord, "response_svm_cases") == "1");
+
+    const fs::path expertResponseCsv = dir / "response_expert.csv";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "triton.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --pair-w1 -12,1.7,-6,1.7 "
+                         "--term 3,1.0,12.1012896718457 --term-w1 3,2.0,-4.0 "
+                         "--term-w1 4,1.2,1.5 --sector 0,1,1,1,1 --omega0 0.0 "
+                         "--response-svm --response-svm-max-kets 3 --csv \"" +
+                         expertResponseCsv.string() + "\"",
+                     out, err) == 0);
+    const auto expertResponseRows = readCsv(expertResponseCsv);
+    CHECK(expertResponseRows.size() == 2 && responseRows.size() == 2);
+    if (expertResponseRows.size() == 2 && responseRows.size() == 2 &&
+        expertResponseRows[1].size() == 47 && responseRows[1].size() == 47) {
+      for (int col = 2; col <= 13; ++col)
+        CHECK(expertResponseRows[1][col] == responseRows[1][col]);
+      for (int col = 25; col <= 26; ++col)
+        CHECK(expertResponseRows[1][col] == responseRows[1][col]);
+    }
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --response-svm --stop-at W1",
+                     out, err) != 0);
+    CHECK(readAll(err).find("response SVM requires stop_at W2") !=
+          std::string::npos);
+    CHECK(runCapture(easy,
+                     "run --system deuteron --basis \"" +
+                         (toys / "deuteron.txt").string() +
+                         "\" --inventory \"" + invDeuteron +
+                         "\" --force-set 0 --response-svm",
+                     out, err) != 0);
+    CHECK(readAll(err).find("response SVM supports A=3/4") !=
+          std::string::npos);
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --response-svm "
+                         "--response-candidates candidates.fixture",
+                     out, err) != 0);
+    CHECK(
+        readAll(err).find("response candidate-shape SVM is not implemented") !=
+        std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "triton.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --response-svm "
+                         "--response-candidates candidates.fixture --check",
+                     out, err) != 0);
+    CHECK(
+        readAll(err).find("response candidate-shape SVM is not implemented") !=
+        std::string::npos);
   }
 
   fs::remove_all(dir);

@@ -1,3 +1,34 @@
+# 2026-12-26: R259 retained response-ket SVM (Phase 4B)
+
+- Implemented retained response-ket SVM in `EngineAnalytic` for A=3/4:
+  `ResponseSvmRunOptions` carries `maxKets`, `gainTolerance` and
+  `pivotTolerance`; the engine builds the selection view from the
+  retained space/reference/W1 sources, runs `selectResponseSvm` from
+  `ResponseSvm.h`, feeds the selected kets into the E2 solve, and records
+  the row status/kets/count. A=2, `stop_at` other than W2 and
+  `--response-candidates` are rejected; candidate-shape SVM remains the
+  explicit Phase 4C boundary.
+- `EngineCapabilities` now reports `responseSvm=true` for A=3/4 with
+  `responseShapeSvm=false`; capability/check/explain print
+  `response_svm: A=3..4` (or unsupported A=2) and
+  `response_candidate_svm: unsupported (boundary only)`.
+- Added metadata/CLI options and easy job keys:
+  `--response-svm`, `--response-svm-max-kets`,
+  `--response-svm-gain-tolerance`, `--response-svm-pivot-tolerance`;
+  snake_case aliases and `requires` dependencies on `response-svm`.
+  Records now emit `response_svm=on|off` plus `response_svm_status`,
+  `response_svm_kets` and `response_svm_cases` when enabled.
+- Tests: `TestTwoRunnerEngine` (retained selection, max-ket cap, stop/A=2
+  rejection, candidate boundary, capabilities); `TestTwoRunnerCli`
+  (easy/expert response-SVM parity, record/capability fields, option
+  dependencies, A=2 and candidate rejection).
+- Docs updated: `docs/manual.md`, `docs/forces.md`,
+  `examples/force-sets/README.md`.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (98 default tests, 4 heavy tests, 23 legacy Python tests and
+  `check_examples.py` OK); clang-format dry-run and `git diff --check`
+  clean. Existing reference SVM/legacy SVM behavior unchanged.
+
 # 2026-12-26: R258 reference-SVM provenance follow-ups
 
 - Addressed the R257 audit follow-ups:

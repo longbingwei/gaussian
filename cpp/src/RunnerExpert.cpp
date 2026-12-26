@@ -107,7 +107,12 @@ int runExpertCommand(const std::string &command,
                                               prep.particles)
               << "\n";
     std::cout << "response_svm: "
-              << runnerResponseSvmCapability(engine->capabilities()) << "\n";
+              << runnerResponseSvmCapability(engine->capabilities(),
+                                             prep.particles)
+              << "\n";
+    std::cout << "response_candidate_svm: "
+              << runnerResponseShapeSvmCapability(engine->capabilities())
+              << "\n";
     std::cout << "capability: ok\n";
     return 0;
   }
@@ -126,7 +131,12 @@ int runExpertCommand(const std::string &command,
                                               prep.particles)
               << "\n";
     std::cout << "response_svm: "
-              << runnerResponseSvmCapability(engine->capabilities()) << "\n";
+              << runnerResponseSvmCapability(engine->capabilities(),
+                                             prep.particles)
+              << "\n";
+    std::cout << "response_candidate_svm: "
+              << runnerResponseShapeSvmCapability(engine->capabilities())
+              << "\n";
     std::cout << "capability: ok\n";
     return 0;
   }

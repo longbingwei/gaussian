@@ -14,6 +14,7 @@
 #include "gausscode/Interaction.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Perturbation.h"
+#include "gausscode/ResponseSvm.h"
 #include "gausscode/Svm.h"
 
 namespace gausscode {
@@ -163,13 +164,29 @@ ValidatedTerms validateTerms(const RunRequest &request) {
   if (basis.particles != request.particles || basis.dim != d ||
       basis.shapes < 1 || (int)basis.widths.size() != basis.shapes * d * d)
     throw std::invalid_argument("analytic engine: basis does not match system");
-  if (request.responseSvm.enabled)
-    throw std::invalid_argument(
-        "analytic engine: response SVM selection is not implemented in this "
-        "slice");
   if (!request.responseSvm.candidatesPath.empty())
     throw std::invalid_argument(
-        "analytic engine: response candidates require response SVM");
+        "analytic engine: response candidate-shape SVM is not implemented in "
+        "this slice");
+  if (request.responseSvm.enabled) {
+    if (request.particles != 3 && request.particles != 4)
+      throw std::invalid_argument(
+          "analytic engine: response SVM supports A=3/4");
+    if (request.stop != RunStop::W2)
+      throw std::invalid_argument(
+          "analytic engine: response SVM requires stop_at W2");
+    if (request.responseSvm.maxKets < 0)
+      throw std::invalid_argument(
+          "analytic engine: response SVM max kets must be nonnegative");
+    if (!(request.responseSvm.gainTolerance > 0.0 &&
+          std::isfinite(request.responseSvm.gainTolerance)))
+      throw std::invalid_argument(
+          "analytic engine: response SVM gain tolerance must be positive");
+    if (!(request.responseSvm.pivotTolerance > 0.0 &&
+          std::isfinite(request.responseSvm.pivotTolerance)))
+      throw std::invalid_argument(
+          "analytic engine: response SVM pivot tolerance must be positive");
+  }
   if (request.referenceSvm.enabled) {
     if (request.particles != 3 && request.particles != 4)
       throw std::invalid_argument(
@@ -207,7 +224,8 @@ PerturbativeRow makeRow(const RunRequest &request, const RunCase &runCase,
                         const RetainedSpace &space,
                         const PerturbationResult *pt,
                         const ValidatedTerms &terms, bool w1Stop,
-                        int basisShapes) {
+                        int basisShapes, const std::string &responseSvmStatus,
+                        int responseSvmKets) {
   PerturbativeRow row;
   row.system = request.system;
   row.channel = runCase.channel;
@@ -222,8 +240,8 @@ PerturbativeRow makeRow(const RunRequest &request, const RunCase &runCase,
   row.pairH0 = pairRecord(terms.h0Pair);
   row.pairW1 = terms.w1Pair ? pairRecord(*terms.w1Pair) : "none";
   row.radiiComputed = false;
-  row.responseSvm = "off";
-  row.responseSvmKets = 0;
+  row.responseSvm = responseSvmStatus;
+  row.responseSvmKets = responseSvmKets;
   row.tensorMode = "none";
   row.referenceBlocks = 1;
   row.iteration = "W1-only";
@@ -296,7 +314,10 @@ class AnalyticEngine final : public Engine {
     c.referenceSvm = true;
     c.referenceSvmMinParticles = 3;
     c.referenceSvmMaxParticles = 4;
-    c.responseSvm = false;
+    c.responseSvm = true;
+    c.responseSvmMinParticles = 3;
+    c.responseSvmMaxParticles = 4;
+    c.responseShapeSvm = false;
     return c;
   }
 
@@ -388,7 +409,8 @@ class AnalyticEngine final : public Engine {
       const std::vector<double> reference = space.embed(0, states.vectors[0]);
       if (request.stop == RunStop::H0) {
         result.rows.push_back(makeRow(request, runCase, states, space, nullptr,
-                                      terms, false, activeBasis.shapes));
+                                      terms, false, activeBasis.shapes, "off",
+                                      0));
         continue;
       }
       std::vector<double> response(
@@ -436,14 +458,40 @@ class AnalyticEngine final : public Engine {
                  "manybody.scalar:" + std::to_string(++mbIndex));
       }
       const SourceSet sources = buildSources(space, reference, denseTerms);
+      std::vector<double> selectedResponse = response;
+      int selectedResponseKets = responseKets;
+      std::string responseSvmStatus = "off";
+      if (request.responseSvm.enabled) {
+        PerturbativeSystem selectionSystem;
+        selectionSystem.space = space;
+        selectionSystem.reference = reference;
+        selectionSystem.w1 = sources;
+        selectionSystem.responseKets = responseKets;
+        selectionSystem.ptOptions.overlapTolerance = request.overlapTolerance;
+        ResponseSvmOptions responseOptions;
+        responseOptions.maxKets = request.responseSvm.maxKets;
+        responseOptions.gainTolerance = request.responseSvm.gainTolerance;
+        responseOptions.pivotTolerance = request.responseSvm.pivotTolerance;
+        const ResponseSvmResult selection =
+            selectResponseSvm(selectionSystem, responseOptions);
+        selectedResponse = selection.response;
+        selectedResponseKets = selection.responseKets;
+        responseSvmStatus = svmStatusName(selection.status);
+      }
       PerturbationOptions options;
       options.overlapTolerance = request.overlapTolerance;
-      const PerturbationResult pt =
-          perturbSecondOrder(space, reference, sources.sources, response,
-                             responseKets, std::nullopt, options);
+      const PerturbationResult pt = perturbSecondOrder(
+          space, reference, sources.sources, selectedResponse,
+          selectedResponseKets, std::nullopt, options);
+      if (request.responseSvm.enabled && selectedResponseKets == 0 &&
+          pt.insufficientBasis)
+        throw std::runtime_error(
+            "analytic engine: response SVM selected no response kets while "
+            "the source is not symmetry zero");
       const bool w1Stop = request.stop == RunStop::W1;
       result.rows.push_back(makeRow(request, runCase, states, space, &pt, terms,
-                                    w1Stop, activeBasis.shapes));
+                                    w1Stop, activeBasis.shapes,
+                                    responseSvmStatus, selectedResponseKets));
     }
     return result;
   }
