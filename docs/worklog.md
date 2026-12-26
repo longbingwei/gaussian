@@ -1,3 +1,36 @@
+# 2026-12-27: R265 decouple two-runner services from cgv2
+
+- Added `cpp/inc/gausscode/CoreForceSet.h` and `cpp/src/CoreForceSet.cpp`:
+  a gausscode-owned reader for the two-runner `profile = core` Set-0
+  derivative-free schema (H0 `NNCommon`, W1 `SeparablePair`, scalar
+  3NF/4NF, optional A=2 many-body disable flags, pair-observables
+  record). It rejects standard/non-core profiles, non-Set-0 core files,
+  contacts, W1 tables and unknown kinds with explicit errors while
+  preserving the existing `profile=core` diagnostics.
+- `RunnerServices.cpp` now uses `CoreForceSet`/`readCoreForceSetInventory`
+  and `corePairObservablesRecord`; removed the `cgv2/ForceSet.h` include,
+  the `cgv2/inc` service include directory and the
+  `target_link_libraries(gausscode_services PUBLIC cgv2_force_sets)` link.
+  `gausscode-easy`/`gausscode-expert` now link only gausscode libraries;
+  `cgv2/` and `gausscode-cgv2` remain in place for legacy
+  Set-1/Set-2/state-export compatibility.
+- Rewrote `TestTwoRunnerGolden` without cgv2 headers or the
+  `gausscode-cgv2` binary: it reads the temporary zero-contact
+  inventories through `OperatorInventory` and regenerates the baseline
+  through `sectorSpecFromInventory`/`PerturbativeSector`, checking both
+  the legacy baseline and the engine rows/source splits. Moved the target
+  and test out of `cgv2/CMakeLists.txt` into the top-level CMake file
+  (`shared;slow;golden;two-runner` labels).
+- Added `TestTwoRunnerCli` checks that the core reader rejects a
+  `DerivativeContact` term and a `profile=core` Set-1 inventory.
+- Filed O66 for retiring `cgv2/`, `gausscode-cgv2`, cgv2 tests/docs and
+  remaining callers after two-runner parity/caller migration; updated
+  `docs/open-items.md`, `docs/README.md`, `docs/forces.md`,
+  `docs/manual.md` and `docs/two-runner-plan.md`.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (default, heavy, legacy Python and `check_examples.py` OK);
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-27: R264 derivative-free A=5/6 Set-0 cluster engine and audit fixes
 
 - Added `EngineSupport.h/.cpp` (shared core operator validation, retained

@@ -212,11 +212,12 @@ target_compile_options(gausscode_basis_service PRIVATE
   -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
 add_library(gausscode_services STATIC
+  cpp/src/CoreForceSet.cpp
   cpp/src/RunnerServices.cpp)
 target_link_libraries(gausscode_services PUBLIC
   gausscode_engine_api gausscode_cli gausscode_core)
 target_include_directories(gausscode_services PUBLIC
-  cpp/inc ${CMAKE_BINARY_DIR}/generated cgv2/inc)
+  cpp/inc ${CMAKE_BINARY_DIR}/generated)
 target_compile_options(gausscode_services PRIVATE
   -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
@@ -368,6 +369,18 @@ target_compile_definitions(TestTwoRunnerCli PRIVATE
 add_dependencies(TestTwoRunnerCli gausscode-easy gausscode-expert gausscode-basis)
 add_test(NAME TestTwoRunnerCli COMMAND TestTwoRunnerCli)
 set_tests_properties(TestTwoRunnerCli PROPERTIES LABELS "shared;fast;cli")
+
+# R265: Set-0 core golden baseline/source-split contract test (moved out of
+# cgv2 and driven by the legacy driver directly).
+add_executable(TestTwoRunnerGolden cpp/tests/TestTwoRunnerGolden.cpp)
+target_link_libraries(TestTwoRunnerGolden PRIVATE
+  gausscode_services gausscode_engine_set0 gausscode_cli gausscode_core)
+target_compile_options(TestTwoRunnerGolden PRIVATE -Wall -Wextra)
+target_compile_definitions(TestTwoRunnerGolden PRIVATE
+  GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME TestTwoRunnerGolden COMMAND TestTwoRunnerGolden)
+set_tests_properties(TestTwoRunnerGolden PROPERTIES
+  LABELS "shared;slow;golden;two-runner")
 gausscode_add_test(TestSvmApp LABELS "shared;fast;cli")
 add_dependencies(TestSvmApp gausscode gausscode-svm)
 gausscode_add_test(TestDirectApp LABELS "shared;fast;cli")
@@ -696,7 +709,6 @@ elseif(GAUSSCODE_NN2B_DIR)
 endif()
 
 add_subdirectory(cgv2)
-target_link_libraries(gausscode_services PUBLIC cgv2_force_sets)
 
 # Native tests use one OpenMP thread each under parallel CTest; the Python
 # fixture generators and heavy scans keep the default environment (the

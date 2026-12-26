@@ -75,23 +75,7 @@ add_test(NAME TestCgv2Invariants COMMAND TestCgv2Invariants)
 set_tests_properties(TestCgv2Invariants PROPERTIES
   LABELS "cgv2;slow;invariants")
 
-# R255: Set-0 core golden rows are regenerated from temporary
-# zero-strength-contact copies of the default inventories.
-add_executable(TestTwoRunnerGolden ../cpp/tests/TestTwoRunnerGolden.cpp)
-target_link_libraries(TestTwoRunnerGolden PRIVATE
-  cgv2_force_sets gausscode_services gausscode_engine_analytic
-  gausscode_core)
-target_compile_options(TestTwoRunnerGolden PRIVATE -Wall -Wextra)
-target_compile_definitions(TestTwoRunnerGolden PRIVATE
-  GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
-  CGV2_BINARY="$<TARGET_FILE:gausscode-cgv2>")
-add_dependencies(TestTwoRunnerGolden gausscode-cgv2)
-add_test(NAME TestTwoRunnerGolden COMMAND TestTwoRunnerGolden)
-set_tests_properties(TestTwoRunnerGolden PROPERTIES
-  LABELS "cgv2;slow;golden;two-runner")
-
 # Match the top-level native-test OpenMP pin.
 set_property(TEST TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
   TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants TestCgv2Cli
-  TestTwoRunnerGolden
   APPEND PROPERTY ENVIRONMENT "OMP_NUM_THREADS=1")

@@ -1154,8 +1154,12 @@ degenerate J=1/2,3/2 partners). The cgv1 `gausscode` CLI (including its
 
 R253/R254 adds the metadata-driven two-runner framework over the
 `gausscode_model`, `gausscode_engine_api`, `gausscode_engine_analytic`,
-`gausscode_services` and `gausscode_runner` libraries. Existing
-`gausscode` and `gausscode-cgv2` behavior is unchanged. The temporary
+`gausscode_services` and `gausscode_runner` libraries. R265 reads
+`profile = core` inventories through the gausscode-owned
+`CoreForceSet` service, so the two-runner binaries do not include or
+link `cgv2/` or `cgv2_force_sets`; existing `gausscode` and
+`gausscode-cgv2` behavior is unchanged (cgv2 remains legacy
+compatibility pending O66). The temporary
 high-level entrypoint is `build/gausscode-easy`; the low-level entrypoint
 is `build/gausscode-expert`. Both use the shared command/option/job-key
 metadata table (`RunnerMetadata.h`, in `gausscode_cli`) and the same

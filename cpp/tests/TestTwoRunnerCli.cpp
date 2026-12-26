@@ -1072,6 +1072,32 @@ int main() {
                          "\" --inventory \"" + invCore + "\" --check --explain",
                      out, err) != 0);
     CHECK(readAll(err).find("cannot be combined") != std::string::npos);
+    // R265 gausscode-owned core reader rejects contacts/tables and
+    // non-Set-0 profile=core inventories.
+    const fs::path coreContact = dir / "core-contact.inv";
+    writeText(coreContact,
+              readAll(invCore) +
+                  "term label=c1s0-w1 kind=DerivativeContact channel=1S0 "
+                  "placement=W1 strength=0.0 regulator=none source=test\n");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreContact.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(
+        readAll(err).find("profile=core does not support DerivativeContact") !=
+        std::string::npos);
+    const fs::path coreSet1 = dir / "core-set1.inv";
+    std::string coreSet1Text = readAll(invCore);
+    const size_t forceSetPos = coreSet1Text.find("force_set = 0");
+    if (forceSetPos != std::string::npos)
+      coreSet1Text.replace(forceSetPos, std::string("force_set = 0").size(),
+                           "force_set = 1");
+    writeText(coreSet1, coreSet1Text);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreSet1.string() +
+                         "\" --particles 5",
+                     out, err) != 0);
+    CHECK(readAll(err).find("profile=core Set-0") != std::string::npos);
   }
 
   // 5b. Remaining high-level run options parsed and handled.

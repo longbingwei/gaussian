@@ -1,6 +1,7 @@
-// R254: shared runner services and input adapters. The force-set/cgv2 and
-// fixture details stay in this service layer; both command profiles consume
-// only OperatorSet/RunRequest and the prepared outputs below.
+// R254/R265: shared runner services and input adapters. The core force-set
+// and fixture details stay in this service layer behind a gausscode-owned
+// profile=core reader; both command profiles consume only OperatorSet/
+// RunRequest and the prepared outputs below.
 #include "gausscode/RunnerServices.h"
 
 #include <cmath>
@@ -10,8 +11,8 @@
 #include <sstream>
 #include <stdexcept>
 
-#include "cgv2/ForceSet.h"
 #include "gausscode/Cli.h"
+#include "gausscode/CoreForceSet.h"
 #include "gausscode/Csv.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/FixtureIo.h"
@@ -22,44 +23,37 @@
 namespace gausscode {
 namespace {
 
-OperatorTerm cgv2PairTerm(OperatorPlacement placement, const std::string &label,
-                          const cgv2::PairTerm &pair) {
-  return makePairSeparableTerm(placement, label, pair.value.singlet,
-                               pair.value.triplet, pair.value.singletRangeFm,
-                               pair.value.tripletRangeFm);
+OperatorTerm corePairTerm(OperatorPlacement placement, const std::string &label,
+                          const CorePairForce &pair) {
+  return makePairSeparableTerm(placement, label, pair.singletMev,
+                               pair.tripletMev, pair.singletRangeFm,
+                               pair.tripletRangeFm);
 }
 
-OperatorTerm cgv2ManyBodyTerm(OperatorPlacement placement,
+OperatorTerm coreManyBodyTerm(OperatorPlacement placement,
                               const std::string &label,
-                              const cgv2::ManyBodyTerm &body) {
+                              const CoreManyBodyForce &body) {
   return makeManyBodyScalarTerm(placement, label, body.bodyRank, body.kappaFm2,
-                                body.strength);
+                                body.strengthMev);
 }
 
-OperatorSet operatorSetFromForceSet(const cgv2::ResolvedForceSet &forceSet) {
-  if (!forceSet.coreProfile)
-    throw std::invalid_argument(
-        "two-runner initial engine requires a profile=core force-set "
-        "inventory");
-  if (!forceSet.contacts.empty() || forceSet.w1Table)
-    throw std::invalid_argument(
-        "two-runner core profile does not support contacts or W1 tables");
+OperatorSet operatorSetFromForceSet(const CoreForceSet &forceSet) {
   OperatorSet out;
-  out.terms.push_back(cgv2PairTerm(OperatorPlacement::H0, forceSet.h0Pair.label,
+  out.terms.push_back(corePairTerm(OperatorPlacement::H0, forceSet.h0Pair.label,
                                    forceSet.h0Pair));
   if (forceSet.h0ThreeNf)
-    out.terms.push_back(cgv2ManyBodyTerm(
+    out.terms.push_back(coreManyBodyTerm(
         OperatorPlacement::H0, forceSet.h0ThreeNf->label, *forceSet.h0ThreeNf));
   if (forceSet.h0FourNf)
-    out.terms.push_back(cgv2ManyBodyTerm(
+    out.terms.push_back(coreManyBodyTerm(
         OperatorPlacement::H0, forceSet.h0FourNf->label, *forceSet.h0FourNf));
-  out.terms.push_back(cgv2PairTerm(OperatorPlacement::W1, forceSet.w1Pair.label,
+  out.terms.push_back(corePairTerm(OperatorPlacement::W1, forceSet.w1Pair.label,
                                    forceSet.w1Pair));
   if (forceSet.w1ThreeNf)
-    out.terms.push_back(cgv2ManyBodyTerm(
+    out.terms.push_back(coreManyBodyTerm(
         OperatorPlacement::W1, forceSet.w1ThreeNf->label, *forceSet.w1ThreeNf));
   if (forceSet.w1FourNf)
-    out.terms.push_back(cgv2ManyBodyTerm(
+    out.terms.push_back(coreManyBodyTerm(
         OperatorPlacement::W1, forceSet.w1FourNf->label, *forceSet.w1FourNf));
   return out;
 }
@@ -196,18 +190,18 @@ std::string encodeRecordToken(const std::string &text) {
   return out;
 }
 
-std::optional<cgv2::ForceSet>
+std::optional<int>
 parseExpectedForceSet(const std::map<std::string, std::string> &values) {
   const auto it = values.find("force_set");
   if (it == values.end())
     return std::nullopt;
   const std::string &v = it->second;
   if (v == "0" || v == "set0")
-    return cgv2::ForceSet::Set0;
+    return 0;
   if (v == "1" || v == "set1")
-    return cgv2::ForceSet::Set1;
+    return 1;
   if (v == "2" || v == "set2")
-    return cgv2::ForceSet::Set2;
+    return 2;
   throw std::runtime_error("force_set expects 0, 1 or 2 (got '" + v + "')");
 }
 
@@ -215,7 +209,7 @@ struct CoreLoaded {
   bool haveFixture{false};
   Fixture fixture;
   int particleContext{0};
-  cgv2::ResolvedForceSet forceSet;
+  CoreForceSet forceSet;
   OperatorSet operators;
 };
 
@@ -239,35 +233,33 @@ CoreLoaded loadCoreInputs(const std::string &inventoryPath,
                                std::to_string(out.fixture.particles) + "'");
     out.particleContext = particles;
   }
-  const std::optional<cgv2::ForceSet> expected = parseExpectedForceSet(values);
-  cgv2::ReadOptions read;
+  const std::optional<int> expected = parseExpectedForceSet(values);
+  CoreForceSetReadOptions read;
   read.expectedSet = expected;
-  if (out.haveFixture)
-    read.physConst = out.fixture.physConst;
   if (out.particleContext == 2) {
     read.disableH0ThreeNf = true;
     read.disableH0FourNf = true;
     read.disableW1ThreeNf = true;
     read.disableW1FourNf = true;
   }
-  out.forceSet = cgv2::readForceSetInventory(inventoryPath, read);
+  out.forceSet = readCoreForceSetInventory(inventoryPath, read);
   if (!out.forceSet.coreProfile)
     throw std::runtime_error(
         "gausscode-easy requires a profile=core force-set inventory");
-  if (out.forceSet.set != cgv2::ForceSet::Set0)
+  if (out.forceSet.forceSetName != "0")
     throw std::runtime_error("gausscode-easy initial slice supports Set 0");
   out.operators = operatorSetFromForceSet(out.forceSet);
   return out;
 }
 
-PerturbativeSummaryContext makeSummaryContext(const cgv2::ResolvedForceSet &fs,
+PerturbativeSummaryContext makeSummaryContext(const CoreForceSet &fs,
                                               const RunRequest &request,
                                               const Fixture *fixture) {
   PerturbativeSummaryContext ctx;
   ctx.stopLevel = runStopName(request.stop);
-  ctx.pairObservables = cgv2::pairObservablesRecord(
-      fs, fixture ? fixture->physConst : PhysConst{});
-  auto add = [&](const char *placement, const cgv2::ManyBodyTerm *term) {
+  ctx.pairObservables =
+      corePairObservablesRecord(fs, fixture ? fixture->physConst : PhysConst{});
+  auto add = [&](const char *placement, const CoreManyBodyForce *term) {
     if (!term)
       return;
     PerturbativeSummaryManyBody item;
@@ -275,7 +267,7 @@ PerturbativeSummaryContext makeSummaryContext(const cgv2::ResolvedForceSet &fs,
     item.bodyRank = term->bodyRank;
     item.label = term->label;
     item.kappaFm2 = term->kappaFm2;
-    item.strengthMev = term->strength;
+    item.strengthMev = term->strengthMev;
     item.source = term->source;
     ctx.manyBody.push_back(item);
   };
@@ -609,10 +601,10 @@ loadCoreForceSetView(const std::string &inventoryPath,
   const CoreLoaded loaded = loadCoreInputs(inventoryPath, basisPath, values);
   CoreForceSetView view;
   view.operators = loaded.operators;
-  view.forceSetName = cgv2::forceSetName(loaded.forceSet.set);
-  view.h0ModelName = cgv2::h0ModelName(loaded.forceSet.h0Model);
+  view.forceSetName = loaded.forceSet.forceSetName;
+  view.h0ModelName = loaded.forceSet.h0ModelName;
   view.parameterSet = loaded.forceSet.parameterSet;
-  view.summary.pairObservables = cgv2::pairObservablesRecord(
+  view.summary.pairObservables = corePairObservablesRecord(
       loaded.forceSet,
       loaded.haveFixture ? loaded.fixture.physConst : PhysConst{});
   view.particles = loaded.particleContext;
@@ -669,7 +661,7 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
       values.count("sector") ? values.at("sector") : std::string();
   const std::vector<RunCase> cases = makeRunCases(
       fixture.particles, sectorText, cluster.channel, fixture, twoMT);
-  const std::string h0Model = cgv2::h0ModelName(loaded.forceSet.h0Model);
+  const std::string h0Model = loaded.forceSet.h0ModelName;
   RunRequest request =
       makeRunRequest(fixture, system, loaded.operators, cases, h0, tol, stop,
                      loaded.forceSet.parameterSet, "0", h0Model);
@@ -678,7 +670,7 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
   applySvmOptionsFromValues(values, request);
   PreparedCoreRun out;
   out.summary = makeSummaryContext(loaded.forceSet, request, &fixture);
-  out.forceSetName = cgv2::forceSetName(loaded.forceSet.set);
+  out.forceSetName = loaded.forceSet.forceSetName;
   out.h0ModelName = h0Model;
   out.parameterSet = loaded.forceSet.parameterSet;
   out.system = system;

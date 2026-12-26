@@ -576,9 +576,15 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   (O65); A=5/6 reference/response SVM remain unsupported.
   `gausscode-expert` provides explicit analytic `solve`/`perturb`
   commands (`--pair-h0`, `--pair-w1`, repeatable `--term`/`--term-w1`,
-  plus A=5/6 `--component`/`--channel`). Shared output is CSV/table;
-  radii are deferred (O64) with explicit `n/a` and `radii=not-computed`,
-  and radius-dependent options/job keys are rejected.
+  plus A=5/6 `--component`/`--channel`). R265 moves the two-runner
+  `profile = core` inventory reader to the gausscode-owned
+  `CoreForceSet.h/.cpp` service; `gausscode_services` no longer includes
+  `cgv2/` headers or links `cgv2_force_sets`, and the two-runner
+  binaries depend only on gausscode libraries (`cgv2/` and
+  `gausscode-cgv2` remain as legacy compatibility pending O66). Shared
+  output is CSV/table; radii are deferred (O64) with explicit `n/a` and
+  `radii=not-computed`, and radius-dependent options/job keys are
+  rejected.
 - R257 adds reference-state SVM options shared by both runners for A=3/4
   (`--reference-svm`, `--svm-max-shapes`, `--svm-batch-size`,
   `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`,

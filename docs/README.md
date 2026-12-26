@@ -28,7 +28,7 @@ memos live in `../legacy/` (`../legacy/README.md`,
 | `two-runner-plan.md` | two-runner restructuring plan: high-level `gausscode`, low-level `gausscode-expert`, thin B-lite `OperatorSet`/engine slice, Set-0 core without W1 derivative contacts, metadata runner framework, kernel-rebuild boundary | plan |
 | `cgv2.md` | CG-v2 force-set design/spec: normative Set 0/1/2 physics/schema/validation, binding invariants, candidate architecture, symmetry/conservation capability inquiry design, parked Set-3/A=7-8/symmetry spikes and staged oracle-parity tests | design |
 | `a6-all-component-plan.md` | O45 design note for all-component A=6 perturbation: selected-component driver audit, component/multiplet structure, component-loop vs full-driver options, validation plan, CLI/record/CSV design and open decisions (R169, pending review) | plan |
-| `open-items.md` | living register of open work (O01–O65; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
+| `open-items.md` | living register of open work (O01–O66; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
 | `archive/README.md` | archive index: historical plans, audits and superseded design records (`CG_CPP_Plan.md`, `audit.md`, `cgv2-fdv2-review.md`, `force-set-refactor-plan.md`, `cli-ui-plan.md`, `test-suite-split-plan.md`, `refacCGv1.md`); not current documentation | archive |
 | `../legacy/README.md` | frozen legacy Python reference: install/run/Python interface, legacy job files and tests | legacy |

@@ -448,8 +448,11 @@ O65.
 ### Phase 7 — Cleanup
 
 - Remove old service CLIs/aliases and the compatibility facade after
-  parity.
-- Close O59/O60/O61 as appropriate.
+  parity. R265 already decoupled the two-runner services from
+  `cgv2_force_sets` via the gausscode-owned `CoreForceSet` reader;
+  retiring `cgv2/`, `gausscode-cgv2`, its tests/docs and remaining
+  callers is tracked as O66.
+- Close O59/O60/O61/O66 as appropriate.
 - Update docs/open-items/worklog.
 
 ## 9. Tests and gates
