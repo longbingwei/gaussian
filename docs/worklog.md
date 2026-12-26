@@ -1,3 +1,27 @@
+# 2026-12-26: R262 type BasisService and unify basis metadata/parsing
+
+- Added typed `BasisService.h`/`BasisService.cpp` (`BasisRequest`/
+  `BasisResult`, `executeBasisService`) and rewrote `BasisCli.cpp` as a
+  thin metadata-driven adapter: basis options now parse through the
+  single `RunnerMetadata` table, eliminating the duplicated parser/help
+  and drift (including the `--overlap_tolerance` alias, `--levels`
+  semantics, and multi-value `--traps`). Help is generated from the same
+  metadata via `runnerCommandOptionsHelp`.
+- Split `gausscode_basis_service` out of `gausscode_services`; basis-only
+  apps (`gausscode`, `gausscode-basis`, etc.) no longer link the cgv2
+  force-set adapter through `gausscode_services`. `gausscode_runner`
+  links both basis service and runner services.
+- Updated basis command metadata required-field text for import
+  (`widths`, matching direction/L1/L2 files), added L=2 import tests,
+  byte-for-byte expert-vs-`gausscode-basis` parity, typed service direct
+  test, `--traps` multi-value parsing and alias smoke.
+- Updated `docs/manual.md`, `docs/forces.md`,
+  `examples/force-sets/README.md`.
+- Checks: full `cmake --build build --parallel 12 --target check-all`
+  passed (98 default tests, 4 heavy tests, 23 legacy Python tests and
+  `check_examples.py` OK); `TestBasisCli` and runner tests passed;
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-26: R261 add BasisService-backed gausscode-expert basis command
 
 - Moved the shared basis generation/import implementation (`BasisCli.cpp`)

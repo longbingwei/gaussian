@@ -13,6 +13,7 @@
 
 #include <unistd.h>
 
+#include "gausscode/BasisService.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/RunnerMetadata.h"
 
@@ -413,6 +414,11 @@ void checkMetadata() {
         RunnerProfile::Easy, {"--response-svm", "--response-candidates", "x"},
         "run");
     CHECK(responseBoundary.has("response-svm"));
+    const RunnerParsedArgs traps =
+        parseRunnerArgs(RunnerProfile::Expert, {"--traps", "0", "2"}, "basis");
+    CHECK(traps.has("traps") && traps.values.at("traps").size() == 2);
+    CHECK(runnerUsage(RunnerProfile::Expert, "gausscode-expert basis", "basis")
+              .find("import also widths") != std::string::npos);
   }
 }
 
@@ -1169,6 +1175,29 @@ int main() {
     const Fixture fx0 = readFixture(basisL0.string());
     CHECK(fx0.particles == 3 && fx0.basis.dim == 2 && fx0.basis.shapes == 4);
 
+    const fs::path cliL0 = dir / "cli_basis_l0.txt";
+    CHECK(runCapture(BASIS_BINARY,
+                     "triton --kind spin-local --family trial "
+                     "--shapes 4 --seed 7 --range 2.0 --strength 0 "
+                     "--spin-strength 0 --traps 0 --out \"" +
+                         cliL0.string() + "\"",
+                     out, err) == 0);
+    CHECK(readAll(cliL0) == readAll(basisL0));
+
+    BasisRequest typed;
+    typed.system = "triton";
+    typed.outPath = (dir / "service_basis_l0.txt").string();
+    typed.kind = "spin-local";
+    typed.family = "trial";
+    typed.shapes = 2;
+    typed.seed = 7;
+    typed.hasSeed = true;
+    typed.hasTraps = true;
+    typed.traps = {0.0};
+    const BasisResult typedResult = executeBasisService(typed);
+    CHECK(typedResult.shapes == 2 && fs::exists(typedResult.outputPath));
+    CHECK(readFixture(typedResult.outputPath).basis.shapes == 2);
+
     const fs::path basisL1 = dir / "expert_basis_l1.txt";
     CHECK(runCapture(expert,
                      "basis triton --kind spin-local --family trial "
@@ -1211,6 +1240,20 @@ int main() {
     CHECK(fxi.particles == 3 && fxi.hasL1Basis);
     if (fxi.hasL1Basis)
       CHECK(fxi.l1Basis.shapes == 2 && fxi.l1Basis.dim == 2);
+
+    const fs::path basisImportL2 = dir / "expert_basis_import_l2.txt";
+    CHECK(runCapture(expert,
+                     "basis import triton --out \"" + basisImportL2.string() +
+                         "\" --widths \"" + widths.string() +
+                         "\" --directions \"" + directions.string() +
+                         "\" --kind spin-local --l2-widths \"" +
+                         widths.string() + "\" --l2-directions \"" +
+                         directions.string() + "\" --overlap_tolerance 1e-8",
+                     out, err) == 0);
+    const Fixture fxl2 = readFixture(basisImportL2.string());
+    CHECK(fxl2.particles == 3 && fxl2.hasL2Basis);
+    if (fxl2.hasL2Basis)
+      CHECK(fxl2.l2Basis.shapes == 2 && fxl2.l2Basis.dim == 2);
   }
 
   fs::remove_all(dir);

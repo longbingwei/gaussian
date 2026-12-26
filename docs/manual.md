@@ -796,11 +796,17 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 ## Basis generation and import
 
-`gausscode basis`, `gausscode-basis` and `gausscode-expert basis` all use
-the shared `BasisService` implementation (`BasisCli.cpp`, compiled in
-`gausscode_services`). The expert command supports the same L=0/L=1/L=2
-generation and import options, including `--orbital-l 0|1|2`,
-`--l1-widths/--l1-directions` and `--l2-widths/--l2-directions`.
+`gausscode basis`, `gausscode-basis` and `gausscode-expert basis` all
+parse the shared runner metadata into a typed `BasisRequest` and call
+`executeBasisService` (`BasisService.cpp`, compiled with its thin
+`BasisCli.cpp` adapter in the `gausscode_basis_service` target). This
+keeps option names/help/validation in one metadata table and avoids the
+cgv2 force-set link dependency for basis-only binaries. The expert
+command supports the same L=0/L=1/L=2 generation and import options,
+including `--orbital-l 0|1|2`, `--l1-widths/--l1-directions` and
+`--l2-widths/--l2-directions`; import requires `--widths` plus matching
+direction files for L=1/L=2 blocks, and `--traps` accepts multiple
+frequencies.
 
 - `gausscode basis <system> --out FILE [--kind separable|local|spin-local]
   [--family compact|trial] [--shapes N] [--seed N] [--range FM]

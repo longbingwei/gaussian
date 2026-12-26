@@ -176,8 +176,18 @@ target_link_libraries(gausscode_engine_analytic PUBLIC
 target_compile_options(gausscode_engine_analytic PRIVATE
   -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
+# R262: typed basis service plus its thin metadata-driven CLI adapter.
+# Kept separate from gausscode_services so basis-only binaries do not pull
+# the cgv2 force-set adapter through the runner services.
+add_library(gausscode_basis_service STATIC
+  cpp/src/BasisService.cpp
+  cpp/src/BasisCli.cpp)
+target_link_libraries(gausscode_basis_service PUBLIC
+  gausscode_cli gausscode_core)
+target_compile_options(gausscode_basis_service PRIVATE
+  -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+
 add_library(gausscode_services STATIC
-  cpp/src/BasisCli.cpp
   cpp/src/RunnerServices.cpp)
 target_link_libraries(gausscode_services PUBLIC
   gausscode_engine_api gausscode_cli gausscode_core)
@@ -194,7 +204,7 @@ add_library(gausscode_apps STATIC
   cpp/src/GausscodeDirectHandler.cpp
   cpp/src/GausscodeLegacyHandler.cpp)
 target_link_libraries(gausscode_apps PUBLIC
-  gausscode_cli gausscode_core gausscode_services)
+  gausscode_cli gausscode_core gausscode_basis_service)
 target_compile_options(gausscode_apps PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
 # R254: shared two-runner command framework (no service CLIs).
@@ -203,8 +213,8 @@ add_library(gausscode_runner STATIC
   cpp/src/RunnerEasy.cpp
   cpp/src/RunnerExpert.cpp)
 target_link_libraries(gausscode_runner PUBLIC
-  gausscode_services gausscode_engine_analytic gausscode_engine_api
-  gausscode_model gausscode_cli gausscode_core)
+  gausscode_services gausscode_basis_service gausscode_engine_analytic
+  gausscode_engine_api gausscode_model gausscode_cli gausscode_core)
 target_compile_options(gausscode_runner PRIVATE
   -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_include_directories(gausscode_runner PUBLIC
@@ -327,8 +337,9 @@ target_compile_options(TestTwoRunnerCli PRIVATE -Wall -Wextra)
 target_compile_definitions(TestTwoRunnerCli PRIVATE
   GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
   EASY_BINARY="$<TARGET_FILE:gausscode-easy>"
-  EXPERT_BINARY="$<TARGET_FILE:gausscode-expert>")
-add_dependencies(TestTwoRunnerCli gausscode-easy gausscode-expert)
+  EXPERT_BINARY="$<TARGET_FILE:gausscode-expert>"
+  BASIS_BINARY="$<TARGET_FILE:gausscode-basis>")
+add_dependencies(TestTwoRunnerCli gausscode-easy gausscode-expert gausscode-basis)
 add_test(NAME TestTwoRunnerCli COMMAND TestTwoRunnerCli)
 set_tests_properties(TestTwoRunnerCli PROPERTIES LABELS "shared;fast;cli")
 gausscode_add_test(TestSvmApp LABELS "shared;fast;cli")

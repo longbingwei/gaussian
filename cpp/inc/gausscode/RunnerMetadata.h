@@ -45,6 +45,7 @@ struct RunnerFlagSpec {
   const char *conflicts;     // comma-separated conflicting canonical flags
   const char *requiresFlags; // comma-separated required canonical flags
   bool repeatable;
+  bool multiValue; // consume all following non-option tokens
 };
 
 const std::vector<RunnerCommandSpec> &runnerCommandSpecs(RunnerProfile profile);
@@ -62,6 +63,8 @@ std::string runnerFlagToJobKey(const std::string &flagName);
 
 std::string runnerUsage(RunnerProfile profile, const std::string &program,
                         const std::string &command = {});
+std::string runnerCommandOptionsHelp(RunnerProfile profile,
+                                     const std::string &command);
 bool isRunnerJobKey(RunnerProfile profile, const std::string &key);
 std::string runnerJobKeyNamesText(RunnerProfile profile);
 

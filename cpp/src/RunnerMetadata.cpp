@@ -17,10 +17,11 @@ RunnerFlagSpec flag(const char *name, const char *alias, const char *valueName,
                     const char *defaultValue, const char *allowedValues,
                     const char *commands, const char *conflicts = nullptr,
                     const char *requiresFlags = nullptr,
-                    bool repeatable = false) {
+                    bool repeatable = false, bool multiValue = false) {
   return RunnerFlagSpec{name,       alias,     valueName,     help,
                         takesValue, type,      defaultValue,  allowedValues,
-                        commands,   conflicts, requiresFlags, repeatable};
+                        commands,   conflicts, requiresFlags, repeatable,
+                        multiValue};
 }
 
 const char *kEasyOptionList =
@@ -58,7 +59,7 @@ const std::vector<RunnerCommandSpec> kExpertCommands = {
     {"perturb", "run analytic perturbation theory", kExpertOptionList,
      "basis,pair-h0"},
     {"basis", "generate or import a basis fixture", kExpertBasisOptionList,
-     "out"},
+     "out; import also widths (+ directions/l1-*/l2-*)"},
 };
 
 const std::vector<JobKeyInfo> kEasyJobKeys = {
@@ -221,7 +222,7 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
     flag("omega0", nullptr, "MEV", "trap hbar*omega0 in MeV", true,
          RunnerValueType::Double, nullptr, nullptr, "solve,perturb"),
     flag("levels", nullptr, "1", "number of levels", true, RunnerValueType::Int,
-         "1", "1", "solve,perturb,basis"),
+         "1", nullptr, "solve,perturb,basis"),
     flag("stop-at", "stop_at", "H0|W1|W2", "perturbation stop level", true,
          RunnerValueType::Choice, nullptr, "H0,W1,W2", "solve,perturb"),
     flag("overlap-tolerance", "overlap_tolerance", "T", "overlap tolerance",
@@ -308,7 +309,8 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
     flag("seed", nullptr, "UINTEGER", "basis generator seed", true,
          RunnerValueType::UInt64, nullptr, nullptr, "basis"),
     flag("traps", nullptr, "MW ...", "trap frequencies in MeV", true,
-         RunnerValueType::List, nullptr, nullptr, "basis"),
+         RunnerValueType::List, nullptr, nullptr, "basis", nullptr, nullptr,
+         false, true),
     flag("widths", nullptr, "PATH", "basis widths file (import)", true,
          RunnerValueType::Path, nullptr, nullptr, "basis"),
     flag("directions", nullptr, "PATH", "basis directions file (import)", true,
@@ -460,6 +462,34 @@ std::string runnerJobKeyNamesText(RunnerProfile profile) {
   return out;
 }
 
+std::string runnerCommandOptionsHelp(RunnerProfile profile,
+                                     const std::string &command) {
+  if (!findCommand(profile, command))
+    throw std::runtime_error("unknown command '" + command + "'");
+  std::ostringstream os;
+  os << "options:\n";
+  for (const RunnerFlagSpec &flag : runnerFlagSpecs(profile)) {
+    if (!runnerFlagApplicable(profile, flag, command))
+      continue;
+    os << "  --" << flag.name;
+    if (flag.takesValue && flag.valueName && *flag.valueName)
+      os << " " << flag.valueName;
+    os << "  " << flag.help;
+    if (flag.alias)
+      os << " (alias --" << flag.alias << ")";
+    if (flag.defaultValue)
+      os << " [default: " << flag.defaultValue << "]";
+    if (flag.allowedValues)
+      os << " [choices: " << flag.allowedValues << "]";
+    if (flag.repeatable)
+      os << " [repeatable]";
+    if (flag.multiValue)
+      os << " [multi-value]";
+    os << "\n";
+  }
+  return os.str();
+}
+
 std::string runnerUsage(RunnerProfile profile, const std::string &program,
                         const std::string &command) {
   std::ostringstream os;
@@ -479,24 +509,7 @@ std::string runnerUsage(RunnerProfile profile, const std::string &program,
   os << "summary: " << cmd->summary << "\n";
   if (cmd->required && *cmd->required)
     os << "required: " << cmd->required << "\n";
-  os << "options:\n";
-  for (const RunnerFlagSpec &flag : runnerFlagSpecs(profile)) {
-    if (!runnerFlagApplicable(profile, flag, command))
-      continue;
-    os << "  --" << flag.name;
-    if (flag.takesValue && flag.valueName && *flag.valueName)
-      os << " " << flag.valueName;
-    os << "  " << flag.help;
-    if (flag.alias)
-      os << " (alias --" << flag.alias << ")";
-    if (flag.defaultValue)
-      os << " [default: " << flag.defaultValue << "]";
-    if (flag.allowedValues)
-      os << " [choices: " << flag.allowedValues << "]";
-    if (flag.repeatable)
-      os << " [repeatable]";
-    os << "\n";
-  }
+  os << runnerCommandOptionsHelp(profile, command);
   if (profile == RunnerProfile::Easy && command == "job" &&
       !runnerJobKeyInfos(profile).empty()) {
     os << "job keys: " << runnerJobKeyNamesText(profile) << "\n";
@@ -550,6 +563,41 @@ RunnerParsedArgs parseRunnerArgs(RunnerProfile profile,
       out.values[spec->name].push_back("yes");
       continue;
     }
+    auto validateValue = [&](const std::string &value) {
+      validateChoice(*spec, value);
+      if (spec->type == RunnerValueType::Double)
+        (void)parseDouble(value, "--" + std::string(spec->name));
+      else if (spec->type == RunnerValueType::Int)
+        (void)parseInt(value, "--" + std::string(spec->name));
+      else if (spec->type == RunnerValueType::UInt64) {
+        uint64_t parsed = 0;
+        bool hasSeed = false;
+        try {
+          parseSeedFlag(value, parsed, hasSeed);
+        } catch (const std::exception &) {
+          throw std::runtime_error("--" + std::string(spec->name) +
+                                   " expects an unsigned integer");
+        }
+      }
+    };
+    if (spec->multiValue) {
+      if (hasInline) {
+        validateValue(inlineValue);
+        out.values[spec->name].push_back(inlineValue);
+        continue;
+      }
+      size_t count = 0;
+      while (i + 1 < args.size() && args[i + 1].rfind("--", 0) != 0) {
+        const std::string token = args[++i];
+        validateValue(token);
+        out.values[spec->name].push_back(token);
+        ++count;
+      }
+      if (count == 0)
+        throw std::runtime_error("--" + std::string(spec->name) +
+                                 " needs at least one value");
+      continue;
+    }
     std::string value;
     if (hasInline) {
       value = inlineValue;
@@ -559,21 +607,7 @@ RunnerParsedArgs parseRunnerArgs(RunnerProfile profile,
                                  " needs a value");
       value = args[++i];
     }
-    validateChoice(*spec, value);
-    if (spec->type == RunnerValueType::Double)
-      (void)parseDouble(value, "--" + std::string(spec->name));
-    else if (spec->type == RunnerValueType::Int)
-      (void)parseInt(value, "--" + std::string(spec->name));
-    else if (spec->type == RunnerValueType::UInt64) {
-      uint64_t parsed = 0;
-      bool hasSeed = false;
-      try {
-        parseSeedFlag(value, parsed, hasSeed);
-      } catch (const std::exception &) {
-        throw std::runtime_error("--" + std::string(spec->name) +
-                                 " expects an unsigned integer");
-      }
-    }
+    validateValue(value);
     out.values[spec->name].push_back(value);
   }
   for (const auto &kv : out.values) {
