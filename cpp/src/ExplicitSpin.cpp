@@ -31,6 +31,12 @@ namespace {
 
 using MatrixD = std::vector<double>;
 
+#ifdef _OPENMP
+// Small explicit-sector bases are faster serially; use one universal shape
+// threshold for the H0 separable-pair and many-body assembly loops.
+constexpr int kParallelMinShapes = 16;
+#endif
+
 MatrixD identityMatrix(int n) {
   MatrixD out((size_t)n * n, 0.0);
   for (int i = 0; i < n; ++i)
@@ -610,6 +616,10 @@ std::vector<double> explicitSeparablePairPotential(
   const auto &frames = geo.frames();
   std::vector<double> zero5(5, 0.0);
   std::vector<double> out((size_t)st.N * st.N, 0.0);
+  // Each matrix element is written by exactly one shape-row iteration (the
+  // diagonal is written twice by the same iteration), so the rows are
+  // independent; dynamic scheduling balances the triangular row work.
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *ui = (st.linear || st.quadratic)
@@ -693,6 +703,9 @@ std::vector<double> explicitSectorManyBodyMatrix(
   const double factorial = A == 2 ? 2.0 : (A == 3 ? 6.0 : 24.0);
   std::vector<double> zero5(5, 0.0);
   std::vector<double> out((size_t)st.N * st.N, 0.0);
+  // Same element-ownership and dynamic row scheduling as
+  // explicitSeparablePairPotential.
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *ui = (st.linear || st.quadratic)

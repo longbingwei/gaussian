@@ -21,6 +21,7 @@
 #endif
 
 #include "gausscode/Basis.h"
+#include "gausscode/BasisGen.h"
 #include "gausscode/Blocks.h"
 #include "gausscode/EftOperators.h"
 #include "gausscode/ExplicitMomentum.h"
@@ -2160,6 +2161,58 @@ int main() {
 #endif
     std::printf("  R224 sector matrix: %d checked, guards passed\n", checked);
     CHECK(checked > 0);
+  }
+
+  // R247: universal OpenMP shape threshold (16) and serial-vs-parallel
+  // parity for the H0 separable-pair and many-body assembly loops.
+  {
+#ifdef _OPENMP
+    const int originalThreads = omp_get_max_threads();
+    const PhysConst pc;
+    const Interaction spin =
+        makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    const Basis alphaBasis = trialShapes(4, spin, 24, 817, pc, 0);
+    const Basis tritonBasis = trialShapes(3, spin, 24, 513, pc, 0);
+    SeparablePairForce sep;
+    sep.singletMev = -12.0;
+    sep.tripletMev = -6.0;
+    sep.singletRangeFm = 1.7;
+    sep.tripletRangeFm = 1.7;
+    const std::vector<ForceTerm> terms = {ForceTerm{3, 1.0, 12.1012896718457},
+                                          ForceTerm{4, 1.2, 1.5}};
+    struct ThresholdCase {
+      const char *name;
+      int A;
+      const Basis *basis;
+      int twoS;
+      int twoT;
+    };
+    const ThresholdCase cases[] = {{"alpha", 4, &alphaBasis, 0, 0},
+                                   {"triton", 3, &tritonBasis, 1, 1}};
+    for (const ThresholdCase &tc : cases) {
+      omp_set_num_threads(1);
+      const std::vector<double> pairSerial = explicitSeparablePairPotential(
+          tc.A, *tc.basis, 2.0, tc.twoS, tc.twoT, 0, sep);
+      const std::vector<double> manySerial = explicitSectorManyBodyOperator(
+          tc.A, *tc.basis, terms, 2.0, tc.twoS, tc.twoT, 0);
+      omp_set_num_threads(4);
+      const std::vector<double> pairParallel = explicitSeparablePairPotential(
+          tc.A, *tc.basis, 2.0, tc.twoS, tc.twoT, 0, sep);
+      const std::vector<double> manyParallel = explicitSectorManyBodyOperator(
+          tc.A, *tc.basis, terms, 2.0, tc.twoS, tc.twoT, 0);
+      CHECK(pairSerial.size() == pairParallel.size());
+      CHECK(manySerial.size() == manyParallel.size());
+      if (pairSerial.size() == pairParallel.size())
+        for (size_t k = 0; k < pairSerial.size(); ++k)
+          CHECK_CLOSE(pairParallel[k], pairSerial[k], 1e-12);
+      if (manySerial.size() == manyParallel.size())
+        for (size_t k = 0; k < manySerial.size(); ++k)
+          CHECK_CLOSE(manyParallel[k], manySerial[k], 1e-12);
+      std::printf("  R247 %s 24-shape pair/3NF serial-parallel parity ok\n",
+                  tc.name);
+    }
+    omp_set_num_threads(originalThreads);
+#endif
   }
 
   return gausscode_test::finish("TestPerturbativeLevels");

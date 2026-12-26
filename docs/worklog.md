@@ -1,3 +1,31 @@
+# 2026-12-26: R247 parallelize H0 pair/3NF assembly and adopt direct OpenMP timing
+
+- `cpp/src/ExplicitSpin.cpp`: added one universal shape threshold
+  (`kParallelMinShapes = 16`, under `_OPENMP`) and
+  `#pragma omp parallel for schedule(dynamic, 1) if(n >= kParallelMinShapes)`
+  over the shape-row loop in `explicitSeparablePairPotential` and
+  `explicitSectorManyBodyMatrix`; each output element is written by one
+  row iteration (diagonal twice in the same iteration).
+- `TestPerturbativeLevels`: added 24-shape A=3/A=4 serial-vs-OpenMP-4
+  parity checks for both H0 assembly functions.
+- `docs/testing.md`: added "OpenMP timing" protocol (direct binary runs
+  with explicit `OMP_NUM_THREADS=1/4/8`, `OPENBLAS_NUM_THREADS=1`,
+  repeated wall/user/sys timings, `stop_at=H0`). Direct 640-shape H0
+  timings (OPENBLAS_NUM_THREADS=1): triton sequential 11.19 s -> 10.41 s
+  (4 threads) / 10.30 s (8) before, 12.16 -> 8.62 / 8.33 after; alpha
+  57.11 -> 54.19 / 53.90 before, 59.31 -> 22.12 / 16.99 after. Threshold
+  sweep alpha n=8/16/32: 0.075/0.075, 0.098/0.073, 0.208/0.108 s
+  (1 vs 4 threads).
+- `docs/open-items.md`: added O62 (`cgv2` prefix) for remaining serial
+  `buildExplicitSpinPrimitive` N*N assembly, `prepareSeparableSetup`,
+  canonicalize/LAPACK eigensolves, `buildExplicitSectorMatrices` serial
+  prefix, and threshold tuning; updated `docs/README.md` range to O01–O62.
+- Gates: `TestPerturbativeLevels`, `TestPpiH0`, `TestSet0A3A4` passed;
+  full `check-all --parallel 12` passed (default 95/95 in 142.15 s,
+  heavy 4/4 in 107.59 s, legacy 23/23 in 21.697 s, reference data OK
+  41.9 s); `clang-format --dry-run -Werror` on changed C++ files,
+  `git diff --check` and Markdown link check clean. No CSV/record changes.
+
 # 2026-12-26: R246 commit and document benchmark specifications
 
 - Committed the two external benchmark sources under `docs/`:

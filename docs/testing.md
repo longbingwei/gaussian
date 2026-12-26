@@ -634,7 +634,9 @@ CTest targets:
   branch with coexisting contact, Scalar3NF validation and rejections;
   fdv2 anchor on the 169-shape systematic basis with the 48-node
   pionlessG_600 H0 table: explicit -28.533746 vs spin-local -28.533764
-  vs fdv2 -28.585001 MeV (51 keV, gate 0.1 MeV; ~22 s total test). Also
+  vs fdv2 -28.585001 MeV (51 keV, gate 0.1 MeV; ~22 s total test).
+  R247 adds 24-shape A=3/A=4 serial-vs-OpenMP-4 parity checks for the
+  H0 separable-pair and many-body assembly loops. Also
   P6c-1 perturbation driver and first-order
   observables ([eq:pt-expansion], [eq:point-proton], [eq:charge]): SU(4)
   symmetry of the spin-off H0 (triton [21] degeneracy 10.353009628 MeV in
@@ -1337,6 +1339,28 @@ E2Iter -1.132973563 MeV):
 | 10 | 10 | -0.747795424 | 3.85e-1 |
 | 20 | 20 | -1.025656899 | 1.07e-1 |
 | unlimited | 28 | -1.132973563 | 2.22e-16 |
+
+## OpenMP timing
+
+CTest pins `OMP_NUM_THREADS=1` in the native test environment, so CTest
+wall times do not measure OpenMP scaling. Use direct binary runs with
+explicit thread counts and isolate BLAS threads:
+
+    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /usr/bin/time -l \
+        build/cgv2/gausscode-cgv2 job JOB stop_at=H0 --format table > /dev/null
+    OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 /usr/bin/time -l \
+        build/cgv2/gausscode-cgv2 job JOB stop_at=H0 --format table > /dev/null
+    OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 /usr/bin/time -l \
+        build/cgv2/gausscode-cgv2 job JOB stop_at=H0 --format table > /dev/null
+
+Use the same job/basis for each thread count, repeat 2–3 times, and
+record wall/user/sys plus the observed thread count (for example with
+`ps -M` during assembly). `stop_at=H0` isolates the H0 reference
+assembly. The R247 pair/3NF loops use a universal `kParallelMinShapes=16`
+threshold: tiny bases (`n < 16` shapes) take the serial path; compare
+`n = 8, 16, 32` as well as 320/640-shape bases when tuning. The
+serial/parallel numerical parity checks inside `TestPerturbativeLevels`
+use `omp_set_num_threads(1/4)` and are independent of CTest's thread pin.
 
 ## Measured run times
 

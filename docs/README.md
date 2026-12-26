@@ -26,7 +26,7 @@ memos live in `../legacy/` (`../legacy/README.md`,
 | `cgv1-app-split-plan.md` | cgv2-first CLI migration and cgv1 app split plan (O58/O59): implemented R226-R233 (`gausscode_cli`, `gausscode-basis`/`gausscode-svm`/`gausscode-direct`, test/reference-only `gausscode-legacy`, permanent in-process `gausscode` facade, frozen/deprecated Python UI); O59 evaluates facade retirement | plan |
 | `cgv2.md` | CG-v2 force-set design/spec: normative Set 0/1/2 physics/schema/validation, binding invariants, candidate architecture, symmetry/conservation capability inquiry design, parked Set-3/A=7-8/symmetry spikes and staged oracle-parity tests | design |
 | `a6-all-component-plan.md` | O45 design note for all-component A=6 perturbation: selected-component driver audit, component/multiplet structure, component-loop vs full-driver options, validation plan, CLI/record/CSV design and open decisions (R169, pending review) | plan |
-| `open-items.md` | living register of open work (O01–O61; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
+| `open-items.md` | living register of open work (O01–O62; cgv2 items carry the `cgv2` prefix) with pointers; resolved records are indexed | current |
 | `worklog.md` | dated session handoff records | current |
 | `archive/README.md` | archive index: historical plans, audits and superseded design records (`CG_CPP_Plan.md`, `audit.md`, `cgv2-fdv2-review.md`, `force-set-refactor-plan.md`, `cli-ui-plan.md`, `test-suite-split-plan.md`, `refacCGv1.md`); not current documentation | archive |
 | `../legacy/README.md` | frozen legacy Python reference: install/run/Python interface, legacy job files and tests | legacy |
