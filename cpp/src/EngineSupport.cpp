@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <cblas.h>
+
 #include "gausscode/Csv.h"
 #include "gausscode/MetricMap.h"
 #include "gausscode/Perturbation.h"
@@ -126,23 +128,15 @@ std::vector<double> retainedCongruence(const MetricMap &map,
   if (n < 1 || rank < 1 || (int)prim.size() != n * n ||
       (int)map.C.size() != n * rank)
     throw std::invalid_argument("retainedCongruence: malformed map/matrix");
+  // T = prim * C (n x rank), then out = C^T * T (rank x rank); use the
+  // linked BLAS (OpenBLAS) so large selected cluster/explicit maps benefit
+  // from threaded kernels controlled by OPENBLAS_NUM_THREADS.
   std::vector<double> temp((size_t)n * rank, 0.0);
-  for (int a = 0; a < n; ++a)
-    for (int b = 0; b < n; ++b) {
-      const double v = prim[(size_t)a * n + b];
-      if (v == 0.0)
-        continue;
-      for (int r = 0; r < rank; ++r)
-        temp[(size_t)a * rank + r] += v * map.C[(size_t)b * rank + r];
-    }
+  cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, n, rank, n, 1.0,
+              prim.data(), n, map.C.data(), rank, 0.0, temp.data(), rank);
   std::vector<double> out((size_t)rank * rank, 0.0);
-  for (int r = 0; r < rank; ++r)
-    for (int c = 0; c < rank; ++c) {
-      double sum = 0.0;
-      for (int a = 0; a < n; ++a)
-        sum += map.C[(size_t)a * rank + r] * temp[(size_t)a * rank + c];
-      out[(size_t)r * rank + c] = sum;
-    }
+  cblas_dgemm(CblasRowMajor, CblasTrans, CblasNoTrans, rank, rank, n, 1.0,
+              map.C.data(), rank, temp.data(), rank, 0.0, out.data(), rank);
   for (int r = 0; r < rank; ++r)
     for (int c = r + 1; c < rank; ++c) {
       const double v =

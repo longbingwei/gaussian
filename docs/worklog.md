@@ -1,3 +1,22 @@
+# 2026-12-27: R277 move two-runner congruence/source contractions onto BLAS
+
+- Replaced the serial doubled loops in `EngineSupport::retainedCongruence`
+  with two CBLAS `dgemm` calls (`prim * C`, then `C^T * temp`) before the
+  existing symmetry average.
+- Replaced `Perturbation::buildSources` retained-space contractions with
+  CBLAS `dgemv`: SourceTerm ket projection `C z` / bra pullback `C^T outc`
+  (keeping the rank-mismatch fallback) and dense-source matrix-vector
+  accumulation. Numerical definitions and public records are unchanged.
+- Verified that `canonicalize` and retained/explicit eigen-solves already
+  call threaded OpenBLAS CBLAS/LAPACKE kernels; documented that
+  `OPENBLAS_NUM_THREADS` isolates their thread count in `docs/testing.md`.
+  Remaining O62 follow-ups are the serial prefix of
+  `buildExplicitSectorMatrices`, threshold tuning and the A=6
+  reduced valence-exchange ket-list investigation.
+- Full gates: `check-all --parallel 12` passed (98/98 default in
+  151.4 s, 4/4 heavy, 23/23 legacy Python, reference data OK);
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-27: R276 port OpenMP shape-row parallelism to cluster builders
 
 - Added OpenMP shape-row loops (same `kParallelMinShapes = 16`

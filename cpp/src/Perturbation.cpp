@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <cblas.h>
 #include <lapacke.h>
 
 namespace gausscode {
@@ -304,11 +305,18 @@ SourceSet buildSources(const RetainedSpace &space,
       if (z2 == 0.0)
         continue; // vanishing ket slice: no provider call
       std::vector<double> cPrim((size_t)ket.inputShapes, 0.0);
-      for (int a = 0; a < ket.inputShapes; ++a) {
-        double acc = 0.0;
-        for (int k = 0; k < ket.rank; ++k)
-          acc += ket.C[(size_t)a * ket.rank + k] * state[(size_t)(kBegin + k)];
-        cPrim[(size_t)a] = acc;
+      if (kRank == ket.rank) {
+        cblas_dgemv(CblasRowMajor, CblasNoTrans, ket.inputShapes, ket.rank, 1.0,
+                    ket.C.data(), ket.rank, state.data() + kBegin, 1, 0.0,
+                    cPrim.data(), 1);
+      } else {
+        for (int a = 0; a < ket.inputShapes; ++a) {
+          double acc = 0.0;
+          for (int k = 0; k < kRank; ++k)
+            acc +=
+                ket.C[(size_t)a * ket.rank + k] * state[(size_t)(kBegin + k)];
+          cPrim[(size_t)a] = acc;
+        }
       }
       const std::vector<double> outc = term.op(cPrim);
       ++out.evaluations;
@@ -316,12 +324,9 @@ SourceSet buildSources(const RetainedSpace &space,
         throw std::invalid_argument(
             "buildSources: primitive output size mismatch");
       const int bBegin = space.offsets[(size_t)term.braBlock];
-      for (int r = 0; r < bra.rank; ++r) {
-        double acc = 0.0;
-        for (int a = 0; a < bra.inputShapes; ++a)
-          acc += bra.C[(size_t)a * bra.rank + r] * outc[(size_t)a];
-        total[(size_t)(bBegin + r)] += acc;
-      }
+      cblas_dgemv(CblasRowMajor, CblasTrans, bra.inputShapes, bra.rank, 1.0,
+                  bra.C.data(), bra.rank, outc.data(), 1, 1.0,
+                  total.data() + bBegin, 1);
     }
     if (cache)
       cache->store(key, hash, total);
@@ -365,13 +370,9 @@ SourceSet buildSources(const RetainedSpace &space,
     std::vector<double> total((size_t)space.dim, 0.0);
     for (int ti : perName[g]) {
       const DenseSourceTerm &term = terms[(size_t)ti];
-      for (int i = 0; i < space.dim; ++i) {
-        double acc = 0.0;
-        for (int j = 0; j < space.dim; ++j)
-          acc +=
-              term.matrix[(size_t)i * space.dim + (size_t)j] * state[(size_t)j];
-        total[(size_t)i] += acc;
-      }
+      cblas_dgemv(CblasRowMajor, CblasNoTrans, space.dim, space.dim, 1.0,
+                  term.matrix.data(), space.dim, state.data(), 1, 1.0,
+                  total.data(), 1);
       ++out.evaluations;
     }
     out.sources.push_back({names[g], std::move(total)});

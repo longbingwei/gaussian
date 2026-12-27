@@ -1435,7 +1435,11 @@ explicit thread counts and isolate BLAS threads:
 Use the same job/basis for each thread count, repeat 2–3 times, and
 record wall/user/sys plus the observed thread count (for example with
 `ps -M` during assembly). `stop_at=H0` isolates the H0 reference
-assembly. The R247 pair/3NF loops use a universal `kParallelMinShapes=16`
+assembly. Two-runner `retainedCongruence`, dense source application,
+`canonicalize` and retained eigen-solves use the linked OpenBLAS CBLAS/
+LAPACKE kernels; isolate their thread count with `OPENBLAS_NUM_THREADS`
+when measuring OpenMP scaling (the CTest pin sets only
+`OMP_NUM_THREADS=1`). The R247 pair/3NF loops use a universal `kParallelMinShapes=16`
 threshold: tiny bases (`n < 16` shapes) take the serial path; compare
 `n = 8, 16, 32` as well as 320/640-shape bases when tuning. The
 serial/parallel numerical parity checks inside `TestPerturbativeLevels`
