@@ -342,6 +342,10 @@ std::vector<RunCase> makeRunCases(int particles, const std::string &sectorText,
         "A=3,4 runs require a fixture sector or sector job key");
   }
   validateSector(sector);
+  if (sector.L != 0)
+    throw std::runtime_error(
+        "two-runner core engines support L=0 reference sectors only (got L=" +
+        std::to_string(sector.L) + ")");
   return {RunCase{sector.twoS, sector.twoT, twoMT, sectorLabel(sector)}};
 }
 

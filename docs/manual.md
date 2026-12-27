@@ -1246,7 +1246,10 @@ both 3NF and 4NF. `capabilities`, `--check` and `--explain` call the
 typed `EngineCapabilities`/`Engine::validateSupport`/`Engine::validate`
 port through a shared capability block: they report the engine name,
 per-A operator families and body-rank range, validate A=2..6 contexts,
-and reject unsupported terms before solving. `reference_svm` and
+and reject unsupported terms before solving. For A=3/4 the two-runner
+core/expert engines only accept `L=0` reference sectors; `L=1/L=2`
+sector requests are rejected explicitly (`support L=0 reference sectors
+only`). The legacy direct path retains its separate L=1/L=2 support. `reference_svm` and
 `response_svm` are reported as `A=3..4` (or `unsupported (A=2)` for A=2);
 `response_candidate_svm` is reported as `unsupported (boundary only)`;
 `cluster` is reported as `A=5..6`. The combined engine's
@@ -1395,7 +1398,9 @@ paths until Phase 5.
 H0/W1, the analytic W1 `DerivativePair`
 (`--derivative-pair C2S,C2T,R`, single-use) and scalar 3NF/4NF H0/W1
 (bodyRank 3 or 4); A=2 rejects any many-body term, and check/explain
-enforce the same validation as solve.
+enforce the same validation as solve. Its A=3/4 reference sector must be
+`L=0`; `L=1/L=2` sectors are rejected by validation rather than being
+silently treated as L=0.
 A=5/6 explicit runs use the cluster branch (`--component` required,
 A=5 channel P default/S, A=6 L=0 only; positive trap); reference and
 response SVM options are rejected for A=5/6. `--derivative-pair` is

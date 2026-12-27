@@ -1,3 +1,24 @@
+# 2026-12-27: R272 freeze new force-term work; reject unsupported L>0 two-runner sectors
+
+- Recorded user directive: stop pursuing new force-term features and
+  iron out pitfalls in the existing force terms and systems; the only
+  planned new force term is Coulomb (filed as O67 design pending; O65
+  advanced W1/SD parked; remaining O63 families on hold).
+- Fixed a silent validation pitfall exposed while checking the trapped
+  3n L=1 path: `RunnerServices::makeRunCases` parsed/validated A=3/4
+  `L=1/L=2` sectors but dropped `L` into the row label, while
+  `EngineAnalytic` hardcoded `orbitalL=0`, so the run would silently
+  compute an L=0 result. Added explicit rejection of `sector.L != 0` in
+  the two-runner easy/expert request builder; legacy direct L=1/L=2
+  paths are unchanged. Added `TestTwoRunnerCli` checks for explicit
+  `--sector 1,...`, fixture sector L=1, and easy `--check`.
+- Updated `docs/manual.md`, `docs/testing.md`, `docs/open-items.md` and
+  `docs/worklog.md`.
+- Checks: targeted `TestTwoRunnerCli` and `TestTwoRunnerEngine` passed;
+  full `check-all` passed (98/98 default, 4/4 heavy, 23/23 legacy
+  Python, reference data OK); clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-27: R271 address R270 audit findings (L=1 anchor, P/F parity, docs)
 
 - Extended `independentPositionPairWave` in `TestExplicitMomentum` to

@@ -2005,6 +2005,29 @@ int main() {
     CHECK(fx1.particles == 3 && fx1.basis.shapes == 3);
     CHECK(fx1.hasSector && fx1.sector.L == 1);
     CHECK((int)fx1.basis.directions.size() == 3 * 2);
+    // Two-runner core/expert only support L=0 reference sectors: reject L>0
+    // explicitly instead of silently treating the label as an L=0 run.
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + basisL1.string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--derivative-pair 0.1,-0.05,1.7 "
+                         "--sector 1,1,3,3,-1 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("support L=0 reference sectors only") !=
+          std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + basisL1.string() +
+                         "\" --pair-h0 -17,2,-17,2 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("support L=0 reference sectors only") !=
+          std::string::npos);
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" + basisL1.string() +
+                         "\" --inventory \"" + invTriton +
+                         "\" --force-set 0 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("support L=0 reference sectors only") !=
+          std::string::npos);
 
     const fs::path basisL2 = dir / "expert_basis_l2.txt";
     CHECK(runCapture(expert,
