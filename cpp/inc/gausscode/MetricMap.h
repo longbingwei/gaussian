@@ -43,6 +43,9 @@ struct MetricMap {
 // directions); scale sensitive, so uniformly rescaled widths give a
 // different fingerprint.
 std::uint64_t basisFingerprint(const Basis &basis);
+// Exact bitwise equality of basis contents (including the sign of zero),
+// used to verify cache-key fingerprints before reusing cached setup.
+bool sameBasis(const Basis &a, const Basis &b);
 
 struct CanonicalResult {
   MetricMap map;

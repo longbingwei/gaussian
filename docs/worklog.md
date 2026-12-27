@@ -1,3 +1,26 @@
+# 2026-12-27: R278 address R274-R277 audit findings (exception safety, cache bounds, parity coverage)
+
+- Protected the new cluster OpenMP shape loops (`buildClusterSpinMatrices`
+  ell=2/scalar spin, `buildClusterSeparablePairPotential`,
+  `buildClusterDerivativePairPotential`, `buildClusterPairWavePotential`)
+  with per-thread catch and first-exception rethrow after the region, so
+  invalid/non-SPD widths throw cleanly instead of terminating inside an
+  OpenMP parallel region. Added invalid-basis tests for pair-wave and
+  ell=2 spin assembly.
+- Bound `clusterKetBuffersCached` to at most 2 entries and 256 MiB
+  (tracking actual buffer bytes; evicts old entries on insert) instead of
+  the previous 8-entry bound that could retain ~1 GB for large A=6 bases.
+  Validate `basis.particles`/`dim` before the cache lookup so invalid calls
+  cannot bypass `ketBuffers` validation on a hit; add exact `sameBasis`
+  checks (new `MetricMap::sameBasis`) on both ket-buffer and
+  `SeparableSetup` cache hits to eliminate hash-collision stale reuse.
+- Extended the serial-vs-OpenMP parity test to A=6 n=16 spin, A=6 ell=2
+  spin, A=5/A=6 pair-wave sources and an `EngineCluster` H0 solve at n=64
+  that exercises the parallel hPrim combination loop.
+- Full gates: `check-all --parallel 12` passed (98/98 default inside
+  140.1 s, 4/4 heavy, 23/23 legacy Python, reference data OK);
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-27: R277 move two-runner congruence/source contractions onto BLAS
 
 - Replaced the serial doubled loops in `EngineSupport::retainedCongruence`

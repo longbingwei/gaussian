@@ -36,6 +36,20 @@ std::uint64_t basisFingerprint(const Basis &basis) {
   return h;
 }
 
+bool sameBasis(const Basis &a, const Basis &b) {
+  if (a.particles != b.particles || a.dim != b.dim || a.shapes != b.shapes ||
+      a.widths.size() != b.widths.size() ||
+      a.directions.size() != b.directions.size())
+    return false;
+  auto equalValues = [](const std::vector<double> &x,
+                        const std::vector<double> &y) {
+    return x.empty() ||
+           std::memcmp(x.data(), y.data(), x.size() * sizeof(double)) == 0;
+  };
+  return equalValues(a.widths, b.widths) &&
+         equalValues(a.directions, b.directions);
+}
+
 CanonicalResult canonicalize(const std::vector<double> &normIn,
                              const std::vector<std::vector<double>> &operandsIn,
                              double overlapTolerance, double diagonalFloor,

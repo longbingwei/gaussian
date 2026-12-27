@@ -576,15 +576,19 @@ prepareSeparableSetup(int particles, const Basis &basis, int twoS, int twoT,
   // and every W1 pair source. The basis fingerprint keys exact contents; a
   // bounded cache avoids retaining many large test bases.
   using CacheKey = std::tuple<std::uint64_t, int, int, int, bool>;
+  struct CacheEntry {
+    Basis basis;
+    std::shared_ptr<const SeparableSetup> setup;
+  };
   const CacheKey cacheKey{basisFingerprint(basis), twoS, twoT, orbitalL,
                           withPairBlocks};
   static std::mutex cacheMutex;
-  static std::map<CacheKey, std::shared_ptr<const SeparableSetup>> cache;
+  static std::map<CacheKey, CacheEntry> cache;
   {
     std::lock_guard<std::mutex> lock(cacheMutex);
     auto it = cache.find(cacheKey);
-    if (it != cache.end())
-      return it->second;
+    if (it != cache.end() && sameBasis(it->second.basis, basis))
+      return it->second.setup;
   }
   SeparableSetup out;
   out.A = A;
@@ -669,10 +673,15 @@ prepareSeparableSetup(int particles, const Basis &basis, int twoS, int twoT,
   }
   auto shared = std::make_shared<const SeparableSetup>(std::move(out));
   std::lock_guard<std::mutex> lock(cacheMutex);
-  if (cache.size() >= 8)
+  auto existing = cache.find(cacheKey);
+  if (existing != cache.end()) {
+    if (sameBasis(existing->second.basis, basis))
+      return existing->second.setup;
+  } else if (cache.size() >= 8) {
     cache.erase(cache.begin());
-  auto inserted = cache.emplace(cacheKey, shared);
-  return inserted.first->second;
+  }
+  cache[cacheKey] = CacheEntry{basis, shared};
+  return shared;
 }
 
 std::vector<double>

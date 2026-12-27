@@ -875,14 +875,21 @@ int main() {
   }
 
 #ifdef _OPENMP
-  // R276 cluster serial/OpenMP parity on a shape count above the parallel
-  // threshold (16): spin matrices plus separable/derivative pair operators.
+  // R276/R278 cluster serial/OpenMP parity above the shape threshold (16):
+  // A=5/A=6 spin, ell=2, pair-wave, separable/derivative and the EngineCluster
+  // hPrim combination loop (n=64 triggers its 4096-element threshold).
   {
     const Basis b5 = syntheticClusterBasis(5, 16);
+    const Basis b6 = syntheticClusterBasis(6, 16);
     const PhysConst pc;
     const double rangeFm = 2.0;
     const SeparablePairForce sep{-12.0, 1.7, -6.0, 1.7};
     const DerivativePairForce dp{0.5, 0.25, 1.7};
+    NNTable table;
+    table.p = {0.4, 0.8};
+    table.w = {0.2, 0.15};
+    table.s1s0 = {0.5, 0.1, 0.1, 0.3};
+    table.s3s1 = {0.3, -0.05, -0.05, 0.2};
     auto maxDiff = [](const std::vector<double> &a,
                       const std::vector<double> &b) {
       CHECK(a.size() == b.size());
@@ -893,29 +900,99 @@ int main() {
       }
       return diff <= 1e-12 * std::max(1.0, scale);
     };
+    auto checkSpin = [&](const ClusterSpinMatrices &a,
+                         const ClusterSpinMatrices &b) {
+      CHECK(maxDiff(a.overlap, b.overlap));
+      CHECK(maxDiff(a.kinetic, b.kinetic));
+      CHECK(maxDiff(a.rho, b.rho));
+      CHECK(maxDiff(a.central, b.central));
+      CHECK(maxDiff(a.spin, b.spin));
+    };
+    auto makeH0ClusterReq = [&]() {
+      RunRequest req;
+      req.particles = 5;
+      req.system = "a5";
+      req.basis0 = syntheticClusterBasis(5, 64);
+      req.cases = {RunCase{0, 0, std::nullopt, "A=5 cluster P"}};
+      req.clusterComponent = 0;
+      req.clusterChannel = "P";
+      req.h0Mev = 20.0;
+      req.overlapTolerance = 1e-8;
+      req.basisRangeFm = 2.0;
+      req.physConst = pc;
+      req.stop = RunStop::H0;
+      req.operators.terms.push_back(
+          pairTerm(OperatorPlacement::H0, "nn-h0", 0.0, 0.0, 2.0));
+      return req;
+    };
     const int originalThreads = omp_get_max_threads();
     omp_set_num_threads(1);
-    const ClusterSpinMatrices spinSerial =
+    const ClusterSpinMatrices spin5Serial =
         buildClusterSpinMatrices(5, b5, rangeFm, pc, 1);
     const std::vector<double> sepSerial =
         buildClusterSeparablePairPotential(5, b5, sep, 1);
     const std::vector<double> dpSerial =
         buildClusterDerivativePairPotential(5, b5, dp, 1);
+    const ClusterSpinMatrices spin6Serial =
+        buildClusterSpinMatrices(6, b6, rangeFm, pc, 0);
+    const ClusterSpinMatrices spin6L2Serial =
+        buildClusterSpinMatrices(6, b6, rangeFm, pc, 2);
+    const std::vector<double> pw5Serial =
+        buildClusterPairWavePotential(5, b5, table);
+    const std::vector<double> pw6Serial =
+        buildClusterPairWavePotential(6, b6, table);
+    const std::unique_ptr<Engine> clusterEngine = makeClusterEngine();
+    const RunResult h0ClusterSerial = clusterEngine->solve(makeH0ClusterReq());
     omp_set_num_threads(4);
-    const ClusterSpinMatrices spinParallel =
+    const ClusterSpinMatrices spin5Parallel =
         buildClusterSpinMatrices(5, b5, rangeFm, pc, 1);
     const std::vector<double> sepParallel =
         buildClusterSeparablePairPotential(5, b5, sep, 1);
     const std::vector<double> dpParallel =
         buildClusterDerivativePairPotential(5, b5, dp, 1);
+    const ClusterSpinMatrices spin6Parallel =
+        buildClusterSpinMatrices(6, b6, rangeFm, pc, 0);
+    const ClusterSpinMatrices spin6L2Parallel =
+        buildClusterSpinMatrices(6, b6, rangeFm, pc, 2);
+    const std::vector<double> pw5Parallel =
+        buildClusterPairWavePotential(5, b5, table);
+    const std::vector<double> pw6Parallel =
+        buildClusterPairWavePotential(6, b6, table);
+    const RunResult h0ClusterParallel =
+        clusterEngine->solve(makeH0ClusterReq());
+    // Invalid (non-SPD) widths must still throw cleanly out of the new
+    // parallel cluster loops rather than terminating the process.
+    Basis badBasis = syntheticClusterBasis(5, 16);
+    badBasis.widths[0] = -1.0;
+    bool badThrew = false;
+    try {
+      (void)buildClusterPairWavePotential(5, badBasis, table);
+    } catch (const std::exception &) {
+      badThrew = true;
+    }
+    CHECK(badThrew);
+    badThrew = false;
+    try {
+      (void)buildClusterSpinMatrices(5, badBasis, rangeFm, pc, 2);
+    } catch (const std::exception &) {
+      badThrew = true;
+    }
+    CHECK(badThrew);
     omp_set_num_threads(originalThreads);
-    CHECK(maxDiff(spinSerial.overlap, spinParallel.overlap));
-    CHECK(maxDiff(spinSerial.kinetic, spinParallel.kinetic));
-    CHECK(maxDiff(spinSerial.rho, spinParallel.rho));
-    CHECK(maxDiff(spinSerial.central, spinParallel.central));
-    CHECK(maxDiff(spinSerial.spin, spinParallel.spin));
+    checkSpin(spin5Serial, spin5Parallel);
     CHECK(maxDiff(sepSerial, sepParallel));
     CHECK(maxDiff(dpSerial, dpParallel));
+    checkSpin(spin6Serial, spin6Parallel);
+    checkSpin(spin6L2Serial, spin6L2Parallel);
+    CHECK(maxDiff(pw5Serial, pw5Parallel));
+    CHECK(maxDiff(pw6Serial, pw6Parallel));
+    CHECK(h0ClusterSerial.rows.size() == 1);
+    CHECK(h0ClusterParallel.rows.size() == 1);
+    if (h0ClusterSerial.rows.size() == 1 &&
+        h0ClusterParallel.rows.size() == 1) {
+      CHECK_CLOSE(h0ClusterParallel.rows[0].e0Mev,
+                  h0ClusterSerial.rows[0].e0Mev, 1e-12);
+    }
   }
 #endif
 

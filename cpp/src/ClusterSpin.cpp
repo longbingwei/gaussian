@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -35,26 +36,52 @@ constexpr int kParallelMinShapes = 16;
 
 // Cache the full-permutation rotated ket buffers for cluster operators. The
 // basis fingerprint includes widths and directions, so a changed basis cannot
-// reuse stale entries; keep a bounded cache because test/CLI runs may visit
-// many bases.
+// reuse stale entries. Keep a small byte-bounded cache: one A=6 basis can
+// need ~100 MB of rotated buffers, so the old 8-entry bound could retain
+// close to a gigabyte across test/CLI runs.
 std::shared_ptr<const KetBuffers> clusterKetBuffersCached(int particles,
                                                           const Basis &basis) {
+  if (basis.particles != particles || basis.dim != particles - 1)
+    throw std::invalid_argument("basis dimensions do not match particles");
+  constexpr std::size_t kMaxEntries = 2;
+  constexpr std::size_t kMaxBytes = 256ULL * 1024ULL * 1024ULL;
+  struct CacheEntry {
+    Basis basis;
+    std::shared_ptr<const KetBuffers> buffers;
+    std::size_t bytes{0};
+  };
   static std::mutex mutex;
-  static std::map<std::uint64_t, std::shared_ptr<const KetBuffers>> cache;
+  static std::map<std::uint64_t, CacheEntry> cache;
+  static std::size_t cachedBytes = 0;
   const std::uint64_t key = basisFingerprint(basis);
   {
     std::lock_guard<std::mutex> lock(mutex);
     auto it = cache.find(key);
-    if (it != cache.end())
-      return it->second;
+    if (it != cache.end() && sameBasis(it->second.basis, basis))
+      return it->second.buffers;
   }
   auto buffers = std::make_shared<KetBuffers>(
       ketBuffers(particles, basis, false, nullptr));
+  const std::size_t bytes = buffers->offsets.size() * sizeof(int) +
+                            buffers->widths.size() * sizeof(double) +
+                            buffers->directions.size() * sizeof(double) +
+                            buffers->weights.size() * sizeof(double);
   std::lock_guard<std::mutex> lock(mutex);
-  if (cache.size() >= 8)
+  auto existing = cache.find(key);
+  if (existing != cache.end()) {
+    if (sameBasis(existing->second.basis, basis))
+      return existing->second.buffers;
+    cachedBytes -= existing->second.bytes;
+    cache.erase(existing);
+  }
+  while (!cache.empty() &&
+         (cache.size() >= kMaxEntries || cachedBytes + bytes > kMaxBytes)) {
+    cachedBytes -= cache.begin()->second.bytes;
     cache.erase(cache.begin());
-  auto inserted = cache.emplace(key, buffers);
-  return inserted.first->second;
+  }
+  auto inserted = cache.emplace(key, CacheEntry{basis, buffers, bytes});
+  cachedBytes += bytes;
+  return inserted.first->second.buffers;
 }
 
 // Cholesky inverse and determinant of a small SPD matrix (d <= 5). The
@@ -355,56 +382,69 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
     std::vector<double> smallR((size_t)n * n, 0.0);
     std::vector<double> smallC((size_t)n * n, 0.0);
     std::vector<double> spin((size_t)N * N, 0.0);
-#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
+    std::exception_ptr firstError;
+    std::mutex errorMutex;
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)     \
+    shared(firstError, errorMutex)
     for (int i = 0; i < n; ++i) {
-      const double *Bi = &basis.widths[(size_t)i * d * d];
-      const double *ui = &basis.directions[(size_t)i * d];
-      for (int j = 0; j <= i; ++j) {
-        double sO = 0.0, sT = 0.0, sR = 0.0, sC = 0.0;
-        std::vector<double> block((size_t)nint * nint, 0.0);
-        for (int q = 0; q < nperm; ++q) {
-          const int entry = kb.offsets[(size_t)j] + q;
-          const double *Brot = &kb.widths[(size_t)entry * d * d];
-          const double *uq = &kb.directions[(size_t)entry * d];
-          double sum[25] = {}, inv[25] = {};
-          for (int z = 0; z < d * d; ++z)
-            sum[z] = Bi[z] + Brot[z];
-          const double det = spdInverseAndDet(sum, d, inv);
-          const double ov = std::pow(det, -1.5);
-          const double wq = wCluster[(size_t)q];
-          sO += wq * ov *
-                quadraticOverlap(ui, w20.data(), uq, w20.data(), inv, d);
-          sT += wq * ov *
-                quadraticKinetic(Bi, ui, w20.data(), Brot, uq, w20.data(), inv,
-                                 d);
-          sR += wq * ov * quadraticRho(ui, w20.data(), uq, w20.data(), inv, d);
-          for (int k = 0; k < npair; ++k) {
-            const double *nk = &frames[((size_t)k * d + (d - 1)) * d];
-            double cPrime[25] = {};
-            const double ratio =
-                shiftPairInverse(inv, nk, formWidth, d, cPrime);
-            const double f =
-                ov * ratio *
-                quadraticOverlap(ui, w20.data(), uq, w20.data(), cPrime, d);
-            sC += wq * f;
-            for (int a = 0; a < nint; ++a)
-              for (int b2 = 0; b2 < nint; ++b2)
-                block[(size_t)a * nint + b2] += f * spinBlocks.at(q, k, a, b2);
+      try {
+        const double *Bi = &basis.widths[(size_t)i * d * d];
+        const double *ui = &basis.directions[(size_t)i * d];
+        for (int j = 0; j <= i; ++j) {
+          double sO = 0.0, sT = 0.0, sR = 0.0, sC = 0.0;
+          std::vector<double> block((size_t)nint * nint, 0.0);
+          for (int q = 0; q < nperm; ++q) {
+            const int entry = kb.offsets[(size_t)j] + q;
+            const double *Brot = &kb.widths[(size_t)entry * d * d];
+            const double *uq = &kb.directions[(size_t)entry * d];
+            double sum[25] = {}, inv[25] = {};
+            for (int z = 0; z < d * d; ++z)
+              sum[z] = Bi[z] + Brot[z];
+            const double det = spdInverseAndDet(sum, d, inv);
+            const double ov = std::pow(det, -1.5);
+            const double wq = wCluster[(size_t)q];
+            sO += wq * ov *
+                  quadraticOverlap(ui, w20.data(), uq, w20.data(), inv, d);
+            sT += wq * ov *
+                  quadraticKinetic(Bi, ui, w20.data(), Brot, uq, w20.data(),
+                                   inv, d);
+            sR +=
+                wq * ov * quadraticRho(ui, w20.data(), uq, w20.data(), inv, d);
+            for (int k = 0; k < npair; ++k) {
+              const double *nk = &frames[((size_t)k * d + (d - 1)) * d];
+              double cPrime[25] = {};
+              const double ratio =
+                  shiftPairInverse(inv, nk, formWidth, d, cPrime);
+              const double f =
+                  ov * ratio *
+                  quadraticOverlap(ui, w20.data(), uq, w20.data(), cPrime, d);
+              sC += wq * f;
+              for (int a = 0; a < nint; ++a)
+                for (int b2 = 0; b2 < nint; ++b2)
+                  block[(size_t)a * nint + b2] +=
+                      f * spinBlocks.at(q, k, a, b2);
+            }
           }
+          smallO[(size_t)i * n + j] = smallO[(size_t)j * n + i] = sO;
+          smallT[(size_t)i * n + j] = smallT[(size_t)j * n + i] =
+              physConst.K() * sT;
+          smallR[(size_t)i * n + j] = smallR[(size_t)j * n + i] = sR;
+          smallC[(size_t)i * n + j] = smallC[(size_t)j * n + i] = sC;
+          for (int a = 0; a < nint; ++a)
+            for (int b2 = 0; b2 < nint; ++b2) {
+              const double val = block[(size_t)a * nint + b2];
+              spin[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
+              spin[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
+            }
         }
-        smallO[(size_t)i * n + j] = smallO[(size_t)j * n + i] = sO;
-        smallT[(size_t)i * n + j] = smallT[(size_t)j * n + i] =
-            physConst.K() * sT;
-        smallR[(size_t)i * n + j] = smallR[(size_t)j * n + i] = sR;
-        smallC[(size_t)i * n + j] = smallC[(size_t)j * n + i] = sC;
-        for (int a = 0; a < nint; ++a)
-          for (int b2 = 0; b2 < nint; ++b2) {
-            const double val = block[(size_t)a * nint + b2];
-            spin[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
-            spin[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
-          }
+      } catch (...) {
+        std::lock_guard<std::mutex> lock(errorMutex);
+        if (!firstError)
+          firstError = std::current_exception();
       }
     }
+    if (firstError)
+      std::rethrow_exception(firstError);
     auto copyBlockDiag = [&](const std::vector<double> &small) {
       std::vector<double> full((size_t)N * N, 0.0);
       for (int a = 0; a < nint; ++a)
@@ -478,63 +518,75 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
   const auto kbPtr = clusterKetBuffersCached(A, basis);
   const KetBuffers &kb = *kbPtr;
   std::vector<double> spin((size_t)N * N, 0.0);
-#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
+  std::exception_ptr firstError;
+  std::mutex errorMutex;
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)     \
+    shared(firstError, errorMutex)
   for (int i = 0; i < n; ++i) {
-    const double *Bi = &basis.widths[(size_t)i * d * d];
-    for (int j = 0; j <= i; ++j) {
-      std::vector<double> block((size_t)nint * nint, 0.0);
-      for (int q = 0; q < nperm; ++q) {
-        const double *Brot =
-            &kb.widths[(size_t)(kb.offsets[(size_t)j] + q) * d * d];
-        double sum[25] = {}, inv[25] = {};
-        for (int z = 0; z < d * d; ++z)
-          sum[z] = Bi[z] + Brot[z];
-        const double det = spdInverseAndDet(sum, d, inv);
-        const double ov = std::pow(det, -1.5);
-        const double *u = ell == 1 ? &basis.directions[(size_t)i * d] : nullptr;
-        const double *v =
-            ell == 1 ? &kb.directions[(size_t)(kb.offsets[(size_t)j] + q) * d]
-                     : nullptr;
-        double inner = 0.0;
-        double cu[5] = {}, cv[5] = {};
-        if (ell == 1) {
-          for (int a = 0; a < d; ++a)
-            for (int b2 = 0; b2 < d; ++b2) {
-              inner += u[a] * inv[a * d + b2] * v[b2];
-              cu[a] += inv[a * d + b2] * u[b2];
-              cv[a] += inv[a * d + b2] * v[b2];
-            }
-        }
-        for (int k = 0; k < npair; ++k) {
-          const double *nk = &frames[((size_t)k * d + (d - 1)) * d];
-          double dotn = 0.0;
-          for (int a = 0; a < d; ++a)
-            for (int b2 = 0; b2 < d; ++b2)
-              dotn += nk[a] * inv[a * d + b2] * nk[b2];
-          double local = ov * std::pow(1.0 + formWidth * dotn, -1.5);
+    try {
+      const double *Bi = &basis.widths[(size_t)i * d * d];
+      for (int j = 0; j <= i; ++j) {
+        std::vector<double> block((size_t)nint * nint, 0.0);
+        for (int q = 0; q < nperm; ++q) {
+          const double *Brot =
+              &kb.widths[(size_t)(kb.offsets[(size_t)j] + q) * d * d];
+          double sum[25] = {}, inv[25] = {};
+          for (int z = 0; z < d * d; ++z)
+            sum[z] = Bi[z] + Brot[z];
+          const double det = spdInverseAndDet(sum, d, inv);
+          const double ov = std::pow(det, -1.5);
+          const double *u =
+              ell == 1 ? &basis.directions[(size_t)i * d] : nullptr;
+          const double *v =
+              ell == 1 ? &kb.directions[(size_t)(kb.offsets[(size_t)j] + q) * d]
+                       : nullptr;
+          double inner = 0.0;
+          double cu[5] = {}, cv[5] = {};
           if (ell == 1) {
-            double cun = 0.0, cvn = 0.0;
-            for (int a = 0; a < d; ++a) {
-              cun += cu[a] * nk[a];
-              cvn += cv[a] * nk[a];
-            }
-            const double update = formWidth / (1.0 + formWidth * dotn);
-            local *= inner - update * cun * cvn;
+            for (int a = 0; a < d; ++a)
+              for (int b2 = 0; b2 < d; ++b2) {
+                inner += u[a] * inv[a * d + b2] * v[b2];
+                cu[a] += inv[a * d + b2] * u[b2];
+                cv[a] += inv[a * d + b2] * v[b2];
+              }
           }
-          for (int a = 0; a < nint; ++a)
-            for (int b2 = 0; b2 < nint; ++b2)
-              block[(size_t)a * nint + b2] +=
-                  local * spinBlocks.at(q, k, a, b2);
+          for (int k = 0; k < npair; ++k) {
+            const double *nk = &frames[((size_t)k * d + (d - 1)) * d];
+            double dotn = 0.0;
+            for (int a = 0; a < d; ++a)
+              for (int b2 = 0; b2 < d; ++b2)
+                dotn += nk[a] * inv[a * d + b2] * nk[b2];
+            double local = ov * std::pow(1.0 + formWidth * dotn, -1.5);
+            if (ell == 1) {
+              double cun = 0.0, cvn = 0.0;
+              for (int a = 0; a < d; ++a) {
+                cun += cu[a] * nk[a];
+                cvn += cv[a] * nk[a];
+              }
+              const double update = formWidth / (1.0 + formWidth * dotn);
+              local *= inner - update * cun * cvn;
+            }
+            for (int a = 0; a < nint; ++a)
+              for (int b2 = 0; b2 < nint; ++b2)
+                block[(size_t)a * nint + b2] +=
+                    local * spinBlocks.at(q, k, a, b2);
+          }
         }
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2) {
+            const double val = block[(size_t)a * nint + b2];
+            spin[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
+            spin[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
+          }
       }
-      for (int a = 0; a < nint; ++a)
-        for (int b2 = 0; b2 < nint; ++b2) {
-          const double val = block[(size_t)a * nint + b2];
-          spin[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
-          spin[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
-        }
+    } catch (...) {
+      std::lock_guard<std::mutex> lock(errorMutex);
+      if (!firstError)
+        firstError = std::current_exception();
     }
   }
+  if (firstError)
+    std::rethrow_exception(firstError);
 #pragma omp parallel for schedule(static) if (N >= kParallelMinShapes)
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
@@ -626,80 +678,90 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
   const auto kbPtr = clusterKetBuffersCached(A, basis);
   const KetBuffers &kb = *kbPtr;
   std::vector<double> zero5((size_t)d, 0.0);
+  std::exception_ptr firstError;
+  std::mutex errorMutex;
 #pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)     \
-    reduction(max : selectedScale, selectedOff)
+    reduction(max : selectedScale, selectedOff) shared(firstError, errorMutex)
   for (int i = 0; i < n; ++i) {
-    const double *Bi = &basis.widths[(size_t)i * d * d];
-    const double *ui =
-        ell > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
-    for (int j = 0; j <= i; ++j) {
-      std::vector<double> block;
-      if (!selectedFast)
-        block.assign((size_t)nint * nint, 0.0);
-      double selectedVal = 0.0;
-      for (int q = 0; q < nperm; ++q) {
-        const int entry = kb.offsets[(size_t)j] + q;
-        const double *Brot = &kb.widths[(size_t)entry * d * d];
-        const double *urot =
-            ell > 0 ? &kb.directions[(size_t)entry * d] : zero5.data();
-        for (int k = 0; k < npair; ++k) {
-          const double *F = &frames[(size_t)k * d * d];
-          double spS = 0.0;
-          if (separable.singletMev != 0.0)
-            spS = clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d, kappaS,
-                                              ell, w2);
-          double spT = 0.0;
-          if (separable.tripletMev != 0.0)
-            spT = (separable.singletMev != 0.0 && kappaT == kappaS)
-                      ? spS
-                      : clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d,
-                                                    kappaT, ell, w2);
-          if (spS != 0.0) {
-            const double coeff = separable.singletMev * spS;
-            if (selectedFast) {
-              selectedVal += coeff * p1.at(q, k, component, component);
-            } else {
-              for (int a = 0; a < nint; ++a)
-                for (int b2 = 0; b2 < nint; ++b2)
-                  block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+    try {
+      const double *Bi = &basis.widths[(size_t)i * d * d];
+      const double *ui =
+          ell > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
+      for (int j = 0; j <= i; ++j) {
+        std::vector<double> block;
+        if (!selectedFast)
+          block.assign((size_t)nint * nint, 0.0);
+        double selectedVal = 0.0;
+        for (int q = 0; q < nperm; ++q) {
+          const int entry = kb.offsets[(size_t)j] + q;
+          const double *Brot = &kb.widths[(size_t)entry * d * d];
+          const double *urot =
+              ell > 0 ? &kb.directions[(size_t)entry * d] : zero5.data();
+          for (int k = 0; k < npair; ++k) {
+            const double *F = &frames[(size_t)k * d * d];
+            double spS = 0.0;
+            if (separable.singletMev != 0.0)
+              spS = clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d,
+                                                kappaS, ell, w2);
+            double spT = 0.0;
+            if (separable.tripletMev != 0.0)
+              spT = (separable.singletMev != 0.0 && kappaT == kappaS)
+                        ? spS
+                        : clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d,
+                                                      kappaT, ell, w2);
+            if (spS != 0.0) {
+              const double coeff = separable.singletMev * spS;
+              if (selectedFast) {
+                selectedVal += coeff * p1.at(q, k, component, component);
+              } else {
+                for (int a = 0; a < nint; ++a)
+                  for (int b2 = 0; b2 < nint; ++b2)
+                    block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+              }
             }
-          }
-          if (spT != 0.0) {
-            const double coeff = separable.tripletMev * spT;
-            if (selectedFast) {
-              selectedVal += coeff * p3.at(q, k, component, component);
-            } else {
-              for (int a = 0; a < nint; ++a)
-                for (int b2 = 0; b2 < nint; ++b2)
-                  block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+            if (spT != 0.0) {
+              const double coeff = separable.tripletMev * spT;
+              if (selectedFast) {
+                selectedVal += coeff * p3.at(q, k, component, component);
+              } else {
+                for (int a = 0; a < nint; ++a)
+                  for (int b2 = 0; b2 < nint; ++b2)
+                    block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+              }
             }
           }
         }
+        if (selectedFast) {
+          out[(size_t)i * n + j] = selectedVal;
+          out[(size_t)j * n + i] = selectedVal;
+        } else if (selected) {
+          for (int a = 0; a < nint; ++a)
+            for (int b2 = 0; b2 < nint; ++b2) {
+              const double v = std::fabs(block[(size_t)a * nint + b2]);
+              selectedScale = std::max(selectedScale, v);
+              if (a != b2)
+                selectedOff = std::max(selectedOff, v);
+            }
+          const double val = block[(size_t)component * nint + component];
+          out[(size_t)i * n + j] = val;
+          out[(size_t)j * n + i] = val;
+        } else {
+          for (int a = 0; a < nint; ++a)
+            for (int b2 = 0; b2 < nint; ++b2) {
+              const double val = block[(size_t)a * nint + b2];
+              out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
+              out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
+            }
+        }
       }
-      if (selectedFast) {
-        out[(size_t)i * n + j] = selectedVal;
-        out[(size_t)j * n + i] = selectedVal;
-      } else if (selected) {
-        for (int a = 0; a < nint; ++a)
-          for (int b2 = 0; b2 < nint; ++b2) {
-            const double v = std::fabs(block[(size_t)a * nint + b2]);
-            selectedScale = std::max(selectedScale, v);
-            if (a != b2)
-              selectedOff = std::max(selectedOff, v);
-          }
-        const double val = block[(size_t)component * nint + component];
-        out[(size_t)i * n + j] = val;
-        out[(size_t)j * n + i] = val;
-      } else {
-        for (int a = 0; a < nint; ++a)
-          for (int b2 = 0; b2 < nint; ++b2) {
-            const double val = block[(size_t)a * nint + b2];
-            out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
-            out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
-          }
-      }
+    } catch (...) {
+      std::lock_guard<std::mutex> lock(errorMutex);
+      if (!firstError)
+        firstError = std::current_exception();
     }
   }
+  if (firstError)
+    std::rethrow_exception(firstError);
   if (selected && selectedOff > 1e-9 * std::max(1.0, selectedScale))
     throw std::invalid_argument(
         "cluster separable pair potential mixes internal cluster components; "
@@ -777,75 +839,85 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
   const auto kbPtr = clusterKetBuffersCached(A, basis);
   const KetBuffers &kb = *kbPtr;
   std::vector<double> zero5((size_t)d, 0.0);
+  std::exception_ptr firstError;
+  std::mutex errorMutex;
 #pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)     \
-    reduction(max : selectedScale, selectedOff)
+    reduction(max : selectedScale, selectedOff) shared(firstError, errorMutex)
   for (int i = 0; i < n; ++i) {
-    const double *Bi = &basis.widths[(size_t)i * d * d];
-    const double *ui =
-        ell > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
-    for (int j = 0; j <= i; ++j) {
-      std::vector<double> block;
-      if (!selectedFast)
-        block.assign((size_t)nint * nint, 0.0);
-      double selectedVal = 0.0;
-      for (int q = 0; q < nperm; ++q) {
-        const int entry = kb.offsets[(size_t)j] + q;
-        const double *Brot = &kb.widths[(size_t)entry * d * d];
-        const double *urot =
-            ell > 0 ? &kb.directions[(size_t)entry * d] : zero5.data();
-        for (int k = 0; k < npair; ++k) {
-          const double *F = &frames[(size_t)k * d * d];
-          double sp2 = 0.0;
-          (void)clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d, kappa,
-                                            ell, w2, &sp2);
-          if (sp2 == 0.0)
-            continue;
-          if (derivative.singletC2MevFm2 != 0.0) {
-            const double coeff = derivative.singletC2MevFm2 * sp2;
-            if (selectedFast) {
-              selectedVal += coeff * p1.at(q, k, component, component);
-            } else {
-              for (int a = 0; a < nint; ++a)
-                for (int b2 = 0; b2 < nint; ++b2)
-                  block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+    try {
+      const double *Bi = &basis.widths[(size_t)i * d * d];
+      const double *ui =
+          ell > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
+      for (int j = 0; j <= i; ++j) {
+        std::vector<double> block;
+        if (!selectedFast)
+          block.assign((size_t)nint * nint, 0.0);
+        double selectedVal = 0.0;
+        for (int q = 0; q < nperm; ++q) {
+          const int entry = kb.offsets[(size_t)j] + q;
+          const double *Brot = &kb.widths[(size_t)entry * d * d];
+          const double *urot =
+              ell > 0 ? &kb.directions[(size_t)entry * d] : zero5.data();
+          for (int k = 0; k < npair; ++k) {
+            const double *F = &frames[(size_t)k * d * d];
+            double sp2 = 0.0;
+            (void)clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d, kappa,
+                                              ell, w2, &sp2);
+            if (sp2 == 0.0)
+              continue;
+            if (derivative.singletC2MevFm2 != 0.0) {
+              const double coeff = derivative.singletC2MevFm2 * sp2;
+              if (selectedFast) {
+                selectedVal += coeff * p1.at(q, k, component, component);
+              } else {
+                for (int a = 0; a < nint; ++a)
+                  for (int b2 = 0; b2 < nint; ++b2)
+                    block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+              }
             }
-          }
-          if (derivative.tripletC2MevFm2 != 0.0) {
-            const double coeff = derivative.tripletC2MevFm2 * sp2;
-            if (selectedFast) {
-              selectedVal += coeff * p3.at(q, k, component, component);
-            } else {
-              for (int a = 0; a < nint; ++a)
-                for (int b2 = 0; b2 < nint; ++b2)
-                  block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+            if (derivative.tripletC2MevFm2 != 0.0) {
+              const double coeff = derivative.tripletC2MevFm2 * sp2;
+              if (selectedFast) {
+                selectedVal += coeff * p3.at(q, k, component, component);
+              } else {
+                for (int a = 0; a < nint; ++a)
+                  for (int b2 = 0; b2 < nint; ++b2)
+                    block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+              }
             }
           }
         }
+        if (selectedFast) {
+          out[(size_t)i * n + j] = selectedVal;
+          out[(size_t)j * n + i] = selectedVal;
+        } else if (selected) {
+          for (int a = 0; a < nint; ++a)
+            for (int b2 = 0; b2 < nint; ++b2) {
+              const double v = std::fabs(block[(size_t)a * nint + b2]);
+              selectedScale = std::max(selectedScale, v);
+              if (a != b2)
+                selectedOff = std::max(selectedOff, v);
+            }
+          const double val = block[(size_t)component * nint + component];
+          out[(size_t)i * n + j] = val;
+          out[(size_t)j * n + i] = val;
+        } else {
+          for (int a = 0; a < nint; ++a)
+            for (int b2 = 0; b2 < nint; ++b2) {
+              const double val = block[(size_t)a * nint + b2];
+              out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
+              out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
+            }
+        }
       }
-      if (selectedFast) {
-        out[(size_t)i * n + j] = selectedVal;
-        out[(size_t)j * n + i] = selectedVal;
-      } else if (selected) {
-        for (int a = 0; a < nint; ++a)
-          for (int b2 = 0; b2 < nint; ++b2) {
-            const double v = std::fabs(block[(size_t)a * nint + b2]);
-            selectedScale = std::max(selectedScale, v);
-            if (a != b2)
-              selectedOff = std::max(selectedOff, v);
-          }
-        const double val = block[(size_t)component * nint + component];
-        out[(size_t)i * n + j] = val;
-        out[(size_t)j * n + i] = val;
-      } else {
-        for (int a = 0; a < nint; ++a)
-          for (int b2 = 0; b2 < nint; ++b2) {
-            const double val = block[(size_t)a * nint + b2];
-            out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
-            out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
-          }
-      }
+    } catch (...) {
+      std::lock_guard<std::mutex> lock(errorMutex);
+      if (!firstError)
+        firstError = std::current_exception();
     }
   }
+  if (firstError)
+    std::rethrow_exception(firstError);
   if (selected && selectedOff > 1e-9 * std::max(1.0, selectedScale))
     throw std::invalid_argument(
         "cluster derivative pair potential mixes internal cluster components; "
@@ -995,50 +1067,62 @@ std::vector<double> buildClusterPairWavePotential(int particles,
   for (int a = 0; a < np; ++a)
     wd[(size_t)a] = table.w[a] * table.p[a] * table.p[a];
   std::vector<double> out((size_t)N * N, 0.0);
-#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
+  std::exception_ptr firstError;
+  std::mutex errorMutex;
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)     \
+    shared(firstError, errorMutex)
   for (int i = 0; i < n; ++i) {
-    const double *Bi = &basis.widths[(size_t)i * d * d];
-    for (int j = 0; j <= i; ++j) {
-      std::vector<double> block((size_t)nint * nint, 0.0);
-      for (int q = 0; q < nperm; ++q) {
-        const double *Brot =
-            &kb.widths[(size_t)(kb.offsets[(size_t)j] + q) * d * d];
-        for (int k = 0; k < npair; ++k) {
-          const SpectralKernel sk = pairSpectralKernel(
-              Bi, Brot, d, &frames[(size_t)k * d * d], false);
-          double sum1 = 0.0, sum3 = 0.0;
-          for (int a = 0; a < np; ++a) {
-            const double pa = table.p[a];
-            for (int b = 0; b < np; ++b) {
-              const double kernel = wd[(size_t)a] * wd[(size_t)b] *
-                                    spectralKernelValue(sk, 0, pa, table.p[b]);
-              if (kernel == 0.0)
-                continue;
-              if (b1)
-                sum1 += kernel * (*b1)[(size_t)a * np + b];
-              if (b3)
-                sum3 += kernel * (*b3)[(size_t)a * np + b];
+    try {
+      const double *Bi = &basis.widths[(size_t)i * d * d];
+      for (int j = 0; j <= i; ++j) {
+        std::vector<double> block((size_t)nint * nint, 0.0);
+        for (int q = 0; q < nperm; ++q) {
+          const double *Brot =
+              &kb.widths[(size_t)(kb.offsets[(size_t)j] + q) * d * d];
+          for (int k = 0; k < npair; ++k) {
+            const SpectralKernel sk = pairSpectralKernel(
+                Bi, Brot, d, &frames[(size_t)k * d * d], false);
+            double sum1 = 0.0, sum3 = 0.0;
+            for (int a = 0; a < np; ++a) {
+              const double pa = table.p[a];
+              for (int b = 0; b < np; ++b) {
+                const double kernel =
+                    wd[(size_t)a] * wd[(size_t)b] *
+                    spectralKernelValue(sk, 0, pa, table.p[b]);
+                if (kernel == 0.0)
+                  continue;
+                if (b1)
+                  sum1 += kernel * (*b1)[(size_t)a * np + b];
+                if (b3)
+                  sum3 += kernel * (*b3)[(size_t)a * np + b];
+              }
             }
+            for (int a = 0; a < nint; ++a)
+              for (int b2 = 0; b2 < nint; ++b2) {
+                double val = 0.0;
+                if (b1)
+                  val += sum1 * op1.at(q, k, a, b2);
+                if (b3)
+                  val += sum3 * op3.at(q, k, a, b2);
+                block[(size_t)a * nint + b2] += val;
+              }
           }
-          for (int a = 0; a < nint; ++a)
-            for (int b2 = 0; b2 < nint; ++b2) {
-              double val = 0.0;
-              if (b1)
-                val += sum1 * op1.at(q, k, a, b2);
-              if (b3)
-                val += sum3 * op3.at(q, k, a, b2);
-              block[(size_t)a * nint + b2] += val;
-            }
         }
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2) {
+            const double val = block[(size_t)a * nint + b2];
+            out[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
+            out[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
+          }
       }
-      for (int a = 0; a < nint; ++a)
-        for (int b2 = 0; b2 < nint; ++b2) {
-          const double val = block[(size_t)a * nint + b2];
-          out[(size_t)(a * n + i) * N + (b2 * n + j)] = val;
-          out[(size_t)(b2 * n + j) * N + (a * n + i)] = val;
-        }
+    } catch (...) {
+      std::lock_guard<std::mutex> lock(errorMutex);
+      if (!firstError)
+        firstError = std::current_exception();
     }
   }
+  if (firstError)
+    std::rethrow_exception(firstError);
 #pragma omp parallel for schedule(static) if (N >= kParallelMinShapes)
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
