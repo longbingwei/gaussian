@@ -1423,9 +1423,10 @@ accept `L=0/1/2` with a direction-bearing basis (`L>0` requires nonzero
 directions; `l1Basis`/`l2Basis` are selected when present); `L>2` or
 invalid sector J/M_T requests are rejected by validation. The fixture
 `diagonal_floor` (default 0) is forwarded as the absolute projected-norm
-diagonal floor in explicit-sector canonicalization; external CG basis
-sets use `diagonal_floor 1e-11` to discard symmetry-near-null projected
-primitives before overlap conditioning.
+diagonal floor in explicit-sector and A=5/6 cluster canonicalization
+(A=6 keeps its legacy 1e-8 Pauli-null floor and uses the larger value);
+external CG basis sets use `diagonal_floor 1e-11` to discard
+symmetry-near-null projected primitives before overlap conditioning.
 A=5/6 explicit runs use the cluster branch (`--component` required,
 A=5 channel P default/S, A=6 L=0 only; positive trap); reference and
 response SVM options are rejected for A=5/6. `--derivative-pair` is

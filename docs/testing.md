@@ -238,7 +238,12 @@ CTest targets:
   `EngineAnalytic` (and the direct explicit-sector API) into
   canonicalization, with a forwarding/rejection test; this supports
   external basis conditioning such as the 4N L=1 trap benchmark's
-  `diagonal_floor=1e-11` cutoff.
+  `diagonal_floor=1e-11` cutoff. R285 extends the same floor validation
+  and forwarding to the A=5/6 `EngineCluster` (A=6 uses
+  `max(1e-8, diagonal_floor)` to retain its legacy Pauli-null floor) and
+  adds negative-floor/large-floor rejection tests for both cluster
+  particle numbers; the direct A=5 SU(4) solver also reproduces the
+  n-alpha harmonic-trap benchmark primary and radial-excited tables.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

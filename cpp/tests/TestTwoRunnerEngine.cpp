@@ -1523,6 +1523,33 @@ int main() {
       CHECK(result.radiiComputed == false);
     }
 
+    // R285: the fixture diagonal_floor is forwarded into cluster
+    // canonicalization for A=5 and A=6; negative values are rejected.
+    for (int A : {5, 6}) {
+      const char *fixture = A == 5 ? "nalpha.txt" : "a6.txt";
+      const std::string channel = A == 5 ? "P" : "";
+      const std::string label = A == 5 ? "A=5 cluster P" : "A=6 cluster L=0";
+      RunRequest floorReq =
+          makeRequest(toy + fixture, A, {RunCase{0, 0, std::nullopt, label}});
+      floorReq.clusterChannel = channel;
+      floorReq.diagonalFloor = -1.0;
+      threw = false;
+      try {
+        engine->validate(floorReq);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      floorReq.diagonalFloor = 1e9;
+      threw = false;
+      try {
+        (void)engine->solve(floorReq);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+
     // R266: committed A=5 P/S and A=6 L=0 golden rows must match the
     // legacy PerturbativeSector cluster driver (and the engine rows).
     {

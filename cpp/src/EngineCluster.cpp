@@ -43,6 +43,8 @@ ClusterRunInfo validateClusterRun(const RunRequest &request) {
     throw std::invalid_argument("cluster engine: invalid physical constants");
   if (!(request.overlapTolerance > 0.0 && request.overlapTolerance < 1.0))
     throw std::invalid_argument("cluster engine: invalid overlap tolerance");
+  if (!(std::isfinite(request.diagonalFloor) && request.diagonalFloor >= 0.0))
+    throw std::invalid_argument("cluster engine: invalid diagonal floor");
   if (request.system.empty())
     throw std::invalid_argument("cluster engine: system is required");
   if (request.cases.empty())
@@ -206,8 +208,12 @@ class ClusterEngine final : public Engine {
         scale[(size_t)j] = primitiveNormalization(
             &request.basis0.widths[(size_t)j * d * d], d);
     }
+    // R284/R285: honor the fixture absolute diagonal floor on A=5; A=6 keeps
+    // its legacy Pauli-null 1e-8 floor and takes the larger requested floor.
+    const double diagonalFloor =
+        A == 6 ? std::max(1e-8, request.diagonalFloor) : request.diagonalFloor;
     const CanonicalResult can =
-        canonicalize(ov, {hPrim}, request.overlapTolerance, A == 6 ? 1e-8 : 0.0,
+        canonicalize(ov, {hPrim}, request.overlapTolerance, diagonalFloor,
                      A == 6 ? &scale : nullptr);
     ExplicitSectorStates states;
     states.map = can.map;

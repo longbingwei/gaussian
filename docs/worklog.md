@@ -1,3 +1,71 @@
+# 2026-12-27: R285 n-alpha harmonic-trap benchmark validation and cluster diagonal-floor forwarding
+
+- Benchmarked the native A=5 SU(4) solver against
+  `docs/n_alpha_HO_Benchmarks.txt` using the documented separable
+  1600-shape basis construction in the frozen legacy generator (alpha
+  620 compact shapes seed 817,
+  28 selected core shapes at h0=0,6,12, 28x26 relative widths on
+  h_j=0.005..60 MeV, 8x9 pair-deformed sources, 800 compact shapes seed
+  991), `K=41.4710733 MeV fm^2` (`mN=938.91799983344`), normalized
+  overlap cutoff 1e-11, relative diagonal cutoff 1e-15 and in-trap alpha
+  subtraction. The generated nested small (772) and medium (1180) bases
+  also match appendix F to <=3.34e-9 MeV and reproduce the archived
+  medium-to-large largest trapped differences S 0.000104417 MeV and P
+  0.000178576 MeV.
+- Primary 33-row table and 192-row radial-excited appendix D (S/P
+  n=0,1,2, all 32 traps) reproduce the benchmark within saved CSV
+  rounding:
+  - free alpha E4 -28.840034143842 vs -28.840034144 MeV (1.6e-10);
+  - primary absolute E4/E5(S)/E5(P) max |delta| = 4.99e-10 / 1.04e-9 /
+    4.98e-10 MeV, relative eps_S/eps_P max |delta| = 8.98e-10 /
+    4.93e-10 MeV over the 32 positive traps;
+  - lowest-channel ordering matches at all traps (S below P for
+    h0<0.32667, P below S above; cubic interpolation of the native
+    fixed-basis differences gives crossing 0.3266703 MeV and eps
+    0.576480 MeV vs benchmark 0.32666981 / ~0.57648 MeV);
+  - appendix D radial levels max |delta|: S n=0/1/2 = 8.98e-10 /
+    6.88e-9 / 2.28e-8 MeV, P n=0/1/2 = 4.82e-10 / 5.03e-10 /
+    4.66e-10 MeV; retained ranks S=1151, P=1202 at all traps.
+- Note: the benchmark's separable operator is the spin-isospin identity
+  spatial projector (`Interaction::kind = "separable"`), which the
+  direct `solveNalpha` path reproduces. The two-runner cluster
+  `PairSeparable` equal-strength model is the 1S0/3S1 spin-isospin
+  projector P_[11]; on the A=5 [41] five-body sector it is a different
+  Hamiltonian from the benchmark identity model (toy-basis check:
+  absolute S/P differ by 46/60 MeV), and the cluster path also excludes
+  `levels > 1` and the in-trap alpha threshold (O69). No production
+  operator semantics were changed.
+- Local section 3 (separate model) was not reconstructed: the frozen
+  compact-basis recipe with 460 alpha shapes yields rank 222 and free
+  alpha -31.014507041 MeV vs the archived rank 246 / -31.014508237 MeV
+  (1.20e-6 MeV), so the note does not carry enough archive-generator
+  detail for an exact local-basis replay; the recommended separable
+  primary benchmark above is independent of this basis detail.
+- Found the same R284 conditioning gap in the A=5/6 cluster engine:
+  `RunRequest::diagonalFloor` was ignored by `EngineCluster`. Added
+  finite/nonnegative validation, forwarded it to canonicalization for
+  A=5 and used `max(1e-8, diagonalFloor)` for A=6 to preserve its legacy
+  Pauli-null floor; added negative/large-floor rejection tests for both
+  A=5 and A=6 in `TestTwoRunnerEngine`, and documented the cluster
+  floor in `docs/manual.md`/`docs/testing.md`.
+- Checks: targeted `TestTwoRunnerEngine` passed; clang-format dry-run and
+  `git diff --check` clean; full `check-all --parallel 12` passed
+  (98/98 default, 4/4 heavy, 23/23 legacy, reference data within
+  acceptance).
+
+# 2026-12-27: Priority directive — excited-level capability and Coulomb
+
+- User directive: put excited-level solving capability at top priority,
+  together with Coulomb.
+- Updated `docs/open-items.md`: added O69 (`cgv2` excited-level solves,
+  top priority) covering the two-runner `levels=1` restriction,
+  excited-state CLI/record/state contracts, per-root perturbation
+  semantics, and spatial-irrep projection for `[4]`/`[31]` excited
+  spectra; marked O67 Coulomb as top priority alongside O69 and added
+  the explicit top-priority directive note. Updated `docs/README.md`
+  range to O01–O69.
+- Documentation-only edit; left uncommitted per the repository policy.
+
 # 2026-12-27: R284 4N L=1 trap benchmark comparison and explicit diagonal-floor forwarding
 
 - Benchmarked native explicit A=4 L=1 kernels against
