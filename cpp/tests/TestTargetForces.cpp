@@ -397,9 +397,9 @@ int main(int argc, char **argv) {
           s6.levels.size() == 1);
     CHECK(s5.levels[0].relativeEnergyMev && s5p.levels[0].relativeEnergyMev &&
           s6.levels[0].relativeEnergyMev);
-    CHECK_CLOSE(*s5.levels[0].relativeEnergyMev, 22.032808, 2e-6);
-    CHECK_CLOSE(*s5p.levels[0].relativeEnergyMev, -2.176706, 2e-6);
-    CHECK_CLOSE(*s6.levels[0].relativeEnergyMev, -38.845405, 2e-6);
+    CHECK_CLOSE(*s5.levels[0].relativeEnergyMev, 38.964451424771738, 2e-6);
+    CHECK_CLOSE(*s5p.levels[0].relativeEnergyMev, -1.2273292018573372, 2e-6);
+    CHECK_CLOSE(*s6.levels[0].relativeEnergyMev, -25.640968911533669, 2e-6);
     CHECK(s5.levels[0].matterRadiusFm > 0.0 &&
           s5p.levels[0].matterRadiusFm > 0.0 &&
           s6.levels[0].matterRadiusFm > 0.0);
@@ -424,11 +424,11 @@ int main(int argc, char **argv) {
                     *s5p.levels[0].relativeEnergyMev) > 1e-5);
     CHECK(std::fabs(*t6.levels[0].relativeEnergyMev -
                     *s6.levels[0].relativeEnergyMev) > 1e-5);
-    CHECK_CLOSE(*t5.levels[0].relativeEnergyMev, 10.345486, 2e-6);
+    CHECK_CLOSE(*t5.levels[0].relativeEnergyMev, 42.981135460098272, 2e-6);
     // R269 corrects the A=5 cluster linear table kernel's Gaussian-moment
     // mean-product factor 2 (contact-table P target updated accordingly).
-    CHECK_CLOSE(*t5p.levels[0].relativeEnergyMev, -3.071880, 2e-6);
-    CHECK_CLOSE(*t6.levels[0].relativeEnergyMev, -68.518915, 2e-6);
+    CHECK_CLOSE(*t5p.levels[0].relativeEnergyMev, 1.7600180008967783, 2e-6);
+    CHECK_CLOSE(*t6.levels[0].relativeEnergyMev, -23.162407790340733, 2e-6);
     std::printf("  Set1/2 A=5/6 contact-table S/P/A6: S rel %.6f P rel %.6f "
                 "a6 rel %.6f\n",
                 *t5.levels[0].relativeEnergyMev,
@@ -455,8 +455,8 @@ int main(int argc, char **argv) {
         solveClusterOrbital(5, {20.0}, spinT, b5, b5, a4, 1, tol, "SD");
     CHECK(std::isfinite(d5.levels[0].energyMev) &&
           std::isfinite(sd5.levels[0].energyMev));
-    CHECK_CLOSE(d5.levels[0].energyMev, 67.0240, 2e-4);
-    CHECK_CLOSE(sd5.levels[0].energyMev, 5.1037, 2e-4);
+    CHECK_CLOSE(d5.levels[0].energyMev, 65.826478108133031, 2e-4);
+    CHECK_CLOSE(sd5.levels[0].energyMev, 37.739378511464857, 2e-4);
     std::printf("  Set1/2 A=5 contact-table D/SD: %.4f/%.4f\n",
                 d5.levels[0].energyMev, sd5.levels[0].energyMev);
   });
@@ -477,7 +477,7 @@ int main(int argc, char **argv) {
     const SolveResult d6 =
         solveClusterOrbital(6, {20.0}, spinT, b6, b6, a4, 1, tol, "D");
     CHECK(std::isfinite(d6.levels[0].energyMev));
-    CHECK_CLOSE(d6.levels[0].energyMev, -0.4379, 2e-4);
+    CHECK_CLOSE(d6.levels[0].energyMev, 4.8228589189837718, 2e-4);
     std::printf("  Set1/2 A=6 contact-table D: %.4f\n", d6.levels[0].energyMev);
   });
 
@@ -497,7 +497,7 @@ int main(int argc, char **argv) {
     const SolveResult sd6 =
         solveClusterOrbital(6, {20.0}, spinT, b6, b6, a4, 1, tol, "SD");
     CHECK(std::isfinite(sd6.levels[0].energyMev));
-    CHECK_CLOSE(sd6.levels[0].energyMev, -75.9057, 2e-4);
+    CHECK_CLOSE(sd6.levels[0].energyMev, -30.549240689401454, 2e-4);
     std::printf("  Set1/2 A=6 contact-table SD: %.4f\n",
                 sd6.levels[0].energyMev);
   });
@@ -549,13 +549,13 @@ int main(int argc, char **argv) {
                 1e-8 * std::max(1.0, std::fabs(refSd6.values[0])));
     CHECK(std::fabs(ed5.levels[0].energyMev - esd5.levels[0].energyMev) > 1e-6);
     CHECK(std::fabs(ed6.levels[0].energyMev - esd6.levels[0].energyMev) > 1e-6);
-    CHECK_CLOSE(*e5.levels[0].relativeEnergyMev, 125.637523, 2e-5);
-    CHECK_CLOSE(*e5p.levels[0].relativeEnergyMev, 110.978233, 2e-5);
-    CHECK_CLOSE(*e6.levels[0].relativeEnergyMev, 132.021222, 2e-5);
-    CHECK_CLOSE(ed5.levels[0].energyMev, 166.0325, 2e-4);
-    CHECK_CLOSE(esd5.levels[0].energyMev, 160.7217, 2e-4);
-    CHECK_CLOSE(ed6.levels[0].energyMev, 193.2107, 2e-4);
-    CHECK_CLOSE(esd6.levels[0].energyMev, 158.3991, 2e-4);
+    CHECK_CLOSE(*e5.levels[0].relativeEnergyMev, 102.8899581113284, 2e-5);
+    CHECK_CLOSE(*e5p.levels[0].relativeEnergyMev, 59.835698997329359, 2e-5);
+    CHECK_CLOSE(*e6.levels[0].relativeEnergyMev, 118.14330361965321, 2e-5);
+    CHECK_CLOSE(ed5.levels[0].energyMev, 170.25726529262846, 2e-4);
+    CHECK_CLOSE(esd5.levels[0].energyMev, 137.97416644421889, 2e-4);
+    CHECK_CLOSE(ed6.levels[0].energyMev, 179.99180288558588, 2e-4);
+    CHECK_CLOSE(esd6.levels[0].energyMev, 144.5212096302584, 2e-4);
     // SVM initial-energy parity with the direct dense references.
     SvmBasisGenerator emptyGen = [](int, uint64_t) { return Basis{}; };
     SvmOptions svmOpt;

@@ -129,6 +129,12 @@ std::string svmOptionsHash(int particles, const Interaction &force,
     os << ";lref=" << opt.referenceOrbitalL;
   if (!opt.clusterChannel.empty())
     os << ";cluster=" << opt.clusterChannel;
+  // R286: A=5/6 spin-dependent cluster pair assembly now pairs the rotated
+  // spatial pair image with its spin-isospin block (image-v1). Include the
+  // convention token so pre-R286 cluster checkpoints fail the options match
+  // even before the recomputed-energy guard.
+  if (particles == 5 || particles == 6)
+    os << ";cluster_pair=image-v1";
   return sha256Hex(os.str());
 }
 void writeCheckpoint(const std::string &path, int particles,

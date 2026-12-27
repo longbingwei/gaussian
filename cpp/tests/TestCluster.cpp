@@ -2691,11 +2691,11 @@ int main(int argc, char **argv) {
       // shares buildClusterStageBSystem with buildPerturbativeSystem, so
       // these pinned values are what catches common-mode drift.
       if (A == 6) {
-        CHECK_CLOSE(rg.groundEnergy, 288.76591188662189,
-                    1e-8 * std::max(1.0, 288.76591188662189));
-        CHECK_CLOSE(rg.dWaveProbability, 1.6958005297031496e-06, 1e-12);
-        CHECK_CLOSE(rg.matterRadiusFm, 1.1171793708259192,
-                    1e-8 * std::max(1.0, 1.1171793708259192));
+        CHECK_CLOSE(rg.groundEnergy, 288.76295753944078,
+                    1e-8 * std::max(1.0, 288.76295753944078));
+        CHECK_CLOSE(rg.dWaveProbability, 1.229177926794011e-08, 1e-12);
+        CHECK_CLOSE(rg.matterRadiusFm, 1.1171794065784604,
+                    1e-8 * std::max(1.0, 1.1171794065784604));
       }
       // Stage B requires tables and the SD channel.
       bool threw = false;
@@ -3027,8 +3027,10 @@ int main(int argc, char **argv) {
       }
       const double gAlpha = -17.0, RAlpha = 1.8;
       SeparablePairForce eqA{gAlpha, RAlpha, gAlpha, RAlpha};
+      // R286: equal-strength P^{0,1}+P^{1,0} must equal the SU(4)
+      // spatial-identity separable pair on the A=5 S/P and A=6 [42] spaces.
       for (int A : {5, 6}) {
-        const Basis b = truncateBasis(anis(A), 1);
+        const Basis b = truncateBasis(anis(A), 2);
         const Basis a4 = smallBasis(4, 2);
         Interaction fsp =
             makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
@@ -3037,19 +3039,52 @@ int main(int argc, char **argv) {
         Interaction fsu =
             makeInteraction("separable", RAlpha, gAlpha, 0.0, true, true, true);
         fsu.terms = terms;
-        const SolveResult sp =
-            A == 5 ? solveNalpha({20.0}, fsp, b, a4, 1, 1e-8, "S")
-                   : solveA6({20.0}, fsp, b, a4, 1, 1e-8);
-        const SolveResult su =
-            A == 5 ? solveNalpha({20.0}, fsu, b, a4, 1, 1e-8, "S")
-                   : solveA6({20.0}, fsu, b, a4, 1, 1e-8);
-        CHECK(sp.levels.size() == 1 && su.levels.size() == 1 &&
-              sp.levels[0].alphaEnergyMev && su.levels[0].alphaEnergyMev);
-        CHECK_CLOSE(*sp.levels[0].alphaEnergyMev, *su.levels[0].alphaEnergyMev,
-                    1e-8 *
-                        std::max(1.0, std::fabs(*sp.levels[0].alphaEnergyMev)));
-        std::printf("  SU4 equal-strength A=%d alpha reference %.9f\n", A,
-                    *sp.levels[0].alphaEnergyMev);
+        Interaction unit = fsu;
+        unit.strengthMev = 1.0;
+        for (int ell : {0, 1}) {
+          if (ell == 1 && A != 5)
+            continue;
+          const Basis ub = truncateBasis(b, 1);
+          const Slots slots = spatialMatrices(A, ub, unit);
+          const PrimitiveOperators ops = spatialOperators(slots, unit, ell, pc);
+          const double factor = A == 5 ? 4.0 : 9.0;
+          for (int comp : {0, 3}) {
+            const std::vector<double> pv = buildClusterSeparablePairPotential(
+                A, ub, SeparablePairForce{1.0, RAlpha, 1.0, RAlpha}, ell, comp);
+            double maxDiff = 0.0, scale = 0.0;
+            for (size_t z = 0; z < pv.size(); ++z) {
+              maxDiff = std::max(maxDiff,
+                                 std::fabs(factor * pv[z] - ops.potential[z]));
+              scale = std::max(scale, std::fabs(ops.potential[z]));
+            }
+            CHECK(scale > 1e-12);
+            CHECK(maxDiff <= 1e-10 * std::max(1.0, scale));
+          }
+        }
+        const std::vector<std::string> channels =
+            A == 5 ? std::vector<std::string>{"S", "P"}
+                   : std::vector<std::string>{"L0"};
+        for (const std::string &channel : channels) {
+          const SolveResult sp =
+              A == 5 ? solveNalpha({20.0}, fsp, b, a4, 1, 1e-8, channel)
+                     : solveA6({20.0}, fsp, b, a4, 1, 1e-8);
+          const SolveResult su =
+              A == 5 ? solveNalpha({20.0}, fsu, b, a4, 1, 1e-8, channel)
+                     : solveA6({20.0}, fsu, b, a4, 1, 1e-8);
+          CHECK(sp.levels.size() == 1 && su.levels.size() == 1 &&
+                sp.levels[0].alphaEnergyMev && su.levels[0].alphaEnergyMev);
+          if (sp.levels.size() != 1 || su.levels.size() != 1)
+            continue;
+          CHECK_CLOSE(sp.levels[0].energyMev, su.levels[0].energyMev,
+                      1e-8 * std::max(1.0, std::fabs(su.levels[0].energyMev)));
+          CHECK_CLOSE(
+              *sp.levels[0].alphaEnergyMev, *su.levels[0].alphaEnergyMev,
+              1e-8 * std::max(1.0, std::fabs(*su.levels[0].alphaEnergyMev)));
+          std::printf("  SU4 equal-strength A=%d %s E %.9f (SU4 %.9f) "
+                      "alpha %.9f\n",
+                      A, channel.c_str(), sp.levels[0].energyMev,
+                      su.levels[0].energyMev, *sp.levels[0].alphaEnergyMev);
+        }
       }
     }
 

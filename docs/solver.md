@@ -1209,8 +1209,10 @@ ordering data model (O33):
   accepted labels and energies; resume validates the options hash and
   recomputed energy, restores counters and history, handles an
   already-complete budget and warns on commit drift, so a resumed run
-  matches the uninterrupted result fields. `retainedSpanContained` uses
-  matrix products O(n^2 r).
+  matches the uninterrupted result fields. R286 adds the
+  `cluster_pair=image-v1` convention token to the A=5/6 options hash so
+  pre-fix spin-dependent cluster checkpoints are rejected.
+  `retainedSpanContained` uses matrix products O(n^2 r).
 - CLI `gausscode svm <deuteron|triton|alpha> --basis FILE --out FILE
   [--shapes N] [--batch B] [--seed N] [--tolerance T] [--max-batches N]
   [--candidates FILE [--native-stream]] [--checkpoint PATH] [--resume]

@@ -487,6 +487,38 @@ clusterPairTransitionBlocks(int particles, int s, int t, int msPrime, int ms) {
   return out;
 }
 
+std::vector<int> clusterPairPermutationMap(int particles) {
+  if (particles < 5 || particles > 6)
+    throw std::invalid_argument("clusterPairPermutationMap supports A=5,6");
+  const SpatialWeights sw = spatialWeights(particles);
+  const int npair = particles * (particles - 1) / 2;
+  std::vector<std::pair<int, int>> pairs;
+  pairs.reserve((size_t)npair);
+  for (int i = 0; i < particles; ++i)
+    for (int j = i + 1; j < particles; ++j)
+      pairs.emplace_back(i, j);
+  std::vector<int> out(sw.labels.size() * (size_t)npair, 0);
+  for (size_t q = 0; q < sw.labels.size(); ++q) {
+    const auto &label = sw.labels[q];
+    for (int k = 0; k < npair; ++k) {
+      int i = label[(size_t)pairs[(size_t)k].first];
+      int j = label[(size_t)pairs[(size_t)k].second];
+      if (i > j)
+        std::swap(i, j);
+      int mapped = -1;
+      for (int kk = 0; kk < npair; ++kk)
+        if (pairs[(size_t)kk].first == i && pairs[(size_t)kk].second == j) {
+          mapped = kk;
+          break;
+        }
+      if (mapped < 0)
+        throw std::logic_error("clusterPairPermutationMap: bad pair image");
+      out[q * (size_t)npair + (size_t)k] = mapped;
+    }
+  }
+  return out;
+}
+
 std::shared_ptr<const ClusterPairBlocks>
 clusterPairBlocksCached(int particles, ClusterPairOperator op) {
   static std::mutex mutex;

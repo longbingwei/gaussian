@@ -244,6 +244,21 @@ CTest targets:
   adds negative-floor/large-floor rejection tests for both cluster
   particle numbers; the direct A=5 SU(4) solver also reproduces the
   n-alpha harmonic-trap benchmark primary and radial-excited tables.
+  R286 fixes the A=5/6 analytic spin-isospin cluster pair assembly:
+  rotated spatial pair `k=(i,j)` now pairs with the spin-isospin block
+  of its sorted permutation image via `clusterPairPermutationMap`, and
+  the A=5 linear/derivative cluster kernel uses the raw polynomial
+  primitive convention (no extra harmonic factor, matching the cluster
+  linear table kernel `overall=1`). `TestCluster` adds direct
+  unit-potential equality against `spatialMatrices`/`spatialOperators`
+  for A=5 S/P and A=6 L=0 components 0 and 3 plus full-solve equality
+  between equal-strength `PairSeparable` (`P^{0,1}+P^{1,0}`) and the
+  SU(4) spatial-identity `separable` interaction; A=5/A=6 spin-dependent
+  table/golden rows and cgv2 golden rows are re-baselined accordingly.
+  The committed toy A=5 L=0 reference is now the lowest retained state,
+  so the legacy cgv2 CLI `--channel SD` example succeeds instead of
+  hitting the mixed-L ordering guard. SVM checkpoint options hashes
+  include the `cluster_pair=image-v1` convention token for A=5/6.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220
@@ -803,8 +818,10 @@ CTest targets:
   H0+3NF/4NF, A=3 PPI-style W1 contacts (E0 1.626482, E1 -0.274385,
   E2 -0.001100 MeV, r_m 1.87358, dr -0.00150, sources c2-w1/c2sd-w1);
   A=5/A=6 SU4 H0+3NF+4NF, spin-local central+spin+3NF+4NF and contact-table
-  dense S/P/D/SD rows, direct separable H0+3NF/4NF dense S/P/D/SD rows
-  with `clusterSpinReferenceStates`/`clusterOrbitalReferenceStates` and
+  dense S/P/D/SD rows (R286 re-baselines the spin-dependent/table rows
+  after the pair-image and A=5 linear-factor fixes), direct separable
+  H0+3NF/4NF dense S/P/D/SD rows with
+  `clusterSpinReferenceStates`/`clusterOrbitalReferenceStates` and
   SVM initial-energy parity; A=3/4 W1 scalar 3NF `FittedShift` W1
   source/level rows; table-driven Stage A/B zero-tensor parity
   (E0 9.769235, E1 -0.256333, E2 -0.000944 MeV, r_m 1.87546) with
@@ -1068,8 +1085,14 @@ CTest targets:
   `clusterPairBlocks`, ~1e-18), A=5 P-channel 3P0/pw/scalar linear
   cluster table kernel symmetry/linearity/explicit-term parity and a
   nonzero p30 solve shift, plus a cluster perturbative `pairWaveTerms`
-  3P0 W1 source check. R91 adds A=5,6 ell=2 quadratic cluster matrix
-  checks: finite/symmetric blocks, SPD overlap, and 16x scaling under
+  3P0 W1 source check. R286 adds A=5/6 equal-strength PairSeparable
+  SU(4)-identity regressions (S/P/L=0 components 0 and 3), pair-image
+  fixes in the analytic spin/separable/derivative/pair-wave builders and
+  the cluster transition table kernels (`ExplicitTensor`/
+  `ExplicitMomentum`), and re-baselines the A=5/A=6 spin-dependent
+  Stage B6 and dense L=2 targets. R91 adds A=5,6 ell=2 quadratic
+  cluster matrix checks: finite/symmetric blocks, SPD overlap, and 16x
+  scaling under
   direction doubling. R92 adds the A=5,6 scalar-quadratic and quadratic-
   quadratic cluster pair-wave kernels and dense D/SD orbital solve:
   `clusterNNTableTerms` collection, A=5 scalar-quadratic selection zero

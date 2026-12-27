@@ -448,10 +448,10 @@ int main() {
     const auto rows = readCsv(csv);
     CHECK(rows.size() == 2 && rows[1].size() == 47);
     if (rows.size() == 2 && rows[1].size() == 47) {
-      CHECK_CLOSE(std::stod(rows[1][8]), 104.509739913, 2e-5);
-      CHECK_CLOSE(std::stod(rows[1][9]), -21.274625156, 2e-5);
-      CHECK_CLOSE(std::stod(rows[1][12]), -0.000002415, 2e-5);
-      CHECK_CLOSE(std::stod(rows[1][14]), 1.574861905, 2e-5);
+      CHECK_CLOSE(std::stod(rows[1][8]), 68.99391417244276, 2e-5);
+      CHECK_CLOSE(std::stod(rows[1][9]), -94.03848560903879, 2e-5);
+      CHECK_CLOSE(std::stod(rows[1][12]), -1.5325275800916503e-07, 2e-5);
+      CHECK_CLOSE(std::stod(rows[1][14]), 1.5748618668978756, 2e-5);
       CHECK(rows[1][34] == "incremental");
       CHECK(rows[1][36].size() == 64);
       CHECK(rows[1][38] == "1S0,3S1");
@@ -860,8 +860,8 @@ int main() {
     CHECK(runCapture(cgv2,
                      "job \"examples/force-sets/set0/nalpha.job\" component=1 "
                      "channel=SD",
-                     out, err, root) != 0);
-    CHECK(readAll(err).find("lowest retained state") != std::string::npos);
+                     out, err, root) == 0);
+    CHECK(readAll(out).find("A=5 cluster SD") != std::string::npos);
     CHECK(runCapture(cgv2,
                      "job \"examples/force-sets/set0/triton.job\" --check "
                      "particles=3",
@@ -1521,8 +1521,11 @@ int main() {
     CHECK(readAll(err).find("--orbital-l is A=5 only") != std::string::npos);
     CHECK(runCapture(cgv2,
                      runArgs(root, {"set0", 5, 1}, csv, rec, "--channel SD"),
-                     out, err) != 0);
-    CHECK(readAll(err).find("lowest retained state") != std::string::npos);
+                     out, err) == 0);
+    const auto sdRows = readCsv(csv);
+    CHECK(sdRows.size() == 2 && sdRows[1].size() == 47);
+    if (sdRows.size() == 2 && sdRows[1].size() == 47)
+      CHECK(sdRows[1][1] == "A=5 cluster SD");
     CHECK(runCapture(
               cgv2,
               "run --inventory \"" + (base / "set0" / "set0.inv").string() +

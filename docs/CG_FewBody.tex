@@ -1917,17 +1917,24 @@ and the analytic linear-primitive pair projector is
 \begin{equation}
  S^{(0)}_{\mathrm{A5P},kl}
  =\mathcal W_{kl}\,v_k^T N^{-1}v_l,\qquad
- \mathcal W_{kl}=\frac{3}{2\pi}\,(2\kappa)^{3/2}
+ \mathcal W_{kl}=(2\kappa)^{3/2}
    Q_k^{-3/2}Q_l^{-3/2}\det(N)^{-3/2}.
  \label{eq:coord-ct-a5p-projector}
 \end{equation}
-The factor \(3/(2\pi)\) is the unnormalized A=5 cluster linear-primitive
-convention used by \path{cpp/src/ClusterSpin.cpp}; the normalized
-explicit-sector \(L=1\) convention has \(3/(4\pi)\). Do not mix the two
-factors. The pair spin--isospin projectors \(P^{0,1}_{ij}\) and
-\(P^{1,0}_{ij}\), and the relative-permutation sum of
-Eq.~\eqref{eq:coord-ct-permutation}, multiply this spatial element
-exactly as for the scalar \(L=0\) kernel.
+The A=5 cluster kernel uses the raw polynomial primitive
+\(g_{B,v}(X)=(v^TX_c)G_B(X)\) of Eq.~\eqref{eq:primitive}, so
+\(\mathcal W_{kl}\) carries no additional harmonic factor. The
+normalized explicit-sector \(L=1\) convention has \(3/(4\pi)\); do not
+mix the two conventions. The pair spin--isospin projectors
+\(P^{0,1}_{ij}\) and \(P^{1,0}_{ij}\), and the relative-permutation sum
+of Eq.~\eqref{eq:coord-ct-permutation}, multiply this spatial element
+exactly as for the scalar \(L=0\) kernel. In the explicit cluster pair
+tables, the spin--isospin block of spatial pair \(k=(i,j)\) under a
+rotated ket permutation \(\pi\) is the block of the sorted image pair
+\((\pi(i),\pi(j))\), not the unrotated pair index \(k\); the shared
+helper \path{clusterPairPermutationMap} stores this map for \(A=5,6\).
+The same factor and pair-image rule apply to the width derivative
+\(S^{(2)}_{\mathrm{A5P}}\) below.
 
 At fixed primitive widths, directions, primitive normalization and
 orbital factors, the derivative with respect to \(\kappa\) required by

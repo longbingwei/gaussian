@@ -77,6 +77,12 @@ ClusterPairBlocks clusterPairBlocks(int particles, ClusterPairOperator op);
 // shared read-only block table keyed by (particles, operator).
 std::shared_ptr<const ClusterPairBlocks>
 clusterPairBlocksCached(int particles, ClusterPairOperator op);
+// Pair-index map aligning the rotated spatial pair kernel with the spin
+// pair blocks: for lexicographic permutation q of spatialWeights(particles)
+// and spatial pair k=(i,j), returns the pair index of the sorted image
+// (labels[q][i], labels[q][j]). Layout is q * pairs + k, matching the
+// clusterPairBlocks permutation/pair order.
+std::vector<int> clusterPairPermutationMap(int particles);
 
 // General pair spin-isospin transition |s ms'><s ms| P^t_{ij} in the
 // explicit cluster internal basis (N) for the same permutation/pair

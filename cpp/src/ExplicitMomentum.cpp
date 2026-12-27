@@ -2449,6 +2449,7 @@ buildClusterQuadraticQuadraticPairWavePotential(
   const int npair = geo.nPairs();
   const SpatialWeights sw = spatialWeights(A);
   const int nperm = (int)sw.labels.size();
+  const std::vector<int> pairMap = clusterPairPermutationMap(A);
   const int dm = d - 1;
 
   std::vector<double> rotated((size_t)nperm * nK * d * d);
@@ -2675,7 +2676,8 @@ buildClusterQuadraticQuadraticPairWavePotential(
               const ClusterPairTransitionBlocks &blk = *at.blocks[(size_t)si];
               for (int ca = 0; ca < dimB; ++ca)
                 for (int cb = 0; cb < dimK; ++cb) {
-                  const double bv = blk.at(q, k, ca, cb);
+                  const double bv =
+                      blk.at(q, pairMap[(size_t)q * npair + k], ca, cb);
                   if (bv != 0.0)
                     acc[(size_t)ca * dimK + cb] += val * bv;
                 }

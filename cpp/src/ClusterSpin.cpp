@@ -169,8 +169,10 @@ void clusterPairFrameDirection(const double *u, const double *F, int d,
 // (kappa/pi)^(3/4) exp(-kappa (n.X)^2/2) between primitives (Ba,ua) and
 // (Bb,ub) in pair frame F, for orbitalL 0, 1 or 2, with physical fm^-2
 // widths/kappa (d <= 5): CG_FewBody [eq:coord-ct-overlap],
-// [eq:coord-ct-scalar-elements], [eq:coord-ct-a5p-projector]. Same
-// formula as ExplicitSpin separablePairSpatial.
+// [eq:coord-ct-scalar-elements], [eq:coord-ct-a5p-projector]. The
+// scalar/quadratic formulas match ExplicitSpin separablePairSpatial; for
+// orbitalL=1 the cluster raw-polynomial primitive carries no extra harmonic
+// factor (ExplicitSpin uses 3/(4 pi) for normalized linear primitives).
 double clusterSeparablePairSpatial(const double *Ba, const double *ua,
                                    const double *Bb, const double *ub,
                                    const double *F, int d, double kappa,
@@ -241,10 +243,9 @@ double clusterSeparablePairSpatial(const double *Ba, const double *ua,
   for (int r = 0; r < dm; ++r)
     val += va[r] * x[r];
   if (orbitalL == 1) {
-    // Linear L=1 primitives use the same (3 / 2 pi) angular normalization
-    // as the unnormalized cluster linear pair-wave kernel.
-    constexpr double kPi = 3.14159265358979323846264338327950288;
-    const double factor = 3.0 / (2.0 * kPi);
+    // The cluster separable pair operator acts on the raw polynomial
+    // primitive (u^T X) G_B of CG_FewBody [eq:primitive]; no extra
+    // harmonic factor is inserted, matching the SU(4) kernel.
     if (s2Out != nullptr) {
       // CG_FewBody [eq:coord-ct-a5p-derivative],
       // [eq:coord-ct-width-derivative]: differentiate the full linear
@@ -280,11 +281,11 @@ double clusterSeparablePairSpatial(const double *Ba, const double *ua,
       const double traceTerm = qb / (Qa * Qa) + qbb / (Qb * Qb);
       const double dlogPref =
           1.5 / kappa - 1.5 / Qa - 1.5 / Qb - 1.5 * traceTerm;
-      const double dSpatial = factor * pref * (dlogPref * val + dval);
-      const double s0 = factor * pref * val;
+      const double dSpatial = pref * (dlogPref * val + dval);
+      const double s0 = pref * val;
       *s2Out = kappa * kappa * dSpatial + 1.5 * kappa * s0;
     }
-    return pref * val * factor;
+    return pref * val;
   }
   if (s2Out != nullptr)
     throw std::invalid_argument(
@@ -323,6 +324,8 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
   if (component < -1 || component >= nint)
     throw std::invalid_argument(
         "buildClusterSpinMatrices: invalid cluster component");
+  const std::vector<int> pairMap = clusterPairPermutationMap(A);
+  const int pairCount = A * (A - 1) / 2;
   if (component >= 0 && ell == 2)
     throw std::invalid_argument(
         "buildClusterSpinMatrices: selected component supports ell=0,1");
@@ -422,7 +425,8 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
               for (int a = 0; a < nint; ++a)
                 for (int b2 = 0; b2 < nint; ++b2)
                   block[(size_t)a * nint + b2] +=
-                      f * spinBlocks.at(q, k, a, b2);
+                      f * spinBlocks.at(q, pairMap[(size_t)q * pairCount + k],
+                                        a, b2);
             }
           }
           smallO[(size_t)i * n + j] = smallO[(size_t)j * n + i] = sO;
@@ -569,7 +573,8 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
             for (int a = 0; a < nint; ++a)
               for (int b2 = 0; b2 < nint; ++b2)
                 block[(size_t)a * nint + b2] +=
-                    local * spinBlocks.at(q, k, a, b2);
+                    local *
+                    spinBlocks.at(q, pairMap[(size_t)q * pairCount + k], a, b2);
           }
         }
         for (int a = 0; a < nint; ++a)
@@ -635,6 +640,8 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
   if (component < -1 || component >= nint)
     throw std::invalid_argument(
         "buildClusterSeparablePairPotential: invalid cluster component");
+  const std::vector<int> pairMap = clusterPairPermutationMap(A);
+  const int pairCount = A * (A - 1) / 2;
   const bool selected = component >= 0;
   const int N = selected ? n : nint * n;
   std::vector<double> out((size_t)N * N, 0.0);
@@ -712,21 +719,29 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
             if (spS != 0.0) {
               const double coeff = separable.singletMev * spS;
               if (selectedFast) {
-                selectedVal += coeff * p1.at(q, k, component, component);
+                selectedVal +=
+                    coeff * p1.at(q, pairMap[(size_t)q * pairCount + k],
+                                  component, component);
               } else {
                 for (int a = 0; a < nint; ++a)
                   for (int b2 = 0; b2 < nint; ++b2)
-                    block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+                    block[(size_t)a * nint + b2] +=
+                        coeff *
+                        p1.at(q, pairMap[(size_t)q * pairCount + k], a, b2);
               }
             }
             if (spT != 0.0) {
               const double coeff = separable.tripletMev * spT;
               if (selectedFast) {
-                selectedVal += coeff * p3.at(q, k, component, component);
+                selectedVal +=
+                    coeff * p3.at(q, pairMap[(size_t)q * pairCount + k],
+                                  component, component);
               } else {
                 for (int a = 0; a < nint; ++a)
                   for (int b2 = 0; b2 < nint; ++b2)
-                    block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+                    block[(size_t)a * nint + b2] +=
+                        coeff *
+                        p3.at(q, pairMap[(size_t)q * pairCount + k], a, b2);
               }
             }
           }
@@ -802,6 +817,8 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
   if (component < -1 || component >= nint)
     throw std::invalid_argument(
         "buildClusterDerivativePairPotential: invalid cluster component");
+  const std::vector<int> pairMap = clusterPairPermutationMap(A);
+  const int pairCount = A * (A - 1) / 2;
   const bool selected = component >= 0;
   const int N = selected ? n : nint * n;
   std::vector<double> out((size_t)N * N, 0.0);
@@ -868,21 +885,29 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
             if (derivative.singletC2MevFm2 != 0.0) {
               const double coeff = derivative.singletC2MevFm2 * sp2;
               if (selectedFast) {
-                selectedVal += coeff * p1.at(q, k, component, component);
+                selectedVal +=
+                    coeff * p1.at(q, pairMap[(size_t)q * pairCount + k],
+                                  component, component);
               } else {
                 for (int a = 0; a < nint; ++a)
                   for (int b2 = 0; b2 < nint; ++b2)
-                    block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+                    block[(size_t)a * nint + b2] +=
+                        coeff *
+                        p1.at(q, pairMap[(size_t)q * pairCount + k], a, b2);
               }
             }
             if (derivative.tripletC2MevFm2 != 0.0) {
               const double coeff = derivative.tripletC2MevFm2 * sp2;
               if (selectedFast) {
-                selectedVal += coeff * p3.at(q, k, component, component);
+                selectedVal +=
+                    coeff * p3.at(q, pairMap[(size_t)q * pairCount + k],
+                                  component, component);
               } else {
                 for (int a = 0; a < nint; ++a)
                   for (int b2 = 0; b2 < nint; ++b2)
-                    block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+                    block[(size_t)a * nint + b2] +=
+                        coeff *
+                        p3.at(q, pairMap[(size_t)q * pairCount + k], a, b2);
               }
             }
           }
@@ -1051,6 +1076,8 @@ std::vector<double> buildClusterPairWavePotential(int particles,
   const auto states = clusterInternalStates(A);
   const int nint = (int)states.size();
   const int N = n * nint;
+  const std::vector<int> pairMap = clusterPairPermutationMap(A);
+  const int pairCount = A * (A - 1) / 2;
   const auto op1Ptr =
       clusterPairBlocksCached(A, ClusterPairOperator::Project1S0);
   const auto op3Ptr =
@@ -1101,9 +1128,11 @@ std::vector<double> buildClusterPairWavePotential(int particles,
               for (int b2 = 0; b2 < nint; ++b2) {
                 double val = 0.0;
                 if (b1)
-                  val += sum1 * op1.at(q, k, a, b2);
+                  val += sum1 *
+                         op1.at(q, pairMap[(size_t)q * pairCount + k], a, b2);
                 if (b3)
-                  val += sum3 * op3.at(q, k, a, b2);
+                  val += sum3 *
+                         op3.at(q, pairMap[(size_t)q * pairCount + k], a, b2);
                 block[(size_t)a * nint + b2] += val;
               }
           }

@@ -1352,11 +1352,15 @@ std::vector<double> buildClusterLinearPairWavePotential(
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const int npair = geo.nPairs();
+  const std::vector<int> pairMap = clusterPairPermutationMap(A);
   const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
   std::vector<double> wd((size_t)np);
   for (int a = 0; a < np; ++a)
     wd[(size_t)a] = table.w[a] * table.p[a] * table.p[a];
-  const double overall = 3.0 / (2.0 * kPi);
+  // The cluster linear primitives are raw (u^T X) G_B polynomials with no
+  // shapeScale; the analytic separable linear kernel carries unit harmonic
+  // factor in this convention (CG_FewBody [eq:primitive]).
+  const double overall = 1.0;
   int lmaxTerm = 0;
   for (const Active &at : active)
     for (const auto &cf : at.coeff)
@@ -1447,7 +1451,8 @@ std::vector<double> buildClusterLinearPairWavePotential(
             const ClusterPairTransitionBlocks &blocks = *trans[ti].blocks;
             for (int ca = 0; ca < nint; ++ca)
               for (int cb = 0; cb < nint; ++cb) {
-                const double blk = blocks.at(q, k, ca, cb);
+                const double blk =
+                    blocks.at(q, pairMap[(size_t)q * npair + k], ca, cb);
                 if (blk != 0.0)
                   out[(size_t)(ca * n + i) * N + (size_t)(cb * n + j)] +=
                       val * blk;
@@ -1671,6 +1676,7 @@ std::vector<double> buildClusterScalarQuadraticPairWavePotential(
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const int npair = geo.nPairs();
+  const std::vector<int> pairMap = clusterPairPermutationMap(A);
   const KetBuffers kb = ketBuffers(A, ketBasis, false, nullptr);
   const int nperm = (int)kb.offsets.size() > 1
                         ? kb.offsets[1] - kb.offsets[0]
@@ -1773,7 +1779,8 @@ std::vector<double> buildClusterScalarQuadraticPairWavePotential(
             const ClusterPairTransitionBlocks &blocks = *trans[ti].blocks;
             for (int ca = 0; ca < nint; ++ca)
               for (int cb = 0; cb < nint; ++cb) {
-                const double blk = blocks.at(q, k, ca, cb);
+                const double blk =
+                    blocks.at(q, pairMap[(size_t)q * npair + k], ca, cb);
                 if (blk != 0.0)
                   acc[(size_t)(ca * nB + i) * cols + (size_t)(cb * nK + j)] +=
                       val * blk;

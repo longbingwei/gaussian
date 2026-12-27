@@ -613,8 +613,9 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   engines: A=2..4 use `explicitSectorDerivativePairPotential`
   (explicit L=0/1/2, with L>0 requiring direction-bearing bases;
   physical `1/R_ref^2` derivative factor), A=5 S/A=6 L=0 use the
-  cluster scalar kernel, and A=5 P uses the linear primitive ell=1
-  kernel with the unnormalized cluster factor `3/(2 pi)`. The new
+  cluster scalar kernel, and A=5 P uses the raw polynomial linear
+  primitive ell=1 kernel (no extra harmonic factor, matching
+  `CG_FewBody [eq:primitive]`). The new
   operator takes `derivative_singlet_strength`,
   `derivative_triplet_strength` (MeV fm^2) and common `range_fm` (fm),
   plus `regulator`/`source`, and rejects legacy `channel`/`strength`/
@@ -624,8 +625,16 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   unaffected); the A=5 cluster linear table kernel now carries the
   Gaussian moment's `2(mean products)+contraction` form, matching the
   analytic projector and the matched contact-table conversion for A=5
-  P/S and A=6 L=0. R270 extends the same Gaussian-moment factor-2
-  correction to the explicit A=3/4 L=1 table kernel
+  P/S and A=6 L=0. R286 corrects the cluster A=5 linear harmonic
+  factor to the raw-primitive unit convention in both the analytic
+  derivative/separable kernels and the cluster linear table kernel, and
+  fixes the shared pair-index permutation map between rotated spatial
+  pairs and spin-isospin blocks (plus the same map in the
+  scalar-quadratic and quadratic-quadratic cluster table kernels), so
+  equal-strength `PairSeparable` reproduces the SU(4) spatial-identity
+  `separable` interaction, including A=5 S/P and A=6 L=0. R270 extends
+  the same Gaussian-moment factor-2 correction to the explicit A=3/4
+  L=1 table kernel
   (`explicitPairWavePrimitiveLinearLinear`) and restores its
   normalized-linear harmonic factor `3/(4 pi)` (the table path had
   `3/(2 pi)`); the A=3/4 analytic-vs-table parity gate now matches to

@@ -1064,11 +1064,11 @@ E2 = 0) and `W2` is the full second-order result. A=2 runs yield `1S0` and
 `3S1` rows; A=3/4 use the explicit reference sector L=0/1/2 from
 `--basis` or `--sector` (L=1 or L=2 use the primary/l1/l2 reference basis
 with nonzero directions); A=5/6 require `--component`. The committed
-`examples/force-sets` toy bases have no L=2 block, so the coupled
-`--channel SD` solve rejects them (as the cgv1 CLI does) with `cluster
-reference is not the lowest retained state`; SD needs a fixture whose
-L=0 reference is the lowest retained state. Errors exit 2 with a
-`gausscode-cgv2:` message.
+For A=5/6 the coupled `--channel SD` solve uses the primary basis as
+the L=2 response basis when no `l2Basis` is present; it requires the
+L=0 reference to be the lowest retained state and otherwise rejects
+with `cluster reference is not the lowest retained state` (errors exit
+2 with a `gausscode-cgv2:` message).
 
 `job FILE [key=value ...] [--format csv|table|wide] [--check] [--explain]
 [--keys [SYSTEM]]` reads a cgv1-style job file (`key = value`, `#`
@@ -1331,8 +1331,8 @@ on `solve`/`perturb`.
 
 Supported kernels are A=2..4 explicit S^(2) for `orbitalL=0/1/2`
 (`L>0` requires direction-bearing bases), A=5 S/A=6 L=0 cluster scalar
-S^(2), and A=5 P (`ell=1` linear primitives, unnormalized cluster factor
-`3/(2 pi)`, differentiating the full linear expression including
+S^(2), and A=5 P (`ell=1` raw polynomial linear primitives, no extra
+harmonic factor, differentiating the full linear expression including
 `N^-1`, `v_k`, `v_l`). A=5/6 `ell=2`, SD channels, total L=3 and
 generic analytic partial waves are excluded (the legacy tables keep
 their existing paths). When present, a capability block lists the
@@ -1357,8 +1357,9 @@ the existing L=0 reference SVM is unchanged and L=1 reuses
 `SvmOptions::referenceOrbitalL=1` (nonzero directions required); L=2
 reference SVM is rejected explicitly. Additional A<=6 SVM features,
 checkpoint-hash expansion for L/S/T/J/M_T and A>=7/8 scaling are
-deferred (O68). The reference-SVM options `--svm-max-shapes`,
-`--svm-batch-size`,
+deferred (O68); A=5/6 spin-dependent cluster checkpoints carry the
+`cluster_pair=image-v1` convention token from R286. The reference-SVM
+options `--svm-max-shapes`, `--svm-batch-size`,
 `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`, `--svm-checkpoint`
 and `--svm-resume` require `--reference-svm`; `--svm-resume` also
 requires `--svm-checkpoint`. Defaults: batch size 4, tolerance `1e-8`,

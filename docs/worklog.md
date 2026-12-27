@@ -1,3 +1,99 @@
+# 2026-12-27: R286 Cluster spin-isospin pair-image map and raw linear-primitive factor
+
+- Accepted the user physics correction: for S-wave pair operators on
+  correctly antisymmetrized states only the pair spin-isospin channel
+  `[11] = P^{0,1}+P^{1,0}` contributes, so equal-strength
+  `PairSeparable` must reproduce the SU(4) spatial-identity
+  `Interaction("separable")` result. The previous A=5/A=6 spin-dependent
+  mismatch was an assembly bug, not an operator-model difference.
+- Root cause 1: a rotated ket permutation `q` pairs spatial pair frame
+  `k=(i,j)` with the spin-isospin block of the sorted image pair
+  `(labels[q][i], labels[q][j])`, not with block `k`. Added
+  `clusterPairPermutationMap(A)` in `Cluster.cpp`/`Cluster.h` and applied
+  it in the analytic cluster spin (ell=0/1/2), separable-pair,
+  derivative-pair and S-wave pair-wave builders, and in the transition
+  table kernels (`ExplicitTensor` linear-linear and scalar-quadratic;
+  `ExplicitMomentum` quadratic-quadratic).
+- Root cause 2: the raw `(u^T X_c) G_B` linear primitive of
+  `CG_FewBody [eq:primitive]` has no extra harmonic factor. Corrected the
+  cluster `ell=1` separable/derivative spatial factor from `3/(2 pi)` to
+  `1` in `ClusterSpin.cpp` and the A=5 cluster linear table kernel
+  `overall` from `3/(2 pi)` to `1` in `ExplicitTensor.cpp`; the
+  normalized explicit A=3/4 L=1 convention keeps `3/(4 pi)`, and table
+  spin-channel semantics are unchanged. Updated
+  `docs/CG_FewBody.tex` `[eq:coord-ct-a5p-projector]` plus the
+  pair-image convention note, `docs/forces.md`, `docs/manual.md`,
+  `docs/solver.md` and `docs/testing.md`; rebuilt the note PDFs.
+- Regression coverage: `TestCluster` now checks direct unit-potential
+  equality of equal-strength `PairSeparable` against
+  `spatialMatrices`/`spatialOperators` scaled by 4/9 for A=5 S/P and
+  A=6 L=0 components 0 and 3 (max diff <= 1e-10 relative), plus full
+  `solveNalpha` S/P and `solveA6` L=0 equality against the SU(4)
+  `separable` interaction (toy-basis full-solve diffs <= 1e-8 relative;
+  scratch A=5 S/P direct-vs-spin-local diffs 9.18e-12/1.19e-12 and A=6
+  ground 7.01e-12). Existing R269/R95/R270/R271 analytic-vs-table parity
+  and finite-difference gates pass after the consistent factor and
+  pair-map fixes. SVM checkpoint options hashes gain the
+  `cluster_pair=image-v1` token for A=5/6 so pre-fix cluster checkpoints
+  fail the options match before the recomputed-energy guard.
+- Benchmark identity check: on the archived 1180-shape A=5 medium
+  separable benchmark basis at `h0=0.0125 MeV` (same physical widths,
+  `K=41.4710733 MeV fm^2`), the equal-strength `PairSeparable` cluster
+  spin-local solve reproduces the direct SU(4) `separable` ground state
+  (`S -28.820498831903` vs `-28.820498831909`; `P -28.808650002310` vs
+  `-28.808650002310`, ranks `929/961`). The direct benchmark identity
+  `Interaction("separable")` itself is unchanged from R285; equal
+  strength now makes `PairSeparable` the same operator on A=5 S/P and
+  A=6 L=0.
+- A=6 convergence spot-check: on the archived 412-shape default A=6
+  `[42]` basis (`build/fixtures/a6_default.txt`) at `h0=0.25 MeV`, the
+  direct SU(4) solver reproduces the fixture/legacy ground row
+  `-32.401564278264 MeV` (`-32.401564278029`, 2.3e-10 MeV), and the
+  equal-strength `PairSeparable` spin-local solve gives
+  `-32.401564273525` (4.5e-9 MeV absolute, 1.4e-10 relative); the alpha
+  references agree to 7.5e-9 MeV. The two-runner path still lacks
+  excited levels and in-trap alpha threshold output (O69), so only the
+  ground absolute row is checked here.
+- Re-baselined the spin-dependent A=5/A=6 rows that encoded the old
+  assembly (preserved post-fix values):
+  - `set0/a5a6-core-golden.txt`: a5 P `30.2843352377/-60.4660548867/
+    -1.1879793873e-8/-30.1817196609`; a5 S `68.9939141724/
+    -51.9743779606/-6.2971101953e-10/17.0195362112`; a6 L0
+    `49.4263852497/-76.5643569280/-3.1666686329e-11/-27.1379716784`
+    (E0/E1/E2/cumulative MeV).
+  - `set0/core-c2-golden.txt`: a5 P `46.0366035030/-60.2690730687/
+    -1.1630118701e-8/-14.2324695774`; a5 S `80.7166880986/
+    -51.7947572311/-6.1738962587e-10/28.9219308669`; a6 L0
+    `68.5532289321/-76.3497662428/-3.1021899666e-11/-7.7965373107`.
+  - `TestCgv2GoldenRows` and `TestCgv2Cli` Set-0/1/2 A=5/6 rows
+    (`set0/1/2` A=5 E0 `68.9939141724/68.9939141724/77.6809033702`,
+    A=6 E0 `49.4263852497/49.4263852497/64.8270855371`); the toy A=5
+    L=0 reference is now the lowest retained state, so the legacy cgv2
+    CLI `--channel SD` example succeeds and its test checks the SD row.
+  - `TestSet1A5A6`: n-alpha S `153.306198912/-119.348825641/
+    -1.158082212`, r_m `1.241084257`, dr `-0.017046055`; a6 L0
+    `177.992717628/-180.618070142/-1.714722218`, r_m `1.187112340`,
+    dr `-0.015390010`. `TestSet2A5A6`: n-alpha S `119.214551135/
+    -84.630756358/-0.576590584`, r_m `1.239803176`, dr `-0.011998820`;
+    a6 L0 `129.021802557/-127.024414613/-0.836314375`, r_m
+    `1.186128991`, dr `-0.010660303`.
+  - `TestTargetForces`: A=5/6 spin-local/contact-table/separable dense
+    and Stage-AB pins updated (e.g. A=5 spin-local S/P relative energies
+    `38.964451425/-1.227329202`, contact S/P `42.981135460/1.760018001`,
+    A=5 D/SD `65.826478108/37.739378511`, A=6 D/SD
+    `4.822858919/-30.549240689`, separable S/P/D/SD and A=6 rows).
+  - `TestCluster` Stage B6 A=6 anchor: ground energy
+    `288.762957539`, D-wave probability `1.2291779268e-8` (was
+    `1.6958005297e-6`), radius `1.117179407` fm.
+- Checks: clang-format clean, `git diff --check` clean,
+  `docs/build_note.sh` OK (35-page note, label check OK), targeted
+  `TestCluster --section separable/solves`, `TestSet1A5A6`,
+  `TestSet2A5A6`, `TestTargetForces` aggregate, `TestCgv2GoldenRows`,
+  `TestCgv2Cli`, `TestTwoRunnerEngine`, `TestTwoRunnerCli` passed.
+  Full `check-all --parallel 12` passed: default 98/98
+  (343.31 s ctest), heavy 4/4 (120.42 s), legacy 23/23, reference data
+  within acceptance (all max |dE|/|dr| 0).
+
 # 2026-12-27: R285 n-alpha harmonic-trap benchmark validation and cluster diagonal-floor forwarding
 
 - Benchmarked the native A=5 SU(4) solver against
