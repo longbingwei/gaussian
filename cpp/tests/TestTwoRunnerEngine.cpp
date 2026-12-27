@@ -8,9 +8,11 @@
 #include "gausscode/Engine.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
+#include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/OperatorModel.h"
 #include "gausscode/PerturbativeSector.h"
+#include "gausscode/Solver.h"
 
 #include <algorithm>
 #include <chrono>
@@ -18,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1316,6 +1319,38 @@ int main() {
         threw = true;
       }
       CHECK(threw);
+      // R287: central floor semantics and EngineAnalytic reference-SVM
+      // forwarding (a large floor must reach the SVM reference space).
+      {
+        const std::vector<double> norm = {1.0, 0.0, 0.0, 1e-6};
+        const CanonicalResult c0 = canonicalize(norm, {norm}, 1e-8, 0.0);
+        const CanonicalResult c1 = canonicalize(norm, {norm}, 1e-8, 1e-4);
+        CHECK(c0.map.rank == 2 && c1.map.rank == 1);
+        bool badFloor = false;
+        try {
+          (void)canonicalize(norm, {norm}, 1e-8, -1.0);
+        } catch (const std::exception &) {
+          badFloor = true;
+        }
+        CHECK(badFloor);
+        badFloor = false;
+        try {
+          (void)canonicalize(norm, {norm}, 1e-8,
+                             std::numeric_limits<double>::quiet_NaN());
+        } catch (const std::exception &) {
+          badFloor = true;
+        }
+        CHECK(badFloor);
+      }
+      RunRequest refFloor = refL1;
+      refFloor.diagonalFloor = 1e9;
+      threw = false;
+      try {
+        (void)analytic->solve(refFloor);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
       for (int L : {1, 2}) {
         RunRequest respReq = makeExplicitSectorRequest(3, L, 1, 3, 3, -3);
         respReq.responseSvm.enabled = true;
@@ -1544,6 +1579,81 @@ int main() {
       threw = false;
       try {
         (void)engine->solve(floorReq);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+
+    // R287: direct A=5/A=6/D/SD paths honor the same floor and reject
+    // negative floors; the direct A=2..4 solver validates too.
+    {
+      const Fixture fx5 = readFixture(toy + "nalpha.txt");
+      const Fixture fx6 = readFixture(toy + "a6.txt");
+      const Fixture fx2 = readFixture(toy + "deuteron.txt");
+      const Basis alpha = syntheticClusterBasis(4, 2);
+      Interaction local;
+      local.kind = "local";
+      local.rangeFm = 2.0;
+      local.strengthMev = -10.0;
+      bool threw = false;
+      try {
+        (void)solveNucleus(2, {0.5}, local, fx2.basis, 1, 1e-8, "1S0", -1.0);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        (void)solveNalpha({20.0}, fx5.kernelForce, fx5.basis, alpha, 1, 1e-8,
+                          "S", nullptr, nullptr, EigenOptions{}, nullptr,
+                          fx5.physConst, nullptr, -1.0);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        (void)solveNalpha({20.0}, fx5.kernelForce, fx5.basis, alpha, 1, 1e-8,
+                          "S", nullptr, nullptr, EigenOptions{}, nullptr,
+                          fx5.physConst, nullptr, 1e9);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        (void)solveA6({20.0}, fx6.kernelForce, fx6.basis, alpha, 1, 1e-8,
+                      nullptr, nullptr, EigenOptions{}, nullptr, fx6.physConst,
+                      nullptr, -1.0);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        (void)solveA6({20.0}, fx6.kernelForce, fx6.basis, alpha, 1, 1e-8,
+                      nullptr, nullptr, EigenOptions{}, nullptr, fx6.physConst,
+                      nullptr, 1e9);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        (void)solveClusterOrbital(5, {20.0}, fx5.kernelForce, fx5.basis,
+                                  fx5.basis, alpha, 1, 1e-8, "D", nullptr,
+                                  nullptr, EigenOptions{}, nullptr,
+                                  fx5.physConst, -1.0);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        (void)solveClusterOrbital(
+            5, {20.0}, fx5.kernelForce, fx5.basis, fx5.basis, alpha, 1, 1e-8,
+            "D", nullptr, nullptr, EigenOptions{}, nullptr, fx5.physConst, 1e9);
       } catch (const std::exception &) {
         threw = true;
       }

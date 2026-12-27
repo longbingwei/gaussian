@@ -1954,7 +1954,8 @@ its two callers are `gausscode::runKernel` and the legacy Python
    `momentumPairOperator` table contribution. Spin-local:
    `spinProblem` uses `buildSpinMatrices`, the central/spin combination,
    `momentumSpinLocalPotential` and the triton proton insertion.
-3. **Canonical space.** `canonicalize` drops near-null diagonals, scales
+3. **Canonical space.** `canonicalize` validates a finite nonnegative
+   diagonal floor and drops near-null diagonals, scales
    the overlap to unit diagonal and keeps overlap eigenvalues above
    `overlap_tolerance * max`; it returns the map \(C\) with \(C^TNC=I\)
    for retained states ([eq:canonical-transform], [eq:ritz]).

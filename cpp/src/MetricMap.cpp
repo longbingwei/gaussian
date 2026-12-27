@@ -64,6 +64,9 @@ CanonicalResult canonicalize(const std::vector<double> &normIn,
   if (!(overlapTolerance > 0 && overlapTolerance < 1))
     throw std::invalid_argument(
         "overlap tolerance must be between zero and one");
+  if (!(std::isfinite(diagonalFloor) && diagonalFloor >= 0.0))
+    throw std::invalid_argument(
+        "diagonal floor must be finite and nonnegative");
 
   // Optional primitive scaling F (e.g. det(2B)^(3/4) at A=6): replace every
   // overlap/operator block by F M F before the diagonal floor and eigensolve.

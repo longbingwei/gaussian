@@ -258,7 +258,14 @@ CTest targets:
   The committed toy A=5 L=0 reference is now the lowest retained state,
   so the legacy cgv2 CLI `--channel SD` example succeeds instead of
   hitting the mixed-L ordering guard. SVM checkpoint options hashes
-  include the `cluster_pair=image-v1` convention token for A=5/6.
+  include the `cluster_pair=image-v1` convention token for A=5/6. R287
+  centralizes diagonal-floor validation in `canonicalize` and forwards
+  the fixture floor through direct `solveNucleus`/`solveNalpha`/`solveA6`/
+  `solveClusterOrbital` and `alphaGrounds`, explicit/cluster reference SVM
+  and `EngineAnalytic` SVM options, adds `diagonal_floor=` to two-runner
+  records, and tests positive floor rank selection plus negative/large
+  floor rejection on those paths; the legacy cgv2/PerturbativeSector path
+  is documented as not consuming fixture `diagonal_floor`.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

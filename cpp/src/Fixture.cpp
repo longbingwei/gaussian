@@ -209,6 +209,9 @@ Fixture readFixture(const std::string &path) {
           path);
     } else if (key == "diagonal_floor") {
       fx.diagonalFloor = toDouble(t.at(1));
+      if (!(std::isfinite(fx.diagonalFloor) && fx.diagonalFloor >= 0.0))
+        throw std::runtime_error(
+            path + ": diagonal_floor must be finite and nonnegative");
     } else if (key == "traps") {
       fx.traps.clear();
       for (size_t i = 1; i < t.size(); ++i)

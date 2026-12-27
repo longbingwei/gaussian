@@ -773,6 +773,14 @@ int main() {
     CHECK(recordField(a5Record, "channel") == "P");
     CHECK(recordField(a5Record, "component") == "2");
     CHECK(recordField(a5Record, "status") == "ok");
+    CHECK(recordField(a5Record, "diagonal_floor") == "0.0");
+    RunRequest floorReq = a5Prep.request;
+    floorReq.diagonalFloor = 1e-11;
+    const fs::path floorRec = dir / "a5_floor.rec";
+    writeRunnerRecord(floorRec.string(), RunnerProfile::Easy, "run",
+                      "gausscode-easy", floorReq, a5Toy, a5Prep.basisHash,
+                      invA5, "<cli>", nullptr);
+    CHECK(recordField(readAll(floorRec), "diagonal_floor") == "1e-11");
     RunRequest emptyA5Channel = a5Prep.request;
     emptyA5Channel.clusterChannel.clear();
     const fs::path a5RecNorm = dir / "a5_cluster_norm.rec";

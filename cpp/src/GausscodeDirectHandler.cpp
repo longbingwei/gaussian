@@ -93,10 +93,11 @@ DirectSolveResult runDirectSolve(const SolveInput &in) {
       const std::string name = sector->L == 0 ? "S" : "P";
       result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
                            name, &timings, nullptr, opt.eigen, infoPtr,
-                           opt.physConst);
+                           opt.physConst, nullptr, fx.diagonalFloor);
     } else {
       result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
-                       &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
+                       &timings, nullptr, opt.eigen, infoPtr, opt.physConst,
+                       nullptr, fx.diagonalFloor);
     }
     // The SU(4) matrices are J- and M-independent: the sector validates
     // the cluster partner and labels the rows.
@@ -119,17 +120,19 @@ DirectSolveResult runDirectSolve(const SolveInput &in) {
         throw std::runtime_error(
             "--channel D|SD cannot be combined with --sector");
       const Basis &l2 = fx.hasL2Basis ? fx.l2Basis : fx.basis;
-      result = solveClusterOrbital(
-          fx.particles, traps, solveForce, fx.basis, l2, fx.alphaBasis, lev,
-          cut, channel, &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
+      result = solveClusterOrbital(fx.particles, traps, solveForce, fx.basis,
+                                   l2, fx.alphaBasis, lev, cut, channel,
+                                   &timings, nullptr, opt.eigen, infoPtr,
+                                   opt.physConst, fx.diagonalFloor);
     } else if (command == "n-alpha") {
       const std::string ch = opt.channelArg ? *opt.channelArg : fx.channel;
-      result =
-          solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut, ch,
-                      &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
+      result = solveNalpha(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
+                           ch, &timings, nullptr, opt.eigen, infoPtr,
+                           opt.physConst, nullptr, fx.diagonalFloor);
     } else {
       result = solveA6(traps, solveForce, fx.basis, fx.alphaBasis, lev, cut,
-                       &timings, nullptr, opt.eigen, infoPtr, opt.physConst);
+                       &timings, nullptr, opt.eigen, infoPtr, opt.physConst,
+                       nullptr, fx.diagonalFloor);
     }
   } else {
     result = solveNucleus(fx.particles, traps, solveForce, fx.basis, lev, cut,

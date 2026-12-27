@@ -189,7 +189,8 @@ SolveResult solveNalpha(const std::vector<double> &traps,
                         const EigenOptions &eigen = EigenOptions{},
                         EigensolveInfo *info = nullptr,
                         const PhysConst &physConst = PhysConst{},
-                        const std::vector<double> *ketWeights = nullptr);
+                        const std::vector<double> *ketWeights = nullptr,
+                        double diagonalFloor = 0.0);
 
 // O30/C: retained spin-local cluster reference states for A=5,6 (physical
 // fm^-2 widths, ell=0; ell=1 A=5 only) in the same canonical/retained
@@ -214,7 +215,7 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
     int particles, const Basis &basis0, const Basis &basis2,
     const Interaction &force, bool includeL0, double h0Mev,
     double overlapTolerance, const PhysConst &physConst = PhysConst{},
-    const SeparablePairForce *separable = nullptr);
+    const SeparablePairForce *separable = nullptr, double diagonalFloor = 0.0);
 
 // O30: trapped A=5,6 spin-local cluster L=2 orbital sector.
 // channel = "D" solves the five-component quadratic L=2 sector alone;
@@ -224,16 +225,14 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
 // enter through the generic scalar<->quadratic and quadratic<->quadratic
 // cluster pair-wave kernels. Positive traps only; alpha-reference
 // subtraction matches solveNalpha/solveA6.
-SolveResult solveClusterOrbital(int particles, const std::vector<double> &traps,
-                                const Interaction &force, const Basis &basis0,
-                                const Basis &basis2, const Basis &alphaBasis,
-                                int levels, double overlapTolerance,
-                                const std::string &channel,
-                                SolveTimings *timings = nullptr,
-                                std::vector<RetainedState> *states = nullptr,
-                                const EigenOptions &eigen = EigenOptions{},
-                                EigensolveInfo *info = nullptr,
-                                const PhysConst &physConst = PhysConst{});
+SolveResult solveClusterOrbital(
+    int particles, const std::vector<double> &traps, const Interaction &force,
+    const Basis &basis0, const Basis &basis2, const Basis &alphaBasis,
+    int levels, double overlapTolerance, const std::string &channel,
+    SolveTimings *timings = nullptr,
+    std::vector<RetainedState> *states = nullptr,
+    const EigenOptions &eigen = EigenOptions{}, EigensolveInfo *info = nullptr,
+    const PhysConst &physConst = PhysConst{}, double diagonalFloor = 0.0);
 
 // Trapped A=6 L=0 [42] levels, positive traps only, referenced to the
 // alpha ground from alphaBasis with trap-matched widths h0/K I appended
@@ -246,7 +245,8 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     const EigenOptions &eigen = EigenOptions{},
                     EigensolveInfo *info = nullptr,
                     const PhysConst &physConst = PhysConst{},
-                    const std::vector<double> *ketWeights = nullptr);
+                    const std::vector<double> *ketWeights = nullptr,
+                    double diagonalFloor = 0.0);
 
 } // namespace gausscode
 

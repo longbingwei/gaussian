@@ -239,6 +239,7 @@ class AnalyticEngine final : public Engine {
         svmOptions.maxBatches = request.referenceSvm.maxBatches;
         svmOptions.energyTolerance = request.referenceSvm.tolerance;
         svmOptions.overlapTolerance = request.overlapTolerance;
+        svmOptions.diagonalFloor = request.diagonalFloor;
         svmOptions.trapMev = request.h0Mev;
         svmOptions.seed = seed;
         svmOptions.checkpointPath = request.referenceSvm.checkpointPath;

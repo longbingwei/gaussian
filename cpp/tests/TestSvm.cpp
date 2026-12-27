@@ -302,6 +302,23 @@ int main(int argc, char **argv) {
     CHECK(res.accepted >= 1 && res.finalEnergy < res.initialEnergy);
     CHECK_CLOSE(res.finalEnergy, own.values[0],
                 1e-10 * std::max(1.0, std::fabs(own.values[0])));
+    SvmOptions badFloor = opt;
+    badFloor.diagonalFloor = 1e9;
+    bool threw = false;
+    try {
+      (void)explicitReferenceSvm(3, spin, initial, gen, 1, 1, badFloor);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+    badFloor.diagonalFloor = -1.0;
+    threw = false;
+    try {
+      (void)explicitReferenceSvm(3, spin, initial, gen, 1, 1, badFloor);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
     std::printf("  explicit spin-local SVM: accepted %d, E %.9f -> %.9f "
                 "(%d shapes, rank %d)\n",
                 res.accepted, res.initialEnergy, res.finalEnergy,
@@ -347,6 +364,15 @@ int main(int argc, char **argv) {
         CHECK_CLOSE(res.finalEnergy, sr.levels[0].energyMev,
                     1e-8 * std::max(1.0, std::fabs(sr.levels[0].energyMev)));
       }
+      SvmOptions badFloor = opt;
+      badFloor.diagonalFloor = 1e9;
+      bool threw = false;
+      try {
+        (void)explicitReferenceSvm(A, spin, initial, gen, 0, 0, badFloor);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
       std::printf("  A=%d cluster spin-local SVM: accepted %d E %.9f -> "
                   "%.9f (rank %d)\n",
                   A, res.accepted, res.initialEnergy, res.finalEnergy,
@@ -407,6 +433,15 @@ int main(int argc, char **argv) {
         };
         const SvmResult res =
             explicitReferenceSvm(A, spin, init, gen, 0, 0, opt);
+        SvmOptions badFloor = opt;
+        badFloor.diagonalFloor = 1e9;
+        bool threw = false;
+        try {
+          (void)explicitReferenceSvm(A, spin, init, gen, 0, 0, badFloor);
+        } catch (const std::exception &) {
+          threw = true;
+        }
+        CHECK(threw);
         const bool includeL0 = ch == "SD";
         const ExplicitSectorStates st0 = clusterOrbitalReferenceStates(
             A, init, init, spin, includeL0, 20.0, 1e-8, pc);

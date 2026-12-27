@@ -50,6 +50,9 @@ void validateSpatialOptions(int particles, const SvmOptions &opt) {
   if (particles >= 5 && !(opt.trapMev > 0.0))
     throw std::invalid_argument(
         "trapped SVM (A=5,6) requires a positive trap energy");
+  if (!(std::isfinite(opt.diagonalFloor) && opt.diagonalFloor >= 0.0))
+    throw std::invalid_argument(
+        "SVM diagonal floor must be finite and nonnegative");
   if (opt.ell == 1 && opt.physConst.K() <= 0.0)
     throw std::invalid_argument("invalid physical constants");
 }
@@ -117,7 +120,7 @@ void evaluateSpatial(int particles, const Basis &basis,
   std::vector<double> norm, h, rho;
   assembleSpatialPrimitive(particles, basis, force, opt, norm, h, &rho);
   const double floor =
-      particles == 6 ? 1e-8 : (particles == 5 ? 0.0 : opt.diagonalFloor);
+      particles == 6 ? std::max(1e-8, opt.diagonalFloor) : opt.diagonalFloor;
   const CanonicalResult can =
       canonicalize(norm, {h, rho}, opt.overlapTolerance, floor);
   map = can.map;
@@ -810,6 +813,8 @@ SvmResult runClusterL2ReferenceSvm(int particles, const Interaction &force,
           "explicitReferenceSvm: L=2 reference requires nonzero directions");
   }
   const bool includeL0 = options.clusterChannel == "SD";
+  const double floor = particles == 6 ? std::max(1e-8, options.diagonalFloor)
+                                      : options.diagonalFloor;
   SvmResult res;
   res.referenceOrbitalL = 0;
   res.targetLevel = options.targetLevel;
@@ -824,7 +829,7 @@ SvmResult runClusterL2ReferenceSvm(int particles, const Interaction &force,
                       double &objective, double &radius) {
     const ExplicitSectorStates st = clusterOrbitalReferenceStates(
         particles, b0, b2, force, includeL0, options.trapMev,
-        options.overlapTolerance, options.physConst);
+        options.overlapTolerance, options.physConst, nullptr, floor);
     if (st.rank < 1 || (int)st.values.size() <= options.targetLevel)
       throw std::invalid_argument(
           "explicitReferenceSvm: targetLevel exceeds the retained rank");
@@ -1034,6 +1039,8 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
                                const SvmBasisGenerator &generator, int twoS,
                                int twoT, const SvmOptions &options,
                                const SvmBasisGenerator &l2Generator) {
+  if (!(std::isfinite(options.diagonalFloor) && options.diagonalFloor >= 0.0))
+    throw std::invalid_argument("explicitReferenceSvm: invalid diagonal floor");
   if (particles == 5 || particles == 6) {
     if (options.clusterChannel == "D" || options.clusterChannel == "SD")
       return runClusterL2ReferenceSvm(
@@ -1043,7 +1050,8 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
     if (!options.clusterChannel.empty())
       throw std::invalid_argument(
           "explicitReferenceSvm: clusterChannel must be D or SD");
-    const double floor = particles == 6 ? 1e-8 : 0.0;
+    const double floor = particles == 6 ? std::max(1e-8, options.diagonalFloor)
+                                        : options.diagonalFloor;
     return runExplicitReferenceSvm(
         particles, force, initial, generator, twoS, twoT, options,
         std::string(), [&](const Basis &b) {
@@ -1058,10 +1066,10 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
   return runExplicitReferenceSvm(
       particles, force, initial, generator, twoS, twoT, options, std::string(),
       [&](const Basis &b) {
-        return explicitSectorStates(particles, b, force, twoS, twoT,
-                                    options.trapMev, options.overlapTolerance,
-                                    options.physConst,
-                                    options.referenceOrbitalL);
+        return explicitSectorStates(
+            particles, b, force, twoS, twoT, options.trapMev,
+            options.overlapTolerance, options.physConst,
+            options.referenceOrbitalL, false, options.diagonalFloor);
       });
 }
 

@@ -93,6 +93,12 @@ void requireAlphaBasis(const Basis &alphaBasis) {
         "the alpha reference basis must hold A=4 shapes");
 }
 
+// Validate an absolute projected-norm diagonal floor shared by all solvers.
+void validateDiagonalFloor(double diagonalFloor, const char *what) {
+  if (!(std::isfinite(diagonalFloor) && diagonalFloor >= 0.0))
+    throw std::invalid_argument(std::string(what) + ": invalid diagonal floor");
+}
+
 // Canonical retained problem after operator assembly and metric mapping.
 // kinetic/potential/rho (and proton for A=3 spin-local) are rank x rank
 // row-major operators on orthonormal coefficients z; primitive operators are
@@ -355,11 +361,13 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
                               bool includeL0, double overlapTolerance,
                               bool keepPrimitive, SolveTimings &tm,
                               const PhysConst &physConst,
-                              const SeparablePairForce *separable = nullptr) {
+                              const SeparablePairForce *separable = nullptr,
+                              double diagonalFloor = 0.0) {
   const auto t0 = Clock::now();
   const int A = particles, d = A - 1;
   if (A != 5 && A != 6)
     throw std::invalid_argument("clusterOrbitalProblem supports A=5,6");
+  validateDiagonalFloor(diagonalFloor, "clusterOrbitalProblem");
   if (force.kind != "spin-local")
     throw std::invalid_argument("clusterOrbitalProblem requires spin-local");
   const SeparablePairForce *sepForce =
@@ -546,9 +554,9 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
         for (int j = 0; j < n2; ++j)
           scale[(size_t)(offL2 + c * N2 + a * n2 + j)] = F2[(size_t)j];
   }
-  const CanonicalResult can =
-      canonicalize(overlap, {h0, rho}, overlapTolerance, A == 6 ? 1e-8 : 0.0,
-                   A == 6 ? &scale : nullptr);
+  const double floor = A == 6 ? std::max(1e-8, diagonalFloor) : diagonalFloor;
+  const CanonicalResult can = canonicalize(overlap, {h0, rho}, overlapTolerance,
+                                           floor, A == 6 ? &scale : nullptr);
   Problem p;
   p.particles = A;
   p.ell = 2;
@@ -1062,7 +1070,9 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
                                  const Interaction &force,
                                  const Basis &alphaBasis,
                                  double overlapTolerance, bool trapWidths,
-                                 SolveTimings &tm, const PhysConst &physConst) {
+                                 SolveTimings &tm, const PhysConst &physConst,
+                                 double diagonalFloor = 0.0) {
+  validateDiagonalFloor(diagonalFloor, "alphaGrounds");
   requireAlphaBasis(alphaBasis);
   const auto t0 = Clock::now();
   Basis basis = alphaBasis;
@@ -1105,13 +1115,15 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
         tables.table[0] = nn;
         tables.label[0] = "h0";
         st = explicitSectorStates(4, xb, force, tables, 0, 0, h0,
-                                  overlapTolerance, physConst);
+                                  overlapTolerance, physConst, 0, false,
+                                  diagonalFloor);
       } else if (force.separablePair) {
         st = explicitSectorStates(4, xb, force, *force.separablePair, 0, 0, h0,
-                                  overlapTolerance, physConst);
+                                  overlapTolerance, physConst, 0, false,
+                                  diagonalFloor);
       } else {
         st = explicitSectorStates(4, xb, force, 0, 0, h0, overlapTolerance,
-                                  physConst);
+                                  physConst, 0, false, diagonalFloor);
       }
       if (st.rank < 1 || st.values.empty())
         throw std::runtime_error("alphaGrounds: empty alpha reference");
@@ -1128,11 +1140,11 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
     const double r2 = force.rangeFm * force.rangeFm;
     for (double &w : xb.widths)
       w *= r2;
-    p = spinProblem(4, xb, force, overlapTolerance, 0.0, false, ignored,
-                    physConst);
+    p = spinProblem(4, xb, force, overlapTolerance, diagonalFloor, false,
+                    ignored, physConst);
   } else {
-    p = buildProblem(4, basis, force, 0, overlapTolerance, 0.0, nullptr, false,
-                     ignored, physConst);
+    p = buildProblem(4, basis, force, 0, overlapTolerance, diagonalFloor,
+                     nullptr, false, ignored, physConst);
   }
   const int rank = p.map.rank;
   std::vector<double> grounds;
@@ -1324,6 +1336,7 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
     throw std::invalid_argument(
         "solveNucleus supports A=2..4 (use solveNalpha or solveA6)");
   validateTraps(traps, levels, overlapTolerance);
+  validateDiagonalFloor(diagonalFloor, "solveNucleus");
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
   Problem p;
@@ -1404,8 +1417,10 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
             double overlapTolerance, const std::string &channel,
             SolveTimings *timings, std::vector<RetainedState> *states,
             const EigenOptions &eigen, EigensolveInfo *info,
-            const PhysConst &physConst, const std::vector<double> *ketWeights) {
+            const PhysConst &physConst, const std::vector<double> *ketWeights,
+            double diagonalFloor) {
   validateTraps(traps, levels, overlapTolerance);
+  validateDiagonalFloor(diagonalFloor, "solveNalpha");
   requirePositiveTraps(traps,
                        "The n-alpha spectrum requires a positive trap energy");
   if (force.kind != "spin-local")
@@ -1418,8 +1433,9 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
   const bool spinLocal = force.kind == "spin-local";
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
-  const std::vector<double> grounds = alphaGrounds(
-      traps, force, alphaBasis, overlapTolerance, false, tm, physConst);
+  const std::vector<double> grounds =
+      alphaGrounds(traps, force, alphaBasis, overlapTolerance, false, tm,
+                   physConst, diagonalFloor);
   SolveResult result;
   if (spinLocal) {
     std::vector<LevelRow> rows;
@@ -1428,8 +1444,8 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
         continue;
       const int ell = name == "S" ? 0 : 1;
       const Problem p =
-          clusterSpinProblem(5, basis, force, ell, overlapTolerance, 0.0,
-                             states != nullptr, tm, physConst);
+          clusterSpinProblem(5, basis, force, ell, overlapTolerance,
+                             diagonalFloor, states != nullptr, tm, physConst);
       if (levels > p.map.rank)
         throw std::invalid_argument(
             std::to_string(levels) +
@@ -1465,8 +1481,8 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
     // rank determined by the L=1 overlap.
     const int ell = name == "S" ? 0 : 1;
     const Problem p =
-        buildProblem(5, basis, force, ell, overlapTolerance, 0.0, nullptr,
-                     states != nullptr, tm, physConst, ketWeights);
+        buildProblem(5, basis, force, ell, overlapTolerance, diagonalFloor,
+                     nullptr, states != nullptr, tm, physConst, ketWeights);
     if (levels > p.map.rank)
       throw std::invalid_argument(
           std::to_string(levels) +
@@ -1519,9 +1535,10 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
     int particles, const Basis &basis0, const Basis &basis2,
     const Interaction &force, bool includeL0, double h0Mev,
     double overlapTolerance, const PhysConst &physConst,
-    const SeparablePairForce *separable) {
+    const SeparablePairForce *separable, double diagonalFloor) {
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("clusterOrbitalReferenceStates supports A=5,6");
+  validateDiagonalFloor(diagonalFloor, "clusterOrbitalReferenceStates");
   if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
     throw std::invalid_argument("clusterOrbitalReferenceStates: invalid trap");
   if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
@@ -1531,9 +1548,9 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
     throw std::invalid_argument(
         "clusterOrbitalReferenceStates: invalid physical constants");
   SolveTimings tm;
-  const Problem p =
-      clusterOrbitalProblem(particles, basis0, basis2, force, includeL0,
-                            overlapTolerance, false, tm, physConst, separable);
+  const Problem p = clusterOrbitalProblem(
+      particles, basis0, basis2, force, includeL0, overlapTolerance, false, tm,
+      physConst, separable, diagonalFloor);
   const int rank = p.map.rank;
   if (rank < 1)
     throw std::runtime_error(
@@ -1554,18 +1571,18 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
   return out;
 }
 
-SolveResult solveClusterOrbital(int particles, const std::vector<double> &traps,
-                                const Interaction &force, const Basis &basis0,
-                                const Basis &basis2, const Basis &alphaBasis,
-                                int levels, double overlapTolerance,
-                                const std::string &channel,
-                                SolveTimings *timings,
-                                std::vector<RetainedState> *states,
-                                const EigenOptions &eigen, EigensolveInfo *info,
-                                const PhysConst &physConst) {
+SolveResult
+solveClusterOrbital(int particles, const std::vector<double> &traps,
+                    const Interaction &force, const Basis &basis0,
+                    const Basis &basis2, const Basis &alphaBasis, int levels,
+                    double overlapTolerance, const std::string &channel,
+                    SolveTimings *timings, std::vector<RetainedState> *states,
+                    const EigenOptions &eigen, EigensolveInfo *info,
+                    const PhysConst &physConst, double diagonalFloor) {
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("solveClusterOrbital supports A=5,6");
   validateTraps(traps, levels, overlapTolerance);
+  validateDiagonalFloor(diagonalFloor, "solveClusterOrbital");
   requirePositiveTraps(traps,
                        "the cluster orbital spectrum requires positive traps");
   if (force.kind != "spin-local")
@@ -1577,11 +1594,11 @@ SolveResult solveClusterOrbital(int particles, const std::vector<double> &traps,
   SolveTimings &tm = timings ? *timings : local;
   const std::vector<double> grounds =
       alphaGrounds(traps, force, alphaBasis, overlapTolerance, particles == 6,
-                   tm, physConst);
+                   tm, physConst, diagonalFloor);
   const bool includeL0 = channel == "SD";
-  const Problem p =
-      clusterOrbitalProblem(particles, basis0, basis2, force, includeL0,
-                            overlapTolerance, states != nullptr, tm, physConst);
+  const Problem p = clusterOrbitalProblem(
+      particles, basis0, basis2, force, includeL0, overlapTolerance,
+      states != nullptr, tm, physConst, nullptr, diagonalFloor);
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +
                                 " levels requested but the retained rank is " +
@@ -1603,8 +1620,10 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     std::vector<RetainedState> *states,
                     const EigenOptions &eigen, EigensolveInfo *info,
                     const PhysConst &physConst,
-                    const std::vector<double> *ketWeights) {
+                    const std::vector<double> *ketWeights,
+                    double diagonalFloor) {
   validateTraps(traps, levels, overlapTolerance);
+  validateDiagonalFloor(diagonalFloor, "solveA6");
   requirePositiveTraps(
       traps, "The A=6 trapped solver requires positive trap energies");
   if (force.kind != "spin-local")
@@ -1614,11 +1633,13 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
     throw std::invalid_argument("the A=6 basis must hold A=6 shapes");
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
-  const std::vector<double> grounds = alphaGrounds(
-      traps, force, alphaBasis, overlapTolerance, true, tm, physConst);
+  const std::vector<double> grounds =
+      alphaGrounds(traps, force, alphaBasis, overlapTolerance, true, tm,
+                   physConst, diagonalFloor);
+  const double floor = std::max(1e-8, diagonalFloor);
   Problem p;
   if (force.kind == "spin-local") {
-    p = clusterSpinProblem(6, basis, force, 0, overlapTolerance, 1e-8,
+    p = clusterSpinProblem(6, basis, force, 0, overlapTolerance, floor,
                            states != nullptr, tm, physConst);
   } else {
     // Scale F_j = det(2B_j)^(3/4) for every six-body primitive; canonicalize
@@ -1627,7 +1648,7 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
     for (int j = 0; j < basis.shapes; ++j)
       scale[j] = primitiveNormalization(
           &basis.widths[(size_t)j * basis.dim * basis.dim], basis.dim);
-    p = buildProblem(6, basis, force, 0, overlapTolerance, 1e-8, &scale,
+    p = buildProblem(6, basis, force, 0, overlapTolerance, floor, &scale,
                      states != nullptr, tm, physConst, ketWeights);
   }
   if (levels > p.map.rank)

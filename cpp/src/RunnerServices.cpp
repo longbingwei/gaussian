@@ -936,6 +936,7 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
       << " traps=" << formatDouble(request.h0Mev)
       << " levels=1 stop_at=" << runStopName(request.stop)
       << " overlap_tolerance=" << formatDouble(request.overlapTolerance)
+      << " diagonal_floor=" << formatDouble(request.diagonalFloor)
       << " radii=not-computed"
       << " reference_svm=" << (request.referenceSvm.enabled ? "on" : "off");
   if (result && !result->referenceSvm.empty()) {

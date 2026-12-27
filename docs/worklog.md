@@ -1,3 +1,42 @@
+# 2026-12-27: R287 Diagonal-floor validation and forwarding consistency
+
+- Audit follow-up to R284-R286: `diagonal_floor` validation and
+  forwarding were incomplete. Centralized finite/nonnegative validation
+  in `MetricMap::canonicalize`, added fixture-parser rejection for
+  invalid `diagonal_floor`, and added direct-solver validation in
+  `solveNucleus`.
+- Threaded a trailing `diagonalFloor` argument (default 0, preserving
+  existing APIs and defaults) through `solveNalpha`, `solveA6`,
+  `solveClusterOrbital`, `clusterOrbitalProblem`,
+  `clusterOrbitalReferenceStates` and `alphaGrounds`; A=6 six-body and
+  cluster-orbital canonicalization keeps `max(1e-8, diagonalFloor)`.
+  The direct handler now passes `fx.diagonalFloor` to n-alpha/A6 S/P/D/SD
+  and alpha-reference paths. `alphaGrounds` passes the floor into both
+  explicit A=4 and SU(4) reference solves.
+- Forwarded the floor through reference SVM: `EngineAnalytic` sets
+  `svmOptions.diagonalFloor`; `Svm.cpp` validates the option, passes it
+  to explicit `explicitSectorStates`, cluster `clusterSpinReferenceStates`
+  and `clusterOrbitalReferenceStates` (A=6 uses `max(1e-8, floor)`), and
+  uses `opt.diagonalFloor` for A=5/6 spatial SVM as well. Two-runner
+  records now include `diagonal_floor=`. The legacy
+  cgv2/`PerturbativeSector` driver is documented as not consuming the
+  fixture floor (O66 retirement path).
+- Tests: `TestTwoRunnerEngine` adds direct `canonicalize` positive rank
+  selection (rank 2 -> 1 for a 1e-6 diagonal with floor 1e-4),
+  negative/NaN floor rejection, EngineAnalytic reference-SVM forwarding
+  (large floor reaches the SVM reference and rejects), and direct
+  `solveNucleus`/`solveNalpha`/`solveA6`/`solveClusterOrbital`
+  negative/large-floor rejection. `TestTwoRunnerCli` checks
+  `diagonal_floor=0.0` and nonzero `1e-11` record fields. `TestSvm`
+  checks explicit, cluster spin and cluster L2/D/SD SVM floor rejection
+  and negative rejection. Updated `docs/manual.md`, `docs/solver.md` and
+  `docs/testing.md`.
+- Checks: clang-format dry-run and `git diff --check` clean; targeted
+  `TestTwoRunnerEngine`, `TestTwoRunnerCli` and `TestSvm` sections
+  reference/cluster_spin/cluster_l2 passed; full `check-all --parallel
+  12` passed: default 98/98 (134.72 s ctest), heavy 4/4 (114.34 s),
+  legacy 23/23, reference data OK.
+
 # 2026-12-27: R286 Cluster spin-isospin pair-image map and raw linear-primitive factor
 
 - Accepted the user physics correction: for S-wave pair operators on
