@@ -1294,6 +1294,18 @@ specifications, not generated reference rows:
   range-2.0 `alpha_320.txt` without matching the benchmark range gave
   `E0=-30.043015 MeV` for the harder case (~58 keV high), so the
   320-shape basis range must follow `R_2`.
+- [`CG_3H_4He_PT1_Benchmarks.txt`](CG_3H_4He_PT1_Benchmarks.txt) —
+  untrapped self-bound 3H/4He PT1 reference (separable SU(4) H0 with
+  `g,R` and first-order W1 contacts `c01*S^(0) + c2*S^(2) + gP*P`;
+  Appendix A exact physical `fm^-2` basis widths for A=3 N=320 and
+  A=4 N=620; reference E0/M0/M2/E1c0/E1c2/EPT1). Native calibration uses
+  `python3 scripts/calibrate_pt1_derivative_pair.py`: physical Appendix A
+  widths, fixture `kernel_force range=1.0`, `overlap_tolerance=1e-11`,
+  `K=41.4674518` (via `mN=hbarC^2/K`), H0 `PairSeparable(g,R)`, W1
+  `PairSeparable(c01,R)` and `DerivativePair(c2,c2,R)`, A=3 sector
+  `0,1,1,1,1`, A=4 sector `0,0,0,0,1`. It reproduces E0/M0/M2/E1c0/E1c2
+  to at most `8e-11` relative for both systems (default gate `1e-8`);
+  the omitted `gP*P` term has reference `MP` `~1e-17`.
 - [`TetraneutronBenchmark.txt`](TetraneutronBenchmark.txt) — trapped
   unitary tetraneutron benchmark (`A=4`, lowest `L^pi=0^+` in the
   2-up/2-down fixed-spin sector, `Kmass=41.4710733 MeV fm^2`, `R=1 fm`,

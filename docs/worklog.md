@@ -1,3 +1,30 @@
+# 2026-12-27: R273 calibrate DerivativePair against CG_3H_4He_PT1_Benchmarks
+
+- Added the PT1 reference benchmark document
+  `docs/CG_3H_4He_PT1_Benchmarks.txt` and standalone calibration script
+  `scripts/calibrate_pt1_derivative_pair.py`.
+- Calibration mapping (no production kernel change needed): reference
+  Appendix A physical fm^-2 basis widths, fixture `kernel_force`
+  range `1.0` (physical coordinates), `overlap_tolerance=1e-11`,
+  exact reference `K=41.4674518` via `mN=hbarC^2/K`, H0
+  `PairSeparable(g=-16.95832788, R=1.77479439)`, W1
+  `PairSeparable(c01=-1.3930374381259465, R)` and W1
+  `DerivativePair(c2=1.4061181964865463, c2, R)`; A=3 sector
+  `0,1,1,1,1`, A=4 sector `0,0,0,0,1`. The reference `gP*P` W1 term is
+  not represented natively; its reference `MP` is `~1e-17`.
+- Native vs reference (script default `1e-8` relative tolerance):
+  - A=3 N=320: E0 delta `+5.31e-12`, M0 `-8.76e-11`, M2
+    `-1.29e-10`, E1c0 `+1.22e-10`, E1c2 `-1.82e-10`, E1 `-5.96e-11`,
+    EPT1 `-5.42e-11` MeV/fm^-2 (max relative `7.45e-11`).
+  - A=4 N=620: E0 delta `-6.16e-11`, M0 `-1.84e-12`, M2
+    `+8.98e-12`, E1c0 `+2.56e-12`, E1c2 `+1.26e-11`, E1 `+1.52e-11`,
+    EPT1 `-4.64e-11` (max relative `1.52e-11`).
+- Updated `docs/testing.md` (benchmark specification and reproduction),
+  `docs/README.md` and `docs/open-items.md` O63.
+- Checks: `python3 scripts/calibrate_pt1_derivative_pair.py` passed
+  (`calibration OK`); `python3 -m py_compile` clean; no C++ build/test
+  changes (no production source modified); `git diff --check` clean.
+
 # 2026-12-27: R272 freeze new force-term work; reject unsupported L>0 two-runner sectors
 
 - Recorded user directive: stop pursuing new force-term features and

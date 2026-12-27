@@ -66,8 +66,8 @@ reference data; `generated` = local build artifact ignored by Git.
   `../legacy/docs/testing.md` and `../legacy/README.md`.
 - External benchmark specifications and reproduction notes:
   `TrineutronBenchmark.txt`, `TetraneutronBenchmark.txt`,
-  `SU4_CG_2NF_3NF_Benchmarks.txt` and `testing.md`
-  "Committed benchmark specifications".
+  `SU4_CG_2NF_3NF_Benchmarks.txt`, `CG_3H_4He_PT1_Benchmarks.txt` and
+  `testing.md` "Committed benchmark specifications".
 - Open work: `open-items.md`; active two-runner restructuring plan:
   `two-runner-plan.md`; completed cgv1 app split plan:
   `cgv1-app-split-plan.md`; active all-component A=6 design:
