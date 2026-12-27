@@ -55,7 +55,7 @@ interfaces; this memo is the capability index.
 | separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors; Set 0/1 `NNCommon` maps to the equal-strength SU(4)-common separable projector | `SeparablePairForce`; `Interaction::separablePair`; `NNSinglet`, `NNTriplet`; `SeparablePair` | 2–6 (A=2 channel path; A=3,4 explicit; A=5,6 direct dense/SVM/perturbative; Set 0/1/2) |
 | nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential`; `TableW1Source` | 2–6 (Set-1 standalone incremental W1 table; legacy table-driven H0/W1/W2; dense/PT generic blocks) |
 | derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` (legacy table) | 2–6 (Set 0/1/2 W1: 1S0/3S1 only; legacy paths also allow 3P0/SD per A/channel) |
-| analytic W1 derivative pair | coordinate-space `S^(2)` rank-two kernel `c2(|chi_R><phi_R|+|phi_R><chi_R|)` with normalized `c2 [MeV fm^2]` and common range `R`; `c2=(kappa^2 d_kappa+3kappa/2) S^(0)` | `DerivativePair`; `pair.derivative:w1`; expert `--derivative-pair C2S,C2T,R` | 2–6 (A=2..4 S-wave, A=5 S/P with ell=1 linear primitives, A=6 L=0; A=5/6 ell=2, SD and generic partial waves excluded); two-runner Set-0 core W1 only |
+| analytic W1 derivative pair | coordinate-space `S^(2)` rank-two kernel `c2(|chi_R><phi_R|+|phi_R><chi_R|)` with normalized `c2 [MeV fm^2]` and common range `R`; `c2=(kappa^2 d_kappa+3kappa/2) S^(0)` | `DerivativePair`; `pair.derivative:w1`; expert `--derivative-pair C2S,C2T,R` | 2–6 (A=2..4 S-wave, A=5 S with scalar primitives / P with ell=1 linear primitives, A=6 L=0; A=5/6 ell=2, SD and generic partial waves excluded); two-runner Set-0 core W1 only |
 | static OPE | central, tensor and 3P0 partial-wave blocks, Gaussian leg regulator | `OPE`; `eftOpeTable`; `eftOpeChannelBlocks` | 3–6 (A=5,6 table blocks/PPI; 3P0 pair-wave source) |
 | fitted shifts | perturbation correction of a fitted term | `FittedShift` | 3–6 legacy inventory schema only (PPI/table paths); rejected in force-set schema |
 | force-set inventory schema | declarative Set 0/1/2 H0/W1 pair + many-body placements | `force_set`, `h0_model`, `parameter_set`, `SeparablePair` | A=2-6; Set 0/1 SU(4)-common separable H0, Set 2 separable central+spin-spin H0, W1 separable pair; Set-1 standalone incremental W1 table |
@@ -626,7 +626,9 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   normalized-linear harmonic factor `3/(4 pi)` (the table path had
   `3/(2 pi)`); the A=3/4 analytic-vs-table parity gate now matches to
   machine precision, while the analytic trapped-3n benchmark path is
-  unchanged. Range
+  unchanged. R271 adds the independent position-space P/F linear
+  reference and a pinned end-to-end table-driven A=3 L=1 H0/W1 anchor.
+  Range
   consistency is warn-only and only when `DerivativePair` is present:
   stderr warnings plus record token
   `range_warnings=derivative_w1,w1_h0` (only emitted when nonempty);

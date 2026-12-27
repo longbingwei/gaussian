@@ -852,6 +852,71 @@ int main() {
       CHECK(maxDiff <= 1e-9 * std::max(1.0, maxScale));
       std::printf("  table H0 L=1 diagonal parity: max H0 diff %.2e\n",
                   maxDiff);
+
+      // R271 end-to-end table-driven A=3 L=1 anchor: the retained linear
+      // table H0 on a fine separable grid matches the analytic separable-pair
+      // H0 on the same physical range; the coarse T2 fixture values and the
+      // table-driven L=1 perturbative run (H0 plus separable W1 table) are
+      // pinned as end-to-end regression anchors.
+      const SeparablePairForce sepH0{-8.0, 1.5, -6.4, 1.5};
+      const ExplicitSectorStates l1Sep =
+          explicitSectorStates(3, tri1, f0, sepH0, 1, 1, 0.0, tol, pc, 1);
+      const RadialGrid fineGrid = glTailGrid(32, 16, 8.0);
+      const NNTable unitFine = separableTable(fineGrid, 1.0, 1.5);
+      NNTable h0Fine;
+      h0Fine.p = fineGrid.p;
+      h0Fine.w = fineGrid.w;
+      h0Fine.s1s0.resize(unitFine.s1s0.size());
+      h0Fine.s3s1.resize(unitFine.s3s1.size());
+      for (size_t z = 0; z < unitFine.s1s0.size(); ++z) {
+        h0Fine.s1s0[z] = -8.0 * unitFine.s1s0[z];
+        h0Fine.s3s1[z] = -6.4 * unitFine.s3s1[z];
+      }
+      TablePotentialSet fineSet;
+      fineSet.table[0] = std::make_shared<NNTable>(h0Fine);
+      const ExplicitSectorStates l1Fine =
+          explicitSectorStates(3, tri1, f0, fineSet, 1, 1, 0.0, tol, pc, 1);
+      CHECK(l1Sep.values.size() == l1Fine.values.size());
+      double maxValDiff = 0.0, maxValScale = 0.0;
+      for (size_t k = 0;
+           k < std::min(l1Fine.values.size(), l1Sep.values.size()); ++k) {
+        maxValDiff =
+            std::max(maxValDiff, std::fabs(l1Fine.values[k] - l1Sep.values[k]));
+        maxValScale = std::max(maxValScale, std::fabs(l1Sep.values[k]));
+      }
+      std::printf("  table H0 L=1 analytic parity: E0 fine %.12f analytic "
+                  "%.12f diff %.2e\n",
+                  l1Fine.values[0], l1Sep.values[0], maxValDiff);
+      CHECK(maxValDiff <= 1e-6 * std::max(1.0, maxValScale));
+      CHECK_CLOSE(l1.values[0], 14.882728564425,
+                  1e-9 * std::max(1.0, std::fabs(l1.values[0])));
+
+      NNTable w1L1 = separableTable(tgrid, -3.0, 1.5);
+      w1L1.scalar.clear();
+      w1L1 = withProvenance(w1L1);
+      const TablePotentialSet l1Set =
+          makeTablePotentialSet(TablePieces::Incremental, h0P,
+                                std::make_shared<NNTable>(w1L1), nullptr);
+      PerturbativeSectorSpec l1spec;
+      l1spec.particles = 3;
+      l1spec.basis0 = tri1;
+      l1spec.basis2 = tri1;
+      l1spec.orbitalL = 1;
+      l1spec.force = f0;
+      l1spec.h0Mev = 0.0;
+      l1spec.twoS = 1;
+      l1spec.twoT = 1;
+      l1spec.overlapTolerance = tol;
+      l1spec.physConst = pc;
+      l1spec.tables = std::make_shared<TablePotentialSet>(l1Set);
+      const PerturbativeSystem l1sys = buildPerturbativeSystem(l1spec);
+      const PerturbativeLevel l1lv = solvePerturbativeSystem(l1sys);
+      std::printf("  table L=1 perturbative anchor: E0 %.12f E1 %.12f\n",
+                  l1lv.e0, l1lv.e1);
+      CHECK_CLOSE(l1lv.e0, 14.882728564425,
+                  1e-9 * std::max(1.0, std::fabs(l1lv.e0)));
+      CHECK_CLOSE(l1lv.e1, -0.640975939074,
+                  1e-8 * std::max(1.0, std::fabs(l1lv.e1)));
     }
 
     // T3: driver table groups (per-block sources), W2 direct split, and

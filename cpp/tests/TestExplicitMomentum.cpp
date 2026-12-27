@@ -647,10 +647,15 @@ directD3D1A3Quadrature(const Basis &basis, const SpinIsospinSpace &space,
   return out;
 }
 
-// Independent one-shape A=3 direct double-sphere reference for the
-// linear-primitive diagonal S-wave pair operator. The pair-frame source
-// polynomial is built from the inverse-width blocks and integrated over the
-// two pair-direction spheres without the Gaunt/Bessel reduction.
+// R270 consistency check (not an independent normalization reference): a
+// one-shape A=3 direct double-sphere quadrature for the linear-primitive
+// diagonal S-wave pair operator. The pair-frame source polynomial is built
+// from the inverse-width blocks and integrated over the two pair-direction
+// spheres without the Gaunt/Bessel reduction. It encodes the same corrected
+// 2(mean products)+contraction moment and 3/(4 pi) harmonic factor as the
+// production kernel; the independent guards are the A=3/4 analytic separable
+// parity test in section 2b2 and the position-space reference in
+// checkIndependentPositionReference (including the P/F channel).
 std::vector<double> directLinearS0A3Quadrature(const Basis &basis,
                                                const SpinIsospinSpace &space,
                                                const NNTable &table,
@@ -895,6 +900,12 @@ void pairFrameInverse2(const double B[4], const double *F, double &a, double &b,
   C = Q[0];
 }
 
+// R270 consistency check (not an independent normalization reference) for
+// generic quadratic and linear-linear A=3 pair-wave kernels. Linear mode uses
+// the same corrected 2(mean products)+contraction moment and 3/(4 pi)
+// harmonic factor as production; independent coverage is the A=3/4 analytic
+// separable parity test (section 2b2) and the position-space reference in
+// checkIndependentPositionReference (including the lp=1,l=3 P/F channel).
 std::vector<double>
 directPairWaveA3Quadrature(const Basis &basis, const SpinIsospinSpace &braSpace,
                            const SpinIsospinSpace &ketSpace,
@@ -1765,15 +1776,22 @@ void refInv2(const double *B, double *I) {
   I[3] = B[0] / dt;
 }
 
+enum class RefPrimitiveKind { Scalar, Linear, Quadratic };
+
 // Position-space pair-wave matrix element for one term (lp,l,s,j,t) between
-// a scalar or quadratic bra and a scalar or quadratic ket. The returned
-// vector is in the raw position-space normalization; callers apply the
-// channel phase and the 2^{-3/2} prefix matching the production convention.
-std::vector<RefCd> independentPositionPairWave(
-    int lp, int l, int s, int j, int t, const Basis &bra, bool braQuad,
-    const std::array<RefCd, 9> &wBra, const Basis &ket, bool ketQuad,
-    const std::array<RefCd, 9> &wKet, const SpinIsospinSpace &braSpace,
-    const SpinIsospinSpace &ketSpace, double beta) {
+// scalar, linear or quadratic primitives. The returned vector is in the raw
+// position-space normalization; callers apply the channel phase and the
+// 2^{-3/2} prefix matching the production convention. For a linear
+// primitive the Cartesian component selects (u^T X)_component, matching
+// explicitPairWavePrimitiveLinearLinear's component convention.
+std::vector<RefCd>
+independentPositionPairWave(int lp, int l, int s, int j, int t,
+                            const Basis &bra, RefPrimitiveKind braKind,
+                            int braComponent, const std::array<RefCd, 9> &wBra,
+                            const Basis &ket, RefPrimitiveKind ketKind,
+                            int ketComponent, const std::array<RefCd, 9> &wKet,
+                            const SpinIsospinSpace &braSpace,
+                            const SpinIsospinSpace &ketSpace, double beta) {
   if (bra.particles != 3 || ket.particles != 3 || bra.shapes != 1 ||
       ket.shapes != 1)
     throw std::invalid_argument("independent reference is A=3, one shape");
@@ -1791,17 +1809,30 @@ std::vector<RefCd> independentPositionPairWave(
                       std::pow(2.0 * kRefPi, -0.75 * d);
   const double Nket = std::pow(std::pow(2.0, d) * refDet2(B2), 0.75) *
                       std::pow(2.0 * kRefPi, -0.75 * d);
-  auto shapeScale = [&](const double *B, const double *u) {
+  auto shapeScale = [&](const double *B, const double *u,
+                        RefPrimitiveKind kind) {
     double I[4];
     refInv2(B, I);
     double q = 0.0;
     for (int a = 0; a < d; ++a)
       for (int b = 0; b < d; ++b)
         q += 0.5 * u[a] * I[a * d + b] * u[b];
+    if (kind == RefPrimitiveKind::Linear)
+      return std::sqrt(4.0 * kRefPi / 3.0) / std::sqrt(q);
     return std::sqrt(4.0 * kRefPi / 15.0) / q;
   };
-  const double scaleBra = braQuad ? shapeScale(B0, u0) : 1.0;
-  const double scaleKet = ketQuad ? shapeScale(B2, u2) : 1.0;
+  const bool braQuad = braKind == RefPrimitiveKind::Quadratic;
+  const bool ketQuad = ketKind == RefPrimitiveKind::Quadratic;
+  const bool braLin = braKind == RefPrimitiveKind::Linear;
+  const bool ketLin = ketKind == RefPrimitiveKind::Linear;
+  if (braLin && (braComponent < 0 || braComponent > 2))
+    throw std::invalid_argument("independent reference: bad bra component");
+  if (ketLin && (ketComponent < 0 || ketComponent > 2))
+    throw std::invalid_argument("independent reference: bad ket component");
+  const double scaleBra =
+      (braQuad || braLin) ? shapeScale(B0, u0, braKind) : 1.0;
+  const double scaleKet =
+      (ketQuad || ketLin) ? shapeScale(B2, u2, ketKind) : 1.0;
   const int sc = s == 1 ? 3 : 1;
   const int kSpinM[3] = {1, 0, -1};
   const int dimB = braSpace.dim, dimK = ketSpace.dim;
@@ -1862,9 +1893,11 @@ std::vector<RefCd> independentPositionPairWave(
         throw std::runtime_error("independent reference: non-SPD covariance");
       const double nodePref =
           std::pow(A_b * A_k * C_eff, -1.5) * std::pow(2.0, 4.5);
-      const int degU = lp + (braQuad ? 2 : 0);
-      const int degV = l + (ketQuad ? 2 : 0);
-      const int degZ = lp + l + (braQuad ? 2 : 0) + (ketQuad ? 2 : 0);
+      const int braDeg = braQuad ? 2 : (braLin ? 1 : 0);
+      const int ketDeg = ketQuad ? 2 : (ketLin ? 1 : 0);
+      const int degU = lp + braDeg;
+      const int degV = l + ketDeg;
+      const int degZ = lp + l + braDeg + ketDeg;
       const int nU = (degU + 2) / 2, nV = (degV + 2) / 2, nZ = (degZ + 2) / 2;
       std::vector<double> xU, wU, xV, wV, xZ, wZ;
       refGaussHermite(nU, xU, wU);
@@ -1890,15 +1923,19 @@ std::vector<RefCd> independentPositionPairWave(
                   const double wu =
                       wU[(size_t)iu0] * wU[(size_t)iu1] * wU[(size_t)iu2];
                   RefCd Pb(1.0, 0.0);
-                  if (braQuad) {
+                  if (braQuad || braLin) {
                     double U[3];
                     for (int al = 0; al < 3; ++al)
                       U[al] = u0p[0] * Zv[al] + u0p[1] * sp[al];
-                    RefCd qv(0, 0);
-                    for (int a = 0; a < 3; ++a)
-                      for (int b = 0; b < 3; ++b)
-                        qv += wBra[(size_t)(a * 3 + b)] * U[a] * U[b];
-                    Pb = qv * scaleBra;
+                    if (braLin) {
+                      Pb = U[braComponent] * scaleBra;
+                    } else {
+                      RefCd qv(0, 0);
+                      for (int a = 0; a < 3; ++a)
+                        for (int b = 0; b < 3; ++b)
+                          qv += wBra[(size_t)(a * 3 + b)] * U[a] * U[b];
+                      Pb = qv * scaleBra;
+                    }
                   }
                   const RefCd preB = Nbra * Pb * chiC(lp);
                   std::vector<std::vector<RefCd>> Hlp;
@@ -1913,15 +1950,19 @@ std::vector<RefCd> independentPositionPairWave(
                         const double wv =
                             wV[(size_t)kz] * wV[(size_t)kx] * wV[(size_t)ky];
                         RefCd Pk(1.0, 0.0);
-                        if (ketQuad) {
+                        if (ketQuad || ketLin) {
                           double U[3];
                           for (int al = 0; al < 3; ++al)
                             U[al] = ukp[0] * Zv[al] + ukp[1] * sv[al];
-                          RefCd qv(0, 0);
-                          for (int a = 0; a < 3; ++a)
-                            for (int b = 0; b < 3; ++b)
-                              qv += wKet[(size_t)(a * 3 + b)] * U[a] * U[b];
-                          Pk = qv * scaleKet;
+                          if (ketLin) {
+                            Pk = U[ketComponent] * scaleKet;
+                          } else {
+                            RefCd qv(0, 0);
+                            for (int a = 0; a < 3; ++a)
+                              for (int b = 0; b < 3; ++b)
+                                qv += wKet[(size_t)(a * 3 + b)] * U[a] * U[b];
+                            Pk = qv * scaleKet;
+                          }
                         }
                         const RefCd preK = Nket * Pk * chiC(l);
                         std::vector<std::vector<RefCd>> Hl;
@@ -2043,9 +2084,9 @@ void checkIndependentPositionReference() {
       const CartesianWeight wc = solidHarmonicWeight(comp);
       for (int z = 0; z < 9; ++z)
         wK[(size_t)z] = RefCd(wc[(size_t)z], 0.0);
-      const std::vector<RefCd> refRaw =
-          independentPositionPairWave(c.lp, c.l, c.s, c.j, c.t, b0, false, {},
-                                      b2, true, wK, spB, spK, beta);
+      const std::vector<RefCd> refRaw = independentPositionPairWave(
+          c.lp, c.l, c.s, c.j, c.t, b0, RefPrimitiveKind::Scalar, 0, {}, b2,
+          RefPrimitiveKind::Quadratic, 0, wK, spB, spK, beta);
       const RefCd compPhase =
           (comp == 2 || comp == 4) ? RefCd(0, 1) : RefCd(1, 0);
       const double pref = -std::pow(2.0, -1.5);
@@ -2075,6 +2116,52 @@ void checkIndependentPositionReference() {
     }
   }
 
+  // Linear L=1 bra -> linear L=1 ket, including the generic lp=1,l=3
+  // P/F channel (quartet spin sector) that exercises the mean-product
+  // terms and spectator contraction independently of the tabulated kernel.
+  {
+    struct LinChan {
+      int lp, l, s, j, t, twoS;
+      const char *name;
+    };
+    const LinChan chans[] = {{1, 3, 1, 2, 1, 3, "3P2-3F2"},
+                             {1, 1, 1, 0, 1, 1, "3P0"},
+                             {1, 1, 1, 2, 1, 1, "3P2"},
+                             {2, 2, 1, 2, 0, 1, "3D2"}};
+    // The reference uses the normalized-linear shape scale per side; the
+    // production kernel additionally carries the shared 3/(4 pi) harmonic
+    // factor and the 2^{-3/2} Fourier/phase prefactor.
+    const double linPref = (3.0 / (4.0 * kRefPi)) * std::pow(2.0, -1.5);
+    for (const LinChan &c : chans) {
+      NNTable tab;
+      makeTable(c.lp, c.l, tab);
+      ExplicitTensorTerm term{&tab.sd, c.lp, c.l, c.s, c.j, c.t, 1.0, &tab};
+      const SpinIsospinSpace sp = spinIsospinSpace(3, c.twoS, 1);
+      for (int comp = 0; comp < 3; ++comp) {
+        const std::vector<double> prod = explicitPairWavePrimitiveLinearLinear(
+            3, b0, sp, b2, sp, tab, {term}, comp);
+        const std::vector<RefCd> refRaw = independentPositionPairWave(
+            c.lp, c.l, c.s, c.j, c.t, b0, RefPrimitiveKind::Linear, comp, {},
+            b2, RefPrimitiveKind::Linear, comp, {}, sp, sp, beta);
+        CHECK(prod.size() == refRaw.size());
+        double err = 0.0, scale = 0.0, imag = 0.0;
+        for (size_t z = 0; z < prod.size() && z < refRaw.size(); ++z) {
+          const RefCd expected = linPref * refRaw[z];
+          err = std::max(err, std::fabs(prod[z] - expected.real()));
+          scale = std::max(scale, std::fabs(expected.real()));
+          imag = std::max(imag, std::fabs(expected.imag()));
+        }
+        CHECK(scale > 1e-8);
+        CHECK(err < 1e-6 * scale);
+        CHECK(imag < 1e-6 * scale);
+        if (comp == 0 || comp == 2)
+          std::printf("  independent position linear %-9s c=%d rel %.2e "
+                      "scale %.2e\n",
+                      c.name, comp, err / std::max(scale, 1e-30), scale);
+      }
+    }
+  }
+
   // Quadratic L=2 bra -> quadratic L=2 ket.
   {
     const SpinIsospinSpace sp = spinIsospinSpace(3, 3, 1, 3, 1);
@@ -2095,7 +2182,8 @@ void checkIndependentPositionReference() {
           explicitPairWavePrimitiveQuadraticQuadratic(3, b0, sp, w, b2, sp, w,
                                                       tab, {term});
       const std::vector<RefCd> refRaw = independentPositionPairWave(
-          c.lp, c.l, c.s, c.j, c.t, b0, true, w, b2, true, w, sp, sp, beta);
+          c.lp, c.l, c.s, c.j, c.t, b0, RefPrimitiveKind::Quadratic, 0, w, b2,
+          RefPrimitiveKind::Quadratic, 0, w, sp, sp, beta);
       const double pref = std::pow(2.0, -1.5);
       double err = 0.0, scale = 0.0;
       for (size_t z = 0; z < prod.size(); ++z) {
@@ -2548,9 +2636,9 @@ int main() {
                 scale, asym / std::max(scale, 1e-30), relDiff(op0, ops));
   }
 
-  // 2d. Independent direct double-sphere reference for the A=3 linear
-  //     S-wave pair operator with anisotropic widths (exercises the
-  //     spectator contraction term).
+  // 2d. Direct double-sphere quadrature consistency check for the A=3
+  //     linear S-wave pair operator with anisotropic widths (exercises the
+  //     spectator contraction term; see the helper caveat above).
   {
     NNTable qt;
     qt.p = {0.30, 0.60, 0.90};
@@ -2582,8 +2670,10 @@ int main() {
     CHECK(err < 1e-8);
   }
 
-  // 2e. Independent A=3 double-sphere quadrature for general quadratic and
-  //     linear-linear pair-wave kernels on P/F/off-diagonal channels.
+  // 2e. A=3 direct double-sphere quadrature consistency checks for general
+  //     quadratic and linear-linear pair-wave kernels on P/F/off-diagonal
+  //     channels (independent coverage is in
+  //     checkIndependentPositionReference).
   {
     NNTable qt;
     qt.p = {0.30, 0.60, 0.90};

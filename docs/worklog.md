@@ -1,3 +1,31 @@
+# 2026-12-27: R271 address R270 audit findings (L=1 anchor, P/F parity, docs)
+
+- Extended `independentPositionPairWave` in `TestExplicitMomentum` to
+  linear primitives (degree-aware Gauss-Hermite orders, normalized linear
+  shape scale, Cartesian component selection) and added permanent A=3
+  linear-linear position-space checks for `3P0`, `3P2`, `3D2` and the
+  generic lp=1,l=3 `3P2-3F2` P/F channel in the quartet spin sector
+  (all components, relative errors <= 3.2e-10).
+- Added an end-to-end table-driven A=3 L=1 anchor in
+  `TestPerturbativeLevels`: fine-grid retained linear table H0 matches
+  analytic separable H0 to 1.11e-6 MeV on the 48-node grid, and the
+  coarse T2 fixture values are pinned (`E0=14.882728564425` MeV, W1
+  table-driven `E0=14.882728564425`, `E1=-0.640975939074` MeV).
+- Marked `directLinearS0A3Quadrature`/`directPairWaveA3Quadrature` as
+  R270 consistency checks rather than independent normalization
+  references; the independent guards are the A=3/4 analytic separable
+  parity test and the position-space linear/P-F reference.
+- Fixed documentation wording: O63 distinguishes legacy contact force
+  content from the R270 kernel normalization, A=5 S scalar primitives vs
+  P ell=1 linear primitives, `CoreForceSet.h` inventory comment, and the
+  CG note "linear-primitive table paths". Deferred non-physical audit
+  items (duplicate-flag scope, `DerivativePair` record/CSV provenance,
+  shared-helper refactor) remain unchanged.
+- Checks: `TestExplicitMomentum` and `TestPerturbativeLevels` passed;
+  full `check-all` passed (98/98 default, 4/4 heavy, 23/23 legacy
+  Python, reference data OK); clang-format dry-run, `git diff --check`,
+  and `docs/build_note.sh` clean.
+
 # 2026-12-27: R270 correct explicit A=3/4 L=1 linear table kernel normalization
 
 - Independent A=3/4 L=1 parity gate (physical widths `B/R_ref^2` and

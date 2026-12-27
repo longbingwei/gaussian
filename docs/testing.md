@@ -570,7 +570,11 @@ CTest targets:
   the missing Gaussian-moment mean-product factor 2 and the `3/(4 pi)`
   normalized-linear harmonic factor; `TestExplicitMomentum` adds A=3/4
   analytic-vs-table L=1 parity checks and updates the direct-quadrature
-  helpers to the same convention.
+  helpers to the same convention. R271 extends the independent
+  position-space Gauss-Hermite reference to linear primitives, including
+  the generic lp=1,l=3 P/F channel (quartet spin sector), and documents
+  the direct-quadrature helpers as consistency checks rather than
+  independent normalization references.
 - `TestExplicitTensor` — P5-3b L=0<->L=2 spin rank-2 tensor / S-D
   transitions ([eq:tensor-transition], [eq:tensor-source]): validation,
   zero kernels, and rejection of mismatched term block grids, changed
@@ -667,7 +671,11 @@ CTest targets:
   pionlessG_600 H0 table: explicit -28.533746 vs spin-local -28.533764
   vs fdv2 -28.585001 MeV (51 keV, gate 0.1 MeV; ~22 s total test).
   R247 adds 24-shape A=3/A=4 serial-vs-OpenMP-4 parity checks for the
-  H0 separable-pair and many-body assembly loops. Also
+  H0 separable-pair and many-body assembly loops. R270/R271 add an
+  end-to-end table-driven A=3 L=1 anchor: fine-grid retained linear H0
+  parity with the analytic separable H0 (1.1e-6 MeV on the 48-node
+  grid) and pinned coarse-fixture table values E0=14.882728564425 MeV,
+  E1=-0.640975939074 MeV. Also
   P6c-1 perturbation driver and first-order
   observables ([eq:pt-expansion], [eq:point-proton], [eq:charge]): SU(4)
   symmetry of the spin-off H0 (triton [21] degeneracy 10.353009628 MeV in

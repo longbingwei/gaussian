@@ -2,8 +2,9 @@
 #define GAUSSCODE_CORE_FORCE_SET_H
 
 // R265/R266: gausscode-owned reader for the two-runner profile=core Set-0
-// derivative-free force-set inventories. It covers the core schema subset
-// without depending on the cgv2 legacy force-set library:
+// force-set inventories (derivative-free baseline plus optional R269 W1
+// DerivativePair). It covers the core schema subset without depending on
+// the cgv2 legacy force-set library:
 //   - inventory keys force_set=0, profile=core, parameter_set,
 //     h0_model=su4-common (or Su4Common) and optional pieces=incremental;
 //   - H0 NNCommon from strength/range_fm or common a_fm/re_fm scattering

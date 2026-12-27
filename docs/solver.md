@@ -1756,6 +1756,11 @@ ordering data model (O33):
   analytic-vs-table L=1 parity checks (physical widths `B/R_ref^2`,
   matched `separableTable`) and updates the direct-quadrature helpers;
   the analytic trapped-3n benchmark path is unchanged.
+- R271 adds an independent position-space Gauss-Hermite reference for
+  linear-linear pair-wave kernels (including lp=1,l=3 P/F in the quartet
+  spin sector), marks the direct-quadrature helpers as consistency
+  checks, and pins an end-to-end table-driven A=3 L=1 H0/W1 anchor in
+  `TestPerturbativeLevels`.
 - R67 consumes fixture v6 `l1Basis` in a separate odd-parity L=1
   reference SVM path: `SvmOptions::referenceOrbitalL=1`,
   `buildReferenceSpace(spec, orbitalL)`, non-table explicit L=1
