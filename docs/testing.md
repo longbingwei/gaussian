@@ -265,7 +265,15 @@ CTest targets:
   and `EngineAnalytic` SVM options, adds `diagonal_floor=` to two-runner
   records, and tests positive floor rank selection plus negative/large
   floor rejection on those paths; the legacy cgv2/PerturbativeSector path
-  is documented as not consuming fixture `diagonal_floor`.
+  is documented as not consuming fixture `diagonal_floor`. R288 hardens
+  the R286 rebaseline: equal-strength PairSeparable unit-potential
+  checks run over every A=5/A=6 internal component; an independent
+  bit-level spin-spin, P1S0/P3S1 and transition-block assembly validates
+  the pair-image map without `clusterPairBlocks`/`clusterPairPermutationMap`;
+  a synthetic mixed L0/L2 case restores the `cluster reference is not the
+  lowest retained state` guard test; and Stage B6 independently
+  diagonalizes its stored coupled H0 to verify the L=2 weight and
+  subspace overlap against `dWaveProbability`/`reference`.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

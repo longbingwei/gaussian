@@ -1,3 +1,40 @@
+# 2026-12-27: R288 Cluster pair-map validation hardening and guard coverage
+
+- Audit follow-up to R286: restored independent validation for the
+  rebaselined A=5/A=6 spin, table and L=2/SD paths without changing the
+  R286 kernels.
+- Restored the mixed L0/L2 reference-ordering guard test: a synthetic
+  A=5 `clusterChannel="SD"` case with a narrow L0 basis
+  (`diag 100+3a`) and a broader L2 basis (`diag 0.5+0.03a`) reaches
+  `buildPerturbativeSystem` and asserts `cluster reference is not the
+  lowest retained state` (instead of relying on the old toy-basis SD
+  failure). The legacy cgv2 SD success test remains.
+- Extended the equal-strength `PairSeparable` direct unit-potential
+  regression to every A=5 (4) and A=6 (6) internal component for the
+  supported S/P/A=6 L=0 cases; full-solve equality is unchanged.
+- Added an independent bit-level cluster test in `TestCluster`: it
+  applies `sigma_i.sigma_j`, P1S0/P3S1 and the 3S1 transition sum
+  directly to physical pairs `(i,j)` with `U_q` bit permutations, using
+  only `Geometry`/`ketBuffers` and independent Cholesky inverses, without
+  `clusterPairBlocks` or `clusterPairPermutationMap`. It also verifies
+  the pair map is a bijection. Residuals:
+  A=5 p1/p3 `3.47e-18`, spin block `1.20e-17`; A=6 p1/p3 `5.42e-18`,
+  spin block `2.81e-18` (relative to block scale). This independently
+  validates the pair-image convention used by the analytic cluster and
+  transition table kernels (including the L2/SD kernel path); the
+  existing L2 analytic-vs-table parity tests now have an independent
+  map/transition anchor.
+- Stage B6 A=6 now independently diagonalizes the stored coupled H0
+  (`retainedEigenSystem(rg.space.h0, dim)`) and checks the L=2 block
+  weight and reference-subspace overlap against `dWaveProbability` and
+  `reference`; the D-wave pin remains `1.2291779268e-8` and matches the
+  independent dense extraction. No kernel values changed in R288.
+- Checks: clang-format dry-run and `git diff --check` clean; targeted
+  `TestCluster --section states`, `pt`, `separable` and `pt_stageb6`
+  passed; full `check-all --parallel 12` passed on the exact tree:
+  default 98/98 (123.16 s ctest), heavy 4/4 (106.67 s), legacy 23/23
+  (21.892 s), reference data OK (all max |dE|/|dr| 0).
+
 # 2026-12-27: R287 Diagonal-floor validation and forwarding consistency
 
 - Audit follow-up to R284-R286: `diagonal_floor` validation and

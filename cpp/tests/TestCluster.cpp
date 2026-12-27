@@ -26,6 +26,7 @@
 #include "gausscode/EftOperators.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
+#include "gausscode/Geometry.h"
 #include "gausscode/Interaction.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/OperatorInventory.h"
@@ -85,6 +86,50 @@ int permutationSign(const std::vector<int> &p) {
       if (p[a] > p[b])
         ++inversions;
   return (inversions % 2) ? -1 : 1;
+}
+
+int permuteWord(int word, const std::vector<int> &p) {
+  int out = 0;
+  for (int i = 0; i < (int)p.size(); ++i)
+    out |= ((word >> i) & 1) << p[i];
+  return out;
+}
+
+// Cholesky inverse/determinant for the independent spin-block check.
+double spdInverseDet(const double *A, int d, double *inv) {
+  double L[25] = {};
+  for (int r = 0; r < d; ++r) {
+    for (int c = 0; c <= r; ++c) {
+      double s = A[r * d + c];
+      for (int k = 0; k < c; ++k)
+        s -= L[r * d + k] * L[c * d + k];
+      if (r == c)
+        L[r * d + r] = std::sqrt(s);
+      else
+        L[r * d + c] = s / L[c * d + c];
+    }
+  }
+  double det = 1.0;
+  for (int r = 0; r < d; ++r)
+    det *= L[r * d + r] * L[r * d + r];
+  double Linv[25] = {};
+  for (int r = 0; r < d; ++r) {
+    Linv[r * d + r] = 1.0 / L[r * d + r];
+    for (int c = r + 1; c < d; ++c) {
+      double s = 0.0;
+      for (int k = r; k < c; ++k)
+        s += L[c * d + k] * Linv[k * d + r];
+      Linv[c * d + r] = -s / L[c * d + c];
+    }
+  }
+  for (int r = 0; r < d; ++r)
+    for (int c = 0; c < d; ++c) {
+      double s = 0.0;
+      for (int k = std::max(r, c); k < d; ++k)
+        s += Linv[k * d + r] * Linv[k * d + c];
+      inv[r * d + c] = s;
+    }
+  return det;
 }
 
 Basis truncateBasis(const Basis &src, int shapes) {
@@ -424,6 +469,151 @@ int main(int argc, char **argv) {
       CHECK(d3 < 1e-12);
       std::printf("  cluster pair transition blocks: 1S0 %.1e 3S1-sum %.1e\n",
                   d0, d3);
+    }
+  });
+
+  // 2b2. R288: independent spin-spin block and pair-image validation.
+  // The expected spin block applies sigma_i.sigma_j directly to physical
+  // pairs (i,j) and U_q bit permutations, without clusterPairBlocks or
+  // clusterPairPermutationMap; the expected p1/p3 blocks use the same
+  // direct bit operators. This independently checks the pair image map
+  // used by the analytic cluster and transition table kernels.
+  gausscode_test::runSelectedSection(selection, "states", [&]() {
+    for (int A : {5, 6}) {
+      Basis b;
+      b.particles = A;
+      b.dim = A - 1;
+      b.shapes = 1;
+      const int d = b.dim;
+      b.widths.assign((size_t)d * d, 0.0);
+      b.directions.assign((size_t)d, 0.0);
+      for (int a = 0; a < d; ++a)
+        for (int c = 0; c < d; ++c)
+          b.widths[(size_t)a * d + c] =
+              (a == c) ? (0.7 + 0.11 * a) : 0.013 * (a + c + 1);
+      const double rangeFm = 2.0;
+      const ClusterSpinMatrices m =
+          buildClusterSpinMatrices(A, b, rangeFm, PhysConst{}, 0);
+      const auto states = clusterInternalStates(A);
+      const int nint = (int)states.size();
+      const SpatialWeights sw = spatialWeights(A);
+      const std::vector<int> pairMap = clusterPairPermutationMap(A);
+      const ClusterPairBlocks p1 =
+          clusterPairBlocks(A, ClusterPairOperator::Project1S0);
+      const ClusterPairBlocks p3 =
+          clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+      const ClusterPairTransitionBlocks tr1s0 =
+          clusterPairTransitionBlocks(A, 0, 1, 0, 0);
+      const ClusterPairTransitionBlocks tr3a =
+          clusterPairTransitionBlocks(A, 1, 0, 0, 0);
+      const ClusterPairTransitionBlocks tr3b =
+          clusterPairTransitionBlocks(A, 1, 0, 1, 1);
+      const ClusterPairTransitionBlocks tr3c =
+          clusterPairTransitionBlocks(A, 1, 0, 2, 2);
+      const Geometry geo(A);
+      const auto &frames = geo.frames();
+      const int npair = geo.nPairs();
+      const int W = 1 << A;
+      double factorial = 1.0;
+      for (int k = 2; k <= A; ++k)
+        factorial *= k;
+      std::vector<std::pair<int, int>> pairs;
+      for (int i = 0; i < A; ++i)
+        for (int j = i + 1; j < A; ++j)
+          pairs.emplace_back(i, j);
+      const KetBuffers kb = ketBuffers(A, b, false, nullptr);
+      const double *Bi = &b.widths[0];
+      const double formWidth = 4.0 / (rangeFm * rangeFm);
+      std::vector<double> spinExpected((size_t)nint * nint, 0.0);
+      double projectErr = 0.0, scale = 0.0;
+      for (int q = 0; q < p1.permutations; ++q) {
+        const auto &label = sw.labels[(size_t)q];
+        const double sign = permutationSign(label);
+        const double *Brot = &kb.widths[(size_t)(kb.offsets[0] + q) * d * d];
+        double sum[25] = {}, inv[25] = {};
+        for (int z = 0; z < d * d; ++z)
+          sum[z] = Bi[z] + Brot[z];
+        const double det = spdInverseDet(sum, d, inv);
+        const double ov = std::pow(det, -1.5);
+        std::vector<int> seen((size_t)npair, 0);
+        for (int k = 0; k < npair; ++k) {
+          const int mapped = pairMap[(size_t)q * npair + k];
+          CHECK(mapped >= 0 && mapped < npair);
+          if (mapped >= 0 && mapped < npair)
+            ++seen[(size_t)mapped];
+          const int i = pairs[(size_t)k].first;
+          const int j = pairs[(size_t)k].second;
+          const double *nk = &frames[((size_t)k * d + (d - 1)) * d];
+          double dotn = 0.0;
+          for (int a = 0; a < d; ++a)
+            for (int c = 0; c < d; ++c)
+              dotn += nk[a] * inv[a * d + c] * nk[c];
+          const double local = ov * std::pow(1.0 + formWidth * dotn, -1.5);
+          for (int a = 0; a < nint; ++a)
+            for (int b2 = 0; b2 < nint; ++b2) {
+              double me1 = 0.0, me3 = 0.0, meSpin = 0.0;
+              for (int sw0 = 0; sw0 < W; ++sw0) {
+                const int swP = permuteWord(sw0, label);
+                const int swS = permuteWord(swapBits(sw0, i, j), label);
+                for (int iw0 = 0; iw0 < W; ++iw0) {
+                  const double ampB =
+                      states[(size_t)b2].amplitudes[(size_t)sw0 * W + iw0];
+                  if (ampB == 0.0)
+                    continue;
+                  const int iwP = permuteWord(iw0, label);
+                  const int iwS = permuteWord(swapBits(iw0, i, j), label);
+                  const double aPP =
+                      states[(size_t)a].amplitudes[(size_t)swP * W + iwP];
+                  const double aSP =
+                      states[(size_t)a].amplitudes[(size_t)swS * W + iwP];
+                  const double aPS =
+                      states[(size_t)a].amplitudes[(size_t)swP * W + iwS];
+                  const double aSS =
+                      states[(size_t)a].amplitudes[(size_t)swS * W + iwS];
+                  me1 += ampB * 0.25 * (aPP - aSP + aPS - aSS);
+                  me3 += ampB * 0.25 * (aPP + aSP - aPS - aSS);
+                  meSpin += ampB * (2.0 * aSP - aPP);
+                }
+              }
+              const double spinPref = sign / factorial;
+              const double pref = spinPref * local;
+              spinExpected[(size_t)a * nint + b2] += pref * meSpin;
+              const double e1 = spinPref * me1;
+              const double e3 = spinPref * me3;
+              const double tr3 = tr3a.at(q, mapped, a, b2) +
+                                 tr3b.at(q, mapped, a, b2) +
+                                 tr3c.at(q, mapped, a, b2);
+              projectErr =
+                  std::max(projectErr,
+                           std::max({std::fabs(e1 - p1.at(q, mapped, a, b2)),
+                                     std::fabs(e3 - p3.at(q, mapped, a, b2)),
+                                     std::fabs(e1 - tr1s0.at(q, mapped, a, b2)),
+                                     std::fabs(e3 - tr3)}));
+              scale = std::max({scale, std::fabs(e1), std::fabs(e3),
+                                std::fabs(p1.at(q, mapped, a, b2)),
+                                std::fabs(p3.at(q, mapped, a, b2)),
+                                std::fabs(tr1s0.at(q, mapped, a, b2)),
+                                std::fabs(tr3)});
+            }
+        }
+        for (int k = 0; k < npair; ++k)
+          CHECK(seen[(size_t)k] == 1);
+      }
+      double spinErr = 0.0, spinScale = 0.0;
+      for (int a = 0; a < nint; ++a)
+        for (int b2 = 0; b2 < nint; ++b2) {
+          const size_t z = (size_t)a * nint + b2;
+          spinErr = std::max(spinErr, std::fabs(spinExpected[z] - m.spin[z]));
+          spinScale = std::max(
+              {spinScale, std::fabs(spinExpected[z]), std::fabs(m.spin[z])});
+        }
+      CHECK(scale > 1e-12);
+      CHECK(projectErr <= 1e-10 * std::max(1.0, scale));
+      CHECK(spinScale > 1e-12);
+      CHECK(spinErr <= 1e-10 * std::max(1.0, spinScale));
+      std::printf("  independent spin/pair-block A=%d: p1/p3 %.2e spin %.2e\n",
+                  A, projectErr / std::max(1.0, scale),
+                  spinErr / std::max(1.0, spinScale));
     }
   });
 
@@ -2043,6 +2233,47 @@ int main(int argc, char **argv) {
     }
   });
 
+  // R288: the mixed L0/L2 reference-ordering guard remains enforced.
+  gausscode_test::runSelectedSection(selection, "pt", [&]() {
+    Basis b0, b2;
+    b0.particles = 5;
+    b0.dim = 4;
+    b0.shapes = 1;
+    b0.widths.assign(16, 0.0);
+    b0.directions.assign(4, 0.0);
+    for (int a = 0; a < 4; ++a)
+      for (int c = 0; c < 4; ++c)
+        b0.widths[(size_t)a * 4 + c] =
+            (a == c) ? (100.0 + 3.0 * a) : 0.2 * (a + c + 1);
+    b2 = b0;
+    for (int a = 0; a < 4; ++a)
+      for (int c = 0; c < 4; ++c)
+        b2.widths[(size_t)a * 4 + c] =
+            (a == c) ? (0.5 + 0.03 * a) : 0.01 * (a + c + 1);
+    b2.directions = {0.1, 0.2, 0.3, 0.4};
+    PerturbativeSectorSpec spec;
+    spec.particles = 5;
+    spec.basis0 = b0;
+    spec.basis2 = b2;
+    spec.force = makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    spec.h0Mev = 1.0;
+    spec.overlapTolerance = 1e-8;
+    spec.physConst = PhysConst{};
+    spec.clusterChannel = "SD";
+    spec.clusterComponent = 0;
+    bool threw = false;
+    std::string msg;
+    try {
+      (void)buildPerturbativeSystem(spec);
+    } catch (const std::exception &e) {
+      threw = true;
+      msg = e.what();
+    }
+    CHECK(threw &&
+          msg.find("cluster reference is not the lowest retained state") !=
+              std::string::npos);
+  });
+
   // 2g. O30 R95: PPI-inspired cluster inventory (analytic separable pair
   // H0, zero-strength spin-local basis force, scalar many-body H0 terms,
   // separable NN coupling FittedShifts and cluster perturbative sources).
@@ -2507,6 +2738,21 @@ int main(int argc, char **argv) {
       CHECK_CLOSE(rg.dWaveProbability, sys.dWaveProbability, 1e-12);
       CHECK_CLOSE(rg.matterRadiusFm, lv.matterRadius.r,
                   1e-8 * std::max(1.0, lv.matterRadius.r));
+      // R288: independently diagonalize the stored coupled H0 and extract
+      // the L=2-block weight/subspace overlap from its lowest eigenvector.
+      {
+        const RetainedEigenSystem dense =
+            retainedEigenSystem(rg.space.h0, rg.space.dim);
+        const int off1 = rg.space.offsets[1];
+        double l2 = 0.0, overlap = 0.0;
+        for (int i = 0; i < rg.space.dim; ++i) {
+          overlap += dense.vectors[0][(size_t)i] * rg.reference[(size_t)i];
+          if (i >= off1)
+            l2 += dense.vectors[0][(size_t)i] * dense.vectors[0][(size_t)i];
+        }
+        CHECK_CLOSE(l2, rg.dWaveProbability, 1e-12);
+        CHECK_CLOSE(std::fabs(overlap), 1.0, 1e-10);
+      }
       // Stage B requires tables and the SD channel.
       bool threw = false;
       try {
@@ -3048,7 +3294,7 @@ int main(int argc, char **argv) {
           const Slots slots = spatialMatrices(A, ub, unit);
           const PrimitiveOperators ops = spatialOperators(slots, unit, ell, pc);
           const double factor = A == 5 ? 4.0 : 9.0;
-          for (int comp : {0, 3}) {
+          for (int comp = 0; comp < (A == 5 ? 4 : 6); ++comp) {
             const std::vector<double> pv = buildClusterSeparablePairPotential(
                 A, ub, SeparablePairForce{1.0, RAlpha, 1.0, RAlpha}, ell, comp);
             double maxDiff = 0.0, scale = 0.0;
