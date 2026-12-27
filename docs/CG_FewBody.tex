@@ -28,7 +28,10 @@ the six-body calculation selects the SU(4) \(L^\pi=0^+\), spatial
 \([42]\) sector. Both give the energy difference from the alpha ground
 state in the same trap. Section~\ref{sec:alpha-basis} follows the alpha
 basis from its oscillator reference to the sampled Gaussian widths.
-Sections~\ref{sec:many-body-separable} and~\ref{sec:ope-contacts} describe the many-body separable forces, OPE and two-derivative contacts, and the explicit-sector and cluster perturbation-theory extensions implemented in the C++ tree. A physics-only companion reference, starting with the separable two-nucleon force, is maintained in \path{docs/physics.tex}. Appendix~\ref{sec:implementation} maps the implemented formulas to the source.
+Sections~\ref{sec:many-body-separable} and~\ref{sec:ope-contacts} describe the many-body separable forces, OPE and two-derivative contacts, and the explicit-sector and cluster perturbation-theory extensions implemented in the C++ tree. Section~\ref{sec:coordinate-derivative-pt}
+specifies analytic coordinate-space S- and P-wave derivative kernels and
+their strict first-order implementation using the LO CG eigenstate.
+A physics-only companion reference, starting with the separable two-nucleon force, is maintained in \path{docs/physics.tex}. Appendix~\ref{sec:implementation} maps the implemented formulas to the source.
 \end{abstract}
 
 \section{Hamiltonian and units}
@@ -1161,11 +1164,15 @@ singlet reduces to half the singlet plus half the triplet contraction,
 $V=\frac12C[V_{{}^{1}S_0}]+\frac12C[V_{{}^{3}S_1}]$, where $C$ is the
 $SU(4)$ contraction of Eq.~\eqref{eq:momentum-contraction}; the
 equal-strength limit $V_{{}^{1}S_0}=V_{{}^{3}S_1}$ recovers the $SU(4)$
-result. The ${}^3P_0$ contact (orbital rank one times spin rank one) and
-the tensor and $S$--$D$ mixing kernels (rank two times rank two) have
-zero diagonal in the total-$L=0$ space by rank selection; they need the
-$L=1$ and $J$-coupled $L=2$ orbital spaces (P5-3 for the tensor and
-$S$--$D$ sources). A naive $l=2$ contraction of the ${}^3D_1$ block with
+result. An isolated \({}^3P_0\) projector vanishes on the completely
+symmetric spatial reference, which has no odd pair partial waves.
+It does not vanish merely because total \(L=0\): on a mixed-symmetry
+scalar space it has an orbital-scalar part
+(Sec.~\ref{sec:coordinate-contact-assembly}). Pure spin--orbit
+(rank one) and tensor/S--D mixing kernels (rank two) have zero
+diagonal in the total-\(L=0\) space by orbital rank selection; their
+nonzero transitions require appropriate orbital and spin sectors
+(P5-3 for the tensor and S--D sources). A naive $l=2$ contraction of the ${}^3D_1$ block with
 scalar primitives is nonzero and would be wrong: the ${}^3D_1$ projector
 contains an orbital-scalar piece that cancels only against the
 ${}^3D_2$ and ${}^3D_3$ blocks of the complete tensor operator.
@@ -1573,6 +1580,538 @@ diagonalization at small coupling. Vary response and reference bases
 independently, and test regulator dependence after fitting the couplings.
 A finite basis and a fixed regulator do not establish EFT convergence by
 themselves.
+
+\section{Coordinate-space derivative contacts as first-order insertions}
+\label{sec:coordinate-derivative-pt}
+
+This section specifies an analytic position-space implementation of the
+diagonal S- and P-wave contacts of the physics reference
+\path{docs/physics.tex}. It is a prescription for extending or checking
+the CG code, not a claim that the new native kernels have already been
+implemented. Unlike the tabulated momentum-space route in
+Sec.~\ref{sec:ope-contacts}, the separable Gaussian regulator makes these
+operators finite sums of polynomial-Gaussian projectors. No momentum
+grid, numerical radial integration, or additional nonlinear basis
+search is required for the first-order energy.
+
+\subsection{Pair operators, matching and units}
+\label{sec:coordinate-contact-operators}
+
+For each pair \(ij\) take the physical separation \(\vc r=\vc r_{ij}\)
+and mass-scaled coordinate \(\vc s=X^Tn_{ij}=\vc r/\sqrt2\).
+A prime denotes the outgoing (bra) coordinate; the spectators are
+unchanged. Let \(g=C_0^{(0)}\) be the strength of the normalized S-wave
+projector, and use \(c_0=C_0^{(1)}\), \(c_2=C_2\) for the subleading
+couplings in the normalized convention of \path{docs/physics.tex}.
+The physical-coordinate kernels are
+\begin{align}
+ V_S^{(1)}(\vc r',\vc r)
+ &=\left[c_0+c_2\left(\frac{12}{R^2}
+       -\frac{4(r'^2+r^2)}{R^4}\right)\right]
+       \varphi_R(\vc r')\varphi_R(\vc r),\notag\\
+ V_P(\vc r',\vc r)
+ &=\frac{4g_P}{R^2}\,\vc r'\cdot\vc r\,
+       \varphi_R(\vc r')\varphi_R(\vc r).
+ \label{eq:coord-ct-physical}
+\end{align}
+Here \(\varphi_R\) is Eq.~\eqref{eq:separable-force},
+\(c_0,g,g_P\) are in MeV and \(c_2\) is in \(\mathrm{MeV\,fm^2}\).
+Equivalently the P-wave momentum-space coefficient of
+\(\vc p'\cdot\vc p\,F_R(p')F_R(p)\), with \(F_R\) the Fourier transform
+of the normalized \(\varphi_R\), is \(C_P=R^2g_P\).
+
+In the Jacobi measure \(\dd^3s\), put \(\kappa=4/R^2\) and define
+\begin{align}
+ \phi(\vc s)&=\left(\frac{\kappa}{\pi}\right)^{3/4}
+                       e^{-\kappa s^2/2}
+              =2^{3/4}\varphi_R(\sqrt2\,\vc s),\notag\\
+ \chi(\vc s)&=-\frac12\nabla_s^2\phi(\vc s)
+       =\left(\frac{3\kappa}{2}-\frac{\kappa^2 s^2}{2}\right)
+                 \phi(\vc s),\notag\\
+ \eta_a(\vc s)&=\sqrt{2\kappa}\,s_a\phi(\vc s),\qquad a=x,y,z .
+ \label{eq:coord-ct-form-factors}
+\end{align}
+The \(1/2\) in \(-\nabla_s^2/2\) is essential:
+\(\widehat p^{\,2}=-\nabla_r^2=-\nabla_s^2/2\) is the square of the
+physical relative wave number, not of its Jacobi counterpart.
+The form factors obey \(\langle\phi|\phi\rangle=1\),
+\(\langle\eta_a|\eta_b\rangle=\delta_{ab}\), and
+\(\langle\phi|\eta_a\rangle=0\); \(\chi\) is not normalized or
+orthogonal to \(\phi\). Suppressing the spectator identity,
+\begin{align}
+ V_S^{(1)}&=c_0|\phi\rangle\langle\phi|
+     +c_2\bigl(|\chi\rangle\langle\phi|
+                   +|\phi\rangle\langle\chi|\bigr),\notag\\
+ V_P&=g_P\sum_{a=x,y,z}|\eta_a\rangle\langle\eta_a|.
+ \label{eq:coord-ct-operators}
+\end{align}
+The Jacobi-coordinate kernels are therefore
+\begin{equation}
+ \frac{V(\vc s',\vc s)}{\phi(\vc s')\phi(\vc s)}
+ =\begin{cases}
+  g, & \text{LO S wave},\\
+  c_0+c_2[3\kappa-\kappa^2(s'^2+s^2)/2],
+      & \text{subleading S wave},\\
+  2\kappa g_P\,\vc s'\cdot\vc s, & \text{P wave}.
+ \end{cases}
+ \label{eq:coord-ct-jacobi}
+\end{equation}
+There is no leftover factor of \(2^{3/2}\) in these Jacobi kernels:
+both form-factor legs have already been rescaled. The S-wave
+strengths are independent in pair channels \((s,t)=(0,1),(1,0)\);
+the P-wave strength may be common or different in
+\({}^1P_1\) (\(s=t=0\)) and \({}^3P_{0,1,2}\) (\(s=t=1\)).
+Here lower-case \(s,t,j\) used as channel labels mean pair spin,
+isospin and total angular momentum, not the coordinate \(\vc s\).
+The channel-resolved P-wave contractions are detailed below.
+
+\paragraph{Couplings from two-body inputs.}
+For each S-wave channel with a rank-one LO separable force of nonzero
+strength \(g\) at the same fixed \(R\), use the analytic distorted-wave
+matching in \path{docs/physics.tex}:
+\begin{align}
+ B_R&=\sqrt{\frac{\pi}{2}}R^3,\qquad
+ \beta_R=\frac{K}{B_Rg^2},\notag\\
+ a_0&=\frac{B_R g}{K+gR^2},\qquad
+ r_{e,0}=\sqrt{\frac{2}{\pi}}\left(R-\frac{K}{gR}\right),\notag\\
+ c_2&=\frac{\Delta r_e+R^2\Delta(a^{-1})}{4\beta_R},\qquad
+ c_0=\frac{2gc_2}{K}-\frac{\Delta(a^{-1})}{\beta_R},
+ \label{eq:coord-ct-s-match}
+\end{align}
+where \(\Delta(a^{-1})=a_{\rm tar}^{-1}-a_0^{-1}\) and
+\(\Delta r_e=r_{e,\rm tar}-r_{e,0}\). If the scattering length is
+already matched, \(c_0=2gc_2/K\). At LO unitarity the first-order
+range-improved choice \(a_{\rm tar}^{-1}=r_{e,\rm tar}=0\) gives
+\(c_2=-K/2,\ c_0=K/R^2\). This is a first-order matching condition,
+not a guarantee that higher orders are small.
+For the P waves the Born scattering volume (\(k^3\cot\delta_1
+=-1/a_1+O(k^2)\)) has units \(\mathrm{fm^3}\) and
+\begin{equation}
+ a_1^{(1)}=\frac{B_RR^2g_P}{3K},\qquad
+ g_P=3\sqrt{\frac{2}{\pi}}\frac{Ka_{1,\rm tar}}{R^5}.
+ \label{eq:coord-ct-p-match}
+\end{equation}
+Use this relation independently for each fitted P-wave channel.
+These matching formulas assume a two-body H0 containing the indicated
+rank-one S-wave force and no iterated P-wave potential. For a different
+two-body H0 (e.g.\ a nonseparable or coupled-channel reference), the
+coordinate-space kernels still apply, but the matching must be redone
+with that reference.
+
+To compare with the \emph{Y-projected}, \(p^2\dd p\) momentum-table
+convention of Sec.~\ref{sec:momentum-pair}, define
+\(\mathcal F_R=\sqrt{2/\pi}\,R^3\) as in
+Eq.~\eqref{eq:projector-contact}. The coefficients multiplying the
+unnormalized leg factors \(f_\Lambda(p')f_\Lambda(p)\) in those radial
+blocks are
+\begin{equation}
+ C_{0,\mathrm{table}}^{(1)}=\mathcal F_R c_0,\qquad
+ C_{2,\mathrm{table}}=\mathcal F_R c_2,\qquad
+ C_{P,\mathrm{table}}=\frac{\mathcal F_R R^2}{3}g_P
+                    =\frac{\mathcal F_R}{3}C_P .
+ \label{eq:coord-ct-table-conversion}
+\end{equation}
+Indeed, for normalized radial functions the P-wave form factor is
+\(u_1(p)=(R/\sqrt3)p u_0(p)\), up to a phase. The \(1/3\) is already
+included in the P-wave table coupling, not another factor in the
+normalized coordinate-space P-wave projector.
+This conversion is only for the momentum-table comparison; the native
+coordinate implementation must use \(c_0,c_2,g_P\) directly. Do not mix
+these coefficients with plane-wave kernels in the unnormalized
+\(\dd^3p/(2\pi)^3\) convention.
+
+\subsection{Amputated pair overlaps and scalar primitives}
+\label{sec:coordinate-contact-scalar}
+
+Choose a \(d\times(d-1)\) orthonormal spectator frame \(U_\perp\),
+so \(U_\perp U_\perp^T=I-nn^T\) and \(U_\perp^Tn=0\), with
+\(n=n_{ij}\). Write \(Z=U_\perp^TX\), then
+\(X=n\vc s^T+U_\perp Z\). For any primitive \(\mathcal G(X)\)
+define its pair overlaps as functions of the spectators:
+\begin{align}
+ A_{\mathcal G}(Z)&=\int\dd^3s\,\phi(\vc s)\mathcal G(X),\notag\\
+ D_{\mathcal G}(Z)&=\int\dd^3s\,\chi(\vc s)\mathcal G(X),\notag\\
+ P_{\mathcal G,a}(Z)&=\int\dd^3s\,\eta_a(\vc s)\mathcal G(X).
+ \label{eq:coord-ct-amputated}
+\end{align}
+These are amplitudes, not full projected primitives. Define the
+spectator inner product \((F,G)_Z=\int\dd Z\,F(Z)^*G(Z)\).
+Separability gives the two-body matrix elements directly:
+\begin{align}
+ \langle\mathcal G_k|V_S^{(1)}|\mathcal G_l\rangle
+ &=c_0(A_k,A_l)_Z
+       +c_2[(D_k,A_l)_Z+(A_k,D_l)_Z],\notag\\
+ \langle\mathcal G_k|V_P|\mathcal G_l\rangle
+ &=g_P\sum_a(P_{k,a},P_{l,a})_Z.
+ \label{eq:coord-ct-amputated-elements}
+\end{align}
+Both terms with \(c_2\) must be retained for Hermiticity.
+For a channel with resolved pair \(j\), keep the individual
+\((P_{k,a},P_{l,b})_Z\) instead of taking their Cartesian trace.
+
+For the scalar primitive \(G_B\) of Eq.~\eqref{eq:primitive}, compute
+the same Schur complement as in the LO pair projector:
+\begin{align}
+ a_B&=\kappa+n^TBn,\qquad b_B=U_\perp^TBn,\notag\\
+ \bar B&=U_\perp^TBU_\perp-b_Bb_B^T/a_B,\qquad
+ \xi_B=-b_B/a_B,\qquad \vc\mu_B=Z^T\xi_B.
+ \label{eq:coord-ct-schur}
+\end{align}
+In the pair integration the Gaussian conditional distribution of
+\(\vc s\) has mean \(\vc\mu_B\) and covariance \(I_3/a_B\).
+The amplitudes are consequently
+\begin{align}
+ A_B(Z)&=\left(\frac{\kappa}{\pi}\right)^{3/4}
+           \left(\frac{2\pi}{a_B}\right)^{3/2}
+           e^{-\frac12\tr(Z^T\bar B Z)},\notag\\
+ D_B(Z)&=A_B(Z)\left[d_B-\frac{\kappa^2}{2}|\vc\mu_B|^2\right],
+ &d_B&=\frac{3\kappa}{2}-\frac{3\kappa^2}{2a_B},\notag\\
+ P_{B,a}(Z)&=\sqrt{2\kappa}\,(\mu_B)_a A_B(Z).
+ \label{eq:coord-ct-scalar-amplitudes}
+\end{align}
+Only the original Gaussian projection and its first two conditional
+moments are needed. In particular, even a scalar primitive can have
+nonzero P-wave amplitudes if the pair coordinate is correlated with
+the spectators (\(b_B\ne0\)).
+
+For a pair of shapes \(k,l\), set \(M=\bar B_k+\bar B_l\) and
+\(C_\perp=M^{-1}\). With the common \((2\pi)^{3d/2}\) factor
+removed as in Sec.~\ref{sec:matrix}, the scalar LO unit-projector
+matrix element is
+\begin{equation}
+ {\cal O}_{kl}=\frac{(2\kappa)^{3/2}}
+                   {(a_ka_l)^{3/2}\det(M)^{3/2}} .
+ \label{eq:coord-ct-overlap}
+\end{equation}
+This is precisely the old pair overlap obtained from
+Eq.~\eqref{eq:pair}. Define the spectator covariance contractions
+\(q_{kl}=\xi_k^TC_\perp\xi_l\), with \(q_{kk},q_{ll}\) evaluated using
+the same \(C_\perp\). The reduced scalar primitive elements in
+the same normalization are
+\begin{align}
+ \boxed{S^{(0)}_{kl}={\cal O}_{kl}},\qquad
+ \boxed{S^{(2)}_{kl}
+ ={\cal O}_{kl}\left[d_k+d_l
+             -\frac{3\kappa^2}{2}(q_{kk}+q_{ll})\right]},\notag\\
+ \boxed{P^{ab}_{kl}=2\kappa\,{\cal O}_{kl}q_{kl}\delta_{ab}},
+ \qquad
+ \boxed{P_{kl}=\sum_aP^{aa}_{kl}=6\kappa\,{\cal O}_{kl}q_{kl}} .
+ \label{eq:coord-ct-scalar-elements}
+\end{align}
+Then \(V_{S,kl}^{(1)}=c_0 S^{(0)}_{kl}+c_2S^{(2)}_{kl}\) and
+\(V_{P,kl}=g_P P_{kl}\) for the orbital-scalar P-wave contact.
+The matrix \(P_{kl}\) is positive semidefinite at unit strength
+before and after permutation projection, although an off-diagonal
+entry need not be positive. The derivative S-wave unit-strength
+matrix is not a projector and need not be positive semidefinite.
+For \(d=1\) take empty spectator determinants as one, empty
+covariance contractions as zero. For normalized primitives insert
+the same bra and ket scale factors as in the LO overlap assembly;
+do not normalize the pair amplitudes again.
+
+There is also a useful implementation shortcut and independent
+check of the \(c_2\) factor. At fixed primitive widths \(B_k,B_l\),
+since \(\chi=(\kappa^2\partial_\kappa+3\kappa/4)\phi\),
+\begin{equation}
+ \boxed{S^{(2)}_{kl}=
+    \left(\kappa^2\frac{\partial}{\partial\kappa}
+                 +\frac{3\kappa}{2}\right)S^{(0)}_{kl}} .
+ \label{eq:coord-ct-width-derivative}
+\end{equation}
+The derivative acts on both normalized form-factor legs of
+the LO pair kernel, including the normalization. This identity
+is valid with orbital polynomials and channel projectors too,
+as long as the input basis is fixed.
+
+\subsection{Linear and quadratic orbital primitives}
+\label{sec:coordinate-contact-polynomial}
+
+For the total-\(L=1\) primitive \((v^TX_c)G_B\), with Cartesian
+orbital component \(c\), set \(v_s=n^Tv\),
+\(v_\perp=U_\perp^Tv\) and
+\(\ell_c=(v_\perp+v_s\xi_B)^T Z_c\).
+Use the scalar envelope \(A_B(Z)\) of
+Eq.~\eqref{eq:coord-ct-scalar-amplitudes}, and define
+\(d_B(Z)=d_B-\kappa^2|\vc\mu_B|^2/2\).
+A conditional Gaussian moment gives
+\begin{align}
+ A_{\mathcal G}(Z)&=A_B(Z)\ell_c,\notag\\
+ D_{\mathcal G}(Z)&=A_B(Z)\left[d_B(Z)\ell_c
+                         -\frac{\kappa^2 v_s}{a_B}(\mu_B)_c\right],
+ \notag\\
+ P_{\mathcal G,a}(Z)&=\sqrt{2\kappa}A_B(Z)
+                  \left[(\mu_B)_a\ell_c+\frac{v_s}{a_B}\delta_{ac}\right].
+ \label{eq:coord-ct-linear-amplitudes}
+\end{align}
+The last term in \(P_{\mathcal G,a}\) is the conditional covariance
+of the pair coordinate and the orbital linear factor; omitting it
+would, for example, give a vanishing two-body P-wave matrix element.
+The first line recovers the transformed global vector of
+Eq.~\eqref{eq:pair}. Products of these polynomials under the
+spectator Gaussian give the matrix elements in
+Eq.~\eqref{eq:coord-ct-amputated-elements}.
+
+For any polynomial \(F(X)\) multiplying \(G_B\) (including the \(L=2\)
+quadratic global-vector primitive of Eq.~\eqref{eq:quadratic-primitive}),
+let \(X_\epsilon=n(\vc\mu_B+\vc\epsilon)^T+U_\perp Z\) with
+\(\langle\epsilon_a\epsilon_b\rangle=\delta_{ab}/a_B\).
+All pair integrations can be implemented with the following
+conditional-moment rules, where \(\langle\cdot\rangle_\epsilon\)
+is an ordinary normalized Gaussian average:
+\begin{align}
+ A_{\mathcal G}&=A_B\langle F(X_\epsilon)\rangle_\epsilon,\notag\\
+ D_{\mathcal G}&=A_B\left\langle
+  \left[\frac{3\kappa}{2}
+        -\frac{\kappa^2}{2}|\vc\mu_B+\vc\epsilon|^2\right]
+    F(X_\epsilon)\right\rangle_\epsilon,\notag\\
+ P_{\mathcal G,a}&=\sqrt{2\kappa}A_B
+         \langle[(\mu_B)_a+\epsilon_a]F(X_\epsilon)\rangle_\epsilon .
+ \label{eq:coord-ct-wick-amplitudes}
+\end{align}
+Use Wick pairing (Eq.~\eqref{eq:wick-moment}) first with the
+conditional covariance \(1/a_B\), then for the spectator products
+with \(C_\perp\):
+\(\langle Z_{i a}Z_{j b}\rangle=\delta_{ab}(C_\perp)_{ij}\).
+Odd centered moments vanish. No new integration engine is required,
+and amplitudes for different orbital primitives can be contracted by
+the same rules. Keep the existing phases and normalization of the
+quadratic orbital basis in all rectangular and coupled-\(J\) blocks.
+When \(Z\) is empty only the constant terms survive.
+
+\subsection{Spin--isospin channels and permutation sums}
+\label{sec:coordinate-contact-assembly}
+
+For each S-wave channel multiply the spatial elements by the
+appropriate pair projector \(P^{s,t}_{ij}\), with \((s,t)=(0,1)\)
+or \((1,0)\), and use its own \(c_0,c_2\) and \(R\).
+For a P-wave force with a single common strength for all allowed
+spin--isospin partners the Cartesian trace in
+Eq.~\eqref{eq:coord-ct-amputated-elements} suffices on the
+antisymmetrized space. To resolve individual \({}^{2s+1}P_j\)
+channels, rotate the real \(\eta_a\) to spherical \(\eta_m\)
+(\(m=-1,0,1\)), and define the dimensionless spin transition
+operator on the pair, with spectator identities understood:
+\begin{equation}
+ {\cal J}^{sjt}_{m'm}=
+ \sum_{M,\sigma',\sigma}
+  \langle 1m'\,s\sigma'|jM\rangle
+  \langle 1m\,s\sigma|jM\rangle^*
+  |s\sigma'\rangle\langle s\sigma|\otimes P^{t}_{ij}.
+ \label{eq:coord-ct-p-spin-angular}
+\end{equation}
+The spherical amplitudes are \(P_{\mathcal G,m}=\int\dd^3s\,
+\eta_m(\vc s)^*\mathcal G(X)\); use the same Condon--Shortley
+convention for the orbitals and Clebsch--Gordan coefficients.
+The pair element in the explicit internal basis is
+\begin{equation}
+ V^{sjt}_{P,k\alpha,l\beta}
+ =g_{P,sjt}\sum_{m'm}(P_{k,m'},P_{l,m})_Z\,
+       \langle\chi_\alpha|{\cal J}^{sjt}_{m'm}|\chi_\beta\rangle .
+ \label{eq:coord-ct-p-spin-element}
+\end{equation}
+For an uncoupled orbital basis this is a matrix in orbital and
+spin magnetic components; transform to the desired total \(J,M\)
+using the usual CG coefficients before solving for the levels.
+Do not replace an individual \(j\) projector by
+\(P^{s,t}_{ij}\) alone; this would include all \(j\) partners.
+
+In the scalar \(L=0\) space the orbital contraction is proportional to
+\(\delta_{m'm}\). The partial trace over the pair orbital states of
+the projector onto \(j\) is
+\begin{equation}
+ \sum_m{\cal J}^{sjt}_{mm}
+       =\frac{2j+1}{2s+1}P^{s,t}_{ij}.
+ \label{eq:coord-ct-p-spin-trace}
+\end{equation}
+It follows that the \emph{unit-strength} \(j\)-resolved spatial
+kernel in this space is \(P_{kl}(2j+1)/[3(2s+1)]\), to be
+multiplied by \(P^{s,t}_{ij}\). In particular an isolated
+\({}^3P_0\) block carries \(1/9\) of the common triplet P-wave
+kernel, not an identically zero scalar matrix element. Summing
+\(j=0,1,2\) restores \(P_{kl}\) for a triplet with equal strengths.
+This is a trace identity for scalar \(L=0\) orbital primitives,
+not a substitute for Eq.~\eqref{eq:coord-ct-p-spin-element}
+in the \(L=1,2\) or coupled sectors.
+
+An \emph{exactly} symmetric spatial \([3]\) or \([4]\) LO state is
+even under each pair exchange: \(\vc s\mapsto-\vc s\) at fixed \(Z\).
+Its odd-\(\ell\) pair amplitude vanishes, and hence any diagonal
+P-wave contact annihilates that state. The same holds for a
+two-body S-wave state. However \(L=0\) alone is not sufficient:
+in mixed spatial symmetry a pair with \(\ell=1\) can be coupled to
+spectator angular momentum to make total \(L=0\). The odd-pair
+contribution must be retained for mixed-symmetry orbital/internal
+sectors, e.g.\ in general \(A=5,6\) cluster wave functions, unless
+it is shown to vanish after the symmetry projection. Pure
+spin--orbit and tensor terms have additional rank selection rules;
+an isolated partial-wave projector also contains its scalar part.
+
+For the permutation-invariant sum of pair operators, the same
+one-sided relative-permutation assembly used for H0 applies.
+Let \(\Phi_{k\alpha}=\mathcal A\{\mathcal G_k\chi_\alpha\}\);
+let \(\mathcal G_l^\pi\) be the ket with its widths and global
+vectors rotated by \(O_\pi\) (Eq.~\eqref{eq:permutation-action}).
+Then, for a generic separable spin--orbital sum with factors
+\(M_{ij}^{u}(\mathcal G_k,\mathcal G_l^\pi)\) and internal
+operators \({\cal I}_{ij}^{u}\),
+\begin{equation}
+ [W_1]_{k\alpha,l\beta}
+ =\frac1{A!}\sum_\pi\operatorname{sgn}(\pi)
+    \sum_{i<j}\sum_u
+ M_{ij}^{u}(\mathcal G_k,\mathcal G_l^\pi)
+ \langle\chi_\alpha|{\cal I}_{ij}^{u}U_\pi^{\rm int}
+                 |\chi_\beta\rangle .
+ \label{eq:coord-ct-permutation}
+\end{equation}
+The index \(u\) comprises channels and, for P waves, the orbital
+magnetic indices when needed. This expression follows from
+\(\mathcal A W_1\mathcal A=W_1\mathcal A\), since the complete sum
+commutes with \(\mathcal A\). Reuse the precomputed internal
+projector matrices and permutation buffers; apply the orbital
+kernel for every rotated ket and each unordered pair exactly once.
+Do not apply the one-sided formula to an isolated labelled pair
+without first justifying pair equivalence.
+For spin-independent operators or a fixed completely symmetric
+spatial/internal reference with known weights, the reduced spatial
+permutation sum is sufficient. For the latter, Eq.~\eqref{eq:singlet-pair-weights}
+gives half the S-wave singlet and half the triplet contribution
+and zero P-wave correction; explicit internal states are needed
+for general channel-dependent interactions.
+
+\subsection{First-order correction to a CG reference state}
+\label{sec:coordinate-contact-energy}
+
+Place these operators in \(W_1\) of the inventory, not \(H_0\):
+\begin{equation}
+ H(\lambda)=H_0+\lambda W_1,\qquad
+ W_1=\sum_{i<j}\bigl[V_{S,ij}^{(1)}+V_{P,ij}\bigr].
+ \label{eq:coord-ct-pt-split}
+\end{equation}
+Other perturbative operators (e.g.\ a fitted subleading 3NF)
+may be added to \(W_1\) with their own strengths; they do not
+alter the pair kernels. The reference may include the trap and
+the chosen iterated LO two-, three- and four-body terms.
+Optimize the LO CG space and diagonalize H0 once:
+\(H_0c_0^{\rm Ritz}=E_0 N c_0^{\rm Ritz}\),
+\((c_0^{\rm Ritz})^\dagger N c_0^{\rm Ritz}=1\).
+The superscript here distinguishes the Ritz coefficient vector
+from the coupling \(c_0\).
+
+For each operator and channel assemble unit-strength matrices
+\(M_{S0}^{\gamma},M_{S2}^{\gamma},M_{P}^{\gamma}\)
+using Eqs.~\eqref{eq:coord-ct-amputated-elements} and
+\eqref{eq:coord-ct-permutation}. For example \(M_{S2}\) contains
+both \(\chi\)-\(\phi\) cross terms and its entries have units
+\(\mathrm{fm^{-2}}\) relative to the overlap; \(M_{S0}\) and \(M_P\)
+are dimensionless relative to the overlap. In the retained
+orthonormal space of Eq.~\eqref{eq:canonical-transform},
+\begin{align}
+ \bar M&=C_N^\dagger M C_N,\qquad c_0^{\rm Ritz}=C_N z_0,
+       \qquad z_0^\dagger z_0=1,\notag\\
+ E_{1,S}&=\sum_{\gamma\in S}\left[
+    c_{0,\gamma}\,z_0^\dagger\bar M_{S0}^{\gamma}z_0+
+    c_{2,\gamma}\,z_0^\dagger\bar M_{S2}^{\gamma}z_0\right],\notag\\
+ E_{1,P}&=\sum_{\gamma\in P}
+    g_{P,\gamma}\,z_0^\dagger\bar M_{P}^{\gamma}z_0,\qquad
+ \boxed{E_{\rm PT1}=E_0+E_{1,S}+E_{1,P}} .
+ \label{eq:coord-ct-energy}
+\end{align}
+Equivalently use the original coefficient vector and untransformed
+matrices, divided by its overlap norm if it is not N-normalized.
+For a binding energy defined as \(-E\) the energy shift changes
+sign. For a trapped \(A=5\) or \(A=6\) level relative to the alpha
+threshold, subtract the alpha first-order correction computed
+with the same forces and trap:
+\(\Delta\epsilon_A=E_{1,A}-E_{1,4}\).
+At fixed regulator and basis the unit-strength matrices can be
+cached and reused for all coupling choices and trap energies.
+Report \(E_0,E_{1,C_0},E_{1,C_2},E_{1,P}\) by channel and their sum
+to diagnose cancellations. No reoptimization or diagonalization
+of \(H_0+W_1\) at full strength is part of a strict first-order
+calculation; the latter includes uncontrolled higher-order pieces.
+In the explicitly degenerate LO subspace first diagonalize
+\([\,\langle 0,a|W_1|0,b\rangle\,]\) there, resolving \(J,T,\pi\)
+as appropriate. For a common orbital-scalar P strength there is
+no pair spin--orbit splitting; distinct \(j\)-channel strengths
+can split states that were degenerate under the SU(4) reference.
+
+If a first-order wave function or an observable correction is
+also requested, use these same matrices as the perturbative
+source in Sec.~\ref{sec:perturbation}, not as extra iterated
+Hamiltonian terms. In the retained orthonormal representation,
+\begin{equation}
+ Q_0=I-z_0z_0^\dagger,\qquad
+ Q_0(\bar H_0-E_0)Q_0 z_1=-Q_0\bar W_1 z_0,\qquad
+ z_0^\dagger z_1=0 .
+ \label{eq:coord-ct-response}
+\end{equation}
+The solve requires a nondegenerate branch (or a resolved degenerate
+subspace) and a sufficiently large response basis; only
+\(E_1=\langle0|W_1|0\rangle\) is needed for the PT1 energy.
+For an unchanged operator \(O\),
+\(\Delta\langle O\rangle=2\operatorname{Re}(z_0^\dagger\bar O z_1)\).
+The term \(\langle0|W_1|\psi_1\rangle\) belongs to second order.
+
+\subsection{Implementation checklist and verification gates}
+
+\begin{enumerate}
+ \item Input \(R\) and normalized couplings \(c_0,c_2,g_P\) by pair
+ channel (or match them using Eqs.~\eqref{eq:coord-ct-s-match} and
+ \eqref{eq:coord-ct-p-match}). Record them with \(W_1\) placement;
+ do not replace the LO strength in H0.
+ \item Reuse the existing pair projection geometry, Schur complement
+ and determinant from \path{cpp/src/Projector.cpp} or the scalar pair
+ kernel; cache \(a_B,b_B,\bar B,\xi_B\) for each pair/rotated shape.
+ Use Cholesky solves for \(C_\perp\) contractions, without explicitly
+ inverting the overlap width. Use the existing polynomial/Wick
+ infrastructure for the \(L=1,2\) extensions.
+ \item Build separate unit-strength matrices (or their action on the
+ normalized LO coefficient vector). Reuse the existing channel
+ projectors, relative-permutation assembly and canonical metric map.
+ If using dimensionless coordinates \(X/R_{\rm ref}\), restore
+ a physical derivative factor \(1/R_{\rm ref}^2\) in \(M_{S2}\)
+ before multiplying by \(c_2\); the other unit-projector matrices
+ need no such factor. Here \(R_{\rm ref}\) is the coordinate scale,
+ not necessarily the regulator range.
+ \item Apply the first-order contractions of
+ Eq.~\eqref{eq:coord-ct-energy}. The existing perturbation driver
+ can also use these as \(W_1\) sources if wave-function response
+ or higher orders are requested.
+\end{enumerate}
+
+Recommended tests for a native implementation:
+\begin{itemize}
+ \item \(A=2\): in the normalized matched scalar Gaussian (\(B=\kappa\))
+ \(S^{(0)}=1\), \(S^{(2)}=2\langle\phi|-\nabla_r^2|\phi\rangle
+ =3\kappa/2=6/R^2\), and \(P=0\). In the normalized matched \(L=1\)
+ form factor \(\eta_a\), both S-wave terms vanish and the common
+ P-wave contact has expectation \(g_P\). Check isolated spin-angular
+ channels in a coupled two-body basis.
+ \item Compare \(S^{(2)}\) to the width derivative
+ Eq.~\eqref{eq:coord-ct-width-derivative} at fixed primitive widths.
+ For random \(B_k,B_l,v_k,v_l\), compare the Wick kernels to direct
+ integration or to the converged Gaussian momentum-table route with
+ Eq.~\eqref{eq:coord-ct-table-conversion}. Check Hermiticity,
+ invariance under the spectator-frame rotation \(U_\perp\to U_\perp O\)
+ and pair-direction sign \(n\to-n\), and positivity of the
+ unit-strength P-wave projector matrix.
+ \item Check that the symmetric SU(4) triton/alpha P-wave source
+ vanishes after projection, but do not hard-code a total-\(L=0\)
+ zero in the general explicit-sector or mixed-symmetry path.
+ In a mixed-symmetry scalar primitive space test the \(j\)-trace
+ identity, including the \({}^3P_0\) fraction of \(1/9\).
+ \item Verify two-body \(a^{-1},r_e\) from a first-order S-wave
+ distorted-wave calculation and \(a_1\) from the Born phase shift.
+ At fixed H0 basis, compare the direct matrix expectation
+ with the symmetric difference \([E(+\varepsilon)-E(-\varepsilon)]
+ /(2\varepsilon)\) for small dimensionless \(\varepsilon\), where
+ \(E(\lambda)\) follows the same LO eigenbranch.
+ Check linearity separately in \(c_0,c_2,g_P\) before taking their
+ physical values, and test convergence with the LO CG shape count
+ and retained overlap cutoff. A converged PT1 result at a given
+ regulator is not by itself a convergence test of the EFT expansion.
+\end{itemize}
+
 
 \section{Point-proton and charge radii}
 
