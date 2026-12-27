@@ -909,6 +909,15 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
   out << "record: mode=two-runner-" << runnerProfileName(profile)
       << " program=" << program << " command=" << command
       << " system=" << request.system;
+  if ((request.particles == 3 || request.particles == 4) &&
+      !request.cases.empty()) {
+    const RunCase &runCase = request.cases.front();
+    out << " orbital_l=" << runCase.orbitalL;
+    if (runCase.twoMT)
+      out << " two_mt=" << *runCase.twoMT;
+    if (runCase.twoJ)
+      out << " two_j=" << *runCase.twoJ;
+  }
   if (request.particles == 5 || request.particles == 6)
     out << " channel=" << runnerClusterChannelToken(request)
         << " component=" << request.clusterComponent;

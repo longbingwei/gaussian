@@ -55,7 +55,7 @@ interfaces; this memo is the capability index.
 | separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors; Set 0/1 `NNCommon` maps to the equal-strength SU(4)-common separable projector | `SeparablePairForce`; `Interaction::separablePair`; `NNSinglet`, `NNTriplet`; `SeparablePair` | 2–6 (A=2 channel path; A=3,4 explicit; A=5,6 direct dense/SVM/perturbative; Set 0/1/2) |
 | nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential`; `TableW1Source` | 2–6 (Set-1 standalone incremental W1 table; legacy table-driven H0/W1/W2; dense/PT generic blocks) |
 | derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` (legacy table) | 2–6 (Set 0/1/2 W1: 1S0/3S1 only; legacy paths also allow 3P0/SD per A/channel) |
-| analytic W1 derivative pair | coordinate-space `S^(2)` rank-two kernel `c2(|chi_R><phi_R|+|phi_R><chi_R|)` with normalized `c2 [MeV fm^2]` and common range `R`; `c2=(kappa^2 d_kappa+3kappa/2) S^(0)` | `DerivativePair`; `pair.derivative:w1`; expert `--derivative-pair C2S,C2T,R` | 2–6 (A=2..4 S-wave, A=5 S with scalar primitives / P with ell=1 linear primitives, A=6 L=0; A=5/6 ell=2, SD and generic partial waves excluded); two-runner Set-0 core W1 only |
+| analytic W1 derivative pair | coordinate-space `S^(2)` rank-two kernel `c2(|chi_R><phi_R|+|phi_R><chi_R|)` with normalized `c2 [MeV fm^2]` and common range `R`; `c2=(kappa^2 d_kappa+3kappa/2) S^(0)` | `DerivativePair`; `pair.derivative:w1`; expert `--derivative-pair C2S,C2T,R` | 2–6 (A=2 L=0; A=3,4 explicit L=0/1/2 requiring direction-bearing bases for L>0; A=5 S with scalar primitives / P with ell=1 linear primitives; A=6 L=0; A=5/6 ell=2, SD and generic partial waves excluded); two-runner Set-0 core W1 only |
 | static OPE | central, tensor and 3P0 partial-wave blocks, Gaussian leg regulator | `OPE`; `eftOpeTable`; `eftOpeChannelBlocks` | 3–6 (A=5,6 table blocks/PPI; 3P0 pair-wave source) |
 | fitted shifts | perturbation correction of a fitted term | `FittedShift` | 3–6 legacy inventory schema only (PPI/table paths); rejected in force-set schema |
 | force-set inventory schema | declarative Set 0/1/2 H0/W1 pair + many-body placements | `force_set`, `h0_model`, `parameter_set`, `SeparablePair` | A=2-6; Set 0/1 SU(4)-common separable H0, Set 2 separable central+spin-spin H0, W1 separable pair; Set-1 standalone incremental W1 table |
@@ -145,7 +145,7 @@ The last column links to the CLI manual.
 | W1 separable singlet/triplet pair (`SeparablePair`) | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | W1 scalar separable 3NF/4NF (`Scalar3NF`/`Model4NF`, optional flag disable) | no (A=2 has no 3NF/4NF) | yes (4NF zero) | yes | yes | yes | [link](manual.md#many-body-projectors) |
 | W1 legacy table derivative contacts (`DerivativeContact`) | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
-| W1 analytic derivative pair (`DerivativePair`, S^(2) c2) | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | S + P (ell=1 linear) | L=0 | [link](manual.md#analytic-w1-derivative-pair-derivativepair) |
+| W1 analytic derivative pair (`DerivativePair`, S^(2) c2) | 1S0/3S1 (L=0) | 1S0/3S1 (L=0/1/2) | 1S0/3S1 (L=0/1/2) | S + P (ell=1 linear) | L=0 | [link](manual.md#analytic-w1-derivative-pair-derivativepair) |
 | Set-1 standalone incremental W1 nn2b table | 1S0/3S1 | named/pw/scalar | named/pw/scalar | S: 1S0/3S1; P: full linear set; SD: SD/L0<->L2 | L0: 1S0/3S1; SD: SD/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
 | force-set perturbative driver (`--inventory --force-set 0|1|2`) | yes (channel 1S0/3S1) | yes | yes | selected-component S/P/SD | selected-component L0/SD | [link](manual.md#force-set-schema-and-sets-o44) |
 | SU(4) scalar separable 3NF in H0 (legacy/direct) | n/a | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
@@ -422,7 +422,7 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
 | H0 Set 2 separable central+spin-spin | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | W1 separable central+spin-spin source | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | W1 legacy table derivative contacts (`DerivativeContact`) | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
-| W1 analytic derivative pair (`DerivativePair`, S^(2) c2) | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | S + P (ell=1 linear) | L=0 | [link](manual.md#analytic-w1-derivative-pair-derivativepair) |
+| W1 analytic derivative pair (`DerivativePair`, S^(2) c2) | 1S0/3S1 (L=0) | 1S0/3S1 (L=0/1/2) | 1S0/3S1 (L=0/1/2) | S + P (ell=1 linear) | L=0 | [link](manual.md#analytic-w1-derivative-pair-derivativepair) |
 | W1 3NF/4NF | n/a (rejected) | required unless disabled; 4NF zero | required unless disabled | required unless disabled | required unless disabled | [link](manual.md#many-body-projectors) |
 | H0 3NF example default | n/a | Set 0/1 fitted `3nf-h0` in shared `setN.inv`; Set 2 none | Set 0/1 fitted `3nf-h0` in shared `setN.inv`; Set 2 none | none in per-system `nalpha.inv` | none in per-system `a6.inv` | [link](manual.md#force-set-schema-and-sets-o44) |
 | Set-1 W1 table blocks | 1S0/3S1 | L=0: named 1S0/3S1/SD/DS/D3D1/3P0 + valid pw/scalar; L>0: 1S0/3S1 | same | S: 1S0/3S1; P: full linear set; SD: SD/DS/D3D1/L0<->L2 | L0: 1S0/3S1; SD: SD/DS/D3D1/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
@@ -607,8 +607,9 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   CLI, capability block (`EngineCapabilities::derivativePair`,
   `operators: pair.separable,pair.derivative,manybody.scalar` when the
   term is present; source token `pair.derivative:w1`) and analytic
-  engines: A=2..4 use `explicitSectorDerivativePairPotential` (S-wave
-  L=0; physical `1/R_ref^2` derivative factor), A=5 S/A=6 L=0 use the
+  engines: A=2..4 use `explicitSectorDerivativePairPotential`
+  (explicit L=0/1/2, with L>0 requiring direction-bearing bases;
+  physical `1/R_ref^2` derivative factor), A=5 S/A=6 L=0 use the
   cluster scalar kernel, and A=5 P uses the linear primitive ell=1
   kernel with the unnormalized cluster factor `3/(2 pi)`. The new
   operator takes `derivative_singlet_strength`,
@@ -683,7 +684,7 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   rows plus expert A=5 S/A=6 L=0 parity and negative cluster controls.
   R269 adds `set0/core-c2-golden.txt` and dedicated
   `set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv` contact fixtures
-  (common 1.7 fm ranges, no `range_warnings`), covering A=2..4 S-wave,
+  (common 1.7 fm ranges, no `range_warnings`), covering A=2..4 L=0,
   A=5 P/S and A=6 L=0; `TestTwoRunnerCli` checks the easy CSV rows and
   records while `TestTwoRunnerEngine` checks kernel parity, finite
   differences, component diagonality, linearity, stop levels and

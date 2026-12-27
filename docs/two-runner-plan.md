@@ -272,7 +272,7 @@ Set-0 core only:
 | `PairSeparable` | H0 (`NNCommon`), W1 (`SeparablePair`) | analytic separable pair |
 | `ManyBodyScalar` body rank 3 (`3NF`) | H0 and W1 | `kappa` + `strength` |
 | `ManyBodyScalar` body rank 4 (`4NF`) | H0 and W1 | A=3 zero/absent, A=4 active |
-| derivative contacts | legacy table path disabled in core; R269 analytic `DerivativePair` landed for Set-0 core W1 S^(2) (A=2..4 S, A=5 S/P, A=6 L=0) | O63 partial |
+| derivative contacts | legacy table path disabled in core; R269 analytic `DerivativePair` landed for Set-0 core W1 S^(2) (A=2 L=0, A=3/4 explicit L=0/1/2, A=5 S/P, A=6 L=0) | O63 partial |
 | tables/OPE/tensor/momentum | not initial | add later behind engine port |
 
 Set-0 core W1 therefore contains the separable pair plus 3NF/4NF; it is
@@ -345,8 +345,9 @@ and validation.
 for W1 in the two-runner `profile=core` schema (fields
 `derivative_singlet_strength`/`derivative_triplet_strength` in
 MeV fm^2, common `range_fm`, `regulator`, `source`) with the shared
-parser/runner/engine plumbing, A=2..4 scalar, A=5 S/A=6 L=0 cluster and
-A=5 P linear S^(2) kernels, expert single-use `--derivative-pair
+parser/runner/engine plumbing, A=2 L=0 and A=3/4 explicit L=0/1/2
+(R280/R281), A=5 S/A=6 L=0 cluster and A=5 P linear S^(2) kernels,
+expert single-use `--derivative-pair
 C2S,C2T,R`, capability flag/source token `pair.derivative` and warn-only
 `range_warnings=derivative_w1,w1_h0`. Dedicated
 `set0/*-core-c2.inv` and `core-c2-golden.txt` leave `set0-core.inv` and

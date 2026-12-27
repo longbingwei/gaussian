@@ -650,7 +650,7 @@ new schema. The harmonic trap stays in H0 for every set/system:
 | `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0/W1/W2 | legacy H0 or W1/W2; force-set H0 optional, W1 required unless `--no-w1-4nf`; A=3 zero matrix element, A=2 rejected; legacy W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` |
 | `OPE` | `channel=central\|tensor\|3P0`, `strength`, `table=` | W1/W2 | legacy analytic OPE table; `3P0` maps the table `p30` block to an L=1 pair-wave source (`pairWaveTerms`, l'=l=1, s=1, j=0, t=1) |
 | `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `strength`, `table=` | W1/W2 | legacy table W1/W2; force-set W1 uses only `1S0` and `3S1` for all systems; `3P0`/`SD` are legacy-only; rejected in the two-runner `profile=core` schema |
-| `DerivativePair` | `derivative_singlet_strength`, `derivative_triplet_strength` (MeV fm^2), `range_fm` (fm), `regulator`, `source` | W1 only | R269 analytic coordinate-space S^(2) c2 operator in the two-runner `profile=core` schema (and expert `--derivative-pair`); no legacy `channel`/`strength`/`table=` fields; A=2..4 S-wave, A=5 S/P and A=6 L=0 |
+| `DerivativePair` | `derivative_singlet_strength`, `derivative_triplet_strength` (MeV fm^2), `range_fm` (fm), `regulator`, `source` | W1 only | R269 analytic coordinate-space S^(2) c2 operator in the two-runner `profile=core` schema (and expert `--derivative-pair`); no legacy `channel`/`strength`/`table=` fields; A=2 L=0, A=3/4 explicit L=0/1/2 (direction-bearing bases for L>0), A=5 S/P and A=6 L=0 |
 | `FittedShift` | `shifts=LABEL`, `channel=`, `strength`, `table=`, optional `kappa_fm2` | W1/W2 | legacy prescription only; rejected in force-set schema; shifts a fitted term in an earlier placement (`NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact`/`Scalar3NF`/`Model4NF`); NNSinglet/NNTriplet need an attached unit separable table; many-body shifts use the base kappa and need no table |
 | `NNTablePotential` | `placement=H0\|W1\|W2`, `strength=1`, `table=` | explicit | legacy `table-driven` H0/W1/W2 pieces; Set 1 standalone incremental W1 `table-w1` only (no H0 table; `--nn-table-w1` override/supply); Set 0/2 reject |
 
@@ -1265,6 +1265,9 @@ require a positive trap (`omega0 > 0`), support the derivative-free
 Set-0 core `PairSeparable`/`ManyBodyScalar` operator set plus the R269
 W1 `DerivativePair` (A=5 S scalar, A=5 P linear ell=1, A=6 L=0) with
 `H0|W1|W2` stops, and are energy-only: radii print explicit `n/a` (O64).
+For A=3/4 the analytic engines accept explicit reference `L=0/1/2`
+together with the sector S/T/J and optional `M_T`; `L>0` requires
+direction-bearing bases and the scalar force models are J/M_T-independent.
 Reference
 and response SVM remain A=3/4 only (`unsupported (A=5)` for A=5/6);
 SD channels, tensor/OPE/p-wave W1 terms and the dependent L=2
@@ -1316,11 +1319,12 @@ required provenance strings. `placement` must be `W1`; `channel`,
 single-use flag `--derivative-pair C2S,C2T,R` (label `derivative-w1`)
 on `solve`/`perturb`.
 
-Supported kernels are A=2..4 scalar S^(2) (`orbitalL=0`), A=5 S/A=6 L=0
-cluster scalar S^(2), and A=5 P (`ell=1` linear primitives, unnormalized
-cluster factor `3/(2 pi)`, differentiating the full linear expression
-including `N^-1`, `v_k`, `v_l`). A=5/6 `ell=2`, SD channels, total L=3
-and generic analytic partial waves are excluded (the legacy tables keep
+Supported kernels are A=2..4 explicit S^(2) for `orbitalL=0/1/2`
+(`L>0` requires direction-bearing bases), A=5 S/A=6 L=0 cluster scalar
+S^(2), and A=5 P (`ell=1` linear primitives, unnormalized cluster factor
+`3/(2 pi)`, differentiating the full linear expression including
+`N^-1`, `v_k`, `v_l`). A=5/6 `ell=2`, SD channels, total L=3 and
+generic analytic partial waves are excluded (the legacy tables keep
 their existing paths). When present, a capability block lists the
 `pair.derivative` family (for example
 `operators: pair.separable,pair.derivative,manybody.scalar`), the

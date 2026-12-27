@@ -223,10 +223,12 @@ CTest targets:
   warn-only `range_warnings=derivative_w1,w1_h0` stderr/record behavior,
   and the committed `set0/*-core-c2.inv` + `set0/core-c2-golden.txt`
   fixtures (7 rows, no warning token) checked by `TestTwoRunnerCli`.
-  R272 adds explicit rejection of A=3/4 `L>0` sector requests in the
-  two-runner easy/expert paths (both explicit `--sector` and fixture
-  sector lines), preventing silent L=0 execution while legacy direct
-  L=1/L=2 paths remain unchanged.
+  R272 had rejected A=3/4 `L>0` requests in the two-runner paths;
+  R279-R282 replace that restriction with explicit reference `L=0/1/2`
+  support for `PairSeparable`, `ManyBodyScalar` and `DerivativePair`
+  (direction-bearing bases for L>0), carrying S/T/MT/J validation and
+  record provenance, rejecting L=2 reference SVM, and adding explicit
+  A=3/A=4 L=1/2 finite-difference and two-runner parity checks.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

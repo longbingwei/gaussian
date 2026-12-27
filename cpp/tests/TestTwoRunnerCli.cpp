@@ -1577,9 +1577,24 @@ int main() {
     CHECK(recordField(record, "command") == "perturb");
     CHECK(recordField(record, "profile") == "explicit");
     CHECK(recordField(record, "force_set") == "-");
+    CHECK(recordField(record, "orbital_l") == "0");
+    CHECK(recordField(record, "two_j") == "1");
     CHECK(recordField(record, "radii") == "not-computed");
     CHECK(recordField(record, "inventory_sha256") == "-");
     CHECK(recordField(record, "status") == "ok");
+
+    // R279: A=3 explicit L=1 sector parses and selects the direction-bearing
+    // fixture basis through RunnerServices (validate only).
+    const fs::path triL1 = base / "bases" / "triton_l1_320.txt";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + triL1.string() +
+                         "\" --pair-h0 -17,2,-17,2 --pair-w1 -12,1.7,-6,1.7 "
+                         "--term 3,1.0,12.1012896718457 --term-w1 3,2.0,-4.0 "
+                         "--sector 1,1,3,3,-1 --two-mt -3 --omega0 5.0 --check",
+                     out, err) == 0);
+    const std::string l1Check = readAll(out);
+    CHECK(l1Check.find("profile: explicit\n") != std::string::npos);
+    CHECK(l1Check.find("particles: 3\n") != std::string::npos);
   }
 
   // 7. Expert `solve` defaults to H0; check/explain validate engine support;
@@ -2005,29 +2020,24 @@ int main() {
     CHECK(fx1.particles == 3 && fx1.basis.shapes == 3);
     CHECK(fx1.hasSector && fx1.sector.L == 1);
     CHECK((int)fx1.basis.directions.size() == 3 * 2);
-    // Two-runner core/expert only support L=0 reference sectors: reject L>0
-    // explicitly instead of silently treating the label as an L=0 run.
+    // R279/R280: L=1/2 explicit sectors are accepted and validate with
+    // direction-bearing bases; L=1 DerivativePair is enabled.
     CHECK(runCapture(expert,
                      "perturb --basis \"" + basisL1.string() +
                          "\" --pair-h0 -17,2,-17,2 "
                          "--derivative-pair 0.1,-0.05,1.7 "
                          "--sector 1,1,3,3,-1 --check",
-                     out, err) != 0);
-    CHECK(readAll(err).find("support L=0 reference sectors only") !=
-          std::string::npos);
+                     out, err) == 0);
+    CHECK(readAll(out).find("particles: 3\n") != std::string::npos);
     CHECK(runCapture(expert,
                      "perturb --basis \"" + basisL1.string() +
                          "\" --pair-h0 -17,2,-17,2 --check",
-                     out, err) != 0);
-    CHECK(readAll(err).find("support L=0 reference sectors only") !=
-          std::string::npos);
+                     out, err) == 0);
     CHECK(runCapture(easy,
                      "run --system triton --basis \"" + basisL1.string() +
                          "\" --inventory \"" + invTriton +
                          "\" --force-set 0 --check",
-                     out, err) != 0);
-    CHECK(readAll(err).find("support L=0 reference sectors only") !=
-          std::string::npos);
+                     out, err) == 0);
 
     const fs::path basisL2 = dir / "expert_basis_l2.txt";
     CHECK(runCapture(expert,
@@ -2040,6 +2050,10 @@ int main() {
     const Fixture fx2 = readFixture(basisL2.string());
     CHECK(fx2.particles == 3 && fx2.basis.shapes == 3);
     CHECK(fx2.hasSector && fx2.sector.L == 2);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + basisL2.string() +
+                         "\" --pair-h0 -17,2,-17,2 --check",
+                     out, err) == 0);
 
     const fs::path widths = dir / "l1_widths.txt";
     const fs::path directions = dir / "l1_directions.txt";

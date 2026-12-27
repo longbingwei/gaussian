@@ -1,3 +1,18 @@
+# 2026-12-27: R282 record provenance, SVM policy and documentation
+
+- Added minimal A=3,4 record provenance (`orbital_l`, optional `two_mt`,
+  optional `two_j`) in `writeRunnerRecord` and extended CLI record/check
+  tests for L=0/1/2 with direction-bearing bases.
+- Kept fixed-basis solves primary: `EngineAnalytic` passes
+  `SvmOptions.referenceOrbitalL` for existing L=0/1 reference SVM, rejects
+  L=2 reference SVM explicitly, and leaves the force-agnostic response SVM
+  unchanged; added L=1 reference SVM smoke and L=2 rejection tests.
+- Updated `docs/forces.md`, `docs/manual.md`, `docs/testing.md`,
+  `docs/two-runner-plan.md` and O63 for A=3/4 explicit L=0/1/2 support.
+- Checks: full `check-all --parallel 12` passed (98/98 default, 4/4 heavy,
+  23/23 legacy tests, reference data within acceptance); clang-format
+  dry-run and `git diff --check` clean.
+
 # 2026-12-27: R281 analytic DerivativePair L=2 for A=3,4
 
 - Implemented the missing `s2Out` quadratic derivative branch in

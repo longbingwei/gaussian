@@ -1189,6 +1189,27 @@ int main() {
       CHECK(dresL2.rows.size() == 1);
       if (!dresL2.rows.empty())
         CHECK(std::fabs(dresL2.rows[0].e1Mev) > 1e-12);
+      // SVM policy: L=1 reference SVM is wired to the existing linear
+      // option; L=2 reference SVM is explicitly rejected.
+      RunRequest refL1 = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+      refL1.referenceSvm.enabled = true;
+      refL1.referenceSvm.batchSize = 1;
+      refL1.referenceSvm.maxBatches = 1;
+      refL1.referenceSvm.maxShapes = 4;
+      refL1.referenceSvm.tolerance = 1e-8;
+      refL1.referenceSvm.seed = 7;
+      const RunResult refRes = analytic->solve(refL1);
+      CHECK(refRes.rows.size() == 1);
+      CHECK(refRes.referenceSvm.size() == 1);
+      RunRequest refL2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
+      refL2.referenceSvm = refL1.referenceSvm;
+      threw = false;
+      try {
+        analytic->validate(refL2);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
     }
   }
 
