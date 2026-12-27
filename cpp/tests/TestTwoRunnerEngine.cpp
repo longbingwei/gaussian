@@ -12,8 +12,10 @@
 #include "gausscode/PerturbativeSector.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -264,6 +266,127 @@ std::vector<ClusterGoldenRow> readClusterGolden(const std::string &path) {
   return rows;
 }
 
+// Manual R274 timing harness (env GAUSSCODE_TWO_RUNNER_BENCHMARK=1). It
+// prints microbenchmarks only; no production timing/record output changes.
+template <typename Fn> double benchMs(Fn &&fn) {
+  const auto start = std::chrono::steady_clock::now();
+  fn();
+  const auto stop = std::chrono::steady_clock::now();
+  return std::chrono::duration<double, std::milli>(stop - start).count();
+}
+
+Basis syntheticClusterBasis(int particles, int shapes) {
+  const int d = particles - 1;
+  Basis basis;
+  basis.particles = particles;
+  basis.dim = d;
+  basis.shapes = shapes;
+  basis.widths.assign((size_t)shapes * d * d, 0.0);
+  basis.directions.assign((size_t)shapes * d, 0.0);
+  for (int k = 0; k < shapes; ++k) {
+    for (int a = 0; a < d; ++a) {
+      basis.widths[((size_t)k * d + a) * d + a] =
+          0.8 + 0.13 * ((k + 2 * a) % 7);
+      basis.directions[(size_t)k * d + a] = 0.2 + 0.05 * ((a + k) % 5);
+    }
+  }
+  return basis;
+}
+
+void runTwoRunnerBenchmark(const std::string &root) {
+  std::printf("BENCH R274 (times in ms; OMP threads from environment)\n");
+  const struct {
+    const char *label;
+    const char *path;
+    int particles;
+    int twoS;
+    int twoT;
+  } explicitCases[] = {
+      {"A=3 320", "/examples/force-sets/bases/triton.txt", 3, 1, 1},
+      {"A=4 320", "/examples/force-sets/bases/alpha_320.txt", 4, 0, 0},
+  };
+  for (const auto &c : explicitCases) {
+    const Fixture fx = readFixture(root + c.path);
+    Interaction force;
+    force.kind = "spin-local";
+    force.rangeFm = fx.kernelForce.rangeFm;
+    force.strengthMev = 0.0;
+    force.spinMev = 0.0;
+    force.terms = {{3, 1.0, 12.1012896718457}};
+    const SeparablePairForce h0{-17.0, 2.0, -17.0, 2.0};
+    for (double h0Mev : {0.0, 20.0}) {
+      const double fullMs = benchMs([&]() {
+        (void)explicitSectorStates(c.particles, fx.basis, force, h0, c.twoS,
+                                   c.twoT, h0Mev, fx.overlapTolerance,
+                                   fx.physConst, 0, false);
+      });
+      const double eoMs = benchMs([&]() {
+        (void)explicitSectorStates(c.particles, fx.basis, force, h0, c.twoS,
+                                   c.twoT, h0Mev, fx.overlapTolerance,
+                                   fx.physConst, 0, true);
+      });
+      const double sepMs = benchMs([&]() {
+        (void)explicitSeparablePairPotential(
+            c.particles, fx.basis, fx.kernelForce.rangeFm, c.twoS, c.twoT, 0,
+            SeparablePairForce{-12.0, 1.7, -6.0, 1.7});
+      });
+      const DerivativePairForce dp{0.5, 0.25, 1.7};
+      const double dpMs = benchMs([&]() {
+        (void)explicitSectorDerivativePairPotential(c.particles, fx.basis,
+                                                    fx.kernelForce.rangeFm,
+                                                    c.twoS, c.twoT, 0, dp);
+      });
+      std::printf("BENCH explicit %s omega=%.1f full=%.2f energyOnly=%.2f "
+                  "W1sep=%.2f W1deriv=%.2f\n",
+                  c.label, h0Mev, fullMs, eoMs, sepMs, dpMs);
+    }
+  }
+  for (int particles : {5, 6}) {
+    for (int shapes : {8, 16}) {
+      const Basis basis = syntheticClusterBasis(particles, shapes);
+      const int ell = particles == 5 ? 1 : 0;
+      const double rangeFm = 2.0;
+      const PhysConst pc;
+      const double spinFull = benchMs([&]() {
+        (void)buildClusterSpinMatrices(particles, basis, rangeFm, pc, ell);
+      });
+      const double spinSel = benchMs([&]() {
+        (void)buildClusterSpinMatrices(particles, basis, rangeFm, pc, ell, 0);
+      });
+      const SeparablePairForce sep{-12.0, 1.7, -6.0, 1.7};
+      const double sepFull = benchMs([&]() {
+        (void)buildClusterSeparablePairPotential(particles, basis, sep, ell);
+      });
+      const double sepSel = benchMs([&]() {
+        (void)buildClusterSeparablePairPotential(particles, basis, sep, ell, 0);
+      });
+      const DerivativePairForce dp{0.5, 0.25, 1.7};
+      const double dpFull = benchMs([&]() {
+        (void)buildClusterDerivativePairPotential(particles, basis, dp, ell);
+      });
+      const double dpSel = benchMs([&]() {
+        (void)buildClusterDerivativePairPotential(particles, basis, dp, ell, 0);
+      });
+      Interaction manyForce;
+      manyForce.kind = "spin-local";
+      manyForce.rangeFm = rangeFm;
+      manyForce.terms = {{3, 1.0, 2.0}};
+      const double mbFull = benchMs([&]() {
+        (void)buildClusterManyBodyPotential(particles, basis, manyForce, ell);
+      });
+      const double mbSel = benchMs([&]() {
+        (void)buildClusterManyBodyPotential(particles, basis, manyForce, ell,
+                                            0);
+      });
+      std::printf("BENCH cluster A=%d n=%d ell=%d spin full=%.2f sel=%.2f "
+                  "sep full=%.2f sel=%.2f deriv full=%.2f sel=%.2f "
+                  "many full=%.2f sel=%.2f\n",
+                  particles, shapes, ell, spinFull, spinSel, sepFull, sepSel,
+                  dpFull, dpSel, mbFull, mbSel);
+    }
+  }
+}
+
 } // namespace
 
 int main() {
@@ -505,6 +628,35 @@ int main() {
         threw = true;
       }
       CHECK(threw);
+
+      // R274 energy-only explicit-sector states skip unused central/spin,
+      // proton and zero-trap rho slots without changing the retained H0.
+      Interaction force;
+      force.kind = "spin-local";
+      force.rangeFm = ref;
+      force.strengthMev = 0.0;
+      force.spinMev = 0.0;
+      if (c.particles >= 3)
+        force.terms = {{3, 1.0, 12.1012896718457}};
+      const SeparablePairForce h0Pair{-17.0, 2.0, -17.0, 2.0};
+      for (double h0Mev : {0.0, 20.0}) {
+        const ExplicitSectorStates fullStates = explicitSectorStates(
+            c.particles, fx.basis, force, h0Pair, c.twoS, c.twoT, h0Mev,
+            fx.overlapTolerance, fx.physConst, 0, false);
+        const ExplicitSectorStates eoStates = explicitSectorStates(
+            c.particles, fx.basis, force, h0Pair, c.twoS, c.twoT, h0Mev,
+            fx.overlapTolerance, fx.physConst, 0, true);
+        CHECK(fullStates.rank == eoStates.rank);
+        CHECK(fullStates.h0.size() == eoStates.h0.size());
+        for (size_t z = 0; z < fullStates.h0.size(); ++z)
+          CHECK_CLOSE(eoStates.h0[z], fullStates.h0[z], 1e-12);
+        CHECK(fullStates.map.C.size() == eoStates.map.C.size());
+        for (size_t z = 0; z < fullStates.map.C.size(); ++z)
+          CHECK_CLOSE(eoStates.map.C[z], fullStates.map.C[z], 1e-12);
+        CHECK(fullStates.values.size() == eoStates.values.size());
+        for (size_t z = 0; z < fullStates.values.size(); ++z)
+          CHECK_CLOSE(eoStates.values[z], fullStates.values[z], 1e-11);
+      }
     }
 
     // R269 cluster scalar L=0 (A=5 S, A=6 L=0): matched contact-table
@@ -572,6 +724,76 @@ int main() {
             }
       for (double v : diagScale)
         CHECK(v > 1e-12);
+
+      // R274 selected-component builders must match the diagonal block of
+      // the full builders exactly and reject invalid components.
+      for (int comp = 0; comp < nint; ++comp) {
+        const std::vector<double> dsel = buildClusterDerivativePairPotential(
+            c.particles, basis, dp, 0, comp);
+        const std::vector<double> ssel = buildClusterSeparablePairPotential(
+            c.particles, basis, sep0, 0, comp);
+        CHECK(dsel.size() == (size_t)n * n);
+        CHECK(ssel.size() == (size_t)n * n);
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < n; ++j) {
+            const size_t fullIdx =
+                (size_t)(comp * n + i) * N + (size_t)(comp * n + j);
+            CHECK_CLOSE(dsel[(size_t)i * n + j], got[fullIdx], 1e-12);
+            CHECK_CLOSE(ssel[(size_t)i * n + j], s0[fullIdx], 1e-12);
+          }
+        const ClusterSpinMatrices msel = buildClusterSpinMatrices(
+            c.particles, basis, fx.kernelForce.rangeFm, fx.physConst, 0, comp);
+        const ClusterSpinMatrices mfull = buildClusterSpinMatrices(
+            c.particles, basis, fx.kernelForce.rangeFm, fx.physConst, 0);
+        CHECK(msel.components == 1);
+        CHECK(msel.shapes == n);
+        CHECK(msel.central.empty());
+        CHECK(msel.spin.empty());
+        CHECK(msel.overlap.size() == (size_t)n * n);
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < n; ++j) {
+            const size_t fullIdx =
+                (size_t)(comp * n + i) * N + (size_t)(comp * n + j);
+            CHECK_CLOSE(msel.overlap[(size_t)i * n + j], mfull.overlap[fullIdx],
+                        1e-12);
+            CHECK_CLOSE(msel.kinetic[(size_t)i * n + j], mfull.kinetic[fullIdx],
+                        1e-12);
+            CHECK_CLOSE(msel.rho[(size_t)i * n + j], mfull.rho[fullIdx], 1e-12);
+          }
+      }
+      Interaction manyForce;
+      manyForce.kind = "spin-local";
+      manyForce.rangeFm = fx.kernelForce.rangeFm;
+      manyForce.terms = {{3, 1.0, 2.0}};
+      const std::vector<double> mbfull =
+          buildClusterManyBodyPotential(c.particles, basis, manyForce, 0);
+      for (int comp = 0; comp < nint; ++comp) {
+        const std::vector<double> mbsel = buildClusterManyBodyPotential(
+            c.particles, basis, manyForce, 0, comp);
+        CHECK(mbsel.size() == (size_t)n * n);
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < n; ++j) {
+            const size_t fullIdx =
+                (size_t)(comp * n + i) * N + (size_t)(comp * n + j);
+            CHECK_CLOSE(mbsel[(size_t)i * n + j], mbfull[fullIdx], 1e-12);
+          }
+      }
+      threw = false;
+      try {
+        (void)buildClusterSeparablePairPotential(c.particles, basis, sep0, 0,
+                                                 nint);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      threw = false;
+      try {
+        (void)buildClusterSpinMatrices(
+            c.particles, basis, fx.kernelForce.rangeFm, fx.physConst, 0, -2);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
     }
     {
       const Fixture fx5 = readFixture(toy + "nalpha.txt");
@@ -595,6 +817,32 @@ int main() {
             }
       for (double v : diagScale)
         CHECK(v > 1e-12);
+      for (int comp = 0; comp < nint; ++comp) {
+        const std::vector<double> sel =
+            buildClusterDerivativePairPotential(5, fx5.basis, dp, 1, comp);
+        CHECK(sel.size() == (size_t)n * n);
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < n; ++j)
+            CHECK_CLOSE(
+                sel[(size_t)i * n + j],
+                full[(size_t)(comp * n + i) * N + (size_t)(comp * n + j)],
+                1e-12);
+      }
+      const ClusterSpinMatrices msel = buildClusterSpinMatrices(
+          5, fx5.basis, fx5.kernelForce.rangeFm, fx5.physConst, 1, 2);
+      const ClusterSpinMatrices mfull = buildClusterSpinMatrices(
+          5, fx5.basis, fx5.kernelForce.rangeFm, fx5.physConst, 1);
+      CHECK(msel.components == 1 && msel.shapes == n);
+      CHECK(msel.central.empty() && msel.spin.empty());
+      for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j) {
+          const size_t fullIdx = (size_t)(2 * n + i) * N + (size_t)(2 * n + j);
+          CHECK_CLOSE(msel.overlap[(size_t)i * n + j], mfull.overlap[fullIdx],
+                      1e-12);
+          CHECK_CLOSE(msel.kinetic[(size_t)i * n + j], mfull.kinetic[fullIdx],
+                      1e-12);
+          CHECK_CLOSE(msel.rho[(size_t)i * n + j], mfull.rho[fullIdx], 1e-12);
+        }
       threw = false;
       try {
         (void)buildClusterDerivativePairPotential(5, fx5.basis, dp, 2);
@@ -1061,6 +1309,10 @@ int main() {
     }
     CHECK(threw);
   }
+
+  if (const char *bench = std::getenv("GAUSSCODE_TWO_RUNNER_BENCHMARK");
+      bench != nullptr && std::string(bench) == "1")
+    runTwoRunnerBenchmark(root);
 
   if (failures == 0)
     std::printf("TestTwoRunnerEngine: ok (0 failures)\n");

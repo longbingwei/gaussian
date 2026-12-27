@@ -23,39 +23,6 @@
 namespace gausscode {
 namespace {
 
-std::vector<double> sliceClusterComponent(const std::vector<double> &full,
-                                          int components, int shapes,
-                                          int component, const char *what) {
-  const int Nfull = components * shapes;
-  if ((int)full.size() != Nfull * Nfull)
-    throw std::logic_error(
-        "cluster engine: cluster primitive matrix size mismatch");
-  double scale = 0.0;
-  for (double v : full)
-    scale = std::max(scale, std::fabs(v));
-  for (int a = 0; a < components; ++a)
-    for (int b = 0; b < components; ++b) {
-      if (a == b)
-        continue;
-      for (int i = 0; i < shapes; ++i)
-        for (int j = 0; j < shapes; ++j)
-          if (std::fabs(full[(size_t)(a * shapes + i) * Nfull +
-                             (size_t)(b * shapes + j)]) >
-              1e-9 * std::max(1.0, scale))
-            throw std::invalid_argument(
-                std::string("cluster engine: ") + what +
-                " mixes internal cluster components; select a diagonal "
-                "component channel");
-    }
-  std::vector<double> out((size_t)shapes * shapes, 0.0);
-  for (int i = 0; i < shapes; ++i)
-    for (int j = 0; j < shapes; ++j)
-      out[(size_t)i * shapes + j] =
-          full[(size_t)(component * shapes + i) * Nfull +
-               (size_t)(component * shapes + j)];
-  return out;
-}
-
 struct ClusterRunInfo {
   int orbitalL{0};
   std::string channel;
@@ -186,8 +153,6 @@ class ClusterEngine final : public Engine {
     const int d = A - 1;
     const int comp = request.clusterComponent;
     const int n = request.basis0.shapes;
-    const int nint = info.components;
-    const int Nfull = nint * n;
     const double cTrap =
         request.h0Mev * request.h0Mev / (2.0 * request.physConst.K());
 
@@ -206,28 +171,31 @@ class ClusterEngine final : public Engine {
 
     const ClusterSpinMatrices m =
         buildClusterSpinMatrices(A, request.basis0, request.basisRangeFm,
-                                 request.physConst, info.orbitalL);
-    if (m.components != nint || m.shapes != n)
+                                 request.physConst, info.orbitalL, comp);
+    if (m.components != 1 || m.shapes != n ||
+        m.overlap.size() != (size_t)n * n ||
+        m.kinetic.size() != (size_t)n * n || m.rho.size() != (size_t)n * n)
       throw std::logic_error("cluster engine: cluster matrix size mismatch");
-    std::vector<double> primH((size_t)Nfull * Nfull, 0.0);
-    for (size_t z = 0; z < primH.size(); ++z)
-      primH[z] = m.kinetic[z] + cTrap * m.rho[z];
+    std::vector<double> hPrim((size_t)n * n, 0.0);
+    for (size_t z = 0; z < hPrim.size(); ++z)
+      hPrim[z] = m.kinetic[z] + cTrap * m.rho[z];
     if (!terms.h0ManyBody.empty()) {
       const std::vector<double> mb = buildClusterManyBodyPotential(
-          A, request.basis0, force, info.orbitalL);
-      for (size_t z = 0; z < primH.size(); ++z)
-        primH[z] += mb[z];
+          A, request.basis0, force, info.orbitalL, comp);
+      if (mb.size() != hPrim.size())
+        throw std::logic_error("cluster engine: many-body size mismatch");
+      for (size_t z = 0; z < hPrim.size(); ++z)
+        hPrim[z] += mb[z];
     }
     {
       const std::vector<double> pv = buildClusterSeparablePairPotential(
-          A, request.basis0, h0, info.orbitalL);
-      for (size_t z = 0; z < primH.size(); ++z)
-        primH[z] += pv[z];
+          A, request.basis0, h0, info.orbitalL, comp);
+      if (pv.size() != hPrim.size())
+        throw std::logic_error("cluster engine: H0 pair size mismatch");
+      for (size_t z = 0; z < hPrim.size(); ++z)
+        hPrim[z] += pv[z];
     }
-    const std::vector<double> ov =
-        sliceClusterComponent(m.overlap, nint, n, comp, "overlap");
-    const std::vector<double> hPrim =
-        sliceClusterComponent(primH, nint, n, comp, "H0 potential/kinetic");
+    const std::vector<double> &ov = m.overlap;
     std::vector<double> scale;
     if (A == 6) {
       scale.resize((size_t)n);
@@ -298,10 +266,8 @@ class ClusterEngine final : public Engine {
         w1.singletRangeFm = terms.w1Pair->singletRangeFm;
         w1.tripletRangeFm = terms.w1Pair->tripletRangeFm;
         validateSeparablePairForce(w1);
-        const std::vector<double> full = buildClusterSeparablePairPotential(
-            A, request.basis0, w1, info.orbitalL);
-        const std::vector<double> selected =
-            sliceClusterComponent(full, nint, n, comp, "W1 separable pair");
+        const std::vector<double> selected = buildClusterSeparablePairPotential(
+            A, request.basis0, w1, info.orbitalL, comp);
         addDense(terms.w1PairLabel, selected, "pair.separable:w1");
       }
       if (terms.w1Derivative) {
@@ -309,10 +275,9 @@ class ClusterEngine final : public Engine {
         dp.singletC2MevFm2 = terms.w1Derivative->singletC2MevFm2;
         dp.tripletC2MevFm2 = terms.w1Derivative->tripletC2MevFm2;
         dp.rangeFm = terms.w1Derivative->rangeFm;
-        const std::vector<double> full = buildClusterDerivativePairPotential(
-            A, request.basis0, dp, info.orbitalL);
         const std::vector<double> selected =
-            sliceClusterComponent(full, nint, n, comp, "W1 derivative pair");
+            buildClusterDerivativePairPotential(A, request.basis0, dp,
+                                                info.orbitalL, comp);
         addDense(terms.w1DerivativeLabel, selected, "pair.derivative:w1");
       }
       int mbIndex = 0;
@@ -324,10 +289,8 @@ class ClusterEngine final : public Engine {
             engine::toForceTerm(*term.manyBody, "cluster engine W1 term");
         Interaction mf = force;
         mf.terms = {ft};
-        const std::vector<double> full =
-            buildClusterManyBodyPotential(A, request.basis0, mf, info.orbitalL);
-        const std::vector<double> selected =
-            sliceClusterComponent(full, nint, n, comp, "W1 many-body source");
+        const std::vector<double> selected = buildClusterManyBodyPotential(
+            A, request.basis0, mf, info.orbitalL, comp);
         addDense(term.label, selected,
                  "manybody.scalar:" + std::to_string(++mbIndex));
       }

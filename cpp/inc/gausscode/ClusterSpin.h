@@ -31,10 +31,14 @@ struct ClusterSpinMatrices {
 // ell = 0 (L=0 scalar), 1 (A=5 L=1 linear global-vector) or 2 (A=5,6
 // L=2 quadratic global-vector, solid harmonic Y_20 component). L=1/L=2
 // require basis directions; the L=2 primitive uses the unnormalized
-// Q_{u,w}(X) G_B(X) convention with physical fm^-2 widths.
+// Q_{u,w}(X) G_B(X) convention with physical fm^-2 widths. If component >= 0
+// only that selected cluster component is built: the returned n x n
+// overlap/kinetic/rho blocks have components = 1 and central/spin are empty
+// (ell=0,1 only).
 ClusterSpinMatrices
 buildClusterSpinMatrices(int particles, const Basis &basis, double rangeFm,
-                         const PhysConst &physConst = PhysConst{}, int ell = 0);
+                         const PhysConst &physConst = PhysConst{}, int ell = 0,
+                         int component = -1);
 
 struct NNTable;
 struct SeparablePairForce;
@@ -96,7 +100,7 @@ std::vector<ExplicitTensorTerm> clusterNNTableTerms(const NNTable &table);
 std::vector<double>
 buildClusterSeparablePairPotential(int particles, const Basis &basis,
                                    const SeparablePairForce &separable,
-                                   int ell = 0);
+                                   int ell = 0, int component = -1);
 
 // R269: analytic W1 S-wave derivative pair projector in the A=5,6 explicit
 // cluster basis (ell=0, or ell=1 at A=5). The spatial kernel is S^(2) from
@@ -108,7 +112,7 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
 std::vector<double>
 buildClusterDerivativePairPotential(int particles, const Basis &basis,
                                     const DerivativePairForce &derivative,
-                                    int ell = 0);
+                                    int ell = 0, int component = -1);
 
 // Scalar separable many-body projector terms (body rank 2..4) in the same
 // A=5,6 cluster convention (ell=0, or ell=1 for A=5), divided by the
@@ -119,7 +123,8 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
 std::vector<double> buildClusterManyBodyPotential(int particles,
                                                   const Basis &basis,
                                                   const Interaction &force,
-                                                  int ell = 0);
+                                                  int ell = 0,
+                                                  int component = -1);
 
 } // namespace gausscode
 

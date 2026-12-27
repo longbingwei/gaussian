@@ -1,3 +1,40 @@
+# 2026-12-27: R274 remove two-runner dead work and record microbenchmark baseline
+
+- Explicit A=2..4: added an internal `energyOnly` path to
+  `buildExplicitSectorMatricesImpl`/`buildExplicitSpinPrimitive` used by
+  `EngineAnalytic`; it skips unused central/spin, point-proton and
+  zero-trap rho slots (and their permutation-matrix precomputation), while
+  public `explicitSectorStates` wrappers keep the full default.
+- Cluster A=5/6: added selected-component APIs (`component >= 0`) for
+  `buildClusterSpinMatrices`, `buildClusterSeparablePairPotential`,
+  `buildClusterDerivativePairPotential` and
+  `buildClusterManyBodyPotential`; `EngineCluster` now builds only the
+  selected component and no longer allocates full `(nint*n)^2` matrices
+  or computes unused cluster central/spin matrices. The selected
+  separable/derivative paths retain the off-diagonal component-mixing
+  rejection (and avoid full block accumulation when the pair blocks are
+  component-diagonal).
+- Common-range separable pair assembly computes the singlet/triplet
+  spatial factor once when both ranges match (explicit and cluster).
+- Manual microbenchmark harness: `GAUSSCODE_TWO_RUNNER_BENCHMARK=1`
+  on `TestTwoRunnerEngine` (no production output/record change). On this
+  Mac, `OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1`, 320-shape bases:
+  - explicit A=3 energy-only vs full: `586.8` vs `737.0` ms at
+    `omega0=0`, `494.5` vs `554.2` ms at `omega0=20` (~10-20% saving);
+    A=4 ~`2.55-2.64 s` both (within run-to-run noise; W1 setup dominates).
+    W1 separable/derivative source calls were ~`62/63` ms (A=3) and
+    ~`680/731` ms (A=4).
+  - cluster A=6 n=16: selected spin `16.6` vs full `229.9` ms (~14x);
+    A=5 n=16 ell=1: `1.5` vs `15.4` ms (~10x). Selected sep/deriv stay
+    ~`2.0/2.27 s` (A=6) because the spatial kernel dominates; full-matrix
+    storage/work still drops by 16x (A=5) and 36x (A=6). Many-body is
+    unchanged (shared `multiForceMatrices` dominates).
+- Added selected-component parity/invalid-component and explicit
+  energy-only parity checks to `TestTwoRunnerEngine`; updated
+  `docs/testing.md` and O62. Checks: targeted `TestTwoRunnerEngine`,
+  `TestClusterStates`, `TestClusterSolves`, `TestClusterSeparable`;
+  clang-format dry-run and `git diff --check` clean.
+
 # 2026-12-27: R273 calibrate DerivativePair against CG_3H_4He_PT1_Benchmarks
 
 - Added the PT1 reference benchmark document

@@ -201,7 +201,7 @@ class AnalyticEngine final : public Engine {
       }
       const ExplicitSectorStates states = explicitSectorStates(
           request.particles, activeBasis, force, h0, runCase.twoS, runCase.twoT,
-          request.h0Mev, request.overlapTolerance, request.physConst, 0);
+          request.h0Mev, request.overlapTolerance, request.physConst, 0, true);
       if (states.rank < 1)
         throw std::runtime_error("analytic engine: empty reference space");
       RetainedBlock block;

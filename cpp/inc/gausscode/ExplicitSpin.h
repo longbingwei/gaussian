@@ -134,21 +134,19 @@ struct ExplicitSectorStates {
   std::vector<double> rho;
 };
 
-ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
-                                          const Interaction &force, int twoS,
-                                          int twoT, double h0Mev,
-                                          double overlapTolerance,
-                                          const PhysConst &pc = PhysConst{},
-                                          int orbitalL = 0);
+ExplicitSectorStates
+explicitSectorStates(int particles, const Basis &basis,
+                     const Interaction &force, int twoS, int twoT, double h0Mev,
+                     double overlapTolerance, const PhysConst &pc = PhysConst{},
+                     int orbitalL = 0, bool energyOnly = false);
 // Same with a separable singlet/triplet NN pair force added to H0
-// (P6c-2b).
-ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
-                                          const Interaction &force,
-                                          const SeparablePairForce &separable,
-                                          int twoS, int twoT, double h0Mev,
-                                          double overlapTolerance,
-                                          const PhysConst &pc = PhysConst{},
-                                          int orbitalL = 0);
+// (P6c-2b). energyOnly skips unused central/spin/proton/zero-trap rho
+// primitive operators when the caller only needs the retained eigenstates.
+ExplicitSectorStates explicitSectorStates(
+    int particles, const Basis &basis, const Interaction &force,
+    const SeparablePairForce &separable, int twoS, int twoT, double h0Mev,
+    double overlapTolerance, const PhysConst &pc = PhysConst{},
+    int orbitalL = 0, bool energyOnly = false);
 
 // P6d-2 (R58): table-driven H0. Adds the designated H0 table's
 // S-wave pair operator on the physical widths B/R^2 (R = force.rangeFm) to
@@ -165,7 +163,8 @@ ExplicitSectorStates
 explicitSectorStates(int particles, const Basis &basis,
                      const Interaction &force, const TablePotentialSet &tables,
                      int twoS, int twoT, double h0Mev, double overlapTolerance,
-                     const PhysConst &pc = PhysConst{}, int orbitalL = 0);
+                     const PhysConst &pc = PhysConst{}, int orbitalL = 0,
+                     bool energyOnly = false);
 
 struct ExplicitLevel {
   double energyMev{0.0};

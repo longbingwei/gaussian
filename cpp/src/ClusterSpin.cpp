@@ -238,7 +238,7 @@ double clusterSeparablePairSpatial(const double *Ba, const double *ua,
 ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
                                              double rangeFm,
                                              const PhysConst &physConst,
-                                             int ell) {
+                                             int ell, int component) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 5 && A != 6)
     throw std::invalid_argument("buildClusterSpinMatrices supports A=5,6");
@@ -260,6 +260,36 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
         "buildClusterSpinMatrices: range must be positive");
   const auto states = clusterInternalStates(A);
   const int nint = (int)states.size();
+  if (component < -1 || component >= nint)
+    throw std::invalid_argument(
+        "buildClusterSpinMatrices: invalid cluster component");
+  if (component >= 0 && ell == 2)
+    throw std::invalid_argument(
+        "buildClusterSpinMatrices: selected component supports ell=0,1");
+  if (component >= 0) {
+    // The scalar overlap/kinetic/rho blocks are identical for every internal
+    // component; build only the selected component and skip unused
+    // central/spin matrices (the two-runner cluster engine needs only these
+    // three blocks).
+    const std::vector<double> wCluster = explicitClusterWeights(A, 0);
+    Interaction spatialForce;
+    spatialForce.kind = "local";
+    spatialForce.rangeFm = rangeFm;
+    spatialForce.strengthMev = 1.0;
+    spatialForce.spinMev = 0.0;
+    const Slots slots =
+        spatialMatrices(A, basis, spatialForce, true, &wCluster);
+    PrimitiveOperators base =
+        spatialOperators(slots, spatialForce, ell, physConst);
+    ClusterSpinMatrices selected;
+    selected.particles = A;
+    selected.components = 1;
+    selected.shapes = n;
+    selected.overlap = std::move(base.norm);
+    selected.kinetic = std::move(base.kinetic);
+    selected.rho = std::move(base.rho);
+    return selected;
+  }
   const int N = n * nint;
 
   if (ell == 2) {
@@ -479,8 +509,8 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
 
 std::vector<double>
 buildClusterSeparablePairPotential(int particles, const Basis &basis,
-                                   const SeparablePairForce &separable,
-                                   int ell) {
+                                   const SeparablePairForce &separable, int ell,
+                                   int component) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 5 && A != 6)
     throw std::invalid_argument(
@@ -510,10 +540,15 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
         "buildClusterSeparablePairPotential: invalid triplet range");
   const auto states = clusterInternalStates(A);
   const int nint = (int)states.size();
-  const int N = nint * n;
+  if (component < -1 || component >= nint)
+    throw std::invalid_argument(
+        "buildClusterSeparablePairPotential: invalid cluster component");
+  const bool selected = component >= 0;
+  const int N = selected ? n : nint * n;
   std::vector<double> out((size_t)N * N, 0.0);
   if (separable.singletMev == 0.0 && separable.tripletMev == 0.0)
     return out;
+  double selectedScale = 0.0, selectedOff = 0.0;
   const double kappaS =
       separable.singletMev != 0.0
           ? 4.0 / (separable.singletRangeFm * separable.singletRangeFm)
@@ -530,6 +565,18 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
       clusterPairBlocks(A, ClusterPairOperator::Project1S0);
   const ClusterPairBlocks p3 =
       clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+  auto pairBlocksDiagonal = [&](const ClusterPairBlocks &pb) {
+    for (int q = 0; q < pb.permutations; ++q)
+      for (int k = 0; k < pb.pairs; ++k)
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2)
+            if (a != b2 && pb.at(q, k, a, b2) != 0.0)
+              return false;
+    return true;
+  };
+  const bool selectedFast =
+      selected && (separable.singletMev == 0.0 || pairBlocksDiagonal(p1)) &&
+      (separable.tripletMev == 0.0 || pairBlocksDiagonal(p3));
   const SpatialWeights sw = spatialWeights(A);
   const int nperm = (int)sw.labels.size();
   const Geometry geo(A);
@@ -542,7 +589,10 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
     const double *ui =
         ell > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
     for (int j = 0; j <= i; ++j) {
-      std::vector<double> block((size_t)nint * nint, 0.0);
+      std::vector<double> block;
+      if (!selectedFast)
+        block.assign((size_t)nint * nint, 0.0);
+      double selectedVal = 0.0;
       for (int q = 0; q < nperm; ++q) {
         const int entry = kb.offsets[(size_t)j] + q;
         const double *Brot = &kb.widths[(size_t)entry * d * d];
@@ -550,21 +600,31 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
             ell > 0 ? &kb.directions[(size_t)entry * d] : zero5.data();
         for (int k = 0; k < npair; ++k) {
           const double *F = &frames[(size_t)k * d * d];
-          if (separable.singletMev != 0.0) {
-            const double sp = clusterSeparablePairSpatial(Bi, ui, Brot, urot, F,
-                                                          d, kappaS, ell, w2);
-            if (sp != 0.0) {
-              const double coeff = separable.singletMev * sp;
+          double spS = 0.0;
+          if (separable.singletMev != 0.0)
+            spS = clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d, kappaS,
+                                              ell, w2);
+          double spT = 0.0;
+          if (separable.tripletMev != 0.0)
+            spT = (separable.singletMev != 0.0 && kappaT == kappaS)
+                      ? spS
+                      : clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d,
+                                                    kappaT, ell, w2);
+          if (spS != 0.0) {
+            const double coeff = separable.singletMev * spS;
+            if (selectedFast) {
+              selectedVal += coeff * p1.at(q, k, component, component);
+            } else {
               for (int a = 0; a < nint; ++a)
                 for (int b2 = 0; b2 < nint; ++b2)
                   block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
             }
           }
-          if (separable.tripletMev != 0.0) {
-            const double sp = clusterSeparablePairSpatial(Bi, ui, Brot, urot, F,
-                                                          d, kappaT, ell, w2);
-            if (sp != 0.0) {
-              const double coeff = separable.tripletMev * sp;
+          if (spT != 0.0) {
+            const double coeff = separable.tripletMev * spT;
+            if (selectedFast) {
+              selectedVal += coeff * p3.at(q, k, component, component);
+            } else {
               for (int a = 0; a < nint; ++a)
                 for (int b2 = 0; b2 < nint; ++b2)
                   block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
@@ -572,14 +632,34 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
           }
         }
       }
-      for (int a = 0; a < nint; ++a)
-        for (int b2 = 0; b2 < nint; ++b2) {
-          const double val = block[(size_t)a * nint + b2];
-          out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
-          out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
-        }
+      if (selectedFast) {
+        out[(size_t)i * n + j] = selectedVal;
+        out[(size_t)j * n + i] = selectedVal;
+      } else if (selected) {
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2) {
+            const double v = std::fabs(block[(size_t)a * nint + b2]);
+            selectedScale = std::max(selectedScale, v);
+            if (a != b2)
+              selectedOff = std::max(selectedOff, v);
+          }
+        const double val = block[(size_t)component * nint + component];
+        out[(size_t)i * n + j] = val;
+        out[(size_t)j * n + i] = val;
+      } else {
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2) {
+            const double val = block[(size_t)a * nint + b2];
+            out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
+            out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
+          }
+      }
     }
   }
+  if (selected && selectedOff > 1e-9 * std::max(1.0, selectedScale))
+    throw std::invalid_argument(
+        "cluster separable pair potential mixes internal cluster components; "
+        "select a diagonal component channel");
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
       const double val =
@@ -593,7 +673,7 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
 std::vector<double>
 buildClusterDerivativePairPotential(int particles, const Basis &basis,
                                     const DerivativePairForce &derivative,
-                                    int ell) {
+                                    int ell, int component) {
   validateDerivativePairForce(derivative);
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 5 && A != 6)
@@ -612,10 +692,15 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
         "buildClusterDerivativePairPotential: L>0 needs directions");
   const auto states = clusterInternalStates(A);
   const int nint = (int)states.size();
-  const int N = nint * n;
+  if (component < -1 || component >= nint)
+    throw std::invalid_argument(
+        "buildClusterDerivativePairPotential: invalid cluster component");
+  const bool selected = component >= 0;
+  const int N = selected ? n : nint * n;
   std::vector<double> out((size_t)N * N, 0.0);
   if (derivative.singletC2MevFm2 == 0.0 && derivative.tripletC2MevFm2 == 0.0)
     return out;
+  double selectedScale = 0.0, selectedOff = 0.0;
   const double kappa = 4.0 / (derivative.rangeFm * derivative.rangeFm);
   const CartesianWeight w20 = solidHarmonicWeight(0);
   double w2 = 0.0;
@@ -625,6 +710,19 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
       clusterPairBlocks(A, ClusterPairOperator::Project1S0);
   const ClusterPairBlocks p3 =
       clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+  auto pairBlocksDiagonal = [&](const ClusterPairBlocks &pb) {
+    for (int q = 0; q < pb.permutations; ++q)
+      for (int k = 0; k < pb.pairs; ++k)
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2)
+            if (a != b2 && pb.at(q, k, a, b2) != 0.0)
+              return false;
+    return true;
+  };
+  const bool selectedFast =
+      selected &&
+      (derivative.singletC2MevFm2 == 0.0 || pairBlocksDiagonal(p1)) &&
+      (derivative.tripletC2MevFm2 == 0.0 || pairBlocksDiagonal(p3));
   const SpatialWeights sw = spatialWeights(A);
   const int nperm = (int)sw.labels.size();
   const Geometry geo(A);
@@ -637,7 +735,10 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
     const double *ui =
         ell > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
     for (int j = 0; j <= i; ++j) {
-      std::vector<double> block((size_t)nint * nint, 0.0);
+      std::vector<double> block;
+      if (!selectedFast)
+        block.assign((size_t)nint * nint, 0.0);
+      double selectedVal = 0.0;
       for (int q = 0; q < nperm; ++q) {
         const int entry = kb.offsets[(size_t)j] + q;
         const double *Brot = &kb.widths[(size_t)entry * d * d];
@@ -652,26 +753,54 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
             continue;
           if (derivative.singletC2MevFm2 != 0.0) {
             const double coeff = derivative.singletC2MevFm2 * sp2;
-            for (int a = 0; a < nint; ++a)
-              for (int b2 = 0; b2 < nint; ++b2)
-                block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+            if (selectedFast) {
+              selectedVal += coeff * p1.at(q, k, component, component);
+            } else {
+              for (int a = 0; a < nint; ++a)
+                for (int b2 = 0; b2 < nint; ++b2)
+                  block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+            }
           }
           if (derivative.tripletC2MevFm2 != 0.0) {
             const double coeff = derivative.tripletC2MevFm2 * sp2;
-            for (int a = 0; a < nint; ++a)
-              for (int b2 = 0; b2 < nint; ++b2)
-                block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+            if (selectedFast) {
+              selectedVal += coeff * p3.at(q, k, component, component);
+            } else {
+              for (int a = 0; a < nint; ++a)
+                for (int b2 = 0; b2 < nint; ++b2)
+                  block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
+            }
           }
         }
       }
-      for (int a = 0; a < nint; ++a)
-        for (int b2 = 0; b2 < nint; ++b2) {
-          const double val = block[(size_t)a * nint + b2];
-          out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
-          out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
-        }
+      if (selectedFast) {
+        out[(size_t)i * n + j] = selectedVal;
+        out[(size_t)j * n + i] = selectedVal;
+      } else if (selected) {
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2) {
+            const double v = std::fabs(block[(size_t)a * nint + b2]);
+            selectedScale = std::max(selectedScale, v);
+            if (a != b2)
+              selectedOff = std::max(selectedOff, v);
+          }
+        const double val = block[(size_t)component * nint + component];
+        out[(size_t)i * n + j] = val;
+        out[(size_t)j * n + i] = val;
+      } else {
+        for (int a = 0; a < nint; ++a)
+          for (int b2 = 0; b2 < nint; ++b2) {
+            const double val = block[(size_t)a * nint + b2];
+            out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
+            out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
+          }
+      }
     }
   }
+  if (selected && selectedOff > 1e-9 * std::max(1.0, selectedScale))
+    throw std::invalid_argument(
+        "cluster derivative pair potential mixes internal cluster components; "
+        "select a diagonal component channel");
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
       const double val =
@@ -685,7 +814,7 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
 std::vector<double> buildClusterManyBodyPotential(int particles,
                                                   const Basis &basis,
                                                   const Interaction &force,
-                                                  int ell) {
+                                                  int ell, int component) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A != 5 && A != 6)
     throw std::invalid_argument("buildClusterManyBodyPotential supports A=5,6");
@@ -700,7 +829,11 @@ std::vector<double> buildClusterManyBodyPotential(int particles,
     throw std::invalid_argument(
         "buildClusterManyBodyPotential: L=1 needs directions");
   const int nint = (int)clusterInternalStates(A).size();
-  const int N = nint * n;
+  if (component < -1 || component >= nint)
+    throw std::invalid_argument(
+        "buildClusterManyBodyPotential: invalid cluster component");
+  const bool selected = component >= 0;
+  const int N = selected ? n : nint * n;
   std::vector<double> out((size_t)N * N, 0.0);
   if (force.terms.empty())
     return out;
@@ -709,11 +842,17 @@ std::vector<double> buildClusterManyBodyPotential(int particles,
   for (size_t ti = 0; ti < force.terms.size(); ++ti) {
     const std::vector<double> &M = multi.matrices[ti][ell == 0 ? 0 : 1];
     const double g = force.terms[ti].strengthMev / dimFactor;
-    for (int a = 0; a < nint; ++a)
+    if (selected) {
       for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j)
-          out[(size_t)(a * n + i) * N + (a * n + j)] +=
-              g * M[(size_t)i * n + j];
+          out[(size_t)i * n + j] += g * M[(size_t)i * n + j];
+    } else {
+      for (int a = 0; a < nint; ++a)
+        for (int i = 0; i < n; ++i)
+          for (int j = 0; j < n; ++j)
+            out[(size_t)(a * n + i) * N + (a * n + j)] +=
+                g * M[(size_t)i * n + j];
+    }
   }
   return out;
 }

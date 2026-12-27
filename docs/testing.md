@@ -1440,6 +1440,13 @@ threshold: tiny bases (`n < 16` shapes) take the serial path; compare
 `n = 8, 16, 32` as well as 320/640-shape bases when tuning. The
 serial/parallel numerical parity checks inside `TestPerturbativeLevels`
 use `omp_set_num_threads(1/4)` and are independent of CTest's thread pin.
+For the two-runner optimization microbenchmarks, run
+
+    OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 \
+        GAUSSCODE_TWO_RUNNER_BENCHMARK=1 build/TestTwoRunnerEngine
+
+which prints explicit energy-only vs full and cluster selected vs full
+assembly timings without changing production output or records.
 
 ## Measured run times
 

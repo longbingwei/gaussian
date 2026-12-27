@@ -697,27 +697,29 @@ separablePairPotentialImpl(const SeparableSetup &st, const Basis &basis,
                                : zero5.data();
         for (int k = 0; k < st.npair; ++k) {
           const double *F = &frames[(size_t)k * d * d];
-          if (separable.singletMev != 0.0) {
-            const double sp = separablePairSpatial(Bi, ui, Rq, uq, F, d, kappaS,
-                                                   orbitalL, w2);
-            if (sp != 0.0) {
-              const double coeff = separable.singletMev * sp;
-              const MatrixD &blk =
-                  st.pairBlocks[1][((size_t)q * st.npair + k)]; // (s=0,t=1)
-              for (int z = 0; z < dim * dim; ++z)
-                block[(size_t)z] += coeff * blk[(size_t)z];
-            }
+          double spS = 0.0;
+          if (separable.singletMev != 0.0)
+            spS = separablePairSpatial(Bi, ui, Rq, uq, F, d, kappaS, orbitalL,
+                                       w2);
+          double spT = 0.0;
+          if (separable.tripletMev != 0.0)
+            spT = (separable.singletMev != 0.0 && kappaT == kappaS)
+                      ? spS
+                      : separablePairSpatial(Bi, ui, Rq, uq, F, d, kappaT,
+                                             orbitalL, w2);
+          if (spS != 0.0) {
+            const double coeff = separable.singletMev * spS;
+            const MatrixD &blk =
+                st.pairBlocks[1][((size_t)q * st.npair + k)]; // (s=0,t=1)
+            for (int z = 0; z < dim * dim; ++z)
+              block[(size_t)z] += coeff * blk[(size_t)z];
           }
-          if (separable.tripletMev != 0.0) {
-            const double sp = separablePairSpatial(Bi, ui, Rq, uq, F, d, kappaT,
-                                                   orbitalL, w2);
-            if (sp != 0.0) {
-              const double coeff = separable.tripletMev * sp;
-              const MatrixD &blk =
-                  st.pairBlocks[2][((size_t)q * st.npair + k)]; // (s=1,t=0)
-              for (int z = 0; z < dim * dim; ++z)
-                block[(size_t)z] += coeff * blk[(size_t)z];
-            }
+          if (spT != 0.0) {
+            const double coeff = separable.tripletMev * spT;
+            const MatrixD &blk =
+                st.pairBlocks[2][((size_t)q * st.npair + k)]; // (s=1,t=0)
+            for (int z = 0; z < dim * dim; ++z)
+              block[(size_t)z] += coeff * blk[(size_t)z];
           }
         }
       }
@@ -839,6 +841,15 @@ std::vector<double> explicitSectorDerivativePairPotential(
     }
   return out;
 }
+
+// Internal primitive-matrix builder used by the energy-only two-runner path
+// to skip unneeded central/spin/rho/proton operator slots; the public
+// wrappers below request the full set.
+ExplicitSectorMatrices
+buildExplicitSectorMatricesImpl(int particles, const Basis &basis, int twoS,
+                                int twoT, int orbitalL, int twoMS, int twoMT,
+                                bool directProton, bool needCentral,
+                                bool needSpin, bool needRho, bool needProton);
 
 namespace {
 
@@ -964,7 +975,7 @@ struct ExplicitSpinPrimitive {
 ExplicitSpinPrimitive buildExplicitSpinPrimitive(
     int particles, const Basis &basis, const Interaction &force,
     const SeparablePairForce *separable, int twoS, int twoT, double h0Mev,
-    const PhysConst &pc, int orbitalL) {
+    const PhysConst &pc, int orbitalL, bool energyOnly = false) {
   if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
     throw std::invalid_argument("explicit sector: invalid trap");
   if (!std::isfinite(force.rangeFm) || !(force.rangeFm > 0.0) ||
@@ -974,23 +985,36 @@ ExplicitSpinPrimitive buildExplicitSpinPrimitive(
     separable = &*force.separablePair;
   if (separable != nullptr)
     validateSeparablePairForce(*separable);
+  const bool needCentral = !energyOnly || force.strengthMev != 0.0;
+  const bool needSpin = !energyOnly || force.spinMev != 0.0;
+  const bool needRho = !energyOnly || h0Mev > 0.0;
+  const bool needProton = !energyOnly;
   ExplicitSpinPrimitive out;
-  out.m = buildExplicitSectorMatrices(particles, basis, twoS, twoT, orbitalL);
+  out.m = buildExplicitSectorMatricesImpl(
+      particles, basis, twoS, twoT, orbitalL, twoS, twoT, false, needCentral,
+      needSpin, needRho, needProton);
   const ExplicitSectorMatrices &m = out.m;
   const int N = m.internalDim * m.shapes;
   const int shapes = m.shapes;
   const double r2 = force.rangeFm * force.rangeFm;
   const double cTrap = h0Mev * h0Mev / (2.0 * pc.K());
   out.h.assign((size_t)N * N, 0.0);
-  out.rhoPhys.assign((size_t)N * N, 0.0);
+  if (needRho)
+    out.rhoPhys.assign((size_t)N * N, 0.0);
   const long long blockSize = (long long)out.h.size();
 #pragma omp parallel for schedule(static) if (shapes >= kParallelMinShapes)
   for (long long k = 0; k < blockSize; ++k) {
     const size_t idx = (size_t)k;
-    out.rhoPhys[idx] = r2 * m.rho[idx];
-    out.h[idx] = pc.K() / r2 * m.kinetic[idx] +
-                 force.strengthMev * m.central[idx] +
-                 force.spinMev * m.spin[idx] + cTrap * out.rhoPhys[idx];
+    if (needRho)
+      out.rhoPhys[idx] = r2 * m.rho[idx];
+    double value = pc.K() / r2 * m.kinetic[idx];
+    if (needCentral)
+      value += force.strengthMev * m.central[idx];
+    if (needSpin)
+      value += force.spinMev * m.spin[idx];
+    if (needRho)
+      value += cTrap * out.rhoPhys[idx];
+    out.h[idx] = value;
   }
   const bool needSetup = separable != nullptr || !force.terms.empty();
   SeparableSetup setup;
@@ -1011,7 +1035,7 @@ ExplicitSpinPrimitive buildExplicitSpinPrimitive(
     for (long long k = 0; k < blockSize; ++k)
       out.h[(size_t)k] += v[(size_t)k];
   }
-  if (particles == 3 && twoT == 1) {
+  if (needProton && particles == 3 && twoT == 1) {
     if ((int)m.proton.size() != N * N)
       throw std::logic_error("explicit proton insertion size mismatch");
     out.protonPhys.assign((size_t)N * N, 0.0);
@@ -1036,6 +1060,16 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
                                                    int twoT, int orbitalL,
                                                    int twoMS, int twoMT,
                                                    bool directProton) {
+  return buildExplicitSectorMatricesImpl(particles, basis, twoS, twoT, orbitalL,
+                                         twoMS, twoMT, directProton, true, true,
+                                         true, true);
+}
+
+ExplicitSectorMatrices
+buildExplicitSectorMatricesImpl(int particles, const Basis &basis, int twoS,
+                                int twoT, int orbitalL, int twoMS, int twoMT,
+                                bool directProton, bool needCentral,
+                                bool needSpin, bool needRho, bool needProton) {
   const int A = particles, d = A - 1, n = basis.shapes;
   if (A < 2 || A > 4)
     throw std::invalid_argument("explicit sector matrices support A=2..4");
@@ -1100,12 +1134,15 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   // Sigma_i . sigma_j = 4 P^{s=1}_{ij} - 3 I on spin x isospin, using
   // P^{s=1}_{ij} = P^{1,0}_{ij} + P^{1,1}_{ij}.
   const MatrixD I = identityMatrix(dim);
-  std::vector<MatrixD> sigmaOps(npair, MatrixD((size_t)dim * dim, 0.0));
-  for (int p = 0; p < npair; ++p) {
-    const MatrixD p10 = sp.pairProjector(p, 1, 0);
-    const MatrixD p11 = sp.pairProjector(p, 1, 1);
-    for (int k = 0; k < dim * dim; ++k)
-      sigmaOps[p][k] = 4.0 * (p10[k] + p11[k]) - 3.0 * I[k];
+  std::vector<MatrixD> sigmaOps;
+  if (needSpin) {
+    sigmaOps.assign(npair, MatrixD((size_t)dim * dim, 0.0));
+    for (int p = 0; p < npair; ++p) {
+      const MatrixD p10 = sp.pairProjector(p, 1, 0);
+      const MatrixD p11 = sp.pairProjector(p, 1, 1);
+      for (int k = 0; k < dim * dim; ++k)
+        sigmaOps[p][k] = 4.0 * (p10[k] + p11[k]) - 3.0 * I[k];
+    }
   }
 
   // Physical triton point-proton insertion ([eq:point-proton]). The
@@ -1116,7 +1153,7 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   // (M_T = -1/2, Z = 1), so the two insertions have equal matrix
   // elements. Only T = 1/2 (twoT == 1) carries the physical triton
   // isospin; other sectors have no proton radius.
-  const bool haveProton = A == 3 && twoT == 1;
+  const bool haveProton = A == 3 && twoT == 1 && needProton;
   const bool haveProjectors = directProton;
   std::vector<MatrixD> protonOps(A, MatrixD((size_t)dim * dim, 0.0));
   std::vector<MatrixD> protonDirectOps(A, MatrixD((size_t)dim * dim, 0.0));
@@ -1160,8 +1197,10 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   std::vector<double> rotatedU((linear || quadratic) ? (size_t)nperm * n * d
                                                      : 0);
   std::vector<MatrixD> permBlocks(nperm, MatrixD((size_t)dim * dim));
-  std::vector<std::vector<MatrixD>> spinBlocks(
-      nperm, std::vector<MatrixD>(npair, MatrixD((size_t)dim * dim)));
+  std::vector<std::vector<MatrixD>> spinBlocks;
+  if (needSpin)
+    spinBlocks.assign(nperm,
+                      std::vector<MatrixD>(npair, MatrixD((size_t)dim * dim)));
   std::vector<std::vector<MatrixD>> protonBlocks(
       nperm, std::vector<MatrixD>(A, MatrixD((size_t)dim * dim)));
   std::vector<std::vector<MatrixD>> protonDirectBlocks;
@@ -1207,8 +1246,9 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       }
     }
     permBlocks[q] = sp.permutationMatrix(lab, true);
-    for (int p = 0; p < npair; ++p)
-      spinBlocks[q][p] = multiply(sigmaOps[p], permBlocks[q], dim);
+    if (needSpin)
+      for (int p = 0; p < npair; ++p)
+        spinBlocks[q][p] = multiply(sigmaOps[p], permBlocks[q], dim);
     if (haveProton)
       for (int e = 0; e < A; ++e)
         protonBlocks[q][e] = multiply(protonOps[e], permBlocks[q], dim);
@@ -1230,9 +1270,12 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   out.internalDim = dim;
   out.overlap.assign(size, 0.0);
   out.kinetic.assign(size, 0.0);
-  out.rho.assign(size, 0.0);
-  out.central.assign(size, 0.0);
-  out.spin.assign(size, 0.0);
+  if (needRho)
+    out.rho.assign(size, 0.0);
+  if (needCentral)
+    out.central.assign(size, 0.0);
+  if (needSpin)
+    out.spin.assign(size, 0.0);
   if (haveProton)
     out.proton.assign(size, 0.0);
   if (haveProjectors) {
@@ -1268,11 +1311,13 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
           const double *w = w20.data();
           ovS = ov * quadraticOverlap(ui, w, uq, w, inv, d);
           ovT = ov * quadraticKinetic(Bi, ui, w, rot, uq, w, inv, d);
-          ovR = ov * quadraticRho(ui, w, uq, w, inv, d);
+          if (needRho)
+            ovR = ov * quadraticRho(ui, w, uq, w, inv, d);
         } else if (linear) {
           ovS = ov * linearOverlap(ui, uq, inv, d);
           ovT = ov * linearKinetic(Bi, ui, rot, uq, inv, d);
-          ovR = ov * linearRho(ui, uq, inv, d);
+          if (needRho)
+            ovR = ov * linearRho(ui, uq, inv, d);
         } else {
           double trinv = 0.0;
           for (int a = 0; a < d; ++a)
@@ -1283,41 +1328,48 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
               sqinv += squares[(size_t)i * d * d + a * d + b] * inv[b * d + a];
           const double mom = 1.5 * (traces[i] - sqinv);
           ovT = ov * mom;
-          ovR = 3.0 * ov * trinv;
+          if (needRho)
+            ovR = 3.0 * ov * trinv;
         }
         double f[6] = {}, sumF = 0.0;
-        for (int p = 0; p < npair; ++p) {
-          if (quadratic) {
-            // CG_FewBody [eq:local-pair]: kappa = 4 in X/R units.
-            const double *nn = &geo.directions()[(size_t)p * d];
-            double cPrime[9];
-            const double ratio = shiftPairInverse(inv, nn, 4.0, d, cPrime);
-            const double *w = w20.data();
-            f[p] = ov * ratio * quadraticOverlap(ui, w, uq, w, cPrime, d);
-          } else if (linear) {
-            const double *nn = &geo.directions()[(size_t)p * d];
-            double cPrime[9];
-            const double ratio = shiftPairInverse(inv, nn, 4.0, d, cPrime);
-            f[p] = ov * ratio * linearOverlap(ui, uq, cPrime, d);
-          } else {
-            const double *ed = &edges[(size_t)p * d * d];
-            double dp = 0.0;
-            for (int k = 0; k < d * d; ++k)
-              dp += inv[k] * ed[k];
-            f[p] = ov * std::pow(1.0 + 2.0 * dp, -1.5);
+        if (needCentral || needSpin) {
+          for (int p = 0; p < npair; ++p) {
+            if (quadratic) {
+              // CG_FewBody [eq:local-pair]: kappa = 4 in X/R units.
+              const double *nn = &geo.directions()[(size_t)p * d];
+              double cPrime[9];
+              const double ratio = shiftPairInverse(inv, nn, 4.0, d, cPrime);
+              const double *w = w20.data();
+              f[p] = ov * ratio * quadraticOverlap(ui, w, uq, w, cPrime, d);
+            } else if (linear) {
+              const double *nn = &geo.directions()[(size_t)p * d];
+              double cPrime[9];
+              const double ratio = shiftPairInverse(inv, nn, 4.0, d, cPrime);
+              f[p] = ov * ratio * linearOverlap(ui, uq, cPrime, d);
+            } else {
+              const double *ed = &edges[(size_t)p * d * d];
+              double dp = 0.0;
+              for (int k = 0; k < d * d; ++k)
+                dp += inv[k] * ed[k];
+              f[p] = ov * std::pow(1.0 + 2.0 * dp, -1.5);
+            }
+            sumF += f[p];
           }
-          sumF += f[p];
         }
         const MatrixD &Q = permBlocks[q];
         for (int k = 0; k < d2; ++k) {
           bS[k] += ovS * Q[k];
           bT[k] += ovT * Q[k];
-          bR[k] += ovR * Q[k];
-          bC[k] += sumF * Q[k];
+          if (needRho)
+            bR[k] += ovR * Q[k];
+          if (needCentral)
+            bC[k] += sumF * Q[k];
         }
-        for (int p = 0; p < npair; ++p)
-          for (int k = 0; k < d2; ++k)
-            bSpin[k] += f[p] * spinBlocks[q][p][k];
+        if (needSpin) {
+          for (int p = 0; p < npair; ++p)
+            for (int k = 0; k < d2; ++k)
+              bSpin[k] += f[p] * spinBlocks[q][p][k];
+        }
         if (haveProton || haveProjectors) {
           for (int e = 0; e < A; ++e) {
             double spatial = 0.0;
@@ -1357,9 +1409,12 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
       };
       store(out.overlap, bS);
       store(out.kinetic, bT);
-      store(out.rho, bR);
-      store(out.central, bC);
-      store(out.spin, bSpin);
+      if (needRho)
+        store(out.rho, bR);
+      if (needCentral)
+        store(out.central, bC);
+      if (needSpin)
+        store(out.spin, bSpin);
       if (haveProton)
         store(out.proton, bP);
       if (haveProjectors) {
@@ -1378,9 +1433,12 @@ ExplicitSectorMatrices buildExplicitSectorMatrices(int particles,
   };
   symmetrize(out.overlap);
   symmetrize(out.kinetic);
-  symmetrize(out.rho);
-  symmetrize(out.central);
-  symmetrize(out.spin);
+  if (needRho)
+    symmetrize(out.rho);
+  if (needCentral)
+    symmetrize(out.central);
+  if (needSpin)
+    symmetrize(out.spin);
   if (haveProton)
     symmetrize(out.proton);
   if (haveProjectors) {
@@ -1409,15 +1467,16 @@ ExplicitSectorStates explicitSectorStatesImpl(
     int particles, const Basis &basis, const Interaction &force,
     const SeparablePairForce *separable, const TablePotentialSet *tables,
     int twoS, int twoT, double h0Mev, double overlapTolerance,
-    const PhysConst &pc, int orbitalL) {
+    const PhysConst &pc, int orbitalL, bool energyOnly) {
   if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
     throw std::invalid_argument("explicitSectorStates: invalid tolerance");
   if (separable == nullptr && force.separablePair)
     separable = &*force.separablePair;
   if (separable != nullptr)
     validateSeparablePairForce(*separable);
-  ExplicitSpinPrimitive prim = buildExplicitSpinPrimitive(
-      particles, basis, force, separable, twoS, twoT, h0Mev, pc, orbitalL);
+  ExplicitSpinPrimitive prim =
+      buildExplicitSpinPrimitive(particles, basis, force, separable, twoS, twoT,
+                                 h0Mev, pc, orbitalL, energyOnly);
   if (tables != nullptr) {
     // P6d-2: table-driven H0 adds the H0 S-wave pair operator in MeV on the
     // physical widths B/R^2 (the spin-local matrices prim.h use the same
@@ -1492,10 +1551,11 @@ ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
                                           const Interaction &force, int twoS,
                                           int twoT, double h0Mev,
                                           double overlapTolerance,
-                                          const PhysConst &pc, int orbitalL) {
+                                          const PhysConst &pc, int orbitalL,
+                                          bool energyOnly) {
   return explicitSectorStatesImpl(particles, basis, force, nullptr, nullptr,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL);
+                                  orbitalL, energyOnly);
 }
 
 ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
@@ -1503,21 +1563,21 @@ ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
                                           const SeparablePairForce &separable,
                                           int twoS, int twoT, double h0Mev,
                                           double overlapTolerance,
-                                          const PhysConst &pc, int orbitalL) {
+                                          const PhysConst &pc, int orbitalL,
+                                          bool energyOnly) {
   return explicitSectorStatesImpl(particles, basis, force, &separable, nullptr,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL);
+                                  orbitalL, energyOnly);
 }
 
-ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
-                                          const Interaction &force,
-                                          const TablePotentialSet &tables,
-                                          int twoS, int twoT, double h0Mev,
-                                          double overlapTolerance,
-                                          const PhysConst &pc, int orbitalL) {
+ExplicitSectorStates
+explicitSectorStates(int particles, const Basis &basis,
+                     const Interaction &force, const TablePotentialSet &tables,
+                     int twoS, int twoT, double h0Mev, double overlapTolerance,
+                     const PhysConst &pc, int orbitalL, bool energyOnly) {
   return explicitSectorStatesImpl(particles, basis, force, nullptr, &tables,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL);
+                                  orbitalL, energyOnly);
 }
 
 std::vector<double> explicitSectorHamiltonian(
