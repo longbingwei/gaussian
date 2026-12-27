@@ -157,9 +157,9 @@ engine::ValidatedCoreTerms validateTerms(const RunRequest &request) {
       request.operators, request.particles, "analytic engine");
   if (terms.w1Derivative) {
     for (const RunCase &runCase : request.cases)
-      if (runCase.orbitalL > 1)
+      if (runCase.orbitalL > 2)
         throw std::invalid_argument(
-            "analytic engine: DerivativePair supports L=0 and 1 only");
+            "analytic engine: DerivativePair supports L=0, 1 or 2 only");
   }
   return terms;
 }

@@ -95,11 +95,10 @@ std::vector<double> explicitSeparablePairPotential(
     int particles, const Basis &basis, double rangeScaleFm, int twoS, int twoT,
     int orbitalL, const SeparablePairForce &separable);
 
-// R269/R280: primitive matrix (MeV) of the analytic W1 S-wave derivative
-// pair force in an explicit (S,T) sector for orbitalL=0 or linear
-// orbitalL=1. The kernel is
-// S^(2) = (kappa^2 d/dkappa + 3 kappa/2) S^(0) with normalized c2
-// strengths in MeV fm^2 and a common range in fm.
+// R269/R280/R281: primitive matrix (MeV) of the analytic W1 S-wave
+// derivative pair force in an explicit (S,T) sector for orbitalL=0, 1 or
+// 2. The kernel is S^(2) = (kappa^2 d/dkappa + 3 kappa/2) S^(0) with
+// normalized c2 strengths in MeV fm^2 and a common range in fm.
 std::vector<double> explicitSectorDerivativePairPotential(
     int particles, const Basis &basis, double rangeScaleFm, int twoS, int twoT,
     int orbitalL, const DerivativePairForce &derivative);

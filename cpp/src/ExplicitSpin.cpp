@@ -375,57 +375,61 @@ double separablePairSpatial(const double *Ba, const double *ua,
   double val = 0.0;
   for (int r = 0; r < dm; ++r)
     val += va[r] * x[r];
+  // CG_FewBody [eq:coord-ct-a5p-derivative],
+  // [eq:coord-ct-width-derivative]: differentiate the full linear or
+  // quadratic Wick expression, including N^-1, v_a and v_b.
+  double dlogPref = 0.0, dval = 0.0;
+  if (s2Out != nullptr) {
+    double dN[25] = {};
+    for (int r = 0; r < dm; ++r)
+      for (int c = 0; c < dm; ++c)
+        dN[r * dm + c] = b[r] * b[c] / (Qa * Qa) + bb[r] * bb[c] / (Qb * Qb);
+    double dva[5] = {}, dvb[5] = {};
+    for (int r = 0; r < dm; ++r) {
+      dva[r] = (usa / (Qa * Qa)) * b[r];
+      dvb[r] = (usb / (Qb * Qb)) * bb[r];
+    }
+    double dNx[5] = {};
+    for (int r = 0; r < dm; ++r)
+      for (int c = 0; c < dm; ++c)
+        dNx[r] += dN[r * dm + c] * x[c];
+    double rhs[5] = {}, y[5] = {};
+    for (int r = 0; r < dm; ++r)
+      rhs[r] = dvb[r] - dNx[r];
+    solveSymmetric(N, dm, rhs, y);
+    for (int r = 0; r < dm; ++r)
+      dval += dva[r] * x[r] + va[r] * y[r];
+    double xb[5] = {}, xbb[5] = {};
+    solveSymmetric(N, dm, b, xb);
+    solveSymmetric(N, dm, bb, xbb);
+    double qb = 0.0, qbb = 0.0;
+    for (int r = 0; r < dm; ++r) {
+      qb += b[r] * xb[r];
+      qbb += bb[r] * xbb[r];
+    }
+    const double traceTerm = qb / (Qa * Qa) + qbb / (Qb * Qb);
+    dlogPref = 1.5 / kappa - 1.5 / Qa - 1.5 / Qb - 1.5 * traceTerm;
+  }
   if (orbitalL == 1) {
     // Match the 3/(4 pi) harmonic factor of Orbital.cpp [eq:linear] for
     // normalized linear primitives.
     constexpr double kPi = 3.14159265358979323846264338327950288;
+    const double factor = 3.0 / (4.0 * kPi);
+    const double s0 = factor * pref * val;
     if (s2Out != nullptr) {
-      // CG_FewBody [eq:coord-ct-a5p-derivative],
-      // [eq:coord-ct-width-derivative]: differentiate the full linear
-      // expression, including N^-1, v_a and v_b.
-      double dN[25] = {};
-      for (int r = 0; r < dm; ++r)
-        for (int c = 0; c < dm; ++c)
-          dN[r * dm + c] = b[r] * b[c] / (Qa * Qa) + bb[r] * bb[c] / (Qb * Qb);
-      double dva[5] = {}, dvb[5] = {};
-      for (int r = 0; r < dm; ++r) {
-        dva[r] = (usa / (Qa * Qa)) * b[r];
-        dvb[r] = (usb / (Qb * Qb)) * bb[r];
-      }
-      double dNx[5] = {};
-      for (int r = 0; r < dm; ++r)
-        for (int c = 0; c < dm; ++c)
-          dNx[r] += dN[r * dm + c] * x[c];
-      double rhs[5] = {}, y[5] = {};
-      for (int r = 0; r < dm; ++r)
-        rhs[r] = dvb[r] - dNx[r];
-      solveSymmetric(N, dm, rhs, y);
-      double dval = 0.0;
-      for (int r = 0; r < dm; ++r)
-        dval += dva[r] * x[r] + va[r] * y[r];
-      double xb[5] = {}, xbb[5] = {};
-      solveSymmetric(N, dm, b, xb);
-      solveSymmetric(N, dm, bb, xbb);
-      double qb = 0.0, qbb = 0.0;
-      for (int r = 0; r < dm; ++r) {
-        qb += b[r] * xb[r];
-        qbb += bb[r] * xbb[r];
-      }
-      const double traceTerm = qb / (Qa * Qa) + qbb / (Qb * Qb);
-      const double dlogPref =
-          1.5 / kappa - 1.5 / Qa - 1.5 / Qb - 1.5 * traceTerm;
-      const double dSpatial =
-          (3.0 / (4.0 * kPi)) * pref * (dlogPref * val + dval);
-      const double s0 = pref * val * (3.0 / (4.0 * kPi));
+      const double dSpatial = factor * pref * (dlogPref * val + dval);
       *s2Out = kappa * kappa * dSpatial + 1.5 * kappa * s0;
     }
-    return pref * val * (3.0 / (4.0 * kPi));
+    return s0;
   }
-  if (s2Out != nullptr)
-    throw std::invalid_argument(
-        "separablePairSpatial: S^(2) derivative is not implemented for "
-        "orbitalL=2");
-  return pref * 2.0 * w2 * val * val;
+  const double factor = 2.0 * w2;
+  const double s0 = factor * pref * val * val;
+  if (s2Out != nullptr) {
+    const double dSpatial =
+        factor * pref * (dlogPref * val * val + 2.0 * val * dval);
+    *s2Out = kappa * kappa * dSpatial + 1.5 * kappa * s0;
+  }
+  return s0;
 }
 
 // Spatial factor of a scalar separable b-body subset projector
@@ -804,9 +808,9 @@ std::vector<double> explicitSectorDerivativePairPotential(
   validateDerivativePairForce(derivative);
   if (!std::isfinite(rangeScaleFm) || !(rangeScaleFm > 0.0))
     throw std::invalid_argument("derivative pair force: invalid basis range");
-  if (orbitalL != 0 && orbitalL != 1)
+  if (orbitalL != 0 && orbitalL != 1 && orbitalL != 2)
     throw std::invalid_argument(
-        "explicitSectorDerivativePairPotential supports orbitalL=0 and 1 only");
+        "explicitSectorDerivativePairPotential supports orbitalL=0, 1 or 2");
   const auto stPtr =
       prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, true);
   const SeparableSetup &st = *stPtr;

@@ -652,7 +652,7 @@ int main() {
       threw = false;
       try {
         (void)explicitSectorDerivativePairPotential(c.particles, fx.basis, ref,
-                                                    c.twoS, c.twoT, 2, dp);
+                                                    c.twoS, c.twoT, 3, dp);
       } catch (const std::exception &) {
         threw = true;
       }
@@ -687,21 +687,23 @@ int main() {
           CHECK_CLOSE(eoStates.values[z], fullStates.values[z], 1e-11);
       }
     }
-    // R280 explicit A=3/4 L=1 linear derivative pair: width-derivative
-    // finite difference against the linear separable pair kernel.
+    // R280/R281 explicit A=3/4 L=1/2 linear/quadratic derivative pair:
+    // width-derivative finite difference against the separable pair kernel.
     {
       const struct {
         int particles;
         int twoS;
         int twoT;
-      } l1Cases[] = {{3, 1, 1}, {3, 1, 3}, {4, 0, 0}};
-      for (const auto &c : l1Cases) {
+        int L;
+      } lCases[] = {{3, 1, 1, 1}, {3, 1, 3, 1}, {4, 0, 0, 1},
+                    {3, 1, 1, 2}, {3, 1, 3, 2}, {4, 0, 0, 2}};
+      for (const auto &c : lCases) {
         const Basis basis = syntheticExplicitBasis(c.particles, 3);
         const double ref = 2.0;
         const double R = dp.rangeFm;
         const double h = 1e-5;
         const std::vector<double> got = explicitSectorDerivativePairPotential(
-            c.particles, basis, ref, c.twoS, c.twoT, 1, dp);
+            c.particles, basis, ref, c.twoS, c.twoT, c.L, dp);
         const SeparablePairForce sep0{dp.singletC2MevFm2, R, dp.tripletC2MevFm2,
                                       R};
         const SeparablePairForce sepP{dp.singletC2MevFm2, R + h,
@@ -709,11 +711,11 @@ int main() {
         const SeparablePairForce sepM{dp.singletC2MevFm2, R - h,
                                       dp.tripletC2MevFm2, R - h};
         const std::vector<double> s0 = explicitSeparablePairPotential(
-            c.particles, basis, ref, c.twoS, c.twoT, 1, sep0);
+            c.particles, basis, ref, c.twoS, c.twoT, c.L, sep0);
         const std::vector<double> sP = explicitSeparablePairPotential(
-            c.particles, basis, ref, c.twoS, c.twoT, 1, sepP);
+            c.particles, basis, ref, c.twoS, c.twoT, c.L, sepP);
         const std::vector<double> sM = explicitSeparablePairPotential(
-            c.particles, basis, ref, c.twoS, c.twoT, 1, sepM);
+            c.particles, basis, ref, c.twoS, c.twoT, c.L, sepM);
         double fderr = 0.0, fscale = 0.0;
         for (size_t z = 0; z < got.size(); ++z) {
           const double want =
@@ -1183,13 +1185,10 @@ int main() {
       RunRequest derivL2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
       derivL2.operators.terms.push_back(
           derivativeTerm("c2-w1", 0.08, -0.03, 1.7));
-      threw = false;
-      try {
-        analytic->validate(derivL2);
-      } catch (const std::exception &) {
-        threw = true;
-      }
-      CHECK(threw);
+      const RunResult dresL2 = analytic->solve(derivL2);
+      CHECK(dresL2.rows.size() == 1);
+      if (!dresL2.rows.empty())
+        CHECK(std::fabs(dresL2.rows[0].e1Mev) > 1e-12);
     }
   }
 

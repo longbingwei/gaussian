@@ -1,3 +1,16 @@
+# 2026-12-27: R281 analytic DerivativePair L=2 for A=3,4
+
+- Implemented the missing `s2Out` quadratic derivative branch in
+  `ExplicitSpin.cpp::separablePairSpatial` for `orbitalL=2`, factoring the
+  common dN/dv/N^-1 derivative calculation with the existing L=1 branch and
+  differentiating `2 w2 * pref * val^2` under the same
+  `S^(2) = (kappa^2 d/dkappa + 3 kappa/2) S^(0)` definition.
+- Enabled `DerivativePair` at L=2 in `explicitSectorDerivativePairPotential`
+  and `EngineAnalytic`, and extended the finite-difference parity tests to
+  A=3/A=4 L=2 plus a two-runner L=2 `DerivativePair` source check.
+- Checks: `TestTwoRunnerEngine` passed; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-27: R280 analytic DerivativePair L=1 for A=3,4
 
 - Extended `explicitSectorDerivativePairPotential` to `orbitalL=0/1`,
