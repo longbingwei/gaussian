@@ -1878,6 +1878,94 @@ the same rules. Keep the existing phases and normalization of the
 quadratic orbital basis in all rectangular and coupled-\(J\) blocks.
 When \(Z\) is empty only the constant terms survive.
 
+\subsection{A=5 P-channel linear-primitive projector}
+\label{sec:coordinate-contact-a5p}
+
+For the A=5 P channel the primitive is the linear global-vector state
+\((u^TX_c)G_B(X)\) with physical widths \(B\) in fm\(^{-2}\), a
+direction \(u\) in the \(d=4\) Jacobi space and a Cartesian orbital
+component \(c\). The scalar pair projector is rotationally invariant,
+so the matrix element below is independent of \(c\); the table kernel's
+\texttt{component=0} convention selects one representative component
+and is the parity-test convention. In the pair frame of pair \(ij\),
+for primitives with widths \(B_k,B_l\) and directions \(u_k,u_l\), write
+\begin{equation}
+ a_k=n^TB_kn,\quad b_k=U_\perp^TB_kn,\quad
+ C_k=U_\perp^TB_kU_\perp,\quad
+ u_{ks}=n^Tu_k,\quad u_{k\perp}=U_\perp^Tu_k ,
+\end{equation}
+with the analogous quantities for \(l\), and define
+\begin{equation}
+ Q_k=a_k+\kappa,\quad
+ \bar C_k=C_k-\frac{b_kb_k^T}{Q_k},\quad
+ \xi_k=-\frac{b_k}{Q_k}.
+\end{equation}
+Then
+\begin{equation}
+ v_k=u_{k\perp}-\frac{u_{ks}}{Q_k}b_k,\quad
+ v_l=u_{l\perp}-\frac{u_{ls}}{Q_l}b_l,\quad
+ N=\bar C_k+\bar C_l,
+\end{equation}
+and the analytic linear-primitive pair projector is
+\begin{equation}
+ S^{(0)}_{\mathrm{A5P},kl}
+ =\mathcal W_{kl}\,v_k^T N^{-1}v_l,\qquad
+ \mathcal W_{kl}=\frac{3}{2\pi}\,(2\kappa)^{3/2}
+   Q_k^{-3/2}Q_l^{-3/2}\det(N)^{-3/2}.
+ \label{eq:coord-ct-a5p-projector}
+\end{equation}
+The factor \(3/(2\pi)\) is the unnormalized A=5 cluster linear-primitive
+convention used by \path{cpp/src/ClusterSpin.cpp}; the normalized
+explicit-sector \(L=1\) convention has \(3/(4\pi)\). Do not mix the two
+factors. The pair spin--isospin projectors \(P^{0,1}_{ij}\) and
+\(P^{1,0}_{ij}\), and the relative-permutation sum of
+Eq.~\eqref{eq:coord-ct-permutation}, multiply this spatial element
+exactly as for the scalar \(L=0\) kernel.
+
+At fixed primitive widths, directions, primitive normalization and
+orbital factors, the derivative with respect to \(\kappa\) required by
+Eq.~\eqref{eq:coord-ct-width-derivative} uses
+\begin{align}
+ \partial_\kappa\bar C_j
+ &=\frac{b_jb_j^T}{Q_j^2},&
+ \partial_\kappa v_j
+ &=\frac{u_{js}}{Q_j^2}b_j,\quad j\in\{k,l\},\notag\\
+ \partial_\kappa N
+ &=\frac{b_kb_k^T}{Q_k^2}
+  +\frac{b_lb_l^T}{Q_l^2},&
+ \partial_\kappa\log\mathcal W_{kl}
+ &=\frac{3}{2\kappa}-\frac{3}{2Q_k}
+  -\frac{3}{2Q_l}
+  -\frac32\tr\!\left(N^{-1}\partial_\kappa N\right),
+ \label{eq:coord-ct-a5p-derivative}
+\end{align}
+where \(S^{(0)}_{\mathrm{A5P},kl}=\mathcal W_{kl}\,
+v_k^TN^{-1}v_l\). With \(x=N^{-1}v_l\) and
+\(y=N^{-1}(\partial_\kappa v_l-(\partial_\kappa N)x)\),
+\begin{equation}
+ \partial_\kappa\!\left(v_k^TN^{-1}v_l\right)
+ =(\partial_\kappa v_k)^T x+v_k^T y ,
+\end{equation}
+and the rank-two kernel is
+\begin{equation}
+ S^{(2)}_{\mathrm{A5P}}
+ =\left(\kappa^2\frac{\partial}{\partial\kappa}
+ +\frac{3\kappa}{2}\right)S^{(0)}_{\mathrm{A5P}}.
+ \label{eq:coord-ct-a5p-s2}
+\end{equation}
+The derivative must act on the full linear expression, including
+\(\bar C_k\), \(v_k\), \(v_l\), and \(N^{-1}\); differentiating only
+the scalar prefactor gives the wrong A=5 P contact. Before using
+Eq.~\eqref{eq:coord-ct-a5p-s2} in the two-runner core, verify
+Eq.~\eqref{eq:coord-ct-a5p-projector} against the existing A=5 linear
+table kernel in \path{cpp/src/ExplicitTensor.cpp} with the matched
+regulator conversion of Eq.~\eqref{eq:coord-ct-table-conversion} and
+its \texttt{component=0} convention. The same derivative can be checked
+independently with the linear conditional-moment rules of
+Eqs.~\eqref{eq:coord-ct-linear-amplitudes} and
+\eqref{eq:coord-ct-wick-amplitudes} and by a finite difference in
+\(\kappa\).
+
 \subsection{Spin--isospin channels and permutation sums}
 \label{sec:coordinate-contact-assembly}
 

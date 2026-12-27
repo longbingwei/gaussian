@@ -538,7 +538,11 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   `Engine` port), `gausscode_engine_analytic` (`EngineAnalytic.cpp`),
   `gausscode_services` (input adapters, run preparation, preflight,
   record/output), and `gausscode_runner` (command dispatch/modules);
-  metadata lives in `gausscode_cli`. No standalone service CLIs.
+  metadata lives in `gausscode_cli`. No standalone service CLIs. The
+  current layer/source map and the rule that cross-term range
+  consistency belongs to the service/profile layer (not term parsing or
+  the numerical kernel) are recorded in `two-runner-plan.md` §3,
+  "Current implemented layer/source map (R266)".
 - `RunnerMetadata` is the single table for both profiles: canonical
   kebab-case CLI options with temporary snake_case aliases, snake_case
   job keys, types/defaults/choices, per-command applicability, conflicts

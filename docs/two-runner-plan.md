@@ -145,6 +145,85 @@ No service or runner depends on a frontend or on legacy kernel headers.
 No numerical core depends on CLI, fixture/job parsing, force-set schema or
 output formatting.
 
+### Current implemented layer/source map (R266)
+
+The R253–R266 implementation splits the plan modules into concrete CMake
+targets and source files. The easy binary links only the gausscode
+libraries below; after R266 its link closure no longer pulls the legacy
+`PerturbativeSector.cpp.o` or `TablePotential.cpp.o` objects.
+
+```text
+L0  Apps / entry points
+    cpp/app/GausscodeEasy.cpp, cpp/app/GausscodeExpert.cpp
+    cpp/app/Gausscode*.cpp (legacy apps via gausscode_apps)
+        |
+        v
+L1  Runner command / metadata layer
+    cpp/src/RunnerCommands.cpp       command dispatch
+    cpp/src/RunnerEasy.cpp           easy job/run/capabilities
+    cpp/src/RunnerExpert.cpp         expert solve/perturb/basis
+    cpp/src/RunnerMetadata.cpp/.h    option/job-key metadata, parsing,
+                                     usage, aliases (gausscode_cli)
+        |
+        v
+L2  Runner services / input adapters
+    cpp/src/RunnerServices.cpp       loadCoreInputs, prepareCoreRun,
+                                     operatorSetFromForceSet, records,
+                                     capabilities, shared profile checks
+    cpp/src/CoreForceSet.cpp/.h      profile=core inventory reader and
+                                     term-level parsing
+    cpp/src/BasisService.cpp         typed basis generation/import
+    cpp/src/BasisCli.cpp             metadata -> BasisRequest
+        |
+        v
+L3  Engine API / operator model (header-only)
+    cpp/inc/gausscode/OperatorModel.h  OperatorSet, RunRequest, RunResult
+    cpp/inc/gausscode/Engine.h         Engine port, EngineCapabilities
+        |
+        v
+L4  Engine implementations
+    cpp/src/EngineSupport.cpp/.h     shared validation, congruence, rows
+    cpp/src/EngineAnalytic.cpp       A=2..4 analytic engine
+    cpp/src/EngineCluster.cpp        A=5/6 cluster engine
+    cpp/src/Set0CoreEngine.cpp       A=2..6 dispatcher
+        |
+        v
+L5  Numerical / operator core
+    cpp/src/ExplicitSpin.cpp, ClusterSpin.cpp, Solver.cpp,
+    Perturbation.cpp, Svm.cpp, ResponseSvm.cpp, Momentum.cpp,
+    Projector.cpp, GaussianKernel.cpp, ...
+```
+
+| Layer | CMake target(s) | Owns | Must not own |
+|---|---|---|---|
+| L0 | `gausscode-easy`, `gausscode-expert`, legacy app targets | entry point, program name, exit code | physics, parsing, validation |
+| L1 | `gausscode_runner`; `RunnerMetadata.cpp` in `gausscode_cli` | command dispatch, CLI/job-key metadata, profile orchestration | numerical kernels, force-set schema |
+| L2 | `gausscode_services`, `gausscode_basis_service` | input adapters, profile-level validation, `OperatorSet` construction, records/output | solving, matrix elements |
+| L3 | `gausscode_model`, `gausscode_engine_api` (INTERFACE) | data contracts and engine port | implementation |
+| L4 | `gausscode_engine_support`, `gausscode_engine_analytic`, `gausscode_engine_cluster`, `gausscode_engine_set0` | engine semantics, source assembly, `RunResult` | CLI/inventory parsing, profile policy |
+| L5 | `gausscode_core` | matrix elements, solvers, SVM, kernels | CLI, runner, profile rules |
+
+Legacy table/contact code remains outside the easy closure:
+`OperatorInventory.cpp`, `ForceSetMaterialize.cpp`,
+`PerturbativeSector.cpp`, `EftOperators.cpp`, `TablePotential.cpp`,
+`SvmSpec.cpp`, `cgv2/` and the old apps. It is reached only by the legacy
+force-set/CLI paths.
+
+Range consistency is a profile rule, not a force-term rule:
+
+1. `CoreForceSet.cpp` parses and validates each term independently
+   (finite strengths, positive `range_fm`, required fields, provenance).
+2. `RunnerServices.cpp` enforces cross-term constraints after the whole
+   profile is known, for example `R_contact = R_W1` when a derivative
+   contact and W1 `SeparablePair` are both present, and optionally
+   `R_W1 = R_H0` in strict-correction mode. The expert path must call the
+   same validator after building its `OperatorSet`.
+3. `EngineSupport.cpp` performs only structural/term-level validation:
+   placement, channel, finite parameters, positive range, required pair
+   structure and no duplicate contact terms.
+4. `ExplicitSpin.cpp` / `ClusterSpin.cpp` evaluate any valid `R > 0`;
+   they do not encode profile range policy.
+
 ## 4. Representation budget
 
 ```text
