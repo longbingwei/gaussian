@@ -429,6 +429,7 @@ RunRequest makeRunRequest(const Fixture &fixture, const std::string &system,
   request.clusterChannel = fixture.particles == 5 ? "P" : "";
   request.h0Mev = h0Mev;
   request.overlapTolerance = overlapTolerance;
+  request.diagonalFloor = fixture.diagonalFloor;
   request.basisRangeFm = fixture.kernelForce.rangeFm;
   request.physConst = fixture.physConst;
   request.operators = operators;

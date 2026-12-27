@@ -104,7 +104,8 @@ DirectSolveResult runDirectSolve(const SolveInput &in) {
       row.channel = sectorLabel(*sector);
   } else if (sector) {
     result = solveExplicitSector(fx.particles, *solveBasis, solveForce, traps,
-                                 lev, cut, *sector, &timings, opt.physConst);
+                                 lev, cut, *sector, &timings, opt.physConst,
+                                 nullptr, fx.diagonalFloor);
   } else if (command == "n-alpha" || command == "a6") {
     const std::string channel =
         opt.channelArg ? *opt.channelArg : (command == "n-alpha" ? "S" : "");

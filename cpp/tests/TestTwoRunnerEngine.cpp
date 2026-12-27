@@ -1282,6 +1282,40 @@ int main() {
         threw = true;
       }
       CHECK(threw);
+      // R284: the fixture diagonal_floor is forwarded into canonicalization.
+      RunRequest floorReq = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+      floorReq.diagonalFloor = 1e9;
+      threw = false;
+      try {
+        (void)analytic->solve(floorReq);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      floorReq = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+      floorReq.diagonalFloor = -1.0;
+      threw = false;
+      try {
+        analytic->validate(floorReq);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      // Direct explicit API honors the same absolute diagonal floor.
+      const Basis floorBasis = syntheticExplicitBasis(3, 3);
+      Interaction floorForce;
+      floorForce.kind = "spin-local";
+      floorForce.rangeFm = 2.0;
+      floorForce.strengthMev = 0.0;
+      floorForce.spinMev = 0.0;
+      threw = false;
+      try {
+        (void)explicitSectorStates(3, floorBasis, floorForce, 1, 1, 2.0, 1e-8,
+                                   PhysConst{}, 1, true, 1e9);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
       for (int L : {1, 2}) {
         RunRequest respReq = makeExplicitSectorRequest(3, L, 1, 3, 3, -3);
         respReq.responseSvm.enabled = true;

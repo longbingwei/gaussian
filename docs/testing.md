@@ -233,7 +233,12 @@ CTest targets:
   at L=1/2, mixed-L and parity-invalid M_T rejection, L=2 J-degeneracy,
   M_T independence, DerivativePair L=1/2 source E0/linearity checks,
   L=1 reference-SVM initial-energy parity, L=1/L=2 response-SVM smoke,
-  and end-to-end A=3 L=1/L=2 record provenance (`two_mt`/`two_j`).
+  and end-to-end A=3 L=1/L=2 record provenance (`two_mt`/`two_j`). R284
+  forwards the fixture `diagonal_floor` through `RunRequest` and
+  `EngineAnalytic` (and the direct explicit-sector API) into
+  canonicalization, with a forwarding/rejection test; this supports
+  external basis conditioning such as the 4N L=1 trap benchmark's
+  `diagonal_floor=1e-11` cutoff.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

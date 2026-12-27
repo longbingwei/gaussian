@@ -1514,9 +1514,11 @@ ExplicitSectorStates explicitSectorStatesImpl(
     int particles, const Basis &basis, const Interaction &force,
     const SeparablePairForce *separable, const TablePotentialSet *tables,
     int twoS, int twoT, double h0Mev, double overlapTolerance,
-    const PhysConst &pc, int orbitalL, bool energyOnly) {
+    const PhysConst &pc, int orbitalL, bool energyOnly, double diagonalFloor) {
   if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
     throw std::invalid_argument("explicitSectorStates: invalid tolerance");
+  if (!(std::isfinite(diagonalFloor) && diagonalFloor >= 0.0))
+    throw std::invalid_argument("explicitSectorStates: invalid diagonal floor");
   if (separable == nullptr && force.separablePair)
     separable = &*force.separablePair;
   if (separable != nullptr)
@@ -1568,7 +1570,7 @@ ExplicitSectorStates explicitSectorStatesImpl(
       prim.h[k] += v[k];
   }
   const CanonicalResult can =
-      canonicalize(prim.m.overlap, {prim.h}, overlapTolerance, 0.0);
+      canonicalize(prim.m.overlap, {prim.h}, overlapTolerance, diagonalFloor);
   ExplicitSectorStates out;
   out.map = can.map;
   out.map.basisHash = basisFingerprint(basis);
@@ -1594,37 +1596,36 @@ ExplicitSectorStates explicitSectorStatesImpl(
 
 } // namespace
 
-ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
-                                          const Interaction &force, int twoS,
-                                          int twoT, double h0Mev,
-                                          double overlapTolerance,
-                                          const PhysConst &pc, int orbitalL,
-                                          bool energyOnly) {
+ExplicitSectorStates
+explicitSectorStates(int particles, const Basis &basis,
+                     const Interaction &force, int twoS, int twoT, double h0Mev,
+                     double overlapTolerance, const PhysConst &pc, int orbitalL,
+                     bool energyOnly, double diagonalFloor) {
   return explicitSectorStatesImpl(particles, basis, force, nullptr, nullptr,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly);
+                                  orbitalL, energyOnly, diagonalFloor);
 }
 
-ExplicitSectorStates explicitSectorStates(int particles, const Basis &basis,
-                                          const Interaction &force,
-                                          const SeparablePairForce &separable,
-                                          int twoS, int twoT, double h0Mev,
-                                          double overlapTolerance,
-                                          const PhysConst &pc, int orbitalL,
-                                          bool energyOnly) {
+ExplicitSectorStates
+explicitSectorStates(int particles, const Basis &basis,
+                     const Interaction &force,
+                     const SeparablePairForce &separable, int twoS, int twoT,
+                     double h0Mev, double overlapTolerance, const PhysConst &pc,
+                     int orbitalL, bool energyOnly, double diagonalFloor) {
   return explicitSectorStatesImpl(particles, basis, force, &separable, nullptr,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly);
+                                  orbitalL, energyOnly, diagonalFloor);
 }
 
 ExplicitSectorStates
 explicitSectorStates(int particles, const Basis &basis,
                      const Interaction &force, const TablePotentialSet &tables,
                      int twoS, int twoT, double h0Mev, double overlapTolerance,
-                     const PhysConst &pc, int orbitalL, bool energyOnly) {
+                     const PhysConst &pc, int orbitalL, bool energyOnly,
+                     double diagonalFloor) {
   return explicitSectorStatesImpl(particles, basis, force, nullptr, &tables,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly);
+                                  orbitalL, energyOnly, diagonalFloor);
 }
 
 std::vector<double> explicitSectorHamiltonian(
@@ -1646,8 +1647,10 @@ std::vector<double> explicitSectorManyBodyOperator(
 std::vector<ExplicitLevel> solveExplicitSpinSector(
     int particles, const Basis &basis, const Interaction &force, int twoS,
     int twoT, double h0Mev, int levels, double overlapTolerance,
-    const PhysConst &pc, int orbitalL, std::vector<RetainedState> *states) {
-  if (levels < 1 || !(overlapTolerance > 0.0 && overlapTolerance < 1.0))
+    const PhysConst &pc, int orbitalL, std::vector<RetainedState> *states,
+    double diagonalFloor) {
+  if (levels < 1 || !(overlapTolerance > 0.0 && overlapTolerance < 1.0) ||
+      !(std::isfinite(diagonalFloor) && diagonalFloor >= 0.0))
     throw std::invalid_argument("solveExplicitSpinSector: invalid options");
   if (states)
     states->clear();
@@ -1660,7 +1663,7 @@ std::vector<ExplicitLevel> solveExplicitSpinSector(
   if (haveProton)
     operands.push_back(prim.protonPhys);
   const CanonicalResult can =
-      canonicalize(m.overlap, operands, overlapTolerance, 0.0);
+      canonicalize(m.overlap, operands, overlapTolerance, diagonalFloor);
   const int rank = can.map.rank;
   if (levels > rank)
     throw std::invalid_argument(
@@ -1739,13 +1742,12 @@ std::vector<ExplicitLevel> solveExplicitSpinSector(
   return out;
 }
 
-SolveResult solveExplicitSector(int particles, const Basis &basis,
-                                const Interaction &force,
-                                const std::vector<double> &traps, int levels,
-                                double overlapTolerance, const Sector &sector,
-                                SolveTimings *timings,
-                                const PhysConst &physConst,
-                                std::vector<RetainedState> *states) {
+SolveResult
+solveExplicitSector(int particles, const Basis &basis, const Interaction &force,
+                    const std::vector<double> &traps, int levels,
+                    double overlapTolerance, const Sector &sector,
+                    SolveTimings *timings, const PhysConst &physConst,
+                    std::vector<RetainedState> *states, double diagonalFloor) {
   validateSector(sector);
   if (sector.particles != particles)
     throw std::invalid_argument(
@@ -1772,7 +1774,8 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
     std::vector<RetainedState> trapStates;
     const auto levelsOut = solveExplicitSpinSector(
         particles, basis, force, sector.twoS, sector.twoT, traps[t], levels,
-        overlapTolerance, physConst, sector.L, states ? &trapStates : nullptr);
+        overlapTolerance, physConst, sector.L, states ? &trapStates : nullptr,
+        diagonalFloor);
     for (int i = 0; i < (int)levelsOut.size(); ++i) {
       const ExplicitLevel &lv = levelsOut[i];
       LevelRow row;

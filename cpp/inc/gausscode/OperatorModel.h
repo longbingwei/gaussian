@@ -116,6 +116,10 @@ struct RunRequest {
   std::string clusterChannel;
   double h0Mev{0.0};
   double overlapTolerance{1e-8};
+  // Absolute projected-norm diagonal floor forwarded to canonicalize (the
+  // fixture `diagonal_floor`, 0 by default; nonzero drops near-null
+  // projected primitive rows before overlapping/canonicalizing).
+  double diagonalFloor{0.0};
   // X/R basis-scale range (fixture spin-local force range; zero strength).
   double basisRangeFm{2.0};
   PhysConst physConst{};

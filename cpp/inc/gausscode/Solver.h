@@ -168,7 +168,8 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
                                 double overlapTolerance, const Sector &sector,
                                 SolveTimings *timings = nullptr,
                                 const PhysConst &physConst = PhysConst{},
-                                std::vector<RetainedState> *states = nullptr);
+                                std::vector<RetainedState> *states = nullptr,
+                                double diagonalFloor = 0.0);
 
 // Trapped n-alpha S/P levels (A=5 SU(4), slots of L=0 or L=1),
 // referenced to the alpha ground of the same trap from alphaBasis

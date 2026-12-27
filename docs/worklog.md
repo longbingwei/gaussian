@@ -1,3 +1,55 @@
+# 2026-12-27: R284 4N L=1 trap benchmark comparison and explicit diagonal-floor forwarding
+
+- Benchmarked native explicit A=4 L=1 kernels against
+  `docs/4N_L1_HO_Benchmarks.txt` using the companion archived 480-shape
+  physical widths/directions (`local_basis.npz`,
+  `range_matched_3NF_basis.npz`, `harder_3NF_basis.npz`) with
+  `K=41.4710733 MeV fm^2` (`mN=938.91799983344`), intrinsic trap h0 and
+  no CM zero-point. The spatial `[4]` and `[31]` sectors were evaluated
+  as the full A=4 explicit `S=0,T=0` and `S=1,T=0`, `L=1` spaces
+  (internal `[1111]`/`[211]` components coupled by the existing
+  antisymmetrizer); the A=3 `L=0` trimer E3 used `S=T=1/2` and the
+  archived 440-shape core basis.
+- Results vs the benchmark 480-shape rows (all 4 models, both sectors,
+  9 traps; E4_0 is primary):
+  - E3 trimer max |delta|: local 1.33e-9, separable 3.80e-9,
+    range_matched_3NF 1.52e-9, harder_3NF 3.28e-9 MeV.
+  - `[4]` E4_0 max |delta|: local 0.0034, separable 0.0011,
+    range_matched_3NF 0.0002, harder_3NF 0.0042 keV (sub-5 eV; exact
+    matched-trap errors 0.3-5.2 eV = 0.0003-0.0052 keV).
+  - `[31]` E4_0 max |delta|: local 0.246, separable 0.475,
+    range_matched_3NF 0.388, harder_3NF 2.068 keV; the larger
+    harder/weak-trap difference reflects the richer full-spatial-irrep
+    variational space vs the benchmark's rank-one line projection
+    (matched-trap energies agree to <=5.2 eV = 0.0052 keV, and all
+    E4_0 at h0>=4 MeV differ from the 1600-shape principal table by
+    <1 keV).
+  - Against the 1600-shape principal E4_0 values, 480-shape deviations
+    are <=1 keV except weak-trap basis-size differences up to 1.46 keV
+    (local [4]), 1.22 keV (separable [4]), 0.85 keV
+    (range_matched_3NF [4]), and 3.9 keV (harder_3NF [4]/[31]); the
+    benchmark's own 480->1600 convergence shifts reach 4.0 keV there.
+- Found and fixed a real two-runner gap: fixtures carried
+  `diagonal_floor`, and legacy `solveNucleus` honored it, but
+  `RunRequest`/`EngineAnalytic` and explicit-sector APIs hardcoded 0.
+  On the benchmark basis near-null projected primitive rows amplified
+  cancellation and produced a spurious `[4]` ground (-23.7 vs -5.27 MeV
+  at h0=1). Added `RunRequest::diagonalFloor`, copied it from the fixture
+  in `RunnerServices::makeRunRequest`, validated it in `EngineAnalytic`,
+  and forwarded it through `explicitSectorStates`,
+  `solveExplicitSpinSector`/`solveExplicitSector` and the direct handler
+  into `canonicalize` (default 0 preserves existing behavior). With
+  `diagonal_floor 1e-11`, `gausscode-expert solve` on the benchmark
+  separable 480 fixture reproduces -5.266926 MeV (`[4]`) and -6.073941
+  MeV (`[31]`) at h0=1.
+- Added R284 forwarding/rejection tests in `TestTwoRunnerEngine` and
+  documented the fixture `diagonal_floor` plumbing in `docs/manual.md`
+  and `docs/testing.md`. Checks: targeted `TestTwoRunnerEngine` and
+  `TestExplicitSector` passed; clang-format dry-run and
+  `git diff --check` clean; full `check-all --parallel 12` passed
+  (98/98 default, 4/4 heavy, 23/23 legacy, reference data within
+  acceptance).
+
 # 2026-12-27: R283 audit of R279-R282 explicit L/S/T/MT/J slice
 
 - Audit found stale `docs/manual.md` paragraphs still claiming two-runner

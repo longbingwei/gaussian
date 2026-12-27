@@ -80,6 +80,8 @@ engine::ValidatedCoreTerms validateTerms(const RunRequest &request) {
     throw std::invalid_argument("analytic engine: invalid trap");
   if (!(request.overlapTolerance > 0.0 && request.overlapTolerance < 1.0))
     throw std::invalid_argument("analytic engine: invalid overlap tolerance");
+  if (!(std::isfinite(request.diagonalFloor) && request.diagonalFloor >= 0.0))
+    throw std::invalid_argument("analytic engine: invalid diagonal floor");
   if (request.system.empty())
     throw std::invalid_argument("analytic engine: system is required");
   if (request.cases.empty())
@@ -270,7 +272,7 @@ class AnalyticEngine final : public Engine {
       const ExplicitSectorStates states = explicitSectorStates(
           request.particles, activeBasis, force, h0, runCase.twoS, runCase.twoT,
           request.h0Mev, request.overlapTolerance, request.physConst, orbitalL,
-          true);
+          true, request.diagonalFloor);
       if (states.rank < 1)
         throw std::runtime_error("analytic engine: empty reference space");
       RetainedBlock block;
