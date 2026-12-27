@@ -1,3 +1,17 @@
+# 2026-12-27: R280 analytic DerivativePair L=1 for A=3,4
+
+- Extended `explicitSectorDerivativePairPotential` to `orbitalL=0/1`,
+  adding the linear primitive direction vectors (`basis.directions` and
+  `st.rotatedU`), `w20`/`w2`, and `st.shapeScale` prefactor so it reuses
+  the existing linear `S^(2)` branch in `separablePairSpatial`.
+- Updated the engine validation gate to allow `DerivativePair` at L=1
+  while rejecting L=2 until its quadratic derivative phase.
+- Added A=3/A=4 L=1 finite-difference parity tests against
+  `explicitSeparablePairPotential` and a two-runner A=3 L=1
+  `DerivativePair` source check (plus L=2 rejection).
+- Checks: `TestTwoRunnerEngine` passed; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-27: R279 A=3,4 explicit-sector L/S/T/MT/J plumbing (PairSeparable/ManyBody)
 
 - Extended `RunCase` with `orbitalL` and optional `twoJ`; `RunnerServices`

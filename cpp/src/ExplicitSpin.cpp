@@ -804,9 +804,9 @@ std::vector<double> explicitSectorDerivativePairPotential(
   validateDerivativePairForce(derivative);
   if (!std::isfinite(rangeScaleFm) || !(rangeScaleFm > 0.0))
     throw std::invalid_argument("derivative pair force: invalid basis range");
-  if (orbitalL != 0)
+  if (orbitalL != 0 && orbitalL != 1)
     throw std::invalid_argument(
-        "explicitSectorDerivativePairPotential supports orbitalL=0 only");
+        "explicitSectorDerivativePairPotential supports orbitalL=0 and 1 only");
   const auto stPtr =
       prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, true);
   const SeparableSetup &st = *stPtr;
@@ -814,6 +814,10 @@ std::vector<double> explicitSectorDerivativePairPotential(
   const double r2 = rangeScaleFm * rangeScaleFm;
   const double kappa = 4.0 * r2 / (derivative.rangeFm * derivative.rangeFm);
   const double factorial = A == 2 ? 2.0 : (A == 3 ? 6.0 : 24.0);
+  const CartesianWeight w20 = solidHarmonicWeight(0);
+  double w2 = 0.0;
+  for (int z = 0; z < 9; ++z)
+    w2 += w20[(size_t)z] * w20[(size_t)z];
   const Geometry geo(A);
   const auto &frames = geo.frames();
   std::vector<double> zero5(5, 0.0);
@@ -825,20 +829,25 @@ std::vector<double> explicitSectorDerivativePairPotential(
 #pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
-    const double *ui = &zero5[0];
+    const double *ui =
+        orbitalL > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
     for (int j = 0; j <= i; ++j) {
-      const double pref =
-          std::pow(std::pow(2.0, d) *
-                       std::sqrt(st.dets[(size_t)i] * st.dets[(size_t)j]),
-                   1.5) /
-          factorial;
+      double pref = std::pow(std::pow(2.0, d) * std::sqrt(st.dets[(size_t)i] *
+                                                          st.dets[(size_t)j]),
+                             1.5) /
+                    factorial;
+      if (orbitalL > 0)
+        pref *= st.shapeScale[(size_t)i] * st.shapeScale[(size_t)j];
       MatrixD block((size_t)dim * dim, 0.0);
       for (int q = 0; q < st.nperm; ++q) {
         const double *Rq = &st.rotated[((size_t)q * n + j) * d * d];
+        const double *uq =
+            orbitalL > 0 ? &st.rotatedU[((size_t)q * n + j) * d] : zero5.data();
         for (int k = 0; k < st.npair; ++k) {
           const double *F = &frames[(size_t)k * d * d];
           double sp2 = 0.0;
-          (void)separablePairSpatial(Bi, ui, Rq, ui, F, d, kappa, 0, 0.0, &sp2);
+          (void)separablePairSpatial(Bi, ui, Rq, uq, F, d, kappa, orbitalL, w2,
+                                     &sp2);
           const double spatial = sp2 * invR2;
           if (spatial == 0.0)
             continue;

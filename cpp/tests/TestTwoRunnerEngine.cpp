@@ -652,7 +652,7 @@ int main() {
       threw = false;
       try {
         (void)explicitSectorDerivativePairPotential(c.particles, fx.basis, ref,
-                                                    c.twoS, c.twoT, 1, dp);
+                                                    c.twoS, c.twoT, 2, dp);
       } catch (const std::exception &) {
         threw = true;
       }
@@ -685,6 +685,44 @@ int main() {
         CHECK(fullStates.values.size() == eoStates.values.size());
         for (size_t z = 0; z < fullStates.values.size(); ++z)
           CHECK_CLOSE(eoStates.values[z], fullStates.values[z], 1e-11);
+      }
+    }
+    // R280 explicit A=3/4 L=1 linear derivative pair: width-derivative
+    // finite difference against the linear separable pair kernel.
+    {
+      const struct {
+        int particles;
+        int twoS;
+        int twoT;
+      } l1Cases[] = {{3, 1, 1}, {3, 1, 3}, {4, 0, 0}};
+      for (const auto &c : l1Cases) {
+        const Basis basis = syntheticExplicitBasis(c.particles, 3);
+        const double ref = 2.0;
+        const double R = dp.rangeFm;
+        const double h = 1e-5;
+        const std::vector<double> got = explicitSectorDerivativePairPotential(
+            c.particles, basis, ref, c.twoS, c.twoT, 1, dp);
+        const SeparablePairForce sep0{dp.singletC2MevFm2, R, dp.tripletC2MevFm2,
+                                      R};
+        const SeparablePairForce sepP{dp.singletC2MevFm2, R + h,
+                                      dp.tripletC2MevFm2, R + h};
+        const SeparablePairForce sepM{dp.singletC2MevFm2, R - h,
+                                      dp.tripletC2MevFm2, R - h};
+        const std::vector<double> s0 = explicitSeparablePairPotential(
+            c.particles, basis, ref, c.twoS, c.twoT, 1, sep0);
+        const std::vector<double> sP = explicitSeparablePairPotential(
+            c.particles, basis, ref, c.twoS, c.twoT, 1, sepP);
+        const std::vector<double> sM = explicitSeparablePairPotential(
+            c.particles, basis, ref, c.twoS, c.twoT, 1, sepM);
+        double fderr = 0.0, fscale = 0.0;
+        for (size_t z = 0; z < got.size(); ++z) {
+          const double want =
+              -2.0 / R * (sP[z] - sM[z]) / (2.0 * h) + 6.0 / (R * R) * s0[z];
+          fderr = std::max(fderr, std::fabs(got[z] - want));
+          fscale = std::max(fscale, std::fabs(want));
+        }
+        CHECK(fscale > 1e-10);
+        CHECK(fderr <= 1e-5 * std::max(1.0, fscale));
       }
     }
 
@@ -1138,9 +1176,16 @@ int main() {
       RunRequest deriv = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
       deriv.operators.terms.push_back(
           derivativeTerm("c2-w1", 0.08, -0.03, 1.7));
+      const RunResult dres = analytic->solve(deriv);
+      CHECK(dres.rows.size() == 1);
+      if (!dres.rows.empty())
+        CHECK(std::fabs(dres.rows[0].e1Mev) > 1e-12);
+      RunRequest derivL2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
+      derivL2.operators.terms.push_back(
+          derivativeTerm("c2-w1", 0.08, -0.03, 1.7));
       threw = false;
       try {
-        (void)analytic->solve(deriv);
+        analytic->validate(derivL2);
       } catch (const std::exception &) {
         threw = true;
       }
