@@ -620,7 +620,13 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   unaffected); the A=5 cluster linear table kernel now carries the
   Gaussian moment's `2(mean products)+contraction` form, matching the
   analytic projector and the matched contact-table conversion for A=5
-  P/S and A=6 L=0. Range
+  P/S and A=6 L=0. R270 extends the same Gaussian-moment factor-2
+  correction to the explicit A=3/4 L=1 table kernel
+  (`explicitPairWavePrimitiveLinearLinear`) and restores its
+  normalized-linear harmonic factor `3/(4 pi)` (the table path had
+  `3/(2 pi)`); the A=3/4 analytic-vs-table parity gate now matches to
+  machine precision, while the analytic trapped-3n benchmark path is
+  unchanged. Range
   consistency is warn-only and only when `DerivativePair` is present:
   stderr warnings plus record token
   `range_warnings=derivative_w1,w1_h0` (only emitted when nonempty);

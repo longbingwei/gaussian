@@ -665,7 +665,7 @@ std::vector<double> directLinearS0A3Quadrature(const Basis &basis,
   const double qshape = 0.5 * (u[0] * invB[0] * u[0] + u[0] * invB[1] * u[1] +
                                u[1] * invB[2] * u[0] + u[1] * invB[3] * u[1]);
   const double shapeScale = std::sqrt(4.0 * kPi / 3.0) / std::sqrt(qshape);
-  const double overall = 3.0 / (2.0 * kPi);
+  const double overall = 3.0 / (4.0 * kPi);
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const auto &jac = geo.jacobiT();
@@ -797,9 +797,10 @@ std::vector<double> directLinearS0A3Quadrature(const Basis &basis,
             for (int jn = 0; jn < nN; ++jn) {
               const QuadNode &nk = nodes[(size_t)jn];
               const double npx = nb.n[0], nx = nk.n[0];
-              const double S = coeffPP * pp * pp * npx * npx +
-                               coeffCross * pp * p * npx * nx +
-                               coeffQQ * p * p * nx * nx + contraction;
+              const double S = 2.0 * (coeffPP * pp * pp * npx * npx +
+                                      coeffCross * pp * p * npx * nx +
+                                      coeffQQ * p * p * nx * nx) +
+                               contraction;
               const double ex =
                   xval == 0.0 ? 1.0
                               : std::exp(xval * ndot[(size_t)in * nN + jn]);
@@ -913,7 +914,7 @@ directPairWaveA3Quadrature(const Basis &basis, const SpinIsospinSpace &braSpace,
   const double shapeScale = linearMode
                                 ? std::sqrt(4.0 * kPi / 3.0) / std::sqrt(qshape)
                                 : std::sqrt(4.0 * kPi / 15.0) / qshape;
-  const double overall = linearMode ? 3.0 / (2.0 * kPi) : 2.0;
+  const double overall = linearMode ? 3.0 / (4.0 * kPi) : 2.0;
   const std::complex<double> phase =
       (!linearMode && (component == 2 || component == 4))
           ? std::complex<double>(0.0, 1.0)
@@ -1096,9 +1097,10 @@ directPairWaveA3Quadrature(const Basis &basis, const SpinIsospinSpace &braSpace,
               } else {
                 const double npc = nb.n[component];
                 const double nkc = nk.n[component];
-                S = coeffPP * pp * pp * npc * npc +
-                    coeffCross * pp * p * npc * nkc +
-                    coeffQQ * p * p * nkc * nkc + contraction;
+                S = 2.0 * (coeffPP * pp * pp * npc * npc +
+                           coeffCross * pp * p * npc * nkc +
+                           coeffQQ * p * p * nkc * nkc) +
+                    contraction;
               }
               const double base = nb.w * nk.w * ex * S;
               const size_t z = (size_t)in * nN + jn;
@@ -2405,6 +2407,68 @@ int main() {
       threwSpace = true;
     }
     CHECK(threwSpace);
+  }
+
+  // 2b2. R270 explicit A=3/4 L=1 linear-primitive table kernel parity with
+  //      the analytic separable-pair projector. This is the independent
+  //      guard for the Gaussian-moment mean-product factor 2 and the
+  //      normalized-linear harmonic factor 3/(4 pi).
+  {
+    const double Rref = 2.0;
+    const double R = 1.7;
+    const RadialGrid grid = glTailGrid(64, 32, 8.0);
+    const NNTable unit = separableTable(grid, 1.0, R);
+    NNTable tab;
+    tab.p = grid.p;
+    tab.w = grid.w;
+    tab.s1s0.resize(unit.s1s0.size());
+    tab.s3s1.resize(unit.s3s1.size());
+    const double gs = -12.0, gt = -6.0;
+    for (size_t z = 0; z < unit.s1s0.size(); ++z) {
+      tab.s1s0[z] = gs * unit.s1s0[z];
+      tab.s3s1[z] = gt * unit.s3s1[z];
+    }
+    const SeparablePairForce sep{gs, R, gt, R};
+    struct ParityCase {
+      int particles;
+      Basis basis;
+      std::vector<std::pair<int, int>> sectors;
+    };
+    Basis xb3 =
+        makeBasis(3, {{1.1, 0.35, 0.35, 0.85}, {0.9, -0.2, -0.2, 1.2}}, 2);
+    xb3.directions = {0.8, -0.3, -0.4, 0.6};
+    Basis xb4 = makeBasis(4,
+                          {{0.9, 0.25, 0.1, 0.25, 1.1, 0.15, 0.1, 0.15, 0.8},
+                           {0.6, -0.15, 0.05, -0.15, 1.3, 0.1, 0.05, 0.1, 1.0}},
+                          2);
+    xb4.directions = {0.8, -0.3, 0.4, 0.1, 0.5, -0.2};
+    const std::vector<ParityCase> cases = {{3, xb3, {{1, 1}, {1, 3}}},
+                                           {4, xb4, {{0, 0}}}};
+    for (const ParityCase &pc : cases) {
+      Basis phys = pc.basis;
+      for (double &v : phys.widths)
+        v /= (Rref * Rref);
+      for (const auto &[twoS, twoT] : pc.sectors) {
+        const SpinIsospinSpace sp = spinIsospinSpace(pc.particles, twoS, twoT);
+        const std::vector<ExplicitPairTerm> terms = {
+            {&tab.s1s0, 0, 0, 1, 1.0, &tab}, {&tab.s3s1, 0, 1, 0, 1.0, &tab}};
+        const std::vector<double> a0 = explicitSeparablePairPotential(
+            pc.particles, pc.basis, Rref, twoS, twoT, 0, sep);
+        const std::vector<double> t0 =
+            momentumExplicitPairOperator(pc.particles, phys, sp, tab, terms);
+        const std::vector<double> a1 = explicitSeparablePairPotential(
+            pc.particles, pc.basis, Rref, twoS, twoT, 1, sep);
+        const std::vector<double> t1 = momentumExplicitLinearPairOperator(
+            pc.particles, phys, sp, tab, terms, 0);
+        CHECK(a0.size() == t0.size() && a1.size() == t1.size());
+        CHECK(maxAbs(a0) > 1e-8 && maxAbs(a1) > 1e-8);
+        CHECK(relDiff(a0, t0) < 1e-10);
+        CHECK(relDiff(a1, t1) < 1e-10);
+        std::printf("  A=%d explicit L=1 parity (%d,%d): scalar %.2e linear "
+                    "%.2e\n",
+                    pc.particles, twoS, twoT, relDiff(a0, t0), relDiff(a1, t1));
+      }
+    }
   }
 
   // 2c. Stage C L=1 diagonal table H0 operator: zero for A=2 (pure pair

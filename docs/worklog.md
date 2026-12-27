@@ -1,3 +1,31 @@
+# 2026-12-27: R270 correct explicit A=3/4 L=1 linear table kernel normalization
+
+- Independent A=3/4 L=1 parity gate (physical widths `B/R_ref^2` and
+  matched `separableTable`) comparing `explicitPairWavePrimitiveLinearLinear`
+  / `momentumExplicitLinearPairOperator` with the analytic
+  `explicitSeparablePairPotential` confirmed two missing normalizations:
+  - the Gaussian moment of two linear primitive factors needs the factor
+    2 on the mean-product terms (`coeffPP`/`coeffCross`/`coeffQQ`), with
+    the spectator contraction unchanged (the same correction as the R269
+    A=5 cluster table kernel);
+  - the normalized-linear harmonic factor is `3/(4 pi)`, not `3/(2 pi)`.
+    R225 fixed `separablePairSpatial` to `3/(4 pi)` but the explicit
+    table path retained the old doubled overall factor.
+- Corrected `cpp/src/ExplicitTensor.cpp`; updated the direct-quadrature
+  helpers in `TestExplicitMomentum` to the same convention and added
+  permanent A=3/4 analytic-vs-table L=1 parity checks (scalar and linear
+  relative errors <= 1.2e-14 on the anisotropic test bases). The A=2 3P0
+  calibration is unchanged; the trapped-3n analytic separable-pair
+  benchmark path is unchanged and does not need re-running.
+- Updated `docs/forces.md`, `docs/testing.md`, `docs/solver.md`,
+  `docs/open-items.md`, `docs/CG_FewBody.tex` and `docs/worklog.md`.
+- Checks: `TestExplicitMomentum`, `TestPerturbativeLevels`,
+  `TestExplicitSector`, `TestTargetForces --section a5a6` and
+  `TestCluster --section separable` passed; full `check-all` passed
+  (98/98 default, 4/4 heavy, 23/23 legacy Python, reference data OK);
+  clang-format dry-run, `git diff --check`, and `docs/build_note.sh`
+  clean.
+
 # 2026-12-27: R269 analytic W1 DerivativePair (S^(2) c2) in the two-runner core
 
 - Added the kernel-independent `OperatorFamily::DerivativePair` /

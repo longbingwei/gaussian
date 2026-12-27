@@ -1090,7 +1090,9 @@ std::vector<double> explicitPairWavePrimitiveLinearLinear(
     wd[a] = table.w[a] * table.p[a] * table.p[a];
   std::vector<Complex> acc((size_t)rows * cols, Complex(0.0, 0.0));
   const double harm = 3.0 / (4.0 * kPi);
-  const double overall = harm * 2.0; // per-side k^2, k=sqrt(3/(2 pi))
+  // Normalized linear primitives carry the same 3/(4 pi) harmonic factor
+  // as Orbital.cpp [eq:linear] and separablePairSpatial (R225/R270).
+  const double overall = harm;
   for (int q = 0; q < nperm; ++q) {
     const double wq = sw.weights[q];
     for (int k = 0; k < npair; ++k) {
@@ -1156,11 +1158,16 @@ std::vector<double> explicitPairWavePrimitiveLinearLinear(
                 for (size_t si = 0; si < sc; ++si) {
                   const LinearCouplingCoeffs &cf = at.coeff[si];
                   Complex poly(0.0, 0.0);
+                  // The Gaussian moment of two linear primitive factors has
+                  // 2*(mean products) plus the spectator contraction;
+                  // CG_FewBody [eq:coord-ct-a5p-projector] parity with the
+                  // analytic explicit-sector L=1 separable kernel requires the
+                  // factor 2.
                   for (int L = 0; L <= cf.lmaxL; ++L) {
                     poly += skvals[(size_t)L] *
-                            (coeffPP * pp2 * cf.c[0][(size_t)L] +
-                             coeffCross * pp * cf.c[1][(size_t)L] +
-                             coeffQQ * p2 * cf.c[2][(size_t)L] +
+                            (2.0 * (coeffPP * pp2 * cf.c[0][(size_t)L] +
+                                    coeffCross * pp * cf.c[1][(size_t)L] +
+                                    coeffQQ * p2 * cf.c[2][(size_t)L]) +
                              contraction * cf.c[3][(size_t)L]);
                   }
                   sumBy[ti * 9 + si] += wab * vb * poly;

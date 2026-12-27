@@ -353,7 +353,9 @@ C2S,C2T,R`, capability flag/source token `pair.derivative` and warn-only
 `core-golden.txt` unchanged. The legacy table `DerivativeContact`,
 Set-1/Set-2 contacts and broader P-wave/SD/generic analytic partial
 waves remain outside this slice; the A=5 P cluster linear table oracle
-also needed the Gaussian-moment mean-product factor 2 fixed for parity.
+also needed the Gaussian-moment mean-product factor 2 fixed for parity,
+and R270 extends that correction to the explicit A=3/4 L=1 table kernel
+together with its `3/(4 pi)` normalized-linear harmonic factor.
 
 ## 7. Naming scheme
 

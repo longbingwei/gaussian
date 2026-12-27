@@ -565,7 +565,12 @@ CTest targets:
   systematic S/T/L sector parity and zero-norm guards with full-gate
   golden-row parity. R225 fixes the L=1 separable pair/subset harmonic
   normalization (3/(4 pi)) and adds independent `directElement` pair
-  and many-body linear references in `TestExplicitSector`.
+  and many-body linear references in `TestExplicitSector`. R270 corrects
+  the explicit linear-primitive table kernel (`explicitPairWavePrimitiveLinearLinear`):
+  the missing Gaussian-moment mean-product factor 2 and the `3/(4 pi)`
+  normalized-linear harmonic factor; `TestExplicitMomentum` adds A=3/4
+  analytic-vs-table L=1 parity checks and updates the direct-quadrature
+  helpers to the same convention.
 - `TestExplicitTensor` — P5-3b L=0<->L=2 spin rank-2 tensor / S-D
   transitions ([eq:tensor-transition], [eq:tensor-source]): validation,
   zero kernels, and rejection of mismatched term block grids, changed
