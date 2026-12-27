@@ -209,6 +209,42 @@ CorePairForce parsePair(const std::map<std::string, std::string> &fields,
   return pair;
 }
 
+CoreDerivativePair
+parseDerivativePair(const std::map<std::string, std::string> &fields,
+                    const std::string &where) {
+  for (const char *legacy : {"channel", "strength", "table"})
+    if (fields.count(legacy))
+      throw std::runtime_error(
+          where + ": DerivativePair does not take '" + legacy +
+          "'; use derivative_singlet_strength, derivative_triplet_strength "
+          "and range_fm");
+  rejectUnknownFields(
+      fields,
+      {"label", "kind", "placement", "derivative_singlet_strength",
+       "derivative_triplet_strength", "range_fm", "regulator", "source"},
+      where);
+  CoreDerivativePair pair;
+  pair.label = requireField(fields, "label", where);
+  pair.regulator = requireField(fields, "regulator", where);
+  pair.source = requireField(fields, "source", where);
+  if (pair.label.find_first_of(" \t\r\n,;=") != std::string::npos)
+    throw std::runtime_error(where +
+                             ": label contains whitespace or separators");
+  pair.singletC2MevFm2 = parseNumber(
+      requireField(fields, "derivative_singlet_strength", where), where);
+  pair.tripletC2MevFm2 = parseNumber(
+      requireField(fields, "derivative_triplet_strength", where), where);
+  pair.rangeFm = parseNumber(requireField(fields, "range_fm", where), where);
+  if (!std::isfinite(pair.singletC2MevFm2) ||
+      !std::isfinite(pair.tripletC2MevFm2) || !std::isfinite(pair.rangeFm) ||
+      !(pair.rangeFm > 0.0))
+    throw std::runtime_error(
+        where + ": DerivativePair needs finite strengths and range_fm > 0");
+  if (pair.regulator.empty() || pair.source.empty())
+    throw std::runtime_error(where + ": DerivativePair needs regulator/source");
+  return pair;
+}
+
 CoreManyBodyForce
 parseManyBody(const std::map<std::string, std::string> &fields,
               const std::string &kind, const std::string &where) {
@@ -355,7 +391,7 @@ CoreForceSet readCoreForceSetInventory(const std::string &path,
   spec.forceSetName = "0";
   spec.h0ModelName = "su4-common";
   spec.parameterSet = parameterSet;
-  bool haveH0Pair = false, haveW1Pair = false;
+  bool haveH0Pair = false, haveW1Pair = false, haveW1Derivative = false;
   bool haveH0ThreeNf = false, haveH0FourNf = false;
   bool haveW1ThreeNf = false, haveW1FourNf = false;
   std::vector<std::string> labels;
@@ -388,6 +424,15 @@ CoreForceSet readCoreForceSetInventory(const std::string &path,
                                  ": only one W1 SeparablePair is supported");
       spec.w1Pair = parsePair(fields, kind, where, options.physConst);
       haveW1Pair = true;
+    } else if (kind == "DerivativePair") {
+      if (place != "w1")
+        throw std::runtime_error(where +
+                                 ": DerivativePair must be placed in W1");
+      if (haveW1Derivative)
+        throw std::runtime_error(where +
+                                 ": only one W1 DerivativePair is supported");
+      spec.w1Derivative = parseDerivativePair(fields, where);
+      haveW1Derivative = true;
     } else if (kind == "Scalar3NF" || kind == "Model4NF") {
       CoreManyBodyForce body = parseManyBody(fields, kind, where);
       bool &have = kind == "Scalar3NF"

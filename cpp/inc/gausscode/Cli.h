@@ -27,6 +27,8 @@ Sector parseSector(const std::string &text, int particles,
                    const std::string &what);
 SeparablePairForce parseSeparablePair(const std::string &token,
                                       const std::string &what);
+DerivativePairForce parseDerivativePair(const std::string &token,
+                                        const std::string &what);
 ForceSetId parseForceSetChoice(const std::string &choice,
                                const std::string &what);
 EigenSolver parseSolver(const std::string &choice, const std::string &what);

@@ -152,6 +152,7 @@ class ClusterEngine final : public Engine {
   EngineCapabilities capabilities() const override {
     EngineCapabilities c;
     c.pairSeparable = true;
+    c.derivativePair = true;
     c.manyBodyScalar = true;
     c.minManyBodyRank = 3;
     c.maxManyBodyRank = 4;
@@ -302,6 +303,17 @@ class ClusterEngine final : public Engine {
         const std::vector<double> selected =
             sliceClusterComponent(full, nint, n, comp, "W1 separable pair");
         addDense(terms.w1PairLabel, selected, "pair.separable:w1");
+      }
+      if (terms.w1Derivative) {
+        DerivativePairForce dp;
+        dp.singletC2MevFm2 = terms.w1Derivative->singletC2MevFm2;
+        dp.tripletC2MevFm2 = terms.w1Derivative->tripletC2MevFm2;
+        dp.rangeFm = terms.w1Derivative->rangeFm;
+        const std::vector<double> full = buildClusterDerivativePairPotential(
+            A, request.basis0, dp, info.orbitalL);
+        const std::vector<double> selected =
+            sliceClusterComponent(full, nint, n, comp, "W1 derivative pair");
+        addDense(terms.w1DerivativeLabel, selected, "pair.derivative:w1");
       }
       int mbIndex = 0;
       for (const OperatorTerm &term : request.operators.terms) {

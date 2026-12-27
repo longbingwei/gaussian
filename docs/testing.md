@@ -212,7 +212,17 @@ CTest targets:
   full default-P row/source-split parity, A=5 P nonzero-direction
   validation, and the expanded `CoreForceSet` subset (`vc`/`vsigma`,
   common H0 `a_fm`/`re_fm` targets, `pieces = incremental`,
-  expected-set mismatch and explicit unsupported-field errors).
+  expected-set mismatch and explicit unsupported-field errors). R269 adds
+  analytic W1 `DerivativePair` coverage: A=5 P `S^(0)` parity against the
+  legacy linear table kernel, matched momentum-table `S^(2)` parity for
+  A=5 P and A=5 S/A=6 L=0, width-derivative finite differences for those
+  plus explicit A=2..4 scalar sectors, component diagonality/boundary rejections,
+  engine source linearity/stop checks, capability/source token
+  `operators: pair.derivative` and `pair.derivative:w1`, inventory/CLI
+  parsing (single-use expert flag, malformed fields, duplicate terms),
+  warn-only `range_warnings=derivative_w1,w1_h0` stderr/record behavior,
+  and the committed `set0/*-core-c2.inv` + `set0/core-c2-golden.txt`
+  fixtures (7 rows, no warning token) checked by `TestTwoRunnerCli`.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

@@ -14,7 +14,7 @@ SEARCH_DIRS=("$ROOT/cpp" "$ROOT/cgv2" "$ROOT/legacy/fewbody_cg" \
 # label; labels are unique across the notes. Missing labels are fatal; the
 # documented note-only labels (physics-only formulas and reserved future
 # EFT phases) are reported; any other uncited label is fatal too.
-allowed_note_only=" eq:ope-global-vector eq:ope-schwinger eq:ope-source "
+allowed_note_only=" eq:ope-global-vector eq:ope-schwinger eq:ope-source eq:coord-ct-amputated eq:coord-ct-amputated-elements eq:coord-ct-energy eq:coord-ct-jacobi eq:coord-ct-linear-amplitudes eq:coord-ct-p-match eq:coord-ct-p-spin-angular eq:coord-ct-p-spin-element eq:coord-ct-p-spin-trace eq:coord-ct-pt-split eq:coord-ct-response eq:coord-ct-s-match eq:coord-ct-scalar-amplitudes eq:coord-ct-schur eq:coord-ct-wick-amplitudes eq:coordinate-contact-summary eq:derivative-a-shift eq:derivative-dwba eq:derivative-ere-shifts eq:derivative-fixed-a eq:derivative-kcot-shift eq:derivative-lo-ere eq:derivative-loop-expansion eq:derivative-loop-identity eq:derivative-matching eq:derivative-normalization eq:derivative-t1 eq:derivative-tlo eq:p-born-matching eq:p-born-momentum eq:p-born-phase eq:p-born-rspace eq:p-ere eq:p-normalized-cartesian eq:p-normalized-kernel eq:p-radial-kernel eq:p-scattering-volume eq:p-spherical-form-factor eq:p-volume-radial eq:sep-p-derivative eq:sep-s-derivative "
 missing=0
 duplicates=$(grep -hoE '\\label\{eq:[A-Za-z0-9-]+\}' "${NOTE_TEX[@]}" |
   sort | uniq -d)

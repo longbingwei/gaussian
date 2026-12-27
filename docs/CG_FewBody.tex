@@ -1586,9 +1586,14 @@ themselves.
 
 This section specifies an analytic position-space implementation of the
 diagonal S- and P-wave contacts of the physics reference
-\path{docs/physics.tex}. It is a prescription for extending or checking
-the CG code, not a claim that the new native kernels have already been
-implemented. Unlike the tabulated momentum-space route in
+\path{docs/physics.tex}. The S-wave two-derivative \(S^{(2)}\) kernel
+(\(c_2\)) is implemented analytically in the native two-runner
+\path{DerivativePair} operator for \(A=2..4\) scalar sectors and the
+\(A=5,6\) cluster basis, including the \(A=5\) P-channel
+linear-primitive \(L=1\) case (\path{cpp/src/ExplicitSpin.cpp},
+\path{cpp/src/ClusterSpin.cpp}); the LO \(c_0\), P-wave contact,
+SD/generic partial-wave and legacy table paths remain prescriptions for
+later extension. Unlike the tabulated momentum-space route in
 Sec.~\ref{sec:ope-contacts}, the separable Gaussian regulator makes these
 operators finite sums of polynomial-Gaussian projectors. No momentum
 grid, numerical radial integration, or additional nonlinear basis
@@ -2635,6 +2640,7 @@ for projected basis functions; the kernel uses \(i\) for the bra shape,
  \texttt{eq:svm-candidate}, \texttt{eq:svm-response-gain} & \path{cpp/src/Svm.cpp}, \path{cpp/src/ResponseSvm.cpp}, \path{cpp/tests/TestSvm.cpp} \\
  \texttt{eq:taylor-projection} & \path{cpp/src/Taylor.cpp}, \path{cpp/src/Perturbation.cpp}, \path{cpp/tests/TestTaylor.cpp} \\
  \texttt{eq:projector-contact} & \path{cpp/src/OperatorInventory.cpp}, \path{cpp/inc/gausscode/OperatorInventory.h}, \path{cpp/tests/TestOperatorInventory.cpp} \\
+ \texttt{eq:coord-ct-width-derivative}, \texttt{eq:coord-ct-a5p-projector}, \texttt{eq:coord-ct-a5p-derivative} & \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/src/ClusterSpin.cpp}, \path{cpp/inc/gausscode/Interaction.h}, \path{cpp/tests/TestTwoRunnerEngine.cpp} \\
  \texttt{eq:quadratic-pair-element} & \path{cpp/src/ExplicitSpin.cpp}, \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestPpiH0.cpp} \\
  \texttt{eq:quadratic-d3d1-spin}, \texttt{eq:quadratic-d3d1-kernel}, \texttt{eq:quadratic-d3d1-bessel} & \path{cpp/src/ExplicitMomentum.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp} \\
  \texttt{eq:l2-coupled-transform} & \path{cpp/src/L2Coupled.cpp}, \path{cpp/tests/TestExplicitMomentum.cpp}, \path{cpp/tests/TestPerturbation.cpp} \\
@@ -2673,6 +2679,10 @@ cites the same labels: \path{cpp/src/Kernel.cpp} and
 for \texttt{eq:gaussian-leg-regulator}, \texttt{eq:derivative-contacts},
 \texttt{eq:sd-separable}, \texttt{eq:ope-momentum} and
 \texttt{eq:ope-partial-waves},
+\path{cpp/src/ExplicitSpin.cpp} and \path{cpp/src/ClusterSpin.cpp}
+for \texttt{eq:coord-ct-width-derivative},
+\texttt{eq:coord-ct-a5p-projector} and
+\texttt{eq:coord-ct-a5p-derivative},
 \path{cpp/src/ExplicitMomentum.cpp} and
 \path{cpp/tests/TestExplicitMomentum.cpp} for
 \texttt{eq:sector-momentum} and \texttt{eq:singlet-pair-weights},

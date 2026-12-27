@@ -26,9 +26,19 @@ OperatorTerm makePairSeparableTerm(OperatorPlacement placement,
                                    const std::string &label, double singletMev,
                                    double tripletMev, double singletRangeFm,
                                    double tripletRangeFm);
+OperatorTerm makeDerivativePairTerm(OperatorPlacement placement,
+                                    const std::string &label,
+                                    double singletC2MevFm2,
+                                    double tripletC2MevFm2, double rangeFm);
 OperatorTerm makeManyBodyScalarTerm(OperatorPlacement placement,
                                     const std::string &label, int bodyRank,
                                     double kappaFm2, double strengthMev);
+
+// R269: warn-only range-consistency tokens (derivative_w1, w1_h0) for a
+// W1 DerivativePair; returns empty for contact-free operator sets.
+std::vector<std::string>
+runnerDerivativeRangeWarnings(const OperatorSet &operators);
+void emitRunnerRangeWarnings(const std::vector<std::string> &warnings);
 
 RunStop parseRunStop(const std::string &text);
 std::string runStopName(RunStop stop);
@@ -67,6 +77,7 @@ struct CoreForceSetView {
   std::string system;
   int particles{0};
   bool haveFixture{false};
+  std::vector<std::string> rangeWarnings;
 };
 
 CoreForceSetView

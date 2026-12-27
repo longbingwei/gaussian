@@ -33,7 +33,8 @@ const char *kEasyOptionList =
     "response-svm-gain-tolerance,response-svm-pivot-tolerance,"
     "response-candidates,check,explain";
 const char *kExpertOptionList =
-    "basis,pair-h0,pair-w1,term,term-w1,sector,two-mt,component,channel,"
+    "basis,pair-h0,pair-w1,derivative-pair,term,term-w1,sector,two-mt,"
+    "component,channel,"
     "omega0,levels,stop-at,"
     "overlap-tolerance,format,csv,record,reference-svm,svm-max-shapes,"
     "svm-batch-size,svm-max-batches,svm-tolerance,svm-seed,svm-checkpoint,"
@@ -224,6 +225,9 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
          RunnerValueType::List, nullptr, nullptr, "solve,perturb"),
     flag("pair-w1", "pair_w1", "GS,RS,GT,RT", "W1 separable pair force", true,
          RunnerValueType::List, nullptr, nullptr, "solve,perturb"),
+    flag("derivative-pair", nullptr, "C2S,C2T,R",
+         "W1 S-wave derivative pair force", true, RunnerValueType::List,
+         nullptr, nullptr, "solve,perturb"),
     flag("term", nullptr, "b,kappa,g", "H0 scalar many-body term (repeatable)",
          true, RunnerValueType::List, nullptr, nullptr, "solve,perturb",
          nullptr, nullptr, true),
@@ -578,6 +582,9 @@ RunnerParsedArgs parseRunnerArgs(RunnerProfile profile,
     if (!runnerFlagApplicable(profile, *spec, command))
       throw std::runtime_error("option '--" + std::string(spec->name) +
                                "' is not valid for command '" + command + "'");
+    if (!spec->repeatable && out.has(spec->name))
+      throw std::runtime_error("option '--" + std::string(spec->name) +
+                               "' may only be given once");
     if (!spec->takesValue) {
       if (hasInline)
         throw std::runtime_error("option '--" + std::string(spec->name) +

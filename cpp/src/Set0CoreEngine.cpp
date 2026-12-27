@@ -18,6 +18,7 @@ class Set0CoreEngine final : public Engine {
   EngineCapabilities capabilities() const override {
     EngineCapabilities c;
     c.pairSeparable = true;
+    c.derivativePair = true;
     c.manyBodyScalar = true;
     c.minManyBodyRank = 3;
     c.maxManyBodyRank = 4;

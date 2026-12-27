@@ -78,6 +78,16 @@ void validateSeparablePairForce(const SeparablePairForce &separable) {
     throw std::invalid_argument("separable pair force: invalid triplet range");
 }
 
+void validateDerivativePairForce(const DerivativePairForce &derivative) {
+  for (double v : {derivative.singletC2MevFm2, derivative.tripletC2MevFm2,
+                   derivative.rangeFm})
+    if (!std::isfinite(v))
+      throw std::invalid_argument(
+          "derivative pair force parameters must be finite");
+  if (!(derivative.rangeFm > 0.0))
+    throw std::invalid_argument("derivative pair force: range must be > 0");
+}
+
 // The kernel treats the separable rank-one SU(4) projector differently from
 // the local multiplicative Gaussian.
 bool isSeparable(const Interaction &force) { return force.kind == "separable"; }

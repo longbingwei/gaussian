@@ -1418,11 +1418,15 @@ std::vector<double> buildClusterLinearPairWavePotential(
                 if (vb == 0.0)
                   continue;
                 Complex poly(0.0, 0.0);
+                // The Gaussian moment of two linear primitive factors has
+                // 2*(mean products) plus the spectator contraction; the
+                // factor 2 is required by the A=5 cluster linear-projector
+                // parity gate (CG_FewBody [eq:coord-ct-a5p-projector]).
                 for (int L = 0; L <= tr.coeff->lmaxL; ++L)
                   poly += skvals[(size_t)L] *
-                          (coeffPP * pp2 * tr.coeff->c[0][(size_t)L] +
-                           coeffCross * pp * tr.coeff->c[1][(size_t)L] +
-                           coeffQQ * p2 * tr.coeff->c[2][(size_t)L] +
+                          (2.0 * (coeffPP * pp2 * tr.coeff->c[0][(size_t)L] +
+                                  coeffCross * pp * tr.coeff->c[1][(size_t)L] +
+                                  coeffQQ * p2 * tr.coeff->c[2][(size_t)L]) +
                            contraction * tr.coeff->c[3][(size_t)L]);
                 sumBy[ti] += wab * vb * poly;
               }

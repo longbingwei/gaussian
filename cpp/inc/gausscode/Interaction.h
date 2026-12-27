@@ -37,9 +37,26 @@ struct SeparablePairForce {
   double tripletRangeFm{0.0};
 };
 
+// R269: analytic S-wave two-derivative pair force (Physics
+// [eq:sep-s-derivative-coordinate], CG_FewBody
+// [eq:coord-ct-physical], [eq:coord-ct-form-factors],
+// [eq:coord-ct-operators], [eq:coord-ct-a5p-projector]). Strengths are the
+// normalized couplings c2 in MeV fm^2 for the singlet (P^{0,1}) and
+// triplet (P^{1,0}) channels with a common range R in fm. The kernel is
+// the S^(2) cross projector |chi_R><phi_R| + |phi_R><chi_R| with
+// chi_R = -nabla_r^2 phi_R.
+struct DerivativePairForce {
+  double singletC2MevFm2{0.0};
+  double tripletC2MevFm2{0.0};
+  double rangeFm{0.0};
+};
+
 // Validate a separable singlet/triplet pair force (finite, positive ranges
 // when a channel is enabled).
 void validateSeparablePairForce(const SeparablePairForce &separable);
+
+// Validate an analytic derivative pair force (finite strengths, range > 0).
+void validateDerivativePairForce(const DerivativePairForce &derivative);
 
 // Pair force of CG_FewBody [eq:separable-force] / [eq:local-force], with
 // the optional many-body projector terms added to the potential (SU(4)

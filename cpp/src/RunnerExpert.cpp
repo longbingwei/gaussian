@@ -52,6 +52,14 @@ int runExpertCommand(const std::string &command,
         OperatorPlacement::W1, "pair-w1", w1Pair.singletMev, w1Pair.tripletMev,
         w1Pair.singletRangeFm, w1Pair.tripletRangeFm));
   }
+  const std::string derivativeText = parsed.last("derivative-pair");
+  if (!derivativeText.empty()) {
+    const DerivativePairForce derivative =
+        parseDerivativePair(derivativeText, "--derivative-pair");
+    operators.terms.push_back(makeDerivativePairTerm(
+        OperatorPlacement::W1, "derivative-w1", derivative.singletC2MevFm2,
+        derivative.tripletC2MevFm2, derivative.rangeFm));
+  }
   int h0Index = 0, w1Index = 0;
   const auto termIt = parsed.values.find("term");
   if (termIt != parsed.values.end())
@@ -100,6 +108,7 @@ int runExpertCommand(const std::string &command,
   }
   applyClusterOptionsFromValues(prep.particles, optionValues, prep.request);
   applySvmOptionsFromValues(optionValues, prep.request);
+  emitRunnerRangeWarnings(prep.request.rangeWarnings);
   const std::unique_ptr<Engine> engine = makeSet0CoreEngine();
   engine->validate(prep.request);
   if (parsed.has("check")) {

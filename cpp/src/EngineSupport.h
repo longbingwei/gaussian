@@ -22,6 +22,8 @@ struct ValidatedCoreTerms {
   PairSeparableOperator h0Pair;
   const PairSeparableOperator *w1Pair{nullptr};
   std::string w1PairLabel;
+  const DerivativePairOperator *w1Derivative{nullptr};
+  std::string w1DerivativeLabel;
   std::vector<ForceTerm> h0ManyBody;
   std::vector<ForceTerm> w1ManyBody;
 };

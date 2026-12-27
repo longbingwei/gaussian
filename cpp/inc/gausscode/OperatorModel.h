@@ -18,7 +18,7 @@
 namespace gausscode {
 
 enum class OperatorPlacement { H0, W1, W2 };
-enum class OperatorFamily { PairSeparable, ManyBodyScalar };
+enum class OperatorFamily { PairSeparable, DerivativePair, ManyBodyScalar };
 enum class RunStop { H0, W1, W2 };
 
 struct PairSeparableOperator {
@@ -26,6 +26,14 @@ struct PairSeparableOperator {
   double tripletMev{0.0};
   double singletRangeFm{0.0};
   double tripletRangeFm{0.0};
+};
+
+// R269: normalized S-wave two-derivative pair contact c2 (MeV fm^2) for
+// the singlet/triplet channels with a common range (fm).
+struct DerivativePairOperator {
+  double singletC2MevFm2{0.0};
+  double tripletC2MevFm2{0.0};
+  double rangeFm{0.0};
 };
 
 struct ManyBodyOperator {
@@ -39,6 +47,7 @@ struct OperatorTerm {
   OperatorPlacement placement{OperatorPlacement::H0};
   std::string label;
   std::optional<PairSeparableOperator> pairSeparable;
+  std::optional<DerivativePairOperator> derivativePair;
   std::optional<ManyBodyOperator> manyBody;
 };
 
@@ -111,6 +120,9 @@ struct RunRequest {
   std::string parameterSet;
   std::string forceSet{"0"};
   std::string h0Model{"su4-common"};
+  // Service-layer warn-only tokens (e.g. derivative_w1, w1_h0) for W1
+  // DerivativePair range consistency; empty for contact-free runs.
+  std::vector<std::string> rangeWarnings;
 };
 
 struct RunResult {

@@ -108,11 +108,14 @@ void clusterPairFrameDirection(const double *u, const double *F, int d,
 // Spatial factor of the normalized separable pair projector
 // (kappa/pi)^(3/4) exp(-kappa (n.X)^2/2) between primitives (Ba,ua) and
 // (Bb,ub) in pair frame F, for orbitalL 0, 1 or 2, with physical fm^-2
-// widths/kappa (d <= 5). Same formula as ExplicitSpin separablePairSpatial.
+// widths/kappa (d <= 5): CG_FewBody [eq:coord-ct-overlap],
+// [eq:coord-ct-scalar-elements], [eq:coord-ct-a5p-projector]. Same
+// formula as ExplicitSpin separablePairSpatial.
 double clusterSeparablePairSpatial(const double *Ba, const double *ua,
                                    const double *Bb, const double *ub,
                                    const double *F, int d, double kappa,
-                                   int orbitalL, double w2) {
+                                   int orbitalL, double w2,
+                                   double *s2Out = nullptr) {
   double a = 0.0, aa = 0.0;
   double b[5] = {}, bb[5] = {}, C[25] = {}, CC[25] = {};
   clusterPairFrameBlocks(Ba, F, d, a, b, C);
@@ -142,13 +145,36 @@ double clusterSeparablePairSpatial(const double *Ba, const double *ua,
   const double detN = dm > 0 ? symmetricDeterminant(N, dm) : 1.0;
   const double pref = std::pow(2.0 * kappa, 1.5) * std::pow(Qa, -1.5) *
                       std::pow(Qb, -1.5) * std::pow(detN, -1.5);
-  if (orbitalL == 0)
+  if (orbitalL == 0) {
+    if (s2Out != nullptr) {
+      // CG_FewBody [eq:coord-ct-scalar-elements],
+      // [eq:coord-ct-width-derivative], scalar branch.
+      double traceTerm = 0.0;
+      if (dm > 0) {
+        double xb[5] = {}, xbb[5] = {};
+        solveSymmetric(N, dm, b, xb);
+        solveSymmetric(N, dm, bb, xbb);
+        double qb = 0.0, qbb = 0.0;
+        for (int r = 0; r < dm; ++r) {
+          qb += b[r] * xb[r];
+          qbb += bb[r] * xbb[r];
+        }
+        traceTerm = qb / (Qa * Qa) + qbb / (Qb * Qb);
+      }
+      const double dlogPref =
+          1.5 / kappa - 1.5 / Qa - 1.5 / Qb - 1.5 * traceTerm;
+      *s2Out = pref * (kappa * kappa * dlogPref + 1.5 * kappa);
+    }
     return pref;
+  }
   if (orbitalL != 1 && orbitalL != 2)
     throw std::invalid_argument(
         "clusterSeparablePairSpatial: orbitalL must be 0, 1 or 2");
-  if (dm == 0)
+  if (dm == 0) {
+    if (s2Out != nullptr)
+      *s2Out = 0.0;
     return 0.0;
+  }
   double x[5] = {};
   solveSymmetric(N, dm, vb, x);
   double val = 0.0;
@@ -158,8 +184,52 @@ double clusterSeparablePairSpatial(const double *Ba, const double *ua,
     // Linear L=1 primitives use the same (3 / 2 pi) angular normalization
     // as the unnormalized cluster linear pair-wave kernel.
     constexpr double kPi = 3.14159265358979323846264338327950288;
-    return pref * val * (3.0 / (2.0 * kPi));
+    const double factor = 3.0 / (2.0 * kPi);
+    if (s2Out != nullptr) {
+      // CG_FewBody [eq:coord-ct-a5p-derivative],
+      // [eq:coord-ct-width-derivative]: differentiate the full linear
+      // expression, including N^-1, v_a and v_b.
+      double dN[25] = {};
+      for (int r = 0; r < dm; ++r)
+        for (int c = 0; c < dm; ++c)
+          dN[r * dm + c] = b[r] * b[c] / (Qa * Qa) + bb[r] * bb[c] / (Qb * Qb);
+      double dva[5] = {}, dvb[5] = {};
+      for (int r = 0; r < dm; ++r) {
+        dva[r] = (usa / (Qa * Qa)) * b[r];
+        dvb[r] = (usb / (Qb * Qb)) * bb[r];
+      }
+      double dNx[5] = {};
+      for (int r = 0; r < dm; ++r)
+        for (int c = 0; c < dm; ++c)
+          dNx[r] += dN[r * dm + c] * x[c];
+      double rhs[5] = {}, y[5] = {};
+      for (int r = 0; r < dm; ++r)
+        rhs[r] = dvb[r] - dNx[r];
+      solveSymmetric(N, dm, rhs, y);
+      double dval = 0.0;
+      for (int r = 0; r < dm; ++r)
+        dval += dva[r] * x[r] + va[r] * y[r];
+      double xb[5] = {}, xbb[5] = {};
+      solveSymmetric(N, dm, b, xb);
+      solveSymmetric(N, dm, bb, xbb);
+      double qb = 0.0, qbb = 0.0;
+      for (int r = 0; r < dm; ++r) {
+        qb += b[r] * xb[r];
+        qbb += bb[r] * xbb[r];
+      }
+      const double traceTerm = qb / (Qa * Qa) + qbb / (Qb * Qb);
+      const double dlogPref =
+          1.5 / kappa - 1.5 / Qa - 1.5 / Qb - 1.5 * traceTerm;
+      const double dSpatial = factor * pref * (dlogPref * val + dval);
+      const double s0 = factor * pref * val;
+      *s2Out = kappa * kappa * dSpatial + 1.5 * kappa * s0;
+    }
+    return pref * val * factor;
   }
+  if (s2Out != nullptr)
+    throw std::invalid_argument(
+        "clusterSeparablePairSpatial: S^(2) derivative is not implemented "
+        "for orbitalL=2");
   return pref * 2.0 * w2 * val * val;
 }
 
@@ -499,6 +569,98 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
                 for (int b2 = 0; b2 < nint; ++b2)
                   block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
             }
+          }
+        }
+      }
+      for (int a = 0; a < nint; ++a)
+        for (int b2 = 0; b2 < nint; ++b2) {
+          const double val = block[(size_t)a * nint + b2];
+          out[(size_t)(a * n + i) * N + (size_t)(b2 * n + j)] = val;
+          out[(size_t)(b2 * n + j) * N + (size_t)(a * n + i)] = val;
+        }
+    }
+  }
+  for (int r = 0; r < N; ++r)
+    for (int c = r + 1; c < N; ++c) {
+      const double val =
+          0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
+      out[(size_t)r * N + c] = val;
+      out[(size_t)c * N + r] = val;
+    }
+  return out;
+}
+
+std::vector<double>
+buildClusterDerivativePairPotential(int particles, const Basis &basis,
+                                    const DerivativePairForce &derivative,
+                                    int ell) {
+  validateDerivativePairForce(derivative);
+  const int A = particles, d = A - 1, n = basis.shapes;
+  if (A != 5 && A != 6)
+    throw std::invalid_argument(
+        "buildClusterDerivativePairPotential supports A=5,6");
+  if (ell != 0 && !(ell == 1 && A == 5))
+    throw std::invalid_argument(
+        "buildClusterDerivativePairPotential supports ell=0 and ell=1 at "
+        "A=5 only");
+  if (basis.particles != A || basis.dim != d || n < 1 ||
+      (int)basis.widths.size() != n * d * d)
+    throw std::invalid_argument(
+        "buildClusterDerivativePairPotential: basis dimensions do not match");
+  if (ell > 0 && (int)basis.directions.size() != n * d)
+    throw std::invalid_argument(
+        "buildClusterDerivativePairPotential: L>0 needs directions");
+  const auto states = clusterInternalStates(A);
+  const int nint = (int)states.size();
+  const int N = nint * n;
+  std::vector<double> out((size_t)N * N, 0.0);
+  if (derivative.singletC2MevFm2 == 0.0 && derivative.tripletC2MevFm2 == 0.0)
+    return out;
+  const double kappa = 4.0 / (derivative.rangeFm * derivative.rangeFm);
+  const CartesianWeight w20 = solidHarmonicWeight(0);
+  double w2 = 0.0;
+  for (int z = 0; z < 9; ++z)
+    w2 += w20[(size_t)z] * w20[(size_t)z];
+  const ClusterPairBlocks p1 =
+      clusterPairBlocks(A, ClusterPairOperator::Project1S0);
+  const ClusterPairBlocks p3 =
+      clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+  const SpatialWeights sw = spatialWeights(A);
+  const int nperm = (int)sw.labels.size();
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  const int npair = geo.nPairs();
+  const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+  std::vector<double> zero5((size_t)d, 0.0);
+  for (int i = 0; i < n; ++i) {
+    const double *Bi = &basis.widths[(size_t)i * d * d];
+    const double *ui =
+        ell > 0 ? &basis.directions[(size_t)i * d] : zero5.data();
+    for (int j = 0; j <= i; ++j) {
+      std::vector<double> block((size_t)nint * nint, 0.0);
+      for (int q = 0; q < nperm; ++q) {
+        const int entry = kb.offsets[(size_t)j] + q;
+        const double *Brot = &kb.widths[(size_t)entry * d * d];
+        const double *urot =
+            ell > 0 ? &kb.directions[(size_t)entry * d] : zero5.data();
+        for (int k = 0; k < npair; ++k) {
+          const double *F = &frames[(size_t)k * d * d];
+          double sp2 = 0.0;
+          (void)clusterSeparablePairSpatial(Bi, ui, Brot, urot, F, d, kappa,
+                                            ell, w2, &sp2);
+          if (sp2 == 0.0)
+            continue;
+          if (derivative.singletC2MevFm2 != 0.0) {
+            const double coeff = derivative.singletC2MevFm2 * sp2;
+            for (int a = 0; a < nint; ++a)
+              for (int b2 = 0; b2 < nint; ++b2)
+                block[(size_t)a * nint + b2] += coeff * p1.at(q, k, a, b2);
+          }
+          if (derivative.tripletC2MevFm2 != 0.0) {
+            const double coeff = derivative.tripletC2MevFm2 * sp2;
+            for (int a = 0; a < nint; ++a)
+              for (int b2 = 0; b2 < nint; ++b2)
+                block[(size_t)a * nint + b2] += coeff * p3.at(q, k, a, b2);
           }
         }
       }

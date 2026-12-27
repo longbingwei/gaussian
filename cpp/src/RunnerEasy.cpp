@@ -41,13 +41,18 @@ void printCapability(const Engine &engine, const std::string &forceSetName,
     std::cout << "system: " << system << "\n";
   if (haveFixture || particles != 0)
     std::cout << "particles: " << particles << "\n";
-  bool hasManyBody = false;
-  for (const OperatorTerm &term : operators.terms)
+  bool hasManyBody = false, hasDerivative = false;
+  for (const OperatorTerm &term : operators.terms) {
     if (term.family == OperatorFamily::ManyBodyScalar)
       hasManyBody = true;
+    if (term.family == OperatorFamily::DerivativePair)
+      hasDerivative = true;
+  }
   std::vector<std::string> families;
   if (caps.pairSeparable)
     families.push_back("pair.separable");
+  if (caps.derivativePair && hasDerivative)
+    families.push_back("pair.derivative");
   if (caps.manyBodyScalar && particles != 2 && hasManyBody)
     families.push_back("manybody.scalar");
   std::cout << "operators: ";
@@ -76,6 +81,7 @@ int runCapabilities(const std::vector<std::string> &args) {
   const std::map<std::string, std::string> values =
       runnerValuesFromParsed(parsed);
   const CoreForceSetView view = loadCoreForceSetView(inventory, basis, values);
+  emitRunnerRangeWarnings(view.rangeWarnings);
   const std::unique_ptr<Engine> engine = makeSet0CoreEngine();
   engine->validateSupport(view.particles, view.operators);
   printCapability(*engine, view.forceSetName, view.h0ModelName, view.system,
@@ -105,6 +111,7 @@ int runSet0Core(const std::map<std::string, std::string> &values,
     throw std::runtime_error("format expects csv or table");
   const PreparedCoreRun prep =
       prepareCoreRun(inventory, basis, values, command == "job");
+  emitRunnerRangeWarnings(prep.request.rangeWarnings);
   const std::unique_ptr<Engine> engine = makeSet0CoreEngine();
   engine->validate(prep.request);
   if (check) {

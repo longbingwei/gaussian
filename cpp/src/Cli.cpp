@@ -245,6 +245,20 @@ SeparablePairForce parseSeparablePair(const std::string &token,
   return sep;
 }
 
+DerivativePairForce parseDerivativePair(const std::string &token,
+                                        const std::string &what) {
+  const std::vector<std::string> parts = splitComma(token);
+  if (parts.size() != 3)
+    throw std::runtime_error(what +
+                             " expects c2s,c2t,range (MeV fm^2,MeV fm^2,fm)");
+  DerivativePairForce derivative;
+  derivative.singletC2MevFm2 = parseDouble(parts[0], what);
+  derivative.tripletC2MevFm2 = parseDouble(parts[1], what);
+  derivative.rangeFm = parseDouble(parts[2], what);
+  validateDerivativePairForce(derivative);
+  return derivative;
+}
+
 // Force-set selector accepted by --force-set and the job key force_set.
 ForceSetId parseForceSetChoice(const std::string &choice,
                                const std::string &what) {

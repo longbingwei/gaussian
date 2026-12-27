@@ -37,11 +37,21 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   320-shape L=0 triton base, so the L>0 and alpha energies are
   illustrative.
 - `tables/contact.txt` (shared): small analytic derivative-contact table.
+- `set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv`: R269 dedicated
+  `profile = core` inventories with a W1 analytic `DerivativePair`
+  (`derivative_singlet_strength=0.08`, `derivative_triplet_strength=-0.03`
+  MeV fm^2, common `range_fm=1.7`; H0/W1 ranges also 1.7 fm so no
+  range warning is emitted). `set0/core-c2-golden.txt` stores the seven
+  corresponding A=2 1S0/3S1, A=3, A=4, A=5 P/S and A=6 L=0 golden rows
+  checked by `TestTwoRunnerCli`; the original `set0-core.inv` and
+  `core-golden.txt` remain unchanged.
 - `set0/set0-core.inv` and per-system
   `set0/{deuteron,triton,alpha,a5,a6}-core.inv`: derivative-free
   `profile = core` Set-0 inventories for the two-runner slice (H0
   NNCommon, W1 separable pair + scalar 3NF/4NF; shared and alpha core
-  inventories include H0 scalar 3NF; no derivative contacts/tables).
+  inventories include H0 scalar 3NF; no derivative contacts/tables in
+  the derivative-free `*-core.inv` files; the separate `*-core-c2.inv`
+  files add W1 analytic `DerivativePair`).
   The gausscode-owned core reader accepts common H0 `a_fm`/`re_fm`
   targets and W1 `vc`/`vsigma` strengths in this subset, and rejects
   per-channel target fields and other unsupported fields explicitly.

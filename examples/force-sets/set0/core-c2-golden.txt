@@ -1,0 +1,22 @@
+# gausscode Set-0 core W1 DerivativePair golden rows (R269).
+#
+# A=2 1S0/3S1, A=3, A=4, A=5 P (component 0), A=5 S (component 1) and
+# A=6 L=0 (component 0) rows for the toy bases with the dedicated
+# set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv inventories
+# (DerivativePair c2s=0.08 MeV fm^2, c2t=-0.03 MeV fm^2, R=1.7 fm).
+# The shared H0/W1 ranges are also 1.7 fm in these dedicated contact
+# inventories, so the runs emit no range_warnings token. The values are
+# checked by TestTwoRunnerCli and the A=5 P/S and A=6 rows are covered by
+# the kernel parity/finite-difference checks in TestTwoRunnerEngine.
+#
+# Radii are ignored because the new analytic engines defer them (O64).
+#
+# columns: system channel reference_rank total_rank response_dimension
+#          e0_mev e1_mev e2_mev cumulative_mev
+deuteron 1S0 4 4 3 0.20042783795126087 -3.8723062122948586 -1.8547135034437239 -5.526591877787322
+deuteron 3S1 4 4 3 0.20042783795126087 -1.9544993384525131 -0.47721302236419083 -2.231284522865443
+triton A=3 L=0 2S+1=2 J=1/2 T=1/2 parity=+ 8 8 7 -0.895423677114204 -9.850230437120544 -0.2660297575214167 -11.011683871756164
+alpha A=4 L=0 2S+1=1 J=0 T=0 parity=+ 8 8 7 -2.9061198691961034 -18.899546724199315 -1.2937350964116714 -23.099401689807088
+a5 A=5 cluster P 2 2 1 103.62247295908347 -29.89541562173654 -3.504940148618102e-09 73.727057333842
+a5 A=5 cluster S 2 2 1 129.3796495107232 -26.23375839416447 -6.168401019848452e-07 103.14589049971863
+a6 A=6 cluster L=0 2 2 1 157.36851507864898 -37.02713251305616 -2.477899397727481e-08 120.34138254081383

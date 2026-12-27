@@ -272,7 +272,7 @@ Set-0 core only:
 | `PairSeparable` | H0 (`NNCommon`), W1 (`SeparablePair`) | analytic separable pair |
 | `ManyBodyScalar` body rank 3 (`3NF`) | H0 and W1 | `kappa` + `strength` |
 | `ManyBodyScalar` body rank 4 (`4NF`) | H0 and W1 | A=3 zero/absent, A=4 active |
-| derivative contacts | disabled initially | O63 redesign |
+| derivative contacts | legacy table path disabled in core; R269 analytic `DerivativePair` landed for Set-0 core W1 S^(2) (A=2..4 S, A=5 S/P, A=6 L=0) | O63 partial |
 | tables/OPE/tensor/momentum | not initial | add later behind engine port |
 
 Set-0 core W1 therefore contains the separable pair plus 3NF/4NF; it is
@@ -341,6 +341,20 @@ momentum-table/EFT contact implementation is rejected for the new
 structure; restore 1S0/3S1 contacts to Set-0 W1 only after the new design
 and validation.
 
+**R269 status:** the analytic core operator `DerivativePair` now lands
+for W1 in the two-runner `profile=core` schema (fields
+`derivative_singlet_strength`/`derivative_triplet_strength` in
+MeV fm^2, common `range_fm`, `regulator`, `source`) with the shared
+parser/runner/engine plumbing, A=2..4 scalar, A=5 S/A=6 L=0 cluster and
+A=5 P linear S^(2) kernels, expert single-use `--derivative-pair
+C2S,C2T,R`, capability flag/source token `pair.derivative` and warn-only
+`range_warnings=derivative_w1,w1_h0`. Dedicated
+`set0/*-core-c2.inv` and `core-c2-golden.txt` leave `set0-core.inv` and
+`core-golden.txt` unchanged. The legacy table `DerivativeContact`,
+Set-1/Set-2 contacts and broader P-wave/SD/generic analytic partial
+waves remain outside this slice; the A=5 P cluster linear table oracle
+also needed the Gaussian-moment mean-product factor 2 fixed for parity.
+
 ## 7. Naming scheme
 
 | Surface | Convention |
@@ -356,10 +370,11 @@ and validation.
 | Legacy labels | preserve as aliases: `c1s0-w1`, `c3s1-w1`, `nn-h0`, `pair-w1` |
 | Modules | `gausscode_*` names as above |
 
-Operator family IDs: `PairSeparable`, `ManyBodyScalar`,
-`DerivativeContact`; record IDs `pair.separable`, `manybody.scalar`,
-`contact.derivative`. `--response-candidates` / `response_candidates`
-follow the same kebab/snake convention.
+Operator family IDs: `PairSeparable`, `DerivativePair`, `ManyBodyScalar`
+(legacy table `DerivativeContact` outside the core model); record/source
+IDs `pair.separable`, `pair.derivative`, `manybody.scalar`; the legacy
+table contact keeps `contact.derivative`. `--response-candidates` /
+`response_candidates` follow the same kebab/snake convention.
 
 Canonical model naming:
 

@@ -303,7 +303,8 @@ void pairFrameDirection(const double *u, const double *F, int d, double *uz,
 // E_Z = 2 w2 (v_a^T N^-1 v_b)^2.
 double separablePairSpatial(const double *Ba, const double *ua,
                             const double *Bb, const double *ub, const double *F,
-                            int d, double kappa, int orbitalL, double w2) {
+                            int d, double kappa, int orbitalL, double w2,
+                            double *s2Out = nullptr) {
   double a = 0.0, aa = 0.0;
   double b[5] = {}, bb[5] = {}, C[25] = {}, CC[25] = {};
   pairFrameBlocks(Ba, F, d, a, b, C);
@@ -333,13 +334,37 @@ double separablePairSpatial(const double *Ba, const double *ua,
   const double detN = dm > 0 ? symmetricDeterminant(N, dm) : 1.0;
   const double pref = std::pow(2.0 * kappa, 1.5) * std::pow(Qa, -1.5) *
                       std::pow(Qb, -1.5) * std::pow(detN, -1.5);
-  if (orbitalL == 0)
+  if (orbitalL == 0) {
+    if (s2Out != nullptr) {
+      // CG_FewBody [eq:coord-ct-scalar-elements],
+      // [eq:coord-ct-width-derivative] at L=0: tr(N^-1 dN) reduces to the
+      // two rank-one contractions b^T N^-1 b / Q^2.
+      double traceTerm = 0.0;
+      if (dm > 0) {
+        double xb[5] = {}, xbb[5] = {};
+        solveSymmetric(N, dm, b, xb);
+        solveSymmetric(N, dm, bb, xbb);
+        double qb = 0.0, qbb = 0.0;
+        for (int r = 0; r < dm; ++r) {
+          qb += b[r] * xb[r];
+          qbb += bb[r] * xbb[r];
+        }
+        traceTerm = qb / (Qa * Qa) + qbb / (Qb * Qb);
+      }
+      const double dlogPref =
+          1.5 / kappa - 1.5 / Qa - 1.5 / Qb - 1.5 * traceTerm;
+      *s2Out = pref * (kappa * kappa * dlogPref + 1.5 * kappa);
+    }
     return pref;
+  }
   if (orbitalL != 1 && orbitalL != 2)
     throw std::invalid_argument(
         "separablePairSpatial: orbitalL must be 0, 1 or 2");
-  if (dm == 0)
+  if (dm == 0) {
+    if (s2Out != nullptr)
+      *s2Out = 0.0;
     return 0.0;
+  }
   double x[5] = {};
   solveSymmetric(N, dm, vb, x);
   double val = 0.0;
@@ -349,8 +374,52 @@ double separablePairSpatial(const double *Ba, const double *ua,
     // Match the 3/(4 pi) harmonic factor of Orbital.cpp [eq:linear] for
     // normalized linear primitives.
     constexpr double kPi = 3.14159265358979323846264338327950288;
+    if (s2Out != nullptr) {
+      // CG_FewBody [eq:coord-ct-a5p-derivative],
+      // [eq:coord-ct-width-derivative]: differentiate the full linear
+      // expression, including N^-1, v_a and v_b.
+      double dN[25] = {};
+      for (int r = 0; r < dm; ++r)
+        for (int c = 0; c < dm; ++c)
+          dN[r * dm + c] = b[r] * b[c] / (Qa * Qa) + bb[r] * bb[c] / (Qb * Qb);
+      double dva[5] = {}, dvb[5] = {};
+      for (int r = 0; r < dm; ++r) {
+        dva[r] = (usa / (Qa * Qa)) * b[r];
+        dvb[r] = (usb / (Qb * Qb)) * bb[r];
+      }
+      double dNx[5] = {};
+      for (int r = 0; r < dm; ++r)
+        for (int c = 0; c < dm; ++c)
+          dNx[r] += dN[r * dm + c] * x[c];
+      double rhs[5] = {}, y[5] = {};
+      for (int r = 0; r < dm; ++r)
+        rhs[r] = dvb[r] - dNx[r];
+      solveSymmetric(N, dm, rhs, y);
+      double dval = 0.0;
+      for (int r = 0; r < dm; ++r)
+        dval += dva[r] * x[r] + va[r] * y[r];
+      double xb[5] = {}, xbb[5] = {};
+      solveSymmetric(N, dm, b, xb);
+      solveSymmetric(N, dm, bb, xbb);
+      double qb = 0.0, qbb = 0.0;
+      for (int r = 0; r < dm; ++r) {
+        qb += b[r] * xb[r];
+        qbb += bb[r] * xbb[r];
+      }
+      const double traceTerm = qb / (Qa * Qa) + qbb / (Qb * Qb);
+      const double dlogPref =
+          1.5 / kappa - 1.5 / Qa - 1.5 / Qb - 1.5 * traceTerm;
+      const double dSpatial =
+          (3.0 / (4.0 * kPi)) * pref * (dlogPref * val + dval);
+      const double s0 = pref * val * (3.0 / (4.0 * kPi));
+      *s2Out = kappa * kappa * dSpatial + 1.5 * kappa * s0;
+    }
     return pref * val * (3.0 / (4.0 * kPi));
   }
+  if (s2Out != nullptr)
+    throw std::invalid_argument(
+        "separablePairSpatial: S^(2) derivative is not implemented for "
+        "orbitalL=2");
   return pref * 2.0 * w2 * val * val;
 }
 
@@ -692,6 +761,83 @@ std::vector<double> explicitSeparablePairPotential(
       prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, true);
   return separablePairPotentialImpl(st, basis, rangeScaleFm, orbitalL,
                                     separable);
+}
+
+std::vector<double> explicitSectorDerivativePairPotential(
+    int particles, const Basis &basis, double rangeScaleFm, int twoS, int twoT,
+    int orbitalL, const DerivativePairForce &derivative) {
+  validateDerivativePairForce(derivative);
+  if (!std::isfinite(rangeScaleFm) || !(rangeScaleFm > 0.0))
+    throw std::invalid_argument("derivative pair force: invalid basis range");
+  if (orbitalL != 0)
+    throw std::invalid_argument(
+        "explicitSectorDerivativePairPotential supports orbitalL=0 only");
+  const SeparableSetup st =
+      prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, true);
+  const int A = st.A, d = st.d, n = st.n, dim = st.dim;
+  const double r2 = rangeScaleFm * rangeScaleFm;
+  const double kappa = 4.0 * r2 / (derivative.rangeFm * derivative.rangeFm);
+  const double factorial = A == 2 ? 2.0 : (A == 3 ? 6.0 : 24.0);
+  const Geometry geo(A);
+  const auto &frames = geo.frames();
+  std::vector<double> zero5(5, 0.0);
+  std::vector<double> out((size_t)st.N * st.N, 0.0);
+  // The derivative spatial factor is dimensionless in the X/R basis; the
+  // physical S^(2) carries 1/R_ref^2 (CG_FewBody
+  // [eq:coord-ct-a5p-derivative], implementation checklist item 3).
+  const double invR2 = 1.0 / r2;
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
+  for (int i = 0; i < n; ++i) {
+    const double *Bi = &basis.widths[(size_t)i * d * d];
+    const double *ui = &zero5[0];
+    for (int j = 0; j <= i; ++j) {
+      const double pref =
+          std::pow(std::pow(2.0, d) *
+                       std::sqrt(st.dets[(size_t)i] * st.dets[(size_t)j]),
+                   1.5) /
+          factorial;
+      MatrixD block((size_t)dim * dim, 0.0);
+      for (int q = 0; q < st.nperm; ++q) {
+        const double *Rq = &st.rotated[((size_t)q * n + j) * d * d];
+        for (int k = 0; k < st.npair; ++k) {
+          const double *F = &frames[(size_t)k * d * d];
+          double sp2 = 0.0;
+          (void)separablePairSpatial(Bi, ui, Rq, ui, F, d, kappa, 0, 0.0, &sp2);
+          const double spatial = sp2 * invR2;
+          if (spatial == 0.0)
+            continue;
+          if (derivative.singletC2MevFm2 != 0.0) {
+            const double coeff = derivative.singletC2MevFm2 * spatial;
+            const MatrixD &blk = st.pairBlocks[1][((size_t)q * st.npair + k)];
+            for (int z = 0; z < dim * dim; ++z)
+              block[(size_t)z] += coeff * blk[(size_t)z];
+          }
+          if (derivative.tripletC2MevFm2 != 0.0) {
+            const double coeff = derivative.tripletC2MevFm2 * spatial;
+            const MatrixD &blk = st.pairBlocks[2][((size_t)q * st.npair + k)];
+            for (int z = 0; z < dim * dim; ++z)
+              block[(size_t)z] += coeff * blk[(size_t)z];
+          }
+        }
+      }
+      for (int a = 0; a < dim; ++a)
+        for (int c = 0; c < dim; ++c) {
+          out[(size_t)(dim * i + a) * st.N + (dim * j + c)] =
+              pref * block[(size_t)a * dim + c];
+          out[(size_t)(dim * j + a) * st.N + (dim * i + c)] =
+              pref * block[(size_t)c * dim + a];
+        }
+    }
+  }
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
+  for (int r = 0; r < st.N; ++r)
+    for (int c = r + 1; c < st.N; ++c) {
+      const double v =
+          0.5 * (out[(size_t)r * st.N + c] + out[(size_t)c * st.N + r]);
+      out[(size_t)r * st.N + c] = v;
+      out[(size_t)c * st.N + r] = v;
+    }
+  return out;
 }
 
 namespace {

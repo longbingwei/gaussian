@@ -14,6 +14,7 @@ namespace gausscode {
 
 struct EngineCapabilities {
   bool pairSeparable{true};
+  bool derivativePair{false};
   bool manyBodyScalar{true};
   int minManyBodyRank{3};
   int maxManyBodyRank{4};

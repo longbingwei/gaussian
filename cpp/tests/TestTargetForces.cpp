@@ -425,7 +425,9 @@ int main(int argc, char **argv) {
     CHECK(std::fabs(*t6.levels[0].relativeEnergyMev -
                     *s6.levels[0].relativeEnergyMev) > 1e-5);
     CHECK_CLOSE(*t5.levels[0].relativeEnergyMev, 10.345486, 2e-6);
-    CHECK_CLOSE(*t5p.levels[0].relativeEnergyMev, -3.211203, 2e-6);
+    // R269 corrects the A=5 cluster linear table kernel's Gaussian-moment
+    // mean-product factor 2 (contact-table P target updated accordingly).
+    CHECK_CLOSE(*t5p.levels[0].relativeEnergyMev, -3.071880, 2e-6);
     CHECK_CLOSE(*t6.levels[0].relativeEnergyMev, -68.518915, 2e-6);
     std::printf("  Set1/2 A=5/6 contact-table S/P/A6: S rel %.6f P rel %.6f "
                 "a6 rel %.6f\n",

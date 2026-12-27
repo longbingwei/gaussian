@@ -2,8 +2,12 @@
 // perturbation driver for the Set-0 core operator set (PairSeparable +
 // scalar 3NF/4NF, H0/W1, L=0 reference block). Radii are intentionally
 // deferred (O64) and checked as not computed.
+#include "gausscode/ClusterSpin.h"
+#include "gausscode/EftOperators.h"
 #include "gausscode/Engine.h"
+#include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
+#include "gausscode/Momentum.h"
 #include "gausscode/OperatorModel.h"
 #include "gausscode/PerturbativeSector.h"
 
@@ -53,6 +57,16 @@ OperatorTerm pairTerm(OperatorPlacement placement, const std::string &label,
   p.singletRangeFm = rangeFm;
   p.tripletRangeFm = rangeFm;
   t.pairSeparable = p;
+  return t;
+}
+
+OperatorTerm derivativeTerm(const std::string &label, double singletC2,
+                            double tripletC2, double rangeFm) {
+  OperatorTerm t;
+  t.family = OperatorFamily::DerivativePair;
+  t.placement = OperatorPlacement::W1;
+  t.label = label;
+  t.derivativePair = DerivativePairOperator{singletC2, tripletC2, rangeFm};
   return t;
 }
 
@@ -259,7 +273,7 @@ int main() {
   CHECK(engine != nullptr);
   CHECK(engine->name() == "analytic-set0-core");
   const EngineCapabilities caps = engine->capabilities();
-  CHECK(caps.pairSeparable && caps.manyBodyScalar);
+  CHECK(caps.pairSeparable && caps.derivativePair && caps.manyBodyScalar);
   CHECK(!caps.tables && !caps.radii);
   CHECK(caps.minManyBodyRank == 3);
   CHECK(caps.maxManyBodyRank == 4 && caps.maxParticles == 6);
@@ -278,7 +292,7 @@ int main() {
     const std::unique_ptr<Engine> analytic = makeAnalyticEngine();
     CHECK(analytic->name() == "analytic-set0-core");
     const EngineCapabilities ac = analytic->capabilities();
-    CHECK(ac.maxParticles == 4 && !ac.cluster);
+    CHECK(ac.maxParticles == 4 && !ac.cluster && ac.derivativePair);
     bool threw = false;
     try {
       analytic->validateSupport(
@@ -290,7 +304,7 @@ int main() {
     const std::unique_ptr<Engine> cluster = makeClusterEngine();
     CHECK(cluster->name() == "analytic-set0-cluster");
     const EngineCapabilities cc = cluster->capabilities();
-    CHECK(cc.maxParticles == 6 && cc.cluster);
+    CHECK(cc.maxParticles == 6 && cc.cluster && cc.derivativePair);
     CHECK(!cc.referenceSvm && !cc.responseSvm);
     threw = false;
     try {
@@ -301,6 +315,302 @@ int main() {
       threw = true;
     }
     CHECK(threw);
+  }
+
+  // R269 analytic W1 S-wave derivative pair:
+  // 1) A=5 P S0 parity gate against the legacy linear table kernel;
+  // 2) A=5 P S2 parity against the legacy matched contact table and the
+  //    width-derivative finite difference;
+  // 3) engine source/linearity/stop checks.
+  {
+    const Fixture fx = readFixture(toy + "nalpha.txt");
+    const Basis basis = fx.basis;
+    const double R = 1.7;
+    const RadialGrid grid = glTailGrid(64, 32, 8.0);
+    const SeparablePairForce sep{-12.0, R, -6.0, R};
+    const NNTable unit = separableTable(grid, 1.0, R);
+    NNTable sepTab;
+    sepTab.p = grid.p;
+    sepTab.w = grid.w;
+    sepTab.s1s0.resize(unit.s1s0.size());
+    sepTab.s3s1.resize(unit.s3s1.size());
+    for (size_t z = 0; z < unit.s1s0.size(); ++z) {
+      sepTab.s1s0[z] = -12.0 * unit.s1s0[z];
+      sepTab.s3s1[z] = -6.0 * unit.s3s1[z];
+    }
+    std::vector<double> analytic0 =
+        buildClusterSeparablePairPotential(5, basis, sep, 1);
+    std::vector<double> table0 =
+        buildClusterLinearPairWavePotential(5, basis, sepTab);
+    double max0 = 0.0, scale0 = 0.0;
+    for (size_t z = 0; z < analytic0.size(); ++z) {
+      max0 = std::max(max0, std::fabs(analytic0[z] - table0[z]));
+      scale0 = std::max(scale0, std::fabs(table0[z]));
+    }
+    CHECK(scale0 > 1e-10);
+    CHECK(max0 <= 1e-7 * std::max(1.0, scale0));
+
+    const DerivativePairForce dp{0.08, -0.03, R};
+    const PhysConst pc;
+    EftRegulator reg;
+    reg.lambdaMev = (2.0 / R) * pc.hbarC;
+    reg.power = 2;
+    reg.hbarC = pc.hbarC;
+    const double kPi = 3.14159265358979323846;
+    // Matched momentum-table conversion CG_FewBody
+    // [eq:coord-ct-table-conversion] for the legacy parity oracle.
+    EftContactCoefficients cc;
+    cc.c2sMevFm5 = std::sqrt(2.0 / kPi) * R * R * R * dp.singletC2MevFm2;
+    cc.c2tMevFm5 = std::sqrt(2.0 / kPi) * R * R * R * dp.tripletC2MevFm2;
+    const NNTable contact = eftContactTable(grid, cc, reg);
+    const std::vector<double> analytic2 =
+        buildClusterDerivativePairPotential(5, basis, dp, 1);
+    const std::vector<double> table2 =
+        buildClusterLinearPairWavePotential(5, basis, contact);
+    double max2 = 0.0, scale2 = 0.0;
+    for (size_t z = 0; z < analytic2.size(); ++z) {
+      max2 = std::max(max2, std::fabs(analytic2[z] - table2[z]));
+      scale2 = std::max(scale2, std::fabs(table2[z]));
+    }
+    CHECK(scale2 > 1e-10);
+    CHECK(max2 <= 1e-5 * std::max(1.0, scale2));
+
+    // Width-derivative finite difference: S^(2) = -2/R dS0/dR + 6/R^2 S0.
+    const double h = 1e-5;
+    const SeparablePairForce sepP{dp.singletC2MevFm2, R + h, dp.tripletC2MevFm2,
+                                  R + h};
+    const SeparablePairForce sepM{dp.singletC2MevFm2, R - h, dp.tripletC2MevFm2,
+                                  R - h};
+    const std::vector<double> s0P =
+        buildClusterSeparablePairPotential(5, basis, sepP, 1);
+    const std::vector<double> s0M =
+        buildClusterSeparablePairPotential(5, basis, sepM, 1);
+    const std::vector<double> s0 = buildClusterSeparablePairPotential(
+        5, basis,
+        SeparablePairForce{dp.singletC2MevFm2, R, dp.tripletC2MevFm2, R}, 1);
+    double fderr = 0.0, fscale = 0.0;
+    for (size_t z = 0; z < analytic2.size(); ++z) {
+      const double dS0 = (s0P[z] - s0M[z]) / (2.0 * h);
+      const double want = -2.0 / R * dS0 + 6.0 / (R * R) * s0[z];
+      fderr = std::max(fderr, std::fabs(analytic2[z] - want));
+      fscale = std::max(fscale, std::fabs(want));
+    }
+    CHECK(fscale > 1e-10);
+    CHECK(fderr <= 1e-5 * std::max(1.0, fscale));
+
+    // A=5 P engine source linearity/stop behavior.
+    RunRequest base = makeRequest(
+        toy + "nalpha.txt", 5, {RunCase{0, 0, std::nullopt, "A=5 cluster P"}});
+    base.clusterChannel = "P";
+    base.clusterComponent = 0;
+    const RunResult baseRes = engine->solve(base);
+    CHECK(baseRes.rows.size() == 1);
+    RunRequest withContact = base;
+    withContact.operators.terms.push_back(
+        derivativeTerm("c2-w1", dp.singletC2MevFm2, dp.tripletC2MevFm2, R));
+    const RunResult contactRes = engine->solve(withContact);
+    CHECK(contactRes.rows.size() == 1);
+    if (baseRes.rows.size() == 1 && contactRes.rows.size() == 1) {
+      const double d1 = contactRes.rows[0].e1Mev - baseRes.rows[0].e1Mev;
+      CHECK(std::fabs(d1) > 1e-12);
+      CHECK(std::find(contactRes.rows[0].sourceNames.begin(),
+                      contactRes.rows[0].sourceNames.end(),
+                      "c2-w1") != contactRes.rows[0].sourceNames.end());
+      CHECK_CLOSE(contactRes.rows[0].e0Mev, baseRes.rows[0].e0Mev, 1e-12);
+      RunRequest twice = withContact;
+      twice.operators.terms.back() = derivativeTerm(
+          "c2-w1", 2.0 * dp.singletC2MevFm2, 2.0 * dp.tripletC2MevFm2, R);
+      const RunResult twiceRes = engine->solve(twice);
+      CHECK(twiceRes.rows.size() == 1);
+      if (twiceRes.rows.size() == 1) {
+        const double d2 = twiceRes.rows[0].e1Mev - baseRes.rows[0].e1Mev;
+        CHECK_CLOSE(d2, 2.0 * d1, 1e-9);
+      }
+      RunRequest stopW1 = withContact;
+      stopW1.stop = RunStop::W1;
+      const RunResult stopRes = engine->solve(stopW1);
+      CHECK(stopRes.rows.size() == 1);
+      if (stopRes.rows.size() == 1) {
+        CHECK(stopRes.rows[0].e2Mev == 0.0);
+        CHECK(!stopRes.rows[0].hasW2);
+      }
+    }
+    // Scalar A=2 contact path and invalid placement validation.
+    RunRequest a2Base = makeRequest(toy + "deuteron.txt", 2,
+                                    {RunCase{0, 2, std::nullopt, "1S0"},
+                                     RunCase{2, 0, std::nullopt, "3S1"}});
+    RunRequest a2 = a2Base;
+    a2.operators.terms.push_back(derivativeTerm("c2-a2", 0.05, -0.02, R));
+    const RunResult a2Res = engine->solve(a2);
+    CHECK(a2Res.rows.size() == 2);
+    bool threw = false;
+    try {
+      RunRequest bad =
+          makeRequest(toy + "nalpha.txt", 5,
+                      {RunCase{0, 0, std::nullopt, "A=5 cluster P"}});
+      bad.clusterChannel = "P";
+      OperatorTerm t = derivativeTerm("bad", 0.1, 0.0, R);
+      t.placement = OperatorPlacement::H0;
+      bad.operators.terms.push_back(t);
+      engine->validate(bad);
+    } catch (const std::exception &) {
+      threw = true;
+    }
+    CHECK(threw);
+
+    // R269 explicit A=2..4 scalar S^(2): width-derivative finite difference
+    // against the separable kernel in each physical (S,T) sector.
+    const struct {
+      const char *fixture;
+      int particles;
+      int twoS;
+      int twoT;
+    } explicitCases[] = {
+        {"deuteron.txt", 2, 0, 2},
+        {"deuteron.txt", 2, 2, 0},
+        {"triton.txt", 3, 1, 1},
+        {"alpha.txt", 4, 0, 0},
+    };
+    for (const auto &c : explicitCases) {
+      const Fixture fx = readFixture(toy + c.fixture);
+      const double ref = fx.kernelForce.rangeFm;
+      const std::vector<double> got = explicitSectorDerivativePairPotential(
+          c.particles, fx.basis, ref, c.twoS, c.twoT, 0, dp);
+      const SeparablePairForce sep0{dp.singletC2MevFm2, R, dp.tripletC2MevFm2,
+                                    R};
+      const SeparablePairForce sepP{dp.singletC2MevFm2, R + h,
+                                    dp.tripletC2MevFm2, R + h};
+      const SeparablePairForce sepM{dp.singletC2MevFm2, R - h,
+                                    dp.tripletC2MevFm2, R - h};
+      const std::vector<double> s0 = explicitSeparablePairPotential(
+          c.particles, fx.basis, ref, c.twoS, c.twoT, 0, sep0);
+      const std::vector<double> sP = explicitSeparablePairPotential(
+          c.particles, fx.basis, ref, c.twoS, c.twoT, 0, sepP);
+      const std::vector<double> sM = explicitSeparablePairPotential(
+          c.particles, fx.basis, ref, c.twoS, c.twoT, 0, sepM);
+      double fderr = 0.0, fscale = 0.0;
+      for (size_t z = 0; z < got.size(); ++z) {
+        const double want =
+            -2.0 / R * (sP[z] - sM[z]) / (2.0 * h) + 6.0 / (R * R) * s0[z];
+        fderr = std::max(fderr, std::fabs(got[z] - want));
+        fscale = std::max(fscale, std::fabs(want));
+      }
+      CHECK(fscale > 1e-10);
+      CHECK(fderr <= 1e-5 * std::max(1.0, fscale));
+      threw = false;
+      try {
+        (void)explicitSectorDerivativePairPotential(c.particles, fx.basis, ref,
+                                                    c.twoS, c.twoT, 1, dp);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+
+    // R269 cluster scalar L=0 (A=5 S, A=6 L=0): matched contact-table
+    // conversion, width-derivative finite difference and diagonal
+    // internal-component blocks.
+    const struct {
+      const char *fixture;
+      int particles;
+    } scalarClusterCases[] = {{"nalpha.txt", 5}, {"a6.txt", 6}};
+    for (const auto &c : scalarClusterCases) {
+      const Fixture fx = readFixture(toy + c.fixture);
+      const Basis &basis = fx.basis;
+      const std::vector<double> got =
+          buildClusterDerivativePairPotential(c.particles, basis, dp, 0);
+      const NNTable contact = eftContactTable(grid, cc, reg);
+      const std::vector<double> table =
+          buildClusterPairWavePotential(c.particles, basis, contact);
+      double maxd = 0.0, scale = 0.0;
+      for (size_t z = 0; z < got.size(); ++z) {
+        maxd = std::max(maxd, std::fabs(got[z] - table[z]));
+        scale = std::max(scale, std::fabs(table[z]));
+      }
+      CHECK(scale > 1e-10);
+      CHECK(maxd <= 1e-5 * std::max(1.0, scale));
+
+      const SeparablePairForce sep0{dp.singletC2MevFm2, R, dp.tripletC2MevFm2,
+                                    R};
+      const SeparablePairForce sepP{dp.singletC2MevFm2, R + h,
+                                    dp.tripletC2MevFm2, R + h};
+      const SeparablePairForce sepM{dp.singletC2MevFm2, R - h,
+                                    dp.tripletC2MevFm2, R - h};
+      const std::vector<double> s0 =
+          buildClusterSeparablePairPotential(c.particles, basis, sep0, 0);
+      const std::vector<double> sP =
+          buildClusterSeparablePairPotential(c.particles, basis, sepP, 0);
+      const std::vector<double> sM =
+          buildClusterSeparablePairPotential(c.particles, basis, sepM, 0);
+      double fderr = 0.0, fscale = 0.0;
+      for (size_t z = 0; z < got.size(); ++z) {
+        const double want =
+            -2.0 / R * (sP[z] - sM[z]) / (2.0 * h) + 6.0 / (R * R) * s0[z];
+        fderr = std::max(fderr, std::fabs(got[z] - want));
+        fscale = std::max(fscale, std::fabs(want));
+      }
+      CHECK(fscale > 1e-10);
+      CHECK(fderr <= 1e-5 * std::max(1.0, fscale));
+
+      const int nint = (c.particles == 5 ? 4 : 6);
+      const int n = basis.shapes;
+      const int N = nint * n;
+      double fullScale = 0.0;
+      std::vector<double> diagScale((size_t)nint, 0.0);
+      for (int a = 0; a < nint; ++a)
+        for (int b = 0; b < nint; ++b)
+          for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j) {
+              const double v =
+                  got[(size_t)(a * n + i) * N + (size_t)(b * n + j)];
+              fullScale = std::max(fullScale, std::fabs(v));
+              if (a == b)
+                diagScale[(size_t)a] =
+                    std::max(diagScale[(size_t)a], std::fabs(v));
+              else
+                CHECK(std::fabs(v) <= 1e-12 * std::max(1.0, fullScale));
+            }
+      for (double v : diagScale)
+        CHECK(v > 1e-12);
+    }
+    {
+      const Fixture fx5 = readFixture(toy + "nalpha.txt");
+      const std::vector<double> full =
+          buildClusterDerivativePairPotential(5, fx5.basis, dp, 1);
+      const int nint = 4, n = fx5.basis.shapes, N = nint * n;
+      double fullScale = 0.0;
+      std::vector<double> diagScale((size_t)nint, 0.0);
+      for (int a = 0; a < nint; ++a)
+        for (int b = 0; b < nint; ++b)
+          for (int i = 0; i < n; ++i)
+            for (int j = 0; j < n; ++j) {
+              const double v =
+                  full[(size_t)(a * n + i) * N + (size_t)(b * n + j)];
+              fullScale = std::max(fullScale, std::fabs(v));
+              if (a == b)
+                diagScale[(size_t)a] =
+                    std::max(diagScale[(size_t)a], std::fabs(v));
+              else
+                CHECK(std::fabs(v) <= 1e-12 * std::max(1.0, fullScale));
+            }
+      for (double v : diagScale)
+        CHECK(v > 1e-12);
+      threw = false;
+      try {
+        (void)buildClusterDerivativePairPotential(5, fx5.basis, dp, 2);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      const Fixture fx6 = readFixture(toy + "a6.txt");
+      threw = false;
+      try {
+        (void)buildClusterDerivativePairPotential(6, fx6.basis, dp, 1);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
   }
 
   // A=2 deuteron: two channel cases, no many-body terms.

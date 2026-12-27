@@ -1,3 +1,74 @@
+# 2026-12-27: R269 analytic W1 DerivativePair (S^(2) c2) in the two-runner core
+
+- Added the kernel-independent `OperatorFamily::DerivativePair` /
+  `DerivativePairOperator` model, `DerivativePairForce` + validation, and
+  the `profile = core` parser for `kind=DerivativePair placement=W1`
+  fields `derivative_singlet_strength`/`derivative_triplet_strength`
+  (MeV fm^2), common `range_fm`, `regulator`, `source`; rejects legacy
+  `channel`/`strength`/`table=` fields and non-W1 placement while leaving
+  the legacy table `DerivativeContact` rejected in `profile=core`.
+- Added shared runner plumbing: `makeDerivativePairTerm`,
+  service-layer translation/order, expert single-use
+  `--derivative-pair C2S,C2T,R` (label `derivative-w1`) with generic
+  non-repeatable metadata enforcement, capability
+  `EngineCapabilities::derivativePair` and the `pair.derivative` family
+  (`operators: pair.separable,pair.derivative[,manybody.scalar]`),
+  source id `pair.derivative:w1`, and warn-only range checks
+  `derivative_w1`/`w1_h0` (stderr warnings + record token
+  `range_warnings=...` only when `DerivativePair` is present and a
+  warning fires; no hard rejection).
+- Implemented analytic coordinate-space `S^(2) = (kappa^2 d/dkappa +
+  3kappa/2) S^(0)` kernels: explicit A=2..4 scalar sectors with the
+  physical `1/R_ref^2` factor (`explicitSectorDerivativePairPotential`);
+  cluster A=5 S/A=6 L=0 scalar and A=5 P `ell=1` linear-primitive kernels
+  (`buildClusterDerivativePairPotential`, differentiating the full linear
+  expression including `N^-1`, `v_k`, `v_l`; unnormalized cluster factor
+  `3/(2 pi)`, component-diagonal checked/sliced in the cluster engine).
+  W1 dense source integration wired into `EngineAnalytic`/`EngineCluster`.
+- Fixed the legacy A=5 cluster linear table kernel
+  (`buildClusterLinearPairWavePotential`) missing factor 2 in the Gaussian
+  moment's mean-product terms (`2(mean products)+contraction`). The A=5 P
+  analytic `S^(0)` parity gate now matches the legacy linear table kernel,
+  matched momentum-table contact conversion matches for A=5 P and A=5
+  S/A=6 L=0, and width-derivative finite differences confirm `S^(2)` for
+  those plus explicit A=2..4 scalar sectors. The A=5 P contact-table
+  dense target regression anchor in `TestTargetForces` moved from
+  `-3.211203` to `-3.071880` MeV with this correction.
+- Added dedicated Set-0 core contact fixtures
+  `examples/force-sets/set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv`
+  and `core-c2-golden.txt` (7 rows; common 1.7 fm ranges; no warning
+  token), leaving `set0-core.inv` and `core-golden.txt` unchanged.
+- Added `TestTwoRunnerEngine` parity/finite-difference/component/
+  linearity/stop/boundary tests and `TestTwoRunnerCli` parser, capability,
+  warning/record, expert single-use, malformed-input and golden-CSV
+  checks; updated `docs/manual.md`, `docs/forces.md`, `docs/testing.md`,
+  `docs/open-items.md` (O63 partial), `docs/two-runner-plan.md`,
+  `examples/force-sets/README.md`, `docs/CG_FewBody.tex` implementation
+  status/index and `docs/build_note.sh` label allowlist.
+- Checks: `cmake --build build --parallel 12 --target check-all` passed
+  (98/98 default, 4/4 heavy, 23/23 legacy Python, reference data OK);
+  clang-format dry-run, `git diff --check`, and `docs/build_note.sh`
+  (PDFs and label check) clean.
+
+# 2026-12-27: R268 document A=5 P analytic projector and runner layer map
+
+- Added the A=5 P linear-primitive analytic S^(0)/S^(2) projector and
+  derivative derivation, component-independence/`component=0` convention,
+  explicit `\mathcal W_{kl}` prefactor, primitive-index and
+  fixed-normalization clarifications to `docs/CG_FewBody.tex`.
+- Recorded the current two-runner runner/service/engine layer and source
+  map plus cross-term range-warning ownership in
+  `docs/two-runner-plan.md`, with a pointer in `docs/forces.md`.
+
+# 2026-12-27: R267 document analytic coordinate-space derivative contacts
+
+- Added the normalized coordinate-space S-/P-wave two-derivative contact
+  kernels, matching formulas, amputated/linear/quadratic amplitude
+  prescriptions, conditional-moment rules, A=5 P projector derivation,
+  spin-isospin/permutation assembly, first-order energy/response
+  contractions and verification checklist to `docs/CG_FewBody.tex` and
+  `docs/physics.tex`.
+
 # 2026-12-27: R266 two-runner audit fixes and link-closure split
 
 - Fixed `examples/force-sets/set0/a5a6-core-golden.txt` provenance wording

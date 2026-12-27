@@ -10,9 +10,12 @@
 //     targets (plus optional range_fm);
 //   - W1 SeparablePair from singlet_strength/triplet_strength or vc/vsigma,
 //     with a common range_fm;
+//   - optional W1 DerivativePair with derivative_singlet_strength,
+//     derivative_triplet_strength (MeV fm^2) and common range_fm (fm);
 //   - H0/W1 scalar Scalar3NF and Model4NF terms.
-// Standard profiles, Set 1/2 core files, DerivativeContact/NNTablePotential
-// terms, W1 tables and per-channel target fields are rejected explicitly.
+// Standard profiles, Set 1/2 core files, legacy table DerivativeContact /
+// NNTablePotential terms, W1 tables and per-channel target fields are
+// rejected explicitly.
 
 #include <optional>
 #include <string>
@@ -27,6 +30,15 @@ struct CorePairForce {
   double tripletMev{0.0};
   double singletRangeFm{0.0};
   double tripletRangeFm{0.0};
+  std::string regulator;
+  std::string source;
+};
+
+struct CoreDerivativePair {
+  std::string label;
+  double singletC2MevFm2{0.0};
+  double tripletC2MevFm2{0.0};
+  double rangeFm{0.0};
   std::string regulator;
   std::string source;
 };
@@ -47,6 +59,7 @@ struct CoreForceSet {
   std::string parameterSet;
   CorePairForce h0Pair;
   CorePairForce w1Pair;
+  std::optional<CoreDerivativePair> w1Derivative;
   std::optional<CoreManyBodyForce> h0ThreeNf;
   std::optional<CoreManyBodyForce> h0FourNf;
   std::optional<CoreManyBodyForce> w1ThreeNf;

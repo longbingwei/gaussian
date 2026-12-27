@@ -4,6 +4,7 @@
 // RunRequest and the prepared outputs below.
 #include "gausscode/RunnerServices.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -30,6 +31,12 @@ OperatorTerm corePairTerm(OperatorPlacement placement, const std::string &label,
                                pair.tripletRangeFm);
 }
 
+OperatorTerm coreDerivativePairTerm(const CoreDerivativePair &pair) {
+  return makeDerivativePairTerm(OperatorPlacement::W1, pair.label,
+                                pair.singletC2MevFm2, pair.tripletC2MevFm2,
+                                pair.rangeFm);
+}
+
 OperatorTerm coreManyBodyTerm(OperatorPlacement placement,
                               const std::string &label,
                               const CoreManyBodyForce &body) {
@@ -49,6 +56,8 @@ OperatorSet operatorSetFromForceSet(const CoreForceSet &forceSet) {
         OperatorPlacement::H0, forceSet.h0FourNf->label, *forceSet.h0FourNf));
   out.terms.push_back(corePairTerm(OperatorPlacement::W1, forceSet.w1Pair.label,
                                    forceSet.w1Pair));
+  if (forceSet.w1Derivative)
+    out.terms.push_back(coreDerivativePairTerm(*forceSet.w1Derivative));
   if (forceSet.w1ThreeNf)
     out.terms.push_back(coreManyBodyTerm(
         OperatorPlacement::W1, forceSet.w1ThreeNf->label, *forceSet.w1ThreeNf));
@@ -368,6 +377,7 @@ RunRequest makeRunRequest(const Fixture &fixture, const std::string &system,
   request.parameterSet = parameterSet;
   request.forceSet = forceSet;
   request.h0Model = h0Model;
+  request.rangeWarnings = runnerDerivativeRangeWarnings(operators);
   return request;
 }
 
@@ -413,6 +423,22 @@ OperatorTerm makePairSeparableTerm(OperatorPlacement placement,
   return term;
 }
 
+OperatorTerm makeDerivativePairTerm(OperatorPlacement placement,
+                                    const std::string &label,
+                                    double singletC2MevFm2,
+                                    double tripletC2MevFm2, double rangeFm) {
+  OperatorTerm term;
+  term.family = OperatorFamily::DerivativePair;
+  term.placement = placement;
+  term.label = label;
+  DerivativePairOperator derivative;
+  derivative.singletC2MevFm2 = singletC2MevFm2;
+  derivative.tripletC2MevFm2 = tripletC2MevFm2;
+  derivative.rangeFm = rangeFm;
+  term.derivativePair = derivative;
+  return term;
+}
+
 OperatorTerm makeManyBodyScalarTerm(OperatorPlacement placement,
                                     const std::string &label, int bodyRank,
                                     double kappaFm2, double strengthMev) {
@@ -422,6 +448,82 @@ OperatorTerm makeManyBodyScalarTerm(OperatorPlacement placement,
   term.label = label;
   term.manyBody = ManyBodyOperator{bodyRank, kappaFm2, strengthMev};
   return term;
+}
+
+namespace {
+
+bool sameRange(double a, double b) {
+  return std::fabs(a - b) <=
+         1e-12 * std::max({1.0, std::fabs(a), std::fabs(b)});
+}
+
+} // namespace
+
+std::vector<std::string>
+runnerDerivativeRangeWarnings(const OperatorSet &operators) {
+  const OperatorTerm *h0Pair = nullptr, *w1Pair = nullptr,
+                     *derivative = nullptr;
+  for (const OperatorTerm &term : operators.terms) {
+    if (term.placement == OperatorPlacement::H0 &&
+        term.family == OperatorFamily::PairSeparable && term.pairSeparable)
+      h0Pair = &term;
+    else if (term.placement == OperatorPlacement::W1 &&
+             term.family == OperatorFamily::PairSeparable && term.pairSeparable)
+      w1Pair = &term;
+    else if (term.placement == OperatorPlacement::W1 &&
+             term.family == OperatorFamily::DerivativePair &&
+             term.derivativePair)
+      derivative = &term;
+  }
+  std::vector<std::string> warnings;
+  if (!derivative)
+    return warnings;
+  const double range = derivative->derivativePair->rangeFm;
+  auto pairDiffers = [&](const PairSeparableOperator &pair, double r) {
+    bool differs = false;
+    bool active = false;
+    if (pair.singletMev != 0.0) {
+      active = true;
+      differs = differs || !sameRange(r, pair.singletRangeFm);
+    }
+    if (pair.tripletMev != 0.0) {
+      active = true;
+      differs = differs || !sameRange(r, pair.tripletRangeFm);
+    }
+    return active && differs;
+  };
+  if (w1Pair && pairDiffers(*w1Pair->pairSeparable, range))
+    warnings.push_back("derivative_w1");
+  if (w1Pair && h0Pair) {
+    const PairSeparableOperator &w1 = *w1Pair->pairSeparable;
+    const PairSeparableOperator &h0 = *h0Pair->pairSeparable;
+    bool differ = false;
+    bool active = false;
+    if (w1.singletMev != 0.0) {
+      active = true;
+      differ = differ || !sameRange(w1.singletRangeFm, h0.singletRangeFm);
+    }
+    if (w1.tripletMev != 0.0) {
+      active = true;
+      differ = differ || !sameRange(w1.tripletRangeFm, h0.tripletRangeFm);
+    }
+    if (active && differ)
+      warnings.push_back("w1_h0");
+  }
+  return warnings;
+}
+
+void emitRunnerRangeWarnings(const std::vector<std::string> &warnings) {
+  for (const std::string &token : warnings) {
+    if (token == "derivative_w1")
+      std::cerr << "gausscode: warning: DerivativePair range differs from "
+                   "W1 SeparablePair range\n";
+    else if (token == "w1_h0")
+      std::cerr << "gausscode: warning: W1 SeparablePair range differs from "
+                   "H0 pair range\n";
+    else
+      std::cerr << "gausscode: warning: " << token << "\n";
+  }
 }
 
 RunStop parseRunStop(const std::string &text) {
@@ -610,6 +712,7 @@ loadCoreForceSetView(const std::string &inventoryPath,
       loaded.forceSet,
       loaded.haveFixture ? loaded.fixture.physConst : PhysConst{});
   view.particles = loaded.particleContext;
+  view.rangeWarnings = runnerDerivativeRangeWarnings(loaded.operators);
   if (loaded.haveFixture) {
     view.system = canonicalCoreSystem(loaded.fixture.system);
     view.haveFixture = true;
@@ -802,6 +905,14 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
     out << " response_svm_status=" << result->rows.front().responseSvm
         << " response_svm_kets=" << result->rows.front().responseSvmKets
         << " response_svm_cases=" << result->rows.size();
+  }
+  if (!request.rangeWarnings.empty()) {
+    out << " range_warnings=";
+    for (size_t i = 0; i < request.rangeWarnings.size(); ++i) {
+      if (i)
+        out << ",";
+      out << request.rangeWarnings[i];
+    }
   }
   out << " job=" << jobSource << " status=ok"
       << " code_version=" << codeVersion() << " code_commit=" << codeCommit()

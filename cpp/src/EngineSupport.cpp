@@ -70,6 +70,23 @@ ValidatedCoreTerms validateCoreOperators(const OperatorSet &operators,
         out.w1Pair = &*term.pairSeparable;
         out.w1PairLabel = term.label;
       }
+    } else if (term.family == OperatorFamily::DerivativePair) {
+      if (!term.derivativePair)
+        throw std::invalid_argument(where + ": DerivativePair term '" +
+                                    term.label + "' lacks parameters");
+      if (term.placement != OperatorPlacement::W1)
+        throw std::invalid_argument(where + ": DerivativePair term '" +
+                                    term.label + "' must be placed in W1");
+      DerivativePairForce dp;
+      dp.singletC2MevFm2 = term.derivativePair->singletC2MevFm2;
+      dp.tripletC2MevFm2 = term.derivativePair->tripletC2MevFm2;
+      dp.rangeFm = term.derivativePair->rangeFm;
+      validateDerivativePairForce(dp);
+      if (out.w1Derivative)
+        throw std::invalid_argument(
+            where + ": only one W1 DerivativePair term is supported");
+      out.w1Derivative = &*term.derivativePair;
+      out.w1DerivativeLabel = term.label;
     } else if (term.family == OperatorFamily::ManyBodyScalar) {
       if (!term.manyBody)
         throw std::invalid_argument(where + ": ManyBodyScalar term '" +

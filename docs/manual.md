@@ -649,7 +649,8 @@ new schema. The harmonic trap stays in H0 for every set/system:
 | `Scalar3NF` | `kappa_fm2`, `strength`, `placement=H0\|W1` | H0/W1 | legacy H0 matched to `--term 3,kappa,strength`; force-set H0 optional, W1 required unless `--no-w1-3nf` |
 | `Model4NF` | `kappa_fm2`, `strength`, `placement=H0\|W1\|W2` | H0/W1/W2 | legacy H0 or W1/W2; force-set H0 optional, W1 required unless `--no-w1-4nf`; A=3 zero matrix element, A=2 rejected; legacy W1/W2 routed through `SectorOperatorGroup::manyBodyTerms` |
 | `OPE` | `channel=central\|tensor\|3P0`, `strength`, `table=` | W1/W2 | legacy analytic OPE table; `3P0` maps the table `p30` block to an L=1 pair-wave source (`pairWaveTerms`, l'=l=1, s=1, j=0, t=1) |
-| `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `strength`, `table=` | W1/W2 | legacy W1/W2; force-set W1 uses only `1S0` and `3S1` for all systems; `3P0`/`SD` are legacy-only |
+| `DerivativeContact` | `channel=1S0\|3S1\|3P0\|SD`, `strength`, `table=` | W1/W2 | legacy table W1/W2; force-set W1 uses only `1S0` and `3S1` for all systems; `3P0`/`SD` are legacy-only; rejected in the two-runner `profile=core` schema |
+| `DerivativePair` | `derivative_singlet_strength`, `derivative_triplet_strength` (MeV fm^2), `range_fm` (fm), `regulator`, `source` | W1 only | R269 analytic coordinate-space S^(2) c2 operator in the two-runner `profile=core` schema (and expert `--derivative-pair`); no legacy `channel`/`strength`/`table=` fields; A=2..4 S-wave, A=5 S/P and A=6 L=0 |
 | `FittedShift` | `shifts=LABEL`, `channel=`, `strength`, `table=`, optional `kappa_fm2` | W1/W2 | legacy prescription only; rejected in force-set schema; shifts a fitted term in an earlier placement (`NNSinglet`/`NNTriplet`/`OPE`/`DerivativeContact`/`Scalar3NF`/`Model4NF`); NNSinglet/NNTriplet need an attached unit separable table; many-body shifts use the base kappa and need no table |
 | `NNTablePotential` | `placement=H0\|W1\|W2`, `strength=1`, `table=` | explicit | legacy `table-driven` H0/W1/W2 pieces; Set 1 standalone incremental W1 `table-w1` only (no H0 table; `--nn-table-w1` override/supply); Set 0/2 reject |
 
@@ -722,7 +723,12 @@ Example inventory terms:
          strength=1.0 regulator=gaussian source=analytic-ope \
          table=ope_tensor.txt
 
-A `DerivativeContact` term multiplies the attached table's matching block
+The R269 two-runner `profile=core` operator `DerivativePair` is the
+analytic coordinate-space counterpart for the S-wave c2 insertion; it
+uses normalized `c2` strengths (MeV fm^2) with a common range and no
+table, and is documented under
+[Analytic W1 derivative pair](#analytic-w1-derivative-pair-derivativepair).
+The legacy `DerivativeContact` term below multiplies the attached table's matching block
 by `strength` (coeff `C2s = strength` in MeV fm^5); `channel=3P0`
 multiplies the `p30` block and enters as an L=1 `3P0` pair-wave source
 (`pairWaveTerms`) in legacy paths. In the force-set schema every Set
@@ -1219,18 +1225,22 @@ system lines map to canonical `a5`).
 no basis is supplied: for example the A=2 derivative-free
 `deuteron-core.inv` works with either `--basis .../deuteron.txt` or
 `--particles 2`; if both are given they must agree. The gausscode-owned
-`CoreForceSet` reader accepts the derivative-free Set-0 core schema
-subset: `force_set = 0`, `profile = core`, `parameter_set`,
-`h0_model = su4-common` (or `Su4Common`) and optional
-`pieces = incremental`; H0 `NNCommon` with `strength`/`range_fm` or
-common `a_fm`/`re_fm` scattering targets (plus optional `range_fm`);
-W1 `SeparablePair` with `singlet_strength`/`triplet_strength` or
-`vc`/`vsigma` and a common `range_fm`; and H0/W1 scalar `Scalar3NF`/
-`Model4NF`. Standard/contact inventories, Set 1/2 (including
-`profile=core` Set-1 files), `DerivativeContact`/`NNTablePotential`
-terms, W1 tables, per-channel target fields and other unsupported
-fields are rejected explicitly; expected `force_set` mismatches are
-reported as such. A=2 disables the H0/W1
+`CoreForceSet` reader accepts the Set-0 core schema subset (derivative-free
+by default with optional R269 W1 `DerivativePair`): `force_set = 0`,
+`profile = core`, `parameter_set`, `h0_model = su4-common` (or
+`Su4Common`) and optional `pieces = incremental`; H0 `NNCommon` with
+`strength`/`range_fm` or common `a_fm`/`re_fm` scattering targets (plus
+optional `range_fm`); W1 `SeparablePair` with
+`singlet_strength`/`triplet_strength` or `vc`/`vsigma` and a common
+`range_fm`; optional W1 `DerivativePair` with
+`derivative_singlet_strength`/`derivative_triplet_strength` (MeV fm^2),
+common `range_fm`, `regulator` and `source`; and H0/W1 scalar
+`Scalar3NF`/`Model4NF`. Standard/contact inventories, Set 1/2 (including
+`profile=core` Set-1 files), legacy table `DerivativeContact`/
+`NNTablePotential` terms, W1 tables, per-channel target fields, legacy
+`channel`/`strength`/`table=` fields on `DerivativePair`, and other
+unsupported fields are rejected explicitly; expected `force_set`
+mismatches are reported as such. A=2 disables the H0/W1
 3NF/4NF terms; A=3 preserves 3NF activity and zero/absent 4NF; A=4 uses
 both 3NF and 4NF. `capabilities`, `--check` and `--explain` call the
 typed `EngineCapabilities`/`Engine::validateSupport`/`Engine::validate`
@@ -1249,8 +1259,10 @@ selects the A=5 orbital channel with **P the default** (Pauli blocking
 favors the P wave), S optional; A=6 is L=0 only and rejects any channel
 key. `component`/`channel` are rejected for A=2..4. A=5/6 cluster runs
 require a positive trap (`omega0 > 0`), support the derivative-free
-Set-0 core `PairSeparable`/`ManyBodyScalar` operator set with `H0|W1|W2`
-stops, and are energy-only: radii print explicit `n/a` (O64). Reference
+Set-0 core `PairSeparable`/`ManyBodyScalar` operator set plus the R269
+W1 `DerivativePair` (A=5 S scalar, A=5 P linear ell=1, A=6 L=0) with
+`H0|W1|W2` stops, and are energy-only: radii print explicit `n/a` (O64).
+Reference
 and response SVM remain A=3/4 only (`unsupported (A=5)` for A=5/6);
 SD channels, tensor/OPE/p-wave W1 terms and the dependent L=2
 response-candidate SVM are deferred (O65). Records for A=5/6 emit
@@ -1273,7 +1285,53 @@ from the temporary zero-strength-contact procedure in
 against the legacy zero-contact driver), and the A=5 P/S/A=6 L=0
 cluster golden rows `examples/force-sets/set0/a5a6-core-golden.txt`
 (checked against the legacy cluster driver by `TestTwoRunnerEngine`
-and as easy CSV rows by `TestTwoRunnerCli`).
+and as easy CSV rows by `TestTwoRunnerCli`). R269 adds the dedicated
+contact inventories `set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv`
+and golden rows `set0/core-c2-golden.txt`; `set0-core.inv` and
+`core-golden.txt` stay unchanged.
+
+### Analytic W1 derivative pair (`DerivativePair`)
+
+The R269 core operator is the normalized S-wave two-derivative contact
+`c2 (|chi_R><phi_R| + |phi_R><chi_R|)` in coordinate space, with
+`S^(2) = (kappa^2 d/dkappa + 3 kappa/2) S^(0)` at fixed primitive widths
+and `1/R_ref^2` restored in the physical explicit-sector matrix
+(CG_FewBody `sec:coordinate-derivative-pt`). An inventory term is
+
+    term label=c2-w1 kind=DerivativePair placement=W1 \
+         derivative_singlet_strength=0.08 \
+         derivative_triplet_strength=-0.03 range_fm=1.7 \
+         regulator=separable source=example
+
+`derivative_singlet_strength` and `derivative_triplet_strength` are the
+normalized c2 couplings in `MeV fm^2` for the 1S0/3S1 channels; `range_fm`
+is their common regulator range in fm; `regulator` and `source` are
+required provenance strings. `placement` must be `W1`; `channel`,
+`strength` and `table=` are rejected. The legacy table-based
+`DerivativeContact` remains separate and is still rejected in
+`profile=core`. The expert runner exposes the same operator as the
+single-use flag `--derivative-pair C2S,C2T,R` (label `derivative-w1`)
+on `solve`/`perturb`.
+
+Supported kernels are A=2..4 scalar S^(2) (`orbitalL=0`), A=5 S/A=6 L=0
+cluster scalar S^(2), and A=5 P (`ell=1` linear primitives, unnormalized
+cluster factor `3/(2 pi)`, differentiating the full linear expression
+including `N^-1`, `v_k`, `v_l`). A=5/6 `ell=2`, SD channels, total L=3
+and generic analytic partial waves are excluded (the legacy tables keep
+their existing paths). When present, a capability block lists the
+`pair.derivative` family (for example
+`operators: pair.separable,pair.derivative,manybody.scalar`), the
+engine reports the derivative-pair capability through
+`EngineCapabilities::derivativePair`, and W1 sources use the family id
+`pair.derivative:w1`. Range consistency is warn-only and only when a
+`DerivativePair` term is present: a mismatch with the W1 `SeparablePair`
+range prints a stderr warning and adds `derivative_w1`; a W1-vs-H0
+range mismatch adds `w1_h0`; the record token is
+`range_warnings=derivative_w1,w1_h0` (or one token, and absent when no
+warning exists). There is no hard rejection. The dedicated c2
+inventories use common H0/W1/contact ranges (1.7 fm) so their golden
+runs carry no warning token; the temporary-inventory CLI tests cover
+both warning tokens.
 
 `--reference-svm` enables reference-state SVM before the perturbation
 step for A=3/4 only (A=2 rejects with a clear capability error). The
@@ -1310,7 +1368,8 @@ shared with `gausscode-svm` via `trialSvmGenerator` in `Svm.h`.
 Low-level `gausscode-expert` (explicit analytic terms and basis service):
 
     gausscode-expert solve|perturb --basis FILE --pair-h0 GS,RS,GT,RT
-        [--pair-w1 GS,RS,GT,RT] [--term b,kappa,g]...
+        [--pair-w1 GS,RS,GT,RT] [--derivative-pair C2S,C2T,R]
+        [--term b,kappa,g]...
         [--term-w1 b,kappa,g]...
         [--sector L,twoS,twoJ,twoT,parity] [--two-mt INTEGER]
         [--component N] [--channel P|S]
@@ -1333,11 +1392,16 @@ paths until Phase 5.
 
 `solve` defaults to `stop-at = H0`; `perturb` defaults to
 `stop-at = W2`. The initial explicit engine supports separable pair
-H0/W1 and scalar 3NF/4NF H0/W1 only (bodyRank 3 or 4); A=2 rejects any
-many-body term, and check/explain enforce the same validation as solve.
+H0/W1, the analytic W1 `DerivativePair`
+(`--derivative-pair C2S,C2T,R`, single-use) and scalar 3NF/4NF H0/W1
+(bodyRank 3 or 4); A=2 rejects any many-body term, and check/explain
+enforce the same validation as solve.
 A=5/6 explicit runs use the cluster branch (`--component` required,
 A=5 channel P default/S, A=6 L=0 only; positive trap); reference and
-response SVM options are rejected for A=5/6. Output radii are explicit
+response SVM options are rejected for A=5/6. `--derivative-pair` is
+single-use and W1-only; a range mismatch with `--pair-w1`/`--pair-h0`
+emits the same warn-only `range_warnings=...` record token as easy
+runs. Output radii are explicit
 `n/a`. `--record PATH` writes one
 space-separated token line:
 `record: mode=two-runner-easy|two-runner-expert program=... command=...
@@ -1353,11 +1417,14 @@ reference_svm_seed=... reference_svm_cases=N
 [reference_svm_checkpoint=PERCENT_ENCODED_PATH]
 [reference_svm_resumed=yes] [reference_svm_details=...]]
 response_svm=off|on [response_svm_status=...
-response_svm_kets=... response_svm_cases=N] job=...
+response_svm_kets=... response_svm_cases=N]
+[range_warnings=derivative_w1,w1_h0] job=...
 status=ok code_version=... code_commit=...`
 (no `; ` separators; expert records use `inventory_sha256=-` and
-`force_set=-`). Shared input adapters/preflight/record/output services
-live in `RunnerServices.h`; no standalone service binaries are added.
+`force_set=-`; `range_warnings` appears only when a W1 `DerivativePair`
+is present and one or both range-consistency warnings fire). Shared
+input adapters/preflight/record/output services live in
+`RunnerServices.h`; no standalone service binaries are added.
 
 ## Job files and constants
 

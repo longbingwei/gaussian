@@ -54,14 +54,15 @@ interfaces; this memo is the capability index.
 | spin-local 2NF | `(V_c + V_sigma sigma_i.sigma_j) exp(-r_ij^2/R^2)`; also zero-strength spin-local basis fixtures for force-set explicit/cluster/channel drivers | `Interaction` kind `spin-local` | 3-6 dense/legacy (A=5 S, A=6 L=0); A=2 force-set uses the channel path basis |
 | separable singlet/triplet 2NF | independent 1S0 / 3S1 Gaussian projectors; Set 0/1 `NNCommon` maps to the equal-strength SU(4)-common separable projector | `SeparablePairForce`; `Interaction::separablePair`; `NNSinglet`, `NNTriplet`; `SeparablePair` | 2–6 (A=2 channel path; A=3,4 explicit; A=5,6 direct dense/SVM/perturbative; Set 0/1/2) |
 | nn2b NN table | Y-projected momentum-space partial-wave blocks | `NNTable`; `NNTablePotential`; `TableW1Source` | 2–6 (Set-1 standalone incremental W1 table; legacy table-driven H0/W1/W2; dense/PT generic blocks) |
-| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` | 2–6 (Set 0/1/2 W1: 1S0/3S1 only; legacy paths also allow 3P0/SD per A/channel) |
+| derivative contacts | `C2 (p'^2+p^2) f(p') f(p)` on 1S0/3S1, `CP0 p'p f(p') f(p)` on 3P0, `C2SD` on S-D | `DerivativeContact` (legacy table) | 2–6 (Set 0/1/2 W1: 1S0/3S1 only; legacy paths also allow 3P0/SD per A/channel) |
+| analytic W1 derivative pair | coordinate-space `S^(2)` rank-two kernel `c2(|chi_R><phi_R|+|phi_R><chi_R|)` with normalized `c2 [MeV fm^2]` and common range `R`; `c2=(kappa^2 d_kappa+3kappa/2) S^(0)` | `DerivativePair`; `pair.derivative:w1`; expert `--derivative-pair C2S,C2T,R` | 2–6 (A=2..4 S-wave, A=5 S/P with ell=1 linear primitives, A=6 L=0; A=5/6 ell=2, SD and generic partial waves excluded); two-runner Set-0 core W1 only |
 | static OPE | central, tensor and 3P0 partial-wave blocks, Gaussian leg regulator | `OPE`; `eftOpeTable`; `eftOpeChannelBlocks` | 3–6 (A=5,6 table blocks/PPI; 3P0 pair-wave source) |
 | fitted shifts | perturbation correction of a fitted term | `FittedShift` | 3–6 legacy inventory schema only (PPI/table paths); rejected in force-set schema |
 | force-set inventory schema | declarative Set 0/1/2 H0/W1 pair + many-body placements | `force_set`, `h0_model`, `parameter_set`, `SeparablePair` | A=2-6; Set 0/1 SU(4)-common separable H0, Set 2 separable central+spin-spin H0, W1 separable pair; Set-1 standalone incremental W1 table |
 | A=2 force-set channel path | channel-resolved 1S0/3S1 radial Gaussian H0 + W1 separable pair/contacts | `PerturbativeSector` A=2 explicit channel, CLI deuteron `--inventory` | A=2 S-wave first cut (no 3NF/4NF, no SD/3P0 contacts/non-S-wave blocks); legacy dense deuteron unchanged |
 | Set-1 W1 table source | standalone incremental W1 nn2b table (no H0 table) | `TableW1Source`; `--nn-table-w1`; `table-w1` inventory term | A=2 S-wave; A=3/4 full named/pw/scalar; A=5/6 S/L0 S-wave; A=5 P full; A=5/6 SD S-wave+SD/L0<->L2; record/CSV W1 table provenance |
 | Set-2 separable H0/W1 | independent central+spin-spin separable 2NF in H0 and W1 | `force_set=2`; H0/W1 `SeparablePair`; `spec.separableH0` | A=2 channel path, A=3,4 explicit sectors, A=5,6 selected-component/SD-response cluster paths; golden rows in `TestSet2A2`/`TestSet2A3A4`/`TestSet2A5A6` |
-| Force-set example tiers | committed tiny A=2–6 jobs, toy bases, tables and per-system inventories; realistic A=2/A=3/A=4 L=0/L=1/L=2 jobs and 160/320/640 realistic bases; derivative-free Set-0 core inventory `set0-core.inv`, `{deuteron,triton,alpha,a5,a6}-core.job`, numeric baselines `core-golden.txt` and `a5a6-core-golden.txt` (R253/R263/R264) | `examples/force-sets/set{0,1,2}`, `examples/force-sets/realistic`, `examples/force-sets/bases` | `TestSet0/1/2Examples` (`setN;examples;fast;cli`); realistic A=2/A=3/A=4 job `--check` in `TestCgv2Cli`; `TestTwoRunnerCli` core jobs/goldens |
+| Force-set example tiers | committed tiny A=2–6 jobs, toy bases, tables and per-system inventories; realistic A=2/A=3/A=4 L=0/L=1/L=2 jobs and 160/320/640 realistic bases; derivative-free Set-0 core inventory `set0-core.inv`, `{deuteron,triton,alpha,a5,a6}-core.job`, numeric baselines `core-golden.txt` and `a5a6-core-golden.txt` (R253/R263/R264), plus R269 analytic contact inventories `{deuteron,triton,alpha,a5,a6}-core-c2.inv` and golden `core-c2-golden.txt` | `examples/force-sets/set{0,1,2}`, `examples/force-sets/realistic`, `examples/force-sets/bases` | `TestSet0/1/2Examples` (`setN;examples;fast;cli`); realistic A=2/A=3/A=4 job `--check` in `TestCgv2Cli`; `TestTwoRunnerCli` core jobs/goldens |
 
 The 3NF and 4NF are spin- and isospin-independent (SU(4)-invariant)
 separable Gaussian projectors. There is no spin-isospin-dependent 3NF,
@@ -143,7 +144,8 @@ The last column links to the CLI manual.
 | separable central+spin-spin force-set H0 (`SeparablePair`, Set 2) | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | W1 separable singlet/triplet pair (`SeparablePair`) | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | W1 scalar separable 3NF/4NF (`Scalar3NF`/`Model4NF`, optional flag disable) | no (A=2 has no 3NF/4NF) | yes (4NF zero) | yes | yes | yes | [link](manual.md#many-body-projectors) |
-| W1 derivative contacts | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
+| W1 legacy table derivative contacts (`DerivativeContact`) | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
+| W1 analytic derivative pair (`DerivativePair`, S^(2) c2) | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | S + P (ell=1 linear) | L=0 | [link](manual.md#analytic-w1-derivative-pair-derivativepair) |
 | Set-1 standalone incremental W1 nn2b table | 1S0/3S1 | named/pw/scalar | named/pw/scalar | S: 1S0/3S1; P: full linear set; SD: SD/L0<->L2 | L0: 1S0/3S1; SD: SD/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
 | force-set perturbative driver (`--inventory --force-set 0|1|2`) | yes (channel 1S0/3S1) | yes | yes | selected-component S/P/SD | selected-component L0/SD | [link](manual.md#force-set-schema-and-sets-o44) |
 | SU(4) scalar separable 3NF in H0 (legacy/direct) | n/a | yes | yes | yes | yes | [link](manual.md#many-body-projectors) |
@@ -419,7 +421,8 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
 | H0 Set 1 independent parameters | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | H0 Set 2 separable central+spin-spin | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
 | W1 separable central+spin-spin source | yes | yes | yes | yes | yes | [link](manual.md#force-set-schema-and-sets-o44) |
-| W1 derivative contacts | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
+| W1 legacy table derivative contacts (`DerivativeContact`) | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | [link](manual.md#derivative-contacts-and-ope) |
+| W1 analytic derivative pair (`DerivativePair`, S^(2) c2) | 1S0/3S1 | 1S0/3S1 | 1S0/3S1 | S + P (ell=1 linear) | L=0 | [link](manual.md#analytic-w1-derivative-pair-derivativepair) |
 | W1 3NF/4NF | n/a (rejected) | required unless disabled; 4NF zero | required unless disabled | required unless disabled | required unless disabled | [link](manual.md#many-body-projectors) |
 | H0 3NF example default | n/a | Set 0/1 fitted `3nf-h0` in shared `setN.inv`; Set 2 none | Set 0/1 fitted `3nf-h0` in shared `setN.inv`; Set 2 none | none in per-system `nalpha.inv` | none in per-system `a6.inv` | [link](manual.md#force-set-schema-and-sets-o44) |
 | Set-1 W1 table blocks | 1S0/3S1 | L=0: named 1S0/3S1/SD/DS/D3D1/3P0 + valid pw/scalar; L>0: 1S0/3S1 | same | S: 1S0/3S1; P: full linear set; SD: SD/DS/D3D1/L0<->L2 | L0: 1S0/3S1; SD: SD/DS/D3D1/L0<->L2 | [link](manual.md#momentum-space-nn-tables) |
@@ -563,10 +566,11 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   and accepts flags before or after it. The capability report prints
   `cluster: A=5..6` and `capability: ok`.
 - `gausscode-easy` (temporary high-level profile) provides `job`, `run`
-  and `capabilities` for the derivative-free Set-0 core profile
-  (`profile = core`, `set0-core.inv`; A=2 no many-body, A=3 4NF
-  zero/absent, A=4 3NF+4NF active; R263/R264 add derivative-free
-  `a5-core.inv`/`a6-core.inv` profiles). R264 runs the A=5 (S/P,
+  and `capabilities` for the Set-0 core profile (`profile = core`,
+  derivative-free `set0-core.inv` baseline with optional R269 analytic W1
+  `DerivativePair`; A=2 no many-body, A=3 4NF zero/absent, A=4 3NF+4NF
+  active; R263/R264 add derivative-free `a5-core.inv`/`a6-core.inv`
+  profiles). R264 runs the A=5 (S/P,
   **P default**) and A=6 (L=0) selected-component cluster branch using
   analytic cluster primitives without the legacy `PerturbativeSector`
   driver; runs require a positive trap and are energy-only. Canonical
@@ -598,6 +602,32 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   output is CSV/table; radii are deferred (O64) with explicit `n/a` and
   `radii=not-computed`, and radius-dependent options/job keys are
   rejected.
+  R269 adds the analytic coordinate-space W1 `DerivativePair` (S^(2)
+  c2 only) to the two-runner model, `profile=core` reader, easy/expert
+  CLI, capability block (`EngineCapabilities::derivativePair`,
+  `operators: pair.separable,pair.derivative,manybody.scalar` when the
+  term is present; source token `pair.derivative:w1`) and analytic
+  engines: A=2..4 use `explicitSectorDerivativePairPotential` (S-wave
+  L=0; physical `1/R_ref^2` derivative factor), A=5 S/A=6 L=0 use the
+  cluster scalar kernel, and A=5 P uses the linear primitive ell=1
+  kernel with the unnormalized cluster factor `3/(2 pi)`. The new
+  operator takes `derivative_singlet_strength`,
+  `derivative_triplet_strength` (MeV fm^2) and common `range_fm` (fm),
+  plus `regulator`/`source`, and rejects legacy `channel`/`strength`/
+  `table=` fields and `H0` placement. The A=5 P analytic-vs-table
+  parity gate exposed a missing factor 2 in the mean-product terms of
+  the legacy A=5 linear table kernel (the contraction term was
+  unaffected); the A=5 cluster linear table kernel now carries the
+  Gaussian moment's `2(mean products)+contraction` form, matching the
+  analytic projector and the matched contact-table conversion for A=5
+  P/S and A=6 L=0. Range
+  consistency is warn-only and only when `DerivativePair` is present:
+  stderr warnings plus record token
+  `range_warnings=derivative_w1,w1_h0` (only emitted when nonempty);
+  no hard rejection. Dedicated committed inventories
+  `set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv` and golden rows
+  `set0/core-c2-golden.txt` cover all supported scalar/A=5 P kernels
+  without changing `set0-core.inv` or `core-golden.txt`.
 - R257 adds reference-state SVM options shared by both runners for A=3/4
   (`--reference-svm`, `--svm-max-shapes`, `--svm-batch-size`,
   `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`,
@@ -643,14 +673,29 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   against the legacy cluster driver (including full default-P
   row/source-split parity), and `TestTwoRunnerCli` checks the easy CSV
   rows plus expert A=5 S/A=6 L=0 parity and negative cluster controls.
+  R269 adds `set0/core-c2-golden.txt` and dedicated
+  `set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv` contact fixtures
+  (common 1.7 fm ranges, no `range_warnings`), covering A=2..4 S-wave,
+  A=5 P/S and A=6 L=0; `TestTwoRunnerCli` checks the easy CSV rows and
+  records while `TestTwoRunnerEngine` checks kernel parity, finite
+  differences, component diagonality, linearity, stop levels and
+  malformed-input boundaries.
 - Existing `gausscode`/`gausscode-cgv2` behavior, full Set-0 inventory,
-  and O63/O64 boundaries are unchanged; see `manual.md` "Two-runner CLI"
-  and `two-runner-plan.md`.
+  and O63/O64 boundaries are unchanged for the legacy table paths; the
+  analytic core W1 `DerivativePair` slice is landed under O63 while
+  full legacy/Set-1/Set-2 contact migration remains open; see
+  `manual.md` "Two-runner CLI" and `two-runner-plan.md`.
 
 ## Register pointers
 
 - O21: OPE, derivative contacts and S-D couplings (active; remaining
-  P5-3c is optional).
+  P5-3c is optional; R269 lands the analytic core W1 `DerivativePair`
+  S^(2) slice under O63 while legacy P-wave/SD contact paths remain).
+- O63: derivative-contact analytic redesign (open partial; R269 lands
+  the two-runner `profile=core` analytic W1 `DerivativePair` for A=2..4
+  S-wave, A=5 S/P and A=6 L=0 with warn-only range policy and dedicated
+  `core-c2` fixtures/goldens; legacy table `DerivativeContact` and
+  Set-1/Set-2 migration remain open).
 - O30: A=5,6 SU(4)-breaking and generic nn2b forces (closed by R75–R96:
   dense S/P/D/SD cluster solves and generic table kernels in R92, SD
   perturbative response R93, L=2/SD reference SVM R94, PPI-inspired

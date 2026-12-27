@@ -98,6 +98,18 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
                                    const SeparablePairForce &separable,
                                    int ell = 0);
 
+// R269: analytic W1 S-wave derivative pair projector in the A=5,6 explicit
+// cluster basis (ell=0, or ell=1 at A=5). The spatial kernel is S^(2) from
+// CG_FewBody [eq:coord-ct-width-derivative], [eq:coord-ct-a5p-s2],
+// with the permutation assembly of [eq:coord-ct-permutation]; singlet/triplet
+// c2 strengths are in
+// MeV fm^2 with a common range in fm. Returns the (components*shapes)^2
+// matrix in MeV.
+std::vector<double>
+buildClusterDerivativePairPotential(int particles, const Basis &basis,
+                                    const DerivativePairForce &derivative,
+                                    int ell = 0);
+
 // Scalar separable many-body projector terms (body rank 2..4) in the same
 // A=5,6 cluster convention (ell=0, or ell=1 for A=5), divided by the
 // cluster irrep factor as in clusterSpinProblem. Returns the

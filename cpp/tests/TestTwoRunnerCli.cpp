@@ -1314,6 +1314,228 @@ int main() {
     CHECK(readAll(out).find(",false,") != std::string::npos);
   }
 
+  // 5c. R269 analytic W1 S-wave DerivativePair parsing, warnings and
+  // expert flag.
+  {
+    const std::string derivLine =
+        "term label=c2-w1 kind=DerivativePair placement=W1 "
+        "derivative_singlet_strength=0.08 derivative_triplet_strength=-0.03 "
+        "range_fm=1.7 regulator=separable source=example\n";
+    const fs::path coreDeriv = dir / "core-deriv.inv";
+    writeText(coreDeriv, readAll(invCore) + derivLine);
+    const CoreForceSet derivSet = readCoreForceSetInventory(coreDeriv.string());
+    CHECK(derivSet.w1Derivative.has_value());
+    if (derivSet.w1Derivative) {
+      CHECK(derivSet.w1Derivative->label == "c2-w1");
+      CHECK_CLOSE(derivSet.w1Derivative->singletC2MevFm2, 0.08, 1e-12);
+      CHECK_CLOSE(derivSet.w1Derivative->tripletC2MevFm2, -0.03, 1e-12);
+      CHECK_CLOSE(derivSet.w1Derivative->rangeFm, 1.7, 1e-12);
+    }
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreDeriv.string() +
+                         "\" --particles 2",
+                     out, err) == 0);
+    CHECK(readAll(out).find("operators: pair.separable,pair.derivative\n") !=
+          std::string::npos);
+    CHECK(readAll(err).find("W1 SeparablePair range differs from H0 pair "
+                            "range") != std::string::npos);
+    CHECK(readAll(err).find("DerivativePair range differs") ==
+          std::string::npos);
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreDeriv.string() +
+                         "\" --basis \"" + (toys / "triton.txt").string() +
+                         "\"",
+                     out, err) == 0);
+    CHECK(readAll(out).find(
+              "operators: pair.separable,pair.derivative,manybody.scalar\n") !=
+          std::string::npos);
+    const fs::path derivRec = dir / "deriv.rec";
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         coreDeriv.string() +
+                         "\" --force-set 0 --omega0 0.0 --record \"" +
+                         derivRec.string() + "\"",
+                     out, err) == 0);
+    CHECK(recordField(readAll(derivRec), "range_warnings") == "w1_h0");
+
+    const fs::path coreDerivMismatch = dir / "core-deriv-mismatch.inv";
+    writeText(coreDerivMismatch,
+              readAll(invCore) +
+                  "term label=c2-w1 kind=DerivativePair placement=W1 "
+                  "derivative_singlet_strength=0.08 "
+                  "derivative_triplet_strength=-0.03 range_fm=2.0 "
+                  "regulator=separable source=example\n");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" +
+                         coreDerivMismatch.string() + "\" --particles 2",
+                     out, err) == 0);
+    CHECK(readAll(err).find("DerivativePair range differs from W1 "
+                            "SeparablePair range") != std::string::npos);
+    CHECK(readAll(err).find("W1 SeparablePair range differs from H0 pair "
+                            "range") != std::string::npos);
+
+    const fs::path expertDerivCsv = dir / "expert_deriv.csv";
+    const fs::path expertDerivRec = dir / "expert_deriv.rec";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "nalpha.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--pair-w1 -12,1.7,-6,1.7 "
+                         "--derivative-pair 0.08,-0.03,1.7 "
+                         "--component 0 --channel P --omega0 20.0 "
+                         "--csv \"" +
+                         expertDerivCsv.string() + "\" --record \"" +
+                         expertDerivRec.string() + "\"",
+                     out, err) == 0);
+    const auto expertDerivRows = readCsv(expertDerivCsv);
+    CHECK(expertDerivRows.size() == 2 && expertDerivRows[1].size() == 47);
+    CHECK(recordField(readAll(expertDerivRec), "range_warnings") == "w1_h0");
+    CHECK(readAll(err).find("W1 SeparablePair range differs from H0 pair "
+                            "range") != std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "nalpha.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--derivative-pair 0.08,1.7 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("expects c2s,c2t,range") != std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "deuteron.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--derivative-pair 0.08,-0.03,1.7 "
+                         "--derivative-pair 0.04,-0.03,1.7 --check",
+                     out, err) != 0);
+    CHECK(runCapture(expert,
+                     "solve --basis \"" + (toys / "deuteron.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--derivative-pair 0.08,-0.03,1.7 --csv \"" +
+                         expertDerivCsv.string() + "\"",
+                     out, err) == 0);
+    CHECK(readCsv(expertDerivCsv).size() == 3);
+
+    const fs::path coreDerivLegacy = dir / "core-deriv-legacy.inv";
+    writeText(coreDerivLegacy,
+              readAll(invCore) +
+                  "term label=c2-w1 kind=DerivativePair placement=W1 "
+                  "derivative_singlet_strength=0.08 "
+                  "derivative_triplet_strength=-0.03 range_fm=1.7 "
+                  "strength=-0.5 regulator=separable source=example\n");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreDerivLegacy.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find("DerivativePair does not take 'strength'") !=
+          std::string::npos);
+    const fs::path coreDerivH0 = dir / "core-deriv-h0.inv";
+    writeText(coreDerivH0,
+              readAll(invCore) +
+                  "term label=c2-w1 kind=DerivativePair placement=H0 "
+                  "derivative_singlet_strength=0.08 "
+                  "derivative_triplet_strength=-0.03 range_fm=1.7 "
+                  "regulator=separable source=example\n");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreDerivH0.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find("DerivativePair must be placed in W1") !=
+          std::string::npos);
+    const fs::path coreDerivRange = dir / "core-deriv-range.inv";
+    writeText(coreDerivRange,
+              readAll(invCore) +
+                  "term label=c2-w1 kind=DerivativePair placement=W1 "
+                  "derivative_singlet_strength=0.08 "
+                  "derivative_triplet_strength=-0.03 range_fm=0 "
+                  "regulator=separable source=example\n");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreDerivRange.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find("range_fm > 0") != std::string::npos);
+    const fs::path coreDerivDup = dir / "core-deriv-dup.inv";
+    writeText(coreDerivDup,
+              readAll(invCore) + derivLine +
+                  "term label=c2b-w1 kind=DerivativePair placement=W1 "
+                  "derivative_singlet_strength=0.04 "
+                  "derivative_triplet_strength=-0.03 range_fm=1.7 "
+                  "regulator=separable source=example\n");
+    CHECK(runCapture(easy,
+                     "capabilities --inventory \"" + coreDerivDup.string() +
+                         "\" --particles 2",
+                     out, err) != 0);
+    CHECK(readAll(err).find("only one W1 DerivativePair") != std::string::npos);
+  }
+
+  // 5d. R269 dedicated Set-0 core DerivativePair inventories and golden
+  // rows.
+  {
+    const std::vector<GoldenRow> goldens =
+        readGolden(set0 / "core-c2-golden.txt");
+    CHECK(goldens.size() == 7);
+    struct C2Run {
+      const char *system;
+      const char *basis;
+      const char *inventory;
+      const char *component;
+      const char *channel;
+      const char *omega0;
+      int rowOffset;
+      int rows;
+    };
+    const C2Run runs[] = {
+        {"deuteron", "deuteron.txt", "deuteron-core-c2.inv", nullptr, nullptr,
+         "0.5", 0, 2},
+        {"triton", "triton.txt", "triton-core-c2.inv", nullptr, nullptr, "0.0",
+         2, 1},
+        {"alpha", "alpha.txt", "alpha-core-c2.inv", nullptr, nullptr, "0.0", 3,
+         1},
+        {"a5", "nalpha.txt", "a5-core-c2.inv", "0", "P", "20.0", 4, 1},
+        {"a5", "nalpha.txt", "a5-core-c2.inv", "1", "S", "20.0", 5, 1},
+        {"a6", "a6.txt", "a6-core-c2.inv", "0", nullptr, "20.0", 6, 1},
+    };
+    for (const C2Run &run : runs) {
+      const fs::path runCsv = dir / ("c2_" + std::string(run.system) + "_" +
+                                     std::to_string(run.rowOffset) + ".csv");
+      const fs::path runRec = dir / ("c2_" + std::string(run.system) + "_" +
+                                     std::to_string(run.rowOffset) + ".rec");
+      std::string args = "run --system " + std::string(run.system) +
+                         " --basis \"" + (toys / run.basis).string() +
+                         "\" --inventory \"" + (set0 / run.inventory).string() +
+                         "\" --force-set 0 --omega0 " + run.omega0;
+      if (run.component)
+        args += std::string(" --component ") + run.component;
+      if (run.channel)
+        args += std::string(" --channel ") + run.channel;
+      args += " --csv \"" + runCsv.string() + "\" --record \"" +
+              runRec.string() + "\"";
+      CHECK(runCapture(easy, args, out, err) == 0);
+      CHECK(readAll(err).find("warning") == std::string::npos);
+      const auto rows = readCsv(runCsv);
+      CHECK((int)rows.size() == run.rows + 1);
+      if ((int)rows.size() != run.rows + 1)
+        continue;
+      for (int r = 0; r < run.rows; ++r) {
+        const auto &csvRow = rows[(size_t)r + 1];
+        if (csvRow.size() != 47)
+          continue;
+        const GoldenRow &g = goldens[(size_t)run.rowOffset + (size_t)r];
+        CHECK(csvRow[0] == g.system);
+        CHECK(csvRow[1] == g.channel);
+        CHECK(std::stoi(csvRow[5]) == g.referenceRank);
+        CHECK(std::stoi(csvRow[6]) == g.totalRank);
+        CHECK(std::stoi(csvRow[7]) == g.responseDimension);
+        CHECK_CLOSE(std::stod(csvRow[8]), g.e0, 1e-9);
+        CHECK_CLOSE(std::stod(csvRow[9]), g.e1, 1e-9);
+        CHECK_CLOSE(std::stod(csvRow[12]), g.e2, 1e-9);
+        CHECK_CLOSE(std::stod(csvRow[13]), g.cumulative, 1e-9);
+        const std::string expectedParam =
+            std::string("example-set0-core-") + run.system + "-c2";
+        CHECK(csvRow[43] == expectedParam);
+      }
+      const std::string recText = readAll(runRec);
+      CHECK(recordField(recText, "status") == "ok");
+      CHECK(recText.find("range_warnings=") == std::string::npos);
+    }
+  }
+
   // 6. Low-level expert explicit analytic `perturb`: parity with high-level
   // Set-0 core triton (energies/ranks/response/n/a radii) plus record.
   {

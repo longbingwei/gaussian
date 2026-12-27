@@ -104,6 +104,7 @@ class AnalyticEngine final : public Engine {
   EngineCapabilities capabilities() const override {
     EngineCapabilities c;
     c.pairSeparable = true;
+    c.derivativePair = true;
     c.manyBodyScalar = true;
     c.minManyBodyRank = 3;
     c.maxManyBodyRank = 4;
@@ -247,6 +248,17 @@ class AnalyticEngine final : public Engine {
                      request.particles, activeBasis, request.basisRangeFm,
                      runCase.twoS, runCase.twoT, 0, w1),
                  "pair.separable:w1");
+      }
+      if (terms.w1Derivative) {
+        DerivativePairForce dp;
+        dp.singletC2MevFm2 = terms.w1Derivative->singletC2MevFm2;
+        dp.tripletC2MevFm2 = terms.w1Derivative->tripletC2MevFm2;
+        dp.rangeFm = terms.w1Derivative->rangeFm;
+        addDense(terms.w1DerivativeLabel,
+                 explicitSectorDerivativePairPotential(
+                     request.particles, activeBasis, request.basisRangeFm,
+                     runCase.twoS, runCase.twoT, 0, dp),
+                 "pair.derivative:w1");
       }
       int mbIndex = 0;
       for (const OperatorTerm &term : request.operators.terms) {
