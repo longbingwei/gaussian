@@ -177,6 +177,7 @@ class ClusterEngine final : public Engine {
         m.kinetic.size() != (size_t)n * n || m.rho.size() != (size_t)n * n)
       throw std::logic_error("cluster engine: cluster matrix size mismatch");
     std::vector<double> hPrim((size_t)n * n, 0.0);
+#pragma omp parallel for schedule(static) if (hPrim.size() >= 4096)
     for (size_t z = 0; z < hPrim.size(); ++z)
       hPrim[z] = m.kinetic[z] + cTrap * m.rho[z];
     if (!terms.h0ManyBody.empty()) {
@@ -184,6 +185,7 @@ class ClusterEngine final : public Engine {
           A, request.basis0, force, info.orbitalL, comp);
       if (mb.size() != hPrim.size())
         throw std::logic_error("cluster engine: many-body size mismatch");
+#pragma omp parallel for schedule(static) if (hPrim.size() >= 4096)
       for (size_t z = 0; z < hPrim.size(); ++z)
         hPrim[z] += mb[z];
     }
@@ -192,6 +194,7 @@ class ClusterEngine final : public Engine {
           A, request.basis0, h0, info.orbitalL, comp);
       if (pv.size() != hPrim.size())
         throw std::logic_error("cluster engine: H0 pair size mismatch");
+#pragma omp parallel for schedule(static) if (hPrim.size() >= 4096)
       for (size_t z = 0; z < hPrim.size(); ++z)
         hPrim[z] += pv[z];
     }

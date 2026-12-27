@@ -22,6 +22,10 @@
 #include <string>
 #include <vector>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 using namespace gausscode;
 
 namespace {
@@ -295,7 +299,7 @@ Basis syntheticClusterBasis(int particles, int shapes) {
 }
 
 void runTwoRunnerBenchmark(const std::string &root) {
-  std::printf("BENCH R274 (times in ms; OMP threads from environment)\n");
+  std::printf("BENCH two-runner (times in ms; OMP threads from environment)\n");
   const struct {
     const char *label;
     const char *path;
@@ -869,6 +873,51 @@ int main() {
       CHECK(threw);
     }
   }
+
+#ifdef _OPENMP
+  // R276 cluster serial/OpenMP parity on a shape count above the parallel
+  // threshold (16): spin matrices plus separable/derivative pair operators.
+  {
+    const Basis b5 = syntheticClusterBasis(5, 16);
+    const PhysConst pc;
+    const double rangeFm = 2.0;
+    const SeparablePairForce sep{-12.0, 1.7, -6.0, 1.7};
+    const DerivativePairForce dp{0.5, 0.25, 1.7};
+    auto maxDiff = [](const std::vector<double> &a,
+                      const std::vector<double> &b) {
+      CHECK(a.size() == b.size());
+      double diff = 0.0, scale = 0.0;
+      for (size_t z = 0; z < std::min(a.size(), b.size()); ++z) {
+        diff = std::max(diff, std::fabs(a[z] - b[z]));
+        scale = std::max({scale, std::fabs(a[z]), std::fabs(b[z])});
+      }
+      return diff <= 1e-12 * std::max(1.0, scale);
+    };
+    const int originalThreads = omp_get_max_threads();
+    omp_set_num_threads(1);
+    const ClusterSpinMatrices spinSerial =
+        buildClusterSpinMatrices(5, b5, rangeFm, pc, 1);
+    const std::vector<double> sepSerial =
+        buildClusterSeparablePairPotential(5, b5, sep, 1);
+    const std::vector<double> dpSerial =
+        buildClusterDerivativePairPotential(5, b5, dp, 1);
+    omp_set_num_threads(4);
+    const ClusterSpinMatrices spinParallel =
+        buildClusterSpinMatrices(5, b5, rangeFm, pc, 1);
+    const std::vector<double> sepParallel =
+        buildClusterSeparablePairPotential(5, b5, sep, 1);
+    const std::vector<double> dpParallel =
+        buildClusterDerivativePairPotential(5, b5, dp, 1);
+    omp_set_num_threads(originalThreads);
+    CHECK(maxDiff(spinSerial.overlap, spinParallel.overlap));
+    CHECK(maxDiff(spinSerial.kinetic, spinParallel.kinetic));
+    CHECK(maxDiff(spinSerial.rho, spinParallel.rho));
+    CHECK(maxDiff(spinSerial.central, spinParallel.central));
+    CHECK(maxDiff(spinSerial.spin, spinParallel.spin));
+    CHECK(maxDiff(sepSerial, sepParallel));
+    CHECK(maxDiff(dpSerial, dpParallel));
+  }
+#endif
 
   // A=2 deuteron: two channel cases, no many-body terms.
   {

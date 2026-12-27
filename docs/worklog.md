@@ -1,3 +1,26 @@
+# 2026-12-27: R276 port OpenMP shape-row parallelism to cluster builders
+
+- Added OpenMP shape-row loops (same `kParallelMinShapes = 16`
+  threshold) to `buildClusterSpinMatrices` (both ell=2 and scalar/linear
+  spin loops plus symmetrization), `buildClusterSeparablePairPotential`,
+  `buildClusterDerivativePairPotential` and
+  `buildClusterPairWavePotential`; `EngineCluster` hPrim combination
+  loops use a 4096-element threshold. Pair builders use an OpenMP max
+  reduction for the selected-component mixing diagnostics; every output
+  element remains owned by one shape-pair iteration.
+- Added a serial-vs-OpenMP-4 parity check in `TestTwoRunnerEngine` for
+  A=5 n=16 spin/separable/derivative matrices.
+- Microbenchmark (`GAUSSCODE_TWO_RUNNER_BENCHMARK=1`, 4 vs 1 threads,
+  `OPENBLAS_NUM_THREADS=1`):
+  - cluster A=5 n=16: spin full `16.7 -> 7.2` ms, separable
+    `95.7 -> 31.3` ms, derivative `108.0 -> 36.9` ms (~2.3-3x);
+  - cluster A=6 n=16: spin full `168.2 -> 63.6` ms, separable
+    `1745 -> 581` ms, derivative `2009 -> 668` ms (~2.7-3x);
+  - explicit A=4 320: `~9.0 -> 2.9 s` full, W1 separable `2.50 -> 0.72`
+    s, W1 derivative `2.65 -> 0.77` s.
+- Checks: `TestTwoRunnerEngine` passed; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-27: R275 cache shared cluster pair blocks, ket setup and explicit separable setup
 
 - Added thread-safe bounded caches for cluster `ClusterPairBlocks`

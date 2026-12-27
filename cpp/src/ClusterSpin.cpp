@@ -29,6 +29,10 @@ namespace gausscode {
 
 namespace {
 
+// Tiny cluster bases are faster serially; use the same shape threshold as
+// the explicit-sector assembly loops (R247/R248/R276).
+constexpr int kParallelMinShapes = 16;
+
 // Cache the full-permutation rotated ket buffers for cluster operators. The
 // basis fingerprint includes widths and directions, so a changed basis cannot
 // reuse stale entries; keep a bounded cache because test/CLI runs may visit
@@ -351,6 +355,7 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
     std::vector<double> smallR((size_t)n * n, 0.0);
     std::vector<double> smallC((size_t)n * n, 0.0);
     std::vector<double> spin((size_t)N * N, 0.0);
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
     for (int i = 0; i < n; ++i) {
       const double *Bi = &basis.widths[(size_t)i * d * d];
       const double *ui = &basis.directions[(size_t)i * d];
@@ -413,6 +418,7 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
     out.kinetic = copyBlockDiag(smallT);
     out.rho = copyBlockDiag(smallR);
     out.central = copyBlockDiag(smallC);
+#pragma omp parallel for schedule(static) if (N >= kParallelMinShapes)
     for (int r = 0; r < N; ++r)
       for (int c = r + 1; c < N; ++c) {
         const double s =
@@ -472,6 +478,7 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
   const auto kbPtr = clusterKetBuffersCached(A, basis);
   const KetBuffers &kb = *kbPtr;
   std::vector<double> spin((size_t)N * N, 0.0);
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     for (int j = 0; j <= i; ++j) {
@@ -528,6 +535,7 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
         }
     }
   }
+#pragma omp parallel for schedule(static) if (N >= kParallelMinShapes)
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
       const double s =
@@ -618,6 +626,8 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
   const auto kbPtr = clusterKetBuffersCached(A, basis);
   const KetBuffers &kb = *kbPtr;
   std::vector<double> zero5((size_t)d, 0.0);
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)     \
+    reduction(max : selectedScale, selectedOff)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *ui =
@@ -694,6 +704,7 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
     throw std::invalid_argument(
         "cluster separable pair potential mixes internal cluster components; "
         "select a diagonal component channel");
+#pragma omp parallel for schedule(static) if (N >= kParallelMinShapes)
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
       const double val =
@@ -766,6 +777,8 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
   const auto kbPtr = clusterKetBuffersCached(A, basis);
   const KetBuffers &kb = *kbPtr;
   std::vector<double> zero5((size_t)d, 0.0);
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)     \
+    reduction(max : selectedScale, selectedOff)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     const double *ui =
@@ -837,6 +850,7 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
     throw std::invalid_argument(
         "cluster derivative pair potential mixes internal cluster components; "
         "select a diagonal component channel");
+#pragma omp parallel for schedule(static) if (N >= kParallelMinShapes)
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
       const double val =
@@ -981,6 +995,7 @@ std::vector<double> buildClusterPairWavePotential(int particles,
   for (int a = 0; a < np; ++a)
     wd[(size_t)a] = table.w[a] * table.p[a] * table.p[a];
   std::vector<double> out((size_t)N * N, 0.0);
+#pragma omp parallel for schedule(dynamic, 1) if (n >= kParallelMinShapes)
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
     for (int j = 0; j <= i; ++j) {
@@ -1024,6 +1039,7 @@ std::vector<double> buildClusterPairWavePotential(int particles,
         }
     }
   }
+#pragma omp parallel for schedule(static) if (N >= kParallelMinShapes)
   for (int r = 0; r < N; ++r)
     for (int c = r + 1; c < N; ++c) {
       const double s = 0.5 * (out[(size_t)r * N + c] + out[(size_t)c * N + r]);
