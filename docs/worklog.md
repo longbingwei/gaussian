@@ -1,3 +1,21 @@
+# 2026-12-27: R279 A=3,4 explicit-sector L/S/T/MT/J plumbing (PairSeparable/ManyBody)
+
+- Extended `RunCase` with `orbitalL` and optional `twoJ`; `RunnerServices`
+  now accepts A=3/4 explicit sectors with L=0/1/2, validates `twoMT`
+  against T, selects `l1Basis`/`l2Basis` when present, validates
+  direction-bearing bases, and rejects mixed L within one request.
+- Extended `EngineAnalytic` to validate L/S/T/MT/J and directions, pass
+  `runCase.orbitalL` through all explicit calls, label retained blocks by
+  L, and reject L=2 reference SVM and L>0 `DerivativePair` until its
+  kernel phase.
+- Updated the legacy parity test helper to propagate `orbitalL` and
+  `twoMT`; added A=3/A=4 L=1/2 `PairSeparable` + `ManyBodyScalar` parity,
+  J-degeneracy, and L/J/MT/direction/A=2 validation tests.
+- Updated the working plan with the SVM policy (fixed-basis primary;
+  L=2 reference SVM rejected) and the L=2 `DerivativePair` scope decision.
+- Checks: `TestTwoRunnerEngine` passed; clang-format dry-run and
+  `git diff --check` clean.
+
 # 2026-12-27: R278 address R274-R277 audit findings (exception safety, cache bounds, parity coverage)
 
 - Protected the new cluster OpenMP shape loops (`buildClusterSpinMatrices`

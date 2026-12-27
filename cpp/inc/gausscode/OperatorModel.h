@@ -60,6 +60,12 @@ struct RunCase {
   int twoT{0};
   std::optional<int> twoMT;
   std::string channel;
+  // A=3,4 explicit reference orbital angular momentum (0, 1 or 2). A=2
+  // and A=5/6 cluster cases leave this zero. twoJ is optional metadata for
+  // sector validation/provenance; current scalar force models are
+  // J-independent.
+  int orbitalL{0};
+  std::optional<int> twoJ{std::nullopt};
 };
 
 struct ReferenceSvmRunOptions {

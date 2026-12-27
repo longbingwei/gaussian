@@ -20,6 +20,53 @@
 namespace gausscode {
 namespace {
 
+void validateExplicitRunCase(const RunRequest &request,
+                             const RunCase &runCase) {
+  const int particles = request.particles;
+  const Basis &basis = request.basis0;
+  if (particles == 2 && runCase.orbitalL != 0)
+    throw std::invalid_argument(
+        "analytic engine: A=2 supports orbitalL=0 only");
+  if (particles != 3 && particles != 4)
+    return;
+  if (runCase.orbitalL < 0 || runCase.orbitalL > 2)
+    throw std::invalid_argument(
+        "analytic engine: A=3,4 explicit orbitalL must be 0, 1 or 2");
+  if (runCase.twoS < 0 || runCase.twoT < 0 || runCase.twoS > particles ||
+      runCase.twoT > particles || ((runCase.twoS - particles) % 2) != 0 ||
+      ((runCase.twoT - particles) % 2) != 0)
+    throw std::invalid_argument("analytic engine: invalid S/T sector");
+  if (runCase.twoJ) {
+    const int twoL = 2 * runCase.orbitalL;
+    if (*runCase.twoJ < 0 || *runCase.twoJ < std::abs(twoL - runCase.twoS) ||
+        *runCase.twoJ > twoL + runCase.twoS ||
+        ((*runCase.twoJ - twoL - runCase.twoS) % 2) != 0)
+      throw std::invalid_argument("analytic engine: invalid J/parity sector");
+  }
+  if (runCase.twoMT && (std::abs(*runCase.twoMT) > runCase.twoT ||
+                        ((runCase.twoT - *runCase.twoMT) % 2) != 0))
+    throw std::invalid_argument("analytic engine: invalid twoMT for T sector");
+  if (runCase.orbitalL > 0) {
+    const int d = particles - 1;
+    if ((int)basis.directions.size() != basis.shapes * d)
+      throw std::invalid_argument(
+          "analytic engine: L>0 requires direction-bearing basis");
+    for (int i = 0; i < basis.shapes; ++i) {
+      double norm2 = 0.0;
+      for (int k = 0; k < d; ++k) {
+        const double v = basis.directions[(size_t)i * d + k];
+        if (!std::isfinite(v))
+          throw std::invalid_argument(
+              "analytic engine: L>0 basis directions must be finite");
+        norm2 += v * v;
+      }
+      if (!(std::isfinite(norm2) && norm2 > 0.0))
+        throw std::invalid_argument(
+            "analytic engine: L>0 basis directions must be nonzero");
+    }
+  }
+}
+
 engine::ValidatedCoreTerms validateTerms(const RunRequest &request) {
   if (request.particles < 2 || request.particles > 4)
     throw std::invalid_argument("analytic engine supports A=2..4");
@@ -94,8 +141,27 @@ engine::ValidatedCoreTerms validateTerms(const RunRequest &request) {
     throw std::invalid_argument(
         "analytic engine: SVM checkpoint options require reference SVM");
   }
-  return engine::validateCoreOperators(request.operators, request.particles,
-                                       "analytic engine");
+  for (size_t i = 0; i < request.cases.size(); ++i) {
+    validateExplicitRunCase(request, request.cases[i]);
+    if (request.particles == 3 || request.particles == 4) {
+      if (request.cases[i].orbitalL != request.cases.front().orbitalL)
+        throw std::invalid_argument(
+            "analytic engine: mixed orbital L within one RunRequest is not "
+            "supported");
+      if (request.referenceSvm.enabled && request.cases[i].orbitalL > 1)
+        throw std::invalid_argument(
+            "analytic engine: reference SVM supports explicit L=0/1 only");
+    }
+  }
+  engine::ValidatedCoreTerms terms = engine::validateCoreOperators(
+      request.operators, request.particles, "analytic engine");
+  if (terms.w1Derivative) {
+    for (const RunCase &runCase : request.cases)
+      if (runCase.orbitalL != 0)
+        throw std::invalid_argument(
+            "analytic engine: DerivativePair currently supports L=0 only");
+  }
+  return terms;
 }
 
 class AnalyticEngine final : public Engine {
@@ -176,6 +242,7 @@ class AnalyticEngine final : public Engine {
         svmOptions.checkpointPath = request.referenceSvm.checkpointPath;
         svmOptions.resumeCheckpoint = request.referenceSvm.resume;
         svmOptions.physConst = request.physConst;
+        svmOptions.referenceOrbitalL = runCase.orbitalL;
         const SvmBasisGenerator generator =
             trialSvmGenerator(request.particles, svmForce, request.basis0,
                               request.physConst, batch, maxShapes, seed);
@@ -199,13 +266,15 @@ class AnalyticEngine final : public Engine {
         diagnostic.resumed = svm.checkpointResumed;
         result.referenceSvm.push_back(diagnostic);
       }
+      const int orbitalL = runCase.orbitalL;
       const ExplicitSectorStates states = explicitSectorStates(
           request.particles, activeBasis, force, h0, runCase.twoS, runCase.twoT,
-          request.h0Mev, request.overlapTolerance, request.physConst, 0, true);
+          request.h0Mev, request.overlapTolerance, request.physConst, orbitalL,
+          true);
       if (states.rank < 1)
         throw std::runtime_error("analytic engine: empty reference space");
       RetainedBlock block;
-      block.label = "L=0";
+      block.label = "L=" + std::to_string(orbitalL);
       block.map = states.map;
       block.h0 = states.h0;
       const RetainedSpace space = directSumRetained({block});
@@ -246,7 +315,7 @@ class AnalyticEngine final : public Engine {
         addDense(terms.w1PairLabel,
                  explicitSeparablePairPotential(
                      request.particles, activeBasis, request.basisRangeFm,
-                     runCase.twoS, runCase.twoT, 0, w1),
+                     runCase.twoS, runCase.twoT, orbitalL, w1),
                  "pair.separable:w1");
       }
       if (terms.w1Derivative) {
@@ -257,7 +326,7 @@ class AnalyticEngine final : public Engine {
         addDense(terms.w1DerivativeLabel,
                  explicitSectorDerivativePairPotential(
                      request.particles, activeBasis, request.basisRangeFm,
-                     runCase.twoS, runCase.twoT, 0, dp),
+                     runCase.twoS, runCase.twoT, orbitalL, dp),
                  "pair.derivative:w1");
       }
       int mbIndex = 0;
@@ -268,9 +337,9 @@ class AnalyticEngine final : public Engine {
         const ForceTerm ft =
             engine::toForceTerm(*term.manyBody, "analytic engine W1 term");
         addDense(term.label,
-                 explicitSectorManyBodyOperator(request.particles, activeBasis,
-                                                {ft}, request.basisRangeFm,
-                                                runCase.twoS, runCase.twoT, 0),
+                 explicitSectorManyBodyOperator(
+                     request.particles, activeBasis, {ft}, request.basisRangeFm,
+                     runCase.twoS, runCase.twoT, orbitalL),
                  "manybody.scalar:" + std::to_string(++mbIndex));
       }
       const SourceSet sources = buildSources(space, reference, denseTerms);

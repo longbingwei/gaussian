@@ -152,6 +152,7 @@ PerturbativeSectorSpec makeLegacySpec(const RunRequest &req,
   spec.h0Mev = req.h0Mev;
   spec.twoS = runCase.twoS;
   spec.twoT = runCase.twoT;
+  spec.twoMT = runCase.twoMT;
   spec.overlapTolerance = req.overlapTolerance;
   spec.physConst = req.physConst;
   spec.stop = req.stop == RunStop::H0
@@ -163,6 +164,8 @@ PerturbativeSectorSpec makeLegacySpec(const RunRequest &req,
     spec.clusterChannel.clear();
     spec.orbitalL =
         req.particles == 5 ? (req.clusterChannel == "S" ? 0 : 1) : 0;
+  } else if (req.particles == 3 || req.particles == 4) {
+    spec.orbitalL = runCase.orbitalL;
   }
 
   for (const OperatorTerm &term : req.operators.terms) {
@@ -293,6 +296,27 @@ Basis syntheticClusterBasis(int particles, int shapes) {
       basis.widths[((size_t)k * d + a) * d + a] =
           0.8 + 0.13 * ((k + 2 * a) % 7);
       basis.directions[(size_t)k * d + a] = 0.2 + 0.05 * ((a + k) % 5);
+    }
+  }
+  return basis;
+}
+
+Basis syntheticExplicitBasis(int particles, int shapes) {
+  const int d = particles - 1;
+  Basis basis;
+  basis.particles = particles;
+  basis.dim = d;
+  basis.shapes = shapes;
+  basis.widths.assign((size_t)shapes * d * d, 0.0);
+  basis.directions.assign((size_t)shapes * d, 0.0);
+  for (int k = 0; k < shapes; ++k) {
+    for (int a = 0; a < d; ++a) {
+      basis.widths[((size_t)k * d + a) * d + a] =
+          0.8 + 0.13 * ((k + 2 * a) % 7);
+      double v = (double)((k + 2 * a) % 5) - 2.0;
+      if (v == 0.0)
+        v = 0.5;
+      basis.directions[(size_t)k * d + a] = v;
     }
   }
   return basis;
@@ -995,6 +1019,134 @@ int main() {
     }
   }
 #endif
+
+  // R279: A=3,4 explicit-sector L/S/T/MT/J parity for the scalar core models.
+  {
+    auto makeExplicitSectorRequest = [&](int particles, int L, int twoS,
+                                         int twoT, int twoJ,
+                                         std::optional<int> twoMT) {
+      RunRequest req;
+      req.particles = particles;
+      req.system = particles == 3 ? "triton" : "alpha";
+      req.basis0 = syntheticExplicitBasis(particles, 3);
+      RunCase rc;
+      rc.twoS = twoS;
+      rc.twoT = twoT;
+      rc.twoMT = twoMT;
+      rc.channel = "L=" + std::to_string(L);
+      rc.orbitalL = L;
+      rc.twoJ = twoJ;
+      req.cases = {rc};
+      req.h0Mev = 2.0;
+      req.overlapTolerance = 1e-8;
+      req.basisRangeFm = 2.0;
+      req.physConst = PhysConst{};
+      req.parameterSet = "test-explicit";
+      req.forceSet = "0";
+      req.h0Model = "su4-common";
+      req.operators.terms.push_back(
+          pairTerm(OperatorPlacement::H0, "nn-h0", -17.0, -17.0, 2.0));
+      req.operators.terms.push_back(manyBodyTerm(
+          OperatorPlacement::H0, "3nf-h0", 3, 1.0, 12.1012896718457));
+      req.operators.terms.push_back(
+          pairTerm(OperatorPlacement::W1, "pair-w1", -12.0, -6.0, 1.7));
+      req.operators.terms.push_back(
+          manyBodyTerm(OperatorPlacement::W1, "3nf-w1", 3, 2.0, -4.0));
+      return req;
+    };
+    auto compareExplicit = [&](const RunRequest &req) {
+      const std::unique_ptr<Engine> analytic = makeAnalyticEngine();
+      const RunResult res = analytic->solve(req);
+      CHECK(res.rows.size() == 1);
+      if (res.rows.empty())
+        return;
+      const PerturbativeSectorSpec spec = makeLegacySpec(req, req.cases[0]);
+      const PerturbativeSystem sys = buildPerturbativeSystem(spec);
+      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
+      CHECK_CLOSE(res.rows[0].e0Mev, lv.e0, 1e-9);
+      CHECK_CLOSE(res.rows[0].e1Mev, lv.e1, 1e-9);
+      CHECK_CLOSE(res.rows[0].e2Mev, lv.e2, 1e-9);
+      CHECK_CLOSE(res.rows[0].cumulativeMev, lv.cumulative, 1e-9);
+    };
+    const RunRequest a3L1 = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+    const RunRequest a3L2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
+    const RunRequest a4L1 = makeExplicitSectorRequest(4, 1, 0, 0, 2, 0);
+    const RunRequest a4L2 = makeExplicitSectorRequest(4, 2, 0, 0, 4, 0);
+    compareExplicit(a3L1);
+    compareExplicit(a3L2);
+    compareExplicit(a4L1);
+    compareExplicit(a4L2);
+    // J-degeneracy for the current scalar models.
+    {
+      const std::unique_ptr<Engine> analytic = makeAnalyticEngine();
+      const RunRequest a3J1 = makeExplicitSectorRequest(3, 1, 1, 3, 1, -3);
+      const RunResult r1 = analytic->solve(a3J1);
+      const RunResult r3 = analytic->solve(a3L1);
+      CHECK(r1.rows.size() == 1 && r3.rows.size() == 1);
+      if (!r1.rows.empty() && !r3.rows.empty())
+        CHECK_CLOSE(r1.rows[0].e0Mev, r3.rows[0].e0Mev, 1e-12);
+    }
+    // Validation of L, J, MT, directions, A=2 L>0, and Phase-1 DerivativePair
+    // gate.
+    {
+      const std::unique_ptr<Engine> analytic = makeAnalyticEngine();
+      RunRequest bad = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+      bad.cases[0].orbitalL = 3;
+      bool threw = false;
+      try {
+        analytic->validate(bad);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      bad = makeExplicitSectorRequest(3, 1, 1, 3, 0, -3);
+      threw = false;
+      try {
+        analytic->validate(bad);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      bad = makeExplicitSectorRequest(3, 1, 1, 3, 3, 4);
+      threw = false;
+      try {
+        analytic->validate(bad);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      bad = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+      bad.basis0.directions.assign(bad.basis0.shapes * bad.basis0.dim, 0.0);
+      threw = false;
+      try {
+        analytic->validate(bad);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      RunRequest a2 = makeRequest(toy + "deuteron.txt", 2,
+                                  {RunCase{0, 2, std::nullopt, "1S0"}});
+      a2.cases[0].orbitalL = 1;
+      a2.cases[0].twoJ = 2;
+      threw = false;
+      try {
+        analytic->validate(a2);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      RunRequest deriv = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+      deriv.operators.terms.push_back(
+          derivativeTerm("c2-w1", 0.08, -0.03, 1.7));
+      threw = false;
+      try {
+        (void)analytic->solve(deriv);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+    }
+  }
 
   // A=2 deuteron: two channel cases, no many-body terms.
   {

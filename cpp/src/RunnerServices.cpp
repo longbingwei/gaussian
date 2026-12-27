@@ -289,6 +289,42 @@ PerturbativeSummaryContext makeSummaryContext(const CoreForceSet &fs,
   return ctx;
 }
 
+const Basis *selectReferenceBasis(const Fixture &fixture, int orbitalL) {
+  if ((fixture.particles == 3 || fixture.particles == 4) && orbitalL == 1 &&
+      fixture.hasL1Basis)
+    return &fixture.l1Basis;
+  if ((fixture.particles == 3 || fixture.particles == 4) && orbitalL == 2 &&
+      fixture.hasL2Basis)
+    return &fixture.l2Basis;
+  return &fixture.basis;
+}
+
+void validateReferenceBasisDirections(const Basis &basis, int orbitalL,
+                                      int particles) {
+  if (orbitalL <= 0)
+    return;
+  if (particles != 3 && particles != 4)
+    throw std::runtime_error(
+        "explicit orbital L>0 is only supported for A=3,4");
+  const int d = basis.dim;
+  if ((int)basis.directions.size() != basis.shapes * d)
+    throw std::runtime_error(
+        "A=3,4 L>0 reference basis requires direction vectors");
+  for (int i = 0; i < basis.shapes; ++i) {
+    double norm2 = 0.0;
+    for (int k = 0; k < d; ++k) {
+      const double v = basis.directions[(size_t)i * d + k];
+      if (!std::isfinite(v))
+        throw std::runtime_error(
+            "A=3,4 L>0 reference basis directions must be finite");
+      norm2 += v * v;
+    }
+    if (!(std::isfinite(norm2) && norm2 > 0.0))
+      throw std::runtime_error(
+          "A=3,4 L>0 reference basis requires nonzero directions");
+  }
+}
+
 std::vector<RunCase> makeRunCases(int particles, const std::string &sectorText,
                                   const std::string &clusterChannel,
                                   const Fixture &fixture,
@@ -342,11 +378,17 @@ std::vector<RunCase> makeRunCases(int particles, const std::string &sectorText,
         "A=3,4 runs require a fixture sector or sector job key");
   }
   validateSector(sector);
-  if (sector.L != 0)
+  if (sector.L < 0 || sector.L > 2)
     throw std::runtime_error(
-        "two-runner core engines support L=0 reference sectors only (got L=" +
+        "two-runner core engines support A=3,4 explicit L=0,1,2 only (got " +
         std::to_string(sector.L) + ")");
-  return {RunCase{sector.twoS, sector.twoT, twoMT, sectorLabel(sector)}};
+  if (twoMT) {
+    if (std::abs(*twoMT) > sector.twoT || ((sector.twoT - *twoMT) % 2) != 0)
+      throw std::runtime_error(
+          "two_mt is invalid for the selected A=3,4 isospin sector");
+  }
+  return {RunCase{sector.twoS, sector.twoT, twoMT, sectorLabel(sector),
+                  sector.L, sector.twoJ}};
 }
 
 RunRequest makeRunRequest(const Fixture &fixture, const std::string &system,
@@ -366,10 +408,23 @@ RunRequest makeRunRequest(const Fixture &fixture, const std::string &system,
         "spin-local basis force");
   if (!(fixture.kernelForce.rangeFm > 0.0))
     throw std::runtime_error("two-runner basis fixture has invalid range");
+  int orbitalL = 0;
+  if (fixture.particles == 3 || fixture.particles == 4) {
+    if (cases.empty())
+      throw std::runtime_error("A=3,4 run requires at least one case");
+    orbitalL = cases.front().orbitalL;
+    for (const RunCase &runCase : cases)
+      if (runCase.orbitalL != orbitalL)
+        throw std::runtime_error(
+            "A=3,4 mixed orbital L within one RunRequest is not supported");
+  }
+  const Basis *referenceBasis = selectReferenceBasis(fixture, orbitalL);
+  validateReferenceBasisDirections(*referenceBasis, orbitalL,
+                                   fixture.particles);
   RunRequest request;
   request.particles = fixture.particles;
   request.system = system;
-  request.basis0 = fixture.basis;
+  request.basis0 = *referenceBasis;
   request.cases = cases;
   request.clusterChannel = fixture.particles == 5 ? "P" : "";
   request.h0Mev = h0Mev;
