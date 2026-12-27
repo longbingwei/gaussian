@@ -1,3 +1,22 @@
+# 2026-12-27: R275 cache shared cluster pair blocks, ket setup and explicit separable setup
+
+- Added thread-safe bounded caches for cluster `ClusterPairBlocks`
+  (`clusterPairBlocksCached`), full-permutation `KetBuffers` used by
+  `ClusterSpin` operators (keyed by `basisFingerprint`), and
+  `explicitClusterWeights` (keyed by A/component). Replaced repeated
+  `spatialWeights(A)` calls in the cluster pair builders with the cached
+  pair-block permutation count.
+- Made the explicit `SeparableSetup` cache keyed by
+  `(basisFingerprint, twoS, twoT, orbitalL, withPairBlocks)` with a
+  bounded cache returning `shared_ptr<const SeparableSetup>`, so
+  `EngineAnalytic` H0 and W1 separable/derivative/many-body source
+  assembly reuse the same rotated widths, permutation matrices and pair
+  blocks. Public value-return APIs are unchanged.
+- Added a cache identity/data parity check to `TestTwoRunnerEngine`.
+  Checks: `TestTwoRunnerEngine`, `TestClusterStates`,
+  `TestClusterSolves` passed; clang-format dry-run and `git diff --check`
+  clean.
+
 # 2026-12-27: R274 remove two-runner dead work and record microbenchmark baseline
 
 - Explicit A=2..4: added an internal `energyOnly` path to

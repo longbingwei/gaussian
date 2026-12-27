@@ -2,6 +2,7 @@
 // perturbation driver for the Set-0 core operator set (PairSeparable +
 // scalar 3NF/4NF, H0/W1, L=0 reference block). Radii are intentionally
 // deferred (O64) and checked as not computed.
+#include "gausscode/Cluster.h"
 #include "gausscode/ClusterSpin.h"
 #include "gausscode/EftOperators.h"
 #include "gausscode/Engine.h"
@@ -794,6 +795,14 @@ int main() {
         threw = true;
       }
       CHECK(threw);
+      const auto cachedPair =
+          clusterPairBlocksCached(c.particles, ClusterPairOperator::Project1S0);
+      const auto cachedPairAgain =
+          clusterPairBlocksCached(c.particles, ClusterPairOperator::Project1S0);
+      CHECK(cachedPair.get() == cachedPairAgain.get());
+      CHECK(
+          cachedPair->data ==
+          clusterPairBlocks(c.particles, ClusterPairOperator::Project1S0).data);
     }
     {
       const Fixture fx5 = readFixture(toy + "nalpha.txt");

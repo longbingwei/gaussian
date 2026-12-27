@@ -73,6 +73,10 @@ struct ClusterPairBlocks {
 };
 
 ClusterPairBlocks clusterPairBlocks(int particles, ClusterPairOperator op);
+// Thread-safe cached variant for repeated cluster assembly calls; returns a
+// shared read-only block table keyed by (particles, operator).
+std::shared_ptr<const ClusterPairBlocks>
+clusterPairBlocksCached(int particles, ClusterPairOperator op);
 
 // General pair spin-isospin transition |s ms'><s ms| P^t_{ij} in the
 // explicit cluster internal basis (N) for the same permutation/pair

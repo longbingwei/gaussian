@@ -10,8 +10,13 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <numeric>
 #include <stdexcept>
+#include <tuple>
 
 #include <lapacke.h>
 
@@ -546,9 +551,9 @@ struct SeparableSetup {
   std::vector<std::vector<MatrixD>> pairBlocks; // [s*2+t][q][k]
 };
 
-SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
-                                     int twoS, int twoT, int orbitalL,
-                                     bool withPairBlocks) {
+std::shared_ptr<const SeparableSetup>
+prepareSeparableSetup(int particles, const Basis &basis, int twoS, int twoT,
+                      int orbitalL, bool withPairBlocks) {
   if (particles < 2 || particles > 4)
     throw std::invalid_argument("explicit sector matrices support A=2..4");
   if (particles == 2 && orbitalL != 0)
@@ -567,6 +572,20 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
         orbitalL == 2
             ? "L=2 explicit sector requires basis directions (global vectors)"
             : "L=1 explicit sector requires basis directions (global vectors)");
+  // Shared setup cache: EngineAnalytic reuses the same basis/sector for H0
+  // and every W1 pair source. The basis fingerprint keys exact contents; a
+  // bounded cache avoids retaining many large test bases.
+  using CacheKey = std::tuple<std::uint64_t, int, int, int, bool>;
+  const CacheKey cacheKey{basisFingerprint(basis), twoS, twoT, orbitalL,
+                          withPairBlocks};
+  static std::mutex cacheMutex;
+  static std::map<CacheKey, std::shared_ptr<const SeparableSetup>> cache;
+  {
+    std::lock_guard<std::mutex> lock(cacheMutex);
+    auto it = cache.find(cacheKey);
+    if (it != cache.end())
+      return it->second;
+  }
   SeparableSetup out;
   out.A = A;
   out.d = d;
@@ -648,7 +667,12 @@ SeparableSetup prepareSeparableSetup(int particles, const Basis &basis,
               multiply(proj[(size_t)k], out.permBlocks[(size_t)q], out.dim);
     }
   }
-  return out;
+  auto shared = std::make_shared<const SeparableSetup>(std::move(out));
+  std::lock_guard<std::mutex> lock(cacheMutex);
+  if (cache.size() >= 8)
+    cache.erase(cache.begin());
+  auto inserted = cache.emplace(cacheKey, shared);
+  return inserted.first->second;
 }
 
 std::vector<double>
@@ -759,9 +783,9 @@ std::vector<double> explicitSeparablePairPotential(
     throw std::invalid_argument("separable pair force: invalid singlet range");
   if (separable.tripletMev != 0.0 && !(separable.tripletRangeFm > 0.0))
     throw std::invalid_argument("separable pair force: invalid triplet range");
-  const SeparableSetup st =
+  const auto stPtr =
       prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, true);
-  return separablePairPotentialImpl(st, basis, rangeScaleFm, orbitalL,
+  return separablePairPotentialImpl(*stPtr, basis, rangeScaleFm, orbitalL,
                                     separable);
 }
 
@@ -774,8 +798,9 @@ std::vector<double> explicitSectorDerivativePairPotential(
   if (orbitalL != 0)
     throw std::invalid_argument(
         "explicitSectorDerivativePairPotential supports orbitalL=0 only");
-  const SeparableSetup st =
+  const auto stPtr =
       prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, true);
+  const SeparableSetup &st = *stPtr;
   const int A = st.A, d = st.d, n = st.n, dim = st.dim;
   const double r2 = rangeScaleFm * rangeScaleFm;
   const double kappa = 4.0 * r2 / (derivative.rangeFm * derivative.rangeFm);
@@ -957,9 +982,9 @@ std::vector<double> manyBodyMatrixImpl(const SeparableSetup &st,
 std::vector<double> explicitSectorManyBodyMatrix(
     int particles, const Basis &basis, const std::vector<ForceTerm> &terms,
     double rangeScaleFm, int twoS, int twoT, int orbitalL) {
-  const SeparableSetup st =
+  const auto stPtr =
       prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL, false);
-  return manyBodyMatrixImpl(st, basis, terms, rangeScaleFm, orbitalL);
+  return manyBodyMatrixImpl(*stPtr, basis, terms, rangeScaleFm, orbitalL);
 }
 
 // Primitive spin-local H0 pieces of one explicit (S,T) sector in MeV; shared
@@ -1017,20 +1042,20 @@ ExplicitSpinPrimitive buildExplicitSpinPrimitive(
     out.h[idx] = value;
   }
   const bool needSetup = separable != nullptr || !force.terms.empty();
-  SeparableSetup setup;
+  std::shared_ptr<const SeparableSetup> setup;
   if (needSetup)
     setup = prepareSeparableSetup(particles, basis, twoS, twoT, orbitalL,
                                   separable != nullptr);
   if (separable != nullptr) {
     const std::vector<double> v = separablePairPotentialImpl(
-        setup, basis, force.rangeFm, orbitalL, *separable);
+        *setup, basis, force.rangeFm, orbitalL, *separable);
 #pragma omp parallel for schedule(static) if (shapes >= kParallelMinShapes)
     for (long long k = 0; k < blockSize; ++k)
       out.h[(size_t)k] += v[(size_t)k];
   }
   if (!force.terms.empty()) {
     const std::vector<double> v =
-        manyBodyMatrixImpl(setup, basis, force.terms, force.rangeFm, orbitalL);
+        manyBodyMatrixImpl(*setup, basis, force.terms, force.rangeFm, orbitalL);
 #pragma omp parallel for schedule(static) if (shapes >= kParallelMinShapes)
     for (long long k = 0; k < blockSize; ++k)
       out.h[(size_t)k] += v[(size_t)k];

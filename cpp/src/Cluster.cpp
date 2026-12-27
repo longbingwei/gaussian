@@ -166,6 +166,17 @@ double clusterPermutationOverlap(const ClusterInternalState &bra,
 }
 
 std::vector<double> explicitClusterWeights(int particles, int component) {
+  // The weights depend only on (A, component) and cost an O(A! * 4^A)
+  // overlap sweep, so keep a small bounded cache (vectors are copied out to
+  // preserve the value-return API).
+  static std::mutex mutex;
+  static std::map<std::pair<int, int>, std::vector<double>> cache;
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = cache.find({particles, component});
+    if (it != cache.end())
+      return it->second;
+  }
   const auto states = clusterInternalStates(particles);
   if (component < 0 || component >= (int)states.size())
     throw std::invalid_argument("explicitClusterWeights: bad component");
@@ -180,6 +191,8 @@ std::vector<double> explicitClusterWeights(int particles, int component) {
     const double c = clusterPermutationOverlap(chi, chi, sw.labels[p]);
     weights[p] = permutationSign(sw.labels[p]) * c / factorial;
   }
+  std::lock_guard<std::mutex> lock(mutex);
+  cache.emplace(std::make_pair(particles, component), weights);
   return weights;
 }
 
@@ -472,6 +485,22 @@ clusterPairTransitionBlocks(int particles, int s, int t, int msPrime, int ms) {
     }
   }
   return out;
+}
+
+std::shared_ptr<const ClusterPairBlocks>
+clusterPairBlocksCached(int particles, ClusterPairOperator op) {
+  static std::mutex mutex;
+  static std::map<std::pair<int, int>, std::shared_ptr<const ClusterPairBlocks>>
+      cache;
+  const auto key = std::make_pair(particles, (int)op);
+  std::lock_guard<std::mutex> lock(mutex);
+  auto it = cache.find(key);
+  if (it == cache.end())
+    it = cache
+             .emplace(key, std::make_shared<ClusterPairBlocks>(
+                               clusterPairBlocks(particles, op)))
+             .first;
+  return it->second;
 }
 
 std::shared_ptr<const ClusterPairTransitionBlocks>

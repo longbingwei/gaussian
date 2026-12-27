@@ -6,6 +6,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
 
 #include "gausscode/Cluster.h"
@@ -13,6 +17,7 @@
 #include "gausscode/Geometry.h"
 #include "gausscode/Interaction.h"
 #include "gausscode/Kernel.h"
+#include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/MultiForce.h"
 #include "gausscode/Orbital.h"
@@ -23,6 +28,30 @@
 namespace gausscode {
 
 namespace {
+
+// Cache the full-permutation rotated ket buffers for cluster operators. The
+// basis fingerprint includes widths and directions, so a changed basis cannot
+// reuse stale entries; keep a bounded cache because test/CLI runs may visit
+// many bases.
+std::shared_ptr<const KetBuffers> clusterKetBuffersCached(int particles,
+                                                          const Basis &basis) {
+  static std::mutex mutex;
+  static std::map<std::uint64_t, std::shared_ptr<const KetBuffers>> cache;
+  const std::uint64_t key = basisFingerprint(basis);
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = cache.find(key);
+    if (it != cache.end())
+      return it->second;
+  }
+  auto buffers = std::make_shared<KetBuffers>(
+      ketBuffers(particles, basis, false, nullptr));
+  std::lock_guard<std::mutex> lock(mutex);
+  if (cache.size() >= 8)
+    cache.erase(cache.begin());
+  auto inserted = cache.emplace(key, buffers);
+  return inserted.first->second;
+}
 
 // Cholesky inverse and determinant of a small SPD matrix (d <= 5). The
 // local-pair kernel calls this once per (shape, rotated shape, permutation),
@@ -306,16 +335,17 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
     out.central.assign((size_t)N * N, 0.0);
     out.spin.assign((size_t)N * N, 0.0);
     const std::vector<double> wCluster = explicitClusterWeights(A, 0);
-    const SpatialWeights sw = spatialWeights(A);
-    const int nperm = (int)sw.labels.size();
     const Geometry geo(A);
     const auto &frames = geo.frames();
     const int npair = geo.nPairs();
-    const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+    const auto kbPtr = clusterKetBuffersCached(A, basis);
+    const KetBuffers &kb = *kbPtr;
     const CartesianWeight w20 = solidHarmonicWeight(0);
     const double formWidth = 4.0 / (rangeFm * rangeFm);
-    const ClusterPairBlocks spinBlocks =
-        clusterPairBlocks(A, ClusterPairOperator::SpinSpin);
+    const auto spinBlocksPtr =
+        clusterPairBlocksCached(A, ClusterPairOperator::SpinSpin);
+    const ClusterPairBlocks &spinBlocks = *spinBlocksPtr;
+    const int nperm = spinBlocks.permutations;
     std::vector<double> smallO((size_t)n * n, 0.0);
     std::vector<double> smallT((size_t)n * n, 0.0);
     std::vector<double> smallR((size_t)n * n, 0.0);
@@ -432,13 +462,15 @@ ClusterSpinMatrices buildClusterSpinMatrices(int particles, const Basis &basis,
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const int npair = geo.nPairs();
-  const ClusterPairBlocks spinBlocks =
-      clusterPairBlocks(A, ClusterPairOperator::SpinSpin);
+  const auto spinBlocksPtr =
+      clusterPairBlocksCached(A, ClusterPairOperator::SpinSpin);
+  const ClusterPairBlocks &spinBlocks = *spinBlocksPtr;
   const int nperm = spinBlocks.permutations;
   if (nperm != (A == 5 ? 120 : 720))
     throw std::runtime_error(
         "buildClusterSpinMatrices: unexpected permutation count");
-  const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+  const auto kbPtr = clusterKetBuffersCached(A, basis);
+  const KetBuffers &kb = *kbPtr;
   std::vector<double> spin((size_t)N * N, 0.0);
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
@@ -561,10 +593,12 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
   double w2 = 0.0;
   for (int z = 0; z < 9; ++z)
     w2 += w20[(size_t)z] * w20[(size_t)z];
-  const ClusterPairBlocks p1 =
-      clusterPairBlocks(A, ClusterPairOperator::Project1S0);
-  const ClusterPairBlocks p3 =
-      clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+  const auto p1Ptr =
+      clusterPairBlocksCached(A, ClusterPairOperator::Project1S0);
+  const auto p3Ptr =
+      clusterPairBlocksCached(A, ClusterPairOperator::Project3S1);
+  const ClusterPairBlocks &p1 = *p1Ptr;
+  const ClusterPairBlocks &p3 = *p3Ptr;
   auto pairBlocksDiagonal = [&](const ClusterPairBlocks &pb) {
     for (int q = 0; q < pb.permutations; ++q)
       for (int k = 0; k < pb.pairs; ++k)
@@ -577,12 +611,12 @@ buildClusterSeparablePairPotential(int particles, const Basis &basis,
   const bool selectedFast =
       selected && (separable.singletMev == 0.0 || pairBlocksDiagonal(p1)) &&
       (separable.tripletMev == 0.0 || pairBlocksDiagonal(p3));
-  const SpatialWeights sw = spatialWeights(A);
-  const int nperm = (int)sw.labels.size();
+  const int nperm = p1.permutations;
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const int npair = geo.nPairs();
-  const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+  const auto kbPtr = clusterKetBuffersCached(A, basis);
+  const KetBuffers &kb = *kbPtr;
   std::vector<double> zero5((size_t)d, 0.0);
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
@@ -706,10 +740,12 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
   double w2 = 0.0;
   for (int z = 0; z < 9; ++z)
     w2 += w20[(size_t)z] * w20[(size_t)z];
-  const ClusterPairBlocks p1 =
-      clusterPairBlocks(A, ClusterPairOperator::Project1S0);
-  const ClusterPairBlocks p3 =
-      clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+  const auto p1Ptr =
+      clusterPairBlocksCached(A, ClusterPairOperator::Project1S0);
+  const auto p3Ptr =
+      clusterPairBlocksCached(A, ClusterPairOperator::Project3S1);
+  const ClusterPairBlocks &p1 = *p1Ptr;
+  const ClusterPairBlocks &p3 = *p3Ptr;
   auto pairBlocksDiagonal = [&](const ClusterPairBlocks &pb) {
     for (int q = 0; q < pb.permutations; ++q)
       for (int k = 0; k < pb.pairs; ++k)
@@ -723,12 +759,12 @@ buildClusterDerivativePairPotential(int particles, const Basis &basis,
       selected &&
       (derivative.singletC2MevFm2 == 0.0 || pairBlocksDiagonal(p1)) &&
       (derivative.tripletC2MevFm2 == 0.0 || pairBlocksDiagonal(p3));
-  const SpatialWeights sw = spatialWeights(A);
-  const int nperm = (int)sw.labels.size();
+  const int nperm = p1.permutations;
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const int npair = geo.nPairs();
-  const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+  const auto kbPtr = clusterKetBuffersCached(A, basis);
+  const KetBuffers &kb = *kbPtr;
   std::vector<double> zero5((size_t)d, 0.0);
   for (int i = 0; i < n; ++i) {
     const double *Bi = &basis.widths[(size_t)i * d * d];
@@ -929,15 +965,18 @@ std::vector<double> buildClusterPairWavePotential(int particles,
   const auto states = clusterInternalStates(A);
   const int nint = (int)states.size();
   const int N = n * nint;
-  const ClusterPairBlocks op1 =
-      clusterPairBlocks(A, ClusterPairOperator::Project1S0);
-  const ClusterPairBlocks op3 =
-      clusterPairBlocks(A, ClusterPairOperator::Project3S1);
+  const auto op1Ptr =
+      clusterPairBlocksCached(A, ClusterPairOperator::Project1S0);
+  const auto op3Ptr =
+      clusterPairBlocksCached(A, ClusterPairOperator::Project3S1);
+  const ClusterPairBlocks &op1 = *op1Ptr;
+  const ClusterPairBlocks &op3 = *op3Ptr;
   const int nperm = op1.permutations;
   const Geometry geo(A);
   const auto &frames = geo.frames();
   const int npair = geo.nPairs();
-  const KetBuffers kb = ketBuffers(A, basis, false, nullptr);
+  const auto kbPtr = clusterKetBuffersCached(A, basis);
+  const KetBuffers &kb = *kbPtr;
   std::vector<double> wd((size_t)np);
   for (int a = 0; a < np; ++a)
     wd[(size_t)a] = table.w[a] * table.p[a] * table.p[a];
