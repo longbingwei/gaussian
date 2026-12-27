@@ -1081,6 +1081,9 @@ int main() {
     CHECK(recordField(jobRecord, "command") == "job");
     CHECK(recordField(jobRecord, "system") == "triton");
     CHECK(recordField(jobRecord, "force_set") == "0");
+    CHECK(recordField(jobRecord, "orbital_l") == "0");
+    CHECK(recordField(jobRecord, "two_mt") == "1");
+    CHECK(recordField(jobRecord, "two_j") == "1");
     CHECK(recordField(jobRecord, "stop_at") == "W1");
     CHECK(recordField(jobRecord, "radii") == "not-computed");
     CHECK(recordField(jobRecord, "status") == "ok");
@@ -1595,6 +1598,55 @@ int main() {
     const std::string l1Check = readAll(out);
     CHECK(l1Check.find("profile: explicit\n") != std::string::npos);
     CHECK(l1Check.find("particles: 3\n") != std::string::npos);
+
+    // R283: end-to-end record provenance for explicit L=1/2 and optional
+    // two_mt, plus explicit rejection of L=2 reference SVM.
+    const fs::path tinyL1 = dir / "tiny_triton_l1.txt";
+    CHECK(runCapture(expert,
+                     "basis triton --kind spin-local --family trial "
+                     "--shapes 2 --seed 11 --range 2.0 --strength 0 "
+                     "--spin-strength 0 --traps 5.0 --orbital-l 1 "
+                     "--sector 1,1,3,3,-1 --out \"" +
+                         tinyL1.string() + "\"",
+                     out, err) == 0);
+    const fs::path l1Rec = dir / "tiny_triton_l1.rec";
+    CHECK(runCapture(expert,
+                     "solve --basis \"" + tinyL1.string() +
+                         "\" --pair-h0 -17,2,-17,2 --sector 1,1,3,3,-1 "
+                         "--two-mt -3 --omega0 5.0 --record \"" +
+                         l1Rec.string() + "\"",
+                     out, err) == 0);
+    const std::string l1Record = readAll(l1Rec);
+    CHECK(recordField(l1Record, "orbital_l") == "1");
+    CHECK(recordField(l1Record, "two_mt") == "-3");
+    CHECK(recordField(l1Record, "two_j") == "3");
+
+    const fs::path tinyL2 = dir / "tiny_triton_l2.txt";
+    CHECK(runCapture(expert,
+                     "basis triton --kind spin-local --family trial "
+                     "--shapes 2 --seed 11 --range 2.0 --strength 0 "
+                     "--spin-strength 0 --traps 5.0 --orbital-l 2 "
+                     "--sector 2,1,3,3,1 --out \"" +
+                         tinyL2.string() + "\"",
+                     out, err) == 0);
+    const fs::path l2Rec = dir / "tiny_triton_l2.rec";
+    CHECK(runCapture(expert,
+                     "solve --basis \"" + tinyL2.string() +
+                         "\" --pair-h0 -17,2,-17,2 --sector 2,1,3,3,1 "
+                         "--omega0 5.0 --record \"" +
+                         l2Rec.string() + "\"",
+                     out, err) == 0);
+    const std::string l2Record = readAll(l2Rec);
+    CHECK(recordField(l2Record, "orbital_l") == "2");
+    CHECK(recordField(l2Record, "two_mt").empty());
+    CHECK(recordField(l2Record, "two_j") == "3");
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + tinyL2.string() +
+                         "\" --pair-h0 -17,2,-17,2 --sector 2,1,3,3,1 "
+                         "--reference-svm --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("reference SVM supports explicit L=0/1 only") !=
+          std::string::npos);
   }
 
   // 7. Expert `solve` defaults to H0; check/explain validate engine support;

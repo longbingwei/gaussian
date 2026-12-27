@@ -276,7 +276,10 @@ Set-0 core only:
 | tables/OPE/tensor/momentum | not initial | add later behind engine port |
 
 Set-0 core W1 therefore contains the separable pair plus 3NF/4NF; it is
-not empty after disabling contacts.
+not empty after disabling contacts. For A=3/4 explicit `L>0` primitives,
+`ManyBodyScalar` terms with `b=A` have an empty spectator space and
+vanish (A=3 3NF and A=4 4NF); A=4 3NF remains nonzero. This projector
+convention is preserved and tested at L=1/2.
 
 ### Low-level `gausscode-expert`
 
@@ -494,6 +497,11 @@ RunResult      rows/observables/diagnostics/provenance
     first slice is too large).
 - Add SVM as runner options:
   - reference SVM end-to-end for the analytic engine (initial scope);
+  - fixed-basis solves are primary for A<=6; existing A=3/4 L=0
+    reference SVM is unchanged, L=1 reuses `referenceOrbitalL=1`, L=2
+    reference SVM is rejected explicitly, and response SVM remains
+    force-agnostic/unextended; SVM scaling/checkpoint expansion is
+    deferred (O68);
   - response-SVM option/service boundary now; full response selection
     is the next sub-slice, not a separate CLI.
 - Tests:

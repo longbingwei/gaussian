@@ -569,8 +569,11 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   and `capabilities` for the Set-0 core profile (`profile = core`,
   derivative-free `set0-core.inv` baseline with optional R269 analytic W1
   `DerivativePair`; A=2 no many-body, A=3 4NF zero/absent, A=4 3NF+4NF
-  active; R263/R264 add derivative-free `a5-core.inv`/`a6-core.inv`
-  profiles). R264 runs the A=5 (S/P,
+  active; in the explicit L>0 primitives any `ManyBodyScalar` term with
+  body rank `b=A` has an empty spectator space and vanishes, so A=3 3NF
+  and A=4 4NF are zero at L=1/2 while A=4 3NF remains nonzero; R263/R264
+  add derivative-free `a5-core.inv`/`a6-core.inv` profiles). R264 runs
+  the A=5 (S/P,
   **P default**) and A=6 (L=0) selected-component cluster branch using
   analytic cluster primitives without the legacy `PerturbativeSector`
   driver; runs require a positive trap and are energy-only. Canonical
@@ -656,9 +659,13 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   selected kets into E2 and reporting status/kets/case fields;
   `response_svm_kets=0` when response SVM is off, and no-W1-source runs
   report converged with zero kets; `--response-candidates` remains the
-  explicit
-  candidate-shape boundary until L=2 response support lands
-  (responseShapeSvm capability false).
+  explicit candidate-shape boundary until L=2 response support lands
+  (responseShapeSvm capability false). Fixed-basis solves are the primary
+  A<=6 path: existing A=3/4 L=0 reference SVM is unchanged, L=1 reuses
+  `SvmOptions::referenceOrbitalL=1`, L=2 reference SVM is rejected
+  explicitly, response SVM stays force-agnostic/unextended, and
+  checkpoint hashes are not expanded for L/S/T/J/M_T; additional A<=6
+  SVM features and A>=7/8 scaling are deferred (O68).
 - R261/R262 add `gausscode-expert basis` backed by the shared
   `BasisService` (`BasisService.cpp`/`BasisCli.cpp` in
   `gausscode_basis_service`); generation/import covers L=0/L=1/L=2

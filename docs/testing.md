@@ -228,7 +228,12 @@ CTest targets:
   support for `PairSeparable`, `ManyBodyScalar` and `DerivativePair`
   (direction-bearing bases for L>0), carrying S/T/MT/J validation and
   record provenance, rejecting L=2 reference SVM, and adding explicit
-  A=3/A=4 L=1/2 finite-difference and two-runner parity checks.
+  A=3/A=4 L=1/2 finite-difference and two-runner parity checks. R283
+  adds the plan-audit checks: A=3 3NF/A=4 4NF zero and A=4 3NF nonzero
+  at L=1/2, mixed-L and parity-invalid M_T rejection, L=2 J-degeneracy,
+  M_T independence, DerivativePair L=1/2 source E0/linearity checks,
+  L=1 reference-SVM initial-energy parity, L=1/L=2 response-SVM smoke,
+  and end-to-end A=3 L=1/L=2 record provenance (`two_mt`/`two_j`).
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

@@ -1,3 +1,25 @@
+# 2026-12-27: R283 audit of R279-R282 explicit L/S/T/MT/J slice
+
+- Audit found stale `docs/manual.md` paragraphs still claiming two-runner
+  A=3/4 L>0 sectors were rejected and omitting the new record tokens;
+  rewrote the L/J/M_T support text, record grammar, SVM policy and
+  ManyBodyScalar `b=A` documentation.
+- Added the plan-mandated acceptance coverage: A=3 3NF/A=4 4NF vanish
+  and A=4 3NF stays nonzero at L=1/2; mixed-L, parity-invalid M_T,
+  L=2 J-degeneracy, M_T independence, DerivativePair L=1/2 source
+  E0/linearity, A=4 L=2 derivative source, L=1 reference-SVM
+  initial-energy parity, L=1/L=2 response-SVM smoke, and end-to-end
+  A=3 L=1/L=2 record provenance including optional `two_mt`.
+- Filed O68 for the deferred A<=6 explicit-sector SVM policy/scaling
+  (fixed-basis primary, L=0/1 reference SVM only, L=2 reference SVM
+  rejected, response SVM unchanged, revisit A>=7/8/large pools after an
+  incremental candidate-row evaluator); updated `docs/README.md`,
+  `docs/forces.md`, `docs/manual.md`, `docs/testing.md` and
+  `docs/two-runner-plan.md`.
+- Checks: `TestTwoRunnerEngine` and `TestTwoRunnerCli` passed;
+  clang-format dry-run and `git diff --check` clean. No production
+  kernel/engine logic changes were needed.
+
 # 2026-12-27: R282 record provenance, SVM policy and documentation
 
 - Added minimal A=3,4 record provenance (`orbital_l`, optional `two_mt`,

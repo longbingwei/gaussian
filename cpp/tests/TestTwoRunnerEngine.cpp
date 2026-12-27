@@ -1116,7 +1116,7 @@ int main() {
     compareExplicit(a3L2);
     compareExplicit(a4L1);
     compareExplicit(a4L2);
-    // J-degeneracy for the current scalar models.
+    // J-degeneracy and M_T independence for the current scalar models.
     {
       const std::unique_ptr<Engine> analytic = makeAnalyticEngine();
       const RunRequest a3J1 = makeExplicitSectorRequest(3, 1, 1, 3, 1, -3);
@@ -1125,6 +1125,17 @@ int main() {
       CHECK(r1.rows.size() == 1 && r3.rows.size() == 1);
       if (!r1.rows.empty() && !r3.rows.empty())
         CHECK_CLOSE(r1.rows[0].e0Mev, r3.rows[0].e0Mev, 1e-12);
+      const RunRequest a3L2J5 = makeExplicitSectorRequest(3, 2, 1, 3, 5, -3);
+      const RunResult rL2J3 = analytic->solve(a3L2);
+      const RunResult rL2J5 = analytic->solve(a3L2J5);
+      CHECK(rL2J3.rows.size() == 1 && rL2J5.rows.size() == 1);
+      if (!rL2J3.rows.empty() && !rL2J5.rows.empty())
+        CHECK_CLOSE(rL2J3.rows[0].e0Mev, rL2J5.rows[0].e0Mev, 1e-12);
+      const RunRequest a3MtOther = makeExplicitSectorRequest(3, 1, 1, 3, 3, -1);
+      const RunResult rMtOther = analytic->solve(a3MtOther);
+      CHECK(rMtOther.rows.size() == 1);
+      if (!rMtOther.rows.empty() && !r3.rows.empty())
+        CHECK_CLOSE(rMtOther.rows[0].e0Mev, r3.rows[0].e0Mev, 1e-12);
     }
     // Validation of L, J, MT, directions, A=2 L>0, and Phase-1 DerivativePair
     // gate.
@@ -1155,6 +1166,27 @@ int main() {
         threw = true;
       }
       CHECK(threw);
+      // Parity-invalid M_T (|M_T| <= T but twoT - twoMT odd).
+      bad = makeExplicitSectorRequest(3, 1, 1, 3, 3, -2);
+      threw = false;
+      try {
+        analytic->validate(bad);
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
+      // Mixed L within one RunRequest is rejected.
+      RunRequest mixed = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+      mixed.cases.push_back(
+          makeExplicitSectorRequest(3, 2, 1, 3, 3, -3).cases.front());
+      threw = false;
+      try {
+        analytic->validate(mixed);
+      } catch (const std::exception &error) {
+        threw = std::string(error.what()).find("mixed orbital L") !=
+                std::string::npos;
+      }
+      CHECK(threw);
       bad = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
       bad.basis0.directions.assign(bad.basis0.shapes * bad.basis0.dim, 0.0);
       threw = false;
@@ -1176,21 +1208,53 @@ int main() {
       }
       CHECK(threw);
       RunRequest deriv = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
+      const RunResult dbase = analytic->solve(deriv);
+      CHECK(dbase.rows.size() == 1);
       deriv.operators.terms.push_back(
           derivativeTerm("c2-w1", 0.08, -0.03, 1.7));
       const RunResult dres = analytic->solve(deriv);
       CHECK(dres.rows.size() == 1);
-      if (!dres.rows.empty())
+      if (!dres.rows.empty()) {
         CHECK(std::fabs(dres.rows[0].e1Mev) > 1e-12);
+        if (!dbase.rows.empty()) {
+          CHECK_CLOSE(dres.rows[0].e0Mev, dbase.rows[0].e0Mev, 1e-12);
+          RunRequest deriv2 = deriv;
+          deriv2.operators.terms.back() =
+              derivativeTerm("c2-w1", 0.16, -0.06, 1.7);
+          const RunResult dres2 = analytic->solve(deriv2);
+          CHECK(dres2.rows.size() == 1);
+          if (!dres2.rows.empty())
+            CHECK_CLOSE(dres2.rows[0].e1Mev - dbase.rows[0].e1Mev,
+                        2.0 * (dres.rows[0].e1Mev - dbase.rows[0].e1Mev), 1e-9);
+        }
+      }
       RunRequest derivL2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
+      const RunResult dbaseL2 = analytic->solve(derivL2);
+      CHECK(dbaseL2.rows.size() == 1);
       derivL2.operators.terms.push_back(
           derivativeTerm("c2-w1", 0.08, -0.03, 1.7));
       const RunResult dresL2 = analytic->solve(derivL2);
       CHECK(dresL2.rows.size() == 1);
-      if (!dresL2.rows.empty())
+      if (!dresL2.rows.empty()) {
         CHECK(std::fabs(dresL2.rows[0].e1Mev) > 1e-12);
+        if (!dbaseL2.rows.empty())
+          CHECK_CLOSE(dresL2.rows[0].e0Mev, dbaseL2.rows[0].e0Mev, 1e-12);
+      }
+      RunRequest derivA4L2 = makeExplicitSectorRequest(4, 2, 0, 0, 4, 0);
+      const RunResult dbaseA4L2 = analytic->solve(derivA4L2);
+      CHECK(dbaseA4L2.rows.size() == 1);
+      derivA4L2.operators.terms.push_back(
+          derivativeTerm("c2-w1", 0.08, -0.03, 1.7));
+      const RunResult dresA4L2 = analytic->solve(derivA4L2);
+      CHECK(dresA4L2.rows.size() == 1);
+      if (!dresA4L2.rows.empty()) {
+        CHECK(std::fabs(dresA4L2.rows[0].e1Mev) > 1e-12);
+        if (!dbaseA4L2.rows.empty())
+          CHECK_CLOSE(dresA4L2.rows[0].e0Mev, dbaseA4L2.rows[0].e0Mev, 1e-12);
+      }
       // SVM policy: L=1 reference SVM is wired to the existing linear
-      // option; L=2 reference SVM is explicitly rejected.
+      // option; L=2 reference SVM is explicitly rejected; response SVM is
+      // force-agnostic and works on L=1/L=2 retained states.
       RunRequest refL1 = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
       refL1.referenceSvm.enabled = true;
       refL1.referenceSvm.batchSize = 1;
@@ -1201,6 +1265,14 @@ int main() {
       const RunResult refRes = analytic->solve(refL1);
       CHECK(refRes.rows.size() == 1);
       CHECK(refRes.referenceSvm.size() == 1);
+      if (!refRes.rows.empty() && !refRes.referenceSvm.empty() &&
+          !dres.rows.empty()) {
+        CHECK_CLOSE(refRes.referenceSvm[0].initialEnergy, dres.rows[0].e0Mev,
+                    1e-9);
+        CHECK(refRes.referenceSvm[0].finalEnergy <=
+              refRes.referenceSvm[0].initialEnergy + 1e-8);
+        CHECK(refRes.rows[0].e0Mev <= dres.rows[0].e0Mev + 1e-8);
+      }
       RunRequest refL2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
       refL2.referenceSvm = refL1.referenceSvm;
       threw = false;
@@ -1210,6 +1282,44 @@ int main() {
         threw = true;
       }
       CHECK(threw);
+      for (int L : {1, 2}) {
+        RunRequest respReq = makeExplicitSectorRequest(3, L, 1, 3, 3, -3);
+        respReq.responseSvm.enabled = true;
+        respReq.responseSvm.maxKets = 3;
+        const RunResult respRes = analytic->solve(respReq);
+        CHECK(respRes.rows.size() == 1);
+        if (!respRes.rows.empty()) {
+          CHECK(respRes.rows[0].responseSvm != "off");
+          CHECK(respRes.rows[0].responseSvmKets >= 0 &&
+                respRes.rows[0].responseSvmKets <= 3);
+          CHECK(std::isfinite(respRes.rows[0].e2Mev));
+        }
+      }
+    }
+    // R283: scalar many-body b=A behavior at L>0 (empty spectator space):
+    // A=3 3NF and A=4 4NF vanish; A=4 3NF remains nonzero.
+    {
+      const Basis b3 = syntheticExplicitBasis(3, 3);
+      const Basis b4 = syntheticExplicitBasis(4, 3);
+      const ForceTerm t3{3, 1.0, 2.0};
+      const ForceTerm t4{4, 1.2, 1.5};
+      auto maxAbs = [](const std::vector<double> &v) {
+        double m = 0.0;
+        for (double x : v)
+          m = std::max(m, std::fabs(x));
+        return m;
+      };
+      for (int L : {1, 2}) {
+        const std::vector<double> m3 =
+            explicitSectorManyBodyOperator(3, b3, {t3}, 2.0, 1, 1, L);
+        CHECK(maxAbs(m3) == 0.0);
+        const std::vector<double> m4 =
+            explicitSectorManyBodyOperator(4, b4, {t4}, 2.0, 0, 0, L);
+        CHECK(maxAbs(m4) == 0.0);
+        const std::vector<double> m43 =
+            explicitSectorManyBodyOperator(4, b4, {t3}, 2.0, 0, 0, L);
+        CHECK(maxAbs(m43) > 1e-10);
+      }
     }
   }
 

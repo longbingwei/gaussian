@@ -196,14 +196,17 @@ C(A,b) subsets):
 - `kappa > 0` in fm^-2 and `g` in MeV. Repeatable; values are copied
   into the fixture `term` line and matched against inventory H0 terms.
 - Works in the SU(4) spatial solvers and, through the inventory, in the
-  A=3,4 explicit perturbative driver and the A=5,6 cluster perturbative
-  driver (L=0 reference block): `Scalar3NF` is H0; `Model4NF` may be H0,
-  W1 or W2, and a `FittedShift` of `Scalar3NF`/`Model4NF` adds a
-  delta-strength projector in W1/W2 at the base `kappa_fm2` (a zero
-  shift `kappa_fm2` inherits the base value; a nonzero one must match
-  it). The W1 scalar 3NF shift is `FittedShift` of `Scalar3NF` in W1.
-  The SU(4) scalar W1/W2 source matrices are verified against an
-  independent
+  A=3,4 explicit perturbative driver (L=0/1/2 reference blocks) and the
+  A=5,6 cluster perturbative driver (L=0 reference block): `Scalar3NF`
+  is H0; `Model4NF` may be H0, W1 or W2, and a `FittedShift` of
+  `Scalar3NF`/`Model4NF` adds a delta-strength projector in W1/W2 at the
+  base `kappa_fm2` (a zero shift `kappa_fm2` inherits the base value; a
+  nonzero one must match it). The W1 scalar 3NF shift is `FittedShift`
+  of `Scalar3NF` in W1. In the explicit `L>0` primitives the spectator
+  space is empty when `b = A`, so A=3 3NF and A=4 4NF vanish at L=1/L=2
+  while A=4 3NF remains active; this existing projector convention is
+  preserved by the two-runner core and tested for L=1/2. The SU(4)
+  scalar W1/W2 source matrices are verified against an independent
   projected-subset reference and full-Hamiltonian Taylor and
   finite-difference solves in `TestPpiH0`.
 
@@ -1247,9 +1250,11 @@ typed `EngineCapabilities`/`Engine::validateSupport`/`Engine::validate`
 port through a shared capability block: they report the engine name,
 per-A operator families and body-rank range, validate A=2..6 contexts,
 and reject unsupported terms before solving. For A=3/4 the two-runner
-core/expert engines only accept `L=0` reference sectors; `L=1/L=2`
-sector requests are rejected explicitly (`support L=0 reference sectors
-only`). The legacy direct path retains its separate L=1/L=2 support. `reference_svm` and
+core/expert engines accept explicit reference `L=0/1/2` sectors
+(`L>0` requires direction-bearing bases; `l1Basis`/`l2Basis` are
+selected when present) and reject `L>2`, A=2 `L>0`, mixed-L requests
+and invalid J/M_T combinations. The legacy direct path retains its
+separate L=1/L=2 support. `reference_svm` and
 `response_svm` are reported as `A=3..4` (or `unsupported (A=2)` for A=2);
 `response_candidate_svm` is reported as `unsupported (boundary only)`;
 `cluster` is reported as `A=5..6`. The combined engine's
@@ -1268,10 +1273,15 @@ W1 `DerivativePair` (A=5 S scalar, A=5 P linear ell=1, A=6 L=0) with
 For A=3/4 the analytic engines accept explicit reference `L=0/1/2`
 together with the sector S/T/J and optional `M_T`; `L>0` requires
 direction-bearing bases and the scalar force models are J/M_T-independent.
-Reference
-and response SVM remain A=3/4 only (`unsupported (A=5)` for A=5/6);
-SD channels, tensor/OPE/p-wave W1 terms and the dependent L=2
-response-candidate SVM are deferred (O65). Records for A=5/6 emit
+A=3 3NF and A=4 4NF vanish at `L>0` under the empty-spectator `b=A`
+convention, while A=4 3NF remains active. Reference and response SVM
+remain A=3/4 only (`unsupported (A=5)` for A=5/6): fixed-basis solves
+are primary, existing L=0/1 reference SVM is wired through
+`referenceOrbitalL`, L=2 reference SVM is rejected explicitly, and
+response SVM is unchanged (SVM scaling/L=2 follow-up: O68). SD channels,
+tensor/OPE/p-wave W1 terms and the dependent L=2 response-candidate SVM
+are deferred (O65). Records for A=3/4 emit `orbital_l=N`, optional
+`two_mt=M` and optional `two_j=J`; records for A=5/6 emit
 `channel=P|S|L0` and `component=N` tokens; legacy `n-alpha` fixture
 system lines map to canonical `a5`, while user-supplied system keys
 must use `a5`. The same `component`/`channel` options are available on
@@ -1341,8 +1351,14 @@ runs carry no warning token; the temporary-inventory CLI tests cover
 both warning tokens.
 
 `--reference-svm` enables reference-state SVM before the perturbation
-step for A=3/4 only (A=2 rejects with a clear capability error). The
-reference-SVM options `--svm-max-shapes`, `--svm-batch-size`,
+step for A=3/4 only (A=2 rejects with a clear capability error).
+Fixed-basis solves are the primary A<=6 path; for A=3/4 explicit sectors
+the existing L=0 reference SVM is unchanged and L=1 reuses
+`SvmOptions::referenceOrbitalL=1` (nonzero directions required); L=2
+reference SVM is rejected explicitly. Additional A<=6 SVM features,
+checkpoint-hash expansion for L/S/T/J/M_T and A>=7/8 scaling are
+deferred (O68). The reference-SVM options `--svm-max-shapes`,
+`--svm-batch-size`,
 `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`, `--svm-checkpoint`
 and `--svm-resume` require `--reference-svm`; `--svm-resume` also
 requires `--svm-checkpoint`. Defaults: batch size 4, tolerance `1e-8`,
@@ -1402,9 +1418,10 @@ paths until Phase 5.
 H0/W1, the analytic W1 `DerivativePair`
 (`--derivative-pair C2S,C2T,R`, single-use) and scalar 3NF/4NF H0/W1
 (bodyRank 3 or 4); A=2 rejects any many-body term, and check/explain
-enforce the same validation as solve. Its A=3/4 reference sector must be
-`L=0`; `L=1/L=2` sectors are rejected by validation rather than being
-silently treated as L=0.
+enforce the same validation as solve. A=3/4 explicit reference sectors
+accept `L=0/1/2` with a direction-bearing basis (`L>0` requires nonzero
+directions; `l1Basis`/`l2Basis` are selected when present); `L>2` or
+invalid sector J/M_T requests are rejected by validation.
 A=5/6 explicit runs use the cluster branch (`--component` required,
 A=5 channel P default/S, A=6 L=0 only; positive trap); reference and
 response SVM options are rejected for A=5/6. `--derivative-pair` is
@@ -1414,7 +1431,8 @@ runs. Output radii are explicit
 `n/a`. `--record PATH` writes one
 space-separated token line:
 `record: mode=two-runner-easy|two-runner-expert program=... command=...
-system=... [channel=P|S|L0 component=N for A=5/6]
+system=... [orbital_l=N [two_mt=M] [two_j=J] for A=3/4]
+[channel=P|S|L0 component=N for A=5/6]
 profile=core|explicit basis_sha256=... basis_hash=...
 inventory_sha256=... force_set=... h0_model=... parameter_set=...
 traps=... levels=1 stop_at=... overlap_tolerance=...
@@ -1430,7 +1448,8 @@ response_svm_kets=... response_svm_cases=N]
 [range_warnings=derivative_w1,w1_h0] job=...
 status=ok code_version=... code_commit=...`
 (no `; ` separators; expert records use `inventory_sha256=-` and
-`force_set=-`; `range_warnings` appears only when a W1 `DerivativePair`
+`force_set=-`; `two_mt`/`two_j` appear when present;
+`range_warnings` appears only when a W1 `DerivativePair`
 is present and one or both range-consistency warnings fire). Shared
 input adapters/preflight/record/output services live in
 `RunnerServices.h`; no standalone service binaries are added.
