@@ -56,8 +56,9 @@ if [ "${#unexpected[@]}" -ne 0 ]; then
 fi
 echo "label check OK"
 
-# 2. Compile each note twice in a temporary directory (no LaTeX intermediates
-#    are written into the repository).
+# 2. Compile each note in a temporary directory until references stabilize
+#    (no LaTeX intermediates are written into the repository). A table of
+#    contents can require more than two passes for page references.
 if ! command -v pdflatex >/dev/null 2>&1; then
   echo "pdflatex not found" >&2
   exit 1
@@ -68,21 +69,21 @@ trap 'rm -rf "$tmp"' EXIT
 build_note() {
   local stem="$1"
   cp "$DOCS/$stem.tex" "$tmp/"
-  if ! (cd "$tmp" && pdflatex -interaction=nonstopmode -halt-on-error \
-      "$stem.tex" > "$stem.first.log" 2>&1); then
-    echo "$stem build FAILED (pdflatex pass 1):" >&2
-    tail -n 60 "$tmp/$stem.first.log" >&2 || true
-    exit 1
-  fi
-  if ! (cd "$tmp" && pdflatex -interaction=nonstopmode -halt-on-error \
-      "$stem.tex" > "$stem.pdflatex.log" 2>&1); then
-    echo "$stem build FAILED (pdflatex pass 2):" >&2
-    tail -n 60 "$tmp/$stem.pdflatex.log" >&2 || true
-    exit 1
-  fi
-  if grep -qE '^!|There were undefined references|Rerun to get cross-references right|Citation .* undefined' "$tmp/$stem.pdflatex.log"; then
+  local pass log="$stem.pdflatex.log"
+  for pass in 1 2 3 4; do
+    if ! (cd "$tmp" && pdflatex -interaction=nonstopmode -halt-on-error \
+        "$stem.tex" > "$log" 2>&1); then
+      echo "$stem build FAILED (pdflatex pass $pass):" >&2
+      tail -n 60 "$tmp/$log" >&2 || true
+      exit 1
+    fi
+    if ! grep -qE '^!|There were undefined references|Rerun to get cross-references right|Citation .* undefined' "$tmp/$log"; then
+      break
+    fi
+  done
+  if grep -qE '^!|There were undefined references|Rerun to get cross-references right|Citation .* undefined' "$tmp/$log"; then
     echo "$stem build FAILED:" >&2
-    grep -nE '^!|undefined|Rerun' "$tmp/$stem.pdflatex.log" >&2 || true
+    grep -nE '^!|undefined|Rerun' "$tmp/$log" >&2 || true
     exit 1
   fi
   if [ ! -s "$tmp/$stem.pdf" ]; then
@@ -90,7 +91,7 @@ build_note() {
     exit 1
   fi
   cp "$tmp/$stem.pdf" "$DOCS/$stem.pdf"
-  grep -E 'Output written on' "$tmp/$stem.pdflatex.log" || true
+  grep -E 'Output written on' "$tmp/$log" || true
   echo "updated docs/$stem.pdf"
 }
 

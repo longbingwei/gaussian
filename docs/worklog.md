@@ -1,3 +1,50 @@
+# 2026-12-28: R289 Theory note engine coverage and TOC
+
+- `docs/CG_FewBody.tex`: added `\tableofcontents` after the abstract and
+  documented the urgent/medium engine-scan gaps: analytic radial
+  integrals (`DWave.cpp`); normalization policy (raw vs normalized
+  primitives, explicit `3/(4\pi)` vs raw `1`, invalid `3/(2\pi)`, `F_R`
+  conversion, pair-image map); explicit A=3/4 shape scales and
+  spin-local matrix elements (`ExplicitSpin.cpp`, `SpinLocal.cpp`);
+  A=5/6 cluster pair/transition blocks and assembly (`Cluster.cpp`,
+  `ClusterSpin.cpp`); explicit linear/quadratic momentum-table kernels
+  and general angular/cross-form construction (`ExplicitTensor.cpp`,
+  `ExplicitMomentum.cpp`); production PPI400 and operator-inventory
+  mapping (`PpiProduction.cpp`, `OperatorInventory.cpp`); SVM subspace
+  objective, observable convergence and response-shape selection
+  (`Svm.cpp`, `ResponseShapeSvm.cpp`).
+- Follow-up engine scan added the remaining high/medium gaps:
+  A=6 primitive scale `F = det(2B)^(3/4)` and diagonal floor; explicit
+  A=3/4 sector H0 assembly and `twoMT` proton/neutron Wigner--Eckart
+  combination; A=5/6 cluster L=0/L=2 (D/SD) matrix, Stage A/B assembly
+  and D-wave probability; explicit spin-isospin space construction and
+  isospin convention; native basis generation and cluster pair sources;
+  EFT OPE quadrature/contact-table construction; thick-restart Lanczos
+  and retained residual split; Stage A perturbative driver/stop levels;
+  ground-state certification, generalized perturbation, response-SVM
+  details and table pieces/coverage.
+- Second engine-scan pass added remaining physics: OPE closed-form
+  l=0 projection; spin-independent scalar partial-wave decomposition
+  into allowed (s,j,t) channels; A=5/6 cluster spin-local H0 formula;
+  explicit A=3/4 L=1/L=2 matrix moments and one-body insertion;
+  A=2 radial retained solve; A=6 trap-matched alpha reference widths;
+  source-split sum rule and Stage B D-wave probability. Corrected the
+  SU(4)-study inventory bullet (optional many-body terms), defined the
+  projector `J_*` blocks and prefactor, and clarified cluster many-body
+  L=0 support and A=6 floor usage.
+- `docs/build_note.sh`: compile each note until cross-references
+  stabilize (up to 4 passes) so TOC page references converge; label
+  check passes; `CG_FewBody.pdf` 49 pages, `physics.pdf` 8 pages.
+- Kept the note additions free of source paths, function names and
+  code-field names: the LaTeX notes state the mathematics, while code
+  comments cite equation labels. Removed the temporary section-label
+  code-comment references.
+  Recorded the cluster D/SD limitation explicitly: scalar many-body
+  terms act only in the L=0 cluster block; the L=2 diagonal many-body
+  contribution remains missing from the cluster orbital/Stage B code.
+  Validation: native `gausscode` build and `docs/build_note.sh` pass;
+  `git diff --check` clean. Committed locally as R289; no push.
+
 # 2026-12-27: R288 Cluster pair-map validation hardening and guard coverage
 
 - Audit follow-up to R286: restored independent validation for the
