@@ -39,7 +39,8 @@ and the tests that do not need generated fixtures still work.
     cmake --build build --target check-default   # parallel default suite
     cmake --build build --target check-heavy     # heavy scans
     cmake --build build --target check-all       # complete landing gate
-    ctest --test-dir build --output-on-failure -LE heavy   # serial debug
+    cmake --build build --target check-benchmarks  # opt-in docs benchmarks
+    ctest --test-dir build --output-on-failure -LE "heavy|benchmark"   # serial debug
     ctest --test-dir build -L heavy --output-on-failure
 
 `check-full` remains an alias for `check-default`. Pass `--parallel 12`
@@ -57,6 +58,11 @@ Useful CMake options:
   CLIs, `cgv2/`, `gausscode_legacy_core`, legacy tests and the old Python
   UI/runner/fit tests; the default OFF builds only the two-runner Set-0
   stack and its core physics tests;
+- `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON` registers the slow optional
+  `benchmark` CTest suite and `check-benchmarks` target for the six
+  committed specs under `docs/` (default OFF; `BenchmarkNalphaHO` also
+  needs `GAUSSCODE_BUILD_LEGACY_CLI=ON`, and `Benchmark4NL1` needs
+  `GAUSSCODE_4N_L1_ARCHIVE=/path/to/4N_L1_HO_CG_code.zip` or skips);
 - `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` enables the opt-in fdv2
   consistency test (`TestPhysConstFdv2`), the `ExportNN` producer and
   `TestNNProducer`; `-DGAUSSCODE_FDV2_CXX=...` selects the libstdc++
@@ -72,7 +78,11 @@ the retained core physics tests (28 CTest entries with `check-default`,
 including `ExportFixtures`; 30 including the two heavy entries). The
 legacy cgv1/cgv2 tests, section-filtered monolithic tests, cgv2 tests
 and Python UI/runner/fit tests are registered only with
-`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`. See
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; the slow documentation benchmark
+tests (`Benchmark*`, label `benchmark`) are registered only with
+`-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON` and run via
+`cmake --build build --target check-benchmarks` or
+`ctest --test-dir build -L benchmark --output-on-failure`. See
 [`docs/testing.md`](docs/testing.md) for the full test inventory,
 fixture protocol and validation notes.
 

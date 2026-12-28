@@ -28,6 +28,9 @@ option(GAUSSCODE_OPENMP "Enable OpenMP in the kernel" ON)
 option(GAUSSCODE_NATIVE "Build for the host CPU (-march=native)" OFF)
 option(GAUSSCODE_BUILD_LEGACY_CLI
        "Build the opt-in legacy cgv1/cgv2 CLIs, force-set core and tests" OFF)
+option(GAUSSCODE_BUILD_BENCHMARK_TESTS
+       "Register the opt-in slow docs benchmark CTest suite (label benchmark)"
+       OFF)
 set(GAUSSCODE_NN2B_DIR "" CACHE PATH
     "fdv2 repository root for the opt-in fdv2 consistency test")
 
@@ -556,7 +559,7 @@ set(GAUSSCODE_CTEST_JOBS "12" CACHE STRING
     "Parallel ctest jobs for check-default, check-heavy and check-all")
 set(GAUSSCODE_CTEST_DEFAULT_COMMAND
     ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-    -j${GAUSSCODE_CTEST_JOBS} -LE heavy --output-on-failure)
+    -j${GAUSSCODE_CTEST_JOBS} -LE "heavy|benchmark" --output-on-failure)
 set(GAUSSCODE_CTEST_HEAVY_COMMAND
     ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
     -j${GAUSSCODE_CTEST_JOBS} -L heavy --output-on-failure)
@@ -592,7 +595,8 @@ if(GAUSSCODE_BUILD_LEGACY_CLI)
 endif()
 add_custom_target(check-fast
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-          -j${GAUSSCODE_CTEST_JOBS} -LE "slow|heavy" --output-on-failure
+          -j${GAUSSCODE_CTEST_JOBS}
+          -LE "slow|heavy|benchmark" --output-on-failure
   VERBATIM)
 add_custom_target(check-default
   COMMAND ${GAUSSCODE_CTEST_DEFAULT_COMMAND}
@@ -708,6 +712,67 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(TestFitH03nf PROPERTIES
       LABELS "shared;fast;cli"
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  endif()
+endif()
+
+# Optional documentation benchmark suite (R293). These tests are slow,
+# exercise the committed docs/ benchmark specifications, and are excluded
+# from the default/heavy/set gates unless requested with
+# -DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON and `ctest -L benchmark` (or the
+# check-benchmarks target). Benchmarks keep the default OpenMP environment.
+if(GAUSSCODE_BUILD_BENCHMARK_TESTS)
+  if(Python3_Interpreter_FOUND)
+    set(GAUSSCODE_BENCHMARK_DEPENDS gausscode gausscode-expert)
+    add_test(NAME BenchmarkPT1
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_SOURCE_DIR}/scripts/calibrate_pt1_derivative_pair.py
+              --benchmark
+              ${CMAKE_SOURCE_DIR}/docs/CG_3H_4He_PT1_Benchmarks.txt
+              --binary $<TARGET_FILE:gausscode-expert>)
+    add_test(NAME BenchmarkTrineutron
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_SOURCE_DIR}/scripts/benchmarks/benchmark_trineutron.py
+              --binary $<TARGET_FILE:gausscode-expert>)
+    add_test(NAME BenchmarkTetraneutron
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_SOURCE_DIR}/scripts/benchmarks/benchmark_tetraneutron.py
+              --binary $<TARGET_FILE:gausscode-expert>)
+    add_test(NAME BenchmarkSU4FiniteA
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_SOURCE_DIR}/scripts/benchmarks/benchmark_su4_finite_a.py
+              --expert-binary $<TARGET_FILE:gausscode-expert>
+              --core-binary $<TARGET_FILE:gausscode>)
+    add_test(NAME Benchmark4NL1
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_SOURCE_DIR}/scripts/benchmarks/benchmark_4n_l1.py)
+    set_tests_properties(
+      BenchmarkPT1 BenchmarkTrineutron BenchmarkTetraneutron
+      BenchmarkSU4FiniteA Benchmark4NL1 PROPERTIES
+      LABELS "benchmark;slow"
+      SKIP_RETURN_CODE 77
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    if(GAUSSCODE_BUILD_LEGACY_CLI AND GAUSSCODE_PY_DEPS_OK)
+      add_test(NAME BenchmarkNalphaHO
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_SOURCE_DIR}/scripts/benchmarks/benchmark_n_alpha_ho.py
+                --binary $<TARGET_FILE:gausscode-cgv1>)
+      set_tests_properties(BenchmarkNalphaHO PROPERTIES
+        LABELS "benchmark;slow"
+        SKIP_RETURN_CODE 77
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+      list(APPEND GAUSSCODE_BENCHMARK_DEPENDS gausscode-cgv1)
+    else()
+      message(STATUS
+        "BenchmarkNalphaHO requires GAUSSCODE_BUILD_LEGACY_CLI=ON and numpy/scipy/threadpoolctl: skipped")
+    endif()
+    add_custom_target(check-benchmarks
+      COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+              -L benchmark --output-on-failure
+      VERBATIM)
+    add_dependencies(check-benchmarks ${GAUSSCODE_BENCHMARK_DEPENDS})
+  else()
+    message(STATUS
+      "GAUSSCODE_BUILD_BENCHMARK_TESTS=ON requires Python3: benchmark tests skipped")
   endif()
 endif()
 
@@ -831,7 +896,8 @@ endif()
 get_property(_gausscode_tests DIRECTORY PROPERTY TESTS)
 foreach(_test IN LISTS _gausscode_tests)
   get_property(_labels TEST ${_test} PROPERTY LABELS)
-  if(_labels MATCHES "heavy" OR _test MATCHES "^Export")
+  if(_labels MATCHES "heavy" OR _labels MATCHES "benchmark"
+     OR _test MATCHES "^Export")
     continue()
   endif()
   set_property(TEST ${_test} APPEND PROPERTY ENVIRONMENT "OMP_NUM_THREADS=1")

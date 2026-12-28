@@ -1,3 +1,95 @@
+# 2026-12-28: R293 Optional docs benchmark CTest suite
+
+- Added the opt-in `GAUSSCODE_BUILD_BENCHMARK_TESTS` CMake option
+  (default OFF) registering six `Benchmark*` tests labelled
+  `benchmark;slow` and the `check-benchmarks` target (builds the runner
+  binaries, then runs `ctest -L benchmark` serially). The benchmark
+  tests keep the default OpenMP environment and are excluded from
+  `check-fast`/`check-default`/`check-heavy`/`check-all` via the gate
+  label filters.
+- Added `scripts/benchmarks/common.py` plus
+  `benchmark_trineutron.py`, `benchmark_tetraneutron.py`,
+  `benchmark_su4_finite_a.py`, `benchmark_n_alpha_ho.py` and
+  `benchmark_4n_l1.py`; `BenchmarkPT1` reuses the existing
+  `scripts/calibrate_pt1_derivative_pair.py`. Scripts generate their
+  fixtures/results in temporary directories and check the committed
+  `docs/` benchmark tables/tolerances.
+- `BenchmarkNalphaHO` is registered only when
+  `GAUSSCODE_BUILD_LEGACY_CLI=ON` and NumPy/SciPy/threadpoolctl are
+  available (it builds the documented bases via the frozen Python
+  reference and runs `build/legacy/gausscode`). `Benchmark4NL1` takes
+  the external companion archive via `GAUSSCODE_4N_L1_ARCHIVE` or
+  `--archive` and exits 77 (CTest skipped) when it is absent.
+- Updated `docs/testing.md` and `README.md` with the option, test list,
+  commands and measured timings. Also committed the pending docs-only
+  O66 deferral and prior benchmark-revalidation worklog notes with this
+  code change.
+- Gates: reconfigured the legacy build with
+  `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON`; `ctest -N -L benchmark`
+  listed 6 tests and all six passed individually via `ctest` (PT1
+  33.8 s, trineutron 6.4 s, SU(4) finite-a 4.7 s, tetraneutron 54.3 s,
+  n-alpha HO 49.7 s, 4N L=1 38.8 s); the `check-benchmarks` target then
+  built the binaries and passed 6/6 in 198.9 s; the 4N L=1 skip path was
+  verified (0.1 s); a default-only configure with the option ON skipped
+  n-alpha and registered 5 benchmark tests while keeping 28 default
+  gate entries; `py_compile` and `git diff --check` clean.
+- Committed locally as R293; no push.
+
+# 2026-12-28: Revalidate all docs benchmark specifications
+
+- Re-ran all six benchmark specifications in `docs/` against the current
+  tree (no numerical changes):
+  - `CG_3H_4He_PT1_Benchmarks.txt`: `scripts/calibrate_pt1_derivative_pair.py`
+    passed (`calibration OK`; max relative deviation 7.45e-11 for A=3 and
+    1.52e-11 for A=4 vs 1e-8 gate).
+  - `4N_L1_HO_Benchmarks.txt`: extracted the companion
+    `4N_L1_HO_CG_code.zip`; ran all three model groups (`local`,
+    `separable`, `range_matched_3NF`, `harder_3NF`), `validate.py` and
+    `verify_matched.py` all passed. Compared all 288 generated rows with
+    the committed CSV: max absolute deltas E3 4.9e-10, E4_0 4.2e-9,
+    E4_1 9.6e-9, E4_2 1.7e-8 and E4_0-E3 9.5e-10 MeV (CSV rounding).
+  - `n_alpha_HO_Benchmarks.txt`: rebuilt the documented 1600-shape
+    separable basis (alpha 620, core 28, relative 28x26, deformed 8x9,
+    compact 800 seed 991) with `mN=938.91799983344`: free alpha
+    `-28.840034143842` vs `-28.840034144` MeV (delta 1.6e-10); primary
+    32-trap S/P max abs E5 delta 1.04e-9 MeV and max relative delta
+    8.98e-10 MeV; appendix D 192 radial rows max relative delta
+    2.28e-8 MeV; appendix F nested 772/1180/1600 bases max deltas
+    3.34e-9/1.60e-9/1.04e-9 MeV.
+  - `TetraneutronBenchmark.txt`: using the R249 recipe (Set-2-like
+    separable H0 via expert runner, `mN=938.91799983344`,
+    `overlap_tolerance=1e-12`), reproduced all documented R249 trap
+    points: x=1 `974.570223` MeV (`-0.032 keV`), x=.98..0.25 all within
+    `-0.016..-0.035 keV`, x=.1 1280-shape `+0.083 keV`, x=.02 1920-shape
+    `+5.881 keV`, x=.01 1280-shape `+7.104 keV`, x=.005 1280-shape
+    `+10.247 keV`; weak traps x=.002..0.0001 with the 1920-shape basis
+    remain variationally high by `+78..+665 keV` (archived benchmark
+    uses 4023/6023 shapes; no code discrepancy indicated).
+  - `SU4_CG_2NF_3NF_Benchmarks.txt`: 320-shape alpha finite-a cases via
+    the default `gausscode` core runner: harder `-30.100800265` vs
+    `-30.100820276` (+20.0 keV), zero-3NF control `-35.508104240` vs
+    `-35.508110170` (+5.9 keV), range matched `-37.417399120` vs
+    `-37.417407784` (+8.7 keV), matching R246.
+  - `TrineutronBenchmark.txt`: committed 320/640 L=1 bases with
+    separable pair: x=.02 `9.396118354/9.390001140` vs `9.379206842`
+    and x=.01 `4.670005255/4.669523554` vs `4.659993088`, matching
+    R225/R246. A broader 640-shape sweep reproduces the documented
+    trend and shows basis-limited positive shifts at very strong/weak
+    traps.
+- Regenerated temporary benchmark fixtures/results outside the
+  repository; no tracked source or data changes. Documentation-only
+  worklog update, uncommitted per policy.
+
+# 2026-12-28: Defer native legacy subtree move (O66)
+
+- Decided to leave the R292 directory structure in place for now and
+  record the physical cleanup in O66 (`docs/open-items.md`): later move
+  the native legacy C++ stack (old CLIs, legacy-only core sources/headers
+  and C++ tests, and `cgv2/`) into `legacy/cpp/` with full header
+  isolation, while keeping legacy Python tooling and `examples/` in
+  place. Detailed scope and estimate are in O66.
+- Documentation-only uncommitted update; no code changes or push.
+
 # 2026-12-28: R292 decouple default CLI and core from legacy cgv1/cgv2
 
 - `CMakeLists.txt`: added `GAUSSCODE_BUILD_LEGACY_CLI` (default OFF).

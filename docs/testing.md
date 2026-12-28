@@ -55,8 +55,12 @@ the default `build/gausscode` is always the new high-level runner.
     cmake --build build --target check-default            # parallel default suite
     cmake --build build --target check-heavy              # heavy scans, ~2 min
     cmake --build build --target check-all                # complete landing gate
-    ctest --test-dir build --output-on-failure -LE heavy  # serial debugging
+    ctest --test-dir build --output-on-failure -LE "heavy|benchmark"  # serial debugging
     ctest --test-dir build -L heavy --output-on-failure
+    # opt-in docs benchmark suite (configure with
+    # -DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON first):
+    cmake --build build --target check-benchmarks
+    ctest --test-dir build -L benchmark --output-on-failure
 
 Pass `--parallel 12` with a gate command to rebuild stale test programs
 in parallel and cut the Makefile dependency-check overhead to ~2–3 s
@@ -73,6 +77,8 @@ libomp). Other CMake options: `-DGAUSSCODE_OPENMP=ON|OFF`,
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`),
 `-DGAUSSCODE_BUILD_LEGACY_CLI=ON|OFF` (default OFF; enables the legacy
 cgv1/cgv2 CLIs, `cgv2/`, `gausscode_legacy_core` and legacy tests),
+`-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON|OFF` (default OFF; registers the
+slow optional `benchmark` CTest suite and `check-benchmarks` target),
 `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` (opt-in fdv2 tests and
 `ExportNN`), `-DGAUSSCODE_FDV2_CXX=...` (libstdc++ compiler for fdv2,
 default system `g++` on Linux / MacPorts `g++` on macOS),
@@ -95,8 +101,10 @@ CTest labels are orthogonal: ownership `set0`/`set1`/`set2`/`shared`/
 `legacy`, speed `fast`/`slow`/`heavy`, section group `cluster`/`svm`/
 `target`, capability `inventory`/`cli`/`a2`/`a3a4`/`a5a6`/`all6`/
 `examples`/`core`/`states`/`solves`/`l2`/`pt`/`separable`/`stageab`/
-`table`/`svmcluster`/`manifest`/`invariants`, plus `setup` for fixture generators. New Set-0/1/2 tests and labels are introduced
-with the force-set refactor (`archive/force-set-refactor-plan.md`, O44).
+`table`/`svmcluster`/`manifest`/`invariants`, plus `setup` for fixture generators and
+opt-in `benchmark` for the slow docs benchmark suite. New Set-0/1/2 tests
+and labels are introduced with the force-set refactor
+(`archive/force-set-refactor-plan.md`, O44).
 
 Default CTest surface (R292, no legacy option): 28 entries in
 `check-default` (including `ExportFixtures`) and 2 entries in
@@ -126,11 +134,11 @@ aggregate oracle). `TestSectionManifest` checks the manifest against the
 CTest registrations. Aggregate oracles are manual custom targets
 (`check-target-all`, `check-svm-all`, `check-cluster-all`) and are not
 part of the default suite. CMake defines the gate ladder:
-`check-fast` (`ctest -j$N -LE "slow|heavy"`), `check-default`
-(`ctest -j$N -LE heavy`; native tests carry `OMP_NUM_THREADS=1` per
-test), `check-heavy` (`ctest -j$N -L heavy`, default Python/OpenMP
-environment), and `check-all` (complete landing gate: `check-default`,
-`check-heavy`, the legacy Python suite and
+`check-fast` (`ctest -j$N -LE "slow|heavy|benchmark"`), `check-default`
+(`ctest -j$N -LE "heavy|benchmark"`; native tests carry
+`OMP_NUM_THREADS=1` per test), `check-heavy` (`ctest -j$N -L heavy`,
+default Python/OpenMP environment), and `check-all` (complete landing
+gate: `check-default`, `check-heavy`, the legacy Python suite and
 `legacy/scripts/check_examples.py`, sequentially). `N` is the
 `GAUSSCODE_CTEST_JOBS` cache variable (default 12). `check-full` is kept
 as an alias for `check-default`. The gate targets build all registered
@@ -1350,6 +1358,69 @@ re-baselined twice on 2026-12-18 (overlap tolerance 1e-11 → 1e-8 and
 legacy K → fdv2 mN = 939.0); details are in `worklog.md` and
 `legacy/docs/testing.md`. With the 1e-8 default the native/Python ranks
 agree exactly in every fixture.
+
+## Optional docs benchmark suite (R293)
+
+The six committed benchmark specifications below have an opt-in CTest
+suite (default OFF, excluded from `check-fast`, `check-default`,
+`check-heavy` and `check-all`):
+
+    cmake -S . -B build -DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON \
+          -DPython3_EXECUTABLE=/path/to/python-with-deps \
+          -DGAUSSCODE_BUILD_LEGACY_CLI=ON   # needed for BenchmarkNalphaHO
+    cmake --build build --target check-benchmarks --parallel 12
+    # or selectively:
+    ctest --test-dir build -L benchmark --output-on-failure
+
+The tests are labelled `benchmark;slow`, keep the default OpenMP
+environment (they are not pinned to one thread), and run serially under
+`check-benchmarks`; the CTest command can add `-jN` if desired. All
+benchmark fixtures and outputs are created in temporary directories and
+cleaned up automatically.
+
+- `BenchmarkPT1` — runs
+  `scripts/calibrate_pt1_derivative_pair.py` against
+  `docs/CG_3H_4He_PT1_Benchmarks.txt` (1e-8 relative gate; current
+  deviations <= 7.45e-11).
+- `BenchmarkTrineutron` — runs
+  `scripts/benchmarks/benchmark_trineutron.py`: the documented
+  `x=0.02`/`x=0.01` 320/640-shape cases against
+  `docs/TrineutronBenchmark.txt`, with a 0.02 MeV reference tolerance
+  and 0.2 keV native-pin tolerance.
+- `BenchmarkSU4FiniteA` — runs
+  `scripts/benchmarks/benchmark_su4_finite_a.py`: the harder,
+  zero-3NF-control and range-matched alpha cases against
+  `docs/SU4_CG_2NF_3NF_Benchmarks.txt` via `gausscode-expert basis` and
+  the default `gausscode run --stop-at H0` core path (30 keV reference
+  tolerance, 0.1 keV native pins).
+- `BenchmarkTetraneutron` — runs
+  `scripts/benchmarks/benchmark_tetraneutron.py`: the 13 documented R249
+  trap points against `docs/TetraneutronBenchmark.txt` (per-case
+  reference tolerances up to 12 keV, 0.2 keV native pins).
+- `BenchmarkNalphaHO` — runs
+  `scripts/benchmarks/benchmark_n_alpha_ho.py`: constructs the
+  documented 1600-shape large and 772/1180-shape nested bases plus the
+  620-shape alpha basis with the legacy Python reference, then checks
+  free alpha, the primary 32-trap S/P table, all 192 appendix D radial
+  rows and appendix F nested bases against
+  `docs/n_alpha_HO_Benchmarks.txt`. Requires
+  `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` and NumPy/SciPy/threadpoolctl; the
+  test is not registered otherwise.
+- `Benchmark4NL1` — runs
+  `scripts/benchmarks/benchmark_4n_l1.py`: extracts the companion
+  `4N_L1_HO_CG_code.zip`, runs its `run.py` (all model groups),
+  `validate.py` and `verify_matched.py`, and compares all 288 generated
+  rows with `docs/4N_L1_HO_Benchmarks.txt` (1e-6 MeV tolerance). The
+  archive is external; set
+  `GAUSSCODE_4N_L1_ARCHIVE=/path/to/4N_L1_HO_CG_code.zip` (or pass
+  `--archive` to the script). Without it the test exits with skip code
+  77 and CTest reports it skipped.
+
+Measured serial wall times on the current tree (legacy build,
+`check-benchmarks` 6/6 pass in 198.9 s): PT1 34 s, trineutron 6 s,
+SU(4) finite-a 5 s, tetraneutron 54 s, n-alpha HO 50 s and 4N L=1 39 s
+(~3 min 20 s total for all six; 4N L=1 skips in 0.1 s without the
+archive).
 
 ## Committed benchmark specifications
 
