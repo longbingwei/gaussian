@@ -25,13 +25,6 @@ class Set0CoreEngine final : public Engine {
     c.maxParticles = 6;
     c.tables = false;
     c.radii = false;
-    c.referenceSvm = true;
-    c.referenceSvmMinParticles = 3;
-    c.referenceSvmMaxParticles = 4;
-    c.responseSvm = true;
-    c.responseSvmMinParticles = 3;
-    c.responseSvmMaxParticles = 4;
-    c.responseShapeSvm = false;
     c.cluster = true;
     c.clusterMinParticles = 5;
     c.clusterMaxParticles = 6;

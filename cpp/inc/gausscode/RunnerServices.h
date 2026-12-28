@@ -43,11 +43,6 @@ void emitRunnerRangeWarnings(const std::vector<std::string> &warnings);
 RunStop parseRunStop(const std::string &text);
 std::string runStopName(RunStop stop);
 
-// Apply reference-SVM and response-SVM boundary options from job-key
-// values (snake_case) onto a prepared RunRequest.
-void applySvmOptionsFromValues(const std::map<std::string, std::string> &values,
-                               RunRequest &request);
-
 // R264: A=5/6 cluster context options (component required; A=5 channel
 // P default or S; A=6 L=0 only). Shared by easy job/run and expert
 // solve/perturb; component/channel are rejected for A=2..4.
@@ -56,11 +51,6 @@ void applyClusterOptionsFromValues(
     RunRequest &request);
 std::string runnerClusterChannelToken(const RunRequest &request);
 
-std::string runnerReferenceSvmCapability(const EngineCapabilities &caps,
-                                         int particles);
-std::string runnerResponseSvmCapability(const EngineCapabilities &caps,
-                                        int particles);
-std::string runnerResponseShapeSvmCapability(const EngineCapabilities &caps);
 std::string runnerClusterCapability(const EngineCapabilities &caps,
                                     int particles);
 bool runnerCapabilitySupported(const EngineCapabilities &caps, int particles);

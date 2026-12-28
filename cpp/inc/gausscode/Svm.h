@@ -98,7 +98,6 @@ struct SpatialCandidateRows {
   std::vector<double> hamiltonian; // nC x nA
   std::vector<double> hamiltonianSelf;
 };
-Basis concatBasis(const Basis &a, const Basis &b);
 // Spatial candidate rows for A=2..6 (SU(4) path): A=5 supports the S (ell=0)
 // and P (ell=1) channels, A=6 the [42] L=0 channel with the primitive
 // normalization scale; trapped A=5,6 require trapMev > 0. An optional NN

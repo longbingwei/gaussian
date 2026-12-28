@@ -49,17 +49,6 @@ ClusterRunInfo validateClusterRun(const RunRequest &request) {
     throw std::invalid_argument("cluster engine: system is required");
   if (request.cases.empty())
     throw std::invalid_argument("cluster engine: at least one case required");
-  if (request.referenceSvm.enabled || request.referenceSvm.resume ||
-      !request.referenceSvm.checkpointPath.empty())
-    throw std::invalid_argument(
-        "cluster engine: reference SVM is not supported for A=5/6");
-  if (!request.responseSvm.candidatesPath.empty())
-    throw std::invalid_argument(
-        "cluster engine: response candidate-shape SVM is not implemented in "
-        "this slice");
-  if (request.responseSvm.enabled)
-    throw std::invalid_argument(
-        "cluster engine: response SVM is not supported for A=5/6");
 
   ClusterRunInfo info;
   if (A == 5) {
@@ -128,9 +117,6 @@ class ClusterEngine final : public Engine {
     c.maxParticles = 6;
     c.tables = false;
     c.radii = false;
-    c.referenceSvm = false;
-    c.responseSvm = false;
-    c.responseShapeSvm = false;
     c.cluster = true;
     c.clusterMinParticles = 5;
     c.clusterMaxParticles = 6;
@@ -244,10 +230,10 @@ class ClusterEngine final : public Engine {
       const int dim = space.dim;
       const std::vector<double> reference = space.embed(0, states.vectors[0]);
       if (request.stop == RunStop::H0) {
-        result.rows.push_back(engine::makeCoreRow(
-            request, runCase, states.rank, dim,
-            states.values.empty() ? 0.0 : states.values[0], nullptr, terms,
-            false, request.basis0.shapes, "off", 0));
+        result.rows.push_back(
+            engine::makeCoreRow(request, runCase, states.rank, dim,
+                                states.values.empty() ? 0.0 : states.values[0],
+                                nullptr, terms, false, request.basis0.shapes));
         continue;
       }
       std::vector<double> response(
@@ -310,10 +296,10 @@ class ClusterEngine final : public Engine {
           perturbSecondOrder(space, reference, sources.sources, response,
                              responseKets, std::nullopt, options);
       const bool w1Stop = request.stop == RunStop::W1;
-      result.rows.push_back(engine::makeCoreRow(
-          request, runCase, states.rank, dim,
-          states.values.empty() ? 0.0 : states.values[0], &pt, terms, w1Stop,
-          request.basis0.shapes, "off", 0));
+      result.rows.push_back(
+          engine::makeCoreRow(request, runCase, states.rank, dim,
+                              states.values.empty() ? 0.0 : states.values[0],
+                              &pt, terms, w1Stop, request.basis0.shapes));
     }
     return result;
   }

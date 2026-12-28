@@ -1,3 +1,39 @@
+# 2026-12-28: R294 Move SVM to extended backend and remove default SVM surface
+
+- Added `GAUSSCODE_BUILD_EXTENDED_PHYSICS` (default OFF; implied by
+  `GAUSSCODE_BUILD_LEGACY_CLI=ON`) and the leaf `gausscode_extended`
+  static library holding `Svm.cpp`, `ResponseSvm.cpp` and
+  `SvmInternal.cpp`; removed them from `gausscode_core`, linked
+  `gausscode_legacy_core` against extended, and moved generic
+  `concatBasis` out of `Svm.h/.cpp` into core `Basis.h`/`Basis.cpp`
+  (the unused `BasisService.cpp` SVM include was removed).
+- Removed SVM from the default two-runner API/engine/metadata surface:
+  deleted `ReferenceSvmRunOptions`/`ResponseSvmRunOptions`/
+  `ReferenceSvmDiagnostic` and `RunRequest`/`RunResult` SVM fields, the
+  `EngineCapabilities` SVM fields, `EngineAnalytic` SVM execution,
+  `EngineCluster` SVM rejections, `RunnerMetadata` SVM flags/job keys,
+  and `RunnerServices` SVM parsing/capability helpers. Default records
+  keep inert `reference_svm=off response_svm=off` tokens and CSV/table
+  columns remain `off`/`0` (output-schema decision deferred).
+- Tests: `TestTwoRunnerEngine`/`TestTwoRunnerCli` now verify SVM flags
+  and job keys are rejected and capability lines omit SVM; obsolete
+  default-runner SVM scenarios were removed. Legacy SVM coverage stays
+  in `TestSvm`, `TestResponseSvm`, `TestSvmApp`, `TestProductionBasis`,
+  `TestCli` and cgv2 tests. Added `TestExtendedBackend`
+  (`shared;fast;extended`) when extended is ON, including the new
+  extended-only build configuration.
+- Updated `README.md`, `docs/manual.md`, `docs/forces.md`,
+  `docs/testing.md`, `docs/two-runner-plan.md`, `docs/open-items.md`
+  (O66/O68) and `examples/force-sets/README.md`.
+- Gates: full legacy+extended CTest `-LE "heavy|benchmark"` 99/99
+  (744.4 s serial), `-L heavy` 4/4 (163.4 s), reference-data check OK
+  (82.0 s, all deltas 0); default-only build with two-runner tests pass
+  (legacy/extended OFF) and extended-only build/`TestExtendedBackend`
+  pass; GCC
+  OpenMP-off portability build passes; clang-format dry-run and
+  `git diff --check` clean.
+- Committed locally as R294; no push.
+
 # 2026-12-28: R293 Optional docs benchmark CTest suite
 
 - Added the opt-in `GAUSSCODE_BUILD_BENCHMARK_TESTS` CMake option

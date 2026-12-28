@@ -1222,24 +1222,12 @@ High-level `gausscode` (Set-0 core profile, `profile = core`):
                   [--stop-at H0|W1|W2]
                   [--overlap-tolerance T] [--format csv|table]
                   [--csv PATH] [--record PATH]
-                  [--reference-svm] [--svm-max-shapes N]
-                  [--svm-batch-size N] [--svm-max-batches N]
-                  [--svm-tolerance T] [--svm-seed N]
-                  [--svm-checkpoint PATH] [--svm-resume]
-                  [--response-svm] [--response-svm-max-kets N]
-                  [--response-svm-gain-tolerance T]
-                  [--response-svm-pivot-tolerance T]
-                  [--response-candidates PATH] [--check] [--explain]
+                  [--check] [--explain]
     gausscode job FILE [key=value ...] [options]
 
 Job keys are `system`, `basis`, `inventory`, `force_set`, `omega0`,
 `levels`, `sector`, `two_mt`, `component`, `channel`, `stop_at`,
-`overlap_tolerance`, `format`,
-`csv`, `record`, `reference_svm`, `svm_max_shapes`, `svm_batch_size`,
-`svm_max_batches`, `svm_tolerance`, `svm_seed`, `svm_checkpoint`,
-`svm_resume`, `response_svm`, `response_svm_max_kets`,
-`response_svm_gain_tolerance`, `response_svm_pivot_tolerance` and
-`response_candidates`; CLI flags and
+`overlap_tolerance`, `format`, `csv` and `record`; CLI flags and
 `key=value` overrides beat the job
 file, and unknown keys/options are rejected with a suggestion. Job mode
 also accepts the command flags above (converted to their job keys), so
@@ -1283,10 +1271,9 @@ core/expert engines accept explicit reference `L=0/1/2` sectors
 (`L>0` requires direction-bearing bases; `l1Basis`/`l2Basis` are
 selected when present) and reject `L>2`, A=2 `L>0`, mixed-L requests
 and invalid J/M_T combinations. The legacy direct path retains its
-separate L=1/L=2 support. `reference_svm` and
-`response_svm` are reported as `A=3..4` (or `unsupported (A=2)` for A=2);
-`response_candidate_svm` is reported as `unsupported (boundary only)`;
-`cluster` is reported as `A=5..6`. The combined engine's
+separate L=1/L=2 support. The default capability block does not report
+SVM capabilities (SVM is legacy/extended only); `cluster` is reported
+as `A=5..6`. The combined engine's
 `max_particles` is 6 (A=2..4 analytic branch, A=5/6 cluster branch); its
 runs and capabilities report `capability: ok`.
 
@@ -1304,18 +1291,15 @@ together with the sector S/T/J and optional `M_T`; `L>0` requires
 direction-bearing bases and the scalar force models are J/M_T-independent.
 A=3 3NF and A=4 4NF vanish at `L>0` under the empty-spectator `b=A`
 convention, while A=4 3NF remains active. Reference and response SVM
-remain A=3/4 only (`unsupported (A=5)` for A=5/6): fixed-basis solves
-are primary, existing L=0/1 reference SVM is wired through
-`referenceOrbitalL`, L=2 reference SVM is rejected explicitly, and
-response SVM is unchanged (SVM scaling/L=2 follow-up: O68). SD channels,
+are not exposed by the default two-runner surface; they remain in the
+opt-in legacy build. SD channels,
 tensor/OPE/p-wave W1 terms and the dependent L=2 response-candidate SVM
 are deferred (O65). Records for A=3/4 emit `orbital_l=N`, optional
 `two_mt=M` and optional `two_j=J`; records for A=5/6 emit
 `channel=P|S|L0` and `component=N` tokens; legacy `n-alpha` fixture
 system lines map to canonical `a5`, while user-supplied system keys
 must use `a5`. The same `component`/`channel` options are available on
-`gausscode-expert solve|perturb` for A=5/6 explicit runs (A=5/6
-reference/response SVM are rejected there as well).
+`gausscode-expert solve|perturb` for A=5/6 explicit runs.
 `--check` prints the capability block without solving; `--explain`
 prints resolved inputs. Output uses the shared 47-column CSV or compact
 table. Matter, point-proton and charge radii are deferred (O64): every
@@ -1379,44 +1363,16 @@ inventories use common H0/W1/contact ranges (1.7 fm) so their golden
 runs carry no warning token; the temporary-inventory CLI tests cover
 both warning tokens.
 
-`--reference-svm` enables reference-state SVM before the perturbation
-step for A=3/4 only (A=2 rejects with a clear capability error).
-Fixed-basis solves are the primary A<=6 path; for A=3/4 explicit sectors
-the existing L=0 reference SVM is unchanged and L=1 reuses
-`SvmOptions::referenceOrbitalL=1` (nonzero directions required); L=2
-reference SVM is rejected explicitly. Additional A<=6 SVM features,
-checkpoint-hash expansion for L/S/T/J/M_T and A>=7/8 scaling are
-deferred (O68); A=5/6 spin-dependent cluster checkpoints carry the
-`cluster_pair=image-v1` convention token from R286. The reference-SVM
-options `--svm-max-shapes`, `--svm-batch-size`,
-`--svm-max-batches`, `--svm-tolerance`, `--svm-seed`, `--svm-checkpoint`
-and `--svm-resume` require `--reference-svm`; `--svm-resume` also
-requires `--svm-checkpoint`. Defaults: batch size 4, tolerance `1e-8`,
-max shapes `initial + 4*batchSize` (up to 16 added shapes; set
-`--svm-max-shapes` explicitly for realistic bases), seed 513 (A=3) or
-817 (A=4). Resume checks the saved checkpoint options including
-`maxShapes`, `batchSize` and stagnation window; `maxBatches` may be
-raised on resume for budget continuation. The record
-`reference_svm_resumed=yes` is emitted only when a checkpoint was
-actually read. Job files may carry default-valued `svm_*` keys with
-`reference_svm=no`/omitted; non-default SVM keys still require
-`reference_svm=yes`.
-`--response-svm` runs retained response-ket SVM for A=3/4 (A=2 rejects,
-and `stop_at` must be `W2`). The options `--response-svm-max-kets`
-(default 0: until gain tolerance; set explicitly for realistic bases),
-`--response-svm-gain-tolerance` (default `1e-10`) and
-`--response-svm-pivot-tolerance` (default `1e-12`) require
-`--response-svm`; the selected kets enter the E2 solve and the
-row/record report `response_svm` status and selected-ket count. With no
-W1 sources the response selection reports `converged` with zero selected
-kets; `response_svm_kets` is 0 whenever `response_svm` is `off`.
-`--response-candidates` remains the candidate-shape SVM boundary and
-fails with “response candidate-shape SVM is not implemented in this
-slice” until L=2/response-shape support lands (deferred with advanced
-W1 tensor/OPE/p-wave sources under O65).
-`ReferenceSvmRunOptions`/`ResponseSvmRunOptions` and reference-SVM
-diagnostics live in `OperatorModel.h`; the candidate stream helper is
-shared with the legacy `gausscode-svm` app via `trialSvmGenerator` in `Svm.h`.
+Reference-state and response-SVM options are not part of the default
+two-runner surface: the default runners reject `--reference-svm`,
+`--response-svm`, `--response-candidates` and the associated `svm_*` /
+`response_svm*` job keys as unknown. SVM remains available through the
+opt-in legacy build (`gausscode-svm`, the legacy cgv1/cgv2 CLIs and
+`TestSvm`/`TestResponseSvm`); the legacy SVM section is
+[`Legacy cgv1 SVM`](#legacy-cgv1-svm-gausscode-svm-opt-in) above.
+The default record keeps inert `reference_svm=off response_svm=off`
+tokens and the CSV keeps the response-SVM columns as `off`/`0` until a
+separate output-schema decision.
 
 Low-level `gausscode-expert` (explicit analytic terms and basis service):
 
@@ -1428,13 +1384,7 @@ Low-level `gausscode-expert` (explicit analytic terms and basis service):
         [--component N] [--channel P|S]
         [--omega0 MEV] [--levels 1] [--stop-at H0|W1|W2]
         [--overlap-tolerance T] [--format csv|table] [--csv PATH]
-        [--record PATH] [--reference-svm] [--svm-max-shapes N]
-        [--svm-batch-size N] [--svm-max-batches N] [--svm-tolerance T]
-        [--svm-seed N] [--svm-checkpoint PATH] [--svm-resume]
-        [--response-svm] [--response-svm-max-kets N]
-        [--response-svm-gain-tolerance T]
-        [--response-svm-pivot-tolerance T]
-        [--response-candidates PATH] [--check] [--explain]
+        [--record PATH] [--check] [--explain]
     gausscode-expert basis <system> --out FILE [basis options]
     gausscode-expert basis import <system> --out FILE --widths FILE ...
 
@@ -1456,15 +1406,16 @@ invalid sector J/M_T requests are rejected by validation. The fixture
 forwarded as the absolute projected-norm diagonal floor in explicit-sector
 and direct A=2..4 solves, direct A=5/A=6 S/P/D/SD and alpha-reference
 solves, two-runner cluster canonicalization (A=6 keeps its legacy 1e-8
-Pauli-null floor and uses the larger value), and explicit/cluster
-reference SVM; two-runner records carry `diagonal_floor=`. The legacy
+Pauli-null floor and uses the larger value), and the legacy
+explicit/cluster reference SVM; two-runner records carry
+`diagonal_floor=`. The legacy
 cgv2/`PerturbativeSector` driver does not consume fixture
 `diagonal_floor` and keeps its historical floors. External CG basis sets
 use `diagonal_floor 1e-11` to discard symmetry-near-null projected
 primitives before overlap conditioning.
 A=5/6 explicit runs use the cluster branch (`--component` required,
-A=5 channel P default/S, A=6 L=0 only; positive trap); reference and
-response SVM options are rejected for A=5/6. `--derivative-pair` is
+A=5 channel P default/S, A=6 L=0 only; positive trap); SVM options are
+not exposed by the default two-runner surface. `--derivative-pair` is
 single-use and W1-only; a range mismatch with `--pair-w1`/`--pair-h0`
 emits the same warn-only `range_warnings=...` record token as easy
 runs. Output radii are explicit
@@ -1476,15 +1427,7 @@ system=... [orbital_l=N [two_mt=M] [two_j=J] for A=3/4]
 profile=core|explicit basis_sha256=... basis_hash=...
 inventory_sha256=... force_set=... h0_model=... parameter_set=...
 traps=... levels=1 stop_at=... overlap_tolerance=...
-radii=not-computed reference_svm=on|off [reference_svm_status=...
-reference_svm_accepted=... reference_svm_rejected=...
-reference_svm_batches=... reference_svm_initial_mev=...
-reference_svm_final_mev=... reference_svm_shapes=initial->final
-reference_svm_seed=... reference_svm_cases=N
-[reference_svm_checkpoint=PERCENT_ENCODED_PATH]
-[reference_svm_resumed=yes] [reference_svm_details=...]]
-response_svm=off|on [response_svm_status=...
-response_svm_kets=... response_svm_cases=N]
+radii=not-computed reference_svm=off response_svm=off
 [range_warnings=derivative_w1,w1_h0] job=...
 status=ok code_version=... code_commit=...`
 (no `; ` separators; expert records use `inventory_sha256=-` and

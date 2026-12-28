@@ -23,6 +23,10 @@ struct Basis {
   std::vector<double> directions;
 };
 
+// Concatenate two bases of the same particle number and dimension. Empty
+// metadata on either side is filled from the other side; mismatches throw.
+Basis concatBasis(const Basis &a, const Basis &b);
+
 } // namespace gausscode
 
 #endif

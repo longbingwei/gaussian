@@ -13,7 +13,6 @@
 #include "gausscode/Fixture.h"
 #include "gausscode/FixtureIo.h"
 #include "gausscode/Interaction.h"
-#include "gausscode/Svm.h"
 
 namespace gausscode {
 

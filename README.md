@@ -15,9 +15,10 @@ The old cgv1 dense/table/inventory CLI and the cgv2 force-set CLI are
 opt-in legacy tools behind `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; see
 [Legacy CLI (opt-in)](#legacy-cli-opt-in). The native library still
 contains the dense A=2..6 SU(4) kernels, spin-local A=3,4 kernels,
-many-body Gaussian separable projectors, momentum-space NN partial-wave
-tables, native basis generation and reference/response SVM; text
-fixtures written by the legacy Python reference implementation remain
+many-body Gaussian separable projectors and native basis generation;
+momentum-space NN tables, EFT kernels and reference/response SVM live in
+the opt-in extended backend. Text fixtures written by the legacy Python
+reference implementation remain
 the replay control and live under [`legacy/`](legacy/README.md).
 
 ## Build
@@ -54,6 +55,10 @@ Useful CMake options:
   Apple clang + libomp fallback; `-DCMAKE_CXX_COMPILER=...` or `CXX`
   overrides the default GNU g++ selection);
 - `-DGAUSSCODE_NATIVE=ON` (`-march=native`, host-specific rounding);
+- `-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON` builds the leaf
+  `gausscode_extended` backend (currently the table/EFT/SVM sources);
+  default OFF and implied by `GAUSSCODE_BUILD_LEGACY_CLI=ON`, so the
+  default core, engines, runners and binaries do not link or include it;
 - `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` builds the opt-in legacy cgv1/cgv2
   CLIs, `cgv2/`, `gausscode_legacy_core`, legacy tests and the old Python
   UI/runner/fit tests; the default OFF builds only the two-runner Set-0
@@ -114,10 +119,11 @@ inventories (`--inventory`, `--force-set 0`), energy-only output
 `radii=not-computed`; O64), and `levels=1`. Its scopes are A=2..4
 analytic (`PairSeparable`, `ManyBodyScalar` 3NF/4NF and analytic W1
 `DerivativePair`) and A=5/A=6 cluster (`a5` S/P with P default; `a6`
-L=0; `component` required). Reference/response SVM options remain
-exposed for A=3/4, but advanced W1/table/OPE/tensor/SD paths,
-Set-1/Set-2, Coulomb and excited levels are outside this default slice
-(O65/O67/O68/O69). `gausscode-expert` adds explicit analytic
+L=0; `component` required). Reference/response SVM options are not
+part of the default two-runner surface; they remain available through
+the opt-in legacy CLI (`gausscode-svm`). Advanced W1/table/OPE/tensor/SD
+paths, Set-1/Set-2, Coulomb and excited levels are outside this default
+slice (O65/O67/O68/O69). `gausscode-expert` adds explicit analytic
 `solve`/`perturb` terms and `basis` generation/import. Full options,
 records and the published Set-0 core examples are in
 [`docs/manual.md`](docs/manual.md) ("Two-runner CLI") and
@@ -125,8 +131,9 @@ records and the published Set-0 core examples are in
 
 ## Legacy CLI (opt-in)
 
-The old cgv1 dense/table/inventory CLI and the cgv2 force-set CLI are
-built only with:
+The old cgv1 dense/table/inventory CLI, the cgv2 force-set CLI and the
+SVM CLI are built only with the legacy option (which also enables the
+extended backend):
 
     cmake -S . -B build -DGAUSSCODE_BUILD_LEGACY_CLI=ON
 

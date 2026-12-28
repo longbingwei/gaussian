@@ -24,13 +24,6 @@ struct EngineCapabilities {
   int maxParticles{4};
   bool tables{false};
   bool radii{false};
-  bool referenceSvm{true};
-  int referenceSvmMinParticles{3};
-  int referenceSvmMaxParticles{4};
-  bool responseSvm{true};
-  int responseSvmMinParticles{3};
-  int responseSvmMaxParticles{4};
-  bool responseShapeSvm{false};
   // R263: A=5/6 derivative-free Set-0 cluster capability boundary.
   bool cluster{false};
   int clusterMinParticles{5};

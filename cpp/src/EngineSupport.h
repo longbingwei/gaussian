@@ -40,9 +40,7 @@ PerturbativeRow makeCoreRow(const RunRequest &request, const RunCase &runCase,
                             int referenceRank, int totalRank, double e0NoPt,
                             const PerturbationResult *pt,
                             const ValidatedCoreTerms &terms, bool w1Stop,
-                            int basisShapes,
-                            const std::string &responseSvmStatus,
-                            int responseSvmKets);
+                            int basisShapes);
 
 } // namespace engine
 } // namespace gausscode

@@ -409,46 +409,16 @@ void checkMetadata() {
       threw = true;
     }
     CHECK(threw);
-    threw = false;
-    try {
-      (void)parseRunnerArgs(RunnerProfile::Easy, {"--svm-max-shapes", "4"},
-                            "run");
-    } catch (const std::exception &) {
-      threw = true;
+    for (const char *flag : {"--reference-svm", "--svm-max-shapes",
+                             "--response-svm", "--response-candidates"}) {
+      threw = false;
+      try {
+        (void)parseRunnerArgs(RunnerProfile::Easy, {flag, "4"}, "run");
+      } catch (const std::exception &) {
+        threw = true;
+      }
+      CHECK(threw);
     }
-    CHECK(threw);
-    threw = false;
-    try {
-      (void)parseRunnerArgs(RunnerProfile::Easy,
-                            {"--reference-svm", "--svm-resume"}, "run");
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    threw = false;
-    try {
-      (void)parseRunnerArgs(RunnerProfile::Easy,
-                            {"--svm-resume", "--svm-checkpoint", "x"}, "run");
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    threw = false;
-    try {
-      (void)parseRunnerArgs(RunnerProfile::Easy, {"--response-candidates", "x"},
-                            "run");
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    const RunnerParsedArgs svmResume = parseRunnerArgs(
-        RunnerProfile::Easy,
-        {"--reference-svm", "--svm-checkpoint", "x", "--svm-resume"}, "run");
-    CHECK(svmResume.has("reference-svm") && svmResume.has("svm-resume"));
-    const RunnerParsedArgs responseBoundary = parseRunnerArgs(
-        RunnerProfile::Easy, {"--response-svm", "--response-candidates", "x"},
-        "run");
-    CHECK(responseBoundary.has("response-svm"));
     const RunnerParsedArgs traps =
         parseRunnerArgs(RunnerProfile::Expert, {"--traps", "0", "2"}, "basis");
     CHECK(traps.has("traps") && traps.values.at("traps").size() == 2);
@@ -534,10 +504,9 @@ int main() {
     CHECK(text.find("capability: ok\n") != std::string::npos);
     CHECK(text.find("operators: pair.separable\n") != std::string::npos);
     CHECK(text.find("many_body_ranks") == std::string::npos);
-    CHECK(text.find("reference_svm: unsupported (A=2)\n") != std::string::npos);
-    CHECK(text.find("response_svm: unsupported (A=2)\n") != std::string::npos);
-    CHECK(text.find("response_candidate_svm: unsupported (boundary only)\n") !=
-          std::string::npos);
+    CHECK(text.find("reference_svm") == std::string::npos);
+    CHECK(text.find("response_svm") == std::string::npos);
+    CHECK(text.find("response_candidate_svm") == std::string::npos);
     CHECK(text.find("cluster: A=5..6\n") != std::string::npos);
     CHECK(text.find("max_particles: 6\n") != std::string::npos);
     // Legacy snake_case alias still resolves for one release.
@@ -604,14 +573,14 @@ int main() {
     CHECK(readAll(out).find("operators: pair.separable,manybody.scalar\n") !=
           std::string::npos);
     CHECK(readAll(out).find("many_body_ranks: 3..4\n") != std::string::npos);
-    CHECK(readAll(out).find("reference_svm: A=3..4\n") != std::string::npos);
+    CHECK(readAll(out).find("reference_svm") == std::string::npos);
     CHECK(runCapture(easy,
                      "capabilities --inventory \"" + invAlpha +
                          "\" --basis \"" + (toys / "alpha.txt").string() + "\"",
                      out, err) == 0);
     CHECK(readAll(out).find("operators: pair.separable,manybody.scalar\n") !=
           std::string::npos);
-    CHECK(readAll(out).find("reference_svm: A=3..4\n") != std::string::npos);
+    CHECK(readAll(out).find("reference_svm") == std::string::npos);
 
     // R264 derivative-free A=5/6 core inventories: capabilities succeed
     // through the cluster capable engine.
@@ -626,8 +595,7 @@ int main() {
           std::string::npos);
     CHECK(a5Text.find("many_body_ranks: 3..4\n") != std::string::npos);
     CHECK(a5Text.find("max_particles: 6\n") != std::string::npos);
-    CHECK(a5Text.find("reference_svm: unsupported (A=5)\n") !=
-          std::string::npos);
+    CHECK(a5Text.find("reference_svm") == std::string::npos);
     CHECK(a5Text.find("cluster: A=5..6\n") != std::string::npos);
     CHECK(a5Text.find("capability: ok\n") != std::string::npos);
     CHECK(runCapture(easy,
@@ -1652,7 +1620,7 @@ int main() {
                          "\" --pair-h0 -17,2,-17,2 --sector 2,1,3,3,1 "
                          "--reference-svm --check",
                      out, err) != 0);
-    CHECK(readAll(err).find("reference SVM supports explicit L=0/1 only") !=
+    CHECK(readAll(err).find("unrecognized option '--reference-svm'") !=
           std::string::npos);
   }
 
@@ -1740,289 +1708,27 @@ int main() {
     CHECK(readAll(out).find("capability: ok\n") != std::string::npos);
   }
 
-  // 8. R257 reference SVM end-to-end, response-SVM boundary and A=2
-  // rejection.
+  // 8. R294 SVM is removed from the default two-runner surface; legacy
+  // SVM remains available through the opt-in old CLI (gausscode-svm).
   {
-    const fs::path svmCsv = dir / "svm_easy.csv";
-    const fs::path svmRec = dir / "svm_easy.rec";
-    const fs::path svmCkpt = dir / "svm checkpoint.ckpt";
     CHECK(runCapture(easy,
                      "run --system triton --basis \"" +
                          (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invTriton +
-                         "\" --force-set 0 --omega0 0.0 --reference-svm "
-                         "--svm-max-shapes 4 --svm-batch-size 1 "
-                         "--svm-max-batches 1 --svm-tolerance 1e-8 "
-                         "--svm-seed 123 --svm-checkpoint \"" +
-                         svmCkpt.string() + "\" --csv \"" + svmCsv.string() +
-                         "\" --record \"" + svmRec.string() + "\"",
-                     out, err) == 0);
-    const auto svmRows = readCsv(svmCsv);
-    CHECK(svmRows.size() == 2 && svmRows[1].size() == 47);
-    int svmShapes = 0;
-    if (svmRows.size() == 2 && svmRows[1].size() == 47) {
-      svmShapes = std::stoi(svmRows[1][4]);
-      CHECK(svmShapes >= 2 && svmShapes <= 4);
-    }
-    const std::string svmRecord = readAll(svmRec);
-    CHECK(recordField(svmRecord, "reference_svm") == "on");
-    CHECK(!recordField(svmRecord, "reference_svm_status").empty());
-    CHECK(recordField(svmRecord, "reference_svm_seed") == "123");
-    CHECK(recordField(svmRecord, "reference_svm_cases") == "1");
-    CHECK(recordField(svmRecord, "reference_svm_shapes").find("2->") == 0);
-    CHECK(!recordField(svmRecord, "reference_svm_initial_mev").empty());
-    CHECK(!recordField(svmRecord, "reference_svm_final_mev").empty());
-    CHECK(recordField(svmRecord, "reference_svm_checkpoint") ==
-          (dir / "svm%20checkpoint.ckpt").string());
-    CHECK(recordField(svmRecord, "response_svm") == "off");
-    CHECK(fs::exists(svmCkpt));
-
-    const fs::path resumeRec = dir / "svm_resume.rec";
-    CHECK(runCapture(easy,
-                     "run --system triton --basis \"" +
-                         (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invTriton +
-                         "\" --force-set 0 --omega0 0.0 --reference-svm "
-                         "--svm-max-shapes 4 --svm-batch-size 1 "
-                         "--svm-max-batches 1 --svm-tolerance 1e-8 "
-                         "--svm-seed 123 --svm-checkpoint \"" +
-                         svmCkpt.string() + "\" --svm-resume --record \"" +
-                         resumeRec.string() + "\"",
-                     out, err) == 0);
-    CHECK(recordField(readAll(resumeRec), "reference_svm_resumed") == "yes");
-    // Resume with changed shape cap must reject the checkpoint mismatch.
-    CHECK(runCapture(easy,
-                     "run --system triton --basis \"" +
-                         (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invTriton +
-                         "\" --force-set 0 --omega0 0.0 --reference-svm "
-                         "--svm-max-shapes 5 --svm-batch-size 1 "
-                         "--svm-max-batches 1 --svm-tolerance 1e-8 "
-                         "--svm-seed 123 --svm-checkpoint \"" +
-                         svmCkpt.string() + "\" --svm-resume",
+                         invTriton + "\" --force-set 0 --reference-svm",
                      out, err) != 0);
-    CHECK(readAll(err).find("checkpoint does not match") != std::string::npos);
-    // A missing checkpoint does not claim checkpointResumed.
-    const fs::path missingRec = dir / "svm_missing.rec";
-    CHECK(runCapture(easy,
-                     "run --system triton --basis \"" +
-                         (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invTriton +
-                         "\" --force-set 0 --omega0 0.0 --reference-svm "
-                         "--svm-max-shapes 4 --svm-batch-size 1 "
-                         "--svm-max-batches 1 --svm-tolerance 1e-8 "
-                         "--svm-seed 123 --svm-checkpoint \"" +
-                         (dir / "missing.ckpt").string() +
-                         "\" --svm-resume --record \"" + missingRec.string() +
-                         "\"",
-                     out, err) == 0);
-    CHECK(recordField(readAll(missingRec), "reference_svm_resumed").empty());
-
-    const fs::path jobSvmCsv = dir / "job_svm.csv";
-    const fs::path jobSvmRec = dir / "job_svm.rec";
-    CHECK(runCapture(easy,
-                     "job \"" + (set0 / "triton-core.job").string() +
-                         "\" reference_svm=yes svm_max_shapes=4 "
-                         "svm_batch_size=1 svm_max_batches=1 svm_seed=123 "
-                         "--csv \"" +
-                         jobSvmCsv.string() + "\" --record \"" +
-                         jobSvmRec.string() + "\"",
-                     out, err, root) == 0);
-    const auto jobSvmRows = readCsv(jobSvmCsv);
-    CHECK(jobSvmRows.size() == 2 && jobSvmRows[1].size() == 47);
-    if (jobSvmRows.size() == 2 && jobSvmRows[1].size() == 47)
-      CHECK(std::stoi(jobSvmRows[1][4]) == svmShapes);
-    CHECK(recordField(readAll(jobSvmRec), "reference_svm") == "on");
-    // Default-valued svm job keys are tolerated while reference SVM is off.
-    CHECK(runCapture(easy,
-                     "job \"" + (set0 / "triton-core.job").string() +
-                         "\" reference_svm=no svm_max_shapes=0 "
-                         "svm_batch_size=4 svm_max_batches=0 "
-                         "svm_tolerance=1e-8 svm_resume=no --check",
-                     out, err, root) == 0);
-
-    const fs::path expertSvmCsv = dir / "svm_expert.csv";
+    CHECK(readAll(err).find("unrecognized option '--reference-svm'") !=
+          std::string::npos);
     CHECK(runCapture(expert,
                      "perturb --basis \"" + (toys / "triton.txt").string() +
-                         "\" --pair-h0 -17,2,-17,2 --pair-w1 -12,1.7,-6,1.7 "
-                         "--term 3,1.0,12.1012896718457 --term-w1 3,2.0,-4.0 "
-                         "--term-w1 4,1.2,1.5 --sector 0,1,1,1,1 --omega0 0.0 "
-                         "--reference-svm --svm-max-shapes 4 "
-                         "--svm-batch-size 1 --svm-max-batches 1 "
-                         "--svm-tolerance 1e-8 --svm-seed 123 --csv \"" +
-                         expertSvmCsv.string() + "\"",
-                     out, err) == 0);
-    const auto expertSvmRows = readCsv(expertSvmCsv);
-    CHECK(expertSvmRows.size() == 2 && svmRows.size() == 2);
-    if (expertSvmRows.size() == 2 && svmRows.size() == 2 &&
-        expertSvmRows[1].size() == 47 && svmRows[1].size() == 47) {
-      for (int col = 2; col <= 13; ++col)
-        CHECK(expertSvmRows[1][col] == svmRows[1][col]);
-    }
-
-    CHECK(runCapture(easy,
-                     "run --system deuteron --basis \"" +
-                         (toys / "deuteron.txt").string() +
-                         "\" --inventory \"" + invDeuteron +
-                         "\" --force-set 0 --reference-svm",
+                         "\" --pair-h0 -17,2,-17,2 --response-svm --check",
                      out, err) != 0);
-    CHECK(readAll(err).find("reference SVM supports A=3/4") !=
+    CHECK(readAll(err).find("unrecognized option '--response-svm'") !=
           std::string::npos);
-    CHECK(runCapture(expert,
-                     "perturb --basis \"" + (toys / "deuteron.txt").string() +
-                         "\" --pair-h0 -17,2,-17,2 --reference-svm --check",
-                     out, err) != 0);
-    CHECK(readAll(err).find("reference SVM supports A=3/4") !=
-          std::string::npos);
-    CHECK(runCapture(easy, "capabilities --inventory \"" + invTriton + "\"",
-                     out, err) == 0);
-    CHECK(readAll(out).find("reference_svm: A=3..4\n") != std::string::npos);
-    CHECK(readAll(out).find("response_svm: A=3..4\n") != std::string::npos);
-    CHECK(readAll(out).find(
-              "response_candidate_svm: unsupported (boundary only)\n") !=
-          std::string::npos);
-
-    // R259 retained response-ket SVM.
-    const fs::path responseCsv = dir / "response_easy.csv";
-    const fs::path responseRec = dir / "response_easy.rec";
-    CHECK(runCapture(
-              easy,
-              "run --system triton --basis \"" +
-                  (toys / "triton.txt").string() + "\" --inventory \"" +
-                  invTriton +
-                  "\" --force-set 0 --omega0 0.0 --response-svm "
-                  "--response-svm-max-kets 3 --response-svm-gain-tolerance "
-                  "1e-10 --response-svm-pivot-tolerance 1e-12 "
-                  "--csv \"" +
-                  responseCsv.string() + "\" --record \"" +
-                  responseRec.string() + "\"",
-              out, err) == 0);
-    const auto responseRows = readCsv(responseCsv);
-    CHECK(responseRows.size() == 2 && responseRows[1].size() == 47);
-    if (responseRows.size() == 2 && responseRows[1].size() == 47) {
-      CHECK(responseRows[1][25] != "off");
-      CHECK(std::stoi(responseRows[1][26]) <= 3);
-      CHECK(responseRows[1][7] == responseRows[1][26]);
-    }
-    const std::string responseRecord = readAll(responseRec);
-    CHECK(recordField(responseRecord, "response_svm") == "on");
-    CHECK(!recordField(responseRecord, "response_svm_status").empty());
-    CHECK(!recordField(responseRecord, "response_svm_kets").empty());
-    CHECK(recordField(responseRecord, "response_svm_cases") == "1");
-
-    const fs::path jobResponseCsv = dir / "response_job.csv";
-    const fs::path jobResponseRec = dir / "response_job.rec";
     CHECK(runCapture(easy,
                      "job \"" + (set0 / "triton-core.job").string() +
-                         "\" response_svm=yes response_svm_max_kets=3 "
-                         "--csv \"" +
-                         jobResponseCsv.string() + "\" --record \"" +
-                         jobResponseRec.string() + "\"",
-                     out, err, root) == 0);
-    const auto jobResponseRows = readCsv(jobResponseCsv);
-    CHECK(jobResponseRows.size() == 2 && jobResponseRows[1].size() == 47);
-    if (jobResponseRows.size() == 2 && jobResponseRows[1].size() == 47) {
-      CHECK(jobResponseRows[1][25] != "off");
-      CHECK(std::stoi(jobResponseRows[1][26]) <= 3);
-    }
-    CHECK(recordField(readAll(jobResponseRec), "response_svm") == "on");
-
-    const fs::path bothCsv = dir / "both_svm.csv";
-    const fs::path bothRec = dir / "both_svm.rec";
-    CHECK(runCapture(easy,
-                     "run --system triton --basis \"" +
-                         (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invTriton +
-                         "\" --force-set 0 --omega0 0.0 --reference-svm "
-                         "--svm-max-shapes 4 --svm-batch-size 1 "
-                         "--svm-max-batches 1 --svm-seed 123 --response-svm "
-                         "--response-svm-max-kets 3 --csv \"" +
-                         bothCsv.string() + "\" --record \"" +
-                         bothRec.string() + "\"",
-                     out, err) == 0);
-    const std::string bothRecord = readAll(bothRec);
-    CHECK(recordField(bothRecord, "reference_svm") == "on");
-    CHECK(recordField(bothRecord, "response_svm") == "on");
-
-    CHECK(runCapture(easy,
-                     "job \"" + (set0 / "triton-core.job").string() +
-                         "\" response_svm=no response_svm_max_kets=0 "
-                         "response_svm_gain_tolerance=0.0000000001 "
-                         "response_svm_pivot_tolerance=0.000000000001 "
-                         "--check",
-                     out, err, root) == 0);
-
-    const fs::path noW1ResponseCsv = dir / "response_now1.csv";
-    const fs::path noW1ResponseRec = dir / "response_now1.rec";
-    CHECK(runCapture(expert,
-                     "perturb --basis \"" + (toys / "triton.txt").string() +
-                         "\" --pair-h0 -17,2,-17,2 --sector 0,1,1,1,1 "
-                         "--omega0 0.0 --response-svm --csv \"" +
-                         noW1ResponseCsv.string() + "\" --record \"" +
-                         noW1ResponseRec.string() + "\"",
-                     out, err) == 0);
-    const auto noW1Rows = readCsv(noW1ResponseCsv);
-    CHECK(noW1Rows.size() == 2 && noW1Rows[1].size() == 47);
-    if (noW1Rows.size() == 2 && noW1Rows[1].size() == 47) {
-      CHECK(noW1Rows[1][25] != "off");
-      CHECK(noW1Rows[1][26] == "0");
-    }
-    const std::string noW1Record = readAll(noW1ResponseRec);
-    CHECK(recordField(noW1Record, "response_svm") == "on");
-    CHECK(recordField(noW1Record, "response_svm_kets") == "0");
-
-    const fs::path expertResponseCsv = dir / "response_expert.csv";
-    CHECK(runCapture(expert,
-                     "perturb --basis \"" + (toys / "triton.txt").string() +
-                         "\" --pair-h0 -17,2,-17,2 --pair-w1 -12,1.7,-6,1.7 "
-                         "--term 3,1.0,12.1012896718457 --term-w1 3,2.0,-4.0 "
-                         "--term-w1 4,1.2,1.5 --sector 0,1,1,1,1 --omega0 0.0 "
-                         "--response-svm --response-svm-max-kets 3 --csv \"" +
-                         expertResponseCsv.string() + "\"",
-                     out, err) == 0);
-    const auto expertResponseRows = readCsv(expertResponseCsv);
-    CHECK(expertResponseRows.size() == 2 && responseRows.size() == 2);
-    if (expertResponseRows.size() == 2 && responseRows.size() == 2 &&
-        expertResponseRows[1].size() == 47 && responseRows[1].size() == 47) {
-      for (int col = 2; col <= 13; ++col)
-        CHECK(expertResponseRows[1][col] == responseRows[1][col]);
-      for (int col = 25; col <= 26; ++col)
-        CHECK(expertResponseRows[1][col] == responseRows[1][col]);
-    }
-    CHECK(runCapture(easy,
-                     "run --system triton --basis \"" +
-                         (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invTriton +
-                         "\" --force-set 0 --response-svm --stop-at W1",
-                     out, err) != 0);
-    CHECK(readAll(err).find("response SVM requires stop_at W2") !=
-          std::string::npos);
-    CHECK(runCapture(easy,
-                     "run --system deuteron --basis \"" +
-                         (toys / "deuteron.txt").string() +
-                         "\" --inventory \"" + invDeuteron +
-                         "\" --force-set 0 --response-svm",
-                     out, err) != 0);
-    CHECK(readAll(err).find("response SVM supports A=3/4") !=
-          std::string::npos);
-    CHECK(runCapture(easy,
-                     "run --system triton --basis \"" +
-                         (toys / "triton.txt").string() + "\" --inventory \"" +
-                         invTriton +
-                         "\" --force-set 0 --response-svm "
-                         "--response-candidates candidates.fixture",
-                     out, err) != 0);
-    CHECK(
-        readAll(err).find("response candidate-shape SVM is not implemented") !=
-        std::string::npos);
-    CHECK(runCapture(expert,
-                     "perturb --basis \"" + (toys / "triton.txt").string() +
-                         "\" --pair-h0 -17,2,-17,2 --response-svm "
-                         "--response-candidates candidates.fixture --check",
-                     out, err) != 0);
-    CHECK(
-        readAll(err).find("response candidate-shape SVM is not implemented") !=
-        std::string::npos);
+                         "\" reference_svm=yes --check",
+                     out, err, root) != 0);
+    CHECK(readAll(err).find("reference_svm") != std::string::npos);
   }
 
   // 9. R261 expert basis command (shared BasisService; L=0/1/2).

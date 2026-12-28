@@ -84,16 +84,12 @@ default two-runner `build/gausscode`; the legacy cgv1/cgv2 examples
   W1 derivative-contact strengths set to zero (O63);
   `TestTwoRunnerGolden` regenerates that baseline, checks the rows and
   compares engine source names/splits against the legacy zero-contact
-  driver, leaving full Set-0 inventories/rows untouched. Reference-state
-  SVM is available for A=3/4 through both runners: reference-state SVM
-  with `--reference-svm`, and retained response-ket SVM with
-  `--response-svm` (plus `--response-svm-max-kets` etc., requiring
-  `stop_at=W2`; set max kets explicitly for realistic bases). A=2 SVM is
-  rejected; `response_svm_kets=0` when response SVM is off or no W1
-  source exists (the latter reports converged/zero kets);
-  `--response-candidates` remains the candidate-shape boundary until L=2
-  response support lands (deferred with advanced W1 under O65). Basis
-  generation/import for L=0/L=1/L=2 is
+  driver, leaving full Set-0 inventories/rows untouched. Reference and
+  response SVM options are not exposed by the default two-runner
+  surface; they remain available in the opt-in legacy/extended build
+  through `gausscode-svm` and the legacy CLIs. The default record keeps
+  inert `reference_svm=off response_svm=off` tokens and CSV columns.
+  Basis generation/import for L=0/L=1/L=2 is
   available through `gausscode-expert basis` (typed BasisService); the
   legacy `gausscode-basis`/`gausscode basis` paths exist only in the
   opt-in legacy build; import covers both L=1 and L=2 blocks.

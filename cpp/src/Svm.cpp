@@ -212,22 +212,6 @@ std::string svmStatusName(SvmStatus status) {
   }
   return "unknown";
 }
-Basis concatBasis(const Basis &a, const Basis &b) {
-  if (a.particles != b.particles && a.particles != 0 && b.particles != 0)
-    throw std::invalid_argument("concatBasis: particles differ");
-  if (a.dim != b.dim && a.dim != 0 && b.dim != 0)
-    throw std::invalid_argument("concatBasis: dim differs");
-  Basis out;
-  out.particles = a.particles ? a.particles : b.particles;
-  out.dim = a.dim ? a.dim : b.dim;
-  out.shapes = a.shapes + b.shapes;
-  out.widths = a.widths;
-  out.widths.insert(out.widths.end(), b.widths.begin(), b.widths.end());
-  out.directions = a.directions;
-  out.directions.insert(out.directions.end(), b.directions.begin(),
-                        b.directions.end());
-  return out;
-}
 SpatialCandidateRows spatialCandidateRows(int particles, const Basis &accepted,
                                           const Basis &candidates,
                                           const Interaction &force,

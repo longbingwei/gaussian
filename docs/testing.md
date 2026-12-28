@@ -75,6 +75,8 @@ CMake defaults to GNU `g++` (when available, unless `CXX` or
 (GNU `-fopenmp`/libgomp; Apple clang remains supported explicitly with
 libomp). Other CMake options: `-DGAUSSCODE_OPENMP=ON|OFF`,
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`),
+`-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON|OFF` (default OFF; builds the leaf
+`gausscode_extended` backend; `GAUSSCODE_BUILD_LEGACY_CLI=ON` implies it),
 `-DGAUSSCODE_BUILD_LEGACY_CLI=ON|OFF` (default OFF; enables the legacy
 cgv1/cgv2 CLIs, `cgv2/`, `gausscode_legacy_core` and legacy tests),
 `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON|OFF` (default OFF; registers the
@@ -117,7 +119,11 @@ physics tests (`TestKernel`, `TestMetricMap`, `TestSymmetry`,
 `TestOrbital`, `TestSector`, `TestSpinTensor`, `TestExplicitTensor`,
 `TestPerturbation`, `TestTaylor`, optional `TestNNProducer` under
 `GAUSSCODE_NN2B_DIR`) plus `TestTwoRunnerEngine`, `TestTwoRunnerCli`,
-`TestTwoRunnerGolden` and `TestGausscodeReport`.
+`TestTwoRunnerGolden` and `TestGausscodeReport`. With
+`-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON` the extended backend also
+registers `TestExtendedBackend` (`shared;fast;extended`), which is
+built in extended-only configurations as well as in legacy builds
+(legacy implies extended).
 
 Legacy-only tests (built only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`):
 `TestCli`, `TestJobFile`, `TestReport`, `TestCluster`/sections,
@@ -323,7 +329,14 @@ CTest targets:
   a synthetic mixed L0/L2 case restores the `cluster reference is not the
   lowest retained state` guard test; and Stage B6 independently
   diagonalizes its stored coupled H0 to verify the L=2 weight and
-  subspace overlap against `dWaveProbability`/`reference`.
+  subspace overlap against `dWaveProbability`/`reference`. R294 removes
+  SVM from the default two-runner surface: `TestTwoRunnerEngine` and
+  `TestTwoRunnerCli` now assert that `--reference-svm`/`--response-svm`
+  and `svm_*`/`response_svm*` job keys are rejected, capabilities omit
+  SVM lines, and default rows keep inert `response_svm=off` output;
+  SVM engine/kernel/CLI coverage remains in the legacy suite
+  (`TestSvm`, `TestResponseSvm`, `TestSvmApp`, `TestProductionBasis`,
+  `TestCli`, cgv2 tests).
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport` (legacy build only)
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220

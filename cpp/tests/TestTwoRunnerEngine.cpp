@@ -442,12 +442,6 @@ int main() {
   CHECK(!caps.tables && !caps.radii);
   CHECK(caps.minManyBodyRank == 3);
   CHECK(caps.maxManyBodyRank == 4 && caps.maxParticles == 6);
-  CHECK(caps.referenceSvm);
-  CHECK(caps.referenceSvmMinParticles == 3 &&
-        caps.referenceSvmMaxParticles == 4);
-  CHECK(caps.responseSvm);
-  CHECK(caps.responseSvmMinParticles == 3 && caps.responseSvmMaxParticles == 4);
-  CHECK(!caps.responseShapeSvm);
   CHECK(caps.cluster);
   CHECK(caps.clusterMinParticles == 5 && caps.clusterMaxParticles == 6);
 
@@ -470,7 +464,6 @@ int main() {
     CHECK(cluster->name() == "analytic-set0-cluster");
     const EngineCapabilities cc = cluster->capabilities();
     CHECK(cc.maxParticles == 6 && cc.cluster && cc.derivativePair);
-    CHECK(!cc.referenceSvm && !cc.responseSvm);
     threw = false;
     try {
       RunRequest alphaReq = makeRequest(
@@ -1272,36 +1265,6 @@ int main() {
         if (!dbaseA4L2.rows.empty())
           CHECK_CLOSE(dresA4L2.rows[0].e0Mev, dbaseA4L2.rows[0].e0Mev, 1e-12);
       }
-      // SVM policy: L=1 reference SVM is wired to the existing linear
-      // option; L=2 reference SVM is explicitly rejected; response SVM is
-      // force-agnostic and works on L=1/L=2 retained states.
-      RunRequest refL1 = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
-      refL1.referenceSvm.enabled = true;
-      refL1.referenceSvm.batchSize = 1;
-      refL1.referenceSvm.maxBatches = 1;
-      refL1.referenceSvm.maxShapes = 4;
-      refL1.referenceSvm.tolerance = 1e-8;
-      refL1.referenceSvm.seed = 7;
-      const RunResult refRes = analytic->solve(refL1);
-      CHECK(refRes.rows.size() == 1);
-      CHECK(refRes.referenceSvm.size() == 1);
-      if (!refRes.rows.empty() && !refRes.referenceSvm.empty() &&
-          !dres.rows.empty()) {
-        CHECK_CLOSE(refRes.referenceSvm[0].initialEnergy, dres.rows[0].e0Mev,
-                    1e-9);
-        CHECK(refRes.referenceSvm[0].finalEnergy <=
-              refRes.referenceSvm[0].initialEnergy + 1e-8);
-        CHECK(refRes.rows[0].e0Mev <= dres.rows[0].e0Mev + 1e-8);
-      }
-      RunRequest refL2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
-      refL2.referenceSvm = refL1.referenceSvm;
-      threw = false;
-      try {
-        analytic->validate(refL2);
-      } catch (const std::exception &) {
-        threw = true;
-      }
-      CHECK(threw);
       // R284: the fixture diagonal_floor is forwarded into canonicalization.
       RunRequest floorReq = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
       floorReq.diagonalFloor = 1e9;
@@ -1336,8 +1299,7 @@ int main() {
         threw = true;
       }
       CHECK(threw);
-      // R287: central floor semantics and EngineAnalytic reference-SVM
-      // forwarding (a large floor must reach the SVM reference space).
+      // R287: central floor semantics.
       {
         const std::vector<double> norm = {1.0, 0.0, 0.0, 1e-6};
         const CanonicalResult c0 = canonicalize(norm, {norm}, 1e-8, 0.0);
@@ -1359,7 +1321,7 @@ int main() {
         }
         CHECK(badFloor);
       }
-      RunRequest refFloor = refL1;
+      RunRequest refFloor = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
       refFloor.diagonalFloor = 1e9;
       threw = false;
       try {
@@ -1368,19 +1330,6 @@ int main() {
         threw = true;
       }
       CHECK(threw);
-      for (int L : {1, 2}) {
-        RunRequest respReq = makeExplicitSectorRequest(3, L, 1, 3, 3, -3);
-        respReq.responseSvm.enabled = true;
-        respReq.responseSvm.maxKets = 3;
-        const RunResult respRes = analytic->solve(respReq);
-        CHECK(respRes.rows.size() == 1);
-        if (!respRes.rows.empty()) {
-          CHECK(respRes.rows[0].responseSvm != "off");
-          CHECK(respRes.rows[0].responseSvmKets >= 0 &&
-                respRes.rows[0].responseSvmKets <= 3);
-          CHECK(std::isfinite(respRes.rows[0].e2Mev));
-        }
-      }
     }
     // R283: scalar many-body b=A behavior at L>0 (empty spectator space):
     // A=3 3NF and A=4 4NF vanish; A=4 3NF remains nonzero.
@@ -1811,158 +1760,18 @@ int main() {
     a6Channel.clusterComponent = 0;
     a6Channel.clusterChannel = "P";
     expectReject(a6Channel, "does not take a channel");
-    RunRequest refSvm = pDefault;
-    refSvm.referenceSvm.enabled = true;
-    expectReject(refSvm, "reference SVM");
-    RunRequest respSvm = pDefault;
-    respSvm.responseSvm.enabled = true;
-    expectReject(respSvm, "response SVM");
-    RunRequest candidates = pDefault;
-    candidates.responseSvm.candidatesPath = "candidates.fixture";
-    expectReject(candidates, "response candidate-shape SVM");
   }
 
-  // R257 reference-SVM support and response-SVM boundary.
+  // Default rows carry inert SVM output fields until the schema decision.
   {
     const std::vector<RunCase> cases = {RunCase{1, 1, std::nullopt, "A=3 L=0"}};
-    RunRequest req = makeRequest(toy + "triton.txt", 3, cases);
-    const RunResult base = engine->solve(req);
-    CHECK(base.referenceSvm.empty());
-    CHECK(base.rows.size() == 1);
-    if (!base.rows.empty()) {
-      CHECK(base.rows[0].responseSvm == "off");
-      CHECK(base.rows[0].responseSvmKets == 0);
+    const RunRequest req = makeRequest(toy + "triton.txt", 3, cases);
+    const RunResult res = engine->solve(req);
+    CHECK(res.rows.size() == 1);
+    if (!res.rows.empty()) {
+      CHECK(res.rows[0].responseSvm == "off");
+      CHECK(res.rows[0].responseSvmKets == 0);
     }
-    bool threw = false;
-    RunRequest a2 = makeRequest(toy + "deuteron.txt", 2,
-                                {RunCase{0, 2, std::nullopt, "1S0"}});
-    a2.referenceSvm.enabled = true;
-    try {
-      engine->validate(a2);
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    req.responseSvm.enabled = true;
-    req.responseSvm.candidatesPath = "candidates.fixture";
-    threw = false;
-    try {
-      engine->validate(req);
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    req.responseSvm.candidatesPath.clear();
-    req.stop = RunStop::W1;
-    threw = false;
-    try {
-      engine->validate(req);
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    req.stop = RunStop::W2;
-    req.responseSvm.enabled = false;
-    a2.responseSvm.enabled = true;
-    threw = false;
-    try {
-      engine->validate(a2);
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    req.referenceSvm.enabled = true;
-    req.referenceSvm.maxShapes = 4;
-    req.referenceSvm.batchSize = 1;
-    req.referenceSvm.maxBatches = 1;
-    req.referenceSvm.tolerance = 1e-8;
-    req.referenceSvm.seed = uint64_t{123};
-    const RunResult withSvm = engine->solve(req);
-    CHECK(withSvm.referenceSvm.size() == 1);
-    if (!withSvm.referenceSvm.empty()) {
-      const ReferenceSvmDiagnostic &diag = withSvm.referenceSvm[0];
-      CHECK(!diag.status.empty());
-      CHECK(diag.seed == 123);
-      CHECK(diag.initialShapes == base.rows[0].shapes);
-      CHECK(diag.finalShapes >= diag.initialShapes && diag.finalShapes <= 4);
-      CHECK(diag.finalEnergy <= diag.initialEnergy + 1e-8);
-      CHECK(withSvm.rows.size() == 1);
-      if (!withSvm.rows.empty())
-        CHECK(withSvm.rows[0].shapes == diag.finalShapes);
-    }
-    if (!withSvm.rows.empty() && !base.rows.empty())
-      CHECK(withSvm.rows[0].e0Mev <= base.rows[0].e0Mev + 1e-8);
-
-    // R259 retained response-ket SVM.
-    RunRequest responseReq = makeRequest(toy + "triton.txt", 3, cases);
-    responseReq.responseSvm.enabled = true;
-    responseReq.responseSvm.maxKets = 3;
-    const RunResult responseRes = engine->solve(responseReq);
-    CHECK(responseRes.rows.size() == 1);
-    if (!responseRes.rows.empty()) {
-      const PerturbativeRow &row = responseRes.rows[0];
-      CHECK(row.responseSvm != "off" && !row.responseSvm.empty());
-      CHECK(row.responseSvmKets >= 0 && row.responseSvmKets <= 3);
-      CHECK(row.responseDimension == row.responseSvmKets);
-      CHECK(std::isfinite(row.e2Mev));
-    }
-    // Default maxKets=0 selects the response span needed for full E2.
-    RunRequest responseFull = makeRequest(toy + "triton.txt", 3, cases);
-    responseFull.responseSvm.enabled = true;
-    const RunResult fullRes = engine->solve(responseFull);
-    CHECK(fullRes.rows.size() == 1);
-    if (!fullRes.rows.empty() && !base.rows.empty()) {
-      CHECK(fullRes.rows[0].responseSvmKets <= base.rows[0].responseDimension);
-      CHECK_CLOSE(fullRes.rows[0].e2Mev, base.rows[0].e2Mev, 1e-9);
-    }
-    // No W1 sources: response SVM converges with zero selected kets.
-    RunRequest noSource = makeRequest(toy + "triton.txt", 3, cases);
-    noSource.operators.terms.erase(
-        std::remove_if(noSource.operators.terms.begin(),
-                       noSource.operators.terms.end(),
-                       [](const OperatorTerm &term) {
-                         return term.placement == OperatorPlacement::W1;
-                       }),
-        noSource.operators.terms.end());
-    noSource.responseSvm.enabled = true;
-    noSource.responseSvm.maxKets = 3;
-    const RunResult noSourceRes = engine->solve(noSource);
-    CHECK(noSourceRes.rows.size() == 1);
-    if (!noSourceRes.rows.empty()) {
-      CHECK(noSourceRes.rows[0].responseSvm == "converged");
-      CHECK(noSourceRes.rows[0].responseSvmKets == 0);
-      CHECK_CLOSE(noSourceRes.rows[0].e1Mev, 0.0, 1e-12);
-      CHECK_CLOSE(noSourceRes.rows[0].e2Mev, 0.0, 1e-12);
-    }
-    // Invalid response-SVM controls are rejected before solving.
-    RunRequest bad = makeRequest(toy + "triton.txt", 3, cases);
-    bad.responseSvm.enabled = true;
-    bad.responseSvm.maxKets = -1;
-    threw = false;
-    try {
-      engine->validate(bad);
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    bad.responseSvm.maxKets = 0;
-    bad.responseSvm.gainTolerance = 0.0;
-    threw = false;
-    try {
-      engine->validate(bad);
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
-    bad.responseSvm.gainTolerance = 1e-10;
-    bad.responseSvm.pivotTolerance = 0.0;
-    threw = false;
-    try {
-      engine->validate(bad);
-    } catch (const std::exception &) {
-      threw = true;
-    }
-    CHECK(threw);
   }
 
   if (const char *bench = std::getenv("GAUSSCODE_TWO_RUNNER_BENCHMARK");

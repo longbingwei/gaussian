@@ -27,20 +27,12 @@ RunnerFlagSpec flag(const char *name, const char *alias, const char *valueName,
 const char *kEasyOptionList =
     "system,basis,inventory,force-set,omega0,levels,sector,two-mt,"
     "component,channel,stop-at,overlap-tolerance,format,csv,record,"
-    "reference-svm,svm-max-shapes,"
-    "svm-batch-size,svm-max-batches,svm-tolerance,svm-seed,svm-checkpoint,"
-    "svm-resume,response-svm,response-svm-max-kets,"
-    "response-svm-gain-tolerance,response-svm-pivot-tolerance,"
-    "response-candidates,check,explain";
+    "check,explain";
 const char *kExpertOptionList =
     "basis,pair-h0,pair-w1,derivative-pair,term,term-w1,sector,two-mt,"
     "component,channel,"
     "omega0,levels,stop-at,"
-    "overlap-tolerance,format,csv,record,reference-svm,svm-max-shapes,"
-    "svm-batch-size,svm-max-batches,svm-tolerance,svm-seed,svm-checkpoint,"
-    "svm-resume,response-svm,response-svm-max-kets,"
-    "response-svm-gain-tolerance,response-svm-pivot-tolerance,"
-    "response-candidates,check,explain";
+    "overlap-tolerance,format,csv,record,check,explain";
 const char *kExpertBasisOptionList =
     "out,kind,family,range,strength,spin-strength,separable-pair,shapes,"
     "alpha-shapes,core-shapes,relative-widths,orbital-l,seed,traps,levels,"
@@ -97,37 +89,6 @@ const std::vector<JobKeyInfo> kEasyJobKeys = {
     {"csv", "PATH", "CSV output path", JobKeyType::Path, nullptr, nullptr},
     {"record", "PATH", "run record output path", JobKeyType::Path, nullptr,
      nullptr},
-    {"reference_svm", "yes|no", "enable reference-state SVM (A=3,4)",
-     JobKeyType::Bool, "no", "yes,no"},
-    {"svm_max_shapes", "INTEGER",
-     "reference SVM shape cap (0: initial+4*batch; set explicitly for "
-     "realistic bases)",
-     JobKeyType::Int, "0", nullptr},
-    {"svm_batch_size", "INTEGER", "reference SVM candidate batch size",
-     JobKeyType::Int, "4", nullptr},
-    {"svm_max_batches", "INTEGER", "reference SVM max batches (0: unlimited)",
-     JobKeyType::Int, "0", nullptr},
-    {"svm_tolerance", "T", "reference SVM energy tolerance", JobKeyType::Double,
-     "1e-8", nullptr},
-    {"svm_seed", "UINTEGER", "reference SVM candidate-stream seed",
-     JobKeyType::UInt64, nullptr, nullptr},
-    {"svm_checkpoint", "PATH", "reference SVM checkpoint path",
-     JobKeyType::Path, nullptr, nullptr},
-    {"svm_resume", "yes|no", "resume reference SVM checkpoint",
-     JobKeyType::Bool, "no", "yes,no"},
-    {"response_svm", "yes|no", "enable retained response-ket SVM (A=3,4)",
-     JobKeyType::Bool, "no", "yes,no"},
-    {"response_svm_max_kets", "INTEGER",
-     "response SVM max selected kets (0: until gain tolerance; set explicitly "
-     "for realistic bases)",
-     JobKeyType::Int, "0", nullptr},
-    {"response_svm_gain_tolerance", "T", "response SVM gain tolerance",
-     JobKeyType::Double, "1e-10", nullptr},
-    {"response_svm_pivot_tolerance", "T", "response SVM pivot tolerance",
-     JobKeyType::Double, "1e-12", nullptr},
-    {"response_candidates", "PATH",
-     "response candidate-shape SVM source (boundary)", JobKeyType::Path,
-     nullptr, nullptr},
 };
 
 const std::vector<JobKeyInfo> kExpertJobKeys = {};
@@ -170,48 +131,6 @@ const std::vector<RunnerFlagSpec> kEasyFlags = {
          nullptr, nullptr, "job,run"),
     flag("record", nullptr, "PATH", "run record path", true,
          RunnerValueType::Path, nullptr, nullptr, "job,run"),
-    flag("reference-svm", "reference_svm", "", "enable reference-state SVM",
-         false, RunnerValueType::Bool, "no", "yes,no", "job,run"),
-    flag("svm-max-shapes", "svm_max_shapes", "INTEGER",
-         "reference SVM shape cap (0: initial+4*batch; set explicitly for "
-         "realistic bases)",
-         true, RunnerValueType::Int, "0", nullptr, "job,run", nullptr,
-         "reference-svm"),
-    flag("svm-batch-size", "svm_batch_size", "INTEGER",
-         "reference SVM candidate batch size", true, RunnerValueType::Int, "4",
-         nullptr, "job,run", nullptr, "reference-svm"),
-    flag("svm-max-batches", "svm_max_batches", "INTEGER",
-         "reference SVM max batches (0: unlimited)", true, RunnerValueType::Int,
-         "0", nullptr, "job,run", nullptr, "reference-svm"),
-    flag("svm-tolerance", "svm_tolerance", "T",
-         "reference SVM energy tolerance", true, RunnerValueType::Double,
-         "1e-8", nullptr, "job,run", nullptr, "reference-svm"),
-    flag("svm-seed", "svm_seed", "UINTEGER", "reference SVM seed", true,
-         RunnerValueType::UInt64, nullptr, nullptr, "job,run", nullptr,
-         "reference-svm"),
-    flag("svm-checkpoint", "svm_checkpoint", "PATH",
-         "reference SVM checkpoint path", true, RunnerValueType::Path, nullptr,
-         nullptr, "job,run", nullptr, "reference-svm"),
-    flag("svm-resume", "svm_resume", "", "resume reference SVM checkpoint",
-         false, RunnerValueType::Bool, "no", "yes,no", "job,run", nullptr,
-         "reference-svm,svm-checkpoint"),
-    flag("response-svm", "response_svm", "", "enable retained response-ket SVM",
-         false, RunnerValueType::Bool, "no", "yes,no", "job,run"),
-    flag("response-svm-max-kets", "response_svm_max_kets", "INTEGER",
-         "response SVM max selected kets (0: until gain tolerance; set "
-         "explicitly for realistic bases)",
-         true, RunnerValueType::Int, "0", nullptr, "job,run", nullptr,
-         "response-svm"),
-    flag("response-svm-gain-tolerance", "response_svm_gain_tolerance", "T",
-         "response SVM gain tolerance", true, RunnerValueType::Double, "1e-10",
-         nullptr, "job,run", nullptr, "response-svm"),
-    flag("response-svm-pivot-tolerance", "response_svm_pivot_tolerance", "T",
-         "response SVM pivot tolerance", true, RunnerValueType::Double, "1e-12",
-         nullptr, "job,run", nullptr, "response-svm"),
-    flag("response-candidates", "response_candidates", "PATH",
-         "response candidate-shape SVM source (boundary)", true,
-         RunnerValueType::Path, nullptr, nullptr, "job,run", nullptr,
-         "response-svm"),
     flag("check", nullptr, "", "validate without solving", false,
          RunnerValueType::Bool, nullptr, nullptr, "job,run", "explain"),
     flag("explain", nullptr, "", "print resolved inputs without solving", false,
@@ -260,48 +179,6 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
          nullptr, nullptr, "solve,perturb"),
     flag("record", nullptr, "PATH", "run record path", true,
          RunnerValueType::Path, nullptr, nullptr, "solve,perturb"),
-    flag("reference-svm", "reference_svm", "", "enable reference-state SVM",
-         false, RunnerValueType::Bool, "no", "yes,no", "solve,perturb"),
-    flag("svm-max-shapes", "svm_max_shapes", "INTEGER",
-         "reference SVM shape cap (0: initial+4*batch; set explicitly for "
-         "realistic bases)",
-         true, RunnerValueType::Int, "0", nullptr, "solve,perturb", nullptr,
-         "reference-svm"),
-    flag("svm-batch-size", "svm_batch_size", "INTEGER",
-         "reference SVM candidate batch size", true, RunnerValueType::Int, "4",
-         nullptr, "solve,perturb", nullptr, "reference-svm"),
-    flag("svm-max-batches", "svm_max_batches", "INTEGER",
-         "reference SVM max batches (0: unlimited)", true, RunnerValueType::Int,
-         "0", nullptr, "solve,perturb", nullptr, "reference-svm"),
-    flag("svm-tolerance", "svm_tolerance", "T",
-         "reference SVM energy tolerance", true, RunnerValueType::Double,
-         "1e-8", nullptr, "solve,perturb", nullptr, "reference-svm"),
-    flag("svm-seed", "svm_seed", "UINTEGER", "reference SVM seed", true,
-         RunnerValueType::UInt64, nullptr, nullptr, "solve,perturb", nullptr,
-         "reference-svm"),
-    flag("svm-checkpoint", "svm_checkpoint", "PATH",
-         "reference SVM checkpoint path", true, RunnerValueType::Path, nullptr,
-         nullptr, "solve,perturb", nullptr, "reference-svm"),
-    flag("svm-resume", "svm_resume", "", "resume reference SVM checkpoint",
-         false, RunnerValueType::Bool, "no", "yes,no", "solve,perturb", nullptr,
-         "reference-svm,svm-checkpoint"),
-    flag("response-svm", "response_svm", "", "enable retained response-ket SVM",
-         false, RunnerValueType::Bool, "no", "yes,no", "solve,perturb"),
-    flag("response-svm-max-kets", "response_svm_max_kets", "INTEGER",
-         "response SVM max selected kets (0: until gain tolerance; set "
-         "explicitly for realistic bases)",
-         true, RunnerValueType::Int, "0", nullptr, "solve,perturb", nullptr,
-         "response-svm"),
-    flag("response-svm-gain-tolerance", "response_svm_gain_tolerance", "T",
-         "response SVM gain tolerance", true, RunnerValueType::Double, "1e-10",
-         nullptr, "solve,perturb", nullptr, "response-svm"),
-    flag("response-svm-pivot-tolerance", "response_svm_pivot_tolerance", "T",
-         "response SVM pivot tolerance", true, RunnerValueType::Double, "1e-12",
-         nullptr, "solve,perturb", nullptr, "response-svm"),
-    flag("response-candidates", "response_candidates", "PATH",
-         "response candidate-shape SVM source (boundary)", true,
-         RunnerValueType::Path, nullptr, nullptr, "solve,perturb", nullptr,
-         "response-svm"),
     flag("check", nullptr, "", "validate without solving", false,
          RunnerValueType::Bool, nullptr, nullptr, "solve,perturb", "explain"),
     flag("explain", nullptr, "", "print resolved inputs without solving", false,

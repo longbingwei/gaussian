@@ -28,6 +28,14 @@ option(GAUSSCODE_OPENMP "Enable OpenMP in the kernel" ON)
 option(GAUSSCODE_NATIVE "Build for the host CPU (-march=native)" OFF)
 option(GAUSSCODE_BUILD_LEGACY_CLI
        "Build the opt-in legacy cgv1/cgv2 CLIs, force-set core and tests" OFF)
+option(GAUSSCODE_BUILD_EXTENDED_PHYSICS
+       "Build the opt-in extended table/EFT/SVM backend" OFF)
+if(GAUSSCODE_BUILD_LEGACY_CLI AND NOT GAUSSCODE_BUILD_EXTENDED_PHYSICS)
+  message(STATUS
+    "GAUSSCODE_BUILD_LEGACY_CLI=ON implies GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON")
+  set(GAUSSCODE_BUILD_EXTENDED_PHYSICS ON CACHE BOOL
+      "Build the opt-in extended table/EFT/SVM backend" FORCE)
+endif()
 option(GAUSSCODE_BUILD_BENCHMARK_TESTS
        "Register the opt-in slow docs benchmark CTest suite (label benchmark)"
        OFF)
@@ -105,6 +113,7 @@ add_custom_target(gausscode_version ALL
 
 add_library(gausscode_core STATIC
   cpp/src/Angular.cpp
+  cpp/src/Basis.cpp
   cpp/src/BasisGen.cpp
   cpp/src/Cluster.cpp
   cpp/src/ClusterSpin.cpp
@@ -134,9 +143,6 @@ add_library(gausscode_core STATIC
   cpp/src/MultiForce.cpp
   cpp/src/Sector.cpp
   cpp/src/Solver.cpp
-  cpp/src/ResponseSvm.cpp
-  cpp/src/Svm.cpp
-  cpp/src/SvmInternal.cpp
   cpp/src/Version.cpp
   cpp/src/Fixture.cpp
   cpp/src/SeparableScattering.cpp
@@ -149,6 +155,19 @@ target_include_directories(gausscode_core PUBLIC
 add_dependencies(gausscode_core gausscode_version)
 target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
+
+# R294: extended table/EFT/SVM backend. This is a leaf library: default core,
+# engines, services, runners and binaries must not link or include it.
+if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
+  add_library(gausscode_extended STATIC
+    cpp/src/ResponseSvm.cpp
+    cpp/src/Svm.cpp
+    cpp/src/SvmInternal.cpp)
+  target_link_libraries(gausscode_extended PUBLIC gausscode_core)
+  target_compile_options(gausscode_extended PRIVATE
+    -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+  add_dependencies(gausscode_extended gausscode_version)
+endif()
 
 # R292: legacy drivers/table/inventory/force-set materialization and their
 # SVM-spec entry points are compiled only for the opt-in legacy CLI build.
@@ -163,7 +182,8 @@ if(GAUSSCODE_BUILD_LEGACY_CLI)
     cpp/src/ResponseShapeSvm.cpp
     cpp/src/SvmSpec.cpp
     cpp/src/TablePotential.cpp)
-  target_link_libraries(gausscode_legacy_core PUBLIC gausscode_core)
+  target_link_libraries(gausscode_legacy_core PUBLIC
+    gausscode_core gausscode_extended)
   target_compile_options(gausscode_legacy_core PRIVATE
     -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
   add_dependencies(gausscode_legacy_core gausscode_version)
@@ -494,6 +514,17 @@ set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS TestTwoRunnerGolden)
 add_test(NAME TestTwoRunnerGolden COMMAND TestTwoRunnerGolden)
 set_tests_properties(TestTwoRunnerGolden PROPERTIES
   LABELS "shared;slow;golden;two-runner;set0")
+
+if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
+  add_executable(TestExtendedBackend cpp/tests/TestExtendedBackend.cpp)
+  target_link_libraries(TestExtendedBackend PRIVATE gausscode_extended)
+  target_compile_options(TestExtendedBackend PRIVATE -Wall -Wextra)
+  set_property(GLOBAL APPEND PROPERTY
+    GAUSSCODE_TEST_PROGRAMS TestExtendedBackend)
+  add_test(NAME TestExtendedBackend COMMAND TestExtendedBackend)
+  set_tests_properties(TestExtendedBackend PROPERTIES
+    LABELS "shared;fast;extended")
+endif()
 
 # Section-filtered CTest entries for the three monolithic numerical tests.
 # The aggregate binaries are legacy-only and are not registered as default

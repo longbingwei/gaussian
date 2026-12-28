@@ -16,7 +16,6 @@
 #include "gausscode/CoreForceSet.h"
 #include "gausscode/Csv.h"
 #include "gausscode/Fixture.h"
-#include "gausscode/FixtureIo.h"
 #include "gausscode/Hash.h"
 #include "gausscode/TableOutput.h"
 #include "gausscode/Version.h"
@@ -65,59 +64,6 @@ OperatorSet operatorSetFromForceSet(const CoreForceSet &forceSet) {
     out.terms.push_back(coreManyBodyTerm(
         OperatorPlacement::W1, forceSet.w1FourNf->label, *forceSet.w1FourNf));
   return out;
-}
-
-bool parseBoolOption(const std::string &text, const std::string &what) {
-  if (text == "yes" || text == "true" || text == "on" || text == "1")
-    return true;
-  if (text == "no" || text == "false" || text == "off" || text == "0")
-    return false;
-  throw std::runtime_error(what + " expects yes or no (got '" + text + "')");
-}
-
-bool isDefaultResponseSvmOptionValue(const std::string &key,
-                                     const std::string &value) {
-  if (key == "response_svm_max_kets")
-    return value == "0";
-  if (key == "response_svm_gain_tolerance") {
-    try {
-      return parseDouble(value, "response_svm_gain_tolerance") == 1e-10;
-    } catch (const std::exception &) {
-      return false;
-    }
-  }
-  if (key == "response_svm_pivot_tolerance") {
-    try {
-      return parseDouble(value, "response_svm_pivot_tolerance") == 1e-12;
-    } catch (const std::exception &) {
-      return false;
-    }
-  }
-  return false;
-}
-
-bool isDefaultSvmOptionValue(const std::string &key, const std::string &value) {
-  if (key == "svm_max_shapes")
-    return value == "0";
-  if (key == "svm_batch_size")
-    return value == "4";
-  if (key == "svm_max_batches")
-    return value == "0";
-  if (key == "svm_tolerance") {
-    try {
-      return parseDouble(value, "svm_tolerance") == 1e-8;
-    } catch (const std::exception &) {
-      return false;
-    }
-  }
-  if (key == "svm_resume") {
-    try {
-      return !parseBoolOption(value, "svm_resume");
-    } catch (const std::exception &) {
-      return false;
-    }
-  }
-  return false;
 }
 
 // R263: canonical two-runner system naming. The legacy fixture/path names
@@ -179,22 +125,6 @@ parseClusterContext(int particles,
           "')");
     }
     out.channel.clear();
-  }
-  return out;
-}
-
-std::string encodeRecordToken(const std::string &text) {
-  static const char *hex = "0123456789ABCDEF";
-  std::string out;
-  out.reserve(text.size());
-  for (unsigned char c : text) {
-    if (c <= 0x20 || c == '%') {
-      out += '%';
-      out += hex[(c >> 4) & 0xF];
-      out += hex[c & 0xF];
-    } else {
-      out += static_cast<char>(c);
-    }
   }
   return out;
 }
@@ -608,120 +538,6 @@ std::string runStopName(RunStop stop) {
   throw std::logic_error("runStopName: invalid stop");
 }
 
-void applySvmOptionsFromValues(const std::map<std::string, std::string> &values,
-                               RunRequest &request) {
-  const bool referenceEnabled =
-      values.count("reference_svm")
-          ? parseBoolOption(values.at("reference_svm"), "reference_svm")
-          : false;
-  const bool responseEnabled =
-      values.count("response_svm")
-          ? parseBoolOption(values.at("response_svm"), "response_svm")
-          : false;
-  for (const char *key :
-       {"svm_max_shapes", "svm_batch_size", "svm_max_batches", "svm_tolerance",
-        "svm_seed", "svm_checkpoint", "svm_resume"}) {
-    if (!values.count(key))
-      continue;
-    if (!referenceEnabled && isDefaultSvmOptionValue(key, values.at(key)))
-      continue;
-    if (!referenceEnabled)
-      throw std::runtime_error(std::string(key) +
-                               " requires reference_svm = yes");
-  }
-  for (const char *key :
-       {"response_svm_max_kets", "response_svm_gain_tolerance",
-        "response_svm_pivot_tolerance", "response_candidates"}) {
-    if (!values.count(key))
-      continue;
-    if (!responseEnabled &&
-        isDefaultResponseSvmOptionValue(key, values.at(key)))
-      continue;
-    if (!responseEnabled)
-      throw std::runtime_error(std::string(key) +
-                               " requires response_svm = yes");
-  }
-  ReferenceSvmRunOptions reference;
-  reference.enabled = referenceEnabled;
-  if (values.count("svm_max_shapes"))
-    reference.maxShapes =
-        runnerParseSingleInt(values.at("svm_max_shapes"), "svm_max_shapes");
-  if (values.count("svm_batch_size"))
-    reference.batchSize =
-        runnerParseSingleInt(values.at("svm_batch_size"), "svm_batch_size");
-  if (values.count("svm_max_batches"))
-    reference.maxBatches =
-        runnerParseSingleInt(values.at("svm_max_batches"), "svm_max_batches");
-  if (values.count("svm_tolerance"))
-    reference.tolerance =
-        parseDouble(values.at("svm_tolerance"), "svm_tolerance");
-  if (values.count("svm_seed")) {
-    uint64_t seed = 0;
-    bool hasSeed = false;
-    try {
-      parseSeedFlag(values.at("svm_seed"), seed, hasSeed);
-    } catch (const std::exception &) {
-      throw std::runtime_error("svm_seed expects an unsigned integer");
-    }
-    reference.seed = seed;
-  }
-  if (values.count("svm_checkpoint"))
-    reference.checkpointPath = values.at("svm_checkpoint");
-  if (values.count("svm_resume"))
-    reference.resume = parseBoolOption(values.at("svm_resume"), "svm_resume");
-  if (reference.resume && reference.checkpointPath.empty())
-    throw std::runtime_error("svm_resume requires svm_checkpoint = PATH");
-  if (!reference.enabled && reference.resume)
-    throw std::runtime_error("svm_resume requires reference_svm = yes");
-  ResponseSvmRunOptions response;
-  response.enabled = responseEnabled;
-  if (values.count("response_svm_max_kets"))
-    response.maxKets = runnerParseSingleInt(values.at("response_svm_max_kets"),
-                                            "response_svm_max_kets");
-  if (values.count("response_svm_gain_tolerance"))
-    response.gainTolerance =
-        parseDouble(values.at("response_svm_gain_tolerance"),
-                    "response_svm_gain_tolerance");
-  if (values.count("response_svm_pivot_tolerance"))
-    response.pivotTolerance =
-        parseDouble(values.at("response_svm_pivot_tolerance"),
-                    "response_svm_pivot_tolerance");
-  if (values.count("response_candidates"))
-    response.candidatesPath = values.at("response_candidates");
-  request.referenceSvm = reference;
-  request.responseSvm = response;
-}
-
-std::string runnerReferenceSvmCapability(const EngineCapabilities &caps,
-                                         int particles) {
-  if (!caps.referenceSvm)
-    return "unsupported";
-  const std::string range =
-      "A=" + std::to_string(caps.referenceSvmMinParticles) + ".." +
-      std::to_string(caps.referenceSvmMaxParticles);
-  if (particles == 0 || (particles >= caps.referenceSvmMinParticles &&
-                         particles <= caps.referenceSvmMaxParticles))
-    return range;
-  return "unsupported (A=" + std::to_string(particles) + ")";
-}
-
-std::string runnerResponseSvmCapability(const EngineCapabilities &caps,
-                                        int particles) {
-  if (!caps.responseSvm)
-    return "unsupported";
-  const std::string range =
-      "A=" + std::to_string(caps.responseSvmMinParticles) + ".." +
-      std::to_string(caps.responseSvmMaxParticles);
-  if (particles == 0 || (particles >= caps.responseSvmMinParticles &&
-                         particles <= caps.responseSvmMaxParticles))
-    return range;
-  return "unsupported (A=" + std::to_string(particles) + ")";
-}
-
-std::string runnerResponseShapeSvmCapability(const EngineCapabilities &caps) {
-  return caps.responseShapeSvm ? "supported" : "unsupported (boundary only)";
-}
-
 std::string runnerClusterCapability(const EngineCapabilities &caps,
                                     int particles) {
   (void)particles;
@@ -741,12 +557,6 @@ bool runnerCapabilitySupported(const EngineCapabilities &caps, int particles) {
 void printRunnerCapability(std::ostream &out, const EngineCapabilities &caps,
                            int particles) {
   out << "radii: " << (caps.radii ? "computed" : "not-computed") << "\n";
-  out << "reference_svm: " << runnerReferenceSvmCapability(caps, particles)
-      << "\n";
-  out << "response_svm: " << runnerResponseSvmCapability(caps, particles)
-      << "\n";
-  out << "response_candidate_svm: " << runnerResponseShapeSvmCapability(caps)
-      << "\n";
   out << "cluster: " << runnerClusterCapability(caps, particles) << "\n";
   if (runnerCapabilitySupported(caps, particles)) {
     out << "capability: ok\n";
@@ -832,7 +642,6 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
                      loaded.forceSet.parameterSet, "0", h0Model);
   request.clusterComponent = cluster.component;
   request.clusterChannel = cluster.channel;
-  applySvmOptionsFromValues(values, request);
   PreparedCoreRun out;
   out.summary = makeSummaryContext(loaded.forceSet, request, &fixture);
   out.forceSetName = loaded.forceSet.forceSetName;
@@ -904,6 +713,7 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
                        const std::string &basisHash,
                        const std::string &inventoryPath,
                        const std::string &jobSource, const RunResult *result) {
+  (void)result;
   std::ofstream out(path);
   if (!out)
     throw std::runtime_error("cannot write record " + path);
@@ -938,44 +748,7 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
       << " overlap_tolerance=" << formatDouble(request.overlapTolerance)
       << " diagonal_floor=" << formatDouble(request.diagonalFloor)
       << " radii=not-computed"
-      << " reference_svm=" << (request.referenceSvm.enabled ? "on" : "off");
-  if (result && !result->referenceSvm.empty()) {
-    const ReferenceSvmDiagnostic &diag = result->referenceSvm.front();
-    out << " reference_svm_cases=" << result->referenceSvm.size()
-        << " reference_svm_status=" << diag.status
-        << " reference_svm_accepted=" << diag.accepted
-        << " reference_svm_rejected=" << diag.rejected
-        << " reference_svm_batches=" << diag.batches
-        << " reference_svm_initial_mev=" << formatDouble(diag.initialEnergy)
-        << " reference_svm_final_mev=" << formatDouble(diag.finalEnergy)
-        << " reference_svm_shapes=" << diag.initialShapes << "->"
-        << diag.finalShapes << " reference_svm_seed=" << diag.seed;
-    if (!diag.checkpointPath.empty())
-      out << " reference_svm_checkpoint="
-          << encodeRecordToken(diag.checkpointPath);
-    if (diag.resumed)
-      out << " reference_svm_resumed=yes";
-    if (result->referenceSvm.size() > 1) {
-      out << " reference_svm_details=";
-      for (size_t i = 0; i < result->referenceSvm.size(); ++i) {
-        const ReferenceSvmDiagnostic &item = result->referenceSvm[i];
-        if (i)
-          out << ",";
-        out << i << ":" << item.status << ":" << item.accepted << ":"
-            << item.rejected << ":" << item.batches << ":"
-            << formatDouble(item.initialEnergy) << ":"
-            << formatDouble(item.finalEnergy) << ":" << item.initialShapes
-            << "->" << item.finalShapes << ":" << item.seed << ":"
-            << (item.resumed ? 1 : 0);
-      }
-    }
-  }
-  out << " response_svm=" << (request.responseSvm.enabled ? "on" : "off");
-  if (request.responseSvm.enabled && result && !result->rows.empty()) {
-    out << " response_svm_status=" << result->rows.front().responseSvm
-        << " response_svm_kets=" << result->rows.front().responseSvmKets
-        << " response_svm_cases=" << result->rows.size();
-  }
+      << " reference_svm=off response_svm=off";
   if (!request.rangeWarnings.empty()) {
     out << " range_warnings=";
     for (size_t i = 0; i < request.rangeWarnings.size(); ++i) {

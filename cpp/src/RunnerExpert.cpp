@@ -107,7 +107,6 @@ int runExpertCommand(const std::string &command,
     optionValues[runnerFlagToJobKey(kv.first)] = kv.second.back();
   }
   applyClusterOptionsFromValues(prep.particles, optionValues, prep.request);
-  applySvmOptionsFromValues(optionValues, prep.request);
   emitRunnerRangeWarnings(prep.request.rangeWarnings);
   const std::unique_ptr<Engine> engine = makeSet0CoreEngine();
   engine->validate(prep.request);

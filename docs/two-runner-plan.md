@@ -296,7 +296,7 @@ convention is preserved and tested at L=1/2.
   - separable/local/spin-local pair terms;
   - scalar many-body 3NF/4NF;
   - direct and perturbative runs where supported.
-- SVM exposed as options:
+- SVM exposed as options in the legacy/extended backend only since R294:
   - `--reference-svm` / `reference_svm`;
   - `--response-svm` / `response_svm`;
   - candidate, checkpoint and seed options.
@@ -377,8 +377,8 @@ together with its `3/(4 pi)` normalized-linear harmonic factor.
 | Binaries | `gausscode`, `gausscode-expert` |
 | High-level commands | `job`, `run`, `capabilities`, `template`, `defaults`, `manybody` |
 | Low-level commands | `solve`, `perturb`, `basis` |
-| CLI options | kebab-case: `--reference-svm`, `--response-svm`, `--pt-solver` |
-| Job keys | snake_case: `reference_svm`, `response_svm`, `pt_solver` |
+| CLI options | kebab-case: `--pair-h0`, `--derivative-pair`, `--stop-at`; legacy/extended: `--reference-svm`, `--response-svm` |
+| Job keys | snake_case: `pair_h0`, `stop_at`; legacy/extended: `reference_svm`, `response_svm` |
 | Operator families | C++ CamelCase; stable dot IDs in records |
 | Channels | existing tokens: `1S0`, `3S1`, `3P0`, `SD`, `DS`, `D3D1` |
 | Placement | `H0`, `W1`, `W2` |
@@ -518,6 +518,14 @@ RunResult      rows/observables/diagnostics/provenance
   - reference SVM option/record/checkpoint smoke;
   - response-SVM option metadata/capability tests;
   - metadata profile tests.
+- R294 amendment (landed): SVM is removed from the default two-runner
+  surface and moved behind `GAUSSCODE_BUILD_EXTENDED_PHYSICS` (implied by
+  `GAUSSCODE_BUILD_LEGACY_CLI=ON`; `gausscode_extended` is a leaf
+  library the default stack must not depend on). The SVM option/record/
+  checkpoint bullets in this phase now describe the legacy/extended
+  backend only; the default runner rejects those flags and job keys.
+  Legacy `gausscode-svm`, cgv1/cgv2 and `TestSvm`/`TestResponseSvm`
+  retain the coverage.
 
 ### Phase 5 — Migration and compatibility
 
@@ -626,7 +634,9 @@ O65.
   orchestration.
 - High-level Set-0 core runs without W1 derivative contacts or
   table/EFT kernels used in its runtime path.
-- Low-level runner supports explicit analytic operators and SVM options.
+- Low-level default runner supports explicit analytic operators; SVM
+  options are legacy/extended-only since R294 (no default stack
+  dependency on `gausscode_extended`).
 - 3NF and 4NF work in H0 and W1 from the start, with A=3 4NF zero/absent
   behavior preserved.
 - Initial engine is energy-only; radii output is explicit `n/a`,

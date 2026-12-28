@@ -162,7 +162,7 @@ The last column links to the CLI manual.
 | nn2b table, SU(4) direct `--nn-table` | yes (3S1 S-S) | yes | yes | 3S1 S only | 3S1 S only | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, spin-local `--nn-table` | no direct dense | yes | yes | yes (S/P/D/SD dense; generic blocks) | yes (L=0/D/SD dense; generic blocks) | [link](manual.md#momentum-space-nn-tables) |
 | nn2b table, legacy table-driven PT (Stage A/B) | n/a | yes | yes | yes (cluster S/P/SD) | yes (cluster S/P/SD) | [link](manual.md#perturbative-runs-and-inventories) |
-| spin-local reference SVM | no | yes | yes | yes (S/P/D/SD) | yes (L=0/D/SD) | [link](manual.md#reference-and-response-svm) |
+| spin-local reference SVM (legacy/extended only since R294) | no | yes | yes | yes (S/P/D/SD) | yes (L=0/D/SD) | [link](manual.md#legacy-cgv1-svm-gausscode-svm-opt-in) |
 | explicit spin-isospin sectors (S,T; L=0/1/2) | no (channel path L=0 only) | yes | yes | no | no | [link](manual.md#spin-local-force-and-explicit-sectors) |
 | retained HO trap (H0 only; never W1/W2) | yes optional (`h0 >= 0`) | yes optional (`h0 >= 0`) | yes optional (`h0 >= 0`) | mandatory (`h0 > 0`) | mandatory (`h0 > 0`) | [link](manual.md#trap) |
 
@@ -556,8 +556,12 @@ tests and Python UI/runner/fit tests behind
 `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). The default core is
 `gausscode_core` without those drivers; the default test surface is the
 two-runner tests plus retained core physics tests (including EFT/
-momentum/tensor kernels and SVM core tests). The old facade path in a
-legacy build is `build/legacy/gausscode`; the cgv2 binary remains
+momentum/tensor kernels). R294 moves the SVM kernel sources out of
+default core into the leaf `gausscode_extended` backend (enabled by
+`-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`, implied by legacy) and removes
+SVM from the default two-runner CLI/API/capabilities; the legacy suite
+retains the SVM kernel tests. The old facade path in a legacy build is
+`build/legacy/gausscode`; the cgv2 binary remains
 `build/cgv2/gausscode-cgv2`.
 
 - The plan module map is now split into targets: `gausscode_model`
@@ -676,32 +680,16 @@ legacy build is `build/legacy/gausscode`; the cgv2 binary remains
   `set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv` and golden rows
   `set0/core-c2-golden.txt` cover all supported scalar/A=5 P kernels
   without changing `set0-core.inv` or `core-golden.txt`.
-- R257 adds reference-state SVM options shared by both runners for A=3/4
-  (`--reference-svm`, `--svm-max-shapes`, `--svm-batch-size`,
-  `--svm-max-batches`, `--svm-tolerance`, `--svm-seed`,
-  `--svm-checkpoint`, `--svm-resume`; snake_case job keys for easy).
-  `EngineCapabilities` reports reference SVM A=3..4 and the analytic
-  engine runs `explicitReferenceSvm` before the perturbation step with
-  shared `trialSvmGenerator` candidate streams, diagnostics and record
-  fields; A=2 is rejected. The record reports the actual checkpoint-read
-  flag, encodes checkpoint paths in tokens, includes `reference_svm_cases`
-  (and per-case details when multiple), and the checkpoint options hash
-  covers shape/batch/stagnation controls while allowing `maxBatches` to
-  be raised for continuation. Default-valued `svm_*` job keys
-  are tolerated with reference SVM off. R259 adds retained response-ket
-  SVM for A=3/4 (`--response-svm`, `--response-svm-max-kets`,
-  `--response-svm-gain-tolerance`, `--response-svm-pivot-tolerance`;
-  requires `stop_at=W2`, set max kets for realistic bases), feeding
-  selected kets into E2 and reporting status/kets/case fields;
-  `response_svm_kets=0` when response SVM is off, and no-W1-source runs
-  report converged with zero kets; `--response-candidates` remains the
-  explicit candidate-shape boundary until L=2 response support lands
-  (responseShapeSvm capability false). Fixed-basis solves are the primary
-  A<=6 path: existing A=3/4 L=0 reference SVM is unchanged, L=1 reuses
-  `SvmOptions::referenceOrbitalL=1`, L=2 reference SVM is rejected
-  explicitly, response SVM stays force-agnostic/unextended, and
-  checkpoint hashes are not expanded for L/S/T/J/M_T; additional A<=6
-  SVM features and A>=7/8 scaling are deferred (O68).
+- R294 removes reference-state and response-ket SVM options from the
+  default two-runner surface (`gausscode`, `gausscode-expert`): the
+  parser rejects `--reference-svm`, `--response-svm`,
+  `--response-candidates`, `svm_*` and `response_svm*` job keys, and
+  default capabilities no longer report SVM lines. The default record
+  keeps inert `reference_svm=off response_svm=off` tokens and the CSV
+  keeps `off`/`0` columns for schema stability. SVM remains available
+  in the opt-in legacy/extended build (`gausscode-svm`, legacy cgv1/cgv2,
+  `TestSvm`, `TestResponseSvm`, `TestSvmApp`); R257/R259 behavior and
+  O68 policy remain legacy-side documentation.
 - R261/R262 add `gausscode-expert basis` backed by the shared
   `BasisService` (`BasisService.cpp`/`BasisCli.cpp` in
   `gausscode_basis_service`); generation/import covers L=0/L=1/L=2
