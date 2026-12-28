@@ -15,6 +15,7 @@
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
 #include "gausscode/ResponseSvm.h"
+#include "gausscode/ResponseSvmSpec.h"
 
 using namespace gausscode;
 

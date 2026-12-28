@@ -10,6 +10,7 @@
 #include "gausscode/BasisGen.h"
 #include "gausscode/Interaction.h"
 #include "gausscode/PhysConst.h"
+#include "gausscode/ResponseSvm.h"
 #include "gausscode/Svm.h"
 
 using namespace gausscode;
@@ -49,5 +50,20 @@ int main() {
         std::isfinite(result.finalEnergy));
   CHECK(result.finalEnergy <= result.initialEnergy + 1e-8);
   CHECK(!svmStatusName(result.status).empty());
+
+  // Response-view smoke: split the two retained states around the ground
+  // state, with a unit excitation and unit source projection.
+  RetainedSpace space;
+  space.dim = 2;
+  space.blockCount = 1;
+  space.offsets = {0, 2};
+  space.labels = {"smoke"};
+  space.h0 = {0.0, 0.0, 0.0, 1.0};
+  const std::vector<double> reference = {1.0, 0.0};
+  const std::vector<PerturbationSource> sources = {{"w1", {0.0, 1.0}}};
+  const ResponseSvmView view{&space, &reference, &sources, 1, 1e-10};
+  const ResponseSvmResult selection = selectResponseSvm(view);
+  CHECK(selection.accepted == 1 && selection.responseKets == 1);
+  CHECK(selection.finalE2Iter <= -1.0 + 1e-12);
   return gausscode_test::finish("TestExtendedBackend");
 }

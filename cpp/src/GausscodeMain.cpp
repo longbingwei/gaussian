@@ -35,9 +35,7 @@
 #include "gausscode/OperatorInventory.h"
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/PhysConst.h"
-#include "gausscode/ResponseSvm.h"
 #include "gausscode/Solver.h"
-#include "gausscode/Svm.h"
 #include "gausscode/TableOutput.h"
 #include "gausscode/Version.h"
 

@@ -21,6 +21,7 @@
 #include "gausscode/Hash.h"
 #include "gausscode/ResponseSvm.h"
 #include "gausscode/Svm.h"
+#include "gausscode/SvmSpec.h"
 #include "gausscode/Version.h"
 
 namespace gausscode {

@@ -123,7 +123,8 @@ physics tests (`TestKernel`, `TestMetricMap`, `TestSymmetry`,
 `-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON` the extended backend also
 registers `TestExtendedBackend` (`shared;fast;extended`), which is
 built in extended-only configurations as well as in legacy builds
-(legacy implies extended).
+(legacy implies extended). R294 currently moves only the SVM sources
+into `gausscode_extended`; table/EFT isolation follows in a later split.
 
 Legacy-only tests (built only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`):
 `TestCli`, `TestJobFile`, `TestReport`, `TestCluster`/sections,

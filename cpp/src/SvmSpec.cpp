@@ -1,7 +1,7 @@
 // R266: legacy PerturbativeSector/table-driven reference SVM entry points.
 // Split out of Svm.cpp so the two-runner analytic engine does not pull the
 // legacy PerturbativeSector driver or TablePotential object at link time.
-#include "gausscode/Svm.h"
+#include "gausscode/SvmSpec.h"
 
 #include <algorithm>
 #include <cmath>

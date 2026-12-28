@@ -15,10 +15,11 @@ The old cgv1 dense/table/inventory CLI and the cgv2 force-set CLI are
 opt-in legacy tools behind `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; see
 [Legacy CLI (opt-in)](#legacy-cli-opt-in). The native library still
 contains the dense A=2..6 SU(4) kernels, spin-local A=3,4 kernels,
-many-body Gaussian separable projectors and native basis generation;
-momentum-space NN tables, EFT kernels and reference/response SVM live in
-the opt-in extended backend. Text fixtures written by the legacy Python
-reference implementation remain
+many-body Gaussian separable projectors, momentum-space NN tables,
+EFT kernels and native basis generation; reference/response SVM lives in
+the opt-in extended backend (table/EFT migration to that backend follows
+in a later split). Text fixtures written by the legacy Python reference
+implementation remain
 the replay control and live under [`legacy/`](legacy/README.md).
 
 ## Build
@@ -56,9 +57,10 @@ Useful CMake options:
   overrides the default GNU g++ selection);
 - `-DGAUSSCODE_NATIVE=ON` (`-march=native`, host-specific rounding);
 - `-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON` builds the leaf
-  `gausscode_extended` backend (currently the table/EFT/SVM sources);
-  default OFF and implied by `GAUSSCODE_BUILD_LEGACY_CLI=ON`, so the
-  default core, engines, runners and binaries do not link or include it;
+  `gausscode_extended` backend (currently the SVM sources; table/EFT
+  migration follows); default OFF and implied by
+  `GAUSSCODE_BUILD_LEGACY_CLI=ON`, so the default core, engines, runners
+  and binaries do not link or include SVM;
 - `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` builds the opt-in legacy cgv1/cgv2
   CLIs, `cgv2/`, `gausscode_legacy_core`, legacy tests and the old Python
   UI/runner/fit tests; the default OFF builds only the two-runner Set-0

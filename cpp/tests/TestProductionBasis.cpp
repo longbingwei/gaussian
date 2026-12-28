@@ -24,6 +24,7 @@
 #include "gausscode/PpiProduction.h"
 #include "gausscode/PhysConst.h"
 #include "gausscode/ResponseSvm.h"
+#include "gausscode/ResponseSvmSpec.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"

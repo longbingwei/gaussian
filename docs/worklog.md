@@ -1,3 +1,23 @@
+# 2026-12-28: R295 Split SVM headers and correct extended scope wording
+
+- Split the reusable SVM headers from the legacy PerturbativeSector
+  adapters: `Svm.h` and `ResponseSvm.h` no longer include
+  `PerturbativeSector.h`; the spec/table-driven overloads moved to new
+  `SvmSpec.h`/`ResponseSvmSpec.h`. Updated `SvmSpec.cpp`,
+  `ResponseShapeSvm.cpp`, `SvmCli.cpp`, `GausscodeLegacyHandler.cpp`,
+  `GausscodeMain.cpp` and the SVM/perturbative tests.
+- Expanded `TestExtendedBackend` with a response-view selection smoke
+  (2-state retained space, unit source, expected E2Iter = -1).
+- Corrected CMake/README/docs wording: `gausscode_extended` currently
+  contains only the SVM sources; table/EFT isolation follows in the
+  next split. This addresses the R294 audit overclaim; default binaries
+  still contain table machinery until that split.
+- Gates: targeted CTest 16/16 (`TestExtendedBackend`, `TestTwoRunner*`,
+  `TestSvm*`, `TestResponseSvm`, `TestProductionBasis`), after-format
+  rebuild/tests 3/3, extended-only build/`TestExtendedBackend` pass,
+  clang-format dry-run and `git diff --check` clean.
+- Committed locally as R295; no push.
+
 # 2026-12-28: R294 Move SVM to extended backend and remove default SVM surface
 
 - Added `GAUSSCODE_BUILD_EXTENDED_PHYSICS` (default OFF; implied by

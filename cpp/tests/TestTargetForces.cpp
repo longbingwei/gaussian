@@ -26,6 +26,7 @@
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"
+#include "gausscode/SvmSpec.h"
 #include "gausscode/TablePotential.h"
 
 using namespace gausscode;

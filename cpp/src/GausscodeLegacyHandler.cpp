@@ -23,6 +23,7 @@
 #include "gausscode/OperatorInventory.h"
 #include "gausscode/PerturbativeSector.h"
 #include "gausscode/ResponseSvm.h"
+#include "gausscode/ResponseSvmSpec.h"
 #include "gausscode/Svm.h"
 #include "gausscode/TableOutput.h"
 #include "gausscode/TablePotential.h"

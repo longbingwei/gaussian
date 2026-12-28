@@ -29,12 +29,14 @@ option(GAUSSCODE_NATIVE "Build for the host CPU (-march=native)" OFF)
 option(GAUSSCODE_BUILD_LEGACY_CLI
        "Build the opt-in legacy cgv1/cgv2 CLIs, force-set core and tests" OFF)
 option(GAUSSCODE_BUILD_EXTENDED_PHYSICS
-       "Build the opt-in extended table/EFT/SVM backend" OFF)
+       "Build the opt-in extended backend (currently SVM; table/EFT migration follows)"
+       OFF)
 if(GAUSSCODE_BUILD_LEGACY_CLI AND NOT GAUSSCODE_BUILD_EXTENDED_PHYSICS)
   message(STATUS
     "GAUSSCODE_BUILD_LEGACY_CLI=ON implies GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON")
   set(GAUSSCODE_BUILD_EXTENDED_PHYSICS ON CACHE BOOL
-      "Build the opt-in extended table/EFT/SVM backend" FORCE)
+      "Build the opt-in extended backend (currently SVM; table/EFT migration follows)"
+      FORCE)
 endif()
 option(GAUSSCODE_BUILD_BENCHMARK_TESTS
        "Register the opt-in slow docs benchmark CTest suite (label benchmark)"
@@ -156,8 +158,9 @@ add_dependencies(gausscode_core gausscode_version)
 target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 
-# R294: extended table/EFT/SVM backend. This is a leaf library: default core,
-# engines, services, runners and binaries must not link or include it.
+# R294: extended backend (currently the SVM kernel sources; table/EFT move
+# in the following split). This is a leaf library: default core, engines,
+# services, runners and binaries must not link or include it.
 if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
   add_library(gausscode_extended STATIC
     cpp/src/ResponseSvm.cpp

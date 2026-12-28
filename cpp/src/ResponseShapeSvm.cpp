@@ -2,7 +2,7 @@
 // response-shape SVM entry points. The view-only response-ket selector used
 // by the two-runner analytic engine stays in ResponseSvm.cpp so the new
 // engine link closure does not pull the legacy PerturbativeSector driver.
-#include "gausscode/ResponseSvm.h"
+#include "gausscode/ResponseSvmSpec.h"
 
 #include <algorithm>
 #include <stdexcept>
