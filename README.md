@@ -70,8 +70,8 @@ Useful CMake options:
 - `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON` registers the slow optional
   `benchmark` CTest suite and `check-benchmarks` target for the six
   committed specs under `docs/` (default OFF; `BenchmarkNalphaHO` also
-  needs `GAUSSCODE_BUILD_LEGACY_CLI=ON`, and `Benchmark4NL1` needs
-  `GAUSSCODE_4N_L1_ARCHIVE=/path/to/4N_L1_HO_CG_code.zip` or skips);
+  needs `GAUSSCODE_BUILD_LEGACY_CLI=ON`; `Benchmark4NL1` is
+  self-contained with its vendored generator and matrix kernel);
 - `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` enables the opt-in fdv2
   consistency test (`TestPhysConstFdv2`), the `ExportNN` producer and
   `TestNNProducer`; `-DGAUSSCODE_FDV2_CXX=...` selects the libstdc++

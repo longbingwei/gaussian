@@ -1442,20 +1442,19 @@ cleaned up automatically.
   `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` and NumPy/SciPy/threadpoolctl; the
   test is not registered otherwise.
 - `Benchmark4NL1` — runs
-  `scripts/benchmarks/benchmark_4n_l1.py`: extracts the companion
-  `4N_L1_HO_CG_code.zip`, runs its `run.py` (all model groups),
-  `validate.py` and `verify_matched.py`, and compares all 288 generated
-  rows with `docs/4N_L1_HO_Benchmarks.txt` (1e-6 MeV tolerance). The
-  archive is external; set
-  `GAUSSCODE_4N_L1_ARCHIVE=/path/to/4N_L1_HO_CG_code.zip` (or pass
-  `--archive` to the script). Without it the test exits with skip code
-  77 and CTest reports it skipped.
+  `scripts/benchmarks/benchmark_4n_l1.py`, which uses the vendored
+  deterministic basis generator and
+  `scripts/benchmarks/4n_l1_matrix.cpp` kernel to regenerate the three
+  model groups. It verifies the exact matched-trap energies and compares
+  all 288 generated rows with `docs/4N_L1_HO_Benchmarks.txt` (1e-6 MeV
+  tolerance). No external archive is required; the script needs
+  NumPy/SciPy/threadpoolctl and a g++ with OpenMP, and returns skip code
+  77 if the Python dependencies are missing.
 
-Measured serial wall times on the current tree (legacy build,
-`check-benchmarks` 6/6 pass in 198.9 s): PT1 34 s, trineutron 6 s,
-SU(4) finite-a 5 s, tetraneutron 54 s, n-alpha HO 50 s and 4N L=1 39 s
-(~3 min 20 s total for all six; 4N L=1 skips in 0.1 s without the
-archive).
+Measured serial wall times on the current tree (R297d legacy build,
+`check-benchmarks` 6/6 pass in 191.9 s): PT1 36 s, trineutron 6.5 s,
+SU(4) finite-a 5.5 s, tetraneutron 58 s, n-alpha HO 54 s and 4N L=1
+32 s (~3 min 12 s total for all six).
 
 ## Committed benchmark specifications
 

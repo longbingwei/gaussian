@@ -666,5 +666,9 @@ Commands:
     python validate.py harder_3NF
     python verify_matched.py
 The scripts compile the backend automatically and use deterministic seeds.
+The gausscode benchmark suite vendors the deterministic generator and
+matrix kernel in scripts/benchmarks/benchmark_4n_l1.py and
+scripts/benchmarks/4n_l1_matrix.cpp, so it reproduces these rows without
+the companion archive.
 Prior parameter sources: n_alpha_HO_Benchmarks.txt and
 SU4_CG_2NF_3NF_Benchmarks.txt. These 4N L=1 energies are new results.

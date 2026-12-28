@@ -1,3 +1,22 @@
+# 2026-12-28: R297d Make 4N L=1 benchmark self-contained
+
+- Replaced the external `4N_L1_HO_CG_code.zip` execution in
+  `scripts/benchmarks/benchmark_4n_l1.py` with the vendored deterministic
+  basis generator and C++ matrix kernel
+  (`scripts/benchmarks/4n_l1_matrix.cpp`). The script reads the 288
+  expected rows from `docs/4N_L1_HO_Benchmarks.txt`, regenerates all
+  three force-model groups, checks row keys, ranks, energies at 1e-6 MeV,
+  and the exact matched-trap identities at 1e-5 MeV. The kernel compiles
+  into a temporary directory; no external archive or environment variable
+  is needed. Missing Python dependencies still return skip code 77.
+- Updated `README.md`, `docs/testing.md` and the reproduction note in
+  `docs/4N_L1_HO_Benchmarks.txt`; removed the archive requirement.
+- Gates: `Benchmark4NL1` passed standalone (36.65 s) and full
+  `check-benchmarks` passed 6/6 in 191.9 s without
+  `GAUSSCODE_4N_L1_ARCHIVE`; `check-default` passed on the legacy+extended
+  build (100 tests); `py_compile`, clang-format dry-run on the new C++
+  helper and `git diff --check` clean.
+
 # 2026-12-28: R297c Document gate preference and extended API header split
 
 - Corrected `docs/extended-api.md` so `SvmSpec.h` and
