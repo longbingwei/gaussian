@@ -145,17 +145,22 @@ No service or runner depends on a frontend or on legacy kernel headers.
 No numerical core depends on CLI, fixture/job parsing, force-set schema or
 output formatting.
 
-### Current implemented layer/source map (R266)
+### Current implemented layer/source map (R266; R292 default CLI)
 
 The R253–R266 implementation splits the plan modules into concrete CMake
-targets and source files. The easy binary links only the gausscode
-libraries below; after R266 its link closure no longer pulls the legacy
-`PerturbativeSector.cpp.o` or `TablePotential.cpp.o` objects.
+targets and source files. The high-level runner (R292 name `gausscode`,
+source `cpp/app/Gausscode.cpp`) links only the gausscode libraries below;
+after R266 its link closure no longer pulls the legacy
+`PerturbativeSector.cpp.o` or `TablePotential.cpp.o` objects. R292 also
+compiles the legacy driver/table/inventory/force-set/PPI/SVM-spec
+sources into `gausscode_legacy_core` only with
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF), so the default core
+target does not compile them.
 
 ```text
 L0  Apps / entry points
-    cpp/app/GausscodeEasy.cpp, cpp/app/GausscodeExpert.cpp
-    cpp/app/Gausscode*.cpp (legacy apps via gausscode_apps)
+    cpp/app/Gausscode.cpp (default high-level), cpp/app/GausscodeExpert.cpp
+    cpp/app/GausscodeCgv1.cpp and other legacy apps (opt-in via gausscode_apps)
         |
         v
 L1  Runner command / metadata layer
@@ -196,17 +201,21 @@ L5  Numerical / operator core
 
 | Layer | CMake target(s) | Owns | Must not own |
 |---|---|---|---|
-| L0 | `gausscode-easy`, `gausscode-expert`, legacy app targets | entry point, program name, exit code | physics, parsing, validation |
+| L0 | `gausscode`, `gausscode-expert`; opt-in legacy app targets | entry point, program name, exit code | physics, parsing, validation |
 | L1 | `gausscode_runner`; `RunnerMetadata.cpp` in `gausscode_cli` | command dispatch, CLI/job-key metadata, profile orchestration | numerical kernels, force-set schema |
 | L2 | `gausscode_services`, `gausscode_basis_service` | input adapters, profile-level validation, `OperatorSet` construction, records/output | solving, matrix elements |
 | L3 | `gausscode_model`, `gausscode_engine_api` (INTERFACE) | data contracts and engine port | implementation |
 | L4 | `gausscode_engine_support`, `gausscode_engine_analytic`, `gausscode_engine_cluster`, `gausscode_engine_set0` | engine semantics, source assembly, `RunResult` | CLI/inventory parsing, profile policy |
 | L5 | `gausscode_core` | matrix elements, solvers, SVM, kernels | CLI, runner, profile rules |
 
-Legacy table/contact code remains outside the easy closure:
+Legacy driver/table/inventory code remains outside the default core:
 `OperatorInventory.cpp`, `ForceSetMaterialize.cpp`,
-`PerturbativeSector.cpp`, `EftOperators.cpp`, `TablePotential.cpp`,
-`SvmSpec.cpp`, `cgv2/` and the old apps. It is reached only by the legacy
+`PerturbativeSector.cpp`, `PpiProduction.cpp`, `TablePotential.cpp`,
+`ResponseShapeSvm.cpp`, `SvmSpec.cpp`, `cgv2/` and the old apps
+(`gausscode_legacy_core`, opt-in). `EftOperators.cpp` stays in the
+default numerical core because retained core physics tests construct
+EFT/OPE tables with it directly; the two-runner runtime still does not
+call it. All legacy sources are reached only by the opt-in legacy
 force-set/CLI paths.
 
 Range consistency is a profile rule, not a force-term rule:
@@ -512,9 +521,15 @@ RunResult      rows/observables/diagnostics/provenance
 
 ### Phase 5 — Migration and compatibility
 
-- Promote the high-level profile to the `gausscode` name after caller
-  parity is proven; retire the temporary `gausscode-easy` name and keep
-  the old facade only as a temporary compatibility alias if needed.
+- R292 Stage 1 (landed): promoted the high-level profile to the default
+  `gausscode` name, retired the temporary `gausscode-easy` target, and
+  moved the old facade (`build/legacy/gausscode`, target `gausscode-cgv1`),
+  `gausscode-cgv2`, `cgv2/`, the old helper apps, `gausscode_legacy_core`,
+  legacy tests and Python UI/runner/fit tests behind
+  `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). The default test
+  surface is the two-runner tests plus retained core physics tests.
+  Dispatch aliases, caller migration and eventual deletion remain below
+  and in O59/O66.
 - Add dispatch-only aliases:
   - `gausscode-cgv2` -> `gausscode`;
   - `gausscode-direct`/`gausscode-legacy`/`gausscode-svm`/`gausscode-basis`
@@ -554,9 +569,11 @@ O65.
 
 - Remove old service CLIs/aliases and the compatibility facade after
   parity. R265 already decoupled the two-runner services from
-  `cgv2_force_sets` via the gausscode-owned `CoreForceSet` reader;
-  retiring `cgv2/`, `gausscode-cgv2`, its tests/docs and remaining
-  callers is tracked as O66.
+  `cgv2_force_sets` via the gausscode-owned `CoreForceSet` reader; R292
+  gated the old facade/cgv2/legacy core/CLIs and legacy tests behind
+  `GAUSSCODE_BUILD_LEGACY_CLI=ON` so the default build is clean. Deleting
+  the opt-in legacy layer, its tests/docs and remaining callers is still
+  tracked as O66.
 - Close O59/O60/O61/O66 as appropriate.
 - Update docs/open-items/worklog.
 

@@ -24,11 +24,17 @@ from typing import Optional
 from .job import read_job
 
 ROOT = Path(__file__).resolve().parents[2]
+# R292: the legacy cgv1/cgv2 backends are built only with
+# -DGAUSSCODE_BUILD_LEGACY_CLI=ON. The cgv1 facade keeps its historical
+# program name under build/legacy/ to leave the default gausscode binary
+# for the new Set-0 two-runner.
 DEFAULT_CGV2_BINARY = ROOT / "build" / "cgv2" / "gausscode-cgv2"
-DEFAULT_CGV1_BINARY = ROOT / "build" / "gausscode"
+DEFAULT_CGV1_BINARY = ROOT / "build" / "legacy" / "gausscode"
 BUILD_HINTS = {
-    "cgv2": "cmake --build build --target gausscode-cgv2",
-    "cgv1": "cmake --build build --target gausscode",
+    "cgv2": ("cmake --build build --target gausscode-cgv2 "
+             "(configure with -DGAUSSCODE_BUILD_LEGACY_CLI=ON)"),
+    "cgv1": ("cmake --build build --target gausscode-cgv1 "
+             "(configure with -DGAUSSCODE_BUILD_LEGACY_CLI=ON)"),
 }
 FIXTURE_HINT = "ctest --test-dir build -R ExportFixtures"
 NATIVE_OVERLAP_TOLERANCE = "1e-8"

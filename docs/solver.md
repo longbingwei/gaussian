@@ -1331,7 +1331,7 @@ ordering data model (O33):
   sector/alpha-width checks, 64-bit and zero seeds, `--version`, fixture
   version comment and `basis_hash`, invalid option rejections.
 - Module map / where rows: `BasisGen.*`, `Version.h/.cpp`, `Fixture.*`,
-  `app/Gausscode.cpp`, `TestBasisGen`.
+  `app/GausscodeCgv1.cpp` (legacy CLI), `TestBasisGen`.
 
 ### Table-driven H0 and W1/W2 groups (P6d-2, R58)
 
@@ -1900,7 +1900,8 @@ ordering data model (O33):
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Cli.h`, `src/Cli.cpp`, `JobSchema.h/.cpp`, `FixtureIo.h/.cpp` | `gausscode_cli` shared library (R227): shared scalar parsers, cgv2 job-key metadata seed, per-front-end key policies and fixture/basis I/O (`FixtureSpec`/`writeFixtureFile`, widths/directions readers) |
 | `src/BasisCli.cpp`, `SvmCli.cpp`, `GausscodeMain.cpp`, `GausscodeDirectHandler.cpp`, `GausscodeLegacyHandler.cpp`, `inc/gausscode/GausscodeInternal.h` | `gausscode_apps` library (R228-R232): basis/SVM entry points, facade dispatch, split direct-Hamiltonian and legacy-perturbative handlers |
-| `app/GausscodeCgv2.cpp` | cgv2 force-set CLI (R179; moved from `cgv2/app` to `cpp/app` in R233); links `cgv2_force_sets` + `gausscode_cli`, target defined in `cgv2/CMakeLists.txt` and binary remains `build/cgv2/gausscode-cgv2` |
+| `app/Gausscode.cpp`, `app/GausscodeExpert.cpp` | default two-runner CLIs (R292; high-level Set-0 core and explicit analytic/basis) |
+| `app/GausscodeCgv1.cpp`, `app/GausscodeCgv2.cpp` | opt-in legacy cgv1 facade (`build/legacy/gausscode`) and cgv2 force-set CLI (`build/cgv2/gausscode-cgv2`); require `GAUSSCODE_BUILD_LEGACY_CLI=ON` |
 | `inc/gausscode/Geometry.h`, `src/Geometry.cpp` | Jacobi transform, pairs, pair frames |
 | `inc/gausscode/Basis.h` | widths/directions arrays, particles/dim/shapes |
 | `inc/gausscode/Angular.h`, `src/Angular.cpp` | pair channels `(l,s,j,t)`, validation, CG/recoupling |
@@ -1934,7 +1935,7 @@ ordering data model (O33):
 | `inc/gausscode/Hash.h`, `src/Hash.cpp` | SHA-256 strings/files |
 | `inc/gausscode/Csv.h`, `src/Csv.cpp` | level CSV and P6c-3 perturbative CSV formatting (CRLF) |
 | `inc/gausscode/Observables.h` | one-body charge radius conversion |
-| `app/Gausscode.cpp` | CLI parsing/flags/job mode, perturbative inventory dispatch, record/CSV/profile |
+| `app/GausscodeCgv1.cpp` | opt-in legacy cgv1 CLI parsing/flags/job mode, perturbative inventory dispatch, record/CSV/profile (requires `GAUSSCODE_BUILD_LEGACY_CLI=ON`) |
 | `tools/ExportNN.cpp` | standalone fdv2/nn2b table exporter (built with fdv2 compiler) |
 
 The kernel source moved to the new tree at `cpp/src/GaussianKernel.cpp`;
@@ -1944,7 +1945,8 @@ its two callers are `gausscode::runKernel` and the legacy Python
 
 ## 4. Calculation pipeline
 
-1. **Entry and inputs.** `Gausscode.cpp` reads CLI flags or a job file
+1. **Entry and inputs (legacy cgv1 CLI; opt-in legacy build).**
+   `GausscodeCgv1.cpp` reads CLI flags or a job file
    (`JobFile::loadCli`), resolves the fixture (`readFixture`, schema v3/v4),
    force overrides and `PhysConst` (job > fixture > default), checks
    memory (`estimateMemory`/`enforceMemoryBudget`) and validates options.
@@ -2020,25 +2022,27 @@ legacy fixtures remain the reference-row control.
 | Numerical Taylor expansion gates (R38/R85) | `Taylor.*`, `Perturbation.*` (`retainedModelSample`, `retainedHamiltonianSample`) | `TestTaylor`, `TestPpiH0` |
 | Explicit-sector perturbation driver / first-order radii (P6c-1) | `PerturbativeSector.*`, `Perturbation.*` (`firstOrderObservable`), `ExplicitSpin.*`, `ExplicitMomentum.*`, `ExplicitTensor.*` | `TestPerturbativeLevels` |
 | Operator inventory and ordering prescription (P6c-2a) | `OperatorInventory.*`, `PerturbativeSector.*`, `Interaction.*` | `TestOperatorInventory` |
-| Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/Gausscode.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
-| Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/Gausscode.cpp` (`basis`) | `TestBasisGen` |
-| Reference-state SVM (P8a-2/P8a-3/R52/R59) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `PerturbativeSector.*`, `app/Gausscode.cpp` (`svm`; trapped A=5 S/P, A=6 [42]; table H0 via `--inventory`) | `TestSvm`, `TestProductionBasis` |
-| Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/Gausscode.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
-| Response-state SVM (P8b-1/P8b-2/R55) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/Gausscode.cpp` (`--response-svm`, `--response-candidates`) | `TestResponseSvm`, `TestCli` |
+| Perturbative CLI / inventory reader / CSV / record (P6c-3) | `app/GausscodeCgv1.cpp`, `OperatorInventory.*`, `Csv.*` | `TestCli` |
+| Native basis generation (P8a-1) | `BasisGen.*`, `Fixture.*`, `app/GausscodeCgv1.cpp` (`basis`) | `TestBasisGen` |
+| Reference-state SVM (P8a-2/P8a-3/R52/R59) | `Svm.*`, `Solver.*`, `ExplicitSpin.*`, `PerturbativeSector.*`, `app/GausscodeCgv1.cpp` (`svm`; trapped A=5 S/P, A=6 [42]; table H0 via `--inventory`) | `TestSvm`, `TestProductionBasis` |
+| Trapped native basis families (P8a-3) | `BasisGen.*` (`clusterBasis`/`clusterPairSources`/`alphaSubset`/`clusterCore`/`a6Basis`), `app/GausscodeCgv1.cpp` (`basis` n-alpha/a6) | `TestBasisGen` |
+| Response-state SVM (P8b-1/P8b-2/R55) | `ResponseSvm.*`, `PerturbativeSector.*`, `Csv.*`, `app/GausscodeCgv1.cpp` (`--response-svm`, `--response-candidates`) | `TestResponseSvm`, `TestCli` |
 | P8 production-basis hand-off (P8c) | `BasisGen.*`, `Svm.*`, `ResponseSvm.*`, `PerturbativeSector.*` | `TestProductionBasis` |
-| Shape import/export and code provenance (R51a-2) | `app/Gausscode.cpp` (`basis import`, `--add-shapes`, `svm --candidates`), `Fixture.*`, `Version.*`, `cmake/Version.cmake` | `TestBasisGen`, `TestSvm` |
+| Shape import/export and code provenance (R51a-2) | `app/GausscodeCgv1.cpp` (`basis import`, `--add-shapes`, `svm --candidates`), `Fixture.*`, `Version.*`, `cmake/Version.cmake` | `TestBasisGen`, `TestSvm` |
 | A=5,6 cluster sector resolution / explicit weights / CLI sectors | `Cluster.*`, `Symmetry.*`, `Solver.*` | `TestCluster` |
-| CLI / CSV / record / fixture I/O | `app/Gausscode.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
+| CLI / CSV / record / fixture I/O | `app/GausscodeCgv1.cpp`, `Csv.*`, `Fixture.*` | `TestCli`, `TestReplayParity` |
 | Formulae / conventions | `CG_FewBody.tex` labels | all tests above |
 
 ## 7. Validation status
 
 The committed reference rows (`examples/deuteron.csv`,
 `examples/charge_radii.csv`, `examples/a6_convergence.csv`) are
-reproduced by `TestCli` (all six deuteron rows, charge radii rows, and
-the default/heavy a6 scan rows). The default CTest set passes 30/30
-(with fdv2 options) and the heavy label passes; details, fixture
-protocol and test-by-test coverage are in `testing.md`.
+reproduced by the legacy `TestCli` (all six deuteron rows, charge radii
+rows, and the default/heavy a6 scan rows; opt-in legacy build since
+R292). The R292 default build passes 28/28 default CTest entries plus
+2/2 heavy entries; the opt-in legacy build passes its 96 non-heavy
+entries. Details, fixture protocol and test-by-test coverage are in
+`testing.md`.
 
 - Native replay (P0/P1): deuteron, triton, alpha (SU(4) and spin-local,
   A=3,4), n-alpha S/P and A=6 [42] match the legacy reference rows to

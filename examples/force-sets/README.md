@@ -1,13 +1,18 @@
 # Force-set examples
 
 Committed tiny examples for the declarative force-set schema (`force_set =
-0|1|2`, O44). Each set directory contains:
+0|1|2`, O44). The Set-0 `profile = core` examples (`*-core.inv`,
+`*-core-c2.inv`, `*-core.job`, `a5-core.job`, `a6-core.job`) run on the
+default two-runner `build/gausscode`; the legacy cgv1/cgv2 examples
+(Set-1/Set-2, realistic jobs, `set0/*.job` without `-core`) require
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` and the `build/legacy/gausscode` or
+`build/cgv2/gausscode-cgv2` binaries. Each set directory contains:
 
 - `toy-bases/` (shared): tiny hand-authored spin-local toy bases for
   A=2–6 used by the example jobs/tests (added with R120; no generator
   metadata; the `toy-bases` name marks them as smoke inputs, not
-  production bases). New bases can be generated with native `gausscode
-  basis`; `scripts/gausscode_ui.py basis list|check|create|refresh`
+  production bases). New bases can be generated with `gausscode-expert basis` or
+  legacy `gausscode basis`; `scripts/gausscode_ui.py basis list|check|create|refresh`
   manages native bases under `build/basis` and lists these committed
   toy bases/read-only legacy `build/fixtures` sets.
 - `bases/` (shared): committed realistic spin-local force-set bases. UI
@@ -58,7 +63,7 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   The per-system core inventories preserve the matching
   `parameter_set` provenance and are used by
   `set0/{deuteron,triton,alpha,a5,a6}-core.job` through
-  `build/gausscode-easy`; `set0-core.inv` remains the generic shared core
+  `build/gausscode`; `set0-core.inv` remains the generic shared core
   example. R264 runs derivative-free A=5/A=6 cluster Set-0 through the
   `analytic-set0-core` cluster branch: the canonical two-runner A=5 name
   is `a5` (legacy `n-alpha` fixture system lines map to `a5`, while
@@ -89,9 +94,9 @@ Committed tiny examples for the declarative force-set schema (`force_set =
   `--response-candidates` remains the candidate-shape boundary until L=2
   response support lands (deferred with advanced W1 under O65). Basis
   generation/import for L=0/L=1/L=2 is
-  available through `gausscode-expert basis` (typed BasisService) in
-  addition to `gausscode-basis`/`gausscode basis`; import covers both
-  L=1 and L=2 blocks.
+  available through `gausscode-expert basis` (typed BasisService); the
+  legacy `gausscode-basis`/`gausscode basis` paths exist only in the
+  opt-in legacy build; import covers both L=1 and L=2 blocks.
 - `deuteron.inv`, `triton.inv` (`setN.inv`), `alpha.inv`, `nalpha.inv`,
   `a6.inv`: resolved per-system inventories (the required `1S0`/`3S1`
   derivative contacts for every set; Set 1 adds `table-w1` referencing
@@ -125,14 +130,24 @@ channel-resolved path (`1S0`/`3S1` rows per trap) and pass
 
 ## Run
 
+Default Set-0 core examples (new two-runner CLI):
+
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
-build/gausscode job examples/force-sets/set0/triton.job
-build/gausscode job examples/force-sets/set1/deuteron.job
-build/gausscode job examples/force-sets/set2/nalpha.job
-build/gausscode-easy job examples/force-sets/set0/a5-core.job
-build/gausscode-easy job examples/force-sets/set0/a6-core.job
+build/gausscode job examples/force-sets/set0/deuteron-core.job
+build/gausscode job examples/force-sets/set0/a5-core.job
+build/gausscode job examples/force-sets/set0/a6-core.job
+```
+
+Legacy force-set examples (configure with
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; old facade at
+`build/legacy/gausscode`):
+
+```bash
+build/legacy/gausscode job examples/force-sets/set0/triton.job
+build/legacy/gausscode job examples/force-sets/set1/deuteron.job
+build/legacy/gausscode job examples/force-sets/set2/nalpha.job
 build/cgv2/gausscode-cgv2 job \
   examples/force-sets/realistic/deuteron_160.job --format table
 build/cgv2/gausscode-cgv2 job \
@@ -152,10 +167,10 @@ build/cgv2/gausscode-cgv2 job \
 Override outputs on the command line:
 
 ```bash
-build/gausscode job examples/force-sets/set0/deuteron.job \
+build/legacy/gausscode job examples/force-sets/set0/deuteron.job \
   csv=/tmp/2h.csv record=/tmp/2h.rec
 ```
 
-The three example tests `TestSet0Examples`, `TestSet1Examples`,
+The legacy example tests `TestSet0Examples`, `TestSet1Examples`,
 `TestSet2Examples` run all five jobs per set with temporary CSV/record
-outputs and verify the `status=ok` records and 47-column force-set CSV.
+outputs and verify the `status=ok` records and 47-column force-set CSV

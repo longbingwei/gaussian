@@ -1,3 +1,61 @@
+# 2026-12-28: R292 decouple default CLI and core from legacy cgv1/cgv2
+
+- `CMakeLists.txt`: added `GAUSSCODE_BUILD_LEGACY_CLI` (default OFF).
+  The default build now produces only the Set-0 two-runner stack
+  (`gausscode`, `gausscode-expert`), `gausscode_runner` and the default
+  numerical core/tests. `gausscode_legacy_core` (ForceSetMaterialize,
+  OperatorInventory, PerturbativeSector, PpiProduction, ResponseShapeSvm,
+  SvmSpec, TablePotential), `gausscode_apps`, `cgv2/`, the old CLIs,
+  cgv2 tests and legacy tests are built only with the option ON.
+- Promoted the high-level two-runner to the default `gausscode` binary:
+  renamed the temporary runner source to `cpp/app/Gausscode.cpp` (program
+  name `gausscode`; `gausscode-easy` target removed) and the old cgv1
+  facade to `cpp/app/GausscodeCgv1.cpp` (target `gausscode-cgv1`,
+  installed as `build/legacy/gausscode`, keeping its historical program
+  name for legacy diagnostics/tests). `gausscode-expert` is unchanged.
+- Default `gausscode_core` no longer compiles the legacy driver sources;
+  `EftOperators.cpp` remains in the default core because retained core
+  physics tests (EFT/OPE, perturbation, momentum/tensor, SVM core) use it
+  directly, while the new runner runtime does not call it. Advanced W1
+  and SVM decoupling was intentionally not started yet (deferred).
+- `cgv2/CMakeLists.txt`: only added in legacy builds; `cgv2_force_sets`
+  links `gausscode_legacy_core` + `gausscode_core`; TestCgv2Cli compares
+  against `gausscode-cgv1`.
+- Default tests: 28 non-heavy + 2 heavy entries (core physics tests,
+  `TestTwoRunnerEngine`, `TestTwoRunnerCli`, `TestTwoRunnerGolden`,
+  `TestGausscodeReport`). Legacy-only tests include old CLI app tests,
+  Set-1/Set-2/force-set CLI/example tests, monolithic section tests,
+  cgv2 tests and Python UI/runner/fit tests. TestTwoRunnerEngine/Golden
+  legacy-oracle comparisons and TestTwoRunnerGolden zero-contact
+  regeneration are under `GAUSSCODE_BUILD_LEGACY_CLI`; the default
+  golden test compares engine rows to committed golden rows, and
+  TestTwoRunnerCli's old gausscode-basis parity check is legacy-only.
+  TestExplicitSector keeps fixture checks default and guards its old CLI
+  dispatch/record checks. `TestTwoRunner*` labels include `set0`;
+  `check-set0` remains available in both builds.
+- Updated `scripts/gausscode_ui/deps.py` (legacy cgv1 default
+  `build/legacy/gausscode`, legacy build hints) and
+  `scripts/gausscode_run.py` (legacy default binary/preflight); all
+  Python `TestGausscodeRun`/`TestGausscodeUi`/`TestFitH03nf` tests are
+  legacy-only.
+- Docs/examples updated for the default/legacy split: `README.md`,
+  `docs/manual.md`, `docs/forces.md`, `docs/testing.md`,
+  `docs/open-items.md` (O59 closed; O66 opt-in gating recorded; O60
+  legacy-only), `docs/two-runner-plan.md`, `docs/cgv2.md`, `docs/ui.md`,
+  `docs/solver.md`, `docs/README.md`, and `examples/{README.md,
+  force-sets/README.md,jobs/README.md}`. Historical worklog entries are
+  unchanged.
+- Checks: default build CTest 28/28 (`-LE heavy`) + 2/2 heavy; legacy
+  build CTest 96/96 (`-LE heavy`) including changed TestTwoRunner*,
+  TestExplicitSector, TestCli, TestJobFile, TestBasisCli/Cli apps,
+  cgv2 CLI and Python UI/run/fit tests; legacy Python suite 23/23 OK
+  (46.7 s) and reference-data check OK (50.0 s, all deltas 0); GCC/
+  OpenMP-off portability build
+  (`g++-mp-15 -DGAUSSCODE_OPENMP=OFF -DGAUSSCODE_BUILD_LEGACY_CLI=OFF`)
+  passed; `clang-format --dry-run -Werror` on changed C++ files,
+  `git diff --check` and Markdown relative-link check (0 missing) clean.
+  Committed locally as R292; no push.
+
 # 2026-12-28: R291 Commit benchmark tables
 
 - Added the two benchmark tables `docs/4N_L1_HO_Benchmarks.txt`

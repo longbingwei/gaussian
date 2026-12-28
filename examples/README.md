@@ -1,17 +1,19 @@
 # Reference data
 
 Committed job-file smoke examples for A=2–6 live in
-[`jobs/`](jobs/README.md); they run the native `gausscode job`
-subcommand against the generated `build/fixtures` set. Committed
+[`jobs/`](jobs/README.md); they are legacy cgv1 dense jobs and run via
+`build/legacy/gausscode job` in the opt-in legacy build. Committed
 force-set tiers (`set0`/`set1`/`set2`, all A=2–6), realistic bases and
 A=2/A=3/A=4 L=0/L=1/L=2 example jobs live in
-[`force-sets/`](force-sets/README.md).
+[`force-sets/`](force-sets/README.md); the Set-0 `profile = core` examples
+use the default `build/gausscode`, while Set-1/Set-2 and cgv2 examples
+need the legacy build.
 
 Committed reference rows produced by the legacy Python CLI
 (`python -m fewbody_cg`, run from `legacy/` or with `PYTHONPATH=legacy`).
 Rows use the package defaults unless a flag is shown. They are shared
 reference data: the legacy checker compares them with the legacy CLI and
-the native `TestCli` compares the native solver with them. Do not
+the legacy `TestCli` (opt-in build) compares the native solver with them. Do not
 hand-edit the CSV files; check or regenerate them with
 `../legacy/scripts/check_examples.py` (see `../docs/testing.md`). Every
 run writes its own file; the data rows are concatenated afterwards in the

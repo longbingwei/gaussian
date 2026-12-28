@@ -7,6 +7,17 @@ match it. The solver architecture and validation summary are in
 `solver.md` sec. 7; the reference rows and generating commands are in
 `../examples/README.md`.
 
+R292 default/legacy split: the default build builds only the two-runner
+Set-0 CLI (`gausscode`, `gausscode-expert`), the default core library
+(`gausscode_core` without the legacy driver/table/inventory/force-set
+sources) and the retained core physics tests. The old cgv1/cgv2 CLIs,
+`gausscode_legacy_core`, `cgv2/`, the section-filtered monolithic legacy
+tests, Set-1/Set-2 tests, legacy CLI apps and Python UI/runner/fit tests
+are built/tested only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default
+OFF). In a legacy build the old cgv1 facade is `build/legacy/gausscode`
+(target `gausscode-cgv1`), cgv2 remains `build/cgv2/gausscode-cgv2`, and
+the default `build/gausscode` is always the new high-level runner.
+
 ## Gate matrix
 
 - Comments/docs only: native build check (configure/build target; compile
@@ -37,6 +48,8 @@ match it. The solver architecture and validation summary are in
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
           -DPython3_EXECUTABLE=/path/to/python-with-deps \
           -DGAUSSCODE_NN2B_DIR=../faddeev/fdv2
+    # opt-in legacy cgv1/cgv2 CLIs and legacy tests:
+    cmake -S . -B build -DGAUSSCODE_BUILD_LEGACY_CLI=ON
     cmake --build build --parallel
     cmake --build build --target check-fast               # quick subset (parallel)
     cmake --build build --target check-default            # parallel default suite
@@ -58,6 +71,8 @@ CMake defaults to GNU `g++` (when available, unless `CXX` or
 (GNU `-fopenmp`/libgomp; Apple clang remains supported explicitly with
 libomp). Other CMake options: `-DGAUSSCODE_OPENMP=ON|OFF`,
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`),
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON|OFF` (default OFF; enables the legacy
+cgv1/cgv2 CLIs, `cgv2/`, `gausscode_legacy_core` and legacy tests),
 `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` (opt-in fdv2 tests and
 `ExportNN`), `-DGAUSSCODE_FDV2_CXX=...` (libstdc++ compiler for fdv2,
 default system `g++` on Linux / MacPorts `g++` on macOS),
@@ -83,13 +98,34 @@ CTest labels are orthogonal: ownership `set0`/`set1`/`set2`/`shared`/
 `table`/`svmcluster`/`manifest`/`invariants`, plus `setup` for fixture generators. New Set-0/1/2 tests and labels are introduced
 with the force-set refactor (`archive/force-set-refactor-plan.md`, O44).
 
-The monolithic `TestCluster`, `TestSvm` and `TestTargetForces`
-executables are split into section-filtered CTest entries sharing one
-binary per file (`--section`; `--list-sections` prints the manifest;
-no arguments is the aggregate oracle). `TestSectionManifest` checks the
-manifest against the CTest registrations. Aggregate oracles are manual
-custom targets (`check-target-all`, `check-svm-all`, `check-cluster-all`)
-and are not part of the default suite. CMake defines the gate ladder:
+Default CTest surface (R292, no legacy option): 28 entries in
+`check-default` (including `ExportFixtures`) and 2 entries in
+`check-heavy` (`ExportHeavyFixtures`, `TestReplayHeavy`): the core
+physics tests (`TestKernel`, `TestMetricMap`, `TestSymmetry`,
+`TestSpinLocal`, `TestIterative`, `TestProjector`, `TestRadialReference`,
+`TestReplayParity`, `TestAngular`, `TestBlocks`, `TestDWave`,
+`TestEftOperators`, `TestExplicitSector`, `TestExplicitMomentum`,
+`TestJobSchema`, `TestSeparableScattering`, `TestMomentum`,
+`TestOrbital`, `TestSector`, `TestSpinTensor`, `TestExplicitTensor`,
+`TestPerturbation`, `TestTaylor`, optional `TestNNProducer` under
+`GAUSSCODE_NN2B_DIR`) plus `TestTwoRunnerEngine`, `TestTwoRunnerCli`,
+`TestTwoRunnerGolden` and `TestGausscodeReport`.
+
+Legacy-only tests (built only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`):
+`TestCli`, `TestJobFile`, `TestReport`, `TestCluster`/sections,
+`TestSvm`/sections, `TestTargetForces`/sections, `TestPerturbativeLevels`,
+`TestOperatorInventory`, `TestSet0*/Set1*/Set2*`, `TestPpiH0`,
+`TestBasisGen`, `TestBasisCli`, `TestSvmApp`, `TestDirectApp`,
+`TestLegacyApp`, `TestResponseSvm`, `TestProductionBasis`,
+`TestExampleJobs`, all `TestCgv2*`, `TestSectionManifest`, and the Python
+`TestGausscodeRun`/`TestGausscodeUi`/`TestFitH03nf` tests. The monolithic
+`TestCluster`, `TestSvm` and `TestTargetForces` executables are split
+into section-filtered CTest entries sharing one binary per file
+(`--section`; `--list-sections` prints the manifest; no arguments is the
+aggregate oracle). `TestSectionManifest` checks the manifest against the
+CTest registrations. Aggregate oracles are manual custom targets
+(`check-target-all`, `check-svm-all`, `check-cluster-all`) and are not
+part of the default suite. CMake defines the gate ladder:
 `check-fast` (`ctest -j$N -LE "slow|heavy"`), `check-default`
 (`ctest -j$N -LE heavy`; native tests carry `OMP_NUM_THREADS=1` per
 test), `check-heavy` (`ctest -j$N -L heavy`, default Python/OpenMP
@@ -97,15 +133,16 @@ environment), and `check-all` (complete landing gate: `check-default`,
 `check-heavy`, the legacy Python suite and
 `legacy/scripts/check_examples.py`, sequentially). `N` is the
 `GAUSSCODE_CTEST_JOBS` cache variable (default 12). `check-full` is kept
-as an alias for `check-default`. The gate targets (including
-`check-set0/1/2` and `check-setN-full`) build all test programs first so
-stale binaries cannot pass a gate; run the build with `--parallel 12` to
-keep the dependency check cheap. `check-all` is defined only when the
-Python fixture dependencies (numpy, scipy, threadpoolctl) are found.
-Label targets `check-target`, `check-svm`, `check-cluster`,
-`check-set0`, `check-set1`, `check-set2` (fast: `ctest -j$N -L setN -LE
-"slow|heavy"`) and `check-setN-full` (`ctest -j$N -L setN`) remain; the
-example gate is `ctest --test-dir build -L examples -LE slow`.
+as an alias for `check-default`. The gate targets build all registered
+test programs first so stale binaries cannot pass a gate; run the build
+with `--parallel 12` to keep the dependency check cheap. `check-all` is
+defined only when the Python fixture dependencies (numpy, scipy,
+threadpoolctl) are found. `check-set0`/`check-set0-full` exists in every
+build (default labels cover the two-runner Set-0 tests); `check-set1`,
+`check-set2`, `check-set1-full`, `check-set2-full`, `check-target`,
+`check-svm`, `check-cluster` and the `check-*-all` aggregate targets exist
+only in the legacy build. The legacy example gate is
+`ctest --test-dir build -L examples -LE slow` (legacy build only).
 
 CTest targets:
 
@@ -145,11 +182,11 @@ CTest targets:
   written by the legacy Python path), permutation weights,
   primitive-space round trip `c = C z`, spin-local benchmarks and
   validation errors.
-- `TestExampleJobs` (`examples;fast;cli`) — runs the committed A=2–6
+- `TestExampleJobs` (`examples;fast;cli`; legacy build only) — runs the committed A=2–6
   `examples/jobs/*.job` files through `gausscode job` from the
   repository root with temporary `csv`/`record` overrides, checks the
   CSV system row and `status=ok` record, and removes the temp outputs.
-- `TestSet0Inventory`, `TestSet1Inventory`, `TestSet2Inventory`
+- `TestSet0Inventory`, `TestSet1Inventory`, `TestSet2Inventory` (legacy build only)
   (`set0|set1|set2;fast;inventory`) — O44 fast schema gates for the
   force-set inventory reader/validation (`force_set`/`h0_model`/
   `parameter_set`, `SeparablePair` canonical and `vc`/`vsigma` input,
@@ -157,49 +194,54 @@ CTest targets:
   `--term-w1` many-body overrides, W1-only disable flags, Set-2
   separable H0, force-set table manifest filtering), ordering records
   and 47-column CSV provenance.
-- `TestSet0A3A4` (`set0;slow;a3a4`) — Set-0 triton/alpha explicit-sector
+- `TestSet0A3A4` (`set0;slow;a3a4`; legacy build only) — Set-0 triton/alpha explicit-sector
   golden rows through `sectorSpecFromInventory`: W1 separable
   central+spin-spin pair source, contacts, 3NF/4NF, pair-only direct
   expectation and zero-strength control.
-- `TestSet0A5A6` (`set0;slow;a5a6`) — A=5,6 selected-component and
+- `TestSet0A5A6` (`set0;slow;a5a6`; legacy build only) — A=5,6 selected-component and
   coupled `SD` response W1 `separablePair` source parity, direct
   expectation, independent W1 scaling, and component-range checks.
-- `TestSet0A2`, `TestSet2A2` (`set0|set2;slow;a2`) — A=2 two-channel
+- `TestSet0A2`, `TestSet2A2` (`set0|set2;slow;a2`; legacy build only) — A=2 two-channel
   `1S0`/`3S1` channel-resolved H0/W1 tests: Set-0 SU(4)-common separable
   H0 parity with the dense deuteron solver, Set-2 independent separable
   central+spin-spin H0/W1, W1 pair-only expectations, channel contact
   selection, trap optionality, radii/charge radius, and S-wave-only
   capability rejections.
-- `TestSet0Cli`, `TestSet2Cli` (`set0|set2;fast;cli`) — fast deuteron
+- `TestSet0Cli`, `TestSet2Cli` (`set0|set2;fast;cli`; legacy build only) — fast deuteron
   `--inventory --force-set` CLI gates (two channel rows, 47-column CSV,
   force-set record fields, golden energies/radii), triton `--term`/
   `--term-w1`/job-key overrides and Stage-B rejection, and
   mismatch/missing-flag/SD-contact/legacy-inventory/missing-H0 error
   exits.
-- `TestSet1Cli` (`set1;fast;cli`) — Set-1 deuteron CLI gate for the
+- `TestSet1Cli` (`set1;fast;cli`; legacy build only) — Set-1 deuteron CLI gate for the
   standalone incremental W1 table (`inventory_tables=table-w1:<sha>`,
   `nn_tables=w1:<sha>`, `w1_table_sha256`, empty `h0_table_sha256`,
   `pieces=incremental`, consumed/ignored blocks), `--pt-report` W1 table
   provenance/coverage, `--nn-table-w1` supply path, and
   non-S-wave/mismatch error exits.
-- `TestSet1A3A4`, `TestSet1A5A6` (`set1;slow;a3a4`/`a5a6`) — Set-1
+- `TestSet1A3A4`, `TestSet1A5A6` (`set1;slow;a3a4`/`a5a6`; legacy build only) — Set-1
   golden triton/alpha rows with the W1 table source (removing the table
   changes E1/E2 but not E0), block coverage/capability rejection, and
   A=5 S/A=6 L0 selected-component golden rows plus A=5 SD-response
   table-source smoke.
-- `TestSet2A3A4`, `TestSet2A5A6` (`set2;slow;a3a4`/`a5a6`) — Set-2
+- `TestSet2A3A4`, `TestSet2A5A6` (`set2;slow;a3a4`/`a5a6`; legacy build only) — Set-2
   separable central+spin-spin H0 golden triton/alpha rows, A=5 S/A=6 L0
   selected-component golden rows, independent W1 pair scaling, and
   A=5 SD-response smoke with the complete contact set.
 - `TestSet0Examples`, `TestSet1Examples`, `TestSet2Examples`
-  (`setN;examples;fast;cli`) — run all five `examples/force-sets/setN/*.job`
+  (`setN;examples;fast;cli`; legacy build only) — run all five `examples/force-sets/setN/*.job`
   files from the repository root with temporary outputs and verify the
   A=2–6 rows, 47-column CSV, `status=ok` record and Set-1 W1 table fields.
   R220 updates the expected Set-0/1 triton/alpha rows for the fitted H0
   `3nf-h0` default in the shared `setN.inv` inventories.
-- `TestTwoRunnerEngine` (`shared;fast`), `TestTwoRunnerCli`
-  (`shared;fast;cli`) and `TestTwoRunnerGolden`
-  (`shared;slow;golden;two-runner`) — two-runner contract coverage:
+- `TestTwoRunnerEngine` (`shared;fast;set0;two-runner`),
+  `TestTwoRunnerCli` (`shared;fast;cli;set0;two-runner`) and
+  `TestTwoRunnerGolden` (`shared;slow;golden;two-runner;set0`) —
+  default-surface two-runner contract coverage (R292: legacy-driver
+  oracle comparisons in `TestTwoRunnerEngine`/`TestTwoRunnerGolden` and
+  the old `gausscode-basis` parity check in `TestTwoRunnerCli` run only
+  when the opt-in legacy build is enabled; the default paths compare
+  engine rows to the committed golden rows):
   R252–R266 analytic A=2..4 and cluster A=5 S/P (P default)/A=6 L=0
   engine parity with the legacy driver, capability/validation boundaries,
   malformed/unsupported core-inventory errors, easy/expert CLI
@@ -274,12 +316,12 @@ CTest targets:
   lowest retained state` guard test; and Stage B6 independently
   diagonalizes its stored coupled H0 to verify the L=2 weight and
   subspace overlap against `dWaveProbability`/`reference`.
-- `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport`
+- `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport` (legacy build only)
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220
   Set-0/1 A=3/4 rows include the fitted H0 3NF),
   `TestCgv2Invariants` (`cgv2;slow;invariants`) and `TestCgv2Cli`
-  (`cgv2;fast;cli`) — cgv2 schema/capability, cgv1 oracle parity,
+  (`cgv2;fast;cli`) — legacy cgv2 schema/capability, cgv1 oracle parity,
   coefficient-level state export validation, frozen Set 0/1/2 regression
   rows, oracle-free invariants (reference-space identities, perturbation
   arithmetic, W1 scaling, SU(4) degeneracy, many-body kernel PSD, exact
@@ -331,28 +373,28 @@ CTest targets:
   disable-flag removal after overrides); R220 pins the fitted `3nf-h0`
   in shared Set-0/1 inventories and updates ordering/disable
   expectations.
-- `TestTargetForcesA3A4`, `TestTargetForcesA5A6`,
+- `TestTargetForcesA3A4`, `TestTargetForcesA5A6` (legacy build only),
   `TestTargetForcesA5A6D5`, `TestTargetForcesA5A6D6`,
   `TestTargetForcesA5A6SD6`, `TestTargetForcesA5A6Sep`,
   `TestTargetForcesStageAB` (`shared;slow;target;...`) —
   section-filtered entries of `TestTargetForces`; `TestTargetForces`
   with no arguments is the aggregate oracle via `check-target-all`.
-- `TestSvmCore`, `TestSvmReference`, `TestSvmClusterSpin`,
+- `TestSvmCore`, `TestSvmReference`, `TestSvmClusterSpin` (legacy build only),
   `TestSvmClusterL2`, `TestSvmClusterStageB`, `TestSvmClusterSep`,
   `TestSvmTable`, `TestSvmCli`, `TestSvmCliCluster`, `TestSvmL1`
   (`shared;slow;svm;...`) — section-filtered entries of `TestSvm`;
   aggregate via `check-svm-all`.
-- `TestClusterStates`, `TestClusterSolves`, `TestClusterL2`,
+- `TestClusterStates`, `TestClusterSolves`, `TestClusterL2` (legacy build only),
   `TestClusterPt`, `TestClusterPtPpi`, `TestClusterPtStageB5`,
   `TestClusterPtStageB6`, `TestClusterCli`, `TestClusterSeparable`
   (`shared;slow;cluster;...`) — section-filtered entries of
   `TestCluster`; `TestClusterPtStageB6` stays one section (~52 s) to keep
   the A=6 Stage B reference-group cross-check in-process; aggregate via
   `check-cluster-all`.
-- `TestSectionManifest` (`shared;fast;manifest`) — compares each
+- `TestSectionManifest` (`shared;fast;manifest`; legacy build only) — compares each
   monolithic test executable's `--list-sections` output with the
   generated section manifest and CTest registrations.
-- `TestCli` — the binary on fixtures; with generated fixtures compares
+- `TestCli` (legacy build only) — the old cgv1 binary on fixtures; with generated fixtures compares
   all six rows of `examples/deuteron.csv`, charge-radii rows
   (`examples/charge_radii.csv`), the 12 default-basis rows of
   `examples/a6_convergence.csv` (rows 13–36 under the heavy label),
@@ -409,21 +451,21 @@ CTest targets:
   infeasible-band rejections, repulsive-branch selection (including
   `r_e = 0` rejected on the default attractive branch and accepted with
   `repulsiveBranch = true`).
-- `TestJobFile` — job-file parsing (comments, `&` continuation, last
+- `TestJobFile` (legacy build only) — job-file parsing (comments, `&` continuation, last
   wins, CLI overrides, stdin, warnings), constant keys/aliases and
   record fields; R192 also checks that unknown `--options` in job mode
   are rejected (`unrecognized option '--bogus'`, no output written) and
   `job --help` prints the usage.
-- `TestLegacyApp` (`shared;fast;cli`) — R231 `gausscode-legacy`
+- `TestLegacyApp` (`shared;fast;cli`; legacy build only) — R231 `gausscode-legacy`
   test/reference app parity on a tiny su4-study H0 job, plus routing
   rejection of direct and force-set jobs.
-- `TestDirectApp` (`shared;fast;cli`) — R230 `gausscode-direct` parity
+- `TestDirectApp` (`shared;fast;cli`; legacy build only) — R230 `gausscode-direct` parity
   with the facade for dense jobs, rejection of inventory/perturbative jobs,
   and basis/SVM subcommand routing to the dedicated apps.
-- `TestSvmApp` (`shared;fast;cli`) — R229 `gausscode-svm` app parity
+- `TestSvmApp` (`shared;fast;cli`; legacy build only) — R229 `gausscode-svm` app parity
   against the `gausscode svm` compatibility alias (accepted fixture bytes
   and rejection status).
-- `TestBasisCli` (`shared;fast;cli`) — R228 `gausscode-basis` app parity
+- `TestBasisCli` (`shared;fast;cli`; legacy build only) — R228 `gausscode-basis` app parity
   against the `gausscode basis` compatibility alias (generated fixture
   bytes for L=0 and L=1 sector cases, rejection status).
 - `TestJobSchema` (`shared;fast;cli`) — R227/R232 shared `gausscode_cli`
@@ -434,7 +476,7 @@ CTest targets:
   keys from metadata (each metadata key must
   have a parser branch) and covers app help/program names, routing order
   and metadata-driven `job --keys` diagnostics.
-- `TestReport` (`shared;fast;cli`) — O47 output-format gate: table
+- `TestReport` (`shared;fast;cli`; legacy build only) — O47 output-format gate: table
   renderer layout (aligned columns, six fixed decimals, optional
   columns, `-` for missing cells, force/provenance footers), default
   CSV byte-identical to `--format csv`, `--format table` with and
@@ -450,14 +492,14 @@ CTest targets:
   sorts and renders text/Markdown, compares two files with numeric
   deltas, stacks multiple files with a `source` column, rejects unknown
   columns/keys, and exercises the CLI via subprocess.
-- `TestGausscodeRun` (`shared;fast;cli`) — O47 runner gate
+- `TestGausscodeRun` (`shared;fast;cli`; legacy build only) — O47 runner gate
   (`scripts/tests/test_gausscode_run.py`): preset aliases/job parsing,
   missing-basis preflight setup command, `--dry-run` command printing
   and `--job` override, real runs with a fake binary (output.csv,
   job.txt, command.txt, run.log, summary.json, env overrides), failure
   continue vs `--fail-fast`, `--workers 2` env pinning, and usage
   errors.
-- `TestGausscodeUi` (`shared;fast;cli`) — R191 deuteron-UI gate
+- `TestGausscodeUi` (`shared;fast;cli`; legacy build only) — R191 deuteron-UI gate
   (`scripts/tests/test_gausscode_ui.py`): `--help` for every command,
   JobFile-style reader parity, dependency discovery for the committed
   set0/1/2 deuteron jobs (relative `../tables/contact.txt` and
@@ -539,7 +581,7 @@ CTest targets:
   `two_mt=-3`), interactive
   J/T auto-adjust, L=1 base-job editing and inconsistent sector/
   `two_mt` rejection.
-- `TestFitH03nf` (`shared;fast;cli`) — R219 standard-library fitter gate
+- `TestFitH03nf` (`shared;fast;cli`; legacy build only) — R219 standard-library fitter gate
   (`scripts/tests/test_fit_h0_3nf.py`) using a fake `gausscode-cgv2`
   binary: inventory-derived `force_set` and `kappa = 4/R_H0^2`, positive
   bisection target with ready-to-paste `3nf-h0` term output, explicit
@@ -570,9 +612,8 @@ CTest targets:
   explicit double sum (1e-15) and rejects a zero pair direction; non-finite
   forces and non-SPD/asymmetric L=2 widths are rejected; fixture v4
   `sector` metadata (duplicate and v3-header sector lines rejected),
-  nonzero-direction validation, CLI `--sector` dispatch and the record
-  `sector=L,twoS,twoJ,twoT,parity` token run the triton L=0 and L=2
-  explicit sectors.
+  nonzero-direction validation, and (in the opt-in legacy build) the old
+  cgv1 CLI `--sector` dispatch/record check for triton L=0 and L=2.
 - `TestEftOperators` — P5-1 pair-level EFT operators: regulator factor
   (power 2/4), exact derivative-contact blocks (1S0, 3S1, 3P0, SD/DS
   asymmetry and transposes, Lyu signs), closed-form 1S0 OPE and the
@@ -1256,13 +1297,13 @@ an L=0 solve (SU(4): 3S1 S-S; spin-local: 1S0 and 3S1 S-S with the
 projectors `P^{s=0}P^{t=1}` and `P^{s=1}P^{t=0}`); S-D/D-D mixing is
 deferred to P4b.
 
-## Job files and physical constants
+## Job files and physical constants (legacy cgv1 CLI; opt-in)
 
-The native CLI reads the fdv2 job format (`key = value`, `#` comments,
+The legacy cgv1 CLI reads the fdv2 job format (`key = value`, `#` comments,
 `&` continuation, last wins, unknown keys kept) via
 `cpp/inc/gausscode/JobFile.h`:
 
-    build/gausscode job FILE [key=value ...]
+    build/legacy/gausscode job FILE [key=value ...]
 
 Every `key=value` token overrides the job; the first bare token is the
 job file and with none the job is read from stdin. Precedence: command
@@ -1416,6 +1457,10 @@ cross-check over `cpp`, `legacy/fewbody_cg` and `legacy/tests`.
 
 ## Force-set acceptance matrix (O44)
 
+These Set-0/1/2 acceptance tests are registered only in the opt-in legacy
+build (`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`); the default build instead runs
+the Set-0 core two-runner tests listed above.
+
 The Set 0/1/2 definitions in [`forces.md`](forces.md) map to the
 following native gates (`TestSet0/1/2Inventory` are fast schema/reader/
 record/CSV gates; `TestSet0/1/2Cli` are fast CLI gates;
@@ -1475,6 +1520,9 @@ E2Iter -1.132973563 MeV):
 | unlimited | 28 | -1.132973563 | 2.22e-16 |
 
 ## OpenMP timing
+
+The `build/cgv2/gausscode-cgv2` timing commands below require the opt-in
+legacy build (`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`).
 
 CTest pins `OMP_NUM_THREADS=1` in the native test environment, so CTest
 wall times do not measure OpenMP scaling. Use direct binary runs with

@@ -5,10 +5,23 @@ How to select each force model, trap and solver path from the
 number is in [`forces.md`](forces.md); build and run basics are in
 [`../README.md`](../README.md); fixtures in
 [`solver.md`](solver.md). Canonical interfaces: `Interaction.h`,
-`OperatorInventory.h`, `Momentum.h`, `EftOperators.h`, `Fixture.h`,
-`Svm.h`, `PerturbativeSector.h`, `PpiProduction.h`.
+`OperatorModel.h`, `OperatorInventory.h`, `Momentum.h`, `EftOperators.h`,
+`Fixture.h`, `Svm.h`, `PerturbativeSector.h`, `PpiProduction.h`.
 
-## Systems and solve commands
+R292 default/legacy split: the default build ships only the two-runner
+Set-0 core CLI (`build/gausscode`, `build/gausscode-expert`; see
+[Two-runner CLI](#two-runner-cli-gausscode-gausscode-expert)). The old
+cgv1 dense/table/inventory CLI, cgv2 force-set CLI, standalone cgv1 apps,
+Python UI/runner and advanced table/Set-1/Set-2 workflows are opt-in
+legacy tools built with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`. In that build
+the old cgv1 facade is `build/legacy/gausscode`, the cgv2 binary remains
+`build/cgv2/gausscode-cgv2`, and old helper binaries keep their
+`build/gausscode-*` names; the default `build/gausscode` is always the
+new high-level runner. Unless a section explicitly addresses the
+two-runner CLI, the detailed legacy command paths below describe that
+opt-in build.
+
+## Legacy cgv1 CLI: systems and solve commands (opt-in)
 
     gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE [options]
     gausscode job FILE [key=value ...]
@@ -53,7 +66,7 @@ command has no `--force/--range/--strength`
 flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 `job` reads fdv2-style `key = value` files (see below).
 
-## Output formats (O47)
+## Output formats (O47; legacy cgv1/cgv2 and shared CSV)
 
 Solve and `job` output is CSV by default (`--format csv`, unchanged
 16- or 47-column rows, CRLF endings). `--csv PATH` always writes
@@ -311,7 +324,7 @@ exp(-r_ij^2/R^2)`:
   T`, `--max-batches N`, `--checkpoint PATH`, `--resume`, `--candidates
   FILE`, `--record PATH`. L=1 reference: `--l1-reference` (v6 fixture).
 
-## Perturbative runs and inventories
+## Legacy perturbative runs and inventories (opt-in)
 
     gausscode deuteron --basis FILE --inventory FILE --force-set 0|1|2 [options]
     gausscode triton|alpha --basis FILE \
@@ -698,7 +711,7 @@ H0/W1 binding rows and N=4/6 W1/W2 rows. Production 4NF, cutoff refits
 and uncertainty estimates remain calibration follow-ups under O26; 4NF
 placement stays configurable in the PPI inventory.
 
-## Derivative contacts and OPE
+## Legacy derivative contacts and OPE tables (opt-in)
 
 Both are analytic pair tables written in the `gausscode-nn-table v1`
 format and attached to `DerivativeContact`/`OPE`/`FittedShift` inventory
@@ -743,7 +756,7 @@ legacy-path capabilities and are not part of the predefined sets.
 `p30` block. `FittedShift` of `NNSinglet`/`NNTriplet` multiplies the
 attached unit table's `s1s0`/`s3s1` block by the shift in MeV.
 
-## Momentum-space NN tables
+## Legacy momentum-space NN table workflows (opt-in)
 
 Text format `gausscode-nn-table v1` (`Momentum.h`): grid `p`, `w`
 (fm^-1), header provenance, `block 1S0|3S1|SD|DS|D3D1|3P0|scalar:<l>|
@@ -805,19 +818,20 @@ pw:<lp>,<l>,<s>,<j>,<t>` sections (MeV fm^3, Y-projected).
 
 ## Basis generation and import
 
-`gausscode basis`, `gausscode-basis` and `gausscode-expert basis` all
-parse the shared runner metadata into a typed `BasisRequest` and call
-`executeBasisService` (`BasisService.cpp`, compiled with its thin
-`BasisCli.cpp` adapter in the `gausscode_basis_service` target). This
-keeps option names/help/validation in one metadata table and avoids the
-cgv2 force-set link dependency for basis-only binaries. The expert
-command supports the same L=0/L=1/L=2 generation and import options,
-including `--orbital-l 0|1|2`, `--l1-widths/--l1-directions` and
-`--l2-widths/--l2-directions`; import requires `--widths` plus matching
-direction files for L=1/L=2 blocks, and `--traps` accepts multiple
-frequencies.
+`gausscode-expert basis` (default), legacy `gausscode basis` and legacy
+`gausscode-basis` all parse the shared runner metadata into a typed
+`BasisRequest` and call `executeBasisService` (`BasisService.cpp`,
+compiled with its thin `BasisCli.cpp` adapter in the
+`gausscode_basis_service` target). This keeps option names/help/validation
+in one metadata table and avoids the cgv2 force-set link dependency for
+basis-only binaries. The command supports L=0/L=1/L=2 generation and
+import options, including `--orbital-l 0|1|2`, `--l1-widths/--l1-directions`
+and `--l2-widths/--l2-directions`; import requires `--widths` plus
+matching direction files for L=1/L=2 blocks, and `--traps` accepts
+multiple frequencies. The legacy `gausscode basis`/`gausscode-basis`
+spellings require `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`.
 
-- `gausscode basis <system> --out FILE [--kind separable|local|spin-local]
+- `gausscode-expert basis <system> --out FILE [--kind separable|local|spin-local]
   [--family compact|trial] [--shapes N] [--seed N] [--range FM]
   [--strength MEV] [--spin-strength MEV] [--separable-pair GS,RS,GT,RT]
   [--alpha-shapes N]
@@ -831,7 +845,7 @@ frequencies.
   `sector` line via `--sector`; giving `--sector` with L>0 implies
   `--orbital-l=L` when omitted. `--orbital-l` is not accepted by
   `basis import` (use `--directions`/`--l1-*`/`--l2-*` there).
-- `gausscode basis import <system> --out FILE --widths FILE
+- `gausscode-expert basis import <system> --out FILE --widths FILE
   [--directions FILE] [--alpha-widths FILE] [--l2-widths FILE
   --l2-directions FILE] [--l1-widths FILE --l1-directions FILE]
   [--kind ...] [--range ...] [--strength ...] [--spin-strength ...]
@@ -852,7 +866,7 @@ frequencies.
   `alpha_l2_{160,320,640}.txt` (seed 817; fixture sectors 3n/alpha
   L=1 and L=2; zero base force and `traps 0.0`).
 
-## Reference and response SVM
+## Legacy cgv1 SVM (`gausscode svm`, opt-in)
 
     gausscode svm <deuteron|triton|alpha|n-alpha|a6> --basis FILE \
         --out FILE [options]
@@ -917,10 +931,12 @@ and 47-column perturbative schemas):
 Errors (unknown columns, missing files, mismatched keys) exit 2 with a
 message on stderr.
 
-## Python job runner (O47)
+## Legacy Python job runner (O47; opt-in)
 
-`scripts/gausscode_run.py` is a thin runner around `gausscode job`
-(job files stay the source of truth; no physics defaults are parsed):
+`scripts/gausscode_run.py` is a legacy runner around the old dense
+`gausscode job` interface; it requires the opt-in legacy build and its
+default binary is `build/legacy/gausscode` (job files stay the source of
+truth; no physics defaults are parsed):
 
     python scripts/gausscode_run.py TARGET [TARGET ...] --out DIR \
         [--binary PATH] [--record] [--threads N] [--workers N] \
@@ -939,7 +955,8 @@ message on stderr.
 - Preflight checks the binary (`cmake --build build --parallel`) and the
   job's `basis` fixture; a missing generated fixture prints the setup
   command (`ctest --test-dir build -R ExportFixtures`) instead of
-  generating data.
+  generating data. The binary hint asks for a legacy-enabled CMake
+  configure and `gausscode-cgv1`.
 - `--dry-run` prints the exact command/environment without creating
   files; `--threads N` sets `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS=1`
   is the default for child runs, and `--workers N` runs independent
@@ -948,10 +965,13 @@ message on stderr.
   targets are reported as skipped); the default continues and exits
   nonzero if any target failed.
 
-## Python UI (`gausscode_ui`)
+## Legacy Python UI (`gausscode_ui`; opt-in)
 
-The standard-library Python UI over the native job commands has its own
-manual: [`ui.md`](ui.md). It covers `describe`, `run`, `deuteron new`,
+The standard-library Python UI over the legacy native job commands is
+opt-in legacy (build with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; its default
+cgv1 binary is `build/legacy/gausscode` and cgv2 binary is
+`build/cgv2/gausscode-cgv2`). It has its own manual:
+[`ui.md`](ui.md). It covers `describe`, `run`, `deuteron new`,
 `a3 new`, `interactive`/`a3 interactive`,
 `basis list|check|create|import|refresh`, the committed realistic
 A=2/A=3 bases and the basis tutorial.
@@ -973,25 +993,30 @@ interactive form hides W1 many-body prompts at `H0` and restores them at
 unsupported systems and the `state` job key; exit codes are 0 (ok) and
 2 (any problem).
 
-## Standalone cgv1-family apps (R228-R232)
+## Legacy standalone cgv1-family apps (R228-R232; opt-in)
 
-`gausscode` remains the permanent compatibility facade over the shared
-in-process entry points. The focused entry points are:
+R292 makes these binaries opt-in legacy tools, built only with
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; the old facade is installed at
+`build/legacy/gausscode` (target `gausscode-cgv1`). The focused legacy
+entry points are:
 
-- `gausscode-basis` — basis generation/import (same arguments as
+- `gausscode-basis` — basis generation/import (same arguments as legacy
   `gausscode basis`; R228);
-- `gausscode-svm` — SVM driver (same arguments as `gausscode svm`; R229);
+- `gausscode-svm` — SVM driver (same arguments as legacy `gausscode svm`;
+  R229);
 - `gausscode-direct` — direct-Hamiltonian solves (same arguments as
-  `gausscode <system>` or `gausscode job` for dense/no-inventory jobs;
-  rejects inventory/perturbative jobs with pointers to cgv2/legacy; R230);
+  legacy `gausscode <system>` or `gausscode job` for dense/no-inventory
+  jobs; rejects inventory/perturbative jobs with pointers to cgv2/legacy;
+  R230);
 - `gausscode-legacy` — test/reference tool for legacy
   prescription/table-driven/PPI/W2 perturbative jobs (requires an
   inventory; rejects direct jobs and force-set jobs, including
   force-set inventory content even when the job omits a `force_set` key;
   not a primary user CLI; R231/R232).
 
-`gausscode basis`, `gausscode svm`, `gausscode-legacy` and the direct
-cgv1 command paths remain available through the permanent facade.
+Legacy `gausscode basis`, `gausscode svm`, `gausscode-legacy` and the
+direct cgv1 command paths remain available only through the opt-in old
+facade.
 
 Known non-blocking help/report limitations (O60): `gausscode-direct` and
 `gausscode-legacy` currently print the shared cgv1 usage text with only
@@ -1001,10 +1026,11 @@ writes the generic `gausscode perturbative report` header. These are
 cosmetic/UX limitations; O60 also records the structural metadata-test,
 text-sniff routing and partial-decomposition notes from the R232 audit.
 
-## cgv2 CLI (`gausscode-cgv2`)
+## Legacy cgv2 CLI (`gausscode-cgv2`; opt-in)
 
-Thin Set 0/1/2 front end over the cgv2 force-set reader/adapter (built at
-`build/cgv2/gausscode-cgv2`; `cmake --build build --target
+Opt-in legacy thin Set 0/1/2 front end over the cgv2 force-set
+reader/adapter (configure with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; built at
+`build/cgv2/gausscode-cgv2`, `cmake --build build --target
 gausscode-cgv2`):
 
     gausscode-cgv2 capabilities --inventory FILE [options]
@@ -1159,18 +1185,21 @@ records the lowest allowed `twoJ` (the driver does not split the
 degenerate J=1/2,3/2 partners). The cgv1 `gausscode` CLI (including its
 `--force-set` path) is unchanged.
 
-## Two-runner CLI (`gausscode-easy`, `gausscode-expert`)
+## Two-runner CLI (`gausscode`, `gausscode-expert`)
 
 R253/R254 adds the metadata-driven two-runner framework over the
 `gausscode_model`, `gausscode_engine_api`, `gausscode_engine_analytic`,
 `gausscode_services` and `gausscode_runner` libraries. R265 reads
 `profile = core` inventories through the gausscode-owned
 `CoreForceSet` service, so the two-runner binaries do not include or
-link `cgv2/` or `cgv2_force_sets`; existing `gausscode` and
-`gausscode-cgv2` behavior is unchanged (cgv2 remains legacy
-compatibility pending O66). The temporary
-high-level entrypoint is `build/gausscode-easy`; the low-level entrypoint
-is `build/gausscode-expert`. Both use the shared command/option/job-key
+link `cgv2/` or `cgv2_force_sets`. R292 promotes the high-level runner
+to the default `build/gausscode` name (retiring the temporary
+`gausscode-easy` name), keeps `build/gausscode-expert` as the low-level
+entrypoint, and moves the old cgv1 facade, cgv2 CLI, legacy core
+driver/table/inventory/force-set code, cgv2 tests and legacy workflows
+behind `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF); the default
+build compiles only the Set-0 two-runner stack and retained core physics
+tests. Both runners use the shared command/option/job-key
 metadata table (`RunnerMetadata.h`, in `gausscode_cli`) and the same
 parser/usage generator. CLI options are canonical kebab-case with
 temporary snake_case aliases (`--force-set`/`--force_set`,
@@ -1182,26 +1211,26 @@ option types, defaults, allowed choices, applicable commands, conflicts,
 required fields and repeatability; per-command `--help` lists only the
 options valid for that command.
 
-High-level `gausscode-easy` (Set-0 core profile, `profile = core`):
+High-level `gausscode` (Set-0 core profile, `profile = core`):
 
-    gausscode-easy capabilities --inventory FILE [--basis FILE]
-                                [--force-set 0] [--particles A]
-    gausscode-easy run --basis FILE --inventory FILE [--system SYSTEM]
-                       [--force-set 0] [--omega0 MEV] [--levels 1]
-                       [--sector L,twoS,twoJ,twoT,parity]
-                       [--two-mt INTEGER] [--component N] [--channel P|S]
-                       [--stop-at H0|W1|W2]
-                       [--overlap-tolerance T] [--format csv|table]
-                       [--csv PATH] [--record PATH]
-                       [--reference-svm] [--svm-max-shapes N]
-                       [--svm-batch-size N] [--svm-max-batches N]
-                       [--svm-tolerance T] [--svm-seed N]
-                       [--svm-checkpoint PATH] [--svm-resume]
-                       [--response-svm] [--response-svm-max-kets N]
-                       [--response-svm-gain-tolerance T]
-                       [--response-svm-pivot-tolerance T]
-                       [--response-candidates PATH] [--check] [--explain]
-    gausscode-easy job FILE [key=value ...] [options]
+    gausscode capabilities --inventory FILE [--basis FILE]
+                           [--force-set 0] [--particles A]
+    gausscode run --basis FILE --inventory FILE [--system SYSTEM]
+                  [--force-set 0] [--omega0 MEV] [--levels 1]
+                  [--sector L,twoS,twoJ,twoT,parity]
+                  [--two-mt INTEGER] [--component N] [--channel P|S]
+                  [--stop-at H0|W1|W2]
+                  [--overlap-tolerance T] [--format csv|table]
+                  [--csv PATH] [--record PATH]
+                  [--reference-svm] [--svm-max-shapes N]
+                  [--svm-batch-size N] [--svm-max-batches N]
+                  [--svm-tolerance T] [--svm-seed N]
+                  [--svm-checkpoint PATH] [--svm-resume]
+                  [--response-svm] [--response-svm-max-kets N]
+                  [--response-svm-gain-tolerance T]
+                  [--response-svm-pivot-tolerance T]
+                  [--response-candidates PATH] [--check] [--explain]
+    gausscode job FILE [key=value ...] [options]
 
 Job keys are `system`, `basis`, `inventory`, `force_set`, `omega0`,
 `levels`, `sector`, `two_mt`, `component`, `channel`, `stop_at`,
@@ -1294,14 +1323,14 @@ radius CSV column and table entry prints explicit `n/a`, and records
 carry `radii=not-computed`. Radius-dependent options/job keys are
 rejected as unknown. Committed examples include
 `examples/force-sets/set0/{deuteron,triton,alpha,a5,a6}-core.job`, the
-numeric baseline `examples/force-sets/set0/core-golden.txt` (generated
-from the temporary zero-strength-contact procedure in
-`docs/two-runner-plan.md` sec. 6 and regenerated by
-`TestTwoRunnerGolden`, which also checks source-name/source-split parity
-against the legacy zero-contact driver), and the A=5 P/S/A=6 L=0
-cluster golden rows `examples/force-sets/set0/a5a6-core-golden.txt`
-(checked against the legacy cluster driver by `TestTwoRunnerEngine`
-and as easy CSV rows by `TestTwoRunnerCli`). R269 adds the dedicated
+numeric baseline `examples/force-sets/set0/core-golden.txt` (the
+default `TestTwoRunnerGolden` compares engine rows directly to the
+committed rows; the opt-in legacy build also regenerates the
+zero-strength-contact baseline and checks source-name/source-split
+parity against the legacy driver), and the A=5 P/S/A=6 L=0 cluster
+golden rows `examples/force-sets/set0/a5a6-core-golden.txt` (checked by
+`TestTwoRunnerEngine`/`TestTwoRunnerCli`; legacy-driver parity checks
+run in the opt-in legacy build). R269 adds the dedicated
 contact inventories `set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv`
 and golden rows `set0/core-c2-golden.txt`; `set0-core.inv` and
 `core-golden.txt` stay unchanged.
@@ -1387,7 +1416,7 @@ slice” until L=2/response-shape support lands (deferred with advanced
 W1 tensor/OPE/p-wave sources under O65).
 `ReferenceSvmRunOptions`/`ResponseSvmRunOptions` and reference-SVM
 diagnostics live in `OperatorModel.h`; the candidate stream helper is
-shared with `gausscode-svm` via `trialSvmGenerator` in `Svm.h`.
+shared with the legacy `gausscode-svm` app via `trialSvmGenerator` in `Svm.h`.
 
 Low-level `gausscode-expert` (explicit analytic terms and basis service):
 
@@ -1409,10 +1438,10 @@ Low-level `gausscode-expert` (explicit analytic terms and basis service):
     gausscode-expert basis <system> --out FILE [basis options]
     gausscode-expert basis import <system> --out FILE --widths FILE ...
 
-`gausscode-expert basis` is the shared BasisService-backed command for
-L=0/L=1/L=2 basis generation and import; it is a command, not a standalone
-service binary, and `gausscode-basis`/`gausscode basis` remain compatibility
-paths until Phase 5.
+`gausscode-expert basis` is the default shared BasisService-backed
+command for L=0/L=1/L=2 basis generation and import; it is a command,
+not a standalone service binary. `gausscode-basis` and the legacy
+`gausscode basis` path exist only in the opt-in legacy build.
 
 `solve` defaults to `stop-at = H0`; `perturb` defaults to
 `stop-at = W2`. The initial explicit engine supports separable pair

@@ -486,7 +486,7 @@ class TestDiscovery(UIBase):
             ["describe", str(job_path), "--no-probe", "--binary",
              str(missing)])
         self.assertEqual(code, 2)
-        self.assertIn("cmake --build build --target gausscode", out)
+        self.assertIn("cmake --build build --target gausscode-cgv1", out)
         binary, _ = make_fake(self.tmp)
         launcher = SCRIPTS / "gausscode_ui.py"
         self.assertTrue(os.access(launcher, os.X_OK))
@@ -1320,7 +1320,7 @@ class TestBasis(UIBase):
             ["basis", "check", "--binary", str(missing)])
         self.assertEqual(code, 2, err)
         self.assertIn(f"binary {missing} [MISSING]", out)
-        self.assertIn("cmake --build build --target gausscode", out)
+        self.assertIn("cmake --build build --target gausscode-cgv1", out)
 
     def test_create_refuses_existing_and_refresh_forwards_options(self):
         binary, args_log = make_fake_basis(self.tmp)
@@ -1380,7 +1380,7 @@ class TestBasis(UIBase):
              str(self.tmp / "x.txt"), "--binary", str(missing)])
         self.assertEqual(code, 2)
         self.assertIn("missing gausscode binary", err)
-        self.assertIn("cmake --build build --target gausscode", err)
+        self.assertIn("cmake --build build --target gausscode-cgv1", err)
         fail_dir = self.tmp / "fail"
         fail_dir.mkdir()
         failing, _ = make_fake_basis(fail_dir, exit_code=2)

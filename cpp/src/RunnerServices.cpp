@@ -256,9 +256,9 @@ CoreLoaded loadCoreInputs(const std::string &inventoryPath,
   out.forceSet = readCoreForceSetInventory(inventoryPath, read);
   if (!out.forceSet.coreProfile)
     throw std::runtime_error(
-        "gausscode-easy requires a profile=core force-set inventory");
+        "gausscode requires a profile=core force-set inventory");
   if (out.forceSet.forceSetName != "0")
-    throw std::runtime_error("gausscode-easy initial slice supports Set 0");
+    throw std::runtime_error("gausscode initial slice supports Set 0");
   out.operators = operatorSetFromForceSet(out.forceSet);
   return out;
 }

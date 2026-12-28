@@ -1,4 +1,4 @@
-// R254: metadata-driven two-runner CLI slice tests (gausscode-easy high-level
+// R254: metadata-driven two-runner CLI slice tests (gausscode high-level
 // Set-0 core + minimal gausscode-expert explicit analytic commands).
 #include <algorithm>
 #include <cmath>
@@ -378,7 +378,7 @@ void checkMetadata() {
     }
     CHECK(threw);
     const std::string easyJobHelp =
-        runnerUsage(RunnerProfile::Easy, "gausscode-easy job", "job");
+        runnerUsage(RunnerProfile::Easy, "gausscode job", "job");
     CHECK(easyJobHelp.find("--component") != std::string::npos);
     CHECK(easyJobHelp.find("--channel") != std::string::npos);
     CHECK(easyJobHelp.find("component") != std::string::npos);
@@ -473,8 +473,8 @@ int main() {
   const fs::path err = dir / "err.txt";
   const fs::path csv = dir / "out.csv";
   const fs::path rec = dir / "out.rec";
-  const std::string easy = EASY_BINARY;
-  const std::string expert = EXPERT_BINARY;
+  const std::string easy = GAUSSCODE_BINARY;
+  const std::string expert = GAUSSCODE_EXPERT_BINARY;
   const std::string invCore = (set0 / "set0-core.inv").string();
   const std::string invFull = (set0 / "set0.inv").string();
   const std::string invDeuteron = (set0 / "deuteron-core.inv").string();
@@ -489,7 +489,7 @@ int main() {
   {
     CHECK(runCapture(easy, "--help", out, err) == 0);
     const std::string help = readAll(out);
-    CHECK(help.find("gausscode-easy <command>") != std::string::npos);
+    CHECK(help.find("gausscode <command>") != std::string::npos);
     CHECK(help.find("job") != std::string::npos);
     CHECK(help.find("capabilities") != std::string::npos);
     CHECK(runCapture(expert, "--help", out, err) == 0);
@@ -499,15 +499,14 @@ int main() {
     CHECK(helpExpert.find("perturb") != std::string::npos);
     CHECK(runCapture(easy, "not-a-command", out, err) != 0);
     CHECK(runCapture(easy, "--version", out, err) == 0);
-    CHECK(readAll(out).find("gausscode-easy ") != std::string::npos);
+    CHECK(readAll(out).find("gausscode ") != std::string::npos);
     CHECK(runCapture(easy, "job --help", out, err) == 0);
     const std::string jobHelp = readAll(out);
-    CHECK(jobHelp.find("usage: gausscode-easy job") != std::string::npos);
+    CHECK(jobHelp.find("usage: gausscode job") != std::string::npos);
     CHECK(jobHelp.find("--omega0") != std::string::npos);
     CHECK(runCapture(easy, "capabilities --help", out, err) == 0);
     const std::string capHelp = readAll(out);
-    CHECK(capHelp.find("usage: gausscode-easy capabilities") !=
-          std::string::npos);
+    CHECK(capHelp.find("usage: gausscode capabilities") != std::string::npos);
     CHECK(capHelp.find("--inventory") != std::string::npos);
     CHECK(capHelp.find("--particles") != std::string::npos);
     CHECK(capHelp.find("--omega0") == std::string::npos);
@@ -515,7 +514,7 @@ int main() {
                      "job \"" + (set0 / "deuteron-core.job").string() +
                          "\" --help",
                      out, err, root) == 0);
-    CHECK(readAll(out).find("usage: gausscode-easy job") != std::string::npos);
+    CHECK(readAll(out).find("usage: gausscode job") != std::string::npos);
     CHECK(runCapture(easy, "job --check", out, err) != 0);
     CHECK(readAll(err).find("job requires a FILE") != std::string::npos);
     CHECK(runCapture(expert, "solver --help", out, err) != 0);
@@ -765,9 +764,9 @@ int main() {
     }
     CHECK(legacyThrew);
     const fs::path a5Rec = dir / "a5_cluster.rec";
-    writeRunnerRecord(a5Rec.string(), RunnerProfile::Easy, "run",
-                      "gausscode-easy", a5Prep.request, a5Toy, a5Prep.basisHash,
-                      invA5, "<cli>", nullptr);
+    writeRunnerRecord(a5Rec.string(), RunnerProfile::Easy, "run", "gausscode",
+                      a5Prep.request, a5Toy, a5Prep.basisHash, invA5, "<cli>",
+                      nullptr);
     const std::string a5Record = readAll(a5Rec);
     CHECK(recordField(a5Record, "system") == "a5");
     CHECK(recordField(a5Record, "channel") == "P");
@@ -778,14 +777,14 @@ int main() {
     floorReq.diagonalFloor = 1e-11;
     const fs::path floorRec = dir / "a5_floor.rec";
     writeRunnerRecord(floorRec.string(), RunnerProfile::Easy, "run",
-                      "gausscode-easy", floorReq, a5Toy, a5Prep.basisHash,
-                      invA5, "<cli>", nullptr);
+                      "gausscode", floorReq, a5Toy, a5Prep.basisHash, invA5,
+                      "<cli>", nullptr);
     CHECK(recordField(readAll(floorRec), "diagonal_floor") == "1e-11");
     RunRequest emptyA5Channel = a5Prep.request;
     emptyA5Channel.clusterChannel.clear();
     const fs::path a5RecNorm = dir / "a5_cluster_norm.rec";
     writeRunnerRecord(a5RecNorm.string(), RunnerProfile::Easy, "run",
-                      "gausscode-easy", emptyA5Channel, a5Toy, a5Prep.basisHash,
+                      "gausscode", emptyA5Channel, a5Toy, a5Prep.basisHash,
                       invA5, "<cli>", nullptr);
     CHECK(recordField(readAll(a5RecNorm), "channel") == "P");
     std::map<std::string, std::string> a6Values = {{"system", "a6"},
@@ -796,9 +795,9 @@ int main() {
     CHECK(a6Prep.request.cases.size() == 1 &&
           a6Prep.request.cases[0].channel == "A=6 cluster L=0");
     const fs::path a6Rec = dir / "a6_cluster.rec";
-    writeRunnerRecord(a6Rec.string(), RunnerProfile::Easy, "run",
-                      "gausscode-easy", a6Prep.request, a6Toy, a6Prep.basisHash,
-                      invA6, "<cli>", nullptr);
+    writeRunnerRecord(a6Rec.string(), RunnerProfile::Easy, "run", "gausscode",
+                      a6Prep.request, a6Toy, a6Prep.basisHash, invA6, "<cli>",
+                      nullptr);
     const std::string a6Record = readAll(a6Rec);
     CHECK(recordField(a6Record, "system") == "a6");
     CHECK(recordField(a6Record, "channel") == "L0");
@@ -1041,7 +1040,7 @@ int main() {
     const std::string record = readAll(rec);
     CHECK(record.rfind("record: mode=two-runner-easy ", 0) == 0);
     CHECK(record.find("; ") == std::string::npos);
-    CHECK(recordField(record, "program") == "gausscode-easy");
+    CHECK(recordField(record, "program") == "gausscode");
     CHECK(recordField(record, "command") == "run");
     CHECK(recordField(record, "system") == "alpha");
     CHECK(recordField(record, "profile") == "core");
@@ -1085,7 +1084,7 @@ int main() {
                      out, err, root) == 0);
     CHECK(readCsv(jobCsv).size() == 2);
     const std::string jobRecord = readAll(jobRec);
-    CHECK(recordField(jobRecord, "program") == "gausscode-easy");
+    CHECK(recordField(jobRecord, "program") == "gausscode");
     CHECK(recordField(jobRecord, "command") == "job");
     CHECK(recordField(jobRecord, "system") == "triton");
     CHECK(recordField(jobRecord, "force_set") == "0");
@@ -2045,14 +2044,18 @@ int main() {
     const Fixture fx0 = readFixture(basisL0.string());
     CHECK(fx0.particles == 3 && fx0.basis.dim == 2 && fx0.basis.shapes == 4);
 
+#ifdef GAUSSCODE_LEGACY_BASIS_BINARY
+    // Legacy gausscode-basis parity, only when the opt-in legacy build is
+    // configured; the default surface tests gausscode-expert basis above.
     const fs::path cliL0 = dir / "cli_basis_l0.txt";
-    CHECK(runCapture(BASIS_BINARY,
+    CHECK(runCapture(GAUSSCODE_LEGACY_BASIS_BINARY,
                      "triton --kind spin-local --family trial "
                      "--shapes 4 --seed 7 --range 2.0 --strength 0 "
                      "--spin-strength 0 --traps 0 --out \"" +
                          cliL0.string() + "\"",
                      out, err) == 0);
     CHECK(readAll(cliL0) == readAll(basisL0));
+#endif
 
     BasisRequest typed;
     typed.system = "triton";

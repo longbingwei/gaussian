@@ -1,6 +1,6 @@
 // R254: metadata-driven command/flag/job-key table for the two-runner
 // structure. One parser, applicability checker and usage generator serve
-// both gausscode-easy and gausscode-expert.
+// both gausscode and gausscode-expert.
 #include "gausscode/RunnerMetadata.h"
 
 #include <sstream>

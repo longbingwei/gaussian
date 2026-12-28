@@ -1,9 +1,10 @@
-// R255/R265: Set-0 core golden-row provenance contract. Regenerates the
-// temporary zero-strength derivative-contact baseline with the legacy
-// operator-inventory/PerturbativeSector path and compares its numeric
-// columns (energies/ranks/response; radii ignored per O64) with the
-// committed examples/force-sets/set0/core-golden.txt fixture. The engine
-// source names/splits are checked against the same legacy driver.
+// R255/R265/R292: Set-0 core golden-row contract. The default build
+// compares the new engine rows against the committed
+// examples/force-sets/set0/core-golden.txt fixture (energies/ranks/response;
+// radii ignored per O64). When the opt-in legacy CLI/core is built, the
+// test also regenerates the zero-strength derivative-contact baseline with
+// the legacy operator-inventory/PerturbativeSector path and checks the
+// engine source split against that legacy driver.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -20,8 +21,10 @@
 
 #include "gausscode/Engine.h"
 #include "gausscode/Fixture.h"
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
 #include "gausscode/OperatorInventory.h"
 #include "gausscode/PerturbativeSector.h"
+#endif
 #include "gausscode/RunnerServices.h"
 
 namespace fs = std::filesystem;
@@ -145,6 +148,7 @@ int main() {
       }
       lines.push_back(line);
     }
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
     std::string text;
     for (const std::string &row : lines)
       text += row + "\n";
@@ -158,6 +162,7 @@ int main() {
     }
     const gs::OperatorInventory legacyInv =
         gs::readOperatorInventory(tempInv.string(), legacyOptions);
+#endif
 
     std::string coreText;
     for (const std::string &row : lines) {
@@ -181,6 +186,23 @@ int main() {
     CHECK((int)engineResult.rows.size() == system.expectedRows);
     for (size_t k = 0;
          k < prep.request.cases.size() && k < engineResult.rows.size(); ++k) {
+      const GoldenRow &g = golden.at(goldenIndex++);
+      CHECK(g.system == fixture.system);
+      CHECK(g.channel == prep.request.cases[k].channel);
+      const gs::PerturbativeRow &erow = engineResult.rows[k];
+      CHECK(erow.system == fixture.system);
+      CHECK(erow.channel == prep.request.cases[k].channel);
+      CHECK(erow.referenceRank == g.referenceRank);
+      CHECK(erow.totalRank == g.totalRank);
+      CHECK(erow.responseDimension == g.responseDimension);
+      CHECK_CLOSE(erow.e0Mev, g.e0, 1e-9);
+      CHECK_CLOSE(erow.e1Mev, g.e1, 1e-9);
+      CHECK_CLOSE(erow.e2Mev, g.e2, 1e-9);
+      CHECK_CLOSE(erow.cumulativeMev, g.cumulative, 1e-9);
+
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
+      // Regenerate the committed baseline with the legacy driver and compare
+      // both the golden file and the engine source split to it.
       gs::PerturbativeSectorSpec legacyBase;
       legacyBase.particles = fixture.particles;
       legacyBase.basis0 = fixture.basis;
@@ -206,10 +228,6 @@ int main() {
           gs::buildPerturbativeSystem(spec);
       const gs::PerturbativeLevel legacy =
           gs::solvePerturbativeSystem(legacySystem);
-
-      const GoldenRow &g = golden.at(goldenIndex++);
-      CHECK(g.system == fixture.system);
-      CHECK(g.channel == prep.request.cases[k].channel);
       CHECK(legacySystem.referenceStates.rank == g.referenceRank);
       CHECK(legacySystem.space.dim == g.totalRank);
       CHECK(legacy.responseDimension == g.responseDimension);
@@ -217,18 +235,6 @@ int main() {
       CHECK_CLOSE(legacy.e1, g.e1, 1e-9);
       CHECK_CLOSE(legacy.e2, g.e2, 1e-9);
       CHECK_CLOSE(legacy.cumulative, g.cumulative, 1e-9);
-
-      // The engine row must also match the regenerated baseline numerically.
-      const gs::PerturbativeRow &erow = engineResult.rows[k];
-      CHECK(erow.system == fixture.system);
-      CHECK(erow.channel == prep.request.cases[k].channel);
-      CHECK(erow.referenceRank == g.referenceRank);
-      CHECK(erow.totalRank == g.totalRank);
-      CHECK(erow.responseDimension == g.responseDimension);
-      CHECK_CLOSE(erow.e0Mev, g.e0, 1e-9);
-      CHECK_CLOSE(erow.e1Mev, g.e1, 1e-9);
-      CHECK_CLOSE(erow.e2Mev, g.e2, 1e-9);
-      CHECK_CLOSE(erow.cumulativeMev, g.cumulative, 1e-9);
 
       // R256: compare the contact-free engine source split against the
       // legacy zero-contact baseline (filter the zero-strength contact
@@ -263,6 +269,10 @@ int main() {
             CHECK_CLOSE(erow.sourceSplit[a * nsrc + b],
                         legacy.sourceSplit[keep[a] * legacyN + keep[b]], 1e-9);
       }
+#else
+      const size_t nsrc = erow.sourceNames.size();
+      CHECK(erow.sourceSplit.size() == nsrc * nsrc);
+#endif
     }
   }
   CHECK(goldenIndex == golden.size());

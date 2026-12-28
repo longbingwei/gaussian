@@ -1010,6 +1010,7 @@ int main() {
     CHECK(fx.hasSector);
     CHECK(fx.sector.particles == 3 && fx.sector.L == 0 && fx.sector.twoS == 1 &&
           fx.sector.twoJ == 1 && fx.sector.twoT == 1 && fx.sector.parity == 1);
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
     const std::filesystem::path rec = dir / "run.record";
     const std::string command =
         std::string("\"") + GAUSSCODE_BINARY + "\" triton --basis \"" +
@@ -1029,6 +1030,9 @@ int main() {
       CHECK(line.rfind("record:", 0) == 0);
       CHECK(line.find(" sector=0,1,1,1,1 ") != std::string::npos);
     }
+#else
+    (void)csv;
+#endif
 
     // L=2 sector fixture: nonzero directions required, CLI row label.
     auto writeFixture = [&](const std::string &name, const std::string &dirs,
@@ -1065,6 +1069,7 @@ int main() {
     CHECK(fx2.hasSector && fx2.sector.L == 2 && fx2.sector.twoS == 3 &&
           fx2.sector.twoJ == 1 && fx2.sector.twoT == 1 &&
           fx2.sector.parity == 1);
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
     const std::filesystem::path csv2 = dir / "out_l2.csv";
     const std::string command2 =
         std::string("\"") + GAUSSCODE_BINARY + "\" triton --basis \"" +
@@ -1077,6 +1082,7 @@ int main() {
     std::getline(in2, row2);
     CHECK(row2.find("A=3 L=2") != std::string::npos);
     CHECK(row2.find("nan") == std::string::npos);
+#endif
     writeFixture("triton_l2_zero.txt", "0 0\n0 0\n", "2 3 1 1 1");
     bool threw = false;
     try {

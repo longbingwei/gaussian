@@ -11,7 +11,9 @@
 #include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
 #include "gausscode/OperatorModel.h"
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
 #include "gausscode/PerturbativeSector.h"
+#endif
 #include "gausscode/Solver.h"
 
 #include <algorithm>
@@ -142,6 +144,7 @@ RunRequest makeRequest(const std::string &fixturePath, int particles,
   return req;
 }
 
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
 PerturbativeSectorSpec makeLegacySpec(const RunRequest &req,
                                       const RunCase &runCase) {
   PerturbativeSectorSpec spec;
@@ -201,14 +204,23 @@ PerturbativeSectorSpec makeLegacySpec(const RunRequest &req,
   }
   return spec;
 }
+#endif
 
 void compareOne(const RunRequest &req, const RunCase &runCase,
                 const PerturbativeRow &row) {
+  CHECK(row.system == req.system);
+  CHECK(row.channel == runCase.channel);
+  CHECK(!row.radiiComputed);
+  CHECK(row.matterRadiusFm == 0.0);
+  CHECK(row.deltaMatterRadiusFm == 0.0);
+  CHECK(std::isfinite(row.e0Mev));
+  CHECK(std::isfinite(row.e1Mev));
+  CHECK(std::isfinite(row.e2Mev));
+  CHECK(std::isfinite(row.cumulativeMev));
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
   const PerturbativeSectorSpec spec = makeLegacySpec(req, runCase);
   const PerturbativeSystem system = buildPerturbativeSystem(spec);
   const PerturbativeLevel lv = solvePerturbativeSystem(system);
-  CHECK(row.system == req.system);
-  CHECK(row.channel == runCase.channel);
   CHECK(row.referenceRank == system.referenceStates.rank);
   CHECK(row.totalRank == system.space.dim);
   CHECK(row.responseDimension == lv.responseDimension);
@@ -226,9 +238,7 @@ void compareOne(const RunRequest &req, const RunCase &runCase,
   for (size_t i = 0;
        i < std::min(row.sourceSplit.size(), lv.sourceSplit.size()); ++i)
     CHECK_CLOSE(row.sourceSplit[i], lv.sourceSplit[i], 1e-9);
-  CHECK(!row.radiiComputed);
-  CHECK(row.matterRadiusFm == 0.0);
-  CHECK(row.deltaMatterRadiusFm == 0.0);
+#endif
 }
 
 struct ClusterGoldenRow {
@@ -1103,6 +1113,7 @@ int main() {
       CHECK(res.rows.size() == 1);
       if (res.rows.empty())
         return;
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
       const PerturbativeSectorSpec spec = makeLegacySpec(req, req.cases[0]);
       const PerturbativeSystem sys = buildPerturbativeSystem(spec);
       const PerturbativeLevel lv = solvePerturbativeSystem(sys);
@@ -1110,6 +1121,12 @@ int main() {
       CHECK_CLOSE(res.rows[0].e1Mev, lv.e1, 1e-9);
       CHECK_CLOSE(res.rows[0].e2Mev, lv.e2, 1e-9);
       CHECK_CLOSE(res.rows[0].cumulativeMev, lv.cumulative, 1e-9);
+#else
+      CHECK(std::isfinite(res.rows[0].e0Mev));
+      CHECK(std::isfinite(res.rows[0].e1Mev));
+      CHECK(std::isfinite(res.rows[0].e2Mev));
+      CHECK(std::isfinite(res.rows[0].cumulativeMev));
+#endif
     };
     const RunRequest a3L1 = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
     const RunRequest a3L2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
@@ -1685,12 +1702,13 @@ int main() {
         RunRequest req = makeRequest(toy + gc.fixture, gc.particles, runCases);
         req.clusterChannel = gc.channel;
         req.clusterComponent = gc.component;
-        const PerturbativeSectorSpec spec = makeLegacySpec(req, runCases[0]);
-        const PerturbativeSystem system = buildPerturbativeSystem(spec);
-        const PerturbativeLevel lv = solvePerturbativeSystem(system);
         const ClusterGoldenRow &g = golden[i];
         CHECK(g.system == req.system);
         CHECK(g.channel == runCases[0].channel);
+#ifdef GAUSSCODE_BUILD_LEGACY_CLI
+        const PerturbativeSectorSpec spec = makeLegacySpec(req, runCases[0]);
+        const PerturbativeSystem system = buildPerturbativeSystem(spec);
+        const PerturbativeLevel lv = solvePerturbativeSystem(system);
         CHECK(g.referenceRank == system.referenceStates.rank);
         CHECK(g.totalRank == system.space.dim);
         CHECK(g.responseDimension == lv.responseDimension);
@@ -1698,10 +1716,14 @@ int main() {
         CHECK_CLOSE(g.e1, lv.e1, 1e-10);
         CHECK_CLOSE(g.e2, lv.e2, 1e-10);
         CHECK_CLOSE(g.cumulative, lv.cumulative, 1e-10);
+#endif
         const RunResult res = engine->solve(req);
         CHECK(res.rows.size() == 1);
         if (!res.rows.empty()) {
           compareOne(req, runCases[0], res.rows[0]);
+          CHECK(res.rows[0].referenceRank == g.referenceRank);
+          CHECK(res.rows[0].totalRank == g.totalRank);
+          CHECK(res.rows[0].responseDimension == g.responseDimension);
           CHECK_CLOSE(res.rows[0].e0Mev, g.e0, 1e-9);
           CHECK_CLOSE(res.rows[0].e1Mev, g.e1, 1e-9);
           CHECK_CLOSE(res.rows[0].e2Mev, g.e2, 1e-9);

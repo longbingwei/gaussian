@@ -7,7 +7,10 @@ C++ tree supports. The CLI parameters for each capability are in
 [`solver.md`](solver.md); open gaps are tracked in
 [`open-items.md`](open-items.md) (O21 active; O30 closed by R96; O33
 closed by R100; O44 closed by R120). Code comments are canonical for
-interfaces; this memo is the capability index.
+interfaces; this memo is the capability index. Since R292 the default CLI
+is the Set-0 core two-runner (`gausscode`, `gausscode-expert`); the legacy
+cgv1/cgv2 CLI, Set-1/Set-2 force sets and advanced table workflows below
+require the opt-in `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` build.
 
 ## Glossary: H0/W1/W2 placements
 
@@ -511,10 +514,17 @@ harmonic [trap](manual.md#trap) remains in H0 for every set and system
   kernel still consume the full 3P0/`pw:`/`scalar:` blocks (including
   OPE 3P0 and `DerivativeContact channel=3P0`).
 
-## Standalone CLI apps and routing (R226-R232)
+## Legacy standalone CLI apps and routing (R226-R232; opt-in)
 
-`gausscode` remains the permanent in-process compatibility facade over
-the shared entry points. The focused entry points are:
+R292 makes this section an opt-in legacy surface: configure with
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` to build the old cgv1 facade (installed
+at `build/legacy/gausscode`, target `gausscode-cgv1`), the legacy core
+library, cgv2 and the standalone apps below. The default build ships only
+`gausscode`/`gausscode-expert` (new two-runner Set-0 core) and its core
+physics tests.
+
+The old facade is a thin in-process compatibility entry point over the
+legacy shared entry points. The focused legacy entry points are:
 
 - `gausscode-cgv2`: Set 0/1/2 force-set jobs (`run`, `job`, `capabilities`,
   `template`, `job --explain`, `job --keys`, `defaults`, `manybody`);
@@ -529,12 +539,26 @@ the shared entry points. The focused entry points are:
 
 The shared `gausscode_cli` library holds scalar parsers, job-key
 metadata, per-front-end key policies and fixture/basis I/O;
-`gausscode_apps` holds the app entry points and the split
+`gausscode_apps` (legacy-only) holds the app entry points and the split
 direct/legacy handlers (`GausscodeDirectHandler.cpp`,
-`GausscodeLegacyHandler.cpp`). See O58/O59 in `open-items.md` and
+`GausscodeLegacyHandler.cpp`). See O58/O59/O66 in `open-items.md` and
 `cgv1-app-split-plan.md`.
 
-## Two-runner framework slice (R253/R254)
+## Two-runner framework slice (R253/R254; default CLI R292)
+
+R292 promotes the high-level two-runner to the default `gausscode`
+binary, retires the temporary `gausscode-easy` target, and moves the old
+cgv1/cgv2 CLIs, `gausscode_apps`, the legacy driver/table/inventory/EFT
+support library `gausscode_legacy_core` (`ForceSetMaterialize`,
+`OperatorInventory`, `PerturbativeSector`, `PpiProduction`,
+`ResponseShapeSvm`, `SvmSpec`, `TablePotential`), `cgv2/`, the legacy
+tests and Python UI/runner/fit tests behind
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). The default core is
+`gausscode_core` without those drivers; the default test surface is the
+two-runner tests plus retained core physics tests (including EFT/
+momentum/tensor kernels and SVM core tests). The old facade path in a
+legacy build is `build/legacy/gausscode`; the cgv2 binary remains
+`build/cgv2/gausscode-cgv2`.
 
 - The plan module map is now split into targets: `gausscode_model`
   (INTERFACE `OperatorModel`), `gausscode_engine_api` (INTERFACE
@@ -565,8 +589,9 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   2`), and suppresses the body-rank line for A=2; `job` requires a FILE
   and accepts flags before or after it. The capability report prints
   `cluster: A=5..6` and `capability: ok`.
-- `gausscode-easy` (temporary high-level profile) provides `job`, `run`
-  and `capabilities` for the Set-0 core profile (`profile = core`,
+- `gausscode` (default high-level profile since R292; formerly the
+  temporary `gausscode-easy`) provides `job`, `run` and `capabilities`
+  for the Set-0 core profile (`profile = core`,
   derivative-free `set0-core.inv` baseline with optional R269 analytic W1
   `DerivativePair`; A=2 no many-body, A=3 4NF zero/absent, A=4 3NF+4NF
   active; in the explicit L>0 primitives any `ManyBodyScalar` term with
@@ -592,7 +617,8 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   `CoreForceSet.h/.cpp` service; `gausscode_services` no longer includes
   `cgv2/` headers or links `cgv2_force_sets`, and the two-runner
   binaries depend only on gausscode libraries (`cgv2/` and
-  `gausscode-cgv2` remain as legacy compatibility pending O66). R266
+  `gausscode-cgv2` are opt-in legacy tools since R292; deletion remains
+  O66). R266
   hardens the covered `profile = core` subset: W1 `SeparablePair`
   `vc`/`vsigma`, common H0 `a_fm`/`re_fm` targets and
   `pieces = incremental` are accepted; expected-set mismatches are
@@ -600,8 +626,9 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   cgv2-only fields produce explicit `profile=core` errors. The legacy
   SVM spec/Stage-B and response-shape entry points now live in
   `SvmSpec.cpp`/`ResponseShapeSvm.cpp` and `tableContentDigest` in
-  `Momentum.cpp`, so the `gausscode-easy` link closure no longer pulls
-  `PerturbativeSector.cpp.o` or `TablePotential.cpp.o`. Shared
+  `Momentum.cpp`, so the default runner link closure no longer pulls
+  `PerturbativeSector.cpp.o` or `TablePotential.cpp.o` (and those modules
+  are not compiled at all unless the legacy option is ON). Shared
   output is CSV/table; radii are deferred (O64) with explicit `n/a` and
   `radii=not-computed`, and radius-dependent options/job keys are
   rejected.
@@ -705,11 +732,11 @@ direct/legacy handlers (`GausscodeDirectHandler.cpp`,
   records while `TestTwoRunnerEngine` checks kernel parity, finite
   differences, component diagonality, linearity, stop levels and
   malformed-input boundaries.
-- Existing `gausscode`/`gausscode-cgv2` behavior, full Set-0 inventory,
-  and O63/O64 boundaries are unchanged for the legacy table paths; the
-  analytic core W1 `DerivativePair` slice is landed under O63 while
-  full legacy/Set-1/Set-2 contact migration remains open; see
-  `manual.md` "Two-runner CLI" and `two-runner-plan.md`.
+- Legacy cgv1/cgv2 behavior is retained only in the opt-in legacy build;
+  full Set-0 inventory and O63/O64 boundaries are unchanged for those
+  legacy table paths. The analytic core W1 `DerivativePair` slice is
+  landed under O63 while full legacy/Set-1/Set-2 contact migration remains
+  open; see `manual.md` "Two-runner CLI" and `two-runner-plan.md`.
 
 ## Register pointers
 

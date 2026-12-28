@@ -1,4 +1,4 @@
-// R254: high-level gausscode-easy command modules (Set-0 core profile).
+// R254: high-level gausscode command modules (Set-0 core profile).
 #include "gausscode/RunnerCommands.h"
 
 #include <iostream>

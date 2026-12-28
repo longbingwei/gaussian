@@ -86,8 +86,9 @@ def resolve_target(name):
 
 def preflight_binary(binary):
     if not binary.is_file() or not os.access(binary, os.X_OK):
-        return (f"missing gausscode binary: {binary}; build it with: "
-                "cmake --build build --parallel")
+        return (f"missing gausscode binary: {binary}; build legacy CLIs with: "
+                "cmake -DGAUSSCODE_BUILD_LEGACY_CLI=ON -S . -B build && "
+                "cmake --build build --target gausscode-cgv1")
     return None
 
 
@@ -210,8 +211,9 @@ def build_parser():
                         help="job file overriding preset targets (repeatable)")
     parser.add_argument("--out", help="output directory (required unless "
                         "--dry-run)")
-    parser.add_argument("--binary", default=str(ROOT / "build" / "gausscode"),
-                        help="gausscode binary path")
+    parser.add_argument("--binary",
+                        default=str(ROOT / "build" / "legacy" / "gausscode"),
+                        help="legacy gausscode binary path")
     parser.add_argument("--record", action="store_true",
                         help="write record.txt per run")
     parser.add_argument("--threads", type=int,

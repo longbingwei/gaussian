@@ -3,7 +3,7 @@
 
 // R254: shared metadata-driven command/option/job-key table for the two
 // runner profiles. One parser, one applicability/conflict checker and one
-// usage generator serve both gausscode-easy and gausscode-expert.
+// usage generator serve both gausscode and gausscode-expert.
 
 #include <map>
 #include <string>

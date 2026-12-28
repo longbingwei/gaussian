@@ -1,10 +1,11 @@
 # Python UI manual (`gausscode_ui`)
 
-Status (2026-12-25): the Python UI is frozen and deprecated; no new
-systems (including A=4) are being added. It remains tested and documented
-until native replacements make retirement reasonable (O58; retirement
-evaluation O59). The active CLI direction is the cgv2-first migration in
-`cgv1-app-split-plan.md` (O58).
+Status (2026-12-25, R292 legacy opt-in): the Python UI is frozen and
+deprecated; no new systems (including A=4) are being added. Since R292
+it and its native cgv1/cgv2 backends are built/tested only with
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; the default CLI is the Set-0
+two-runner (`gausscode`, `gausscode-expert`). It remains documented as
+legacy until native replacements make retirement reasonable (O58/O59/O66).
 
 `scripts/gausscode_ui.py` is the standard-library-only Python UI over the
 native `gausscode-cgv2 job` and `gausscode job` commands. It supports
@@ -21,12 +22,14 @@ summary.
 - Build the native binaries needed by the job:
 
   ```bash
-  cmake --build build --target gausscode gausscode-cgv2
+  cmake -S . -B build -DGAUSSCODE_BUILD_LEGACY_CLI=ON
+  cmake --build build --target gausscode-cgv1 gausscode-cgv2
   ```
 
-  The default cgv2 binary is `build/cgv2/gausscode-cgv2`; the default
-  cgv1 helper binary (used by `basis check/create/refresh` and dense
-  jobs) is `build/gausscode`. Use `--binary PATH` to override.
+  The default legacy cgv2 binary is `build/cgv2/gausscode-cgv2`; the
+  legacy cgv1 helper binary (used by `basis check/create/refresh` and
+  dense jobs) is `build/legacy/gausscode` (target `gausscode-cgv1`).
+  Use `--binary PATH` to override.
 - Supported job systems are `deuteron` (A=2) and `triton` (A=3); other
   systems and the `state` job key are rejected with `not supported by
   the UI yet`. Dense jobs (no `inventory` key) use the cgv1 backend and
@@ -92,7 +95,7 @@ an unsupported binary, not success; a nonzero exit is reported as a
 preflight failure. Missing inputs or a missing binary skip the probe and
 show actionable hints (`ctest --test-dir build -R ExportFixtures` for
 generated fixtures; `cmake --build build --target gausscode-cgv2` or
-`... --target gausscode` for binaries). `--no-probe` skips the native
+`... --target gausscode-cgv1` for legacy binaries). `--no-probe` skips the native
 probe; dense cgv1 jobs have file checks only.
 
 ### `run JOB [--out DIR] [--force] [--binary PATH]`
@@ -367,7 +370,7 @@ inspects paths, sizes and SHA-256 hashes; no fixture schema is parsed.
   legacy fixtures under `build/fixtures` and `build/fixtures/heavy`
   (`*.txt`); roles, bytes, SHA-256 (12-character prefix by default;
   `--full-hash`, or `--no-hash` to skip hashing).
-- `check` verifies the `build/gausscode` binary, the five committed
+- `check` verifies the `build/legacy/gausscode` binary, the five committed
   toy bases (`deuteron`, `triton`, `alpha`, `n-alpha`, `a6`),
   the committed realistic `deuteron`/`triton` bases, and an optional
   `SYSTEM`/`--out` fixture (passing both is rejected). Missing required

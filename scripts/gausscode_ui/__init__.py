@@ -42,7 +42,8 @@ Force-set path (job has an `inventory` key -> cgv2 backend):
 
 Dense path (no `inventory` key -> cgv1 backend):
 
-  executable   build/gausscode (cmake --build build --target gausscode)
+  executable   build/legacy/gausscode
+               (cmake --build build --target gausscode-cgv1; legacy build)
   job file     `system = deuteron`
   basis        fixture file from the `basis` key (the committed force-set
                toy basis lives under examples/force-sets/toy-bases;

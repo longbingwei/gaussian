@@ -1,5 +1,12 @@
 # CG-v2 clean force-set plan
 
+R292 status note: the cgv2 force-set library, `gausscode-cgv2`, its tests
+and the legacy force-set/CLI driver code moved behind the opt-in
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` build. The default build contains only
+the Set-0 core two-runner (`gausscode`, `gausscode-expert`) and its core
+physics tests; this plan remains the cgv2 design/spec record and deletion
+of the legacy layer remains O66.
+
 Status: compact tiered design plan. The Set 0/1/2 physics contract,
 schema/provenance rules and binding invariants are binding; candidate
 architecture interfaces and future goals are hypotheses until tested by a
@@ -84,11 +91,13 @@ The three code trees have distinct roles:
 - `legacy/` is the frozen Python reference implementation and fixture/
   reference-row oracle. It is not linked into cgv2; it supplies fixtures,
   scripts and reference checks.
-- `cpp/` is the cgv1 native C++17 implementation. Its reusable library
-  `gausscode_core` consists of `cpp/inc/gausscode/` and `cpp/src/`; the
-  `gausscode` CLI (`cpp/app/`), table exporter (`cpp/tools/`) and cgv1
-  tests (`cpp/tests/`) are separate front ends/tests, not part of the
-  cgv2 link dependency.
+- `cpp/` is the cgv1 native C++17 implementation. Its reusable default
+  library `gausscode_core` consists of `cpp/inc/gausscode/` and
+  `cpp/src/` (the legacy cgv1 driver/table/inventory/force-set sources
+  live in `gausscode_legacy_core` and are built only when required by the
+  opt-in legacy build); the cgv1 CLI (`cpp/app/`), table exporter
+  (`cpp/tools/`) and cgv1 tests (`cpp/tests/`) are separate front
+  ends/tests, not part of the cgv2 link dependency.
 - `cgv2/` is the declarative force-set layer. `cgv2_force_sets`
   (`cgv2/inc/cgv2/`, `cgv2/src/`) links against `gausscode_core` through
   `cgv2/CMakeLists.txt`; the thin `gausscode-cgv2` CLI source lives in

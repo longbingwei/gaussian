@@ -8,14 +8,17 @@ analytically in mass-scaled Jacobi coordinates. Energies are in MeV and
 distances in fm; the Hamiltonian uses equal nucleon masses and two-body
 nuclear forces.
 
-The native tree currently covers the dense A=2..6 SU(4) paths, the
-spin-local A=3,4 path, many-body Gaussian separable projectors, job
-files and physical constants, and the P4a momentum-space NN
-partial-wave adapter (`--nn-table`, `ExportNN`). Native basis
-generation and reference/response SVM are available (P8; `BasisGen`,
-`Svm`, `ResponseSvm`); text fixtures written by the legacy Python
-reference implementation remain the replay control and live under
-[`legacy/`](legacy/README.md).
+The default CLI surface is the Set-0 core two-runner stack:
+`build/gausscode` (high-level `profile = core` runs) and
+`build/gausscode-expert` (explicit analytic terms and basis service).
+The old cgv1 dense/table/inventory CLI and the cgv2 force-set CLI are
+opt-in legacy tools behind `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; see
+[Legacy CLI (opt-in)](#legacy-cli-opt-in). The native library still
+contains the dense A=2..6 SU(4) kernels, spin-local A=3,4 kernels,
+many-body Gaussian separable projectors, momentum-space NN partial-wave
+tables, native basis generation and reference/response SVM; text
+fixtures written by the legacy Python reference implementation remain
+the replay control and live under [`legacy/`](legacy/README.md).
 
 ## Build
 
@@ -50,6 +53,10 @@ Useful CMake options:
   Apple clang + libomp fallback; `-DCMAKE_CXX_COMPILER=...` or `CXX`
   overrides the default GNU g++ selection);
 - `-DGAUSSCODE_NATIVE=ON` (`-march=native`, host-specific rounding);
+- `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` builds the opt-in legacy cgv1/cgv2
+  CLIs, `cgv2/`, `gausscode_legacy_core`, legacy tests and the old Python
+  UI/runner/fit tests; the default OFF builds only the two-runner Set-0
+  stack and its core physics tests;
 - `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` enables the opt-in fdv2
   consistency test (`TestPhysConstFdv2`), the `ExportNN` producer and
   `TestNNProducer`; `-DGAUSSCODE_FDV2_CXX=...` selects the libstdc++
@@ -60,101 +67,71 @@ Useful CMake options:
 - `-DGAUSSCODE_CTEST_JOBS=N` sets the parallel CTest jobs for
   `check-default`, `check-heavy` and `check-all` (default 12).
 
-With the default 12 CTest jobs the parallel default suite
-(`check-default`, 82 tests) takes about 2 min, the heavy scan fixtures
-(A=6 at 902/1102 shapes, default n-alpha; label `heavy`) about 2 min,
-and the complete landing gate `check-all` about 5 min. See
+The default build registers the two-runner tests (`TestTwoRunner*`) and
+the retained core physics tests (28 CTest entries with `check-default`,
+including `ExportFixtures`; 30 including the two heavy entries). The
+legacy cgv1/cgv2 tests, section-filtered monolithic tests, cgv2 tests
+and Python UI/runner/fit tests are registered only with
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`. See
 [`docs/testing.md`](docs/testing.md) for the full test inventory,
 fixture protocol and validation notes.
 
-## Run
+## Run (default two-runner CLI)
 
-    build/gausscode deuteron --basis build/fixtures/deuteron_separable.txt --profile
-    build/gausscode a6 --basis build/fixtures/a6_default.txt --profile
-    build/gausscode deuteron --basis cpp/tests/fixtures/deuteron_small_separable.txt \
-        --nn-table cpp/tests/fixtures/nn/mmwly_600_h0.txt
+The default build produces two runners: `build/gausscode` (high-level
+Set-0 core profile) and `build/gausscode-expert` (explicit analytic
+terms and basis service). Both use the shared metadata parser, operator
+model and engine stack:
 
-Subcommands: `deuteron`, `triton`, `alpha`, `n-alpha` (with
-`--channel S|P|both`, plus cluster `D|SD` dense/SVM channels) and `a6`
-(also cluster `D|SD` dense/SVM channels); `job FILE [key=value ...]` reads a job file or stdin. Main options: `--basis FILE` (required for solve commands), `--omega0 MW ...`,
-`--levels N`, `--overlap-tolerance T`, `--term b,kappa,g`
-(repeatable many-body Gaussian separable projector terms for the SU(4)
-path), `--eigen dense|lanczos`, `--lanczos-tol T`,
-`--lanczos-restarts N`, `--max-memory-gb X`, `--csv PATH`,
-`--record PATH`, `--format csv|table` (default `csv`; `table` prints a
-compact aligned table to stdout, job key `format`), `--nn-table PATH`,
-`--inventory FILE`,
-`--pt-solver dense|cg`, `--pt-cg-tol T`, `--pt-cg-max-iterations N`,
-`--response-svm`, `--response-candidates FILE`, `--pt-report PATH`,
-`--nn-require-coverage`, `--iterate-tensor`, `--profile`. The solve checks a memory preflight (default 75% of RAM)
-and optionally uses restarted Lanczos; the dense `dsyevr` subset solve
-is the default and faster at current ranks. `gausscode --version` prints
-the build-time version and git commit; run records, written fixtures and
-SVM checkpoints carry the same provenance.
-`--format table` (or job key/flag `format=table`) prints compact
-human-readable tables; for `gausscode-cgv2`, `table` is the compact
-vertical summary and `wide` prints the full-width aligned grid (R236);
-`scripts/gausscode_report.py` reads and compares
-CSV output and `scripts/gausscode_run.py` runs presets/job files with
-per-run outputs (see [`docs/manual.md`](docs/manual.md)). The thin Set
-0/1/2 `gausscode-cgv2` CLI (`capabilities`, `run`, `job`) builds to
-`build/cgv2/gausscode-cgv2` (`--target gausscode-cgv2`). For deuteron
-and A=3 triton/3He force-set jobs the standard-library Python UI
-`./scripts/gausscode_ui.py` (`describe`, `run`, `deuteron new`,
-`a3 new`, `interactive`, `basis`) lists every dependency, preflights
-cgv2 jobs with `gausscode-cgv2 job --check`, runs into
-`runs/<name>-<timestamp>/`, prints a selected summary table and manages
-basis fixtures (see [`docs/ui.md`](docs/ui.md)).
+    build/gausscode capabilities \
+        --inventory examples/force-sets/set0/set0-core.inv \
+        --basis examples/force-sets/toy-bases/triton.txt
+    build/gausscode run \
+        --basis examples/force-sets/toy-bases/triton.txt \
+        --inventory examples/force-sets/set0/triton-core.inv \
+        --system triton --force-set 0 --sector 0,1,1,1,1 --two-mt 1 \
+        --omega0 0.0 --stop-at W2 --csv out.csv --record out.rec
+    build/gausscode job examples/force-sets/set0/deuteron-core.job
+    build/gausscode-expert basis triton --kind spin-local --family trial \
+        --shapes 4 --seed 7 --range 2.0 --out triton.txt
+    build/gausscode-expert solve --basis triton.txt --pair-h0=-17,2,-17,2
+    build/gausscode-expert perturb --basis triton.txt --pair-h0=-17,2,-17,2 \
+        --pair-w1=-12,1.7,-6,1.7 --term-w1=3,2.0,-4.0
 
-`gausscode basis <deuteron|triton|alpha|n-alpha|a6> --out FILE`
-generates a native reference fixture (P8a-1/P8a-3; `--kind
-separable|local|spin-local`, `--family compact|trial`, `--shapes N`,
-`--seed N`, force overrides, plus `--alpha-shapes`, `--core-shapes`,
-`--relative-widths` for trapped channels, and `--add-shapes FILE` to
-append designed widths) with recorded generator provenance. For n-alpha
-the fixture combines alpha cluster products, pair-deformed source shapes
-and compact A=5 shapes; generated fixtures are consumed by the same solve
-commands. `gausscode basis import <system> --out FILE --widths FILE`
-writes a fixture from any SPD width matrices (see "Designing your own
-shapes" below); for Stage B add `--kind spin-local --sector L,twoS,twoJ,
-twoT,parity --l2-widths FILE --l2-directions FILE` to write a schema-v5
-fixture with a separate L=2 quadratic basis.
-`gausscode svm <deuteron|triton|alpha> --basis INITIAL --out FILE`
-(P8a-2/P8a-3) runs reference-state stochastic variational selection with
-native candidate batches (compact SU(4) or spin-local explicit-sector
-trial shapes), full-energy acceptance, checkpoint/restart and an optional
-`--record PATH`. `--candidates FILE` screens a designed candidate pool
-(a plain widths file or a fixture) before stopping;
-`--native-stream` continues with the native family stream afterwards.
-Legacy fixtures remain the reference-row control. For a table-driven H0
-(the H0 table of a `prescription = table-driven` inventory), run
-`gausscode svm triton --basis FILE --inventory nn.inv --out FILE`: the
-fixture supplies the spin-local basis scale, the H0 table is the reference
-H0 (Stage A, S-wave), the written fixture carries the zero-strength
-spin-local basis force, and the record adds `h0=table h0_table_sha256=...
-pieces=... consumed_blocks=... ignored_blocks=... l2_shapes=0`. A
-schema-v5 fixture containing `l2_shapes`/`l2_widths`/`l2_directions`
-supplies the separate L=2 basis; add `--iterate-tensor` to run the Stage B
-coupled L=0/L=2 reference SVM: each candidate shape is appended to both
-bases (using the `l2_directions` convention for L=2) and scored by the
-coupled reference objective; the output fixture is schema v5, and the
-record adds `l2_shapes`, `l2_rank`, `tensor_mode=iterated`,
-`d_wave_probability` and `reference_blocks`. Without `--iterate-tensor`
-the v5 L=2 basis is retained for Stage A response channels and in the
-SVM output fixture. `--shapes` is one budget for both the L=0 and L=2
-bases in Stage B, and a v5 `--candidates` fixture supplies its `l2Basis`
-as the paired L=2 candidate pool. `basis_hash` is validated on fixture
-read; SVM records report the output fixture `basis_hash` and
-`input_basis_hash`.
+The high-level runner currently accepts only `profile = core` Set-0
+inventories (`--inventory`, `--force-set 0`), energy-only output
+(radius columns print explicit `n/a` and records carry
+`radii=not-computed`; O64), and `levels=1`. Its scopes are A=2..4
+analytic (`PairSeparable`, `ManyBodyScalar` 3NF/4NF and analytic W1
+`DerivativePair`) and A=5/A=6 cluster (`a5` S/P with P default; `a6`
+L=0; `component` required). Reference/response SVM options remain
+exposed for A=3/4, but advanced W1/table/OPE/tensor/SD paths,
+Set-1/Set-2, Coulomb and excited levels are outside this default slice
+(O65/O67/O68/O69). `gausscode-expert` adds explicit analytic
+`solve`/`perturb` terms and `basis` generation/import. Full options,
+records and the published Set-0 core examples are in
+[`docs/manual.md`](docs/manual.md) ("Two-runner CLI") and
+[`examples/force-sets/README.md`](examples/force-sets/README.md).
 
-For an SU(4) spatial reference SVM with a momentum-space NN table, run
-`gausscode svm deuteron|triton|alpha|n-alpha|a6 --basis FILE --nn-table
-FILE --out FILE`: only the 3S1 S-S L=0 block is consumed (matching
-`--nn-table` solves), the record adds `h0=nn_table nn_table_sha256=...
-nn_preset=... nn_parameters=... nn_consumed_blocks=3S1
-nn_ignored_blocks=...`, and nonzero ignored blocks warn. The output
-fixture does not embed the table, so pass `--nn-table` again to re-solve
-it.
+## Legacy CLI (opt-in)
+
+The old cgv1 dense/table/inventory CLI and the cgv2 force-set CLI are
+built only with:
+
+    cmake -S . -B build -DGAUSSCODE_BUILD_LEGACY_CLI=ON
+
+That build adds `gausscode_legacy_core`, the old facade at
+`build/legacy/gausscode` (target `gausscode-cgv1`), `gausscode-cgv2`
+(`build/cgv2/gausscode-cgv2`), `gausscode-basis`, `gausscode-svm`,
+`gausscode-direct`, `gausscode-legacy`, the cgv2 tests, section-filtered
+monolithic tests, legacy force-set tests, and the Python UI/runner/fit
+tests. The default `build/gausscode` name always belongs to the new
+Set-0 high-level runner. The legacy workflows in the sections below use
+`build/legacy/gausscode` for the cgv1 facade and `build/cgv2/gausscode-cgv2`
+for cgv2; `scripts/gausscode_ui.py`, `scripts/gausscode_run.py`,
+`scripts/fit_h0_3nf.py` and the committed dense/force-set example jobs
+remain legacy-only (legacy Python reference tools under `legacy/` are
+unchanged and still generate fixtures/reference rows).
 
 ### Basis fixtures
 
@@ -199,8 +176,8 @@ for L>0 sectors (global vectors) and are ignored for L=0.
     0.514836 0 0 0.514836
     1.269884 0 0 0.514836
     EOF
-    build/gausscode basis import triton --out my.txt --widths my_widths.txt
-    build/gausscode triton --basis my.txt
+    build/legacy/gausscode basis import triton --out my.txt --widths my_widths.txt
+    build/legacy/gausscode triton --basis my.txt
 
 Add `--directions my_dirs.txt` for L>1 sectors and
 `--sector L,twoS,twoJ,twoT,parity` for spin-local L=0/L=2 fixtures;
@@ -218,7 +195,7 @@ The native CLI reads the fdv2-style job-file format (`key = value`,
 `#` comments, `&` line continuation, last occurrence wins, unknown keys
 kept):
 
-    build/gausscode job triton.job [key=value ...]
+    build/legacy/gausscode job triton.job [key=value ...]
 
 Every `key=value` token on the command line overrides the job, the first
 bare token is the job file and with none the job is read from stdin.
@@ -251,7 +228,7 @@ charge radius. With `-DGAUSSCODE_NN2B_DIR` the CTest
 `--inventory FILE` (job key `inventory`) selects the explicit-sector
 perturbation driver for `triton` or `alpha`:
 
-    build/gausscode triton --basis triton.txt --inventory su4.inv \
+    build/legacy/gausscode triton --basis triton.txt --inventory su4.inv \
         --sector "L=0, S=1/2, J=1/2, T=1/2, parity=+" \
         --pt-solver cg --csv levels.csv --record run.record
 
@@ -332,13 +309,13 @@ supplies the separate L=2 basis but does not switch the mode implicitly.
 A Stage B recipe is:
 
     # L=0 widths/directions and separate L=2 widths/directions
-    build/gausscode basis import triton --kind spin-local --out init.txt \
+    build/legacy/gausscode basis import triton --kind spin-local --out init.txt \
         --widths l0w.txt --directions l0d.txt \
         --sector "L=0, S=1/2, J=1/2, T=1/2, parity=+" \
         --l2-widths l2w.txt --l2-directions l2d.txt
-    build/gausscode svm triton --basis init.txt --inventory nn.inv \
+    build/legacy/gausscode svm triton --basis init.txt --inventory nn.inv \
         --out svm.txt --shapes 12 --batch 3 --iterate-tensor --record svm.rec
-    build/gausscode triton --basis svm.txt --inventory nn.inv \
+    build/legacy/gausscode triton --basis svm.txt --inventory nn.inv \
         --iterate-tensor --response-svm --csv pt.csv --record pt.rec \
         --pt-report pt.rep
 
@@ -484,7 +461,7 @@ run in-tree from `legacy/` or with `PYTHONPATH=legacy`; the shared C++
 kernel is now owned by the new tree at `cpp/src/GaussianKernel.cpp`.
 The committed reference rows in [`examples/`](examples/README.md) are
 produced by the legacy CLI and checked against the native solver by
-`TestCli`; the legacy test suite is `legacy/tests/` and its testing
+the legacy `TestCli` (opt-in build); the legacy test suite is `legacy/tests/` and its testing
 notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
 
 ## Layout
@@ -494,12 +471,12 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
     cpp/app/             gausscode CLI
     cpp/tests/           native CTest targets and small fixtures (incl. nn/)
     cpp/tools/           ExportNN producer
-    cgv2/                cgv2 force-set layer and gausscode-cgv2 CLI
+    cgv2/                legacy cgv2 force-set layer and gausscode-cgv2 CLI (opt-in)
     legacy/fewbody_cg/   frozen Python reference package
     legacy/tests/        legacy Python unittest suite
     legacy/scripts/      fixture writer and reference-data checker
     legacy/docs/         legacy Python solver/testing notes
-    scripts/             standalone tooling (gausscode_report.py, gausscode_run.py, gausscode_ui.py)
+    scripts/             Python tooling (gausscode_report.py; legacy gausscode_run.py and gausscode_ui.py)
     examples/            committed reference CSV rows and commands
     docs/                C++-first docs, theory note, register and worklog
 

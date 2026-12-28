@@ -26,6 +26,8 @@ endif()
 
 option(GAUSSCODE_OPENMP "Enable OpenMP in the kernel" ON)
 option(GAUSSCODE_NATIVE "Build for the host CPU (-march=native)" OFF)
+option(GAUSSCODE_BUILD_LEGACY_CLI
+       "Build the opt-in legacy cgv1/cgv2 CLIs, force-set core and tests" OFF)
 set(GAUSSCODE_NN2B_DIR "" CACHE PATH
     "fdv2 repository root for the opt-in fdv2 consistency test")
 
@@ -125,23 +127,15 @@ add_library(gausscode_core STATIC
   cpp/src/Momentum.cpp
   cpp/src/Orbital.cpp
   cpp/src/Perturbation.cpp
-  cpp/src/PerturbativeSector.cpp
-  cpp/src/OperatorInventory.cpp
-  cpp/src/PpiProduction.cpp
-  cpp/src/TablePotential.cpp
-  cpp/src/TablePotential.cpp
   cpp/src/Projector.cpp
   cpp/src/MultiForce.cpp
   cpp/src/Sector.cpp
   cpp/src/Solver.cpp
   cpp/src/ResponseSvm.cpp
-  cpp/src/ResponseShapeSvm.cpp
   cpp/src/Svm.cpp
   cpp/src/SvmInternal.cpp
-  cpp/src/SvmSpec.cpp
   cpp/src/Version.cpp
   cpp/src/Fixture.cpp
-  cpp/src/ForceSetMaterialize.cpp
   cpp/src/SeparableScattering.cpp
   cpp/src/Csv.cpp
   cpp/src/TableOutput.cpp
@@ -152,6 +146,25 @@ target_include_directories(gausscode_core PUBLIC
 add_dependencies(gausscode_core gausscode_version)
 target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
+
+# R292: legacy drivers/table/inventory/force-set materialization and their
+# SVM-spec entry points are compiled only for the opt-in legacy CLI build.
+# The default core above contains the numerical kernels and Set-0 runtime
+# needed by gausscode and gausscode-expert.
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  add_library(gausscode_legacy_core STATIC
+    cpp/src/ForceSetMaterialize.cpp
+    cpp/src/OperatorInventory.cpp
+    cpp/src/PerturbativeSector.cpp
+    cpp/src/PpiProduction.cpp
+    cpp/src/ResponseShapeSvm.cpp
+    cpp/src/SvmSpec.cpp
+    cpp/src/TablePotential.cpp)
+  target_link_libraries(gausscode_legacy_core PUBLIC gausscode_core)
+  target_compile_options(gausscode_legacy_core PRIVATE
+    -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+  add_dependencies(gausscode_legacy_core gausscode_version)
+endif()
 
 add_library(gausscode_cli STATIC
   cpp/src/Cli.cpp
@@ -224,16 +237,19 @@ target_include_directories(gausscode_services PUBLIC
 target_compile_options(gausscode_services PRIVATE
   -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 
-# App entry points live in a separate library so tests and cgv2 do not pull
-# the full cgv1 application orchestration through the shared CLI layer.
-add_library(gausscode_apps STATIC
-  cpp/src/SvmCli.cpp
-  cpp/src/GausscodeMain.cpp
-  cpp/src/GausscodeDirectHandler.cpp
-  cpp/src/GausscodeLegacyHandler.cpp)
-target_link_libraries(gausscode_apps PUBLIC
-  gausscode_cli gausscode_core gausscode_basis_service)
-target_compile_options(gausscode_apps PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+# App entry points live in a separate legacy-only library so the default
+# build never compiles the old cgv1 orchestration, inventory or driver code.
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  add_library(gausscode_apps STATIC
+    cpp/src/SvmCli.cpp
+    cpp/src/GausscodeMain.cpp
+    cpp/src/GausscodeDirectHandler.cpp
+    cpp/src/GausscodeLegacyHandler.cpp)
+  target_link_libraries(gausscode_apps PUBLIC
+    gausscode_cli gausscode_core gausscode_legacy_core gausscode_basis_service)
+  target_compile_options(gausscode_apps PRIVATE
+    -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
+endif()
 
 # R254: shared two-runner command framework (no service CLIs).
 add_library(gausscode_runner STATIC
@@ -249,35 +265,50 @@ target_compile_options(gausscode_runner PRIVATE
 target_include_directories(gausscode_runner PUBLIC
   cpp/inc ${CMAKE_BINARY_DIR}/generated)
 
-add_executable(gausscode-easy cpp/app/GausscodeEasy.cpp)
-target_link_libraries(gausscode-easy PRIVATE gausscode_runner)
-target_compile_options(gausscode-easy PRIVATE -Wall -Wextra)
+# R292: default binaries are the two-runner Set-0 stack. The temporary
+# gausscode-easy name is retired; gausscode is now the high-level runner.
+add_executable(gausscode cpp/app/Gausscode.cpp)
+target_link_libraries(gausscode PRIVATE gausscode_runner)
+target_compile_options(gausscode PRIVATE -Wall -Wextra)
 
 add_executable(gausscode-expert cpp/app/GausscodeExpert.cpp)
 target_link_libraries(gausscode-expert PRIVATE gausscode_runner)
 target_compile_options(gausscode-expert PRIVATE -Wall -Wextra)
 
-add_executable(gausscode cpp/app/Gausscode.cpp)
-target_link_libraries(gausscode PRIVATE gausscode_apps)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  # Legacy facade under the legacy directory so the default gausscode target
+  # keeps its new meaning even in a legacy-enabled build. The other legacy
+  # app binaries keep their established target/file names.
+  add_executable(gausscode-cgv1 cpp/app/GausscodeCgv1.cpp)
+  target_link_libraries(gausscode-cgv1 PRIVATE gausscode_apps)
+  target_compile_options(gausscode-cgv1 PRIVATE -Wall -Wextra)
+  set_target_properties(gausscode-cgv1 PROPERTIES
+    OUTPUT_NAME gausscode
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/legacy")
 
-add_executable(gausscode-basis cpp/app/GausscodeBasis.cpp)
-target_link_libraries(gausscode-basis PRIVATE gausscode_apps)
-target_compile_options(gausscode-basis PRIVATE -Wall -Wextra)
+  add_executable(gausscode-basis cpp/app/GausscodeBasis.cpp)
+  target_link_libraries(gausscode-basis PRIVATE gausscode_apps)
+  target_compile_options(gausscode-basis PRIVATE -Wall -Wextra)
 
-add_executable(gausscode-svm cpp/app/GausscodeSvm.cpp)
-target_link_libraries(gausscode-svm PRIVATE gausscode_apps)
-target_compile_options(gausscode-svm PRIVATE -Wall -Wextra)
+  add_executable(gausscode-svm cpp/app/GausscodeSvm.cpp)
+  target_link_libraries(gausscode-svm PRIVATE gausscode_apps)
+  target_compile_options(gausscode-svm PRIVATE -Wall -Wextra)
 
-add_executable(gausscode-direct cpp/app/GausscodeDirect.cpp)
-target_link_libraries(gausscode-direct PRIVATE gausscode_apps)
-target_compile_options(gausscode-direct PRIVATE -Wall -Wextra)
+  add_executable(gausscode-direct cpp/app/GausscodeDirect.cpp)
+  target_link_libraries(gausscode-direct PRIVATE gausscode_apps)
+  target_compile_options(gausscode-direct PRIVATE -Wall -Wextra)
 
-add_executable(gausscode-legacy cpp/app/GausscodeLegacy.cpp)
-target_link_libraries(gausscode-legacy PRIVATE gausscode_apps)
-target_compile_options(gausscode-legacy PRIVATE -Wall -Wextra)
+  add_executable(gausscode-legacy cpp/app/GausscodeLegacy.cpp)
+  target_link_libraries(gausscode-legacy PRIVATE gausscode_apps)
+  target_compile_options(gausscode-legacy PRIVATE -Wall -Wextra)
+endif()
 
 enable_testing()
 
+# R292: default test executables link only the default core and receive the
+# new runner binary paths. Legacy test executables (defined below only when
+# GAUSSCODE_BUILD_LEGACY_CLI=ON) link gausscode_legacy_core and receive the
+# historical cgv1 binary paths under the same macro names.
 function(gausscode_add_test_executable name)
   add_executable(${name} cpp/tests/${name}.cpp)
   target_link_libraries(${name} PRIVATE gausscode_cli gausscode_core)
@@ -286,10 +317,28 @@ function(gausscode_add_test_executable name)
     GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
     GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
     GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>"
+    GAUSSCODE_EXPERT_BINARY="$<TARGET_FILE:gausscode-expert>")
+  add_dependencies(${name} gausscode gausscode-expert)
+  set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
+endfunction()
+
+function(gausscode_add_legacy_test_executable name)
+  add_executable(${name} cpp/tests/${name}.cpp)
+  target_link_libraries(${name} PRIVATE
+    gausscode_cli gausscode_legacy_core gausscode_core)
+  target_compile_options(${name} PRIVATE -Wall -Wextra)
+  target_compile_definitions(${name} PRIVATE
+    GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
+    GAUSSCODE_BUILD_LEGACY_CLI=1
+    GAUSSCODE_BINARY="$<TARGET_FILE:gausscode-cgv1>"
     GAUSSCODE_BASIS_BINARY="$<TARGET_FILE:gausscode-basis>"
     GAUSSCODE_SVM_BINARY="$<TARGET_FILE:gausscode-svm>"
     GAUSSCODE_DIRECT_BINARY="$<TARGET_FILE:gausscode-direct>"
     GAUSSCODE_LEGACY_BINARY="$<TARGET_FILE:gausscode-legacy>")
+  add_dependencies(${name}
+    gausscode-cgv1 gausscode-basis gausscode-svm
+    gausscode-direct gausscode-legacy)
   set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
 endfunction()
 
@@ -302,6 +351,16 @@ function(gausscode_add_test name)
   endif()
 endfunction()
 
+function(gausscode_add_legacy_test name)
+  cmake_parse_arguments(ARG "" "" "LABELS" ${ARGN})
+  gausscode_add_legacy_test_executable(${name})
+  add_test(NAME ${name} COMMAND ${name})
+  if(ARG_LABELS)
+    set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
+  endif()
+endfunction()
+
+# Default core/physics tests (no legacy CLI or legacy driver dependency).
 gausscode_add_test(TestKernel LABELS "shared;fast")
 gausscode_add_test(TestMetricMap LABELS "shared;fast")
 gausscode_add_test(TestSymmetry LABELS "shared;fast")
@@ -310,96 +369,133 @@ gausscode_add_test(TestIterative LABELS "shared;fast")
 gausscode_add_test(TestProjector LABELS "shared;fast")
 gausscode_add_test(TestRadialReference LABELS "shared;fast")
 gausscode_add_test(TestReplayParity LABELS "shared;fast")
-gausscode_add_test(TestCli LABELS "shared;cli;slow")
 gausscode_add_test(TestAngular LABELS "shared;fast")
 gausscode_add_test(TestBlocks LABELS "shared;fast")
 gausscode_add_test(TestDWave LABELS "shared;fast")
 gausscode_add_test(TestEftOperators LABELS "shared;fast")
-gausscode_add_test(TestExplicitSector LABELS "shared;fast")
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  # Shared core test with an old-CLI fixture block guarded by
+  # GAUSSCODE_BUILD_LEGACY_CLI; link legacy core so the legacy block runs.
+  gausscode_add_legacy_test_executable(TestExplicitSector)
+  add_test(NAME TestExplicitSector COMMAND TestExplicitSector)
+  set_tests_properties(TestExplicitSector PROPERTIES LABELS "shared;fast")
+else()
+  gausscode_add_test(TestExplicitSector LABELS "shared;fast")
+endif()
 gausscode_add_test(TestExplicitMomentum LABELS "shared;slow")
-gausscode_add_test(TestJobFile LABELS "shared;fast;cli")
 gausscode_add_test(TestJobSchema LABELS "shared;fast;cli")
-gausscode_add_test(TestReport LABELS "shared;fast;cli")
 gausscode_add_test(TestSeparableScattering LABELS "shared;fast")
 gausscode_add_test(TestMomentum LABELS "shared;fast")
 gausscode_add_test(TestOrbital LABELS "shared;fast")
-gausscode_add_test_executable(TestCluster)
 gausscode_add_test(TestSector LABELS "shared;fast")
 gausscode_add_test(TestSpinTensor LABELS "shared;fast")
 gausscode_add_test(TestExplicitTensor LABELS "shared;fast")
 gausscode_add_test(TestPerturbation LABELS "shared;fast")
-gausscode_add_test(TestPerturbativeLevels LABELS "shared;slow")
-gausscode_add_test(TestOperatorInventory LABELS "shared;fast;inventory")
-gausscode_add_test(TestSet0Inventory LABELS "set0;fast;inventory")
-gausscode_add_test(TestSet1Inventory LABELS "set1;fast;inventory")
-gausscode_add_test(TestSet2Inventory LABELS "set2;fast;inventory")
-gausscode_add_test(TestSet0A3A4 LABELS "set0;slow;a3a4")
-gausscode_add_test(TestSet0A5A6 LABELS "set0;slow;a5a6")
-gausscode_add_test(TestSet0A2 LABELS "set0;slow;a2")
-gausscode_add_test(TestSet2A2 LABELS "set2;slow;a2")
-gausscode_add_test(TestSet0Cli LABELS "set0;fast;cli")
-gausscode_add_test(TestSet2Cli LABELS "set2;fast;cli")
-gausscode_add_test(TestSet1Cli LABELS "set1;fast;cli")
-gausscode_add_test(TestSet1A3A4 LABELS "set1;slow;a3a4")
-gausscode_add_test(TestSet1A5A6 LABELS "set1;slow;a5a6")
-gausscode_add_test(TestSet2A3A4 LABELS "set2;slow;a3a4")
-gausscode_add_test(TestSet2A5A6 LABELS "set2;slow;a5a6")
-gausscode_add_test(TestSet0Examples LABELS "set0;examples;fast;cli")
-gausscode_add_test(TestSet1Examples LABELS "set1;examples;fast;cli")
-gausscode_add_test(TestSet2Examples LABELS "set2;examples;fast;cli")
-gausscode_add_test(TestPpiH0 LABELS "shared;fast")
-gausscode_add_test(TestBasisGen LABELS "shared;fast")
-gausscode_add_test(TestBasisCli LABELS "shared;fast;cli")
-add_dependencies(TestBasisCli gausscode gausscode-basis)
+gausscode_add_test(TestTaylor LABELS "shared;fast")
+
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  # Legacy CLI/driver/force-set tests: opt-in with the old CLI build.
+  gausscode_add_legacy_test(TestCli LABELS "shared;cli;slow")
+  gausscode_add_legacy_test(TestJobFile LABELS "shared;fast;cli")
+  gausscode_add_legacy_test(TestReport LABELS "shared;fast;cli")
+  gausscode_add_legacy_test_executable(TestCluster)
+  gausscode_add_legacy_test(TestPerturbativeLevels LABELS "shared;slow")
+  gausscode_add_legacy_test(TestOperatorInventory
+    LABELS "shared;fast;inventory")
+  gausscode_add_legacy_test(TestSet0Inventory LABELS "set0;fast;inventory")
+  gausscode_add_legacy_test(TestSet1Inventory LABELS "set1;fast;inventory")
+  gausscode_add_legacy_test(TestSet2Inventory LABELS "set2;fast;inventory")
+  gausscode_add_legacy_test(TestSet0A3A4 LABELS "set0;slow;a3a4")
+  gausscode_add_legacy_test(TestSet0A5A6 LABELS "set0;slow;a5a6")
+  gausscode_add_legacy_test(TestSet0A2 LABELS "set0;slow;a2")
+  gausscode_add_legacy_test(TestSet2A2 LABELS "set2;slow;a2")
+  gausscode_add_legacy_test(TestSet0Cli LABELS "set0;fast;cli")
+  gausscode_add_legacy_test(TestSet2Cli LABELS "set2;fast;cli")
+  gausscode_add_legacy_test(TestSet1Cli LABELS "set1;fast;cli")
+  gausscode_add_legacy_test(TestSet1A3A4 LABELS "set1;slow;a3a4")
+  gausscode_add_legacy_test(TestSet1A5A6 LABELS "set1;slow;a5a6")
+  gausscode_add_legacy_test(TestSet2A3A4 LABELS "set2;slow;a3a4")
+  gausscode_add_legacy_test(TestSet2A5A6 LABELS "set2;slow;a5a6")
+  gausscode_add_legacy_test(TestSet0Examples
+    LABELS "set0;examples;fast;cli")
+  gausscode_add_legacy_test(TestSet1Examples
+    LABELS "set1;examples;fast;cli")
+  gausscode_add_legacy_test(TestSet2Examples
+    LABELS "set2;examples;fast;cli")
+  gausscode_add_legacy_test(TestPpiH0 LABELS "shared;fast")
+  gausscode_add_legacy_test(TestBasisGen LABELS "shared;fast")
+  gausscode_add_legacy_test(TestBasisCli LABELS "shared;fast;cli")
+  gausscode_add_legacy_test(TestSvmApp LABELS "shared;fast;cli")
+  gausscode_add_legacy_test(TestDirectApp LABELS "shared;fast;cli")
+  gausscode_add_legacy_test(TestLegacyApp LABELS "shared;fast;cli")
+  gausscode_add_legacy_test_executable(TestSvm)
+  gausscode_add_legacy_test(TestResponseSvm LABELS "shared;fast")
+  gausscode_add_legacy_test(TestProductionBasis LABELS "shared;fast")
+  gausscode_add_legacy_test_executable(TestTargetForces)
+  gausscode_add_legacy_test(TestExampleJobs LABELS "examples;fast;cli")
+endif()
+
+# R254/R263/R264: two-runner engine contract test. The legacy-oracle
+# comparisons run only when the opt-in legacy core is built.
 add_executable(TestTwoRunnerEngine cpp/tests/TestTwoRunnerEngine.cpp)
 target_link_libraries(TestTwoRunnerEngine PRIVATE
   gausscode_engine_set0 gausscode_engine_analytic gausscode_engine_cluster
   gausscode_cli gausscode_core)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  target_link_libraries(TestTwoRunnerEngine PRIVATE gausscode_legacy_core)
+  target_compile_definitions(TestTwoRunnerEngine PRIVATE
+    GAUSSCODE_BUILD_LEGACY_CLI=1)
+endif()
 target_compile_options(TestTwoRunnerEngine PRIVATE -Wall -Wextra)
 target_compile_definitions(TestTwoRunnerEngine PRIVATE
   GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS TestTwoRunnerEngine)
 add_test(NAME TestTwoRunnerEngine COMMAND TestTwoRunnerEngine)
-set_tests_properties(TestTwoRunnerEngine PROPERTIES LABELS "shared;fast")
+set_tests_properties(TestTwoRunnerEngine PROPERTIES
+  LABELS "shared;fast;set0;two-runner")
 
+# R254/R261: metadata-driven two-runner CLI slice test.
 add_executable(TestTwoRunnerCli cpp/tests/TestTwoRunnerCli.cpp)
 target_link_libraries(TestTwoRunnerCli PRIVATE gausscode_runner)
 target_compile_options(TestTwoRunnerCli PRIVATE -Wall -Wextra)
 target_compile_definitions(TestTwoRunnerCli PRIVATE
   GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
-  EASY_BINARY="$<TARGET_FILE:gausscode-easy>"
-  EXPERT_BINARY="$<TARGET_FILE:gausscode-expert>"
-  BASIS_BINARY="$<TARGET_FILE:gausscode-basis>")
-add_dependencies(TestTwoRunnerCli gausscode-easy gausscode-expert gausscode-basis)
+  GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>"
+  GAUSSCODE_EXPERT_BINARY="$<TARGET_FILE:gausscode-expert>")
+add_dependencies(TestTwoRunnerCli gausscode gausscode-expert)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  target_compile_definitions(TestTwoRunnerCli PRIVATE
+    GAUSSCODE_LEGACY_BASIS_BINARY="$<TARGET_FILE:gausscode-basis>")
+  add_dependencies(TestTwoRunnerCli gausscode-basis)
+endif()
+set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS TestTwoRunnerCli)
 add_test(NAME TestTwoRunnerCli COMMAND TestTwoRunnerCli)
-set_tests_properties(TestTwoRunnerCli PROPERTIES LABELS "shared;fast;cli")
+set_tests_properties(TestTwoRunnerCli PROPERTIES
+  LABELS "shared;fast;cli;set0;two-runner")
 
-# R265: Set-0 core golden baseline/source-split contract test (moved out of
-# cgv2 and driven by the legacy driver directly).
+# R265/R292: Set-0 core golden-row contract test. The engine-vs-golden
+# comparison is always built; legacy-driver provenance regeneration runs
+# only when the opt-in legacy core is available.
 add_executable(TestTwoRunnerGolden cpp/tests/TestTwoRunnerGolden.cpp)
 target_link_libraries(TestTwoRunnerGolden PRIVATE
   gausscode_services gausscode_engine_set0 gausscode_cli gausscode_core)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  target_link_libraries(TestTwoRunnerGolden PRIVATE gausscode_legacy_core)
+  target_compile_definitions(TestTwoRunnerGolden PRIVATE
+    GAUSSCODE_BUILD_LEGACY_CLI=1)
+endif()
 target_compile_options(TestTwoRunnerGolden PRIVATE -Wall -Wextra)
 target_compile_definitions(TestTwoRunnerGolden PRIVATE
   GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS TestTwoRunnerGolden)
 add_test(NAME TestTwoRunnerGolden COMMAND TestTwoRunnerGolden)
 set_tests_properties(TestTwoRunnerGolden PROPERTIES
-  LABELS "shared;slow;golden;two-runner")
-gausscode_add_test(TestSvmApp LABELS "shared;fast;cli")
-add_dependencies(TestSvmApp gausscode gausscode-svm)
-gausscode_add_test(TestDirectApp LABELS "shared;fast;cli")
-add_dependencies(TestDirectApp gausscode gausscode-direct)
-gausscode_add_test(TestLegacyApp LABELS "shared;fast;cli")
-add_dependencies(TestLegacyApp gausscode gausscode-legacy)
-gausscode_add_test_executable(TestSvm)
-gausscode_add_test(TestResponseSvm LABELS "shared;fast")
-gausscode_add_test(TestProductionBasis LABELS "shared;fast")
-gausscode_add_test(TestTaylor LABELS "shared;fast")
-gausscode_add_test_executable(TestTargetForces)
-gausscode_add_test(TestExampleJobs LABELS "examples;fast;cli")
+  LABELS "shared;slow;golden;two-runner;set0")
 
 # Section-filtered CTest entries for the three monolithic numerical tests.
-# The aggregate binaries are not registered as default CTest tests; they are
-# available through the manual check-*-all custom targets below.
+# The aggregate binaries are legacy-only and are not registered as default
+# CTest tests; they are available through the manual check-*-all targets.
+if(GAUSSCODE_BUILD_LEGACY_CLI)
 set(GAUSSCODE_SECTION_TESTS
   "TestTargetForces|a3a4|TestTargetForcesA3A4|shared,slow,target,a3a4"
   "TestTargetForces|a5a6|TestTargetForcesA5A6|shared,slow,target,a5a6"
@@ -454,6 +550,7 @@ add_test(NAME TestSectionManifest
     -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestSections.cmake)
 set_tests_properties(TestSectionManifest PROPERTIES
   LABELS "shared;fast;manifest")
+endif()
 
 set(GAUSSCODE_CTEST_JOBS "12" CACHE STRING
     "Parallel ctest jobs for check-default, check-heavy and check-all")
@@ -464,21 +561,35 @@ set(GAUSSCODE_CTEST_HEAVY_COMMAND
     ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
     -j${GAUSSCODE_CTEST_JOBS} -L heavy --output-on-failure)
 
-add_custom_target(check-target
-  COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-          -L target --output-on-failure
-  DEPENDS TestTargetForces
-  VERBATIM)
-add_custom_target(check-svm
-  COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-          -L svm --output-on-failure
-  DEPENDS TestSvm
-  VERBATIM)
-add_custom_target(check-cluster
-  COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
-          -L cluster --output-on-failure
-  DEPENDS TestCluster
-  VERBATIM)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  add_custom_target(check-target
+    COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+            -L target --output-on-failure
+    DEPENDS TestTargetForces
+    VERBATIM)
+  add_custom_target(check-svm
+    COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+            -L svm --output-on-failure
+    DEPENDS TestSvm
+    VERBATIM)
+  add_custom_target(check-cluster
+    COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+            -L cluster --output-on-failure
+    DEPENDS TestCluster
+    VERBATIM)
+  add_custom_target(check-target-all
+    COMMAND $<TARGET_FILE:TestTargetForces>
+    DEPENDS TestTargetForces
+    VERBATIM)
+  add_custom_target(check-svm-all
+    COMMAND $<TARGET_FILE:TestSvm>
+    DEPENDS TestSvm
+    VERBATIM)
+  add_custom_target(check-cluster-all
+    COMMAND $<TARGET_FILE:TestCluster>
+    DEPENDS TestCluster
+    VERBATIM)
+endif()
 add_custom_target(check-fast
   COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
           -j${GAUSSCODE_CTEST_JOBS} -LE "slow|heavy" --output-on-failure
@@ -495,20 +606,13 @@ add_dependencies(check-full check-default)
 add_custom_target(check-heavy
   COMMAND ${GAUSSCODE_CTEST_HEAVY_COMMAND}
   VERBATIM)
-add_custom_target(check-target-all
-  COMMAND $<TARGET_FILE:TestTargetForces>
-  DEPENDS TestTargetForces
-  VERBATIM)
-add_custom_target(check-svm-all
-  COMMAND $<TARGET_FILE:TestSvm>
-  DEPENDS TestSvm
-  VERBATIM)
-add_custom_target(check-cluster-all
-  COMMAND $<TARGET_FILE:TestCluster>
-  DEPENDS TestCluster
-  VERBATIM)
 
-foreach(N 0 1 2)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  set(GAUSSCODE_CHECK_SETS 0 1 2)
+else()
+  set(GAUSSCODE_CHECK_SETS 0)
+endif()
+foreach(N IN LISTS GAUSSCODE_CHECK_SETS)
   add_custom_target(check-set${N}
     COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
             -j${GAUSSCODE_CTEST_JOBS} -L set${N} -LE "slow|heavy"
@@ -541,18 +645,20 @@ if(Python3_Interpreter_FOUND)
     set_tests_properties(TestIterative PROPERTIES
       FIXTURES_REQUIRED deuteron_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
-    set_tests_properties(TestCli PROPERTIES
-      FIXTURES_REQUIRED deuteron_fixtures
-      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
-    set_tests_properties(TestJobFile PROPERTIES
-      FIXTURES_REQUIRED deuteron_fixtures
-      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
-    set_tests_properties(${CLUSTER_SECTION_TESTS} PROPERTIES
-      FIXTURES_REQUIRED deuteron_fixtures
-      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
-    set_tests_properties(TestExampleJobs PROPERTIES
-      FIXTURES_REQUIRED deuteron_fixtures
-      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    if(GAUSSCODE_BUILD_LEGACY_CLI)
+      set_tests_properties(TestCli PROPERTIES
+        FIXTURES_REQUIRED deuteron_fixtures
+        ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+      set_tests_properties(TestJobFile PROPERTIES
+        FIXTURES_REQUIRED deuteron_fixtures
+        ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+      set_tests_properties(${CLUSTER_SECTION_TESTS} PROPERTIES
+        FIXTURES_REQUIRED deuteron_fixtures
+        ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures")
+      set_tests_properties(TestExampleJobs PROPERTIES
+        FIXTURES_REQUIRED deuteron_fixtures
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    endif()
     # Heavy scan fixtures (A=6 at 902/1102 shapes, default n-alpha) run
     # only under the label `heavy`: ctest -L heavy. The default suite keeps
     # the small, default-basis and reduced n-alpha fixtures.
@@ -566,11 +672,13 @@ if(Python3_Interpreter_FOUND)
       FIXTURES_REQUIRED heavy_fixtures
       ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures/heavy;GAUSSCODE_FIXTURES_ONLY=1"
       LABELS "shared;heavy")
-    add_test(NAME TestCliHeavy COMMAND TestCli)
-    set_tests_properties(TestCliHeavy PROPERTIES
-      FIXTURES_REQUIRED "deuteron_fixtures;heavy_fixtures"
-      ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures;GAUSSCODE_HEAVY_FIXTURES=${CMAKE_BINARY_DIR}/fixtures/heavy"
-      LABELS "shared;heavy")
+    if(GAUSSCODE_BUILD_LEGACY_CLI)
+      add_test(NAME TestCliHeavy COMMAND TestCli)
+      set_tests_properties(TestCliHeavy PROPERTIES
+        FIXTURES_REQUIRED "deuteron_fixtures;heavy_fixtures"
+        ENVIRONMENT "GAUSSCODE_FIXTURES=${CMAKE_BINARY_DIR}/fixtures;GAUSSCODE_HEAVY_FIXTURES=${CMAKE_BINARY_DIR}/fixtures/heavy"
+        LABELS "shared;heavy")
+    endif()
   else()
     message(STATUS "legacy reference Python deps missing: fixture generation tests skipped")
   endif()
@@ -581,24 +689,26 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TestGausscodeReport PROPERTIES
     LABELS "shared;fast;cli"
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  add_test(NAME TestGausscodeRun
-    COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_run.py)
-  set_tests_properties(TestGausscodeRun PROPERTIES
-    LABELS "shared;fast;cli"
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  add_test(NAME TestGausscodeUi
-    COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_ui.py)
-  set_tests_properties(TestGausscodeUi PROPERTIES
-    LABELS "shared;fast;cli"
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  add_test(NAME TestFitH03nf
-    COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_SOURCE_DIR}/scripts/tests/test_fit_h0_3nf.py)
-  set_tests_properties(TestFitH03nf PROPERTIES
-    LABELS "shared;fast;cli"
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  if(GAUSSCODE_BUILD_LEGACY_CLI)
+    add_test(NAME TestGausscodeRun
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_run.py)
+    set_tests_properties(TestGausscodeRun PROPERTIES
+      LABELS "shared;fast;cli"
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME TestGausscodeUi
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_ui.py)
+    set_tests_properties(TestGausscodeUi PROPERTIES
+      LABELS "shared;fast;cli"
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME TestFitH03nf
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_SOURCE_DIR}/scripts/tests/test_fit_h0_3nf.py)
+    set_tests_properties(TestFitH03nf PROPERTIES
+      LABELS "shared;fast;cli"
+      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  endif()
 endif()
 
 # Opt-in consistency check against fdv2's PhysConst and JobFile: needs the
@@ -711,7 +821,9 @@ elseif(GAUSSCODE_NN2B_DIR)
   message(STATUS "GAUSSCODE_NN2B_DIR is set but ${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a is missing: TestPhysConstFdv2/ExportNN skipped")
 endif()
 
-add_subdirectory(cgv2)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  add_subdirectory(cgv2)
+endif()
 
 # Native tests use one OpenMP thread each under parallel CTest; the Python
 # fixture generators and heavy scans keep the default environment (the
@@ -729,10 +841,13 @@ endforeach()
 # cannot pass a gate. Program targets are collected at registration; the
 # cgv2 tests live in the subdirectory added above.
 get_property(GAUSSCODE_GATE_DEPENDS GLOBAL PROPERTY GAUSSCODE_TEST_PROGRAMS)
-list(APPEND GAUSSCODE_GATE_DEPENDS gausscode)
-foreach(_extra TestPhysConstFdv2Build ExportNNBuild gausscode-cgv2
-        gausscode-easy gausscode-expert TestTwoRunnerEngine TestTwoRunnerCli
-        TestTwoRunnerGolden
+list(APPEND GAUSSCODE_GATE_DEPENDS gausscode gausscode-expert)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  list(APPEND GAUSSCODE_GATE_DEPENDS
+    gausscode-cgv1 gausscode-basis gausscode-svm gausscode-direct
+    gausscode-legacy gausscode-cgv2)
+endif()
+foreach(_extra TestPhysConstFdv2Build ExportNNBuild
         TestCgv2ForceSet TestCgv2Capabilities TestCgv2Adapter
         TestCgv2StateExport TestCgv2GoldenRows TestCgv2Invariants
         TestCgv2Cli)
@@ -741,9 +856,17 @@ foreach(_extra TestPhysConstFdv2Build ExportNNBuild gausscode-cgv2
   endif()
 endforeach()
 list(REMOVE_DUPLICATES GAUSSCODE_GATE_DEPENDS)
-foreach(_gate check-fast check-default check-heavy
-        check-set0 check-set1 check-set2
-        check-set0-full check-set1-full check-set2-full)
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  set(GAUSSCODE_GATE_TARGETS
+    check-fast check-default check-heavy
+    check-set0 check-set1 check-set2
+    check-set0-full check-set1-full check-set2-full)
+else()
+  set(GAUSSCODE_GATE_TARGETS
+    check-fast check-default check-heavy
+    check-set0 check-set0-full)
+endif()
+foreach(_gate IN LISTS GAUSSCODE_GATE_TARGETS)
   add_dependencies(${_gate} ${GAUSSCODE_GATE_DEPENDS})
 endforeach()
 
