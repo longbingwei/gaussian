@@ -1,0 +1,1216 @@
+NEUTRON-ALPHA (A=5) IN AN INTRINSIC HARMONIC TRAP
+=================================================
+Correlated Gaussian (CG) and perturbation-theory benchmarks
+Compiled 27 December 2026 from earlier numerical work and source archives.
+
+PURPOSE AND SCOPE
+-----------------
+This is a handoff for independent few-body code verification, not a new
+calculation or a fit to experimental n-alpha data. Use the separable Gaussian
+model (section 2) first: its diffuse CG basis was checked carefully and includes
+both total orbital angular momenta L=0 and L=1. The earlier local Gaussian model
+(section 3) is a separate numerical test, NOT the same Hamiltonian. The same
+SU(4)-invariant two-body physics is used for the multigaussian (section 4) and
+excited trapped levels/phase extraction (section 5) as for section 2.
+
+This is a dynamical five-nucleon calculation, not a two-body phenomenological
+n-alpha potential or a frozen alpha target. No 3NF or 4NF, Coulomb, tensor,
+spin-orbit, isospin breaking, pion exchange or NLO derivative terms were used.
+Do not import the 2NF+3NF couplings from the separate 3H/4He benchmark note.
+No verified n-alpha L=2/D-wave numerical table was found. There is also no
+4N L=1 benchmark here: n-alpha has A=5.
+
+The CSV appendices preserve the available numerical precision (not an error
+estimate) and can be copied into separate CSV files by stripping the BEGIN CSV
+and END CSV lines. Empty fields denote unpublished, out-of-range or omitted
+values, NOT zero.
+
+1. COMMON HAMILTONIAN, TRAP, SYMMETRY AND ENERGY CONVENTIONS
+---------------------------------------------------------
+Equal nucleon masses: Kmass = hbar^2/m = 41.4710733 MeV fm^2.
+With orthonormal mass-scaled Jacobi vectors and A nucleons,
+  x_j = sqrt(j/(j+1))*((r_1+...+r_j)/j - r_(j+1)), j=1,...,A-1;
+  rho_A^2 = sum_j |x_j|^2 = sum_i |r_i-R_cm|^2.
+  T_int = -(Kmass/2)*sum_j Laplacian_(x_j)
+  h0 = hbar*omega0 (MeV, physical trap frequency, not basis frequency)
+  U0 = h0^2*rho_A^2/(2*Kmass)
+  H_A(h0) = T_int + U0 + sum_(i<j) V_ij.
+The trap is intrinsic, with the same h0 for A=4 and A=5. There are 6 pair
+operators for alpha and 10 for A=5; count each once. No spin/isospin trace
+multipliers or extra combinatorial factors.
+
+Define r = r_5 - (r_1+...+r_4)/4 for the neutron-alpha coordinate.
+  x_4 = -sqrt(4/5)*r
+  rho_5^2 = rho_4^2 + (4/5)*r^2
+  mu = (4/5)*m; Krel = hbar^2/mu = (5/4)*Kmass
+  b_nalpha = sqrt(Krel/h0).
+All energies E_A are intrinsic SIGNED eigenenergies in MeV, without any
+center-of-mass oscillator energy. Relative threshold-subtracted energy:
+  epsilon_(L,n)(h0) = E_(5,L,n)(h0) - E_(4,alpha)(h0).
+Subtract the ALPHA IN THE SAME TRAP, not the free-space alpha. Do not then
+subtract another neutron zero-point energy. For two distinguishable
+noninteracting clusters, the relative baseline would be
+  epsilon_free_(L,n) = (2*n+L+3/2)*h0,
+but the five-nucleon system includes exchange, antisymmetry and interactions.
+The ordering criterion is E_5(S) vs E_5(P) at the same h0, equivalently
+epsilon_S vs epsilon_P. Negative epsilon means below the trapped alpha energy;
+at h0>0 the spectrum is discrete. It is not by itself a free-space binding
+energy or an elastic resonance determination.
+
+Spin-isospin and permutation symmetry:
+ - alpha: S=T=0, SU(4) singlet, fully antisymmetric spin-isospin [1111],
+   spatial [4] symmetric, L=0.
+ - n-alpha sector: SU(4) fundamental, spin-isospin Young pattern [2111],
+   S=T=1/2, conjugate spatial [41].
+ - L=0 positive parity gives J^pi=1/2+.
+ - L=1 negative parity gives degenerate J^pi=1/2-,3/2- without spin-orbit
+   or tensor interactions. No physical P-wave spin-orbit splitting here.
+The implementation takes the S4-invariant component of spatial [41], with
+the projector P_[41] = S_4 - S_5, where S_q is the normalized symmetrizer
+over the first q particles. For A=5 the single permutation sum can use
+weights (5*I[p leaves particle 5 fixed] - 1)/120. For A=4 use weight 1/24.
+Applying S_4-S_5, rather than a fully symmetric scalar basis, is essential.
+In an HO reference, the minimum allowed intrinsic oscillator quanta are
+N=0 for alpha, N=1 for the A=5 P state, N=2 for the A=5 S state. The P
+reference is a linear global-vector polynomial times an oscillator vacuum;
+the S reference is proportional to (|r_5-R_cm|^2-rho_5^2/5) times the vacuum.
+This prevents a spurious totally symmetric N=0 A=5 state.
+
+CG implementation:
+  phi_B(x) = exp[-(1/2)*sum_(ij) B_ij x_i dot x_j], B symmetric positive.
+  L=0 uses scalar phi_B; L=1 uses Ycal_1M(sum_i u_i x_i)*phi_B,
+with Ycal_LM the solid harmonic. Project each spatial basis as above and
+transform BOTH B and u consistently under permutations. Matrix elements
+of overlaps, kinetic, trap and potentials are analytic. Assemble the
+Hamiltonian H(h0) = T+V+h0^2 Ubar, Ubar=rho^2/(2*Kmass), and solve Hc=ENc.
+Canonical orthogonalization removes small normalized overlap eigenvalues.
+For the separable projector, in pair-adapted coordinates its application
+to a CG replaces the pair part by the fixed Gaussian form factor and
+integrates the incoming pair coordinate; the new spectator width is a Schur
+complement. The linear polynomial for L=1 is integrated via its conditional
+mean, with the original prefactor retained. Since P_pair is an orthogonal
+projector, <a|P_pair|b>=<P_pair a|P_pair b>.
+
+2. SEPARABLE GAUSSIAN 2NF: RECOMMENDED PRIMARY CG BENCHMARK
+---------------------------------------------------------
+The operator is a normalized, rank-one, nonlocal Gaussian in the pair
+relative coordinate (identity on spectators and spin-isospin):
+  V_ij = g |chi_R><chi_R| tensor I_spectators
+  R = 1.77479439 fm
+  g = -16.95832788 MeV.
+Use q_ij = (r_i-r_j)/sqrt(2), a mass-scaled orthonormal Jacobi pair coordinate.
+In the d^3q measure:
+  chi_R(q) = (4/(pi*R^2))^(3/4) * exp(-2*q^2/R^2).
+Thus <chi_R|chi_R>=1 and V(q',q)=g*chi_R(q')*chi_R(q).
+Equivalently in the physical relative coordinate r_ij, in d^3r:
+  chi_R^phys(r) = (2/(pi*R^2))^(3/4)*exp(-r^2/R^2)
+  V(r',r) = g*chi_R^phys(r')*chi_R^phys(r).
+The relative kinetic operator is -Kmass*Laplacian_r, equivalently
+-(Kmass/2)*Laplacian_q. The potential acts only on the PAIR S wave;
+it still contributes to a five-body total L=1 state. Do not replace it
+by g*exp(-r_ij^2/R^2) or an unnormalized separable form factor.
+
+This force was chosen to match the two-body scattering length and effective
+range of the earlier local force in section 3, not the later inverse-average
+SU(4) model used in 3H/4He work. For a useful two-body convention check:
+  1/a = [1 + (Kmass/R^2)/g] / (sqrt(pi/2)*R)
+  r_e = 2*sqrt(2/pi)*R - R^2/a
+giving a = 9.94647 fm, r_e = 2.51548 fm from these archived parameters
+(calculated from the analytic normalized-separable formulas).
+For example, the converged alpha free-space E4 = -28.840034144 MeV.
+
+Basis and convergence from the archived run:
+ - Alpha: 620 symmetrized compact Gaussian shapes, seed 817;
+   comparison 380 shapes. The 28 selected core shapes are selected by
+   variational gains at h0=0,6,12 MeV.
+ - Five-body large basis: 1600 projected CG shapes =
+     28 core shapes * 26 diffuse relative widths (frequencies geomspace
+     0.005 to 60 MeV, B_rel^2=Krel/h_j)
+     + 8 core shapes * 9 pair-projected/deformed source widths
+       (h_j=0.10,0.35,0.9,1.8,3.5,7,14,26,48 MeV)
+     + 800 compact shapes (seed 991).
+   The medium basis is 1180 = 21*26 + 6*9 + 580;
+   the small basis is 772 = 16*26 + 4*9 + 320.
+ - Canonical normalized-overlap cutoff 1e-11; relative diagonal norm
+   cutoff 1e-15. Medium-to-large largest trapped differences:
+   S 0.000104417 MeV, P 0.000178576 MeV.
+   Cutoff increase 1e-11 -> 8e-11 changes checked levels by at most
+   0.000020 MeV (archive report). Differences are convergence checks,
+   not mathematically rigorous error bounds.
+ - Crossing between lowest S and P:
+     772 shapes    h0 = 0.32683967 MeV
+    1180 shapes    h0 = 0.32671472 MeV
+    1600 shapes    h0 = 0.32666981 MeV
+   At the last crossing epsilon is about 0.57648 MeV.
+   S is lower for weaker traps, P for stronger traps in this scan.
+   No free-space A=5 eigenenergy is reported: the h0=0 finite-basis
+   continuum pseudostates are intentionally not benchmarks.
+
+PRIMARY CG RESULTS (all sampled trap frequencies)
+h0 [MeV]      E4 [MeV]         E5(S) [MeV]      E5(P) [MeV]      eps_S [MeV]      eps_P [MeV]    lower
+   0.0000     -28.840034144                -                -                -                -    -
+   0.0125     -28.840015969    -28.820603249    -28.808754772      0.019412720      0.031261198    S
+   0.0250     -28.839961446    -28.800664187    -28.777630207      0.039297259      0.062331238    S
+   0.0500     -28.839743352    -28.759707824    -28.716043497      0.080035528      0.123699855    S
+   0.0750     -28.839379866    -28.717614713    -28.655924701      0.121765152      0.183455165    S
+   0.1000     -28.838870991    -28.674563373    -28.598070024      0.164307618      0.240800967    S
+   0.1250     -28.838216734    -28.630657449    -28.543362628      0.207559285      0.294854106    S
+   0.1500     -28.837417103    -28.585967155    -28.492648796      0.251449948      0.344768307    S
+   0.2000     -28.835381759    -28.494429277    -28.405171928      0.340952482      0.430209831    S
+   0.2500     -28.832765060    -28.400247917    -28.335293237      0.432517142      0.497471823    S
+   0.2750     -28.831238740    -28.352231892    -28.305471011      0.479006848      0.525767729    S
+   0.3000     -28.829567132    -28.303626671    -28.278156539      0.525940461      0.551410593    S
+   0.3250     -28.827750255    -28.254449790    -28.252782586      0.573300464      0.574967669    S
+   0.3500     -28.825788131    -28.204716813    -28.228895035      0.621071318      0.596893096    P
+   0.3750     -28.823680786    -28.154441690    -28.206140038      0.669239095      0.617540747    P
+   0.4000     -28.821428243    -28.103637029    -28.184244478      0.717791214      0.637183765    P
+   0.4500     -28.816487678    -28.000484048    -28.142235229      0.816003631      0.674252449    P
+   0.5000     -28.810966678    -27.895338943    -28.101678803      0.915627735      0.709287875    P
+   0.6000     -28.798184469    -27.679341249    -28.022220497      1.118843220      0.775963972    P
+   0.7500     -28.774665475    -27.341886217    -27.901991359      1.432779258      0.872674117    P
+   1.0000     -28.723905137    -26.746307879    -27.689109228      1.977597258      1.034795909    P
+   1.2500     -28.658745915    -26.112590047    -27.454879577      2.546155868      1.203866338    P
+   1.5000     -28.579263777    -25.443615265    -27.197131083      3.135648513      1.382132695    P
+   2.0000     -28.377706932    -24.008538650    -26.609460036      4.369168282      1.768246896    P
+   2.5000     -28.120114846    -22.455080896    -25.926850618      5.665033950      2.193264228    P
+   3.0000     -27.807543873    -20.793797397    -25.152489859      7.013746476      2.655054015    P
+   4.0000     -27.022329695    -17.180436314    -23.343121845      9.841893381      3.679207850    P
+   5.0000     -26.032571067    -13.222216485    -21.209900426     12.810354582      4.822670642    P
+   6.0000     -24.849391138     -8.960019650    -18.778899520     15.889371488      6.070491619    P
+   7.0000     -23.483879058     -4.426519486    -16.073330111     19.057359572      7.410548946    P
+   8.0000     -21.946712136      0.351369146    -13.113765704     22.298081281      8.832946432    P
+  10.0000     -18.397038216     10.553009108     -6.503688390     28.950047325     11.893349826    P
+  12.0000     -14.272841058     21.499159063      0.927583685     35.772000120     15.200424742    P
+
+For benchmarking, compare E4 and both absolute E5 values first; then
+compare the relative levels (energy differences) and ordering. The detailed
+CSV in appendix B includes companion PT1/PT2 results and basis changes.
+Appendix F provides small/medium/large basis absolute energies; the
+untrapped A=5 pseudostates are excluded there as well.
+
+Single-Gaussian perturbation theory for this force:
+The auxiliary HO length b (distinct from physical b_nalpha) is fixed in each
+sector at the free-space reference optimum: b(alpha)=1.393733 fm,
+b(P)=1.530627 fm, b(S)=1.889925 fm. Let h=Kmass/b^2, N=0,1,2
+for alpha,P,S, respectively, and H=H_ref+W with
+  H_ref=T_int+h^2*rho^2/(2*Kmass);
+  W=V2+(h0^2-h^2)*rho^2/(2*Kmass);
+  q_sep=(4*b^2-R^2)/(4*b^2+R^2), F=(1-q_sep^2)^(3/2);
+  V0 = g*F*[6, 15/2, 25/4 + (15/8)*q_sep^2] for alpha,P,S;
+  T0=[3*(A-1)/4+N/2]*h; c=1-(h0/h)^2; D=h*d/dh (fixed R,g).
+Cumulative energies:
+  E_PT1=(2-c)*T0+V0
+  E_PT2=(2-c)*T0+V0+F2-(c/2)*D*V0-(c^2/4)*T0,
+where F2 is the reduced-resolvent, force-force second-order term; the
+mixed and pure trap terms are included. PTn sums through n insertions of W.
+Subtract alpha_PTn from E5_PTn at the same order and physical trap.
+The local and separable auxiliary references differ and should not be mixed.
+At h0=0.5 MeV the P relative PT2 result is 2.792758 MeV, against direct
+CG 0.709288 MeV; a compact single reference cannot describe diffuse states.
+
+3. EARLIER LOCAL GAUSSIAN 2NF (SEPARATE MODEL)
+--------------------------------------------
+  V_ij(r_ij) = G_loc * exp(-r_ij^2/R0^2)
+  G_loc = -33.80142394 MeV
+  R0 = 2.06472 fm.
+This is a local coordinate-space multiplication operator and is scalar
+in spin/isospin; it acts in every PAIR partial wave. Same mass, intrinsic
+trap, projection and threshold conventions as section 1. This model and
+the normalized separable force share low-energy two-body S-wave
+parameters but their few-body results differ substantially. In
+particular the local model overbinds n-alpha in the P channel:
+  free alpha E4 = -31.014508237 MeV
+  free five-body P E5 = -42.845755370 MeV
+  epsilon_P = -11.831247133 MeV.
+This is a property of the model, not an experimental statement.
+The local P remains below S at all sampled positive traps up to 20 MeV;
+epsilon_P passes through zero at h0 about 17.57 MeV (this is NOT an S/P
+level crossing).
+
+CG basis: 460 alpha shapes (rank 246), 980 A=5 shapes (reported ranks P=875,
+S=845), seeds 817 and 991, normalized overlap cutoff 1e-11. The PT1-3 results
+are the Mehler-propagator results. PT4,6,8,12 are cumulative Rayleigh-
+Schrodinger energies in the finite projected CG basis. The auxiliary
+reference widths are b(alpha)=1.289284 fm, b(P)=1.248356 fm,
+b(S)=1.430135 fm (respective h=24.948714,26.611429,20.276414 MeV).
+The free-space S CG value is omitted due to continuum pseudostates; at
+the smallest positive trap frequencies the compact S-basis comparison
+is qualitative, not a high-precision reference for scattering states.
+Appendix A gives the complete archived CG and PT orders. Appendix G
+preserves the P relative PT reference-frequency sensitivity test.
+
+SELECTED LOCAL CG RESULTS (MeV; complete scan in appendix A)
+h0 [MeV]      E4 [MeV]         E5(S) [MeV]      E5(P) [MeV]      eps_S [MeV]      eps_P [MeV]
+   0.0000     -31.014508237                -    -42.845755370                -    -11.831247133
+   0.1000     -31.013508039    -30.933332188    -42.844253902      0.080175851    -11.830745863
+   0.2500     -31.008257521    -30.833352134    -42.836372157      0.174905387    -11.828114637
+   0.5000     -30.989512786    -30.627383937    -42.808236222      0.362128849    -11.818723436
+   1.0000     -30.914644287    -30.125022707    -42.695895577      0.789621580    -11.781251290
+   2.0000     -30.616891453    -28.816120959    -42.249644012      1.800770494    -11.632752558
+   3.0000     -30.126429032    -27.153701591    -41.516052375      2.972727441    -11.389623343
+   4.0000     -29.450942783    -25.177987411    -40.507904972      4.272955372    -11.056962189
+   5.0000     -28.599656998    -22.919050384    -39.239852689      5.680606613    -10.640195692
+   6.0000     -27.582503055    -20.401468937    -37.727109632      7.181034117    -10.144606577
+   7.0000     -26.409521731    -17.646146731    -35.984663218      8.763375000     -9.575141487
+   8.0000     -25.090484504    -14.671244801    -34.026841195     10.419239703     -8.936356692
+   9.0000     -23.634679832    -11.492743916    -31.867102471     12.141935916     -8.232422639
+  10.0000     -22.050810167     -8.124828908    -29.517960757     13.925981259     -7.467150590
+  11.0000     -20.346957896     -4.580174045    -26.990983543     15.766783851     -6.644025647
+  12.0000     -18.530591622     -0.870165836    -24.296831460     17.660425787     -5.766239838
+  13.0000     -16.608594444      2.994917647    -21.445317331     19.603512091     -4.836722887
+  14.0000     -14.587302973      7.005759636    -18.445472913     21.593062609     -3.858169940
+  15.0000     -12.472550417     11.153882360    -15.305616612     23.626432776     -2.833066195
+  16.0000     -10.269709902     15.431544347    -12.033418541     25.701254249     -1.763708639
+  17.0000      -7.983735984     19.831653509     -8.635961156     27.815389492     -0.652225172
+  18.0000      -5.619203303     24.347693086     -5.119794742     29.966896389      0.499408561
+  19.0000      -3.180342002     28.973658185     -1.490987634     32.154000187      1.689354367
+  20.0000      -0.671069816     33.704001103      2.244828641     34.375070919      2.915898457
+
+4. MULTIGAUSSIAN REFERENCE + OFF-DIAGONAL PT (SEPARABLE FORCE)
+-----------------------------------------------------------
+Use exactly the section 2 force. At each h0, contract the 28 selected
+alpha CG shapes to the trapped alpha ground state. Multiply it by
+  r^L Y_LM(rhat) exp[-r^2/(2*B_j^2)]
+and project onto [41]. The relative-width parameters h_j=Krel/B_j^2
+are the union of h0*(1/2,1/sqrt(2),1,sqrt(2),2) and (1.5,3,6,12,24,48)
+MeV. This gives 8-11 independent contracted reference vectors, defining P.
+Q is the orthogonalized complement containing pair-projected source
+Gaussians and 260 compact CG shapes before overlap truncation.
+The unperturbed H is H_PP + H_QQ; the perturbation scales H_PQ and H_QP.
+With E_ref the lowest eigenvalue of H_PP,
+  Sigma(E_ref) = H_PQ * (E_ref - H_QQ)^(-1) * H_QP.
+The strict scalar second-order estimate is E_ref + <ref|Sigma(E_ref)|ref>;
+the matrix estimate diagonalizes H_PP + Sigma(E_ref), holding the energy
+argument fixed. This is not strict scalar second-order PT, since it
+incorporates mixing within P. Enriched CG diagonalizes the whole P+Q space
+and full CG is the 1600-shape benchmark. The column block_PT2_pair uses just
+the pair-projected complement; block_PT2_pair_plus_compact includes compact
+states as well. Except for single_gaussian_PT2 (same-order alpha PT2
+subtraction), the energy columns all subtract the converged trapped alpha
+energy. The contracted-alpha error is an absolute E4 difference.
+At each sample the first_order_norm_sq column reports the squared norm
+of the scalar first-order Q correction; enriched_Q_gap is the minimum
+Q-space eigenenergy minus E_ref (MeV). A small norm alone does not ensure
+the most accurate energy when P-space mixing matters.
+
+Selected example at h0=0.5 MeV (relative energies):
+             contracted ref    scalar PT2(P+Q)   matrix PT2      full CG
+   S         0.916711681        0.915656095        0.915646161    0.915627735
+   P         0.862525914        0.731167233        0.709430728    0.709287875
+Across 22 archived points (11 trap strengths, both symmetries):
+  max |matrix PT2 - full CG| = 0.001956256 MeV;
+  max |enriched CG - full CG| = 0.001029718 MeV.
+These are finite-basis empirical comparisons, not rigorous bounds.
+All 22 entries, individual norms and ranks are in appendix C.
+
+5. EXCITED RADIAL LEVELS AND n-alpha PHASE-SHIFT BENCHMARK
+--------------------------------------------------------
+The same separable interaction and projected CG spaces as section 2.
+In each L=0 or L=1 channel compute the three lowest radial eigenvalues
+labeled n=0,1,2, subtracting the same converged trapped alpha energy.
+32 different trap strengths from h0=0.05 to 3 MeV yield 192 archived
+relative energies. Comparison: 1180 vs 1600 shapes (same alpha).
+The directly converged spectrum, NOT the inferred phase shift, is the
+primary benchmark for a many-body diagonalizer. Appendix D preserves
+all 192 data points, including radial branch n and k cot(delta) functions.
+At shared frequencies, n=0 is identical to section 2 within saved digits.
+
+For an optional phase-shift extraction benchmark:
+  k = sqrt(2*epsilon/Krel), b_rel = sqrt(Krel/h0), x_e=epsilon/(2*h0)
+  F_L(epsilon,h0) = k^(2*L+1)*cot(delta_L)
+                   = (-1)^(L+1)*(2/b_rel)^(2*L+1)
+                     *Gamma(3/4+L/2-x_e)/Gamma(1/4-L/2-x_e).
+This is the harmonic-trap relation for relative motion; finite-range and
+finite-trap effects remain for composite clusters. F_L has units
+fm^(-(2*L+1)). Use radians internally; the archive reports degrees.
+The phase convention is
+  delta_L = atan2(k^(2*L+1), F_L), subtract pi for L=0,
+so the archived phase is negative for S and positive for P in this elastic
+interval, continuously connected to zero at threshold.
+
+At fixed epsilon, interpolate F_L and h0 separately on each radial branch
+using monotonic-shape-preserving cubic (SciPy PCHIP) interpolation. Estimate
+the weak-trap intercept with branches n=1 and 2:
+  F_0(epsilon) = [h_1(epsilon)^2*F_2(epsilon)
+                  -h_2(epsilon)^2*F_1(epsilon)]
+                 /[h_1(epsilon)^2-h_2(epsilon)^2].
+Here subscripts 1,2 refer to radial branches, not partial waves or PT
+orders. This is a linear fit in h0^2 using two branches at the same energy,
+not a demonstrated exact convergent power series. Higher-order, finite-range
+and core-excitation corrections are not bounded by the data. Use as a
+numerical model/extraction test, not as physical scattering data.
+
+The P-wave 90-degree energies from zeros of the interpolated F are:
+  n=0       0.673565 MeV
+  n=1       0.688594 MeV
+  n=2       0.690805 MeV
+  h0^2 intercept 0.692325 MeV.
+Values above are recomputed by PCHIP + root finding from archived F data;
+they agree with the prior approximate 0.674/0.689/0.691/0.692 MeV values.
+A model phase crossing is not an independently established physical resonance.
+Both J=1/2- and 3/2- have the same phase here.
+The largest archived medium-to-large phase difference over raw points is
+0.197527 degrees. The 440-row interpolated scan (S/P, 220 points each,
+epsilon 0.34 to 2.99 MeV) is in appendix E; this is a derived table, not a
+second independent set of many-body diagonalizations.
+
+Representative three-radial-level relative energies (MeV):
+h0      S n=0          S n=1          S n=2          P n=0          P n=1          P n=2
+ 0.050     0.080035528    0.182451896    0.284264985    0.123699855    0.221009982    0.316409623
+ 0.125     0.207559285    0.467020927    0.724045381    0.294854106    0.497322452    0.688120443
+ 0.250     0.432517142    0.958865203    1.478163567    0.497471823    0.827109189    1.284248531
+ 0.325     0.573300464    1.261978532    1.940102667    0.574967669    1.034161086    1.662881017
+ 0.500     0.915627735    1.987749960    3.039395958    0.709287875    1.553431210    2.571151685
+ 1.000     1.977597258    4.168242399    6.299703736    1.034795909    3.157082114    5.278026481
+ 2.000     4.369168282    8.840647335   13.148032094    1.768246896    6.641623635   10.994274785
+ 3.000     7.013746476   13.776205987   20.254109193    2.655054015   10.367457582   16.957138629
+
+6. REPRODUCTION AND PROVENANCE
+------------------------------
+Source files recovered from the research Library; table contents compared
+against available code-archive data and cross-checked before transcription:
+ - n_alpha_PT_code.zip: README.txt, mehler.py, run.py, verify.py, matrix.cpp,
+   n_alpha_levels.csv, reference_check.csv. Companion n_alpha_Gaussian_PT.pdf.
+   Commands: python mehler.py; python run.py; python plot.py.
+ - n_alpha_separable_code.zip: README.md, perturbation.py, benchmark.py,
+   matrix.cpp, run.py. Original numerical table n_alpha_separable_levels.csv.
+   Commands: python run.py; python plot.py.
+ - multigaussian_reference_code.zip: README.md, multigaussian.py,
+   basis_checks.npz (independent CG basis comparisons), benchmark.py,
+   perturbation.py, matrix.cpp. Numerical table multigaussian_trap_levels.csv.
+   Command: python multigaussian.py.
+ - n_alpha_phase_extraction.zip: README.md, n_alpha_separable/ code,
+   n_alpha_phases/n_alpha_trap_phase_points.csv, extract_phases.py,
+   plot_phases.py. Original interpolated table n_alpha_phase_shifts.csv.
+   Commands: python n_alpha_phases/extract_phases.py;
+             python n_alpha_phases/plot_phases.py.
+ - CG_FewBody.pdf (current version inspected): CG formalism and benchmark
+   context. The Gaussian PT notes give the reference-state derivations.
+
+The code projects use Python 3, NumPy, SciPy, threadpoolctl, Matplotlib for
+plots, and g++ with C++17 and OpenMP. The scripts build the C++ backend on
+first execution. For independent benchmark implementations the force
+operator, symmetry, physical trap and threshold definitions above are more
+important than duplicating random basis generation.
+The archived local CSV agrees numerically with the copy in the code ZIP.
+The separable CG values agree with independent archived basis_checks.npz
+to <5e-10 MeV where published (CSV rounding); all 22 overlapping
+h0 values in the excited-level scan agree with the n=0 CG entries, and all
+11 multigaussian frequencies agree in the full_CG column in each channel.
+E5-E4 subtraction checked to 1.1e-9 MeV (rounding).
+No new five-body CG runs were performed for this compilation.
+Only the archived calculations, selected derived checks and explanatory
+conventions are carried over here.
+
+7. MACHINE-READABLE APPENDICES
+------------------------------
+Values copied from the original CSV/source data. Artificial Library display
+row indices were removed. The basis comparison (F) is transcribed from
+basis_checks.npz and the untrapped pseudostates are deliberately omitted.
+All energies are MeV, lengths fm, angles degrees unless specified.
+Each CSV block begins with a header row and ends at the END CSV marker.
+
+APPENDIX A. Local force: intrinsic/relative CG and cumulative PT energy (24 rows)
+BEGIN CSV n_alpha_levels.csv
+hbar_omega0_MeV,alpha_PT1_MeV,P_PT1_MeV,S_PT1_MeV,P_minus_alpha_PT1_MeV,S_minus_alpha_PT1_MeV,alpha_PT2_MeV,P_PT2_MeV,S_PT2_MeV,P_minus_alpha_PT2_MeV,S_minus_alpha_PT2_MeV,alpha_PT3_MeV,P_PT3_MeV,S_PT3_MeV,P_minus_alpha_PT3_MeV,S_minus_alpha_PT3_MeV,alpha_PT4_MeV,P_PT4_MeV,S_PT4_MeV,P_minus_alpha_PT4_MeV,S_minus_alpha_PT4_MeV,alpha_PT6_MeV,P_PT6_MeV,S_PT6_MeV,P_minus_alpha_PT6_MeV,S_minus_alpha_PT6_MeV,alpha_PT8_MeV,P_PT8_MeV,S_PT8_MeV,P_minus_alpha_PT8_MeV,S_minus_alpha_PT8_MeV,alpha_PT12_MeV,P_PT12_MeV,S_PT12_MeV,P_minus_alpha_PT12_MeV,S_minus_alpha_PT12_MeV,alpha_CG_MeV,P_CG_MeV,S_CG_MeV,P_minus_alpha_CG_MeV,S_minus_alpha_CG_MeV
+0.000000000,-29.276683662,-39.595209528,-21.184092453,-10.318525867,8.092591208,-30.487506136,-41.777917008,-25.683831041,-11.290410871,4.803675095,-30.709893426,-42.193229233,-26.725667325,-11.483335807,3.984226101,-30.805406466,-42.373819819,-27.207812337,-11.568413353,3.597594129,-30.900801889,-42.562634887,-27.809651308,-11.661832998,3.091150581,-30.946609166,-42.660202654,-28.209071275,-11.713593488,2.737537891,-30.985759465,-42.752201546,-28.712406076,-11.766442082,2.273353389,-31.014508237,-42.845755370,,-11.831247133,
+0.100000000,-29.275781811,-39.593894304,-21.182119718,-10.318112492,8.093662094,-30.486604290,-41.776601788,-25.681858318,-11.289997498,4.804745972,-30.708971081,-42.191883028,-26.723612896,-11.482911947,3.985358185,-30.804467179,-42.372446576,-27.205669304,-11.567979397,3.598797875,-30.899841055,-42.561225177,-27.807361716,-11.661384123,3.092479339,-30.945636063,-42.658770629,-28.206666627,-11.713134566,2.738969436,-30.984773678,-42.750744161,-28.709820551,-11.765970483,2.274953127,-31.013508039,-42.844253902,-30.933332188,-11.830745863,0.080175851
+0.250000000,-29.271047098,-39.586989376,-21.171762857,-10.315942278,8.099284242,-30.481869715,-41.769697037,-25.671501913,-11.287827322,4.810367801,-30.704128952,-42.184815694,-26.712827803,-11.480686742,3.991301149,-30.799536152,-42.365237351,-27.194419274,-11.565701200,3.605116878,-30.894796967,-42.553824597,-27.795342689,-11.659027630,3.099454278,-30.940527612,-42.651252965,-28.194044012,-11.710725353,2.746483600,-30.979598697,-42.743093459,-28.696249273,-11.763494761,2.283349424,-31.008257521,-42.836372157,-30.833352134,-11.828114637,0.174905387
+0.500000000,-29.254137409,-39.562328919,-21.134774067,-10.308191510,8.119363342,-30.464962148,-41.745039301,-25.634520153,-11.280077153,4.830441995,-30.686838158,-42.159578514,-26.674318719,-11.472740356,4.012519440,-30.781928475,-42.339494278,-27.154252801,-11.557565803,3.627675674,-30.876786381,-42.527399391,-27.752435861,-11.650613010,3.124350520,-30.922287777,-42.624410566,-28.148987716,-11.702122789,2.773300061,-30.961122071,-42.715777312,-28.647817758,-11.754655241,2.313304312,-30.989512786,-42.808236222,-30.627383937,-11.818723436,0.362128849
+1.000000000,-29.186498651,-39.463687092,-20.986818909,-10.277188442,8.199679742,-30.397357348,-41.646441003,-25.486677455,-11.249083654,4.910679893,-30.617714372,-42.058681320,-26.520424520,-11.440966948,4.097289852,-30.711546711,-42.236586898,-26.993777382,-11.525040188,3.717769329,-30.804806613,-42.421783407,-27.581093279,-11.616976795,3.223713334,-30.849400648,-42.517140794,-27.969143560,-11.667740145,2.880257088,-30.887300438,-42.606634124,-28.454671899,-11.719333686,2.432628539,-30.914644287,-42.695895577,-30.125022707,-11.781251290,0.789621580
+2.000000000,-28.915943619,-39.069119785,-20.394998278,-10.153176166,8.520945341,-30.127345653,-41.252570152,-24.896656182,-11.125224500,5.230689471,-30.341848197,-41.655915506,-25.907115504,-11.314067309,4.434732693,-30.430799726,-41.825992471,-26.354906463,-11.395192744,4.075893263,-30.517882007,-42.000668718,-26.900233493,-11.482786712,3.617648514,-30.558997103,-42.089645824,-27.255779140,-11.530648721,3.303217963,-30.593354910,-42.171981207,-27.691173695,-11.578626297,2.902181215,-30.616891453,-42.249644012,-28.816120959,-11.632752558,1.800770494
+3.000000000,-28.465018565,-38.411507605,-19.408630558,-9.946489041,9.056388006,-29.678775060,-40.597975956,-23.918085685,-10.919200897,5.760689374,-29.884297390,-40.987553761,-24.892945953,-11.103256371,4.991351437,-29.965637749,-41.145321043,-25.300765545,-11.179683294,4.664872204,-30.043157257,-41.303544216,-25.781153364,-11.260386959,4.262003893,-30.078981364,-41.382685445,-26.087565753,-11.303704081,3.991415611,-30.108083728,-41.454212619,-26.449479014,-11.346128891,3.658604714,-30.126429032,-41.516052375,-27.153701591,-11.389623343,2.972727441
+4.000000000,-27.833723489,-37.490850554,-18.027715751,-9.657127065,9.806007738,-29.053818916,-39.685444244,-22.558163400,-10.631625328,6.495655516,-29.248364512,-40.057926697,-23.489750264,-10.809562185,5.758614248,-29.320099742,-40.199952387,-23.846849452,-10.879852645,5.473250290,-29.385669944,-40.337283436,-24.246152046,-10.951613491,5.139517898,-29.415056900,-40.404202313,-24.493356450,-10.989145413,4.921700450,-29.437999583,-40.462712487,-24.770768516,-11.024712904,4.667231067,-29.450942783,-40.507904972,-25.177987411,-11.056962189,4.272955372
+5.000000000,-27.022058392,-36.307148631,-16.252253857,-9.285090239,10.769804536,-28.255519911,-38.518875179,-20.826965737,-10.263355268,7.428554174,-28.438599829,-38.873014562,-21.713728961,-10.434414733,6.724870868,-28.499671308,-38.997221976,-22.013924845,-10.497550668,6.485746463,-28.552112831,-39.111070894,-22.324111440,-10.558958062,6.228001392,-28.574677494,-39.164643560,-22.509418050,-10.589966066,6.065259444,-28.591412051,-39.209524723,-22.703919017,-10.618112672,5.887493034,-28.599656998,-39.239852689,-22.919050384,-10.640195692,5.680606613
+6.000000000,-26.030023274,-34.860401836,-14.082244874,-8.830378562,11.947778400,-27.287790069,-37.103283256,-18.737448081,-9.815493187,8.550341988,-27.460727978,-37.440364625,-19.585081060,-9.979636647,7.875646918,-27.511120691,-37.546229670,-19.827141682,-10.035108978,7.683979010,-27.550505208,-37.635996517,-20.048435881,-10.085491309,7.502069328,-27.566587733,-37.676367734,-20.176055807,-10.109780001,7.390531926,-27.577787793,-37.708464287,-20.299290155,-10.130676494,7.278497638,-27.582503055,-37.727109632,-20.401468937,-10.144606577,7.181034117
+7.000000000,-24.857618134,-33.150610170,-11.517688804,-8.292992036,13.339929330,-26.155410758,-35.444797303,-16.305444792,-9.289386545,9.849965966,-26.321553699,-35.768984965,-17.127531397,-9.447431266,9.194022302,-26.362294994,-35.857600748,-17.314944465,-9.495305754,9.047350529,-26.389812640,-35.924579096,-17.454770383,-9.534766456,8.935042257,-26.400324019,-35.952985921,-17.534201999,-9.552661902,8.866122020,-26.407123805,-35.974219734,-17.603511269,-9.567095929,8.803612536,-26.409521731,-35.984663218,-17.646146731,-9.575141487,8.763375000
+8.000000000,-23.504842972,-31.177773631,-8.558585646,-7.672930659,14.946257326,-24.864032683,-33.550660479,-13.549669203,-8.686627796,11.314363480,-25.028846606,-33.869214653,-14.367752920,-8.840368048,10.661093685,-25.061881900,-33.943204523,-14.507823508,-8.881322623,10.554058393,-25.079542910,-33.990248900,-14.578725561,-8.910705991,10.500817348,-25.085728096,-34.008698479,-14.622435216,-8.922970384,10.463292880,-25.089415568,-34.021559505,-14.656136900,-8.932143938,10.433278668,-25.090484504,-34.026841195,-14.671244801,-8.936356692,10.419239703
+9.000000000,-21.971697789,-28.941892221,-5.204935400,-6.970194432,16.766762389,-23.420175887,-31.429230275,-10.491713622,-8.009054387,12.928462265,-23.591205012,-31.752570332,-11.334683943,-8.161365320,12.256521069,-23.619143398,-31.815836968,-11.436955405,-8.196693570,12.182187993,-23.629348017,-31.846822556,-11.453838951,-8.217474538,12.175509066,-23.632520496,-31.857686438,-11.474795019,-8.225165942,12.157725477,-23.634270449,-31.864721400,-11.488424270,-8.230450950,12.145846179,-23.634679832,-31.867102471,-11.492743916,-8.232422639,12.141935916
+10.000000000,-20.258182585,-26.442965939,-1.456738067,-6.184783355,18.801444518,-21.831229756,-29.089978516,-7.156049332,-7.258748760,14.675180423,-22.017898807,-29.431569190,-8.058740355,-7.413670384,13.959158452,-22.043629144,-29.488874920,-8.132790828,-7.445245777,13.910838316,-22.048661898,-29.508004149,-8.109979242,-7.459342251,13.938682656,-22.049970426,-29.513607509,-8.119591631,-7.463637083,13.930378795,-22.050679053,-29.517020392,-8.123900727,-7.466341339,13.926778326,-22.050810167,-29.517960757,-8.124828908,-7.467150590,13.925981259
+11.000000000,-18.364297358,-23.680994785,2.686006354,-5.316697427,21.050303712,-20.105453011,-26.543491357,-3.570026591,-6.438038346,16.535426420,-20.318691379,-26.919528341,-4.570922802,-6.600836962,15.747768577,-20.344878319,-26.975910631,-4.623656711,-6.631032312,15.721221608,-20.346400966,-26.986945181,-4.572351760,-6.640544216,15.774049206,-20.346682815,-26.989231689,-4.579213961,-6.642548874,15.767468854,-20.346924011,-26.990665521,-4.580016547,-6.643741510,15.766907464,-20.346957896,-26.990983543,-4.580174045,-6.644025647,15.766783851
+12.000000000,-16.290042111,-20.655978760,7.223297863,-4.365936649,23.513339974,-18.251973716,-23.801469288,0.236125371,-5.549495573,18.488099087,-18.503640592,-24.230340588,-0.901818824,-5.726699996,17.601821768,-18.532119980,-24.290376560,-0.934448833,-5.758256581,17.597671146,-18.530749644,-24.295892323,-0.861192334,-5.765142679,17.669557310,-18.530504847,-24.296232396,-0.870751427,-5.765727549,17.659753420,-18.530584959,-24.296742052,-0.870101622,-5.766157093,17.660483337,-18.530591622,-24.296831460,-0.870165836,-5.766239838,17.660425787
+13.000000000,-14.035416842,-17.367917863,12.155136459,-3.332501021,26.190553301,-16.280789271,-20.876727129,4.229298348,-4.595937858,20.510087619,-16.582878810,-21.378226594,2.919500048,-4.795347783,19.502378858,-16.613983092,-21.445171512,2.914500259,-4.831188420,19.528483351,-16.609045770,-21.445945930,3.007853186,-4.836900160,19.616898956,-16.608535947,-21.445128304,2.992892757,-4.836592357,19.601428704,-16.608593763,-21.445297442,2.994974893,-4.836703679,19.603568656,-16.608594444,-21.445317331,2.994917647,-4.836722887,19.603512091
+14.000000000,-11.600421551,-13.816812094,17.481522143,-2.216390543,29.081943694,-14.202766419,-17.783194033,8.373505159,-3.580427615,22.576271577,-14.566371971,-18.377463443,6.866686225,-3.811091473,21.433058196,-14.598228634,-18.452300343,6.908284092,-3.854071709,21.506512726,-14.587771486,-18.446944142,7.022767745,-3.859172656,21.610539231,-14.587210062,-18.445351222,7.001772298,-3.858141160,21.588982360,-14.587303360,-18.445470493,7.005733386,-3.858167133,21.593036746,-14.587302973,-18.445472913,7.005759636,-3.858169940,21.593062609
+15.000000000,-8.985056238,-10.002661453,23.202454915,-1.017605214,32.187511154,-12.029641238,-14.535913485,12.629879649,-2.506272247,24.659520887,-12.463657711,-15.242089607,10.917429043,-2.778431896,23.381086754,-12.491517298,-15.322540684,11.037913036,-2.831023386,23.529430334,-12.472644379,-15.307477361,11.173826587,-2.834832982,23.646470965,-12.472409863,-15.305399423,11.147877858,-2.832989560,23.620287721,-12.472550318,-15.305618756,11.153601545,-2.833068438,23.626151862,-12.472550417,-15.305616612,11.153882360,-2.833066195,23.626432776
+16.000000000,-6.189320905,-5.925465940,29.317934775,0.263854965,35.507255680,-9.774019149,-11.151043303,16.956676690,-1.377024154,26.730695838,-10.283562543,-11.985586295,15.054872769,-1.702023752,25.338435312,-10.299227522,-12.065151224,15.300321241,-1.765923703,25.599548763,-10.268791820,-12.035026408,15.452181408,-1.766234588,25.720973228,-10.269571448,-12.033026275,15.424503861,-1.763454827,25.694075308,-10.269707088,-12.033422134,15.430842620,-1.763715046,25.700549708,-10.269709902,-12.033418541,15.431544347,-1.763708639,25.701254249
+17.000000000,-3.213215549,-1.585225556,35.827961722,1.627989994,39.041177272,-7.449374909,-7.645855635,21.309272177,-0.196480726,28.758647087,-8.033898077,-8.620535216,19.269139658,-0.586637139,27.303037734,-8.025339760,-8.687637337,19.697769018,-0.662297577,27.723108778,-7.980979640,-8.636205335,19.848720410,-0.655225695,27.829700050,-7.983746329,-8.635412994,19.825969325,-0.651666665,27.809715654,-7.983728239,-8.635961467,19.830652374,-0.652233227,27.814380614,-7.983735984,-8.635961156,19.831653509,-0.652225172,27.815389492
+18.000000000,-0.056740172,3.018059701,42.732535758,3.074799873,42.789275930,-5.070052618,-4.038736964,25.640163034,1.031315654,30.710215652,-5.721136297,-5.158252724,23.558958042,0.562883573,29.280094339,-5.672404067,-5.195590942,24.236510996,0.476813125,29.908915062,-5.613855454,-5.117077465,24.353566705,0.496777988,29.967422158,-5.619604338,-5.119282672,24.347452271,0.500321667,29.967056609,-5.619193880,-5.119782460,24.347176466,0.499411420,29.966370346,-5.619203303,-5.119794742,24.347693086,0.499408561,29.966896389
+19.000000000,3.280105226,7.884389829,50.031656880,4.604284602,46.751551654,-2.651265712,-0.349188104,29.898967206,2.302077608,32.550232919,-3.350063888,-1.608400372,27.933395460,1.741663516,31.283459348,-3.241609255,-1.592622697,28.924591475,1.648986558,32.166200730,-3.172158567,-1.483501711,28.956506486,1.688656856,32.128665052,-3.181384278,-1.490930204,28.984578110,1.690454074,32.165962388,-3.180346792,-1.490954925,28.975207489,1.689391867,32.155554281,-3.180342002,-1.490987634,28.973658185,1.689354367,32.154000187
+20.000000000,6.797320646,13.013764828,57.725325091,6.216444182,50.928004445,-0.209096968,3.402175799,34.032423668,3.611272767,34.241520637,-0.923415607,2.021428148,32.413696821,2.944843754,33.337112427,-0.732973070,2.119594242,33.768619423,2.852567312,34.501592494,-0.660844054,2.258543160,33.648458112,2.919387214,34.309302166,-0.672824225,2.243832653,33.732457746,2.916656877,34.405281971,-0.671115317,2.244872081,33.709387875,2.915987398,34.380503192,-0.671069816,2.244828641,33.704001103,2.915898457,34.375070919
+END CSV n_alpha_levels.csv
+
+APPENDIX B. Separable force: intrinsic/relative CG, PT1/2, convergence (33 rows)
+BEGIN CSV n_alpha_separable_levels.csv
+hbar_omega0_MeV,b_nalpha_fm,alpha_CG_MeV,alpha_CG_change_380_to_620_MeV,alpha_PT1_MeV,alpha_PT2_MeV,P_PT1_MeV,P_minus_alpha_PT1_MeV,P_PT2_MeV,P_minus_alpha_PT2_MeV,S_PT1_MeV,S_minus_alpha_PT1_MeV,S_PT2_MeV,S_minus_alpha_PT2_MeV,S_CG_MeV,S_minus_alpha_CG_MeV,S_CG_change_medium_to_large_MeV,P_CG_MeV,P_minus_alpha_CG_MeV,P_CG_change_medium_to_large_MeV,ground_minus_alpha_CG_MeV,lowest_L
+0.0,,-28.840034144,-1.32e-07,-27.655058269,-28.611157862,-21.172168156,6.482890112,-25.841477789,2.769680073,-7.749561172,19.905497097,-20.184101939,8.427055923,,,,,,,,
+0.0125,64.398038247,-28.840015969,-1.32e-07,-27.655041802,-28.611141395,-21.172137262,6.48290454,-25.841446895,2.7696945,-7.749507342,19.90553446,-20.184048109,8.427093286,-28.820603249,0.01941272,-0.000104417,-28.808754772,0.031261198,-0.000104769,0.01941272,S
+0.025,45.536289539,-28.839961446,-1.32e-07,-27.654992401,-28.611091994,-21.172044578,6.482947822,-25.841354211,2.769737782,-7.749345852,19.905646548,-20.183886619,8.427205375,-28.800664187,0.039297259,-0.000103806,-28.777630207,0.062331238,-0.000104629,0.039297259,S
+0.05,32.199019123,-28.839743352,-1.32e-07,-27.654794796,-28.610894389,-21.171673844,6.483120951,-25.840983478,2.769910911,-7.748699893,19.906094903,-20.183240663,8.427653726,-28.759707824,0.080035528,-0.000102232,-28.716043497,0.123699855,-0.000104185,0.080035528,S
+0.075,26.290389023,-28.839379866,-1.31e-07,-27.654465454,-28.610565049,-21.171055954,6.4834095,-25.840365592,2.770199457,-7.747623293,19.906842161,-20.18216408,8.428400969,-28.717614713,0.121765152,-0.00010024,-28.655924701,0.183455165,-0.00010341,0.121765152,S
+0.1,22.76814477,-28.838870991,-1.31e-07,-27.654004376,-28.610103975,-21.170190908,6.483813468,-25.839500556,2.770603419,-7.746116054,19.907888322,-20.180656885,8.42944709,-28.674563373,0.164307618,-9.8065e-05,-28.598070024,0.240800967,-0.000102491,0.164307618,S
+0.125,20.364447771,-28.838216734,-1.31e-07,-27.653411561,-28.609511169,-21.169078705,6.484332856,-25.838388377,2.771122792,-7.744178176,19.909233386,-20.178719098,8.43079207,-28.630657449,0.207559285,-9.5841e-05,-28.543362628,0.294854106,-0.000101717,0.207559285,S
+0.15,18.590112358,-28.837417103,-1.31e-07,-27.65268701,-28.608786632,-21.167719346,6.484967663,-25.837029059,2.771757573,-7.741809657,19.910877353,-20.176350747,8.432435885,-28.585967155,0.251449948,-9.3583e-05,-28.492648796,0.344768307,-0.000101579,0.251449948,S
+0.2,16.099509562,-28.835381759,-1.31e-07,-27.650842697,-28.606942383,-21.164259161,6.486583536,-25.833569046,2.773373337,-7.735780701,19.915061996,-20.17032249,8.436619893,-28.494429277,0.340952482,-8.8999e-05,-28.405171928,0.430209831,-0.000104476,0.340952482,S
+0.25,14.399839114,-28.83276506,-1.31e-07,-27.648471438,-28.604571257,-21.159810351,6.488661087,-25.8291206,2.775450657,-7.728029186,19.920442252,-20.162572449,8.441998808,-28.400247917,0.432517142,-8.4454e-05,-28.335293237,0.497471823,-0.000111007,0.432517142,S
+0.275,13.729707886,-28.83123874,-1.31e-07,-27.647088204,-28.603188128,-21.157215212,6.489872992,-25.826525747,2.77666238,-7.723507469,19.923580735,-20.15805189,8.445136238,-28.352231892,0.479006848,-8.2244e-05,-28.305471011,0.525767729,-0.000114866,0.479006848,S
+0.3,13.145194512,-28.829567132,-1.31e-07,-27.645573233,-28.601673294,-21.154372917,6.491200316,-25.823683828,2.777989467,-7.718555113,19.92701812,-20.153101055,8.44857224,-28.303626671,0.525940461,-8.0091e-05,-28.278156539,0.551410593,-0.000118768,0.525940461,S
+0.325,12.629494371,-28.827750255,-1.31e-07,-27.643926525,-28.600026763,-21.151283465,6.49264306,-25.820594858,2.779431905,-7.713172116,19.930754409,-20.147720011,8.452306752,-28.25444979,0.573300464,-7.7998e-05,-28.252782586,0.574967669,-0.000122567,0.573300464,S
+0.35,12.170085294,-28.825788131,-1.31e-07,-27.642148081,-28.598248542,-21.147946858,6.494201223,-25.817258858,2.780989683,-7.70735848,19.934789601,-20.141908834,8.456339707,-28.204716813,0.621071318,-7.5968e-05,-28.228895035,0.596893096,-0.000126187,0.596893096,P
+0.375,11.757419402,-28.823680786,-1.3e-07,-27.6402379,-28.596338636,-21.144363094,6.495874806,-25.813675847,2.782662789,-7.701114204,19.939123696,-20.135667605,8.460671031,-28.15444169,0.669239095,-7.4001e-05,-28.206140038,0.617540747,-0.000129595,0.617540747,P
+0.4,11.384072385,-28.821428243,-1.3e-07,-27.638195982,-28.594297056,-21.140532175,6.497663808,-25.809845846,2.784451209,-7.694439289,19.943756694,-20.128996411,8.465300644,-28.103637029,0.717791214,-7.2095e-05,-28.184244478,0.637183765,-0.000132786,0.637183765,P
+0.45,10.733006374,-28.816487678,-1.3e-07,-27.633716938,-28.589818901,-21.132128867,6.501588071,-25.801444969,2.788373932,-7.679797538,19.953919399,-20.114364504,8.475454397,-28.000484048,0.816003631,-6.8469e-05,-28.142235229,0.674252449,-0.000138553,0.674252449,P
+0.5,10.182223885,-28.810966678,-1.3e-07,-27.628710946,-28.584814152,-21.122736935,6.505974011,-25.792056428,2.792757725,-7.663433229,19.965277717,-20.098013927,8.486800225,-27.895338943,0.915627735,-6.5087e-05,-28.101678803,0.709287875,-0.000143592,0.709287875,P
+0.6,9.295056179,-28.798184469,-1.29e-07,-27.617118124,-28.573225209,-21.100987198,6.516130927,-25.770317276,2.802907933,-7.625536934,19.99158119,-20.060160502,8.513064707,-27.679341249,1.11884322,-5.9036e-05,-28.022220497,0.775963972,-0.00015193,0.775963972,P
+0.75,8.313750989,-28.774665475,-1.27e-07,-27.595776793,-28.551894676,-21.060947908,6.534828885,-25.730307456,2.82158722,-7.555773301,20.040003493,-19.990516219,8.561378457,-27.341886217,1.432779258,-5.1548e-05,-27.901991359,0.872674117,-0.000161257,0.872674117,P
+1.0,7.199919557,-28.723905137,-1.24e-07,-27.549668979,-28.505826377,-20.974443271,6.575225708,-25.64391066,2.861915716,-7.405049401,20.144619578,-19.840229066,8.66559731,-26.746307879,1.977597258,-4.2159e-05,-27.689109228,1.034795909,-0.000171229,1.034795909,P
+1.25,6.439803825,-28.658745915,-1.19e-07,-27.490387503,-28.446628222,-20.863223022,6.627164481,-25.532917804,2.913710418,-7.211261529,20.279125974,-19.647362108,8.799266113,-26.112590047,2.546155868,-3.5372e-05,-27.454879577,1.203866338,-0.000176559,1.203866338,P
+1.5,5.878709701,-28.579263777,-1.15e-07,-27.417932366,-28.374324597,-20.727287163,6.690645203,-25.39739544,2.976929157,-6.974409686,20.44352268,-19.412184879,8.962139717,-25.443615265,3.135648513,-3.0348e-05,-27.197131083,1.382132695,-0.000178576,1.382132695,P
+2.0,5.091111943,-28.377706932,-1.03e-07,-27.233501109,-28.19052558,-20.381268613,6.852232495,-25.053102354,3.137423225,-6.371514086,20.861987022,-18.816277237,9.374248342,-24.00853865,4.369168282,-2.3256e-05,-26.609460036,1.768246896,-0.000175556,1.768246896,P
+2.5,4.553628954,-28.120114846,-9e-08,-26.996375206,-27.954732802,-19.93638762,7.059987585,-24.611859626,3.342873176,-5.5963626,21.400012605,-18.05586036,9.898872441,-22.455080896,5.66503395,-1.8092e-05,-25.926850618,2.193264228,-0.000166265,2.193264228,P
+3.0,4.156875494,-27.807543873,-7.7e-08,-26.706554658,-27.667336446,-19.392644185,7.313910473,-24.074732114,3.592604332,-4.648955229,22.057599429,-17.135246816,10.532089629,-20.793797397,7.013746476,-1.4091e-05,-25.152489859,2.655054015,-0.000153286,2.655054015,P
+4.0,3.599959778,-27.022329695,-5.3e-08,-25.968829627,-26.939727267,-18.008569984,7.960259643,-22.718265343,4.221461924,-2.237372829,23.731456799,-14.835471745,12.104255522,-17.180436314,9.841893381,-8.632e-06,-23.343121845,3.67920785,-0.000122984,3.67920785,P
+5.0,3.219901912,-26.032571067,-3.6e-08,-25.020326017,-26.012553652,-16.229046013,8.791280004,-20.996953608,5.015600044,0.863233115,25.883559131,-11.970619541,14.041934111,-13.222216485,12.810354582,-5.733e-06,-21.209900426,4.822670642,-9.3502e-05,4.822670642,P
+6.0,2.939354851,-24.849391138,-2.5e-08,-23.861043826,-24.892058527,-14.054072269,9.806971556,-18.927834636,5.964223891,4.652862601,28.513906426,-8.609691298,16.282367229,-8.96001965,15.889371488,-4.334e-06,-18.77889952,6.070491619,-6.8402e-05,6.070491619,P
+7.0,2.721313801,-23.483879058,-1.8e-08,-22.490983054,-23.585872134,-11.483648755,11.0073343,-16.531732318,7.054139817,9.13151563,31.622498684,-4.837021688,18.748850446,-4.426519486,19.057359572,-3.625e-06,-16.073330111,7.410548946,-4.8494e-05,7.410548946,P
+8.0,2.545555971,-21.946712136,-1.4e-08,-20.910143703,-22.103012033,-8.517775469,12.392368234,-13.833256704,8.26975533,14.299192202,35.209335905,-0.752278958,21.350733075,0.351369146,22.298081281,-3.253e-06,-13.113765704,8.832946432,-3.3419e-05,8.832946432,P
+10.0,2.276814477,-18.397038216,-9e-09,-17.116129259,-18.650277527,-1.399679582,15.716449678,-7.646556603,11.003720925,26.701615975,43.817745234,7.878084991,26.528362518,10.553009108,28.950047325,-2.569e-06,-6.50368839,11.893349826,-1.4677e-05,11.893349826,P
+12.0,2.078437747,-14.272841058,-5e-09,-12.479000495,-14.63374182,7.300215391,19.779215887,-0.640337977,13.993403843,41.860133919,54.339134414,16.177383038,30.811124858,21.499159063,35.77200012,-1.531e-06,0.927583685,15.200424742,-6.004e-06,15.200424742,P
+END CSV n_alpha_separable_levels.csv
+
+APPENDIX C. Separable force: contracted reference and complementary PT (22 rows)
+BEGIN CSV multigaussian_trap_levels.csv
+hbar_omega0_MeV,channel,reference_gaussians,reference_rank,alpha_energy_MeV,contracted_alpha_error_MeV,single_gaussian_PT2_MeV,contracted_Variational_MeV,block_PT2_pair_MeV,block_PT2_pair_plus_compact_MeV,matrix_PT2_MeV,enriched_CG_MeV,full_CG_MeV,enriched_Q_gap_MeV,first_order_norm_sq,enriched_Q_rank
+0.125,S,11,11,-28.838216725,4.7603e-05,8.43079207,0.207691663,0.20760152,0.207570183,0.207567803,0.207567804,0.207559285,22.064913976,2.297e-06,250
+0.125,P,11,11,-28.838216725,4.7603e-05,2.771122792,0.302228249,0.298735229,0.297657084,0.294938062,0.294939878,0.294854106,21.075604894,9.9711e-05,254
+0.25,S,11,11,-28.832765051,4.7433e-05,8.441998808,0.432882205,0.432616466,0.432529439,0.432526035,0.432526038,0.432517142,23.430225368,6.563e-06,250
+0.25,P,11,11,-28.832765051,4.7433e-05,2.775450657,0.552347041,0.524733658,0.516202984,0.497721702,0.497814294,0.497471823,21.76368087,0.000787984,254
+0.3,S,11,11,-28.829567123,4.7334e-05,8.44857224,0.526425486,0.526071619,0.525955702,0.525951215,0.52595122,0.525940461,23.385066681,8.744e-06,250
+0.3,P,11,11,-28.829567123,4.7334e-05,2.777989467,0.63128833,0.587972368,0.574568243,0.551680643,0.551863207,0.551410593,21.711813579,0.001236592,254
+0.325,S,11,11,-28.827750246,4.7278e-05,8.452306752,0.573850248,0.573448849,0.573317275,0.573312194,0.573312199,0.573300464,23.361486512,9.923e-06,250
+0.325,P,11,11,-28.827750246,4.7278e-05,2.779431905,0.666622629,0.61514524,0.599202914,0.575234645,0.57546764,0.574967669,21.691512684,0.001469852,254
+0.35,S,11,11,-28.825788122,4.7218e-05,8.456339707,0.621688891,0.621237735,0.62108973,0.621084026,0.621084033,0.621071318,23.338127106,1.116e-05,250
+0.35,P,11,11,-28.825788122,4.7218e-05,2.780989683,0.699573942,0.64004892,0.621600468,0.597150697,0.597435291,0.596893096,21.674634049,0.001699906,254
+0.5,S,11,11,-28.810966669,4.6772e-05,8.486800225,0.916711681,0.915917981,0.915656095,0.915646161,0.915646182,0.915627735,23.214380235,1.9705e-05,250
+0.5,P,11,11,-28.810966669,4.6772e-05,2.792757725,0.862525914,0.762331677,0.731167233,0.709430728,0.710005159,0.709287875,21.630258971,0.002862691,254
+1.0,S,11,11,-28.723905128,4.4414e-05,8.66559731,1.980876619,1.978470172,1.977661236,1.97763234,1.977632539,1.977597258,23.10480784,6.0353e-05,250
+1.0,P,11,11,-28.723905128,4.4414e-05,2.861915716,1.267473705,1.099296379,1.046669866,1.034525429,1.035742737,1.034795909,21.872235845,0.004794354,254
+2.0,S,11,10,-28.377706924,3.8266e-05,9.374248342,4.379142297,4.371837023,4.369307401,4.369228001,4.369229858,4.369168282,24.183850494,0.000184744,250
+2.0,P,11,10,-28.377706924,3.8266e-05,3.137423225,2.068268379,1.84372976,1.773369127,1.767337253,1.769276614,1.768246896,23.152135674,0.006302848,254
+4.0,S,11,10,-27.022329689,3.0841e-05,12.104255522,9.870355103,9.849485621,9.842135479,9.841961785,9.841976521,9.841893381,28.120936542,0.000514098,250
+4.0,P,11,10,-27.022329689,3.0841e-05,4.221461924,4.03218741,3.761786089,3.67982999,3.677498007,3.680019,3.67920785,27.115742515,0.007132682,254
+6.0,S,10,8,-24.849391133,2.4415e-05,16.282367229,15.937117939,15.901542736,15.889630522,15.889419074,15.889458425,15.889371488,32.756305271,0.000820269,250
+6.0,P,10,8,-24.849391133,2.4415e-05,5.964223891,6.432019208,6.149046481,6.069640441,6.068535363,6.071004567,6.070491619,32.089570124,0.006852167,253
+8.0,S,11,10,-21.946712132,1.9422e-05,21.350733075,22.361622592,22.31279729,22.298285251,22.298083875,22.298149592,22.298081281,38.026783135,0.00103121,249
+8.0,P,11,10,-21.946712132,1.9422e-05,8.26975533,9.18077635,8.901711797,8.831747708,8.831092019,8.83322316,8.832946432,37.46177011,0.006148927,254
+END CSV multigaussian_trap_levels.csv
+
+APPENDIX D. Separable force: raw radial spectra and individual trap inversions (192 rows)
+BEGIN CSV n_alpha_trap_phase_points.csv
+partial_wave,radial_branch,hbar_omega0_MeV,E_cm_MeV,k_power_cot_delta,delta_deg,delta_change_medium_to_large_deg
+S,0,0.050000,0.080035528,-3.555800348e-01,-8.882095,0.180858
+S,1,0.050000,0.182451896,-3.533963129e-01,-13.355353,0.177920
+S,2,0.050000,0.284264985,-3.502401622e-01,-16.647096,0.168262
+S,0,0.075000,0.121765152,-3.558503278e-01,-10.902295,0.118379
+S,1,0.075000,0.276189383,-3.516696126e-01,-16.358671,0.116803
+S,2,0.075000,0.429496695,-3.468564651e-01,-20.361031,0.105657
+S,0,0.100000,0.164307618,-3.552040604e-01,-12.634007,0.086959
+S,1,0.100000,0.371098124,-3.492526570e-01,-18.911648,0.086264
+S,2,0.100000,0.576154485,-3.428857285e-01,-23.500266,0.075656
+S,0,0.125000,0.207559285,-3.542319988e-01,-14.177532,0.068059
+S,1,0.125000,0.467020927,-3.465732963e-01,-21.171960,0.067561
+S,2,0.125000,0.724045381,-3.386050170e-01,-26.271036,0.060927
+S,0,0.150000,0.251449948,-3.531044442e-01,-15.585884,0.055432
+S,1,0.150000,0.563850235,-3.437642542e-01,-23.221781,0.055114
+S,2,0.150000,0.873020829,-3.342671533e-01,-28.768657,0.050641
+S,0,0.175000,0.295927804,-3.518877052e-01,-16.891018,0.046393
+S,1,0.175000,0.661505750,-3.408811333e-01,-25.110268,0.046358
+S,2,0.175000,1.023000677,-3.297357337e-01,-31.069095,0.043640
+S,0,0.200000,0.340952482,-3.506128434e-01,-18.113931,0.039605
+S,1,0.200000,0.759925676,-3.379417445e-01,-26.870278,0.039975
+S,2,0.200000,1.173889084,-3.251740030e-01,-33.203261,0.037420
+S,0,0.225000,0.386491320,-3.492962235e-01,-19.269294,0.034325
+S,1,0.225000,0.859059594,-3.349579586e-01,-28.524587,0.035131
+S,2,0.225000,1.325623235,-3.205706700e-01,-35.201515,0.032538
+S,0,0.250000,0.432517142,-3.479472760e-01,-20.367836,0.030111
+S,1,0.250000,0.958865203,-3.319379044e-01,-30.089765,0.031320
+S,2,0.250000,1.478163567,-3.158702166e-01,-37.090431,0.028833
+S,0,0.275000,0.479006848,-3.465718543e-01,-21.417683,0.026675
+S,1,0.275000,1.059306957,-3.288844530e-01,-31.578554,0.028233
+S,2,0.275000,1.631451836,-3.111382941e-01,-38.880803,0.025782
+S,0,0.300000,0.525940461,-3.451737913e-01,-22.425166,0.023828
+S,1,0.300000,1.160353924,-3.258003476e-01,-33.000825,0.025671
+S,2,0.300000,1.785439928,-3.064006014e-01,-40.582857,0.023253
+S,0,0.325000,0.573300464,-3.437557208e-01,-23.395331,0.021434
+S,1,0.325000,1.261978532,-3.226889165e-01,-34.364332,0.023503
+S,2,0.325000,1.940102667,-3.016213441e-01,-42.210021,0.021223
+S,0,0.350000,0.621071318,-3.423195425e-01,-24.332277,0.019396
+S,1,0.350000,1.364156289,-3.195523864e-01,-35.675404,0.021643
+S,2,0.350000,2.095417708,-2.967804061e-01,-43.772613,0.019569
+S,0,0.375000,0.669239095,-3.408666813e-01,-25.239387,0.017644
+S,1,0.375000,1.466865469,-3.163916776e-01,-36.939339,0.020030
+S,2,0.375000,2.251353137,-2.918949442e-01,-45.275897,0.018147
+S,0,0.400000,0.717791214,-3.393982362e-01,-26.119493,0.016125
+S,1,0.400000,1.570086515,-3.132073389e-01,-38.160596,0.018621
+S,2,0.400000,2.407874257,-2.869890243e-01,-46.723196,0.016889
+S,0,0.425000,0.766716221,-3.379150744e-01,-26.974992,0.014796
+S,1,0.425000,1.673801486,-3.100001857e-01,-39.342925,0.017381
+S,2,0.425000,2.564954157,-2.820686846e-01,-48.118697,0.015789
+S,0,0.450000,0.816003631,-3.364178964e-01,-27.807936,0.013626
+S,1,0.450000,1.777993765,-3.067712572e-01,-40.489505,0.016282
+S,2,0.450000,2.722576000,-2.771229242e-01,-49.467669,0.014853
+S,0,0.475000,0.865643782,-3.349072818e-01,-28.620100,0.012591
+S,1,0.475000,1.882647980,-3.035214898e-01,-41.603079,0.015301
+S,2,0.475000,2.880727766,-2.721379207e-01,-50.775186,0.014060
+S,0,0.500000,0.915627735,-3.333837203e-01,-29.413026,0.011669
+S,1,0.500000,1.987749960,-3.002515056e-01,-42.686058,0.014423
+S,2,0.500000,3.039395958,-2.671080586e-01,-52.045040,0.013362
+S,0,0.550000,1.016594342,-3.302993824e-01,-30.946425,0.010105
+S,1,0.550000,2.199245905,-2.936520429e-01,-44.768549,0.012913
+S,2,0.550000,3.358207992,-2.569363936e-01,-54.480259,0.012082
+S,0,0.600000,1.118843220,-3.271676413e-01,-32.417213,0.008836
+S,1,0.600000,2.412387400,-2.869745872e-01,-46.751408,0.011660
+S,2,0.600000,3.678854965,-2.466709655e-01,-56.785296,0.010876
+S,0,0.660000,1.243160025,-3.233499850e-01,-34.109598,0.007604
+S,1,0.660000,2.670211974,-2.788623538e-01,-49.015245,0.010405
+S,2,0.660000,4.065890065,-2.342419961e-01,-59.398874,0.009697
+S,0,0.750000,1.432779258,-3.175076636e-01,-36.519804,0.006186
+S,1,0.750000,3.060888119,-2.665011783e-01,-52.206023,0.008896
+S,2,0.750000,4.650823684,-2.152576749e-01,-63.061831,0.008664
+S,0,0.850000,1.647640231,-3.108615098e-01,-39.044037,0.005026
+S,1,0.850000,3.500120814,-2.525045070e-01,-55.505792,0.007622
+S,2,0.850000,5.306425760,-1.937027681e-01,-66.824128,0.007847
+S,0,1.000000,1.977597258,-3.006042468e-01,-42.579437,0.003806
+S,1,1.000000,4.168242399,-2.310088628e-01,-60.055643,0.006258
+S,2,1.000000,6.299703736,-1.606883488e-01,-71.947166,0.006272
+S,0,1.150000,2.316080865,-2.900200675e-01,-45.866384,0.002974
+S,1,1.150000,4.846442901,-2.089394067e-01,-64.210449,0.005264
+S,2,1.150000,7.303757696,-1.266716329e-01,-76.578695,0.004959
+S,0,1.300000,2.662456392,-2.791255432e-01,-48.947218,0.002384
+S,1,1.300000,5.533750954,-1.863132441e-01,-68.039516,0.004465
+S,2,1.300000,8.317352058,-9.171740305e-02,-80.803090,0.004102
+S,0,1.500000,3.135648513,-2.641392532e-01,-52.786245,0.001834
+S,1,1.500000,6.462946642,-1.553014174e-01,-72.723843,0.003602
+S,2,1.500000,9.681760505,-4.381383567e-02,-85.899592,0.003292
+S,0,1.700000,3.620842271,-2.486496101e-01,-56.365510,0.001450
+S,1,1.700000,7.405294956,-1.233532362e-01,-77.004975,0.002930
+S,2,1.700000,11.059607377,5.807332377e-03,-90.509367,0.002918
+S,0,2.000000,4.369168282,-2.245143148e-01,-61.328563,0.001056
+S,1,2.000000,8.840647335,-7.370604415e-02,-82.807061,0.002228
+S,2,2.000000,13.148032094,8.330017223e-02,-96.670866,0.002741
+S,0,2.500000,5.665033950,-1.820092556e-01,-68.728124,0.000658
+S,1,2.500000,11.282631197,1.356942675e-02,-91.178231,0.001563
+S,2,2.500000,16.676671746,2.206479561e-01,-105.380474,0.001853
+S,0,3.000000,7.013746476,-1.367985001e-01,-75.266092,0.000427
+S,1,3.000000,13.776205987,1.064826133e-01,-98.309771,0.001095
+S,2,3.000000,20.254109193,3.688868471e-01,-112.650818,0.002215
+P,0,0.050000,0.123699855,7.665538519e-03,2.462795,0.197527
+P,1,0.050000,0.221009982,6.149369912e-03,7.296511,0.187926
+P,2,0.050000,0.316409623,4.837940758e-03,15.577899,0.171527
+P,0,0.075000,0.183455165,6.655108358e-03,5.112926,0.130944
+P,1,0.075000,0.323965207,4.717095121e-03,16.501083,0.124374
+P,2,0.075000,0.456001333,2.983214194e-03,38.033093,0.121370
+P,0,0.100000,0.240800967,5.830711513e-03,8.731130,0.097520
+P,1,0.100000,0.416791318,3.484652788e-03,30.334804,0.094387
+P,2,0.100000,0.576281888,1.438500309e-03,66.543699,0.099365
+P,0,0.125000,0.294854106,5.087423439e-03,13.414043,0.077533
+P,1,0.125000,0.497322452,2.436147901e-03,47.491324,0.078902
+P,2,0.125000,0.688120443,3.338132022e-05,89.557861,0.083379
+P,0,0.150000,0.344768307,4.413427543e-03,19.167341,0.064513
+P,1,0.150000,0.567883077,1.529161106e-03,64.755049,0.069268
+P,2,0.150000,0.801332248,-1.360618465e-03,104.052250,0.070857
+P,0,0.175000,0.389943375,3.809130796e-03,25.847326,0.055612
+P,1,0.175000,0.633147479,6.989071262e-04,79.626140,0.061981
+P,2,0.175000,0.918184051,-2.769890158e-03,112.559839,0.061014
+P,0,0.200000,0.430209831,3.273186476e-03,33.156534,0.049272
+P,1,0.200000,0.696910203,-1.042946154e-04,91.355115,0.055906
+P,2,0.200000,1.038126351,-4.185081227e-03,117.569755,0.053013
+P,0,0.225000,0.465854100,2.799728769e-03,40.716568,0.044523
+P,1,0.225000,0.761274778,-9.069288137e-04,100.213788,0.050629
+P,2,0.225000,1.160345396,-5.594247180e-03,120.566401,0.046476
+P,0,0.250000,0.497471823,2.379642243e-03,48.173172,0.040757
+P,1,0.250000,0.827109189,-1.719246102e-03,106.783325,0.045976
+P,2,0.250000,1.284248531,-6.989266690e-03,122.363165,0.041153
+P,0,0.275000,0.525767729,2.002907830e-03,55.267245,0.037618
+P,1,0.275000,0.894612150,-2.542972872e-03,111.632136,0.041867
+P,2,0.275000,1.409456363,-8.364340786e-03,123.409545,0.036789
+P,0,0.300000,0.551410593,1.660316210e-03,61.849800,0.034914
+P,1,0.300000,0.963691291,-3.376261015e-03,115.217697,0.038246
+P,2,0.300000,1.535723193,-9.715422368e-03,123.965928,0.033199
+P,0,0.325000,0.574967669,1.344193096e-03,67.861044,0.032539
+P,1,0.325000,1.034161086,-4.216210034e-03,117.880052,0.035057
+P,2,0.325000,1.662881017,-1.103995793e-02,124.191455,0.030242
+P,0,0.350000,0.596893096,1.048464151e-03,73.299832,0.030436
+P,1,0.350000,1.105829021,-5.059937837e-03,119.863756,0.032248
+P,2,0.350000,1.790812288,-1.233611566e-02,124.187020,0.027785
+P,0,0.375000,0.617540747,7.684343858e-04,78.197749,0.028564
+P,1,0.375000,1.178525951,-5.904938666e-03,121.343015,0.029768
+P,2,0.375000,1.919434114,-1.360222687e-02,124.018394,0.025705
+P,0,0.400000,0.637183765,5.005024660e-04,82.601453,0.026893
+P,1,0.400000,1.252112542,-6.749140043e-03,122.442276,0.027573
+P,2,0.400000,2.048685742,-1.483675850e-02,123.729975,0.023910
+P,0,0.425000,0.656033064,2.419017514e-04,86.562131,0.025398
+P,1,0.425000,1.326476931,-7.590854381e-03,123.251275,0.025621
+P,2,0.425000,2.178519520,-1.603847351e-02,123.352968,0.022335
+P,0,0.450000,0.674252449,-9.506893155e-06,90.129827,0.024056
+P,1,0.450000,1.401529975,-8.428706929e-03,123.835539,0.023878
+P,2,0.450000,2.308896084,-1.720645482e-02,122.909996,0.020935
+P,0,0.475000,0.691970226,-2.553921709e-04,93.350746,0.022848
+P,1,0.475000,1.477200486,-9.261568793e-03,124.243584,0.022315
+P,2,0.475000,2.439782532,-1.833996924e-02,122.417705,0.019676
+P,0,0.500000,0.709287875,-4.970687252e-04,96.266237,0.021756
+P,1,0.500000,1.553431210,-1.008850206e-02,124.511842,0.020907
+P,2,0.500000,2.571151685,-1.943830659e-02,121.888383,0.018529
+P,0,0.550000,0.743031414,-9.717748234e-04,101.321680,0.019865
+P,1,0.550000,1.707395636,-1.172153694e-02,124.733573,0.018475
+P,2,0.550000,2.835252566,-2.152634328e-02,120.752855,0.016492
+P,0,0.600000,0.775963972,-1.439796488e-03,105.533613,0.018287
+P,1,0.600000,1.863140643,-1.332271758e-02,124.655843,0.016451
+P,2,0.600000,3.101057289,-2.346431705e-02,119.553130,0.014737
+P,0,0.660000,0.814860949,-1.998298263e-03,109.722079,0.016708
+P,1,0.660000,2.052109669,-1.519659167e-02,124.300062,0.014435
+P,2,0.660000,3.422111825,-2.558452422e-02,118.071132,0.012971
+P,0,0.750000,0.872674117,-2.838939496e-03,114.680304,0.014811
+P,1,0.750000,2.339321895,-1.789912744e-02,123.430324,0.012035
+P,2,0.750000,3.907624135,-2.833033894e-02,115.825698,0.010947
+P,0,0.850000,0.936974269,-3.787014578e-03,118.854308,0.013166
+P,1,0.850000,2.663145790,-2.073393981e-02,122.192296,0.009999
+P,2,0.850000,4.452155543,-3.074310763e-02,113.356971,0.009325
+P,0,1.000000,1.034795909,-5.251457274e-03,123.357629,0.011294
+P,1,1.000000,3.157082114,-2.462025206e-02,120.077881,0.007777
+P,2,1.000000,5.278026481,-3.303225199e-02,109.772246,0.007566
+P,0,1.150000,1.135204897,-6.776790571e-03,126.477403,0.009880
+P,1,1.150000,3.659810517,-2.802632037e-02,117.843980,0.006197
+P,2,1.150000,6.113672067,-3.364319010e-02,106.366727,0.006243
+P,0,1.300000,1.238750497,-8.367789595e-03,128.690892,0.008764
+P,1,1.300000,4.170467244,-3.091132300e-02,115.591488,0.005023
+P,2,1.300000,6.958118928,-3.248289899e-02,103.145067,0.005256
+P,0,1.500000,1.382132695,-1.059299102e-02,130.704237,0.007583
+P,1,1.500000,4.862544490,-3.388378872e-02,112.636065,0.003870
+P,2,1.500000,8.096373140,-2.802898903e-02,99.120986,0.004377
+P,0,1.700000,1.531819972,-1.293479615e-02,131.996621,0.006642
+P,1,1.700000,5.566292464,-3.578332458e-02,109.776481,0.003040
+P,2,1.700000,9.247218538,-2.008578130e-02,95.384575,0.003702
+P,0,2.000000,1.768246896,-1.665525024e-02,133.067051,0.005531
+P,1,2.000000,6.641623635,-3.645763209e-02,105.699098,0.002186
+P,2,2.000000,10.994274785,-1.229441464e-03,90.254986,0.002899
+P,0,2.500000,2.193264228,-2.335560722e-02,133.496224,0.004182
+P,1,2.500000,8.479897919,-3.120789422e-02,99.468051,0.001350
+P,2,2.500000,13.952555922,5.003414550e-02,82.779969,0.002437
+P,0,3.000000,2.655054015,-3.058371484e-02,133.010678,0.003220
+P,1,3.000000,10.367457582,-1.713029692e-02,93.873955,0.000908
+P,2,3.000000,16.957138629,1.278787667e-01,76.414287,0.002725
+END CSV n_alpha_trap_phase_points.csv
+
+APPENDIX E. Separable force: interpolated phase shift vs energy (440 rows)
+BEGIN CSV n_alpha_phase_shifts.csv
+partial_wave,E_cm_MeV,phase_from_n0_deg,phase_from_n1_deg,phase_from_n2_deg,phase_h0_squared_intercept_deg
+S,0.34,-18.088948,-18.115556,-18.16817,-18.206687
+S,0.3521,-18.403729,-18.429718,-18.480846,-18.518311
+S,0.364201,-18.713034,-18.738258,-18.787994,-18.824474
+S,0.376301,-19.017112,-19.041332,-19.089897,-19.125552
+S,0.388402,-19.316192,-19.339515,-19.386814,-19.421571
+S,0.400502,-19.610517,-19.633098,-19.678983,-19.712732
+S,0.412603,-19.900306,-19.922261,-19.966626,-19.999288
+S,0.424703,-20.185744,-20.207162,-20.249948,-20.281475
+S,0.436804,-20.467003,-20.487948,-20.529168,-20.559569
+S,0.448904,-20.744267,-20.764746,-20.804575,-20.833974
+S,0.461005,-21.017695,-21.037671,-21.076323,-21.104878
+S,0.473105,-21.287426,-21.306849,-21.344544,-21.372415
+S,0.485205,-21.553596,-21.572527,-21.609357,-21.636612
+S,0.497306,-21.816345,-21.834843,-21.870871,-21.897556
+S,0.509406,-22.075793,-22.093906,-22.129186,-22.155338
+S,0.521507,-22.332051,-22.349816,-22.384391,-22.410043
+S,0.533607,-22.585225,-22.602666,-22.63657,-22.661745
+S,0.545708,-22.835425,-22.852541,-22.885797,-22.910511
+S,0.557808,-23.082747,-23.09952,-23.132139,-23.1564
+S,0.569909,-23.327277,-23.343686,-23.375658,-23.399456
+S,0.582009,-23.569104,-23.585167,-23.616437,-23.639733
+S,0.59411,-23.808313,-23.824051,-23.854723,-23.877591
+S,0.60621,-24.044981,-24.060411,-24.090605,-24.113135
+S,0.618311,-24.279181,-24.294319,-24.324139,-24.346406
+S,0.630411,-24.510983,-24.525841,-24.555371,-24.577441
+S,0.642511,-24.740458,-24.755038,-24.784348,-24.806269
+S,0.654612,-24.967669,-24.981971,-25.011108,-25.032917
+S,0.666712,-25.192675,-25.206698,-25.235688,-25.257404
+S,0.678813,-25.415536,-25.429294,-25.458121,-25.479731
+S,0.690913,-25.636309,-25.649819,-25.678436,-25.699905
+S,0.703014,-25.855048,-25.868322,-25.896658,-25.917933
+S,0.715114,-26.071802,-26.084851,-26.112811,-26.133818
+S,0.727215,-26.286621,-26.299454,-26.326917,-26.347565
+S,0.739315,-26.499553,-26.512173,-26.539046,-26.559266
+S,0.751416,-26.710644,-26.723051,-26.749272,-26.769016
+S,0.763516,-26.919935,-26.932128,-26.957653,-26.976886
+S,0.775616,-27.127469,-27.139456,-27.164246,-27.182937
+S,0.787717,-27.333287,-27.345078,-27.369106,-27.387234
+S,0.799817,-27.537427,-27.549032,-27.572287,-27.589845
+S,0.811918,-27.739926,-27.751351,-27.773844,-27.790837
+S,0.824018,-27.940818,-27.95207,-27.973828,-27.990277
+S,0.836119,-28.140141,-28.15122,-28.172291,-28.188231
+S,0.848219,-28.337927,-28.348833,-28.369283,-28.384763
+S,0.86032,-28.534207,-28.544938,-28.564853,-28.579938
+S,0.87242,-28.729012,-28.73957,-28.75905,-28.773816
+S,0.884521,-28.922371,-28.932763,-28.951925,-28.96646
+S,0.896621,-29.114316,-29.124545,-29.143506,-29.157897
+S,0.908721,-29.304875,-29.314943,-29.333803,-29.348126
+S,0.920822,-29.494078,-29.503985,-29.522827,-29.537146
+S,0.932922,-29.681945,-29.691695,-29.710586,-29.724952
+S,0.945023,-29.868501,-29.878099,-29.897088,-29.911537
+S,0.957123,-30.053771,-30.06322,-30.082338,-30.096896
+S,0.969224,-30.237779,-30.247084,-30.266342,-30.281016
+S,0.981324,-30.420549,-30.429715,-30.449104,-30.463887
+S,0.993425,-30.602103,-30.611136,-30.630626,-30.645495
+S,1.005525,-30.782463,-30.791368,-30.81091,-30.825829
+S,1.017626,-30.961651,-30.970431,-30.989958,-31.004874
+S,1.029726,-31.139687,-31.148344,-31.16778,-31.182635
+S,1.041826,-31.31659,-31.325128,-31.344445,-31.359218
+S,1.053927,-31.492381,-31.5008,-31.51998,-31.534658
+S,1.066027,-31.667077,-31.67538,-31.694407,-31.708976
+S,1.078128,-31.840696,-31.848889,-31.867745,-31.882191
+S,1.090228,-32.013257,-32.021344,-32.040013,-32.054324
+S,1.102329,-32.184777,-32.192762,-32.21123,-32.225396
+S,1.114429,-32.355272,-32.363157,-32.381414,-32.395426
+S,1.12653,-32.524758,-32.532547,-32.550584,-32.564435
+S,1.13863,-32.69325,-32.700945,-32.718757,-32.732443
+S,1.150731,-32.860763,-32.868365,-32.88595,-32.899469
+S,1.162831,-33.027314,-33.034823,-33.05218,-33.065531
+S,1.174932,-33.192916,-33.200335,-33.217463,-33.230646
+S,1.187032,-33.357584,-33.364916,-33.381796,-33.394795
+S,1.199132,-33.521334,-33.52858,-33.545184,-33.557979
+S,1.211233,-33.684178,-33.691339,-33.707648,-33.720222
+S,1.223333,-33.846131,-33.853207,-33.869208,-33.881551
+S,1.235434,-34.007205,-34.014195,-34.029883,-34.041991
+S,1.247534,-34.167413,-34.174316,-34.189693,-34.201568
+S,1.259635,-34.326766,-34.333581,-34.348658,-34.360308
+S,1.271735,-34.485274,-34.492002,-34.506797,-34.518234
+S,1.283836,-34.642949,-34.649593,-34.664129,-34.675372
+S,1.295936,-34.799803,-34.806365,-34.820673,-34.831745
+S,1.308037,-34.955847,-34.962329,-34.976448,-34.987379
+S,1.320137,-35.111092,-35.117496,-35.131471,-35.142297
+S,1.332237,-35.26555,-35.271875,-35.285762,-35.296525
+S,1.344338,-35.41923,-35.425479,-35.439335,-35.450079
+S,1.356438,-35.572143,-35.578316,-35.592192,-35.602958
+S,1.368539,-35.724299,-35.730398,-35.744337,-35.755158
+S,1.380639,-35.875708,-35.881732,-35.89577,-35.906674
+S,1.39274,-36.02638,-36.032331,-36.046495,-36.057501
+S,1.40484,-36.176324,-36.182202,-36.196511,-36.207636
+S,1.416941,-36.325549,-36.331355,-36.34582,-36.357072
+S,1.429041,-36.474065,-36.479799,-36.494422,-36.505803
+S,1.441142,-36.621881,-36.627543,-36.642318,-36.653824
+S,1.453242,-36.769002,-36.774595,-36.789509,-36.801128
+S,1.465342,-36.915438,-36.920964,-36.935993,-36.947708
+S,1.477443,-37.061197,-37.066658,-37.081771,-37.093558
+S,1.489543,-37.206287,-37.211686,-37.226865,-37.238708
+S,1.501644,-37.350716,-37.356055,-37.371304,-37.383209
+S,1.513744,-37.494493,-37.499773,-37.515095,-37.527062
+S,1.525845,-37.637625,-37.642848,-37.658241,-37.67027
+S,1.537945,-37.78012,-37.785286,-37.800747,-37.812835
+S,1.550046,-37.921985,-37.927095,-37.942617,-37.954758
+S,1.562146,-38.063228,-38.068282,-38.083855,-38.096041
+S,1.574247,-38.203856,-38.208855,-38.224465,-38.236686
+S,1.586347,-38.343876,-38.348819,-38.36445,-38.376693
+S,1.598447,-38.483295,-38.488184,-38.503814,-38.516063
+S,1.610548,-38.62212,-38.626954,-38.64256,-38.654796
+S,1.622648,-38.760357,-38.765136,-38.780692,-38.792894
+S,1.634749,-38.898014,-38.902736,-38.918212,-38.930357
+S,1.646849,-39.035096,-39.03976,-39.055121,-39.067182
+S,1.65895,-39.171609,-39.176215,-39.191428,-39.203378
+S,1.67105,-39.307556,-39.312106,-39.327144,-39.338961
+S,1.683151,-39.442944,-39.447438,-39.462278,-39.473945
+S,1.695251,-39.577778,-39.58222,-39.596842,-39.608343
+S,1.707352,-39.712064,-39.716456,-39.730846,-39.742169
+S,1.719452,-39.845807,-39.850151,-39.864301,-39.875439
+S,1.731553,-39.979014,-39.983311,-39.997216,-40.008167
+S,1.743653,-40.11169,-40.115942,-40.129603,-40.140366
+S,1.755753,-40.24384,-40.248048,-40.261471,-40.272052
+S,1.767854,-40.37547,-40.379635,-40.392832,-40.403239
+S,1.779954,-40.506585,-40.510707,-40.523694,-40.53394
+S,1.792055,-40.63719,-40.64127,-40.654063,-40.664161
+S,1.804155,-40.76729,-40.771329,-40.783925,-40.793871
+S,1.816256,-40.89689,-40.900889,-40.913282,-40.923073
+S,1.828356,-41.025995,-41.029954,-41.042143,-41.051777
+S,1.840457,-41.15461,-41.15853,-41.170516,-41.179993
+S,1.852557,-41.28274,-41.286621,-41.298408,-41.30773
+S,1.864658,-41.410389,-41.414232,-41.425825,-41.434999
+S,1.876758,-41.537562,-41.541366,-41.552776,-41.561808
+S,1.888858,-41.664263,-41.668029,-41.679268,-41.688169
+S,1.900959,-41.790498,-41.794222,-41.805307,-41.81409
+S,1.913059,-41.91627,-41.919951,-41.930902,-41.939582
+S,1.92516,-42.041583,-42.045222,-42.056059,-42.064652
+S,1.93726,-42.166443,-42.170039,-42.180785,-42.18931
+S,1.949361,-42.290853,-42.294407,-42.305086,-42.313562
+S,1.961461,-42.414817,-42.418331,-42.428965,-42.437409
+S,1.973562,-42.538339,-42.541817,-42.552424,-42.560848
+S,1.985662,-42.661424,-42.664869,-42.675463,-42.683881
+S,1.997763,-42.784074,-42.78749,-42.798086,-42.806509
+S,2.009863,-42.906294,-42.909677,-42.920292,-42.928734
+S,2.021963,-43.028087,-43.031436,-43.042085,-43.050558
+S,2.034064,-43.149457,-43.15277,-43.163466,-43.171979
+S,2.046164,-43.270408,-43.273682,-43.284435,-43.292998
+S,2.058265,-43.390942,-43.394178,-43.404995,-43.413612
+S,2.070365,-43.511065,-43.51426,-43.525147,-43.533823
+S,2.082466,-43.630779,-43.633932,-43.644891,-43.653628
+S,2.094566,-43.750087,-43.753199,-43.76423,-43.773028
+S,2.106667,-43.868993,-43.872063,-43.883174,-43.892039
+S,2.118767,-43.987501,-43.990529,-44.001737,-44.010682
+S,2.130868,-44.105614,-44.1086,-44.119918,-44.128956
+S,2.142968,-44.223334,-44.226279,-44.237719,-44.246858
+S,2.155068,-44.340666,-44.343571,-44.35514,-44.364385
+S,2.167169,-44.457612,-44.460477,-44.47218,-44.481535
+S,2.179269,-44.574176,-44.577003,-44.588839,-44.598305
+S,2.19137,-44.69036,-44.693151,-44.705118,-44.714692
+S,2.20347,-44.806168,-44.808924,-44.821016,-44.830693
+S,2.215571,-44.921602,-44.924325,-44.936533,-44.946307
+S,2.227671,-45.036666,-45.039355,-45.051668,-45.061531
+S,2.239772,-45.151362,-45.154018,-45.166423,-45.176361
+S,2.251872,-45.265694,-45.268317,-45.280795,-45.290796
+S,2.263973,-45.379663,-45.382255,-45.394794,-45.404849
+S,2.276073,-45.493274,-45.495834,-45.508431,-45.518535
+S,2.288174,-45.606529,-45.609058,-45.621706,-45.631855
+S,2.300274,-45.719429,-45.721929,-45.734621,-45.74481
+S,2.312374,-45.83198,-45.83445,-45.84718,-45.857403
+S,2.324475,-45.944181,-45.946623,-45.959383,-45.969633
+S,2.336575,-46.056037,-46.058452,-46.071232,-46.081502
+S,2.348676,-46.167548,-46.169939,-46.18273,-46.193013
+S,2.360776,-46.278719,-46.281087,-46.293878,-46.304165
+S,2.372877,-46.389551,-46.391898,-46.404678,-46.414959
+S,2.384977,-46.500047,-46.502375,-46.515132,-46.525398
+S,2.397078,-46.610211,-46.612521,-46.625241,-46.635482
+S,2.409178,-46.720043,-46.722337,-46.735007,-46.745212
+S,2.421279,-46.829547,-46.831826,-46.84443,-46.854586
+S,2.433379,-46.938726,-46.940988,-46.953513,-46.963608
+S,2.445479,-47.047581,-47.049826,-47.062259,-47.072283
+S,2.45758,-47.156115,-47.158343,-47.170672,-47.180616
+S,2.46968,-47.264331,-47.26654,-47.278755,-47.288612
+S,2.481781,-47.37223,-47.37442,-47.386514,-47.396275
+S,2.493881,-47.479816,-47.481986,-47.49395,-47.503611
+S,2.505982,-47.587091,-47.58924,-47.601069,-47.610624
+S,2.518082,-47.694056,-47.696184,-47.707875,-47.71732
+S,2.530183,-47.800714,-47.802821,-47.814369,-47.823703
+S,2.542283,-47.907067,-47.909153,-47.920558,-47.929779
+S,2.554384,-48.013118,-48.015183,-48.026443,-48.035551
+S,2.566484,-48.118868,-48.120912,-48.132029,-48.141025
+S,2.578584,-48.224321,-48.226343,-48.237311,-48.246188
+S,2.590685,-48.329477,-48.331478,-48.342286,-48.351036
+S,2.602785,-48.434339,-48.43632,-48.446958,-48.455574
+S,2.614886,-48.53891,-48.54087,-48.551331,-48.559806
+S,2.626986,-48.64319,-48.645131,-48.655409,-48.663739
+S,2.639087,-48.747183,-48.749104,-48.759196,-48.767377
+S,2.651187,-48.85089,-48.852793,-48.862695,-48.870727
+S,2.663288,-48.954314,-48.956199,-48.965912,-48.973792
+S,2.675388,-49.057454,-49.059323,-49.068849,-49.076579
+S,2.687489,-49.160311,-49.162165,-49.171509,-49.179096
+S,2.699589,-49.262886,-49.264725,-49.273899,-49.281348
+S,2.711689,-49.365183,-49.367006,-49.376019,-49.383342
+S,2.72379,-49.467202,-49.469008,-49.477876,-49.485082
+S,2.73589,-49.568945,-49.570734,-49.579464,-49.586561
+S,2.747991,-49.670415,-49.672187,-49.680783,-49.687773
+S,2.760091,-49.771612,-49.773367,-49.781834,-49.788721
+S,2.772192,-49.872539,-49.874277,-49.88262,-49.889409
+S,2.784292,-49.973198,-49.974918,-49.983143,-49.989839
+S,2.796393,-50.07359,-50.075292,-50.083407,-50.090015
+S,2.808493,-50.173718,-50.175401,-50.183413,-50.189939
+S,2.820594,-50.273581,-50.275247,-50.283164,-50.289615
+S,2.832694,-50.373184,-50.374832,-50.382663,-50.389045
+S,2.844795,-50.472526,-50.474157,-50.481911,-50.488234
+S,2.856895,-50.57161,-50.573224,-50.580912,-50.587182
+S,2.868995,-50.670437,-50.672034,-50.679667,-50.685895
+S,2.881096,-50.769009,-50.77059,-50.77818,-50.784374
+S,2.893196,-50.867328,-50.868892,-50.87645,-50.882619
+S,2.905297,-50.965395,-50.966944,-50.974477,-50.980629
+S,2.917397,-51.063212,-51.064745,-51.072263,-51.078405
+S,2.929498,-51.16078,-51.162299,-51.169811,-51.175949
+S,2.941598,-51.258101,-51.259606,-51.26712,-51.273262
+S,2.953699,-51.355176,-51.356668,-51.364193,-51.370346
+S,2.965799,-51.452007,-51.453486,-51.461031,-51.467202
+S,2.9779,-51.548596,-51.550063,-51.557636,-51.563831
+S,2.99,-51.644943,-51.6464,-51.654008,-51.660235
+P,0.34,18.548635,18.460112,18.386638,18.323352
+P,0.3521,20.149535,20.048675,19.968865,19.900489
+P,0.364201,21.85419,21.736979,21.652927,21.581234
+P,0.376301,23.667329,23.529386,23.442897,23.369421
+P,0.388402,25.593585,25.430046,25.342318,25.268088
+P,0.400502,27.636341,27.442762,27.353982,27.279196
+P,0.412603,29.797378,29.570814,29.479684,29.403317
+P,0.424703,32.078496,31.815546,31.719941,31.640324
+P,0.436804,34.479886,34.173193,34.073713,33.991454
+P,0.448904,36.998586,36.640844,36.538106,36.453823
+P,0.461005,39.6309,39.213926,39.107949,39.021748
+P,0.473105,42.370777,41.88573,41.774437,41.684655
+P,0.485205,45.208284,44.647294,44.527607,44.431817
+P,0.497306,48.132538,47.4874,47.355583,47.250913
+P,0.509406,51.129332,50.391264,50.24439,50.128771
+P,0.521507,54.182097,53.341642,53.178251,53.050896
+P,0.533607,57.273355,56.320965,56.140021,56.000483
+P,0.545708,60.383175,59.31075,59.111734,58.959954
+P,0.557808,63.492284,62.29224,62.075214,61.91154
+P,0.569909,66.580512,65.247055,65.012712,64.837915
+P,0.582009,69.629399,68.157053,67.907144,67.722907
+P,0.59411,72.621282,71.005756,70.740721,70.547585
+P,0.60621,75.540986,73.779055,73.499117,73.297346
+P,0.618311,78.375296,76.465149,76.170685,75.960586
+P,0.630411,81.113703,79.05467,78.746191,78.528087
+P,0.642511,83.748132,81.540646,81.218791,80.993121
+P,0.654612,86.272964,83.918291,83.583904,83.351428
+P,0.666712,88.684804,86.1849,85.839003,85.600575
+P,0.678813,90.982198,88.339599,87.983351,87.739883
+P,0.690913,93.165424,90.383057,90.017717,89.770142
+P,0.703014,95.235674,92.317237,91.943971,91.692999
+P,0.715114,97.197411,94.145259,93.764914,93.511066
+P,0.727215,99.05187,95.870749,95.484104,95.22785
+P,0.739315,100.803495,97.497816,97.105615,96.847381
+P,0.751416,102.457678,99.030909,98.633859,98.374028
+P,0.763516,104.019081,100.474677,100.073442,99.812353
+P,0.775616,105.492544,101.834052,101.429043,101.166896
+P,0.787717,106.882488,103.113824,102.705325,102.442261
+P,0.799817,108.193697,104.318581,103.906866,103.643025
+P,0.811918,109.431523,105.452772,105.038232,104.773827
+P,0.824018,110.600463,106.520674,106.103865,105.839193
+P,0.836119,111.703788,107.526442,107.107791,106.843063
+P,0.848219,112.745724,108.474121,108.053832,107.789118
+P,0.86032,113.730303,109.367359,108.945598,108.680948
+P,0.87242,114.661307,110.209579,109.786488,109.521939
+P,0.884521,115.542136,111.003992,110.579691,110.315269
+P,0.896621,116.37593,111.753605,111.328195,111.063915
+P,0.908721,117.16575,112.461353,112.03479,111.770575
+P,0.920822,117.914443,113.129915,112.702089,112.437821
+P,0.932922,118.624657,113.761718,113.332718,113.068415
+P,0.945023,119.298744,114.359022,113.929009,113.664744
+P,0.957123,119.938625,114.923932,114.493048,114.228882
+P,0.969224,120.546358,115.458423,115.026776,114.762751
+P,0.981324,121.123879,115.964432,115.531999,115.268069
+P,0.993425,121.672988,116.443669,116.0104,115.746502
+P,1.005525,122.195357,116.897702,116.463545,116.199616
+P,1.017626,122.692543,117.327991,116.892892,116.628872
+P,1.029726,123.165992,117.735898,117.299798,117.035628
+P,1.041826,123.617142,118.122714,117.68554,117.421148
+P,1.053927,124.0476,118.48971,118.051431,117.786778
+P,1.066027,124.458486,118.837987,118.398615,118.133689
+P,1.078128,124.850797,119.168569,118.728117,118.462911
+P,1.090228,125.225466,119.482408,119.040893,118.775404
+P,1.102329,125.583366,119.780395,119.337838,119.072064
+P,1.114429,125.925315,120.063389,119.619788,119.353714
+P,1.12653,126.252079,120.33224,119.887524,119.621089
+P,1.13863,126.564395,120.587675,120.141778,119.874925
+P,1.150731,126.863269,120.830374,120.383237,120.115913
+P,1.162831,127.149464,121.060973,120.612545,120.344707
+P,1.174932,127.423585,121.280066,120.830398,120.562064
+P,1.187032,127.686199,121.488237,121.037392,120.768593
+P,1.199132,127.937838,121.686072,121.234046,120.96477
+P,1.211233,128.179003,121.874063,121.420847,121.151077
+P,1.223333,128.410164,122.052673,121.598254,121.327972
+P,1.235434,128.631765,122.222336,121.766698,121.495886
+P,1.247534,128.844263,122.38346,121.926585,121.655225
+P,1.259635,129.048161,122.536445,122.078299,121.806362
+P,1.271735,129.243842,122.68171,122.222203,121.949624
+P,1.283836,129.431662,122.8196,122.358637,122.085349
+P,1.295936,129.611957,122.950435,122.487987,122.213965
+P,1.308037,129.785044,123.074519,122.610628,122.33589
+P,1.320137,129.951223,123.192138,122.726839,122.451403
+P,1.332237,130.110776,123.303572,122.836889,122.560763
+P,1.344338,130.263971,123.409126,122.941029,122.66419
+P,1.356438,130.411063,123.509051,123.039499,122.761915
+P,1.368539,130.552291,123.603574,123.132526,122.854166
+P,1.380639,130.687882,123.692912,123.220325,122.941157
+P,1.39274,130.818133,123.777269,123.303099,123.023093
+P,1.40484,130.943369,123.856844,123.381044,123.100166
+P,1.416941,131.063776,123.931863,123.454363,123.172566
+P,1.429041,131.179529,124.002515,123.523311,123.240586
+P,1.441142,131.290795,124.068966,123.588059,123.304405
+P,1.453242,131.397734,124.131373,123.648767,123.364181
+P,1.465342,131.500495,124.189885,123.705585,123.420066
+P,1.477443,131.599224,124.244645,123.758655,123.472203
+P,1.489543,131.694056,124.295949,123.808115,123.520634
+P,1.501644,131.785123,124.34397,123.854093,123.565464
+P,1.513744,131.87255,124.388683,123.896715,123.606903
+P,1.525845,131.956454,124.430064,123.936098,123.645155
+P,1.537945,132.036967,124.468093,123.972358,123.680411
+P,1.550046,132.114306,124.502751,124.005653,123.71294
+P,1.562146,132.188592,124.534256,124.036112,123.742814
+P,1.574247,132.259923,124.563268,124.06383,123.7698
+P,1.586347,132.328396,124.589873,124.0889,123.793993
+P,1.598447,132.394101,124.61412,124.111408,123.815503
+P,1.610548,132.457125,124.636058,124.131441,123.834435
+P,1.622648,132.517551,124.655732,124.149078,123.850891
+P,1.634749,132.575459,124.673186,124.164396,123.864968
+P,1.646849,132.630925,124.688463,124.17747,123.876758
+P,1.65895,132.684022,124.701603,124.18837,123.886349
+P,1.67105,132.73482,124.712646,124.197183,123.893856
+P,1.683151,132.783386,124.721629,124.204025,123.899445
+P,1.695251,132.829785,124.728588,124.208961,123.903193
+P,1.707352,132.874078,124.733558,124.212046,123.90517
+P,1.719452,132.916325,124.736698,124.213333,123.905367
+P,1.731553,132.956583,124.738171,124.212875,123.90377
+P,1.743653,132.994906,124.738014,124.210722,123.900435
+P,1.755753,133.031348,124.736261,124.20692,123.895419
+P,1.767854,133.065957,124.732947,124.201517,123.888774
+P,1.779954,133.098855,124.728104,124.194557,123.880552
+P,1.792055,133.130169,124.721765,124.186082,123.870803
+P,1.804155,133.159943,124.713959,124.17618,123.859648
+P,1.816256,133.18822,124.704717,124.16492,123.84718
+P,1.828356,133.215041,124.694065,124.152337,123.833437
+P,1.840457,133.240445,124.682032,124.138464,123.818458
+P,1.852557,133.264471,124.668644,124.123334,123.802279
+P,1.864658,133.287156,124.653928,124.106978,123.784931
+P,1.876758,133.308534,124.63812,124.089426,123.766325
+P,1.888858,133.32864,124.621355,124.070707,123.746426
+P,1.900959,133.347507,124.603629,124.050849,123.72528
+P,1.913059,133.365166,124.584939,124.029879,123.702933
+P,1.92516,133.381649,124.565281,124.007832,123.679441
+P,1.93726,133.396983,124.544654,123.984788,123.654935
+P,1.949361,133.411199,124.523054,123.960781,123.62947
+P,1.961461,133.424323,124.500478,123.935832,123.603083
+P,1.973562,133.436383,124.476923,123.909964,123.575808
+P,1.985662,133.447403,124.452387,123.883195,123.547681
+P,1.997763,133.457408,124.426868,123.855547,123.518733
+P,2.009863,133.466423,124.400363,123.827039,123.488998
+P,2.021963,133.47447,124.372869,123.797688,123.458505
+P,2.034064,133.481572,124.344386,123.767513,123.427285
+P,2.046164,133.48775,124.314909,123.73653,123.395366
+P,2.058265,133.493026,124.284498,123.704779,123.362774
+P,2.070365,133.497419,124.253504,123.672318,123.329396
+P,2.082466,133.50095,124.221982,123.639162,123.295224
+P,2.094566,133.503636,124.189935,123.605328,123.260281
+P,2.106667,133.505497,124.157363,123.570828,123.224588
+P,2.118767,133.50655,124.124268,123.535677,123.188165
+P,2.130868,133.506812,124.090651,123.499886,123.151033
+P,2.142968,133.5063,124.056512,123.463469,123.113212
+P,2.155068,133.505031,124.021852,123.426439,123.074719
+P,2.167169,133.503019,123.986673,123.388805,123.035574
+P,2.179269,133.500279,123.950975,123.350582,122.995794
+P,2.19137,133.496828,123.914759,123.311811,122.955449
+P,2.20347,133.492701,123.878025,123.27253,122.914595
+P,2.215571,133.487956,123.840776,123.232746,122.873247
+P,2.227671,133.48261,123.80301,123.19247,122.831418
+P,2.239772,133.476681,123.76473,123.151709,122.789124
+P,2.251872,133.470182,123.725935,123.110474,122.746376
+P,2.263973,133.46313,123.686626,123.068771,122.703188
+P,2.276073,133.45554,123.646804,123.02661,122.659573
+P,2.288174,133.447424,123.606469,122.983998,122.615542
+P,2.300274,133.438799,123.565622,122.940942,122.571108
+P,2.312374,133.429676,123.524264,122.897452,122.526285
+P,2.324475,133.42007,123.482395,122.853575,122.481147
+P,2.336575,133.409992,123.440014,122.809329,122.435724
+P,2.348676,133.399455,123.39722,122.764721,122.389969
+P,2.360776,133.388472,123.354224,122.719755,122.343761
+P,2.372877,133.377053,123.311026,122.674436,122.297111
+P,2.384977,133.36521,123.267615,122.628769,122.25003
+P,2.397078,133.352954,123.223983,122.582759,122.202532
+P,2.409178,133.340296,123.180119,122.53641,122.154631
+P,2.421279,133.327246,123.136016,122.489728,122.106337
+P,2.433379,133.313814,123.091665,122.442716,122.057664
+P,2.445479,133.30001,123.047058,122.395402,122.008661
+P,2.45758,133.285844,123.002185,122.347937,121.959574
+P,2.46968,133.271325,122.95704,122.300307,121.910384
+P,2.481781,133.256461,122.911613,122.252465,121.861023
+P,2.493881,133.241262,122.865898,122.204367,121.811423
+P,2.505982,133.225736,122.819888,122.155968,121.76152
+P,2.518082,133.209892,122.773574,122.107227,121.711249
+P,2.530183,133.193738,122.72695,122.058101,121.660549
+P,2.542283,133.17728,122.680008,122.00855,121.609358
+P,2.554384,133.160528,122.632742,121.958534,121.557616
+P,2.566484,133.143489,122.585145,121.908014,121.505266
+P,2.578584,133.126169,122.537211,121.857055,121.452416
+P,2.590685,133.108577,122.488933,121.806032,121.399668
+P,2.602785,133.090718,122.440305,121.754973,121.347071
+P,2.614886,133.0726,122.39132,121.703867,121.294611
+P,2.626986,133.054229,122.341974,121.652702,121.242273
+P,2.639087,133.035612,122.292259,121.601468,121.190045
+P,2.651187,133.016754,122.24217,121.550154,121.137912
+P,2.663288,,122.191702,121.498749,121.085861
+P,2.675388,,122.141047,121.447244,121.033761
+P,2.687489,,122.090388,121.395627,120.981485
+P,2.699589,,122.039721,121.343891,120.92902
+P,2.711689,,121.98904,121.292024,120.876354
+P,2.72379,,121.938342,121.240017,120.823476
+P,2.73589,,121.88762,121.187862,120.770372
+P,2.747991,,121.836872,121.135549,120.717031
+P,2.760091,,121.786092,121.08307,120.663442
+P,2.772192,,121.735275,121.030416,120.609593
+P,2.784292,,121.684418,120.977578,120.555475
+P,2.796393,,121.633517,120.924548,120.501075
+P,2.808493,,121.582566,120.871318,120.446383
+P,2.820594,,121.531563,120.817881,120.391389
+P,2.832694,,121.480502,120.764227,120.336083
+P,2.844795,,121.429381,120.710413,120.280554
+P,2.856895,,121.378195,120.656562,120.225006
+P,2.868995,,121.32694,120.602673,120.169437
+P,2.881096,,121.275614,120.548738,120.113838
+P,2.893196,,121.224211,120.494751,120.0582
+P,2.905297,,121.172729,120.440706,120.002516
+P,2.917397,,121.121164,120.386595,119.946777
+P,2.929498,,121.069512,120.332413,119.890975
+P,2.941598,,121.017771,120.278153,119.835101
+P,2.953699,,120.965936,120.223809,119.779149
+P,2.965799,,120.914005,120.169376,119.723111
+P,2.9779,,120.861974,120.114847,119.666979
+P,2.99,,120.809841,120.060216,119.610745
+END CSV n_alpha_phase_shifts.csv
+
+APPENDIX F. Separable force: nested basis sizes, intrinsic energies (33 rows)
+BEGIN CSV separable_basis_convergence.csv
+hbar_omega0_MeV,alpha_620_MeV,alpha_380_MeV,S_small_MeV,S_medium_MeV,S_large_MeV,P_small_MeV,P_medium_MeV,P_large_MeV
+0.000000000,-28.840034144,-28.840034012,,,,,,
+0.012500000,-28.840015969,-28.840015838,-28.820284053,-28.820498832,-28.820603249,-28.808435200,-28.808650002,-28.808754772
+0.025000000,-28.839961446,-28.839961314,-28.800345634,-28.800560380,-28.800664187,-28.777310690,-28.777525579,-28.777630207
+0.050000000,-28.839743352,-28.839743221,-28.759390993,-28.759605592,-28.759707824,-28.715723854,-28.715939312,-28.716043497
+0.075000000,-28.839379866,-28.839379734,-28.717300157,-28.717514474,-28.717614713,-28.655604360,-28.655821291,-28.655924701
+0.100000000,-28.838870991,-28.838870859,-28.674251387,-28.674465308,-28.674563373,-28.597747569,-28.597967533,-28.598070024
+0.125000000,-28.838216734,-28.838216603,-28.630348234,-28.630561608,-28.630657449,-28.543035571,-28.543260911,-28.543362628
+0.150000000,-28.837417103,-28.837416972,-28.585660878,-28.585873572,-28.585967155,-28.492313492,-28.492547217,-28.492648796
+0.200000000,-28.835381759,-28.835381628,-28.494129246,-28.494340278,-28.494429277,-28.404808294,-28.405067452,-28.405171928
+0.250000000,-28.832765060,-28.832764929,-28.399954430,-28.400163463,-28.400247917,-28.334892650,-28.335182229,-28.335293237
+0.275000000,-28.831238740,-28.831238609,-28.351941729,-28.352149648,-28.352231892,-28.305052045,-28.305356145,-28.305471011
+0.300000000,-28.829567132,-28.829567001,-28.303339843,-28.303546580,-28.303626671,-28.277720273,-28.278037771,-28.278156539
+0.325000000,-28.827750255,-28.827750124,-28.254166296,-28.254371792,-28.254449790,-28.252330359,-28.252660018,-28.252782586
+0.350000000,-28.825788131,-28.825788001,-28.204436635,-28.204640845,-28.204716813,-28.228428223,-28.228768849,-28.228895035
+0.375000000,-28.823680786,-28.823680655,-28.154164798,-28.154367689,-28.154441690,-28.205659935,-28.206010443,-28.206140038
+0.400000000,-28.821428243,-28.821428113,-28.103363384,-28.103564934,-28.103637029,-28.183752259,-28.184111691,-28.184244478
+0.450000000,-28.816487678,-28.816487548,-28.000216741,-28.000415579,-28.000484048,-28.141721793,-28.142096676,-28.142235229
+0.500000000,-28.810966678,-28.810966548,-27.895077728,-27.895273856,-27.895338943,-28.101147419,-28.101535210,-28.101678803
+0.600000000,-28.798184469,-28.798184340,-27.679091405,-27.679282213,-27.679341249,-28.021660417,-28.022068566,-28.022220497
+0.750000000,-28.774665475,-28.774665348,-27.341651439,-27.341834670,-27.341886217,-27.901400423,-27.901830102,-27.901991359
+1.000000000,-28.723905137,-28.723905013,-26.746093407,-26.746265720,-26.746307879,-27.688486751,-27.688937999,-27.689109228
+1.250000000,-28.658745915,-28.658745795,-26.112390983,-26.112554674,-26.112590047,-27.454241274,-27.454703018,-27.454879577
+1.500000000,-28.579263777,-28.579263663,-25.443428320,-25.443584917,-25.443615265,-27.196487645,-27.196952506,-27.197131083
+2.000000000,-28.377706932,-28.377706829,-24.008370919,-24.008515394,-24.008538650,-26.608827958,-26.609284480,-26.609460036
+2.500000000,-28.120114846,-28.120114756,-22.454929828,-22.455062803,-22.455080896,-25.926248129,-25.926684353,-25.926850618
+3.000000000,-27.807543873,-27.807543796,-20.793662636,-20.793783306,-20.793797397,-25.151927031,-25.152336573,-25.152489859
+4.000000000,-27.022329695,-27.022329642,-17.180333066,-17.180427682,-17.180436314,-23.342649978,-23.342998860,-23.343121845
+5.000000000,-26.032571067,-26.032571032,-13.222139224,-13.222210752,-13.222216485,-21.209519719,-21.209806924,-21.209900426
+6.000000000,-24.849391138,-24.849391114,-8.959960766,-8.960015316,-8.960019650,-18.778602651,-18.778831118,-18.778899520
+7.000000000,-23.483879058,-23.483879040,-4.426472973,-4.426515861,-4.426519486,-16.073106683,-16.073281617,-16.073330111
+8.000000000,-21.946712136,-21.946712122,0.351407243,0.351372399,0.351369146,-13.113603588,-13.113732285,-13.113765704
+10.000000000,-18.397038216,-18.397038207,10.553033908,10.553011677,10.553009108,-6.503611408,-6.503673714,-6.503688390
+12.000000000,-14.272841058,-14.272841052,21.499172556,21.499160594,21.499159063,0.927616467,0.927589688,0.927583685
+END CSV separable_basis_convergence.csv
+
+APPENDIX G. Local force: P-minus-alpha reference-frequency sensitivity (24 rows)
+BEGIN CSV local_reference_check.csv
+hbar_omega0_MeV,CG_ref_MeV,PT1_ref_MeV,PT2_ref_MeV,PT3_ref_MeV,PT3_scale_0.90_MeV,PT3_scale_1.10_MeV
+0.000000000,-11.831247133,-10.318525867,-11.290410871,-11.483335807,-11.616863871,-11.275092722
+0.100000000,-11.830745863,-10.318112492,-11.289997498,-11.482911947,-11.616419004,-11.274688188
+0.250000000,-11.828114637,-10.315942278,-11.287827322,-11.480686742,-11.614083525,-11.272564425
+0.500000000,-11.818723436,-10.308191510,-11.280077153,-11.472740356,-11.605743592,-11.264980147
+1.000000000,-11.781251290,-10.277188442,-11.249083654,-11.440966948,-11.572400434,-11.234652232
+2.000000000,-11.632752558,-10.153176166,-11.125224500,-11.314067309,-11.439292715,-11.113487593
+3.000000000,-11.389623343,-9.946489041,-10.919200897,-11.103256371,-11.218386252,-10.912068467
+4.000000000,-11.056962189,-9.657127065,-10.631625328,-10.809562185,-10.911082783,-10.631174884
+5.000000000,-10.640195692,-9.285090239,-10.263355268,-10.434414733,-10.519329017,-10.271893116
+6.000000000,-10.144606577,-8.830378562,-9.815493187,-9.979636647,-10.045600907,-9.835609916
+7.000000000,-9.575141487,-8.292992036,-9.289386545,-9.447431266,-9.492883430,-9.324005104
+8.000000000,-8.936356692,-7.672930659,-8.686627796,-8.840368048,-8.864645878,-8.739042504
+9.000000000,-8.232422639,-6.970194432,-8.009054387,-8.161365320,-8.164812651,-8.082959239
+10.000000000,-7.467150590,-6.184783355,-7.258748760,-7.413670384,-7.397729557,-7.358253374
+11.000000000,-6.644025647,-5.316697427,-6.438038346,-6.600836962,-6.568125625,-6.567669914
+12.000000000,-5.766239838,-4.365936649,-5.549495573,-5.726699996,-5.681070419,-5.714185155
+13.000000000,-4.836722887,-3.332501021,-4.595937858,-4.795347783,-4.741926860,-4.800989382
+14.000000000,-3.858169940,-2.216390543,-3.580427615,-3.811091473,-3.756299555,-3.831467931
+15.000000000,-2.833066195,-1.017605214,-2.506272247,-2.778431896,-2.729978637,-2.809180591
+16.000000000,-1.763708639,0.263854965,-1.377024154,-1.702023752,-1.668879103,-1.737839367
+17.000000000,-0.652225172,1.627989994,-0.196480726,-0.586637139,-0.578975671,-0.621284593
+18.000000000,0.499408561,3.074799873,1.031315654,0.562883573,0.533766869,0.536540602
+19.000000000,1.689354367,4.604284602,2.302077608,1.741663516,1.663467787,1.731617479
+20.000000000,2.915898457,6.216444182,3.611272767,2.944843754,2.804409042,2.959880512
+END CSV local_reference_check.csv
+
+END OF BENCHMARK NOTE

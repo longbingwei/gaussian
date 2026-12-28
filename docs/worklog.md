@@ -1,3 +1,10 @@
+# 2026-12-28: R291 Commit benchmark tables
+
+- Added the two benchmark tables `docs/4N_L1_HO_Benchmarks.txt`
+  (A=4 trapped L=1) and `docs/n_alpha_HO_Benchmarks.txt` (A=5
+  neutron-alpha intrinsic trap) to version control.
+- Documentation/data-only; committed locally, no push.
+
 # 2026-12-28: R290 Register priority directives and R288 audit residuals
 
 - `docs/open-items.md`: registered the top-priority O67 Coulomb and O69
