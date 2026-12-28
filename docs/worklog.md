@@ -1,3 +1,53 @@
+# 2026-12-28: R297 Move table/EFT/SVM headers, kernels and tests to extended
+
+- Physically moved the table/EFT headers (`Momentum.h`, `TablePotential.h`,
+  `EftOperators.h`, `ExplicitMomentum.h`, `ExplicitTensor.h`, `DWave.h`)
+  and the SVM headers (`Svm.h`, `ResponseSvm.h`, `SvmSpec.h`,
+  `ResponseSvmSpec.h`) to `cpp/inc-extended/gausscode/` (same
+  `gausscode/` include spelling), and moved `Momentum.cpp`,
+  `EftOperators.cpp`, `ExplicitMomentum.cpp`, `ExplicitTensor.cpp`,
+  `DWave.cpp` and `TablePotential.cpp` into `gausscode_extended`.
+  `TablePotential.cpp` left `gausscode_legacy_core`.
+- Extracted table kernels from mixed core files: `SpinLocalTable.cpp`
+  (`momentumSpinLocalPotential`), `ClusterSpinTable.cpp`
+  (`clusterNNTableTerms`, `buildClusterPairWavePotential`),
+  `ExplicitSpinTable.h/.cpp` (the `TablePotentialSet` overload of
+  `explicitSectorStates`), and `TableKernels.h` declarations.
+  Exposed the shared `clusterKetBuffersCached` helper from `ClusterSpin.h`.
+  Core `ExplicitSpin.h`, `ClusterSpin.h`, `SpinLocal.h` and `Solver.cpp`
+  are now analytic-only with no transitive table headers.
+- Core seam cleanup: `SolveExtras` uses `extraPotentials[0..1]` plus a
+  dedicated `clusterOrbitalPotential` field instead of overloaded index
+  2; `estimateMemory` takes an explicit extra-operator count (S+P table
+  matrices counted for the n-alpha `both` channel); removed the unused
+  `physConst` parameter from `explicitSectorTablePotential` and leftover
+  `<map>`/`<mutex>` includes in `SvmInternal.cpp`.
+- Moved `TestDWave`, `TestEftOperators`, `TestMomentum`,
+  `TestExplicitTensor`, `TestPerturbation`, `TestTaylor` and
+  `TestExplicitMomentum` out of the default test list into the
+  `gausscode_extended` test suite (`gausscode_add_extended_test`, also
+  used for `TestNNProducer` when fdv2 is configured); `TestTwoRunnerEngine`
+  guards its table/EFT parity blocks behind `GAUSSCODE_BUILD_EXTENDED_PHYSICS`
+  and links extended when enabled. Added `TestDefaultIsolation`
+  (`cmake/CheckDefaultIsolation.cmake`) asserting moved headers live only
+  under `cpp/inc-extended`, default sources never include extended/table/
+  EFT/SVM headers, and the core archive plus `gausscode`/`gausscode-expert`
+  contain no forbidden symbols.
+- Audit follow-ups folded in: expanded `TestExtendedBackend` with SU(4)
+  alpha-grounds/A=5/6 direct table-extra checks and cluster L=2 SVM
+  `tableForce` coverage, added nonzero table-shift assertions for the
+  spin-local cluster SVM seam, restored a table-carrying direct solve
+  check in `TestSvm`, and documented the A=3/4 `explicitReferenceSvm`
+  `tableForce` rejection.
+- Updated `CMakeLists.txt`, `README.md`, `AGENTS.md`, `docs/solver.md`,
+  `docs/testing.md`, `docs/forces.md` and `docs/open-items.md` (O66).
+- Gates: full legacy+extended CTest `-LE "heavy|benchmark"` 100/100,
+  `-L heavy` 4/4 (160 s), legacy Python unittest 23/23, reference-data
+  check OK, default-only build and CTest 21/21, extended-only build and
+  CTest 29/29, GCC/OpenMP-off portability build plus `TestDefaultIsolation`,
+  clang-format dry-run and `git diff --check` clean.
+- Committed locally as R297; no push.
+
 # 2026-12-28: R296b Make core Interaction/Solver table-free via SolveExtras
 
 - Removed `Interaction::nn`/`nnTable` and the `Momentum.h` include from

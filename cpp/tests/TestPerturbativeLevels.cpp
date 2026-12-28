@@ -43,6 +43,7 @@
 #include "gausscode/Taylor.h"
 #include "gausscode/extended/TableSolver.h"
 
+#include "gausscode/extended/ExplicitSpinTable.h"
 using namespace gausscode;
 
 namespace {

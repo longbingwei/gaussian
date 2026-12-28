@@ -4,12 +4,16 @@
 // deferred (O64) and checked as not computed.
 #include "gausscode/Cluster.h"
 #include "gausscode/ClusterSpin.h"
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
 #include "gausscode/EftOperators.h"
+#endif
 #include "gausscode/Engine.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/MetricMap.h"
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
 #include "gausscode/Momentum.h"
+#endif
 #include "gausscode/OperatorModel.h"
 #ifdef GAUSSCODE_BUILD_LEGACY_CLI
 #include "gausscode/PerturbativeSector.h"
@@ -31,6 +35,9 @@
 #include <omp.h>
 #endif
 
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
+#include "gausscode/extended/TableKernels.h"
+#endif
 using namespace gausscode;
 
 namespace {
@@ -484,6 +491,7 @@ int main() {
     const Fixture fx = readFixture(toy + "nalpha.txt");
     const Basis basis = fx.basis;
     const double R = 1.7;
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
     const RadialGrid grid = glTailGrid(64, 32, 8.0);
     const SeparablePairForce sep{-12.0, R, -6.0, R};
     const NNTable unit = separableTable(grid, 1.0, R);
@@ -507,8 +515,12 @@ int main() {
     }
     CHECK(scale0 > 1e-10);
     CHECK(max0 <= 1e-7 * std::max(1.0, scale0));
+#endif
 
     const DerivativePairForce dp{0.08, -0.03, R};
+    const std::vector<double> analytic2 =
+        buildClusterDerivativePairPotential(5, basis, dp, 1);
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
     const PhysConst pc;
     EftRegulator reg;
     reg.lambdaMev = (2.0 / R) * pc.hbarC;
@@ -521,8 +533,6 @@ int main() {
     cc.c2sMevFm5 = std::sqrt(2.0 / kPi) * R * R * R * dp.singletC2MevFm2;
     cc.c2tMevFm5 = std::sqrt(2.0 / kPi) * R * R * R * dp.tripletC2MevFm2;
     const NNTable contact = eftContactTable(grid, cc, reg);
-    const std::vector<double> analytic2 =
-        buildClusterDerivativePairPotential(5, basis, dp, 1);
     const std::vector<double> table2 =
         buildClusterLinearPairWavePotential(5, basis, contact);
     double max2 = 0.0, scale2 = 0.0;
@@ -532,6 +542,7 @@ int main() {
     }
     CHECK(scale2 > 1e-10);
     CHECK(max2 <= 1e-5 * std::max(1.0, scale2));
+#endif
 
     // Width-derivative finite difference: S^(2) = -2/R dS0/dR + 6/R^2 S0.
     const double h = 1e-5;
@@ -746,6 +757,7 @@ int main() {
       const Basis &basis = fx.basis;
       const std::vector<double> got =
           buildClusterDerivativePairPotential(c.particles, basis, dp, 0);
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
       const NNTable contact = eftContactTable(grid, cc, reg);
       const std::vector<double> table =
           buildClusterPairWavePotential(c.particles, basis, contact);
@@ -756,6 +768,7 @@ int main() {
       }
       CHECK(scale > 1e-10);
       CHECK(maxd <= 1e-5 * std::max(1.0, scale));
+#endif
 
       const SeparablePairForce sep0{dp.singletC2MevFm2, R, dp.tripletC2MevFm2,
                                     R};
@@ -955,11 +968,13 @@ int main() {
     const double rangeFm = 2.0;
     const SeparablePairForce sep{-12.0, 1.7, -6.0, 1.7};
     const DerivativePairForce dp{0.5, 0.25, 1.7};
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
     NNTable table;
     table.p = {0.4, 0.8};
     table.w = {0.2, 0.15};
     table.s1s0 = {0.5, 0.1, 0.1, 0.3};
     table.s3s1 = {0.3, -0.05, -0.05, 0.2};
+#endif
     auto maxDiff = [](const std::vector<double> &a,
                       const std::vector<double> &b) {
       CHECK(a.size() == b.size());
@@ -1007,10 +1022,12 @@ int main() {
         buildClusterSpinMatrices(6, b6, rangeFm, pc, 0);
     const ClusterSpinMatrices spin6L2Serial =
         buildClusterSpinMatrices(6, b6, rangeFm, pc, 2);
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
     const std::vector<double> pw5Serial =
         buildClusterPairWavePotential(5, b5, table);
     const std::vector<double> pw6Serial =
         buildClusterPairWavePotential(6, b6, table);
+#endif
     const std::unique_ptr<Engine> clusterEngine = makeClusterEngine();
     const RunResult h0ClusterSerial = clusterEngine->solve(makeH0ClusterReq());
     omp_set_num_threads(4);
@@ -1024,10 +1041,12 @@ int main() {
         buildClusterSpinMatrices(6, b6, rangeFm, pc, 0);
     const ClusterSpinMatrices spin6L2Parallel =
         buildClusterSpinMatrices(6, b6, rangeFm, pc, 2);
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
     const std::vector<double> pw5Parallel =
         buildClusterPairWavePotential(5, b5, table);
     const std::vector<double> pw6Parallel =
         buildClusterPairWavePotential(6, b6, table);
+#endif
     const RunResult h0ClusterParallel =
         clusterEngine->solve(makeH0ClusterReq());
     // Invalid (non-SPD) widths must still throw cleanly out of the new
@@ -1035,6 +1054,7 @@ int main() {
     Basis badBasis = syntheticClusterBasis(5, 16);
     badBasis.widths[0] = -1.0;
     bool badThrew = false;
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
     try {
       (void)buildClusterPairWavePotential(5, badBasis, table);
     } catch (const std::exception &) {
@@ -1042,6 +1062,7 @@ int main() {
     }
     CHECK(badThrew);
     badThrew = false;
+#endif
     try {
       (void)buildClusterSpinMatrices(5, badBasis, rangeFm, pc, 2);
     } catch (const std::exception &) {
@@ -1054,8 +1075,10 @@ int main() {
     CHECK(maxDiff(dpSerial, dpParallel));
     checkSpin(spin6Serial, spin6Parallel);
     checkSpin(spin6L2Serial, spin6L2Parallel);
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
     CHECK(maxDiff(pw5Serial, pw5Parallel));
     CHECK(maxDiff(pw6Serial, pw6Parallel));
+#endif
     CHECK(h0ClusterSerial.rows.size() == 1);
     CHECK(h0ClusterParallel.rows.size() == 1);
     if (h0ClusterSerial.rows.size() == 1 &&

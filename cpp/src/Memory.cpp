@@ -86,7 +86,10 @@ std::size_t symEigenWorkspaceBytes(int n) {
 MemoryEstimate estimateMemory(int particles, const Basis &basis,
                               const Interaction &force,
                               const std::vector<double> *ketWeights,
-                              bool extraPotential) {
+                              int extraPotentialOperators) {
+  if (extraPotentialOperators < 0)
+    throw std::invalid_argument(
+        "estimateMemory: extraPotentialOperators must be nonnegative");
   if (particles < 2 || particles > 6)
     throw std::invalid_argument("estimateMemory supports A=2..6");
   if (basis.particles != particles || basis.dim != particles - 1 ||
@@ -114,14 +117,16 @@ MemoryEstimate estimateMemory(int particles, const Basis &basis,
     const std::size_t sq = checkedProduct3(N, N, 8, "spin-local matrices");
     if (particles == 5 || particles == 6) {
       // ClusterSpinMatrices (5 full matrices), operators, canonicalize
-      // copies, map C/Ritz outputs and the pair-block table; an optional
-      // extra potential and many-body-term blocks add one operator each.
+      // copies, map C/Ritz outputs and the pair-block table; extra
+      // potential operators and many-body-term blocks add one each.
       const std::size_t npair = (std::size_t)particles * (particles - 1) / 2;
       const std::size_t pairBlockBytes = checkedProduct3(
           checkedProduct3(factorial(particles), npair, 1,
                           "cluster pair blocks"),
           components * components, 8, "cluster pair block bytes");
-      const std::size_t extra = (extraPotential ? 1 : 0) + force.terms.size();
+      const std::size_t extra =
+          static_cast<std::size_t>(extraPotentialOperators) +
+          force.terms.size();
       e.operatorBytes = (15 + extra) * sq + pairBlockBytes;
       e.workspaceBytes = symEigenWorkspaceBytes((int)N);
       return e;

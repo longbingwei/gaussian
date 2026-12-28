@@ -18,7 +18,7 @@
 #include "gausscode/Orbital.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
-#include "gausscode/SpinLocal.h"
+#include "gausscode/extended/TableKernels.h"
 
 namespace gausscode {
 
@@ -133,9 +133,7 @@ std::vector<double> explicitSectorTablePotential(int particles,
                                                  const Basis &basis,
                                                  const Interaction &force,
                                                  const NNTable &table, int twoS,
-                                                 int twoT, int orbitalL,
-                                                 const PhysConst &physConst) {
-  (void)physConst;
+                                                 int twoT, int orbitalL) {
   if (force.kind != "spin-local")
     throw std::invalid_argument(
         "explicitSectorTablePotential: table H0 needs spin-local force");
@@ -220,8 +218,7 @@ tableAlphaGrounds(const std::vector<double> &traps, const Interaction &force,
       table.findBlock(0, 0, 0, 0, 1) || table.findBlock(0, 0, 1, 1, 0);
   std::vector<double> extra;
   if (hasL0Block)
-    extra =
-        explicitSectorTablePotential(4, xb, force, table, 0, 0, 0, physConst);
+    extra = explicitSectorTablePotential(4, xb, force, table, 0, 0, 0);
   std::vector<double> grounds;
   grounds.reserve(traps.size());
   for (double h0 : traps) {

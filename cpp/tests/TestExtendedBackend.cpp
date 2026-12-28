@@ -144,6 +144,139 @@ int main() {
     const ExplicitSectorStates st = clusterSpinReferenceStates(
         5, b5, spin, 0, opt.trapMev, opt.overlapTolerance, 0.0, pc, sx);
     CHECK_CLOSE(res.initialEnergy, st.values.at(0), 1e-10);
+    SvmOptions noTable = opt;
+    noTable.tableForce.reset();
+    const SvmResult plain =
+        explicitReferenceSvm(5, spin, b5, empty, 0, 0, noTable);
+    CHECK(std::fabs(res.initialEnergy - plain.initialEnergy) > 1e-10);
+  }
+
+  // SU(4) table alpha-reference path and A=5/6 direct table extras.
+  {
+    NNTable t;
+    t.p = {0.4, 0.8};
+    t.w = {0.2, 0.15};
+    t.s1s0 = {-1.0, -0.2, -0.2, -0.8};
+    t.s3s1 = {-2.0, -0.4, -0.4, -1.5};
+    Basis b5;
+    b5.particles = 5;
+    b5.dim = 4;
+    b5.shapes = 1;
+    b5.widths.assign(16, 0.0);
+    for (int a = 0; a < 4; ++a)
+      b5.widths[(size_t)a * 4 + a] = 1.0 + 0.1 * a;
+    b5.directions = {1.0, 0.0, 0.0, 0.0};
+    Basis a4;
+    a4.particles = 4;
+    a4.dim = 3;
+    a4.shapes = 1;
+    a4.widths.assign(9, 0.0);
+    for (int a = 0; a < 3; ++a)
+      a4.widths[(size_t)a * 3 + a] = 1.0 + 0.1 * a;
+    a4.directions = {1.0, 0.0, 0.0};
+    const Interaction su4 =
+        makeInteraction("separable", 1.5, 0.0, 0.0, true, true, true);
+    const std::vector<double> traps = {20.0};
+    const std::vector<double> alphaTable =
+        tableAlphaGrounds(traps, su4, a4, t, 1e-8, pc, 0.0, false);
+    const std::vector<double> alphaExtra = su4TablePotential(4, a4, t);
+    std::vector<double> alphaManual;
+    {
+      SolveExtras ax;
+      ax.extraPotentials[0] = &alphaExtra;
+      const SolveResult ar =
+          solveNucleus(4, traps, su4, a4, 1, 1e-8, "0", 0.0, nullptr, nullptr,
+                       nullptr, EigenOptions{}, nullptr, pc, ax);
+      alphaManual.push_back(ar.levels.at(0).energyMev);
+    }
+    CHECK_CLOSE(alphaTable.at(0), alphaManual.at(0), 1e-10);
+    const SolveResult alphaPlain =
+        solveNucleus(4, traps, su4, a4, 1, 1e-8, "0", 0.0, nullptr, nullptr,
+                     nullptr, EigenOptions{}, nullptr, pc);
+    CHECK(std::fabs(alphaTable.at(0) - alphaPlain.levels.at(0).energyMev) >
+          1e-10);
+    std::vector<double> extra5 = su4TablePotential(5, b5, t);
+    SolveExtras x5;
+    x5.extraPotentials[0] = &extra5;
+    x5.alphaGroundsOverride = &alphaTable;
+    const SolveResult withT5 =
+        solveNalpha(traps, su4, b5, a4, 1, 1e-8, "S", nullptr, nullptr,
+                    EigenOptions{}, nullptr, pc, nullptr, 0.0, x5);
+    const SolveResult plain5 =
+        solveNalpha(traps, su4, b5, a4, 1, 1e-8, "S", nullptr, nullptr,
+                    EigenOptions{}, nullptr, pc);
+    CHECK(withT5.levels.size() == 1 && plain5.levels.size() == 1);
+    CHECK(std::isfinite(*withT5.levels.at(0).relativeEnergyMev));
+    CHECK(std::fabs(*withT5.levels.at(0).relativeEnergyMev -
+                    *plain5.levels.at(0).relativeEnergyMev) > 1e-10);
+
+    Basis b6;
+    b6.particles = 6;
+    b6.dim = 5;
+    b6.shapes = 1;
+    b6.widths.assign(25, 0.0);
+    for (int a = 0; a < 5; ++a)
+      b6.widths[(size_t)a * 5 + a] = 1.0 + 0.05 * a;
+    b6.directions = {1.0, 0.0, 0.0, 0.0, 0.0};
+    const std::vector<double> alpha6 =
+        tableAlphaGrounds(traps, su4, a4, t, 1e-8, pc, 0.0, true);
+    CHECK(alpha6.size() == 1 && std::isfinite(alpha6.at(0)));
+    std::vector<double> extra6 = su4TablePotential(6, b6, t);
+    SolveExtras x6;
+    x6.extraPotentials[0] = &extra6;
+    x6.alphaGroundsOverride = &alpha6;
+    const SolveResult withT6 =
+        solveA6(traps, su4, b6, a4, 1, 1e-8, nullptr, nullptr, EigenOptions{},
+                nullptr, pc, nullptr, 0.0, x6);
+    CHECK(withT6.levels.size() == 1);
+    CHECK(std::isfinite(*withT6.levels.at(0).relativeEnergyMev));
+  }
+
+  // Cluster L=2 reference SVM table input flows through
+  // SvmOptions::tableForce into the orbital reference solve.
+  {
+    NNTable t;
+    t.p = {0.4, 0.8};
+    t.w = {0.2, 0.15};
+    t.s1s0 = {-1.0, -0.2, -0.2, -0.8};
+    t.s3s1 = {-2.0, -0.4, -0.4, -1.5};
+    t.sd = {0.3, 0.05, 0.05, 0.25};
+    t.ds = {0.3, 0.05, 0.05, 0.25};
+    t.d3d1 = {-0.4, -0.05, -0.05, -0.3};
+    const auto tp = std::make_shared<NNTable>(t);
+    Basis b5;
+    b5.particles = 5;
+    b5.dim = 4;
+    b5.shapes = 1;
+    b5.widths.assign(16, 0.0);
+    for (int a = 0; a < 4; ++a)
+      b5.widths[(size_t)a * 4 + a] = 1.0 + 0.1 * a;
+    b5.directions = {1.0, 0.0, 0.0, 0.0};
+    const Interaction spin =
+        makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
+    SvmOptions opt;
+    opt.maxShapes = 1;
+    opt.trapMev = 20.0;
+    opt.overlapTolerance = 1e-8;
+    opt.physConst = pc;
+    opt.clusterChannel = "D";
+    opt.l2Basis = b5;
+    opt.tableForce = std::make_shared<TableForce>(makeTableForce(tp, "mem"));
+    SvmBasisGenerator empty = [](int, uint64_t) { return Basis{}; };
+    const SvmResult res = explicitReferenceSvm(5, spin, b5, empty, 0, 0, opt);
+    const std::vector<double> extra =
+        clusterOrbitalTablePotential(5, b5, b5, t, false);
+    SolveExtras sx;
+    sx.clusterOrbitalPotential = &extra;
+    const ExplicitSectorStates st = clusterOrbitalReferenceStates(
+        5, b5, b5, spin, false, opt.trapMev, opt.overlapTolerance, pc, nullptr,
+        0.0, sx);
+    CHECK_CLOSE(res.initialEnergy, st.values.at(0), 1e-10);
+    SvmOptions noTable = opt;
+    noTable.tableForce.reset();
+    const SvmResult plain =
+        explicitReferenceSvm(5, spin, b5, empty, 0, 0, noTable);
+    CHECK(std::fabs(res.initialEnergy - plain.initialEnergy) > 1e-10);
   }
   return gausscode_test::finish("TestExtendedBackend");
 }

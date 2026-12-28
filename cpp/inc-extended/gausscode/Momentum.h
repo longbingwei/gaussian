@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "Basis.h"
+#include "gausscode/Basis.h"
 
 namespace gausscode {
 

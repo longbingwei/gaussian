@@ -1,10 +1,10 @@
 #ifndef GAUSSCODE_CLUSTERSPIN_H
 #define GAUSSCODE_CLUSTERSPIN_H
 
+#include <memory>
 #include <vector>
 
 #include "Basis.h"
-#include "ExplicitTensor.h"
 #include "Interaction.h"
 #include "PhysConst.h"
 
@@ -40,57 +40,13 @@ buildClusterSpinMatrices(int particles, const Basis &basis, double rangeFm,
                          const PhysConst &physConst = PhysConst{}, int ell = 0,
                          int component = -1);
 
-struct NNTable;
 struct SeparablePairForce;
+struct KetBuffers;
 
-// Momentum-space S-wave NN-table operator in the A=5,6 explicit cluster
-// basis (O30 phase 3): contracts the table's 1S0 (s=0,t=1) and 3S1
-// (s=1,t=0) L=0 blocks with the pair spin-isospin projectors in the same
-// unnormalized spatial convention as buildClusterSpinMatrices. Returns the
-// (components * shapes)^2 matrix in MeV (row-major, index component*shapes
-// + shape); blocks may be absent (treated as zero) but at least one must
-// exist and match the grid.
-std::vector<double> buildClusterPairWavePotential(int particles,
-                                                  const Basis &basis,
-                                                  const NNTable &table);
-
-// A=5 L=1 (P-channel) linear-primitive counterpart for the L=0
-// 1S0/3S1 table blocks (and, via the generic overload, higher partial-wave
-// lp,l,s,j,t blocks such as 3P0/pw): returns the (components*shapes)^2
-// matrix in the unnormalized physical cluster convention (directions
-// required). The 3-argument form consumes all nonempty named/pw blocks of
-// the table; the explicit-term overload evaluates the supplied terms.
-std::vector<double> buildClusterLinearPairWavePotential(int particles,
-                                                        const Basis &basis,
-                                                        const NNTable &table);
-std::vector<double> buildClusterLinearPairWavePotential(
-    int particles, const Basis &basis, const NNTable &table,
-    const std::vector<ExplicitTensorTerm> &terms, int component = 0);
-
-// A=5,6 scalar (L=0) to quadratic (L=2) cluster pair-wave transition for
-// an explicit L=2 solid-harmonic component (0..4), in the phased real
-// L=2 basis (components 2,4 carry i). Rows = bra components*bra shapes,
-// cols = ket components*ket shapes (layout component*shapes + shape).
-std::vector<double> buildClusterScalarQuadraticPairWavePotential(
-    int particles, const Basis &braBasis, const Basis &ketBasis,
-    const NNTable &table, const std::vector<ExplicitTensorTerm> &terms,
-    int component);
-
-// A=5,6 quadratic (L=2) to quadratic (L=2) cluster pair-wave transition for
-// arbitrary complex symmetric Cartesian quadratic weights (solid harmonic
-// component weights or combinations). Rows = bra components*bra shapes,
-// cols = ket components*ket shapes (layout component*shapes + shape); the
-// output is complex in the raw solid-harmonic weight basis.
-std::vector<std::complex<double>>
-buildClusterQuadraticQuadraticPairWavePotential(
-    int particles, const Basis &braBasis,
-    const std::array<std::complex<double>, 9> &braWeight, const Basis &ketBasis,
-    const std::array<std::complex<double>, 9> &ketWeight, const NNTable &table,
-    const std::vector<ExplicitTensorTerm> &terms);
-
-// Collect all nonempty named/pw/scalar partial-wave blocks of an NNTable
-// as explicit cluster pair-wave terms (table pointer attached).
-std::vector<ExplicitTensorTerm> clusterNNTableTerms(const NNTable &table);
+// Internal rotated-ket buffer cache shared by the cluster analytic assembly
+// and the extended table kernels (bounded by entry count and bytes).
+std::shared_ptr<const KetBuffers> clusterKetBuffersCached(int particles,
+                                                          const Basis &basis);
 
 // O30 R95: PPI-inspired separable singlet/triplet Gaussian pair projector
 // in the A=5,6 explicit cluster basis (unnormalized physical fm^-2 widths,

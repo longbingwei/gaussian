@@ -40,15 +40,17 @@ struct SolveResult {
   int rank{0};
 };
 
-// R296: generic extra-potential seam for extended table/EFT callers.
+// R296/R297: generic extra-potential seam for extended table/EFT callers.
 // Core never sees NNTable/TableForce types; callers supply assembled
 // primitive matrices matching the solve basis layout. alphaGroundsOverride
 // is the per-trap alpha reference spectrum for table-aware alpha solves.
 struct SolveExtras {
-  // Primitive extra-potential matrices indexed by orbital L (0/1/2).
-  // The coupled cluster-orbital path uses index 2 for its full L0/L2
-  // block-layout matrix. Inputs are MeV matrices matching the solve basis.
-  std::array<const std::vector<double> *, 3> extraPotentials{};
+  // Primitive extra-potential matrices indexed by orbital L (0 or 1).
+  // Inputs are MeV matrices matching the solve basis.
+  std::array<const std::vector<double> *, 2> extraPotentials{};
+  // Coupled A=5,6 cluster-orbital block-layout matrix (L=0/L=2 or L=2
+  // only, depending on the channel), matching clusterOrbitalProblem.
+  const std::vector<double> *clusterOrbitalPotential{nullptr};
   const std::vector<double> *alphaGroundsOverride{nullptr};
 };
 
@@ -236,7 +238,7 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
 // channel = "SD" solves the coupled L=0 + L=2 space (with S-D table
 // blocks). basis0 is the scalar L=0 basis (used by SD) and basis2 the
 // quadratic basis with directions; extended table blocks enter through
-// SolveExtras::extraPotentials[2] using the generic scalar<->quadratic and
+// SolveExtras::clusterOrbitalPotential using the generic scalar<->quadratic and
 // quadratic<->quadratic cluster pair-wave layout. Positive traps only;
 // alpha-reference subtraction matches solveNalpha/solveA6.
 SolveResult solveClusterOrbital(

@@ -30,8 +30,7 @@ std::vector<double> explicitSectorTablePotential(int particles,
                                                  const Basis &basis,
                                                  const Interaction &force,
                                                  const NNTable &table, int twoS,
-                                                 int twoT, int orbitalL,
-                                                 const PhysConst &physConst);
+                                                 int twoT, int orbitalL);
 std::vector<double>
 tableAlphaGrounds(const std::vector<double> &traps, const Interaction &force,
                   const Basis &alphaBasis, const NNTable &table,

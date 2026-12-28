@@ -37,6 +37,7 @@
 #include "gausscode/Symmetry.h"
 #include "gausscode/extended/TableSolver.h"
 
+#include "gausscode/extended/TableKernels.h"
 using namespace gausscode;
 namespace fs = std::filesystem;
 
@@ -1573,7 +1574,7 @@ int main(int argc, char **argv) {
         const std::vector<double> alpha =
             tableAlphaGrounds(traps, f, a4, t, 1e-8, PhysConst{}, 0.0, A == 6);
         SolveExtras xD;
-        xD.extraPotentials[2] = &extraD;
+        xD.clusterOrbitalPotential = &extraD;
         xD.alphaGroundsOverride = &alpha;
         const SolveResult rd = solveClusterOrbital(
             A, traps, f, b, b, a4, 1, 1e-8, "D", nullptr, nullptr,
@@ -1582,7 +1583,7 @@ int main(int argc, char **argv) {
         const std::vector<double> extraSD =
             clusterOrbitalTablePotential(A, b, b, t, true);
         SolveExtras xSD;
-        xSD.extraPotentials[2] = &extraSD;
+        xSD.clusterOrbitalPotential = &extraSD;
         xSD.alphaGroundsOverride = &alpha;
         const SolveResult rsd = solveClusterOrbital(
             A, traps, f, b, b, a4, 1, 1e-8, "SD", nullptr, &retained,

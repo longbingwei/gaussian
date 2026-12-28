@@ -3,8 +3,8 @@
 
 #include <vector>
 
-#include "Momentum.h"
-#include "PhysConst.h"
+#include "gausscode/Momentum.h"
+#include "gausscode/PhysConst.h"
 
 namespace gausscode {
 

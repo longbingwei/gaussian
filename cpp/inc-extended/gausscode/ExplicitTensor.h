@@ -5,10 +5,10 @@
 #include <complex>
 #include <vector>
 
-#include "Basis.h"
-#include "Blocks.h"
-#include "Momentum.h"
-#include "Sector.h"
+#include "gausscode/Basis.h"
+#include "gausscode/Blocks.h"
+#include "gausscode/Momentum.h"
+#include "gausscode/Sector.h"
 
 namespace gausscode {
 

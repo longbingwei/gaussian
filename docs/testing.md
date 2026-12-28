@@ -108,28 +108,33 @@ opt-in `benchmark` for the slow docs benchmark suite. New Set-0/1/2 tests
 and labels are introduced with the force-set refactor
 (`archive/force-set-refactor-plan.md`, O44).
 
-Default CTest surface (R292, no legacy option): 28 entries in
-`check-default` (including `ExportFixtures`) and 2 entries in
-`check-heavy` (`ExportHeavyFixtures`, `TestReplayHeavy`): the core
-physics tests (`TestKernel`, `TestMetricMap`, `TestSymmetry`,
-`TestSpinLocal`, `TestIterative`, `TestProjector`, `TestRadialReference`,
-`TestReplayParity`, `TestAngular`, `TestBlocks`, `TestDWave`,
-`TestEftOperators`, `TestExplicitSector`, `TestExplicitMomentum`,
-`TestJobSchema`, `TestSeparableScattering`, `TestMomentum`,
-`TestOrbital`, `TestSector`, `TestSpinTensor`, `TestExplicitTensor`,
-`TestPerturbation`, `TestTaylor`, optional `TestNNProducer` under
-`GAUSSCODE_NN2B_DIR`) plus `TestTwoRunnerEngine`, `TestTwoRunnerCli`,
-`TestTwoRunnerGolden` and `TestGausscodeReport`. With
-`-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON` the extended backend also
-registers `TestExtendedBackend` (`shared;fast;extended`), which is
-built in extended-only configurations as well as in legacy builds
-(legacy implies extended). R294 moves the SVM sources into
-`gausscode_extended`; R296b moves the table-force handle and
-`SolveExtras` table assembly there and removes `Interaction::nn`/
-`nnTable` (the core solver is table-free); table/EFT kernel-source
-isolation follows in a later split. `TestExtendedBackend` covers the
-SVM response view, the `TableForce` digest/handle and the `SolveExtras`
-table seam.
+Default CTest surface (R292/R297, no legacy option): 21 entries in
+`check-default` (22 with `ExportFixtures` when Python deps are
+available) and 2 entries in `check-heavy` (`ExportHeavyFixtures`,
+`TestReplayHeavy`): the analytic Set-0 tests (`TestKernel`,
+`TestMetricMap`, `TestSymmetry`, `TestSpinLocal`, `TestIterative`,
+`TestProjector`, `TestRadialReference`, `TestReplayParity`,
+`TestAngular`, `TestBlocks`, `TestExplicitSector`, `TestJobSchema`,
+`TestSeparableScattering`, `TestOrbital`, `TestSector`,
+`TestSpinTensor`) plus `TestTwoRunnerEngine`, `TestTwoRunnerCli`,
+`TestTwoRunnerGolden`, `TestGausscodeReport` and `TestDefaultIsolation`
+(`shared;fast;isolation`; checks that default sources/headers never
+include extended/table/EFT/SVM headers and that the default core
+archive and the `gausscode`/`gausscode-expert` binaries contain no
+forbidden table/EFT/SVM symbols). The table/EFT tests moved in R297
+(`TestDWave`, `TestEftOperators`, `TestMomentum`,
+`TestExplicitMomentum`, `TestExplicitTensor`, `TestPerturbation`,
+`TestTaylor`, optional `TestNNProducer` under `GAUSSCODE_NN2B_DIR`) and
+`TestExtendedBackend` are registered only when
+`-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`, i.e. in extended-only and
+legacy builds (legacy implies extended). R294 moved the SVM sources,
+R296b added the `SolveExtras`/`TableForce` seams and R297 moved the
+momentum/table/EFT kernels and headers into `gausscode_extended`
+(`cpp/inc-extended` include root) and the table/EFT tests out of the
+default suite. `TestExtendedBackend` covers the SVM response view, the
+`TableForce` digest/handle, the `SolveExtras` table seam (including
+SU(4) alpha references, A=5/6 direct extras and cluster L=2 SVM table
+propagation).
 
 Legacy-only tests (built only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`):
 `TestCli`, `TestJobFile`, `TestReport`, `TestCluster`/sections,

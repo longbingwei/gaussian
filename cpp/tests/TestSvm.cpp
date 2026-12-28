@@ -32,6 +32,7 @@
 #include "gausscode/TablePotential.h"
 #include "gausscode/extended/TableForce.h"
 
+#include "gausscode/extended/ExplicitSpinTable.h"
 using namespace gausscode;
 namespace fs = std::filesystem;
 
@@ -57,9 +58,9 @@ Basis rangeBasis(const Basis &src, int first, int count) {
 }
 
 double directEnergy(int A, const Interaction &force, const Basis &basis,
-                    const PhysConst &pc) {
+                    const PhysConst &pc, const SolveExtras &extras = {}) {
   return solveNucleus(A, {0.0}, force, basis, 1, 1e-8, "0", 0.0, nullptr,
-                      nullptr, nullptr, EigenOptions{}, nullptr, pc)
+                      nullptr, nullptr, EigenOptions{}, nullptr, pc, extras)
       .levels[0]
       .energyMev;
 }
@@ -1284,7 +1285,12 @@ int main(int argc, char **argv) {
       CHECK(nnRes.basis.shapes == plainRes.basis.shapes);
       CHECK_CLOSE(nnRes.finalEnergy, plainRes.finalEnergy,
                   1e-7 * std::max(1.0, std::fabs(plainRes.finalEnergy)));
-      const double directNN = directEnergy(2, plain, nnRes.basis, pc);
+      std::vector<double> directTableExtra =
+          momentumPairOperator(2, nnRes.basis, table, NNBlock::S3S1);
+      SolveExtras directTableExtras;
+      directTableExtras.extraPotentials[0] = &directTableExtra;
+      const double directNN =
+          directEnergy(2, withNN, nnRes.basis, pc, directTableExtras);
       CHECK_CLOSE(nnRes.finalEnergy, directNN,
                   1e-8 * std::max(1.0, std::fabs(directNN)));
       CHECK(nnRes.finalEnergy < nnRes.initialEnergy);

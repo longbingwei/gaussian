@@ -37,6 +37,7 @@
 #include "gausscode/SpinLocal.h"
 #include "gausscode/Symmetry.h"
 
+#include "gausscode/extended/TableKernels.h"
 using namespace gausscode;
 
 namespace {

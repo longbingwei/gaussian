@@ -30,6 +30,7 @@
 #include "gausscode/TablePotential.h"
 #include "gausscode/extended/TableSolver.h"
 
+#include "gausscode/extended/ExplicitSpinTable.h"
 using namespace gausscode;
 
 namespace {
@@ -481,7 +482,7 @@ int main(int argc, char **argv) {
     const std::vector<double> d5Extra =
         clusterOrbitalTablePotential(5, b5, b5, contact, false);
     SolveExtras d5x;
-    d5x.extraPotentials[2] = &d5Extra;
+    d5x.clusterOrbitalPotential = &d5Extra;
     d5x.alphaGroundsOverride = &alpha5;
     const SolveResult d5 =
         solveClusterOrbital(5, traps, spinT, b5, b5, a4, 1, tol, "D", nullptr,
@@ -489,7 +490,7 @@ int main(int argc, char **argv) {
     const std::vector<double> sd5Extra =
         clusterOrbitalTablePotential(5, b5, b5, contact, true);
     SolveExtras sd5x;
-    sd5x.extraPotentials[2] = &sd5Extra;
+    sd5x.clusterOrbitalPotential = &sd5Extra;
     sd5x.alphaGroundsOverride = &alpha5;
     const SolveResult sd5 =
         solveClusterOrbital(5, traps, spinT, b5, b5, a4, 1, tol, "SD", nullptr,
@@ -520,7 +521,7 @@ int main(int argc, char **argv) {
     const std::vector<double> alpha6 =
         tableAlphaGrounds(traps, spinT, a4, contact, tol, pc, 0.0, true);
     SolveExtras d6x;
-    d6x.extraPotentials[2] = &d6Extra;
+    d6x.clusterOrbitalPotential = &d6Extra;
     d6x.alphaGroundsOverride = &alpha6;
     const SolveResult d6 =
         solveClusterOrbital(6, traps, spinT, b6, b6, a4, 1, tol, "D", nullptr,
@@ -548,7 +549,7 @@ int main(int argc, char **argv) {
     const std::vector<double> alpha6 =
         tableAlphaGrounds(traps, spinT, a4, contact, tol, pc, 0.0, true);
     SolveExtras sd6x;
-    sd6x.extraPotentials[2] = &sd6Extra;
+    sd6x.clusterOrbitalPotential = &sd6Extra;
     sd6x.alphaGroundsOverride = &alpha6;
     const SolveResult sd6 =
         solveClusterOrbital(6, traps, spinT, b6, b6, a4, 1, tol, "SD", nullptr,

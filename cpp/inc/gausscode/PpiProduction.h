@@ -5,7 +5,7 @@
 #include <string>
 
 #include "Interaction.h"
-#include "Momentum.h"
+#include "gausscode/Momentum.h"
 #include "OperatorInventory.h"
 
 namespace gausscode {

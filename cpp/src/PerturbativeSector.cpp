@@ -3,6 +3,8 @@
 // groups, radii and first-order corrections ([eq:pt-expansion],
 // [eq:point-proton], [eq:charge]).
 #include "gausscode/PerturbativeSector.h"
+#include "gausscode/extended/ExplicitSpinTable.h"
+#include "gausscode/extended/TableKernels.h"
 #include "gausscode/extended/TableSolver.h"
 
 #include <algorithm>
@@ -1483,7 +1485,7 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
   SolveExtras orbitalExtras;
   std::vector<double> orbitalExtra = clusterOrbitalTablePotential(
       A, basis, basis2, *spec.tables->table[0], false);
-  orbitalExtras.extraPotentials[2] = &orbitalExtra;
+  orbitalExtras.clusterOrbitalPotential = &orbitalExtra;
   const ExplicitSectorStates st2 = clusterOrbitalReferenceStates(
       A, basis, basis2, spec.force, false, spec.h0Mev, spec.overlapTolerance,
       spec.physConst, nullptr, 0.0, orbitalExtras);
@@ -1999,7 +2001,7 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
   if (tableDriven) {
     orbitalExtra = clusterOrbitalTablePotential(A, basis, basis2,
                                                 *spec.tables->table[0], false);
-    orbitalExtras.extraPotentials[2] = &orbitalExtra;
+    orbitalExtras.clusterOrbitalPotential = &orbitalExtra;
   }
   ExplicitSectorStates st2 = clusterOrbitalReferenceStates(
       A, basis, basis2, spec.force, false, spec.h0Mev, spec.overlapTolerance,

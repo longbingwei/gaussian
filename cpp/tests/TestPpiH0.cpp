@@ -35,6 +35,7 @@
 #include "gausscode/Symmetry.h"
 #include "gausscode/Taylor.h"
 
+#include "gausscode/extended/ExplicitSpinTable.h"
 using namespace gausscode;
 
 namespace {

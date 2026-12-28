@@ -7,11 +7,11 @@
 #include <vector>
 
 #include "Basis.h"
-#include "ExplicitMomentum.h"
+#include "gausscode/ExplicitMomentum.h"
 #include "ExplicitSpin.h"
-#include "ExplicitTensor.h"
+#include "gausscode/ExplicitTensor.h"
 #include "Perturbation.h"
-#include "TablePotential.h"
+#include "gausscode/TablePotential.h"
 
 namespace gausscode {
 

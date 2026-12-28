@@ -1640,11 +1640,12 @@ ordering data model (O33):
   the CLI record/fixture and rejection combinations plus the
   `--iterate-tensor` non-perturbative error.
 
-### Table-free Interaction and SolveExtras seam (R296a/R296b)
+### Table-free Interaction and SolveExtras seam (R296a/R296b/R297)
 
 - Core `Interaction` no longer carries NN tables (`nn`/`nnTable` removed;
   `Interaction.h` no longer includes `Momentum.h`). `Solver.h` exposes
-  `SolveExtras` with `extraPotentials[L]` pointers and
+  `SolveExtras` with `extraPotentials[L]` pointers (L=0/1),
+  `clusterOrbitalPotential` for the coupled A=5,6 block layout and
   `alphaGroundsOverride`; core solver/assembly functions consume these
   generic primitive matrices without referencing `NNTable` or
   `TableForce`.
@@ -1652,7 +1653,7 @@ ordering data model (O33):
   `TableForce.cpp`) provides the single-table handle, a deterministic
   content digest and a path/file-digest cached loader; `TableSolver`
   (`inc-extended/gausscode/extended/TableSolver.h`, `TableSolver.cpp`)
-  composes the existing kernels into `SolveExtras` matrices for direct
+  composes the table kernels into `SolveExtras` matrices for direct
   SU(4)/spin-local/cluster/cluster-orbital/explicit-sector solves and
   table-aware alpha grounds. `SvmOptions::tableForce` replaces the old
   `force.nn`/`force.nnTable` SVM carrier.
@@ -1661,10 +1662,29 @@ ordering data model (O33):
   `spec.tables`/`tableW1` only (no `spec.force.nn` fallback). The legacy
   `--nn-table` CLI behavior, table digests/checkpoint hashes, display
   `+nn` labels and record provenance are preserved.
-- `TablePotential.cpp` and the momentum/EFT global kernel sources remain
-  in the current library layout until the next split (R297); all
-  table/EFT source/header/test relocation and default-binary symbol
-  removal are deferred there.
+- R297 completes the physical isolation: `Momentum`, `TablePotential`,
+  `EftOperators`, `ExplicitMomentum`, `ExplicitTensor` and `DWave`
+  headers, together with the SVM headers `Svm.h`, `ResponseSvm.h`,
+  `SvmSpec.h` and `ResponseSvmSpec.h`, moved to
+  `cpp/inc-extended/gausscode/` (same `gausscode/` include spelling),
+  and the table/EFT sources plus `TablePotential.cpp` moved from
+  core/legacy_core into `gausscode_extended`. Table kernels were
+  extracted from the mixed core files into `SpinLocalTable.cpp`,
+  `ClusterSpinTable.cpp` and `ExplicitSpinTable.cpp` with declarations
+  in `inc-extended/gausscode/extended/TableKernels.h` and
+  `ExplicitSpinTable.h`. Core `ExplicitSpin.h`, `ClusterSpin.h` and
+  `SpinLocal.h` are analytic-only; `Solver.cpp` has no table includes or
+  branches, directly or transitively. Baseline `SolveExtras` uses a
+  dedicated `clusterOrbitalPotential` field rather than overloading the
+  orbital-L array, and the memory preflight accepts an explicit extra-
+  operator count (S and P table matrices on the `both` channel are
+  counted separately). `explicitReferenceSvm` rejects `tableForce` on
+  the A=3/4 explicit path (the CLI already rejected that combination).
+  Table/EFT tests moved out of the default CTest surface into the
+  extended suite (registered when `GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`),
+  and `TestDefaultIsolation` verifies the default source/header set and
+  the `gausscode`/`gausscode-expert` binaries carry no table/EFT/SVM
+  headers or symbols.
 
 ### Stage C table/response support (R64a-R70; O40/O42 closed)
 
@@ -1744,8 +1764,8 @@ ordering data model (O33):
   monomial projection cache and CG/spin transitions); Stage B
   `coupledPairWaveRetained` adds diagonal L=2(J') block matrices for all
   coupled transforms, so W1/W2 pair-wave terms act on L=2-admixed
-  references. `resolveNNTable` caches by content SHA-256, catching
-  same-size/timestamp rewrites. Gates: D3D1 primitive match for A=3/4
+  references. The table loader (`loadTableForce`) caches disk tables by
+  content digest, catching same-size/timestamp rewrites. Gates: D3D1 primitive match for A=3/4
   (A=4 aliasing/regression check with the quadrature-scale tolerance),
   direct quadrature for A=2, independent quadratic-quadratic double-sphere
   quadrature for A=2/3/4, Stage B W2 `scalar:0` diagonal expectation
@@ -1933,8 +1953,9 @@ ordering data model (O33):
 |---|---|
 | `inc/gausscode/PhysConst.h`, `src/PhysConst.cpp` | constants, derived K, validation, dump |
 | `inc/gausscode/BasisGen.h`, `src/BasisGen.cpp` | P8a native basis generation: seed frequencies, compact SU(4) and spin-local trial families |
-| `inc/gausscode/Svm.h`, `src/Svm.cpp` | P8a-2/P8a-3 reference SVM: candidate rows, extended generalized-eigenvalue scoring, nested/full-energy acceptance, explicit spin-local SVM, checkpoint/restart, CLI support |
-| `inc/gausscode/ResponseSvm.h`, `src/ResponseSvm.cpp` | P8b-1 response SVM: candidate blocks, Hylleraas functional, exact gain formula, nested greedy selection |
+| `inc-extended/gausscode/Svm.h`, `src/Svm.cpp` | P8a-2/P8a-3 reference SVM: candidate rows, extended generalized-eigenvalue scoring, nested/full-energy acceptance, explicit spin-local SVM, checkpoint/restart, CLI support |
+| `inc-extended/gausscode/ResponseSvm.h`, `src/ResponseSvm.cpp` | P8b-1 response SVM: candidate blocks, Hylleraas functional, exact gain formula, nested greedy selection |
+| `inc-extended/gausscode/SvmSpec.h`, `inc-extended/gausscode/ResponseSvmSpec.h`, `src/SvmSpec.cpp`, `src/ResponseShapeSvm.cpp` | extended/legacy SVM spec adapters: table-driven H0/Stage-B reference and response-shape entry points |
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Cli.h`, `src/Cli.cpp`, `JobSchema.h/.cpp`, `FixtureIo.h/.cpp` | `gausscode_cli` shared library (R227): shared scalar parsers, cgv2 job-key metadata seed, per-front-end key policies and fixture/basis I/O (`FixtureSpec`/`writeFixtureFile`, widths/directions readers) |
 | `src/BasisCli.cpp`, `SvmCli.cpp`, `GausscodeMain.cpp`, `GausscodeDirectHandler.cpp`, `GausscodeLegacyHandler.cpp`, `inc/gausscode/GausscodeInternal.h` | `gausscode_apps` library (R228-R232): basis/SVM entry points, facade dispatch, split direct-Hamiltonian and legacy-perturbative handlers |
@@ -1948,25 +1969,26 @@ ordering data model (O33):
 | `inc/gausscode/Interaction.h`, `src/Interaction.cpp` | force defaults/overrides, `ForceTerm`, optional separable pair (table-free since R296b) |
 | `inc/gausscode/Symmetry.h`, `src/Symmetry.cpp` | spatial weights, permutation transforms, ket lists/valence reduction |
 | `inc/gausscode/Internal.h`, `src/Internal.cpp` | spin/isospin algebra and permutation actions |
-| `inc/gausscode/SpinLocal.h`, `src/SpinLocal.cpp` | spin-local matrices, closed-form inverse, NN spin-local contraction |
+| `inc/gausscode/SpinLocal.h`, `src/SpinLocal.cpp` | spin-local matrices and closed-form inverse |
 | `inc/gausscode/Kernel.h`, `src/Kernel.cpp` | typed `Slots` view over `GaussianKernel.cpp` |
 | `src/GaussianKernel.cpp` | shared C++17 kernel: `extern "C" make_matrices`, 8 slots, d=1..5 |
 | `inc/gausscode/MetricMap.h`, `src/MetricMap.cpp` | canonical orthogonalization, retention/floor, `MetricMap` |
 | `inc/gausscode/Projector.h`, `src/Projector.cpp` | many-body subset frames, projected subset algebra, reduced overlaps |
 | `inc/gausscode/MultiForce.h`, `src/MultiForce.cpp` | many-body separable projector slots and contraction |
-| `inc/gausscode/Momentum.h`, `src/Momentum.cpp` | spectral kernel, grids/Bessel, NN table I/O/contractions |
-| `inc/gausscode/DWave.h`, `src/DWave.cpp` | A=2 radial orbital Gaussians, D/P-wave NN blocks, two-channel solve |
-| `inc/gausscode/EftOperators.h`, `src/EftOperators.cpp` | P5-1 pair-level EFT operators: derivative contacts, static OPE partial waves, leg regulator |
-| `inc/gausscode/ExplicitMomentum.h`, `src/ExplicitMomentum.cpp` | P5-2 explicit-sector L=0 momentum pair operators: pair spin-isospin projectors, normalized spectral kernel, Blocks adapter |
+| `inc-extended/gausscode/Momentum.h`, `src/Momentum.cpp` | extended: spectral kernel, grids/Bessel, NN table I/O/contractions |
+| `inc-extended/gausscode/DWave.h`, `src/DWave.cpp` | extended: A=2 radial orbital Gaussians, D/P-wave NN blocks, two-channel solve |
+| `inc-extended/gausscode/EftOperators.h`, `src/EftOperators.cpp` | extended: P5-1 pair-level EFT operators: derivative contacts, static OPE partial waves, leg regulator |
+| `inc-extended/gausscode/ExplicitMomentum.h`, `src/ExplicitMomentum.cpp` | extended: P5-2 explicit-sector L=0 momentum pair operators: pair spin-isospin projectors, normalized spectral kernel, Blocks adapter |
 | `inc/gausscode/Orbital.h`, `src/Orbital.cpp` | L=2 quadratic global-vector Wick moments: overlap/kinetic/rho/pair and transition kernels |
 | `inc/gausscode/Cluster.h`, `src/Cluster.cpp`, `src/ClusterSpin.cpp` | explicit A=5,6 cluster internal states, permutation overlaps/weights, cluster pair spin-isospin blocks, spin-local/quadratic cluster matrices, sector partners |
-| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp` | explicit A=3,4 L=0/L=1/L=2 S,T sector matrices, retained sector states, spin-isospin blocks, rectangular L=0<->L=2 transition |
-| `inc/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
+| `inc/gausscode/ExplicitSpin.h`, `src/ExplicitSpin.cpp`, `inc-extended/gausscode/extended/ExplicitSpinTable.h`, `src/ExplicitSpinTable.cpp` | analytic A=3,4 L=0/L=1/L=2 S,T sector matrices, retained states, spin-isospin blocks and rectangular L=0<->L=2 transition; extended table-driven H0 overload |
+| `inc-extended/gausscode/ExplicitTensor.h`, `src/ExplicitTensor.cpp` | extended: P5-3b L=0<->L=2 spin rank-2 tensor transitions: source-J elimination, Gaunt angular factors, real phased blocks |
+| `inc-extended/gausscode/extended/TableKernels.h`, `src/SpinLocalTable.cpp`, `src/ClusterSpinTable.cpp` | extended: spin-local/cluster momentum-space NNTable pair-wave kernels extracted from the core analytic files |
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
 | `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1/P6d-2 explicit-sector perturbation driver: operator groups, table-driven H0/W1/W2 groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
 | `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation, table-driven set collection |
-| `inc/gausscode/TablePotential.h`, `src/TablePotential.cpp` | P6d-1/P6d-2 designated H0/W1/W2 table set: consistency validation, cumulative differences, block coverage, content digest |
+| `inc-extended/gausscode/TablePotential.h`, `src/TablePotential.cpp` | extended: P6d-1/P6d-2 designated H0/W1/W2 table set: consistency validation, cumulative differences, block coverage, content digest |
 | `inc-extended/gausscode/extended/TableForce.h`, `src/TableForce.cpp` | extended `TableForce` handle, content digest, path/file-digest table loader |
 | `inc-extended/gausscode/extended/TableSolver.h`, `src/TableSolver.cpp` | extended table-potential assembly (`su4TablePotential`, `spinLocalTablePotential`, cluster/orbital/explicit-sector and alpha-ground helpers) feeding `SolveExtras` |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |

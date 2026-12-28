@@ -42,7 +42,7 @@ std::size_t symEigenWorkspaceBytes(int n);
 MemoryEstimate estimateMemory(int particles, const Basis &basis,
                               const Interaction &force,
                               const std::vector<double> *ketWeights = nullptr,
-                              bool extraPotential = false);
+                              int extraPotentialOperators = 0);
 
 // Conservative peak-memory estimate for the explicit-sector perturbation
 // driver (A=3,4 spin-local): reference L=0 matrices plus every allowed

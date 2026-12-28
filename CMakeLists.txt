@@ -29,13 +29,13 @@ option(GAUSSCODE_NATIVE "Build for the host CPU (-march=native)" OFF)
 option(GAUSSCODE_BUILD_LEGACY_CLI
        "Build the opt-in legacy cgv1/cgv2 CLIs, force-set core and tests" OFF)
 option(GAUSSCODE_BUILD_EXTENDED_PHYSICS
-       "Build the opt-in extended backend (SVM plus table-force/SolveExtras wrappers; table/EFT kernels follow)"
+       "Build the opt-in extended backend (SVM, table/EFT kernels, TableForce/TableSolver)"
        OFF)
 if(GAUSSCODE_BUILD_LEGACY_CLI AND NOT GAUSSCODE_BUILD_EXTENDED_PHYSICS)
   message(STATUS
     "GAUSSCODE_BUILD_LEGACY_CLI=ON implies GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON")
   set(GAUSSCODE_BUILD_EXTENDED_PHYSICS ON CACHE BOOL
-      "Build the opt-in extended backend (SVM plus table-force/SolveExtras wrappers; table/EFT kernels follow)"
+      "Build the opt-in extended backend (SVM, table/EFT kernels, TableForce/TableSolver)"
       FORCE)
 endif()
 option(GAUSSCODE_BUILD_BENCHMARK_TESTS
@@ -120,11 +120,7 @@ add_library(gausscode_core STATIC
   cpp/src/Cluster.cpp
   cpp/src/ClusterSpin.cpp
   cpp/src/Blocks.cpp
-  cpp/src/DWave.cpp
-  cpp/src/EftOperators.cpp
-  cpp/src/ExplicitMomentum.cpp
   cpp/src/ExplicitSpin.cpp
-  cpp/src/ExplicitTensor.cpp
   cpp/src/Interaction.cpp
   cpp/src/Geometry.cpp
   cpp/src/Hash.cpp
@@ -138,7 +134,6 @@ add_library(gausscode_core STATIC
   cpp/src/Kernel.cpp
   cpp/src/Memory.cpp
   cpp/src/MetricMap.cpp
-  cpp/src/Momentum.cpp
   cpp/src/Orbital.cpp
   cpp/src/Perturbation.cpp
   cpp/src/Projector.cpp
@@ -158,17 +153,25 @@ add_dependencies(gausscode_core gausscode_version)
 target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 
-# R294/R296: extended backend (SVM kernel sources plus the extended
-# TableForce handle and TableSolver table-potential assembly; table/EFT
-# kernel sources move in the following split). This is a leaf library:
-# default core, engines, services, runners and binaries must not link or
-# include it.
+# R294/R296/R297: extended backend (SVM kernel sources, table/EFT kernels
+# and the extended TableForce/TableSolver/tables seams). This is a leaf
+# library: default core, engines, services, runners and binaries must not
+# link or include it (checked by TestDefaultIsolation).
 if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
   add_library(gausscode_extended STATIC
+    cpp/src/ClusterSpinTable.cpp
+    cpp/src/DWave.cpp
+    cpp/src/EftOperators.cpp
+    cpp/src/ExplicitMomentum.cpp
+    cpp/src/ExplicitSpinTable.cpp
+    cpp/src/ExplicitTensor.cpp
+    cpp/src/Momentum.cpp
     cpp/src/ResponseSvm.cpp
+    cpp/src/SpinLocalTable.cpp
     cpp/src/Svm.cpp
     cpp/src/SvmInternal.cpp
     cpp/src/TableForce.cpp
+    cpp/src/TablePotential.cpp
     cpp/src/TableSolver.cpp)
   target_link_libraries(gausscode_extended PUBLIC gausscode_core)
   target_include_directories(gausscode_extended PUBLIC
@@ -180,8 +183,8 @@ endif()
 
 # R292: legacy drivers/table/inventory/force-set materialization and their
 # SVM-spec entry points are compiled only for the opt-in legacy CLI build.
-# The default core above contains the numerical kernels and Set-0 runtime
-# needed by gausscode and gausscode-expert.
+# The default core above contains only the analytic Set-0 numerical kernels
+# and runtime needed by gausscode and gausscode-expert.
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   add_library(gausscode_legacy_core STATIC
     cpp/src/ForceSetMaterialize.cpp
@@ -189,8 +192,7 @@ if(GAUSSCODE_BUILD_LEGACY_CLI)
     cpp/src/PerturbativeSector.cpp
     cpp/src/PpiProduction.cpp
     cpp/src/ResponseShapeSvm.cpp
-    cpp/src/SvmSpec.cpp
-    cpp/src/TablePotential.cpp)
+    cpp/src/SvmSpec.cpp)
   target_link_libraries(gausscode_legacy_core PUBLIC
     gausscode_core gausscode_extended)
   target_compile_options(gausscode_legacy_core PRIVATE
@@ -392,6 +394,27 @@ function(gausscode_add_legacy_test name)
   endif()
 endfunction()
 
+# R297: table/EFT/backend tests link the opt-in extended library and are
+# registered only when GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON.
+function(gausscode_add_extended_test name)
+  cmake_parse_arguments(ARG "" "" "LABELS" ${ARGN})
+  add_executable(${name} cpp/tests/${name}.cpp)
+  target_link_libraries(${name} PRIVATE gausscode_extended)
+  target_compile_options(${name} PRIVATE -Wall -Wextra)
+  target_compile_definitions(${name} PRIVATE
+    GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    GAUSSCODE_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/cpp/tests/fixtures"
+    GAUSSCODE_BUILD_EXTENDED_PHYSICS=1
+    GAUSSCODE_BINARY="$<TARGET_FILE:gausscode>"
+    GAUSSCODE_EXPERT_BINARY="$<TARGET_FILE:gausscode-expert>")
+  add_dependencies(${name} gausscode gausscode-expert)
+  set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
+  add_test(NAME ${name} COMMAND ${name})
+  if(ARG_LABELS)
+    set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
+  endif()
+endfunction()
+
 # Default core/physics tests (no legacy CLI or legacy driver dependency).
 gausscode_add_test(TestKernel LABELS "shared;fast")
 gausscode_add_test(TestMetricMap LABELS "shared;fast")
@@ -403,8 +426,6 @@ gausscode_add_test(TestRadialReference LABELS "shared;fast")
 gausscode_add_test(TestReplayParity LABELS "shared;fast")
 gausscode_add_test(TestAngular LABELS "shared;fast")
 gausscode_add_test(TestBlocks LABELS "shared;fast")
-gausscode_add_test(TestDWave LABELS "shared;fast")
-gausscode_add_test(TestEftOperators LABELS "shared;fast")
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   # Shared core test with an old-CLI fixture block guarded by
   # GAUSSCODE_BUILD_LEGACY_CLI; link legacy core so the legacy block runs.
@@ -414,16 +435,11 @@ if(GAUSSCODE_BUILD_LEGACY_CLI)
 else()
   gausscode_add_test(TestExplicitSector LABELS "shared;fast")
 endif()
-gausscode_add_test(TestExplicitMomentum LABELS "shared;slow")
 gausscode_add_test(TestJobSchema LABELS "shared;fast;cli")
 gausscode_add_test(TestSeparableScattering LABELS "shared;fast")
-gausscode_add_test(TestMomentum LABELS "shared;fast")
 gausscode_add_test(TestOrbital LABELS "shared;fast")
 gausscode_add_test(TestSector LABELS "shared;fast")
 gausscode_add_test(TestSpinTensor LABELS "shared;fast")
-gausscode_add_test(TestExplicitTensor LABELS "shared;fast")
-gausscode_add_test(TestPerturbation LABELS "shared;fast")
-gausscode_add_test(TestTaylor LABELS "shared;fast")
 
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   # Legacy CLI/driver/force-set tests: opt-in with the old CLI build.
@@ -473,6 +489,11 @@ add_executable(TestTwoRunnerEngine cpp/tests/TestTwoRunnerEngine.cpp)
 target_link_libraries(TestTwoRunnerEngine PRIVATE
   gausscode_engine_set0 gausscode_engine_analytic gausscode_engine_cluster
   gausscode_cli gausscode_core)
+if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
+  target_link_libraries(TestTwoRunnerEngine PRIVATE gausscode_extended)
+  target_compile_definitions(TestTwoRunnerEngine PRIVATE
+    GAUSSCODE_BUILD_EXTENDED_PHYSICS=1)
+endif()
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   target_link_libraries(TestTwoRunnerEngine PRIVATE gausscode_legacy_core)
   target_compile_definitions(TestTwoRunnerEngine PRIVATE
@@ -525,13 +546,16 @@ set_tests_properties(TestTwoRunnerGolden PROPERTIES
   LABELS "shared;slow;golden;two-runner;set0")
 
 if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
-  add_executable(TestExtendedBackend cpp/tests/TestExtendedBackend.cpp)
-  target_link_libraries(TestExtendedBackend PRIVATE gausscode_extended)
-  target_compile_options(TestExtendedBackend PRIVATE -Wall -Wextra)
-  set_property(GLOBAL APPEND PROPERTY
-    GAUSSCODE_TEST_PROGRAMS TestExtendedBackend)
-  add_test(NAME TestExtendedBackend COMMAND TestExtendedBackend)
-  set_tests_properties(TestExtendedBackend PROPERTIES
+  # R297: table/EFT/SVM tests live with the extended backend, not in the
+  # default core test surface.
+  gausscode_add_extended_test(TestDWave LABELS "shared;fast")
+  gausscode_add_extended_test(TestEftOperators LABELS "shared;fast")
+  gausscode_add_extended_test(TestMomentum LABELS "shared;fast")
+  gausscode_add_extended_test(TestExplicitTensor LABELS "shared;fast")
+  gausscode_add_extended_test(TestPerturbation LABELS "shared;fast")
+  gausscode_add_extended_test(TestTaylor LABELS "shared;fast")
+  gausscode_add_extended_test(TestExplicitMomentum LABELS "shared;slow")
+  gausscode_add_extended_test(TestExtendedBackend
     LABELS "shared;fast;extended")
 endif()
 
@@ -914,11 +938,17 @@ if(GAUSSCODE_NN2B_DIR AND EXISTS "${GAUSSCODE_NN2B_DIR}/nn2b/obj/libnn2b.a")
     add_dependencies(ExportNNBuild gausscode_version)
 
     # Producer-table test: committed tables against a fresh ExportNN run,
-    # signed S-D reference, withheld interpolation point.
-    gausscode_add_test(TestNNProducer LABELS "shared;fast")
-    target_compile_definitions(TestNNProducer PRIVATE
-      GAUSSCODE_EXPORT_NN_BIN="${GAUSSCODE_EXPORT_NN}")
-    add_dependencies(TestNNProducer ExportNNBuild)
+    # signed S-D reference, withheld interpolation point. Table tests are
+    # part of the extended suite (R297).
+    if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
+      gausscode_add_extended_test(TestNNProducer LABELS "shared;fast")
+      target_compile_definitions(TestNNProducer PRIVATE
+        GAUSSCODE_EXPORT_NN_BIN="${GAUSSCODE_EXPORT_NN}")
+      add_dependencies(TestNNProducer ExportNNBuild)
+    else()
+      message(STATUS
+        "TestNNProducer requires GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON: skipped")
+    endif()
   else()
     message(STATUS "no MacPorts g++ found: TestPhysConstFdv2/ExportNN skipped")
   endif()
@@ -929,6 +959,39 @@ endif()
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   add_subdirectory(cgv2)
 endif()
+
+# R297 dependency-rule gate: default core/engines/services/runner/apps and
+# default binaries carry no extended table/EFT/SVM headers or symbols.
+set(_default_isolation_sources
+  cpp/app/Gausscode.cpp cpp/app/GausscodeExpert.cpp)
+foreach(_target gausscode_core gausscode_cli gausscode_engine_support
+        gausscode_engine_analytic gausscode_engine_cluster gausscode_engine_set0
+        gausscode_basis_service gausscode_services gausscode_runner)
+  get_target_property(_srcs ${_target} SOURCES)
+  foreach(_src IN LISTS _srcs)
+    if(_src MATCHES "\\.cpp$")
+      list(APPEND _default_isolation_sources "${_src}")
+    endif()
+  endforeach()
+endforeach()
+list(REMOVE_DUPLICATES _default_isolation_sources)
+set(_default_isolation_manifest
+  "${CMAKE_BINARY_DIR}/default_isolation_sources.txt")
+file(WRITE "${_default_isolation_manifest}" "")
+foreach(_src IN LISTS _default_isolation_sources)
+  get_filename_component(_abs "${_src}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+  file(APPEND "${_default_isolation_manifest}" "${_abs}\n")
+endforeach()
+add_test(NAME TestDefaultIsolation
+  COMMAND ${CMAKE_COMMAND}
+    -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -DNM=${CMAKE_NM}
+    -DCORE_LIB=$<TARGET_FILE:gausscode_core>
+    -DBINARIES=$<TARGET_FILE:gausscode>|$<TARGET_FILE:gausscode-expert>
+    -DSOURCES_FILE=${_default_isolation_manifest}
+    -P ${CMAKE_SOURCE_DIR}/cmake/CheckDefaultIsolation.cmake)
+set_tests_properties(TestDefaultIsolation PROPERTIES
+  LABELS "shared;fast;isolation")
 
 # Native tests use one OpenMP thread each under parallel CTest; the Python
 # fixture generators and heavy scans keep the default environment (the

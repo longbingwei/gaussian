@@ -13,15 +13,15 @@ The default CLI surface is the Set-0 core two-runner stack:
 `build/gausscode-expert` (explicit analytic terms and basis service).
 The old cgv1 dense/table/inventory CLI and the cgv2 force-set CLI are
 opt-in legacy tools behind `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; see
-[Legacy CLI (opt-in)](#legacy-cli-opt-in). The native library still
-contains the dense A=2..6 SU(4) kernels, spin-local A=3,4 kernels,
-many-body Gaussian separable projectors, momentum-space NN tables,
-EFT kernels and native basis generation; reference/response SVM and the
-extended table-force/SolveExtras wrappers live in the opt-in extended
-backend (table/EFT kernel migration to that backend follows in a later
-split). Text fixtures written by the legacy Python reference
-implementation remain
-the replay control and live under [`legacy/`](legacy/README.md).
+[Legacy CLI (opt-in)](#legacy-cli-opt-in). The default core contains the
+analytic Set-0 numerical kernels: dense A=2..6 SU(4), spin-local A=3,4,
+A=5/6 cluster primitives, many-body separable projectors, analytic
+derivative pairs and native basis generation. Momentum/table/EFT kernels,
+SVM and the TableForce/TableSolver wrappers live in the opt-in extended
+backend; the default core, engines, runners and binaries carry no
+table/EFT/SVM headers or symbols (checked by `TestDefaultIsolation`).
+Text fixtures written by the legacy Python reference implementation
+remain the replay control and live under [`legacy/`](legacy/README.md).
 
 ## Build
 
@@ -58,11 +58,11 @@ Useful CMake options:
   overrides the default GNU g++ selection);
 - `-DGAUSSCODE_NATIVE=ON` (`-march=native`, host-specific rounding);
 - `-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON` builds the leaf
-  `gausscode_extended` backend (currently the SVM sources plus the
-  table-force/SolveExtras wrappers; table/EFT kernel migration follows);
-  default OFF and implied by `GAUSSCODE_BUILD_LEGACY_CLI=ON`, so the
-  default core, engines, runners and binaries do not link or include SVM
-  or extended table wrappers;
+  `gausscode_extended` backend (SVM, table/EFT kernels, TableForce/
+  TableSolver and the moved table/EFT tests); default OFF and implied by
+  `GAUSSCODE_BUILD_LEGACY_CLI=ON`, so the default core, engines, runners
+  and binaries do not link or include SVM, table/EFT kernels or extended
+  wrappers;
 - `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` builds the opt-in legacy cgv1/cgv2
   CLIs, `cgv2/`, `gausscode_legacy_core`, legacy tests and the old Python
   UI/runner/fit tests; the default OFF builds only the two-runner Set-0

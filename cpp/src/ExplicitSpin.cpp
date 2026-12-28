@@ -20,7 +20,6 @@
 
 #include <lapacke.h>
 
-#include "gausscode/ExplicitMomentum.h"
 #include "gausscode/Geometry.h"
 #include "gausscode/Internal.h"
 #include "gausscode/MetricMap.h"
@@ -1512,10 +1511,9 @@ namespace {
 
 ExplicitSectorStates explicitSectorStatesImpl(
     int particles, const Basis &basis, const Interaction &force,
-    const SeparablePairForce *separable, const TablePotentialSet *tables,
-    int twoS, int twoT, double h0Mev, double overlapTolerance,
-    const PhysConst &pc, int orbitalL, bool energyOnly, double diagonalFloor,
-    const std::vector<double> *extraPotential = nullptr) {
+    const SeparablePairForce *separable, int twoS, int twoT, double h0Mev,
+    double overlapTolerance, const PhysConst &pc, int orbitalL, bool energyOnly,
+    double diagonalFloor, const std::vector<double> *extraPotential = nullptr) {
   if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
     throw std::invalid_argument("explicitSectorStates: invalid tolerance");
   if (!(std::isfinite(diagonalFloor) && diagonalFloor >= 0.0))
@@ -1527,49 +1525,6 @@ ExplicitSectorStates explicitSectorStatesImpl(
   ExplicitSpinPrimitive prim =
       buildExplicitSpinPrimitive(particles, basis, force, separable, twoS, twoT,
                                  h0Mev, pc, orbitalL, energyOnly);
-  if (tables != nullptr) {
-    // P6d-2: table-driven H0 adds the H0 S-wave pair operator in MeV on the
-    // physical widths B/R^2 (the spin-local matrices prim.h use the same
-    // normalized-primitive layout and the X/R kinetic scaling).
-    if (!tables->table[0])
-      throw std::invalid_argument(
-          "explicitSectorStates: table H0 needs the H0 table");
-    if (force.kind != "spin-local")
-      throw std::invalid_argument(
-          "explicitSectorStates: table H0 needs the spin-local convention "
-          "force");
-    const double r2 = force.rangeFm * force.rangeFm;
-    if (!(r2 > 0.0) || !std::isfinite(r2))
-      throw std::invalid_argument(
-          "explicitSectorStates: table H0 needs a positive range scale");
-    const NNTable &h0Table = *tables->table[0];
-    Basis phys = basis;
-    for (double &w : phys.widths)
-      w /= r2;
-    const SpinIsospinSpace space = spinIsospinSpace(particles, twoS, twoT);
-    std::vector<ExplicitPairTerm> terms;
-    if (!h0Table.s1s0.empty())
-      terms.push_back({&h0Table.s1s0, 0, 0, 1, 1.0, &h0Table});
-    if (!h0Table.s3s1.empty())
-      terms.push_back({&h0Table.s3s1, 0, 1, 0, 1.0, &h0Table});
-    if (terms.empty())
-      throw std::invalid_argument(
-          "explicitSectorStates: H0 table has no 1S0 or 3S1 block");
-    std::vector<double> v;
-    if (orbitalL == 0)
-      v = momentumExplicitPairOperator(particles, phys, space, h0Table, terms);
-    else if (orbitalL == 1)
-      v = momentumExplicitLinearPairOperator(particles, phys, space, h0Table,
-                                             terms);
-    else
-      v = momentumExplicitQuadraticPairOperator(particles, phys, space, h0Table,
-                                                terms);
-    if (v.size() != prim.h.size())
-      throw std::logic_error(
-          "explicitSectorStates: table operator size mismatch");
-    for (size_t k = 0; k < v.size(); ++k)
-      prim.h[k] += v[k];
-  }
   if (extraPotential != nullptr) {
     if (extraPotential->size() != prim.h.size())
       throw std::logic_error(
@@ -1610,10 +1565,9 @@ explicitSectorStates(int particles, const Basis &basis,
                      double overlapTolerance, const PhysConst &pc, int orbitalL,
                      bool energyOnly, double diagonalFloor,
                      const std::vector<double> *extraPotential) {
-  return explicitSectorStatesImpl(particles, basis, force, nullptr, nullptr,
-                                  twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly, diagonalFloor,
-                                  extraPotential);
+  return explicitSectorStatesImpl(particles, basis, force, nullptr, twoS, twoT,
+                                  h0Mev, overlapTolerance, pc, orbitalL,
+                                  energyOnly, diagonalFloor, extraPotential);
 }
 
 ExplicitSectorStates explicitSectorStates(
@@ -1621,21 +1575,9 @@ ExplicitSectorStates explicitSectorStates(
     const SeparablePairForce &separable, int twoS, int twoT, double h0Mev,
     double overlapTolerance, const PhysConst &pc, int orbitalL, bool energyOnly,
     double diagonalFloor, const std::vector<double> *extraPotential) {
-  return explicitSectorStatesImpl(particles, basis, force, &separable, nullptr,
-                                  twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly, diagonalFloor,
-                                  extraPotential);
-}
-
-ExplicitSectorStates explicitSectorStates(
-    int particles, const Basis &basis, const Interaction &force,
-    const TablePotentialSet &tables, int twoS, int twoT, double h0Mev,
-    double overlapTolerance, const PhysConst &pc, int orbitalL, bool energyOnly,
-    double diagonalFloor, const std::vector<double> *extraPotential) {
-  return explicitSectorStatesImpl(particles, basis, force, nullptr, &tables,
-                                  twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly, diagonalFloor,
-                                  extraPotential);
+  return explicitSectorStatesImpl(particles, basis, force, &separable, twoS,
+                                  twoT, h0Mev, overlapTolerance, pc, orbitalL,
+                                  energyOnly, diagonalFloor, extraPotential);
 }
 
 std::vector<double> explicitSectorHamiltonian(

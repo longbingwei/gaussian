@@ -1,8 +1,8 @@
 #ifndef GAUSSCODE_EFT_H
 #define GAUSSCODE_EFT_H
 
-#include "Angular.h"
-#include "Momentum.h"
+#include "gausscode/Angular.h"
+#include "gausscode/Momentum.h"
 
 namespace gausscode {
 

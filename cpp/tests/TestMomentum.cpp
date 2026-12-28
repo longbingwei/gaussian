@@ -24,6 +24,7 @@
 #include "gausscode/Solver.h"
 #include "gausscode/SpinLocal.h"
 
+#include "gausscode/extended/TableKernels.h"
 using namespace gausscode;
 
 namespace {

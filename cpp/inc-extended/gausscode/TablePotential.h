@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "Momentum.h"
+#include "gausscode/Momentum.h"
 
 namespace gausscode {
 

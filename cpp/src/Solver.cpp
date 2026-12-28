@@ -37,6 +37,8 @@ double elapsedMs(Clock::time_point a, Clock::time_point b) {
 }
 
 bool hasExtraPotential(const SolveExtras &extras) {
+  if (extras.clusterOrbitalPotential != nullptr)
+    return true;
   for (const std::vector<double> *p : extras.extraPotentials)
     if (p != nullptr)
       return true;
@@ -451,12 +453,12 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
     addBlock(rho, off, off, N2, m2.rho);
     addBlock(h0, off, off, N2, h2loc);
   }
-  if (extras.extraPotentials[2] != nullptr) {
-    if (extras.extraPotentials[2]->size() != h0.size())
+  if (extras.clusterOrbitalPotential != nullptr) {
+    if (extras.clusterOrbitalPotential->size() != h0.size())
       throw std::invalid_argument(
           "clusterOrbitalProblem: extra potential size mismatch");
     for (size_t k = 0; k < h0.size(); ++k)
-      h0[k] += (*extras.extraPotentials[2])[k];
+      h0[k] += (*extras.clusterOrbitalPotential)[k];
   }
   // Symmetrize the assembled H0 (extra/table kernels are Hermitian; this
   // removes only roundoff asymmetry between mirrored blocks).

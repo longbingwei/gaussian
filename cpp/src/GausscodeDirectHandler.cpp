@@ -54,13 +54,23 @@ DirectSolveResult runDirectSolve(const SolveInput &in) {
   if (hasTable)
     displayForce.kind += "+nn";
 
+  int tableExtraOperators = 0;
+  if (hasTable) {
+    tableExtraOperators = 1;
+    if (command == "n-alpha" && !clusterSectorMode &&
+        solveForce.kind == "spin-local") {
+      const std::string ch = opt.channelArg ? *opt.channelArg : fx.channel;
+      if (ch == "both")
+        tableExtraOperators = 2;
+    }
+  }
   MemoryEstimate estimate;
   if (command == "n-alpha" || command == "a6") {
     if (!fx.hasAlphaBasis)
       throw std::runtime_error("fixture has no alpha reference basis");
     const int particles = command == "n-alpha" ? 5 : 6;
-    const MemoryEstimate main =
-        estimateMemory(particles, fx.basis, solveForce, nullptr, hasTable);
+    const MemoryEstimate main = estimateMemory(particles, fx.basis, solveForce,
+                                               nullptr, tableExtraOperators);
     Basis alpha = fx.alphaBasis;
     if (command == "a6") {
       std::vector<double> unique = traps;
@@ -69,11 +79,11 @@ DirectSolveResult runDirectSolve(const SolveInput &in) {
       alpha.shapes += (int)unique.size(); // trap-matched widths appended
     }
     const MemoryEstimate alphaEst =
-        estimateMemory(4, alpha, solveForce, nullptr, hasTable);
+        estimateMemory(4, alpha, solveForce, nullptr, tableExtraOperators);
     estimate = main.total() >= alphaEst.total() ? main : alphaEst;
   } else {
     estimate = estimateMemory(fx.particles, *solveBasis, solveForce, nullptr,
-                              hasTable);
+                              tableExtraOperators);
   }
 
   // Convert the GiB option to bytes: negative means default (75% of RAM),
@@ -154,7 +164,7 @@ DirectSolveResult runDirectSolve(const SolveInput &in) {
       if (hasTable) {
         extra = clusterOrbitalTablePotential(fx.particles, fx.basis, l2, *table,
                                              channel == "SD");
-        extras.extraPotentials[2] = &extra;
+        extras.clusterOrbitalPotential = &extra;
         alphaOverride =
             tableAlphaGrounds(traps, solveForce, fx.alphaBasis, *table, cut,
                               opt.physConst, fx.diagonalFloor, command == "a6");

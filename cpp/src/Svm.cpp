@@ -821,7 +821,7 @@ SvmResult runClusterL2ReferenceSvm(int particles, const Interaction &force,
     if (options.tableForce) {
       extra = clusterOrbitalTablePotential(
           particles, b0, b2, resolvedTable(*options.tableForce), includeL0);
-      extras.extraPotentials[2] = &extra;
+      extras.clusterOrbitalPotential = &extra;
     }
     const ExplicitSectorStates st = clusterOrbitalReferenceStates(
         particles, b0, b2, force, includeL0, options.trapMev,

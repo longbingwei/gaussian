@@ -8,9 +8,9 @@
 
 #include "ForceSetId.h"
 #include "Interaction.h"
-#include "Momentum.h"
+#include "gausscode/Momentum.h"
 #include "PerturbativeSector.h"
-#include "TablePotential.h"
+#include "gausscode/TablePotential.h"
 
 namespace gausscode {
 

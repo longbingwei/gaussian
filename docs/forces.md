@@ -551,8 +551,8 @@ binary, retires the temporary `gausscode-easy` target, and moves the old
 cgv1/cgv2 CLIs, `gausscode_apps`, the legacy driver/table/inventory/EFT
 support library `gausscode_legacy_core` (`ForceSetMaterialize`,
 `OperatorInventory`, `PerturbativeSector`, `PpiProduction`,
-`ResponseShapeSvm`, `SvmSpec`, `TablePotential`), `cgv2/`, the legacy
-tests and Python UI/runner/fit tests behind
+`ResponseShapeSvm`, `SvmSpec`), `cgv2/`, the legacy tests and Python
+UI/runner/fit tests behind
 `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). The default core is
 `gausscode_core` without those drivers; the default test surface is the
 two-runner tests plus retained core physics tests (including EFT/
@@ -560,9 +560,11 @@ momentum/tensor kernels). R294 moves the SVM kernel sources out of
 default core into the leaf `gausscode_extended` backend (enabled by
 `-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`, implied by legacy) and removes
 SVM from the default two-runner CLI/API/capabilities; R296b removes the
-NN-table carrier from core `Interaction`, routes table potentials through
-`SolveExtras`, and moves the table-force wrapper/assembly into
-`gausscode_extended`; the legacy suite retains the SVM kernel tests. The old facade path in a legacy build is
+NN-table carrier from core `Interaction` and routes table potentials
+through `SolveExtras`; R297 moves the momentum/table/EFT kernels, headers
+and tests into `gausscode_extended`/`cpp/inc-extended`, so default
+binaries carry no table/EFT/SVM symbols (`TestDefaultIsolation`); the
+legacy suite retains the SVM and table kernel tests. The old facade path in a legacy build is
 `build/legacy/gausscode`; the cgv2 binary remains
 `build/cgv2/gausscode-cgv2`.
 
@@ -632,9 +634,10 @@ NN-table carrier from core `Interaction`, routes table potentials through
   cgv2-only fields produce explicit `profile=core` errors. The legacy
   SVM spec/Stage-B and response-shape entry points now live in
   `SvmSpec.cpp`/`ResponseShapeSvm.cpp` and `tableContentDigest` in
-  `Momentum.cpp`, so the default runner link closure no longer pulls
-  `PerturbativeSector.cpp.o` or `TablePotential.cpp.o` (and those modules
-  are not compiled at all unless the legacy option is ON). Shared
+  `Momentum.cpp` (both moved into the extended backend in R297), so the
+  default runner link closure no longer pulls `PerturbativeSector.cpp.o`,
+  `TablePotential.cpp.o` or `Momentum.cpp.o` (and those modules are not
+  compiled at all unless the extended/legacy option is ON). Shared
   output is CSV/table; radii are deferred (O64) with explicit `n/a` and
   `radii=not-computed`, and radius-dependent options/job keys are
   rejected.
