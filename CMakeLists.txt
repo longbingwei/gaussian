@@ -195,6 +195,8 @@ if(GAUSSCODE_BUILD_LEGACY_CLI)
     cpp/src/SvmSpec.cpp)
   target_link_libraries(gausscode_legacy_core PUBLIC
     gausscode_core gausscode_extended)
+  target_include_directories(gausscode_legacy_core PUBLIC
+    ${CMAKE_SOURCE_DIR}/legacy/cpp/inc)
   target_compile_options(gausscode_legacy_core PRIVATE
     -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
   add_dependencies(gausscode_legacy_core gausscode_version)

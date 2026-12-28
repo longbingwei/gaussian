@@ -120,10 +120,11 @@ available) and 2 entries in `check-heavy` (`ExportHeavyFixtures`,
 `TestTwoRunnerEngine`, `TestTwoRunnerCli`, `TestTwoRunnerGolden`,
 `TestGausscodeReport` and `TestDefaultIsolation`
 (`shared;fast;isolation`; checks that default sources and public core
-headers never include extended/table/EFT/SVM headers, that moved
-headers live only under `cpp/inc-extended`, and that the default core
-archive and the `gausscode`/`gausscode-expert` binaries contain no
-forbidden table/EFT/SVM symbols). `TestPerturbation` and `TestTaylor`
+headers never include extended/table/EFT/SVM or legacy headers, that
+stable extended headers live only under `cpp/inc-extended` and legacy-only
+headers only under `legacy/cpp/inc`, and that the default core archive and
+the `gausscode`/`gausscode-expert` binaries contain no forbidden
+table/EFT/SVM symbols). `TestPerturbation` and `TestTaylor`
 compile their core analytic sections in the default target and their
 table/EFT sections only in the extended build. The table/EFT/SVM tests
 (`TestDWave`, `TestEftOperators`, `TestMomentum`,

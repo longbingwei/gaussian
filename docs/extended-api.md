@@ -6,29 +6,32 @@ core, engines, services, runner and binaries must not link or include it.
 
 ## Include root and gate
 
-Extended headers live under `cpp/inc-extended/` (not on the default
+Stable extended headers live under `cpp/inc-extended/` (not on the default
 `cpp/inc` include path):
 
 - `gausscode/extended/` — extended-only seams:
   `TableForce.h`, `TableSolver.h`, `TableKernels.h`, `ExplicitSpinTable.h`;
 - `gausscode/` — moved table/EFT/SVM headers: `Momentum.h`,
   `TablePotential.h`, `EftOperators.h`, `ExplicitMomentum.h`,
-  `ExplicitTensor.h`, `DWave.h`, `Svm.h`, `ResponseSvm.h`;
-- `gausscode/` — legacy-only SVM adapter headers that share the extended
-  include root but require `gausscode_legacy_core`: `SvmSpec.h`,
+  `ExplicitTensor.h`, `DWave.h`, `Svm.h`, `ResponseSvm.h`.
+
+Legacy-only headers live under `legacy/cpp/inc/gausscode/` and are visible
+only to legacy targets through `gausscode_legacy_core`'s public include
+root:
+
+- SVM adapters requiring `gausscode_legacy_core`: `SvmSpec.h`,
   `ResponseSvmSpec.h` (implemented by `SvmSpec.cpp` /
-  `ResponseShapeSvm.cpp`, depending on the legacy
-  `PerturbativeSector.h`);
-- `gausscode/` — legacy-driver headers that share the extended include
-  root but are legacy-only consumers: `GausscodeInternal.h`,
-  `OperatorInventory.h`, `PerturbativeSector.h`, `ForceSetMaterialize.h`,
-  `PpiProduction.h`, `SvmCli.h`.
+  `ResponseShapeSvm.cpp`, depending on the legacy `PerturbativeSector.h`);
+- legacy-driver headers: `GausscodeInternal.h`, `OperatorInventory.h`,
+  `PerturbativeSector.h`, `ForceSetMaterialize.h`, `PpiProduction.h`,
+  `SvmCli.h`, `GausscodeMain.h`.
 
 `TestDefaultIsolation` (`cmake/CheckDefaultIsolation.cmake`) verifies that
-default sources and public core headers never include the moved/extended
-headers, that moved headers exist only under `cpp/inc-extended`, and that
-the default core archive and default binaries contain no forbidden
-table/EFT/SVM symbols.
+default sources and public core headers never include the
+moved/extended/legacy headers, that stable extended headers exist only
+under `cpp/inc-extended`, that legacy headers exist only under
+`legacy/cpp/inc`, and that the default core archive and default binaries
+contain no forbidden table/EFT/SVM symbols.
 
 ## Build and test contract
 

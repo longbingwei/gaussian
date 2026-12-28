@@ -7,8 +7,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DOCS="$ROOT/docs"
 NOTE_TEX=("$DOCS/CG_FewBody.tex" "$DOCS/physics.tex")
-SEARCH_DIRS=("$ROOT/cpp" "$ROOT/cgv2" "$ROOT/legacy/fewbody_cg" \
-  "$ROOT/legacy/tests")
+SEARCH_DIRS=("$ROOT/cpp" "$ROOT/cgv2" "$ROOT/legacy/cpp" \
+  "$ROOT/legacy/fewbody_cg" "$ROOT/legacy/tests")
 
 # 1. Equation label cross-check. Code comments cite the LaTeX notes by
 # label; labels are unique across the notes. Missing labels are fatal; the

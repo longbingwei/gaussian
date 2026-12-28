@@ -154,10 +154,11 @@ R292 compiles the legacy driver/table/inventory/force-set/PPI/SVM-spec
 sources into `gausscode_legacy_core` only with
 `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). R294/R297/R297a move the
 SVM, momentum/table/EFT kernels and their headers into the opt-in
-`gausscode_extended` target and `cpp/inc-extended` include root; the default
-core, engines, services, runner and binaries carry no SVM/table/EFT headers
-or symbols (`TestDefaultIsolation`). See `extended-api.md` for the
-include-root and API contract.
+`gausscode_extended` target and `cpp/inc-extended` include root; legacy-only
+headers live under `legacy/cpp/inc` with a legacy-only include root. The
+default core, engines, services, runner and binaries carry no SVM/table/EFT
+or legacy headers or symbols (`TestDefaultIsolation`). See
+`extended-api.md` for the include-root and API contract.
 
 ```text
 L0  Apps / entry points
@@ -217,7 +218,7 @@ Default-core allowlist:
 |---|---|---|---|
 | Analytic physics | Set-0 analytic primitives, solvers, `DerivativePair`, `ExplicitSpin`/`ClusterSpin`/`SpinLocal` analytic kernels, `Perturbation`, `Taylor`, `Orbital` | none | none |
 | Tables/EFT/SVM | none | `Momentum`, `TablePotential`, `EftOperators`, `ExplicitMomentum`, `ExplicitTensor`, `DWave`, `TableForce`/`TableSolver`/`TableKernels`, `ExplicitSpinTable`, SVM headers/sources | none |
-| Drivers/apps | `gausscode`, `gausscode-expert`, Set-0 runner/services/engines | extended API/tests (`TestExtendedBackend`, table/EFT tests); legacy-driver headers share `cpp/inc-extended` | `gausscode_legacy_core` (`OperatorInventory`, `ForceSetMaterialize`, `PerturbativeSector`, `PpiProduction`, `ResponseShapeSvm`, `SvmSpec`), `gausscode_apps`, `cgv2/`, old CLIs |
+| Drivers/apps | `gausscode`, `gausscode-expert`, Set-0 runner/services/engines | extended API/tests (`TestExtendedBackend`, table/EFT tests); stable extended headers under `cpp/inc-extended` | `gausscode_legacy_core` (`OperatorInventory`, `ForceSetMaterialize`, `PerturbativeSector`, `PpiProduction`, `ResponseShapeSvm`, `SvmSpec`), legacy-only headers under `legacy/cpp/inc`, `gausscode_apps`, `cgv2/`, old CLIs |
 | Tests | analytic/default contract tests (`TestKernel`, ..., `TestPerturbation`/`TestTaylor` analytic cases, `TestTwoRunner*`, `TestDefaultIsolation`) | extended table/EFT/SVM tests (`TestDWave`, `TestEftOperators`, `TestMomentum`, `TestExplicitMomentum`, `TestExplicitTensor`, `TestExtendedBackend`, extended cases of `TestPerturbation`/`TestTaylor`, gated `TestNNProducer`) | legacy tests and section-filtered suites |
 
 `OperatorInventory.cpp`, `ForceSetMaterialize.cpp`,

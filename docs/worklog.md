@@ -1,3 +1,26 @@
+# 2026-12-28: R298 Split legacy header include root
+
+- Moved legacy-only headers out of `cpp/inc-extended/gausscode/` into
+  `legacy/cpp/inc/gausscode/`: `ForceSetMaterialize.h`,
+  `GausscodeInternal.h`, `OperatorInventory.h`, `PerturbativeSector.h`,
+  `PpiProduction.h`, `ResponseSvmSpec.h`, `SvmCli.h`, `SvmSpec.h`; also
+  moved `cpp/inc/gausscode/GausscodeMain.h` there. Stable extended headers
+  remain under `cpp/inc-extended/gausscode/`.
+- Added `legacy/cpp/inc` as a PUBLIC include directory on
+  `gausscode_legacy_core`; default and extended include roots are
+  unchanged. Split `cmake/CheckDefaultIsolation.cmake` into extended and
+  legacy header lists, added `GausscodeMain.h` to the forbidden-header
+  gate, and verified legacy headers are absent from default/extended roots.
+- Added `legacy/cpp` to the `docs/build_note.sh` label-check search paths;
+  updated header path references in `AGENTS.md`, `README.md`,
+  `docs/extended-api.md`, `docs/testing.md`, `docs/two-runner-plan.md`,
+  `docs/solver.md`, `docs/README.md` and `docs/CG_FewBody.tex`.
+- Gates: default-only build + CTest 23/23, extended-only build + CTest
+  29/29, legacy+extended build, targeted legacy/dual-mode/cgv2/isolation
+  tests 9/9, `docs/build_note.sh` label check OK and both notes rebuilt,
+  `git diff --check` clean.
+- Committed locally as R298; no push.
+
 # 2026-12-28: R297d Make 4N L=1 benchmark self-contained
 
 - Replaced the external `4N_L1_HO_CG_code.zip` execution in
