@@ -1,3 +1,11 @@
+# 2026-12-28: R290 Register priority directives and R288 audit residuals
+
+- `docs/open-items.md`: registered the top-priority O67 Coulomb and O69
+  excited-level directives, refreshed the O67 status/details, and added
+  O70 for the residual R284–R288 cluster pair-map/audit follow-ups.
+- `docs/README.md`: updated the open-items index range to O01–O70.
+- Documentation-only; committed locally, no push.
+
 # 2026-12-28: R289 Theory note engine coverage and TOC
 
 - `docs/CG_FewBody.tex`: added `\tableofcontents` after the abstract and
