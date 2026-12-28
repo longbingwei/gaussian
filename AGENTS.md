@@ -21,6 +21,10 @@
 - Commit messages follow `docs/codestyle.md`: subject ending with the record
   ID, a short prose paragraph, and a `docs/worklog.md` pointer.
 - Run the applicable checks in `docs/codestyle.md` and report the results.
+  Default to `check-default` for routine validation, adding targeted
+  `check-extended`/`check-legacy` checks only when those surfaces are
+  touched; reserve `check-all` for full landing/reference/example
+  validation when it is genuinely required.
 - Whenever a CLI change is added (new subcommand, option, job key, force
   kind, inventory term or solver mode), update `docs/forces.md` (capability
   map) and `docs/manual.md` (CLI parameters) in the same change.

@@ -1,3 +1,17 @@
+# 2026-12-28: R297c Document gate preference and extended API header split
+
+- Corrected `docs/extended-api.md` so `SvmSpec.h` and
+  `ResponseSvmSpec.h` are classified as legacy-only SVM adapters requiring
+  `gausscode_legacy_core` (implemented by `SvmSpec.cpp` /
+  `ResponseShapeSvm.cpp`), and narrowed the stability rule to the
+  non-legacy extended surface.
+- Recorded the validation-gate preference in `AGENTS.md`,
+  `docs/codestyle.md` and `docs/testing.md`: use `check-default` for
+  routine validation, add targeted `check-extended`/`check-legacy` checks
+  only when those surfaces are touched, and reserve `check-all` for full
+  landing/reference/example validation when genuinely required.
+- Documentation-only change; `git diff --check` clean.
+
 # 2026-12-28: R297b Close Milestone B (test split, API contract, gates)
 
 - Split the mixed analytic/table tests without moving whole files:

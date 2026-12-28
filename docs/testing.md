@@ -165,8 +165,12 @@ default Python/OpenMP environment), and `check-all` (complete landing
 gate: `check-default`, `check-heavy`, the legacy Python suite and
 `legacy/scripts/check_examples.py`, sequentially). `N` is the
 `GAUSSCODE_CTEST_JOBS` cache variable (default 12). `check-full` is kept
-as an alias for `check-default`. The gate targets build all registered
-test programs first so stale binaries cannot pass a gate; run the build
+as an alias for `check-default`. Routine validation uses `check-default`,
+plus targeted `check-extended`/`check-legacy` runs only when those
+surfaces are touched; reserve `check-all` for full landing checks or when
+the legacy reference/example gate is specifically required. The gate
+targets build all registered test programs first so stale binaries cannot
+pass a gate; run the build
 with `--parallel 12` to keep the dependency check cheap. `check-all` is
 defined only when the Python fixture dependencies (numpy, scipy,
 threadpoolctl) are found. `check-set0`/`check-set0-full` exists in every

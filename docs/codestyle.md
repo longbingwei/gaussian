@@ -196,8 +196,12 @@ that can move shared numerical results or alter generated outputs.
   `check-heavy` / `ctest -j$N -L heavy`; `check-all` chains the default
   suite, heavy suite, legacy suite and reference-data check in sequence
   as the one-command landing gate and should be built with
-  `--parallel 12`; `check-full` is an alias for `check-default`; plain
-  serial `ctest -LE heavy` remains available for debugging), the full
+  `--parallel 12`; `check-full` is an alias for `check-default`; default
+  routine validation to `check-default`, add targeted
+  `check-extended`/`check-legacy` runs when those surfaces are touched,
+  and reserve `check-all` for landing or when the combined
+  reference/example gate is genuinely required; plain serial
+  `ctest -LE heavy` remains available for debugging), the full
   legacy suite (`cd legacy && python -m unittest discover -s tests`),
   the reference-data check, clang-format dry-run on changed C++ files,
   the GCC/OpenMP-off portability build when touching C++ build paths,

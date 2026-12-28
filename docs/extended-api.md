@@ -13,8 +13,12 @@ Extended headers live under `cpp/inc-extended/` (not on the default
   `TableForce.h`, `TableSolver.h`, `TableKernels.h`, `ExplicitSpinTable.h`;
 - `gausscode/` — moved table/EFT/SVM headers: `Momentum.h`,
   `TablePotential.h`, `EftOperators.h`, `ExplicitMomentum.h`,
-  `ExplicitTensor.h`, `DWave.h`, `Svm.h`, `ResponseSvm.h`, `SvmSpec.h`,
-  `ResponseSvmSpec.h`;
+  `ExplicitTensor.h`, `DWave.h`, `Svm.h`, `ResponseSvm.h`;
+- `gausscode/` — legacy-only SVM adapter headers that share the extended
+  include root but require `gausscode_legacy_core`: `SvmSpec.h`,
+  `ResponseSvmSpec.h` (implemented by `SvmSpec.cpp` /
+  `ResponseShapeSvm.cpp`, depending on the legacy
+  `PerturbativeSector.h`);
 - `gausscode/` — legacy-driver headers that share the extended include
   root but are legacy-only consumers: `GausscodeInternal.h`,
   `OperatorInventory.h`, `PerturbativeSector.h`, `ForceSetMaterialize.h`,
@@ -45,6 +49,10 @@ table/EFT/SVM symbols.
 
 ## Stability rule
 
-Extended public headers are the API surface for non-legacy consumers.
-Changes to their signatures or include root must update this document and
-keep `TestExtendedBackend` passing in both extended-only and legacy builds.
+The stable extended API is the non-legacy public surface: `Svm.h`,
+`ResponseSvm.h`, the moved table/EFT headers, and the
+`gausscode/extended/` seams. The SVM spec adapters (`SvmSpec.h`,
+`ResponseSvmSpec.h`) and legacy-driver headers are legacy-only and are not
+part of the extended-only contract. Changes to stable extended signatures
+or the include root must update this document and keep
+`TestExtendedBackend` passing in both extended-only and legacy builds.
