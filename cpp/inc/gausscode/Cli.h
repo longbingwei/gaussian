@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "gausscode/ForceSetId.h"
 #include "gausscode/Interaction.h"
-#include "gausscode/OperatorInventory.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"

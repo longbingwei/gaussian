@@ -2,6 +2,7 @@
 #define GAUSSCODE_SVM_H
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 #include "gausscode/Basis.h"
@@ -9,6 +10,7 @@
 #include "gausscode/MetricMap.h"
 #include "gausscode/PhysConst.h"
 namespace gausscode {
+struct TableForce;
 // P8a-2 reference-state stochastic variational selection. The selector
 // scores candidate SU(4) shapes by the exact extended generalized
 // eigenproblem in the retained orthonormal space (CG_FewBody
@@ -57,6 +59,9 @@ struct SvmOptions {
   std::string checkpointPath;
   bool resumeCheckpoint{false};
   PhysConst physConst{};
+  // Extended single-table option (R296): replaces the old Interaction::nn
+  // carrier without putting table types into core Interaction.
+  std::shared_ptr<const TableForce> tableForce;
 };
 struct SvmResult {
   SvmStatus status{SvmStatus::Stagnated};

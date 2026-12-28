@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "ForceSetId.h"
 #include "Interaction.h"
 #include "Momentum.h"
 #include "PerturbativeSector.h"
@@ -35,8 +36,6 @@ namespace gausscode {
 //                 OPE/contact/shift terms; optional Scalar3NF H0. Each
 //                 NNTablePotential term must state its placement.
 enum class OrderingPrescription { SU4Study, PPIInspired, TableDriven };
-
-enum class ForceSetId { Set0, Set1, Set2 };
 
 enum class H0Model { Su4Common, SeparableSingletTriplet };
 

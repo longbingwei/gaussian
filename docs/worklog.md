@@ -1,3 +1,24 @@
+# 2026-12-28: R296a Add table-force/solver-extras interface seam
+
+- Extracted `ForceSetId` into `ForceSetId.h`; `Cli.h` no longer includes
+  `OperatorInventory.h` (legacy `SvmCli.cpp` now includes the inventory
+  header explicitly).
+- Added extended `TableForce` under
+  `cpp/inc-extended/gausscode/extended/TableForce.h` and added that
+  include directory to `gausscode_extended`; `SvmOptions` now carries a
+  forward-declared `tableForce` handle (callers unchanged yet).
+- Added core `SolveExtras` (`extraPotential`, `alphaGroundsOverride`)
+  and trailing default-empty parameters on `solveNucleus`, `solveNalpha`,
+  `solveA6`, `solveClusterOrbital`, `clusterSpinReferenceStates`,
+  `clusterOrbitalReferenceStates`; added the generic `extraPotential`
+  parameter to the three `explicitSectorStates` overloads and applied it
+  after the table/analytic primitive assembly (default nullptr leaves
+  behavior unchanged).
+- Gates: legacy+extended build, targeted CTest 7/7 (two-runner engine/
+  CLI/golden, explicit momentum, job schema, response SVM, SVM core),
+  default-only build, clang-format dry-run and `git diff --check` clean.
+- Committed locally as R296a; no push.
+
 # 2026-12-28: R295 Split SVM headers and correct extended scope wording
 
 - Split the reusable SVM headers from the legacy PerturbativeSector

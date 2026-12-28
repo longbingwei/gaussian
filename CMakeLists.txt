@@ -167,6 +167,8 @@ if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
     cpp/src/Svm.cpp
     cpp/src/SvmInternal.cpp)
   target_link_libraries(gausscode_extended PUBLIC gausscode_core)
+  target_include_directories(gausscode_extended PUBLIC
+    ${CMAKE_SOURCE_DIR}/cpp/inc-extended)
   target_compile_options(gausscode_extended PRIVATE
     -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
   add_dependencies(gausscode_extended gausscode_version)

@@ -1323,15 +1323,15 @@ PrimitiveOperators spatialOperators(const Slots &slots,
 // explicit A=3,4 internal spin/isospin path; SU(4) uses the L=0 spatial
 // problem. The optional primitiveScale F and diagonalFloor are forwarded to
 // canonicalize (used by A=6 and replay parity).
-SolveResult solveNucleus(int particles, const std::vector<double> &traps,
-                         const Interaction &force, const Basis &basis,
-                         int levels, double overlapTolerance,
-                         const std::string &channel, double diagonalFloor,
-                         const std::vector<double> *primitiveScale,
-                         SolveTimings *timings,
-                         std::vector<RetainedState> *states,
-                         const EigenOptions &eigen, EigensolveInfo *info,
-                         const PhysConst &physConst) {
+SolveResult
+solveNucleus(int particles, const std::vector<double> &traps,
+             const Interaction &force, const Basis &basis, int levels,
+             double overlapTolerance, const std::string &channel,
+             double diagonalFloor, const std::vector<double> *primitiveScale,
+             SolveTimings *timings, std::vector<RetainedState> *states,
+             const EigenOptions &eigen, EigensolveInfo *info,
+             const PhysConst &physConst, const SolveExtras &extras) {
+  (void)extras;
   if (particles < 2 || particles > 4)
     throw std::invalid_argument(
         "solveNucleus supports A=2..4 (use solveNalpha or solveA6)");
@@ -1365,11 +1365,11 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
   return result;
 }
 
-ExplicitSectorStates
-clusterSpinReferenceStates(int particles, const Basis &basis,
-                           const Interaction &force, int ell, double h0Mev,
-                           double overlapTolerance, double diagonalFloor,
-                           const PhysConst &physConst) {
+ExplicitSectorStates clusterSpinReferenceStates(
+    int particles, const Basis &basis, const Interaction &force, int ell,
+    double h0Mev, double overlapTolerance, double diagonalFloor,
+    const PhysConst &physConst, const SolveExtras &extras) {
+  (void)extras;
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("clusterSpinReferenceStates supports A=5,6");
   if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
@@ -1418,7 +1418,8 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
             SolveTimings *timings, std::vector<RetainedState> *states,
             const EigenOptions &eigen, EigensolveInfo *info,
             const PhysConst &physConst, const std::vector<double> *ketWeights,
-            double diagonalFloor) {
+            double diagonalFloor, const SolveExtras &extras) {
+  (void)extras;
   validateTraps(traps, levels, overlapTolerance);
   validateDiagonalFloor(diagonalFloor, "solveNalpha");
   requirePositiveTraps(traps,
@@ -1535,7 +1536,9 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
     int particles, const Basis &basis0, const Basis &basis2,
     const Interaction &force, bool includeL0, double h0Mev,
     double overlapTolerance, const PhysConst &physConst,
-    const SeparablePairForce *separable, double diagonalFloor) {
+    const SeparablePairForce *separable, double diagonalFloor,
+    const SolveExtras &extras) {
+  (void)extras;
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("clusterOrbitalReferenceStates supports A=5,6");
   validateDiagonalFloor(diagonalFloor, "clusterOrbitalReferenceStates");
@@ -1571,14 +1574,14 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
   return out;
 }
 
-SolveResult
-solveClusterOrbital(int particles, const std::vector<double> &traps,
-                    const Interaction &force, const Basis &basis0,
-                    const Basis &basis2, const Basis &alphaBasis, int levels,
-                    double overlapTolerance, const std::string &channel,
-                    SolveTimings *timings, std::vector<RetainedState> *states,
-                    const EigenOptions &eigen, EigensolveInfo *info,
-                    const PhysConst &physConst, double diagonalFloor) {
+SolveResult solveClusterOrbital(
+    int particles, const std::vector<double> &traps, const Interaction &force,
+    const Basis &basis0, const Basis &basis2, const Basis &alphaBasis,
+    int levels, double overlapTolerance, const std::string &channel,
+    SolveTimings *timings, std::vector<RetainedState> *states,
+    const EigenOptions &eigen, EigensolveInfo *info, const PhysConst &physConst,
+    double diagonalFloor, const SolveExtras &extras) {
+  (void)extras;
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("solveClusterOrbital supports A=5,6");
   validateTraps(traps, levels, overlapTolerance);
@@ -1620,8 +1623,9 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     std::vector<RetainedState> *states,
                     const EigenOptions &eigen, EigensolveInfo *info,
                     const PhysConst &physConst,
-                    const std::vector<double> *ketWeights,
-                    double diagonalFloor) {
+                    const std::vector<double> *ketWeights, double diagonalFloor,
+                    const SolveExtras &extras) {
+  (void)extras;
   validateTraps(traps, levels, overlapTolerance);
   validateDiagonalFloor(diagonalFloor, "solveA6");
   requirePositiveTraps(

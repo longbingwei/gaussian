@@ -1514,7 +1514,8 @@ ExplicitSectorStates explicitSectorStatesImpl(
     int particles, const Basis &basis, const Interaction &force,
     const SeparablePairForce *separable, const TablePotentialSet *tables,
     int twoS, int twoT, double h0Mev, double overlapTolerance,
-    const PhysConst &pc, int orbitalL, bool energyOnly, double diagonalFloor) {
+    const PhysConst &pc, int orbitalL, bool energyOnly, double diagonalFloor,
+    const std::vector<double> *extraPotential = nullptr) {
   if (!(overlapTolerance > 0.0 && overlapTolerance < 1.0))
     throw std::invalid_argument("explicitSectorStates: invalid tolerance");
   if (!(std::isfinite(diagonalFloor) && diagonalFloor >= 0.0))
@@ -1569,6 +1570,13 @@ ExplicitSectorStates explicitSectorStatesImpl(
     for (size_t k = 0; k < v.size(); ++k)
       prim.h[k] += v[k];
   }
+  if (extraPotential != nullptr) {
+    if (extraPotential->size() != prim.h.size())
+      throw std::logic_error(
+          "explicitSectorStates: extra potential size mismatch");
+    for (size_t k = 0; k < prim.h.size(); ++k)
+      prim.h[k] += (*extraPotential)[k];
+  }
   const CanonicalResult can =
       canonicalize(prim.m.overlap, {prim.h}, overlapTolerance, diagonalFloor);
   ExplicitSectorStates out;
@@ -1600,32 +1608,34 @@ ExplicitSectorStates
 explicitSectorStates(int particles, const Basis &basis,
                      const Interaction &force, int twoS, int twoT, double h0Mev,
                      double overlapTolerance, const PhysConst &pc, int orbitalL,
-                     bool energyOnly, double diagonalFloor) {
+                     bool energyOnly, double diagonalFloor,
+                     const std::vector<double> *extraPotential) {
   return explicitSectorStatesImpl(particles, basis, force, nullptr, nullptr,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly, diagonalFloor);
+                                  orbitalL, energyOnly, diagonalFloor,
+                                  extraPotential);
 }
 
-ExplicitSectorStates
-explicitSectorStates(int particles, const Basis &basis,
-                     const Interaction &force,
-                     const SeparablePairForce &separable, int twoS, int twoT,
-                     double h0Mev, double overlapTolerance, const PhysConst &pc,
-                     int orbitalL, bool energyOnly, double diagonalFloor) {
+ExplicitSectorStates explicitSectorStates(
+    int particles, const Basis &basis, const Interaction &force,
+    const SeparablePairForce &separable, int twoS, int twoT, double h0Mev,
+    double overlapTolerance, const PhysConst &pc, int orbitalL, bool energyOnly,
+    double diagonalFloor, const std::vector<double> *extraPotential) {
   return explicitSectorStatesImpl(particles, basis, force, &separable, nullptr,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly, diagonalFloor);
+                                  orbitalL, energyOnly, diagonalFloor,
+                                  extraPotential);
 }
 
-ExplicitSectorStates
-explicitSectorStates(int particles, const Basis &basis,
-                     const Interaction &force, const TablePotentialSet &tables,
-                     int twoS, int twoT, double h0Mev, double overlapTolerance,
-                     const PhysConst &pc, int orbitalL, bool energyOnly,
-                     double diagonalFloor) {
+ExplicitSectorStates explicitSectorStates(
+    int particles, const Basis &basis, const Interaction &force,
+    const TablePotentialSet &tables, int twoS, int twoT, double h0Mev,
+    double overlapTolerance, const PhysConst &pc, int orbitalL, bool energyOnly,
+    double diagonalFloor, const std::vector<double> *extraPotential) {
   return explicitSectorStatesImpl(particles, basis, force, nullptr, &tables,
                                   twoS, twoT, h0Mev, overlapTolerance, pc,
-                                  orbitalL, energyOnly, diagonalFloor);
+                                  orbitalL, energyOnly, diagonalFloor,
+                                  extraPotential);
 }
 
 std::vector<double> explicitSectorHamiltonian(

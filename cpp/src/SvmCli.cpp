@@ -19,6 +19,7 @@
 #include "gausscode/Fixture.h"
 #include "gausscode/FixtureIo.h"
 #include "gausscode/Hash.h"
+#include "gausscode/OperatorInventory.h"
 #include "gausscode/ResponseSvm.h"
 #include "gausscode/Svm.h"
 #include "gausscode/SvmSpec.h"

@@ -39,6 +39,15 @@ struct SolveResult {
   int rank{0};
 };
 
+// R296: generic extra-potential seam for extended table/EFT callers.
+// Core never sees NNTable/TableForce types; callers supply assembled
+// primitive matrices matching the solve basis layout. alphaGroundsOverride
+// is the per-trap alpha reference spectrum for table-aware alpha solves.
+struct SolveExtras {
+  const std::vector<double> *extraPotential{nullptr};
+  const std::vector<double> *alphaGroundsOverride{nullptr};
+};
+
 // Spatial matrices of the SU(4) path (solver.spatial_matrices): builds
 // rotated ket buffers and ket permutation lists, calls the kernel. With
 // reducePermutations false every ket shape keeps all A! permutations
@@ -154,7 +163,8 @@ SolveResult solveNucleus(int particles, const std::vector<double> &traps,
                          std::vector<RetainedState> *states = nullptr,
                          const EigenOptions &eigen = EigenOptions{},
                          EigensolveInfo *info = nullptr,
-                         const PhysConst &physConst = PhysConst{});
+                         const PhysConst &physConst = PhysConst{},
+                         const SolveExtras &extras = SolveExtras{});
 
 // Explicit A=3,4 spin-isospin sector solve (P4b-3) with a spin-local
 // force on dimensionless X/R spin-local widths. L=0 scalar primitives and
@@ -179,18 +189,16 @@ SolveResult solveExplicitSector(int particles, const Basis &basis,
 // replaces the [41] spatial projector weights with the explicit cluster
 // weights (plain SU(4) pair forces only); it must give the same levels as
 // the default weights.
-SolveResult solveNalpha(const std::vector<double> &traps,
-                        const Interaction &force, const Basis &basis,
-                        const Basis &alphaBasis, int levels,
-                        double overlapTolerance,
-                        const std::string &channel = "both",
-                        SolveTimings *timings = nullptr,
-                        std::vector<RetainedState> *states = nullptr,
-                        const EigenOptions &eigen = EigenOptions{},
-                        EigensolveInfo *info = nullptr,
-                        const PhysConst &physConst = PhysConst{},
-                        const std::vector<double> *ketWeights = nullptr,
-                        double diagonalFloor = 0.0);
+SolveResult solveNalpha(
+    const std::vector<double> &traps, const Interaction &force,
+    const Basis &basis, const Basis &alphaBasis, int levels,
+    double overlapTolerance, const std::string &channel = "both",
+    SolveTimings *timings = nullptr,
+    std::vector<RetainedState> *states = nullptr,
+    const EigenOptions &eigen = EigenOptions{}, EigensolveInfo *info = nullptr,
+    const PhysConst &physConst = PhysConst{},
+    const std::vector<double> *ketWeights = nullptr, double diagonalFloor = 0.0,
+    const SolveExtras &extras = SolveExtras{});
 
 // O30/C: retained spin-local cluster reference states for A=5,6 (physical
 // fm^-2 widths, ell=0; ell=1 A=5 only) in the same canonical/retained
@@ -201,7 +209,8 @@ ExplicitSectorStates
 clusterSpinReferenceStates(int particles, const Basis &basis,
                            const Interaction &force, int ell, double h0Mev,
                            double overlapTolerance, double diagonalFloor,
-                           const PhysConst &physConst = PhysConst{});
+                           const PhysConst &physConst = PhysConst{},
+                           const SolveExtras &extras = SolveExtras{});
 
 // O30 R93: retained cluster orbital states (L=2 alone or coupled L=0+L=2)
 // with the trap included, shared by solveClusterOrbital diagnostics and
@@ -215,7 +224,8 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
     int particles, const Basis &basis0, const Basis &basis2,
     const Interaction &force, bool includeL0, double h0Mev,
     double overlapTolerance, const PhysConst &physConst = PhysConst{},
-    const SeparablePairForce *separable = nullptr, double diagonalFloor = 0.0);
+    const SeparablePairForce *separable = nullptr, double diagonalFloor = 0.0,
+    const SolveExtras &extras = SolveExtras{});
 
 // O30: trapped A=5,6 spin-local cluster L=2 orbital sector.
 // channel = "D" solves the five-component quadratic L=2 sector alone;
@@ -232,7 +242,8 @@ SolveResult solveClusterOrbital(
     SolveTimings *timings = nullptr,
     std::vector<RetainedState> *states = nullptr,
     const EigenOptions &eigen = EigenOptions{}, EigensolveInfo *info = nullptr,
-    const PhysConst &physConst = PhysConst{}, double diagonalFloor = 0.0);
+    const PhysConst &physConst = PhysConst{}, double diagonalFloor = 0.0,
+    const SolveExtras &extras = SolveExtras{});
 
 // Trapped A=6 L=0 [42] levels, positive traps only, referenced to the
 // alpha ground from alphaBasis with trap-matched widths h0/K I appended
@@ -246,7 +257,8 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     EigensolveInfo *info = nullptr,
                     const PhysConst &physConst = PhysConst{},
                     const std::vector<double> *ketWeights = nullptr,
-                    double diagonalFloor = 0.0);
+                    double diagonalFloor = 0.0,
+                    const SolveExtras &extras = SolveExtras{});
 
 } // namespace gausscode
 
