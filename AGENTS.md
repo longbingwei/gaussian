@@ -51,11 +51,13 @@
   extended-only seams); default core/engines/services/runners must not
   include or link that root. Legacy-only headers live under
   `legacy/cpp/inc/gausscode/` and are visible only to legacy targets.
-- The cgv2 force-set layer lives in `cgv2/` (headers in
-  `cgv2/inc/cgv2/`, sources in `cgv2/src/`, tests in `cgv2/tests/`; its
-  CLI source is `cpp/app/GausscodeCgv2.cpp`, with the target defined in
-  `cgv2/CMakeLists.txt`); `cpp/` remains cgv1 and the reusable numerical
-  backend.
+- The cgv2 force-set layer lives in `legacy/cpp/cgv2/` (headers in
+  `legacy/cpp/cgv2/inc/cgv2/`, sources in `legacy/cpp/cgv2/src/`, tests in
+  `legacy/cpp/cgv2/tests/`; its CLI source is
+  `legacy/cpp/app/GausscodeCgv2.cpp`, with the target defined in
+  `legacy/cpp/cgv2/CMakeLists.txt`); `cpp/` remains the default
+  two-runner and reusable numerical backend, and legacy native C++ lives
+  under `legacy/cpp/`.
 - `legacy/` is the frozen Python reference implementation (`legacy/fewbody_cg/`,
   `legacy/tests/`, `legacy/scripts/`, `legacy/docs/`). Do not add features
   there unless needed for fixture/reference generation; its Python style is

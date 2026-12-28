@@ -91,7 +91,7 @@ Both basis and SVM also use app-local fixture-writing helpers
 parsing); those helpers must move into the shared library before either
 app is extracted.
 
-`cpp/app/GausscodeCgv2.cpp` (moved from `cgv2/app/` in R233) is about 984 lines and owns the force-set
+`legacy/cpp/app/GausscodeCgv2.cpp` (moved from `cgv2/app/` in R233 and to `legacy/cpp/app/` in R298a) is about 984 lines and owns the force-set
 front end: capabilities, run, job, defaults, manybody, state export and
 `job --check`.
 

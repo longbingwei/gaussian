@@ -1,7 +1,7 @@
 # cgv2: clean Set 0/1/2 force-set core
 
 Experimental CG-v2 tree implementing the compact tiered plan in
-[`docs/cgv2.md`](../docs/cgv2.md). The directory and namespace are
+[`docs/cgv2.md`](../../../docs/cgv2.md). The directory and namespace are
 `cgv2`; the numerical/operator backend remains the existing cgv1
 `gausscode` core, while this layer owns the clean Set 0/1/2 schema and
 has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven

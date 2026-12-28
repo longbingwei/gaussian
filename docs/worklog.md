@@ -1,3 +1,34 @@
+# 2026-12-28: R298a Move legacy C++ stack under legacy/cpp
+
+- Moved the native legacy C++ tree under `legacy/cpp/`:
+  - `gausscode_legacy_core` and `gausscode_apps` sources to
+    `legacy/cpp/src/`;
+  - legacy app entry points (`GausscodeCgv1/Basis/Svm/Direct/Legacy/Cgv2`)
+    to `legacy/cpp/app/`;
+  - legacy-only test sources/helpers (`TestCli`, Set 0/1/2, inventory,
+    SVM/cluster/target-forces tests, `TestSections.h`,
+    `ForceSetExampleHelpers.h`, `SetInventoryHelpers.h`) to
+    `legacy/cpp/tests/`;
+  - `cgv2/` to `legacy/cpp/cgv2/`.
+- Updated `CMakeLists.txt` source paths, `gausscode_add_legacy_test_executable`
+  (default `legacy/cpp/tests` plus `SOURCE` override for dual-mode
+  `TestExplicitSector`), and added `cpp/tests` to legacy test include paths
+  for shared `TestHarness.h`. Added a private `cpp/src` include for
+  `legacy/cpp/src/SvmSpec.cpp` to find extended-internal `SvmInternal.h`.
+- Preserved output paths: `build/legacy/gausscode` and
+  `build/cgv2/gausscode-cgv2` (explicit `RUNTIME_OUTPUT_DIRECTORY` on
+  `gausscode-cgv2`).
+- Updated path docs (`AGENTS.md`, `README.md`, `docs/testing.md`,
+  `docs/solver.md`, `docs/forces.md`, `docs/manual.md`,
+  `docs/two-runner-plan.md`, `docs/cgv2.md`, `docs/codestyle.md`, O66 and
+  `docs/CG_FewBody.tex`); `docs/build_note.sh` label check OK and both
+  notes rebuilt.
+- Gates: default-only build + CTest 23/23, extended-only build + CTest
+  29/29, legacy+extended build, `check-default` 100/100, `check-legacy`
+  70/70, GCC/OpenMP-off portability build, `git diff --check` clean.
+  Python scripts were intentionally left in place.
+- Committed locally as R298a; no push.
+
 # 2026-12-28: R298 Split legacy header include root
 
 - Moved legacy-only headers out of `cpp/inc-extended/gausscode/` into

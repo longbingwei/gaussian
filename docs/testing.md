@@ -11,10 +11,10 @@ R292 default/legacy split: the default build builds only the two-runner
 Set-0 CLI (`gausscode`, `gausscode-expert`), the default core library
 (`gausscode_core` without the legacy driver/table/inventory/force-set
 sources) and the retained core physics tests. The old cgv1/cgv2 CLIs,
-`gausscode_legacy_core`, `cgv2/`, the section-filtered monolithic legacy
-tests, Set-1/Set-2 tests, legacy CLI apps and Python UI/runner/fit tests
-are built/tested only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default
-OFF). In a legacy build the old cgv1 facade is `build/legacy/gausscode`
+`gausscode_legacy_core`, `legacy/cpp/cgv2/`, the section-filtered
+monolithic legacy tests, Set-1/Set-2 tests, legacy CLI apps and Python
+UI/runner/fit tests are built/tested only with
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). In a legacy build the old cgv1 facade is `build/legacy/gausscode`
 (target `gausscode-cgv1`), cgv2 remains `build/cgv2/gausscode-cgv2`, and
 the default `build/gausscode` is always the new high-level runner.
 
@@ -78,7 +78,8 @@ libomp). Other CMake options: `-DGAUSSCODE_OPENMP=ON|OFF`,
 `-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON|OFF` (default OFF; builds the leaf
 `gausscode_extended` backend; `GAUSSCODE_BUILD_LEGACY_CLI=ON` implies it),
 `-DGAUSSCODE_BUILD_LEGACY_CLI=ON|OFF` (default OFF; enables the legacy
-cgv1/cgv2 CLIs, `cgv2/`, `gausscode_legacy_core` and legacy tests),
+cgv1/cgv2 CLIs, `legacy/cpp/cgv2/`, `gausscode_legacy_core` and legacy
+tests),
 `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON|OFF` (default OFF; registers the
 slow optional `benchmark` CTest suite and `check-benchmarks` target),
 `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` (opt-in fdv2 tests and
@@ -283,7 +284,7 @@ CTest targets:
   engine parity with the legacy driver, capability/validation boundaries,
   malformed/unsupported core-inventory errors, easy/expert CLI
   rows/records/check/explain, and Set-0 core golden rows. R265 moved
-  `TestTwoRunnerGolden` from `cgv2/CMakeLists.txt` to the top-level
+  `TestTwoRunnerGolden` from `legacy/cpp/cgv2/CMakeLists.txt` to the top-level
   CMake and rewrote it onto `OperatorInventory`/`PerturbativeSector`
   (no cgv2 headers or `gausscode-cgv2` binary). R266 adds direct checks
   of `set0/a5a6-core-golden.txt` against the legacy cluster driver,

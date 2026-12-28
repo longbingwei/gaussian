@@ -1192,7 +1192,7 @@ R253/R254 adds the metadata-driven two-runner framework over the
 `gausscode_services` and `gausscode_runner` libraries. R265 reads
 `profile = core` inventories through the gausscode-owned
 `CoreForceSet` service, so the two-runner binaries do not include or
-link `cgv2/` or `cgv2_force_sets`. R292 promotes the high-level runner
+link `legacy/cpp/cgv2/` or `cgv2_force_sets`. R292 promotes the high-level runner
 to the default `build/gausscode` name (retiring the temporary
 `gausscode-easy` name), keeps `build/gausscode-expert` as the low-level
 entrypoint, and moves the old cgv1 facade, cgv2 CLI, legacy core

@@ -10,7 +10,7 @@ of the legacy layer remains O66.
 Status: compact tiered design plan. The Set 0/1/2 physics contract,
 schema/provenance rules and binding invariants are binding; candidate
 architecture interfaces and future goals are hypotheses until tested by a
-second implementation or a spike charter. The F1 `cgv2/` force-set core,
+second implementation or a spike charter. The F1 `legacy/cpp/cgv2/` force-set core,
 F2 capability validation, F3 adapter/capability parity, F4 library
 quantum/state features and F5 golden-row freeze are committed. The
 promotion decision keeps the cgv2 library front end canonical for Set
@@ -25,7 +25,7 @@ items and their status are tracked in [`open-items.md`](open-items.md)
 
 Terminology: **cgv1** is the current native C++ implementation in
 `cpp/` and the `gausscode` CLI; **cgv2** is this experimental force-set
-layer in `cgv2/`; **legacy** means the frozen Python reference under
+layer in `legacy/cpp/cgv2/`; **legacy** means the frozen Python reference under
 `legacy/`. "cgv1 legacy modes" refers to older cgv1 prescriptions and
 paths retained as oracle/reference paths.
 
@@ -98,11 +98,13 @@ The three code trees have distinct roles:
   opt-in legacy build); the cgv1 CLI (`cpp/app/`), table exporter
   (`cpp/tools/`) and cgv1 tests (`cpp/tests/`) are separate front
   ends/tests, not part of the cgv2 link dependency.
-- `cgv2/` is the declarative force-set layer. `cgv2_force_sets`
-  (`cgv2/inc/cgv2/`, `cgv2/src/`) links against `gausscode_core` through
-  `cgv2/CMakeLists.txt`; the thin `gausscode-cgv2` CLI source lives in
-  `cpp/app/GausscodeCgv2.cpp` (R233; target in `cgv2/CMakeLists.txt`,
-  binary still `build/cgv2/gausscode-cgv2`) and links the same library.
+- `legacy/cpp/cgv2/` is the declarative force-set layer.
+  `cgv2_force_sets` (`legacy/cpp/cgv2/inc/cgv2/`,
+  `legacy/cpp/cgv2/src/`) links against `gausscode_core` through
+  `legacy/cpp/cgv2/CMakeLists.txt`; the thin `gausscode-cgv2` CLI source
+  lives in `legacy/cpp/app/GausscodeCgv2.cpp` (R233; target in
+  `legacy/cpp/cgv2/CMakeLists.txt`, binary still
+  `build/cgv2/gausscode-cgv2`) and links the same library.
 
 `gausscode_core` owns the numerical and operator backend: basis/fixture/
 job/constants/CSV/hash/version/memory utilities; geometry, symmetry,
@@ -137,7 +139,7 @@ cgv2 inventory
 ```
 
 cgv2 owns no solver or basis generator; its core is library-only. R179
-adds a thin `gausscode-cgv2` CLI (`cpp/app/GausscodeCgv2.cpp`) with
+adds a thin `gausscode-cgv2` CLI (`legacy/cpp/app/GausscodeCgv2.cpp`) with
 `capabilities` and `run` over the existing reader/adapter, per the
 2026-12-22 interface decision (superseding the F4/F5 library-only
 wording); R181 aligns its 47-column rows and record provenance with the
@@ -1001,7 +1003,7 @@ Committed in R158:
 Committed F1-F5 tree:
 
 ```text
-cgv2/
+legacy/cpp/cgv2/
 ├── README.md
 ├── CMakeLists.txt
 ├── inc/
@@ -1025,12 +1027,13 @@ cgv2/
     └── TestCgv2Cli.cpp
 ```
 
-Keep headers under `cgv2/inc/cgv2/` with the `cgv2/` include prefix and
-keep one focused test target under labels `cgv2;...` (the adapter,
-golden and invariant tests are labelled `slow`). The thin CLI lives in
-`cpp/app/GausscodeCgv2.cpp` (R179; moved there in R233); no
-`cgv2/docs/` directory is planned — the canonical design reference
-remains `docs/cgv2.md` with local status in `cgv2/README.md`.
+Keep headers under `legacy/cpp/cgv2/inc/cgv2/` with the `cgv2/` include
+prefix and keep one focused test target under labels `cgv2;...` (the
+adapter, golden and invariant tests are labelled `slow`). The thin CLI
+lives in `legacy/cpp/app/GausscodeCgv2.cpp` (R179; moved there in R233);
+no `cgv2/docs/` directory is planned — the canonical design reference
+remains `docs/cgv2.md` with local status in
+`legacy/cpp/cgv2/README.md`.
 
 Deferred implementation details: exact type/header names, parser helpers,
 table loading/ownership, cache/layout, test target names and optional CLI

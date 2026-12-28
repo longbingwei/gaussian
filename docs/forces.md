@@ -551,7 +551,7 @@ binary, retires the temporary `gausscode-easy` target, and moves the old
 cgv1/cgv2 CLIs, `gausscode_apps`, the legacy driver/table/inventory/EFT
 support library `gausscode_legacy_core` (`ForceSetMaterialize`,
 `OperatorInventory`, `PerturbativeSector`, `PpiProduction`,
-`ResponseShapeSvm`, `SvmSpec`), `cgv2/`, the legacy tests and Python
+`ResponseShapeSvm`, `SvmSpec`), `legacy/cpp/cgv2/`, the legacy tests and Python
 UI/runner/fit tests behind
 `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). The default core is
 `gausscode_core` without those drivers; the default test surface is the
@@ -623,8 +623,8 @@ legacy suite retains the SVM and table kernel tests. The old facade path in a le
   plus A=5/6 `--component`/`--channel`). R265 moves the two-runner
   `profile = core` inventory reader to the gausscode-owned
   `CoreForceSet.h/.cpp` service; `gausscode_services` no longer includes
-  `cgv2/` headers or links `cgv2_force_sets`, and the two-runner
-  binaries depend only on gausscode libraries (`cgv2/` and
+  `legacy/cpp/cgv2/` headers or links `cgv2_force_sets`, and the two-runner
+  binaries depend only on gausscode libraries (`legacy/cpp/cgv2/` and
   `gausscode-cgv2` are opt-in legacy tools since R292; deletion remains
   O66). R266
   hardens the covered `profile = core` subset: W1 `SeparablePair`

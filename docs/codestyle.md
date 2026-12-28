@@ -90,15 +90,15 @@ source and equation number.
 
 The appendix of the CG note carries the label -> code index; every
 `\label{eq:...}` in either note is cited at least once in `cpp/`,
-`cgv2/`, `legacy/fewbody_cg/` or `legacy/tests/`. Re-run the cross-check
+`cgv2/`, `legacy/cpp/`, `legacy/fewbody_cg/` or `legacy/tests/`. Re-run the cross-check
 from the repository root after editing either side:
 
     for l in $(grep -rhoE --include='*.cpp' --include='*.h' --include='*.py' \
-      '\[eq:[A-Za-z0-9-]+\]' cpp cgv2 legacy/fewbody_cg legacy/tests | sort -u | tr -d '[]'); do
+      '\[eq:[A-Za-z0-9-]+\]' cpp cgv2 legacy/cpp legacy/fewbody_cg legacy/tests | sort -u | tr -d '[]'); do
       grep -q "\\\\label{$l}" docs/CG_FewBody.tex docs/physics.tex || echo "MISSING $l"; done
     for l in $(grep -hoE '\\label\{eq:[A-Za-z0-9-]+\}' docs/CG_FewBody.tex docs/physics.tex | sed 's/\\label{\(.*\)}/\1/' | sort -u); do
       grep -rq --include='*.cpp' --include='*.h' --include='*.py' "\[$l\]" \
-        cpp cgv2 legacy/fewbody_cg legacy/tests || echo "uncited: $l"; done
+        cpp cgv2 legacy/cpp legacy/fewbody_cg legacy/tests || echo "uncited: $l"; done
 
 `docs/build_note.sh` runs this check together with the clean PDF builds
 for both notes. The note-only labels (physics-only formulas and reserved

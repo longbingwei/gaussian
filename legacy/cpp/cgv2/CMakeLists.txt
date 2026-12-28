@@ -49,12 +49,14 @@ add_test(NAME TestCgv2GoldenRows COMMAND TestCgv2GoldenRows)
 set_tests_properties(TestCgv2GoldenRows PROPERTIES
   LABELS "cgv2;slow;golden;legacy")
 
-# CLI source lives in cpp/app with the other executables (R233); the
-# target stays in this subdirectory so it can link cgv2_force_sets and the
-# established build/cgv2/gausscode-cgv2 output path is preserved.
-add_executable(gausscode-cgv2 ../cpp/app/GausscodeCgv2.cpp)
+# CLI source lives in legacy/cpp/app with the other legacy executables
+# (R233); the target stays in this subdirectory so it can link
+# cgv2_force_sets and preserve build/cgv2/gausscode-cgv2.
+add_executable(gausscode-cgv2 ../app/GausscodeCgv2.cpp)
 target_link_libraries(gausscode-cgv2 PRIVATE cgv2_force_sets gausscode_cli gausscode_core)
 target_compile_options(gausscode-cgv2 PRIVATE -Wall -Wextra)
+set_target_properties(gausscode-cgv2 PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/cgv2")
 
 add_executable(TestCgv2Cli tests/TestCgv2Cli.cpp)
 target_link_libraries(TestCgv2Cli PRIVATE cgv2_force_sets gausscode_core)

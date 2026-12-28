@@ -64,9 +64,9 @@ Useful CMake options:
   and binaries do not link or include SVM, table/EFT kernels or extended
   wrappers;
 - `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` builds the opt-in legacy cgv1/cgv2
-  CLIs, `cgv2/`, `gausscode_legacy_core`, legacy tests and the old Python
-  UI/runner/fit tests; the default OFF builds only the two-runner Set-0
-  stack and its core physics tests;
+  CLIs, `legacy/cpp/cgv2/`, `gausscode_legacy_core`, legacy tests and the
+  old Python UI/runner/fit tests; the default OFF builds only the
+  two-runner Set-0 stack and its core physics tests;
 - `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON` registers the slow optional
   `benchmark` CTest suite and `check-benchmarks` target for the six
   committed specs under `docs/` (default OFF; `BenchmarkNalphaHO` also
@@ -488,11 +488,16 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
 ## Layout
 
     cpp/inc/gausscode/   public C++ headers
+    cpp/inc-extended/gausscode/  stable extended headers
     cpp/src/             C++ library implementations (kernel: GaussianKernel.cpp)
-    cpp/app/             gausscode CLI
+    cpp/app/             gausscode/gausscode-expert CLIs
     cpp/tests/           native CTest targets and small fixtures (incl. nn/)
     cpp/tools/           ExportNN producer
-    cgv2/                legacy cgv2 force-set layer and gausscode-cgv2 CLI (opt-in)
+    legacy/cpp/inc/gausscode/  legacy-only headers
+    legacy/cpp/src/      legacy driver/force-set library support sources
+    legacy/cpp/app/      legacy cgv1/cgv2 app entry points
+    legacy/cpp/tests/    legacy-only native tests/helpers
+    legacy/cpp/cgv2/     legacy cgv2 force-set layer and gausscode-cgv2 CLI (opt-in)
     legacy/fewbody_cg/   frozen Python reference package
     legacy/tests/        legacy Python unittest suite
     legacy/scripts/      fixture writer and reference-data checker

@@ -163,7 +163,7 @@ or legacy headers or symbols (`TestDefaultIsolation`). See
 ```text
 L0  Apps / entry points
     cpp/app/Gausscode.cpp (default high-level), cpp/app/GausscodeExpert.cpp
-    cpp/app/GausscodeCgv1.cpp and other legacy apps (opt-in via gausscode_apps)
+    legacy/cpp/app/GausscodeCgv1.cpp and other legacy apps (opt-in via gausscode_apps)
         |
         v
 L1  Runner command / metadata layer
@@ -218,12 +218,12 @@ Default-core allowlist:
 |---|---|---|---|
 | Analytic physics | Set-0 analytic primitives, solvers, `DerivativePair`, `ExplicitSpin`/`ClusterSpin`/`SpinLocal` analytic kernels, `Perturbation`, `Taylor`, `Orbital` | none | none |
 | Tables/EFT/SVM | none | `Momentum`, `TablePotential`, `EftOperators`, `ExplicitMomentum`, `ExplicitTensor`, `DWave`, `TableForce`/`TableSolver`/`TableKernels`, `ExplicitSpinTable`, SVM headers/sources | none |
-| Drivers/apps | `gausscode`, `gausscode-expert`, Set-0 runner/services/engines | extended API/tests (`TestExtendedBackend`, table/EFT tests); stable extended headers under `cpp/inc-extended` | `gausscode_legacy_core` (`OperatorInventory`, `ForceSetMaterialize`, `PerturbativeSector`, `PpiProduction`, `ResponseShapeSvm`, `SvmSpec`), legacy-only headers under `legacy/cpp/inc`, `gausscode_apps`, `cgv2/`, old CLIs |
+| Drivers/apps | `gausscode`, `gausscode-expert`, Set-0 runner/services/engines | extended API/tests (`TestExtendedBackend`, table/EFT tests); stable extended headers under `cpp/inc-extended` | `gausscode_legacy_core` (`OperatorInventory`, `ForceSetMaterialize`, `PerturbativeSector`, `PpiProduction`, `ResponseShapeSvm`, `SvmSpec`), legacy-only headers under `legacy/cpp/inc`, `gausscode_apps`, `legacy/cpp/cgv2/`, old CLIs |
 | Tests | analytic/default contract tests (`TestKernel`, ..., `TestPerturbation`/`TestTaylor` analytic cases, `TestTwoRunner*`, `TestDefaultIsolation`) | extended table/EFT/SVM tests (`TestDWave`, `TestEftOperators`, `TestMomentum`, `TestExplicitMomentum`, `TestExplicitTensor`, `TestExtendedBackend`, extended cases of `TestPerturbation`/`TestTaylor`, gated `TestNNProducer`) | legacy tests and section-filtered suites |
 
 `OperatorInventory.cpp`, `ForceSetMaterialize.cpp`,
 `PerturbativeSector.cpp`, `PpiProduction.cpp`, `ResponseShapeSvm.cpp`,
-`SvmSpec.cpp`, `cgv2/` and the old apps remain legacy-only
+`SvmSpec.cpp`, `legacy/cpp/cgv2/` and the old apps remain legacy-only
 (`gausscode_legacy_core`, opt-in). Table/EFT kernels and `TablePotential.cpp`
 live in `gausscode_extended`, not core or legacy core. All legacy sources
 are reached only by the opt-in legacy force-set/CLI paths.
@@ -542,7 +542,7 @@ RunResult      rows/observables/diagnostics/provenance
 - R292 Stage 1 (landed): promoted the high-level profile to the default
   `gausscode` name, retired the temporary `gausscode-easy` target, and
   moved the old facade (`build/legacy/gausscode`, target `gausscode-cgv1`),
-  `gausscode-cgv2`, `cgv2/`, the old helper apps, `gausscode_legacy_core`,
+  `gausscode-cgv2`, `legacy/cpp/cgv2/`, the old helper apps, `gausscode_legacy_core`,
   legacy tests and Python UI/runner/fit tests behind
   `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). The default test
   surface is the two-runner tests plus retained core physics tests.

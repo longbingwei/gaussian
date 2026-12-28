@@ -187,16 +187,17 @@ endif()
 # and runtime needed by gausscode and gausscode-expert.
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   add_library(gausscode_legacy_core STATIC
-    cpp/src/ForceSetMaterialize.cpp
-    cpp/src/OperatorInventory.cpp
-    cpp/src/PerturbativeSector.cpp
-    cpp/src/PpiProduction.cpp
-    cpp/src/ResponseShapeSvm.cpp
-    cpp/src/SvmSpec.cpp)
+    legacy/cpp/src/ForceSetMaterialize.cpp
+    legacy/cpp/src/OperatorInventory.cpp
+    legacy/cpp/src/PerturbativeSector.cpp
+    legacy/cpp/src/PpiProduction.cpp
+    legacy/cpp/src/ResponseShapeSvm.cpp
+    legacy/cpp/src/SvmSpec.cpp)
   target_link_libraries(gausscode_legacy_core PUBLIC
     gausscode_core gausscode_extended)
-  target_include_directories(gausscode_legacy_core PUBLIC
-    ${CMAKE_SOURCE_DIR}/legacy/cpp/inc)
+  target_include_directories(gausscode_legacy_core
+    PUBLIC ${CMAKE_SOURCE_DIR}/legacy/cpp/inc
+    PRIVATE ${CMAKE_SOURCE_DIR}/cpp/src)
   target_compile_options(gausscode_legacy_core PRIVATE
     -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
   add_dependencies(gausscode_legacy_core gausscode_version)
@@ -277,10 +278,10 @@ target_compile_options(gausscode_services PRIVATE
 # build never compiles the old cgv1 orchestration, inventory or driver code.
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   add_library(gausscode_apps STATIC
-    cpp/src/SvmCli.cpp
-    cpp/src/GausscodeMain.cpp
-    cpp/src/GausscodeDirectHandler.cpp
-    cpp/src/GausscodeLegacyHandler.cpp)
+    legacy/cpp/src/SvmCli.cpp
+    legacy/cpp/src/GausscodeMain.cpp
+    legacy/cpp/src/GausscodeDirectHandler.cpp
+    legacy/cpp/src/GausscodeLegacyHandler.cpp)
   target_link_libraries(gausscode_apps PUBLIC
     gausscode_cli gausscode_core gausscode_legacy_core gausscode_basis_service)
   target_compile_options(gausscode_apps PRIVATE
@@ -315,26 +316,26 @@ if(GAUSSCODE_BUILD_LEGACY_CLI)
   # Legacy facade under the legacy directory so the default gausscode target
   # keeps its new meaning even in a legacy-enabled build. The other legacy
   # app binaries keep their established target/file names.
-  add_executable(gausscode-cgv1 cpp/app/GausscodeCgv1.cpp)
+  add_executable(gausscode-cgv1 legacy/cpp/app/GausscodeCgv1.cpp)
   target_link_libraries(gausscode-cgv1 PRIVATE gausscode_apps)
   target_compile_options(gausscode-cgv1 PRIVATE -Wall -Wextra)
   set_target_properties(gausscode-cgv1 PROPERTIES
     OUTPUT_NAME gausscode
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/legacy")
 
-  add_executable(gausscode-basis cpp/app/GausscodeBasis.cpp)
+  add_executable(gausscode-basis legacy/cpp/app/GausscodeBasis.cpp)
   target_link_libraries(gausscode-basis PRIVATE gausscode_apps)
   target_compile_options(gausscode-basis PRIVATE -Wall -Wextra)
 
-  add_executable(gausscode-svm cpp/app/GausscodeSvm.cpp)
+  add_executable(gausscode-svm legacy/cpp/app/GausscodeSvm.cpp)
   target_link_libraries(gausscode-svm PRIVATE gausscode_apps)
   target_compile_options(gausscode-svm PRIVATE -Wall -Wextra)
 
-  add_executable(gausscode-direct cpp/app/GausscodeDirect.cpp)
+  add_executable(gausscode-direct legacy/cpp/app/GausscodeDirect.cpp)
   target_link_libraries(gausscode-direct PRIVATE gausscode_apps)
   target_compile_options(gausscode-direct PRIVATE -Wall -Wextra)
 
-  add_executable(gausscode-legacy cpp/app/GausscodeLegacy.cpp)
+  add_executable(gausscode-legacy legacy/cpp/app/GausscodeLegacy.cpp)
   target_link_libraries(gausscode-legacy PRIVATE gausscode_apps)
   target_compile_options(gausscode-legacy PRIVATE -Wall -Wextra)
 endif()
@@ -359,9 +360,16 @@ function(gausscode_add_test_executable name)
 endfunction()
 
 function(gausscode_add_legacy_test_executable name)
-  add_executable(${name} cpp/tests/${name}.cpp)
+  cmake_parse_arguments(ARG "" "SOURCE" "" ${ARGN})
+  if(ARG_SOURCE)
+    set(_source "${ARG_SOURCE}")
+  else()
+    set(_source "legacy/cpp/tests/${name}.cpp")
+  endif()
+  add_executable(${name} ${_source})
   target_link_libraries(${name} PRIVATE
     gausscode_cli gausscode_legacy_core gausscode_core)
+  target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/cpp/tests)
   target_compile_options(${name} PRIVATE -Wall -Wextra)
   target_compile_definitions(${name} PRIVATE
     GAUSSCODE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
@@ -439,7 +447,8 @@ gausscode_add_test(TestBlocks LABELS "shared;fast")
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   # Shared core test with an old-CLI fixture block guarded by
   # GAUSSCODE_BUILD_LEGACY_CLI; link legacy core so the legacy block runs.
-  gausscode_add_legacy_test_executable(TestExplicitSector)
+  gausscode_add_legacy_test_executable(TestExplicitSector
+    SOURCE cpp/tests/TestExplicitSector.cpp)
   add_test(NAME TestExplicitSector COMMAND TestExplicitSector)
   set_tests_properties(TestExplicitSector PROPERTIES LABELS "shared;fast;legacy")
 else()
@@ -987,7 +996,7 @@ elseif(GAUSSCODE_NN2B_DIR)
 endif()
 
 if(GAUSSCODE_BUILD_LEGACY_CLI)
-  add_subdirectory(cgv2)
+  add_subdirectory(legacy/cpp/cgv2)
 endif()
 
 # R297 dependency-rule gate: default core/engines/services/runner/apps and
