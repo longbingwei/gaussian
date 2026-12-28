@@ -26,6 +26,8 @@
 
 namespace gausscode {
 
+struct TableForce;
+
 // Parsed CLI/job options. Optional fields track whether the user supplied a
 // value; fixture values fill the rest later in the run. maxMemoryGb is -1
 // for the default policy (75% of physical RAM), 0 for no cap, positive in
@@ -65,7 +67,7 @@ struct SolveInput {
   const std::vector<double> &traps;
   int lev;
   double cut;
-  const std::shared_ptr<const NNTable> &nn;
+  const std::shared_ptr<const TableForce> &tableForce;
   const Interaction &solveForce;
   const Basis *solveBasis;
   const std::optional<Sector> &sector;

@@ -41,7 +41,8 @@ std::size_t symEigenWorkspaceBytes(int n);
 // weight override (A=6 non-tau-invariant overrides keep every permutation).
 MemoryEstimate estimateMemory(int particles, const Basis &basis,
                               const Interaction &force,
-                              const std::vector<double> *ketWeights = nullptr);
+                              const std::vector<double> *ketWeights = nullptr,
+                              bool extraPotential = false);
 
 // Conservative peak-memory estimate for the explicit-sector perturbation
 // driver (A=3,4 spin-local): reference L=0 matrices plus every allowed

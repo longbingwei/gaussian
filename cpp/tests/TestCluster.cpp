@@ -35,6 +35,7 @@
 #include "gausscode/Sector.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Symmetry.h"
+#include "gausscode/extended/TableSolver.h"
 
 using namespace gausscode;
 namespace fs = std::filesystem;
@@ -787,9 +788,16 @@ int main(int argc, char **argv) {
             makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
         const std::vector<double> traps = {20.0};
         const SolveResult r0 = solveA6(traps, base, b, a4, 1, 1e-8);
-        Interaction fnn = base;
-        fnn.nn = std::make_shared<NNTable>(contact);
-        const SolveResult r1 = solveA6(traps, fnn, b, a4, 1, 1e-8);
+        const std::vector<double> extra =
+            clusterTablePotential(A, b, contact, 0);
+        const std::vector<double> alpha = tableAlphaGrounds(
+            traps, base, a4, contact, 1e-8, PhysConst{}, 0.0, true);
+        SolveExtras x;
+        x.extraPotentials[0] = &extra;
+        x.alphaGroundsOverride = &alpha;
+        const SolveResult r1 =
+            solveA6(traps, base, b, a4, 1, 1e-8, nullptr, nullptr,
+                    EigenOptions{}, nullptr, PhysConst{}, nullptr, 0.0, x);
         CHECK(std::isfinite(r1.levels[0].energyMev));
         CHECK(std::isfinite(*r0.levels[0].relativeEnergyMev));
         CHECK(std::isfinite(*r1.levels[0].relativeEnergyMev));
@@ -851,12 +859,31 @@ int main(int argc, char **argv) {
     cc.c2tMevFm5 = -0.5;
     const NNTable contact = eftContactTable(cg, cc, reg);
     const std::vector<double> traps = {20.0};
-    Interaction target =
+    const Interaction target =
         makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
-    target.terms = {{3, 0.4, -2.0}, {4, 0.3, -1.0}};
-    target.nn = std::make_shared<NNTable>(contact);
-    const SolveResult t5 = solveNalpha(traps, target, b5, a4, 1, 1e-8, "S");
-    const SolveResult t6 = solveA6(traps, target, b6, a4, 1, 1e-8);
+    const std::vector<ForceTerm> targetTerms = {{3, 0.4, -2.0}, {4, 0.3, -1.0}};
+    Interaction targetForce = target;
+    targetForce.terms = targetTerms;
+    const std::vector<double> targetExtra5 =
+        clusterTablePotential(5, b5, contact, 0);
+    const std::vector<double> targetAlpha5 = tableAlphaGrounds(
+        traps, targetForce, a4, contact, 1e-8, PhysConst{}, 0.0, false);
+    SolveExtras targetX5;
+    targetX5.extraPotentials[0] = &targetExtra5;
+    targetX5.alphaGroundsOverride = &targetAlpha5;
+    const SolveResult t5 = solveNalpha(
+        traps, targetForce, b5, a4, 1, 1e-8, "S", nullptr, nullptr,
+        EigenOptions{}, nullptr, PhysConst{}, nullptr, 0.0, targetX5);
+    const std::vector<double> targetExtra6 =
+        clusterTablePotential(6, b6, contact, 0);
+    const std::vector<double> targetAlpha6 = tableAlphaGrounds(
+        traps, targetForce, a4, contact, 1e-8, PhysConst{}, 0.0, true);
+    SolveExtras targetX6;
+    targetX6.extraPotentials[0] = &targetExtra6;
+    targetX6.alphaGroundsOverride = &targetAlpha6;
+    const SolveResult t6 =
+        solveA6(traps, targetForce, b6, a4, 1, 1e-8, nullptr, nullptr,
+                EigenOptions{}, nullptr, PhysConst{}, nullptr, 0.0, targetX6);
     CHECK(t5.levels.size() == 1 && t6.levels.size() == 1);
     CHECK(std::isfinite(t5.levels[0].energyMev));
     CHECK(std::isfinite(t6.levels[0].energyMev));
@@ -953,11 +980,18 @@ int main(int argc, char **argv) {
       addErr = std::max(addErr, std::fabs(full[z] - v1[z] - v3[z]));
     CHECK(addErr < 1e-12 * std::max(1.0, scale));
     const std::vector<double> traps = {20.0};
-    Interaction sp =
+    const Interaction sp =
         makeInteraction("spin-local", 2.0, -10.0, -2.0, true, true, true);
     const SolveResult r0 = solveNalpha(traps, sp, b, a4, 1, 1e-8, "P");
-    sp.nn = std::make_shared<NNTable>(contact);
-    const SolveResult r1 = solveNalpha(traps, sp, b, a4, 1, 1e-8, "P");
+    const std::vector<double> spExtra = clusterTablePotential(5, b, contact, 1);
+    const std::vector<double> spAlpha = tableAlphaGrounds(
+        traps, sp, a4, contact, 1e-8, PhysConst{}, 0.0, false);
+    SolveExtras spX;
+    spX.extraPotentials[1] = &spExtra;
+    spX.alphaGroundsOverride = &spAlpha;
+    const SolveResult r1 =
+        solveNalpha(traps, sp, b, a4, 1, 1e-8, "P", nullptr, nullptr,
+                    EigenOptions{}, nullptr, PhysConst{}, nullptr, 0.0, spX);
     // A=5 P-channel higher partial waves (3P0, generic pw) and scalar blocks
     // in the linear cluster kernel: symmetry, linearity and a table solve.
     {
@@ -1011,9 +1045,16 @@ int main(int argc, char **argv) {
       for (size_t z = 0; z < vp.size(); ++z)
         exDiff = std::max(exDiff, std::fabs(vpExplicit[z] - vp[z]));
       CHECK(exDiff < 1e-13 * std::max(1.0, mx));
-      Interaction spw = sp;
-      spw.nn = std::make_shared<NNTable>(p30only);
-      const SolveResult rp30 = solveNalpha(traps, spw, b, a4, 1, 1e-8, "P");
+      const std::vector<double> spwExtra =
+          clusterTablePotential(5, b, p30only, 1);
+      const std::vector<double> spwAlpha = tableAlphaGrounds(
+          traps, sp, a4, p30only, 1e-8, PhysConst{}, 0.0, false);
+      SolveExtras spwX;
+      spwX.extraPotentials[1] = &spwExtra;
+      spwX.alphaGroundsOverride = &spwAlpha;
+      const SolveResult rp30 =
+          solveNalpha(traps, sp, b, a4, 1, 1e-8, "P", nullptr, nullptr,
+                      EigenOptions{}, nullptr, PhysConst{}, nullptr, 0.0, spwX);
       CHECK(std::isfinite(rp30.levels[0].energyMev));
       CHECK(std::fabs(rp30.levels[0].energyMev - r0.levels[0].energyMev) >
             1e-12);
@@ -1525,16 +1566,30 @@ int main(int argc, char **argv) {
         }
         CHECK(lin < 1e-10 * std::max(1.0, linScale));
 
-        Interaction f = spin;
-        f.nn = std::make_shared<NNTable>(t);
-        const SolveResult rd =
-            solveClusterOrbital(A, {20.0}, f, b, b, a4, 1, 1e-8, "D");
+        const Interaction f = spin;
+        const std::vector<double> traps = {20.0};
+        const std::vector<double> extraD =
+            clusterOrbitalTablePotential(A, b, b, t, false);
+        const std::vector<double> alpha =
+            tableAlphaGrounds(traps, f, a4, t, 1e-8, PhysConst{}, 0.0, A == 6);
+        SolveExtras xD;
+        xD.extraPotentials[2] = &extraD;
+        xD.alphaGroundsOverride = &alpha;
+        const SolveResult rd = solveClusterOrbital(
+            A, traps, f, b, b, a4, 1, 1e-8, "D", nullptr, nullptr,
+            EigenOptions{}, nullptr, PhysConst{}, 0.0, xD);
         std::vector<RetainedState> retained;
+        const std::vector<double> extraSD =
+            clusterOrbitalTablePotential(A, b, b, t, true);
+        SolveExtras xSD;
+        xSD.extraPotentials[2] = &extraSD;
+        xSD.alphaGroundsOverride = &alpha;
         const SolveResult rsd = solveClusterOrbital(
-            A, {20.0}, f, b, b, a4, 1, 1e-8, "SD", nullptr, &retained);
-        Interaction f0 = spin;
+            A, traps, f, b, b, a4, 1, 1e-8, "SD", nullptr, &retained,
+            EigenOptions{}, nullptr, PhysConst{}, 0.0, xSD);
+        const Interaction f0 = spin;
         const SolveResult rd0 =
-            solveClusterOrbital(A, {20.0}, f0, b, b, a4, 1, 1e-8, "D");
+            solveClusterOrbital(A, traps, f0, b, b, a4, 1, 1e-8, "D");
         CHECK(rd.levels.size() == 1 && rsd.levels.size() == 1);
         CHECK(std::isfinite(rd.levels[0].energyMev));
         CHECK(std::isfinite(rsd.levels[0].energyMev));

@@ -42,9 +42,7 @@ struct Checkpoint {
 
 void appendShape(Basis &dst, const Basis &src, int idx);
 Basis removeShape(const Basis &src, int idx);
-std::shared_ptr<const NNTable> resolveNNTable(const Interaction &force);
 double subspaceObjective(const std::vector<double> &values, int targetLevel);
-std::string nnTableOptionsKey(const Interaction &force);
 std::string svmOptionsHash(int particles, const Interaction &force,
                            const SvmOptions &opt, int twoS, int twoT,
                            const std::string &tableKey = std::string(),

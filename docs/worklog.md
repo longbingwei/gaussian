@@ -1,3 +1,49 @@
+# 2026-12-28: R296b Make core Interaction/Solver table-free via SolveExtras
+
+- Removed `Interaction::nn`/`nnTable` and the `Momentum.h` include from
+  `Interaction.h`; core `Solver.cpp` no longer includes table headers or
+  branches on table fields. `SolveExtras` now carries
+  `extraPotentials[0..2]` (L=0/L=1 and the coupled cluster-orbital L2
+  block at index 2) plus `alphaGroundsOverride`; `buildProblem`,
+  `spinProblem`, `clusterSpinProblem`, `clusterOrbitalProblem`,
+  `solveNucleus`, `solveNalpha`, `solveA6`, `solveClusterOrbital`,
+  `clusterSpinReferenceStates` and `clusterOrbitalReferenceStates` apply
+  the generic matrices, and `estimateMemory` takes an extra-potential
+  flag.
+- Added extended `TableForce` loader/digest helpers (content digest and
+  path/file-digest cache preserving same-size/mtime invalidation) and
+  `TableSolver` table-potential assembly: `su4TablePotential`,
+  `spinLocalTablePotential`, `clusterTablePotential`,
+  `clusterOrbitalTablePotential`, `explicitSectorTablePotential` and
+  `tableAlphaGrounds` (spin-local explicit-sector and SU(4) alpha
+  references). Added both sources to `gausscode_extended` and expanded
+  `TestExtendedBackend` with table handle/digest, `SolveExtras` and
+  spin-local cluster SVM table smoke coverage.
+- Moved SVM table input to `SvmOptions::tableForce`; spatial,
+  spin-local cluster and coupled L=0/L=2 reference SVM paths propagate it
+  through `SolveExtras`, `spatialCandidateRows` accepts optional
+  `SvmOptions`, and `svmOptionsHash` retains table-content checkpoint
+  invalidation. Updated `SvmCli` table loading and removed fixture
+  `force.nn` guards.
+- Updated legacy direct/perturbative paths: `GausscodeMain` loads
+  `TableForce` and `GausscodeDirectHandler` supplies table extras/alpha
+  overrides for SU(4), spin-local, cluster S/P, A=6 and D/SD orbital
+  solves; `PerturbativeSector` drops `spec.force.nn` fallbacks in favor
+  of `spec.tables`/`tableW1` and passes orbital table extras through
+  `SolveExtras`; `ForceSetMaterialize`/`SectorAdapter` and cgv2 tests
+  drop the obsolete base-force NN-table rejection. Adapted default and
+  legacy tests to `TableForce`/`SolveExtras`; table/EFT source/header/
+  test relocation remains R297.
+- Updated `README.md`, `CMakeLists.txt`, `docs/solver.md`,
+  `docs/testing.md`, `docs/forces.md`, `docs/cgv2.md` and
+  `docs/open-items.md` (O66).
+- Gates: full legacy+extended CTest `-LE "heavy|benchmark"` 99/99,
+  `-L heavy` 4/4 (136 s), legacy Python unittest 23/23, reference-data
+  check OK, default-only build, extended-only build and
+  `TestExtendedBackend`, GCC/OpenMP-off portability build, clang-format
+  dry-run and `git diff --check` clean.
+- Committed locally as R296b; no push.
+
 # 2026-12-28: R296a Add table-force/solver-extras interface seam
 
 - Extracted `ForceSetId` into `ForceSetId.h`; `Cli.h` no longer includes

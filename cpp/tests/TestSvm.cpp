@@ -30,6 +30,7 @@
 #include "gausscode/Svm.h"
 #include "gausscode/SvmSpec.h"
 #include "gausscode/TablePotential.h"
+#include "gausscode/extended/TableForce.h"
 
 using namespace gausscode;
 namespace fs = std::filesystem;
@@ -1242,17 +1243,19 @@ int main(int argc, char **argv) {
       cacheTable.scalar.clear();
       cacheTable.pw.clear();
       writeNNTable(nnPath.string(), cacheTable);
-      Interaction withNNPath = plain;
-      withNNPath.strengthMev = 0.0;
-      withNNPath.nnTable = nnPath.string();
+      Interaction withNN = plain;
+      withNN.strengthMev = 0.0;
+      SvmOptions optDisk = opt;
+      optDisk.tableForce =
+          std::make_shared<TableForce>(loadTableForce(nnPath.string()));
       const SvmResult firstDisk =
-          referenceSvm(2, withNNPath, initial, gen, opt);
+          referenceSvm(2, withNN, initial, gen, optDisk);
       CHECK(std::isfinite(firstDisk.finalEnergy));
       // Disk-backed and in-memory tables must give the same result.
-      Interaction withNNMem = plain;
-      withNNMem.strengthMev = 0.0;
-      withNNMem.nn = std::make_shared<NNTable>(cacheTable);
-      const SvmResult memRes = referenceSvm(2, withNNMem, initial, gen, opt);
+      SvmOptions optMem = opt;
+      optMem.tableForce = std::make_shared<TableForce>(
+          makeTableForce(std::make_shared<NNTable>(cacheTable), "memory"));
+      const SvmResult memRes = referenceSvm(2, withNN, initial, gen, optMem);
       CHECK_CLOSE(firstDisk.finalEnergy, memRes.finalEnergy,
                   1e-10 * std::max(1.0, std::fabs(memRes.finalEnergy)));
       // Rewrite one value with the same serialized byte size and restore the
@@ -1265,49 +1268,52 @@ int main(int argc, char **argv) {
       CHECK(fs::file_size(nnPath) == oldSize);
       fs::last_write_time(nnPath, oldStamp);
       CHECK(fs::last_write_time(nnPath) == oldStamp);
+      optDisk.tableForce =
+          std::make_shared<TableForce>(loadTableForce(nnPath.string()));
       const SvmResult secondDisk =
-          referenceSvm(2, withNNPath, initial, gen, opt);
+          referenceSvm(2, withNN, initial, gen, optDisk);
       CHECK(std::isfinite(secondDisk.finalEnergy));
       CHECK(std::fabs(secondDisk.initialEnergy - firstDisk.initialEnergy) >
             1e-8);
       fs::remove(nnPath);
+      SvmOptions optNN = opt;
+      optNN.tableForce = std::make_shared<TableForce>(
+          makeTableForce(std::make_shared<NNTable>(table), "memory"));
+      const SvmResult nnRes = referenceSvm(2, withNN, initial, gen, optNN);
+      CHECK(nnRes.accepted == plainRes.accepted);
+      CHECK(nnRes.basis.shapes == plainRes.basis.shapes);
+      CHECK_CLOSE(nnRes.finalEnergy, plainRes.finalEnergy,
+                  1e-7 * std::max(1.0, std::fabs(plainRes.finalEnergy)));
+      const double directNN = directEnergy(2, plain, nnRes.basis, pc);
+      CHECK_CLOSE(nnRes.finalEnergy, directNN,
+                  1e-8 * std::max(1.0, std::fabs(directNN)));
+      CHECK(nnRes.finalEnergy < nnRes.initialEnergy);
+      const fs::path ck = fs::temp_directory_path() /
+                          ("gausscode_test_svm_r63_" +
+                           std::to_string((long long)getpid()) + ".ckpt");
+      fs::remove(ck);
+      SvmOptions optW = optNN;
+      optW.checkpointPath = ck.string();
+      (void)referenceSvm(2, withNN, initial, gen, optW);
+      NNTable table2 = table;
+      table2.s3s1[0] += 1e-3;
+      SvmOptions optR = opt;
+      optR.tableForce = std::make_shared<TableForce>(
+          makeTableForce(std::make_shared<NNTable>(table2), "memory"));
+      optR.checkpointPath = ck.string();
+      optR.resumeCheckpoint = true;
+      bool threw = false;
+      try {
+        (void)referenceSvm(2, withNN, initial, gen, optR);
+      } catch (const std::runtime_error &e) {
+        threw =
+            std::string(e.what()).find("does not match") != std::string::npos;
+      }
+      CHECK(threw);
+      fs::remove(ck);
+      std::printf("  spatial NN SVM: E %.9f -> %.9f (plain %.9f)\n",
+                  nnRes.initialEnergy, nnRes.finalEnergy, plainRes.finalEnergy);
     }
-    Interaction withNN = plain;
-    withNN.strengthMev = 0.0;
-    withNN.nn = std::make_shared<NNTable>(table);
-    const SvmResult nnRes = referenceSvm(2, withNN, initial, gen, opt);
-    CHECK(nnRes.accepted == plainRes.accepted);
-    CHECK(nnRes.basis.shapes == plainRes.basis.shapes);
-    CHECK_CLOSE(nnRes.finalEnergy, plainRes.finalEnergy,
-                1e-7 * std::max(1.0, std::fabs(plainRes.finalEnergy)));
-    const double directNN = directEnergy(2, withNN, nnRes.basis, pc);
-    CHECK_CLOSE(nnRes.finalEnergy, directNN,
-                1e-8 * std::max(1.0, std::fabs(directNN)));
-    CHECK(nnRes.finalEnergy < nnRes.initialEnergy);
-    const fs::path ck = fs::temp_directory_path() /
-                        ("gausscode_test_svm_r63_" +
-                         std::to_string((long long)getpid()) + ".ckpt");
-    fs::remove(ck);
-    SvmOptions optW = opt;
-    optW.checkpointPath = ck.string();
-    (void)referenceSvm(2, withNN, initial, gen, optW);
-    NNTable table2 = table;
-    table2.s3s1[0] += 1e-3;
-    Interaction withNN2 = withNN;
-    withNN2.nn = std::make_shared<NNTable>(table2);
-    SvmOptions optR = opt;
-    optR.checkpointPath = ck.string();
-    optR.resumeCheckpoint = true;
-    bool threw = false;
-    try {
-      (void)referenceSvm(2, withNN2, initial, gen, optR);
-    } catch (const std::runtime_error &e) {
-      threw = std::string(e.what()).find("does not match") != std::string::npos;
-    }
-    CHECK(threw);
-    fs::remove(ck);
-    std::printf("  spatial NN SVM: E %.9f -> %.9f (plain %.9f)\n",
-                nnRes.initialEnergy, nnRes.finalEnergy, plainRes.finalEnergy);
   });
 
   // 6. CLI svm subcommand: initial fixture -> accepted fixture + record.

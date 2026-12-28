@@ -92,10 +92,6 @@ materializeForceSet(const ForceSetMaterialization &material,
     throw std::invalid_argument(
         "materializeForceSet: Stage B iterateTensor is not supported by the "
         "Set 0/1/2 materialization");
-  if (spec.force.nn || !spec.force.nnTable.empty())
-    throw std::invalid_argument(
-        "materializeForceSet: base run NN table is not supported by the "
-        "Set 0/1/2 materialization");
   if (spec.force.separablePair)
     throw std::invalid_argument(
         "materializeForceSet: base run separable pair is not supported by the "

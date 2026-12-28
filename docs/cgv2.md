@@ -921,7 +921,8 @@ Committed in R156:
    provenance is record-only.
 5. Audit hardening R159/R161/R162: the adapter and shared materialization
    seam reject table-contaminated base configurations (`tables`,
-   `iterateTensor`, `force.nn`/`nnTable`, `force.separablePair`); table
+   `iterateTensor`, `force.separablePair`; `Interaction` is table-free
+   since R296b); table
    character derives parity from the present table blocks and combines
    even/odd contributions to `Mixed`; capability validation catches only
    validation exceptions; the unreachable duplicate force-set H0 branch

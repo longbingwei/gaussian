@@ -140,16 +140,20 @@ int main() {
     basis.directions.assign(widths.size(), 1.0);
     Interaction f = force;
     f.strengthMev = 0.0;
-    f.nn = std::make_shared<NNTable>(separableTable(g, 1.0, R));
+    const NNTable table = separableTable(g, 1.0, R);
+    std::vector<double> extra =
+        momentumPairOperator(2, basis, table, NNBlock::S3S1);
+    SolveExtras extras;
+    extras.extraPotentials[0] = &extra;
     const LevelRow p4a =
         solveNucleus(2, {0.0}, f, basis, 1, 1e-8, "0", 0.0, nullptr, nullptr,
-                     nullptr, EigenOptions{}, nullptr, PhysConst{})
+                     nullptr, EigenOptions{}, nullptr, PhysConst{}, extras)
             .levels.at(0);
     std::vector<PairOrbitalState> states;
     for (double b : widths)
       states.push_back({b, 0});
     const auto dlevels =
-        solvePairOrbital(states, *f.nn, 2, 2, 0, 0.0, 1, 1e-8, PhysConst{});
+        solvePairOrbital(states, table, 2, 2, 0, 0.0, 1, 1e-8, PhysConst{});
     CHECK(!dlevels.empty());
     std::printf("  S-wave P4a %.9f vs radial %.9f\n", p4a.energyMev,
                 dlevels.at(0).energyMev);

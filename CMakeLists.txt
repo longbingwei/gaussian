@@ -29,13 +29,13 @@ option(GAUSSCODE_NATIVE "Build for the host CPU (-march=native)" OFF)
 option(GAUSSCODE_BUILD_LEGACY_CLI
        "Build the opt-in legacy cgv1/cgv2 CLIs, force-set core and tests" OFF)
 option(GAUSSCODE_BUILD_EXTENDED_PHYSICS
-       "Build the opt-in extended backend (currently SVM; table/EFT migration follows)"
+       "Build the opt-in extended backend (SVM plus table-force/SolveExtras wrappers; table/EFT kernels follow)"
        OFF)
 if(GAUSSCODE_BUILD_LEGACY_CLI AND NOT GAUSSCODE_BUILD_EXTENDED_PHYSICS)
   message(STATUS
     "GAUSSCODE_BUILD_LEGACY_CLI=ON implies GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON")
   set(GAUSSCODE_BUILD_EXTENDED_PHYSICS ON CACHE BOOL
-      "Build the opt-in extended backend (currently SVM; table/EFT migration follows)"
+      "Build the opt-in extended backend (SVM plus table-force/SolveExtras wrappers; table/EFT kernels follow)"
       FORCE)
 endif()
 option(GAUSSCODE_BUILD_BENCHMARK_TESTS
@@ -158,14 +158,18 @@ add_dependencies(gausscode_core gausscode_version)
 target_compile_options(gausscode_core PRIVATE -Wall -Wextra ${GAUSSCODE_COMPILE_FLAGS})
 target_link_libraries(gausscode_core PUBLIC ${GAUSSCODE_LINK_LIBS})
 
-# R294: extended backend (currently the SVM kernel sources; table/EFT move
-# in the following split). This is a leaf library: default core, engines,
-# services, runners and binaries must not link or include it.
+# R294/R296: extended backend (SVM kernel sources plus the extended
+# TableForce handle and TableSolver table-potential assembly; table/EFT
+# kernel sources move in the following split). This is a leaf library:
+# default core, engines, services, runners and binaries must not link or
+# include it.
 if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
   add_library(gausscode_extended STATIC
     cpp/src/ResponseSvm.cpp
     cpp/src/Svm.cpp
-    cpp/src/SvmInternal.cpp)
+    cpp/src/SvmInternal.cpp
+    cpp/src/TableForce.cpp
+    cpp/src/TableSolver.cpp)
   target_link_libraries(gausscode_extended PUBLIC gausscode_core)
   target_include_directories(gausscode_extended PUBLIC
     ${CMAKE_SOURCE_DIR}/cpp/inc-extended)

@@ -559,8 +559,10 @@ two-runner tests plus retained core physics tests (including EFT/
 momentum/tensor kernels). R294 moves the SVM kernel sources out of
 default core into the leaf `gausscode_extended` backend (enabled by
 `-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`, implied by legacy) and removes
-SVM from the default two-runner CLI/API/capabilities; the legacy suite
-retains the SVM kernel tests. The old facade path in a legacy build is
+SVM from the default two-runner CLI/API/capabilities; R296b removes the
+NN-table carrier from core `Interaction`, routes table potentials through
+`SolveExtras`, and moves the table-force wrapper/assembly into
+`gausscode_extended`; the legacy suite retains the SVM kernel tests. The old facade path in a legacy build is
 `build/legacy/gausscode`; the cgv2 binary remains
 `build/cgv2/gausscode-cgv2`.
 

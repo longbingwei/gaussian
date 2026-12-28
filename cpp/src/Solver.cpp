@@ -16,13 +16,11 @@
 #include "gausscode/ClusterSpin.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Geometry.h"
-#include "gausscode/Momentum.h"
 #include "gausscode/MultiForce.h"
 #include "gausscode/Observables.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/SpinLocal.h"
 #include "gausscode/Symmetry.h"
-#include "gausscode/TablePotential.h"
 
 namespace gausscode {
 
@@ -36,6 +34,25 @@ using Clock = std::chrono::steady_clock;
 // Wall-clock milliseconds between two steady-clock timestamps.
 double elapsedMs(Clock::time_point a, Clock::time_point b) {
   return std::chrono::duration<double, std::milli>(b - a).count();
+}
+
+bool hasExtraPotential(const SolveExtras &extras) {
+  for (const std::vector<double> *p : extras.extraPotentials)
+    if (p != nullptr)
+      return true;
+  return false;
+}
+
+void addExtraPotential(PrimitiveOperators &ops,
+                       const std::vector<double> *extraPotential,
+                       const char *where) {
+  if (extraPotential == nullptr)
+    return;
+  if (extraPotential->size() != ops.potential.size())
+    throw std::invalid_argument(std::string(where) +
+                                ": extra potential size mismatch");
+  for (size_t k = 0; k < ops.potential.size(); ++k)
+    ops.potential[k] += (*extraPotential)[k];
 }
 
 // CLI/CSV system label for A=2..6 (n-alpha uses the explicit label wrapper).
@@ -150,18 +167,19 @@ Problem canonicalProblem(int particles, const PrimitiveOperators &ops,
 
 // SU(4) pair-force problem assembly for A=2..6: build rotated ket buffers
 // and kernel slots (spatialMatrices), restore physical units
-// (spatialOperators), add many-body projector terms and the optional P4a NN
-// table, then canonicalize. The kernel is computed only once per ell.
+// (spatialOperators), add many-body projector terms and an optional extra
+// potential supplied through SolveExtras, then canonicalize. The kernel is
+// computed only once per ell.
 Problem buildProblem(int particles, const Basis &basis,
                      const Interaction &force, int ell, double overlapTolerance,
                      double diagonalFloor,
                      const std::vector<double> *primitiveScale,
                      bool keepPrimitive, SolveTimings &tm,
                      const PhysConst &physConst,
-                     const std::vector<double> *ketWeights = nullptr) {
+                     const std::vector<double> *ketWeights = nullptr,
+                     const SolveExtras &extras = SolveExtras{}) {
   const auto t0 = Clock::now();
-  if (ketWeights &&
-      (!force.terms.empty() || force.nn || !force.nnTable.empty()))
+  if (ketWeights && (!force.terms.empty() || hasExtraPotential(extras)))
     throw std::invalid_argument(
         "explicit cluster weights support the SU(4) pair force only");
   // Primitive slot matrices: kernels are computed in the raw (dropped
@@ -181,23 +199,7 @@ Problem buildProblem(int particles, const Basis &basis,
         ops.potential[k] += g * M[k];
     }
   }
-  // P4a momentum-space NN potential: an in-memory table takes precedence over
-  // the path string; only the L=0 pair channel is wired so far (P4b adds the
-  // orbital/D-wave space). SU(4) [eq:nn2b-adapter] uses the 3S1 S-S block.
-  if (force.nn || !force.nnTable.empty()) {
-    if (ell != 0)
-      throw std::invalid_argument(
-          "the NN table potential enters the L=0 pair channel only (P4a)");
-    std::shared_ptr<const NNTable> nn = force.nn;
-    if (!nn)
-      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
-    // SU(4) L=0 basis: the symmetric spin-isospin pair is (s,t)=(1,0),
-    // so the pair S-wave block is the 3S1 S-S component.
-    const std::vector<double> vNN =
-        momentumPairOperator(particles, basis, *nn, NNBlock::S3S1);
-    for (size_t k = 0; k < ops.potential.size(); ++k)
-      ops.potential[k] += vNN[k];
-  }
+  addExtraPotential(ops, extras.extraPotentials[ell], "buildProblem");
   const auto t2 = Clock::now();
   tm.assemblyMs += elapsedMs(t0, t1);
   tm.operatorsMs += elapsedMs(t1, t2);
@@ -214,7 +216,8 @@ Problem buildProblem(int particles, const Basis &basis,
 Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
                     double overlapTolerance, double diagonalFloor,
                     bool keepPrimitive, SolveTimings &tm,
-                    const PhysConst &physConst) {
+                    const PhysConst &physConst,
+                    const SolveExtras &extras = SolveExtras{}) {
   if (force.separablePair)
     throw std::invalid_argument(
         "spinProblem: separable pair H0 requires the explicit spin-isospin "
@@ -238,18 +241,7 @@ Problem spinProblem(int particles, const Basis &basis, const Interaction &force,
     ops.potential[k] =
         force.strengthMev * m.central[k] + force.spinMev * m.spin[k];
   }
-  // P4a spin-local NN contribution: 1S0 and 3S1 S-S blocks contracted with
-  // the pair spin-isospin projectors (momentumSpinLocalPotential). The
-  // physical range converts the dimensionless spin-local widths.
-  if (force.nn || !force.nnTable.empty()) {
-    std::shared_ptr<const NNTable> nn = force.nn;
-    if (!nn)
-      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
-    const std::vector<double> vNN =
-        momentumSpinLocalPotential(particles, basis, *nn, force.rangeFm);
-    for (size_t k = 0; k < size; ++k)
-      ops.potential[k] += vNN[k];
-  }
+  addExtraPotential(ops, extras.extraPotentials[0], "spinProblem");
   std::vector<double> proton;
   if (particles == 3) {
     proton.resize(size);
@@ -274,7 +266,8 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
                            const Interaction &force, int ell,
                            double overlapTolerance, double diagonalFloor,
                            bool keepPrimitive, SolveTimings &tm,
-                           const PhysConst &physConst) {
+                           const PhysConst &physConst,
+                           const SolveExtras &extras = SolveExtras{}) {
   const auto t0 = Clock::now();
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("clusterSpinProblem supports A=5,6");
@@ -310,16 +303,7 @@ Problem clusterSpinProblem(int particles, const Basis &basis,
                 g * M[(size_t)i * n + j];
     }
   }
-  if (force.nn || !force.nnTable.empty()) {
-    std::shared_ptr<const NNTable> nn = force.nn;
-    if (!nn)
-      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
-    const std::vector<double> vNN =
-        ell == 0 ? buildClusterPairWavePotential(particles, basis, *nn)
-                 : buildClusterLinearPairWavePotential(particles, basis, *nn);
-    for (size_t k = 0; k < size; ++k)
-      ops.potential[k] += vNN[k];
-  }
+  addExtraPotential(ops, extras.extraPotentials[ell], "clusterSpinProblem");
   if (force.separablePair) {
     validateSeparablePairForce(*force.separablePair);
     const std::vector<double> vSep = buildClusterSeparablePairPotential(
@@ -362,7 +346,8 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
                               bool keepPrimitive, SolveTimings &tm,
                               const PhysConst &physConst,
                               const SeparablePairForce *separable = nullptr,
-                              double diagonalFloor = 0.0) {
+                              double diagonalFloor = 0.0,
+                              const SolveExtras &extras = SolveExtras{}) {
   const auto t0 = Clock::now();
   const int A = particles, d = A - 1;
   if (A != 5 && A != 6)
@@ -426,12 +411,6 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
         dst[(size_t)(rowOff + r) * Ntot + (size_t)(colOff + c)] +=
             local[(size_t)r * blockN + c];
   };
-  std::shared_ptr<const NNTable> nn = force.nn;
-  if (!nn && !force.nnTable.empty())
-    nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
-  std::vector<ExplicitTensorTerm> tableTerms;
-  if (nn)
-    tableTerms = clusterNNTableTerms(*nn);
 
   if (includeL0) {
     addBlock(overlap, 0, 0, N0, m0.overlap);
@@ -445,12 +424,6 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
           buildClusterManyBodyPotential(A, basis0, force, 0);
       for (size_t z = 0; z < h0loc.size(); ++z)
         h0loc[z] += mb[z];
-    }
-    if (nn && (nn->findBlock(0, 0, 0, 0, 1) || nn->findBlock(0, 0, 1, 1, 0))) {
-      const std::vector<double> pv =
-          buildClusterPairWavePotential(A, basis0, *nn);
-      for (size_t z = 0; z < h0loc.size(); ++z)
-        h0loc[z] += pv[z];
     }
     if (sepForce) {
       const std::vector<double> pv =
@@ -478,55 +451,14 @@ Problem clusterOrbitalProblem(int particles, const Basis &basis0,
     addBlock(rho, off, off, N2, m2.rho);
     addBlock(h0, off, off, N2, h2loc);
   }
-  if (nn && !tableTerms.empty()) {
-    // L=0 <-> L=2 scalar-quadratic pair-wave blocks (SD/DS/generic).
-    if (includeL0) {
-      for (int c = 0; c < 5; ++c) {
-        const std::vector<double> M =
-            buildClusterScalarQuadraticPairWavePotential(A, basis0, basis2, *nn,
-                                                         tableTerms, c);
-        const int off = offL2 + c * N2;
-        for (int r = 0; r < N0; ++r)
-          for (int col = 0; col < N2; ++col) {
-            const double v = M[(size_t)r * N2 + col];
-            if (v == 0.0)
-              continue;
-            h0[(size_t)r * Ntot + (size_t)(off + col)] += v;
-            h0[(size_t)(off + col) * Ntot + (size_t)r] += v;
-          }
-      }
-    }
-    // L=2 <-> L=2 quadratic-quadratic blocks in the phased real basis.
-    for (int cb = 0; cb < 5; ++cb)
-      for (int ck = 0; ck < 5; ++ck) {
-        const CartesianWeight wb = solidHarmonicWeight(cb);
-        const CartesianWeight wk = solidHarmonicWeight(ck);
-        std::array<std::complex<double>, 9> awb{}, awk{};
-        for (int z = 0; z < 9; ++z) {
-          awb[(size_t)z] = std::complex<double>(wb[(size_t)z], 0.0);
-          awk[(size_t)z] = std::complex<double>(wk[(size_t)z], 0.0);
-        }
-        const std::vector<std::complex<double>> Mraw =
-            buildClusterQuadraticQuadraticPairWavePotential(
-                A, basis2, awb, basis2, awk, *nn, tableTerms);
-        const std::complex<double> pb = (cb == 2 || cb == 4)
-                                            ? std::complex<double>(0.0, 1.0)
-                                            : std::complex<double>(1.0, 0.0);
-        const std::complex<double> pk = (ck == 2 || ck == 4)
-                                            ? std::complex<double>(0.0, 1.0)
-                                            : std::complex<double>(1.0, 0.0);
-        const std::complex<double> fac = std::conj(pb) * pk;
-        const int offB = offL2 + cb * N2;
-        const int offK = offL2 + ck * N2;
-        for (int r = 0; r < N2; ++r)
-          for (int col = 0; col < N2; ++col) {
-            const double v = std::real(fac * Mraw[(size_t)r * N2 + col]);
-            if (v != 0.0)
-              h0[(size_t)(offB + r) * Ntot + (size_t)(offK + col)] += v;
-          }
-      }
+  if (extras.extraPotentials[2] != nullptr) {
+    if (extras.extraPotentials[2]->size() != h0.size())
+      throw std::invalid_argument(
+          "clusterOrbitalProblem: extra potential size mismatch");
+    for (size_t k = 0; k < h0.size(); ++k)
+      h0[k] += (*extras.extraPotentials[2])[k];
   }
-  // Symmetrize the assembled H0 (the table kernels are Hermitian; this
+  // Symmetrize the assembled H0 (extra/table kernels are Hermitian; this
   // removes only roundoff asymmetry between mirrored blocks).
   for (int r = 0; r < Ntot; ++r)
     for (int c = r + 1; c < Ntot; ++c) {
@@ -1091,33 +1023,21 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
   }
   SolveTimings ignored;
   if (force.kind == "spin-local" &&
-      (!force.terms.empty() || force.nn || !force.nnTable.empty() ||
-       force.separablePair.has_value())) {
+      (!force.terms.empty() || force.separablePair.has_value())) {
     // The A=4 explicit spin-isospin sector path supports spin-local forces
-    // together with scalar many-body terms and an S-wave NN table; use the
-    // same physical->X/R width conversion as the plain spinProblem branch.
+    // together with scalar many-body terms and a separable pair force; use
+    // the same physical->X/R width conversion as the plain spinProblem
+    // branch. Table-aware alpha grounds are supplied by the extended caller
+    // through SolveExtras::alphaGroundsOverride.
     Basis xb = basis;
     const double r2 = force.rangeFm * force.rangeFm;
     for (double &w : xb.widths)
       w *= r2;
-    std::shared_ptr<const NNTable> nn = force.nn;
-    if (!nn && !force.nnTable.empty())
-      nn = std::make_shared<NNTable>(readNNTable(force.nnTable));
     std::vector<double> grounds;
     grounds.reserve(traps.size());
     for (double h0 : traps) {
       ExplicitSectorStates st;
-      const bool hasL0Block =
-          nn && (nn->findBlock(0, 0, 0, 0, 1) || nn->findBlock(0, 0, 1, 1, 0));
-      if (hasL0Block) {
-        TablePotentialSet tables;
-        tables.pieces = TablePieces::Incremental;
-        tables.table[0] = nn;
-        tables.label[0] = "h0";
-        st = explicitSectorStates(4, xb, force, tables, 0, 0, h0,
-                                  overlapTolerance, physConst, 0, false,
-                                  diagonalFloor);
-      } else if (force.separablePair) {
+      if (force.separablePair) {
         st = explicitSectorStates(4, xb, force, *force.separablePair, 0, 0, h0,
                                   overlapTolerance, physConst, 0, false,
                                   diagonalFloor);
@@ -1156,6 +1076,22 @@ std::vector<double> alphaGrounds(const std::vector<double> &traps,
   }
   tm.alphaMs += elapsedMs(t0, Clock::now());
   return grounds;
+}
+
+std::vector<double>
+resolveAlphaGrounds(const std::vector<double> &traps, const Interaction &force,
+                    const Basis &alphaBasis, double overlapTolerance,
+                    bool trapWidths, SolveTimings &tm,
+                    const PhysConst &physConst, double diagonalFloor,
+                    const SolveExtras &extras) {
+  if (extras.alphaGroundsOverride != nullptr) {
+    if (extras.alphaGroundsOverride->size() != traps.size())
+      throw std::invalid_argument(
+          "alphaGroundsOverride size does not match traps");
+    return *extras.alphaGroundsOverride;
+  }
+  return alphaGrounds(traps, force, alphaBasis, overlapTolerance, trapWidths,
+                      tm, physConst, diagonalFloor);
 }
 
 } // namespace
@@ -1331,7 +1267,6 @@ solveNucleus(int particles, const std::vector<double> &traps,
              SolveTimings *timings, std::vector<RetainedState> *states,
              const EigenOptions &eigen, EigensolveInfo *info,
              const PhysConst &physConst, const SolveExtras &extras) {
-  (void)extras;
   if (particles < 2 || particles > 4)
     throw std::invalid_argument(
         "solveNucleus supports A=2..4 (use solveNalpha or solveA6)");
@@ -1348,11 +1283,11 @@ solveNucleus(int particles, const std::vector<double> &traps,
     if (!force.terms.empty())
       throw std::invalid_argument("many-body terms require the SU(4) force");
     p = spinProblem(particles, basis, force, overlapTolerance, diagonalFloor,
-                    states != nullptr, tm, physConst);
+                    states != nullptr, tm, physConst, extras);
   } else {
     p = buildProblem(particles, basis, force, 0, overlapTolerance,
                      diagonalFloor, primitiveScale, states != nullptr, tm,
-                     physConst);
+                     physConst, nullptr, extras);
   }
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +
@@ -1369,7 +1304,6 @@ ExplicitSectorStates clusterSpinReferenceStates(
     int particles, const Basis &basis, const Interaction &force, int ell,
     double h0Mev, double overlapTolerance, double diagonalFloor,
     const PhysConst &physConst, const SolveExtras &extras) {
-  (void)extras;
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("clusterSpinReferenceStates supports A=5,6");
   if (!(std::isfinite(h0Mev) && h0Mev >= 0.0))
@@ -1386,7 +1320,7 @@ ExplicitSectorStates clusterSpinReferenceStates(
   SolveTimings tm;
   const Problem p =
       clusterSpinProblem(particles, basis, force, ell, overlapTolerance,
-                         diagonalFloor, false, tm, physConst);
+                         diagonalFloor, false, tm, physConst, extras);
   const int rank = p.map.rank;
   if (rank < 1)
     throw std::runtime_error(
@@ -1419,7 +1353,6 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
             const EigenOptions &eigen, EigensolveInfo *info,
             const PhysConst &physConst, const std::vector<double> *ketWeights,
             double diagonalFloor, const SolveExtras &extras) {
-  (void)extras;
   validateTraps(traps, levels, overlapTolerance);
   validateDiagonalFloor(diagonalFloor, "solveNalpha");
   requirePositiveTraps(traps,
@@ -1435,8 +1368,8 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
   const std::vector<double> grounds =
-      alphaGrounds(traps, force, alphaBasis, overlapTolerance, false, tm,
-                   physConst, diagonalFloor);
+      resolveAlphaGrounds(traps, force, alphaBasis, overlapTolerance, false, tm,
+                          physConst, diagonalFloor, extras);
   SolveResult result;
   if (spinLocal) {
     std::vector<LevelRow> rows;
@@ -1444,9 +1377,9 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
       if (channel != "both" && channel != name)
         continue;
       const int ell = name == "S" ? 0 : 1;
-      const Problem p =
-          clusterSpinProblem(5, basis, force, ell, overlapTolerance,
-                             diagonalFloor, states != nullptr, tm, physConst);
+      const Problem p = clusterSpinProblem(
+          5, basis, force, ell, overlapTolerance, diagonalFloor,
+          states != nullptr, tm, physConst, extras);
       if (levels > p.map.rank)
         throw std::invalid_argument(
             std::to_string(levels) +
@@ -1481,9 +1414,9 @@ solveNalpha(const std::vector<double> &traps, const Interaction &force,
     // groups; the P problem keeps the linear direction v in the basis and has
     // rank determined by the L=1 overlap.
     const int ell = name == "S" ? 0 : 1;
-    const Problem p =
-        buildProblem(5, basis, force, ell, overlapTolerance, diagonalFloor,
-                     nullptr, states != nullptr, tm, physConst, ketWeights);
+    const Problem p = buildProblem(5, basis, force, ell, overlapTolerance,
+                                   diagonalFloor, nullptr, states != nullptr,
+                                   tm, physConst, ketWeights, extras);
     if (levels > p.map.rank)
       throw std::invalid_argument(
           std::to_string(levels) +
@@ -1538,7 +1471,6 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
     double overlapTolerance, const PhysConst &physConst,
     const SeparablePairForce *separable, double diagonalFloor,
     const SolveExtras &extras) {
-  (void)extras;
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("clusterOrbitalReferenceStates supports A=5,6");
   validateDiagonalFloor(diagonalFloor, "clusterOrbitalReferenceStates");
@@ -1553,7 +1485,7 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
   SolveTimings tm;
   const Problem p = clusterOrbitalProblem(
       particles, basis0, basis2, force, includeL0, overlapTolerance, false, tm,
-      physConst, separable, diagonalFloor);
+      physConst, separable, diagonalFloor, extras);
   const int rank = p.map.rank;
   if (rank < 1)
     throw std::runtime_error(
@@ -1581,7 +1513,6 @@ SolveResult solveClusterOrbital(
     SolveTimings *timings, std::vector<RetainedState> *states,
     const EigenOptions &eigen, EigensolveInfo *info, const PhysConst &physConst,
     double diagonalFloor, const SolveExtras &extras) {
-  (void)extras;
   if (particles != 5 && particles != 6)
     throw std::invalid_argument("solveClusterOrbital supports A=5,6");
   validateTraps(traps, levels, overlapTolerance);
@@ -1596,12 +1527,12 @@ SolveResult solveClusterOrbital(
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
   const std::vector<double> grounds =
-      alphaGrounds(traps, force, alphaBasis, overlapTolerance, particles == 6,
-                   tm, physConst, diagonalFloor);
+      resolveAlphaGrounds(traps, force, alphaBasis, overlapTolerance,
+                          particles == 6, tm, physConst, diagonalFloor, extras);
   const bool includeL0 = channel == "SD";
   const Problem p = clusterOrbitalProblem(
       particles, basis0, basis2, force, includeL0, overlapTolerance,
-      states != nullptr, tm, physConst, nullptr, diagonalFloor);
+      states != nullptr, tm, physConst, nullptr, diagonalFloor, extras);
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +
                                 " levels requested but the retained rank is " +
@@ -1625,7 +1556,6 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
                     const PhysConst &physConst,
                     const std::vector<double> *ketWeights, double diagonalFloor,
                     const SolveExtras &extras) {
-  (void)extras;
   validateTraps(traps, levels, overlapTolerance);
   validateDiagonalFloor(diagonalFloor, "solveA6");
   requirePositiveTraps(
@@ -1638,13 +1568,13 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
   SolveTimings local;
   SolveTimings &tm = timings ? *timings : local;
   const std::vector<double> grounds =
-      alphaGrounds(traps, force, alphaBasis, overlapTolerance, true, tm,
-                   physConst, diagonalFloor);
+      resolveAlphaGrounds(traps, force, alphaBasis, overlapTolerance, true, tm,
+                          physConst, diagonalFloor, extras);
   const double floor = std::max(1e-8, diagonalFloor);
   Problem p;
   if (force.kind == "spin-local") {
     p = clusterSpinProblem(6, basis, force, 0, overlapTolerance, floor,
-                           states != nullptr, tm, physConst);
+                           states != nullptr, tm, physConst, extras);
   } else {
     // Scale F_j = det(2B_j)^(3/4) for every six-body primitive; canonicalize
     // applies F on both sides before dropping diagonals/eigenvalues.
@@ -1653,7 +1583,7 @@ SolveResult solveA6(const std::vector<double> &traps, const Interaction &force,
       scale[j] = primitiveNormalization(
           &basis.widths[(size_t)j * basis.dim * basis.dim], basis.dim);
     p = buildProblem(6, basis, force, 0, overlapTolerance, floor, &scale,
-                     states != nullptr, tm, physConst, ketWeights);
+                     states != nullptr, tm, physConst, ketWeights, extras);
   }
   if (levels > p.map.rank)
     throw std::invalid_argument(std::to_string(levels) +

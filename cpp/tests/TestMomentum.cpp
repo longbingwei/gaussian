@@ -783,12 +783,17 @@ int main() {
     basis.directions.assign(6, 1.0);
     Interaction withNN = plain;
     withNN.strengthMev = 0.0;
-    withNN.nn = std::make_shared<NNTable>(
-        separableTable(g, plain.strengthMev, plain.rangeFm));
+    const NNTable table = separableTable(g, plain.strengthMev, plain.rangeFm);
+    std::vector<double> extra =
+        momentumPairOperator(2, basis, table, NNBlock::S3S1);
+    SolveExtras extras;
+    extras.extraPotentials[0] = &extra;
     const LevelRow a =
         solveNucleus(2, {0.0}, plain, basis, 1, 1e-8, "0", 0.0).levels.at(0);
-    const LevelRow b =
-        solveNucleus(2, {0.0}, withNN, basis, 1, 1e-8, "0", 0.0).levels.at(0);
+    const LevelRow b = solveNucleus(2, {0.0}, withNN, basis, 1, 1e-8, "0", 0.0,
+                                    nullptr, nullptr, nullptr, EigenOptions{},
+                                    nullptr, PhysConst{}, extras)
+                           .levels.at(0);
     std::printf("  deuteron SU(4) separable: E plain %.9f vs NN %.9f\n",
                 a.energyMev, b.energyMev);
     CHECK_CLOSE(b.energyMev, a.energyMev, 1e-8);
@@ -832,9 +837,13 @@ int main() {
         Interaction fnn = spin;
         fnn.strengthMev = 0.0;
         fnn.spinMev = 0.0;
-        fnn.nn = std::make_shared<NNTable>(spinTable);
-        const SolveResult sl =
-            solveNucleus(particles, {0.0}, fnn, spinBasis, 1, 1e-8, "0", 2e-8);
+        std::vector<double> spinExtra =
+            momentumSpinLocalPotential(particles, spinBasis, spinTable, R);
+        SolveExtras spinExtras;
+        spinExtras.extraPotentials[0] = &spinExtra;
+        const SolveResult sl = solveNucleus(
+            particles, {0.0}, fnn, spinBasis, 1, 1e-8, "0", 2e-8, nullptr,
+            nullptr, nullptr, EigenOptions{}, nullptr, PhysConst{}, spinExtras);
         energy[k] = sl.levels.at(0).energyMev;
         NNTable su4Table = base;
         su4Table.s3s1 = base.s3s1;
@@ -844,9 +853,13 @@ int main() {
         Interaction fsu4 = defaultInteraction("separable");
         fsu4.rangeFm = R;
         fsu4.strengthMev = 0.0;
-        fsu4.nn = std::make_shared<NNTable>(su4Table);
-        const SolveResult su =
-            solveNucleus(particles, {0.0}, fsu4, su4Basis, 1, 1e-8, "0", 0.0);
+        std::vector<double> su4Extra =
+            momentumPairOperator(particles, su4Basis, su4Table, NNBlock::S3S1);
+        SolveExtras su4Extras;
+        su4Extras.extraPotentials[0] = &su4Extra;
+        const SolveResult su = solveNucleus(
+            particles, {0.0}, fsu4, su4Basis, 1, 1e-8, "0", 0.0, nullptr,
+            nullptr, nullptr, EigenOptions{}, nullptr, PhysConst{}, su4Extras);
         const double esu = su.levels.at(0).energyMev;
         std::printf("  A=%d spin-local vs SU(4), split (%g,%g): %.9f vs "
                     "%.9f\n",

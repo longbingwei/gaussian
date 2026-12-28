@@ -3,6 +3,7 @@
 // groups, radii and first-order corrections ([eq:pt-expansion],
 // [eq:point-proton], [eq:charge]).
 #include "gausscode/PerturbativeSector.h"
+#include "gausscode/extended/TableSolver.h"
 
 #include <algorithm>
 #include <array>
@@ -1479,11 +1480,13 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
   st.vectors = stEig.vectors;
 
   // L2 five-component quadratic block (R92 orbital H0 with the H0 table).
-  Interaction orbitalForce = spec.force;
-  orbitalForce.nn = spec.tables->table[0];
+  SolveExtras orbitalExtras;
+  std::vector<double> orbitalExtra = clusterOrbitalTablePotential(
+      A, basis, basis2, *spec.tables->table[0], false);
+  orbitalExtras.extraPotentials[2] = &orbitalExtra;
   const ExplicitSectorStates st2 = clusterOrbitalReferenceStates(
-      A, basis, basis2, orbitalForce, false, spec.h0Mev, spec.overlapTolerance,
-      spec.physConst, nullptr);
+      A, basis, basis2, spec.force, false, spec.h0Mev, spec.overlapTolerance,
+      spec.physConst, nullptr, 0.0, orbitalExtras);
   if (st2.rank < 1)
     throw std::runtime_error(
         "A=5,6 cluster Stage B: empty L=2 reference space");
@@ -1771,8 +1774,6 @@ buildClusterStageBSystem(const PerturbativeSectorSpec &spec) {
     if (!group.manyBodyTerms.empty()) {
       Interaction gf = spec.force;
       gf.terms = group.manyBodyTerms;
-      gf.nn.reset();
-      gf.nnTable.clear();
       const std::vector<double> prim0 =
           buildClusterManyBodyPotential(A, basis, gf, 0);
       std::vector<double> s0((size_t)n * n, 0.0);
@@ -1892,14 +1893,11 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
       throw std::invalid_argument(
           "buildPerturbativeSystem: cluster table H0 needs the H0 table");
   }
-  std::shared_ptr<const NNTable> refNN = spec.force.nn;
-  if (!refNN && !spec.force.nnTable.empty())
-    refNN = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
   const SeparablePairForce *sepForce =
       spec.separableH0
           ? &*spec.separableH0
           : (spec.force.separablePair ? &*spec.force.separablePair : nullptr);
-  if (sepForce && (tableDriven || refNN))
+  if (sepForce && tableDriven)
     throw std::invalid_argument(
         "A=5,6 cluster perturbation: separableH0 and table H0 are exclusive");
   const auto clusterStates = clusterInternalStates(A);
@@ -1938,11 +1936,6 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
   };
   if (tableDriven)
     addRefTable(*spec.tables->table[0]);
-  else if (refNN)
-    addRefTable(*refNN);
-  Interaction orbitalForce = spec.force;
-  if (tableDriven)
-    orbitalForce.nn = spec.tables->table[0];
   auto sliceComponent = [&](const std::vector<double> &full, const char *what) {
     if ((int)full.size() != Nfull * Nfull)
       throw std::logic_error(
@@ -2001,9 +1994,16 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
         "buildPerturbativeSystem: cluster reference is degenerate within "
         "the selected internal channel");
 
+  SolveExtras orbitalExtras;
+  std::vector<double> orbitalExtra;
+  if (tableDriven) {
+    orbitalExtra = clusterOrbitalTablePotential(A, basis, basis2,
+                                                *spec.tables->table[0], false);
+    orbitalExtras.extraPotentials[2] = &orbitalExtra;
+  }
   ExplicitSectorStates st2 = clusterOrbitalReferenceStates(
-      A, basis, basis2, orbitalForce, false, spec.h0Mev, spec.overlapTolerance,
-      spec.physConst, sepForce);
+      A, basis, basis2, spec.force, false, spec.h0Mev, spec.overlapTolerance,
+      spec.physConst, sepForce, 0.0, orbitalExtras);
   if (st2.rank < 1)
     throw std::runtime_error(
         "buildPerturbativeSystem: empty cluster L=2 response space");
@@ -2151,8 +2151,6 @@ buildClusterCoupledL2PerturbativeSystem(const PerturbativeSectorSpec &spec) {
     if (!group.manyBodyTerms.empty()) {
       Interaction gf = spec.force;
       gf.terms = group.manyBodyTerms;
-      gf.nn.reset();
-      gf.nnTable.clear();
       const std::vector<double> pv =
           buildClusterManyBodyPotential(A, basis, gf, 0);
       for (size_t z = 0; z < Mfull.size(); ++z)
@@ -2297,14 +2295,11 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
       throw std::invalid_argument(
           "buildPerturbativeSystem: cluster table H0 needs the H0 table");
   }
-  std::shared_ptr<const NNTable> refNN = spec.force.nn;
-  if (!refNN && !spec.force.nnTable.empty())
-    refNN = std::make_shared<NNTable>(readNNTable(spec.force.nnTable));
   const SeparablePairForce *sepForce =
       spec.separableH0
           ? &*spec.separableH0
           : (spec.force.separablePair ? &*spec.force.separablePair : nullptr);
-  if (sepForce && (tableDriven || refNN))
+  if (sepForce && tableDriven)
     throw std::invalid_argument(
         "A=5,6 cluster perturbation: separableH0 and table H0 are exclusive");
   const auto clusterStates = clusterInternalStates(A);
@@ -2343,11 +2338,8 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     for (size_t z = 0; z < primH.size(); ++z)
       primH[z] += pv[z];
   };
-  if (tableDriven) {
+  if (tableDriven)
     addTableToH0(*spec.tables->table[0]);
-  } else if (refNN) {
-    addTableToH0(*refNN);
-  }
   auto sliceComponent = [&](const std::vector<double> &full, const char *what) {
     if ((int)full.size() != Nfull * Nfull)
       throw std::logic_error(
@@ -2528,8 +2520,6 @@ buildClusterSpinPerturbativeSystem(const PerturbativeSectorSpec &spec) {
     if (!group.manyBodyTerms.empty()) {
       Interaction gf = spec.force;
       gf.terms = group.manyBodyTerms;
-      gf.nn.reset();
-      gf.nnTable.clear();
       const std::vector<double> pv =
           buildClusterManyBodyPotential(A, basis, gf, spec.orbitalL);
       for (size_t z = 0; z < Mfull.size(); ++z)

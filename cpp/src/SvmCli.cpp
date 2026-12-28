@@ -24,6 +24,7 @@
 #include "gausscode/Svm.h"
 #include "gausscode/SvmSpec.h"
 #include "gausscode/Version.h"
+#include "gausscode/extended/TableForce.h"
 
 namespace gausscode {
 
@@ -178,8 +179,6 @@ int runSvmCommand(const std::vector<std::string> &args,
   if (fx.system != system)
     throw std::runtime_error("fixture system '" + fx.system +
                              "' does not match command '" + system + "'");
-  if (fx.kernelForce.nn || !fx.kernelForce.nnTable.empty())
-    throw std::runtime_error("SVM does not support NN tables yet");
   Interaction force = fx.kernelForce;
   if (svmSepPair)
     force.separablePair = *svmSepPair;
@@ -237,7 +236,6 @@ int runSvmCommand(const std::vector<std::string> &args,
     } else if (svmNN->s3s1.empty()) {
       throw std::runtime_error("svm --nn-table: table has no 3S1 S-S block");
     }
-    force.nn = svmNN;
     auto joinNN = [](const std::vector<std::string> &items) {
       if (items.empty())
         return std::string("none");
@@ -530,6 +528,9 @@ int runSvmCommand(const std::vector<std::string> &args,
                                             ? makeL2Generator()
                                             : SvmBasisGenerator();
   SvmOptions opt;
+  if (svmNN)
+    opt.tableForce =
+        std::make_shared<TableForce>(makeTableForce(svmNN, nnTablePath));
   opt.maxShapes = shapes;
   opt.batchSize = batchSize;
   opt.maxBatches = maxBatches;

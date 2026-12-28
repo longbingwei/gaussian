@@ -104,14 +104,14 @@ struct SpatialCandidateRows {
 };
 // Spatial candidate rows for A=2..6 (SU(4) path): A=5 supports the S (ell=0)
 // and P (ell=1) channels, A=6 the [42] L=0 channel with the primitive
-// normalization scale; trapped A=5,6 require trapMev > 0. An optional NN
-// table in force.nn/force.nnTable adds the SU(4) 3S1 S-S block in the L=0
-// (ell=0) channel (R63).
+// normalization scale; trapped A=5,6 require trapMev > 0. An optional
+// options->tableForce adds the SU(4) 3S1 S-S block in the L=0 (ell=0)
+// channel (R63/R296).
 SpatialCandidateRows
 spatialCandidateRows(int particles, const Basis &accepted,
                      const Basis &candidates, const Interaction &force,
                      double trapMev, const PhysConst &physConst = PhysConst{},
-                     int ell = 0);
+                     int ell = 0, const SvmOptions *options = nullptr);
 // Candidate generator: batch index and seed -> one candidate batch. An empty
 // Basis terminates the run (Converged). Generators should be deterministic
 // and independent of prior acceptance for reproducible checkpoints.

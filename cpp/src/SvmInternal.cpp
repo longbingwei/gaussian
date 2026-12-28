@@ -18,6 +18,7 @@
 #include "gausscode/Momentum.h"
 #include "gausscode/TablePotential.h"
 #include "gausscode/Version.h"
+#include "gausscode/extended/TableForce.h"
 
 namespace gausscode {
 namespace svm_detail {
@@ -41,36 +42,6 @@ Basis removeShape(const Basis &src, int idx) {
       appendShape(out, src, k);
   return out;
 }
-// Cache disk-backed NN tables by path and content digest. In-memory tables
-// still take precedence; repeated candidate evaluations reuse the parsed table
-// while a content change invalidates it even at equal size/timestamp.
-std::shared_ptr<const NNTable> resolveNNTable(const Interaction &force) {
-  if (force.nn)
-    return force.nn;
-  if (force.nnTable.empty())
-    return nullptr;
-  // Content digest key: a rewrite with the same path/size/timestamp still
-  // invalidates the cached table because every call hashes the current bytes.
-  std::string digest;
-  try {
-    digest = sha256File(force.nnTable);
-  } catch (const std::exception &) {
-    return std::make_shared<NNTable>(readNNTable(force.nnTable));
-  }
-  struct Entry {
-    std::string digest;
-    std::shared_ptr<const NNTable> table;
-  };
-  static std::mutex mutex;
-  static std::map<std::string, Entry> cache;
-  std::lock_guard<std::mutex> lock(mutex);
-  const auto it = cache.find(force.nnTable);
-  if (it != cache.end() && it->second.digest == digest)
-    return it->second.table;
-  auto table = std::make_shared<NNTable>(readNNTable(force.nnTable));
-  cache[force.nnTable] = {digest, table};
-  return table;
-}
 // Sum of the lowest targetLevel+1 retained eigenvalues: the variational
 // subspace objective for excited-state selection.
 double subspaceObjective(const std::vector<double> &values, int targetLevel) {
@@ -82,14 +53,6 @@ double subspaceObjective(const std::vector<double> &values, int targetLevel) {
     sum += values[(size_t)k];
   return sum;
 }
-// Content key of the optional SU(4) NN table (R63): the in-memory table
-// takes precedence over the path, matching Solver.cpp buildProblem.
-std::string nnTableOptionsKey(const Interaction &force) {
-  if (const std::shared_ptr<const NNTable> nn = resolveNNTable(force))
-    return tableContentDigest(*nn);
-  return std::string();
-}
-
 // Canonical hash of the run settings a checkpoint depends on (particles,
 // force, seed, trap, tolerances, constants and explicit-sector numbers).
 std::string svmOptionsHash(int particles, const Interaction &force,
@@ -118,9 +81,13 @@ std::string svmOptionsHash(int particles, const Interaction &force,
      << twoT;
   for (const ForceTerm &t : force.terms)
     os << ";term=" << t.bodyRank << ',' << t.kappa << ',' << t.strengthMev;
-  const std::string nnKey = nnTableOptionsKey(force);
-  if (!nnKey.empty())
-    os << ";nn=" << nnKey;
+  if (opt.tableForce && opt.tableForce->table) {
+    const std::string nnKey = opt.tableForce->contentDigest.empty()
+                                  ? tableContentDigest(*opt.tableForce->table)
+                                  : opt.tableForce->contentDigest;
+    if (!nnKey.empty())
+      os << ";nn=" << nnKey;
+  }
   if (!tableKey.empty())
     os << ";tables=" << tableKey;
   if (iterateTensor)

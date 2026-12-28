@@ -1,6 +1,7 @@
 #ifndef GAUSSCODE_SOLVER_H
 #define GAUSSCODE_SOLVER_H
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -44,7 +45,10 @@ struct SolveResult {
 // primitive matrices matching the solve basis layout. alphaGroundsOverride
 // is the per-trap alpha reference spectrum for table-aware alpha solves.
 struct SolveExtras {
-  const std::vector<double> *extraPotential{nullptr};
+  // Primitive extra-potential matrices indexed by orbital L (0/1/2).
+  // The coupled cluster-orbital path uses index 2 for its full L0/L2
+  // block-layout matrix. Inputs are MeV matrices matching the solve basis.
+  std::array<const std::vector<double> *, 3> extraPotentials{};
   const std::vector<double> *alphaGroundsOverride{nullptr};
 };
 
@@ -231,10 +235,10 @@ ExplicitSectorStates clusterOrbitalReferenceStates(
 // channel = "D" solves the five-component quadratic L=2 sector alone;
 // channel = "SD" solves the coupled L=0 + L=2 space (with S-D table
 // blocks). basis0 is the scalar L=0 basis (used by SD) and basis2 the
-// quadratic basis with directions; NNTable blocks (force.nn/nnTable)
-// enter through the generic scalar<->quadratic and quadratic<->quadratic
-// cluster pair-wave kernels. Positive traps only; alpha-reference
-// subtraction matches solveNalpha/solveA6.
+// quadratic basis with directions; extended table blocks enter through
+// SolveExtras::extraPotentials[2] using the generic scalar<->quadratic and
+// quadratic<->quadratic cluster pair-wave layout. Positive traps only;
+// alpha-reference subtraction matches solveNalpha/solveA6.
 SolveResult solveClusterOrbital(
     int particles, const std::vector<double> &traps, const Interaction &force,
     const Basis &basis0, const Basis &basis2, const Basis &alphaBasis,

@@ -41,6 +41,7 @@
 #include "gausscode/Solver.h"
 #include "gausscode/TablePotential.h"
 #include "gausscode/Taylor.h"
+#include "gausscode/extended/TableSolver.h"
 
 using namespace gausscode;
 
@@ -744,18 +745,25 @@ int main() {
           TablePieces::Incremental, h0P, nullptr, nullptr);
       ExplicitSectorStates e3 =
           explicitSectorStates(3, tri0, f0, h0Only, 1, 1, 0.0, tol, pc, 0);
-      Interaction fs = f0;
-      fs.nn = h0Only.table[0];
+      const Interaction fs = f0;
+      const std::vector<double> fs3Extra =
+          spinLocalTablePotential(3, tri0, *h0Only.table[0], R);
+      SolveExtras fs3x;
+      fs3x.extraPotentials[0] = &fs3Extra;
       const SolveResult sr3 =
           solveNucleus(3, {0.0}, fs, tri0, 1, tol, "0", 0.0, nullptr, nullptr,
-                       nullptr, EigenOptions{}, nullptr, pc);
+                       nullptr, EigenOptions{}, nullptr, pc, fs3x);
       CHECK_CLOSE(e3.values[0], sr3.levels[0].energyMev,
                   1e-7 * std::max(1.0, std::fabs(e3.values[0])));
       ExplicitSectorStates e4 =
           explicitSectorStates(4, alp0, f0, h0Only, 0, 0, 0.0, tol, pc, 0);
+      const std::vector<double> fs4Extra =
+          spinLocalTablePotential(4, alp0, *h0Only.table[0], R);
+      SolveExtras fs4x;
+      fs4x.extraPotentials[0] = &fs4Extra;
       const SolveResult sr4 =
           solveNucleus(4, {0.0}, fs, alp0, 1, tol, "0", 0.0, nullptr, nullptr,
-                       nullptr, EigenOptions{}, nullptr, pc);
+                       nullptr, EigenOptions{}, nullptr, pc, fs4x);
       CHECK_CLOSE(e4.values[0], sr4.levels[0].energyMev,
                   1e-7 * std::max(1.0, std::fabs(e4.values[0])));
       // SU(4)-symmetric table: explicit (1/2,1/2) also equals the SU(4)
@@ -772,12 +780,15 @@ int main() {
         for (double &v : w)
           v /= (R * R);
       const Basis tri0Phys = makeBasis(3, W3phys, {0, 0, 0, 0});
-      Interaction fsu4 =
+      const Interaction fsu4 =
           makeInteraction("local", R, 0.0, 0.0, true, true, true);
-      fsu4.nn = symSet.table[0];
+      const std::vector<double> fsu4Extra =
+          su4TablePotential(3, tri0Phys, *symSet.table[0]);
+      SolveExtras fsu4x;
+      fsu4x.extraPotentials[0] = &fsu4Extra;
       const SolveResult ssu4 =
           solveNucleus(3, {0.0}, fsu4, tri0Phys, 1, tol, "0", 0.0, nullptr,
-                       nullptr, nullptr, EigenOptions{}, nullptr, pc);
+                       nullptr, nullptr, EigenOptions{}, nullptr, pc, fsu4x);
       CHECK_CLOSE(e3s.values[0], ssu4.levels[0].energyMev,
                   1e-7 * std::max(1.0, std::fabs(e3s.values[0])));
       std::printf("  table H0 parity: 3H %.9f vs spin-local %.9f (SU4 "
@@ -1197,11 +1208,14 @@ int main() {
       const double tolB = 1e-8;
       const ExplicitSectorStates e169 =
           explicitSectorStates(3, b169, f1, set48, 1, 1, 0.0, tolB, pc, 0);
-      Interaction fs = f1;
-      fs.nn = set48.table[0];
+      const Interaction fs = f1;
+      const std::vector<double> fs169Extra =
+          spinLocalTablePotential(3, b169, *set48.table[0], 1.0);
+      SolveExtras fs169x;
+      fs169x.extraPotentials[0] = &fs169Extra;
       const SolveResult s169 =
           solveNucleus(3, {0.0}, fs, b169, 1, tolB, "0", 0.0, nullptr, nullptr,
-                       nullptr, EigenOptions{}, nullptr, pc);
+                       nullptr, EigenOptions{}, nullptr, pc, fs169x);
       const double eFdv2 = -28.585001;
       const double eSpin = s169.levels[0].energyMev;
       CHECK_CLOSE(e169.values[0], eSpin,

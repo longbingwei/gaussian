@@ -18,6 +18,11 @@ struct TableForce {
   std::string contentDigest; // optional content fingerprint
 };
 
+TableForce makeTableForce(std::shared_ptr<const NNTable> table,
+                          std::string source = {});
+TableForce loadTableForce(const std::string &path);
+const NNTable &resolvedTable(const TableForce &force);
+
 } // namespace gausscode
 
 #endif

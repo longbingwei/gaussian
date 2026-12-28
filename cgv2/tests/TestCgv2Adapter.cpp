@@ -344,10 +344,6 @@ int main() {
     base.tables.reset();
     base.force =
         gs::makeInteraction("spin-local", 2.0, 0.0, 0.0, true, true, true);
-    base.force.nn = std::make_shared<gs::NNTable>();
-    expectThrow([&] { adaptForceSet(set0, ctx, base); }, "base run NN table");
-
-    base.force.nn.reset();
     base.force.separablePair = gs::SeparablePairForce{1.0, 1.0, 1.0, 1.0};
     expectThrow([&] { adaptForceSet(set0, ctx, base); },
                 "base run separable pair");
@@ -367,10 +363,6 @@ int main() {
     expectThrow([&] { gs::materializeForceSet(material, base); },
                 "iterateTensor");
     base.iterateTensor = false;
-    base.force.nn = std::make_shared<gs::NNTable>();
-    expectThrow([&] { gs::materializeForceSet(material, base); },
-                "base run NN table");
-    base.force.nn.reset();
     base.force.separablePair = gs::SeparablePairForce{1.0, 1.0, 1.0, 1.0};
     expectThrow([&] { gs::materializeForceSet(material, base); },
                 "base run separable pair");

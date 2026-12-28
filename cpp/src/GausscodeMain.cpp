@@ -38,6 +38,7 @@
 #include "gausscode/Solver.h"
 #include "gausscode/TableOutput.h"
 #include "gausscode/Version.h"
+#include "gausscode/extended/TableForce.h"
 
 using namespace gausscode;
 
@@ -592,14 +593,14 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
                             opt.cliTerms.end());
     if (opt.separablePair)
       solveForce.separablePair = *opt.separablePair;
-    std::shared_ptr<const NNTable> nn;
+    std::shared_ptr<const TableForce> tableForce;
     if (opt.nnTablePath) {
       if (perturbative)
         throw std::invalid_argument(
             "perturbative runs take their operator tables from --inventory; "
             "--nn-table is not used");
-      nn = std::make_shared<NNTable>(readNNTable(*opt.nnTablePath));
-      solveForce.nn = nn;
+      tableForce =
+          std::make_shared<TableForce>(loadTableForce(*opt.nnTablePath));
     }
     // Explicit sector selection (CLI overrides fixture): A=3,4 spin-local
     // orbital/spin-isospin sectors, and A=5,6 SU(4) cluster partners
@@ -633,7 +634,7 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
               "a6 --channel D|SD conflicts with a fixture/--sector cluster "
               "label");
       } else {
-        if (nn || !solveForce.terms.empty())
+        if (tableForce || !solveForce.terms.empty())
           throw std::runtime_error(
               "explicit sector solve supports the spin-local Gaussian force "
               "only");
@@ -660,7 +661,7 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
                           traps,
                           lev,
                           cut,
-                          nn,
+                          tableForce,
                           solveForce,
                           solveBasis,
                           sector,
@@ -880,9 +881,13 @@ int runGausscodeMain(const std::vector<std::string> &args, GausscodeMode mode,
              << " lanczos_tol=" << formatDouble(opt.eigen.tolerance)
              << " lanczos_restarts=" << opt.eigen.maxRestarts;
     }
+    const NNTable *nnTable =
+        tableForce && tableForce->table ? tableForce->table.get() : nullptr;
     record << " memory_limit_mb=" << formatDouble(limit / (1024.0 * 1024.0))
-           << " nn_table_sha256=" << (nn ? nn->sha256 : "-")
-           << " nn_preset=" << (nn && !nn->preset.empty() ? nn->preset : "-")
+           << " nn_table_sha256="
+           << (nnTable && !nnTable->sha256.empty() ? nnTable->sha256 : "-")
+           << " nn_preset="
+           << (nnTable && !nnTable->preset.empty() ? nnTable->preset : "-")
            << " physconst=";
     opt.physConst.dump(record);
     record << " job=" << opt.jobSource << " status=ok"

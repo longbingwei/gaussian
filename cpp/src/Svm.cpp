@@ -26,6 +26,8 @@
 #include "gausscode/Perturbation.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Version.h"
+#include "gausscode/extended/TableForce.h"
+#include "gausscode/extended/TableSolver.h"
 namespace gausscode {
 using namespace svm_detail;
 namespace {
@@ -78,14 +80,14 @@ void assembleSpatialPrimitive(int particles, const Basis &basis,
         h[k] += g * M[k];
     }
   }
-  if (const std::shared_ptr<const NNTable> nn = resolveNNTable(force)) {
+  if (opt.tableForce) {
     if (ell != 0)
       throw std::invalid_argument(
           "SVM spatial path: NN table enters the L=0 pair channel only");
     // SU(4) L=0 symmetric spin-isospin pair is (s,t)=(1,0): use the 3S1
     // S-S block, matching Solver.cpp buildProblem.
     const std::vector<double> vNN =
-        momentumPairOperator(particles, basis, *nn, NNBlock::S3S1);
+        su4TablePotential(particles, basis, resolvedTable(*opt.tableForce));
     for (size_t k = 0; k < h.size(); ++k)
       h[k] += vNN[k];
   }
@@ -216,11 +218,14 @@ SpatialCandidateRows spatialCandidateRows(int particles, const Basis &accepted,
                                           const Basis &candidates,
                                           const Interaction &force,
                                           double trapMev,
-                                          const PhysConst &physConst, int ell) {
+                                          const PhysConst &physConst, int ell,
+                                          const SvmOptions *options) {
   SvmOptions tmp;
   tmp.trapMev = trapMev;
   tmp.physConst = physConst;
   tmp.ell = ell;
+  if (options)
+    tmp.tableForce = options->tableForce;
   validateSpatialOptions(particles, tmp);
   const int d = particles - 1;
   if (accepted.particles != particles || candidates.particles != particles ||
@@ -389,9 +394,9 @@ SvmResult referenceSvm(int particles, const Interaction &force,
                                   0.0);
     bool acceptedAny = false;
     while (remaining.shapes > 0 && res.basis.shapes < options.maxShapes) {
-      SpatialCandidateRows rows =
-          spatialCandidateRows(particles, res.basis, remaining, force,
-                               options.trapMev, options.physConst, options.ell);
+      SpatialCandidateRows rows = spatialCandidateRows(
+          particles, res.basis, remaining, force, options.trapMev,
+          options.physConst, options.ell, &options);
       int best = -1;
       double bestGain = options.energyTolerance;
       std::vector<int> dependent;
@@ -811,9 +816,16 @@ SvmResult runClusterL2ReferenceSvm(int particles, const Interaction &force,
   auto evaluate = [&](const Basis &b0, const Basis &b2, MetricMap &map,
                       std::vector<double> &h0, double &energy,
                       double &objective, double &radius) {
+    SolveExtras extras;
+    std::vector<double> extra;
+    if (options.tableForce) {
+      extra = clusterOrbitalTablePotential(
+          particles, b0, b2, resolvedTable(*options.tableForce), includeL0);
+      extras.extraPotentials[2] = &extra;
+    }
     const ExplicitSectorStates st = clusterOrbitalReferenceStates(
         particles, b0, b2, force, includeL0, options.trapMev,
-        options.overlapTolerance, options.physConst, nullptr, floor);
+        options.overlapTolerance, options.physConst, nullptr, floor, extras);
     if (st.rank < 1 || (int)st.values.size() <= options.targetLevel)
       throw std::invalid_argument(
           "explicitReferenceSvm: targetLevel exceeds the retained rank");
@@ -1039,14 +1051,25 @@ SvmResult explicitReferenceSvm(int particles, const Interaction &force,
     return runExplicitReferenceSvm(
         particles, force, initial, generator, twoS, twoT, options,
         std::string(), [&](const Basis &b) {
+          SolveExtras extras;
+          std::vector<double> extra;
+          if (options.tableForce) {
+            extra = clusterTablePotential(
+                particles, b, resolvedTable(*options.tableForce), options.ell);
+            extras.extraPotentials[(size_t)options.ell] = &extra;
+          }
           return clusterSpinReferenceStates(
               particles, b, force, options.ell, options.trapMev,
-              options.overlapTolerance, floor, options.physConst);
+              options.overlapTolerance, floor, options.physConst, extras);
         });
   }
   if (!options.clusterChannel.empty())
     throw std::invalid_argument(
         "explicitReferenceSvm: clusterChannel is supported for A=5,6 only");
+  if (options.tableForce)
+    throw std::invalid_argument(
+        "explicitReferenceSvm: tableForce is supported for A=5,6 cluster "
+        "reference SVM only");
   return runExplicitReferenceSvm(
       particles, force, initial, generator, twoS, twoT, options, std::string(),
       [&](const Basis &b) {

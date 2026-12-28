@@ -28,6 +28,7 @@
 #include "gausscode/Svm.h"
 #include "gausscode/SvmSpec.h"
 #include "gausscode/TablePotential.h"
+#include "gausscode/extended/TableSolver.h"
 
 using namespace gausscode;
 
@@ -414,11 +415,36 @@ int main(int argc, char **argv) {
     cc.c2sMevFm5 = 1.0;
     cc.c2tMevFm5 = -0.5;
     const NNTable contact = eftContactTable(glTailGrid(8, 4, 4.0), cc, reg);
-    Interaction spinT = spin;
-    spinT.nn = std::make_shared<NNTable>(contact);
-    const SolveResult t5 = solveNalpha({20.0}, spinT, b5, a4, 1, tol, "S");
-    const SolveResult t5p = solveNalpha({20.0}, spinT, b5, a4, 1, tol, "P");
-    const SolveResult t6 = solveA6({20.0}, spinT, b6, a4, 1, tol);
+    const Interaction spinT = spin;
+    const std::vector<double> traps = {20.0};
+    const std::vector<double> t5Extra =
+        clusterTablePotential(5, b5, contact, 0);
+    const std::vector<double> t5pExtra =
+        clusterTablePotential(5, b5, contact, 1);
+    const std::vector<double> alpha5 =
+        tableAlphaGrounds(traps, spinT, a4, contact, tol, pc, 0.0, false);
+    SolveExtras t5Sx;
+    t5Sx.extraPotentials[0] = &t5Extra;
+    t5Sx.alphaGroundsOverride = &alpha5;
+    SolveExtras t5Px;
+    t5Px.extraPotentials[1] = &t5pExtra;
+    t5Px.alphaGroundsOverride = &alpha5;
+    const SolveResult t5 =
+        solveNalpha(traps, spinT, b5, a4, 1, tol, "S", nullptr, nullptr,
+                    EigenOptions{}, nullptr, pc, nullptr, 0.0, t5Sx);
+    const SolveResult t5p =
+        solveNalpha(traps, spinT, b5, a4, 1, tol, "P", nullptr, nullptr,
+                    EigenOptions{}, nullptr, pc, nullptr, 0.0, t5Px);
+    const std::vector<double> t6Extra =
+        clusterTablePotential(6, b6, contact, 0);
+    const std::vector<double> alpha6 =
+        tableAlphaGrounds(traps, spinT, a4, contact, tol, pc, 0.0, true);
+    SolveExtras t6x;
+    t6x.extraPotentials[0] = &t6Extra;
+    t6x.alphaGroundsOverride = &alpha6;
+    const SolveResult t6 =
+        solveA6(traps, spinT, b6, a4, 1, tol, nullptr, nullptr, EigenOptions{},
+                nullptr, pc, nullptr, 0.0, t6x);
     CHECK(std::fabs(*t5.levels[0].relativeEnergyMev -
                     *s5.levels[0].relativeEnergyMev) > 1e-5);
     CHECK(std::fabs(*t5p.levels[0].relativeEnergyMev -
@@ -448,12 +474,26 @@ int main(int argc, char **argv) {
     cc.c2sMevFm5 = 1.0;
     cc.c2tMevFm5 = -0.5;
     const NNTable contact = eftContactTable(glTailGrid(8, 4, 4.0), cc, reg);
-    Interaction spinT = spin;
-    spinT.nn = std::make_shared<NNTable>(contact);
+    const Interaction spinT = spin;
+    const std::vector<double> traps = {20.0};
+    const std::vector<double> alpha5 =
+        tableAlphaGrounds(traps, spinT, a4, contact, tol, pc, 0.0, false);
+    const std::vector<double> d5Extra =
+        clusterOrbitalTablePotential(5, b5, b5, contact, false);
+    SolveExtras d5x;
+    d5x.extraPotentials[2] = &d5Extra;
+    d5x.alphaGroundsOverride = &alpha5;
     const SolveResult d5 =
-        solveClusterOrbital(5, {20.0}, spinT, b5, b5, a4, 1, tol, "D");
+        solveClusterOrbital(5, traps, spinT, b5, b5, a4, 1, tol, "D", nullptr,
+                            nullptr, EigenOptions{}, nullptr, pc, 0.0, d5x);
+    const std::vector<double> sd5Extra =
+        clusterOrbitalTablePotential(5, b5, b5, contact, true);
+    SolveExtras sd5x;
+    sd5x.extraPotentials[2] = &sd5Extra;
+    sd5x.alphaGroundsOverride = &alpha5;
     const SolveResult sd5 =
-        solveClusterOrbital(5, {20.0}, spinT, b5, b5, a4, 1, tol, "SD");
+        solveClusterOrbital(5, traps, spinT, b5, b5, a4, 1, tol, "SD", nullptr,
+                            nullptr, EigenOptions{}, nullptr, pc, 0.0, sd5x);
     CHECK(std::isfinite(d5.levels[0].energyMev) &&
           std::isfinite(sd5.levels[0].energyMev));
     CHECK_CLOSE(d5.levels[0].energyMev, 65.826478108133031, 2e-4);
@@ -473,10 +513,18 @@ int main(int argc, char **argv) {
     cc.c2sMevFm5 = 1.0;
     cc.c2tMevFm5 = -0.5;
     const NNTable contact = eftContactTable(glTailGrid(8, 4, 4.0), cc, reg);
-    Interaction spinT = spin;
-    spinT.nn = std::make_shared<NNTable>(contact);
+    const Interaction spinT = spin;
+    const std::vector<double> traps = {20.0};
+    const std::vector<double> d6Extra =
+        clusterOrbitalTablePotential(6, b6, b6, contact, false);
+    const std::vector<double> alpha6 =
+        tableAlphaGrounds(traps, spinT, a4, contact, tol, pc, 0.0, true);
+    SolveExtras d6x;
+    d6x.extraPotentials[2] = &d6Extra;
+    d6x.alphaGroundsOverride = &alpha6;
     const SolveResult d6 =
-        solveClusterOrbital(6, {20.0}, spinT, b6, b6, a4, 1, tol, "D");
+        solveClusterOrbital(6, traps, spinT, b6, b6, a4, 1, tol, "D", nullptr,
+                            nullptr, EigenOptions{}, nullptr, pc, 0.0, d6x);
     CHECK(std::isfinite(d6.levels[0].energyMev));
     CHECK_CLOSE(d6.levels[0].energyMev, 4.8228589189837718, 2e-4);
     std::printf("  Set1/2 A=6 contact-table D: %.4f\n", d6.levels[0].energyMev);
@@ -493,10 +541,18 @@ int main(int argc, char **argv) {
     cc.c2sMevFm5 = 1.0;
     cc.c2tMevFm5 = -0.5;
     const NNTable contact = eftContactTable(glTailGrid(8, 4, 4.0), cc, reg);
-    Interaction spinT = spin;
-    spinT.nn = std::make_shared<NNTable>(contact);
+    const Interaction spinT = spin;
+    const std::vector<double> traps = {20.0};
+    const std::vector<double> sd6Extra =
+        clusterOrbitalTablePotential(6, b6, b6, contact, true);
+    const std::vector<double> alpha6 =
+        tableAlphaGrounds(traps, spinT, a4, contact, tol, pc, 0.0, true);
+    SolveExtras sd6x;
+    sd6x.extraPotentials[2] = &sd6Extra;
+    sd6x.alphaGroundsOverride = &alpha6;
     const SolveResult sd6 =
-        solveClusterOrbital(6, {20.0}, spinT, b6, b6, a4, 1, tol, "SD");
+        solveClusterOrbital(6, traps, spinT, b6, b6, a4, 1, tol, "SD", nullptr,
+                            nullptr, EigenOptions{}, nullptr, pc, 0.0, sd6x);
     CHECK(std::isfinite(sd6.levels[0].energyMev));
     CHECK_CLOSE(sd6.levels[0].energyMev, -30.549240689401454, 2e-4);
     std::printf("  Set1/2 A=6 contact-table SD: %.4f\n",

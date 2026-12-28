@@ -3137,9 +3137,13 @@ int main() {
       Interaction fsu4 = defaultInteraction("separable");
       fsu4.rangeFm = 1.0;
       fsu4.strengthMev = 0.0;
-      fsu4.nn = std::make_shared<NNTable>(combined);
-      const SolveResult su =
-          solveNucleus(particles, {0.0}, fsu4, basis, 2, 1e-8, "0", 0.0);
+      std::vector<double> extra =
+          momentumPairOperator(particles, basis, combined, NNBlock::S3S1);
+      SolveExtras extras;
+      extras.extraPotentials[0] = &extra;
+      const SolveResult su = solveNucleus(
+          particles, {0.0}, fsu4, basis, 2, 1e-8, "0", 0.0, nullptr, nullptr,
+          nullptr, EigenOptions{}, nullptr, PhysConst{}, extras);
       std::printf("  A=%d SU(4) path %.9f/%.9f vs explicit singlet %.9f/"
                   "%.9f\n",
                   particles, su.levels.at(0).energyMev,
@@ -3178,13 +3182,17 @@ int main() {
       Interaction force = spinBase;
       force.strengthMev = 0.0;
       force.spinMev = 0.0;
-      force.nn = make_shared<NNTable>(table);
+      std::vector<double> extra = momentumSpinLocalPotential(
+          particles, spinBasis, table, force.rangeFm);
+      SolveExtras extras;
+      extras.extraPotentials[0] = &extra;
       for (double h0 : {0.0, 5.0}) {
         const std::vector<double> h = explicitHamiltonian(m, v, h0, pc);
         const int N = m.internalDim * m.shapes;
         const DenseSolution ex = denseSolve(m.overlap, h, N, 2e-8);
-        const SolveResult sl =
-            solveNucleus(particles, {h0}, force, spinBasis, 3, 1e-8, "0", 2e-8);
+        const SolveResult sl = solveNucleus(
+            particles, {h0}, force, spinBasis, 3, 1e-8, "0", 2e-8, nullptr,
+            nullptr, nullptr, EigenOptions{}, nullptr, PhysConst{}, extras);
         std::printf("  A=%d h0=%g spin-local %.9f/%.9f/%.9f vs explicit "
                     "%.9f/%.9f/%.9f (rank %d/%d)\n",
                     particles, h0, sl.levels.at(0).energyMev,

@@ -119,11 +119,19 @@ partial-wave adapter (CG_FewBody [eq:momentum-contraction],
   kernels carry `m_N/(2 pi)^3` relative to the
   `<r|p> = e^{i p r}` plane-wave kernel; the R17–R27 conversion used
   `(2 pi)^3/m_N` and was corrected in R28).
-- Solver wiring: `Interaction.nn`/`nnTable`; SU(4) L=0 contracts 3S1
-  S-S (`momentumPairOperator`), spin-local contracts 1S0 and 3S1 S-S
-  (`momentumSpinLocalPotential`). D-wave blocks are imported/validated
-  but need the P4b orbital space. `interpolateTable` provides bilinear
-  values on the grid.
+- Solver wiring (R296b): core `Interaction` is table-free. The extended
+  `TableForce` handle (`inc-extended/gausscode/extended/TableForce.h`,
+  `src/TableForce.cpp`; content digest and path/file-digest cache loader)
+  and table assembly helpers (`TableSolver.h/.cpp`) build primitive
+  matrices passed to core solvers via `SolveExtras` (`extraPotentials`
+  indexed by orbital L, plus `alphaGroundsOverride`). SU(4) L=0
+  contracts 3S1 S-S (`su4TablePotential` -> `momentumPairOperator`),
+  spin-local contracts 1S0 and 3S1 S-S (`spinLocalTablePotential` ->
+  `momentumSpinLocalPotential`), cluster paths use
+  `clusterTablePotential`/`clusterOrbitalTablePotential`, and
+  table-aware alpha grounds use `tableAlphaGrounds`. D-wave blocks are
+  imported/validated but need the P4b orbital space. `interpolateTable`
+  provides bilinear values on the grid.
 
 ### Pair-level EFT operators (P5-1)
 
@@ -1608,17 +1616,21 @@ ordering data model (O33):
   plus `input_basis_hash`; non-perturbative `--iterate-tensor` is
   rejected.
 
-### SU(4) spatial SVM with NN tables (R63)
+### SU(4) spatial SVM with NN tables (R63/R296b)
 
 - `Svm.cpp::assembleSpatialPrimitive` adds the optional momentum-space NN
-  table contribution through `momentumPairOperator(..., S3S1)` (the SU(4)
-  L=0 3S1 S-S block), matching `Solver.cpp buildProblem`; the P-wave
-  channel rejects a table. `svmOptionsHash` includes the NN table content
-  digest so a table change invalidates checkpoints.
+  table contribution through `su4TablePotential` (the SU(4) L=0 3S1 S-S
+  block), matching `Solver.cpp buildProblem`; the P-wave channel rejects a
+  table. `SvmOptions::tableForce` is the carrier; spin-local A=5,6
+  cluster and L=0/L=2 reference SVM paths pass the same table through
+  `SolveExtras` to `clusterSpinReferenceStates`/
+  `clusterOrbitalReferenceStates`. `svmOptionsHash` includes the table
+  content digest so a table change invalidates checkpoints.
 - CLI `svm <system> --basis FILE --nn-table FILE --out FILE` accepts an
   SU(4) separable/local fixture (not spin-local, not with `--inventory`,
-  `--iterate-tensor`, or `--channel P`), loads the table into `force.nn`
-  and records `h0=nn_table`, `nn_table_sha256`, `nn_preset`,
+  `--iterate-tensor`, or `--channel P`), loads the table into
+  `SvmOptions::tableForce` via `TableForce`/`loadTableForce` and records
+  `h0=nn_table`, `nn_table_sha256`, `nn_preset`,
   `nn_parameters`, `nn_consumed_blocks=3S1` and `nn_ignored_blocks`
   (nonzero ignored blocks warn). The output fixture does not embed the
   table; pass `--nn-table` again to re-solve it.
@@ -1627,6 +1639,32 @@ ordering data model (O33):
   monotonically and rejects a table-changed checkpoint; `TestCli` checks
   the CLI record/fixture and rejection combinations plus the
   `--iterate-tensor` non-perturbative error.
+
+### Table-free Interaction and SolveExtras seam (R296a/R296b)
+
+- Core `Interaction` no longer carries NN tables (`nn`/`nnTable` removed;
+  `Interaction.h` no longer includes `Momentum.h`). `Solver.h` exposes
+  `SolveExtras` with `extraPotentials[L]` pointers and
+  `alphaGroundsOverride`; core solver/assembly functions consume these
+  generic primitive matrices without referencing `NNTable` or
+  `TableForce`.
+- Extended `TableForce` (`inc-extended/gausscode/extended/TableForce.h`,
+  `TableForce.cpp`) provides the single-table handle, a deterministic
+  content digest and a path/file-digest cached loader; `TableSolver`
+  (`inc-extended/gausscode/extended/TableSolver.h`, `TableSolver.cpp`)
+  composes the existing kernels into `SolveExtras` matrices for direct
+  SU(4)/spin-local/cluster/cluster-orbital/explicit-sector solves and
+  table-aware alpha grounds. `SvmOptions::tableForce` replaces the old
+  `force.nn`/`force.nnTable` SVM carrier.
+- Direct/legacy paths (`GausscodeMain`/`GausscodeDirectHandler`) load
+  `TableForce` and pass `SolveExtras`; perturbative paths use
+  `spec.tables`/`tableW1` only (no `spec.force.nn` fallback). The legacy
+  `--nn-table` CLI behavior, table digests/checkpoint hashes, display
+  `+nn` labels and record provenance are preserved.
+- `TablePotential.cpp` and the momentum/EFT global kernel sources remain
+  in the current library layout until the next split (R297); all
+  table/EFT source/header/test relocation and default-binary symbol
+  removal are deferred there.
 
 ### Stage C table/response support (R64a-R70; O40/O42 closed)
 
@@ -1694,8 +1732,8 @@ ordering data model (O33):
   `l2Basis`) when present; `SvmOptions::referenceOrbitalL != 0` is
   rejected on spatial SVM paths; explicit L=1 references validate finite
   directions and width-only candidates receive deterministic nonzero
-  directions; the disk `force.nnTable` cache is covered for file
-  invalidation. `ExplicitSpin` L=1/L=2 normalization rejects non-finite
+  directions; the disk table cache (`loadTableForce`) is covered for
+  file invalidation. `ExplicitSpin` L=1/L=2 normalization rejects non-finite
   directions; Stage B pair-wave coupling is checked to reproduce Stage A
   in the zero-tensor limit and A=4 L=1 many-body projectors match the
   independent `directElement` reference. R72 resolves the remaining O43
@@ -1741,8 +1779,8 @@ ordering data model (O33):
   primitives (l1 shape normalization, directed frame algebra and the
   linear Wick element), and `explicitSectorManyBodyMatrix` validates
   against an independent `Projector::directElement` linear reference.
-  The spatial SVM path caches disk-backed `force.nnTable` loads by path
-  and file stamp/size.
+  The spatial SVM path caches disk-backed table loads by path and file
+  digest (`loadTableForce`), invalidating same-size/mtime rewrites.
 - R225 corrects the L=1 separable pair/subset harmonic factor:
   `separablePairSpatial` and `separableSubsetSpatial` now multiply the
   linear Wick element by 3/(4 pi), matching the normalized-linear
@@ -1907,7 +1945,7 @@ ordering data model (O33):
 | `inc/gausscode/Angular.h`, `src/Angular.cpp` | pair channels `(l,s,j,t)`, validation, CG/recoupling |
 | `inc/gausscode/Sector.h`, `src/Sector.cpp` | total `J/parity/T` sectors and explicit spin-isospin bases |
 | `inc/gausscode/Blocks.h`, `src/Blocks.cpp` | rectangular `block`/`apply` retained-space API, `transposedPrimitiveApply` |
-| `inc/gausscode/Interaction.h`, `src/Interaction.cpp` | force defaults/overrides, `ForceTerm`, `nn`/`nnTable` |
+| `inc/gausscode/Interaction.h`, `src/Interaction.cpp` | force defaults/overrides, `ForceTerm`, optional separable pair (table-free since R296b) |
 | `inc/gausscode/Symmetry.h`, `src/Symmetry.cpp` | spatial weights, permutation transforms, ket lists/valence reduction |
 | `inc/gausscode/Internal.h`, `src/Internal.cpp` | spin/isospin algebra and permutation actions |
 | `inc/gausscode/SpinLocal.h`, `src/SpinLocal.cpp` | spin-local matrices, closed-form inverse, NN spin-local contraction |
@@ -1929,6 +1967,8 @@ ordering data model (O33):
 | `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1/P6d-2 explicit-sector perturbation driver: operator groups, table-driven H0/W1/W2 groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
 | `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation, table-driven set collection |
 | `inc/gausscode/TablePotential.h`, `src/TablePotential.cpp` | P6d-1/P6d-2 designated H0/W1/W2 table set: consistency validation, cumulative differences, block coverage, content digest |
+| `inc-extended/gausscode/extended/TableForce.h`, `src/TableForce.cpp` | extended `TableForce` handle, content digest, path/file-digest table loader |
+| `inc-extended/gausscode/extended/TableSolver.h`, `src/TableSolver.cpp` | extended table-potential assembly (`su4TablePotential`, `spinLocalTablePotential`, cluster/orbital/explicit-sector and alpha-ground helpers) feeding `SolveExtras` |
 | `inc/gausscode/Solver.h`, `src/Solver.cpp` | problem assembly, solve paths, dense/Lanczos, validation, timings |
 | `inc/gausscode/Memory.h`, `src/Memory.cpp` | checked size products, memory estimates/preflight |
 | `inc/gausscode/Fixture.h`, `src/Fixture.cpp` | fixture schema v3/v4 read/check (v4 optional sector and generator provenance), expected rows, basis hash |

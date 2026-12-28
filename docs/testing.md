@@ -123,8 +123,13 @@ physics tests (`TestKernel`, `TestMetricMap`, `TestSymmetry`,
 `-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON` the extended backend also
 registers `TestExtendedBackend` (`shared;fast;extended`), which is
 built in extended-only configurations as well as in legacy builds
-(legacy implies extended). R294 currently moves only the SVM sources
-into `gausscode_extended`; table/EFT isolation follows in a later split.
+(legacy implies extended). R294 moves the SVM sources into
+`gausscode_extended`; R296b moves the table-force handle and
+`SolveExtras` table assembly there and removes `Interaction::nn`/
+`nnTable` (the core solver is table-free); table/EFT kernel-source
+isolation follows in a later split. `TestExtendedBackend` covers the
+SVM response view, the `TableForce` digest/handle and the `SolveExtras`
+table seam.
 
 Legacy-only tests (built only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`):
 `TestCli`, `TestJobFile`, `TestReport`, `TestCluster`/sections,

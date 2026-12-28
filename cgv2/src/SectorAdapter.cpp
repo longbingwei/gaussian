@@ -70,15 +70,11 @@ checkAdapterCapability(const ResolvedForceSet &spec,
     return CapabilityResult{
         false, "cgv2 capability: Stage B iterateTensor is not supported by "
                "the Set 0/1/2 adapter"};
-  // Force-set Set 0/1/2 has no table-driven H0 or base-force NN table;
-  // preserving either would contaminate the perturbation assembly.
+  // Force-set Set 0/1/2 has no table-driven H0; preserving a base table
+  // would contaminate the perturbation assembly.
   if (base.tables)
     return CapabilityResult{
         false, "cgv2 capability: base run tables are not supported by the "
-               "Set 0/1/2 adapter"};
-  if (base.force.nn || !base.force.nnTable.empty())
-    return CapabilityResult{
-        false, "cgv2 capability: base run NN table is not supported by the "
                "Set 0/1/2 adapter"};
   if (base.force.separablePair)
     return CapabilityResult{
