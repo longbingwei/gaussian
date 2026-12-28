@@ -518,16 +518,21 @@ The strength is a one-parameter fit to the free-space 3H H0 target
 on the committed 320-shape triton basis. The kappa matches the 2NF H0
 range, `kappa = (2/R_H0)^2 = 1.0 fm^-2` for `R_H0 = 2.0 fm`. Refit or
 verify with the standard-library driver (it delegates all physics to
-native `gausscode-cgv2 run --stop-at H0 --term 3,KAPPA,STRENGTH`):
+the Set-0 `gausscode-expert solve --pair-h0 ... --term 3,KAPPA,STRENGTH
+--stop-at H0` path):
 
     python3 scripts/fit_h0_3nf.py --inventory examples/force-sets/set0/set0.inv --basis examples/force-sets/bases/triton.txt --target -8.4818 --tol 1e-9
 
 Fitter options: `--inventory` and `--basis` (required), `--force-set
-0|1|2` (default from inventory), `--kappa` (default `4/R_H0^2` from the
-inventory `nn-h0` `range_fm`), `--sector` (default `0,1,1,1,1`),
+0|1|2` (default from inventory; provenance on the expert path),
+`--kappa` (default `4/R_H0^2` from the inventory `nn-h0` `range_fm`),
+`--pair-h0` (optional expert `GS,RS,GT,RT` override; default uses the
+inventory `NNCommon` H0 `strength`/`range_fm` for equal singlet/triplet
+values), `--sector` (default `0,1,1,1,1`),
 `--two-mt` (default `-1`, 3H), `--trap` (default `0`, free space),
 `--target` (default `-8.4818` MeV), `--tol` (default `1e-6` MeV),
-`--max-iter`, `--initial-step`, and `--binary`. It prints the fitted
+`--max-iter`, `--initial-step`, and `--binary` (default
+`build/gausscode-expert`). It prints the fitted
 strength, achieved `e0_mev`, evaluation counts, and the ready-to-paste
 inventory term line. The calibration is H0-only: the example W1 terms
 are not refitted, so the full W2 result remains overbound. A=2 uses the

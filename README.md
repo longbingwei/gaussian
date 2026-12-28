@@ -149,10 +149,11 @@ monolithic tests, legacy force-set tests, and the Python UI/runner/fit
 tests. The default `build/gausscode` name always belongs to the new
 Set-0 high-level runner. The legacy workflows in the sections below use
 `build/legacy/gausscode` for the cgv1 facade and `build/cgv2/gausscode-cgv2`
-for cgv2; `scripts/gausscode_ui.py`, `scripts/gausscode_run.py`,
-`scripts/fit_h0_3nf.py` and the committed dense/force-set example jobs
-remain legacy-only (legacy Python reference tools under `legacy/` are
-unchanged and still generate fixtures/reference rows).
+for cgv2; `scripts/gausscode_ui.py`, `scripts/gausscode_run.py` and the
+committed dense/force-set example jobs remain legacy-only (legacy
+Python reference tools under `legacy/` are unchanged and still generate
+fixtures/reference rows). `scripts/fit_h0_3nf.py` uses the default
+Set-0 `gausscode-expert` path.
 
 ### Basis fixtures
 
@@ -502,7 +503,7 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
     legacy/tests/        legacy Python unittest suite
     legacy/scripts/      fixture writer and reference-data checker
     legacy/docs/         legacy Python solver/testing notes
-    scripts/             Python tooling (gausscode_report.py; legacy gausscode_run.py and gausscode_ui.py)
+    scripts/             Python tooling (gausscode_report.py, fit_h0_3nf.py; legacy gausscode_run.py and gausscode_ui.py)
     examples/            committed reference CSV rows and commands
     docs/                C++-first docs, theory note, register and worklog
 

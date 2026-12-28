@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Fit the H0 scalar 3NF strength to an H0 reference energy.
 
-Thin standard-library driver around `gausscode-cgv2 run --stop-at H0
---term 3,KAPPA,STRENGTH`: brackets and bisects one strength value to match
-the requested `e0_mev` target.  It does not implement any physics or parse
-fixture schemas.
+Thin standard-library driver around `gausscode-expert solve --stop-at H0
+--pair-h0 ... --term 3,KAPPA,STRENGTH`: brackets and bisects one strength
+value to match the requested `e0_mev` target. It does not implement any
+physics or parse fixture schemas.
 """
 
 import argparse
@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BINARY = ROOT / "build" / "cgv2" / "gausscode-cgv2"
+DEFAULT_BINARY = ROOT / "build" / "gausscode-expert"
 
 
 class FitError(Exception):
@@ -35,12 +35,13 @@ def _resolve_input(value):
 
 
 def inventory_meta(path):
-    """Return (force_set, h0_range_fm) from a force-set inventory."""
+    """Return (force_set, h0_strength_mev, h0_range_fm) from inventory."""
     try:
         text = Path(path).read_text()
     except OSError as exc:
         raise FitError(f"cannot read inventory {path}: {exc}")
     force_set = None
+    h0_strength = None
     h0_range = None
     for raw in text.splitlines():
         line = raw.split("#", 1)[0].strip()
@@ -61,32 +62,38 @@ def inventory_meta(path):
                 key, value = token.split("=", 1)
                 fields[key] = value
         if (fields.get("kind") == "NNCommon" and
-                fields.get("placement") == "H0" and
-                "range_fm" in fields):
-            try:
-                h0_range = float(fields["range_fm"])
-            except ValueError:
-                raise FitError(
-                    f"invalid nn-h0 range_fm in inventory: {path}")
-    return force_set, h0_range
+                fields.get("placement") == "H0"):
+            if "strength" in fields:
+                try:
+                    h0_strength = float(fields["strength"])
+                except ValueError:
+                    raise FitError(
+                        f"invalid nn-h0 strength in inventory: {path}")
+            if "range_fm" in fields:
+                try:
+                    h0_range = float(fields["range_fm"])
+                except ValueError:
+                    raise FitError(
+                        f"invalid nn-h0 range_fm in inventory: {path}")
+    return force_set, h0_strength, h0_range
 
 
-def evaluate(binary, inventory, basis, force_set, sector, two_mt, trap,
-             kappa, strength, root=ROOT):
-    """Run one H0 evaluation and return e0_mev."""
+def evaluate(binary, basis, pair_h0, sector, two_mt, trap, kappa, strength,
+             root=ROOT):
+    """Run one Set-0 expert H0 evaluation and return e0_mev."""
     with tempfile.TemporaryDirectory(prefix="fit_h0_3nf_") as tmp:
         csv_path = Path(tmp) / "out.csv"
         record_path = Path(tmp) / "out.rec"
         command = [
-            str(binary), "run",
-            "--inventory", str(inventory),
+            str(binary), "solve",
             "--basis", str(basis),
-            "--force-set", str(force_set),
+            "--pair-h0", str(pair_h0),
+            "--term",
+            f"3,{format(kappa, '.15g')},{format(strength, '.15g')}",
             "--sector", str(sector),
             "--two-mt", str(two_mt),
-            "--trap", format(float(trap), ".15g"),
+            "--omega0", format(float(trap), ".15g"),
             "--stop-at", "H0",
-            "--term", f"3,{format(kappa, '.15g')},{format(strength, '.15g')}",
             "--csv", str(csv_path),
             "--record", str(record_path),
         ]
@@ -94,10 +101,10 @@ def evaluate(binary, inventory, basis, force_set, sector, two_mt, trap,
             completed = subprocess.run(
                 command, cwd=str(root), capture_output=True, text=True)
         except OSError as exc:
-            raise FitError(f"cannot run gausscode-cgv2: {exc}")
+            raise FitError(f"cannot run gausscode-expert: {exc}")
         if completed.returncode != 0:
             detail = (completed.stderr or completed.stdout).strip()
-            message = (f"gausscode-cgv2 failed (exit "
+            message = (f"gausscode-expert failed (exit "
                        f"{completed.returncode})")
             if detail:
                 message += f": {detail}"
@@ -108,7 +115,7 @@ def evaluate(binary, inventory, basis, force_set, sector, two_mt, trap,
         except (OSError, csv.Error) as exc:
             raise FitError(f"cannot read output CSV: {exc}")
     if not rows:
-        raise FitError("gausscode-cgv2 wrote no CSV rows")
+        raise FitError("gausscode-expert wrote no CSV rows")
     try:
         return float(rows[0]["e0_mev"])
     except (KeyError, ValueError) as exc:
@@ -176,17 +183,23 @@ def fit_strength(evaluate_fn, target, initial_step=10.0, tol=1e-6,
 def build_parser():
     parser = argparse.ArgumentParser(
         description="Fit the H0 Scalar3NF strength to an H0 e0_mev target "
-                    "using gausscode-cgv2 --stop-at H0.")
+                    "using gausscode-expert solve --stop-at H0.")
     parser.add_argument("--inventory", required=True,
-                        help="force-set inventory file")
+                        help="Set-0 force-set inventory file providing the "
+                             "NNCommon H0 pair and 3NF kappa/strength basis")
     parser.add_argument("--basis", required=True,
                         help="triton basis fixture file")
     parser.add_argument("--force-set", choices=("0", "1", "2"),
-                        help="force set (default: read from inventory)")
+                        help="force set provenance (default: read from "
+                             "inventory; the expert path uses explicit terms)")
     parser.add_argument("--kappa",
                         type=float,
                         help="3NF kappa_fm2 (default: 4 / R_H0^2 from "
                              "the inventory nn-h0 range_fm)")
+    parser.add_argument("--pair-h0",
+                        help="explicit expert --pair-h0 GS,RS,GT,RT override "
+                             "(default: inventory NNCommon strength/range_fm, "
+                             "SU(4)-common equal singlet/triplet)")
     parser.add_argument("--sector", default="0,1,1,1,1",
                         help="A=3 sector L,twoS,twoJ,twoT,parity")
     parser.add_argument("--two-mt", type=int, default=-1,
@@ -200,12 +213,30 @@ def build_parser():
     parser.add_argument("--max-iter", type=int, default=60)
     parser.add_argument("--initial-step", type=float, default=10.0,
                         help="initial strength bracket step in MeV")
-    parser.add_argument("--binary", help="native gausscode-cgv2 binary")
+    parser.add_argument("--binary",
+                        help="native gausscode-expert binary "
+                             "(default build/gausscode-expert)")
     return parser
 
 
+def _normalize_argv(argv):
+    """Join --pair-h0 value so negative-leading values work on Python 3.9."""
+    raw = list(sys.argv[1:] if argv is None else argv)
+    out = []
+    index = 0
+    while index < len(raw):
+        token = raw[index]
+        if token == "--pair-h0" and index + 1 < len(raw):
+            out.append("--pair-h0=" + raw[index + 1])
+            index += 2
+            continue
+        out.append(token)
+        index += 1
+    return out
+
+
 def main(argv=None):
-    args = build_parser().parse_args(argv)
+    args = build_parser().parse_args(_normalize_argv(argv))
     try:
         inventory = _resolve_input(args.inventory)
         basis = _resolve_input(args.basis)
@@ -213,7 +244,7 @@ def main(argv=None):
             raise FitError(f"inventory not found: {args.inventory}")
         if not basis.is_file():
             raise FitError(f"basis fixture not found: {args.basis}")
-        meta_force_set, h0_range = inventory_meta(inventory)
+        meta_force_set, h0_strength, h0_range = inventory_meta(inventory)
         force_set = args.force_set or meta_force_set
         if force_set not in ("0", "1", "2"):
             raise FitError(
@@ -227,18 +258,27 @@ def main(argv=None):
             kappa = 4.0 / (h0_range * h0_range)
         if not (kappa > 0.0) or not math.isfinite(kappa):
             raise FitError("kappa must be positive and finite")
+        pair_h0 = args.pair_h0
+        if pair_h0 is None:
+            if (h0_strength is None or not math.isfinite(h0_strength) or
+                    h0_range is None or not (h0_range > 0.0)):
+                raise FitError(
+                    "cannot derive --pair-h0 from inventory NNCommon "
+                    "strength/range_fm; pass --pair-h0")
+            pair_h0 = ",".join(format(value, ".15g") for value in (
+                h0_strength, h0_range, h0_strength, h0_range))
         binary = (Path(args.binary) if args.binary else DEFAULT_BINARY)
         if not binary.is_absolute():
             binary = (Path.cwd() / binary).resolve()
         if not (binary.is_file() and os.access(binary, os.X_OK)):
-            raise FitError(f"cgv2 binary not found or not executable: "
-                           f"{binary}")
+            raise FitError(f"gausscode-expert binary not found or not "
+                           f"executable: {binary}")
         if not math.isfinite(args.trap) or args.trap < 0.0:
             raise FitError("trap must be non-negative and finite")
 
         def evaluate_fn(strength):
-            return evaluate(binary, inventory, basis, force_set, args.sector,
-                            args.two_mt, args.trap, kappa, strength)
+            return evaluate(binary, basis, pair_h0, args.sector, args.two_mt,
+                            args.trap, kappa, strength)
 
         g, energy, calls, iterations = fit_strength(
             evaluate_fn, args.target, args.initial_step, args.tol,
@@ -247,7 +287,9 @@ def main(argv=None):
         print(f"inventory = {inventory}")
         print(f"basis = {basis}")
         print(f"force_set = {force_set}")
+        print(f"pair_h0 = {pair_h0}")
         print(f"kappa_fm2 = {format(kappa, '.15g')}")
+        # Expert receives explicit terms; inventory remains provenance.
         print(f"target_mev = {format(args.target, '.15g')}")
         print(f"fitted_strength_mev = {format(g, '.15g')}")
         print(f"e0_mev = {format(energy, '.15g')}")

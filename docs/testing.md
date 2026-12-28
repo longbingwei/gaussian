@@ -109,9 +109,9 @@ opt-in `benchmark` for the slow docs benchmark suite. New Set-0/1/2 tests
 and labels are introduced with the force-set refactor
 (`archive/force-set-refactor-plan.md`, O44).
 
-Default CTest surface (R292/R297/R297b, no legacy option): 23 entries in
-`check-default` (24 with `ExportFixtures` when Python deps are
-available) and 2 entries in `check-heavy` (`ExportHeavyFixtures`,
+Default CTest surface (R292/R297/R297b/R299, no legacy option): 24
+entries in `check-default` (25 with `ExportFixtures` when Python deps
+are available) and 2 entries in `check-heavy` (`ExportHeavyFixtures`,
 `TestReplayHeavy`): the analytic Set-0 tests (`TestKernel`,
 `TestMetricMap`, `TestSymmetry`, `TestSpinLocal`, `TestIterative`,
 `TestProjector`, `TestRadialReference`, `TestReplayParity`,
@@ -119,7 +119,7 @@ available) and 2 entries in `check-heavy` (`ExportHeavyFixtures`,
 `TestSeparableScattering`, `TestOrbital`, `TestSector`,
 `TestSpinTensor`, `TestPerturbation`, `TestTaylor`) plus
 `TestTwoRunnerEngine`, `TestTwoRunnerCli`, `TestTwoRunnerGolden`,
-`TestGausscodeReport` and `TestDefaultIsolation`
+`TestGausscodeReport`, `TestFitH03nf` and `TestDefaultIsolation`
 (`shared;fast;isolation`; checks that default sources and public core
 headers never include extended/table/EFT/SVM or legacy headers, that
 stable extended headers live only under `cpp/inc-extended` and legacy-only
@@ -151,8 +151,8 @@ Legacy-only tests (built only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`):
 `TestOperatorInventory`, `TestSet0*/Set1*/Set2*`, `TestPpiH0`,
 `TestBasisGen`, `TestBasisCli`, `TestSvmApp`, `TestDirectApp`,
 `TestLegacyApp`, `TestResponseSvm`, `TestProductionBasis`,
-`TestExampleJobs`, all `TestCgv2*`, `TestSectionManifest`, and the Python
-`TestGausscodeRun`/`TestGausscodeUi`/`TestFitH03nf` tests. The monolithic
+`TestExampleJobs`, all `TestCgv2*`, `TestSectionManifest`, and the
+Python `TestGausscodeRun`/`TestGausscodeUi` tests. The monolithic
 `TestCluster`, `TestSvm` and `TestTargetForces` executables are split
 into section-filtered CTest entries sharing one binary per file
 (`--section`; `--list-sections` prints the manifest; no arguments is the
@@ -626,12 +626,14 @@ CTest targets:
   `two_mt=-3`), interactive
   J/T auto-adjust, L=1 base-job editing and inconsistent sector/
   `two_mt` rejection.
-- `TestFitH03nf` (`shared;fast;cli`; legacy build only) — R219 standard-library fitter gate
-  (`scripts/tests/test_fit_h0_3nf.py`) using a fake `gausscode-cgv2`
-  binary: inventory-derived `force_set` and `kappa = 4/R_H0^2`, positive
-  bisection target with ready-to-paste `3nf-h0` term output, explicit
-  `--force-set`/`--kappa` overrides with negative-strength direction, and
-  missing-`kappa`/non-executable-binary errors.
+- `TestFitH03nf` (`shared;fast;cli`) — R219/R299 standard-library fitter
+  gate (`scripts/tests/test_fit_h0_3nf.py`) using a fake
+  `gausscode-expert` binary: inventory-derived `force_set`,
+  `NNCommon` `pair-h0`, and `kappa = 4/R_H0^2`; positive bisection target
+  with ready-to-paste `3nf-h0` term output; explicit
+  `--force-set`/`--kappa`/`--pair-h0` overrides with negative-strength
+  direction; and missing-`kappa`/missing-pair/non-executable-binary
+  errors.
 - `TestAngular` — P4b-1 pair-channel validation and labels
   (`(-1)^(l+s+t)=-1`, triangle rules), Clebsch-Gordan special cases and
   completeness, and spin-1/2 recoupling orthogonality.

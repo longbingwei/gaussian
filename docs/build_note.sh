@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build docs/CG_FewBody.pdf and docs/physics.pdf cleanly in a temporary
 # directory and check [eq:...] label cross-references between the notes
-# and the C++/legacy/cgv2 code.
+# and the C++/legacy code.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DOCS="$ROOT/docs"
 NOTE_TEX=("$DOCS/CG_FewBody.tex" "$DOCS/physics.tex")
-SEARCH_DIRS=("$ROOT/cpp" "$ROOT/cgv2" "$ROOT/legacy/cpp" \
+SEARCH_DIRS=("$ROOT/cpp" "$ROOT/legacy/cpp" \
   "$ROOT/legacy/fewbody_cg" "$ROOT/legacy/tests")
 
 # 1. Equation label cross-check. Code comments cite the LaTeX notes by

@@ -796,6 +796,12 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(TestGausscodeReport PROPERTIES
     LABELS "shared;fast;cli"
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  add_test(NAME TestFitH03nf
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_SOURCE_DIR}/scripts/tests/test_fit_h0_3nf.py)
+  set_tests_properties(TestFitH03nf PROPERTIES
+    LABELS "shared;fast;cli"
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   if(GAUSSCODE_BUILD_LEGACY_CLI)
     add_test(NAME TestGausscodeRun
       COMMAND ${Python3_EXECUTABLE}
@@ -807,12 +813,6 @@ if(Python3_Interpreter_FOUND)
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_ui.py)
     set_tests_properties(TestGausscodeUi PROPERTIES
-      LABELS "shared;fast;cli;legacy"
-      WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    add_test(NAME TestFitH03nf
-      COMMAND ${Python3_EXECUTABLE}
-              ${CMAKE_SOURCE_DIR}/scripts/tests/test_fit_h0_3nf.py)
-    set_tests_properties(TestFitH03nf PROPERTIES
       LABELS "shared;fast;cli;legacy"
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   endif()

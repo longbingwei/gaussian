@@ -479,11 +479,12 @@ The strength is a one-parameter fit by `scripts/fit_h0_3nf.py` to the
 H0-only free-space 3H target `E0 = -8.4818 MeV` (`two_mt = -1`,
 `--stop-at H0`) on the committed 320-shape triton basis, with
 `kappa = (2/R_H0)^2 = 1.0 fm^-2` matching the 2NF `R_H0 = 2.0 fm`.
-The fitter is standard-library Python and delegates physics to native
-`gausscode-cgv2 run --stop-at H0 --term 3,KAPPA,STRENGTH`; it derives
-`force_set` and `kappa` from the inventory unless overridden. The
-calibration is H0-only: the example W1 terms are not refitted, so the
-full W2 result remains overbound. A=2 uses per-system `deuteron.inv`
+The fitter is standard-library Python and delegates physics to the Set-0
+native `gausscode-expert solve --pair-h0 ... --term 3,KAPPA,STRENGTH
+--stop-at H0` path; it derives the pair and `kappa` from the inventory
+unless overridden. The calibration is H0-only: the example W1 terms are
+not refitted, so the full W2 result remains overbound. A=2 uses
+per-system `deuteron.inv`
 inventories (no 3NF/4NF), and `--no-h0-3nf` removes the fitted term
 from shared Set-0/1 inventories.
 

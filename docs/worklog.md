@@ -1,3 +1,28 @@
+# 2026-12-29: R299 Update fit_h0_3nf.py to Set-0 expert path
+
+- Updated `scripts/fit_h0_3nf.py` from the legacy cgv2 CLI to the default
+  Set-0 `gausscode-expert solve` path. It parses the Set-0 inventory
+  `NNCommon` H0 `strength`/`range_fm` into `--pair-h0`, keeps the
+  `kappa = 4/R_H0^2` default and bisection, and passes
+  `--term 3,KAPPA,STRENGTH --stop-at H0 --omega0 TRAP`; an explicit
+  `--pair-h0` override is supported. Added `--pair-h0` argv normalization
+  for Python 3.9 negative-leading values.
+- Updated `scripts/tests/test_fit_h0_3nf.py` to fake
+  `gausscode-expert solve`; moved `TestFitH03nf` out of the legacy CMake
+  block to the default `shared;fast;cli` suite. Updated `docs/manual.md`,
+  `docs/cgv2.md`, `docs/testing.md`, `README.md` and O66/O48/O54 path
+  notes.
+- Also applied the R298/R298a audit doc fixes: `legacy/cpp/cgv2/README.md`
+  relative links, removed stale `cgv2/` from `docs/build_note.sh` and
+  `docs/codestyle.md`, corrected O66's source count and paths.
+- Gates: real Set-0 refit on `set0.inv` + `triton.txt` fitted
+  `12.1012896718457 MeV` at `e0 = -8.48179999957392 MeV`; fake-binary
+  test 3/3; default-only CTest 24/24; extended-only CTest 30/30;
+  legacy+extended `check-default` 100/100; `check-legacy` 69/69;
+  `docs/build_note.sh` label check OK; `py_compile` and
+  `git diff --check` clean.
+- Committed locally as R299; no push.
+
 # 2026-12-28: R298a Move legacy C++ stack under legacy/cpp
 
 - Moved the native legacy C++ tree under `legacy/cpp/`:

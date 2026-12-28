@@ -164,8 +164,8 @@ contact and table force contributions and table block metadata; a
 required `clusterComponent`; conservative `BackendCapabilities` with
 structured `CapabilityResult` rejection; and minimal proton/neutron
 observable character. Generic coupling/Wigner-Eckart machinery is
-deferred; see [`docs/cgv2.md`](../docs/cgv2.md) and O48/O50 in
-[`docs/open-items.md`](../docs/open-items.md).
+deferred; see [`docs/cgv2.md`](../../../docs/cgv2.md) and O48/O50 in
+[`docs/open-items.md`](../../../docs/open-items.md).
 
 Open item O51 covers coefficient-level wavefunction export: separate
 state file plus record pointer/hash for retained coefficients, complete
