@@ -4,9 +4,9 @@
 #include <array>
 #include <string>
 
-#include "Interaction.h"
+#include "gausscode/Interaction.h"
 #include "gausscode/Momentum.h"
-#include "OperatorInventory.h"
+#include "gausscode/OperatorInventory.h"
 
 namespace gausscode {
 

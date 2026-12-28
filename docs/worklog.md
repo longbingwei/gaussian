@@ -1,3 +1,32 @@
+# 2026-12-28: R297a Fix R297 audit medium findings
+
+- Moved the remaining extended-dependent legacy/SVM CLI headers
+  (`GausscodeInternal.h`, `OperatorInventory.h`, `PerturbativeSector.h`,
+  `ForceSetMaterialize.h`, `PpiProduction.h`, `SvmCli.h`) to
+  `cpp/inc-extended/gausscode/` and normalized their includes to the
+  `gausscode/` spelling. The core public include root (`cpp/inc/gausscode`)
+  now contains no header that includes extended/table/EFT/SVM headers.
+- Extended `TestDefaultIsolation` (`cmake/CheckDefaultIsolation.cmake`) to
+  require those headers under `cpp/inc-extended` and to scan every public
+  header in `cpp/inc/gausscode` for forbidden extended/table/EFT/SVM
+  includes; added the new moved headers to the default-source include
+  blocklist.
+- Added a SU(4) `n-alpha`/`a6` `--nn-table` CLI parity test in
+  `TestCluster` (`solves` section) that exercises
+  `GausscodeDirectHandler` table extras and SU(4) alpha-ground overrides,
+  checks CSV relative energies against `SolveExtras` references, verifies
+  the table shift, and checks the `+nn` display label.
+- Updated `AGENTS.md`, `README.md`, `docs/solver.md`, `docs/testing.md`,
+  `docs/open-items.md` (O66) and the `CG_FewBody.tex` file-map path.
+- Gates: targeted CTest 7/7 (`TestDefaultIsolation`,
+  `TestExtendedBackend`, `TestClusterCli`, `TestClusterSolves`,
+  `TestTwoRunnerEngine`, `TestCli`, `ExportFixtures`), full
+  legacy+extended CTest `-LE "heavy|benchmark"` 100/100, default-only
+  build + CTest 21/21, extended-only build + `TestDefaultIsolation`,
+  clean GCC/OpenMP-off portability build, `docs/build_note.sh` label check
+  and PDF builds, clang-format dry-run and `git diff --check` clean.
+- Committed locally as R297a; no push.
+
 # 2026-12-28: R297 Move table/EFT/SVM headers, kernels and tests to extended
 
 - Physically moved the table/EFT headers (`Momentum.h`, `TablePotential.h`,

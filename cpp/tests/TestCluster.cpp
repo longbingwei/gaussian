@@ -938,6 +938,119 @@ int main(int argc, char **argv) {
     std::printf("  A=5,6 combined spin-local+3NF+NN target smoke OK\n");
   });
 
+  // 2e-b. R297: SU(4) --nn-table CLI path through GausscodeDirectHandler
+  // for n-alpha and a6, with table extras and alpha-ground overrides.
+  gausscode_test::runSelectedSection(selection, "solves", [&]() {
+    const Basis a4 = smallBasis(4, 1);
+    const Basis b5 = smallBasis(5, 2);
+    Basis b6 = smallBasis(6, 1);
+    // Slightly anisotropic A=6 width avoids the zero [42] projection of a
+    // fully isotropic single Gaussian.
+    for (int a = 0; a < 5; ++a)
+      b6.widths[(size_t)a * 5 + a] = 1.0 + 0.05 * a;
+    b6.directions = {1.0, 0.0, 0.0, 0.0, 0.0};
+    NNTable table;
+    table.p = {0.4, 0.8};
+    table.w = {0.2, 0.15};
+    table.s1s0 = {-1.0, -0.2, -0.2, -0.8};
+    table.s3s1 = {-2.0, -0.4, -0.4, -1.5};
+    const Interaction su4 =
+        makeInteraction("separable", 2.0, -10.0, 0.0, true, true, true);
+    const std::vector<double> traps = {20.0};
+    const PhysConst pc;
+    const std::vector<double> alpha5 =
+        tableAlphaGrounds(traps, su4, a4, table, 1e-8, pc, 0.0, false);
+    const std::vector<double> extra5 = su4TablePotential(5, b5, table);
+    SolveExtras x5;
+    x5.extraPotentials[0] = &extra5;
+    x5.alphaGroundsOverride = &alpha5;
+    const SolveResult ref5 =
+        solveNalpha(traps, su4, b5, a4, 1, 1e-8, "S", nullptr, nullptr,
+                    EigenOptions{}, nullptr, pc, nullptr, 0.0, x5);
+    const SolveResult plain5 =
+        solveNalpha(traps, su4, b5, a4, 1, 1e-8, "S", nullptr, nullptr,
+                    EigenOptions{}, nullptr, pc);
+    CHECK(ref5.levels.size() == 1 && plain5.levels.size() == 1);
+    CHECK(std::isfinite(*ref5.levels[0].relativeEnergyMev));
+    CHECK(std::fabs(*ref5.levels[0].relativeEnergyMev -
+                    *plain5.levels[0].relativeEnergyMev) > 1e-10);
+    const std::vector<double> alpha6 =
+        tableAlphaGrounds(traps, su4, a4, table, 1e-8, pc, 0.0, true);
+    const std::vector<double> extra6 = su4TablePotential(6, b6, table);
+    SolveExtras x6;
+    x6.extraPotentials[0] = &extra6;
+    x6.alphaGroundsOverride = &alpha6;
+    const SolveResult ref6 =
+        solveA6(traps, su4, b6, a4, 1, 1e-8, nullptr, nullptr, EigenOptions{},
+                nullptr, pc, nullptr, 0.0, x6);
+    const SolveResult plain6 = solveA6(traps, su4, b6, a4, 1, 1e-8, nullptr,
+                                       nullptr, EigenOptions{}, nullptr, pc);
+    CHECK(ref6.levels.size() == 1 && plain6.levels.size() == 1);
+    CHECK(std::isfinite(*ref6.levels[0].relativeEnergyMev));
+    CHECK(std::fabs(*ref6.levels[0].relativeEnergyMev -
+                    *plain6.levels[0].relativeEnergyMev) > 1e-10);
+
+    const fs::path tmp =
+        fs::temp_directory_path() / ("gausscode_test_cluster_su4_table_" +
+                                     std::to_string((long long)getpid()));
+    fs::create_directories(tmp);
+    const fs::path tab = tmp / "su4.txt";
+    writeNNTable(tab.string(), table);
+    auto csvRel = [](const fs::path &path, bool &ok) {
+      std::ifstream in(path);
+      std::string header, row;
+      std::getline(in, header);
+      std::getline(in, row);
+      if (row.empty()) {
+        ok = false;
+        return 0.0;
+      }
+      const auto fields = splitCsvLine(row);
+      if (fields.size() <= 12) {
+        ok = false;
+        return 0.0;
+      }
+      ok = fields[12].find("+nn") != std::string::npos;
+      return std::stod(fields[9]);
+    };
+    {
+      const fs::path fx = tmp / "na_su4.txt";
+      const fs::path csv = tmp / "na_su4.csv";
+      writeFixtureV4(fx, "n-alpha", 5, "S", "", su4, b5, a4, traps, 1, 1e-8,
+                     0.0);
+      const std::string cmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" n-alpha --basis \"" +
+          fx.string() + "\" --channel S --nn-table \"" + tab.string() +
+          "\" --omega0 20 --csv \"" + csv.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(cmd.c_str()) == 0);
+      bool ok = false;
+      const double rel = csvRel(csv, ok);
+      CHECK(ok);
+      CHECK_CLOSE(
+          rel, *ref5.levels[0].relativeEnergyMev,
+          1e-7 * std::max(1.0, std::fabs(*ref5.levels[0].relativeEnergyMev)));
+    }
+    {
+      const fs::path fx = tmp / "a6_su4.txt";
+      const fs::path csv = tmp / "a6_su4.csv";
+      writeFixtureV4(fx, "a6", 6, "0+ [42]", "", su4, b6, a4, traps, 1, 1e-8,
+                     0.0);
+      const std::string cmd =
+          std::string("\"") + GAUSSCODE_BINARY + "\" a6 --basis \"" +
+          fx.string() + "\" --nn-table \"" + tab.string() +
+          "\" --omega0 20 --csv \"" + csv.string() + "\" > /dev/null 2>&1";
+      CHECK(std::system(cmd.c_str()) == 0);
+      bool ok = false;
+      const double rel = csvRel(csv, ok);
+      CHECK(ok);
+      CHECK_CLOSE(
+          rel, *ref6.levels[0].relativeEnergyMev,
+          1e-7 * std::max(1.0, std::fabs(*ref6.levels[0].relativeEnergyMev)));
+    }
+    fs::remove_all(tmp);
+    std::printf("  SU(4) n-alpha/a6 CLI --nn-table table-extra parity OK\n");
+  });
+
   // 2f. A=5 P-channel linear NN-table potential (O30 phase 5): linearity,
   //     symmetry and finite solve shift.
   gausscode_test::runSelectedSection(selection, "solves", [&]() {

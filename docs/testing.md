@@ -118,8 +118,9 @@ available) and 2 entries in `check-heavy` (`ExportHeavyFixtures`,
 `TestSeparableScattering`, `TestOrbital`, `TestSector`,
 `TestSpinTensor`) plus `TestTwoRunnerEngine`, `TestTwoRunnerCli`,
 `TestTwoRunnerGolden`, `TestGausscodeReport` and `TestDefaultIsolation`
-(`shared;fast;isolation`; checks that default sources/headers never
-include extended/table/EFT/SVM headers and that the default core
+(`shared;fast;isolation`; checks that default sources and public core
+headers never include extended/table/EFT/SVM headers, that moved
+headers live only under `cpp/inc-extended`, and that the default core
 archive and the `gausscode`/`gausscode-expert` binaries contain no
 forbidden table/EFT/SVM symbols). The table/EFT tests moved in R297
 (`TestDWave`, `TestEftOperators`, `TestMomentum`,

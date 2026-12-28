@@ -6,11 +6,11 @@
 #include <string>
 #include <vector>
 
-#include "Basis.h"
+#include "gausscode/Basis.h"
 #include "gausscode/ExplicitMomentum.h"
-#include "ExplicitSpin.h"
+#include "gausscode/ExplicitSpin.h"
 #include "gausscode/ExplicitTensor.h"
-#include "Perturbation.h"
+#include "gausscode/Perturbation.h"
 #include "gausscode/TablePotential.h"
 
 namespace gausscode {

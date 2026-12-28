@@ -6,10 +6,10 @@
 #include <string>
 #include <vector>
 
-#include "ForceSetId.h"
-#include "Interaction.h"
+#include "gausscode/ForceSetId.h"
+#include "gausscode/Interaction.h"
 #include "gausscode/Momentum.h"
-#include "PerturbativeSector.h"
+#include "gausscode/PerturbativeSector.h"
 #include "gausscode/TablePotential.h"
 
 namespace gausscode {

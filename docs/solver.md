@@ -1665,7 +1665,9 @@ ordering data model (O33):
 - R297 completes the physical isolation: `Momentum`, `TablePotential`,
   `EftOperators`, `ExplicitMomentum`, `ExplicitTensor` and `DWave`
   headers, together with the SVM headers `Svm.h`, `ResponseSvm.h`,
-  `SvmSpec.h` and `ResponseSvmSpec.h`, moved to
+  `SvmSpec.h`, `ResponseSvmSpec.h` and the legacy-driver headers
+  (`GausscodeInternal.h`, `OperatorInventory.h`, `PerturbativeSector.h`,
+  `ForceSetMaterialize.h`, `PpiProduction.h`, `SvmCli.h`), moved to
   `cpp/inc-extended/gausscode/` (same `gausscode/` include spelling),
   and the table/EFT sources plus `TablePotential.cpp` moved from
   core/legacy_core into `gausscode_extended`. Table kernels were
@@ -1682,9 +1684,11 @@ ordering data model (O33):
   the A=3/4 explicit path (the CLI already rejected that combination).
   Table/EFT tests moved out of the default CTest surface into the
   extended suite (registered when `GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`),
-  and `TestDefaultIsolation` verifies the default source/header set and
-  the `gausscode`/`gausscode-expert` binaries carry no table/EFT/SVM
-  headers or symbols.
+  and `TestDefaultIsolation` verifies the default source and public
+  header sets and the `gausscode`/`gausscode-expert` binaries carry no
+  table/EFT/SVM headers or symbols. `TestCluster` adds a SU(4)
+  `n-alpha`/`a6` CLI `--nn-table` parity case through
+  `GausscodeDirectHandler`.
 
 ### Stage C table/response support (R64a-R70; O40/O42 closed)
 
@@ -1958,7 +1962,7 @@ ordering data model (O33):
 | `inc-extended/gausscode/SvmSpec.h`, `inc-extended/gausscode/ResponseSvmSpec.h`, `src/SvmSpec.cpp`, `src/ResponseShapeSvm.cpp` | extended/legacy SVM spec adapters: table-driven H0/Stage-B reference and response-shape entry points |
 | `inc/gausscode/JobFile.h`, `src/JobFile.cpp` | fdv2-style job parser, CLI overrides, `physConstFromJob` |
 | `inc/gausscode/Cli.h`, `src/Cli.cpp`, `JobSchema.h/.cpp`, `FixtureIo.h/.cpp` | `gausscode_cli` shared library (R227): shared scalar parsers, cgv2 job-key metadata seed, per-front-end key policies and fixture/basis I/O (`FixtureSpec`/`writeFixtureFile`, widths/directions readers) |
-| `src/BasisCli.cpp`, `SvmCli.cpp`, `GausscodeMain.cpp`, `GausscodeDirectHandler.cpp`, `GausscodeLegacyHandler.cpp`, `inc/gausscode/GausscodeInternal.h` | `gausscode_apps` library (R228-R232): basis/SVM entry points, facade dispatch, split direct-Hamiltonian and legacy-perturbative handlers |
+| `src/BasisCli.cpp`, `SvmCli.cpp`, `GausscodeMain.cpp`, `GausscodeDirectHandler.cpp`, `GausscodeLegacyHandler.cpp`, `inc-extended/gausscode/GausscodeInternal.h` | `gausscode_apps` library (R228-R232): basis/SVM entry points, facade dispatch, split direct-Hamiltonian and legacy-perturbative handlers |
 | `app/Gausscode.cpp`, `app/GausscodeExpert.cpp` | default two-runner CLIs (R292; high-level Set-0 core and explicit analytic/basis) |
 | `app/GausscodeCgv1.cpp`, `app/GausscodeCgv2.cpp` | opt-in legacy cgv1 facade (`build/legacy/gausscode`) and cgv2 force-set CLI (`build/cgv2/gausscode-cgv2`); require `GAUSSCODE_BUILD_LEGACY_CLI=ON` |
 | `inc/gausscode/Geometry.h`, `src/Geometry.cpp` | Jacobi transform, pairs, pair frames |
@@ -1986,8 +1990,8 @@ ordering data model (O33):
 | `inc-extended/gausscode/extended/TableKernels.h`, `src/SpinLocalTable.cpp`, `src/ClusterSpinTable.cpp` | extended: spin-local/cluster momentum-space NNTable pair-wave kernels extracted from the core analytic files |
 | `inc/gausscode/Perturbation.h`, `src/Perturbation.cpp` | P6a/P6b perturbation core: response reduction, dense and CG retained solves, source builder/cache, diagnostics, +/-lambda model, complex Taylor samples |
 | `inc/gausscode/Taylor.h`, `src/Taylor.cpp` | R38 numerical Taylor expansion engine: Cauchy-circle DFT projection, M ladder, radius scan |
-| `inc/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1/P6d-2 explicit-sector perturbation driver: operator groups, table-driven H0/W1/W2 groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
-| `inc/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation, table-driven set collection |
+| `inc-extended/gausscode/PerturbativeSector.h`, `src/PerturbativeSector.cpp` | P6c-1/P6d-2 explicit-sector perturbation driver: operator groups, table-driven H0/W1/W2 groups, shared rank-2 L=2 channel blocks, W2 deferral, first-order radii and corrections |
+| `inc-extended/gausscode/OperatorInventory.h`, `src/OperatorInventory.cpp` | P6c-2a/P6c-3 operator inventory: ordering defaults/validation, ordering summary/record, inventory text reader, C0/projector conversions, driver spec translation, table-driven set collection |
 | `inc-extended/gausscode/TablePotential.h`, `src/TablePotential.cpp` | extended: P6d-1/P6d-2 designated H0/W1/W2 table set: consistency validation, cumulative differences, block coverage, content digest |
 | `inc-extended/gausscode/extended/TableForce.h`, `src/TableForce.cpp` | extended `TableForce` handle, content digest, path/file-digest table loader |
 | `inc-extended/gausscode/extended/TableSolver.h`, `src/TableSolver.cpp` | extended table-potential assembly (`su4TablePotential`, `spinLocalTablePotential`, cluster/orbital/explicit-sector and alpha-ground helpers) feeding `SolveExtras` |

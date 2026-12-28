@@ -8,7 +8,9 @@ endif()
 
 set(_moved_headers
   Momentum.h TablePotential.h EftOperators.h ExplicitMomentum.h
-  ExplicitTensor.h DWave.h Svm.h ResponseSvm.h SvmSpec.h ResponseSvmSpec.h)
+  ExplicitTensor.h DWave.h Svm.h ResponseSvm.h SvmSpec.h ResponseSvmSpec.h
+  GausscodeInternal.h OperatorInventory.h PerturbativeSector.h
+  ForceSetMaterialize.h PpiProduction.h SvmCli.h)
 foreach(_h IN LISTS _moved_headers)
   if(EXISTS "${SOURCE_DIR}/cpp/inc/gausscode/${_h}")
     message(FATAL_ERROR
@@ -27,9 +29,20 @@ foreach(_src IN LISTS _sources)
   endif()
   file(READ "${_src}" _text)
   if(_text MATCHES
-     "#include[ \t]+\"gausscode/(extended/|Momentum\\.h|TablePotential\\.h|EftOperators\\.h|ExplicitMomentum\\.h|ExplicitTensor\\.h|DWave\\.h|Svm\\.h|ResponseSvm\\.h|SvmSpec\\.h|ResponseSvmSpec\\.h)")
+     "#include[ \t]+\"gausscode/(extended/|Momentum\\.h|TablePotential\\.h|EftOperators\\.h|ExplicitMomentum\\.h|ExplicitTensor\\.h|DWave\\.h|Svm\\.h|ResponseSvm\\.h|SvmSpec\\.h|ResponseSvmSpec\\.h|GausscodeInternal\\.h|OperatorInventory\\.h|PerturbativeSector\\.h|ForceSetMaterialize\\.h|PpiProduction\\.h|SvmCli\\.h)")
     message(FATAL_ERROR
       "default source includes forbidden extended header: ${_src}")
+  endif()
+endforeach()
+
+# Public core headers must not pull extended/table/EFT/SVM headers either.
+file(GLOB _public_headers "${SOURCE_DIR}/cpp/inc/gausscode/*.h")
+foreach(_hdr IN LISTS _public_headers)
+  file(READ "${_hdr}" _text)
+  if(_text MATCHES
+     "#include[ \t]+\"gausscode/(extended/|Momentum\\.h|TablePotential\\.h|EftOperators\\.h|ExplicitMomentum\\.h|ExplicitTensor\\.h|DWave\\.h|Svm\\.h|ResponseSvm\\.h|SvmSpec\\.h|ResponseSvmSpec\\.h|GausscodeInternal\\.h|OperatorInventory\\.h|PerturbativeSector\\.h|ForceSetMaterialize\\.h|PpiProduction\\.h|SvmCli\\.h)")
+    message(FATAL_ERROR
+      "default public header includes forbidden extended header: ${_hdr}")
   endif()
 endforeach()
 

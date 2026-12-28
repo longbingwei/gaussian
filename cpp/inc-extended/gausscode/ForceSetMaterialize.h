@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "gausscode/Momentum.h"
-#include "PerturbativeSector.h"
+#include "gausscode/PerturbativeSector.h"
 
 namespace gausscode {
 

@@ -265,7 +265,7 @@ accepts `--pt-solver dense|cg`, `--pt-cg-tol T` and
 
 The inventory file is text (`gausscode operator inventory v1`, parsed by
 `readOperatorInventory`; full field list in
-`cpp/inc/gausscode/OperatorInventory.h`):
+`cpp/inc-extended/gausscode/OperatorInventory.h`):
 
     gausscode operator inventory v1
     prescription = su4-study

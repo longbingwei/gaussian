@@ -43,9 +43,9 @@
   `cpp/tests/`, tools in `cpp/tools/`). Keep headers under `inc/` (fdv2
   convention) and keep the `gausscode/` include prefix. Extended-backend
   headers live under `cpp/inc-extended/` (`gausscode/` prefix for the
-  moved SVM/table/EFT surface and `gausscode/extended/` for extended-only
-  seams); default core/engines/services/runners must not include or link
-  that root.
+  moved SVM/table/EFT and legacy-driver surface and
+  `gausscode/extended/` for extended-only seams); default
+  core/engines/services/runners must not include or link that root.
 - The cgv2 force-set layer lives in `cgv2/` (headers in
   `cgv2/inc/cgv2/`, sources in `cgv2/src/`, tests in `cgv2/tests/`; its
   CLI source is `cpp/app/GausscodeCgv2.cpp`, with the target defined in
