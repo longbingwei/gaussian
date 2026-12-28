@@ -5,7 +5,8 @@
 // response-space edge cases, the analytic A=2 3S1-3D1 perturbation, the
 // first benchmark on explicit A=3,4 sectors with the P5 tensor operator,
 // and the P6b source providers, cache, pi/SD split, E1 path and
-// conjugate-gradient solver.
+// conjugate-gradient solver. Core analytic sections 1-3 run in the default
+// suite; table/EFT sections 4-6 compile only for the extended suite.
 #include "TestHarness.h"
 
 #include <algorithm>
@@ -19,14 +20,16 @@
 #include <vector>
 
 #include "gausscode/Blocks.h"
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
 #include "gausscode/DWave.h"
 #include "gausscode/EftOperators.h"
 #include "gausscode/ExplicitMomentum.h"
-#include "gausscode/ExplicitSpin.h"
 #include "gausscode/ExplicitTensor.h"
+#include "gausscode/Momentum.h"
+#endif
+#include "gausscode/ExplicitSpin.h"
 #include "gausscode/L2Coupled.h"
 #include "gausscode/MetricMap.h"
-#include "gausscode/Momentum.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/PhysConst.h"
 #include "gausscode/Sector.h"
@@ -139,6 +142,7 @@ struct Congruence {
   }
 };
 
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
 // ------------------------------------------------------- tensor benchmark
 Basis makeBasis(int A, const std::vector<std::vector<double>> &widths,
                 const std::vector<double> &directions) {
@@ -428,6 +432,7 @@ BenchmarkCheck checkTensorBenchmark(const char *name, const TensorBenchmark &bm,
   return {full, spec};
 }
 
+#endif
 } // namespace
 
 int main() {
@@ -974,6 +979,7 @@ int main() {
     std::printf("  curvature and input validation ok\n");
   }
 
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
   // 4. Analytic A=2 3S1-3D1 perturbation in the radial orbital basis.
   {
     const double tol = 1e-10;
@@ -1913,5 +1919,6 @@ int main() {
                   d4.e2Iter);
     }
   }
+#endif
   return gausscode_test::finish("TestPerturbation");
 }

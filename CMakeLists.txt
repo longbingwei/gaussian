@@ -389,8 +389,12 @@ function(gausscode_add_legacy_test name)
   cmake_parse_arguments(ARG "" "" "LABELS" ${ARGN})
   gausscode_add_legacy_test_executable(${name})
   add_test(NAME ${name} COMMAND ${name})
-  if(ARG_LABELS)
+  if(ARG_LABELS MATCHES "legacy")
     set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
+  elseif(ARG_LABELS)
+    set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS};legacy")
+  else()
+    set_tests_properties(${name} PROPERTIES LABELS "legacy")
   endif()
 endfunction()
 
@@ -410,8 +414,12 @@ function(gausscode_add_extended_test name)
   add_dependencies(${name} gausscode gausscode-expert)
   set_property(GLOBAL APPEND PROPERTY GAUSSCODE_TEST_PROGRAMS ${name})
   add_test(NAME ${name} COMMAND ${name})
-  if(ARG_LABELS)
+  if(ARG_LABELS MATCHES "extended")
     set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
+  elseif(ARG_LABELS)
+    set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS};extended")
+  else()
+    set_tests_properties(${name} PROPERTIES LABELS "extended")
   endif()
 endfunction()
 
@@ -431,13 +439,22 @@ if(GAUSSCODE_BUILD_LEGACY_CLI)
   # GAUSSCODE_BUILD_LEGACY_CLI; link legacy core so the legacy block runs.
   gausscode_add_legacy_test_executable(TestExplicitSector)
   add_test(NAME TestExplicitSector COMMAND TestExplicitSector)
-  set_tests_properties(TestExplicitSector PROPERTIES LABELS "shared;fast")
+  set_tests_properties(TestExplicitSector PROPERTIES LABELS "shared;fast;legacy")
 else()
   gausscode_add_test(TestExplicitSector LABELS "shared;fast")
 endif()
 gausscode_add_test(TestJobSchema LABELS "shared;fast;cli")
 gausscode_add_test(TestSeparableScattering LABELS "shared;fast")
 gausscode_add_test(TestOrbital LABELS "shared;fast")
+if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
+  # Core analytic perturbation/Taylor cases stay in the default suite; these
+  # sources compile their table/EFT cases only when extended is enabled.
+  gausscode_add_extended_test(TestPerturbation LABELS "shared;fast")
+  gausscode_add_extended_test(TestTaylor LABELS "shared;fast")
+else()
+  gausscode_add_test(TestPerturbation LABELS "shared;fast")
+  gausscode_add_test(TestTaylor LABELS "shared;fast")
+endif()
 gausscode_add_test(TestSector LABELS "shared;fast")
 gausscode_add_test(TestSpinTensor LABELS "shared;fast")
 
@@ -552,8 +569,6 @@ if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
   gausscode_add_extended_test(TestEftOperators LABELS "shared;fast")
   gausscode_add_extended_test(TestMomentum LABELS "shared;fast")
   gausscode_add_extended_test(TestExplicitTensor LABELS "shared;fast")
-  gausscode_add_extended_test(TestPerturbation LABELS "shared;fast")
-  gausscode_add_extended_test(TestTaylor LABELS "shared;fast")
   gausscode_add_extended_test(TestExplicitMomentum LABELS "shared;slow")
   gausscode_add_extended_test(TestExtendedBackend
     LABELS "shared;fast;extended")
@@ -602,6 +617,7 @@ foreach(spec IN LISTS GAUSSCODE_SECTION_TESTS)
   list(GET parts 2 testname)
   list(GET parts 3 labels_text)
   string(REPLACE "," ";" labels "${labels_text}")
+  list(APPEND labels legacy)
   add_test(NAME ${testname} COMMAND ${exe} --section ${section})
   set_tests_properties(${testname} PROPERTIES LABELS "${labels}")
   string(APPEND GAUSSCODE_SECTION_MANIFEST
@@ -616,7 +632,7 @@ add_test(NAME TestSectionManifest
     -DBUILD_DIR=${CMAKE_BINARY_DIR}
     -P ${CMAKE_SOURCE_DIR}/cmake/CheckTestSections.cmake)
 set_tests_properties(TestSectionManifest PROPERTIES
-  LABELS "shared;fast;manifest")
+  LABELS "shared;fast;manifest;legacy")
 endif()
 
 set(GAUSSCODE_CTEST_JOBS "12" CACHE STRING
@@ -674,6 +690,18 @@ add_dependencies(check-full check-default)
 add_custom_target(check-heavy
   COMMAND ${GAUSSCODE_CTEST_HEAVY_COMMAND}
   VERBATIM)
+if(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
+  add_custom_target(check-extended
+    COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+            -j${GAUSSCODE_CTEST_JOBS} -L extended --output-on-failure
+    VERBATIM)
+endif()
+if(GAUSSCODE_BUILD_LEGACY_CLI)
+  add_custom_target(check-legacy
+    COMMAND ${CMAKE_CTEST_COMMAND} --test-dir ${CMAKE_BINARY_DIR}
+            -j${GAUSSCODE_CTEST_JOBS} -L legacy --output-on-failure
+    VERBATIM)
+endif()
 
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   set(GAUSSCODE_CHECK_SETS 0 1 2)
@@ -762,19 +790,19 @@ if(Python3_Interpreter_FOUND)
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_run.py)
     set_tests_properties(TestGausscodeRun PROPERTIES
-      LABELS "shared;fast;cli"
+      LABELS "shared;fast;cli;legacy"
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME TestGausscodeUi
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_SOURCE_DIR}/scripts/tests/test_gausscode_ui.py)
     set_tests_properties(TestGausscodeUi PROPERTIES
-      LABELS "shared;fast;cli"
+      LABELS "shared;fast;cli;legacy"
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME TestFitH03nf
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_SOURCE_DIR}/scripts/tests/test_fit_h0_3nf.py)
     set_tests_properties(TestFitH03nf PROPERTIES
-      LABELS "shared;fast;cli"
+      LABELS "shared;fast;cli;legacy"
       WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   endif()
 endif()
@@ -1027,9 +1055,13 @@ endforeach()
 list(REMOVE_DUPLICATES GAUSSCODE_GATE_DEPENDS)
 if(GAUSSCODE_BUILD_LEGACY_CLI)
   set(GAUSSCODE_GATE_TARGETS
-    check-fast check-default check-heavy
+    check-fast check-default check-heavy check-extended check-legacy
     check-set0 check-set1 check-set2
     check-set0-full check-set1-full check-set2-full)
+elseif(GAUSSCODE_BUILD_EXTENDED_PHYSICS)
+  set(GAUSSCODE_GATE_TARGETS
+    check-fast check-default check-heavy check-extended
+    check-set0 check-set0-full)
 else()
   set(GAUSSCODE_GATE_TARGETS
     check-fast check-default check-heavy

@@ -13,12 +13,14 @@
 #include <vector>
 
 #include "gausscode/Blocks.h"
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
 #include "gausscode/EftOperators.h"
 #include "gausscode/ExplicitMomentum.h"
-#include "gausscode/ExplicitSpin.h"
 #include "gausscode/ExplicitTensor.h"
-#include "gausscode/MetricMap.h"
 #include "gausscode/Momentum.h"
+#endif
+#include "gausscode/ExplicitSpin.h"
+#include "gausscode/MetricMap.h"
 #include "gausscode/Perturbation.h"
 #include "gausscode/PhysConst.h"
 #include "gausscode/Sector.h"
@@ -34,6 +36,7 @@ std::vector<double> diag3(double a, double b, double c) {
   return {a, 0.0, 0.0, 0.0, b, 0.0, 0.0, 0.0, c};
 }
 
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
 Basis makeBasis(int A, const std::vector<std::vector<double>> &widths,
                 const std::vector<double> &directions) {
   Basis b;
@@ -45,6 +48,7 @@ Basis makeBasis(int A, const std::vector<std::vector<double>> &widths,
   b.directions = directions;
   return b;
 }
+#endif
 
 } // namespace
 
@@ -198,6 +202,7 @@ int main() {
                 p.coefficients[0][1].real(), p.coefficients[1][1].real());
   }
 
+#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
   // 3. Triton E1-path space: Taylor E1/E2, psi1, rho and proton insertions.
   {
     const double trap = 20.0, tol = 1e-8;
@@ -390,5 +395,6 @@ int main() {
     CHECK(std::isfinite(deltaRm) && std::isfinite(deltaRpp));
     CHECK(std::fabs(deltaRm) > 1e-8 && std::fabs(deltaRpp) > 1e-8);
   }
+#endif
   return gausscode_test::finish("TestTaylor");
 }

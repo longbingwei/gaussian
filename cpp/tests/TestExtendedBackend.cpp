@@ -18,7 +18,9 @@
 #include "gausscode/ResponseSvm.h"
 #include "gausscode/Solver.h"
 #include "gausscode/Svm.h"
+#include "gausscode/extended/ExplicitSpinTable.h"
 #include "gausscode/extended/TableForce.h"
+#include "gausscode/extended/TableKernels.h"
 #include "gausscode/extended/TableSolver.h"
 
 using namespace gausscode;

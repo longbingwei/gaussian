@@ -1683,10 +1683,14 @@ ordering data model (O33):
   counted separately). `explicitReferenceSvm` rejects `tableForce` on
   the A=3/4 explicit path (the CLI already rejected that combination).
   Table/EFT tests moved out of the default CTest surface into the
-  extended suite (registered when `GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`),
-  and `TestDefaultIsolation` verifies the default source and public
-  header sets and the `gausscode`/`gausscode-expert` binaries carry no
-  table/EFT/SVM headers or symbols. `TestCluster` adds a SU(4)
+  extended suite (registered when `GAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`);
+  `TestPerturbation` and `TestTaylor` split their core analytic cases
+  (default) from their table/EFT cases (extended compile definition).
+  `TestDefaultIsolation` verifies the default source and public header
+  sets and the `gausscode`/`gausscode-expert` binaries carry no
+  table/EFT/SVM headers or symbols. The extended API/include-root contract
+  is documented in `docs/extended-api.md`; `TestExtendedBackend` is its
+  non-legacy contract consumer. `TestCluster` adds a SU(4)
   `n-alpha`/`a6` CLI `--nn-table` parity case through
   `GausscodeDirectHandler`.
 

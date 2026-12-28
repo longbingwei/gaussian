@@ -1,3 +1,29 @@
+# 2026-12-28: R297b Close Milestone B (test split, API contract, gates)
+
+- Split the mixed analytic/table tests without moving whole files:
+  `TestPerturbation` and `TestTaylor` now guard their extended includes,
+  helpers and table/EFT sections behind
+  `GAUSSCODE_BUILD_EXTENDED_PHYSICS`; the same test names compile as
+  core-only default tests when extended is OFF and as extended tests when
+  it is ON. Default-only keeps the analytic perturbation-core/Taylor
+  coverage; extended builds run the table/EFT cases.
+- Rebaselined `docs/two-runner-plan.md` (target/layer map and explicit
+  default/extended/legacy allowlist), and added `docs/extended-api.md` as
+  the extended include-root and public/legacy-shared header contract.
+  Documented `TestPerturbation`/`TestTaylor` split and `check-extended`/
+  `check-legacy`; indexed the saved peel plan (`docs/peel-plan.md`) and
+  extended API contract in `docs/README.md`; updated O66 progress.
+- Added `check-extended`/`check-legacy` CMake targets and labels:
+  extended tests are labelled `extended` (including `TestNNProducer` when
+  configured); legacy tests, section-filtered tests, cgv2 tests and legacy
+  Python tests are labelled `legacy`. `TestExtendedBackend` now also
+  includes `TableKernels.h`/`ExplicitSpinTable.h` as contract headers.
+- Gates: default-only build + CTest 23/23, extended-only build + CTest
+  29/29, `check-extended` 9/9, `check-legacy` 69/69, full legacy+extended
+  CTest `-LE "heavy|benchmark"` 100/100, GCC/OpenMP-off portability build,
+  clang-format dry-run and `git diff --check` clean.
+- Committed locally as R297b; no push.
+
 # 2026-12-28: R297a Fix R297 audit medium findings
 
 - Moved the remaining extended-dependent legacy/SVM CLI headers

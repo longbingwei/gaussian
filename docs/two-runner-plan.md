@@ -145,17 +145,19 @@ No service or runner depends on a frontend or on legacy kernel headers.
 No numerical core depends on CLI, fixture/job parsing, force-set schema or
 output formatting.
 
-### Current implemented layer/source map (R266; R292 default CLI)
+### Current implemented layer/source map (R266; R292 default CLI; R297/R297a extended isolation)
 
 The R253–R266 implementation splits the plan modules into concrete CMake
 targets and source files. The high-level runner (R292 name `gausscode`,
-source `cpp/app/Gausscode.cpp`) links only the gausscode libraries below;
-after R266 its link closure no longer pulls the legacy
-`PerturbativeSector.cpp.o` or `TablePotential.cpp.o` objects. R292 also
-compiles the legacy driver/table/inventory/force-set/PPI/SVM-spec
+source `cpp/app/Gausscode.cpp`) links only the gausscode libraries below.
+R292 compiles the legacy driver/table/inventory/force-set/PPI/SVM-spec
 sources into `gausscode_legacy_core` only with
-`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF), so the default core
-target does not compile them.
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). R294/R297/R297a move the
+SVM, momentum/table/EFT kernels and their headers into the opt-in
+`gausscode_extended` target and `cpp/inc-extended` include root; the default
+core, engines, services, runner and binaries carry no SVM/table/EFT headers
+or symbols (`TestDefaultIsolation`). See `extended-api.md` for the
+include-root and API contract.
 
 ```text
 L0  Apps / entry points
@@ -193,10 +195,11 @@ L4  Engine implementations
     cpp/src/Set0CoreEngine.cpp       A=2..6 dispatcher
         |
         v
-L5  Numerical / operator core
+L5  Numerical / operator core (default: analytic Set-0 primitives only)
     cpp/src/ExplicitSpin.cpp, ClusterSpin.cpp, Solver.cpp,
-    Perturbation.cpp, Svm.cpp, ResponseSvm.cpp, Momentum.cpp,
-    Projector.cpp, GaussianKernel.cpp, ...
+    Perturbation.cpp, Projector.cpp, GaussianKernel.cpp, ...
+    (extended: gausscode_extended -- SVM, Momentum/TablePotential/EFT and
+     TableForce/TableSolver/TableKernels; see docs/extended-api.md)
 ```
 
 | Layer | CMake target(s) | Owns | Must not own |
@@ -206,17 +209,23 @@ L5  Numerical / operator core
 | L2 | `gausscode_services`, `gausscode_basis_service` | input adapters, profile-level validation, `OperatorSet` construction, records/output | solving, matrix elements |
 | L3 | `gausscode_model`, `gausscode_engine_api` (INTERFACE) | data contracts and engine port | implementation |
 | L4 | `gausscode_engine_support`, `gausscode_engine_analytic`, `gausscode_engine_cluster`, `gausscode_engine_set0` | engine semantics, source assembly, `RunResult` | CLI/inventory parsing, profile policy |
-| L5 | `gausscode_core` | matrix elements, solvers, SVM, kernels | CLI, runner, profile rules |
+| L5 | `gausscode_core` (default); `gausscode_extended` (opt-in leaf) | analytic Set-0 matrix elements, solvers and kernels in core; SVM, momentum/table/EFT kernels and table-force adapters in extended | CLI, runner, profile rules; core must not own SVM/table/EFT |
 
-Legacy driver/table/inventory code remains outside the default core:
+Default-core allowlist:
+
+| Area | Stays default (`gausscode_core` and default stack) | Moves to extended (`gausscode_extended`, `cpp/inc-extended`) | Stays legacy-only (`gausscode_legacy_core`/cgv2, legacy option) |
+|---|---|---|---|
+| Analytic physics | Set-0 analytic primitives, solvers, `DerivativePair`, `ExplicitSpin`/`ClusterSpin`/`SpinLocal` analytic kernels, `Perturbation`, `Taylor`, `Orbital` | none | none |
+| Tables/EFT/SVM | none | `Momentum`, `TablePotential`, `EftOperators`, `ExplicitMomentum`, `ExplicitTensor`, `DWave`, `TableForce`/`TableSolver`/`TableKernels`, `ExplicitSpinTable`, SVM headers/sources | none |
+| Drivers/apps | `gausscode`, `gausscode-expert`, Set-0 runner/services/engines | extended API/tests (`TestExtendedBackend`, table/EFT tests); legacy-driver headers share `cpp/inc-extended` | `gausscode_legacy_core` (`OperatorInventory`, `ForceSetMaterialize`, `PerturbativeSector`, `PpiProduction`, `ResponseShapeSvm`, `SvmSpec`), `gausscode_apps`, `cgv2/`, old CLIs |
+| Tests | analytic/default contract tests (`TestKernel`, ..., `TestPerturbation`/`TestTaylor` analytic cases, `TestTwoRunner*`, `TestDefaultIsolation`) | extended table/EFT/SVM tests (`TestDWave`, `TestEftOperators`, `TestMomentum`, `TestExplicitMomentum`, `TestExplicitTensor`, `TestExtendedBackend`, extended cases of `TestPerturbation`/`TestTaylor`, gated `TestNNProducer`) | legacy tests and section-filtered suites |
+
 `OperatorInventory.cpp`, `ForceSetMaterialize.cpp`,
-`PerturbativeSector.cpp`, `PpiProduction.cpp`, `TablePotential.cpp`,
-`ResponseShapeSvm.cpp`, `SvmSpec.cpp`, `cgv2/` and the old apps
-(`gausscode_legacy_core`, opt-in). `EftOperators.cpp` stays in the
-default numerical core because retained core physics tests construct
-EFT/OPE tables with it directly; the two-runner runtime still does not
-call it. All legacy sources are reached only by the opt-in legacy
-force-set/CLI paths.
+`PerturbativeSector.cpp`, `PpiProduction.cpp`, `ResponseShapeSvm.cpp`,
+`SvmSpec.cpp`, `cgv2/` and the old apps remain legacy-only
+(`gausscode_legacy_core`, opt-in). Table/EFT kernels and `TablePotential.cpp`
+live in `gausscode_extended`, not core or legacy core. All legacy sources
+are reached only by the opt-in legacy force-set/CLI paths.
 
 Range consistency is a profile rule, not a force-term rule:
 
