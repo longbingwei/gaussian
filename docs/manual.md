@@ -1300,7 +1300,11 @@ Cauchy-circle complex diagonalization of the retained
 for an excited `reference_level > 0`, using the full retained W1 matrix
 assembled from the engine's pairwise/many-body operator terms. Exact or
 near-degenerate excited references and ambiguous complex eigenvalue
-branches are rejected explicitly. A=5/6 cluster excited references are
+branches are rejected explicitly; the Cauchy-circle sampler follows one
+eigenbranch across consecutive samples, rejects branch discontinuities
+and non-real projected Taylor coefficients beyond their error bars, and
+does not swallow deterministic sampler input errors. A=5/6 cluster
+excited references are
 deferred and currently require `levels = 1`, `reference_level = 0`.
 For each case, output contains one row per H0 level `0..levels-1`:
 only the row with `index == reference_level` carries E1/E2/response

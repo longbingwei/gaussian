@@ -245,9 +245,72 @@ excitedNtePerturbation(const RunRequest &request,
   const std::vector<double> w2((size_t)dim * dim, 0.0);
   PerturbationOptions options;
   options.overlapTolerance = request.overlapTolerance;
+  const double kTwoPi = 2.0 * std::acos(-1.0);
+  struct BranchContinuity {
+    bool active{false};
+    double radius{0.0};
+    double angle{0.0};
+    std::vector<std::complex<double>> previousPsi;
+  } continuity;
   auto sample = [&](std::complex<double> x) {
-    const RetainedSample retained = retainedHamiltonianSample(
-        space.h0, dim, w1, w2, reference, x, options);
+    const double sampleRadius = std::abs(x);
+    double angle = 0.0;
+    if (sampleRadius > 0.0) {
+      angle = std::atan2(x.imag(), x.real());
+      if (angle < 0.0)
+        angle += kTwoPi;
+    }
+    const bool sameCircle =
+        continuity.active && sampleRadius > 0.0 &&
+        std::fabs(sampleRadius - continuity.radius) <=
+            1e-12 * std::max(sampleRadius, continuity.radius);
+    const bool newRung =
+        sameCircle && angle + 1e-12 < continuity.angle;
+    RetainedSample retained;
+    if (sameCircle && newRung) {
+      // Closing one Cauchy-circle sample set: the branch continued from
+      // the previous sample must agree with the fresh branch selected by
+      // the original H0 reference at the same point. A mismatch means a
+      // branch point lies inside the circle and the selected sheet is not
+      // single-valued.
+      const RetainedSample fresh = retainedHamiltonianSample(
+          space.h0, dim, w1, w2, reference, x, options, nullptr);
+      const RetainedSample continued = retainedHamiltonianSample(
+          space.h0, dim, w1, w2, reference, x, options,
+          &continuity.previousPsi);
+      double diff2 = 0.0, norm2 = 0.0;
+      for (int i = 0; i < dim; ++i) {
+        const std::complex<double> d =
+            fresh.psi[(size_t)i] - continued.psi[(size_t)i];
+        diff2 += std::norm(d);
+        norm2 += std::norm(fresh.psi[(size_t)i]);
+      }
+      const double energyScale = std::max(1.0, std::abs(fresh.energy));
+      const double psiScale = std::max(1.0, std::sqrt(norm2));
+      if (std::abs(fresh.energy - continued.energy) >
+              1e-7 * energyScale ||
+          std::sqrt(diff2) > 1e-6 * psiScale)
+        throw std::runtime_error(
+            "analytic engine: NTE eigenvalue branch is discontinuous "
+            "across the Cauchy circle");
+      retained = fresh;
+    } else if (sameCircle) {
+      retained = retainedHamiltonianSample(
+          space.h0, dim, w1, w2, reference, x, options,
+          &continuity.previousPsi);
+    } else {
+      retained = retainedHamiltonianSample(
+          space.h0, dim, w1, w2, reference, x, options, nullptr);
+    }
+    if (sampleRadius > 0.0) {
+      continuity.active = true;
+      continuity.radius = sampleRadius;
+      continuity.angle = angle;
+      continuity.previousPsi = retained.psi;
+    } else {
+      continuity.active = false;
+      continuity.previousPsi.clear();
+    }
     std::vector<std::complex<double>> out;
     out.reserve((size_t)dim + 1);
     out.push_back(retained.energy);
@@ -261,6 +324,28 @@ excitedNtePerturbation(const RunRequest &request,
   if (projection.components != dim + 1 ||
       (int)projection.coefficients.size() <= scan.order)
     throw std::logic_error("analytic engine: NTE projection size mismatch");
+  // The retained Hamiltonian is real symmetric at real x, so every Taylor
+  // coefficient must be real. Reject a consistently wrong or switched
+  // branch instead of silently discarding its imaginary part.
+  for (int k = 0; k <= scan.order; ++k) {
+    for (int c = 0; c < projection.components; ++c) {
+      const std::complex<double> &z =
+          projection.coefficients[(size_t)k][(size_t)c];
+      const double imag = std::abs(z.imag());
+      const double allowed =
+          std::max(10.0 * projection.error[(size_t)k][(size_t)c],
+                   100.0 * scan.tolerance *
+                       std::max(1.0, std::abs(z.real())));
+      if (imag > allowed)
+        throw std::runtime_error(
+            "analytic engine: NTE excited branch produced complex "
+            "coefficients (order " +
+            std::to_string(k) + ", component " + std::to_string(c) +
+            ", |imag| " + std::to_string(imag) + " > " +
+            std::to_string(allowed) + "); branch switching or a non-real "
+            "analytic branch");
+    }
+  }
 
   PerturbationResult pt;
   pt.e0 = e0;

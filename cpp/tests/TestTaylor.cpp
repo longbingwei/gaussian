@@ -380,6 +380,51 @@ int main() {
     std::printf("  degenerate toy: explicit branch-ambiguity diagnostic\n");
   }
 
+  // 2e. Continuation seed follows one analytic sheet through a
+  // reference-overlap tie, and deterministic invalid_argument errors are
+  // not swallowed by the radius scan.
+  {
+    const std::vector<double> h0 = {0.0, 0.0, 0.0, 2.0};
+    const std::vector<double> ref = {0.0, 1.0};
+    const std::vector<double> w1 = {0.0, 1.0, 1.0, 0.0};
+    const std::vector<double> w2 = {0.0, 0.0, 0.0, 0.0};
+    bool freshThrew = false, freshAmbiguous = false;
+    try {
+      (void)retainedHamiltonianSample(h0, 2, w1, w2, ref,
+                                      Complex(0.0, 1.5));
+    } catch (const std::runtime_error &error) {
+      freshThrew = true;
+      freshAmbiguous =
+          std::string(error.what()).find("ambiguous") != std::string::npos;
+    }
+    CHECK(freshThrew && freshAmbiguous);
+    const RetainedSample seed =
+        retainedHamiltonianSample(h0, 2, w1, w2, ref, Complex(1.5, 0.0));
+    const RetainedSample continued = retainedHamiltonianSample(
+        h0, 2, w1, w2, ref, Complex(0.0, 1.5), PerturbationOptions{},
+        &seed.psi);
+    CHECK_CLOSE(continued.energy.real(), 1.0, 1e-9);
+    CHECK_CLOSE(continued.energy.imag(), std::sqrt(1.25), 1e-9);
+
+    bool invalidThrew = false;
+    auto badSampler = [](Complex x) {
+      if (std::abs(x) > 0.0)
+        throw std::invalid_argument("invalid sample");
+      return std::vector<Complex>{1.0};
+    };
+    TaylorScanOptions scan;
+    scan.order = 1;
+    scan.radii = {0.25, 0.125};
+    try {
+      (void)taylorScan(badSampler, scan);
+    } catch (const std::invalid_argument &) {
+      invalidThrew = true;
+    }
+    CHECK(invalidThrew);
+    std::printf("  continuation: branch tie resolved; invalid_argument "
+                "propagates\n");
+  }
+
 #ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
   // 3. Triton E1-path space: Taylor E1/E2, psi1, rho and proton insertions.
   {

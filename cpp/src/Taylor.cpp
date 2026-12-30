@@ -203,11 +203,12 @@ TaylorProjection taylorScan(const TaylorSample &f,
     try {
       p = taylorProject(f, options.order, r, options.ladder,
                         options.tolerance);
-    } catch (const std::exception &error) {
+    } catch (const std::runtime_error &error) {
       // A failed complex sample at this radius (for example an ambiguous
       // eigenvalue branch or a lost branch near a branch point) rejects the
       // circle, matching the f(0)/cross-radius rejection rule; smaller
-      // radii can still supply a valid analytic circle.
+      // radii can still supply a valid analytic circle. Deterministic
+      // invalid_argument errors propagate immediately.
       lastFailure = error.what();
       continue;
     }

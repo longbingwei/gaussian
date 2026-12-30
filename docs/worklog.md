@@ -1,3 +1,31 @@
+# 2026-12-30: R302 Harden NTE branch continuity and coefficient validation
+
+- Addressed the top three R301 audit findings:
+  - `retainedHamiltonianSample` accepts an optional continuation seed
+    (previous sample's `psi`), selecting the eigenpair by largest overlap
+    with that continued eigenvector while still checking the original H0
+    reference overlap for intermediate normalization.
+  - `EngineAnalytic`'s excited NTE sampler tracks the current Cauchy-circle
+    radius/angle, follows one eigenbranch through consecutive samples, and
+    at each new rung closure checks the continued branch against a fresh
+    branch; energy/psi mismatch rejects the circle as a branch
+    discontinuity or monodromy. It also rejects non-real projected Taylor
+    coefficients beyond `max(10*projection.error, 100*tolerance*scale)`
+    instead of silently taking `.real()`.
+  - `taylorScan` catches only `std::runtime_error` sample failures per
+    radius; deterministic `std::invalid_argument` errors propagate.
+- Tests: `TestTaylor` adds a reference-overlap-tie continuation gate
+  (fresh sample ambiguous, continuation seed follows the analytic sheet)
+  and an invalid_argument propagation gate; existing excited/branch/
+  degenerate, A=3/A=4 engine and CLI tests pass; trial rank 74/179 CLI
+  smoke still succeeds (~0.6/4.4 s wall).
+- Docs: updated `docs/manual.md`, `docs/forces.md`, `docs/testing.md`.
+- Gates: `TestTaylor` and `TestTwoRunnerEngine` pass after the change;
+  `check-default` (legacy+extended build) 100/100 including extended and
+  legacy tests; `git diff --check` clean. `clang-format` binary remains
+  unavailable on this host (manual width/style check only). Committed
+  locally as R302; no push.
+
 # 2026-12-30: R301 Analytic A=2..4 excited references via NTE
 
 - Added `RunRequest::levels` (H0 roots reported per case, default 1) and

@@ -816,7 +816,12 @@ CTest targets:
   retained-model direct-W2 sampler through second order; a 2-level toy
   with branch points at |x|=1 recovers E2=0.5/psi1=0.5 inside and rejects
   outer circles; an exactly degenerate excited toy reports the explicit
-  branch-ambiguity diagnostic at both the sampler and `taylorScan`.
+  branch-ambiguity diagnostic at both the sampler and `taylorScan`; R302
+  adds a reference-overlap tie resolved by a continuation seed and checks
+  that deterministic `std::invalid_argument` sampler errors propagate
+  instead of being swallowed by the radius scan. `TestTwoRunnerEngine`
+  exercises the engine's continuation/closure and real-coefficient checks
+  through the A=3/A=4 excited runs.
 - `TestPerturbativeLevels` — P6d-2 (R58) table-driven H0: explicit
   table H0 parity with spin-local `--nn-table` (3H (1/2,1/2), 4He (0,0))
   and the SU(4) path (symmetric table); L=2 diagonal parity; table-group

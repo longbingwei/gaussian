@@ -714,6 +714,15 @@ legacy suite retains the SVM and table kernel tests. The old facade path in a le
   independent retained H0/W1 spectral and small-x finite-difference
   references plus level/reference validation; TestTwoRunnerCli easy/
   expert excited CSV/table/record/help/job-key and invalid-level gates.
+- R302 hardens the R301 NTE path: `retainedHamiltonianSample` accepts an
+  optional continuation seed (previous `psi`) so `EngineAnalytic` follows
+  one analytic eigenbranch around each Cauchy circle and rejects a
+  continuation/fresh-branch mismatch (monodromy or branch switching);
+  NTE Taylor coefficients are checked for non-real imaginary parts beyond
+  their error bars instead of silently taking `.real()`; `taylorScan`
+  catches only `std::runtime_error` sample failures per radius and lets
+  deterministic `std::invalid_argument` errors propagate. TestTaylor adds
+  the branch-tie continuation test and invalid_argument propagation gate.
 - R294 removes reference-state and response-ket SVM options from the
   default two-runner surface (`gausscode`, `gausscode-expert`): the
   parser rejects `--reference-svm`, `--response-svm`,

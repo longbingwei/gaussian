@@ -1291,10 +1291,10 @@ double lowestPerturbedEnergy(const std::vector<double> &h0, int dim,
 
 namespace {
 
-RetainedSample retainedComplexBranch(std::vector<std::complex<double>> a,
-                                     int dim,
-                                     const std::vector<double> &reference,
-                                     const char *where) {
+RetainedSample retainedComplexBranch(
+    std::vector<std::complex<double>> a, int dim,
+    const std::vector<double> &reference, const char *where,
+    const std::vector<std::complex<double>> *continuation = nullptr) {
   std::vector<std::complex<double>> w((size_t)dim);
   std::vector<std::complex<double>> vr((size_t)dim * dim);
   std::vector<std::complex<double>> vl(1);
@@ -1311,14 +1311,22 @@ RetainedSample retainedComplexBranch(std::vector<std::complex<double>> a,
   // reference overlaps means the reference no longer selects a unique
   // analytic branch (for example an exactly degenerate H0 subspace or a
   // circle crossing a branch point); report it instead of switching sheets.
+  // With a continuation vector (the previous sample's eigenvector), select
+  // by overlap with that vector instead so one sheet is followed around
+  // the circle; a tie there likewise signals a branch crossing.
   int best = -1;
   double bestWeight = -1.0;
   double secondWeight = -1.0;
   for (int k = 0; k < dim; ++k) {
-    std::complex<double> refComp(0.0, 0.0);
-    for (int i = 0; i < dim; ++i)
-      refComp += reference[(size_t)i] * vr[(size_t)k * dim + i];
-    const double weight = std::abs(refComp);
+    std::complex<double> comp(0.0, 0.0);
+    if (continuation != nullptr) {
+      for (int i = 0; i < dim; ++i)
+        comp += (*continuation)[(size_t)i] * vr[(size_t)k * dim + i];
+    } else {
+      for (int i = 0; i < dim; ++i)
+        comp += reference[(size_t)i] * vr[(size_t)k * dim + i];
+    }
+    const double weight = std::abs(comp);
     if (weight > bestWeight) {
       secondWeight = bestWeight;
       bestWeight = weight;
@@ -1339,6 +1347,9 @@ RetainedSample retainedComplexBranch(std::vector<std::complex<double>> a,
   std::complex<double> refComp(0.0, 0.0);
   for (int i = 0; i < dim; ++i)
     refComp += reference[(size_t)i] * vr[(size_t)best * dim + i];
+  if (!(std::abs(refComp) > 1e-8))
+    throw std::runtime_error(std::string(where) +
+                             ": eigenvalue branch lost (reference overlap)");
   RetainedSample out;
   out.energy = w[(size_t)best];
   out.psi.resize((size_t)dim);
@@ -1415,12 +1426,11 @@ retainedModelSample(const std::vector<double> &h0, int dim,
                                "retainedModelSample");
 }
 
-RetainedSample retainedHamiltonianSample(const std::vector<double> &h0, int dim,
-                                         const std::vector<double> &w1,
-                                         const std::vector<double> &w2,
-                                         const std::vector<double> &reference,
-                                         std::complex<double> x,
-                                         const PerturbationOptions &options) {
+RetainedSample retainedHamiltonianSample(
+    const std::vector<double> &h0, int dim, const std::vector<double> &w1,
+    const std::vector<double> &w2, const std::vector<double> &reference,
+    std::complex<double> x, const PerturbationOptions &options,
+    const std::vector<std::complex<double>> *continuation) {
   if (dim < 1 || h0.size() != (size_t)dim * dim ||
       w1.size() != (size_t)dim * dim || w2.size() != (size_t)dim * dim)
     throw std::invalid_argument(
@@ -1430,6 +1440,16 @@ RetainedSample retainedHamiltonianSample(const std::vector<double> &h0, int dim,
     throw std::invalid_argument(
         "retainedHamiltonianSample: reference size does not match the "
         "retained space");
+  if (continuation != nullptr) {
+    if ((int)continuation->size() != dim)
+      throw std::invalid_argument(
+          "retainedHamiltonianSample: continuation size does not match the "
+          "retained space");
+    for (const std::complex<double> &z : *continuation)
+      if (!std::isfinite(z.real()) || !std::isfinite(z.imag()))
+        throw std::invalid_argument(
+            "retainedHamiltonianSample: non-finite continuation");
+  }
   validateOptions(options);
   requireFinite(h0, "H0");
   requireFinite(w1, "W1");
@@ -1464,7 +1484,7 @@ RetainedSample retainedHamiltonianSample(const std::vector<double> &h0, int dim,
           (double)h0[idx] + x * (double)w1[idx] + x * x * (double)w2[idx];
     }
   return retainedComplexBranch(std::move(a), dim, reference,
-                               "retainedHamiltonianSample");
+                               "retainedHamiltonianSample", continuation);
 }
 
 } // namespace gausscode
