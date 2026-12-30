@@ -15,6 +15,7 @@
 #include "gausscode/Momentum.h"
 #endif
 #include "gausscode/OperatorModel.h"
+#include "gausscode/Perturbation.h"
 #ifdef GAUSSCODE_BUILD_LEGACY_CLI
 #include "gausscode/PerturbativeSector.h"
 #endif
@@ -1783,6 +1784,279 @@ int main() {
     a6Channel.clusterComponent = 0;
     a6Channel.clusterChannel = "P";
     expectReject(a6Channel, "does not take a channel");
+  }
+
+  // R301: analytic A=3 excited H0 reference via NTE (levels/referenceLevel
+  // semantics, H0-only companion rows, full retained W1 assembly and direct
+  // small-x / spectral reference checks).
+  {
+    const std::vector<RunCase> cases = {RunCase{1, 1, std::nullopt, "L=0"}};
+    RunRequest req = makeRequest(toy + "triton.txt", 3, cases);
+    req.levels = 2;
+    req.referenceLevel = 1;
+    const std::unique_ptr<Engine> analytic = makeAnalyticEngine();
+    analytic->validate(req);
+    const auto start = std::chrono::steady_clock::now();
+    const RunResult res = analytic->solve(req);
+    const double elapsedMs = std::chrono::duration<double, std::milli>(
+                                 std::chrono::steady_clock::now() - start)
+                                 .count();
+    CHECK(res.rows.size() == 2);
+    if (res.rows.size() == 2) {
+      CHECK(res.rows[0].index == 0);
+      CHECK(res.rows[0].referenceLevel == 1);
+      CHECK(res.rows[1].index == 1);
+      CHECK(res.rows[1].referenceLevel == 1);
+      CHECK(res.rows[0].e1Mev == 0.0 && res.rows[0].e2Mev == 0.0);
+      CHECK(res.rows[0].cumulativeMev == res.rows[0].e0Mev);
+      CHECK(!res.rows[1].hasW2);
+      CHECK_CLOSE(res.rows[1].cumulativeMev,
+                  res.rows[1].e0Mev + res.rows[1].e1Mev +
+                      res.rows[1].e2Mev,
+                  1e-12);
+
+      // Independent retained H0/W1 assembly from explicit-sector primitives.
+      Interaction force;
+      force.kind = "spin-local";
+      force.rangeFm = req.basisRangeFm;
+      force.strengthMev = 0.0;
+      force.spinMev = 0.0;
+      SeparablePairForce h0Pair;
+      SeparablePairForce w1Pair;
+      std::vector<ForceTerm> w1Many;
+      bool haveH0Pair = false, haveW1Pair = false;
+      for (const OperatorTerm &term : req.operators.terms) {
+        if (term.family == OperatorFamily::PairSeparable &&
+            term.pairSeparable) {
+          const PairSeparableOperator &p = *term.pairSeparable;
+          SeparablePairForce sep{p.singletMev, p.singletRangeFm, p.tripletMev,
+                                 p.tripletRangeFm};
+          if (term.placement == OperatorPlacement::H0) {
+            h0Pair = sep;
+            haveH0Pair = true;
+          } else if (term.placement == OperatorPlacement::W1) {
+            w1Pair = sep;
+            haveW1Pair = true;
+          }
+        } else if (term.family == OperatorFamily::ManyBodyScalar &&
+                   term.manyBody) {
+          const ManyBodyOperator &b = *term.manyBody;
+          ForceTerm ft{b.bodyRank, b.kappaFm2, b.strengthMev};
+          if (term.placement == OperatorPlacement::H0)
+            force.terms.push_back(ft);
+          else if (term.placement == OperatorPlacement::W1)
+            w1Many.push_back(ft);
+        }
+      }
+      CHECK(haveH0Pair && haveW1Pair);
+      const ExplicitSectorStates states = explicitSectorStates(
+          3, req.basis0, force, h0Pair, 1, 1, req.h0Mev, req.overlapTolerance,
+          req.physConst, 0, true, req.diagonalFloor);
+      CHECK(states.rank >= 2);
+      if (states.rank >= 2) {
+        const MetricMap &map = states.map;
+        const int n = map.inputShapes;
+        const int r = map.rank;
+        auto retain = [&](const std::vector<double> &prim) {
+          CHECK((int)prim.size() == n * n);
+          std::vector<double> out((size_t)r * r, 0.0);
+          for (int i = 0; i < r; ++i)
+            for (int j = 0; j < r; ++j) {
+              double s = 0.0;
+              for (int a = 0; a < n; ++a) {
+                const double ca = map.C[(size_t)a * r + i];
+                for (int b = 0; b < n; ++b)
+                  s += ca * prim[(size_t)a * n + b] *
+                       map.C[(size_t)b * r + j];
+              }
+              out[(size_t)i * r + j] = s;
+            }
+          return out;
+        };
+        std::vector<double> w1Prim((size_t)n * n, 0.0);
+        const std::vector<double> w1PairPrim =
+            explicitSeparablePairPotential(3, req.basis0, req.basisRangeFm, 1,
+                                           1, 0, w1Pair);
+        for (size_t z = 0; z < w1Prim.size(); ++z)
+          w1Prim[z] += w1PairPrim[z];
+        if (!w1Many.empty()) {
+          const std::vector<double> w1ManyPrim =
+              explicitSectorManyBodyOperator(3, req.basis0, w1Many,
+                                             req.basisRangeFm, 1, 1, 0);
+          for (size_t z = 0; z < w1Prim.size(); ++z)
+            w1Prim[z] += w1ManyPrim[z];
+        }
+        const std::vector<double> w1 = retain(w1Prim);
+        const RetainedEigenSystem eig =
+            retainedEigenSystem(states.h0, states.rank);
+        const std::vector<double> &ref = eig.vectors[1];
+        const double e0 = eig.values[1];
+        std::vector<double> w1Ref((size_t)r, 0.0);
+        for (int i = 0; i < r; ++i)
+          for (int j = 0; j < r; ++j)
+            w1Ref[(size_t)i] += w1[(size_t)i * r + j] * ref[(size_t)j];
+        double wantE1 = 0.0;
+        for (int i = 0; i < r; ++i)
+          wantE1 += ref[(size_t)i] * w1Ref[(size_t)i];
+        double wantE2 = 0.0;
+        for (int k = 0; k < r; ++k) {
+          if (k == 1)
+            continue;
+          double overlap = 0.0;
+          for (int i = 0; i < r; ++i)
+            overlap += eig.vectors[(size_t)k][(size_t)i] * w1Ref[(size_t)i];
+          wantE2 += overlap * overlap / (e0 - eig.values[(size_t)k]);
+        }
+        CHECK_CLOSE(res.rows[0].e0Mev, eig.values[0], 1e-9);
+        CHECK_CLOSE(res.rows[1].e0Mev, e0, 1e-9);
+        CHECK_CLOSE(res.rows[1].e1Mev, wantE1, 1e-7);
+        CHECK_CLOSE(res.rows[1].e2Mev, wantE2, 1e-6);
+        CHECK_CLOSE(res.rows[1].e2IterMev, wantE2, 1e-6);
+        CHECK(res.rows[1].e2DirectMev == 0.0);
+
+        // Direct small-x diagonalization of H0 +/- h W1, tracking the
+        // branch by overlap with the selected excited reference.
+        auto branchEnergy = [&](double x) {
+          std::vector<double> h = states.h0;
+          for (size_t z = 0; z < h.size(); ++z)
+            h[z] += x * w1[z];
+          const RetainedEigenSystem e = retainedEigenSystem(h, r);
+          int best = 0;
+          double bestOverlap = -1.0;
+          for (int k = 0; k < r; ++k) {
+            double overlap = 0.0;
+            for (int i = 0; i < r; ++i)
+              overlap += ref[(size_t)i] * e.vectors[(size_t)k][(size_t)i];
+            if (std::fabs(overlap) > bestOverlap) {
+              bestOverlap = std::fabs(overlap);
+              best = k;
+            }
+          }
+          return e.values[(size_t)best];
+        };
+        const double h = 1e-4;
+        const double ep = branchEnergy(h);
+        const double em = branchEnergy(-h);
+        const double e1Fd = (ep - em) / (2.0 * h);
+        const double e2Fd = (ep + em - 2.0 * e0) / (2.0 * h * h);
+        CHECK_CLOSE(e1Fd, wantE1, 1e-5);
+        CHECK_CLOSE(e2Fd, wantE2, 1e-3);
+        std::printf("  A=3 excited: rank %d, E0 %.9f E1 %.9f E2 %.9f "
+                    "(FD %.9f), NTE %.2f ms\n",
+                    r, e0, res.rows[1].e1Mev, res.rows[1].e2Mev, e2Fd,
+                    elapsedMs);
+      }
+    }
+
+    // A=4 analytic excited-reference smoke (same retained/NTE path).
+    RunRequest a4 =
+        makeRequest(toy + "alpha.txt", 4,
+                    {RunCase{0, 0, std::nullopt, "L=0"}});
+    a4.levels = 2;
+    a4.referenceLevel = 1;
+    const RunResult a4Res = analytic->solve(a4);
+    CHECK(a4Res.rows.size() == 2);
+    if (a4Res.rows.size() == 2) {
+      CHECK(a4Res.rows[0].index == 0 && a4Res.rows[0].referenceLevel == 1);
+      CHECK(a4Res.rows[1].index == 1 && a4Res.rows[1].referenceLevel == 1);
+      CHECK(a4Res.rows[0].e1Mev == 0.0 && a4Res.rows[0].e2Mev == 0.0);
+      CHECK(std::fabs(a4Res.rows[1].e1Mev) > 1e-8);
+      CHECK(std::isfinite(a4Res.rows[1].e2Mev));
+      CHECK_CLOSE(a4Res.rows[1].cumulativeMev,
+                  a4Res.rows[1].e0Mev + a4Res.rows[1].e1Mev +
+                      a4Res.rows[1].e2Mev,
+                  1e-12);
+    }
+
+    // levels=2, referenceLevel=0 keeps the ground PT1 reference record and
+    // emits the excited H0 level as H0-only.
+    RunRequest ground = req;
+    ground.referenceLevel = 0;
+    const RunResult groundRes = analytic->solve(ground);
+    CHECK(groundRes.rows.size() == 2);
+    if (groundRes.rows.size() == 2) {
+      CHECK(groundRes.rows[0].index == 0 &&
+            groundRes.rows[0].referenceLevel == 0);
+      CHECK(groundRes.rows[1].index == 1 &&
+            groundRes.rows[1].referenceLevel == 0);
+      CHECK(groundRes.rows[0].e1Mev != 0.0 || groundRes.rows[0].e2Mev != 0.0);
+      CHECK(groundRes.rows[1].e1Mev == 0.0 &&
+            groundRes.rows[1].e2Mev == 0.0);
+      CHECK(groundRes.rows[1].cumulativeMev == groundRes.rows[1].e0Mev);
+      RunRequest baseline = ground;
+      baseline.levels = 1;
+      const RunResult baseRes = analytic->solve(baseline);
+      CHECK(baseRes.rows.size() == 1);
+      if (!baseRes.rows.empty()) {
+        CHECK_CLOSE(groundRes.rows[0].e0Mev, baseRes.rows[0].e0Mev, 1e-12);
+        CHECK_CLOSE(groundRes.rows[0].e1Mev, baseRes.rows[0].e1Mev, 1e-12);
+        CHECK_CLOSE(groundRes.rows[0].e2Mev, baseRes.rows[0].e2Mev, 1e-12);
+      }
+    }
+
+    // stop_at H0/ W1 behavior for an excited reference and validation.
+    RunRequest stopH0 = req;
+    stopH0.stop = RunStop::H0;
+    const RunResult stopH0Res = analytic->solve(stopH0);
+    CHECK(stopH0Res.rows.size() == 2);
+    for (const PerturbativeRow &row : stopH0Res.rows) {
+      CHECK(row.e1Mev == 0.0 && row.e2Mev == 0.0);
+      CHECK(row.referenceLevel == 1);
+    }
+    RunRequest stopW1 = req;
+    stopW1.stop = RunStop::W1;
+    const RunResult stopW1Res = analytic->solve(stopW1);
+    CHECK(stopW1Res.rows.size() == 2);
+    if (stopW1Res.rows.size() == 2) {
+      CHECK(stopW1Res.rows[1].e2Mev == 0.0);
+      CHECK(!stopW1Res.rows[1].hasW2);
+      CHECK(stopW1Res.rows[1].e1Mev != 0.0);
+    }
+    auto expectAnalyticReject = [&](RunRequest bad, const char *needle) {
+      bool rejected = false;
+      try {
+        analytic->validate(bad);
+      } catch (const std::exception &error) {
+        rejected = std::string(error.what()).find(needle) != std::string::npos;
+      }
+      CHECK(rejected);
+    };
+    RunRequest badRef = req;
+    badRef.levels = 1;
+    badRef.referenceLevel = 2;
+    expectAnalyticReject(badRef, "reference_level");
+    RunRequest badLevels = req;
+    badLevels.levels = 0;
+    expectAnalyticReject(badLevels, "levels");
+    RunRequest tooMany = req;
+    tooMany.levels = 128;
+    tooMany.referenceLevel = 1;
+    bool tooManyThrew = false;
+    try {
+      (void)analytic->solve(tooMany);
+    } catch (const std::exception &error) {
+      tooManyThrew =
+          std::string(error.what()).find("exceed retained H0 rank") !=
+          std::string::npos;
+    }
+    CHECK(tooManyThrew);
+
+    // Cluster excited references remain explicitly deferred.
+    RunRequest clusterReq =
+        makeRequest(toy + "nalpha.txt", 5,
+                    {RunCase{0, 0, std::nullopt, "A=5 cluster P"}});
+    clusterReq.clusterComponent = 0;
+    clusterReq.clusterChannel = "P";
+    clusterReq.levels = 2;
+    clusterReq.referenceLevel = 1;
+    bool clusterThrew = false;
+    try {
+      engine->validate(clusterReq);
+    } catch (const std::exception &error) {
+      clusterThrew =
+          std::string(error.what()).find("deferred") != std::string::npos;
+    }
+    CHECK(clusterThrew);
   }
 
   // Default rows carry inert SVM output fields until the schema decision.

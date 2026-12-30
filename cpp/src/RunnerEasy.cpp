@@ -134,6 +134,8 @@ int runSet0Core(const std::map<std::string, std::string> &values,
       std::cout << "component: " << prep.request.clusterComponent << "\n";
     }
     std::cout << "omega0: " << formatDouble(prep.request.h0Mev) << " MeV\n";
+    std::cout << "levels: " << prep.request.levels << "\n";
+    std::cout << "reference_level: " << prep.request.referenceLevel << "\n";
     std::cout << "stop_at: " << runStopName(prep.request.stop) << "\n";
     std::cout << "overlap_tolerance: "
               << formatDouble(prep.request.overlapTolerance) << "\n";

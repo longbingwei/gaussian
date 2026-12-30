@@ -77,9 +77,20 @@ int runExpertCommand(const std::string &command,
           OperatorPlacement::W1, "manybody-w1-" + std::to_string(++w1Index),
           ft.bodyRank, ft.kappa, ft.strengthMev));
     }
-  if (parsed.has("levels") &&
-      runnerParseSingleInt(parsed.last("levels"), "levels") != 1)
-    throw std::runtime_error("levels must be 1");
+  int levels = 1;
+  if (parsed.has("levels")) {
+    levels = runnerParseSingleInt(parsed.last("levels"), "levels");
+    if (levels < 1)
+      throw std::runtime_error("levels must be at least 1");
+  }
+  int referenceLevel = 0;
+  if (parsed.has("reference-level")) {
+    referenceLevel = runnerParseSingleInt(parsed.last("reference-level"),
+                                          "reference_level");
+  }
+  if (referenceLevel < 0 || referenceLevel >= levels)
+    throw std::runtime_error(
+        "reference_level must satisfy 0 <= reference_level < levels");
   std::optional<double> omega0Override;
   if (parsed.has("omega0"))
     omega0Override = runnerParseSingleDouble(parsed.last("omega0"), "omega0");
@@ -100,6 +111,8 @@ int runExpertCommand(const std::string &command,
   PreparedExplicitRun prep =
       prepareExplicitRun(basis, operators, parsed.last("sector"), twoMT,
                          omega0Override, overlapToleranceOverride, stop);
+  prep.request.levels = levels;
+  prep.request.referenceLevel = referenceLevel;
   std::map<std::string, std::string> optionValues;
   for (const auto &kv : parsed.values) {
     if (kv.first == "check" || kv.first == "explain" || kv.second.empty())
@@ -129,6 +142,8 @@ int runExpertCommand(const std::string &command,
       std::cout << "component: " << prep.request.clusterComponent << "\n";
     }
     std::cout << "omega0: " << formatDouble(prep.request.h0Mev) << " MeV\n";
+    std::cout << "levels: " << prep.request.levels << "\n";
+    std::cout << "reference_level: " << prep.request.referenceLevel << "\n";
     std::cout << "stop_at: " << runStopName(prep.request.stop) << "\n";
     printRunnerCapability(std::cout, engine->capabilities(), prep.particles);
     return 0;

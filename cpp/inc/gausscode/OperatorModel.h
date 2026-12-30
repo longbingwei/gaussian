@@ -89,6 +89,12 @@ struct RunRequest {
   double basisRangeFm{2.0};
   PhysConst physConst{};
   OperatorSet operators;
+  // H0 levels to report per RunCase (ascending retained H0 energy order).
+  // referenceLevel is the 0-based H0 root used as the perturbation/NTE
+  // reference; 0 <= referenceLevel < levels. Defaults preserve the
+  // ground-state-only behavior.
+  int levels{1};
+  int referenceLevel{0};
   RunStop stop{RunStop::W2};
   std::string parameterSet;
   std::string forceSet{"0"};

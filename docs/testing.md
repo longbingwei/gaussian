@@ -109,7 +109,7 @@ opt-in `benchmark` for the slow docs benchmark suite. New Set-0/1/2 tests
 and labels are introduced with the force-set refactor
 (`archive/force-set-refactor-plan.md`, O44).
 
-Default CTest surface (R292/R297/R297b/R299, no legacy option): 24
+Default CTest surface (R292/R297/R297b/R299/R301, no legacy option): 24
 entries in `check-default` (25 with `ExportFixtures` when Python deps
 are available) and 2 entries in `check-heavy` (`ExportHeavyFixtures`,
 `TestReplayHeavy`): the analytic Set-0 tests (`TestKernel`,
@@ -360,7 +360,18 @@ CTest targets:
   SVM lines, and default rows keep inert `response_svm=off` output;
   SVM engine/kernel/CLI coverage remains in the legacy suite
   (`TestSvm`, `TestResponseSvm`, `TestSvmApp`, `TestProductionBasis`,
-  `TestCli`, cgv2 tests).
+  `TestCli`, cgv2 tests). R301 adds excited-level NTE coverage:
+  `TestTwoRunnerEngine` checks A=3 `levels=2/referenceLevel=1` rows
+  against an independent retained H0/W1 spectral sum and direct small-x
+  diagonalization (E2 -0.083023 vs FD -0.083022 MeV on the 2-shape toy,
+  NTE ~1-2 ms), A=4 excited smoke, ground `levels=2/referenceLevel=0`
+  parity with H0-only companion rows, `stop_at=H0/W1`, invalid
+  levels/reference rejection, retained-rank overflow, and deferred
+  cluster rejection; `TestTwoRunnerCli` checks easy/expert CSV trailing
+  `reference_level` (48 columns), H0-only vs reference rows, table level
+  lines, record `levels`/`reference_level`, job-key `reference_level`,
+  explain output, validation failures and cluster deferral; committed
+  ground golden rows still match.
 - `TestCgv2ForceSet`, `TestCgv2Capabilities`, `TestCgv2StateExport` (legacy build only)
   (`cgv2;fast;inventory|capability|state`), `TestCgv2Adapter`
   (`cgv2;slow;adapter`), `TestCgv2GoldenRows` (`cgv2;slow;golden`; R220
@@ -799,7 +810,13 @@ CTest targets:
   |psi1| 0.021), radius 0.5 M 16 max error 7.0e-10; rho and proton insertion
   coefficients match 2<0|O|psi1> (delta 0.001782/0.000552) and give
   first-order radii r_m 2.133783 -> +0.000593 fm, r_pp 2.094839 ->
-  +0.000562 fm.
+  +0.000562 fm. R301 adds excited-state NTE core gates: selected root 1
+  on a 3x3 H0/W1/W2 toy validates E1=0.3, E2=0.376666667 MeV, psi1 and
+  bilinear observable coefficients against analytic formulas and the
+  retained-model direct-W2 sampler through second order; a 2-level toy
+  with branch points at |x|=1 recovers E2=0.5/psi1=0.5 inside and rejects
+  outer circles; an exactly degenerate excited toy reports the explicit
+  branch-ambiguity diagnostic at both the sampler and `taylorScan`.
 - `TestPerturbativeLevels` — P6d-2 (R58) table-driven H0: explicit
   table H0 parity with spin-local `--nn-table` (3H (1/2,1/2), 4He (0,0))
   and the SU(4) path (symmetric table); L=2 diagonal parity; table-group

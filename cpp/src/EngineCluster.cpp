@@ -49,6 +49,10 @@ ClusterRunInfo validateClusterRun(const RunRequest &request) {
     throw std::invalid_argument("cluster engine: system is required");
   if (request.cases.empty())
     throw std::invalid_argument("cluster engine: at least one case required");
+  if (request.levels != 1 || request.referenceLevel != 0)
+    throw std::invalid_argument(
+        "cluster engine: excited levels/reference_level are deferred; "
+        "A=5/6 requires levels=1 and reference_level=0");
 
   ClusterRunInfo info;
   if (A == 5) {
@@ -231,7 +235,7 @@ class ClusterEngine final : public Engine {
       const std::vector<double> reference = space.embed(0, states.vectors[0]);
       if (request.stop == RunStop::H0) {
         result.rows.push_back(
-            engine::makeCoreRow(request, runCase, states.rank, dim,
+            engine::makeCoreRow(request, runCase, 0, states.rank, dim,
                                 states.values.empty() ? 0.0 : states.values[0],
                                 nullptr, terms, false, request.basis0.shapes));
         continue;
@@ -297,7 +301,7 @@ class ClusterEngine final : public Engine {
                              responseKets, std::nullopt, options);
       const bool w1Stop = request.stop == RunStop::W1;
       result.rows.push_back(
-          engine::makeCoreRow(request, runCase, states.rank, dim,
+          engine::makeCoreRow(request, runCase, 0, states.rank, dim,
                               states.values.empty() ? 0.0 : states.values[0],
                               &pt, terms, w1Stop, request.basis0.shapes));
     }

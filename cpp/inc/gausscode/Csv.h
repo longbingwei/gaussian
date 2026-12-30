@@ -33,7 +33,8 @@ struct PerturbativeRow {
   std::string system;
   std::string channel;
   double h0Mev{0.0};
-  int index{0};
+  int index{0};         // H0 level index within the requested levels
+  int referenceLevel{0}; // selected 0-based perturbation/NTE reference root
   int shapes{0};
   int referenceRank{0};
   int totalRank{0};
@@ -96,10 +97,13 @@ struct PerturbativeRow {
 // CRLF line endings; columns 26-27 report response-SVM status and selected
 // kets, 28-41 the placement-resolved energies and table-driven provenance,
 // 42-47 the new force-set provenance columns. String fields with commas
-// (block lists) are double-quoted.
-std::string perturbativeCsvHeader();
+// (block lists) are double-quoted. The optional trailing reference_level
+// column is emitted by the two-runner writer (48 columns) and keeps the
+// legacy 47-column header/layout unchanged by default.
+std::string perturbativeCsvHeader(bool includeReferenceLevel = false);
 void writePerturbativeLevels(std::ostream &stream,
-                             const std::vector<PerturbativeRow> &rows);
+                             const std::vector<PerturbativeRow> &rows,
+                             bool includeReferenceLevel = false);
 
 } // namespace gausscode
 

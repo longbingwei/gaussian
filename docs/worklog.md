@@ -1,3 +1,56 @@
+# 2026-12-30: R301 Analytic A=2..4 excited references via NTE
+
+- Added `RunRequest::levels` (H0 roots reported per case, default 1) and
+  `RunRequest::referenceLevel` (0-based perturbation/NTE reference,
+  default 0), enforced `levels >= 1` and
+  `0 <= referenceLevel < levels`, and added `PerturbativeRow::referenceLevel`.
+  `EngineAnalytic` keeps the existing ground PT1 path unchanged for
+  `referenceLevel=0`; for `referenceLevel>0` it assembles/sums the full
+  retained W1 matrices already built from the analytic W1 terms and runs
+  the generic NTE sampler (`retainedHamiltonianSample` with zero W2,
+  `taylorScan`) on the selected excited H0 root. H0-only companion rows
+  are emitted for `index != referenceLevel`; `stop_at=H0` yields H0-only
+  rows for every level and `stop_at=W1` keeps E1/E2 zero. `EngineCluster`
+  explicitly rejects nonzero levels/reference (deferred).
+- NTE robustness: excited references with an exact/near-degenerate H0 gap
+  are rejected explicitly; `retainedComplexBranch` reports an ambiguous
+  branch when the two largest reference overlaps tie instead of silently
+  switching sheets; `taylorScan` rejects circles whose complex sampler
+  fails (branch/radius failure) and falls through to smaller radii. The
+  Cauchy radius is scaled from direct reference couplings
+  (`Delta/(2|c|)`) so larger retained spaces do not force
+  roundoff-dominated radii. Degenerate/branch/radius toys and a full
+  H0/W1/W2 excited toy (E1/E2, psi1, bilinear observable, retained-model
+  direct-W2 comparison through second order) are in `TestTaylor`.
+- Runner/CLI/output plumbing: added `--reference-level`/
+  `--reference_level` and `reference_level` job key for easy/expert,
+  updated `levels` metadata/validation, explain output, and records
+  (`levels=N reference_level=M`). Two-runner CSV appends trailing
+  `reference_level` (48 columns; legacy cgv1/cgv2 writer stays 47 via the
+  default flag) and compact table prints the level/reference state. Root
+  mapping note: `levels` is the number of H0 roots reported per case;
+  `reference_level` selects the NTE/PT reference (e.g. `levels=2,
+  reference_level=1` reports ground+H0-excited rows with NTE on the
+  excited `index=1` reference row).
+- Validation and performance: `TestTaylor` excited/full-W2/branch/
+  degenerate gates pass; `TestTwoRunnerEngine` A=3 toy (rank 8) gives
+  E0=11.994476670, E1=-5.532789048, E2=-0.083023179 MeV versus direct
+  spectral/FD (-0.083021945) in ~1-2 ms, with A=4 excited smoke,
+  `levels=2,referenceLevel=0` ground parity, stop-level and invalid/
+  overflow/cluster rejection; `TestTwoRunnerCli` covers easy/expert
+  CSV/table/record/job-key/explain/validation. Trial triton Set-0 CLI
+  timings (rank 40/74/135/179) were ~0.8/0.6/2.8/4.0 s wall including H0
+  assembly; full large retained spaces still need truncation/response-
+  space assessment. Committed ground golden rows remain unchanged.
+- Docs: updated `docs/manual.md`, `docs/forces.md`, `docs/testing.md`,
+  `docs/solver.md`, `docs/open-items.md` (O69 active milestone, deferred
+  cluster/O72/state-export items) and `README.md`.
+- Gates: `check-default` (legacy+extended build) 100/100 including
+  TestTaylor extended, TestTwoRunnerEngine/Cli/Golden, legacy Cgv2 and
+  target suites; `git diff --check` clean. `clang-format` binary is not
+  installed on this host (no dry-run possible; changed C++ checked
+  manually for style/width). Committed locally as R301; no push.
+
 # 2026-12-30: R300 Record O71 extended-backend retention decision
 
 - Added O71 to `docs/open-items.md`: parked evaluation of

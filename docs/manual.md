@@ -68,10 +68,12 @@ flags: the force is carried by the basis fixture and `--term`/`--nn-table`.
 
 ## Output formats (O47; legacy cgv1/cgv2 and shared CSV)
 
-Solve and `job` output is CSV by default (`--format csv`, unchanged
-16- or 47-column rows, CRLF endings). `--csv PATH` always writes
-canonical CSV to the file; `--record PATH` and `--pt-report PATH` are
-unchanged.
+Solve and `job` output is CSV by default (`--format csv`, legacy 16- or
+47-column rows, CRLF endings). The two-runner `gausscode`/
+`gausscode-expert` perturbative CSV appends a trailing `reference_level`
+column (48 columns); the legacy cgv1/cgv2 layout stays at 47 columns.
+`--csv PATH` always writes canonical CSV to the file; `--record PATH`
+and `--pt-report PATH` are unchanged.
 
 The cgv1 `gausscode` CLI (and its direct/legacy helper apps) uses
 `--format table` (job key `format = table`; `--format csv|table` is
@@ -145,7 +147,8 @@ full-precision `kappa`/`g` and `source`; the inventory is listed even
 when `stop_at = H0` (the stop level controls evaluation, not the inventory
 contents). `job --explain` prints the same terms as `manybody:` lines.
 Optional proton/charge radii and response-SVM status appear only when
-present. Full 47-column values and complete table provenance remain in
+present. Full CSV values (47 legacy columns; 48 two-runner columns with
+trailing `reference_level`) and complete table provenance remain in
 CSV, `--record` and `--pt-report`; `--format wide` prints the aligned
 grid in the cgv2 app as well. Table/summary output covers solve and
 `job` commands; `svm`, `basis` and `ExportNN` keep their existing
@@ -910,8 +913,8 @@ lives in the perturbative solve (`--response-svm`, `--response-candidates FILE`)
 
     python scripts/gausscode_report.py FILE [FILE ...] [options]
 
-It reads gausscode CSV files by header name (both the 16-column dense
-and 47-column perturbative schemas):
+It reads gausscode CSV files by header name (the 16-column dense schema
+and the 47-column legacy or 48-column two-runner perturbative schemas):
 
 - `--columns name1,name2,...` selects and reorders columns;
 - `--filter col=value[,value]` is repeatable and matches by exact text
@@ -1210,6 +1213,7 @@ parser/usage generator. CLI options are canonical kebab-case with
 temporary snake_case aliases (`--force-set`/`--force_set`,
 `--two-mt`/`--two_mt`, `--stop-at`/`--stop_at`,
 `--overlap-tolerance`/`--overlap_tolerance`,
+`--reference-level`/`--reference_level`,
 `--pair-h0`/`--pair_h0`, `--pair-w1`/`--pair_w1`,
 `--term-w1`/`--term_w1`); job keys stay snake_case. Metadata records
 option types, defaults, allowed choices, applicable commands, conflicts,
@@ -1221,7 +1225,8 @@ High-level `gausscode` (Set-0 core profile, `profile = core`):
     gausscode capabilities --inventory FILE [--basis FILE]
                            [--force-set 0] [--particles A]
     gausscode run --basis FILE --inventory FILE [--system SYSTEM]
-                  [--force-set 0] [--omega0 MEV] [--levels 1]
+                  [--force-set 0] [--omega0 MEV] [--levels N]
+                  [--reference-level N]
                   [--sector L,twoS,twoJ,twoT,parity]
                   [--two-mt INTEGER] [--component N] [--channel P|S]
                   [--stop-at H0|W1|W2]
@@ -1231,8 +1236,8 @@ High-level `gausscode` (Set-0 core profile, `profile = core`):
     gausscode job FILE [key=value ...] [options]
 
 Job keys are `system`, `basis`, `inventory`, `force_set`, `omega0`,
-`levels`, `sector`, `two_mt`, `component`, `channel`, `stop_at`,
-`overlap_tolerance`, `format`, `csv` and `record`; CLI flags and
+`levels`, `reference_level`, `sector`, `two_mt`, `component`, `channel`,
+`stop_at`, `overlap_tolerance`, `format`, `csv` and `record`; CLI flags and
 `key=value` overrides beat the job
 file, and unknown keys/options are rejected with a suggestion. Job mode
 also accepts the command flags above (converted to their job keys), so
@@ -1282,6 +1287,33 @@ as `A=5..6`. The combined engine's
 `max_particles` is 6 (A=2..4 analytic branch, A=5/6 cluster branch); its
 runs and capabilities report `capability: ok`.
 
+Two-runner excited levels (R301): `--levels N` (job key `levels`,
+default 1) is the number of H0 roots to report per case in ascending
+energy order, and `--reference-level N` (alias `--reference_level`, job
+key `reference_level`, default 0) selects the 0-based H0 root used by the
+perturbation solve; validation requires `0 <= reference_level < levels`
+(and the analytic engine rejects `levels` larger than the retained rank).
+For A=2..4 the analytic engine keeps the unchanged PT1 ground path for
+`reference_level = 0` and uses numerical Taylor expansion (NTE:
+Cauchy-circle complex diagonalization of the retained
+`H0 + x W1 + x^2 W2` with `W2 = 0` in the current Set-0 analytic path)
+for an excited `reference_level > 0`, using the full retained W1 matrix
+assembled from the engine's pairwise/many-body operator terms. Exact or
+near-degenerate excited references and ambiguous complex eigenvalue
+branches are rejected explicitly. A=5/6 cluster excited references are
+deferred and currently require `levels = 1`, `reference_level = 0`.
+For each case, output contains one row per H0 level `0..levels-1`:
+only the row with `index == reference_level` carries E1/E2/response
+fields (the reference record), while all other rows are H0-only with
+zero E1/E2 and response dimension 0. `stop_at = H0` emits H0-only rows
+for every requested level; `stop_at = W1` keeps E1 and leaves E2 zero.
+The two-runner CSV appends `reference_level`, the compact table prints a
+`level: index=N reference_level=M (reference|H0-only)` line, and the
+record carries `levels=N reference_level=M`. User-facing excited-state
+state/wavefunction export is not added in this milestone; NTE `psi1` is
+produced in retained coordinates for tests/benchmarks only. Ground-state
+defaults (`levels=1`, `reference_level=0`) and golden rows are unchanged.
+
 R264 A=5/6 cluster runs: `--component N` is required (`component` job
 key; A=5 0..3, A=6 0..5) and `--channel P|S` (`channel` job key)
 selects the A=5 orbital channel with **P the default** (Pauli blocking
@@ -1306,8 +1338,10 @@ system lines map to canonical `a5`, while user-supplied system keys
 must use `a5`. The same `component`/`channel` options are available on
 `gausscode-expert solve|perturb` for A=5/6 explicit runs.
 `--check` prints the capability block without solving; `--explain`
-prints resolved inputs. Output uses the shared 47-column CSV or compact
-table. Matter, point-proton and charge radii are deferred (O64): every
+prints resolved inputs (including `levels` and `reference_level`).
+Output uses the two-runner 48-column CSV (the legacy 47 columns plus
+trailing `reference_level`) or compact table. Matter, point-proton and
+charge radii are deferred (O64): every
 radius CSV column and table entry prints explicit `n/a`, and records
 carry `radii=not-computed`. Radius-dependent options/job keys are
 rejected as unknown. Committed examples include
@@ -1387,7 +1421,8 @@ Low-level `gausscode-expert` (explicit analytic terms and basis service):
         [--term-w1 b,kappa,g]...
         [--sector L,twoS,twoJ,twoT,parity] [--two-mt INTEGER]
         [--component N] [--channel P|S]
-        [--omega0 MEV] [--levels 1] [--stop-at H0|W1|W2]
+        [--omega0 MEV] [--levels N] [--reference-level N]
+        [--stop-at H0|W1|W2]
         [--overlap-tolerance T] [--format csv|table] [--csv PATH]
         [--record PATH] [--check] [--explain]
     gausscode-expert basis <system> --out FILE [basis options]
@@ -1399,7 +1434,10 @@ not a standalone service binary. `gausscode-basis` and the legacy
 `gausscode basis` path exist only in the opt-in legacy build.
 
 `solve` defaults to `stop-at = H0`; `perturb` defaults to
-`stop-at = W2`. The initial explicit engine supports separable pair
+`stop-at = W2`. `solve`/`perturb` accept the same `--levels N` and
+`--reference-level N` semantics as the high-level runner (A=2..4 analytic
+NTE excited references, A=5/6 deferred). The initial explicit engine
+supports separable pair
 H0/W1, the analytic W1 `DerivativePair`
 (`--derivative-pair C2S,C2T,R`, single-use) and scalar 3NF/4NF H0/W1
 (bodyRank 3 or 4); A=2 rejects any many-body term, and check/explain
@@ -1431,7 +1469,7 @@ system=... [orbital_l=N [two_mt=M] [two_j=J] for A=3/4]
 [channel=P|S|L0 component=N for A=5/6]
 profile=core|explicit basis_sha256=... basis_hash=...
 inventory_sha256=... force_set=... h0_model=... parameter_set=...
-traps=... levels=1 stop_at=... overlap_tolerance=...
+traps=... levels=N reference_level=M stop_at=... overlap_tolerance=...
 radii=not-computed reference_svm=off response_svm=off
 [range_warnings=derivative_w1,w1_h0] job=...
 status=ok code_version=... code_commit=...`

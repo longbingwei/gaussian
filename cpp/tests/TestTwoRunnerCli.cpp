@@ -807,7 +807,7 @@ int main() {
       CHECK(runCapture(easy, args, out, err) == 0);
       const auto rows = readCsv(runCsv);
       CHECK(rows.size() == 2);
-      if (rows.size() != 2 || rows[1].size() != 47)
+      if (rows.size() != 2 || rows[1].size() != 48)
         continue;
       const GoldenRow &g = goldens[i];
       CHECK(rows[1][0] == g.system);
@@ -840,8 +840,8 @@ int main() {
                          jobCsv.string() + "\"",
                      out, err, root) == 0);
     const auto rows = readCsv(jobCsv);
-    CHECK(rows.size() == 2 && rows[1].size() == 47);
-    if (rows.size() == 2 && rows[1].size() == 47)
+    CHECK(rows.size() == 2 && rows[1].size() == 48);
+    if (rows.size() == 2 && rows[1].size() == 48)
       CHECK_CLOSE(std::stod(rows[1][8]), goldens[0].e0, 1e-9);
     const fs::path a6JobCsv = dir / "a6_job.csv";
     CHECK(runCapture(easy,
@@ -849,8 +849,8 @@ int main() {
                          a6JobCsv.string() + "\"",
                      out, err, root) == 0);
     const auto rows6 = readCsv(a6JobCsv);
-    CHECK(rows6.size() == 2 && rows6[1].size() == 47);
-    if (rows6.size() == 2 && rows6[1].size() == 47)
+    CHECK(rows6.size() == 2 && rows6[1].size() == 48);
+    if (rows6.size() == 2 && rows6[1].size() == 48)
       CHECK_CLOSE(std::stod(rows6[1][8]), goldens[2].e0, 1e-9);
     // Expert A=5 cluster parity with the easy P golden row.
     const fs::path expertCsv = dir / "cluster_expert_a5.csv";
@@ -866,8 +866,8 @@ int main() {
                          expertRec.string() + "\"",
                      out, err) == 0);
     const auto expertRows = readCsv(expertCsv);
-    CHECK(expertRows.size() == 2 && expertRows[1].size() == 47);
-    if (expertRows.size() == 2 && expertRows[1].size() == 47) {
+    CHECK(expertRows.size() == 2 && expertRows[1].size() == 48);
+    if (expertRows.size() == 2 && expertRows[1].size() == 48) {
       CHECK(expertRows[1][0] == "a5");
       CHECK(expertRows[1][1] == "A=5 cluster P");
       CHECK_CLOSE(std::stod(expertRows[1][8]), goldens[0].e0, 1e-9);
@@ -889,8 +889,8 @@ int main() {
                          expertSCsv.string() + "\"",
                      out, err) == 0);
     const auto expertSRows = readCsv(expertSCsv);
-    CHECK(expertSRows.size() == 2 && expertSRows[1].size() == 47);
-    if (expertSRows.size() == 2 && expertSRows[1].size() == 47) {
+    CHECK(expertSRows.size() == 2 && expertSRows[1].size() == 48);
+    if (expertSRows.size() == 2 && expertSRows[1].size() == 48) {
       CHECK(expertSRows[1][1] == "A=5 cluster S");
       CHECK_CLOSE(std::stod(expertSRows[1][8]), goldens[1].e0, 1e-9);
       CHECK_CLOSE(std::stod(expertSRows[1][9]), goldens[1].e1, 1e-9);
@@ -906,8 +906,8 @@ int main() {
                          expertA6Csv.string() + "\"",
                      out, err) == 0);
     const auto expertA6Rows = readCsv(expertA6Csv);
-    CHECK(expertA6Rows.size() == 2 && expertA6Rows[1].size() == 47);
-    if (expertA6Rows.size() == 2 && expertA6Rows[1].size() == 47) {
+    CHECK(expertA6Rows.size() == 2 && expertA6Rows[1].size() == 48);
+    if (expertA6Rows.size() == 2 && expertA6Rows[1].size() == 48) {
       CHECK(expertA6Rows[1][1] == "A=6 cluster L=0");
       CHECK_CLOSE(std::stod(expertA6Rows[1][8]), goldens[2].e0, 1e-9);
       CHECK_CLOSE(std::stod(expertA6Rows[1][9]), goldens[2].e1, 1e-9);
@@ -951,8 +951,8 @@ int main() {
     if ((int)rows.size() != expectedRows + 1)
       continue;
     for (int r = 1; r <= expectedRows; ++r) {
-      CHECK(rows[r].size() == 47);
-      if (rows[r].size() != 47)
+      CHECK(rows[r].size() == 48);
+      if (rows[r].size() != 48)
         continue;
       const GoldenRow &g = goldens.at(goldenIndex++);
       CHECK(rows[r][0] == g.system);
@@ -1292,6 +1292,133 @@ int main() {
     CHECK(readAll(out).find(",false,") != std::string::npos);
   }
 
+  // 5b2. R301 excited levels/referenceLevel two-runner plumbing, H0-only
+  // companion rows, CSV/table/record metadata and validation.
+  {
+    const fs::path excitedCsv = dir / "excited_triton.csv";
+    const fs::path excitedRec = dir / "excited_triton.rec";
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --omega0 0.0 --levels 2 "
+                         "--reference-level 1 --csv \"" +
+                         excitedCsv.string() + "\" --record \"" +
+                         excitedRec.string() + "\"",
+                     out, err) == 0);
+    const auto rows = readCsv(excitedCsv);
+    CHECK(rows.size() == 3);
+    if (rows.size() == 3) {
+      CHECK(rows[0].size() == 48 && rows[1].size() == 48 &&
+            rows[2].size() == 48);
+      if (rows[0].size() == 48 && rows[1].size() == 48 &&
+          rows[2].size() == 48) {
+        CHECK(rows[0][47] == "reference_level");
+        CHECK(rows[1][3] == "0" && rows[1][47] == "1");
+        CHECK(rows[2][3] == "1" && rows[2][47] == "1");
+        CHECK_CLOSE(std::stod(rows[1][9]), 0.0, 1e-12);
+        CHECK_CLOSE(std::stod(rows[1][12]), 0.0, 1e-12);
+        CHECK(std::fabs(std::stod(rows[2][9])) > 1e-8);
+        CHECK_CLOSE(std::stod(rows[2][13]),
+                    std::stod(rows[2][8]) + std::stod(rows[2][9]) +
+                        std::stod(rows[2][12]),
+                    1e-9);
+      }
+    }
+    const std::string rec = readAll(excitedRec);
+    CHECK(recordField(rec, "levels") == "2");
+    CHECK(recordField(rec, "reference_level") == "1");
+
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --omega0 0.0 --levels 2 "
+                         "--reference-level 1 --format table",
+                     out, err) == 0);
+    const std::string table = readAll(out);
+    CHECK(table.find("index=0 reference_level=1 (H0-only)") !=
+          std::string::npos);
+    CHECK(table.find("index=1 reference_level=1 (reference)") !=
+          std::string::npos);
+
+    // Job key reference_level is accepted in easy job files.
+    const fs::path excitedJob = dir / "excited_triton.job";
+    writeText(excitedJob,
+              "system = triton\nbasis = " + (toys / "triton.txt").string() +
+                  "\ninventory = " + invTriton +
+                  "\nforce_set = 0\nomega0 = 0.0\nlevels = 2\n"
+                  "reference_level = 1\n");
+    CHECK(runCapture(easy, "job \"" + excitedJob.string() + "\" --check",
+                     out, err) == 0);
+    CHECK(runCapture(easy, "job \"" + excitedJob.string() + "\" --explain",
+                     out, err) == 0);
+    CHECK(readAll(out).find("levels: 2\n") != std::string::npos);
+    CHECK(readAll(out).find("reference_level: 1\n") != std::string::npos);
+
+    // Level/reference validation.
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --levels 1 --reference-level 1 "
+                         "--check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("reference_level must satisfy") !=
+          std::string::npos);
+    CHECK(runCapture(easy,
+                     "run --system triton --basis \"" +
+                         (toys / "triton.txt").string() + "\" --inventory \"" +
+                         invTriton +
+                         "\" --force-set 0 --levels 2 --reference-level 2 "
+                         "--check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("reference_level must satisfy") !=
+          std::string::npos);
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "triton.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --sector 0,1,1,1,1 "
+                         "--levels 1 --reference-level 1 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("reference_level must satisfy") !=
+          std::string::npos);
+
+    // Cluster excited levels remain deferred.
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "nalpha.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 --pair-w1 -12,1.7,-6,1.7 "
+                         "--component 0 --channel P --omega0 20.0 "
+                         "--levels 2 --reference-level 1 --check",
+                     out, err) != 0);
+    CHECK(readAll(err).find("deferred") != std::string::npos);
+
+    // Expert excited run matches the easy rows and record metadata.
+    const fs::path expertCsv = dir / "expert_excited_triton.csv";
+    const fs::path expertRec = dir / "expert_excited_triton.rec";
+    CHECK(runCapture(expert,
+                     "perturb --basis \"" + (toys / "triton.txt").string() +
+                         "\" --pair-h0 -17,2,-17,2 "
+                         "--pair-w1 -12,1.7,-6,1.7 "
+                         "--term 3,1.0,12.1012896718457 "
+                         "--term-w1 3,2.0,-4.0 --term-w1 4,1.2,1.5 "
+                         "--sector 0,1,1,1,1 --omega0 0.0 --levels 2 "
+                         "--reference-level 1 --csv \"" +
+                         expertCsv.string() + "\" --record \"" +
+                         expertRec.string() + "\"",
+                     out, err) == 0);
+    const auto expertRows = readCsv(expertCsv);
+    CHECK(expertRows.size() == 3);
+    if (expertRows.size() == 3 && rows.size() == 3 &&
+        expertRows[2].size() == 48 && rows[2].size() == 48) {
+      for (int col = 2; col <= 13; ++col)
+        CHECK(expertRows[2][col] == rows[2][col]);
+      CHECK(expertRows[2][47] == "1");
+    }
+    const std::string expertRecText = readAll(expertRec);
+    CHECK(recordField(expertRecText, "levels") == "2");
+    CHECK(recordField(expertRecText, "reference_level") == "1");
+  }
+
   // 5c. R269 analytic W1 S-wave DerivativePair parsing, warnings and
   // expert flag.
   {
@@ -1366,7 +1493,7 @@ int main() {
                          expertDerivRec.string() + "\"",
                      out, err) == 0);
     const auto expertDerivRows = readCsv(expertDerivCsv);
-    CHECK(expertDerivRows.size() == 2 && expertDerivRows[1].size() == 47);
+    CHECK(expertDerivRows.size() == 2 && expertDerivRows[1].size() == 48);
     CHECK(recordField(readAll(expertDerivRec), "range_warnings") == "w1_h0");
     CHECK(readAll(err).find("W1 SeparablePair range differs from H0 pair "
                             "range") != std::string::npos);
@@ -1492,7 +1619,7 @@ int main() {
         continue;
       for (int r = 0; r < run.rows; ++r) {
         const auto &csvRow = rows[(size_t)r + 1];
-        if (csvRow.size() != 47)
+        if (csvRow.size() != 48)
           continue;
         const GoldenRow &g = goldens[(size_t)run.rowOffset + (size_t)r];
         CHECK(csvRow[0] == g.system);
@@ -1541,7 +1668,7 @@ int main() {
     const auto coreRows = readCsv(coreCsv);
     CHECK(expertRows.size() == 2 && coreRows.size() == 2);
     if (expertRows.size() == 2 && coreRows.size() == 2 &&
-        expertRows[1].size() == 47 && coreRows[1].size() == 47) {
+        expertRows[1].size() == 48 && coreRows[1].size() == 48) {
       for (int col = 2; col <= 13; ++col)
         CHECK(expertRows[1][col] == coreRows[1][col]);
       for (int col = 14; col <= 19; ++col) {
@@ -1635,7 +1762,7 @@ int main() {
                      out, err) == 0);
     const auto rows = readCsv(solveCsv);
     CHECK(rows.size() == 3);
-    if (rows.size() == 3 && rows[1].size() == 47) {
+    if (rows.size() == 3 && rows[1].size() == 48) {
       CHECK_CLOSE(std::stod(rows[1][8]), -1.7320140142485791, 1e-9);
       CHECK_CLOSE(std::stod(rows[1][9]), 0.0, 1e-12);
       CHECK_CLOSE(std::stod(rows[1][12]), 0.0, 1e-12);

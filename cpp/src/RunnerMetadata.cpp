@@ -25,13 +25,13 @@ RunnerFlagSpec flag(const char *name, const char *alias, const char *valueName,
 }
 
 const char *kEasyOptionList =
-    "system,basis,inventory,force-set,omega0,levels,sector,two-mt,"
-    "component,channel,stop-at,overlap-tolerance,format,csv,record,"
+    "system,basis,inventory,force-set,omega0,levels,reference-level,sector,"
+    "two-mt,component,channel,stop-at,overlap-tolerance,format,csv,record,"
     "check,explain";
 const char *kExpertOptionList =
     "basis,pair-h0,pair-w1,derivative-pair,term,term-w1,sector,two-mt,"
     "component,channel,"
-    "omega0,levels,stop-at,"
+    "omega0,levels,reference-level,stop-at,"
     "overlap-tolerance,format,csv,record,check,explain";
 const char *kExpertBasisOptionList =
     "out,kind,family,range,strength,spin-strength,separable-pair,shapes,"
@@ -68,8 +68,14 @@ const std::vector<JobKeyInfo> kEasyJobKeys = {
      JobKeyType::Choice, "0", "0,1,2,set0,set1,set2"},
     {"omega0", "MEV", "trap hbar*omega0 in MeV (single value)",
      JobKeyType::Double, nullptr, nullptr},
-    {"levels", "1", "number of levels (cgv2-style drivers support 1)",
-     JobKeyType::Int, "1", "1"},
+    {"levels", "N",
+     "number of H0 levels to report per case (default 1; excited "
+     "perturbation supported for A=2..4 analytic runs)",
+     JobKeyType::Int, "1", nullptr},
+    {"reference_level", "N",
+     "0-based H0 perturbation/NTE reference level (default 0; "
+     "0 <= reference_level < levels)",
+     JobKeyType::Int, "0", nullptr},
     {"sector", "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector",
      JobKeyType::String, nullptr, nullptr},
     {"two_mt", "INTEGER", "physical twice-M_T projection for A=3,4",
@@ -109,8 +115,11 @@ const std::vector<RunnerFlagSpec> kEasyFlags = {
          RunnerValueType::Int, nullptr, nullptr, "capabilities"),
     flag("omega0", nullptr, "MEV", "trap hbar*omega0 in MeV", true,
          RunnerValueType::Double, nullptr, nullptr, "job,run"),
-    flag("levels", nullptr, "1", "number of levels", true, RunnerValueType::Int,
-         "1", "1", "job,run"),
+    flag("levels", nullptr, "N", "number of H0 levels to report", true,
+         RunnerValueType::Int, "1", nullptr, "job,run"),
+    flag("reference-level", "reference_level", "N",
+         "0-based H0 perturbation/NTE reference level", true,
+         RunnerValueType::Int, "0", nullptr, "job,run"),
     flag("sector", nullptr, "L,twoS,twoJ,twoT,parity", "A=3,4 reference sector",
          true, RunnerValueType::String, nullptr, nullptr, "job,run"),
     flag("two-mt", "two_mt", "INTEGER", "physical twice-M_T projection", true,
@@ -166,8 +175,12 @@ const std::vector<RunnerFlagSpec> kExpertFlags = {
          RunnerValueType::Choice, "P", "P,S", "solve,perturb"),
     flag("omega0", nullptr, "MEV", "trap hbar*omega0 in MeV", true,
          RunnerValueType::Double, nullptr, nullptr, "solve,perturb"),
-    flag("levels", nullptr, "1", "number of levels", true, RunnerValueType::Int,
-         "1", nullptr, "solve,perturb,basis"),
+    flag("levels", nullptr, "N",
+         "number of H0 levels to report (solve/perturb) or fixture levels",
+         true, RunnerValueType::Int, "1", nullptr, "solve,perturb,basis"),
+    flag("reference-level", "reference_level", "N",
+         "0-based H0 perturbation/NTE reference level", true,
+         RunnerValueType::Int, "0", nullptr, "solve,perturb"),
     flag("stop-at", "stop_at", "H0|W1|W2", "perturbation stop level", true,
          RunnerValueType::Choice, nullptr, "H0,W1,W2", "solve,perturb"),
     flag("overlap-tolerance", "overlap_tolerance", "T", "overlap tolerance",

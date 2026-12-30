@@ -148,15 +148,16 @@ std::vector<double> retainedCongruence(const MetricMap &map,
 }
 
 PerturbativeRow makeCoreRow(const RunRequest &request, const RunCase &runCase,
-                            int referenceRank, int totalRank, double e0NoPt,
-                            const PerturbationResult *pt,
+                            int levelIndex, int referenceRank, int totalRank,
+                            double e0NoPt, const PerturbationResult *pt,
                             const ValidatedCoreTerms &terms, bool w1Stop,
                             int basisShapes) {
   PerturbativeRow row;
   row.system = request.system;
   row.channel = runCase.channel;
   row.h0Mev = request.h0Mev;
-  row.index = 0;
+  row.index = levelIndex;
+  row.referenceLevel = request.referenceLevel;
   row.shapes = basisShapes;
   row.referenceRank = referenceRank;
   row.totalRank = totalRank;

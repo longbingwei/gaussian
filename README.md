@@ -118,16 +118,22 @@ model and engine stack:
         --pair-w1=-12,1.7,-6,1.7 --term-w1=3,2.0,-4.0
 
 The high-level runner currently accepts only `profile = core` Set-0
-inventories (`--inventory`, `--force-set 0`), energy-only output
+inventories (`--inventory`, `--force-set 0`) and energy-only output
 (radius columns print explicit `n/a` and records carry
-`radii=not-computed`; O64), and `levels=1`. Its scopes are A=2..4
-analytic (`PairSeparable`, `ManyBodyScalar` 3NF/4NF and analytic W1
+`radii=not-computed`; O64). Its scopes are A=2..4 analytic
+(`PairSeparable`, `ManyBodyScalar` 3NF/4NF and analytic W1
 `DerivativePair`) and A=5/A=6 cluster (`a5` S/P with P default; `a6`
-L=0; `component` required). Reference/response SVM options are not
-part of the default two-runner surface; they remain available through
-the opt-in legacy CLI (`gausscode-svm`). Advanced W1/table/OPE/tensor/SD
-paths, Set-1/Set-2, Coulomb and excited levels are outside this default
-slice (O65/O67/O68/O69). `gausscode-expert` adds explicit analytic
+L=0; `component` required). R301 adds `--levels N` (H0 roots reported per
+case, default 1) and `--reference-level N` (0-based perturbation/NTE
+reference, default 0; `0 <= reference_level < levels`) with analytic
+A=2..4 excited references via NTE, H0-only companion rows, and a trailing
+`reference_level` CSV column (48 columns; legacy CLI stays 47); A=5/6
+cluster excited references remain deferred. Reference/response SVM
+options are not part of the default two-runner surface; they remain
+available through the opt-in legacy CLI (`gausscode-svm`). Advanced
+W1/table/OPE/tensor/SD paths, Set-1/Set-2, Coulomb, cluster excited levels
+and the remaining O69/O72 work are outside this default slice
+(O65/O67/O68/O69/O72). `gausscode-expert` adds explicit analytic
 `solve`/`perturb` terms and `basis` generation/import. Full options,
 records and the published Set-0 core examples are in
 [`docs/manual.md`](docs/manual.md) ("Two-runner CLI") and
@@ -351,8 +357,11 @@ the L=0-lowest assumption) while the schema-v5 L=2 basis can still drive
 the response SVM. Record and report fields add `l2_shapes`,
 `l2_reference_blocks` (and `l2_rank` in SVM records).
 
-Perturbative CSV output has its own 47-column header
-(`Csv.h`/`perturbativeCsvHeader`): the 41 legacy columns are system,
+Perturbative CSV output has a 47-column legacy header
+(`Csv.h`/`perturbativeCsvHeader`); the two-runner `gausscode`/
+`gausscode-expert` writer appends a 48th trailing `reference_level`
+column while sharing the 47 legacy column layout. The 41 legacy columns
+are system,
 channel, h0_mev, index,
 shapes, reference_rank, total_rank, response_dimension, e0_mev, e1_mev,
 e2_direct_mev, e2_iter_mev, e2_mev, cumulative_mev, matter_radius_fm,

@@ -1887,7 +1887,9 @@ ordering data model (O33):
   `ptOptions.overlapTolerance`.
 - CSV (`Csv.h/.cpp`): `PerturbativeRow`, `perturbativeCsvHeader()` and
   `writePerturbativeLevels()` write 47 CRLF columns (41 legacy plus the
-  six force-set provenance columns):
+  six force-set provenance columns); the two-runner writer enables the
+  optional trailing `reference_level` column (48 columns, R301) while
+  the default/legacy layout remains 47 columns:
   `system,channel,h0_mev,index,shapes,reference_rank,total_rank,
   response_dimension,e0_mev,e1_mev,e2_direct_mev,e2_iter_mev,e2_mev,
   cumulative_mev,matter_radius_fm,delta_matter_radius_fm,

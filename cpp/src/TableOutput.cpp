@@ -429,6 +429,14 @@ void writePerturbativeSummary(std::ostream &stream,
       formatPairObservables(context.pairObservables);
   for (const PerturbativeRow &row : rows) {
     stream << "\nchannel: " << row.channel << "\n";
+    if (context.includeReferenceLevel) {
+      std::string detail = "index=" + std::to_string(row.index) +
+                           " reference_level=" +
+                           std::to_string(row.referenceLevel);
+      detail += row.index == row.referenceLevel ? " (reference)"
+                                                : " (H0-only)";
+      writeSummaryText(stream, "level", detail);
+    }
     if (!sameTrap)
       stream << "  trap hbar*omega0: " << formatDouble(row.h0Mev) << " MeV\n";
     writeSummaryNumber(stream, "E0", row.e0Mev, "MeV");

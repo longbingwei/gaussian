@@ -197,9 +197,20 @@ TaylorProjection taylorScan(const TaylorSample &f,
   std::sort(radii.begin(), radii.end(), std::greater<double>());
   bool havePending = false;
   TaylorProjection pending;
+  std::string lastFailure;
   for (double r : radii) {
-    TaylorProjection p =
-        taylorProject(f, options.order, r, options.ladder, options.tolerance);
+    TaylorProjection p;
+    try {
+      p = taylorProject(f, options.order, r, options.ladder,
+                        options.tolerance);
+    } catch (const std::exception &error) {
+      // A failed complex sample at this radius (for example an ambiguous
+      // eigenvalue branch or a lost branch near a branch point) rejects the
+      // circle, matching the f(0)/cross-radius rejection rule; smaller
+      // radii can still supply a valid analytic circle.
+      lastFailure = error.what();
+      continue;
+    }
     if (!p.settled || p.components != components)
       continue;
     double c0Diff = 0.0;
@@ -241,11 +252,20 @@ TaylorProjection taylorScan(const TaylorSample &f,
     // The larger radius disagreed: discard it and continue with the smaller.
     pending = std::move(p);
   }
-  if (!havePending)
-    throw std::runtime_error(
-        "taylorScan: no radius settled inside the analyticity disk");
-  throw std::runtime_error(
-      "taylorScan: no pair of radii produced agreeing coefficients");
+  if (!havePending) {
+    std::string message =
+        "taylorScan: no radius settled inside the analyticity disk";
+    if (!lastFailure.empty())
+      message += " (" + lastFailure + ")";
+    throw std::runtime_error(message);
+  }
+  {
+    std::string message =
+        "taylorScan: no pair of radii produced agreeing coefficients";
+    if (!lastFailure.empty())
+      message += " (" + lastFailure + ")";
+    throw std::runtime_error(message);
+  }
 }
 
 } // namespace gausscode

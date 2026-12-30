@@ -202,6 +202,184 @@ int main() {
                 p.coefficients[0][1].real(), p.coefficients[1][1].real());
   }
 
+  // 2b. Excited-state toy: selected root 1, full H0/W1/W2 matrices, psi1
+  // and bilinear observable, plus the retained-model direct-W2 comparison.
+  {
+    const std::vector<double> h0 = diag3(0.0, 2.0, 5.0);
+    const std::vector<double> ref = {0.0, 1.0, 0.0};
+    const std::vector<double> w1 = {0.0, 0.6, 0.15, 0.6, 0.3,
+                                    0.4, 0.15, 0.4, -0.2};
+    const std::vector<double> w2 = diag3(0.5, 0.25, -0.3);
+    const std::vector<double> obs = {1.0, 1.0, 0.0, 1.0, 2.0,
+                                     0.5, 0.0, 0.5, 3.0};
+    auto sampler = [&](Complex x) {
+      const RetainedSample rs =
+          retainedHamiltonianSample(h0, 3, w1, w2, ref, x);
+      Complex num(0.0, 0.0), den(0.0, 0.0);
+      for (int a = 0; a < 3; ++a) {
+        den += rs.psi[(size_t)a] * rs.psi[(size_t)a];
+        for (int b = 0; b < 3; ++b)
+          num += obs[(size_t)a * 3 + (size_t)b] * rs.psi[(size_t)a] *
+                 rs.psi[(size_t)b];
+      }
+      std::vector<Complex> out;
+      out.reserve(5);
+      out.push_back(rs.energy);
+      out.push_back(num / den);
+      out.insert(out.end(), rs.psi.begin(), rs.psi.end());
+      return out;
+    };
+    TaylorScanOptions scan;
+    scan.order = 2;
+    scan.radii = {0.25, 0.125};
+    const TaylorProjection p = taylorScan(sampler, scan);
+    CHECK(p.settled && p.components == 5);
+    const double wantE1 = 0.3;
+    const double wantE2 =
+        0.25 + 0.6 * 0.6 / (2.0 - 0.0) + 0.4 * 0.4 / (2.0 - 5.0);
+    CHECK_CLOSE(p.coefficients[0][0].real(), 2.0, 1e-9);
+    CHECK_CLOSE(p.coefficients[1][0].real(), wantE1, 1e-9);
+    CHECK_CLOSE(p.coefficients[2][0].real(), wantE2, 1e-8);
+    for (int k = 0; k <= 2; ++k)
+      CHECK(std::abs(p.coefficients[(size_t)k][0].imag()) <
+            1e-8 *
+                std::max(1.0, std::abs(p.coefficients[(size_t)k][0].real())));
+    const std::vector<double> wantPsi1 = {0.3, 0.0, -0.4 / 3.0};
+    double maxPsiDiff = 0.0, maxImag = 0.0;
+    for (int i = 0; i < 3; ++i) {
+      const Complex c1 = p.coefficients[1][(size_t)(2 + i)];
+      maxPsiDiff = std::max(maxPsiDiff,
+                            std::abs(c1 - Complex(wantPsi1[(size_t)i], 0.0)));
+      maxImag = std::max(maxImag, std::abs(c1.imag()));
+    }
+    CHECK(maxPsiDiff < 1e-8);
+    CHECK(maxImag < 1e-8);
+    const double wantO0 = 2.0;
+    const double wantDO = 2.0 * (1.0 * 0.3 + 0.5 * (-0.4 / 3.0));
+    CHECK_CLOSE(p.coefficients[0][1].real(), wantO0, 1e-9);
+    CHECK_CLOSE(p.coefficients[1][1].real(), wantDO, 1e-8);
+    CHECK(std::abs(p.coefficients[1][1].imag()) < 1e-8);
+
+    // The model sampler keeps W1|ref> and the direct W2 expectation only;
+    // it must agree with the full-matrix sampler through second order.
+    std::vector<double> v(3, 0.0);
+    for (int i = 0; i < 3; ++i)
+      v[(size_t)i] = w1[(size_t)i * 3 + 1];
+    const PerturbationSource src{"W1", v};
+    auto modelSampler = [&](Complex x) {
+      const RetainedSample rs =
+          retainedModelSample(h0, 3, ref, {src}, 0.25, x);
+      Complex num(0.0, 0.0), den(0.0, 0.0);
+      for (int a = 0; a < 3; ++a) {
+        den += rs.psi[(size_t)a] * rs.psi[(size_t)a];
+        for (int b = 0; b < 3; ++b)
+          num += obs[(size_t)a * 3 + (size_t)b] * rs.psi[(size_t)a] *
+                 rs.psi[(size_t)b];
+      }
+      std::vector<Complex> out;
+      out.reserve(5);
+      out.push_back(rs.energy);
+      out.push_back(num / den);
+      out.insert(out.end(), rs.psi.begin(), rs.psi.end());
+      return out;
+    };
+    const TaylorProjection pm = taylorScan(modelSampler, scan);
+    CHECK(pm.settled && pm.components == 5);
+    // The model keeps only the reference column/coupling through second
+    // order; E0/E1/E2 and the first-order observable/psi coefficients agree
+    // (psi2 and second-order observables depend on the dropped blocks).
+    for (int k = 0; k <= 2; ++k)
+      CHECK(std::abs(p.coefficients[(size_t)k][0] -
+                     pm.coefficients[(size_t)k][0]) < 1e-8);
+    for (int k = 0; k <= 1; ++k)
+      for (int c = 1; c < 5; ++c)
+        CHECK(std::abs(p.coefficients[(size_t)k][(size_t)c] -
+                       pm.coefficients[(size_t)k][(size_t)c]) < 1e-8);
+    std::printf("  excited toy: E1 %.9f, E2 %.9f, psi1 diff %.1e, dO %.6f\n",
+                p.coefficients[1][0].real(), p.coefficients[2][0].real(),
+                maxPsiDiff, p.coefficients[1][1].real());
+  }
+
+  // 2c. Excited 2-level branch/radius check: branch points at |x| = 1;
+  // inner circles recover E2 = 1/2 and psi1 = (1/2, 0), outer circles fail.
+  {
+    const std::vector<double> h0 = {0.0, 0.0, 0.0, 2.0};
+    const std::vector<double> ref = {0.0, 1.0};
+    const std::vector<double> w1 = {0.0, 1.0, 1.0, 0.0};
+    const std::vector<double> w2 = {0.0, 0.0, 0.0, 0.0};
+    auto sampler = [&](Complex x) {
+      const RetainedSample rs =
+          retainedHamiltonianSample(h0, 2, w1, w2, ref, x);
+      std::vector<Complex> out;
+      out.push_back(rs.energy);
+      out.insert(out.end(), rs.psi.begin(), rs.psi.end());
+      return out;
+    };
+    TaylorScanOptions inner;
+    inner.order = 2;
+    inner.radii = {0.4, 0.2};
+    const TaylorProjection p = taylorScan(sampler, inner);
+    CHECK(p.settled && p.components == 3);
+    CHECK_CLOSE(p.coefficients[1][0].real(), 0.0, 1e-9);
+    CHECK_CLOSE(p.coefficients[2][0].real(), 0.5, 1e-8);
+    CHECK_CLOSE(p.coefficients[1][1].real(), 0.5, 1e-8);
+    CHECK_CLOSE(p.coefficients[1][2].real(), 0.0, 1e-8);
+    TaylorScanOptions outer;
+    outer.order = 2;
+    outer.radii = {1.5, 1.2};
+    bool threw = false;
+    try {
+      (void)taylorScan(sampler, outer);
+    } catch (const std::runtime_error &) {
+      threw = true;
+    }
+    CHECK(threw);
+    std::printf("  excited branch: inner r=%.3g E2 %.9f psi1 %.6f; "
+                "outer circles rejected\n",
+                p.radius, p.coefficients[2][0].real(),
+                p.coefficients[1][1].real());
+  }
+
+  // 2d. Degenerate excited subspace: continuation from |1> is ambiguous.
+  {
+    const std::vector<double> h0 = diag3(0.0, 2.0, 2.0);
+    const std::vector<double> ref = {0.0, 1.0, 0.0};
+    const std::vector<double> w1 = {0.0, 0.0, 0.0, 0.0, 0.0,
+                                    1.0, 0.0, 1.0, 0.0};
+    const std::vector<double> w2(9, 0.0);
+    bool directThrew = false, ambiguous = false;
+    try {
+      (void)retainedHamiltonianSample(h0, 3, w1, w2, ref,
+                                      Complex(0.1, 0.05));
+    } catch (const std::runtime_error &error) {
+      directThrew = true;
+      ambiguous =
+          std::string(error.what()).find("ambiguous") != std::string::npos;
+    }
+    CHECK(directThrew && ambiguous);
+    auto sampler = [&](Complex x) {
+      const RetainedSample rs =
+          retainedHamiltonianSample(h0, 3, w1, w2, ref, x);
+      std::vector<Complex> out;
+      out.push_back(rs.energy);
+      out.insert(out.end(), rs.psi.begin(), rs.psi.end());
+      return out;
+    };
+    TaylorScanOptions scan;
+    scan.order = 2;
+    scan.radii = {0.1, 0.05};
+    bool scanThrew = false, scanAmbiguous = false;
+    try {
+      (void)taylorScan(sampler, scan);
+    } catch (const std::runtime_error &error) {
+      scanThrew = true;
+      scanAmbiguous =
+          std::string(error.what()).find("ambiguous") != std::string::npos;
+    }
+    CHECK(scanThrew && scanAmbiguous);
+    std::printf("  degenerate toy: explicit branch-ambiguity diagnostic\n");
+  }
+
 #ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
   // 3. Triton E1-path space: Taylor E1/E2, psi1, rho and proton insertions.
   {

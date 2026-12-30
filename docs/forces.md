@@ -685,6 +685,35 @@ legacy suite retains the SVM and table kernel tests. The old facade path in a le
   `set0/{deuteron,triton,alpha,a5,a6}-core-c2.inv` and golden rows
   `set0/core-c2-golden.txt` cover all supported scalar/A=5 P kernels
   without changing `set0-core.inv` or `core-golden.txt`.
+- R301 adds analytic A=2..4 excited-level support via NTE to the
+  two-runner surface: `levels` is the number of H0 roots reported per
+  case, `reference_level` (CLI `--reference-level`/`--reference_level`)
+  is the 0-based perturbation reference (`0 <= reference_level < levels`),
+  and defaults stay `levels=1`, `reference_level=0`. The ground
+  `reference_level=0` path remains the unchanged PT1 solver; an excited
+  reference (`reference_level > 0`) sums the full retained W1 matrices
+  already assembled by `EngineAnalytic`, samples the retained
+  `H0 + x W1 + x^2 W2` complex spectrum with `retainedHamiltonianSample`
+  (`W2 = 0` in the current Set-0 analytic engine), and projects E0/E1/E2
+  and retained `psi1` with `taylorScan`. Exact/near-degenerate excited
+  references and ambiguous complex branches are rejected explicitly;
+  `taylorScan` rejects failed circles and falls through to smaller
+  radii. Each case emits rows `index=0..levels-1` with only the
+  `index == reference_level` row carrying PT/NTE coefficients; other
+  rows are H0-only. `stop_at=H0` emits H0-only rows for all levels and
+  `stop_at=W1` keeps E1 with E2 zero. Two-runner CSV appends the
+  trailing `reference_level` column (48 columns; legacy cgv1/cgv2 stays
+  47), table output prints the level/reference state, and records carry
+  `levels=N reference_level=M`. A=5/6 cluster excited references remain
+  deferred and reject `levels != 1` or `reference_level != 0`.
+  User-facing excited-state/state export is unchanged; NTE `psi1` is
+  retained for tests/benchmarks. Tests: TestTaylor excited toy with
+  full H0/W1/W2, `psi1` and observable vs retained-model direct-W2,
+  2-level branch/radius rejection, degenerate branch-ambiguity
+  diagnostic; TestTwoRunnerEngine A=3/A=4 NTE excited rows vs
+  independent retained H0/W1 spectral and small-x finite-difference
+  references plus level/reference validation; TestTwoRunnerCli easy/
+  expert excited CSV/table/record/help/job-key and invalid-level gates.
 - R294 removes reference-state and response-ket SVM options from the
   default two-runner surface (`gausscode`, `gausscode-expert`): the
   parser rejects `--reference-svm`, `--response-svm`,

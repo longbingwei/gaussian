@@ -39,6 +39,9 @@ struct PerturbativeSummaryContext {
   std::string stopLevel;
   std::string pairObservables;
   std::vector<PerturbativeSummaryManyBody> manyBody;
+  // Two-runner runs print the H0 level index and selected reference level
+  // per row; legacy summaries omit the line to keep their layout unchanged.
+  bool includeReferenceLevel{false};
 };
 
 // Compact vertical summary for the cgv2 `--format table` mode: one

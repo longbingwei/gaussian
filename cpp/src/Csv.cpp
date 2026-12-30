@@ -72,23 +72,28 @@ void writeLevels(std::ostream &stream, const std::vector<LevelRow> &levels,
   }
 }
 
-std::string perturbativeCsvHeader() {
-  return "system,channel,h0_mev,index,shapes,reference_rank,total_rank,"
-         "response_dimension,e0_mev,e1_mev,e2_direct_mev,e2_iter_mev,e2_mev,"
-         "cumulative_mev,matter_radius_fm,delta_matter_radius_fm,"
-         "point_proton_radius_fm,delta_point_proton_radius_fm,"
-         "charge_radius_fm,delta_charge_radius_fm,has_w2,w2_deferred_terms,"
-         "prescription,four_nf,iteration,response_svm,response_svm_kets,"
-         "e_h0_mev,e_w1_mev,e_w2_mev,delta_e_w1_mev,delta_e_w2_mev,"
-         "d_wave_probability,tensor_mode,pieces,h0_table_sha256,"
-         "w1_table_sha256,w2_table_sha256,consumed_blocks,ignored_blocks,"
-         "reference_blocks,force_set,h0_model,parameter_set,three_nf,pair_h0,"
-         "pair_w1";
+std::string perturbativeCsvHeader(bool includeReferenceLevel) {
+  std::string header =
+      "system,channel,h0_mev,index,shapes,reference_rank,total_rank,"
+      "response_dimension,e0_mev,e1_mev,e2_direct_mev,e2_iter_mev,e2_mev,"
+      "cumulative_mev,matter_radius_fm,delta_matter_radius_fm,"
+      "point_proton_radius_fm,delta_point_proton_radius_fm,"
+      "charge_radius_fm,delta_charge_radius_fm,has_w2,w2_deferred_terms,"
+      "prescription,four_nf,iteration,response_svm,response_svm_kets,"
+      "e_h0_mev,e_w1_mev,e_w2_mev,delta_e_w1_mev,delta_e_w2_mev,"
+      "d_wave_probability,tensor_mode,pieces,h0_table_sha256,"
+      "w1_table_sha256,w2_table_sha256,consumed_blocks,ignored_blocks,"
+      "reference_blocks,force_set,h0_model,parameter_set,three_nf,pair_h0,"
+      "pair_w1";
+  if (includeReferenceLevel)
+    header += ",reference_level";
+  return header;
 }
 
 void writePerturbativeLevels(std::ostream &stream,
-                             const std::vector<PerturbativeRow> &rows) {
-  stream << perturbativeCsvHeader() << "\r\n";
+                             const std::vector<PerturbativeRow> &rows,
+                             bool includeReferenceLevel) {
+  stream << perturbativeCsvHeader(includeReferenceLevel) << "\r\n";
   for (const PerturbativeRow &row : rows) {
     auto radius = [&](double value) {
       return row.radiiComputed ? formatDouble(value) : std::string("n/a");
@@ -124,7 +129,10 @@ void writePerturbativeLevels(std::ostream &stream,
            << ',' << row.referenceBlocks << ',' << row.forceSet << ','
            << row.h0Model << ',' << csvText(row.parameterSet) << ','
            << csvText(row.threeNf) << ',' << csvText(row.pairH0) << ','
-           << csvText(row.pairW1) << "\r\n";
+           << csvText(row.pairW1);
+    if (includeReferenceLevel)
+      stream << ',' << row.referenceLevel;
+    stream << "\r\n";
   }
 }
 

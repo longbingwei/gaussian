@@ -1307,21 +1307,35 @@ RetainedSample retainedComplexBranch(std::vector<std::complex<double>> a,
     throw std::runtime_error(std::string(where) + ": LAPACKE_zgeev failed");
 
   // Analytic branch: the reference component equals 1 at x = 0 and stays
-  // the largest in magnitude near it.
-  int best = 0;
+  // the largest in magnitude near it. A tie between the two largest
+  // reference overlaps means the reference no longer selects a unique
+  // analytic branch (for example an exactly degenerate H0 subspace or a
+  // circle crossing a branch point); report it instead of switching sheets.
+  int best = -1;
   double bestWeight = -1.0;
+  double secondWeight = -1.0;
   for (int k = 0; k < dim; ++k) {
     std::complex<double> refComp(0.0, 0.0);
     for (int i = 0; i < dim; ++i)
       refComp += reference[(size_t)i] * vr[(size_t)k * dim + i];
     const double weight = std::abs(refComp);
     if (weight > bestWeight) {
+      secondWeight = bestWeight;
       bestWeight = weight;
       best = k;
+    } else if (weight > secondWeight) {
+      secondWeight = weight;
     }
   }
   if (!(bestWeight > 1e-8))
     throw std::runtime_error(std::string(where) + ": eigenvalue branch lost");
+  if (secondWeight > 1e-8 &&
+      bestWeight - secondWeight <=
+          1e-8 * std::max(1.0, bestWeight))
+    throw std::runtime_error(
+        std::string(where) +
+        ": eigenvalue branch is ambiguous (degenerate or crossing "
+        "reference)");
   std::complex<double> refComp(0.0, 0.0);
   for (int i = 0; i < dim; ++i)
     refComp += reference[(size_t)i] * vr[(size_t)best * dim + i];

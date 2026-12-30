@@ -615,11 +615,20 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
     h0 = runnerParseSingleDouble(values.at("omega0"), "omega0");
   if (!std::isfinite(h0) || h0 < 0.0)
     throw std::runtime_error("omega0 must be nonnegative and finite");
+  int levels = 1;
   if (values.count("levels")) {
-    const int levels = runnerParseSingleInt(values.at("levels"), "levels");
-    if (levels != 1)
-      throw std::runtime_error("levels must be 1 in the high-level runner");
+    levels = runnerParseSingleInt(values.at("levels"), "levels");
+    if (levels < 1)
+      throw std::runtime_error("levels must be at least 1");
   }
+  int referenceLevel = 0;
+  if (values.count("reference_level")) {
+    referenceLevel =
+        runnerParseSingleInt(values.at("reference_level"), "reference_level");
+  }
+  if (referenceLevel < 0 || referenceLevel >= levels)
+    throw std::runtime_error(
+        "reference_level must satisfy 0 <= reference_level < levels");
   double tol = fixture.overlapTolerance;
   if (values.count("overlap_tolerance")) {
     tol = parseDouble(values.at("overlap_tolerance"), "overlap_tolerance");
@@ -642,6 +651,8 @@ PreparedCoreRun prepareCoreRun(const std::string &inventoryPath,
                      loaded.forceSet.parameterSet, "0", h0Model);
   request.clusterComponent = cluster.component;
   request.clusterChannel = cluster.channel;
+  request.levels = levels;
+  request.referenceLevel = referenceLevel;
   PreparedCoreRun out;
   out.summary = makeSummaryContext(loaded.forceSet, request, &fixture);
   out.forceSetName = loaded.forceSet.forceSetName;
@@ -744,7 +755,9 @@ void writeRunnerRecord(const std::string &path, RunnerProfile profile,
       << " h0_model=" << request.h0Model
       << " parameter_set=" << request.parameterSet
       << " traps=" << formatDouble(request.h0Mev)
-      << " levels=1 stop_at=" << runStopName(request.stop)
+      << " levels=" << request.levels
+      << " reference_level=" << request.referenceLevel
+      << " stop_at=" << runStopName(request.stop)
       << " overlap_tolerance=" << formatDouble(request.overlapTolerance)
       << " diagonal_floor=" << formatDouble(request.diagonalFloor)
       << " radii=not-computed"
@@ -772,19 +785,25 @@ void writeRunnerOutput(const std::string &format, const std::string &csvPath,
   if (format != "csv" && format != "table")
     throw std::runtime_error("format expects csv or table (got '" + format +
                              "')");
+  // Two-runner output appends the trailing reference_level column and
+  // prints level/reference metadata in the compact table; the legacy
+  // 47-column writer/table defaults remain unchanged.
+  const bool includeReferenceLevel = true;
   if (!csvPath.empty()) {
     std::ofstream file(csvPath, std::ios::binary);
     if (!file)
       throw std::runtime_error("cannot write " + csvPath);
-    writePerturbativeLevels(file, result.rows);
+    writePerturbativeLevels(file, result.rows, includeReferenceLevel);
     if (!file)
       throw std::runtime_error("write failed for " + csvPath);
   }
   std::ostream &out = stream ? *stream : std::cout;
   if (format == "table") {
-    writePerturbativeSummary(out, result.rows, summary);
+    PerturbativeSummaryContext context = summary;
+    context.includeReferenceLevel = includeReferenceLevel;
+    writePerturbativeSummary(out, result.rows, context);
   } else if (csvPath.empty()) {
-    writePerturbativeLevels(out, result.rows);
+    writePerturbativeLevels(out, result.rows, includeReferenceLevel);
   }
 }
 
