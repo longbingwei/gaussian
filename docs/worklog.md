@@ -1,3 +1,11 @@
+# 2026-12-30: R300 Record O71 extended-backend retention decision
+
+- Added O71 to `docs/open-items.md`: parked evaluation of
+  `gausscode_extended` retention/repurposing after O67 Coulomb and O66 legacy
+  deletion, including its stable API/extended tests and `extended-api.md`
+  contract; updated the open-items range in `docs/README.md` to O01–O71.
+- Documentation-only change; no code or test behavior changes.
+
 # 2026-12-29: R299 Update fit_h0_3nf.py to Set-0 expert path
 
 - Updated `scripts/fit_h0_3nf.py` from the legacy cgv2 CLI to the default
