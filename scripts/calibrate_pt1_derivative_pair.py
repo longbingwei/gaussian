@@ -31,7 +31,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DOC = ROOT / "docs" / "CG_3H_4He_PT1_Benchmarks.txt"
+DEFAULT_DOC = ROOT / "examples" / "benchmarks" / "CG_3H_4He_PT1_Benchmarks.txt"
 DEFAULT_BIN = ROOT / "build" / "gausscode-expert"
 
 HBARC = 197.3269804

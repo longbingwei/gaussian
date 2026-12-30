@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Reproduce the trapped 4N L=1 CG benchmarks from committed docs.
+"""Reproduce the trapped 4N L=1 CG benchmarks from committed specifications.
 
 The deterministic basis generator and C++ matrix kernel are vendored in this
-directory, so the benchmark reads only docs/4N_L1_HO_Benchmarks.txt and does
-not require the external 4N_L1_HO_CG_code.zip archive.
+directory, so the benchmark reads only
+examples/benchmarks/4N_L1_HO_Benchmarks.txt and does not require the external
+4N_L1_HO_CG_code.zip archive.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ except ImportError as exc:  # pragma: no cover - environment guard
 else:
     _DEP_IMPORT_ERROR = None
 
-DOC = ROOT / "docs" / "4N_L1_HO_Benchmarks.txt"
+DOC = ROOT / "examples" / "benchmarks" / "4N_L1_HO_Benchmarks.txt"
 MATRIX_SOURCE = Path(__file__).resolve().with_name("4n_l1_matrix.cpp")
 K = 41.4710733
 RLOC = 2.06472

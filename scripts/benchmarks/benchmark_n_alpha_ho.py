@@ -15,7 +15,7 @@ from common import (ROOT, BenchmarkFailure, read_doc_csv_block,
 
 MASS_N = 938.91799983344
 DEFORMED_GRID = (0.1, 0.35, 0.9, 1.8, 3.5, 7.0, 14.0, 26.0, 48.0)
-DOC = ROOT / "docs" / "n_alpha_HO_Benchmarks.txt"
+DOC = ROOT / "examples" / "benchmarks" / "n_alpha_HO_Benchmarks.txt"
 
 
 def build_basis(work: Path):

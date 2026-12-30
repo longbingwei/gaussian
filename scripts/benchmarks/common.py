@@ -1,4 +1,4 @@
-"""Shared helpers for the optional documentation-benchmark test suite."""
+"""Shared helpers for the optional committed-benchmark test suite."""
 
 from __future__ import annotations
 

@@ -1,3 +1,25 @@
+# 2026-12-30: R303 Move external benchmark specifications to examples/benchmarks
+
+- Moved the six previously committed external benchmark specifications
+  from `docs/` to `examples/benchmarks/`:
+  `4N_L1_HO_Benchmarks.txt`, `CG_3H_4He_PT1_Benchmarks.txt`,
+  `n_alpha_HO_Benchmarks.txt`, `SU4_CG_2NF_3NF_Benchmarks.txt`,
+  `TetraneutronBenchmark.txt` and `TrineutronBenchmark.txt`. The two
+  previously untracked `6N_L012_HO_*` benchmark files were already moved
+  to the same directory and remain untracked.
+- Updated benchmark document paths in `CMakeLists.txt`,
+  `scripts/calibrate_pt1_derivative_pair.py`,
+  `scripts/benchmarks/benchmark_4n_l1.py`,
+  `scripts/benchmarks/benchmark_n_alpha_ho.py` and
+  `scripts/benchmarks/common.py`; updated the documentation index,
+  reproduction instructions and `examples/README.md` links.
+- Gates: CMake reconfigure and build of `gausscode`/`gausscode-expert`;
+  `py_compile` and destination-path assertions for the three path-dependent
+  benchmark scripts; `git diff --check` clean; path-dependent benchmark
+  tests passed (`BenchmarkPT1` 37.57 s, `Benchmark4NL1` 33.48 s,
+  `BenchmarkNalphaHO` 57.09 s; 3/3). No C++ files changed, so no
+  clang-format run was required. Committed locally as R303; no push.
+
 # 2026-12-30: R302 Harden NTE branch continuity and coefficient validation
 
 - Addressed the top three R301 audit findings:

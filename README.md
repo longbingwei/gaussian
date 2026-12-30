@@ -42,7 +42,7 @@ and the tests that do not need generated fixtures still work.
     cmake --build build --target check-default   # parallel default suite
     cmake --build build --target check-heavy     # heavy scans
     cmake --build build --target check-all       # complete landing gate
-    cmake --build build --target check-benchmarks  # opt-in docs benchmarks
+    cmake --build build --target check-benchmarks  # opt-in benchmark suite
     ctest --test-dir build --output-on-failure -LE "heavy|benchmark"   # serial debug
     ctest --test-dir build -L heavy --output-on-failure
 
@@ -69,9 +69,10 @@ Useful CMake options:
   two-runner Set-0 stack and its core physics tests;
 - `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON` registers the slow optional
   `benchmark` CTest suite and `check-benchmarks` target for the six
-  committed specs under `docs/` (default OFF; `BenchmarkNalphaHO` also
-  needs `GAUSSCODE_BUILD_LEGACY_CLI=ON`; `Benchmark4NL1` is
-  self-contained with its vendored generator and matrix kernel);
+  committed specs under `examples/benchmarks/` (default OFF;
+  `BenchmarkNalphaHO` also needs `GAUSSCODE_BUILD_LEGACY_CLI=ON`;
+  `Benchmark4NL1` is self-contained with its vendored generator and matrix
+  kernel);
 - `-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` enables the opt-in fdv2
   consistency test (`TestPhysConstFdv2`), the `ExportNN` producer and
   `TestNNProducer`; `-DGAUSSCODE_FDV2_CXX=...` selects the libstdc++
@@ -87,8 +88,8 @@ the retained core physics tests (28 CTest entries with `check-default`,
 including `ExportFixtures`; 30 including the two heavy entries). The
 legacy cgv1/cgv2 tests, section-filtered monolithic tests, cgv2 tests
 and Python UI/runner/fit tests are registered only with
-`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; the slow documentation benchmark
-tests (`Benchmark*`, label `benchmark`) are registered only with
+`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; the slow benchmark tests
+(`Benchmark*`, label `benchmark`) are registered only with
 `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON` and run via
 `cmake --build build --target check-benchmarks` or
 `ctest --test-dir build -L benchmark --output-on-failure`. See
@@ -541,11 +542,11 @@ notes are in [`legacy/docs/testing.md`](legacy/docs/testing.md).
   locally by `docs/build_note.sh` and ignored by Git.
 - [`docs/testing.md`](docs/testing.md) — native build, CTest and
   reference-data gates.
-- [`docs/TrineutronBenchmark.txt`](docs/TrineutronBenchmark.txt) —
-  trapped unitary trineutron benchmark specification and reference table.
-- [`docs/TetraneutronBenchmark.txt`](docs/TetraneutronBenchmark.txt) —
-  trapped unitary tetraneutron benchmark specification and reference table.
-- [`docs/SU4_CG_2NF_3NF_Benchmarks.txt`](docs/SU4_CG_2NF_3NF_Benchmarks.txt)
+- [`TrineutronBenchmark.txt`](examples/benchmarks/TrineutronBenchmark.txt)
+  — trapped unitary trineutron benchmark specification and reference table.
+- [`TetraneutronBenchmark.txt`](examples/benchmarks/TetraneutronBenchmark.txt)
+  — trapped unitary tetraneutron benchmark specification and reference table.
+- [`SU4_CG_2NF_3NF_Benchmarks.txt`](examples/benchmarks/SU4_CG_2NF_3NF_Benchmarks.txt)
   — SU(4)-invariant 2NF+3NF correlated-Gaussian benchmark compilation.
 - [`docs/codestyle.md`](docs/codestyle.md) — style, equation references
   and commit gates.

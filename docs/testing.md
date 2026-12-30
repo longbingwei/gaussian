@@ -57,7 +57,7 @@ the default `build/gausscode` is always the new high-level runner.
     cmake --build build --target check-all                # complete landing gate
     ctest --test-dir build --output-on-failure -LE "heavy|benchmark"  # serial debugging
     ctest --test-dir build -L heavy --output-on-failure
-    # opt-in docs benchmark suite (configure with
+    # opt-in committed benchmark suite (configure with
     # -DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON first):
     cmake --build build --target check-benchmarks
     ctest --test-dir build -L benchmark --output-on-failure
@@ -105,7 +105,7 @@ CTest labels are orthogonal: ownership `set0`/`set1`/`set2`/`shared`/
 `target`, capability `inventory`/`cli`/`a2`/`a3a4`/`a5a6`/`all6`/
 `examples`/`core`/`states`/`solves`/`l2`/`pt`/`separable`/`stageab`/
 `table`/`svmcluster`/`manifest`/`invariants`, plus `setup` for fixture generators and
-opt-in `benchmark` for the slow docs benchmark suite. New Set-0/1/2 tests
+opt-in `benchmark` for the slow committed benchmark suite. New Set-0/1/2 tests
 and labels are introduced with the force-set refactor
 (`archive/force-set-refactor-plan.md`, O44).
 
@@ -1420,7 +1420,7 @@ legacy K → fdv2 mN = 939.0); details are in `worklog.md` and
 `legacy/docs/testing.md`. With the 1e-8 default the native/Python ranks
 agree exactly in every fixture.
 
-## Optional docs benchmark suite (R293)
+## Optional committed benchmark suite (R293)
 
 The six committed benchmark specifications below have an opt-in CTest
 suite (default OFF, excluded from `check-fast`, `check-default`,
@@ -1441,30 +1441,30 @@ cleaned up automatically.
 
 - `BenchmarkPT1` — runs
   `scripts/calibrate_pt1_derivative_pair.py` against
-  `docs/CG_3H_4He_PT1_Benchmarks.txt` (1e-8 relative gate; current
-  deviations <= 7.45e-11).
+  `examples/benchmarks/CG_3H_4He_PT1_Benchmarks.txt` (1e-8 relative gate;
+  current deviations <= 7.45e-11).
 - `BenchmarkTrineutron` — runs
   `scripts/benchmarks/benchmark_trineutron.py`: the documented
   `x=0.02`/`x=0.01` 320/640-shape cases against
-  `docs/TrineutronBenchmark.txt`, with a 0.02 MeV reference tolerance
-  and 0.2 keV native-pin tolerance.
+  `examples/benchmarks/TrineutronBenchmark.txt`, with a 0.02 MeV
+  reference tolerance and 0.2 keV native-pin tolerance.
 - `BenchmarkSU4FiniteA` — runs
   `scripts/benchmarks/benchmark_su4_finite_a.py`: the harder,
   zero-3NF-control and range-matched alpha cases against
-  `docs/SU4_CG_2NF_3NF_Benchmarks.txt` via `gausscode-expert basis` and
-  the default `gausscode run --stop-at H0` core path (30 keV reference
-  tolerance, 0.1 keV native pins).
+  `examples/benchmarks/SU4_CG_2NF_3NF_Benchmarks.txt` via
+  `gausscode-expert basis` and the default `gausscode run --stop-at H0`
+  core path (30 keV reference tolerance, 0.1 keV native pins).
 - `BenchmarkTetraneutron` — runs
   `scripts/benchmarks/benchmark_tetraneutron.py`: the 13 documented R249
-  trap points against `docs/TetraneutronBenchmark.txt` (per-case
-  reference tolerances up to 12 keV, 0.2 keV native pins).
+  trap points against `examples/benchmarks/TetraneutronBenchmark.txt`
+  (per-case reference tolerances up to 12 keV, 0.2 keV native pins).
 - `BenchmarkNalphaHO` — runs
   `scripts/benchmarks/benchmark_n_alpha_ho.py`: constructs the
   documented 1600-shape large and 772/1180-shape nested bases plus the
   620-shape alpha basis with the legacy Python reference, then checks
   free alpha, the primary 32-trap S/P table, all 192 appendix D radial
   rows and appendix F nested bases against
-  `docs/n_alpha_HO_Benchmarks.txt`. Requires
+  `examples/benchmarks/n_alpha_HO_Benchmarks.txt`. Requires
   `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` and NumPy/SciPy/threadpoolctl; the
   test is not registered otherwise.
 - `Benchmark4NL1` — runs
@@ -1472,8 +1472,9 @@ cleaned up automatically.
   deterministic basis generator and
   `scripts/benchmarks/4n_l1_matrix.cpp` kernel to regenerate the three
   model groups. It verifies the exact matched-trap energies and compares
-  all 288 generated rows with `docs/4N_L1_HO_Benchmarks.txt` (1e-6 MeV
-  tolerance). No external archive is required; the script needs
+  all 288 generated rows with
+  `examples/benchmarks/4N_L1_HO_Benchmarks.txt` (1e-6 MeV tolerance).
+  No external archive is required; the script needs
   NumPy/SciPy/threadpoolctl and a g++ with OpenMP, and returns skip code
   77 if the Python dependencies are missing.
 
@@ -1484,11 +1485,11 @@ SU(4) finite-a 5.5 s, tetraneutron 58 s, n-alpha HO 54 s and 4N L=1
 
 ## Committed benchmark specifications
 
-External benchmark specifications are kept under `docs/`; they are
-specifications, not generated reference rows:
+External benchmark specifications are kept under `examples/benchmarks/`;
+they are specifications, not generated reference rows:
 
-- [`TrineutronBenchmark.txt`](TrineutronBenchmark.txt) — trapped
-  unitary trineutron benchmark (three equal-mass neutrons,
+- [`TrineutronBenchmark.txt`](../examples/benchmarks/TrineutronBenchmark.txt)
+  — trapped unitary trineutron benchmark (three equal-mass neutrons,
   `L^pi=1^-`, `S=1/2`, `Kmass=41.4710733 MeV fm^2`, `R=1 fm`,
   `g2=-41.4710733 MeV`, no 3NF), with the HO reference table. Native
   reproduction in R225 used `build/basis/triton_l1_{320,640}.txt`
@@ -1498,8 +1499,8 @@ specifications, not generated reference rows:
   (`hw=3.317685864 MeV`), and `4.670005` (320) / `4.669524` (640) vs
   `4.659993088` at `x=0.01` (`hw=1.658842932 MeV`). R225 fixed the
   missing L=1 separable-pair harmonic normalization (`3/(4 pi)`).
-- [`SU4_CG_2NF_3NF_Benchmarks.txt`](SU4_CG_2NF_3NF_Benchmarks.txt) —
-  SU(4)-invariant normalized separable 2NF+3NF CG benchmarks for triton
+- [`SU4_CG_2NF_3NF_Benchmarks.txt`](../examples/benchmarks/SU4_CG_2NF_3NF_Benchmarks.txt)
+  — SU(4)-invariant normalized separable 2NF+3NF CG benchmarks for triton
   and alpha (finite-a harder/zero-3NF/range-matched cases plus unitary
   and independent-range stress tests, with pair/3NF normalization and
   matrix-element checks). A 320-shape native alpha check used
@@ -1521,8 +1522,8 @@ specifications, not generated reference rows:
   range-2.0 `alpha_320.txt` without matching the benchmark range gave
   `E0=-30.043015 MeV` for the harder case (~58 keV high), so the
   320-shape basis range must follow `R_2`.
-- [`CG_3H_4He_PT1_Benchmarks.txt`](CG_3H_4He_PT1_Benchmarks.txt) —
-  untrapped self-bound 3H/4He PT1 reference (separable SU(4) H0 with
+- [`CG_3H_4He_PT1_Benchmarks.txt`](../examples/benchmarks/CG_3H_4He_PT1_Benchmarks.txt)
+  — untrapped self-bound 3H/4He PT1 reference (separable SU(4) H0 with
   `g,R` and first-order W1 contacts `c01*S^(0) + c2*S^(2) + gP*P`;
   Appendix A exact physical `fm^-2` basis widths for A=3 N=320 and
   A=4 N=620; reference E0/M0/M2/E1c0/E1c2/EPT1). Native calibration uses
@@ -1533,8 +1534,8 @@ specifications, not generated reference rows:
   `0,1,1,1,1`, A=4 sector `0,0,0,0,1`. It reproduces E0/M0/M2/E1c0/E1c2
   to at most `8e-11` relative for both systems (default gate `1e-8`);
   the omitted `gP*P` term has reference `MP` `~1e-17`.
-- [`TetraneutronBenchmark.txt`](TetraneutronBenchmark.txt) — trapped
-  unitary tetraneutron benchmark (`A=4`, lowest `L^pi=0^+` in the
+- [`TetraneutronBenchmark.txt`](../examples/benchmarks/TetraneutronBenchmark.txt)
+  — trapped unitary tetraneutron benchmark (`A=4`, lowest `L^pi=0^+` in the
   2-up/2-down fixed-spin sector, `Kmass=41.4710733 MeV fm^2`, `R=1 fm`,
   `g2=-41.4710733 MeV`, singlet-only nonlocal rank-one 2NF, no 3NF).
   Native reproduction used the Set-2 separable H0

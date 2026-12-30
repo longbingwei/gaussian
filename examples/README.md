@@ -9,6 +9,10 @@ A=2/A=3/A=4 L=0/L=1/L=2 example jobs live in
 use the default `build/gausscode`, while Set-1/Set-2 and cgv2 examples
 need the legacy build.
 
+External benchmark specifications and companion archives prepared by
+external sources live in [`benchmarks/`](benchmarks/); the optional benchmark
+reproduction tests are described in [`../docs/testing.md`](../docs/testing.md).
+
 Committed reference rows produced by the legacy Python CLI
 (`python -m fewbody_cg`, run from `legacy/` or with `PYTHONPATH=legacy`).
 Rows use the package defaults unless a flag is shown. They are shared

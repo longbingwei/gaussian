@@ -39,7 +39,7 @@ if(GAUSSCODE_BUILD_LEGACY_CLI AND NOT GAUSSCODE_BUILD_EXTENDED_PHYSICS)
       FORCE)
 endif()
 option(GAUSSCODE_BUILD_BENCHMARK_TESTS
-       "Register the opt-in slow docs benchmark CTest suite (label benchmark)"
+       "Register the opt-in slow benchmark CTest suite (label benchmark)"
        OFF)
 set(GAUSSCODE_NN2B_DIR "" CACHE PATH
     "fdv2 repository root for the opt-in fdv2 consistency test")
@@ -818,9 +818,9 @@ if(Python3_Interpreter_FOUND)
   endif()
 endif()
 
-# Optional documentation benchmark suite (R293). These tests are slow,
-# exercise the committed docs/ benchmark specifications, and are excluded
-# from the default/heavy/set gates unless requested with
+# Optional benchmark suite (R293). These tests are slow, exercise the
+# committed benchmark specifications under examples/benchmarks/, and are
+# excluded from the default/heavy/set gates unless requested with
 # -DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON and `ctest -L benchmark` (or the
 # check-benchmarks target). Benchmarks keep the default OpenMP environment.
 if(GAUSSCODE_BUILD_BENCHMARK_TESTS)
@@ -830,7 +830,7 @@ if(GAUSSCODE_BUILD_BENCHMARK_TESTS)
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_SOURCE_DIR}/scripts/calibrate_pt1_derivative_pair.py
               --benchmark
-              ${CMAKE_SOURCE_DIR}/docs/CG_3H_4He_PT1_Benchmarks.txt
+              ${CMAKE_SOURCE_DIR}/examples/benchmarks/CG_3H_4He_PT1_Benchmarks.txt
               --binary $<TARGET_FILE:gausscode-expert>)
     add_test(NAME BenchmarkTrineutron
       COMMAND ${Python3_EXECUTABLE}
