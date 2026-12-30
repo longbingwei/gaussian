@@ -1,0 +1,902 @@
+SIX-NUCLEON SU(4) CG BENCHMARKS: L=0+,1-,2+
+==========================================
+New calculations, 28 December 2026. All energies in MeV, lengths fm.
+These results extend the A=3/4 free-space and trapped 4N L=1 benchmark
+sequence. Two fixed finite-a separable 2NF + 3NF Hamiltonians are used,
+with no refit to the A=6 system. This is a finite-basis numerical benchmark,
+not a calculation of physical 6He/6Li levels or a complete scattering
+spectrum. Neither Coulomb, pion exchange, tensor, spin-orbit, derivative
+contacts nor 4NF is included.
+
+1. HAMILTONIAN AND FORCE CONVENTIONS
+-----------------------------------
+A identical-mass nucleons, Kmass=hbar^2/m=41.4710733 MeV fm^2.
+This is the convention of the earlier SU4_CG_2NF_3NF_Benchmarks and
+4N_L1_HO_Benchmarks, not the slightly different mass (41.4674518)
+in the December 27 CG_FewBody documentation.
+Use orthogonal mass-scaled Jacobi vectors
+  x_j = sqrt(j/(j+1))*((r_1+...+r_j)/j-r_(j+1))
+  rho_A^2 = sum |x_j|^2 = sum |r_i-R_cm|^2
+  T_int=-(Kmass/2)*sum Laplacian_(x_j)
+  U0=h0^2*rho_A^2/(2*Kmass), h0=hbar*omega0.
+  H_A=T_int+U0+V2+V3.
+Do not add the center-of-mass oscillator zero-point energy.
+
+For subset C of k particles, q_C are its k-1 orthonormal internal
+Jacobi vectors, s_C the remaining spectator coordinates.
+  chi_(k,R)(q_C)=[4/(pi*R^2)]^(3(k-1)/4)*exp(-2*rho_C^2/R^2);
+  rho_C^2=sum |q_C|^2=(1/k)*sum_(i<j in C) r_ij^2.
+  V_k=g_k sum_(|C|=k) [|chi_(k,R)><chi_(k,R)| tensor I_spectators].
+The form factor is normalized in the mass-scaled measure. In particular
+the pair coordinate q=(r_i-r_j)/sqrt(2), and the corresponding separately
+normalized form factor in d^3r is (2/(pi R^2))^(3/4)exp(-r^2/R^2).
+Use g in MeV multiplying this normalized projector. Neither force is a
+local Gaussian multiplier. For A=6: 15 pair terms and 20 triple terms,
+each counted once. Each triple projector leaves the three spectator
+Jacobi vectors unchanged.
+
+MODEL                       R2=R3 fm       g2 MeV            g3 MeV
+range_matched_3NF            1.504661831902 -21.156379237759  -3.616018958557
+harder_3NF                   1.000000000000 -45.531487526673  20.498901102842
+
+Inputs taken from previous CG note; a=14.054048140043761 fm from
+1/a=(1/a_s+1/a_t)/2 with a_s=-23.7, a_t=5.42 fm. Effective range
+r_e=2*sqrt(2/pi)*R-R^2/a: 2.24 fm and 1.5246152455 fm respectively.
+Prior g3 calibrated to E3=-8.482 MeV. Fixed throughout this calculation.
+Earlier older pure 2NF benchmark (R=1.77479439,g=-16.95832788) is NOT any
+of these Hamiltonians. No new pure-2NF six-body scan in this note.
+
+2. SIX-BODY SPATIAL SYMMETRY AND ORBITAL CG BASIS
+-----------------------------------------------
+The spatial [42] Young pattern is conjugate to internal [2211], the
+antisymmetric SU(4) six-dimensional irrep: (S,T)=(0,1),(1,0) partners,
+degenerate for every L here. This is the sector used in the earlier A=6
+0+ calculations. Both natural-parity L=1^- and L=2^+ are now included.
+No other six-body Young patterns or unnatural-parity states are included.
+
+Let S6 act on the 15 choices of unordered valence pair b. The permutation
+representation decomposes [6]+[51]+[42]. Fix b0={5,6} (one-based).
+The [42] projector onto the S4(core)xS2(valence)-invariant line is
+  P=sum_pi w_pi U_pi,
+  w_pi=(15/720)*[delta_(b0,pi b0) - |b0 intersect pi b0|/4 + 1/10].
+Equivalently for intersection sizes 0,1,2: weights (1.5,-2.25,9)/720.
+This is a rank-one line projector in the 9D permutation irrep, not a
+full central character projector. The Hamiltonian commutes with the
+permutations; the equivalent irrep lines have the same eigenenergies.
+Contracting the orbital state with its conjugate internal state restores
+total fermion antisymmetry. Do not spatially antisymmetrize all six.
+
+Primitive phi_L=(solid harmonic Ycal_LM(sum_j u_j x_j))*
+ exp[-(1/2)sum B_ij x_i dot x_j], with SPD 5x5 B, real unit u.
+For L=0 the global vector is ignored. For L=1/2 the analytic single-global-
+vector CG formula uses natural parity. For a fixed component the overlap,
+up to a common L-dependent angular constant, is
+  S0 * z^L, S0=det(A+B)^(-3/2), z=u^T C v, C=(A+B)^(-1).
+  T_int/Kmass = S0*[1.5*tr(A C B)*z^L +
+                      L*z^(L-1)*(B C u) dot (A C v)].
+  rho^2 = S0*[3*tr(C)*z^L + 2*L*z^(L-1)*(C u) dot (C v)].
+Zero-L terms with L*z^(L-1) are identically zero.
+Common (2*pi)^(3d/2) and angular constants cancel in generalized eigenproblem.
+For each normalized cluster projector use the pair/triple-frame Schur
+complement. In spectator/internal blocks:
+  Q=B_II+c I, c=4/R^2,
+  B_eff=B_SS-B_SI Q^-1 B_IS,
+  u_eff=u_S-B_SI Q^-1 u_I,
+  amplitude=(2c)^(3(k-1)/4)/det(Q)^(3/2).
+Spectator CG overlap S0_eff*z_eff^L times the two amplitudes gives the
+matrix element of the projector. The above amplitude convention omits
+the same full-space common Gaussian integration factor.
+
+Under permutations use B -> T_pi B T_pi^T, u -> T_pi u.
+Matrix elements are one relative permutation average. The implementation
+uses exact double cosets H_bra\S6/H_ket, where H_i is the stabilizer
+of the primitive within S4 x S2. Sum the original weights over the coset.
+If u changes sign under a stabilizer, the L=1 projected state vanishes;
+L=0,2 remain valid. Checked against explicit unrestricted 720-permutation
+sums on a small basis: differences of normalized primitive entries
+no larger than 2.6e-11 (rho^2, which can be large in diffuse Gaussians).
+No truncation in permutation sum, HO shell N, K, or Jacobi-label O(d).
+Only the variational Gaussian basis is truncated.
+
+Initial shapes (500/850/1200 nested): alpha-core products with independent
+widths along the valence pair and its center relative to core; deformed
+HO seeds, compact widths, 5+1 asymmetric configurations. Core selection:
+24 scalar core widths from the previous 1600-shape 4N basis, greedy gains
+at h0=0,1,8,20,60 MeV. Extension to 1900/2400: additional diffuse
+cluster products, exact pair/triple-contracted source shapes, and
+stochastic refinements of important parents selected by the three L
+sector eigenvectors at h0=0.25,2,8,20 MeV (fixed seed).
+Actual B and u arrays are included in the companion source archive.
+Normalize primitive CGs by their unprojected norms; discard projected
+norms <=1e-10 relative to the primitive norm, rescale projected diagonal
+to 1, keep normalized overlap eigenvalues >1e-10 times largest one.
+Also test cutoff 8e-10 at Nprimitive=1200 and 2400.
+Solve H=T+g2*P2+g3*P3+h0^2*rho^2/(2*Kmass) in orthonormal Ritz space.
+Absolute E6 and E4 refer to intrinsic energies. eps0=E6_0-E4(h0), using
+the SAME trap frequency for E4, not untrapped core threshold.
+The zero coupling noninteracting intrinsic HO energies in these sectors
+are 9.5h0 (L=0,2), 10.5h0 (L=1). Numerical checks included in logs.
+
+3. ANALYTIC MATCHED-TRAP CHECK
+------------------------------
+At b*=R/2, h*=4*Kmass/R^2, all equal-width pair and triple form factors
+are HO vacua in their internal spaces. The potentials preserve N.
+For [42], Nmin=2 for L=0,2, with a unique Jacobi-label tensor in the
+chosen irrep line. If n=(J5-J6)/sqrt(2), put M=sum_pi w_pi (T_pi n)(T_pi n)^T.
+Apply a cluster vacuum projector by replacing M with Ps M Ps,
+where Ps projects onto the spectator Jacobi subspace. The ratio of
+squared Frobenius norms gives the retained fraction in the N=2 shell
+for either L=0 or L=2. Summing over clusters yields 19/2 and 58/9
+for the pair and triple projectors.
+Therefore both exact N=2 eigenenergies are
+  E_N2=(19/2)*h*+(19/2)*g2+(58/9)*g3.
+For L=1, N=3, the projected creation-polynomial span
+  P_[42] [(a_i^dag dot a_j^dag) a_k,z^dag]|0>
+has dimension two at fixed M. The normalized pair matrix equals 8 I,
+and the triple eigenvalues are 40/9 and 46/9. Thus the exact two energies
+are (21/2)*h*+8*g2+(40/9 or 46/9)*g3. Code matched.py constructs the
+Fock metric, projects the tensor, forms cluster projectors, and diagonalizes
+this finite shell independently of the CG kernel.
+These are exact eigenstates in their respective HO shells; the CG
+numerics also identify them as the lowest sampled sector levels at h*.
+No universal analytic proof of their ordering against higher shells
+for arbitrary couplings is claimed.
+
+model   L  h* (MeV)      exact lowest-shell energy   CG energy   difference
+range_matched_3NF       0    73.27021359        471.778193088    471.778193532     4.44e-07
+range_matched_3NF       1    73.27021359        581.604334149    581.604337627     3.48e-06
+range_matched_3NF       2    73.27021359        471.778193088    471.778193743     6.55e-07
+harder_3NF              0   165.88429320       1275.455683226   1275.455684275     1.05e-06
+harder_3NF              1   165.88429320       1468.639405510   1468.639410397     4.89e-06
+harder_3NF              2   165.88429320       1275.455683226   1275.455684203     9.77e-07
+
+4. PRIMARY RESULTS (2400 SHAPES)
+--------------------------------
+Three lowest Ritz eigenenergies per sector. h0=0 is a free-space
+variational calculation, not a harmonic-trap datum. Consult Section 6
+for the classification of near-threshold/continuum solutions.
+
+range_matched_3NF L=0 rank=2098
+ h0              E4            E6_0            E6_1            E6_2          eps0
+    0.000000     -37.41740875    -40.86265714    -37.65337683    -37.65091060     -3.44524839
+    0.250000     -37.41234564    -40.84244502    -37.14396633    -36.58560956     -3.43009938
+    0.500000     -37.39715945    -40.78210206    -36.47671199    -35.38480091     -3.38494260
+    1.000000     -37.33646168    -40.54448424    -34.90047997    -33.27458972     -3.20802255
+    2.000000     -37.09441001    -39.63504745    -31.11215109    -28.97539360     -2.54063744
+    4.000000     -36.13733046    -36.32501676    -21.93526782    -18.76645339     -0.18768630
+    8.000000     -32.45537524    -25.03836520      0.64910467      6.82064985      7.41701004
+   12.000000     -26.69759054     -9.02096266     27.35905822     37.03013510     17.67662788
+   20.000000     -10.16683884     33.19990680     89.76570570    106.31536354     43.36674565
+   73.270214     188.31361080    471.77819353    643.45505908    677.44768805    283.46458273
+
+range_matched_3NF L=1 rank=2177
+ h0              E4            E6_0            E6_1            E6_2          eps0
+    0.000000     -37.41740875    -37.65215173    -37.64651733    -37.62355073     -0.23474298
+    0.250000     -37.41234564    -37.01985706    -36.52381549    -36.19020174      0.39248858
+    0.500000     -37.39715945    -36.35937519    -35.40428753    -34.89834776      1.03778427
+    1.000000     -37.33646168    -35.00560233    -33.13022723    -32.40653711      2.33085935
+    2.000000     -37.09441001    -31.97862992    -28.58344207    -27.23404634      5.11578009
+    4.000000     -36.13733046    -24.62960570    -19.71503667    -14.96771069     11.50772476
+    8.000000     -32.45537524     -5.40250488      0.44745862     14.03397918     27.05287036
+   12.000000     -26.69759054     18.31768827     24.09772911     46.53297200     45.01527881
+   20.000000     -10.16683884     74.98787689     79.64026085    119.88986990     85.15471573
+   73.270214     188.31361080    581.60433763    584.01501558    732.60248004    393.29072683
+
+range_matched_3NF L=2 rank=2200
+ h0              E4            E6_0            E6_1            E6_2          eps0
+    0.000000     -37.41740875    -37.80269247    -37.65162471    -37.64283546     -0.38528371
+    0.250000     -37.41234564    -37.77707075    -36.75316797    -36.23292811     -0.36472511
+    0.500000     -37.39715945    -37.70344876    -35.77900758    -34.79102830     -0.30628931
+    1.000000     -37.33646168    -37.42828738    -33.75723529    -32.23479031     -0.09182570
+    2.000000     -37.09441001    -36.43654597    -29.40861506    -27.13786495      0.65786405
+    4.000000     -36.13733046    -32.99703951    -19.81617694    -16.20696862      3.14029095
+    8.000000     -32.45537524    -21.63913374      2.73514923      8.88071457     10.81624150
+   12.000000     -26.69759054     -5.75193232     29.44434469     37.48768230     20.94565822
+   20.000000     -10.16683884     35.89716452     91.51978992    102.12396486     46.06400337
+   73.270214     188.31361080    471.77819374    643.45558014    661.10194573    283.46458295
+
+harder_3NF L=0 rank=2174
+ h0              E4            E6_0            E6_1            E6_2          eps0
+    0.000000     -30.10083233    -30.29968965    -30.18860346    -30.18620654     -0.19885733
+    0.250000     -30.09629488    -30.02932434    -29.58631271    -29.13312116      0.06697054
+    0.500000     -30.08268670    -29.79495255    -28.85365841    -28.04735314      0.28773416
+    1.000000     -30.02831596    -29.31244898    -27.15095804    -25.73387716      0.71586697
+    2.000000     -29.81179996    -28.06304306    -23.21864786    -20.94777246      1.74875690
+    4.000000     -28.95988138    -24.40376515    -13.83847615    -10.54332051      4.55611623
+    8.000000     -25.72555096    -13.30591601      8.53895665     13.39725482     12.41963495
+   12.000000     -20.74641624      1.62487254     34.17545063     41.14473977     22.37128877
+   20.000000      -6.68146213     39.73262401     92.46397984    104.39384366     46.41408614
+  165.884293     555.28599971   1275.45568427   1623.42810183   1656.89525792    720.16968456
+
+harder_3NF L=1 rank=2193
+ h0              E4            E6_0            E6_1            E6_2          eps0
+    0.000000     -30.10083233    -30.27115497    -30.18675866    -30.17761066     -0.17032264
+    0.250000     -30.09629488    -29.66570720    -29.08555584    -28.87344486      0.43058768
+    0.500000     -30.08268670    -28.93009680    -27.90088260    -27.56513429      1.15258990
+    1.000000     -30.02831596    -27.39661153    -25.26113885    -24.86437095      2.63170443
+    2.000000     -29.81179996    -24.00959625    -20.00045159    -19.48575000      5.80220371
+    4.000000     -28.95988138    -16.27317097    -10.02430968     -7.32175832     12.68671041
+    8.000000     -25.72555096      2.42597900      9.92718498     20.46474607     28.15152996
+   12.000000     -20.74641624     24.47518897     32.36459538     51.61073185     45.22160521
+   20.000000      -6.68146213     75.63223281     83.61911109    120.43141400     82.31369494
+  165.884293     555.28599971   1468.63941040   1482.30534238   1812.53547223    913.35341069
+
+harder_3NF L=2 rank=2244
+ h0              E4            E6_0            E6_1            E6_2          eps0
+    0.000000     -30.10083233    -30.24521549    -30.18627508    -30.17577134     -0.14438317
+    0.250000     -30.09629488    -29.42483622    -28.82713630    -28.63982976      0.67145866
+    0.500000     -30.08268670    -28.46022080    -27.50394437    -27.10381697      1.62246590
+    1.000000     -30.02831596    -26.68702006    -25.19990300    -24.14071436      3.34129590
+    2.000000     -29.81179996    -24.10099369    -20.94367932    -18.94083984      5.71080627
+    4.000000     -28.95988138    -19.59160882    -10.70753449     -7.45164944      9.36827256
+    8.000000     -25.72555096     -7.71069514     12.53923635     16.27880733     18.01485582
+   12.000000     -20.74641624      7.61903922     38.37156104     43.42263136     28.36545546
+   20.000000      -6.68146213     45.91318307     96.64924846    104.54786684     52.59464519
+  165.884293     555.28599971   1275.45568420   1623.46154726   1643.12401476    720.16968449
+
+5. CONVERGENCE
+--------------
+The following worst absolute changes are over the whole frequency scan.
+These are finite-basis convergence diagnostics, not rigorous error bars.
+Highest-shell and diffuse/weak-state convergence differ. The complete
+tables in the CSV appendix contain changes at individual frequencies.
+model   L     max ground 1900->2400  max E6_1 change  max E6_2 change  max ground cutoff change
+harder_3NF               0          0.0260950666       0.0617157869       0.0889129112      0.00187147714
+harder_3NF               1          0.0486491806        0.169977502        0.193103475      0.00133158634
+harder_3NF               2           0.107826235        0.277159064         0.60997951      0.00097765606
+range_matched_3NF        0         0.00415031297       0.0183636423       0.0292192891     0.000611442069
+range_matched_3NF        1          0.0393186486       0.0960437702        0.227501185      0.00168241138
+range_matched_3NF        2          0.0287742296        0.106713327        0.308884295       0.0024525048
+
+6. FREE-SPACE AND BREAKUP THRESHOLDS
+-----------------------------------
+At h0=0 a finite CG diagonalization includes discretized continuum.
+The three lowest Ritz values cannot automatically be called three bound
+states. Compare the alpha+dimer, alpha+N+N, two-trimer, and A=5+N
+thresholds. For [42], removal of one nucleon allows A=5 spatial [41]
+and [32] daughters. We tested both in the same force models, for
+natural parity L=0,1,2. The A=5 diagnostics are finite-basis estimates,
+not rigorous lower bounds on every possible daughter level. The exact
+dimer energy is from 1/g2=<chi|(E-T)^-1|chi>.
+Reference E3=-8.482 MeV in both models.
+
+range_matched_3NF
+ E2 = -0.251941342; E4 = -37.417408752; E4+E2 = -37.669350094; 2E3=-16.964
+ L=0  E6_0=-40.862657138   E6_0-(E4+E2)=-3.193307044
+ L=1  E6_0=-37.652151727   E6_0-(E4+E2)=+0.017198367
+ L=2  E6_0=-37.802692466   E6_0-(E4+E2)=-0.133342372
+
+ range_matched_3NF_thresholds.log:
+ A5 range_matched_3NF 480 0 430 [-37.40160089 -37.39694637]
+ A5 range_matched_3NF 480 1 466 [-37.40040872 -37.3945772 ]
+ A5 range_matched_3NF 480 2 473 [-37.39907681 -37.39206541]
+ A5 range_matched_3NF 900 0 710 [-37.41505149 -37.41034159]
+ A5 range_matched_3NF 900 1 799 [-37.41386817 -37.40802346]
+ A5 range_matched_3NF 900 2 851 [-37.41253959 -37.40552733]
+ A5 range_matched_3NF 1400 0 950 [-37.41566656 -37.41083503]
+ A5 range_matched_3NF 1400 1 1115 [-37.41449531 -37.4085917 ]
+ A5 range_matched_3NF 1400 2 1238 [-37.41317643 -37.40613807]
+
+ range_matched_3NF_threshold32.log:
+ A5 [32] range_matched_3NF 900 0 745 -5.489657749860834
+ A5 [32] range_matched_3NF 900 1 806 -0.3735971958914214
+ A5 [32] range_matched_3NF 900 2 812 -2.715429939435383
+ A5 [32] range_matched_3NF 1400 0 1082 -6.316846275084664
+ A5 [32] range_matched_3NF 1400 1 1239 -2.8013792490829097
+ A5 [32] range_matched_3NF 1400 2 1267 -3.4915594890574995
+ A5 [32] range_matched_3NF 1520 0 1196 -8.232387156354417
+ A5 [32] range_matched_3NF 1520 1 1357 -8.216016449878285
+ A5 [32] range_matched_3NF 1520 2 1385 -8.200893986547285
+
+ Free-space RMS matter radius diagnostic: r_m=sqrt(<rho^2>/A), fm.
+            model  L  basis  level     E6_MeV     r_m_fm
+range_matched_3NF  0   1200      0 -40.804823   2.119312
+range_matched_3NF  0   1200      1 -37.609568  15.065040
+range_matched_3NF  0   1200      2 -37.308119  20.802604
+range_matched_3NF  1   1200      0 -37.586980  17.889086
+range_matched_3NF  1   1200      1 -37.283226  12.103062
+range_matched_3NF  1   1200      2 -37.280497  22.618230
+range_matched_3NF  2   1200      0 -37.681029   2.494063
+range_matched_3NF  2   1200      1 -37.556075  20.733969
+range_matched_3NF  2   1200      2 -37.252537  25.459435
+range_matched_3NF  0   1900      0 -40.858507   2.115676
+range_matched_3NF  0   1900      1 -37.653374  78.770015
+range_matched_3NF  0   1900      2 -37.650907  94.967382
+range_matched_3NF  1   1900      0 -37.652152 133.162498
+range_matched_3NF  1   1900      1 -37.646516  67.315091
+range_matched_3NF  1   1900      2 -37.623544  40.828824
+range_matched_3NF  2   1900      0 -37.774521   2.422928
+range_matched_3NF  2   1900      1 -37.651625 156.863495
+range_matched_3NF  2   1900      2 -37.642835  71.147468
+range_matched_3NF  0   2400      0 -40.862657   2.115702
+range_matched_3NF  0   2400      1 -37.653377  78.674213
+range_matched_3NF  0   2400      2 -37.650911  95.041926
+range_matched_3NF  1   2400      0 -37.652152 133.161577
+range_matched_3NF  1   2400      1 -37.646517  67.314642
+range_matched_3NF  1   2400      2 -37.623551  40.835907
+range_matched_3NF  2   2400      0 -37.802692   2.409402
+range_matched_3NF  2   2400      1 -37.651625 156.863492
+range_matched_3NF  2   2400      2 -37.642835  71.147291
+ Inspect E6 relative to breakup and changes with diffuse basis; no
+ above-threshold Ritz level is reported as an established bound state.
+
+harder_3NF
+ E2 = -0.236361468; E4 = -30.100832327; E4+E2 = -30.337193794; 2E3=-16.964
+ L=0  E6_0=-30.299689655   E6_0-(E4+E2)=+0.037504139
+ L=1  E6_0=-30.271154969   E6_0-(E4+E2)=+0.066038825
+ L=2  E6_0=-30.245215493   E6_0-(E4+E2)=+0.091978301
+
+ harder_3NF_thresholds.log:
+ A5 harder_3NF 480 0 442 [-30.02999412 -30.02535892]
+ A5 harder_3NF 480 1 476 [-30.02879715 -30.02296535]
+ A5 harder_3NF 480 2 479 [-30.02746522 -30.0204537 ]
+ A5 harder_3NF 900 0 766 [-30.08718741 -30.08253844]
+ A5 harder_3NF 900 1 843 [-30.0859942  -30.08016217]
+ A5 harder_3NF 900 2 874 [-30.08466232 -30.07765086]
+ A5 harder_3NF 1400 0 1076 [-30.09415544 -30.08945742]
+ A5 harder_3NF 1400 1 1223 [-30.09296927 -30.0871242 ]
+ A5 harder_3NF 1400 2 1310 [-30.09164049 -30.08462738]
+
+ harder_3NF_threshold32.log:
+ A5 [32] harder_3NF 900 0 750 -1.9406347613098704
+ A5 [32] harder_3NF 900 1 788 3.6232652888631716
+ A5 [32] harder_3NF 900 2 796 4.670062742882272
+ A5 [32] harder_3NF 1400 0 1132 -2.832878238680438
+ A5 [32] harder_3NF 1400 1 1238 2.073457413320961
+ A5 [32] harder_3NF 1400 2 1258 2.271894716131425
+ A5 [32] harder_3NF 1520 0 1251 -6.073656535232969
+ A5 [32] harder_3NF 1520 1 1358 -6.020780584373558
+ A5 [32] harder_3NF 1520 2 1378 -6.0055653350983444
+
+ Free-space RMS matter radius diagnostic: r_m=sqrt(<rho^2>/A), fm.
+     model  L  basis  level     E6_MeV     r_m_fm
+harder_3NF  0   1200      0 -30.286187  14.400197
+harder_3NF  0   1200      1 -30.075055  10.102608
+harder_3NF  0   1200      2 -29.984463  20.695083
+harder_3NF  1   1200      0 -30.256109  17.893682
+harder_3NF  1   1200      1 -29.958718  23.206634
+harder_3NF  1   1200      2 -29.937709  10.904508
+harder_3NF  2   1200      0 -30.225689  20.720160
+harder_3NF  2   1200      1 -29.931096  25.443372
+harder_3NF  2   1200      2 -29.826630  11.425069
+harder_3NF  0   1900      0 -30.298876  16.190975
+harder_3NF  0   1900      1 -30.187715  86.655157
+harder_3NF  0   1900      2 -30.185302  89.395864
+harder_3NF  1   1900      0 -30.270673  20.806682
+harder_3NF  1   1900      1 -30.186758 134.938273
+harder_3NF  1   1900      2 -30.177544  69.297365
+harder_3NF  2   1900      0 -30.244673  24.366389
+harder_3NF  2   1900      1 -30.186275 157.057746
+harder_3NF  2   1900      2 -30.175762  72.769411
+harder_3NF  0   2400      0 -30.299690  16.159512
+harder_3NF  0   2400      1 -30.188603  57.681586
+harder_3NF  0   2400      2 -30.186207 109.146728
+harder_3NF  1   2400      0 -30.271155  20.877454
+harder_3NF  1   2400      1 -30.186759 134.921105
+harder_3NF  1   2400      2 -30.177611  69.256834
+harder_3NF  2   2400      0 -30.245215  24.442731
+harder_3NF  2   2400      1 -30.186275 157.057408
+harder_3NF  2   2400      2 -30.175771  72.760477
+ Inspect E6 relative to breakup and changes with diffuse basis; no
+ above-threshold Ritz level is reported as an established bound state.
+
+Interpretation of the free-space calculation:
+ - range_matched_3NF: L=0 lies below the alpha+dimer threshold by
+   about 3.19 MeV. L=2 lies below by about 0.13 MeV. These are bound-state
+   candidates supported by compact RMS radii and the finite-basis checks;
+   the L=2 energy is less converged. The L=1 energy is above the
+   alpha+dimer threshold and its radius grows to extremely diffuse
+   scales. Treat it as a continuum pseudostate, not a bound state.
+ - harder_3NF: all three lowest Ritz values are above the calculated
+   alpha+dimer threshold. No bound A=6 ground or excited state has been
+   established for this interaction. Variational upper bounds above
+   threshold cannot exclude a shallow bound state. The free-space
+   continuum spectrum is NOT converged as discrete energies.
+   The numerical A=5 daughter-sector checks do not suggest an additional
+   deep threshold, but do not constitute a complete lower-bound proof.
+ - In both forces, higher roots at or above the breakup threshold are
+   not physical bound states. No extraction of resonances or scattering
+   phase shifts is attempted in this note.
+
+7. MACHINE-READABLE COMPLETE RESULTS
+------------------------------------
+Five nested primitive counts (500,850,1200,1900,2400) with canonical
+cutoff 1e-10. Two additional cutoff-test scans (8e-10 at 1200 and 2400).
+Rows with higher cutoff include only E6_0; blanks are uncomputed, not 0.
+The three lowest eigenenergies denote ordered Ritz roots, not necessarily
+single radial excitations. All energies MeV. E4 is the same-trap alpha.
+BEGIN CSV 6N_levels.csv
+model,L,parity,basis,rank,overlap_cut,h0_MeV,E4,E6_0,E6_1,E6_2,eps0
+range_matched_3NF,0,+,500,458,1e-10,0,-37.4174087518,-40.6457958839,-37.5949041422,-37.287131907,-3.2283871321
+range_matched_3NF,0,+,500,458,1e-10,0.25,-37.4123456404,-40.6252760627,-37.1060948924,-36.374238343,-3.21293042224
+range_matched_3NF,0,+,500,458,1e-10,0.5,-37.3971594521,-40.564151299,-36.3857403428,-35.2677622786,-3.16699184689
+range_matched_3NF,0,+,500,458,1e-10,1,-37.336461682,-40.3245642577,-34.6280293878,-32.8494189681,-2.98810257568
+range_matched_3NF,0,+,500,458,1e-10,2,-37.0944100127,-39.4169088405,-30.9121588751,-28.4477360833,-2.32249882786
+range_matched_3NF,0,+,500,458,1e-10,4,-36.137330459,-36.1323053767,-20.5672585213,-17.4178484906,0.00502508235846
+range_matched_3NF,0,+,500,458,1e-10,8,-32.4553752404,-24.8739481078,1.45187224993,7.72833045698,7.5814271326
+range_matched_3NF,0,+,500,458,1e-10,12,-26.6975905385,-8.90430312847,28.0752029284,37.9685423571,17.79328741
+range_matched_3NF,0,+,500,458,1e-10,20,-10.1668388421,33.2364069698,90.2626936156,106.863996336,43.4032458119
+range_matched_3NF,0,+,500,458,1e-10,73.2702135931,188.313610797,471.778230619,643.475116442,677.463145912,283.464619821
+range_matched_3NF,1,-,500,458,1e-10,0,-37.4174087518,-37.57274143,-37.2642793247,-37.2591818329,-0.15533267828
+range_matched_3NF,1,-,500,458,1e-10,0.25,-37.4123456404,-36.98446399,-36.1401691267,-36.071990121,0.427881650437
+range_matched_3NF,1,-,500,458,1e-10,0.5,-37.3971594521,-36.2068697921,-35.2542380603,-34.7185326413,1.19028966007
+range_matched_3NF,1,-,500,458,1e-10,1,-37.336461682,-34.8509425546,-31.9663549895,-31.5408506035,2.48551912738
+range_matched_3NF,1,-,500,458,1e-10,2,-37.0944100127,-31.4136082397,-27.4593555661,-26.3532696955,5.68080177295
+range_matched_3NF,1,-,500,458,1e-10,4,-36.137330459,-24.0423516585,-16.9349929826,-11.8184074859,12.0949788006
+range_matched_3NF,1,-,500,458,1e-10,8,-32.4553752404,-4.64000679316,2.32282620731,16.0533002818,27.8153684472
+range_matched_3NF,1,-,500,458,1e-10,12,-26.6975905385,19.0670037851,25.5386407596,49.0622008447,45.7645943236
+range_matched_3NF,1,-,500,458,1e-10,20,-10.1668388421,75.221421027,80.1756692865,122.283576965,85.3882598691
+range_matched_3NF,1,-,500,458,1e-10,73.2702135931,188.313610797,581.60460807,584.016057093,735.580929246,393.290997272
+range_matched_3NF,2,+,500,500,1e-10,0,-37.4174087518,-37.5421620624,-37.3738765484,-37.2371852998,-0.124753310609
+range_matched_3NF,2,+,500,500,1e-10,0.25,-37.4123456404,-37.3431970149,-36.721947232,-35.9168050723,0.06914862558
+range_matched_3NF,2,+,500,500,1e-10,0.5,-37.3971594521,-37.2648019616,-35.5325685959,-34.5337865182,0.132357490503
+range_matched_3NF,2,+,500,500,1e-10,1,-37.336461682,-36.9836838265,-33.6076407919,-31.251134956,0.352777855516
+range_matched_3NF,2,+,500,500,1e-10,2,-37.0944100127,-35.9931254041,-28.562659585,-25.2672666002,1.10128460861
+range_matched_3NF,2,+,500,500,1e-10,4,-36.137330459,-32.5442825836,-18.7112938535,-12.7394960625,3.5930478754
+range_matched_3NF,2,+,500,500,1e-10,8,-32.4553752404,-21.2629340077,4.12562226712,11.539223687,11.1924412327
+range_matched_3NF,2,+,500,500,1e-10,12,-26.6975905385,-5.49443787062,31.0212089947,41.1943160384,21.2031526678
+range_matched_3NF,2,+,500,500,1e-10,20,-10.1668388421,36.0091835891,92.3269476574,104.921646885,46.1760224312
+range_matched_3NF,2,+,500,500,1e-10,73.2702135931,188.313610797,471.778228644,643.710801158,662.639933536,283.464617846
+range_matched_3NF,0,+,850,806,1e-10,0,-37.4174087518,-40.7697212581,-37.6088324921,-37.3063561924,-3.35231250629
+range_matched_3NF,0,+,850,806,1e-10,0.25,-37.4123456404,-40.7494267435,-37.122146382,-36.3964279677,-3.33708110308
+range_matched_3NF,0,+,850,806,1e-10,0.5,-37.3971594521,-40.6888804209,-36.4189011483,-35.3091603341,-3.29172096878
+range_matched_3NF,0,+,850,806,1e-10,1,-37.336461682,-40.4508365183,-34.7654029002,-33.0668277036,-3.11437483633
+range_matched_3NF,0,+,850,806,1e-10,2,-37.0944100127,-39.5424643888,-30.9958035244,-28.738888614,-2.44805437617
+range_matched_3NF,0,+,850,806,1e-10,4,-36.137330459,-36.2399811756,-21.3887650347,-18.235536631,-0.102650716621
+range_matched_3NF,0,+,850,806,1e-10,8,-32.4553752404,-24.9711339433,1.06554309555,7.2428589159,7.48424129713
+range_matched_3NF,0,+,850,806,1e-10,12,-26.6975905385,-8.97783189161,27.6858455852,37.3801894211,17.7197586469
+range_matched_3NF,0,+,850,806,1e-10,20,-10.1668388421,33.2086495011,89.9887871239,106.514525657,43.3754883432
+range_matched_3NF,0,+,850,806,1e-10,73.2702135931,188.313610797,471.778199273,643.463861458,677.45452933,283.464588476
+range_matched_3NF,1,-,850,808,1e-10,0,-37.4174087518,-37.5862292464,-37.2794149327,-37.2772917209,-0.168820494659
+range_matched_3NF,1,-,850,808,1e-10,0.25,-37.4123456404,-37.001124399,-36.1656344699,-36.1235323959,0.411221241428
+range_matched_3NF,1,-,850,808,1e-10,0.5,-37.3971594521,-36.2473249597,-35.3160808088,-34.7419451704,1.14983449245
+range_matched_3NF,1,-,850,808,1e-10,1,-37.336461682,-34.9273518114,-32.2200741045,-31.9013540014,2.40910987062
+range_matched_3NF,1,-,850,808,1e-10,2,-37.0944100127,-31.6647110926,-28.1111483003,-26.703148103,5.42969892009
+range_matched_3NF,1,-,850,808,1e-10,4,-36.137330459,-24.3474669537,-18.5563383085,-13.0560941813,11.7898635053
+range_matched_3NF,1,-,850,808,1e-10,8,-32.4553752404,-5.00716520217,1.52368259451,15.2387964975,27.4482100382
+range_matched_3NF,1,-,850,808,1e-10,12,-26.6975905385,18.6894908138,24.8341954165,47.937465123,45.3870813523
+range_matched_3NF,1,-,850,808,1e-10,20,-10.1668388421,75.1024985872,79.8964175137,121.027505701,85.2693374293
+range_matched_3NF,1,-,850,808,1e-10,73.2702135931,188.313610797,581.604406496,584.015160372,733.755762907,393.290795699
+range_matched_3NF,2,+,850,847,1e-10,0,-37.4174087518,-37.5570644823,-37.5456747859,-37.2515461979,-0.139655730526
+range_matched_3NF,2,+,850,847,1e-10,0.25,-37.4123456404,-37.5197107987,-36.7377142081,-35.9351303444,-0.107365158299
+range_matched_3NF,2,+,850,847,1e-10,0.5,-37.3971594521,-37.4433786117,-35.5668105531,-34.6041844512,-0.0462191595837
+range_matched_3NF,2,+,850,847,1e-10,1,-37.336461682,-37.1637137428,-33.6612603466,-31.7260979046,0.172747939146
+range_matched_3NF,2,+,850,847,1e-10,2,-37.0944100127,-36.1693844973,-28.8466851213,-26.3961969036,0.925025515403
+range_matched_3NF,2,+,850,847,1e-10,4,-36.137330459,-32.7299432995,-19.2352648048,-14.6732477864,3.4073871595
+range_matched_3NF,2,+,850,847,1e-10,8,-32.4553752404,-21.4461644677,3.63948798992,10.9259621553,11.0092107727
+range_matched_3NF,2,+,850,847,1e-10,12,-26.6975905385,-5.64033651338,30.3756646848,39.9160184175,21.0572540251
+range_matched_3NF,2,+,850,847,1e-10,20,-10.1668388421,35.9368791459,91.9282609793,103.744830554,46.103717988
+range_matched_3NF,2,+,850,847,1e-10,73.2702135931,188.313610797,471.778203404,643.549932361,661.588881771,283.464592606
+range_matched_3NF,0,+,1200,1152,1e-10,0,-37.4174087518,-40.8048225907,-37.6095680403,-37.3081185714,-3.3874138389
+range_matched_3NF,0,+,1200,1152,1e-10,0.25,-37.4123456404,-40.7845457236,-37.1247800465,-36.4091363552,-3.37220008317
+range_matched_3NF,0,+,1200,1152,1e-10,0.5,-37.3971594521,-40.724046243,-36.422655162,-35.3227604614,-3.32688679084
+range_matched_3NF,0,+,1200,1152,1e-10,1,-37.336461682,-40.4861433421,-34.7877465734,-33.1245841941,-3.14968166015
+range_matched_3NF,0,+,1200,1152,1e-10,2,-37.0944100127,-39.5781892734,-31.0314653476,-28.8299903037,-2.48377926077
+range_matched_3NF,0,+,1200,1152,1e-10,4,-36.137330459,-36.2774630342,-21.5691841548,-18.4748812916,-0.140132575151
+range_matched_3NF,0,+,1200,1152,1e-10,8,-32.4553752404,-25.0074819559,0.869216159331,7.039900527,7.4478932845
+range_matched_3NF,0,+,1200,1152,1e-10,12,-26.6975905385,-9.00468364538,27.5482494227,37.1866996845,17.6929068931
+range_matched_3NF,0,+,1200,1152,1e-10,20,-10.1668388421,33.2031204781,89.8420813528,106.380782964,43.3699593203
+range_matched_3NF,0,+,1200,1152,1e-10,73.2702135931,188.313610797,471.778195687,643.457999964,677.45006907,283.464584889
+range_matched_3NF,1,-,1200,1156,1e-10,0,-37.4174087518,-37.5869795092,-37.2832264094,-37.2804971846,-0.169570757447
+range_matched_3NF,1,-,1200,1156,1e-10,0.25,-37.4123456404,-37.0068376621,-36.1755074736,-36.1538392041,0.40550797835
+range_matched_3NF,1,-,1200,1156,1e-10,0.5,-37.3971594521,-36.270951785,-35.3495153368,-34.7587902695,1.12620766718
+range_matched_3NF,1,-,1200,1156,1e-10,1,-37.336461682,-34.9686361223,-32.4736240486,-32.0341015443,2.36782555964
+range_matched_3NF,1,-,1200,1156,1e-10,2,-37.0944100127,-31.7922727362,-28.297863421,-26.8191007874,5.30213727648
+range_matched_3NF,1,-,1200,1156,1e-10,4,-36.137330459,-24.4741539885,-18.8605441516,-13.9064807219,11.6631764705
+range_matched_3NF,1,-,1200,1156,1e-10,8,-32.4553752404,-5.27192001129,1.0652353618,14.631241159,27.1834552291
+range_matched_3NF,1,-,1200,1156,1e-10,12,-26.6975905385,18.4538541465,24.4132789232,47.1892105294,45.151444685
+range_matched_3NF,1,-,1200,1156,1e-10,20,-10.1668388421,75.0482416252,79.7533441342,120.550362935,85.2150804674
+range_matched_3NF,1,-,1200,1156,1e-10,73.2702135931,188.313610797,581.604354314,584.015060176,733.374108524,393.290743516
+range_matched_3NF,2,+,1200,1194,1e-10,0,-37.4174087518,-37.6810289392,-37.5560750605,-37.2525365064,-0.263620187405
+range_matched_3NF,2,+,1200,1194,1e-10,0.25,-37.4123456404,-37.6544492223,-36.7401962683,-35.9406105034,-0.242103581821
+range_matched_3NF,2,+,1200,1194,1e-10,0.5,-37.3971594521,-37.5790949607,-35.5837875888,-34.659831789,-0.181935508567
+range_matched_3NF,2,+,1200,1194,1e-10,1,-37.336461682,-37.301162725,-33.7009094333,-31.9020972725,0.0352989569238
+range_matched_3NF,2,+,1200,1194,1e-10,2,-37.0944100127,-36.3098292909,-28.991224415,-26.7597111509,0.784580721799
+range_matched_3NF,2,+,1200,1194,1e-10,4,-36.137330459,-32.8719023838,-19.4965625377,-15.3594909823,3.26542807523
+range_matched_3NF,2,+,1200,1194,1e-10,8,-32.4553752404,-21.5425777125,3.18003782259,9.64640353223,10.9127975279
+range_matched_3NF,2,+,1200,1194,1e-10,12,-26.6975905385,-5.68619784186,29.8533731379,38.5416150247,21.0113926966
+range_matched_3NF,2,+,1200,1194,1e-10,20,-10.1668388421,35.9247775816,91.7769024374,103.112228558,46.0916164237
+range_matched_3NF,2,+,1200,1194,1e-10,73.2702135931,188.313610797,471.778194803,643.529465868,661.501611784,283.464584005
+range_matched_3NF,0,+,1200,1138,8e-10,0,-37.4174087518,-40.804749041,,,-3.38734028919
+range_matched_3NF,0,+,1200,1138,8e-10,0.25,-37.4123456404,-40.7844717833,,,-3.3721261429
+range_matched_3NF,0,+,1200,1138,8e-10,0.5,-37.3971594521,-40.7239711943,,,-3.3268117422
+range_matched_3NF,0,+,1200,1138,8e-10,1,-37.336461682,-40.4860644151,,,-3.1496027331
+range_matched_3NF,0,+,1200,1138,8e-10,2,-37.0944100127,-39.5781001279,,,-2.48369011524
+range_matched_3NF,0,+,1200,1138,8e-10,4,-36.137330459,-36.2773613031,,,-0.140030844082
+range_matched_3NF,0,+,1200,1138,8e-10,8,-32.4553752404,-25.007405505,,,7.4479697354
+range_matched_3NF,0,+,1200,1138,8e-10,12,-26.6975905385,-9.00463576111,,,17.6929547774
+range_matched_3NF,0,+,1200,1138,8e-10,20,-10.1668388421,33.2031799177,,,43.3700187598
+range_matched_3NF,0,+,1200,1138,8e-10,73.2702135931,188.313610797,471.778198798,,,283.464588001
+range_matched_3NF,1,-,1200,1153,8e-10,0,-37.4174087518,-37.5869795001,,,-0.169570748356
+range_matched_3NF,1,-,1200,1153,8e-10,0.25,-37.4123456404,-37.0068373933,,,0.405508247114
+range_matched_3NF,1,-,1200,1153,8e-10,0.5,-37.3971594521,-36.270947121,,,1.12621233111
+range_matched_3NF,1,-,1200,1153,8e-10,1,-37.336461682,-34.9686260623,,,2.36783561966
+range_matched_3NF,1,-,1200,1153,8e-10,2,-37.0944100127,-31.7922384901,,,5.30217152255
+range_matched_3NF,1,-,1200,1153,8e-10,4,-36.137330459,-24.4738197158,,,11.6635107432
+range_matched_3NF,1,-,1200,1153,8e-10,8,-32.4553752404,-5.27189506325,,,27.1834801771
+range_matched_3NF,1,-,1200,1153,8e-10,12,-26.6975905385,18.4546026365,,,45.152193175
+range_matched_3NF,1,-,1200,1153,8e-10,20,-10.1668388421,75.0482890689,,,85.2151279111
+range_matched_3NF,1,-,1200,1153,8e-10,73.2702135931,188.313610797,581.604372699,,,393.290761902
+range_matched_3NF,2,+,1200,1182,8e-10,0,-37.4174087518,-37.679729115,,,-0.262320363193
+range_matched_3NF,2,+,1200,1182,8e-10,0.25,-37.4123456404,-37.6531294861,,,-0.24078384568
+range_matched_3NF,2,+,1200,1182,8e-10,0.5,-37.3971594521,-37.577740546,,,-0.180581093839
+range_matched_3NF,2,+,1200,1182,8e-10,1,-37.336461682,-37.2997218834,,,0.0367397985393
+range_matched_3NF,2,+,1200,1182,8e-10,2,-37.0944100127,-36.3082117145,,,0.786198298174
+range_matched_3NF,2,+,1200,1182,8e-10,4,-36.137330459,-32.8700807928,,,3.26724966622
+range_matched_3NF,2,+,1200,1182,8e-10,8,-32.4553752404,-21.5410555086,,,10.9143197318
+range_matched_3NF,2,+,1200,1182,8e-10,12,-26.6975905385,-5.68531096438,,,21.0122795741
+range_matched_3NF,2,+,1200,1182,8e-10,20,-10.1668388421,35.9250211293,,,46.0918599714
+range_matched_3NF,2,+,1200,1182,8e-10,73.2702135931,188.313610797,471.778200369,,,283.464589572
+range_matched_3NF,0,+,1900,1814,1e-10,0,-37.4174087518,-40.8585068251,-37.6533739712,-37.6509069972,-3.44109807335
+range_matched_3NF,0,+,1900,1814,1e-10,0.25,-37.4123456404,-40.8382952691,-37.1438702438,-36.5852390417,-3.42594962861
+range_matched_3NF,0,+,1900,1814,1e-10,0.5,-37.3971594521,-40.7779545306,-36.476423807,-35.38453236,-3.38079507845
+range_matched_3NF,0,+,1900,1814,1e-10,1,-37.336461682,-40.5403506391,-34.8996683137,-33.2715796628,-3.2038889571
+range_matched_3NF,0,+,1900,1814,1e-10,2,-37.0944100127,-39.6310044268,-31.1084148655,-28.9668728289,-2.53659441416
+range_matched_3NF,0,+,1900,1814,1e-10,4,-36.137330459,-36.3214218746,-21.9258812592,-18.7511316775,-0.184091415602
+range_matched_3NF,0,+,1900,1814,1e-10,8,-32.4553752404,-25.0362147975,0.667468313735,6.84797451953,7.4191604429
+range_matched_3NF,0,+,1900,1814,1e-10,12,-26.6975905385,-9.01996651431,27.3753790181,37.0593543887,17.6776240242
+range_matched_3NF,0,+,1900,1814,1e-10,20,-10.1668388421,33.2001090415,89.7724347746,106.326579138,43.3669478836
+range_matched_3NF,0,+,1900,1814,1e-10,73.2702135931,188.313610797,471.778194018,643.455484656,677.447881705,283.46458322
+range_matched_3NF,1,-,1900,1831,1e-10,0,-37.4174087518,-37.6521517014,-37.6465160882,-37.623544223,-0.23474294961
+range_matched_3NF,1,-,1900,1831,1e-10,0.25,-37.4123456404,-37.0197371764,-36.5233722027,-36.1901111618,0.392608464012
+range_matched_3NF,1,-,1900,1831,1e-10,0.5,-37.3971594521,-36.3586869786,-35.4029420611,-34.8974474638,1.03847247356
+range_matched_3NF,1,-,1900,1831,1e-10,1,-37.336461682,-35.0025306191,-33.1266584214,-32.3977526191,2.3339310629
+range_matched_3NF,1,-,1900,1831,1e-10,2,-37.0944100127,-31.9658497857,-28.5694528007,-27.2074720122,5.128560227
+range_matched_3NF,1,-,1900,1831,1e-10,4,-36.137330459,-24.597763824,-19.6484767825,-14.9312490038,11.5395666351
+range_matched_3NF,1,-,1900,1831,1e-10,8,-32.4553752404,-5.36318622795,0.543502388611,14.1399470571,27.0921890124
+range_matched_3NF,1,-,1900,1831,1e-10,12,-26.6975905385,18.3496354438,24.1731484845,46.7604731858,45.0472259823
+range_matched_3NF,1,-,1900,1831,1e-10,20,-10.1668388421,75.0008626674,79.6662912544,120.100003977,85.1677015095
+range_matched_3NF,1,-,1900,1831,1e-10,73.2702135931,188.313610797,581.604340249,584.015015397,732.615150385,393.290729451
+range_matched_3NF,2,+,1900,1861,1e-10,0,-37.4174087518,-37.7745212774,-37.651624707,-37.6428352564,-0.357112525593
+range_matched_3NF,2,+,1900,1861,1e-10,0.25,-37.4123456404,-37.7487206019,-36.7529532191,-36.2323885455,-0.336374961458
+range_matched_3NF,2,+,1900,1861,1e-10,0.5,-37.3971594521,-37.674846066,-35.7780316935,-34.788930201,-0.277686613877
+range_matched_3NF,2,+,1900,1861,1e-10,1,-37.336461682,-37.3995131537,-33.753937908,-32.2148363849,-0.0630514717623
+range_matched_3NF,2,+,1900,1861,1e-10,2,-37.0944100127,-36.4091130263,-29.3900659018,-27.0608138403,0.685296986363
+range_matched_3NF,2,+,1900,1861,1e-10,4,-36.137330459,-32.9747533853,-19.7317929193,-16.006684037,3.16257707369
+range_matched_3NF,2,+,1900,1861,1e-10,8,-32.4553752404,-21.6231356398,2.84186255649,9.12917164933,10.8322396006
+range_matched_3NF,2,+,1900,1861,1e-10,12,-26.6975905385,-5.74102601173,29.5368874656,37.7965665906,20.9565645267
+range_matched_3NF,2,+,1900,1861,1e-10,20,-10.1668388421,35.9013963168,91.5799196163,102.371020916,46.0682351589
+range_matched_3NF,2,+,1900,1861,1e-10,73.2702135931,188.313610797,471.778194355,643.460080519,661.110478841,283.464583557
+range_matched_3NF,0,+,2400,2098,1e-10,0,-37.4174087518,-40.8626571381,-37.6533768299,-37.6509105953,-3.44524838632
+range_matched_3NF,0,+,2400,2098,1e-10,0.25,-37.4123456404,-40.8424450171,-37.1439663251,-36.5856095573,-3.43009937663
+range_matched_3NF,0,+,2400,2098,1e-10,0.5,-37.3971594521,-40.782102056,-36.4767119914,-35.3848009068,-3.38494260389
+range_matched_3NF,0,+,2400,2098,1e-10,1,-37.336461682,-40.5444842352,-34.9004799744,-33.2745897248,-3.20802255319
+range_matched_3NF,0,+,2400,2098,1e-10,2,-37.0944100127,-39.6350474513,-31.1121510907,-28.9753936021,-2.54063743865
+range_matched_3NF,0,+,2400,2098,1e-10,4,-36.137330459,-36.3250167625,-21.9352678175,-18.766453393,-0.187686303461
+range_matched_3NF,0,+,2400,2098,1e-10,8,-32.4553752404,-25.0383651957,0.649104671387,6.82064984691,7.41701004473
+range_matched_3NF,0,+,2400,2098,1e-10,12,-26.6975905385,-9.02096265603,27.3590582177,37.0301350996,17.6766278824
+range_matched_3NF,0,+,2400,2098,1e-10,20,-10.1668388421,33.1999068034,89.7657057018,106.315363543,43.3667456455
+range_matched_3NF,0,+,2400,2098,1e-10,73.2702135931,188.313610797,471.778193532,643.455059077,677.447688051,283.464582735
+range_matched_3NF,1,-,2400,2177,1e-10,0,-37.4174087518,-37.6521517268,-37.6465173281,-37.6235507299,-0.234742975002
+range_matched_3NF,1,-,2400,2177,1e-10,0.25,-37.4123456404,-37.0198570558,-36.5238154899,-36.1902017433,0.39248858463
+range_matched_3NF,1,-,2400,2177,1e-10,0.5,-37.3971594521,-36.359375187,-35.4042875271,-34.8983477563,1.0377842651
+range_matched_3NF,1,-,2400,2177,1e-10,1,-37.336461682,-35.005602332,-33.1302272287,-32.4065371125,2.33085934996
+range_matched_3NF,1,-,2400,2177,1e-10,2,-37.0944100127,-31.978629925,-28.5834420679,-27.2340463417,5.11578008769
+range_matched_3NF,1,-,2400,2177,1e-10,4,-36.137330459,-24.6296057003,-19.7150366746,-14.9677106867,11.5077247588
+range_matched_3NF,1,-,2400,2177,1e-10,8,-32.4553752404,-5.40250487654,0.44745861839,14.0339791779,27.0528703639
+range_matched_3NF,1,-,2400,2177,1e-10,12,-26.6975905385,18.3176882715,24.0977291122,46.5329720005,45.01527881
+range_matched_3NF,1,-,2400,2177,1e-10,20,-10.1668388421,74.9878768879,79.6402608474,119.8898699,85.15471573
+range_matched_3NF,1,-,2400,2177,1e-10,73.2702135931,188.313610797,581.604337627,584.01501558,732.602480035,393.290726829
+range_matched_3NF,2,+,2400,2200,1e-10,0,-37.4174087518,-37.8026924662,-37.6516247077,-37.6428354633,-0.385283714421
+range_matched_3NF,2,+,2400,2200,1e-10,0.25,-37.4123456404,-37.7770707484,-36.7531679665,-36.2329281106,-0.364725107993
+range_matched_3NF,2,+,2400,2200,1e-10,0.5,-37.3971594521,-37.7034487586,-35.7790075813,-34.7910283029,-0.30628930649
+range_matched_3NF,2,+,2400,2200,1e-10,1,-37.336461682,-37.4282873834,-33.7572352859,-32.2347903118,-0.0918257013788
+range_matched_3NF,2,+,2400,2200,1e-10,2,-37.0944100127,-36.4365459653,-29.4086150614,-27.137864949,0.657864047336
+range_matched_3NF,2,+,2400,2200,1e-10,4,-36.137330459,-32.9970395117,-19.8161769392,-16.206968619,3.14029094728
+range_matched_3NF,2,+,2400,2200,1e-10,8,-32.4553752404,-21.6391337362,2.7351492299,8.88071457404,10.8162415042
+range_matched_3NF,2,+,2400,2200,1e-10,12,-26.6975905385,-5.75193232155,29.4443446872,37.4876822958,20.9456582169
+range_matched_3NF,2,+,2400,2200,1e-10,20,-10.1668388421,35.8971645233,91.5197899195,102.12396486,46.0640033654
+range_matched_3NF,2,+,2400,2200,1e-10,73.2702135931,188.313610797,471.778193743,643.455580138,661.101945725,283.464582945
+range_matched_3NF,0,+,2400,1966,8e-10,0,-37.4174087518,-40.8620598646,,,-3.44465111284
+range_matched_3NF,0,+,2400,1966,8e-10,0.25,-37.4123456404,-40.8418472316,,,-3.42950159112
+range_matched_3NF,0,+,2400,1966,8e-10,0.5,-37.3971594521,-40.7815028579,,,-3.38434340573
+range_matched_3NF,0,+,2400,1966,8e-10,1,-37.336461682,-40.5438806397,,,-3.20741895777
+range_matched_3NF,0,+,2400,1966,8e-10,2,-37.0944100127,-39.6344360092,,,-2.54002599658
+range_matched_3NF,0,+,2400,1966,8e-10,4,-36.137330459,-36.3244330817,,,-0.187102622641
+range_matched_3NF,0,+,2400,1966,8e-10,8,-32.4553752404,-25.0380124302,,,7.41736281016
+range_matched_3NF,0,+,2400,1966,8e-10,12,-26.6975905385,-9.02081901672,,,17.6767715218
+range_matched_3NF,0,+,2400,1966,8e-10,20,-10.1668388421,33.1999425214,,,43.3667813635
+range_matched_3NF,0,+,2400,1966,8e-10,73.2702135931,188.313610797,471.778195589,,,283.464584791
+range_matched_3NF,1,-,2400,2109,8e-10,0,-37.4174087518,-37.6521517228,,,-0.23474297102
+range_matched_3NF,1,-,2400,2109,8e-10,0.25,-37.4123456404,-37.0198516815,,,0.392493958912
+range_matched_3NF,1,-,2400,2109,8e-10,0.5,-37.3971594521,-36.3593465733,,,1.03781287881
+range_matched_3NF,1,-,2400,2109,8e-10,1,-37.336461682,-35.0055418843,,,2.33091979771
+range_matched_3NF,1,-,2400,2109,8e-10,2,-37.0944100127,-31.9782229536,,,5.11618705902
+range_matched_3NF,1,-,2400,2109,8e-10,4,-36.137330459,-24.6287301907,,,11.5086002683
+range_matched_3NF,1,-,2400,2109,8e-10,8,-32.4553752404,-5.40149014269,,,27.0538850977
+range_matched_3NF,1,-,2400,2109,8e-10,12,-26.6975905385,18.3193706829,,,45.0169612214
+range_matched_3NF,1,-,2400,2109,8e-10,20,-10.1668388421,74.9886111297,,,85.1554499718
+range_matched_3NF,1,-,2400,2109,8e-10,73.2702135931,188.313610797,581.604347055,,,393.290736257
+range_matched_3NF,2,+,2400,2105,8e-10,0,-37.4174087518,-37.8003894569,,,-0.382980705114
+range_matched_3NF,2,+,2400,2105,8e-10,0.25,-37.4123456404,-37.7747475527,,,-0.362401912233
+range_matched_3NF,2,+,2400,2105,8e-10,0.5,-37.3971594521,-37.7010869036,,,-0.303927451477
+range_matched_3NF,2,+,2400,2105,8e-10,1,-37.336461682,-37.4258495757,,,-0.089387893708
+range_matched_3NF,2,+,2400,2105,8e-10,2,-37.0944100127,-36.4340934605,,,0.660316552138
+range_matched_3NF,2,+,2400,2105,8e-10,4,-36.137330459,-32.9950342542,,,3.14229620486
+range_matched_3NF,2,+,2400,2105,8e-10,8,-32.4553752404,-21.6380406514,,,10.817334589
+range_matched_3NF,2,+,2400,2105,8e-10,12,-26.6975905385,-5.75136142579,,,20.9462291127
+range_matched_3NF,2,+,2400,2105,8e-10,20,-10.1668388421,35.8973990012,,,46.0642378434
+range_matched_3NF,2,+,2400,2105,8e-10,73.2702135931,188.313610797,471.778198818,,,283.464588021
+harder_3NF,0,+,500,458,1e-10,0,-30.1008323267,-30.2218438694,-29.9892105672,-29.9167344483,-0.12101154271
+harder_3NF,0,+,500,458,1e-10,0.25,-30.0962948814,-29.8675544932,-29.2950416303,-28.9903184699,0.228740388206
+harder_3NF,0,+,500,458,1e-10,0.5,-30.0826867035,-29.5088198899,-28.6527029804,-27.8785647081,0.57386681357
+harder_3NF,0,+,500,458,1e-10,1,-30.0283159572,-28.9233661241,-26.5842985404,-25.2268580658,1.10494983312
+harder_3NF,0,+,500,458,1e-10,2,-29.8117999584,-27.5081201897,-22.9402376933,-20.5327246233,2.30367976868
+harder_3NF,0,+,500,458,1e-10,4,-28.9598813803,-23.831248853,-12.1545840264,-8.70199028105,5.12863252732
+harder_3NF,0,+,500,458,1e-10,8,-25.7255509579,-12.5998842429,10.5688639137,15.3851922892,13.125666715
+harder_3NF,0,+,500,458,1e-10,12,-20.7464162371,2.48431950988,35.4975365958,42.9817153679,23.230735747
+harder_3NF,0,+,500,458,1e-10,20,-6.68146212533,40.3531525259,94.9175609179,106.480486449,47.0346146512
+harder_3NF,0,+,500,458,1e-10,165.8842932,555.28599971,1275.45574961,1624.11184408,1657.25963157,720.169749902
+harder_3NF,1,-,500,458,1e-10,0,-30.1008323267,-30.1927995348,-29.8926285699,-29.8728688049,-0.0919672081091
+harder_3NF,1,-,500,458,1e-10,0.25,-30.0962948814,-29.5948068234,-28.7760897666,-28.6099046142,0.501488058003
+harder_3NF,1,-,500,458,1e-10,0.5,-30.0826867035,-28.7505816819,-27.6968903172,-27.3496253377,1.33210502164
+harder_3NF,1,-,500,458,1e-10,1,-30.0283159572,-27.2509046529,-24.5290629428,-23.8287695275,2.77741130431
+harder_3NF,1,-,500,458,1e-10,2,-29.8117999584,-23.5134491575,-18.8524348815,-18.4811062608,6.2983508009
+harder_3NF,1,-,500,458,1e-10,4,-28.9598813803,-15.5166015689,-7.18139080247,-4.21450673863,13.4432798114
+harder_3NF,1,-,500,458,1e-10,8,-25.7255509579,3.41157222908,12.5910840773,24.7628906251,29.137123187
+harder_3NF,1,-,500,458,1e-10,12,-20.7464162371,26.5453573014,35.5475580048,54.4970284018,47.2917735385
+harder_3NF,1,-,500,458,1e-10,20,-6.68146212533,77.293591161,86.4704280604,126.676477511,83.9750532863
+harder_3NF,1,-,500,458,1e-10,165.8842932,555.28599971,1468.65932834,1482.30777449,1814.84945383,913.373328628
+harder_3NF,2,+,500,500,1e-10,0,-30.1008323267,-30.1616860506,-29.8660386272,-29.7619757453,-0.0608537239017
+harder_3NF,2,+,500,500,1e-10,0.25,-30.0962948814,-29.353121392,-28.5504449397,-28.1616121479,0.743173489409
+harder_3NF,2,+,500,500,1e-10,0.5,-30.0826867035,-28.2103221678,-27.3070909809,-26.7896355681,1.87236453569
+harder_3NF,2,+,500,500,1e-10,1,-30.0283159572,-26.5043714926,-23.8586232542,-23.6912400881,3.52394446469
+harder_3NF,2,+,500,500,1e-10,2,-29.8117999584,-23.2888405436,-20.2512353608,-16.8854406448,6.52295941474
+harder_3NF,2,+,500,500,1e-10,4,-28.9598813803,-18.6483563637,-8.41892266615,-3.55010015137,10.3115250166
+harder_3NF,2,+,500,500,1e-10,8,-25.7255509579,-6.59606504012,13.7616099776,20.5022771459,19.1294859178
+harder_3NF,2,+,500,500,1e-10,12,-20.7464162371,8.52851320451,41.7623063123,48.9396773617,29.2749294416
+harder_3NF,2,+,500,500,1e-10,20,-6.68146212533,46.5905414255,98.9565709752,111.873812176,53.2720035508
+harder_3NF,2,+,500,500,1e-10,165.8842932,555.28599971,1275.45577093,1625.66399991,1645.16513418,720.169771221
+harder_3NF,0,+,850,808,1e-10,0,-30.1008323267,-30.2785452796,-30.0589477625,-29.9765522202,-0.177712952877
+harder_3NF,0,+,850,808,1e-10,0.25,-30.0962948814,-29.9415023388,-29.4004891614,-29.0554160258,0.154792542535
+harder_3NF,0,+,850,808,1e-10,0.5,-30.0826867035,-29.6164437606,-28.7426654933,-27.9434421493,0.466242942868
+harder_3NF,0,+,850,808,1e-10,1,-30.0283159572,-29.0671298264,-26.7825412759,-25.3563401369,0.961186130828
+harder_3NF,0,+,850,808,1e-10,2,-29.8117999584,-27.7196659572,-23.0649790497,-20.6588697781,2.09213400116
+harder_3NF,0,+,850,808,1e-10,4,-28.9598813803,-24.0365519978,-13.0350019899,-9.45857168292,4.92332938248
+harder_3NF,0,+,850,808,1e-10,8,-25.7255509579,-12.8970483776,9.55874517145,14.5323458334,12.8285025803
+harder_3NF,0,+,850,808,1e-10,12,-20.7464162371,2.07670781186,35.1015184029,42.3381860477,22.8231240489
+harder_3NF,0,+,850,808,1e-10,20,-6.68146212533,40.0766737132,93.6151137959,105.588957142,46.7581358385
+harder_3NF,0,+,850,808,1e-10,165.8842932,555.28599971,1275.45569166,1623.70247444,1657.09144292,720.169691947
+harder_3NF,1,-,850,808,1e-10,0,-30.1008323267,-30.2491231625,-29.9512026081,-29.9297969317,-0.148290835758
+harder_3NF,1,-,850,808,1e-10,0.25,-30.0962948814,-29.6492385515,-28.8378672004,-28.6748135599,0.447056329861
+harder_3NF,1,-,850,808,1e-10,0.5,-30.0826867035,-28.8110867137,-27.7677432387,-27.4066311745,1.27159998977
+harder_3NF,1,-,850,808,1e-10,1,-30.0283159572,-27.3192654575,-24.5952377209,-24.0813330231,2.70905049978
+harder_3NF,1,-,850,808,1e-10,2,-29.8117999584,-23.7128556002,-19.379737974,-18.75016859,6.09894435811
+harder_3NF,1,-,850,808,1e-10,4,-28.9598813803,-15.7911248945,-7.98014650193,-5.50356652039,13.1687564857
+harder_3NF,1,-,850,808,1e-10,8,-25.7255509579,3.01459047901,12.0482503014,23.1360009436,28.7401414369
+harder_3NF,1,-,850,808,1e-10,12,-20.7464162371,25.5202875639,34.5557335658,53.5988338827,46.266703801
+harder_3NF,1,-,850,808,1e-10,20,-6.68146212533,76.6014212415,85.4595061955,123.641988095,83.2828833669
+harder_3NF,1,-,850,808,1e-10,165.8842932,555.28599971,1468.64138824,1482.3055765,1813.77681691,913.35538853
+harder_3NF,2,+,850,849,1e-10,0,-30.1008323267,-30.2187065793,-29.9238669673,-29.8190885976,-0.11787425256
+harder_3NF,2,+,850,849,1e-10,0.25,-30.0962948814,-29.4095131416,-28.6116551719,-28.230319202,0.686781739812
+harder_3NF,2,+,850,849,1e-10,0.5,-30.0826867035,-28.2759031466,-27.3874163357,-26.8524128359,1.80678355692
+harder_3NF,2,+,850,849,1e-10,1,-30.0283159572,-26.5873805933,-24.0705845739,-23.8934632905,3.44093536392
+harder_3NF,2,+,850,849,1e-10,2,-29.8117999584,-23.4566032538,-20.4086433741,-17.6670769846,6.35519670455
+harder_3NF,2,+,850,849,1e-10,4,-28.9598813803,-18.8530300628,-9.13821898255,-5.02667415908,10.1068513175
+harder_3NF,2,+,850,849,1e-10,8,-25.7255509579,-6.93414056694,13.4155084226,19.8126976926,18.791410391
+harder_3NF,2,+,850,849,1e-10,12,-20.7464162371,8.22359354403,40.3691541095,47.5327751325,28.9700097811
+harder_3NF,2,+,850,849,1e-10,20,-6.68146212533,46.3179081584,98.0904074498,109.767832558,52.9993702838
+harder_3NF,2,+,850,849,1e-10,165.8842932,555.28599971,1275.45570112,1624.8947023,1644.54783533,720.169701407
+harder_3NF,0,+,1200,1154,1e-10,0,-30.1008323267,-30.2861873363,-30.0750547796,-29.984462896,-0.185355009543
+harder_3NF,0,+,1200,1154,1e-10,0.25,-30.0962948814,-29.9623497258,-29.4384863321,-29.0678838529,0.133945155627
+harder_3NF,0,+,1200,1154,1e-10,0.5,-30.0826867035,-29.6586698611,-28.7701018097,-27.9561093004,0.424016842379
+harder_3NF,0,+,1200,1154,1e-10,1,-30.0283159572,-29.1285123658,-26.8359916166,-25.3847385609,0.899803591403
+harder_3NF,0,+,1200,1154,1e-10,2,-29.8117999584,-27.8037807485,-23.1003582273,-20.6963705189,2.0080192099
+harder_3NF,0,+,1200,1154,1e-10,4,-28.9598813803,-24.1421999806,-13.2374299125,-9.66581549863,4.81768139967
+harder_3NF,0,+,1200,1154,1e-10,8,-25.7255509579,-13.0553645661,9.23493157909,14.2691471153,12.6701863918
+harder_3NF,0,+,1200,1154,1e-10,12,-20.7464162371,1.88010373584,34.7056724932,41.9335298302,22.6265199729
+harder_3NF,0,+,1200,1154,1e-10,20,-6.68146212533,39.8920572599,93.2394890614,105.104926777,46.5735193852
+harder_3NF,0,+,1200,1154,1e-10,165.8842932,555.28599971,1275.45568992,1623.51912476,1657.04043848,720.16969021
+harder_3NF,1,-,1200,1158,1e-10,0,-30.1008323267,-30.2561088784,-29.9587178398,-29.9377087873,-0.155276551644
+harder_3NF,1,-,1200,1158,1e-10,0.25,-30.0962948814,-29.6565886344,-28.8496733186,-28.6855947651,0.439706246968
+harder_3NF,1,-,1200,1158,1e-10,0.5,-30.0826867035,-28.8208157711,-27.7809803777,-27.4193245135,1.26187093239
+harder_3NF,1,-,1200,1158,1e-10,1,-30.0283159572,-27.3317929071,-24.6176118855,-24.144559008,2.69652305012
+harder_3NF,1,-,1200,1158,1e-10,2,-29.8117999584,-23.7599861223,-19.4958648204,-18.8686419538,6.05181383609
+harder_3NF,1,-,1200,1158,1e-10,4,-28.9598813803,-15.9049706737,-8.22155664387,-5.85168918382,13.0549107066
+harder_3NF,1,-,1200,1158,1e-10,8,-25.7255509579,2.75296260137,11.3109520569,22.0631425258,28.4785135593
+harder_3NF,1,-,1200,1158,1e-10,12,-20.7464162371,25.0030355676,33.6198592271,52.9905982073,45.7494518046
+harder_3NF,1,-,1200,1158,1e-10,20,-6.68146212533,76.1657727069,84.6457421855,122.162675728,82.8472348322
+harder_3NF,1,-,1200,1158,1e-10,165.8842932,555.28599971,1468.63966182,1482.30537718,1813.44560884,913.353662105
+harder_3NF,2,+,1200,1195,1e-10,0,-30.1008323267,-30.2256893928,-29.931096215,-29.8266304591,-0.124857066042
+harder_3NF,2,+,1200,1195,1e-10,0.25,-30.0962948814,-29.4167003899,-28.6214489023,-28.2421737118,0.679594491514
+harder_3NF,2,+,1200,1195,1e-10,0.5,-30.0826867035,-28.2864291015,-27.4036359114,-26.8660665076,1.79625760203
+harder_3NF,2,+,1200,1195,1e-10,1,-30.0283159572,-26.6101688179,-24.2435709218,-23.9305119049,3.41814713935
+harder_3NF,2,+,1200,1195,1e-10,2,-29.8117999584,-23.618567452,-20.4886868035,-17.7823939858,6.19323250638
+harder_3NF,2,+,1200,1195,1e-10,4,-28.9598813803,-19.0786543286,-9.37282264166,-5.33980222888,9.88122705172
+harder_3NF,2,+,1200,1195,1e-10,8,-25.7255509579,-7.17408655467,13.2886006276,18.3984611765,18.5514644032
+harder_3NF,2,+,1200,1195,1e-10,12,-20.7464162371,8.03927207042,39.9816549187,44.9654305705,28.7856883075
+harder_3NF,2,+,1200,1195,1e-10,20,-6.68146212533,46.2151286794,97.6256026937,107.061305591,52.8965908047
+harder_3NF,2,+,1200,1195,1e-10,165.8842932,555.28599971,1275.45569316,1624.50892481,1644.27649621,720.169693453
+harder_3NF,0,+,1200,1148,8e-10,0,-30.1008323267,-30.286185334,,,-0.185353007274
+harder_3NF,0,+,1200,1148,8e-10,0.25,-30.0962948814,-29.9623014882,,,0.133993393222
+harder_3NF,0,+,1200,1148,8e-10,0.5,-30.0826867035,-29.6585629401,,,0.424123763435
+harder_3NF,0,+,1200,1148,8e-10,1,-30.0283159572,-29.1283181365,,,0.899997820775
+harder_3NF,0,+,1200,1148,8e-10,2,-29.8117999584,-27.8034200104,,,2.00837994793
+harder_3NF,0,+,1200,1148,8e-10,4,-28.9598813803,-24.1418127309,,,4.81806864938
+harder_3NF,0,+,1200,1148,8e-10,8,-25.7255509579,-13.0548899912,,,12.6706609667
+harder_3NF,0,+,1200,1148,8e-10,12,-20.7464162371,1.88116075726,,,22.6275769943
+harder_3NF,0,+,1200,1148,8e-10,20,-6.68146212533,39.8940857731,,,46.5755478984
+harder_3NF,0,+,1200,1148,8e-10,165.8842932,555.28599971,1275.45569864,,,720.169698929
+harder_3NF,1,-,1200,1156,8e-10,0,-30.1008323267,-30.2561088778,,,-0.155276551085
+harder_3NF,1,-,1200,1156,8e-10,0.25,-30.0962948814,-29.6565886252,,,0.439706256198
+harder_3NF,1,-,1200,1156,8e-10,0.5,-30.0826867035,-28.8208154428,,,1.26187126067
+harder_3NF,1,-,1200,1156,8e-10,1,-30.0283159572,-27.3317919375,,,2.69652401978
+harder_3NF,1,-,1200,1156,8e-10,2,-29.8117999584,-23.7599747821,,,6.05182517621
+harder_3NF,1,-,1200,1156,8e-10,4,-28.9598813803,-15.9049055375,,,13.0549758428
+harder_3NF,1,-,1200,1156,8e-10,8,-25.7255509579,2.75302151058,,,28.4785724685
+harder_3NF,1,-,1200,1156,8e-10,12,-20.7464162371,25.0031709084,,,45.7495871455
+harder_3NF,1,-,1200,1156,8e-10,20,-6.68146212533,76.1657830486,,,82.8472451739
+harder_3NF,1,-,1200,1156,8e-10,165.8842932,555.28599971,1468.63967761,,,913.353677903
+harder_3NF,2,+,1200,1184,8e-10,0,-30.1008323267,-30.225689392,,,-0.124857065235
+harder_3NF,2,+,1200,1184,8e-10,0.25,-30.0962948814,-29.4167002227,,,0.679594658668
+harder_3NF,2,+,1200,1184,8e-10,0.5,-30.0826867035,-28.2864243276,,,1.79626237591
+harder_3NF,2,+,1200,1184,8e-10,1,-30.0283159572,-26.6101083196,,,3.41820763767
+harder_3NF,2,+,1200,1184,8e-10,2,-29.8117999584,-23.6178263562,,,6.19397360215
+harder_3NF,2,+,1200,1184,8e-10,4,-28.9598813803,-19.077289279,,,9.88259210128
+harder_3NF,2,+,1200,1184,8e-10,8,-25.7255509579,-7.17203008369,,,18.5535208742
+harder_3NF,2,+,1200,1184,8e-10,12,-20.7464162371,8.04181910649,,,28.7882353436
+harder_3NF,2,+,1200,1184,8e-10,20,-6.68146212533,46.218891744,,,52.9003538693
+harder_3NF,2,+,1200,1184,8e-10,165.8842932,555.28599971,1275.45570282,,,720.169703106
+harder_3NF,0,+,1900,1835,1e-10,0,-30.1008323267,-30.2988755284,-30.1877145933,-30.1853016768,-0.1980432017
+harder_3NF,0,+,1900,1835,1e-10,0.25,-30.0962948814,-30.0202866735,-29.5774825575,-29.1300077242,0.0760082079071
+harder_3NF,0,+,1900,1835,1e-10,0.5,-30.0826867035,-29.7789537107,-28.8460948003,-28.0454038928,0.303732992815
+harder_3NF,0,+,1900,1835,1e-10,1,-30.0283159572,-29.2905445243,-27.1422931067,-25.7256221534,0.737771432956
+harder_3NF,0,+,1900,1835,1e-10,2,-29.8117999584,-28.0369479921,-23.2088718729,-20.9262265912,1.77485196625
+harder_3NF,0,+,1900,1835,1e-10,4,-28.9598813803,-24.3786772517,-13.8167274966,-10.4544076018,4.58120412858
+harder_3NF,0,+,1900,1835,1e-10,8,-25.7255509579,-13.288535846,8.58731545033,13.4845361114,12.4370151119
+harder_3NF,0,+,1900,1835,1e-10,12,-20.7464162371,1.63950631702,34.2344644732,41.232614594,22.3859225541
+harder_3NF,0,+,1900,1835,1e-10,20,-6.68146212533,39.7463923384,92.5256956296,104.450783968,46.4278544637
+harder_3NF,0,+,1900,1835,1e-10,165.8842932,555.28599971,1275.45568623,1623.43137583,1656.91272713,720.16968652
+harder_3NF,1,-,1900,1834,1e-10,0,-30.1008323267,-30.2706732212,-30.1867581628,-30.1775444601,-0.169840894478
+harder_3NF,1,-,1900,1834,1e-10,0.25,-30.0962948814,-29.6652882467,-29.080353617,-28.8718468374,0.43100663464
+harder_3NF,1,-,1900,1834,1e-10,0.5,-30.0826867035,-28.9277207036,-27.897070414,-27.5633246213,1.15496599989
+harder_3NF,1,-,1900,1834,1e-10,1,-30.0283159572,-27.3917648978,-25.2451995898,-24.8571988829,2.63655105942
+harder_3NF,1,-,1900,1834,1e-10,2,-29.8117999584,-23.9915044564,-19.9428437408,-19.4393151816,5.82029550197
+harder_3NF,1,-,1900,1834,1e-10,4,-28.9598813803,-16.2369223098,-9.85433218142,-7.25477037668,12.7229590705
+harder_3NF,1,-,1900,1834,1e-10,8,-25.7255509579,2.47462818124,10.0876388176,20.5232715125,28.2001791391
+harder_3NF,1,-,1900,1834,1e-10,12,-20.7464162371,24.5193266564,32.510534718,51.7365087167,45.2657428934
+harder_3NF,1,-,1900,1834,1e-10,20,-6.68146212533,75.6769037686,83.7526760013,120.572283175,82.358365894
+harder_3NF,1,-,1900,1834,1e-10,165.8842932,555.28599971,1468.63959817,1482.3053808,1812.72857571,913.353598462
+harder_3NF,2,+,1900,1879,1e-10,0,-30.1008323267,-30.244673409,-30.1862750654,-30.1757620367,-0.143841082325
+harder_3NF,2,+,1900,1879,1e-10,0.25,-30.0962948814,-29.4244882744,-28.820680642,-28.6382808863,0.671806606986
+harder_3NF,2,+,1900,1879,1e-10,0.5,-30.0826867035,-28.4569884639,-27.4951839454,-27.1012442476,1.62569823958
+harder_3NF,2,+,1900,1879,1e-10,1,-30.0283159572,-26.667561059,-25.1229372325,-24.0836422862,3.36075489821
+harder_3NF,2,+,1900,1879,1e-10,2,-29.8117999584,-24.0028422518,-20.8952706673,-18.4682100094,5.80895770653
+harder_3NF,2,+,1900,1879,1e-10,4,-28.9598813803,-19.4837825866,-10.6710787285,-6.84166993073,9.47609879369
+harder_3NF,2,+,1900,1879,1e-10,8,-25.7255509579,-7.63645578767,12.6335155038,16.6300207854,18.0890951702
+harder_3NF,2,+,1900,1879,1e-10,12,-20.7464162371,7.66989678414,38.4741373774,43.6631997749,28.4163130212
+harder_3NF,2,+,1900,1879,1e-10,20,-6.68146212533,45.9375163786,96.7985647465,104.911885139,52.6189785039
+harder_3NF,2,+,1900,1879,1e-10,165.8842932,555.28599971,1275.4556914,1623.73870633,1643.58026686,720.169691686
+harder_3NF,0,+,2400,2174,1e-10,0,-30.1008323267,-30.2996896549,-30.1886034591,-30.1862065387,-0.19885732819
+harder_3NF,0,+,2400,2174,1e-10,0.25,-30.0962948814,-30.0293243399,-29.5863127098,-29.1331211612,0.0669705415125
+harder_3NF,0,+,2400,2174,1e-10,0.5,-30.0826867035,-29.7949525464,-28.8536584066,-28.0473531371,0.287734157109
+harder_3NF,0,+,2400,2174,1e-10,1,-30.0283159572,-29.3124489833,-27.1509580449,-25.7338771556,0.71586697398
+harder_3NF,0,+,2400,2174,1e-10,2,-29.8117999584,-28.0630430587,-23.2186478556,-20.9477724608,1.74875689965
+harder_3NF,0,+,2400,2174,1e-10,4,-28.9598813803,-24.4037651504,-13.838476147,-10.543320513,4.55611622993
+harder_3NF,0,+,2400,2174,1e-10,8,-25.7255509579,-13.3059160114,8.53895664988,13.3972548228,12.4196349465
+harder_3NF,0,+,2400,2174,1e-10,12,-20.7464162371,1.62487253653,34.1754506278,41.1447397673,22.3712887736
+harder_3NF,0,+,2400,2174,1e-10,20,-6.68146212533,39.73262401,92.4639798427,104.393843657,46.4140861353
+harder_3NF,0,+,2400,2174,1e-10,165.8842932,555.28599971,1275.45568427,1623.42810183,1656.89525792,720.169684564
+harder_3NF,1,-,2400,2193,1e-10,0,-30.1008323267,-30.2711549689,-30.1867586626,-30.1776106574,-0.170322642218
+harder_3NF,1,-,2400,2193,1e-10,0.25,-30.0962948814,-29.6657072012,-29.0855558381,-28.8734448562,0.430587680185
+harder_3NF,1,-,2400,2193,1e-10,0.5,-30.0826867035,-28.9300968034,-27.9008826043,-27.5651342896,1.15258990016
+harder_3NF,1,-,2400,2193,1e-10,1,-30.0283159572,-27.3966115314,-25.2611388493,-24.8643709507,2.63170442581
+harder_3NF,1,-,2400,2193,1e-10,2,-29.8117999584,-24.0095962516,-20.0004515875,-19.4857500022,5.80220370675
+harder_3NF,1,-,2400,2193,1e-10,4,-28.9598813803,-16.27317097,-10.0243096839,-7.32175832353,12.6867104103
+harder_3NF,1,-,2400,2193,1e-10,8,-25.7255509579,2.42597900069,9.92718498113,20.4647460654,28.1515299586
+harder_3NF,1,-,2400,2193,1e-10,12,-20.7464162371,24.4751889727,32.3645953823,51.6107318492,45.2216052098
+harder_3NF,1,-,2400,2193,1e-10,20,-6.68146212533,75.6322328122,83.6191110915,120.431414001,82.3136949375
+harder_3NF,1,-,2400,2193,1e-10,165.8842932,555.28599971,1468.6394104,1482.30534238,1812.53547223,913.353410687
+harder_3NF,2,+,2400,2244,1e-10,0,-30.1008323267,-30.2452154934,-30.1862750826,-30.1757713444,-0.144383166649
+harder_3NF,2,+,2400,2244,1e-10,0.25,-30.0962948814,-29.4248362216,-28.8271363039,-28.6398297551,0.671458659752
+harder_3NF,2,+,2400,2244,1e-10,0.5,-30.0826867035,-28.4602208012,-27.503944372,-27.1038169656,1.62246590227
+harder_3NF,2,+,2400,2244,1e-10,1,-30.0283159572,-26.6870200596,-25.1999029957,-24.1407143567,3.34129589768
+harder_3NF,2,+,2400,2244,1e-10,2,-29.8117999584,-24.1009936886,-20.9436793169,-18.940839838,5.71080626975
+harder_3NF,2,+,2400,2244,1e-10,4,-28.9598813803,-19.5916088213,-10.7075344886,-7.45164944077,9.36827255896
+harder_3NF,2,+,2400,2244,1e-10,8,-25.7255509579,-7.7106951382,12.539236349,16.2788073251,18.0148558197
+harder_3NF,2,+,2400,2244,1e-10,12,-20.7464162371,7.61903921905,38.3715610368,43.422631364,28.3654554561
+harder_3NF,2,+,2400,2244,1e-10,20,-6.68146212533,45.9131830664,96.6492484611,104.547866841,52.5946451917
+harder_3NF,2,+,2400,2244,1e-10,165.8842932,555.28599971,1275.4556842,1623.46154726,1643.12401476,720.169684493
+harder_3NF,0,+,2400,2123,8e-10,0,-30.1008323267,-30.299666741,,,-0.198834414305
+harder_3NF,0,+,2400,2123,8e-10,0.25,-30.0962948814,-30.0289296011,,,0.0673652803012
+harder_3NF,0,+,2400,2123,8e-10,0.5,-30.0826867035,-29.7942576093,,,0.288429094248
+harder_3NF,0,+,2400,2123,8e-10,1,-30.0283159572,-29.3115421392,,,0.716773818043
+harder_3NF,0,+,2400,2123,8e-10,2,-29.8117999584,-28.0620051658,,,1.74979479259
+harder_3NF,0,+,2400,2123,8e-10,4,-28.9598813803,-24.4027121389,,,4.55716924141
+harder_3NF,0,+,2400,2123,8e-10,8,-25.7255509579,-13.3045403082,,,12.4210106497
+harder_3NF,0,+,2400,2123,8e-10,12,-20.7464162371,1.62674401367,,,22.3731602507
+harder_3NF,0,+,2400,2123,8e-10,20,-6.68146212533,39.7342299865,,,46.4156921119
+harder_3NF,0,+,2400,2123,8e-10,165.8842932,555.28599971,1275.45568994,,,720.16969023
+harder_3NF,1,-,2400,2162,8e-10,0,-30.1008323267,-30.2711537785,,,-0.170321451743
+harder_3NF,1,-,2400,2162,8e-10,0.25,-30.0962948814,-29.6657041531,,,0.430590728329
+harder_3NF,1,-,2400,2162,8e-10,0.5,-30.0826867035,-28.9300583312,,,1.15262837234
+harder_3NF,1,-,2400,2162,8e-10,1,-30.0283159572,-27.3965123579,,,2.63180359938
+harder_3NF,1,-,2400,2162,8e-10,2,-29.8117999584,-24.0091558438,,,5.80264411455
+harder_3NF,1,-,2400,2162,8e-10,4,-28.9598813803,-16.2720595937,,,12.6878217866
+harder_3NF,1,-,2400,2162,8e-10,8,-25.7255509579,2.42725407315,,,28.1528050311
+harder_3NF,1,-,2400,2162,8e-10,12,-20.7464162371,24.4763384975,,,45.2227547345
+harder_3NF,1,-,2400,2162,8e-10,20,-6.68146212533,75.6335643985,,,82.3150265239
+harder_3NF,1,-,2400,2162,8e-10,165.8842932,555.28599971,1468.63943109,,,913.353431384
+harder_3NF,2,+,2400,2205,8e-10,0,-30.1008323267,-30.2452150545,,,-0.144382727806
+harder_3NF,2,+,2400,2205,8e-10,0.25,-30.0962948814,-29.4248349317,,,0.671459949679
+harder_3NF,2,+,2400,2205,8e-10,0.5,-30.0826867035,-28.4601326973,,,1.62255400626
+harder_3NF,2,+,2400,2205,8e-10,1,-30.0283159572,-26.6868310492,,,3.34148490804
+harder_3NF,2,+,2400,2205,8e-10,2,-29.8117999584,-24.1001979147,,,5.71160204361
+harder_3NF,2,+,2400,2205,8e-10,4,-28.9598813803,-19.5906311653,,,9.36925021502
+harder_3NF,2,+,2400,2205,8e-10,8,-25.7255509579,-7.70976767468,,,18.0157832832
+harder_3NF,2,+,2400,2205,8e-10,12,-20.7464162371,7.61999591187,,,28.3664121489
+harder_3NF,2,+,2400,2205,8e-10,20,-6.68146212533,45.9141368624,,,52.5955989877
+harder_3NF,2,+,2400,2205,8e-10,165.8842932,555.28599971,1275.45568859,,,720.169688881
+END CSV 6N_levels.csv
+
+BEGIN CSV free_radii.csv
+model,L,basis,level,E6_MeV,r_m_fm
+range_matched_3NF,0,1200,0,-40.8048225907,2.11931150795
+range_matched_3NF,0,1200,1,-37.6095680403,15.0650397516
+range_matched_3NF,0,1200,2,-37.3081185714,20.8026041894
+range_matched_3NF,1,1200,0,-37.5869795092,17.8890855921
+range_matched_3NF,1,1200,1,-37.2832264094,12.1030620798
+range_matched_3NF,1,1200,2,-37.2804971846,22.6182298831
+range_matched_3NF,2,1200,0,-37.6810289392,2.49406293182
+range_matched_3NF,2,1200,1,-37.5560750605,20.7339689378
+range_matched_3NF,2,1200,2,-37.2525365064,25.4594348883
+range_matched_3NF,0,1900,0,-40.8585068251,2.11567592027
+range_matched_3NF,0,1900,1,-37.6533739712,78.7700148406
+range_matched_3NF,0,1900,2,-37.6509069972,94.9673816515
+range_matched_3NF,1,1900,0,-37.6521517014,133.162498167
+range_matched_3NF,1,1900,1,-37.6465160882,67.3150905782
+range_matched_3NF,1,1900,2,-37.623544223,40.8288239028
+range_matched_3NF,2,1900,0,-37.7745212774,2.42292810026
+range_matched_3NF,2,1900,1,-37.651624707,156.863494665
+range_matched_3NF,2,1900,2,-37.6428352564,71.1474676545
+range_matched_3NF,0,2400,0,-40.8626571381,2.11570245063
+range_matched_3NF,0,2400,1,-37.6533768299,78.6742133134
+range_matched_3NF,0,2400,2,-37.6509105953,95.0419256109
+range_matched_3NF,1,2400,0,-37.6521517268,133.161577378
+range_matched_3NF,1,2400,1,-37.6465173281,67.3146417753
+range_matched_3NF,1,2400,2,-37.6235507299,40.8359074904
+range_matched_3NF,2,2400,0,-37.8026924662,2.40940158457
+range_matched_3NF,2,2400,1,-37.6516247077,156.863492006
+range_matched_3NF,2,2400,2,-37.6428354633,71.1472909982
+harder_3NF,0,1200,0,-30.2861873363,14.4001971653
+harder_3NF,0,1200,1,-30.0750547796,10.1026076376
+harder_3NF,0,1200,2,-29.984462896,20.6950832496
+harder_3NF,1,1200,0,-30.2561088784,17.8936822624
+harder_3NF,1,1200,1,-29.9587178398,23.2066343944
+harder_3NF,1,1200,2,-29.9377087873,10.9045081809
+harder_3NF,2,1200,0,-30.2256893928,20.7201597708
+harder_3NF,2,1200,1,-29.931096215,25.4433723873
+harder_3NF,2,1200,2,-29.8266304591,11.4250688416
+harder_3NF,0,1900,0,-30.2988755284,16.1909747927
+harder_3NF,0,1900,1,-30.1877145933,86.65515708
+harder_3NF,0,1900,2,-30.1853016768,89.395864246
+harder_3NF,1,1900,0,-30.2706732212,20.8066819204
+harder_3NF,1,1900,1,-30.1867581628,134.9382727
+harder_3NF,1,1900,2,-30.1775444601,69.2973645775
+harder_3NF,2,1900,0,-30.244673409,24.3663886796
+harder_3NF,2,1900,1,-30.1862750654,157.057745757
+harder_3NF,2,1900,2,-30.1757620367,72.769411088
+harder_3NF,0,2400,0,-30.2996896549,16.1595117328
+harder_3NF,0,2400,1,-30.1886034591,57.681586003
+harder_3NF,0,2400,2,-30.1862065387,109.146727821
+harder_3NF,1,2400,0,-30.2711549689,20.8774538914
+harder_3NF,1,2400,1,-30.1867586626,134.921104503
+harder_3NF,1,2400,2,-30.1776106574,69.2568341753
+harder_3NF,2,2400,0,-30.2452154934,24.4427313124
+harder_3NF,2,2400,1,-30.1862750826,157.057408382
+harder_3NF,2,2400,2,-30.1757713444,72.7604773021
+END CSV free_radii.csv
+
+REPRODUCTION
+------------
+The companion source ZIP contains the C++17/OpenMP kernels, Python scripts,
+actual nested basis arrays, raw CSV data and logs. See README.md; run.py,
+extend.py, thresholds.py, threshold32.py, free_radii.py, matched.py and
+verify_kernel.py. NumPy, SciPy, threadpoolctl. The saved basis arrays ensure
+reproducibility without regenerating stochastic widths. The large cached
+matrix files are regenerated locally rather than included.
+
+Scope limitation: these are finite-basis estimates in [42] only, up to
+natural-parity L=2. The near-threshold free-space spectrum and the higher
+excited trapped eigenvalues may require larger or specifically optimized
+spaces; do not treat these as certified continuum or resonance energies.

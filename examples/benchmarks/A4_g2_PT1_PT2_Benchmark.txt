@@ -1,0 +1,222 @@
+A4 SEPARABLE GAUSSIAN 2NF-STRENGTH PERTURBATION BENCHMARK
+Rayleigh-Schrodinger PT1 and PT2 in a correlated-Gaussian basis (SU(4), L=0, positive parity).
+
+1. Hamiltonian and conventions
+K = hbar^2/m = 41.4710733 MeV fm^2; B3 = 8.482 MeV at unperturbed unitarity.
+kappa3 = sqrt(2*B3/(3*K)) = 0.369258810927 fm^-1.
+Use orthonormal mass-scaled intrinsic Jacobi vectors q (3 Jacobi vectors for A=4).
+rho_A^2 = sum_i q_i^2. For any p-particle subset C, rho_C^2 = (1/p) sum_{i<j in C} r_ij^2.
+chi_p,R=(4/(pi*R^2))^[3*(p-1)/4] exp(-2*rho_C^2/R^2), normalized in 3*(p-1) dimensions.
+P2 = sum over 6 pairs of |chi_2,R><chi_2,R|, P3 = sum over 4 triples of |chi_3,R><chi_3,R|; identity on spectators.
+H0 = T + g2*P2 + g3*P3 + V_HO; T=-(K/2) sum_i Laplacian(q_i); V_HO=h^2*rho_A^2/(2*K), h=hbar*omega.
+R2=R3=R; g2=-K/R^2. g3 from earlier B3 matching; neither g3 nor R nor h is refitted.
+W1 = delta_g2 * P2; delta_g2 has units MeV. Here +delta_g2 weakens the attractive 2NF.
+If perturbing the original potential V2=g2*P2 by a dimensionless relative change eta, use delta_g2 = eta*g2.
+No 4NF, spin-orbit, Coulomb or pion corrections. No refitting B3 after the perturbation; the resulting system is generally not at unitarity.
+Model parameters inherited from the earlier calibrated common-range sweep:
+kappa3R=0.200 R=0.541625532232 fm g2=-141.366666666667 MeV g3=143.360901257088 MeV
+kappa3R=0.275 R=0.744735106819 fm g2=-74.772451790634 MeV g3=30.708835175813 MeV
+
+2. Implementation and normalization
+Spatial permutation symmetry [4], spin-isospin antisymmetric SU(4) singlet. All levels are L=0 (0^+); not the full spectrum across all angular momenta.
+Basis phi_a(q)=P_[4] exp(-q^T B_a q/2), 24-permutation average. Generate widths using unitarity_calibrate.basis(4,level).
+Assemble S,T,P2,P3,rho^2 with the original p4/matrix.cpp double-spectator Gaussian contractions; no change to the force kernels.
+In the code all widths are dimensionless (units 1/R^2). Restore physical H0 as (K/R^2)*T_dim + g2*P2 + g3*P3 + h^2*R^2/(2*K)*rho_dim^2.
+Canonical orthogonalization: normalize each projected primitive; discard overlap eigenvalues below 1e-10 times the largest; C^T S C = I.
+ diagonalize H0 in this orthonormal basis: H0 U = U diag(E0); U^T U = I. Pmn = (U^T P2 U)_mn.
+ E_n(delta) = E0_n + delta*c1_n + delta^2*c2_n + O(delta^3).
+ c1_n=Pnn (dimensionless); c2_n=sum_(m!=n) |Pmn|^2/(E0_n-E0_m) (MeV^-1).
+ PT1=delta*c1; PT2=delta^2*c2. E_PT1=E0+PT1; E_PT2=E0+PT1+PT2. d^2E/dg2^2=2*c2.
+ All retained eigenvectors enter c2, including excited states above the displayed levels. Separate lower/higher contributions for excited states.
+ Independent check: psi1=dpsi/dg2 = sum_(m!=n) |m>Pmn/(E0_n-E0_m), orthogonal to |n>.
+ Check (H0-E0_n)psi1+(P2-c1_n)|n>=0. Rediagonalize H0+delta*P2 in the same orthonormal basis; maximum-overlap assignment of low roots.
+ The free-space case h=0 includes only the ground state: free-space positive-energy pseudostates and near-threshold levels are not asserted to be physical bound excited states.
+ Trapped cases provide the first four discrete eigenstates in the specified 0^+ symmetry sector. Energies include intrinsic HO potential, no center-of-mass zero point.
+ basis level 2: N_CG=1198, retained rank=1089
+ basis level 3: N_CG=1798, retained rank=1658
+ basis level 4: N_CG=2898, retained rank=2673
+ (basis level is not HO Nmax or angular momentum.)
+
+3. Perturbative coefficients, largest CG basis
+
+kappa3R=0.2, hbar*omega=0 MeV
+n        E0 [MeV]             c1     c2 [1/MeV]      c2(lower)      c2(upper)     gap [MeV]
+0   -34.787961289    1.510261519   -0.012591934    0.000000000   -0.012591934    26.3771044
+
+kappa3R=0.2, hbar*omega=4 MeV
+n        E0 [MeV]             c1     c2 [1/MeV]      c2(lower)      c2(upper)     gap [MeV]
+0   -34.071519891    1.525588309   -0.012249268    0.000000000   -0.012249268    31.8642345
+1    -2.207285420    0.674881252   -0.007514758    0.002920548   -0.010435306     9.7120776
+2     7.504792207    0.703670208   -0.007830551    0.001502176   -0.009332726     7.0465752
+3    14.551367412    0.304008771   -0.001610566    0.004427312   -0.006037878     1.8395191
+
+kappa3R=0.2, hbar*omega=8 MeV
+n        E0 [MeV]             c1     c2 [1/MeV]      c2(lower)      c2(upper)     gap [MeV]
+0   -32.006328118    1.565108319   -0.011522500    0.000000000   -0.011522500    39.9362073
+1     7.929879227    0.774357407   -0.005908459    0.003958649   -0.009867107    19.3390822
+2    27.268961444    0.788553634   -0.006751061    0.001995535   -0.008746597     6.9937237
+3    34.262685155    0.458662091   -0.001364758    0.004326921   -0.005691679     6.9937237
+
+kappa3R=0.275, hbar*omega=4 MeV
+n        E0 [MeV]             c1     c2 [1/MeV]      c2(lower)      c2(upper)     gap [MeV]
+0   -39.237447265    2.616480411   -0.028114116    0.000000000   -0.028114116    36.3484158
+1    -2.889031484    1.033954339   -0.014721856    0.007847317   -0.022569173    10.1147386
+2     7.225707135    1.057730995   -0.015881541    0.004299425   -0.020180966     7.5539803
+3    14.779687410    0.494309261   -0.020802639    0.010136019   -0.030938658     1.5966104
+
+4. Corrections and cumulative energies at delta_g2=+1 and -1 MeV (largest basis)
+ PT2_error=E_exact - E_PT2, in MeV. Eexact follows the unperturbed state by overlap.
+
+kappa3R=0.2, hbar*omega=0 MeV
+delta_g2=+1 MeV
+n            E0            dE1            dE2          E_PT1          E_PT2        E_exact       PT2_error     |overlap|^2
+0   -34.78796129     1.51026152    -0.01259193   -33.27769977   -33.29029170   -33.29032159  -2.9883786e-05    0.999769021
+delta_g2=-1 MeV
+n            E0            dE1            dE2          E_PT1          E_PT2        E_exact       PT2_error     |overlap|^2
+0   -34.78796129    -1.51026152    -0.01259193   -36.29822281   -36.31081474   -36.31078531   2.9434197e-05    0.999777904
+
+kappa3R=0.2, hbar*omega=4 MeV
+delta_g2=+1 MeV
+n            E0            dE1            dE2          E_PT1          E_PT2        E_exact       PT2_error     |overlap|^2
+0   -34.07151989     1.52558831    -0.01224927   -32.54593158   -32.55818085   -32.55820294  -2.2085501e-05    0.999789560
+1    -2.20728542     0.67488125    -0.00751476    -1.53240417    -1.53991893    -1.53990761   1.1311577e-05    0.999520765
+2     7.50479221     0.70367021    -0.00783055     8.20846242     8.20063186     8.20060900  -2.2868914e-05    0.999592448
+3    14.55136741     0.30400877    -0.00161057    14.85537618    14.85376562    14.85390029   1.3466852e-04    0.999236778
+delta_g2=-1 MeV
+n            E0            dE1            dE2          E_PT1          E_PT2        E_exact       PT2_error     |overlap|^2
+0   -34.07151989    -1.52558831    -0.01224927   -35.59710820   -35.60935747   -35.60933550   2.1970188e-05    0.999796516
+1    -2.20728542    -0.67488125    -0.00751476    -2.88216667    -2.88968143    -2.88969147  -1.0038566e-05    0.999537786
+2     7.50479221    -0.70367021    -0.00783055     6.80112200     6.79329145     6.79331350   2.2055598e-05    0.999619762
+3    14.55136741    -0.30400877    -0.00161057    14.24735864    14.24574807    14.24556444  -1.8362935e-04    0.999035435
+
+kappa3R=0.2, hbar*omega=8 MeV
+delta_g2=+1 MeV
+n            E0            dE1            dE2          E_PT1          E_PT2        E_exact       PT2_error     |overlap|^2
+0   -32.00632812     1.56510832    -0.01152250   -30.44121980   -30.45274230   -30.45275220  -9.9053032e-06    0.999827823
+1     7.92987923     0.77435741    -0.00590846     8.70423663     8.69832818     8.69834654   1.8362286e-05    0.999651281
+2    27.26896144     0.78855363    -0.00675106    28.05751508    28.05076402    28.05075509  -8.9234031e-06    0.999692276
+3    34.26268515     0.45866209    -0.00136476    34.72134725    34.71998249    34.72001351   3.1018901e-05    0.999602018
+delta_g2=-1 MeV
+n            E0            dE1            dE2          E_PT1          E_PT2        E_exact       PT2_error     |overlap|^2
+0   -32.00632812    -1.56510832    -0.01152250   -33.57143644   -33.58295894   -33.58294881   1.0128698e-05    0.999831979
+1     7.92987923    -0.77435741    -0.00590846     7.15552182     7.14961336     7.14959561  -1.7749450e-05    0.999658875
+2    27.26896144    -0.78855363    -0.00675106    26.48040781    26.47365675    26.47366546   8.7105908e-06    0.999709259
+3    34.26268515    -0.45866209    -0.00136476    33.80402306    33.80265831    33.80262747  -3.0836060e-05    0.999611875
+
+kappa3R=0.275, hbar*omega=4 MeV
+delta_g2=+1 MeV
+n            E0            dE1            dE2          E_PT1          E_PT2        E_exact       PT2_error     |overlap|^2
+0   -39.23744726     2.61648041    -0.02811412   -36.62096685   -36.64908097   -36.64927854  -1.9757392e-04    0.999511246
+1    -2.88903148     1.03395434    -0.01472186    -1.85507714    -1.86979900    -1.86981758  -1.8579347e-05    0.998907574
+2     7.22570713     1.05773100    -0.01588154     8.28343813     8.26755659     8.26741913  -1.3746353e-04    0.998923488
+3    14.77968741     0.49430926    -0.02080264    15.27399667    15.25319403    15.25857292   5.3788868e-03    0.992267018
+delta_g2=-1 MeV
+n            E0            dE1            dE2          E_PT1          E_PT2        E_exact       PT2_error     |overlap|^2
+0   -39.23744726    -2.61648041    -0.02811412   -41.85392768   -41.88204179   -41.88184611   1.9568380e-04    0.999540862
+1    -2.88903148    -1.03395434    -0.01472186    -3.92298582    -3.93770768    -3.93768360   2.4075805e-05    0.998972781
+2     7.22570713    -1.05773100    -0.01588154     6.16797614     6.15209460     6.15222798   1.3338488e-04    0.999039331
+3    14.77968741    -0.49430926    -0.02080264    14.28537815    14.26457551    14.25469170  -9.8838137e-03    0.973456487
+
+5. Small-step direct validation at N=1798, delta_g2=+/-0.5 and +/-1 MeV
+ This verifies perturbative convergence and state following independently of basis-level convergence.
+
+kappa3R=0.2, hbar*omega=0 MeV
+n        E0        c1          c2        E_exact(-.5)    E_exact(+.5)   error(-.5)   error(+.5)   error(-1)    error(+1)
+0  -34.7877577  1.51026324  -0.01259190    -35.546033561    -34.035777739    3.6933e-06   -3.7214e-06    2.9436e-05   -2.9886e-05
+
+kappa3R=0.2, hbar*omega=4 MeV
+n        E0        c1          c2        E_exact(-.5)    E_exact(+.5)   error(-.5)   error(+.5)   error(-1)    error(+1)
+0  -34.0713197  1.52558993  -0.01224923    -34.837174183    -33.311589764    2.7502e-06   -2.7574e-06    2.1972e-05   -2.2088e-05
+1   -2.2026353  0.67474022  -0.00751378     -2.541885198     -1.867142310   -1.2918e-06    1.3714e-06   -1.0021e-05    1.1295e-05
+2    7.5940879  0.70329319  -0.00787102      7.240476541      7.943763705    2.9864e-06   -3.0427e-06    2.3677e-05   -2.4578e-05
+3   14.5787101  0.30314123  -0.00136811     14.426784740     14.729950461   -1.2731e-05    1.1760e-05   -1.0710e-04    9.1153e-05
+
+kappa3R=0.2, hbar*omega=8 MeV
+n        E0        c1          c2        E_exact(-.5)    E_exact(+.5)   error(-.5)   error(+.5)   error(-1)    error(+1)
+0  -32.0061349  1.56511005  -0.01152243    -32.791569282    -31.226461736    1.2595e-06   -1.2456e-06    1.0131e-05   -9.9073e-06
+1    7.9355680  0.77426920  -0.00590710      7.546954342      8.321228055   -2.2350e-06    2.2733e-06   -1.7726e-05    1.8340e-05
+2   27.3386802  0.78804649  -0.00678207     26.942962654     27.731006641    1.2413e-06   -1.2564e-06    9.8713e-06   -1.0114e-05
+3   34.3065895  0.45933469  -0.00132092     34.076588022     34.535930542   -3.9070e-06    3.9222e-06   -3.1199e-05    3.1441e-05
+
+kappa3R=0.275, hbar*omega=4 MeV
+n        E0        c1          c2        E_exact(-.5)    E_exact(+.5)   error(-.5)   error(+.5)   error(-1)    error(+1)
+0  -39.2373928  2.61647983  -0.02811413    -40.552636697    -37.936206019    2.4519e-05   -2.4637e-05    1.9568e-04   -1.9757e-04
+1   -2.8862850  1.03382813  -0.01471861     -3.406875916     -2.373053133    2.8473e-06   -2.5040e-06    2.4096e-05   -1.8603e-05
+2    7.2548765  1.05718932  -0.01589405      6.722325502      7.779480259    1.7147e-05   -1.7417e-05    1.3613e-04   -1.4044e-04
+3   14.7993509  0.48644004  -0.01565450     14.551527152     15.039180988   -6.9014e-04    5.2366e-04   -6.5050e-03    3.7315e-03
+
+6. Basis convergence (the PT coefficient c2 is NOT the cumulative second-order energy)
+
+kappa3R=0.2, hbar*omega=0 MeV
+n     N    rank       E0 (MeV)         c1             c2 (1/MeV)
+0  1198    1089    -34.786682965     1.510259663     -0.012592283
+0  1798    1658    -34.787757662     1.510263237     -0.012591895
+0  2898    2673    -34.787961289     1.510261519     -0.012591934
+
+kappa3R=0.2, hbar*omega=4 MeV
+n     N    rank       E0 (MeV)         c1             c2 (1/MeV)
+0  1198    1089    -34.070216107     1.525589634     -0.012249509
+0  1798    1658    -34.071319663     1.525589927     -0.012249230
+0  2898    2673    -34.071519891     1.525588309     -0.012249268
+1  1198    1089     -2.187758868     0.674638709     -0.007514396
+1  1798    1658     -2.202635348     0.674740224     -0.007513782
+1  2898    2673     -2.207285420     0.674881252     -0.007514758
+2  1198    1089      7.816635222     0.704734676     -0.007848035
+2  1798    1658      7.594087905     0.703293193     -0.007871016
+2  2898    2673      7.504792207     0.703670208     -0.007830551
+3  1198    1089     14.637935956     0.301517954     -0.001209948
+3  1798    1658     14.578710113     0.303141229     -0.001368110
+3  2898    2673     14.551367412     0.304008771     -0.001610566
+
+kappa3R=0.2, hbar*omega=8 MeV
+n     N    rank       E0 (MeV)         c1             c2 (1/MeV)
+0  1198    1089    -32.004986006     1.565118030     -0.011522214
+0  1798    1658    -32.006134907     1.565110051     -0.011522435
+0  2898    2673    -32.006328118     1.565108319     -0.011522500
+1  1198    1089      7.953984336     0.774395986     -0.005891261
+1  1798    1658      7.935567954     0.774269204     -0.005907098
+1  2898    2673      7.929879227     0.774357407     -0.005908459
+2  1198    1089     27.521835102     0.786757322     -0.006811773
+2  1798    1658     27.338680171     0.788046485     -0.006782065
+2  2898    2673     27.268961444     0.788553634     -0.006751061
+3  1198    1089     34.499060100     0.456830627     -0.001287294
+3  1798    1658     34.306589504     0.459334690     -0.001320920
+3  2898    2673     34.262685155     0.458662091     -0.001364758
+
+kappa3R=0.275, hbar*omega=4 MeV
+n     N    rank       E0 (MeV)         c1             c2 (1/MeV)
+0  1198    1089    -39.237061326     2.616475926     -0.028114163
+0  1798    1658    -39.237392766     2.616479835     -0.028114132
+0  2898    2673    -39.237447265     2.616480411     -0.028114116
+1  1198    1089     -2.879658107     1.033567900     -0.014705610
+1  1798    1658     -2.886285043     1.033828134     -0.014718613
+1  2898    2673     -2.889031484     1.033954339     -0.014721856
+2  1198    1089      7.337002085     1.055923006     -0.015874875
+2  1798    1658      7.254876529     1.057189321     -0.015894053
+2  2898    2673      7.225707135     1.057730995     -0.015881541
+3  1198    1089     14.886899789     0.469644099     -0.008636564
+3  1798    1658     14.799350935     0.486440043     -0.015654502
+3  2898    2673     14.779687410     0.494309261     -0.020802639
+
+7. Internal normalization and convergence checks
+level 3, delta=m05: max |E_exact-E_PT2|=6.9013639e-04 MeV, min squared overlap=0.997047348
+level 3, delta=p05: max |E_exact-E_PT2|=5.2365620e-04 MeV, min squared overlap=0.998252757
+level 3, delta=m1: max |E_exact-E_PT2|=6.5050171e-03 MeV, min squared overlap=0.983589488
+level 3, delta=p1: max |E_exact-E_PT2|=3.7314795e-03 MeV, min squared overlap=0.994294051
+level 3: max reduced-resolvent absolute norm residual=1.858157e-12; max |<n|psi1>|=6.385951e-17 MeV^-1
+level 4, delta=m1: max |E_exact-E_PT2|=9.8838137e-03 MeV, min squared overlap=0.973456487
+level 4, delta=p1: max |E_exact-E_PT2|=5.3788868e-03 MeV, min squared overlap=0.992267018
+level 4: max reduced-resolvent absolute norm residual=1.472378e-12; max |<n|psi1>|=2.106063e-17 MeV^-1
+Nesting/conditioning limits: numerical direct checks in the same basis establish correctness of PT, not absolute convergence of the physical spectrum.
+For excited levels (especially higher trapped levels), basis convergence can be slower than for the ground state. Use the N-specific table when benchmarking a different code/basis.
+Specific limitation: at kappa3R=0.275, h=4 MeV, n=3, the nearest gap at N=2898 is 1.5966 MeV. Its c2 changes from -0.00863656 (N=1198) to -0.01565450 (N=1798) and -0.02080264 MeV^-1 (N=2898). PT2 is not basis-converged for that state. The direct PT2 errors at delta=+1 and -1 MeV are +5.379 and -9.884 keV, respectively. Use it as a mixing-sensitive finite-basis stress test, not a high-precision continuum or trap-limit prediction. A smaller perturbation and further basis enlargement are appropriate.
+For a near degeneracy, diagonalize W1 inside the degenerate eigenspace before nondegenerate PT; none of the listed cases are degenerate.
+
+8. Reproduction
+Package contains the original A4 matrix.cpp, run.py, unitarity basis generator and common-range calibration table, plus g2_pt_benchmark.py.
+Dependencies: Python 3, NumPy, SciPy, threadpoolctl, g++ (OpenMP). Run from extracted p4 directory:
+  python g2_pt_benchmark.py --raw-level 3 --levels 2 3
+  python g2_pt_benchmark.py --raw-level 4 --levels 4 --out g2_pt_L4.csv
+The program computes all PT coefficients, resolvent diagnostics and direct checks as CSV. Matrix caches are regenerated (not included).
+For the second line, +/-1 MeV direct validation is carried out; the 1798-primitive run checks +/-0.5 and +/-1 MeV.
+N-specific CSV tables contain all numerical data, including finite-difference derivative checks.

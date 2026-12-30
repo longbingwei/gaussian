@@ -1,3 +1,15 @@
+# 2026-12-30: R304 Commit external-sourced benchmark examples
+
+- Added the remaining externally prepared benchmark examples under
+  `examples/benchmarks/`:
+  - `6N_L012_HO_Benchmarks.txt` and `6N_L012_HO_CG_code.zip`;
+  - `A4_g2_PT1_PT2_Benchmark.txt` and `A4_g2_PT_Benchmark_Code.zip`;
+  - `n_alpha_Unitary_Pwave_Benchmark.txt`,
+    `n_alpha_Unitary_Pwave_Code.zip` and
+    `n_alpha_Unitary_Pwave_Spectra.csv`.
+- Documentation/data-only addition; no solver or script changes.
+  `git diff --cached --check` clean. Committed locally as R304; no push.
+
 # 2026-12-30: R303 Move external benchmark specifications to examples/benchmarks
 
 - Moved the six previously committed external benchmark specifications
