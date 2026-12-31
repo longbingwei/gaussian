@@ -1,3 +1,13 @@
+# 2026-12-31: R307 Pack legacy archive snapshot
+
+- Added `legacy/ARCHIVE.md`, `legacy/legacy-archive-2026-12-31.zip` (197
+  files, 911 KiB) and `legacy/legacy-archive-2026-12-31.zip.sha256`.
+  The zip snapshots the post-R306 `legacy/` tree at source commit `c28cb09`
+  and excludes `__pycache__`, `*.pyc`, `.DS_Store`, the zip itself and its
+  checksum. Unpacked source files remain in the repository.
+- Archive-only commit; `git diff --check` clean. Committed locally as R307;
+  no push.
+
 # 2026-12-31: R306 Retire extended backend and legacy C++ surface
 
 - Removed `GAUSSCODE_BUILD_EXTENDED_PHYSICS` and
