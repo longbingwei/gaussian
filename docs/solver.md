@@ -6,9 +6,10 @@ trapped neutron–alpha (A=5, S and P) and trapped A=6 \(L^\pi=0^+\) levels
 in the spatial \([42]\) sector. Energies are in MeV and distances in fm;
 the Hamiltonian uses equal nucleon masses and two-body nuclear forces.
 The frozen Python reference implementation lives in `legacy/`; its memo
-is `../legacy/docs/solver.md`. Code comments and the theory note
-(`CG_FewBody.tex`) are canonical for interfaces and formulas; this memo
-maps the modules.
+is `../legacy/docs/solver.md`. The retired legacy C++/extended backend is
+archived under `../legacy/cpp/` and is not built. Code comments and the
+theory note (`CG_FewBody.tex`) are canonical for interfaces and formulas;
+this memo maps the modules.
 
 ## 1. Ground rules
 
@@ -1690,7 +1691,7 @@ ordering data model (O33):
   `TestDefaultIsolation` verifies the default source and public header
   sets and the `gausscode`/`gausscode-expert` binaries carry no
   table/EFT/SVM headers or symbols. The extended API/include-root contract
-  is documented in `docs/extended-api.md`; `TestExtendedBackend` is its
+  is documented in `legacy/cpp/extended/README.md`; `TestExtendedBackend` was its
   non-legacy contract consumer. `TestCluster` adds a SU(4)
   `n-alpha`/`a6` CLI `--nn-table` parity case through
   `GausscodeDirectHandler`.

@@ -4,21 +4,12 @@
 // deferred (O64) and checked as not computed.
 #include "gausscode/Cluster.h"
 #include "gausscode/ClusterSpin.h"
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-#include "gausscode/EftOperators.h"
-#endif
 #include "gausscode/Engine.h"
 #include "gausscode/ExplicitSpin.h"
 #include "gausscode/Fixture.h"
 #include "gausscode/MetricMap.h"
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-#include "gausscode/Momentum.h"
-#endif
 #include "gausscode/OperatorModel.h"
 #include "gausscode/Perturbation.h"
-#ifdef GAUSSCODE_BUILD_LEGACY_CLI
-#include "gausscode/PerturbativeSector.h"
-#endif
 #include "gausscode/Solver.h"
 
 #include <algorithm>
@@ -36,9 +27,6 @@
 #include <omp.h>
 #endif
 
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-#include "gausscode/extended/TableKernels.h"
-#endif
 using namespace gausscode;
 
 namespace {
@@ -152,67 +140,6 @@ RunRequest makeRequest(const std::string &fixturePath, int particles,
   return req;
 }
 
-#ifdef GAUSSCODE_BUILD_LEGACY_CLI
-PerturbativeSectorSpec makeLegacySpec(const RunRequest &req,
-                                      const RunCase &runCase) {
-  PerturbativeSectorSpec spec;
-  spec.particles = req.particles;
-  spec.basis0 = req.basis0;
-  spec.basis2 = req.basis0;
-  spec.force.kind = "spin-local";
-  spec.force.rangeFm = req.basisRangeFm;
-  spec.force.strengthMev = 0.0;
-  spec.force.spinMev = 0.0;
-  spec.h0Mev = req.h0Mev;
-  spec.twoS = runCase.twoS;
-  spec.twoT = runCase.twoT;
-  spec.twoMT = runCase.twoMT;
-  spec.overlapTolerance = req.overlapTolerance;
-  spec.physConst = req.physConst;
-  spec.stop = req.stop == RunStop::H0
-                  ? PerturbationStop::H0
-                  : (req.stop == RunStop::W1 ? PerturbationStop::W1
-                                             : PerturbationStop::W2);
-  if (req.particles == 5 || req.particles == 6) {
-    spec.clusterComponent = req.clusterComponent;
-    spec.clusterChannel.clear();
-    spec.orbitalL =
-        req.particles == 5 ? (req.clusterChannel == "S" ? 0 : 1) : 0;
-  } else if (req.particles == 3 || req.particles == 4) {
-    spec.orbitalL = runCase.orbitalL;
-  }
-
-  for (const OperatorTerm &term : req.operators.terms) {
-    if (term.family == OperatorFamily::PairSeparable) {
-      const PairSeparableOperator &p = *term.pairSeparable;
-      SeparablePairForce sep{p.singletMev, p.singletRangeFm, p.tripletMev,
-                             p.tripletRangeFm};
-      if (term.placement == OperatorPlacement::H0) {
-        spec.separableH0 = sep;
-      } else {
-        SectorOperatorGroup group;
-        group.name = term.label;
-        group.operatorId = "legacy:pair-w1";
-        group.separablePair = sep;
-        spec.w1.push_back(std::move(group));
-      }
-    } else if (term.family == OperatorFamily::ManyBodyScalar) {
-      const ManyBodyOperator &b = *term.manyBody;
-      ForceTerm ft{b.bodyRank, b.kappaFm2, b.strengthMev};
-      if (term.placement == OperatorPlacement::H0) {
-        spec.force.terms.push_back(ft);
-      } else {
-        SectorOperatorGroup group;
-        group.name = term.label;
-        group.operatorId = "legacy:" + term.label;
-        group.manyBodyTerms.push_back(ft);
-        spec.w1.push_back(std::move(group));
-      }
-    }
-  }
-  return spec;
-}
-#endif
 
 void compareOne(const RunRequest &req, const RunCase &runCase,
                 const PerturbativeRow &row) {
@@ -225,28 +152,6 @@ void compareOne(const RunRequest &req, const RunCase &runCase,
   CHECK(std::isfinite(row.e1Mev));
   CHECK(std::isfinite(row.e2Mev));
   CHECK(std::isfinite(row.cumulativeMev));
-#ifdef GAUSSCODE_BUILD_LEGACY_CLI
-  const PerturbativeSectorSpec spec = makeLegacySpec(req, runCase);
-  const PerturbativeSystem system = buildPerturbativeSystem(spec);
-  const PerturbativeLevel lv = solvePerturbativeSystem(system);
-  CHECK(row.referenceRank == system.referenceStates.rank);
-  CHECK(row.totalRank == system.space.dim);
-  CHECK(row.responseDimension == lv.responseDimension);
-  CHECK_CLOSE(row.e0Mev, lv.e0, 1e-10);
-  CHECK_CLOSE(row.e1Mev, lv.e1, 1e-10);
-  CHECK_CLOSE(row.e2Mev, lv.e2, 1e-10);
-  CHECK_CLOSE(row.e2IterMev, lv.e2Iter, 1e-10);
-  CHECK_CLOSE(row.cumulativeMev, lv.cumulative, 1e-10);
-  CHECK_CLOSE(row.eH0Mev, lv.e0, 1e-10);
-  CHECK_CLOSE(row.eW1Mev, lv.e0 + lv.e1, 1e-10);
-  CHECK_CLOSE(row.eW2Mev, lv.cumulative, 1e-10);
-  CHECK(row.hasW2 == lv.hasW2);
-  CHECK(row.sourceNames == lv.sourceNames);
-  CHECK(row.sourceSplit.size() == lv.sourceSplit.size());
-  for (size_t i = 0;
-       i < std::min(row.sourceSplit.size(), lv.sourceSplit.size()); ++i)
-    CHECK_CLOSE(row.sourceSplit[i], lv.sourceSplit[i], 1e-9);
-#endif
 }
 
 struct ClusterGoldenRow {
@@ -492,58 +397,10 @@ int main() {
     const Fixture fx = readFixture(toy + "nalpha.txt");
     const Basis basis = fx.basis;
     const double R = 1.7;
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-    const RadialGrid grid = glTailGrid(64, 32, 8.0);
-    const SeparablePairForce sep{-12.0, R, -6.0, R};
-    const NNTable unit = separableTable(grid, 1.0, R);
-    NNTable sepTab;
-    sepTab.p = grid.p;
-    sepTab.w = grid.w;
-    sepTab.s1s0.resize(unit.s1s0.size());
-    sepTab.s3s1.resize(unit.s3s1.size());
-    for (size_t z = 0; z < unit.s1s0.size(); ++z) {
-      sepTab.s1s0[z] = -12.0 * unit.s1s0[z];
-      sepTab.s3s1[z] = -6.0 * unit.s3s1[z];
-    }
-    std::vector<double> analytic0 =
-        buildClusterSeparablePairPotential(5, basis, sep, 1);
-    std::vector<double> table0 =
-        buildClusterLinearPairWavePotential(5, basis, sepTab);
-    double max0 = 0.0, scale0 = 0.0;
-    for (size_t z = 0; z < analytic0.size(); ++z) {
-      max0 = std::max(max0, std::fabs(analytic0[z] - table0[z]));
-      scale0 = std::max(scale0, std::fabs(table0[z]));
-    }
-    CHECK(scale0 > 1e-10);
-    CHECK(max0 <= 1e-7 * std::max(1.0, scale0));
-#endif
 
     const DerivativePairForce dp{0.08, -0.03, R};
     const std::vector<double> analytic2 =
         buildClusterDerivativePairPotential(5, basis, dp, 1);
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-    const PhysConst pc;
-    EftRegulator reg;
-    reg.lambdaMev = (2.0 / R) * pc.hbarC;
-    reg.power = 2;
-    reg.hbarC = pc.hbarC;
-    const double kPi = 3.14159265358979323846;
-    // Matched momentum-table conversion CG_FewBody
-    // [eq:coord-ct-table-conversion] for the legacy parity oracle.
-    EftContactCoefficients cc;
-    cc.c2sMevFm5 = std::sqrt(2.0 / kPi) * R * R * R * dp.singletC2MevFm2;
-    cc.c2tMevFm5 = std::sqrt(2.0 / kPi) * R * R * R * dp.tripletC2MevFm2;
-    const NNTable contact = eftContactTable(grid, cc, reg);
-    const std::vector<double> table2 =
-        buildClusterLinearPairWavePotential(5, basis, contact);
-    double max2 = 0.0, scale2 = 0.0;
-    for (size_t z = 0; z < analytic2.size(); ++z) {
-      max2 = std::max(max2, std::fabs(analytic2[z] - table2[z]));
-      scale2 = std::max(scale2, std::fabs(table2[z]));
-    }
-    CHECK(scale2 > 1e-10);
-    CHECK(max2 <= 1e-5 * std::max(1.0, scale2));
-#endif
 
     // Width-derivative finite difference: S^(2) = -2/R dS0/dR + 6/R^2 S0.
     const double h = 1e-5;
@@ -758,18 +615,6 @@ int main() {
       const Basis &basis = fx.basis;
       const std::vector<double> got =
           buildClusterDerivativePairPotential(c.particles, basis, dp, 0);
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-      const NNTable contact = eftContactTable(grid, cc, reg);
-      const std::vector<double> table =
-          buildClusterPairWavePotential(c.particles, basis, contact);
-      double maxd = 0.0, scale = 0.0;
-      for (size_t z = 0; z < got.size(); ++z) {
-        maxd = std::max(maxd, std::fabs(got[z] - table[z]));
-        scale = std::max(scale, std::fabs(table[z]));
-      }
-      CHECK(scale > 1e-10);
-      CHECK(maxd <= 1e-5 * std::max(1.0, scale));
-#endif
 
       const SeparablePairForce sep0{dp.singletC2MevFm2, R, dp.tripletC2MevFm2,
                                     R};
@@ -969,13 +814,6 @@ int main() {
     const double rangeFm = 2.0;
     const SeparablePairForce sep{-12.0, 1.7, -6.0, 1.7};
     const DerivativePairForce dp{0.5, 0.25, 1.7};
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-    NNTable table;
-    table.p = {0.4, 0.8};
-    table.w = {0.2, 0.15};
-    table.s1s0 = {0.5, 0.1, 0.1, 0.3};
-    table.s3s1 = {0.3, -0.05, -0.05, 0.2};
-#endif
     auto maxDiff = [](const std::vector<double> &a,
                       const std::vector<double> &b) {
       CHECK(a.size() == b.size());
@@ -1023,12 +861,6 @@ int main() {
         buildClusterSpinMatrices(6, b6, rangeFm, pc, 0);
     const ClusterSpinMatrices spin6L2Serial =
         buildClusterSpinMatrices(6, b6, rangeFm, pc, 2);
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-    const std::vector<double> pw5Serial =
-        buildClusterPairWavePotential(5, b5, table);
-    const std::vector<double> pw6Serial =
-        buildClusterPairWavePotential(6, b6, table);
-#endif
     const std::unique_ptr<Engine> clusterEngine = makeClusterEngine();
     const RunResult h0ClusterSerial = clusterEngine->solve(makeH0ClusterReq());
     omp_set_num_threads(4);
@@ -1042,12 +874,6 @@ int main() {
         buildClusterSpinMatrices(6, b6, rangeFm, pc, 0);
     const ClusterSpinMatrices spin6L2Parallel =
         buildClusterSpinMatrices(6, b6, rangeFm, pc, 2);
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-    const std::vector<double> pw5Parallel =
-        buildClusterPairWavePotential(5, b5, table);
-    const std::vector<double> pw6Parallel =
-        buildClusterPairWavePotential(6, b6, table);
-#endif
     const RunResult h0ClusterParallel =
         clusterEngine->solve(makeH0ClusterReq());
     // Invalid (non-SPD) widths must still throw cleanly out of the new
@@ -1055,15 +881,6 @@ int main() {
     Basis badBasis = syntheticClusterBasis(5, 16);
     badBasis.widths[0] = -1.0;
     bool badThrew = false;
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-    try {
-      (void)buildClusterPairWavePotential(5, badBasis, table);
-    } catch (const std::exception &) {
-      badThrew = true;
-    }
-    CHECK(badThrew);
-    badThrew = false;
-#endif
     try {
       (void)buildClusterSpinMatrices(5, badBasis, rangeFm, pc, 2);
     } catch (const std::exception &) {
@@ -1076,10 +893,6 @@ int main() {
     CHECK(maxDiff(dpSerial, dpParallel));
     checkSpin(spin6Serial, spin6Parallel);
     checkSpin(spin6L2Serial, spin6L2Parallel);
-#ifdef GAUSSCODE_BUILD_EXTENDED_PHYSICS
-    CHECK(maxDiff(pw5Serial, pw5Parallel));
-    CHECK(maxDiff(pw6Serial, pw6Parallel));
-#endif
     CHECK(h0ClusterSerial.rows.size() == 1);
     CHECK(h0ClusterParallel.rows.size() == 1);
     if (h0ClusterSerial.rows.size() == 1 &&
@@ -1130,20 +943,10 @@ int main() {
       CHECK(res.rows.size() == 1);
       if (res.rows.empty())
         return;
-#ifdef GAUSSCODE_BUILD_LEGACY_CLI
-      const PerturbativeSectorSpec spec = makeLegacySpec(req, req.cases[0]);
-      const PerturbativeSystem sys = buildPerturbativeSystem(spec);
-      const PerturbativeLevel lv = solvePerturbativeSystem(sys);
-      CHECK_CLOSE(res.rows[0].e0Mev, lv.e0, 1e-9);
-      CHECK_CLOSE(res.rows[0].e1Mev, lv.e1, 1e-9);
-      CHECK_CLOSE(res.rows[0].e2Mev, lv.e2, 1e-9);
-      CHECK_CLOSE(res.rows[0].cumulativeMev, lv.cumulative, 1e-9);
-#else
       CHECK(std::isfinite(res.rows[0].e0Mev));
       CHECK(std::isfinite(res.rows[0].e1Mev));
       CHECK(std::isfinite(res.rows[0].e2Mev));
       CHECK(std::isfinite(res.rows[0].cumulativeMev));
-#endif
     };
     const RunRequest a3L1 = makeExplicitSectorRequest(3, 1, 1, 3, 3, -3);
     const RunRequest a3L2 = makeExplicitSectorRequest(3, 2, 1, 3, 3, -3);
@@ -1678,18 +1481,6 @@ int main() {
         const ClusterGoldenRow &g = golden[i];
         CHECK(g.system == req.system);
         CHECK(g.channel == runCases[0].channel);
-#ifdef GAUSSCODE_BUILD_LEGACY_CLI
-        const PerturbativeSectorSpec spec = makeLegacySpec(req, runCases[0]);
-        const PerturbativeSystem system = buildPerturbativeSystem(spec);
-        const PerturbativeLevel lv = solvePerturbativeSystem(system);
-        CHECK(g.referenceRank == system.referenceStates.rank);
-        CHECK(g.totalRank == system.space.dim);
-        CHECK(g.responseDimension == lv.responseDimension);
-        CHECK_CLOSE(g.e0, lv.e0, 1e-10);
-        CHECK_CLOSE(g.e1, lv.e1, 1e-10);
-        CHECK_CLOSE(g.e2, lv.e2, 1e-10);
-        CHECK_CLOSE(g.cumulative, lv.cumulative, 1e-10);
-#endif
         const RunResult res = engine->solve(req);
         CHECK(res.rows.size() == 1);
         if (!res.rows.empty()) {

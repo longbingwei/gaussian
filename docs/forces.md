@@ -7,10 +7,11 @@ C++ tree supports. The CLI parameters for each capability are in
 [`solver.md`](solver.md); open gaps are tracked in
 [`open-items.md`](open-items.md) (O21 active; O30 closed by R96; O33
 closed by R100; O44 closed by R120). Code comments are canonical for
-interfaces; this memo is the capability index. Since R292 the default CLI
-is the Set-0 core two-runner (`gausscode`, `gausscode-expert`); the legacy
-cgv1/cgv2 CLI, Set-1/Set-2 force sets and advanced table workflows below
-require the opt-in `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` build.
+interfaces; this memo is the capability index. The project builds only
+the default Set-0 core two-runner (`gausscode`, `gausscode-expert`); the
+legacy cgv1/cgv2 CLI, extended table/EFT backend, Set-1/Set-2 force sets
+and legacy Python UI/runner are retired and archived under `legacy/`.
+Legacy sections below are retained as historical reference only.
 
 ## Glossary: H0/W1/W2 placements
 
@@ -542,7 +543,7 @@ metadata, per-front-end key policies and fixture/basis I/O;
 `gausscode_apps` (legacy-only) holds the app entry points and the split
 direct/legacy handlers (`GausscodeDirectHandler.cpp`,
 `GausscodeLegacyHandler.cpp`). See O58/O59/O66 in `open-items.md` and
-`cgv1-app-split-plan.md`.
+`archive/cgv1-app-split-plan.md`.
 
 ## Two-runner framework slice (R253/R254; default CLI R292)
 
@@ -828,7 +829,7 @@ legacy suite retains the SVM and table kernel tests. The old facade path in a le
 - O58/O59: cgv2-first CLI migration and cgv1 app split (R226-R232
   implemented; shared `gausscode_cli`/`gausscode_apps`, focused apps and
   permanent facade; O59 evaluates facade retirement); see
-  `docs/cgv1-app-split-plan.md`.
+  `docs/archive/cgv1-app-split-plan.md`.
 - O56: scattering-length/effective-range H0 pair targets and independent
   pair ranges (R199): `NNCommon` common `a_fm`/`re_fm` (+ optional
   `range_fm`) and Set-2 H0 `SeparablePair` per-channel

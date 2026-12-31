@@ -1,3 +1,53 @@
+# 2026-12-31: R306 Retire extended backend and legacy C++ surface
+
+- Removed `GAUSSCODE_BUILD_EXTENDED_PHYSICS` and
+  `GAUSSCODE_BUILD_LEGACY_CLI`, together with `gausscode_extended`,
+  `gausscode_legacy_core`, `gausscode_apps`, the old cgv1/cgv2 apps,
+  `ExportNN`/`TestNNProducer`, extended/legacy test registrations,
+  `TestDefaultIsolation`, `check-extended`/`check-legacy` and the
+  section-filtered legacy test targets. The default build is the only
+  build.
+- Archived the retired extended backend under `legacy/cpp/extended/`
+  (headers, sources, tests, `fixtures/{nn,ppi}`, `ExportNN.cpp`,
+  `CheckDefaultIsolation.cmake` and the historical API contract as
+  `README.md`). The old cgv1/cgv2 C++ stack remains under `legacy/cpp/`
+  as unbuilt provenance, with `legacy/cpp/README.md`.
+- Moved the frozen Python UI and legacy runner packages/tests from
+  `scripts/` to `legacy/python-tools/` and removed their CMake tests;
+  kept `gausscode_report.py`, `fit_h0_3nf.py`, benchmarks and calibration
+  scripts active.
+- Moved archived manuals `docs/cgv2.md` and `docs/ui.md` to
+  `legacy/docs/`, moved the extended API contract to
+  `legacy/cpp/extended/README.md`, and updated `docs/README.md`,
+  `README.md`, `legacy/README.md`, `docs/manual.md`, `docs/forces.md`,
+  `docs/solver.md`, `docs/testing.md`, `docs/codestyle.md`,
+  `docs/open-items.md` (O66/O71 closed) and plan status notes.
+- Stripped inactive extended/legacy preprocessor blocks from active core
+  tests and removed the now-unused helper warning.
+- Gates: default build clean; default CTest 25/25 passed; legacy Python
+  reference unittest 23/23 passed; `git diff --check` clean. Committed
+  locally as R306; paused before the separate archive-zip commit.
+
+# 2026-12-30: R305 Clean up milestone register and plan status
+
+- Registered the previously referenced but missing O72 item in
+  `docs/open-items.md` for A=5 L=2 / A=6 L=1/L=2 table-free analytic
+  orbital support.
+- Tightened O66 and O69 status/details to reflect completed isolation and
+  legacy/cpp relocation work (through R298a) and the R301/R302 analytic
+  excited-state milestone, removing stale deferred-move wording.
+- Added current status summaries to `docs/peel-plan.md` and
+  `docs/two-runner-plan.md`, updated the docs index range to O01–O72, and
+  refreshed the plan rows in `docs/README.md`.
+- Retired the completed cgv1 app split plan by moving
+  `docs/cgv1-app-split-plan.md` to `docs/archive/cgv1-app-split-plan.md`;
+  updated `docs/archive/README.md`, `docs/README.md`, `docs/forces.md`,
+  `docs/open-items.md` and `docs/two-runner-plan.md` references.
+- Removed ignored LaTeX intermediate files from `docs/` (`*.aux`,
+  `*.fls`, `*.fdb_latexmk`, `*.log`, `*.out`, `*.synctex.gz`); generated
+  PDFs were kept.
+- Documentation-only cleanup; no solver or script behavior changes.
+
 # 2026-12-30: R304 Commit external-sourced benchmark examples
 
 - Added the remaining externally prepared benchmark examples under

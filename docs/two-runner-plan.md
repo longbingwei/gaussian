@@ -1,8 +1,14 @@
 # Plan: two-runner structure and thin B-lite first slice
 
 Status: accepted for implementation, 2026-12-26. Supersedes
-`cgv1-app-split-plan.md` for the next restructuring phase; that document
-remains the R226-R233 record.
+`archive/cgv1-app-split-plan.md` for the next restructuring phase; that
+document remains the R226-R233 record.
+
+Current status (2026-12-31): phases 0–4 are implemented at the revised
+scope (R250–R264; radii remain deferred under O64). Phase 5 stage 1 landed
+in R292, and R306 retired the extended backend and legacy C++ surface into
+`legacy/` (O66/O71 closed). Phase 6 incremental kernels remain deferred
+(O63 partial; O65 parked). See `docs/worklog.md`.
 
 ## 1. Decisions locked
 
@@ -200,7 +206,8 @@ L5  Numerical / operator core (default: analytic Set-0 primitives only)
     cpp/src/ExplicitSpin.cpp, ClusterSpin.cpp, Solver.cpp,
     Perturbation.cpp, Projector.cpp, GaussianKernel.cpp, ...
     (extended: gausscode_extended -- SVM, Momentum/TablePotential/EFT and
-     TableForce/TableSolver/TableKernels; see docs/extended-api.md)
+     TableForce/TableSolver/TableKernels; archived in
+     legacy/cpp/extended/README.md)
 ```
 
 | Layer | CMake target(s) | Owns | Must not own |
@@ -415,8 +422,8 @@ RunResult      rows/observables/diagnostics/provenance
 ### Phase 0 — Architecture record and scope freeze
 
 - Ensure `docs/two-runner-plan.md` is indexed from `docs/README.md`;
-  mark `docs/cgv1-app-split-plan.md` as superseded for the next phase
-  while preserving its R226-R233 history.
+  mark `docs/archive/cgv1-app-split-plan.md` as superseded for the next
+  phase while preserving its R226-R233 history.
 - Record the two-runner/B-lite decision, representation budget, naming
   scheme and Set-0 core scope in `docs/worklog.md`.
 - Prepare O63 wording for the derivative-contact redesign; file it high
@@ -665,7 +672,8 @@ O65.
 ## 12. Documentation and open-items updates
 
 - Add `docs/two-runner-plan.md`; index it in `docs/README.md`.
-- Mark `docs/cgv1-app-split-plan.md` as superseded for the next phase.
+- Mark `docs/archive/cgv1-app-split-plan.md` as superseded for the next
+  phase.
 - Update `docs/open-items.md`:
   - O59 evaluation scope includes the two-runner caller inventory;
   - O60 residuals remain;

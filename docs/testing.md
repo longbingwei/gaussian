@@ -7,16 +7,12 @@ match it. The solver architecture and validation summary are in
 `solver.md` sec. 7; the reference rows and generating commands are in
 `../examples/README.md`.
 
-R292 default/legacy split: the default build builds only the two-runner
-Set-0 CLI (`gausscode`, `gausscode-expert`), the default core library
-(`gausscode_core` without the legacy driver/table/inventory/force-set
-sources) and the retained core physics tests. The old cgv1/cgv2 CLIs,
-`gausscode_legacy_core`, `legacy/cpp/cgv2/`, the section-filtered
-monolithic legacy tests, Set-1/Set-2 tests, legacy CLI apps and Python
-UI/runner/fit tests are built/tested only with
-`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` (default OFF). In a legacy build the old cgv1 facade is `build/legacy/gausscode`
-(target `gausscode-cgv1`), cgv2 remains `build/cgv2/gausscode-cgv2`, and
-the default `build/gausscode` is always the new high-level runner.
+R306 retirement: the build produces only the two-runner Set-0 CLI
+(`gausscode`, `gausscode-expert`), `gausscode_core` and the retained core
+physics tests. The old cgv1/cgv2 CLIs, extended SVM/table/EFT backend,
+legacy C++ tests and legacy Python UI/runner are retired and archived
+under `legacy/`; there are no legacy or extended build options. Legacy
+test sections below are retained as historical reference only.
 
 ## Gate matrix
 
@@ -48,8 +44,6 @@ the default `build/gausscode` is always the new high-level runner.
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
           -DPython3_EXECUTABLE=/path/to/python-with-deps \
           -DGAUSSCODE_NN2B_DIR=../faddeev/fdv2
-    # opt-in legacy cgv1/cgv2 CLIs and legacy tests:
-    cmake -S . -B build -DGAUSSCODE_BUILD_LEGACY_CLI=ON
     cmake --build build --parallel
     cmake --build build --target check-fast               # quick subset (parallel)
     cmake --build build --target check-default            # parallel default suite
@@ -75,22 +69,16 @@ CMake defaults to GNU `g++` (when available, unless `CXX` or
 (GNU `-fopenmp`/libgomp; Apple clang remains supported explicitly with
 libomp). Other CMake options: `-DGAUSSCODE_OPENMP=ON|OFF`,
 `-DGAUSSCODE_NATIVE=ON` (`-march=native`),
-`-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON|OFF` (default OFF; builds the leaf
-`gausscode_extended` backend; `GAUSSCODE_BUILD_LEGACY_CLI=ON` implies it),
-`-DGAUSSCODE_BUILD_LEGACY_CLI=ON|OFF` (default OFF; enables the legacy
-cgv1/cgv2 CLIs, `legacy/cpp/cgv2/`, `gausscode_legacy_core` and legacy
-tests),
 `-DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON|OFF` (default OFF; registers the
 slow optional `benchmark` CTest suite and `check-benchmarks` target),
-`-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` (opt-in fdv2 tests and
-`ExportNN`), `-DGAUSSCODE_FDV2_CXX=...` (libstdc++ compiler for fdv2,
-default system `g++` on Linux / MacPorts `g++` on macOS),
-`-DPython3_EXECUTABLE=...` (legacy fixture-generator bridge),
-`-DGAUSSCODE_CTEST_JOBS=N` (parallel CTest jobs for `check-default`,
-`check-heavy` and `check-all`; default 12). The
-portability gate uses GCC (`/opt/local/bin/g++-mp-15` on this macOS
-host) with `-DGAUSSCODE_OPENMP=OFF` and builds `gausscode`, `ExportNN`
-and the test executables without warnings beyond ignored `#pragma omp`.
+`-DGAUSSCODE_NN2B_DIR=../faddeev/fdv2` (opt-in fdv2 consistency test),
+`-DGAUSSCODE_FDV2_CXX=...` (libstdc++ compiler for fdv2, default system
+`g++` on Linux / MacPorts `g++` on macOS), `-DPython3_EXECUTABLE=...`
+(legacy fixture-generator bridge), `-DGAUSSCODE_CTEST_JOBS=N` (parallel
+CTest jobs for `check-default`, `check-heavy` and `check-all`; default
+12). The portability gate uses GCC (`/opt/local/bin/g++-mp-15` on this
+macOS host) with `-DGAUSSCODE_OPENMP=OFF` and builds `gausscode` and the
+test executables without warnings beyond ignored `#pragma omp`.
 
 With Python 3 plus NumPy/SciPy/threadpoolctl, CMake registers two
 fixture-setup tests calling `legacy/scripts/export_basis.py`:
@@ -109,57 +97,21 @@ opt-in `benchmark` for the slow committed benchmark suite. New Set-0/1/2 tests
 and labels are introduced with the force-set refactor
 (`archive/force-set-refactor-plan.md`, O44).
 
-Default CTest surface (R292/R297/R297b/R299/R301, no legacy option): 24
-entries in `check-default` (25 with `ExportFixtures` when Python deps
-are available) and 2 entries in `check-heavy` (`ExportHeavyFixtures`,
-`TestReplayHeavy`): the analytic Set-0 tests (`TestKernel`,
+Default CTest surface (R306): the analytic Set-0 tests (`TestKernel`,
 `TestMetricMap`, `TestSymmetry`, `TestSpinLocal`, `TestIterative`,
 `TestProjector`, `TestRadialReference`, `TestReplayParity`,
 `TestAngular`, `TestBlocks`, `TestExplicitSector`, `TestJobSchema`,
 `TestSeparableScattering`, `TestOrbital`, `TestSector`,
 `TestSpinTensor`, `TestPerturbation`, `TestTaylor`) plus
 `TestTwoRunnerEngine`, `TestTwoRunnerCli`, `TestTwoRunnerGolden`,
-`TestGausscodeReport`, `TestFitH03nf` and `TestDefaultIsolation`
-(`shared;fast;isolation`; checks that default sources and public core
-headers never include extended/table/EFT/SVM or legacy headers, that
-stable extended headers live only under `cpp/inc-extended` and legacy-only
-headers only under `legacy/cpp/inc`, and that the default core archive and
-the `gausscode`/`gausscode-expert` binaries contain no forbidden
-table/EFT/SVM symbols). `TestPerturbation` and `TestTaylor`
-compile their core analytic sections in the default target and their
-table/EFT sections only in the extended build. The table/EFT/SVM tests
-(`TestDWave`, `TestEftOperators`, `TestMomentum`,
-`TestExplicitMomentum`, `TestExplicitTensor`, `TestPerturbation` and
-`TestTaylor` extended cases, optional `TestNNProducer` under
-`GAUSSCODE_NN2B_DIR`) and `TestExtendedBackend` are registered/linked
-with `gausscode_extended` only when
-`-DGAUSSCODE_BUILD_EXTENDED_PHYSICS=ON`, i.e. in extended-only and
-legacy builds (legacy implies extended), labelled `extended`.
-`check-extended` runs `-L extended`; `check-legacy` runs `-L legacy`.
-R294 moved the SVM sources, R296b added the `SolveExtras`/`TableForce`
-seams and R297 moved the momentum/table/EFT kernels and headers into
-`gausscode_extended` (`cpp/inc-extended` include root) and the
-table/EFT tests out of the default suite. `TestExtendedBackend` is the
-non-legacy extended API contract consumer and covers the SVM response
-view, the `TableForce` digest/handle, the `SolveExtras` table seam
-(including SU(4) alpha references, A=5/6 direct extras and cluster L=2
-SVM table propagation).
-
-Legacy-only tests (built only with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`):
-`TestCli`, `TestJobFile`, `TestReport`, `TestCluster`/sections,
-`TestSvm`/sections, `TestTargetForces`/sections, `TestPerturbativeLevels`,
-`TestOperatorInventory`, `TestSet0*/Set1*/Set2*`, `TestPpiH0`,
-`TestBasisGen`, `TestBasisCli`, `TestSvmApp`, `TestDirectApp`,
-`TestLegacyApp`, `TestResponseSvm`, `TestProductionBasis`,
-`TestExampleJobs`, all `TestCgv2*`, `TestSectionManifest`, and the
-Python `TestGausscodeRun`/`TestGausscodeUi` tests. The monolithic
-`TestCluster`, `TestSvm` and `TestTargetForces` executables are split
-into section-filtered CTest entries sharing one binary per file
-(`--section`; `--list-sections` prints the manifest; no arguments is the
-aggregate oracle). `TestSectionManifest` checks the manifest against the
-CTest registrations. Aggregate oracles are manual custom targets
-(`check-target-all`, `check-svm-all`, `check-cluster-all`) and are not
-part of the default suite. CMake defines the gate ladder:
+`TestGausscodeReport`, `TestFitH03nf`, optional `TestPhysConstFdv2`
+under `GAUSSCODE_NN2B_DIR`; `check-heavy` contains
+`ExportHeavyFixtures` and `TestReplayHeavy`. The former extended table/EFT/
+SVM tests (`TestDWave`, `TestEftOperators`, `TestMomentum`,
+`TestExplicitMomentum`, `TestExplicitTensor`, `TestExtendedBackend`,
+`TestNNProducer`) and the legacy C++/cgv2 tests are retired and archived
+under `legacy/cpp/extended/` and `legacy/cpp/`; they are not registered
+or built. CMake defines the gate ladder:
 `check-fast` (`ctest -j$N -LE "slow|heavy|benchmark"`), `check-default`
 (`ctest -j$N -LE "heavy|benchmark"`; native tests carry
 `OMP_NUM_THREADS=1` per test), `check-heavy` (`ctest -j$N -L heavy`,
@@ -167,20 +119,14 @@ default Python/OpenMP environment), and `check-all` (complete landing
 gate: `check-default`, `check-heavy`, the legacy Python suite and
 `legacy/scripts/check_examples.py`, sequentially). `N` is the
 `GAUSSCODE_CTEST_JOBS` cache variable (default 12). `check-full` is kept
-as an alias for `check-default`. Routine validation uses `check-default`,
-plus targeted `check-extended`/`check-legacy` runs only when those
-surfaces are touched; reserve `check-all` for full landing checks or when
-the legacy reference/example gate is specifically required. The gate
-targets build all registered test programs first so stale binaries cannot
-pass a gate; run the build
+as an alias for `check-default`. The gate targets build all registered
+test programs first so stale binaries cannot pass a gate; run the build
 with `--parallel 12` to keep the dependency check cheap. `check-all` is
 defined only when the Python fixture dependencies (numpy, scipy,
 threadpoolctl) are found. `check-set0`/`check-set0-full` exists in every
-build (default labels cover the two-runner Set-0 tests); `check-set1`,
-`check-set2`, `check-set1-full`, `check-set2-full`, `check-target`,
-`check-svm`, `check-cluster` and the `check-*-all` aggregate targets exist
-only in the legacy build. The legacy example gate is
-`ctest --test-dir build -L examples -LE slow` (legacy build only).
+build. Legacy-only test descriptions below are historical; their
+section-filtered targets and `check-target/svm/cluster` custom targets
+are retired.
 
 CTest targets:
 
@@ -1422,13 +1368,12 @@ agree exactly in every fixture.
 
 ## Optional committed benchmark suite (R293)
 
-The six committed benchmark specifications below have an opt-in CTest
+The committed benchmark specifications below have an opt-in CTest
 suite (default OFF, excluded from `check-fast`, `check-default`,
 `check-heavy` and `check-all`):
 
     cmake -S . -B build -DGAUSSCODE_BUILD_BENCHMARK_TESTS=ON \
-          -DPython3_EXECUTABLE=/path/to/python-with-deps \
-          -DGAUSSCODE_BUILD_LEGACY_CLI=ON   # needed for BenchmarkNalphaHO
+          -DPython3_EXECUTABLE=/path/to/python-with-deps
     cmake --build build --target check-benchmarks --parallel 12
     # or selectively:
     ctest --test-dir build -L benchmark --output-on-failure
@@ -1438,6 +1383,9 @@ environment (they are not pinned to one thread), and run serially under
 `check-benchmarks`; the CTest command can add `-jN` if desired. All
 benchmark fixtures and outputs are created in temporary directories and
 cleaned up automatically.
+
+The benchmark suite has five registered tests after retirement of the
+legacy cgv1 dependency:
 
 - `BenchmarkPT1` — runs
   `scripts/calibrate_pt1_derivative_pair.py` against
@@ -1458,15 +1406,6 @@ cleaned up automatically.
   `scripts/benchmarks/benchmark_tetraneutron.py`: the 13 documented R249
   trap points against `examples/benchmarks/TetraneutronBenchmark.txt`
   (per-case reference tolerances up to 12 keV, 0.2 keV native pins).
-- `BenchmarkNalphaHO` — runs
-  `scripts/benchmarks/benchmark_n_alpha_ho.py`: constructs the
-  documented 1600-shape large and 772/1180-shape nested bases plus the
-  620-shape alpha basis with the legacy Python reference, then checks
-  free alpha, the primary 32-trap S/P table, all 192 appendix D radial
-  rows and appendix F nested bases against
-  `examples/benchmarks/n_alpha_HO_Benchmarks.txt`. Requires
-  `-DGAUSSCODE_BUILD_LEGACY_CLI=ON` and NumPy/SciPy/threadpoolctl; the
-  test is not registered otherwise.
 - `Benchmark4NL1` — runs
   `scripts/benchmarks/benchmark_4n_l1.py`, which uses the vendored
   deterministic basis generator and
@@ -1478,10 +1417,11 @@ cleaned up automatically.
   NumPy/SciPy/threadpoolctl and a g++ with OpenMP, and returns skip code
   77 if the Python dependencies are missing.
 
-Measured serial wall times on the current tree (R297d legacy build,
-`check-benchmarks` 6/6 pass in 191.9 s): PT1 36 s, trineutron 6.5 s,
+Measured serial wall times on the earlier tree (R297d legacy build,
+before R306 retired `BenchmarkNalphaHO`): PT1 36 s, trineutron 6.5 s,
 SU(4) finite-a 5.5 s, tetraneutron 58 s, n-alpha HO 54 s and 4N L=1
-32 s (~3 min 12 s total for all six).
+32 s. The current five registered benchmark tests are the same minus
+`BenchmarkNalphaHO`.
 
 ## Committed benchmark specifications
 
@@ -1587,11 +1527,11 @@ generated `docs/CG_FewBody.pdf` on success (ignored by Git; run the script
 to create it in a fresh clone), and verifies the `eq:` label
 cross-check over `cpp`, `legacy/fewbody_cg` and `legacy/tests`.
 
-## Force-set acceptance matrix (O44)
+## Force-set acceptance matrix (O44; historical)
 
-These Set-0/1/2 acceptance tests are registered only in the opt-in legacy
-build (`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`); the default build instead runs
-the Set-0 core two-runner tests listed above.
+These Set-0/1/2 acceptance tests were registered only in the retired
+legacy build; the current build runs only the Set-0 core two-runner tests
+listed above. The matrix below is retained as historical reference.
 
 The Set 0/1/2 definitions in [`forces.md`](forces.md) map to the
 following native gates (`TestSet0/1/2Inventory` are fast schema/reader/

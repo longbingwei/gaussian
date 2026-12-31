@@ -1,11 +1,10 @@
-# CG-v2 clean force-set plan
+# CG-v2 clean force-set plan (archived)
 
-R292 status note: the cgv2 force-set library, `gausscode-cgv2`, its tests
-and the legacy force-set/CLI driver code moved behind the opt-in
-`-DGAUSSCODE_BUILD_LEGACY_CLI=ON` build. The default build contains only
-the Set-0 core two-runner (`gausscode`, `gausscode-expert`) and its core
-physics tests; this plan remains the cgv2 design/spec record and deletion
-of the legacy layer remains O66.
+R306 status note: the cgv2 force-set library, `gausscode-cgv2`, its tests
+and the legacy force-set/CLI driver code are retired and archived under
+`legacy/cpp/`. The default build contains only the Set-0 core two-runner
+(`gausscode`, `gausscode-expert`) and its core physics tests; this plan
+is retained as a historical design/spec record.
 
 Status: compact tiered design plan. The Set 0/1/2 physics contract,
 schema/provenance rules and binding invariants are binding; candidate

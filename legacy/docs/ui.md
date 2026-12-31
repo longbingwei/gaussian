@@ -1,11 +1,9 @@
-# Python UI manual (`gausscode_ui`)
+# Python UI manual (`gausscode_ui`; archived)
 
-Status (2026-12-25, R292 legacy opt-in): the Python UI is frozen and
-deprecated; no new systems (including A=4) are being added. Since R292
-it and its native cgv1/cgv2 backends are built/tested only with
-`-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; the default CLI is the Set-0
-two-runner (`gausscode`, `gausscode-expert`). It remains documented as
-legacy until native replacements make retirement reasonable (O58/O59/O66).
+Status (2026-12-31, R306): the Python UI and its native cgv1/cgv2
+backends are retired and archived under `legacy/`. They are not built,
+installed or tested by the default project; the default CLI is the Set-0
+two-runner (`gausscode`, `gausscode-expert`). Historical manual follows.
 
 `scripts/gausscode_ui.py` is the standard-library-only Python UI over the
 native `gausscode-cgv2 job` and `gausscode job` commands. It supports

@@ -5,23 +5,17 @@ How to select each force model, trap and solver path from the
 number is in [`forces.md`](forces.md); build and run basics are in
 [`../README.md`](../README.md); fixtures in
 [`solver.md`](solver.md). Canonical interfaces: `Interaction.h`,
-`OperatorModel.h`, `OperatorInventory.h`, `Momentum.h`, `EftOperators.h`,
-`Fixture.h`, `Svm.h`, `PerturbativeSector.h`, `PpiProduction.h`.
+`OperatorModel.h`, `Fixture.h`, `CoreForceSet.h`, `RunnerMetadata.h`,
+`Solver.h`, `Perturbation.h` and `Taylor.h`.
 
-R292 default/legacy split: the default build ships only the two-runner
-Set-0 core CLI (`build/gausscode`, `build/gausscode-expert`; see
+R306 retirement: the project builds only the two-runner Set-0 core CLI
+(`build/gausscode`, `build/gausscode-expert`; see
 [Two-runner CLI](#two-runner-cli-gausscode-gausscode-expert)). The old
-cgv1 dense/table/inventory CLI, cgv2 force-set CLI, standalone cgv1 apps,
-Python UI/runner and advanced table/Set-1/Set-2 workflows are opt-in
-legacy tools built with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`. In that build
-the old cgv1 facade is `build/legacy/gausscode`, the cgv2 binary remains
-`build/cgv2/gausscode-cgv2`, and old helper binaries keep their
-`build/gausscode-*` names; the default `build/gausscode` is always the
-new high-level runner. Unless a section explicitly addresses the
-two-runner CLI, the detailed legacy command paths below describe that
-opt-in build.
+cgv1/cgv2 CLIs, extended SVM/table/EFT backend and legacy Python UI/runner
+are retired and archived under `legacy/` without build targets. Legacy
+sections below are retained as historical reference only.
 
-## Legacy cgv1 CLI: systems and solve commands (opt-in)
+## Legacy cgv1 CLI: systems and solve commands (retired)
 
     gausscode <deuteron|triton|alpha|n-alpha|a6> --basis FILE [options]
     gausscode job FILE [key=value ...]
@@ -979,7 +973,7 @@ The standard-library Python UI over the legacy native job commands is
 opt-in legacy (build with `-DGAUSSCODE_BUILD_LEGACY_CLI=ON`; its default
 cgv1 binary is `build/legacy/gausscode` and cgv2 binary is
 `build/cgv2/gausscode-cgv2`). It has its own manual:
-[`ui.md`](ui.md). It covers `describe`, `run`, `deuteron new`,
+[`legacy/docs/ui.md`](../legacy/docs/ui.md). It covers `describe`, `run`, `deuteron new`,
 `a3 new`, `interactive`/`a3 interactive`,
 `basis list|check|create|import|refresh`, the committed realistic
 A=2/A=3 bases and the basis tutorial.

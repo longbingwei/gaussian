@@ -21,10 +21,6 @@
 
 #include "gausscode/Engine.h"
 #include "gausscode/Fixture.h"
-#ifdef GAUSSCODE_BUILD_LEGACY_CLI
-#include "gausscode/OperatorInventory.h"
-#include "gausscode/PerturbativeSector.h"
-#endif
 #include "gausscode/RunnerServices.h"
 
 namespace fs = std::filesystem;
@@ -148,21 +144,6 @@ int main() {
       }
       lines.push_back(line);
     }
-#ifdef GAUSSCODE_BUILD_LEGACY_CLI
-    std::string text;
-    for (const std::string &row : lines)
-      text += row + "\n";
-    const fs::path tempInv =
-        dir / (std::string(system.name) + "-zero-contact.inv");
-    writeText(tempInv, text);
-    gs::InventoryReadOptions legacyOptions;
-    if (std::string(system.name) == "deuteron") {
-      legacyOptions.noW1ThreeNf = true;
-      legacyOptions.noW1FourNf = true;
-    }
-    const gs::OperatorInventory legacyInv =
-        gs::readOperatorInventory(tempInv.string(), legacyOptions);
-#endif
 
     std::string coreText;
     for (const std::string &row : lines) {
@@ -200,79 +181,8 @@ int main() {
       CHECK_CLOSE(erow.e2Mev, g.e2, 1e-9);
       CHECK_CLOSE(erow.cumulativeMev, g.cumulative, 1e-9);
 
-#ifdef GAUSSCODE_BUILD_LEGACY_CLI
-      // Regenerate the committed baseline with the legacy driver and compare
-      // both the golden file and the engine source split to it.
-      gs::PerturbativeSectorSpec legacyBase;
-      legacyBase.particles = fixture.particles;
-      legacyBase.basis0 = fixture.basis;
-      legacyBase.basis2 = fixture.basis;
-      legacyBase.force = fixture.kernelForce;
-      legacyBase.force.terms.clear();
-      for (const gs::InventoryTerm &term : legacyInv.terms) {
-        if (!term.placement || *term.placement != gs::InventoryPlacement::H0)
-          continue;
-        if (term.kind == gs::InventoryKind::Scalar3NF)
-          legacyBase.force.terms.push_back({3, term.kappaFm2, term.strength});
-        else if (term.kind == gs::InventoryKind::Model4NF)
-          legacyBase.force.terms.push_back({4, term.kappaFm2, term.strength});
-      }
-      legacyBase.twoS = prep.request.cases[k].twoS;
-      legacyBase.twoT = prep.request.cases[k].twoT;
-      legacyBase.h0Mev = prep.request.h0Mev;
-      legacyBase.overlapTolerance = prep.request.overlapTolerance;
-      legacyBase.physConst = fixture.physConst;
-      const gs::PerturbativeSectorSpec spec =
-          gs::sectorSpecFromInventory(legacyInv, legacyBase);
-      const gs::PerturbativeSystem legacySystem =
-          gs::buildPerturbativeSystem(spec);
-      const gs::PerturbativeLevel legacy =
-          gs::solvePerturbativeSystem(legacySystem);
-      CHECK(legacySystem.referenceStates.rank == g.referenceRank);
-      CHECK(legacySystem.space.dim == g.totalRank);
-      CHECK(legacy.responseDimension == g.responseDimension);
-      CHECK_CLOSE(legacy.e0, g.e0, 1e-9);
-      CHECK_CLOSE(legacy.e1, g.e1, 1e-9);
-      CHECK_CLOSE(legacy.e2, g.e2, 1e-9);
-      CHECK_CLOSE(legacy.cumulative, g.cumulative, 1e-9);
-
-      // R256: compare the contact-free engine source split against the
-      // legacy zero-contact baseline (filter the zero-strength contact
-      // groups by name so provenance rows/labels stay separately defined).
-      std::map<std::string, size_t> legacyIndex;
-      for (size_t s = 0; s < legacy.sourceNames.size(); ++s)
-        legacyIndex[legacy.sourceNames[s]] = s;
-      std::vector<size_t> keep;
-      for (const std::string &name : erow.sourceNames) {
-        const auto it = legacyIndex.find(name);
-        CHECK(it != legacyIndex.end());
-        if (it != legacyIndex.end())
-          keep.push_back(it->second);
-      }
-      CHECK(keep.size() == erow.sourceNames.size());
-      for (const std::string &name : legacy.sourceNames) {
-        bool engineHas = false;
-        for (const std::string &engineName : erow.sourceNames)
-          if (engineName == name)
-            engineHas = true;
-        if (!engineHas)
-          CHECK(name == "c1s0-w1" || name == "c3s1-w1");
-      }
-      const size_t nsrc = erow.sourceNames.size();
-      const size_t legacyN = legacy.sourceNames.size();
-      CHECK(erow.sourceSplit.size() == nsrc * nsrc);
-      CHECK(legacy.sourceSplit.size() == legacyN * legacyN);
-      if (keep.size() == nsrc && erow.sourceSplit.size() == nsrc * nsrc &&
-          legacy.sourceSplit.size() == legacyN * legacyN) {
-        for (size_t a = 0; a < nsrc; ++a)
-          for (size_t b = 0; b < nsrc; ++b)
-            CHECK_CLOSE(erow.sourceSplit[a * nsrc + b],
-                        legacy.sourceSplit[keep[a] * legacyN + keep[b]], 1e-9);
-      }
-#else
       const size_t nsrc = erow.sourceNames.size();
       CHECK(erow.sourceSplit.size() == nsrc * nsrc);
-#endif
     }
   }
   CHECK(goldenIndex == golden.size());

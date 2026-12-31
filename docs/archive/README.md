@@ -12,4 +12,5 @@ current documentation — do not edit them; link new records from
 | `force-set-refactor-plan.md` | force-set refactor plan (O44, R114–R120, 2026-12-22); implemented Set 0/1/2 schema/examples/test hierarchy; current force-set docs are `../forces.md`, `../manual.md`, `../solver.md` and `../testing.md` |
 | `cli-ui-plan.md` | CLI output, Python report/runner and Python UI design plan (O47/O55, implemented R170–R173/R191, 2026-12-22); current docs are `../manual.md` and `../ui.md` |
 | `test-suite-split-plan.md` | test-suite split plan and implementation record (R165/R167/R168, 2026-12-22); current gates are in `../testing.md` |
-| `refacCGv1.md` | cgv1/cgv2/legacy structure and fdv2-style refactoring assessment (2026-12-22); superseded by the implemented `../cgv1-app-split-plan.md` and R226–R238 |
+| `refacCGv1.md` | cgv1/cgv2/legacy structure and fdv2-style refactoring assessment (2026-12-22); superseded by the implemented `cgv1-app-split-plan.md` and R226–R238 |
+| `cgv1-app-split-plan.md` | cgv2-first CLI migration and cgv1 app split plan (O58/O59, implemented R226–R233/R292, 2026-12-22); superseded by `../two-runner-plan.md` |

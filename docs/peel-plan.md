@@ -1,5 +1,11 @@
 # Peel plan
 
+Status (2026-12-31): Milestones A and B are complete (R294–R298a; Milestone B
+closed by R297b), and R306 retired the extended backend plus the legacy C++
+surface into `legacy/`. Milestone C is active: analytic A=2..4 excited-state
+NTE landed in R301/R302; Coulomb (O67) design remains pending; A=5 L=2/A=6
+L=1/L=2 table-free orbital support is registered separately as O72.
+
 1. **“Coulomb-ready first” changes what the first milestone is**
 Milestone A should be a seam, not a feature-complete orbital solver:
 * remove SVM from the default API/engine/metadata;

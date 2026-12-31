@@ -1,7 +1,9 @@
-# cgv2: clean Set 0/1/2 force-set core
+# cgv2: clean Set 0/1/2 force-set core (archived)
 
 Experimental CG-v2 tree implementing the compact tiered plan in
-[`docs/cgv2.md`](../../../docs/cgv2.md). The directory and namespace are
+[`legacy/docs/cgv2.md`](../../docs/cgv2.md). This subtree is retained as
+frozen provenance and is not built by the default project. The directory
+and namespace are
 `cgv2`; the numerical/operator backend remains the existing cgv1
 `gausscode` core, while this layer owns the clean Set 0/1/2 schema and
 has no cgv1 legacy `prescription`, `FittedShift`, PPI, table-driven
@@ -164,7 +166,7 @@ contact and table force contributions and table block metadata; a
 required `clusterComponent`; conservative `BackendCapabilities` with
 structured `CapabilityResult` rejection; and minimal proton/neutron
 observable character. Generic coupling/Wigner-Eckart machinery is
-deferred; see [`docs/cgv2.md`](../../../docs/cgv2.md) and O48/O50 in
+deferred; see [`legacy/docs/cgv2.md`](../../docs/cgv2.md) and O48/O50 in
 [`docs/open-items.md`](../../../docs/open-items.md).
 
 Open item O51 covers coefficient-level wavefunction export: separate

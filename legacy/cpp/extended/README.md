@@ -1,3 +1,29 @@
+# Retired extended backend archive
+
+This directory holds the retired `gausscode_extended` backend as frozen
+provenance. It is not built, tested or linked by the default project.
+
+- `inc/gausscode/` — former `cpp/inc-extended/gausscode` headers;
+- `src/` — former extended sources (SVM, table/EFT kernels, table
+  force/solver adapters);
+- `tests/` — former extended test sources;
+- `fixtures/` — former `cpp/tests/fixtures/{nn,ppi}` tables;
+- `tools/ExportNN.cpp` — former NN table exporter;
+- `CheckDefaultIsolation.cmake` — former default-surface isolation check.
+
+Historical API notes follow below.
+
+---
+
+# Extended backend API contract (historical)
+
+`gausscode_extended` was the opt-in backend for SVM, momentum-space tables
+and EFT operators. It was a leaf library: it linked `gausscode_core`, while
+default core, engines, services, runner and binaries did not link or
+include it.
+
+The contract below documents the retired layout; active path references
+were removed in R306.
 # Extended backend API contract
 
 `gausscode_extended` is the opt-in backend for SVM, momentum-space tables and

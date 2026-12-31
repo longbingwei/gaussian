@@ -1,3 +1,17 @@
+# Legacy reference and archived material
+
+This directory also holds retired, non-built provenance material:
+
+- `cpp/` — retired legacy C++ cgv1/cgv2 stack, extended backend sources,
+  headers, tests, fixtures and `ExportNN.cpp`; see `cpp/README.md` and
+  `cpp/extended/README.md`;
+- `python-tools/` — retired Python UI and legacy job runner; see
+  `python-tools/README.md`;
+- `docs/ui.md` and `docs/cgv2.md` — archived UI and cgv2 manuals.
+
+The frozen Python reference implementation (`fewbody_cg/`, `scripts/`,
+`tests/`, `docs/`) remains the active reference path described below.
+
 # Legacy Python reference implementation (`fewbody-cg`)
 
 > **Frozen reference code.** This directory holds the original Python
