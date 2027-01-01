@@ -9,16 +9,15 @@ With no path the repository root (the parent of this script's directory) is
 counted.  Files are classified into three categories plus an `other`
 fallback when scanning an arbitrary tree:
 
-  production  cpp/inc/gausscode, cpp/src, cpp/app, cpp/tools and the frozen
-              Python package legacy/fewbody_cg
-  test        cpp/tests and legacy/tests
-  script      scripts, legacy/scripts and shell scripts (.sh/.bash) such as
+  production  cpp/inc/gausscode, cpp/src, cpp/app and cpp/tools
+  test        cpp/tests
+  script      scripts and shell scripts (.sh/.bash) such as
               docs/build_note.sh
 
 Counted extensions: C++ = .cpp .cc .cxx .h .hh .hpp, Python = .py,
-Shell = .sh .bash; .git, __pycache__, build/product directories and virtual
-environments are skipped.  Lines follow the editor convention: a final
-unterminated line counts (wc -l would drop it).
+Shell = .sh .bash; .git, __pycache__, build/product directories, virtual
+environments and the frozen `legacy/` tree are skipped.  Lines follow the
+editor convention: a final unterminated line counts (wc -l would drop it).
 """
 
 import argparse
@@ -42,7 +41,17 @@ PRUNE = {
     "node_modules",
 }
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LEGACY_ROOT = os.path.join(ROOT, "legacy")
 CATEGORY_ORDER = ("production", "test", "script", "other")
+
+
+def is_legacy(path):
+    """Whether path is the repository's frozen legacy/ tree."""
+    resolved = os.path.realpath(path)
+    try:
+        return os.path.commonpath([resolved, LEGACY_ROOT]) == LEGACY_ROOT
+    except ValueError:
+        return False
 
 
 def count_lines(path):
@@ -87,10 +96,6 @@ def category(path, root):
         parts = rel
         if len(parts) >= 2 and parts[0] == "cpp" and parts[1] == "tests":
             return "test"
-        if len(parts) >= 2 and parts[0] == "legacy" and parts[1] == "tests":
-            return "test"
-        if len(parts) >= 2 and parts[0] == "legacy" and parts[1] == "fewbody_cg":
-            return "production"
         if (
             len(parts) >= 2
             and parts[0] == "cpp"
@@ -98,8 +103,6 @@ def category(path, root):
         ):
             return "production"
         if parts and parts[0] == "scripts":
-            return "script"
-        if len(parts) >= 2 and parts[0] == "legacy" and parts[1] == "scripts":
             return "script"
         if os.path.splitext(path)[1].lower() in SHELL_EXTS:
             return "script"
@@ -116,8 +119,14 @@ def category(path, root):
 def scan(root):
     """[(category, language, path, lines)] for source files under root."""
     found = []
+    if is_legacy(root):
+        return found
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in PRUNE)
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in PRUNE and not is_legacy(os.path.join(dirpath, d))
+        )
         for name in sorted(filenames):
             lang = language(name)
             if lang is None:
@@ -150,7 +159,7 @@ def print_table(rows, indent="  "):
 def directory_label(path, root):
     """Classification directory label for --by-dir."""
     parts = _relative_parts(path, root)
-    if len(parts) >= 2 and parts[0] in {"cpp", "legacy"}:
+    if len(parts) >= 2 and parts[0] == "cpp":
         return "/".join(parts[:2])
     return parts[0] if parts else "(root)"
 

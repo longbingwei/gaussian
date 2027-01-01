@@ -1,3 +1,14 @@
+# 2027-01-01: R308 Count active code lines without legacy/
+
+- Updated `scripts/count_lines.py` to exclude the repository `legacy/`
+  tree from default and explicit scans: pruned `legacy/` during traversal,
+  removed legacy production/test/script category rules, and updated the
+  docstring and `--by-dir` labels.
+- Checked default root count (131 files, 35,440 lines including the shell
+  note build script), `count_lines.py cpp scripts` (130 files, 35,341
+  lines), and `count_lines.py legacy` (0 files, 0 lines); `py_compile`
+  and `git diff --check` clean. Committed locally as R308; no push.
+
 # 2026-12-31: R307 Pack legacy archive snapshot
 
 - Added `legacy/ARCHIVE.md`, `legacy/legacy-archive-2026-12-31.zip` (197
